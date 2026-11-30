@@ -4634,3 +4634,55 @@ F53, F54, F57.**
   suite was not run. A real CSV export has still not been through
   `kbParseCsv_` (FO-26-5).
 
+## 26post QA-R1 — call recordings without Drive (drop in, store in the mailbox, play)
+
+- **A proof came first, run by the operator.** Before any of this was built, a
+  paste-in editor script stored a made-up 1, 3 and 10 MB audio file in the
+  mailbox two ways, read each back, compared hashes and removed it. Its log
+  chose the store (a message placed through Gmail's web API) and gave the
+  timings. The script was handed over as a file and is not in the repo.
+- **Fifteen pure pins** (`test/client/run.js`, "QA-R1"): the id and the
+  name/size check; the file-name reader (the operator's own sample); audio by
+  first bytes, server and page driven with the same cases; base64 by alphabet
+  and length, and the message text; the extension index and the agent rule;
+  six driven through the real endpoints in a sandbox with a fake QA
+  spreadsheet and a fake mailbox (a whole upload and its playback; gates and
+  lock order; duplicates, resume and a piece sent twice; refusals; a mailbox
+  that refuses and an orphan piece; a blank agent and a lost piece); the
+  page's ZIP directory reader over a ZIP built by hand; base64 in slices; the
+  list's wording; and the wiring (limits shipped, no `accept`, the manifest).
+  Pieces are six bytes in the sandbox, so a 16-byte "recording" is three.
+- **Six DOM drives** (`runDom.js`, "QA-R1 DOM"): the drop area by role; two
+  files through begin → pieces → finish, in order, with the bytes checked; a
+  PDF, an oversize file, an empty one, a duplicate and a refusal that ends the
+  run; a ZIP of stored entries (and one compressed entry jsdom cannot open); a
+  compressed entry through the real decompressor path; Stop, and the list
+  surviving a change of tab.
+- **One tooling pin, and a change to the runner.** "QA-R1 (tooling)" drives
+  the runner's own `test` function: a test that returns a promise is refused.
+- **Older pins followed (six):** the gate-coverage net (three cases added to
+  the editor suite's manager-gate test); the unnamed-control ratchet (the file
+  input has a name); the queue fixture's keys (`uploaded`, `upload`); the
+  plain-text appender list (two more writers); QA-1's sandbox (loads
+  `qaIsUploadId_`); KBI-2's manifest line (no service but Gmail is declared).
+- **The visual fixture** has the three upload steps and the queue's new keys.
+  The queue was shot at three sizes, and the drop area with a list in every
+  state at desktop, dark and phone widths: no overflow, no page error.
+- **Bite-checks: 85 mutations (52 pure, 33 DOM).** 77 bit on their first run.
+  Four were REFUSED by the tool — the mutation text held a double quote —
+  and bit once rewritten. **Two did not bite, and were right not to:** the pin
+  they named was `async`, and the pure harness does not await, so it had
+  passed at its first `await` whatever the code did. The runner now refuses
+  such a test; the asynchronous half moved to the DOM harness, where both
+  mutations (and a third, sending a compressed entry as it lies) bit; a
+  mutation of the runner's new guard bit too.
+- **A helper that waited on ticks.** The DOM drive of the decompressor first
+  timed out: its settle helper counted 400 `setImmediate` ticks, and Node's
+  decompressor answers from the thread pool in its own time. The helper now
+  waits on the outcome, up to five seconds.
+- **Not verified:** nothing ran in a deployed Apps Script project and the
+  editor suite was not run. The request that carries a piece (about 4.2
+  million characters) and the response that plays one have not been through
+  `google.script.run`; no real recording from the phone system, and no ZIP
+  made by the operator's own tool, has been through the page.
+
