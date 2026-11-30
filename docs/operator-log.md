@@ -11,6 +11,41 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-11-30 — 26post QA-R1: call recordings without Drive, part 1 (drop in, store, play)
+
+**One thing to set, on each project you deploy to (prod and dev):** in the
+Apps Script editor press **+** beside **Services**, choose **Gmail API**,
+press **Add**. (Done on the project the proof was run on, 2026-11-30.) The
+repo's manifest now declares that service, so a push no longer drops it.
+Then deploy Team Tools (`clasp push -f` + New version). The handbook app is
+not touched. Full detail: `docs/operator-state.md`, "QA recordings dropped
+into the app".
+
+What changes for people:
+- **Managers** get a drop area on QA → Recordings: drop a ZIP or audio files,
+  or press "Choose files…". Each recording joins the queue as New, with its
+  agent and call date filled in from the file name where it can be. The list
+  under the drop area says what happened to each file. Keep the page open
+  until it finishes.
+- **Reviewers** see the new recordings in the queue and work them as before.
+  A reviewer who is not a manager sees no drop area.
+- **The deploying account's mailbox** gains a label, `QA-Recordings`, holding
+  one message per 3 MB piece of each recording. They are not in the inbox.
+  Do not delete or move them.
+- The queue's "Dropped" column is now "Date": for a dropped-in recording it
+  is the call's date; for a Drive file, as before, when it reached the folder.
+
+Not in this part:
+- **Nothing removes stored audio yet.** Recordings stay in the mailbox until
+  part 2 adds the clean-up (30 days after a review is completed, 90 days for
+  one nobody reviewed — the operator's choice of 2026-11-30).
+- **"Take next"** — part 2.
+
+Not verified outside the test harnesses: nothing here has run in a deployed
+project. The proof (2026-11-30) covered storing, reading and removing pieces
+in the mailbox; the browser-to-server leg and playback of a real recording
+are first exercised by the walk in S213.
+
 ## 2026-11-24 — 26post Payor 2: the payor lookup's searches against the real tables (FO-26-3, FO-26-4)
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the

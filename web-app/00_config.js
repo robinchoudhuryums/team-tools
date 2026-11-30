@@ -3342,3 +3342,19 @@ const QA_SYNC_TOKEN_PROP = 'QA_SYNC_CONTINUATION';
 // blob; the size cap bounds that.
 const QA_AUDIO_CHUNK_BYTES = 3145728;
 const QA_AUDIO_MAX_BYTES = 41943040;  // 40 MB — over it, the client offers the Drive link instead
+// ── QA recordings without Drive (26post QA-R1, operator 2026-11-30) ─────────
+// An uploaded recording is stored in pieces of QA_AUDIO_CHUNK_BYTES, each a
+// message in the deploying account's mailbox under QA_UPLOAD_LABEL; the
+// QaUploadParts tab (QA store) says which message holds which piece. The tab
+// holds ids, sizes and the recording's own file name — which carries the
+// caller's phone number, so it lives in the QA store and nowhere else.
+// An uploaded recording's FileId is upl- + 32 hex — never a Drive id.
+const QA_UPLOAD_ID_PREFIX = 'upl-';
+const QA_UPLOAD_PARTS_TAB = 'QaUploadParts';
+const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By'];
+const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9 };
+const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY];
+const QA_UPLOAD_LABEL = 'QA-Recordings';
+const QA_UPLOAD_NAME_MAX = 240;
+// How long the extension → name index (from the CDR roster tab) is kept.
+const QA_UPLOAD_ROSTER_CACHE_SEC = 600;

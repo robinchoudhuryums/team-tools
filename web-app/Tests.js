@@ -7090,6 +7090,11 @@ function test_managerGates_rejectNonManager() {
     // Design handoff PR 5 (Q4) — exemptions are a MANAGER decision (a QA
     // member reviews; a manager decides who may skip a period).
     ['qaSetExemption',                 function () { return qaSetExemption('A Name', '2026-09', true); }],
+    // 26post QA-R1 — adding recordings to the pool is a MANAGER's act (a QA
+    // member reviews what is there). Each refuses before any read or write.
+    ['qaUploadBegin',                  function () { return qaUploadBegin({ name: 'x.mp3', size: 10 }); }],
+    ['qaUploadPart',                   function () { return qaUploadPart({ name: 'x.mp3', size: 10, fileId: 'upl-00000000000000000000000000000000' }, 0, 'AAAA'); }],
+    ['qaUploadFinish',                 function () { return qaUploadFinish({ name: 'x.mp3', size: 10, fileId: 'upl-00000000000000000000000000000000' }); }],
     ['autoAssignSpanishThreads',       function () { return autoAssignSpanishThreads(30); }],   // operator testing note 4 — MANAGER tier, not canSeeSpanishInbox_
     ['saveTeamDashboardLayout',        function () { return saveTeamDashboardLayout(null); }],   // 22post E — a team default is a manager's to set
   ];

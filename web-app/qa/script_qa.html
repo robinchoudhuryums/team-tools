@@ -29,6 +29,18 @@
   .qa-assignee { border-radius: var(--radius-pill); padding: 2px 10px; font-size: 11px; background: var(--paper-2); border: 1px solid var(--line); color: var(--muted-2); }
   .qa-assignee.mine { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
   .qa-empty { border: 1px dashed var(--line); border-radius: 10px; padding: 24px; text-align: center; color: var(--muted-2); }
+  /* 26post QA-R1 — recordings dropped into the app (managers). */
+  .qa-drop { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; background: var(--paper-card); }
+  .qa-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .qa-drop-main { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; font-size: var(--text-sm); }
+  .qa-up-sum { margin-top: 10px; font-size: var(--text-sm); display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+  .qa-up-list { margin-top: 8px; display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
+  .qa-up-row { display: flex; gap: 4px 12px; flex-wrap: wrap; align-items: baseline; font-size: var(--text-sm); }
+  .qa-up-name { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .qa-up-state { flex: 0 1 auto; color: var(--muted-2); overflow-wrap: anywhere; }
+  .qa-up-state.ok { color: var(--success-deep); }
+  .qa-up-state.warn { color: var(--warning-deep); }
+  .qa-up-state.fail { color: var(--danger-deep); }
 
   /* ── QA Log (operator 2026-09-04) — the reviewer's ledger, one card per
      audited recording, grouped by day. Fixed grids owe breakpoints (A2). */
@@ -502,7 +514,7 @@ function qaRenderQueue_() {
     return;
   }
   if (!d.folderConfigured) {
-    html += '<div class="qa-note">The recordings Drive folder is not configured (Script Property <strong>QA_RECORDINGS_FOLDER_ID</strong>) — Sync and playback need it.</div>';
+    html += '<div class="qa-note">The recordings Drive folder is not configured (Script Property <strong>QA_RECORDINGS_FOLDER_ID</strong>) — Sync from Drive needs it. Recordings a manager drops in below do not.</div>';
   }
   html += qaCoverageSectionHtml_(d);
   html += qaRecordingsSectionHtml_(d);
@@ -651,18 +663,23 @@ function qaRecordingsSectionHtml_(d) {
       const on = QA_STATE.filter === c[0];
       return '<button type="button" class="toolbar-tab' + (on ? ' active' : '') + '" aria-pressed="' + on + '" onclick="qaSetFilter_(\'' + c[0] + '\')">' + c[1] + ' ' + cnt[c[0]] + '</button>';
     }).join('') + '</div></div>';
+  html += qaUploadPanelHtml_(d);   // 26post QA-R1 — managers only
   const items = qaSortedItems_(qaVisibleItems_());
   if (!items.length) {
     html += '<div class="qa-empty">' + (all.length
       ? 'No recordings match this filter.'
-      : 'No recordings indexed yet — drop audio files into the QA Drive folder, then press Sync.') + '</div>';
+      : 'No recordings yet — ' + (d.isManager ? 'drop a ZIP or audio files above, or put' : 'a manager adds them here, or puts') +
+        ' audio files in the QA Drive folder and press Sync.') + '</div>';
   } else {
     html += '<div class="qa-rec-table">' + mtRenderTable_({
       columns: [
         { key: 'name', label: 'Recording', name: true, sortable: true, cell: function (r) { return '<span style="overflow-wrap:anywhere">' + esc(r.name || '(unnamed)') + '</span>'; } },
         { key: 'agent', label: 'Agent', sortable: true, cell: function (r) { return r.agent ? esc(r.agent) : '<span class="qa-unattributed">Unattributed</span>'; } },
         { key: 'durationSec', label: 'Length', numeric: true, sortable: true, cell: function (r) { return Number(r.durationSec) > 0 ? esc(qaFmtClock_(r.durationSec)) : '—'; } },
-        { key: 'createdMs', label: 'Dropped', sortable: true, cell: function (r) { return esc(qaFmtDate_(r.createdMs)); } },
+        // 26post QA-R1: a dropped-in recording's date is its CALL's (from the file name); a Drive file's is when it reached the folder.
+        { key: 'createdMs', label: 'Date', sortable: true, cell: function (r) {
+            return '<span title="' + (r.uploaded ? 'The call\u2019s time, from the file name' : 'When the file reached the Drive folder') + '">' + esc(qaFmtDate_(r.createdMs)) + '</span>';
+          } },
         { key: 'status', label: 'Status', sortable: true, cell: function (r) {
             return qaStatusPillHtml_(r.status) + (r.status === 'skipped' && r.skipReason ? '<span class="qa-skip-why">' + esc(r.skipReason) + '</span>' : '');
           } },
@@ -2371,5 +2388,314 @@ function qaLogNewGo_() {
       showToast('Could not create the entry: ' + (err && err.message), 'toast-error');
     })
     .qaCreateManualRecording(agent, label);
+}
+// ── Recordings dropped into the app (26post QA-R1, operator 2026-11-30) ─────
+// Drive is closed to Apps Script on this domain, so a manager drops a ZIP or
+// the audio files themselves on the Recordings tab. The ZIP is opened HERE, in
+// the browser — a whole ZIP is far over what one request can carry — and each
+// recording goes to the server in pieces (qaUploadPart), one at a time. The
+// run belongs to the page, not to the view: it carries on while the manager
+// looks at another tab, and the list is redrawn from QA_UPLOAD on the way back.
+var QA_UPLOAD = { items: [], running: false, stop: false, limits: null };
+
+/** PURE (Node-pinned) — the kind of audio a file's first bytes say it is, as a
+ *  MIME type, or ''. The SERVER's rule (qaUploadAudioKind_), mirrored so a file
+ *  that is not audio is never read out of the ZIP and sent; the server checks
+ *  again and its answer is the one that counts. */
+function qaAudioKindOf_(u8) {
+  var b = [], i;
+  for (i = 0; i < 12; i++) b.push(u8 && i < u8.length ? u8[i] & 255 : -1);
+  var is = function (at, str) { for (var k = 0; k < str.length; k++) if (b[at + k] !== str.charCodeAt(k)) return false; return true; };
+  if (is(0, 'ID3')) return 'audio/mpeg';
+  if (is(0, 'RIFF') && is(8, 'WAVE')) return 'audio/wav';
+  if (is(4, 'ftyp')) return 'audio/mp4';
+  if (is(0, 'OggS')) return 'audio/ogg';
+  if (b[0] === 255 && (b[1] & 0xE0) === 0xE0 && (b[1] & 0x06) !== 0 && (b[2] & 0xF0) !== 0xF0 && (b[2] & 0x0C) !== 0x0C) return 'audio/mpeg';
+  return '';
+}
+function qaU16_(u8, at) { return u8[at] | (u8[at + 1] << 8); }
+function qaU32_(u8, at) { return (u8[at] | (u8[at + 1] << 8) | (u8[at + 2] << 16)) + u8[at + 3] * 16777216; }
+/** PURE (Node-pinned) — where a ZIP's list of files is, read from the END of
+ *  the file (`tail` = its last bytes): { offset, size, count }, or { error }.
+ *  A ZIP in the large "Zip64" form says so by filling these fields with ones;
+ *  it is refused by name rather than read wrongly. */
+function qaZipEnd_(tail) {
+  for (var i = tail.length - 22; i >= 0; i--) {
+    if (tail[i] !== 0x50 || tail[i + 1] !== 0x4b || tail[i + 2] !== 0x05 || tail[i + 3] !== 0x06) continue;
+    var count = qaU16_(tail, i + 10), size = qaU32_(tail, i + 12), offset = qaU32_(tail, i + 16);
+    if (count === 0xFFFF || size === 0xFFFFFFFF || offset === 0xFFFFFFFF) {
+      return { error: 'This ZIP is in the large (Zip64) format, which cannot be opened here — make smaller ZIPs, or drop the audio files themselves.' };
+    }
+    return { offset: offset, size: size, count: count };
+  }
+  return { error: 'This does not look like a ZIP file (its list of files was not found).' };
+}
+/** PURE (Node-pinned) — the files a ZIP lists, from its directory bytes:
+ *  [{ name, method, csize, usize, offset, encrypted }]. Folders are left out.
+ *  `name` is the file's own name, its folder path dropped. */
+function qaZipList_(cd) {
+  var out = [], p = 0;
+  while (p + 46 <= cd.length && cd[p] === 0x50 && cd[p + 1] === 0x4b && cd[p + 2] === 0x01 && cd[p + 3] === 0x02) {
+    var flags = qaU16_(cd, p + 8), nameLen = qaU16_(cd, p + 28), extraLen = qaU16_(cd, p + 30), commentLen = qaU16_(cd, p + 32);
+    var raw = '';
+    for (var k = 0; k < nameLen; k++) raw += String.fromCharCode(cd[p + 46 + k]);
+    if (flags & 0x0800) { try { raw = decodeURIComponent(escape(raw)); } catch (e) {} }
+    if (raw.charAt(raw.length - 1) !== '/') {
+      out.push({ path: raw, name: raw.split('/').pop(), method: qaU16_(cd, p + 10), csize: qaU32_(cd, p + 20), usize: qaU32_(cd, p + 24),
+        offset: qaU32_(cd, p + 42), encrypted: !!(flags & 1) });
+    }
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return out;
+}
+/** PURE (Node-pinned) — is this ZIP entry something a person put there? The
+ *  Mac's "__MACOSX" twins and dot-files are not. */
+function qaZipWanted_(entry) {
+  return !!entry.name && entry.name.charAt(0) !== '.' && !/(^|\/)__MACOSX\//.test(entry.path || '');
+}
+/** PURE (Node-pinned) — base64 of bytes, built in slices (one call over three
+ *  million arguments overflows the stack). */
+function qaBytesB64_(u8) {
+  var s = '';
+  for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function qaReadBytes_(blob, off, len) {
+  return new Promise(function (resolve, reject) {
+    var fr = new FileReader();
+    fr.onload = function () { resolve(new Uint8Array(fr.result)); };
+    fr.onerror = function () { reject(new Error('the file could not be read from this computer')); };
+    fr.readAsArrayBuffer(blob.slice(off, off + len));
+  });
+}
+/** Open DEFLATE-compressed bytes with the browser's own decompressor. A
+ *  browser without one says so — the files themselves can still be dropped. */
+function qaInflate_(u8) {
+  if (typeof DecompressionStream !== 'function' || typeof Response !== 'function') {
+    return Promise.reject(new Error('this browser cannot open a compressed ZIP — drop the audio files themselves, or use a current Chrome or Edge'));
+  }
+  return new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()
+    .then(function (buf) { return new Uint8Array(buf); });
+}
+/** The files in a dropped ZIP, as upload items (no bytes read yet). */
+function qaZipItems_(file) {
+  var tailLen = Math.min(file.size, 65557);   // the end record, after the longest comment a ZIP may carry
+  return qaReadBytes_(file, file.size - tailLen, tailLen).then(function (tail) {
+    var end = qaZipEnd_(tail);
+    if (end.error) throw new Error(end.error);
+    return qaReadBytes_(file, end.offset, end.size);
+  }).then(function (cd) {
+    return qaZipList_(cd).filter(qaZipWanted_).map(function (e) {
+      return { name: e.name, size: e.usize, zip: file, entry: e, status: 'wait', done: 0, parts: 0, msg: '' };
+    });
+  });
+}
+/** One item's bytes: the file itself, or its entry read out of the ZIP. */
+function qaUploadBytes_(item) {
+  if (!item.zip) return qaReadBytes_(item.file, 0, item.size);
+  var e = item.entry;
+  if (e.encrypted) return Promise.reject(new Error('it is password-protected inside the ZIP'));
+  if (e.method !== 0 && e.method !== 8) return Promise.reject(new Error('the ZIP compressed it in a way that cannot be opened here'));
+  return qaReadBytes_(item.zip, e.offset, 30).then(function (lh) {
+    if (lh.length < 30 || lh[0] !== 0x50 || lh[1] !== 0x4b || lh[2] !== 0x03 || lh[3] !== 0x04) throw new Error('the ZIP is damaged at this file');
+    return qaReadBytes_(item.zip, e.offset + 30 + qaU16_(lh, 26) + qaU16_(lh, 28), e.csize);
+  }).then(function (data) {
+    return e.method === 8 ? qaInflate_(data) : data;
+  }).then(function (bytes) {
+    if (bytes.length !== e.usize) throw new Error('it came out of the ZIP the wrong length');
+    return bytes;
+  });
+}
+function qaUploadRpc_(name, args) {
+  return new Promise(function (resolve, reject) {
+    var run = google.script.run
+      .withSuccessHandler(function (r) { resolve(r || { success: false, error: 'The server gave no answer.' }); })
+      .withFailureHandler(function (err) { reject(new Error((err && err.message) || 'the server could not be reached')); });
+    run[name].apply(run, args);
+  });
+}
+/** PURE (Node-pinned) — what one row of the list says, and its tone. */
+function qaUploadStateOf_(item) {
+  if (item.status === 'wait') return { text: 'waiting', tone: '' };
+  if (item.status === 'read') return { text: 'reading…', tone: '' };
+  if (item.status === 'send') return { text: 'sending piece ' + Math.min(item.done + 1, item.parts) + ' of ' + item.parts + '…', tone: '' };
+  if (item.status === 'done') {
+    return item.agent
+      ? { text: 'added — agent ' + item.agent + (item.agentMatched ? '' : ' (check the name)'), tone: item.agentMatched ? 'ok' : 'warn' }
+      : { text: 'added — agent not filled in' + (item.msg ? ': ' + item.msg : ''), tone: 'warn' };
+  }
+  if (item.status === 'dup') return { text: 'already in the queue — not added again', tone: '' };
+  if (item.status === 'skip') return { text: 'skipped — ' + item.msg, tone: 'warn' };
+  if (item.status === 'stop') return { text: 'not sent — ' + item.msg, tone: 'warn' };
+  return { text: 'failed — ' + item.msg, tone: 'fail' };
+}
+/** PURE (Node-pinned) — the counts under the list. */
+function qaUploadTally_(items) {
+  var t = { total: items.length, added: 0, dup: 0, skipped: 0, failed: 0, left: 0 };
+  items.forEach(function (it) {
+    if (it.status === 'done') t.added++;
+    else if (it.status === 'dup') t.dup++;
+    else if (it.status === 'skip') t.skipped++;
+    else if (it.status === 'fail' || it.status === 'stop') t.failed++;
+    else t.left++;
+  });
+  return t;
+}
+function qaUploadListHtml_() {
+  var items = QA_UPLOAD.items;
+  if (!items.length) return '';
+  var t = qaUploadTally_(items);
+  var bits = [t.added + ' added'];
+  if (t.dup) bits.push(t.dup + ' already in the queue');
+  if (t.skipped) bits.push(t.skipped + ' skipped');
+  if (t.failed) bits.push(t.failed + ' not added');
+  if (t.left) bits.push(t.left + ' to go');
+  var html = '<div class="qa-up-sum" role="status" aria-live="polite"><strong>' + (QA_UPLOAD.running ? 'Adding recordings…' : 'Finished.') + '</strong> ' +
+    esc(bits.join(' · ')) + (QA_UPLOAD.running ? ' — keep this page open.' : '') + ' ' +
+    (QA_UPLOAD.running
+      ? '<button type="button" class="qa-btn" onclick="qaUploadStop_()"' + (QA_UPLOAD.stop ? ' disabled' : '') + '>' + (QA_UPLOAD.stop ? 'Stopping…' : 'Stop') + '</button>'
+      : '<button type="button" class="qa-btn" onclick="qaUploadClear_()">Clear this list</button>') + '</div>';
+  html += '<div class="qa-up-list">' + items.map(function (it) {
+    var st = qaUploadStateOf_(it);
+    return '<div class="qa-up-row"><span class="qa-up-name">' + esc(it.name) + '</span><span class="qa-up-state' + (st.tone ? ' ' + st.tone : '') + '">' + esc(st.text) + '</span></div>';
+  }).join('') + '</div>';
+  return html;
+}
+function qaUploadPaint_() {
+  var host = document.getElementById('qa-upload-list');
+  if (host) host.innerHTML = qaUploadListHtml_();
+}
+/** The drop area — managers only (the server refuses anyone else). It has a
+ *  button as well as the drop, so the keyboard reaches it. No `accept` on the
+ *  file input: the phone system's recordings have no ".mp3" in their names. */
+function qaUploadPanelHtml_(d) {
+  if (!d || !d.isManager) return '';
+  QA_UPLOAD.limits = d.upload || null;
+  var cap = d.upload && d.upload.maxBytes ? ' Up to ' + Math.round(d.upload.maxBytes / 1048576) + ' MB each.' : '';
+  return '<div class="qa-drop" id="qa-drop" ondragover="qaUploadOver_(event, true)" ondragleave="qaUploadOver_(event, false)" ondrop="qaUploadDrop_(event)">' +
+    '<div class="qa-drop-main"><span><strong>Drop a ZIP or audio files here</strong> to add call recordings to the queue.' + esc(cap) + '</span>' +
+    '<button type="button" class="qa-btn" onclick="document.getElementById(\'qa-upload-input\').click()">' +
+    (typeof icon === 'function' ? icon('upload', 14) : '') + ' Choose files…</button>' +
+    '<input type="file" id="qa-upload-input" multiple hidden aria-label="Choose a ZIP or audio files to add as recordings" onchange="qaUploadInput_(this)"></div>' +
+    '<div id="qa-upload-list">' + qaUploadListHtml_() + '</div></div>';
+}
+function qaUploadOver_(ev, on) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  var el = document.getElementById('qa-drop');
+  if (el) el.classList.toggle('over', !!on);
+}
+function qaUploadDrop_(ev) {
+  qaUploadOver_(ev, false);
+  var files = ev && ev.dataTransfer && ev.dataTransfer.files;
+  qaUploadAdd_(files ? Array.prototype.slice.call(files) : []);
+}
+function qaUploadInput_(inp) {
+  var files = Array.prototype.slice.call((inp && inp.files) || []);
+  if (inp) inp.value = '';
+  qaUploadAdd_(files);
+}
+function qaUploadStop_() { QA_UPLOAD.stop = true; qaUploadPaint_(); }
+function qaUploadClear_() { if (QA_UPLOAD.running) return; QA_UPLOAD.items = []; qaUploadPaint_(); }
+/** Take dropped or chosen files: a ZIP is listed (its files become rows), any
+ *  other file is a row itself. Then the run starts, or carries on. */
+function qaUploadAdd_(files) {
+  if (!files.length) return;
+  var chain = Promise.resolve();
+  files.forEach(function (f) {
+    chain = chain.then(function () {
+      return qaReadBytes_(f, 0, Math.min(4, f.size)).then(function (head) {
+        var isZip = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05) && (head[3] === 0x04 || head[3] === 0x06);
+        if (!isZip) { QA_UPLOAD.items.push({ name: f.name, size: f.size, file: f, status: 'wait', done: 0, parts: 0, msg: '' }); return null; }
+        return qaZipItems_(f).then(function (rows) {
+          if (!rows.length) QA_UPLOAD.items.push({ name: f.name, size: f.size, status: 'skip', done: 0, parts: 0, msg: 'the ZIP holds no files' });
+          rows.forEach(function (r) { QA_UPLOAD.items.push(r); });
+        });
+      }).catch(function (err) {
+        QA_UPLOAD.items.push({ name: f.name, size: f.size, status: 'fail', done: 0, parts: 0, msg: (err && err.message) || 'it could not be read' });
+      });
+    });
+  });
+  chain.then(function () { qaUploadPaint_(); qaUploadRun_(); });
+}
+/** Send the waiting rows, one recording and one piece at a time. A refusal
+ *  that would repeat for every file (`fatal`) ends the run, and the rows it
+ *  did not reach say so. */
+function qaUploadRun_() {
+  if (QA_UPLOAD.running) return;
+  QA_UPLOAD.running = true;
+  QA_UPLOAD.stop = false;
+  var added = 0;
+  var endAll = function (why) {
+    QA_UPLOAD.items.forEach(function (it) { if (it.status === 'wait') { it.status = 'stop'; it.msg = why; } });
+  };
+  var next = function () {
+    var item = QA_UPLOAD.items.filter(function (it) { return it.status === 'wait'; })[0];
+    if (!item) return Promise.resolve();
+    if (QA_UPLOAD.stop) { endAll('stopped'); return Promise.resolve(); }
+    return qaUploadOne_(item).then(function (r) {
+      if (item.status === 'done') added++;
+      if (r && r.fatal) endAll(r.error || 'the run was stopped');
+      qaUploadPaint_();
+      return next();
+    });
+  };
+  qaUploadPaint_();
+  next().then(function () {
+    QA_UPLOAD.running = false;
+    QA_UPLOAD.stop = false;
+    qaUploadPaint_();
+    var t = qaUploadTally_(QA_UPLOAD.items);
+    showToast(added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue' + (t.failed ? ' · ' + t.failed + ' not added — see the list' : ''),
+      t.failed ? 'toast-warn' : 'toast-success');
+    if (added && currentView === 'qaQueue' && !QA_STATE.det) qaLoadQueue_();
+  });
+}
+/** One recording: read it, check it is audio and inside the cap, ask the
+ *  server where to start, send the pieces it does not hold, then add it to the
+ *  queue. Always resolves — the row carries the outcome. */
+function qaUploadOne_(item) {
+  var lim = QA_UPLOAD.limits || {};
+  var fail = function (msg, fatal) { item.status = item.status === 'skip' ? 'skip' : 'fail'; item.msg = msg; return { fatal: !!fatal, error: msg }; };
+  if (lim.maxBytes && item.size > lim.maxBytes) {
+    item.status = 'skip'; item.msg = 'it is ' + Math.round(item.size / 1048576) + ' MB, over the ' + Math.round(lim.maxBytes / 1048576) + ' MB cap';
+    return Promise.resolve({});
+  }
+  if (!(item.size > 0)) { item.status = 'skip'; item.msg = 'the file is empty'; return Promise.resolve({}); }
+  item.status = 'read';
+  qaUploadPaint_();
+  var bytes = null, meta = null;
+  return qaUploadBytes_(item).then(function (u8) {
+    bytes = u8;
+    if (!qaAudioKindOf_(bytes)) { item.status = 'skip'; item.msg = 'not an audio file the player takes (MP3, WAV, M4A or OGG)'; return null; }
+    return qaUploadRpc_('qaUploadBegin', [{ name: item.name, size: item.size }]);
+  }).then(function (b) {
+    if (!b) return {};
+    if (!b.success) return fail(b.error || 'the upload could not be started', b.fatal);
+    if (b.duplicate) { item.status = 'dup'; return {}; }
+    meta = { name: item.name, size: item.size, fileId: b.fileId };
+    item.parts = b.parts;
+    var have = {};
+    (b.have || []).forEach(function (i) { have[i] = true; });
+    var send = function (i) {
+      if (i >= b.parts) return Promise.resolve({ success: true });
+      if (have[i]) return send(i + 1);
+      if (QA_UPLOAD.stop) return Promise.resolve({ success: false, error: 'stopped — drop the file again to finish it', stopped: true });
+      item.status = 'send'; item.done = i;
+      qaUploadPaint_();
+      return qaUploadRpc_('qaUploadPart', [meta, i, qaBytesB64_(bytes.subarray(i * b.partBytes, Math.min(bytes.length, (i + 1) * b.partBytes)))])
+        .then(function (r) { return r && r.success ? send(i + 1) : (r || { success: false, error: 'a piece was not stored' }); });
+    };
+    return send(0).then(function (r) {
+      if (!r.success) {
+        if (r.notAudio) { item.status = 'skip'; item.msg = r.error; return {}; }
+        return fail(r.error || 'a piece was not stored', r.fatal);
+      }
+      return qaUploadRpc_('qaUploadFinish', [meta]).then(function (f) {
+        if (!f.success) return fail(f.error || 'it could not be added to the queue', f.fatal);
+        item.status = 'done'; item.agent = f.agent || ''; item.agentMatched = !!f.agentMatched; item.msg = f.agentNote || '';
+        return {};
+      });
+    });
+  }).catch(function (err) { return fail((err && err.message) || 'it could not be sent'); });
 }
 </script>

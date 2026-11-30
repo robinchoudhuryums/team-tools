@@ -726,6 +726,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   lock for everyone, apart from the project lock — so its check-and-set is
   taken under that instead.
 
+**AMENDED (26post QA-R1, 2026-11-30): seconds of work on another service are done before the lock, and undone if the locked write fails.** Storing one 3 MB piece of a dropped-in recording is a web request to Gmail of about two seconds (measured by the operator's proof). `qaUploadPart` checks the caller and the piece, places the piece in the mailbox, and only then takes the ScriptLock for the one row that says where the piece is. Two things follow from doing it in that order. A second window may have sent the same piece meanwhile, so the rows are read again under the lock and a second copy is removed from the mailbox instead of gaining a second row. And if the row cannot be written, the piece already in the mailbox would be audio that nothing points at — the catch takes it back out. Pins: the QA-R1 driven pins ("the mailbox write comes BEFORE the lock", "a piece sent twice is stored once", "taken back out of the mailbox").
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -6379,6 +6381,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   deriving that no function which opens the store removes a row, so building
   a purge turns it red until the label is changed with it. Verify: the `F23`
   pin.
+
+**AMENDED (26post QA-R1, 2026-11-30): a service that is switched off for the PROJECT is named as that.** The operator's proof met it first: Gmail's web API answered 403 "Gmail API has not been used in project … before or it is disabled" until "Gmail API" was added under Services in the editor. Left as it came, that refusal reads like a permissions problem with the mailbox, and the natural response is to look at the account. `qaUploadGmailRefusal_` gives it its own sentence — the API is not switched on for this Apps Script project, add "Gmail API" under Services — and `qaUploadStorePart_` marks a 401 or 403 `fatal`, so the page ends its run on the first one instead of reading and sending every remaining recording into the same answer; the rows it never reached say why. Pin: "a mailbox that refuses says what to fix" + the DOM drive of a fatal refusal.
 
 <a id="g143-a-leading-underscore-is-not-private"></a>
 

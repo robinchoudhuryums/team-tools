@@ -1289,7 +1289,7 @@ function runRecAgo(msAgo, notes) {
         var r = { fileId: id, name: name, sizeBytes: 6291456, mime: 'audio/mpeg', createdMs: ms(ymd), createdYmd: ymd,
           status: status, statusMs: status === 'done' ? ms(ymd, '18') : 0, assignee: assignee || '',
           url: 'https://drive.google.com/file/d/' + id + '/view', agent: agent || '', agentEmpId: agentEmpId || '',
-          sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false };
+          sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: false };
         Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
         recs.push(r); return r;
       };
@@ -1318,6 +1318,7 @@ function runRecAgo(msAgo, notes) {
       return {
         members: ['qa.reviewer@umsupply.com', self],
         self: self, isManager: true, folderConfigured: true,
+        upload: { partBytes: 3145728, maxBytes: 41943040 },   // 26post QA-R1
         agentOptions: agentOptions, criteria: criteria,
         period: period, periodOptions: opts, target: 3, todayYmd: todayIso,
         periodEnd: qaPeriodBounds_(period).end,
@@ -1579,6 +1580,10 @@ function runRecAgo(msAgo, notes) {
     // like the server's {success}.
     getManualStamp: { stamp: 'MOCK-STAMP' },
     kbFlagItem: { success: true },
+    // 26post QA-R1 — recordings dropped into the app (the three upload steps).
+    qaUploadBegin: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', parts: 1, partBytes: 3145728, have: [] },
+    qaUploadPart: { success: true },
+    qaUploadFinish: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', agent: 'Ana Reyes', agentMatched: true, agentNote: '', callMs: 0 },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the

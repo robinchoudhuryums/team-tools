@@ -2506,3 +2506,17 @@ longer sent to reps.
      the quarter, and the button says so ("Revoke exemption (Q4 2026)"); a
      revoke of a period with no exemption is refused by name instead of
      answering "revoked" and changing nothing (F1).
+
+     **26post QA-R1 (2026-11-30) — recordings without Drive.** A manager can
+     drop a ZIP, or the audio files themselves, on the Recordings tab (or press
+     "Choose files…"). Each recording is added to the queue as New, with its
+     agent and the call's date filled in from the file name where the name
+     says them. A list under the drop area shows what became of each file:
+     added, already in the queue, skipped (not audio, empty, or over the cap),
+     or failed with the reason. The page must stay open until the list is
+     finished; "Stop" ends the run after the piece in hand, and dropping the
+     same files again carries on where it stopped. Reviewers open, play, score
+     and comment on these recordings exactly as on Drive ones, and a shared
+     review plays for its agent. The audio is kept in the deploying account's
+     mailbox under the label "QA-Recordings". Nothing removes it yet — that,
+     and a "Take next" button, are the second part.

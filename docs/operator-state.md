@@ -273,6 +273,39 @@ entry says which it is.
   honoured; if the next period was meant, grant it again from the coverage
   row. Nothing else to set up.
 
+<a id="operator-qa-recordings-without-drive-26post"></a>
+- **QA recordings dropped into the app — no Drive (26post QA-R1, 2026-11-30).**
+  Drive is closed to Apps Script on this domain, so a manager adds recordings
+  on QA → Recordings: drop a ZIP or the audio files, or press "Choose files…".
+  **One-time setup, on EACH Apps Script project (prod and dev):** in the
+  editor press **+** beside **Services**, choose **Gmail API**, press **Add**.
+  The repo's manifest declares the service, so a push keeps it; the step in
+  the editor is what switches the API on for that project. Until it is done,
+  an upload stops at its first piece with "Gmail's API is not switched on for
+  this Apps Script project". `QA_SS_ID` must be set as for the rest of QA;
+  `QA_RECORDINGS_FOLDER_ID` is NOT needed for dropped-in recordings.
+  **Where things are:** the audio is in the DEPLOYING account's mailbox, one
+  message per 3 MB piece, under the label **`QA-Recordings`** (created on the
+  first upload; the messages are not in the inbox or in Drafts — find them by
+  the label or in All Mail). Do not delete or move those messages: the QA
+  module plays a recording from them, and a deleted piece shows as "could not
+  be read from the mailbox (piece N of M)" — a manager drops the file again.
+  The QA spreadsheet's **`QaUploadParts`** tab (auto-created) says which
+  message holds which piece; do not edit it. **Limits:** 40 MB per recording
+  (the playback cap); MP3, WAV, M4A or OGG, known by the file's first bytes,
+  not its name; a ZIP must not be password-protected or in the Zip64 format.
+  **Agent and date:** read from the phone system's file name — the extension
+  after "users." is looked up on the call report's roster tab ("Name, ext"),
+  and the 13-digit number after it is the call's time. A recording whose
+  agent could not be filled in says why in the upload list; set it by hand in
+  the recording's detail. **Privacy:** call recordings are PHI. They sit in
+  that one account's mailbox; the file's own name (it holds the caller's
+  phone number) is kept in the QA spreadsheet only, never in a message's
+  subject or in the audit log. **Not built yet:** nothing removes the audio —
+  recordings stay in the mailbox until the second part (QA-R2) adds the
+  clean-up; remove one by hand only by deleting its messages AND its
+  `QaUploadParts` rows, or it will show as unreadable.
+
 <a id="operator-set-script-property-adp-ss-id"></a>
 - **Set Script Property `ADP_SS_ID`** to the real spreadsheet ID in
   Apps Script editor → Project Settings → Script Properties. Without

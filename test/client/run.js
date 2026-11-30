@@ -17146,8 +17146,13 @@ test('KBI-2: ingest reuses the production converters, needs no advanced service,
     'conversion goes through the Drive REST upload endpoint, not an advanced service');
   assert.ok(!/\bDrive\.Files\b/.test(up) && !/\bDrive\.Files\b/.test(f), 'the advanced Drive service is never referenced');
   const appsscript = fs.readFileSync(path.join(__dirname, '../../web-app/appsscript.json'), 'utf8');
-  assert.ok(!/enabledAdvancedServices/.test(appsscript),
-    'and nothing is declared in appsscript.json — a restricted domain costs the CONVERSION, never the deploy');
+  // 26post QA-R1: the manifest now declares ONE service, Gmail — the operator
+  // switched it on in the editor and proved it there, and the declaration is
+  // what keeps a push from dropping it. This pin's subject is Drive, which the
+  // domain blocks: it stays undeclared, so the block costs the conversion and
+  // never the deploy.
+  assert.ok(!/"userSymbol"\s*:\s*"(?!Gmail")/.test(appsscript),
+    'and no service but Gmail is declared in appsscript.json — Drive above all: a restricted domain costs the CONVERSION, never the deploy');
   // Every fallback SAYS what the reader loses (INV-187).
   // BOTH embed paths must name the consequence, and they are different
   // sentences: a REFUSED conversion, and a format that was never convertible.
@@ -22363,7 +22368,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   const emptyFx = mock.slice(mock.indexOf('var EMPTY_FIXTURES = {'));
   assert.ok(/getQaLog: \{[\s\S]{0,600}?entries: \[\]/.test(emptyFx), 'the empty twin exists (C7) and is genuinely empty');
   // Tests.js + the count: the queue's `manual` key reached the recording fixture.
-  assert.ok(/manual: false \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too)');
+  assert.ok(/manual: false, uploaded: false \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too) — and, since 26post QA-R1, uploaded');
 });
 
 
@@ -28452,9 +28457,9 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbImportDataTable', 'kbMirrorSearchConfig_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc'].sort(),
     'the raw plain-text writers are exactly the known eighteen (cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
-  assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'saveEmpDocTemplate', 'saveQuiz',
+  assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
     'setOneOnOneCadence', 'submitCallNote'].sort(),
-    'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), and the 1-on-1 log and cadence (Batch F)');
+    'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -33435,7 +33440,7 @@ test('DRV-2 (cycle 23): a disabled Drive is not N broken embeds — the scan sto
 
 test('QA-1 (cycle 23): QA sync and playback name a disabled Drive by the ONE message — never "check the folder id", never "Recording not found" (driven + wiring)', () => {
   const ctx = c23ConstCtx_(['DRIVE_DISABLED_MSG']);
-  ['driveDisabledError_', 'qaAudioChunkFor_'].forEach((fn) => vm.runInContext(extractRawFunction('Code.js', fn), ctx));
+  ['driveDisabledError_', 'qaIsUploadId_', 'qaAudioChunkFor_'].forEach((fn) => vm.runInContext(extractRawFunction('Code.js', fn), ctx));
   ctx.qaFolderId_ = () => 'QAF';
   let throwMsg = C23_DRIVE_OFF;
   ctx.DriveApp = { getFileById: () => { throw new Error(throwMsg); } };
@@ -52638,6 +52643,398 @@ test('Payor 2: insMatchKind_ reads the server\'s every-word count — nothing cl
   assert.strictEqual(K({ total: 0, full: 0, matches: [] }).nearest, false, 'no cards at all is the not-found answer, not "nearest"');
   assert.strictEqual(c.insBlankList_([{ label: 'K0816' }, { label: 'E0143', group: 'Walker' }]), 'K0816, Walker: E0143');
   assert.strictEqual(c.insBlankList_(null), '');
+});
+
+console.log('\n26post QA-R1 — call recordings without Drive: dropped in, stored in the mailbox, played from it');
+
+const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWants_', 'qaKnownFileIds_', 'cdrNameTokens_', 'qaIsUploadId_', 'qaUploadMeta_',
+  'qaUploadNameParse_', 'qaUploadAudioKind_', 'qaUploadB64Bytes_', 'qaUploadExtIndex_', 'qaUploadResolveAgent_', 'qaUploadExtRoster_', 'qaUploadFold_',
+  'qaUploadPartsOf_', 'qaUploadRawMessage_', 'qaUploadGmailRefusal_', 'qaUploadStorePart_', 'qaUploadDeleteMsg_', 'qaUploadBegin', 'qaUploadPart',
+  'qaUploadFinish', 'qaUploadChunkFor_', 'qaAudioChunkFor_'];
+/** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
+ *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
+ *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
+ *  rosterThrows, names. Everything the code touches is logged in `log`. */
+function qa1Ctx_(o) {
+  o = o || {};
+  const log = [];
+  const mkSheet = (name, headers) => {
+    const rows = [headers.slice()];
+    return { _rows: rows,
+      getLastRow: () => rows.length, getLastColumn: () => headers.length, getMaxRows: () => 1000,
+      getRange: (r, c, nr, nc) => ({ getValues: () => { log.push('read:' + name); const out = []; for (let i = 0; i < (nr || 1); i++) { const row = rows[r - 1 + i] || []; const x = []; for (let j = 0; j < (nc || 1); j++) x.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]); out.push(x); } return out; } }) };
+  };
+  const ctx = c23ConstCtx_(['QA_UPLOAD_ID_PREFIX', 'QA_UPLOAD_PARTS_TAB', 'QA_UPLOAD_PARTS_HEADERS', 'QAU', 'QA_UPLOAD_PARTS_TEXT_IDX', 'QA_UPLOAD_LABEL',
+    'QA_UPLOAD_NAME_MAX', 'QA_UPLOAD_ROSTER_CACHE_SEC', 'QA_RECORDINGS_HEADERS', 'QAR', 'QA_RECORDINGS_TEXT_IDX', 'QA_ROW_RUN_GAP'],
+    // "now" is fixed a day after the sample call, so the name's time is a past one whatever day the suite runs.
+    { Array, Date: class extends Date { static now() { return 1795700000000; } }, isFinite, encodeURIComponent });
+  vm.runInContext('var QA_AUDIO_CHUNK_BYTES = 6, QA_AUDIO_MAX_BYTES = 40, EMP = { ID: 0, NAME: 1 };', ctx);
+  // (a `const` is not a property of its sandbox — read the two header lists out by name)
+  const rec = mkSheet('QaRecordings', vm.runInContext('QA_RECORDINGS_HEADERS', ctx)), parts = mkSheet('QaUploadParts', vm.runInContext('QA_UPLOAD_PARTS_HEADERS', ctx));
+  const mailbox = {}; let seq = 0; const cache = {};
+  Object.assign(ctx, {
+    log, rec, parts, mailbox,
+    getEmployeeInfo_: () => (o.manager === false ? { email: 'rep@x.test', isManager: false } : { email: 'Mgr@X.test', isManager: true }),
+    qaStoreConfigured_: () => o.noStore !== true,
+    getOrCreateQaRecordingsSheet_: () => rec, getOrCreateQaUploadPartsSheet_: () => parts,
+    getQaSS_: () => ({ getSheetByName: (n) => (n === 'QaUploadParts' ? parts : (n === 'QaRecordings' ? rec : null)) }),
+    appendRowsTextSafe_: (sheet, rows, idx) => { if (o.appendThrows) throw new Error('the sheet is full'); log.push('append:' + (sheet === rec ? 'QaRecordings' : 'QaUploadParts')); rows.forEach((r) => sheet._rows.push(r.slice())); },
+    LockService: { getScriptLock: () => ({ waitLock: () => log.push('lock'), releaseLock: () => log.push('unlock') }) },
+    writeAuditLog_: (emp, action, a, b, c, d, notes) => log.push('audit:' + action + ':' + notes),
+    getEmployeeRosterRows_: () => { if (o.rosterThrows) throw new Error('roster down'); return [['Id', 'Name']].concat((o.names || [['E-1', 'Jane Doe'], ['E-2', 'Bob Smith']])); },
+    empRosterEmail_: () => 'x@x.test',
+    qaRosterIdByName_: (n) => { const hit = (o.names || [['E-1', 'Jane Doe'], ['E-2', 'Bob Smith']]).filter((r) => r[1].toLowerCase() === String(n).toLowerCase()); return hit.length === 1 ? hit[0][0] : ''; },
+    CONFIG: { INTAKE: { TEAM_ROSTER_TAB: 'DO NOT EDIT!', TEAM_ROSTER_FIRST_COL: 6 } },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+    getCdrSS_: () => ({ getSheetByName: () => { if (o.cdrThrows) throw new Error('cdr down'); const g = o.roster || [['CSR', 'Sales', ''], ['Doe, Jane, 359', 'Al Vee, 412', ''], ['Bob Smith, 360, 361', '', '']];
+      return { getLastRow: () => g.length, getLastColumn: () => 5 + g[0].length, getRange: () => ({ getDisplayValues: () => g }) }; } }),
+    Utilities: { base64Decode: (s) => Array.from(Buffer.from(s, 'base64'), (x) => (x > 127 ? x - 256 : x)), base64Encode: (b) => Buffer.from(Array.from(b, (x) => (x + 256) & 255)).toString('base64'),
+      getUuid: () => '0123abcd-4567-89ef-0123-456789abcd' + String(10 + (seq++)).slice(-2) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@x.test' }) },
+    ScriptApp: { getOAuthToken: () => 'tok' },
+    UrlFetchApp: { fetch: (url, opt) => {
+      if (opt.method === 'delete') { const id = decodeURIComponent(url.split('/').pop()); log.push('mail-delete:' + id); delete mailbox[id]; return { getResponseCode: () => 204, getContentText: () => '' }; }
+      if (o.gmailCode) { log.push('mail-refused'); return { getResponseCode: () => o.gmailCode, getContentText: () => o.gmailBody || 'nope' }; }
+      const raw = opt.payload; const m = /Content-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--qa_upload_/.exec(raw);
+      const id = 'm' + (++seq); mailbox[id] = { raw, bytes: Buffer.from(m[1].split('\r\n').join(''), 'base64') };
+      log.push('mail-store:' + id);
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id }) }; } },
+    GmailApp: { getUserLabelByName: () => ({}), createLabel: () => ({}),
+      getMessageById: (id) => { if (!mailbox[id]) throw new Error('Invalid argument: ' + id); return { getThread: () => ({ addLabel: () => log.push('label:' + id) }),
+        getAttachments: () => [{ getBytes: () => Array.from(mailbox[id].bytes, (x) => (x > 127 ? x - 256 : x)) }] }; } },
+  });
+  QA1_SERVER_FNS.forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx, { filename: 'QA1#' + n }));
+  return ctx;
+}
+const QA1_MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 21, 1, 2, 3, 4, 5, 6])]);   // 16 bytes — three pieces of six
+const QA1_NAME = 'ipbx.universalmedsuppl.callrecording.users.359.1795638228234-1793168132600-+15550100123-x359u1_E-999';
+const qa1Piece_ = (buf, i) => buf.slice(i * 6, Math.min(buf.length, (i + 1) * 6)).toString('base64');
+/** Run a whole upload of `buf` named `name`; returns { begin, parts: [...], finish }. */
+function qa1Upload_(c, name, buf, skip) {
+  const begin = hJ(c.qaUploadBegin({ name, size: buf.length }));
+  const out = { begin, parts: [], finish: null };
+  if (!begin.success || begin.duplicate) return out;
+  const meta = { name, size: buf.length, fileId: begin.fileId };
+  for (let i = 0; i < begin.parts; i++) { if (skip && skip.indexOf(i) >= 0) continue; out.parts.push(hJ(c.qaUploadPart(meta, i, qa1Piece_(buf, i)))); }
+  out.finish = hJ(c.qaUploadFinish(meta));
+  return out;
+}
+
+test('QA-R1: an uploaded recording\'s id is one this module mints, and an upload\'s name and size are checked — the folder path dropped, an empty or over-cap file refused by name', () => {
+  const c = qa1Ctx_();
+  assert.deepStrictEqual(['upl-0123456789abcdef0123456789abcdef', 'upl-0123', 'manual-0123456789abcdef0123456789abcdef', '1AbCdEfGhIjKlMnOp', 'upl-0123456789ABCDEF0123456789abcdef', null].map((x) => c.qaIsUploadId_(x)),
+    [true, false, false, false, false, false], 'upl- and 32 lower-case hex, nothing else — never a Drive id, never a manual audit\'s');
+  const M = (m, need) => hJ(c.qaUploadMeta_(m, need));
+  assert.deepStrictEqual(M({ name: ' calls/Nov/' + QA1_NAME + ' ', size: 16 }), { name: QA1_NAME, size: 16, fileId: '' }, 'the file\'s own name — a ZIP\'s folders are dropped');
+  assert.deepStrictEqual(M({ name: 'C:\\x\\a.mp3', size: 1 }).name, 'a.mp3');
+  assert.ok(/no file name/.test(M({ name: ' \u0001 ', size: 5 }).error));
+  assert.ok(/empty/.test(M({ name: 'a.mp3', size: 0 }).error) && /empty/.test(M({ name: 'a.mp3', size: 1.5 }).error) && /empty/.test(M({ name: 'a.mp3' }).error));
+  assert.ok(/over the 0 MB cap|over the/.test(M({ name: 'a.mp3', size: 41 }).error), 'over the cap is said, with the cap');
+  assert.ok(/over 240 characters/.test(M({ name: new Array(242).join('a'), size: 1 }).error));
+  assert.ok(/not started here/.test(M({ name: 'a.mp3', size: 1, fileId: 'abcdefghijkl' }, true).error), 'a part or a finish needs an id minted here');
+  assert.strictEqual(M({ name: 'a.mp3', size: 1, fileId: 'upl-0123456789abcdef0123456789abcdef' }, true).fileId, 'upl-0123456789abcdef0123456789abcdef');
+});
+
+test('QA-R1: the phone system\'s file name gives the agent\'s extension and the call\'s time — the operator\'s own sample — and a number that is not a time is not used', () => {
+  const c = qa1Ctx_();
+  const P = (n, now) => hJ(c.qaUploadNameParse_(n, now === undefined ? 1795700000000 : now));
+  assert.deepStrictEqual(P(QA1_NAME), { ext: '359', callMs: 1795638228234 }, 'users.359 → extension 359; 1795638228234 → 25 Nov 2026 20:23:48 UTC, the call\'s time');
+  assert.strictEqual(new Date(P(QA1_NAME).callMs).toISOString(), '2026-11-25T20:23:48.234Z');
+  assert.deepStrictEqual(P('folder/' + QA1_NAME + '.mp3'), { ext: '359', callMs: 1795638228234 }, 'with a folder and an ending');
+  assert.deepStrictEqual(P('recording-x412u1_E-7.mp3'), { ext: '412', callMs: 0 }, 'no "users." part: the extension from the "-x412u" part, no time');
+  assert.deepStrictEqual(P('2026-11-25 Maria.mp3'), { ext: '', callMs: 0 }, 'a name that says neither');
+  assert.strictEqual(P(QA1_NAME, 1795638228234 - 2 * 86400000).callMs, 0, 'a time more than a day ahead of now is not a call time');
+  assert.strictEqual(P('x.users.359.0000000001234-y').callMs, 0, 'nor one before 2015');
+  assert.strictEqual(P('musers.359.1795638228234').ext, '', '"users." must stand on its own');
+});
+
+test('QA-R1: audio is known by its first bytes, never its name — the server\'s rule and the page\'s copy agree on every case (a mirror, driven both ways)', () => {
+  const c = qa1Ctx_();
+  const page = vm.createContext({});
+  vm.runInContext(extractFunction('qa/script_qa.html', 'qaAudioKindOf_'), page);
+  const cases = [
+    [[0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0], 'audio/mpeg', 'an MP3 with a tag'],
+    [[0xFF, 0xFB, 0x90, 0x64, 0, 0, 0, 0, 0, 0, 0, 0], 'audio/mpeg', 'an MP3 opening on a frame'],
+    [[0xFF, 0xF3, 0x48, 0xC4, 0, 0, 0, 0, 0, 0, 0, 0], 'audio/mpeg', 'a low-rate MP3 frame (MPEG-2)'],
+    [[0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45], 'audio/wav', 'a WAV'],
+    [[0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4D, 0x34, 0x41, 0x20], 'audio/mp4', 'an M4A'],
+    [[0x4F, 0x67, 0x67, 0x53, 0, 2, 0, 0, 0, 0, 0, 0], 'audio/ogg', 'an OGG'],
+    [[0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0, 0, 0, 0, 0], '', 'a ZIP is not audio'],
+    [[0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0, 0, 0, 0], '', 'nor a PDF'],
+    [[0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20], '', 'nor an AVI, which also opens RIFF'],
+    [[0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor four bytes of ones'],
+    [[0xFF, 0xFB, 0xF0, 0x00, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor a "frame" with no such bitrate'],
+    [[0xFF, 0xFB, 0x9C, 0x00, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor one with no such sample rate'],
+    [[0xFF, 0xE0, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor a "frame" with no layer'],
+    [[0x49, 0x44], '', 'nor two bytes'],
+    [[], '', 'nor nothing'],
+  ];
+  cases.forEach(([bytes, want, why]) => {
+    assert.strictEqual(c.qaUploadAudioKind_(bytes), want, 'server: ' + why);
+    assert.strictEqual(c.qaUploadAudioKind_(bytes.map((x) => (x > 127 ? x - 256 : x))), want, 'server, signed bytes: ' + why);
+    assert.strictEqual(page.qaAudioKindOf_(Uint8Array.from(bytes)), want, 'page: ' + why);
+  });
+});
+
+test('QA-R1: a piece is checked as base64 by its alphabet and its length worked out without decoding it; the email that carries it names the upload and the piece — never the recording\'s own file name', () => {
+  const c = qa1Ctx_();
+  const B = (s) => c.qaUploadB64Bytes_(s);
+  assert.deepStrictEqual(['AAAA', 'AAA=', 'AA==', 'AAAAAAAA', QA1_MP3.toString('base64')].map(B), [3, 2, 1, 6, 16]);
+  assert.deepStrictEqual(['', 'AAA', 'AA=A', 'AAAA\r\n', 'AA A', 'A===', 'AAAA--x', null, 'AAAA\r\n--b\r\nSubject: x'].map(B), [-1, -1, -1, -1, -1, -1, -1, -1, -1],
+    'anything that is not padded base64 is refused — a line break or a boundary could otherwise ride into the message');
+  const fid = 'upl-0123456789abcdef0123456789abcdef';
+  const b64 = Buffer.alloc(200, 7).toString('base64');
+  const raw = c.qaUploadRawMessage_('owner@x.test', fid, 1, 3, 'audio/mpeg', b64);
+  assert.ok(raw.indexOf('From: owner@x.test\r\nTo: owner@x.test\r\nSubject: QA recording ' + fid + ' - piece 2 of 3\r\n') === 0, raw.slice(0, 120));
+  assert.ok(/Content-Type: audio\/mpeg; name="upl-0123456789abcdef0123456789abcdef\.2of3\.part"/.test(raw));
+  const body = /Content-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--qa_upload_/.exec(raw)[1];
+  assert.ok(body.split('\r\n').every((l) => l.length <= 76), 'no line over 76 characters');
+  assert.strictEqual(body.split('\r\n').join(''), b64, 'and the bytes are the ones sent');
+  assert.ok(!/callrecording|5550100123|users\.359/.test(c.qaUploadRawMessage_('o@x.test', fid, 0, 1, 'audio/mpeg', 'AAAA')), 'nothing of the file\'s name is in it');
+  const R = (code, body) => c.qaUploadGmailRefusal_(code, body);
+  assert.ok(/not switched on for this Apps Script project/.test(R(403, '{"error":{"message":"Gmail API has not been used in project 8568 before or it is disabled."}}')) && /add "Gmail API"/.test(R(403, 'Gmail API has not been used in project 1 before')),
+    'the web API being off is said as that, with the fix — it is not the file\'s fault or the mailbox\'s');
+  assert.ok(/would not take the recording \(code 403\): quota/.test(R(403, 'quota exceeded')) && /code 500/.test(R(500, 'x')), 'any other refusal is given as it came');
+});
+
+test('QA-R1: the agent comes from the extension through the call report\'s roster tab — never a guess: no extension, an unlisted one, or one two people share leaves it blank and says why', () => {
+  const c = qa1Ctx_();
+  const idx = hJ(c.qaUploadExtIndex_([['CSR', 'Sales', '', 'Ignored'], ['Doe, Jane, 359', 'Al (Big Al) Vee, x412', '', 'X, 999'], ['Bob Smith, 360, ext 361', 'Jane Doe, 359', '', ''], ['  ', 'Cy Two,360', '', ''], ['No Extension', '', '', '']]));
+  assert.deepStrictEqual(idx, { '359': ['Doe, Jane', 'Jane Doe'], '412': ['Al Vee'], '360': ['Bob Smith', 'Cy Two'], '361': ['Bob Smith'] },
+    'every department up to the first blank header (the column after it is not the roster); a name is everything before the first number — "Doe, Jane, 359" lost its first name when the name was the text before the first comma; "(nickname)" dropped; "x412" and "ext 361" are extensions; a cell with no number lists nobody');
+  const R = (ext, names, byExt) => hJ(c.qaUploadResolveAgent_(ext, byExt || { '359': ['Smith, Bob'], '360': ['Bob Smith', 'Cy Two'], '412': ['Al Vee'] }, names || ['Bob Smith', 'Jane Doe']));
+  assert.deepStrictEqual(R('359'), { agent: 'Bob Smith', matched: true, why: '' }, '"Smith, Bob" on the roster tab is Bob Smith on the Team Tools roster — its spelling is used');
+  assert.deepStrictEqual([R('').agent, R('').matched, /no extension/.test(R('').why)], ['', false, true]);
+  assert.deepStrictEqual([R('777').agent, /extension 777 is not on/.test(R('777').why)], ['', true]);
+  assert.deepStrictEqual([R('360').agent, /more than one person/.test(R('360').why)], ['', true], 'two people on one extension: blank, never the first');
+  assert.deepStrictEqual([R('412').agent, R('412').matched, /not a name on the Team Tools roster/.test(R('412').why)], ['Al Vee', false, true], 'known to the call report, not to this app: the name is kept, marked as unmatched');
+  assert.strictEqual(R('359', ['Bob Smith', 'Smith Bob']).matched, false, 'two roster names with the same words: not picked between');
+  assert.deepStrictEqual(R('359', ['Jane Doe'], { '359': ['Doe, Jane', 'Jane Doe'] }), { agent: 'Jane Doe', matched: true, why: '' }, 'one person the tab lists twice, spelled two ways, is one person — not "more than one"');
+  assert.strictEqual(R('constructor').agent, '', 'an "extension" that is an object\'s own word finds nobody');
+});
+
+test('QA-R1 (driven): a manager\'s upload is stored piece by piece in the mailbox and joins the queue with its agent, the call\'s time and its kind — and plays back byte for byte, with no Drive folder asked', () => {
+  const c = qa1Ctx_();
+  const up = qa1Upload_(c, 'calls/' + QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual([up.begin.parts, up.begin.partBytes, up.begin.have, c.qaIsUploadId_(up.begin.fileId)], [3, 6, [], true]);
+  assert.deepStrictEqual(up.parts, [{ success: true }, { success: true }, { success: true }]);
+  assert.deepStrictEqual([up.finish.success, up.finish.agent, up.finish.agentMatched, up.finish.agentNote, up.finish.callMs], [true, 'Jane Doe', true, '', 1795638228234]);
+  assert.strictEqual(Object.keys(c.mailbox).length, 3, 'three pieces, three messages');
+  assert.deepStrictEqual(c.parts._rows.slice(1).map((r) => [r[0] === up.begin.fileId, r[1], r[2], r[4], r[5], r[7], r[8], r[9]]),
+    [[true, 0, 3, 6, 'audio/mpeg', QA1_NAME, 16, 'mgr@x.test'], [true, 1, 3, 6, 'audio/mpeg', QA1_NAME, 16, 'mgr@x.test'], [true, 2, 3, 4, 'audio/mpeg', QA1_NAME, 16, 'mgr@x.test']]);
+  const row = c.rec._rows[1];
+  assert.deepStrictEqual([row[0], row[1], row[2], row[3], row[4], row[6], row[7], row[9], row[10], row[14]],
+    [up.begin.fileId, QA1_NAME, 16, 'audio/mpeg', 1795638228234, 'new', '', '', 'Jane Doe', 'E-1'],
+    'the queue row: the call\'s time where a Drive file has its created time, status new, nobody assigned, no Drive link, the agent and their roster id');
+  assert.deepStrictEqual(c.log.filter((l) => /^audit:/.test(l)), ['audit:QaUpload:fileId=' + up.begin.fileId + '; pieces=3'], 'the audit row has the id and the count — no file name, which holds the caller\'s number');
+  // Playback: no DriveApp exists in this sandbox and no folder is set — an upload's id never reaches them.
+  c.qaFolderId_ = () => { throw new Error('the Drive folder was asked'); };
+  const chunks = [0, 1, 2].map((i) => hJ(c.qaAudioChunkFor_(up.begin.fileId, i)));
+  assert.ok(chunks.every((r) => r.success && r.chunks === 3 && r.size === 16 && r.mime === 'audio/mpeg'), JSON.stringify(chunks));
+  assert.ok(Buffer.concat(chunks.map((r) => Buffer.from(r.b64, 'base64'))).equals(QA1_MP3), 'the three chunks are the file');
+  assert.strictEqual(hJ(c.qaAudioChunkFor_(up.begin.fileId, 3)).error, 'Invalid chunk.');
+  assert.strictEqual(hJ(c.qaAudioChunkFor_('upl-ffffffffffffffffffffffffffffffff', 0)).error, 'Recording not found.', 'an id nothing was stored under');
+});
+
+test('QA-R1 (driven): only a manager uploads, and a refused caller reads and writes nothing; the mailbox write comes BEFORE the lock, the sheet write under it', () => {
+  let c = qa1Ctx_({ manager: false });
+  const meta = { name: 'a.mp3', size: 16, fileId: 'upl-0123456789abcdef0123456789abcdef' };
+  assert.deepStrictEqual([hJ(c.qaUploadBegin(meta)), hJ(c.qaUploadPart(meta, 0, qa1Piece_(QA1_MP3, 0))), hJ(c.qaUploadFinish(meta))],
+    [1, 2, 3].map(() => ({ success: false, error: 'Manager access required.' })));
+  assert.deepStrictEqual(c.log, [], 'no read, no lock, no mail — a QA reviewer who is not a manager cannot add to the pool');
+  c = qa1Ctx_();
+  const b = hJ(c.qaUploadBegin({ name: 'a.mp3', size: 16 }));
+  assert.ok(c.log.indexOf('lock') < 0, 'starting an upload takes no lock — it writes nothing');
+  c.log.length = 0;
+  c.qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0));
+  const order = c.log.filter((l) => /^(mail-store|lock|append|unlock)/.test(l)).map((l) => l.split(':')[0]);
+  assert.deepStrictEqual(order, ['mail-store', 'lock', 'append', 'unlock'], 'seconds of mailbox work are not done while every punch and note save waits on the lock');
+});
+
+test('QA-R1 (driven): a recording already in the queue is not uploaded again; a half-sent one is picked up where it stopped; a piece sent twice is stored once', () => {
+  const c = qa1Ctx_();
+  const first = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  const again = hJ(c.qaUploadBegin({ name: QA1_NAME, size: 16 }));
+  assert.deepStrictEqual(again, { success: true, duplicate: true, fileId: first.begin.fileId }, 'the same name and size: already there');
+  assert.strictEqual(hJ(c.qaUploadBegin({ name: QA1_NAME, size: 15 })).duplicate, undefined, 'the same name at another size is another file');
+  // A half-sent upload.
+  const half = hJ(c.qaUploadBegin({ name: 'b.mp3', size: 16 }));
+  const meta = { name: 'b.mp3', size: 16, fileId: half.fileId };
+  c.qaUploadPart(meta, 0, qa1Piece_(QA1_MP3, 0));
+  c.qaUploadPart(meta, 1, qa1Piece_(QA1_MP3, 1));
+  const resume = hJ(c.qaUploadBegin({ name: 'b.mp3', size: 16 }));
+  assert.deepStrictEqual([resume.fileId, resume.have], [half.fileId, [0, 1]], 'dropped again: the same upload, and the two pieces it holds are not sent again');
+  // The same piece twice — the row is not doubled, and the second copy leaves the mailbox.
+  const before = Object.keys(c.mailbox).length, rowsBefore = c.parts._rows.length;
+  assert.deepStrictEqual(hJ(c.qaUploadPart(meta, 1, qa1Piece_(QA1_MP3, 1))), { success: true, already: true });
+  assert.deepStrictEqual([Object.keys(c.mailbox).length, c.parts._rows.length], [before, rowsBefore], 'held already: nothing stored');
+  // Two windows racing: the row appears between this call's first look and its lock.
+  const realParts = c.qaUploadPartsOf_; let looks = 0;
+  c.qaUploadPartsOf_ = (sheet, fid) => { const r = realParts(sheet, fid); if (++looks === 1) delete r.have[2]; return r; };
+  c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 2));   // the genuine first send of piece 2
+  looks = 0;
+  c.log.length = 0;
+  assert.deepStrictEqual(hJ(c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 2))), { success: true, already: true }, 'the other window got there first');
+  assert.ok(c.log.some((l) => /^mail-store:/.test(l)) && c.log.some((l) => /^mail-delete:/.test(l)) && c.log.indexOf('append:QaUploadParts') < 0,
+    'its copy was stored, found to be a second one under the lock, and removed — never two rows for one piece: ' + c.log.join(' '));
+  c.qaUploadPartsOf_ = realParts;
+  assert.strictEqual(hJ(c.qaUploadFinish(meta)).success, true);
+  assert.deepStrictEqual(hJ(c.qaUploadFinish(meta)), { success: true, fileId: half.fileId, already: true }, 'finished twice: one queue row');
+  assert.strictEqual(c.rec._rows.length, 3);
+});
+
+test('QA-R1 (driven): a piece that is the wrong length, out of place or not audio is refused before anything is stored; a finish with a piece missing names it', () => {
+  const c = qa1Ctx_();
+  const b = hJ(c.qaUploadBegin({ name: 'c.mp3', size: 16 }));
+  const meta = { name: 'c.mp3', size: 16, fileId: b.fileId };
+  const stored = () => Object.keys(c.mailbox).length + c.parts._rows.length - 1;
+  assert.ok(/Piece 1 of 3 did not arrive whole/.test(hJ(c.qaUploadPart(meta, 0, 'AAAA')).error), 'three bytes where six belong');
+  assert.ok(/Piece 3 of 3 did not arrive whole/.test(hJ(c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 0))).error), 'six bytes where the last four belong');
+  assert.ok(/did not arrive whole/.test(hJ(c.qaUploadPart(meta, 0, 'AAAA\r\nAAAA')).error), 'not base64');
+  assert.ok(/not part of this recording/.test(hJ(c.qaUploadPart(meta, 3, 'AAAA')).error) && /not part of this recording/.test(hJ(c.qaUploadPart(meta, -1, 'AAAA')).error));
+  assert.ok(/first piece of this recording is not stored yet/.test(hJ(c.qaUploadPart(meta, 1, qa1Piece_(QA1_MP3, 1))).error), 'a later piece cannot be the first one in');
+  const notAudio = hJ(c.qaUploadPart(meta, 0, Buffer.from('%PDF-1').toString('base64')));
+  assert.deepStrictEqual([notAudio.success, notAudio.notAudio, /not an audio file/.test(notAudio.error)], [false, true, true]);
+  assert.strictEqual(stored(), 0, 'none of those reached the mailbox or the sheet');
+  c.qaUploadPart(meta, 0, qa1Piece_(QA1_MP3, 0));
+  c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 2));
+  const fin = hJ(c.qaUploadFinish(meta));
+  assert.deepStrictEqual([fin.success, fin.error], [false, 'Piece 2 of 3 did not arrive — drop the file again to finish it.']);
+  assert.strictEqual(c.rec._rows.length, 1, 'and the recording is not in the queue');
+  const noStore = hJ(qa1Ctx_({ noStore: true }).qaUploadBegin({ name: 'a.mp3', size: 1 }));
+  assert.ok(/QA is not set up yet/.test(noStore.error) && noStore.fatal === true, 'no QA store: said once, and the run ends');
+});
+
+test('QA-R1 (driven): a mailbox that refuses says what to fix, and a piece whose row could not be written is taken back out of the mailbox', () => {
+  let c = qa1Ctx_({ gmailCode: 403, gmailBody: '{"error":{"message":"Gmail API has not been used in project 1 before or it is disabled."}}' });
+  let b = hJ(c.qaUploadBegin({ name: 'a.mp3', size: 16 }));
+  let r = hJ(c.qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0)));
+  assert.ok(r.success === false && /Gmail's API is not switched on/.test(r.error) && /add "Gmail API"/.test(r.error), r.error);
+  assert.strictEqual(r.fatal, true, 'a refusal of the project (403) will meet every other piece — the page is told to end its run');
+  assert.strictEqual(hJ(qa1Ctx_({ gmailCode: 500 }).qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0))).fatal, false, 'a passing failure (500) is this piece\'s only');
+  assert.strictEqual(c.parts._rows.length, 1, 'no row for a piece the mailbox did not take');
+  c = qa1Ctx_({ appendThrows: true });
+  b = hJ(c.qaUploadBegin({ name: 'a.mp3', size: 16 }));
+  r = hJ(c.qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0)));
+  assert.deepStrictEqual([r.success, r.error, r.fatal], [false, 'the sheet is full', false]);
+  assert.strictEqual(Object.keys(c.mailbox).length, 0, 'the piece is not left in the mailbox with nothing pointing at it');
+  assert.ok(c.log.indexOf('unlock') > c.log.indexOf('lock') && c.log.indexOf('lock') >= 0, 'and the lock was let go');
+});
+
+test('QA-R1 (driven): an agent that cannot be filled in is left blank and the answer says why — an unreadable roster tab is not "no agent"; a piece gone from the mailbox is named at playback', () => {
+  let c = qa1Ctx_({ cdrThrows: true });
+  let up = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual([up.finish.success, up.finish.agent, up.finish.agentMatched], [true, '', false]);
+  assert.ok(/roster could not be read \(cdr down\)/.test(up.finish.agentNote), up.finish.agentNote);
+  assert.deepStrictEqual([c.rec._rows[1][10], c.rec._rows[1][14]], ['', ''], 'the recording is still added — attributing it is a reviewer\'s one click');
+  c = qa1Ctx_({ roster: [['CSR', ''], ['Al Vee, 359', '']] });
+  up = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual([up.finish.agent, up.finish.agentMatched, c.rec._rows[1][10], c.rec._rows[1][14]], ['Al Vee', false, 'Al Vee', ''], 'a name the Team Tools roster does not have: kept, with no roster id, and marked');
+  up = qa1Upload_(qa1Ctx_(), '2026-11-25 call.mp3', QA1_MP3);
+  assert.deepStrictEqual([up.finish.agent, up.finish.callMs, /no extension/.test(up.finish.agentNote)], ['', 0, true]);
+  // Playback of a recording one of whose pieces was deleted in the mailbox.
+  c = qa1Ctx_();
+  up = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  delete c.mailbox[c.parts._rows[2][3]];
+  const r = hJ(c.qaAudioChunkFor_(up.begin.fileId, 1));
+  assert.ok(/could not be read from the mailbox \(piece 2 of 3\)/.test(r.error) && /drop the file again/.test(r.error) && r.error !== 'Recording not found.', r.error);
+  assert.strictEqual(hJ(c.qaAudioChunkFor_(up.begin.fileId, 0)).success, true, 'the pieces that are there still play');
+  c.mailbox[c.parts._rows[1][3]].bytes = Buffer.from('ID3');
+  assert.ok(/wrong length from the mailbox \(piece 1 of 3\)/.test(hJ(c.qaAudioChunkFor_(up.begin.fileId, 0)).error));
+});
+
+/** A ZIP built by hand: entries [{name, data, deflate}], an optional comment. */
+function qa1Zip_(entries, comment) {
+  const zlib = require('zlib');
+  const locals = [], centrals = []; let off = 0;
+  entries.forEach((e) => {
+    const name = Buffer.from(e.name, 'utf8'), raw = Buffer.from(e.data || []);
+    const body = e.deflate ? zlib.deflateRawSync(raw) : raw;
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(e.flags || 0, 6); lh.writeUInt16LE(e.deflate ? 8 : (e.method || 0), 8);
+    lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(e.extra || 0, 28);
+    const local = Buffer.concat([lh, name, Buffer.alloc(e.extra || 0), body]);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(e.flags || 0, 8); ch.writeUInt16LE(e.deflate ? 8 : (e.method || 0), 10);
+    ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(off, 42);
+    centrals.push(Buffer.concat([ch, name]));
+    locals.push(local); off += local.length;
+  });
+  const cd = Buffer.concat(centrals), cm = Buffer.from(comment || '');
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16); end.writeUInt16LE(cm.length, 20);
+  return Buffer.concat(locals.concat([cd, end, cm]));
+}
+const qa1PageCtx_ = () => {
+  const c = vm.createContext({ Uint8Array, String, Promise, Blob, Response, DecompressionStream, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), escape, decodeURIComponent, Math });
+  vm.runInContext(['qaU16_', 'qaU32_', 'qaZipEnd_', 'qaZipList_', 'qaZipWanted_', 'qaBytesB64_', 'qaInflate_', 'qaUploadStateOf_', 'qaUploadTally_', 'qaAudioKindOf_']
+    .map((f) => extractFunction('qa/script_qa.html', f)).join('\n'), c);
+  return c;
+};
+
+test('QA-R1: the page reads a ZIP\'s own list of files from its end — names without their folders, the Mac\'s extras and folders left out, a trailing comment allowed — and refuses a Zip64 or a non-ZIP by name', () => {
+  const c = qa1PageCtx_();
+  const zip = qa1Zip_([{ name: 'calls/', data: [] }, { name: 'calls/' + QA1_NAME, data: QA1_MP3, deflate: true }, { name: 'calls/b.mp3', data: QA1_MP3 },
+    { name: '__MACOSX/calls/._b.mp3', data: [1, 2] }, { name: 'calls/.DS_Store', data: [1] }, { name: 'r\u00e9sum\u00e9.mp3', data: QA1_MP3, flags: 0x0800 },
+    { name: '__MACOSX/calls/c.mp3', data: [3] }], 'a comment at the end');
+  const u8 = Uint8Array.from(zip);
+  const end = hJ(c.qaZipEnd_(u8.subarray(u8.length - Math.min(u8.length, 65557))));
+  assert.deepStrictEqual([end.count, typeof end.offset, end.error], [7, 'number', undefined]);
+  const list = hJ(c.qaZipList_(u8.subarray(end.offset, end.offset + end.size)));
+  assert.deepStrictEqual(list.map((e) => e.name), [QA1_NAME, 'b.mp3', '._b.mp3', '.DS_Store', 'r\u00e9sum\u00e9.mp3', 'c.mp3'], 'the folder entry is not a file; each name has lost its path');
+  assert.deepStrictEqual(list.filter((e) => c.qaZipWanted_(e)).map((e) => e.name), [QA1_NAME, 'b.mp3', 'r\u00e9sum\u00e9.mp3'], 'the Mac\'s "__MACOSX" folder (whatever a file in it is called) and a dot-file are not recordings');
+  assert.deepStrictEqual([list[0].method, list[0].usize, list[1].method, list[1].csize, list[1].usize], [8, 16, 0, 16, 16]);
+  assert.strictEqual(hJ(c.qaZipList_(Uint8Array.from(qa1Zip_([{ name: 'p.mp3', data: [1], flags: 1 }]).slice(31 + 5, 31 + 5 + 46 + 5))))[0].encrypted, true, 'a password-protected entry is known as one');
+  const z64 = Buffer.from(zip); z64.writeUInt32LE(0xFFFFFFFF, zip.length - 'a comment at the end'.length - 22 + 16);
+  assert.ok(/Zip64/.test(c.qaZipEnd_(Uint8Array.from(z64)).error), 'the large format says so in its end record — refused, not read wrongly');
+  assert.ok(/does not look like a ZIP/.test(c.qaZipEnd_(Uint8Array.from(QA1_MP3)).error) && /does not look like a ZIP/.test(c.qaZipEnd_(new Uint8Array(5)).error));
+});
+
+test('QA-R1: a compressed ZIP entry is opened by the browser\'s own decompressor and comes out the bytes that went in; a browser without one says so; bytes become base64 in slices', async () => {
+  const c = qa1PageCtx_();
+  const zlib = require('zlib');
+  const big = Buffer.alloc(200000); for (let i = 0; i < big.length; i++) big[i] = (i * 31 + (i >> 7)) & 255;
+  const out = await c.qaInflate_(Uint8Array.from(zlib.deflateRawSync(big)));
+  assert.ok(Buffer.from(out).equals(big), 'two hundred thousand bytes, through DecompressionStream("deflate-raw")');
+  assert.strictEqual(c.qaBytesB64_(Uint8Array.from(big)), big.toString('base64'), 'and the base64 is right across the 32 KB slices');
+  assert.strictEqual(c.qaBytesB64_(new Uint8Array(0)), '');
+  const old = vm.createContext({ Promise, Uint8Array });
+  vm.runInContext(extractFunction('qa/script_qa.html', 'qaInflate_'), old);
+  let said = '';
+  await old.qaInflate_(new Uint8Array(3)).catch((e) => { said = e.message; });
+  assert.ok(/cannot open a compressed ZIP/.test(said) && /drop the audio files themselves/.test(said), 'no decompressor: said, with the way round it — ' + said);
+});
+
+test('QA-R1: each row of the upload list says what happened to its file, and the line under it counts them', () => {
+  const c = qa1PageCtx_();
+  const S = (it) => hJ(c.qaUploadStateOf_(it));
+  assert.deepStrictEqual(S({ status: 'wait' }), { text: 'waiting', tone: '' });
+  assert.deepStrictEqual(S({ status: 'send', done: 1, parts: 5 }), { text: 'sending piece 2 of 5\u2026', tone: '' });
+  assert.deepStrictEqual(S({ status: 'done', agent: 'Jane Doe', agentMatched: true }), { text: 'added \u2014 agent Jane Doe', tone: 'ok' });
+  assert.deepStrictEqual(S({ status: 'done', agent: 'Al Vee', agentMatched: false, msg: 'x' }), { text: 'added \u2014 agent Al Vee (check the name)', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'done', agent: '', msg: 'extension 777 is not on the roster tab' }), { text: 'added \u2014 agent not filled in: extension 777 is not on the roster tab', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'dup' }).text, 'already in the queue \u2014 not added again');
+  assert.deepStrictEqual(S({ status: 'skip', msg: 'not an audio file' }), { text: 'skipped \u2014 not an audio file', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'stop', msg: 'stopped' }), { text: 'not sent \u2014 stopped', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'fail', msg: 'the sheet is full' }), { text: 'failed \u2014 the sheet is full', tone: 'fail' });
+  assert.deepStrictEqual(hJ(c.qaUploadTally_([{ status: 'done' }, { status: 'done' }, { status: 'dup' }, { status: 'skip' }, { status: 'fail' }, { status: 'stop' }, { status: 'wait' }, { status: 'send' }])),
+    { total: 8, added: 2, dup: 1, skipped: 1, failed: 2, left: 2 });
+});
+
+test('QA-R1: the queue ships the limits an upload works to and marks a dropped-in recording; the page carries neither number itself, and its file input has a name and no file-type filter', () => {
+  const q = stripJsComments_(extractRawFunction('Code.js', 'getQaQueue'));
+  assert.ok(/upload: \{ partBytes: QA_AUDIO_CHUNK_BYTES, maxBytes: QA_AUDIO_MAX_BYTES \}/.test(q) && /uploaded: qaIsUploadId_\(fid\)/.test(q));
+  const page = fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8');
+  assert.ok(!/3145728|41943040/.test(page), 'the piece size and the cap are the server\'s — a second copy on the page would drift (g131)');
+  const panel = extractFunction('qa/script_qa.html', 'qaUploadPanelHtml_');
+  assert.ok(/if \(!d \|\| !d\.isManager\) return '';/.test(panel), 'the drop area is drawn for managers only (the server refuses anyone else anyway)');
+  const input = /<input type="file"[^>]*>/.exec(panel)[0];
+  assert.ok(/aria-label="[^"]+"/.test(input) && /\bmultiple\b/.test(input) && !/\baccept=/.test(input),
+    'named for a screen reader, takes many files, and has NO accept filter — the phone system\'s recordings have no ".mp3" in their names: ' + input);
+  assert.ok(/<button type="button" class="qa-btn" onclick="document\.getElementById\(\\'qa-upload-input\\'\)\.click\(\)">/.test(panel), 'and a button reaches it from the keyboard (g91)');
+  const chunk = stripJsComments_(extractRawFunction('Code.js', 'qaAudioChunkFor_'));
+  assert.ok(chunk.indexOf('if (qaIsUploadId_(fid)) return qaUploadChunkFor_(fid, chunkIndex);') < chunk.indexOf('qaFolderId_()'), 'an uploaded recording is answered before the Drive folder is looked at');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../web-app/appsscript.json'), 'utf8'));
+  assert.deepStrictEqual(manifest.dependencies.enabledAdvancedServices, [{ userSymbol: 'Gmail', version: 'v1', serviceId: 'gmail' }],
+    'the Gmail service is declared, so a push does not drop what the operator switched on in the editor');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

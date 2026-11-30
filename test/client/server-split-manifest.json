@@ -4991,6 +4991,79 @@
     "insPayorBlankCodes_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-11-30",
+   "why": "26post QA-R1: call recordings without Drive — qaAudioChunkFor_ sends an uploaded recording's id to the mailbox reader; getQaQueue ships the upload limits and marks uploaded rows; the upload endpoints and their helpers are new",
+   "added": [
+    "QAU",
+    "QA_UPLOAD_ID_PREFIX",
+    "QA_UPLOAD_LABEL",
+    "QA_UPLOAD_NAME_MAX",
+    "QA_UPLOAD_PARTS_HEADERS",
+    "QA_UPLOAD_PARTS_TAB",
+    "QA_UPLOAD_PARTS_TEXT_IDX",
+    "QA_UPLOAD_ROSTER_CACHE_SEC",
+    "getOrCreateQaUploadPartsSheet_",
+    "qaIsUploadId_",
+    "qaUploadAudioKind_",
+    "qaUploadB64Bytes_",
+    "qaUploadBegin",
+    "qaUploadChunkFor_",
+    "qaUploadDeleteMsg_",
+    "qaUploadExtIndex_",
+    "qaUploadExtRoster_",
+    "qaUploadFinish",
+    "qaUploadFold_",
+    "qaUploadGmailRefusal_",
+    "qaUploadMeta_",
+    "qaUploadNameParse_",
+    "qaUploadPart",
+    "qaUploadPartsOf_",
+    "qaUploadRawMessage_",
+    "qaUploadResolveAgent_",
+    "qaUploadStorePart_"
+   ],
+   "removed": [],
+   "changed": [
+    "getQaQueue",
+    "qaAudioChunkFor_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-11-30",
+   "why": "26post QA-R1: two upload constants' comments moved above their lines (a test helper reads a constant to its semicolon)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "QA_UPLOAD_ID_PREFIX",
+    "QA_UPLOAD_ROSTER_CACHE_SEC"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-11-30",
+   "why": "26post QA-R1: a roster cell's name is everything before its first number; one person listed twice is one person",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaUploadExtIndex_",
+    "qaUploadResolveAgent_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-11-30",
+   "why": "26post QA-R1: a refusal of the account or project is marked fatal so the page ends its run",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaUploadBegin",
+    "qaUploadPart",
+    "qaUploadStorePart_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7545,6 +7618,11 @@
    "kind": "const",
    "sha": "4e5e303c364baff4"
   },
+  "QAU": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "9d02f591b6a95748"
+  },
   "QA_AUDIO_CHUNK_BYTES": {
    "file": "00_config.js",
    "kind": "const",
@@ -7769,6 +7847,41 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "7a176d8ad2599363"
+  },
+  "QA_UPLOAD_ID_PREFIX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "a7f5e2e69871d6c1"
+  },
+  "QA_UPLOAD_LABEL": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "97d88e7b28c8c26c"
+  },
+  "QA_UPLOAD_NAME_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "7a45341a804a6983"
+  },
+  "QA_UPLOAD_PARTS_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "4a10890d710ae27f"
+  },
+  "QA_UPLOAD_PARTS_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "860ff45b673e0ccc"
+  },
+  "QA_UPLOAD_PARTS_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1357e4301db4bcc7"
+  },
+  "QA_UPLOAD_ROSTER_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "4037f14bd7385c4d"
   },
   "QSC": {
    "file": "00_config.js",
@@ -11760,6 +11873,11 @@
    "kind": "function",
    "sha": "dd3a6a2fe4eea299"
   },
+  "getOrCreateQaUploadPartsSheet_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "6aaf0adc9736d22b"
+  },
   "getOrCreateScheduledCallsSheet_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -11828,7 +11946,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "af0e1af750f0409e"
+   "sha": "1e62c40af89ffdbc"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -14248,7 +14366,7 @@
   "qaAudioChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "50b66d4059bea9a7"
+   "sha": "22a78923ef9afd00"
   },
   "qaAuditTarget_": {
    "file": "90_qa.js",
@@ -14344,6 +14462,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "1b2b300582c8ffb9"
+  },
+  "qaIsUploadId_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "7ebc9690d2510661"
   },
   "qaKnownFileIds_": {
    "file": "90_qa.js",
@@ -14579,6 +14702,91 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "32c51bb108ef696a"
+  },
+  "qaUploadAudioKind_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "cc1699e63f53fc66"
+  },
+  "qaUploadB64Bytes_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "2dadcff39e3549ac"
+  },
+  "qaUploadBegin": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d887d6247dcc7ef3"
+  },
+  "qaUploadChunkFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "97721b0f2582623c"
+  },
+  "qaUploadDeleteMsg_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "5d190ef91a278094"
+  },
+  "qaUploadExtIndex_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "f5e91e766530e3c2"
+  },
+  "qaUploadExtRoster_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "af80c8343437fe5d"
+  },
+  "qaUploadFinish": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "021286aab58256dd"
+  },
+  "qaUploadFold_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "ccb1fb910934dcb6"
+  },
+  "qaUploadGmailRefusal_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "7345111456dbff93"
+  },
+  "qaUploadMeta_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "c8ef8e9294c14ea2"
+  },
+  "qaUploadNameParse_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "76308a860ece5deb"
+  },
+  "qaUploadPart": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "82b2db2eeae56ba3"
+  },
+  "qaUploadPartsOf_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "8a35884df3183f2d"
+  },
+  "qaUploadRawMessage_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "cf5aaa6fd1699f2d"
+  },
+  "qaUploadResolveAgent_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "ee1494b57eaca4cb"
+  },
+  "qaUploadStorePart_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "5e7d6dec8cc563c9"
   },
   "qaWants_": {
    "file": "90_qa.js",

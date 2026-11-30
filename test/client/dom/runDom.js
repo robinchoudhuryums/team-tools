@@ -16985,3 +16985,155 @@ test('Payor 2 DOM: a card SAYS which codes the sheet leaves blank for its plan �
   // One code column, blank, and no other detail.
   assert.ok(/its one code column is blank/.test(cards[3].querySelector('.kb-ins-blank.all').textContent) && !cards[3].querySelector('.kb-ins-det-btn'));
 });
+
+// ── 26post QA-R1 — recordings dropped into the app ──────────────────────────
+const QA1D_MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 21, 1, 2, 3, 4, 5, 6])]);   // 16 bytes
+function qa1dQueue_(over) {
+  return Object.assign({ members: ['me@umsupply.com'], self: 'me@umsupply.com', isManager: true, folderConfigured: false,
+    upload: { partBytes: 6, maxBytes: 40 }, agentOptions: ['Ana Reyes'], criteria: [], period: '2026-11', periodOptions: [{ key: '2026-11', label: 'Nov 2026' }], target: 3,
+    todayYmd: '2026-11-30', periodEnd: '2026-11-30', recordings: [], total: 0, cap: 200, coverage: [] }, over || {});
+}
+function qa1dBoot_(queue) {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, canSeeQa: true });
+  h.qaLoads = 0;
+  h.run.respond('getQaQueue', () => { h.qaLoads++; return queue || qa1dQueue_(); });
+  h.window.enterTool('qa', 'qaQueue');
+  h.flushTimers();
+  return h;
+}
+/** Let the upload's promises, file reads and deferred paints run until `done()` (or give up). */
+async function qa1dSettle_(h, done) {
+  for (let i = 0; i < 400 && !done(); i++) { await tick(); h.flushTimers(); }
+  assert.ok(done(), 'the upload run settled');
+}
+const qa1dFile_ = (h, name, buf) => new h.window.File([Uint8Array.from(buf)], name);
+const qa1dRows_ = (h) => Array.from(h.$('#qa-upload-list').querySelectorAll('.qa-up-row')).map((r) => [r.querySelector('.qa-up-name').textContent, r.querySelector('.qa-up-state').textContent]);
+
+test('QA-R1 DOM: a manager sees a drop area with a named file input, a button to reach it and no file-type filter; a reviewer who is not a manager sees none; the empty queue says how recordings get there (driven)', () => {
+  let h = qa1dBoot_();
+  const drop = h.$('#qa-drop');
+  assert.ok(drop && /Drop a ZIP or audio files here/.test(drop.textContent) && /Up to 0 MB each|Up to/.test(drop.textContent), 'the drop area, with the cap the server sent');
+  const input = h.$('#qa-upload-input');
+  assert.ok(input && input.type === 'file' && input.multiple && input.getAttribute('aria-label') && !input.hasAttribute('accept') && input.hidden,
+    'one hidden file input: named, many files, and no accept filter — the phone system\'s recordings have no ".mp3" in their names');
+  // (This harness loads the page's script in a function scope, so an inline
+  // handler cannot see the page's functions; the button's handler is run as
+  // the browser would run it — it names only `document`.)
+  let clicked = 0; input.click = () => { clicked++; };
+  const choose = Array.from(drop.querySelectorAll('button')).filter((b) => /Choose files/.test(b.textContent))[0];
+  h.window.eval(choose.getAttribute('onclick'));
+  assert.strictEqual(clicked, 1, 'the button opens the file chooser — the drop is not the only way in (g91)');
+  const emptyOf = (hh) => hh.$('section[aria-labelledby="qa-rec-h"] .qa-empty').textContent;   // the Recordings section's, not Coverage's
+  assert.ok(/drop a ZIP or audio files above/.test(emptyOf(h)), 'the empty queue points a manager at it: ' + emptyOf(h));
+  assert.ok(/Sync from Drive needs it\. Recordings a manager drops in below do not\./.test(h.$('#view-area').textContent), 'no Drive folder: Sync needs one, dropped-in recordings do not');
+  h = qa1dBoot_(qa1dQueue_({ isManager: false }));
+  assert.ok(!h.$('#qa-drop') && !h.$('#qa-upload-input'), 'a QA reviewer who is not a manager is shown no drop area');
+  assert.ok(/a manager adds them here/.test(emptyOf(h)), emptyOf(h));
+});
+
+test('QA-R1 DOM: dropped files go up one at a time, each in pieces — begin, the pieces the server does not hold, finish — and each row says what became of it; the queue is read again at the end (driven)', async () => {
+  const h = qa1dBoot_();
+  const calls = [];
+  h.run.respond('qaUploadBegin', (meta) => { calls.push(['begin', meta.name, meta.size]);
+    return meta.name === 'second.mp3' ? { success: true, fileId: 'upl-' + new Array(33).join('b'), parts: 3, partBytes: 6, have: [0] } : { success: true, fileId: 'upl-' + new Array(33).join('a'), parts: 3, partBytes: 6, have: [] }; });
+  h.run.respond('qaUploadPart', (meta, i, b64) => { calls.push(['part', meta.name, meta.fileId.slice(4, 5), i, b64]); return { success: true }; });
+  h.run.respond('qaUploadFinish', (meta) => { calls.push(['finish', meta.name, meta.fileId.slice(4, 5)]);
+    return meta.name === 'second.mp3' ? { success: true, fileId: meta.fileId, agent: '', agentMatched: false, agentNote: 'the file name carries no extension', callMs: 0 }
+      : { success: true, fileId: meta.fileId, agent: 'Ana Reyes', agentMatched: true, agentNote: '', callMs: 1 }; });
+  const loadsBefore = h.qaLoads;
+  h.read('qaUploadAdd_')([qa1dFile_(h, 'first <b>.mp3', QA1D_MP3), qa1dFile_(h, 'second.mp3', QA1D_MP3)]);
+  await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 2 && h.read('QA_UPLOAD').items.every((it) => it.status === 'done'));
+  const p = (i) => QA1D_MP3.slice(i * 6, Math.min(16, (i + 1) * 6)).toString('base64');
+  assert.deepStrictEqual(calls, [
+    ['begin', 'first <b>.mp3', 16], ['part', 'first <b>.mp3', 'a', 0, p(0)], ['part', 'first <b>.mp3', 'a', 1, p(1)], ['part', 'first <b>.mp3', 'a', 2, p(2)], ['finish', 'first <b>.mp3', 'a'],
+    ['begin', 'second.mp3', 16], ['part', 'second.mp3', 'b', 1, p(1)], ['part', 'second.mp3', 'b', 2, p(2)], ['finish', 'second.mp3', 'b'],
+  ], 'one recording after the other, each piece the right six (or four) bytes; the piece the server already holds is not sent again');
+  assert.deepStrictEqual(qa1dRows_(h), [['first <b>.mp3', 'added — agent Ana Reyes'], ['second.mp3', 'added — agent not filled in: the file name carries no extension']]);
+  assert.ok(!h.$('#qa-upload-list').querySelector('b'), 'a file name is text, never markup');
+  const sum = h.$('#qa-upload-list .qa-up-sum');
+  assert.ok(/Finished\./.test(sum.textContent) && /2 added/.test(sum.textContent) && sum.getAttribute('role') === 'status', sum.textContent);
+  assert.strictEqual(h.qaLoads, loadsBefore + 1, 'the queue is read again once, at the end, so the new recordings show');
+  const clear = Array.from(h.$('#qa-drop').querySelectorAll('button')).filter((b) => /Clear this list/.test(b.textContent))[0];
+  assert.strictEqual(clear.getAttribute('onclick'), 'qaUploadClear_()', 'a finished list offers to be cleared');
+  h.read('qaUploadClear_')();
+  assert.strictEqual(h.read('QA_UPLOAD').items.length, 0);
+  assert.strictEqual(h.$('#qa-upload-list').innerHTML, '', 'and is');
+});
+
+test('QA-R1 DOM: a file that is not audio or is over the cap is never sent; one already in the queue says so; a refusal that would repeat ends the run and the rest say they were not sent (driven)', async () => {
+  const h = qa1dBoot_();
+  const calls = [];
+  h.run.respond('qaUploadBegin', (meta) => { calls.push('begin:' + meta.name);
+    return meta.name === 'dup.mp3' ? { success: true, duplicate: true, fileId: 'upl-' + new Array(33).join('c') } : { success: true, fileId: 'upl-' + new Array(33).join('d'), parts: 3, partBytes: 6, have: [] }; });
+  h.run.respond('qaUploadPart', (meta, i) => { calls.push('part:' + meta.name + ':' + i);
+    return { success: false, fatal: true, error: 'Gmail\'s API is not switched on for this Apps Script project.' }; });
+  h.run.respond('qaUploadFinish', (meta) => { calls.push('finish:' + meta.name); return { success: true }; });
+  const big = Buffer.concat([QA1D_MP3, Buffer.alloc(30, 1)]);   // 46 bytes — over the 40 this queue allows
+  h.read('qaUploadAdd_')([qa1dFile_(h, 'notes.pdf', Buffer.from('%PDF-1.7 not audio')), qa1dFile_(h, 'big.mp3', big), qa1dFile_(h, 'empty.mp3', []),
+    qa1dFile_(h, 'dup.mp3', QA1D_MP3), qa1dFile_(h, 'refused.mp3', QA1D_MP3), qa1dFile_(h, 'after.mp3', QA1D_MP3)]);
+  await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 6);
+  assert.deepStrictEqual(calls, ['begin:dup.mp3', 'begin:refused.mp3', 'part:refused.mp3:0'],
+    'the PDF, the oversize file and the empty one never reach the server; after the refusal nothing more is read or sent');
+  const rows = qa1dRows_(h);
+  assert.deepStrictEqual(rows.map((r) => r[0]), ['notes.pdf', 'big.mp3', 'empty.mp3', 'dup.mp3', 'refused.mp3', 'after.mp3']);
+  assert.ok(/^skipped — not an audio file/.test(rows[0][1]), rows[0][1]);
+  assert.ok(/^skipped — it is 0 MB, over the 0 MB cap|^skipped — it is/.test(rows[1][1]) && /over the/.test(rows[1][1]), rows[1][1]);
+  assert.strictEqual(rows[2][1], 'skipped — the file is empty');
+  assert.strictEqual(rows[3][1], 'already in the queue — not added again');
+  assert.strictEqual(rows[4][1], 'failed — Gmail\'s API is not switched on for this Apps Script project.');
+  assert.strictEqual(rows[5][1], 'not sent — Gmail\'s API is not switched on for this Apps Script project.', 'the file the run never reached says why, by name of the cause');
+  assert.ok(/0 added/.test(h.$('.qa-up-sum').textContent) && /1 already in the queue/.test(h.$('.qa-up-sum').textContent) && /3 skipped/.test(h.$('.qa-up-sum').textContent) && /2 not added/.test(h.$('.qa-up-sum').textContent), h.$('.qa-up-sum').textContent);
+  assert.ok(h.$('.qa-up-state.fail') && h.$$('.qa-up-state.warn').length === 4, 'failed is toned as a failure; skipped and not-sent as a caution');
+});
+
+test('QA-R1 DOM: a ZIP is opened on the page — each file in it is a row under its own name, the Mac\'s extras are not — and what is sent is the file\'s bytes; a compressed entry this browser cannot open says so (driven)', async () => {
+  const h = qa1dBoot_();
+  // A ZIP with two stored recordings in a folder, the Mac's twin, and one DEFLATED entry (jsdom has no DecompressionStream).
+  const zlib = require('zlib');
+  const mk = (entries) => { const locals = [], cds = []; let off = 0;
+    entries.forEach((e) => { const name = Buffer.from(e.name), raw = Buffer.from(e.data), body = e.deflate ? zlib.deflateRawSync(raw) : raw;
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(e.deflate ? 8 : 0, 8); lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(4, 28);
+      const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(e.deflate ? 8 : 0, 10); ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(off, 42);
+      const local = Buffer.concat([lh, name, Buffer.alloc(4), body]); locals.push(local); cds.push(Buffer.concat([ch, name])); off += local.length; });
+    const cd = Buffer.concat(cds), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+    return Buffer.concat(locals.concat([cd, end])); };
+  const other = Buffer.concat([Buffer.from([0xFF, 0xFB, 0x90, 0x64]), Buffer.from('second call!')]);   // 16 bytes, an MP3 frame
+  const zip = mk([{ name: 'calls/one.mp3', data: QA1D_MP3 }, { name: '__MACOSX/calls/._one.mp3', data: [1, 2, 3] }, { name: 'calls/two', data: other }, { name: 'calls/packed.mp3', data: QA1D_MP3, deflate: true }]);
+  const sent = {};
+  h.run.respond('qaUploadBegin', (meta) => ({ success: true, fileId: 'upl-' + new Array(33).join('e'), parts: 3, partBytes: 6, have: [] }));
+  h.run.respond('qaUploadPart', (meta, i, b64) => { (sent[meta.name] = sent[meta.name] || [])[i] = Buffer.from(b64, 'base64'); return { success: true }; });
+  h.run.respond('qaUploadFinish', (meta) => ({ success: true, fileId: meta.fileId, agent: 'Ana Reyes', agentMatched: true, agentNote: '' }));
+  h.read('qaUploadAdd_')([qa1dFile_(h, 'November calls.zip', zip)]);
+  await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 3);
+  const rows = qa1dRows_(h);
+  assert.deepStrictEqual(rows.map((r) => r[0]), ['one.mp3', 'two', 'packed.mp3'], 'a row per file in the ZIP, under its own name; the ZIP itself and the "__MACOSX" twin are not rows');
+  assert.ok(Buffer.concat(sent['one.mp3']).equals(QA1D_MP3) && Buffer.concat(sent.two).equals(other), 'the bytes sent are the files\' own — read from past each entry\'s header and its extra field');
+  assert.deepStrictEqual([rows[0][1], rows[1][1]], ['added — agent Ana Reyes', 'added — agent Ana Reyes'], 'a file with no ".mp3" in its name is still audio by its first bytes');
+  assert.ok(/^failed — this browser cannot open a compressed ZIP/.test(rows[2][1]) && /drop the audio files themselves/.test(rows[2][1]), rows[2][1]);
+  assert.strictEqual(sent['packed.mp3'], undefined, 'and nothing of it was sent');
+  h.read('qaUploadClear_')();
+  h.read('qaUploadAdd_')([qa1dFile_(h, 'broken.zip', Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(40, 9)]))]);
+  await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 1);
+  assert.ok(/^failed — This does not look like a ZIP file/.test(qa1dRows_(h)[0][1]), 'a ZIP whose list cannot be found is one failed row, named');
+});
+
+test('QA-R1 DOM: Stop ends the run after the piece in hand — the file being sent says to drop it again, the rest say stopped — and the list survives leaving the tab and coming back (driven)', async () => {
+  const h = qa1dBoot_();
+  let parts = 0;
+  h.run.respond('qaUploadBegin', () => ({ success: true, fileId: 'upl-' + new Array(33).join('f'), parts: 3, partBytes: 6, have: [] }));
+  h.run.respond('qaUploadPart', () => { parts++; if (parts === 1) h.read('qaUploadStop_')(); return { success: true }; });
+  h.run.respond('qaUploadFinish', () => ({ success: true }));
+  h.read('qaUploadAdd_')([qa1dFile_(h, 'a.mp3', QA1D_MP3), qa1dFile_(h, 'b.mp3', QA1D_MP3)]);
+  await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 2);
+  assert.strictEqual(parts, 1, 'no piece is sent after Stop');
+  assert.deepStrictEqual(qa1dRows_(h), [['a.mp3', 'failed — stopped — drop the file again to finish it'], ['b.mp3', 'not sent — stopped']]);
+  // Leave the tab and come back: the list is redrawn from the page's own record of the run.
+  h.window.enterTool('qa', 'qaStats');
+  h.flushTimers();
+  assert.ok(!h.$('#qa-upload-list'));
+  h.window.enterTool('qa', 'qaQueue');
+  h.flushTimers();
+  assert.deepStrictEqual(qa1dRows_(h).map((r) => r[0]), ['a.mp3', 'b.mp3'], 'the rows are still there');
+});
