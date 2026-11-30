@@ -16,7 +16,19 @@ const { readWebFile, CLIENT_ALIASES, buildSandbox, loadFunction, extractScript, 
 
 let pass = 0, fail = 0;
 function test(name, fn) {
-  try { fn(); pass++; console.log('  ✓ ' + name); }
+  try {
+    const r = fn();
+    // 26post QA-R1: this runner does not await. An `async` test returned at its
+    // first await and was counted PASSED whatever it went on to assert — a
+    // bite-check found one that could not fail. A test that hands back a
+    // promise is refused by name; an asynchronous drive belongs in the DOM
+    // harness, which awaits its tests.
+    if (r && typeof r.then === 'function') {
+      r.then(null, () => {});   // its own late failure is not this run's unhandled rejection
+      throw new Error('this test is asynchronous, and the pure harness does not wait for one — it would pass whatever it asserted. Move it to test/client/dom/runDom.js.');
+    }
+    pass++; console.log('  ✓ ' + name);
+  }
   catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + (e && e.message)); }
 }
 // HB1.2 follow-up: this harness is CI's dependency-FREE floor (it runs before
@@ -52988,19 +53000,16 @@ test('QA-R1: the page reads a ZIP\'s own list of files from its end — names wi
   assert.ok(/does not look like a ZIP/.test(c.qaZipEnd_(Uint8Array.from(QA1_MP3)).error) && /does not look like a ZIP/.test(c.qaZipEnd_(new Uint8Array(5)).error));
 });
 
-test('QA-R1: a compressed ZIP entry is opened by the browser\'s own decompressor and comes out the bytes that went in; a browser without one says so; bytes become base64 in slices', async () => {
+// (The decompressor itself is ASYNC, and this harness runs a test to its first
+// await and counts it passed — a bite-check found the test that used to stand
+// here could not fail. It is driven in the DOM harness, which awaits its tests:
+// "QA-R1 DOM: a compressed ZIP entry…".)
+test('QA-R1: bytes become base64 in slices — right across a slice boundary, and for nothing at all', () => {
   const c = qa1PageCtx_();
-  const zlib = require('zlib');
   const big = Buffer.alloc(200000); for (let i = 0; i < big.length; i++) big[i] = (i * 31 + (i >> 7)) & 255;
-  const out = await c.qaInflate_(Uint8Array.from(zlib.deflateRawSync(big)));
-  assert.ok(Buffer.from(out).equals(big), 'two hundred thousand bytes, through DecompressionStream("deflate-raw")');
-  assert.strictEqual(c.qaBytesB64_(Uint8Array.from(big)), big.toString('base64'), 'and the base64 is right across the 32 KB slices');
+  assert.strictEqual(c.qaBytesB64_(Uint8Array.from(big)), big.toString('base64'), 'two hundred thousand bytes, over six 32 KB slices');
   assert.strictEqual(c.qaBytesB64_(new Uint8Array(0)), '');
-  const old = vm.createContext({ Promise, Uint8Array });
-  vm.runInContext(extractFunction('qa/script_qa.html', 'qaInflate_'), old);
-  let said = '';
-  await old.qaInflate_(new Uint8Array(3)).catch((e) => { said = e.message; });
-  assert.ok(/cannot open a compressed ZIP/.test(said) && /drop the audio files themselves/.test(said), 'no decompressor: said, with the way round it — ' + said);
+  assert.strictEqual(c.qaBytesB64_(Uint8Array.from([255, 0, 128])), Buffer.from([255, 0, 128]).toString('base64'));
 });
 
 test('QA-R1: each row of the upload list says what happened to its file, and the line under it counts them', () => {
@@ -53035,6 +53044,19 @@ test('QA-R1: the queue ships the limits an upload works to and marks a dropped-i
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../web-app/appsscript.json'), 'utf8'));
   assert.deepStrictEqual(manifest.dependencies.enabledAdvancedServices, [{ userSymbol: 'Gmail', version: 'v1', serviceId: 'gmail' }],
     'the Gmail service is declared, so a push does not drop what the operator switched on in the editor');
+});
+
+test('QA-R1 (tooling): this harness REFUSES an asynchronous test — it does not await, so one would be counted passed at its first await whatever it went on to assert', () => {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const m = /let pass = 0, fail = 0;\nfunction test\(name, fn\) \{[\s\S]*?\n\}\n/.exec(src);
+  assert.ok(m, 'the runner is where this pin reads it');
+  const out = [];
+  const tally = new Function('console', m[0] +
+    "test('sync ok', () => {}); test('async that would fail late', async () => { await 1; throw new Error('late'); });" +
+    "test('async that would pass', async () => {}); test('sync throws', () => { throw new Error('boom'); }); return [pass, fail];")({ log: (x) => out.push(String(x)) });
+  assert.deepStrictEqual(tally, [1, 3], 'one passed; both asynchronous tests and the throwing one failed — an async test was a PASS before, the late failure never seen');
+  assert.ok(/✗ async that would fail late\n\s+this test is asynchronous/.test(out.join('\n')) && /Move it to test\/client\/dom\/runDom\.js/.test(out.join('\n')), out.join(' | ').slice(0, 300));
+  assert.ok(/✗ sync throws\n\s+boom/.test(out.join('\n')), 'an ordinary failure still reads as itself');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

@@ -17005,8 +17005,11 @@ function qa1dBoot_(queue) {
 }
 /** Let the upload's promises, file reads and deferred paints run until `done()` (or give up). */
 async function qa1dSettle_(h, done) {
-  for (let i = 0; i < 400 && !done(); i++) { await tick(); h.flushTimers(); }
-  assert.ok(done(), 'the upload run settled');
+  // Waits on the OUTCOME, up to five seconds — never on a count of ticks: the
+  // decompressor answers from Node's thread pool, in its own time.
+  const until = Date.now() + 5000;
+  while (!done() && Date.now() < until) { await tick(); h.flushTimers(); if (!done()) await new Promise((r) => setTimeout(r, 1)); }
+  assert.ok(done(), 'the upload run settled — it is at: ' + JSON.stringify(h.read('QA_UPLOAD').items.map((it) => [it.name, it.status, it.done, it.parts, it.msg])).slice(0, 400));
 }
 const qa1dFile_ = (h, name, buf) => new h.window.File([Uint8Array.from(buf)], name);
 const qa1dRows_ = (h) => Array.from(h.$('#qa-upload-list').querySelectorAll('.qa-up-row')).map((r) => [r.querySelector('.qa-up-name').textContent, r.querySelector('.qa-up-state').textContent]);
@@ -17137,3 +17140,28 @@ test('QA-R1 DOM: Stop ends the run after the piece in hand — the file being se
   h.flushTimers();
   assert.deepStrictEqual(qa1dRows_(h).map((r) => r[0]), ['a.mp3', 'b.mp3'], 'the rows are still there');
 });
+
+test('QA-R1 DOM: a COMPRESSED ZIP entry is opened by the browser\'s own decompressor, and what is sent is the file it held — byte for byte (driven, with Node\'s DecompressionStream standing in for the browser\'s)', async () => {
+  const h = qa1dBoot_(qa1dQueue_({ upload: { partBytes: 6, maxBytes: 5000 } }));
+  // jsdom has no DecompressionStream; a current browser does. Node's is the same web API.
+  h.window.DecompressionStream = DecompressionStream; h.window.Response = Response; h.window.Blob = Blob;
+  const zlib = require('zlib');
+  const audio = Buffer.concat([QA1D_MP3, Buffer.alloc(900)]); for (let i = 16; i < audio.length; i++) audio[i] = (i * 31 + (i >> 3)) & 255;
+  const packed = zlib.deflateRawSync(audio), name = Buffer.from('calls/packed call');
+  const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(packed.length, 18); lh.writeUInt32LE(audio.length, 22); lh.writeUInt16LE(name.length, 26);
+  const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(packed.length, 20); ch.writeUInt32LE(audio.length, 24); ch.writeUInt16LE(name.length, 28);
+  const local = Buffer.concat([lh, name, packed]), cd = Buffer.concat([ch, name]);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(local.length, 16);
+  assert.ok(packed.length !== audio.length, 'the entry really is compressed');
+  const sent = [];
+  const parts = Math.ceil(audio.length / 6);
+  h.run.respond('qaUploadBegin', (meta) => ({ success: true, fileId: 'upl-' + new Array(33).join('9'), parts: parts, partBytes: 6, have: [] }));
+  h.run.respond('qaUploadPart', (meta, i, b64) => { sent[i] = Buffer.from(b64, 'base64'); return { success: true }; });
+  h.run.respond('qaUploadFinish', (meta) => ({ success: true, fileId: meta.fileId, agent: 'Ana Reyes', agentMatched: true, agentNote: '' }));
+  h.read('qaUploadAdd_')([qa1dFile_(h, 'packed.zip', Buffer.concat([local, cd, end]))]);
+  await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 1);
+  assert.deepStrictEqual(qa1dRows_(h), [['packed call', 'added \u2014 agent Ana Reyes']]);
+  assert.strictEqual(sent.length, parts);
+  assert.ok(Buffer.concat(sent).equals(audio), 'the ' + audio.length + ' bytes sent are the recording, not the ' + packed.length + ' compressed ones');
+});
+

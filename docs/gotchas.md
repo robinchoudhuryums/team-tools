@@ -4709,6 +4709,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   searches, never asks for the search signal, and searches `publishedOnly`.
   Verify: the two `F69` pins.
 
+**AMENDED (26post QA-R1, 2026-11-30) — a twenty-eighth direction: the pure harness does not await.** `test(name, fn)` in `test/client/run.js` calls `fn()` and counts a pass if it does not throw. An `async` function never throws to its caller: it returns a promise at its first `await`, and whatever it asserts after that is an unhandled rejection nobody reads. One new pin was written `async` (it drove the browser's `DecompressionStream`), and it was green. Two bite-checks named it — the wrong decompressor format, and base64 slices one byte short — and neither bit. The NO BITE was true and the pin was worthless. Three things changed: the runner refuses a test whose function returns a promise, by name ("this test is asynchronous, and the pure harness does not wait for one"); the synchronous half of the pin stayed in the pure harness; and the asynchronous half is a DOM-harness test, which awaits, driven through the real drop path with Node's `DecompressionStream` standing in for the browser's. Its settle helper waits on the OUTCOME with a time bound, not on a count of ticks — the decompressor answers from the thread pool. Pins: "QA-R1 (tooling): this harness REFUSES an asynchronous test" + "QA-R1 DOM: a COMPRESSED ZIP entry…".
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data
