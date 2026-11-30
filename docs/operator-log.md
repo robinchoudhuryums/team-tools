@@ -11,6 +11,109 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-11-30 — 26post QA-R1: call recordings without Drive, part 1 (drop in, store, play)
+
+**One thing to set, on each project you deploy to (prod and dev):** in the
+Apps Script editor press **+** beside **Services**, choose **Gmail API**,
+press **Add**. (Done on the project the proof was run on, 2026-11-30.) The
+repo's manifest now declares that service, so a push no longer drops it.
+Then deploy Team Tools (`clasp push -f` + New version). The handbook app is
+not touched. Full detail: `docs/operator-state.md`, "QA recordings dropped
+into the app".
+
+What changes for people:
+- **Managers** get a drop area on QA → Recordings: drop a ZIP or audio files,
+  or press "Choose files…". Each recording joins the queue as New, with its
+  agent and call date filled in from the file name where it can be. The list
+  under the drop area says what happened to each file. Keep the page open
+  until it finishes.
+- **Reviewers** see the new recordings in the queue and work them as before.
+  A reviewer who is not a manager sees no drop area.
+- **The deploying account's mailbox** gains a label, `QA-Recordings`, holding
+  one message per 3 MB piece of each recording. They are not in the inbox.
+  Do not delete or move them.
+- The queue's "Dropped" column is now "Date": for a dropped-in recording it
+  is the call's date; for a Drive file, as before, when it reached the folder.
+
+Not in this part:
+- **Nothing removes stored audio yet.** Recordings stay in the mailbox until
+  part 2 adds the clean-up (30 days after a review is completed, 90 days for
+  one nobody reviewed — the operator's choice of 2026-11-30).
+- **"Take next"** — part 2.
+
+Not verified outside the test harnesses: nothing here has run in a deployed
+project. The proof (2026-11-30) covered storing, reading and removing pieces
+in the mailbox; the browser-to-server leg and playback of a real recording
+are first exercised by the walk in S213.
+
+## 2026-11-24 — 26post Payor 2: the payor lookup's searches against the real tables (FO-26-3, FO-26-4)
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the
+handbook app is not touched. No sheet, tab or Script Property changes, and the
+tables do not need to be uploaded again for this batch.
+
+What a rep sees after the deploy:
+- **District of Columbia.** "dc medicaid", "d.c. medicaid" and "washington dc
+  medicaid" list the District's own rows first. Before, they came below plans
+  that name no state and below "Traditional Medicaid in ALL Other States";
+  "washington medicaid" listed the District's rows as Washington's.
+- **A state in the search.** Plans that belong to another state come after the
+  searched state's plans and after plans for no state. "bcbs arkansas medicaid"
+  opened with a Pennsylvania plan.
+- **A plan that is on no sheet.** When no plan has every word typed, a notice
+  above the cards says so and gives the rule for a plan that is not listed
+  (TRY). The cards under it are the nearest names. Before, "bright health"
+  showed eight Aetna cards and "Showing 8 of 795 matches".
+- **The count under the cards** is of plans that have every word typed ("8 of
+  558", not "8 of 1,770").
+- **Blank cells.** A card names the codes its plan's row leaves blank on the
+  sheet ("Acceptance by code (17 · 3 blank)", and the list under the answers).
+  A plan with every code blank says so on the card.
+
+Measured on the real workbooks and left for a decision (nothing was changed):
+- A lower-case "in", "or" or "me" in a search is read as a word, so "in
+  medicaid" finds Wisconsin plans. "IN medicaid" and "indiana medicaid" work.
+- Twelve rows on the BCBS tab are named only "medicaid" (insurer and payer ID,
+  no answers). They lead a "<state> medicaid" search for their state; their
+  cards now say that every code is blank.
+- Cards are drawn grouped by table in the tables' order (Medicare / MA first),
+  so the best match is not always the first card on screen.
+- Blank cells by column, for the sheet's owner: E1161 and K0005 are blank on
+  96–100% of plans, K0816 on 77% (Medicare / MA), K0837 and K0838 on 72–77%
+  (Medicaid), K0841 on 82% (UHC). No data row has merged cells, so a blank is
+  a blank.
+
+## 2026-11-24 — 26post Payor 1: the payor sheet tool against the real workbooks (F39, F36)
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version). The
+handbook app is not affected. After the deploy, **re-upload the Primary
+Medicaid tab** (Admin → Config → Reference data tables): the rows at the
+bottom of that tab are stored under Wyoming until you do.
+
+- **Rows at the bottom of a by-state sheet (F39).** A plan added below the
+  last state's rows used to take that state. Now it is filed by the state its
+  own name begins with, and an "all other states" row is "Not state specific".
+  On your Medicaid tab that moves "Washington D.C MCOs", "Florida MCOs" and
+  the two "… in ALL Other States" rows out of Wyoming.
+- **The preview says more.** It names the rows it filed by name, a state your
+  sheet lists in two places, where the last group ends, and columns with no
+  title (one line for all of them).
+- **In the lookup,** "L" and "L ( 285-325 lb)" are amber and explained as
+  location-based; "X ( 350 lb)" is an accept with a condition. A bare "Y" is
+  still shown as written.
+- **Team Metrics for reps (F36).** A rep no longer sees the team's outbound
+  calls, "Handled calls" or "Talk incl. outbound". Managers see everything as
+  before; a rep's own outbound calls on My Stats are unchanged.
+
+**Things in the sheets themselves, found by the check — yours to fix or leave:**
+- Primary Medicaid lists District of Columbia twice (rows 63–65 and 379–383).
+- BCBS column X has no header (567 cells); it is dropped. You said it is stray.
+- Medicare / MA row 26 has a date in the K0005 column.
+- Rows the preview names as possibly misfiled: Medicaid row 390; UHC rows 313,
+  421 and 611; five on BCBS.
+- The Reimbursement Status words (Testing, Need Test, Acceptable, Rejected)
+  are shown as written, with no colour or explanation.
+
 ## 2026-11-20 — Cycle 26 follow-ons after Batch 14 (FX1–FX8)
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version) AND the

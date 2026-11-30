@@ -1062,6 +1062,29 @@ longer sent to reps.
      note; its own words ("Yes – Delivery Only", "MO", "OOP Only", "Priority
      Referral Only"…) are coloured and explained.
 
+     **26post Payor 1 (2026-11-24) — checked against the real workbooks.** On a
+     sheet grouped by state, a plan added below the last state's rows is filed
+     by the state its own name begins with, and an "all other states" row as
+     "Not state specific" (they were all filed under the last state). The
+     upload preview says what it decided about the sheet's layout: which
+     sections begin above their "not listed" row, a state listed in two
+     places, where the last group ends, and columns with no title in one line.
+     A payor file that was not converted says so. In the lookup, "L" and
+     "L ( 285-325 lb)" are coloured amber and explained as location-based, and
+     "X ( 350 lb)" as an accept with a condition. On Team Metrics a rep no
+     longer sees the team's outbound calls or the figures built from them;
+     managers do.
+
+     **26post Payor 2 (2026-11-24) — searches checked against the real
+     tables.** The District of Columbia is found however it is written
+     ("dc", "d.c.", "Washington DC", "District of Columbia") and is no longer
+     mixed up with Washington state. With a state in the search, plans that
+     belong to another state come after that state's own. When no plan has
+     every word typed, the lookup says so above the cards and gives the
+     rule for a plan that is not listed; the cards are then only the nearest
+     names. A card names the codes its plan's row leaves blank on the sheet,
+     and says so on its face when every code is blank.
+
      **Cycle 23 Batch 4b (2026-10-01) — Metrics never caches what it could not
      read.** A call-data read that failed is an error on the date-range view (it was
      "no calls"), My Stats, Team Metrics and the ambient badge do not cache a
@@ -2483,3 +2506,17 @@ longer sent to reps.
      the quarter, and the button says so ("Revoke exemption (Q4 2026)"); a
      revoke of a period with no exemption is refused by name instead of
      answering "revoked" and changing nothing (F1).
+
+     **26post QA-R1 (2026-11-30) — recordings without Drive.** A manager can
+     drop a ZIP, or the audio files themselves, on the Recordings tab (or press
+     "Choose files…"). Each recording is added to the queue as New, with its
+     agent and the call's date filled in from the file name where the name
+     says them. A list under the drop area shows what became of each file:
+     added, already in the queue, skipped (not audio, empty, or over the cap),
+     or failed with the reason. The page must stay open until the list is
+     finished; "Stop" ends the run after the piece in hand, and dropping the
+     same files again carries on where it stopped. Reviewers open, play, score
+     and comment on these recordings exactly as on Drive ones, and a shared
+     review plays for its agent. The audio is kept in the deploying account's
+     mailbox under the label "QA-Recordings". Nothing removes it yet — that,
+     and a "Take next" button, are the second part.

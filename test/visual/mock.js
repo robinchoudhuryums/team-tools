@@ -1289,7 +1289,7 @@ function runRecAgo(msAgo, notes) {
         var r = { fileId: id, name: name, sizeBytes: 6291456, mime: 'audio/mpeg', createdMs: ms(ymd), createdYmd: ymd,
           status: status, statusMs: status === 'done' ? ms(ymd, '18') : 0, assignee: assignee || '',
           url: 'https://drive.google.com/file/d/' + id + '/view', agent: agent || '', agentEmpId: agentEmpId || '',
-          sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false };
+          sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: false };
         Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
         recs.push(r); return r;
       };
@@ -1318,6 +1318,7 @@ function runRecAgo(msAgo, notes) {
       return {
         members: ['qa.reviewer@umsupply.com', self],
         self: self, isManager: true, folderConfigured: true,
+        upload: { partBytes: 3145728, maxBytes: 41943040 },   // 26post QA-R1
         agentOptions: agentOptions, criteria: criteria,
         period: period, periodOptions: opts, target: 3, todayYmd: todayIso,
         periodEnd: qaPeriodBounds_(period).end,
@@ -1579,6 +1580,10 @@ function runRecAgo(msAgo, notes) {
     // like the server's {success}.
     getManualStamp: { stamp: 'MOCK-STAMP' },
     kbFlagItem: { success: true },
+    // 26post QA-R1 — recordings dropped into the app (the three upload steps).
+    qaUploadBegin: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', parts: 1, partBytes: 3145728, have: [] },
+    qaUploadPart: { success: true },
+    qaUploadFinish: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', agent: 'Ana Reyes', agentMatched: true, agentNote: '', callMs: 0 },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the
@@ -2229,7 +2234,9 @@ function runRecAgo(msAgo, notes) {
     // defect from the operator's own post-deploy check.
     // PT1a: the source sheet's standing note rides every answer.
     // PT1: one search across the payor tables, each with its note and its sheet's key.
-    searchInsurancePayors: { total: 8, cap: 8,
+    // 26post Payor 2: `full` (plans holding every word), one card that holds only
+    // some of them, one that leaves two codes blank and one whose every code is blank.
+    searchInsurancePayors: { total: 8, full: 7, cap: 8,
       tables: [
         { key: 'InsurancePayors', label: 'Medicare / MA', noteError: '',
           note: 'Traditional Medicare or MA: no power orders regardless of insurance in OR, WA, ID, ND, SD, WY or MT. (If Medicare or a commercial plan, no rehab, nursing or other skilled nursing facility.) (Hospice okay if the mobility diagnosis differs from the hospice diagnosis — get documentation from the facility.)',
@@ -2245,7 +2252,7 @@ function runRecAgo(msAgo, notes) {
           note: "Use the row for the patient's primary insurance. Branch to Delivery Locations (Can deliver beyond an hour for priority referrals): Dallas-Fort Worth, TX (Irving, Texas); Austin/San Antonio; O'ahu Island, HI (Honolulu, HI).",
           legend: { MO: 'Medicaid Only', Yes: 'We can process', No: 'Do not process', OOP: 'OOP Only', 'Yes - Delivery Only': 'Based on several factors including shipping cost and profitability' } }],
       matches: [
-      { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'AETNA NETWORK GOLD S Plan Number 000001-EXTX0107', networkStatus: 'status not recorded',
+      { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'AETNA NETWORK GOLD S Plan Number 000001-EXTX0107', codeCount: 20, blank: [{ label: 'K0816' }, { label: 'E1161' }], networkStatus: 'status not recorded',
         waystar: '60054', qualification: 'Standard', reimbursement: '',
         details: [
           // T3: the server names each code column from the pricing tab. K0800
@@ -2263,9 +2270,9 @@ function runRecAgo(msAgo, notes) {
             code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 },
           { label: 'Category', value: 'POV/Scooter',
             code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] },
-      { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'MDX HAWAII (UHC AND HUMANA — MEDICARE ADVANTAGE PLANS)', networkStatus: 'in-network',
+      { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'MDX HAWAII (UHC AND HUMANA — MEDICARE ADVANTAGE PLANS)', codeCount: 2, blank: [{ label: 'K0800' }, { label: 'K0801' }], networkStatus: 'in-network',
         waystar: 'MDXHI', qualification: 'Yes', reimbursement: 'Yes', details: [] },
-      { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'PACIFICARE (UHC)', networkStatus: 'Accepted except HI', waystar: 'MULTIPLE', qualification: '', reimbursement: 'No', details: [] },
+      { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'PACIFICARE (UHC)', partial: true, networkStatus: 'Accepted except HI', waystar: 'MULTIPLE', qualification: '', reimbursement: 'No', details: [] },
       { table: 'MedicaidPayors', tableLabel: 'Primary Medicaid', name: 'Aetna Better Health of Texas (MCO)', networkStatus: 'OON W/ PA', waystar: '128TX', qualification: 'X',
         reimbursement: 'Testing', alsoUnchecked: true,   // F38: the bounded cross-table check stopped before this card
         details: [{ label: 'K0814', value: 'TRY', code: { shaped: true, certain: true, tokens: ['K0814'] }, item: '', itemCount: 0 }] },

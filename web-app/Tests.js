@@ -7090,6 +7090,11 @@ function test_managerGates_rejectNonManager() {
     // Design handoff PR 5 (Q4) — exemptions are a MANAGER decision (a QA
     // member reviews; a manager decides who may skip a period).
     ['qaSetExemption',                 function () { return qaSetExemption('A Name', '2026-09', true); }],
+    // 26post QA-R1 — adding recordings to the pool is a MANAGER's act (a QA
+    // member reviews what is there). Each refuses before any read or write.
+    ['qaUploadBegin',                  function () { return qaUploadBegin({ name: 'x.mp3', size: 10 }); }],
+    ['qaUploadPart',                   function () { return qaUploadPart({ name: 'x.mp3', size: 10, fileId: 'upl-00000000000000000000000000000000' }, 0, 'AAAA'); }],
+    ['qaUploadFinish',                 function () { return qaUploadFinish({ name: 'x.mp3', size: 10, fileId: 'upl-00000000000000000000000000000000' }); }],
     ['autoAssignSpanishThreads',       function () { return autoAssignSpanishThreads(30); }],   // operator testing note 4 — MANAGER tier, not canSeeSpanishInbox_
     ['saveTeamDashboardLayout',        function () { return saveTeamDashboardLayout(null); }],   // 22post E — a team default is a manager's to set
   ];
@@ -9294,6 +9299,10 @@ function test_metrics_getTeamMetrics_nonManagerRejected() {
   _assertTrue(!r.error, "an enrolled rep gets the aggregate, not an error (got: " + (r.error || '') + ")");
   _assertTrue(r.repView === true, "the rep payload is marked repView");
   _assertNotNull(r.teamTotals, "team totals ride the rep payload");
+  // 26post F36 (operator 2026-11-24): nothing about the team's outbound calls reaches a rep.
+  _assertTrue(!('outboundMeta' in r), "the outbound tab's state never reaches a rep");
+  _assertTrue(Object.keys(r.teamTotals).every(function (k) { return !/^outbound/i.test(k); }), "no outbound total rides the team totals to a rep");
+  _assertTrue(!r.teamTotals.adjusted || r.teamTotals.adjusted.outbound === null, "the adjusted figures a rep is sent carry no outbound part");
   _assertTrue(!('reps' in r), "per-rep rows never reach a rep");
   _assertTrue(!('unmatchedAgents' in r) && !('rosterWithNoCdr' in r) && !('likelyMismatches' in r),
     "name diagnostics never reach a rep");

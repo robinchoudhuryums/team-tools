@@ -195,6 +195,9 @@ function getQaQueue(period) {
     const base = {
       members: members, self: String(emp.email || '').trim().toLowerCase(),
       isManager: !!emp.isManager, folderConfigured: !!qaFolderId_(),
+      // 26post QA-R1: the limits an upload works to ride the payload — the page
+      // never carries its own copy of either number (g131).
+      upload: { partBytes: QA_AUDIO_CHUNK_BYTES, maxBytes: QA_AUDIO_MAX_BYTES },
       agentOptions: agentOptions, criteria: getQaScorecardCriteria_(),
       period: periodKey, periodOptions: periodOptions, target: target, todayYmd: todayYmd,
       periodEnd: (qaPeriodBounds_(periodKey) || {}).end || '',
@@ -229,6 +232,7 @@ function getQaQueue(period) {
           skipReason: String(rows[i][QAR.SKIP_REASON] || ''),
           comments: 0,
           manual: qaIsManualId_(fid),   // a recording-less audit — no audio to load
+          uploaded: qaIsUploadId_(fid), // 26post QA-R1 — dropped into the app; its date is the CALL's
         });
       }
     }
@@ -529,6 +533,10 @@ function qaGetAudioChunk(fileId, chunkIndex) {
  *  the agent path) the share/name scope; this helper owns the bytes. */
 function qaAudioChunkFor_(fid, chunkIndex) {
   try {
+    // 26post QA-R1: an UPLOADED recording's bytes are in the mailbox, not in
+    // Drive — its id is minted here, so the Drive boundary below is never
+    // asked about one, and no folder needs to be configured to play it.
+    if (qaIsUploadId_(fid)) return qaUploadChunkFor_(fid, chunkIndex);
     const folderId = qaFolderId_();
     if (!folderId) return { error: 'The QA recordings folder is not configured (Script Property QA_RECORDINGS_FOLDER_ID).' };
     let file;
@@ -2115,4 +2123,395 @@ function qaCalibration_(latestCards, criteria) {
   });
   rows.sort(function (a, b) { return b.spread - a.spread; });
   return rows;
+}
+
+// ── QA recordings without Drive (26post QA-R1, operator 2026-11-30) ─────────
+// The domain's administrator has disabled Apps Script's Drive service, so the
+// recordings folder cannot be read. A manager drops a ZIP or audio files on
+// the Recordings tab instead; the BROWSER opens the ZIP and sends each
+// recording in pieces of QA_AUDIO_CHUNK_BYTES — one request cannot carry a
+// whole recording — and each piece becomes a message placed in the deploying
+// account's mailbox through Gmail's web API (a spreadsheet cannot hold dozens
+// of recordings; the operator's proof stored and read 3 MB in under 2 s).
+// A piece is exactly one playback chunk, so playing chunk i reads piece i.
+/** Is this FileId an UPLOADED recording's? Minted here (`upl-` + 32 hex),
+ *  never by Drive, so the Drive boundary is never asked about one. */
+function qaIsUploadId_(fid) { return /^upl-[a-f0-9]{32}$/.test(String(fid == null ? '' : fid)); }
+function getOrCreateQaUploadPartsSheet_() { return getOrCreateQaSheet_(QA_UPLOAD_PARTS_TAB, QA_UPLOAD_PARTS_HEADERS, QA_UPLOAD_PARTS_TEXT_IDX); }
+/** PURE (Node-pinned) — an upload's name and size, checked. The name is the
+ *  file's own (its folder path dropped, control characters removed); the size
+ *  is a whole number of bytes inside the playback cap. With `needId` the
+ *  FileId must be one this module minted. Returns {name, size, fileId} or
+ *  {error}. */
+function qaUploadMeta_(meta, needId) {
+  const m = meta || {};
+  let name = String(m.name == null ? '' : m.name).replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  name = name.split(/[\\/]/).pop().trim();
+  if (!name) return { error: 'The recording has no file name.' };
+  if (name.length > QA_UPLOAD_NAME_MAX) return { error: 'The file name is over ' + QA_UPLOAD_NAME_MAX + ' characters.' };
+  const size = Number(m.size);
+  if (!isFinite(size) || size <= 0 || size !== Math.floor(size)) return { error: 'The recording is empty.' };
+  if (size > QA_AUDIO_MAX_BYTES) {
+    return { error: 'This recording is ' + Math.round(size / 1048576) + ' MB — over the ' + Math.round(QA_AUDIO_MAX_BYTES / 1048576) + ' MB cap.' };
+  }
+  const fid = String(m.fileId == null ? '' : m.fileId).trim();
+  if (needId && !qaIsUploadId_(fid)) return { error: 'This upload was not started here — drop the file again.' };
+  return { name: name, size: size, fileId: fid };
+}
+/** PURE (Node-pinned) — what a recording's file name says. The phone system
+ *  names a recording "…callrecording.users.359.1795638228234-…-x359u1_E-999":
+ *  the agent's EXTENSION after "users.", then the call's time in milliseconds
+ *  (the operator confirmed their sample decodes to the call's own time).
+ *  A time before 2015 or more than a day ahead of `nowMs` is not a call time.
+ *  Returns { ext, callMs } — '' and 0 where the name does not say. */
+function qaUploadNameParse_(name, nowMs) {
+  const s = String(name == null ? '' : name);
+  let ext = '', callMs = 0;
+  const m = /(?:^|[^A-Za-z0-9])users\.(\d{2,6})\.(\d{13})(?!\d)/i.exec(s);
+  if (m) { ext = m[1]; callMs = Number(m[2]); }
+  if (!ext) { const x = /-x(\d{2,6})u\d/i.exec(s); if (x) ext = x[1]; }
+  if (!(callMs >= 1420070400000 && callMs <= Number(nowMs) + 86400000)) callMs = 0;
+  return { ext: ext, callMs: callMs };
+}
+/** PURE (Node-pinned) — the kind of audio a file's FIRST bytes say it is, as a
+ *  MIME type, or '' when they are not audio this app's player takes. The file
+ *  name is not asked: the phone system's names carry no ".mp3". Bytes may be
+ *  signed (Apps Script) or unsigned. */
+function qaUploadAudioKind_(bytes) {
+  const b = [];
+  for (let i = 0; i < 12; i++) b.push(bytes && i < bytes.length ? ((Number(bytes[i]) % 256) + 256) % 256 : -1);
+  const is = function (at, str) { for (let k = 0; k < str.length; k++) if (b[at + k] !== str.charCodeAt(k)) return false; return true; };
+  if (is(0, 'ID3')) return 'audio/mpeg';
+  if (is(0, 'RIFF') && is(8, 'WAVE')) return 'audio/wav';
+  if (is(4, 'ftyp')) return 'audio/mp4';
+  if (is(0, 'OggS')) return 'audio/ogg';
+  // An MP3 with no tag opens on a frame: eleven set bits, a real layer, a real bitrate and sample rate.
+  if (b[0] === 255 && (b[1] & 0xE0) === 0xE0 && (b[1] & 0x06) !== 0 && (b[2] & 0xF0) !== 0xF0 && (b[2] & 0x0C) !== 0x0C) return 'audio/mpeg';
+  return '';
+}
+/** PURE (Node-pinned) — how many bytes a base64 string holds, or -1 when it is
+ *  not base64 (padded, in fours). The piece is placed in the mailbox as the
+ *  text the browser sent, so this — not a decode — is the length check, and
+ *  the strict alphabet is what keeps anything else out of the message. */
+function qaUploadB64Bytes_(b64) {
+  const s = String(b64 == null ? '' : b64);
+  if (!s || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return -1;
+  const pad = s.charAt(s.length - 2) === '=' ? 2 : (s.charAt(s.length - 1) === '=' ? 1 : 0);
+  return s.length / 4 * 3 - pad;
+}
+/** PURE (Node-pinned) — the CDR roster block (row 1 = department names from
+ *  the first roster column to the first blank header; each cell below
+ *  "Name, ext1, ext2", every department) as { extension: [names] }. The NAME
+ *  is everything before the first part that is a number — so a cell written
+ *  "Doe, Jane, 359" keeps both of its words — and the extensions are the
+ *  parts that are numbers ("359", "x359", "ext 359"). A "(nickname)" is
+ *  dropped. */
+function qaUploadExtIndex_(values) {
+  const header = (values && values[0]) || [];
+  const out = {};
+  const extOf = function (s) { const m = /^(?:x|ext\.?)?\s*(\d{2,6})$/i.exec(String(s).trim()); return m ? m[1] : ''; };
+  for (let c = 0; c < header.length; c++) {
+    if (!String(header[c] == null ? '' : header[c]).trim()) break;
+    for (let r = 1; r < values.length; r++) {
+      const bits = String(values[r][c] == null ? '' : values[r][c]).split(',');
+      let at = 0;
+      while (at < bits.length && !extOf(bits[at])) at++;
+      const name = bits.slice(0, at).join(', ').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').replace(/\s+,/g, ',').trim();
+      if (!name) continue;
+      for (let k = at; k < bits.length; k++) {
+        const ext = extOf(bits[k]);
+        if (!ext) continue;
+        const list = (out[ext] = out[ext] || []);
+        if (list.indexOf(name) < 0) list.push(name);
+      }
+    }
+  }
+  return out;
+}
+/** PURE (Node-pinned) — the agent an extension belongs to, never a guess: no
+ *  extension in the name, an extension the roster tab does not list, or one
+ *  it lists for two people leaves the agent BLANK and says why. A name the
+ *  Team Tools roster spells differently ("Smith, Bob" / "Bob Smith") takes the
+ *  roster's spelling when exactly one roster name has the same words; one
+ *  person the tab lists twice, spelled two ways, is one person.
+ *  Returns { agent, matched, why }. */
+function qaUploadResolveAgent_(ext, byExt, rosterNames) {
+  const x = String(ext == null ? '' : ext).trim();
+  if (!x) return { agent: '', matched: false, why: 'the file name carries no extension' };
+  // One person listed twice ("Doe, Jane" under one department, "Jane Doe"
+  // under another) is one person: names are told apart by their WORDS.
+  const names = [], keys = {};
+  ((byExt && Object.prototype.hasOwnProperty.call(byExt, x) && byExt[x]) || []).forEach(function (n) {
+    const k = cdrNameTokens_(n).join(' ');
+    if (k && !keys[k]) { keys[k] = true; names.push(n); }
+  });
+  if (!names.length) return { agent: '', matched: false, why: 'extension ' + x + ' is not on the call report\'s roster tab' };
+  if (names.length > 1) return { agent: '', matched: false, why: 'extension ' + x + ' is listed for more than one person on the roster tab' };
+  const key = cdrNameTokens_(names[0]).join(' ');
+  const same = (rosterNames || []).filter(function (n) { return cdrNameTokens_(n).join(' ') === key; });
+  if (same.length === 1) return { agent: same[0], matched: true, why: '' };
+  return { agent: names[0], matched: false, why: names[0] + ' (extension ' + x + ') is not a name on the Team Tools roster' };
+}
+/** The extension index, read from the CDR Report's roster tab and kept for
+ *  QA_UPLOAD_ROSTER_CACHE_SEC. A failed read THROWS (the caller says the agent
+ *  could not be filled in, and why); only a read that worked is kept (g129). */
+function qaUploadExtRoster_() {
+  const cache = CacheService.getScriptCache();
+  const key = 'qa_upload_ext_roster_v1';
+  const hit = cache.get(key);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const tab = CONFIG.INTAKE.TEAM_ROSTER_TAB;
+  const sh = getCdrSS_().getSheetByName(tab);
+  if (!sh) throw new Error('the call report has no "' + tab + '" tab');
+  const first = CONFIG.INTAKE.TEAM_ROSTER_FIRST_COL;
+  const lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  if (lastRow < 2 || lastCol < first) throw new Error('the "' + tab + '" tab lists nobody');
+  const out = qaUploadExtIndex_(sh.getRange(1, first, lastRow, lastCol - first + 1).getDisplayValues());
+  try { cache.put(key, JSON.stringify(out), QA_UPLOAD_ROSTER_CACHE_SEC); } catch (e) {}
+  return out;
+}
+/** PURE (Node-pinned) — the stored pieces of ONE upload, from its QaUploadParts
+ *  rows: { parts (how many it has in all), have: {index: row}, bytes (of the
+ *  pieces held), mime (the first piece's), name, size }. A piece stored twice
+ *  counts once (the first row). */
+function qaUploadFold_(rows) {
+  const out = { parts: 0, have: {}, bytes: 0, mime: '', name: '', size: 0 };
+  (rows || []).forEach(function (r) {
+    const i = Number(r[QAU.PART]);
+    if (!isFinite(i) || i < 0 || i !== Math.floor(i) || out.have[i]) return;
+    out.have[i] = { msgId: String(r[QAU.MSG_ID] || '').trim(), bytes: Number(r[QAU.BYTES]) || 0, addedMs: Number(r[QAU.ADDED_MS]) || 0 };
+    out.bytes += out.have[i].bytes;
+    out.parts = Math.max(out.parts, Number(r[QAU.PARTS]) || 0);
+    if (i === 0) out.mime = String(r[QAU.MIME] || '').trim();
+    out.name = out.name || String(r[QAU.NAME] || '');
+    out.size = out.size || Number(r[QAU.SIZE]) || 0;
+  });
+  return out;
+}
+function qaUploadPartsOf_(sheet, fid) {
+  const want = {}; want[fid] = true;
+  return qaUploadFold_(qaRowsForFiles_(sheet, QAU.FILE_ID, QA_UPLOAD_PARTS_HEADERS.length, want));
+}
+/** PURE (Node-pinned) — one email, as text, with one attached file whose body
+ *  is the base64 given (already checked by qaUploadB64Bytes_). The subject and
+ *  the attachment's name carry the upload's id and piece number ONLY: a
+ *  recording's own file name holds the caller's phone number, and stays in
+ *  the QA store. */
+function qaUploadRawMessage_(me, fid, partIndex, parts, mime, b64) {
+  const bd = 'qa_upload_' + fid.slice(4, 20) + '_' + partIndex;
+  const fname = fid + '.' + (partIndex + 1) + 'of' + parts + '.part';
+  return ['From: ' + me, 'To: ' + me, 'Subject: QA recording ' + fid + ' - piece ' + (partIndex + 1) + ' of ' + parts, 'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="' + bd + '"', '',
+    '--' + bd, 'Content-Type: text/plain; charset=UTF-8', '',
+    'A call recording stored by Team Tools for QA review. Do not delete or move it: the QA module plays it from here.', '',
+    '--' + bd, 'Content-Type: ' + mime + '; name="' + fname + '"', 'Content-Disposition: attachment; filename="' + fname + '"',
+    'Content-Transfer-Encoding: base64', '', String(b64).replace(/(.{76})/g, '$1\r\n'), '--' + bd + '--', ''].join('\r\n');
+}
+/** PURE (Node-pinned) — what to tell a manager when the mailbox refuses a
+ *  piece. Gmail's web API being off for the project is its own answer: it is
+ *  fixed in the editor, and nothing about the file or the mailbox is wrong. */
+function qaUploadGmailRefusal_(code, body) {
+  const text = String(body == null ? '' : body).replace(/\s+/g, ' ');
+  if (Number(code) === 403 && /has not been used in project|it is disabled|accessNotConfigured/i.test(text)) {
+    return 'Gmail\'s API is not switched on for this Apps Script project, so recordings cannot be stored. In the Apps Script editor press + beside Services, add "Gmail API", then drop the files again.';
+  }
+  return 'The mailbox would not take the recording (code ' + code + '): ' + text.slice(0, 200);
+}
+/** Place ONE piece in the deploying account's mailbox; returns its message id.
+ *  The label is for the mailbox's owner (a search for it finds every stored
+ *  piece); a piece that could not be labelled is stored and plays all the same. */
+function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
+  const me = Session.getEffectiveUser().getEmail();
+  const resp = UrlFetchApp.fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages?uploadType=media', {
+    method: 'post', contentType: 'message/rfc822', muteHttpExceptions: true,
+    payload: qaUploadRawMessage_(me, fid, partIndex, parts, mime, b64),
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+  const code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    // A refusal of the ACCOUNT or the PROJECT (401 / 403) will meet every
+    // other piece too — the page ends its run on `fatal` rather than read and
+    // send dozens of recordings into the same answer.
+    const err = new Error(qaUploadGmailRefusal_(code, resp.getContentText()));
+    err.qaFatal = code === 401 || code === 403;
+    throw err;
+  }
+  const id = String((JSON.parse(resp.getContentText()) || {}).id || '').trim();
+  if (!id) throw new Error('The mailbox took the recording but gave no id for it — drop the file again.');
+  try {
+    const label = GmailApp.getUserLabelByName(QA_UPLOAD_LABEL) || GmailApp.createLabel(QA_UPLOAD_LABEL);
+    GmailApp.getMessageById(id).getThread().addLabel(label);
+  } catch (e) { console.warn('qaUploadStorePart_: could not label ' + id + ' — ' + (e && e.message)); }
+  return id;
+}
+/** Remove one stored piece for good (not to Trash). True when it is gone. */
+function qaUploadDeleteMsg_(msgId) {
+  try {
+    const resp = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + encodeURIComponent(msgId), {
+      method: 'delete', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+    const code = resp.getResponseCode();
+    return (code >= 200 && code < 300) || code === 404;
+  } catch (e) { return false; }
+}
+/** Start (or pick up) an upload. Manager-gated, read-only. A recording with
+ *  this NAME AND SIZE already in the queue is not uploaded again; one whose
+ *  pieces are partly stored is resumed — `have` lists the pieces held. */
+function qaUploadBegin(meta) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
+    const m = qaUploadMeta_(meta, false);
+    if (m.error) return { success: false, error: m.error };
+    if (!qaStoreConfigured_()) return { success: false, fatal: true, error: 'QA is not set up yet — an admin sets Script Property QA_SS_ID to a dedicated spreadsheet first.' };
+    const plan = qaChunkRange_(m.size, 0, QA_AUDIO_CHUNK_BYTES);
+    const rec = getOrCreateQaRecordingsSheet_();
+    const last = rec.getLastRow();
+    const indexed = {};
+    if (last >= 2) {
+      const rows = rec.getRange(2, 1, last - 1, QAR.SIZE + 1).getValues();
+      for (let i = 0; i < rows.length; i++) {
+        const id = String(rows[i][QAR.FILE_ID] || '').trim();
+        if (!id) continue;
+        indexed[id] = true;
+        if (String(rows[i][QAR.NAME] || '') === m.name && Number(rows[i][QAR.SIZE]) === m.size) {
+          return { success: true, duplicate: true, fileId: id };
+        }
+      }
+    }
+    const sheet = getOrCreateQaUploadPartsSheet_();
+    const pLast = sheet.getLastRow();
+    let resume = '';
+    if (pLast >= 2) {
+      const prow = sheet.getRange(2, 1, pLast - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
+      for (let i = prow.length - 1; i >= 0 && !resume; i--) {
+        const id = String(prow[i][QAU.FILE_ID] || '').trim();
+        if (qaIsUploadId_(id) && !indexed[id] && String(prow[i][QAU.NAME] || '') === m.name && Number(prow[i][QAU.SIZE]) === m.size) resume = id;
+      }
+    }
+    const have = resume ? Object.keys(qaUploadPartsOf_(sheet, resume).have).map(Number).sort(function (a, b) { return a - b; }) : [];
+    return { success: true, fileId: resume || (QA_UPLOAD_ID_PREFIX + Utilities.getUuid().replace(/-/g, '')),
+      parts: plan.chunks, partBytes: QA_AUDIO_CHUNK_BYTES, have: have };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+/** Store ONE piece. Manager-gated. The piece is checked (its place, its exact
+ *  length, base64 and nothing else; the first piece must open like audio),
+ *  placed in the mailbox BEFORE the lock — seconds of work that changes no
+ *  sheet (g17) — and its row appended under it. A piece that is already
+ *  stored is not stored twice: the copy just made is removed. */
+function qaUploadPart(meta, partIndex, b64) {
+  const emp = getEmployeeInfo_();
+  if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
+  let msgId = '';
+  try {
+    const m = qaUploadMeta_(meta, true);
+    if (m.error) return { success: false, error: m.error };
+    const range = qaChunkRange_(m.size, partIndex, QA_AUDIO_CHUNK_BYTES);
+    if (!range) return { success: false, error: 'That piece is not part of this recording.' };
+    const idx = Math.floor(Number(partIndex));
+    const data = String(b64 == null ? '' : b64);
+    if (qaUploadB64Bytes_(data) !== range.end - range.start) {
+      return { success: false, error: 'Piece ' + (idx + 1) + ' of ' + range.chunks + ' did not arrive whole — drop the file again to send it.' };
+    }
+    const sheet = getOrCreateQaUploadPartsSheet_();
+    let held = qaUploadPartsOf_(sheet, m.fileId);
+    if (held.have[idx]) return { success: true, already: true };
+    let mime = held.mime;
+    if (idx === 0) {
+      mime = qaUploadAudioKind_(Utilities.base64Decode(data.slice(0, 16)));
+      if (!mime) return { success: false, error: 'This is not an audio file the player takes (MP3, WAV, M4A or OGG).', notAudio: true };
+    } else if (!mime) {
+      return { success: false, error: 'The first piece of this recording is not stored yet — drop the file again.' };
+    }
+    msgId = qaUploadStorePart_(m.fileId, idx, range.chunks, mime, data);
+    let twice = false;
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      held = qaUploadPartsOf_(sheet, m.fileId);   // another window may have sent the same piece meanwhile
+      if (held.have[idx]) twice = true;
+      else {
+        appendRowsTextSafe_(sheet, [[m.fileId, idx, range.chunks, msgId, range.end - range.start, mime, Date.now(), m.name, m.size,
+          String(emp.email || '').trim().toLowerCase()]], QA_UPLOAD_PARTS_TEXT_IDX);
+      }
+    } finally { lock.releaseLock(); }
+    if (twice) { qaUploadDeleteMsg_(msgId); return { success: true, already: true }; }
+    return { success: true };
+  } catch (err) {
+    // A piece placed in the mailbox whose row was never written would be audio
+    // nothing points at — take it back out.
+    if (msgId) { try { qaUploadDeleteMsg_(msgId); } catch (e) {} }
+    return { success: false, error: err.message, fatal: !!(err && err.qaFatal) };
+  }
+}
+/** Put a fully stored recording in the queue. Manager-gated, locked. The
+ *  agent comes from the extension in the file name through the CDR roster tab,
+ *  and the call's time from the name too — worked out BEFORE the lock; an
+ *  agent that could not be filled in is left blank and `agentNote` says why.
+ *  The audit row carries the id and the piece count only. */
+function qaUploadFinish(meta) {
+  const emp = getEmployeeInfo_();
+  if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
+  try {
+    const m = qaUploadMeta_(meta, true);
+    if (m.error) return { success: false, error: m.error };
+    const now = Date.now();
+    const said = qaUploadNameParse_(m.name, now);
+    let who = { agent: '', matched: false, why: '' };
+    try {
+      const names = [];
+      const rrows = getEmployeeRosterRows_();
+      for (let i = 1; i < rrows.length; i++) {
+        if (!empRosterEmail_(rrows[i])) continue;   // INV-183: one inclusion predicate
+        const nm = String(rrows[i][EMP.NAME] || '').trim();
+        if (nm && names.indexOf(nm) < 0) names.push(nm);
+      }
+      who = qaUploadResolveAgent_(said.ext, said.ext ? qaUploadExtRoster_() : {}, names);
+    } catch (eW) { who = { agent: '', matched: false, why: 'the roster could not be read (' + (eW && eW.message) + ')' }; }
+    const agentId = who.agent ? qaRosterIdByName_(who.agent) : '';
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const rec = getOrCreateQaRecordingsSheet_();
+      if (qaKnownFileIds_(rec)[m.fileId]) return { success: true, fileId: m.fileId, already: true };
+      const held = qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), m.fileId);
+      const plan = qaChunkRange_(m.size, 0, QA_AUDIO_CHUNK_BYTES);
+      const missing = [];
+      for (let i = 0; i < plan.chunks; i++) if (!held.have[i]) missing.push(i + 1);
+      if (missing.length) {
+        return { success: false, error: 'Piece' + (missing.length === 1 ? ' ' : 's ') + missing.join(', ') + ' of ' + plan.chunks +
+          ' did not arrive — drop the file again to finish it.' };
+      }
+      if (held.bytes !== m.size) return { success: false, error: 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + m.size + ' bytes) — drop the file again.' };
+      appendRowsTextSafe_(rec, [[
+        m.fileId, m.name, m.size, held.mime, said.callMs || now, now, 'new', '', 0, '', who.agent, 0, 0, '', agentId,
+      ]], QA_RECORDINGS_TEXT_IDX);
+      writeAuditLog_(emp, 'QaUpload', '', '', false, 0, 'fileId=' + m.fileId + '; pieces=' + plan.chunks, emp.email);
+    } finally { lock.releaseLock(); }
+    return { success: true, fileId: m.fileId, agent: who.agent, agentMatched: who.matched && !!agentId, agentNote: who.why, callMs: said.callMs };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+/** One playback chunk of an UPLOADED recording — piece `chunkIndex`, read from
+ *  the mailbox. Callers own their gate (qaGetAudioChunk, getMyQaReviewAudioChunk).
+ *  A piece that is missing, gone from the mailbox or the wrong length is SAID,
+ *  with its number — never "Recording not found" about audio that was stored. */
+function qaUploadChunkFor_(fid, chunkIndex) {
+  const sheet = getQaSS_().getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
+  if (!sheet) return { error: 'Recording not found.' };
+  const held = qaUploadPartsOf_(sheet, fid);
+  if (!held.parts) return { error: 'Recording not found.' };
+  const idx = Number(chunkIndex);
+  if (!isFinite(idx) || idx < 0 || idx !== Math.floor(idx) || idx >= held.parts) return { error: 'Invalid chunk.' };
+  const piece = held.have[idx];
+  const label = 'piece ' + (idx + 1) + ' of ' + held.parts;
+  if (!piece || !piece.msgId) return { error: 'This recording is not whole (' + label + ' was never stored) — a manager can drop the file again.' };
+  let bytes;
+  try {
+    const atts = GmailApp.getMessageById(piece.msgId).getAttachments();
+    if (!atts.length) throw new Error('the message has no attachment');
+    bytes = atts[0].getBytes();
+  } catch (e) {
+    return { error: 'This recording\'s audio could not be read from the mailbox (' + label + '): ' + (e && e.message) +
+      '. It may have been deleted there — a manager can drop the file again.' };
+  }
+  if (bytes.length !== piece.bytes) return { error: 'This recording\'s audio came back the wrong length from the mailbox (' + label + ').' };
+  return { success: true, b64: Utilities.base64Encode(bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
 }

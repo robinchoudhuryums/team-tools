@@ -726,6 +726,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   lock for everyone, apart from the project lock — so its check-and-set is
   taken under that instead.
 
+**AMENDED (26post QA-R1, 2026-11-30): seconds of work on another service are done before the lock, and undone if the locked write fails.** Storing one 3 MB piece of a dropped-in recording is a web request to Gmail of about two seconds (measured by the operator's proof). `qaUploadPart` checks the caller and the piece, places the piece in the mailbox, and only then takes the ScriptLock for the one row that says where the piece is. Two things follow from doing it in that order. A second window may have sent the same piece meanwhile, so the rows are read again under the lock and a second copy is removed from the mailbox instead of gaining a second row. And if the row cannot be written, the piece already in the mailbox would be audio that nothing points at — the catch takes it back out. Pins: the QA-R1 driven pins ("the mailbox write comes BEFORE the lock", "a piece sent twice is stored once", "taken back out of the mailbox").
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -1159,6 +1161,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   column is still never opened. **No figure is computed from the marks on
   Team Metrics** — the line under the table says so.
 
+**AMENDED (26post Payor 1, F36 — operator 2026-11-24): a team total that one or two people make is theirs.** The rep view of Team Metrics shipped `teamTotals` whole, and since M1 that object carried the team's outbound calls — placed, connected, talk — which on this team are made by one or two bilingual reps. A "team" figure with one contributor is that person's figure. The operator's ruling: reps do not need it. `teamTotalsForRep_` copies the totals without any key that begins `outbound`, and rebuilds `adjusted` with only its intake half — Handled calls and Talk incl. outbound give the outbound figure back by subtraction, so they go too. The rep view carries no `outboundMeta` at all (the field-by-field copy FQ7 added went with it). Managers get the whole object, and a rep's OWN outbound calls on My Stats are untouched.
+
 <a id="g34-fire-and-forget-email"></a>
 
 - **Fire-and-forget email.** Decision emails
@@ -1480,6 +1484,12 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   `insPayorMatch_` is handed the name and the other cells separately, each
   read for states on its own. Verify: the F6 pin — the grammar grid, the
   matcher, and the endpoint over a by-state table.
+
+**AMENDED (26post Payor 1, F39 — measured on the operator's real workbook, 2026-11-24): the last section of a sheet has no next section to end it.** The by-state converter gives each plan the state of the section it sits in, and a section ends where the next one starts. The LAST one therefore runs to the end of the sheet, and whatever is added at the bottom lands in it. On the real Primary Medicaid tab four rows follow Wyoming's two — "Washington D.C MCOs", "Florida MCOs", "Traditional Medicaid in ALL Other States" and "MCO's in ALL Other States" — and all four were written with State = Wyoming. The lookup scores the State cell with the plan name, so the fallback rule for every unlisted state was ranked and shown as a Wyoming plan. The preview's misfiled-row notice caught the first two (their names name another state) and said nothing of the two that mattered. The scan had recorded this as F39 with the words "needs the real source exports to confirm which shapes occur", and that was right: of the four silent guesses it named, the real data showed one happening and three not.
+
+What changed: after the last section start, a plan whose name BEGINS with another state starts that state (as a section's own first row does), an "all other states" row is filed as "Not state specific" wherever it sits and does not split the group around it, and an explicit "Not state specific" section at the bottom keeps what the sheet put in it. Mid-sheet a plan naming another state is still said and never moved (PT3). The preview now says each thing the section reading decides without being told: the sections that begin above their "not listed" row, the rows filed by their own name, the "all other states" rows, a state the sheet lists in two places (District of Columbia, twice, on that tab), the open end of the last group, and a sheet with only one or two sections. A payor file that was not converted at all says so even when no note is stored.
+
+**THE LESSON: a finding that says "needs the real data" is a request, not a deferral.** F39 sat deferred for a cycle. One xlsx settled it in an hour, and turned up four things no reading of the code could: an untitled column of 567 acceptance cells, a state listed twice, a date in a code column, and ten spilled columns that made fifteen lines of preview noise.
 
 <a id="g42-intake-ppd-controls-are-engine-safe-via"></a>
 
@@ -2169,6 +2179,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   The tile carries the same note now. (Day Edit also receives the field and
   does not draw it: its date range never reaches the archive.) Verify:
   `FX5 DOM`, and the `FX4 + FX6` pin.
+
+**AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a search answer made of weak matches, and a blank cell that is simply not drawn, are both absences that read as answers.** The real search endpoint was driven over the five converted payor tabs (about 2,900 plans). (1) The scorer counts a row that shares ONE word with the query, and nearly any plan name a rep can type shares "health", "plan" or "care" with hundreds of rows: "bright health" — a plan on no sheet — came back as eight cards for Aetna plans and "Showing 8 of 795 matches". The operator's rule for a plan that is not listed (follow TRY) was given only when a search shared no word with any row, which on these tables almost never happens. The server now counts the plans that hold EVERY word (`full`, `insPayorHasAll_`); when there are none the lookup says so above the cards, gives the rule, and calls the cards the nearest names; beside plans that hold every word, a card that holds some is marked; the count a rep is told to narrow is of plans with every word. (2) `insPayorRowObj_` keeps only the cells that hold a value, so a code the sheet leaves blank for a plan was missing from the card — about one code cell in six, and 44 plans with every code blank. A rep looking for that code could not tell "blank on the sheet" from "not shown". Each card now names its blank codes (`insPayorBlankCodes_`), and a plan with every code blank says so on the card itself. Pins: the Payor 2 driven pins + three DOM drives.
 
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
@@ -4697,6 +4709,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   searches, never asks for the search signal, and searches `publishedOnly`.
   Verify: the two `F69` pins.
 
+**AMENDED (26post QA-R1, 2026-11-30) — a twenty-eighth direction: the pure harness does not await.** `test(name, fn)` in `test/client/run.js` calls `fn()` and counts a pass if it does not throw. An `async` function never throws to its caller: it returns a promise at its first `await`, and whatever it asserts after that is an unhandled rejection nobody reads. One new pin was written `async` (it drove the browser's `DecompressionStream`), and it was green. Two bite-checks named it — the wrong decompressor format, and base64 slices one byte short — and neither bit. The NO BITE was true and the pin was worthless. Three things changed: the runner refuses a test whose function returns a promise, by name ("this test is asynchronous, and the pure harness does not wait for one"); the synchronous half of the pin stayed in the pure harness; and the asynchronous half is a DOM-harness test, which awaits, driven through the real drop path with Node's `DecompressionStream` standing in for the browser's. Its settle helper waits on the OUTCOME with a time bound, not on a count of ticks — the decompressor answers from the thread pool. Pins: "QA-R1 (tooling): this harness REFUSES an asynchronous test" + "QA-R1 DOM: a COMPRESSED ZIP entry…".
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data
@@ -6370,6 +6384,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   a purge turns it red until the label is changed with it. Verify: the `F23`
   pin.
 
+**AMENDED (26post QA-R1, 2026-11-30): a service that is switched off for the PROJECT is named as that.** The operator's proof met it first: Gmail's web API answered 403 "Gmail API has not been used in project … before or it is disabled" until "Gmail API" was added under Services in the editor. Left as it came, that refusal reads like a permissions problem with the mailbox, and the natural response is to look at the account. `qaUploadGmailRefusal_` gives it its own sentence — the API is not switched on for this Apps Script project, add "Gmail API" under Services — and `qaUploadStorePart_` marks a 401 or 403 `fatal`, so the page ends its run on the first one instead of reading and sending every remaining recording into the same answer; the rows it never reached say why. Pin: "a mailbox that refuses says what to fix" + the DOM drive of a fatal refusal.
+
 <a id="g143-a-leading-underscore-is-not-private"></a>
 
 - **A LEADING underscore is not private — `google.script.run` reaches every
@@ -7228,6 +7244,10 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   other's. A key must hold a digit. And the agent's self-BCC was skipped
   when their address was a SUBSTRING of the list (`ann@x.com` inside
   `maryann@x.com`); the test is by whole address (`mailListHasAddress_`).
+
+**AMENDED (26post Payor 1 — measured on the real workbook, 2026-11-24): the sheet's own letter is a token too.** The lookup's colour and explanation were driven over every distinct acceptance value in the operator's five real tabs (about 49,000 cells). The location rule matched the WORD "location" — and the sheet writes it as a letter: "L" (16 cells) and "L ( 285-325 lb)" (105). Neither had a tone, and the bare letter had no explanation either, though the workbook's own key tab defines both. "X ( 350 lb)" and "X ( 285-325 lb)" had no tone, because only the bare X was an accept — and the second was explained as "Location-based (285–325 lb)", which it is not. `INS_IS.location` now also reads a leading L before a bracket, an "&" or the end; an X followed by a bracket is an accept with a condition (amber); the weight-range term no longer attaches to an X. A bare "Y" was deliberately NOT added: the operator's earlier rule is that it renders verbatim and neutral, never a guessed verdict, and its pin caught the attempt. The Reimbursement Status column's words (Testing, Need Test, Acceptable, Rejected — about 680 cells) are still shown as written with no explanation; what they should say is the operator's to define.
+
+**AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a name of three words is a token too, and a two-letter code that is also a word is a state only loosely.** The search's state readers split a text into words and tried one- and two-word state names. "District of Columbia" is three: a State cell reading it named nothing, in all four by-state tables. "Washington D.C Medicaid" read as WASHINGTON — the word, then two stray letters. So "dc medicaid" ranked the District's own rows below every plan that names no state, under "Traditional Medicaid in ALL Other States", and "washington medicaid" listed the District's rows as Washington's. `insDcPad_` rewrites every form of the District as the code DC, padded to the same length so offsets into the text still hold, and the three readers (`insStatesIn_`, `insLeadingStates_`, `insPayorNameStates_`) read through it. The same run showed "bcbs arkansas medicaid" putting a Pennsylvania plan first: another state's row lost only 20 points and its name held the words in the order typed. A plan that names another state FOR CERTAIN now ranks after every plan for the searched state or for none. "For certain" is the import preview's own list (`insPlanStatesNamed_`): a bare PA (prior auth), MA (Medicare Advantage), ID (member ID), CO, IN, OR, ME, OK, HI, DE, MD, LA or PR still reads as its state, so a search for it finds the row, but never sends a plan to the back; "(IN)" in parentheses of its own is certain, "(MA)" and "(PR)" are not. Pins: the five Payor 2 state pins.
 
 <a id="g157-scriptcache-is-shared-by-every-deployment"></a>
 

@@ -4565,3 +4565,124 @@ F53, F54, F57.**
 - **Older pins updated:** the FT1 layer pin (the class is unconditional),
   PR4-4's retraction line, the F18 side-rail sandbox, the F73 stash sandbox.
 - **Bite-checks: 17 mutations (10 pure, 7 DOM), 17 bit, each on its first run. One drive was corrected before the run: it pressed a disabled button with click(), which jsdom ignores, so the guard it named was never reached.**
+
+## 26post Payor 1 — the converter and the lookup against the real workbooks (F39, F36)
+
+- **Method.** The operator's two source workbooks were read from an upload
+  (never committed — the repo is public), each tab dumped to a grid, and the
+  REAL `insPayorFromSource_` loaded through `harness.js` (`serverSource` +
+  `extractRawFunction`) and run over them; the client's real `insToneCls_` /
+  `insTermsIn_` were run over every distinct acceptance value. The pins below
+  are built from what that showed, on the existing miniatures.
+- **Pure harness: five pins.** The Medicaid tail on the UHC miniature (rows
+  filed by name, "all other states", the mid-sheet row that must not move, the
+  preview lines); a state listed twice, the explicit "Not state specific"
+  section, one-or-two sections; untitled columns as one line and the
+  not-converted flag; the lookup's letters over the real values; the rep view
+  driven over a manager payload, with the adjusted rail drawn from it.
+- **Older pins updated:** the rep-view key set (no `outboundMeta`), the M1 and
+  F35 structural lines, four sandboxes that load the rep view (they need its
+  helper), FQ7's field-by-field assertion (the field is gone), PT2's two
+  untitled-column lines (one line now), PT1a's not-converted sentence.
+- **A pin that stopped a wrong change.** The first version also read a bare
+  "Y" as location-based. The legend pin's line — "the 6 stray Y cells render
+  VERBATIM in neutral tone — never a guessed verdict (operator rule)" — failed,
+  and the change was taken back.
+- **Editor suite:** three assertions added to
+  `metrics_getTeamMetrics_nonManagerRejected` (no registration added).
+- **A red build this batch caused:** the commit that added the five pins did not
+  regenerate the counts block, so CI's `counts.mjs --check` failed on it (every
+  harness in that run passed). The next commit regenerated it. New pins and
+  `counts.mjs --write` belong in one commit.
+- **Bite-checks: 19 mutations (all pure), 19 bit, each on its first run.**
+
+## 26post Payor 2 — the payor lookup's searches against the real tables (FO-26-3, FO-26-4)
+
+- **Measured first, on the real data.** A driver in the session's scratch
+  directory loaded the REAL `searchInsurancePayors` and its helpers out of the
+  server source (`serverSource()` + `extractRawFunction`) and ran them over
+  the five converted real tabs behind sheet stand-ins — about 2,900 plans.
+  Some forty queries were read by eye before anything was changed: a state
+  with Medicaid, the District of Columbia five ways, insurer and state, plan
+  numbers, a plan on no sheet, a misspelling. The workbooks are not in the
+  repo (it is public); the pins use small made-up tables.
+- **Nine pure pins** (`test/client/run.js`, "26post Payor 2"): `insDcPad_`;
+  the three state readers reading the District; the District's rows ranked
+  for "dc medicaid" and marked for "washington medicaid"; `insPayorHasAll_`
+  and `all`; `sure` and `other`; the search's `full` and `partial` (driven);
+  another state's plan last (driven, with the score shown to disagree);
+  `insPayorBlankCodes_` and the cards' `blank` (driven); the client's
+  `insMatchKind_` and `insBlankList_`.
+- **Three DOM drives** (`runDom.js`, "Payor 2 DOM"): the nearest-names notice
+  with its catch-all and not-yet forms; the partial mark and the three count
+  lines, with an answer from before this batch; the blank-code notes.
+- **Older pins followed:** three sandboxes now load `insDcPad_` and
+  `insPayorHasAll_`; PT1's search sandbox loads `insPayorBlankCodes_` and its
+  stand-in matcher returns `all`; D1's `insStatesIn_` shape gained `sure`;
+  F6's name-states helper compares the two lists it is about.
+- **The visual fixture** for the payor search carries `full`, a partial card,
+  a card with two blank codes and one with every code blank. Shots of the
+  results panel were taken in light and dark and read.
+- **Bite-checks: 46 mutations (28 pure, 18 DOM). 45 bit on their first run.**
+  One did not: returning `all` on a non-match. The pin said "a non-match is
+  never all" and tested it with a case where `all` was false anyway. A case
+  where it would be true (a state-only search of another state's plan) was
+  added and the mutation bit. Two DOM mutations first "changed nothing" —
+  the mutation text was wrong (an escape where the file has the character);
+  corrected, both bit.
+- **Not verified:** nothing ran in a deployed Apps Script project; the editor
+  suite was not run. A real CSV export has still not been through
+  `kbParseCsv_` (FO-26-5).
+
+## 26post QA-R1 — call recordings without Drive (drop in, store in the mailbox, play)
+
+- **A proof came first, run by the operator.** Before any of this was built, a
+  paste-in editor script stored a made-up 1, 3 and 10 MB audio file in the
+  mailbox two ways, read each back, compared hashes and removed it. Its log
+  chose the store (a message placed through Gmail's web API) and gave the
+  timings. The script was handed over as a file and is not in the repo.
+- **Fifteen pure pins** (`test/client/run.js`, "QA-R1"): the id and the
+  name/size check; the file-name reader (the operator's own sample); audio by
+  first bytes, server and page driven with the same cases; base64 by alphabet
+  and length, and the message text; the extension index and the agent rule;
+  six driven through the real endpoints in a sandbox with a fake QA
+  spreadsheet and a fake mailbox (a whole upload and its playback; gates and
+  lock order; duplicates, resume and a piece sent twice; refusals; a mailbox
+  that refuses and an orphan piece; a blank agent and a lost piece); the
+  page's ZIP directory reader over a ZIP built by hand; base64 in slices; the
+  list's wording; and the wiring (limits shipped, no `accept`, the manifest).
+  Pieces are six bytes in the sandbox, so a 16-byte "recording" is three.
+- **Six DOM drives** (`runDom.js`, "QA-R1 DOM"): the drop area by role; two
+  files through begin → pieces → finish, in order, with the bytes checked; a
+  PDF, an oversize file, an empty one, a duplicate and a refusal that ends the
+  run; a ZIP of stored entries (and one compressed entry jsdom cannot open); a
+  compressed entry through the real decompressor path; Stop, and the list
+  surviving a change of tab.
+- **One tooling pin, and a change to the runner.** "QA-R1 (tooling)" drives
+  the runner's own `test` function: a test that returns a promise is refused.
+- **Older pins followed (six):** the gate-coverage net (three cases added to
+  the editor suite's manager-gate test); the unnamed-control ratchet (the file
+  input has a name); the queue fixture's keys (`uploaded`, `upload`); the
+  plain-text appender list (two more writers); QA-1's sandbox (loads
+  `qaIsUploadId_`); KBI-2's manifest line (no service but Gmail is declared).
+- **The visual fixture** has the three upload steps and the queue's new keys.
+  The queue was shot at three sizes, and the drop area with a list in every
+  state at desktop, dark and phone widths: no overflow, no page error.
+- **Bite-checks: 85 mutations (52 pure, 33 DOM).** 77 bit on their first run.
+  Four were REFUSED by the tool — the mutation text held a double quote —
+  and bit once rewritten. **Two did not bite, and were right not to:** the pin
+  they named was `async`, and the pure harness does not await, so it had
+  passed at its first `await` whatever the code did. The runner now refuses
+  such a test; the asynchronous half moved to the DOM harness, where both
+  mutations (and a third, sending a compressed entry as it lies) bit; a
+  mutation of the runner's new guard bit too.
+- **A helper that waited on ticks.** The DOM drive of the decompressor first
+  timed out: its settle helper counted 400 `setImmediate` ticks, and Node's
+  decompressor answers from the thread pool in its own time. The helper now
+  waits on the outcome, up to five seconds.
+- **Not verified:** nothing ran in a deployed Apps Script project and the
+  editor suite was not run. The request that carries a piece (about 4.2
+  million characters) and the response that plays one have not been through
+  `google.script.run`; no real recording from the phone system, and no ZIP
+  made by the operator's own tool, has been through the page.
+

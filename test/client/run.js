@@ -16,7 +16,19 @@ const { readWebFile, CLIENT_ALIASES, buildSandbox, loadFunction, extractScript, 
 
 let pass = 0, fail = 0;
 function test(name, fn) {
-  try { fn(); pass++; console.log('  ✓ ' + name); }
+  try {
+    const r = fn();
+    // 26post QA-R1: this runner does not await. An `async` test returned at its
+    // first await and was counted PASSED whatever it went on to assert — a
+    // bite-check found one that could not fail. A test that hands back a
+    // promise is refused by name; an asynchronous drive belongs in the DOM
+    // harness, which awaits its tests.
+    if (r && typeof r.then === 'function') {
+      r.then(null, () => {});   // its own late failure is not this run's unhandled rejection
+      throw new Error('this test is asynchronous, and the pure harness does not wait for one — it would pass whatever it asserted. Move it to test/client/dom/runDom.js.');
+    }
+    pass++; console.log('  ✓ ' + name);
+  }
   catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + (e && e.message)); }
 }
 // HB1.2 follow-up: this harness is CI's dependency-FREE floor (it runs before
@@ -11092,6 +11104,7 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   // never ride to reps by default.
   const ctx = {};
   vm.createContext(ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);   // 26post F36
   vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
   const full = {
     from: 'a', to: 'b', date: 'a', reps: [{ repName: 'X' }], teamTotals: { rung: 1 },
@@ -11101,7 +11114,7 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   };
   const rep = ctx.teamMetricsRepView_(full);
   assert.deepStrictEqual(Object.keys(rep).sort().join('|'),
-    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'transferMeta', 'outboundMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // M1: the outbound tab's state, no names
+    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'transferMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names
     'the rep payload is EXACTLY the aggregate whitelist — reps[]/diagnostics/meta/unknown fields never ride');
   assert.strictEqual(rep.repView, true);
   // Registry: the tab is visible to everyone now (the server shape is the
@@ -16515,13 +16528,13 @@ test('D1–D3 (operator 2026-10-27): the payor lookup reads STATES by code or na
   vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
     (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var ') + '\n' +
     (serverSource().match(/const INS_PAYOR_ALIAS_FAMILIES = \[[\s\S]*?\n\];/) || [''])[0].replace(/^const /, 'var '), ctx);
-  ['insPayorScore_', 'insStatesIn_', 'insLeadingStates_', 'insPayorNameStates_', 'insPayorMatch_', 'insPayorAliasSuggest_']
+  ['insDcPad_', 'insPayorHasAll_', 'insPayorScore_', 'insStatesIn_', 'insLeadingStates_', 'insPayorNameStates_', 'insPayorMatch_', 'insPayorAliasSuggest_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'D#' + f }));
   const J = (e) => JSON.parse(vm.runInContext('JSON.stringify(' + e + ')', ctx));
   const UHC = [['uhc', 'unitedhealthcare', 'united healthcare']];
   const M = (n, q, g) => J('insPayorMatch_(' + JSON.stringify(n) + ',' + JSON.stringify(q) + ',' + JSON.stringify(g || UHC) + ')');
   // States read whole words, code or name; a code in a NAME only in capitals.
-  assert.deepStrictEqual(J('insStatesIn_("uhc tx", true)'), { states: ['TX'], rest: 'uhc' });
+  assert.deepStrictEqual(J('insStatesIn_("uhc tx", true)'), { states: ['TX'], rest: 'uhc', sure: ['TX'] });
   assert.deepStrictEqual(J('insStatesIn_("UnitedHealthcare New York", false)').states, ['NY']);
   assert.deepStrictEqual(J('insStatesIn_("Plans in Texas or Ohio", false)').states, ['TX', 'OH'], 'in/or are words in a name');
   assert.deepStrictEqual(J('insStatesIn_("humana in texas", true)').states, ['TX'], 'and "in" is a word in a query');
@@ -17145,8 +17158,13 @@ test('KBI-2: ingest reuses the production converters, needs no advanced service,
     'conversion goes through the Drive REST upload endpoint, not an advanced service');
   assert.ok(!/\bDrive\.Files\b/.test(up) && !/\bDrive\.Files\b/.test(f), 'the advanced Drive service is never referenced');
   const appsscript = fs.readFileSync(path.join(__dirname, '../../web-app/appsscript.json'), 'utf8');
-  assert.ok(!/enabledAdvancedServices/.test(appsscript),
-    'and nothing is declared in appsscript.json — a restricted domain costs the CONVERSION, never the deploy');
+  // 26post QA-R1: the manifest now declares ONE service, Gmail — the operator
+  // switched it on in the editor and proved it there, and the declaration is
+  // what keeps a push from dropping it. This pin's subject is Drive, which the
+  // domain blocks: it stays undeclared, so the block costs the conversion and
+  // never the deploy.
+  assert.ok(!/"userSymbol"\s*:\s*"(?!Gmail")/.test(appsscript),
+    'and no service but Gmail is declared in appsscript.json — Drive above all: a restricted domain costs the CONVERSION, never the deploy');
   // Every fallback SAYS what the reader loses (INV-187).
   // BOTH embed paths must name the consequence, and they are different
   // sentences: a REFUSED conversion, and a format that was never convertible.
@@ -22362,7 +22380,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   const emptyFx = mock.slice(mock.indexOf('var EMPTY_FIXTURES = {'));
   assert.ok(/getQaLog: \{[\s\S]{0,600}?entries: \[\]/.test(emptyFx), 'the empty twin exists (C7) and is genuinely empty');
   // Tests.js + the count: the queue's `manual` key reached the recording fixture.
-  assert.ok(/manual: false \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too)');
+  assert.ok(/manual: false, uploaded: false \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too) — and, since 26post QA-R1, uploaded');
 });
 
 
@@ -28451,9 +28469,9 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbImportDataTable', 'kbMirrorSearchConfig_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc'].sort(),
     'the raw plain-text writers are exactly the known eighteen (cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
-  assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'saveEmpDocTemplate', 'saveQuiz',
+  assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
     'setOneOnOneCadence', 'submitCallNote'].sort(),
-    'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), and the 1-on-1 log and cadence (Batch F)');
+    'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -33434,7 +33452,7 @@ test('DRV-2 (cycle 23): a disabled Drive is not N broken embeds — the scan sto
 
 test('QA-1 (cycle 23): QA sync and playback name a disabled Drive by the ONE message — never "check the folder id", never "Recording not found" (driven + wiring)', () => {
   const ctx = c23ConstCtx_(['DRIVE_DISABLED_MSG']);
-  ['driveDisabledError_', 'qaAudioChunkFor_'].forEach((fn) => vm.runInContext(extractRawFunction('Code.js', fn), ctx));
+  ['driveDisabledError_', 'qaIsUploadId_', 'qaAudioChunkFor_'].forEach((fn) => vm.runInContext(extractRawFunction('Code.js', fn), ctx));
   ctx.qaFolderId_ = () => 'QAF';
   let throwMsg = C23_DRIVE_OFF;
   ctx.DriveApp = { getFileById: () => { throw new Error(throwMsg); } };
@@ -43574,7 +43592,7 @@ test('M1: the three Stats endpoints carry outbound + adjusted beside the actual 
   assert.ok(/var obRes = getCdrOutboundPerRep_\(from, toDate, rosterNames\);/.test(team) && /outboundMeta: outboundMeta,/.test(team), 'one read for the team, its state shipped');
   assert.ok(/\|\| \(rep\.outbound && rep\.outbound\.placed > 0\)\) \{/.test(team), 'a rep with outbound calls and no inbound ones is still listed');
   assert.ok(/teamTotals\.intakeNotesPartial \? null : teamIntake/.test(team), 'a team total built from an unreadable rep Sheet has no intake adjustment');
-  assert.ok(/outboundMeta: full\.outboundMeta \? \{ available: !!full\.outboundMeta\.available, error: full\.outboundMeta\.error \|\| null, through: full\.outboundMeta\.through \|\| null \} : full\.outboundMeta,/.test(extractRawFunction('Code.js', 'teamMetricsRepView_')), 'the rep view carries the tab\'s state, field by field (no names in it — FQ7)');
+  assert.ok(!/outboundMeta/.test(stripJsComments_(extractRawFunction('Code.js', 'teamMetricsRepView_'))), '26post F36: the rep view carries nothing about the team\'s outbound calls (it carried the tab\'s state, field by field — FQ7)');
   // Driven range: outbound read clean → shipped and adjusted; read failed → named, null, not cached.
   const run = (ob) => {
     const puts = [];
@@ -45467,7 +45485,9 @@ test('PT1a: the Admin preview lists every conversion step and the note it will s
   html = ctx.cnDTablePreviewHtml_('InsurancePayors', 'src.csv', Object.assign({}, base, { converted: { from: 'source', sourceRows: 5, note: '', changes: [] } }));
   assert.ok(/the note on insurance results will be removed/.test(html), 'a source with no note says the note goes');
   html = ctx.cnDTablePreviewHtml_('InsurancePayors', 'tab.csv', Object.assign({}, base, { currentNote: 'old' }));
-  assert.ok(/already in the table’s shape — the note on insurance results stays/.test(html) && !/Converted/.test(html));
+  assert.ok(/was not read as the source sheet’s export — that has its item codes on the second row — so nothing in it was converted: it is written exactly as it stands\. The note on insurance results stays as it is\./.test(html) && !/Converted from/.test(html));
+  html = ctx.cnDTablePreviewHtml_('InsurancePayors', 'tab.csv', Object.assign({}, base, { notConverted: true }));   // 26post F39: said with no note stored too
+  assert.ok(/nothing in it was converted: it is written exactly as it stands\.<\/div>/.test(html) && !/note on insurance results stays/.test(html), 'a payor file that was not converted says so even when no note is stored');
   assert.ok(!/note/.test(ctx.cnDTablePreviewHtml_('T', 't.csv', base).replace(/cn-dt-note/g, '')), 'another table says nothing about a note');
   const row = (t) => ctx.cnDTableRowHtml_(Object.assign({ key: 'InsurancePayors', tab: 'InsurancePayors', label: 'L', describe: 'D', present: true, rows: 1, cols: 2 }, t));
   assert.ok(/Note on every insurance result: <q>Rule &lt;x&gt;<\/q>/.test(row({ note: 'Rule <x>' })));
@@ -45517,12 +45537,12 @@ function pt1SearchCtx_(tabs, rawNotes) {
     KB_DATA_TABLES: { InsurancePayors: { tab: 'InsurancePayors', payorTable: 'Medicare / MA' }, OopPricing: { tab: 'X' },
       MedicaidPayors: { tab: 'MedicaidPayors', payorTable: 'Primary Medicaid' } },
     getEmployeeInfo_: () => ({ email: 'rep@x' }), getKbSearchSynonyms_: () => [],
-    insPayorMatch_: (name, q, g, cells) => { const n = [name].concat(cells || []).join(' ').toLowerCase(); return { score: n.indexOf(q) >= 0 ? (n === q ? 10 : 5) : 0, excluded: '' }; },
+    insPayorMatch_: (name, q, g, cells) => { const n = [name].concat(cells || []).join(' ').toLowerCase(); return { score: n.indexOf(q) >= 0 ? (n === q ? 10 : 5) : 0, excluded: '', all: n.indexOf(q) >= 0 }; },
     oopCodeIndex_: () => ({ byToken: {}, error: '' }),
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => rawNotes }) },
     getKbSS_: () => ({ getSheetByName: (n) => (tabs[n] ? sheet(tabs[n]) : null) }) });
   ['hcpcsParse_', 'insNameCodeDetail_', 'insPayorRowObj_', 'insPayorCatchAll_', 'insPayorTables_', 'insPayorNotesParse_', 'insPayorNotes_',
-    'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'searchInsurancePayors']
+    'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'insPayorBlankCodes_', 'searchInsurancePayors']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   return ctx;
 }
@@ -45646,7 +45666,7 @@ test('PT2: the UHC tab — each plan carries the state of the section it sits in
     "Wisconsin | Wisonsin UHC PPO If It's Not Listed Below"], 'each plan under its section\'s state — a catch-all also covers the rows just above it that begin with its state; the name-only Vermont reminder dropped');
   assert.strictEqual(r.note, 'United Healthcare By State -- No Power Orders In OR. (Hospice okay.)', 'the note without its "Added:" wrapper and quotes');
   const ch = r.changes.join('\n');
-  [/Column I has no title — dropped with its 1 filled cell/, /Column K has no title — dropped with its 1 filled cell/,
+  [/2 columns have no title — dropped with their filled cells, which belong to no item: I \(1\), K \(1\)\. Give a column a title in the sheet if it is an item\./,   // 26post F39: one line
     /Column "X = Yes" is the key, not data — dropped with its 1 filled cell/,
     /grouped by state in the sheet — each now carries its State: 4 section\(s\) \(Alabama, Connecticut, Texas, Wisconsin\)/,
     /"Conneticut" → Connecticut, "Wisonsin" → Wisconsin/, /1 plan\(s\) come before the first state section — their State reads "Multi-state \/ other"/,
@@ -47216,7 +47236,7 @@ function c26StateCtx_() {
   const ctx = vm.createContext({});
   vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
     (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), ctx);
-  ['insPayorScore_', 'insStatesIn_', 'insLeadingStates_', 'insPayorNameStates_', 'insPayorMatch_']
+  ['insDcPad_', 'insPayorHasAll_', 'insPayorScore_', 'insStatesIn_', 'insLeadingStates_', 'insPayorNameStates_', 'insPayorMatch_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'c26#' + f }));
   return ctx;
 }
@@ -47225,7 +47245,7 @@ function c26SearchCtx_(tabs, tables) {
   const c = pt1SearchCtx_(tabs, null);
   vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
     (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), c);
-  ['insPayorScore_', 'insStatesIn_', 'insLeadingStates_', 'insPayorNameStates_', 'insPayorMatch_']
+  ['insDcPad_', 'insPayorHasAll_', 'insPayorScore_', 'insStatesIn_', 'insLeadingStates_', 'insPayorNameStates_', 'insPayorMatch_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   Object.keys(tables || {}).forEach((k) => { c.KB_DATA_TABLES[k] = tables[k]; });
   return c;
@@ -47233,7 +47253,8 @@ function c26SearchCtx_(tabs, tables) {
 
 test('F6 (cycle 26): an exclusion word excludes only the states that DIRECTLY follow it — "Non-Dual" beside a Texas State cell is a Texas plan, not one that excludes Texas (driven)', () => {
   const c = c26StateCtx_();
-  const NS = (n) => hJ(c.insPayorNameStates_(n));
+  // (26post Payor 2 added `sure` to the return; these assertions are about the two lists F6 changed.)
+  const NS = (n) => { const r = hJ(c.insPayorNameStates_(n)); return { excluded: r.excluded, named: r.named }; };
   // THE CASE: the word, then something that is not a state.
   assert.deepStrictEqual(NS('UHC Community Plan Non-Dual'), { excluded: [], named: [] });
   assert.deepStrictEqual(NS('UHC Community Plan Non-Dual TX'), { excluded: [], named: ['TX'] }, 'it took every state to the end of the name before');
@@ -49682,7 +49703,7 @@ test('F35: a Team window in which no rep has a call-data row has no call figures
   assert.ok(/teamCallDataState_\(reps\.some\(function \(rp\) \{ return rp\.hasCdrData; \}\), toDate,\s*prevWorkdayIso_\(Utilities\.formatDate\(new Date\(\), CONFIG\.TIMEZONE, 'yyyy-MM-dd'\)\)\);/.test(team),
     'from the listed reps and the org\'s day — the cached payload is every caller\'s, so nothing in it is the caller\'s own');
   assert.ok(/teamTotals\.hasCallData = callState\.hasCallData;\s*teamTotals\.callDataPending = callState\.callDataPending;/.test(team), 'on the totals, which the rep view ships whole');
-  assert.ok(/teamTotals: full\.teamTotals,/.test(extractRawFunction('Code.js', 'teamMetricsRepView_')));
+  assert.ok(/teamTotals: teamTotalsForRep_\(full\.teamTotals\),/.test(extractRawFunction('Code.js', 'teamMetricsRepView_')), '26post F36: through the rep copy, which keeps every key that is not outbound');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   assert.ok(/hasCallData: false, callDataPending: true, hasTransferData: false \}/.test(mock) && /totals\.hasCallData = true; totals\.callDataPending = false;/.test(mock), 'both Team fixtures carry the state (INV-185)');
 });
@@ -50184,12 +50205,13 @@ test('FQ7: an outbound agent not on the roster is remembered by name, and Team M
   assert.ok(/out\.offRoster = agg\.offRoster\.slice\(0, CDR_OUTBOUND_OFFROSTER_MAX\);/.test(reader), 'kept beside the window, bounded');
   // The rep view: driven over a manager payload that carries a pair.
   const rv = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
   vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), rv);
   const full = { from: 'a', to: 'b', date: 'a', teamTotals: {}, trend: [], transferMeta: {}, queueRows: [], groupRows: [], alertThreshold: 1, alertBand: 1, standardSource: 's',
     reps: [{ repName: 'Jo Tran' }], likelyMismatches: [{ roster: 'x', cdr: 'y' }],
     outboundMeta: { available: true, error: null, through: '2026-11-09', likelyMismatches: [{ roster: 'Jo Tran', cdr: 'Tran, Jo' }] } };
   const view = m1J(rv.teamMetricsRepView_(full));
-  assert.deepStrictEqual(view.outboundMeta, { available: true, error: null, through: '2026-11-09' }, 'THE RULE: built field by field — a whole-object copy would ship the name pairs to every rep');
+  assert.strictEqual(view.outboundMeta, undefined, '26post F36: the rep view carries no outbound state at all — the stricter rule; the field-by-field copy FQ7 pinned went with it');
   assert.ok(JSON.stringify(view).indexOf('Tran') < 0, 'no colleague\'s name anywhere in the rep view');
   assert.strictEqual(rv.teamMetricsRepView_(Object.assign({}, full, { outboundMeta: undefined })).outboundMeta, undefined, 'an older payload with no outbound state stays without one');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
@@ -50493,6 +50515,7 @@ test('DQ1: a manager\'s Team Metrics row names the rep\'s partial days — dates
     'the marks are shown, and only the per-day figure is computed from them');
   // The rep view, driven over a manager payload with marked rows.
   const rv = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
   vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), rv);
   const full = { from: '2026-11-03', to: '2026-11-10', date: '2026-11-03', teamTotals: { answered: 5 }, trend: [], transferMeta: {}, queueRows: [], groupRows: [], alertThreshold: 1, alertBand: 1, standardSource: 's',
     partialDaysUnavailable: true, reps: [{ repName: 'Jo Tran', partialDays: [{ date: '2026-11-05', credit: 0.5 }] }], outboundMeta: { available: true } };
@@ -51097,6 +51120,7 @@ test('DT1: Handled (adj.) per CREDITED day — the adjusted handled count over t
   assert.ok(/team_metrics_v9:/.test(team), 'a cached row without the figure is never served (INV-85)');
   // The rep view never carries a manager row.
   const rv = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
   vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), rv);
   const view = JSON.stringify(rv.teamMetricsRepView_({ from: 'a', to: 'b', date: 'a', teamTotals: {}, trend: [], transferMeta: {}, queueRows: [], groupRows: [], reps: [{ repName: 'Jo', handledPerDay: 11.6 }], outboundMeta: { available: true } }));
   assert.ok(!/handledPerDay|11\.6/.test(view), 'INV-124: the figure rides `reps`, which a rep is never sent');
@@ -52349,6 +52373,690 @@ test('FX4 + FX6 (cycle 26): the blocked-copy dialog takes the layer above the Re
   assert.ok(/61\.5h/.test(short) && /The timesheet archive could not be read/.test(short), 'THE REGRESSION: the tile drew its hours and "all complete" for a period it could not read whole');
   // …and it is the same field the server ships.
   assert.ok(/archiveError: read\.archiveError/.test(extractRawFunction('Code.js', 'buildTimesheetForEmployee_')), 'getTimesheetData\'s payload carries it');
+});
+
+console.log('\n26post Payor 1 — the payor sheet tool against the real workbooks (F39, F36)');
+
+// F39. Measured on the operator's real workbook (2026-11-24): the Medicaid tab
+// ends with four rows AFTER its last state section — "Washington D.C MCOs",
+// "Florida MCOs" and two "… in ALL Other States" rows — and all four were
+// filed as Wyoming, the fallback for every unlisted state among them. The
+// fixture is that tail on the UHC miniature (same converter path).
+const P1_ROW = (name) => pt2Row_(12, { 0: name, 2: 'OON', 5: 'NO', 6: 'TRY', 7: 'TRY' });
+test('26post F39: after the LAST state section a plan whose name begins with another state is filed under that state, an "all other states" row under none — and neither ends the group around it; mid-sheet a misfiled plan is still said, never moved (driven)', () => {
+  const c = pt1aCtx_();
+  const src = PT2_UHC.concat([P1_ROW('AARP plan of Wisconsin'), P1_ROW('Washington D.C MCOs'), P1_ROW('Florida MCOs'),
+    P1_ROW('Traditional Medicaid in ALL Other States'), P1_ROW("MCO's in ALL Other States"), P1_ROW('A plan added under them')]);
+  const r = hJ(c.insPayorFromSource_(src));
+  const tail = r.grid.slice(-6).map((x) => x[1] + ' | ' + x[0]);
+  assert.deepStrictEqual(tail, [
+    'Wisconsin | AARP plan of Wisconsin',
+    'District of Columbia | Washington D.C MCOs',
+    'Florida | Florida MCOs',
+    'Not state specific | Traditional Medicaid in ALL Other States',
+    "Not state specific | MCO's in ALL Other States",
+    'Florida | A plan added under them'], 'THE REGRESSION: all five rows below the Wisconsin plan read Wisconsin');
+  assert.ok(r.grid.some((x) => x[1] === 'Texas' && x[0] === 'Florida Blue plan listed here by mistake'), 'a plan naming another state MID-sheet keeps its section (PT3: said, never moved)');
+  const ch = r.changes.join('\n');
+  [/2 plan\(s\) after the last state section begin with another state and are filed under it, not under the section above them: "Washington D\.C MCOs" \(row 15\) → District of Columbia; "Florida MCOs" \(row 16\) → Florida\./,
+    /2 "all other states" row\(s\) are filed as "Not state specific" — they are the rule for every state the sheet does not list \(source row 17, 18\)\./,
+    /1 section\(s\) begin above their "not listed" row, on the row\(s\) that start with the same state — for example "Connecticut Medicaid \(Traditional Only\)" \(row 6\)\./,
+    /The last group, Florida, runs to the end of the sheet \(2 plan\(s\)\) — a plan added below it takes that state unless its name begins with another state or it reads "all other states"\./,
+    /1 plan\(s\) name a different state than the section they sit in and keep the section's state — move the row in the sheet if it is misfiled: "Florida Blue plan listed here by mistake" \(row 12, under Texas; the name says FL\)/]
+    .forEach((re) => assert.ok(re.test(ch), re + '\n' + ch));
+  assert.ok(!/Florida has 2 separate groups/.test(ch), 'the "all other states" rows do not split the Florida group in two');
+  assert.ok(!/Washington D\.C MCOs" \(row 15, under/.test(ch), 'a row filed by its own name is not also reported as misfiled');
+  // The sheet as it was: nothing after the last section's own plans.
+  const was = hJ(c.insPayorFromSource_(PT2_UHC)).changes.join('\n');
+  assert.ok(/The last group, Wisconsin, runs to the end of the sheet \(1 plan\(s\)\)/.test(was) && !/after the last state section/.test(was) && !/all other states" row/.test(was), 'and with no such rows only the open end is said');
+});
+
+test('26post F39: a state the sheet lists in two places is named with both rows; an explicit "Not state specific" section at the bottom keeps a plan whose name begins with a state; one or two sections are said, not silently dropped (driven)', () => {
+  const c = pt1aCtx_();
+  // Alabama again after Wisconsin: the catch-all opens a second Alabama group.
+  const twice = hJ(c.insPayorFromSource_(PT2_UHC.concat([P1_ROW("Alabama UHC PPO If It's Not Listed Below"), P1_ROW('UHC Alabama extra plan')])));
+  assert.ok(/Alabama has 2 separate groups of rows \(starting at row 4, 14\) — each keeps the state; check that they do not give two different answers for the same plan\./.test(twice.changes.join('\n')), twice.changes.join('\n'));
+  assert.ok(!/separate groups/.test(hJ(c.insPayorFromSource_(PT2_UHC)).changes.join('\n')), 'a sheet with each state once says nothing (non-vacuous the other way)');
+  // BCBS: the last section is "Not State Specific" by the sheet's own column A.
+  const b = hJ(c.insPayorFromSource_(PT2_BCBS.concat([pt2Row_(9, { 1: 'Florida Blue Federal plan', 3: 'INN', 5: 'X', 6: 'X', 7: 'X' })])));
+  const last = b.grid[b.grid.length - 1];
+  assert.deepStrictEqual([last[b.grid[0].indexOf('State')], last[0]], ['Not state specific', 'Florida Blue Federal plan'], 'what the sheet put under "Not State Specific" stays there');
+  assert.ok(!/after the last state section/.test(b.changes.join('\n')));
+  // Fewer than three sections.
+  const two = hJ(c.insPayorFromSource_(PT2_UHC.filter((row, i) => i < 2 || i === 3)));
+  assert.ok(/Only 1 state section\(s\) could be read \(Alabama\) — three are needed before the sheet is treated as grouped by state, so no plan carries a State\./.test(two.changes.join('\n')), two.changes.join('\n'));
+  assert.ok(!/Only \d+ state section/.test(hJ(c.insPayorFromSource_(PT1A_SRC)).changes.join('\n')), 'a sheet with no sections at all (Medicare / MA) says nothing about them');
+});
+
+test('26post F39: untitled columns are ONE line however many there are (the real UHC tab has ten); a payor file that was not converted says so in the preview', () => {
+  const c = pt1aCtx_();
+  const one = PT2_UHC.map((row, i) => { const x = row.slice(); if (i > 1) x[10] = ''; return x; });   // only column I keeps a cell
+  const ch1 = hJ(c.insPayorFromSource_(one)).changes;
+  assert.strictEqual(ch1.filter((x) => /no title/.test(x)).length, 1);
+  assert.ok(/^Column I has no title — dropped with its 1 filled cell\(s\)\.$/.test(ch1.filter((x) => /no title/.test(x))[0]), 'a single one keeps its own sentence');
+  const ch2 = hJ(c.insPayorFromSource_(PT2_UHC)).changes.filter((x) => /no title/.test(x));
+  assert.deepStrictEqual(ch2, ['2 columns have no title — dropped with their filled cells, which belong to no item: I (1), K (1). Give a column a title in the sheet if it is an item.']);
+  const imp = stripJsComments_(extractRawFunction('Code.js', 'kbImportDataTable'));
+  assert.ok(/if \(conv\) \{\s*summary\.converted = \{[^}]*\};\s*\} else if \(spec\.sourceFormat === 'payorAcceptance'\) \{\s*summary\.notConverted = true;\s*\}/.test(imp), 'the summary carries notConverted for a payor table whose file did not read as the source export');
+});
+
+test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325 lb)" are location-based (amber, explained), "X ( 350 lb)" is an accept with a condition; a bare "Y" stays neutral and unexplained (the operator\'s rule), and no word that merely begins with L is read as one (driven over the real functions)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  // The values and counts are the real workbook's (2026-11-24): L ×16, L ( 285-325 lb) ×105, X ( 350 lb) ×2, X ( 285-325 lb) ×2, Y ×2.
+  assert.deepStrictEqual(T('L'), ['warn', ['Location-based']], 'THE REGRESSION: no tone and no explanation');
+  assert.deepStrictEqual(T('L ( 285-325 lb)'), ['warn', ['Location-based (285–325 lb)', 'Location-based']], 'THE REGRESSION: explained, but with no tone');
+  assert.deepStrictEqual(T('L ( Up To 285) & SI/PR'), ['warn', ['SI/PR', 'Location-based', 'A & B (combined)']], 'the combined value names its location half too');
+  assert.deepStrictEqual(T('X ( 350 lb)'), ['warn', ['Accepted, with a condition']], 'THE REGRESSION: no tone, no explanation');
+  assert.deepStrictEqual(T('X ( 285-325 lb)'), ['warn', ['Accepted, with a condition']], 'an X with a weight is not location-based (it was explained as one)');
+  assert.deepStrictEqual(T('Y'), ['', []], 'a bare Y: verbatim and neutral, never a guessed verdict');
+  assert.deepStrictEqual(T('Y ( 285-325 lb)'), ['', ['Location-based (285\u2013325 lb)']], 'and a Y with the weight range reads exactly as it did: explained, untoned');
+  assert.deepStrictEqual(T('X'), ['good', ['Accepted / X']], 'the bare accept is unchanged');
+  ['Limited', 'lb', 'Letter on file', 'Last updated 1/2/2026'].forEach((v) => assert.ok(T(v)[1].indexOf('Location-based') < 0 && T(v)[0] !== 'warn', v + ' is not the letter L'));
+  assert.deepStrictEqual(T('Location-based ( 285-325 lb)')[0], 'warn', 'the word still reads');
+});
+
+test('26post F36: a rep is sent nothing about the team\'s outbound calls — not the totals, not the adjusted figures built from them, not the tab\'s state; the intake half of the adjustment stays; a manager\'s payload is untouched (driven)', () => {
+  const ctx = vm.createContext({ Object, JSON });
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
+  const adj = { handled: 130, talkSec: 9000, talkFormatted: '2:30:00', outbound: { placed: 40, connected: 30, talkSec: 1800, talkFormatted: '0:30:00' },
+    intakeTimed: 4, intakeAvgSec: 600, attSec: 72, attFormatted: '0:01:12', attExIntakeSec: 50, attExIntakeFormatted: '0:00:50' };
+  const tt = { answered: 100, missed: 5, tttSeconds: 7200, hasCallData: true, outboundPlaced: 40, outboundConnected: 30, outboundTalkSec: 1800, adjusted: adj };
+  const full = { from: 'a', to: 'b', date: 'a', teamTotals: tt, trend: [], transferMeta: {}, queueRows: [], groupRows: [], alertThreshold: 1, alertBand: 1, standardSource: 's',
+    outboundMeta: { available: true, error: null, through: '2026-11-20' } };
+  const rep = hJ(ctx.teamMetricsRepView_(full));
+  assert.ok(!('outboundMeta' in rep), 'no outbound state');
+  assert.deepStrictEqual(Object.keys(rep.teamTotals).sort(), ['adjusted', 'answered', 'hasCallData', 'missed', 'tttSeconds'], 'THE REGRESSION: the three outbound totals rode the team totals to every rep');
+  assert.deepStrictEqual(rep.teamTotals.adjusted, { outbound: null, intakeTimed: 4, intakeAvgSec: 600, attSec: 72, attFormatted: '0:01:12', attExIntakeSec: 50, attExIntakeFormatted: '0:00:50' },
+    'the intake half stays; Handled calls and Talk incl. outbound — which give the outbound figure back by subtraction — do not');
+  assert.ok(JSON.stringify(rep).indexOf('130') < 0 && JSON.stringify(rep).indexOf('1800') < 0 && JSON.stringify(rep).indexOf('"placed"') < 0, 'no outbound-derived number anywhere in the rep payload');
+  assert.strictEqual(hJ(ctx.teamTotalsForRep_(Object.assign({}, tt, { adjusted: Object.assign({}, adj, { attExIntakeSec: null, attExIntakeFormatted: null }) }))).adjusted, null,
+    'an adjustment that was only outbound leaves nothing to show');
+  assert.strictEqual(tt.outboundPlaced, 40, 'the manager\'s object is not mutated (the cached payload is every caller\'s)');
+  // Every outbound key the team totals carry begins `outbound` — the copy drops by that prefix.
+  const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
+  const keys = (team.match(/teamTotals\.(\w+) = /g) || []).map((x) => x.replace(/teamTotals\.| = /g, ''));
+  const ob = keys.filter((k) => /outbound/i.test(k));
+  assert.ok(ob.length >= 3 && ob.every((k) => /^outbound/.test(k)), 'non-vacuous, and every one is caught by the prefix: ' + ob.join(', '));
+  // The rail: a rep payload draws no outbound row and no outbound-derived adjusted row.
+  const m = vm.createContext({ String, Math, M_ADJ_SEQ: 0, icon: () => '', mFmtTalk_: (x) => String(x),
+    mRailRow_: (label, value, sub) => '<row>' + label + '=' + value + '|' + (sub || '') + '</row>' });
+  vm.runInContext(extractFunction('metrics/script_metrics.html', 'mAdjustedHtml_'), m);
+  const html = m.mAdjustedHtml_(rep.teamTotals.adjusted, 'team');
+  assert.ok(/Avg talk excl\. intake=0:00:50/.test(html) && !/Handled calls=|Talk incl\. outbound=/.test(html), html);
+  assert.ok(/Handled calls=130/.test(m.mAdjustedHtml_(adj, 'team')), 'a manager still sees the outbound rows (non-vacuous)');
+  const cli = extractScript('metrics/script_metrics.html');
+  assert.ok(/var om = data\.outboundMeta \|\| null;\s*if \(om\) html \+= mOutboundRowHtml_\(/.test(cli), 'and the Team rail draws its outbound row only when the payload carries the state');
+});
+
+console.log('\n26post Payor 2 — searches driven over the real tables (FO-26-3, FO-26-4)');
+
+test('Payor 2: insDcPad_ rewrites the District of Columbia — spelled out, "D.C", after "Washington" — as the code DC at the SAME length, and leaves what is not the District alone', () => {
+  const c = c26StateCtx_();
+  [['District of Columbia', 'DC                  '], ['Washington D.C Medicaid', 'DC             Medicaid'], ['Washington DC UHC', 'DC            UHC'],
+    ['Wshington District of Columbia X', 'DC                             X'], ['plan (D.C.)', 'plan (DC  )'], ['d.c. medicaid', 'DC   medicaid'],
+    ['washington, dc', 'DC            ']].forEach(([from, to]) => {
+    assert.strictEqual(c.insDcPad_(from), to, from);
+    assert.strictEqual(c.insDcPad_(from).length, from.length, 'the length is kept, so an offset into the text still holds: ' + from);
+    assert.strictEqual(c.insDcPad_(c.insDcPad_(from)), to, 'and a second pass changes nothing');
+  });
+  ['M.D.C. plan', 'Washington District Health', 'Washington Medicaid', 'Dr. D. Clark', 'DC Medicaid', ''].forEach((t) => assert.strictEqual(c.insDcPad_(t), t, 'left as written: ' + t));
+  assert.strictEqual(c.insDcPad_(null), '');
+});
+
+test('Payor 2: the state readers read the District of Columbia as DC and never as Washington — in a name, in a State cell, in a query and inside an exclusion', () => {
+  const c = c26StateCtx_();
+  const S = (t, q) => hJ(c.insStatesIn_(t, !!q));
+  assert.deepStrictEqual(S('Washington D.C Medicaid (Traditional Only)').states, ['DC'], 'it read WA — the word "Washington", then two stray letters');
+  assert.deepStrictEqual(S('District of Columbia').states, ['DC'], 'a three-word name: the reader tried one and two words, so a State cell named nothing');
+  assert.deepStrictEqual(S('Wshington District of Columbia Medicaid MCOs not Listed Below'), { states: ['DC'], rest: 'Medicaid MCOs not Listed Below', sure: ['DC'] });
+  assert.deepStrictEqual(S('d.c. medicaid', true), { states: ['DC'], rest: 'medicaid', sure: ['DC'] }, 'a rep\'s "d.c." — it was two stray letters and no state');
+  assert.deepStrictEqual(S('district of columbia medicaid', true).states, ['DC']);
+  assert.deepStrictEqual(S('Washington Medicaid (Traditional Only)').states, ['WA'], 'the state is still the state');
+  assert.deepStrictEqual(S('Washington State Medicaid').states, ['WA']);
+  const NS = (n) => hJ(c.insPayorNameStates_(n));
+  assert.deepStrictEqual(NS('UHC (all states other than District of Columbia and TX) PPO').excluded, ['DC', 'TX'], 'an exclusion list reads it too');
+  assert.deepStrictEqual([NS('Aetna except Washington D.C. plans in Ohio').excluded, NS('Aetna except Washington D.C. plans in Ohio').named], [['DC'], ['OH']],
+    'and the name after the list is read from where the list ended — the padding keeps the offsets');
+  assert.deepStrictEqual(hJ(c.insLeadingStates_('District of Columbia and TX plans')).states, ['DC', 'TX']);
+});
+
+test('Payor 2: a "dc medicaid" search ranks the District\'s own rows first, and a "washington medicaid" search marks them as another state\'s (the real Medicaid tab\'s rows)', () => {
+  const c = c26StateCtx_();
+  const M = (name, q, cells) => hJ(c.insPayorMatch_(name, q, [], cells));
+  const dcTrad = M('Washington D.C Medicaid (Traditional Only)', 'dc medicaid', ['District of Columbia']);
+  const dcCatch = M('Wshington District of Columbia Medicaid MCOs not Listed Below', 'dc medicaid', ['District of Columbia']);
+  const stateless = M('Medicaid - Molina', 'dc medicaid', []);
+  const allOther = M('Traditional Medicaid in ALL Other States', 'dc medicaid', ['Not state specific']);
+  assert.ok(dcTrad.score > stateless.score && dcCatch.score > stateless.score && dcTrad.score > allOther.score,
+    'the District\'s rows above a plan that names no state: ' + JSON.stringify([dcTrad.score, dcCatch.score, stateless.score, allOther.score]) +
+    ' — they ranked BELOW it (one read as Washington\'s, the other as naming no state), under the "all other states" row');
+  assert.ok(!dcTrad.other && !dcCatch.other);
+  const asWa = M('Washington D.C Medicaid (Traditional Only)', 'washington medicaid', ['District of Columbia']);
+  const wa = M('Washington Medicaid (Traditional Only)', 'washington medicaid', ['Washington']);
+  assert.ok(asWa.other === true && !wa.other && wa.score > asWa.score, 'searched as Washington, the District\'s row is another state\'s — it was listed as Washington\'s');
+  assert.ok(M('Carefirst Community Health Plan', 'dc', ['District of Columbia']).score > 0, 'a state alone finds a plan by its State cell — "dc" found only the plans with DC in their own name');
+  assert.strictEqual(M('Carefirst Community Health Plan', 'dc', ['Maryland']).score, 0);
+});
+
+test('Payor 2: insPayorHasAll_ — every word of two characters or more, read as letters and digits; insPayorMatch_ carries it as `all`, as typed or as an alias gives it', () => {
+  const c = c26StateCtx_();
+  const A = (n, q) => c.insPayorHasAll_(n, q);
+  assert.strictEqual(A('Sunflower Health Plan (KS)', 'sunflower health plan'), true);
+  assert.strictEqual(A('Aetna Better Health Premier Plan', 'sunflower health plan'), false, 'two of three words is not all');
+  assert.strictEqual(A('Anthem MediBlue Extra HMO H3447-024 (IN)', 'h3447-024'), true, 'a plan number is two words, both there');
+  assert.strictEqual(A('Blue Cross Blue Shield of Texas', 'blue cross/blue shield'), true, 'punctuation between words is not a word');
+  assert.strictEqual(A('Aetna', 'a'), false, 'a query with no word of two characters asks for nothing — never "all"');
+  assert.strictEqual(A('', 'aetna'), false);
+  const M = (name, q, g, cells) => hJ(c.insPayorMatch_(name, q, g || [], cells));
+  assert.strictEqual(M('Aetna Better Health of Ohio', 'bright health').all, false, 'shares "health" — scored, and not all');
+  assert.ok(M('Aetna Better Health of Ohio', 'bright health').score > 0);
+  assert.strictEqual(M('Bright Health Plan', 'bright health').all, true);
+  const UHC = [['uhc', 'unitedhealthcare', 'united healthcare']];
+  assert.strictEqual(M('United Healthcare Dual Complete', 'uhc dual', UHC).all, true, 'the alias gives the word the name spells out');
+  assert.strictEqual(M('United Way Dual plan', 'uhc dual', UHC).all, false, '"united" alone is not the alias');
+  assert.strictEqual(M('UHC Star Plus (TX)', 'uhc tx', []).all, true, 'the state is matched on its own — it is not one of the words');
+  assert.strictEqual(M('Carefirst', 'ohio', [], ['Ohio']).all, true, 'a state alone asks for no word');
+  assert.deepStrictEqual(M('Cigna', 'aetna'), { score: 0, excluded: '', all: false }, 'no match is never "all"');
+  assert.deepStrictEqual(M('Carefirst', 'ohio', [], ['Maryland']), { score: 0, excluded: '', all: false }, 'nor is a plan for another state, searched by a state alone — it asks for no word, and it did not match');
+});
+
+test('Payor 2: a state is named for CERTAIN by its full name or an unambiguous code — a bare PA, MA, ID, CO, IN, OR is a state only loosely, "(IN)" certainly, "(MA)" never; only a certain state marks a plan as another state\'s', () => {
+  const c = c26StateCtx_();
+  const S = (t) => hJ(c.insStatesIn_(t, false));
+  assert.deepStrictEqual([S('Alignment Health Texas (HMO OON w PA)').states, S('Alignment Health Texas (HMO OON w PA)').sure], [['TX', 'PA'], ['TX']], 'PA is prior auth here');
+  assert.deepStrictEqual(S('BCBS Federal (When member ID Starts with R)').sure, [], 'a member ID is not Idaho for certain');
+  assert.deepStrictEqual(S('AARP MA Choice Plan 2').sure, [], 'MA is Medicare Advantage on these sheets');
+  assert.deepStrictEqual(S('Anthem BCBS (NH) (MA) (Access Integra)').sure, ['NH'], '"(MA)" is loose even in parentheses');
+  assert.deepStrictEqual(S('Anthem MediBlue Extra HMO H3447-024 (IN)').sure, ['IN'], 'in parentheses of its own, the code is the state');
+  assert.deepStrictEqual(S('UHC Dual Complete IN-S3 PPO').sure, [], 'bare, it is not certain');
+  assert.deepStrictEqual(S('BCBS of Ohio and IL plans').sure, ['OH', 'IL']);
+  const M = (name, q, cells) => hJ(c.insPayorMatch_(name, q, [], cells));
+  assert.strictEqual(M('Highmark Wholecare BCBS medicaid HMO', 'bcbs arkansas medicaid', ['Pennsylvania']).other, true, 'a State cell is certain');
+  assert.strictEqual(M('Anthem BCBS Ohio medicaid', 'bcbs arkansas medicaid').other, true);
+  assert.ok(!M('Aetna Silver 5: Aetna Network - oon (can not do PA)', 'aetna tx').other, 'a loose code never sends a plan to the back');
+  assert.strictEqual(M('Aetna Silver 5: Aetna Network - oon (can not do PA)', 'aetna tx').score, M('Aetna', 'aetna tx').score - 20, 'it keeps the 20 it lost before, and no more');
+  assert.ok(!M('BCBS Federal', 'bcbs arkansas').other, 'a plan that names no state is nobody else\'s');
+  assert.ok(!M('BCBS of Arkansas and Ohio', 'bcbs arkansas').other, 'nor one that names the searched state among others');
+});
+
+const P2_MA = [['Insurance', 'Network Status', 'K0800', 'K0801', 'K0802', 'Payor ID'],
+  ['Aetna Better Health of Ohio', 'INN', 'X', '', 'NO', ''],
+  ['Bright Start Plan', 'OON', 'X', 'X', 'X', '77'],
+  ['Sunflower Health Plan (KS)', 'INN', '', '', '', '12']];
+const P2_BCBS = [['Insurance', 'State', 'Company', 'K0800', 'K0801'],
+  ['Highmark BCBS medicaid HMO', 'Pennsylvania', '', 'NO', 'NO'],
+  ['medicaid', 'Multi-state / other', 'BCBS Arkansas', '', ''],
+  ['BCBS Federal medicaid', 'Multi-state / other', '', 'TRY', 'TRY']];
+const P2_TABLES = { BcbsPayors: { tab: 'BcbsPayors', payorTable: 'BCBS / Anthem' } };
+
+test('Payor 2 (driven): the search says how many plans hold EVERY word — none, and the cards are only the nearest names; one that holds some is marked beside those that hold all', () => {
+  const c = c26SearchCtx_({ InsurancePayors: P2_MA }, {});
+  vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
+  let r = hJ(c.searchInsurancePayors('bright health'));
+  assert.deepStrictEqual([r.total, r.full, r.notFound], [3, 0, false],
+    'three rows share a word, none holds both — the answer used to be three cards and nothing else, so "plan not listed" was never said');
+  assert.ok(r.matches.every((m) => m.partial === true), 'every card is a nearest name');
+  r = hJ(c.searchInsurancePayors('sunflower health plan'));
+  assert.deepStrictEqual([r.total, r.full], [3, 1]);
+  assert.deepStrictEqual(r.matches.map((m) => [m.name, !!m.partial]), [['Sunflower Health Plan (KS)', false], ['Aetna Better Health of Ohio', true], ['Bright Start Plan', true]],
+    'the plan with every word first and unmarked; the two that hold one are marked');
+  r = hJ(c.searchInsurancePayors('aetna'));
+  assert.deepStrictEqual([r.full, r.matches.length, 'partial' in r.matches[0]], [1, 1, false], 'a plain match carries no mark');
+  r = hJ(c.searchInsurancePayors('zzqx'));
+  assert.deepStrictEqual([r.total, r.full, r.notFound], [0, 0, true], 'nothing shares a word: the not-found answer, as before');
+});
+
+test('Payor 2 (driven): with a state in the search, a plan that is certainly another state\'s comes after every plan for that state or for none — whatever its score', () => {
+  const c = c26SearchCtx_({ BcbsPayors: P2_BCBS }, P2_TABLES);
+  vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
+  const r = hJ(c.searchInsurancePayors('bcbs arkansas medicaid'));
+  assert.deepStrictEqual(r.matches.map((m) => m.name), ['medicaid', 'BCBS Federal medicaid', 'Highmark BCBS medicaid HMO'],
+    'Arkansas\'s own row, then the plan for no state, then Pennsylvania\'s — which came FIRST, its name holding "bcbs medicaid" in the order typed');
+  assert.deepStrictEqual(r.matches.map((m) => !!m.otherState), [false, false, true]);
+  const M = (i) => hJ(c.insPayorMatch_(P2_BCBS[i][0], 'bcbs arkansas medicaid', [], [P2_BCBS[i][1], P2_BCBS[i][2]]));
+  assert.ok(M(1).score > M(2).score, 'on score alone Pennsylvania would still lead (' + M(1).score + ' > ' + M(2).score + ') — the order is the rule\'s');
+  const se = stripJsComments_(extractRawFunction('Code.js', 'searchInsurancePayors'));
+  assert.ok(/\(a\.excluded \? 1 : 0\) - \(b\.excluded \? 1 : 0\) \|\| \(a\.other \? 1 : 0\) - \(b\.other \? 1 : 0\) \|\| b\.score - a\.score/.test(se), 'excluded last, then another state\'s, then the score');
+});
+
+test('Payor 2: insPayorBlankCodes_ names the CODE columns a row leaves blank — never a column that is not a code — and the search ships them on every card (driven)', () => {
+  const c = c26SearchCtx_({ InsurancePayors: P2_MA }, {});
+  vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
+  const B = (h, r) => hJ(c.insPayorBlankCodes_(h, r));
+  assert.deepStrictEqual(B(P2_MA[0], P2_MA[1]), { codes: 3, blank: [{ label: 'K0801' }] }, 'the blank Payor ID is not a code, nor is the Network Status');
+  assert.deepStrictEqual(B(P2_MA[0], P2_MA[2]), { codes: 3, blank: [] });
+  assert.deepStrictEqual(B(P2_MA[0], P2_MA[3]).blank.map((b) => b.label), ['K0800', 'K0801', 'K0802']);
+  assert.deepStrictEqual(B(['Insurance', 'Walker: E0143', 'Walker: E0143 & E0156', 'Hospital Bed: E0260', 'last updated'], ['P', '', 'Yes', ' ', '']),
+    { codes: 3, blank: [{ label: 'E0143', group: 'Walker' }, { label: 'E0260', group: 'Hospital Bed' }] }, 'under its item category where the sheet names one; spaces are blank');
+  assert.deepStrictEqual(B(['Insurance'], ['P']), { codes: 0, blank: [] });
+  const r = hJ(c.searchInsurancePayors('plan'));
+  const by = {}; r.matches.forEach((m) => { by[m.name] = m; });
+  assert.deepStrictEqual([by['Bright Start Plan'].codeCount, by['Bright Start Plan'].blank], [3, []]);
+  assert.deepStrictEqual([by['Sunflower Health Plan (KS)'].codeCount, by['Sunflower Health Plan (KS)'].blank.length, by['Sunflower Health Plan (KS)'].details.length], [3, 3, 1],
+    'every code blank: the card had one detail — the payor ID — and said nothing of the three codes');
+});
+
+test('Payor 2: insMatchKind_ reads the server\'s every-word count — nothing claimed for an answer without one; insBlankList_ writes the blank codes under their category', () => {
+  const c = vm.createContext({});
+  vm.runInContext(['insMatchKind_', 'insBlankList_'].map((f) => extractFunction('kb/script_kb.html', f)).join('\n'), c);
+  const K = (r) => hJ(c.insMatchKind_(r));
+  assert.deepStrictEqual(K({ total: 3, matches: [{ name: 'A' }] }), { known: false, full: 0, nearest: false, fullShown: 0, partShown: 0 }, 'a server from before Payor 2: no claim');
+  assert.deepStrictEqual(K(null).known, false);
+  assert.deepStrictEqual(K({ total: 3, full: 0, matches: [{ partial: true }, { partial: true }] }), { known: true, full: 0, nearest: true, fullShown: 0, partShown: 2 });
+  assert.deepStrictEqual(K({ total: 9, full: 4, matches: [{}, {}, { partial: true }] }), { known: true, full: 4, nearest: false, fullShown: 2, partShown: 1 });
+  assert.strictEqual(K({ total: 0, full: 0, matches: [] }).nearest, false, 'no cards at all is the not-found answer, not "nearest"');
+  assert.strictEqual(c.insBlankList_([{ label: 'K0816' }, { label: 'E0143', group: 'Walker' }]), 'K0816, Walker: E0143');
+  assert.strictEqual(c.insBlankList_(null), '');
+});
+
+console.log('\n26post QA-R1 — call recordings without Drive: dropped in, stored in the mailbox, played from it');
+
+const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWants_', 'qaKnownFileIds_', 'cdrNameTokens_', 'qaIsUploadId_', 'qaUploadMeta_',
+  'qaUploadNameParse_', 'qaUploadAudioKind_', 'qaUploadB64Bytes_', 'qaUploadExtIndex_', 'qaUploadResolveAgent_', 'qaUploadExtRoster_', 'qaUploadFold_',
+  'qaUploadPartsOf_', 'qaUploadRawMessage_', 'qaUploadGmailRefusal_', 'qaUploadStorePart_', 'qaUploadDeleteMsg_', 'qaUploadBegin', 'qaUploadPart',
+  'qaUploadFinish', 'qaUploadChunkFor_', 'qaAudioChunkFor_'];
+/** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
+ *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
+ *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
+ *  rosterThrows, names. Everything the code touches is logged in `log`. */
+function qa1Ctx_(o) {
+  o = o || {};
+  const log = [];
+  const mkSheet = (name, headers) => {
+    const rows = [headers.slice()];
+    return { _rows: rows,
+      getLastRow: () => rows.length, getLastColumn: () => headers.length, getMaxRows: () => 1000,
+      getRange: (r, c, nr, nc) => ({ getValues: () => { log.push('read:' + name); const out = []; for (let i = 0; i < (nr || 1); i++) { const row = rows[r - 1 + i] || []; const x = []; for (let j = 0; j < (nc || 1); j++) x.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]); out.push(x); } return out; } }) };
+  };
+  const ctx = c23ConstCtx_(['QA_UPLOAD_ID_PREFIX', 'QA_UPLOAD_PARTS_TAB', 'QA_UPLOAD_PARTS_HEADERS', 'QAU', 'QA_UPLOAD_PARTS_TEXT_IDX', 'QA_UPLOAD_LABEL',
+    'QA_UPLOAD_NAME_MAX', 'QA_UPLOAD_ROSTER_CACHE_SEC', 'QA_RECORDINGS_HEADERS', 'QAR', 'QA_RECORDINGS_TEXT_IDX', 'QA_ROW_RUN_GAP'],
+    // "now" is fixed a day after the sample call, so the name's time is a past one whatever day the suite runs.
+    { Array, Date: class extends Date { static now() { return 1795700000000; } }, isFinite, encodeURIComponent });
+  vm.runInContext('var QA_AUDIO_CHUNK_BYTES = 6, QA_AUDIO_MAX_BYTES = 40, EMP = { ID: 0, NAME: 1 };', ctx);
+  // (a `const` is not a property of its sandbox — read the two header lists out by name)
+  const rec = mkSheet('QaRecordings', vm.runInContext('QA_RECORDINGS_HEADERS', ctx)), parts = mkSheet('QaUploadParts', vm.runInContext('QA_UPLOAD_PARTS_HEADERS', ctx));
+  const mailbox = {}; let seq = 0; const cache = {};
+  Object.assign(ctx, {
+    log, rec, parts, mailbox,
+    getEmployeeInfo_: () => (o.manager === false ? { email: 'rep@x.test', isManager: false } : { email: 'Mgr@X.test', isManager: true }),
+    qaStoreConfigured_: () => o.noStore !== true,
+    getOrCreateQaRecordingsSheet_: () => rec, getOrCreateQaUploadPartsSheet_: () => parts,
+    getQaSS_: () => ({ getSheetByName: (n) => (n === 'QaUploadParts' ? parts : (n === 'QaRecordings' ? rec : null)) }),
+    appendRowsTextSafe_: (sheet, rows, idx) => { if (o.appendThrows) throw new Error('the sheet is full'); log.push('append:' + (sheet === rec ? 'QaRecordings' : 'QaUploadParts')); rows.forEach((r) => sheet._rows.push(r.slice())); },
+    LockService: { getScriptLock: () => ({ waitLock: () => log.push('lock'), releaseLock: () => log.push('unlock') }) },
+    writeAuditLog_: (emp, action, a, b, c, d, notes) => log.push('audit:' + action + ':' + notes),
+    getEmployeeRosterRows_: () => { if (o.rosterThrows) throw new Error('roster down'); return [['Id', 'Name']].concat((o.names || [['E-1', 'Jane Doe'], ['E-2', 'Bob Smith']])); },
+    empRosterEmail_: () => 'x@x.test',
+    qaRosterIdByName_: (n) => { const hit = (o.names || [['E-1', 'Jane Doe'], ['E-2', 'Bob Smith']]).filter((r) => r[1].toLowerCase() === String(n).toLowerCase()); return hit.length === 1 ? hit[0][0] : ''; },
+    CONFIG: { INTAKE: { TEAM_ROSTER_TAB: 'DO NOT EDIT!', TEAM_ROSTER_FIRST_COL: 6 } },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+    getCdrSS_: () => ({ getSheetByName: () => { if (o.cdrThrows) throw new Error('cdr down'); const g = o.roster || [['CSR', 'Sales', ''], ['Doe, Jane, 359', 'Al Vee, 412', ''], ['Bob Smith, 360, 361', '', '']];
+      return { getLastRow: () => g.length, getLastColumn: () => 5 + g[0].length, getRange: () => ({ getDisplayValues: () => g }) }; } }),
+    Utilities: { base64Decode: (s) => Array.from(Buffer.from(s, 'base64'), (x) => (x > 127 ? x - 256 : x)), base64Encode: (b) => Buffer.from(Array.from(b, (x) => (x + 256) & 255)).toString('base64'),
+      getUuid: () => '0123abcd-4567-89ef-0123-456789abcd' + String(10 + (seq++)).slice(-2) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@x.test' }) },
+    ScriptApp: { getOAuthToken: () => 'tok' },
+    UrlFetchApp: { fetch: (url, opt) => {
+      if (opt.method === 'delete') { const id = decodeURIComponent(url.split('/').pop()); log.push('mail-delete:' + id); delete mailbox[id]; return { getResponseCode: () => 204, getContentText: () => '' }; }
+      if (o.gmailCode) { log.push('mail-refused'); return { getResponseCode: () => o.gmailCode, getContentText: () => o.gmailBody || 'nope' }; }
+      const raw = opt.payload; const m = /Content-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--qa_upload_/.exec(raw);
+      const id = 'm' + (++seq); mailbox[id] = { raw, bytes: Buffer.from(m[1].split('\r\n').join(''), 'base64') };
+      log.push('mail-store:' + id);
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id }) }; } },
+    GmailApp: { getUserLabelByName: () => ({}), createLabel: () => ({}),
+      getMessageById: (id) => { if (!mailbox[id]) throw new Error('Invalid argument: ' + id); return { getThread: () => ({ addLabel: () => log.push('label:' + id) }),
+        getAttachments: () => [{ getBytes: () => Array.from(mailbox[id].bytes, (x) => (x > 127 ? x - 256 : x)) }] }; } },
+  });
+  QA1_SERVER_FNS.forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx, { filename: 'QA1#' + n }));
+  return ctx;
+}
+const QA1_MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 21, 1, 2, 3, 4, 5, 6])]);   // 16 bytes — three pieces of six
+const QA1_NAME = 'ipbx.universalmedsuppl.callrecording.users.359.1795638228234-1793168132600-+15550100123-x359u1_E-999';
+const qa1Piece_ = (buf, i) => buf.slice(i * 6, Math.min(buf.length, (i + 1) * 6)).toString('base64');
+/** Run a whole upload of `buf` named `name`; returns { begin, parts: [...], finish }. */
+function qa1Upload_(c, name, buf, skip) {
+  const begin = hJ(c.qaUploadBegin({ name, size: buf.length }));
+  const out = { begin, parts: [], finish: null };
+  if (!begin.success || begin.duplicate) return out;
+  const meta = { name, size: buf.length, fileId: begin.fileId };
+  for (let i = 0; i < begin.parts; i++) { if (skip && skip.indexOf(i) >= 0) continue; out.parts.push(hJ(c.qaUploadPart(meta, i, qa1Piece_(buf, i)))); }
+  out.finish = hJ(c.qaUploadFinish(meta));
+  return out;
+}
+
+test('QA-R1: an uploaded recording\'s id is one this module mints, and an upload\'s name and size are checked — the folder path dropped, an empty or over-cap file refused by name', () => {
+  const c = qa1Ctx_();
+  assert.deepStrictEqual(['upl-0123456789abcdef0123456789abcdef', 'upl-0123', 'manual-0123456789abcdef0123456789abcdef', '1AbCdEfGhIjKlMnOp', 'upl-0123456789ABCDEF0123456789abcdef', null].map((x) => c.qaIsUploadId_(x)),
+    [true, false, false, false, false, false], 'upl- and 32 lower-case hex, nothing else — never a Drive id, never a manual audit\'s');
+  const M = (m, need) => hJ(c.qaUploadMeta_(m, need));
+  assert.deepStrictEqual(M({ name: ' calls/Nov/' + QA1_NAME + ' ', size: 16 }), { name: QA1_NAME, size: 16, fileId: '' }, 'the file\'s own name — a ZIP\'s folders are dropped');
+  assert.deepStrictEqual(M({ name: 'C:\\x\\a.mp3', size: 1 }).name, 'a.mp3');
+  assert.ok(/no file name/.test(M({ name: ' \u0001 ', size: 5 }).error));
+  assert.ok(/empty/.test(M({ name: 'a.mp3', size: 0 }).error) && /empty/.test(M({ name: 'a.mp3', size: 1.5 }).error) && /empty/.test(M({ name: 'a.mp3' }).error));
+  assert.ok(/over the 0 MB cap|over the/.test(M({ name: 'a.mp3', size: 41 }).error), 'over the cap is said, with the cap');
+  assert.ok(/over 240 characters/.test(M({ name: new Array(242).join('a'), size: 1 }).error));
+  assert.ok(/not started here/.test(M({ name: 'a.mp3', size: 1, fileId: 'abcdefghijkl' }, true).error), 'a part or a finish needs an id minted here');
+  assert.strictEqual(M({ name: 'a.mp3', size: 1, fileId: 'upl-0123456789abcdef0123456789abcdef' }, true).fileId, 'upl-0123456789abcdef0123456789abcdef');
+});
+
+test('QA-R1: the phone system\'s file name gives the agent\'s extension and the call\'s time — the operator\'s own sample — and a number that is not a time is not used', () => {
+  const c = qa1Ctx_();
+  const P = (n, now) => hJ(c.qaUploadNameParse_(n, now === undefined ? 1795700000000 : now));
+  assert.deepStrictEqual(P(QA1_NAME), { ext: '359', callMs: 1795638228234 }, 'users.359 → extension 359; 1795638228234 → 25 Nov 2026 20:23:48 UTC, the call\'s time');
+  assert.strictEqual(new Date(P(QA1_NAME).callMs).toISOString(), '2026-11-25T20:23:48.234Z');
+  assert.deepStrictEqual(P('folder/' + QA1_NAME + '.mp3'), { ext: '359', callMs: 1795638228234 }, 'with a folder and an ending');
+  assert.deepStrictEqual(P('recording-x412u1_E-7.mp3'), { ext: '412', callMs: 0 }, 'no "users." part: the extension from the "-x412u" part, no time');
+  assert.deepStrictEqual(P('2026-11-25 Maria.mp3'), { ext: '', callMs: 0 }, 'a name that says neither');
+  assert.strictEqual(P(QA1_NAME, 1795638228234 - 2 * 86400000).callMs, 0, 'a time more than a day ahead of now is not a call time');
+  assert.strictEqual(P('x.users.359.0000000001234-y').callMs, 0, 'nor one before 2015');
+  assert.strictEqual(P('musers.359.1795638228234').ext, '', '"users." must stand on its own');
+});
+
+test('QA-R1: audio is known by its first bytes, never its name — the server\'s rule and the page\'s copy agree on every case (a mirror, driven both ways)', () => {
+  const c = qa1Ctx_();
+  const page = vm.createContext({});
+  vm.runInContext(extractFunction('qa/script_qa.html', 'qaAudioKindOf_'), page);
+  const cases = [
+    [[0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0], 'audio/mpeg', 'an MP3 with a tag'],
+    [[0xFF, 0xFB, 0x90, 0x64, 0, 0, 0, 0, 0, 0, 0, 0], 'audio/mpeg', 'an MP3 opening on a frame'],
+    [[0xFF, 0xF3, 0x48, 0xC4, 0, 0, 0, 0, 0, 0, 0, 0], 'audio/mpeg', 'a low-rate MP3 frame (MPEG-2)'],
+    [[0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45], 'audio/wav', 'a WAV'],
+    [[0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4D, 0x34, 0x41, 0x20], 'audio/mp4', 'an M4A'],
+    [[0x4F, 0x67, 0x67, 0x53, 0, 2, 0, 0, 0, 0, 0, 0], 'audio/ogg', 'an OGG'],
+    [[0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0, 0, 0, 0, 0], '', 'a ZIP is not audio'],
+    [[0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0, 0, 0, 0], '', 'nor a PDF'],
+    [[0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20], '', 'nor an AVI, which also opens RIFF'],
+    [[0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor four bytes of ones'],
+    [[0xFF, 0xFB, 0xF0, 0x00, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor a "frame" with no such bitrate'],
+    [[0xFF, 0xFB, 0x9C, 0x00, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor one with no such sample rate'],
+    [[0xFF, 0xE0, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0], '', 'nor a "frame" with no layer'],
+    [[0x49, 0x44], '', 'nor two bytes'],
+    [[], '', 'nor nothing'],
+  ];
+  cases.forEach(([bytes, want, why]) => {
+    assert.strictEqual(c.qaUploadAudioKind_(bytes), want, 'server: ' + why);
+    assert.strictEqual(c.qaUploadAudioKind_(bytes.map((x) => (x > 127 ? x - 256 : x))), want, 'server, signed bytes: ' + why);
+    assert.strictEqual(page.qaAudioKindOf_(Uint8Array.from(bytes)), want, 'page: ' + why);
+  });
+});
+
+test('QA-R1: a piece is checked as base64 by its alphabet and its length worked out without decoding it; the email that carries it names the upload and the piece — never the recording\'s own file name', () => {
+  const c = qa1Ctx_();
+  const B = (s) => c.qaUploadB64Bytes_(s);
+  assert.deepStrictEqual(['AAAA', 'AAA=', 'AA==', 'AAAAAAAA', QA1_MP3.toString('base64')].map(B), [3, 2, 1, 6, 16]);
+  assert.deepStrictEqual(['', 'AAA', 'AA=A', 'AAAA\r\n', 'AA A', 'A===', 'AAAA--x', null, 'AAAA\r\n--b\r\nSubject: x'].map(B), [-1, -1, -1, -1, -1, -1, -1, -1, -1],
+    'anything that is not padded base64 is refused — a line break or a boundary could otherwise ride into the message');
+  const fid = 'upl-0123456789abcdef0123456789abcdef';
+  const b64 = Buffer.alloc(200, 7).toString('base64');
+  const raw = c.qaUploadRawMessage_('owner@x.test', fid, 1, 3, 'audio/mpeg', b64);
+  assert.ok(raw.indexOf('From: owner@x.test\r\nTo: owner@x.test\r\nSubject: QA recording ' + fid + ' - piece 2 of 3\r\n') === 0, raw.slice(0, 120));
+  assert.ok(/Content-Type: audio\/mpeg; name="upl-0123456789abcdef0123456789abcdef\.2of3\.part"/.test(raw));
+  const body = /Content-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--qa_upload_/.exec(raw)[1];
+  assert.ok(body.split('\r\n').every((l) => l.length <= 76), 'no line over 76 characters');
+  assert.strictEqual(body.split('\r\n').join(''), b64, 'and the bytes are the ones sent');
+  assert.ok(!/callrecording|5550100123|users\.359/.test(c.qaUploadRawMessage_('o@x.test', fid, 0, 1, 'audio/mpeg', 'AAAA')), 'nothing of the file\'s name is in it');
+  const R = (code, body) => c.qaUploadGmailRefusal_(code, body);
+  assert.ok(/not switched on for this Apps Script project/.test(R(403, '{"error":{"message":"Gmail API has not been used in project 8568 before or it is disabled."}}')) && /add "Gmail API"/.test(R(403, 'Gmail API has not been used in project 1 before')),
+    'the web API being off is said as that, with the fix — it is not the file\'s fault or the mailbox\'s');
+  assert.ok(/would not take the recording \(code 403\): quota/.test(R(403, 'quota exceeded')) && /code 500/.test(R(500, 'x')), 'any other refusal is given as it came');
+});
+
+test('QA-R1: the agent comes from the extension through the call report\'s roster tab — never a guess: no extension, an unlisted one, or one two people share leaves it blank and says why', () => {
+  const c = qa1Ctx_();
+  const idx = hJ(c.qaUploadExtIndex_([['CSR', 'Sales', '', 'Ignored'], ['Doe, Jane, 359', 'Al (Big Al) Vee, x412', '', 'X, 999'], ['Bob Smith, 360, ext 361', 'Jane Doe, 359', '', ''], ['  ', 'Cy Two,360', '', ''], ['No Extension', '', '', '']]));
+  assert.deepStrictEqual(idx, { '359': ['Doe, Jane', 'Jane Doe'], '412': ['Al Vee'], '360': ['Bob Smith', 'Cy Two'], '361': ['Bob Smith'] },
+    'every department up to the first blank header (the column after it is not the roster); a name is everything before the first number — "Doe, Jane, 359" lost its first name when the name was the text before the first comma; "(nickname)" dropped; "x412" and "ext 361" are extensions; a cell with no number lists nobody');
+  const R = (ext, names, byExt) => hJ(c.qaUploadResolveAgent_(ext, byExt || { '359': ['Smith, Bob'], '360': ['Bob Smith', 'Cy Two'], '412': ['Al Vee'] }, names || ['Bob Smith', 'Jane Doe']));
+  assert.deepStrictEqual(R('359'), { agent: 'Bob Smith', matched: true, why: '' }, '"Smith, Bob" on the roster tab is Bob Smith on the Team Tools roster — its spelling is used');
+  assert.deepStrictEqual([R('').agent, R('').matched, /no extension/.test(R('').why)], ['', false, true]);
+  assert.deepStrictEqual([R('777').agent, /extension 777 is not on/.test(R('777').why)], ['', true]);
+  assert.deepStrictEqual([R('360').agent, /more than one person/.test(R('360').why)], ['', true], 'two people on one extension: blank, never the first');
+  assert.deepStrictEqual([R('412').agent, R('412').matched, /not a name on the Team Tools roster/.test(R('412').why)], ['Al Vee', false, true], 'known to the call report, not to this app: the name is kept, marked as unmatched');
+  assert.strictEqual(R('359', ['Bob Smith', 'Smith Bob']).matched, false, 'two roster names with the same words: not picked between');
+  assert.deepStrictEqual(R('359', ['Jane Doe'], { '359': ['Doe, Jane', 'Jane Doe'] }), { agent: 'Jane Doe', matched: true, why: '' }, 'one person the tab lists twice, spelled two ways, is one person — not "more than one"');
+  assert.strictEqual(R('constructor').agent, '', 'an "extension" that is an object\'s own word finds nobody');
+});
+
+test('QA-R1 (driven): a manager\'s upload is stored piece by piece in the mailbox and joins the queue with its agent, the call\'s time and its kind — and plays back byte for byte, with no Drive folder asked', () => {
+  const c = qa1Ctx_();
+  const up = qa1Upload_(c, 'calls/' + QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual([up.begin.parts, up.begin.partBytes, up.begin.have, c.qaIsUploadId_(up.begin.fileId)], [3, 6, [], true]);
+  assert.deepStrictEqual(up.parts, [{ success: true }, { success: true }, { success: true }]);
+  assert.deepStrictEqual([up.finish.success, up.finish.agent, up.finish.agentMatched, up.finish.agentNote, up.finish.callMs], [true, 'Jane Doe', true, '', 1795638228234]);
+  assert.strictEqual(Object.keys(c.mailbox).length, 3, 'three pieces, three messages');
+  assert.deepStrictEqual(c.parts._rows.slice(1).map((r) => [r[0] === up.begin.fileId, r[1], r[2], r[4], r[5], r[7], r[8], r[9]]),
+    [[true, 0, 3, 6, 'audio/mpeg', QA1_NAME, 16, 'mgr@x.test'], [true, 1, 3, 6, 'audio/mpeg', QA1_NAME, 16, 'mgr@x.test'], [true, 2, 3, 4, 'audio/mpeg', QA1_NAME, 16, 'mgr@x.test']]);
+  const row = c.rec._rows[1];
+  assert.deepStrictEqual([row[0], row[1], row[2], row[3], row[4], row[6], row[7], row[9], row[10], row[14]],
+    [up.begin.fileId, QA1_NAME, 16, 'audio/mpeg', 1795638228234, 'new', '', '', 'Jane Doe', 'E-1'],
+    'the queue row: the call\'s time where a Drive file has its created time, status new, nobody assigned, no Drive link, the agent and their roster id');
+  assert.deepStrictEqual(c.log.filter((l) => /^audit:/.test(l)), ['audit:QaUpload:fileId=' + up.begin.fileId + '; pieces=3'], 'the audit row has the id and the count — no file name, which holds the caller\'s number');
+  // Playback: no DriveApp exists in this sandbox and no folder is set — an upload's id never reaches them.
+  c.qaFolderId_ = () => { throw new Error('the Drive folder was asked'); };
+  const chunks = [0, 1, 2].map((i) => hJ(c.qaAudioChunkFor_(up.begin.fileId, i)));
+  assert.ok(chunks.every((r) => r.success && r.chunks === 3 && r.size === 16 && r.mime === 'audio/mpeg'), JSON.stringify(chunks));
+  assert.ok(Buffer.concat(chunks.map((r) => Buffer.from(r.b64, 'base64'))).equals(QA1_MP3), 'the three chunks are the file');
+  assert.strictEqual(hJ(c.qaAudioChunkFor_(up.begin.fileId, 3)).error, 'Invalid chunk.');
+  assert.strictEqual(hJ(c.qaAudioChunkFor_('upl-ffffffffffffffffffffffffffffffff', 0)).error, 'Recording not found.', 'an id nothing was stored under');
+});
+
+test('QA-R1 (driven): only a manager uploads, and a refused caller reads and writes nothing; the mailbox write comes BEFORE the lock, the sheet write under it', () => {
+  let c = qa1Ctx_({ manager: false });
+  const meta = { name: 'a.mp3', size: 16, fileId: 'upl-0123456789abcdef0123456789abcdef' };
+  assert.deepStrictEqual([hJ(c.qaUploadBegin(meta)), hJ(c.qaUploadPart(meta, 0, qa1Piece_(QA1_MP3, 0))), hJ(c.qaUploadFinish(meta))],
+    [1, 2, 3].map(() => ({ success: false, error: 'Manager access required.' })));
+  assert.deepStrictEqual(c.log, [], 'no read, no lock, no mail — a QA reviewer who is not a manager cannot add to the pool');
+  c = qa1Ctx_();
+  const b = hJ(c.qaUploadBegin({ name: 'a.mp3', size: 16 }));
+  assert.ok(c.log.indexOf('lock') < 0, 'starting an upload takes no lock — it writes nothing');
+  c.log.length = 0;
+  c.qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0));
+  const order = c.log.filter((l) => /^(mail-store|lock|append|unlock)/.test(l)).map((l) => l.split(':')[0]);
+  assert.deepStrictEqual(order, ['mail-store', 'lock', 'append', 'unlock'], 'seconds of mailbox work are not done while every punch and note save waits on the lock');
+});
+
+test('QA-R1 (driven): a recording already in the queue is not uploaded again; a half-sent one is picked up where it stopped; a piece sent twice is stored once', () => {
+  const c = qa1Ctx_();
+  const first = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  const again = hJ(c.qaUploadBegin({ name: QA1_NAME, size: 16 }));
+  assert.deepStrictEqual(again, { success: true, duplicate: true, fileId: first.begin.fileId }, 'the same name and size: already there');
+  assert.strictEqual(hJ(c.qaUploadBegin({ name: QA1_NAME, size: 15 })).duplicate, undefined, 'the same name at another size is another file');
+  // A half-sent upload.
+  const half = hJ(c.qaUploadBegin({ name: 'b.mp3', size: 16 }));
+  const meta = { name: 'b.mp3', size: 16, fileId: half.fileId };
+  c.qaUploadPart(meta, 0, qa1Piece_(QA1_MP3, 0));
+  c.qaUploadPart(meta, 1, qa1Piece_(QA1_MP3, 1));
+  const resume = hJ(c.qaUploadBegin({ name: 'b.mp3', size: 16 }));
+  assert.deepStrictEqual([resume.fileId, resume.have], [half.fileId, [0, 1]], 'dropped again: the same upload, and the two pieces it holds are not sent again');
+  // The same piece twice — the row is not doubled, and the second copy leaves the mailbox.
+  const before = Object.keys(c.mailbox).length, rowsBefore = c.parts._rows.length;
+  assert.deepStrictEqual(hJ(c.qaUploadPart(meta, 1, qa1Piece_(QA1_MP3, 1))), { success: true, already: true });
+  assert.deepStrictEqual([Object.keys(c.mailbox).length, c.parts._rows.length], [before, rowsBefore], 'held already: nothing stored');
+  // Two windows racing: the row appears between this call's first look and its lock.
+  const realParts = c.qaUploadPartsOf_; let looks = 0;
+  c.qaUploadPartsOf_ = (sheet, fid) => { const r = realParts(sheet, fid); if (++looks === 1) delete r.have[2]; return r; };
+  c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 2));   // the genuine first send of piece 2
+  looks = 0;
+  c.log.length = 0;
+  assert.deepStrictEqual(hJ(c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 2))), { success: true, already: true }, 'the other window got there first');
+  assert.ok(c.log.some((l) => /^mail-store:/.test(l)) && c.log.some((l) => /^mail-delete:/.test(l)) && c.log.indexOf('append:QaUploadParts') < 0,
+    'its copy was stored, found to be a second one under the lock, and removed — never two rows for one piece: ' + c.log.join(' '));
+  c.qaUploadPartsOf_ = realParts;
+  assert.strictEqual(hJ(c.qaUploadFinish(meta)).success, true);
+  assert.deepStrictEqual(hJ(c.qaUploadFinish(meta)), { success: true, fileId: half.fileId, already: true }, 'finished twice: one queue row');
+  assert.strictEqual(c.rec._rows.length, 3);
+});
+
+test('QA-R1 (driven): a piece that is the wrong length, out of place or not audio is refused before anything is stored; a finish with a piece missing names it', () => {
+  const c = qa1Ctx_();
+  const b = hJ(c.qaUploadBegin({ name: 'c.mp3', size: 16 }));
+  const meta = { name: 'c.mp3', size: 16, fileId: b.fileId };
+  const stored = () => Object.keys(c.mailbox).length + c.parts._rows.length - 1;
+  assert.ok(/Piece 1 of 3 did not arrive whole/.test(hJ(c.qaUploadPart(meta, 0, 'AAAA')).error), 'three bytes where six belong');
+  assert.ok(/Piece 3 of 3 did not arrive whole/.test(hJ(c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 0))).error), 'six bytes where the last four belong');
+  assert.ok(/did not arrive whole/.test(hJ(c.qaUploadPart(meta, 0, 'AAAA\r\nAAAA')).error), 'not base64');
+  assert.ok(/not part of this recording/.test(hJ(c.qaUploadPart(meta, 3, 'AAAA')).error) && /not part of this recording/.test(hJ(c.qaUploadPart(meta, -1, 'AAAA')).error));
+  assert.ok(/first piece of this recording is not stored yet/.test(hJ(c.qaUploadPart(meta, 1, qa1Piece_(QA1_MP3, 1))).error), 'a later piece cannot be the first one in');
+  const notAudio = hJ(c.qaUploadPart(meta, 0, Buffer.from('%PDF-1').toString('base64')));
+  assert.deepStrictEqual([notAudio.success, notAudio.notAudio, /not an audio file/.test(notAudio.error)], [false, true, true]);
+  assert.strictEqual(stored(), 0, 'none of those reached the mailbox or the sheet');
+  c.qaUploadPart(meta, 0, qa1Piece_(QA1_MP3, 0));
+  c.qaUploadPart(meta, 2, qa1Piece_(QA1_MP3, 2));
+  const fin = hJ(c.qaUploadFinish(meta));
+  assert.deepStrictEqual([fin.success, fin.error], [false, 'Piece 2 of 3 did not arrive — drop the file again to finish it.']);
+  assert.strictEqual(c.rec._rows.length, 1, 'and the recording is not in the queue');
+  const noStore = hJ(qa1Ctx_({ noStore: true }).qaUploadBegin({ name: 'a.mp3', size: 1 }));
+  assert.ok(/QA is not set up yet/.test(noStore.error) && noStore.fatal === true, 'no QA store: said once, and the run ends');
+});
+
+test('QA-R1 (driven): a mailbox that refuses says what to fix, and a piece whose row could not be written is taken back out of the mailbox', () => {
+  let c = qa1Ctx_({ gmailCode: 403, gmailBody: '{"error":{"message":"Gmail API has not been used in project 1 before or it is disabled."}}' });
+  let b = hJ(c.qaUploadBegin({ name: 'a.mp3', size: 16 }));
+  let r = hJ(c.qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0)));
+  assert.ok(r.success === false && /Gmail's API is not switched on/.test(r.error) && /add "Gmail API"/.test(r.error), r.error);
+  assert.strictEqual(r.fatal, true, 'a refusal of the project (403) will meet every other piece — the page is told to end its run');
+  assert.strictEqual(hJ(qa1Ctx_({ gmailCode: 500 }).qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0))).fatal, false, 'a passing failure (500) is this piece\'s only');
+  assert.strictEqual(c.parts._rows.length, 1, 'no row for a piece the mailbox did not take');
+  c = qa1Ctx_({ appendThrows: true });
+  b = hJ(c.qaUploadBegin({ name: 'a.mp3', size: 16 }));
+  r = hJ(c.qaUploadPart({ name: 'a.mp3', size: 16, fileId: b.fileId }, 0, qa1Piece_(QA1_MP3, 0)));
+  assert.deepStrictEqual([r.success, r.error, r.fatal], [false, 'the sheet is full', false]);
+  assert.strictEqual(Object.keys(c.mailbox).length, 0, 'the piece is not left in the mailbox with nothing pointing at it');
+  assert.ok(c.log.indexOf('unlock') > c.log.indexOf('lock') && c.log.indexOf('lock') >= 0, 'and the lock was let go');
+});
+
+test('QA-R1 (driven): an agent that cannot be filled in is left blank and the answer says why — an unreadable roster tab is not "no agent"; a piece gone from the mailbox is named at playback', () => {
+  let c = qa1Ctx_({ cdrThrows: true });
+  let up = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual([up.finish.success, up.finish.agent, up.finish.agentMatched], [true, '', false]);
+  assert.ok(/roster could not be read \(cdr down\)/.test(up.finish.agentNote), up.finish.agentNote);
+  assert.deepStrictEqual([c.rec._rows[1][10], c.rec._rows[1][14]], ['', ''], 'the recording is still added — attributing it is a reviewer\'s one click');
+  c = qa1Ctx_({ roster: [['CSR', ''], ['Al Vee, 359', '']] });
+  up = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual([up.finish.agent, up.finish.agentMatched, c.rec._rows[1][10], c.rec._rows[1][14]], ['Al Vee', false, 'Al Vee', ''], 'a name the Team Tools roster does not have: kept, with no roster id, and marked');
+  up = qa1Upload_(qa1Ctx_(), '2026-11-25 call.mp3', QA1_MP3);
+  assert.deepStrictEqual([up.finish.agent, up.finish.callMs, /no extension/.test(up.finish.agentNote)], ['', 0, true]);
+  // Playback of a recording one of whose pieces was deleted in the mailbox.
+  c = qa1Ctx_();
+  up = qa1Upload_(c, QA1_NAME, QA1_MP3);
+  delete c.mailbox[c.parts._rows[2][3]];
+  const r = hJ(c.qaAudioChunkFor_(up.begin.fileId, 1));
+  assert.ok(/could not be read from the mailbox \(piece 2 of 3\)/.test(r.error) && /drop the file again/.test(r.error) && r.error !== 'Recording not found.', r.error);
+  assert.strictEqual(hJ(c.qaAudioChunkFor_(up.begin.fileId, 0)).success, true, 'the pieces that are there still play');
+  c.mailbox[c.parts._rows[1][3]].bytes = Buffer.from('ID3');
+  assert.ok(/wrong length from the mailbox \(piece 1 of 3\)/.test(hJ(c.qaAudioChunkFor_(up.begin.fileId, 0)).error));
+});
+
+/** A ZIP built by hand: entries [{name, data, deflate}], an optional comment. */
+function qa1Zip_(entries, comment) {
+  const zlib = require('zlib');
+  const locals = [], centrals = []; let off = 0;
+  entries.forEach((e) => {
+    const name = Buffer.from(e.name, 'utf8'), raw = Buffer.from(e.data || []);
+    const body = e.deflate ? zlib.deflateRawSync(raw) : raw;
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(e.flags || 0, 6); lh.writeUInt16LE(e.deflate ? 8 : (e.method || 0), 8);
+    lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(e.extra || 0, 28);
+    const local = Buffer.concat([lh, name, Buffer.alloc(e.extra || 0), body]);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(e.flags || 0, 8); ch.writeUInt16LE(e.deflate ? 8 : (e.method || 0), 10);
+    ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(off, 42);
+    centrals.push(Buffer.concat([ch, name]));
+    locals.push(local); off += local.length;
+  });
+  const cd = Buffer.concat(centrals), cm = Buffer.from(comment || '');
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16); end.writeUInt16LE(cm.length, 20);
+  return Buffer.concat(locals.concat([cd, end, cm]));
+}
+const qa1PageCtx_ = () => {
+  const c = vm.createContext({ Uint8Array, String, Promise, Blob, Response, DecompressionStream, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), escape, decodeURIComponent, Math });
+  vm.runInContext(['qaU16_', 'qaU32_', 'qaZipEnd_', 'qaZipList_', 'qaZipWanted_', 'qaBytesB64_', 'qaInflate_', 'qaUploadStateOf_', 'qaUploadTally_', 'qaAudioKindOf_']
+    .map((f) => extractFunction('qa/script_qa.html', f)).join('\n'), c);
+  return c;
+};
+
+test('QA-R1: the page reads a ZIP\'s own list of files from its end — names without their folders, the Mac\'s extras and folders left out, a trailing comment allowed — and refuses a Zip64 or a non-ZIP by name', () => {
+  const c = qa1PageCtx_();
+  const zip = qa1Zip_([{ name: 'calls/', data: [] }, { name: 'calls/' + QA1_NAME, data: QA1_MP3, deflate: true }, { name: 'calls/b.mp3', data: QA1_MP3 },
+    { name: '__MACOSX/calls/._b.mp3', data: [1, 2] }, { name: 'calls/.DS_Store', data: [1] }, { name: 'r\u00e9sum\u00e9.mp3', data: QA1_MP3, flags: 0x0800 },
+    { name: '__MACOSX/calls/c.mp3', data: [3] }], 'a comment at the end');
+  const u8 = Uint8Array.from(zip);
+  const end = hJ(c.qaZipEnd_(u8.subarray(u8.length - Math.min(u8.length, 65557))));
+  assert.deepStrictEqual([end.count, typeof end.offset, end.error], [7, 'number', undefined]);
+  const list = hJ(c.qaZipList_(u8.subarray(end.offset, end.offset + end.size)));
+  assert.deepStrictEqual(list.map((e) => e.name), [QA1_NAME, 'b.mp3', '._b.mp3', '.DS_Store', 'r\u00e9sum\u00e9.mp3', 'c.mp3'], 'the folder entry is not a file; each name has lost its path');
+  assert.deepStrictEqual(list.filter((e) => c.qaZipWanted_(e)).map((e) => e.name), [QA1_NAME, 'b.mp3', 'r\u00e9sum\u00e9.mp3'], 'the Mac\'s "__MACOSX" folder (whatever a file in it is called) and a dot-file are not recordings');
+  assert.deepStrictEqual([list[0].method, list[0].usize, list[1].method, list[1].csize, list[1].usize], [8, 16, 0, 16, 16]);
+  assert.strictEqual(hJ(c.qaZipList_(Uint8Array.from(qa1Zip_([{ name: 'p.mp3', data: [1], flags: 1 }]).slice(31 + 5, 31 + 5 + 46 + 5))))[0].encrypted, true, 'a password-protected entry is known as one');
+  const z64 = Buffer.from(zip); z64.writeUInt32LE(0xFFFFFFFF, zip.length - 'a comment at the end'.length - 22 + 16);
+  assert.ok(/Zip64/.test(c.qaZipEnd_(Uint8Array.from(z64)).error), 'the large format says so in its end record — refused, not read wrongly');
+  assert.ok(/does not look like a ZIP/.test(c.qaZipEnd_(Uint8Array.from(QA1_MP3)).error) && /does not look like a ZIP/.test(c.qaZipEnd_(new Uint8Array(5)).error));
+});
+
+// (The decompressor itself is ASYNC, and this harness runs a test to its first
+// await and counts it passed — a bite-check found the test that used to stand
+// here could not fail. It is driven in the DOM harness, which awaits its tests:
+// "QA-R1 DOM: a compressed ZIP entry…".)
+test('QA-R1: bytes become base64 in slices — right across a slice boundary, and for nothing at all', () => {
+  const c = qa1PageCtx_();
+  const big = Buffer.alloc(200000); for (let i = 0; i < big.length; i++) big[i] = (i * 31 + (i >> 7)) & 255;
+  assert.strictEqual(c.qaBytesB64_(Uint8Array.from(big)), big.toString('base64'), 'two hundred thousand bytes, over six 32 KB slices');
+  assert.strictEqual(c.qaBytesB64_(new Uint8Array(0)), '');
+  assert.strictEqual(c.qaBytesB64_(Uint8Array.from([255, 0, 128])), Buffer.from([255, 0, 128]).toString('base64'));
+});
+
+test('QA-R1: each row of the upload list says what happened to its file, and the line under it counts them', () => {
+  const c = qa1PageCtx_();
+  const S = (it) => hJ(c.qaUploadStateOf_(it));
+  assert.deepStrictEqual(S({ status: 'wait' }), { text: 'waiting', tone: '' });
+  assert.deepStrictEqual(S({ status: 'send', done: 1, parts: 5 }), { text: 'sending piece 2 of 5\u2026', tone: '' });
+  assert.deepStrictEqual(S({ status: 'done', agent: 'Jane Doe', agentMatched: true }), { text: 'added \u2014 agent Jane Doe', tone: 'ok' });
+  assert.deepStrictEqual(S({ status: 'done', agent: 'Al Vee', agentMatched: false, msg: 'x' }), { text: 'added \u2014 agent Al Vee (check the name)', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'done', agent: '', msg: 'extension 777 is not on the roster tab' }), { text: 'added \u2014 agent not filled in: extension 777 is not on the roster tab', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'dup' }).text, 'already in the queue \u2014 not added again');
+  assert.deepStrictEqual(S({ status: 'skip', msg: 'not an audio file' }), { text: 'skipped \u2014 not an audio file', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'stop', msg: 'stopped' }), { text: 'not sent \u2014 stopped', tone: 'warn' });
+  assert.deepStrictEqual(S({ status: 'fail', msg: 'the sheet is full' }), { text: 'failed \u2014 the sheet is full', tone: 'fail' });
+  assert.deepStrictEqual(hJ(c.qaUploadTally_([{ status: 'done' }, { status: 'done' }, { status: 'dup' }, { status: 'skip' }, { status: 'fail' }, { status: 'stop' }, { status: 'wait' }, { status: 'send' }])),
+    { total: 8, added: 2, dup: 1, skipped: 1, failed: 2, left: 2 });
+});
+
+test('QA-R1: the queue ships the limits an upload works to and marks a dropped-in recording; the page carries neither number itself, and its file input has a name and no file-type filter', () => {
+  const q = stripJsComments_(extractRawFunction('Code.js', 'getQaQueue'));
+  assert.ok(/upload: \{ partBytes: QA_AUDIO_CHUNK_BYTES, maxBytes: QA_AUDIO_MAX_BYTES \}/.test(q) && /uploaded: qaIsUploadId_\(fid\)/.test(q));
+  const page = fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8');
+  assert.ok(!/3145728|41943040/.test(page), 'the piece size and the cap are the server\'s — a second copy on the page would drift (g131)');
+  const panel = extractFunction('qa/script_qa.html', 'qaUploadPanelHtml_');
+  assert.ok(/if \(!d \|\| !d\.isManager\) return '';/.test(panel), 'the drop area is drawn for managers only (the server refuses anyone else anyway)');
+  const input = /<input type="file"[^>]*>/.exec(panel)[0];
+  assert.ok(/aria-label="[^"]+"/.test(input) && /\bmultiple\b/.test(input) && !/\baccept=/.test(input),
+    'named for a screen reader, takes many files, and has NO accept filter — the phone system\'s recordings have no ".mp3" in their names: ' + input);
+  assert.ok(/<button type="button" class="qa-btn" onclick="document\.getElementById\(\\'qa-upload-input\\'\)\.click\(\)">/.test(panel), 'and a button reaches it from the keyboard (g91)');
+  const chunk = stripJsComments_(extractRawFunction('Code.js', 'qaAudioChunkFor_'));
+  assert.ok(chunk.indexOf('if (qaIsUploadId_(fid)) return qaUploadChunkFor_(fid, chunkIndex);') < chunk.indexOf('qaFolderId_()'), 'an uploaded recording is answered before the Drive folder is looked at');
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../web-app/appsscript.json'), 'utf8'));
+  assert.deepStrictEqual(manifest.dependencies.enabledAdvancedServices, [{ userSymbol: 'Gmail', version: 'v1', serviceId: 'gmail' }],
+    'the Gmail service is declared, so a push does not drop what the operator switched on in the editor');
+});
+
+test('QA-R1 (tooling): this harness REFUSES an asynchronous test — it does not await, so one would be counted passed at its first await whatever it went on to assert', () => {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const m = /let pass = 0, fail = 0;\nfunction test\(name, fn\) \{[\s\S]*?\n\}\n/.exec(src);
+  assert.ok(m, 'the runner is where this pin reads it');
+  const out = [];
+  const tally = new Function('console', m[0] +
+    "test('sync ok', () => {}); test('async that would fail late', async () => { await 1; throw new Error('late'); });" +
+    "test('async that would pass', async () => {}); test('sync throws', () => { throw new Error('boom'); }); return [pass, fail];")({ log: (x) => out.push(String(x)) });
+  assert.deepStrictEqual(tally, [1, 3], 'one passed; both asynchronous tests and the throwing one failed — an async test was a PASS before, the late failure never seen');
+  assert.ok(/✗ async that would fail late\n\s+this test is asynchronous/.test(out.join('\n')) && /Move it to test\/client\/dom\/runDom\.js/.test(out.join('\n')), out.join(' | ').slice(0, 300));
+  assert.ok(/✗ sync throws\n\s+boom/.test(out.join('\n')), 'an ordinary failure still reads as itself');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

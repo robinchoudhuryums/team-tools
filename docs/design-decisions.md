@@ -7739,6 +7739,125 @@ pick them up without re-deriving the context.
     (its date range never reaches the archive), a local command equal to CI
     (the scan's ST1), and everything that needs a ruling — F36, F39, F51 and
     the leading apostrophe.
+- <a id="p26-payor-1"></a>**26post Payor 1: the payor sheet tool against the real workbooks — rows after the last state section are filed by their own name, every layout guess is said, the lookup reads the sheet's L; reps are not sent the team's outbound totals (F39 + F36, operator 2026-11-24)**
+  The operator supplied the two source workbooks (the PMD payor sheet and the
+  Manual Mobility team's). The app's real converter and the lookup's real
+  colouring were run over all five payor tabs before anything was changed.
+  **What was decided, and why:**
+  - **After the last state section, a plan is filed by the state its own name
+    begins with** ("Washington D.C MCOs" → District of Columbia, "Florida MCOs"
+    → Florida). Only after the LAST section: mid-sheet a plan that names another
+    state is said and never moved (PT3 stands), because there a wrong guess
+    moves a real plan out of the section its neighbours explain. At the bottom
+    there is no next section, so the sheet's own grouping says nothing.
+  - **An "all other states" row is filed as "Not state specific"** wherever it
+    sits, and does not end the group around it. It is the rule for every state
+    the sheet does not list; a state on it is always wrong.
+  - **An explicit "Not state specific" section keeps what the sheet put in it**
+    — the BCBS tab ends with one, and a plan there whose name begins with a
+    state is the sheet's choice, not a guess to correct.
+  - **The preview says what the section reading decided** — one line each for
+    the sections that begin above their "not listed" row, the rows filed by
+    name, the "all other states" rows, a state listed in two places, the open
+    end of the last group, and a sheet with too few sections to group. They are
+    lines in the list the admin already reads, not warnings: none of them stops
+    an import.
+  - **Untitled columns are one line.** The real UHC tab has ten to the right of
+    its codes; ten lines hid the two that mattered. The BCBS tab's untitled
+    column of 567 cells stays dropped (the operator: a stray column).
+  - **The lookup reads "L" as location-based and an X with a bracket as an
+    accept with a condition.** Both are the sheet's own vocabulary, defined on
+    its key tab. A bare "Y" stays neutral — an earlier operator rule, kept.
+  - **F36: reps are sent nothing about the team's outbound calls.** The
+    operator's ruling. The copy drops by key prefix and rebuilds the adjusted
+    figures from their intake half; it does not null the whole adjustment,
+    because "Avg talk excl. intake" is every answering rep's figure.
+  **Not decided here:** what the Reimbursement Status words mean for a rep; the
+  two District of Columbia sections on the Medicaid tab (a sheet fix); the 81
+  BCBS plans listed before the first state section.
+- <a id="p26-payor-2"></a>**26post Payor 2: searches driven over the real tables — the District of Columbia read as DC, another state's plans after the searched state's, the nearest names said to be that, blank codes named (FO-26-3 + FO-26-4, 2026-11-24)**
+  Payor 1 checked the upload against the operator's workbooks. This batch
+  drove the real search endpoint over the five converted tabs, with sheet
+  stand-ins, and read what each query returned before changing anything.
+  - **The District of Columbia is one state, however it is written.** The
+    readers tried one- and two-word names; `insDcPad_` rewrites "District of
+    Columbia", "D.C" and "Washington DC / D.C / District of Columbia" as DC at
+    the same length. Rejected: adding a three-word pass to each reader — three
+    readers, and "Washington" before it would still have read as the state.
+  - **With a state in the search, a plan that is certainly another state's
+    comes last** (before only a plan that EXCLUDES the state). The score alone
+    let a Pennsylvania plan lead an Arkansas search. Only a certain state
+    counts: a bare PA, MA, ID and the like are words on these sheets, and a
+    wrong demotion hides a plan. The 20-point loss for any named state stays.
+  - **A plan no sheet carries gets the not-listed rule.** The cards are kept —
+    a misspelling still finds its plan — but when no plan holds every word the
+    lookup says so first, gives the TRY rule, and names a catch-all row as
+    coming before it. With a table not searched it is "not yet" not listed
+    (cycle 26 F5's rule). Rejected: dropping the weak cards — the rep judges
+    near-misses, and a one-word typo would then show nothing.
+  - **A blank code is said, not omitted.** The card names the codes its plan's
+    row leaves blank, by item category where the sheet has one; every code
+    blank is said on the card without opening it. It says "blank on the
+    sheet", not "not accepted" — what a blank means is the sheet owner's.
+  - **Left as measured, for the operator:** a lower-case "in", "or" or "me" in
+    a search is a word, so "in medicaid" finds Wisconsin; the twelve BCBS rows
+    named only "medicaid" (a payer ID and no answers) lead a "<state>
+    medicaid" search; cards are drawn grouped by table in the tables' order,
+    not in rank order.
+
+- <a id="p26-qa-r1"></a>**26post QA-R1: call recordings without Drive — dropped on the Recordings tab, cut into pieces in the browser, each piece a message in the deploying account's mailbox (operator 2026-11-30)**
+  The QA module was built around a Drive folder, and this domain's
+  administrator has disabled Drive for Apps Script. The operator wants to add
+  dozens of call recordings at a time. This is part 1 of 2: getting recordings
+  in, and playing them. Part 2 is "Take next" and removing audio after its
+  retention period.
+  - **Where the audio lives: the mailbox.** A spreadsheet was the first idea
+    (it is where article images and HR PDFs went) and was rejected on size:
+    a pool of a hundred recordings is hundreds of megabytes of text in cells.
+    Google Cloud Storage is the right tool and needs billing and IT. Gmail
+    needs neither: the operator ran a proof in the editor (1, 3 and 10 MB
+    stored, read back byte for byte, removed for good) before anything was
+    built. A piece is placed with Gmail's web API (`messages` upload), not
+    sent — no email allowance is used and nothing lands in the inbox or in
+    Drafts — and labelled `QA-Recordings`.
+  - **Pieces of 3 MB, the playback chunk size.** One request to the server
+    cannot carry a whole recording (the largest the app takes is about 5 MB
+    of text), so a recording goes up in pieces, and a piece is exactly one
+    playback chunk: playing chunk i reads message i. Nothing is assembled on
+    the server, and the 40 MB playback cap is the upload cap.
+  - **The ZIP is opened in the browser.** A ZIP of dozens of recordings is
+    far over one request. The page reads the ZIP's own directory from its
+    end, reads each file's bytes out by offset, and inflates a compressed
+    one with the browser's `DecompressionStream`. No library is loaded. A
+    Zip64 archive, a password-protected entry, and a browser with no
+    decompressor are each refused by name; loose audio files can always be
+    dropped instead.
+  - **Audio is known by its first bytes, not its name.** The phone system's
+    recordings have no ".mp3" in their names. The page checks before reading
+    a file out and sending it; the server checks the first piece again and
+    its answer is the one that counts.
+  - **The agent and the call time come from the file name.** "users.359"
+    is the agent's extension; the call report's roster tab lists each agent
+    as "Name, ext". The 13-digit number after it is the call's time. The
+    agent is never guessed: no extension, one the tab does not list, or one
+    it lists for two people leaves the agent blank and the row says why. The
+    call's time goes where a Drive file has its created time, so the audit
+    period a recording counts for is the call's.
+  - **Managers upload; reviewers review.** The three upload endpoints are
+    manager-gated. A recording with the same name and size is not uploaded
+    twice, and one that stopped half way is picked up where it stopped.
+  - **What is where, for privacy.** The audio is PHI and sits in the
+    deploying account's mailbox. The messages' subjects and attachment names
+    carry the upload's id and piece number only. The recording's own file
+    name — which holds the caller's phone number — is in the QA store only.
+    The audit row has the id and the piece count.
+  - **The manifest now declares the Gmail service.** The upload calls the
+    web API with `UrlFetchApp`, so the `Gmail` symbol is not used; the
+    declaration is there so a `clasp push` does not drop what the operator
+    switched on in the editor. Drive stays undeclared (KBI-2's rule).
+  - **Not built yet (QA-R2):** nothing removes stored audio. Until the
+    clean-up exists, recordings stay in the mailbox.
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`
