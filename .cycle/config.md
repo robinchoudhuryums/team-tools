@@ -871,6 +871,7 @@ S9 | Automated daily missed-punch alert | Subsystem: Server
   Steps:
     - Insert a TEST_ ClockIn punch dated yesterday with no matching ClockOut
     - In the Apps Script editor, run `sendDailyMissedPunchAlerts`
+    - (26post R1) Run it on a WORKDAY: on a Saturday, a Sunday or a day on `Company Holidays` it logs "not sent today" and sends nothing — S215
     - Run `cleanupTestData()` afterwards
     - (cycle 23 MAIL-4) Make one employee reminder fail to send (an invalid address on a TEST row) and run it again
   Expected: Logger shows one missed entry; one employee-targeted email and one manager-targeted summary email are queued via MailApp; no exception thrown if `MANAGER_EMAILS` is empty. Since Batch 4 (2026-09-18) the run also stamps the `missedPunch` heartbeat (Manage → Admin → System → Automation detail lists it fresh, "Daily missed-punch alerts") and clears `MissedPunchAlerts`; a run with NO missed punch still stamps it. **Cycle 23 MAIL-4:** a failed reminder or manager summary is stamped as `MissedPunchAlerts` ("1 of N employee reminder(s) failed to send") on Admin → System; a clean run clears it.
@@ -985,6 +986,7 @@ S22 | Call Notes — EOD digest fires for stale action flags | Subsystem: Server
   Steps:
     - As a rep, file an action-flagged note with timestamp older than `STALE_FLAG_HOURS` (manually edit the timestamp cell in the Notes tab to a few hours ago)
     - From the Apps Script editor, run `sendCallNotesEodDigest` while the rep's local time is within their EOD hour (`EOD_WARNING_HOUR`); in production an hourly trigger fires this automatically
+    - (26post R1) Run it on the rep's own WORKDAY: on a Saturday, a Sunday or a day on `Company Holidays` it logs "not sent today" and sends nothing — S215
   Expected: Logger shows the rep was emailed (their local hour equals the EOD hour) and unresolved-action count > 0. The email body has the warm-paper aesthetic + lists the unresolved note. A rep whose local hour isn't the EOD hour, or with no enrolled Sheet or no unresolved action flags, is silently skipped.
 
 S23 | Call Notes — search by caller / issue | Subsystem: Server, Client (Call Notes)
@@ -1332,6 +1334,7 @@ S55 | Daily urgent-flag digest | Subsystem: Server
   Steps:
     - As a rep, submit a note with the `urgent` flag (multi-flag toolbar) — `urgent` rides in `subformData.flags[]`, the FlagType column stays empty
     - From the Apps Script editor, run `sendCallNotesUrgentDigest` (in production a daily manager-tz 8am trigger fires it; install via `installAutomationTriggers`)
+    - (26post R1) Run it on a WORKDAY: on a Saturday, a Sunday or a day on `Company Holidays` it logs "not sent today" and sends nothing — S215
     - Inspect the manager mailbox
     - Submit a non-urgent note and re-run; confirm it is NOT included
     - As a non-manager rep, call `google.script.run...sendCallNotesUrgentDigest()` from the console

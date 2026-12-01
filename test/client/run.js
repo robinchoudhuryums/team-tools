@@ -53804,26 +53804,27 @@ test('R1 (driven): the first run after a weekend answers for it — missed clock
   const rows = hJ(k.missedClockOutRows_({ a: emp('a'), b: emp('b'), c: emp('c'), d: emp('d') }, {
     a: { '2026-12-04': S(['ClockIn']), '2026-12-05': S(['ClockIn', 'ClockOut']) },
     b: { '2026-12-04': S(['ClockIn']), '2026-12-06': S(['ClockIn', 'LunchOut']) },
-    c: { '2026-12-05': S(['ClockOut']) }, zz: { '2026-12-04': S(['ClockIn']) } }));
+    c: { '2026-12-05': S(['ClockOut']) }, d: { '2026-12-05': S(['LunchOut', 'LunchIn']) }, zz: { '2026-12-04': S(['ClockIn']) } }));
   assert.deepStrictEqual(rows, [{ id: 'a', name: 'Na', email: 'a@x', timezone: 'T', yesterdayStr: '2026-12-04' }, { id: 'b', name: 'Nb', email: 'b@x', timezone: 'T', yesterdayStr: '2026-12-04, 2026-12-06' }],
-    'Friday\'s missed clock-out is said on Monday; two days are one row; a day that was closed, a clock-out with no clock-in, and someone not on the roster are not rows');
+    'Friday\'s missed clock-out is said on Monday; two days are one row; a day that was closed, a clock-out with no clock-in, a day with punches but no clock-in at all, and someone not on the roster are not rows');
   // Driven through the reader: the days asked for, and who is left out.
   const mk = (daysBack, flagOn) => {
     const c = r1Fns_(['computeMissedClockOuts_', 'missedClockOutRows_', 'empIsPhTeam_', 'empIsIndiaTeam_', 'empClockNudgesOff_'], {
       EMP: { ID: 0, NAME: 1, EMAIL: 2, TIMEZONE: 3, PAY_CYCLE: 4 }, ADP: { EMP_ID: 0, DATE: 1, COMMENTS: 2 }, CONFIG: { ADP_TAB: 'T' }, Set,
-      getEmployeeRosterRows_: () => [['h'], ['P1', 'Phil', 'p@x', 'Z', 'Biweekly'], ['I1', 'Indy', 'i@x', 'Z', 'Monthly'], ['I2', 'Blank', 'b@x', 'Z', '']],
+      getEmployeeRosterRows_: () => [['h'], ['P1', 'Phil', 'p@x', 'Z', 'Biweekly'], ['I1', 'Indy', 'i@x', 'Z', 'Monthly'], ['I2', 'Blank', 'b@x', 'Z', ''],
+        ['P2', 'Long ago', 'q@x', 'Z', 'Biweekly'], ['P3', 'Two days', 'r@x', 'Z', 'Biweekly']],
       empRosterEmail_: (r) => r[2], safeTimezone_: (t) => t, getFlag_: (f) => (f === 'indiaClockReminders' ? !!flagOn : true),
       fmtDateTz_: (d) => d.toISOString().slice(0, 10), normalizeDate_: (v) => v, normalizeType_: (v) => v,
       getAdpSS_: () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => {
         const today = new Date(); const iso = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
-        return [['h'], ['h2'], ['P1', iso(3), 'ClockIn'], ['I1', iso(1), 'ClockIn'], ['I2', iso(1), 'ClockIn'], ['P1', iso(4), 'ClockIn']]; } }) }) }) });
+        return [['h'], ['h2'], ['P1', iso(3), 'ClockIn'], ['I1', iso(1), 'ClockIn'], ['I2', iso(1), 'ClockIn'], ['P1', iso(4), 'ClockIn'], ['P2', iso(20), 'ClockIn'], ['P3', iso(2), 'ClockIn']]; } }) }) }) });
     return hJ(c.computeMissedClockOuts_(daysBack));
   };
-  assert.deepStrictEqual(mk(1, false), [], 'an ordinary morning: yesterday only — Phil\'s open Friday is three days back, and the India team (monthly, or no cycle at all) is not asked');
-  assert.deepStrictEqual(mk(3, false).map((r) => r.id), ['P1'], 'Monday: three days back finds Friday — and not the day before it');
+  assert.deepStrictEqual(mk(1, false), [], 'an ordinary morning: yesterday only — open days two and three back are not this run\'s, and the India team (monthly, or no cycle at all) is not asked');
+  assert.deepStrictEqual(mk(3, false).map((r) => r.id).sort(), ['P1', 'P3'], 'Monday: three days back finds Friday — and not the day before it');
   assert.deepStrictEqual(mk(1, true).map((r) => r.id).sort(), ['I1', 'I2'], 'with the toggle ON the India team is asked again');
-  assert.deepStrictEqual(mk(undefined, true).length, 2, 'no count given is one day, as it always was');
-  assert.deepStrictEqual(mk(400, false).map((r) => r.id), ['P1'], '(a count out of range is capped, not obeyed)');
+  assert.deepStrictEqual(mk(undefined, true).map((r) => r.id).sort(), ['I1', 'I2'], 'no count given is ONE day, as it always was — not two');
+  assert.deepStrictEqual(mk(400, false).map((r) => r.id).sort(), ['P1', 'P3'], 'a count out of range is capped at two weeks, not obeyed: an open day twenty back is not swept in');
   // (2) The payroll export: each morning since mail last went out, oldest first, each once.
   const exports = [];
   const mon = { today: '2026-11-02', send: true, why: '', since: '2026-10-30', daysBack: 3 };   // Monday; the 1st was Sunday; the biweekly period ended Friday the 30th
@@ -53831,18 +53832,19 @@ test('R1 (driven): the first run after a weekend answers for it — missed clock
     Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-11-02T06:30:00Z'); } },
     assertManagerCaller_() {}, mailRunToday_: () => mon, stampDigestLastRun_() {}, stampAutomationError_() {}, clearAutomationError_() {},
     fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: (d) => ({ month: d.toISOString().slice(0, 7) }),
-    getCurrentBiweeklyRange_: (y) => ({ end: '2026-10-30' }), sendAutomatedExport_: (kind, range) => exports.push([kind, range.month || range.end]) });
+    // Every day ends a period here, so each morning the loop looks at leaves a mark — one too many or one too few shows.
+    getCurrentBiweeklyRange_: (y) => ({ end: y }), sendAutomatedExport_: (kind, range) => exports.push([kind, range.month || range.end]) });
   autoContract_(c);
   vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
   assert.strictEqual(c.runDailyExportCheck().outcome.status, 'ok');
-  assert.deepStrictEqual(exports, [['Biweekly', '2026-10-30'], ['Monthly', '2026-10']],
-    'Monday sends the biweekly export that fell due Saturday morning and the monthly one that fell due Sunday the 1st — each once, oldest first, none dropped');
+  assert.deepStrictEqual(exports, [['Biweekly', '2026-10-30'], ['Monthly', '2026-10'], ['Biweekly', '2026-10-31'], ['Biweekly', '2026-11-01']],
+    'Monday looks at Saturday\'s, Sunday\'s and its own morning: the period that ended Friday, the month that ended Saturday (due Sunday the 1st), and so on — oldest first, none dropped, and NOT Friday\'s morning again (Friday\'s run had it)');
   exports.length = 0;
   c.mailRunToday_ = () => ({ today: '2026-11-03', send: true, why: '', since: '2026-11-02', daysBack: 1 });
   c.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-11-03T06:30:00Z'); } };
   vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
   c.runDailyExportCheck();
-  assert.deepStrictEqual(exports, [], 'Tuesday does not send them again');
+  assert.deepStrictEqual(exports, [['Biweekly', '2026-11-02']], 'Tuesday looks at its own morning only — nothing of the weekend is sent twice');
   // (3) The urgent digest and the brief read from the last day mail went out.
   const urgent = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
   assert.ok(/const start = day\.since;\s+const end = day\.today;/.test(urgent) && !/setDate\(back\.getDate\(\) - 1\)/.test(urgent), 'the urgent digest\'s window starts at the last mail day, not "yesterday"');
@@ -53949,6 +53951,19 @@ test('R1 (driven): with clockRemindersOff the ticker fires neither clock nudge �
   assert.deepStrictEqual(run({ clockRemindersOff: false }, 600, 'out').fired, ['in'], 'false is not "off"');
   // Five minutes before lunch.
   assert.deepStrictEqual(run({ clockRemindersOff: true }, 715, 'in').fired, ['brk:720'], 'the break reminder is not a clock nudge: it still fires');
+});
+
+test('R1 (driven): a heartbeat stamp can be CARRIED — stampDigestLastRun_(key, at) writes the value it is given, as it stood, and without one stamps now as before', () => {
+  const store = { P: JSON.stringify({ coachingRecap: '2026-12-18 08:00:00', other: 'kept' }) };
+  const c = vm.createContext({ String, Object, JSON, Array, Date, DIGEST_LAST_RUN_PROP: 'P',
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => store[k] || null }) },
+    propSetBounded_: (k, v) => { store[k] = v; }, propShrinkDropOldest_() {}, fmtDate_: () => '2026-12-25', fmtTime_: () => '08:00:01' });
+  vm.runInContext(extractRawFunction('Code.js', 'stampDigestLastRun_'), c);
+  c.stampDigestLastRun_('coachingRecapThrough', '2026-12-18 08:00:00');
+  c.stampDigestLastRun_('coachingRecap');
+  assert.deepStrictEqual(JSON.parse(store.P), { coachingRecap: '2026-12-25 08:00:01', other: 'kept', coachingRecapThrough: '2026-12-18 08:00:00' },
+    'the window\'s stamp holds the OLD time; the heartbeat moved to now; nothing else in the map was touched');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
