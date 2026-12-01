@@ -11,6 +11,29 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-01 — 26post R1: routine mail on workdays; the India team's clock reminders off
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the
+handbook app is not touched, and no trigger needs re-installing.
+
+- **From the first weekend after the deploy** the scheduled digests and
+  reminders are not sent on a Saturday, a Sunday or a day on the CDR Report's
+  `Company Holidays` tab. The admin failure alert still is. Monday's mail
+  covers the weekend: Friday's missed clock-outs, an export that fell due,
+  urgent notes since Friday.
+- **The India team's clock reminders are off at once** — everyone whose
+  roster `PayCycle` is not `biweekly`: no in-app clock-in / clock-out
+  reminder, no missed clock-out email, no line in the managers' missed-punch
+  list. They still get the pay-week reminder. To bring the reminders back:
+  Manage → Admin → Config → Feature toggles → *Clock reminders for the India
+  team*.
+- **Check once after the first weekend:** Admin → System shows no digest as
+  stale on Monday morning, and the execution log of a Saturday run reads
+  `not sent today (…) — weekend`.
+- **Not changed:** the handbook app's own reminder emails (off unless
+  `HANDBOOK_REMINDERS=on`) still follow their own trigger.
+
+
 ## 2026-12-01 — 26post QA-R2: who took these calls, Take next, shown names, audio removed on a schedule
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the

@@ -679,7 +679,7 @@ function runRecAgo(msAgo, notes) {
       punches: [{ type: 'ClockIn', time: '08:04:00', direction: 'IN' }, { type: 'LunchOut', time: '12:30:00', direction: 'OUT' }, { type: 'LunchIn', time: '13:02:00', direction: 'IN' }],
       nextActions: ['ClockOut', 'LunchOut'],
       adjustWindowDays: 30, adjustReasonThresholdDays: 7, selfUndoWindowSeconds: 300,
-      payCycle: 'biweekly', payAnchor: daysAgo(12),
+      payCycle: 'biweekly', payAnchor: daysAgo(12), clockRemindersOff: false,   // 26post R1
       isManager: true, isAdmin: true, canSeeSpanish: true, canSeeQa: true, departments: ['Billing'],
       // 22post E — the layout defaults (getEmployeeState.dashLayouts): none saved,
       // so the base layout renders, as on a fresh deploy.

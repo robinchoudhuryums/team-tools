@@ -330,6 +330,16 @@ page, but only while that punch is allowed, and it is checked again at the click
 The Lunch Out button, the lunch break chip and the other amber fills paint the
 lighter `--warn-fill`.
 
+**Routine mail and clock nudges (26post R1, operator 2026-12-01).** The
+scheduled digests and reminders are sent Monday to Friday and not on a company
+holiday (`mailRunToday_`); the first run after a skipped day covers it, so a
+missed clock-out on Friday is said on Monday and an export due on a Saturday
+goes out on Monday. The admin failure alert is the one that still sends every
+day. For the India team — everyone not on the biweekly pay cycle — the in-app
+clock-in / clock-out reminders and the missed clock-out email are off until
+the *Clock reminders for the India team* toggle is turned on; the pay-week
+reminder, break reminders and a rep's own scheduled reminders are unchanged.
+
 ## Call Notes
 
    - **Call Notes** — rolling-note panel for CSR call logging. Each

@@ -4101,6 +4101,8 @@ function sendCallNotesEodDigest() {
     // and stamp them; `attempted` = reps whose local EOD hour this run was.
     let attempted = 0, unread = 0, sendFailed = 0, lastError = '';
     const unreadNames = [];   // ST2 (cycle 25 E1): a partial run names its skipped reps
+    // 26post R1: read once — a rep's reminder goes out on THEIR workdays only.
+    const holidays = companyHolidayMap_(String(now.getFullYear() - 1) + '-01-01', String(now.getFullYear() + 1) + '-01-01');
     for (let r = 1; r < roster.length; r++) {
       const emailAddr = String(roster[r][EMP.EMAIL] || '').trim();
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
@@ -4126,6 +4128,7 @@ function sendCallNotesEodDigest() {
         timezone: tz,
       };
       const today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+      if (!mailRunPlan_(today, holidays).send) continue;   // 26post R1: the rep's own weekend, or a company holiday
       attempted++;
       let unresolved;
       try {
@@ -4232,10 +4235,15 @@ function sendCallNotesWeeklyDigests() {
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping weekly digests.'); return { outcome: automationOutcome_('idle') }; }
     const now = new Date();
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
-    // Look back 7 days
-    const back = new Date(now); back.setDate(back.getDate() - 7);
+    // 26post R1: not on a company holiday (the trigger is Friday's). The
+    // heartbeat is stamped — the trigger ran — and the next Friday looks back
+    // over the week this one did not report.
+    const day = mailRunToday_(mgrTz, now);
+    if (!day.send) { stampDigestLastRun_('weekly'); return mailSkippedOutcome_('sendCallNotesWeeklyDigests', day); }
+    // Look back 7 days — and 7 more for each Friday before this one that was skipped.
+    const back = new Date(now); back.setDate(back.getDate() - mailWeeklyLookbackDays_(day.today, companyHolidayMap_(String(Number(day.today.slice(0, 4)) - 1) + '-01-01', day.today)));
     const start = Utilities.formatDate(back, mgrTz, 'yyyy-MM-dd');
-    const end = Utilities.formatDate(now, mgrTz, 'yyyy-MM-dd');
+    const end = day.today;
     const dateRange = { start, end };
 
     const training = managerAggregateFlagged_('training', dateRange);
@@ -4299,6 +4307,10 @@ function sendCallNotesUrgentDigest() {
   // is a FAILED outcome (ST2), recorded where the health dot and the failure
   // digest read it, and the heartbeat stays withheld.
   return runAutomationJob_('CallNotesUrgentDigest', function () {
+    // 26post R1: not on a weekend or a company holiday — decided FIRST, so a
+    // skipped morning is the same whether or not the daily brief is on.
+    const day = mailRunToday_();
+    if (!day.send) { stampDigestLastRun_('urgent'); return mailSkippedOutcome_('sendCallNotesUrgentDigest', day); }
     // #2 (INV-151): while the consolidated daily brief is on, urgent notes
     // ride the 8am brief instead. Still stamp the heartbeat — the trigger ran
     // and made its (suppressed) decision; a dead trigger stays detectable.
@@ -4318,9 +4330,10 @@ function sendCallNotesUrgentDigest() {
     // last-run state. A note may surface in two consecutive digests — benign
     // (urgent has no resolved state, so this doubles as a reminder until it
     // ages out of the window).
-    const back = new Date(now); back.setDate(back.getDate() - 1);
-    const start = Utilities.formatDate(back, mgrTz, 'yyyy-MM-dd');
-    const end = Utilities.formatDate(now, mgrTz, 'yyyy-MM-dd');
+    // 26post R1: "the previous calendar day" is the last day this digest went
+    // out — Friday, on a Monday — so a weekend's urgent notes are not lost.
+    const start = day.since;
+    const end = day.today;
     const dateRange = { start, end };
 
     const urgent = managerAggregateUrgent_(dateRange);

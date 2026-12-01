@@ -203,6 +203,11 @@ function sendTrainingOverdueDigest() {
   // MAIL-4: a throw is not a quiet morning — the runner records it as a
   // FAILED outcome (ST2, cycle 25 E1).
   return runAutomationJob_('TrainingOverdueDigest', function () {
+    // 26post R1: not on a weekend or a company holiday — the manager digest AND
+    // the employees' own reminders. What is overdue is still overdue on the
+    // next workday.
+    const day = mailRunToday_();
+    if (!day.send) { stampDigestLastRun_('trainingOverdue'); return mailSkippedOutcome_('sendTrainingOverdueDigest', day); }
     const mgrEmails = getManagerEmails_();
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping training overdue digest.'); return { outcome: automationOutcome_('idle') }; }
     const todayIso = trainTodayIso_();

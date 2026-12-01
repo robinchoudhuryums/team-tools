@@ -1071,6 +1071,20 @@ function coachRecapBuckets_(items, nowMs, windowDays, cutoffMs) {
 function sendCoachingRecapDigest() {
   assertManagerCaller_('sendCoachingRecapDigest');  // see sendDailyMissedPunchAlerts note
   return runAutomationJob_('CoachingRecapDigest', function () {
+    // 26post R1: not on a company holiday (the trigger is Friday's). TWO stamps
+    // since then: `coachingRecap` is the heartbeat — stamped on a skipped day
+    // too, or a holiday Friday would read as a dead trigger for a week — and
+    // `coachingRecapThrough` is where the last recap's WINDOW ended, stamped
+    // only when recaps were built. Reading the window off the heartbeat would
+    // have dropped the skipped week's coaching from every recap.
+    const day = mailRunToday_();
+    if (!day.send) {
+      let before = {};
+      try { before = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (eB) { before = {}; }
+      if (!before.coachingRecapThrough && before.coachingRecap) stampDigestLastRun_('coachingRecapThrough', before.coachingRecap);   // carry the old window end forward, as it stood
+      stampDigestLastRun_('coachingRecap');
+      return mailSkippedOutcome_('sendCoachingRecapDigest', day);
+    }
     const windowDays = CONFIG.COACHING_RECAP_DAYS || 7;
     const nowMs = Date.now();
     let items = [];
@@ -1095,7 +1109,7 @@ function sendCoachingRecapDigest() {
     let prevRunMs = NaN;
     try {
       const runs = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {};
-      prevRunMs = coachParseTs_(runs.coachingRecap);
+      prevRunMs = coachParseTs_(runs.coachingRecapThrough || runs.coachingRecap);   // 26post R1: the window's own stamp; the heartbeat before it existed
     } catch (eRuns) { prevRunMs = NaN; }
     const from = coachRecapCutoff_(nowMs, windowDays, prevRunMs, (CONFIG.COACHING_RECAP_OVERLAP_MIN || 0) * 60000);
     const span = from.since === 'lastRecap' ? 'since your last recap' : 'in the last ' + windowDays + ' days';
@@ -1140,6 +1154,7 @@ function sendCoachingRecapDigest() {
       logDigestDelivery_('coachingRecap', who.email, ok ? 'sent' : 'failed', list.length, ok ? '' : 'the recap email could not be sent');
     });
     stampDigestLastRun_('coachingRecap');
+    stampDigestLastRun_('coachingRecapThrough');   // 26post R1: this recap's window ended here
     Logger.log('sendCoachingRecapDigest: agents=' + Object.keys(buckets).length + ' sent=' + sent + ' failed=' + failed + ' noEmail=' + skipped);
     // ST2 (cycle 25 E1): partial while any recap went out, failed when none did.
     if (failed) return { outcome: automationOutcome_(sent ? 'partial' : 'failed', failed + ' of ' + (sent + failed) + ' coaching recap email(s) failed to send') };

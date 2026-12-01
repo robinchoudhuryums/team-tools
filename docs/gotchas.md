@@ -3075,6 +3075,51 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   trigger-jitter could double-match a rep within the same local hour — a
   benign duplicate reminder, not a miss.
 
+  **AMENDED (26post R1, operator 2026-12-01 — "automated emails are firing
+  on weekends/holidays").** Every trigger here is `everyDays(1)` or hourly, so
+  every digest and reminder went out on a Saturday, a Sunday and a company
+  holiday exactly as on a Tuesday. One rule now decides for every scheduled
+  job that sends ROUTINE mail — `mailRunToday_(tz)` → `mailRunPlan_`: Monday
+  to Friday, and not a day `companyHolidayMap_` lists (the CDR Report's
+  `Company Holidays` tab, g123). Three things about it are easy to get wrong:
+
+  - **A skipped day must not be a LOST day.** A job whose window was
+    "yesterday" would never mention Friday: Saturday's run was the one that
+    read it. The plan carries `since` (the last workday) and `daysBack`, and
+    the first run after a weekend reaches back — the missed clock-out alert
+    and the brief ask `computeMissedClockOuts_(day.daysBack)`, the urgent
+    digest and the brief read from `day.since`, the payroll export check
+    looks at every morning since (an export due on a Saturday goes out on
+    Monday, once), and a Friday weekly digest looks back a further week for
+    each Friday before it that was a holiday (`mailWeeklyLookbackDays_`).
+    The coaching recap already started where its last run ended (g115) — but
+    its window read the HEARTBEAT, so the window now has a stamp of its own
+    (`coachingRecapThrough`) that a skipped Friday does not move.
+  - **A skipped run still stamps its heartbeat, and ends `idle`.** The
+    heartbeat is the proof the trigger is alive; without it every Monday
+    would open with "has not run in 26 hours" for each daily digest, on the
+    one alert that still sends at the weekend. `idle` because a run that
+    proves nothing must neither clear a failure stamped on Friday nor stamp
+    one. The daily brief's skip stamp has a second job: it is what keeps the
+    standalone digests standing down on Monday morning (the 7 am training
+    digest would otherwise arrive an hour before the brief that carries it).
+  - **The day is the READER's.** The manager digests are judged in
+    `MANAGER_TIMEZONE`; the end-of-day reminder in each rep's own timezone,
+    per rep, so one hourly run can pass over a rep on their Saturday and
+    remind another still on Friday. The 6 am-IST missed clock-out job is the
+    managers' evening, and is judged as that.
+
+  **What is not gated, on purpose:** the admin failure alert
+  (`sendAutomationHealthDigest` — the operator kept it), the pay-week
+  reminder (its day is already computed, and moves off a holiday), the
+  Spanish auto-assign notice and the Dept Request reply scan (event mail,
+  not routine), and the nightly self-test's failure notice. A holiday
+  calendar that cannot be read is weekends only — the rule errs toward
+  SENDING, and so does a date it cannot parse. Pinned by a net that derives
+  the job list from the installer and `TRIGGER_GROUPS`: a scheduled job that
+  sends mail asks the rule or is named in the pin's exemption list with its
+  reason.
+
 <a id="g80-subformdata-column-p-is-a-generic-per"></a>
 
 - **`SubformData` (column P) is a generic per-note metadata JSON blob.**

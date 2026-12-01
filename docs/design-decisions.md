@@ -7950,6 +7950,46 @@ pick them up without re-deriving the context.
   through stand-ins in the test harness. Whether production's triggers were
   installed by the deploying account is not known here.
 
+- <a id="p26-r1"></a>**26post R1: routine scheduled mail goes out on workdays, and the next workday answers for the days skipped; the India team's clock nudges are off (operator 2026-12-01).**
+  The operator's report was two lines: automated emails fire on weekends and
+  holidays, and the employees in India do not need clock-in / clock-out
+  reminders at the moment. Four decisions shaped the fix.
+  - **One rule, asked by the job — not a change to the triggers.** The
+    triggers could have been re-created as weekday triggers, but that needs
+    an editor step on every deployment, cannot know a company holiday, and
+    costs trigger slots (five weekday triggers for one daily one, against a
+    quota that has already bitten). `mailRunToday_` reads the day in the
+    reader's timezone and the ONE holiday calendar; each job asks it before
+    it reads a store or sends.
+  - **Deferred, never dropped.** The operator was asked what a payroll export
+    due on a weekend should do and chose "wait for the next workday". The
+    same answer is applied to everything with a "yesterday" window: the first
+    run after a weekend or a holiday covers the days since mail last went
+    out. State-based digests (overdue training, overdue department requests,
+    Spanish requests past seven days) need nothing — what was overdue on
+    Saturday is still overdue on Monday.
+  - **Only the admin failure alert still sends every day.** A dead trigger or
+    a failed job on a Saturday is still worth an email to the admin; nothing
+    else is. The pay-week reminder is left as it is — its day is already a
+    computed workday.
+  - **The India team is "not on the biweekly pay cycle".** The roster has no
+    country column, and every roster timezone is Central by policy. The
+    operator was offered the pay cycle or the Company column and chose the
+    pay cycle (`empIsIndiaTeam_` = not `empIsPhTeam_`), knowing it also takes
+    in anyone else paid monthly. "At the moment" is a toggle, not a deploy:
+    **Admin → Config → Feature toggles → Clock reminders for the India team**
+    (off by default = silenced). It silences the two in-app clock nudges
+    (still clocked in after the shift; working but not clocked in), the
+    missed clock-out email to the rep, and that rep's line in the managers'
+    missed-punch summary and brief. Break reminders, the rep's own scheduled
+    reminders and the pay-week reminder are not clock nudges and are
+    untouched — the last is how they are told to check ADP, where they punch.
+    The page is sent the answer (`getEmployeeState.clockRemindersOff`) and
+    carries no copy of the rule (g131).
+
+  Not done here: the handbook app's reminder emails are a separate project
+  with their own trigger and are not gated (FO-26-31).
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`

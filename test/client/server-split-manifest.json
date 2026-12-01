@@ -5145,6 +5145,38 @@
     "removeExpiredQaAudio"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post R1: routine scheduled mail goes out on workdays (mailRunPlan_); clock nudges off for the India team",
+   "added": [
+    "clockNudgesOffForCycle_",
+    "empClockNudgesOff_",
+    "empIsIndiaTeam_",
+    "mailRunPlan_",
+    "mailRunToday_",
+    "mailSkippedOutcome_",
+    "mailWeeklyLookbackDays_",
+    "missedClockOutRows_"
+   ],
+   "removed": [],
+   "changed": [
+    "FEATURE_FLAGS",
+    "computeMissedClockOuts_",
+    "getEmployeeState",
+    "runDailyExportCheck",
+    "sendCallNotesEodDigest",
+    "sendCallNotesUrgentDigest",
+    "sendCallNotesWeeklyDigests",
+    "sendCoachingRecapDigest",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendSpanishEscalationDigest",
+    "sendTrainingOverdueDigest",
+    "stampDigestLastRun_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6382,7 +6414,7 @@
   "FEATURE_FLAGS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a5d1d3cdfcd02f02"
+   "sha": "60ab3fb76081aa31"
   },
   "FORMULA_SCAN_BUDGET_MS": {
    "file": "10_core.js",
@@ -9724,6 +9756,11 @@
    "kind": "function",
    "sha": "0c904f2c38a4ce12"
   },
+  "clockNudgesOffForCycle_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "0444a1943f2dbccd"
+  },
   "cnAcquireRepLease_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -10112,7 +10149,7 @@
   "computeMissedClockOuts_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "0a2e078659b7d2e1"
+   "sha": "1443aabf177ccce4"
   },
   "confirmDeptRequestResolve": {
    "file": "61_forms.js",
@@ -10679,6 +10716,11 @@
    "kind": "function",
    "sha": "33d5aa15e71790e1"
   },
+  "empClockNudgesOff_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8f30eb60ee2a326c"
+  },
   "empDepartments_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -10913,6 +10955,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "5b397d49bc497141"
+  },
+  "empIsIndiaTeam_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "92774eba239cb09a"
   },
   "empIsPhTeam_": {
    "file": "20_timeclock.js",
@@ -11502,7 +11549,7 @@
   "getEmployeeState": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "e8c65d87f2d04b42"
+   "sha": "03a8a009552fd790"
   },
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
@@ -13684,6 +13731,26 @@
    "kind": "function",
    "sha": "b6693bf58575c609"
   },
+  "mailRunPlan_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "cd525d4ece29a4ee"
+  },
+  "mailRunToday_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "eca427ac9d00a776"
+  },
+  "mailSkippedOutcome_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "ed1474f6d3de7531"
+  },
+  "mailWeeklyLookbackDays_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "46439a1e140c02ba"
+  },
   "managerAggregateFlagged_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -13883,6 +13950,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "2074aebcd47dfaed"
+  },
+  "missedClockOutRows_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4b2df5a5c89ae8be"
   },
   "monthEndIso_": {
    "file": "20_timeclock.js",
@@ -15327,7 +15399,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "72c981c28e6bbbf9"
+   "sha": "022717238828a6e8"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -15607,32 +15679,32 @@
   "sendCallNotesEodDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "3c98dbe79ec36bc4"
+   "sha": "c23ab5b3bc4041c8"
   },
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "02bde30b52db04dd"
+   "sha": "8c664a01399443a6"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "93314268bc5a2436"
+   "sha": "a8b89c99af024b14"
   },
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "f922d58f29e9540e"
+   "sha": "e4f1a2e10f68e085"
   },
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "25555365f4f5c06a"
+   "sha": "024f258127762108"
   },
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "77a28857eacb745b"
+   "sha": "4acbd8ff1f176554"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -15652,7 +15724,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "358153ea2d20b8ee"
+   "sha": "1735c25cde67e472"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -15677,12 +15749,12 @@
   "sendSpanishEscalationDigest": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "c103903c6819c130"
+   "sha": "9746f17c93b7bc89"
   },
   "sendTrainingOverdueDigest": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "4146982c200ddf89"
+   "sha": "790cec23e2d23319"
   },
   "sendTrainingOverdueEmail_": {
    "file": "80_training.js",
@@ -16162,7 +16234,7 @@
   "stampDigestLastRun_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "62f9d2066e856065"
+   "sha": "917684299d01692a"
   },
   "stampOpenPunchCheck_": {
    "file": "20_timeclock.js",

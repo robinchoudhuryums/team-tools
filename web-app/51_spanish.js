@@ -1816,6 +1816,9 @@ function sendSpanishEscalationDigest() {
   assertManagerCaller_('sendSpanishEscalationDigest');  // see sendDailyMissedPunchAlerts note
   return runAutomationJob_('SpanishEscalationDigest', function () {
     stampDigestLastRun_('spanishEscalation');   // the trigger ran — a dead one stays detectable
+    // 26post R1: not on a weekend or a company holiday; a request waiting then is still waiting on the next workday.
+    const day = mailRunToday_();
+    if (!day.send) return mailSkippedOutcome_('sendSpanishEscalationDigest', day);
     if (!getSpanishInboxAddress_()) { Logger.log('Spanish inbox not configured — no escalation digest.'); return { outcome: automationOutcome_('idle') }; }
     const mgrEmails = getManagerEmails_();
     if (!mgrEmails.length) { Logger.log('No manager emails — skipping the Spanish escalation digest.'); return { outcome: automationOutcome_('idle') }; }

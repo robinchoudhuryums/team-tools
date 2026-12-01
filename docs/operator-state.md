@@ -1264,6 +1264,43 @@ entry says which it is.
   system does not recognise ("America/Chicgo") instead of storing it — an
   unknown id was silently read as GMT. Fix the spelling; a UTC/GMT offset
   (GMT+5) is still accepted on its shape.
+<a id="operator-routine-mail-on-workdays-26post-r1"></a>
+- **Routine mail goes out on workdays; the `indiaClockReminders` toggle
+  (26post R1, operator 2026-12-01).** Nothing to set, and no trigger to
+  re-install — the triggers still fire every day; each job now decides.
+  - **Which mail:** the missed clock-out alert (to the rep and the managers'
+    summary), the payroll export check, the daily brief, the urgent and
+    weekly call-note digests, the end-of-day reminder, the training-overdue,
+    department-request and Spanish-escalation digests, and the coaching
+    recap. **Not** the admin failure alert (09:00, still every day), the
+    pay-week reminder, or mail an event causes (a Spanish assignment, a reply
+    on a department request's thread).
+  - **Which days:** Monday to Friday, less the days on the CDR Report's
+    `Company Holidays` tab — the calendar the rest of the app already reads.
+    A day is judged in the managers' timezone (`MANAGER_TIMEZONE`); the
+    end-of-day reminder in each rep's own. If the tab cannot be read the rule
+    is weekends only — it errs toward sending.
+  - **Nothing is lost by a skipped day.** Monday's missed clock-out alert
+    names Friday's, Saturday's and Sunday's; a payroll export that fell due
+    on a Saturday or a holiday is sent on the next workday; the urgent digest
+    and the brief cover the days since the last one; a weekly digest after a
+    holiday Friday covers two weeks.
+  - **On Admin → System a skipped run reads as a run** (its heartbeat is
+    stamped), so a weekend does not make a digest look stale. The Apps
+    Script execution log says `not sent today (…) — weekend` or
+    `— company holiday`.
+  - **The toggle:** Manage → Admin → Config → Feature toggles → **Clock
+    reminders for the India team**, OFF by default. While it is off, everyone
+    whose roster `PayCycle` (Employees column E) is not `biweekly` gets no
+    in-app clock-in / clock-out reminder and no missed clock-out email, and
+    is left out of the managers' missed-punch list. Turn it on when the India
+    team starts punching in Team Tools. A rep sees the change on their next
+    page load. Break reminders and the pay-week reminder are not affected.
+  - **`AUTOMATION_DIGEST_LAST_RUNS` gains one key**, `coachingRecapThrough` —
+    where the coaching recap's window last ended, kept apart from its
+    heartbeat so a skipped Friday does not shorten the next recap.
+    Auto-managed.
+
 <a id="operator-daily-automation-triggers"></a>
 - **Daily automation triggers** must be installed by a manager
   account via `installAutomationTriggers()` from the editor. **The

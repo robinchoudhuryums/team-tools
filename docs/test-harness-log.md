@@ -4750,3 +4750,32 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   editor suite was not run. The DQE read, the mailbox removals, the real
   roster tab and a real browser reading a real recording's length are all
   exercised through stand-ins only.
+
+## 26post R1 — routine mail on workdays; the India team's clock nudges off
+
+- **Pure (`test/client/run.js`, "R1"):** the plan grid for `mailRunPlan_` and
+  `mailWeeklyLookbackDays_` (weekend, holiday, the Monday after each, a date
+  that is not one); `mailRunToday_` driven for its timezone and calendar
+  range; a NET that derives every scheduled job from the installer and
+  `TRIGGER_GROUPS`, finds the ones that send, and requires each to ask the
+  rule or be named with a reason; each daily job driven on a Saturday with
+  every store and sender set to throw; the Monday catch-up (missed days by
+  person, the export loop over two due mornings, the window sources); the
+  end-of-day job driven with three reps on three local days; the coaching
+  recap's two stamps across a skipped Friday; the team rule and its toggle;
+  the reminder ticker driven with and without `clockRemindersOff`.
+- **`autoContract_`** now installs the real `mailRunPlan_`,
+  `mailWeeklyLookbackDays_`, `mailSkippedOutcome_` and `prevWorkdayIso_`, and
+  a default `mailRunToday_` that is an ordinary workday — so every existing
+  job-driving sandbox runs as it did, and a test that wants a Saturday says
+  so.
+- **Four older pins described the old shape and were updated, not removed:**
+  PR4-4 (the coaching heartbeat is stamped on three exits now), F-20 (the
+  export check's clean-run stamp is the LAST one), F44 (the recap window
+  reads its own stamp first) and E4's Spanish-escalation sandbox (it carries
+  the workday stub).
+- **A net lesson, caught while writing it:** "sends mail" detected by helper
+  NAME matched `empRosterEmail_`, the roster's inclusion predicate — a reader,
+  not a sender. It is excluded by name, with the reason beside it.
+- **Not verified:** nothing ran in a deployed project; no real trigger fired
+  on a real weekend, and the `Company Holidays` tab was a stand-in.

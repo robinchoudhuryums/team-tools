@@ -2859,6 +2859,22 @@ function autoContract_(ctx) {
       .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   if (typeof ctx.logDigestDelivery_ !== 'function') ctx.logDigestDelivery_ = function () {};
   if (!ctx.Logger) ctx.Logger = { log() {} };
+  // 26post R1: routine mail goes out on workdays, so every mail job asks
+  // mailRunToday_ first. A pin that is about something else gets an ORDINARY
+  // WORKDAY whatever day the suite runs on — today and yesterday as the
+  // sandbox's own clock and formatter give them, so each job's window is what
+  // it was. The rule itself is real (mailRunPlan_ and friends), and a pin about
+  // it passes its own mailRunToday_.
+  if (typeof ctx.companyHolidayMap_ !== 'function') ctx.companyHolidayMap_ = function () { return {}; };
+  vm.runInContext(['prevWorkdayIso_', 'mailRunPlan_', 'mailWeeklyLookbackDays_', 'mailSkippedOutcome_']
+    .filter((f) => typeof ctx[f] !== 'function').map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  if (typeof ctx.mailRunToday_ !== 'function') {
+    ctx.mailRunToday_ = function (tz, now) {
+      const n = now || new Date(), y = new Date(n.getTime() - 86400000);
+      const f = ctx.Utilities && typeof ctx.Utilities.formatDate === 'function' ? (d) => String(ctx.Utilities.formatDate(d, tz || 'UTC', 'yyyy-MM-dd')) : (d) => d.toISOString().slice(0, 10);
+      return { today: f(n), send: true, why: '', since: f(y), daysBack: 1 };
+    };
+  }
   return ctx;
 }
 // extract a top-level `const NAME = {...};` object literal from a source file
@@ -21153,7 +21169,7 @@ test('PR4-4: K8 — critical-only immediate mail (operator decision 1) that carr
   // The weekly recap: trigger-gated, heartbeat on BOTH exits, brief-flag-free (INV-151), non-critical only, recap window read from CONFIG (F1).
   const recap = stripJsComments_(extractRawFunction('Code.js', 'sendCoachingRecapDigest'));
   assert.ok(/^function sendCoachingRecapDigest\(\) \{\s*assertManagerCaller_\('sendCoachingRecapDigest'\)/.test(recap), 'INV-44 gate first');
-  assert.strictEqual((recap.match(/stampDigestLastRun_\('coachingRecap'\)/g) || []).length, 2, 'heartbeat on the store-unavailable exit AND the normal exit');
+  assert.strictEqual((recap.match(/stampDigestLastRun_\('coachingRecap'\)/g) || []).length, 3, 'heartbeat on the store-unavailable exit AND the normal exit — and, since 26post R1, on a day the recap is not sent');
   assert.ok(!/managerDailyBrief|managerBriefSuppressionActive_|getFlag_/.test(recap), 'an AGENT-facing mail never consults the manager brief flag (INV-151)');
   assert.ok(/CONFIG\.COACHING_RECAP_DAYS/.test(recap) && /COACHING_RECAP_DAYS: 7/.test(codeSrc), 'the lookback is a read CONFIG key');
   // Since 2026-09-11 (the trigger quota) the recap rides the WEEKLY dispatcher,
@@ -23052,8 +23068,9 @@ test('F-20: the three heartbeat-only daily jobs stamp a heartbeat and their own 
   assert.ok(/return runAutomationJob_\('MissedPunchAlerts'/.test(mp) && /outcome: automationOutcome_\('ok'\)/.test(mp),
     'missed-punch clears on a clean run and records its own failure (F4)');
   const ex = foNc(extractRawFunction('Code.js', 'runDailyExportCheck'));
-  assert.ok(ex.indexOf("stampDigestLastRun_('exportCheck')") > ex.indexOf('getCurrentBiweeklyRange_') &&
-            ex.indexOf("automationOutcome_('ok')") > ex.indexOf("stampDigestLastRun_('exportCheck')"),
+  // (26post R1: a second stamp sits on the not-a-workday exit, above the gates — the clean run's is the LAST.)
+  assert.ok(ex.lastIndexOf("stampDigestLastRun_('exportCheck')") > ex.indexOf('getCurrentBiweeklyRange_') &&
+            ex.indexOf("automationOutcome_('ok')") > ex.lastIndexOf("stampDigestLastRun_('exportCheck')"),
     'the export check heartbeats at the END of a clean run (after both period gates)');
   assert.ok(/return runAutomationJob_\('DailyExportCheck'/.test(ex), 'and records its own failure');
   const dg = foNc(extractRawFunction('Code.js', 'sendAutomationHealthDigest'));
@@ -39877,6 +39894,7 @@ test('E4 (cycle 25, G5): the 8am escalation digest — managers get the escalate
   const job = b10Ctx_(['spanishEscalationRows_', 'spanishEscalationBody_', 'sendSpanishEscalationDigest'], {
     SPANISH_ESCALATE_DAYS: 7, SPANISH_ESCALATE_READ_DAYS: 30, EMP: { NAME: 1 }, _SYSTEM_AUDIT_EMP_: { email: 'system' }, Logger: { log() {} },
     assertManagerCaller_() {}, runAutomationJob_: (k, fn) => ({ key: k, out: fn() }), automationOutcome_: (s, m) => ({ status: s, message: m || '' }),
+    mailRunToday_: () => ({ today: '2026-11-04', send: true, why: '', since: '2026-11-03', daysBack: 1 }),   // 26post R1: an ordinary Wednesday
     stampDigestLastRun_() {}, getSpanishInboxAddress_: () => addr, getManagerEmails_: () => mgrs, getEmployeeInfo_: () => null,
     spanishPendingCore_: (d) => { if (d !== 30) throw new Error('reads the one 30-day pending window (operator 2026-11-02)'); return readRes; },
     getEmployeeRosterRows_: () => [['h'], ['E1', 'Ana Ruiz', 'ana@ums.com']], empRosterEmail_: (row) => row[2],
@@ -47878,7 +47896,8 @@ test('F44 (cycle 26): the heavy checks run BEFORE the project lock; a template\'
   const early = Object.assign({}, item, { createdAt: '2026-11-06 13:50:00' });
   assert.deepStrictEqual(Object.keys(k.coachRecapBuckets_([early], now, 7, C(now, 7, prev, 600000).cutoff)), [], 'an item last week\'s recap already carried is not repeated');
   const job = stripJsComments_(extractRawFunction('Code.js', 'sendCoachingRecapDigest'));
-  assert.ok(/prevRunMs = coachParseTs_\(runs\.coachingRecap\)/.test(job) && /coachRecapCutoff_\(nowMs, windowDays, prevRunMs, \(CONFIG\.COACHING_RECAP_OVERLAP_MIN \|\| 0\) \* 60000\)/.test(job) &&
+  // 26post R1: the window reads its OWN stamp (coachingRecapThrough); the heartbeat only where that does not exist yet.
+  assert.ok(/prevRunMs = coachParseTs_\(runs\.coachingRecapThrough \|\| runs\.coachingRecap\)/.test(job) && /coachRecapCutoff_\(nowMs, windowDays, prevRunMs, \(CONFIG\.COACHING_RECAP_OVERLAP_MIN \|\| 0\) \* 60000\)/.test(job) &&
     /coachRecapBuckets_\(items, nowMs, windowDays, from\.cutoff\)/.test(job) && /'since your last recap'/.test(job), 'the job reads the heartbeat and words the email to match');
 });
 
@@ -53655,6 +53674,281 @@ test('QA-R2: the page says how long audio is kept from the numbers the server sh
   const added = ['qaWhoPanelHtml_', 'qaWhoApply_', 'qaWhoPick_', 'qaWhoGroup_', 'qaTakeNext_', 'qaUploadLength_', 'qaPickRowHtml_', 'qaPickAgent_', 'qaAudioGoneText_', 'qaKeepText_']
     .map((f) => extractFunction('qa/script_qa.html', f)).join('\n');
   assert.ok(!/=>|\basync\b|\bawait\b|\?\.|\?\?|`/.test(stripJsComments_(added)), 'no arrow function, async, optional chaining or template string in what part 2 added to the page');
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 26post R1 (operator 2026-12-01) — routine scheduled mail goes out on
+// workdays; the India team's clock nudges are off.
+// ═══════════════════════════════════════════════════════════════════════════
+console.log('\n26post R1 — routine mail on workdays; the India team\'s clock nudges off');
+
+const r1Fns_ = (names, extra) => {
+  const c = vm.createContext(Object.assign({ String, Number, Math, Date, Object, JSON, Array, isNaN, Logger: { log() {} } }, extra || {}));
+  vm.runInContext(names.map((f) => extractRawFunction('Code.js', f)).join('\n'), c);
+  return c;
+};
+
+test('R1: routine mail is sent Monday to Friday and not on a company holiday — and the next workday knows how far back it has to reach', () => {
+  const c = r1Fns_(['prevWorkdayIso_', 'mailRunPlan_', 'mailWeeklyLookbackDays_']);
+  const P = (iso, hol) => hJ(c.mailRunPlan_(iso, hol));
+  // 2026-11-30 is a Monday; 11-26 (Thursday) and 11-27 (Friday) are listed holidays here.
+  const hol = { '2026-11-26': true, '2026-11-27': true };
+  assert.deepStrictEqual(P('2026-12-02', {}), { today: '2026-12-02', send: true, why: '', since: '2026-12-01', daysBack: 1 }, 'an ordinary Wednesday: yesterday');
+  assert.deepStrictEqual(P('2026-12-05', {}), { today: '2026-12-05', send: false, why: 'weekend', since: '2026-12-04', daysBack: 1 }, 'Saturday');
+  assert.deepStrictEqual([P('2026-12-06', {}).send, P('2026-12-06', {}).why], [false, 'weekend'], 'Sunday');
+  assert.deepStrictEqual(P('2026-12-07', {}), { today: '2026-12-07', send: true, why: '', since: '2026-12-04', daysBack: 3 }, 'Monday answers for Friday, Saturday and Sunday');
+  assert.deepStrictEqual(P('2026-11-26', hol), { today: '2026-11-26', send: false, why: 'company holiday', since: '2026-11-25', daysBack: 1 }, 'a listed holiday on a weekday');
+  assert.deepStrictEqual(P('2026-11-30', hol), { today: '2026-11-30', send: true, why: '', since: '2026-11-25', daysBack: 5 }, 'the Monday after a Thursday-Friday closure reaches back to Wednesday');
+  assert.deepStrictEqual(P('2026-11-28', hol).why, 'weekend', 'a weekend is a weekend first');
+  assert.deepStrictEqual([P('', {}).send, P('not a date', {}).send, P('2026-13-45', {}).send, P('2026-12-02').send], [true, true, true, true],
+    'a date that is not one SENDS, and so does a run with no calendar at all — a slip must never silence the mail');
+  const W = (iso, h) => c.mailWeeklyLookbackDays_(iso, h);
+  assert.deepStrictEqual([W('2026-12-04', {}), W('2026-12-04', hol), W('2026-12-04', { '2026-11-27': true, '2026-11-20': true }), W('x', {})], [7, 14, 21, 7],
+    'a Friday digest looks back a week — and a week more for each Friday before it that was a holiday');
+  const all = {}; for (let i = 1; i <= 70; i++) { const d = new Date(Date.UTC(2026, 11, 4) - i * 86400000).toISOString().slice(0, 10); all[d] = true; }
+  assert.strictEqual(W('2026-12-04', all), 28, 'never more than four weeks');
+});
+
+test('R1 (driven): mailRunToday_ reads the day in the managers\' timezone and the company calendar, and a calendar it cannot read is weekends only', () => {
+  const asked = [];
+  const mk = (map) => r1Fns_(['prevWorkdayIso_', 'mailRunPlan_', 'mailRunToday_', 'mailSkippedOutcome_'], {
+    CONFIG: { MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
+    Utilities: { formatDate: (d, tz, f) => { asked.push([tz, f]); return tz === 'America/Chicago' ? '2026-12-05' : (tz === 'Asia/Manila' ? '2026-12-07' : '2026-12-06'); } },
+    companyHolidayMap_: (from, to) => { asked.push([from, to]); return map; },
+    automationOutcome_: (s) => ({ status: s }) });
+  let c = mk({});
+  const day = hJ(c.mailRunToday_());
+  assert.deepStrictEqual([day.today, day.send, day.why], ['2026-12-05', false, 'weekend'], 'Saturday in Chicago — whatever day it is in the script\'s own timezone');
+  assert.deepStrictEqual(asked, [['America/Chicago', 'yyyy-MM-dd'], ['2025-01-01', '2026-12-05']], 'the managers\' day; the calendar from last year on, so a walk back across New Year has its holidays');
+  assert.deepStrictEqual(hJ(c.mailRunToday_('Asia/Manila')).send, true, 'a rep\'s own timezone when one is given (their Monday)');
+  assert.deepStrictEqual(hJ(mk({ '2026-12-07': true }).mailRunToday_('Asia/Manila')).why, 'company holiday');
+  const out = hJ(c.mailSkippedOutcome_('someJob', day));
+  assert.deepStrictEqual(out, { skipped: 'weekend', outcome: { status: 'idle' } }, 'a skipped run is IDLE: it neither clears a failure stamped on Friday nor stamps one');
+});
+
+test('R1: every scheduled job that sends routine mail asks the rule before it reads or sends; the admin failure alert and the pay-week reminder do not', () => {
+  // Derived: every installable handler and every dispatched job whose body sends mail.
+  const code = serverSource();
+  const groups = vm.runInNewContext('(' + /const TRIGGER_GROUPS = (\{[\s\S]*?\n\});/.exec(code)[1] + ')');
+  const install = extractRawFunction('Code.js', 'installAutomationTriggers');
+  const handlers = [];
+  let m; const re = /ScriptApp\.newTrigger\('([A-Za-z_]+)'\)/g;
+  while ((m = re.exec(install)) !== null) if (handlers.indexOf(m[1]) < 0) handlers.push(m[1]);
+  const jobs = handlers.filter((h) => !groups[h]).concat([].concat.apply([], Object.keys(groups).map((g) => groups[g])));
+  assert.ok(jobs.length >= 25 && jobs.indexOf('sendManagerDailyBrief') >= 0 && jobs.indexOf('sendCallNotesEodDigest') >= 0, 'sanity: the job list is read from the installer and the dispatcher groups — ' + jobs.length);
+  // A job sends when its own body calls the one sender, or a private helper named for sending (send…_ / …Email_).
+  // (empRosterEmail_ READS an address — it is the roster's inclusion predicate, not a sender.)
+  const sends = (src) => /\b(?!empRosterEmail_)(?:appSendMail_|coachSendMail_|send[A-Z][A-Za-z]*_|[a-z][A-Za-z]*Email_)\(/.test(src);
+  const body = (name) => stripJsComments_(extractRawFunction('Code.js', name));
+  const mailers = jobs.filter((j) => sends(body(j)));
+  // What is NOT routine team mail, each with its reason. This list only shrinks.
+  const EXEMPT = {
+    sendAutomationHealthDigest: 'the admin failure alert — the operator kept it (2026-12-01)',
+    sendPayWeekReminders: 'its day is computed: the Monday of the final week, moved to the next workday on a holiday (P1)',
+    runNightlySelfTest: 'the suite\'s own failure notice, to the owner — the dev instance, and only when a test failed',
+  };
+  // (Two hourly jobs send one hop further down and are EVENT mail, not routine: the Spanish auto-assign tells a
+  // clocked-in member a request is theirs, and the reply scan answers on a request's own thread.)
+  assert.deepStrictEqual(Object.keys(EXEMPT).filter((j) => mailers.indexOf(j) < 0), [], 'an exempt job that no longer sends is a dead entry — take it off the list');
+  const gated = mailers.filter((j) => /mailRunToday_\(|mailRunPlan_\(/.test(body(j)));
+  const neither = mailers.filter((j) => gated.indexOf(j) < 0 && !EXEMPT[j]);
+  assert.deepStrictEqual(neither, [], 'a scheduled job sends mail without asking whether today is a workday — gate it, or name it in EXEMPT with the reason');
+  assert.deepStrictEqual(Object.keys(EXEMPT).filter((j) => gated.indexOf(j) >= 0), [], 'an exempt job that asks the rule is not exempt — take it off the list');
+  assert.deepStrictEqual(gated.slice().sort(), ['runDailyExportCheck', 'sendCallNotesEodDigest', 'sendCallNotesUrgentDigest', 'sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest',
+    'sendDailyMissedPunchAlerts', 'sendDeptRequestReminderDigest', 'sendManagerDailyBrief', 'sendSpanishEscalationDigest', 'sendTrainingOverdueDigest'].sort(), 'the ten that ask');
+  // Each manager-day job asks BEFORE it reads a store or sends, and stamps its heartbeat on the day it does not send.
+  [['sendDailyMissedPunchAlerts', 'missedPunch', 'computeMissedClockOuts_('], ['runDailyExportCheck', 'exportCheck', 'sendAutomatedExport_('],
+   ['sendCallNotesWeeklyDigests', 'weekly', 'managerAggregateFlagged_('], ['sendCallNotesUrgentDigest', 'urgent', 'managerBriefSuppressionActive_('],
+   ['sendDeptRequestReminderDigest', 'deptReqReminder', 'managerBriefSuppressionActive_('], ['sendSpanishEscalationDigest', 'spanishEscalation', 'spanishPendingCore_('],
+   ['sendTrainingOverdueDigest', 'trainingOverdue', 'trainOverdueForRoster_('], ['sendCoachingRecapDigest', 'coachingRecap', 'getOrCreateEmpDocSheet_('],
+   ['sendManagerDailyBrief', 'managerBrief', 'computeMissedClockOuts_(']].forEach((x) => {
+    const src = body(x[0]);
+    const skip = src.indexOf('if (!day.send)');
+    assert.ok(skip > 0 && skip < src.indexOf(x[2]), x[0] + ' decides before ' + x[2]);
+    const exit = src.slice(skip, src.indexOf('mailSkippedOutcome_(', skip) + 60);
+    assert.ok(new RegExp("mailSkippedOutcome_\\('" + x[0] + "', day\\)").test(exit), x[0] + ' leaves through the one skip outcome, under its own name');
+    assert.ok(src.slice(0, skip + exit.length).indexOf("stampDigestLastRun_('" + x[1] + "')") >= 0, x[0] + ' stamps its heartbeat on a day it does not send — a dead trigger and a Saturday must not look alike');
+  });
+});
+
+test('R1 (driven): on a Saturday each daily job sends nothing, reads nothing it would send from, stamps its heartbeat and ends idle', () => {
+  const sat = { today: '2026-12-05', send: false, why: 'weekend', since: '2026-12-04', daysBack: 1 };
+  [['sendDailyMissedPunchAlerts', 'missedPunch', 'MissedPunchAlerts'], ['runDailyExportCheck', 'exportCheck', 'DailyExportCheck'], ['sendCallNotesUrgentDigest', 'urgent', 'CallNotesUrgentDigest'],
+   ['sendCallNotesWeeklyDigests', 'weekly', 'CallNotesWeeklyDigests'], ['sendDeptRequestReminderDigest', 'deptReqReminder', 'DeptRequestReminderDigest'],
+   ['sendSpanishEscalationDigest', 'spanishEscalation', 'SpanishEscalationDigest'], ['sendTrainingOverdueDigest', 'trainingOverdue', 'TrainingOverdueDigest'],
+   ['sendManagerDailyBrief', 'managerBrief', 'ManagerDailyBrief']].forEach((x) => {
+    const log = [];
+    const boom = (what) => () => { throw new Error(x[0] + ' reached ' + what + ' on a day it must not send'); };
+    const c = vm.createContext({ String, Object, JSON, Date, Array, Number, Math, Logger: { log() {} },
+      CONFIG: { MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata', CALL_NOTES: {} },
+      assertManagerCaller_: () => log.push('gate'), mailRunToday_: () => sat,
+      stampDigestLastRun_: (k) => log.push('stamp:' + k), stampAutomationError_: (k, m) => log.push('err:' + k + ':' + m), clearAutomationError_: (k) => log.push('clear:' + k),
+      getFlag_: () => true, getManagerEmails_: () => ['m@x'],
+      computeMissedClockOuts_: boom('the timesheet'), sendAutomatedExport_: boom('the export'), managerAggregateUrgent_: boom('the notes'), managerAggregateFlagged_: boom('the notes'),
+      managerBriefSuppressionActive_: boom('the brief check'), deptRequestsOverdueOpen_: boom('the requests'), spanishPendingCore_: boom('the inbox'), getSpanishInboxAddress_: boom('the inbox setting'),
+      trainTodayIso_: boom('the training store'), trainOverdueForRoster_: boom('the training store'), appSendMail_: boom('a send'), getCurrentBiweeklyRange_: boom('the pay period') });
+    autoContract_(c);
+    vm.runInContext(extractRawFunction('Code.js', x[0]), c);
+    const res = c[x[0]]();
+    assert.deepStrictEqual([log, res.outcome.status, res.skipped], [['gate', 'stamp:' + x[1]], 'idle', 'weekend'],
+      x[0] + ': gated, heartbeat stamped, nothing else touched — and idle, so Friday\'s stamped failure (if any) is neither cleared nor repeated');
+  });
+});
+
+test('R1 (driven): the first run after a weekend answers for it — missed clock-outs since Friday, an export that fell due on Saturday, urgent notes since Friday', () => {
+  // (1) Missed clock-outs: one row a person, naming each day; the India team left out.
+  const days = ['2026-12-04', '2026-12-05', '2026-12-06'];
+  const S = (list) => ({ has: (t) => list.indexOf(t) >= 0 });
+  const emp = (id) => ({ id: id, name: 'N' + id, email: id + '@x', timezone: 'T', days: days });
+  const k = r1Fns_(['missedClockOutRows_']);
+  const rows = hJ(k.missedClockOutRows_({ a: emp('a'), b: emp('b'), c: emp('c'), d: emp('d') }, {
+    a: { '2026-12-04': S(['ClockIn']), '2026-12-05': S(['ClockIn', 'ClockOut']) },
+    b: { '2026-12-04': S(['ClockIn']), '2026-12-06': S(['ClockIn', 'LunchOut']) },
+    c: { '2026-12-05': S(['ClockOut']) }, zz: { '2026-12-04': S(['ClockIn']) } }));
+  assert.deepStrictEqual(rows, [{ id: 'a', name: 'Na', email: 'a@x', timezone: 'T', yesterdayStr: '2026-12-04' }, { id: 'b', name: 'Nb', email: 'b@x', timezone: 'T', yesterdayStr: '2026-12-04, 2026-12-06' }],
+    'Friday\'s missed clock-out is said on Monday; two days are one row; a day that was closed, a clock-out with no clock-in, and someone not on the roster are not rows');
+  // Driven through the reader: the days asked for, and who is left out.
+  const mk = (daysBack, flagOn) => {
+    const c = r1Fns_(['computeMissedClockOuts_', 'missedClockOutRows_', 'empIsPhTeam_', 'empIsIndiaTeam_', 'empClockNudgesOff_'], {
+      EMP: { ID: 0, NAME: 1, EMAIL: 2, TIMEZONE: 3, PAY_CYCLE: 4 }, ADP: { EMP_ID: 0, DATE: 1, COMMENTS: 2 }, CONFIG: { ADP_TAB: 'T' }, Set,
+      getEmployeeRosterRows_: () => [['h'], ['P1', 'Phil', 'p@x', 'Z', 'Biweekly'], ['I1', 'Indy', 'i@x', 'Z', 'Monthly'], ['I2', 'Blank', 'b@x', 'Z', '']],
+      empRosterEmail_: (r) => r[2], safeTimezone_: (t) => t, getFlag_: (f) => (f === 'indiaClockReminders' ? !!flagOn : true),
+      fmtDateTz_: (d) => d.toISOString().slice(0, 10), normalizeDate_: (v) => v, normalizeType_: (v) => v,
+      getAdpSS_: () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => {
+        const today = new Date(); const iso = (n) => { const d = new Date(today); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+        return [['h'], ['h2'], ['P1', iso(3), 'ClockIn'], ['I1', iso(1), 'ClockIn'], ['I2', iso(1), 'ClockIn'], ['P1', iso(4), 'ClockIn']]; } }) }) }) });
+    return hJ(c.computeMissedClockOuts_(daysBack));
+  };
+  assert.deepStrictEqual(mk(1, false), [], 'an ordinary morning: yesterday only — Phil\'s open Friday is three days back, and the India team (monthly, or no cycle at all) is not asked');
+  assert.deepStrictEqual(mk(3, false).map((r) => r.id), ['P1'], 'Monday: three days back finds Friday — and not the day before it');
+  assert.deepStrictEqual(mk(1, true).map((r) => r.id).sort(), ['I1', 'I2'], 'with the toggle ON the India team is asked again');
+  assert.deepStrictEqual(mk(undefined, true).length, 2, 'no count given is one day, as it always was');
+  assert.deepStrictEqual(mk(400, false).map((r) => r.id), ['P1'], '(a count out of range is capped, not obeyed)');
+  // (2) The payroll export: each morning since mail last went out, oldest first, each once.
+  const exports = [];
+  const mon = { today: '2026-11-02', send: true, why: '', since: '2026-10-30', daysBack: 3 };   // Monday; the 1st was Sunday; the biweekly period ended Friday the 30th
+  const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+    Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-11-02T06:30:00Z'); } },
+    assertManagerCaller_() {}, mailRunToday_: () => mon, stampDigestLastRun_() {}, stampAutomationError_() {}, clearAutomationError_() {},
+    fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: (d) => ({ month: d.toISOString().slice(0, 7) }),
+    getCurrentBiweeklyRange_: (y) => ({ end: '2026-10-30' }), sendAutomatedExport_: (kind, range) => exports.push([kind, range.month || range.end]) });
+  autoContract_(c);
+  vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
+  assert.strictEqual(c.runDailyExportCheck().outcome.status, 'ok');
+  assert.deepStrictEqual(exports, [['Biweekly', '2026-10-30'], ['Monthly', '2026-10']],
+    'Monday sends the biweekly export that fell due Saturday morning and the monthly one that fell due Sunday the 1st — each once, oldest first, none dropped');
+  exports.length = 0;
+  c.mailRunToday_ = () => ({ today: '2026-11-03', send: true, why: '', since: '2026-11-02', daysBack: 1 });
+  c.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-11-03T06:30:00Z'); } };
+  vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
+  c.runDailyExportCheck();
+  assert.deepStrictEqual(exports, [], 'Tuesday does not send them again');
+  // (3) The urgent digest and the brief read from the last day mail went out.
+  const urgent = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
+  assert.ok(/const start = day\.since;\s+const end = day\.today;/.test(urgent) && !/setDate\(back\.getDate\(\) - 1\)/.test(urgent), 'the urgent digest\'s window starts at the last mail day, not "yesterday"');
+  const brief = stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'));
+  assert.ok(/const dateRange = \{ start: day\.since, end: todayIso \};/.test(brief) && /computeMissedClockOuts_\(day\.daysBack\)/.test(brief), 'and so does the daily brief, missed clock-outs included');
+  assert.ok(/computeMissedClockOuts_\(day\.daysBack\)/.test(stripJsComments_(extractRawFunction('Code.js', 'sendDailyMissedPunchAlerts'))), 'the missed clock-out alert asks for every day since mail last went out');
+  const weekly = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesWeeklyDigests'));
+  assert.ok(/back\.setDate\(back\.getDate\(\) - mailWeeklyLookbackDays_\(day\.today, /.test(weekly), 'the weekly digest looks back over a Friday it skipped');
+});
+
+test('R1 (driven): the end-of-day reminder follows each rep\'s OWN day — a rep whose local day is Saturday is passed over while another, on Friday, is reminded', () => {
+  const read = [];
+  const c = vm.createContext({ String, Object, JSON, Date, Array, Number, Math, parseInt, Logger: { log() {} },
+    CONFIG: { CALL_NOTES: { EOD_WARNING_HOUR: 17 } }, EMP: { ID: 0, NAME: 1, EMAIL: 2, TIMEZONE: 3 },
+    assertManagerCaller_() {}, stampDigestLastRun_() {}, stampAutomationError_() {}, clearAutomationError_() {},
+    getEmployeeRosterRows_: () => [['h'], ['A', 'Ann', 'a@x', 'Sat/Zone'], ['B', 'Bo', 'b@x', 'Fri/Zone'], ['C', 'Cy', 'c@x', 'Hol/Zone']],
+    cnEnrolledSheetId_: () => 'sheet', safeTimezone_: (t) => t,
+    Utilities: { formatDate: (d, tz, f) => (f === 'H' ? '17' : (tz === 'Sat/Zone' ? '2026-12-05' : (tz === 'Hol/Zone' ? '2026-12-25' : '2026-12-04'))) },
+    companyHolidayMap_: () => ({ '2026-12-25': true }),
+    getCallNotesSheet_: (e) => { read.push(e.id); throw new Error('stop here'); } });
+  autoContract_(c);
+  vm.runInContext(extractRawFunction('Code.js', 'sendCallNotesEodDigest'), c);
+  c.sendCallNotesEodDigest();
+  assert.deepStrictEqual(read, ['B'], 'only the rep whose own day is a workday has their Sheet opened — not the one on a Saturday, nor the one on a company holiday (a Friday)');
+});
+
+test('R1 (driven): a holiday Friday does not cost the coaching recap a week — the heartbeat is stamped, the window\'s own stamp is not moved, and the first skip carries the old one forward', () => {
+  const run = (day, before) => {
+    const stamps = [];
+    const c = vm.createContext({ String, Object, JSON, Date, Array, Number, Math, Logger: { log() {} }, console: { warn() {} },
+      CONFIG: { COACHING_RECAP_DAYS: 7 }, DIGEST_LAST_RUN_PROP: 'P', EMP: { ID: 0, NAME: 1 }, COACH_TAB: 't', COACH_HEADERS: ['a'], COACH_SEV_LABELS: {},
+      assertManagerCaller_() {}, mailRunToday_: () => day, stampAutomationError_() {}, clearAutomationError_() {},
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => JSON.stringify(before) }) },
+      stampDigestLastRun_: (k, at) => stamps.push(at ? [k, at] : [k]),
+      getOrCreateEmpDocSheet_: () => ({ getLastRow: () => 1 }), getHrDocsSS_: () => ({ getSpreadsheetTimeZone: () => 'UTC' }),
+      coachParseTs_: (v) => { stamps.push(['read', v]); return 5; }, coachRecapCutoff_: () => ({ cutoff: 0, since: 'lastRecap' }), coachRecapBuckets_: () => ({}),
+      getEmployeeRosterRows_: () => [['h']], empRosterEmail_: () => '' });
+    autoContract_(c);
+    vm.runInContext(extractRawFunction('Code.js', 'sendCoachingRecapDigest'), c);
+    return { out: c.sendCoachingRecapDigest(), stamps: stamps };
+  };
+  const hol = { today: '2026-12-25', send: false, why: 'company holiday', since: '2026-12-24', daysBack: 1 };
+  const fri = { today: '2026-12-04', send: true, why: '', since: '2026-12-03', daysBack: 1 };
+  let r = run(hol, { coachingRecap: '2026-12-18 08:00:00', coachingRecapThrough: '2026-12-18 08:00:00' });
+  assert.deepStrictEqual([r.stamps, r.out.outcome.status], [[['coachingRecap']], 'idle'], 'skipped: the heartbeat only — the window still ends where the last recap ended');
+  r = run(hol, { coachingRecap: '2026-12-18 08:00:00' });
+  assert.deepStrictEqual(r.stamps, [['coachingRecapThrough', '2026-12-18 08:00:00'], ['coachingRecap']],
+    'the first skip after this change: the old heartbeat WAS the window\'s end, so it is carried into the window\'s own stamp before the heartbeat moves');
+  r = run(fri, { coachingRecap: '2026-12-25 08:00:00', coachingRecapThrough: '2026-12-18 08:00:00' });
+  assert.deepStrictEqual(r.stamps, [['read', '2026-12-18 08:00:00'], ['coachingRecap'], ['coachingRecapThrough']],
+    'the next Friday reads the window from ITS stamp — two weeks back, not the skipped Friday — and a recap that was built moves both');
+  r = run(fri, { coachingRecap: '2026-11-27 08:00:00' });
+  assert.deepStrictEqual(r.stamps[0], ['read', '2026-11-27 08:00:00'], 'before the window has a stamp of its own, the heartbeat is read as it always was');
+});
+
+test('R1: the India team is everyone not on the biweekly cycle; their clock nudges are off until the toggle is turned on, and the page is told — it carries no copy of the rule', () => {
+  const mk = (flag) => r1Fns_(['empIsPhTeam_', 'empIsIndiaTeam_', 'empClockNudgesOff_', 'clockNudgesOffForCycle_'], { EMP: { PAY_CYCLE: 4 }, getFlag_: (k) => { if (k !== 'indiaClockReminders') throw new Error('wrong flag ' + k); return flag; } });
+  const row = (cycle) => ['', '', '', '', cycle];
+  const off = mk(false), on = mk(true);
+  assert.deepStrictEqual(['Monthly', ' monthly ', '', 'Biweekly', ' BIWEEKLY '].map((x) => off.empClockNudgesOff_(row(x))), [true, true, true, false, false],
+    'monthly — or no cycle at all — is the India team (the operator\'s choice of key, 2026-12-01); the Philippines team is never silenced');
+  assert.deepStrictEqual(['Monthly', 'Biweekly'].map((x) => on.empClockNudgesOff_(row(x))), [false, false], 'the toggle ON brings the nudges back');
+  assert.deepStrictEqual([off.clockNudgesOffForCycle_('Monthly'), off.clockNudgesOffForCycle_('Biweekly'), on.clockNudgesOffForCycle_('Monthly')], [true, false, false], 'the same rule from a pay cycle');
+  const state = extractRawFunction('Code.js', 'getEmployeeState');
+  assert.ok(/clockRemindersOff: clockNudgesOffForCycle_\(emp\.payCycle\),/.test(state), 'the state payload carries the answer');
+  const code = serverSource();
+  const entry = code.slice(code.indexOf("{ key: 'indiaClockReminders'"), code.indexOf("{ key: 'indiaClockReminders'") + 900);
+  assert.ok(/default: false, scope: 'server' \}/.test(entry) && /pay-week reminder email is not affected/i.test(entry), 'the toggle: OFF by default (silenced), and it says what it does not touch');
+  const pay = stripJsComments_(extractRawFunction('Code.js', 'sendPayWeekReminders'));
+  assert.ok(!/empClockNudgesOff_|empIsIndiaTeam_|indiaClockReminders/.test(pay), 'the pay-week reminder asks nothing about the India team — they still get it');
+  const shell = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const tick = extractFunction('script_core.html', 'remindersTick_');
+  assert.ok(/var clockOff = !!\(empState && empState\.clockRemindersOff\);/.test(tick) && /if \(!clockOff && plan\.outAt != null/.test(tick) && /if \(!clockOff && !dayOff && nowMin >= startMin/.test(tick),
+    'the ticker\'s two clock nudges — still clocked in, and working but not clocked in — are behind it');
+  assert.ok(!/payCycle[^\n]{0,40}clockRemindersOff|Monthly[^\n]{0,60}clockOff/.test(shell), 'the page does not work the rule out for itself (g131)');
+  const brk = tick.slice(tick.indexOf('// (a) Upcoming break'), tick.indexOf('// (b) Still clocked in'));
+  assert.ok(!/clockOff/.test(brk), 'break reminders are not clock nudges and are left as they were');
+});
+
+test('R1 (driven): with clockRemindersOff the ticker fires neither clock nudge — still clocked in after the shift, working but not clocked in — and still fires the break reminder and the rep\'s own scheduled reminders', () => {
+  const run = (state, nowMin, punch) => {
+    const s = buildSandbox([]);
+    const fired = []; let sched = 0, refresh = 0;
+    Object.assign(s, { buildStampTick_() {}, empTz: () => 'America/Chicago', isoDateTz: () => '2026-12-02',
+      _remindDay: '2026-12-02', _remindFired: {}, _remindStaleDay: '', _remindStateAt: 0,
+      _remindLastActivityAt: Date.now(), _remindStateOkAt: Date.now(), REMIND_CLOCKIN_GRACE_MIN: 20, REMIND_ACTIVITY_WINDOW_MS: 600000, REMIND_STATE_CONFIRM_MS: 600000,
+      remindStateIsToday_: () => true, remindMaybeRefreshState_() { refresh++; }, schedTick_() { sched++; },
+      remindersSchedule_: () => ({ startMin: 480, lengthMin: 540, breakReminderMin: 10, breaks: [{ startMin: 720, endMin: 750, label: 'Lunch' }] }),
+      remindIsDayOff_: () => false, remindNowMin_: () => nowMin, remindBreakInShift_: () => true,
+      remindDayPlan_: () => ({ endMin: 1020, outAt: 1020, inFrom: 480, breaks: true, half: false }),
+      remindOnce_: (key, msg) => { fired.push(key.split(':').slice(1).join(':')); return true; }, remindPunchAction_: () => null,
+      remindPunchState_: () => punch, remindFmtMin_: (m) => String(m), remindWorkedToday_: () => false });
+    s.empState = Object.assign({ today: '2026-12-02', timezone: 'America/Chicago' }, state);
+    loadFunction(s, 'script_core.html', 'remindersTick_')();
+    return { fired: fired, sched: sched, refresh: refresh };
+  };
+  // After the shift, still clocked in.
+  assert.deepStrictEqual(run({}, 1040, 'in').fired, ['out'], 'the control: the nudge fires for everyone else');
+  let r = run({ clockRemindersOff: true }, 1040, 'in');
+  assert.deepStrictEqual([r.fired, r.refresh, r.sched], [[], 0, 1], 'silenced: no nudge — and no state refresh asked for on its account; the rep\'s own reminders still tick');
+  // Mid-morning, using the app, not clocked in.
+  assert.deepStrictEqual(run({}, 600, 'out').fired, ['in'], 'the control');
+  assert.deepStrictEqual(run({ clockRemindersOff: true }, 600, 'out').fired, [], 'silenced');
+  assert.deepStrictEqual(run({ clockRemindersOff: false }, 600, 'out').fired, ['in'], 'false is not "off"');
+  // Five minutes before lunch.
+  assert.deepStrictEqual(run({ clockRemindersOff: true }, 715, 'in').fired, ['brk:720'], 'the break reminder is not a clock nudge: it still fires');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
