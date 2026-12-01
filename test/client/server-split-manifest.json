@@ -5064,6 +5064,70 @@
     "qaUploadStorePart_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post QA-R2: Take next, the group agent choice, a recording's shown name, the stored-audio clean-up",
+   "added": [
+    "QA_ATTRIB_CACHE_SEC",
+    "QA_ATTRIB_MAX_SPAN_DAYS",
+    "QA_AUDIO_CLEAN_MAX_MS",
+    "QA_AUDIO_CLEAN_MAX_MSGS",
+    "QA_AUDIO_EXPIRED_REASON",
+    "QA_BULK_AGENT_MAX",
+    "QA_UPLOAD_ABANDON_DAYS",
+    "qaActiveByDay_",
+    "qaActiveDaysFor_",
+    "qaAttributionFor_",
+    "qaAttributionGroups_",
+    "qaAudioCleanupPlan_",
+    "qaAudioForget_",
+    "qaAudioKeepDays_",
+    "qaAudioRemovedNote_",
+    "qaLabelFmt_",
+    "qaNameList_",
+    "qaNextNothing_",
+    "qaNextPick_",
+    "qaPhoneFmt_",
+    "qaQueueItem_",
+    "qaRecordingLabel_",
+    "qaSetRecordingsAgent",
+    "qaSuggestAgent_",
+    "qaTakeNext",
+    "removeExpiredQaAudio"
+   ],
+   "removed": [],
+   "changed": [
+    "AUTOMATION_AUDIT_ACTIONS",
+    "AUTOMATION_JOB_CHECKS",
+    "CONFIG",
+    "QAR",
+    "QA_RECORDINGS_HEADERS",
+    "TRIGGER_GROUPS",
+    "TRIGGER_HANDLER_JOB_KEYS",
+    "getMyQaReviews",
+    "getQaLog",
+    "getQaQueue",
+    "getQaStats",
+    "installAutomationTriggers",
+    "qaLogEntries_",
+    "qaSetRecordingAgent",
+    "qaUploadChunkFor_",
+    "qaUploadFinish",
+    "qaUploadNameParse_",
+    "qaUploadResolveAgent_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post QA-R2: a file name with no caller number does not show the phone system's own stamp as one",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaUploadNameParse_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -5221,7 +5285,7 @@
   "AUTOMATION_AUDIT_ACTIONS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c46abfb663380734"
+   "sha": "8d1f5cf1a9bbd183"
   },
   "AUTOMATION_ERROR_LABELS": {
    "file": "00_config.js",
@@ -5236,7 +5300,7 @@
   "AUTOMATION_JOB_CHECKS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "53d82b14875ebe12"
+   "sha": "bf8dcdee12b8dbd8"
   },
   "AUTOMATION_OUTCOME_SKIPPED_MAX": {
    "file": "00_config.js",
@@ -5781,7 +5845,7 @@
   "CONFIG": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "16dbb1ab77fddd29"
+   "sha": "78f037bf771125c3"
   },
   "CSRT": {
    "file": "00_config.js",
@@ -7616,22 +7680,52 @@
   "QAR": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "4e5e303c364baff4"
+   "sha": "e00ae2373efa9afd"
   },
   "QAU": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "9d02f591b6a95748"
   },
+  "QA_ATTRIB_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "3fdf6baf379cd2d4"
+  },
+  "QA_ATTRIB_MAX_SPAN_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "03c6b1c80b4b8bdd"
+  },
   "QA_AUDIO_CHUNK_BYTES": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "099b7d5a81f9b57f"
   },
+  "QA_AUDIO_CLEAN_MAX_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e2a6fd155c4dc097"
+  },
+  "QA_AUDIO_CLEAN_MAX_MSGS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8897d13f864b5f50"
+  },
+  "QA_AUDIO_EXPIRED_REASON": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ca848a64a647c09e"
+  },
   "QA_AUDIO_MAX_BYTES": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "6f083620476dd3d6"
+  },
+  "QA_BULK_AGENT_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "649c195f10ef12ac"
   },
   "QA_CHECK_NO": {
    "file": "00_config.js",
@@ -7781,7 +7875,7 @@
   "QA_RECORDINGS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "8f3855982e110905"
+   "sha": "1c141b812df5f65f"
   },
   "QA_RECORDINGS_TAB": {
    "file": "00_config.js",
@@ -7847,6 +7941,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "7a176d8ad2599363"
+  },
+  "QA_UPLOAD_ABANDON_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e1f06d62dce1f542"
   },
   "QA_UPLOAD_ID_PREFIX": {
    "file": "00_config.js",
@@ -8306,12 +8405,12 @@
   "TRIGGER_GROUPS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "3ee0a13c1791e26e"
+   "sha": "c0e2702de536e834"
   },
   "TRIGGER_HANDLER_JOB_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "5dfe51fc4007ef2d"
+   "sha": "a895a17ffab79072"
   },
   "TS_ARCHIVE_REACH_CACHE_KEY": {
    "file": "00_config.js",
@@ -11661,7 +11760,7 @@
   "getMyQaReviews": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "e6d9936c17bea9ce"
+   "sha": "f8ef67f386987af4"
   },
   "getMyScheduledCalls": {
    "file": "30_callnotes.js",
@@ -11936,7 +12035,7 @@
   "getQaLog": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "47e7b838dd6f9b78"
+   "sha": "a77917b9768dbdea"
   },
   "getQaMembers_": {
    "file": "90_qa.js",
@@ -11946,7 +12045,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "1e62c40af89ffdbc"
+   "sha": "7d143bdcd697880c"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -11961,7 +12060,7 @@
   "getQaStats": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f96f2080ed71c209"
+   "sha": "1838dbf59952d48f"
   },
   "getQuiz": {
    "file": "80_training.js",
@@ -12326,7 +12425,7 @@
   "installAutomationTriggers": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "3c3780897ab309e8"
+   "sha": "7d06bd7c80d8eab7"
   },
   "instanceLabel_": {
    "file": "10_core.js",
@@ -14343,6 +14442,16 @@
    "kind": "function",
    "sha": "9026e73949894856"
   },
+  "qaActiveByDay_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "c182a24835083dc1"
+  },
+  "qaActiveDaysFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "e0aee7e8cc9e06e7"
+  },
   "qaAddComment": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14363,10 +14472,40 @@
    "kind": "function",
    "sha": "701ab4701dfac7af"
   },
+  "qaAttributionFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "fd0a2d46b60bb5b5"
+  },
+  "qaAttributionGroups_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "6821dfb7dc99b4dc"
+  },
   "qaAudioChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
    "sha": "22a78923ef9afd00"
+  },
+  "qaAudioCleanupPlan_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "46e780c3ef375aee"
+  },
+  "qaAudioForget_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "782390e460f1eca1"
+  },
+  "qaAudioKeepDays_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "12f085ceb62c9dfd"
+  },
+  "qaAudioRemovedNote_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d19fa9b92faf868d"
   },
   "qaAuditTarget_": {
    "file": "90_qa.js",
@@ -14473,6 +14612,11 @@
    "kind": "function",
    "sha": "546562e352262bbe"
   },
+  "qaLabelFmt_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a8a50f4a954f31cc"
+  },
   "qaLatestScorecards_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14491,7 +14635,7 @@
   "qaLogEntries_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "3bf343f727ff9ab0"
+   "sha": "46b789ff4711871e"
   },
   "qaMsToYmd_": {
    "file": "90_qa.js",
@@ -14508,10 +14652,25 @@
    "kind": "function",
    "sha": "d9dab1719699ce3f"
   },
+  "qaNameList_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "8a545b043da477d9"
+  },
+  "qaNextNothing_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "210861fe9a271000"
+  },
   "qaNextPeriod_": {
    "file": "90_qa.js",
    "kind": "function",
    "sha": "ddc2cd21ad2de68d"
+  },
+  "qaNextPick_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "7e873bac044dffec"
   },
   "qaOptionIsNumeric_": {
    "file": "90_qa.js",
@@ -14548,6 +14707,11 @@
    "kind": "function",
    "sha": "848027a379afafb0"
   },
+  "qaPhoneFmt_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "08b46a2f6cd2c534"
+  },
   "qaPrevPeriod_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14557,6 +14721,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "978680e4668827a9"
+  },
+  "qaQueueItem_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "1392e9745fa7e67f"
   },
   "qaRangeHeader_": {
    "file": "90_qa.js",
@@ -14582,6 +14751,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "e8428f87a91dc3d9"
+  },
+  "qaRecordingLabel_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "3f0b7ccfc271d0d4"
   },
   "qaReviewRetentionDays_": {
    "file": "90_qa.js",
@@ -14656,7 +14830,7 @@
   "qaSetRecordingAgent": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f555d0c935fe1ed9"
+   "sha": "0decc8d9d15cebcb"
   },
   "qaSetRecordingDuration": {
    "file": "90_qa.js",
@@ -14673,6 +14847,11 @@
    "kind": "function",
    "sha": "58a25e62abeaace3"
   },
+  "qaSetRecordingsAgent": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "c8ef15493ac7cd1c"
+  },
   "qaStatsAggregate_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14688,6 +14867,11 @@
    "kind": "function",
    "sha": "0574551843c49416"
   },
+  "qaSuggestAgent_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a3463e42afafa5bd"
+  },
   "qaSyncRecordings": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14702,6 +14886,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "32c51bb108ef696a"
+  },
+  "qaTakeNext": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "481ffe4e6890df3e"
   },
   "qaUploadAudioKind_": {
    "file": "90_qa.js",
@@ -14721,7 +14910,7 @@
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "97721b0f2582623c"
+   "sha": "8c0f86315aea00e3"
   },
   "qaUploadDeleteMsg_": {
    "file": "90_qa.js",
@@ -14741,7 +14930,7 @@
   "qaUploadFinish": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "021286aab58256dd"
+   "sha": "fed3e57d0d846995"
   },
   "qaUploadFold_": {
    "file": "90_qa.js",
@@ -14761,7 +14950,7 @@
   "qaUploadNameParse_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "76308a860ece5deb"
+   "sha": "5169c617cde47448"
   },
   "qaUploadPart": {
    "file": "90_qa.js",
@@ -14781,7 +14970,7 @@
   "qaUploadResolveAgent_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "ee1494b57eaca4cb"
+   "sha": "5f89719fe0142269"
   },
   "qaUploadStorePart_": {
    "file": "90_qa.js",
@@ -14942,6 +15131,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "f0ed57dc339737f6"
+  },
+  "removeExpiredQaAudio": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "024efa8aa6effef8"
   },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",

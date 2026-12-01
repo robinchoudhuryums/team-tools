@@ -4217,7 +4217,11 @@ function installAutomationTriggers() {
     // FORM_DATA_RETENTION_DAYS — ran at 3am until 2026-09-11; the hour was
     // never load-bearing) and purgeArchivedCallNotes (the 3rd-tier cold-store
     // purge past CN_ARCHIVE_RETENTION_DAYS). EVERY window defaults to 0, so
-    // each no-ops before its lock — installing this is harmless. 2am is BEFORE
+    // each no-ops before its lock — installing this is harmless. A fifth rides
+    // before that last walk since 26post QA-R2: removeExpiredQaAudio (dropped-in recordings'
+    // audio past QA_AUDIO_KEEP_*_DAYS, and abandoned uploads' pieces) — the one
+    // whose windows are NOT 0 by default; it does nothing without a QA store,
+    // and stops itself on a clock. 2am is BEFORE
     // the 3am archive so the cold-store purge operates on the settled cold
     // store from prior runs.
     ScriptApp.newTrigger('runNightlyPurges')

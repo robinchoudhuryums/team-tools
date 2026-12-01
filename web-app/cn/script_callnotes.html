@@ -12266,6 +12266,7 @@ var CN_HEALTH_RUN_LABELS = {
   PtoAccrualCredit:     { label: 'PTO accrual credit',         expect: 'monthly (on/after the 1st) per accruing rep — never seen = no column-Q rates set, or no month boundary yet' },
   QaReviewPurge:        { label: 'QA review-record purge',     expect: 'daily 2am — writes a row only when QA_REVIEW_RETENTION_DAYS is set' },
   DiagnosticsPurge:     { label: 'Diagnostics retention purge', expect: 'daily 2am — writes a row only when a ViewUsage / ClientErrors window is set' },
+  QaAudioCleanup:       { label: 'QA stored-audio clean-up',   expect: 'daily 2am — writes a row whenever the QA store is set up' },
 };
 
 // §7c/#4 — compact "System status" cards atop the Admin Overview, summarizing

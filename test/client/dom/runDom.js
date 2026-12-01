@@ -17165,3 +17165,194 @@ test('QA-R1 DOM: a COMPRESSED ZIP entry is opened by the browser\'s own decompre
   assert.ok(Buffer.concat(sent).equals(audio), 'the ' + audio.length + ' bytes sent are the recording, not the ' + packed.length + ' compressed ones');
 });
 
+
+// ── 26post QA-R2 (operator 2026-12-01) — who took these calls · Take next · the shown name · removed audio ──
+section('26post QA-R2 — the choice of agent, Take next, the shown name, removed audio');
+
+const qa2dItem_ = (id, o) => Object.assign({ fileId: id, name: 'ipbx.x.callrecording.users.412.1795638228234-1-+15550100123-x412u1_' + id, label: 'Nov 25, 2026 · 2:23 PM — extension 412 · (555) 010-0123',
+  sizeBytes: 16, mime: 'audio/mpeg', createdMs: 1795638228234, createdYmd: '2026-11-25', status: 'new', statusMs: 0, assignee: '', url: '', agent: '', agentEmpId: '', sharedMs: 0,
+  durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: true, audioRemovedMs: 0 }, o || {});
+const qa2dToasts_ = (h) => h.$$('#toast-stack .toast-msg').map((t) => t.textContent);
+/** The detail's three loads, answered so an opened recording settles. */
+const qa2dDetailRpcs_ = (h) => {
+  h.audioAsked = [];
+  h.run.respond('qaGetAudioChunk', (fid) => { h.audioAsked.push(fid); return { error: 'no audio in this test' }; });
+  h.run.respond('qaListComments', () => ({ comments: [], canModerate: false }));
+  h.run.respond('qaListScorecards', () => ({ criteria: [], scorecards: [], selfEmpId: 'E-1' }));
+};
+const qa2dWho_ = (over) => Object.assign({ note: '', groups: [
+  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: 'Ana Reyes', basis: 'calls', fileIds: ['u1', 'u2'], total: 2, fromMs: 1795551828234, toMs: 1795638228234 },
+  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: '', basis: '', fileIds: ['u3'], total: 1, fromMs: 1793000000000, toMs: 1793000000000 }] }, over || {});
+
+test('QA-R2 DOM: "Who took these calls?" lists each group with the people the roster tab has for the extension — the suggested one chosen, and saying why — and sets the whole group in one call (driven)', () => {
+  let queue = qa1dQueue_({ agentOptions: ['Ana Reyes', 'Cy Two', 'Jordan Blake'], recordings: [qa2dItem_('u1'), qa2dItem_('u2'), qa2dItem_('u3')], total: 3, attribution: qa2dWho_() });
+  const h = qa1dBoot_();
+  h.run.respond('getQaQueue', () => { h.qaLoads++; return queue; });
+  h.read('qaLoadQueue_')();
+  h.flushTimers();
+  const rows = () => h.$$('#qa-who .qa-who-row');
+  assert.strictEqual(rows().length, 2, 'one row a group');
+  assert.ok(/Who took these calls\?/.test(h.$('#qa-who').textContent) && /choose once for each group/.test(h.$('#qa-who').textContent));
+  const sel = (i) => h.$('#qa-who-sel-' + i);
+  assert.strictEqual(sel(0).value, 'Ana Reyes', 'the suggested person is already chosen');
+  assert.deepStrictEqual(Array.from(sel(0).options).map((o) => [o.value, o.textContent, o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '']), [
+    ['', 'Choose…', ''], ['Ana Reyes', 'Ana Reyes (suggested)', ''], ['Old <Timer>', 'Old <Timer>', ''], ['Cy Two', 'Cy Two', 'Someone else'], ['Jordan Blake', 'Jordan Blake', 'Someone else']],
+    'the two people the tab lists first; everyone else on the roster under "Someone else" — and nobody twice');
+  assert.ok(!h.$('#qa-who timer'), 'a name is text, never markup');
+  assert.ok(/Agent for the 2 recordings on extension 412/.test(sel(0).getAttribute('aria-label')), 'the select is named for a screen reader');
+  assert.ok(/Extension 412/.test(rows()[0].textContent) && /2 recordings/.test(rows()[0].textContent) && /–/.test(rows()[0].querySelector('.qa-who-what').textContent), 'what the group is: its extension, how many, and the span of its calls');
+  assert.strictEqual(rows()[0].querySelector('.qa-who-why').textContent, 'Suggested: the only one of them the call report shows taking calls on those days.');
+  assert.strictEqual(sel(1).value, '', 'nobody suggested: nothing is chosen for the manager');
+  assert.strictEqual(rows()[1].querySelector('.qa-who-why').textContent, 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+  assert.ok(/1 recording\b/.test(rows()[1].textContent) && !/1 recordings/.test(rows()[1].textContent));
+  const calls = [];
+  h.run.respond('qaSetRecordingsAgent', (ids, name) => { calls.push([ids.slice(), name]); return { success: true, set: ids.length, own: 0, missing: 0, unshared: 0, agent: name, agentEmpId: 'E-1' }; });
+  // Nothing chosen: no call, and it is said.
+  h.read('qaWhoApply_')(1);
+  assert.deepStrictEqual([calls.length, qa2dToasts_(h).pop()], [0, 'Choose who took these calls first.']);
+  // A choice survives the queue being redrawn (g141) — a filter press rebuilds the whole section.
+  sel(1).value = 'Cy Two';
+  h.read('qaWhoPick_')(1, 'Cy Two');
+  h.read('qaSetFilter_')('new');
+  assert.strictEqual(sel(1).value, 'Cy Two', 'the redraw kept what the manager chose');
+  assert.strictEqual(sel(0).value, 'Ana Reyes');
+  // Set the first group: its two recordings, the chosen name, one call; then the queue is read again.
+  const loads = h.qaLoads;
+  queue = qa1dQueue_({ agentOptions: ['Ana Reyes', 'Cy Two', 'Jordan Blake'], recordings: [qa2dItem_('u1', { agent: 'Ana Reyes' }), qa2dItem_('u2', { agent: 'Ana Reyes' }), qa2dItem_('u3')], total: 3,
+    attribution: { note: '', groups: [qa2dWho_().groups[1]] } });
+  h.read('qaWhoApply_')(0);
+  assert.deepStrictEqual(calls, [[['u1', 'u2'], 'Ana Reyes']]);
+  assert.strictEqual(qa2dToasts_(h).pop(), '2 recordings set to Ana Reyes');   // (read before the timers run: a routine toast dismisses itself)
+  h.flushTimers();
+  assert.strictEqual(h.qaLoads, loads + 1, 'the queue is read again, so the rows show their agent');
+  assert.strictEqual(rows().length, 1, 'the group that was set is gone');
+  assert.strictEqual(sel(0).value, 'Cy Two', 'the remaining group still holds the choice made for it — it is kept by group, not by position');
+  assert.strictEqual(h.window.document.activeElement, sel(0), 'the focus moves to the next group\'s select — the panel it was in was rebuilt');
+  // What the server could not set is said.
+  h.run.respond('qaSetRecordingsAgent', () => ({ success: true, set: 0, own: 1, missing: 0, unshared: 0, agent: 'Cy Two' }));
+  h.read('qaWhoApply_')(0);
+  assert.ok(/0 recordings set to Cy Two · 1 is your own call — another reviewer sets it/.test(qa2dToasts_(h).pop()));
+  assert.strictEqual(sel(0).value, 'Cy Two', 'nothing was set, so the choice is still there — not cleared by a call that changed nothing');
+  h.run.respond('qaSetRecordingsAgent', () => ({ success: false, error: 'At most 200 recordings at a time.' }));
+  h.read('qaWhoApply_')(0);
+  assert.strictEqual(qa2dToasts_(h).pop(), 'At most 200 recordings at a time.');
+  assert.deepStrictEqual([h.$('#qa-who-btn-0').disabled, h.$('#qa-who-btn-0').textContent], [false, 'Set agent'], 'a refusal gives the button back');
+});
+
+test('QA-R2 DOM: the panel says what could not be read instead of going quiet, and is not drawn when every recording has its agent (driven)', () => {
+  const h = qa1dBoot_();
+  const show = (attribution) => { h.run.respond('getQaQueue', () => qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1, attribution: attribution })); h.read('qaLoadQueue_')(); h.flushTimers(); };
+  show({ groups: [], note: 'The roster tab could not be read (cdr down), so nobody can be offered for these recordings — set the agent on each one.' });
+  assert.ok(h.$('#qa-who .qa-match-line.warn') && /The roster tab could not be read \(cdr down\)/.test(h.$('#qa-who').textContent), 'no groups, and the reason — never a blank where the choices should be (g53)');
+  show(qa2dWho_({ note: 'The call report could not be checked for who took calls on those days (x) — nobody is suggested; choose by hand.', groups: [qa2dWho_().groups[1]] }));
+  assert.ok(/could not be checked/.test(h.$('#qa-who').textContent));
+  assert.ok(!h.$('#qa-who .qa-who-why'), 'with the call report unread, the row does not claim the report shows nobody');
+  show({ groups: [], note: '' });
+  assert.ok(!h.$('#qa-who'));
+  show(undefined);
+  assert.ok(!h.$('#qa-who'), 'a payload from before part 2 draws the queue as it did');
+  show(qa2dWho_({ groups: [Object.assign({}, qa2dWho_().groups[0], { total: 230 })] }));
+  assert.ok(/2 recordings \(the first 2 of 230\)/.test(h.$('#qa-who .qa-who-what').textContent), 'a group larger than one call sets says so');
+});
+
+test('QA-R2 DOM: Take next opens the recording the server hands back — even one the page\'s list did not hold — and an empty hand says why and stays on the queue (driven)', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('here', { agent: 'Ana Reyes', label: 'L here' })], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const btn = () => h.$('#qa-next-btn');
+  assert.ok(btn() && btn().textContent === 'Take next' && btn().closest('section').getAttribute('aria-labelledby') === 'qa-rec-h', 'in the Recordings section\'s head');
+  h.run.respond('qaTakeNext', () => ({ success: false, empty: true, error: 'Nothing to take — 1 recording is waiting for an agent to be set.' }));
+  h.read('qaTakeNext_')();
+  assert.strictEqual(qa2dToasts_(h).pop(), 'Nothing to take — 1 recording is waiting for an agent to be set.');
+  assert.ok(!h.$('#qa-det-head') && btn() && !btn().disabled && btn().textContent === 'Take next', 'still on the queue, the button given back');
+  h.run.respond('qaTakeNext', () => ({ success: true, resumed: false, fileId: 'far', recording: qa2dItem_('far', { assignee: 'me@umsupply.com', agent: 'Ana Reyes', label: 'L far <b>' }) }));
+  h.read('qaTakeNext_')();
+  const tookToast = qa2dToasts_(h).pop();
+  h.flushTimers();
+  assert.strictEqual(h.$('#qa-det-head .qa-det-title').textContent, 'L far <b>', 'the detail of the recording handed back, under its shown name');
+  assert.ok(!h.$('#qa-det-head .qa-det-title b'));
+  assert.deepStrictEqual(h.read('QA_STATE').queue.recordings.map((r) => r.fileId), ['here', 'far'], 'it joined the page\'s list — the capped list had not held it');
+  assert.strictEqual(tookToast, 'This recording is yours.');
+  assert.deepStrictEqual(h.audioAsked, ['far'], 'and its audio is asked for');
+  assert.ok(!h.$('#qa-det-head #qa-next-btn'), 'a recording still to review does not offer the next one');
+  // Finished: the next is one press away from the detail.
+  h.read('QA_STATE').det.status = 'done';
+  h.read('qaRenderDetailHead_')();
+  assert.ok(h.$('#qa-det-head #qa-next-btn'), 'once it is done, Take next is on the detail');
+  h.run.respond('qaTakeNext', () => ({ success: true, resumed: true, fileId: 'here', recording: qa2dItem_('here', { agent: 'Ana Reyes', label: 'L here', assignee: 'me@umsupply.com', comments: 0 }) }));
+  h.read('qaTakeNext_')();
+  const backToast = qa2dToasts_(h).pop();
+  h.flushTimers();
+  assert.strictEqual(h.$('#qa-det-head .qa-det-title').textContent, 'L here');
+  assert.ok(/You already have this one open/.test(backToast), 'one at a time: the open one comes back, and it is said');
+  assert.strictEqual(h.read('QA_STATE').queue.recordings.filter((r) => r.fileId === 'here').length, 1, 'a recording already in the list replaces its own entry — never a second row');
+});
+
+test('QA-R2 DOM: a recording is drawn under its shown name with the file\'s own a hover away; removed audio is said, not asked for; and the detail offers the extension\'s people as buttons (driven)', () => {
+  const picked = qa2dItem_('pick', { choices: { ext: '412', names: ['Ana Reyes', 'Old Timer'], suggested: 'Ana Reyes', basis: 'calls' } });
+  const gone = qa2dItem_('gone', { agent: 'Ana Reyes', status: 'done', label: 'Oct 2, 2026 · 9:12 AM — Ana Reyes (x412)', audioRemovedMs: 1795000000000 });
+  const plain = qa2dItem_('plain', { name: '2026-11-25 Maria <i>.mp3', label: '', uploaded: false, agent: 'Ana Reyes' });
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [picked, gone, plain], total: 3, keep: { reviewed: 30, unreviewed: 90 } }));
+  qa2dDetailRpcs_(h);
+  const cells = h.$$('.qa-rec-table tbody tr').map((tr) => tr.querySelector('td'));
+  const byText = (re) => cells.filter((td) => re.test(td.textContent))[0];
+  const p = byText(/extension 412/).querySelector('span');
+  assert.deepStrictEqual([p.textContent, p.getAttribute('title')], [picked.label, 'File: ' + picked.name], 'the shown name; the file\'s own name on hover');
+  assert.ok(byText(/Oct 2, 2026/).querySelector('.qa-gone-pill') && !byText(/extension 412/).querySelector('.qa-gone-pill'), 'a row whose audio was removed says so');
+  const pl = byText(/Maria/).querySelector('span');
+  assert.deepStrictEqual([pl.textContent, pl.hasAttribute('title'), !!pl.querySelector('i')], ['2026-11-25 Maria <i>.mp3', false, false], 'a recording with no built name keeps its own, as text');
+  assert.ok(/The audio is kept 30 days after its review is marked done, and 90 days if it is never reviewed; the review itself is kept\./.test(h.$('#qa-drop').textContent), 'the drop area says how long audio stays — the server\'s numbers');
+  // Removed audio: the detail says so and asks the server for nothing.
+  h.read('qaOpenDetail_')('gone');
+  h.flushTimers();
+  assert.ok(/audio removed/.test(h.$('#qa-audio-slot').textContent) && /was removed on/.test(h.$('#qa-audio-slot').textContent) && /kept 30 days/.test(h.$('#qa-audio-slot').textContent));
+  assert.deepStrictEqual(h.audioAsked, [], 'no audio is asked for when it is known to be gone');
+  assert.strictEqual(h.$('#qa-det-head .qa-file-name').textContent, 'File: ' + gone.name, 'the file\'s own name is on the detail, under the shown one');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  // The people the roster tab lists for this call's extension, as buttons.
+  h.read('qaOpenDetail_')('pick');
+  h.flushTimers();
+  const picks = h.$$('#qa-agent-row .qa-pick-row button');
+  assert.deepStrictEqual(picks.map((b) => [b.textContent, b.classList.contains('prime')]), [['Ana Reyes (suggested)', true], ['Old Timer', false]]);
+  assert.ok(/Extension 412 is listed for:/.test(h.$('#qa-agent-row .qa-pick-row').textContent) && /taking calls that day/.test(h.$('#qa-agent-row .qa-pick-row').textContent));
+  const saves = [];
+  h.run.respond('qaSetRecordingAgent', (fid, name) => { saves.push([fid, name]); return { success: true, agent: name, agentEmpId: '', unshared: false, label: 'Nov 25, 2026 · 2:23 PM — ' + name + ' (x412)' }; });
+  h.read('qaPickAgent_')(1);
+  h.flushTimers();
+  assert.deepStrictEqual(saves, [['pick', 'Old Timer']], 'a press sets that person — the same save as typing the name');
+  assert.strictEqual(h.$('#qa-det-head .qa-det-title').textContent, 'Nov 25, 2026 · 2:23 PM — Old Timer (x412)', 'and the shown name follows the agent');
+  assert.ok(!h.$('#qa-agent-row .qa-pick-row'), 'with an agent set, the buttons are gone');
+  // A plain recording has neither the buttons nor the file line.
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  h.read('qaOpenDetail_')('plain');
+  h.flushTimers();
+  assert.ok(!h.$('#qa-agent-row .qa-pick-row') && !h.$('#qa-det-head .qa-file-name') && h.$('#qa-det-head .qa-det-title').textContent === '2026-11-25 Maria <i>.mp3');
+});
+
+test('QA-R2 DOM: an upload carries the recording\'s length when this browser can read it off the audio, and goes ahead without it when it cannot (driven)', async () => {
+  const run = async (prepare) => {
+    const h = qa1dBoot_();
+    const finishes = [];
+    h.run.respond('qaUploadBegin', () => ({ success: true, fileId: 'upl-' + new Array(33).join('a'), parts: 3, partBytes: 6, have: [] }));
+    h.run.respond('qaUploadPart', () => ({ success: true }));
+    h.run.respond('qaUploadFinish', (meta) => { finishes.push(Object.assign({}, meta)); return { success: true, fileId: meta.fileId, agent: 'Ana Reyes', agentMatched: true, agentNote: '', candidates: ['Ana Reyes'] }; });
+    if (prepare) prepare(h);
+    h.read('qaUploadAdd_')([qa1dFile_(h, 'a.mp3', QA1D_MP3)]);
+    await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 1);
+    assert.deepStrictEqual(qa1dRows_(h), [['a.mp3', 'added — agent Ana Reyes']]);
+    return finishes;
+  };
+  const none = await run(null);
+  assert.deepStrictEqual([none.length, 'durationSec' in none[0]], [1, false], 'no way to read it here (this harness has no object URLs): the recording is added all the same, with no length');
+  const fake = (fire) => (h) => {
+    h.revoked = [];
+    h.window.URL.createObjectURL = () => 'blob:fake';
+    h.window.URL.revokeObjectURL = (u) => h.revoked.push(u);
+    h.window.Audio = function () { const on = {}; return { addEventListener: (ev, fn) => { on[ev] = fn; }, duration: 734.4, set src(v) { h.window.setTimeout(() => fire(on), 0); } }; };
+  };
+  const read = await run(fake((on) => on.loadedmetadata()));
+  assert.strictEqual(read[0].durationSec, 734, 'whole seconds, read off the audio before the recording joins the queue');
+  const bad = await run(fake((on) => on.error()));
+  assert.strictEqual('durationSec' in bad[0], false, 'audio this browser cannot read: no length, and the upload is not held up');
+});

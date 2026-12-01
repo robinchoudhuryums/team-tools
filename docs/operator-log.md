@@ -11,6 +11,27 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-01 — 26post QA-R2: who took these calls, Take next, shown names, audio removed on a schedule
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the
+handbook app is not touched. The clean-up rides the nightly purge trigger that
+is already installed, so no trigger is added and none needs re-installing.
+
+- **Recordings already in the queue with no agent** appear under "Who took
+  these calls?" as soon as the deploy is live — choose and press Set agent.
+- **The audio windows are on by default** (the operator's numbers): 30 days
+  after a review is marked done, 90 days after a recording was added when no
+  review was finished. To change one, set Script Property
+  `QA_AUDIO_KEEP_REVIEWED_DAYS` or `QA_AUDIO_KEEP_UNREVIEWED_DAYS`; `0` keeps.
+- **New in the QA spreadsheet:** the `QaRecordings` tab gains a trailing
+  `AudioRemovedMs` column on its own. No new tab, no new Script Property that
+  must be set.
+- **Automation Health** gains a row, "QA stored-audio clean-up"; it writes a
+  row every night the QA store is set up, so it shows as never run only until
+  the first night after the deploy.
+- The editor suite gains one test (the clean-up's gate) and two cases in the
+  QA gate test.
+
 ## 2026-11-30 — 26post QA-R1: call recordings without Drive, part 1 (drop in, store, play)
 
 **One thing to set, on each project you deploy to (prod and dev):** in the

@@ -301,7 +301,23 @@ entry says which it is.
   the recording's detail. **Privacy:** call recordings are PHI. They sit in
   that one account's mailbox; the file's own name (it holds the caller's
   phone number) is kept in the QA spreadsheet only, never in a message's
-  subject or in the audit log. **Not built yet:** nothing removes the audio —
+  subject or in the audit log. **Since part 2 (QA-R2, 2026-12-01) the audio is
+  removed on a schedule** by a nightly job that rides the existing 2 am purge
+  trigger — nothing to install: 30 days after a review is marked done, 90
+  days after a recording was added when no review was finished, and two days
+  for the pieces of an upload that was never finished. Change the windows
+  with Script Properties **`QA_AUDIO_KEEP_REVIEWED_DAYS`** and
+  **`QA_AUDIO_KEEP_UNREVIEWED_DAYS`** (whole days; `0` keeps the audio for
+  ever; unset uses 30 and 90). The review is never removed: the
+  `QaRecordings` row gains a trailing **`AudioRemovedMs`** column (the header
+  appears on its own), a recording nobody finished becomes "skipped" with the
+  reason "Audio removed — not reviewed in time", and Admin → System →
+  Automation Health lists the job as "QA stored-audio clean-up" (audit action
+  `QaAudioCleanup`, counts only). A night it could not remove everything it
+  says so on the health dot and takes it up the next night. **The agent
+  suggestion** reads the call report's `DQE Historical Data` tab (who took
+  calls on the call's day); when that tab cannot be read the panel says so and
+  suggests nobody. **Before part 2 the note here read:** nothing removes the audio —
   recordings stay in the mailbox until the second part (QA-R2) adds the
   clean-up; remove one by hand only by deleting its messages AND its
   `QaUploadParts` rows, or it will show as unreadable.

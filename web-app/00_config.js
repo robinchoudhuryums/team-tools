@@ -73,6 +73,14 @@ const CONFIG = {
   // QA_REVIEW_RETENTION_DAYS). The QaRecordings INDEX and the Drive audio
   // files are NEVER touched by this tier.
   QA_REVIEW_RETENTION_DAYS: 0,
+  // 26post QA-R2 (operator 2026-12-01): how long a DROPPED-IN recording's audio
+  // stays in the mailbox. A recording whose review is done keeps its audio this
+  // many days from the day it was marked done; one nobody finished, this many
+  // from the day it was added. The review itself — the row, the scorecard, the
+  // comments — is never removed by this. 0 = keep for ever. Script Properties
+  // QA_AUDIO_KEEP_REVIEWED_DAYS / QA_AUDIO_KEEP_UNREVIEWED_DAYS override.
+  QA_AUDIO_KEEP_REVIEWED_DAYS: 30,
+  QA_AUDIO_KEEP_UNREVIEWED_DAYS: 90,
 
   TIMEZONE:         'Asia/Kolkata',
   MANAGER_TIMEZONE: 'America/Chicago',
@@ -1161,6 +1169,7 @@ const AUTOMATION_AUDIT_ACTIONS = [
   'CallNotesReconcile', 'AdpExportAuto', 'FormDataPurge', 'CallNotesPurge',
   'CallNotesArchive', 'CallNotesArchivePurge', 'TimesheetArchive',
   'PtoAccrualCredit', 'QaReviewPurge', 'DiagnosticsPurge',
+  'QaAudioCleanup',
 ];
 const AUTOMATION_SYNCFAIL_WINDOW_DAYS = 30;
 // A1 (cycle 22) — the per-job RUN LEDGER. Liveness used to read only the last
@@ -1296,6 +1305,11 @@ const AUTOMATION_JOB_CHECKS = [
   { action: 'QaReviewPurge', label: 'QA review-record retention purge',
     cadence: 'daily', staleHours: 30,
     enabled: function () { return qaReviewRetentionDays_() > 0 && qaStoreConfigured_(); } },
+  // 26post QA-R2: the stored-audio clean-up writes its row every night the QA
+  // store is configured — a night with nothing to remove is still a run.
+  { action: 'QaAudioCleanup', label: 'QA stored-audio clean-up',
+    cadence: 'daily', staleHours: 30,
+    enabled: function () { return qaStoreConfigured_(); } },
   // G3 (cycle 25 E1): the digest delivery log always has a window, so this
   // purge runs (and writes its row) every night on every deployment.
   { action: 'DiagnosticsPurge', label: 'diagnostics retention purge (ViewUsage / ClientErrors / DigestDeliveries)',
@@ -1614,7 +1628,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 const TRIGGER_GROUPS = {
   runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
-  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'purgeArchivedCallNotes'],
+  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
   // (9am) reads that stamp, so an open punch reaches a manager by email the
   // same morning without this group sending mail of its own — the hour gap is
@@ -1640,6 +1654,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   sendCoachingRecapDigest:           'CoachingRecapDigest',
   purgeOldDiagnostics:               'DiagnosticsPurge',
   purgeOldQaReviews:                 'QaReviewPurge',
+  removeExpiredQaAudio:              'QaAudioCleanup',   // 26post QA-R2
   purgeExpiredFormData:              'FormDataPurge',
   purgeArchivedCallNotes:            'CallNotesArchivePurge',
   checkOpenPunches:                  'OpenPunchCheck',
@@ -3254,8 +3269,11 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // facing reads scope by id rather than by a free-text name that any two roster
 // rows could share. A legacy row (blank AgentId) still matches by name, but
 // ONLY when that name is unique on the roster. Header self-heals (PR 5).
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14 };
+// 26post QA-R2 (2026-12-01): the trailing AudioRemovedMs column — when the
+// nightly clean-up removed a dropped-in recording's audio from the mailbox
+// (0/blank = the audio is there). The row and its review stay. Self-heals.
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15 };
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip
@@ -3358,3 +3376,20 @@ const QA_UPLOAD_LABEL = 'QA-Recordings';
 const QA_UPLOAD_NAME_MAX = 240;
 // How long the extension → name index (from the CDR roster tab) is kept.
 const QA_UPLOAD_ROSTER_CACHE_SEC = 600;
+// ── 26post QA-R2 (operator 2026-12-01) ──────────────────────────────────────
+// An upload whose pieces never became a recording is ABANDONED once its newest
+// piece is this old; the nightly clean-up removes its pieces.
+const QA_UPLOAD_ABANDON_DAYS = 2;
+// One clean-up run removes at most this many mailbox messages, and stops
+// starting new recordings after this long — it shares its execution with the
+// other nightly purges. What is left is said, and the next run takes it.
+const QA_AUDIO_CLEAN_MAX_MSGS = 300;
+const QA_AUDIO_CLEAN_MAX_MS = 90000;
+// The skip reason a recording gets when its audio went unreviewed.
+const QA_AUDIO_EXPIRED_REASON = 'Audio removed — not reviewed in time';
+// Setting one agent on many recordings: at most this many in one call.
+const QA_BULK_AGENT_MAX = 200;
+// Who took calls on a day (the call report), kept this long for the queue's
+// "who took these calls" suggestion; asked for at most this many days.
+const QA_ATTRIB_CACHE_SEC = 600;
+const QA_ATTRIB_MAX_SPAN_DAYS = 120;

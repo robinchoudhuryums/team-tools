@@ -2518,5 +2518,22 @@ longer sent to reps.
      same files again carries on where it stopped. Reviewers open, play, score
      and comment on these recordings exactly as on Drive ones, and a shared
      review plays for its agent. The audio is kept in the deploying account's
-     mailbox under the label "QA-Recordings". Nothing removes it yet — that,
-     and a "Take next" button, are the second part.
+     mailbox under the label "QA-Recordings".
+
+     **26post QA-R2 (2026-12-01) — the second part.** *Who took these calls?*
+     When the extension in a file name has belonged to two people, the
+     recording is added with no agent and a panel above the queue lists such
+     recordings in groups; each group has a select of the people the roster
+     tab lists for the extension (anyone else on the roster under "Someone
+     else") and a Set agent button that sets the whole group. Where the call
+     report shows only one of them taking calls on the call's day, that
+     person is already chosen and the row says why. The same people appear as
+     buttons on an unattributed recording's detail. *Take next* gives a
+     reviewer one recording at a time: the one they already hold, else the
+     oldest call they may review. *Names:* a dropped-in recording is shown as
+     its call's date and time, the agent and extension, the other party's
+     number and the length; the file's own name is on hover and under the
+     detail's title. *Audio:* a nightly job removes a recording's audio 30
+     days after its review is marked done, or 90 days after it was added when
+     no review was finished; the review, scores and comments stay, the row
+     says "audio removed", and the detail says when.

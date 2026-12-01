@@ -7858,6 +7858,82 @@ pick them up without re-deriving the context.
   - **Not built yet (QA-R2):** nothing removes stored audio. Until the
     clean-up exists, recordings stay in the mailbox.
 
+- <a id="p26-qa-r2"></a>**26post QA-R2: an extension two people have held is chosen from, with the one who took calls that day offered; Take next; a recording's shown name; stored audio removed 30 days after a review is done and 90 days when it never is (operator 2026-12-01)**
+  Part 2 of the recordings work. The operator's trial of part 1 on production
+  added and played recordings, and attributed none: for a former employee and a
+  current one, the extension in the file name was listed for two people on the
+  roster tab. The operator's explanation: an extension is handed on when
+  someone leaves, and the tab keeps both. They asked for a choice between the
+  matching people, approved a pre-selected suggestion, and asked for the files
+  to be shown under cleaner names with the caller's number in them.
+
+  **The agent is chosen by a person, offered by the call report.** Nothing
+  picks between two people. The server names them, and the queue groups the
+  unattributed recordings so one choice sets many: one group per extension
+  and per suggested person. The suggestion is the one candidate the call
+  report's DQE tab shows taking calls on the call's own day; a day both took
+  calls, or neither, suggests nobody. It is pre-selected in the group's
+  select and marked on the detail's buttons, with its reason, and it is set
+  only when a person presses the button. Grouping by the suggested person
+  matters because an extension handed on in the middle of a batch has two
+  right answers: the days before the hand-over and the days after it come out
+  as two groups. The suggestion is refused outright when the call report
+  cannot be read whole (no tab, drifted columns, the aliases unreadable) —
+  half the data would favour whoever happened to be readable — and the panel
+  says so instead of showing an empty suggestion.
+
+  *Reading the name from the audio* was asked about and not done. The audio
+  is patient information: a speech service is outside the current agreement,
+  and a model run in the browser is a large download that is weakest on
+  names. The date-based suggestion gets most of the benefit with no audio
+  leaving anywhere.
+
+  **One agent on many recordings is one endpoint, not sixty calls.**
+  `qaSetRecordingsAgent` applies the two rules of the single write — a
+  reviewer's own call is not theirs to move, and a changed agent withdraws a
+  share — to each recording, counts what it could not set, and writes
+  neighbouring rows as one range. The first draft read and wrote row by row
+  under the lock; sixty recordings would have held it for about twenty
+  seconds, longer than a punch waits for it.
+
+  **Take next is "one at a time".** A reviewer's own open recording comes
+  back first; only when they hold none is the oldest call they may review
+  assigned to them. A recording with no agent is never handed out: without an
+  agent the app cannot know it is not the reviewer's own call. The answer
+  carries the recording in the queue's own shape, because the oldest call is
+  exactly the one the page's newest-200 list may not hold.
+
+  **The shown name is built, the file's name is kept.** The label is made on
+  the server from the file name's call time, the agent, the extension, the
+  other party's number and the length, by one function every list uses.
+  Renaming the stored name would have broken the duplicate check and a
+  resumed upload, which key on name and size; so `name` stays the file's and
+  `label` is what is drawn, with the file's name a hover away in the queue
+  and on a line under the detail's title. A name with no call time in it is
+  not relabelled. The number shown is the operator's decision; it stays out
+  of mailbox subjects and the audit log as before.
+
+  **Audio goes, reviews stay.** The nightly job removes the mailbox messages
+  of a dropped-in recording 30 days after its review was marked done, or 90
+  days after it was added when no review was finished, and the pieces of an
+  upload that never became a recording after two days. The windows are the
+  operator's; each is a CONFIG seed with a Script Property override, and 0 —
+  or a value that is not a number — keeps the audio, the direction a bad
+  setting must fail in. The recording's row, scorecards and comments are
+  never deleted: the row is stamped `AudioRemovedMs`, and a recording nobody
+  finished becomes "skipped" with a reason, so neither Take next nor the
+  sample hands out a recording with no audio. Messages are removed outside
+  the lock and the sheet is changed under it, a recording at a time, and a
+  recording is marked removed only when every one of its messages is gone —
+  one that failed is tried again the next night. The run stops itself on a
+  message budget and a clock and reports "partial" with what it left, since
+  it shares its execution with the other nightly purges and rides before the
+  cross-rep walk that must stay last.
+
+  **Not verified:** nothing of part 2 has run in a deployed project. The
+  DQE read, the mailbox removals and the real roster tab are exercised only
+  through stand-ins in the test harness.
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`

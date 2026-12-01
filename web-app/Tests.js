@@ -1871,6 +1871,7 @@ function _registerIntegrationB_() {
   _integrationTest('triggerGate_checkOpenPunches_nonManagerThrows', test_triggerGate_checkOpenPunches_nonManagerThrows);
   _integrationTest('triggerGate_runDailyChecks_nonManagerThrows', test_triggerGate_runDailyChecks_nonManagerThrows);
   _integrationTest('triggerGate_qaReviewPurge_nonManagerThrows',    test_triggerGate_qaReviewPurge_nonManagerThrows);
+  _integrationTest('triggerGate_qaAudioCleanup_nonManagerThrows',   test_triggerGate_qaAudioCleanup_nonManagerThrows);
   _integrationTest('triggerGate_coachingRecap_nonManagerThrows',    test_triggerGate_coachingRecap_nonManagerThrows);
   _integrationTest('triggerGate_diagnosticsPurge_nonManagerThrows', test_triggerGate_diagnosticsPurge_nonManagerThrows);
   _integrationTest('triggerGate_spanishAutoAssign_nonManagerThrows', test_triggerGate_spanishAutoAssign_nonManagerThrows);
@@ -5651,6 +5652,15 @@ function test_triggerGate_qaReviewPurge_nonManagerThrows() {
   }, 'manager access required');
 }
 
+// 26post QA-R2 — the stored-audio clean-up removes mailbox messages for good,
+// and is a trigger handler: the same gate, refused before anything is read.
+function test_triggerGate_qaAudioCleanup_nonManagerThrows() {
+  _assertSuiteCaller_();
+  _assertThrows(function () {
+    _asUser(_TEST_INDIA_EMAIL, function () { removeExpiredQaAudio(); });
+  }, 'manager access required');
+}
+
 // Design handoff PR 4 (K8) — the weekly agent recap is a trigger handler
 // reachable via google.script.run, so it carries the MANAGER_EMAILS gate.
 function test_triggerGate_coachingRecap_nonManagerThrows() {
@@ -7278,6 +7288,9 @@ function test_qa_gates_rejectNonMember() {
    // Phase 3 — share-to-agent + sampling stay in the canSeeQa_ tier.
    ['qaSetRecordingShared', function () { return qaSetRecordingShared('x', true); }],
    ['qaSampleRecordings', function () { return qaSampleRecordings(3); }],
+   // 26post QA-R2 — one agent on many recordings, and Take next.
+   ['qaSetRecordingsAgent', function () { return qaSetRecordingsAgent(['x'], 'A Name'); }],
+   ['qaTakeNext', function () { return qaTakeNext(); }],
    // PR 5 — the duration write-back rides the same tier.
    ['qaSetRecordingDuration', function () { return qaSetRecordingDuration('x', 60); }],
    // QA Log (2026-09-04) — the ledger read + the recording-less fallback.
