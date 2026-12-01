@@ -53604,8 +53604,14 @@ test('QA-R2 (driven): the clean-up acts only on pieces in ITS OWN mailbox — ru
   assert.deepStrictEqual([legacyOk.removeExpiredQaAudio().outcome.status, legacyOk.rec._rows[1][15]], ['ok', QA2_NOW], 'this mailbox has the label: they are its own');
   const legacyNo = qa1Ctx_({ noLabel: true });
   seed(legacyNo, undefined);
+  // (a second recording from before the column — one recording cannot tell "once a run" from "once a recording")
+  const second = qa2Id_(2);
+  legacyNo.rec._rows.push(qa2Rec_(second, { status: 'done', statusMs: QA2_NOW - 50 * QA2_DAY }));
+  legacyNo.mailbox.pc = { bytes: Buffer.from([1]) };
+  legacyNo.parts._rows.push([second, 0, 1, 'pc', 6, 'audio/mpeg', 1, 'n', 16, 'mgr@x.test']);
   const rl = legacyNo.removeExpiredQaAudio();
-  assert.deepStrictEqual([rl.outcome.status, legacyNo.rec._rows[1][15], Object.keys(legacyNo.mailbox).length], ['partial', 0, 2], 'no label here: not this mailbox\'s — left alone');
+  assert.deepStrictEqual([rl.outcome.status, legacyNo.rec._rows[1][15], legacyNo.rec._rows[2][15], Object.keys(legacyNo.mailbox).length], ['partial', 0, 0, 3], 'no label here: not this mailbox\'s — both left alone');
+  assert.ok(/2 recordings are not in the mailbox this job runs as/.test(rl.outcome.message), rl.outcome.message);
   assert.strictEqual(legacyNo.log.filter((l) => l === 'label?').length, 1, 'the label is asked once a run, not once a recording');
 });
 
