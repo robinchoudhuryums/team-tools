@@ -5515,6 +5515,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   backwards. A window that closes before its flush still leaves the stamp up
   to ten minutes old, so the chip says "about" and says why.
 
+**AMENDED (26post QA-R2, 2026-12-01): "not found" in the WRONG place is not "gone".** The nightly audio clean-up removes a recording's mailbox messages and treats a message that answers "not found" as already removed — correct for a message a person deleted by hand. But the job runs as the account that installed the triggers, and the messages are in the mailbox of the account the web app runs as. Where those differ, EVERY message is "not found", and the first draft would have stamped every expired recording as having lost its audio and deleted its piece rows, while the audio stayed in the other mailbox with nothing left pointing at it. Each piece row now records its mailbox, and `qaMailboxMismatch_` refuses a recording whose pieces are not all in the running account's (a legacy piece: only when this mailbox has the QA label). Found by reading the job against how triggers run — no test could have shown it, because the harness has one mailbox.
+
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
 - **Never cache a FAILURE as a value (Batch 2 of the 2026-09-17 /broad-scan,

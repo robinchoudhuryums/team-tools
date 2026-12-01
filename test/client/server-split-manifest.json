@@ -5128,6 +5128,23 @@
     "qaUploadNameParse_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post QA-R2: each stored piece records whose mailbox holds it; the clean-up leaves a recording that is in another account's mailbox",
+   "added": [
+    "qaMailboxMismatch_",
+    "qaMailboxOwner_"
+   ],
+   "removed": [],
+   "changed": [
+    "QAU",
+    "QA_UPLOAD_PARTS_HEADERS",
+    "QA_UPLOAD_PARTS_TEXT_IDX",
+    "qaUploadPart",
+    "removeExpiredQaAudio"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7685,7 +7702,7 @@
   "QAU": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "9d02f591b6a95748"
+   "sha": "d280e9441fd13a93"
   },
   "QA_ATTRIB_CACHE_SEC": {
    "file": "00_config.js",
@@ -7965,7 +7982,7 @@
   "QA_UPLOAD_PARTS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "4a10890d710ae27f"
+   "sha": "49aa1b549eb8ab77"
   },
   "QA_UPLOAD_PARTS_TAB": {
    "file": "00_config.js",
@@ -7975,7 +7992,7 @@
   "QA_UPLOAD_PARTS_TEXT_IDX": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "1357e4301db4bcc7"
+   "sha": "1d869e117b5df40f"
   },
   "QA_UPLOAD_ROSTER_CACHE_SEC": {
    "file": "00_config.js",
@@ -14637,6 +14654,16 @@
    "kind": "function",
    "sha": "46b789ff4711871e"
   },
+  "qaMailboxMismatch_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "b90dbad4cb829ef7"
+  },
+  "qaMailboxOwner_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "5b2dd6f164db32b1"
+  },
   "qaMsToYmd_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14955,7 +14982,7 @@
   "qaUploadPart": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "82b2db2eeae56ba3"
+   "sha": "9ea3367850be5ba2"
   },
   "qaUploadPartsOf_": {
    "file": "90_qa.js",
@@ -15135,7 +15162,7 @@
   "removeExpiredQaAudio": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "024efa8aa6effef8"
+   "sha": "80aec1a9384ba5fa"
   },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",

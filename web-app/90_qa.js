@@ -2430,6 +2430,29 @@ function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
   } catch (e) { console.warn('qaUploadStorePart_: could not label ' + id + ' — ' + (e && e.message)); }
   return id;
 }
+/** The account this execution's mailbox calls reach — the deployer in the web
+ *  app, the trigger's installer in a nightly job. Lower case; '' when it
+ *  cannot be told. */
+function qaMailboxOwner_() {
+  try { return String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase(); }
+  catch (e) { return ''; }
+}
+/** PURE (Node-pinned) — QA-R2: may THIS account remove a recording's pieces?
+ *  `boxes` are the Mailbox cells of its piece rows. A piece that names another
+ *  account is not here: asking this mailbox for it answers "not found", which
+ *  would read as "already removed" while the audio sat in the other one. A
+ *  piece stored before the column existed names nobody; it is this account's
+ *  only when this mailbox has the QA label at all. Returns '' or the reason. */
+function qaMailboxMismatch_(boxes, me, labelHere) {
+  const mine = String(me || '').trim().toLowerCase();
+  const named = [];
+  (boxes || []).forEach(function (b) { const x = String(b == null ? '' : b).trim().toLowerCase(); if (x && named.indexOf(x) < 0) named.push(x); });
+  if (!mine) return 'this run cannot tell which account it is';
+  const other = named.filter(function (x) { return x !== mine; });
+  if (other.length) return 'stored in the mailbox of ' + other.join(', ') + ', and this run is ' + mine;
+  if (!named.length && !labelHere) return 'stored before the mailbox was recorded, and ' + mine + ' has no ' + QA_UPLOAD_LABEL + ' label';
+  return '';
+}
 /** Remove one stored piece for good (not to Trash). True when it is gone. */
 function qaUploadDeleteMsg_(msgId) {
   try {
@@ -2517,7 +2540,7 @@ function qaUploadPart(meta, partIndex, b64) {
       if (held.have[idx]) twice = true;
       else {
         appendRowsTextSafe_(sheet, [[m.fileId, idx, range.chunks, msgId, range.end - range.start, mime, Date.now(), m.name, m.size,
-          String(emp.email || '').trim().toLowerCase()]], QA_UPLOAD_PARTS_TEXT_IDX);
+          String(emp.email || '').trim().toLowerCase(), qaMailboxOwner_()]], QA_UPLOAD_PARTS_TEXT_IDX);   // QA-R2: whose mailbox holds it
       }
     } finally { lock.releaseLock(); }
     if (twice) { qaUploadDeleteMsg_(msgId); return { success: true, already: true }; }
@@ -2997,8 +3020,10 @@ function qaAudioForget_(partSheet, fid, kind, nowMs) {
  *  are removed OUTSIDE the lock and the sheet changed under it, one recording
  *  at a time: a recording whose messages could not all be removed keeps its
  *  rows and is tried again the next night (a message already gone answers
- *  404, which counts as gone). The run stops itself on a message budget and
- *  a clock, and says what it left. Counts-only audit row on every run with a
+ *  404, which counts as gone). A recording whose pieces are in ANOTHER
+ *  account's mailbox — the triggers were installed by someone other than the
+ *  web app's deployer — is left exactly as it is, and said. The run stops
+ *  itself on a message budget and a clock, and says what it left. Counts-only audit row on every run with a
  *  QA store — the job's heartbeat. */
 function removeExpiredQaAudio() {
   assertManagerCaller_('removeExpiredQaAudio');
@@ -3012,17 +3037,20 @@ function removeExpiredQaAudio() {
     const ss = getQaSS_();
     const partSheet = ss.getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
     const recSheet = ss.getSheetByName(QA_RECORDINGS_TAB);
-    let recordings = 0, abandoned = 0, messages = 0, failed = 0, left = 0, unreadable = 0;
+    let recordings = 0, abandoned = 0, messages = 0, failed = 0, left = 0, unreadable = 0, elsewhere = 0, elsewhereWhy = '';
+    const me = qaMailboxOwner_();
+    let labelHere = null;   // asked once, and only for pieces stored before the Mailbox column
     if (partSheet && partSheet.getLastRow() >= 2) {
       const partRows = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
       const recRows = (recSheet && recSheet.getLastRow() >= 2)
         ? recSheet.getRange(2, 1, recSheet.getLastRow() - 1, QA_RECORDINGS_HEADERS.length).getValues() : [];
       const plan = qaAudioCleanupPlan_(recRows, partRows, started, keep, QA_UPLOAD_ABANDON_DAYS);
       unreadable = plan.unreadable;
-      const msgsOf = {};
+      const msgsOf = {}, boxesOf = {};
       partRows.forEach(function (r) {
         const id = String(r[QAU.FILE_ID] || '').trim(), msg = String(r[QAU.MSG_ID] || '').trim();
         if (id && msg) (msgsOf[id] || (msgsOf[id] = [])).push(msg);
+        if (id) (boxesOf[id] || (boxesOf[id] = [])).push(r[QAU.BOX]);
       });
       const work = plan.expire.map(function (e) { return { fid: e.fileId, kind: e.reviewed ? 'reviewed' : 'unreviewed' }; })
         .concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; }));
@@ -3030,6 +3058,13 @@ function removeExpiredQaAudio() {
       work.forEach(function (w) {
         const ids = msgsOf[w.fid] || [];
         if (ids.length > budget || Date.now() - started > QA_AUDIO_CLEAN_MAX_MS) { left++; return; }
+        // The pieces must be in THIS account's mailbox — else "not found" here
+        // would be taken for "removed", and the audio would stay where it is.
+        if (labelHere === null && (boxesOf[w.fid] || []).every(function (b) { return !String(b == null ? '' : b).trim(); })) {
+          try { labelHere = !!GmailApp.getUserLabelByName(QA_UPLOAD_LABEL); } catch (eL) { labelHere = false; }
+        }
+        const wrong = qaMailboxMismatch_(boxesOf[w.fid], me, labelHere);
+        if (wrong) { elsewhere++; elsewhereWhy = elsewhereWhy || wrong; return; }
         if (w.kind === 'abandoned') {
           // An upload picked up again since the tab was read is not abandoned:
           // its pieces are looked at once more, and so is the queue.
@@ -3051,10 +3086,12 @@ function removeExpiredQaAudio() {
     }
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'QaAudioCleanup', '', '', false, 0,
       'keepReviewedDays=' + keep.reviewed + '; keepUnreviewedDays=' + keep.unreviewed + '; recordings=' + recordings +
-      '; abandonedUploads=' + abandoned + '; messages=' + messages + '; failed=' + failed + '; left=' + left + (unreadable ? '; noDate=' + unreadable : ''));
+      '; abandonedUploads=' + abandoned + '; messages=' + messages + '; failed=' + failed + '; left=' + left + (unreadable ? '; noDate=' + unreadable : '') + (elsewhere ? '; otherMailbox=' + elsewhere : ''));
     Logger.log('removeExpiredQaAudio: removed the audio of ' + recordings + ' recording(s) and ' + abandoned + ' abandoned upload(s); ' + failed + ' failed, ' + left + ' left.');
-    if (failed || left) {
+    if (failed || left || elsewhere) {
       const bits = [];
+      if (elsewhere) bits.push(elsewhere + ' recording' + (elsewhere === 1 ? ' is' : 's are') + ' not in the mailbox this job runs as (' + elsewhereWhy +
+        ') \u2014 the account that deploys the web app must be the one that runs installAutomationTriggers');
       if (failed) bits.push(failed + ' recording' + (failed === 1 ? '' : 's') + ' could not be removed from the mailbox');
       if (left) bits.push(left + ' more ' + (left === 1 ? 'is' : 'are') + ' waiting for the next run');
       return { outcome: automationOutcome_('partial', 'Stored QA audio past its time is still in the mailbox: ' + bits.join('; ') + '. The next nightly run takes it up again.', bits) };

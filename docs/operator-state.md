@@ -314,7 +314,14 @@ entry says which it is.
   reason "Audio removed — not reviewed in time", and Admin → System →
   Automation Health lists the job as "QA stored-audio clean-up" (audit action
   `QaAudioCleanup`, counts only). A night it could not remove everything it
-  says so on the health dot and takes it up the next night. **The agent
+  says so on the health dot and takes it up the next night. **The triggers
+  must have been installed by the same account that deploys the web app:**
+  the audio is in the deployer's mailbox, and the job can only remove what is
+  in the mailbox of the account it runs as. If they differ, the job removes
+  nothing, the health dot says "not in the mailbox this job runs as" with
+  both addresses, and the fix is to run `installAutomationTriggers` signed in
+  as the deploying account. (The `QaUploadParts` tab gains a trailing
+  `Mailbox` column for this, on its own.) **The agent
   suggestion** reads the call report's `DQE Historical Data` tab (who took
   calls on the call's day); when that tab cannot be read the panel says so and
   suggests nobody. **Before part 2 the note here read:** nothing removes the audio —

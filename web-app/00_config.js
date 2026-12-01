@@ -3369,9 +3369,13 @@ const QA_AUDIO_MAX_BYTES = 41943040;  // 40 MB — over it, the client offers th
 // An uploaded recording's FileId is upl- + 32 hex — never a Drive id.
 const QA_UPLOAD_ID_PREFIX = 'upl-';
 const QA_UPLOAD_PARTS_TAB = 'QaUploadParts';
-const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By'];
-const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9 };
-const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY];
+// 26post QA-R2: the trailing Mailbox column — the account whose mailbox holds
+// the piece (the one the web app runs as). The nightly clean-up runs as the
+// account that installed the triggers; when that is someone else, the message
+// is not in ITS mailbox, and "not found" there must never read as "removed".
+const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By', 'Mailbox'];
+const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9, BOX: 10 };
+const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY, QAU.BOX];
 const QA_UPLOAD_LABEL = 'QA-Recordings';
 const QA_UPLOAD_NAME_MAX = 240;
 // How long the extension → name index (from the CDR roster tab) is kept.

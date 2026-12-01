@@ -52672,7 +52672,7 @@ const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWan
   'qaFindRecordingRow_', 'qaStatus_', 'qaPurgeMs_', 'qaPhoneFmt_', 'qaRecordingLabel_', 'qaNameList_', 'qaActiveByDay_', 'qaSuggestAgent_', 'qaAttributionGroups_',
   'qaNextPick_', 'qaNextNothing_', 'qaAudioKeepDays_', 'qaAudioCleanupPlan_', 'qaAudioForget_', 'qaAudioRemovedNote_', 'qaQueueItem_', 'qaIsManualId_',
   'qaSelfReviewRefusal_', 'qaIsOwnRecording_', 'qaAgentChangeUnshares_', 'qaSetRecordingsAgent', 'qaTakeNext', 'removeExpiredQaAudio', 'qaAgentEmpId_', 'qaMsToYmd_',
-  'qaActiveDaysFor_', 'qaAttributionFor_'];
+  'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_'];
 /** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
  *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
  *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
@@ -52721,7 +52721,9 @@ function qa1Ctx_(o) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ((o.props || {})[k] === undefined ? null : o.props[k]) }) },
     Logger: { log: () => {} },
     qaRosterIdIndex_: () => ({}), qaLabelFmt_: () => ((ms) => 'T' + ms),
-    validateCdrColumns_: () => (o.cdrWarn || ''), getCdrNameMap_: () => (o.aliases || {}), cdrNameMapDegraded_: () => !!o.aliasDown, cdrDigestHex_: (t) => 'h' + String(t).length,
+    validateCdrColumns_: () => (o.cdrWarn || ''), getCdrNameMap_: () => (o.aliases || {}), cdrNameMapDegraded_: () => !!o.aliasDown,
+    // a REAL digest: a stand-in that kept only the text's length made two different sets of people one key (a bite-check did not bite)
+    cdrDigestHex_: (t) => require('crypto').createHash('md5').update(String(t)).digest('hex'), cacheStore: cache,
     cdrDqeWindowSpan_: (sheet, lastRow) => (lastRow >= 2 ? { startRow: 2, numRows: lastRow - 1 } : null),
     qaStoreConfigured_: () => o.noStore !== true,
     getOrCreateQaRecordingsSheet_: () => rec, getOrCreateQaUploadPartsSheet_: () => parts,
@@ -52740,11 +52742,11 @@ function qa1Ctx_(o) {
         return { getLastRow: () => o.dqe.length + 1, getRange: () => ({ getValues: () => { log.push('read:DQE'); return o.dqe; } }) };
       }
       const g = o.roster || [['CSR', 'Sales', ''], ['Doe, Jane, 359', 'Al Vee, 412', ''], ['Bob Smith, 360, 361', '', '']];
-      return { getLastRow: () => g.length, getLastColumn: () => 5 + g[0].length, getRange: () => ({ getDisplayValues: () => g }) }; } }),
+      return { getLastRow: () => g.length, getLastColumn: () => 5 + g[0].length, getRange: () => ({ getDisplayValues: () => { log.push('read:roster'); return g; } }) }; } }),
     Utilities: { formatDate: (d, tz, f) => (f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : 'D' + d.toISOString().slice(0, 10)),
       base64Decode: (s) => Array.from(Buffer.from(s, 'base64'), (x) => (x > 127 ? x - 256 : x)), base64Encode: (b) => Buffer.from(Array.from(b, (x) => (x + 256) & 255)).toString('base64'),
       getUuid: () => '0123abcd-4567-89ef-0123-456789abcd' + String(10 + (seq++)).slice(-2) },
-    Session: { getEffectiveUser: () => ({ getEmail: () => 'owner@x.test' }) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => (o.runAs === undefined ? 'owner@x.test' : o.runAs) }) },
     ScriptApp: { getOAuthToken: () => 'tok' },
     UrlFetchApp: { fetch: (url, opt) => {
       if (opt.method === 'delete') { const id = decodeURIComponent(url.split('/').pop());
@@ -52755,7 +52757,7 @@ function qa1Ctx_(o) {
       const id = 'm' + (++seq); mailbox[id] = { raw, bytes: Buffer.from(m[1].split('\r\n').join(''), 'base64') };
       log.push('mail-store:' + id);
       return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id }) }; } },
-    GmailApp: { getUserLabelByName: () => ({}), createLabel: () => ({}),
+    GmailApp: { getUserLabelByName: () => { log.push('label?'); return o.noLabel ? null : {}; }, createLabel: () => ({}),
       getMessageById: (id) => { if (!mailbox[id]) throw new Error('Invalid argument: ' + id); return { getThread: () => ({ addLabel: () => log.push('label:' + id) }),
         getAttachments: () => [{ getBytes: () => Array.from(mailbox[id].bytes, (x) => (x > 127 ? x - 256 : x)) }] }; } },
   });
@@ -53243,8 +53245,13 @@ test('QA-R2 (driven): the call-report read behind the suggestion uses the span r
   const far = qa1Ctx_({ dqe }).qaActiveDaysFor_([call, call - 300 * QA2_DAY], ['Jane Doe']);
   assert.strictEqual(far.from, new Date(call - 120 * QA2_DAY).toISOString().slice(0, 10), 'calls older than QA_ATTRIB_MAX_SPAN_DAYS before the newest are not asked about — the read stays bounded');
   assert.deepStrictEqual(hJ(qa1Ctx_({ dqe }).qaActiveDaysFor_([], ['Jane Doe']).byDay), {}, 'no call times: nothing is read');
+  assert.deepStrictEqual(Object.keys(c.cacheStore).filter((k) => /^qa_active_v1_/.test(k)).length, 1, 'one kept answer for the one question — the people sorted into its key');
+  c.qaActiveDaysFor_([call, call - QA2_DAY], ['Jane Doe']);
+  assert.deepStrictEqual(Object.keys(c.cacheStore).filter((k) => /^qa_active_v1_/.test(k)).length, 2, 'a different set of people is a different question');
   const refuses = (o, re) => { const cx = qa1Ctx_(Object.assign({ dqe }, o)); assert.throws(() => cx.qaActiveDaysFor_([call], ['Jane Doe']), re);
-    assert.strictEqual(Object.keys(cx.CacheService.getScriptCache()).length >= 0 && cx.CacheService.getScriptCache().get('qa_active_v1_2026-11-25_2026-11-25_h8'), null, 'a failed read is not kept (g129)'); };
+    assert.deepStrictEqual(Object.keys(cx.cacheStore).filter((k) => /^qa_active_v1_/.test(k)), [], 'a failed read is not kept (g129)'); };
+  const kept = qa1Ctx_({ dqe }); kept.qaActiveDaysFor_([call], ['Jane Doe']);
+  assert.strictEqual(Object.keys(kept.cacheStore).filter((k) => /^qa_active_v1_/.test(k)).length, 1, '(and the same call, when it works, IS kept — so the check above can fail)');
   refuses({ dqe: null }, /no DQE Historical Data tab/);
   refuses({ cdrWarn: 'col 3: expected "Agent"' }, /columns are not where they should be/);
   refuses({ aliasDown: true }, /name aliases could not be read/);
@@ -53299,6 +53306,7 @@ test('QA-R2 (driven): the queue\'s attribution block marks each item, caps a gro
   const quiet = qa1Ctx_({ roster, activeStub: () => { throw new Error('must not be asked'); } });
   assert.deepStrictEqual(hJ(quiet.qaAttributionFor_([mk(4, '359', call, { agent: 'Jane Doe' })], [])), { groups: [], note: '' });
   assert.ok(!quiet.log.some((l) => /^read:/.test(l)), 'no roster tab read when every recording has its agent');
+  assert.ok(c.log.indexOf('read:roster') >= 0, '(the roster read IS logged when it happens — a bite-check showed the line above could not fail before it was)');
   // The call report cannot be read: the groups are there, nobody is suggested, and it is said.
   const down = qa1Ctx_({ roster, activeStub: () => { throw new Error('the call report has no DQE Historical Data tab'); } });
   const ad = hJ(down.qaAttributionFor_([mk(1, '359', call), mk(3, '412', call)], ['Jane Doe', 'Al Vee']));
@@ -53557,6 +53565,48 @@ test('QA-R2 (driven): a message the mailbox will not remove leaves its recording
   again.qaUploadPartsOf_ = (sheet, fid) => { if (fid === up && !again.parts._rows.some((r) => r[3] === 'new-piece')) qa2Piece_(again, up, 1, 2, QA2_NOW - 1000, 'new-piece'); return realParts(sheet, fid); };
   again.removeExpiredQaAudio();
   assert.deepStrictEqual(Object.keys(again.mailbox).sort(), ['new-piece', 'old-piece'], 'a piece arrived since the plan was made: the upload is being finished, and nothing of it is removed');
+});
+
+test('QA-R2 (driven): the clean-up acts only on pieces in ITS OWN mailbox — run as another account, "not found" is never taken for "removed": the recording is left whole and it is said', () => {
+  const c0 = qa1Ctx_();
+  const M = (boxes, me, label) => c0.qaMailboxMismatch_(boxes, me, label);
+  assert.deepStrictEqual([M(['Owner@X.test', ' owner@x.test '], 'owner@x.test', false), M(['', undefined], 'owner@x.test', true), M([], 'owner@x.test', true)], ['', '', ''],
+    'every piece names this account (in any case); or none names anyone and this mailbox has the QA label');
+  assert.strictEqual(M(['deployer@x.test', 'owner@x.test'], 'owner@x.test', true), 'stored in the mailbox of deployer@x.test, and this run is owner@x.test', 'ONE piece elsewhere is enough');
+  assert.strictEqual(M(['', ''], 'owner@x.test', false), 'stored before the mailbox was recorded, and owner@x.test has no QA-Recordings label', 'a piece from before the column: this account\'s only if it holds the label at all');
+  assert.strictEqual(M(['owner@x.test'], '', true), 'this run cannot tell which account it is');
+  // A stored piece records whose mailbox it went into.
+  const up = qa1Ctx_({ runAs: ' Owner@X.test ' });
+  qa1Upload_(up, QA1_NAME, QA1_MP3);
+  assert.deepStrictEqual(up.parts._rows.slice(1).map((r) => r[10]), ['owner@x.test', 'owner@x.test', 'owner@x.test'], 'the account the web app runs as — trimmed, lower case');
+  assert.strictEqual(vm.runInContext('QA_UPLOAD_PARTS_HEADERS', up)[10], 'Mailbox');
+  // The triggers were installed by someone else: the job's mailbox does not hold these pieces.
+  const done = qa2Id_(1);
+  const seed = (c, box) => { c.rec._rows.push(qa2Rec_(done, { status: 'done', statusMs: QA2_NOW - 40 * QA2_DAY }));
+    ['pa', 'pb'].forEach((m, i) => { c.mailbox[m] = { bytes: Buffer.from([1]) }; c.parts._rows.push([done, i, 2, m, 6, 'audio/mpeg', 1, 'n', 16, 'mgr@x.test'].concat(box === undefined ? [] : [box])); }); };
+  const other = qa1Ctx_({ runAs: 'installer@x.test' });
+  seed(other, 'owner@x.test');
+  const res = other.removeExpiredQaAudio();
+  assert.deepStrictEqual([other.log.filter((l) => /^mail-|^write:|^delete:/.test(l)), other.rec._rows[1][15], other.parts._rows.length], [[], 0, 3],
+    'no mailbox call, no row removed, the recording NOT marked as having lost its audio');
+  assert.strictEqual(res.outcome.status, 'partial');
+  assert.ok(/1 recording is not in the mailbox this job runs as \(stored in the mailbox of owner@x\.test, and this run is installer@x\.test\)/.test(res.outcome.message) &&
+    /the account that deploys the web app must be the one that runs installAutomationTriggers/.test(res.outcome.message), res.outcome.message);
+  assert.ok(other.log.some((l) => /^audit:QaAudioCleanup:.*recordings=0; .*otherMailbox=1$/.test(l)));
+  assert.ok(other.log.indexOf('label?') < 0, 'pieces that name their mailbox do not need the label asked');
+  // The same account: removed as before.
+  const same = qa1Ctx_();
+  seed(same, 'owner@x.test');
+  assert.deepStrictEqual([same.removeExpiredQaAudio().outcome.status, same.rec._rows[1][15], Object.keys(same.mailbox)], ['ok', QA2_NOW, []]);
+  // Pieces from before the column (part 1's): the label decides.
+  const legacyOk = qa1Ctx_();
+  seed(legacyOk, undefined);
+  assert.deepStrictEqual([legacyOk.removeExpiredQaAudio().outcome.status, legacyOk.rec._rows[1][15]], ['ok', QA2_NOW], 'this mailbox has the label: they are its own');
+  const legacyNo = qa1Ctx_({ noLabel: true });
+  seed(legacyNo, undefined);
+  const rl = legacyNo.removeExpiredQaAudio();
+  assert.deepStrictEqual([rl.outcome.status, legacyNo.rec._rows[1][15], Object.keys(legacyNo.mailbox).length], ['partial', 0, 2], 'no label here: not this mailbox\'s — left alone');
+  assert.strictEqual(legacyNo.log.filter((l) => l === 'label?').length, 1, 'the label is asked once a run, not once a recording');
 });
 
 test('QA-R2: the clean-up is registered everywhere a job must be — its dispatcher, its outcome key, the audit actions, the liveness table and the Automation Health caption — and rides before the cross-rep walk', () => {

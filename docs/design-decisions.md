@@ -7930,9 +7930,25 @@ pick them up without re-deriving the context.
   it shares its execution with the other nightly purges and rides before the
   cross-rep walk that must stay last.
 
+  **The clean-up acts only in its own mailbox.** The web app runs as the
+  account that deployed it, so that account's mailbox holds the pieces. The
+  nightly job runs as the account that installed the triggers. Where those
+  are two accounts, the job's mailbox has none of the messages, every removal
+  answers "not found", and "not found" is what a message already removed
+  answers too — the first draft would have marked every expired recording as
+  having lost its audio while the audio sat untouched in the other mailbox.
+  Found by reading the job against how triggers run, not by a test. Each
+  piece row now records the mailbox it went into, and the job leaves a
+  recording alone unless every one of its pieces names the account it is
+  running as (a piece stored before the column exists counts only when this
+  mailbox holds the QA label at all). A recording it will not touch makes the
+  run "partial", with both accounts named and the fix: the account that
+  deploys the web app must be the one that runs `installAutomationTriggers`.
+
   **Not verified:** nothing of part 2 has run in a deployed project. The
   DQE read, the mailbox removals and the real roster tab are exercised only
-  through stand-ins in the test harness.
+  through stand-ins in the test harness. Whether production's triggers were
+  installed by the deploying account is not known here.
 
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has

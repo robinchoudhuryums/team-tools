@@ -24,8 +24,14 @@ is already installed, so no trigger is added and none needs re-installing.
   review was finished. To change one, set Script Property
   `QA_AUDIO_KEEP_REVIEWED_DAYS` or `QA_AUDIO_KEEP_UNREVIEWED_DAYS`; `0` keeps.
 - **New in the QA spreadsheet:** the `QaRecordings` tab gains a trailing
-  `AudioRemovedMs` column on its own. No new tab, no new Script Property that
-  must be set.
+  `AudioRemovedMs` column and the `QaUploadParts` tab a trailing `Mailbox`
+  column, each on its own. No new tab, no new Script Property that must be
+  set.
+- **One thing to check once:** the automation triggers must have been
+  installed by the account that deploys the web app (the audio is in that
+  account's mailbox). If the clean-up ever says recordings are "not in the
+  mailbox this job runs as", run `installAutomationTriggers` signed in as the
+  deploying account.
 - **Automation Health** gains a row, "QA stored-audio clean-up"; it writes a
   row every night the QA store is set up, so it shows as never run only until
   the first night after the deploy.
