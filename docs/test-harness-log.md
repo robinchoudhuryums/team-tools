@@ -4721,7 +4721,7 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **A defect a pin found before any file showed it.** The pin for "a file
   name with no number in it" failed on first run: the phone system's own
   13-digit stamp sits where the number would be, and was shown as one.
-- **Bite-checks: 172 mutations (132 pure, 40 DOM).** 168 bit on their first
+- **Bite-checks: 169 mutations (129 pure, 40 DOM).** 166 bit on their first
   run. **Three did not, and each was the test's fault:** (1) the sandbox's
   digest kept only a text's length, so two different sets of people made one
   cache key; it is a real digest now. The same pin's "a failed read is not
@@ -4731,8 +4731,8 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   logs it, and the pin checks the log line exists when the read happens.
   (3) "the label is asked once a run" had one recording, which cannot tell
   once a run from once a recording; it has two. All three bit after the fix.
-  One mutation was a mistake of mine (an equivalent change) and was dropped
-  before the run.
+  Three more were planned and not run: each was an equivalent change (the
+  code does the same thing by another route), so no pin could tell.
 - **A defect no test could find.** The clean-up runs as the account that
   installed the triggers; the audio is in the mailbox of the account the web
   app runs as. The harness has one mailbox, so every test passed while the
@@ -4740,7 +4740,7 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   reading the job against how triggers run; fixed, and pinned with a stub
   that runs as another account.
 - **Slow.** A pure bite-check runs the whole pure harness — about a minute
-  alone, two under five in parallel. 132 took most of an hour. The DOM
+  alone, two under five in parallel. 129 took most of an hour. The DOM
   harness has a named subset for this (`bite.sh --dom --only`); the pure one
   does not.
 - **Seen in a browser:** the Recordings section with the chooser, and the
