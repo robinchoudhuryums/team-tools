@@ -10177,6 +10177,13 @@ test('R3 DOM: Team Notes lands on All — every rep\'s notes for the day, each n
   h.run.flushSuccess({ date: '2026-11-29', notes: [n('E2', 'Ben', 'cur')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
   assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.noteId), ['cur']);
   assert.ok(/1 note from 1 rep/.test(h.$('#cn-mgr-all-stack').textContent));
+  // A second load of the same day (Refresh, or leaving and coming back) drops the first answer.
+  h.window.cnMgrLoadAllNotes_();
+  h.window.cnMgrLoadAllNotes_();
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E1', 'Ana', 'first')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.strictEqual(h.$$('#cn-mgr-all-stack .cn-card').length, 0, 'the earlier load\'s answer is dropped');
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E1', 'Ana', 'second')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.noteId), ['second']);
   // ... and for a sub-tab the manager has left (M-8).
   h.window.cnMgrLoadAllView_();
   h.window.cnMgrLoadSearchView_();
