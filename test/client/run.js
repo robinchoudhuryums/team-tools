@@ -54294,6 +54294,9 @@ test('R2b: the note as a message — To the assignee only, Reply-To the requeste
   const parts = raw.split('--B');
   assert.ok(/text\/plain/.test(parts[1]) && Buffer.from(parts[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8') === 'hola ñ', 'the text part, UTF-8');
   assert.ok(/text\/html/.test(parts[2]) && /--B--/.test(raw), 'the HTML part, and the closing boundary');
+  // An address read off the request's own headers (its Reply-To / From) is the requester's text: a line break in it is not a new header.
+  const inj = c.spanishThreadNoticeRaw_({ from: 'o@x', to: 'a@x', replyTo: ['rep@ext.com\r\nBcc: evil@x.com'], subject: 'hola', b64, text: '', html: '' });
+  assert.ok(!/^Bcc:/m.test(inj.split('\r\n\r\n')[0]) && /^Reply-To: rep@ext\.com Bcc: evil@x\.com$/m.test(inj), 'a line break inside a Reply-To address stays inside that one header');
   const already = c.spanishThreadNoticeRaw_({ from: 'o@x', to: 'a@x', subject: 'RE: hola', b64, text: '', html: '' });
   assert.ok(/^Subject: RE: hola$/m.test(already) && !/Reply-To|Bcc|In-Reply-To/.test(already), 'a subject already "Re:" is kept; nothing empty is written');
 });
