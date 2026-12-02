@@ -1871,6 +1871,15 @@ const SPANISH_PENDING_IDS_TTL = 900;   // 15 min — a reply-resolved request le
 // requests one Resolve-selected call may act on. A bigger selection is refused
 // whole (never a silent prefix); every thread is a Gmail read before the lock.
 const SPANISH_BULK_RESOLVE_MAX = 50;
+// 26post R2 (operator 2026-12-01): an assignment email now carries each
+// request's details — who it is from, when it came, its subject, the start of
+// its text and its Gmail link (the 22post C-8 email carried a count only). One
+// email per assignee per action, however many requests it hands over; it lists
+// at most this many and says how many more are in the Spanish Inbox. A request
+// is described only to an address inside the org's domains — anyone else is
+// sent the count, as before. Bulk assign shares the bulk resolve's cap.
+const SPANISH_ASSIGN_DETAIL_MAX = 10;
+const SPANISH_ASSIGN_SNIPPET_CHARS = 240;
 // SP1 (operator 2026-11-09) — resolving a Spanish request names its OUTCOME
 // (one of these, PHI-free, kept in the SpanishManualResolved tab's trailing
 // Outcome column) and may carry a short note; the app then replies on the

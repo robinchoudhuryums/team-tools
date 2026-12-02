@@ -5160,6 +5160,15 @@ pick them up without re-deriving the context.
   roster department (`spanishSenderDeptIndexFrom_`, never by domain), "Other"
   otherwise, and a failed read is said beside the count rather than shown as
   Other.
+  **REVERSED IN PART (26post R2, operator 2026-12-01 — "when assigning a task
+  to an agent, the email notification should include the task's details as
+  well"):** the email now lists each request it hands over — from, when,
+  subject, the start of the text, the Gmail link — at most
+  `SPANISH_ASSIGN_DETAIL_MAX`, then how many more. The rest of this decision
+  stands: one email per assignee per action (a bulk assign is one action),
+  never to the actor, after the lock, a subject that is a count, PHI-free
+  audit rows. A request is described only to an address inside the org's
+  domains; anyone else is sent the count, as before (g36).
 - <a id="app-activity-counts-as-in-outside-the-philippines-team"></a>**App activity counts as IN outside the Philippines team, and it rides `status` (22post C-3, operator 2026-09-27).** The operator's rule: a rep active in the app with no clock-in is IN,
   except the Philippines team, who get the amber "active · not clocked in".
   One pure function decides it for both views (`presenceDisplay_(status,
@@ -7992,6 +8001,40 @@ pick them up without re-deriving the context.
   The operator confirmed afterwards (2026-12-02, FO-26-33) that break
   reminders stay for the India team, and that the manager surfaces — the
   open-punch scan, the pay-period close card, Team Punches — need no change.
+
+- <a id="p26-r2"></a>**26post R2: the Spanish Inbox — resolve for a member, assignment mail with the request, bulk assign, each member's reply time, the Dashboard share (operator 2026-12-01).**
+  Six asks from the operator's testing, built as one batch.
+  - **A manager can mark a request resolved FOR a teammate** — a request a
+    member handled by phone, for instance. "Resolved by" in the resolve dialog
+    (a manager's only; Me by default) credits the member: the resolve tab's
+    ResolvedBy is theirs, so the share chart, the stats and the reply on the
+    thread name them, and a new trailing **EnteredBy** column records the
+    manager. The server refuses a non-manager and anyone not configured as a
+    member (`spanishResolveActor_`) rather than guessing.
+  - **The expand control says what it does** — "Show the full request" /
+    "Collapse the request", chevron and words, on its own line under the
+    request — and Open in Gmail stays in the actions row. The operator offered
+    moving Open in Gmail into the expanded view instead; separating the two
+    keeps Open in Gmail one press away on a card with nothing more to show.
+  - **The assignment email carries each request** (reversing part of 22post
+    C-8 — see that entry). To an org address only.
+  - **Bulk assign** — the selection bar gains "Assign selected to…" for a
+    manager and "Claim selected" for a member: ONE call
+    (`assignSpanishThreads`), the single claim's rules per request, and ONE
+    email to the assignee for the lot.
+  - **Each member's median reply time** rides the resolution-share chart:
+    business hours from the request to the member's own reply, the team
+    figure's basis, from the same resolved rows the chart counts — so a manual
+    resolve is counted and never timed (INV-187). A manager sees every row's;
+    anyone else sees their own. The resolved rows behind it already reach
+    every member's page, as they did before; this decides what is drawn, and
+    is not a gate (FO-26-37 asks whether it should be one).
+  - **The Dashboard Spanish card states the caller's share** of the week's
+    resolved requests against an even split, by the chart's rules
+    (`spanishMyShare_`), from per-member counts the stats now carry
+    (`byResolver`, cache key v6). Facts, no tone — a member may be part-time.
+    "Share of what" was read as resolved requests, the quantity the chart has
+    always split.
 
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has

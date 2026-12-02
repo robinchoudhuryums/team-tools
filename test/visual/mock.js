@@ -1796,6 +1796,23 @@ function runRecAgo(msAgo, notes) {
       const vm = picked.filter(function (p) { return p.kind === 'voicemail'; }).length;
       return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length - vm, voicemail: vm, outside: 0, failed: [], off: false } };
     },
+    // 26post R2 — Assign / Claim selected. Shape mirrors assignSpanishThreads'
+    // ({success, assigned: [{threadId, claim}], already, failed, notified}) AND
+    // its write: each request takes the claim in the pending fixture.
+    assignSpanishThreads: function (ids, assignee) {
+      const pd = FIXTURES.getSpanishInboxPending;
+      const by = String(assignee || '').toLowerCase() || 'avery@umsupply.com';
+      const want = {};
+      (ids || []).forEach(function (t) { want[t] = true; });
+      const now = Date.now();
+      const assigned = [];
+      (pd.pending || []).forEach(function (p) {
+        if (!want[p.threadId]) return;
+        p.claim = { by: by, assignedBy: by === 'avery@umsupply.com' ? '' : 'avery@umsupply.com', atMs: now };
+        assigned.push({ threadId: p.threadId, claim: p.claim });
+      });
+      return { success: true, assigned: assigned, already: [], failed: [], notified: by === 'avery@umsupply.com' ? 0 : 1 };
+    },
     getSpanishInboxResolved: { resolved: [
       { threadId: 't3', requester: 'jrivera@umsupply.com', senderDept: 'Billing', receivedMs: Date.now() - 2 * 86400000, resolver: 'avery@umsupply.com', manual: false, resolveMinutes: 45, resolveWallMinutes: 1180, resolvedAtMs: Date.now() - 7200000, subject: 'Pregunta sobre facturación', permalink: 'https://mail.google.com/mail/u/0/#inbox/t3' },
       // Note #3 (2026-09-10): a MANUAL mark-resolve carries null minutes — the
@@ -1819,6 +1836,10 @@ function runRecAgo(msAgo, notes) {
       avgBusinessMinutes: 52, medianBusinessMinutes: 31, businessCount: 11, manualCount: 1,
       businessHours: { startMin: 480, endMin: 1020, weekdaysOnly: true },
       membersConfigured: 3, threadsScanned: 15, truncated: false,
+      // 26post R2 — resolved per member over the window (12 in all, so the
+      // Dashboard card's "your share" line has a share to state), the members
+      // (one resolved nothing — a zero) and the caller.
+      byResolver: { 'avery@umsupply.com': 3, 'sam@umsupply.com': 9 }, members: ['avery@umsupply.com', 'sam@umsupply.com', 'ines@umsupply.com'], self: 'avery@umsupply.com',
       vmOn: true, vmCounted: 2, vmSuppressed: 2, vmUnparsed: 0, vmMinSeconds: 5 },
     getPatientTimeline: { events: [], partial: false, failedSources: [], truncatedSources: [] },
     cnPing: { ok: true },

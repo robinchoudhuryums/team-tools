@@ -1293,6 +1293,15 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   reply carries no free text (the label, who and when), so it is unchanged.
   Verify: the F12 pin + the F11 + F12 DOM drive.
 
+  **AMENDED (26post R2, operator 2026-12-01).** The Spanish assignment email
+  was a count by design (22post C-8): no subject, sender or body could reach
+  it. The operator reversed that — an assignee should see what they were
+  handed — so it now lists each request (who it is from, when, its subject,
+  the start of its text, its Gmail link). The request may name a patient, so
+  the same line F12 drew for the reply-all is drawn here: the details go only
+  to an address inside `CONFIG.ORG_EMAIL_DOMAINS` (`isOrgEmail_`), and anyone
+  else is sent the count. The subject stays a count and the audit rows stay
+  ids and counts. Pinned by the R2 notify drive.
 <a id="g37-buildcallnoteemailhtml-must-esc-every-user-supplied-field"></a>
 
 - **`buildCallNoteEmailHtml_` must `esc_` every user-supplied field.**

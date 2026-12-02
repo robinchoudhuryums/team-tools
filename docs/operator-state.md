@@ -3021,6 +3021,21 @@ entry says which it is.
   only to members clocked in and not on lunch, read from today's Timesheet in
   each member's own timezone — a member who works without clocking in gets
   none, and with nobody clocked in nothing is assigned.
+<a id="operator-spanish-inbox-r2-26post"></a>
+- **The Spanish Inbox after 26post R2 (operator 2026-12-01) — the resolve
+  tab's `EnteredBy` column; assignment mail with the request; bulk assign.**
+  **Nothing to set.**
+  - The `SpanishManualResolved` tab (ADP spreadsheet) gains a trailing
+    **EnteredBy** column on its next write: the manager who marked a request
+    resolved FOR the member in ResolvedBy; blank when they did it themselves.
+    Still PHI-free (addresses and times only).
+  - Assignment emails now describe each request (from, when, subject, the
+    start of the text, the Gmail link) — only to an address inside
+    `CONFIG.ORG_EMAIL_DOMAINS`; a member configured with an outside address
+    is sent the count. If `MAIL_BCC_ALL` is set, its copy now carries the
+    request details too.
+  - The stats' cache key moved to `spanish_inbox_v6`; the first load after
+    the deploy reads Gmail once.
 <a id="operator-pt1a-payor-source-import"></a>
 - **The payor upload takes the source export, and the standing note (PT1a,
   operator 2026-11-09) — `INS_PAYOR_NOTE`.** **Nothing to set up.** To refresh

@@ -384,14 +384,18 @@ function getSpanishInboxStats(days) {
     // Cache key is scoped by address + member set (not just `days`) so an operator
     // editing SPANISH_INBOX_ADDRESS / SPANISH_INBOX_MEMBERS isn't served a stale
     // aggregate computed under the old config for the TTL.
-    const ckey = 'spanish_inbox_v5:' + d + ':' + spanishCacheHash_(addr, members,
-      { sender: getSpanishVmSender_(), filter: getSpanishVmFilter_(), minSec: getSpanishVmMinSeconds_() });   // v2: manual resolves left the duration series (2026-09-10); v3: voicemails joined the counts (F-34, cycle 20); v4: an email thread counts each request episode (SP-2, cycle 23); v5: every manual resolve closes its own request (F13, cycle 25) — INV-85, a cached older aggregate must not keep serving the old numbers for the TTL
+    const ckey = 'spanish_inbox_v6:' + d + ':' + spanishCacheHash_(addr, members,
+      { sender: getSpanishVmSender_(), filter: getSpanishVmFilter_(), minSec: getSpanishVmMinSeconds_() });   // v2: manual resolves left the duration series (2026-09-10); v3: voicemails joined the counts (F-34, cycle 20); v4: an email thread counts each request episode (SP-2, cycle 23); v5: every manual resolve closes its own request (F13, cycle 25); v6: the per-member resolved counts (26post R2) — INV-85, a cached older aggregate must not keep serving the old numbers for the TTL
+    // 26post R2: `self` rides beside the cached aggregate, never inside it —
+    // the entry is shared by every caller.
+    const me = String(emp.email || '').trim().toLowerCase();
     const hit = cache.get(ckey);
-    if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+    if (hit) { try { const hr = JSON.parse(hit); hr.self = me; return hr; } catch (e) {} }
 
     const threads = GmailApp.search(spanishSearchQuery_(addr, d), 0, SPANISH_THREAD_SCAN_MAX);
     const manual = spanishManualResolvedMap_();
     const durations = [], bizDurations = [], pending = [];
+    const byResolver = {};   // 26post R2 — {member: resolved}, the share chart's count rule (spanishResolverCount_)
     let resolvedCount = 0, manualCount = 0;
     const nowMs = Date.now();
     threads.forEach(function (th) {
@@ -403,6 +407,7 @@ function getSpanishInboxStats(days) {
       spanishEpisodes_(spanishThreadRoles_(msgs, 'email', members, haveMembers), manual[th.getId()]).episodes.forEach(function (ep) {
         if (ep.resolveMs != null) {
           resolvedCount++;
+          spanishResolverCount_(byResolver, ep.resolverFrom);   // 26post R2 — a manual resolve counts, as on the chart
           // Operator 2026-09-10: a MANUAL mark-resolved counts as resolved but
           // NEVER as a response time — the stamp is when someone pressed the
           // button, not when the requester was answered. Counted separately so
@@ -439,6 +444,7 @@ function getSpanishInboxStats(days) {
         return;
       }
       resolvedCount++;
+      spanishResolverCount_(byResolver, r.resolverFrom);   // 26post R2
       if (r.wasManual) { manualCount++; return; }
       durations.push(Math.max(0, Math.round((r.resolveMs - r.reqMs) / 60000)));
       const vmBizMin = businessMinutesBetween_(r.reqMs, r.resolveMs);
@@ -473,6 +479,12 @@ function getSpanishInboxStats(days) {
       // entry for no reader. `pending` (the COUNT) is unaffected and remains
       // authoritative.
       membersConfigured: Object.keys(members).length,
+      // 26post R2 (operator 2026-12-01): resolved requests per member over the
+      // window — the Dashboard card's "your share" against an even split. The
+      // same count the Spanish tab's share chart takes from the resolved list
+      // (one row per resolved request, a manual resolve included); the members
+      // are shipped so a member with none is a zero, as on the chart.
+      byResolver: byResolver, members: Object.keys(members),
       threadsScanned: threads.length,
       truncated: threads.length >= SPANISH_THREAD_SCAN_MAX || vmFold.truncated,
       // F-34 — the voicemail half of these figures, stated rather than folded
@@ -485,8 +497,16 @@ function getSpanishInboxStats(days) {
       vmMinSeconds: vmFold.minSeconds,
     };
     cache.put(ckey, JSON.stringify(result), 300);
+    result.self = me;
     return result;
   } catch (err) { return { error: 'Spanish inbox read failed: ' + err.message }; }
+}
+/** PURE (Node-pinned) — 26post R2: count one resolved request for its
+ *  resolver. The share chart's rule (spanishResolverShares_): lowercased, and
+ *  no resolver is "(unattributed)", never dropped. */
+function spanishResolverCount_(map, resolver) {
+  const k = String(resolver || '').trim().toLowerCase() || '(unattributed)';
+  map[k] = (map[k] || 0) + 1;
 }
 /** ONE voicemail fold — the 8x8 A_Q_Spanish notifications, folded the same way
  *  for the LIST and for the STATS card (F-34, cycle 20).
@@ -873,12 +893,15 @@ function getOrCreateSpanishResolvedSheet_() {
   let sh = ss.getSheetByName(SPANISH_RESOLVED_TAB);
   if (!sh) {
     sh = ss.insertSheet(SPANISH_RESOLVED_TAB);
-    sh.appendRow(sheetSafeRow_([`Timestamp (${tzAbbr_(CONFIG.TIMEZONE)})`, 'ThreadId', 'ResolvedBy', 'ResolvedAtMs', 'Outcome']));
+    sh.appendRow(sheetSafeRow_([`Timestamp (${tzAbbr_(CONFIG.TIMEZONE)})`, 'ThreadId', 'ResolvedBy', 'ResolvedAtMs', 'Outcome', 'EnteredBy']));
     sh.setFrozenRows(1);
-  } else if (sh.getLastColumn() < 5) {
-    // SP1: the trailing Outcome column — the header self-heals once; older
-    // rows read it blank ("not recorded"). The readers take four columns.
-    sh.getRange(1, 5).setValue(sheetSafe_('Outcome'));
+  } else if (sh.getLastColumn() < 6) {
+    // SP1: the trailing Outcome column; 26post R2: EnteredBy — the manager who
+    // marked it resolved FOR the member in ResolvedBy (blank: they did it
+    // themselves). The header self-heals once; older rows read both blank.
+    // The readers take four columns — the credit is ResolvedBy's.
+    if (sh.getLastColumn() < 5) sh.getRange(1, 5).setValue(sheetSafe_('Outcome'));
+    sh.getRange(1, 6).setValue(sheetSafe_('EnteredBy'));
   }
   return sh;
 }
@@ -1021,6 +1044,35 @@ function spanishSelfAddrs_() {
   try { const a = String(repSenderFrom_() || '').trim().toLowerCase(); if (a) out[a] = true; } catch (_) {}
   return out;
 }
+/** 26post R2 — the roster's names by lowercased address. Best-effort: an
+ *  unreadable roster is {} (a name is a label; the address still says who). */
+function spanishRosterNames_() {
+  const names = {};
+  try {
+    const roster = getEmployeeRosterRows_();
+    for (let i = 1; i < roster.length; i++) {
+      const em = empRosterEmail_(roster[i]);
+      if (em) names[em.toLowerCase()] = String(roster[i][EMP.NAME] || '').trim();
+    }
+  } catch (_) {}
+  return names;
+}
+/** PURE (Node-pinned) — 26post R2 (operator 2026-12-01: "mark it as resolved
+ *  by another team member rather than myself (manager-gated)"). Who a resolve
+ *  is CREDITED to: the caller, or — a manager only — a configured member named
+ *  in `forWho`. The member is recorded as ResolvedBy (the share chart, the
+ *  stats and the reply name them) and the manager as EnteredBy. Naming
+ *  yourself is an ordinary resolve. Refuses rather than guessing: a
+ *  non-manager, or someone who is not a member, is an error.
+ *  Returns { email, name, enteredBy } or { error }. */
+function spanishResolveActor_(emp, forWho, members, names) {
+  const self = String((emp && emp.email) || '').trim().toLowerCase();
+  const want = String(forWho == null ? '' : forWho).trim().toLowerCase();
+  if (!want || want === self) return { email: self, name: String((emp && emp.name) || ''), enteredBy: '' };
+  if (!(emp && emp.isManager)) return { error: 'Only a manager can mark a request resolved for someone else.' };
+  if (!(members || {})[want]) return { error: 'Resolved for: choose a configured Spanish Inbox member.' };
+  return { email: want, name: String((names || {})[want] || ''), enteredBy: self };
+}
 /** 'vm' when the thread is the phone system's voicemail mail, else 'email'. */
 function spanishThreadKind_(msgs) {
   const vmSender = getSpanishVmSender_(), vmFilter = getSpanishVmFilter_();
@@ -1103,12 +1155,14 @@ function spanishWalksOpen_(walks, manualRec) {
  *  list drops the thread immediately (live-read); the cached stats aggregate
  *  reflects it within its 5-min TTL (the INV-43 posture). PHI-free audit row
  *  (threadId only). */
-function resolveSpanishThread(threadId, outcome, note) {
+function resolveSpanishThread(threadId, outcome, note, forWho) {
   try {
     const emp = getEmployeeInfo_();
     if (!canSeeSpanishInbox_(emp)) return { error: 'Spanish Inbox access required.' };
     const input = spanishResolveInput_(outcome, note);   // SP1
     if (input.error) return { error: input.error };
+    const who = spanishResolveActor_(emp, forWho, forWho ? getSpanishInboxMembers_() : {}, forWho ? spanishRosterNames_() : {});   // 26post R2
+    if (who.error) return { error: who.error };
     if (typeof GmailApp === 'undefined') return { error: 'Gmail is not available.' };
     const addr = getSpanishInboxAddress_();
     if (!addr) return { error: 'Spanish inbox not configured.' };
@@ -1132,13 +1186,14 @@ function resolveSpanishThread(threadId, outcome, note) {
       const prior = spanishManualResolvedMap_()[tid];
       if (spanishResolveCovered_(prior, spanishThreadLatestMs_(msgs, spanishSelfAddrs_())) || !spanishWalksOpen_(walks, prior)) return { success: true, already: true };
       getOrCreateSpanishResolvedSheet_().appendRow(sheetSafeRow_([
-        fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), tid, emp.email, Date.now(), input.outcome,
+        fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), tid, who.email, Date.now(), input.outcome, who.enteredBy,
       ]));
     } finally { lock.releaseLock(); }
     // SP1: the reply on the thread, outside the lock; a voicemail gets none.
-    const reply = spanishSendResolveReply_(msgs, spanishThreadKind_(msgs), emp, input);
+    // 26post R2: it names the member it is credited to.
+    const reply = spanishSendResolveReply_(msgs, spanishThreadKind_(msgs), { name: who.name, email: who.email }, input);
     writeAuditLog_(emp, 'SpanishInboxResolve', '', '', false, 0, 'threadId=' + tid +
-      (input.outcome ? '; outcome=' + input.outcome : '') + '; reply=' + (reply.sent ? 'sent' : reply.reason));
+      (input.outcome ? '; outcome=' + input.outcome : '') + (who.enteredBy ? '; for=' + who.email : '') + '; reply=' + (reply.sent ? 'sent' : reply.reason));
     spanishPendingIdsDrop_(tid);   // SP-1
     // 22post C-8: a resolved request leaves its owner's Needs-you list.
     try { const c = spanishClaimsMap_()[tid]; if (c) spanishBustClaimants_([c.by]); } catch (_) {}
@@ -1176,12 +1231,14 @@ function spanishBulkIds_(ids, max) {
  *  A thread that cannot be resolved is NAMED in `failed`, never dropped;
  *  `already` is the idempotent half — covered by a resolve, or (F11) with no
  *  request open. PHI-free audit row (counts + ids). */
-function resolveSpanishThreads(threadIds, outcome, note) {
+function resolveSpanishThreads(threadIds, outcome, note, forWho) {
   try {
     const emp = getEmployeeInfo_();
     if (!canSeeSpanishInbox_(emp)) return { error: 'Spanish Inbox access required.' };
     const input = spanishResolveInput_(outcome, note);   // SP1 — one outcome and note for every selected request
     if (input.error) return { error: input.error };
+    const who = spanishResolveActor_(emp, forWho, forWho ? getSpanishInboxMembers_() : {}, forWho ? spanishRosterNames_() : {});   // 26post R2 — one member for the whole selection
+    if (who.error) return { error: who.error };
     if (typeof GmailApp === 'undefined') return { error: 'Gmail is not available.' };
     const addr = getSpanishInboxAddress_();
     if (!addr) return { error: 'Spanish inbox not configured.' };
@@ -1213,7 +1270,7 @@ function resolveSpanishThreads(threadIds, outcome, note) {
         ok.forEach(function (o) {
           // F11: the single resolve's rule — covered, or nothing open on the thread.
           if (spanishResolveCovered_(manual[o.threadId], o.latestMs) || !spanishWalksOpen_(o.walks, manual[o.threadId])) { already.push(o.threadId); return; }
-          rows.push([stamp, o.threadId, emp.email, now.getTime(), input.outcome]);
+          rows.push([stamp, o.threadId, who.email, now.getTime(), input.outcome, who.enteredBy]);
           resolved.push(o.threadId);
         });
         if (rows.length) appendRowsSafe_(getOrCreateSpanishResolvedSheet_(), rows);
@@ -1225,7 +1282,7 @@ function resolveSpanishThreads(threadIds, outcome, note) {
     ok.forEach(function (o) { byId[o.threadId] = o; });
     resolved.forEach(function (tid) {
       const msgs = byId[tid].msgs;
-      const r = spanishSendResolveReply_(msgs, spanishThreadKind_(msgs), emp, input);
+      const r = spanishSendResolveReply_(msgs, spanishThreadKind_(msgs), { name: who.name, email: who.email }, input);
       if (r.sent) replies.sent++;
       else if (r.reason === 'voicemail') replies.voicemail++;
       else if (r.reason === 'outside') replies.outside++;
@@ -1235,7 +1292,7 @@ function resolveSpanishThreads(threadIds, outcome, note) {
     if (resolved.length) {
       writeAuditLog_(emp, 'SpanishInboxResolveBulk', '', '', false, 0,
         'resolved=' + resolved.length + ' already=' + already.length + ' failed=' + failed.length +
-        (input.outcome ? ' outcome=' + input.outcome : '') + ' replies=' + replies.sent + ' threadIds=' + resolved.join(','));
+        (input.outcome ? ' outcome=' + input.outcome : '') + (who.enteredBy ? ' for=' + who.email : '') + ' replies=' + replies.sent + ' threadIds=' + resolved.join(','));
     }
     resolved.forEach(spanishPendingIdsDrop_);
     try {
@@ -1406,8 +1463,9 @@ function claimSpanishThread(threadId, assigneeEmail) {
     // the request that was answered — it neither blocks a teammate nor counts
     // as "already" (re-claiming stamps it on the reopened request).
     const membersC = getSpanishInboxMembers_();
+    const vmSenderC = getSpanishVmSender_(), vmFilterC = getSpanishVmFilter_();
     const floorMs = spanishThreadFloorMs_(msgs, spanishManualResolvedMap_()[tid], membersC,
-      Object.keys(membersC).length > 0, getSpanishVmSender_(), getSpanishVmFilter_());
+      Object.keys(membersC).length > 0, vmSenderC, vmFilterC);
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     let prev = '';
@@ -1431,9 +1489,86 @@ function claimSpanishThread(threadId, assigneeEmail) {
     // previous owner's) refresh; an ASSIGNEE is told by email. After the lock,
     // best-effort (g34) — a failed email never fails the assignment.
     spanishBustClaimants_([claimant, prev]);
-    const notified = (claimant !== self) ? spanishNotifyAssignees_([{ by: claimant }], emp) : 0;
+    // 26post R2: the email describes the request (read before the lock).
+    const notified = (claimant !== self)
+      ? spanishNotifyAssignees_([{ by: claimant, threadId: tid }], emp, { [tid]: spanishRequestDetail_(th, msgs, vmSenderC, vmFilterC) }) : 0;
     return { success: true, notified: notified, claim: { by: claimant, assignedBy: claimant !== self ? self : '', atMs: Date.now() } };
   } catch (err) { return { error: 'Claim failed: ' + err.message }; }
+}
+/** 26post R2 (operator 2026-12-01 — "bulk-assigning should be possible …
+ *  consolidated into 1 email"): claim or assign SEVERAL pending requests in
+ *  ONE call, under the single claim's rules, each request judged on its own.
+ *  The caller is checked first (cycle 25 F58); assigning to someone else is a
+ *  manager's, to a configured member. Every thread is fetched, scope-guarded,
+ *  given its claim floor and described OUTSIDE the lock (Gmail reads never
+ *  hold it); then ONE lock, ONE read of the claims and ONE write of the rows
+ *  (appendRowsSafe_, g145). A request already the assignee's is `already`; one
+ *  a teammate holds is refused for a non-manager and named in `failed`, never
+ *  dropped. The assignee gets ONE email for the lot (spanishNotifyAssignees_).
+ *  PHI-free audit row (counts + ids). */
+function assignSpanishThreads(threadIds, assigneeEmail) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!canSeeSpanishInbox_(emp)) return { error: 'Spanish Inbox access required.' };
+    if (typeof GmailApp === 'undefined') return { error: 'Gmail is not available.' };
+    const addr = getSpanishInboxAddress_();
+    if (!addr) return { error: 'Spanish inbox not configured.' };
+    const self = String(emp.email || '').trim().toLowerCase();
+    const claimant = String(assigneeEmail || '').trim().toLowerCase() || self;
+    const members = getSpanishInboxMembers_();
+    if (claimant !== self) {
+      if (!emp.isManager) return { error: 'Only a manager can assign a request to someone else.' };
+      if (!members[claimant]) return { error: 'Assignee must be a configured Spanish Inbox member (Manage → Admin → Config → Spanish bilingual members).' };
+    }
+    const ids = spanishBulkIds_(threadIds, SPANISH_BULK_RESOLVE_MAX);
+    if (ids === null) return { error: 'Select at most ' + SPANISH_BULK_RESOLVE_MAX + ' requests at a time.' };
+    if (!ids.length) return { error: 'No requests selected.' };
+    const vmSender = getSpanishVmSender_(), vmFilter = getSpanishVmFilter_();
+    const haveMembers = Object.keys(members).length > 0;
+    const manual = spanishManualResolvedMap_();
+    const failed = [], ok = [], details = {};
+    ids.forEach(function (tid) {
+      try {
+        const th = GmailApp.getThreadById(tid);
+        if (!th) { failed.push({ threadId: tid, error: 'Thread not found.' }); return; }
+        const msgs = th.getMessages();
+        if (!msgs.length) { failed.push({ threadId: tid, error: 'Empty thread.' }); return; }
+        if (!spanishThreadInScope_(msgs[0], addr)) { failed.push({ threadId: tid, error: 'Not a Spanish-inbox thread.' }); return; }
+        ok.push({ threadId: tid, floorMs: spanishThreadFloorMs_(msgs, manual[tid], members, haveMembers, vmSender, vmFilter) });
+        details[tid] = spanishRequestDetail_(th, msgs, vmSender, vmFilter);
+      } catch (eT) { failed.push({ threadId: tid, error: String((eT && eT.message) || eT) }); }
+    });
+    const assigned = [], already = [], prevs = [];
+    const nowMs = Date.now();
+    if (ok.length) {
+      const lock = LockService.getScriptLock();
+      lock.waitLock(15000);
+      try {
+        const live = spanishClaimsMap_();
+        const stamp = fmtDate_(new Date()) + ' ' + fmtTime_(new Date());
+        const rows = [];
+        ok.forEach(function (o) {
+          const cur = spanishClaimLive_(live[o.threadId], o.floorMs);
+          if (cur && cur.by === claimant) { already.push(o.threadId); return; }
+          if (cur && !emp.isManager) { failed.push({ threadId: o.threadId, error: 'Already claimed by ' + cur.by + '.' }); return; }
+          if (cur) prevs.push(cur.by);
+          rows.push([stamp, o.threadId, 'claim', claimant, self, nowMs]);
+          assigned.push(o.threadId);
+        });
+        if (rows.length) appendRowsSafe_(getOrCreateSpanishClaimsSheet_(), rows);
+      } finally { lock.releaseLock(); }
+    }
+    if (assigned.length) {
+      writeAuditLog_(emp, 'SpanishInboxClaimBulk', '', '', false, 0,
+        'claim=' + claimant + (claimant !== self ? '; assigned' : '') + '; n=' + assigned.length +
+        '; already=' + already.length + '; failed=' + failed.length + '; threadIds=' + assigned.join(','));
+    }
+    spanishBustClaimants_([claimant].concat(prevs));
+    const notified = (claimant !== self && assigned.length)
+      ? spanishNotifyAssignees_(assigned.map(function (t) { return { by: claimant, threadId: t }; }), emp, details) : 0;
+    return { success: true, notified: notified, already: already, failed: failed,
+      assigned: assigned.map(function (t) { return { threadId: t, claim: { by: claimant, assignedBy: claimant !== self ? self : '', atMs: nowMs } }; }) };
+  } catch (err) { return { error: 'Assign failed: ' + err.message }; }
 }
 /** Release a claim — the claimant themself, or a manager. No Gmail scope
  *  guard needed here: a release only ever CLEARS an existing claim row (it
@@ -1472,38 +1607,98 @@ function releaseSpanishThread(threadId) {
 // caller, subject or body) and a `spanish` item on the Dashboard's Needs-you
 // list. A self-claim notifies nobody (the claimant knows).
 /** PURE (Node-pinned) — group assignments into one notice per assignee,
- *  skipping the actor's own claims. picks: [{by}]. Returns [{email, count}]. */
+ *  skipping the actor's own claims. picks: [{by, threadId}]. Returns
+ *  [{email, count, threadIds}] — threadIds in the order given (26post R2). */
 function spanishAssignNotices_(picks, actorEmail) {
   const actor = String(actorEmail || '').trim().toLowerCase();
-  const counts = {}, order = [];
+  const by = {}, order = [];
   (picks || []).forEach(function (p) {
     const to = String((p && p.by) || '').trim().toLowerCase();
     if (!to || to === actor) return;
-    if (!counts[to]) { counts[to] = 0; order.push(to); }
-    counts[to]++;
+    if (!by[to]) { by[to] = { email: to, count: 0, threadIds: [] }; order.push(to); }
+    by[to].count++;
+    const tid = String((p && p.threadId) || '').trim();
+    if (tid) by[to].threadIds.push(tid);
   });
-  return order.map(function (e) { return { email: e, count: counts[e] }; });
+  return order.map(function (e) { return by[e]; });
 }
-/** PURE (Node-pinned) — the assignment email: subject + html + text. PHI-free
- *  by construction: it is built from a count, the assigner's name and a link. */
-function spanishAssignEmail_(count, actorName, url) {
+/** PURE (Node-pinned) — 26post R2: what an assignment email says about ONE
+ *  request, from the pending list's card (the auto-assign has it already).
+ *  The same shape spanishRequestDetail_ builds from a thread. */
+function spanishDetailFromPending_(p) {
+  if (!p || !p.threadId) return null;
+  return { threadId: p.threadId, kind: p.kind === 'voicemail' ? 'vm' : 'email', requester: String(p.requester || ''),
+    subject: String(p.subject || ''), snippet: String(p.snippet || '') + (p.hasMore ? '…' : ''),
+    receivedMs: Number(p.receivedMs) || 0, permalink: String(p.permalink || '') };
+}
+/** 26post R2 — the same detail read from a thread (a claim or assign from the
+ *  list, where only the id arrives): the message the card shows
+ *  (spanishThreadBodyMessage_ — the newest voicemail, or the requester's
+ *  newest request), its sender (the caller's number for a voicemail), the
+ *  thread's subject, the start of its text and the Gmail link. Never throws:
+ *  a detail that cannot be read is null, and the email lists the others. */
+function spanishRequestDetail_(th, msgs, vmSender, vmFilter) {
+  try {
+    if (!msgs || !msgs.length) return null;
+    const first = msgs[0];
+    const vm = !!(vmSender && vmFilter && spanishVmMatch_(first.getFrom(), first.getSubject(), vmSender, vmFilter));
+    const pick = spanishThreadBodyMessage_(msgs, vm ? vmSender : '', vm ? vmFilter : '').msg || first;
+    const body = String(pick.getPlainBody() || '');
+    const text = (vm ? (spanishVmTranscript_(body) || body) : body).replace(/\s+/g, ' ').trim();
+    return { threadId: th.getId(), kind: vm ? 'vm' : 'email',
+      requester: vm ? (spanishVmCaller_(first.getSubject()) || emailAddrOnly_(first.getFrom())) : emailAddrOnly_(first.getFrom()),
+      subject: String(first.getSubject() || ''),
+      snippet: text.length > SPANISH_ASSIGN_SNIPPET_CHARS ? text.slice(0, SPANISH_ASSIGN_SNIPPET_CHARS) + '…' : text,
+      receivedMs: pick.getDate().getTime(), permalink: th.getPermalink() };
+  } catch (e) { return null; }
+}
+/** PURE (Node-pinned) — the assignment email: subject + html + text. The
+ *  subject is a count and never names a request. 26post R2 (operator
+ *  2026-12-01, reversing 22post C-8): the body lists each request — who it is
+ *  from, when it came, its subject, the start of its text and its Gmail link —
+ *  at most SPANISH_ASSIGN_DETAIL_MAX of them, then how many more are in the
+ *  Spanish Inbox. `details` empty (an address outside the org, or none could
+ *  be read) is the count-only email it always was. Every value is esc_'d;
+ *  `fmtWhen(ms)` formats a received time. */
+function spanishAssignEmail_(count, actorName, url, details, fmtWhen) {
   const n = Number(count) || 0;
   const what = n === 1 ? 'a Spanish Inbox request' : n + ' Spanish Inbox requests';
   const who = String(actorName || '').trim();
   const lead = who ? esc_(who) + ' assigned you ' + what + '.' : 'You were assigned ' + what + '.';
-  const bodyHtml = '<p style="margin:0 0 12px;">' + lead + '</p>' +
-    '<p style="margin:0;">Open the Spanish Inbox in Team Tools to see ' + (n === 1 ? 'it' : 'them') +
-    ' — ' + (n === 1 ? 'it is' : 'they are') + ' also on your Dashboard under Needs you.</p>';
+  const list = (details || []).filter(Boolean).slice(0, SPANISH_ASSIGN_DETAIL_MAX);
+  const more = Math.max(0, n - list.length);
+  const when = function (ms) { try { return ms && fmtWhen ? String(fmtWhen(ms)) : ''; } catch (e) { return ''; } };
+  const P = CN_EMAIL_PALETTE;
+  let itemsHtml = '', itemsText = '';
+  list.forEach(function (d, i) {
+    const head = (d.kind === 'vm' ? 'Voicemail from ' : 'From ') + (d.requester || 'unknown') + (when(d.receivedMs) ? ' · ' + when(d.receivedMs) : '');
+    itemsHtml += '<div style="margin:0 0 12px;padding:10px 12px;border:1px solid ' + P.line + ';border-radius:8px;">' +
+      '<div style="font-size:12px;color:' + P.muted + ';margin:0 0 4px;">' + esc_(head) + '</div>' +
+      (d.subject ? '<div style="font-weight:700;margin:0 0 4px;">' + esc_(d.subject) + '</div>' : '') +
+      (d.snippet ? '<div style="margin:0 0 6px;">' + esc_(d.snippet) + '</div>' : '') +
+      (d.permalink ? '<a href="' + esc_(d.permalink) + '" style="color:' + P.accent + ';">Open in Gmail</a>' : '') +
+    '</div>';
+    itemsText += '\n' + (i + 1) + '. ' + head + (d.subject ? '\n   ' + d.subject : '') + (d.snippet ? '\n   ' + d.snippet : '') + (d.permalink ? '\n   ' + d.permalink : '') + '\n';
+  });
+  const tail = list.length
+    ? (more ? (more === 1 ? '1 more is' : more + ' more are') + ' in the Spanish Inbox in Team Tools. ' : '') +
+      (n === 1 ? 'It is' : 'They are') + ' also on your Dashboard under Needs you.'
+    : 'Open the Spanish Inbox in Team Tools to see ' + (n === 1 ? 'it' : 'them') + ' — ' + (n === 1 ? 'it is' : 'they are') + ' also on your Dashboard under Needs you.';
+  const bodyHtml = '<p style="margin:0 0 12px;">' + lead + '</p>' + itemsHtml + '<p style="margin:0;">' + esc_(tail) + '</p>';
   return {
     subject: 'Assigned to you: ' + what,
     html: buildBrandedEmailHtml_('Assigned to you: ' + what, bodyHtml,
       { tone: 'info', subLabel: 'Spanish Inbox', statusLabel: 'Assigned', ctaUrl: url || '', ctaLabel: 'Open the Spanish Inbox' }),
-    text: (who ? who + ' assigned you ' : 'You were assigned ') + what + '. Open the Spanish Inbox in Team Tools' +
-      (url ? ': ' + url : '.') ,
+    text: (who ? who + ' assigned you ' : 'You were assigned ') + what + '.\n' + itemsText + '\n' + tail +
+      (url ? '\nOpen the Spanish Inbox: ' + url : ''),
   };
 }
-/** Send the notices. Best-effort per recipient; returns how many went out. */
-function spanishNotifyAssignees_(picks, actorEmp) {
+/** Send the notices — ONE email per assignee, however many requests the
+ *  action handed them. Best-effort per recipient; returns how many went out.
+ *  26post R2: `detailsById` ({threadId: spanishRequestDetail_ shape}) fills
+ *  the body — only for an assignee inside the org's domains (the request may
+ *  name a patient); anyone else is sent the count. */
+function spanishNotifyAssignees_(picks, actorEmp, detailsById) {
   let sent = 0;
   try {
     const notices = spanishAssignNotices_(picks, actorEmp && actorEmp.email);
@@ -1511,9 +1706,12 @@ function spanishNotifyAssignees_(picks, actorEmp) {
     let url = '';
     try { url = getWebAppExecUrl_() + '?tool=metricsSpanish'; } catch (_) {}
     const actorName = (actorEmp && actorEmp !== _SYSTEM_AUDIT_EMP_ && actorEmp.name) ? actorEmp.name : '';
+    const fmtWhen = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, h:mm a z'); };
     notices.forEach(function (n) {
       try {
-        const m = spanishAssignEmail_(n.count, actorName, url);
+        const details = (detailsById && isOrgEmail_(n.email))
+          ? n.threadIds.map(function (t) { return detailsById[t]; }).filter(Boolean) : [];
+        const m = spanishAssignEmail_(n.count, actorName, url, details, fmtWhen);
         appSendMail_({ to: n.email, subject: m.subject, htmlBody: m.html, body: m.text, name: 'UMS Team Tools' });
         sent++;
       } catch (e) { Logger.log('spanishNotifyAssignees_: ' + n.email + ' — ' + e.message); }
@@ -1754,7 +1952,9 @@ function spanishAutoAssignCore_(emp, days) {
   let notified = 0;
   if (picks.length) {
     spanishBustClaimants_(picks.map(function (pk) { return pk.by; }));
-    notified = spanishNotifyAssignees_(picks, emp);
+    const detailsById = {};   // 26post R2 — the cards it picked from carry what the email describes
+    unclaimed.forEach(function (p) { const d = spanishDetailFromPending_(p); if (d) detailsById[d.threadId] = d; });
+    notified = spanishNotifyAssignees_(picks, emp, detailsById);
   }
   return {
     success: true,

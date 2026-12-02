@@ -1220,6 +1220,15 @@ longer sent to reps.
   roster department, else Other; voicemails as Voicemail); the choice is kept
   in the browser. Every card shows the date it came in, top right.
 
+**Spanish Inbox after 26post R2 (operator 2026-12-01).** A manager can mark a
+request resolved for a teammate (credited to them; the manager kept as
+EnteredBy), and assign — or a member claim — a whole selection in one call,
+with one email to the assignee that lists each request. The expand control is
+labelled and sits under the request, apart from Open in Gmail. The resolution
+share chart shows each member's median reply time (a manager sees all, a
+member their own), and the Dashboard card states the caller's share of the
+week's resolved requests against an even split.
+
 ## Intake
 
    - **Intake** — patient-intake forms ported from the bound

@@ -1449,6 +1449,14 @@
   .sp-more.sp-toggle:hover { text-decoration: none; opacity: .75; }
   .sp-more.sp-toggle.is-loading { cursor: default; }
   .sp-more.sp-toggle.is-loading .icon { animation: spin .8s linear infinite; }
+  /* 26post R2 — the expand toggle says what it does, on its own line under the
+     request it opens, apart from Open in Gmail in the actions row. */
+  .sp-expand-row { margin: 4px 0 2px; }
+  .sp-more.sp-toggle.sp-expand { gap: 4px; font-weight: 600; }
+  .sp-expand-lbl { line-height: 1.2; }
+  .sp-share-time { white-space: nowrap; }
+  .sp-res-for { display: block; width: 100%; max-width: 280px; margin: 4px 0 6px; }
+  .dash-sp-share { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
   /* Pilot round 2 — advisory claim pill ("who is on this request") + the
      manager assign select. The pill sits in the flexed card head between the
      requester and the age; `.mine` tints the caller's own claim accent. */

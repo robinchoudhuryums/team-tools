@@ -4779,3 +4779,27 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   not a sender. It is excluded by name, with the reason beside it.
 - **Not verified:** nothing ran in a deployed project; no real trigger fired
   on a real weekend, and the `Company Holidays` tab was a stand-in.
+
+## 26post R2 — the Spanish Inbox: resolve for a teammate, bulk assign, the assignment email, reply times, the Dashboard share
+
+- **Pure (`test/client/run.js`, "R2"):** the resolve-actor grid; both resolve
+  endpoints driven for a teammate (row, reply, audit, refused before any read);
+  the assignment email (details escaped, the cap and "N more", text part,
+  subject a count); the notify drive (one email per assignee, details only to
+  an org address) and both detail builders over fake threads; the bulk-assign
+  endpoint driven (gates before reads, cap, scope failures named, one lock /
+  read / write, manager takeover, member refusal, one email); the stats'
+  per-member counts and `self` outside the cache; the page's pure helpers
+  (options, toast text, median, even split, share).
+- **DOM ("R2 DOM"):** the labelled expand row; resolve-for (choice, call, toast,
+  a failed attempt keeps the pick, a member offered none); bulk assign (asks
+  for a member first, one call, busy bar, assigned leave the selection, failed
+  stay); the Dashboard card's share line in both forms.
+- **Older pins brought to the new shapes, not removed:** C-8 (the notices carry
+  thread ids; the builder takes details and a no-details email names no
+  request), N3-SP (cache key v6; the chart now reads a duration — for replies
+  only), SP1 (the row's EnteredBy, the header self-heal, the call's fourth
+  argument), F41 (a kept answer carries `forWho`), the resolve and auto-assign
+  sandboxes (the new helpers loaded), and the SP1 DOM drive's call arguments.
+- **Not verified:** nothing ran in a deployed project; no real Gmail thread,
+  mailbox or roster was read.

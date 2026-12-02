@@ -6096,6 +6096,125 @@ test('Batch C DOM: multi-select resolve — a box per PENDING card, the bar coun
   assert.ok(box('b').checked && box('c').checked && !h.$('#sp-bulk-go').disabled, 'a refused call removes nothing and the bar is usable again');
 });
 
+// ── 26post R2 (operator 2026-12-01) — the Spanish Inbox ────────────────────
+const spR2_ = (pending, over, members) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell(Object.assign({ isManager: true, canSeeSpanish: true }, over || {}));
+  const outs = { reached: 'Reached the patient', noanswer: 'No answer' };
+  h.run.respond('getSpanishInboxStats', () => ({ address: 'sp@x.com', days: 30, pending: pending.length, resolved: 0, avgMinutes: null, medianMinutes: null,
+    avgBusinessMinutes: null, medianBusinessMinutes: null, businessCount: 0, businessHours: { startMin: 480, endMin: 1020, weekdaysOnly: true }, membersConfigured: true, threadsScanned: 2, truncated: false }));
+  h.run.respond('getSpanishInboxPending', () => ({ escalateDays: 7, pending: JSON.parse(JSON.stringify(pending)), members: members || ['me@x.com', 'sam@x.com'], self: 'me@x.com',
+    truncated: false, deptUnavailable: '', resolveOutcomes: outs, resolveNoteMax: 500 }));
+  h.run.respond('getSpanishInboxResolved', () => ({ resolved: [], members: members || ['me@x.com', 'sam@x.com'], truncated: false, deptUnavailable: '' }));
+  h.window.enterTool('timeClock', 'metricsSpanish');
+  h.flushTimers();
+  return h;
+};
+
+test('R2 DOM: the expand control says what it does and sits on its own line under the request — apart from Open in Gmail, which stays with the actions; the words follow the state', () => {
+  const h = spR2_([spItem_('a', 3, { hasMore: true, snippet: 'El paciente' })]);
+  h.run.respond('getSpanishInboxThreadBody', (tid) => ({ threadId: tid, body: 'El paciente necesita ayuda.' }));
+  const btn = () => h.$('.sp-task .sp-expand-row > button.sp-toggle[data-thread="a"]');
+  assert.ok(btn(), 'the toggle has a row of its own');
+  assert.ok(!h.$('.sp-task-actions .sp-toggle'), 'and is no longer in the actions row');
+  const card = h.$('.sp-task');
+  const kids = Array.from(card.children).map((k) => k.className.split(' ')[0]);
+  assert.ok(kids.indexOf('sp-expand-row') === kids.indexOf('sp-task-body') + 1, 'directly under the request it opens: ' + kids.join(','));
+  assert.ok(h.$('.sp-task-actions a.sp-open') && /Open in Gmail/.test(h.$('.sp-task-actions a.sp-open').textContent), 'Open in Gmail stays with the actions');
+  assert.strictEqual(btn().textContent.trim(), 'Show the full request', 'visible words, not a chevron alone');
+  h.read('spanishExpand_')(btn());
+  assert.strictEqual(btn().textContent.trim(), 'Collapse the request', 'the words follow the state');
+  assert.ok(btn().querySelector('svg') && btn().getAttribute('aria-expanded') === 'true', 'the chevron and the aria state with them');
+  h.read('spanishRenderList_')();
+  assert.strictEqual(btn().textContent.trim(), 'Collapse the request', 'a re-render draws the same words');
+  assert.ok(!h.$('.sp-task[data-x] .sp-expand-row'));
+  const noMore = spR2_([spItem_('b', 3)]);
+  assert.ok(!noMore.$('.sp-expand-row'), 'a request with nothing more to show has no toggle row');
+});
+
+test('R2 DOM: a manager marks a request resolved FOR a teammate — "Resolved by" offers Me and each other member, the pick rides the call, the toast names them, a failed attempt keeps the pick; a member is offered no such choice', async () => {
+  const h = spR2_([spItem_('a', 30), spItem_('b', 20)]);
+  const toasts = () => h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
+  await tick();
+  const sel = h.$('#sp-res-for');
+  assert.ok(sel && h.$('label[for="sp-res-for"]') && /Resolved by/.test(h.$('label[for="sp-res-for"]').textContent), 'a labelled choice');
+  assert.deepStrictEqual(Array.from(sel.options).map((o) => o.value + ':' + o.textContent), [':Me', 'sam@x.com:sam'], 'Me first, then each other member');
+  assert.ok(/credited to them, and the reply names them/.test(h.$('#sp-resolve-overlay').textContent), 'it says what the choice does');
+  sel.value = 'sam@x.com';
+  h.$('input[name="sp-res-outcome"][value="reached"]').checked = true; h.window.spanishResolveSync_();
+  h.window.spanishResolveConfirm_();
+  await tick();
+  const call = h.run.pending('resolveSpanishThread')[0];
+  assert.deepStrictEqual(Array.from(call.args), ['a', 'reached', '', 'sam@x.com'], 'the teammate rides the call');
+  h.run.flushSuccess({ error: 'Resolve failed: Lock timeout' }, 'resolveSpanishThread');
+  h.flushTimers();
+  h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
+  await tick();
+  assert.strictEqual(h.$('#sp-res-for').value, 'sam@x.com', 'F41: a failed attempt gives the pick back with the rest');
+  h.window.spanishResolveConfirm_();
+  await tick();
+  h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
+  assert.ok(/Marked resolved for sam\. A reply saying so/.test(toasts()), toasts());
+  h.flushTimers();
+  // A member: no choice, and the call says nobody else.
+  const m = spR2_([spItem_('c', 3)], { isManager: false });
+  m.read('spanishResolve_')(m.$('.sp-resolve[data-thread="c"]'));
+  await tick();
+  assert.ok(!m.$('#sp-res-for'), 'a member is offered no "Resolved by"');
+  m.$('input[name="sp-res-outcome"][value="reached"]').checked = true; m.window.spanishResolveSync_();
+  m.window.spanishResolveConfirm_();
+  await tick();
+  assert.deepStrictEqual(Array.from(m.run.pending('resolveSpanishThread')[0].args).slice(3), [''], 'their own resolve');
+});
+
+test('R2 DOM: bulk assign — a manager picks who for the selection, ONE call carries the ids and the member, the bar is busy while it runs, an assigned request takes its claim and leaves the selection, one the server could not assign STAYS selected and is named; no member picked asks first; a member claims the selection', async () => {
+  const h = spR2_([spItem_('a', 30), spItem_('b', 20), spItem_('c', 10)]);
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  const toasts = () => h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  assert.ok(h.$('#sp-bulk-assign') && h.$('#sp-bulk-assign').disabled && h.$('#sp-bulk-assign-go').disabled, 'nothing selected: the assign controls are off');
+  ['a', 'b'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  assert.deepStrictEqual(Array.from(h.$('#sp-bulk-assign').options).map((o) => o.value + ':' + o.textContent), [':Assign selected to…', 'me@x.com:Me', 'sam@x.com:sam']);
+  h.window.spanishAssignSelected_();
+  assert.ok(/Choose who to assign them to/.test(toasts()) && !h.run.pending('assignSpanishThreads').length, 'no member picked: it asks, and sends nothing');
+  h.flushTimers();
+  h.$('#sp-bulk-assign').value = 'sam@x.com';
+  h.window.spanishAssignSelected_();
+  const call = h.run.pending('assignSpanishThreads')[0];
+  assert.deepStrictEqual([Array.from(call.args[0]), call.args[1]], [['a', 'b'], 'sam@x.com'], 'ONE call: the ids in list order and the member');
+  assert.ok(/Assigning…/.test(h.$('#sp-bulk-assign-go').textContent) && h.$('#sp-bulk-go').disabled, 'busy — and Resolve selected waits for it');
+  h.run.flushSuccess({ success: true, notified: 1, already: [], failed: [{ threadId: 'b', error: 'Thread not found.' }],
+    assigned: [{ threadId: 'a', claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }] }, 'assignSpanishThreads');
+  assert.ok(/Assigned 1 to sam — one email with the details · 1 could not be assigned — still selected \(Thread not found\.\)/.test(toasts()), toasts());
+  assert.ok(!box('a').checked && box('b').checked, 'the assigned request left the selection; the other stays selected');
+  assert.ok(/sam/.test(h.$('.sp-task input.sp-sel[data-thread="a"]').closest('.sp-task').querySelector('.sp-task-head').textContent), 'the card shows who has it now');
+  assert.ok(!h.$('#sp-bulk-assign-go').disabled, 'and the bar is usable again');
+  h.flushTimers();
+  const m = spR2_([spItem_('d', 3), spItem_('e', 2)], { isManager: false });
+  const mb = (t) => m.$('input.sp-sel[data-thread="' + t + '"]');
+  ['d', 'e'].forEach((t) => { mb(t).checked = true; m.window.spanishSelToggle_(mb(t)); });
+  assert.ok(!m.$('#sp-bulk-assign') && /Claim selected/.test(m.$('#sp-bulk-assign-go').textContent), 'a member is offered Claim selected');
+  m.window.spanishAssignSelected_();
+  assert.deepStrictEqual([Array.from(m.run.pending('assignSpanishThreads')[0].args[0]), m.run.pending('assignSpanishThreads')[0].args[1]], [['d', 'e'], ''], 'for themself');
+});
+
+test('R2 DOM: the Dashboard Spanish card states the caller’s share of the week’s resolved requests against an even split — in both forms of the card; nothing when there is no share to state', () => {
+  const h = boot();
+  h.bootShell({ isManager: false, canSeeSpanish: true });
+  const card = h.read('clkDashSpanishCard_');
+  const stats = { days: 7, pending: 0, resolved: 12, medianBusinessMinutes: 30, self: 'me@x.com', members: ['me@x.com', 'sam@x.com', 'ines@x.com'], byResolver: { 'me@x.com': 3, 'sam@x.com': 9 } };
+  const div = h.document.createElement('div');
+  div.innerHTML = card(stats, { days: 30, pending: [] });
+  assert.strictEqual(div.querySelector('.dash-sp-share').textContent, 'Your share · 7d: 3 of 12 resolved (25%) · even split ≈ 33%', 'the tiles form');
+  div.innerHTML = card(stats, { days: 30, pending: [spItem_('a', 3)], self: 'me@x.com' });
+  assert.ok(div.querySelector('.dash-sp-req') && div.querySelector('.dash-sp-share'), 'and under a pending preview');
+  div.innerHTML = card(Object.assign({}, stats, { byResolver: {} }), { pending: [] });
+  assert.ok(!div.querySelector('.dash-sp-share'), 'nothing resolved: no line');
+  div.innerHTML = card(Object.assign({}, stats, { byResolver: undefined }), { pending: [] });
+  assert.ok(!div.querySelector('.dash-sp-share'), 'an older server: no line');
+});
+
 test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a note — Resolve stays off until an outcome is picked; a typed note asks before Escape throws it away; the call carries the outcome and the note and the toast says what became of the reply; Resolve selected asks once for all and reports the replies; auto-assign with nobody clocked in says so (driven)', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -6132,7 +6251,7 @@ test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a
   h.window.spanishResolveConfirm_();
   await tick();
   const call = h.run.pending('resolveSpanishThread')[0];
-  assert.deepStrictEqual(Array.from(call.args), ['a', 'noanswer', 'Tried twice <b>today</b>'], 'the outcome and the note ride the call');
+  assert.deepStrictEqual(Array.from(call.args), ['a', 'noanswer', 'Tried twice <b>today</b>', ''], 'the outcome and the note ride the call (26post R2: and "Resolved by" left on Me)');
   assert.ok(!h.$('#sp-resolve-overlay'), 'the dialog closed');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   assert.ok(/Marked resolved\. A reply saying so was sent on the email thread\./.test(toasts()), toasts());
@@ -16467,7 +16586,7 @@ test('F41 DOM (cycle 26): a Spanish resolve that FAILS gives the outcome and the
   assert.strictEqual(h.$('#sp-res-note').value, NOTE, 'still kept');
   h.window.spanishResolveConfirm_();
   await tick();
-  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args), ['a', 'noanswer', NOTE], 'the retry sends what was entered');
+  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args), ['a', 'noanswer', NOTE, ''], 'the retry sends what was entered (26post R2: and Resolved by, left on Me)');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   h.flushTimers();
   assert.strictEqual(h.read('SP_RESOLVE_ASK.last'), null, 'it went through: nothing is kept');

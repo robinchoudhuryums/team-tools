@@ -11,6 +11,25 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-02 — 26post R2: the Spanish Inbox — resolve for a teammate, assignment mail with the request, bulk assign
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version). The
+handbook app's copy of the stylesheet changes: re-push it (`npm run
+handbook:push`) when convenient — nothing on its pages looks different.
+
+- **Managers:** Mark resolved has a **Resolved by** choice (Me by default) to
+  credit a teammate; the selection bar has **Assign selected to…** — one
+  email to that teammate for the lot.
+- **Members:** the bar has **Claim selected**. The card's expand control now
+  reads "Show the full request" under the request.
+- **Assignment emails now include each request's details** (inside the org
+  only). Worth telling the team: the email is no longer just a count.
+- **Resolution share** shows each member's median reply time (managers see
+  everyone's, a member their own); the Dashboard card shows "Your share".
+- The `SpanishManualResolved` tab gains an `EnteredBy` column on its next
+  write.
+
+
 ## 2026-12-01 — 26post R1: routine mail on workdays; the India team's clock reminders off
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the
