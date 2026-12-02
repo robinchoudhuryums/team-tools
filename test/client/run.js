@@ -54173,6 +54173,8 @@ test('R2: the page — the "Resolved by" and "Assign selected to" choices are a 
   assert.deepStrictEqual(hJ(bo(mem, 'boss@x.com', true)), [{ value: 'ana@x.com', label: 'ana' }, { value: 'boss@x.com', label: 'Me' }, { value: 'luis@x.com', label: 'luis' }]);
   assert.deepStrictEqual(hJ(bo(mem, 'ana@x.com', false)), [], 'a member claims the selection for themself instead');
   assert.strictEqual(bt({ assigned: [1, 2], already: [], failed: [], notified: 1 }, 'luis@x.com'), 'Assigned 2 to luis — one email with the details');
+  assert.strictEqual(bt({ assigned: [1], already: [], failed: [], notified: 0 }, 'luis@x.com'), 'Assigned 1 to luis — the email could not be sent', 'a send that did not go out is said');
+  assert.strictEqual(bt({ assigned: [1], already: [], failed: [] }, 'luis@x.com'), 'Assigned 1 to luis', 'an older server says nothing of the email');
   assert.strictEqual(bt({ assigned: [1], already: [2], failed: [{ threadId: 'z', error: 'Already claimed by luis@x.com.' }] }, ''),
     'Claimed 1 · 1 already yours · 1 could not be claimed — still selected (Already claimed by luis@x.com.)');
   assert.deepStrictEqual([med([]), med([5]), med([9, 1, 4]), med([1, 2, 4, 5]), med([1, 2])], [null, 5, 4, 3, 2], 'the server’s medianWhole_ rule');

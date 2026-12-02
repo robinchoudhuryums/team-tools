@@ -6123,6 +6123,8 @@ test('R2 DOM: the expand control says what it does and sits on its own line unde
   assert.ok(kids.indexOf('sp-expand-row') === kids.indexOf('sp-task-body') + 1, 'directly under the request it opens: ' + kids.join(','));
   assert.ok(h.$('.sp-task-actions a.sp-open') && /Open in Gmail/.test(h.$('.sp-task-actions a.sp-open').textContent), 'Open in Gmail stays with the actions');
   assert.strictEqual(btn().textContent.trim(), 'Show the full request', 'visible words, not a chevron alone');
+  const lbl = btn().querySelector('span.sp-expand-lbl');
+  assert.ok(lbl && !lbl.hidden && !lbl.closest('[hidden]') && lbl.textContent === 'Show the full request', 'the words are a shown label of their own (textContent alone cannot see a hidden one)');
   h.read('spanishExpand_')(btn());
   assert.strictEqual(btn().textContent.trim(), 'Collapse the request', 'the words follow the state');
   assert.ok(btn().querySelector('svg') && btn().getAttribute('aria-expanded') === 'true', 'the chevron and the aria state with them');
