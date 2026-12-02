@@ -5263,6 +5263,16 @@
     "spanishAssignEmail_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "FO-26-42: a thread note only for an assignee handed one request; several go in the one email",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "spanishNotifyAll_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -16130,7 +16140,7 @@
   "spanishNotifyAll_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "dedf31c48117bbbb"
+   "sha": "1530671a64a38842"
   },
   "spanishNotifyAssignees_": {
    "file": "51_spanish.js",

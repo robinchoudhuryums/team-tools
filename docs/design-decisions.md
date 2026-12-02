@@ -8063,11 +8063,14 @@ pick them up without re-deriving the context.
   - **Anything that cannot take a note falls back to the R2 email:** an
     address outside the org (it is sent the count), a thread with no
     Message-ID, a refusal from the API (a thread in another account's mailbox
-    — the scheduled auto-assign runs as the trigger's installer), a throw.
+    — the scheduled auto-assign runs as the trigger's installer, which the
+    operator confirmed is the deploying account, FO-26-40), a throw.
     The assignee is told either way.
-  - **One note per request** when it is on. The bulk assign's "one email" was
-    about not flooding the assignee; a note in each conversation adds nothing
-    to their inbox's list of conversations, which is the reason for it.
+  - **A note for a single assignment, one email for several** (FO-26-42,
+    operator 2026-12-02 — "notes for single assigns only and one email for
+    bulk"): an assignee handed exactly one request by an action — Assign on a
+    card, a bulk assign of one, an auto-assign run that gave them one — gets the
+    note; one handed several gets the one email that lists them.
   - **The R2 email now says how a request is answered** — Reply all on its
     original email resolves it; a voicemail is called back — whichever way the
     assignee is told.

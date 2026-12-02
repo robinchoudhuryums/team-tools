@@ -1135,13 +1135,16 @@ function spanishSendAssignOnThread_(th, msgs, assignee, actorEmp, names) {
     return { sent: false, reason: 'failed' };
   }
 }
-/** 26post R2b — tell assignees, by note on each request's thread where the
+/** 26post R2b — tell assignees, by note on the request's thread where the
  *  `spanishAssignOnThread` toggle is on, and by the summary email
  *  (spanishNotifyAssignees_) for everything else: the toggle off, a voicemail
  *  or email that could not take a note, an assignee outside the org (who is
- *  sent the count, as before). `threadsById` ({threadId: {th, msgs}}) is what
- *  the caller already read; anything else is fetched. Best-effort, after the
- *  lock (g34). Returns { notified, onThread, summary }. */
+ *  sent the count, as before). FO-26-42 (operator 2026-12-02 — "notes for
+ *  single assigns only and one email for bulk"): a note goes only to an
+ *  assignee handed exactly ONE request by this action; one handed several gets
+ *  the one email that lists them. `threadsById` ({threadId: {th, msgs}}) is
+ *  what the caller already read; anything else is fetched. Best-effort, after
+ *  the lock (g34). Returns { notified, onThread, summary }. */
 function spanishNotifyAll_(picks, actorEmp, detailsById, threadsById) {
   let onThread = 0;
   let rest = picks || [];
@@ -1149,10 +1152,12 @@ function spanishNotifyAll_(picks, actorEmp, detailsById, threadsById) {
     if (getFlag_('spanishAssignOnThread')) {
       const actor = String((actorEmp && actorEmp.email) || '').trim().toLowerCase();
       const names = spanishRosterNames_();
+      const per = {};   // FO-26-42 — how many requests each assignee is handed by this action
+      (picks || []).forEach(function (p) { const k = String((p && p.by) || '').trim().toLowerCase(); if (k) per[k] = (per[k] || 0) + 1; });
       rest = [];
       (picks || []).forEach(function (p) {
         const to = String((p && p.by) || '').trim().toLowerCase();
-        if (!to || to === actor || !p.threadId || !isOrgEmail_(to)) { rest.push(p); return; }
+        if (!to || to === actor || !p.threadId || !isOrgEmail_(to) || per[to] !== 1) { rest.push(p); return; }
         let t = threadsById && threadsById[p.threadId];
         if (!t) {
           try { const th = GmailApp.getThreadById(p.threadId); t = th ? { th: th, msgs: th.getMessages() } : null; } catch (e) { t = null; }

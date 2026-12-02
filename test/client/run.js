@@ -54335,7 +54335,7 @@ test('R2b: spanishSendAssignOnThread_ — sends on the request’s thread in thi
   assert.deepStrictEqual(x.r, { sent: false, reason: 'failed' }, 'a throw is a failed send, never thrown');
 });
 
-test('R2b: spanishNotifyAll_ — the toggle off, everything is the summary email; on, each request gets a note on its own thread and only what could not take one (an outside address, a refusal, a thread that would not open) is in ONE summary email; the actor is never told (driven)', () => {
+test('R2b: spanishNotifyAll_ — the toggle off, everything is the summary email; on, an assignee handed ONE request gets a note on its thread (FO-26-42) and the rest — several to one person, an outside address, a refusal, a thread that would not open — is in ONE summary email; the actor is never told (driven)', () => {
   const run = (flag, picks, sendOk) => {
     const log = [];
     const c = vm.createContext({ String, Object, Array, Logger: { log() {} }, getFlag_: (k) => (k === 'spanishAssignOnThread' ? flag : false),
@@ -54350,11 +54350,15 @@ test('R2b: spanishNotifyAll_ — the toggle off, everything is the summary email
   let x = run(false, picks, () => true);
   assert.deepStrictEqual([x.r, x.log], [{ notified: 1, onThread: 0, summary: 1 }, ['summary:ana@ums.com>t1,ana@ums.com>t2,x@gmail.com>t3,boss@ums.com>t4,luis@ums.com>gone']], 'off: the R2 email, as before');
   x = run(true, picks, () => true);
-  assert.deepStrictEqual(x.log, ['note:ana@ums.com', 'open:t2', 'note:ana@ums.com', 'open:gone', 'summary:x@gmail.com>t3,boss@ums.com>t4,luis@ums.com>gone'],
-    'on: a note per request (the thread the caller read is used; another is opened); an outside address, the actor and a thread that would not open fall to ONE summary call');
+  assert.deepStrictEqual(x.log, ['open:gone', 'summary:ana@ums.com>t1,ana@ums.com>t2,x@gmail.com>t3,boss@ums.com>t4,luis@ums.com>gone'],
+    'FO-26-42: ana is handed TWO requests — one email, no notes; an outside address, the actor and a thread that would not open fall to the same ONE summary call');
+  assert.deepStrictEqual(x.r, { notified: 1, onThread: 0, summary: 1 });
+  x = run(true, [{ by: 'ana@ums.com', threadId: 't1' }, { by: 'luis@ums.com', threadId: 't9' }, { by: 'sam@ums.com', threadId: 't5' }, { by: 'sam@ums.com', threadId: 't6' }], () => true);
+  assert.deepStrictEqual(x.log, ['note:ana@ums.com', 'open:t9', 'note:luis@ums.com', 'summary:sam@ums.com>t5,sam@ums.com>t6'],
+    'one request each: a note on its thread (the thread the caller read is used; another is opened); sam, handed two, gets the one email');
   assert.deepStrictEqual(x.r, { notified: 3, onThread: 2, summary: 1 });
-  x = run(true, picks.slice(0, 2), (to) => false);
-  assert.deepStrictEqual([x.r.onThread, x.log[x.log.length - 1]], [0, 'summary:ana@ums.com>t1,ana@ums.com>t2'], 'a refused note falls back to the email — the assignee is told either way');
+  x = run(true, [{ by: 'ana@ums.com', threadId: 't1' }], (to) => false);
+  assert.deepStrictEqual([x.r.onThread, x.log[x.log.length - 1]], [0, 'summary:ana@ums.com>t1'], 'a refused note falls back to the email — the assignee is told either way');
 });
 
 test('R2b: the summary email says how a request is answered — Reply all on its original email resolves it; a voicemail is called back and marked resolved; a count-only email says the email half; the toggle ships off; the page says where the note went (driven + source)', () => {
