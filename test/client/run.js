@@ -54617,6 +54617,20 @@ test('26post R5: the matrix\'s off-centre measure — a box more than 2px off it
   assert.deepStrictEqual([gone.ok, gone.failures[0].detail], [false, '#kb-main > .kb-man-part not found']);
   assert.strictEqual(gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: undefined })], sub, []).ok, true, 'a report from before the field existed is not a finding');
 });
+test('26post R5: the handbook\'s chapter banner draws its meta line and index heading in --muted — --muted-2 is AA on the dark paper but read 4.49:1 on the tinted banner (found by the dark desktop scenario\'s axe step)', () => {
+  const css = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/styles_handbook.html'), 'utf8');
+  const screen = css.slice(css.indexOf('@media screen {'), css.indexOf('26post R5 (operator 2026-12-01)'));
+  assert.ok(/\.kb-main \.kb-man-mast \{[^}]*background: color-mix\(in oklab, var\(--man-c\) 6%, var\(--paper-card\)\)/.test(screen), 'the banner is a tint of the card, so a token judged on the paper is not judged on it');
+  assert.ok(/\.kb-main \.kb-man-mast \.kb-man-mast-meta, \.kb-main \.kb-man-mast \.kb-man-mast-ix-h \{ color: var\(--muted\); \}/.test(screen), 'the banner\'s small text takes --muted');
+  // The measured pair: #7b8496 (--muted-2, dark) on #171d27 fails; #a6adbc (--muted, dark) passes with room.
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const tokens = fs.readFileSync(path.join(HB_ROOT, 'web-app/styles_design_tokens.html'), 'utf8');
+  const dark = tokens.slice(tokens.indexOf('body[data-mode="dark"] {'));
+  const muted = (/--muted:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1], muted2 = (/--muted-2:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1];
+  assert.ok(ratio(muted2, '#171d27') < 4.5, 'the defect\'s pair is below AA');
+  assert.ok(ratio(muted, '#171d27') >= 4.5, '--muted on the dark banner is AA');
+});
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
