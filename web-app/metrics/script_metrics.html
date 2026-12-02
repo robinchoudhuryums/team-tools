@@ -3385,8 +3385,13 @@ function spanishBulkAssignText_(r, assignee) {
   var n = (r.assigned || []).length, a = (r.already || []).length, f = (r.failed || []).length;
   var who = assignee ? assignee.split('@')[0] : '';
   var parts = [];
-  if (n) parts.push((who ? 'Assigned ' + n + ' to ' + who : 'Claimed ' + n) +
-    (who && r.notified != null ? (r.notified > 0 ? ' — one email with the details' : ' — the email could not be sent') : ''));
+  // 26post R2b: notes on the requests' own threads, where that is switched on.
+  var on = Number(r.onThread) || 0;
+  var told = !who || r.notified == null ? ''
+    : on && on >= n ? ' — a note on each request’s email thread'
+    : on ? ' — a note on ' + on + ' of their email threads, one email for the rest'
+    : (r.notified > 0 ? ' — one email with the details' : ' — the email could not be sent');
+  if (n) parts.push((who ? 'Assigned ' + n + ' to ' + who : 'Claimed ' + n) + told);
   if (a) parts.push(a + ' already ' + (who ? who + '’s' : 'yours'));
   if (f) parts.push(f + ' could not be ' + (who ? 'assigned' : 'claimed') + ' — still selected' + ((r.failed[0] && r.failed[0].error) ? ' (' + r.failed[0].error + ')' : ''));
   return parts.join(' · ') || 'Nothing to assign';
@@ -3873,6 +3878,7 @@ function spanishClaimRpc_(el, tid, assignee) {
  *  many notices went out; an older server reports nothing and says nothing). */
 function spanishNotifiedNote_(r) {
   if (!r || r.notified == null) return '';
+  if (r.onThread > 0) return ' — a note on its email thread';   // 26post R2b
   return r.notified > 0 ? ' — emailed' : ' — the email could not be sent';
 }
 function spanishRelease_(btn) {

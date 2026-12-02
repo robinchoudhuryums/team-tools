@@ -2881,6 +2881,12 @@ function autoContract_(ctx) {
 // Extract a whole top-level `const NAME = …;` declaration BY NAME from the
 // server source, brace/bracket-matched. Batch F2 made position meaningless —
 // two declarations that were adjacent in Code.js can now be in different files.
+// 26post R2b — the thread walk reads the app's own assignment note as neutral;
+// every sandbox that loads spanishThreadRoles_ loads this beside it.
+function r2bNoticeSrc_() {
+  return ['SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
+    '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');
+}
 function extractConstDecl_(name) {
   const src = serverSource();
   const start = src.indexOf('\nconst ' + name) + 1;
@@ -27761,6 +27767,7 @@ test('F-34: ONE voicemail fold — the stats card counts the voicemails the list
   vm.runInContext(extractRawFunction('Code.js', 'spanishVmFold_'), sb, { filename: 'Code.js#spanishVmFold_' });
   ['spanishManualStamps_', 'spanishVmResolution_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), sb));   // M5: per-message resolution (F13: over every stamp)
   ['spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishEpisodes_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), sb));   // SP-2: the claim floor
+  vm.runInContext(r2bNoticeSrc_(), sb);   // 26post R2b
 
   const th = (id, msgs) => ({ getId: () => id, getMessages: () => msgs, getPermalink: () => 'link/' + id });
   const msg = (from, subj, body, ms) => ({
@@ -29338,6 +29345,7 @@ test('M5: every voicemail in a thread is its own request — a repeat voicemail 
     spanishVmDurationSec_: () => 60, spanishVmTooShort_: () => 'show',
     emailAddrOnly_: (x) => String(x).replace(/^.*</, '').replace(/>.*$/, '').trim().toLowerCase() });
   ['spanishManualStamps_', 'spanishVmResolution_', 'spanishVmFold_', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishEpisodes_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), sb));
+  vm.runInContext(r2bNoticeSrc_(), sb);   // 26post R2b
   const m = (from, subj, ms) => ({ getFrom: () => from, getSubject: () => subj, getPlainBody: () => 'Duration: 01:00', getDate: () => ({ getTime: () => ms }) });
   sb._threads = [{ getId: () => 't1', getMessages: () => [m('no-reply@8x8.com', 'VM A_Q_Spanish', 900), m('Ana <ana@x>', 're', 930), m('no-reply@8x8.com', 'VM A_Q_Spanish', 1100)] }];
   const rows = JSON.parse(JSON.stringify(sb.spanishVmFold_(30, {}, {}, false, {}).rows.map((r) => ({ i: r.msgIndex, res: r.resolveMs }))));
@@ -30768,13 +30776,13 @@ test('C-8: an assignment tells the assignee — one PHI-free email per assignee 
 
 test('C-8: the notices, busts and Needs-you item are wired — after the lock, only for a member, pending-ness from the cached id set (source)', () => {
   const claim = stripJsComments_(extractRawFunction('Code.js', 'claimSpanishThread'));
-  assert.ok(claim.indexOf('lock.releaseLock()') < claim.indexOf('spanishNotifyAssignees_('), 'the email goes out AFTER the lock (g34)');
-  assert.ok(/\(claimant !== self\)\s*\? spanishNotifyAssignees_\(\[\{ by: claimant, threadId: tid \}\], emp, \{ \[tid\]: spanishRequestDetail_\(th, msgs, vmSenderC, vmFilterC\) \}\) : 0/.test(claim), 'only an assignment notifies — with the request it hands over (26post R2)');
+  assert.ok(claim.indexOf('lock.releaseLock()') < claim.indexOf('spanishNotifyAll_('), 'the email goes out AFTER the lock (g34) — 26post R2b: through spanishNotifyAll_');
+  assert.ok(/\(claimant !== self\)\s*\? spanishNotifyAll_\(\[\{ by: claimant, threadId: tid \}\], emp, \{ \[tid\]: spanishRequestDetail_\(th, msgs, vmSenderC, vmFilterC\) \}, \{ \[tid\]: \{ th: th, msgs: msgs \} \}\)/.test(claim), 'only an assignment notifies — with the request it hands over (26post R2) and the thread it read (R2b)');
   assert.ok(/spanishBustClaimants_\(\[claimant, prev\]\)/.test(claim), 'the new and the previous owner refresh');
   assert.ok(/spanishBustClaimants_\(\[releasedFrom\]\)/.test(stripJsComments_(extractRawFunction('Code.js', 'releaseSpanishThread'))), 'a release refreshes');
   assert.ok(/spanishBustClaimants_\(\[c\.by\]\)/.test(stripJsComments_(extractRawFunction('Code.js', 'resolveSpanishThread'))), 'a resolve refreshes');
   const auto = stripJsComments_(extractRawFunction('Code.js', 'spanishAutoAssignCore_'));
-  assert.ok(auto.indexOf('lock.releaseLock()') < auto.indexOf('spanishNotifyAssignees_(picks, emp, detailsById)'), 'auto-assign emails after the lock, one summary per assignee');
+  assert.ok(auto.indexOf('lock.releaseLock()') < auto.indexOf('spanishNotifyAll_(picks, emp, detailsById)'), 'auto-assign emails after the lock, one summary per assignee (R2b: or a note per thread)');
   assert.ok(/spanishPendingIdsPut_\(d, out\.map\(function \(x\) \{ return x\.threadId; \}\), floors,\s*out\.filter\(function \(x\) \{ return x\.escalated; \}\)\.map\(function \(x\) \{ return x\.threadId; \}\)\)/.test(stripJsComments_(extractRawFunction('Code.js', 'spanishPendingCore_'))),
     'the cached set is thread ids ONLY (SP-2: and their claim floors, which are timestamps; E4: and which of them are escalated)');
   assert.ok(/if \(x\.claimFloorMs\) floors\[x\.threadId\] = x\.claimFloorMs;/.test(stripJsComments_(extractRawFunction('Code.js', 'spanishPendingCore_'))),
@@ -34239,7 +34247,7 @@ test('SP-3 + SP-4 (cycle 23): the pending list says when claims could not be rea
       spanishClaimsMap_: () => ({}), fmtDate_: () => 'd', fmtTime_: () => 't',
       spanishOpenLoad_: () => ({}), spanishAutoAssignPick_: (u) => u.map((x) => ({ threadId: x.threadId, by: 'a@x' })),
       appendRowsSafe_: () => {}, getOrCreateSpanishClaimsSheet_: () => ({}), writeAuditLog_: () => {},
-      spanishBustClaimants_: () => {}, spanishNotifyAssignees_: () => 0,
+      spanishBustClaimants_: () => {}, spanishNotifyAssignees_: () => 0, spanishNotifyAll_: () => ({ notified: 0, onThread: 0 }),
       spanishMembersOnShift_: (m) => m });   // SP1: everyone clocked in here — the shift rule has its own pins
     vm.runInContext(extractRawFunction('Code.js', 'spanishAutoAssignCore_'), c);
     vm.runInContext(extractRawFunction('Code.js', 'spanishClaimLive_'), c);
@@ -36507,8 +36515,9 @@ const b13CourtesySrc_ = () => {
     extractRawFunction('Code.js', 'drReplyNewText_') + '\n' + extractRawFunction('Code.js', 'spanishIsCourtesyOnly_') + '\n' +
     // SP1: the roles also read the app's own resolved reply as neutral.
     // Cycle 26 F3 + F10: the reply's lead, and the automatic-message rule the roles read.
-    ['SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
-    ['spanishIsAppReply_', 'drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+    // 26post R2b: and the app's own assignment note.
+    ['SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
+    ['spanishIsAppReply_', 'spanishIsAppNotice_', 'drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
 };
 // b10Ctx_ plus the courtesy rule the roles read (SP-2 follow-up).
 // Batch C: the list readers' department index is stubbed (empty, readable) unless a test names it.
@@ -36683,6 +36692,7 @@ test('SP-2 (cycle 23 Batch 13): a repeat voicemail after an answered one carries
     getSpanishVmMinSeconds_: () => 5, getSpanishVmSender_: () => 'no-reply@8x8.com', getSpanishVmFilter_: () => 'A_Q_Spanish',
     GmailApp: { search: () => [thread] }, spanishVmQuery_: () => 'q', SPANISH_THREAD_SCAN_MAX: 200, emailAddrOnly_: b13Addr_,
     spanishVmDurationSec_: () => 60, spanishVmTooShort_: () => 'show' });
+  vm.runInContext(r2bNoticeSrc_(), ctx);   // 26post R2b
   const rows = b10J(ctx.spanishVmFold_(7, {}, { 'm@x': true }, true, {}).rows).map((r) => [r.msgIndex, r.resolveMs, r.resolverFrom, r.floorMs]);
   assert.deepStrictEqual(rows, [[0, T + 30 * M, 'm@x', T + 30 * M], [2, null, '', T + 30 * M]],
     'the answered voicemail names its member; the repeat one is pending with the answer as its claim floor');
@@ -45090,7 +45100,8 @@ test('PF1: the cards and Stats take ONE cohort list, so the read-ahead\u2019s wi
 });
 
 console.log('\nOperator round 2026-11-09 — SP1 (Spanish resolve with a reply; auto-assign to clocked-in members)');
-const sp1Consts_ = () => ['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n');
+const sp1Consts_ = () => ['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
+  '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');   // 26post R2b: the walk reads the app's assignment note as neutral
 const sp1Ctx_ = (extra, fns) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, RegExp, console: { warn() {} },
     esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -45258,7 +45269,8 @@ test('SP1: auto-assign hands requests only to members clocked in — the others 
     LockService: { getScriptLock: () => ({ waitLock() { locked++; }, releaseLock() {} }) }, spanishClaimsMap_: () => ({}), fmtDate_: () => 'd', fmtTime_: () => 't',
     spanishOpenLoad_: () => ({}), spanishClaimLive_: () => null,
     spanishAutoAssignPick_: (u, members) => { picksSeen = members.slice(); return u.map((x) => ({ threadId: x.threadId, by: members[0] })); },
-    appendRowsSafe_: () => {}, getOrCreateSpanishClaimsSheet_: () => ({}), writeAuditLog_: () => {}, spanishBustClaimants_: () => {}, spanishNotifyAssignees_: () => 1 },
+    appendRowsSafe_: () => {}, getOrCreateSpanishClaimsSheet_: () => ({}), writeAuditLog_: () => {}, spanishBustClaimants_: () => {}, spanishNotifyAssignees_: () => 1,
+    spanishNotifyAll_: () => ({ notified: 1, onThread: 0 }) },
   ['spanishAutoAssignCore_', 'spanishDetailFromPending_']);
   let r = hJ(c.spanishAutoAssignCore_({ email: 'mgr@x' }, 30));
   assert.deepStrictEqual(picksSeen, ['on@x'], 'THE RULE: only the clocked-in member is in the pick');
@@ -54092,6 +54104,7 @@ test('R2: one email per assignee per action, the details only to an address insi
     emailAddrOnly_: b13Addr_, spanishVmCaller_: (subj) => (/from (\d+)/.exec(subj) || [])[1] || '', spanishVmTranscript_: (b) => (/Transcript: (.*)/.exec(b) || [])[1] || '',
     spanishVmMatch_: (from, subj, snd, flt) => from === snd && subj.indexOf(flt) >= 0, spanishIsCourtesyOnly_: (b) => /^gracias$/i.test(String(b).trim()) });
   ['spanishThreadBodyMessage_', 'spanishRequestDetail_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ct));
+  vm.runInContext(r2bNoticeSrc_(), ct);   // R2b: the body picker skips the app's note
   const M = (from, subj, body, ms) => ({ getFrom: () => from, getSubject: () => subj, getPlainBody: () => body, getDate: () => new Date(ms) });
   const th = (msgs) => ({ getId: () => 'T', getPermalink: () => 'https://mail/T', getMessages: () => msgs });
   let msgs = [M('Rep <rep@ums.com>', 'Ayuda', 'primera', 1), M('m@ums.com', 'Re', 'ok', 2), M('rep@ums.com', 'Re', 'segunda   petición larga', 3), M('rep@ums.com', 'Re', 'gracias', 4)];
@@ -54118,7 +54131,7 @@ test('R2: assignSpanishThreads — the caller checked before any read; over the 
       fmtDate_: () => 'd', fmtTime_: () => 't', getOrCreateSpanishClaimsSheet_: () => 'SH',
       appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1] + '>' + r[3] + '/' + r[4]).join(',')),
       writeAuditLog_: (e, a, x, y, z, n, note) => log.push('audit:' + a + ':' + note), spanishBustClaimants_: (e) => log.push('bust:' + e.join(',')),
-      spanishNotifyAssignees_: (picks, actor, details) => { log.push('notify:' + picks.map((p) => p.by + '>' + p.threadId).join(',') + ':' + Object.keys(details).join(',')); return 1; } });
+      spanishNotifyAll_: (picks, actor, details, threads) => { log.push('notify:' + picks.map((p) => p.by + '>' + p.threadId).join(',') + ':' + Object.keys(details).join(',') + ':' + Object.keys(threads).join(',')); return { notified: 1, onThread: 0 }; } });
     ['spanishBulkIds_', 'assignSpanishThreads'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
     return { r: hJ(c.assignSpanishThreads(ids, assignee)), log };
   };
@@ -54137,7 +54150,7 @@ test('R2: assignSpanishThreads — the caller checked before any read; over the 
     'every Gmail read before the ONE lock; ONE claims read under it');
   assert.ok(order.includes('rows:a>luis@ums.com/boss@ums.com,b>luis@ums.com/boss@ums.com'), 'ONE write of the rows');
   assert.ok(order.indexOf('unlock') < order.findIndex((e) => /^notify:/.test(e)), 'the email after the lock (g34)');
-  assert.deepStrictEqual(order.filter((e) => /^notify:/.test(e)), ['notify:luis@ums.com>a,luis@ums.com>b:a,b'], 'ONE notify for the lot, with each request described');
+  assert.deepStrictEqual(order.filter((e) => /^notify:/.test(e)), ['notify:luis@ums.com>a,luis@ums.com>b:a,b:a,b'], 'ONE notify for the lot, with each request described — and the threads it read, for the notes (R2b)');
   assert.ok(order.includes('bust:luis@ums.com,ana@ums.com'), 'the new and the previous owner refresh');
   assert.ok(/^audit:SpanishInboxClaimBulk:claim=luis@ums\.com; assigned; n=2; already=0; failed=1; threadIds=a,b$/.test(order.filter((e) => /^audit:/.test(e))[0]), 'a PHI-free audit row: counts and ids');
   x = run(ana, ['a', 'b', 'c'], '', { a: { by: 'ana@ums.com' }, b: { by: 'luis@ums.com' } });
@@ -54213,6 +54226,151 @@ test('FO-26-37 (operator 2026-12-02): another member’s reply time is a manager
     'applied to every row, email and voicemail, before the list is returned');
   const card = extractFunction('metrics/script_metrics.html', 'spanishResolvedCard_');
   assert.ok(/t\.timeHidden \? 'resolved'/.test(card) && /shown to managers only/.test(card), 'the card says why, never an em dash a reader could take for a missing figure');
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 26post R2b (operator 2026-12-01) — the assignment note on the request's own
+// email thread, behind the `spanishAssignOnThread` toggle.
+// ═══════════════════════════════════════════════════════════════════════════
+console.log('\n26post R2b — the assignment note on the request’s thread');
+
+test('R2b: the app’s note is known by how it OPENS — the lead and the marker; a member’s answer that quotes it, the marker alone, or the lead alone is not the note (driven)', () => {
+  const c = sp1Ctx_({}, []);
+  const LEAD = vm.runInContext('SPANISH_ASSIGN_NOTICE_LEAD', c), MARK = vm.runInContext('SPANISH_ASSIGN_NOTICE_MARKER', c);
+  const note = LEAD + 'Ana (ana@x).\n\nTo answer it, Reply all…\n\n' + MARK;
+  assert.deepStrictEqual([note, '  \n' + note, 'Called her back, done.\n\n> ' + note, MARK, LEAD + 'Ana.', '', null].map((b) => c.spanishIsAppNotice_(b)),
+    [true, true, false, false, false, false, false]);
+});
+
+test('R2b: the thread walk reads the app’s note as NEUTRAL wherever it would have been an answer — the deploying account a member, no member list at all, the deploying account the requester, a voicemail thread — so assigning a request never resolves it; a member’s real answer still does (driven)', () => {
+  const c = c26SpCtx_({}, []);
+  const LEAD = vm.runInContext('SPANISH_ASSIGN_NOTICE_LEAD', c), MARK = vm.runInContext('SPANISH_ASSIGN_NOTICE_MARKER', c);
+  const note = LEAD + 'Ana.\n\n' + MARK;
+  const roles = (msgs, members, kind) => hJ(c.spanishThreadRoles_(msgs, kind || 'email', members, Object.keys(members).length > 0, 'vm@8x8', 'A_Q')).map((r) => r.role);
+  const req = sp1Msg_('rep@ums.com', 1, 'ayuda'), app = sp1Msg_('ops@ums.com', 2, note), ans = sp1Msg_('ana@ums.com', 3, 'Llamé.');
+  assert.deepStrictEqual(roles([req, app, ans], { 'ops@ums.com': true, 'ana@ums.com': true }), ['request', 'other', 'resolver'], 'the deployer is a member: its note is neutral, the member’s answer answers');
+  assert.deepStrictEqual(roles([req, app], {}), ['request', 'other'], 'no member list (any other sender answers): the note still does not');
+  assert.deepStrictEqual(roles([sp1Msg_('ops@ums.com', 1, 'ayuda'), sp1Msg_('ops@ums.com', 2, note)], {}), ['request', 'other'], 'a thread the deploying account opened: its note is not a follow-up request');
+  const vmMsg = sp1Msg_('vm@8x8', 1, 'vm', null, { getSubject: () => 'A_Q voicemail' });
+  c.spanishVmMatch_ = (from, subj) => from === 'vm@8x8' && /A_Q/.test(subj);
+  assert.deepStrictEqual(roles([vmMsg, app], { 'ops@ums.com': true }, 'vm'), ['request', 'other'], 'a voicemail thread: the note is not a call back');
+  const ep = hJ(c.spanishEpisodes_(c.spanishThreadRoles_([req, app], 'email', { 'ops@ums.com': true }, true), undefined));
+  assert.strictEqual(ep.episodes[0].resolveMs, null, 'THE RULE: the request is still open after its note');
+  // The newest message, and the body shown.
+  const cl = sp1Ctx_({ spanishVmMatch_: () => false }, ['spanishIsAppReply_', 'spanishThreadLatestMs_']);
+  assert.strictEqual(cl.spanishThreadLatestMs_([req, app], { 'ops@ums.com': true }), 1, 'the note is not new work for an earlier resolve to fall behind');
+  const cb = vm.createContext({ String, emailAddrOnly_: b13Addr_, spanishIsCourtesyOnly_: () => false, spanishVmMatch_: () => false });
+  vm.runInContext(r2bNoticeSrc_() + '\n' + extractRawFunction('Code.js', 'spanishThreadBodyMessage_'), cb);
+  const own = [sp1Msg_('ops@ums.com', 1, 'ayuda'), sp1Msg_('ops@ums.com', 2, note)];
+  assert.strictEqual(cb.spanishThreadBodyMessage_(own, '', '').msg, own[0], 'Expand shows the request, never the note');
+});
+
+test('R2b: the note’s words — it opens with the lead, says how the request is answered (Reply all on the conversation; a voicemail is called back), escapes every value and ends with the marker — and is read back as the app’s note (driven)', () => {
+  const c = sp1Ctx_({}, ['spanishThreadNoticeParts_']);
+  const e = hJ(c.spanishThreadNoticeParts_({ assignee: 'Ana <a> (ana@ums.com)', actor: 'Boss', kind: 'email' }));
+  assert.ok(e.text.indexOf(vm.runInContext('SPANISH_ASSIGN_NOTICE_LEAD', c) + 'Ana <a> (ana@ums.com) by Boss.') === 0, 'the lead, the assignee and who assigned it');
+  assert.ok(/Reply all on this conversation — your reply goes to the requester and the Spanish inbox, and Team Tools marks the request resolved/.test(e.text), 'how it is answered');
+  assert.ok(e.html.includes('Ana &lt;a&gt;') && !e.html.includes('<a>'), 'escaped in the HTML');
+  assert.ok(c.spanishIsAppNotice_(e.text), 'the walk will know it');
+  const v = hJ(c.spanishThreadNoticeParts_({ assignee: 'Ana', kind: 'vm' }));
+  assert.ok(/voicemail: call the caller back, then mark it resolved/.test(v.text) && !/Reply all/.test(v.text) && /assigned to Ana\.\n/.test(v.text), 'a voicemail: a call back; the scheduled run names no one as the assigner');
+});
+
+test('R2b: the note as a message — To the assignee only, Reply-To the requester and the inbox, threaded to the request (In-Reply-To, References), the request’s subject with "Re:", non-ASCII words encoded, the BCC list, both parts base64 — and no header value can carry a line break (driven)', () => {
+  const b64 = (v) => Buffer.from(String(v), 'utf8').toString('base64');
+  const c = vm.createContext({ String });
+  ['spanishMimeWord_', 'spanishThreadNoticeRaw_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const raw = c.spanishThreadNoticeRaw_({ from: 'ops@ums.com', fromName: 'UMS Team Tools', to: 'ana@ums.com', replyTo: ['rep@ext.com', 'spanish@ums.com'], bcc: ['audit@ums.com'],
+    subject: 'Necesito ayuda — señora López\r\nBcc: evil@x.com', inReplyTo: '<m2@mail>', references: '<m1@mail>', text: 'hola ñ', html: '<p>hola</p>', boundary: 'B', b64 });
+  const head = raw.split('\r\n\r\n')[0].split('\r\n');
+  const h = (k) => head.filter((l) => l.indexOf(k + ': ') === 0).map((l) => l.slice(k.length + 2));
+  assert.deepStrictEqual([h('To'), h('Reply-To'), h('Bcc'), h('In-Reply-To'), h('References')],
+    [['ana@ums.com'], ['rep@ext.com, spanish@ums.com'], ['audit@ums.com'], ['<m2@mail>'], ['<m1@mail> <m2@mail>']]);
+  const subj = h('Subject')[0];
+  assert.ok(/^=\?UTF-8\?B\?.+\?=$/.test(subj) && Buffer.from(subj.slice(10, -2), 'base64').toString('utf8') === 'Re: Necesito ayuda — señora López Bcc: evil@x.com',
+    'Re: and the request’s subject, encoded — and the injected line break is a space inside the ONE subject header');
+  assert.strictEqual(head.filter((l) => /^Bcc:/.test(l)).length, 1, 'no second Bcc header was injected');
+  assert.ok(/^From: UMS Team Tools <ops@ums\.com>$/m.test(raw));
+  const parts = raw.split('--B');
+  assert.ok(/text\/plain/.test(parts[1]) && Buffer.from(parts[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8') === 'hola ñ', 'the text part, UTF-8');
+  assert.ok(/text\/html/.test(parts[2]) && /--B--/.test(raw), 'the HTML part, and the closing boundary');
+  const already = c.spanishThreadNoticeRaw_({ from: 'o@x', to: 'a@x', subject: 'RE: hola', b64, text: '', html: '' });
+  assert.ok(/^Subject: RE: hola$/m.test(already) && !/Reply-To|Bcc|In-Reply-To/.test(already), 'a subject already "Re:" is kept; nothing empty is written');
+});
+
+test('R2b: spanishSendAssignOnThread_ — sends on the request’s thread in this mailbox, answering the LATEST request (an email) or the newest voicemail, To the assignee with Reply-To the requester and the inbox (never the assignee); no Message-ID sends nothing; a refusal and a throw are named, never thrown (driven)', () => {
+  const run = (msgs, opts) => {
+    const o = opts || {}, calls = [];
+    const c = sp1Ctx_({ getSpanishVmSender_: () => 'vm@8x8', getSpanishVmFilter_: () => 'A_Q', spanishVmMatch_: (f, s2) => f === 'vm@8x8' && /A_Q/.test(s2),
+      getSpanishInboxMembers_: () => ({ 'ana@ums.com': true }), getSpanishInboxAddress_: () => 'spanish@ums.com', _SYSTEM_AUDIT_EMP_: { system: true },
+      mailHeaderAddrs_: (hs) => [].concat(hs).join(' ').match(/[^\s<>"',;]+@[^\s<>"',;]+/g).map((x) => x.toLowerCase()), mailBccAll_: () => ['audit@ums.com', 'ANA@ums.com'],
+      repSenderFrom_: () => '', Session: { getEffectiveUser: () => ({ getEmail: () => 'ops@ums.com' }) }, ScriptApp: { getOAuthToken: () => 'T' },
+      Utilities: { Charset: { UTF_8: 'u' }, base64Encode: (v) => Buffer.from(String(v), 'utf8').toString('base64'), base64EncodeWebSafe: (v) => Buffer.from(String(v), 'utf8').toString('base64url') },
+      UrlFetchApp: { fetch: (url, req) => { if (o.boom) throw new Error('net'); calls.push({ url, body: JSON.parse(req.payload), auth: req.headers.Authorization }); return { getResponseCode: () => o.code || 200, getContentText: () => '{}' }; } } },
+      ['spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishThreadBodyMessage_', 'spanishIsAppReply_', 'spanishThreadNoticeParts_', 'spanishMimeWord_', 'spanishThreadNoticeRaw_', 'spanishSendAssignOnThread_']);
+    vm.runInContext(b13CourtesySrc_(), c);
+    const th = { getId: () => 'TH1' };
+    const r = hJ(c.spanishSendAssignOnThread_(th, msgs, 'Ana@ums.com', { email: 'boss@ums.com', name: 'Boss' }, { 'ana@ums.com': 'Ana R' }));
+    const raw = calls[0] ? Buffer.from(calls[0].body.raw, 'base64url').toString('utf8') : '';
+    return { r, calls, raw };
+  };
+  const hdr = (id, extra) => Object.assign({ getHeader: (k) => (k === 'Message-ID' ? id : ''), getReplyTo: () => '', getSubject: () => 'Ayuda' }, extra || {});
+  const req1 = sp1Msg_('rep@ext.com', 1, 'ayuda', null, hdr('<r1>')), ans = sp1Msg_('ana@ums.com', 2, 'ok', null, hdr('<a1>')), req2 = sp1Msg_('rep@ext.com', 3, 'otra vez', null, hdr('<r2>'));
+  let x = run([req1, ans, req2]);
+  assert.deepStrictEqual([x.r, x.calls.length, x.calls[0].url, x.calls[0].body.threadId, x.calls[0].auth], [{ sent: true }, 1, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send', 'TH1', 'Bearer T']);
+  assert.ok(/^To: ana@ums\.com$/m.test(x.raw) && /^Reply-To: rep@ext\.com, spanish@ums\.com$/m.test(x.raw) && /^In-Reply-To: <r2>$/m.test(x.raw), 'to the assignee; replies go to the requester and the inbox; it answers the LATEST request');
+  assert.ok(/^Bcc: audit@ums\.com$/m.test(x.raw), 'the BCC list rides it (g34), never the assignee a second time');
+  assert.ok(Buffer.from(x.raw.split('--tt_notice_TH1')[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8').indexOf('Team Tools: this request is assigned to Ana R (ana@ums.com) by Boss.') === 0, 'the note names them');
+  const v1 = sp1Msg_('vm@8x8', 1, 'vm', null, hdr('<v1>', { getSubject: () => 'A_Q voicemail' })), v2 = sp1Msg_('vm@8x8', 5, 'vm', null, hdr('<v2>', { getSubject: () => 'A_Q voicemail' }));
+  x = run([v1, v2]);
+  assert.ok(x.r.sent && /^In-Reply-To: <v2>$/m.test(x.raw) && !/^Reply-To/m.test(x.raw), 'a voicemail: threaded to the newest voicemail, and no Reply-To (nobody answers no-reply)');
+  x = run([sp1Msg_('rep@ext.com', 1, 'x', null, hdr(''))]);
+  assert.deepStrictEqual([x.r, x.calls.length], [{ sent: false, reason: 'nomsgid' }, 0], 'nothing to thread to: nothing sent');
+  x = run([req1], { code: 404 });
+  assert.deepStrictEqual(x.r, { sent: false, reason: 'refused', code: 404 }, 'refused (a thread in another account’s mailbox) — named');
+  x = run([req1], { boom: true });
+  assert.deepStrictEqual(x.r, { sent: false, reason: 'failed' }, 'a throw is a failed send, never thrown');
+});
+
+test('R2b: spanishNotifyAll_ — the toggle off, everything is the summary email; on, each request gets a note on its own thread and only what could not take one (an outside address, a refusal, a thread that would not open) is in ONE summary email; the actor is never told (driven)', () => {
+  const run = (flag, picks, sendOk) => {
+    const log = [];
+    const c = vm.createContext({ String, Object, Array, Logger: { log() {} }, getFlag_: (k) => (k === 'spanishAssignOnThread' ? flag : false),
+      isOrgEmail_: (e) => /@ums\.com$/.test(e), spanishRosterNames_: () => ({}),
+      GmailApp: { getThreadById: (t) => { log.push('open:' + t); return t === 'gone' ? null : { getMessages: () => ['m'] }; } },
+      spanishSendAssignOnThread_: (th, msgs, to) => { log.push('note:' + to); return sendOk(to) ? { sent: true } : { sent: false, reason: 'refused' }; },
+      spanishNotifyAssignees_: (picks2) => { log.push('summary:' + picks2.map((p) => p.by + '>' + p.threadId).join(',')); return 1; } });
+    vm.runInContext(extractRawFunction('Code.js', 'spanishNotifyAll_'), c);
+    return { r: hJ(c.spanishNotifyAll_(picks, { email: 'boss@ums.com' }, {}, { t1: { th: {}, msgs: [] } })), log };
+  };
+  const picks = [{ by: 'ana@ums.com', threadId: 't1' }, { by: 'ana@ums.com', threadId: 't2' }, { by: 'x@gmail.com', threadId: 't3' }, { by: 'boss@ums.com', threadId: 't4' }, { by: 'luis@ums.com', threadId: 'gone' }];
+  let x = run(false, picks, () => true);
+  assert.deepStrictEqual([x.r, x.log], [{ notified: 1, onThread: 0, summary: 1 }, ['summary:ana@ums.com>t1,ana@ums.com>t2,x@gmail.com>t3,boss@ums.com>t4,luis@ums.com>gone']], 'off: the R2 email, as before');
+  x = run(true, picks, () => true);
+  assert.deepStrictEqual(x.log, ['note:ana@ums.com', 'open:t2', 'note:ana@ums.com', 'open:gone', 'summary:x@gmail.com>t3,boss@ums.com>t4,luis@ums.com>gone'],
+    'on: a note per request (the thread the caller read is used; another is opened); an outside address, the actor and a thread that would not open fall to ONE summary call');
+  assert.deepStrictEqual(x.r, { notified: 3, onThread: 2, summary: 1 });
+  x = run(true, picks.slice(0, 2), (to) => false);
+  assert.deepStrictEqual([x.r.onThread, x.log[x.log.length - 1]], [0, 'summary:ana@ums.com>t1,ana@ums.com>t2'], 'a refused note falls back to the email — the assignee is told either way');
+});
+
+test('R2b: the summary email says how a request is answered — Reply all on its original email resolves it; a voicemail is called back and marked resolved; a count-only email says the email half; the toggle ships off; the page says where the note went (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, CN_EMAIL_PALETTE: { line: '#ddd', muted: '#777', accent: '#0a0' } });
+  vm.runInContext('function esc_(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");} function buildBrandedEmailHtml_(h,b,o){return b;}', c);
+  vm.runInContext(extractConstDecl_('SPANISH_ASSIGN_DETAIL_MAX').replace(/^const /, 'var ') + '\n' + extractRawFunction('Code.js', 'spanishAssignEmail_'), c);
+  const em = { threadId: 'a', kind: 'email', requester: 'r@x', subject: 's', snippet: 'x', receivedMs: 0, permalink: '' }, vmD = Object.assign({}, em, { threadId: 'b', kind: 'vm' });
+  const mail = (d) => c.spanishAssignEmail_(Math.max(1, d.length), 'Boss', '', d, () => '');
+  assert.ok(/Reply all on its original email — your reply reaches the requester and the Spanish inbox, and Team Tools marks it resolved/.test(mail([em]).html) && !/voicemail is called back/.test(mail([em]).html));
+  assert.ok(/A voicemail is called back, then marked resolved/.test(mail([vmD]).text) && !/Reply all/.test(mail([vmD]).text));
+  assert.ok(/Reply all/.test(mail([em, vmD]).text) && /called back/.test(mail([em, vmD]).text), 'both, when both are there');
+  assert.ok(/Reply all on its original email/.test(mail([]).text), 'a count-only email still says how');
+  const code = serverSource();
+  assert.ok(/\{ key: 'spanishAssignOnThread',[\s\S]{0,900}?default: false, scope: 'server' \}/.test(code), 'the toggle ships OFF — the operator turns it on to try it');
+  const s = buildSandbox([]);
+  const nn = loadFunction(s, 'metrics/script_metrics.html', 'spanishNotifiedNote_'), bt = loadFunction(s, 'metrics/script_metrics.html', 'spanishBulkAssignText_');
+  assert.deepStrictEqual([nn({ notified: 1, onThread: 1 }), nn({ notified: 1, onThread: 0 }), nn({ notified: 0 })], [' — a note on its email thread', ' — emailed', ' — the email could not be sent']);
+  assert.deepStrictEqual([bt({ assigned: [1, 2], notified: 2, onThread: 2 }, 'luis@x'), bt({ assigned: [1, 2, 3], notified: 2, onThread: 1 }, 'luis@x')],
+    ['Assigned 2 to luis — a note on each request’s email thread', 'Assigned 3 to luis — a note on 1 of their email threads, one email for the rest']);
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

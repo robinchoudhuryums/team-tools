@@ -5227,6 +5227,42 @@
     "getSpanishInboxResolved"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R2b: the Spanish assignment note on the request's own thread, behind a toggle; the walk reads the app's note as neutral",
+   "added": [
+    "SPANISH_ASSIGN_NOTICE_LEAD",
+    "SPANISH_ASSIGN_NOTICE_MARKER",
+    "spanishIsAppNotice_",
+    "spanishMimeWord_",
+    "spanishNotifyAll_",
+    "spanishSendAssignOnThread_",
+    "spanishThreadNoticeParts_",
+    "spanishThreadNoticeRaw_"
+   ],
+   "removed": [],
+   "changed": [
+    "FEATURE_FLAGS",
+    "assignSpanishThreads",
+    "claimSpanishThread",
+    "spanishAssignEmail_",
+    "spanishAutoAssignCore_",
+    "spanishThreadBodyMessage_",
+    "spanishThreadLatestMs_",
+    "spanishThreadRoles_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R2b: the assignment email's line on answering drops a link mention",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "spanishAssignEmail_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6464,7 +6500,7 @@
   "FEATURE_FLAGS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "60ab3fb76081aa31"
+   "sha": "cbec895f19958828"
   },
   "FORMULA_SCAN_BUDGET_MS": {
    "file": "10_core.js",
@@ -8251,6 +8287,16 @@
    "kind": "const",
    "sha": "ef4a5018fe944b9e"
   },
+  "SPANISH_ASSIGN_NOTICE_LEAD": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "28c85b9f79bfc33f"
+  },
+  "SPANISH_ASSIGN_NOTICE_MARKER": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "376843a67474a85e"
+  },
   "SPANISH_ASSIGN_SNIPPET_CHARS": {
    "file": "00_config.js",
    "kind": "const",
@@ -9204,7 +9250,7 @@
   "assignSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "e8d09f5b6e4096a4"
+   "sha": "29fa87f42d990fa8"
   },
   "auditRowObj_": {
    "file": "10_core.js",
@@ -9779,7 +9825,7 @@
   "claimSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "68afa362d8e2bd65"
+   "sha": "b1c556cbab745909"
   },
   "clearAutomationErrorUnlocked_": {
    "file": "10_core.js",
@@ -15949,7 +15995,7 @@
   "spanishAssignEmail_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "d5e65916b2724c4f"
+   "sha": "28abdb0ac82b057f"
   },
   "spanishAssignNotices_": {
    "file": "51_spanish.js",
@@ -15959,7 +16005,7 @@
   "spanishAutoAssignCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "a5c000550a58e882"
+   "sha": "6ff58250a0696f2a"
   },
   "spanishAutoAssignPick_": {
    "file": "51_spanish.js",
@@ -16021,6 +16067,11 @@
    "kind": "function",
    "sha": "37329c00643864ce"
   },
+  "spanishIsAppNotice_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "61adf44f811469fa"
+  },
   "spanishIsAppReply_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -16056,6 +16107,11 @@
    "kind": "function",
    "sha": "4aecb446c7b5938e"
   },
+  "spanishMimeWord_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "80ae5a047bab65bc"
+  },
   "spanishMsgAutomatic_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -16070,6 +16126,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "2bb463c7796738e1"
+  },
+  "spanishNotifyAll_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "dedf31c48117bbbb"
   },
   "spanishNotifyAssignees_": {
    "file": "51_spanish.js",
@@ -16186,6 +16247,11 @@
    "kind": "function",
    "sha": "ebcece1a4cd7c08d"
   },
+  "spanishSendAssignOnThread_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "3f0021019a433427"
+  },
   "spanishSendResolveReply_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -16219,7 +16285,7 @@
   "spanishThreadBodyMessage_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "5103b64a9deb6f33"
+   "sha": "c849f577d142058d"
   },
   "spanishThreadFloorMs_": {
    "file": "51_spanish.js",
@@ -16239,12 +16305,22 @@
   "spanishThreadLatestMs_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "8cdcf43dc889ce9f"
+   "sha": "c2931275305d3530"
+  },
+  "spanishThreadNoticeParts_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "ea3bc6fb31a1e6e5"
+  },
+  "spanishThreadNoticeRaw_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "b563c4f5c8e87d96"
   },
   "spanishThreadRoles_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "d23e2ba68d3715dd"
+   "sha": "6c4d67099a970cec"
   },
   "spanishThreadWalks_": {
    "file": "51_spanish.js",

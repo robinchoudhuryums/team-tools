@@ -8038,6 +8038,40 @@ pick them up without re-deriving the context.
     "Share of what" was read as resolved requests, the quantity the chart has
     always split.
 
+- <a id="p26-r2b"></a>**26post R2b: an assignment can be told as a note on the request's own email thread — behind a toggle, off (operator 2026-12-01).**
+  The operator asked whether the assignment notice could be "a response to the
+  received email that generated the request", so the assignee answers from the
+  conversation instead of opening the app, and whether the notice could say
+  that answering there resolves it. Planned as a spike; built as one, behind
+  `spanishAssignOnThread`, so it can be tried on real mail first.
+  - **The note is sent through Gmail's web API**, the QA-R1 route (UrlFetchApp
+    with the script's own token), with the request's `threadId`, `In-Reply-To`
+    and `References` — so it joins the request's thread in the deploying
+    mailbox, and the assignee's mail program files it in the copy of the
+    conversation they already have (the inbox's mail reaches every member; a
+    voicemail notification reaches each member's own mailbox, and threads the
+    same way).
+  - **To the assignee only, never a reply-all.** A reply would have gone to the
+    requester. `Reply-To` is set to the requester and the Spanish inbox, so a
+    Reply on the note reaches them, and the note says to Reply all on the
+    conversation — a member's reply that reaches the inbox is what resolves a
+    request. A voicemail note says to call back and mark it resolved in the app.
+  - **The note must never answer the request** (g159): the walk reads it as
+    neutral by how it opens. Without that, any deploying account that is also a
+    member — and every thread with no member list — closed the request on
+    assignment.
+  - **Anything that cannot take a note falls back to the R2 email:** an
+    address outside the org (it is sent the count), a thread with no
+    Message-ID, a refusal from the API (a thread in another account's mailbox
+    — the scheduled auto-assign runs as the trigger's installer), a throw.
+    The assignee is told either way.
+  - **One note per request** when it is on. The bulk assign's "one email" was
+    about not flooding the assignee; a note in each conversation adds nothing
+    to their inbox's list of conversations, which is the reason for it.
+  - **The R2 email now says how a request is answered** — Reply all on its
+    original email resolves it; a voicemail is called back — whichever way the
+    assignee is told.
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`

@@ -1227,7 +1227,11 @@ with one email to the assignee that lists each request. The expand control is
 labelled and sits under the request, apart from Open in Gmail. The resolution
 share chart shows each member's median reply time (a manager sees all, a
 member their own), and the Dashboard card states the caller's share of the
-week's resolved requests against an even split.
+week's resolved requests against an even split. **R2b:** with the
+`spanishAssignOnThread` toggle on, an assignee is told by a note on the
+request's own email conversation (to them only; Reply-To the requester and the
+inbox), which the thread walk reads as neutral; the assignment email says, in
+any case, that a Reply all on the original email resolves the request.
 
 ## Intake
 

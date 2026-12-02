@@ -1752,6 +1752,9 @@ const FEATURE_FLAGS = [
   { key: 'spanishResolveReply', label: 'Spanish Inbox resolved reply',
     description: 'When someone marks a Spanish request resolved, reply on its email thread (from the mailbox the app runs as, to everyone on the request’s email — the requester and anyone copied) with who resolved it, the outcome they chose and their note. A voicemail-only request gets no reply, and neither does an email that includes an address outside the company. Off = no reply is sent; the resolve itself is unchanged.',
     default: true, scope: 'server' },
+  { key: 'spanishAssignOnThread', label: 'Spanish assignment note on the request’s thread',
+    description: 'Tell the person a Spanish request is assigned to with a note ON THE REQUEST’S OWN EMAIL CONVERSATION (sent to them only, from the mailbox the app runs as, threaded to the request), instead of a separate email. They answer the requester with Reply all from that conversation, and Team Tools marks it resolved when the reply reaches the Spanish inbox. A request that cannot take a note (no thread, the mail service refused, an address outside the company) is told in the summary email as before. Each request assigned gets its own note.',
+    default: false, scope: 'server' },
   { key: 'spanishAutoAssign', label: 'Scheduled Spanish Inbox auto-assign',
     description: 'Every hour during business hours (weekdays inside the Coverage business window, US holidays excluded), hand every UNCLAIMED pending Spanish Inbox request — voicemails included — to the least-loaded configured bilingual member, exactly as the manager "Auto-assign N unclaimed" button does. Needs the Spanish bilingual members list; existing claims are never reassigned. Run installAutomationTriggers() once after first enabling so the hourly trigger exists; it heartbeats even while off.',
     default: false, scope: 'server' },
@@ -1880,6 +1883,16 @@ const SPANISH_BULK_RESOLVE_MAX = 50;
 // sent the count, as before. Bulk assign shares the bulk resolve's cap.
 const SPANISH_ASSIGN_DETAIL_MAX = 10;
 const SPANISH_ASSIGN_SNIPPET_CHARS = 240;
+// 26post R2b (operator 2026-12-01, behind the `spanishAssignOnThread` toggle):
+// an assignment can be told as a NOTE ON THE REQUEST'S OWN EMAIL THREAD — sent
+// to the assignee only, threaded to the request (In-Reply-To / References),
+// with Reply-To set to the requester and the Spanish inbox, so the assignee
+// answers from the conversation they already have. The note is the app's own
+// message: it OPENS with the lead and carries the marker, and the thread walk
+// reads such a message as neutral — it is never a member's answer, whoever
+// the deploying account is (spanishIsAppNotice_).
+const SPANISH_ASSIGN_NOTICE_LEAD = 'Team Tools: this request is assigned to ';
+const SPANISH_ASSIGN_NOTICE_MARKER = 'Sent automatically by UMS Team Tools when this request was assigned.';
 // SP1 (operator 2026-11-09) — resolving a Spanish request names its OUTCOME
 // (one of these, PHI-free, kept in the SpanishManualResolved tab's trailing
 // Outcome column) and may carry a short note; the app then replies on the

@@ -3036,6 +3036,19 @@ entry says which it is.
     request details too.
   - The stats' cache key moved to `spanish_inbox_v6`; the first load after
     the deploy reads Gmail once.
+  - **R2b — the `spanishAssignOnThread` toggle** (Manage → Admin → Config →
+    Feature toggles → *Spanish assignment note on the request's thread*, OFF by
+    default). On: each request assigned is told as a note on its own email
+    conversation, to the assignee only, from the mailbox the app runs as; the
+    note's Reply-To is the requester and the Spanish inbox. Anything that cannot
+    take a note is told in the summary email as before. Needs the Gmail API
+    under Services (QA-R1 already asked for it). The scheduled auto-assign runs
+    as the trigger's installer: unless that is the deploying account, its notes
+    are refused and fall back to the email.
+  - **Try it once on a test request first:** assign it to yourself as another
+    member, check the note sits in the request's conversation in that member's
+    mailbox, Reply all from it, and confirm the request leaves Pending.
+
 <a id="operator-pt1a-payor-source-import"></a>
 - **The payor upload takes the source export, and the standing note (PT1a,
   operator 2026-11-09) — `INS_PAYOR_NOTE`.** **Nothing to set up.** To refresh

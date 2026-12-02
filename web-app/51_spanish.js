@@ -221,7 +221,7 @@ function spanishThreadRoles_(msgs, kind, members, haveMembers, vmSender, vmFilte
       // 26): a follow-up that QUOTES that reply is a request — the helper
       // reads the reply's own opening, not the marker anywhere in the body.
       const body = m.getPlainBody();
-      if (spanishIsCourtesyOnly_(body) || spanishIsAppReply_(body)) role = 'other';
+      if (spanishIsCourtesyOnly_(body) || spanishIsAppReply_(body) || spanishIsAppNotice_(body)) role = 'other';   // R2b: nor the app's assignment note
       // F10 (cycle 26): the requester's out-of-office answers the app's
       // reply-all on the same thread, from the requester's address — it
       // reopened the request it was resolved on, unclaimed, every time. An
@@ -232,6 +232,11 @@ function spanishThreadRoles_(msgs, kind, members, haveMembers, vmSender, vmFilte
       else role = (spanishMsgAutomatic_(m) && !spanishMsgAutomatic_(msgs[0])) ? 'other' : 'request';
     }
     else role = (!haveMembers && from) ? 'resolver' : 'other';
+    // 26post R2b: the app's own assignment note on this thread comes from the
+    // deploying mailbox — a member, or (with no member list) any sender — and
+    // would read as the answer, closing the request the moment it was
+    // assigned. It is neutral. The body is read only for a would-be answer.
+    if (role === 'resolver' && i > 0 && spanishIsAppNotice_(m.getPlainBody())) role = 'other';
     return { ms: m.getDate().getTime(), role: role, from: from };
   });
 }
@@ -856,7 +861,10 @@ function spanishThreadBodyMessage_(msgs, vmSender, vmFilter) {
     const requester = emailAddrOnly_(first.getFrom());
     let newestReq = first;
     msgs.forEach(function (m, k) {
-      if (k > 0 && requester && emailAddrOnly_(m.getFrom()) === requester && !spanishIsCourtesyOnly_(m.getPlainBody())) newestReq = m;   // a thank-you is not the request
+      if (k > 0 && requester && emailAddrOnly_(m.getFrom()) === requester) {
+        const b = m.getPlainBody();
+        if (!spanishIsCourtesyOnly_(b) && !spanishIsAppNotice_(b)) newestReq = m;   // a thank-you is not the request; nor (R2b) the app's note, on a thread the deployer opened
+      }
     });
     return { msg: newestReq, vmCount: 0 };
   }
@@ -989,7 +997,10 @@ function spanishThreadLatestMs_(msgs, selfAddrs) {
   (msgs || []).forEach(function (x) {
     // SP1: the app's own resolved reply is not new work — counting it made a
     // second click after the reply resolve (and reply) again.
-    if (selfAddrs && selfAddrs[emailAddrOnly_(x.getFrom())] && spanishIsAppReply_(x.getPlainBody())) return;
+    if (selfAddrs && selfAddrs[emailAddrOnly_(x.getFrom())]) {
+      const b = x.getPlainBody();
+      if (spanishIsAppReply_(b) || spanishIsAppNotice_(b)) return;   // 26post R2b: nor is its assignment note
+    }
     const t = x.getDate().getTime(); if (t > m) m = t;
   });
   return m;
@@ -1015,6 +1026,144 @@ function spanishResolveInput_(outcome, note) {
 function spanishIsAppReply_(body) {
   const t = String(body == null ? '' : body).replace(/^\s+/, '');
   return t.indexOf(SPANISH_APP_REPLY_LEAD) === 0 && t.indexOf(SPANISH_APP_REPLY_MARKER) > 0;
+}
+/** PURE (Node-pinned) — 26post R2b: is this message body the app's own
+ *  assignment note? It OPENS with the lead and carries the marker — the
+ *  spanishIsAppReply_ rule (F3): a member's answer that quotes the note opens
+ *  with their own words, so it is still an answer. */
+function spanishIsAppNotice_(body) {
+  const t = String(body == null ? '' : body).replace(/^\s+/, '');
+  return t.indexOf(SPANISH_ASSIGN_NOTICE_LEAD) === 0 && t.indexOf(SPANISH_ASSIGN_NOTICE_MARKER) > 0;
+}
+/** PURE (Node-pinned) — 26post R2b: the note's words. `o` = { assignee (a
+ *  label), actor (a label, '' for the scheduled run), kind ('email' | 'vm') }.
+ *  It opens with the lead (spanishIsAppNotice_), says how the request is
+ *  answered — Reply all, which reaches the requester and the Spanish inbox and
+ *  resolves it; for a voicemail a call back and the app — and ends with the
+ *  marker. Every value esc_'d in the HTML. */
+function spanishThreadNoticeParts_(o) {
+  const x = o || {};
+  const P = CN_EMAIL_PALETTE;
+  const head = SPANISH_ASSIGN_NOTICE_LEAD + String(x.assignee || 'you') + (x.actor ? ' by ' + x.actor : '') + '.';
+  const how = x.kind === 'vm'
+    ? 'This is a voicemail: call the caller back, then mark it resolved in the Spanish Inbox in Team Tools.'
+    : 'To answer it, Reply all on this conversation — your reply goes to the requester and the Spanish inbox, and Team Tools marks the request resolved when it arrives. Replying to this note works too: it is addressed back to them.';
+  const text = head + '\n\n' + how + '\n\n' + SPANISH_ASSIGN_NOTICE_MARKER;
+  const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:' + P.ink + ';line-height:1.5;">' +
+      '<p style="margin:0 0 8px;"><b>' + esc_(head) + '</b></p>' +
+      '<p style="margin:0 0 8px;">' + esc_(how) + '</p>' +
+      '<p style="margin:10px 0 0;font-size:11px;color:' + P.muted + ';">' + esc_(SPANISH_ASSIGN_NOTICE_MARKER) + '</p>' +
+    '</div>';
+  return { text: text, html: html };
+}
+/** PURE (Node-pinned) — RFC 2047 for a header value: as is when it is plain
+ *  ASCII, else one UTF-8 base64 word. `b64` encodes a string's UTF-8 bytes. */
+function spanishMimeWord_(v, b64) {
+  const s = String(v == null ? '' : v).replace(/[\r\n]+/g, ' ');
+  return /^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + b64(s) + '?=';
+}
+/** PURE (Node-pinned) — 26post R2b: the note as an RFC 2822 message. `o` =
+ *  { from, fromName, to, replyTo: [addr], bcc: [addr], subject, inReplyTo,
+ *  references, text, html, boundary, b64 }. The subject keeps the request's
+ *  (with "Re: ") and In-Reply-To / References name the request, so the
+ *  assignee's mailbox files the note in the conversation they already have.
+ *  A header value never carries a line break (no header injection). */
+function spanishThreadNoticeRaw_(o) {
+  const clean = function (v) { return String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim(); };
+  const subj = clean(o.subject);
+  const bd = clean(o.boundary) || 'tt_notice';
+  const lines = [
+    'From: ' + spanishMimeWord_(o.fromName || 'UMS Team Tools', o.b64) + ' <' + clean(o.from) + '>',
+    'To: ' + clean(o.to),
+  ];
+  if ((o.replyTo || []).length) lines.push('Reply-To: ' + o.replyTo.map(clean).join(', '));
+  if ((o.bcc || []).length) lines.push('Bcc: ' + o.bcc.map(clean).join(', '));
+  lines.push('Subject: ' + spanishMimeWord_(/^re:/i.test(subj) ? subj : 'Re: ' + subj, o.b64));
+  if (clean(o.inReplyTo)) lines.push('In-Reply-To: ' + clean(o.inReplyTo));
+  const refs = (clean(o.references) + ' ' + clean(o.inReplyTo)).trim();
+  if (refs) lines.push('References: ' + refs);
+  lines.push('MIME-Version: 1.0', 'Content-Type: multipart/alternative; boundary="' + bd + '"', '',
+    '--' + bd, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', o.b64(String(o.text || '')).replace(/(.{76})/g, '$1\r\n'),
+    '--' + bd, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', o.b64(String(o.html || '')).replace(/(.{76})/g, '$1\r\n'),
+    '--' + bd + '--', '');
+  return lines.join('\r\n');
+}
+/** 26post R2b — put the assignment note on the request's own thread, in the
+ *  mailbox this execution runs as, through Gmail's web API (the QA-R1 route:
+ *  UrlFetchApp with the script's own token). The message it answers is the
+ *  one a reply answers — the latest request, or the newest voicemail.
+ *  Never throws. Returns { sent: true } or { sent: false, reason } —
+ *  'nomsgid' (nothing to thread to), 'refused' (the API said no: a thread
+ *  in another account's mailbox, the API off), 'failed'. */
+function spanishSendAssignOnThread_(th, msgs, assignee, actorEmp, names) {
+  try {
+    if (!th || !msgs || !msgs.length) return { sent: false, reason: 'nomsgid' };
+    const vmSender = getSpanishVmSender_(), vmFilter = getSpanishVmFilter_();
+    const vm = !!(vmSender && vmFilter && spanishVmMatch_(msgs[0].getFrom(), msgs[0].getSubject(), vmSender, vmFilter));
+    let target;
+    if (vm) target = spanishThreadBodyMessage_(msgs, vmSender, vmFilter).msg;
+    else {
+      const members = getSpanishInboxMembers_();
+      target = msgs[spanishReplyTargetIdx_(spanishThreadRoles_(msgs, 'email', members, Object.keys(members).length > 0))] || msgs[0];
+    }
+    const msgId = String(target.getHeader('Message-ID') || '').trim();
+    if (!msgId) return { sent: false, reason: 'nomsgid' };
+    const to = String(assignee || '').trim().toLowerCase();
+    const replyTo = vm ? [] : mailHeaderAddrs_([target.getReplyTo() || target.getFrom()]).concat([getSpanishInboxAddress_()])
+      .filter(function (a, i, arr) { return a && a !== to && arr.indexOf(a) === i; });
+    const label = function (e) { const n = String(((names || {})[e]) || '').trim(); return n ? n + ' (' + e + ')' : e; };
+    const parts = spanishThreadNoticeParts_({ assignee: label(to), kind: vm ? 'vm' : 'email',
+      actor: (actorEmp && actorEmp !== _SYSTEM_AUDIT_EMP_ && actorEmp.name) ? String(actorEmp.name) : '' });
+    const raw = spanishThreadNoticeRaw_({
+      from: repSenderFrom_() || Session.getEffectiveUser().getEmail(), fromName: 'UMS Team Tools', to: to,
+      replyTo: replyTo, bcc: mailBccAll_().filter(function (b) { return String(b).toLowerCase() !== to; }),
+      subject: msgs[0].getSubject(), inReplyTo: msgId, references: String(target.getHeader('References') || ''),
+      text: parts.text, html: parts.html, boundary: 'tt_notice_' + th.getId(),
+      b64: function (v) { return Utilities.base64Encode(v, Utilities.Charset.UTF_8); } });
+    const resp = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ raw: Utilities.base64EncodeWebSafe(raw, Utilities.Charset.UTF_8), threadId: th.getId() }),
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+    const code = resp.getResponseCode();
+    if (code < 200 || code >= 300) {
+      console.warn('spanishSendAssignOnThread_: ' + code + ' — ' + String(resp.getContentText()).slice(0, 200));
+      return { sent: false, reason: 'refused', code: code };
+    }
+    return { sent: true };
+  } catch (e) {
+    console.warn('spanishSendAssignOnThread_ failed: ' + (e && e.message));
+    return { sent: false, reason: 'failed' };
+  }
+}
+/** 26post R2b — tell assignees, by note on each request's thread where the
+ *  `spanishAssignOnThread` toggle is on, and by the summary email
+ *  (spanishNotifyAssignees_) for everything else: the toggle off, a voicemail
+ *  or email that could not take a note, an assignee outside the org (who is
+ *  sent the count, as before). `threadsById` ({threadId: {th, msgs}}) is what
+ *  the caller already read; anything else is fetched. Best-effort, after the
+ *  lock (g34). Returns { notified, onThread, summary }. */
+function spanishNotifyAll_(picks, actorEmp, detailsById, threadsById) {
+  let onThread = 0;
+  let rest = picks || [];
+  try {
+    if (getFlag_('spanishAssignOnThread')) {
+      const actor = String((actorEmp && actorEmp.email) || '').trim().toLowerCase();
+      const names = spanishRosterNames_();
+      rest = [];
+      (picks || []).forEach(function (p) {
+        const to = String((p && p.by) || '').trim().toLowerCase();
+        if (!to || to === actor || !p.threadId || !isOrgEmail_(to)) { rest.push(p); return; }
+        let t = threadsById && threadsById[p.threadId];
+        if (!t) {
+          try { const th = GmailApp.getThreadById(p.threadId); t = th ? { th: th, msgs: th.getMessages() } : null; } catch (e) { t = null; }
+        }
+        const r = t ? spanishSendAssignOnThread_(t.th, t.msgs, to, actorEmp, names) : { sent: false };
+        if (r.sent) onThread++; else rest.push(p);
+      });
+    }
+  } catch (e) { Logger.log('spanishNotifyAll_: on-thread notes skipped — ' + e.message); rest = picks || []; onThread = 0; }
+  const summary = rest.length ? spanishNotifyAssignees_(rest, actorEmp, detailsById) : 0;
+  return { notified: onThread + summary, onThread: onThread, summary: summary };
 }
 /** PURE (Node-pinned) — the message a reply answers: the LATEST request in the
  *  thread (a requester's follow-up is the request being resolved), else the
@@ -1507,9 +1656,12 @@ function claimSpanishThread(threadId, assigneeEmail) {
     // best-effort (g34) — a failed email never fails the assignment.
     spanishBustClaimants_([claimant, prev]);
     // 26post R2: the email describes the request (read before the lock).
-    const notified = (claimant !== self)
-      ? spanishNotifyAssignees_([{ by: claimant, threadId: tid }], emp, { [tid]: spanishRequestDetail_(th, msgs, vmSenderC, vmFilterC) }) : 0;
-    return { success: true, notified: notified, claim: { by: claimant, assignedBy: claimant !== self ? self : '', atMs: Date.now() } };
+    // R2b: on the request's own thread where that is switched on (the thread
+    // read above is handed over), else the summary email.
+    const told = (claimant !== self)
+      ? spanishNotifyAll_([{ by: claimant, threadId: tid }], emp, { [tid]: spanishRequestDetail_(th, msgs, vmSenderC, vmFilterC) }, { [tid]: { th: th, msgs: msgs } })
+      : { notified: 0, onThread: 0 };
+    return { success: true, notified: told.notified, onThread: told.onThread, claim: { by: claimant, assignedBy: claimant !== self ? self : '', atMs: Date.now() } };
   } catch (err) { return { error: 'Claim failed: ' + err.message }; }
 }
 /** 26post R2 (operator 2026-12-01 — "bulk-assigning should be possible …
@@ -1543,7 +1695,7 @@ function assignSpanishThreads(threadIds, assigneeEmail) {
     const vmSender = getSpanishVmSender_(), vmFilter = getSpanishVmFilter_();
     const haveMembers = Object.keys(members).length > 0;
     const manual = spanishManualResolvedMap_();
-    const failed = [], ok = [], details = {};
+    const failed = [], ok = [], details = {}, threads = {};
     ids.forEach(function (tid) {
       try {
         const th = GmailApp.getThreadById(tid);
@@ -1553,6 +1705,7 @@ function assignSpanishThreads(threadIds, assigneeEmail) {
         if (!spanishThreadInScope_(msgs[0], addr)) { failed.push({ threadId: tid, error: 'Not a Spanish-inbox thread.' }); return; }
         ok.push({ threadId: tid, floorMs: spanishThreadFloorMs_(msgs, manual[tid], members, haveMembers, vmSender, vmFilter) });
         details[tid] = spanishRequestDetail_(th, msgs, vmSender, vmFilter);
+        threads[tid] = { th: th, msgs: msgs };   // R2b — the note goes on this thread
       } catch (eT) { failed.push({ threadId: tid, error: String((eT && eT.message) || eT) }); }
     });
     const assigned = [], already = [], prevs = [];
@@ -1581,9 +1734,9 @@ function assignSpanishThreads(threadIds, assigneeEmail) {
         '; already=' + already.length + '; failed=' + failed.length + '; threadIds=' + assigned.join(','));
     }
     spanishBustClaimants_([claimant].concat(prevs));
-    const notified = (claimant !== self && assigned.length)
-      ? spanishNotifyAssignees_(assigned.map(function (t) { return { by: claimant, threadId: t }; }), emp, details) : 0;
-    return { success: true, notified: notified, already: already, failed: failed,
+    const told = (claimant !== self && assigned.length)
+      ? spanishNotifyAll_(assigned.map(function (t) { return { by: claimant, threadId: t }; }), emp, details, threads) : { notified: 0, onThread: 0 };
+    return { success: true, notified: told.notified, onThread: told.onThread, already: already, failed: failed,
       assigned: assigned.map(function (t) { return { threadId: t, claim: { by: claimant, assignedBy: claimant !== self ? self : '', atMs: nowMs } }; }) };
   } catch (err) { return { error: 'Assign failed: ' + err.message }; }
 }
@@ -1701,12 +1854,18 @@ function spanishAssignEmail_(count, actorName, url, details, fmtWhen) {
     ? (more ? (more === 1 ? '1 more is' : more + ' more are') + ' in the Spanish Inbox in Team Tools. ' : '') +
       (n === 1 ? 'It is' : 'They are') + ' also on your Dashboard under Needs you.'
     : 'Open the Spanish Inbox in Team Tools to see ' + (n === 1 ? 'it' : 'them') + ' — ' + (n === 1 ? 'it is' : 'they are') + ' also on your Dashboard under Needs you.';
-  const bodyHtml = '<p style="margin:0 0 12px;">' + lead + '</p>' + itemsHtml + '<p style="margin:0;">' + esc_(tail) + '</p>';
+  // 26post R2b (operator 2026-12-01): how a request is answered, so the app
+  // sees it — a Reply all on the request's own email reaches the requester and
+  // the Spanish inbox, and a member's reply there resolves it.
+  const anyVm = list.some(function (d) { return d.kind === 'vm'; }), anyEmail = !list.length || list.some(function (d) { return d.kind !== 'vm'; });
+  const how = (anyEmail ? 'To answer an email request, Reply all on its original email — your reply reaches the requester and the Spanish inbox, and Team Tools marks it resolved when it arrives.' : '') +
+    (anyVm ? (anyEmail ? ' ' : '') + 'A voicemail is called back, then marked resolved in the Spanish Inbox.' : '');
+  const bodyHtml = '<p style="margin:0 0 12px;">' + lead + '</p>' + itemsHtml + '<p style="margin:0 0 12px;">' + esc_(how) + '</p><p style="margin:0;">' + esc_(tail) + '</p>';
   return {
     subject: 'Assigned to you: ' + what,
     html: buildBrandedEmailHtml_('Assigned to you: ' + what, bodyHtml,
       { tone: 'info', subLabel: 'Spanish Inbox', statusLabel: 'Assigned', ctaUrl: url || '', ctaLabel: 'Open the Spanish Inbox' }),
-    text: (who ? who + ' assigned you ' : 'You were assigned ') + what + '.\n' + itemsText + '\n' + tail +
+    text: (who ? who + ' assigned you ' : 'You were assigned ') + what + '.\n' + itemsText + '\n' + how + '\n\n' + tail +
       (url ? '\nOpen the Spanish Inbox: ' + url : ''),
   };
 }
@@ -1971,7 +2130,7 @@ function spanishAutoAssignCore_(emp, days) {
     spanishBustClaimants_(picks.map(function (pk) { return pk.by; }));
     const detailsById = {};   // 26post R2 — the cards it picked from carry what the email describes
     unclaimed.forEach(function (p) { const d = spanishDetailFromPending_(p); if (d) detailsById[d.threadId] = d; });
-    notified = spanishNotifyAssignees_(picks, emp, detailsById);
+    notified = spanishNotifyAll_(picks, emp, detailsById).notified;   // R2b: on each request's thread where switched on
   }
   return {
     success: true,

@@ -11,6 +11,20 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-02 — 26post R2b: the assignment note on the request's own thread (a toggle, off)
+
+**Nothing to set to deploy.** To try it: Manage → Admin → Config → Feature
+toggles → *Spanish assignment note on the request's thread*.
+
+- With it on, an assignee is told by a note on the request's own email
+  conversation (to them only); they Reply all there and the request resolves
+  when the reply reaches the Spanish inbox.
+- With it off (the default), the assignment email is as R2 left it — and now
+  says, either way, that a Reply all on the original email resolves a request.
+- Test on one request before turning it on for the team (see the operator
+  state entry).
+
+
 ## 2026-12-02 — 26post R2: the Spanish Inbox — resolve for a teammate, assignment mail with the request, bulk assign
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version). The

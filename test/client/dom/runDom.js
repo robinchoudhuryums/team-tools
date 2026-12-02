@@ -6217,6 +6217,22 @@ test('R2 DOM: the Dashboard Spanish card states the caller’s share of the week
   assert.ok(!div.querySelector('.dash-sp-share'), 'an older server: no line');
 });
 
+test('R2b DOM: an assignment told on the request’s own thread says so — the single Assign’s toast and the bulk bar’s', () => {
+  const h = spR2_([spItem_('a', 30), spItem_('b', 20)]);
+  const toasts = () => h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  const sel = h.$('select.sp-assign[data-thread="a"]');
+  sel.value = 'sam@x.com';
+  h.read('spanishAssign_')(sel);
+  h.run.flushSuccess({ success: true, notified: 1, onThread: 1, claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }, 'claimSpanishThread');
+  assert.ok(/Assigned to sam — a note on its email thread/.test(toasts()), toasts());
+  h.flushTimers();
+  const box = h.$('input.sp-sel[data-thread="b"]'); box.checked = true; h.window.spanishSelToggle_(box);
+  h.$('#sp-bulk-assign').value = 'sam@x.com';
+  h.window.spanishAssignSelected_();
+  h.run.flushSuccess({ success: true, notified: 1, onThread: 1, already: [], failed: [], assigned: [{ threadId: 'b', claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }] }, 'assignSpanishThreads');
+  assert.ok(/Assigned 1 to sam — a note on each request’s email thread/.test(toasts()), toasts());
+});
+
 test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a note — Resolve stays off until an outcome is picked; a typed note asks before Escape throws it away; the call carries the outcome and the note and the toast says what became of the reply; Resolve selected asks once for all and reports the replies; auto-assign with nobody clocked in says so (driven)', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));

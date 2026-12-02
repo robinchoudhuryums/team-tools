@@ -4803,3 +4803,22 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   sandboxes (the new helpers loaded), and the SP1 DOM drive's call arguments.
 - **Not verified:** nothing ran in a deployed project; no real Gmail thread,
   mailbox or roster was read.
+
+## 26post R2b — the assignment note on the request's own thread
+
+- **Pure ("R2b"):** the note's recognition grid; the thread walk driven with
+  the deploying account a member, no member list, a thread the deploying
+  account opened and a voicemail thread (and the request still open after the
+  note), the newest-message and Expand skips; the note's words; the raw
+  message (headers, threading, encoding, BCC, no injected header); the sender
+  driven over a fake API (target message, Reply-To, voicemail, no Message-ID,
+  a refusal, a throw); the fallback split; the email's "how to answer" line;
+  the toggle's default; the page's wording.
+- **DOM ("R2b DOM"):** the single and bulk toasts when the note went on the
+  thread.
+- **Shared sandboxes:** `b13CourtesySrc_`, `sp1Consts_` and a hoisted
+  `r2bNoticeSrc_()` now carry the notice constants and `spanishIsAppNotice_`
+  — every sandbox that loads the thread walk needs them.
+- **Not verified:** no note was sent through the real API; whether a member's
+  mail program files it in their copy of the conversation is for the
+  operator's trial (S217).

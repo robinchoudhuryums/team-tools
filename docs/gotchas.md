@@ -7444,6 +7444,20 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   FIRST message is itself automatic (a phone system, a form mailer) keeps the
   old rule for its later mail. Verify: the F3 and F10 drives.
 
+  **AMENDED (26post R2b, operator 2026-12-01).** Telling an assignee on the
+  request's own thread puts a NEW message on that thread from the deploying
+  mailbox. The Spanish walk reads any message from a configured member — or,
+  with no member list, from anyone but the requester — as the ANSWER, so the
+  note would have closed the request the moment it was assigned, wherever the
+  deploying account is a member (often) or the list is empty. The note is the
+  app's own message and is read as neutral by how it OPENS
+  (`spanishIsAppNotice_`: the lead and the marker — F3's rule, so a member's
+  answer that quotes the note is still an answer); the body is read only for a
+  message that would otherwise answer. The newest-message check
+  (`spanishThreadLatestMs_`) and the Expand body skip it too. Pinned by the R2b
+  walk drive, with the deploying account a member, no member list, a thread
+  the deploying account opened, and a voicemail thread.
+
 <a id="g160-an-escape-first-renderer-must-match-escaped-markers"></a>
 
 - **An escape-first renderer must match the ESCAPED marker (22post M1,
