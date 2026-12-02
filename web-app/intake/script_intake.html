@@ -1959,7 +1959,7 @@ function intakeDxSuggest_(answers, dismissed) {
   INTAKE_DX_SOURCES.forEach(function (from) {
     intakeDxEntries_(from, answers[from]).forEach(function (entry) {
       var m = intakeDxMatch_(entry);
-      if (!m || m.cat.q === from) return;
+      if (!m) return;   // an answer naming its own question's item is filed already: `has` below
       var to = m.cat.q, v = m.item.v;
       var has = intakeMultiParse_(answers[to]).some(function (e) { var t = intakeDxMatch_(e); return t && t.item === m.item; });
       if (has || dismissed[from + '|' + v] || seen[to + '|' + v]) return;

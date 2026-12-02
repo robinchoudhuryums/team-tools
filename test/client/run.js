@@ -39817,6 +39817,11 @@ test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the
   assert.deepStrictEqual(one({ '41': 'Rheumatoid arthritis, Spinal stenosis, Morbid obesity' }), [], 'nothing the list names is offered');
   assert.deepStrictEqual(one({ '29': 'Diabetic peripheral neuropathy' }), [], 'a value of Q29\'s own list stays Q29\'s — never re-filed as neurological');
   assert.deepStrictEqual(one({ '42': 'diabetic peripheral neuropathy' }), ['42>29:Diabetic peripheral neuropathy'], 'the LONGEST match wins: one entry, one question');
+  // The rule, not the list: give a neurological item the very words of Q29's value
+  // (a future edit could) — a pick of that value is still Q29's, never re-filed.
+  vm.runInContext("INTAKE_DX_TERMS[0].items.filter(function (i) { return i.v === 'Peripheral neuropathy'; })[0].terms.push('diabetic peripheral neuropathy');", c);
+  assert.deepStrictEqual(one({ '29': 'Diabetic peripheral neuropathy' }), [], 'a value of a picker\'s own list stays filed there, whatever the terms say');
+  assert.deepStrictEqual(one({ '42': 'Diabetic peripheral neuropathy' }), ['42>29:Diabetic peripheral neuropathy'], 'and a pick of it elsewhere is offered for its own question');
   assert.deepStrictEqual(one({ '42': 'peripheral neuropathy' }), ['42>43:Peripheral neuropathy']);
   assert.deepStrictEqual(one({ '29': 'Atrial fibrillation' }), ['29>42:Atrial fibrillation'], 'a custom entry in Q29');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', notes: 'has MS' }), ['41>43:Multiple sclerosis (MS)'], 'one prompt per diagnosis, under the first answer naming it');
