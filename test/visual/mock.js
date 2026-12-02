@@ -679,7 +679,7 @@ function runRecAgo(msAgo, notes) {
       punches: [{ type: 'ClockIn', time: '08:04:00', direction: 'IN' }, { type: 'LunchOut', time: '12:30:00', direction: 'OUT' }, { type: 'LunchIn', time: '13:02:00', direction: 'IN' }],
       nextActions: ['ClockOut', 'LunchOut'],
       adjustWindowDays: 30, adjustReasonThresholdDays: 7, selfUndoWindowSeconds: 300,
-      payCycle: 'biweekly', payAnchor: daysAgo(12),
+      payCycle: 'biweekly', payAnchor: daysAgo(12), clockRemindersOff: false,   // 26post R1
       isManager: true, isAdmin: true, canSeeSpanish: true, canSeeQa: true, departments: ['Billing'],
       // 22post E — the layout defaults (getEmployeeState.dashLayouts): none saved,
       // so the base layout renders, as on a fresh deploy.
@@ -1289,7 +1289,8 @@ function runRecAgo(msAgo, notes) {
         var r = { fileId: id, name: name, sizeBytes: 6291456, mime: 'audio/mpeg', createdMs: ms(ymd), createdYmd: ymd,
           status: status, statusMs: status === 'done' ? ms(ymd, '18') : 0, assignee: assignee || '',
           url: 'https://drive.google.com/file/d/' + id + '/view', agent: agent || '', agentEmpId: agentEmpId || '',
-          sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: false };
+          sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: false,
+          label: '', audioRemovedMs: 0 };   // 26post QA-R2
         Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
         recs.push(r); return r;
       };
@@ -1315,10 +1316,28 @@ function runRecAgo(msAgo, notes) {
       var agentOptions = ['Ana Reyes', 'David Dhruv Mishra', 'Maria Garcia', 'Sofia Nguyen'];
       var exemptions = {}; exemptions['sofia nguyen|' + period] = true;
       var coverage = qaCoverageRows_(recs, qaLatestScorecards_(cards), agentOptions, period, 3, exemptions, prev);
+      // 26post QA-R2 — three dropped-in recordings on an extension two people
+      // have held (invented names and numbers): two the call report settles,
+      // one it does not, each shown under its built name; and one whose audio
+      // the clean-up has removed.
+      var upName = function (n) { return 'ipbx.example.callrecording.users.412.179563822823' + n + '-1793168132600-+1555010012' + n + '-x412u1_E-99' + n; };
+      var who = ['Ana Reyes', 'Jordan Blake'];
+      var up0 = rec('upl-00000000000000000000000000000001', upName(1), todayIso, 'new', '', '', '', { uploaded: true, url: '', durationSec: 734,
+        label: 'Nov 25, 2026 \u00b7 2:23 PM \u2014 extension 412 \u00b7 (555) 010-0121 \u00b7 12 min', choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
+      var up1 = rec('upl-00000000000000000000000000000002', upName(2), todayIso, 'new', '', '', '', { uploaded: true, url: '', durationSec: 301,
+        label: 'Nov 25, 2026 \u00b7 3:05 PM \u2014 extension 412 \u00b7 (555) 010-0122 \u00b7 5 min', choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
+      var up2 = rec('upl-00000000000000000000000000000003', upName(3), prevYmd, 'new', '', '', '', { uploaded: true, url: '',
+        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', choices: { ext: '412', names: who, suggested: '', basis: '' } });
+      rec('upl-00000000000000000000000000000004', upName(4), prevYmd, 'done', 'qa.reviewer@umsupply.com', 'Ana Reyes', 'E-1041', { uploaded: true, url: '', durationSec: 512,
+        label: 'Oct 2, 2026 \u00b7 9:12 AM \u2014 Ana Reyes (x412) \u00b7 (555) 010-0124 \u00b7 9 min', audioRemovedMs: Date.now() - 3 * 86400000 });
       return {
         members: ['qa.reviewer@umsupply.com', self],
         self: self, isManager: true, folderConfigured: true,
         upload: { partBytes: 3145728, maxBytes: 41943040 },   // 26post QA-R1
+        keep: { reviewed: 30, unreviewed: 90 },               // 26post QA-R2
+        attribution: { note: '', groups: [
+          { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls', fileIds: [up0.fileId, up1.fileId], total: 2, fromMs: up0.createdMs, toMs: up1.createdMs },
+          { ext: '412', names: who, suggested: '', basis: '', fileIds: [up2.fileId], total: 1, fromMs: up2.createdMs, toMs: up2.createdMs } ] },
         agentOptions: agentOptions, criteria: criteria,
         period: period, periodOptions: opts, target: 3, todayYmd: todayIso,
         periodEnd: qaPeriodBounds_(period).end,
@@ -1392,7 +1411,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'outcome',       label: 'Call outcome', type: 'choice', options: ['Resolved', 'Escalated', 'Callback scheduled'] },
       ];
       var mk = function (o) {
-        return Object.assign({ scorecardId: 'sc-' + o.fileId, agentEmpId: '', recordingStatus: 'done', recordingCreatedMs: o.createdMs - 3600000,
+        return Object.assign({ scorecardId: 'sc-' + o.fileId, agentEmpId: '', recordingLabel: '', recordingStatus: 'done', recordingCreatedMs: o.createdMs - 3600000,
           manual: false, indexed: true, reviewerEmpId: 'E-100', reviewerName: 'Team Tools', notes: '', comments: 0 }, o);
       };
       var t = Date.now();
@@ -1400,7 +1419,7 @@ function runRecAgo(msAgo, notes) {
         self: 'E-100', selfName: 'Team Tools', isManager: true, reviewer: '', from: daysAgo(29), to: todayIso, todayYmd: todayIso,
         criteria: C, agentOptions: ['Ana Reyes', 'Sam Ortiz', 'Jo Tran'],
         reviewers: [{ empId: 'E-201', name: 'QA Reviewer' }, { empId: 'E-100', name: 'Team Tools' }],
-        pending: [{ fileId: 'qaFileAaaaaaaa1', name: '2026-09-01 resupply call.mp3', agent: 'Ana Reyes', status: 'in_review', manual: false }],
+        pending: [{ fileId: 'qaFileAaaaaaaa1', name: '2026-09-01 resupply call.mp3', label: '', agent: 'Ana Reyes', status: 'in_review', manual: false }],
         total: 4, cap: 300, truncated: false,
         entries: [
           mk({ fileId: 'qaFileBbbbbbbb2', recordingName: 'resupply follow-up.mp3', agent: 'Ana Reyes', agentEmpId: 'E-1088', createdMs: t - 3600000, day: todayIso,
@@ -1442,7 +1461,7 @@ function runRecAgo(msAgo, notes) {
     // latest scorecards + active comments, plus the live criteria).
     getMyQaReviews: {
       recordings: [
-        { fileId: 'qaFileCccccccc3', name: '2026-08-22 close order review.wav',
+        { fileId: 'qaFileCccccccc3', name: '2026-08-22 close order review.wav', label: '', audioRemovedMs: 0,
           createdMs: Date.now() - 432000000, sharedMs: Date.now() - 86400000, manual: false,
           scorecards: [
             { name: 'QA Reviewer', createdMs: Date.now() - 172800000, notes: 'Great verification discipline — slow down on the shipping recap so the patient can write the tracking number down.',
@@ -1583,7 +1602,10 @@ function runRecAgo(msAgo, notes) {
     // 26post QA-R1 — recordings dropped into the app (the three upload steps).
     qaUploadBegin: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', parts: 1, partBytes: 3145728, have: [] },
     qaUploadPart: { success: true },
-    qaUploadFinish: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', agent: 'Ana Reyes', agentMatched: true, agentNote: '', callMs: 0 },
+    qaUploadFinish: { success: true, fileId: 'upl-0123456789abcdef0123456789abcdef', agent: 'Ana Reyes', agentMatched: true, agentNote: '', candidates: ['Ana Reyes'], callMs: 0 },
+    // 26post QA-R2 — one agent set on a group; Take next with nothing left to take.
+    qaSetRecordingsAgent: { success: true, set: 2, own: 0, missing: 0, unshared: 0, agent: 'Ana Reyes', agentEmpId: 'E-1041' },
+    qaTakeNext: { success: false, empty: true, error: 'Nothing to take \u2014 3 recordings are waiting for an agent to be set.' },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the
@@ -1774,6 +1796,23 @@ function runRecAgo(msAgo, notes) {
       const vm = picked.filter(function (p) { return p.kind === 'voicemail'; }).length;
       return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length - vm, voicemail: vm, outside: 0, failed: [], off: false } };
     },
+    // 26post R2 — Assign / Claim selected. Shape mirrors assignSpanishThreads'
+    // ({success, assigned: [{threadId, claim}], already, failed, notified}) AND
+    // its write: each request takes the claim in the pending fixture.
+    assignSpanishThreads: function (ids, assignee) {
+      const pd = FIXTURES.getSpanishInboxPending;
+      const by = String(assignee || '').toLowerCase() || 'avery@umsupply.com';
+      const want = {};
+      (ids || []).forEach(function (t) { want[t] = true; });
+      const now = Date.now();
+      const assigned = [];
+      (pd.pending || []).forEach(function (p) {
+        if (!want[p.threadId]) return;
+        p.claim = { by: by, assignedBy: by === 'avery@umsupply.com' ? '' : 'avery@umsupply.com', atMs: now };
+        assigned.push({ threadId: p.threadId, claim: p.claim });
+      });
+      return { success: true, assigned: assigned, already: [], failed: [], notified: by === 'avery@umsupply.com' ? 0 : 1 };
+    },
     getSpanishInboxResolved: { resolved: [
       { threadId: 't3', requester: 'jrivera@umsupply.com', senderDept: 'Billing', receivedMs: Date.now() - 2 * 86400000, resolver: 'avery@umsupply.com', manual: false, resolveMinutes: 45, resolveWallMinutes: 1180, resolvedAtMs: Date.now() - 7200000, subject: 'Pregunta sobre facturación', permalink: 'https://mail.google.com/mail/u/0/#inbox/t3' },
       // Note #3 (2026-09-10): a MANUAL mark-resolve carries null minutes — the
@@ -1797,6 +1836,10 @@ function runRecAgo(msAgo, notes) {
       avgBusinessMinutes: 52, medianBusinessMinutes: 31, businessCount: 11, manualCount: 1,
       businessHours: { startMin: 480, endMin: 1020, weekdaysOnly: true },
       membersConfigured: 3, threadsScanned: 15, truncated: false,
+      // 26post R2 — resolved per member over the window (12 in all, so the
+      // Dashboard card's "your share" line has a share to state), the members
+      // (one resolved nothing — a zero) and the caller.
+      byResolver: { 'avery@umsupply.com': 3, 'sam@umsupply.com': 9 }, members: ['avery@umsupply.com', 'sam@umsupply.com', 'ines@umsupply.com'], self: 'avery@umsupply.com',
       vmOn: true, vmCounted: 2, vmSuppressed: 2, vmUnparsed: 0, vmMinSeconds: 5 },
     getPatientTimeline: { events: [], partial: false, failedSources: [], truncatedSources: [] },
     cnPing: { ok: true },
@@ -2580,6 +2623,18 @@ function runRecAgo(msAgo, notes) {
     managerGetCallNotes: function (repId, date) {
       var names = { 'E-1042': 'Avery Blake', 'E-1088': 'Sam Ortiz', 'E-1090': 'Leo Kim' };
       return { date: date, filter: '', notes: [note(0), note(1), note(2)], repName: names[repId] || 'Rep', repId: repId, timezone: 'Asia/Kolkata' };
+    },
+    // 26post R3 — Team Notes' All view (the default tab): every rep's notes for
+    // a day, each carrying repId/repName as managerGetTeamCallNotes attaches
+    // them (INV-185), newest first, with the server's count fields.
+    managerGetTeamCallNotes: function (date) {
+      var reps = [['E-1042', 'Avery Blake'], ['E-1088', 'Sam Ortiz'], ['E-1090', 'Leo Kim']];
+      var notes = [0, 1, 2, 3, 4].map(function (i) {
+        var n = note(i % 3), r = reps[i % 3];
+        return Object.assign({}, n, { noteId: n.noteId + '-' + r[0], repId: r[0], repName: r[1] });
+      });
+      notes.sort(function (a, b) { return String(b.timestamp).localeCompare(String(a.timestamp)); });   // the server's order
+      return { date: date, notes: notes, total: notes.length, truncated: false, reps: 3, skippedReps: [], archivedBefore: '' };
     },
     getCallNotesTagTaxonomy: {
       tags: [

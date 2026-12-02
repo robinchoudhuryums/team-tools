@@ -2862,7 +2862,11 @@ function remindersTick_() {
     // window the ticker makes ZERO server calls.
     var endMin = plan.endMin;
     // T5 rework: a half day has no inferred clock-out time, so (b) is off.
-    if (plan.outAt != null && nowMin >= endMin + 5 && nowMin <= endMin + 120) {
+    // 26post R1: `clockRemindersOff` (the server's rule — the India team
+    // punches in ADP) silences the two CLOCK nudges, (b) and (c), and nothing
+    // else: break reminders and the rep's own scheduled reminders still fire.
+    var clockOff = !!(empState && empState.clockRemindersOff);
+    if (!clockOff && plan.outAt != null && nowMin >= endMin + 5 && nowMin <= endMin + 120) {
       if (remindPunchState_() === 'in') {
         remindOnce_(today + ':out', 'Your shift ended at ' + remindFmtMin_(endMin) +
           ' and you are still clocked in — clock out so your timesheet is right.', 'toast-warn',
@@ -2893,7 +2897,7 @@ function remindersTick_() {
     // is 'out' too, and is not late for anything. The start grace applies to
     // both: a rep opening the app at that moment is likely about to clock in.
     var startMin = plan.inFrom;
-    if (!dayOff && nowMin >= startMin + REMIND_CLOCKIN_GRACE_MIN && nowMin < endMin && !(plan.half && remindWorkedToday_()) &&
+    if (!clockOff && !dayOff && nowMin >= startMin + REMIND_CLOCKIN_GRACE_MIN && nowMin < endMin && !(plan.half && remindWorkedToday_()) &&
         Date.now() - _remindLastActivityAt < REMIND_ACTIVITY_WINDOW_MS &&
         remindPunchState_() === 'out' && !_remindFired[today + ':in']) {
       if (Date.now() - _remindStateOkAt < REMIND_STATE_CONFIRM_MS) {

@@ -5695,6 +5695,7 @@ test('22post A-7 DOM: a manager\'s Dept Requests page leads with the team-wide c
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: true });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const item = (id, st, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'x', createdMs: ms, byName: 'Me', status: st, elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   h.run.respond('getDeptRequests', () => ({ isManager: true, myDepts: ['Billing'], departments: ['Billing'],
     mine: [item('m-old', 'open', 1000), item('m-new', 'open', 5000)],
@@ -5982,6 +5983,7 @@ test('E4 DOM (cycle 25, ST1): "Replies to check" leads the Dept Requests tab —
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const item = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'Oct 14', createdMs: 1000, byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   const data = { isManager: false, myDepts: ['Billing'], departments: ['Billing'],
     mine: [item('m1', { replyVerdict: 'needs-look', repliedAt: 'Oct 15, 9:00 AM', repliedMs: Date.parse('2026-10-15T09:00:00'), replyReason: 'not-done', replyReasonLabel: 'the reply says it is not done yet, promises work, or refuses' })],
@@ -6096,6 +6098,143 @@ test('Batch C DOM: multi-select resolve — a box per PENDING card, the bar coun
   assert.ok(box('b').checked && box('c').checked && !h.$('#sp-bulk-go').disabled, 'a refused call removes nothing and the bar is usable again');
 });
 
+// ── 26post R2 (operator 2026-12-01) — the Spanish Inbox ────────────────────
+const spR2_ = (pending, over, members) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell(Object.assign({ isManager: true, canSeeSpanish: true }, over || {}));
+  const outs = { reached: 'Reached the patient', noanswer: 'No answer' };
+  h.run.respond('getSpanishInboxStats', () => ({ address: 'sp@x.com', days: 30, pending: pending.length, resolved: 0, avgMinutes: null, medianMinutes: null,
+    avgBusinessMinutes: null, medianBusinessMinutes: null, businessCount: 0, businessHours: { startMin: 480, endMin: 1020, weekdaysOnly: true }, membersConfigured: true, threadsScanned: 2, truncated: false }));
+  h.run.respond('getSpanishInboxPending', () => ({ escalateDays: 7, pending: JSON.parse(JSON.stringify(pending)), members: members || ['me@x.com', 'sam@x.com'], self: 'me@x.com',
+    truncated: false, deptUnavailable: '', resolveOutcomes: outs, resolveNoteMax: 500 }));
+  h.run.respond('getSpanishInboxResolved', () => ({ resolved: [], members: members || ['me@x.com', 'sam@x.com'], truncated: false, deptUnavailable: '' }));
+  h.window.enterTool('timeClock', 'metricsSpanish');
+  h.flushTimers();
+  return h;
+};
+
+test('R2 DOM: the expand control says what it does and sits on its own line under the request — apart from Open in Gmail, which stays with the actions; the words follow the state', () => {
+  const h = spR2_([spItem_('a', 3, { hasMore: true, snippet: 'El paciente' })]);
+  h.run.respond('getSpanishInboxThreadBody', (tid) => ({ threadId: tid, body: 'El paciente necesita ayuda.' }));
+  const btn = () => h.$('.sp-task .sp-expand-row > button.sp-toggle[data-thread="a"]');
+  assert.ok(btn(), 'the toggle has a row of its own');
+  assert.ok(!h.$('.sp-task-actions .sp-toggle'), 'and is no longer in the actions row');
+  const card = h.$('.sp-task');
+  const kids = Array.from(card.children).map((k) => k.className.split(' ')[0]);
+  assert.ok(kids.indexOf('sp-expand-row') === kids.indexOf('sp-task-body') + 1, 'directly under the request it opens: ' + kids.join(','));
+  assert.ok(h.$('.sp-task-actions a.sp-open') && /Open in Gmail/.test(h.$('.sp-task-actions a.sp-open').textContent), 'Open in Gmail stays with the actions');
+  assert.strictEqual(btn().textContent.trim(), 'Show the full request', 'visible words, not a chevron alone');
+  const lbl = btn().querySelector('span.sp-expand-lbl');
+  assert.ok(lbl && !lbl.hidden && !lbl.closest('[hidden]') && lbl.textContent === 'Show the full request', 'the words are a shown label of their own (textContent alone cannot see a hidden one)');
+  h.read('spanishExpand_')(btn());
+  assert.strictEqual(btn().textContent.trim(), 'Collapse the request', 'the words follow the state');
+  assert.ok(btn().querySelector('svg') && btn().getAttribute('aria-expanded') === 'true', 'the chevron and the aria state with them');
+  h.read('spanishRenderList_')();
+  assert.strictEqual(btn().textContent.trim(), 'Collapse the request', 'a re-render draws the same words');
+  assert.ok(!h.$('.sp-task[data-x] .sp-expand-row'));
+  const noMore = spR2_([spItem_('b', 3)]);
+  assert.ok(!noMore.$('.sp-expand-row'), 'a request with nothing more to show has no toggle row');
+});
+
+test('R2 DOM: a manager marks a request resolved FOR a teammate — "Resolved by" offers Me and each other member, the pick rides the call, the toast names them, a failed attempt keeps the pick; a member is offered no such choice', async () => {
+  const h = spR2_([spItem_('a', 30), spItem_('b', 20)]);
+  const toasts = () => h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
+  await tick();
+  const sel = h.$('#sp-res-for');
+  assert.ok(sel && h.$('label[for="sp-res-for"]') && /Resolved by/.test(h.$('label[for="sp-res-for"]').textContent), 'a labelled choice');
+  assert.deepStrictEqual(Array.from(sel.options).map((o) => o.value + ':' + o.textContent), [':Me', 'sam@x.com:sam'], 'Me first, then each other member');
+  assert.ok(/credited to them, and the reply names them/.test(h.$('#sp-resolve-overlay').textContent), 'it says what the choice does');
+  sel.value = 'sam@x.com';
+  h.$('input[name="sp-res-outcome"][value="reached"]').checked = true; h.window.spanishResolveSync_();
+  h.window.spanishResolveConfirm_();
+  await tick();
+  const call = h.run.pending('resolveSpanishThread')[0];
+  assert.deepStrictEqual(Array.from(call.args), ['a', 'reached', '', 'sam@x.com'], 'the teammate rides the call');
+  h.run.flushSuccess({ error: 'Resolve failed: Lock timeout' }, 'resolveSpanishThread');
+  h.flushTimers();
+  h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
+  await tick();
+  assert.strictEqual(h.$('#sp-res-for').value, 'sam@x.com', 'F41: a failed attempt gives the pick back with the rest');
+  h.window.spanishResolveConfirm_();
+  await tick();
+  h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
+  assert.ok(/Marked resolved for sam\. A reply saying so/.test(toasts()), toasts());
+  h.flushTimers();
+  // A member: no choice, and the call says nobody else.
+  const m = spR2_([spItem_('c', 3)], { isManager: false });
+  m.read('spanishResolve_')(m.$('.sp-resolve[data-thread="c"]'));
+  await tick();
+  assert.ok(!m.$('#sp-res-for'), 'a member is offered no "Resolved by"');
+  m.$('input[name="sp-res-outcome"][value="reached"]').checked = true; m.window.spanishResolveSync_();
+  m.window.spanishResolveConfirm_();
+  await tick();
+  assert.deepStrictEqual(Array.from(m.run.pending('resolveSpanishThread')[0].args).slice(3), [''], 'their own resolve');
+});
+
+test('R2 DOM: bulk assign — a manager picks who for the selection, ONE call carries the ids and the member, the bar is busy while it runs, an assigned request takes its claim and leaves the selection, one the server could not assign STAYS selected and is named; no member picked asks first; a member claims the selection', async () => {
+  const h = spR2_([spItem_('a', 30), spItem_('b', 20), spItem_('c', 10)]);
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  const toasts = () => h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  assert.ok(h.$('#sp-bulk-assign') && h.$('#sp-bulk-assign').disabled && h.$('#sp-bulk-assign-go').disabled, 'nothing selected: the assign controls are off');
+  ['a', 'b'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  assert.deepStrictEqual(Array.from(h.$('#sp-bulk-assign').options).map((o) => o.value + ':' + o.textContent), [':Assign selected to…', 'me@x.com:Me', 'sam@x.com:sam']);
+  h.window.spanishAssignSelected_();
+  assert.ok(/Choose who to assign them to/.test(toasts()) && !h.run.pending('assignSpanishThreads').length, 'no member picked: it asks, and sends nothing');
+  h.flushTimers();
+  h.$('#sp-bulk-assign').value = 'sam@x.com';
+  h.window.spanishAssignSelected_();
+  const call = h.run.pending('assignSpanishThreads')[0];
+  assert.deepStrictEqual([Array.from(call.args[0]), call.args[1]], [['a', 'b'], 'sam@x.com'], 'ONE call: the ids in list order and the member');
+  assert.ok(/Assigning…/.test(h.$('#sp-bulk-assign-go').textContent) && h.$('#sp-bulk-go').disabled, 'busy — and Resolve selected waits for it');
+  h.run.flushSuccess({ success: true, notified: 1, already: [], failed: [{ threadId: 'b', error: 'Thread not found.' }],
+    assigned: [{ threadId: 'a', claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }] }, 'assignSpanishThreads');
+  assert.ok(/Assigned 1 to sam — one email with the details · 1 could not be assigned — still selected \(Thread not found\.\)/.test(toasts()), toasts());
+  assert.ok(!box('a').checked && box('b').checked, 'the assigned request left the selection; the other stays selected');
+  assert.ok(/sam/.test(h.$('.sp-task input.sp-sel[data-thread="a"]').closest('.sp-task').querySelector('.sp-task-head').textContent), 'the card shows who has it now');
+  assert.ok(!h.$('#sp-bulk-assign-go').disabled, 'and the bar is usable again');
+  h.flushTimers();
+  const m = spR2_([spItem_('d', 3), spItem_('e', 2)], { isManager: false });
+  const mb = (t) => m.$('input.sp-sel[data-thread="' + t + '"]');
+  ['d', 'e'].forEach((t) => { mb(t).checked = true; m.window.spanishSelToggle_(mb(t)); });
+  assert.ok(!m.$('#sp-bulk-assign') && /Claim selected/.test(m.$('#sp-bulk-assign-go').textContent), 'a member is offered Claim selected');
+  m.window.spanishAssignSelected_();
+  assert.deepStrictEqual([Array.from(m.run.pending('assignSpanishThreads')[0].args[0]), m.run.pending('assignSpanishThreads')[0].args[1]], [['d', 'e'], ''], 'for themself');
+});
+
+test('R2 DOM: the Dashboard Spanish card states the caller’s share of the week’s resolved requests against an even split — in both forms of the card; nothing when there is no share to state', () => {
+  const h = boot();
+  h.bootShell({ isManager: false, canSeeSpanish: true });
+  const card = h.read('clkDashSpanishCard_');
+  const stats = { days: 7, pending: 0, resolved: 12, medianBusinessMinutes: 30, self: 'me@x.com', members: ['me@x.com', 'sam@x.com', 'ines@x.com'], byResolver: { 'me@x.com': 3, 'sam@x.com': 9 } };
+  const div = h.document.createElement('div');
+  div.innerHTML = card(stats, { days: 30, pending: [] });
+  assert.strictEqual(div.querySelector('.dash-sp-share').textContent, 'Your share · 7d: 3 of 12 resolved (25%) · even split ≈ 33%', 'the tiles form');
+  div.innerHTML = card(stats, { days: 30, pending: [spItem_('a', 3)], self: 'me@x.com' });
+  assert.ok(div.querySelector('.dash-sp-req') && div.querySelector('.dash-sp-share'), 'and under a pending preview');
+  div.innerHTML = card(Object.assign({}, stats, { byResolver: {} }), { pending: [] });
+  assert.ok(!div.querySelector('.dash-sp-share'), 'nothing resolved: no line');
+  div.innerHTML = card(Object.assign({}, stats, { byResolver: undefined }), { pending: [] });
+  assert.ok(!div.querySelector('.dash-sp-share'), 'an older server: no line');
+});
+
+test('R2b DOM: an assignment told on the request’s own thread says so — the single Assign’s toast and the bulk bar’s', () => {
+  const h = spR2_([spItem_('a', 30), spItem_('b', 20)]);
+  const toasts = () => h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  const sel = h.$('select.sp-assign[data-thread="a"]');
+  sel.value = 'sam@x.com';
+  h.read('spanishAssign_')(sel);
+  h.run.flushSuccess({ success: true, notified: 1, onThread: 1, claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }, 'claimSpanishThread');
+  assert.ok(/Assigned to sam — a note on its email thread/.test(toasts()), toasts());
+  h.flushTimers();
+  const box = h.$('input.sp-sel[data-thread="b"]'); box.checked = true; h.window.spanishSelToggle_(box);
+  h.$('#sp-bulk-assign').value = 'sam@x.com';
+  h.window.spanishAssignSelected_();
+  h.run.flushSuccess({ success: true, notified: 1, onThread: 1, already: [], failed: [], assigned: [{ threadId: 'b', claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }] }, 'assignSpanishThreads');
+  assert.ok(/Assigned 1 to sam — a note on each request’s email thread/.test(toasts()), toasts());
+});
+
 test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a note — Resolve stays off until an outcome is picked; a typed note asks before Escape throws it away; the call carries the outcome and the note and the toast says what became of the reply; Resolve selected asks once for all and reports the replies; auto-assign with nobody clocked in says so (driven)', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -6132,7 +6271,7 @@ test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a
   h.window.spanishResolveConfirm_();
   await tick();
   const call = h.run.pending('resolveSpanishThread')[0];
-  assert.deepStrictEqual(Array.from(call.args), ['a', 'noanswer', 'Tried twice <b>today</b>'], 'the outcome and the note ride the call');
+  assert.deepStrictEqual(Array.from(call.args), ['a', 'noanswer', 'Tried twice <b>today</b>', ''], 'the outcome and the note ride the call (26post R2: and "Resolved by" left on Me)');
   assert.ok(!h.$('#sp-resolve-overlay'), 'the dialog closed');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   assert.ok(/Marked resolved\. A reply saying so was sent on the email thread\./.test(toasts()), toasts());
@@ -6308,6 +6447,7 @@ test('Batch D DOM: open requests for one TRX to one department are ONE card — 
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const it = (id, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'J. Rivera · TRX 47790', createdAt: 'd' + id, createdMs: ms,
     byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
@@ -7323,6 +7463,7 @@ test('DR1 DOM: Mark resolved says what became of the reply on the email thread �
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const it = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P ' + id + ' · TRX 5' + id, createdAt: 'd', createdMs: 1000,
     byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2, threadTracked: true }, extra || {});
   const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
@@ -7351,6 +7492,7 @@ test('22post D DOM: a reply-resolved card says so and credits the replier, a nee
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const item = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'Sep 27', createdMs: 1000, byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   const data = { isManager: false, myDepts: ['Billing'], departments: ['Billing'],
     mine: [item('m1', { status: 'resolved', resolvedVia: 'reply', resolvedBy: 'Dana <b>W</b>', elapsedMin: 185 })],
@@ -9987,6 +10129,134 @@ test('CNUI-04: saving a manager comment re-renders THAT card only — a reply ty
   h.read("CN_STATE.mgrRepView = { repId: 'E7', date: '2026-06-16' }");
   h.window.cnMgrPatchCard_('E9', saved);
   assert.strictEqual(h.run.pending('managerGetCallNotes').length, 1, 'a different rep reloads, as before');
+});
+
+test('R3 DOM: Team Notes lands on All — every rep\'s notes for the day, each naming its rep; a skipped Sheet and a cut day are said; a late answer for another day or sub-tab is dropped; a comment patches the right rep\'s card and keeps its rep; a delete removes only that rep\'s card (driven)', () => {
+  const h = boot(); h.bootShell({ isManager: true });
+  const area = mount_(h, 'view-area');
+  h.read('currentView = "callNotesManage"');
+  h.window.cnRenderManageView(area);
+  const active = h.$$('.toolbar-tab[data-mqueue]').filter((b) => b.classList.contains('active'));
+  assert.deepStrictEqual(active.map((b) => [b.dataset.mqueue, b.getAttribute('aria-current')]), [['all', 'page']], 'All is the landing tab');
+  const calls = h.run.pending('managerGetTeamCallNotes');
+  assert.strictEqual(calls.length, 1, 'one read for the day');
+  const day = h.$('#cn-mgr-all-date').value;
+  assert.deepStrictEqual(calls[0].args, [day], 'for the date the picker shows');
+  const n = (rep, name, id, extra) => Object.assign(noteFixture({ noteId: id, caller: 'C-' + rep }), { repId: rep, repName: name }, extra || {});
+  h.run.flushSuccess({ date: day, notes: [n('E1', 'Ana <b>Ruiz</b>', 'n1'), n('E2', 'Ben', 'n1')], total: 9, truncated: true, reps: 3, skippedReps: ['Cy'], archivedBefore: '' }, 'managerGetTeamCallNotes');
+  const stack = h.$('#cn-mgr-all-stack');
+  assert.ok(/1 rep Sheet\(s\) could not be read \(Cy\)/.test(stack.textContent), 'the unreadable Sheet is named first');
+  assert.ok(/Showing the newest 2 of 9 notes/.test(stack.textContent), 'a cut day says so');
+  const cards = h.$$('#cn-mgr-all-stack .cn-card');
+  assert.deepStrictEqual(cards.map((c) => c.dataset.repId + '/' + c.dataset.noteId), ['E1/n1', 'E2/n1']);
+  assert.strictEqual(cards[0].querySelector('.cn-mgr-card-rep').textContent.trim(), 'Ana <b>Ruiz</b>', 'the rep\'s name, as text');
+  assert.strictEqual(cards[0].querySelector('.cn-mgr-card-rep b'), null);
+  assert.deepStrictEqual(cards.map((c) => c.querySelector('.cn-mgr-del-btn').dataset.repId), ['E1', 'E2'], 'every action carries the card\'s own rep');
+  // A comment on Ben's n1: Ana's card, and what was typed on it, are left alone.
+  const input = (rep) => h.$$('#cn-mgr-all-stack .cn-card').filter((c) => c.dataset.repId === rep)[0].querySelector('.cn-mgr-reply-input');
+  input('E1').value = 'half-typed for Ana';
+  input('E2').value = 'Nice save';
+  h.window.cnMgrSaveComment_(input('E2').parentElement.querySelector('.cn-mgr-reply-save'));
+  const saved = noteFixture({ noteId: 'n1', caller: 'C-E2', subformData: { feedback: [{ role: 'manager', kind: 'comment', message: 'Nice save', at: '2026-12-02 11:00:00' }] } });
+  h.run.flushSuccess({ success: true, note: saved }, 'setCallNoteManagerComment');
+  assert.strictEqual(h.run.pending('managerGetTeamCallNotes').length, 0, 'no reload — the card is patched');
+  const ben = h.$$('#cn-mgr-all-stack .cn-card').filter((c) => c.dataset.repId === 'E2')[0];
+  assert.ok(/Nice save/.test(ben.textContent) && /Ben/.test(ben.querySelector('.cn-mgr-card-rep').textContent), 'Ben\'s card shows the comment and still names Ben');
+  assert.strictEqual(input('E1').value, 'half-typed for Ana', 'Ana\'s card (the same note id) is untouched');
+  h.window.cnMgrRemoveCard_('E1', 'n1');
+  assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.repId), ['E2'], 'only Ana\'s n1 leaves');
+  h.window.cnMgrRemoveCard_('E2', 'n1');
+  assert.strictEqual(h.run.pending('managerGetTeamCallNotes').length, 1, 'the last card gone: the day reloads');
+  h.run.flushSuccess({ date: day, notes: [], total: 0, truncated: false, reps: 3, skippedReps: [], archivedBefore: '2026-06-01' }, 'managerGetTeamCallNotes');
+  assert.ok(/No notes from any rep on/.test(h.$('#cn-mgr-all-stack').textContent) && h.$('#cn-mgr-all-stack .cn-archive-note'), 'an empty day, with the archive caveat');
+  // A late answer for a day the manager moved off is dropped; the current one paints.
+  h.window.cnMgrAllDateChanged_('2026-11-30');
+  h.window.cnMgrAllDateChanged_('2026-11-29');
+  h.run.flushSuccess({ date: '2026-11-30', notes: [n('E1', 'Ana', 'old')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.strictEqual(h.$$('#cn-mgr-all-stack .cn-card').length, 0, 'the answer for the day left behind is dropped');
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E2', 'Ben', 'cur')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.noteId), ['cur']);
+  assert.ok(/1 note from 1 rep/.test(h.$('#cn-mgr-all-stack').textContent));
+  // A second load of the same day (Refresh, or leaving and coming back) drops the first answer.
+  h.window.cnMgrLoadAllNotes_();
+  h.window.cnMgrLoadAllNotes_();
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E1', 'Ana', 'first')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.strictEqual(h.$$('#cn-mgr-all-stack .cn-card').length, 0, 'the earlier load\'s answer is dropped');
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E1', 'Ana', 'second')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.noteId), ['second']);
+  // ... and for a sub-tab the manager has left (M-8).
+  h.window.cnMgrLoadAllView_();
+  h.window.cnMgrLoadSearchView_();
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E2', 'Ben', 'late')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.ok(h.$('#cn-mgr-search-q') && !h.$('#cn-mgr-all-stack'), 'the Search tab survives a late All answer');
+  h.window.cnMgrLoadAllView_();
+  h.run.flushFailure(new Error('quota'), 'managerGetTeamCallNotes');
+  assert.ok(/Failed: quota/.test(h.$('#cn-mgr-all-stack').textContent), 'a failure is said, never an empty day');
+});
+
+test('R3 DOM: the Issue field\'s handbook sections are COLLAPSED — a count toggle in the label; the list opens over the form only when asked, and closes on Escape (focus back on the toggle), a press or focus outside, or opening a section; an identical repaint keeps it open (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));   // an Escape would end the tour
+  h.bootShell();
+  h.flushTimers();
+  h.window.enterTool('callNotes');
+  h.run.flushSuccess({ departments: [], suggestionsByDept: {}, defaultSuggestions: [], flags: {}, emailTemplates: [], externalLinks: [] }, 'getCallNotesDepartments');
+  h.run.flushSuccess({ notes: [], autoCopyFormat: '', timezone: 'Asia/Kolkata' }, 'getMyCallNotes');
+  h.flushTimers();
+  const host = h.$('#cn-hb-suggest');
+  assert.ok(host.parentElement.classList.contains('lbl'), 'the host sits in the Issue label, not a row of its own');
+  h.setField('cn-fld-issue', 'Patient called about the oxygen fee');
+  h.flushTimers();
+  h.run.flushSuccess({ results: [{ id: 'man-8-2', title: '8.2 Oxygen fees', anchor: '8.2.1' }, { id: 'man-10-3', title: '10.3 Waivers' }] }, 'searchReference');
+  const toggle = () => h.$('#cn-hb-suggest .cn-hb-toggle'), pop = () => h.$('#cn-hb-pop');
+  assert.ok(!host.hidden && toggle() && pop().hidden, 'shown collapsed: the toggle, the list hidden');
+  assert.strictEqual(toggle().getAttribute('aria-expanded'), 'false');
+  assert.strictEqual(toggle().querySelector('.cn-hb-count').textContent, '2');
+  h.read('kbHbStripToggle_')();
+  assert.ok(!pop().hidden && toggle().getAttribute('aria-expanded') === 'true', 'asked for: the list opens');
+  h.read('kbHbStripRefresh_')();   // the same text again — the answer is reused and the repaint skipped
+  assert.ok(!pop().hidden, 'an identical repaint leaves it open');
+  const pick = h.$$('#cn-hb-pop .cn-hb-pick')[1];
+  pick.focus();
+  const esc = h.dispatchKey('Escape', { target: pick });
+  assert.ok(esc.defaultPrevented, 'the list takes the Escape — it never reaches the Log\'s clear-the-note rule');
+  assert.ok(pop().hidden && toggle().getAttribute('aria-expanded') === 'false', 'Escape closes it');
+  assert.strictEqual(h.window.document.activeElement, toggle(), 'and the toggle has the focus');
+  h.read('kbHbStripToggle_')(true);
+  h.$('#cn-fld-resolution').dispatchEvent(new h.window.MouseEvent('mousedown', { bubbles: true }));
+  assert.ok(pop().hidden, 'a press outside closes it');
+  h.read('kbHbStripToggle_')(true);
+  h.$('#cn-fld-resolution').focus();
+  assert.ok(pop().hidden, 'focus moving outside closes it');
+  h.read('kbHbStripToggle_')(true);
+  toggle().dispatchEvent(new h.window.MouseEvent('mousedown', { bubbles: true }));
+  assert.ok(!pop().hidden, 'a press on the toggle itself is not "outside"');
+  h.read('kbHbStripOpen_')(h.$$('#cn-hb-pop .cn-hb-pick')[0]);
+  assert.ok(pop().hidden, 'opening a section closes the list behind the drawer');
+  assert.deepStrictEqual([h.read('KB_DRAWER.view'), h.read('KB_DRAWER.itemId')], ['item', 'man-8-2'], 'at that section');
+});
+
+test('R3 DOM: Dept Requests open on the last 30 days — an older request leaves every list (resolved or not) and the page says how many are hidden and how many are open; "Show all loaded" brings them back (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  const day = 86400000, now = Date.now();
+  const it = (id, ago, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, patientTrx: 'P ' + id + ' · TRX 7' + id.length + id, createdAt: 'x', createdMs: now - ago * day,
+    byName: 'Me', status: 'open', elapsedMin: 30, elapsedWallMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  h.run.respond('getDeptRequests', () => ({ isManager: false, myDepts: [], departments: ['Billing'],
+    mine: [it('q1', 2), it('q2', 45), it('q3', 40, { status: 'resolved', resolvedVia: 'app', elapsedMin: null })],
+    incoming: [], truncated: false, listCap: 100, mineTotal: 3, incomingTotal: 0 }));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const ids = () => h.$$('.sp-task[data-req]').map((n) => n.getAttribute('data-req'));
+  assert.deepStrictEqual(ids(), ['q1'], 'only the request sent in the last 30 days is listed');
+  const note = h.$('.dr-range-hidden');
+  assert.ok(note && /2 requests sent more than 30 days ago are hidden \(1 still open\) — not deleted\./.test(note.textContent), 'the page says what the range hides');
+  h.read('drSetRange_')('all');
+  assert.deepStrictEqual(ids().sort(), ['q1', 'q2', 'q3'], 'All loaded lists them again — nothing was removed');
+  assert.strictEqual(h.$('.dr-range-hidden'), null, 'and the line goes');
+  h.read('drSetRange_')('30');
+  assert.ok(h.$('.dr-range-hidden'), 'back on 30 days, said again');
 });
 
 test('CNUI-05: a Clarify box the rep is typing in survives a stack re-render — open, with its text and caret', () => {
@@ -16467,7 +16737,7 @@ test('F41 DOM (cycle 26): a Spanish resolve that FAILS gives the outcome and the
   assert.strictEqual(h.$('#sp-res-note').value, NOTE, 'still kept');
   h.window.spanishResolveConfirm_();
   await tick();
-  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args), ['a', 'noanswer', NOTE], 'the retry sends what was entered');
+  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args), ['a', 'noanswer', NOTE, ''], 'the retry sends what was entered (26post R2: and Resolved by, left on Me)');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   h.flushTimers();
   assert.strictEqual(h.read('SP_RESOLVE_ASK.last'), null, 'it went through: nothing is kept');
@@ -16562,6 +16832,7 @@ test('F41 DOM (cycle 26): a TRX fold\'s header follows an in-place resolve — i
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const mine = [b12DrItem('n3', 3000), b12DrItem('n2', 2000), b12DrItem('n1', 1000),
     b12DrItem('p1', 900, { patientTrx: 'Maria Lopez TRX pending' }), b12DrItem('p2', 800, { patientTrx: 'John Smith trx pending' })];
   h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(b12DrData(mine))));
@@ -16595,6 +16866,7 @@ test('F41 DOM (cycle 26): a Dept Requests read asked for before a resolve made h
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const mine = [b12DrItem('q1', 2000, { patientTrx: 'A · TRX 11111' }), b12DrItem('q2', 1000, { patientTrx: 'B · TRX 22222' })];
   const data = () => JSON.parse(JSON.stringify(b12DrData(mine)));
   h.window.enterTool('callNotes', 'metricsDeptReq');
@@ -17165,3 +17437,194 @@ test('QA-R1 DOM: a COMPRESSED ZIP entry is opened by the browser\'s own decompre
   assert.ok(Buffer.concat(sent).equals(audio), 'the ' + audio.length + ' bytes sent are the recording, not the ' + packed.length + ' compressed ones');
 });
 
+
+// ── 26post QA-R2 (operator 2026-12-01) — who took these calls · Take next · the shown name · removed audio ──
+section('26post QA-R2 — the choice of agent, Take next, the shown name, removed audio');
+
+const qa2dItem_ = (id, o) => Object.assign({ fileId: id, name: 'ipbx.x.callrecording.users.412.1795638228234-1-+15550100123-x412u1_' + id, label: 'Nov 25, 2026 · 2:23 PM — extension 412 · (555) 010-0123',
+  sizeBytes: 16, mime: 'audio/mpeg', createdMs: 1795638228234, createdYmd: '2026-11-25', status: 'new', statusMs: 0, assignee: '', url: '', agent: '', agentEmpId: '', sharedMs: 0,
+  durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: true, audioRemovedMs: 0 }, o || {});
+const qa2dToasts_ = (h) => h.$$('#toast-stack .toast-msg').map((t) => t.textContent);
+/** The detail's three loads, answered so an opened recording settles. */
+const qa2dDetailRpcs_ = (h) => {
+  h.audioAsked = [];
+  h.run.respond('qaGetAudioChunk', (fid) => { h.audioAsked.push(fid); return { error: 'no audio in this test' }; });
+  h.run.respond('qaListComments', () => ({ comments: [], canModerate: false }));
+  h.run.respond('qaListScorecards', () => ({ criteria: [], scorecards: [], selfEmpId: 'E-1' }));
+};
+const qa2dWho_ = (over) => Object.assign({ note: '', groups: [
+  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: 'Ana Reyes', basis: 'calls', fileIds: ['u1', 'u2'], total: 2, fromMs: 1795551828234, toMs: 1795638228234 },
+  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: '', basis: '', fileIds: ['u3'], total: 1, fromMs: 1793000000000, toMs: 1793000000000 }] }, over || {});
+
+test('QA-R2 DOM: "Who took these calls?" lists each group with the people the roster tab has for the extension — the suggested one chosen, and saying why — and sets the whole group in one call (driven)', () => {
+  let queue = qa1dQueue_({ agentOptions: ['Ana Reyes', 'Cy Two', 'Jordan Blake'], recordings: [qa2dItem_('u1'), qa2dItem_('u2'), qa2dItem_('u3')], total: 3, attribution: qa2dWho_() });
+  const h = qa1dBoot_();
+  h.run.respond('getQaQueue', () => { h.qaLoads++; return queue; });
+  h.read('qaLoadQueue_')();
+  h.flushTimers();
+  const rows = () => h.$$('#qa-who .qa-who-row');
+  assert.strictEqual(rows().length, 2, 'one row a group');
+  assert.ok(/Who took these calls\?/.test(h.$('#qa-who').textContent) && /choose once for each group/.test(h.$('#qa-who').textContent));
+  const sel = (i) => h.$('#qa-who-sel-' + i);
+  assert.strictEqual(sel(0).value, 'Ana Reyes', 'the suggested person is already chosen');
+  assert.deepStrictEqual(Array.from(sel(0).options).map((o) => [o.value, o.textContent, o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '']), [
+    ['', 'Choose…', ''], ['Ana Reyes', 'Ana Reyes (suggested)', ''], ['Old <Timer>', 'Old <Timer>', ''], ['Cy Two', 'Cy Two', 'Someone else'], ['Jordan Blake', 'Jordan Blake', 'Someone else']],
+    'the two people the tab lists first; everyone else on the roster under "Someone else" — and nobody twice');
+  assert.ok(!h.$('#qa-who timer'), 'a name is text, never markup');
+  assert.ok(/Agent for the 2 recordings on extension 412/.test(sel(0).getAttribute('aria-label')), 'the select is named for a screen reader');
+  assert.ok(/Extension 412/.test(rows()[0].textContent) && /2 recordings/.test(rows()[0].textContent) && /–/.test(rows()[0].querySelector('.qa-who-what').textContent), 'what the group is: its extension, how many, and the span of its calls');
+  assert.strictEqual(rows()[0].querySelector('.qa-who-why').textContent, 'Suggested: the only one of them the call report shows taking calls on those days.');
+  assert.strictEqual(sel(1).value, '', 'nobody suggested: nothing is chosen for the manager');
+  assert.strictEqual(rows()[1].querySelector('.qa-who-why').textContent, 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+  assert.ok(/1 recording\b/.test(rows()[1].textContent) && !/1 recordings/.test(rows()[1].textContent));
+  const calls = [];
+  h.run.respond('qaSetRecordingsAgent', (ids, name) => { calls.push([ids.slice(), name]); return { success: true, set: ids.length, own: 0, missing: 0, unshared: 0, agent: name, agentEmpId: 'E-1' }; });
+  // Nothing chosen: no call, and it is said.
+  h.read('qaWhoApply_')(1);
+  assert.deepStrictEqual([calls.length, qa2dToasts_(h).pop()], [0, 'Choose who took these calls first.']);
+  // A choice survives the queue being redrawn (g141) — a filter press rebuilds the whole section.
+  sel(1).value = 'Cy Two';
+  h.read('qaWhoPick_')(1, 'Cy Two');
+  h.read('qaSetFilter_')('new');
+  assert.strictEqual(sel(1).value, 'Cy Two', 'the redraw kept what the manager chose');
+  assert.strictEqual(sel(0).value, 'Ana Reyes');
+  // Set the first group: its two recordings, the chosen name, one call; then the queue is read again.
+  const loads = h.qaLoads;
+  queue = qa1dQueue_({ agentOptions: ['Ana Reyes', 'Cy Two', 'Jordan Blake'], recordings: [qa2dItem_('u1', { agent: 'Ana Reyes' }), qa2dItem_('u2', { agent: 'Ana Reyes' }), qa2dItem_('u3')], total: 3,
+    attribution: { note: '', groups: [qa2dWho_().groups[1]] } });
+  h.read('qaWhoApply_')(0);
+  assert.deepStrictEqual(calls, [[['u1', 'u2'], 'Ana Reyes']]);
+  assert.strictEqual(qa2dToasts_(h).pop(), '2 recordings set to Ana Reyes');   // (read before the timers run: a routine toast dismisses itself)
+  h.flushTimers();
+  assert.strictEqual(h.qaLoads, loads + 1, 'the queue is read again, so the rows show their agent');
+  assert.strictEqual(rows().length, 1, 'the group that was set is gone');
+  assert.strictEqual(sel(0).value, 'Cy Two', 'the remaining group still holds the choice made for it — it is kept by group, not by position');
+  assert.strictEqual(h.window.document.activeElement, sel(0), 'the focus moves to the next group\'s select — the panel it was in was rebuilt');
+  // What the server could not set is said.
+  h.run.respond('qaSetRecordingsAgent', () => ({ success: true, set: 0, own: 1, missing: 0, unshared: 0, agent: 'Cy Two' }));
+  h.read('qaWhoApply_')(0);
+  assert.ok(/0 recordings set to Cy Two · 1 is your own call — another reviewer sets it/.test(qa2dToasts_(h).pop()));
+  assert.strictEqual(sel(0).value, 'Cy Two', 'nothing was set, so the choice is still there — not cleared by a call that changed nothing');
+  h.run.respond('qaSetRecordingsAgent', () => ({ success: false, error: 'At most 200 recordings at a time.' }));
+  h.read('qaWhoApply_')(0);
+  assert.strictEqual(qa2dToasts_(h).pop(), 'At most 200 recordings at a time.');
+  assert.deepStrictEqual([h.$('#qa-who-btn-0').disabled, h.$('#qa-who-btn-0').textContent], [false, 'Set agent'], 'a refusal gives the button back');
+});
+
+test('QA-R2 DOM: the panel says what could not be read instead of going quiet, and is not drawn when every recording has its agent (driven)', () => {
+  const h = qa1dBoot_();
+  const show = (attribution) => { h.run.respond('getQaQueue', () => qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1, attribution: attribution })); h.read('qaLoadQueue_')(); h.flushTimers(); };
+  show({ groups: [], note: 'The roster tab could not be read (cdr down), so nobody can be offered for these recordings — set the agent on each one.' });
+  assert.ok(h.$('#qa-who .qa-match-line.warn') && /The roster tab could not be read \(cdr down\)/.test(h.$('#qa-who').textContent), 'no groups, and the reason — never a blank where the choices should be (g53)');
+  show(qa2dWho_({ note: 'The call report could not be checked for who took calls on those days (x) — nobody is suggested; choose by hand.', groups: [qa2dWho_().groups[1]] }));
+  assert.ok(/could not be checked/.test(h.$('#qa-who').textContent));
+  assert.ok(!h.$('#qa-who .qa-who-why'), 'with the call report unread, the row does not claim the report shows nobody');
+  show({ groups: [], note: '' });
+  assert.ok(!h.$('#qa-who'));
+  show(undefined);
+  assert.ok(!h.$('#qa-who'), 'a payload from before part 2 draws the queue as it did');
+  show(qa2dWho_({ groups: [Object.assign({}, qa2dWho_().groups[0], { total: 230 })] }));
+  assert.ok(/2 recordings \(the first 2 of 230\)/.test(h.$('#qa-who .qa-who-what').textContent), 'a group larger than one call sets says so');
+});
+
+test('QA-R2 DOM: Take next opens the recording the server hands back — even one the page\'s list did not hold — and an empty hand says why and stays on the queue (driven)', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('here', { agent: 'Ana Reyes', label: 'L here' })], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const btn = () => h.$('#qa-next-btn');
+  assert.ok(btn() && btn().textContent === 'Take next' && btn().closest('section').getAttribute('aria-labelledby') === 'qa-rec-h', 'in the Recordings section\'s head');
+  h.run.respond('qaTakeNext', () => ({ success: false, empty: true, error: 'Nothing to take — 1 recording is waiting for an agent to be set.' }));
+  h.read('qaTakeNext_')();
+  assert.strictEqual(qa2dToasts_(h).pop(), 'Nothing to take — 1 recording is waiting for an agent to be set.');
+  assert.ok(!h.$('#qa-det-head') && btn() && !btn().disabled && btn().textContent === 'Take next', 'still on the queue, the button given back');
+  h.run.respond('qaTakeNext', () => ({ success: true, resumed: false, fileId: 'far', recording: qa2dItem_('far', { assignee: 'me@umsupply.com', agent: 'Ana Reyes', label: 'L far <b>' }) }));
+  h.read('qaTakeNext_')();
+  const tookToast = qa2dToasts_(h).pop();
+  h.flushTimers();
+  assert.strictEqual(h.$('#qa-det-head .qa-det-title').textContent, 'L far <b>', 'the detail of the recording handed back, under its shown name');
+  assert.ok(!h.$('#qa-det-head .qa-det-title b'));
+  assert.deepStrictEqual(h.read('QA_STATE').queue.recordings.map((r) => r.fileId), ['here', 'far'], 'it joined the page\'s list — the capped list had not held it');
+  assert.strictEqual(tookToast, 'This recording is yours.');
+  assert.deepStrictEqual(h.audioAsked, ['far'], 'and its audio is asked for');
+  assert.ok(!h.$('#qa-det-head #qa-next-btn'), 'a recording still to review does not offer the next one');
+  // Finished: the next is one press away from the detail.
+  h.read('QA_STATE').det.status = 'done';
+  h.read('qaRenderDetailHead_')();
+  assert.ok(h.$('#qa-det-head #qa-next-btn'), 'once it is done, Take next is on the detail');
+  h.run.respond('qaTakeNext', () => ({ success: true, resumed: true, fileId: 'here', recording: qa2dItem_('here', { agent: 'Ana Reyes', label: 'L here', assignee: 'me@umsupply.com', comments: 0 }) }));
+  h.read('qaTakeNext_')();
+  const backToast = qa2dToasts_(h).pop();
+  h.flushTimers();
+  assert.strictEqual(h.$('#qa-det-head .qa-det-title').textContent, 'L here');
+  assert.ok(/You already have this one open/.test(backToast), 'one at a time: the open one comes back, and it is said');
+  assert.strictEqual(h.read('QA_STATE').queue.recordings.filter((r) => r.fileId === 'here').length, 1, 'a recording already in the list replaces its own entry — never a second row');
+});
+
+test('QA-R2 DOM: a recording is drawn under its shown name with the file\'s own a hover away; removed audio is said, not asked for; and the detail offers the extension\'s people as buttons (driven)', () => {
+  const picked = qa2dItem_('pick', { choices: { ext: '412', names: ['Ana Reyes', 'Old Timer'], suggested: 'Ana Reyes', basis: 'calls' } });
+  const gone = qa2dItem_('gone', { agent: 'Ana Reyes', status: 'done', label: 'Oct 2, 2026 · 9:12 AM — Ana Reyes (x412)', audioRemovedMs: 1795000000000 });
+  const plain = qa2dItem_('plain', { name: '2026-11-25 Maria <i>.mp3', label: '', uploaded: false, agent: 'Ana Reyes' });
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [picked, gone, plain], total: 3, keep: { reviewed: 30, unreviewed: 90 } }));
+  qa2dDetailRpcs_(h);
+  const cells = h.$$('.qa-rec-table tbody tr').map((tr) => tr.querySelector('td'));
+  const byText = (re) => cells.filter((td) => re.test(td.textContent))[0];
+  const p = byText(/extension 412/).querySelector('span');
+  assert.deepStrictEqual([p.textContent, p.getAttribute('title')], [picked.label, 'File: ' + picked.name], 'the shown name; the file\'s own name on hover');
+  assert.ok(byText(/Oct 2, 2026/).querySelector('.qa-gone-pill') && !byText(/extension 412/).querySelector('.qa-gone-pill'), 'a row whose audio was removed says so');
+  const pl = byText(/Maria/).querySelector('span');
+  assert.deepStrictEqual([pl.textContent, pl.hasAttribute('title'), !!pl.querySelector('i')], ['2026-11-25 Maria <i>.mp3', false, false], 'a recording with no built name keeps its own, as text');
+  assert.ok(/The audio is kept 30 days after its review is marked done, and 90 days if it is never reviewed; the review itself is kept\./.test(h.$('#qa-drop').textContent), 'the drop area says how long audio stays — the server\'s numbers');
+  // Removed audio: the detail says so and asks the server for nothing.
+  h.read('qaOpenDetail_')('gone');
+  h.flushTimers();
+  assert.ok(/audio removed/.test(h.$('#qa-audio-slot').textContent) && /was removed on/.test(h.$('#qa-audio-slot').textContent) && /kept 30 days/.test(h.$('#qa-audio-slot').textContent));
+  assert.deepStrictEqual(h.audioAsked, [], 'no audio is asked for when it is known to be gone');
+  assert.strictEqual(h.$('#qa-det-head .qa-file-name').textContent, 'File: ' + gone.name, 'the file\'s own name is on the detail, under the shown one');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  // The people the roster tab lists for this call's extension, as buttons.
+  h.read('qaOpenDetail_')('pick');
+  h.flushTimers();
+  const picks = h.$$('#qa-agent-row .qa-pick-row button');
+  assert.deepStrictEqual(picks.map((b) => [b.textContent, b.classList.contains('prime')]), [['Ana Reyes (suggested)', true], ['Old Timer', false]]);
+  assert.ok(/Extension 412 is listed for:/.test(h.$('#qa-agent-row .qa-pick-row').textContent) && /taking calls that day/.test(h.$('#qa-agent-row .qa-pick-row').textContent));
+  const saves = [];
+  h.run.respond('qaSetRecordingAgent', (fid, name) => { saves.push([fid, name]); return { success: true, agent: name, agentEmpId: '', unshared: false, label: 'Nov 25, 2026 · 2:23 PM — ' + name + ' (x412)' }; });
+  h.read('qaPickAgent_')(1);
+  h.flushTimers();
+  assert.deepStrictEqual(saves, [['pick', 'Old Timer']], 'a press sets that person — the same save as typing the name');
+  assert.strictEqual(h.$('#qa-det-head .qa-det-title').textContent, 'Nov 25, 2026 · 2:23 PM — Old Timer (x412)', 'and the shown name follows the agent');
+  assert.ok(!h.$('#qa-agent-row .qa-pick-row'), 'with an agent set, the buttons are gone');
+  // A plain recording has neither the buttons nor the file line.
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  h.read('qaOpenDetail_')('plain');
+  h.flushTimers();
+  assert.ok(!h.$('#qa-agent-row .qa-pick-row') && !h.$('#qa-det-head .qa-file-name') && h.$('#qa-det-head .qa-det-title').textContent === '2026-11-25 Maria <i>.mp3');
+});
+
+test('QA-R2 DOM: an upload carries the recording\'s length when this browser can read it off the audio, and goes ahead without it when it cannot (driven)', async () => {
+  const run = async (prepare) => {
+    const h = qa1dBoot_();
+    const finishes = [];
+    h.run.respond('qaUploadBegin', () => ({ success: true, fileId: 'upl-' + new Array(33).join('a'), parts: 3, partBytes: 6, have: [] }));
+    h.run.respond('qaUploadPart', () => ({ success: true }));
+    h.run.respond('qaUploadFinish', (meta) => { finishes.push(Object.assign({}, meta)); return { success: true, fileId: meta.fileId, agent: 'Ana Reyes', agentMatched: true, agentNote: '', candidates: ['Ana Reyes'] }; });
+    if (prepare) prepare(h);
+    h.read('qaUploadAdd_')([qa1dFile_(h, 'a.mp3', QA1D_MP3)]);
+    await qa1dSettle_(h, () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length === 1);
+    assert.deepStrictEqual(qa1dRows_(h), [['a.mp3', 'added — agent Ana Reyes']]);
+    return finishes;
+  };
+  const none = await run(null);
+  assert.deepStrictEqual([none.length, 'durationSec' in none[0]], [1, false], 'no way to read it here (this harness has no object URLs): the recording is added all the same, with no length');
+  const fake = (fire) => (h) => {
+    h.revoked = [];
+    h.window.URL.createObjectURL = () => 'blob:fake';
+    h.window.URL.revokeObjectURL = (u) => h.revoked.push(u);
+    h.window.Audio = function () { const on = {}; return { addEventListener: (ev, fn) => { on[ev] = fn; }, duration: 734.4, set src(v) { h.window.setTimeout(() => fire(on), 0); } }; };
+  };
+  const read = await run(fake((on) => on.loadedmetadata()));
+  assert.strictEqual(read[0].durationSec, 734, 'whole seconds, read off the audio before the recording joins the queue');
+  const bad = await run(fake((on) => on.error()));
+  assert.strictEqual('durationSec' in bad[0], false, 'audio this browser cannot read: no length, and the upload is not held up');
+});

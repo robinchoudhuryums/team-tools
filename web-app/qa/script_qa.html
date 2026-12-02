@@ -41,6 +41,17 @@
   .qa-up-state.ok { color: var(--success-deep); }
   .qa-up-state.warn { color: var(--warning-deep); }
   .qa-up-state.fail { color: var(--danger-deep); }
+  /* 26post QA-R2 — "Who took these calls?": one row per group, the select and its button beside what they set. */
+  .qa-who { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; background: var(--paper-card); }
+  .qa-who-h { margin: 0 0 4px; font-size: var(--text-sm); font-weight: 600; }
+  .qa-who-rows { display: grid; gap: 10px; margin-top: 10px; }
+  .qa-who-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; font-size: var(--text-sm); }
+  .qa-who-what { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .qa-who-row select { font: inherit; font-size: var(--text-sm); padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-card); color: var(--ink); max-width: 100%; min-width: 0; }
+  .qa-who-why { flex: 1 1 100%; color: var(--muted-2); }
+  .qa-gone-pill { border-radius: var(--radius-pill); padding: 2px 10px; font-size: 11px; background: var(--paper-2); border: 1px solid var(--line); color: var(--muted-2); white-space: nowrap; margin-left: 6px; }
+  .qa-file-name { color: var(--muted-2); font-size: var(--text-sm); overflow-wrap: anywhere; flex: 1 1 100%; }
+  .qa-pick-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 8px; font-size: var(--text-sm); }
 
   /* ── QA Log (operator 2026-09-04) — the reviewer's ledger, one card per
      audited recording, grouped by day. Fixed grids owe breakpoints (A2). */
@@ -253,6 +264,7 @@ var QA_STATE = {
   myRevSeq: 0,          // Phase 3 — My Reviews load seq guard
   myRevAudioSeq: 0,     // follow-on — shared-review playback seq guard (one active load)
   myRevObjectUrl: null, // follow-on — the shared-review Blob URL (revoked on replace)
+  whoPick: {},          // 26post QA-R2 — the agent chosen per "who took these calls" group, kept across a re-render (g141)
   // QA Log (operator 2026-09-04)
   log: { seq: 0, data: null, reviewer: '', from: '', to: '', customOpen: false, q: '', agent: '' },
 };
@@ -292,6 +304,13 @@ function qaLoadQueue_() {
       if (data.period) QA_STATE.period = String(data.period);
       if (QA_STATE.det) return;   // a detail opened while the refresh ran — leave it
       qaRenderQueue_();
+      // 26post QA-R2 — a group was just set: the panel was rebuilt, so the focus
+      // goes to the next group's select, or to Take next when none is left (g141).
+      if (QA_STATE.focusWho) {
+        QA_STATE.focusWho = false;
+        const nextEl = document.querySelector('#qa-who select') || document.getElementById('qa-next-btn');
+        if (nextEl) { try { nextEl.focus(); } catch (e) {} }
+      }
       // K13 (design handoff PR 4) — a Coaching card's "QA review" chip parks a
       // {fileId} hint (the C8 park-and-consume pattern): read it FIRST, null
       // it, then open the detail if the recording is in this queue.
@@ -437,6 +456,12 @@ function qaPeriodLabelOf_(key) {
 }
 
 // ── Queue ──────────────────────────────────────────────────────────────────
+
+/** 26post QA-R2 — the name a recording is SHOWN under: the server's label
+ *  (built from the call) where it has one, else the file's own name. */
+function qaRecName_(r) {
+  return String((r && (r.label || r.name)) || '') || '(unnamed)';
+}
 
 function qaVisibleItems_() {
   const d = QA_STATE.queue;
@@ -662,8 +687,11 @@ function qaRecordingsSectionHtml_(d) {
     chips.map(function (c) {
       const on = QA_STATE.filter === c[0];
       return '<button type="button" class="toolbar-tab' + (on ? ' active' : '') + '" aria-pressed="' + on + '" onclick="qaSetFilter_(\'' + c[0] + '\')">' + c[1] + ' ' + cnt[c[0]] + '</button>';
-    }).join('') + '</div></div>';
+    }).join('') + '</div>' +
+    // 26post QA-R2 — one recording at a time: the reviewer's open one, else the oldest call they may review.
+    '<button type="button" class="qa-btn prime" id="qa-next-btn" onclick="qaTakeNext_()">Take next</button></div>';
   html += qaUploadPanelHtml_(d);   // 26post QA-R1 — managers only
+  html += qaWhoPanelHtml_(d);      // 26post QA-R2 — an extension two people have held
   const items = qaSortedItems_(qaVisibleItems_());
   if (!items.length) {
     html += '<div class="qa-empty">' + (all.length
@@ -673,7 +701,10 @@ function qaRecordingsSectionHtml_(d) {
   } else {
     html += '<div class="qa-rec-table">' + mtRenderTable_({
       columns: [
-        { key: 'name', label: 'Recording', name: true, sortable: true, cell: function (r) { return '<span style="overflow-wrap:anywhere">' + esc(r.name || '(unnamed)') + '</span>'; } },
+        { key: 'name', label: 'Recording', name: true, sortable: true, cell: function (r) {
+            return '<span style="overflow-wrap:anywhere"' + (r.label ? ' title="File: ' + esc(r.name) + '"' : '') + '>' + esc(qaRecName_(r)) + '</span>' +
+              (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill">audio removed</span>' : '');
+          } },
         { key: 'agent', label: 'Agent', sortable: true, cell: function (r) { return r.agent ? esc(r.agent) : '<span class="qa-unattributed">Unattributed</span>'; } },
         { key: 'durationSec', label: 'Length', numeric: true, sortable: true, cell: function (r) { return Number(r.durationSec) > 0 ? esc(qaFmtClock_(r.durationSec)) : '—'; } },
         // 26post QA-R1: a dropped-in recording's date is its CALL's (from the file name); a Drive file's is when it reached the folder.
@@ -698,6 +729,122 @@ function qaRecordingsSectionHtml_(d) {
   }
   html += '</section>';
   return html;
+}
+
+// ── 26post QA-R2: who took these calls · Take next · removed audio ──────────
+
+/** PURE (Node-pinned) — why someone is suggested, in words. */
+function qaWhoBasisText_(basis, count) {
+  if (basis === 'only') return 'Suggested: the only person the roster tab lists for this extension.';
+  if (basis === 'calls') return 'Suggested: the only one of them the call report shows taking calls ' + (count === 1 ? 'that day' : 'on those days') + '.';
+  return '';
+}
+function qaWhoKey_(g) { return String(g.ext) + '|' + String(g.suggested || ''); }
+/** The recordings with no agent that their extension could settle, one row a
+ *  group: what the group is, a select of the people the roster tab lists for
+ *  the extension (the suggested one chosen, everyone else on the roster under
+ *  "Someone else"), and the button that sets them all. A choice made here is
+ *  kept in QA_STATE.whoPick, so a refresh of the queue does not undo it. */
+function qaWhoPanelHtml_(d) {
+  var a = d && d.attribution;
+  var groups = (a && a.groups) || [];
+  if (!a || (!groups.length && !a.note)) return '';
+  var html = '<div class="qa-who" id="qa-who"><h3 class="qa-who-h">Who took these calls?</h3>' +
+    '<div class="qa-note" style="margin:0">These recordings have no agent yet. An extension that passed from one person to another is listed for both, ' +
+    'so it is not filled in for you \u2014 choose once for each group.</div>';
+  if (a.note) html += '<div class="qa-match-line warn">' + esc(a.note) + '</div>';
+  html += '<div class="qa-who-rows">' + groups.map(function (g, i) {
+    var n = (g.fileIds || []).length, total = Number(g.total) || n;
+    var kept = QA_STATE.whoPick[qaWhoKey_(g)];
+    var chosen = kept != null ? kept : (g.suggested || '');
+    var names = g.names || [];
+    var others = (d.agentOptions || []).filter(function (x) { return names.indexOf(x) < 0; });
+    var opt = function (x) { return '<option value="' + esc(x) + '"' + (x === chosen ? ' selected' : '') + '>' + esc(x) + (x === g.suggested ? ' (suggested)' : '') + '</option>'; };
+    var days = g.fromMs ? qaFmtDate_(g.fromMs) + (qaFmtDate_(g.toMs) !== qaFmtDate_(g.fromMs) ? ' \u2013 ' + qaFmtDate_(g.toMs) : '') : '';
+    var why = g.suggested ? qaWhoBasisText_(g.basis, n)
+      : (a.note ? '' : 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+    return '<div class="qa-who-row">' +
+      '<span class="qa-who-what"><strong>Extension ' + esc(g.ext) + '</strong> \u00b7 ' + n + ' recording' + (n === 1 ? '' : 's') +
+        (total > n ? ' (the first ' + n + ' of ' + total + ')' : '') + (days ? ' \u00b7 ' + esc(days) : '') + '</span>' +
+      '<select id="qa-who-sel-' + i + '" aria-label="Agent for the ' + n + ' recording' + (n === 1 ? '' : 's') + ' on extension ' + esc(g.ext) + '" onchange="qaWhoPick_(' + i + ', this.value)">' +
+        '<option value=""' + (chosen ? '' : ' selected') + '>Choose\u2026</option>' + names.map(opt).join('') +
+        (others.length ? '<optgroup label="Someone else">' + others.map(opt).join('') + '</optgroup>' : '') + '</select>' +
+      '<button type="button" class="qa-btn prime" id="qa-who-btn-' + i + '" onclick="qaWhoApply_(' + i + ')">Set agent</button>' +
+      (why ? '<span class="qa-who-why">' + esc(why) + '</span>' : '') + '</div>';
+  }).join('') + '</div></div>';
+  return html;
+}
+function qaWhoGroup_(i) {
+  var d = QA_STATE.queue || {};
+  return ((d.attribution || {}).groups || [])[i] || null;
+}
+function qaWhoPick_(i, value) {
+  var g = qaWhoGroup_(i);
+  if (g) QA_STATE.whoPick[qaWhoKey_(g)] = String(value || '');
+}
+function qaWhoApply_(i) {
+  var g = qaWhoGroup_(i);
+  var sel = document.getElementById('qa-who-sel-' + i), btn = document.getElementById('qa-who-btn-' + i);
+  if (!g || !sel) return;
+  var name = String(sel.value || '').trim();
+  if (!name) { showToast('Choose who took these calls first.', 'toast-warn'); return; }
+  var back = function () { var b = document.getElementById('qa-who-btn-' + i); if (b) { b.disabled = false; b.textContent = 'Set agent'; } };
+  if (btn) { btn.disabled = true; btn.textContent = 'Setting\u2026'; }
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!r || !r.success) { back(); showToast((r && r.error) || 'The agent could not be set.', 'toast-error'); return; }
+      var warn = [];
+      if (r.own) warn.push(r.own + (r.own === 1 ? ' is your own call \u2014 another reviewer sets it' : ' are your own calls \u2014 another reviewer sets those'));
+      if (r.missing) warn.push(r.missing + ' could not be found');
+      if (r.unshared) warn.push(r.unshared + ' shared review' + (r.unshared === 1 ? ' was' : 's were') + ' unshared');
+      showToast(r.set + ' recording' + (r.set === 1 ? '' : 's') + ' set to ' + r.agent + (warn.length ? ' \u00b7 ' + warn.join(' \u00b7 ') : ''),
+        warn.length ? 'toast-warn' : 'toast-success');
+      if (r.set > 0) delete QA_STATE.whoPick[qaWhoKey_(g)];   // a call that set nothing leaves the choice where the manager put it
+      if (currentView === 'qaQueue' && !QA_STATE.det) { QA_STATE.focusWho = true; qaLoadQueue_(); }
+      else back();
+    })
+    .withFailureHandler(function (err) { back(); showToast('The agent could not be set: ' + (err && err.message), 'toast-error'); })
+    .qaSetRecordingsAgent(g.fileIds, name);
+}
+/** Take the next recording: the reviewer's open one, else the oldest call they
+ *  may review. The server hands the recording back in the queue's own shape —
+ *  the capped list on this page may not hold it — and it opens. */
+function qaTakeNext_() {
+  var label = function (on) { var b = document.getElementById('qa-next-btn'); if (b) { b.disabled = on; b.textContent = on ? 'Taking\u2026' : 'Take next'; } };
+  var requestedView = currentView;
+  label(true);
+  google.script.run
+    .withSuccessHandler(function (r) {
+      label(false);
+      if (!r || !r.success) { showToast((r && r.error) || 'Could not take the next recording.', r && r.empty ? 'toast-info' : 'toast-error'); return; }
+      var d = QA_STATE.queue;
+      if (!d || currentView !== requestedView || !r.recording) return;   // the reviewer went elsewhere meanwhile (g81)
+      var list = d.recordings || (d.recordings = []);
+      var at = -1;
+      list.forEach(function (it, k) { if (it.fileId === r.fileId) at = k; });
+      if (at >= 0) { r.recording.comments = list[at].comments; r.recording.choices = list[at].choices; list[at] = r.recording; }
+      else list.push(r.recording);
+      showToast(r.resumed ? 'You already have this one open \u2014 finish, skip or release it to take another.' : 'This recording is yours.',
+        r.resumed ? 'toast-info' : 'toast-success');
+      qaReleaseAudio_();
+      qaOpenDetail_(r.fileId);
+    })
+    .withFailureHandler(function (err) { label(false); showToast('Could not take the next recording: ' + (err && err.message), 'toast-error'); })
+    .qaTakeNext();
+}
+/** PURE (Node-pinned) — how long dropped-in audio is kept, in words, from the
+ *  windows the server ships ({reviewed, unreviewed} days; 0 = kept). */
+function qaKeepText_(keep) {
+  if (!keep) return '';
+  var a = Number(keep.reviewed) || 0, b = Number(keep.unreviewed) || 0;
+  var bits = [];
+  if (a) bits.push(a + ' days after its review is marked done');
+  if (b) bits.push(b + ' days if it is never reviewed');
+  return bits.length ? ' The audio is kept ' + bits.join(', and ') + '; the review itself is kept.' : '';
+}
+function qaAudioGoneText_(rec, d) {
+  return 'This recording\u2019s audio was removed on ' + qaFmtDate_(rec.audioRemovedMs) + ' by the nightly clean-up.' +
+    (qaKeepText_(d && d.keep) || ' The review itself is kept.');
 }
 
 function qaRowActionsHtml_(r, d) {
@@ -876,6 +1023,11 @@ function qaOpenDetail_(fileId) {
     // say so instead of asking the Drive boundary and rendering its refusal.
     const slot = document.getElementById('qa-audio-slot');
     if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-manual-pill">no recording</span> This audit was logged without a recording attached.</div>';
+  } else if (Number(rec.audioRemovedMs) > 0) {
+    // 26post QA-R2 — the clean-up removed this audio; say so rather than ask for it and draw an error.
+    const slot = document.getElementById('qa-audio-slot');
+    if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-gone-pill" style="margin-left:0">audio removed</span> ' +
+      esc(qaAudioGoneText_(rec, QA_STATE.queue)) + '</div>';
   } else {
     qaLoadAudio_(rec);
   }
@@ -970,7 +1122,29 @@ function qaRenderAgentRow_() {
     '<button type="button" class="qa-btn" id="qa-share-btn" onclick="qaToggleShared_()">' +
       (shared ? 'Unshare' : 'Share with agent') + '</button>' +
     '</div>' +
+    qaPickRowHtml_(r) +
     qaMatchLineHtml_(r, d);
+}
+/** 26post QA-R2 — the people the roster tab lists for this call's extension,
+ *  as buttons, while no agent is set. The one suggested is marked and says
+ *  why; pressing one sets it (the same save as typing the name). */
+function qaPickRowHtml_(r) {
+  const c = r && r.choices;
+  if (!c || r.agent || !(c.names || []).length) return '';
+  return '<div class="qa-pick-row"><span>Extension ' + esc(c.ext) + ' is listed for:</span>' +
+    c.names.map(function (n, i) {
+      const sug = n === c.suggested;
+      return '<button type="button" class="qa-btn' + (sug ? ' prime' : '') + '" data-qa-pick="' + i + '" onclick="qaPickAgent_(' + i + ')">' +
+        esc(n) + (sug ? ' (suggested)' : '') + '</button>';
+    }).join('') +
+    (c.suggested ? '<span class="qa-note" style="margin:0">' + esc(qaWhoBasisText_(c.basis, 1)) + '</span>' : '') + '</div>';
+}
+function qaPickAgent_(i) {
+  const r = QA_STATE.det, inp = document.getElementById('qa-agent-input');
+  const name = r && r.choices && (r.choices.names || [])[i];
+  if (!name || !inp) return;
+  inp.value = name;
+  qaSaveAgent_();
 }
 /** Q7 — the roster-match line: whether the typed name is a roster employee
  *  (coverage + coaching key off it) and how covered they are this period. */
@@ -1015,6 +1189,7 @@ function qaSaveAgent_() {
       if (!res || !res.success) { showToast((res && res.error) || 'Save failed.', 'toast-error'); return; }
       r.agent = res.agent;
       r.agentEmpId = String(res.agentEmpId || '');   // Q7 — the server re-joins the roster id
+      if (res.label != null) { r.label = String(res.label); qaRenderDetailHead_(); }   // QA-R2 — the shown name follows the agent
       // S5 (cycle 22): a changed agent withdrew the share — say so, and redraw it.
       if (res.unshared) r.sharedMs = 0;
       showToast((res.agent ? 'Agent set' : 'Agent cleared') + (res.unshared ? ' — the review is no longer shared; share it again for the new agent' : ''),
@@ -1050,14 +1225,20 @@ function qaRenderDetailHead_() {
   } else {
     statusBtns += '<button type="button" class="qa-btn" onclick="qaChangeStatus_(\'in_review\')">Reopen</button>';
   }
+  // 26post QA-R2 — once this one is finished, the next is one press away.
+  if (r.status === 'done' || r.status === 'skipped') {
+    statusBtns += '<button type="button" class="qa-btn prime" id="qa-next-btn" onclick="qaTakeNext_()">Take next</button>';
+  }
   host.innerHTML =
     '<button type="button" class="qa-btn" onclick="qaBackToQueue_()">' +
       (typeof icon === 'function' ? icon('chevronLeft', 14) : '') + ' Queue</button>' +
-    '<div class="qa-det-title">' + esc(r.name || '(unnamed)') + '</div>' +
+    '<div class="qa-det-title">' + esc(qaRecName_(r)) + '</div>' +
     qaStatusPillHtml_(r.status) +
     (r.status === 'skipped' && r.skipReason ? '<span class="qa-note" style="margin:0">' + esc(r.skipReason) + '</span>' : '') +
     qaAssigneePillHtml_(r, d.self) +
-    '<div class="qa-det-actions">' + statusBtns + '</div>';
+    '<div class="qa-det-actions">' + statusBtns + '</div>' +
+    // 26post QA-R2 — the file's own name, kept under the name it is shown by.
+    (r.label ? '<div class="qa-file-name">File: ' + esc(r.name) + '</div>' : '');
 }
 
 function qaChangeStatus_(st) {
@@ -1883,7 +2064,7 @@ function qaRenderMyReviews_(d) {
     const tone = qaScoreTone_(overall);
     html += '<div class="qa-myrev-card">' +
       '<div class="qa-myrev-head">' +
-        '<span class="qa-myrev-name">' + esc(r.name || r.fileId) + '</span>' +
+        '<span class="qa-myrev-name">' + esc(r.label || r.name || r.fileId) + '</span>' +
         '<span class="qa-note" style="margin:0">' + (when ? 'call ' + esc(when) + ' · ' : '') + 'shared ' + esc(shared) + '</span>' +
         (overall != null
           ? '<span class="qa-avg-big"><span class="qa-sc-chip"' + (tone ? ' data-tone="' + tone + '"' : '') + '>' + esc(String(overall)) + ' <small>/5</small></span></span>'
@@ -1895,7 +2076,8 @@ function qaRenderMyReviews_(d) {
       // defensive.
       '<div class="qa-myrev-audio" id="qa-mra-' + esc(r.fileId) + '" style="margin:4px 0 8px">' +
         (r.manual ? '<span class="qa-manual-pill">no recording</span>' :
-          '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>') +
+          (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill" style="margin-left:0">audio removed</span>' :
+          '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>')) +
       '</div>' +
       ((r.scorecards || []).length
         ? qaScorecardListHtml_(r.scorecards, d.criteria)
@@ -2236,7 +2418,7 @@ function qaLogFiltered_(d) {
   else if (agent) all = all.filter(function (e) { return String(e.agent || '').trim().toLowerCase() === agent.toLowerCase(); });
   if (!q) return all;
   return all.filter(function (e) {
-    return [e.recordingName, e.agent, e.notes, e.reviewerName].some(function (v) { return String(v || '').toLowerCase().indexOf(q) >= 0; });
+    return [e.recordingLabel, e.recordingName, e.agent, e.notes, e.reviewerName].some(function (v) { return String(v || '').toLowerCase().indexOf(q) >= 0; });
   });
 }
 function qaLogEntriesHtml_(d) {
@@ -2285,7 +2467,7 @@ function qaLogDayLabel_(ymd) {
 function qaLogCardHtml_(e, d) {
   const tone = qaScoreTone_(e.avg);
   const showReviewer = d.isManager && !d.reviewer;
-  const title = e.recordingName || (e.indexed ? '(unnamed)' : '(recording no longer indexed)');
+  const title = e.recordingLabel || e.recordingName || (e.indexed ? '(unnamed)' : '(recording no longer indexed)');
   return '<article class="qa-log-card" data-file-id="' + esc(e.fileId) + '">' +
     '<div class="qa-log-main">' +
       '<div class="qa-log-title">' +
@@ -2330,7 +2512,7 @@ function qaLogNew_() {
         '<div class="field"><label for="qa-log-new-rec">Recording assigned to you</label>' +
           '<select id="qa-log-new-rec" onchange="qaLogNewMode_()">' +
             '<option value="">— pick a recording —</option>' +
-            pending.map(function (p) { return '<option value="' + esc(p.fileId) + '">' + esc(p.name || '(unnamed)') + (p.agent ? ' · ' + esc(p.agent) : '') + '</option>'; }).join('') +
+            pending.map(function (p) { return '<option value="' + esc(p.fileId) + '">' + esc(p.label || p.name || '(unnamed)') + (p.agent && !p.label ? ' · ' + esc(p.agent) : '') + '</option>'; }).join('') +
             '<option value="__manual__">No recording attached (manual entry)</option>' +
           '</select>' +
           (pending.length ? '' : '<div class="qa-note">No open assignments — claim or sample recordings on the Recordings tab, or log a manual entry.</div>') +
@@ -2506,6 +2688,31 @@ function qaUploadBytes_(item) {
     return bytes;
   });
 }
+/** 26post QA-R2 — how long a recording is, in whole seconds, read by this
+ *  browser off the audio itself; 0 when it cannot say (no audio support here,
+ *  a file it cannot read, or no answer in four seconds). Never rejects: the
+ *  length is a nicety, and the recording is added without it. */
+function qaUploadLength_(u8, mime) {
+  return new Promise(function (resolve) {
+    var done = false, url = '';
+    var end = function (sec) {
+      if (done) return;
+      done = true;
+      try { if (url) URL.revokeObjectURL(url); } catch (e) {}
+      resolve(sec > 0 && isFinite(sec) ? Math.round(sec) : 0);
+    };
+    try {
+      if (typeof Audio !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') { end(0); return; }
+      url = URL.createObjectURL(new Blob([u8], { type: mime || 'audio/mpeg' }));
+      var a = new Audio();
+      a.preload = 'metadata';
+      a.addEventListener('loadedmetadata', function () { end(a.duration); });
+      a.addEventListener('error', function () { end(0); });
+      a.src = url;
+      setTimeout(function () { end(0); }, 4000);
+    } catch (e) { end(0); }
+  });
+}
 function qaUploadRpc_(name, args) {
   return new Promise(function (resolve, reject) {
     var run = google.script.run
@@ -2572,6 +2779,7 @@ function qaUploadPanelHtml_(d) {
   if (!d || !d.isManager) return '';
   QA_UPLOAD.limits = d.upload || null;
   var cap = d.upload && d.upload.maxBytes ? ' Up to ' + Math.round(d.upload.maxBytes / 1048576) + ' MB each.' : '';
+  cap += qaKeepText_(d.keep);   // 26post QA-R2 — how long the audio stays, from the payload (g131)
   return '<div class="qa-drop" id="qa-drop" ondragover="qaUploadOver_(event, true)" ondragleave="qaUploadOver_(event, false)" ondrop="qaUploadDrop_(event)">' +
     '<div class="qa-drop-main"><span><strong>Drop a ZIP or audio files here</strong> to add call recordings to the queue.' + esc(cap) + '</span>' +
     '<button type="button" class="qa-btn" onclick="document.getElementById(\'qa-upload-input\').click()">' +
@@ -2690,7 +2898,11 @@ function qaUploadOne_(item) {
         if (r.notAudio) { item.status = 'skip'; item.msg = r.error; return {}; }
         return fail(r.error || 'a piece was not stored', r.fatal);
       }
-      return qaUploadRpc_('qaUploadFinish', [meta]).then(function (f) {
+      // 26post QA-R2 — the length, when this browser can read it off the audio.
+      return qaUploadLength_(bytes, qaAudioKindOf_(bytes)).then(function (sec) {
+        if (sec > 0) meta.durationSec = sec;
+        return qaUploadRpc_('qaUploadFinish', [meta]);
+      }).then(function (f) {
         if (!f.success) return fail(f.error || 'it could not be added to the queue', f.fatal);
         item.status = 'done'; item.agent = f.agent || ''; item.agentMatched = !!f.agentMatched; item.msg = f.agentNote || '';
         return {};

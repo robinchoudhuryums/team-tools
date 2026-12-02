@@ -11,6 +11,104 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-02 — 26post R3: Team Notes opens on All; handbook sections collapsed; Dept Requests on 30 days
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).
+
+- Team Notes lands on a new **All** tab — every rep's notes for the chosen day.
+  Training, Review Candidates and Per-Rep View are where they were.
+- The handbook sections for the Issue text are now a small count beside the
+  word "Issue"; click it to see them.
+- Dept Requests show requests sent in the last 30 days; older ones are hidden
+  (not deleted) — the page says how many, and **Show all loaded** or the date
+  control's *All loaded* brings them back.
+
+
+## 2026-12-02 — 26post R2b: the assignment note on the request's own thread (a toggle, off)
+
+**Nothing to set to deploy.** To try it: Manage → Admin → Config → Feature
+toggles → *Spanish assignment note on the request's thread*.
+
+- With it on, an assignee is told by a note on the request's own email
+  conversation (to them only); they Reply all there and the request resolves
+  when the reply reaches the Spanish inbox.
+- With it off (the default), the assignment email is as R2 left it — and now
+  says, either way, that a Reply all on the original email resolves a request.
+- Test on one request before turning it on for the team (see the operator
+  state entry).
+
+
+## 2026-12-02 — 26post R2: the Spanish Inbox — resolve for a teammate, assignment mail with the request, bulk assign
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version). The
+handbook app's copy of the stylesheet changes: re-push it (`npm run
+handbook:push`) when convenient — nothing on its pages looks different.
+
+- **Managers:** Mark resolved has a **Resolved by** choice (Me by default) to
+  credit a teammate; the selection bar has **Assign selected to…** — one
+  email to that teammate for the lot.
+- **Members:** the bar has **Claim selected**. The card's expand control now
+  reads "Show the full request" under the request.
+- **Assignment emails now include each request's details** (inside the org
+  only). Worth telling the team: the email is no longer just a count.
+- **Resolution share** shows each member's median reply time (managers see
+  everyone's, a member their own); the Dashboard card shows "Your share".
+- **FO-26-37 (2026-12-02):** a member is no longer SENT other members' reply
+  times — on the Resolved list those rows read "resolved" instead of a time.
+- The `SpanishManualResolved` tab gains an `EnteredBy` column on its next
+  write.
+
+
+## 2026-12-01 — 26post R1: routine mail on workdays; the India team's clock reminders off
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the
+handbook app is not touched, and no trigger needs re-installing.
+
+- **From the first weekend after the deploy** the scheduled digests and
+  reminders are not sent on a Saturday, a Sunday or a day on the CDR Report's
+  `Company Holidays` tab. The admin failure alert still is. Monday's mail
+  covers the weekend: Friday's missed clock-outs, an export that fell due,
+  urgent notes since Friday.
+- **The India team's clock reminders are off at once** — everyone whose
+  roster `PayCycle` is not `biweekly`: no in-app clock-in / clock-out
+  reminder, no missed clock-out email, no line in the managers' missed-punch
+  list. They still get the pay-week reminder. To bring the reminders back:
+  Manage → Admin → Config → Feature toggles → *Clock reminders for the India
+  team*.
+- **Check once after the first weekend:** Admin → System shows no digest as
+  stale on Monday morning, and the execution log of a Saturday run reads
+  `not sent today (…) — weekend`.
+- **Not changed:** the handbook app's own reminder emails (off unless
+  `HANDBOOK_REMINDERS=on`) still follow their own trigger.
+
+
+## 2026-12-01 — 26post QA-R2: who took these calls, Take next, shown names, audio removed on a schedule
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version); the
+handbook app is not touched. The clean-up rides the nightly purge trigger that
+is already installed, so no trigger is added and none needs re-installing.
+
+- **Recordings already in the queue with no agent** appear under "Who took
+  these calls?" as soon as the deploy is live — choose and press Set agent.
+- **The audio windows are on by default** (the operator's numbers): 30 days
+  after a review is marked done, 90 days after a recording was added when no
+  review was finished. To change one, set Script Property
+  `QA_AUDIO_KEEP_REVIEWED_DAYS` or `QA_AUDIO_KEEP_UNREVIEWED_DAYS`; `0` keeps.
+- **New in the QA spreadsheet:** the `QaRecordings` tab gains a trailing
+  `AudioRemovedMs` column and the `QaUploadParts` tab a trailing `Mailbox`
+  column, each on its own. No new tab, no new Script Property that must be
+  set.
+- **One thing to check once:** the automation triggers must have been
+  installed by the account that deploys the web app (the audio is in that
+  account's mailbox). If the clean-up ever says recordings are "not in the
+  mailbox this job runs as", run `installAutomationTriggers` signed in as the
+  deploying account.
+- **Automation Health** gains a row, "QA stored-audio clean-up"; it writes a
+  row every night the QA store is set up, so it shows as never run only until
+  the first night after the deploy.
+- The editor suite gains one test (the clean-up's gate) and two cases in the
+  QA gate test.
+
 ## 2026-11-30 — 26post QA-R1: call recordings without Drive, part 1 (drop in, store, play)
 
 **One thing to set, on each project you deploy to (prod and dev):** in the

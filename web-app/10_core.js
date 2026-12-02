@@ -4217,7 +4217,11 @@ function installAutomationTriggers() {
     // FORM_DATA_RETENTION_DAYS — ran at 3am until 2026-09-11; the hour was
     // never load-bearing) and purgeArchivedCallNotes (the 3rd-tier cold-store
     // purge past CN_ARCHIVE_RETENTION_DAYS). EVERY window defaults to 0, so
-    // each no-ops before its lock — installing this is harmless. 2am is BEFORE
+    // each no-ops before its lock — installing this is harmless. A fifth rides
+    // before that last walk since 26post QA-R2: removeExpiredQaAudio (dropped-in recordings'
+    // audio past QA_AUDIO_KEEP_*_DAYS, and abandoned uploads' pieces) — the one
+    // whose windows are NOT 0 by default; it does nothing without a QA store,
+    // and stops itself on a clock. 2am is BEFORE
     // the 3am archive so the cold-store purge operates on the settled cold
     // store from prior runs.
     ScriptApp.newTrigger('runNightlyPurges')
@@ -4416,7 +4420,7 @@ function clearCaches_() {
 }
 /** Best-effort heartbeat stamp ({ key: "yyyy-MM-dd HH:mm:ss" in
  *  CONFIG.TIMEZONE }) — never blocks or fails the digest itself. */
-function stampDigestLastRun_(key) {
+function stampDigestLastRun_(key, at) {
   // Cycle-9 L-19: the read-modify-write of the shared heartbeat blob runs
   // under a brief tryLock (the kbAiTryReserveSpend_ pattern) — the urgent
   // digest and the brief both fire at manager-tz 8am, and two concurrent
@@ -4432,7 +4436,7 @@ function stampDigestLastRun_(key) {
     let map = {};
     try { map = JSON.parse(props.getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
     if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
-    map[key] = fmtDate_(new Date()) + ' ' + fmtTime_(new Date());
+    map[key] = at ? String(at) : (fmtDate_(new Date()) + ' ' + fmtTime_(new Date()));   // `at` (26post R1): a stamp carried from another key, as it stood
     propSetBounded_(DIGEST_LAST_RUN_PROP, JSON.stringify(map), { mode: 'degrade', shrink: propShrinkDropOldest_ });   // Q1 — a fixed key set; the oldest heartbeat goes first
   } catch (e) { /* heartbeat is best-effort */ }
   finally { if (locked) { try { lock.releaseLock(); } catch (_) {} } }
@@ -4677,9 +4681,15 @@ function sendManagerDailyBrief() {
     if (!mgrEmails.length) { stampDigestLastRun_('managerBrief'); Logger.log('No manager emails — skipping daily brief.'); return { outcome: automationOutcome_('idle') }; }
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
     const now = new Date();
-    const todayIso = Utilities.formatDate(now, mgrTz, 'yyyy-MM-dd');
-    const back = new Date(now); back.setDate(back.getDate() - 1);
-    const dateRange = { start: Utilities.formatDate(back, mgrTz, 'yyyy-MM-dd'), end: todayIso };
+    // 26post R1: not on a weekend or a company holiday. The heartbeat is
+    // stamped all the same — it is what makes the standalone digests stand
+    // down, and on Monday morning a Friday stamp is too old to: without this
+    // stamp the 7 am training digest and the 8 am brief would both arrive.
+    const day = mailRunToday_(mgrTz, now);
+    if (!day.send) { stampDigestLastRun_('managerBrief'); return mailSkippedOutcome_('sendManagerDailyBrief', day); }
+    const todayIso = day.today;
+    // …and the first brief after one reaches back to the last day it went out.
+    const dateRange = { start: day.since, end: todayIso };
 
     // Each source is best-effort so one broken store cannot cost a manager the
     // whole brief — but a source that fails must not simply VANISH from it.
@@ -4697,7 +4707,7 @@ function sendManagerDailyBrief() {
         return [];
       }
     };
-    const missed      = src('missed punches', function () { return computeMissedClockOuts_(); });
+    const missed      = src('missed punches', function () { return computeMissedClockOuts_(day.daysBack); });
     // Follow-up to C2 (cycle 22): the aggregate names the rep Sheets it could
     // not read, and reading only `.results` dropped them — a partly-read urgent
     // list rode the brief as if complete. Name the gap with the other sources.
@@ -5680,6 +5690,60 @@ function prevWorkdayIso_(iso, holidays) {
     if (dow !== 0 && dow !== 6 && !(hol && hol[fmt(d)])) return fmt(d);
   }
   return fmt(d);
+}
+// ── 26post R1 (operator 2026-12-01): routine mail goes out on workdays ───────
+// The scheduled digests and reminders used to fire every day the trigger did,
+// so a Saturday or a company holiday brought the same mail as a Tuesday. One
+// rule decides, for every scheduled job that sends ROUTINE mail: Monday to
+// Friday, and not a day the Company Holidays calendar lists. The admin failure
+// alert (sendAutomationHealthDigest) is not routine and still sends.
+// A job that skips a day must not LOSE that day: `since` is the last day mail
+// went out, so a job whose window was "yesterday" reaches back to it, and
+// `daysBack` is how many mornings that is. A skipped run still stamps its
+// heartbeat — the trigger is alive; it chose not to send.
+/** PURE (Node-pinned) — the plan for a routine-mail run on `todayIso`, given
+ *  the company holidays as an {iso: true} map: { today, send, why, since,
+ *  daysBack }. `why` is 'weekend' or 'company holiday' when it does not send;
+ *  `since` is the previous workday; `daysBack` the calendar days from it to
+ *  today (1 on an ordinary Tuesday, 3 on a Monday). A date that is not a date
+ *  SENDS — a calendar slip must never silence the mail. */
+function mailRunPlan_(todayIso, holidays) {
+  const iso = String(todayIso || '');
+  const hol = holidays || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || isNaN(new Date(iso + 'T12:00:00Z').getTime())) {
+    return { today: iso, send: true, why: '', since: '', daysBack: 1 };
+  }
+  const d = new Date(iso + 'T12:00:00Z');
+  const dow = d.getUTCDay();
+  const weekend = dow === 0 || dow === 6;
+  const holiday = !!hol[iso];
+  const since = prevWorkdayIso_(iso, hol);
+  const daysBack = Math.max(1, Math.round((d.getTime() - new Date(since + 'T12:00:00Z').getTime()) / 86400000));
+  return { today: iso, send: !weekend && !holiday, why: weekend ? 'weekend' : (holiday ? 'company holiday' : ''), since: since, daysBack: daysBack };
+}
+/** PURE (Node-pinned) — how many days a FRIDAY weekly digest looks back: seven,
+ *  and seven more for each Friday before it that was not a workday (its digest
+ *  was not sent), up to four weeks. */
+function mailWeeklyLookbackDays_(todayIso, holidays) {
+  let days = 7;
+  const at = function (n) { const x = new Date(String(todayIso) + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10); };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || ''))) return days;
+  while (days < 28 && !mailRunPlan_(at(days), holidays).send) days += 7;
+  return days;
+}
+/** Today's routine-mail plan in `tz` (the managers' timezone unless a rep's is
+ *  given). Never throws: a holiday calendar that cannot be read is weekends
+ *  only (companyHolidayMap_'s own degrade), which errs toward SENDING. */
+function mailRunToday_(tz, now) {
+  const zone = tz || CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
+  const iso = Utilities.formatDate(now || new Date(), zone, 'yyyy-MM-dd');
+  return mailRunPlan_(iso, companyHolidayMap_(String(Number(iso.slice(0, 4)) - 1) + '-01-01', iso));
+}
+/** The line a job logs when it does not send, and its outcome: `idle` — a run
+ *  that proves nothing neither clears a stamped failure nor stamps one. */
+function mailSkippedOutcome_(job, day) {
+  Logger.log(job + ': not sent today (' + day.today + ') — ' + day.why + '. Routine mail goes out on workdays.');
+  return { skipped: day.why, outcome: automationOutcome_('idle') };
 }
 // ── "What's new" panel (#4, INV-152) ─────────────────────────────────────────
 // A dismissible in-app changelog: Script Property WHATSNEW_KB_ID points at a

@@ -329,6 +329,10 @@ const SCENARIOS = [
   // 25post A1: a Sent PPD's detail — each recommendation with its reason.
   ['intake-sent-detail-light-wide', { tool: 'intake', tab: 'intakeSent' }, WIDE, 'light', '', "intakeOpenSent_(document.querySelector('[data-sent-idx]')); setTimeout(function () { var g = document.querySelector('.intk-sent-grp'); if (g) g.scrollIntoView({ block: 'start' }); }, 250)"],
   ['cn-teamnotes-light-wide', { tool: 'callNotes', tab: 'callNotesManage' }, WIDE, 'light', ''],
+  // 26post R3: Team Notes lands on the All view now; the training queue, the
+  // old landing, keeps its shot, and All is shot in dark at phone width.
+  ['cn-teamnotes-training-light-wide', { tool: 'callNotes', tab: 'callNotesManage' }, WIDE, 'light', '', "cnMgrLoadQueue_('training')"],
+  ['cn-teamnotes-all-dark-mobile', { tool: 'callNotes', tab: 'callNotesManage' }, MOBILE, 'dark', ''],
   // Operator 2026-09-10 — the Per-Rep view: the read-only card with its
   // Coach / Delete actions had never been on camera (the default Team Notes
   // scenario lands on the training queue), which is how Coach shipped as an
@@ -459,6 +463,10 @@ const SCENARIOS = [
   // 22post A-7 — the manager top row (team-wide cards beside the resolution
   // table) STACKS in the pop-out; and the sort + date controls in dark mode.
   ['deptreq-light-compact', { tool: 'callNotes', tab: 'metricsDeptReq' }, COMPACT, 'light', '?compact=1'],
+  // 26post R3: the lists open on the last 30 days; a request sent 45 days ago
+  // is hidden, and the line saying so (with Show all loaded) is on camera.
+  ['deptreq-range-hidden-light-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'light', '',
+    "(function () { var d = DR_LAST_DATA; if (!d) return; d.mine.push({ requestId: 'r-old', toDept: 'Billing', label: 'Close Order', patientTrx: 'A. Brooks · TRX 40001', createdAt: '', createdMs: Date.now() - 45 * 86400000, byName: 'Avery Blake', status: 'open', elapsedMin: 9000, slaBusiness: true, slaStatus: 'overdue', slaDays: 2 }); drRerender_(); var n = document.querySelector('.dr-range-hidden'); if (n) n.scrollIntoView({ block: 'center' }); })()"],
   ['deptreq-dark-wide',     { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'dark', ''],
   // Batch D (operator 2026-11-02) — three OPEN requests to Billing for one TRX fold into one card:
   // the newest on top, "2 follow-ups with no response", then the earlier two opened.
@@ -668,6 +676,12 @@ const SCENARIOS = [
     "cnSetFieldValue_('cn-fld-issue', 'Patient waiting on the doctor to sign the order'); kbHbStripRefresh_()"],
   ['cn-log-handbook-strip-dark-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'dark', '',
     "cnSetFieldValue_('cn-fld-issue', 'Patient waiting on the doctor to sign the order'); kbHbStripRefresh_()"],
+  // 26post R3: the strip is a toggle in the Issue label; opened, its list lies
+  // over the form (a phone, where the label sits above the field, and wide).
+  ['cn-log-handbook-open-light-mobile', { tool: 'callNotes', tab: 'callNotes' }, MOBILE, 'light', '',
+    "cnSetFieldValue_('cn-fld-issue', 'Patient waiting on the doctor to sign the order'); kbHbStripRefresh_(); setTimeout(function () { kbHbStripToggle_(true); }, 400)", { wait: 700 }],
+  ['cn-log-handbook-open-dark-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'dark', '',
+    "cnSetFieldValue_('cn-fld-issue', 'Patient waiting on the doctor to sign the order'); kbHbStripRefresh_(); setTimeout(function () { kbHbStripToggle_(true); }, 400)", { wait: 700 }],
   // Cycle 21 (operator report, 2026-09-21) — the KB DRAWER had never been shot,
   // by any scenario, at any width. That is why both lookups sat inside
   // `.kbd-sec` — a mono/uppercase flex HEADING bar — for weeks: every result

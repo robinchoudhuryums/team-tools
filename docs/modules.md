@@ -330,6 +330,16 @@ page, but only while that punch is allowed, and it is checked again at the click
 The Lunch Out button, the lunch break chip and the other amber fills paint the
 lighter `--warn-fill`.
 
+**Routine mail and clock nudges (26post R1, operator 2026-12-01).** The
+scheduled digests and reminders are sent Monday to Friday and not on a company
+holiday (`mailRunToday_`); the first run after a skipped day covers it, so a
+missed clock-out on Friday is said on Monday and an export due on a Saturday
+goes out on Monday. The admin failure alert is the one that still sends every
+day. For the India team — everyone not on the biweekly pay cycle — the in-app
+clock-in / clock-out reminders and the missed clock-out email are off until
+the *Clock reminders for the India team* toggle is turned on; the pay-week
+reminder, break reminders and a rep's own scheduled reminders are unchanged.
+
 ## Call Notes
 
    - **Call Notes** — rolling-note panel for CSR call logging. Each
@@ -346,9 +356,10 @@ lighter `--warn-fill`.
      scannable table (shared `mtRenderTable_` component); and the Admin tab is
      split into **Overview / Tags / Compliance / Config** sub-tabs with
      system-status cards. **Handbook strip (cycle 25 E3):** a pause in the
-     Issue field offers up to three published handbook sections under it (our
+     Issue field offers up to three published handbook sections (our
      own `searchReference`, the drawer's suggestion path); a chip opens the
-     Ctrl/⌘+K drawer at the section. **Marker text formatting (operator 2026-08-25):**
+     Ctrl/⌘+K drawer at the section. Since 26post R3 they are collapsed: a
+     count toggle in the Issue label, the list opening over the form. **Marker text formatting (operator 2026-08-25):**
      Issue/Resolution support `**bold**` / `__underline__` / `==highlight==`
      — typed literally or via Ctrl/⌘+B / Ctrl/⌘+U / Ctrl/⌘+Shift+H
      (preventDefault always fires in a `.ce` so native contenteditable
@@ -1209,6 +1220,26 @@ longer sent to reps.
   **Date received** or **Department** (the sender's department mailbox or
   roster department, else Other; voicemails as Voicemail); the choice is kept
   in the browser. Every card shows the date it came in, top right.
+
+**Spanish Inbox after 26post R2 (operator 2026-12-01).** A manager can mark a
+request resolved for a teammate (credited to them; the manager kept as
+EnteredBy), and assign — or a member claim — a whole selection in one call,
+with one email to the assignee that lists each request. The expand control is
+labelled and sits under the request, apart from Open in Gmail. The resolution
+share chart shows each member's median reply time (a manager sees all, a
+member their own), and the Dashboard card states the caller's share of the
+week's resolved requests against an even split. **R2b:** with the
+`spanishAssignOnThread` toggle on, an assignee is told by a note on the
+request's own email conversation (to them only; Reply-To the requester and the
+inbox), which the thread walk reads as neutral; the assignment email says, in
+any case, that a Reply all on the original email resolves the request.
+
+**26post R3 (operator 2026-12-01).** Team Notes opens on **All** — every
+enrolled rep's notes for a day, newest first, each card naming its rep, with the
+same Comment / Reply / Coach / Delete as Per-Rep View (a skipped rep Sheet and a
+day past the cap are said). Dept Requests open on the **last 30 days**: an older
+request, resolved or not, is hidden — never deleted — and a line above the lists
+says how many (and how many are open), with **Show all loaded**.
 
 ## Intake
 
@@ -2518,5 +2549,22 @@ longer sent to reps.
      same files again carries on where it stopped. Reviewers open, play, score
      and comment on these recordings exactly as on Drive ones, and a shared
      review plays for its agent. The audio is kept in the deploying account's
-     mailbox under the label "QA-Recordings". Nothing removes it yet — that,
-     and a "Take next" button, are the second part.
+     mailbox under the label "QA-Recordings".
+
+     **26post QA-R2 (2026-12-01) — the second part.** *Who took these calls?*
+     When the extension in a file name has belonged to two people, the
+     recording is added with no agent and a panel above the queue lists such
+     recordings in groups; each group has a select of the people the roster
+     tab lists for the extension (anyone else on the roster under "Someone
+     else") and a Set agent button that sets the whole group. Where the call
+     report shows only one of them taking calls on the call's day, that
+     person is already chosen and the row says why. The same people appear as
+     buttons on an unattributed recording's detail. *Take next* gives a
+     reviewer one recording at a time: the one they already hold, else the
+     oldest call they may review. *Names:* a dropped-in recording is shown as
+     its call's date and time, the agent and extension, the other party's
+     number and the length; the file's own name is on hover and under the
+     detail's title. *Audio:* a nightly job removes a recording's audio 30
+     days after its review is marked done, or 90 days after it was added when
+     no review was finished; the review, scores and comments stay, the row
+     says "audio removed", and the detail says when.

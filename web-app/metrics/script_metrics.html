@@ -2959,19 +2959,74 @@ function spanishResolverShares_(resolved, members) {
   var by = {}, total = 0;
   (members || []).forEach(function (m) {
     var k = String(m || '').toLowerCase().trim();
-    if (k && !by[k]) by[k] = { resolver: k, n: 0, manual: 0 };
+    if (k && !by[k]) by[k] = { resolver: k, n: 0, manual: 0, times: [] };
   });
   (resolved || []).forEach(function (r) {
     var k = String((r && r.resolver) || '').toLowerCase().trim() || '(unattributed)';
-    if (!by[k]) by[k] = { resolver: k, n: 0, manual: 0 };
+    if (!by[k]) by[k] = { resolver: k, n: 0, manual: 0, times: [] };
     by[k].n++;
     if (r && r.manual) by[k].manual++;
+    // 26post R2: the member's response times — business minutes from the
+    // request to their reply, the team figure's basis. A manual resolve has
+    // none (null — the click is not an answer), and is never timed here either.
+    else if (r && r.resolveMinutes != null && isFinite(Number(r.resolveMinutes))) by[k].times.push(Number(r.resolveMinutes));
     total++;
   });
   var rows = Object.keys(by).map(function (k) { return by[k]; });
   rows.sort(function (a, b) { return b.n - a.n || (a.resolver < b.resolver ? -1 : 1); });
-  rows.forEach(function (r) { r.pct = total ? Math.round((r.n / total) * 100) : 0; });
-  return { rows: rows, total: total };
+  rows.forEach(function (r) {
+    r.pct = total ? Math.round((r.n / total) * 100) : 0;
+    r.timed = r.times.length;
+    r.medianMin = spanishMedianWhole_(r.times);
+    delete r.times;
+  });
+  return { rows: rows, total: total, evenPct: spanishEvenPct_(rows.length) };
+}
+/** PURE (Node-pinned) — 26post R2: the server's medianWhole_ rule over an
+ *  unsorted list — the middle value, or the rounded mean of the two middles;
+ *  null for none. */
+function spanishMedianWhole_(list) {
+  var a = (list || []).slice().sort(function (x, y) { return x - y; });
+  if (!a.length) return null;
+  var mid = Math.floor(a.length / 2);
+  return a.length % 2 ? a[mid] : Math.round((a[mid - 1] + a[mid]) / 2);
+}
+/** PURE (Node-pinned) — the even-split share across `n` resolvers, or null
+ *  with fewer than two (nothing to split). ONE rule for the chart's dashed
+ *  marker and the Dashboard card's line. */
+function spanishEvenPct_(n) {
+  return n > 1 ? Math.round(100 / n) : null;
+}
+/** PURE (Node-pinned) — 26post R2 (operator 2026-12-01 — "the Spanish Inbox
+ *  card should also show the user's current share vs the team even split"):
+ *  the caller's share of the resolved requests in the stats window, from the
+ *  stats' per-member counts (byResolver), the members and `self`. The chart's
+ *  rules: every member is a row (a zero included), any other resolver is one
+ *  too, the even split is spanishEvenPct_ over the rows. null when the stats
+ *  carry no counts (an older server), nothing was resolved, or the caller is
+ *  neither a member nor a resolver — there is no share of theirs to show.
+ *  Returns { mine, total, pct, evenPct, days }. */
+function spanishMyShare_(stats) {
+  if (!stats || !stats.byResolver || typeof stats.byResolver !== 'object') return null;
+  var me = String(stats.self || '').trim().toLowerCase();
+  if (!me) return null;
+  var keys = {};
+  (stats.members || []).forEach(function (m) { var k = String(m || '').trim().toLowerCase(); if (k) keys[k] = true; });
+  var total = 0;
+  Object.keys(stats.byResolver).forEach(function (k) {
+    var n = Number(stats.byResolver[k]) || 0;
+    if (n > 0) { keys[String(k).toLowerCase()] = true; total += n; }
+  });
+  if (!total || !keys[me]) return null;
+  var mine = Number(stats.byResolver[me]) || 0;
+  return { mine: mine, total: total, pct: Math.round((mine / total) * 100), evenPct: spanishEvenPct_(Object.keys(keys).length), days: Number(stats.days) || null };
+}
+/** PURE (Node-pinned) — the line the Dashboard card draws from it. Facts,
+ *  no tone (the share chart's rule: a member may be part-time). */
+function spanishMyShareText_(sh) {
+  if (!sh) return '';
+  return 'Your share' + (sh.days ? ' · ' + sh.days + 'd' : '') + ': ' + sh.mine + ' of ' + sh.total + ' resolved (' + sh.pct + '%)' +
+    (sh.evenPct != null ? ' · even split ≈ ' + sh.evenPct + '%' : '');
 }
 
 /** The share chart (operator 2026-08-17): one bar per resolver, count + %
@@ -2986,16 +3041,25 @@ function spanishShareHtml_() {
   if (!rd) return '';
   var sh = spanishResolverShares_(rd.resolved || [], rd.members || []);
   if (!sh.rows.length || !sh.total) return '';
-  var evenPct = sh.rows.length > 1 ? Math.round(100 / sh.rows.length) : null;
+  var evenPct = sh.evenPct;
+  // 26post R2 (operator 2026-12-01 — "metrics / response time for agents"):
+  // each row's median reply time. A manager sees every row's; anyone else sees
+  // their own — FO-26-37: the server sends a non-manager no one else's times
+  // (spanishResolvedTimesFor_), so this is the drawing, the gate is there.
+  var isMgr = !!(typeof empState !== 'undefined' && empState && empState.isManager);
+  var me = String(((SPANISH_STATE.pendingRes || {}).self) || '').toLowerCase();
   var html = '<div class="card" style="margin:0 0 16px;padding:14px 16px">' +
     '<h2 class="card-label" style="margin-top:0">Resolution share · last ' + esc(String(SPANISH_STATE.days)) + ' days</h2>';
   sh.rows.forEach(function (r) {
     var name = r.resolver.indexOf('@') > 0 ? r.resolver.split('@')[0] : r.resolver;
+    var showTime = isMgr || (me && r.resolver === me);
     html += '<div style="margin:7px 0">' +
       '<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;margin-bottom:3px">' +
         '<span title="' + esc(r.resolver) + '" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(name) + '</span>' +
         '<span style="flex:0 0 auto;color:var(--muted)"><b style="color:var(--ink)">' + esc(String(r.n)) + '</b> · ' + esc(String(r.pct)) + '%' +
-          (r.manual ? ' · ' + esc(String(r.manual)) + ' manual' : '') + '</span>' +
+          (r.manual ? ' · ' + esc(String(r.manual)) + ' manual' : '') +
+          (showTime && r.medianMin != null ? '<span class="sp-share-time" title="Median business-hours time from the request to this member\'s reply, over ' + esc(String(r.timed)) + ' repl' + (r.timed === 1 ? 'y' : 'ies') + '"> · median reply ' + esc(spanishFmtDur_(r.medianMin)) + '</span>' : '') +
+        '</span>' +
       '</div>' +
       '<div style="position:relative;height:8px;border-radius:999px;background:var(--paper-2)">' +
         '<div style="position:absolute;top:0;bottom:0;left:0;border-radius:999px;background:var(--accent);width:' + (r.n > 0 ? Math.max(1.5, r.pct) : 0) + '%"></div>' +
@@ -3006,7 +3070,8 @@ function spanishShareHtml_() {
   html += '<div style="font-size:11.5px;color:var(--muted);margin-top:8px">' +
     esc(String(sh.total)) + ' resolved in the window' +
     (evenPct != null ? ' · dashed marker = an even split (&approx;' + evenPct + '% each across ' + esc(String(sh.rows.length)) + ' resolvers)' : '') +
-    (rd.truncated ? ' · scan capped — shares may be incomplete' : '') + '.</div>';
+    (rd.truncated ? ' · scan capped — shares may be incomplete' : '') + '.' +
+    ' Median reply is business hours from the request to the member’s own reply; a request marked resolved by hand is counted, never timed.</div>';
   return html + '</div>';
 }
 
@@ -3272,18 +3337,109 @@ function spanishSelClear_() {
   document.querySelectorAll('#spanish-list input.sp-sel').forEach(function (b) { b.checked = false; });
   spanishSelSync_();
 }
-/** The bar (count, Resolve selected, Select all) drawn from state. */
+/** The bar (count, Resolve selected, Assign / Claim selected, Select all)
+ *  drawn from state. 26post R2: `bulkBusy` names the action in flight
+ *  ('resolve' | 'assign'), and one at a time — both buttons wait on it. */
 function spanishBulkBarHtml_() {
   var n = spanishSelIds_().length;
-  var busy = !!SPANISH_STATE.bulkBusy;
-  return '<div class="sp-bulk" id="sp-bulk" role="group" aria-label="Resolve several requests">' +
+  var busy = SPANISH_STATE.bulkBusy;
+  var dots = '<span class="lo-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+  var pd = SPANISH_STATE.pendingRes || {};
+  var isMgr = !!(typeof empState !== 'undefined' && empState && empState.isManager);
+  var assignTo = spanishBulkAssignOptions_(pd.members, pd.self, isMgr);
+  var assignCtl = busy === 'assign'
+    ? '<button type="button" class="refresh-btn" id="sp-bulk-assign-go" disabled aria-busy="true">' + dots + ' Assigning…</button>'
+    : (assignTo.length
+      ? '<select id="sp-bulk-assign" class="sp-assign" aria-label="Assign the selected requests to"' + ((n && !busy) ? '' : ' disabled') + '>' +
+          '<option value="">Assign selected to…</option>' + assignTo.map(function (o) { return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>'; }).join('') +
+        '</select>' +
+        '<button type="button" class="refresh-btn" id="sp-bulk-assign-go"' + ((n && !busy) ? '' : ' disabled') + ' onclick="spanishAssignSelected_()">' + icon('headset', 12) + ' Assign</button>'
+      : '<button type="button" class="refresh-btn" id="sp-bulk-assign-go"' + ((n && !busy) ? '' : ' disabled') + ' onclick="spanishAssignSelected_()">' + icon('headset', 12) + ' Claim selected</button>');
+  return '<div class="sp-bulk" id="sp-bulk" role="group" aria-label="Act on several requests">' +
     '<label class="sp-bulk-all"><input type="checkbox" id="sp-sel-all" onchange="spanishSelAll_(this.checked)"> Select all shown</label>' +
     '<span class="sp-bulk-n" id="sp-bulk-n" aria-live="polite">' + (n ? esc(String(n)) + ' selected' : 'None selected') + '</span>' +
-    (busy
-      ? '<button type="button" class="refresh-btn" id="sp-bulk-go" disabled aria-busy="true"><span class="lo-dots" aria-hidden="true"><span></span><span></span><span></span></span> Resolving…</button>'
-      : '<button type="button" class="refresh-btn" id="sp-bulk-go"' + (n ? '' : ' disabled') + ' onclick="spanishResolveSelected_()">' + icon('check', 12) + ' Resolve selected</button>') +
+    (busy === 'resolve'
+      ? '<button type="button" class="refresh-btn" id="sp-bulk-go" disabled aria-busy="true">' + dots + ' Resolving…</button>'
+      : '<button type="button" class="refresh-btn" id="sp-bulk-go"' + ((n && !busy) ? '' : ' disabled') + ' onclick="spanishResolveSelected_()">' + icon('check', 12) + ' Resolve selected</button>') +
+    assignCtl +
     (n && !busy ? '<button type="button" class="sp-more" onclick="spanishSelClear_()">Clear</button>' : '') +
   '</div>';
+}
+/** PURE (Node-pinned) — 26post R2: who a MANAGER may assign the selection to:
+ *  every configured member, themself as "Me" when they are one. [] for anyone
+ *  else (they claim the selection for themselves). */
+function spanishBulkAssignOptions_(members, self, isManager) {
+  if (!isManager) return [];
+  var me = String(self || '').toLowerCase();
+  var out = [], seen = {};
+  (members || []).forEach(function (m) {
+    var k = String(m || '').trim().toLowerCase();
+    if (!k || seen[k]) return;
+    seen[k] = true;
+    out.push({ value: k, label: k === me ? 'Me' : (k.indexOf('@') > 0 ? k.split('@')[0] : k) });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — what an Assign / Claim selected says. */
+function spanishBulkAssignText_(r, assignee) {
+  var n = (r.assigned || []).length, a = (r.already || []).length, f = (r.failed || []).length;
+  var who = assignee ? assignee.split('@')[0] : '';
+  var parts = [];
+  // 26post R2b: notes on the requests' own threads, where that is switched on.
+  var on = Number(r.onThread) || 0;
+  var told = !who || r.notified == null ? ''
+    : on && on >= n ? ' — a note on each request’s email thread'
+    : on ? ' — a note on ' + on + ' of their email threads, one email for the rest'
+    : (r.notified > 0 ? ' — one email with the details' : ' — the email could not be sent');
+  if (n) parts.push((who ? 'Assigned ' + n + ' to ' + who : 'Claimed ' + n) + told);
+  if (a) parts.push(a + ' already ' + (who ? who + '’s' : 'yours'));
+  if (f) parts.push(f + ' could not be ' + (who ? 'assigned' : 'claimed') + ' — still selected' + ((r.failed[0] && r.failed[0].error) ? ' (' + r.failed[0].error + ')' : ''));
+  return parts.join(' · ') || 'Nothing to assign';
+}
+/** 26post R2 (operator 2026-12-01 — "bulk-assigning should be possible"):
+ *  ONE call for the selection; the assignee gets ONE email. A manager picks
+ *  who; anyone else claims the selection for themself. Assigned requests take
+ *  their claim in state and leave the selection; one the server could not
+ *  assign stays selected and is counted, never dropped (g53). */
+function spanishAssignSelected_() {
+  var ids = spanishSelIds_();
+  if (!ids.length || SPANISH_STATE.bulkBusy) return;
+  var sel = document.getElementById('sp-bulk-assign');
+  var assignee = sel ? String(sel.value || '') : '';
+  if (sel && !assignee) { showToast('Choose who to assign them to', 'warn'); try { sel.focus(); } catch (e) {} return; }
+  var pd = SPANISH_STATE.pendingRes || {};
+  if (assignee && assignee === String(pd.self || '').toLowerCase()) assignee = '';   // "Me" is a claim
+  var requestedView = currentView;
+  SPANISH_STATE.bulkBusy = 'assign';
+  spanishSelSync_();
+  google.script.run
+    .withSuccessHandler(function (r) {
+      SPANISH_STATE.bulkBusy = false;
+      if (!r || r.error) {
+        if (currentView === requestedView) { showToast((r && r.error) || 'Could not assign', 'error'); spanishSelSync_(); }
+        return;
+      }
+      var list = SPANISH_STATE.pendingRes && SPANISH_STATE.pendingRes.pending;
+      (r.assigned || []).forEach(function (a) {
+        spanishNoteLocal_({ tid: a.threadId, claim: a.claim });   // F41 — a list read already on its way keeps this
+        if (Array.isArray(list)) list.forEach(function (p) { if (p.threadId === a.threadId) p.claim = a.claim; });
+        delete SPANISH_STATE.selected[a.threadId];
+      });
+      (r.already || []).forEach(function (t) { delete SPANISH_STATE.selected[t]; });
+      if ((r.assigned || []).length && typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();
+      if (typeof spAssignPollSoon_ === 'function') spAssignPollSoon_();
+      spanishRefreshAutoAssign_();
+      if (currentView !== requestedView) return;
+      spanishRenderList_();
+      showToast(spanishBulkAssignText_(r, assignee), (r.failed || []).length ? 'warn' : 'success');
+    })
+    .withFailureHandler(function (e) {
+      SPANISH_STATE.bulkBusy = false;
+      if (currentView !== requestedView) return;
+      showToast((e && e.message) || 'Could not assign', 'error');
+      spanishSelSync_();
+    })
+    .assignSpanishThreads(ids, assignee);
 }
 function spanishSelSync_() {
   var bar = document.getElementById('sp-bulk');
@@ -3307,7 +3463,7 @@ function spanishResolveSelected_() {
   var askKey = spanishResolveKey_(ids);
   spanishResolveAsk_(ids.length, askKey).then(function (ans) {   // SP1: how they ended, and a note for the replies
     if (!ans) return;
-    SPANISH_STATE.bulkBusy = true;
+    SPANISH_STATE.bulkBusy = 'resolve';   // 26post R2: which bulk action is in flight
     spanishSelSync_();
     google.script.run
       .withSuccessHandler(function (r) {
@@ -3329,7 +3485,8 @@ function spanishResolveSelected_() {
         spanishRenderList_();
         var f = (r.failed || []).length, rf = ((r.replies && r.replies.failed) || []).length;
         var replyText = spanishBulkReplyText_(r);   // SP1
-        showToast(spanishBulkResultText_(r) + (replyText ? ' · ' + replyText : ''), (f || rf) ? 'warn' : 'success');
+        showToast(spanishBulkResultText_(r) + (ans.forWho && (r.resolved || []).length ? ' for ' + ans.forWho.split('@')[0] : '') +
+          (replyText ? ' · ' + replyText : ''), (f || rf) ? 'warn' : 'success');
       })
       .withFailureHandler(function (e) {
         SPANISH_STATE.bulkBusy = false;
@@ -3337,7 +3494,7 @@ function spanishResolveSelected_() {
         showToast((e && e.message) || 'Could not mark resolved', 'error');
         spanishSelSync_();
       })
-      .resolveSpanishThreads(ids, ans.outcome, ans.note);
+      .resolveSpanishThreads(ids, ans.outcome, ans.note, ans.forWho || '');
   });
 }
 // ── SP1 (operator 2026-11-09): resolve with an outcome and a reply ─────────
@@ -3362,6 +3519,20 @@ function spanishResolveChoices_(res) {
 // the SAME request(s) only (`key`): a note written about one request is never
 // offered on another.
 var SP_RESOLVE_ASK = { resolve: null, last: null, key: '' };
+/** PURE (Node-pinned) — 26post R2: the "Resolved by" choices a MANAGER is
+ *  offered — themself first (value ''), then every configured member but
+ *  themself, by the name before the @. [] for anyone else, and when there is
+ *  nobody else to choose: the server refuses a non-manager either way. */
+function spanishResolveForOptions_(members, self, isManager) {
+  if (!isManager) return [];
+  var me = String(self || '').toLowerCase();
+  var others = (members || []).map(function (m) { return String(m || '').trim().toLowerCase(); })
+    .filter(function (m, i, a) { return m && m !== me && a.indexOf(m) === i; });
+  if (!others.length) return [];
+  return [{ value: '', label: 'Me' }].concat(others.map(function (m) {
+    return { value: m, label: m.indexOf('@') > 0 ? m.split('@')[0] : m };
+  }));
+}
 /** PURE (Node-pinned) — the key a kept answer belongs to: the request, or the
  *  selection (order does not matter). */
 function spanishResolveKey_(ids) {
@@ -3369,7 +3540,8 @@ function spanishResolveKey_(ids) {
 }
 /** PURE (Node-pinned) — the kept answer to prefill for `key`, or null. */
 function spanishResolveKept_(last, key) {
-  return (last && key && last.key === key && (last.note || last.outcome)) ? { outcome: String(last.outcome || ''), note: String(last.note || '') } : null;
+  return (last && key && last.key === key && (last.note || last.outcome || last.forWho))
+    ? { outcome: String(last.outcome || ''), note: String(last.note || ''), forWho: String(last.forWho || '') } : null;
 }
 /** Ask how the request(s) ended. Resolves { outcome, note } or null. `key`
  *  (spanishResolveKey_) names what is being resolved. */
@@ -3379,6 +3551,9 @@ function spanishResolveAsk_(count, key) {
     var kept = spanishResolveKept_(SP_RESOLVE_ASK.last, SP_RESOLVE_ASK.key);
     var choices = spanishResolveChoices_(SPANISH_STATE.pendingRes);
     var noteMax = Number((SPANISH_STATE.pendingRes && SPANISH_STATE.pendingRes.resolveNoteMax) || 500);
+    var pdA = SPANISH_STATE.pendingRes || {};
+    var forOpts = spanishResolveForOptions_(pdA.members, pdA.self,
+      !!(typeof empState !== 'undefined' && empState && empState.isManager));   // 26post R2
     var finish = function (val) {
       var r = SP_RESOLVE_ASK.resolve; SP_RESOLVE_ASK.resolve = null;
       var o = document.getElementById('sp-resolve-overlay'); if (o) o.remove();
@@ -3396,6 +3571,14 @@ function spanishResolveAsk_(count, key) {
               choices.map(function (c) {
                 return '<label class="sp-res-opt"><input type="radio" name="sp-res-outcome" value="' + esc(c.key) + '"> ' + esc(c.label) + '</label>';
               }).join('') + '</fieldset>'
+          : '') +
+        (forOpts.length
+          ? '<label class="sp-res-note-lbl" for="sp-res-for">Resolved by</label>' +
+            '<select id="sp-res-for" class="sp-res-for">' + forOpts.map(function (o) {
+              return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
+            }).join('') + '</select>' +
+            '<p class="sp-res-hint">Choose a teammate when you are marking ' + (many ? 'them' : 'it') + ' resolved for them — ' +
+              (many ? 'they are' : 'it is') + ' credited to them, and the reply names them.</p>'
           : '') +
         '<label class="sp-res-note-lbl" for="sp-res-note">Note <span class="sp-res-opt-hint">(optional)</span></label>' +
         '<textarea id="sp-res-note" class="sp-res-note" rows="3" maxlength="' + noteMax + '"></textarea>' +
@@ -3416,6 +3599,8 @@ function spanishResolveAsk_(count, key) {
       if (noteEl) noteEl.value = kept.note.slice(0, noteMax);
       var radios = ov.querySelectorAll('input[name="sp-res-outcome"]');
       for (var i = 0; i < radios.length; i++) { if (radios[i].value === kept.outcome) radios[i].checked = true; }
+      var forEl = document.getElementById('sp-res-for');
+      if (forEl && kept.forWho) forEl.value = kept.forWho;
       spanishResolveSync_();
     }
   });
@@ -3439,8 +3624,9 @@ function spanishResolveConfirm_() {
   var picked = ov.querySelector('input[name="sp-res-outcome"]:checked');
   if (ov.querySelector('input[name="sp-res-outcome"]') && !picked) { spanishResolveSync_(); return; }
   var note = document.getElementById('sp-res-note');
-  var val = { outcome: picked ? picked.value : '', note: note ? String(note.value || '').trim() : '' };
-  SP_RESOLVE_ASK.last = { key: SP_RESOLVE_ASK.key, outcome: val.outcome, note: val.note };   // F41: until the server says it went through
+  var forEl = document.getElementById('sp-res-for');   // 26post R2 — a manager's "Resolved by"; '' is themself
+  var val = { outcome: picked ? picked.value : '', note: note ? String(note.value || '').trim() : '', forWho: forEl ? String(forEl.value || '') : '' };
+  SP_RESOLVE_ASK.last = { key: SP_RESOLVE_ASK.key, outcome: val.outcome, note: val.note, forWho: val.forWho };   // F41: until the server says it went through
   var r = SP_RESOLVE_ASK.resolve; SP_RESOLVE_ASK.resolve = null;
   closeOverlay(ov, { discard: true });   // the hook removes it and focus goes back to the button (g100)
   r(val);
@@ -3480,9 +3666,12 @@ function spanishResolvedCard_(t) {
   // A manual mark-resolve carries NO duration (note #3 — the server ships null
   // minutes for it): the chip reads "not timed" rather than an em dash that
   // could be mistaken for a missing figure.
-  var took = t.manual ? 'not timed' : spanishFmtDur_(t.resolveMinutes);
+  // FO-26-37: another member's reply time is shown to managers only — the
+  // server sends none, and the card says so rather than an em dash.
+  var took = t.manual ? 'not timed' : (t.timeHidden ? 'resolved' : spanishFmtDur_(t.resolveMinutes));
   var tookTitle = t.manual
     ? 'Marked resolved by hand — handled outside the thread, so the reply time is unknown and not counted'
+    : t.timeHidden ? 'Another member’s reply time is shown to managers only'
     : (t.resolveWallMinutes != null && t.resolveMinutes != null)
     ? ('Business hours: ' + spanishFmtDur_(t.resolveMinutes) + ' · wall clock: ' + spanishFmtDur_(t.resolveWallMinutes)) : '';
   var when = spanishFmtDateTime_(t.resolvedAtMs);
@@ -3689,6 +3878,7 @@ function spanishClaimRpc_(el, tid, assignee) {
  *  many notices went out; an older server reports nothing and says nothing). */
 function spanishNotifiedNote_(r) {
   if (!r || r.notified == null) return '';
+  if (r.onThread > 0) return ' — a note on its email thread';   // 26post R2b
   return r.notified > 0 ? ' — emailed' : ' — the email could not be sent';
 }
 function spanishRelease_(btn) {
@@ -3740,9 +3930,11 @@ function spanishTaskCard_(t) {
   // for a chevron; the LABEL moved to aria-label rather than disappearing —
   // until then the visible text WAS this button's accessible name.
   var moreState = isOpen ? 'open' : 'closed';
-  var more = t.hasMore ? '<button type="button" class="sp-more sp-toggle" data-thread="' + esc(t.threadId) + '" aria-expanded="' + (isOpen ? 'true' : 'false') +
+  // 26post R2: it says what it does, and sits on its own line under the
+  // request it opens — apart from Open in Gmail, which stays with the actions.
+  var more = t.hasMore ? '<div class="sp-expand-row"><button type="button" class="sp-more sp-toggle sp-expand" data-thread="' + esc(t.threadId) + '" aria-expanded="' + (isOpen ? 'true' : 'false') +
     '" aria-controls="' + bodyId + '" aria-label="' + esc(spanishToggleLabel_(moreState)) + '" title="' + esc(spanishToggleLabel_(moreState)) +
-    '" onclick="spanishExpand_(this)">' + icon(isOpen ? 'chevronUp' : 'chevronDown', 14) + '</button>' : '';
+    '" onclick="spanishExpand_(this)">' + spanishToggleInner_(moreState) + '</button></div>' : '';
   var open = t.permalink ? '<a class="sp-open" href="' + esc(t.permalink) + '" target="_blank" rel="noopener">' + icon('mail', 12) + ' Open in Gmail</a>' : '';
   // Operator feedback 2026-07-09 — manual mark-resolved for requests handled
   // OUTSIDE the thread (phone call, done in the CRM) that would otherwise sit
@@ -3759,8 +3951,9 @@ function spanishTaskCard_(t) {
       '<span class="sp-task-corner">' + spanishReceivedHtml_(t) + '<span class="sp-task-age" style="color:' + tone + '">' + esc(aged) + '</span></span></div>' +
     '<div class="sp-task-subj">' + esc(t.subject) + '</div>' +
     '<div class="sp-task-body' + (isOpen ? ' is-open' : '') + '" id="' + bodyId + '">' + (isOpen ? spanishBodyHtml_(SPANISH_STATE.bodies[t.threadId]) : esc(t.snippet) + (t.hasMore ? '…' : '')) + '</div>' +
+    more +
     '<div class="sp-suggest-wrap">' + spanishSuggestHtml_((t.subject || '') + ' ' + (isOpen ? spanishBodyPlain_(SPANISH_STATE.bodies[t.threadId]) : t.snippet) || '') + '</div>' +
-    '<div class="sp-task-actions">' + open + ' ' + more + ' ' + resolve + ' ' + claimCtl + '</div>' +
+    '<div class="sp-task-actions">' + open + ' ' + resolve + ' ' + claimCtl + '</div>' +
   '</div>';
 }
 
@@ -3851,7 +4044,8 @@ function spanishResolve_(btn) {
         // The toast fires BEFORE the animation: it is the outcome, and a
         // reduced-motion user must not depend on a fade to learn anything.
         // F11 (cycle 26): "already" is also a request a member answered by email — nothing was marked.
-        showToast(r.already ? 'Already resolved — nothing was changed' : 'Marked resolved.' + (r.replyNote ? ' ' + r.replyNote : ''),
+        showToast(r.already ? 'Already resolved — nothing was changed'
+          : (ans.forWho ? 'Marked resolved for ' + ans.forWho.split('@')[0] + '.' : 'Marked resolved.') + (r.replyNote ? ' ' + r.replyNote : ''),
           (r.reply && (r.reply.reason === 'failed' || r.reply.reason === 'outside')) ? 'warn' : 'success');   // SP1: what became of the reply; F12: a withheld one is said
         spanishResolveDone_(tid, card);
       })
@@ -3860,7 +4054,7 @@ function spanishResolve_(btn) {
         card.classList.remove('is-busy');
         showToast((e && e.message) || 'Could not mark resolved', 'error');
       })
-      .resolveSpanishThread(tid, ans.outcome, ans.note);
+      .resolveSpanishThread(tid, ans.outcome, ans.note, ans.forWho || '');
   });
 }
 
@@ -4074,6 +4268,12 @@ function spanishToggleLabel_(state) {
   return state === 'loading' ? 'Loading the full request…'
     : state === 'open' ? 'Collapse the request' : 'Show the full request';
 }
+/** 26post R2 (operator 2026-12-01 — "the expand arrow can be clearer /
+ *  separate from Open in Gmail"): the toggle's markup — the chevron AND its
+ *  words — from ONE place, for the card and for every state change. */
+function spanishToggleInner_(state) {
+  return icon(state === 'open' ? 'chevronUp' : 'chevronDown', 14) + '<span class="sp-expand-lbl">' + esc(spanishToggleLabel_(state)) + '</span>';
+}
 
 /** SP3 — set the toggle's appearance, its aria state and its ACCESSIBLE NAME
  *  together. All three used to be set inline at five separate call sites in
@@ -4092,7 +4292,7 @@ function spanishToggleBtnState_(btn, state) {
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   btn.setAttribute('aria-label', label);
   btn.setAttribute('title', label);
-  btn.innerHTML = icon(open ? 'chevronUp' : 'chevronDown', 14);
+  btn.innerHTML = spanishToggleInner_(state);   // 26post R2: the words ride with the chevron
 }
 
 function spanishExpand_(btn) {

@@ -1773,6 +1773,9 @@ function getEmployeeState() {
       offToday: offKind === 'full',
       halfDayOff: (offKind === 'morning' || offKind === 'afternoon') ? offKind : null,
       halfDayMinHours: CONFIG.PTO_HOURS_PER_DAY / 2,
+      // 26post R1: the India team punches in ADP — the ticker's clock-in and
+      // clock-out reminders are off for them (the rule is the server's).
+      clockRemindersOff: clockNudgesOffForCycle_(emp.payCycle),
       // Operator 2026-08-31: today's PENDING adjustment requests, so the Clock
       // view can say a fix is in flight instead of showing a bare punch button
       // to a rep who has already asked for one. Additive + client-guarded —
@@ -5036,6 +5039,28 @@ function liveIdleMin_(e, status, last, now, lastSeenMs) {
 function empIsPhTeam_(row) {
   return String((row && row[EMP.PAY_CYCLE]) || '').trim().toLowerCase() === 'biweekly';
 }
+/** 26post R1 (operator 2026-12-01) — the India team, by the same roster field:
+ *  everyone who is NOT on the Philippines team's biweekly cycle. The operator
+ *  chose this key over the Company column knowing it also takes in anyone else
+ *  on a monthly cycle. */
+function empIsIndiaTeam_(row) {
+  return !empIsPhTeam_(row);
+}
+/** 26post R1 — are this person's CLOCK nudges off? The India team punches in
+ *  ADP, not here, so the in-app clock-in / clock-out reminders and the
+ *  missed-punch emails are noise to them until the `indiaClockReminders`
+ *  toggle is turned on. The pay-week reminder is not a clock nudge and is
+ *  untouched (it tells them to check ADP). */
+function empClockNudgesOff_(row) {
+  return empIsIndiaTeam_(row) && !getFlag_('indiaClockReminders');
+}
+/** The same rule for a caller that holds the pay cycle, not the roster row
+ *  (getEmployeeState ships it to the page, which carries no copy of the rule). */
+function clockNudgesOffForCycle_(payCycle) {
+  const row = [];
+  row[EMP.PAY_CYCLE] = payCycle;
+  return empClockNudgesOff_(row);
+}
 /** PURE (Node-pinned) — 22post C-3 (operator 2026-09-27): what a live view
  *  shows for a rep given their punch status and app activity.
  *  - Non-Philippines, active in the app, NOT clocked in → shown IN
@@ -6209,43 +6234,62 @@ function archiveOldTimesheetRows() {
  *  factored from sendDailyMissedPunchAlerts so the consolidated daily brief
  *  (#2, INV-151) shares ONE computation with the standalone alert run.
  *  Read-only. Returns [{ id, name, email, timezone, yesterdayStr }]. */
-function computeMissedClockOuts_() {
+function computeMissedClockOuts_(daysBack) {
+  // 26post R1: `daysBack` is how many days this run answers for — one on an
+  // ordinary morning, three on a Monday (Friday, Saturday and Sunday), since
+  // the alert is not sent on a weekend or a company holiday and a clock-out
+  // missed on Friday must still be said. Default 1: yesterday, as before.
+  const span = Math.max(1, Math.min(14, Math.floor(Number(daysBack) || 1)));
   const empRows = getEmployeeRosterRows_();
   const now = new Date();
   const employees = {};
   for (let i = 1; i < empRows.length; i++) {
     if (!empRosterEmail_(empRows[i])) continue;   // F3: one predicate
+    if (empClockNudgesOff_(empRows[i])) continue; // 26post R1: the India team punches in ADP
     let tzRaw = empRows[i][EMP.TIMEZONE];
     if (tzRaw === null || tzRaw === undefined) tzRaw = '';
     const tz = safeTimezone_(String(tzRaw).trim());
-    const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
+    const days = [];
+    for (let k = span; k >= 1; k--) {   // oldest first
+      const d = new Date(now); d.setDate(d.getDate() - k);
+      days.push(fmtDateTz_(d, tz));
+    }
     const id = String(empRows[i][EMP.ID]).trim();
     employees[id] = {
       id, name: String(empRows[i][EMP.NAME]).trim(),
       email: String(empRows[i][EMP.EMAIL]).trim(),
-      timezone: tz, yesterdayStr: fmtDateTz_(yesterday, tz),
+      timezone: tz, days: days,
     };
   }
 
   const adpRows = getAdpSS_().getSheetByName(CONFIG.ADP_TAB).getDataRange().getValues();
-  const punchesByEmp = {};
+  const punches = {};   // id → { day: Set of punch types }
   for (let i = 2; i < adpRows.length; i++) {
     const id = String(adpRows[i][ADP.EMP_ID]).trim();
     const e = employees[id];
     if (!e) continue;
-    if (normalizeDate_(adpRows[i][ADP.DATE]) !== e.yesterdayStr) continue;
-    if (!punchesByEmp[id]) punchesByEmp[id] = new Set();
-    punchesByEmp[id].add(normalizeType_(String(adpRows[i][ADP.COMMENTS])));
+    const day = normalizeDate_(adpRows[i][ADP.DATE]);
+    if (e.days.indexOf(day) < 0) continue;
+    const byDay = punches[id] || (punches[id] = {});
+    (byDay[day] || (byDay[day] = new Set())).add(normalizeType_(String(adpRows[i][ADP.COMMENTS])));
   }
-
+  return missedClockOutRows_(employees, punches);
+}
+/** PURE (Node-pinned) — one row per person who clocked in and did not clock
+ *  out on any of their `days`; `yesterdayStr` names the day, or the days in
+ *  order, joined ", ". `punches` is { id: { day: Set-like of punch types } }. */
+function missedClockOutRows_(employees, punches) {
   const missed = [];
-  for (const id in punchesByEmp) {
-    const types = punchesByEmp[id];
-    if (types.has('ClockIn') && !types.has('ClockOut')) {
-      const e = employees[id];
-      if (e) missed.push(e);
-    }
-  }
+  Object.keys(punches || {}).forEach(function (id) {
+    const e = employees[id];
+    if (!e) return;
+    const days = (e.days || []).filter(function (day) {
+      const types = punches[id][day];
+      return !!types && types.has('ClockIn') && !types.has('ClockOut');
+    });
+    if (!days.length) return;
+    missed.push({ id: e.id, name: e.name, email: e.email, timezone: e.timezone, yesterdayStr: days.join(', ') });
+  });
   return missed;
 }
 function sendDailyMissedPunchAlerts() {
@@ -6256,7 +6300,11 @@ function sendDailyMissedPunchAlerts() {
   // installAutomationTriggers' own check), so the gate is a no-op for triggers.
   assertManagerCaller_('sendDailyMissedPunchAlerts');
   return runAutomationJob_('MissedPunchAlerts', function () {
-    const missed = computeMissedClockOuts_();
+    // 26post R1: not on a weekend or a company holiday — and the next workday's
+    // run answers for every day since (computeMissedClockOuts_'s daysBack).
+    const day = mailRunToday_();
+    if (!day.send) { stampDigestLastRun_('missedPunch'); return mailSkippedOutcome_('sendDailyMissedPunchAlerts', day); }
+    const missed = computeMissedClockOuts_(day.daysBack);
     // F-20 (2026-09-18): this job writes no audit row, so a dead trigger was
     // invisible — the heartbeat (stale > 26h) is the liveness signal, stamped
     // once the read succeeded and BEFORE the no-work early return.
@@ -6361,15 +6409,24 @@ function runDailyExportCheck() {
     // being the period end guarantees the range is fully in the past when the
     // Timesheet is read. (The old gate fired on the last BUSINESS day of the
     // month / on biweeklyRange.end === today.)
-    const today = new Date();
-    const yesterday = new Date(today.getTime() - 86400000);   // no DST in CONFIG.TIMEZONE (Asia/Kolkata)
-    const yestStr = fmtDate_(yesterday);
-    if (fmtDate_(today).slice(8) === '01') {   // 1st of the month → prior month is complete
-      sendAutomatedExport_('Monthly', getMonthRange_(yesterday), '📊 Monthly ADP Upload — India Team');
-    }
-    const biweeklyRange = getCurrentBiweeklyRange_(yestStr);
-    if (biweeklyRange && biweeklyRange.end === yestStr) {
-      sendAutomatedExport_('Biweekly', biweeklyRange, '📊 Biweekly Payroll Export — Philippines Team');
+    // 26post R1 (operator 2026-12-01): an export due on a weekend or a company
+    // holiday WAITS for the next workday — it is never dropped. On a workday
+    // the check answers for every morning since mail last went out (three on a
+    // Monday), oldest first; each morning is looked at exactly once.
+    const day = mailRunToday_();
+    if (!day.send) { stampDigestLastRun_('exportCheck'); return mailSkippedOutcome_('runDailyExportCheck', day); }
+    const now = new Date();
+    for (let k = day.daysBack - 1; k >= 0; k--) {
+      const today = new Date(now.getTime() - k * 86400000);
+      const yesterday = new Date(today.getTime() - 86400000);   // no DST in CONFIG.TIMEZONE (Asia/Kolkata)
+      const yestStr = fmtDate_(yesterday);
+      if (fmtDate_(today).slice(8) === '01') {   // 1st of the month → prior month is complete
+        sendAutomatedExport_('Monthly', getMonthRange_(yesterday), '📊 Monthly ADP Upload — India Team');
+      }
+      const biweeklyRange = getCurrentBiweeklyRange_(yestStr);
+      if (biweeklyRange && biweeklyRange.end === yestStr) {
+        sendAutomatedExport_('Biweekly', biweeklyRange, '📊 Biweekly Payroll Export — Philippines Team');
+      }
     }
     // F-20 (2026-09-18): the AdpExportAuto audit row lands only at a period
     // end, so the daily CHECK itself had no liveness signal — a dead trigger

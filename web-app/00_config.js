@@ -73,6 +73,14 @@ const CONFIG = {
   // QA_REVIEW_RETENTION_DAYS). The QaRecordings INDEX and the Drive audio
   // files are NEVER touched by this tier.
   QA_REVIEW_RETENTION_DAYS: 0,
+  // 26post QA-R2 (operator 2026-12-01): how long a DROPPED-IN recording's audio
+  // stays in the mailbox. A recording whose review is done keeps its audio this
+  // many days from the day it was marked done; one nobody finished, this many
+  // from the day it was added. The review itself — the row, the scorecard, the
+  // comments — is never removed by this. 0 = keep for ever. Script Properties
+  // QA_AUDIO_KEEP_REVIEWED_DAYS / QA_AUDIO_KEEP_UNREVIEWED_DAYS override.
+  QA_AUDIO_KEEP_REVIEWED_DAYS: 30,
+  QA_AUDIO_KEEP_UNREVIEWED_DAYS: 90,
 
   TIMEZONE:         'Asia/Kolkata',
   MANAGER_TIMEZONE: 'America/Chicago',
@@ -667,6 +675,9 @@ const CN_FLAG_TYPES = ['action','training','review'];
 /** Cycle 25 F30: the most matches a manager's cross-rep search ships, newest
  *  first; past it the response says `truncated` with the full `total`. */
 const CN_MGR_SEARCH_CAP = 500;
+/** 26post R3: the most notes Team Notes' "All" view ships for one day, newest
+ *  first; past it the response says `truncated` with the full `total` (g152). */
+const CN_MGR_ALL_CAP = 400;
 // Round 2 · 8e — extended flag set for the multi-select toolbar. 'urgent'
 // is new; pin lives separately in subformData.pinned (subject to its own
 // 3-cap, INV-50). Order matters — it drives deriveFlagType_'s priority.
@@ -1161,6 +1172,7 @@ const AUTOMATION_AUDIT_ACTIONS = [
   'CallNotesReconcile', 'AdpExportAuto', 'FormDataPurge', 'CallNotesPurge',
   'CallNotesArchive', 'CallNotesArchivePurge', 'TimesheetArchive',
   'PtoAccrualCredit', 'QaReviewPurge', 'DiagnosticsPurge',
+  'QaAudioCleanup',
 ];
 const AUTOMATION_SYNCFAIL_WINDOW_DAYS = 30;
 // A1 (cycle 22) — the per-job RUN LEDGER. Liveness used to read only the last
@@ -1296,6 +1308,11 @@ const AUTOMATION_JOB_CHECKS = [
   { action: 'QaReviewPurge', label: 'QA review-record retention purge',
     cadence: 'daily', staleHours: 30,
     enabled: function () { return qaReviewRetentionDays_() > 0 && qaStoreConfigured_(); } },
+  // 26post QA-R2: the stored-audio clean-up writes its row every night the QA
+  // store is configured — a night with nothing to remove is still a run.
+  { action: 'QaAudioCleanup', label: 'QA stored-audio clean-up',
+    cadence: 'daily', staleHours: 30,
+    enabled: function () { return qaStoreConfigured_(); } },
   // G3 (cycle 25 E1): the digest delivery log always has a window, so this
   // purge runs (and writes its row) every night on every deployment.
   { action: 'DiagnosticsPurge', label: 'diagnostics retention purge (ViewUsage / ClientErrors / DigestDeliveries)',
@@ -1614,7 +1631,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 const TRIGGER_GROUPS = {
   runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
-  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'purgeArchivedCallNotes'],
+  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
   // (9am) reads that stamp, so an open punch reaches a manager by email the
   // same morning without this group sending mail of its own — the hour gap is
@@ -1640,6 +1657,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   sendCoachingRecapDigest:           'CoachingRecapDigest',
   purgeOldDiagnostics:               'DiagnosticsPurge',
   purgeOldQaReviews:                 'QaReviewPurge',
+  removeExpiredQaAudio:              'QaAudioCleanup',   // 26post QA-R2
   purgeExpiredFormData:              'FormDataPurge',
   purgeArchivedCallNotes:            'CallNotesArchivePurge',
   checkOpenPunches:                  'OpenPunchCheck',
@@ -1737,6 +1755,9 @@ const FEATURE_FLAGS = [
   { key: 'spanishResolveReply', label: 'Spanish Inbox resolved reply',
     description: 'When someone marks a Spanish request resolved, reply on its email thread (from the mailbox the app runs as, to everyone on the request’s email — the requester and anyone copied) with who resolved it, the outcome they chose and their note. A voicemail-only request gets no reply, and neither does an email that includes an address outside the company. Off = no reply is sent; the resolve itself is unchanged.',
     default: true, scope: 'server' },
+  { key: 'spanishAssignOnThread', label: 'Spanish assignment note on the request’s thread',
+    description: 'Tell the person a Spanish request is assigned to with a note ON THE REQUEST’S OWN EMAIL CONVERSATION (sent to them only, from the mailbox the app runs as, threaded to the request), instead of a separate email. They answer the requester with Reply all from that conversation, and Team Tools marks it resolved when the reply reaches the Spanish inbox. A request that cannot take a note (no thread, the mail service refused, an address outside the company) is told in the summary email as before. Each request assigned gets its own note.',
+    default: false, scope: 'server' },
   { key: 'spanishAutoAssign', label: 'Scheduled Spanish Inbox auto-assign',
     description: 'Every hour during business hours (weekdays inside the Coverage business window, US holidays excluded), hand every UNCLAIMED pending Spanish Inbox request — voicemails included — to the least-loaded configured bilingual member, exactly as the manager "Auto-assign N unclaimed" button does. Needs the Spanish bilingual members list; existing claims are never reassigned. Run installAutomationTriggers() once after first enabling so the hourly trigger exists; it heartbeats even while off.',
     default: false, scope: 'server' },
@@ -1747,6 +1768,9 @@ const FEATURE_FLAGS = [
   { key: 'payWeekReminderEmail', label: 'Pay-week timesheet reminder email',
     description: 'On the Monday of each pay period\'s final week (biweekly), or the last Monday with at least 4 days left in the month (monthly), email each employee at 9am Central (the same time for everyone, inside working hours) asking them to check their timesheet and request any edits before the period ends. The Needs-you item and the Time / PTO banner show either way. Rides the hourly dispatcher — no new trigger.',
     default: true, scope: 'server' },
+  { key: 'indiaClockReminders', label: 'Clock reminders for the India team',
+    description: 'The India team (everyone not on the biweekly pay cycle) punches in ADP, not in this app, so their clock nudges are OFF by default: the in-app "you are not clocked in" and "you are still clocked in" reminders, and the missed clock-out email (they are also left out of the managers\' missed clock-out list). Turn this ON when they start punching here. The pay-week reminder email is not affected.',
+    default: false, scope: 'server' },
   { key: 'deptReplyResolve', label: 'Dept Request reply resolves',
     description: 'Every hour, read each open department request\'s email thread (in the mailbox the app runs as). A reply from the department that arrived after the send (or the last reopen), is not automatic, and neither asks a question nor puts the request on hold RESOLVES it, credited to the replier; a reply that asks or holds marks it "Responded — needs a look". Only requests sent after this feature shipped carry a thread to read. Off = replies are never read; the resolve link and Mark resolved still work.',
     default: true, scope: 'server' },
@@ -1853,6 +1877,25 @@ const SPANISH_PENDING_IDS_TTL = 900;   // 15 min — a reply-resolved request le
 // requests one Resolve-selected call may act on. A bigger selection is refused
 // whole (never a silent prefix); every thread is a Gmail read before the lock.
 const SPANISH_BULK_RESOLVE_MAX = 50;
+// 26post R2 (operator 2026-12-01): an assignment email now carries each
+// request's details — who it is from, when it came, its subject, the start of
+// its text and its Gmail link (the 22post C-8 email carried a count only). One
+// email per assignee per action, however many requests it hands over; it lists
+// at most this many and says how many more are in the Spanish Inbox. A request
+// is described only to an address inside the org's domains — anyone else is
+// sent the count, as before. Bulk assign shares the bulk resolve's cap.
+const SPANISH_ASSIGN_DETAIL_MAX = 10;
+const SPANISH_ASSIGN_SNIPPET_CHARS = 240;
+// 26post R2b (operator 2026-12-01, behind the `spanishAssignOnThread` toggle):
+// an assignment can be told as a NOTE ON THE REQUEST'S OWN EMAIL THREAD — sent
+// to the assignee only, threaded to the request (In-Reply-To / References),
+// with Reply-To set to the requester and the Spanish inbox, so the assignee
+// answers from the conversation they already have. The note is the app's own
+// message: it OPENS with the lead and carries the marker, and the thread walk
+// reads such a message as neutral — it is never a member's answer, whoever
+// the deploying account is (spanishIsAppNotice_).
+const SPANISH_ASSIGN_NOTICE_LEAD = 'Team Tools: this request is assigned to ';
+const SPANISH_ASSIGN_NOTICE_MARKER = 'Sent automatically by UMS Team Tools when this request was assigned.';
 // SP1 (operator 2026-11-09) — resolving a Spanish request names its OUTCOME
 // (one of these, PHI-free, kept in the SpanishManualResolved tab's trailing
 // Outcome column) and may carry a short note; the app then replies on the
@@ -3254,8 +3297,11 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // facing reads scope by id rather than by a free-text name that any two roster
 // rows could share. A legacy row (blank AgentId) still matches by name, but
 // ONLY when that name is unique on the roster. Header self-heals (PR 5).
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14 };
+// 26post QA-R2 (2026-12-01): the trailing AudioRemovedMs column — when the
+// nightly clean-up removed a dropped-in recording's audio from the mailbox
+// (0/blank = the audio is there). The row and its review stay. Self-heals.
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15 };
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip
@@ -3351,10 +3397,31 @@ const QA_AUDIO_MAX_BYTES = 41943040;  // 40 MB — over it, the client offers th
 // An uploaded recording's FileId is upl- + 32 hex — never a Drive id.
 const QA_UPLOAD_ID_PREFIX = 'upl-';
 const QA_UPLOAD_PARTS_TAB = 'QaUploadParts';
-const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By'];
-const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9 };
-const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY];
+// 26post QA-R2: the trailing Mailbox column — the account whose mailbox holds
+// the piece (the one the web app runs as). The nightly clean-up runs as the
+// account that installed the triggers; when that is someone else, the message
+// is not in ITS mailbox, and "not found" there must never read as "removed".
+const QA_UPLOAD_PARTS_HEADERS = ['FileId', 'Part', 'Parts', 'MsgId', 'Bytes', 'Mime', 'AddedMs', 'Name', 'SizeBytes', 'By', 'Mailbox'];
+const QAU = { FILE_ID: 0, PART: 1, PARTS: 2, MSG_ID: 3, BYTES: 4, MIME: 5, ADDED_MS: 6, NAME: 7, SIZE: 8, BY: 9, BOX: 10 };
+const QA_UPLOAD_PARTS_TEXT_IDX = [QAU.FILE_ID, QAU.MSG_ID, QAU.MIME, QAU.NAME, QAU.BY, QAU.BOX];
 const QA_UPLOAD_LABEL = 'QA-Recordings';
 const QA_UPLOAD_NAME_MAX = 240;
 // How long the extension → name index (from the CDR roster tab) is kept.
 const QA_UPLOAD_ROSTER_CACHE_SEC = 600;
+// ── 26post QA-R2 (operator 2026-12-01) ──────────────────────────────────────
+// An upload whose pieces never became a recording is ABANDONED once its newest
+// piece is this old; the nightly clean-up removes its pieces.
+const QA_UPLOAD_ABANDON_DAYS = 2;
+// One clean-up run removes at most this many mailbox messages, and stops
+// starting new recordings after this long — it shares its execution with the
+// other nightly purges. What is left is said, and the next run takes it.
+const QA_AUDIO_CLEAN_MAX_MSGS = 300;
+const QA_AUDIO_CLEAN_MAX_MS = 90000;
+// The skip reason a recording gets when its audio went unreviewed.
+const QA_AUDIO_EXPIRED_REASON = 'Audio removed — not reviewed in time';
+// Setting one agent on many recordings: at most this many in one call.
+const QA_BULK_AGENT_MAX = 200;
+// Who took calls on a day (the call report), kept this long for the queue's
+// "who took these calls" suggestion; asked for at most this many days.
+const QA_ATTRIB_CACHE_SEC = 600;
+const QA_ATTRIB_MAX_SPAN_DAYS = 120;

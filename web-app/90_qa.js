@@ -205,37 +205,22 @@ function getQaQueue(period) {
       nextPeriod: qaNextPeriod_(periodKey), nextPeriodLabel: qaPeriodLabel_(qaNextPeriod_(periodKey)),
     };
     if (!storeSet) { base.notConfigured = true; base.recordings = []; base.total = 0; base.cap = QA_LIST_CAP; base.coverage = []; return base; }
+    base.keep = qaAudioKeepDays_();   // QA-R2: how long dropped-in audio stays — the page says it, never its own number (g131)
     const sheet = getOrCreateQaRecordingsSheet_();
     const last = sheet.getLastRow();
     const items = [];
     if (last >= 2) {
       const start = Math.max(2, last - QA_LIST_SCAN + 1);
       const rows = sheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
+      const fmt = qaLabelFmt_(), nowMs = Date.now();
       for (let i = 0; i < rows.length; i++) {
-        const fid = String(rows[i][QAR.FILE_ID] || '').trim();
-        if (!fid) continue;
-        items.push({
-          fileId: fid,
-          name: String(rows[i][QAR.NAME] || ''),
-          sizeBytes: Number(rows[i][QAR.SIZE]) || 0,
-          mime: String(rows[i][QAR.MIME] || ''),
-          createdMs: Number(rows[i][QAR.CREATED_MS]) || 0,
-          createdYmd: qaMsToYmd_(Number(rows[i][QAR.CREATED_MS]) || 0),
-          status: qaStatus_(rows[i][QAR.STATUS]),
-          statusMs: Number(rows[i][QAR.STATUS_MS]) || 0,
-          assignee: String(rows[i][QAR.ASSIGNEE] || '').trim().toLowerCase(),
-          url: String(rows[i][QAR.URL] || ''),
-          agent: String(rows[i][QAR.AGENT] || '').trim(),
-          agentEmpId: qaAgentEmpId_(rows[i][QAR.AGENT_ID], rows[i][QAR.AGENT], rosterIdsByName),   // QA2-3
-          sharedMs: Number(rows[i][QAR.SHARED_MS]) || 0,
-          durationSec: Number(rows[i][QAR.DURATION_SEC]) || 0,
-          skipReason: String(rows[i][QAR.SKIP_REASON] || ''),
-          comments: 0,
-          manual: qaIsManualId_(fid),   // a recording-less audit — no audio to load
-          uploaded: qaIsUploadId_(fid), // 26post QA-R1 — dropped into the app; its date is the CALL's
-        });
+        const it = qaQueueItem_(rows[i], rosterIdsByName, fmt, nowMs);
+        if (it) items.push(it);
       }
     }
+    // QA-R2: the unattributed recordings an extension could settle, grouped for
+    // one choice each, with every item's own choices for its detail.
+    base.attribution = qaAttributionFor_(items, agentOptions);
     // One bounded pass over QaComments for the per-recording ACTIVE counts.
     try {
       const cs = getQaSS_().getSheetByName(QA_COMMENTS_TAB);
@@ -265,6 +250,36 @@ function getQaQueue(period) {
     base.cap = QA_LIST_CAP;
     return base;
   } catch (err) { return { error: err.message }; }
+}
+/** One QaRecordings row as the queue ships it — the ONE shape, read by the
+ *  queue and by Take next (which hands back a recording the capped list may
+ *  not hold). null for a row with no FileId. */
+function qaQueueItem_(row, rosterIdsByName, fmt, nowMs) {
+  const fid = String(row[QAR.FILE_ID] || '').trim();
+  if (!fid) return null;
+  return {
+    fileId: fid,
+    name: String(row[QAR.NAME] || ''),
+    // QA-R2: the name it is SHOWN under ('' = its own name); `name` stays the file's.
+    label: qaRecordingLabel_(row[QAR.NAME], row[QAR.AGENT], row[QAR.DURATION_SEC], nowMs, fmt),
+    sizeBytes: Number(row[QAR.SIZE]) || 0,
+    mime: String(row[QAR.MIME] || ''),
+    createdMs: Number(row[QAR.CREATED_MS]) || 0,
+    createdYmd: qaMsToYmd_(Number(row[QAR.CREATED_MS]) || 0),
+    status: qaStatus_(row[QAR.STATUS]),
+    statusMs: Number(row[QAR.STATUS_MS]) || 0,
+    assignee: String(row[QAR.ASSIGNEE] || '').trim().toLowerCase(),
+    url: String(row[QAR.URL] || ''),
+    agent: String(row[QAR.AGENT] || '').trim(),
+    agentEmpId: qaAgentEmpId_(row[QAR.AGENT_ID], row[QAR.AGENT], rosterIdsByName),   // QA2-3
+    sharedMs: Number(row[QAR.SHARED_MS]) || 0,
+    durationSec: Number(row[QAR.DURATION_SEC]) || 0,
+    skipReason: String(row[QAR.SKIP_REASON] || ''),
+    comments: 0,
+    manual: qaIsManualId_(fid),   // a recording-less audit — no audio to load
+    uploaded: qaIsUploadId_(fid), // 26post QA-R1 — dropped into the app; its date is the CALL's
+    audioRemovedMs: Number(row[QAR.AUDIO_REMOVED_MS]) || 0,   // QA-R2 — the clean-up took the audio; the review stays
+  };
 }
 function qaStatus_(cell) {
   const s = String(cell || '').trim().toLowerCase();
@@ -1006,7 +1021,8 @@ function qaSetRecordingAgent(fileId, agentName) {
     writeAuditLog_(emp, 'QaAgentSet', '', '', false, 0, 'fileId=' + fid + (name ? '' : '; cleared') + (unshare ? '; unshared' : ''), emp.email);
     // Q7 — the roster id the coaching hand-off keys off (the name itself
     // never leaves the QA store's return; the id is what the composer needs).
-    return { success: true, agent: name, agentEmpId: agentId, unshared: unshare };
+    return { success: true, agent: name, agentEmpId: agentId, unshared: unshare,
+      label: qaRecordingLabel_(found.row[QAR.NAME], name, found.row[QAR.DURATION_SEC], Date.now(), qaLabelFmt_()) };   // QA-R2: the shown name follows the agent
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
 }
@@ -1247,10 +1263,12 @@ function getQaStats() {
       const start = Math.max(2, last - QA_LIST_SCAN + 1);
       recTruncated = start > 2;
       const rows = recSheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
+      const labelFmt = qaLabelFmt_(), labelNow = Date.now();
       for (let i = 0; i < rows.length; i++) {
         const fid = String(rows[i][QAR.FILE_ID] || '').trim();
         if (!fid) continue;
-        recs.push({ fileId: fid, name: String(rows[i][QAR.NAME] || ''),
+        // QA-R2: Stats shows a recording under its shown name (the name here is display only).
+        recs.push({ fileId: fid, name: qaRecordingLabel_(rows[i][QAR.NAME], rows[i][QAR.AGENT], rows[i][QAR.DURATION_SEC], labelNow, labelFmt) || String(rows[i][QAR.NAME] || ''),
                     agent: String(rows[i][QAR.AGENT] || '').trim(), status: qaStatus_(rows[i][QAR.STATUS]) });
       }
     }
@@ -1339,6 +1357,7 @@ function qaLogEntries_(latestCards, recs, commentCounts, reviewerEmpId, from, to
       scorecardId: String(c.scorecardId || ''),
       fileId: String(c.fileId || ''),
       recordingName: r ? String(r.name || '') : '',
+      recordingLabel: r ? String(r.label || '') : '',   // QA-R2
       agent: r ? String(r.agent || '') : '',
       agentEmpId: r ? String(r.agentEmpId || '') : '',
       recordingStatus: r ? String(r.status || '') : '',
@@ -1414,17 +1433,19 @@ function getQaLog(opts) {
       const start = Math.max(2, last - QA_LIST_SCAN + 1);
       base.truncated = start > 2;
       const rows = recSheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
+      const labelFmt = qaLabelFmt_(), labelNow = Date.now();
       for (let i = 0; i < rows.length; i++) {
         const fid = String(rows[i][QAR.FILE_ID] || '').trim();
         if (!fid) continue;
         const agent = String(rows[i][QAR.AGENT] || '').trim();
         const status = qaStatus_(rows[i][QAR.STATUS]);
         recs[fid] = { name: String(rows[i][QAR.NAME] || ''), agent: agent,
+                      label: qaRecordingLabel_(rows[i][QAR.NAME], agent, rows[i][QAR.DURATION_SEC], labelNow, labelFmt),   // QA-R2
                       agentEmpId: qaAgentEmpId_(rows[i][QAR.AGENT_ID], agent, rosterIdsByName),   // QA2-3
                       status: status, createdMs: Number(rows[i][QAR.CREATED_MS]) || 0 };
         if ((status === 'new' || status === 'in_review') &&
             String(rows[i][QAR.ASSIGNEE] || '').trim().toLowerCase() === selfEmail && base.pending.length < QA_LOG_PENDING_CAP) {
-          base.pending.push({ fileId: fid, name: recs[fid].name, agent: agent, status: status, manual: qaIsManualId_(fid) });
+          base.pending.push({ fileId: fid, name: recs[fid].name, label: recs[fid].label, agent: agent, status: status, manual: qaIsManualId_(fid) });
         }
       }
     }
@@ -1535,6 +1556,7 @@ function getMyQaReviews() {
       const col = function (c) { return sheet.getRange(2, c + 1, last - 1, 1).getValues(); };
       const idxs = qaMySharedRowIdxs_(col(QAR.AGENT), col(QAR.AGENT_ID), col(QAR.SHARED_MS), emp, nameUnique, QA_MY_REVIEWS_CAP);
       const rows = idxs.map(function (i) { return sheet.getRange(i + 2, 1, 1, QA_RECORDINGS_HEADERS.length).getValues()[0]; });
+      const labelFmt = qaLabelFmt_(), labelNow = Date.now();
       for (let i = 0; i < rows.length; i++) {
         const fid = String(rows[i][QAR.FILE_ID] || '').trim();
         if (!fid) continue;
@@ -1543,6 +1565,8 @@ function getMyQaReviews() {
         mine.push({
           fileId: fid,
           name: String(rows[i][QAR.NAME] || ''),
+          label: qaRecordingLabel_(rows[i][QAR.NAME], rows[i][QAR.AGENT], rows[i][QAR.DURATION_SEC], labelNow, labelFmt),   // QA-R2
+          audioRemovedMs: Number(rows[i][QAR.AUDIO_REMOVED_MS]) || 0,
           createdMs: Number(rows[i][QAR.CREATED_MS]) || 0,
           sharedMs: Number(rows[i][QAR.SHARED_MS]) || 0,
           manual: qaIsManualId_(fid),
@@ -2163,7 +2187,10 @@ function qaUploadMeta_(meta, needId) {
  *  the agent's EXTENSION after "users.", then the call's time in milliseconds
  *  (the operator confirmed their sample decodes to the call's own time).
  *  A time before 2015 or more than a day ahead of `nowMs` is not a call time.
- *  Returns { ext, callMs } — '' and 0 where the name does not say. */
+ *  QA-R2: the OTHER PARTY's number is the run of 7–15 digits (with or without
+ *  a +) directly before the "-x359u1" that closes the name — unless that run is
+ *  itself a time in milliseconds, which is the system's stamp, not a number.
+ *  Returns { ext, callMs, phone } — '', 0 and '' where the name does not say. */
 function qaUploadNameParse_(name, nowMs) {
   const s = String(name == null ? '' : name);
   let ext = '', callMs = 0;
@@ -2171,7 +2198,49 @@ function qaUploadNameParse_(name, nowMs) {
   if (m) { ext = m[1]; callMs = Number(m[2]); }
   if (!ext) { const x = /-x(\d{2,6})u\d/i.exec(s); if (x) ext = x[1]; }
   if (!(callMs >= 1420070400000 && callMs <= Number(nowMs) + 86400000)) callMs = 0;
-  return { ext: ext, callMs: callMs };
+  const ph = /-(\+?\d{7,15})-x\d{2,6}u\d/i.exec(s);
+  let phone = ph ? ph[1] : '';
+  // With no number in the name, the field before "-x359u1" is the phone system's
+  // own 13-digit stamp — a time in milliseconds, never somebody's number.
+  if (phone.length === 13 && Number(phone) >= 1420070400000 && Number(phone) <= Number(nowMs) + 86400000) phone = '';
+  return { ext: ext, callMs: callMs, phone: phone };
+}
+/** PURE (Node-pinned) — a phone number for display: a US number (ten digits,
+ *  or eleven opening on 1) as "(555) 123-4567"; anything else as its digits,
+ *  with the + it came with. '' when there are no digits. */
+function qaPhoneFmt_(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  const d = text.replace(/\D/g, '');
+  const ten = (d.length === 11 && d.charAt(0) === '1') ? d.slice(1) : (d.length === 10 ? d : '');
+  if (ten) return '(' + ten.slice(0, 3) + ') ' + ten.slice(3, 6) + '-' + ten.slice(6);
+  return d ? (text.charAt(0) === '+' ? '+' : '') + d : '';
+}
+/** PURE (Node-pinned) — QA-R2: the name a recording is SHOWN under, built from
+ *  what its file name and its row say: the call's date and time (`fmt` turns
+ *  the milliseconds into text), the agent with the extension — or the
+ *  extension alone while no agent is set — the other party's number, and the
+ *  length once it is known. '' when the file name carries no call time: such a
+ *  recording keeps its own name. The file's own name is never changed — the
+ *  duplicate check and a resumed upload key on it. */
+function qaRecordingLabel_(name, agent, durationSec, nowMs, fmt) {
+  const said = qaUploadNameParse_(name, nowMs);
+  if (!said.callMs) return '';
+  let when = '';
+  try { when = String(fmt(said.callMs) || '').trim(); } catch (e) { when = ''; }
+  if (!when) return '';
+  const who = String(agent == null ? '' : agent).trim();
+  let out = when + ' \u2014 ' + (who ? who + (said.ext ? ' (x' + said.ext + ')' : '') : (said.ext ? 'extension ' + said.ext : 'agent not set'));
+  const phone = qaPhoneFmt_(said.phone);
+  if (phone) out += ' \u00b7 ' + phone;
+  const sec = Number(durationSec) || 0;
+  if (sec > 0) out += ' \u00b7 ' + Math.max(1, Math.round(sec / 60)) + ' min';
+  return out;
+}
+/** How a call's time is written in a recording's shown name — the managers'
+ *  timezone, the one the queue's dates and audit periods already use. */
+function qaLabelFmt_() {
+  const tz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
+  return function (ms) { return Utilities.formatDate(new Date(ms), tz, 'MMM d, yyyy \u00b7 h:mm a'); };
 }
 /** PURE (Node-pinned) — the kind of audio a file's FIRST bytes say it is, as a
  *  MIME type, or '' when they are not audio this app's player takes. The file
@@ -2234,10 +2303,15 @@ function qaUploadExtIndex_(values) {
  *  Team Tools roster spells differently ("Smith, Bob" / "Bob Smith") takes the
  *  roster's spelling when exactly one roster name has the same words; one
  *  person the tab lists twice, spelled two ways, is one person.
- *  Returns { agent, matched, why }. */
+ *  QA-R2 (operator 2026-12-01): an extension is handed on when someone leaves,
+ *  so the tab lists a former and a current employee for it. `candidates` are
+ *  the people the tab lists (in the Team Tools roster's spelling where exactly
+ *  one roster name has the same words) and `why` NAMES them — the manager
+ *  chooses; nothing here picks one.
+ *  Returns { agent, matched, why, candidates }. */
 function qaUploadResolveAgent_(ext, byExt, rosterNames) {
   const x = String(ext == null ? '' : ext).trim();
-  if (!x) return { agent: '', matched: false, why: 'the file name carries no extension' };
+  if (!x) return { agent: '', matched: false, candidates: [], why: 'the file name carries no extension' };
   // One person listed twice ("Doe, Jane" under one department, "Jane Doe"
   // under another) is one person: names are told apart by their WORDS.
   const names = [], keys = {};
@@ -2245,12 +2319,25 @@ function qaUploadResolveAgent_(ext, byExt, rosterNames) {
     const k = cdrNameTokens_(n).join(' ');
     if (k && !keys[k]) { keys[k] = true; names.push(n); }
   });
-  if (!names.length) return { agent: '', matched: false, why: 'extension ' + x + ' is not on the call report\'s roster tab' };
-  if (names.length > 1) return { agent: '', matched: false, why: 'extension ' + x + ' is listed for more than one person on the roster tab' };
-  const key = cdrNameTokens_(names[0]).join(' ');
-  const same = (rosterNames || []).filter(function (n) { return cdrNameTokens_(n).join(' ') === key; });
-  if (same.length === 1) return { agent: same[0], matched: true, why: '' };
-  return { agent: names[0], matched: false, why: names[0] + ' (extension ' + x + ') is not a name on the Team Tools roster' };
+  if (!names.length) return { agent: '', matched: false, candidates: [], why: 'extension ' + x + ' is not on the call report\'s roster tab' };
+  const spelled = names.map(function (n) {
+    const key = cdrNameTokens_(n).join(' ');
+    const same = (rosterNames || []).filter(function (r) { return cdrNameTokens_(r).join(' ') === key; });
+    return { name: same.length === 1 ? same[0] : n, onRoster: same.length === 1 };
+  });
+  const cands = spelled.map(function (c) { return c.name; });
+  if (cands.length > 1) {
+    return { agent: '', matched: false, candidates: cands,
+      why: 'extension ' + x + ' is listed for ' + qaNameList_(cands) + ' on the roster tab \u2014 choose under \u201cWho took these calls?\u201d' };
+  }
+  if (spelled[0].onRoster) return { agent: cands[0], matched: true, candidates: cands, why: '' };
+  return { agent: cands[0], matched: false, candidates: cands, why: cands[0] + ' (extension ' + x + ') is not a name on the Team Tools roster' };
+}
+/** PURE — names as a phrase: "A", "A and B", "A, B and C". */
+function qaNameList_(names) {
+  const n = (names || []).map(String);
+  if (n.length <= 1) return n.join('');
+  return n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
 }
 /** The extension index, read from the CDR Report's roster tab and kept for
  *  QA_UPLOAD_ROSTER_CACHE_SEC. A failed read THROWS (the caller says the agent
@@ -2343,6 +2430,29 @@ function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
   } catch (e) { console.warn('qaUploadStorePart_: could not label ' + id + ' — ' + (e && e.message)); }
   return id;
 }
+/** The account this execution's mailbox calls reach — the deployer in the web
+ *  app, the trigger's installer in a nightly job. Lower case; '' when it
+ *  cannot be told. */
+function qaMailboxOwner_() {
+  try { return String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase(); }
+  catch (e) { return ''; }
+}
+/** PURE (Node-pinned) — QA-R2: may THIS account remove a recording's pieces?
+ *  `boxes` are the Mailbox cells of its piece rows. A piece that names another
+ *  account is not here: asking this mailbox for it answers "not found", which
+ *  would read as "already removed" while the audio sat in the other one. A
+ *  piece stored before the column existed names nobody; it is this account's
+ *  only when this mailbox has the QA label at all. Returns '' or the reason. */
+function qaMailboxMismatch_(boxes, me, labelHere) {
+  const mine = String(me || '').trim().toLowerCase();
+  const named = [];
+  (boxes || []).forEach(function (b) { const x = String(b == null ? '' : b).trim().toLowerCase(); if (x && named.indexOf(x) < 0) named.push(x); });
+  if (!mine) return 'this run cannot tell which account it is';
+  const other = named.filter(function (x) { return x !== mine; });
+  if (other.length) return 'stored in the mailbox of ' + other.join(', ') + ', and this run is ' + mine;
+  if (!named.length && !labelHere) return 'stored before the mailbox was recorded, and ' + mine + ' has no ' + QA_UPLOAD_LABEL + ' label';
+  return '';
+}
 /** Remove one stored piece for good (not to Trash). True when it is gone. */
 function qaUploadDeleteMsg_(msgId) {
   try {
@@ -2430,7 +2540,7 @@ function qaUploadPart(meta, partIndex, b64) {
       if (held.have[idx]) twice = true;
       else {
         appendRowsTextSafe_(sheet, [[m.fileId, idx, range.chunks, msgId, range.end - range.start, mime, Date.now(), m.name, m.size,
-          String(emp.email || '').trim().toLowerCase()]], QA_UPLOAD_PARTS_TEXT_IDX);
+          String(emp.email || '').trim().toLowerCase(), qaMailboxOwner_()]], QA_UPLOAD_PARTS_TEXT_IDX);   // QA-R2: whose mailbox holds it
       }
     } finally { lock.releaseLock(); }
     if (twice) { qaUploadDeleteMsg_(msgId); return { success: true, already: true }; }
@@ -2465,8 +2575,12 @@ function qaUploadFinish(meta) {
         if (nm && names.indexOf(nm) < 0) names.push(nm);
       }
       who = qaUploadResolveAgent_(said.ext, said.ext ? qaUploadExtRoster_() : {}, names);
-    } catch (eW) { who = { agent: '', matched: false, why: 'the roster could not be read (' + (eW && eW.message) + ')' }; }
+    } catch (eW) { who = { agent: '', matched: false, candidates: [], why: 'the roster could not be read (' + (eW && eW.message) + ')' }; }
     const agentId = who.agent ? qaRosterIdByName_(who.agent) : '';
+    // QA-R2: the length the BROWSER read off the audio, when it could — the
+    // queue's Length column and the shown name have it before anyone plays it.
+    const durSaid = Math.round(Number((meta || {}).durationSec));
+    const dur = (durSaid >= 1 && durSaid <= QA_DURATION_MAX_SEC) ? durSaid : 0;
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
@@ -2482,11 +2596,12 @@ function qaUploadFinish(meta) {
       }
       if (held.bytes !== m.size) return { success: false, error: 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + m.size + ' bytes) — drop the file again.' };
       appendRowsTextSafe_(rec, [[
-        m.fileId, m.name, m.size, held.mime, said.callMs || now, now, 'new', '', 0, '', who.agent, 0, 0, '', agentId,
+        m.fileId, m.name, m.size, held.mime, said.callMs || now, now, 'new', '', 0, '', who.agent, 0, dur, '', agentId, 0,
       ]], QA_RECORDINGS_TEXT_IDX);
       writeAuditLog_(emp, 'QaUpload', '', '', false, 0, 'fileId=' + m.fileId + '; pieces=' + plan.chunks, emp.email);
     } finally { lock.releaseLock(); }
-    return { success: true, fileId: m.fileId, agent: who.agent, agentMatched: who.matched && !!agentId, agentNote: who.why, callMs: said.callMs };
+    return { success: true, fileId: m.fileId, agent: who.agent, agentMatched: who.matched && !!agentId, agentNote: who.why,
+      candidates: who.candidates || [], callMs: said.callMs };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** One playback chunk of an UPLOADED recording — piece `chunkIndex`, read from
@@ -2497,7 +2612,12 @@ function qaUploadChunkFor_(fid, chunkIndex) {
   const sheet = getQaSS_().getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
   if (!sheet) return { error: 'Recording not found.' };
   const held = qaUploadPartsOf_(sheet, fid);
-  if (!held.parts) return { error: 'Recording not found.' };
+  if (!held.parts) {
+    // QA-R2: audio the nightly clean-up removed is SAID to be that — "not
+    // found" would be a claim about a recording whose review is right there.
+    const gone = qaAudioRemovedNote_(fid);
+    return gone ? { error: gone, audioRemoved: true } : { error: 'Recording not found.' };
+  }
   const idx = Number(chunkIndex);
   if (!isFinite(idx) || idx < 0 || idx !== Math.floor(idx) || idx >= held.parts) return { error: 'Invalid chunk.' };
   const piece = held.have[idx];
@@ -2514,4 +2634,486 @@ function qaUploadChunkFor_(fid, chunkIndex) {
   }
   if (bytes.length !== piece.bytes) return { error: 'This recording\'s audio came back the wrong length from the mailbox (' + label + ').' };
   return { success: true, b64: Utilities.base64Encode(bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
+}
+
+// ── QA recordings, part 2 (26post QA-R2, operator 2026-12-01) ───────────────
+// Four things on top of part 1: an extension the roster tab lists for more
+// than one person is CHOSEN from (once per group of recordings, with the one
+// candidate who took calls that day offered first); Take next hands a reviewer
+// one recording at a time; a recording is shown under a name built from its
+// call (qaRecordingLabel_, above); and stored audio is removed on a schedule.
+
+/** PURE (Node-pinned) — who the call report shows TAKING CALLS on each day of
+ *  [fromIso, toIso]: { 'yyyy-MM-dd': { 'name words': true } }. `values` are DQE
+ *  rows (column 1 through TOTAL_ANSWERED); a row counts when calls rang or
+ *  were answered. A name is told by its WORDS (cdrNameTokens_), and an alias
+ *  counts beside the report's own spelling. With `only` ({ 'name words': true })
+ *  nobody else is kept — the queue asks about a handful of people. */
+function qaActiveByDay_(values, tz, fromIso, toIso, aliasMap, only) {
+  const out = {};
+  (values || []).forEach(function (row) {
+    const raw = String(row[CDR.AGENT - 1] == null ? '' : row[CDR.AGENT - 1]).trim();
+    if (!raw || isCdrQueueSentinel_(raw)) return;
+    const iso = cdrRowDateIso_(row[CDR.DATE - 1], tz);
+    if (!iso || iso < fromIso || iso > toIso) return;
+    if (!((Number(row[CDR.TOTAL_RUNG - 1]) || 0) > 0 || (Number(row[CDR.TOTAL_ANSWERED - 1]) || 0) > 0)) return;
+    [raw, aliasMap ? aliasMap[raw] : ''].forEach(function (n) {
+      const k = cdrNameTokens_(n).join(' ');
+      if (!k || (only && !only[k])) return;
+      (out[iso] || (out[iso] = {}))[k] = true;
+    });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — the ONE candidate the call report shows taking calls
+ *  that day, or '' when none or more than one did. Never a guess between two. */
+function qaSuggestAgent_(candidates, dayKeys) {
+  const hit = (candidates || []).filter(function (n) {
+    const k = cdrNameTokens_(n).join(' ');
+    return !!(k && dayKeys && dayKeys[k]);
+  });
+  return hit.length === 1 ? hit[0] : '';
+}
+/** Which of `names` took calls on the days of the calls at `msList` — read
+ *  from the call report's DQE tab through the span rule (g125), the days in
+ *  the report's own timezone. THROWS when it cannot be read as it should be
+ *  (no tab, drifted columns, the aliases unreadable): a suggestion built on
+ *  half the data would favour whoever happened to be readable. A read that
+ *  worked is kept for QA_ATTRIB_CACHE_SEC. Returns { dayOf(ms), from, byDay }. */
+function qaActiveDaysFor_(msList, names) {
+  const ss = getCdrSS_();
+  const tz = ss.getSpreadsheetTimeZone();
+  const dayOf = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd'); };
+  let hi = 0, lo = 0;
+  (msList || []).forEach(function (ms) { if (ms > 0) { hi = Math.max(hi, ms); lo = lo ? Math.min(lo, ms) : ms; } });
+  if (!hi) return { dayOf: dayOf, from: '', byDay: {} };
+  lo = Math.max(lo, hi - QA_ATTRIB_MAX_SPAN_DAYS * 86400000);   // older calls get no suggestion — the read stays bounded
+  const from = dayOf(lo), to = dayOf(hi);
+  const only = {};
+  (names || []).forEach(function (n) { const k = cdrNameTokens_(n).join(' '); if (k) only[k] = true; });
+  const cache = CacheService.getScriptCache();
+  const ckey = 'qa_active_v1_' + from + '_' + to + '_' + cdrDigestHex_(Object.keys(only).sort().join('|'));
+  try { const hit = cache.get(ckey); if (hit) return { dayOf: dayOf, from: from, byDay: JSON.parse(hit) }; } catch (e) {}
+  const sheet = ss.getSheetByName('DQE Historical Data');
+  if (!sheet) throw new Error('the call report has no DQE Historical Data tab');
+  const warn = validateCdrColumns_(sheet);
+  if (warn) throw new Error('the call report\'s columns are not where they should be');
+  const aliases = getCdrNameMap_();
+  if (cdrNameMapDegraded_()) throw new Error('the call report\'s name aliases could not be read');
+  const lastRow = sheet.getLastRow();
+  let byDay = {};
+  const span = lastRow >= 2 ? cdrDqeWindowSpan_(sheet, lastRow, from, to, tz) : null;
+  if (span) byDay = qaActiveByDay_(sheet.getRange(span.startRow, 1, span.numRows, CDR.TOTAL_ANSWERED).getValues(), tz, from, to, aliases, only);
+  try { cache.put(ckey, JSON.stringify(byDay), QA_ATTRIB_CACHE_SEC); } catch (e) {}   // only a read that worked is kept (g129)
+  return { dayOf: dayOf, from: from, byDay: byDay };
+}
+/** PURE (Node-pinned) — the recordings with no agent that their EXTENSION
+ *  could settle, grouped so one choice sets many: one group per extension and
+ *  per suggested person (an extension handed on in the middle of a batch makes
+ *  two groups, each with its own suggestion). `recs` are { fileId, name };
+ *  `active` is qaActiveDaysFor_'s answer, or null when it could not be asked.
+ *  A suggestion is the only person the tab lists (basis 'only'), or the one
+ *  candidate with calls on the call's day (basis 'calls') — otherwise none.
+ *  Returns { groups: [{ ext, names, suggested, basis, fileIds, fromMs, toMs }],
+ *  byFile: { fileId: { ext, names, suggested, basis } }, ambiguous } —
+ *  `ambiguous` counts the recordings whose extension has several people. */
+function qaAttributionGroups_(recs, byExt, rosterNames, active, nowMs) {
+  const groups = {}, order = [], byFile = {};
+  let ambiguous = 0;
+  (recs || []).forEach(function (r) {
+    const said = qaUploadNameParse_(r.name, nowMs);
+    if (!said.ext) return;
+    const names = qaUploadResolveAgent_(said.ext, byExt, rosterNames).candidates || [];
+    if (!names.length) return;
+    let suggested = '', basis = '';
+    if (names.length === 1) { suggested = names[0]; basis = 'only'; }
+    else {
+      ambiguous++;
+      if (active && said.callMs) {
+        const day = active.dayOf(said.callMs);
+        if (active.from && day >= active.from) suggested = qaSuggestAgent_(names, active.byDay[day]);
+        if (suggested) basis = 'calls';
+      }
+    }
+    byFile[r.fileId] = { ext: said.ext, names: names, suggested: suggested, basis: basis };
+    const key = said.ext + '|' + suggested;
+    if (!groups[key]) { groups[key] = { ext: said.ext, names: names, suggested: suggested, basis: basis, fileIds: [], fromMs: 0, toMs: 0 }; order.push(key); }
+    const g = groups[key];
+    g.fileIds.push(r.fileId);
+    if (said.callMs) { g.fromMs = g.fromMs ? Math.min(g.fromMs, said.callMs) : said.callMs; g.toMs = Math.max(g.toMs, said.callMs); }
+  });
+  order.sort(function (a, b) {
+    const x = groups[a], y = groups[b];
+    return x.ext === y.ext ? ((y.suggested ? 1 : 0) - (x.suggested ? 1 : 0)) : (x.ext < y.ext ? -1 : 1);
+  });
+  return { groups: order.map(function (k) { return groups[k]; }), byFile: byFile, ambiguous: ambiguous };
+}
+/** The queue's attribution block. Marks each unattributed item with its own
+ *  `choices` and returns { groups, note } — `note` says what could not be
+ *  read, so a list without suggestions never reads as "nobody took calls"
+ *  (g53). Never throws: the queue renders without it. */
+function qaAttributionFor_(items, rosterNames) {
+  const out = { groups: [], note: '' };
+  try {
+    const nowMs = Date.now();
+    const open = (items || []).filter(function (it) {
+      return !it.agent && !it.manual && !it.audioRemovedMs && !!qaUploadNameParse_(it.name, nowMs).ext;
+    });
+    if (!open.length) return out;
+    let byExt;
+    try { byExt = qaUploadExtRoster_(); }
+    catch (e) { out.note = 'The roster tab could not be read (' + (e && e.message) + '), so nobody can be offered for these recordings — set the agent on each one.'; return out; }
+    let res = qaAttributionGroups_(open, byExt, rosterNames, null, nowMs);
+    if (res.ambiguous) {
+      const everyone = {};
+      res.groups.forEach(function (g) { if (g.names.length > 1) g.names.forEach(function (n) { everyone[n] = true; }); });
+      try {
+        const active = qaActiveDaysFor_(open.map(function (it) { return qaUploadNameParse_(it.name, nowMs).callMs; }), Object.keys(everyone));
+        res = qaAttributionGroups_(open, byExt, rosterNames, active, nowMs);
+      } catch (e) {
+        out.note = 'The call report could not be checked for who took calls on those days (' + (e && e.message) + ') — nobody is suggested; choose by hand.';
+      }
+    }
+    // One call sets at most QA_BULK_AGENT_MAX: a larger group ships its first
+    // that many and says how many there are — the rest follow on the next load.
+    out.groups = res.groups.map(function (g) {
+      const total = g.fileIds.length;
+      return { ext: g.ext, names: g.names, suggested: g.suggested, basis: g.basis, fromMs: g.fromMs, toMs: g.toMs,
+        fileIds: g.fileIds.slice(0, QA_BULK_AGENT_MAX), total: total };
+    });
+    open.forEach(function (it) { if (res.byFile[it.fileId]) it.choices = res.byFile[it.fileId]; });
+  } catch (e) { out.note = 'The agent choices could not be worked out (' + (e && e.message) + ').'; }
+  return out;
+}
+/** Set ONE agent on several recordings — the group choice. QA-gated (the same
+ *  gate as setting one), locked, at most QA_BULK_AGENT_MAX. Each recording
+ *  goes through the SAME two rules as qaSetRecordingAgent — a reviewer's own
+ *  call is not theirs to move (S6), and a changed agent withdraws a share
+ *  (S5) — and one that fails either is counted, never silently skipped. The
+ *  roster id is resolved and the rows are found BEFORE the lock; under it ONE
+ *  read covers them (each re-checked by its id — g164) and the writes go by
+ *  runs of neighbouring rows, so sixty recordings dropped in together cost a
+ *  few calls, not sixty rounds of them (g17). The audit row carries counts only. */
+function qaSetRecordingsAgent(fileIds, agentName) {
+  const emp = getEmployeeInfo_();
+  if (!emp || !canSeeQa_(emp)) return { success: false, error: 'QA access required.' };
+  try {
+    const ids = [], seen = {};
+    (Array.isArray(fileIds) ? fileIds : []).forEach(function (v) {
+      const id = String(v == null ? '' : v).trim();
+      if (id && !seen[id]) { seen[id] = true; ids.push(id); }
+    });
+    if (!ids.length) return { success: false, error: 'No recordings were chosen.' };
+    if (ids.length > QA_BULK_AGENT_MAX) return { success: false, error: 'At most ' + QA_BULK_AGENT_MAX + ' recordings at a time.' };
+    const name = String(agentName || '').trim().substring(0, 80);
+    if (!name) return { success: false, error: 'Choose the agent first.' };
+    const agentId = qaRosterIdByName_(name);
+    const sheet = getOrCreateQaRecordingsSheet_();
+    const last = sheet.getLastRow();
+    const where = {};
+    if (last >= 2) {
+      const col = sheet.getRange(2, QAR.FILE_ID + 1, last - 1, 1).getValues();
+      for (let i = 0; i < col.length; i++) { const id = String(col[i][0] || '').trim(); if (seen[id]) where[id] = i + 2; }   // the LAST match wins
+    }
+    let set = 0, own = 0, unshared = 0;
+    const rowIdxs = ids.map(function (id) { return where[id] || 0; }).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; });
+    let missing = ids.length - rowIdxs.length;
+    if (rowIdxs.length) {
+      const lock = LockService.getScriptLock();
+      lock.waitLock(15000);
+      try {
+        const top = rowIdxs[0], width = QA_RECORDINGS_HEADERS.length;
+        const block = sheet.getRange(top, 1, rowIdxs[rowIdxs.length - 1] - top + 1, width).getValues();
+        const take = [];
+        rowIdxs.forEach(function (rowIdx) {
+          const row = block[rowIdx - top];
+          if (!seen[String(row[QAR.FILE_ID] || '').trim()]) { missing++; return; }   // the row moved since it was found
+          if (qaSelfReviewRefusal_(emp, [{ name: row[QAR.AGENT], id: row[QAR.AGENT_ID] }, { name: name, id: agentId }])) { own++; return; }
+          if (qaAgentChangeUnshares_(String(row[QAR.AGENT] || '').trim(), name, row[QAR.SHARED_MS])) {
+            sheet.getRange(rowIdx, QAR.SHARED_MS + 1).setValue(sheetSafe_(0));
+            unshared++;
+          }
+          take.push(rowIdx);
+        });
+        qaRowRuns_(take, 0).forEach(function (run) {
+          const n = run[1] - run[0] + 1;
+          const fill = function (v) { const out = []; for (let i = 0; i < n; i++) out.push([v]); return out; };
+          sheet.getRange(run[0], QAR.AGENT + 1, n, 1).setNumberFormat('@').setValues(sheetTextRows_(fill(name)));       // S2: a '@' column
+          sheet.getRange(run[0], QAR.AGENT_ID + 1, n, 1).setNumberFormat('@').setValues(sheetTextRows_(fill(agentId)));
+        });
+        set = take.length;
+        writeAuditLog_(emp, 'QaAgentSetMany', '', '', false, 0,
+          'recordings=' + set + (own ? '; ownCalls=' + own : '') + (missing ? '; notFound=' + missing : '') + (unshared ? '; unshared=' + unshared : ''), emp.email);
+      } finally { lock.releaseLock(); }
+    }
+    return { success: true, set: set, own: own, missing: missing, unshared: unshared, agent: name, agentEmpId: agentId };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+/** PURE (Node-pinned) — what Take next hands a reviewer. `rows` are
+ *  { fileId, status, assignee, agent, agentId, createdMs, manual, audioRemoved, rowIdx }.
+ *  A recording already theirs and still open comes first (one at a time: it is
+ *  finished, skipped or released before another is taken). Otherwise the open,
+ *  unassigned recordings they may review, OLDEST CALL FIRST — never one with
+ *  no agent (whose call it is cannot be known, so neither can "not my own"),
+ *  never their own call (S6), never one with no audio. Returns
+ *  { mine, order, waitingAgent, own }. */
+function qaNextPick_(rows, emp, selfEmail) {
+  let mine = null, waitingAgent = 0, own = 0;
+  const order = [];
+  (rows || []).forEach(function (r) {
+    if (!r || r.manual || r.audioRemoved) return;
+    if (r.status !== 'new' && r.status !== 'in_review') return;
+    if (r.assignee && r.assignee === selfEmail) { if (!mine || r.createdMs < mine.createdMs) mine = r; return; }
+    if (r.assignee) return;
+    if (!String(r.agent || '').trim()) { waitingAgent++; return; }
+    if (qaSelfReviewRefusal_(emp, [{ name: r.agent, id: r.agentId }])) { own++; return; }
+    order.push(r);
+  });
+  order.sort(function (a, b) { return (a.createdMs - b.createdMs) || (a.rowIdx - b.rowIdx); });
+  return { mine: mine, order: order, waitingAgent: waitingAgent, own: own };
+}
+/** PURE (Node-pinned) — why there is nothing to take, said in counts. */
+function qaNextNothing_(pick) {
+  const bits = [];
+  if (pick.waitingAgent) bits.push(pick.waitingAgent + ' recording' + (pick.waitingAgent === 1 ? ' is' : 's are') + ' waiting for an agent to be set');
+  if (pick.own) bits.push(pick.own + (pick.own === 1 ? ' is your own call' : ' are your own calls'));
+  return 'Nothing to take — ' + (bits.length ? bits.join(', and ') + '.' : 'every recording is reviewed, skipped or with a reviewer.');
+}
+/** Take the next recording. QA-gated. The whole tab is read BEFORE the lock
+ *  (oldest first means the top of the tab matters, and a full read under the
+ *  lock is every rep's wait — g17); under it only the chosen row is re-read,
+ *  by its id (g164), and the next candidate is tried if another reviewer took
+ *  it meanwhile. Returns the recording in the queue's own shape, since the
+ *  capped list the page holds may not have it. */
+function qaTakeNext() {
+  const emp = getEmployeeInfo_();
+  if (!emp || !canSeeQa_(emp)) return { success: false, error: 'QA access required.' };
+  try {
+    if (!qaStoreConfigured_()) return { success: false, error: 'QA is not set up yet.' };
+    const self = String(emp.email || '').trim().toLowerCase();
+    const sheet = getOrCreateQaRecordingsSheet_();
+    const last = sheet.getLastRow();
+    if (last < 2) return { success: false, empty: true, error: 'There are no recordings in the queue yet.' };
+    const width = QA_RECORDINGS_HEADERS.length;
+    const rows = sheet.getRange(2, 1, last - 1, width).getValues();
+    let rosterIdsByName = {};
+    try { rosterIdsByName = qaRosterIdIndex_(getEmployeeRosterRows_()); } catch (e) { rosterIdsByName = {}; }
+    const fmt = qaLabelFmt_(), nowMs = Date.now();
+    const list = [];
+    for (let i = 0; i < rows.length; i++) {
+      const fid = String(rows[i][QAR.FILE_ID] || '').trim();
+      if (!fid) continue;
+      list.push({ fileId: fid, status: qaStatus_(rows[i][QAR.STATUS]), assignee: String(rows[i][QAR.ASSIGNEE] || '').trim().toLowerCase(),
+        agent: String(rows[i][QAR.AGENT] || '').trim(), agentId: rows[i][QAR.AGENT_ID], createdMs: Number(rows[i][QAR.CREATED_MS]) || 0,
+        manual: qaIsManualId_(fid), audioRemoved: Number(rows[i][QAR.AUDIO_REMOVED_MS]) > 0, rowIdx: i + 2 });
+    }
+    const pick = qaNextPick_(list, emp, self);
+    if (pick.mine) {
+      return { success: true, resumed: true, fileId: pick.mine.fileId, recording: qaQueueItem_(rows[pick.mine.rowIdx - 2], rosterIdsByName, fmt, nowMs) };
+    }
+    if (!pick.order.length) return { success: false, empty: true, error: qaNextNothing_(pick) };
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      for (let k = 0; k < pick.order.length && k < 5; k++) {
+        const c = pick.order[k];
+        const row = sheet.getRange(c.rowIdx, 1, 1, width).getValues()[0];
+        if (String(row[QAR.FILE_ID] || '').trim() !== c.fileId) continue;            // the row moved — not this one
+        if (String(row[QAR.ASSIGNEE] || '').trim()) continue;                         // another reviewer took it
+        const st = qaStatus_(row[QAR.STATUS]);
+        if (st !== 'new' && st !== 'in_review') continue;
+        sheet.getRange(c.rowIdx, QAR.ASSIGNEE + 1).setValue(sheetSafe_(self));
+        row[QAR.ASSIGNEE] = self;
+        writeAuditLog_(emp, 'QaAssign', '', '', false, 0, 'fileId=' + c.fileId + '; assigned; next', emp.email);
+        return { success: true, resumed: false, fileId: c.fileId, recording: qaQueueItem_(row, rosterIdsByName, fmt, nowMs) };
+      }
+    } finally { lock.releaseLock(); }
+    return { success: false, error: 'Other reviewers took the next recordings just now — press Take next again.' };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+/** How long dropped-in audio is kept, in days: { reviewed, unreviewed }. The
+ *  Script Property first, else the CONFIG seed; 0, negative or unreadable is 0
+ *  — KEEP, the direction a bad setting must fail in. */
+function qaAudioKeepDays_() {
+  const read = function (prop, seed) {
+    let raw = null;
+    try { raw = PropertiesService.getScriptProperties().getProperty(prop); } catch (e) { raw = null; }
+    const v = parseInt((raw != null && String(raw).trim() !== '') ? raw : (seed || 0), 10);
+    return (isNaN(v) || v < 0) ? 0 : v;
+  };
+  return { reviewed: read('QA_AUDIO_KEEP_REVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_REVIEWED_DAYS),
+           unreviewed: read('QA_AUDIO_KEEP_UNREVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_UNREVIEWED_DAYS) };
+}
+/** PURE (Node-pinned) — what tonight's clean-up removes. `recRows` is the WHOLE
+ *  QaRecordings tab (a recording missing from a partial read would look like an
+ *  abandoned upload, and its audio would go) and `partRows` the whole
+ *  QaUploadParts tab. A recording's audio expires `keep.reviewed` days after it
+ *  was marked done, or `keep.unreviewed` days after it was added when it is not
+ *  done; a window of 0 keeps. A done recording with no readable done-time is
+ *  measured from when it was added; one with neither is kept and counted. An
+ *  upload that never became a recording is abandoned once its NEWEST piece is
+ *  `abandonDays` old. Returns { expire: [{ fileId, reviewed }], abandoned:
+ *  [fileId], unreadable } — oldest first. */
+function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
+  const newest = {};
+  (partRows || []).forEach(function (r) {
+    const id = String(r[QAU.FILE_ID] || '').trim();
+    if (!qaIsUploadId_(id)) return;
+    newest[id] = Math.max(newest[id] || 0, Number(r[QAU.ADDED_MS]) || 0);
+  });
+  const indexed = {}, expire = [];
+  let unreadable = 0;
+  (recRows || []).forEach(function (r) {
+    const fid = String(r[QAR.FILE_ID] || '').trim();
+    if (!fid) return;
+    indexed[fid] = true;
+    if (!Object.prototype.hasOwnProperty.call(newest, fid)) return;   // only audio this app stored, and still holds
+    const done = qaStatus_(r[QAR.STATUS]) === 'done';
+    const days = Number(done ? (keep || {}).reviewed : (keep || {}).unreviewed) || 0;
+    if (!(days > 0)) return;
+    let from = done ? qaPurgeMs_(r[QAR.STATUS_MS]) : null;
+    if (from === null) from = qaPurgeMs_(r[QAR.ADDED_MS]);
+    if (from === null) { unreadable++; return; }
+    if (from < nowMs - days * 86400000) expire.push({ fileId: fid, reviewed: done, fromMs: from });
+  });
+  expire.sort(function (a, b) { return a.fromMs - b.fromMs; });
+  const cut = nowMs - (Number(abandonDays) || 0) * 86400000;
+  const abandoned = Object.keys(newest).filter(function (id) { return !indexed[id] && newest[id] > 0 && newest[id] < cut; })
+    .sort(function (a, b) { return newest[a] - newest[b]; });
+  return { expire: expire.map(function (e) { return { fileId: e.fileId, reviewed: e.reviewed }; }), abandoned: abandoned, unreadable: unreadable };
+}
+/** Forget one upload's stored pieces in the sheet, once its messages are gone.
+ *  Caller holds the lock. The piece rows are found again by id (rows move) and
+ *  deleted in contiguous runs, with the spare row a full grid needs (g145).
+ *  For a RECORDING the row is stamped AudioRemovedMs, and one that was never
+ *  finished becomes skipped with the reason — unless a person had already
+ *  skipped it with a reason of their own. */
+function qaAudioForget_(partSheet, fid, kind, nowMs) {
+  const last = partSheet.getLastRow();
+  if (last >= 2) {
+    const col = partSheet.getRange(2, QAU.FILE_ID + 1, last - 1, 1).getValues();
+    const gone = [];
+    for (let i = 0; i < col.length; i++) if (String(col[i][0] || '').trim() === fid) gone.push(i + 2);
+    if (gone.length && gone.length >= partSheet.getMaxRows() - 1) partSheet.insertRowAfter(partSheet.getMaxRows());
+    contiguousRowRunsDesc_(gone).forEach(function (r) { partSheet.deleteRows(r.start, r.count); });
+  }
+  if (kind === 'abandoned') return;
+  const rec = getOrCreateQaRecordingsSheet_();   // self-heals the AudioRemovedMs header on a tab made before it
+  const found = qaFindRecordingRow_(rec, fid);
+  if (!found) return;
+  rec.getRange(found.rowIdx, QAR.AUDIO_REMOVED_MS + 1).setValue(sheetSafe_(nowMs));
+  const st = qaStatus_(found.row[QAR.STATUS]);
+  if (kind === 'unreviewed' && st !== 'done') {
+    if (st !== 'skipped') {
+      rec.getRange(found.rowIdx, QAR.STATUS + 1).setValue(sheetSafe_('skipped'));
+      rec.getRange(found.rowIdx, QAR.STATUS_MS + 1).setValue(sheetSafe_(nowMs));
+    }
+    if (st !== 'skipped' || !String(found.row[QAR.SKIP_REASON] || '').trim()) {
+      rec.getRange(found.rowIdx, QAR.SKIP_REASON + 1).setNumberFormat('@').setValue(sheetText_(QA_AUDIO_EXPIRED_REASON));   // S2: a '@' column
+    }
+  }
+}
+/** The nightly stored-audio clean-up (rides the nightly purges). Removes, for
+ *  good, the mailbox messages of dropped-in recordings past their window and
+ *  of uploads that were abandoned — the REVIEW (row, scorecard, comments) is
+ *  never touched. Top-level trigger target, so gated (INV-44). The messages
+ *  are removed OUTSIDE the lock and the sheet changed under it, one recording
+ *  at a time: a recording whose messages could not all be removed keeps its
+ *  rows and is tried again the next night (a message already gone answers
+ *  404, which counts as gone). A recording whose pieces are in ANOTHER
+ *  account's mailbox — the triggers were installed by someone other than the
+ *  web app's deployer — is left exactly as it is, and said. The run stops
+ *  itself on a message budget and a clock, and says what it left. Counts-only audit row on every run with a
+ *  QA store — the job's heartbeat. */
+function removeExpiredQaAudio() {
+  assertManagerCaller_('removeExpiredQaAudio');
+  return runAutomationJob_('QaAudioCleanup', function () {
+    if (!qaStoreConfigured_()) {
+      Logger.log('removeExpiredQaAudio: QA_SS_ID not set — nothing stored, nothing to remove.');
+      return { outcome: automationOutcome_('ok') };
+    }
+    const started = Date.now();
+    const keep = qaAudioKeepDays_();
+    const ss = getQaSS_();
+    const partSheet = ss.getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
+    const recSheet = ss.getSheetByName(QA_RECORDINGS_TAB);
+    let recordings = 0, abandoned = 0, messages = 0, failed = 0, left = 0, unreadable = 0, elsewhere = 0, elsewhereWhy = '';
+    const me = qaMailboxOwner_();
+    let labelHere = null;   // asked once, and only for pieces stored before the Mailbox column
+    if (partSheet && partSheet.getLastRow() >= 2) {
+      const partRows = partSheet.getRange(2, 1, partSheet.getLastRow() - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
+      const recRows = (recSheet && recSheet.getLastRow() >= 2)
+        ? recSheet.getRange(2, 1, recSheet.getLastRow() - 1, QA_RECORDINGS_HEADERS.length).getValues() : [];
+      const plan = qaAudioCleanupPlan_(recRows, partRows, started, keep, QA_UPLOAD_ABANDON_DAYS);
+      unreadable = plan.unreadable;
+      const msgsOf = {}, boxesOf = {};
+      partRows.forEach(function (r) {
+        const id = String(r[QAU.FILE_ID] || '').trim(), msg = String(r[QAU.MSG_ID] || '').trim();
+        if (id && msg) (msgsOf[id] || (msgsOf[id] = [])).push(msg);
+        if (id) (boxesOf[id] || (boxesOf[id] = [])).push(r[QAU.BOX]);
+      });
+      const work = plan.expire.map(function (e) { return { fid: e.fileId, kind: e.reviewed ? 'reviewed' : 'unreviewed' }; })
+        .concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; }));
+      let budget = QA_AUDIO_CLEAN_MAX_MSGS;
+      work.forEach(function (w) {
+        const ids = msgsOf[w.fid] || [];
+        if (ids.length > budget || Date.now() - started > QA_AUDIO_CLEAN_MAX_MS) { left++; return; }
+        // The pieces must be in THIS account's mailbox — else "not found" here
+        // would be taken for "removed", and the audio would stay where it is.
+        if (labelHere === null && (boxesOf[w.fid] || []).every(function (b) { return !String(b == null ? '' : b).trim(); })) {
+          try { labelHere = !!GmailApp.getUserLabelByName(QA_UPLOAD_LABEL); } catch (eL) { labelHere = false; }
+        }
+        const wrong = qaMailboxMismatch_(boxesOf[w.fid], me, labelHere);
+        if (wrong) { elsewhere++; elsewhereWhy = elsewhereWhy || wrong; return; }
+        if (w.kind === 'abandoned') {
+          // An upload picked up again since the tab was read is not abandoned:
+          // its pieces are looked at once more, and so is the queue.
+          const have = qaUploadPartsOf_(partSheet, w.fid).have;
+          let newest = 0;
+          Object.keys(have).forEach(function (k) { newest = Math.max(newest, have[k].addedMs || 0); });
+          if (newest >= Date.now() - QA_UPLOAD_ABANDON_DAYS * 86400000) return;
+          if (recSheet && qaKnownFileIds_(recSheet)[w.fid]) return;
+        }
+        let allGone = true;
+        ids.forEach(function (id) { budget--; if (qaUploadDeleteMsg_(id)) messages++; else allGone = false; });
+        if (!allGone) { failed++; return; }
+        const lock = LockService.getScriptLock();
+        lock.waitLock(15000);
+        try { qaAudioForget_(partSheet, w.fid, w.kind, Date.now()); }
+        finally { lock.releaseLock(); }
+        if (w.kind === 'abandoned') abandoned++; else recordings++;
+      });
+    }
+    writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'QaAudioCleanup', '', '', false, 0,
+      'keepReviewedDays=' + keep.reviewed + '; keepUnreviewedDays=' + keep.unreviewed + '; recordings=' + recordings +
+      '; abandonedUploads=' + abandoned + '; messages=' + messages + '; failed=' + failed + '; left=' + left + (unreadable ? '; noDate=' + unreadable : '') + (elsewhere ? '; otherMailbox=' + elsewhere : ''));
+    Logger.log('removeExpiredQaAudio: removed the audio of ' + recordings + ' recording(s) and ' + abandoned + ' abandoned upload(s); ' + failed + ' failed, ' + left + ' left.');
+    if (failed || left || elsewhere) {
+      const bits = [];
+      if (elsewhere) bits.push(elsewhere + ' recording' + (elsewhere === 1 ? ' is' : 's are') + ' not in the mailbox this job runs as (' + elsewhereWhy +
+        ') \u2014 the account that deploys the web app must be the one that runs installAutomationTriggers');
+      if (failed) bits.push(failed + ' recording' + (failed === 1 ? '' : 's') + ' could not be removed from the mailbox');
+      if (left) bits.push(left + ' more ' + (left === 1 ? 'is' : 'are') + ' waiting for the next run');
+      return { outcome: automationOutcome_('partial', 'Stored QA audio past its time is still in the mailbox: ' + bits.join('; ') + '. The next nightly run takes it up again.', bits) };
+    }
+    return { outcome: automationOutcome_('ok') };
+  });
+}
+/** What to say when a dropped-in recording's audio is gone because the
+ *  clean-up removed it — with the day, and the windows as they are set now.
+ *  '' when it was not removed (or cannot be told). Read-only. */
+function qaAudioRemovedNote_(fid) {
+  try {
+    const sheet = getQaSS_().getSheetByName(QA_RECORDINGS_TAB);
+    const found = sheet ? qaFindRecordingRow_(sheet, fid) : null;
+    const ms = found ? Number(found.row[QAR.AUDIO_REMOVED_MS]) || 0 : 0;
+    if (!(ms > 0)) return '';
+    const keep = qaAudioKeepDays_();
+    const day = Utilities.formatDate(new Date(ms), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, yyyy');
+    const rule = [];
+    if (keep.reviewed > 0) rule.push(keep.reviewed + ' days after a review is marked done');
+    if (keep.unreviewed > 0) rule.push(keep.unreviewed + ' days when a review is never finished');
+    return 'This recording\'s audio was removed on ' + day + ' by the nightly clean-up' +
+      (rule.length ? ' (audio is kept ' + rule.join(', and ') + ')' : '') + '. The review itself is kept.';
+  } catch (e) { return ''; }
 }

@@ -728,6 +728,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (26post QA-R1, 2026-11-30): seconds of work on another service are done before the lock, and undone if the locked write fails.** Storing one 3 MB piece of a dropped-in recording is a web request to Gmail of about two seconds (measured by the operator's proof). `qaUploadPart` checks the caller and the piece, places the piece in the mailbox, and only then takes the ScriptLock for the one row that says where the piece is. Two things follow from doing it in that order. A second window may have sent the same piece meanwhile, so the rows are read again under the lock and a second copy is removed from the mailbox instead of gaining a second row. And if the row cannot be written, the piece already in the mailbox would be audio that nothing points at — the catch takes it back out. Pins: the QA-R1 driven pins ("the mailbox write comes BEFORE the lock", "a piece sent twice is stored once", "taken back out of the mailbox").
 
+**AMENDED (26post QA-R2, 2026-12-01): a write to many rows is planned before the lock and made in runs under it.** `qaSetRecordingsAgent` sets one agent on a group of recordings. Its first draft looked each recording up, read its row and wrote two cells, in a loop under the ScriptLock: about a third of a second a recording, so a group of sixty held the one project lock for some twenty seconds — longer than a punch waits for it. It now resolves the roster id and finds the rows before the lock, covers them with ONE read under it (each row re-checked by its id, g164), and writes each column as one range per run of neighbouring rows — recordings dropped in together are neighbours, so sixty are two writes. `qaTakeNext` reads the whole tab before the lock and re-reads only the chosen row under it. `removeExpiredQaAudio` removes a recording's mailbox messages outside the lock and changes the sheet under it, one recording at a time. Pinned by the write log of the "QA-R2 (driven)" tests: which calls fall between `lock` and `unlock`, and how many.
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -1291,6 +1293,15 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   reply carries no free text (the label, who and when), so it is unchanged.
   Verify: the F12 pin + the F11 + F12 DOM drive.
 
+  **AMENDED (26post R2, operator 2026-12-01).** The Spanish assignment email
+  was a count by design (22post C-8): no subject, sender or body could reach
+  it. The operator reversed that — an assignee should see what they were
+  handed — so it now lists each request (who it is from, when, its subject,
+  the start of its text, its Gmail link). The request may name a patient, so
+  the same line F12 drew for the reply-all is drawn here: the details go only
+  to an address inside `CONFIG.ORG_EMAIL_DOMAINS` (`isOrgEmail_`), and anyone
+  else is sent the count. The subject stays a count and the audit rows stay
+  ids and counts. Pinned by the R2 notify drive.
 <a id="g37-buildcallnoteemailhtml-must-esc-every-user-supplied-field"></a>
 
 - **`buildCallNoteEmailHtml_` must `esc_` every user-supplied field.**
@@ -3072,6 +3083,51 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   retained in CONFIG but is no longer used by the gate. A rare
   trigger-jitter could double-match a rep within the same local hour — a
   benign duplicate reminder, not a miss.
+
+  **AMENDED (26post R1, operator 2026-12-01 — "automated emails are firing
+  on weekends/holidays").** Every trigger here is `everyDays(1)` or hourly, so
+  every digest and reminder went out on a Saturday, a Sunday and a company
+  holiday exactly as on a Tuesday. One rule now decides for every scheduled
+  job that sends ROUTINE mail — `mailRunToday_(tz)` → `mailRunPlan_`: Monday
+  to Friday, and not a day `companyHolidayMap_` lists (the CDR Report's
+  `Company Holidays` tab, g123). Three things about it are easy to get wrong:
+
+  - **A skipped day must not be a LOST day.** A job whose window was
+    "yesterday" would never mention Friday: Saturday's run was the one that
+    read it. The plan carries `since` (the last workday) and `daysBack`, and
+    the first run after a weekend reaches back — the missed clock-out alert
+    and the brief ask `computeMissedClockOuts_(day.daysBack)`, the urgent
+    digest and the brief read from `day.since`, the payroll export check
+    looks at every morning since (an export due on a Saturday goes out on
+    Monday, once), and a Friday weekly digest looks back a further week for
+    each Friday before it that was a holiday (`mailWeeklyLookbackDays_`).
+    The coaching recap already started where its last run ended (g115) — but
+    its window read the HEARTBEAT, so the window now has a stamp of its own
+    (`coachingRecapThrough`) that a skipped Friday does not move.
+  - **A skipped run still stamps its heartbeat, and ends `idle`.** The
+    heartbeat is the proof the trigger is alive; without it every Monday
+    would open with "has not run in 26 hours" for each daily digest, on the
+    one alert that still sends at the weekend. `idle` because a run that
+    proves nothing must neither clear a failure stamped on Friday nor stamp
+    one. The daily brief's skip stamp has a second job: it is what keeps the
+    standalone digests standing down on Monday morning (the 7 am training
+    digest would otherwise arrive an hour before the brief that carries it).
+  - **The day is the READER's.** The manager digests are judged in
+    `MANAGER_TIMEZONE`; the end-of-day reminder in each rep's own timezone,
+    per rep, so one hourly run can pass over a rep on their Saturday and
+    remind another still on Friday. The 6 am-IST missed clock-out job is the
+    managers' evening, and is judged as that.
+
+  **What is not gated, on purpose:** the admin failure alert
+  (`sendAutomationHealthDigest` — the operator kept it), the pay-week
+  reminder (its day is already computed, and moves off a holiday), the
+  Spanish auto-assign notice and the Dept Request reply scan (event mail,
+  not routine), and the nightly self-test's failure notice. A holiday
+  calendar that cannot be read is weekends only — the rule errs toward
+  SENDING, and so does a date it cannot parse. Pinned by a net that derives
+  the job list from the installer and `TRIGGER_GROUPS`: a scheduled job that
+  sends mail asks the rule or is named in the pin's exemption list with its
+  reason.
 
 <a id="g80-subformdata-column-p-is-a-generic-per"></a>
 
@@ -5513,6 +5569,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   backwards. A window that closes before its flush still leaves the stamp up
   to ten minutes old, so the chip says "about" and says why.
 
+**AMENDED (26post QA-R2, 2026-12-01): "not found" in the WRONG place is not "gone".** The nightly audio clean-up removes a recording's mailbox messages and treats a message that answers "not found" as already removed — correct for a message a person deleted by hand. But the job runs as the account that installed the triggers, and the messages are in the mailbox of the account the web app runs as. Where those differ, EVERY message is "not found", and the first draft would have stamped every expired recording as having lost its audio and deleted its piece rows, while the audio stayed in the other mailbox with nothing left pointing at it. Each piece row now records its mailbox, and `qaMailboxMismatch_` refuses a recording whose pieces are not all in the running account's (a legacy piece: only when this mailbox has the QA label). Found by reading the job against how triggers run — no test could have shown it, because the harness has one mailbox.
+
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
 - **Never cache a FAILURE as a value (Batch 2 of the 2026-09-17 /broad-scan,
@@ -7249,6 +7307,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
 
 **AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a name of three words is a token too, and a two-letter code that is also a word is a state only loosely.** The search's state readers split a text into words and tried one- and two-word state names. "District of Columbia" is three: a State cell reading it named nothing, in all four by-state tables. "Washington D.C Medicaid" read as WASHINGTON — the word, then two stray letters. So "dc medicaid" ranked the District's own rows below every plan that names no state, under "Traditional Medicaid in ALL Other States", and "washington medicaid" listed the District's rows as Washington's. `insDcPad_` rewrites every form of the District as the code DC, padded to the same length so offsets into the text still hold, and the three readers (`insStatesIn_`, `insLeadingStates_`, `insPayorNameStates_`) read through it. The same run showed "bcbs arkansas medicaid" putting a Pennsylvania plan first: another state's row lost only 20 points and its name held the words in the order typed. A plan that names another state FOR CERTAIN now ranks after every plan for the searched state or for none. "For certain" is the import preview's own list (`insPlanStatesNamed_`): a bare PA (prior auth), MA (Medicare Advantage), ID (member ID), CO, IN, OR, ME, OK, HI, DE, MD, LA or PR still reads as its state, so a search for it finds the row, but never sends a plan to the back; "(IN)" in parentheses of its own is certain, "(MA)" and "(PR)" are not. Pins: the five Payor 2 state pins.
 
+**AMENDED (26post QA-R2, 2026-12-01): the field beside the one you want is a token too.** A recording's file name ends "…-<13-digit stamp>-<the other party's number>-x359u1". The display name reads the number as the run of digits directly before "-x359u1". A name with NO number has the phone system's own 13-digit stamp in that place, and the first draft showed it as a phone number. The stamp is a time in milliseconds, so a 13-digit run inside the range a call time may have is not a number (`qaUploadNameParse_`). Found by the pin written for the no-number case, before any real file showed it.
+
 <a id="g157-scriptcache-is-shared-by-every-deployment"></a>
 
 - **A ScriptCache entry is shared by HEAD and every versioned deployment, so
@@ -7383,6 +7443,20 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   not read, a header that cannot be read is a request, and a sender whose
   FIRST message is itself automatic (a phone system, a form mailer) keeps the
   old rule for its later mail. Verify: the F3 and F10 drives.
+
+  **AMENDED (26post R2b, operator 2026-12-01).** Telling an assignee on the
+  request's own thread puts a NEW message on that thread from the deploying
+  mailbox. The Spanish walk reads any message from a configured member — or,
+  with no member list, from anyone but the requester — as the ANSWER, so the
+  note would have closed the request the moment it was assigned, wherever the
+  deploying account is a member (often) or the list is empty. The note is the
+  app's own message and is read as neutral by how it OPENS
+  (`spanishIsAppNotice_`: the lead and the marker — F3's rule, so a member's
+  answer that quotes the note is still an answer); the body is read only for a
+  message that would otherwise answer. The newest-message check
+  (`spanishThreadLatestMs_`) and the Expand body skip it too. Pinned by the R2b
+  walk drive, with the deploying account a member, no member list, a thread
+  the deploying account opened, and a voicemail thread.
 
 <a id="g160-an-escape-first-renderer-must-match-escaped-markers"></a>
 

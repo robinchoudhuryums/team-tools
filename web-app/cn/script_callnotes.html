@@ -1402,6 +1402,9 @@
   .rail-tag-suggest .sug-tag:hover { color: var(--accent-2); border-color: var(--accent); background: var(--accent-soft); }
 
   /* Manager per-rep card actions (item: manager delete from history) */
+  /* 26post R3 — the All view's card names its rep, above the caller line. */
+  .cn-mgr-card-rep { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 2px; font-size: 11px; font-weight: 600;
+    color: var(--accent-ink); letter-spacing: 0; }
   .cn-mgr-card-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
   /* Operator 2026-09-10: the Coach button shipped with NO rule — its class was
      emitted by the card and defined nowhere, so it rendered as a native
@@ -2201,12 +2204,27 @@
   /* F(cycle-8 M-10): active-filter pill on the History stack (the quick-chip
      "jump filtered" target) — mirrors the Search exact-mode badge vocabulary. */
   /* F35 (cycle 25): the "N of M — the rest are older" line under an all-time chip. */
-  /* E3 (cycle 25, ST3): handbook sections for the Issue text — one quiet line
-     that wraps; a pick is a link-weight chip, never a primary action. */
-  /* It is the row's third grid child: it sits under the FIELD in every layout
-     (the last column — the only column once the row stacks on a phone). */
-  .cn-hb-suggest { grid-column: -2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: -4px; font-size: 12px; min-width: 0; }
+  /* E3 (cycle 25, ST3): handbook sections for the Issue text; a pick is a
+     link-weight chip, never a primary action. 26post R3 (operator 2026-12-01):
+     COLLAPSED — one small toggle in the Issue label row (it adds no height:
+     20px, inside the label's own line), and the sections open in a list laid
+     OVER the form, anchored to the row (.cn-hb-row) so it spans the label and
+     field at every width and never stretches the note card. user-select: none
+     keeps the count out of a selection copied from the frame. */
+  .cn-hb-row { position: relative; }
+  .cn-hb-suggest { display: inline-flex; align-items: center; user-select: none; -webkit-user-select: none; }
   .cn-hb-suggest[hidden] { display: none; }
+  .cn-hb-toggle { font: inherit; font-family: var(--ui); display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--accent-ink); background: var(--accent-soft);
+    border: 1px solid transparent; border-radius: 999px; cursor: pointer; }
+  .cn-hb-toggle:hover, .cn-hb-toggle:focus-visible, .cn-hb-toggle[aria-expanded="true"] { border-color: var(--accent); }
+  .cn-hb-count { font-variant-numeric: tabular-nums; }
+  .cn-hb-pop { position: absolute; top: 36px; left: 0; z-index: 25; width: max-content; max-width: min(420px, 100%);
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px;
+    background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+    font-family: var(--ui); font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink); }
+  .cn-hb-pop[hidden] { display: none; }
+  .cn-hb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; align-self: stretch; }
   .cn-hb-lbl { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 600; }
   .cn-hb-pick { font: inherit; font-size: 12px; color: var(--ink); background: var(--paper-2); border: 1px solid var(--line); border-radius: 999px;
     padding: 2px 9px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3238,12 +3256,11 @@ function cnRenderActiveForm_() {
                  autocapitalize="off" autocorrect="off" spellcheck="false"
                  role="textbox" aria-label="Patient and TRX number" tabindex="0"></div>
           </div>
-          <div class="cnv-row full">
-            <div class="lbl">Issue${cnVoiceMicMarkup_('cn-fld-issue')}</div>
+          <div class="cnv-row full cn-hb-row">
+            <div class="lbl">Issue${cnVoiceMicMarkup_('cn-fld-issue')}<span class="cn-hb-suggest" id="cn-hb-suggest" hidden></span></div>
             <div class="ce ce-tall empty" contenteditable="true" id="cn-fld-issue"
                  data-field="issue" data-placeholder="Why did they call?"
                  role="textbox" aria-multiline="true" aria-label="Issue" tabindex="0"></div>
-            <div class="cn-hb-suggest" id="cn-hb-suggest" role="group" aria-label="Handbook sections that may help" hidden></div>
           </div>
           <div class="cnv-row full">
             <div class="lbl">Resolution${cnVoiceMicMarkup_('cn-fld-resolution')}</div>
@@ -9649,11 +9666,12 @@ function cnRenderManageView(area) {
          <button class="refresh-btn" id="cn-mgr-export-btn">${icon('download', 14)}Export Range</button>
        </div>`;
   area.innerHTML = `
-    ${COMPACT_MODE ? '' : cnViewTitleBar_('Team Notes', 'Manager view: per-rep notes, training queue, review candidates.')}
+    ${COMPACT_MODE ? '' : cnViewTitleBar_('Team Notes', 'Manager view: every rep\'s notes, the training queue, review candidates, one rep at a time.')}
     <div id="cn-mgr-action-badge" style="margin-bottom:10px"></div>
     ${exportBtnRow}
     <div class="toolbar-tabs" role="group" aria-label="Manager queue" style="margin-bottom:14px">
-      <button class="toolbar-tab active" aria-current="page" data-mqueue="training" onclick="cnMgrLoadQueue_('training')">Training</button>
+      <button class="toolbar-tab active" aria-current="page" data-mqueue="all" onclick="cnMgrLoadAllView_()">All</button>
+      <button class="toolbar-tab" data-mqueue="training" onclick="cnMgrLoadQueue_('training')">Training</button>
       <button class="toolbar-tab" data-mqueue="review" onclick="cnMgrLoadQueue_('review')">Review Candidates</button>
       <button class="toolbar-tab" data-mqueue="rep" onclick="cnMgrLoadRepView_()">Per-Rep View</button>
       <button class="toolbar-tab" data-mqueue="stats" onclick="cnMgrLoadStatsView_()">Stats</button>
@@ -9685,12 +9703,13 @@ function cnRenderManageView(area) {
     .managerGetUnresolvedActionCount();
   // Compliance audit deep-link (#3): if the Admin audit panel set a pending
   // drill, open the Per-Rep view for that rep+date instead of the default
-  // training queue. CN_STATE.mgrRepView was set by cnAuditDrillToNote_.
+  // All view. CN_STATE.mgrRepView was set by cnAuditDrillToNote_.
+  // 26post R3 (operator 2026-12-01): the landing is All — every rep's notes.
   if (CN_STATE.mgrPendingRepDrill) {
     CN_STATE.mgrPendingRepDrill = false;
     cnMgrLoadRepView_();
   } else {
-    cnMgrLoadQueue_('training');
+    cnMgrLoadAllView_();
   }
 }
 
@@ -9799,6 +9818,83 @@ function cnMgrLoadQueue_(kind) {
       const liveHost = document.getElementById('cn-mgr-results');
       if (liveHost) liveHost.innerHTML = errorStateHtml_('Failed: ' + err.message);
     })[fn]();
+}
+
+// ── All view (26post R3, operator 2026-12-01 — Team Notes' default tab) ──
+// Every enrolled rep's notes for one day, newest first, on the Per-Rep view's
+// own read-only card, each naming its rep (managerGetTeamCallNotes). No
+// last-good paint: the cards carry comment and reply boxes, and a repaint
+// behind the manager's typing would wipe them (g141) — it loads like Per-Rep.
+function cnMgrLoadAllView_() {
+  document.querySelectorAll('.toolbar-tab[data-mqueue]').forEach(function (b) {
+    const on = b.dataset.mqueue === 'all';
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  const host = document.getElementById('cn-mgr-results');
+  if (!host) return;
+  if (!CN_STATE.mgrAllView) {
+    CN_STATE.mgrAllView = { date: new Intl.DateTimeFormat('en-CA', { timeZone: empTz() }).format(new Date()) };
+  }
+  host.innerHTML = `
+    <div class="cn-history-picker" style="margin-bottom:14px">
+      <label style="font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase" for="cn-mgr-all-date">Date</label>
+      <input type="date" id="cn-mgr-all-date" value="${esc(CN_STATE.mgrAllView.date)}" onchange="cnMgrAllDateChanged_(this.value)">
+      <button type="button" class="refresh-btn" onclick="cnMgrLoadAllNotes_()">${icon('refresh', 13)}Refresh</button>
+    </div>
+    <div id="cn-mgr-all-stack"></div>
+  `;
+  cnMgrLoadAllNotes_();
+}
+function cnMgrAllDateChanged_(d) {
+  if (!CN_STATE.mgrAllView || !d) return;
+  CN_STATE.mgrAllView.date = d;
+  cnMgrLoadAllNotes_();
+}
+function cnMgrLoadAllNotes_() {
+  const stack = document.getElementById('cn-mgr-all-stack');
+  if (!stack || !CN_STATE.mgrAllView) return;
+  stack.innerHTML = loSkeleton(4);
+  const requestedView = currentView;
+  const requestedDate = CN_STATE.mgrAllView.date;
+  // F(M-8): a late answer must not land on a sub-tab opened after it — nor a
+  // day the manager has moved off (the date check).
+  const requestedSub = CN_STATE.mgrSubSeq = (CN_STATE.mgrSubSeq || 0) + 1;
+  const stale = function () {
+    return currentView !== requestedView || CN_STATE.mgrSubSeq !== requestedSub
+      || !CN_STATE.mgrAllView || CN_STATE.mgrAllView.date !== requestedDate;
+  };
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (stale()) return;
+      const live = document.getElementById('cn-mgr-all-stack');
+      if (!live) return;
+      if (!res || res.error) { live.innerHTML = errorStateHtml_((res && res.error) || 'Could not load the notes.'); return; }
+      live.innerHTML = cnMgrAllNotesHtml_(res);
+    })
+    .withFailureHandler(function (err) {
+      if (stale()) return;
+      const live = document.getElementById('cn-mgr-all-stack');
+      if (live) live.innerHTML = errorStateHtml_('Failed: ' + ((err && err.message) || err));
+    })
+    .managerGetTeamCallNotes(requestedDate);
+}
+/** PURE-ish (renders through cnMgrRenderReadonlyCard_) — the All view's body:
+ *  an unreadable rep Sheet named first (INV-187), the count — "the newest N of
+ *  M" when the day was cut (g152) — then the cards. */
+function cnMgrAllNotesHtml_(res) {
+  const notes = (res && res.notes) || [];
+  const skipped = cnSkippedRepsNoteHtml_(res && res.skippedReps);
+  if (!notes.length) {
+    return skipped + `<div class="cn-stack-empty">No notes from any rep on ${esc((res && res.date) || '')}.${cnArchiveNoteHtml_(res && res.archivedBefore)}</div>`;
+  }
+  const reps = {};
+  notes.forEach(function (n) { if (n.repId) reps[n.repId] = 1; });
+  const nReps = Object.keys(reps).length;
+  const count = (res && res.truncated)
+    ? `Showing the newest <b>${notes.length}</b> of ${esc(String(res.total))} notes — open Per-Rep View for the rest of a rep's day.`
+    : `<b>${notes.length}</b> note${notes.length === 1 ? '' : 's'} from ${nReps} rep${nReps === 1 ? '' : 's'}`;
+  return skipped + `<div class="cn-history-summary" role="status">${count}</div>` + notes.map(cnMgrRenderReadonlyCard_).join('');
 }
 
 // ── Per-Rep view (manager — single rep, single date) ──
@@ -9931,7 +10027,11 @@ function cnMgrRenderReadonlyCard_(note) {
   // Render the multi-turn thread (read-only) for ANY note that has one — a
   // training Q&A or general manager comments (item 9). Returns '' when empty.
   const threadHtml = cnRenderQAThread_(note, { readonly: true });
-  const repId = (CN_STATE.mgrRepView && CN_STATE.mgrRepView.repId) || '';
+  // 26post R3: a note from the All view carries its own rep; the Per-Rep view's
+  // notes are the picked rep's.
+  const repId = note.repId || (CN_STATE.mgrRepView && CN_STATE.mgrRepView.repId) || '';
+  const repLine = note.repName
+    ? `<div class="cn-mgr-card-rep">${icon('user', 11)}<span>${esc(note.repName)}</span></div>` : '';
   let editor = '';
   if (note.flagType === 'training' && note.subformData && note.subformData.trainingQuestion) {
     // Training notes keep the specialized, clearable reply editor.
@@ -9970,17 +10070,18 @@ function cnMgrRenderReadonlyCard_(note) {
   // Manager-side form-submission viewer: clickable pill when the rep's note
   // carries a submitted fillable form (parallels the rep's cn-form-pill).
   const mgrFormSubs = cnFormSubsOf_(note);   // FORM-3: every submitted form
-  const mgrRepIdForForm = (CN_STATE.mgrRepView && CN_STATE.mgrRepView.repId) || '';
+  const mgrRepIdForForm = repId;   // R3: the note's own rep in the All view
   const formPill = mgrFormSubs.map(function (fs, i) {
     return `<button class="cn-form-pill" title="Form received${fs.formType ? ' (' + esc(fs.formType) + ')' : ''} — view submission" data-token="${esc(fs.token)}" data-rep-id="${esc(mgrRepIdForForm)}" onclick="cnMgrViewFormSubmission_(this)">${icon('paperclip', 11)}<span>form${mgrFormSubs.length > 1 ? ' ' + (i + 1) : ''}</span></button>`;
   }).join('');
   const formPillHtml = mgrFormSubs.length > 1 ? '<span class="cn-form-pills">' + formPill + '</span>' : formPill;
   const urgentCls = cnIsUrgent_(note) ? ' is-urgent' : '';
   return `
-    <div class="cn-card${flagCls}${urgentCls}" data-note-id="${esc(note.noteId)}">
+    <div class="cn-card${flagCls}${urgentCls}" data-note-id="${esc(note.noteId)}" data-rep-id="${esc(repId)}"${note.repName ? ` data-rep-name="${esc(note.repName)}"` : ''}>
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)}</span>
         <div class="cn-card-main">
+          ${repLine}
           <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}</div>
           <div class="cn-card-issue">${issue}</div>
           ${cnReviewCommentLineHtml_(note)}
@@ -10097,14 +10198,35 @@ function cnMgrSaveTrainingReply_(btn) {
  *  replaced by the renderer's whole root (g66). No note, a different rep on
  *  screen, or the card gone: the stack reloads, as before. */
 function cnMgrPatchCard_(repId, note) {
-  var stack = document.getElementById('cn-mgr-rep-stack');
-  if (!stack || !note || !note.noteId || !CN_STATE.mgrRepView || CN_STATE.mgrRepView.repId !== repId) { cnMgrLoadRepNotes_(); return; }
-  var card = null;
-  stack.querySelectorAll('.cn-card').forEach(function (c) { if (!card && c.dataset.noteId === note.noteId) card = c; });
-  if (!card) { cnMgrLoadRepNotes_(); return; }
+  var stack = cnMgrStackFor_(repId);
+  if (!stack || !note || !note.noteId) { cnMgrReloadStack_(); return; }
+  var card = cnMgrFindCard_(stack, repId, note.noteId);
+  if (!card) { cnMgrReloadStack_(); return; }
+  // R3: the save answers with the note alone — the All view's card keeps its rep.
+  if (stack.id === 'cn-mgr-all-stack') note = Object.assign({}, note, { repId: repId, repName: card.dataset.repName || '' });
   var tmp = document.createElement('div');
   tmp.innerHTML = cnMgrRenderReadonlyCard_(note).trim();
   if (tmp.firstElementChild) card.replaceWith(tmp.firstElementChild);
+}
+/** 26post R3 — the stack a manager card for `repId` lives in: the All view's
+ *  (every rep), else the Per-Rep view's while that rep is picked; null when
+ *  neither is on screen. */
+function cnMgrStackFor_(repId) {
+  var all = document.getElementById('cn-mgr-all-stack');
+  if (all) return all;
+  var one = document.getElementById('cn-mgr-rep-stack');
+  return (one && CN_STATE.mgrRepView && CN_STATE.mgrRepView.repId === repId) ? one : null;
+}
+/** A note id is one rep's — in the All view the card is found by both. */
+function cnMgrFindCard_(stack, repId, noteId) {
+  var card = null, all = stack.id === 'cn-mgr-all-stack';
+  stack.querySelectorAll('.cn-card').forEach(function (c) {
+    if (!card && c.dataset.noteId === noteId && (!all || c.dataset.repId === repId)) card = c;
+  });
+  return card;
+}
+function cnMgrReloadStack_() {
+  if (document.getElementById('cn-mgr-all-stack')) cnMgrLoadAllNotes_(); else cnMgrLoadRepNotes_();
 }
 /** F37 (cycle 25) — the delete's own result rides a targeted patch too: the
  *  deleted card leaves and nothing else is touched. Reloading the whole stack
@@ -10112,10 +10234,11 @@ function cnMgrPatchCard_(repId, note) {
  *  shape). The last card gone, or a different rep on screen: the stack
  *  reloads (its empty state holds nothing to lose). */
 function cnMgrRemoveCard_(repId, noteId) {
-  var stack = document.getElementById('cn-mgr-rep-stack');
-  if (!stack || !CN_STATE.mgrRepView || CN_STATE.mgrRepView.repId !== repId) { cnMgrLoadRepNotes_(); return; }
-  stack.querySelectorAll('.cn-card').forEach(function (c) { if (c.dataset.noteId === noteId) c.remove(); });
-  if (!stack.querySelector('.cn-card')) cnMgrLoadRepNotes_();
+  var stack = cnMgrStackFor_(repId);
+  if (!stack) { cnMgrReloadStack_(); return; }
+  var card = cnMgrFindCard_(stack, repId, noteId);
+  if (card) card.remove();
+  if (!stack.querySelector('.cn-card')) cnMgrReloadStack_();
 }
 /** Item 9 — manager comment (feedback / praise) on ANY note. Reads the text
  *  from the sibling input and fires setCallNoteManagerComment; refreshes the
@@ -12266,6 +12389,7 @@ var CN_HEALTH_RUN_LABELS = {
   PtoAccrualCredit:     { label: 'PTO accrual credit',         expect: 'monthly (on/after the 1st) per accruing rep — never seen = no column-Q rates set, or no month boundary yet' },
   QaReviewPurge:        { label: 'QA review-record purge',     expect: 'daily 2am — writes a row only when QA_REVIEW_RETENTION_DAYS is set' },
   DiagnosticsPurge:     { label: 'Diagnostics retention purge', expect: 'daily 2am — writes a row only when a ViewUsage / ClientErrors window is set' },
+  QaAudioCleanup:       { label: 'QA stored-audio clean-up',   expect: 'daily 2am — writes a row whenever the QA store is set up' },
 };
 
 // §7c/#4 — compact "System status" cards atop the Admin Overview, summarizing

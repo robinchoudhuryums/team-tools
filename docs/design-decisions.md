@@ -5160,6 +5160,15 @@ pick them up without re-deriving the context.
   roster department (`spanishSenderDeptIndexFrom_`, never by domain), "Other"
   otherwise, and a failed read is said beside the count rather than shown as
   Other.
+  **REVERSED IN PART (26post R2, operator 2026-12-01 — "when assigning a task
+  to an agent, the email notification should include the task's details as
+  well"):** the email now lists each request it hands over — from, when,
+  subject, the start of the text, the Gmail link — at most
+  `SPANISH_ASSIGN_DETAIL_MAX`, then how many more. The rest of this decision
+  stands: one email per assignee per action (a bulk assign is one action),
+  never to the actor, after the lock, a subject that is a count, PHI-free
+  audit rows. A request is described only to an address inside the org's
+  domains; anyone else is sent the count, as before (g36).
 - <a id="app-activity-counts-as-in-outside-the-philippines-team"></a>**App activity counts as IN outside the Philippines team, and it rides `status` (22post C-3, operator 2026-09-27).** The operator's rule: a rep active in the app with no clock-in is IN,
   except the Philippines team, who get the amber "active · not clocked in".
   One pure function decides it for both views (`presenceDisplay_(status,
@@ -7857,6 +7866,246 @@ pick them up without re-deriving the context.
     switched on in the editor. Drive stays undeclared (KBI-2's rule).
   - **Not built yet (QA-R2):** nothing removes stored audio. Until the
     clean-up exists, recordings stay in the mailbox.
+
+- <a id="p26-qa-r2"></a>**26post QA-R2: an extension two people have held is chosen from, with the one who took calls that day offered; Take next; a recording's shown name; stored audio removed 30 days after a review is done and 90 days when it never is (operator 2026-12-01)**
+  Part 2 of the recordings work. The operator's trial of part 1 on production
+  added and played recordings, and attributed none: for a former employee and a
+  current one, the extension in the file name was listed for two people on the
+  roster tab. The operator's explanation: an extension is handed on when
+  someone leaves, and the tab keeps both. They asked for a choice between the
+  matching people, approved a pre-selected suggestion, and asked for the files
+  to be shown under cleaner names with the caller's number in them.
+
+  **The agent is chosen by a person, offered by the call report.** Nothing
+  picks between two people. The server names them, and the queue groups the
+  unattributed recordings so one choice sets many: one group per extension
+  and per suggested person. The suggestion is the one candidate the call
+  report's DQE tab shows taking calls on the call's own day; a day both took
+  calls, or neither, suggests nobody. It is pre-selected in the group's
+  select and marked on the detail's buttons, with its reason, and it is set
+  only when a person presses the button. Grouping by the suggested person
+  matters because an extension handed on in the middle of a batch has two
+  right answers: the days before the hand-over and the days after it come out
+  as two groups. The suggestion is refused outright when the call report
+  cannot be read whole (no tab, drifted columns, the aliases unreadable) —
+  half the data would favour whoever happened to be readable — and the panel
+  says so instead of showing an empty suggestion.
+
+  *Reading the name from the audio* was asked about and not done. The audio
+  is patient information: a speech service is outside the current agreement,
+  and a model run in the browser is a large download that is weakest on
+  names. The date-based suggestion gets most of the benefit with no audio
+  leaving anywhere.
+
+  **One agent on many recordings is one endpoint, not sixty calls.**
+  `qaSetRecordingsAgent` applies the two rules of the single write — a
+  reviewer's own call is not theirs to move, and a changed agent withdraws a
+  share — to each recording, counts what it could not set, and writes
+  neighbouring rows as one range. The first draft read and wrote row by row
+  under the lock; sixty recordings would have held it for about twenty
+  seconds, longer than a punch waits for it.
+
+  **Take next is "one at a time".** A reviewer's own open recording comes
+  back first; only when they hold none is the oldest call they may review
+  assigned to them. A recording with no agent is never handed out: without an
+  agent the app cannot know it is not the reviewer's own call. The answer
+  carries the recording in the queue's own shape, because the oldest call is
+  exactly the one the page's newest-200 list may not hold.
+
+  **The shown name is built, the file's name is kept.** The label is made on
+  the server from the file name's call time, the agent, the extension, the
+  other party's number and the length, by one function every list uses.
+  Renaming the stored name would have broken the duplicate check and a
+  resumed upload, which key on name and size; so `name` stays the file's and
+  `label` is what is drawn, with the file's name a hover away in the queue
+  and on a line under the detail's title. A name with no call time in it is
+  not relabelled. The number shown is the operator's decision; it stays out
+  of mailbox subjects and the audit log as before.
+
+  **Audio goes, reviews stay.** The nightly job removes the mailbox messages
+  of a dropped-in recording 30 days after its review was marked done, or 90
+  days after it was added when no review was finished, and the pieces of an
+  upload that never became a recording after two days. The windows are the
+  operator's; each is a CONFIG seed with a Script Property override, and 0 —
+  or a value that is not a number — keeps the audio, the direction a bad
+  setting must fail in. The recording's row, scorecards and comments are
+  never deleted: the row is stamped `AudioRemovedMs`, and a recording nobody
+  finished becomes "skipped" with a reason, so neither Take next nor the
+  sample hands out a recording with no audio. Messages are removed outside
+  the lock and the sheet is changed under it, a recording at a time, and a
+  recording is marked removed only when every one of its messages is gone —
+  one that failed is tried again the next night. The run stops itself on a
+  message budget and a clock and reports "partial" with what it left, since
+  it shares its execution with the other nightly purges and rides before the
+  cross-rep walk that must stay last.
+
+  **The clean-up acts only in its own mailbox.** The web app runs as the
+  account that deployed it, so that account's mailbox holds the pieces. The
+  nightly job runs as the account that installed the triggers. Where those
+  are two accounts, the job's mailbox has none of the messages, every removal
+  answers "not found", and "not found" is what a message already removed
+  answers too — the first draft would have marked every expired recording as
+  having lost its audio while the audio sat untouched in the other mailbox.
+  Found by reading the job against how triggers run, not by a test. Each
+  piece row now records the mailbox it went into, and the job leaves a
+  recording alone unless every one of its pieces names the account it is
+  running as (a piece stored before the column exists counts only when this
+  mailbox holds the QA label at all). A recording it will not touch makes the
+  run "partial", with both accounts named and the fix: the account that
+  deploys the web app must be the one that runs `installAutomationTriggers`.
+
+  **Not verified:** nothing of part 2 has run in a deployed project. The
+  DQE read, the mailbox removals and the real roster tab are exercised only
+  through stand-ins in the test harness. Whether production's triggers were
+  installed by the deploying account is not known here.
+
+- <a id="p26-r1"></a>**26post R1: routine scheduled mail goes out on workdays, and the next workday answers for the days skipped; the India team's clock nudges are off (operator 2026-12-01).**
+  The operator's report was two lines: automated emails fire on weekends and
+  holidays, and the employees in India do not need clock-in / clock-out
+  reminders at the moment. Four decisions shaped the fix.
+  - **One rule, asked by the job — not a change to the triggers.** The
+    triggers could have been re-created as weekday triggers, but that needs
+    an editor step on every deployment, cannot know a company holiday, and
+    costs trigger slots (five weekday triggers for one daily one, against a
+    quota that has already bitten). `mailRunToday_` reads the day in the
+    reader's timezone and the ONE holiday calendar; each job asks it before
+    it reads a store or sends.
+  - **Deferred, never dropped.** The operator was asked what a payroll export
+    due on a weekend should do and chose "wait for the next workday". The
+    same answer is applied to everything with a "yesterday" window: the first
+    run after a weekend or a holiday covers the days since mail last went
+    out. State-based digests (overdue training, overdue department requests,
+    Spanish requests past seven days) need nothing — what was overdue on
+    Saturday is still overdue on Monday.
+  - **Only the admin failure alert still sends every day.** A dead trigger or
+    a failed job on a Saturday is still worth an email to the admin; nothing
+    else is. The pay-week reminder is left as it is — its day is already a
+    computed workday.
+  - **The India team is "not on the biweekly pay cycle".** The roster has no
+    country column, and every roster timezone is Central by policy. The
+    operator was offered the pay cycle or the Company column and chose the
+    pay cycle (`empIsIndiaTeam_` = not `empIsPhTeam_`), knowing it also takes
+    in anyone else paid monthly. "At the moment" is a toggle, not a deploy:
+    **Admin → Config → Feature toggles → Clock reminders for the India team**
+    (off by default = silenced). It silences the two in-app clock nudges
+    (still clocked in after the shift; working but not clocked in), the
+    missed clock-out email to the rep, and that rep's line in the managers'
+    missed-punch summary and brief. Break reminders, the rep's own scheduled
+    reminders and the pay-week reminder are not clock nudges and are
+    untouched — the last is how they are told to check ADP, where they punch.
+    The page is sent the answer (`getEmployeeState.clockRemindersOff`) and
+    carries no copy of the rule (g131).
+
+  Not done here: the handbook app's reminder emails are a separate project
+  with their own trigger and are not gated (FO-26-31).
+  The operator confirmed afterwards (2026-12-02, FO-26-33) that break
+  reminders stay for the India team, and that the manager surfaces — the
+  open-punch scan, the pay-period close card, Team Punches — need no change.
+
+- <a id="p26-r2"></a>**26post R2: the Spanish Inbox — resolve for a member, assignment mail with the request, bulk assign, each member's reply time, the Dashboard share (operator 2026-12-01).**
+  Six asks from the operator's testing, built as one batch.
+  - **A manager can mark a request resolved FOR a teammate** — a request a
+    member handled by phone, for instance. "Resolved by" in the resolve dialog
+    (a manager's only; Me by default) credits the member: the resolve tab's
+    ResolvedBy is theirs, so the share chart, the stats and the reply on the
+    thread name them, and a new trailing **EnteredBy** column records the
+    manager. The server refuses a non-manager and anyone not configured as a
+    member (`spanishResolveActor_`) rather than guessing.
+  - **The expand control says what it does** — "Show the full request" /
+    "Collapse the request", chevron and words, on its own line under the
+    request — and Open in Gmail stays in the actions row. The operator offered
+    moving Open in Gmail into the expanded view instead; separating the two
+    keeps Open in Gmail one press away on a card with nothing more to show.
+  - **The assignment email carries each request** (reversing part of 22post
+    C-8 — see that entry). To an org address only.
+  - **Bulk assign** — the selection bar gains "Assign selected to…" for a
+    manager and "Claim selected" for a member: ONE call
+    (`assignSpanishThreads`), the single claim's rules per request, and ONE
+    email to the assignee for the lot.
+  - **Each member's median reply time** rides the resolution-share chart:
+    business hours from the request to the member's own reply, the team
+    figure's basis, from the same resolved rows the chart counts — so a manual
+    resolve is counted and never timed (INV-187). A manager sees every row's;
+    anyone else sees their own. **Since FO-26-37 (operator 2026-12-02 —
+    "should be for managers only") this is a gate:** the resolved list sends a
+    non-manager their own reply times and no one else's
+    (`spanishResolvedTimesFor_`), each withheld row marked `timeHidden`, and its
+    card reads "resolved" with a title saying why.
+  - **The Dashboard Spanish card states the caller's share** of the week's
+    resolved requests against an even split, by the chart's rules
+    (`spanishMyShare_`), from per-member counts the stats now carry
+    (`byResolver`, cache key v6). Facts, no tone — a member may be part-time.
+    "Share of what" was read as resolved requests, the quantity the chart has
+    always split.
+
+- <a id="p26-r2b"></a>**26post R2b: an assignment can be told as a note on the request's own email thread — behind a toggle, off (operator 2026-12-01).**
+  The operator asked whether the assignment notice could be "a response to the
+  received email that generated the request", so the assignee answers from the
+  conversation instead of opening the app, and whether the notice could say
+  that answering there resolves it. Planned as a spike; built as one, behind
+  `spanishAssignOnThread`, so it can be tried on real mail first.
+  - **The note is sent through Gmail's web API**, the QA-R1 route (UrlFetchApp
+    with the script's own token), with the request's `threadId`, `In-Reply-To`
+    and `References` — so it joins the request's thread in the deploying
+    mailbox, and the assignee's mail program files it in the copy of the
+    conversation they already have (the inbox's mail reaches every member; a
+    voicemail notification reaches each member's own mailbox, and threads the
+    same way).
+  - **To the assignee only, never a reply-all.** A reply would have gone to the
+    requester. `Reply-To` is set to the requester and the Spanish inbox, so a
+    Reply on the note reaches them, and the note says to Reply all on the
+    conversation — a member's reply that reaches the inbox is what resolves a
+    request. A voicemail note says to call back and mark it resolved in the app.
+  - **The note must never answer the request** (g159): the walk reads it as
+    neutral by how it opens. Without that, any deploying account that is also a
+    member — and every thread with no member list — closed the request on
+    assignment.
+  - **Anything that cannot take a note falls back to the R2 email:** an
+    address outside the org (it is sent the count), a thread with no
+    Message-ID, a refusal from the API (a thread in another account's mailbox
+    — the scheduled auto-assign runs as the trigger's installer, which the
+    operator confirmed is the deploying account, FO-26-40), a throw.
+    The assignee is told either way.
+  - **A note for a single assignment, one email for several** (FO-26-42,
+    operator 2026-12-02 — "notes for single assigns only and one email for
+    bulk"): an assignee handed exactly one request by an action — Assign on a
+    card, a bulk assign of one, an auto-assign run that gave them one — gets the
+    note; one handed several gets the one email that lists them.
+  - **The R2 email now says how a request is answered** — Reply all on its
+    original email resolves it; a voicemail is called back — whichever way the
+    assignee is told.
+
+- <a id="p26-r3"></a>**26post R3: Team Notes opens on every rep's notes; the Issue field's handbook sections are collapsed; Dept Requests open on the last 30 days (operator 2026-12-01).**
+  Three requests from testing the app, each about what a page shows first.
+  - **Team Notes gains an "All" tab, and lands on it.** It lists every
+    enrolled rep's notes for one day, newest first, on the Per-Rep view's own
+    read-only card — which now names the rep and carries the note's own rep id
+    to Comment, Reply, Coach, Delete and the form viewer. `managerGetTeamCallNotes`
+    walks the roster through the one inclusion predicate (g03) and reads each
+    rep through the same bounded one-day slice as `managerGetCallNotes`; an
+    unreadable rep Sheet is named (INV-187) and a day past `CN_MGR_ALL_CAP` is
+    "the newest N of M" (g152). The old landing, the training queue, walked
+    every rep's whole history; the day's slice is lighter.
+  - **No last-good paint on All.** The queues paint the last clean round and
+    refresh behind the pill; All's cards carry comment and reply boxes, and a
+    repaint behind the manager's typing would wipe them (g141). It loads like
+    Per-Rep, and a comment, reply or delete patches the one card — found by its
+    rep AND note id, since a note id is one rep's.
+  - **The handbook sections are a toggle in the Issue label** — a count, with
+    the list behind it. The strip had been a row under the field, which wrapped
+    and grew the note card. The toggle sits in the label's own line (20px, no
+    height added); the list opens OVER the form when asked, anchored to the row,
+    and closes on Escape (inside it — the Log's clear-the-note Escape never
+    sees that key), a press or focus outside, or opening a section. New picks
+    paint it closed.
+  - **Dept Requests default to the last 30 days, and say what that hides.** A
+    request sent more than 30 days ago — resolved or not — leaves every list
+    while the range is the default. Hidden, not deleted (the operator was open
+    to deleting; nothing needs it): "All loaded" in the range control brings
+    them back, and a line above the lists counts the hidden requests and how
+    many of them are still open (g53), with "Show all loaded". The summary
+    cards still count every loaded request — they are the period's figures,
+    not the list's.
 
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has

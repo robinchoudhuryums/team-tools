@@ -4686,3 +4686,163 @@ F53, F54, F57.**
   `google.script.run`; no real recording from the phone system, and no ZIP
   made by the operator's own tool, has been through the page.
 
+
+## 26post QA-R2 — who took these calls, Take next, the shown name, stored audio removed on a schedule
+
+Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
+
+- **Sixteen pure pins** (`test/client/run.js`, "QA-R2"). Pure helpers driven
+  directly: the file name's phone number and the display name; the candidates
+  an extension has; who took calls on a day and the one-candidate suggestion;
+  the grouping; the Take-next pick and its "nothing to take" wording; the
+  clean-up plan and the two windows; the mailbox-owner rule. Endpoints driven
+  in the part 1 sandbox, extended: the call-report read, the queue's
+  attribution block, the group agent write, Take next, and the nightly job
+  end to end (messages, rows, stamps, outcome, playback afterwards).
+- **The sandbox grew.** Its fake sheets take writes, deletes and a row
+  budget, each logged with its cell, so a test can say what was written and
+  whether the lock was held (`lock` … `unlock` in the log). The mailbox stub
+  can refuse a removal, answers 404 for a message already gone, and can run
+  as another account. The DQE tab is a list of rows. The lock stub can change
+  the sheet at the moment the lock is taken — the stand-in for "another
+  reviewer got there first" and "the row moved".
+- **Five DOM drives** (`runDom.js`, "QA-R2 DOM"): the chooser (options,
+  suggestion, a choice kept across a redraw, one call for the group, focus
+  after it, refusals); what the panel says when it could not read; Take next
+  (empty hand, a recording the list did not hold, the open one coming back);
+  shown names, removed audio and the detail's buttons; the length read at
+  upload, with a fake audio element.
+- **Older pins followed (fourteen):** the gate-coverage net and the RPC
+  fixture net (two endpoints each); the header list; four pins that read the
+  queue item out of `getQaQueue` now read `qaQueueItem_`; the plain-text
+  writer list (two more); three part 1 pins for the new return shapes; three
+  fixture-key pins. TQ-1 failed on purpose-built ground: the new job was last
+  in the nightly group and the cross-rep walk must be — the job was moved.
+- **A defect a pin found before any file showed it.** The pin for "a file
+  name with no number in it" failed on first run: the phone system's own
+  13-digit stamp sits where the number would be, and was shown as one.
+- **Bite-checks: 169 mutations (129 pure, 40 DOM).** 166 bit on their first
+  run. **Three did not, and each was the test's fault:** (1) the sandbox's
+  digest kept only a text's length, so two different sets of people made one
+  cache key; it is a real digest now. The same pin's "a failed read is not
+  kept" looked a key up by a hand-written name that could never be there —
+  it reads the cache's own keys now, beside a case where the read IS kept.
+  (2) "no roster tab is read" passed over a read the sandbox did not log; it
+  logs it, and the pin checks the log line exists when the read happens.
+  (3) "the label is asked once a run" had one recording, which cannot tell
+  once a run from once a recording; it has two. All three bit after the fix.
+  Three more were planned and not run: each was an equivalent change (the
+  code does the same thing by another route), so no pin could tell.
+- **A defect no test could find.** The clean-up runs as the account that
+  installed the triggers; the audio is in the mailbox of the account the web
+  app runs as. The harness has one mailbox, so every test passed while the
+  job would have marked audio "removed" that it never reached. Found by
+  reading the job against how triggers run; fixed, and pinned with a stub
+  that runs as another account.
+- **Slow.** A pure bite-check runs the whole pure harness — about a minute
+  alone, two under five in parallel. 129 took most of an hour. The DOM
+  harness has a named subset for this (`bite.sh --dom --only`); the pure one
+  does not.
+- **Seen in a browser:** the Recordings section with the chooser, and the
+  detail of an unattributed recording and of one whose audio is gone, at
+  desktop, dark and phone widths — no overflow, no page error.
+- **Not verified:** nothing ran in a deployed Apps Script project and the
+  editor suite was not run. The DQE read, the mailbox removals, the real
+  roster tab and a real browser reading a real recording's length are all
+  exercised through stand-ins only.
+
+## 26post R1 — routine mail on workdays; the India team's clock nudges off
+
+- **Pure (`test/client/run.js`, "R1"):** the plan grid for `mailRunPlan_` and
+  `mailWeeklyLookbackDays_` (weekend, holiday, the Monday after each, a date
+  that is not one); `mailRunToday_` driven for its timezone and calendar
+  range; a NET that derives every scheduled job from the installer and
+  `TRIGGER_GROUPS`, finds the ones that send, and requires each to ask the
+  rule or be named with a reason; each daily job driven on a Saturday with
+  every store and sender set to throw; the Monday catch-up (missed days by
+  person, the export loop over two due mornings, the window sources); the
+  end-of-day job driven with three reps on three local days; the coaching
+  recap's two stamps across a skipped Friday; the team rule and its toggle;
+  the reminder ticker driven with and without `clockRemindersOff`.
+- **`autoContract_`** now installs the real `mailRunPlan_`,
+  `mailWeeklyLookbackDays_`, `mailSkippedOutcome_` and `prevWorkdayIso_`, and
+  a default `mailRunToday_` that is an ordinary workday — so every existing
+  job-driving sandbox runs as it did, and a test that wants a Saturday says
+  so.
+- **Four older pins described the old shape and were updated, not removed:**
+  PR4-4 (the coaching heartbeat is stamped on three exits now), F-20 (the
+  export check's clean-run stamp is the LAST one), F44 (the recap window
+  reads its own stamp first) and E4's Spanish-escalation sandbox (it carries
+  the workday stub).
+- **A net lesson, caught while writing it:** "sends mail" detected by helper
+  NAME matched `empRosterEmail_`, the roster's inclusion predicate — a reader,
+  not a sender. It is excluded by name, with the reason beside it.
+- **Not verified:** nothing ran in a deployed project; no real trigger fired
+  on a real weekend, and the `Company Holidays` tab was a stand-in.
+
+## 26post R2 — the Spanish Inbox: resolve for a teammate, bulk assign, the assignment email, reply times, the Dashboard share
+
+- **Pure (`test/client/run.js`, "R2"):** the resolve-actor grid; both resolve
+  endpoints driven for a teammate (row, reply, audit, refused before any read);
+  the assignment email (details escaped, the cap and "N more", text part,
+  subject a count); the notify drive (one email per assignee, details only to
+  an org address) and both detail builders over fake threads; the bulk-assign
+  endpoint driven (gates before reads, cap, scope failures named, one lock /
+  read / write, manager takeover, member refusal, one email); the stats'
+  per-member counts and `self` outside the cache; the page's pure helpers
+  (options, toast text, median, even split, share).
+- **DOM ("R2 DOM"):** the labelled expand row; resolve-for (choice, call, toast,
+  a failed attempt keeps the pick, a member offered none); bulk assign (asks
+  for a member first, one call, busy bar, assigned leave the selection, failed
+  stay); the Dashboard card's share line in both forms.
+- **Older pins brought to the new shapes, not removed:** C-8 (the notices carry
+  thread ids; the builder takes details and a no-details email names no
+  request), N3-SP (cache key v6; the chart now reads a duration — for replies
+  only), SP1 (the row's EnteredBy, the header self-heal, the call's fourth
+  argument), F41 (a kept answer carries `forWho`), the resolve and auto-assign
+  sandboxes (the new helpers loaded), and the SP1 DOM drive's call arguments.
+- **Not verified:** nothing ran in a deployed project; no real Gmail thread,
+  mailbox or roster was read.
+
+## 26post R2b — the assignment note on the request's own thread
+
+- **Pure ("R2b"):** the note's recognition grid; the thread walk driven with
+  the deploying account a member, no member list, a thread the deploying
+  account opened and a voicemail thread (and the request still open after the
+  note), the newest-message and Expand skips; the note's words; the raw
+  message (headers, threading, encoding, BCC, no injected header); the sender
+  driven over a fake API (target message, Reply-To, voicemail, no Message-ID,
+  a refusal, a throw); the fallback split; the email's "how to answer" line;
+  the toggle's default; the page's wording.
+- **DOM ("R2b DOM"):** the single and bulk toasts when the note went on the
+  thread.
+- **Shared sandboxes:** `b13CourtesySrc_`, `sp1Consts_` and a hoisted
+  `r2bNoticeSrc_()` now carry the notice constants and `spanishIsAppNotice_`
+  — every sandbox that loads the thread walk needs them.
+- **Not verified:** no note was sent through the real API; whether a member's
+  mail program files it in their copy of the conversation is for the
+  operator's trial (S217).
+
+## 26post R3 — Team Notes' All view, the collapsed handbook strip, Dept Requests on 30 days
+
+- **Pure ("R3"):** `managerGetTeamCallNotes` driven over a fake roster (an
+  offboarded row sharing a Sheet, no Sheet id, an unreadable Sheet, two reps
+  with one note id, the cap, a non-manager, a bad date, no date); the landing
+  and first tab; the card's rep id and escaped name; the strip's collapsed
+  markup and its CSS; `drHiddenByRange_` (each request once, undated rows
+  kept, the department chips respected) and the default preset.
+- **DOM ("R3 DOM"):** the All landing end to end (a skipped Sheet, a cut day,
+  a comment patch and a delete by rep and note id, the empty day, a late answer
+  for another day or sub-tab, a failure); the strip's toggle, Escape (taken
+  before the Log's clear-the-note rule), a press and focus outside, an
+  identical repaint, opening a section; Dept Requests hiding and showing.
+- **Older pins:** E3's host now sits in the Issue label; F9's gate list
+  (`test_managerGates_rejectNonManager` in `Tests.js`) gains the endpoint; seven
+  Dept Requests DOM drives whose fixtures are dated September open the range to
+  *All loaded* first (what they drive is not the range).
+- **Visual:** `cn-teamnotes-training-light-wide` keeps the old landing on
+  camera; `cn-teamnotes-all-dark-mobile`, `cn-log-handbook-open-*` and
+  `deptreq-range-hidden-light-mobile` are new; `managerGetTeamCallNotes` has a
+  fixture (X1).
+- **Not verified:** nothing ran in a deployed project.
+

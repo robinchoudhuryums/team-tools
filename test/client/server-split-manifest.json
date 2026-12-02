@@ -5064,6 +5064,226 @@
     "qaUploadStorePart_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post QA-R2: Take next, the group agent choice, a recording's shown name, the stored-audio clean-up",
+   "added": [
+    "QA_ATTRIB_CACHE_SEC",
+    "QA_ATTRIB_MAX_SPAN_DAYS",
+    "QA_AUDIO_CLEAN_MAX_MS",
+    "QA_AUDIO_CLEAN_MAX_MSGS",
+    "QA_AUDIO_EXPIRED_REASON",
+    "QA_BULK_AGENT_MAX",
+    "QA_UPLOAD_ABANDON_DAYS",
+    "qaActiveByDay_",
+    "qaActiveDaysFor_",
+    "qaAttributionFor_",
+    "qaAttributionGroups_",
+    "qaAudioCleanupPlan_",
+    "qaAudioForget_",
+    "qaAudioKeepDays_",
+    "qaAudioRemovedNote_",
+    "qaLabelFmt_",
+    "qaNameList_",
+    "qaNextNothing_",
+    "qaNextPick_",
+    "qaPhoneFmt_",
+    "qaQueueItem_",
+    "qaRecordingLabel_",
+    "qaSetRecordingsAgent",
+    "qaSuggestAgent_",
+    "qaTakeNext",
+    "removeExpiredQaAudio"
+   ],
+   "removed": [],
+   "changed": [
+    "AUTOMATION_AUDIT_ACTIONS",
+    "AUTOMATION_JOB_CHECKS",
+    "CONFIG",
+    "QAR",
+    "QA_RECORDINGS_HEADERS",
+    "TRIGGER_GROUPS",
+    "TRIGGER_HANDLER_JOB_KEYS",
+    "getMyQaReviews",
+    "getQaLog",
+    "getQaQueue",
+    "getQaStats",
+    "installAutomationTriggers",
+    "qaLogEntries_",
+    "qaSetRecordingAgent",
+    "qaUploadChunkFor_",
+    "qaUploadFinish",
+    "qaUploadNameParse_",
+    "qaUploadResolveAgent_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post QA-R2: a file name with no caller number does not show the phone system's own stamp as one",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaUploadNameParse_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post QA-R2: each stored piece records whose mailbox holds it; the clean-up leaves a recording that is in another account's mailbox",
+   "added": [
+    "qaMailboxMismatch_",
+    "qaMailboxOwner_"
+   ],
+   "removed": [],
+   "changed": [
+    "QAU",
+    "QA_UPLOAD_PARTS_HEADERS",
+    "QA_UPLOAD_PARTS_TEXT_IDX",
+    "qaUploadPart",
+    "removeExpiredQaAudio"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-01",
+   "why": "26post R1: routine scheduled mail goes out on workdays (mailRunPlan_); clock nudges off for the India team",
+   "added": [
+    "clockNudgesOffForCycle_",
+    "empClockNudgesOff_",
+    "empIsIndiaTeam_",
+    "mailRunPlan_",
+    "mailRunToday_",
+    "mailSkippedOutcome_",
+    "mailWeeklyLookbackDays_",
+    "missedClockOutRows_"
+   ],
+   "removed": [],
+   "changed": [
+    "FEATURE_FLAGS",
+    "computeMissedClockOuts_",
+    "getEmployeeState",
+    "runDailyExportCheck",
+    "sendCallNotesEodDigest",
+    "sendCallNotesUrgentDigest",
+    "sendCallNotesWeeklyDigests",
+    "sendCoachingRecapDigest",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendSpanishEscalationDigest",
+    "sendTrainingOverdueDigest",
+    "stampDigestLastRun_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R2: a manager resolves for a member (EnteredBy column), assignment mail carries request details, bulk assign, per-member resolved counts on the Spanish stats",
+   "added": [
+    "SPANISH_ASSIGN_DETAIL_MAX",
+    "SPANISH_ASSIGN_SNIPPET_CHARS",
+    "assignSpanishThreads",
+    "spanishDetailFromPending_",
+    "spanishRequestDetail_",
+    "spanishResolveActor_",
+    "spanishResolverCount_",
+    "spanishRosterNames_"
+   ],
+   "removed": [],
+   "changed": [
+    "claimSpanishThread",
+    "getOrCreateSpanishResolvedSheet_",
+    "getSpanishInboxStats",
+    "resolveSpanishThread",
+    "resolveSpanishThreads",
+    "spanishAssignEmail_",
+    "spanishAssignNotices_",
+    "spanishAutoAssignCore_",
+    "spanishNotifyAssignees_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R2: resolve-for reads the member list only when a member is named",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "resolveSpanishThread",
+    "resolveSpanishThreads"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "FO-26-37: the resolved list sends a non-manager their own reply times only",
+   "added": [
+    "spanishResolvedTimesFor_"
+   ],
+   "removed": [],
+   "changed": [
+    "getSpanishInboxResolved"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R2b: the Spanish assignment note on the request's own thread, behind a toggle; the walk reads the app's note as neutral",
+   "added": [
+    "SPANISH_ASSIGN_NOTICE_LEAD",
+    "SPANISH_ASSIGN_NOTICE_MARKER",
+    "spanishIsAppNotice_",
+    "spanishMimeWord_",
+    "spanishNotifyAll_",
+    "spanishSendAssignOnThread_",
+    "spanishThreadNoticeParts_",
+    "spanishThreadNoticeRaw_"
+   ],
+   "removed": [],
+   "changed": [
+    "FEATURE_FLAGS",
+    "assignSpanishThreads",
+    "claimSpanishThread",
+    "spanishAssignEmail_",
+    "spanishAutoAssignCore_",
+    "spanishThreadBodyMessage_",
+    "spanishThreadLatestMs_",
+    "spanishThreadRoles_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R2b: the assignment email's line on answering drops a link mention",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "spanishAssignEmail_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "FO-26-42: a thread note only for an assignee handed one request; several go in the one email",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "spanishNotifyAll_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R3: managerGetTeamCallNotes (Team Notes All view) and CN_MGR_ALL_CAP",
+   "added": [
+    "CN_MGR_ALL_CAP",
+    "managerGetTeamCallNotes"
+   ],
+   "removed": [],
+   "changed": [],
+   "moved": []
   }
  ],
  "order": [
@@ -5221,7 +5441,7 @@
   "AUTOMATION_AUDIT_ACTIONS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c46abfb663380734"
+   "sha": "8d1f5cf1a9bbd183"
   },
   "AUTOMATION_ERROR_LABELS": {
    "file": "00_config.js",
@@ -5236,7 +5456,7 @@
   "AUTOMATION_JOB_CHECKS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "53d82b14875ebe12"
+   "sha": "bf8dcdee12b8dbd8"
   },
   "AUTOMATION_OUTCOME_SKIPPED_MAX": {
    "file": "00_config.js",
@@ -5563,6 +5783,11 @@
    "kind": "const",
    "sha": "1137c693d12dca52"
   },
+  "CN_MGR_ALL_CAP": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "dd5808003432917a"
+  },
   "CN_MGR_SEARCH_CAP": {
    "file": "00_config.js",
    "kind": "const",
@@ -5781,7 +6006,7 @@
   "CONFIG": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "16dbb1ab77fddd29"
+   "sha": "78f037bf771125c3"
   },
   "CSRT": {
    "file": "00_config.js",
@@ -6301,7 +6526,7 @@
   "FEATURE_FLAGS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a5d1d3cdfcd02f02"
+   "sha": "cbec895f19958828"
   },
   "FORMULA_SCAN_BUDGET_MS": {
    "file": "10_core.js",
@@ -7616,22 +7841,52 @@
   "QAR": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "4e5e303c364baff4"
+   "sha": "e00ae2373efa9afd"
   },
   "QAU": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "9d02f591b6a95748"
+   "sha": "d280e9441fd13a93"
+  },
+  "QA_ATTRIB_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "3fdf6baf379cd2d4"
+  },
+  "QA_ATTRIB_MAX_SPAN_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "03c6b1c80b4b8bdd"
   },
   "QA_AUDIO_CHUNK_BYTES": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "099b7d5a81f9b57f"
   },
+  "QA_AUDIO_CLEAN_MAX_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e2a6fd155c4dc097"
+  },
+  "QA_AUDIO_CLEAN_MAX_MSGS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8897d13f864b5f50"
+  },
+  "QA_AUDIO_EXPIRED_REASON": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ca848a64a647c09e"
+  },
   "QA_AUDIO_MAX_BYTES": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "6f083620476dd3d6"
+  },
+  "QA_BULK_AGENT_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "649c195f10ef12ac"
   },
   "QA_CHECK_NO": {
    "file": "00_config.js",
@@ -7781,7 +8036,7 @@
   "QA_RECORDINGS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "8f3855982e110905"
+   "sha": "1c141b812df5f65f"
   },
   "QA_RECORDINGS_TAB": {
    "file": "00_config.js",
@@ -7848,6 +8103,11 @@
    "kind": "const",
    "sha": "7a176d8ad2599363"
   },
+  "QA_UPLOAD_ABANDON_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e1f06d62dce1f542"
+  },
   "QA_UPLOAD_ID_PREFIX": {
    "file": "00_config.js",
    "kind": "const",
@@ -7866,7 +8126,7 @@
   "QA_UPLOAD_PARTS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "4a10890d710ae27f"
+   "sha": "49aa1b549eb8ab77"
   },
   "QA_UPLOAD_PARTS_TAB": {
    "file": "00_config.js",
@@ -7876,7 +8136,7 @@
   "QA_UPLOAD_PARTS_TEXT_IDX": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "1357e4301db4bcc7"
+   "sha": "1d869e117b5df40f"
   },
   "QA_UPLOAD_ROSTER_CACHE_SEC": {
    "file": "00_config.js",
@@ -8047,6 +8307,26 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "87a99c0929a3ff7f"
+  },
+  "SPANISH_ASSIGN_DETAIL_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ef4a5018fe944b9e"
+  },
+  "SPANISH_ASSIGN_NOTICE_LEAD": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "28c85b9f79bfc33f"
+  },
+  "SPANISH_ASSIGN_NOTICE_MARKER": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "376843a67474a85e"
+  },
+  "SPANISH_ASSIGN_SNIPPET_CHARS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ac256b969d8744db"
   },
   "SPANISH_BULK_RESOLVE_MAX": {
    "file": "00_config.js",
@@ -8306,12 +8586,12 @@
   "TRIGGER_GROUPS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "3ee0a13c1791e26e"
+   "sha": "c0e2702de536e834"
   },
   "TRIGGER_HANDLER_JOB_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "5dfe51fc4007ef2d"
+   "sha": "a895a17ffab79072"
   },
   "TS_ARCHIVE_REACH_CACHE_KEY": {
    "file": "00_config.js",
@@ -8993,6 +9273,11 @@
    "kind": "function",
    "sha": "7f02c96cb71fc44d"
   },
+  "assignSpanishThreads": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "29fa87f42d990fa8"
+  },
   "auditRowObj_": {
    "file": "10_core.js",
    "kind": "function",
@@ -9566,7 +9851,7 @@
   "claimSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "2cb60503a1b4e7f2"
+   "sha": "b1c556cbab745909"
   },
   "clearAutomationErrorUnlocked_": {
    "file": "10_core.js",
@@ -9607,6 +9892,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "0c904f2c38a4ce12"
+  },
+  "clockNudgesOffForCycle_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "0444a1943f2dbccd"
   },
   "cnAcquireRepLease_": {
    "file": "30_callnotes.js",
@@ -9996,7 +10286,7 @@
   "computeMissedClockOuts_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "0a2e078659b7d2e1"
+   "sha": "1443aabf177ccce4"
   },
   "confirmDeptRequestResolve": {
    "file": "61_forms.js",
@@ -10563,6 +10853,11 @@
    "kind": "function",
    "sha": "33d5aa15e71790e1"
   },
+  "empClockNudgesOff_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8f30eb60ee2a326c"
+  },
   "empDepartments_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -10797,6 +11092,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "5b397d49bc497141"
+  },
+  "empIsIndiaTeam_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "92774eba239cb09a"
   },
   "empIsPhTeam_": {
    "file": "20_timeclock.js",
@@ -11386,7 +11686,7 @@
   "getEmployeeState": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "e8c65d87f2d04b42"
+   "sha": "03a8a009552fd790"
   },
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
@@ -11661,7 +11961,7 @@
   "getMyQaReviews": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "e6d9936c17bea9ce"
+   "sha": "f8ef67f386987af4"
   },
   "getMyScheduledCalls": {
    "file": "30_callnotes.js",
@@ -11891,7 +12191,7 @@
   "getOrCreateSpanishResolvedSheet_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "8878913755f0ec8b"
+   "sha": "48e2c516901d1a68"
   },
   "getOrCreateTimeOffSheet_": {
    "file": "20_timeclock.js",
@@ -11936,7 +12236,7 @@
   "getQaLog": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "47e7b838dd6f9b78"
+   "sha": "a77917b9768dbdea"
   },
   "getQaMembers_": {
    "file": "90_qa.js",
@@ -11946,7 +12246,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "1e62c40af89ffdbc"
+   "sha": "7d143bdcd697880c"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -11961,7 +12261,7 @@
   "getQaStats": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f96f2080ed71c209"
+   "sha": "1838dbf59952d48f"
   },
   "getQuiz": {
    "file": "80_training.js",
@@ -12016,12 +12316,12 @@
   "getSpanishInboxResolved": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "2a5ebd8b86327e8d"
+   "sha": "0f36a5b37d6fb009"
   },
   "getSpanishInboxStats": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "d3c196e73591c1c4"
+   "sha": "0663eaedcbabc990"
   },
   "getSpanishInboxThreadBody": {
    "file": "51_spanish.js",
@@ -12326,7 +12626,7 @@
   "installAutomationTriggers": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "3c3780897ab309e8"
+   "sha": "7d06bd7c80d8eab7"
   },
   "instanceLabel_": {
    "file": "10_core.js",
@@ -13568,6 +13868,26 @@
    "kind": "function",
    "sha": "b6693bf58575c609"
   },
+  "mailRunPlan_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "cd525d4ece29a4ee"
+  },
+  "mailRunToday_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "eca427ac9d00a776"
+  },
+  "mailSkippedOutcome_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "ed1474f6d3de7531"
+  },
+  "mailWeeklyLookbackDays_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "46439a1e140c02ba"
+  },
   "managerAggregateFlagged_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -13637,6 +13957,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "c7c0749fe2f9d8b4"
+  },
+  "managerGetTeamCallNotes": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "d9750189a71c3965"
   },
   "managerGetTrainingQueue": {
    "file": "80_training.js",
@@ -13767,6 +14092,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "2074aebcd47dfaed"
+  },
+  "missedClockOutRows_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4b2df5a5c89ae8be"
   },
   "monthEndIso_": {
    "file": "20_timeclock.js",
@@ -14343,6 +14673,16 @@
    "kind": "function",
    "sha": "9026e73949894856"
   },
+  "qaActiveByDay_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "c182a24835083dc1"
+  },
+  "qaActiveDaysFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "e0aee7e8cc9e06e7"
+  },
   "qaAddComment": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14363,10 +14703,40 @@
    "kind": "function",
    "sha": "701ab4701dfac7af"
   },
+  "qaAttributionFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "fd0a2d46b60bb5b5"
+  },
+  "qaAttributionGroups_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "6821dfb7dc99b4dc"
+  },
   "qaAudioChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
    "sha": "22a78923ef9afd00"
+  },
+  "qaAudioCleanupPlan_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "46e780c3ef375aee"
+  },
+  "qaAudioForget_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "782390e460f1eca1"
+  },
+  "qaAudioKeepDays_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "12f085ceb62c9dfd"
+  },
+  "qaAudioRemovedNote_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d19fa9b92faf868d"
   },
   "qaAuditTarget_": {
    "file": "90_qa.js",
@@ -14473,6 +14843,11 @@
    "kind": "function",
    "sha": "546562e352262bbe"
   },
+  "qaLabelFmt_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a8a50f4a954f31cc"
+  },
   "qaLatestScorecards_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14491,7 +14866,17 @@
   "qaLogEntries_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "3bf343f727ff9ab0"
+   "sha": "46b789ff4711871e"
+  },
+  "qaMailboxMismatch_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "b90dbad4cb829ef7"
+  },
+  "qaMailboxOwner_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "5b2dd6f164db32b1"
   },
   "qaMsToYmd_": {
    "file": "90_qa.js",
@@ -14508,10 +14893,25 @@
    "kind": "function",
    "sha": "d9dab1719699ce3f"
   },
+  "qaNameList_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "8a545b043da477d9"
+  },
+  "qaNextNothing_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "210861fe9a271000"
+  },
   "qaNextPeriod_": {
    "file": "90_qa.js",
    "kind": "function",
    "sha": "ddc2cd21ad2de68d"
+  },
+  "qaNextPick_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "7e873bac044dffec"
   },
   "qaOptionIsNumeric_": {
    "file": "90_qa.js",
@@ -14548,6 +14948,11 @@
    "kind": "function",
    "sha": "848027a379afafb0"
   },
+  "qaPhoneFmt_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "08b46a2f6cd2c534"
+  },
   "qaPrevPeriod_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14557,6 +14962,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "978680e4668827a9"
+  },
+  "qaQueueItem_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "1392e9745fa7e67f"
   },
   "qaRangeHeader_": {
    "file": "90_qa.js",
@@ -14582,6 +14992,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "e8428f87a91dc3d9"
+  },
+  "qaRecordingLabel_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "3f0b7ccfc271d0d4"
   },
   "qaReviewRetentionDays_": {
    "file": "90_qa.js",
@@ -14656,7 +15071,7 @@
   "qaSetRecordingAgent": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f555d0c935fe1ed9"
+   "sha": "0decc8d9d15cebcb"
   },
   "qaSetRecordingDuration": {
    "file": "90_qa.js",
@@ -14673,6 +15088,11 @@
    "kind": "function",
    "sha": "58a25e62abeaace3"
   },
+  "qaSetRecordingsAgent": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "c8ef15493ac7cd1c"
+  },
   "qaStatsAggregate_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14688,6 +15108,11 @@
    "kind": "function",
    "sha": "0574551843c49416"
   },
+  "qaSuggestAgent_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a3463e42afafa5bd"
+  },
   "qaSyncRecordings": {
    "file": "90_qa.js",
    "kind": "function",
@@ -14702,6 +15127,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "32c51bb108ef696a"
+  },
+  "qaTakeNext": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "481ffe4e6890df3e"
   },
   "qaUploadAudioKind_": {
    "file": "90_qa.js",
@@ -14721,7 +15151,7 @@
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "97721b0f2582623c"
+   "sha": "8c0f86315aea00e3"
   },
   "qaUploadDeleteMsg_": {
    "file": "90_qa.js",
@@ -14741,7 +15171,7 @@
   "qaUploadFinish": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "021286aab58256dd"
+   "sha": "fed3e57d0d846995"
   },
   "qaUploadFold_": {
    "file": "90_qa.js",
@@ -14761,12 +15191,12 @@
   "qaUploadNameParse_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "76308a860ece5deb"
+   "sha": "5169c617cde47448"
   },
   "qaUploadPart": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "82b2db2eeae56ba3"
+   "sha": "9ea3367850be5ba2"
   },
   "qaUploadPartsOf_": {
    "file": "90_qa.js",
@@ -14781,7 +15211,7 @@
   "qaUploadResolveAgent_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "ee1494b57eaca4cb"
+   "sha": "5f89719fe0142269"
   },
   "qaUploadStorePart_": {
    "file": "90_qa.js",
@@ -14943,6 +15373,11 @@
    "kind": "function",
    "sha": "f0ed57dc339737f6"
   },
+  "removeExpiredQaAudio": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "80aec1a9384ba5fa"
+  },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -15031,12 +15466,12 @@
   "resolveSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "ca068b80905f276c"
+   "sha": "1378190385903be8"
   },
   "resolveSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "2bb18416c41be3c8"
+   "sha": "8a4396df337959b0"
   },
   "resumeShiftForEmployee_": {
    "file": "20_timeclock.js",
@@ -15106,7 +15541,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "72c981c28e6bbbf9"
+   "sha": "022717238828a6e8"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -15386,32 +15821,32 @@
   "sendCallNotesEodDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "3c98dbe79ec36bc4"
+   "sha": "c23ab5b3bc4041c8"
   },
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "02bde30b52db04dd"
+   "sha": "8c664a01399443a6"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "93314268bc5a2436"
+   "sha": "a8b89c99af024b14"
   },
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "f922d58f29e9540e"
+   "sha": "e4f1a2e10f68e085"
   },
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "25555365f4f5c06a"
+   "sha": "024f258127762108"
   },
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "77a28857eacb745b"
+   "sha": "4acbd8ff1f176554"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -15431,7 +15866,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "358153ea2d20b8ee"
+   "sha": "1735c25cde67e472"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -15456,12 +15891,12 @@
   "sendSpanishEscalationDigest": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "c103903c6819c130"
+   "sha": "9746f17c93b7bc89"
   },
   "sendTrainingOverdueDigest": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "4146982c200ddf89"
+   "sha": "790cec23e2d23319"
   },
   "sendTrainingOverdueEmail_": {
    "file": "80_training.js",
@@ -15591,17 +16026,17 @@
   "spanishAssignEmail_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "155aefd5ee43e4d4"
+   "sha": "28abdb0ac82b057f"
   },
   "spanishAssignNotices_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "921e7925e5730b59"
+   "sha": "4c81cec12121e226"
   },
   "spanishAutoAssignCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "3d24efe9d1471df3"
+   "sha": "6ff58250a0696f2a"
   },
   "spanishAutoAssignPick_": {
    "file": "51_spanish.js",
@@ -15638,6 +16073,11 @@
    "kind": "function",
    "sha": "1941b144ee0a9ff0"
   },
+  "spanishDetailFromPending_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2cd901fbe96dcad8"
+  },
   "spanishEpisodes_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -15657,6 +16097,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "37329c00643864ce"
+  },
+  "spanishIsAppNotice_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "61adf44f811469fa"
   },
   "spanishIsAppReply_": {
    "file": "51_spanish.js",
@@ -15693,6 +16138,11 @@
    "kind": "function",
    "sha": "4aecb446c7b5938e"
   },
+  "spanishMimeWord_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "80ae5a047bab65bc"
+  },
   "spanishMsgAutomatic_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -15708,10 +16158,15 @@
    "kind": "function",
    "sha": "2bb463c7796738e1"
   },
+  "spanishNotifyAll_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "1530671a64a38842"
+  },
   "spanishNotifyAssignees_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "cdb41f24642e90e7"
+   "sha": "9fb493a60837a7fb"
   },
   "spanishOpenLoad_": {
    "file": "51_spanish.js",
@@ -15758,6 +16213,16 @@
    "kind": "function",
    "sha": "4ca96868325cfd27"
   },
+  "spanishRequestDetail_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "886c73f16dd2344f"
+  },
+  "spanishResolveActor_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "110dc537324ac041"
+  },
   "spanishResolveCovered_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -15778,6 +16243,16 @@
    "kind": "function",
    "sha": "2e71caa76ce4c588"
   },
+  "spanishResolvedTimesFor_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2f9fef66fb9a7bcd"
+  },
+  "spanishResolverCount_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2b0fac25cde3a79c"
+  },
   "spanishRolesCtx_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -15788,6 +16263,11 @@
    "kind": "function",
    "sha": "ae3e280a53d07a16"
   },
+  "spanishRosterNames_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "42e99227b42054a7"
+  },
   "spanishSearchQuery_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -15797,6 +16277,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "ebcece1a4cd7c08d"
+  },
+  "spanishSendAssignOnThread_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "3f0021019a433427"
   },
   "spanishSendResolveReply_": {
    "file": "51_spanish.js",
@@ -15831,7 +16316,7 @@
   "spanishThreadBodyMessage_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "5103b64a9deb6f33"
+   "sha": "c849f577d142058d"
   },
   "spanishThreadFloorMs_": {
    "file": "51_spanish.js",
@@ -15851,12 +16336,22 @@
   "spanishThreadLatestMs_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "8cdcf43dc889ce9f"
+   "sha": "c2931275305d3530"
+  },
+  "spanishThreadNoticeParts_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "ea3bc6fb31a1e6e5"
+  },
+  "spanishThreadNoticeRaw_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "b563c4f5c8e87d96"
   },
   "spanishThreadRoles_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "d23e2ba68d3715dd"
+   "sha": "6c4d67099a970cec"
   },
   "spanishThreadWalks_": {
    "file": "51_spanish.js",
@@ -15941,7 +16436,7 @@
   "stampDigestLastRun_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "62f9d2066e856065"
+   "sha": "917684299d01692a"
   },
   "stampOpenPunchCheck_": {
    "file": "20_timeclock.js",

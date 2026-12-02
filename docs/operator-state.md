@@ -301,7 +301,30 @@ entry says which it is.
   the recording's detail. **Privacy:** call recordings are PHI. They sit in
   that one account's mailbox; the file's own name (it holds the caller's
   phone number) is kept in the QA spreadsheet only, never in a message's
-  subject or in the audit log. **Not built yet:** nothing removes the audio —
+  subject or in the audit log. **Since part 2 (QA-R2, 2026-12-01) the audio is
+  removed on a schedule** by a nightly job that rides the existing 2 am purge
+  trigger — nothing to install: 30 days after a review is marked done, 90
+  days after a recording was added when no review was finished, and two days
+  for the pieces of an upload that was never finished. Change the windows
+  with Script Properties **`QA_AUDIO_KEEP_REVIEWED_DAYS`** and
+  **`QA_AUDIO_KEEP_UNREVIEWED_DAYS`** (whole days; `0` keeps the audio for
+  ever; unset uses 30 and 90). The review is never removed: the
+  `QaRecordings` row gains a trailing **`AudioRemovedMs`** column (the header
+  appears on its own), a recording nobody finished becomes "skipped" with the
+  reason "Audio removed — not reviewed in time", and Admin → System →
+  Automation Health lists the job as "QA stored-audio clean-up" (audit action
+  `QaAudioCleanup`, counts only). A night it could not remove everything it
+  says so on the health dot and takes it up the next night. **The triggers
+  must have been installed by the same account that deploys the web app:**
+  the audio is in the deployer's mailbox, and the job can only remove what is
+  in the mailbox of the account it runs as. If they differ, the job removes
+  nothing, the health dot says "not in the mailbox this job runs as" with
+  both addresses, and the fix is to run `installAutomationTriggers` signed in
+  as the deploying account. (The `QaUploadParts` tab gains a trailing
+  `Mailbox` column for this, on its own.) **The agent
+  suggestion** reads the call report's `DQE Historical Data` tab (who took
+  calls on the call's day); when that tab cannot be read the panel says so and
+  suggests nobody. **Before part 2 the note here read:** nothing removes the audio —
   recordings stay in the mailbox until the second part (QA-R2) adds the
   clean-up; remove one by hand only by deleting its messages AND its
   `QaUploadParts` rows, or it will show as unreadable.
@@ -1241,6 +1264,43 @@ entry says which it is.
   system does not recognise ("America/Chicgo") instead of storing it — an
   unknown id was silently read as GMT. Fix the spelling; a UTC/GMT offset
   (GMT+5) is still accepted on its shape.
+<a id="operator-routine-mail-on-workdays-26post-r1"></a>
+- **Routine mail goes out on workdays; the `indiaClockReminders` toggle
+  (26post R1, operator 2026-12-01).** Nothing to set, and no trigger to
+  re-install — the triggers still fire every day; each job now decides.
+  - **Which mail:** the missed clock-out alert (to the rep and the managers'
+    summary), the payroll export check, the daily brief, the urgent and
+    weekly call-note digests, the end-of-day reminder, the training-overdue,
+    department-request and Spanish-escalation digests, and the coaching
+    recap. **Not** the admin failure alert (09:00, still every day), the
+    pay-week reminder, or mail an event causes (a Spanish assignment, a reply
+    on a department request's thread).
+  - **Which days:** Monday to Friday, less the days on the CDR Report's
+    `Company Holidays` tab — the calendar the rest of the app already reads.
+    A day is judged in the managers' timezone (`MANAGER_TIMEZONE`); the
+    end-of-day reminder in each rep's own. If the tab cannot be read the rule
+    is weekends only — it errs toward sending.
+  - **Nothing is lost by a skipped day.** Monday's missed clock-out alert
+    names Friday's, Saturday's and Sunday's; a payroll export that fell due
+    on a Saturday or a holiday is sent on the next workday; the urgent digest
+    and the brief cover the days since the last one; a weekly digest after a
+    holiday Friday covers two weeks.
+  - **On Admin → System a skipped run reads as a run** (its heartbeat is
+    stamped), so a weekend does not make a digest look stale. The Apps
+    Script execution log says `not sent today (…) — weekend` or
+    `— company holiday`.
+  - **The toggle:** Manage → Admin → Config → Feature toggles → **Clock
+    reminders for the India team**, OFF by default. While it is off, everyone
+    whose roster `PayCycle` (Employees column E) is not `biweekly` gets no
+    in-app clock-in / clock-out reminder and no missed clock-out email, and
+    is left out of the managers' missed-punch list. Turn it on when the India
+    team starts punching in Team Tools. A rep sees the change on their next
+    page load. Break reminders and the pay-week reminder are not affected.
+  - **`AUTOMATION_DIGEST_LAST_RUNS` gains one key**, `coachingRecapThrough` —
+    where the coaching recap's window last ended, kept apart from its
+    heartbeat so a skipped Friday does not shorten the next recap.
+    Auto-managed.
+
 <a id="operator-daily-automation-triggers"></a>
 - **Daily automation triggers** must be installed by a manager
   account via `installAutomationTriggers()` from the editor. **The
@@ -2961,6 +3021,35 @@ entry says which it is.
   only to members clocked in and not on lunch, read from today's Timesheet in
   each member's own timezone — a member who works without clocking in gets
   none, and with nobody clocked in nothing is assigned.
+<a id="operator-spanish-inbox-r2-26post"></a>
+- **The Spanish Inbox after 26post R2 (operator 2026-12-01) — the resolve
+  tab's `EnteredBy` column; assignment mail with the request; bulk assign.**
+  **Nothing to set.**
+  - The `SpanishManualResolved` tab (ADP spreadsheet) gains a trailing
+    **EnteredBy** column on its next write: the manager who marked a request
+    resolved FOR the member in ResolvedBy; blank when they did it themselves.
+    Still PHI-free (addresses and times only).
+  - Assignment emails now describe each request (from, when, subject, the
+    start of the text, the Gmail link) — only to an address inside
+    `CONFIG.ORG_EMAIL_DOMAINS`; a member configured with an outside address
+    is sent the count. If `MAIL_BCC_ALL` is set, its copy now carries the
+    request details too.
+  - The stats' cache key moved to `spanish_inbox_v6`; the first load after
+    the deploy reads Gmail once.
+  - **R2b — the `spanishAssignOnThread` toggle** (Manage → Admin → Config →
+    Feature toggles → *Spanish assignment note on the request's thread*, OFF by
+    default). On: a person handed ONE request is told by a note on its own
+    email conversation, to them only, from the mailbox the app runs as; the
+    note's Reply-To is the requester and the Spanish inbox. A person handed
+    several in one go — a bulk assign, an auto-assign run — gets one email that
+    lists them (FO-26-42), and anything that cannot take a note is told in that
+    email too. Needs the Gmail API under Services (QA-R1 already asked for it).
+    The scheduled auto-assign runs as the trigger's installer, which is the
+    deploying account (confirmed 2026-12-02, FO-26-40).
+  - **Try it once on a test request first:** assign it to yourself as another
+    member, check the note sits in the request's conversation in that member's
+    mailbox, Reply all from it, and confirm the request leaves Pending.
+
 <a id="operator-pt1a-payor-source-import"></a>
 - **The payor upload takes the source export, and the standing note (PT1a,
   operator 2026-11-09) — `INS_PAYOR_NOTE`.** **Nothing to set up.** To refresh

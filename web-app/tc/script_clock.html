@@ -1637,6 +1637,12 @@ function clkDashSpanishCard_(res, pendingRes) {
   // list over the tab's (SPANISH_PENDING_WINDOW_DAYS, F14) and the stats over
   // the week — so each figure names its own, from its own payload (no literal).
   var winOf = function (o) { var d = o && Number(o.days); return d > 0 ? ' · ' + d + 'd' : ''; };
+  // 26post R2 (operator 2026-12-01): the caller's share of the week's resolved
+  // requests against an even split — the Spanish tab's share-chart rule, from
+  // the stats' per-member counts (spanishMyShare_, typeof-guarded across
+  // partials). Facts only; nothing when there is no share to show.
+  var shareText = (typeof spanishMyShare_ === 'function' && typeof spanishMyShareText_ === 'function') ? spanishMyShareText_(spanishMyShare_(res)) : '';
+  var shareLine = shareText ? '<div class="dash-sp-share">' + esc(shareText) + '</div>' : '';
   // With pending requests, preview them (requester · age · snippet) + median
   // reply, paged by ‹ N/total ›. With none, fall back to the count tiles.
   if (pend && pend.length) {
@@ -1675,7 +1681,7 @@ function clkDashSpanishCard_(res, pendingRes) {
         '<div class="dash-sp-from">' + esc(r.requester || 'Unknown') + ' <span class="dash-sp-age">· ' + esc(age) + ' ago</span>' + claimPill +
           ((typeof spanishEscalatedPillHtml_ === 'function') ? spanishEscalatedPillHtml_(r) : '') + '</div>' +   // E4 (G5)
         '<div class="dash-sp-snip">' + esc(snip) + '</div>' +
-      '</div>' + openLink;
+      '</div>' + shareLine + openLink;
   }
   return '<div class="dash-kpis">' +
     clkDashKpi_('Pending' + winOf(res), res.pending != null ? res.pending : '—', { big: true }) +
@@ -1684,7 +1690,7 @@ function clkDashSpanishCard_(res, pendingRes) {
       var m = (res.medianBusinessMinutes != null) ? res.medianBusinessMinutes : res.medianMinutes;
       return m != null ? m + 'm' : '—';
     })()) +
-  '</div>' + openLink;
+  '</div>' + shareLine + openLink;
 }
 /** Page the Spanish pending-request preview (wraps); re-renders the extras. */
 function clkSpNav_(delta) {
