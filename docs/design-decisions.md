@@ -7989,6 +7989,9 @@ pick them up without re-deriving the context.
 
   Not done here: the handbook app's reminder emails are a separate project
   with their own trigger and are not gated (FO-26-31).
+  The operator confirmed afterwards (2026-12-02, FO-26-33) that break
+  reminders stay for the India team, and that the manager surfaces — the
+  open-punch scan, the pay-period close card, Team Punches — need no change.
 
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
