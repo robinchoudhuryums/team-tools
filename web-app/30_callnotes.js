@@ -1565,6 +1565,53 @@ function managerGetCallNotes(repEmpId, date, filter) {
              archivedBefore: cnArchivedBeforeNow_(dateStr, empTz) };   // C12
   } catch (err) { return { error: err.message }; }
 }
+/** 26post R3 (operator 2026-12-01) — Team Notes' "All" view, its default:
+ *  every enrolled rep's notes for ONE day (each rep's own DateLocal, as the
+ *  Per-Rep view reads it), newest first, each carrying its rep. The roster is
+ *  walked through the one inclusion predicate (g03) and the same bounded
+ *  per-rep date slice as managerGetCallNotes; a rep Sheet that will not open is
+ *  NAMED, never dropped (INV-187), and a day past CN_MGR_ALL_CAP is said with
+ *  its full total (g152). Read-only — no lock. */
+function managerGetTeamCallNotes(date) {
+  try {
+    const callerEmp = getEmployeeInfo_();
+    if (!callerEmp || !callerEmp.isManager) return { error: 'Manager access required.' };
+    const tz = callerEmp.timezone || CONFIG.TIMEZONE;
+    const dateStr = date || Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr))
+      return { error: 'Invalid date format (expected yyyy-MM-dd).' };
+    const roster = getEmployeeRosterRows_();
+    const notes = [];
+    const skippedReps = [];
+    let reps = 0;
+    for (let r = 1; r < roster.length; r++) {
+      if (!empRosterEmail_(roster[r])) continue;   // F3: one predicate
+      const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
+      if (!sheetId) continue;
+      const repId = String(roster[r][EMP.ID]).trim();
+      const repName = String(roster[r][EMP.NAME]).trim();
+      reps++;
+      try {
+        const sheet = getCallNotesSheet_({ id: repId, name: repName, callNotesSheetId: sheetId });
+        const located = readCallNoteRowsInRange_(sheet, dateStr, dateStr);
+        for (let i = 0; i < located.length; i++) {
+          if (cnDateLocalString_(located[i].row[CN.DATE_LOCAL]) !== dateStr) continue;
+          const note = callNoteRowToObject_(located[i]);
+          note.repId = repId; note.repName = repName;
+          notes.push(note);
+        }
+      } catch (e) {
+        console.warn('managerGetTeamCallNotes skipped rep ' + repId + ': ' + e.message);
+        skippedReps.push(repName || repId);
+      }
+    }
+    notes.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    const total = notes.length;
+    if (notes.length > CN_MGR_ALL_CAP) notes.length = CN_MGR_ALL_CAP;
+    return { date: dateStr, notes, total: total, truncated: total > notes.length, reps: reps, skippedReps,
+             archivedBefore: cnArchivedBeforeNow_(dateStr, tz) };   // C12
+  } catch (err) { return { error: err.message }; }
+}
 /** Manager search across all enrolled reps' call-notes Sheets. */
 /** S2: reads a per-rep call-notes sheet's data rows (full CN_HEADERS width)
  *  as located {row, rowIndex} objects, bounded to [start, end] inclusive when

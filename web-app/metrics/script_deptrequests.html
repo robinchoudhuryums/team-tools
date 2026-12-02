@@ -95,7 +95,13 @@ var DR_DEPT_FILTER = [];
 // default is now EACH LIST'S OWN order (DR_LIST_SORT), named on every list's
 // heading; choosing a sort still applies it to every list, and says so.
 var DR_SORT = 'auto';
-var DR_RANGE = { preset: 'all', from: '', to: '', customOpen: false };
+// 26post R3 (operator 2026-12-01): the lists open on the last 30 days — a
+// request leaves the default view 30 days after it was SENT, resolved or not.
+// Hidden, never deleted: "All loaded" brings it back, and the page says how
+// many the range is hiding (drHiddenByRangeHtml_), so an empty list never
+// reads as "nothing older" (g53).
+var DR_RANGE_DEFAULT = '30';
+var DR_RANGE = { preset: DR_RANGE_DEFAULT, from: '', to: '', customOpen: false };
 var DR_SORTS = [
   { key: 'auto',    label: 'Each list\'s default' },
   { key: 'newest',  label: 'Newest first' },
@@ -160,6 +166,36 @@ function drListView_(list, listKey) {
     .slice().sort(drSortCmp_(drSortFor_(listKey)));
 }
 function drRangeActive_() { return DR_RANGE.preset !== 'all'; }
+/** PURE (26post R3) — the loaded requests the date range alone keeps out of
+ *  view: every list's rows, each request once, that the department chips would
+ *  show but the range does not. { total, open }. */
+function drHiddenByRange_(data, range, nowMs) {
+  const seen = {}, out = { total: 0, open: 0 };
+  ['mine', 'incoming', 'allOpen', 'recentResolved'].forEach(function (k) {
+    ((data && data[k]) || []).forEach(function (r) {
+      const id = String((r && r.requestId) || '');
+      if (!r || (id && seen[id])) return;
+      if (id) seen[id] = 1;
+      if (!drDeptMatch_(r) || drInRange_(r.createdMs, range, nowMs)) return;
+      out.total++;
+      if (r.status !== 'resolved') out.open++;
+    });
+  });
+  return out;
+}
+/** 26post R3 — the line that says what the date range is hiding, with the way
+ *  back. Nothing while the range hides nothing. */
+function drHiddenByRangeHtml_(data) {
+  if (!drRangeActive_()) return '';
+  const h = drHiddenByRange_(data, DR_RANGE, Date.now());
+  if (!h.total) return '';
+  const what = DR_RANGE.preset === 'custom' ? 'outside the dates chosen'
+    : 'sent more than ' + esc(String(DR_RANGE.preset)) + ' days ago';
+  return '<div class="dr-note dr-range-hidden" role="status">' + icon('clock', 13) + '<span>' +
+    h.total + ' request' + (h.total === 1 ? '' : 's') + ' ' + what + ' ' + (h.total === 1 ? 'is' : 'are') + ' hidden' +
+    (h.open ? ' (' + h.open + ' still open)' : '') + ' — not deleted. ' +
+    '<button type="button" class="dr-range-showall" onclick="drSetRange_(\'all\')">Show all loaded</button></span></div>';
+}
 function drRerender_() {
   var area = getDeptRequestsArea_();
   if (area && DR_LAST_DATA) {
@@ -206,7 +242,8 @@ function drControlsHtml_() {
         '<div class="field"><label for="dr-range-to">To</label><input type="date" id="dr-range-to" value="' + esc(DR_RANGE.to) + '"></div>' +
         '<button type="button" class="refresh-btn" onclick="drApplyRangeCustom_()">Apply</button>')
     : '';
-  return '<div class="dr-controls">' + sortSel + '<span class="dr-controls-label">Sent</span>' + range + '</div>' + row;
+  return '<div class="dr-controls">' + sortSel + '<span class="dr-controls-label">Sent</span>' + range + '</div>' + row +
+    drHiddenByRangeHtml_(DR_LAST_DATA);   // 26post R3
 }
 /** PURE — the oldest created time among the loaded rows (null if none dated):
  *  how far back a truncated window reaches. */
@@ -1621,6 +1658,11 @@ function drFmtMin_(min) {
      pop-out (data-compact is the POP-OUT, not a breakpoint — g50). */
   .dr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
   .dr-controls .mt-range { margin: 0; }
+  /* 26post R3 — what the date range (30 days by default) is hiding, and the way back. */
+  .dr-range-hidden { margin: 0 0 12px; }
+  .dr-range-showall { font: inherit; font-weight: 600; color: var(--accent-ink); background: none; border: 0; padding: 0;
+    text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .dr-range-showall:hover, .dr-range-showall:focus-visible { color: var(--ink); }
   .dr-controls-label { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .dr-sort { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px;
     letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }

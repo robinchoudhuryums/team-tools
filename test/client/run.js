@@ -39667,11 +39667,95 @@ test('E3 (cycle 25): the client — the export\'s answer is a link (never window
   assert.strictEqual(sb.kbHbStripHtml_([]), '', 'nothing to offer hides the strip');
   // Wiring: the host sits under the Issue field; Clear Note refreshes it; the search sends only published sections and is guarded by its sequence.
   const cn = fs.readFileSync(path.join(E3_ROOT, 'web-app', 'cn', 'script_callnotes.html'), 'utf8');
-  assert.ok(/id="cn-fld-issue"[\s\S]{0,400}?<div class="cn-hb-suggest" id="cn-hb-suggest"[^>]*hidden><\/div>\s*<\/div>/.test(cn), 'the host sits in the Issue row, hidden');
+  // 26post R3: the host is IN the Issue label (a collapsed toggle adds no height), hidden.
+  assert.ok(/<div class="lbl">Issue\$\{cnVoiceMicMarkup_\('cn-fld-issue'\)\}<span class="cn-hb-suggest" id="cn-hb-suggest" hidden><\/span><\/div>\s*<div class="ce ce-tall empty" contenteditable="true" id="cn-fld-issue"/.test(cn), 'the host sits in the Issue row\'s label, hidden');
   assert.ok(/kbHbStripRefresh_\(\)/.test(stripJsComments_(extractFunction('cn/script_callnotes.html', 'cnClearActiveForm_'))), 'Clear Note refreshes the strip');
   const rf = stripJsComments_(extractFunction('kb/script_kb.html', 'kbHbStripRefresh_'));
   assert.ok(/\.searchReference\(text\.substring\(0, 250\), \{ publishedOnly: true \}\)/.test(rf) && /if \(seq !== KB_HB_STRIP\.seq\) return;/.test(rf), 'published only; a stale answer is dropped');
   assert.ok(!/errorStateHtml_|logClientError|beacon/i.test(rf), 'a failure never beacons the patient\'s words (g146)');
+});
+
+// ── 26post R3 (operator 2026-12-01): Team Notes' All view, the collapsed
+// handbook strip, and Dept Requests opening on the last 30 days ──
+test('R3: managerGetTeamCallNotes — every included, enrolled rep\'s notes for ONE day, each carrying its rep, newest first; an unreadable rep Sheet is named; a day past the cap says so with its total; a non-manager and a bad date are refused (driven)', () => {
+  const read = [];
+  const sheets = {
+    A: [['2026-12-01', 'a1', '2026-12-01T09:00:00'], ['2026-12-02', 'a2', '2026-12-02T10:00:00'], ['2026-12-02', 'a3', '2026-12-02T08:00:00']],
+    B: [['2026-12-02', 'a2', '2026-12-02T11:00:00']],   // the same note id as A's — one rep's id
+    C: [['2026-12-02', 'c1', '2026-12-02T12:00:00']],
+  };
+  const mk = (opts) => {
+    const ctx = { String, Object, Array, JSON, Math, console: { warn() {} },
+      CONFIG: { TIMEZONE: 'Asia/Kolkata' }, EMP: { ID: 0, NAME: 1 }, CN: { DATE_LOCAL: 0 },
+      CN_MGR_ALL_CAP: opts.cap || 400,
+      Utilities: { formatDate: () => '2026-12-02' },
+      getEmployeeInfo_: () => opts.caller,
+      getEmployeeRosterRows_: () => [['h'], ['E-A', 'Ana <b>Ruiz</b>', 'a@x', 'A'], ['E-B', 'Ben', 'b@x', 'B'], ['E-C', 'Cy', 'c@x', 'C'],
+        ['E-D', 'Dee', 'd@x', ''], ['E-X', 'Gone', '', 'A'], ['E-Z', 'Zed', 'z@x', 'Z']],
+      empRosterEmail_: (r) => r[2], cnEnrolledSheetId_: (r) => r[3],
+      getCallNotesSheet_: (emp) => { if (!sheets[emp.callNotesSheetId]) throw new Error('Requested entity was not found.'); return emp.callNotesSheetId; },
+      readCallNoteRowsInRange_: (sheet, s, e) => { read.push([sheet, s, e]); return sheets[sheet].filter((r) => r[0] >= s && r[0] <= e).map((r) => ({ row: r })); },
+      cnDateLocalString_: (v) => String(v),
+      callNoteRowToObject_: (loc) => ({ noteId: loc.row[1], timestamp: loc.row[2], dateLocal: loc.row[0] }),
+      cnArchivedBeforeNow_: () => '' };
+    vm.createContext(ctx);
+    vm.runInContext(extractRawFunction('Code.js', 'managerGetTeamCallNotes'), ctx);
+    return ctx;
+  };
+  const mgr = { isManager: true, timezone: 'America/Chicago' };
+  let r = JSON.parse(JSON.stringify(mk({ caller: mgr }).managerGetTeamCallNotes('2026-12-02')));
+  assert.deepStrictEqual(r.notes.map((n) => n.repId + ':' + n.noteId), ['E-C:c1', 'E-B:a2', 'E-A:a2', 'E-A:a3'], 'newest first across reps; only the day asked for');
+  assert.strictEqual(r.notes[2].repName, 'Ana <b>Ruiz</b>', 'each note carries its rep (escaped by the client)');
+  assert.deepStrictEqual(r.skippedReps, ['Zed'], 'an unreadable Sheet is named, never dropped');
+  assert.strictEqual(r.reps, 4, 'enrolled, included reps only — no Sheet id, or no email (offboarded), is not walked');
+  assert.ok(!read.some((x) => x[0] === 'A' && read.filter((y) => y[0] === 'A').length > 1), 'the offboarded row sharing a Sheet is not read twice');
+  assert.ok(read.every((x) => x[1] === '2026-12-02' && x[2] === '2026-12-02'), 'each rep is read through the bounded one-day slice');
+  assert.deepStrictEqual([r.total, r.truncated], [4, false]);
+  r = JSON.parse(JSON.stringify(mk({ caller: mgr, cap: 2 }).managerGetTeamCallNotes('2026-12-02')));
+  assert.deepStrictEqual([r.notes.length, r.total, r.truncated], [2, 4, true], 'past the cap: the newest, with the full total and `truncated`');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(mk({ caller: { isManager: false } }).managerGetTeamCallNotes('2026-12-02'))), { error: 'Manager access required.' });
+  assert.ok(/Invalid date/.test(mk({ caller: mgr }).managerGetTeamCallNotes('12/02/2026').error), 'a malformed date is refused');
+  assert.strictEqual(mk({ caller: mgr }).managerGetTeamCallNotes('').date, '2026-12-02', 'no date: today in the caller\'s zone');
+  assert.ok(/^const CN_MGR_ALL_CAP = \d+;/m.test(serverSource()), 'the cap is one named constant');
+});
+
+test('R3: the client — Team Notes lands on All (its first tab), a card names its own rep and carries its rep id to every action; the collapsed strip is a toggle with a list closed by default; the Dept Requests range defaults to 30 days and names what it hides (driven)', () => {
+  const cn = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8'));
+  const view = stripJsComments_(extractFunction('cn/script_callnotes.html', 'cnRenderManageView'));
+  assert.ok(/<div class="toolbar-tabs" role="group" aria-label="Manager queue"[^>]*>\s*<button class="toolbar-tab active" aria-current="page" data-mqueue="all" onclick="cnMgrLoadAllView_\(\)">All<\/button>/.test(view), 'All is the first tab, and the active one');
+  assert.ok(/\} else \{\s*cnMgrLoadAllView_\(\);\s*\}/.test(view) && !/cnMgrLoadQueue_\('training'\);\s*\}/.test(view), 'the landing loads All (an audit drill still opens Per-Rep)');
+  const card = stripJsComments_(extractFunction('cn/script_callnotes.html', 'cnMgrRenderReadonlyCard_'));
+  assert.ok(/const repId = note\.repId \|\| \(CN_STATE\.mgrRepView && CN_STATE\.mgrRepView\.repId\) \|\| '';/.test(card), 'a note\'s own rep first');
+  assert.ok(/const mgrRepIdForForm = repId;/.test(card) && !/mgrRepIdForForm = \(CN_STATE/.test(card), 'the form viewer uses it too');
+  assert.ok(/\$\{esc\(note\.repName\)\}/.test(card) && /data-rep-name="\$\{esc\(note\.repName\)\}"/.test(card), 'the rep line and the card\'s data-rep-name are escaped');
+  // The strip.
+  ['kbHbStripHtml_'].forEach((f) => loadFunction(sb, 'kb/script_kb.html', f));
+  const html = sb.kbHbStripHtml_([{ id: 'man-1', title: 'A', anchor: '' }, { id: 'man-2', title: 'B', anchor: '' }]);
+  assert.ok(/^<button type="button" class="cn-hb-toggle" aria-expanded="false" aria-controls="cn-hb-pop"/.test(html), 'first a toggle, closed');
+  assert.ok(/<span class="cn-hb-count">2<\/span><\/button>/.test(html) && /aria-label="2 handbook sections may help — show"/.test(html), 'it carries the count and says what it opens');
+  assert.ok(/<div class="cn-hb-pop" id="cn-hb-pop" role="group" aria-label="Handbook sections that may help" hidden>/.test(html), 'the list is hidden until asked for');
+  assert.ok(/1 handbook section may help/.test(sb.kbHbStripHtml_([{ id: 'man-1', title: 'A', anchor: '' }])), 'one is said in the singular');
+  const css = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(/\.cn-hb-row \{ position: relative; \}/.test(css) && /\.cn-hb-pop \{ position: absolute;/.test(css), 'the list lies OVER the form, anchored to the row — it never stretches the card');
+  assert.ok(!/\.cn-hb-suggest \{[^}]*grid-column/.test(css), 'the host is no longer a grid row of its own');
+  // Dept Requests.
+  const dr = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_deptrequests.html'), 'utf8');
+  assert.ok(/var DR_RANGE_DEFAULT = '30';\s*var DR_RANGE = \{ preset: DR_RANGE_DEFAULT,/.test(dr), 'the lists open on the last 30 days');
+  assert.ok(/\{ key: '30', label: '30 days' \}/.test(dr), 'a preset the controls already offer');
+  const s2 = buildSandbox([]);
+  vm.runInContext('var DR_DEPT_FILTER = [];', s2);
+  ['drInRange_', 'drDeptMatch_', 'drDeptsOf_', 'drHiddenByRange_'].forEach((f) => loadFunction(s2, 'metrics/script_deptrequests.html', f));
+  const now = Date.UTC(2026, 11, 2), day = 86400000;
+  const it = (id, ago, extra) => Object.assign({ requestId: id, toDept: 'Billing', status: 'open', createdMs: ago == null ? null : now - ago * day }, extra || {});
+  const data = { mine: [it('q1', 2), it('q2', 45), it('q3', 40, { status: 'resolved' }), it('q4', null)],
+    incoming: [it('q2', 45)], allOpen: [it('q5', 31, { toDept: 'Shipping' })], recentResolved: [it('q3', 40, { status: 'resolved' })] };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s2.drHiddenByRange_(data, { preset: '30' }, now))), { total: 3, open: 2 },
+    'each request once across the lists; an undated legacy row is never counted hidden; resolved ones are hidden too');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s2.drHiddenByRange_(data, { preset: 'all' }, now))), { total: 0, open: 0 }, 'All loaded hides nothing');
+  vm.runInContext("DR_DEPT_FILTER = ['Billing'];", s2);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s2.drHiddenByRange_(data, { preset: '30' }, now))), { total: 2, open: 1 }, 'a request the department chips already leave out is not counted as hidden by the dates');
+  const hid = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drHiddenByRangeHtml_'));
+  assert.ok(/if \(!drRangeActive_\(\)\) return '';/.test(hid) && /if \(!h\.total\) return '';/.test(hid) && /— not deleted\. /.test(hid) && /drSetRange_\(\\'all\\'\)/.test(hid), 'said only when something is hidden, with the way back');
 });
 
 test('E3 (cycle 25): manual/feedback_report.py — the worklist\'s self-test passes, CI runs it, and the README names it (a missing python3 is a failure, not a skip — F66)', () => {

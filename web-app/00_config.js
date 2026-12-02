@@ -675,6 +675,9 @@ const CN_FLAG_TYPES = ['action','training','review'];
 /** Cycle 25 F30: the most matches a manager's cross-rep search ships, newest
  *  first; past it the response says `truncated` with the full `total`. */
 const CN_MGR_SEARCH_CAP = 500;
+/** 26post R3: the most notes Team Notes' "All" view ships for one day, newest
+ *  first; past it the response says `truncated` with the full `total` (g152). */
+const CN_MGR_ALL_CAP = 400;
 // Round 2 · 8e — extended flag set for the multi-select toolbar. 'urgent'
 // is new; pin lives separately in subformData.pinned (subject to its own
 // 3-cap, INV-50). Order matters — it drives deriveFlagType_'s priority.

@@ -6946,6 +6946,7 @@ function test_managerGates_rejectNonManager() {
   const D = _TEST_CDR_DATE; // a valid yyyy-MM-dd for the date-validating endpoints
   const cases = [
     ['managerSearchCallNotes',         function () { return managerSearchCallNotes('x', 'all', null, null); }],
+    ['managerGetTeamCallNotes',        function () { return managerGetTeamCallNotes(D); }],   // 26post R3
     ['managerGetTrainingQueue',        function () { return managerGetTrainingQueue(null); }],
     ['managerGetReviewCandidates',     function () { return managerGetReviewCandidates(null); }],
     ['managerGetShiftStats',           function () { return managerGetShiftStats(D); }],

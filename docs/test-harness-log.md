@@ -4822,3 +4822,27 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Not verified:** no note was sent through the real API; whether a member's
   mail program files it in their copy of the conversation is for the
   operator's trial (S217).
+
+## 26post R3 — Team Notes' All view, the collapsed handbook strip, Dept Requests on 30 days
+
+- **Pure ("R3"):** `managerGetTeamCallNotes` driven over a fake roster (an
+  offboarded row sharing a Sheet, no Sheet id, an unreadable Sheet, two reps
+  with one note id, the cap, a non-manager, a bad date, no date); the landing
+  and first tab; the card's rep id and escaped name; the strip's collapsed
+  markup and its CSS; `drHiddenByRange_` (each request once, undated rows
+  kept, the department chips respected) and the default preset.
+- **DOM ("R3 DOM"):** the All landing end to end (a skipped Sheet, a cut day,
+  a comment patch and a delete by rep and note id, the empty day, a late answer
+  for another day or sub-tab, a failure); the strip's toggle, Escape (taken
+  before the Log's clear-the-note rule), a press and focus outside, an
+  identical repaint, opening a section; Dept Requests hiding and showing.
+- **Older pins:** E3's host now sits in the Issue label; F9's gate list
+  (`test_managerGates_rejectNonManager` in `Tests.js`) gains the endpoint; seven
+  Dept Requests DOM drives whose fixtures are dated September open the range to
+  *All loaded* first (what they drive is not the range).
+- **Visual:** `cn-teamnotes-training-light-wide` keeps the old landing on
+  camera; `cn-teamnotes-all-dark-mobile`, `cn-log-handbook-open-*` and
+  `deptreq-range-hidden-light-mobile` are new; `managerGetTeamCallNotes` has a
+  fixture (X1).
+- **Not verified:** nothing ran in a deployed project.
+

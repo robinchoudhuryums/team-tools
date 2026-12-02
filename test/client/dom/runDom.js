@@ -5695,6 +5695,7 @@ test('22post A-7 DOM: a manager\'s Dept Requests page leads with the team-wide c
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: true });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const item = (id, st, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'x', createdMs: ms, byName: 'Me', status: st, elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   h.run.respond('getDeptRequests', () => ({ isManager: true, myDepts: ['Billing'], departments: ['Billing'],
     mine: [item('m-old', 'open', 1000), item('m-new', 'open', 5000)],
@@ -5982,6 +5983,7 @@ test('E4 DOM (cycle 25, ST1): "Replies to check" leads the Dept Requests tab —
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const item = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'Oct 14', createdMs: 1000, byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   const data = { isManager: false, myDepts: ['Billing'], departments: ['Billing'],
     mine: [item('m1', { replyVerdict: 'needs-look', repliedAt: 'Oct 15, 9:00 AM', repliedMs: Date.parse('2026-10-15T09:00:00'), replyReason: 'not-done', replyReasonLabel: 'the reply says it is not done yet, promises work, or refuses' })],
@@ -6445,6 +6447,7 @@ test('Batch D DOM: open requests for one TRX to one department are ONE card — 
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const it = (id, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'J. Rivera · TRX 47790', createdAt: 'd' + id, createdMs: ms,
     byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
@@ -7460,6 +7463,7 @@ test('DR1 DOM: Mark resolved says what became of the reply on the email thread �
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const it = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P ' + id + ' · TRX 5' + id, createdAt: 'd', createdMs: 1000,
     byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2, threadTracked: true }, extra || {});
   const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
@@ -7488,6 +7492,7 @@ test('22post D DOM: a reply-resolved card says so and credits the replier, a nee
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const item = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'Sep 27', createdMs: 1000, byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
   const data = { isManager: false, myDepts: ['Billing'], departments: ['Billing'],
     mine: [item('m1', { status: 'resolved', resolvedVia: 'reply', resolvedBy: 'Dana <b>W</b>', elapsedMin: 185 })],
@@ -10124,6 +10129,127 @@ test('CNUI-04: saving a manager comment re-renders THAT card only — a reply ty
   h.read("CN_STATE.mgrRepView = { repId: 'E7', date: '2026-06-16' }");
   h.window.cnMgrPatchCard_('E9', saved);
   assert.strictEqual(h.run.pending('managerGetCallNotes').length, 1, 'a different rep reloads, as before');
+});
+
+test('R3 DOM: Team Notes lands on All — every rep\'s notes for the day, each naming its rep; a skipped Sheet and a cut day are said; a late answer for another day or sub-tab is dropped; a comment patches the right rep\'s card and keeps its rep; a delete removes only that rep\'s card (driven)', () => {
+  const h = boot(); h.bootShell({ isManager: true });
+  const area = mount_(h, 'view-area');
+  h.read('currentView = "callNotesManage"');
+  h.window.cnRenderManageView(area);
+  const active = h.$$('.toolbar-tab[data-mqueue]').filter((b) => b.classList.contains('active'));
+  assert.deepStrictEqual(active.map((b) => [b.dataset.mqueue, b.getAttribute('aria-current')]), [['all', 'page']], 'All is the landing tab');
+  const calls = h.run.pending('managerGetTeamCallNotes');
+  assert.strictEqual(calls.length, 1, 'one read for the day');
+  const day = h.$('#cn-mgr-all-date').value;
+  assert.deepStrictEqual(calls[0].args, [day], 'for the date the picker shows');
+  const n = (rep, name, id, extra) => Object.assign(noteFixture({ noteId: id, caller: 'C-' + rep }), { repId: rep, repName: name }, extra || {});
+  h.run.flushSuccess({ date: day, notes: [n('E1', 'Ana <b>Ruiz</b>', 'n1'), n('E2', 'Ben', 'n1')], total: 9, truncated: true, reps: 3, skippedReps: ['Cy'], archivedBefore: '' }, 'managerGetTeamCallNotes');
+  const stack = h.$('#cn-mgr-all-stack');
+  assert.ok(/1 rep Sheet\(s\) could not be read \(Cy\)/.test(stack.textContent), 'the unreadable Sheet is named first');
+  assert.ok(/Showing the newest 2 of 9 notes/.test(stack.textContent), 'a cut day says so');
+  const cards = h.$$('#cn-mgr-all-stack .cn-card');
+  assert.deepStrictEqual(cards.map((c) => c.dataset.repId + '/' + c.dataset.noteId), ['E1/n1', 'E2/n1']);
+  assert.strictEqual(cards[0].querySelector('.cn-mgr-card-rep').textContent.trim(), 'Ana <b>Ruiz</b>', 'the rep\'s name, as text');
+  assert.strictEqual(cards[0].querySelector('.cn-mgr-card-rep b'), null);
+  assert.deepStrictEqual(cards.map((c) => c.querySelector('.cn-mgr-del-btn').dataset.repId), ['E1', 'E2'], 'every action carries the card\'s own rep');
+  // A comment on Ben's n1: Ana's card, and what was typed on it, are left alone.
+  const input = (rep) => h.$$('#cn-mgr-all-stack .cn-card').filter((c) => c.dataset.repId === rep)[0].querySelector('.cn-mgr-reply-input');
+  input('E1').value = 'half-typed for Ana';
+  input('E2').value = 'Nice save';
+  h.window.cnMgrSaveComment_(input('E2').parentElement.querySelector('.cn-mgr-reply-save'));
+  const saved = noteFixture({ noteId: 'n1', caller: 'C-E2', subformData: { feedback: [{ role: 'manager', kind: 'comment', message: 'Nice save', at: '2026-12-02 11:00:00' }] } });
+  h.run.flushSuccess({ success: true, note: saved }, 'setCallNoteManagerComment');
+  assert.strictEqual(h.run.pending('managerGetTeamCallNotes').length, 0, 'no reload — the card is patched');
+  const ben = h.$$('#cn-mgr-all-stack .cn-card').filter((c) => c.dataset.repId === 'E2')[0];
+  assert.ok(/Nice save/.test(ben.textContent) && /Ben/.test(ben.querySelector('.cn-mgr-card-rep').textContent), 'Ben\'s card shows the comment and still names Ben');
+  assert.strictEqual(input('E1').value, 'half-typed for Ana', 'Ana\'s card (the same note id) is untouched');
+  h.window.cnMgrRemoveCard_('E1', 'n1');
+  assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.repId), ['E2'], 'only Ana\'s n1 leaves');
+  h.window.cnMgrRemoveCard_('E2', 'n1');
+  assert.strictEqual(h.run.pending('managerGetTeamCallNotes').length, 1, 'the last card gone: the day reloads');
+  h.run.flushSuccess({ date: day, notes: [], total: 0, truncated: false, reps: 3, skippedReps: [], archivedBefore: '2026-06-01' }, 'managerGetTeamCallNotes');
+  assert.ok(/No notes from any rep on/.test(h.$('#cn-mgr-all-stack').textContent) && h.$('#cn-mgr-all-stack .cn-archive-note'), 'an empty day, with the archive caveat');
+  // A late answer for a day the manager moved off is dropped; the current one paints.
+  h.window.cnMgrAllDateChanged_('2026-11-30');
+  h.window.cnMgrAllDateChanged_('2026-11-29');
+  h.run.flushSuccess({ date: '2026-11-30', notes: [n('E1', 'Ana', 'old')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.strictEqual(h.$$('#cn-mgr-all-stack .cn-card').length, 0, 'the answer for the day left behind is dropped');
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E2', 'Ben', 'cur')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.deepStrictEqual(h.$$('#cn-mgr-all-stack .cn-card').map((c) => c.dataset.noteId), ['cur']);
+  assert.ok(/1 note from 1 rep/.test(h.$('#cn-mgr-all-stack').textContent));
+  // ... and for a sub-tab the manager has left (M-8).
+  h.window.cnMgrLoadAllView_();
+  h.window.cnMgrLoadSearchView_();
+  h.run.flushSuccess({ date: '2026-11-29', notes: [n('E2', 'Ben', 'late')], total: 1, truncated: false, reps: 3, skippedReps: [] }, 'managerGetTeamCallNotes');
+  assert.ok(h.$('#cn-mgr-search-q') && !h.$('#cn-mgr-all-stack'), 'the Search tab survives a late All answer');
+  h.window.cnMgrLoadAllView_();
+  h.run.flushFailure(new Error('quota'), 'managerGetTeamCallNotes');
+  assert.ok(/Failed: quota/.test(h.$('#cn-mgr-all-stack').textContent), 'a failure is said, never an empty day');
+});
+
+test('R3 DOM: the Issue field\'s handbook sections are COLLAPSED — a count toggle in the label; the list opens over the form only when asked, and closes on Escape (focus back on the toggle), a press or focus outside, or opening a section; an identical repaint keeps it open (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));   // an Escape would end the tour
+  h.bootShell();
+  h.flushTimers();
+  h.window.enterTool('callNotes');
+  h.run.flushSuccess({ departments: [], suggestionsByDept: {}, defaultSuggestions: [], flags: {}, emailTemplates: [], externalLinks: [] }, 'getCallNotesDepartments');
+  h.run.flushSuccess({ notes: [], autoCopyFormat: '', timezone: 'Asia/Kolkata' }, 'getMyCallNotes');
+  h.flushTimers();
+  const host = h.$('#cn-hb-suggest');
+  assert.ok(host.parentElement.classList.contains('lbl'), 'the host sits in the Issue label, not a row of its own');
+  h.setField('cn-fld-issue', 'Patient called about the oxygen fee');
+  h.flushTimers();
+  h.run.flushSuccess({ results: [{ id: 'man-8-2', title: '8.2 Oxygen fees', anchor: '8.2.1' }, { id: 'man-10-3', title: '10.3 Waivers' }] }, 'searchReference');
+  const toggle = () => h.$('#cn-hb-suggest .cn-hb-toggle'), pop = () => h.$('#cn-hb-pop');
+  assert.ok(!host.hidden && toggle() && pop().hidden, 'shown collapsed: the toggle, the list hidden');
+  assert.strictEqual(toggle().getAttribute('aria-expanded'), 'false');
+  assert.strictEqual(toggle().querySelector('.cn-hb-count').textContent, '2');
+  h.read('kbHbStripToggle_')();
+  assert.ok(!pop().hidden && toggle().getAttribute('aria-expanded') === 'true', 'asked for: the list opens');
+  h.read('kbHbStripRefresh_')();   // the same text again — the answer is reused and the repaint skipped
+  assert.ok(!pop().hidden, 'an identical repaint leaves it open');
+  const pick = h.$$('#cn-hb-pop .cn-hb-pick')[1];
+  pick.focus();
+  const esc = h.dispatchKey('Escape', { target: pick });
+  assert.ok(esc.defaultPrevented, 'the list takes the Escape — it never reaches the Log\'s clear-the-note rule');
+  assert.ok(pop().hidden && toggle().getAttribute('aria-expanded') === 'false', 'Escape closes it');
+  assert.strictEqual(h.window.document.activeElement, toggle(), 'and the toggle has the focus');
+  h.read('kbHbStripToggle_')(true);
+  h.$('#cn-fld-resolution').dispatchEvent(new h.window.MouseEvent('mousedown', { bubbles: true }));
+  assert.ok(pop().hidden, 'a press outside closes it');
+  h.read('kbHbStripToggle_')(true);
+  h.$('#cn-fld-resolution').focus();
+  assert.ok(pop().hidden, 'focus moving outside closes it');
+  h.read('kbHbStripToggle_')(true);
+  toggle().dispatchEvent(new h.window.MouseEvent('mousedown', { bubbles: true }));
+  assert.ok(!pop().hidden, 'a press on the toggle itself is not "outside"');
+  h.read('kbHbStripOpen_')(h.$$('#cn-hb-pop .cn-hb-pick')[0]);
+  assert.ok(pop().hidden, 'opening a section closes the list behind the drawer');
+  assert.deepStrictEqual([h.read('KB_DRAWER.view'), h.read('KB_DRAWER.itemId')], ['item', 'man-8-2'], 'at that section');
+});
+
+test('R3 DOM: Dept Requests open on the last 30 days — an older request leaves every list (resolved or not) and the page says how many are hidden and how many are open; "Show all loaded" brings them back (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  const day = 86400000, now = Date.now();
+  const it = (id, ago, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, patientTrx: 'P ' + id + ' · TRX 7' + id.length + id, createdAt: 'x', createdMs: now - ago * day,
+    byName: 'Me', status: 'open', elapsedMin: 30, elapsedWallMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  h.run.respond('getDeptRequests', () => ({ isManager: false, myDepts: [], departments: ['Billing'],
+    mine: [it('q1', 2), it('q2', 45), it('q3', 40, { status: 'resolved', resolvedVia: 'app', elapsedMin: null })],
+    incoming: [], truncated: false, listCap: 100, mineTotal: 3, incomingTotal: 0 }));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const ids = () => h.$$('.sp-task[data-req]').map((n) => n.getAttribute('data-req'));
+  assert.deepStrictEqual(ids(), ['q1'], 'only the request sent in the last 30 days is listed');
+  const note = h.$('.dr-range-hidden');
+  assert.ok(note && /2 requests sent more than 30 days ago are hidden \(1 still open\) — not deleted\./.test(note.textContent), 'the page says what the range hides');
+  h.read('drSetRange_')('all');
+  assert.deepStrictEqual(ids().sort(), ['q1', 'q2', 'q3'], 'All loaded lists them again — nothing was removed');
+  assert.strictEqual(h.$('.dr-range-hidden'), null, 'and the line goes');
+  h.read('drSetRange_')('30');
+  assert.ok(h.$('.dr-range-hidden'), 'back on 30 days, said again');
 });
 
 test('CNUI-05: a Clarify box the rep is typing in survives a stack re-render — open, with its text and caret', () => {
@@ -16699,6 +16825,7 @@ test('F41 DOM (cycle 26): a TRX fold\'s header follows an in-place resolve — i
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const mine = [b12DrItem('n3', 3000), b12DrItem('n2', 2000), b12DrItem('n1', 1000),
     b12DrItem('p1', 900, { patientTrx: 'Maria Lopez TRX pending' }), b12DrItem('p2', 800, { patientTrx: 'John Smith trx pending' })];
   h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(b12DrData(mine))));
@@ -16732,6 +16859,7 @@ test('F41 DOM (cycle 26): a Dept Requests read asked for before a resolve made h
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
   const mine = [b12DrItem('q1', 2000, { patientTrx: 'A · TRX 11111' }), b12DrItem('q2', 1000, { patientTrx: 'B · TRX 22222' })];
   const data = () => JSON.parse(JSON.stringify(b12DrData(mine)));
   h.window.enterTool('callNotes', 'metricsDeptReq');

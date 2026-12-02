@@ -356,9 +356,10 @@ reminder, break reminders and a rep's own scheduled reminders are unchanged.
      scannable table (shared `mtRenderTable_` component); and the Admin tab is
      split into **Overview / Tags / Compliance / Config** sub-tabs with
      system-status cards. **Handbook strip (cycle 25 E3):** a pause in the
-     Issue field offers up to three published handbook sections under it (our
+     Issue field offers up to three published handbook sections (our
      own `searchReference`, the drawer's suggestion path); a chip opens the
-     Ctrl/⌘+K drawer at the section. **Marker text formatting (operator 2026-08-25):**
+     Ctrl/⌘+K drawer at the section. Since 26post R3 they are collapsed: a
+     count toggle in the Issue label, the list opening over the form. **Marker text formatting (operator 2026-08-25):**
      Issue/Resolution support `**bold**` / `__underline__` / `==highlight==`
      — typed literally or via Ctrl/⌘+B / Ctrl/⌘+U / Ctrl/⌘+Shift+H
      (preventDefault always fires in a `.ce` so native contenteditable
@@ -1232,6 +1233,13 @@ week's resolved requests against an even split. **R2b:** with the
 request's own email conversation (to them only; Reply-To the requester and the
 inbox), which the thread walk reads as neutral; the assignment email says, in
 any case, that a Reply all on the original email resolves the request.
+
+**26post R3 (operator 2026-12-01).** Team Notes opens on **All** — every
+enrolled rep's notes for a day, newest first, each card naming its rep, with the
+same Comment / Reply / Coach / Delete as Per-Rep View (a skipped rep Sheet and a
+day past the cap are said). Dept Requests open on the **last 30 days**: an older
+request, resolved or not, is hidden — never deleted — and a line above the lists
+says how many (and how many are open), with **Show all loaded**.
 
 ## Intake
 

@@ -5068,26 +5068,54 @@ function kbHbStripPicks_(results, cap) {
 function kbHbStripWorthIt_(text) {
   return (String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []).length >= KB_HB_STRIP_MIN_TOKENS;
 }
-/** PURE — the strip's markup ('' hides it). Ids and anchors ride data-*. */
+/** PURE — the strip's markup ('' hides it). Ids and anchors ride data-*.
+ *  26post R3 (operator 2026-12-01): COLLAPSED — one small toggle in the Issue
+ *  field's label row, the count of sections on it; the sections themselves sit
+ *  in a list that opens OVER the form when the rep asks (kbHbStripToggle_), so
+ *  the note card never grows for them. Always painted closed. */
 function kbHbStripHtml_(picks) {
   if (!picks || !picks.length) return '';
-  return '<span class="cn-hb-lbl">' + icon('fileText', 12) + ' Handbook:</span>' +
-    picks.map(function (p) {
-      return '<button type="button" class="cn-hb-pick" data-kb-id="' + esc(p.id) + '" data-kb-anchor="' + esc(p.anchor) + '"' +
-        (p.heading ? ' title="' + esc(p.heading) + '"' : '') + ' onclick="kbHbStripOpen_(this)">' + esc(p.title) + '</button>';
-    }).join('') +
-    '<button type="button" class="cn-hb-off" aria-label="Turn off handbook suggestions" ' +
-      'title="Turn off suggestions (turn them back on in the Ctrl/⌘+K drawer)" onclick="kbHbStripOff_()">' + icon('x', 11) + '</button>';
+  var n = picks.length, what = n + ' handbook section' + (n === 1 ? '' : 's') + ' may help';
+  return '<button type="button" class="cn-hb-toggle" aria-expanded="false" aria-controls="cn-hb-pop" ' +
+      'aria-label="' + esc(what + ' — show') + '" title="' + esc(what) + '" onclick="kbHbStripToggle_()">' +
+      icon('fileText', 12) + '<span class="cn-hb-count">' + n + '</span></button>' +
+    '<div class="cn-hb-pop" id="cn-hb-pop" role="group" aria-label="Handbook sections that may help" hidden>' +
+      '<div class="cn-hb-head"><span class="cn-hb-lbl">' + icon('fileText', 12) + ' Handbook sections that may help</span>' +
+      '<button type="button" class="cn-hb-off" aria-label="Turn off handbook suggestions" ' +
+        'title="Turn off suggestions (turn them back on in the Ctrl/⌘+K drawer)" onclick="kbHbStripOff_()">' + icon('x', 11) + '</button></div>' +
+      picks.map(function (p) {
+        return '<button type="button" class="cn-hb-pick" data-kb-id="' + esc(p.id) + '" data-kb-anchor="' + esc(p.anchor) + '"' +
+          (p.heading ? ' title="' + esc(p.heading) + '"' : '') + ' onclick="kbHbStripOpen_(this)">' + esc(p.title) + '</button>';
+      }).join('') +
+    '</div>';
 }
 function kbHbStripPaint_(picks) {
   var host = document.getElementById('cn-hb-suggest');
   if (!host) return;
   var html = kbHbStripHtml_(picks);
-  // A focused pick keeps focus: an identical repaint is skipped (g141).
+  // A focused pick keeps focus and an open list stays open: an identical
+  // repaint is skipped (g141). New picks are painted closed; focus that was
+  // inside goes back to the toggle, or to the field when there is none.
   if (host.getAttribute('data-hb-sig') === html) return;
+  var hadFocus = host.contains(document.activeElement);
   host.setAttribute('data-hb-sig', html);
   host.innerHTML = html;
   host.hidden = !html;
+  if (hadFocus) {
+    var t = host.querySelector('.cn-hb-toggle') || document.getElementById('cn-fld-issue');
+    if (t) t.focus();
+  }
+}
+/** 26post R3 — open or close the list (`open` omitted: flip it). The toggle
+ *  keeps focus; Escape, a click or focus anywhere outside, and opening a
+ *  section close it. */
+function kbHbStripToggle_(open) {
+  var host = document.getElementById('cn-hb-suggest');
+  var btn = host && host.querySelector('.cn-hb-toggle'), pop = host && host.querySelector('.cn-hb-pop');
+  if (!btn || !pop) return;
+  var on = (open == null) ? btn.getAttribute('aria-expanded') !== 'true' : !!open;
+  btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  pop.hidden = !on;
 }
 /** Re-read the Issue field and bring the strip up to date — on input (after
  *  the debounce), and from any flow that sets the field without typing
@@ -5120,6 +5148,7 @@ function kbHbStripRefresh_() {
 function kbHbStripOpen_(btn) {
   var id = btn.getAttribute('data-kb-id'), anchor = btn.getAttribute('data-kb-anchor') || '';
   if (!id) return;
+  kbHbStripToggle_(false);   // R3: the list closes behind the drawer
   kbDrawerOpen_();
   kbDrawerOpenItem_(id, anchor);
 }
@@ -5132,6 +5161,26 @@ function kbHbStripOff_() {
   var issue = document.getElementById('cn-fld-issue');
   if (issue) issue.focus();   // the button that had focus is gone
 }
+// 26post R3 — the open list closes on Escape (inside it; the toggle takes the
+// focus back), and on a press or focus anywhere outside it, so it never sits
+// over the field the rep moved on to.
+document.addEventListener('keydown', function (e) {
+  var host = document.getElementById('cn-hb-suggest');
+  if (e.key !== 'Escape' || !host || !host.contains(e.target)) return;
+  var btn = host.querySelector('.cn-hb-toggle');
+  if (!btn || btn.getAttribute('aria-expanded') !== 'true') return;
+  e.preventDefault(); e.stopPropagation();
+  kbHbStripToggle_(false);
+  btn.focus();
+}, true);
+function kbHbStripOutside_(e) {
+  var host = document.getElementById('cn-hb-suggest');
+  if (!host || host.hidden || (e.target && host.contains(e.target))) return;
+  var btn = host.querySelector('.cn-hb-toggle');
+  if (btn && btn.getAttribute('aria-expanded') === 'true') kbHbStripToggle_(false);
+}
+document.addEventListener('mousedown', kbHbStripOutside_, true);
+document.addEventListener('focusin', kbHbStripOutside_, true);
 // Typing in the Issue field (input bubbles from the contenteditable div).
 document.addEventListener('input', function (e) {
   if (!e.target || e.target.id !== 'cn-fld-issue') return;

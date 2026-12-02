@@ -5273,6 +5273,17 @@
     "spanishNotifyAll_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "26post R3: managerGetTeamCallNotes (Team Notes All view) and CN_MGR_ALL_CAP",
+   "added": [
+    "CN_MGR_ALL_CAP",
+    "managerGetTeamCallNotes"
+   ],
+   "removed": [],
+   "changed": [],
+   "moved": []
   }
  ],
  "order": [
@@ -5771,6 +5782,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "1137c693d12dca52"
+  },
+  "CN_MGR_ALL_CAP": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "dd5808003432917a"
   },
   "CN_MGR_SEARCH_CAP": {
    "file": "00_config.js",
@@ -13941,6 +13957,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "c7c0749fe2f9d8b4"
+  },
+  "managerGetTeamCallNotes": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "d9750189a71c3965"
   },
   "managerGetTrainingQueue": {
    "file": "80_training.js",

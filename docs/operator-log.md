@@ -11,6 +11,19 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-02 — 26post R3: Team Notes opens on All; handbook sections collapsed; Dept Requests on 30 days
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).
+
+- Team Notes lands on a new **All** tab — every rep's notes for the chosen day.
+  Training, Review Candidates and Per-Rep View are where they were.
+- The handbook sections for the Issue text are now a small count beside the
+  word "Issue"; click it to see them.
+- Dept Requests show requests sent in the last 30 days; older ones are hidden
+  (not deleted) — the page says how many, and **Show all loaded** or the date
+  control's *All loaded* brings them back.
+
+
 ## 2026-12-02 — 26post R2b: the assignment note on the request's own thread (a toggle, off)
 
 **Nothing to set to deploy.** To try it: Manage → Admin → Config → Feature

@@ -2624,6 +2624,18 @@ function runRecAgo(msAgo, notes) {
       var names = { 'E-1042': 'Avery Blake', 'E-1088': 'Sam Ortiz', 'E-1090': 'Leo Kim' };
       return { date: date, filter: '', notes: [note(0), note(1), note(2)], repName: names[repId] || 'Rep', repId: repId, timezone: 'Asia/Kolkata' };
     },
+    // 26post R3 — Team Notes' All view (the default tab): every rep's notes for
+    // a day, each carrying repId/repName as managerGetTeamCallNotes attaches
+    // them (INV-185), newest first, with the server's count fields.
+    managerGetTeamCallNotes: function (date) {
+      var reps = [['E-1042', 'Avery Blake'], ['E-1088', 'Sam Ortiz'], ['E-1090', 'Leo Kim']];
+      var notes = [0, 1, 2, 3, 4].map(function (i) {
+        var n = note(i % 3), r = reps[i % 3];
+        return Object.assign({}, n, { noteId: n.noteId + '-' + r[0], repId: r[0], repName: r[1] });
+      });
+      notes.sort(function (a, b) { return String(b.timestamp).localeCompare(String(a.timestamp)); });   // the server's order
+      return { date: date, notes: notes, total: notes.length, truncated: false, reps: 3, skippedReps: [], archivedBefore: '' };
+    },
     getCallNotesTagTaxonomy: {
       tags: [
         { tag: 'resupply', count: 41, lastSeen: daysAgo(0), archived: false },

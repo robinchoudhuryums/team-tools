@@ -8075,6 +8075,38 @@ pick them up without re-deriving the context.
     original email resolves it; a voicemail is called back — whichever way the
     assignee is told.
 
+- <a id="p26-r3"></a>**26post R3: Team Notes opens on every rep's notes; the Issue field's handbook sections are collapsed; Dept Requests open on the last 30 days (operator 2026-12-01).**
+  Three requests from testing the app, each about what a page shows first.
+  - **Team Notes gains an "All" tab, and lands on it.** It lists every
+    enrolled rep's notes for one day, newest first, on the Per-Rep view's own
+    read-only card — which now names the rep and carries the note's own rep id
+    to Comment, Reply, Coach, Delete and the form viewer. `managerGetTeamCallNotes`
+    walks the roster through the one inclusion predicate (g03) and reads each
+    rep through the same bounded one-day slice as `managerGetCallNotes`; an
+    unreadable rep Sheet is named (INV-187) and a day past `CN_MGR_ALL_CAP` is
+    "the newest N of M" (g152). The old landing, the training queue, walked
+    every rep's whole history; the day's slice is lighter.
+  - **No last-good paint on All.** The queues paint the last clean round and
+    refresh behind the pill; All's cards carry comment and reply boxes, and a
+    repaint behind the manager's typing would wipe them (g141). It loads like
+    Per-Rep, and a comment, reply or delete patches the one card — found by its
+    rep AND note id, since a note id is one rep's.
+  - **The handbook sections are a toggle in the Issue label** — a count, with
+    the list behind it. The strip had been a row under the field, which wrapped
+    and grew the note card. The toggle sits in the label's own line (20px, no
+    height added); the list opens OVER the form when asked, anchored to the row,
+    and closes on Escape (inside it — the Log's clear-the-note Escape never
+    sees that key), a press or focus outside, or opening a section. New picks
+    paint it closed.
+  - **Dept Requests default to the last 30 days, and say what that hides.** A
+    request sent more than 30 days ago — resolved or not — leaves every list
+    while the range is the default. Hidden, not deleted (the operator was open
+    to deleting; nothing needs it): "All loaded" in the range control brings
+    them back, and a line above the lists counts the hidden requests and how
+    many of them are still open (g53), with "Show all loaded". The summary
+    cards still count every loaded request — they are the period's figures,
+    not the list's.
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`
