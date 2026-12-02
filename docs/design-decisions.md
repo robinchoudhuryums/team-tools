@@ -8026,9 +8026,11 @@ pick them up without re-deriving the context.
     business hours from the request to the member's own reply, the team
     figure's basis, from the same resolved rows the chart counts — so a manual
     resolve is counted and never timed (INV-187). A manager sees every row's;
-    anyone else sees their own. The resolved rows behind it already reach
-    every member's page, as they did before; this decides what is drawn, and
-    is not a gate (FO-26-37 asks whether it should be one).
+    anyone else sees their own. **Since FO-26-37 (operator 2026-12-02 —
+    "should be for managers only") this is a gate:** the resolved list sends a
+    non-manager their own reply times and no one else's
+    (`spanishResolvedTimesFor_`), each withheld row marked `timeHidden`, and its
+    card reads "resolved" with a title saying why.
   - **The Dashboard Spanish card states the caller's share** of the week's
     resolved requests against an even split, by the chart's rules
     (`spanishMyShare_`), from per-member counts the stats now carry

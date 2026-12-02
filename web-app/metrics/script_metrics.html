@@ -3044,8 +3044,8 @@ function spanishShareHtml_() {
   var evenPct = sh.evenPct;
   // 26post R2 (operator 2026-12-01 — "metrics / response time for agents"):
   // each row's median reply time. A manager sees every row's; anyone else sees
-  // their own. (The resolved rows behind the chart reach every member's page,
-  // as they did before — this is what the chart draws, not a gate.)
+  // their own — FO-26-37: the server sends a non-manager no one else's times
+  // (spanishResolvedTimesFor_), so this is the drawing, the gate is there.
   var isMgr = !!(typeof empState !== 'undefined' && empState && empState.isManager);
   var me = String(((SPANISH_STATE.pendingRes || {}).self) || '').toLowerCase();
   var html = '<div class="card" style="margin:0 0 16px;padding:14px 16px">' +
@@ -3661,9 +3661,12 @@ function spanishResolvedCard_(t) {
   // A manual mark-resolve carries NO duration (note #3 — the server ships null
   // minutes for it): the chip reads "not timed" rather than an em dash that
   // could be mistaken for a missing figure.
-  var took = t.manual ? 'not timed' : spanishFmtDur_(t.resolveMinutes);
+  // FO-26-37: another member's reply time is shown to managers only — the
+  // server sends none, and the card says so rather than an em dash.
+  var took = t.manual ? 'not timed' : (t.timeHidden ? 'resolved' : spanishFmtDur_(t.resolveMinutes));
   var tookTitle = t.manual
     ? 'Marked resolved by hand — handled outside the thread, so the reply time is unknown and not counted'
+    : t.timeHidden ? 'Another member’s reply time is shown to managers only'
     : (t.resolveWallMinutes != null && t.resolveMinutes != null)
     ? ('Business hours: ' + spanishFmtDur_(t.resolveMinutes) + ' · wall clock: ' + spanishFmtDur_(t.resolveWallMinutes)) : '';
   var when = spanishFmtDateTime_(t.resolvedAtMs);

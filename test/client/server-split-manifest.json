@@ -5215,6 +5215,18 @@
     "resolveSpanishThreads"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-02",
+   "why": "FO-26-37: the resolved list sends a non-manager their own reply times only",
+   "added": [
+    "spanishResolvedTimesFor_"
+   ],
+   "removed": [],
+   "changed": [
+    "getSpanishInboxResolved"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -12232,7 +12244,7 @@
   "getSpanishInboxResolved": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "2a5ebd8b86327e8d"
+   "sha": "0f36a5b37d6fb009"
   },
   "getSpanishInboxStats": {
    "file": "51_spanish.js",
@@ -16138,6 +16150,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "2e71caa76ce4c588"
+  },
+  "spanishResolvedTimesFor_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2f9fef66fb9a7bcd"
   },
   "spanishResolverCount_": {
    "file": "51_spanish.js",

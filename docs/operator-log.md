@@ -26,6 +26,8 @@ handbook:push`) when convenient — nothing on its pages looks different.
   only). Worth telling the team: the email is no longer just a count.
 - **Resolution share** shows each member's median reply time (managers see
   everyone's, a member their own); the Dashboard card shows "Your share".
+- **FO-26-37 (2026-12-02):** a member is no longer SENT other members' reply
+  times — on the Resolved list those rows read "resolved" instead of a time.
 - The `SpanishManualResolved` tab gains an `EnteredBy` column on its next
   write.
 

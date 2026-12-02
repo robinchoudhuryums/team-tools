@@ -818,6 +818,10 @@ function getSpanishInboxResolved(days) {
       });
     });
     out.sort(function (a, b) { return b.resolvedAtMs - a.resolvedAtMs; });   // newest resolved first
+    // FO-26-37 (operator 2026-12-02 — "should be for managers only"): another
+    // member's reply time is a figure about THEM. A non-manager is sent their
+    // own times and nobody else's — the counts, resolvers and dates stay.
+    spanishResolvedTimesFor_(out, emp);
     // Resolution-share chart (operator 2026-08-17): ship the configured member
     // list so a member who resolved NOTHING renders as a zero bar — the
     // fairness check is exactly about them. Internal team emails, behind the
@@ -826,6 +830,19 @@ function getSpanishInboxResolved(days) {
       truncated: threads.length >= SPANISH_THREAD_SCAN_MAX || vmFoldR.truncated,
       deptUnavailable: deptIdx.unavailable };
   } catch (err) { return { error: 'Spanish inbox read failed: ' + err.message }; }
+}
+/** PURE (Node-pinned) — FO-26-37: strip the reply times from every resolved
+ *  row that is not the caller's own, unless the caller is a manager. The row
+ *  says its time was withheld (`timeHidden`), so the page never reads the
+ *  missing figure as a manual resolve or a lost one. Mutates and returns. */
+function spanishResolvedTimesFor_(rows, emp) {
+  if (emp && emp.isManager) return rows;
+  const me = String((emp && emp.email) || '').trim().toLowerCase();
+  (rows || []).forEach(function (r) {
+    if (!r || r.manual || String(r.resolver || '').trim().toLowerCase() === me) return;
+    r.resolveMinutes = null; r.resolveWallMinutes = null; r.timeHidden = true;
+  });
+  return rows;
 }
 /** PURE (M5 follow-up) — which message a thread's body is read from: on a
  *  voicemail thread (its FIRST message is an 8x8 notification) the NEWEST

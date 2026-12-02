@@ -24734,7 +24734,7 @@ test('N3-SP: a Spanish manual mark-resolve is counted but never timed — stats,
   assert.ok(/d\.manualCount \? \(' · ' \+ esc\(String\(d\.manualCount\)\) \+ ' marked manually, not timed'\)/.test(head),
     'the strip note names the manual count beside the timed count');
   const card = nc(extractFunction('metrics/script_metrics.html', 'spanishResolvedCard_'));
-  assert.ok(/var took = t\.manual \? 'not timed' : spanishFmtDur_\(t\.resolveMinutes\);/.test(card), "a manual card reads 'not timed'");
+  assert.ok(/var took = t\.manual \? 'not timed' : \(t\.timeHidden \? 'resolved' : spanishFmtDur_\(t\.resolveMinutes\)\);/.test(card), "a manual card reads 'not timed' (FO-26-37: a withheld time reads 'resolved')");
   assert.ok(/var tookTitle = t\.manual\s*\?/.test(card), 'its title explains why');
   // The resolver-share chart counts RESOLVERS, not durations — untouched by
   // design, and pinned so nobody "fixes" it to drop manual resolves.
@@ -36609,14 +36609,14 @@ test('SP-2 (cycle 23 Batch 13): the resolved list and the stats card count each 
   ];
   const manual = { tB: { by: 'boss@x', ms: NOW - 5 * H }, tF: { by: 'boss@x', ms: NOW - 4 * H } };
   const base = {
-    getEmployeeInfo_: () => ({ email: 'm@x' }), canSeeSpanishInbox_: () => true,
+    getEmployeeInfo_: () => ({ email: 'm@x', isManager: true }), canSeeSpanishInbox_: () => true,
     getSpanishInboxAddress_: () => 'es@x', getSpanishInboxMembers_: () => ({ 'm@x': true, 'm2@x': true }),
     GmailApp: { search: () => threads }, spanishSearchQuery_: () => 'q', SPANISH_THREAD_SCAN_MAX: 200,
     spanishManualResolvedMap_: () => manual, emailAddrOnly_: b13Addr_,
     spanishVmFold_: () => ({ rows: [], truncated: false, suppressed: 0, unparsed: 0, minSeconds: 5, on: false }),
     businessMinutesBetween_: (a, b) => Math.round((b - a) / 60000),
   };
-  const rctx = b13Ctx_(['getSpanishInboxResolved', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_'], base);
+  const rctx = b13Ctx_(['getSpanishInboxResolved', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishResolvedTimesFor_'], base)   // FO-26-37: a manager, who is sent every time;
   const rows = b10J(rctx.getSpanishInboxResolved(7)).resolved;
   assert.deepStrictEqual(rows.map((x) => [x.threadId, x.resolver, x.manual, x.resolveWallMinutes]).sort(),
     [['tA', 'm2@x', false, 60], ['tA', 'm@x', false, 60], ['tB', 'boss@x', true, null], ['tF', 'boss@x', true, null]],
@@ -54196,6 +54196,23 @@ test('R2: the page — the "Resolved by" and "Assign selected to" choices are a 
   assert.ok(/typeof spanishMyShare_ === 'function' && typeof spanishMyShareText_ === 'function'/.test(card), 'the shared rule, typeof-guarded across partials');
   const chart = extractFunction('metrics/script_metrics.html', 'spanishShareHtml_');
   assert.ok(/var showTime = isMgr \|\| \(me && r\.resolver === me\);/.test(chart), 'a manager sees every member’s reply time, anyone else their own');
+});
+
+test('FO-26-37 (operator 2026-12-02): another member’s reply time is a manager’s to see — the resolved list sends a non-manager their own times and nobody else’s, says which it withheld, and leaves counts, resolvers and manual rows alone (driven + source)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'spanishResolvedTimesFor_'), c);
+  const rows = () => [{ resolver: 'Ana@x', resolveMinutes: 30, resolveWallMinutes: 90 }, { resolver: 'luis@x', resolveMinutes: 45, resolveWallMinutes: 60 },
+    { resolver: 'luis@x', manual: true, resolveMinutes: null, resolveWallMinutes: null }, { resolver: '', resolveMinutes: 5, resolveWallMinutes: 5 }];
+  assert.deepStrictEqual(hJ(c.spanishResolvedTimesFor_(rows(), { email: 'boss@x', isManager: true })), hJ(rows()), 'a manager is sent every time');
+  const r = hJ(c.spanishResolvedTimesFor_(rows(), { email: 'ana@x', isManager: false }));
+  assert.deepStrictEqual(r.map((x) => [x.resolver, x.resolveMinutes, x.resolveWallMinutes, !!x.timeHidden]),
+    [['Ana@x', 30, 90, false], ['luis@x', null, null, true], ['luis@x', null, null, false], ['', null, null, true]],
+    'a member: their own times; a teammate’s (and an unattributed one) withheld and SAID; a manual resolve untouched (it has none)');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'getSpanishInboxResolved'));
+  assert.ok(src.indexOf('spanishResolvedTimesFor_(out, emp);') > src.lastIndexOf('out.push(') && src.indexOf('spanishResolvedTimesFor_(out, emp);') < src.indexOf('return { address: addr'),
+    'applied to every row, email and voicemail, before the list is returned');
+  const card = extractFunction('metrics/script_metrics.html', 'spanishResolvedCard_');
+  assert.ok(/t\.timeHidden \? 'resolved'/.test(card) && /shown to managers only/.test(card), 'the card says why, never an em dash a reader could take for a missing figure');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
