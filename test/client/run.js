@@ -54572,6 +54572,52 @@ test('R2b: the summary email says how a request is answered — Reply all on its
     ['Assigned 2 to luis — a note on each request’s email thread', 'Assigned 3 to luis — a note on 1 of their email threads, one email for the rest']);
 });
 
+test('26post R5: the handbook\'s reading column is CENTRED in its area — the masthead and the parts take auto side margins, the sticky band\'s rows line their contents up with the column, the values are the shared reader\'s 900px column, and Team Tools\' Reference is unchanged', () => {
+  const css = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/styles_handbook.html'), 'utf8');
+  const shared = fs.readFileSync(path.join(HB_ROOT, 'web-app/shared/script_manual_render.html'), 'utf8');
+  // The column's width is the shared reader's; the handbook's half-width is DERIVED from it, never a second copy that drifts.
+  const col = +(/\.kb-man-part \{ max-width: (\d+)px; \}/.exec(shared) || [])[1];
+  assert.ok(col > 0 && new RegExp('\\.kb-man-mast \\{[^}]*max-width: ' + col + 'px;').test(shared), 'the masthead and the parts share one column width');
+  const half = col / 2;
+  assert.ok(/\.kb-main > \.kb-man-mast, \.kb-main > \.kb-man-part \{ margin-left: auto; margin-right: auto; width: 100%; \}/.test(css), 'the column takes auto side margins and keeps its width in the flex column');
+  // Every row of the band starts where the column starts: max(its own padding, half the band less half the column).
+  [['> \\.kb-man-top > \\.kb-man-bar', 22, 14], ['> \\.kb-man-top > \\.kb-man-back', 22, 22], ['> \\.kb-man-top \\.kb-man-resume', 22, 14]].forEach(([sel, l, r]) => {
+    const re = new RegExp('\\.kb-main ' + sel + ' \\{ padding-left: max\\(' + l + 'px, calc\\(50% - ' + half + 'px\\)\\); padding-right: max\\(' + r + 'px, calc\\(50% - ' + half + 'px\\)\\); \\}');
+    assert.ok(re.test(css), sel);
+  });
+  // …and the floors are the shared rows' own paddings, so a narrow reading area is exactly as before.
+  assert.ok(/\.kb-man-bar \{ display: flex; align-items: center; gap: 9px; padding: 9px 14px 9px 22px;/.test(shared) && /\.kb-man-back \{ padding: 6px 22px;/.test(shared) && /\.kb-man-resume \{[^}]*padding: 6px 14px 7px 22px;/.test(shared));
+  // Team Tools' Reference is not moved: the shared reader and Reference's own styles centre nothing.
+  const kb = fs.readFileSync(path.join(HB_ROOT, 'web-app/kb/script_kb.html'), 'utf8');
+  [shared, kb].forEach((src) => assert.ok(!/\.kb-man-(?:part|mast)[^{]*\{[^}]*margin-(?:left|right|inline): auto/.test(src), 'no centring outside the handbook app'));
+  // The matrix MEASURES it at a desktop width, and CI's gate shoots one of them.
+  const shoot = fs.readFileSync(path.join(HB_ROOT, 'test/visual/shoot.mjs'), 'utf8');
+  assert.ok(/const DESKTOP = \{ width: 1920, height: 1000 \};/.test(shoot));
+  const row = (n) => shoot.split('\n').filter((l) => l.indexOf("['" + n + "',") >= 0)[0] || '';
+  assert.ok(/DESKTOP, 'light', '\?s=3\.8\.1', '', HB_CENTRED\(\['#kb-main > \.kb-man-part', '#kb-main > \.kb-man-mast'\]\)/.test(row('handbook-section-light-desktop')), row('handbook-section-light-desktop'));
+  assert.ok(/DESKTOP, 'dark'[\s\S]*HB_CENTRED\(\[/.test(row('handbook-chapter-dark-desktop')));
+  const gate = require(path.join(HB_ROOT, 'test/visual/ci-gate.cjs'));
+  assert.ok(gate.CI_SCENARIOS.indexOf('handbook-section-light-desktop') >= 0, 'CI shoots the desktop width');
+});
+
+test('26post R5: the matrix\'s off-centre measure — a box more than 2px off its parent\'s content-box centre, or gone, is reported, and the CI gate fails on it', () => {
+  const shoot = fs.readFileSync(path.join(HB_ROOT, 'test/visual/shoot.mjs'), 'utf8');
+  assert.ok(/const offCentre = opts && opts\.centred \? /.test(shoot) && /if \(!el \|\| !el\.parentElement\) return \{ sel, off: null \};/.test(shoot) && /return Math\.abs\(off\) > 2 \? \{ sel, off \} : null;/.test(shoot), 'a box off centre — or gone — is reported');
+  assert.ok(/tooNarrow,\n    offCentre,/.test(shoot), 'the report carries it');
+  const gate = require(path.join(HB_ROOT, 'test/visual/ci-gate.cjs'));
+  const sub = ['handbook-section-light-desktop'];
+  const clean = (name) => ({ name, missing: [], overflowPx: 0, verticalRunawayPx: 0, narrowText: [], tooNarrow: [], offCentre: [], errors: [] });
+  assert.strictEqual(gate.ciVerdict([clean(sub[0])], sub, []).ok, true);
+  // The old layout's own measurement at 1920: the column 230px left of centre.
+  const old = gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: [{ sel: '#kb-main > .kb-man-part', off: -230 }] })], sub, []);
+  assert.deepStrictEqual([old.ok, old.failures], [false, [{ scenario: sub[0], kind: 'offCentre', detail: '#kb-main > .kb-man-part -230px off centre' }]]);
+  const right = gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: [{ sel: '#kb-main > .kb-man-mast', off: 12 }] })], sub, []);
+  assert.strictEqual(right.failures[0].detail, '#kb-main > .kb-man-mast +12px off centre');
+  const gone = gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: [{ sel: '#kb-main > .kb-man-part', off: null }] })], sub, []);
+  assert.deepStrictEqual([gone.ok, gone.failures[0].detail], [false, '#kb-main > .kb-man-part not found']);
+  assert.strictEqual(gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: undefined })], sub, []).ok, true, 'a report from before the field existed is not a finding');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

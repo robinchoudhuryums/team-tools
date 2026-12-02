@@ -64,6 +64,16 @@
     .kb-man-mast.kb-man-p8::after { content: '8'; } .kb-man-mast.kb-man-p9::after { content: '9'; } .kb-man-mast.kb-man-p10::after { content: '10'; }
     .kb-main .kb-man-sec-head { box-shadow: inset 3px 0 0 var(--man-c); padding-left: 14px; }
   }
+  /* 26post R5 (operator 2026-12-01): the reading column is CENTRED in the reading
+     area. Left-aligned, its 900px stopped ~480px short of the rail at a 1920px
+     window and the band grew with the window — the "large empty space to the
+     right". The sticky band stays full width (its line and background), and its
+     rows' contents line up with the column: 50% is half the band, which spans the
+     reading area. At or below a 944px area every value is the old one. */
+  .kb-main > .kb-man-mast, .kb-main > .kb-man-part { margin-left: auto; margin-right: auto; width: 100%; }
+  .kb-main > .kb-man-top > .kb-man-bar { padding-left: max(22px, calc(50% - 450px)); padding-right: max(14px, calc(50% - 450px)); }
+  .kb-main > .kb-man-top > .kb-man-back { padding-left: max(22px, calc(50% - 450px)); padding-right: max(22px, calc(50% - 450px)); }
+  .kb-main > .kb-man-top .kb-man-resume { padding-left: max(22px, calc(50% - 450px)); padding-right: max(14px, calc(50% - 450px)); }
   .kb-main:has(> .kb-man-top) { scroll-padding-top: 60px; }
   .kb-main:has(> .kb-man-top .kb-man-back:not(:empty)) { scroll-padding-top: 96px; }
   .kb-main:focus { outline: none; }

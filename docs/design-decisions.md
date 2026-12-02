@@ -8146,6 +8146,46 @@ pick them up without re-deriving the context.
     The list is a starter: the operator reviews it, and a term is added in
     `INTAKE_DX_TERMS` alone.
 
+- <a id="p26-r5"></a>**26post R5: the handbook's reading column is centred in its area; the Reference drawer's missing images in the pop-out are NOT fixed — the cause found is a lead, not a reproduction (operator 2026-12-01).**
+  - **The empty band.** The shared reader's column is 900px (`.kb-man-mast`,
+    `.kb-man-part`), left-aligned in `#kb-main`. In Team Tools that is fine —
+    the view area is capped — but the handbook's reading area runs from the
+    252px rail to the 264px side column, so at a 1920px window the column
+    stopped ~480px short of the side column, and the band grew with the
+    window. The handbook centres the column (`margin: auto`, `width: 100%` in
+    the flex column) and pads the sticky band's rows — the bar, the reading
+    trail, "Back where you left off" — by `max(own padding, 50% − 450px)`, so
+    their contents start and end on the column's edges while the band's line
+    and background stay full width. The 450px is half the shared column and a
+    pin derives it from the shared rule. **Centred, not moved beside the side
+    column:** capping the area and pulling the side column in moves the blank
+    band to the right of the window instead of removing it; centring splits
+    it, and the prose keeps its 610px measure inside the column (a table
+    still fills 900px). **Scoped to the handbook app** (`styles_handbook.html`):
+    Team Tools' Reference is untouched, and a pin holds the shared reader and
+    Reference's styles to centring nothing. At or below a 944px area every
+    value is the old one, so the 1440px scenarios did not move.
+  - **The measurement.** A width check passed the old layout — nothing was
+    too narrow, it was in the wrong place. The matrix gained `offCentre`: a
+    scenario names boxes that must sit centred in their parent's content box
+    (`HB_CENTRED([...])`), and one more than 2px off — or gone — is reported
+    and fails CI's gate. Two scenarios at a new `DESKTOP` width (1920×1000);
+    `handbook-section-light-desktop` is in the CI subset. Without the fix it
+    reads −230px for both boxes.
+  - **The pop-out (not fixed).** The drawer draws images and slideshows in the
+    compact pop-out exactly as in the main window in the mock: the image
+    observers are page-wide, no compact rule hides them, and a drawn
+    ```gallery and a manual image measured the same at 480px as at 1440px.
+    The difference is OUTSIDE the code a window runs: the pop-out opens
+    `SERVER_WEB_APP_URL`, which is `WEB_APP_URL` or
+    `ScriptApp.getService().getUrl()` passed through `normalizeWebAppExecUrl_`
+    — and that rewrites a trailing `/dev` to `/exec`. A main window on the
+    `/dev` test URL (the newest push) therefore pops out onto the last
+    versioned deployment, which may predate slideshows (2026-10-19) and the
+    ManualImages tab (M4-FU3); a `WEB_APP_URL` naming another deployment does
+    the same. The deploy beacon cannot see it — each window compares against
+    its own deployment. Unconfirmed against the live deployment, so no
+    change was made: FO-26-48 asks which URL the operator works from.
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`

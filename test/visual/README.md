@@ -15,7 +15,8 @@ scenarios `ci-gate.cjs` names (every tool, at the widths its layout defects have
 lived) and exits non-zero on what a screenshot cannot show: sideways overflow,
 a page taller than its content (`verticalRunawayPx` past 200px), a text column
 narrower than a word (`narrowText`), a box its scenario says must be usable
-narrower than it needs (`tooNarrow`), an RPC with no fixture, or an uncaught page
+narrower than it needs (`tooNarrow`), a box it says sits centred that does not
+(`offCentre`), an RPC with no fixture, or an uncaught page
 error. The workflow's `visual-layout` job installs Playwright's Chromium and keeps
 the shots as an artifact when it fails. A finding owned elsewhere goes in
 `ci-gate.cjs`'s `KNOWN` list with its reason and a `match` — a piece of the
@@ -161,11 +162,18 @@ Playwright's own managed download.
     stopped matching, not a pass — is listed. `narrowText` cannot stand in:
     its floor is a word, and a 208px column beside a 360px one is past it and
     still wrong. Printed under TOO NARROW.
+  - `offCentre` (26post R5) — a scenario may name boxes that must sit centred
+    in their parent's content box (`centred: [selector]`, the handbook's
+    `HB_CENTRED([...])`); one more than 2px off — or not found — is listed
+    with its offset. The handbook's reading column was 230px left of centre
+    at 1920px and passed every width check. Printed under OFF CENTRE.
 - **Widths.** Most scenarios are a phone (390), the pop-out (360 / 480) or a
   desk (1440). Since cycle 26 there are also `TABLET` (800) and `HALF` (960)
   — a window beside another app, half a 1920px screen: the handbook's home,
   search and Profile, and one landing view per Team Tools tool. Nothing had
-  looked there before; the handbook's hero column was 48px at 800.
+  looked there before; the handbook's hero column was 48px at 800. Since
+  26post R5, `DESKTOP` (1920×1000): the handbook's reading column, measured
+  centred (`offCentre`).
 - `shots/*.png` — the renders. Wide scenarios are fullPage; compact/mobile are
   viewport-clipped frames + a `-bottom` frame, because fullPage stitching
   PAINTS off-viewport fixed elements (the closed KB drawer, the mobile nav)

@@ -4873,3 +4873,19 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   own-question clause the filed check already covered was an equivalent
   mutant — removed from the code rather than kept.
 - **Not verified:** nothing ran in a deployed project.
+
+## 26post R5 — the handbook's reading column centred; the matrix measures off-centre
+
+- **Pure ("26post R5"):** the centring rules in `styles_handbook.html`, their
+  450px DERIVED from the shared reader's 900px column, the band rows' floors
+  equal to the shared rows' own paddings, no centring in the shared reader or
+  Reference's styles; the `offCentre` measure's shape and the CI gate driven
+  over it (the old layout's −230px, a box to the right, a box gone, a report
+  from before the field).
+- **Visual:** `offCentre` (a new measure — `HB_CENTRED([...])`), a `DESKTOP`
+  width of 1920×1000, `handbook-section-light-desktop` (in CI's subset) and
+  `handbook-chapter-dark-desktop`. Removing the centring rule reports −230px
+  on both boxes in both — the measure bites.
+- **Not reproduced:** the pop-out drawer's images, in the mock at 480px with
+  `?compact=1` (manual image and slideshow drawn as at 1440px).
+- **Not verified:** nothing ran in a deployed project.

@@ -11,6 +11,22 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-02 — 26post R5: the handbook's reading column centred; the pop-out's missing images traced, not changed
+
+**Nothing to set.** Push the handbook app (`npm run handbook:push`) and cut a
+new version; Team Tools is unchanged.
+
+- On a wide screen the handbook's reading column now sits in the middle of
+  the reading area instead of at its left edge, so the large blank space
+  before the right-hand column is gone (split either side). Narrower windows
+  look exactly as before.
+- **The Reference drawer in the pop-out — a question for you.** It could not
+  be made to fail here: the same code draws the images in a pop-out. What
+  differs is the address the pop-out opens. If you work from the `/dev` test
+  address, the pop-out opens the `/exec` one, which runs the last version you
+  deployed, not the newest push. Which address do you use, and is the
+  `WEB_APP_URL` Script Property set (FO-26-48)?
+
 ## 2026-12-02 — 26post R4: Intake — the language switch on the rail, the Sent view in English, diagnosis prompts
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).

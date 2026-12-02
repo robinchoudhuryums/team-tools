@@ -43,7 +43,11 @@ under the "handbook app" entries.
   **The toolbar is for the section in view** (cycle 26 F45): scroll from 3.1
   to 3.4 and *I've read this*, *Listen* and the note button are 3.4's — and
   stay 3.4's after they are pressed. It keeps the keyboard's focus through
-  Listen → Pause → Stop and a sign-off (F66).
+  Listen → Pause → Stop and a sign-off (F66). **The reading column is centred**
+  in its area (26post R5): the 900px column used to sit at the left, so on a
+  1920px screen about 480px stood blank between it and the side column; the
+  reader bar's contents line up with the column's edges. At or below a 944px
+  reading area (a 1440px window with the side column) nothing moves.
 - **Search** in the bar (home's own box hands over to it as you type) — a section number (`6.9.3`, `card 4`) jumps
   straight to it; anything else is a results page (HBR2): the best match first,
   each hit under its chapter, chapter filters with counts when the hits span
