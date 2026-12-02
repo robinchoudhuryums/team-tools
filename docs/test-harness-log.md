@@ -4846,3 +4846,30 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   fixture (X1).
 - **Not verified:** nothing ran in a deployed project.
 
+## 26post R4 — Intake: the language switch on the rail, the Sent view in English, diagnosis prompts
+
+- **Pure ("R4"):** the starter term list held to the pickers (every item a
+  value of its question's own list and every list value an item, no term or
+  short form shared by two items, a short form in capitals; the engine still
+  reads Q43); `intakeDxSuggest_` driven — MS in
+  Q41, a Spanish name, a short form only as written, an accent folded, a
+  longer term over a shorter one, a non-diagnosis entry, an item already
+  filed, a dismissed one, a repeat across answers, and a list value picked in
+  its OWN question staying filed even against a term another category's list
+  shares (the pin that bites the exact-value rule); the prompt's escaping and
+  truncation; the client's wiring (the anchor taken before the language
+  changes, the rail hosts, the reset, Preview's check).
+- **DOM ("R4 DOM"):** the switch on the rail of the PPD and PMD, the place
+  kept across a flip (rows stubbed at 40px in English and 60px in Spanish),
+  the focus, a press of the language already on; the Sent view in English with
+  its one line, for a PPD and a PMD; the prompts end to end — Preview's Go
+  back and Preview as is, Add filing the value and lighting its chip with the
+  focus back on the answer, a notes prompt not redrawn while the rep types,
+  Not this, the flip to Spanish, the reset (g173).
+- **Visual:** `intake-ppd-dx-light-wide`, `intake-ppd-dx-es-dark-mobile` and
+  `intake-sent-es-light-mobile`.
+- **Bite-checks:** every pure and DOM mutation bit, after two corrections: the
+  exact-value rule did not bite until the clashing-term pin was added, and an
+  own-question clause the filed check already covered was an equivalent
+  mutant — removed from the code rather than kept.
+- **Not verified:** nothing ran in a deployed project.

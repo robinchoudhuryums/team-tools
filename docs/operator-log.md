@@ -11,6 +11,24 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-02 — 26post R4: Intake — the language switch on the rail, the Sent view in English, diagnosis prompts
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).
+
+- The English / Español switch is now on the right-hand panel of the PPD, PMD
+  and PAP forms, so it stays in view as the form scrolls; switching keeps the
+  answers and the place on the page.
+- The Sent tab shows every form in English, as the email was sent; a form
+  filled in Spanish says so above the answers.
+- When Q41, Q42, Q29 or the notes name a condition that belongs in another
+  question (MS in Q41 belongs in Q43), the form offers to add it there. The
+  rep chooses; nothing is moved on its own. Preview asks first when a
+  neurological one is left out of Q43, because the recommendation reads Q43.
+- **To review:** the list of terms is a starting list, in
+  `web-app/intake/script_intake.html` (`INTAKE_DX_TERMS`) — say which terms
+  to add or take out.
+
+
 ## 2026-12-02 — 26post R3: Team Notes opens on All; handbook sections collapsed; Dept Requests on 30 days
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).

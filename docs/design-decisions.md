@@ -8107,6 +8107,45 @@ pick them up without re-deriving the context.
     cards still count every loaded request — they are the period's figures,
     not the list's.
 
+- <a id="p26-r4"></a>**26post R4: Intake — the language switch rides the rail, the Sent view is in English, and a diagnosis named in the wrong answer is OFFERED for its own question, never moved (operator 2026-12-01).**
+  Three requests from testing the forms. The third started, as the operator
+  asked, from a built starter list of terms for the operator to review.
+  - **The English / Spanish switch sits on the rail.** It had been in the top
+    bar, which scrolls away; a rep half-way down the PPD scrolled back to flip
+    it. It is the first thing on the sticky rail of the PPD and both account
+    forms. A flip re-draws the form, so it keeps three things the re-draw would
+    lose: the typed answers (as before), the question at the top of the window
+    — measured BEFORE the flip, because rows change height with the language,
+    and restored with `scrollBy` — and the focus, on the switch. On a phone
+    the rail sits above the form and does not stick, so there the switch is
+    at the top of the form (FO-26-45).
+  - **The Sent view is drawn in English whatever language the form was filled
+    in.** The email always was (g43); the Sent view drew a Spanish form's
+    labels in Spanish, so the rep's copy and the department's differed. A
+    Spanish form says so in one line above the answers. The stored `language`
+    still drives an amendment, which re-opens the form as it was filled. The
+    same holds for PMD and PAP, which had the same defect.
+  - **A diagnosis is offered, never moved.** The engine reads neurological
+    diagnoses from Q43 alone (INV-112, unchanged); MS picked in Q41 counted
+    for nothing. `INTAKE_DX_TERMS` lists, per category, the items of the
+    question that holds it — neuro (Q43), heart or lung (Q42), vascular (Q29)
+    — each with its plain names, Spanish names and short forms; every item is
+    a value of that question's own list, so Add can only pick a chip that
+    exists. Q41, Q42, Q29 and the notes are read; an exact list value is its
+    own item, otherwise the longest matching term wins (whole words, accents
+    and case folded; a short form matches only as written, so "MS" and not
+    "ms"). A match shows a prompt under the answer — "Add to Q43: Multiple
+    sclerosis (MS)" or "Not this" — and nothing changes until the rep
+    presses one. "Not this" is kept for the patient and forgotten with it
+    (g173). Only a neurological one changes the recommendation, so only it is
+    toned as a warning and only it makes Preview ask ("Preview as is" / "Go
+    back", which lands on the Add button); the others are offered quietly.
+    Rejected: moving the value on its own — a rep who wrote "family history
+    of MS" would have the patient treated as having it; a free-text match in
+    the ENGINE — it would change every recommendation the app has sent.
+    The list is a starter: the operator reviews it, and a term is added in
+    `INTAKE_DX_TERMS` alone.
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`

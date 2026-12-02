@@ -1412,6 +1412,19 @@ says how many (and how many are open), with **Show all loaded**.
      this model's 301–450 lbs range" (`intakeWeightReason_`), in the preview,
      the email and the Sent record (the call note carries codes only); a plain cap or a range from
      zero adds nothing. Older submissions keep the reasons they were sent with.
+     **26post R4 (operator 2026-12-01):** the English / Español switch is the
+     first thing on each form's sticky rail, not the top bar; a flip keeps the
+     answers, the question at the top of the window and the focus. The Sent
+     view draws every form in English, as its email went, and says when it
+     was filled in Spanish (an amendment still re-opens it in that language).
+     A diagnosis that Q41, Q42, Q29 or the notes name but that belongs in
+     another question — MS in Q41 belongs in Q43, which is the only place the
+     engine reads one — is OFFERED for that question under the answer
+     (`INTAKE_DX_TERMS`, `intakeDxSuggest_`): Add picks the item's own chip,
+     Not this is kept for the patient, and Preview asks before a neurological
+     one goes uncounted. Nothing is moved on its own; the engine is unchanged.
+     The term list is a starter for the operator to review
+     ([decision](design-decisions.md#p26-r4)).
 
 ## Reference
 
