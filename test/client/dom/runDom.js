@@ -1110,6 +1110,130 @@ test('I1 (cycle 22): an amend lands on a BLANK form in the original language —
   assert.strictEqual(h.document.getElementById('intk-ppd-patient').value, 'Typed Patient', 'a user flip keeps the typed answers');
 });
 
+test('R4 DOM: the language switch is on the rail of the PPD and the account forms, not the top bar; flipped mid-form it keeps the typed answers, the question the rep was at and the focus', () => {
+  const h = boot(); mount_(h, 'view-area');
+  h.window.localStorage.removeItem('umsIntakeDrafts');
+  h.window.INTAKE_STATE.ppd.lang = 'EN';
+  h.window.enterIntakePpdView();
+  assert.strictEqual(h.$('.app-bar .intk-lang'), null, 'gone from the top bar');
+  const sw = h.$('.intk-rail .intk-lang');
+  assert.ok(sw && sw.closest('.intk-rail-sticky'), 'on the rail that scrolls with the form');
+  assert.deepStrictEqual(Array.from(sw.querySelectorAll('button')).map((b) => b.dataset.lang + ':' + b.getAttribute('aria-pressed')), ['EN:true', 'ES:false']);
+  h.document.getElementById('intk-ppd-patient').value = 'Typed Patient';
+  // Layout stand-in: rows are 40px tall in English and 60px in Spanish, and the
+  // window has scrolled 400px — so the 11th row is at the top.
+  const W = h.window;
+  W.__y = 400;
+  W.scrollBy = (x, dy) => { W.__y += dy; };
+  const realRect = W.Element.prototype.getBoundingClientRect;
+  W.Element.prototype.getBoundingClientRect = function () {
+    const root = h.document.getElementById('intk-ppd-form');
+    if (!root || !this.classList.contains('intk-row') || !root.contains(this)) return realRect.call(this);
+    const i = Array.prototype.indexOf.call(root.querySelectorAll('.intk-row'), this);
+    const rh = W.INTAKE_STATE.ppd.lang === 'ES' ? 60 : 40;
+    const top = i * rh - W.__y;
+    return { top: top, bottom: top + rh, left: 0, right: 100, width: 100, height: rh };
+  };
+  try {
+    // jsdom runs no inline onclick: call what the button names (its onclick is pinned in run.js).
+    assert.strictEqual(h.$('.intk-rail .intk-lang [data-lang="ES"]').getAttribute('onclick'), "intakeSetLang_('ppd','ES')");
+    W.intakeSetLang_('ppd', 'ES');
+    assert.strictEqual(W.INTAKE_STATE.ppd.lang, 'ES');
+    assert.strictEqual(W.__y, 600, 'THE PLACE: the same question is back at the top of the window (row 10: 400px in English, 600px in Spanish)');
+    assert.strictEqual(h.document.getElementById('intk-ppd-patient').value, 'Typed Patient', 'the typed answers ride the flip');
+    assert.strictEqual(h.document.activeElement && h.document.activeElement.dataset.lang, 'ES', 'the focus is back on the switch');
+    assert.strictEqual(h.$('.intk-rail .intk-lang [data-lang="ES"]').getAttribute('aria-pressed'), 'true');
+    W.intakeSetLang_('ppd', 'ES');
+    assert.strictEqual(W.__y, 600, 'pressing the language already on does nothing');
+  } finally { W.Element.prototype.getBoundingClientRect = realRect; }
+  h.window.intakeEnterAcct_('pmd', 'PMD Account');
+  assert.ok(h.$('.intk-rail .intk-lang') && !h.$('.app-bar .intk-lang'), 'the account forms too');
+});
+
+test('R4 DOM: the Sent view is drawn in English whatever language the form was filled in, and says so when it was Spanish', () => {
+  const h = boot();
+  const host = h.window.document.createElement('div');
+  const d = (language, formType) => ({ formType, submissionId: 'S1', language, answers: formType === 'PPD' ? { '41': 'Multiple sclerosis (MS)', notes: 'Habla español' } : { 1: 'Ana' },
+    feedback: [], recommendations: { complex: [], standard: [] }, factors: [] });
+  host.innerHTML = h.window.intakeRenderSentDetail_(d('ES', 'PPD'));
+  const qs = Array.from(host.querySelectorAll('.intk-row .q')).map((e) => e.textContent);
+  assert.ok(qs.indexOf('41. What diagnoses do you have that would qualify you for the PWC?') >= 0, 'THE CASE: the English question, as the email had it');
+  assert.ok(!qs.some((q) => /¿/.test(q)) && qs.indexOf('Additional notes (optional)') >= 0, 'no Spanish label anywhere, the notes included');
+  assert.ok(host.textContent.indexOf('Habla español') >= 0, 'what the rep typed stays as typed');
+  assert.strictEqual(host.querySelector('.intk-sent-lang').textContent, 'Filled in Spanish — shown in English, as the email was sent.');
+  host.innerHTML = h.window.intakeRenderSentDetail_(d('EN', 'PPD'));
+  assert.strictEqual(host.querySelector('.intk-sent-lang'), null, 'an English form says nothing');
+  host.innerHTML = h.window.intakeRenderSentDetail_(d('ES', 'PMD'));
+  assert.ok(host.textContent.indexOf('Patient Full Name') >= 0 && host.textContent.indexOf('Nombre Completo') < 0, 'a PMD the same');
+});
+
+test('R4 DOM: a diagnosis in Q41 or the notes is OFFERED for its own question — Add files it there and lights the chip, Not this is kept until the patient changes, a typing rep keeps the focus, a flip to Spanish draws it in Spanish; Preview asks before a neurological one goes uncounted', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.window.TOUR_VERSION }));
+  h.window.localStorage.removeItem('umsIntakeDrafts');
+  h.window.INTAKE_STATE.ppd.lang = 'EN';
+  h.window.intakeResetFormSubject_('ppd');
+  h.window.enterIntakePpdView();
+  const root = h.document.getElementById('intk-ppd-form');
+  const host = (q) => h.document.querySelector('#intk-ppd-form .intk-dx-suggest[data-dx-from="' + q + '"]');   // the live form (a flip redraws it)
+  assert.ok(host('41') && host('42') && host('29') && host('notes') && !host('43'), 'a host under each source answer, none under Q43');
+  assert.ok(host('41').hidden && host('notes').hidden, 'nothing offered on an empty form');
+  // THE CASE: MS picked in Q41.
+  // jsdom runs no inline onclick: call what each button names.
+  h.window.intakeCondToggle_(root.querySelector('.intk-condition[data-qnum="41"] .intk-cond-opt[data-set="Multiple sclerosis (MS)"]'));
+  assert.ok(!host('41').hidden, 'offered under Q41');
+  const pr = host('41').querySelector('.intk-dx-prompt');
+  assert.ok(pr.classList.contains('is-engine') && /counts neurological diagnoses from Q43 only/.test(pr.textContent), 'it says why it matters');
+  assert.strictEqual(h.window.intakePpdGetVal_(root, '43'), '', 'nothing is moved on its own');
+  // Preview asks, and "Go back" lands on the prompt.
+  let p = h.window.intakeDxPreviewCheck_();
+  await tick();
+  const dlg = h.$('.ui-dialog');
+  assert.ok(dlg && /Q41 lists “Multiple sclerosis \(MS\)”/.test(dlg.textContent) && /treat this patient as having none/.test(dlg.textContent), 'Preview names it');
+  assert.strictEqual(h.$('.ui-dialog-ok').textContent + '|' + h.$('.ui-dialog-cancel').textContent, 'Preview as is|Go back');
+  h.click(h.$('.ui-dialog-cancel'));
+  assert.strictEqual(await p, false, 'Go back stops the preview');
+  assert.ok(h.document.activeElement && h.document.activeElement.classList.contains('intk-dx-add'), 'and puts the rep on the Add button');
+  p = h.window.intakeDxPreviewCheck_(); await tick();
+  h.click(h.$('.ui-dialog-ok'));
+  assert.strictEqual(await p, true, 'Preview as is goes on');
+  // Add files it in Q43, and the chip there lights.
+  h.window.intakeDxAccept_(host('41').querySelector('.intk-dx-add'));
+  assert.strictEqual(h.window.intakePpdGetVal_(root, '43'), 'Multiple sclerosis (MS)', 'filed in Q43, the engine\'s question');
+  assert.ok(root.querySelector('.intk-condition[data-qnum="43"] .intk-cond-opt[data-set="Multiple sclerosis (MS)"]').classList.contains('on'), 'its chip is lit');
+  assert.ok(host('41').hidden, 'and the prompt is gone');
+  assert.strictEqual(h.window.intakePpdGetVal_(root, '41'), 'Multiple sclerosis (MS)', 'Q41 keeps its answer');
+  assert.ok(h.document.activeElement && h.document.activeElement.classList.contains('intk-cond-filter') && root.querySelector('.intk-condition[data-qnum="41"]').contains(h.document.activeElement), 'the focus goes back to the answer, not the page');
+  p = h.window.intakeDxPreviewCheck_(); await tick();
+  assert.strictEqual(h.$('.ui-dialog'), null, 'filed, Preview does not ask');
+  assert.strictEqual(await p, true);
+  // The notes: another category, and Not this.
+  const notes = h.document.getElementById('intk-ppd-qnotes');
+  notes.focus();
+  notes.value = 'Daughter says pt has CHF';
+  notes.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  const cp = host('notes').querySelector('.intk-dx-prompt');
+  assert.ok(cp && !cp.classList.contains('is-engine') && /looks like a heart or lung condition/.test(cp.textContent) && /Add to Q42: Congestive heart failure \(CHF\)/.test(cp.textContent), 'offered for Q42');
+  notes.value = 'Daughter says pt has CHF.';
+  notes.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.strictEqual(host('notes').querySelector('.intk-dx-prompt'), cp, 'the same offer is not redrawn while the rep types');
+  assert.strictEqual(h.document.activeElement, notes, 'so the focus stays in the notes');
+  p = h.window.intakeDxPreviewCheck_(); await tick();
+  assert.strictEqual(h.$('.ui-dialog'), null, 'a heart or lung condition is offered, but Preview asks only about Q43 — the one the engine reads');
+  assert.strictEqual(await p, true);
+  h.window.intakeDxDismiss_(host('notes').querySelector('.intk-dx-no'));
+  assert.ok(host('notes').hidden && h.window.INTAKE_STATE.ppd.dxDismissed['notes|Congestive heart failure (CHF)'] === 1, 'Not this is kept');
+  notes.value = 'Daughter says pt has CHF and COPD';
+  notes.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.deepStrictEqual(Array.from(host('notes').querySelectorAll('.intk-dx-add')).map((b) => b.dataset.dxV), ['COPD (chronic obstructive pulmonary disease)'], 'a new one is still offered; the dismissed one is not');
+  // A flip to Spanish draws it in Spanish.
+  h.window.intakeSetLang_('ppd', 'ES');
+  assert.ok(/parece una condición cardíaca o pulmonar/.test(host('notes').textContent), 'the prompt follows the form\'s language');
+  // A new patient forgets "Not this".
+  h.window.intakeResetFormSubject_('ppd');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.window.INTAKE_STATE.ppd.dxDismissed)), {}, 'g173: it was about the previous patient');
+});
+
 test('intakeRenderSentList_: hostile patientInfo renders escaped (INV-89/116)', () => {
   const h = boot(); const area = mount_(h, 'view-area');
   area.innerHTML = h.window.intakeRenderSentList_(

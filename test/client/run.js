@@ -39758,6 +39758,109 @@ test('R3: the client — Team Notes lands on All (its first tab), a card names i
   assert.ok(/if \(!drRangeActive_\(\)\) return '';/.test(hid) && /if \(!h\.total\) return '';/.test(hid) && /— not deleted\. /.test(hid) && /drSetRange_\(\\'all\\'\)/.test(hid), 'said only when something is hidden, with the way back');
 });
 
+// 26post R4 — Intake: the language switch on the rail, the Sent view in
+// English, and a diagnosis written outside its category's question offered for
+// that question (never moved silently; the engine is unchanged).
+function r4DxCtx_() {
+  const src = extractScript('intake/script_intake.html');
+  const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('R4 slice ' + a); return src.slice(i, j); };
+  const ctx = buildSandbox([]);
+  loadFunction(ctx, 'script_core.html', 'esc');
+  vm.runInContext(cut('var INTAKE_DX_SOURCES', '/** PURE — fold text'), ctx, { filename: 'INTAKE_DX_TERMS' });
+  vm.runInContext(cut('var INTAKE_DX_TEXT', '/** PURE — one prompt'), ctx, { filename: 'INTAKE_DX_TEXT' });
+  ['intakeMultiParse_', 'intakeNeuroEntryIsDxClient_', 'intakeDxFold_', 'intakeDxMatch_', 'intakeDxEntries_', 'intakeDxSuggest_', 'intakeDxPromptHtml_']
+    .forEach((f) => loadFunction(ctx, 'intake/script_intake.html', f));
+  vm.runInContext('var CTRL = ' + extractClientObject('intake/script_intake.html', 'INTAKE_PPD_CONTROL') + ';', ctx);
+  vm.runInContext('var LISTS = ' + extractClientObject('intake/script_intake.html', 'INTAKE_CONDITION_LISTS') + ';', ctx);
+  return ctx;
+}
+
+test('R4: the starter term list — each category names its own picker question, every value is a value of that picker\'s list and every list value has an entry, a term belongs to one item, a short form is written in capitals', () => {
+  const c = r4DxCtx_();
+  const T = JSON.parse(JSON.stringify(c.INTAKE_DX_TERMS)), CTRL = c.CTRL, LISTS = c.LISTS;
+  assert.deepStrictEqual(T.map((x) => [x.cat, x.q]), [['neuro', '43'], ['cardiopulmonary', '42'], ['vascular', '29']], 'the three categories the form has a question for');
+  assert.deepStrictEqual(T.filter((x) => x.engine).map((x) => x.q), ['43'], 'only Q43 is read by the engine (intakeDeriveClinicalFactors_ reads 43)');
+  assert.ok(/neuroCondition: getAnswerText\('43'\)/.test(serverSource()), 'and the engine still reads Q43 — R4 left it alone');
+  const seen = {};
+  T.forEach((cat) => {
+    assert.strictEqual(CTRL[cat.q].kind, 'condition', 'Q' + cat.q + ' is a picker');
+    const list = LISTS[CTRL[cat.q].list];
+    assert.strictEqual(CTRL[cat.q].list, cat.cat, 'the category is that picker\'s own list');
+    cat.items.forEach((it) => assert.ok(list.indexOf(it.v) >= 0, '"' + it.v + '" is a value of the Q' + cat.q + ' picker, so adding it lights that chip'));
+    list.forEach((v) => assert.ok(cat.items.some((it) => it.v === v), 'Q' + cat.q + '\'s "' + v + '" has an entry, so a pick of it is filed there'));
+    cat.items.forEach((it) => {
+      assert.ok((it.terms || []).length > 0, it.v + ' has words to find it by');
+      (it.terms || []).forEach((t) => { const f = c.intakeDxFold_(t); assert.ok(!seen[f], 'the term "' + t + '" belongs to one item'); seen[f] = it.v; });
+      (it.abbr || []).forEach((a) => { assert.ok(/^[A-Z]{2,5}$/.test(a), 'a short form is capitals: ' + a); assert.ok(!seen['#' + a], a + ' belongs to one item'); seen['#' + a] = it.v; });
+    });
+  });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.INTAKE_DX_SOURCES)), ['41', '42', '29', 'notes'], 'the answers read: Q41, Q42, Q29 and the notes — never Q43 itself');
+});
+
+test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the operator saw), by word, in capitals, in Spanish; a negated, unsure, already-filed or dismissed one is not; a pick the form already filed stays filed; one entry, one question (driven)', () => {
+  const c = r4DxCtx_();
+  const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));
+  const one = (a) => S(a).map((x) => x.from + '>' + x.to + ':' + x.v);
+  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }), [{ from: '41', entry: 'Multiple sclerosis (MS)', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }],
+    'THE CASE: MS in Q41 never reached the recommendation');
+  assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'Multiple sclerosis (MS)' }), [], 'already in Q43');
+  assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'MS' }), [], 'already in Q43 by another name');
+  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }, { '41|Multiple sclerosis (MS)': 1 }), [], '"Not this" is kept');
+  assert.deepStrictEqual(one({ notes: 'Pt has MS and uses a walker.' }), ['notes>43:Multiple sclerosis (MS)'], 'named in the notes');
+  assert.deepStrictEqual(one({ notes: 'Spoke with Ms. Lopez, the daughter. ms not confirmed' }), [], 'a title and a lower-case "ms" are not MS');
+  assert.deepStrictEqual(one({ notes: 'No MS. Not sure about ALS' }), [], 'a negated or unsure clause is not a diagnosis (the Q43 rule)');
+  assert.deepStrictEqual(one({ '42': 'esclerosis múltiple' }), ['42>43:Multiple sclerosis (MS)'], 'the Spanish name, accents ignored');
+  assert.deepStrictEqual(one({ '41': 'Parkinson’s disease, Cerebral palsy' }), ['41>43:Parkinson’s disease', '41>43:Cerebral palsy'], 'each pick, in order');
+  assert.deepStrictEqual(one({ '42': 'Parkinsons' }), ['42>43:Parkinson’s disease'], 'by word, apostrophe or not');
+  assert.deepStrictEqual(one({ '41': 'Severe COPD' }), ['41>42:COPD (chronic obstructive pulmonary disease)'], 'another category: heart or lung, offered for Q42');
+  assert.deepStrictEqual(one({ '41': 'Congestive heart failure (CHF)', '42': 'CHF' }), [], 'already in Q42');
+  assert.deepStrictEqual(one({ '41': 'Rheumatoid arthritis, Spinal stenosis, Morbid obesity' }), [], 'nothing the list names is offered');
+  assert.deepStrictEqual(one({ '29': 'Diabetic peripheral neuropathy' }), [], 'a value of Q29\'s own list stays Q29\'s — never re-filed as neurological');
+  assert.deepStrictEqual(one({ '42': 'diabetic peripheral neuropathy' }), ['42>29:Diabetic peripheral neuropathy'], 'the LONGEST match wins: one entry, one question');
+  assert.deepStrictEqual(one({ '42': 'peripheral neuropathy' }), ['42>43:Peripheral neuropathy']);
+  assert.deepStrictEqual(one({ '29': 'Atrial fibrillation' }), ['29>42:Atrial fibrillation'], 'a custom entry in Q29');
+  assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', notes: 'has MS' }), ['41>43:Multiple sclerosis (MS)'], 'one prompt per diagnosis, under the first answer naming it');
+  assert.deepStrictEqual(one({ '43': 'COPD' }), [], 'Q43 is not a source — R4 offers, it never files out of the engine\'s question');
+  assert.deepStrictEqual(one({}), [], 'an empty form');
+  // The prompt: escaped, says the question, carries what it acts on.
+  const h = c.intakeDxPromptHtml_({ from: 'notes', entry: '<img src=x onerror=alert(1)> MS', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }, 'EN');
+  assert.ok(h.indexOf('<img') < 0 && h.indexOf('&lt;img') >= 0, 'the typed text is escaped');
+  assert.ok(/class="intk-dx-prompt is-engine"/.test(h) && /counts neurological diagnoses from Q43 only/.test(h), 'the engine one says why it matters');
+  assert.ok(/data-dx-from="notes" data-dx-to="43" data-dx-v="Multiple sclerosis \(MS\)"/.test(h) && />Add to Q43: Multiple sclerosis \(MS\)</.test(h) && />Not this</.test(h), 'Add to Q43 and Not this');
+  assert.ok(/class="intk-btn intk-dx-add"[^>]*onclick="intakeDxAccept_\(this\)"/.test(h) && /class="intk-btn intk-dx-no"[^>]*onclick="intakeDxDismiss_\(this\)"/.test(h), 'each button calls what it says (the DOM drive calls these by name)');
+  const es = c.intakeDxPromptHtml_({ from: '41', entry: 'Severe COPD', cat: 'cardiopulmonary', to: '42', v: 'COPD (chronic obstructive pulmonary disease)', engine: false }, 'ES');
+  assert.ok(/en Q41 parece una condición cardíaca o pulmonar/.test(es) && /Añadir a la pregunta 42/.test(es) && />No es eso</.test(es) && !/is-engine/.test(es), 'in Spanish on a Spanish form; only Q43 is marked');
+  const long = c.intakeDxPromptHtml_({ from: 'notes', entry: 'x'.repeat(80), cat: 'neuro', to: '43', v: 'Ataxia', engine: true }, 'EN');
+  assert.ok(/x{57}…/.test(long) && !/x{58}/.test(long), 'a long clause is cut for the line');
+});
+
+test('R4: the client — the language switch is on the rail of all three forms and gone from the top bar, a flip keeps the place and the focus; the Sent view is drawn in English and says when the form was filled in Spanish; the prompts are drawn on every change and after the restores, Preview asks before a neurological one goes uncounted, and a new patient forgets "Not this"', () => {
+  const src = stripJsComments_(extractScript('intake/script_intake.html'));
+  const bar = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeAppBar_'));
+  assert.ok(!/intakeLangToggleHtml_/.test(bar), 'not in the top bar');
+  assert.ok(/<aside class="intk-rail"><div class="intk-rail-sticky">' \+\s*intakeLangToggleHtml_\('ppd'\) \+/.test(src), 'the PPD rail');
+  assert.ok(/<aside class="intk-rail"><div class="intk-rail-sticky">' \+\s*intakeLangToggleHtml_\(form\) \+/.test(src), 'the PMD and PAP rail');
+  const set = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeSetLang_'));
+  assert.ok(set.indexOf('intakeScrollAnchor_(form)') < set.indexOf('intakeReenterForm_(form)') &&
+    set.indexOf('intakeRestoreAnswers_(form, snapshot)') < set.indexOf('intakeScrollRestore_(form, place)'), 'the place is taken before the redraw and given back after it');
+  assert.ok(set.indexOf('intakeScrollAnchor_(form)') < set.indexOf('INTAKE_STATE[form].lang = lang;'), 'and before the language changes');
+  assert.ok(/\.intk-rail \.intk-lang \[data-lang="' \+ lang \+ '"\]/.test(set) && /preventScroll: true/.test(set), 'the focus goes back to the switch, without a jump');
+  const det = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeRenderSentDetail_'));
+  assert.ok(/var lang = 'EN';/.test(det) && !/d\.language === 'ES'\) \? 'ES'/.test(det), 'drawn in English whatever the form was filled in');
+  assert.ok(/\(d\.language === 'ES'\)\s*\? '<div class="intk-sent-lang">Filled in Spanish — shown in English, as the email was sent\.<\/div>'/.test(det), 'and says so when it was Spanish');
+  const after = stripJsComments_(extractFunction('intake/script_intake.html', 'intakePpdAfterChange_'));
+  assert.ok(/intakeDxPaint_\(\);/.test(after), 'drawn on every change');
+  const enter = stripJsComments_(extractFunction('intake/script_intake.html', 'enterIntakePpdView'));
+  assert.ok(enter.indexOf("intakeConsumeAmendPrefill_('ppd');") < enter.lastIndexOf('intakeDxPaint_();'), 'and after the draft restore and the amendment');
+  assert.ok(/intakeDxPaint_\(\);/.test(stripJsComments_(extractFunction('intake/script_intake.html', 'intakeRestoreAnswers_'))), 'and after a language flip');
+  const prev = stripJsComments_(extractFunction('intake/script_intake.html', 'intakePpdPreview_'));
+  assert.ok(/intakeWarnRecommended_\('ppd'\)\.then\(function \(ok\) \{\s*if \(!ok\) return;\s*intakeDxPreviewCheck_\(\)\.then\(function \(go\) \{ if \(go\) intakePpdPreviewGo_\(payload\); \}\);/.test(prev), 'Preview asks after the recommended-fields check');
+  assert.ok(/st\.dxDismissed = \{\};/.test(stripJsComments_(extractFunction('intake/script_intake.html', 'intakeResetFormSubject_'))), 'a "Not this" goes with the patient (g173)');
+  const row = stripJsComments_(extractFunction('intake/script_intake.html', 'intakePpdRowHtml_'));
+  assert.ok(/INTAKE_DX_SOURCES\.indexOf\(qNum\) >= 0 \? '<div class="intk-dx-suggest" data-dx-from="' \+ esc\(qNum\) \+ '" aria-live="polite" hidden><\/div>'/.test(row), 'a host under each source answer');
+  assert.ok(/<div class="intk-dx-suggest" data-dx-from="notes" aria-live="polite" hidden><\/div>/.test(src), 'and under the notes');
+});
+
 test('E3 (cycle 25): manual/feedback_report.py — the worklist\'s self-test passes, CI runs it, and the README names it (a missing python3 is a failure, not a skip — F66)', () => {
   const r = require('child_process').spawnSync('python3', [path.join(E3_ROOT, 'manual', 'feedback_report.py'), '--check'], { encoding: 'utf8' });
   assert.ok(!r.error, 'python3 must be available: ' + (r.error && r.error.message));
