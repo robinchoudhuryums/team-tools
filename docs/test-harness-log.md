@@ -4886,6 +4886,12 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   width of 1920×1000, `handbook-section-light-desktop` (in CI's subset) and
   `handbook-chapter-dark-desktop`. Removing the centring rule reports −230px
   on both boxes in both — the measure bites.
+- **Found by the new dark desktop scenario (pre-existing):** CI's axe step
+  failed it — the chapter banner's meta line and index heading, `--muted-2`
+  `#7b8496` on the tinted banner `#171d27`, 4.49:1. The same view at 1440px
+  failed alike; no scenario had drawn a dark chapter banner before. Fixed in
+  the handbook's styles (`--muted`); a pure pin computes both pairs from the
+  tokens and bites with the rule reverted.
 - **Not reproduced:** the pop-out drawer's images, in the mock at 480px with
   `?compact=1` (manual image and slideshow drawn as at 1440px).
 - **Not verified:** nothing ran in a deployed project.

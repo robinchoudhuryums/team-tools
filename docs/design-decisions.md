@@ -8146,7 +8146,7 @@ pick them up without re-deriving the context.
     The list is a starter: the operator reviews it, and a term is added in
     `INTAKE_DX_TERMS` alone.
 
-- <a id="p26-r5"></a>**26post R5: the handbook's reading column is centred in its area; the Reference drawer's missing images in the pop-out are NOT fixed — the cause found is a lead, not a reproduction (operator 2026-12-01).**
+- <a id="p26-r5"></a>**26post R5: the handbook's reading column is centred in its area; the Reference drawer's missing images in the pop-out are NOT fixed — the cause found is a lead, not a reproduction (operator 2026-12-01).** The new dark desktop scenario also found a pre-existing contrast miss: `--muted-2` is AA on the dark paper, not on the chapter banner's tint (4.49:1), so the handbook's banner draws its meta line and index heading in `--muted` — a handbook-side dressing, like the banner itself (HBR2).
   - **The empty band.** The shared reader's column is 900px (`.kb-man-mast`,
     `.kb-man-part`), left-aligned in `#kb-main`. In Team Tools that is fine —
     the view area is capped — but the handbook's reading area runs from the

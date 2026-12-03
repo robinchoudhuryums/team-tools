@@ -20,6 +20,9 @@ new version; Team Tools is unchanged.
   the reading area instead of at its left edge, so the large blank space
   before the right-hand column is gone (split either side). Narrower windows
   look exactly as before.
+- In dark mode a chapter's banner now draws its small grey line (sections,
+  updates, version) and its "In this chapter" heading a shade lighter: they
+  were just below the readable-contrast standard on the banner's tint.
 - **The Reference drawer in the pop-out — a question for you.** It could not
   be made to fail here: the same code draws the images in a pop-out. What
   differs is the address the pop-out opens. If you work from the `/dev` test
