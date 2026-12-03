@@ -7,8 +7,9 @@
  * timezone, replacing any earlier one). While the property is anything but
  * `on`, the daily run sends nothing and says so.
  *
- * A run emails each reader who has an OVERDUE plan — one email per person per
- * day at most (HANDBOOK_REMINDERS_LAST records who was sent one today), the
+ * A run emails each reader who has an OVERDUE plan — on a weekday only (26post
+ * R8: Saturday and Sunday send nothing; the CDR Report's company holidays are
+ * not known to this project) — one email per person per day at most (HANDBOOK_REMINDERS_LAST records who was sent one today), the
  * plans' titles and due dates, and a link to the handbook. The email carries no
  * quiz answers and nothing typed by the reader. It counts against the deploying
  * account's daily email allowance, which Team Tools shares while the app runs
@@ -120,6 +121,20 @@ function hbRemindersLastSave_(props, today, emails) {
     return false;
   }
 }
+/** PURE (Node-pinned) — 26post R8 (operator 2026-12-03, FO-26-31): is
+ *  `iso` a day the reminders go out? Monday to Friday, as Team Tools' routine
+ *  mail (`mailRunPlan_`). Its company holidays are NOT known here: the
+ *  calendar is a tab of the CDR Report, which this project cannot read, so a
+ *  company holiday that falls on a weekday still sends. A date that is not a
+ *  date sends — a calendar slip must never silence the mail. */
+function hbReminderWorkday_(iso) {
+  const s = String(iso || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return true;
+  const d = new Date(s + 'T12:00:00Z');
+  if (isNaN(d.getTime())) return true;
+  const dow = d.getUTCDay();
+  return dow !== 0 && dow !== 6;
+}
 /** The last run's outcome, for Team progress: {} when none is on record. */
 function hbRemindersOutcome_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(HB_REMINDERS_OUTCOME_PROP) || '{}') || {}; } catch (e) { return {}; }
@@ -140,6 +155,9 @@ function hbSendTrainingReminders() {
   if (!hbOwnerCall_()) return { error: 'Only the handbook\'s owner can run this.' };
   const props = PropertiesService.getScriptProperties();
   if (!hbRemindersOn_()) return hbRemindersStamp_(props, { status: 'off', skipped: 'Reminders are off — set ' + HB_REMINDERS_PROP + ' to on.' });
+  // 26post R8 (FO-26-31): not on a weekend. Nothing is owed for the day: the
+  // next workday's run emails everyone still overdue.
+  if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
   // One run at a time: a claim taken under the lock, held past it. Two runs at
   // once (the trigger and a press in the editor) each read the sent list
   // before the other wrote it, and emailed everyone twice.

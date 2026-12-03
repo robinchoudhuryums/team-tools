@@ -1634,8 +1634,8 @@ var INS_IS = {
   // 26post: the sheet writes the location rule as a LETTER — "L", "L ( 285-325
   // lb)" (its key tab defines both). Only at the start of the value and only
   // before a bracket, an "&" or the end — never a word that begins with one.
-  // A bare "Y" is NOT read this way: the operator's rule is that it renders
-  // verbatim and neutral, never a guessed verdict.
+  // A bare "Y" is NOT read this way — it is the sheet's yes, read like X
+  // (26post R7, operator 2026-12-03; see `accepted`).
   location: function (v) { return /(^|[^a-z])locations?([^a-z]|$)/.test(v) || /^l\s*(\(|&|$)/.test(v); },
   // PT2 (operator 2026-11-10): SI is secondary insurance, PR patient
   // responsibility; "PR/SI" is the same rule as "SI/PR".
@@ -1651,19 +1651,30 @@ var INS_IS = {
     if (/(^|[^a-z])(not|non|out)[\s-]*(of[\s-]*)?in[\s-]*network/.test(v)) return false;
     // 26post: "X ( 350 lb)" is an accept with a condition in a bracket — it had
     // no tone at all (only the bare X was an accept).
-    return insWord_(v, 'in-network') || /(^|[^a-z])(inn|in network)([^a-z]|$)/.test(v) || insWord_(v, 'accepted') || v === 'x' || v === 'yes' || /^x\s*\(/.test(v);
+    // 26post R7 (operator 2026-12-03, FO-26-7): "Y" is the sheet's yes, read
+    // like X — a bare "Y" green, "Y ( 285-325 lb)" an accept with a condition.
+    return insWord_(v, 'in-network') || /(^|[^a-z])(inn|in network)([^a-z]|$)/.test(v) || insWord_(v, 'accepted') || v === 'x' || v === 'y' || v === 'yes' || /^[xy]\s*\(/.test(v);
   },
+  // 26post R7 (operator 2026-12-03, FO-26-1): the Reimbursement Status words.
+  // Testing, Need Test and Testing (Hold) mean the same — not enough precedent
+  // cases with the insurance yet to put it in another category. Whole values
+  // only: a word inside other text is not the status.
+  testing: function (v) { return /^(testing|needs?\s+(a\s+)?test(ing)?)(\s*\(\s*hold\s*\))?\s*$/.test(v); },
+  acceptable: function (v) { return /^acceptable\s*$/.test(v); },
+  rejected: function (v) { return /^rejected([^a-z]|$)/.test(v); },
   // F7 (cycle 26): GREEN is for a value that is an accept and nothing else —
   // X, Yes, Accepted, In-Network, INN, alone or together. "Accepted except
   // HI" contains the word and toned green; anything written beside the accept
   // is a condition, and a condition is amber.
   acceptedExact: function (v) {
-    return /^[\s(]*((x|yes|accepted|in[\s-]*network|inn)([\s\/,;&.!()–—:-]+|$))+$/.test(v);
+    return /^[\s(]*((x|y|yes|accepted|in[\s-]*network|inn)([\s\/,;&.!()–—:-]+|$))+$/.test(v);
   },
 };
 var INS_TERMS = [
   { term: 'Not Accepted / NO', why: 'Don\u2019t accept orders for this payor.',
     match: INS_IS.notAccepted },
+  { term: 'Rejected', why: 'Reimbursement status: this insurance has been rejected.',
+    match: INS_IS.rejected },
   // Operator, 2026-09-22: OON and OUT-OF-NETWORK are the same, and mean don't
   // accept. BARE values only \u2014 the matcher is the tone rule's own regex, so a
   // qualified value toned amber ("OON W/ PA") can never be explained by a red
@@ -1715,7 +1726,7 @@ var INS_TERMS = [
   { term: 'Plan Specific', why: 'Can\u2019t be confirmed from the sheet \u2014 only by contacting the insurance or attempting submission.',
     match: INS_IS.planSpecific },
   { term: 'Location-based (285\u2013325 lb)', why: 'The location rules below, and the patient must be 285\u2013325 lb.',
-    match: function (v) { return /285\s*[-\u2013]\s*325/.test(v) && !/^x\s*\(/.test(v); } },   // 26post: "X ( 285-325 lb)" is an accept with a weight, not location-based
+    match: function (v) { return /285\s*[-\u2013]\s*325/.test(v) && !/^[xy]\s*\(/.test(v); } },   // 26post: "X ( 285-325 lb)" (and R7: "Y ( … )") is an accept with a weight, not location-based
   { term: 'SI/PR', why: 'Only accept if the patient has secondary insurance details that will cover any remaining patient responsibility or, if the patient is unable to provide a secondary insurance, then they were made aware that there may be some patient responsibility cost that will need to be collected up front by the delivery team. "PR/SI" is the same rule.',
     match: INS_IS.siPr },
   { term: 'SI', why: 'Secondary insurance \u2014 only accept if the patient has secondary insurance that will cover any remaining patient responsibility.',
@@ -1728,6 +1739,8 @@ var INS_TERMS = [
     match: INS_IS.pr },
   { term: 'TRY', why: 'Submit to test authorization \u2014 credentialing then decides whether this payor stays accepted.',
     match: INS_IS.tryIt },
+  { term: 'Testing / Need Test / Testing (Hold)', why: 'Reimbursement status: not enough precedent cases with this insurance yet to put it in another category. The three words mean the same.',
+    match: INS_IS.testing },
   // The two Hawaii values, both blue (operator, 2026-09-23). The first is a
   // RULE about where the item can go; the second DESCRIBES who the plan is.
   // Specific matchers on purpose: a bare "Hawaii" is not either of these by
@@ -1741,8 +1754,10 @@ var INS_TERMS = [
   // before the plain accept because the tone tests it that way round.
   { term: 'Accepted, with a condition', why: 'Accepted only as the rest of the value says — read the whole value before you quote it.',
     match: function (v) { return INS_IS.accepted(v) && !INS_IS.notAccepted(v) && !INS_IS.acceptedExact(v); } },
-  { term: 'Accepted / X', why: 'We can accept orders for patients with this plan.',
+  { term: 'Accepted / X', why: 'We can accept orders for patients with this plan. A \u201cY\u201d on the sheet means the same.',
     match: function (v) { return INS_IS.acceptedExact(v) && !INS_IS.notAccepted(v); } },
+  { term: 'Acceptable', why: 'Reimbursement status: reimbursement from this insurance has been acceptable.',
+    match: INS_IS.acceptable },
   // Legend-only: this one is the rule for a plan the sheet does not carry, so
   // no cell ever reads it and it has no matcher.
   { term: 'Plan not listed', why: 'Follow the TRY criteria.', match: null },
@@ -1770,6 +1785,9 @@ function insToneCls_(value) {
   if (!v) return '';
   if (INS_IS.notAccepted(v)) return 'bad';
   if (INS_IS.cannotService(v)) return 'bad';
+  if (INS_IS.rejected(v)) return 'bad';   // 26post R7: the Reimbursement Status words
+  if (INS_IS.testing(v)) return 'info';
+  if (INS_IS.acceptable(v)) return 'good';
   // BARE out-of-network, in any of its spellings, is the hard no — the operator
   // confirmed on 2026-09-22 that OON and OUT-OF-NETWORK are the same thing and
   // that it means "don't accept". A QUALIFIED value ("OON W/ PA",
@@ -2940,7 +2958,14 @@ function insRenderResults_(suffix, q, res) {
     if (m.company) meta.push('Insurer ' + esc(m.company));   // PT2: the BCBS tab's column A
     if (m.waystar) meta.push('Waystar ' + esc(m.waystar));
     if (m.qualification) meta.push('Qualification: ' + esc(m.qualification));
-    if (m.reimbursement) meta.push('Reimbursement: ' + esc(m.reimbursement));
+    // 26post R7 (FO-26-1): the Reimbursement Status is toned and explains
+    // itself, like the network status pill; a word nobody defined stays text.
+    if (m.reimbursement) {
+      var rs = String(m.reimbursement).trim();
+      meta.push('Reimbursement: ' + (insTermsIn_(rs).length
+        ? '<button type="button" class="kb-ins-pill kb-term ' + esc(insToneCls_(rs) || 'none') + '" onclick="insTermClick_(this)">' + esc(rs) + '</button>'
+        : esc(rs)));
+    }
     var det = (m.details || []);
     var detId = 'kb-ins-det' + suffix + '-' + i;
     // Payor 2: a code the sheet leaves blank for this plan is SAID. Blank cells
@@ -2995,10 +3020,21 @@ function insRenderResults_(suffix, q, res) {
         ' <span>Not compared with the other payor tables — this search matched too many listings to check them all. Search the plan by its full name to compare.</span></div>' : '') +
       blankAll + detHtml + '</div>';
   });
-  // PT1: a group per payor table that has matches, in the server's order —
-  // its name (when there is more than one table), its standing note, its
-  // cards, and the key from its own sheet.
-  tables.forEach(function (t) {
+  // PT1: a group per payor table that has matches — its name (when there is
+  // more than one table), its standing note, its cards, and the key from its
+  // own sheet. 26post R7 (operator 2026-12-03, FO-26-10): the groups follow
+  // the RANK of their best card, not the tables' configured order — "wyoming
+  // medicaid" drew Medicare / MA's "Medicaid - Molina" above Wyoming's rows.
+  // The server ranks `matches` across the tables, so a table's first card in
+  // that list is its best.
+  var firstAt = {};
+  res.matches.forEach(function (m, i) { var k = named ? String(m.table || '') : ''; if (!(k in firstAt)) firstAt[k] = i; });
+  tables.map(function (t, ti) { return { t: t, ti: ti }; }).sort(function (a, b) {
+    var ka = named ? String(a.t.key || '') : '', kb = named ? String(b.t.key || '') : '';
+    var fa = ka in firstAt ? firstAt[ka] : 1e9, fb = kb in firstAt ? firstAt[kb] : 1e9;
+    return fa - fb || a.ti - b.ti;
+  }).forEach(function (o) {
+    var t = o.t;
     var tk = named ? String(t.key || '') : '';
     if (!cards[tk]) return;
     html += '<div class="kb-ins-group">' +

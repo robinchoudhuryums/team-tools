@@ -863,12 +863,23 @@ function insPayorScore_(name, query) {
   const q = String(query || '').toLowerCase().trim();
   if (!n || !q) return 0;
   let score = 0;
-  const pos = n.indexOf(q);
+  // 26post R7 (FO-26-9): text that opens with a word of two characters or
+  // fewer is found only at the START of a word in the name — "in medicaid"
+  // was found inside "Wisconsin Medicaid", and "in" inside every name with
+  // the letters in it. A longer word is still found anywhere ("health" in
+  // "UnitedHealthcare").
+  const at = function (t) {
+    if (!/^[a-z0-9&]{1,2}(\s|$)/.test(t)) return n.indexOf(t);
+    let i = n.indexOf(t);
+    while (i > 0 && /[a-z0-9&]/.test(n.charAt(i - 1))) i = n.indexOf(t, i + 1);
+    return i;
+  };
+  const pos = at(q);
   if (pos >= 0) score += 100 - Math.min(50, pos);   // whole query as a substring
   const toks = q.split(/\s+/).filter(function (t) { return t.length >= 2; });
   if (!toks.length) return score;
   let hits = 0;
-  toks.forEach(function (t) { if (n.indexOf(t) >= 0) { hits++; score += 10; } });
+  toks.forEach(function (t) { if (at(t) >= 0) { hits++; score += 10; } });
   if (hits === toks.length) score += 30;            // every token present
   return score;
 }
@@ -895,7 +906,9 @@ function insDcPad_(text) {
  *  york"); a two-letter code only in capitals in a payor NAME ("UHC TX"),
  *  because a name is prose ("in", "or"). In a typed QUERY a rep writes
  *  lower case, so a code reads in any case there — except the three that are
- *  everyday words in a query ("in", "or", "me"), which only count in capitals.
+ *  everyday words in a query ("in", "or", "me"), which only count in capitals
+ *  or as the whole search (26post R7, operator 2026-12-03: "in" alone is
+ *  Indiana; "in medicaid" is the word "in").
  *  Returns { states: ['TX', …], rest, sure } — `rest` is the text with the
  *  states taken out.
  *
@@ -927,7 +940,7 @@ function insStatesIn_(text, isQuery) {
     if (Object.prototype.hasOwnProperty.call(US_STATE_NAMES, lc)) { add(US_STATE_NAMES[lc], true); continue; }
     const up = w.toUpperCase();
     if (w.length === 2 && US_STATE_CODES.indexOf(up) >= 0 &&
-        (w === up || (isQuery && ['in', 'or', 'me'].indexOf(lc) < 0))) { add(up, codeSure(up)); continue; }
+        (w === up || (isQuery && (['in', 'or', 'me'].indexOf(lc) < 0 || words.length === 1)))) { add(up, codeSure(up)); continue; }
     rest.push(w);
   }
   return { states: states, rest: rest.join(' '), sure: sure };
@@ -1004,7 +1017,14 @@ function insPayorHasAll_(name, query) {
   const n = String(name == null ? '' : name).toLowerCase();
   const toks = String(query == null ? '' : query).toLowerCase().split(/[^a-z0-9&]+/).filter(function (t) { return t.length >= 2; });
   if (!toks.length) return false;
-  return toks.every(function (t) { return n.indexOf(t) >= 0; });
+  // 26post R7 (FO-26-9): a word of two characters counts only at the START of
+  // a word in the name — "in" is not found inside "Wisconsin".
+  return toks.every(function (t) {
+    if (t.length > 2) return n.indexOf(t) >= 0;
+    let i = n.indexOf(t);
+    while (i > 0 && /[a-z0-9&]/.test(n.charAt(i - 1))) i = n.indexOf(t, i + 1);
+    return i >= 0;
+  });
 }
 /** PURE (Node-pinned) — 26post Payor 2: the CODE columns a plan's row leaves
  *  blank. `insPayorRowObj_` keeps only the cells that hold a value, so a code

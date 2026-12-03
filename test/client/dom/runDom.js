@@ -1176,7 +1176,7 @@ test('R4 DOM: a diagnosis in Q41 or the notes is OFFERED for its own question �
   h.window.enterIntakePpdView();
   const root = h.document.getElementById('intk-ppd-form');
   const host = (q) => h.document.querySelector('#intk-ppd-form .intk-dx-suggest[data-dx-from="' + q + '"]');   // the live form (a flip redraws it)
-  assert.ok(host('41') && host('42') && host('29') && host('notes') && !host('43'), 'a host under each source answer, none under Q43');
+  assert.ok(host('41') && host('42') && host('29') && host('notes') && host('43'), 'a host under each source answer — Q43 too since 26post R8 (FO-26-46)');
   assert.ok(host('41').hidden && host('notes').hidden, 'nothing offered on an empty form');
   // THE CASE: MS picked in Q41.
   // jsdom runs no inline onclick: call what each button names.
@@ -1232,6 +1232,41 @@ test('R4 DOM: a diagnosis in Q41 or the notes is OFFERED for its own question �
   // A new patient forgets "Not this".
   h.window.intakeResetFormSubject_('ppd');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(h.window.INTAKE_STATE.ppd.dxDismissed)), {}, 'g173: it was about the previous patient');
+});
+
+test('26post R8 DOM (FO-26-46): "COPD" typed in Q43 is offered OUT — Preview says it would count as a neurological diagnosis, Move takes it out of Q43 and files it in Q42, and a removal-only offer when Q42 holds it', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.window.TOUR_VERSION }));
+  h.window.localStorage.removeItem('umsIntakeDrafts');
+  h.window.INTAKE_STATE.ppd.lang = 'EN';
+  h.window.intakeResetFormSubject_('ppd');
+  h.window.enterIntakePpdView();
+  const root = h.document.getElementById('intk-ppd-form');
+  const host = (q) => h.document.querySelector('#intk-ppd-form .intk-dx-suggest[data-dx-from="' + q + '"]');
+  h.window.intakePpdSetVal_(root, '43', 'Ataxia, COPD');
+  h.window.intakePpdAfterChange_();
+  const pr = host('43').querySelector('.intk-dx-prompt');
+  assert.ok(pr && pr.classList.contains('is-engine') && /“COPD” in Q43 looks like a heart or lung condition/.test(pr.textContent) && /counts every Q43 entry as a neurological diagnosis/.test(pr.textContent), 'THE CASE: offered out, and why');
+  assert.strictEqual(host('43').querySelectorAll('.intk-dx-prompt').length, 1, 'Ataxia is Q43\'s own — never prompted');
+  let p = h.window.intakeDxPreviewCheck_(); await tick();
+  const dlg = h.$('.ui-dialog');
+  assert.ok(dlg && /Q43 lists “COPD”, a heart or lung condition/.test(dlg.textContent) && /as having one/.test(dlg.textContent) && /move it out of Q43/.test(dlg.textContent), 'Preview names the other direction');
+  h.click(h.$('.ui-dialog-cancel'));
+  assert.strictEqual(await p, false);
+  h.window.intakeDxAccept_(host('43').querySelector('.intk-dx-add'));
+  assert.strictEqual(h.window.intakePpdGetVal_(root, '43'), 'Ataxia', 'COPD leaves Q43; Ataxia stays');
+  assert.strictEqual(h.window.intakePpdGetVal_(root, '42'), 'COPD (chronic obstructive pulmonary disease)', 'and is filed in Q42 as its picker value');
+  assert.ok(host('43').hidden, 'the prompt is gone');
+  p = h.window.intakeDxPreviewCheck_(); await tick();
+  assert.strictEqual(h.$('.ui-dialog'), null); assert.strictEqual(await p, true);
+  // Q42 already holds it: only the removal is offered.
+  h.window.intakePpdSetVal_(root, '43', 'Emphysema');
+  h.window.intakePpdSetVal_(root, '42', 'Emphysema');
+  h.window.intakePpdAfterChange_();
+  const rm = host('43').querySelector('.intk-dx-add');
+  assert.strictEqual(rm.textContent, 'Remove from Q43');
+  h.window.intakeDxAccept_(rm);
+  assert.deepStrictEqual([h.window.intakePpdGetVal_(root, '43'), h.window.intakePpdGetVal_(root, '42')], ['', 'Emphysema'], 'removed from Q43; Q42 unchanged');
 });
 
 test('intakeRenderSentList_: hostile patientInfo renders escaped (INV-89/116)', () => {
@@ -4530,7 +4565,7 @@ test('R DOM: both fields are named by a visible label bound to their own input �
   assert.ok(/optional/.test(addrLabel.textContent), 'the address label says it is optional');
 });
 
-test('PT1 DOM: one search across the payor tables — a group per table with matches, in the server\'s order, each named, with its own note and its sheet\'s key (escaped); a table with no match draws nothing; not listed shows every table\'s note (driven)', async () => {
+test('PT1 DOM: one search across the payor tables — a group per table with matches, in the RANK of its best card (26post R7 — it was the tables\' configured order), each named, with its own note and its sheet\'s key (escaped); a table with no match draws nothing; not listed shows every table\'s note (driven)', async () => {
   const h = boot();
   const tables = [
     { key: 'InsurancePayors', label: 'Medicare / MA', note: 'MA rule', noteError: '', legend: { X: 'Yes', Z: 'Hawaii Only' } },
@@ -4546,15 +4581,26 @@ test('PT1 DOM: one search across the payor tables — a group per table with mat
   await search('aetna');
   const res = h.$('#kb-ins-results');
   const groups = Array.from(res.querySelectorAll('.kb-ins-group'));
-  assert.deepStrictEqual(groups.map((g) => g.querySelector('.kb-ins-group-h').textContent), ['Medicare / MA', 'Primary <i>Medicaid</i>'],
-    'a group per table, in the server\'s table order (not the ranking\'s), the label escaped');
+  assert.deepStrictEqual(groups.map((g) => g.querySelector('.kb-ins-group-h').textContent), ['Primary <i>Medicaid</i>', 'Medicare / MA'],
+    'THE R7 CHANGE: a group per table in the rank of its best card — Medicaid\'s plan ranked first, so its table leads, though Medicare / MA is configured first; the label escaped');
   assert.deepStrictEqual(groups.map((g) => Array.from(g.querySelectorAll('.kb-ins-name')).map((n) => n.textContent)),
-    [['AETNA MEDICARE'], ['AETNA BETTER HEALTH TX', 'AETNA MCO']], 'each plan under its own table, ranked order kept inside');
-  assert.ok(/For every plan in Medicare \/ MA:\s*MA rule/.test(groups[0].querySelector('.kb-ins-note').textContent), 'the note names its table');
-  assert.ok(/For every plan in Primary <i>Medicaid<\/i>:\s*Medicaid rule/.test(groups[1].querySelector('.kb-ins-note').textContent));
-  const key = groups[1].querySelector('.kb-ins-key');
+    [['AETNA BETTER HEALTH TX', 'AETNA MCO'], ['AETNA MEDICARE']], 'each plan under its own table, ranked order kept inside');
+  assert.ok(/For every plan in Medicare \/ MA:\s*MA rule/.test(groups[1].querySelector('.kb-ins-note').textContent), 'the note names its table');
+  assert.ok(/For every plan in Primary <i>Medicaid<\/i>:\s*Medicaid rule/.test(groups[0].querySelector('.kb-ins-note').textContent));
+  const key = groups[0].querySelector('.kb-ins-key');
   assert.ok(key && /Sheet key:\s*Try = Create account & <b>verify<\/b>/.test(key.textContent) && !key.querySelector('b b'), 'the table\'s own key, escaped: ' + (key && key.innerHTML));
-  assert.ok(/X = Yes · Z = Hawaii Only/.test(groups[0].querySelector('.kb-ins-key').textContent));
+  assert.ok(/X = Yes · Z = Hawaii Only/.test(groups[1].querySelector('.kb-ins-key').textContent));
+  // A tie on the best card's place cannot happen (one list), but a table whose
+  // first card is later still comes later: the configured order only breaks
+  // what the ranking leaves equal.
+  answer = { total: 2, cap: 8, tables: tables, matches: [
+    { table: 'InsurancePayors', name: 'MA FIRST', networkStatus: 'In-Network', details: [] },
+    { table: 'MedicaidPayors', name: 'MCD SECOND', networkStatus: 'In-Network', reimbursement: 'Testing (Hold)', details: [] }] };
+  await search('aetna2');
+  assert.deepStrictEqual(Array.from(res.querySelectorAll('.kb-ins-group-h')).map((g) => g.textContent), ['Medicare / MA', 'Primary <i>Medicaid</i>'], 'Medicare / MA first when its card ranks first');
+  // R7 (FO-26-1): the Reimbursement Status is a toned term that explains itself.
+  const rb = res.querySelector('.kb-ins-meta .kb-ins-pill.kb-term');
+  assert.ok(rb && rb.classList.contains('info') && rb.textContent === 'Testing (Hold)', 'the reimbursement word is a toned, explained term: ' + (rb && rb.outerHTML));
   answer = { total: 1, cap: 8, tables: tables, matches: [{ table: 'InsurancePayors', name: 'ONLY MA', networkStatus: 'In-Network', details: [] }] };
   await search('only');
   assert.strictEqual(res.querySelectorAll('.kb-ins-group').length, 1, 'a table with no match draws no group');
@@ -13393,7 +13439,7 @@ test('F54 DOM (cycle 26): Team progress says what the last reminder run did — 
     return h.d.querySelector('#hb-tr-progress .hb-tr-rem');
   };
   let p = await withRun(true, { at: Date.now() - 3600000, status: 'partial', sent: 4, failed: 2, overdue: 6, error: 'Service invoked too many times <b>today</b>.' });
-  assert.ok(/Reminder emails are on — anyone with an overdue plan is emailed once a day\. Last run .*: 4 sent, 2 could not be sent \(6 people overdue\) — Service invoked too many times <b>today<\/b>\.$/.test(p.textContent), p.textContent);
+  assert.ok(/Reminder emails are on — anyone with an overdue plan is emailed once a day, Monday to Friday\. Last run .*: 4 sent, 2 could not be sent \(6 people overdue\) — Service invoked too many times <b>today<\/b>\.$/.test(p.textContent), p.textContent);
   assert.strictEqual(p.querySelectorAll('b').length, 1, 'the run\'s words are text (the one bold is "on")');
   p = await withRun(true, { at: Date.now() - 3600000, status: 'failed', error: 'Could not open the Handbook spreadsheet.' });
   assert.ok(/The last run \(.*\) failed: Could not open the Handbook spreadsheet\.$/.test(p.textContent), p.textContent);
@@ -13401,6 +13447,8 @@ test('F54 DOM (cycle 26): Team progress says what the last reminder run did — 
   assert.ok(/started .* and did not finish\.$/.test(p.textContent), p.textContent);
   p = await withRun(true, {});
   assert.ok(/No run is on record yet — if this stays, the daily trigger is not installed\.$/.test(p.textContent), 'THE REGRESSION: "on" was all it said, whether or not anything ran');
+  p = await withRun(true, { at: Date.now() - 3600000, status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
+  assert.ok(/Last run .*: not sent — a weekend\.$/.test(p.textContent), '26post R8 (FO-26-31): a weekend run is said: ' + p.textContent);
   p = await withRun(false, { at: Date.now(), status: 'off' });
   assert.strictEqual(p.textContent, 'Reminder emails are off.');
   // An older server (no outcome on the answer) with reminders on: no run on record is still said.
@@ -17385,7 +17433,7 @@ test('Payor 2 DOM: a card SAYS which codes the sheet leaves blank for its plan �
 // ── 26post QA-R1 — recordings dropped into the app ──────────────────────────
 const QA1D_MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.from([4, 0, 0, 0, 0, 0, 21, 1, 2, 3, 4, 5, 6])]);   // 16 bytes
 function qa1dQueue_(over) {
-  return Object.assign({ members: ['me@umsupply.com'], self: 'me@umsupply.com', isManager: true, folderConfigured: false,
+  return Object.assign({ members: ['me@umsupply.com'], self: 'me@umsupply.com', isManager: true, folderConfigured: false, driveSync: 'none',
     upload: { partBytes: 6, maxBytes: 40 }, agentOptions: ['Ana Reyes'], criteria: [], period: '2026-11', periodOptions: [{ key: '2026-11', label: 'Nov 2026' }], target: 3,
     todayYmd: '2026-11-30', periodEnd: '2026-11-30', recordings: [], total: 0, cap: 200, coverage: [] }, over || {});
 }
@@ -17426,10 +17474,26 @@ test('QA-R1 DOM: a manager sees a drop area with a named file input, a button to
   assert.strictEqual(clicked, 1, 'the button opens the file chooser — the drop is not the only way in (g91)');
   const emptyOf = (hh) => hh.$('section[aria-labelledby="qa-rec-h"] .qa-empty').textContent;   // the Recordings section's, not Coverage's
   assert.ok(/drop a ZIP or audio files above/.test(emptyOf(h)), 'the empty queue points a manager at it: ' + emptyOf(h));
-  assert.ok(/Sync from Drive needs it\. Recordings a manager drops in below do not\./.test(h.$('#view-area').textContent), 'no Drive folder: Sync needs one, dropped-in recordings do not');
+  // 26post R8 (FO-26-21): no folder — no Sync button and no Drive note at all.
+  assert.ok(!h.$('#qa-sync-btn') && !/Drive/.test(h.$('#view-area').textContent), 'no Drive folder: nothing about Drive is drawn');
   h = qa1dBoot_(qa1dQueue_({ isManager: false }));
   assert.ok(!h.$('#qa-drop') && !h.$('#qa-upload-input'), 'a QA reviewer who is not a manager is shown no drop area');
-  assert.ok(/a manager adds them here/.test(emptyOf(h)), emptyOf(h));
+  assert.ok(/a manager adds them here\.$/.test(emptyOf(h)), emptyOf(h));
+});
+
+test('26post R8 DOM (FO-26-21): Sync from Drive is drawn only where it can run — a folder set and Drive answering (or failing some other way, so Sync says why); Drive closed to the app draws no button and no Drive words', () => {
+  const emptyOf = (hh) => hh.$('section[aria-labelledby="qa-rec-h"] .qa-empty').textContent;
+  let h = qa1dBoot_(qa1dQueue_({ folderConfigured: true, driveSync: 'closed' }));
+  assert.ok(!h.$('#qa-sync-btn'), 'THE CASE: Drive is disabled on the domain — the button was drawn and every press failed');
+  assert.ok(!/Drive/.test(h.$('#view-area').textContent), 'and no note or empty text names Drive: ' + emptyOf(h));
+  assert.ok(/drop a ZIP or audio files above\.$/.test(emptyOf(h)), emptyOf(h));
+  h = qa1dBoot_(qa1dQueue_({ folderConfigured: true, driveSync: 'ok' }));
+  assert.ok(h.$('#qa-sync-btn') && /Sync from Drive/.test(h.$('#qa-sync-btn').textContent), 'a working folder keeps the button');
+  assert.ok(/or put audio files in the QA Drive folder and press Sync\.$/.test(emptyOf(h)), emptyOf(h));
+  h = qa1dBoot_(qa1dQueue_({ folderConfigured: true, driveSync: 'unknown' }));
+  assert.ok(h.$('#qa-sync-btn'), 'a probe that failed some other way keeps it — Sync says why');
+  h = qa1dBoot_(qa1dQueue_({ isManager: false, folderConfigured: true, driveSync: 'ok' }));
+  assert.ok(/a manager adds them here, or puts audio files in the QA Drive folder and press Sync\.$/.test(emptyOf(h)), emptyOf(h));
 });
 
 test('QA-R1 DOM: dropped files go up one at a time, each in pieces — begin, the pieces the server does not hold, finish — and each row says what became of it; the queue is read again at the end (driven)', async () => {

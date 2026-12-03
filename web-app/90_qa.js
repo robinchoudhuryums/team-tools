@@ -195,6 +195,7 @@ function getQaQueue(period) {
     const base = {
       members: members, self: String(emp.email || '').trim().toLowerCase(),
       isManager: !!emp.isManager, folderConfigured: !!qaFolderId_(),
+      driveSync: qaDriveSyncState_(),   // 26post R8 (FO-26-21): Sync from Drive is drawn only where it can run
       // 26post QA-R1: the limits an upload works to ride the payload — the page
       // never carries its own copy of either number (g131).
       upload: { partBytes: QA_AUDIO_CHUNK_BYTES, maxBytes: QA_AUDIO_MAX_BYTES },
@@ -289,6 +290,17 @@ function qaQueueItem_(row, rosterIdsByName, fmt, nowMs) {
 function qaStatus_(cell) {
   const s = String(cell || '').trim().toLowerCase();
   return QA_STATUSES.indexOf(s) >= 0 ? s : 'new';
+}
+/** 26post R8 (operator 2026-12-03, FO-26-21): can Sync from Drive run here?
+ *  'none' — no recordings folder is configured; 'closed' — the domain has the
+ *  Drive service itself disabled (DRV-1: the domain refusal, by its message);
+ *  'unknown' — the read failed some other way, so the button stays and Sync
+ *  says why; 'ok'. ONE side-effect-free read (the root folder's id, as the
+ *  Admin Drive line does), and only when a folder is set — no folder, no call. */
+function qaDriveSyncState_() {
+  if (!qaFolderId_()) return 'none';
+  try { DriveApp.getRootFolder().getId(); return 'ok'; }
+  catch (e) { return driveDisabledError_(String((e && e.message) || e)) ? 'closed' : 'unknown'; }
 }
 /** Index NEW audio files from the QA recordings Drive folder. QA-gated,
  *  IDEMPOTENT (known FileIds are skipped), bounded per run with the

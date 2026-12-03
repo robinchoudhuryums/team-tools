@@ -7776,7 +7776,7 @@ pick them up without re-deriving the context.
     column of 567 cells stays dropped (the operator: a stray column).
   - **The lookup reads "L" as location-based and an X with a bracket as an
     accept with a condition.** Both are the sheet's own vocabulary, defined on
-    its key tab. A bare "Y" stays neutral — an earlier operator rule, kept.
+    its key tab. A bare "Y" stays neutral — an earlier operator rule, kept (reversed by 26post R7: a Y is read like X).
   - **F36: reps are sent nothing about the team's outbound calls.** The
     operator's ruling. The copy drops by key prefix and rebuilds the adjusted
     figures from their intake half; it does not null the whole adjustment,
@@ -8229,6 +8229,78 @@ pick them up without re-deriving the context.
     any of its leftover pieces are never taken up into the new upload.
   - **Not done:** an undo, a list of deleted recordings, and a bulk delete
     (not asked for).
+
+- <a id="p26-r7"></a>**26post R7: the payor lookup colours and explains the sheet's status words and its Y, finds in / or / me only as states in capitals or as the whole search, and ranks its groups by their best card (operator 2026-12-03 — FO-26-1, FO-26-7, FO-26-9, FO-26-10).**
+  - **Three spellings, one meaning (FO-26-1).** The operator: "Testing",
+    "Need Test" and "Testing (Hold)" all mean there are not yet enough
+    precedent cases with that insurance to put it in another category. They
+    are one term, `Testing / Need Test / Testing (Hold)`, toned `info` and
+    explained once; the sheet is not rewritten (the app never writes the
+    payor tables). "Acceptable" (good) and "Rejected" (bad) were never wrong —
+    they were drawn bare, with no colour and no explanation. The
+    reimbursement line on a card is the same clickable term pill as the
+    codes now.
+  - **Y is read like X (FO-26-7).** A bare `Y` is accepted (good, the
+    `Accepted / X` term, whose explanation says so); `Y ( 285-325 lb)` is an
+    accept with a condition (warn), the X-with-a-condition rule. This
+    REVERSES the 26post Payor 1 rule ("a bare Y stays neutral"): the
+    operator said they should be coloured, and will clarify if Y means
+    something else.
+  - **in / or / me (FO-26-9).** A lower-case `in`, `or` or `me` is the
+    state only when it is the whole search; `IN`, `OR`, `ME` in capitals
+    still are. The agreed rule alone did not stop "in medicaid" ranking
+    Wisconsin plans, because the token matched INSIDE a word — so a search
+    word of one or two letters now matches only at a word start, in the
+    every-word test and in the score. Rejected: dropping short words from
+    the search (a two-letter plan code is a real search).
+  - **Rank order (FO-26-10).** The groups (one per payor table) were drawn
+    in the tables' configured order whatever the search; they are drawn in
+    the order of each table's best card, the tables' order breaking a tie.
+    Each group keeps its own note and its sheet's key.
+- <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
+  - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
+    ran at 6 am IST — the managers' previous evening. Its trigger now runs at
+    `CONFIG.AUTO_MISSED_ALERT_HOUR_MGR` (7) in `MANAGER_TIMEZONE`. What it
+    computes did not move: each rep's "yesterday" is still in the rep's own
+    timezone, and at 7 am Central every rep's previous workday has ended.
+    The trigger must be reinstalled for the new hour to apply.
+  - **The handbook's reminders follow the workday rule (FO-26-31).** The
+    handbook app cannot read the company holiday calendar (it lives in the
+    CDR Report, which this project does not open), so it skips Saturday and
+    Sunday only, in the project's own day (`hbDay_`). A skipped day records
+    `idle` with its reason, and Team progress says "not sent — a weekend".
+  - **Assignment → resolution, managers only (FO-26-36).** The claim tab is
+    read as each thread's history (`spanishClaimEvents_`); the assignment
+    an answered request carried is the latest one made between the request
+    and its resolve that still stood — a release, or another person's claim,
+    ends it; the assignee claiming it themselves keeps it. The time is
+    business minutes from the assignment to the resolve; a request marked
+    resolved by hand is assigned but untimed (the click is not the answer —
+    the reply-time rule). It is COMPUTED for managers only and stripped for
+    anyone else, their own rows included (the operator: "that data should
+    be manager-only"). The share chart files it under the member it was
+    ASSIGNED to, whoever resolved it; a claim tab that could not be read is
+    said, never read as "never assigned".
+  - **A member's first name is a courtesy word (operator).** "Gracias Ana"
+    reopened the request it thanked. The members' first names — from the
+    roster name, or the first part of a first.last address — are added to
+    the courtesy words, accents folded. A name with a question or a number
+    is still a request.
+  - **A Q43 entry that is not neurological is offered out (FO-26-46).** The
+    engine counts every real Q43 entry as a neurological diagnosis, so
+    "COPD" typed there qualified the patient. Q43 is now a source for the
+    R4 prompts in the other direction: an entry naming a heart, lung or
+    vascular item is offered "Move to Q42" (or "Remove from Q43" when Q42
+    holds it already), engine-relevant, and Preview asks in both
+    directions. Q43's own items are never prompted, and a neuropathy the
+    form files under Q29 is marked `neuroToo` and never offered out. The
+    engine is unchanged (INV-112) and nothing moves on its own.
+  - **Sync from Drive only where it can run (FO-26-21).** The queue payload
+    carries `driveSync` — `none` (no folder, and no Drive call), `closed`
+    (the domain's refusal, DRV-1), `unknown` (another failure: the button
+    stays and Sync says why), `ok` — from one side-effect-free read. The
+    button, the "folder not configured" note and every empty-state mention
+    of the Drive folder are drawn only for `ok` or `unknown`.
 
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has

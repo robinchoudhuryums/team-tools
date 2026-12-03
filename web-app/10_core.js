@@ -4175,8 +4175,8 @@ function installAutomationTriggers() {
   });
   try {
     ScriptApp.newTrigger('sendDailyMissedPunchAlerts')
-      .timeBased().atHour(CONFIG.AUTO_MISSED_ALERT_HOUR_IST).everyDays(1)
-      .inTimezone(CONFIG.TIMEZONE).create();
+      .timeBased().atHour(CONFIG.AUTO_MISSED_ALERT_HOUR_MGR).everyDays(1)
+      .inTimezone(CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE).create();   // 26post R8: the managers' morning
     ScriptApp.newTrigger('runDailyExportCheck')
       .timeBased().atHour(CONFIG.AUTO_EXPORT_HOUR_IST).everyDays(1)
       .inTimezone(CONFIG.TIMEZONE).create();

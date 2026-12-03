@@ -16634,7 +16634,10 @@ test('insToneCls_ — the legend tone map; unknown tokens stay NEUTRAL', () => {
   assert.strictEqual(t('PR'), 'warn');
   assert.strictEqual(t('TRY'), 'info');
   assert.strictEqual(t('Hawaii only'), 'info');
-  assert.strictEqual(t('Y'), '', 'the 6 stray Y cells render VERBATIM in neutral tone — never a guessed verdict (operator rule)');
+  assert.strictEqual(t('Y'), 'good', '26post R7 (operator 2026-12-03): a bare Y is the sheet\'s yes, read like X — it was neutral by an earlier rule');
+  assert.strictEqual(t('Testing'), 'info', 'R7: the Reimbursement Status words are toned');
+  assert.strictEqual(t('Acceptable'), 'good');
+  assert.strictEqual(t('Rejected'), 'bad');
   assert.strictEqual(t(''), '');
   assert.strictEqual(t('approved'), '', 'an unknown word containing "pr" mid-token is not PR');
 });
@@ -25874,7 +25877,7 @@ test('TQ-3: installAutomationTriggers refuses with NOTHING deleted when the quot
       return b;
     };
     const ctx = vm.createContext({
-      CONFIG: { AUTO_MISSED_ALERT_HOUR_IST: 6, AUTO_EXPORT_HOUR_IST: 12, TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' },
+      CONFIG: { AUTO_MISSED_ALERT_HOUR_MGR: 7, AUTO_EXPORT_HOUR_IST: 12, TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' },
       ScriptApp: {
         WeekDay: { FRIDAY: 'FRIDAY' },
         getProjectTriggers: () => state.existing.map(trig),
@@ -35763,7 +35766,8 @@ test('TRUI-2 (cycle 23): the signature pad is a FIXED palette — white ground, 
 console.log('\ncycle 23 Batch 10 — PHI boundary, config, metrics polish');
 
 const b10Ctx_ = (fns, extra) => {
-  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseFloat, parseInt, RegExp, Error },
+  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseFloat, parseInt, RegExp, Error,
+    spanishMemberNames_: () => [] },   // 26post R8: the members' first names (none here unless a pin gives them)
     extra || {}));
   if (fns.indexOf('intakeParseWeight_') >= 0) vm.runInContext(intakeWeightBoundsSrc_(), ctx);   // Batch 11
   fns.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
@@ -36625,8 +36629,9 @@ test('SP-2 (cycle 23 Batch 13): the resolved list and the stats card count each 
     spanishVmFold_: () => ({ rows: [], truncated: false, suppressed: 0, unparsed: 0, minSeconds: 5, on: false }),
     businessMinutesBetween_: (a, b) => Math.round((b - a) / 60000),
   };
-  const rctx = b13Ctx_(['getSpanishInboxResolved', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishResolvedTimesFor_'], base)   // FO-26-37: a manager, who is sent every time;
-  const rows = b10J(rctx.getSpanishInboxResolved(7)).resolved;
+  const rctx = b13Ctx_(['getSpanishInboxResolved', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishResolvedTimesFor_', 'spanishAssignTimes_', 'spanishEpisodeAssignment_'], Object.assign({ spanishClaimEventsMap_: () => ({}) }, base))   // FO-26-37: a manager, who is sent every time;
+  const rr = b10J(rctx.getSpanishInboxResolved(7)); if (!rr.resolved) throw new Error(JSON.stringify(rr));
+  const rows = rr.resolved;
   assert.deepStrictEqual(rows.map((x) => [x.threadId, x.resolver, x.manual, x.resolveWallMinutes]).sort(),
     [['tA', 'm2@x', false, 60], ['tA', 'm@x', false, 60], ['tB', 'boss@x', true, null], ['tF', 'boss@x', true, null]],
     'THE REGRESSION: tA\'s second answer is listed and attributed; tB\'s pending follow-up is not a row; tF\'s click came before the reply, so it was the close');
@@ -36698,6 +36703,99 @@ test('SP-2 (cycle 23 Batch 13): a repeat voicemail after an answered one carries
     'the answered voicemail names its member; the repeat one is pending with the answer as its claim floor');
   const man = b10J(ctx.spanishVmFold_(7, { v1: { by: 'boss@x', ms: T + 60 * M } }, { 'm@x': true }, true, {}).rows).map((r) => r.floorMs);
   assert.deepStrictEqual(man, [T + 60 * M, T + 60 * M], 'a resolve click after the answer raises the floor to the click');
+});
+
+test('26post R8 (operator 2026-12-03): a thank-you that names a member — "Gracias Ana" — is a courtesy, not a new request; the names come from the members\' roster names and first.last addresses; a name alone with a question or a number is still a request (driven)', () => {
+  const c = b13Ctx_(['spanishMemberNamesFrom_', 'spanishThreadRoles_', 'spanishVmMatch_'], { emailAddrOnly_: b13Addr_ });
+  const members = { 'ana.garcia@ums.com': true, 'lgomez@ums.com': true, 'cs@ums.com': true };
+  const roster = [{ email: 'lgomez@ums.com', name: 'Lucía Gómez' }, { email: 'bob@ums.com', name: 'Bob Smith' }, { email: 'cs@ums.com', name: 'Gracias Team' }];
+  const names = b10J(c.spanishMemberNamesFrom_(members, roster));
+  assert.deepStrictEqual(names.sort(), ['ana', 'lucia'], 'Ana from first.last, Lucía from the roster (accent folded); Bob is no member; a name that is already a courtesy word adds nothing');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Ana', names), true, 'THE CHANGE: it reopened the request');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('¡Muchas gracias, Lucía! 🙏', names), true);
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Ana', []), false, 'without the names it is a request, as before');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Bob', names), false, 'a name that is not a member\'s is a new word');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Ana, ¿me llamas?', names), false, 'a question is a request');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Ana, TRX 4410', names), false, 'a number is a request');
+  // The roles walk reads the names: the thank-you is neutral, the request stays answered.
+  const M = (from, ms, body) => ({ getFrom: () => from, getDate: () => new Date(ms), getSubject: () => 's', getPlainBody: () => body, getHeader: () => '' });
+  c.spanishMemberNames_ = () => names;
+  const roles = b10J(c.spanishThreadRoles_([M('rep@x.com', 1, 'ayuda'), M('ana.garcia@ums.com', 2, 'Listo.'), M('rep@x.com', 3, 'Gracias Ana')], 'email', members, true)).map((r) => r.role);
+  assert.deepStrictEqual(roles, ['request', 'resolver', 'other'], 'the thank-you to Ana does not reopen');
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-21): the QA queue says whether Sync from Drive can run — none with no folder (and no Drive call), closed on the domain refusal, unknown on any other failure, ok; the page draws Sync only for ok or unknown (driven)', () => {
+  let calls = 0, fail = null, folder = 'F1';
+  const ctx = { qaFolderId_: () => folder, DriveApp: { getRootFolder: () => { calls++; if (fail) throw new Error(fail); return { getId: () => 'root' }; } } };
+  vm.createContext(ctx);
+  ['qaDriveSyncState_', 'driveDisabledError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'ok');
+  fail = 'The feature you are attempting to use has been disabled by your domain administrator.';
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'closed', 'THE CASE: the domain has Drive disabled');
+  fail = 'Service error: Drive';
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'unknown', 'any other failure is not "closed" — Sync stays and says why');
+  folder = ''; calls = 0;
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'none'); assert.strictEqual(calls, 0, 'no folder, no Drive call');
+  assert.ok(/driveSync: qaDriveSyncState_\(\)/.test(stripJsComments_(extractRawFunction('Code.js', 'getQaQueue'))), 'the queue payload carries it');
+  const c = {}; vm.createContext(c);
+  vm.runInContext(extractFunction('qa/script_qa.html', 'qaDriveSyncShown_'), c);
+  assert.deepStrictEqual(['ok', 'unknown', 'closed', 'none'].map((v) => c.qaDriveSyncShown_({ driveSync: v, folderConfigured: true })), [true, true, false, false]);
+  assert.deepStrictEqual([c.qaDriveSyncShown_({ folderConfigured: true }), c.qaDriveSyncShown_({ folderConfigured: false }), c.qaDriveSyncShown_(null)], [true, false, false], 'a payload from before the field reads its folder flag');
+  const q = extractFunction('qa/script_qa.html', 'qaCoverageSectionHtml_');
+  assert.ok(/\(qaDriveSyncShown_\(d\) \? '<button type="button" class="qa-btn" id="qa-sync-btn"/.test(q), 'the button is drawn behind the rule');
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-36): assignment → resolution — the claim history folds per thread; the assignment that stood at the resolve is timed from the assignment, manual resolves untimed; managers only; a failed claim read is said; the share chart files it under the assignee (driven)', () => {
+  const c = b13Ctx_(['spanishClaimEvents_', 'spanishEpisodeAssignment_', 'spanishAssignTimes_'], { businessMinutesBetween_: (a, b) => Math.round((b - a) / 60000) });
+  const M = 60000;
+  // [threadId, action, claimant, actor, atMs]
+  const ev = b10J(c.spanishClaimEvents_([
+    ['t1', 'claim', 'ana@x', 'boss@x', 10 * M], ['t1', 'claim', 'ana@x', 'ana@x', 12 * M],
+    ['t2', 'claim', 'ana@x', 'boss@x', 10 * M], ['t2', 'release', '', 'ana@x', 11 * M],
+    ['t3', 'claim', 'ana@x', 'boss@x', 10 * M], ['t3', 'claim', 'luis@x', 'luis@x', 11 * M],
+    ['t4', 'claim', 'luis@x', 'luis@x', 10 * M], ['', 'claim', 'x@x', 'x@x', 1], ['t5', 'junk', 'x@x', '', 1],
+  ]));
+  assert.deepStrictEqual(Object.keys(ev).sort(), ['t1', 't2', 't3', 't4'], 'junk rows fold to nothing');
+  assert.deepStrictEqual(ev.t1[0], { atMs: 10 * M, by: 'ana@x', assignedBy: 'boss@x', release: false }, 'a claim made by someone else is an assignment');
+  assert.strictEqual(ev.t1[1].assignedBy, '', 'the assignee claiming it is not an assignment');
+  const A = (t, req, res) => b10J(c.spanishEpisodeAssignment_(ev[t], req, res));
+  assert.deepStrictEqual(A('t1', 0, 60 * M), { atMs: 10 * M, to: 'ana@x', by: 'boss@x' }, 'the assignee claiming it keeps the assignment');
+  assert.strictEqual(A('t2', 0, 60 * M), null, 'a release ends it');
+  assert.strictEqual(A('t3', 0, 60 * M), null, 'another person\'s claim ends it');
+  assert.strictEqual(A('t4', 0, 60 * M), null, 'a member who claimed it themselves was never assigned');
+  assert.strictEqual(A('t1', 20 * M, 60 * M), null, 'an assignment from before the request (an earlier episode) does not count');
+  // spanishAssignTimes_ — managers only; a manual resolve is untimed; a failed read is said.
+  c.spanishClaimEventsMap_ = () => ev;
+  const rows = () => [{ threadId: 't1', receivedMs: 0, resolvedAtMs: 40 * M, manual: false }, { threadId: 't1', receivedMs: 0, resolvedAtMs: 50 * M, manual: true }, { threadId: 't4', receivedMs: 0, resolvedAtMs: 40 * M }];
+  const rep = rows();
+  assert.strictEqual(c.spanishAssignTimes_(rep, { isManager: false, email: 'ana@x' }), '');
+  assert.ok(rep.every((r) => !('assignedTo' in r)), 'THE RULE: a non-manager is computed nothing — not even on their own rows');
+  const mgr = rows();
+  assert.strictEqual(c.spanishAssignTimes_(mgr, { isManager: true }), '');
+  assert.deepStrictEqual([mgr[0].assignedTo, mgr[0].assignedBy, mgr[0].assignMinutes, mgr[0].assignWallMinutes], ['ana@x', 'boss@x', 30, 30], 'timed from the assignment to the resolve');
+  assert.deepStrictEqual([mgr[1].assignedTo, mgr[1].assignMinutes], ['ana@x', null], 'a resolve marked by hand is assigned but untimed');
+  assert.ok(!('assignedTo' in mgr[2]), 'never assigned: no fields');
+  c.spanishClaimEventsMap_ = () => { throw new Error('Sheet unreachable'); };
+  const bad = rows();
+  assert.strictEqual(c.spanishAssignTimes_(bad, { isManager: true }), 'Sheet unreachable', 'a failed claim read is SAID, never read as "never assigned"');
+  assert.ok(bad.every((r) => !('assignedTo' in r)));
+  // The non-manager strip covers the new fields too (their own rows included).
+  const strip = stripJsComments_(extractRawFunction('Code.js', 'spanishResolvedTimesFor_'));
+  assert.ok(/assignMinutes/.test(strip) && /assignedTo/.test(strip), 'spanishResolvedTimesFor_ deletes the assignment fields for a non-manager');
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'getSpanishInboxResolved'));
+  assert.ok(/assignUnavailable = spanishAssignTimes_\(out, emp\)/.test(ep) && /assignUnavailable: assignUnavailable/.test(ep), 'the endpoint computes and ships the outcome');
+  // The client: the share chart files the time under the ASSIGNEE, whoever resolved.
+  const ctx = {}; vm.createContext(ctx);
+  ['spanishResolverShares_', 'spanishMedianWhole_', 'spanishEvenPct_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), ctx));
+  const sh = b10J(ctx.spanishResolverShares_([
+    { resolver: 'luis@x', assignedTo: 'ana@x', assignMinutes: 30, resolveMinutes: 50 },
+    { resolver: 'ana@x', assignedTo: 'ana@x', assignMinutes: 10, resolveMinutes: 20 },
+    { resolver: 'ana@x', assignedTo: 'ana@x', assignMinutes: null, manual: true },
+  ], ['ana@x', 'luis@x']));
+  const ana = sh.rows.filter((r) => r.resolver === 'ana@x')[0], luis = sh.rows.filter((r) => r.resolver === 'luis@x')[0];
+  assert.deepStrictEqual([ana.assignTimed, ana.assignMedianMin, luis.assignTimed, luis.assignMedianMin], [2, 20, 0, null], 'two timed assignments to Ana; the manual one is not timed; Luis was assigned none');
+  const share = extractFunction('metrics/script_metrics.html', 'spanishShareHtml_');
+  assert.ok(/isMgr && r\.assignMedianMin != null/.test(share) && /isMgr \? ' After assignment/.test(share) && /rd\.assignUnavailable/.test(share), 'the chart shows it to managers only, explains it and says a failed read');
 });
 
 test('SP-2 (cycle 23 Batch 13): the wiring — Expand shows the follow-up, Needs-you and auto-assign read the floors, the card carries a follow-up pill with its own rule, and the resolve confirm says a follow-up comes back', () => {
@@ -36960,7 +37058,7 @@ test('Seams F1 (cycle 24): a revoke clears the KEY that granted the exemption �
     errorStateHtml_: () => '', qaSummaryStripHtml_: () => '', qaFmtDate_: () => '', qaScoreTone_: () => '',
     qaCoverageSummary_: () => ({ gaps: 0 }), qaCoverageTier_: () => ({ key: '' }),
     mtRenderTable_: (o) => { captured = o; return ''; } });
-  ['qaPeriodLabelOf_', 'qaCoverageSectionHtml_'].forEach((f) => vm.runInContext(extractFnFrom(qaSrc, f), cctx));
+  ['qaPeriodLabelOf_', 'qaCoverageSectionHtml_', 'qaDriveSyncShown_'].forEach((f) => vm.runInContext(extractFnFrom(qaSrc, f), cctx));
   const d = { isManager: true, period: '2026-10', nextPeriod: '2026-11', nextPeriodLabel: 'Nov 2026', target: 3, coverage: oct };
   cctx.qaCoverageSectionHtml_(d);
   const act = captured.columns.filter((c) => c.key === 'actions')[0];
@@ -39794,14 +39892,37 @@ test('R4: the starter term list — each category names its own picker question,
       (it.abbr || []).forEach((a) => { assert.ok(/^[A-Z]{2,5}$/.test(a), 'a short form is capitals: ' + a); assert.ok(!seen['#' + a], a + ' belongs to one item'); seen['#' + a] = it.v; });
     });
   });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.INTAKE_DX_SOURCES)), ['41', '42', '29', 'notes'], 'the answers read: Q41, Q42, Q29 and the notes — never Q43 itself');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.INTAKE_DX_SOURCES)), ['43', '41', '42', '29', 'notes'], 'the answers read: Q43 (since 26post R8, FO-26-46 — for what does not belong there), Q41, Q42, Q29 and the notes');
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-46): an entry IN Q43 that is not neurological is offered out — moved to its own question, or only removed when that question holds it; Q43\'s own items and a neuropathy are never prompted; Preview asks in both directions (driven)', () => {
+  const c = r4DxCtx_();
+  const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));
+  assert.deepStrictEqual(S({ '43': 'COPD' }), [{ from: '43', entry: 'COPD', cat: 'cardiopulmonary', to: '42', v: 'COPD (chronic obstructive pulmonary disease)', engine: true, move: true, has: false }],
+    'THE CASE: "COPD" typed in Q43 counted as a neurological diagnosis — offered out, and engine-relevant');
+  assert.deepStrictEqual(S({ '43': 'Emphysema', '42': 'Emphysema' }).map((x) => [x.move, x.has]), [[true, true]], 'Q42 holds it already: only the removal is offered');
+  assert.deepStrictEqual(S({ '43': 'Multiple sclerosis (MS), Ataxia' }), [], 'Q43\'s own items are never prompted');
+  assert.deepStrictEqual(S({ '43': 'Diabetic neuropathy' }), [], 'a neuropathy the form files under Q29 is neurological too — never offered out of Q43');
+  assert.deepStrictEqual(S({ '43': 'PAD' }).map((x) => x.from + '>' + x.to), ['43>29'], 'a vascular entry goes to Q29');
+  assert.deepStrictEqual(S({ '43': 'No COPD' }), [], 'a negated entry is not a diagnosis (the engine\'s own rule)');
+  assert.deepStrictEqual(S({ '43': 'COPD' }, { '43|COPD (chronic obstructive pulmonary disease)': 1 }), [], '"Not this" is kept');
+  assert.deepStrictEqual(S({ '43': 'COPD', notes: 'pt has COPD' }).map((x) => x.from), ['43'], 'the move wins over the same item offered from the notes — one prompt');
+  const h = c.intakeDxPromptHtml_(S({ '43': 'COPD' })[0], 'EN');
+  assert.ok(/data-dx-entry="COPD" data-dx-move="move"/.test(h) && />Move to Q42: COPD \(chronic obstructive pulmonary disease\)</.test(h), 'the button moves, and says so');
+  assert.ok(/counts every Q43 entry as a neurological diagnosis/.test(h) && /is-engine/.test(h));
+  const hr = c.intakeDxPromptHtml_(S({ '43': 'Emphysema', '42': 'Emphysema' })[0], 'ES');
+  assert.ok(/data-dx-move="remove"/.test(hr) && />Quitar de la pregunta 43</.test(hr), 'the removal, in Spanish');
+  const acc = extractFunction('intake/script_intake.html', 'intakeDxAccept_');
+  assert.ok(/if \(move !== 'remove'\)/.test(acc) && /filter\(function \(e\) \{ return e !== entry; \}\)/.test(acc), 'accept removes the entry from Q43 and adds the item unless it is held already');
+  const pv = extractFunction('intake/script_intake.html', 'intakeDxPreviewCheck_');
+  assert.ok(/as having one/.test(pv) && /as having none/.test(pv), 'Preview names both directions');
 });
 
 test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the operator saw), by word, in capitals, in Spanish; a negated, unsure, already-filed or dismissed one is not; a pick the form already filed stays filed; one entry, one question (driven)', () => {
   const c = r4DxCtx_();
   const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));
   const one = (a) => S(a).map((x) => x.from + '>' + x.to + ':' + x.v);
-  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }), [{ from: '41', entry: 'Multiple sclerosis (MS)', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }],
+  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }), [{ from: '41', entry: 'Multiple sclerosis (MS)', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true, move: false, has: false }],
     'THE CASE: MS in Q41 never reached the recommendation');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'Multiple sclerosis (MS)' }), [], 'already in Q43');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'MS' }), [], 'already in Q43 by another name');
@@ -39825,7 +39946,7 @@ test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the
   assert.deepStrictEqual(one({ '42': 'peripheral neuropathy' }), ['42>43:Peripheral neuropathy']);
   assert.deepStrictEqual(one({ '29': 'Atrial fibrillation' }), ['29>42:Atrial fibrillation'], 'a custom entry in Q29');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', notes: 'has MS' }), ['41>43:Multiple sclerosis (MS)'], 'one prompt per diagnosis, under the first answer naming it');
-  assert.deepStrictEqual(one({ '43': 'COPD' }), [], 'Q43 is not a source — R4 offers, it never files out of the engine\'s question');
+  assert.deepStrictEqual(one({ '43': 'COPD' }), ['43>42:COPD (chronic obstructive pulmonary disease)'], 'since 26post R8 (FO-26-46): a heart or lung entry in Q43 is offered OUT — R4 had left it counted as neurological');
   assert.deepStrictEqual(one({}), [], 'an empty form');
   // The prompt: escaped, says the question, carries what it acts on.
   const h = c.intakeDxPromptHtml_({ from: 'notes', entry: '<img src=x onerror=alert(1)> MS', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }, 'EN');
@@ -42473,6 +42594,9 @@ test('HB3.3-d: Training.js never writes the Knowledge Base; its writes go throug
 console.log('\nHB3.4 — sign-offs, the manager view and reminders');
 const hb34Day_ = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 /** A world with a changelog entry for man-1-1 dated `retrainIn` days from today (flagged or not). */
+/** A clock for the reminder pins (26post R8 sends on workdays only). Hoisted:
+ *  c26Clock_ is declared further down the file. */
+function hb34Clock_(at) { return class extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }; }
 function hb34World_(retrainIn, flagged, extra) {
   const tabs = hb32Tabs_();
   if (retrainIn !== null) tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.0', changelog: [{ id: 'man-1-1', date: hb34Day_(retrainIn), num: '1.1', summary: 'Changed', retraining: flagged }] })]];
@@ -42552,7 +42676,7 @@ test('HB3.4-c: the manager view, per person — plans done / overdue, quizzes be
 });
 
 test('HB3.4-d: reminders — refused to anyone but the owner, nothing sent while off; on, one email per overdue reader per day (escaped, with the link), a failed send is counted; the installer replaces its trigger (driven)', () => {
-  const sb = hb34World_(null, false);
+  const sb = hb34World_(null, false, { Date: hb34Clock_(Date.UTC(2026, 11, 2, 15)) });   // a Wednesday — 26post R8 sends on workdays only
   hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late <one>', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
   assert.ok(/Only the handbook's owner/.test(hbAs_(sb, 'rep@ex.org').hbSendTrainingReminders().error), 'a reader cannot set it off (g26)');
   assert.ok(/Only the handbook's owner/.test(sb.installHandbookReminders().error));
@@ -42566,7 +42690,7 @@ test('HB3.4-d: reminders — refused to anyone but the owner, nothing sent while
   assert.ok(/Late &lt;one&gt;/.test(sb.__mails[0].htmlBody) && /\/exec/.test(sb.__mails[0].htmlBody));
   assert.strictEqual(hbPlainV_(sb.hbSendTrainingReminders()).sent, 0, 'not twice in a day');
   // A failed send is counted, and not recorded as sent.
-  const f = hb34World_(null, false, { mailFail: true });
+  const f = hb34World_(null, false, { mailFail: true, Date: hb34Clock_(Date.UTC(2026, 11, 2, 15)) });
   hbAs_(f, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
   f.__props().HANDBOOK_REMINDERS = 'on';
   const fr = hbPlainV_(hbAs_(f, 'owner@example.org').hbSendTrainingReminders());
@@ -42576,6 +42700,41 @@ test('HB3.4-d: reminders — refused to anyone but the owner, nothing sent while
   assert.strictEqual(sb.installHandbookReminders().installed, true);
   sb.installHandbookReminders();
   assert.deepStrictEqual(sb.__triggers.map((t) => [t.getHandlerFunction(), t.n, t.h]), [['hbSendTrainingReminders', 1, 8]]);
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-32): the missed clock-out alert is installed at a MORNING hour in the managers\' timezone — at 6am IST it ran on the managers\' previous evening, and Friday\'s missed clock-out was said on Monday evening', () => {
+  const src = stripJsComments_(extractRawFunction('Code.js', 'installAutomationTriggers'));
+  assert.ok(/newTrigger\('sendDailyMissedPunchAlerts'\)\s*\.timeBased\(\)\.atHour\(CONFIG\.AUTO_MISSED_ALERT_HOUR_MGR\)\.everyDays\(1\)\s*\.inTimezone\(CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)/.test(src),
+    'THE CHANGE: the hour is read in the managers\' timezone (it was CONFIG.TIMEZONE, India)');
+  const cfg = fs.readFileSync(path.join(__dirname, '..', '..', 'web-app', '00_config.js'), 'utf8');
+  const h = Number((/AUTO_MISSED_ALERT_HOUR_MGR:\s*(\d+)/.exec(cfg) || [])[1]);
+  assert.ok(h >= 5 && h <= 10, 'a morning hour: ' + h);
+  assert.ok(!/AUTO_MISSED_ALERT_HOUR_IST/.test(cfg), 'the IST key is gone, so nothing reads the old hour');
+  // The run asks the workday rule in the managers' timezone too, so at 7am CT
+  // a Monday answers for Friday to Sunday.
+  assert.ok(/CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE/.test(extractRawFunction('Code.js', 'mailRunToday_')));
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-31): the handbook\'s reminder emails go out Monday to Friday — a weekend run sends nothing, records "idle" and Team progress says so; the next workday emails whoever is still overdue (driven)', () => {
+  const sat = Date.UTC(2026, 11, 5, 15), mon = Date.UTC(2026, 11, 7, 15);
+  const sb = hb34World_(null, false, { Date: hb34Clock_(sat) });
+  hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+  hbAs_(sb, 'owner@example.org');
+  sb.__props().HANDBOOK_REMINDERS = 'on';
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.ok(/weekend/.test(r.skipped) && sb.__mails.length === 0, 'THE CHANGE: Saturday sends nothing (it emailed every overdue reader)');
+  assert.strictEqual(JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME).status, 'idle', 'and records what it did');
+  const sb2 = hb34World_(null, false, { Date: hb34Clock_(mon) });
+  hbAs_(sb2, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+  hbAs_(sb2, 'owner@example.org');
+  sb2.__props().HANDBOOK_REMINDERS = 'on';
+  assert.strictEqual(hbPlainV_(sb2.hbSendTrainingReminders()).sent, 1, 'Monday sends');
+  ['2026-12-05', '2026-12-06'].forEach((d) => assert.strictEqual(sb.hbReminderWorkday_(d), false, d));
+  ['2026-12-04', '2026-12-07', 'not a date', ''].forEach((d) => assert.strictEqual(sb.hbReminderWorkday_(d), true, d + ' sends'));
+  // The page: an idle run is said, not dropped.
+  const cli = vm.createContext({ Date, Number, String });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), cli);
+  assert.ok(/not sent — a weekend/.test(cli.hbReminderRunText_({ at: sat, status: 'idle' }, sat)));
 });
 
 // HB2.2 — bookmarks (the reader's account) and notes (the browser, synced to
@@ -45298,7 +45457,7 @@ const sp1Ctx_ = (extra, fns) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, RegExp, console: { warn() {} },
     esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     cnNlBr_: (x) => String(x).replace(/\n/g, '<br>'), CN_EMAIL_PALETTE: { ink: '#111', accent: '#0a0', muted: '#777' },
-    emailAddrOnly_: (x) => String(x || '').replace(/^.*</, '').replace(/>.*$/, '').trim().toLowerCase() }, extra || {}));
+    emailAddrOnly_: (x) => String(x || '').replace(/^.*</, '').replace(/>.*$/, '').trim().toLowerCase(), spanishMemberNames_: () => [] }, extra || {}));
   vm.runInContext(sp1Consts_(), ctx);
   (fns || []).forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   return ctx;
@@ -52675,7 +52834,7 @@ test('26post F39: untitled columns are ONE line however many there are (the real
   assert.ok(/if \(conv\) \{\s*summary\.converted = \{[^}]*\};\s*\} else if \(spec\.sourceFormat === 'payorAcceptance'\) \{\s*summary\.notConverted = true;\s*\}/.test(imp), 'the summary carries notConverted for a payor table whose file did not read as the source export');
 });
 
-test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325 lb)" are location-based (amber, explained), "X ( 350 lb)" is an accept with a condition; a bare "Y" stays neutral and unexplained (the operator\'s rule), and no word that merely begins with L is read as one (driven over the real functions)', () => {
+test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325 lb)" are location-based (amber, explained), "X ( 350 lb)" is an accept with a condition; a bare "Y" is read like X since 26post R7 (operator 2026-12-03 — it was neutral by an earlier rule), and no word that merely begins with L is read as one (driven over the real functions)', () => {
   const sb = { String: String, RegExp: RegExp, Array: Array };
   vm.createContext(sb);
   const cli = extractScript('kb/script_kb.html');
@@ -52690,11 +52849,49 @@ test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325
   assert.deepStrictEqual(T('L ( Up To 285) & SI/PR'), ['warn', ['SI/PR', 'Location-based', 'A & B (combined)']], 'the combined value names its location half too');
   assert.deepStrictEqual(T('X ( 350 lb)'), ['warn', ['Accepted, with a condition']], 'THE REGRESSION: no tone, no explanation');
   assert.deepStrictEqual(T('X ( 285-325 lb)'), ['warn', ['Accepted, with a condition']], 'an X with a weight is not location-based (it was explained as one)');
-  assert.deepStrictEqual(T('Y'), ['', []], 'a bare Y: verbatim and neutral, never a guessed verdict');
-  assert.deepStrictEqual(T('Y ( 285-325 lb)'), ['', ['Location-based (285\u2013325 lb)']], 'and a Y with the weight range reads exactly as it did: explained, untoned');
+  assert.deepStrictEqual(T('Y'), ['good', ['Accepted / X']], 'R7: a bare Y is the sheet\'s yes, read like X (it was verbatim and neutral)');
+  assert.deepStrictEqual(T('Y ( 285-325 lb)'), ['warn', ['Accepted, with a condition']], 'R7: a Y with the weight range is an accept with a condition, like X — not location-based');
   assert.deepStrictEqual(T('X'), ['good', ['Accepted / X']], 'the bare accept is unchanged');
   ['Limited', 'lb', 'Letter on file', 'Last updated 1/2/2026'].forEach((v) => assert.ok(T(v)[1].indexOf('Location-based') < 0 && T(v)[0] !== 'warn', v + ' is not the letter L'));
   assert.deepStrictEqual(T('Location-based ( 285-325 lb)')[0], 'warn', 'the word still reads');
+});
+
+test('26post R7 (operator 2026-12-03, FO-26-1): the Reimbursement Status words are toned and explained — Testing, Need Test and Testing (Hold) one meaning (blue), Acceptable green, Rejected red — whole values only (driven over the real functions)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  ['Testing', 'Need Test', 'Testing (Hold)', 'testing ( hold )', 'Needs Testing'].forEach((v) =>
+    assert.deepStrictEqual(T(v), ['info', ['Testing / Need Test / Testing (Hold)']], 'THE REGRESSION: no tone and no explanation — ' + v));
+  assert.deepStrictEqual(T('Acceptable'), ['good', ['Acceptable']]);
+  assert.deepStrictEqual(T('Rejected'), ['bad', ['Rejected']]);
+  assert.deepStrictEqual(T('Not acceptable'), ['bad', ['Not Accepted / NO']], 'a negated "acceptable" is still the refusal it was');
+  assert.deepStrictEqual(T('Testing new codes in 2027'), ['', []], 'a sentence holding the word is not the status');
+  const why = hJ(sb.INS_TERMS).filter((t) => /Testing/.test(t.term))[0].why;
+  assert.ok(/not enough precedent/i.test(why) && /mean the same/.test(why), 'the explanation is the operator\'s: ' + why);
+});
+
+test('26post R7 (operator 2026-12-03, FO-26-9): a lower-case in / or / me is a state only as the whole search, and a word of two characters is found only at the start of a word — "in medicaid" no longer finds Wisconsin\'s plans (driven)', () => {
+  const c = c26StateCtx_();
+  const S = (t) => hJ(c.insStatesIn_(t, true));
+  assert.deepStrictEqual(S('in').states, ['IN'], 'the whole search "in" is Indiana');
+  assert.deepStrictEqual(S('or').states, ['OR']);
+  assert.deepStrictEqual(S('me').states, ['ME']);
+  assert.deepStrictEqual(S('in medicaid'), { states: [], rest: 'in medicaid', sure: [] }, 'beside another word it is the word, as the operator\'s rule of 2026-10-27 had it');
+  assert.deepStrictEqual(S('IN medicaid').states, ['IN'], 'in capitals it is the state');
+  assert.deepStrictEqual(S('humana in texas').states, ['TX']);
+  const sc = (n, q) => c.insPayorScore_(n, q);
+  assert.strictEqual(sc('Wisconsin Medicaid', 'in medicaid') < sc('Indiana Medicaid', 'in medicaid'), true, 'Indiana above Wisconsin');
+  assert.strictEqual(sc('Wisconsin Medicaid', 'in medicaid'), 10, 'THE REGRESSION: "in medicaid" was found inside "Wisconsin Medicaid" — now only "medicaid" counts');
+  assert.strictEqual(c.insPayorHasAll_('Wisconsin Medicaid', 'in medicaid'), false, 'nor does Wisconsin hold every word');
+  assert.strictEqual(c.insPayorHasAll_('Indiana Medicaid', 'in medicaid'), true);
+  assert.strictEqual(c.insPayorHasAll_('Inland Empire Health', 'in'), true, 'a word that BEGINS with the two letters still holds it');
+  assert.ok(sc('UnitedHealthcare Community Plan', 'health') > 0, 'a longer word is still found anywhere');
+  assert.ok(sc('UnitedHealthcare', 'uhc') === 0 && sc('Molina Healthcare', 'molina health') > 100, 'and the whole-query substring is unchanged for longer words');
 });
 
 test('26post F36: a rep is sent nothing about the team\'s outbound calls — not the totals, not the adjusted figures built from them, not the tab\'s state; the intake half of the adjustment stays; a manager\'s payload is untouched (driven)', () => {
@@ -54424,7 +54621,7 @@ test('R2: one email per assignee per action, the details only to an address insi
   assert.strictEqual(cp.spanishDetailFromPending_(null), null);
   const ct = vm.createContext({ String, Number, Math, Date, SPANISH_ASSIGN_SNIPPET_CHARS: 10,
     emailAddrOnly_: b13Addr_, spanishVmCaller_: (subj) => (/from (\d+)/.exec(subj) || [])[1] || '', spanishVmTranscript_: (b) => (/Transcript: (.*)/.exec(b) || [])[1] || '',
-    spanishVmMatch_: (from, subj, snd, flt) => from === snd && subj.indexOf(flt) >= 0, spanishIsCourtesyOnly_: (b) => /^gracias$/i.test(String(b).trim()) });
+    spanishVmMatch_: (from, subj, snd, flt) => from === snd && subj.indexOf(flt) >= 0, spanishIsCourtesyOnly_: (b) => /^gracias$/i.test(String(b).trim()), spanishMemberNames_: () => [] });
   ['spanishThreadBodyMessage_', 'spanishRequestDetail_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ct));
   vm.runInContext(r2bNoticeSrc_(), ct);   // R2b: the body picker skips the app's note
   const M = (from, subj, body, ms) => ({ getFrom: () => from, getSubject: () => subj, getPlainBody: () => body, getDate: () => new Date(ms) });
@@ -54581,7 +54778,7 @@ test('R2b: the thread walk reads the app’s note as NEUTRAL wherever it would h
   // The newest message, and the body shown.
   const cl = sp1Ctx_({ spanishVmMatch_: () => false }, ['spanishIsAppReply_', 'spanishThreadLatestMs_']);
   assert.strictEqual(cl.spanishThreadLatestMs_([req, app], { 'ops@ums.com': true }), 1, 'the note is not new work for an earlier resolve to fall behind');
-  const cb = vm.createContext({ String, emailAddrOnly_: b13Addr_, spanishIsCourtesyOnly_: () => false, spanishVmMatch_: () => false });
+  const cb = vm.createContext({ String, emailAddrOnly_: b13Addr_, spanishIsCourtesyOnly_: () => false, spanishVmMatch_: () => false, spanishMemberNames_: () => [] });
   vm.runInContext(r2bNoticeSrc_() + '\n' + extractRawFunction('Code.js', 'spanishThreadBodyMessage_'), cb);
   const own = [sp1Msg_('ops@ums.com', 1, 'ayuda'), sp1Msg_('ops@ums.com', 2, note)];
   assert.strictEqual(cb.spanishThreadBodyMessage_(own, '', '').msg, own[0], 'Expand shows the request, never the note');

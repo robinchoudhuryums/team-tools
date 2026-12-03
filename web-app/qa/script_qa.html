@@ -524,6 +524,17 @@ function qaSetPeriod_(key) {
   qaLoadQueue_();
 }
 
+/** PURE (Node-pinned) — 26post R8 (operator 2026-12-03, FO-26-21): is Sync
+ *  from Drive drawn? Only where it can run — a folder is configured and the
+ *  Drive service answers (or failed some way that is not the domain's
+ *  refusal, so Sync can say why). On this domain Drive is closed to the app
+ *  and recordings are dropped in, so the button and its notes were noise. A
+ *  payload from before the field reads its folder flag, as it did. */
+function qaDriveSyncShown_(d) {
+  if (!d) return false;
+  if (d.driveSync) return d.driveSync === 'ok' || d.driveSync === 'unknown';
+  return !!d.folderConfigured;
+}
 function qaRenderQueue_() {
   const area = document.getElementById('view-area');
   const d = QA_STATE.queue;
@@ -532,14 +543,11 @@ function qaRenderQueue_() {
     'Coverage first: who still needs a sampled call this period, then the recordings themselves.',
     qaPeriodStripHtml_(d));
   if (d.notConfigured) {
+    // 26post R8 (FO-26-21): Drive is named only where Sync from Drive can run.
     area.innerHTML = html +
       '<div class="qa-empty">QA is not set up yet. An admin sets Script Property <strong>QA_SS_ID</strong> to a fresh dedicated spreadsheet' +
-      (d.folderConfigured ? '' : ' and <strong>QA_RECORDINGS_FOLDER_ID</strong> to the Drive folder recordings are dropped into') +
-      ', then presses Sync here.</div>';
+      '; then a manager drops recordings in here' + (qaDriveSyncShown_(d) ? ', or presses Sync from Drive' : '') + '.</div>';
     return;
-  }
-  if (!d.folderConfigured) {
-    html += '<div class="qa-note">The recordings Drive folder is not configured (Script Property <strong>QA_RECORDINGS_FOLDER_ID</strong>) — Sync from Drive needs it. Recordings a manager drops in below do not.</div>';
   }
   html += qaCoverageSectionHtml_(d);
   html += qaRecordingsSectionHtml_(d);
@@ -571,8 +579,8 @@ function qaCoverageSectionHtml_(d) {
   html += '<div class="qa-toolbar">' + gapBtn +
     '<span class="qa-note" style="margin:0">assigns un-reviewed recordings to YOU, shortest-covered agents first</span>' +
     '<div class="spacer"></div>' +
-    '<button type="button" class="qa-btn" id="qa-sync-btn" onclick="qaSync_()">' +
-    (typeof icon === 'function' ? icon('refresh', 14) : '') + ' Sync from Drive</button>' +
+    (qaDriveSyncShown_(d) ? '<button type="button" class="qa-btn" id="qa-sync-btn" onclick="qaSync_()">' +
+      (typeof icon === 'function' ? icon('refresh', 14) : '') + ' Sync from Drive</button>' : '') +
     '</div>';
   if (!rows.length) {
     html += '<div class="qa-empty">No roster employees to cover yet.</div></section>';
@@ -696,8 +704,8 @@ function qaRecordingsSectionHtml_(d) {
   if (!items.length) {
     html += '<div class="qa-empty">' + (all.length
       ? 'No recordings match this filter.'
-      : 'No recordings yet — ' + (d.isManager ? 'drop a ZIP or audio files above, or put' : 'a manager adds them here, or puts') +
-        ' audio files in the QA Drive folder and press Sync.') + '</div>';
+      : 'No recordings yet — ' + (d.isManager ? 'drop a ZIP or audio files above' : 'a manager adds them here') +
+        (qaDriveSyncShown_(d) ? (d.isManager ? ', or put' : ', or puts') + ' audio files in the QA Drive folder and press Sync' : '') + '.') + '</div>';
   } else {
     html += '<div class="qa-rec-table">' + mtRenderTable_({
       columns: [

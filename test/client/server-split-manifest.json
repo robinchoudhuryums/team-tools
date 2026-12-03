@@ -5312,6 +5312,73 @@
     "removeExpiredQaAudio"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-03",
+   "why": "26post R7: FO-26-9 — a lower-case in/or/me is a state as the whole search; a two-letter word matched at a word's start",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "insPayorHasAll_",
+    "insPayorScore_",
+    "insStatesIn_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-03",
+   "why": "26post R8: the missed clock-out alert at 7am in the managers' timezone (FO-26-32)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "CONFIG",
+    "installAutomationTriggers"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-03",
+   "why": "26post R8: Spanish inbox members' first names count as courtesy words",
+   "added": [
+    "_spanishMemberNames",
+    "spanishMemberNamesFrom_",
+    "spanishMemberNames_"
+   ],
+   "removed": [],
+   "changed": [
+    "spanishIsCourtesyOnly_",
+    "spanishThreadBodyMessage_",
+    "spanishThreadRoles_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-03",
+   "why": "26post R8: assignment-to-resolution times for managers (FO-26-36)",
+   "added": [
+    "spanishAssignTimes_",
+    "spanishClaimEventsMap_",
+    "spanishClaimEvents_",
+    "spanishEpisodeAssignment_"
+   ],
+   "removed": [],
+   "changed": [
+    "getSpanishInboxResolved",
+    "spanishResolvedTimesFor_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-03",
+   "why": "26post R8 (FO-26-21): qaDriveSyncState_ — whether Sync from Drive can run on the QA queue",
+   "added": [
+    "qaDriveSyncState_"
+   ],
+   "removed": [],
+   "changed": [
+    "getQaQueue"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6034,7 +6101,7 @@
   "CONFIG": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "78f037bf771125c3"
+   "sha": "bf04c2ffedd545c3"
   },
   "CSRT": {
    "file": "00_config.js",
@@ -8835,6 +8902,11 @@
    "file": "00_config.js",
    "kind": "let",
    "sha": "4909866ff927fd5a"
+  },
+  "_spanishMemberNames": {
+   "file": "51_spanish.js",
+   "kind": "let",
+   "sha": "8c4dc634c670a88c"
   },
   "accrualCreditHistory_": {
    "file": "20_timeclock.js",
@@ -12279,7 +12351,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "c95937a311c48048"
+   "sha": "1cc492f8f2eb3ce1"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -12349,7 +12421,7 @@
   "getSpanishInboxResolved": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "0f36a5b37d6fb009"
+   "sha": "27e1013ca87f7d89"
   },
   "getSpanishInboxStats": {
    "file": "51_spanish.js",
@@ -12584,7 +12656,7 @@
   "insPayorHasAll_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "f4907162a667685f"
+   "sha": "3ee75a0a3eaa4f21"
   },
   "insPayorMatch_": {
    "file": "70_kb.js",
@@ -12624,7 +12696,7 @@
   "insPayorScore_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "290eae6fc7f1aa39"
+   "sha": "b595be6eb106ff3d"
   },
   "insPayorSlotOf_": {
    "file": "70_kb.js",
@@ -12654,12 +12726,12 @@
   "insStatesIn_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "c54e167f7210422f"
+   "sha": "462665ffe44799b5"
   },
   "installAutomationTriggers": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "7d06bd7c80d8eab7"
+   "sha": "b851517beb9c710a"
   },
   "instanceLabel_": {
    "file": "10_core.js",
@@ -14831,6 +14903,11 @@
    "kind": "function",
    "sha": "42c5a4860898fd47"
   },
+  "qaDriveSyncState_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "ee901c18b5d3f2b0"
+  },
   "qaExemptEligible_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16071,6 +16148,11 @@
    "kind": "function",
    "sha": "4c81cec12121e226"
   },
+  "spanishAssignTimes_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "abebfcec12bb8003"
+  },
   "spanishAutoAssignCore_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -16096,6 +16178,16 @@
    "kind": "function",
    "sha": "fec60cd31ee0e935"
   },
+  "spanishClaimEventsMap_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "3e04ccae4a7b7c38"
+  },
+  "spanishClaimEvents_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2eff3d0187530f9c"
+  },
   "spanishClaimLive_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -16115,6 +16207,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "2cd901fbe96dcad8"
+  },
+  "spanishEpisodeAssignment_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "943d490b739bbc98"
   },
   "spanishEpisodes_": {
    "file": "51_spanish.js",
@@ -16154,7 +16251,7 @@
   "spanishIsCourtesyOnly_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "4b72c1995029e025"
+   "sha": "f2d6a28bf489676e"
   },
   "spanishManualResolvedFold_": {
    "file": "51_spanish.js",
@@ -16170,6 +16267,16 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "63e937f7b25f7eef"
+  },
+  "spanishMemberNamesFrom_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "7e8102e971333d4d"
+  },
+  "spanishMemberNames_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "62063d29f08c32d7"
   },
   "spanishMembersOnShift_": {
    "file": "51_spanish.js",
@@ -16284,7 +16391,7 @@
   "spanishResolvedTimesFor_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "2f9fef66fb9a7bcd"
+   "sha": "b7bb9d9ca816f329"
   },
   "spanishResolverCount_": {
    "file": "51_spanish.js",
@@ -16354,7 +16461,7 @@
   "spanishThreadBodyMessage_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "c849f577d142058d"
+   "sha": "63c1aac19a731e29"
   },
   "spanishThreadFloorMs_": {
    "file": "51_spanish.js",
@@ -16389,7 +16496,7 @@
   "spanishThreadRoles_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "6c4d67099a970cec"
+   "sha": "be430d406ba2da3e"
   },
   "spanishThreadWalks_": {
    "file": "51_spanish.js",

@@ -11,6 +11,32 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-03 — 26post R7 + R8: the payor lookup's words, the alert hour, the handbook's weekends, Spanish assignment times, Q43, Drive sync
+
+**One thing to do after the deploy: run `installAutomationTriggers` again**
+(Manage → Admin, or the editor) — the missed clock-out alert's new hour is set
+on its trigger. Deploy Team Tools (`clasp push -f` + New version) and the
+handbook app (`npm run handbook:push` + a new version). Nothing to set.
+
+- **Payor lookup:** Testing, Need Test and Testing (Hold) are one term
+  (blue, "not enough precedent cases yet"); Acceptable is green, Rejected
+  red; a bare Y is green like X, a Y with a weight is amber. A search for
+  "in", "or" or "me" in lower case is a state only when it is the whole
+  search; the tables are listed best match first.
+- **The missed clock-out email** arrives at 7 am in the managers' timezone,
+  not 6 am IST (the evening before).
+- **Handbook reminders** are not sent on Saturday or Sunday (company
+  holidays are not known to the handbook app).
+- **Spanish Inbox (managers):** a resolved card says who it was assigned to,
+  by whom, and how long after the assignment it was resolved; the share
+  chart gives each member's median time after assignment. Members never see
+  either. "Gracias Ana" no longer reopens a request.
+- **Intake:** an entry in Q43 that is a heart, lung or vascular condition is
+  offered "Move to Q42" / "Move to Q29"; Preview asks before a form goes out
+  with one.
+- **QA:** Sync from Drive and the Drive notes are not drawn while Drive is
+  closed to the app or no folder is set.
+
 ## 2026-12-03 — 26post R6: a manager deletes a recording from the QA queue
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).

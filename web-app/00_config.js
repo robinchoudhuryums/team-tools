@@ -164,7 +164,11 @@ const CONFIG = {
   SHOW_TEAMMATE_TYPE:        true,
   MISSED_PUNCH_LOOKBACK_DAYS:7,
 
-  AUTO_MISSED_ALERT_HOUR_IST: 6,
+  // 26post R8 (operator 2026-12-03, FO-26-32): the missed clock-out alert runs
+  // at this hour in the MANAGERS' timezone. It ran at 6am IST — the managers'
+  // previous evening — so a clock-out missed on Friday was said on Monday
+  // evening. Re-run installAutomationTriggers after changing it.
+  AUTO_MISSED_ALERT_HOUR_MGR: 7,
   AUTO_EXPORT_HOUR_IST:       12,
 
   // ── Clock-view shift schedule ─────────────────────────────────────────

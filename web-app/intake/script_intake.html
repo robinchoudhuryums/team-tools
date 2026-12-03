@@ -1859,7 +1859,15 @@ function intakeCondToggleValue_(current, value) {
 // an accepted entry lights that chip (pinned). `terms` match whole words, any
 // case, accents and apostrophes ignored; `abbr` match a whole word in CAPITALS
 // only, so "Ms. Lopez" is not MS.
-var INTAKE_DX_SOURCES = ['41', '42', '29', 'notes'];
+//
+// 26post R8 (operator 2026-12-03, FO-26-46): Q43 is read too, the other way —
+// the engine counts EVERY real Q43 entry as a neurological diagnosis, so
+// "COPD" typed there qualified the patient. An entry in Q43 that names a heart,
+// lung or vascular item is offered OUT ("Move to Q42"); a neurological one is
+// Q43's own and never prompted. It is read first, so a move wins over the same
+// item offered from the notes. An item marked `neuroToo` (a neuropathy the form
+// files under Q29) is never offered out of Q43 — it is neurological as well.
+var INTAKE_DX_SOURCES = ['43', '41', '42', '29', 'notes'];
 var INTAKE_DX_TERMS = [
   { cat: 'neuro', q: '43', engine: true, items: [
     { v: 'Multiple sclerosis (MS)', terms: ['multiple sclerosis', 'esclerosis multiple'], abbr: ['MS', 'EM'] },
@@ -1901,7 +1909,7 @@ var INTAKE_DX_TERMS = [
     { v: 'Deep vein thrombosis (DVT) history', terms: ['deep vein thrombosis', 'trombosis venosa profunda'], abbr: ['DVT', 'TVP'] },
     { v: 'Varicose veins', terms: ['varicose veins', 'venas varicosas', 'varices'] },
     { v: 'Venous stasis ulcers', terms: ['venous stasis ulcer', 'venous stasis ulcers', 'ulcera venosa', 'ulceras venosas'] },
-    { v: 'Diabetic peripheral neuropathy', terms: ['diabetic peripheral neuropathy', 'diabetic neuropathy', 'neuropatia diabetica'] },
+    { v: 'Diabetic peripheral neuropathy', terms: ['diabetic peripheral neuropathy', 'diabetic neuropathy', 'neuropatia diabetica'], neuroToo: true },
     { v: 'Raynaud’s disease', terms: ['raynaud', 'raynauds'] },
     { v: 'Critical limb ischemia', terms: ['critical limb ischemia', 'isquemia critica'] },
   ] },
@@ -1949,10 +1957,13 @@ function intakeDxEntries_(from, val) {
   return parts.map(function (x) { return String(x).trim(); })
     .filter(function (x) { return x && intakeNeuroEntryIsDxClient_(x); });
 }
-/** PURE (Node-pinned) — what to offer: [{ from, entry, cat, to, v, engine }],
- *  one per diagnosis, for every source answer naming a term-list item whose
- *  own question does not already hold it, and that the rep has not answered
- *  "Not this" to (`dismissed`, keyed `from|v`). `answers` maps qNum → value. */
+/** PURE (Node-pinned) — what to offer: [{ from, entry, cat, to, v, engine,
+ *  move, has }], one per diagnosis, for every source answer naming a term-list
+ *  item whose own question does not already hold it, and that the rep has not
+ *  answered "Not this" to (`dismissed`, keyed `from|v`). `answers` maps qNum →
+ *  value. An entry IN Q43 that is another question's item is a MOVE (FO-26-46):
+ *  `move` — the entry leaves Q43 — and `has` when its own question already
+ *  holds the item, so only the removal is left to do; it is engine-relevant. */
 function intakeDxSuggest_(answers, dismissed) {
   answers = answers || {}; dismissed = dismissed || {};
   var out = [], seen = {};
@@ -1961,10 +1972,12 @@ function intakeDxSuggest_(answers, dismissed) {
       var m = intakeDxMatch_(entry);
       if (!m) return;   // an answer naming its own question's item is filed already: `has` below
       var to = m.cat.q, v = m.item.v;
+      var move = from === '43';
+      if (move && (to === '43' || m.item.neuroToo)) return;   // Q43's own, or neurological as well
       var has = intakeMultiParse_(answers[to]).some(function (e) { var t = intakeDxMatch_(e); return t && t.item === m.item; });
-      if (has || dismissed[from + '|' + v] || seen[to + '|' + v]) return;
+      if ((has && !move) || dismissed[from + '|' + v] || seen[to + '|' + v]) return;
       seen[to + '|' + v] = 1;
-      out.push({ from: from, entry: entry, cat: m.cat.cat, to: to, v: v, engine: !!m.cat.engine });
+      out.push({ from: from, entry: entry, cat: m.cat.cat, to: to, v: v, engine: move || !!m.cat.engine, move: move, has: move && has });
     });
   });
   return out;
@@ -1972,10 +1985,12 @@ function intakeDxSuggest_(answers, dismissed) {
 var INTAKE_DX_TEXT = {
   EN: { neuro: 'a neurological diagnosis', cardiopulmonary: 'a heart or lung condition', vascular: 'a vascular condition',
         notes: 'the notes', engine: 'The recommendation counts neurological diagnoses from Q43 only.',
-        add: 'Add to Q', no: 'Not this' },
+        engineOut: 'The recommendation counts every Q43 entry as a neurological diagnosis.',
+        add: 'Add to Q', move: 'Move to Q', remove: 'Remove from Q43', no: 'Not this' },
   ES: { neuro: 'un diagnóstico neurológico', cardiopulmonary: 'una condición cardíaca o pulmonar', vascular: 'una condición vascular',
         notes: 'las notas', engine: 'La recomendación solo cuenta los diagnósticos neurológicos de la pregunta 43.',
-        add: 'Añadir a la pregunta ', no: 'No es eso' },
+        engineOut: 'La recomendación cuenta cada respuesta de la pregunta 43 como un diagnóstico neurológico.',
+        add: 'Añadir a la pregunta ', move: 'Mover a la pregunta ', remove: 'Quitar de la pregunta 43', no: 'No es eso' },
 };
 /** PURE — one prompt's markup. Every value escaped; the buttons carry what
  *  they act on as data, read back by intakeDxAccept_ / intakeDxDismiss_. */
@@ -1986,11 +2001,15 @@ function intakeDxPromptHtml_(sg, lang) {
   var line = lang === 'ES'
     ? '“' + shown + '” en ' + where + ' parece ' + T[sg.cat] + '.'
     : '“' + shown + '” in ' + where + ' looks like ' + T[sg.cat] + '.';
-  var data = ' data-dx-from="' + esc(sg.from) + '" data-dx-to="' + esc(sg.to) + '" data-dx-v="' + esc(sg.v) + '"';
+  var data = ' data-dx-from="' + esc(sg.from) + '" data-dx-to="' + esc(sg.to) + '" data-dx-v="' + esc(sg.v) + '"' +
+    (sg.move ? ' data-dx-entry="' + esc(sg.entry) + '" data-dx-move="' + (sg.has ? 'remove' : 'move') + '"' : '');
+  // FO-26-46: an entry offered out of Q43 moves (or, when its question holds it already, is only removed).
+  var label = sg.move ? (sg.has ? esc(T.remove) : esc(T.move + sg.to) + ': ' + esc(sg.v))
+    : esc(T.add + sg.to) + (sg.v !== sg.entry ? ': ' + esc(sg.v) : '');
   return '<div class="intk-dx-prompt' + (sg.engine ? ' is-engine' : '') + '">' +
-      '<span class="intk-dx-text">' + esc(line) + (sg.engine ? ' ' + esc(T.engine) : '') + '</span>' +
+      '<span class="intk-dx-text">' + esc(line) + (sg.engine ? ' ' + esc(sg.move ? T.engineOut : T.engine) : '') + '</span>' +
       '<span class="intk-dx-actions">' +
-        '<button type="button" class="intk-btn intk-dx-add"' + data + ' onclick="intakeDxAccept_(this)">' + esc(T.add + sg.to) + (sg.v !== sg.entry ? ': ' + esc(sg.v) : '') + '</button>' +
+        '<button type="button" class="intk-btn intk-dx-add"' + data + ' onclick="intakeDxAccept_(this)">' + label + '</button>' +
         '<button type="button" class="intk-btn intk-dx-no"' + data + ' onclick="intakeDxDismiss_(this)">' + esc(T.no) + '</button>' +
       '</span></div>';
 }
@@ -2033,11 +2052,21 @@ function intakeDxAccept_(btn) {
   var root = document.getElementById('intk-ppd-form');
   if (!root) return;
   var to = btn.getAttribute('data-dx-to'), v = btn.getAttribute('data-dx-v'), from = btn.getAttribute('data-dx-from');
-  var cur = intakeMultiParse_(intakePpdGetVal_(root, to));
-  if (cur.indexOf(v) < 0) cur.push(v);
-  intakePpdSetVal_(root, to, cur.join(', '));
+  var move = btn.getAttribute('data-dx-move');   // FO-26-46: 'move' | 'remove' for an entry offered out of Q43
+  if (move !== 'remove') {
+    var cur = intakeMultiParse_(intakePpdGetVal_(root, to));
+    if (cur.indexOf(v) < 0) cur.push(v);
+    intakePpdSetVal_(root, to, cur.join(', '));
+  }
+  if (move) {
+    var entry = btn.getAttribute('data-dx-entry');
+    intakePpdSetVal_(root, from, intakeMultiParse_(intakePpdGetVal_(root, from)).filter(function (e) { return e !== entry; }).join(', '));
+  }
   intakePpdAfterChange_();
-  if (typeof showToast === 'function') showToast('Added to Q' + to + ': ' + v, 'toast-success');
+  if (typeof showToast === 'function') {
+    showToast(move === 'remove' ? 'Removed from Q' + from + ': ' + entry
+      : move ? 'Moved to Q' + to + ': ' + v : 'Added to Q' + to + ': ' + v, 'toast-success');
+  }
   intakeDxRefocus_(from);
 }
 function intakeDxDismiss_(btn) {
@@ -2057,12 +2086,23 @@ function intakeDxPreviewCheck_() {
   var miss = intakeDxSuggest_(intakeDxAnswers_(root), INTAKE_STATE.ppd.dxDismissed || {})
     .filter(function (sg) { return sg.engine; });
   if (!miss.length) return Promise.resolve(true);
-  var lines = miss.map(function (sg) {
-    return (sg.from === 'notes' ? 'The notes mention' : 'Q' + sg.from + ' lists') + ' “' + sg.v + '”';
-  });
+  // FO-26-46: two directions — a neurological diagnosis Q43 lacks (counted as
+  // none), and a heart, lung or vascular entry IN Q43 (counted as one).
+  var lacks = miss.filter(function (sg) { return !sg.move; }), outs = miss.filter(function (sg) { return sg.move; });
+  var parts = [];
+  if (lacks.length) {
+    parts.push(lacks.map(function (sg) {
+      return (sg.from === 'notes' ? 'The notes mention' : 'Q' + sg.from + ' lists') + ' “' + sg.v + '”';
+    }).join('\n') + '\n\nQ43 does not, and the recommendation counts neurological diagnoses from Q43 only — it will treat this patient as having none.');
+  }
+  if (outs.length) {
+    parts.push(outs.map(function (sg) { return 'Q43 lists “' + sg.entry + '”, ' + INTAKE_DX_TEXT.EN[sg.cat]; }).join('\n') +
+      '\n\nThe recommendation counts every Q43 entry as a neurological diagnosis — it will treat this patient as having one.');
+  }
   return uiConfirm({
-    title: 'Not counted as a neurological diagnosis',
-    message: lines.join('\n') + '\n\nQ43 does not, and the recommendation counts neurological diagnoses from Q43 only — it will treat this patient as having none. Go back to add it to Q43, or preview as is.',
+    title: lacks.length && !outs.length ? 'Not counted as a neurological diagnosis'
+      : outs.length && !lacks.length ? 'Counted as a neurological diagnosis' : 'Check the neurological diagnosis (Q43)',
+    message: parts.join('\n\n') + '\n\nGo back to ' + (outs.length && !lacks.length ? 'move it out of Q43' : lacks.length && !outs.length ? 'add it to Q43' : 'correct Q43') + ', or preview as is.',
     confirmLabel: 'Preview as is', cancelLabel: 'Go back',
   }).then(function (ok) {
     if (!ok) {

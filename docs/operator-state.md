@@ -1365,7 +1365,7 @@ entry says which it is.
   row-MOVING retention jobs (`archiveOldCallNotes` 3am, `purgeOldCallNotes`
   4am) keep theirs because their ORDER after the 2am purges is load-bearing
   (archive-first). The handlers, by trigger:
-    - `sendDailyMissedPunchAlerts` (time-clock, daily IST 6am)
+    - `sendDailyMissedPunchAlerts` (time-clock, daily manager-tz 7am since 26post R8 — `CONFIG.AUTO_MISSED_ALERT_HOUR_MGR`; it was IST 6am, the managers' previous evening)
     - `runDailyExportCheck` (time-clock, daily IST 12pm — since cycle-8 M-1 the
       automated exports fire the morning AFTER the period completes: biweekly
       when `range.end === yesterday`, monthly on the 1st exporting the prior
@@ -3254,7 +3254,7 @@ entry says which it is.
   (1) set the Script Property `HANDBOOK_REMINDERS` to `on`; (2) in the Apps
   Script editor run `installHandbookReminders` once (it installs one daily 8am
   trigger and replaces any earlier one; run it again to repair). Each run emails
-  every reader with an overdue plan at most once a day, from the deploying
+  every reader with an overdue plan at most once a day, Monday to Friday (26post R8 — a weekend run sends nothing and records `idle`; company holidays are not known to the handbook app), from the deploying
   account — it shares Team Tools' daily email allowance while both run as the
   same account. To turn them off, set `HANDBOOK_REMINDERS` to anything but `on`
   (the trigger then sends nothing). `HANDBOOK_REMINDERS_LAST` is auto-managed
