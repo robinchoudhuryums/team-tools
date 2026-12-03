@@ -208,16 +208,20 @@ function getQaQueue(period) {
     base.keep = qaAudioKeepDays_();   // QA-R2: how long dropped-in audio stays — the page says it, never its own number (g131)
     const sheet = getOrCreateQaRecordingsSheet_();
     const last = sheet.getLastRow();
-    const items = [];
+    const all = [];
     if (last >= 2) {
       const start = Math.max(2, last - QA_LIST_SCAN + 1);
       const rows = sheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
       const fmt = qaLabelFmt_(), nowMs = Date.now();
       for (let i = 0; i < rows.length; i++) {
         const it = qaQueueItem_(rows[i], rosterIdsByName, fmt, nowMs);
-        if (it) items.push(it);
+        if (it) all.push(it);
       }
     }
+    // 26post R6: a recording a manager deleted leaves the LIST (and so the
+    // attribution panel, the count and the filters); its review stays, so the
+    // coverage join below still reads every row.
+    const items = all.filter(function (it) { return !(it.deletedMs > 0); });
     // QA-R2: the unattributed recordings an extension could settle, grouped for
     // one choice each, with every item's own choices for its detail.
     base.attribution = qaAttributionFor_(items, agentOptions);
@@ -243,7 +247,7 @@ function getQaQueue(period) {
     // exemption read must not read as "nobody sampled" (INV-187).
     try {
       const latest = qaLatestScorecards_(qaReadScorecards_(null).cards);
-      base.coverage = qaCoverageRows_(items, latest, agentOptions, periodKey, target, qaReadExemptions_(), qaPrevPeriod_(periodKey));
+      base.coverage = qaCoverageRows_(all, latest, agentOptions, periodKey, target, qaReadExemptions_(), qaPrevPeriod_(periodKey));
     } catch (e) { base.coverage = []; base.coverageUnavailable = true; }
     base.recordings = items.slice(0, QA_LIST_CAP);
     base.total = items.length;
@@ -279,6 +283,7 @@ function qaQueueItem_(row, rosterIdsByName, fmt, nowMs) {
     manual: qaIsManualId_(fid),   // a recording-less audit — no audio to load
     uploaded: qaIsUploadId_(fid), // 26post QA-R1 — dropped into the app; its date is the CALL's
     audioRemovedMs: Number(row[QAR.AUDIO_REMOVED_MS]) || 0,   // QA-R2 — the clean-up took the audio; the review stays
+    deletedMs: Number(row[QAR.DELETED_MS]) || 0,   // 26post R6 — a manager deleted it from the queue; the review stays
   };
 }
 function qaStatus_(cell) {
@@ -458,6 +463,7 @@ function qaSetRecordingStatus(fileId, status, reason) {
     const sheet = getOrCreateQaRecordingsSheet_();
     const found = qaFindRecordingRow_(sheet, fid);
     if (!found) return { success: false, error: 'Recording not found.' };
+    if (Number(found.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_REFUSAL };   // 26post R6
     const selfNo = qaSelfReviewRefusal_(emp, [{ name: found.row[QAR.AGENT], id: found.row[QAR.AGENT_ID] }]);   // S6
     if (selfNo) return { success: false, error: selfNo };
     // Q2 — a skip carries its reason (free text, bounded, QA-store only —
@@ -487,6 +493,7 @@ function qaAssignRecording(fileId, assigneeEmail) {
     const sheet = getOrCreateQaRecordingsSheet_();
     const found = qaFindRecordingRow_(sheet, fid);
     if (!found) return { success: false, error: 'Recording not found.' };
+    if (Number(found.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_REFUSAL };   // 26post R6
     const current = String(found.row[QAR.ASSIGNEE] || '').trim().toLowerCase();
     if (!target) {                              // release
       if (current && current !== self && !emp.isManager) {
@@ -999,6 +1006,7 @@ function qaSetRecordingAgent(fileId, agentName) {
     const sheet = getOrCreateQaRecordingsSheet_();
     const found = qaFindRecordingRow_(sheet, fid);
     if (!found) return { success: false, error: 'Recording not found.' };
+    if (Number(found.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_REFUSAL };   // 26post R6
     // F-16 (2026-09-18): the roster id is resolved AT WRITE and stored beside
     // the name, so the agent-facing reads scope by id ('' when the name is
     // blank, off-roster, or shared by two roster rows — an ambiguous name
@@ -1513,6 +1521,7 @@ function qaSetRecordingShared(fileId, shared) {
     const sheet = getOrCreateQaRecordingsSheet_();
     const found = qaFindRecordingRow_(sheet, fid);
     if (!found) return { success: false, error: 'Recording not found.' };
+    if (Number(found.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_REFUSAL };   // 26post R6
     const selfNo = qaSelfReviewRefusal_(emp, [{ name: found.row[QAR.AGENT], id: found.row[QAR.AGENT_ID] }]);   // S6
     if (selfNo) return { success: false, error: selfNo };
     const on = !!shared;
@@ -1700,6 +1709,7 @@ function qaSampleRecordings(count, period) {
       if (qaStatus_(rows[i][QAR.STATUS]) === 'done' && qaPeriodMatches_(createdYmd, periodKey)) {
         reviewedByAgent[agent] = (reviewedByAgent[agent] || 0) + 1;
       }
+      if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;   // 26post R6 — deleted from the queue
       if (qaStatus_(rows[i][QAR.STATUS]) !== 'new') continue;
       if (String(rows[i][QAR.ASSIGNEE] || '').trim()) continue;
       // QA2-2 (cycle 23): only the period's own calls — a pick from another
@@ -2477,11 +2487,14 @@ function qaUploadBegin(meta) {
     const last = rec.getLastRow();
     const indexed = {};
     if (last >= 2) {
-      const rows = rec.getRange(2, 1, last - 1, QAR.SIZE + 1).getValues();
+      const rows = rec.getRange(2, 1, last - 1, QA_RECORDINGS_HEADERS.length).getValues();
       for (let i = 0; i < rows.length; i++) {
         const id = String(rows[i][QAR.FILE_ID] || '').trim();
         if (!id) continue;
         indexed[id] = true;
+        // 26post R6: a deleted recording is no longer in the queue, so the same
+        // file dropped again is a new recording, not a duplicate of a hidden one.
+        if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;
         if (String(rows[i][QAR.NAME] || '') === m.name && Number(rows[i][QAR.SIZE]) === m.size) {
           return { success: true, duplicate: true, fileId: id };
         }
@@ -2828,6 +2841,7 @@ function qaSetRecordingsAgent(fileIds, agentName) {
         rowIdxs.forEach(function (rowIdx) {
           const row = block[rowIdx - top];
           if (!seen[String(row[QAR.FILE_ID] || '').trim()]) { missing++; return; }   // the row moved since it was found
+          if (Number(row[QAR.DELETED_MS]) > 0) { missing++; return; }                 // deleted from the queue (R6)
           if (qaSelfReviewRefusal_(emp, [{ name: row[QAR.AGENT], id: row[QAR.AGENT_ID] }, { name: name, id: agentId }])) { own++; return; }
           if (qaAgentChangeUnshares_(String(row[QAR.AGENT] || '').trim(), name, row[QAR.SHARED_MS])) {
             sheet.getRange(rowIdx, QAR.SHARED_MS + 1).setValue(sheetSafe_(0));
@@ -2850,7 +2864,7 @@ function qaSetRecordingsAgent(fileIds, agentName) {
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** PURE (Node-pinned) — what Take next hands a reviewer. `rows` are
- *  { fileId, status, assignee, agent, agentId, createdMs, manual, audioRemoved, rowIdx }.
+ *  { fileId, status, assignee, agent, agentId, createdMs, manual, audioRemoved, deleted, rowIdx }.
  *  A recording already theirs and still open comes first (one at a time: it is
  *  finished, skipped or released before another is taken). Otherwise the open,
  *  unassigned recordings they may review, OLDEST CALL FIRST — never one with
@@ -2861,7 +2875,7 @@ function qaNextPick_(rows, emp, selfEmail) {
   let mine = null, waitingAgent = 0, own = 0;
   const order = [];
   (rows || []).forEach(function (r) {
-    if (!r || r.manual || r.audioRemoved) return;
+    if (!r || r.manual || r.audioRemoved || r.deleted) return;
     if (r.status !== 'new' && r.status !== 'in_review') return;
     if (r.assignee && r.assignee === selfEmail) { if (!mine || r.createdMs < mine.createdMs) mine = r; return; }
     if (r.assignee) return;
@@ -2905,7 +2919,7 @@ function qaTakeNext() {
       if (!fid) continue;
       list.push({ fileId: fid, status: qaStatus_(rows[i][QAR.STATUS]), assignee: String(rows[i][QAR.ASSIGNEE] || '').trim().toLowerCase(),
         agent: String(rows[i][QAR.AGENT] || '').trim(), agentId: rows[i][QAR.AGENT_ID], createdMs: Number(rows[i][QAR.CREATED_MS]) || 0,
-        manual: qaIsManualId_(fid), audioRemoved: Number(rows[i][QAR.AUDIO_REMOVED_MS]) > 0, rowIdx: i + 2 });
+        manual: qaIsManualId_(fid), audioRemoved: Number(rows[i][QAR.AUDIO_REMOVED_MS]) > 0, deleted: Number(rows[i][QAR.DELETED_MS]) > 0, rowIdx: i + 2 });
     }
     const pick = qaNextPick_(list, emp, self);
     if (pick.mine) {
@@ -2920,6 +2934,7 @@ function qaTakeNext() {
         const row = sheet.getRange(c.rowIdx, 1, 1, width).getValues()[0];
         if (String(row[QAR.FILE_ID] || '').trim() !== c.fileId) continue;            // the row moved — not this one
         if (String(row[QAR.ASSIGNEE] || '').trim()) continue;                         // another reviewer took it
+        if (Number(row[QAR.DELETED_MS]) > 0) continue;                                // a manager deleted it meanwhile (R6)
         const st = qaStatus_(row[QAR.STATUS]);
         if (st !== 'new' && st !== 'in_review') continue;
         sheet.getRange(c.rowIdx, QAR.ASSIGNEE + 1).setValue(sheetSafe_(self));
@@ -2968,6 +2983,11 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
     if (!fid) return;
     indexed[fid] = true;
     if (!Object.prototype.hasOwnProperty.call(newest, fid)) return;   // only audio this app stored, and still holds
+    // 26post R6: a recording a manager deleted holds its audio no longer than
+    // tonight — whatever the windows (a 0 window keeps a QUEUED recording's
+    // audio, not a deleted one's). Normally the delete removed it already;
+    // this is the retry for a piece the mailbox would not give up then.
+    if (Number(r[QAR.DELETED_MS]) > 0) { expire.push({ fileId: fid, reviewed: false, deleted: true, fromMs: 0 }); return; }   // first in line
     const done = qaStatus_(r[QAR.STATUS]) === 'done';
     const days = Number(done ? (keep || {}).reviewed : (keep || {}).unreviewed) || 0;
     if (!(days > 0)) return;
@@ -2980,7 +3000,7 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
   const cut = nowMs - (Number(abandonDays) || 0) * 86400000;
   const abandoned = Object.keys(newest).filter(function (id) { return !indexed[id] && newest[id] > 0 && newest[id] < cut; })
     .sort(function (a, b) { return newest[a] - newest[b]; });
-  return { expire: expire.map(function (e) { return { fileId: e.fileId, reviewed: e.reviewed }; }), abandoned: abandoned, unreadable: unreadable };
+  return { expire: expire.map(function (e) { return e.deleted ? { fileId: e.fileId, reviewed: false, deleted: true } : { fileId: e.fileId, reviewed: e.reviewed }; }), abandoned: abandoned, unreadable: unreadable };
 }
 /** Forget one upload's stored pieces in the sheet, once its messages are gone.
  *  Caller holds the lock. The piece rows are found again by id (rows move) and
@@ -3052,7 +3072,7 @@ function removeExpiredQaAudio() {
         if (id && msg) (msgsOf[id] || (msgsOf[id] = [])).push(msg);
         if (id) (boxesOf[id] || (boxesOf[id] = [])).push(r[QAU.BOX]);
       });
-      const work = plan.expire.map(function (e) { return { fid: e.fileId, kind: e.reviewed ? 'reviewed' : 'unreviewed' }; })
+      const work = plan.expire.map(function (e) { return { fid: e.fileId, kind: e.deleted ? 'deleted' : (e.reviewed ? 'reviewed' : 'unreviewed') }; })
         .concat(plan.abandoned.map(function (id) { return { fid: id, kind: 'abandoned' }; }));
       let budget = QA_AUDIO_CLEAN_MAX_MSGS;
       work.forEach(function (w) {
@@ -3107,7 +3127,12 @@ function qaAudioRemovedNote_(fid) {
     const sheet = getQaSS_().getSheetByName(QA_RECORDINGS_TAB);
     const found = sheet ? qaFindRecordingRow_(sheet, fid) : null;
     const ms = found ? Number(found.row[QAR.AUDIO_REMOVED_MS]) || 0 : 0;
-    if (!(ms > 0)) return '';
+    const delMs = found ? Number(found.row[QAR.DELETED_MS]) || 0 : 0;
+    if (!(ms > 0) && !(delMs > 0)) return '';
+    if (delMs > 0) {   // 26post R6 — a manager deleted it; the audio went with it (or goes tonight)
+      return 'This recording was deleted from the QA queue on ' +
+        Utilities.formatDate(new Date(delMs), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, yyyy') + ', and its audio with it. The review itself is kept.';
+    }
     const keep = qaAudioKeepDays_();
     const day = Utilities.formatDate(new Date(ms), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, yyyy');
     const rule = [];
@@ -3116,4 +3141,63 @@ function qaAudioRemovedNote_(fid) {
     return 'This recording\'s audio was removed on ' + day + ' by the nightly clean-up' +
       (rule.length ? ' (audio is kept ' + rule.join(', and ') + ')' : '') + '. The review itself is kept.';
   } catch (e) { return ''; }
+}
+/** 26post R6 (operator-agreed 2026-12-01) — a MANAGER deletes a recording
+ *  from the QA queue. The row is KEPT and stamped DeletedMs: every list read
+ *  leaves it out, nothing can start, assign, share or attribute it again, and a
+ *  Drive sync never re-adds it (the sync keys on the id the row still holds).
+ *  Its REVIEW — scorecards, comments, the Log, Stats, My Reviews, coverage —
+ *  is untouched. A dropped-in recording's audio is removed at once, through the
+ *  clean-up's own path: the messages outside the lock, the sheet under it. A
+ *  piece the mailbox would not give up, or one in another account's mailbox,
+ *  stays, and the nightly clean-up tries again (a deleted recording expires
+ *  there at once, whatever the windows). A Drive file is never touched — the
+ *  folder is the operator's. Caller checked BEFORE the lock (g17/F58); the row
+ *  found again by its key under it (g164). Audit row: id and outcome only. */
+function qaDeleteRecording(fileId) {
+  const emp = getEmployeeInfo_();
+  if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };   // a QA member reviews; a manager removes
+  try {
+    if (!qaStoreConfigured_()) return { success: false, error: 'QA is not set up yet.' };
+    const fid = String(fileId || '').trim();
+    if (!fid) return { success: false, error: 'Recording not found.' };
+    const rec = getOrCreateQaRecordingsSheet_();   // self-heals the DeletedMs header on a tab made before it
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    let already = false;
+    try {
+      const found = qaFindRecordingRow_(rec, fid);
+      if (!found) return { success: false, error: 'Recording not found.' };
+      already = Number(found.row[QAR.DELETED_MS]) > 0;
+      if (!already) rec.getRange(found.rowIdx, QAR.DELETED_MS + 1).setValue(sheetSafe_(Date.now()));
+    } finally { lock.releaseLock(); }
+    let audio = 'none';
+    if (qaIsUploadId_(fid)) {
+      const partSheet = getQaSS_().getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
+      const want = {}; want[fid] = true;
+      const rows = partSheet ? qaRowsForFiles_(partSheet, QAU.FILE_ID, QA_UPLOAD_PARTS_HEADERS.length, want) : [];
+      if (rows.length) {
+        const ids = [], boxes = [];
+        rows.forEach(function (r) { const m = String(r[QAU.MSG_ID] || '').trim(); if (m) ids.push(m); boxes.push(r[QAU.BOX]); });
+        let labelHere = true;
+        if (boxes.every(function (b) { return !String(b == null ? '' : b).trim(); })) {
+          try { labelHere = !!GmailApp.getUserLabelByName(QA_UPLOAD_LABEL); } catch (eL) { labelHere = false; }
+        }
+        if (qaMailboxMismatch_(boxes, qaMailboxOwner_(), labelHere)) audio = 'elsewhere';
+        else {
+          let allGone = true;
+          ids.forEach(function (id) { if (!qaUploadDeleteMsg_(id)) allGone = false; });
+          if (allGone) {
+            const lock2 = LockService.getScriptLock();
+            lock2.waitLock(15000);
+            try { qaAudioForget_(partSheet, fid, 'deleted', Date.now()); }
+            finally { lock2.releaseLock(); }
+            audio = 'removed';
+          } else audio = 'pending';
+        }
+      }
+    }
+    writeAuditLog_(emp, 'QaRecordingDelete', '', '', false, 0, 'fileId=' + fid + '; audio=' + audio + (already ? '; again=true' : ''), emp.email);
+    return { success: true, audio: audio };
+  } catch (err) { return { success: false, error: err.message }; }
 }

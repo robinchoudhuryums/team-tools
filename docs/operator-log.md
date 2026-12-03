@@ -11,6 +11,66 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-03 — 26post R6: a manager deletes a recording from the QA queue
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).
+
+- A manager opening a recording sees **Delete…** beside the status buttons.
+  It asks first, saying what goes and what stays, then the recording leaves
+  the queue for everyone.
+- A recording dropped into the app has its audio removed from the mailbox
+  there and then. If the mailbox would not give up a piece, the toast says
+  so and the nightly clean-up removes it.
+- A recording from the Drive folder leaves the queue and is not added back by
+  the folder sync; the file in the folder is not touched.
+- Any review of it — scores, comments, the Log, Stats, My Reviews, coverage —
+  is kept. The `QaRecordings` tab gains a `DeletedMs` column on its own;
+  leave the row there (removing it would let the sync add the recording back).
+- QA members who are not managers do not see the button.
+
+
+## 2026-12-02 — 26post R5: the handbook's reading column centred; the pop-out's missing images traced, not changed
+
+**Nothing to set.** Push the handbook app (`npm run handbook:push`) and cut a
+new version; Team Tools is unchanged.
+
+- On a wide screen the handbook's reading column now sits in the middle of
+  the reading area instead of at its left edge, so the large blank space
+  before the right-hand column is gone (split either side). Narrower windows
+  look exactly as before.
+- In dark mode a chapter's banner now draws its small grey line (sections,
+  updates, version) and its "In this chapter" heading a shade lighter: they
+  were just below the readable-contrast standard on the banner's tint.
+- **The Reference drawer in the pop-out — a question for you.** It could not
+  be made to fail here: the same code draws the images in a pop-out. What
+  differs is the address the pop-out opens. If you work from the `/dev` test
+  address, the pop-out opens the `/exec` one, which runs the last version you
+  deployed, not the newest push. Which address do you use, and is the
+  `WEB_APP_URL` Script Property set (FO-26-48)?
+  **Answered 2026-12-03:** `/exec`, and `WEB_APP_URL` is that address — so
+  that is not the cause. Reload the pop-out and say what the drawer shows
+  where an image should be ("Loading image…", "Couldn't load this image",
+  "not imported yet", or only the caption); that tells the two remaining
+  causes apart.
+
+## 2026-12-02 — 26post R4: Intake — the language switch on the rail, the Sent view in English, diagnosis prompts
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).
+
+- The English / Español switch is now on the right-hand panel of the PPD, PMD
+  and PAP forms, so it stays in view as the form scrolls; switching keeps the
+  answers and the place on the page.
+- The Sent tab shows every form in English, as the email was sent; a form
+  filled in Spanish says so above the answers.
+- When Q41, Q42, Q29 or the notes name a condition that belongs in another
+  question (MS in Q41 belongs in Q43), the form offers to add it there. The
+  rep chooses; nothing is moved on its own. Preview asks first when a
+  neurological one is left out of Q43, because the recommendation reads Q43.
+- **To review:** the list of terms is a starting list, in
+  `web-app/intake/script_intake.html` (`INTAKE_DX_TERMS`) — say which terms
+  to add or take out.
+
+
 ## 2026-12-02 — 26post R3: Team Notes opens on All; handbook sections collapsed; Dept Requests on 30 days
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).

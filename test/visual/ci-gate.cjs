@@ -22,6 +22,7 @@ const CI_SCENARIOS = [
   'handbook-search-light-tablet',
   'handbook-search-light-mobile',
   'handbook-section-light-wide',
+  'handbook-section-light-desktop', // 26post R5: the reading column centred at 1920px
   'handbook-people-dark-mobile',    // HB2.1: the people view
   'handbook-quiz-take-light-mobile', // HB3.2: a quiz sitting
   'handbook-training-dark-mobile',  // HB3.3: My training + Team training
@@ -94,6 +95,8 @@ function findingsOf(r) {
   (r.narrowText || []).forEach((n) => out.push({ kind: 'narrowText', detail: n.tag + ' ' + n.w + 'px "' + n.text + '"' }));
   // Cycle 26 F65: a box its scenario says must be usable (shoot.mjs `minWidth`) is narrower than it needs, or gone.
   (r.tooNarrow || []).forEach((n) => out.push({ kind: 'tooNarrow', detail: n.sel + ' ' + (n.w === null ? 'not found' : n.w + 'px') + ' (needs ' + n.min + 'px)' }));
+  // 26post R5: a box its scenario says sits centred (shoot.mjs `centred`) is off its parent's centre, or gone.
+  (r.offCentre || []).forEach((n) => out.push({ kind: 'offCentre', detail: n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px off centre') }));
   (r.missing || []).forEach((m) => out.push({ kind: 'missingFixture', detail: m }));
   pageErrorsOf(r.errors).forEach((e) => out.push({ kind: 'pageError', detail: e.slice(0, 160) }));
   return out;

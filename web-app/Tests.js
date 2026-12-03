@@ -7106,6 +7106,7 @@ function test_managerGates_rejectNonManager() {
     ['qaUploadBegin',                  function () { return qaUploadBegin({ name: 'x.mp3', size: 10 }); }],
     ['qaUploadPart',                   function () { return qaUploadPart({ name: 'x.mp3', size: 10, fileId: 'upl-00000000000000000000000000000000' }, 0, 'AAAA'); }],
     ['qaUploadFinish',                 function () { return qaUploadFinish({ name: 'x.mp3', size: 10, fileId: 'upl-00000000000000000000000000000000' }); }],
+    ['qaDeleteRecording',              function () { return qaDeleteRecording('no-such-recording'); }],   // 26post R6 — removing one is a manager's act too
     ['autoAssignSpanishThreads',       function () { return autoAssignSpanishThreads(30); }],   // operator testing note 4 — MANAGER tier, not canSeeSpanishInbox_
     ['saveTeamDashboardLayout',        function () { return saveTeamDashboardLayout(null); }],   // 22post E — a team default is a manager's to set
   ];

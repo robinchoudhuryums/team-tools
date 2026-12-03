@@ -4846,3 +4846,77 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   fixture (X1).
 - **Not verified:** nothing ran in a deployed project.
 
+## 26post R4 — Intake: the language switch on the rail, the Sent view in English, diagnosis prompts
+
+- **Pure ("R4"):** the starter term list held to the pickers (every item a
+  value of its question's own list and every list value an item, no term or
+  short form shared by two items, a short form in capitals; the engine still
+  reads Q43); `intakeDxSuggest_` driven — MS in
+  Q41, a Spanish name, a short form only as written, an accent folded, a
+  longer term over a shorter one, a non-diagnosis entry, an item already
+  filed, a dismissed one, a repeat across answers, and a list value picked in
+  its OWN question staying filed even against a term another category's list
+  shares (the pin that bites the exact-value rule); the prompt's escaping and
+  truncation; the client's wiring (the anchor taken before the language
+  changes, the rail hosts, the reset, Preview's check).
+- **DOM ("R4 DOM"):** the switch on the rail of the PPD and PMD, the place
+  kept across a flip (rows stubbed at 40px in English and 60px in Spanish),
+  the focus, a press of the language already on; the Sent view in English with
+  its one line, for a PPD and a PMD; the prompts end to end — Preview's Go
+  back and Preview as is, Add filing the value and lighting its chip with the
+  focus back on the answer, a notes prompt not redrawn while the rep types,
+  Not this, the flip to Spanish, the reset (g173).
+- **Visual:** `intake-ppd-dx-light-wide`, `intake-ppd-dx-es-dark-mobile` and
+  `intake-sent-es-light-mobile`.
+- **Bite-checks:** every pure and DOM mutation bit, after two corrections: the
+  exact-value rule did not bite until the clashing-term pin was added, and an
+  own-question clause the filed check already covered was an equivalent
+  mutant — removed from the code rather than kept.
+- **Not verified:** nothing ran in a deployed project.
+
+## 26post R5 — the handbook's reading column centred; the matrix measures off-centre
+
+- **Pure ("26post R5"):** the centring rules in `styles_handbook.html`, their
+  450px DERIVED from the shared reader's 900px column, the band rows' floors
+  equal to the shared rows' own paddings, no centring in the shared reader or
+  Reference's styles; the `offCentre` measure's shape and the CI gate driven
+  over it (the old layout's −230px, a box to the right, a box gone, a report
+  from before the field).
+- **Visual:** `offCentre` (a new measure — `HB_CENTRED([...])`), a `DESKTOP`
+  width of 1920×1000, `handbook-section-light-desktop` (in CI's subset) and
+  `handbook-chapter-dark-desktop`. Removing the centring rule reports −230px
+  on both boxes in both — the measure bites.
+- **Found by the new dark desktop scenario (pre-existing):** CI's axe step
+  failed it — the chapter banner's meta line and index heading, `--muted-2`
+  `#7b8496` on the tinted banner `#171d27`, 4.49:1. The same view at 1440px
+  failed alike; no scenario had drawn a dark chapter banner before. Fixed in
+  the handbook's styles (`--muted`); a pure pin computes both pairs from the
+  tokens and bites with the rule reverted.
+- **Not reproduced:** the pop-out drawer's images, in the mock at 480px with
+  `?compact=1` (manual image and slideshow drawn as at 1440px).
+- **Not verified:** nothing ran in a deployed project.
+
+## 26post R6 — a manager deletes a recording from the QA queue
+
+- **Pure ("26post R6"):** six tests over the QA sandbox (`qa1Ctx_`, which now
+  loads `qaDeleteRecording` and `QA_DELETED_REFUSAL`; `qa2Rec_` is 17 wide):
+  the delete driven end to end (row stamped and kept, pieces out of the
+  mailbox OUTSIDE the lock and out of the sheet under it, review untouched,
+  id-only audit row, a second press writes nothing, later writes refused, the
+  player's note); the stuck piece retried by the nightly job with both
+  windows at 0, a deleted recording never made "skipped"; another account's
+  mailbox left whole; a Drive file and a manual audit with no mailbox call;
+  the manager gate before any read; Take next in its list and under the lock;
+  the source shape of every reader (list vs coverage, the four refusals, the
+  sample, the upload's duplicate check); the page's button, confirm, toast
+  and ES2015. Two older pins updated for the header (QA-R2's header pin and
+  the QA-21 coverage regex, now `all`), and the queue fixture's shape pins
+  (QA-23, QA-27) for `deletedMs`.
+- **Bite-checked (11):** the list filter, the pick, the lock re-check, the
+  plan's deleted branch, the nightly kind, the mailbox check, the forget,
+  the manager gate, the group agent-set, the player's note, the toast.
+- **Editor suite:** `qaDeleteRecording` joins `test_managerGates_rejectNonManager`.
+- **Visual:** the mock answers `qaDeleteRecording`; no new scenario (the
+  button is one more in the detail header's row).
+- **Not verified:** nothing ran in a deployed project.
+

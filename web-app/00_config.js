@@ -3300,8 +3300,10 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // 26post QA-R2 (2026-12-01): the trailing AudioRemovedMs column — when the
 // nightly clean-up removed a dropped-in recording's audio from the mailbox
 // (0/blank = the audio is there). The row and its review stay. Self-heals.
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15 };
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16 };
+// 26post R6 — what every write says to a recording a manager deleted from the queue.
+const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip

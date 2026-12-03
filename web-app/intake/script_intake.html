@@ -41,6 +41,20 @@
   .intk-step.is-done { color: var(--ink); }
   .intk-step-lbl { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .intk-step-frac { flex: none; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  /* 26post R4 — the language switch on the rail; the category prompts under
+     an answer; the Sent view's language line. */
+  .intk-rail .intk-lang { align-self: center; }
+  .intk-dx-suggest { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .intk-dx-suggest[hidden] { display: none; }
+  .intk-dx-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--info-soft); color: var(--ink); font-size: 13px; line-height: 1.4; }
+  .intk-dx-prompt.is-engine { background: var(--warn-soft); border-color: var(--warn); }
+  .intk-dx-text { flex: 1 1 240px; min-width: 0; }
+  .intk-dx-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .intk-dx-actions .intk-btn { padding: 4px 10px; font-size: 12px; }
+  .intk-dx-actions .intk-dx-add { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .intk-dx-actions .intk-dx-no { color: var(--muted); }
+  .intk-sent-lang { padding: 8px 12px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
   @media (max-width: 760px) {
     .intk-ppd-layout { grid-template-columns: 1fr; }
     .intk-rail { order: -1; }
@@ -425,7 +439,7 @@ function intakeTimerTake_(form) {
   return t0 ? Math.max(0, Math.round((Date.now() - t0) / 1000)) : 0;
 }
 var INTAKE_STATE = {
-  ppd: { lang: 'EN', agents: null, team: null },   // team: the Sales/PAP roster (25post B6), set only by a read that succeeded
+  ppd: { lang: 'EN', agents: null, team: null, dxDismissed: {} },   // dxDismissed: R4, the prompts answered "Not this"   // team: the Sales/PAP roster (25post B6), set only by a read that succeeded
   pmd: { lang: 'EN', images: [] },
   pap: { lang: 'EN', images: [] },
   preview: null, // { formType, bodyHash, subject, recommendations, payload }
@@ -995,13 +1009,15 @@ function intakeHttpOnly_(u) {
   return /^https?:\/\//i.test(String(u || '').trim()) ? esc(u) : '';
 }
 
+// 26post R4 (operator 2026-12-01): the EN / ES switch rides the form's rail
+// (intakeLangToggleHtml_ inside .intk-rail-sticky), which scrolls with the form,
+// so the rep can flip it mid-form — it no longer sits in this bar at the top.
 function intakeAppBar_(form, name) {
   if (COMPACT_MODE) return '';   /* pop-out: the tool tab bar names the active tab (2026-08-11) */
-  var right = (form === 'sent' || form === 'catalog') ? '' : intakeLangToggleHtml_(form);
   return '<div class="app-bar"><div class="app-bar-left">' +
       '<div class="breadcrumb"><span>Intake</span><span class="crumb-sep">›</span><span class="crumb-current">' + esc(name) + '</span></div>' +
       '<h1 class="display-title">' + esc(name) + '</h1>' +
-    '</div><div class="app-bar-right">' + right + '</div></div>';
+    '</div></div>';
 }
 
 // ── PPD view ──────────────────────────────────────────────────────────────
@@ -1021,6 +1037,7 @@ function enterIntakePpdView(area) {
         '<div class="intk-sections intk-cat-ppd" id="intk-ppd-form">' + intakeRenderPpdSections_(lang) + '</div>' +
       '</div>' +
       '<aside class="intk-rail"><div class="intk-rail-sticky">' +
+        intakeLangToggleHtml_('ppd') +   // R4: the switch scrolls with the form
         '<span class="intk-rail-label">Progress</span>' +
         intakeRingHtml_('ppd') +
         // E14 (cycle 10): 46 incl. Q39a (the cycle-8 ring fix) — the updater
@@ -1062,6 +1079,7 @@ function enterIntakePpdView(area) {
   intakePpdUpdateProgress_();
   intakeConsumeNavHint_();
   intakeConsumeAmendPrefill_('ppd');   // amend snapshot AFTER the draft restore
+  intakeDxPaint_();   // R4: the prompts for what the restore or the amendment filled in
 }
 
 // ── Pilot round 3 (#7): arrow-key field navigation ──────────────────────────
@@ -1177,7 +1195,8 @@ function intakeRenderPpdSections_(lang) {
   out += '<div class="panel intk-section" id="intk-ppd-sec-notes">' +
     '<div class="section-kicker sec-title">' + esc(nl.title) + '</div>' +
     '<div class="intk-row"><label class="q" for="intk-ppd-qnotes">' + esc(nl.label) + '</label>' +
-    '<textarea id="intk-ppd-qnotes" name="intk-ppd-qnotes" rows="3" data-intk-qnum="notes"></textarea></div></div>';
+    '<textarea id="intk-ppd-qnotes" name="intk-ppd-qnotes" rows="3" data-intk-qnum="notes"></textarea>' +
+    '<div class="intk-dx-suggest" data-dx-from="notes" aria-live="polite" hidden></div></div></div>';
   return out;
 }
 
@@ -1235,8 +1254,10 @@ function intakePpdRowHtml_(qNum, text, isSecondary) {
   // shows it when the parent answer matches.
   var rev = INTAKE_PPD_REVEAL[qNum];
   var revAttrs = rev ? ' data-reveal-q="' + esc(rev.whenQ) + '" data-reveal-val="' + esc(rev.whenVal) + '" style="display:none"' : '';
+  // R4: a source answer carries the host its category prompts draw into.
+  var dx = INTAKE_DX_SOURCES.indexOf(qNum) >= 0 ? '<div class="intk-dx-suggest" data-dx-from="' + esc(qNum) + '" aria-live="polite" hidden></div>' : '';
   return '<div class="intk-row' + (isSecondary ? ' secondary' : '') + '"' + revAttrs + '>' +
-    '<label class="q"' + labelFor + '>' + esc(text) + help + '</label>' + control + '</div>';
+    '<label class="q"' + labelFor + '>' + esc(text) + help + '</label>' + control + dx + '</div>';
 }
 
 // Phase 4 — show/hide conditional-reveal rows (INTAKE_PPD_REVEAL) from their parent
@@ -1822,6 +1843,236 @@ function intakeCondToggleValue_(current, value) {
   return current;
 }
 
+// ── 26post R4: a diagnosis written outside its category's question ──────────
+// (operator 2026-12-01). MS picked in Q41 ("qualifying diagnoses") or typed in
+// the notes never reached the recommendation: the engine reads neurological
+// diagnoses from Q43 ONLY. The app does not move anything on its own — "MS" is
+// also a title and part of a drug name — it OFFERS: a prompt under the answer
+// names the question the diagnosis belongs to, with "Add to Q43" and "Not
+// this". Preview asks once more for a neurological one, the one the engine
+// would miss. The engine itself is unchanged (INV-112).
+//
+// The STARTER term list (operator 2026-12-02: "start with the built list") —
+// built from the form's own curated lists, with common short forms and the
+// Spanish names. Content only: editing it changes what is OFFERED, never what
+// the engine reads. Every `v` is a value of the question's own picker list, so
+// an accepted entry lights that chip (pinned). `terms` match whole words, any
+// case, accents and apostrophes ignored; `abbr` match a whole word in CAPITALS
+// only, so "Ms. Lopez" is not MS.
+var INTAKE_DX_SOURCES = ['41', '42', '29', 'notes'];
+var INTAKE_DX_TERMS = [
+  { cat: 'neuro', q: '43', engine: true, items: [
+    { v: 'Multiple sclerosis (MS)', terms: ['multiple sclerosis', 'esclerosis multiple'], abbr: ['MS', 'EM'] },
+    { v: 'Amyotrophic lateral sclerosis (ALS)', terms: ['amyotrophic lateral sclerosis', 'lou gehrigs disease', 'lou gehrig', 'esclerosis lateral amiotrofica'], abbr: ['ALS', 'ELA'] },
+    { v: 'Parkinson’s disease', terms: ['parkinson', 'parkinsons'] },
+    { v: 'Cerebral palsy', terms: ['cerebral palsy', 'paralisis cerebral'], abbr: ['CP'] },
+    { v: 'Muscular dystrophy', terms: ['muscular dystrophy', 'distrofia muscular'] },
+    { v: 'Spinal cord injury', terms: ['spinal cord injury', 'lesion de la medula espinal', 'lesion medular'], abbr: ['SCI'] },
+    { v: 'Traumatic brain injury', terms: ['traumatic brain injury', 'traumatismo craneoencefalico', 'lesion cerebral traumatica'], abbr: ['TBI'] },
+    { v: 'Post-polio syndrome', terms: ['post polio', 'polio'] },
+    { v: 'Peripheral neuropathy', terms: ['peripheral neuropathy', 'neuropatia periferica'] },
+    { v: 'Guillain-Barré syndrome', terms: ['guillain barre'], abbr: ['GBS'] },
+    { v: 'Myasthenia gravis', terms: ['myasthenia gravis', 'miastenia gravis'] },
+    { v: 'Huntington’s disease', terms: ['huntington', 'huntingtons'] },
+    { v: 'Spina bifida', terms: ['spina bifida', 'espina bifida'] },
+    { v: 'Dystonia', terms: ['dystonia', 'distonia'] },
+    { v: 'Ataxia', terms: ['ataxia'] },
+    { v: 'Epilepsy', terms: ['epilepsy', 'seizure disorder', 'epilepsia'] },
+  ] },
+  { cat: 'cardiopulmonary', q: '42', items: [
+    { v: 'COPD (chronic obstructive pulmonary disease)', terms: ['chronic obstructive pulmonary disease', 'enfermedad pulmonar obstructiva cronica'], abbr: ['COPD', 'EPOC'] },
+    { v: 'Congestive heart failure (CHF)', terms: ['congestive heart failure', 'heart failure', 'insuficiencia cardiaca'], abbr: ['CHF'] },
+    { v: 'Coronary artery disease', terms: ['coronary artery disease', 'enfermedad coronaria', 'enfermedad de las arterias coronarias'], abbr: ['CAD'] },
+    { v: 'Pulmonary hypertension', terms: ['pulmonary hypertension', 'hipertension pulmonar'] },
+    { v: 'Pulmonary fibrosis', terms: ['pulmonary fibrosis', 'fibrosis pulmonar'] },
+    { v: 'Emphysema', terms: ['emphysema', 'enfisema'] },
+    { v: 'Chronic bronchitis', terms: ['chronic bronchitis', 'bronquitis cronica'] },
+    { v: 'Severe asthma', terms: ['severe asthma', 'asma severa', 'asma grave'] },
+    { v: 'Obstructive sleep apnea', terms: ['obstructive sleep apnea', 'sleep apnea', 'apnea del sueno', 'apnea obstructiva del sueno'], abbr: ['OSA'] },
+    { v: 'Angina', terms: ['angina'] },
+    { v: 'Cardiomyopathy', terms: ['cardiomyopathy', 'miocardiopatia', 'cardiomiopatia'] },
+    { v: 'Atrial fibrillation', terms: ['atrial fibrillation', 'afib', 'a fib', 'fibrilacion auricular'] },
+  ] },
+  { cat: 'vascular', q: '29', items: [
+    { v: 'Claudication (cramping leg pain when walking)', terms: ['claudication', 'claudicacion'] },
+    { v: 'Peripheral artery disease (PAD)', terms: ['peripheral artery disease', 'peripheral arterial disease', 'enfermedad arterial periferica'], abbr: ['PAD', 'EAP'] },
+    { v: 'Lymphedema (severe leg swelling)', terms: ['lymphedema', 'lymphoedema', 'linfedema'] },
+    { v: 'Chronic venous insufficiency', terms: ['venous insufficiency', 'insuficiencia venosa'], abbr: ['CVI'] },
+    { v: 'Deep vein thrombosis (DVT) history', terms: ['deep vein thrombosis', 'trombosis venosa profunda'], abbr: ['DVT', 'TVP'] },
+    { v: 'Varicose veins', terms: ['varicose veins', 'venas varicosas', 'varices'] },
+    { v: 'Venous stasis ulcers', terms: ['venous stasis ulcer', 'venous stasis ulcers', 'ulcera venosa', 'ulceras venosas'] },
+    { v: 'Diabetic peripheral neuropathy', terms: ['diabetic peripheral neuropathy', 'diabetic neuropathy', 'neuropatia diabetica'] },
+    { v: 'Raynaud’s disease', terms: ['raynaud', 'raynauds'] },
+    { v: 'Critical limb ischemia', terms: ['critical limb ischemia', 'isquemia critica'] },
+  ] },
+];
+/** PURE — fold text for word matching: lower case, accents and apostrophes
+ *  dropped, anything else that is not a letter or digit a single space. */
+function intakeDxFold_(t) {
+  var x = String(t == null ? '' : t).toLowerCase();
+  if (x.normalize) x = x.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return x.replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+/** PURE — the term-list item one entry names: { cat, item, len }, or null.
+ *  An entry that IS a value of one category's own picker list belongs to that
+ *  category and no other (the form already filed it — "Diabetic peripheral
+ *  neuropathy" is Q29's, not a neurological diagnosis). Otherwise the LONGEST
+ *  matching term wins, so one entry is offered for one question at most. */
+function intakeDxMatch_(entry) {
+  var raw = String(entry == null ? '' : entry).trim();
+  if (!raw) return null;
+  for (var c = 0; c < INTAKE_DX_TERMS.length; c++) {
+    var items = INTAKE_DX_TERMS[c].items;
+    for (var k = 0; k < items.length; k++) if (items[k].v === raw) return { cat: INTAKE_DX_TERMS[c], item: items[k], len: Infinity };
+  }
+  var hay = ' ' + intakeDxFold_(raw) + ' ';
+  var toks = raw.split(/[^A-Za-z0-9]+/);
+  var best = null;
+  INTAKE_DX_TERMS.forEach(function (cat) {
+    cat.items.forEach(function (it) {
+      (it.terms || []).forEach(function (t) {
+        var f = intakeDxFold_(t);
+        if (f && hay.indexOf(' ' + f + ' ') >= 0 && (!best || f.length > best.len)) best = { cat: cat, item: it, len: f.length };
+      });
+      (it.abbr || []).forEach(function (a) {
+        if (toks.indexOf(a) >= 0 && (!best || a.length > best.len)) best = { cat: cat, item: it, len: a.length };
+      });
+    });
+  });
+  return best;
+}
+/** PURE — the entries of one source answer: a picker's comma list, or the
+ *  notes cut into its sentences and clauses. A negated or unsure entry ("no
+ *  MS", "not sure if ALS") is not a diagnosis (the Q43 rule, INT-1). */
+function intakeDxEntries_(from, val) {
+  var parts = from === 'notes' ? String(val == null ? '' : val).split(/[\n\r;,.]+/) : intakeMultiParse_(val);
+  return parts.map(function (x) { return String(x).trim(); })
+    .filter(function (x) { return x && intakeNeuroEntryIsDxClient_(x); });
+}
+/** PURE (Node-pinned) — what to offer: [{ from, entry, cat, to, v, engine }],
+ *  one per diagnosis, for every source answer naming a term-list item whose
+ *  own question does not already hold it, and that the rep has not answered
+ *  "Not this" to (`dismissed`, keyed `from|v`). `answers` maps qNum → value. */
+function intakeDxSuggest_(answers, dismissed) {
+  answers = answers || {}; dismissed = dismissed || {};
+  var out = [], seen = {};
+  INTAKE_DX_SOURCES.forEach(function (from) {
+    intakeDxEntries_(from, answers[from]).forEach(function (entry) {
+      var m = intakeDxMatch_(entry);
+      if (!m) return;   // an answer naming its own question's item is filed already: `has` below
+      var to = m.cat.q, v = m.item.v;
+      var has = intakeMultiParse_(answers[to]).some(function (e) { var t = intakeDxMatch_(e); return t && t.item === m.item; });
+      if (has || dismissed[from + '|' + v] || seen[to + '|' + v]) return;
+      seen[to + '|' + v] = 1;
+      out.push({ from: from, entry: entry, cat: m.cat.cat, to: to, v: v, engine: !!m.cat.engine });
+    });
+  });
+  return out;
+}
+var INTAKE_DX_TEXT = {
+  EN: { neuro: 'a neurological diagnosis', cardiopulmonary: 'a heart or lung condition', vascular: 'a vascular condition',
+        notes: 'the notes', engine: 'The recommendation counts neurological diagnoses from Q43 only.',
+        add: 'Add to Q', no: 'Not this' },
+  ES: { neuro: 'un diagnóstico neurológico', cardiopulmonary: 'una condición cardíaca o pulmonar', vascular: 'una condición vascular',
+        notes: 'las notas', engine: 'La recomendación solo cuenta los diagnósticos neurológicos de la pregunta 43.',
+        add: 'Añadir a la pregunta ', no: 'No es eso' },
+};
+/** PURE — one prompt's markup. Every value escaped; the buttons carry what
+ *  they act on as data, read back by intakeDxAccept_ / intakeDxDismiss_. */
+function intakeDxPromptHtml_(sg, lang) {
+  var T = INTAKE_DX_TEXT[lang] || INTAKE_DX_TEXT.EN;
+  var shown = sg.entry.length > 60 ? sg.entry.slice(0, 57) + '…' : sg.entry;
+  var where = sg.from === 'notes' ? T.notes : ('Q' + sg.from);
+  var line = lang === 'ES'
+    ? '“' + shown + '” en ' + where + ' parece ' + T[sg.cat] + '.'
+    : '“' + shown + '” in ' + where + ' looks like ' + T[sg.cat] + '.';
+  var data = ' data-dx-from="' + esc(sg.from) + '" data-dx-to="' + esc(sg.to) + '" data-dx-v="' + esc(sg.v) + '"';
+  return '<div class="intk-dx-prompt' + (sg.engine ? ' is-engine' : '') + '">' +
+      '<span class="intk-dx-text">' + esc(line) + (sg.engine ? ' ' + esc(T.engine) : '') + '</span>' +
+      '<span class="intk-dx-actions">' +
+        '<button type="button" class="intk-btn intk-dx-add"' + data + ' onclick="intakeDxAccept_(this)">' + esc(T.add + sg.to) + (sg.v !== sg.entry ? ': ' + esc(sg.v) : '') + '</button>' +
+        '<button type="button" class="intk-btn intk-dx-no"' + data + ' onclick="intakeDxDismiss_(this)">' + esc(T.no) + '</button>' +
+      '</span></div>';
+}
+/** The answers the prompts read, from the PPD on screen. */
+function intakeDxAnswers_(root) {
+  var a = {};
+  INTAKE_DX_SOURCES.concat(INTAKE_DX_TERMS.map(function (c) { return c.q; })).forEach(function (q) { a[q] = intakePpdGetVal_(root, q); });
+  return a;
+}
+/** Draw the prompts under their answers. A host whose prompts did not change
+ *  is left alone, so a rep typing in the notes keeps the focus. */
+function intakeDxPaint_() {
+  var root = document.getElementById('intk-ppd-form');
+  if (!root) return;
+  var st = INTAKE_STATE.ppd;
+  var list = intakeDxSuggest_(intakeDxAnswers_(root), st.dxDismissed || {});
+  root.querySelectorAll('.intk-dx-suggest[data-dx-from]').forEach(function (host) {
+    var from = host.getAttribute('data-dx-from');
+    var html = list.filter(function (sg) { return sg.from === from; })
+      .map(function (sg) { return intakeDxPromptHtml_(sg, st.lang); }).join('');
+    if (host.getAttribute('data-dx-sig') === html) return;
+    host.setAttribute('data-dx-sig', html);
+    host.innerHTML = html;
+    host.hidden = !html;
+  });
+}
+/** After a prompt is answered: the next prompt under the same answer, or the
+ *  answer itself, so the focus is not dropped to the page. */
+function intakeDxRefocus_(from) {
+  var root = document.getElementById('intk-ppd-form');
+  if (!root) return;
+  var host = root.querySelector('.intk-dx-suggest[data-dx-from="' + from + '"]');
+  var next = host && host.querySelector('.intk-dx-add');
+  var row = host && host.closest('.intk-row');
+  var back = row && row.querySelector('.intk-cond-filter, textarea');
+  var el = next || back;
+  if (el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+}
+function intakeDxAccept_(btn) {
+  var root = document.getElementById('intk-ppd-form');
+  if (!root) return;
+  var to = btn.getAttribute('data-dx-to'), v = btn.getAttribute('data-dx-v'), from = btn.getAttribute('data-dx-from');
+  var cur = intakeMultiParse_(intakePpdGetVal_(root, to));
+  if (cur.indexOf(v) < 0) cur.push(v);
+  intakePpdSetVal_(root, to, cur.join(', '));
+  intakePpdAfterChange_();
+  if (typeof showToast === 'function') showToast('Added to Q' + to + ': ' + v, 'toast-success');
+  intakeDxRefocus_(from);
+}
+function intakeDxDismiss_(btn) {
+  var st = INTAKE_STATE.ppd;
+  var from = btn.getAttribute('data-dx-from');
+  st.dxDismissed = st.dxDismissed || {};
+  st.dxDismissed[from + '|' + btn.getAttribute('data-dx-v')] = 1;
+  intakeDxPaint_();
+  intakeDxRefocus_(from);
+}
+/** Before Preview: a neurological diagnosis still offered for Q43 is one the
+ *  recommendation will not count. Ask once — "Go back" leaves the rep on the
+ *  first prompt; a rep who answered "Not this" is not asked. → Promise<bool>. */
+function intakeDxPreviewCheck_() {
+  var root = document.getElementById('intk-ppd-form');
+  if (!root) return Promise.resolve(true);
+  var miss = intakeDxSuggest_(intakeDxAnswers_(root), INTAKE_STATE.ppd.dxDismissed || {})
+    .filter(function (sg) { return sg.engine; });
+  if (!miss.length) return Promise.resolve(true);
+  var lines = miss.map(function (sg) {
+    return (sg.from === 'notes' ? 'The notes mention' : 'Q' + sg.from + ' lists') + ' “' + sg.v + '”';
+  });
+  return uiConfirm({
+    title: 'Not counted as a neurological diagnosis',
+    message: lines.join('\n') + '\n\nQ43 does not, and the recommendation counts neurological diagnoses from Q43 only — it will treat this patient as having none. Go back to add it to Q43, or preview as is.',
+    confirmLabel: 'Preview as is', cancelLabel: 'Go back',
+  }).then(function (ok) {
+    if (!ok) {
+      var b = root.querySelector('.intk-dx-prompt.is-engine .intk-dx-add');
+      if (b) { if (b.scrollIntoView) b.scrollIntoView({ block: 'center' }); try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
+    }
+    return ok;
+  });
+}
+
 // ── Pure serialization helpers (Node-pinned) ──────────────────────────────
 // PURE — multi-select toggle with exclusive-option logic. current = selected
 // values; value = clicked value; exclusive = the value that clears the rest.
@@ -1906,6 +2157,7 @@ function intakeYnNumParse_(str) {
 function intakePpdAfterChange_() {
   intakePpdApplyReveals_(document.getElementById('intk-ppd-form'));
   intakePpdUpdateProgress_();
+  intakeDxPaint_();   // R4
   intakeSaveDraft_('ppd');
 }
 
@@ -2371,7 +2623,10 @@ function intakeAddrCheck_(form, el) {
 function intakePpdPreview_() {
   var payload = intakeCollectPpd_();
   if (!payload.patientInfo) { showToast('Enter the Patient Name & Trx# first.', 'toast-warn'); return; }
-  intakeWarnRecommended_('ppd').then(function (ok) { if (ok) intakePpdPreviewGo_(payload); });
+  intakeWarnRecommended_('ppd').then(function (ok) {
+    if (!ok) return;
+    intakeDxPreviewCheck_().then(function (go) { if (go) intakePpdPreviewGo_(payload); });   // R4
+  });
 }
 function intakePpdPreviewGo_(payload) {
   var requested = currentView;
@@ -2718,6 +2973,7 @@ function intakeEnterAcct_(form, title, area) {
         intakeImagesSectionHtml_(form, lang) +
       '</div>' +
       '<aside class="intk-rail"><div class="intk-rail-sticky">' +
+        intakeLangToggleHtml_(form) +   // R4: the switch scrolls with the form
         '<span class="intk-rail-label">Progress</span>' +
         intakeRingHtml_(form) +
         '<span class="intk-rail-count" id="intk-' + form + '-count">0 / 0</span>' +
@@ -4608,9 +4864,14 @@ function intakeOpenSent_(btn) {
 }
 
 function intakeRenderSentDetail_(d) {
-  var lang = (d.language === 'ES') ? 'ES' : 'EN';
+  // 26post R4 (operator 2026-12-01): drawn in ENGLISH whatever language the
+  // form was filled in — the email went out in English (g43), and this is the
+  // record of what was sent. `d.language` still drives the amend replay.
+  var lang = 'EN';
   var na = '<span style="color:var(--muted);font-style:italic">N/A</span>';
-  var rowsHtml = '';
+  var rowsHtml = (d.language === 'ES')
+    ? '<div class="intk-sent-lang">Filled in Spanish — shown in English, as the email was sent.</div>'
+    : '';
   if (d.formType === 'PPD') {
     var qs = INTAKE_PPD_Q[lang] || INTAKE_PPD_Q.EN;
     for (var i = 1; i < qs.length; i++) {
@@ -4829,9 +5090,9 @@ function intakeDetachAmend_(form) {
 // ── Shared UI helpers ─────────────────────────────────────────────────────
 function intakeLangToggleHtml_(form) {
   var lang = INTAKE_STATE[form].lang;
-  return '<div class="toolbar-tabs" role="group" aria-label="Language">' +
-    '<button class="toolbar-tab" aria-pressed="' + (lang === 'EN') + '" onclick="intakeSetLang_(\'' + form + '\',\'EN\')">EN</button>' +
-    '<button class="toolbar-tab" aria-pressed="' + (lang === 'ES') + '" onclick="intakeSetLang_(\'' + form + '\',\'ES\')">ES</button>' +
+  return '<div class="toolbar-tabs intk-lang" role="group" aria-label="Form language">' +
+    '<button type="button" class="toolbar-tab" data-lang="EN" aria-pressed="' + (lang === 'EN') + '" onclick="intakeSetLang_(\'' + form + '\',\'EN\')">EN</button>' +
+    '<button type="button" class="toolbar-tab" data-lang="ES" aria-pressed="' + (lang === 'ES') + '" onclick="intakeSetLang_(\'' + form + '\',\'ES\')">ES</button>' +
   '</div>';
 }
 
@@ -4839,9 +5100,39 @@ function intakeSetLang_(form, lang) {
   if (INTAKE_STATE[form].lang === lang) return;
   // preserve in-progress answers across the language flip (keys are qNum/qIndex)
   var snapshot = (form === 'ppd') ? intakeCollectPpd_() : intakeCollectAcct_(form);
+  // R4: the switch is on the rail now, pressed mid-form — the re-render keeps
+  // the rep on the question they were at, and the focus on the switch.
+  var place = intakeScrollAnchor_(form);
   INTAKE_STATE[form].lang = lang;
   intakeReenterForm_(form);
   intakeRestoreAnswers_(form, snapshot);
+  intakeScrollRestore_(form, place);
+  var b = document.querySelector('.intk-rail .intk-lang [data-lang="' + lang + '"]');
+  if (b) { try { b.focus({ preventScroll: true }); } catch (e) { b.focus(); } }
+}
+/** R4 — the first question row still showing at the top of the window, and
+ *  where it sits: { idx, top } (null when the form is not on screen). The rows
+ *  line up by index in both languages, so the index finds the same question. */
+function intakeScrollAnchor_(form) {
+  var root = intakeFormRoot_(form);
+  if (!root) return null;
+  var rows = root.querySelectorAll('.intk-row');
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].style.display === 'none') continue;
+    var r = rows[i].getBoundingClientRect();
+    if (r.bottom > 0) return { idx: i, top: r.top };
+  }
+  return null;
+}
+/** R4 — scroll so the anchored row is back where it was. The Spanish labels
+ *  are longer, so keeping the scroll offset would land on another question. */
+function intakeScrollRestore_(form, place) {
+  if (!place) return;
+  var root = intakeFormRoot_(form);
+  var row = root && root.querySelectorAll('.intk-row')[place.idx];
+  if (!row) return;
+  var delta = row.getBoundingClientRect().top - place.top;
+  if (delta && typeof window.scrollBy === 'function') window.scrollBy(0, delta);
 }
 /** Re-render a form view in place (its own enter). */
 function intakeReenterForm_(form) {
@@ -4863,6 +5154,7 @@ function intakeRestoreAnswers_(form, snapshot) {
     // its restored text invisible until the next input event.
     if (typeof intakePpdApplyReveals_ === 'function') intakePpdApplyReveals_(root);
     intakePpdUpdateProgress_();
+    intakeDxPaint_();   // R4
   } else {
     intakeApplyAcctAnswers_(form, snapshot.answers || {});
     // F(L-17): sync the progress ring to the overlaid snapshot (it reflected
@@ -4921,6 +5213,7 @@ function intakeResetFormSubject_(form) {
   st.amendOf = null;
   st.savedId = null;
   st.held = null;
+  st.dxDismissed = {};   // R4: a "Not this" was about the previous patient's answers
   delete INTAKE_CARD[form];
   INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // F20: a read in flight was for the previous patient
 }

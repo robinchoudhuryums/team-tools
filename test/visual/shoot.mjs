@@ -43,6 +43,8 @@ const MOBILE = { width: 390, height: 844 };
 // another app, half a 1920 screen. The handbook's rail is still on screen there.
 const TABLET = { width: 800, height: 900 };
 const HALF = { width: 960, height: 900 };
+// 26post R5: a desktop monitor — where the handbook's reading column had left ~480px blank before its rail.
+const DESKTOP = { width: 1920, height: 1000 };
 
 // [name, {tool, tab}, viewport, mode, query, post?]
 // `post` (optional 6th element) is a JS expression evaluated in the page AFTER
@@ -118,6 +120,8 @@ const MANUAL_COPY = "try { Object.defineProperty(navigator, 'clipboard', { value
 const HB_PAGE = { page: 'handbook' };
 // F65 (cycle 26): a handbook scenario whose named boxes must each be at least so wide (see `tooNarrow` below).
 const HB_MIN = (minWidth) => ({ page: 'handbook', minWidth });
+// 26post R5: a handbook scenario whose named boxes must each sit centred in their parent's content box (see `offCentre` below).
+const HB_CENTRED = (centred) => ({ page: 'handbook', centred });
 const HB_SEARCH = "var q=document.getElementById('hb-q'); q.value='waiting'; hbSearch_('waiting', true)";
 const HB_DEPT = "try { localStorage.setItem('umsHbDept', 'Chapter 03 \u2014 Respiratory & Resupply'); } catch (e) {} hbPaintDeptPicker_(); hbHome_(false)";
 const HB_FIRST = "hbApplyMe_(99, { email: 'alex.kim@example.com', name: 'Alex Kim', setUp: true, isAdmin: false, isManager: false, me: null, managers: [{ email: 'dana.reyes@example.com', name: 'Dana Reyes' }] }); hbHome_(false)";
@@ -171,6 +175,10 @@ const SCENARIOS = [
   ['handbook-chapter-light-wide',  {}, WIDE,   'light', '', "setTimeout(function(){ MANUAL_HOST.openItem('man-0-2', '', { chapter: true }); setTimeout(function(){ document.getElementById('kb-main').scrollTop = 0; }, 900); }, 300)", HB_PAGE],
   ['handbook-suggest-topic-light-mobile', {}, MOBILE, 'light', '', HB_SEARCH + "; setTimeout(function(){ hbSuggestTopic_(); }, 600)", HB_PAGE],
   ['handbook-section-light-wide',  {}, WIDE,   'light', '?s=3.8.1', '', HB_PAGE],
+  // 26post R5: the reading column CENTRED in its area on a desktop monitor, the reader bar's
+  // contents on the column's edges — before, the column sat left and ~480px stood blank before the rail.
+  ['handbook-section-light-desktop', {}, DESKTOP, 'light', '?s=3.8.1', '', HB_CENTRED(['#kb-main > .kb-man-part', '#kb-main > .kb-man-mast'])],
+  ['handbook-chapter-dark-desktop', {}, DESKTOP, 'dark', '', "setTimeout(function(){ MANUAL_HOST.openItem('man-0-2', '', { chapter: true }); setTimeout(function(){ document.getElementById('kb-main').scrollTop = 0; }, 900); }, 300)", HB_CENTRED(['#kb-main > .kb-man-mast', '#kb-main > .kb-man-part'])],
   // HB2.4: a slideshow stepped once (its announcement filled) and tables that
   // overflow a phone (each a named Tab stop) — for axe as much as for the eye.
   ['handbook-slideshow-dark-mobile', {}, MOBILE, 'dark', '?s=0.10', "setTimeout(function(){ var g = document.querySelector('.kb-gallery'); if (g) { kbGalleryStep_(g, 1); g.scrollIntoView(); } }, 300)", HB_PAGE],
@@ -326,6 +334,10 @@ const SCENARIOS = [
   ['intake-card-two-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', I3_TWO_CARDS('c-medicare/clean', 'c-humana/clean'), { wait: 700 }],
   ['intake-card-two-dark-mobile', { tool: 'intake', tab: 'intakePmdAccount' }, MOBILE, 'dark', '', I3_TWO_CARDS('c-uhc/clean', 'c-humana/clean'), { wait: 700 }],
   ['intake-pap-light-wide', { tool: 'intake', tab: 'intakePapAccount' }, WIDE, 'light', ''],
+  // 26post R4: the language switch on the rail; a diagnosis offered for its own question (a neurological one marked); the Sent view of a Spanish form, in English.
+  ['intake-ppd-dx-light-wide', { tool: 'intake', tab: null }, WIDE, 'light', '', "(function(){ var g = document.querySelector('.intk-condition[data-qnum=\"41\"] .intk-cond-opt[data-set=\"Multiple sclerosis (MS)\"]'); if (g) intakeCondToggle_(g); var n = document.getElementById('intk-ppd-qnotes'); if (n) { n.value = 'Daughter says she has CHF and uses oxygen at night'; n.dispatchEvent(new Event('input', { bubbles: true })); } var r = document.querySelector('.intk-dx-suggest[data-dx-from=\"41\"]'); if (r) r.closest('.intk-row').scrollIntoView({ block: 'start' }); if (document.activeElement) document.activeElement.blur(); })()", { wait: 400 }],
+  ['intake-ppd-dx-es-dark-mobile', { tool: 'intake', tab: null }, MOBILE, 'dark', '', "intakeSetLang_('ppd', 'ES'); " + "(function(){ var g = document.querySelector('.intk-condition[data-qnum=\"41\"] .intk-cond-opt[data-set=\"Multiple sclerosis (MS)\"]'); if (g) intakeCondToggle_(g); var n = document.getElementById('intk-ppd-qnotes'); if (n) { n.value = 'Daughter says she has CHF and uses oxygen at night'; n.dispatchEvent(new Event('input', { bubbles: true })); } var r = document.querySelector('.intk-dx-suggest[data-dx-from=\"41\"]'); if (r) r.closest('.intk-row').scrollIntoView({ block: 'start' }); if (document.activeElement) document.activeElement.blur(); })()", { wait: 400 }],
+  ['intake-sent-es-light-mobile', { tool: 'intake', tab: 'intakeSent' }, MOBILE, 'light', '', "intakeOpenModal_('PPD — Ana Ruiz', intakeRenderSentDetail_({ formType: 'PPD', submissionId: 'S-ES', language: 'ES', patientInfo: 'Ana Ruiz', timestamp: '2026-12-01 10:12', repName: 'Avery Blake', recipient: 'power@example.com', answers: { '1': 'Walker', '38': '210', '41': 'Multiple sclerosis (MS)', '43': 'Multiple sclerosis (MS)', notes: 'Prefiere llamadas en la tarde' }, feedback: [], recommendations: { complex: [], standard: [] }, factors: [] }))", { wait: 300 }],
   // 25post A1: a Sent PPD's detail — each recommendation with its reason.
   ['intake-sent-detail-light-wide', { tool: 'intake', tab: 'intakeSent' }, WIDE, 'light', '', "intakeOpenSent_(document.querySelector('[data-sent-idx]')); setTimeout(function () { var g = document.querySelector('.intk-sent-grp'); if (g) g.scrollIntoView({ block: 'start' }); }, 250)"],
   ['cn-teamnotes-light-wide', { tool: 'callNotes', tab: 'callNotesManage' }, WIDE, 'light', ''],
@@ -989,6 +1001,20 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     const w = el ? Math.round(el.getBoundingClientRect().width) : null;
     return w === null || w < want[sel] ? { sel, w, min: want[sel] } : null;
   }).filter(Boolean), opts.minWidth) : [];
+  // 26post R5 — (3b) A COLUMN LEFT TO ONE SIDE. A scenario may name boxes that
+  // must sit centred in their parent's content box (opts.centred: [selector]).
+  // A box more than 2px off its parent's centre — or not there at all — is
+  // reported. The handbook's reading column sat at the left of its area, ~480px
+  // short of the rail at 1920px, and every width check passed it.
+  const offCentre = opts && opts.centred ? await page.evaluate((sels) => sels.map((sel) => {
+    const el = document.querySelector(sel);
+    if (!el || !el.parentElement) return { sel, off: null };
+    const r = el.getBoundingClientRect(), p = el.parentElement, pr = p.getBoundingClientRect(), cs = getComputedStyle(p);
+    const left = pr.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+    const right = pr.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) - (p.offsetWidth - p.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth));
+    const off = Math.round((r.left + r.right) / 2 - (left + right) / 2);
+    return Math.abs(off) > 2 ? { sel, off } : null;
+  }).filter(Boolean), opts.centred) : [];
   // Cycle 26 — (4) TEXT TOO FAINT TO READ. Every text element's colour against
   // what is painted behind it, composited and measured here rather than asked of
   // axe (contrast.cjs says why). Measured after the scroll above, which moves
@@ -1001,6 +1027,7 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     verticalRunawayPx: shape.runaway,
     narrowText: shape.narrow,
     tooNarrow,
+    offCentre,
     mode,
     contrast: swept,
     errors: gate.keepErrors(errors, 8),   // F69: the broken-page lines are never the ones cut
@@ -1048,6 +1075,11 @@ const cramped = report.filter((r) => r.tooNarrow.length);
 if (cramped.length) {
   console.log('\nTOO NARROW (a box its scenario says must be usable is narrower than it needs):');
   cramped.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.tooNarrow.map((n) => n.sel + ' ' + (n.w === null ? 'not found' : n.w + 'px') + ' (needs ' + n.min + 'px)').join(' · ')));
+}
+const lopsided = report.filter((r) => (r.offCentre || []).length);
+if (lopsided.length) {
+  console.log('\nOFF CENTRE (a box its scenario says sits centred is off its parent\'s centre):');
+  lopsided.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.offCentre.map((n) => n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px')).join(' · ')));
 }
 const squeezed = report.filter((r) => r.narrowText.length);
 if (squeezed.length) {

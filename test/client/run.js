@@ -18283,8 +18283,8 @@ test('QA-10: Phase 2 wiring — agent boundary, headers, stats gate, waveform fa
   // column — and AGAIN for design handoff PR 5, which added DurationSec +
   // SkipReason and, because a live tab may now exist, a header SELF-HEAL;
   // the honest bookkeeping when a contract changes under a pin.)
-  assert.ok(/QA_RECORDINGS_HEADERS = \['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs'\]/.test(stripped),
-    'Agent, SharedMs, DurationSec, SkipReason, AgentId (F-16) and AudioRemovedMs (26post QA-R2) are the trailing recordings columns');
+  assert.ok(/QA_RECORDINGS_HEADERS = \['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs'\]/.test(stripped),
+    'Agent, SharedMs, DurationSec, SkipReason, AgentId (F-16), AudioRemovedMs (26post QA-R2) and DeletedMs (26post R6) are the trailing recordings columns');
   assert.ok(/AGENT: 10/.test(stripped) && /SHARED_MS: 11/.test(stripped) && /DURATION_SEC: 12/.test(stripped) && /SKIP_REASON: 13/.test(stripped) && /AGENT_ID: 14/.test(stripped), 'QAR positions match');
   const sync = nc(extractRawFunction('Code.js', 'qaSyncRecordings'));
   assert.ok(/String\(f\.getUrl\(\) \|\| ''\), '', 0, '', '',/.test(sync), 'sync rows carry the trailing empty Agent / SharedMs / DurationSec / SkipReason cells');
@@ -21418,7 +21418,7 @@ test('QA-21: audit periods, eligibility, exemption + duration + skip contracts',
   const q = nc(extractRawFunction('Code.js', 'getQaQueue'));
   assert.ok(/function getQaQueue\(period\)/.test(q));
   assert.ok(/const periodKey = qaPeriodValid_\(period\) \? String\(period\)\.trim\(\) : periodOptions\[0\]\.key;/.test(q), 'an unknown period lands on the current month');
-  assert.ok(/base\.coverage = qaCoverageRows_\(items, latest, agentOptions, periodKey, target, qaReadExemptions_\(\), qaPrevPeriod_\(periodKey\)\);/.test(q));
+  assert.ok(/base\.coverage = qaCoverageRows_\(all, latest, agentOptions, periodKey, target, qaReadExemptions_\(\), qaPrevPeriod_\(periodKey\)\);/.test(q), 'coverage reads EVERY row — a recording deleted from the queue keeps its review (26post R6)');
   assert.ok(/catch \(e\) \{ base\.coverage = \[\]; base\.coverageUnavailable = true; \}/.test(q), 'a failed join is NAMED, not an empty table');
   // 26post QA-R2: the item is built by ONE helper (the queue and Take next share it).
   assert.ok(/const it = qaQueueItem_\(rows\[i\], rosterIdsByName, fmt, nowMs\);/.test(q) &&
@@ -22407,7 +22407,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   const emptyFx = mock.slice(mock.indexOf('var EMPTY_FIXTURES = {'));
   assert.ok(/getQaLog: \{[\s\S]{0,600}?entries: \[\]/.test(emptyFx), 'the empty twin exists (C7) and is genuinely empty');
   // Tests.js + the count: the queue's `manual` key reached the recording fixture.
-  assert.ok(/manual: false, uploaded: false,\s+label: '', audioRemovedMs: 0 \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too) — and, since 26post QA-R1, uploaded');
+  assert.ok(/manual: false, uploaded: false,\s+label: '', audioRemovedMs: 0, deletedMs: 0 \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too) — and, since 26post QA-R1, uploaded');
 });
 
 
@@ -39758,6 +39758,114 @@ test('R3: the client — Team Notes lands on All (its first tab), a card names i
   assert.ok(/if \(!drRangeActive_\(\)\) return '';/.test(hid) && /if \(!h\.total\) return '';/.test(hid) && /— not deleted\. /.test(hid) && /drSetRange_\(\\'all\\'\)/.test(hid), 'said only when something is hidden, with the way back');
 });
 
+// 26post R4 — Intake: the language switch on the rail, the Sent view in
+// English, and a diagnosis written outside its category's question offered for
+// that question (never moved silently; the engine is unchanged).
+function r4DxCtx_() {
+  const src = extractScript('intake/script_intake.html');
+  const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('R4 slice ' + a); return src.slice(i, j); };
+  const ctx = buildSandbox([]);
+  loadFunction(ctx, 'script_core.html', 'esc');
+  vm.runInContext(cut('var INTAKE_DX_SOURCES', '/** PURE — fold text'), ctx, { filename: 'INTAKE_DX_TERMS' });
+  vm.runInContext(cut('var INTAKE_DX_TEXT', '/** PURE — one prompt'), ctx, { filename: 'INTAKE_DX_TEXT' });
+  ['intakeMultiParse_', 'intakeNeuroEntryIsDxClient_', 'intakeDxFold_', 'intakeDxMatch_', 'intakeDxEntries_', 'intakeDxSuggest_', 'intakeDxPromptHtml_']
+    .forEach((f) => loadFunction(ctx, 'intake/script_intake.html', f));
+  vm.runInContext('var CTRL = ' + extractClientObject('intake/script_intake.html', 'INTAKE_PPD_CONTROL') + ';', ctx);
+  vm.runInContext('var LISTS = ' + extractClientObject('intake/script_intake.html', 'INTAKE_CONDITION_LISTS') + ';', ctx);
+  return ctx;
+}
+
+test('R4: the starter term list — each category names its own picker question, every value is a value of that picker\'s list and every list value has an entry, a term belongs to one item, a short form is written in capitals', () => {
+  const c = r4DxCtx_();
+  const T = JSON.parse(JSON.stringify(c.INTAKE_DX_TERMS)), CTRL = c.CTRL, LISTS = c.LISTS;
+  assert.deepStrictEqual(T.map((x) => [x.cat, x.q]), [['neuro', '43'], ['cardiopulmonary', '42'], ['vascular', '29']], 'the three categories the form has a question for');
+  assert.deepStrictEqual(T.filter((x) => x.engine).map((x) => x.q), ['43'], 'only Q43 is read by the engine (intakeDeriveClinicalFactors_ reads 43)');
+  assert.ok(/neuroCondition: getAnswerText\('43'\)/.test(serverSource()), 'and the engine still reads Q43 — R4 left it alone');
+  const seen = {};
+  T.forEach((cat) => {
+    assert.strictEqual(CTRL[cat.q].kind, 'condition', 'Q' + cat.q + ' is a picker');
+    const list = LISTS[CTRL[cat.q].list];
+    assert.strictEqual(CTRL[cat.q].list, cat.cat, 'the category is that picker\'s own list');
+    cat.items.forEach((it) => assert.ok(list.indexOf(it.v) >= 0, '"' + it.v + '" is a value of the Q' + cat.q + ' picker, so adding it lights that chip'));
+    list.forEach((v) => assert.ok(cat.items.some((it) => it.v === v), 'Q' + cat.q + '\'s "' + v + '" has an entry, so a pick of it is filed there'));
+    cat.items.forEach((it) => {
+      assert.ok((it.terms || []).length > 0, it.v + ' has words to find it by');
+      (it.terms || []).forEach((t) => { const f = c.intakeDxFold_(t); assert.ok(!seen[f], 'the term "' + t + '" belongs to one item'); seen[f] = it.v; });
+      (it.abbr || []).forEach((a) => { assert.ok(/^[A-Z]{2,5}$/.test(a), 'a short form is capitals: ' + a); assert.ok(!seen['#' + a], a + ' belongs to one item'); seen['#' + a] = it.v; });
+    });
+  });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.INTAKE_DX_SOURCES)), ['41', '42', '29', 'notes'], 'the answers read: Q41, Q42, Q29 and the notes — never Q43 itself');
+});
+
+test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the operator saw), by word, in capitals, in Spanish; a negated, unsure, already-filed or dismissed one is not; a pick the form already filed stays filed; one entry, one question (driven)', () => {
+  const c = r4DxCtx_();
+  const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));
+  const one = (a) => S(a).map((x) => x.from + '>' + x.to + ':' + x.v);
+  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }), [{ from: '41', entry: 'Multiple sclerosis (MS)', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }],
+    'THE CASE: MS in Q41 never reached the recommendation');
+  assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'Multiple sclerosis (MS)' }), [], 'already in Q43');
+  assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'MS' }), [], 'already in Q43 by another name');
+  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }, { '41|Multiple sclerosis (MS)': 1 }), [], '"Not this" is kept');
+  assert.deepStrictEqual(one({ notes: 'Pt has MS and uses a walker.' }), ['notes>43:Multiple sclerosis (MS)'], 'named in the notes');
+  assert.deepStrictEqual(one({ notes: 'Spoke with Ms. Lopez, the daughter. ms not confirmed' }), [], 'a title and a lower-case "ms" are not MS');
+  assert.deepStrictEqual(one({ notes: 'No MS. Not sure about ALS' }), [], 'a negated or unsure clause is not a diagnosis (the Q43 rule)');
+  assert.deepStrictEqual(one({ '42': 'esclerosis múltiple' }), ['42>43:Multiple sclerosis (MS)'], 'the Spanish name, accents ignored');
+  assert.deepStrictEqual(one({ '41': 'Parkinson’s disease, Cerebral palsy' }), ['41>43:Parkinson’s disease', '41>43:Cerebral palsy'], 'each pick, in order');
+  assert.deepStrictEqual(one({ '42': 'Parkinsons' }), ['42>43:Parkinson’s disease'], 'by word, apostrophe or not');
+  assert.deepStrictEqual(one({ '41': 'Severe COPD' }), ['41>42:COPD (chronic obstructive pulmonary disease)'], 'another category: heart or lung, offered for Q42');
+  assert.deepStrictEqual(one({ '41': 'Congestive heart failure (CHF)', '42': 'CHF' }), [], 'already in Q42');
+  assert.deepStrictEqual(one({ '41': 'Rheumatoid arthritis, Spinal stenosis, Morbid obesity' }), [], 'nothing the list names is offered');
+  assert.deepStrictEqual(one({ '29': 'Diabetic peripheral neuropathy' }), [], 'a value of Q29\'s own list stays Q29\'s — never re-filed as neurological');
+  assert.deepStrictEqual(one({ '42': 'diabetic peripheral neuropathy' }), ['42>29:Diabetic peripheral neuropathy'], 'the LONGEST match wins: one entry, one question');
+  // The rule, not the list: give a neurological item the very words of Q29's value
+  // (a future edit could) — a pick of that value is still Q29's, never re-filed.
+  vm.runInContext("INTAKE_DX_TERMS[0].items.filter(function (i) { return i.v === 'Peripheral neuropathy'; })[0].terms.push('diabetic peripheral neuropathy');", c);
+  assert.deepStrictEqual(one({ '29': 'Diabetic peripheral neuropathy' }), [], 'a value of a picker\'s own list stays filed there, whatever the terms say');
+  assert.deepStrictEqual(one({ '42': 'Diabetic peripheral neuropathy' }), ['42>29:Diabetic peripheral neuropathy'], 'and a pick of it elsewhere is offered for its own question');
+  assert.deepStrictEqual(one({ '42': 'peripheral neuropathy' }), ['42>43:Peripheral neuropathy']);
+  assert.deepStrictEqual(one({ '29': 'Atrial fibrillation' }), ['29>42:Atrial fibrillation'], 'a custom entry in Q29');
+  assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', notes: 'has MS' }), ['41>43:Multiple sclerosis (MS)'], 'one prompt per diagnosis, under the first answer naming it');
+  assert.deepStrictEqual(one({ '43': 'COPD' }), [], 'Q43 is not a source — R4 offers, it never files out of the engine\'s question');
+  assert.deepStrictEqual(one({}), [], 'an empty form');
+  // The prompt: escaped, says the question, carries what it acts on.
+  const h = c.intakeDxPromptHtml_({ from: 'notes', entry: '<img src=x onerror=alert(1)> MS', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }, 'EN');
+  assert.ok(h.indexOf('<img') < 0 && h.indexOf('&lt;img') >= 0, 'the typed text is escaped');
+  assert.ok(/class="intk-dx-prompt is-engine"/.test(h) && /counts neurological diagnoses from Q43 only/.test(h), 'the engine one says why it matters');
+  assert.ok(/data-dx-from="notes" data-dx-to="43" data-dx-v="Multiple sclerosis \(MS\)"/.test(h) && />Add to Q43: Multiple sclerosis \(MS\)</.test(h) && />Not this</.test(h), 'Add to Q43 and Not this');
+  assert.ok(/class="intk-btn intk-dx-add"[^>]*onclick="intakeDxAccept_\(this\)"/.test(h) && /class="intk-btn intk-dx-no"[^>]*onclick="intakeDxDismiss_\(this\)"/.test(h), 'each button calls what it says (the DOM drive calls these by name)');
+  const es = c.intakeDxPromptHtml_({ from: '41', entry: 'Severe COPD', cat: 'cardiopulmonary', to: '42', v: 'COPD (chronic obstructive pulmonary disease)', engine: false }, 'ES');
+  assert.ok(/en Q41 parece una condición cardíaca o pulmonar/.test(es) && /Añadir a la pregunta 42/.test(es) && />No es eso</.test(es) && !/is-engine/.test(es), 'in Spanish on a Spanish form; only Q43 is marked');
+  const long = c.intakeDxPromptHtml_({ from: 'notes', entry: 'x'.repeat(80), cat: 'neuro', to: '43', v: 'Ataxia', engine: true }, 'EN');
+  assert.ok(/x{57}…/.test(long) && !/x{58}/.test(long), 'a long clause is cut for the line');
+});
+
+test('R4: the client — the language switch is on the rail of all three forms and gone from the top bar, a flip keeps the place and the focus; the Sent view is drawn in English and says when the form was filled in Spanish; the prompts are drawn on every change and after the restores, Preview asks before a neurological one goes uncounted, and a new patient forgets "Not this"', () => {
+  const src = stripJsComments_(extractScript('intake/script_intake.html'));
+  const bar = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeAppBar_'));
+  assert.ok(!/intakeLangToggleHtml_/.test(bar), 'not in the top bar');
+  assert.ok(/<aside class="intk-rail"><div class="intk-rail-sticky">' \+\s*intakeLangToggleHtml_\('ppd'\) \+/.test(src), 'the PPD rail');
+  assert.ok(/<aside class="intk-rail"><div class="intk-rail-sticky">' \+\s*intakeLangToggleHtml_\(form\) \+/.test(src), 'the PMD and PAP rail');
+  const set = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeSetLang_'));
+  assert.ok(set.indexOf('intakeScrollAnchor_(form)') < set.indexOf('intakeReenterForm_(form)') &&
+    set.indexOf('intakeRestoreAnswers_(form, snapshot)') < set.indexOf('intakeScrollRestore_(form, place)'), 'the place is taken before the redraw and given back after it');
+  assert.ok(set.indexOf('intakeScrollAnchor_(form)') < set.indexOf('INTAKE_STATE[form].lang = lang;'), 'and before the language changes');
+  assert.ok(/\.intk-rail \.intk-lang \[data-lang="' \+ lang \+ '"\]/.test(set) && /preventScroll: true/.test(set), 'the focus goes back to the switch, without a jump');
+  const det = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeRenderSentDetail_'));
+  assert.ok(/var lang = 'EN';/.test(det) && !/d\.language === 'ES'\) \? 'ES'/.test(det), 'drawn in English whatever the form was filled in');
+  assert.ok(/\(d\.language === 'ES'\)\s*\? '<div class="intk-sent-lang">Filled in Spanish — shown in English, as the email was sent\.<\/div>'/.test(det), 'and says so when it was Spanish');
+  const after = stripJsComments_(extractFunction('intake/script_intake.html', 'intakePpdAfterChange_'));
+  assert.ok(/intakeDxPaint_\(\);/.test(after), 'drawn on every change');
+  const enter = stripJsComments_(extractFunction('intake/script_intake.html', 'enterIntakePpdView'));
+  assert.ok(enter.indexOf("intakeConsumeAmendPrefill_('ppd');") < enter.lastIndexOf('intakeDxPaint_();'), 'and after the draft restore and the amendment');
+  assert.ok(/intakeDxPaint_\(\);/.test(stripJsComments_(extractFunction('intake/script_intake.html', 'intakeRestoreAnswers_'))), 'and after a language flip');
+  const prev = stripJsComments_(extractFunction('intake/script_intake.html', 'intakePpdPreview_'));
+  assert.ok(/intakeWarnRecommended_\('ppd'\)\.then\(function \(ok\) \{\s*if \(!ok\) return;\s*intakeDxPreviewCheck_\(\)\.then\(function \(go\) \{ if \(go\) intakePpdPreviewGo_\(payload\); \}\);/.test(prev), 'Preview asks after the recommended-fields check');
+  assert.ok(/st\.dxDismissed = \{\};/.test(stripJsComments_(extractFunction('intake/script_intake.html', 'intakeResetFormSubject_'))), 'a "Not this" goes with the patient (g173)');
+  const row = stripJsComments_(extractFunction('intake/script_intake.html', 'intakePpdRowHtml_'));
+  assert.ok(/INTAKE_DX_SOURCES\.indexOf\(qNum\) >= 0 \? '<div class="intk-dx-suggest" data-dx-from="' \+ esc\(qNum\) \+ '" aria-live="polite" hidden><\/div>'/.test(row), 'a host under each source answer');
+  assert.ok(/<div class="intk-dx-suggest" data-dx-from="notes" aria-live="polite" hidden><\/div>/.test(src), 'and under the notes');
+});
+
 test('E3 (cycle 25): manual/feedback_report.py — the worklist\'s self-test passes, CI runs it, and the README names it (a missing python3 is a failure, not a skip — F66)', () => {
   const r = require('child_process').spawnSync('python3', [path.join(E3_ROOT, 'manual', 'feedback_report.py'), '--check'], { encoding: 'utf8' });
   assert.ok(!r.error, 'python3 must be available: ' + (r.error && r.error.message));
@@ -52794,7 +52902,9 @@ const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWan
   'qaFindRecordingRow_', 'qaStatus_', 'qaPurgeMs_', 'qaPhoneFmt_', 'qaRecordingLabel_', 'qaNameList_', 'qaActiveByDay_', 'qaSuggestAgent_', 'qaAttributionGroups_',
   'qaNextPick_', 'qaNextNothing_', 'qaAudioKeepDays_', 'qaAudioCleanupPlan_', 'qaAudioForget_', 'qaAudioRemovedNote_', 'qaQueueItem_', 'qaIsManualId_',
   'qaSelfReviewRefusal_', 'qaIsOwnRecording_', 'qaAgentChangeUnshares_', 'qaSetRecordingsAgent', 'qaTakeNext', 'removeExpiredQaAudio', 'qaAgentEmpId_', 'qaMsToYmd_',
-  'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_'];
+  'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_',
+  // 26post R6
+  'qaDeleteRecording'];
 /** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
  *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
  *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
@@ -52826,7 +52936,7 @@ function qa1Ctx_(o) {
     'QA_UPLOAD_NAME_MAX', 'QA_UPLOAD_ROSTER_CACHE_SEC', 'QA_RECORDINGS_HEADERS', 'QAR', 'QA_RECORDINGS_TEXT_IDX', 'QA_ROW_RUN_GAP',
     // 26post QA-R2
     'QA_UPLOAD_ABANDON_DAYS', 'QA_AUDIO_CLEAN_MAX_MSGS', 'QA_AUDIO_CLEAN_MAX_MS', 'QA_AUDIO_EXPIRED_REASON', 'QA_BULK_AGENT_MAX', 'QA_ATTRIB_CACHE_SEC',
-    'QA_ATTRIB_MAX_SPAN_DAYS', 'QA_STATUSES', 'QA_DURATION_MAX_SEC', 'CDR', '_SYSTEM_AUDIT_EMP_', 'QA_RECORDINGS_TAB'],
+    'QA_ATTRIB_MAX_SPAN_DAYS', 'QA_STATUSES', 'QA_DURATION_MAX_SEC', 'CDR', '_SYSTEM_AUDIT_EMP_', 'QA_RECORDINGS_TAB', 'QA_DELETED_REFUSAL'],
     // "now" is fixed a day after the sample call, so the name's time is a past one whatever day the suite runs.
     { Array, Date: class extends Date { static now() { return 1795700000000; } }, isFinite, encodeURIComponent });
   vm.runInContext('var QA_AUDIO_CHUNK_BYTES = 6, QA_AUDIO_MAX_BYTES = 40, EMP = { ID: 0, NAME: 1 }, QA_LIST_SCAN = 2000, QA_MANUAL_ID_PREFIX = "manual-";', ctx);
@@ -53241,12 +53351,12 @@ const QA2_NOW = 1795700000000, QA2_DAY = 86400000;
 const qa2Id_ = (n) => 'upl-' + ('00000000000000000000000000000000' + n).slice(-32);
 /** A phone-system file name for extension `ext` at `ms`, the caller's number ending in `tail`. */
 const qa2Name_ = (ext, ms, tail) => 'ipbx.x.callrecording.users.' + ext + '.' + ms + '-1793168132600-+1555010' + (tail || '0123') + '-x' + ext + 'u1_E-9';
-/** One QaRecordings row (16 wide). */
+/** One QaRecordings row (17 wide — DeletedMs since 26post R6). */
 const qa2Rec_ = (fid, o) => {
   o = o || {};
   return [fid, o.name === undefined ? qa2Name_('359', QA2_NOW - QA2_DAY) : o.name, 16, 'audio/mpeg', o.createdMs === undefined ? QA2_NOW - QA2_DAY : o.createdMs,
     o.addedMs === undefined ? QA2_NOW - QA2_DAY : o.addedMs, o.status || 'new', o.assignee || '', o.statusMs || 0, '', o.agent || '', o.sharedMs || 0,
-    o.durationSec || 0, o.skipReason || '', o.agentId || '', o.audioRemovedMs || 0];
+    o.durationSec || 0, o.skipReason || '', o.agentId || '', o.audioRemovedMs || 0, o.deletedMs || 0];
 };
 /** One stored piece of `fid` in the sandbox: its row, and its message in the mailbox. */
 const qa2Piece_ = (c, fid, i, of, addedMs, msg) => {
@@ -53754,7 +53864,7 @@ test('QA-R2: the clean-up is registered everywhere a job must be — its dispatc
   assert.ok(/cadence: 'daily', staleHours: 30,\s+enabled: function \(\) \{ return qaStoreConfigured_\(\); \}/.test(row), 'watched whenever the QA store is set up — a night with nothing to remove still writes its row');
   const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
   assert.ok(/QaAudioCleanup:\s+\{ label: 'QA stored-audio clean-up',/.test(cn), 'Automation Health names it');
-  assert.ok(/'AgentId', 'AudioRemovedMs'\];/.test(code) && /AGENT_ID: 14, AUDIO_REMOVED_MS: 15 \}/.test(code), 'the trailing column a tab made earlier gains by the header self-heal');
+  assert.ok(/'AgentId', 'AudioRemovedMs', 'DeletedMs'\];/.test(code) && /AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16 \}/.test(code), 'the trailing column a tab made earlier gains by the header self-heal');
   assert.ok(/const rec = getOrCreateQaRecordingsSheet_\(\);/.test(extractRawFunction('Code.js', 'qaAudioForget_')), 'the stamp is written through the self-healing getter, so the column has its header');
 });
 
@@ -53777,6 +53887,134 @@ test('QA-R2: the page says how long audio is kept from the numbers the server sh
   const added = ['qaWhoPanelHtml_', 'qaWhoApply_', 'qaWhoPick_', 'qaWhoGroup_', 'qaTakeNext_', 'qaUploadLength_', 'qaPickRowHtml_', 'qaPickAgent_', 'qaAudioGoneText_', 'qaKeepText_']
     .map((f) => extractFunction('qa/script_qa.html', f)).join('\n');
   assert.ok(!/=>|\basync\b|\bawait\b|\?\.|\?\?|`/.test(stripJsComments_(added)), 'no arrow function, async, optional chaining or template string in what part 2 added to the page');
+});
+
+console.log('\n26post R6 — a manager deletes a recording from the QA queue');
+
+test('R6 (driven): a manager deletes a dropped-in recording — the row is stamped and KEPT, its pieces leave the mailbox outside the lock and the sheet under it, its review untouched; the audit row is id and outcome only', () => {
+  const c = qa1Ctx_();
+  const fid = qa2Id_(1), other = qa2Id_(2);
+  c.rec._rows.push(qa2Rec_(fid, { status: 'done', statusMs: QA2_NOW - QA2_DAY, agent: 'Jane Doe', agentId: 'E-1', assignee: 'r@x.test', sharedMs: 7 }), qa2Rec_(other));
+  const mine = [qa2Piece_(c, fid, 0, 2, QA2_NOW - 3 * QA2_DAY), qa2Piece_(c, fid, 1, 2, QA2_NOW - 3 * QA2_DAY)], keep = qa2Piece_(c, other, 0, 1, QA2_NOW - QA2_DAY);
+  const r = hJ(c.qaDeleteRecording(fid));
+  assert.deepStrictEqual(r, { success: true, audio: 'removed' });
+  const row = c.rec._rows[1];
+  assert.deepStrictEqual([row[16] === QA2_NOW, row[15] === QA2_NOW, row[6], row[10], row[7], row[11], c.rec._rows.length], [true, true, 'done', 'Jane Doe', 'r@x.test', 7, 3],
+    'stamped DeletedMs and AudioRemovedMs; status, agent, reviewer and the share are left as they were — the review is kept; no row is removed');
+  assert.deepStrictEqual([Object.keys(c.mailbox), c.parts._rows.slice(1).map((x) => x[3])], [[keep], [keep]], 'its pieces are gone from the mailbox and QaUploadParts; another recording\'s are not touched');
+  assert.ok(mine.every((m) => c.log.indexOf('mail-delete:' + m) >= 0));
+  c.log.forEach((l, i) => { if (/^(write|delete):/.test(l)) assert.ok(c.log.lastIndexOf('lock', i) > c.log.lastIndexOf('unlock', i), l + ' is under the lock'); });
+  c.log.forEach((l, i) => { if (/^mail-delete/.test(l)) assert.ok(c.log.lastIndexOf('lock', i) <= c.log.lastIndexOf('unlock', i), l + ' is outside it (g17)'); });
+  assert.deepStrictEqual(c.log.filter((l) => /^audit:/.test(l)), ['audit:QaRecordingDelete:fileId=' + fid + '; audio=removed'], 'ids and the outcome only — never the file\'s own name (it carries the caller\'s number)');
+  // Pressed again (a second tab): no second stamp, said in the audit row.
+  c.log.length = 0;
+  assert.deepStrictEqual(hJ(c.qaDeleteRecording(fid)), { success: true, audio: 'none' });
+  assert.deepStrictEqual([c.log.filter((l) => /^write:/.test(l)), c.log.filter((l) => /^audit:/.test(l))], [[], ['audit:QaRecordingDelete:fileId=' + fid + '; audio=none; again=true']]);
+  // Every write to it is refused from now on.
+  assert.strictEqual(hJ(c.qaSetRecordingsAgent([fid], 'Bob Smith')).missing, 1, 'a group agent-set counts it with the recordings it could not find');
+  assert.strictEqual(c.rec._rows[1][10], 'Jane Doe');
+  assert.strictEqual(hJ(c.qaAudioChunkFor_(fid, 0)).error, 'This recording was deleted from the QA queue on D2026-11-26, and its audio with it. The review itself is kept.', 'its player says why, not "not found"');
+});
+
+test('R6 (driven): a piece the mailbox will not give up leaves its rows for the nightly clean-up, which removes a DELETED recording\'s audio at once whatever the windows; in another account\'s mailbox nothing is touched; a Drive file is never this job\'s', () => {
+  const c = qa1Ctx_({ deleteFails: ['stuck'] });
+  const fid = qa2Id_(3);
+  c.rec._rows.push(qa2Rec_(fid, { status: 'in_review', assignee: 'r@x.test' }));
+  qa2Piece_(c, fid, 0, 2, QA2_NOW - QA2_DAY); qa2Piece_(c, fid, 1, 2, QA2_NOW - QA2_DAY, 'stuck');
+  assert.deepStrictEqual(hJ(c.qaDeleteRecording(fid)), { success: true, audio: 'pending' });
+  assert.deepStrictEqual([c.rec._rows[1][16] === QA2_NOW, c.rec._rows[1][15], c.parts._rows.length - 1], [true, 0, 2], 'deleted from the queue at once; the piece rows stay so the retry can find them');
+  // The night: windows of 0 keep a QUEUED recording's audio — never a deleted one's.
+  const plan = hJ(c.qaAudioCleanupPlan_(c.rec._rows.slice(1), c.parts._rows.slice(1), QA2_NOW, { reviewed: 0, unreviewed: 0 }, 2));
+  assert.deepStrictEqual(plan.expire, [{ fileId: fid, reviewed: false, deleted: true }]);
+  const night = qa1Ctx_({ props: { QA_AUDIO_KEEP_REVIEWED_DAYS: '0', QA_AUDIO_KEEP_UNREVIEWED_DAYS: '0' } });
+  night.rec._rows.push(c.rec._rows[1].slice());
+  qa2Piece_(night, fid, 1, 2, QA2_NOW - QA2_DAY, 'stuck');
+  night.removeExpiredQaAudio();
+  const row = night.rec._rows[1];
+  assert.deepStrictEqual([Object.keys(night.mailbox), night.parts._rows.length, row[6], row[13], row[15] === QA2_NOW], [[], 1, 'in_review', '', true],
+    'the retry removes it and forgets the rows; a deleted recording is NOT turned into "skipped — audio expired" (only an unreviewed one is)');
+  // Another account's mailbox: left whole, and said.
+  const away = qa1Ctx_({ runAs: 'someone@x.test' });
+  const fa = qa2Id_(4);
+  away.rec._rows.push(qa2Rec_(fa));
+  const pa = qa2Piece_(away, fa, 0, 1, QA2_NOW - QA2_DAY);
+  away.parts._rows[1][10] = 'owner@x.test';
+  assert.deepStrictEqual(hJ(away.qaDeleteRecording(fa)), { success: true, audio: 'elsewhere' });
+  assert.deepStrictEqual([Object.keys(away.mailbox), away.log.some((l) => /^mail-delete/.test(l)), away.rec._rows[1][16] === QA2_NOW], [[pa], false, true], '"not found" here would read as removed — so nothing is asked of this mailbox');
+  // A Drive file and a recording-less audit: the row only.
+  const drive = qa1Ctx_();
+  drive.rec._rows.push(qa2Rec_('1DriveFileIdAbcdefgh'), qa2Rec_('manual-abc'));
+  assert.deepStrictEqual([hJ(drive.qaDeleteRecording('1DriveFileIdAbcdefgh')).audio, hJ(drive.qaDeleteRecording('manual-abc')).audio], ['none', 'none']);
+  assert.ok(!drive.log.some((l) => /^mail-|read:QaUploadParts/.test(l)), 'the folder is the operator\'s: no Drive or mailbox call');
+});
+
+test('R6 (driven): only a MANAGER deletes — a QA member who is not one is refused before any read or lock; an unknown id is "not found"; with no QA store nothing is read', () => {
+  const qaMember = qa1Ctx_({ manager: false });
+  qaMember.rec._rows.push(qa2Rec_(qa2Id_(5)));
+  assert.deepStrictEqual([hJ(qaMember.qaDeleteRecording(qa2Id_(5))).error, qaMember.log], ['Manager access required.', []], 'a QA member reviews; a manager removes');
+  const c = qa1Ctx_();
+  assert.strictEqual(hJ(c.qaDeleteRecording(qa2Id_(6))).error, 'Recording not found.');
+  assert.strictEqual(hJ(c.qaDeleteRecording('  ')).error, 'Recording not found.');
+  assert.ok(!c.log.some((l) => /^write:|^audit:/.test(l)));
+  const none = qa1Ctx_({ noStore: true });
+  assert.deepStrictEqual([hJ(none.qaDeleteRecording(qa2Id_(5))).success, none.log], [false, []]);
+});
+
+test('R6 (driven): a deleted recording is never handed out — Take next passes it over in its list and again under the lock; the queue item carries deletedMs', () => {
+  const me = { id: 'E-9', name: 'Mgr Person', isAdmin: false };
+  const c = qa1Ctx_();
+  const row = (id, o) => Object.assign({ fileId: id, status: 'new', assignee: '', agent: 'Jane Doe', agentId: 'E-1', createdMs: 100, manual: false, audioRemoved: false, deleted: false, rowIdx: 2 }, o || {});
+  assert.deepStrictEqual(hJ(c.qaNextPick_([row('gone', { deleted: true, createdMs: 1 }), row('ok')], me, 'mgr@x.test')).order.map((x) => x.fileId), ['ok']);
+  assert.strictEqual(hJ(c.qaNextPick_([row('mine', { deleted: true, assignee: 'mgr@x.test' })], me, 'mgr@x.test')).mine, null, 'nor one already theirs');
+  // Deleted between the read and the lock.
+  const race = qa1Ctx_({ onLock: (cx) => { cx.rec._rows[1][16] = QA2_NOW; } });
+  race.rec._rows.push(qa2Rec_('early', { agent: 'Jane Doe', agentId: 'E-1', createdMs: 100 }), qa2Rec_('late', { agent: 'Jane Doe', agentId: 'E-1', createdMs: 300 }));
+  assert.deepStrictEqual([hJ(race.qaTakeNext()).fileId, race.rec._rows[1][7], race.rec._rows[2][7]], ['late', '', 'mgr@x.test']);
+  const it = hJ(c.qaQueueItem_(qa2Rec_('x', { deletedMs: 42 }), {}, (ms) => 'T', QA2_NOW));
+  assert.strictEqual(it.deletedMs, 42);
+});
+
+test('R6: every reader and writer knows the stamp — the list, the count and the attribution leave it out while coverage keeps its review; the single-row writes refuse it; the sample passes it over after counting its review; a file dropped again is new', () => {
+  const q = extractRawFunction('Code.js', 'getQaQueue');
+  assert.ok(/const items = all\.filter\(function \(it\) \{ return !\(it\.deletedMs > 0\); \}\);/.test(q), 'the list is every row a manager has not deleted');
+  assert.ok(q.indexOf('const items = all.filter') < q.indexOf('base.attribution = qaAttributionFor_(items'), 'attribution reads the list');
+  assert.ok(/base\.coverage = qaCoverageRows_\(all, /.test(q) && /base\.recordings = items\.slice\(0, QA_LIST_CAP\);/.test(q) && /base\.total = items\.length;/.test(q), 'coverage reads every row; the page gets the list and its count');
+  ['qaSetRecordingStatus', 'qaAssignRecording', 'qaSetRecordingAgent', 'qaSetRecordingShared'].forEach((f) => {
+    const src = extractRawFunction('Code.js', f);
+    const at = src.indexOf("if (Number(found.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_REFUSAL };");
+    assert.ok(at > src.indexOf("if (!found) return") && at < src.indexOf('.setValue('), f + ' refuses a deleted recording before it writes');
+  });
+  const smp = extractRawFunction('Code.js', 'qaSampleRecordings');
+  const cnt = smp.indexOf('reviewedByAgent[agent] = (reviewedByAgent[agent] || 0) + 1;'), skip = smp.indexOf('if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;');
+  assert.ok(cnt > 0 && skip > cnt && skip < smp.indexOf("!== 'new') continue;"), 'a deleted recording\'s finished review still counts toward its agent\'s target; it is never picked');
+  const beg = extractRawFunction('Code.js', 'qaUploadBegin');
+  assert.ok(/rec\.getRange\(2, 1, last - 1, QA_RECORDINGS_HEADERS\.length\)/.test(beg) && beg.indexOf('if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;') > beg.indexOf('indexed[id] = true;'),
+    'the duplicate check reads the stamp and passes a deleted row over — but its id stays "indexed", so its leftover pieces are never resumed into a new upload');
+  const code = serverSource();
+  assert.ok(/const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue\.';/.test(code));
+  const del = extractRawFunction('Code.js', 'qaDeleteRecording');
+  assert.ok(del.indexOf("error: 'Manager access required.'") < del.indexOf('LockService'), 'the caller is checked before the lock (g17/F58)');
+  assert.ok(del.indexOf('qaFindRecordingRow_(rec, fid)') > del.indexOf('lock.waitLock'), 'the row is found again by its key under the lock (g164)');
+  assert.ok(/qaAudioForget_\(partSheet, fid, 'deleted', Date\.now\(\)\)/.test(del) && /kind: e\.deleted \? 'deleted'/.test(extractRawFunction('Code.js', 'removeExpiredQaAudio')), 'one forget path for the press and the retry');
+});
+
+test('R6: the page — a Delete button for managers only, a confirm that says what goes and what stays by where the recording came from, a toast from the server\'s account of the audio, the row gone only on success; ES2015', () => {
+  const page = fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8');
+  const head = extractFunction('qa/script_qa.html', 'qaRenderDetailHead_');
+  assert.ok(/if \(d\.isManager\) \{\s+statusBtns \+= '<button type="button" class="qa-btn danger" id="qa-delete-btn" onclick="qaDelete_\(\)">/.test(head));
+  const c = vm.createContext({ String });
+  vm.runInContext(['qaDeleteMessage_', 'qaDeleteToast_'].map((f) => extractFunction('qa/script_qa.html', f)).join('\n'), c);
+  assert.ok(/stored audio is removed now/.test(c.qaDeleteMessage_({ uploaded: true })) && /review of it .* is kept/.test(c.qaDeleteMessage_({ uploaded: true })));
+  assert.ok(/not added again by the folder sync\. The file in the Drive folder is not touched/.test(c.qaDeleteMessage_({})));
+  assert.ok(!/audio|Drive/.test(c.qaDeleteMessage_({ manual: true })), 'a recording-less audit has no audio and no file to speak of');
+  assert.deepStrictEqual([c.qaDeleteToast_({ audio: 'removed' }).tone, c.qaDeleteToast_({ audio: 'none' }).tone, c.qaDeleteToast_({ audio: 'pending' }).tone, c.qaDeleteToast_({ audio: 'elsewhere' }).tone],
+    ['toast-success', 'toast-success', 'toast-warn', 'toast-warn'], 'audio left behind is said, never a plain "deleted"');
+  const fn = extractFunction('qa/script_qa.html', 'qaDelete_');
+  assert.ok(/uiConfirm\(\{[\s\S]*tone: 'danger'/.test(fn) && fn.indexOf('if (!ok) return;') < fn.indexOf('google.script.run'), 'asks first');
+  assert.ok(fn.indexOf('q.recordings = q.recordings.filter') > fn.indexOf('withSuccessHandler') && fn.indexOf('q.recordings = q.recordings.filter') > fn.indexOf("if (!res || !res.success)"), 'the row leaves the page only on the server\'s success');
+  assert.ok(!/=>|\basync\b|\bawait\b|\?\.|\?\?|`/.test(stripJsComments_(fn + extractFunction('qa/script_qa.html', 'qaDeleteMessage_') + extractFunction('qa/script_qa.html', 'qaDeleteToast_'))));
+  assert.ok(/qaDeleteRecording: \{ success: true, audio: 'removed' \}/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the matrix has a fixture for it (g150)');
+  assert.ok(page.indexOf('qaDeleteRecording(r.fileId)') > 0);
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -54462,6 +54700,66 @@ test('R2b: the summary email says how a request is answered — Reply all on its
   assert.deepStrictEqual([nn({ notified: 1, onThread: 1 }), nn({ notified: 1, onThread: 0 }), nn({ notified: 0 })], [' — a note on its email thread', ' — emailed', ' — the email could not be sent']);
   assert.deepStrictEqual([bt({ assigned: [1, 2], notified: 2, onThread: 2 }, 'luis@x'), bt({ assigned: [1, 2, 3], notified: 2, onThread: 1 }, 'luis@x')],
     ['Assigned 2 to luis — a note on each request’s email thread', 'Assigned 3 to luis — a note on 1 of their email threads, one email for the rest']);
+});
+
+test('26post R5: the handbook\'s reading column is CENTRED in its area — the masthead and the parts take auto side margins, the sticky band\'s rows line their contents up with the column, the values are the shared reader\'s 900px column, and Team Tools\' Reference is unchanged', () => {
+  const css = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/styles_handbook.html'), 'utf8');
+  const shared = fs.readFileSync(path.join(HB_ROOT, 'web-app/shared/script_manual_render.html'), 'utf8');
+  // The column's width is the shared reader's; the handbook's half-width is DERIVED from it, never a second copy that drifts.
+  const col = +(/\.kb-man-part \{ max-width: (\d+)px; \}/.exec(shared) || [])[1];
+  assert.ok(col > 0 && new RegExp('\\.kb-man-mast \\{[^}]*max-width: ' + col + 'px;').test(shared), 'the masthead and the parts share one column width');
+  const half = col / 2;
+  assert.ok(/\.kb-main > \.kb-man-mast, \.kb-main > \.kb-man-part \{ margin-left: auto; margin-right: auto; width: 100%; \}/.test(css), 'the column takes auto side margins and keeps its width in the flex column');
+  // Every row of the band starts where the column starts: max(its own padding, half the band less half the column).
+  [['> \\.kb-man-top > \\.kb-man-bar', 22, 14], ['> \\.kb-man-top > \\.kb-man-back', 22, 22], ['> \\.kb-man-top \\.kb-man-resume', 22, 14]].forEach(([sel, l, r]) => {
+    const re = new RegExp('\\.kb-main ' + sel + ' \\{ padding-left: max\\(' + l + 'px, calc\\(50% - ' + half + 'px\\)\\); padding-right: max\\(' + r + 'px, calc\\(50% - ' + half + 'px\\)\\); \\}');
+    assert.ok(re.test(css), sel);
+  });
+  // …and the floors are the shared rows' own paddings, so a narrow reading area is exactly as before.
+  assert.ok(/\.kb-man-bar \{ display: flex; align-items: center; gap: 9px; padding: 9px 14px 9px 22px;/.test(shared) && /\.kb-man-back \{ padding: 6px 22px;/.test(shared) && /\.kb-man-resume \{[^}]*padding: 6px 14px 7px 22px;/.test(shared));
+  // Team Tools' Reference is not moved: the shared reader and Reference's own styles centre nothing.
+  const kb = fs.readFileSync(path.join(HB_ROOT, 'web-app/kb/script_kb.html'), 'utf8');
+  [shared, kb].forEach((src) => assert.ok(!/\.kb-man-(?:part|mast)[^{]*\{[^}]*margin-(?:left|right|inline): auto/.test(src), 'no centring outside the handbook app'));
+  // The matrix MEASURES it at a desktop width, and CI's gate shoots one of them.
+  const shoot = fs.readFileSync(path.join(HB_ROOT, 'test/visual/shoot.mjs'), 'utf8');
+  assert.ok(/const DESKTOP = \{ width: 1920, height: 1000 \};/.test(shoot));
+  const row = (n) => shoot.split('\n').filter((l) => l.indexOf("['" + n + "',") >= 0)[0] || '';
+  assert.ok(/DESKTOP, 'light', '\?s=3\.8\.1', '', HB_CENTRED\(\['#kb-main > \.kb-man-part', '#kb-main > \.kb-man-mast'\]\)/.test(row('handbook-section-light-desktop')), row('handbook-section-light-desktop'));
+  assert.ok(/DESKTOP, 'dark'[\s\S]*HB_CENTRED\(\[/.test(row('handbook-chapter-dark-desktop')));
+  const gate = require(path.join(HB_ROOT, 'test/visual/ci-gate.cjs'));
+  assert.ok(gate.CI_SCENARIOS.indexOf('handbook-section-light-desktop') >= 0, 'CI shoots the desktop width');
+});
+
+test('26post R5: the matrix\'s off-centre measure — a box more than 2px off its parent\'s content-box centre, or gone, is reported, and the CI gate fails on it', () => {
+  const shoot = fs.readFileSync(path.join(HB_ROOT, 'test/visual/shoot.mjs'), 'utf8');
+  assert.ok(/const offCentre = opts && opts\.centred \? /.test(shoot) && /if \(!el \|\| !el\.parentElement\) return \{ sel, off: null \};/.test(shoot) && /return Math\.abs\(off\) > 2 \? \{ sel, off \} : null;/.test(shoot), 'a box off centre — or gone — is reported');
+  assert.ok(/tooNarrow,\n    offCentre,/.test(shoot), 'the report carries it');
+  const gate = require(path.join(HB_ROOT, 'test/visual/ci-gate.cjs'));
+  const sub = ['handbook-section-light-desktop'];
+  const clean = (name) => ({ name, missing: [], overflowPx: 0, verticalRunawayPx: 0, narrowText: [], tooNarrow: [], offCentre: [], errors: [] });
+  assert.strictEqual(gate.ciVerdict([clean(sub[0])], sub, []).ok, true);
+  // The old layout's own measurement at 1920: the column 230px left of centre.
+  const old = gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: [{ sel: '#kb-main > .kb-man-part', off: -230 }] })], sub, []);
+  assert.deepStrictEqual([old.ok, old.failures], [false, [{ scenario: sub[0], kind: 'offCentre', detail: '#kb-main > .kb-man-part -230px off centre' }]]);
+  const right = gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: [{ sel: '#kb-main > .kb-man-mast', off: 12 }] })], sub, []);
+  assert.strictEqual(right.failures[0].detail, '#kb-main > .kb-man-mast +12px off centre');
+  const gone = gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: [{ sel: '#kb-main > .kb-man-part', off: null }] })], sub, []);
+  assert.deepStrictEqual([gone.ok, gone.failures[0].detail], [false, '#kb-main > .kb-man-part not found']);
+  assert.strictEqual(gate.ciVerdict([Object.assign(clean(sub[0]), { offCentre: undefined })], sub, []).ok, true, 'a report from before the field existed is not a finding');
+});
+test('26post R5: the handbook\'s chapter banner draws its meta line and index heading in --muted — --muted-2 is AA on the dark paper but read 4.49:1 on the tinted banner (found by the dark desktop scenario\'s axe step)', () => {
+  const css = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/styles_handbook.html'), 'utf8');
+  const screen = css.slice(css.indexOf('@media screen {'), css.indexOf('26post R5 (operator 2026-12-01)'));
+  assert.ok(/\.kb-main \.kb-man-mast \{[^}]*background: color-mix\(in oklab, var\(--man-c\) 6%, var\(--paper-card\)\)/.test(screen), 'the banner is a tint of the card, so a token judged on the paper is not judged on it');
+  assert.ok(/\.kb-main \.kb-man-mast \.kb-man-mast-meta, \.kb-main \.kb-man-mast \.kb-man-mast-ix-h \{ color: var\(--muted\); \}/.test(screen), 'the banner\'s small text takes --muted');
+  // The measured pair: #7b8496 (--muted-2, dark) on #171d27 fails; #a6adbc (--muted, dark) passes with room.
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const tokens = fs.readFileSync(path.join(HB_ROOT, 'web-app/styles_design_tokens.html'), 'utf8');
+  const dark = tokens.slice(tokens.indexOf('body[data-mode="dark"] {'));
+  const muted = (/--muted:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1], muted2 = (/--muted-2:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1];
+  assert.ok(ratio(muted2, '#171d27') < 4.5, 'the defect\'s pair is below AA');
+  assert.ok(ratio(muted, '#171d27') >= 4.5, '--muted on the dark banner is AA');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

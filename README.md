@@ -169,11 +169,20 @@ ONE project (`web-app/`); the second project is the handbook app
     Needs-you list and the daily brief.
   - **QA** — call-recording review for managers plus the QA reviewers listed in
     Admin → Config
-    (currently hidden from other reps by operator decision). The
-    operator drops recordings into one Drive folder; an idempotent
-    "Sync from Drive" indexes them into a dedicated QA spreadsheet
-    (no fallback store — recordings and comments may reference agents
-    and patients). Reviewers get chunked in-app playback with a
+    (currently hidden from other reps by operator decision). Recordings
+    reach a dedicated QA spreadsheet (no fallback store — recordings and
+    comments may reference agents and patients) two ways: an idempotent
+    "Sync from Drive" over one Drive folder, or — since Drive is closed to
+    Apps Script on this domain — a manager drops a ZIP or audio files on
+    the Recordings tab, the browser sends each in 3 MB pieces, and each
+    piece is a message in the deploying account's mailbox (26post QA-R1);
+    the agent and call time are read from the phone system's file name,
+    and an extension two people have held is chosen from (QA-R2). Take
+    next hands a reviewer one recording at a time; a dropped-in
+    recording's audio is removed nightly, 30 days after its review is done
+    or 90 when none is finished (Script Properties change the windows),
+    and a manager can delete a recording from the queue — its audio goes
+    at once, its review stays (26post R6). Reviewers get chunked in-app playback with a
     waveform and click-to-seek, timestamped comments rendered as
     seek markers, structured scorecards (criteria editable in Admin →
     Config), per-agent stats, and a reviewer-calibration table. The
@@ -190,7 +199,7 @@ ONE project (`web-app/`); the second project is the handbook app
     playback of the shared recording — dormant while the tool is
     hidden). An optional retention purge (default off) ages out review
     records only; the recordings index and Drive files are never
-    touched.
+    touched, and the audio clean-up never removes a review.
 
   Adding a new tool: append a new entry to `TOOLS` (with its tabs)
   in `script_core.html`, drop tab partials in

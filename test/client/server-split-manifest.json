@@ -5284,6 +5284,34 @@
    "removed": [],
    "changed": [],
    "moved": []
+  },
+  {
+   "date": "2026-12-03",
+   "why": "26post R6: qaDeleteRecording + QA_DELETED_REFUSAL — a manager deletes a recording from the QA queue",
+   "added": [
+    "QA_DELETED_REFUSAL",
+    "qaDeleteRecording"
+   ],
+   "removed": [],
+   "changed": [
+    "QAR",
+    "QA_RECORDINGS_HEADERS",
+    "getQaQueue",
+    "qaAssignRecording",
+    "qaAudioCleanupPlan_",
+    "qaAudioRemovedNote_",
+    "qaNextPick_",
+    "qaQueueItem_",
+    "qaSampleRecordings",
+    "qaSetRecordingAgent",
+    "qaSetRecordingShared",
+    "qaSetRecordingStatus",
+    "qaSetRecordingsAgent",
+    "qaTakeNext",
+    "qaUploadBegin",
+    "removeExpiredQaAudio"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7841,7 +7869,7 @@
   "QAR": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "e00ae2373efa9afd"
+   "sha": "4daf4feec60eb449"
   },
   "QAU": {
    "file": "00_config.js",
@@ -7948,6 +7976,11 @@
    "kind": "const",
    "sha": "9bbfa4f475673625"
   },
+  "QA_DELETED_REFUSAL": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "638afbca15a81691"
+  },
   "QA_DURATION_MAX_SEC": {
    "file": "00_config.js",
    "kind": "const",
@@ -8036,7 +8069,7 @@
   "QA_RECORDINGS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "1c141b812df5f65f"
+   "sha": "015988b5da161cd3"
   },
   "QA_RECORDINGS_TAB": {
    "file": "00_config.js",
@@ -12246,7 +12279,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "7d143bdcd697880c"
+   "sha": "c95937a311c48048"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -14701,7 +14734,7 @@
   "qaAssignRecording": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "701ab4701dfac7af"
+   "sha": "12e72f6ca057127e"
   },
   "qaAttributionFor_": {
    "file": "90_qa.js",
@@ -14721,7 +14754,7 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "46e780c3ef375aee"
+   "sha": "d015c0c0570dfb70"
   },
   "qaAudioForget_": {
    "file": "90_qa.js",
@@ -14736,7 +14769,7 @@
   "qaAudioRemovedNote_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "d19fa9b92faf868d"
+   "sha": "7ccef0323be21a37"
   },
   "qaAuditTarget_": {
    "file": "90_qa.js",
@@ -14792,6 +14825,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "88e5b5d53b18ec70"
+  },
+  "qaDeleteRecording": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "42c5a4860898fd47"
   },
   "qaExemptEligible_": {
    "file": "90_qa.js",
@@ -14911,7 +14949,7 @@
   "qaNextPick_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "7e873bac044dffec"
+   "sha": "6f4026423e7c4762"
   },
   "qaOptionIsNumeric_": {
    "file": "90_qa.js",
@@ -14966,7 +15004,7 @@
   "qaQueueItem_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "1392e9745fa7e67f"
+   "sha": "ddf3620c37dd03ec"
   },
   "qaRangeHeader_": {
    "file": "90_qa.js",
@@ -15046,7 +15084,7 @@
   "qaSampleRecordings": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f1db9cad180d11ef"
+   "sha": "422f25431cfc076f"
   },
   "qaSaveScorecard": {
    "file": "90_qa.js",
@@ -15071,7 +15109,7 @@
   "qaSetRecordingAgent": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "0decc8d9d15cebcb"
+   "sha": "f6a8e106dde8067f"
   },
   "qaSetRecordingDuration": {
    "file": "90_qa.js",
@@ -15081,17 +15119,17 @@
   "qaSetRecordingShared": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "edee439fecdb1136"
+   "sha": "d162655b848bc759"
   },
   "qaSetRecordingStatus": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "58a25e62abeaace3"
+   "sha": "08aa44caf610e9ed"
   },
   "qaSetRecordingsAgent": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "c8ef15493ac7cd1c"
+   "sha": "9736f2b634f5d304"
   },
   "qaStatsAggregate_": {
    "file": "90_qa.js",
@@ -15131,7 +15169,7 @@
   "qaTakeNext": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "481ffe4e6890df3e"
+   "sha": "8a816eae9b9e73a6"
   },
   "qaUploadAudioKind_": {
    "file": "90_qa.js",
@@ -15146,7 +15184,7 @@
   "qaUploadBegin": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "d887d6247dcc7ef3"
+   "sha": "313791aa2a6cc5a4"
   },
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
@@ -15376,7 +15414,7 @@
   "removeExpiredQaAudio": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "80aec1a9384ba5fa"
+   "sha": "8c6235ad6f976f9d"
   },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",

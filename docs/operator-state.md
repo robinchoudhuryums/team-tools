@@ -328,6 +328,14 @@ entry says which it is.
   recordings stay in the mailbox until the second part (QA-R2) adds the
   clean-up; remove one by hand only by deleting its messages AND its
   `QaUploadParts` rows, or it will show as unreadable.
+  **Since 26post R6 (2026-12-03) a manager deletes a recording** from its
+  detail (Delete…): the `QaRecordings` row gains a trailing **`DeletedMs`**
+  column (the header appears on its own) and the row is KEPT — do not remove
+  such a row by hand, or the Drive sync adds the recording back. A
+  dropped-in recording's mailbox messages are removed at the press; one the
+  mailbox would not give up is removed by the nightly clean-up. The review
+  (scores, comments, the Log, Stats, My Reviews) is kept. Audit action
+  `QaRecordingDelete` (id and outcome only). Nothing to set.
 
 <a id="operator-set-script-property-adp-ss-id"></a>
 - **Set Script Property `ADP_SS_ID`** to the real spreadsheet ID in

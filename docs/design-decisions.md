@@ -8107,6 +8107,129 @@ pick them up without re-deriving the context.
     cards still count every loaded request — they are the period's figures,
     not the list's.
 
+- <a id="p26-r4"></a>**26post R4: Intake — the language switch rides the rail, the Sent view is in English, and a diagnosis named in the wrong answer is OFFERED for its own question, never moved (operator 2026-12-01).**
+  Three requests from testing the forms. The third started, as the operator
+  asked, from a built starter list of terms for the operator to review.
+  - **The English / Spanish switch sits on the rail.** It had been in the top
+    bar, which scrolls away; a rep half-way down the PPD scrolled back to flip
+    it. It is the first thing on the sticky rail of the PPD and both account
+    forms. A flip re-draws the form, so it keeps three things the re-draw would
+    lose: the typed answers (as before), the question at the top of the window
+    — measured BEFORE the flip, because rows change height with the language,
+    and restored with `scrollBy` — and the focus, on the switch. On a phone
+    the rail sits above the form and does not stick, so there the switch is
+    at the top of the form (FO-26-45).
+  - **The Sent view is drawn in English whatever language the form was filled
+    in.** The email always was (g43); the Sent view drew a Spanish form's
+    labels in Spanish, so the rep's copy and the department's differed. A
+    Spanish form says so in one line above the answers. The stored `language`
+    still drives an amendment, which re-opens the form as it was filled. The
+    same holds for PMD and PAP, which had the same defect.
+  - **A diagnosis is offered, never moved.** The engine reads neurological
+    diagnoses from Q43 alone (INV-112, unchanged); MS picked in Q41 counted
+    for nothing. `INTAKE_DX_TERMS` lists, per category, the items of the
+    question that holds it — neuro (Q43), heart or lung (Q42), vascular (Q29)
+    — each with its plain names, Spanish names and short forms; every item is
+    a value of that question's own list, so Add can only pick a chip that
+    exists. Q41, Q42, Q29 and the notes are read; an exact list value is its
+    own item, otherwise the longest matching term wins (whole words, accents
+    and case folded; a short form matches only as written, so "MS" and not
+    "ms"). A match shows a prompt under the answer — "Add to Q43: Multiple
+    sclerosis (MS)" or "Not this" — and nothing changes until the rep
+    presses one. "Not this" is kept for the patient and forgotten with it
+    (g173). Only a neurological one changes the recommendation, so only it is
+    toned as a warning and only it makes Preview ask ("Preview as is" / "Go
+    back", which lands on the Add button); the others are offered quietly.
+    Rejected: moving the value on its own — a rep who wrote "family history
+    of MS" would have the patient treated as having it; a free-text match in
+    the ENGINE — it would change every recommendation the app has sent.
+    The list is a starter: the operator reviews it, and a term is added in
+    `INTAKE_DX_TERMS` alone.
+
+- <a id="p26-r5"></a>**26post R5: the handbook's reading column is centred in its area; the Reference drawer's missing images in the pop-out are NOT fixed — the cause found is a lead, not a reproduction (operator 2026-12-01).** The new dark desktop scenario also found a pre-existing contrast miss: `--muted-2` is AA on the dark paper, not on the chapter banner's tint (4.49:1), so the handbook's banner draws its meta line and index heading in `--muted` — a handbook-side dressing, like the banner itself (HBR2).
+  - **The empty band.** The shared reader's column is 900px (`.kb-man-mast`,
+    `.kb-man-part`), left-aligned in `#kb-main`. In Team Tools that is fine —
+    the view area is capped — but the handbook's reading area runs from the
+    252px rail to the 264px side column, so at a 1920px window the column
+    stopped ~480px short of the side column, and the band grew with the
+    window. The handbook centres the column (`margin: auto`, `width: 100%` in
+    the flex column) and pads the sticky band's rows — the bar, the reading
+    trail, "Back where you left off" — by `max(own padding, 50% − 450px)`, so
+    their contents start and end on the column's edges while the band's line
+    and background stay full width. The 450px is half the shared column and a
+    pin derives it from the shared rule. **Centred, not moved beside the side
+    column:** capping the area and pulling the side column in moves the blank
+    band to the right of the window instead of removing it; centring splits
+    it, and the prose keeps its 610px measure inside the column (a table
+    still fills 900px). **Scoped to the handbook app** (`styles_handbook.html`):
+    Team Tools' Reference is untouched, and a pin holds the shared reader and
+    Reference's styles to centring nothing. At or below a 944px area every
+    value is the old one, so the 1440px scenarios did not move.
+  - **The measurement.** A width check passed the old layout — nothing was
+    too narrow, it was in the wrong place. The matrix gained `offCentre`: a
+    scenario names boxes that must sit centred in their parent's content box
+    (`HB_CENTRED([...])`), and one more than 2px off — or gone — is reported
+    and fails CI's gate. Two scenarios at a new `DESKTOP` width (1920×1000);
+    `handbook-section-light-desktop` is in the CI subset. Without the fix it
+    reads −230px for both boxes.
+  - **The pop-out (not fixed).** The drawer draws images and slideshows in the
+    compact pop-out exactly as in the main window in the mock: the image
+    observers are page-wide, no compact rule hides them, and a drawn
+    ```gallery and a manual image measured the same at 480px as at 1440px.
+    The difference is OUTSIDE the code a window runs: the pop-out opens
+    `SERVER_WEB_APP_URL`, which is `WEB_APP_URL` or
+    `ScriptApp.getService().getUrl()` passed through `normalizeWebAppExecUrl_`
+    — and that rewrites a trailing `/dev` to `/exec`. A main window on the
+    `/dev` test URL (the newest push) therefore pops out onto the last
+    versioned deployment, which may predate slideshows (2026-10-19) and the
+    ManualImages tab (M4-FU3); a `WEB_APP_URL` naming another deployment does
+    the same. The deploy beacon cannot see it — each window compares against
+    its own deployment. Unconfirmed against the live deployment, so no
+    change was made: FO-26-48 asks which URL the operator works from.
+    **Answered 2026-12-03 — the lead is ruled out:** the operator opens Team
+    Tools from `/exec`, and `WEB_APP_URL` is that deployment's `/exec`
+    address under `/a/macros/<domain>/`. Two differences remain open in
+    FO-26-48: a pop-out left open runs the code it loaded until reloaded,
+    and `normalizeWebAppExecUrl_` drops the `/a/<domain>/` prefix, so the
+    pop-out opens the address Google serves to the browser's DEFAULT
+    account (unlikely alone — the drawer's text and images share one
+    server gate). Still nothing changed: the operator's report of what the
+    drawer shows where an image belongs decides between them.
+- <a id="p26-r6"></a>**26post R6: a manager deletes a recording from the QA queue — the row is kept and stamped `DeletedMs`, a dropped-in recording's audio is removed at once, and any review is kept (operator agreed 2026-12-01).**
+  - **Hidden, not removed.** `qaDeleteRecording` stamps the trailing
+    `DeletedMs` column (the header self-heals). Every list read —
+    `getQaQueue`'s list, its count and the attribution panel, Take next (in
+    its list and again under the lock), the sample — passes the row over,
+    and the four single-row writes (status, assign, agent, share) and the
+    group agent-set refuse it. The ROW stays because a Drive sync keys on
+    the ids the tab holds: a removed row would be added again from the
+    folder on the next sync. Rejected: deleting the row (the sync, and the
+    review's scorecards and comments would point at nothing).
+  - **The review is kept.** Coverage, the Log, Stats, My Reviews and the
+    sample's "already reviewed" count read every row, deleted or not —
+    a finished review is work that was done, and an agent's target is met
+    by it whatever happens to the queue.
+  - **The audio goes at once, by the clean-up's own path.** For a
+    dropped-in recording the pieces are removed from the mailbox OUTSIDE the
+    lock and `qaAudioForget_(…, 'deleted')` forgets their rows under it,
+    stamping `AudioRemovedMs` without turning the recording "skipped". A
+    piece the mailbox will not give up leaves its rows, and the nightly
+    clean-up's plan expires a deleted recording at once whatever the windows
+    (a window of 0 keeps a QUEUED recording's audio, never a deleted one's).
+    Pieces in another account's mailbox are left whole and the page says so
+    (the QA-R2 rule: "not found" there is not "removed"). A Drive file is
+    never touched — the folder is the operator's.
+  - **Who.** A manager only (`Manager access required.`, before any read
+    or lock): a QA member reviews; a manager decides what leaves the pool —
+    the upload's rule. The audit row is `QaRecordingDelete` with the id and
+    the outcome (`audio=removed|pending|elsewhere|none`), never the file's
+    own name.
+  - **A file dropped again after a delete is a new recording:** the
+    duplicate check passes a deleted row over, but its id stays known, so
+    any of its leftover pieces are never taken up into the new upload.
+  - **Not done:** an undo, a list of deleted recordings, and a bulk delete
+    (not asked for).
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`
