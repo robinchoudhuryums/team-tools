@@ -34,6 +34,10 @@ handbook app (`npm run handbook:push` + a new version). Nothing to set.
 - **Intake:** an entry in Q43 that is a heart, lung or vascular condition is
   offered "Move to Q42" / "Move to Q29"; Preview asks before a form goes out
   with one.
+- **Intake terms (R9):** Spinal muscular atrophy (Q43), Cystic fibrosis (Q42),
+  and Degenerative disc disease, Osteoporosis with fractures and Failed hip or
+  knee replacement (Q41) are on the pickers; SMA and cystic fibrosis typed
+  elsewhere are offered for their own question.
 - **QA:** Sync from Drive and the Drive notes are not drawn while Drive is
   closed to the app or no folder is set.
 

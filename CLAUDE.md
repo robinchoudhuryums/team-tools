@@ -964,7 +964,7 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 1905 | `node test/client/run.js` |
+| Pure harness tests | 1906 | `node test/client/run.js` |
 | DOM harness tests | 535 | `node test/client/dom/runDom.js` |
 | Visual matrix scenarios | 331 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 358 | `Tests.js`; a run prints its own `Expected:` line |

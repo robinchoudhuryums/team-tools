@@ -39918,6 +39918,24 @@ test('26post R8 (operator 2026-12-03, FO-26-46): an entry IN Q43 that is not neu
   assert.ok(/as having one/.test(pv) && /as having none/.test(pv), 'Preview names both directions');
 });
 
+test('26post R9 (operator 2026-12-03, FO-26-47): the five terms the operator chose — Spinal muscular atrophy (Q43), Cystic fibrosis (Q42) and three Q41 picks — are on their lists and offered where they belong (driven)', () => {
+  const c = r4DxCtx_();
+  const one = (a) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, {}))).map((x) => x.from + '>' + x.to + ':' + x.v);
+  assert.deepStrictEqual(one({ notes: 'Pt has SMA type 3' }), ['notes>43:Spinal muscular atrophy'], 'SMA in capitals, from the notes');
+  assert.deepStrictEqual(one({ '42': 'atrofia muscular espinal' }), ['42>43:Spinal muscular atrophy'], 'the Spanish name');
+  assert.deepStrictEqual(one({ '41': 'Cystic fibrosis' }), ['41>42:Cystic fibrosis'], 'cystic fibrosis is a lung condition');
+  assert.deepStrictEqual(one({ '43': 'CF' }), ['43>42:Cystic fibrosis'], 'and offered out of Q43 (FO-26-46)');
+  assert.deepStrictEqual(one({ notes: 'cf. the last order' }), [], 'a lower-case "cf." is not CF');
+  const isrc = extractScript('intake/script_intake.html');
+  const lctx = {}; vm.createContext(lctx);
+  vm.runInContext(isrc.slice(isrc.indexOf('var INTAKE_CONDITION_LISTS'), isrc.indexOf('};', isrc.indexOf('var INTAKE_CONDITION_LISTS')) + 2), lctx);
+  const lists = vm.runInContext('INTAKE_CONDITION_LISTS', lctx);
+  ['Degenerative disc disease', 'Osteoporosis with fractures', 'Failed hip or knee replacement'].forEach((v) => {
+    assert.ok(lists.qualifying.indexOf(v) >= 0 && v.indexOf(',') < 0, v + ' is a Q41 pick (comma-free, the value is a comma list)');
+  });
+  assert.deepStrictEqual(one({ '41': 'Degenerative disc disease, Osteoporosis with fractures, Failed hip or knee replacement' }), [], 'Q41-only picks are offered nowhere');
+});
+
 test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the operator saw), by word, in capitals, in Spanish; a negated, unsure, already-filed or dismissed one is not; a pick the form already filed stays filed; one entry, one question (driven)', () => {
   const c = r4DxCtx_();
   const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));

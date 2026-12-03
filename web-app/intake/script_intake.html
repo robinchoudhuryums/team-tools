@@ -590,13 +590,14 @@ var INTAKE_CONDITION_LISTS = {
     'Stroke (CVA) with hemiplegia', 'Traumatic brain injury', 'Severe COPD',
     'Congestive heart failure (CHF)', 'Rheumatoid arthritis', 'Severe osteoarthritis',
     'Spinal stenosis', 'Lower-extremity amputation', 'Morbid obesity',
+    'Degenerative disc disease', 'Osteoporosis with fractures', 'Failed hip or knee replacement',   // 26post R9 (operator 2026-12-03)
   ],
   // Q42 — heart / lung conditions.
   cardiopulmonary: [
     'COPD (chronic obstructive pulmonary disease)', 'Congestive heart failure (CHF)',
     'Coronary artery disease', 'Pulmonary hypertension', 'Pulmonary fibrosis', 'Emphysema',
     'Chronic bronchitis', 'Severe asthma', 'Obstructive sleep apnea', 'Angina',
-    'Cardiomyopathy', 'Atrial fibrillation',
+    'Cardiomyopathy', 'Atrial fibrillation', 'Cystic fibrosis',   // Cystic fibrosis: 26post R9
   ],
   // Q43 — neurological conditions. ENGINE-CRITICAL (truthy-vs-exclude only).
   neuro: [
@@ -604,6 +605,7 @@ var INTAKE_CONDITION_LISTS = {
     'Cerebral palsy', 'Muscular dystrophy', 'Spinal cord injury', 'Traumatic brain injury',
     'Post-polio syndrome', 'Peripheral neuropathy', 'Guillain-Barré syndrome',
     'Myasthenia gravis', 'Huntington’s disease', 'Spina bifida', 'Dystonia', 'Ataxia', 'Epilepsy',
+    'Spinal muscular atrophy',   // 26post R9 (operator 2026-12-03)
   ],
 };
 
@@ -1886,6 +1888,7 @@ var INTAKE_DX_TERMS = [
     { v: 'Dystonia', terms: ['dystonia', 'distonia'] },
     { v: 'Ataxia', terms: ['ataxia'] },
     { v: 'Epilepsy', terms: ['epilepsy', 'seizure disorder', 'epilepsia'] },
+    { v: 'Spinal muscular atrophy', terms: ['spinal muscular atrophy', 'atrofia muscular espinal'], abbr: ['SMA', 'AME'] },   // 26post R9
   ] },
   { cat: 'cardiopulmonary', q: '42', items: [
     { v: 'COPD (chronic obstructive pulmonary disease)', terms: ['chronic obstructive pulmonary disease', 'enfermedad pulmonar obstructiva cronica'], abbr: ['COPD', 'EPOC'] },
@@ -1900,6 +1903,7 @@ var INTAKE_DX_TERMS = [
     { v: 'Angina', terms: ['angina'] },
     { v: 'Cardiomyopathy', terms: ['cardiomyopathy', 'miocardiopatia', 'cardiomiopatia'] },
     { v: 'Atrial fibrillation', terms: ['atrial fibrillation', 'afib', 'a fib', 'fibrilacion auricular'] },
+    { v: 'Cystic fibrosis', terms: ['cystic fibrosis', 'fibrosis quistica'], abbr: ['CF'] },   // 26post R9
   ] },
   { cat: 'vascular', q: '29', items: [
     { v: 'Claudication (cramping leg pain when walking)', terms: ['claudication', 'claudicacion'] },
