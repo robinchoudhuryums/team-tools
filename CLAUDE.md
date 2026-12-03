@@ -969,7 +969,7 @@ this block, or the command that prints the number.
 | Visual matrix scenarios | 331 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 358 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 62 | `'Admin access required.'` in the server source |
-| Manager-gated endpoints | 117 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
+| Manager-gated endpoints | 118 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
 | QA-gated endpoints (`canSeeQa_`) | 19 | `'QA access required.'` in the server source |
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 15 | `TRIGGER_GROUPS` |

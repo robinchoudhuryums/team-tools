@@ -1290,7 +1290,7 @@ function runRecAgo(msAgo, notes) {
           status: status, statusMs: status === 'done' ? ms(ymd, '18') : 0, assignee: assignee || '',
           url: 'https://drive.google.com/file/d/' + id + '/view', agent: agent || '', agentEmpId: agentEmpId || '',
           sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: false,
-          label: '', audioRemovedMs: 0 };   // 26post QA-R2
+          label: '', audioRemovedMs: 0, deletedMs: 0 };   // 26post QA-R2; deletedMs R6 (a deleted one never reaches the list)
         Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
         recs.push(r); return r;
       };
@@ -1606,6 +1606,8 @@ function runRecAgo(msAgo, notes) {
     // 26post QA-R2 — one agent set on a group; Take next with nothing left to take.
     qaSetRecordingsAgent: { success: true, set: 2, own: 0, missing: 0, unshared: 0, agent: 'Ana Reyes', agentEmpId: 'E-1041' },
     qaTakeNext: { success: false, empty: true, error: 'Nothing to take \u2014 3 recordings are waiting for an agent to be set.' },
+    // 26post R6 — a manager deletes a recording; its stored audio went with it.
+    qaDeleteRecording: { success: true, audio: 'removed' },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the

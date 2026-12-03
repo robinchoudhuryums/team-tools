@@ -1229,6 +1229,10 @@ function qaRenderDetailHead_() {
   if (r.status === 'done' || r.status === 'skipped') {
     statusBtns += '<button type="button" class="qa-btn prime" id="qa-next-btn" onclick="qaTakeNext_()">Take next</button>';
   }
+  // 26post R6 — a manager deletes a recording from the queue (its review is kept).
+  if (d.isManager) {
+    statusBtns += '<button type="button" class="qa-btn danger" id="qa-delete-btn" onclick="qaDelete_()">Delete\u2026</button>';
+  }
   host.innerHTML =
     '<button type="button" class="qa-btn" onclick="qaBackToQueue_()">' +
       (typeof icon === 'function' ? icon('chevronLeft', 14) : '') + ' Queue</button>' +
@@ -1253,6 +1257,58 @@ function qaChangeStatus_(st) {
     })
     .withFailureHandler(function (err) { showToast('Status change failed: ' + (err && err.message), 'toast-error'); })
     .qaSetRecordingStatus(r.fileId, st);
+}
+/** PURE — what the delete confirm says, by where the recording came from. */
+function qaDeleteMessage_(r) {
+  const keep = ' Any review of it \u2014 scores, comments, the Log and Stats \u2014 is kept.';
+  if (r && r.uploaded) return 'It leaves the queue, and its stored audio is removed now, for good.' + keep;
+  if (r && r.manual) return 'It leaves the queue.' + keep;
+  return 'It leaves the queue and is not added again by the folder sync. The file in the Drive folder is not touched.' + keep;
+}
+/** PURE — the toast after a delete, from the server's account of the audio. */
+function qaDeleteToast_(res) {
+  const a = res && res.audio;
+  if (a === 'pending') return { msg: 'Deleted. Some of its audio could not be removed yet \u2014 tonight\u2019s clean-up removes it.', tone: 'toast-warn' };
+  if (a === 'elsewhere') return { msg: 'Deleted. Its audio is in another account\u2019s mailbox, so it could not be removed from here \u2014 the nightly clean-up reports it.', tone: 'toast-warn' };
+  return { msg: 'Recording deleted', tone: 'toast-success' };
+}
+/** 26post R6 — a manager deletes a recording from the queue. Asks first; the
+ *  row leaves the list only on the server's success. */
+function qaDelete_() {
+  const r = QA_STATE.det;
+  if (!r) return;
+  uiConfirm({
+    title: 'Delete this recording?',
+    message: qaDeleteMessage_(r),
+    tone: 'danger',
+    confirmLabel: 'Delete',
+  }).then(function (ok) {
+    if (!ok) return;
+    const btn = document.getElementById('qa-delete-btn');
+    if (btn) btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (!res || !res.success) {
+          if (btn) btn.disabled = false;
+          showToast((res && res.error) || 'Delete failed.', 'toast-error');
+          return;
+        }
+        const q = QA_STATE.queue;
+        if (q && Array.isArray(q.recordings)) {
+          const before = q.recordings.length;
+          q.recordings = q.recordings.filter(function (x) { return x.fileId !== r.fileId; });
+          if (q.recordings.length < before && typeof q.total === 'number') q.total = Math.max(0, q.total - 1);
+        }
+        const t = qaDeleteToast_(res);
+        showToast(t.msg, t.tone);
+        if (QA_STATE.det && QA_STATE.det.fileId === r.fileId) qaBackToQueue_();
+      })
+      .withFailureHandler(function (err) {
+        if (btn) btn.disabled = false;
+        showToast('Delete failed: ' + (err && err.message), 'toast-error');
+      })
+      .qaDeleteRecording(r.fileId);
+  });
 }
 /** Q2 — skipping asks WHY (test call, wrong queue, a duplicate) so the
  *  reason shows on the queue row and a skipped call is never mistaken for
