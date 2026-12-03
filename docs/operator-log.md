@@ -11,6 +11,24 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-03 — 26post R6: a manager deletes a recording from the QA queue
+
+**Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).
+
+- A manager opening a recording sees **Delete…** beside the status buttons.
+  It asks first, saying what goes and what stays, then the recording leaves
+  the queue for everyone.
+- A recording dropped into the app has its audio removed from the mailbox
+  there and then. If the mailbox would not give up a piece, the toast says
+  so and the nightly clean-up removes it.
+- A recording from the Drive folder leaves the queue and is not added back by
+  the folder sync; the file in the folder is not touched.
+- Any review of it — scores, comments, the Log, Stats, My Reviews, coverage —
+  is kept. The `QaRecordings` tab gains a `DeletedMs` column on its own;
+  leave the row there (removing it would let the sync add the recording back).
+- QA members who are not managers do not see the button.
+
+
 ## 2026-12-02 — 26post R5: the handbook's reading column centred; the pop-out's missing images traced, not changed
 
 **Nothing to set.** Push the handbook app (`npm run handbook:push`) and cut a

@@ -8186,6 +8186,41 @@ pick them up without re-deriving the context.
     the same. The deploy beacon cannot see it — each window compares against
     its own deployment. Unconfirmed against the live deployment, so no
     change was made: FO-26-48 asks which URL the operator works from.
+- <a id="p26-r6"></a>**26post R6: a manager deletes a recording from the QA queue — the row is kept and stamped `DeletedMs`, a dropped-in recording's audio is removed at once, and any review is kept (operator agreed 2026-12-01).**
+  - **Hidden, not removed.** `qaDeleteRecording` stamps the trailing
+    `DeletedMs` column (the header self-heals). Every list read —
+    `getQaQueue`'s list, its count and the attribution panel, Take next (in
+    its list and again under the lock), the sample — passes the row over,
+    and the four single-row writes (status, assign, agent, share) and the
+    group agent-set refuse it. The ROW stays because a Drive sync keys on
+    the ids the tab holds: a removed row would be added again from the
+    folder on the next sync. Rejected: deleting the row (the sync, and the
+    review's scorecards and comments would point at nothing).
+  - **The review is kept.** Coverage, the Log, Stats, My Reviews and the
+    sample's "already reviewed" count read every row, deleted or not —
+    a finished review is work that was done, and an agent's target is met
+    by it whatever happens to the queue.
+  - **The audio goes at once, by the clean-up's own path.** For a
+    dropped-in recording the pieces are removed from the mailbox OUTSIDE the
+    lock and `qaAudioForget_(…, 'deleted')` forgets their rows under it,
+    stamping `AudioRemovedMs` without turning the recording "skipped". A
+    piece the mailbox will not give up leaves its rows, and the nightly
+    clean-up's plan expires a deleted recording at once whatever the windows
+    (a window of 0 keeps a QUEUED recording's audio, never a deleted one's).
+    Pieces in another account's mailbox are left whole and the page says so
+    (the QA-R2 rule: "not found" there is not "removed"). A Drive file is
+    never touched — the folder is the operator's.
+  - **Who.** A manager only (`Manager access required.`, before any read
+    or lock): a QA member reviews; a manager decides what leaves the pool —
+    the upload's rule. The audit row is `QaRecordingDelete` with the id and
+    the outcome (`audio=removed|pending|elsewhere|none`), never the file's
+    own name.
+  - **A file dropped again after a delete is a new recording:** the
+    duplicate check passes a deleted row over, but its id stays known, so
+    any of its leftover pieces are never taken up into the new upload.
+  - **Not done:** an undo, a list of deleted recordings, and a bulk delete
+    (not asked for).
+
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has
     three outcomes and the old flag recorded one of them. `empDocVerdict_`

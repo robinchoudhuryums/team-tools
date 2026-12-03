@@ -4895,3 +4895,28 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Not reproduced:** the pop-out drawer's images, in the mock at 480px with
   `?compact=1` (manual image and slideshow drawn as at 1440px).
 - **Not verified:** nothing ran in a deployed project.
+
+## 26post R6 — a manager deletes a recording from the QA queue
+
+- **Pure ("26post R6"):** six tests over the QA sandbox (`qa1Ctx_`, which now
+  loads `qaDeleteRecording` and `QA_DELETED_REFUSAL`; `qa2Rec_` is 17 wide):
+  the delete driven end to end (row stamped and kept, pieces out of the
+  mailbox OUTSIDE the lock and out of the sheet under it, review untouched,
+  id-only audit row, a second press writes nothing, later writes refused, the
+  player's note); the stuck piece retried by the nightly job with both
+  windows at 0, a deleted recording never made "skipped"; another account's
+  mailbox left whole; a Drive file and a manual audit with no mailbox call;
+  the manager gate before any read; Take next in its list and under the lock;
+  the source shape of every reader (list vs coverage, the four refusals, the
+  sample, the upload's duplicate check); the page's button, confirm, toast
+  and ES2015. Two older pins updated for the header (QA-R2's header pin and
+  the QA-21 coverage regex, now `all`), and the queue fixture's shape pins
+  (QA-23, QA-27) for `deletedMs`.
+- **Bite-checked (11):** the list filter, the pick, the lock re-check, the
+  plan's deleted branch, the nightly kind, the mailbox check, the forget,
+  the manager gate, the group agent-set, the player's note, the toast.
+- **Editor suite:** `qaDeleteRecording` joins `test_managerGates_rejectNonManager`.
+- **Visual:** the mock answers `qaDeleteRecording`; no new scenario (the
+  button is one more in the detail header's row).
+- **Not verified:** nothing ran in a deployed project.
+

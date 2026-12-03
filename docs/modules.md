@@ -2581,3 +2581,9 @@ says how many (and how many are open), with **Show all loaded**.
      days after its review is marked done, or 90 days after it was added when
      no review was finished; the review, scores and comments stay, the row
      says "audio removed", and the detail says when.
+     **26post R6 (2026-12-03) — Delete.** A manager deletes a recording from
+     its detail: it leaves the queue, Take next and the sample, and nothing
+     can be set on it again; a dropped-in recording's audio is removed from
+     the mailbox at once (the nightly clean-up takes any piece left); a Drive
+     file is left in its folder and is not synced back. Its review is kept
+     everywhere a review is read.
