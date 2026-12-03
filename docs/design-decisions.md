@@ -8186,6 +8186,15 @@ pick them up without re-deriving the context.
     the same. The deploy beacon cannot see it — each window compares against
     its own deployment. Unconfirmed against the live deployment, so no
     change was made: FO-26-48 asks which URL the operator works from.
+    **Answered 2026-12-03 — the lead is ruled out:** the operator opens Team
+    Tools from `/exec`, and `WEB_APP_URL` is that deployment's `/exec`
+    address under `/a/macros/<domain>/`. Two differences remain open in
+    FO-26-48: a pop-out left open runs the code it loaded until reloaded,
+    and `normalizeWebAppExecUrl_` drops the `/a/<domain>/` prefix, so the
+    pop-out opens the address Google serves to the browser's DEFAULT
+    account (unlikely alone — the drawer's text and images share one
+    server gate). Still nothing changed: the operator's report of what the
+    drawer shows where an image belongs decides between them.
 - <a id="p26-r6"></a>**26post R6: a manager deletes a recording from the QA queue — the row is kept and stamped `DeletedMs`, a dropped-in recording's audio is removed at once, and any review is kept (operator agreed 2026-12-01).**
   - **Hidden, not removed.** `qaDeleteRecording` stamps the trailing
     `DeletedMs` column (the header self-heals). Every list read —

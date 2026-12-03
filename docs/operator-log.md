@@ -47,6 +47,11 @@ new version; Team Tools is unchanged.
   address, the pop-out opens the `/exec` one, which runs the last version you
   deployed, not the newest push. Which address do you use, and is the
   `WEB_APP_URL` Script Property set (FO-26-48)?
+  **Answered 2026-12-03:** `/exec`, and `WEB_APP_URL` is that address — so
+  that is not the cause. Reload the pop-out and say what the drawer shows
+  where an image should be ("Loading image…", "Couldn't load this image",
+  "not imported yet", or only the caption); that tells the two remaining
+  causes apart.
 
 ## 2026-12-02 — 26post R4: Intake — the language switch on the rail, the Sent view in English, diagnosis prompts
 
