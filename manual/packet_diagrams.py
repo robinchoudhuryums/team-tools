@@ -7,6 +7,7 @@ index.json, keyed by the diagram's aria-label.
 """
 import json, os, re
 from playwright.sync_api import sync_playwright
+from chromium_path import launch   # 26post R10: finds the pre-installed Chromium in either layout
 
 OUT = os.environ.get("MANUAL_OUT", "dist")
 HTML = os.path.join(OUT, "Policies-and-Procedures-Handbook-v3.0.html")
@@ -20,7 +21,7 @@ def slug(label):
 
 index = {}
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    b = launch(p)
     pg = b.new_page(viewport={"width": 1900, "height": 1200}, device_scale_factor=2, color_scheme="light")
     pg.goto("file://" + os.path.abspath(HTML))
     pg.wait_for_timeout(800)

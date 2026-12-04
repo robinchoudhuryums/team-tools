@@ -12,6 +12,7 @@ heading's: the chapter's icon, white, in a circle of the chapter's light colour.
 """
 import json, os, re, sys
 from playwright.sync_api import sync_playwright
+from chromium_path import launch   # 26post R10: finds the pre-installed Chromium in either layout
 
 os.makedirs("out/diagrams", exist_ok=True)
 os.makedirs("out/icons", exist_ok=True)
@@ -34,7 +35,7 @@ page = ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>" + root +
         "".join(f'<div class="d" id="d-{n}">{open(f"diagrams/{n}.svg", encoding="utf-8").read()}</div>'
                 for n in names) + "<div>" + badges + "</div></body></html>")
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    b = launch(p)
     pg = b.new_page(device_scale_factor=2, viewport={"width": 1200, "height": 900})
     pg.set_content(page)
     for n in names:

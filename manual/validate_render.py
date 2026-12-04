@@ -2,12 +2,13 @@
 """Rendered-layout checks. Catches what no text check can: content hidden by other content."""
 import sys, pathlib
 from playwright.sync_api import sync_playwright
+from chromium_path import launch   # 26post R10: finds the pre-installed Chromium in either layout
 # Cycle 25 F28: a RELATIVE path (make_all.sh's default ./dist) made "file://dist/…",
 # which Chromium rejects; resolve it and let pathlib build the URI.
 path = str(pathlib.Path(sys.argv[1]).resolve())
 URL = pathlib.Path(path).as_uri()
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    b = launch(p)
     pg = b.new_page(viewport={"width": 1500, "height": 900})
     pg.goto(URL)
     pg.wait_for_timeout(600)
@@ -58,7 +59,7 @@ try:
         raise StopIteration
     from playwright.sync_api import sync_playwright as _sp
     with _sp() as p:
-        b = p.chromium.launch(); pg = b.new_page()
+        b = launch(p); pg = b.new_page()
         pg.goto(URL); pg.wait_for_timeout(600)
         pdf = os.path.join(tempfile.gettempdir(), "_cards.pdf")
         pg.pdf(path=pdf, format="Letter", print_background=True, prefer_css_page_size=True)
