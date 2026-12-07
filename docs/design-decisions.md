@@ -8244,8 +8244,8 @@ pick them up without re-deriving the context.
     `Accepted / X` term, whose explanation says so); `Y ( 285-325 lb)` is an
     accept with a condition (warn), the X-with-a-condition rule. This
     REVERSES the 26post Payor 1 rule ("a bare Y stays neutral"): the
-    operator said they should be coloured, and will clarify if Y means
-    something else.
+    operator said they should be coloured, and confirmed on 2026-12-07 that
+    Y means the same as X — yes, acceptable (FO-26-50 closed).
   - **in / or / me (FO-26-9).** A lower-case `in`, `or` or `me` is the
     state only when it is the whole search; `IN`, `OR`, `ME` in capitals
     still are. The agreed rule alone did not stop "in medicaid" ranking
