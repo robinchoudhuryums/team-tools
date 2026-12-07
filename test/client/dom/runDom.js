@@ -16519,6 +16519,74 @@ test('F62 DOM: the Scratchpad\'s "Delete page" confirm is styled destructive', a
   h.read('cnCloseScratchpadModal_')();
 });
 
+test('FO-26-55 DOM (operator 2026-12-08): the day popover asks before Escape, Cancel or the backdrop discards a typed time-off request — a hover popover is pinned by the first focus inside it and then never closes by hover; a clean one still closes on the way out; a submit is never asked (driven)', async () => {
+  const h = boot();
+  b9TourSeen(h);
+  h.bootShell();
+  h.flushTimers();
+  h.run.drain();
+  h.read("calData = { today: '2026-12-01', workedDates: [], timeOffRequests: [], teammates: [], holidays: [], ptoEnabled: false }");
+  const cell = h.document.createElement('div');
+  cell.className = 'cal-cell'; cell.setAttribute('data-date', '2026-12-09');
+  h.document.body.appendChild(cell);
+  const ov = () => h.$('#day-overlay');
+  const open = () => ov().classList.contains('open');
+  const hover = () => ov().classList.contains('hover-mode');
+  const keep = async () => { h.click(b9Ask(h).querySelector('.ui-dialog-cancel')); await tick(); };
+  const discard = async () => { h.click(b9Ask(h).querySelector('.ui-dialog-ok')); await tick(); };
+  h.read('bindCalHover_')();
+
+  // A clean hover popover still closes on the way out, unasked.
+  h.window.openDayPopover_(cell, false);
+  assert.ok(open() && hover(), 'the hover popover opened');
+  ov().dispatchEvent(new h.window.Event('mouseleave'));
+  h.flushTimers();
+  assert.ok(!open() && !b9Ask(h), 'nothing typed: leaving it closes it, no question');
+
+  // The first focus inside a hover popover pins it.
+  h.window.openDayPopover_(cell, false);
+  h.$('#day-notes').dispatchEvent(new h.window.FocusEvent('focusin', { bubbles: true }));
+  assert.ok(open() && !hover() && h.read('dayPopoverPinned'), 'THE CASE: typing into a hover popover — it closed on the way out with the notes in it; now it is pinned');
+  h.setField('day-notes', 'Dentist appointment');
+  ov().dispatchEvent(new h.window.Event('mouseleave'));
+  h.flushTimers();
+  assert.ok(open() && !b9Ask(h), 'a pinned popover never closes by hover');
+
+  // Escape asks; Keep editing keeps it — and it STAYS pinned, though Escape cleared the flag.
+  h.dispatchKey('Escape', { target: h.$('#day-notes') });
+  assert.ok(open() && b9Ask(h), 'one Escape no longer throws the request away');
+  assert.ok(/this time-off request/.test(b9Ask(h).textContent));
+  await keep();
+  assert.ok(open() && h.$('#day-notes').value === 'Dentist appointment', 'Keep editing keeps it');
+  ov().dispatchEvent(new h.window.Event('mouseleave'));
+  h.flushTimers();
+  assert.ok(open() && !b9Ask(h), 'and the mouse leaving still does not close it');
+  h.click('#day-cancel');
+  assert.ok(b9Ask(h), 'Cancel asks');
+  await keep();
+  ov().dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.ok(b9Ask(h), 'so does the backdrop');
+  await discard();
+  assert.ok(!open(), 'Discard closes it');
+
+  // A different type or a range is work too; the open state is not.
+  h.window.openDayPopover_(cell, true);
+  h.dispatchKey('Escape');
+  assert.ok(!open() && !b9Ask(h), 'opened and left as it opened: Escape closes at once');
+  h.window.openDayPopover_(cell, true);
+  h.setField('day-type', 'Half Day - Morning');
+  h.dispatchKey('Escape');
+  assert.ok(open() && b9Ask(h), 'a type the rep picked is work');
+  await discard();
+
+  // A submitted request closes as saved — never asked after it went through.
+  h.window.openDayPopover_(cell, true);
+  h.setField('day-notes', 'Family event');
+  h.click('#day-submit');
+  h.run.flushSuccess({ success: true }, 'submitTimeOffRequest');
+  assert.ok(!open() && !b9Ask(h), 'submitted, not discarded');
+});
+
 test('F63 DOM: the punch-adjustment, Day Edit and manager time-off modals ASK before Escape, Cancel or the backdrop discards typed work — Keep editing keeps it, a clean modal closes at once, and their own save closes without asking', async () => {
   const h = boot();
   b9TourSeen(h);   // the first-run tour takes Escape for itself

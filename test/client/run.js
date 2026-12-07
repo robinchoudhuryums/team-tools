@@ -5756,7 +5756,7 @@ test('cycle-10 batch D: client guards hold', () => {
   // F-40 (2026-09-18): the close is `closeOverlay(...)` now (the focus
   // stash/restore lifecycle), not a bare classList.remove — the ORDER is what
   // D1 guards, so the pin follows the call rather than the mechanism.
-  const segClose = seg.indexOf("closeOverlay(document.getElementById('day-overlay'))");
+  const segClose = seg.indexOf("closeOverlay(document.getElementById('day-overlay'), { saved: true })");   // FO-26-55: submitted, not discarded
   assert.ok(segClose > 0 && seg.indexOf('if (!result.success)') < segClose,
     'day-submit keeps the modal open on a server rejection (D1)');
   // D3 — unknown live-status enum degrades, never throws.
@@ -23950,8 +23950,8 @@ test('F-40 / F-30: every static modal and the shortcuts overlay open through ens
         id + ' has no bare classList.add(open) left');
       assert.ok(!new RegExp("getElementById\\('" + id + "'\\)\\.classList\\.remove\\('open'\\)").test(src),
         id + ' has no bare classList.remove(open) left — closeOverlay restores focus');
-      assert.ok(new RegExp("closeOverlay\\(document\\.getElementById\\('" + id + "'\\)\\)").test(src),
-        id + ' closes through closeOverlay');
+      assert.ok(new RegExp("closeOverlay\\(document\\.getElementById\\('" + id + "'\\)(, \\{ saved: true \\})?\\)").test(src),
+        id + ' closes through closeOverlay');   // F63 / FO-26-55: a save closes with `saved`
     });
   });
   // day-overlay doubles as the hover POPOVER: ensureOverlay rewrites
@@ -23959,7 +23959,7 @@ test('F-40 / F-30: every static modal and the shortcuts overlay open through ens
   // or a hover preview would gain a backdrop and steal focus.
   const to = foNc(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_timeoff.html'), 'utf8'));
   assert.ok(/const dayHover = !!\(dayOv && dayOv\.classList\.contains\('hover-mode'\)\);/.test(to) &&
-            /ensureOverlay\('day-overlay', dayHover \? \{ extraClass: 'hover-mode' \} : \{\}\)/.test(to),
+            /ensureOverlay\('day-overlay', Object\.assign\(dayHover \? \{ extraClass: 'hover-mode' \} : \{\},/.test(to),   // FO-26-55: with its `unsaved` guard
     'the hover-mode class survives the ensureOverlay className rewrite');
   const closePop = foNc(extractFunction('tc/script_timeoff.html', 'closeDayPopover_'));
   assert.ok(/closeOverlay\(overlay\);/.test(closePop) && !/classList\.remove\('open'\)/.test(closePop),
@@ -45028,7 +45028,7 @@ test('DR1: drSendResolvedReply_ — only after a FRESH resolve; the toggle off s
     Utilities: { formatDate: () => 'Nov 9, 2026 3:04 PM CST' }, CONFIG: { TIMEZONE: 'America/Chicago', CALL_NOTES: { CC_EMAIL: 'ops@ums.com' } },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'ops@ums.com' }) }, mailBccAll_: () => [],
     repSenderFrom_: () => '', writeAuditLog_: (e, a, d, t, adj, h, n) => audits.push([e.id, a, n].join(' | ')) },
-  ['drReplyThreadId_', 'drResolvedReplyParts_', 'drAddrOf_', 'drReplyExcludedBase_', 'drReplyTargetIdx_', 'drSendResolvedReply_']);
+  ['drReplyThreadId_', 'drResolvedReplyParts_', 'drAddrOf_', 'drReplyExcludedBase_', 'drReplyTargetIdx_', 'drSendResolvedReply_', 'mailStampNow_']);
   vm.runInContext(mailSeamSrc_(), c);
   const base = { found: true, already: false, reqId: 'R1', via: 'app', label: 'Close Order', byId: 'E1', byName: 'Nina', threadIds: 'T0 T1' };
   assert.strictEqual(c.drSendResolvedReply_(Object.assign({}, base, { already: true }), 'Ana'), null, 'already resolved: nothing tried');
@@ -45534,7 +45534,7 @@ test('SP1: spanishSendResolveReply_ — off sends nothing; a voicemail gets no r
   let flag = true;
   const c = sp1Ctx_({ getFlag_: (k) => (k === 'spanishResolveReply' ? flag : false), getSpanishInboxMembers_: () => ({ 'm@ums.com': true }),
     Utilities: { formatDate: () => 'Nov 9, 2026 3:00 PM CST' }, CONFIG: { TIMEZONE: 'America/Chicago', ORG_EMAIL_DOMAINS: ['ums.com', 'umsupply.com'] }, repSenderFrom_: () => '', mailBccAll_: () => [] },
-  ['spanishIsAppReply_', 'spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_']);
+  ['spanishIsAppReply_', 'spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_', 'mailStampNow_']);
   vm.runInContext(b13CourtesySrc_() + '\n' + mailSeamSrc_(), c);
   c.spanishVmMatch_ = () => false;
   const msgs = [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda', log), sp1Msg_('m@ums.com', 150, 'Listo', log), sp1Msg_('rep@ums.com', 200, 'Una pregunta mas?', log)];
@@ -47369,7 +47369,7 @@ test('F12 (cycle 26): the Spanish resolved reply carries a free-text note to EVE
   const log = [];
   const c = sp1Ctx_({ getFlag_: () => true, getSpanishInboxMembers_: () => ({ 'm@ums.com': true }), spanishVmMatch_: () => false,
     Utilities: { formatDate: () => 'Nov 9' }, CONFIG: { TIMEZONE: 'America/Chicago', ORG_EMAIL_DOMAINS: ['ums.com', 'umsupply.com'] }, repSenderFrom_: () => '', mailBccAll_: () => [] },
-  ['spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'spanishResolveReplyNote_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_']);
+  ['spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'spanishResolveReplyNote_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_', 'mailStampNow_']);
   vm.runInContext(b13CourtesySrc_() + '\n' + mailSeamSrc_(), c);
   // The header reader.
   assert.deepStrictEqual(hJ(c.mailHeaderAddrs_(['"Ruiz, Ana" <Ana@UMS.com>, b@ums.com', 'ana@ums.com', '', null, 'Rep <rep@umsupply.com>'])), ['ana@ums.com', 'b@ums.com', 'rep@umsupply.com'],
@@ -55276,7 +55276,6 @@ const SEAM_UNSAVED_WAIVED_ = {
   'cn-export-overlay': 'an export\'s date range: nothing typed is lost by closing',
   'export-overlay': 'the payroll export\'s date range: nothing typed is lost by closing',
   'manual-copy-overlay': 'the app\'s own text, shown to be copied by hand — not the person\'s work',
-  'day-overlay': 'a HOVER popover whose close also runs on mouse-leave — guarding it needs the hover path told apart first (FO-26-55)',
 };
 test('INV-476 (seams 2026-12-07): every overlay a person types into opens with an `unsaved` guard or is waived by name — the set DERIVED from the ensureOverlay calls and modals.html, where INV-357 listed them by hand eight behind (driven)', () => {
   const W = path.join(HB_ROOT, 'web-app/');
@@ -55438,6 +55437,24 @@ test('INV-480 (seams 2026-12-07): a row a later row says it supersedes, amends, 
   assert.deepStrictEqual(r.out, [], 'an earlier row is superseded and does not say so');
   const fake = ['INV-1 | a rule.', 'INV-2 | **Amended (x):** a rule.', 'INV-3 | This supersedes INV-1 and amends INV-2.'];
   assert.deepStrictEqual(seamUnmarkedSupersedes_(fake), { out: ['INV-1 (by INV-3)'], pairs: 2 });
+});
+
+test('26post R11 (operator 2026-12-08): a time the app writes into an email on a thread is in the MANAGERS\' timezone — "marked resolved … on Dec 8, 2026 1:02 AM IST" read as the middle of the night to a team in Central; no zone-labelled stamp anywhere is in the storage frame (driven + derived)', () => {
+  const seen = [];
+  const ctx = vm.createContext({ CONFIG: { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' },
+    Utilities: { formatDate: (d, tz, f) => { seen.push([tz, f]); return 'stamp'; } }, Date });
+  vm.runInContext(extractRawFunction('Code.js', 'mailStampNow_'), ctx);
+  assert.strictEqual(ctx.mailStampNow_(new Date(0)), 'stamp');
+  assert.deepStrictEqual(seen, [['America/Chicago', 'MMM d, yyyy h:mm a z']], 'THE CASE: it was CONFIG.TIMEZONE — the India storage frame');
+  ['drSendResolvedReply_', 'spanishSendResolveReply_'].forEach((f) =>
+    assert.ok(/at: mailStampNow_\(\)/.test(foNc(extractRawFunction('Code.js', f))), f + ' stamps its reply through mailStampNow_'));
+  // Derived: a format with a zone label (` z`) is a time a person reads — never in the storage frame.
+  const src = foNc(serverSource());
+  // The storage frame ALONE as the zone — `MANAGER_TIMEZONE || CONFIG.TIMEZONE` is the fallback, not a defect.
+  const IST_RE = /formatDate\([^;]*?,\s*CONFIG\.TIMEZONE\s*,\s*'[^']* z'\)/g;
+  assert.deepStrictEqual(src.match(IST_RE) || [], [], 'a zone-labelled stamp in CONFIG.TIMEZONE');
+  assert.strictEqual(("at: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z') });".match(IST_RE) || []).length, 1, 'the rule sees the line it replaced');
+  assert.ok((src.match(/formatDate\([^;]*?MANAGER_TIMEZONE[^;]*? z'\)/g) || []).length >= 2, 'non-vacuous: the zone-labelled stamps were found');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

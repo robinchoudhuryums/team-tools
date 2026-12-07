@@ -1323,7 +1323,7 @@ function spanishSendResolveReply_(msgs, kind, emp, input) {
     const target = msgs[spanishReplyTargetIdx_(roles)] || msgs[0];
     if (spanishReplyLeavesOrg_(mailReplyAudience_(target))) return { sent: false, reason: 'outside' };   // F12
     const parts = spanishResolveReplyParts_({ by: drResolverLabel_(emp && emp.name, emp && emp.email),
-      at: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z'),
+      at: mailStampNow_(),   // operator 2026-12-08: the managers' timezone, not IST
       outcomeLabel: input && input.outcomeLabel, note: input && input.note });
     appReplyAll_(target, parts.text, parts.html);
     return { sent: true };

@@ -8330,6 +8330,25 @@ pick them up without re-deriving the context.
     and the M-7 allowlist says why `emailFromCallNote` may hold the lock now
     that note saves hold a lease.
 
+- <a id="p26-r11"></a>**26post R11: the day popover asks before a typed request is lost, and the resolved replies tell the time in the managers' timezone (operator 2026-12-08 — FO-26-55 and the IST stamp).**
+  - **The day popover (FO-26-55).** A hover popover is not a dialog — it
+    follows the mouse and closes when the mouse leaves — so it could not ask
+    "Discard changes?" without asking on every hover-out. **Chosen:** the
+    first focus inside a hover popover PINS it (as a click on its day already
+    did); only a popover still in hover mode closes by hover; the pinned one
+    asks on Escape, Cancel or the backdrop, from what its form holds (a type
+    other than Full Day, a through date or notes — it is a static modal, so no
+    input listener marks it dirty); a submit closes as saved. **Rejected:**
+    asking from a hover popover (a question popping up as the mouse passes),
+    and keeping the waiver.
+  - **The resolved replies' time.** Both the Dept Request and the Spanish
+    resolved replies stamped the time in `CONFIG.TIMEZONE` — the India storage
+    frame — so a department read "resolved … 1:02 AM IST" for a resolve at
+    1:32 PM Central. They stamp through `mailStampNow_`, in
+    `CONFIG.MANAGER_TIMEZONE` with the zone's own abbreviation (CST, CDT in
+    summer). The Spanish reply was not reported but had the same line, so it
+    moved too.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

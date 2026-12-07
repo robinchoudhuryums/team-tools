@@ -5412,6 +5412,19 @@
     "automationDetectorChecks_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-07",
+   "why": "26post R11: mailStampNow_ — the resolved replies' time in the managers' timezone (operator 2026-12-08)",
+   "added": [
+    "mailStampNow_"
+   ],
+   "removed": [],
+   "changed": [
+    "drSendResolvedReply_",
+    "spanishSendResolveReply_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10899,7 +10912,7 @@
   "drSendResolvedReply_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "cdcf6384b6fb44df"
+   "sha": "aab66c4865b5392f"
   },
   "drSharedRequestIds_": {
    "file": "50_deptrequests.js",
@@ -14026,6 +14039,11 @@
    "kind": "function",
    "sha": "ed1474f6d3de7531"
   },
+  "mailStampNow_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "52dfd4911ef69a72"
+  },
   "mailWeeklyLookbackDays_": {
    "file": "10_core.js",
    "kind": "function",
@@ -16469,7 +16487,7 @@
   "spanishSendResolveReply_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "0b431256b811c39d"
+   "sha": "9a46dde04a46c7a8"
   },
   "spanishSenderDeptIndexFrom_": {
    "file": "51_spanish.js",

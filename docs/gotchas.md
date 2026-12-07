@@ -1882,6 +1882,14 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   otherwise. Three frames, as the family heading says — the fix was to name
   which one each number is in.
 
+  **AMENDED (26post R11, operator 2026-12-08): a time written into an EMAIL is
+  read by a person too.** The Dept Request and Spanish resolved replies said
+  "marked resolved … on Dec 8, 2026 1:02 AM IST" — `CONFIG.TIMEZONE`, the
+  storage frame, with its zone label — to a team that had resolved it at
+  1:32 PM Central. Both stamp through `mailStampNow_` now, in
+  `CONFIG.MANAGER_TIMEZONE`, and a pin bans any zone-labelled `formatDate` in
+  the storage frame alone. Verify: the 26post R11 pin (INV-481).
+
 <a id="g52-the-test-roster-rows-keep-their-fixture"></a>
 
 - **The TEST roster rows keep their FIXTURE timezones, and setup restores them
@@ -7707,9 +7715,13 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   the scheduled-call reminder, the search-synonyms editor and a new QA log
   entry. Each opens with `unsaved` now; the reminder dialog is clean again
   once a reminder is saved, and the QA entry's Continue closes as `saved`.
-  The day popover stays unguarded on purpose for now: its close also runs on
-  mouse-leave, so a guard needs the hover path told apart first (FO-26-55).
-  Verify: the INV-476 pin.
+  The day popover was left unguarded at first: its close also runs on
+  mouse-leave, so a guard there would have asked on every hover-out
+  (FO-26-55). **AMENDED (26post R11, 2026-12-08):** the first focus inside a
+  hover popover now pins it, as a click on its day does, and only a popover
+  still in hover mode closes by hover — so the guard asks about a typed
+  request on Escape, Cancel or the backdrop, and a submit closes as `saved`.
+  Verify: the INV-476 pin + the FO-26-55 DOM drive.
 
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 

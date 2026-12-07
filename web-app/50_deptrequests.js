@@ -1576,7 +1576,7 @@ function drSendResolvedReply_(res, byLabel) {
         if (idx < 0) outcome = { sent: false, reason: 'unmatched' };
         else {
           const parts = drResolvedReplyParts_({ by: byLabel, label: res.label, via: res.via,
-            at: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z') });
+            at: mailStampNow_() });   // operator 2026-12-08: the managers' timezone, not IST
           appReplyAll_(msgs[idx], parts.text, parts.html);
           outcome = { sent: true };
         }

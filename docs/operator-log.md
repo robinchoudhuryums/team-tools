@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R11: the day popover asks; the resolved replies in Central time
+
+Adds NO operator state.
+
+- The resolved replies on a Dept Request's email thread (and on a Spanish
+  Inbox thread) now say the time in the managers' timezone — "on Dec 8, 2026
+  1:32 PM CST" — where they said IST.
+- On Time / PTO, clicking into the day popover's fields pins it, and Escape,
+  Cancel or a click outside asks before a typed time-off request is thrown
+  away. A popover you only hover over still closes when the mouse leaves.
+
+
 ## 2026-12-07 — 26post Seams pins: the seams audit's candidates written, with what they found
 
 Adds NO operator state. After the deploy:

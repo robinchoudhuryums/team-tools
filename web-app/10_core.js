@@ -5608,6 +5608,14 @@ function addDaysIso_(iso, n) {
   return Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
 }
 function normalizeType_(rawComment) { return String(rawComment).replace(/^ADJ-/, ''); }
+/** The time a person is told in an email the app writes on a thread — "marked
+ *  resolved … on Dec 8, 2026 1:02 PM CST". In the MANAGERS' timezone, the one
+ *  the team and the departments read the day in; CONFIG.TIMEZONE is the
+ *  storage frame, and stamped the replies in IST (operator 2026-12-08). The
+ *  zone's own abbreviation follows, so a summer stamp reads CDT. */
+function mailStampNow_(d) {
+  return Utilities.formatDate(d || new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z');
+}
 function fmtDate_(d)    { return Utilities.formatDate(d, CONFIG.TIMEZONE, 'yyyy-MM-dd'); }
 function fmtTime_(d)    { return Utilities.formatDate(d, CONFIG.TIMEZONE, 'HH:mm:ss'); }
 function normalizeDate_(val) {
