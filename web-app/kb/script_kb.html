@@ -1611,7 +1611,9 @@ var INS_IS = {
     return /^no\s+(prior\s+|pre[\s-]*)?(auth(orization)?s?|pa|referrals?|precert(ification)?s?|restrictions?|limits?|limitations?|requirements?)([^a-z]|$)/.test(v) ||
       /^no\s+[a-z][a-z\s\/-]*\s(required|needed|necessary)([^a-z]|$)/.test(v);
   },
-  oonBare: function (v) { return /^(oon|out[\s-]*of[\s-]*network)$/.test(v); },
+  // 26post Payor 3 (operator 2026-12-07): "OON Denial" — the real Medicaid
+  // export's word for the same refusal — is the bare out-of-network no, red.
+  oonBare: function (v) { return /^(oon|out[\s-]*of[\s-]*network)(\s+denials?)?$/.test(v); },
   oonAny: function (v) { return /(^|[^a-z])(oon|out[\s-]*of[\s-]*network)([^a-z]|$)/.test(v); },
   // PT3 (operator 2026-11-10): OONB is out-of-network benefits; "cannot
   // service state" means we can't provide it in that state.

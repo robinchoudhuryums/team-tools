@@ -22,6 +22,13 @@ per-property entries); this file keeps the history of how it got there.
 - "Testing Hold" (no brackets) is blue and explained, like Testing (Hold).
 - Three cells look like typos and are shown as written: "hris" and "0" under
   Reimbursement Status, and "1/13/23" under K0005.
+- **Primary Medicaid:** "OON Denial" (Amerigroup / Wellpoint Medicaid WV) is
+  red and explained as out-of-network — no re-upload needed for that.
+- **UHC:** upload its CSV again after the deploy too — its two plain Y answers
+  in "Plan Inserted" are corrected the same way. In 50 rows (mostly the "UHC
+  PPO If It's Not Listed Below" rows) E1161 and K0005 are blank while TRY
+  runs on into the key columns to their right; the extra cells are dropped.
+  Fill E1161 and K0005 in the sheet if those rows mean TRY for them.
 
 ## 2026-12-03 — 26post R7 + R8: the payor lookup's words, the alert hour, the handbook's weekends, Spanish assignment times, Q43, Drive sync
 

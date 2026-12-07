@@ -8276,6 +8276,14 @@ pick them up without re-deriving the context.
   - **Left as written:** three cells that look like typos in the sheet
     ("hris" and "0" under Reimbursement Status, "1/13/23" under K0005) are
     shown neutral, as every unrecognised value is.
+  - **Primary Medicaid (408 rows → 405 plans, 51 state sections)** needed no
+    conversion change. Its one unexplained value, "OON Denial", is the bare
+    out-of-network refusal (the operator, 2026-12-07) — red, explained as
+    out-of-network.
+  - **UHC (641 rows → 633 plans, 51 state sections)** needed none either: all
+    45 answer values are coloured and explained. The TRY cells that run past
+    K0005 into the key and untitled columns are dropped by the existing rules
+    and named in the preview.
 
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`

@@ -45743,6 +45743,21 @@ test('26post Payor 3 (FO-26-5): "Testing Hold" — the real export\'s spelling w
   assert.deepStrictEqual(T('Testing on hold until March'), ['', []], 'a sentence is still not the status');
 });
 
+test('26post Payor 3 (operator 2026-12-07): "OON Denial" — the Medicaid export\'s Reimbursement Status for a refusal — is red and explained as out-of-network; a qualified OON value stays amber (driven)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  ['OON Denial', 'oon denial', 'Out-of-Network Denial'].forEach((v) =>
+    assert.deepStrictEqual(T(v), ['bad', ['Out-of-network / OON']], 'THE CASE: amber with no explanation — ' + v));
+  assert.deepStrictEqual(T('OON W/ PA')[0], 'warn', 'a qualified out-of-network value is still amber');
+  assert.deepStrictEqual(T('OON Benefits')[0], 'warn');
+});
+
 test('PT1a: the source export becomes the tab — one header row, the four reader slots named once, code headers readable, the key and empty columns and unnamed rows dropped, a key letter written as its meaning, the A1 rule kept as the note (driven over the real header strings)', () => {
   const c = pt1aCtx_();
   const r = hJ(c.insPayorFromSource_(PT1A_SRC));
