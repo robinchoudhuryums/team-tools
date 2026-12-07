@@ -45704,6 +45704,45 @@ function pt1aCtx_(extra) {
   return ctx;
 }
 
+test('26post Payor 3 (FO-26-5): the source sheet as its real CSV export — through the upload\'s own reader — converts like the grid; a Y in a Yes / No column is a plain yes, never the key\'s distance rule, which belongs to the code columns (driven, made-up rows of the real shape)', () => {
+  const c = pt1aCtx_();
+  vm.runInContext(extractRawFunction('Code.js', 'kbParseCsv_'), c);
+  // The real export's shape: CRLF lines, a quoted cell holding a line break, a
+  // plan name with trailing spaces, and the "Plan Inserted Under Payor In UMS
+  // System?" column holding Yes / No / Y.
+  const rows = PT1A_SRC.map((r) => r.slice());
+  rows[3][2] = 'Y';
+  rows[2][0] = 'Traditional Medicare (No Hospice)\r\n';
+  rows[6][0] = 'Advantage Plus HMO H2962-036 (FL)  ';
+  const q = (v) => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  const csv = rows.map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+  const fromCsv = hJ(c.insPayorFromSource_(c.kbParseCsv_(csv)));
+  const fromGrid = hJ(c.insPayorFromSource_(rows));
+  assert.deepStrictEqual(fromCsv.grid, fromGrid.grid, 'the CSV path and the grid path write the same table');
+  const h = fromCsv.grid[0], body = fromCsv.grid.slice(1);
+  const umr = body.filter((r) => /^UMR/.test(r[0]))[0];
+  assert.strictEqual(umr[h.indexOf('Plan Inserted Under Payor In UMS System?')], 'Y',
+    'THE CASE: a plain yes in a Yes / No column — it read "Yes, if Branch or Driver is located within 100 miles (Y)"');
+  assert.ok(/^Yes, if Branch or Driver is located within 100 miles \(Y\)$/.test(umr[h.indexOf('K0800 ( 285-325 lb)')]), 'a code column\'s Y still reads as the key says');
+  assert.ok(/1 cell\(s\) reading "Y" now read/.test(fromCsv.changes.join('\n')), 'and the preview counts only the code cell: ' + fromCsv.changes.join(' | '));
+  assert.deepStrictEqual(body.map((r) => r[0]).filter((n) => /Traditional|Advantage Plus/.test(n)),
+    ['Traditional Medicare (No Hospice)', 'Advantage Plus HMO H2962-036 (FL)'], 'a line break or trailing spaces inside a quoted name are not part of it');
+});
+
+test('26post Payor 3 (FO-26-5): "Testing Hold" — the real export\'s spelling with no brackets — is the Testing term, blue and explained; a sentence holding the words is not (driven)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  ['Testing Hold', 'testing hold', 'Need Test Hold'].forEach((v) =>
+    assert.deepStrictEqual(T(v), ['info', ['Testing / Need Test / Testing (Hold)']], 'THE CASE: drawn uncoloured — ' + v));
+  assert.deepStrictEqual(T('Testing on hold until March'), ['', []], 'a sentence is still not the status');
+});
+
 test('PT1a: the source export becomes the tab — one header row, the four reader slots named once, code headers readable, the key and empty columns and unnamed rows dropped, a key letter written as its meaning, the A1 rule kept as the note (driven over the real header strings)', () => {
   const c = pt1aCtx_();
   const r = hJ(c.insPayorFromSource_(PT1A_SRC));

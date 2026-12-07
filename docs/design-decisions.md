@@ -8257,6 +8257,26 @@ pick them up without re-deriving the context.
     in the tables' configured order whatever the search; they are drawn in
     the order of each table's best card, the tables' order breaking a tie.
     Each group keeps its own note and its sheet's key.
+- <a id="p26-payor-3"></a>**26post Payor 3: the payor tables checked as their real CSV exports, through the upload's own reader — the key's letters are read in the code columns only; "Testing Hold" is the Testing term (FO-26-5, operator 2026-12-07; Medicare / MA first).**
+  - **Why.** The upload takes a CSV, but Payor 1 and 2 measured the operator's
+    workbooks as .xlsx — the CSV reader (`kbParseCsv_`) had never seen the
+    real files. Each export is driven through `kbParseCsv_` →
+    `insPayorFromSource_` → the lookup's tone and terms, in a scratch folder;
+    the files are never committed (the repository is public).
+  - **Medicare / MA (1,165 rows → 1,158 plans).** The CSV read cleanly: CRLF
+    lines, five quoted cells holding line breaks and 178 with edge spaces are
+    all trimmed by the conversion. Two defects, both fixed:
+    - the conversion wrote the key's meaning over EVERY column but the plan
+      name, so the six plain "Y" answers in "Plan Inserted Under Payor In UMS
+      System?" (a Yes / No column) read "Yes, if Branch or Driver is located
+      within 100 miles (Y)". The key's letters are now expanded in the code
+      columns only (`keep[].code`);
+    - "Testing Hold", without brackets, was drawn uncoloured — the Testing
+      term takes it now.
+  - **Left as written:** three cells that look like typos in the sheet
+    ("hris" and "0" under Reimbursement Status, "1/13/23" under K0005) are
+    shown neutral, as every unrecognised value is.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

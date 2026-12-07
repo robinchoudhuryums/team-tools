@@ -1659,7 +1659,8 @@ var INS_IS = {
   // Testing, Need Test and Testing (Hold) mean the same — not enough precedent
   // cases with the insurance yet to put it in another category. Whole values
   // only: a word inside other text is not the status.
-  testing: function (v) { return /^(testing|needs?\s+(a\s+)?test(ing)?)(\s*\(\s*hold\s*\))?\s*$/.test(v); },
+  // 26post Payor 3 (FO-26-5): the real Medicare / MA export also writes "Testing Hold", no brackets.
+  testing: function (v) { return /^(testing|needs?\s+(a\s+)?test(ing)?)(\s*\(\s*hold\s*\)|\s+hold)?\s*$/.test(v); },
   acceptable: function (v) { return /^acceptable\s*$/.test(v); },
   rejected: function (v) { return /^rejected([^a-z]|$)/.test(v); },
   // F7 (cycle 26): GREEN is for a value that is an accept and nothing else —

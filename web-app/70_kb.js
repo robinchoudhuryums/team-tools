@@ -1479,7 +1479,7 @@ function insPayorFromSource_(grid) {
       if (h !== fixed) why = 'so it reads as one code';
       if (useCats && catOf[c]) h = catOf[c] + ': ' + h;
       if (h !== orig && why) changes.push('Header "' + orig + '" → "' + h + '" (' + why + ').');
-      keep.push({ c: c, h: h });
+      keep.push({ c: c, h: h, code: true });   // 26post Payor 3: the key's letters are read in these columns only
       continue;
     }
     if (h !== orig && why) changes.push('Header "' + orig + '" → "' + h + '" (' + why + ').');
@@ -1601,7 +1601,12 @@ function insPayorFromSource_(grid) {
         const vt = insPayorValueTidy_(v);
         if (vt.text !== v) { const fk = v + '\u0001' + vt.text + '\u0001' + vt.why; valFixed[fk] = (valFixed[fk] || 0) + 1; v = vt.text; }
       }
-      if (k.c !== nameCol && letters.indexOf(v) >= 0) { rewritten[v] = (rewritten[v] || 0) + 1; return key[v] + ' (' + v + ')'; }
+      // 26post Payor 3 (FO-26-5): the key defines its letters for the CODE
+      // columns. The real Medicare / MA export has a "Plan Inserted Under Payor
+      // In UMS System?" column of Yes / No / Y, where a Y is a plain yes — it
+      // was rewritten to the key's "Yes, if Branch or Driver is located within
+      // 100 miles", a condition that plan's row never stated.
+      if (k.code && letters.indexOf(v) >= 0) { rewritten[v] = (rewritten[v] || 0) + 1; return key[v] + ' (' + v + ')'; }
       return v;
     });
     // A name with nothing recorded beside it is a reminder, not a rule — the

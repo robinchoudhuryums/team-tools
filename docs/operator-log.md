@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-07 — 26post Payor 3: the Medicare / MA CSV through the real upload
+
+**After the deploy, upload the Medicare / MA tab's CSV again** (Admin → Config
+→ the payor tables) so the corrected reading is stored. Nothing to set.
+
+- Six plans whose "Plan Inserted Under Payor In UMS System?" answer is a plain
+  Y no longer read "Yes, if Branch or Driver is located within 100 miles" in
+  that column — the key's letters now apply to the code columns only.
+- "Testing Hold" (no brackets) is blue and explained, like Testing (Hold).
+- Three cells look like typos and are shown as written: "hris" and "0" under
+  Reimbursement Status, and "1/13/23" under K0005.
+
 ## 2026-12-03 — 26post R7 + R8: the payor lookup's words, the alert hour, the handbook's weekends, Spanish assignment times, Q43, Drive sync
 
 **One thing to do after the deploy: run `installAutomationTriggers` again**

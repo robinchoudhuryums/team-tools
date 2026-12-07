@@ -5379,6 +5379,16 @@
     "getQaQueue"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-07",
+   "why": "26post Payor 3 (FO-26-5): the key's letters are expanded in code columns only",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "insPayorFromSource_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -12651,7 +12661,7 @@
   "insPayorFromSource_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "fd7fe6f9c60a575e"
+   "sha": "1a52d41378c81312"
   },
   "insPayorHasAll_": {
    "file": "70_kb.js",
