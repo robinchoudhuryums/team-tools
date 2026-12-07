@@ -28,4 +28,12 @@ None new (FO-26-5 stays open for the other four tabs)
 
 DOCUMENTATION UPDATES NEEDED:
 - None (design-decisions p26-payor-3 and the operator log written in this batch)
+
+ADDENDUM 2026-12-07 — parts 2–5 (FO-26-5 CLOSED):
+- Primary Medicaid: 408 rows → 405 plans, 51 sections; no conversion change. "OON Denial" (one Reimbursement Status) is the bare out-of-network refusal — the operator, 2026-12-07 — red, explained as out-of-network (INS_IS.oonBare), pinned.
+- UHC: 641 rows → 633 plans, 51 sections; no change. 45 values all coloured and explained; the two plain Y answers in "Plan Inserted" kept by part 1's fix. TRY runs past K0005 in 51 rows (E1161 / K0005 blank in 50) — dropped by the existing untitled/key rules and named in the preview; told to the operator.
+- BCBS: 831 rows → 721 plans, 51 sections; no conversion change. "OON wPA" (no slash) now matches the OON w/ PA term; "UMS- INN" is green like In-Network (acceptedExact allows the company's own name first). Both pinned. One "Unknown" Network Status shown as written.
+- Manual Mobility: 42 rows → 26 payors, 17 categories with their codes; the key and the branch notes become the standing note; "Need … Exception" is written by role (22 cells). No change; all 25 values coloured and explained. The standing note still names a person in "Must be a … Referral" — FO-26-6, waiting for the operator's role.
+TEST RESULTS (final): pure 1910 passed, 0 failed; payor DOM drives 18/18 (subset).
+NET SCORE (all parts): 4 production fixes (part 1's two; "OON Denial" and "OON wPA" unexplained, "UMS- INN" amber counted with them as display defects found in the real data: 3 more) − 0 new failure modes — recorded here as +5.
 ---END BROAD SCAN IMPLEMENTATION SUMMARY---
