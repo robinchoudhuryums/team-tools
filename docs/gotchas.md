@@ -2552,26 +2552,13 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   and the counter: paper has no Next. Pinned by the 2026-10-19 slideshow pin,
   which reads the rule inside the one block.
 
-  **AMENDED (cycle 26 F58 + F59): two keys that hold a rep's words.**
-  `umsScratchUnsaved` mirrors the Scratchpad's UNSAVED text only — a reload
-  or a closed tab inside the autosave's 800 ms, or after a failed save, used
-  to lose it. It is keyed to the account that typed it (another account on
-  the same computer neither sees nor removes it), removed the moment the
-  text is saved, and dropped after the sticky draft's 24 hours. On the next
-  open the text is shown at once but saved only after its page has been
-  read: if the page's server stamp is still the one the text was typed on
-  top of, it is saved; if the page was saved from somewhere else since, the
-  text goes onto a new "Recovered text" page. The comparison uses two SERVER
-  stamps — a computer clock that is off cannot decide it.
-  `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
-
-  **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
-  text (and, since FT1, text held because no page could take it) is kept in
-  `umsScratchUnsaved` for 24 hours and then removed at the next start-up —
-  without a word, so its owner found the pad without it and no explanation.
-  The removal is now said, in a notice that stays until dismissed, to the
-  account the text belonged to; another account's expired copy is removed
-  silently, as before. Nothing is kept longer.
+  **Found by the seams audit of 2026-12-07: a second print rule outside the
+  block.** `web-app/shared/script_manual_render.html` (the handbook reader
+  both apps share) carries its own `@media print` rule for `.kb-peek-pop`
+  (line 107; its handbook-app copy at 108), which the print pins never see —
+  they read `styles.html` only. It hides a section-preview popover, so
+  nothing prints wrong today; folding it into the one block, or waiving it by
+  name, is held as INV-475 (FO-26-52).
 
 <a id="g113-read-the-server-through-serversource-never-by"></a>
 
@@ -4330,6 +4317,27 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   The department, the resume point, the visit day and the display settings
   stay the browser's. Verify: the FO6 pin (the key; the net that no read or
   write of the three bypasses `hbKey_`) and the FO6 DOM drive.
+
+  **AMENDED (cycle 26 F58 + F59): two keys that hold a rep's words.**
+  `umsScratchUnsaved` mirrors the Scratchpad's UNSAVED text only — a reload
+  or a closed tab inside the autosave's 800 ms, or after a failed save, used
+  to lose it. It is keyed to the account that typed it (another account on
+  the same computer neither sees nor removes it), removed the moment the
+  text is saved, and dropped after the sticky draft's 24 hours. On the next
+  open the text is shown at once but saved only after its page has been
+  read: if the page's server stamp is still the one the text was typed on
+  top of, it is saved; if the page was saved from somewhere else since, the
+  text goes onto a new "Recovered text" page. The comparison uses two SERVER
+  stamps — a computer clock that is off cannot decide it.
+  `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
+
+  **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
+  text (and, since FT1, text held because no page could take it) is kept in
+  `umsScratchUnsaved` for 24 hours and then removed at the next start-up —
+  without a word, so its owner found the pad without it and no explanation.
+  The removal is now said, in a notice that stays until dismissed, to the
+  account the text belonged to; another account's expired copy is removed
+  silently, as before. Nothing is kept longer.
 
 <a id="g114-a-zero-that-could-mean-three-different"></a>
 - **A computed ZERO that could mean three different things must say WHICH —
