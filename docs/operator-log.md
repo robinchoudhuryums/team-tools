@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R12: the handbook chapter banner's kicker in dark mode
+
+Adds NO operator state.
+
+- In dark mode the small line above a handbook chapter's title ("Policies &
+  Procedures Handbook · Chapter N") is drawn a shade lighter, like the lines
+  under it, so it reads clearly on the tinted banner. CI's accessibility check
+  had failed on it.
+
+
 ## 2026-12-08 — 26post R11: the day popover asks; the resolved replies in Central time
 
 Adds NO operator state.

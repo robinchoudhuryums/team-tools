@@ -64,8 +64,10 @@
     .kb-man-mast.kb-man-p8::after { content: '8'; } .kb-man-mast.kb-man-p9::after { content: '9'; } .kb-man-mast.kb-man-p10::after { content: '10'; }
     .kb-main .kb-man-sec-head { box-shadow: inset 3px 0 0 var(--man-c); padding-left: 14px; }
     /* 26post R5 (found by its dark desktop scenario): --muted-2 is AA on the dark paper, not on the tinted banner —
-       #7b8496 on #171d27 read 4.49:1 — so the banner's meta line and index heading take --muted */
-    .kb-main .kb-man-mast .kb-man-mast-meta, .kb-main .kb-man-mast .kb-man-mast-ix-h { color: var(--muted); }
+       #7b8496 on #171d27 read 4.49:1 — so the banner's meta line and index heading take --muted.
+       26post R12: and its kicker ("Policies & Procedures Handbook · Chapter N"), the third --muted-2
+       line on the banner — axe failed it on main's CI (handbook-chapter-dark-desktop). */
+    .kb-main .kb-man-mast .kb-man-mast-k, .kb-main .kb-man-mast .kb-man-mast-meta, .kb-main .kb-man-mast .kb-man-mast-ix-h { color: var(--muted); }
   }
   /* 26post R5 (operator 2026-12-01): the reading column is CENTRED in the reading
      area. Left-aligned, its 900px stopped ~480px short of the rail at a 1920px
