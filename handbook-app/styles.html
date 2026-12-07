@@ -3086,5 +3086,13 @@
     :root[data-print-one] .ed-print-pages.print-one { display: block !important; }
     .ed-print-pages img { display: block; width: 100%; height: auto; break-after: page; }
     .ed-print-pages img:last-child { break-after: auto; }
+
+    /* (9) — a screenshot preview (the handbook's `.kb-peek`, 25post round 5)
+       is a hover aid: its popover never prints, and the dotted underline that
+       marks a button name is dropped on paper. It sat in the shared reader
+       partial as a second print block (found by the seams audit of
+       2026-12-07, INV-475); both apps load this file, so it lives here. */
+    .kb-peek-pop { display: none !important; }
+    .kb-peek { text-decoration: none; }
   }
 </style>

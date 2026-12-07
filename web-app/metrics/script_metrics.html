@@ -2959,11 +2959,20 @@ function spanishResolverShares_(resolved, members) {
   var by = {}, total = 0;
   (members || []).forEach(function (m) {
     var k = String(m || '').toLowerCase().trim();
-    if (k && !by[k]) by[k] = { resolver: k, n: 0, manual: 0, times: [] };
+    if (k && !by[k]) by[k] = { resolver: k, n: 0, manual: 0, times: [], assignTimes: [] };
+  });
+  // 26post R8 (FO-26-36): a manager's rows carry the time from a manager's
+  // assignment to the resolve; it is filed under the member it was ASSIGNED
+  // to. Only a manager's answer has the field (spanishResolvedTimesFor_).
+  (resolved || []).forEach(function (r) {
+    var a = String((r && r.assignedTo) || '').toLowerCase().trim();
+    if (!a || r.assignMinutes == null || !isFinite(Number(r.assignMinutes))) return;
+    if (!by[a]) by[a] = { resolver: a, n: 0, manual: 0, times: [], assignTimes: [] };
+    by[a].assignTimes.push(Number(r.assignMinutes));
   });
   (resolved || []).forEach(function (r) {
     var k = String((r && r.resolver) || '').toLowerCase().trim() || '(unattributed)';
-    if (!by[k]) by[k] = { resolver: k, n: 0, manual: 0, times: [] };
+    if (!by[k]) by[k] = { resolver: k, n: 0, manual: 0, times: [], assignTimes: [] };
     by[k].n++;
     if (r && r.manual) by[k].manual++;
     // 26post R2: the member's response times — business minutes from the
@@ -2978,7 +2987,9 @@ function spanishResolverShares_(resolved, members) {
     r.pct = total ? Math.round((r.n / total) * 100) : 0;
     r.timed = r.times.length;
     r.medianMin = spanishMedianWhole_(r.times);
-    delete r.times;
+    r.assignTimed = r.assignTimes.length;
+    r.assignMedianMin = spanishMedianWhole_(r.assignTimes);
+    delete r.times; delete r.assignTimes;
   });
   return { rows: rows, total: total, evenPct: spanishEvenPct_(rows.length) };
 }
@@ -3059,6 +3070,7 @@ function spanishShareHtml_() {
         '<span style="flex:0 0 auto;color:var(--muted)"><b style="color:var(--ink)">' + esc(String(r.n)) + '</b> · ' + esc(String(r.pct)) + '%' +
           (r.manual ? ' · ' + esc(String(r.manual)) + ' manual' : '') +
           (showTime && r.medianMin != null ? '<span class="sp-share-time" title="Median business-hours time from the request to this member\'s reply, over ' + esc(String(r.timed)) + ' repl' + (r.timed === 1 ? 'y' : 'ies') + '"> · median reply ' + esc(spanishFmtDur_(r.medianMin)) + '</span>' : '') +
+          (isMgr && r.assignMedianMin != null ? '<span class="sp-share-time" title="Median business-hours time from a manager\'s assignment to this member to the resolve, over ' + esc(String(r.assignTimed)) + ' assigned request' + (r.assignTimed === 1 ? '' : 's') + '"> · median after assignment ' + esc(spanishFmtDur_(r.assignMedianMin)) + '</span>' : '') +
         '</span>' +
       '</div>' +
       '<div style="position:relative;height:8px;border-radius:999px;background:var(--paper-2)">' +
@@ -3071,7 +3083,11 @@ function spanishShareHtml_() {
     esc(String(sh.total)) + ' resolved in the window' +
     (evenPct != null ? ' · dashed marker = an even split (&approx;' + evenPct + '% each across ' + esc(String(sh.rows.length)) + ' resolvers)' : '') +
     (rd.truncated ? ' · scan capped — shares may be incomplete' : '') + '.' +
-    ' Median reply is business hours from the request to the member’s own reply; a request marked resolved by hand is counted, never timed.</div>';
+    ' Median reply is business hours from the request to the member’s own reply; a request marked resolved by hand is counted, never timed.' +
+    // 26post R8 (FO-26-36): managers only, as the server sends it.
+    (isMgr ? ' After assignment is business hours from a manager’s assignment to the resolve, under the member it was assigned to.' +
+      (rd.assignUnavailable ? ' <b>Assignment times could not be read</b> (' + esc(String(rd.assignUnavailable).replace(/\.$/, '')) + ') — none are shown.' : '') : '') +
+    '</div>';
   return html + '</div>';
 }
 
@@ -3682,7 +3698,11 @@ function spanishResolvedCard_(t) {
     '<div class="sp-task-subj">' + esc(t.subject) + '</div>' +
     '<div class="sp-task-body" style="color:var(--muted)">' +
       (when ? '<span class="sp-resolved-when">' + icon('clock', 11) + ' Resolved ' + esc(when) + '</span> · ' : '') +
-      'by ' + esc(t.resolver || 'a team member') + (t.manual ? ' · marked manually' : '') + '</div>' +
+      'by ' + esc(t.resolver || 'a team member') + (t.manual ? ' · marked manually' : '') +
+      // 26post R8 (FO-26-36): a manager's card says who it was assigned to, and
+      // how long after the assignment it was resolved — only a manager is sent it.
+      (t.assignedTo ? '<span> · assigned to ' + esc(t.assignedTo.split('@')[0]) + (t.assignedBy ? ' by ' + esc(t.assignedBy.split('@')[0]) : '') +
+        (t.assignMinutes != null ? ', resolved ' + esc(spanishFmtDur_(t.assignMinutes)) + ' after' : '') + '</span>' : '') + '</div>' +
     '<div class="sp-task-actions">' + open + '</div>' +
   '</div>';
 }

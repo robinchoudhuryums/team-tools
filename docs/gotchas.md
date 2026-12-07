@@ -2552,26 +2552,15 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   and the counter: paper has no Next. Pinned by the 2026-10-19 slideshow pin,
   which reads the rule inside the one block.
 
-  **AMENDED (cycle 26 F58 + F59): two keys that hold a rep's words.**
-  `umsScratchUnsaved` mirrors the Scratchpad's UNSAVED text only — a reload
-  or a closed tab inside the autosave's 800 ms, or after a failed save, used
-  to lose it. It is keyed to the account that typed it (another account on
-  the same computer neither sees nor removes it), removed the moment the
-  text is saved, and dropped after the sticky draft's 24 hours. On the next
-  open the text is shown at once but saved only after its page has been
-  read: if the page's server stamp is still the one the text was typed on
-  top of, it is saved; if the page was saved from somewhere else since, the
-  text goes onto a new "Recovered text" page. The comparison uses two SERVER
-  stamps — a computer clock that is off cannot decide it.
-  `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
-
-  **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
-  text (and, since FT1, text held because no page could take it) is kept in
-  `umsScratchUnsaved` for 24 hours and then removed at the next start-up —
-  without a word, so its owner found the pad without it and no explanation.
-  The removal is now said, in a notice that stays until dismissed, to the
-  account the text belonged to; another account's expired copy is removed
-  silently, as before. Nothing is kept longer.
+  **Found by the seams audit of 2026-12-07: a second print rule outside the
+  block.** `web-app/shared/script_manual_render.html` (the handbook reader
+  both apps share) carries its own `@media print` rule for `.kb-peek-pop`
+  (line 107; its handbook-app copy at 108), which the print pins never see —
+  they read `styles.html` only. It hides a section-preview popover, so
+  nothing prints wrong today; folding it into the one block, or waiving it by
+  name, was held as INV-475; 26post Seams pins (2026-12-07) made it rule (9)
+  of the one block, which both apps load, and the INV-475 pin counts the
+  print blocks across every partial each page includes.
 
 <a id="g113-read-the-server-through-serversource-never-by"></a>
 
@@ -4330,6 +4319,27 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   The department, the resume point, the visit day and the display settings
   stay the browser's. Verify: the FO6 pin (the key; the net that no read or
   write of the three bypasses `hbKey_`) and the FO6 DOM drive.
+
+  **AMENDED (cycle 26 F58 + F59): two keys that hold a rep's words.**
+  `umsScratchUnsaved` mirrors the Scratchpad's UNSAVED text only — a reload
+  or a closed tab inside the autosave's 800 ms, or after a failed save, used
+  to lose it. It is keyed to the account that typed it (another account on
+  the same computer neither sees nor removes it), removed the moment the
+  text is saved, and dropped after the sticky draft's 24 hours. On the next
+  open the text is shown at once but saved only after its page has been
+  read: if the page's server stamp is still the one the text was typed on
+  top of, it is saved; if the page was saved from somewhere else since, the
+  text goes onto a new "Recovered text" page. The comparison uses two SERVER
+  stamps — a computer clock that is off cannot decide it.
+  `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
+
+  **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
+  text (and, since FT1, text held because no page could take it) is kept in
+  `umsScratchUnsaved` for 24 hours and then removed at the next start-up —
+  without a word, so its owner found the pad without it and no explanation.
+  The removal is now said, in a notice that stays until dismissed, to the
+  account the text belonged to; another account's expired copy is removed
+  silently, as before. Nothing is kept longer.
 
 <a id="g114-a-zero-that-could-mean-three-different"></a>
 - **A computed ZERO that could mean three different things must say WHICH —
@@ -7140,6 +7150,16 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   sender's computer and that the certificate held in the app is the record.
   Verify: the F15 pure pin.
 
+  **AMENDED (seams audit 2026-12-07, INV-478): the installer can be gone, or
+  just DIFFERENT.** The triggers run as the account that installed them, while
+  the department replies, the Spanish inbox and the dropped-in recordings are
+  in the DEPLOYING account's mailbox. Installed from the editor by another
+  account, the reply scan read no replies and the audio clean-up found no
+  pieces to remove — each a quiet run, nothing failed. `TRIGGER_RUNS_AS_DEPLOYER`
+  names the four jobs that read a mailbox (derived by a pin from the trigger
+  handlers that reach Gmail), and the `triggerRunsAs` check on Admin → System
+  names the two accounts when they differ. Verify: the INV-478 pin.
+
 <a id="g154-a-half-day-has-no-fixed-start"></a>
 
 - **A half day is neither a day off nor a normal day, and it has NO fixed start
@@ -7303,7 +7323,7 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   when their address was a SUBSTRING of the list (`ann@x.com` inside
   `maryann@x.com`); the test is by whole address (`mailListHasAddress_`).
 
-**AMENDED (26post Payor 1 — measured on the real workbook, 2026-11-24): the sheet's own letter is a token too.** The lookup's colour and explanation were driven over every distinct acceptance value in the operator's five real tabs (about 49,000 cells). The location rule matched the WORD "location" — and the sheet writes it as a letter: "L" (16 cells) and "L ( 285-325 lb)" (105). Neither had a tone, and the bare letter had no explanation either, though the workbook's own key tab defines both. "X ( 350 lb)" and "X ( 285-325 lb)" had no tone, because only the bare X was an accept — and the second was explained as "Location-based (285–325 lb)", which it is not. `INS_IS.location` now also reads a leading L before a bracket, an "&" or the end; an X followed by a bracket is an accept with a condition (amber); the weight-range term no longer attaches to an X. A bare "Y" was deliberately NOT added: the operator's earlier rule is that it renders verbatim and neutral, never a guessed verdict, and its pin caught the attempt. The Reimbursement Status column's words (Testing, Need Test, Acceptable, Rejected — about 680 cells) are still shown as written with no explanation; what they should say is the operator's to define.
+**AMENDED (26post Payor 1 — measured on the real workbook, 2026-11-24): the sheet's own letter is a token too.** The lookup's colour and explanation were driven over every distinct acceptance value in the operator's five real tabs (about 49,000 cells). The location rule matched the WORD "location" — and the sheet writes it as a letter: "L" (16 cells) and "L ( 285-325 lb)" (105). Neither had a tone, and the bare letter had no explanation either, though the workbook's own key tab defines both. "X ( 350 lb)" and "X ( 285-325 lb)" had no tone, because only the bare X was an accept — and the second was explained as "Location-based (285–325 lb)", which it is not. `INS_IS.location` now also reads a leading L before a bracket, an "&" or the end; an X followed by a bracket is an accept with a condition (amber); the weight-range term no longer attaches to an X. A bare "Y" was deliberately NOT added: the operator's earlier rule is that it renders verbatim and neutral, never a guessed verdict, and its pin caught the attempt. **Reversed by 26post R7 (operator 2026-12-03):** the operator asked for the Y cells to be coloured — a bare Y now reads as X (accepted) and a Y with a weight as an accept with a condition; the operator confirmed on 2026-12-07 that Y means the same as X — yes, acceptable. The Reimbursement Status column's words (Testing, Need Test, Acceptable, Rejected — about 680 cells) are still shown as written with no explanation; what they should say is the operator's to define.
 
 **AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a name of three words is a token too, and a two-letter code that is also a word is a state only loosely.** The search's state readers split a text into words and tried one- and two-word state names. "District of Columbia" is three: a State cell reading it named nothing, in all four by-state tables. "Washington D.C Medicaid" read as WASHINGTON — the word, then two stray letters. So "dc medicaid" ranked the District's own rows below every plan that names no state, under "Traditional Medicaid in ALL Other States", and "washington medicaid" listed the District's rows as Washington's. `insDcPad_` rewrites every form of the District as the code DC, padded to the same length so offsets into the text still hold, and the three readers (`insStatesIn_`, `insLeadingStates_`, `insPayorNameStates_`) read through it. The same run showed "bcbs arkansas medicaid" putting a Pennsylvania plan first: another state's row lost only 20 points and its name held the words in the order typed. A plan that names another state FOR CERTAIN now ranks after every plan for the searched state or for none. "For certain" is the import preview's own list (`insPlanStatesNamed_`): a bare PA (prior auth), MA (Medicare Advantage), ID (member ID), CO, IN, OR, ME, OK, HI, DE, MD, LA or PR still reads as its state, so a search for it finds the row, but never sends a plan to the back; "(IN)" in parentheses of its own is certain, "(MA)" and "(PR)" are not. Pins: the five Payor 2 state pins.
 
@@ -7679,6 +7699,17 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (naming the day whose edits would go) when the modal is dirty; "Keep
   editing" puts the picker back on the day being edited and loads nothing.
   A clean modal, and a pick of the day already shown, ask nothing.
+
+  **AMENDED (seams audit 2026-12-07, INV-476): three more, found by a DERIVED
+  net.** The list of guarded overlays had been kept by hand (INV-357) and was
+  eight behind; the net that replaced it reads every `ensureOverlay` call and
+  its markup, and found three overlays a person types into with no guard —
+  the scheduled-call reminder, the search-synonyms editor and a new QA log
+  entry. Each opens with `unsaved` now; the reminder dialog is clean again
+  once a reminder is saved, and the QA entry's Continue closes as `saved`.
+  The day popover stays unguarded on purpose for now: its close also runs on
+  mouse-leave, so a guard needs the hover path told apart first (FO-26-55).
+  Verify: the INV-476 pin.
 
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 

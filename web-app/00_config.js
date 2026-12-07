@@ -164,7 +164,11 @@ const CONFIG = {
   SHOW_TEAMMATE_TYPE:        true,
   MISSED_PUNCH_LOOKBACK_DAYS:7,
 
-  AUTO_MISSED_ALERT_HOUR_IST: 6,
+  // 26post R8 (operator 2026-12-03, FO-26-32): the missed clock-out alert runs
+  // at this hour in the MANAGERS' timezone. It ran at 6am IST — the managers'
+  // previous evening — so a clock-out missed on Friday was said on Monday
+  // evening. Re-run installAutomationTriggers after changing it.
+  AUTO_MISSED_ALERT_HOUR_MGR: 7,
   AUTO_EXPORT_HOUR_IST:       12,
 
   // ── Clock-view shift schedule ─────────────────────────────────────────
@@ -1203,6 +1207,18 @@ const OFFBOARDED_EMAILS_MAX = 100;
 // account is disabled, so offboarding the installer silently stops every job.
 // Stamped by the installer; read by the triggerOwner detector. Auto-managed.
 const AUTOMATION_TRIGGER_OWNER_PROP = 'AUTOMATION_TRIGGER_OWNER';
+// INV-478 (seams audit 2026-12-07): the scheduled jobs that are right only when
+// the triggers RUN AS the deploying account — each reads or changes the mailbox
+// of the account it runs as, and the mail it is about reaches the DEPLOYER's
+// (the app sends as the deployer, and replies come back to it). A pin derives
+// this list from every trigger handler that reaches Gmail; the triggerRunsAs
+// detector names it when the recorded runs-as account is not the deployer.
+const TRIGGER_RUNS_AS_DEPLOYER = {
+  scanDeptRequestReplies: 'the Dept Request reply scan reads the department replies, which come back to the deploying mailbox',
+  autoAssignSpanishThreadsScheduled: 'Spanish auto-assign reads the Spanish inbox threads in the deploying mailbox',
+  sendSpanishEscalationDigest: 'the Spanish escalation digest reads the Spanish inbox threads in the deploying mailbox',
+  removeExpiredQaAudio: 'the QA audio clean-up removes recording pieces, which are stored in the deploying mailbox (26post QA-R2)',
+};
 // 25post (operator 2026-10-16) — when each liveness check was FIRST WATCHED:
 // {'digest:<key>' | 'job:<action>': ms}. A digest added by a deploy, or a job a
 // deploy or a setting newly enables, was judged from the trigger install (or

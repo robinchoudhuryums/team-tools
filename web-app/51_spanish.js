@@ -221,7 +221,7 @@ function spanishThreadRoles_(msgs, kind, members, haveMembers, vmSender, vmFilte
       // 26): a follow-up that QUOTES that reply is a request — the helper
       // reads the reply's own opening, not the marker anywhere in the body.
       const body = m.getPlainBody();
-      if (spanishIsCourtesyOnly_(body) || spanishIsAppReply_(body) || spanishIsAppNotice_(body)) role = 'other';   // R2b: nor the app's assignment note
+      if (spanishIsCourtesyOnly_(body, spanishMemberNames_()) || spanishIsAppReply_(body) || spanishIsAppNotice_(body)) role = 'other';   // R2b: nor the app's assignment note; R8: "Gracias Ana" is a thank-you
       // F10 (cycle 26): the requester's out-of-office answers the app's
       // reply-all on the same thread, from the requester's address — it
       // reopened the request it was resolved on, unclaimed, every time. An
@@ -278,6 +278,46 @@ const SPANISH_COURTESY_WORDS_ = [
   'les', 'bendiga', 'igualmente', 'que', 'tenga', 'buen', 'dia', 'tarde', 'noche', 'recibido', 'recibida', 'ya', 'esta',
   'todo', 'bien', 'super', 'claro', 'se', 'lo', 'agradezco', 'agradecida', 'agradecido', 'mucho', 'feliz',
 ];
+/** PURE (Node-pinned) — 26post R8 (operator 2026-12-03): the Spanish inbox
+ *  members' FIRST NAMES, folded to lower case without accents, for the
+ *  courtesy rule — "Gracias Ana" is a thank-you to a member, not a new ask.
+ *  From each member's roster name (its first word), and from a member address
+ *  written first.last (the part before the dot). Two letters or more. */
+function spanishMemberNamesFrom_(members, roster) {
+  const out = [];
+  const add = function (w) {
+    const f = String(w || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '');
+    if (f.length >= 2 && out.indexOf(f) < 0 && SPANISH_COURTESY_WORDS_.indexOf(f) < 0) out.push(f);
+  };
+  const m = members || {};
+  Object.keys(m).forEach(function (e) {
+    const local = String(e).split('@')[0];
+    if (/[._-]/.test(local)) add(local.split(/[._-]/)[0]);
+  });
+  (roster || []).forEach(function (r) {
+    if (r && m[String(r.email || '').trim().toLowerCase()]) add(String(r.name || '').trim().split(/\s+/)[0]);
+  });
+  return out;
+}
+/** The members' first names for this execution — read once and kept (the
+ *  roles walk runs per thread). A roster that cannot be read leaves the names
+ *  the addresses give: a missing name only makes a thank-you a request again,
+ *  the direction that costs one click (g159). */
+let _spanishMemberNames = null;
+function spanishMemberNames_() {
+  if (_spanishMemberNames) return _spanishMemberNames;
+  const members = getSpanishInboxMembers_();
+  const roster = [];
+  try {
+    const rows = getEmployeeRosterRows_();
+    for (let i = 1; i < rows.length; i++) {
+      const email = empRosterEmail_(rows[i]);
+      if (email) roster.push({ email: email, name: String(rows[i][EMP.NAME] || '') });
+    }
+  } catch (e) { /* the addresses' names only */ }
+  _spanishMemberNames = spanishMemberNamesFrom_(members, roster);
+  return _spanishMemberNames;
+}
 /** PURE (Node-pinned; SP-2 follow-up, operator 2026-10-05) — is this message
  *  ONLY a courtesy reply ("Gracias!", "Thank you so much 🙏", "Ok, perfecto")?
  *  Reads the NEW text (`drReplyNewText_` — quoted history and the signature
@@ -285,8 +325,9 @@ const SPANISH_COURTESY_WORDS_ = [
  *  word is a courtesy word, or there is no word and a courtesy emoji. A "?"
  *  or "¿", a digit, any other word, an empty new text or more than 200
  *  characters is a REQUEST — the direction that costs one click, never a
- *  hidden question. */
-function spanishIsCourtesyOnly_(body) {
+ *  hidden question. 26post R8: `names` (optional) are words that count as
+ *  courtesy too — the members' first names, so "Gracias Ana" is a thank-you. */
+function spanishIsCourtesyOnly_(body, names) {
   const t = drReplyNewText_(body).split('\n').filter(function (l) {
     return !/^\s*(enviado desde mi|sent from my|get outlook for|obtener outlook para)\b/i.test(l);
   }).join(' ').trim();
@@ -294,7 +335,8 @@ function spanishIsCourtesyOnly_(body) {
   const folded = t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const words = folded.split(/[^a-z]+/).filter(Boolean);
   if (!words.length) return /👍|🙏|🙂|😊|👌|❤/.test(t);
-  return words.every(function (w) { return SPANISH_COURTESY_WORDS_.indexOf(w) >= 0; });
+  const extra = names || [];
+  return words.every(function (w) { return SPANISH_COURTESY_WORDS_.indexOf(w) >= 0 || extra.indexOf(w) >= 0; });
 }
 /** PURE (SP-2, cycle 23 Batch 13; Node-pinned) — a thread as a SEQUENCE of
  *  requests. M5 made every voicemail its own request; an email thread was one
@@ -827,13 +869,16 @@ function getSpanishInboxResolved(days) {
     // member's reply time is a figure about THEM. A non-manager is sent their
     // own times and nobody else's — the counts, resolvers and dates stay.
     spanishResolvedTimesFor_(out, emp);
+    // 26post R8 (FO-26-36): assignment → resolution, for managers only (the
+    // operator: "that data should be manager-only") — computed for no one else.
+    const assignUnavailable = spanishAssignTimes_(out, emp);
     // Resolution-share chart (operator 2026-08-17): ship the configured member
     // list so a member who resolved NOTHING renders as a zero bar — the
     // fairness check is exactly about them. Internal team emails, behind the
     // same canSeeSpanishInbox_ gate as everything else here.
     return { address: addr, days: d, resolved: out, members: Object.keys(members),
       truncated: threads.length >= SPANISH_THREAD_SCAN_MAX || vmFoldR.truncated,
-      deptUnavailable: deptIdx.unavailable };
+      deptUnavailable: deptIdx.unavailable, assignUnavailable: assignUnavailable };
   } catch (err) { return { error: 'Spanish inbox read failed: ' + err.message }; }
 }
 /** PURE (Node-pinned) — FO-26-37: strip the reply times from every resolved
@@ -844,7 +889,11 @@ function spanishResolvedTimesFor_(rows, emp) {
   if (emp && emp.isManager) return rows;
   const me = String((emp && emp.email) || '').trim().toLowerCase();
   (rows || []).forEach(function (r) {
-    if (!r || r.manual || String(r.resolver || '').trim().toLowerCase() === me) return;
+    if (!r) return;
+    // 26post R8 (FO-26-36): assignment times are for managers only — even a
+    // member's own.
+    ['assignedTo', 'assignedBy', 'assignedMs', 'assignMinutes', 'assignWallMinutes'].forEach(function (k) { delete r[k]; });
+    if (r.manual || String(r.resolver || '').trim().toLowerCase() === me) return;
     r.resolveMinutes = null; r.resolveWallMinutes = null; r.timeHidden = true;
   });
   return rows;
@@ -863,7 +912,7 @@ function spanishThreadBodyMessage_(msgs, vmSender, vmFilter) {
     msgs.forEach(function (m, k) {
       if (k > 0 && requester && emailAddrOnly_(m.getFrom()) === requester) {
         const b = m.getPlainBody();
-        if (!spanishIsCourtesyOnly_(b) && !spanishIsAppNotice_(b)) newestReq = m;   // a thank-you is not the request; nor (R2b) the app's note, on a thread the deployer opened
+        if (!spanishIsCourtesyOnly_(b, spanishMemberNames_()) && !spanishIsAppNotice_(b)) newestReq = m;   // a thank-you is not the request; nor (R2b) the app's note, on a thread the deployer opened
       }
     });
     return { msg: newestReq, vmCount: 0 };
@@ -1590,6 +1639,67 @@ function spanishClaimsFold_(rows) {
     out[tid] = { by: by, assignedBy: (actor && actor !== by) ? actor : '', atMs: Number(r[4]) || 0 };
   });
   return out;
+}
+/** PURE (Node-pinned) — 26post R8 (operator 2026-12-03, FO-26-36): the claim
+ *  rows as each thread's HISTORY, oldest first — { threadId: [{atMs, by,
+ *  assignedBy, release}] }. `assignedBy` is set when someone other than the
+ *  claimant made the claim (a manager's assignment). Same rows and same junk
+ *  rule as spanishClaimsFold_, which keeps only the latest. */
+function spanishClaimEvents_(rows) {
+  const out = {};
+  (rows || []).forEach(function (r) {
+    const tid = String((r && r[0]) || '').trim();
+    if (!tid) return;
+    const action = String((r && r[1]) || '').trim().toLowerCase();
+    const atMs = Number(r[4]) || 0;
+    if (action === 'release') { (out[tid] = out[tid] || []).push({ atMs: atMs, by: '', assignedBy: '', release: true }); return; }
+    if (action !== 'claim') return;
+    const by = String((r && r[2]) || '').trim().toLowerCase();
+    if (!by) return;
+    const actor = String((r && r[3]) || '').trim().toLowerCase();
+    (out[tid] = out[tid] || []).push({ atMs: atMs, by: by, assignedBy: (actor && actor !== by) ? actor : '', release: false });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — FO-26-36: the assignment an ANSWERED request carried —
+ *  the latest assignment made between the request and its resolve that still
+ *  stood at the resolve: a release ends it, and so does another person's
+ *  claim; the assignee claiming it themselves keeps it. {atMs, to, by} or
+ *  null (never assigned, or a member claimed it themselves). */
+function spanishEpisodeAssignment_(events, reqMs, resolveMs) {
+  let cur = null;
+  (events || []).forEach(function (e) {
+    if (!(e.atMs >= reqMs && e.atMs <= resolveMs)) return;
+    if (e.release) { cur = null; return; }
+    if (e.assignedBy) cur = e;
+    else if (cur && cur.by !== e.by) cur = null;
+  });
+  return cur ? { atMs: cur.atMs, to: cur.by, by: cur.assignedBy } : null;
+}
+/** Each thread's claim history over the state span (FO-26-36). No tab yet is
+ *  no history; a failed read THROWS — the caller says the times are unknown. */
+function spanishClaimEventsMap_() {
+  const sh = getAdpSS_().getSheetByName(SPANISH_CLAIMS_TAB);
+  if (!sh) return {};
+  return spanishClaimEvents_(spanishSpanRows_(sh, 6, 6).map(function (r) { return r.slice(1); }));
+}
+/** FO-26-36 — for a MANAGER, each resolved row that was assigned gets who
+ *  assigned it to whom, when, and the business minutes from the assignment to
+ *  the resolve (null for a resolve marked by hand — the click is not the
+ *  answer, the rule reply times follow). Mutates the rows; returns '' or the
+ *  reason the claim history could not be read. */
+function spanishAssignTimes_(rows, emp) {
+  if (!emp || !emp.isManager) return '';
+  let ev;
+  try { ev = spanishClaimEventsMap_(); } catch (e) { return String((e && e.message) || e); }
+  (rows || []).forEach(function (r) {
+    const a = spanishEpisodeAssignment_(ev[r.threadId], Number(r.receivedMs) || 0, Number(r.resolvedAtMs) || 0);
+    if (!a) return;
+    r.assignedTo = a.to; r.assignedBy = a.by; r.assignedMs = a.atMs;
+    r.assignMinutes = r.manual ? null : businessMinutesBetween_(a.atMs, r.resolvedAtMs);
+    r.assignWallMinutes = r.manual ? null : Math.max(0, Math.round((r.resolvedAtMs - a.atMs) / 60000));
+  });
+  return '';
 }
 /** The claim map over the state span. No tab yet reads as no claims; SP-3: a
  *  FAILED read throws. "No claims" let the steal guard pass and auto-assign

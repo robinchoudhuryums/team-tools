@@ -863,12 +863,23 @@ function insPayorScore_(name, query) {
   const q = String(query || '').toLowerCase().trim();
   if (!n || !q) return 0;
   let score = 0;
-  const pos = n.indexOf(q);
+  // 26post R7 (FO-26-9): text that opens with a word of two characters or
+  // fewer is found only at the START of a word in the name — "in medicaid"
+  // was found inside "Wisconsin Medicaid", and "in" inside every name with
+  // the letters in it. A longer word is still found anywhere ("health" in
+  // "UnitedHealthcare").
+  const at = function (t) {
+    if (!/^[a-z0-9&]{1,2}(\s|$)/.test(t)) return n.indexOf(t);
+    let i = n.indexOf(t);
+    while (i > 0 && /[a-z0-9&]/.test(n.charAt(i - 1))) i = n.indexOf(t, i + 1);
+    return i;
+  };
+  const pos = at(q);
   if (pos >= 0) score += 100 - Math.min(50, pos);   // whole query as a substring
   const toks = q.split(/\s+/).filter(function (t) { return t.length >= 2; });
   if (!toks.length) return score;
   let hits = 0;
-  toks.forEach(function (t) { if (n.indexOf(t) >= 0) { hits++; score += 10; } });
+  toks.forEach(function (t) { if (at(t) >= 0) { hits++; score += 10; } });
   if (hits === toks.length) score += 30;            // every token present
   return score;
 }
@@ -895,7 +906,9 @@ function insDcPad_(text) {
  *  york"); a two-letter code only in capitals in a payor NAME ("UHC TX"),
  *  because a name is prose ("in", "or"). In a typed QUERY a rep writes
  *  lower case, so a code reads in any case there — except the three that are
- *  everyday words in a query ("in", "or", "me"), which only count in capitals.
+ *  everyday words in a query ("in", "or", "me"), which only count in capitals
+ *  or as the whole search (26post R7, operator 2026-12-03: "in" alone is
+ *  Indiana; "in medicaid" is the word "in").
  *  Returns { states: ['TX', …], rest, sure } — `rest` is the text with the
  *  states taken out.
  *
@@ -927,7 +940,7 @@ function insStatesIn_(text, isQuery) {
     if (Object.prototype.hasOwnProperty.call(US_STATE_NAMES, lc)) { add(US_STATE_NAMES[lc], true); continue; }
     const up = w.toUpperCase();
     if (w.length === 2 && US_STATE_CODES.indexOf(up) >= 0 &&
-        (w === up || (isQuery && ['in', 'or', 'me'].indexOf(lc) < 0))) { add(up, codeSure(up)); continue; }
+        (w === up || (isQuery && (['in', 'or', 'me'].indexOf(lc) < 0 || words.length === 1)))) { add(up, codeSure(up)); continue; }
     rest.push(w);
   }
   return { states: states, rest: rest.join(' '), sure: sure };
@@ -1004,7 +1017,14 @@ function insPayorHasAll_(name, query) {
   const n = String(name == null ? '' : name).toLowerCase();
   const toks = String(query == null ? '' : query).toLowerCase().split(/[^a-z0-9&]+/).filter(function (t) { return t.length >= 2; });
   if (!toks.length) return false;
-  return toks.every(function (t) { return n.indexOf(t) >= 0; });
+  // 26post R7 (FO-26-9): a word of two characters counts only at the START of
+  // a word in the name — "in" is not found inside "Wisconsin".
+  return toks.every(function (t) {
+    if (t.length > 2) return n.indexOf(t) >= 0;
+    let i = n.indexOf(t);
+    while (i > 0 && /[a-z0-9&]/.test(n.charAt(i - 1))) i = n.indexOf(t, i + 1);
+    return i >= 0;
+  });
 }
 /** PURE (Node-pinned) — 26post Payor 2: the CODE columns a plan's row leaves
  *  blank. `insPayorRowObj_` keeps only the cells that hold a value, so a code
@@ -1459,7 +1479,7 @@ function insPayorFromSource_(grid) {
       if (h !== fixed) why = 'so it reads as one code';
       if (useCats && catOf[c]) h = catOf[c] + ': ' + h;
       if (h !== orig && why) changes.push('Header "' + orig + '" → "' + h + '" (' + why + ').');
-      keep.push({ c: c, h: h });
+      keep.push({ c: c, h: h, code: true });   // 26post Payor 3: the key's letters are read in these columns only
       continue;
     }
     if (h !== orig && why) changes.push('Header "' + orig + '" → "' + h + '" (' + why + ').');
@@ -1581,7 +1601,12 @@ function insPayorFromSource_(grid) {
         const vt = insPayorValueTidy_(v);
         if (vt.text !== v) { const fk = v + '\u0001' + vt.text + '\u0001' + vt.why; valFixed[fk] = (valFixed[fk] || 0) + 1; v = vt.text; }
       }
-      if (k.c !== nameCol && letters.indexOf(v) >= 0) { rewritten[v] = (rewritten[v] || 0) + 1; return key[v] + ' (' + v + ')'; }
+      // 26post Payor 3 (FO-26-5): the key defines its letters for the CODE
+      // columns. The real Medicare / MA export has a "Plan Inserted Under Payor
+      // In UMS System?" column of Yes / No / Y, where a Y is a plain yes — it
+      // was rewritten to the key's "Yes, if Branch or Driver is located within
+      // 100 miles", a condition that plan's row never stated.
+      if (k.code && letters.indexOf(v) >= 0) { rewritten[v] = (rewritten[v] || 0) + 1; return key[v] + ' (' + v + ')'; }
       return v;
     });
     // A name with nothing recorded beside it is a reminder, not a rule — the
@@ -1690,11 +1715,26 @@ function insPayorValueTidy_(raw) {
   const v = String(raw == null ? '' : raw);
   let t = v.replace(/\bneeds?\s+[A-Z][a-z]+(?:'|\u2019)s\s+[Ee]xception\b/gi, 'Needs a supervisor exception');
   if (t !== v) return { text: t, why: 'named by role' };
-  t = v.replace(/\b(re)f?ferr?al\b/gi, function (w) { return /^R/.test(w) ? 'Referral' : 'referral'; })
+  // 26post (operator 2026-12-07, FO-26-6): the Austin / San Antonio branch
+  // note's "Must be a <name> Referral" is that branch's Field Ops Manager —
+  // the role, not the person. Only on a line about Austin / San Antonio, and
+  // never for a word that is not a name ("Must be a Priority Referral").
+  let named = false;
+  if (/austin\s*\/\s*san\s*antonio/i.test(v)) {
+    t = v.replace(/\b[Mm]ust\s+be\s+an?\s+([A-Z][a-z]+)(?:'|\u2019)?s?\s+([Rr]ef+err?al)\b/g, function (m, who, word) {
+      if (/^(priority|physician|doctor|facility|hospital|medicare|medicaid|direct|new)$/i.test(who)) return m;
+      named = true;
+      return 'Must be an Austin/San Antonio Field Ops Manager ' + word;
+    });
+  } else {
+    t = v;
+  }
+  const base = t;
+  t = base.replace(/\b(re)f?ferr?al\b/gi, function (w) { return /^R/.test(w) ? 'Referral' : 'referral'; })
     .replace(/\bfacl?it?y\b/gi, function (w) { return /^F/.test(w) ? 'Facility' : 'facility'; })
     .replace(/\bSanMarcos\b/g, 'San Marcos')
     .replace(/\bif patience asks\b/gi, 'if patient asks');
-  return { text: t, why: t !== v ? 'a misspelling' : '' };
+  return { text: t, why: named ? 'named by role' : (t !== v ? 'a misspelling' : '') };
 }
 /** PURE (Node-pinned) — PT4: a code column's header split into its item
  *  CATEGORY and its code label — "Walker: E0143 & E0156" → {group: 'Walker',

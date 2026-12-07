@@ -5481,7 +5481,10 @@ function cnSchedPrefillFromNote_(noteId) {
 }
 
 function cnOpenSchedModal_(opts) {
-  var overlay = ensureOverlay('cn-sched-overlay', { label: 'Scheduled call reminders', onClose: cnCloseSchedModal_ });
+  // INV-476 (seams 2026-12-07): a reminder being typed — its time, its label —
+  // is asked about before Escape or the backdrop throws it away (g166).
+  var overlay = ensureOverlay('cn-sched-overlay', { label: 'Scheduled call reminders', onClose: cnCloseSchedModal_,
+    unsaved: { what: 'this reminder' } });
   var today = '';
   try { today = isoDateTz(empTz()); } catch (e) {}
   overlay.innerHTML =
@@ -5629,6 +5632,8 @@ function cnSchedCreate_(btn) {
       }
       var t = document.getElementById('cn-sched-time'); if (t) t.value = '';
       var l = document.getElementById('cn-sched-label'); if (l) l.value = '';
+      // INV-476: the reminder is saved and its fields cleared — nothing left to lose.
+      var so = document.getElementById('cn-sched-overlay'); if (so) so._dirty = false;
       cnSchedRenderList_();
       showToast('Reminder scheduled', 'toast-success');
       // CNUI-08 (cycle 23): a new reminder is a Needs-you task — mark-done and

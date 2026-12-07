@@ -52,7 +52,10 @@ function doGet(e) {
   const s = String((e && e.parameter && e.parameter.s) || '').trim();
   // u (cycle 26, Batch 8 follow-on 6): whose browser storage this is — see hbAccountKey_.
   t.hbParams = { s: /^[\w.§ -]{1,24}$/.test(s) ? s : '', u: hbAccountKey_() };
+  // INV-475 (seams 2026-12-07): the frame rule Team Tools keeps (S8) — DEFAULT,
+  // never ALLOWALL — said here too, rather than left to the platform default.
   return t.evaluate()
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT)
     .setTitle('UMS Handbook')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

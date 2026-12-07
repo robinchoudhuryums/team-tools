@@ -1977,6 +1977,7 @@ function hbReminderRunText_(o, nowMs) {
   if (!o || !(Number(o.at) > 0)) return ' No run is on record yet — if this stays, the daily trigger is not installed.';
   var when = new Date(Number(o.at)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   if (o.status === 'off') return '';
+  if (o.status === 'idle') return ' Last run ' + when + ': not sent — a weekend.';   // 26post R8: workdays only
   if (o.status === 'running') {
     return nowMs - Number(o.at) > 900000 ? ' The last run started ' + when + ' and did not finish.' : ' A run started ' + when + '.';
   }
@@ -1991,7 +1992,7 @@ function hbPaintProgress_() {
   var res = HB_TR.progress, head = '<h3 class="hb-pp-h3">Progress</h3>';
   if (!res || res.error) { host.innerHTML = head + '<p class="hb-msg bad" role="alert">Progress could not be loaded: ' + esc(String((res && res.error) || 'the server did not answer').replace(/\.$/, '')) + '.</p>'; return; }
   var rows = hbProgressRows_(res.people);
-  var reminders = '<p class="hb-quiet hb-tr-rem">Reminder emails are ' + (res.remindersOn ? '<b>on</b> — anyone with an overdue plan is emailed once a day.' + esc(hbReminderRunText_(res.reminders, Date.now())) : '<b>off</b>.') + '</p>';
+  var reminders = '<p class="hb-quiet hb-tr-rem">Reminder emails are ' + (res.remindersOn ? '<b>on</b> — anyone with an overdue plan is emailed once a day, Monday to Friday.' + esc(hbReminderRunText_(res.reminders, Date.now())) : '<b>off</b>.') + '</p>';
   var sub = document.getElementById('hb-tr-sub'), me = HB_ME || {};
   var people = res.people || [];
   if (sub && hbTrIsLead_()) sub.textContent = (me.me && me.me.department ? hbChapterLabel_(me.me.department) + ' · ' : '') + people.length + (people.length === 1 ? ' person' : ' people');

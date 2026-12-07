@@ -21,11 +21,13 @@ links, and the headings are the PDF's bookmarks (Chromium's outline).
 Input : $MANUAL_OUT/Policies-and-Procedures-Handbook-v3.0.html (make_all.sh)
 Output: $MANUAL_OUT/review-packets/pdf/Policies-and-Procedures-Handbook-v3.0.pdf
         $MANUAL_OUT/review-packets/pdf/Policies-and-Procedures-Handbook-v3.0-Chapter-<N>-<Name>.pdf
-Needs Python Playwright and a Chromium (its own, or CHROMIUM / PLAYWRIGHT_BROWSERS_PATH).
+Needs Python Playwright and a Chromium: its own, or the pre-installed one chromium_path.py
+finds (CHROMIUM_PATH / CHROMIUM / PLAYWRIGHT_BROWSERS_PATH, then /opt/pw-browsers).
 """
 import glob, os, re, subprocess, sys
 sys.path.insert(0, ".")
 from make_review_packets import KEYS
+from chromium_path import launch
 
 BASE = "Policies-and-Procedures-Handbook-v3.0"
 MANUAL_OUT = os.environ.get("MANUAL_OUT", "dist")
@@ -74,15 +76,6 @@ FOOTER = ('<div style="font-family:\'IBM Plex Sans\',Arial,sans-serif;font-size:
           'padding:0 0.45in;display:flex;justify-content:space-between">'
           f'<span>UniversalMed Supply · Policies &amp; Procedures Handbook · Confidential — Internal Use Only</span>'
           '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>')
-
-
-def chromium():
-    """A pre-installed Chromium, for when Playwright's own download is not there."""
-    if os.environ.get("CHROMIUM"):
-        return os.environ["CHROMIUM"]
-    found = sorted(glob.glob(os.path.join(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "/opt/pw-browsers"),
-                                          "chromium-*", "chrome-linux", "chrome")))
-    return found[-1] if found else None
 
 
 def fonts_through_proxy(page):
@@ -140,10 +133,7 @@ if __name__ == "__main__":
     for f in glob.glob(os.path.join(OUT, "*.pdf")):   # a chapter no packet reviews any more must not linger
         os.remove(f)
     with sync_playwright() as p:
-        try:
-            browser = p.chromium.launch()
-        except Exception:
-            browser = p.chromium.launch(executable_path=chromium())
+        browser = launch(p)   # 26post R10: chromium_path.py finds the pre-installed build in either layout
         page = browser.new_page()
         fonts_through_proxy(page)
         for part in [None] + CHAPTERS:

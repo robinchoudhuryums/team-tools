@@ -2310,7 +2310,8 @@ test('TRIPWIRE (M-7): no mail sender is called inside a locked region (post-lock
   assert.ok(sendersAll.length >= 15, 'transitive mail-sender inventory armed (got ' + sendersAll.length + ')');
   // Deliberate in-lock senders, each with a load-bearing reason:
   const ALLOWLIST = {
-    emailFromCallNote: 'INV-42 — send-then-stamp is one locked unit: the send outcome decides success:false vs stamp, and the stamp must not race a concurrent edit',
+    emailFromCallNote: 'INV-42 — send-then-stamp is one locked unit: the send outcome decides success:false vs stamp, and the stamp must not race a concurrent edit. ' +
+      'Since 25post the six note actions hold the rep LEASE, not this lock — but a lease is taken under this lock (INV-451), so while the send holds it no note action on the Sheet can start, and the stamp at the stored row index cannot race a delete (FO-26-53, seams 2026-12-07)',
   };
   const offenders = [];
   Object.keys(funcs).forEach((n) => {
@@ -16634,7 +16635,10 @@ test('insToneCls_ — the legend tone map; unknown tokens stay NEUTRAL', () => {
   assert.strictEqual(t('PR'), 'warn');
   assert.strictEqual(t('TRY'), 'info');
   assert.strictEqual(t('Hawaii only'), 'info');
-  assert.strictEqual(t('Y'), '', 'the 6 stray Y cells render VERBATIM in neutral tone — never a guessed verdict (operator rule)');
+  assert.strictEqual(t('Y'), 'good', '26post R7 (operator 2026-12-03): a bare Y is the sheet\'s yes, read like X — it was neutral by an earlier rule');
+  assert.strictEqual(t('Testing'), 'info', 'R7: the Reimbursement Status words are toned');
+  assert.strictEqual(t('Acceptable'), 'good');
+  assert.strictEqual(t('Rejected'), 'bad');
   assert.strictEqual(t(''), '');
   assert.strictEqual(t('approved'), '', 'an unknown word containing "pr" mid-token is not PR');
 });
@@ -22374,7 +22378,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   assert.ok(/class="qa-choice-sel" data-qa-crit="' \+ esc\(c\.key\) \+ '" aria-label=/.test(qan), 'a choice renders a NAMED select');
   assert.ok(/if \(v === '' \|\| v == null \|\| QA_STATE\.ratings\[key\] === v\) delete QA_STATE\.ratings\[key\];/.test(qan), 'clicking the selected answer (or the blank option) UNSELECTS');
   // The "Log an audit" dialog: ensureOverlay + a name + an idempotent close hook.
-  assert.ok(/ensureOverlay\('qa-log-new-overlay', \{ labelledBy: 'qa-log-new-title', onClose: qaLogNewClose_ \}\)/.test(qan), 'a NAMED dialog via ensureOverlay (INV-83)');
+  assert.ok(/ensureOverlay\('qa-log-new-overlay', \{ labelledBy: 'qa-log-new-title', onClose: qaLogNewClose_,\s*unsaved: \{ what: 'this new audit entry' \} \}\)/.test(qan), 'a NAMED dialog via ensureOverlay (INV-83), guarded against a discarding close (INV-476)');
   assert.ok(/id="qa-log-new-title"/.test(qan), 'the labelledBy target exists in the markup');
   assert.ok(/<option value="__manual__">No recording attached \(manual entry\)<\/option>/.test(qan), 'the recording-less fallback is offered LAST, as a fallback');
   assert.ok(/Audits should have a recording attached, for posterity/.test(qan), 'the fallback states the operator\'s posture');
@@ -25874,7 +25878,7 @@ test('TQ-3: installAutomationTriggers refuses with NOTHING deleted when the quot
       return b;
     };
     const ctx = vm.createContext({
-      CONFIG: { AUTO_MISSED_ALERT_HOUR_IST: 6, AUTO_EXPORT_HOUR_IST: 12, TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' },
+      CONFIG: { AUTO_MISSED_ALERT_HOUR_MGR: 7, AUTO_EXPORT_HOUR_IST: 12, TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' },
       ScriptApp: {
         WeekDay: { FRIDAY: 'FRIDAY' },
         getProjectTriggers: () => state.existing.map(trig),
@@ -30741,7 +30745,7 @@ test('B-2b: the Scratchpad remembers where it was left, clamped to THIS window (
 // 22post Batch C — Spanish assign notifications, presence on the live view
 console.log('\n22post Batch C — Spanish assign notifications, presence');
 
-test('C-8: an assignment tells the assignee — one PHI-free email per assignee per action, never the actor (driven)', () => {
+test('C-8: an assignment tells the assignee — one email per assignee per action, never the actor; given no details it is the count, the name and a link (26post R2: details reach an address inside the org only — renamed FO-26-53, it said "PHI-free") (driven)', () => {
   const ctx = vm.createContext({ String, Number, Object, CN_EMAIL_PALETTE: {} });
   ['spanishAssignNotices_', 'spanishMyOpenClaims_', 'spanishClaimLive_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const J = (x) => JSON.parse(JSON.stringify(x));
@@ -35763,7 +35767,8 @@ test('TRUI-2 (cycle 23): the signature pad is a FIXED palette — white ground, 
 console.log('\ncycle 23 Batch 10 — PHI boundary, config, metrics polish');
 
 const b10Ctx_ = (fns, extra) => {
-  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseFloat, parseInt, RegExp, Error },
+  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseFloat, parseInt, RegExp, Error,
+    spanishMemberNames_: () => [] },   // 26post R8: the members' first names (none here unless a pin gives them)
     extra || {}));
   if (fns.indexOf('intakeParseWeight_') >= 0) vm.runInContext(intakeWeightBoundsSrc_(), ctx);   // Batch 11
   fns.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
@@ -36625,8 +36630,9 @@ test('SP-2 (cycle 23 Batch 13): the resolved list and the stats card count each 
     spanishVmFold_: () => ({ rows: [], truncated: false, suppressed: 0, unparsed: 0, minSeconds: 5, on: false }),
     businessMinutesBetween_: (a, b) => Math.round((b - a) / 60000),
   };
-  const rctx = b13Ctx_(['getSpanishInboxResolved', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishResolvedTimesFor_'], base)   // FO-26-37: a manager, who is sent every time;
-  const rows = b10J(rctx.getSpanishInboxResolved(7)).resolved;
+  const rctx = b13Ctx_(['getSpanishInboxResolved', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishResolvedTimesFor_', 'spanishAssignTimes_', 'spanishEpisodeAssignment_'], Object.assign({ spanishClaimEventsMap_: () => ({}) }, base))   // FO-26-37: a manager, who is sent every time;
+  const rr = b10J(rctx.getSpanishInboxResolved(7)); if (!rr.resolved) throw new Error(JSON.stringify(rr));
+  const rows = rr.resolved;
   assert.deepStrictEqual(rows.map((x) => [x.threadId, x.resolver, x.manual, x.resolveWallMinutes]).sort(),
     [['tA', 'm2@x', false, 60], ['tA', 'm@x', false, 60], ['tB', 'boss@x', true, null], ['tF', 'boss@x', true, null]],
     'THE REGRESSION: tA\'s second answer is listed and attributed; tB\'s pending follow-up is not a row; tF\'s click came before the reply, so it was the close');
@@ -36698,6 +36704,99 @@ test('SP-2 (cycle 23 Batch 13): a repeat voicemail after an answered one carries
     'the answered voicemail names its member; the repeat one is pending with the answer as its claim floor');
   const man = b10J(ctx.spanishVmFold_(7, { v1: { by: 'boss@x', ms: T + 60 * M } }, { 'm@x': true }, true, {}).rows).map((r) => r.floorMs);
   assert.deepStrictEqual(man, [T + 60 * M, T + 60 * M], 'a resolve click after the answer raises the floor to the click');
+});
+
+test('26post R8 (operator 2026-12-03): a thank-you that names a member — "Gracias Ana" — is a courtesy, not a new request; the names come from the members\' roster names and first.last addresses; a name alone with a question or a number is still a request (driven)', () => {
+  const c = b13Ctx_(['spanishMemberNamesFrom_', 'spanishThreadRoles_', 'spanishVmMatch_'], { emailAddrOnly_: b13Addr_ });
+  const members = { 'ana.garcia@ums.com': true, 'lgomez@ums.com': true, 'cs@ums.com': true };
+  const roster = [{ email: 'lgomez@ums.com', name: 'Lucía Gómez' }, { email: 'bob@ums.com', name: 'Bob Smith' }, { email: 'cs@ums.com', name: 'Gracias Team' }];
+  const names = b10J(c.spanishMemberNamesFrom_(members, roster));
+  assert.deepStrictEqual(names.sort(), ['ana', 'lucia'], 'Ana from first.last, Lucía from the roster (accent folded); Bob is no member; a name that is already a courtesy word adds nothing');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Ana', names), true, 'THE CHANGE: it reopened the request');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('¡Muchas gracias, Lucía! 🙏', names), true);
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Ana', []), false, 'without the names it is a request, as before');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Bob', names), false, 'a name that is not a member\'s is a new word');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Ana, ¿me llamas?', names), false, 'a question is a request');
+  assert.strictEqual(c.spanishIsCourtesyOnly_('Gracias Ana, TRX 4410', names), false, 'a number is a request');
+  // The roles walk reads the names: the thank-you is neutral, the request stays answered.
+  const M = (from, ms, body) => ({ getFrom: () => from, getDate: () => new Date(ms), getSubject: () => 's', getPlainBody: () => body, getHeader: () => '' });
+  c.spanishMemberNames_ = () => names;
+  const roles = b10J(c.spanishThreadRoles_([M('rep@x.com', 1, 'ayuda'), M('ana.garcia@ums.com', 2, 'Listo.'), M('rep@x.com', 3, 'Gracias Ana')], 'email', members, true)).map((r) => r.role);
+  assert.deepStrictEqual(roles, ['request', 'resolver', 'other'], 'the thank-you to Ana does not reopen');
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-21): the QA queue says whether Sync from Drive can run — none with no folder (and no Drive call), closed on the domain refusal, unknown on any other failure, ok; the page draws Sync only for ok or unknown (driven)', () => {
+  let calls = 0, fail = null, folder = 'F1';
+  const ctx = { qaFolderId_: () => folder, DriveApp: { getRootFolder: () => { calls++; if (fail) throw new Error(fail); return { getId: () => 'root' }; } } };
+  vm.createContext(ctx);
+  ['qaDriveSyncState_', 'driveDisabledError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'ok');
+  fail = 'The feature you are attempting to use has been disabled by your domain administrator.';
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'closed', 'THE CASE: the domain has Drive disabled');
+  fail = 'Service error: Drive';
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'unknown', 'any other failure is not "closed" — Sync stays and says why');
+  folder = ''; calls = 0;
+  assert.strictEqual(ctx.qaDriveSyncState_(), 'none'); assert.strictEqual(calls, 0, 'no folder, no Drive call');
+  assert.ok(/driveSync: qaDriveSyncState_\(\)/.test(stripJsComments_(extractRawFunction('Code.js', 'getQaQueue'))), 'the queue payload carries it');
+  const c = {}; vm.createContext(c);
+  vm.runInContext(extractFunction('qa/script_qa.html', 'qaDriveSyncShown_'), c);
+  assert.deepStrictEqual(['ok', 'unknown', 'closed', 'none'].map((v) => c.qaDriveSyncShown_({ driveSync: v, folderConfigured: true })), [true, true, false, false]);
+  assert.deepStrictEqual([c.qaDriveSyncShown_({ folderConfigured: true }), c.qaDriveSyncShown_({ folderConfigured: false }), c.qaDriveSyncShown_(null)], [true, false, false], 'a payload from before the field reads its folder flag');
+  const q = extractFunction('qa/script_qa.html', 'qaCoverageSectionHtml_');
+  assert.ok(/\(qaDriveSyncShown_\(d\) \? '<button type="button" class="qa-btn" id="qa-sync-btn"/.test(q), 'the button is drawn behind the rule');
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-36): assignment → resolution — the claim history folds per thread; the assignment that stood at the resolve is timed from the assignment, manual resolves untimed; managers only; a failed claim read is said; the share chart files it under the assignee (driven)', () => {
+  const c = b13Ctx_(['spanishClaimEvents_', 'spanishEpisodeAssignment_', 'spanishAssignTimes_'], { businessMinutesBetween_: (a, b) => Math.round((b - a) / 60000) });
+  const M = 60000;
+  // [threadId, action, claimant, actor, atMs]
+  const ev = b10J(c.spanishClaimEvents_([
+    ['t1', 'claim', 'ana@x', 'boss@x', 10 * M], ['t1', 'claim', 'ana@x', 'ana@x', 12 * M],
+    ['t2', 'claim', 'ana@x', 'boss@x', 10 * M], ['t2', 'release', '', 'ana@x', 11 * M],
+    ['t3', 'claim', 'ana@x', 'boss@x', 10 * M], ['t3', 'claim', 'luis@x', 'luis@x', 11 * M],
+    ['t4', 'claim', 'luis@x', 'luis@x', 10 * M], ['', 'claim', 'x@x', 'x@x', 1], ['t5', 'junk', 'x@x', '', 1],
+  ]));
+  assert.deepStrictEqual(Object.keys(ev).sort(), ['t1', 't2', 't3', 't4'], 'junk rows fold to nothing');
+  assert.deepStrictEqual(ev.t1[0], { atMs: 10 * M, by: 'ana@x', assignedBy: 'boss@x', release: false }, 'a claim made by someone else is an assignment');
+  assert.strictEqual(ev.t1[1].assignedBy, '', 'the assignee claiming it is not an assignment');
+  const A = (t, req, res) => b10J(c.spanishEpisodeAssignment_(ev[t], req, res));
+  assert.deepStrictEqual(A('t1', 0, 60 * M), { atMs: 10 * M, to: 'ana@x', by: 'boss@x' }, 'the assignee claiming it keeps the assignment');
+  assert.strictEqual(A('t2', 0, 60 * M), null, 'a release ends it');
+  assert.strictEqual(A('t3', 0, 60 * M), null, 'another person\'s claim ends it');
+  assert.strictEqual(A('t4', 0, 60 * M), null, 'a member who claimed it themselves was never assigned');
+  assert.strictEqual(A('t1', 20 * M, 60 * M), null, 'an assignment from before the request (an earlier episode) does not count');
+  // spanishAssignTimes_ — managers only; a manual resolve is untimed; a failed read is said.
+  c.spanishClaimEventsMap_ = () => ev;
+  const rows = () => [{ threadId: 't1', receivedMs: 0, resolvedAtMs: 40 * M, manual: false }, { threadId: 't1', receivedMs: 0, resolvedAtMs: 50 * M, manual: true }, { threadId: 't4', receivedMs: 0, resolvedAtMs: 40 * M }];
+  const rep = rows();
+  assert.strictEqual(c.spanishAssignTimes_(rep, { isManager: false, email: 'ana@x' }), '');
+  assert.ok(rep.every((r) => !('assignedTo' in r)), 'THE RULE: a non-manager is computed nothing — not even on their own rows');
+  const mgr = rows();
+  assert.strictEqual(c.spanishAssignTimes_(mgr, { isManager: true }), '');
+  assert.deepStrictEqual([mgr[0].assignedTo, mgr[0].assignedBy, mgr[0].assignMinutes, mgr[0].assignWallMinutes], ['ana@x', 'boss@x', 30, 30], 'timed from the assignment to the resolve');
+  assert.deepStrictEqual([mgr[1].assignedTo, mgr[1].assignMinutes], ['ana@x', null], 'a resolve marked by hand is assigned but untimed');
+  assert.ok(!('assignedTo' in mgr[2]), 'never assigned: no fields');
+  c.spanishClaimEventsMap_ = () => { throw new Error('Sheet unreachable'); };
+  const bad = rows();
+  assert.strictEqual(c.spanishAssignTimes_(bad, { isManager: true }), 'Sheet unreachable', 'a failed claim read is SAID, never read as "never assigned"');
+  assert.ok(bad.every((r) => !('assignedTo' in r)));
+  // The non-manager strip covers the new fields too (their own rows included).
+  const strip = stripJsComments_(extractRawFunction('Code.js', 'spanishResolvedTimesFor_'));
+  assert.ok(/assignMinutes/.test(strip) && /assignedTo/.test(strip), 'spanishResolvedTimesFor_ deletes the assignment fields for a non-manager');
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'getSpanishInboxResolved'));
+  assert.ok(/assignUnavailable = spanishAssignTimes_\(out, emp\)/.test(ep) && /assignUnavailable: assignUnavailable/.test(ep), 'the endpoint computes and ships the outcome');
+  // The client: the share chart files the time under the ASSIGNEE, whoever resolved.
+  const ctx = {}; vm.createContext(ctx);
+  ['spanishResolverShares_', 'spanishMedianWhole_', 'spanishEvenPct_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), ctx));
+  const sh = b10J(ctx.spanishResolverShares_([
+    { resolver: 'luis@x', assignedTo: 'ana@x', assignMinutes: 30, resolveMinutes: 50 },
+    { resolver: 'ana@x', assignedTo: 'ana@x', assignMinutes: 10, resolveMinutes: 20 },
+    { resolver: 'ana@x', assignedTo: 'ana@x', assignMinutes: null, manual: true },
+  ], ['ana@x', 'luis@x']));
+  const ana = sh.rows.filter((r) => r.resolver === 'ana@x')[0], luis = sh.rows.filter((r) => r.resolver === 'luis@x')[0];
+  assert.deepStrictEqual([ana.assignTimed, ana.assignMedianMin, luis.assignTimed, luis.assignMedianMin], [2, 20, 0, null], 'two timed assignments to Ana; the manual one is not timed; Luis was assigned none');
+  const share = extractFunction('metrics/script_metrics.html', 'spanishShareHtml_');
+  assert.ok(/isMgr && r\.assignMedianMin != null/.test(share) && /isMgr \? ' After assignment/.test(share) && /rd\.assignUnavailable/.test(share), 'the chart shows it to managers only, explains it and says a failed read');
 });
 
 test('SP-2 (cycle 23 Batch 13): the wiring — Expand shows the follow-up, Needs-you and auto-assign read the floors, the card carries a follow-up pill with its own rule, and the resolve confirm says a follow-up comes back', () => {
@@ -36960,7 +37059,7 @@ test('Seams F1 (cycle 24): a revoke clears the KEY that granted the exemption �
     errorStateHtml_: () => '', qaSummaryStripHtml_: () => '', qaFmtDate_: () => '', qaScoreTone_: () => '',
     qaCoverageSummary_: () => ({ gaps: 0 }), qaCoverageTier_: () => ({ key: '' }),
     mtRenderTable_: (o) => { captured = o; return ''; } });
-  ['qaPeriodLabelOf_', 'qaCoverageSectionHtml_'].forEach((f) => vm.runInContext(extractFnFrom(qaSrc, f), cctx));
+  ['qaPeriodLabelOf_', 'qaCoverageSectionHtml_', 'qaDriveSyncShown_'].forEach((f) => vm.runInContext(extractFnFrom(qaSrc, f), cctx));
   const d = { isManager: true, period: '2026-10', nextPeriod: '2026-11', nextPeriodLabel: 'Nov 2026', target: 3, coverage: oct };
   cctx.qaCoverageSectionHtml_(d);
   const act = captured.columns.filter((c) => c.key === 'actions')[0];
@@ -39794,14 +39893,55 @@ test('R4: the starter term list — each category names its own picker question,
       (it.abbr || []).forEach((a) => { assert.ok(/^[A-Z]{2,5}$/.test(a), 'a short form is capitals: ' + a); assert.ok(!seen['#' + a], a + ' belongs to one item'); seen['#' + a] = it.v; });
     });
   });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.INTAKE_DX_SOURCES)), ['41', '42', '29', 'notes'], 'the answers read: Q41, Q42, Q29 and the notes — never Q43 itself');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.INTAKE_DX_SOURCES)), ['43', '41', '42', '29', 'notes'], 'the answers read: Q43 (since 26post R8, FO-26-46 — for what does not belong there), Q41, Q42, Q29 and the notes');
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-46): an entry IN Q43 that is not neurological is offered out — moved to its own question, or only removed when that question holds it; Q43\'s own items and a neuropathy are never prompted; Preview asks in both directions (driven)', () => {
+  const c = r4DxCtx_();
+  const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));
+  assert.deepStrictEqual(S({ '43': 'COPD' }), [{ from: '43', entry: 'COPD', cat: 'cardiopulmonary', to: '42', v: 'COPD (chronic obstructive pulmonary disease)', engine: true, move: true, has: false }],
+    'THE CASE: "COPD" typed in Q43 counted as a neurological diagnosis — offered out, and engine-relevant');
+  assert.deepStrictEqual(S({ '43': 'Emphysema', '42': 'Emphysema' }).map((x) => [x.move, x.has]), [[true, true]], 'Q42 holds it already: only the removal is offered');
+  assert.deepStrictEqual(S({ '43': 'Multiple sclerosis (MS), Ataxia' }), [], 'Q43\'s own items are never prompted');
+  assert.deepStrictEqual(S({ '43': 'Diabetic neuropathy' }), [], 'a neuropathy the form files under Q29 is neurological too — never offered out of Q43');
+  assert.deepStrictEqual(S({ '43': 'PAD' }).map((x) => x.from + '>' + x.to), ['43>29'], 'a vascular entry goes to Q29');
+  assert.deepStrictEqual(S({ '43': 'No COPD' }), [], 'a negated entry is not a diagnosis (the engine\'s own rule)');
+  assert.deepStrictEqual(S({ '43': 'COPD' }, { '43|COPD (chronic obstructive pulmonary disease)': 1 }), [], '"Not this" is kept');
+  assert.deepStrictEqual(S({ '43': 'COPD', notes: 'pt has COPD' }).map((x) => x.from), ['43'], 'the move wins over the same item offered from the notes — one prompt');
+  const h = c.intakeDxPromptHtml_(S({ '43': 'COPD' })[0], 'EN');
+  assert.ok(/data-dx-entry="COPD" data-dx-move="move"/.test(h) && />Move to Q42: COPD \(chronic obstructive pulmonary disease\)</.test(h), 'the button moves, and says so');
+  assert.ok(/counts every Q43 entry as a neurological diagnosis/.test(h) && /is-engine/.test(h));
+  const hr = c.intakeDxPromptHtml_(S({ '43': 'Emphysema', '42': 'Emphysema' })[0], 'ES');
+  assert.ok(/data-dx-move="remove"/.test(hr) && />Quitar de la pregunta 43</.test(hr), 'the removal, in Spanish');
+  const acc = extractFunction('intake/script_intake.html', 'intakeDxAccept_');
+  assert.ok(/if \(move !== 'remove'\)/.test(acc) && /filter\(function \(e\) \{ return e !== entry; \}\)/.test(acc), 'accept removes the entry from Q43 and adds the item unless it is held already');
+  const pv = extractFunction('intake/script_intake.html', 'intakeDxPreviewCheck_');
+  assert.ok(/as having one/.test(pv) && /as having none/.test(pv), 'Preview names both directions');
+});
+
+test('26post R9 (operator 2026-12-03, FO-26-47): the five terms the operator chose — Spinal muscular atrophy (Q43), Cystic fibrosis (Q42) and three Q41 picks — are on their lists and offered where they belong (driven)', () => {
+  const c = r4DxCtx_();
+  const one = (a) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, {}))).map((x) => x.from + '>' + x.to + ':' + x.v);
+  assert.deepStrictEqual(one({ notes: 'Pt has SMA type 3' }), ['notes>43:Spinal muscular atrophy'], 'SMA in capitals, from the notes');
+  assert.deepStrictEqual(one({ '42': 'atrofia muscular espinal' }), ['42>43:Spinal muscular atrophy'], 'the Spanish name');
+  assert.deepStrictEqual(one({ '41': 'Cystic fibrosis' }), ['41>42:Cystic fibrosis'], 'cystic fibrosis is a lung condition');
+  assert.deepStrictEqual(one({ '43': 'CF' }), ['43>42:Cystic fibrosis'], 'and offered out of Q43 (FO-26-46)');
+  assert.deepStrictEqual(one({ notes: 'cf. the last order' }), [], 'a lower-case "cf." is not CF');
+  const isrc = extractScript('intake/script_intake.html');
+  const lctx = {}; vm.createContext(lctx);
+  vm.runInContext(isrc.slice(isrc.indexOf('var INTAKE_CONDITION_LISTS'), isrc.indexOf('};', isrc.indexOf('var INTAKE_CONDITION_LISTS')) + 2), lctx);
+  const lists = vm.runInContext('INTAKE_CONDITION_LISTS', lctx);
+  ['Degenerative disc disease', 'Osteoporosis with fractures', 'Failed hip or knee replacement'].forEach((v) => {
+    assert.ok(lists.qualifying.indexOf(v) >= 0 && v.indexOf(',') < 0, v + ' is a Q41 pick (comma-free, the value is a comma list)');
+  });
+  assert.deepStrictEqual(one({ '41': 'Degenerative disc disease, Osteoporosis with fractures, Failed hip or knee replacement' }), [], 'Q41-only picks are offered nowhere');
 });
 
 test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the operator saw), by word, in capitals, in Spanish; a negated, unsure, already-filed or dismissed one is not; a pick the form already filed stays filed; one entry, one question (driven)', () => {
   const c = r4DxCtx_();
   const S = (a, d) => JSON.parse(JSON.stringify(c.intakeDxSuggest_(a, d)));
   const one = (a) => S(a).map((x) => x.from + '>' + x.to + ':' + x.v);
-  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }), [{ from: '41', entry: 'Multiple sclerosis (MS)', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }],
+  assert.deepStrictEqual(S({ '41': 'Multiple sclerosis (MS)' }), [{ from: '41', entry: 'Multiple sclerosis (MS)', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true, move: false, has: false }],
     'THE CASE: MS in Q41 never reached the recommendation');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'Multiple sclerosis (MS)' }), [], 'already in Q43');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', '43': 'MS' }), [], 'already in Q43 by another name');
@@ -39825,7 +39965,7 @@ test('R4: intakeDxSuggest_ — MS picked in Q41 is offered for Q43 (the case the
   assert.deepStrictEqual(one({ '42': 'peripheral neuropathy' }), ['42>43:Peripheral neuropathy']);
   assert.deepStrictEqual(one({ '29': 'Atrial fibrillation' }), ['29>42:Atrial fibrillation'], 'a custom entry in Q29');
   assert.deepStrictEqual(one({ '41': 'Multiple sclerosis (MS)', notes: 'has MS' }), ['41>43:Multiple sclerosis (MS)'], 'one prompt per diagnosis, under the first answer naming it');
-  assert.deepStrictEqual(one({ '43': 'COPD' }), [], 'Q43 is not a source — R4 offers, it never files out of the engine\'s question');
+  assert.deepStrictEqual(one({ '43': 'COPD' }), ['43>42:COPD (chronic obstructive pulmonary disease)'], 'since 26post R8 (FO-26-46): a heart or lung entry in Q43 is offered OUT — R4 had left it counted as neurological');
   assert.deepStrictEqual(one({}), [], 'an empty form');
   // The prompt: escaped, says the question, carries what it acts on.
   const h = c.intakeDxPromptHtml_({ from: 'notes', entry: '<img src=x onerror=alert(1)> MS', cat: 'neuro', to: '43', v: 'Multiple sclerosis (MS)', engine: true }, 'EN');
@@ -41870,7 +42010,8 @@ test('HB1.3-c: the server stamps the chapters it sends, the stamp moves when a s
   assert.notStrictEqual(hbServer_(Object.assign({ tabs }, HB_ENV)).getManualStamp().stamp, parts.stamp, 'a changed section is a new stamp');
   assert.strictEqual(hbServer_({ tabs: hbTabs_(), props: HB_ENV.props }).getManualStamp().error, 'Not authorized.');
   const seen = [];
-  const HtmlService = { createTemplateFromFile: () => { const t = { evaluate: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }; seen.push(t); return t; } };
+  const HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' },   // INV-475: the page states its frame rule
+    createTemplateFromFile: () => { const t = { evaluate: () => ({ setXFrameOptionsMode: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }) }; seen.push(t); return t; } };
   const web = hbServer_(Object.assign({ tabs: hbTabs_(), HtmlService }, HB_ENV));
   [['6.9.3', '6.9.3'], ['card 4', 'card 4'], ['man-6-9', 'man-6-9'], ['<script>x</script>', ''], ['6'.repeat(40), '']].forEach(([inS, out], i) => {
     web.doGet({ parameter: { s: inS } });
@@ -42473,6 +42614,9 @@ test('HB3.3-d: Training.js never writes the Knowledge Base; its writes go throug
 console.log('\nHB3.4 — sign-offs, the manager view and reminders');
 const hb34Day_ = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 /** A world with a changelog entry for man-1-1 dated `retrainIn` days from today (flagged or not). */
+/** A clock for the reminder pins (26post R8 sends on workdays only). Hoisted:
+ *  c26Clock_ is declared further down the file. */
+function hb34Clock_(at) { return class extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }; }
 function hb34World_(retrainIn, flagged, extra) {
   const tabs = hb32Tabs_();
   if (retrainIn !== null) tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.0', changelog: [{ id: 'man-1-1', date: hb34Day_(retrainIn), num: '1.1', summary: 'Changed', retraining: flagged }] })]];
@@ -42552,7 +42696,7 @@ test('HB3.4-c: the manager view, per person — plans done / overdue, quizzes be
 });
 
 test('HB3.4-d: reminders — refused to anyone but the owner, nothing sent while off; on, one email per overdue reader per day (escaped, with the link), a failed send is counted; the installer replaces its trigger (driven)', () => {
-  const sb = hb34World_(null, false);
+  const sb = hb34World_(null, false, { Date: hb34Clock_(Date.UTC(2026, 11, 2, 15)) });   // a Wednesday — 26post R8 sends on workdays only
   hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late <one>', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
   assert.ok(/Only the handbook's owner/.test(hbAs_(sb, 'rep@ex.org').hbSendTrainingReminders().error), 'a reader cannot set it off (g26)');
   assert.ok(/Only the handbook's owner/.test(sb.installHandbookReminders().error));
@@ -42566,7 +42710,7 @@ test('HB3.4-d: reminders — refused to anyone but the owner, nothing sent while
   assert.ok(/Late &lt;one&gt;/.test(sb.__mails[0].htmlBody) && /\/exec/.test(sb.__mails[0].htmlBody));
   assert.strictEqual(hbPlainV_(sb.hbSendTrainingReminders()).sent, 0, 'not twice in a day');
   // A failed send is counted, and not recorded as sent.
-  const f = hb34World_(null, false, { mailFail: true });
+  const f = hb34World_(null, false, { mailFail: true, Date: hb34Clock_(Date.UTC(2026, 11, 2, 15)) });
   hbAs_(f, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
   f.__props().HANDBOOK_REMINDERS = 'on';
   const fr = hbPlainV_(hbAs_(f, 'owner@example.org').hbSendTrainingReminders());
@@ -42576,6 +42720,41 @@ test('HB3.4-d: reminders — refused to anyone but the owner, nothing sent while
   assert.strictEqual(sb.installHandbookReminders().installed, true);
   sb.installHandbookReminders();
   assert.deepStrictEqual(sb.__triggers.map((t) => [t.getHandlerFunction(), t.n, t.h]), [['hbSendTrainingReminders', 1, 8]]);
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-32): the missed clock-out alert is installed at a MORNING hour in the managers\' timezone — at 6am IST it ran on the managers\' previous evening, and Friday\'s missed clock-out was said on Monday evening', () => {
+  const src = stripJsComments_(extractRawFunction('Code.js', 'installAutomationTriggers'));
+  assert.ok(/newTrigger\('sendDailyMissedPunchAlerts'\)\s*\.timeBased\(\)\.atHour\(CONFIG\.AUTO_MISSED_ALERT_HOUR_MGR\)\.everyDays\(1\)\s*\.inTimezone\(CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)/.test(src),
+    'THE CHANGE: the hour is read in the managers\' timezone (it was CONFIG.TIMEZONE, India)');
+  const cfg = fs.readFileSync(path.join(__dirname, '..', '..', 'web-app', '00_config.js'), 'utf8');
+  const h = Number((/AUTO_MISSED_ALERT_HOUR_MGR:\s*(\d+)/.exec(cfg) || [])[1]);
+  assert.ok(h >= 5 && h <= 10, 'a morning hour: ' + h);
+  assert.ok(!/AUTO_MISSED_ALERT_HOUR_IST/.test(cfg), 'the IST key is gone, so nothing reads the old hour');
+  // The run asks the workday rule in the managers' timezone too, so at 7am CT
+  // a Monday answers for Friday to Sunday.
+  assert.ok(/CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE/.test(extractRawFunction('Code.js', 'mailRunToday_')));
+});
+
+test('26post R8 (operator 2026-12-03, FO-26-31): the handbook\'s reminder emails go out Monday to Friday — a weekend run sends nothing, records "idle" and Team progress says so; the next workday emails whoever is still overdue (driven)', () => {
+  const sat = Date.UTC(2026, 11, 5, 15), mon = Date.UTC(2026, 11, 7, 15);
+  const sb = hb34World_(null, false, { Date: hb34Clock_(sat) });
+  hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+  hbAs_(sb, 'owner@example.org');
+  sb.__props().HANDBOOK_REMINDERS = 'on';
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.ok(/weekend/.test(r.skipped) && sb.__mails.length === 0, 'THE CHANGE: Saturday sends nothing (it emailed every overdue reader)');
+  assert.strictEqual(JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME).status, 'idle', 'and records what it did');
+  const sb2 = hb34World_(null, false, { Date: hb34Clock_(mon) });
+  hbAs_(sb2, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+  hbAs_(sb2, 'owner@example.org');
+  sb2.__props().HANDBOOK_REMINDERS = 'on';
+  assert.strictEqual(hbPlainV_(sb2.hbSendTrainingReminders()).sent, 1, 'Monday sends');
+  ['2026-12-05', '2026-12-06'].forEach((d) => assert.strictEqual(sb.hbReminderWorkday_(d), false, d));
+  ['2026-12-04', '2026-12-07', 'not a date', ''].forEach((d) => assert.strictEqual(sb.hbReminderWorkday_(d), true, d + ' sends'));
+  // The page: an idle run is said, not dropped.
+  const cli = vm.createContext({ Date, Number, String });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), cli);
+  assert.ok(/not sent — a weekend/.test(cli.hbReminderRunText_({ at: sat, status: 'idle' }, sat)));
 });
 
 // HB2.2 — bookmarks (the reader's account) and notes (the browser, synced to
@@ -45298,7 +45477,7 @@ const sp1Ctx_ = (extra, fns) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, RegExp, console: { warn() {} },
     esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     cnNlBr_: (x) => String(x).replace(/\n/g, '<br>'), CN_EMAIL_PALETTE: { ink: '#111', accent: '#0a0', muted: '#777' },
-    emailAddrOnly_: (x) => String(x || '').replace(/^.*</, '').replace(/>.*$/, '').trim().toLowerCase() }, extra || {}));
+    emailAddrOnly_: (x) => String(x || '').replace(/^.*</, '').replace(/>.*$/, '').trim().toLowerCase(), spanishMemberNames_: () => [] }, extra || {}));
   vm.runInContext(sp1Consts_(), ctx);
   (fns || []).forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   return ctx;
@@ -45526,6 +45705,88 @@ function pt1aCtx_(extra) {
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   return ctx;
 }
+
+test('26post (operator 2026-12-07, FO-26-6): the Austin / San Antonio branch note names its Field Ops Manager, never the person — "Must be a <name> Referral" on that line only, a word that is not a name left alone (driven, a made-up name)', () => {
+  const c = pt1aCtx_();
+  const T = (v) => hJ(c.insPayorValueTidy_(v));
+  assert.deepStrictEqual(T('Austin/San Antonio (Must be a Pat Referral, 1hr from SanMarcos Radius or Sup Approved)'),
+    { text: 'Austin/San Antonio (Must be an Austin/San Antonio Field Ops Manager Referral, 1hr from San Marcos Radius or Sup Approved)', why: 'named by role' },
+    'THE CASE: the person\'s name sat in the standing note every insurance answer carries');
+  assert.strictEqual(T('Austin / San Antonio: must be a Pat’s Refferal').text, 'Austin / San Antonio: Must be an Austin/San Antonio Field Ops Manager Referral', 'a possessive and the misspelling read the same');
+  assert.strictEqual(T('Austin/San Antonio (Must be a Priority Referral)').text, 'Austin/San Antonio (Must be a Priority Referral)', 'a word that is not a name is left alone');
+  assert.strictEqual(T('Dallas-Fort Worth (Must be a Pat Referral)').text, 'Dallas-Fort Worth (Must be a Pat Referral)', 'another branch\'s line is not this role');
+});
+
+test('26post Payor 3 (FO-26-5): the source sheet as its real CSV export — through the upload\'s own reader — converts like the grid; a Y in a Yes / No column is a plain yes, never the key\'s distance rule, which belongs to the code columns (driven, made-up rows of the real shape)', () => {
+  const c = pt1aCtx_();
+  vm.runInContext(extractRawFunction('Code.js', 'kbParseCsv_'), c);
+  // The real export's shape: CRLF lines, a quoted cell holding a line break, a
+  // plan name with trailing spaces, and the "Plan Inserted Under Payor In UMS
+  // System?" column holding Yes / No / Y.
+  const rows = PT1A_SRC.map((r) => r.slice());
+  rows[3][2] = 'Y';
+  rows[2][0] = 'Traditional Medicare (No Hospice)\r\n';
+  rows[6][0] = 'Advantage Plus HMO H2962-036 (FL)  ';
+  const q = (v) => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  const csv = rows.map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+  const fromCsv = hJ(c.insPayorFromSource_(c.kbParseCsv_(csv)));
+  const fromGrid = hJ(c.insPayorFromSource_(rows));
+  assert.deepStrictEqual(fromCsv.grid, fromGrid.grid, 'the CSV path and the grid path write the same table');
+  const h = fromCsv.grid[0], body = fromCsv.grid.slice(1);
+  const umr = body.filter((r) => /^UMR/.test(r[0]))[0];
+  assert.strictEqual(umr[h.indexOf('Plan Inserted Under Payor In UMS System?')], 'Y',
+    'THE CASE: a plain yes in a Yes / No column — it read "Yes, if Branch or Driver is located within 100 miles (Y)"');
+  assert.ok(/^Yes, if Branch or Driver is located within 100 miles \(Y\)$/.test(umr[h.indexOf('K0800 ( 285-325 lb)')]), 'a code column\'s Y still reads as the key says');
+  assert.ok(/1 cell\(s\) reading "Y" now read/.test(fromCsv.changes.join('\n')), 'and the preview counts only the code cell: ' + fromCsv.changes.join(' | '));
+  assert.deepStrictEqual(body.map((r) => r[0]).filter((n) => /Traditional|Advantage Plus/.test(n)),
+    ['Traditional Medicare (No Hospice)', 'Advantage Plus HMO H2962-036 (FL)'], 'a line break or trailing spaces inside a quoted name are not part of it');
+});
+
+test('26post Payor 3 (FO-26-5): "Testing Hold" — the real export\'s spelling with no brackets — is the Testing term, blue and explained; a sentence holding the words is not (driven)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  ['Testing Hold', 'testing hold', 'Need Test Hold'].forEach((v) =>
+    assert.deepStrictEqual(T(v), ['info', ['Testing / Need Test / Testing (Hold)']], 'THE CASE: drawn uncoloured — ' + v));
+  assert.deepStrictEqual(T('Testing on hold until March'), ['', []], 'a sentence is still not the status');
+});
+
+test('26post Payor 3 (operator 2026-12-07): "OON Denial" — the Medicaid export\'s Reimbursement Status for a refusal — is red and explained as out-of-network; a qualified OON value stays amber (driven)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  ['OON Denial', 'oon denial', 'Out-of-Network Denial'].forEach((v) =>
+    assert.deepStrictEqual(T(v), ['bad', ['Out-of-network / OON']], 'THE CASE: amber with no explanation — ' + v));
+  assert.deepStrictEqual(T('OON W/ PA')[0], 'warn', 'a qualified out-of-network value is still amber');
+  assert.deepStrictEqual(T('OON Benefits')[0], 'warn');
+});
+
+test('26post Payor 3 (FO-26-5, the BCBS export): "OON wPA" — no slash — is the OON w/ PA note, amber and explained; "UMS- INN" (UMS is in network) is green like In-Network; another word before the accept is still a condition (driven)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  assert.deepStrictEqual(T('OON wPA'), ['warn', ['OON w/ PA']], 'THE CASE: amber with no explanation');
+  ['OON w/PA', 'OON W/ PA', 'OON w PA'].forEach((v) => assert.deepStrictEqual(T(v), ['warn', ['OON w/ PA']], v));
+  assert.deepStrictEqual(T('OON wpap')[1].indexOf('OON w/ PA'), -1, 'a longer word is not "w PA"');
+  assert.deepStrictEqual(T('UMS- INN')[0], 'good', 'THE CASE: amber as an accept with a condition');
+  assert.deepStrictEqual(T('UMS INN')[0], 'good');
+  assert.deepStrictEqual(T('Medicare INN')[0], 'warn', 'any other word before the accept is still a condition');
+});
 
 test('PT1a: the source export becomes the tab — one header row, the four reader slots named once, code headers readable, the key and empty columns and unnamed rows dropped, a key letter written as its meaning, the A1 rule kept as the note (driven over the real header strings)', () => {
   const c = pt1aCtx_();
@@ -46101,7 +46362,7 @@ const PT4_MM = (() => {
     R({ 2: 'Branch to Delivery Locations (Can deliver beyond an hour for priority referrals)', 8: 'MO', 10: '-->', 11: 'Medicaid Only' }),
     R({ 8: 'Yes', 10: '-->', 11: 'We can process' }),
     R({ 2: 'Dallas-Fort Worth, TX (Irving, Texas)', 8: 'No', 10: '-->', 11: 'Do not process' }),
-    R({ 2: 'Austin/San Antonio (Must be a Terri Referral, 1hr from SanMarcos Radius or Sup Approved)', 8: 'OOP', 10: '-->', 11: 'OOP Only' }),
+    R({ 2: 'Austin/San Antonio (Must be a Pat Referral, 1hr from SanMarcos Radius or Sup Approved)', 8: 'OOP', 10: '-->', 11: 'OOP Only' }),
     R({ 8: 'MO/OOP', 11: "Not a medicare covered item but covered by Medicaid Plans we're INN with. If no Medicaid then have to pay OOP" }),
     R({ 8: 'NPC/NRC', 10: '-->', 11: 'No previous claims' }),
   ];
@@ -46122,7 +46383,7 @@ test('PT4: the Manual Mobility export converts — row 1\'s categories kept with
     'MO/OOP': "Not a medicare covered item but covered by Medicaid Plans we're INN with. If no Medicaid then have to pay OOP", 'NPC/NRC': 'No previous claims' },
     'the key below the table, the arrowless MO/OOP row included');
   assert.strictEqual(r.note, "Use the row for the patient's primary insurance. Branch to Delivery Locations (Can deliver beyond an hour for priority referrals): " +
-    'Dallas-Fort Worth, TX (Irving, Texas); Austin/San Antonio (Must be a Terri Referral, 1hr from San Marcos Radius or Sup Approved)');
+    'Dallas-Fort Worth, TX (Irving, Texas); Austin/San Antonio (Must be an Austin/San Antonio Field Ops Manager Referral, 1hr from San Marcos Radius or Sup Approved)');
   const ch = r.changes.join('\n');
   [/A1 "Payor\/HCPCS PTs primary ins" is the sheet's title, not a rule/, /The key below the table is the sheet's key: MO = Medicaid Only; Yes = We can process/,
     /The notes below the table are part of the standing note: Branch to Delivery Locations/,
@@ -46167,7 +46428,7 @@ test('PT4: insPayorBelowKey_ reads the key under the table by its arrow cells (a
   assert.deepStrictEqual(k.notes, ['Locations:', 'DFW']);
   assert.deepStrictEqual(k.rows, [2, 3, 4], 'the rows the key took — the payor and the blank row are not among them');
   assert.deepStrictEqual(hJ(c.insPayorBelowKey_([pt2Row_(W, { 0: 'Payor A', 1: 'Yes' }), pt2Row_(W, { 3: 'MO', 5: 'Medicaid Only' })], 0)).rows, [], 'no arrow anywhere: no key below the table (a PMD sheet\'s stray cells stay what they were)');
-  [["Need Nikunj's Exception", 'Needs a supervisor exception', 'named by role'], ['needs Terri’s exception', 'Needs a supervisor exception', 'named by role'],
+  [["Need Nikunj's Exception", 'Needs a supervisor exception', 'named by role'], ['needs Pat’s exception', 'Needs a supervisor exception', 'named by role'],
     ['DFW Only , OOP Unless Priority Refferal', 'DFW Only , OOP Unless Priority Referral', 'a misspelling'], ['referal', 'referral', 'a misspelling'],
     ['Yes - Only if patience asks us or faclity', 'Yes - Only if patient asks us or facility', 'a misspelling'], ['1hr from SanMarcos', '1hr from San Marcos', 'a misspelling'],
     ['Yes - Delivery Only', 'Yes - Delivery Only', ''], ['Patience is needed', 'Patience is needed', '']]
@@ -49006,7 +49267,8 @@ test('FO11 (cycle 26): Team Tools is shot between the phone and the desk — a l
 
 test('FO6 (cycle 26): the page is told WHOSE browser storage it holds — a short key per signed-in account, stable, different for another person, never the address — and doGet hands it over with the section; with nobody known it is empty and the page keeps the shared keys (driven)', () => {
   const seen = [];
-  const HtmlService = { createTemplateFromFile: () => { const t = { evaluate: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }; seen.push(t); return t; } };
+  const HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' },   // INV-475: the page states its frame rule
+    createTemplateFromFile: () => { const t = { evaluate: () => ({ setXFrameOptionsMode: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }) }; seen.push(t); return t; } };
   const web = hbServer_(Object.assign({ tabs: hbTabs_(), HtmlService }, HB_ENV));
   hbAs_(web, 'rep@ex.org').doGet({ parameter: { s: '6.9.3' } });
   const a = seen[0].hbParams;
@@ -50422,7 +50684,7 @@ test('FQ6: My Stats takes its own totals out of the COHORT\'s read — the windo
   assert.ok(out.cdr.totalAnswered === 10 && JSON.stringify(out).indexOf('9999') < 0 && JSON.stringify(out).indexOf('Ben') < 0, 'THE RULE: only the caller\'s own row leaves the server');
 });
 
-test('FQ7: an outbound agent not on the roster is remembered by name, and Team Metrics pairs those with the roster reps who show no outbound call — managers only; the rep view carries the tab\'s state and nothing else (driven + source)', () => {
+test('FQ7: an outbound agent not on the roster is remembered by name, and Team Metrics pairs those with the roster reps who show no outbound call — managers only; the rep view carries NO outbound meta at all since 26post F36 (renamed FO-26-53 — g138: the name said the opposite of what it asserts) (driven + source)', () => {
   const c = m1Ctx_();
   const col = { date: 0, agent: 1, connected: 2, talk: 3 };
   const rows = [['2026-11-09', 'Ana Lopez', true, 60], ['2026-11-09', 'Tran, Jo', true, 30], ['2026-11-09', 'Other Dept', true, 30], ['2026-11-09', 'Tran, Jo', false, 0],
@@ -52675,7 +52937,7 @@ test('26post F39: untitled columns are ONE line however many there are (the real
   assert.ok(/if \(conv\) \{\s*summary\.converted = \{[^}]*\};\s*\} else if \(spec\.sourceFormat === 'payorAcceptance'\) \{\s*summary\.notConverted = true;\s*\}/.test(imp), 'the summary carries notConverted for a payor table whose file did not read as the source export');
 });
 
-test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325 lb)" are location-based (amber, explained), "X ( 350 lb)" is an accept with a condition; a bare "Y" stays neutral and unexplained (the operator\'s rule), and no word that merely begins with L is read as one (driven over the real functions)', () => {
+test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325 lb)" are location-based (amber, explained), "X ( 350 lb)" is an accept with a condition; a bare "Y" is read like X since 26post R7 (operator 2026-12-03 — it was neutral by an earlier rule), and no word that merely begins with L is read as one (driven over the real functions)', () => {
   const sb = { String: String, RegExp: RegExp, Array: Array };
   vm.createContext(sb);
   const cli = extractScript('kb/script_kb.html');
@@ -52690,11 +52952,49 @@ test('26post: the lookup reads the sheet\'s own letters — "L" and "L ( 285-325
   assert.deepStrictEqual(T('L ( Up To 285) & SI/PR'), ['warn', ['SI/PR', 'Location-based', 'A & B (combined)']], 'the combined value names its location half too');
   assert.deepStrictEqual(T('X ( 350 lb)'), ['warn', ['Accepted, with a condition']], 'THE REGRESSION: no tone, no explanation');
   assert.deepStrictEqual(T('X ( 285-325 lb)'), ['warn', ['Accepted, with a condition']], 'an X with a weight is not location-based (it was explained as one)');
-  assert.deepStrictEqual(T('Y'), ['', []], 'a bare Y: verbatim and neutral, never a guessed verdict');
-  assert.deepStrictEqual(T('Y ( 285-325 lb)'), ['', ['Location-based (285\u2013325 lb)']], 'and a Y with the weight range reads exactly as it did: explained, untoned');
+  assert.deepStrictEqual(T('Y'), ['good', ['Accepted / X']], 'R7: a bare Y is the sheet\'s yes, read like X (it was verbatim and neutral)');
+  assert.deepStrictEqual(T('Y ( 285-325 lb)'), ['warn', ['Accepted, with a condition']], 'R7: a Y with the weight range is an accept with a condition, like X — not location-based');
   assert.deepStrictEqual(T('X'), ['good', ['Accepted / X']], 'the bare accept is unchanged');
   ['Limited', 'lb', 'Letter on file', 'Last updated 1/2/2026'].forEach((v) => assert.ok(T(v)[1].indexOf('Location-based') < 0 && T(v)[0] !== 'warn', v + ' is not the letter L'));
   assert.deepStrictEqual(T('Location-based ( 285-325 lb)')[0], 'warn', 'the word still reads');
+});
+
+test('26post R7 (operator 2026-12-03, FO-26-1): the Reimbursement Status words are toned and explained — Testing, Need Test and Testing (Hold) one meaning (blue), Acceptable green, Rejected red — whole values only (driven over the real functions)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  ['Testing', 'Need Test', 'Testing (Hold)', 'testing ( hold )', 'Needs Testing'].forEach((v) =>
+    assert.deepStrictEqual(T(v), ['info', ['Testing / Need Test / Testing (Hold)']], 'THE REGRESSION: no tone and no explanation — ' + v));
+  assert.deepStrictEqual(T('Acceptable'), ['good', ['Acceptable']]);
+  assert.deepStrictEqual(T('Rejected'), ['bad', ['Rejected']]);
+  assert.deepStrictEqual(T('Not acceptable'), ['bad', ['Not Accepted / NO']], 'a negated "acceptable" is still the refusal it was');
+  assert.deepStrictEqual(T('Testing new codes in 2027'), ['', []], 'a sentence holding the word is not the status');
+  const why = hJ(sb.INS_TERMS).filter((t) => /Testing/.test(t.term))[0].why;
+  assert.ok(/not enough precedent/i.test(why) && /mean the same/.test(why), 'the explanation is the operator\'s: ' + why);
+});
+
+test('26post R7 (operator 2026-12-03, FO-26-9): a lower-case in / or / me is a state only as the whole search, and a word of two characters is found only at the start of a word — "in medicaid" no longer finds Wisconsin\'s plans (driven)', () => {
+  const c = c26StateCtx_();
+  const S = (t) => hJ(c.insStatesIn_(t, true));
+  assert.deepStrictEqual(S('in').states, ['IN'], 'the whole search "in" is Indiana');
+  assert.deepStrictEqual(S('or').states, ['OR']);
+  assert.deepStrictEqual(S('me').states, ['ME']);
+  assert.deepStrictEqual(S('in medicaid'), { states: [], rest: 'in medicaid', sure: [] }, 'beside another word it is the word, as the operator\'s rule of 2026-10-27 had it');
+  assert.deepStrictEqual(S('IN medicaid').states, ['IN'], 'in capitals it is the state');
+  assert.deepStrictEqual(S('humana in texas').states, ['TX']);
+  const sc = (n, q) => c.insPayorScore_(n, q);
+  assert.strictEqual(sc('Wisconsin Medicaid', 'in medicaid') < sc('Indiana Medicaid', 'in medicaid'), true, 'Indiana above Wisconsin');
+  assert.strictEqual(sc('Wisconsin Medicaid', 'in medicaid'), 10, 'THE REGRESSION: "in medicaid" was found inside "Wisconsin Medicaid" — now only "medicaid" counts');
+  assert.strictEqual(c.insPayorHasAll_('Wisconsin Medicaid', 'in medicaid'), false, 'nor does Wisconsin hold every word');
+  assert.strictEqual(c.insPayorHasAll_('Indiana Medicaid', 'in medicaid'), true);
+  assert.strictEqual(c.insPayorHasAll_('Inland Empire Health', 'in'), true, 'a word that BEGINS with the two letters still holds it');
+  assert.ok(sc('UnitedHealthcare Community Plan', 'health') > 0, 'a longer word is still found anywhere');
+  assert.ok(sc('UnitedHealthcare', 'uhc') === 0 && sc('Molina Healthcare', 'molina health') > 100, 'and the whole-query substring is unchanged for longer words');
 });
 
 test('26post F36: a rep is sent nothing about the team\'s outbound calls — not the totals, not the adjusted figures built from them, not the tab\'s state; the intake half of the adjustment stays; a manager\'s payload is untouched (driven)', () => {
@@ -54424,7 +54724,7 @@ test('R2: one email per assignee per action, the details only to an address insi
   assert.strictEqual(cp.spanishDetailFromPending_(null), null);
   const ct = vm.createContext({ String, Number, Math, Date, SPANISH_ASSIGN_SNIPPET_CHARS: 10,
     emailAddrOnly_: b13Addr_, spanishVmCaller_: (subj) => (/from (\d+)/.exec(subj) || [])[1] || '', spanishVmTranscript_: (b) => (/Transcript: (.*)/.exec(b) || [])[1] || '',
-    spanishVmMatch_: (from, subj, snd, flt) => from === snd && subj.indexOf(flt) >= 0, spanishIsCourtesyOnly_: (b) => /^gracias$/i.test(String(b).trim()) });
+    spanishVmMatch_: (from, subj, snd, flt) => from === snd && subj.indexOf(flt) >= 0, spanishIsCourtesyOnly_: (b) => /^gracias$/i.test(String(b).trim()), spanishMemberNames_: () => [] });
   ['spanishThreadBodyMessage_', 'spanishRequestDetail_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ct));
   vm.runInContext(r2bNoticeSrc_(), ct);   // R2b: the body picker skips the app's note
   const M = (from, subj, body, ms) => ({ getFrom: () => from, getSubject: () => subj, getPlainBody: () => body, getDate: () => new Date(ms) });
@@ -54581,7 +54881,7 @@ test('R2b: the thread walk reads the app’s note as NEUTRAL wherever it would h
   // The newest message, and the body shown.
   const cl = sp1Ctx_({ spanishVmMatch_: () => false }, ['spanishIsAppReply_', 'spanishThreadLatestMs_']);
   assert.strictEqual(cl.spanishThreadLatestMs_([req, app], { 'ops@ums.com': true }), 1, 'the note is not new work for an earlier resolve to fall behind');
-  const cb = vm.createContext({ String, emailAddrOnly_: b13Addr_, spanishIsCourtesyOnly_: () => false, spanishVmMatch_: () => false });
+  const cb = vm.createContext({ String, emailAddrOnly_: b13Addr_, spanishIsCourtesyOnly_: () => false, spanishVmMatch_: () => false, spanishMemberNames_: () => [] });
   vm.runInContext(r2bNoticeSrc_() + '\n' + extractRawFunction('Code.js', 'spanishThreadBodyMessage_'), cb);
   const own = [sp1Msg_('ops@ums.com', 1, 'ayuda'), sp1Msg_('ops@ums.com', 2, note)];
   assert.strictEqual(cb.spanishThreadBodyMessage_(own, '', '').msg, own[0], 'Expand shows the request, never the note');
@@ -54760,6 +55060,384 @@ test('26post R5: the handbook\'s chapter banner draws its meta line and index he
   const muted = (/--muted:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1], muted2 = (/--muted-2:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1];
   assert.ok(ratio(muted2, '#171d27') < 4.5, 'the defect\'s pair is below AA');
   assert.ok(ratio(muted, '#171d27') >= 4.5, '--muted on the dark banner is AA');
+});
+
+console.log('\n26post Seams pins (FO-26-52 + FO-26-53, the seams audit of 2026-12-07)');
+
+// The library's rows, read once. A row is one line that starts `INV-N |`.
+const SEAM_LIB_ = fs.readFileSync(path.join(HB_ROOT, '.cycle/config.md'), 'utf8');
+const SEAM_ROWS_ = SEAM_LIB_.split('\n').filter((l) => /^INV-\d+ \|/.test(l));
+/** Every code file in the tree the library can name (no docs, no dependencies). */
+function seamTreeText_() {
+  const out = [];
+  const walk = (d) => fs.readdirSync(d).forEach((f) => {
+    if (['node_modules', '.git', 'dist', '.cycle', 'docs'].indexOf(f) >= 0) return;
+    const p = path.join(d, f);
+    if (fs.statSync(p).isDirectory()) walk(p);
+    else if (/\.(js|html|mjs|cjs|py|json|sh)$/.test(f)) {
+      let t = fs.readFileSync(p, 'utf8');
+      // This file names the absent names itself — its own list is not the tree.
+      const k = t.indexOf('const SEAM_KNOWN_ABSENT_ = {');
+      if (k >= 0) t = t.slice(0, k) + t.slice(t.indexOf('\n};', k) + 3);
+      out.push(t);
+    }
+  });
+  walk(HB_ROOT);
+  return out.join('\n');
+}
+/** PURE — the code-shaped names a row quotes that the tree does not contain:
+ *  an identifier ending in `_`, an ALL_CAPS constant, or a camelCase name. */
+function seamLibMisses_(rows, tree, known) {
+  const miss = {};
+  let checked = 0;
+  rows.forEach((r) => {
+    const id = r.match(/^INV-\d+/)[0];
+    for (const m of r.matchAll(/`([^`]+)`/g)) {
+      const n = (m[1].match(/^[A-Za-z_$][\w$]*(?=\(|$)/) || [])[0];
+      if (!n || !/_$|^[A-Z][A-Z0-9_]{3,}$|[a-z][A-Z]/.test(n)) continue;
+      checked++;
+      if (known[n]) continue;
+      if (!new RegExp('\\b' + n.replace(/\$/g, '\\$') + '\\b').test(tree)) (miss[n] = miss[n] || []).push(id);
+    }
+  });
+  return { miss, checked };
+}
+/** PURE — a versioned cache key a row quotes that is OLDER than the code's,
+ *  unless the row also quotes the current one (its amendment) or the old one
+ *  sits in a history phrase ("bumped to", "was", "→"). */
+function seamStaleKeys_(rows, current) {
+  const out = [];
+  rows.forEach((r) => {
+    const id = r.match(/^INV-\d+/)[0];
+    for (const m of r.matchAll(/\b([a-z][a-z_]*_v)(\d+)\b/g)) {
+      const cur = current[m[1]];
+      if (!cur || Number(m[2]) === cur) continue;
+      if (r.indexOf(m[1] + cur) >= 0) continue;
+      const before = r.slice(Math.max(0, m.index - 45), m.index), after = r.slice(m.index + m[0].length, m.index + m[0].length + 12);
+      if (/\b(bump\w*|was|were|from|before|previous|old|replac\w*)\b[^.;]*$/i.test(before) || /→/.test(before.slice(-6)) || /^[`:]*\s*→/.test(after)) continue;
+      out.push(id + ' ' + m[0] + ' (code: ' + m[1] + cur + ')');
+    }
+  });
+  return out;
+}
+// Names the tree no longer holds, each quoted on purpose — the list only shrinks.
+const SEAM_KNOWN_ABSENT_ = {
+  TRAINING_DIGEST_WEEKDAY: 'INV-184 names it as a REMOVED CONFIG key',
+  TagAdmin: 'INV-32 abbreviates the CallNote* audit actions — CallNoteTagAdmin',
+  TrainingReply: 'INV-32 abbreviates the CallNote* audit actions — CallNoteTrainingReply',
+  _FORMS_: 'INV-207 abbreviates _TEST_OVERRIDE_FORMS_SS_ID',
+  _QA_: 'INV-207 abbreviates _TEST_OVERRIDE_QA_SS_ID',
+  _archiveOldCallNotes_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _idempotentNoClobber: 'INV-110 abbreviates test_provisionCallNotesSheet_idempotentNoClobber',
+  _nightlyPurges_nonManagerThrows: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _purgeArchivedCallNotes_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _purgeExpiredFormData_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _runWeeklyDigests_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _weeklyDigests_: 'INV-44 names the test name it was RENAMED from (Batch S)',
+  coachingManage: 'INV-134 names the manager tab that was MERGED away',
+  test_triggerGate_hourlyJobs_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+};
+
+test('INV-472 (seams 2026-12-07): every code name the invariant library quotes exists in the tree, and a quoted cache key is the code\'s version, its history, or beside the current one — the audit found 73 rows describing code that had moved (driven)', () => {
+  const tree = seamTreeText_();
+  const r = seamLibMisses_(SEAM_ROWS_, tree, SEAM_KNOWN_ABSENT_);
+  assert.ok(r.checked > 1000, 'non-vacuous: the rows quote many names (' + r.checked + ')');
+  assert.deepStrictEqual(r.miss, {}, 'a row quotes a name the code no longer has — reword the row, or name it in SEAM_KNOWN_ABSENT_ with why');
+  Object.keys(SEAM_KNOWN_ABSENT_).forEach((n) => {
+    assert.ok(!new RegExp('\\b' + n + '\\b').test(tree), n + ' is in the tree again — take it off SEAM_KNOWN_ABSENT_ (the list only shrinks)');
+    assert.ok(SEAM_LIB_.indexOf('`' + n) >= 0, n + ' is no longer quoted — take it off SEAM_KNOWN_ABSENT_');
+  });
+  // The code's current version of every versioned cache key.
+  const app = [path.join(HB_ROOT, 'web-app')].map(function walk(d) {
+    return fs.readdirSync(d).map((f) => { const p = path.join(d, f); return fs.statSync(p).isDirectory() ? walk(p) : (/\.(js|html)$/.test(f) ? fs.readFileSync(p, 'utf8') : ''); }).join('\n');
+  })[0];
+  const current = {};
+  for (const m of app.matchAll(/['"]([a-z][a-z_]*_v)(\d+)/g)) current[m[1]] = Math.max(current[m[1]] || 0, Number(m[2]));
+  assert.ok(['dash_metrics_v', 'team_metrics_v', 'employee_roster_v', 'spanish_inbox_v'].every((k) => current[k] > 1), 'non-vacuous: the code\'s key versions were read');
+  assert.deepStrictEqual(seamStaleKeys_(SEAM_ROWS_, current), [], 'a row states an old cache key as if current');
+  // Driven: the shapes the rule exists for.
+  const fake = ['INV-1 | `noSuchHelper_` and `kbMd_`', 'INV-2 | the key is `dash_metrics_v7`', 'INV-3 | the key was bumped to `dash_metrics_v7`',
+    'INV-4 | `dash_metrics_v7` (now `dash_metrics_v9`)'];
+  assert.deepStrictEqual(seamLibMisses_(fake, 'function kbMd_(){}', {}).miss, { noSuchHelper_: ['INV-1'] });
+  assert.deepStrictEqual(seamStaleKeys_(fake, { dash_metrics_v: 9 }), ['INV-2 dash_metrics_v7 (code: dash_metrics_v9)'], 'history and an amended row pass; a current claim does not');
+});
+
+/** The tier a server function's own refusal literal grants. */
+function seamGateTiers_() {
+  const src = serverSource();
+  const tiers = {};
+  const starts = [];
+  for (const m of src.matchAll(/^function (\w+)\(/gm)) starts.push([m[1], m.index]);
+  starts.forEach(([n, i], k) => {
+    const b = src.slice(i, k + 1 < starts.length ? starts[k + 1][1] : src.length);
+    tiers[n] = { admin: /'Admin access required\.'/.test(b), manager: /'Manager access required\.'|assertManagerCaller_\(/.test(b) };
+  });
+  return tiers;
+}
+/** PURE — a row that calls an endpoint by a tier its refusal does not grant.
+ *  The claim must sit in the CLAUSE after the name (up to the next quoted name
+ *  or sentence end); only public endpoints (no trailing `_`) are judged; a row
+ *  whose dated amendment says ADMIN-gated has been corrected. */
+function seamGateClaims_(rows, tiers) {
+  const out = [];
+  rows.forEach((r) => {
+    const id = r.match(/^INV-\d+/)[0];
+    for (const m of r.matchAll(/`(\w+)(?:\([^`]*\))?`/g)) {
+      const n = m[1], t = tiers[n];
+      if (!t || /_$/.test(n) || !(t.admin || t.manager)) continue;
+      const rest = r.slice(m.index + m[0].length, m.index + m[0].length + 100);
+      const clause = rest.split(/`|\.\s|;\s/)[0];
+      const c = /\b(manager|admin)-gated\b/i.exec(clause);
+      if (!c) continue;
+      const said = c[1].toLowerCase();
+      if (said === 'manager' && t.admin && !t.manager && !/\*\*Amended \([^)]*\):\*\*[^|]*admin-gated/i.test(r)) out.push(id + ' ' + n + ': manager-gated, its refusal is admin');
+      if (said === 'admin' && !t.admin) out.push(id + ' ' + n + ': admin-gated, its refusal is not');
+    }
+  });
+  return out;
+}
+test('INV-473 (seams 2026-12-07): the gate tier a library row gives an endpoint is the tier its refusal literal grants — ten rows called admin-only endpoints manager-gated (driven)', () => {
+  const tiers = seamGateTiers_();
+  assert.ok(tiers.saveFeatureFlags && tiers.saveFeatureFlags.admin && tiers.managerSubmitTimeOff && tiers.managerSubmitTimeOff.manager, 'non-vacuous: tiers read from the refusals');
+  assert.deepStrictEqual(seamGateClaims_(SEAM_ROWS_, tiers), [], 'a row misstates a gate');
+  const fake = ['INV-1 | `saveFeatureFlags` is manager-gated (INV-02).', 'INV-2 | **Amended (x):** both are ADMIN-gated. `saveFeatureFlags` is manager-gated.',
+    'INV-3 | `managerSubmitTimeOff` is admin-gated.', 'INV-4 | `saveFeatureFlags` writes `CN_FEATURE_FLAGS`, manager-gated elsewhere.'];
+  assert.deepStrictEqual(seamGateClaims_(fake, tiers), ['INV-1 saveFeatureFlags: manager-gated, its refusal is admin', 'INV-3 managerSubmitTimeOff: admin-gated, its refusal is not'],
+    'a corrected row passes; a claim past the next quoted name is not this name\'s');
+});
+
+/** PURE — the server functions that WRITE the properties the handbook app's
+ *  search mirror copies, derived from the source. */
+function seamMirrorWriters_(src) {
+  const out = [];
+  const starts = [];
+  for (const m of src.matchAll(/^function (\w+)\(/gm)) starts.push([m[1], m.index]);
+  starts.forEach(([n, i], k) => {
+    const b = stripJsComments_(src.slice(i, k + 1 < starts.length ? starts[k + 1][1] : src.length));
+    if (/(setProperty|propSetBounded_|deleteProperty)\(\s*(KB_SYNONYMS_PROP|'KB_SEARCH_SYNONYMS'|'CN_AUTO_TAG_RULES')/.test(b)) out.push([n, b]);
+  });
+  return out;
+}
+test('INV-474 (seams 2026-12-07): every writer of the search synonyms or the auto-tag rules refreshes the handbook app\'s KbSearchConfig mirror — the writers DERIVED, where the pin had listed three (driven)', () => {
+  const w = seamMirrorWriters_(serverSource());
+  const names = w.map((x) => x[0]).sort();
+  assert.ok(names.indexOf('kbSaveSearchConfig') >= 0 && names.indexOf('saveAutoTagRules') >= 0, 'non-vacuous: both save endpoints found (' + names.join(', ') + ')');
+  w.forEach(([n, b]) => assert.ok(/handbookMirrored: kbMirrorSearchConfig_\(\)/.test(b), n + ' writes a mirrored property and does not refresh the mirror'));
+  const fake = 'function a(){ propSetBounded_(KB_SYNONYMS_PROP, x); }\nfunction b(){ propSetBounded_(\'CN_AUTO_TAG_RULES\', y); return { handbookMirrored: kbMirrorSearchConfig_() }; }\nfunction c(){ getProperty(KB_SYNONYMS_PROP); }\n';
+  const fw = seamMirrorWriters_(fake);
+  assert.deepStrictEqual(fw.map((x) => x[0]), ['a', 'b'], 'a reader is not a writer');
+  assert.deepStrictEqual(fw.filter(([, b]) => !/handbookMirrored: kbMirrorSearchConfig_\(\)/.test(b)).map((x) => x[0]), ['a'], 'the writer that skips the mirror is the one named');
+});
+
+/** PURE — the partials a page includes, in order (include('x') → x.html). */
+function seamIncludes_(pageSrc) { return [...pageSrc.matchAll(/include\('([\w/]+)'\)/g)].map((m) => m[1] + '.html'); }
+test('INV-475 (seams 2026-12-07): the handbook app\'s page keeps Team Tools\' page rules — it states the DEFAULT frame mode (never ALLOWALL), and neither page has a print block outside the ones it declares; the shared reader carried a second one (driven)', () => {
+  const read = (p) => fs.readFileSync(path.join(HB_ROOT, p), 'utf8');
+  // Framing: every page the handbook serves states it.
+  const hand = ['Handbook.js', 'People.js', 'Quiz.js', 'Reminders.js', 'Saved.js', 'Training.js'].map((f) => stripJsComments_(read('handbook-app/' + f))).join('\n');
+  assert.ok(!/ALLOWALL/.test(stripJsComments_(read('handbook-app/Handbook.js'))), 'never ALLOWALL');
+  const doGet = /function doGet\(e\) \{[\s\S]*?\n\}/.exec(hand)[0];
+  assert.ok(/\.evaluate\(\)\s*\.setXFrameOptionsMode\(HtmlService\.XFrameOptionsMode\.DEFAULT\)/.test(doGet), 'THE GAP: doGet left the frame mode to the platform default');
+  assert.strictEqual((hand.match(/\.evaluate\(\)/g) || []).length, 1, 'doGet is the one page served — a second page states its own rule');
+  // Print blocks: count them across each page's includes.
+  const blocks = (root, page) => seamIncludes_(read(root + page)).map((f) => [f, (read(root + f).match(/@media print\s*\{/g) || []).length]).filter((x) => x[1]);
+  const tt = blocks('web-app/', 'index.html');
+  assert.ok(seamIncludes_(read('web-app/index.html')).length > 10, 'non-vacuous: Team Tools\' includes read');
+  assert.deepStrictEqual(tt, [['styles.html', 1]], 'Team Tools prints through ONE block (g64) — the shared reader\'s `.kb-peek-pop` rule was a second');
+  assert.deepStrictEqual(blocks('handbook-app/', 'index.html'), [['styles.html', 1], ['styles_handbook.html', 1]], 'the handbook page: Team Tools\' block, and its own');
+  assert.ok(/\.kb-peek-pop \{ display: none !important; \}/.test(read('web-app/styles.html').slice(read('web-app/styles.html').indexOf('@media print {'))), 'the popover still never prints — from the one block');
+  assert.deepStrictEqual(seamIncludes_("<?!= include('a') ?><?!= include('b/c') ?>"), ['a.html', 'b/c.html']);
+});
+
+/** PURE — every ensureOverlay call in a partial: [file, id, opener, typeable, guarded]. */
+function seamOverlays_(files, read, modals) {
+  const typeable = (h) => /<textarea|contenteditable|<input(?![^>]*type=["'\\]*(checkbox|radio|hidden|file|range|color|button|submit)\b)/i.test(h);
+  const out = [];
+  files.forEach((f) => {
+    const s = read(f);
+    for (const m of s.matchAll(/ensureOverlay\(\s*'([\w-]+)'\s*(,|\))/g)) {
+      const before = s.slice(0, m.index);
+      const fi = Math.max(before.lastIndexOf('\nfunction '), before.lastIndexOf('\n  function '));
+      const opener = (s.slice(fi).match(/function (\w+)/) || [])[1];
+      const ni = s.indexOf('\nfunction ', m.index);
+      let markup = s.slice(fi, ni < 0 ? s.length : ni);
+      const mi = modals.indexOf('id="' + m[1] + '"');
+      if (mi >= 0) { const next = modals.indexOf('<div class="overlay', mi + 10); markup += modals.slice(mi, next > 0 ? next : mi + 6000); }
+      let depth = 0, j = s.indexOf('(', m.index);
+      for (; j < s.length; j++) { if (s[j] === '(') depth++; else if (s[j] === ')' && --depth === 0) break; }
+      const call = s.slice(m.index, j + 1);   // the whole call — a hook's own `);` is inside it
+      out.push([f, m[1], opener, typeable(markup), /unsaved:/.test(call)]);
+    }
+  });
+  return out;
+}
+// An overlay a person types into that does not ask before discarding — each on purpose.
+const SEAM_UNSAVED_WAIVED_ = {
+  'cn-export-overlay': 'an export\'s date range: nothing typed is lost by closing',
+  'export-overlay': 'the payroll export\'s date range: nothing typed is lost by closing',
+  'manual-copy-overlay': 'the app\'s own text, shown to be copied by hand — not the person\'s work',
+  'day-overlay': 'a HOVER popover whose close also runs on mouse-leave — guarding it needs the hover path told apart first (FO-26-55)',
+};
+test('INV-476 (seams 2026-12-07): every overlay a person types into opens with an `unsaved` guard or is waived by name — the set DERIVED from the ensureOverlay calls and modals.html, where INV-357 listed them by hand eight behind (driven)', () => {
+  const W = path.join(HB_ROOT, 'web-app/');
+  const files = [];
+  (function walk(d) { fs.readdirSync(d).forEach((f) => { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) files.push(path.relative(W, p)); }); })(W);
+  const read = (f) => fs.readFileSync(W + f, 'utf8');
+  const all = seamOverlays_(files, read, read('modals.html'));
+  const byId = {};
+  all.forEach((o) => { byId[o[1]] = byId[o[1]] || []; byId[o[1]].push(o); });
+  ['kb-ed-overlay', 'adjust-overlay', 'day-edit-overlay', 'coach-1on1-overlay'].forEach((id) =>
+    assert.ok(byId[id] && byId[id].some((o) => o[3] && o[4]), 'non-vacuous: ' + id + ' is seen as typeable AND guarded'));
+  const open = all.filter((o) => o[3] && !o[4] && !SEAM_UNSAVED_WAIVED_[o[1]]).map((o) => o[0] + ' ' + o[1] + ' (' + o[2] + ')');
+  assert.deepStrictEqual(open, [], 'an overlay a person types into closes on Escape without asking — add `unsaved`, or waive it by name with why');
+  Object.keys(SEAM_UNSAVED_WAIVED_).forEach((id) => assert.ok(byId[id] && byId[id].some((o) => o[3] && !o[4]), id + ' no longer needs its waiver — take it off'));
+  // The three this audit guarded close as `saved` after their own save.
+  const qa = stripJsComments_(read('qa/script_qa.html'));
+  const go = /function qaLogNewGo_\(\) \{[\s\S]*?\n\}/.exec(qa)[0];
+  assert.strictEqual((go.match(/closeOverlay\(ov, \{ saved: true \}\)/g) || []).length, 2, 'both of Continue\'s closes are a save, never asked');
+  assert.ok(!/closeOverlay\(ov\)/.test(go), 'no bare close left in Continue');
+  const cn = stripJsComments_(read('cn/script_callnotes.html'));
+  assert.ok(/var so = document\.getElementById\('cn-sched-overlay'\); if \(so\) so\._dirty = false;/.test(/function cnSchedCreate_\(btn\) \{[\s\S]*?\n\}/.exec(cn)[0]), 'a scheduled reminder leaves the dialog clean');
+  // Driven: the classifier.
+  const fakeRead = (f) => ({ 'a.html': "\nfunction openA() { x.innerHTML = '<textarea></textarea>'; ensureOverlay('a-ov', { unsaved: { what: 'a' } }); }\nfunction openB() { ensureOverlay('b-ov'); }\nfunction openC() { y = '<input type=\"checkbox\">'; ensureOverlay('c-ov', {}); }\n" })[f];
+  assert.deepStrictEqual(seamOverlays_(['a.html'], fakeRead, '<div class="overlay" id="b-ov"><input type="text"></div>').map((o) => [o[1], o[3], o[4]]),
+    [['a-ov', true, true], ['b-ov', true, false], ['c-ov', false, false]], 'modals.html markup counts; a checkbox is not typing');
+});
+
+test('INV-477 (seams 2026-12-07): every scheduled job in the handbook app that sends mail asks the workday rule before it sends — the handbook sits outside INV-462\'s derived net, which reads Team Tools\' triggers (driven)', () => {
+  const src = ['Handbook.js', 'People.js', 'Quiz.js', 'Reminders.js', 'Saved.js', 'Training.js']
+    .map((f) => stripJsComments_(fs.readFileSync(path.join(HB_ROOT, 'handbook-app', f), 'utf8'))).join('\n');
+  const handlers = [];
+  for (const m of src.matchAll(/ScriptApp\.newTrigger\(\s*('(\w+)'|(\w+))\s*\)/g)) {
+    let h = m[2];
+    if (!h) { const c = new RegExp('const ' + m[3] + " = '(\\w+)'").exec(src); h = c && c[1]; }
+    if (h) handlers.push(h);
+  }
+  assert.ok(handlers.indexOf('hbSendTrainingReminders') >= 0, 'non-vacuous: the reminder job found (' + handlers.join(', ') + ')');
+  const body = (n) => { const i = src.indexOf('function ' + n + '('); const j = src.indexOf('\nfunction ', i + 1); return i < 0 ? '' : src.slice(i, j < 0 ? src.length : j); };
+  handlers.forEach((h) => {
+    const b = body(h);
+    const send = b.search(/MailApp\.|GmailApp\./);
+    if (send < 0) return;
+    const ask = b.indexOf('hbReminderWorkday_(');
+    assert.ok(ask >= 0 && ask < send, h + ' sends routine mail without asking the workday rule first');
+  });
+  const ctx = vm.createContext({});
+  vm.runInContext(/function hbReminderWorkday_\(iso\) \{[\s\S]*?\n\}/.exec(src)[0], ctx);
+  assert.deepStrictEqual(['2026-12-05', '2026-12-06', '2026-12-07'].map((d) => !!ctx.hbReminderWorkday_(d)), [false, false, true], 'Saturday and Sunday are not workdays; Monday is');
+});
+
+test('INV-478 (seams 2026-12-07): every scheduled job that reads the mailbox of the account it runs as is named in TRIGGER_RUNS_AS_DEPLOYER — derived from the trigger handlers that reach Gmail — and the health check says when the triggers do not run as the deployer (driven)', () => {
+  const src = stripJsComments_(serverSource());
+  const funcs = {};
+  const starts = [];
+  for (const m of src.matchAll(/^function (\w+)\(/gm)) starts.push([m[1], m.index]);
+  starts.forEach(([n, i], k) => { funcs[n] = src.slice(i, k + 1 < starts.length ? starts[k + 1][1] : src.length); });
+  const reach = new Set(Object.keys(funcs).filter((n) => /GmailApp\.|qaMailboxOwner_\(|gmail\.googleapis/.test(funcs[n])));
+  let grew = true;
+  while (grew) { grew = false; for (const n in funcs) { if (reach.has(n)) continue; for (const s of reach) { if (new RegExp('\\b' + s + '\\s*\\(').test(funcs[n])) { reach.add(n); grew = true; break; } } } }
+  const targets = [...(/const TARGETS = \[([\s\S]*?)\]/.exec(funcs.installAutomationTriggers) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  const grouped = [...(/const TRIGGER_GROUPS = \{([\s\S]*?)\n\};/.exec(src) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  const handlers = [...new Set(targets.concat(grouped))];
+  assert.ok(handlers.length > 20, 'non-vacuous: the trigger handlers were read (' + handlers.length + ')');
+  const ctx = vm.createContext({});
+  vm.runInContext(extractConstDecl_('TRIGGER_RUNS_AS_DEPLOYER').replace(/^const /, 'var '), ctx);
+  assert.deepStrictEqual(handlers.filter((h) => reach.has(h)).sort(), Object.keys(ctx.TRIGGER_RUNS_AS_DEPLOYER).sort(),
+    'the list is exactly the trigger jobs that read or change a mailbox');
+  vm.runInContext(extractRawFunction('Code.js', 'triggerRunsAsMismatch_'), ctx);
+  const f = ctx.triggerRunsAsMismatch_;
+  assert.strictEqual(f({ email: 'Owner@x.com' }, 'deployer@x.com'), 'owner@x.com', 'THE GAP: installed from the editor by another account, nothing said so');
+  assert.strictEqual(f({ email: 'deployer@x.com' }, 'Deployer@X.com'), '', 'the same account, by case');
+  assert.strictEqual(f(null, 'deployer@x.com'), '');
+  assert.strictEqual(f({ email: 'owner@x.com' }, ''), '', 'an unknown deployer is never a finding');
+  const det = extractRawFunction('Code.js', 'automationDetectorChecks_');
+  assert.ok(/add\('triggerRunsAs'/.test(det) && /triggerRunsAsMismatch_\(owner, me\)/.test(det) && /TRIGGER_RUNS_AS_DEPLOYER/.test(det), 'the detector reads the record, the deployer and the list');
+  assert.ok(/key: 'triggerRunsAs'/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the health fixture carries the detector (INV-185)');
+});
+
+test('INV-479 (seams 2026-12-07): one synthetic payor export holding every value class the five real exports showed goes through the upload\'s own reader and converter to the lookup\'s tone and term — the operator\'s rulings, end to end (driven)', () => {
+  const c = pt1aCtx_();
+  vm.runInContext(extractRawFunction('Code.js', 'kbParseCsv_'), c);
+  const rows = PT1A_SRC.map((r) => r.slice());
+  const W = rows[0].length;
+  // Columns of the source layout: 0 name, 4 network, 6 qualification, 7 reimbursement, 8.. the codes.
+  const plan = (name, net, qual, reimb, codes) => { const r = new Array(W).fill(''); r[0] = name; r[4] = net; r[6] = qual; r[7] = reimb; codes.forEach((v, i) => { r[8 + i] = v; }); return r; };
+  rows.push(plan('Plan A', 'UMS- INN', 'Austin/San Antonio (Must be a Pat Referral, 1hr from SanMarcos)', 'Testing Hold', ['Y', 'Z', 'L', 'X ( 350 lb)', 'x', 'NO', 'TRY', 'Testing']));
+  rows.push(plan('Plan B', 'OON wPA', 'Needs a Refferal', 'OON Denial', ['L ( 285-325 lb)', 'SI/PR', 'Need Test', 'Testing (Hold)', 'Y ( 300 lb)', 'Try', 'NO', 'X']));
+  rows.push(plan('Plan C', 'Out-of-Network', '', 'Acceptable', ['X', 'X', 'X', 'X', 'X', 'X', 'X', 'X']));
+  rows.push(plan('Plan D', 'In-Network', '', 'Rejected', ['NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO']));
+  const q = (v) => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  const conv = hJ(c.insPayorFromSource_(c.kbParseCsv_(rows.map((r) => r.map(q).join(',')).join('\r\n') + '\r\n')));
+  const h = conv.grid[0];
+  const row = (n) => conv.grid.filter((r) => r[0] === n)[0];
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const tone = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  const codes = h.filter((x) => /^[A-Z]\d{4}/.test(x)).slice(0, 8);
+  assert.strictEqual(codes.length, 8, 'non-vacuous: eight code columns converted');
+  const at = (plan, col) => row(plan)[h.indexOf(col)];
+  // value class → the tone the operator ruled (26post R7, Payor 3), and the text the converter writes.
+  const expect = [
+    ['Plan A', 'Network Status', 'UMS- INN', 'good'],
+    ['Plan B', 'Network Status', 'OON wPA', 'warn'],
+    ['Plan C', 'Network Status', 'Out-of-Network', 'bad'],
+    ['Plan D', 'Network Status', 'In-Network', 'good'],
+    ['Plan A', 'Reimbursement Status', 'Testing Hold', 'info'],
+    ['Plan B', 'Reimbursement Status', 'OON Denial', 'bad'],
+    ['Plan C', 'Reimbursement Status', 'Acceptable', 'good'],
+    ['Plan D', 'Reimbursement Status', 'Rejected', 'bad'],
+    ['Plan A', codes[0], 'Yes, if Branch or Driver is located within 100 miles (Y)', 'warn'],   // the key's Y, in a code column
+    ['Plan A', codes[1], 'Hawaii Only (Z)', 'info'],
+    ['Plan A', codes[2], 'L', 'warn'],
+    ['Plan A', codes[3], 'X ( 350 lb)', 'warn'],
+    ['Plan A', codes[4], 'x', 'good'],
+    ['Plan A', codes[5], 'NO', 'bad'],
+    ['Plan A', codes[6], 'TRY', 'info'],
+    ['Plan A', codes[7], 'Testing', 'info'],
+    ['Plan B', codes[0], 'L ( 285-325 lb)', 'warn'],
+    ['Plan B', codes[1], 'SI/PR', 'warn'],
+    ['Plan B', codes[2], 'Need Test', 'info'],
+    ['Plan B', codes[3], 'Testing (Hold)', 'info'],
+    ['Plan B', codes[4], 'Y ( 300 lb)', 'warn'],
+    ['Plan B', codes[5], 'Try', 'info'],
+  ];
+  const got = expect.map(([p, col]) => [p, col, at(p, col), tone(at(p, col))[0]]);
+  assert.deepStrictEqual(got, expect, 'every value class reaches the tone the operator ruled');
+  expect.forEach(([p, col, v]) => assert.ok(tone(v)[1].length > 0, 'and is explained: ' + v));
+  // The value tidy: a person's referral named by role, misspellings corrected, both said in the preview.
+  assert.strictEqual(at('Plan A', 'Qualification Process'), 'Austin/San Antonio (Must be an Austin/San Antonio Field Ops Manager Referral, 1hr from San Marcos)', 'FO-26-6: the role, never the person');
+  assert.strictEqual(at('Plan B', 'Qualification Process'), 'Needs a Referral', 'a misspelling corrected');
+  assert.ok(conv.changes.some((x) => /named by role/.test(x)) && conv.changes.some((x) => /misspelling/.test(x)), 'both are said in the preview: ' + conv.changes.join(' | '));
+});
+
+/** PURE — rows that say a later row supersedes, amends, reverses or replaces
+ *  them, and carry no marker of it. */
+function seamUnmarkedSupersedes_(rows) {
+  const byId = {};
+  rows.forEach((r) => { byId[Number(r.match(/^INV-(\d+)/)[1])] = r; });
+  const out = [];
+  let pairs = 0;
+  Object.keys(byId).forEach((b) => {
+    for (const m of byId[b].matchAll(/\b(supersed\w*|revers\w*|replac\w*|amends?)\b[^.;]{0,60}?INV-(\d+)/gi)) {
+      const a = Number(m[2]);
+      if (a >= Number(b) || !byId[a]) continue;
+      pairs++;
+      if (!/Amended|AMENDED|SUPERSEDED|[Ss]uperseded/.test(byId[a])) out.push('INV-' + a + ' (by INV-' + b + ')');
+    }
+  });
+  return { out, pairs };
+}
+test('INV-480 (seams 2026-12-07): a row a later row says it supersedes, amends, reverses or replaces carries a marker — a reader of the earlier row learns it is not the whole story (driven)', () => {
+  const r = seamUnmarkedSupersedes_(SEAM_ROWS_);
+  assert.ok(r.pairs >= 3, 'non-vacuous: the library\'s supersede links were found (' + r.pairs + ')');
+  assert.deepStrictEqual(r.out, [], 'an earlier row is superseded and does not say so');
+  const fake = ['INV-1 | a rule.', 'INV-2 | **Amended (x):** a rule.', 'INV-3 | This supersedes INV-1 and amends INV-2.'];
+  assert.deepStrictEqual(seamUnmarkedSupersedes_(fake), { out: ['INV-1 (by INV-3)'], pairs: 2 });
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

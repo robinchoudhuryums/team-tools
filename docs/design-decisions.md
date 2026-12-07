@@ -7776,7 +7776,7 @@ pick them up without re-deriving the context.
     column of 567 cells stays dropped (the operator: a stray column).
   - **The lookup reads "L" as location-based and an X with a bracket as an
     accept with a condition.** Both are the sheet's own vocabulary, defined on
-    its key tab. A bare "Y" stays neutral — an earlier operator rule, kept.
+    its key tab. A bare "Y" stays neutral — an earlier operator rule, kept (reversed by 26post R7: a Y is read like X).
   - **F36: reps are sent nothing about the team's outbound calls.** The
     operator's ruling. The copy drops by key prefix and rebuilds the adjusted
     figures from their intake half; it does not null the whole adjustment,
@@ -8229,6 +8229,151 @@ pick them up without re-deriving the context.
     any of its leftover pieces are never taken up into the new upload.
   - **Not done:** an undo, a list of deleted recordings, and a bulk delete
     (not asked for).
+
+- <a id="p26-r7"></a>**26post R7: the payor lookup colours and explains the sheet's status words and its Y, finds in / or / me only as states in capitals or as the whole search, and ranks its groups by their best card (operator 2026-12-03 — FO-26-1, FO-26-7, FO-26-9, FO-26-10).**
+  - **Three spellings, one meaning (FO-26-1).** The operator: "Testing",
+    "Need Test" and "Testing (Hold)" all mean there are not yet enough
+    precedent cases with that insurance to put it in another category. They
+    are one term, `Testing / Need Test / Testing (Hold)`, toned `info` and
+    explained once; the sheet is not rewritten (the app never writes the
+    payor tables). "Acceptable" (good) and "Rejected" (bad) were never wrong —
+    they were drawn bare, with no colour and no explanation. The
+    reimbursement line on a card is the same clickable term pill as the
+    codes now.
+  - **Y is read like X (FO-26-7).** A bare `Y` is accepted (good, the
+    `Accepted / X` term, whose explanation says so); `Y ( 285-325 lb)` is an
+    accept with a condition (warn), the X-with-a-condition rule. This
+    REVERSES the 26post Payor 1 rule ("a bare Y stays neutral"): the
+    operator said they should be coloured, and confirmed on 2026-12-07 that
+    Y means the same as X — yes, acceptable (FO-26-50 closed).
+  - **in / or / me (FO-26-9).** A lower-case `in`, `or` or `me` is the
+    state only when it is the whole search; `IN`, `OR`, `ME` in capitals
+    still are. The agreed rule alone did not stop "in medicaid" ranking
+    Wisconsin plans, because the token matched INSIDE a word — so a search
+    word of one or two letters now matches only at a word start, in the
+    every-word test and in the score. Rejected: dropping short words from
+    the search (a two-letter plan code is a real search).
+  - **Rank order (FO-26-10).** The groups (one per payor table) were drawn
+    in the tables' configured order whatever the search; they are drawn in
+    the order of each table's best card, the tables' order breaking a tie.
+    Each group keeps its own note and its sheet's key.
+- <a id="p26-payor-3"></a>**26post Payor 3: the payor tables checked as their real CSV exports, through the upload's own reader — the key's letters are read in the code columns only; "Testing Hold" is the Testing term (FO-26-5, operator 2026-12-07; Medicare / MA first).**
+  - **Why.** The upload takes a CSV, but Payor 1 and 2 measured the operator's
+    workbooks as .xlsx — the CSV reader (`kbParseCsv_`) had never seen the
+    real files. Each export is driven through `kbParseCsv_` →
+    `insPayorFromSource_` → the lookup's tone and terms, in a scratch folder;
+    the files are never committed (the repository is public).
+  - **Medicare / MA (1,165 rows → 1,158 plans).** The CSV read cleanly: CRLF
+    lines, five quoted cells holding line breaks and 178 with edge spaces are
+    all trimmed by the conversion. Two defects, both fixed:
+    - the conversion wrote the key's meaning over EVERY column but the plan
+      name, so the six plain "Y" answers in "Plan Inserted Under Payor In UMS
+      System?" (a Yes / No column) read "Yes, if Branch or Driver is located
+      within 100 miles (Y)". The key's letters are now expanded in the code
+      columns only (`keep[].code`);
+    - "Testing Hold", without brackets, was drawn uncoloured — the Testing
+      term takes it now.
+  - **Left as written:** three cells that look like typos in the sheet
+    ("hris" and "0" under Reimbursement Status, "1/13/23" under K0005) are
+    shown neutral, as every unrecognised value is.
+  - **Primary Medicaid (408 rows → 405 plans, 51 state sections)** needed no
+    conversion change. Its one unexplained value, "OON Denial", is the bare
+    out-of-network refusal (the operator, 2026-12-07) — red, explained as
+    out-of-network.
+  - **UHC (641 rows → 633 plans, 51 state sections)** needed none either: all
+    45 answer values are coloured and explained. The TRY cells that run past
+    K0005 into the key and untitled columns are dropped by the existing rules
+    and named in the preview.
+  - **BCBS (831 rows → 721 plans, 51 state sections)** needed no conversion
+    change; two lookup readings were added: "OON wPA" is the OON w/ PA note,
+    and "UMS- INN" — UMS is in network — is green like In-Network (the
+    company's own name before an accept is no condition; any other word still
+    is).
+  - **Manual Mobility (42 rows → 26 payors)** needed no conversion change.
+    Its standing note's Austin / San Antonio line named a person ("Must be a
+    … Referral"); the operator chose the role (FO-26-6, 2026-12-07), so that
+    line reads "Must be an Austin/San Antonio Field Ops Manager Referral" —
+    applied on a line about Austin / San Antonio only, never to a word that is
+    not a name ("Priority").
+
+- <a id="p26-seams-pins"></a>**26post Seams pins: the seams audit's nine candidates written with their pins — the library checked against the code, the handbook page's rules, typed work guarded by a derived net, the jobs that need the deployer's mailbox named (FO-26-52 + FO-26-53, 2026-12-07).**
+  - **The library is checked against the code (INV-472, INV-473, INV-480).**
+    The audit found 73 rows whose wording the code had moved past. Rather than
+    trust the next audit to notice, three pins read `.cycle/config.md` itself:
+    every code name a row quotes exists in the tree (a name quoted on purpose —
+    a removed key, an abbreviated test name — is listed with why, and the list
+    only shrinks); a cache key stated as current is the code's; a gate tier a
+    row gives an endpoint is its refusal's; a row a later one supersedes says
+    so. **Not done:** rows with no quoted name, and supersessions no row
+    writes down, are still an audit's to find.
+  - **The handbook page (INV-475).** It states the DEFAULT frame mode, and the
+    shared reader's print rule moved into `styles.html`'s one block (rule 9),
+    which both apps load. The canvas-fallback part of the candidate was
+    dropped: the handbook's own files read no canvas colour, so the check
+    would pass on nothing (g138).
+  - **Typed work (INV-476).** A derived net over every `ensureOverlay` call
+    replaced the hand list and found three overlays with no guard; they ask
+    now. **Waived, each with why:** two export date ranges, the blocked-copy
+    dialog (the app's own text) and the day popover — its close also runs on
+    mouse-leave, so a guard there needs the hover path told apart first
+    (FO-26-55).
+  - **The deployer's mailbox (INV-478).** The four jobs that read a mailbox
+    are one list, derived by a pin from the trigger handlers that reach Gmail,
+    and Admin → System names the two accounts when the triggers do not run as
+    the deployer. It is said on the Admin page only: inside a trigger the two
+    accounts are the same, so no job can see it.
+  - **The payor round trip (INV-479)** is one synthetic export of every value
+    class the five real ones showed, through the upload's own reader to the
+    lookup's tone — the real exports cannot be committed to this repository.
+  - **Pin names (FO-26-53).** Two pins whose names said the opposite of what
+    they assert were renamed (g138), INV-305 got the DOM drive it never had,
+    and the M-7 allowlist says why `emailFromCallNote` may hold the lock now
+    that note saves hold a lease.
+
+- <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
+  - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
+    ran at 6 am IST — the managers' previous evening. Its trigger now runs at
+    `CONFIG.AUTO_MISSED_ALERT_HOUR_MGR` (7) in `MANAGER_TIMEZONE`. What it
+    computes did not move: each rep's "yesterday" is still in the rep's own
+    timezone, and at 7 am Central every rep's previous workday has ended.
+    The trigger must be reinstalled for the new hour to apply.
+  - **The handbook's reminders follow the workday rule (FO-26-31).** The
+    handbook app cannot read the company holiday calendar (it lives in the
+    CDR Report, which this project does not open), so it skips Saturday and
+    Sunday only, in the project's own day (`hbDay_`). A skipped day records
+    `idle` with its reason, and Team progress says "not sent — a weekend".
+  - **Assignment → resolution, managers only (FO-26-36).** The claim tab is
+    read as each thread's history (`spanishClaimEvents_`); the assignment
+    an answered request carried is the latest one made between the request
+    and its resolve that still stood — a release, or another person's claim,
+    ends it; the assignee claiming it themselves keeps it. The time is
+    business minutes from the assignment to the resolve; a request marked
+    resolved by hand is assigned but untimed (the click is not the answer —
+    the reply-time rule). It is COMPUTED for managers only and stripped for
+    anyone else, their own rows included (the operator: "that data should
+    be manager-only"). The share chart files it under the member it was
+    ASSIGNED to, whoever resolved it; a claim tab that could not be read is
+    said, never read as "never assigned".
+  - **A member's first name is a courtesy word (operator).** "Gracias Ana"
+    reopened the request it thanked. The members' first names — from the
+    roster name, or the first part of a first.last address — are added to
+    the courtesy words, accents folded. A name with a question or a number
+    is still a request.
+  - **A Q43 entry that is not neurological is offered out (FO-26-46).** The
+    engine counts every real Q43 entry as a neurological diagnosis, so
+    "COPD" typed there qualified the patient. Q43 is now a source for the
+    R4 prompts in the other direction: an entry naming a heart, lung or
+    vascular item is offered "Move to Q42" (or "Remove from Q43" when Q42
+    holds it already), engine-relevant, and Preview asks in both
+    directions. Q43's own items are never prompted, and a neuropathy the
+    form files under Q29 is marked `neuroToo` and never offered out. The
+    engine is unchanged (INV-112) and nothing moves on its own.
+  - **Sync from Drive only where it can run (FO-26-21).** The queue payload
+    carries `driveSync` — `none` (no folder, and no Drive call), `closed`
+    (the domain's refusal, DRV-1), `unknown` (another failure: the button
+    stays and Sync says why), `ok` — from one side-effect-free read. The
+    button, the "folder not configured" note and every empty-state mention
+    of the Drive folder are drawn only for `ok` or `unknown`.
 
 - <a id="c26-one-verdict-for-employee-docs"></a>**One verdict for Verify, the certificate and the copy; the copy email is capped and reaches only today's managers; pdf.js is checksum-checked (cycle 26 Batch 6: F13, F14, F15, F44, F56, F64).**
   - **`verified` is its own field, not "not tampered" (F13).** A check has

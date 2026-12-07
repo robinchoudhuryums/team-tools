@@ -1365,7 +1365,7 @@ entry says which it is.
   row-MOVING retention jobs (`archiveOldCallNotes` 3am, `purgeOldCallNotes`
   4am) keep theirs because their ORDER after the 2am purges is load-bearing
   (archive-first). The handlers, by trigger:
-    - `sendDailyMissedPunchAlerts` (time-clock, daily IST 6am)
+    - `sendDailyMissedPunchAlerts` (time-clock, daily manager-tz 7am since 26post R8 — `CONFIG.AUTO_MISSED_ALERT_HOUR_MGR`; it was IST 6am, the managers' previous evening)
     - `runDailyExportCheck` (time-clock, daily IST 12pm — since cycle-8 M-1 the
       automated exports fire the morning AFTER the period completes: biweekly
       when `range.end === yesterday`, monthly on the 1st exporting the prior
@@ -1423,6 +1423,14 @@ entry says which it is.
   with the count — it switches EVERY job off, the failure digest included. And
   `runNightlySelfTest` refuses anyone but the script owner, so it runs only from
   its trigger or the editor; a browser call returns an error and records nothing.
+  **The triggers must run as the DEPLOYING account (seams audit 2026-12-07,
+  INV-478):** the Dept Request reply scan, Spanish auto-assign, the Spanish
+  escalation digest and the QA audio clean-up read the mailbox of the account
+  they run as, and the replies, the inbox and the recordings are in the
+  deployer's. Install them from the app (Admin), which runs as the deployer, or
+  from the editor signed in as the deploying account. Admin → System's
+  `triggerRunsAs` line names the two accounts when they differ: run
+  `removeAutomationTriggers()` as the account it names, then install again.
 <a id="operator-call-notes-retention-is-off-by-default"></a>
 - **Call-notes retention is OFF by default.** `purgeOldCallNotes`
   (daily manager-tz 4am trigger) deletes per-rep `Notes` rows whose
@@ -3254,7 +3262,7 @@ entry says which it is.
   (1) set the Script Property `HANDBOOK_REMINDERS` to `on`; (2) in the Apps
   Script editor run `installHandbookReminders` once (it installs one daily 8am
   trigger and replaces any earlier one; run it again to repair). Each run emails
-  every reader with an overdue plan at most once a day, from the deploying
+  every reader with an overdue plan at most once a day, Monday to Friday (26post R8 — a weekend run sends nothing and records `idle`; company holidays are not known to the handbook app), from the deploying
   account — it shares Team Tools' daily email allowance while both run as the
   same account. To turn them off, set `HANDBOOK_REMINDERS` to anything but `on`
   (the trigger then sends nothing). `HANDBOOK_REMINDERS_LAST` is auto-managed

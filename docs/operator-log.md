@@ -11,6 +11,79 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-07 — 26post Seams pins: the seams audit's candidates written, with what they found
+
+Adds NO operator state. After the deploy:
+
+- **Admin → System gains a `triggerRunsAs` line.** It is green while the
+  automation triggers run as the deploying account. If it names another
+  account, the triggers were installed from the editor by that account, and
+  the reply scan, Spanish auto-assign, the Spanish escalation digest and the
+  QA audio clean-up read that account's mailbox instead of the deployer's: run
+  `removeAutomationTriggers()` as the named account, then install again from
+  the app.
+- The scheduled-call reminder dialog, the search-synonyms editor and a new QA
+  log entry now ask "Discard changes?" before Escape or a click outside throws
+  typed work away.
+- The handbook app states its frame rule (DEFAULT) — push the handbook app
+  (`npm run handbook:push`) with this deploy.
+
+
+## 2026-12-07 — 26post Payor 3: the Medicare / MA CSV through the real upload
+
+**After the deploy, upload the Medicare / MA tab's CSV again** (Admin → Config
+→ the payor tables) so the corrected reading is stored. Nothing to set.
+
+- Six plans whose "Plan Inserted Under Payor In UMS System?" answer is a plain
+  Y no longer read "Yes, if Branch or Driver is located within 100 miles" in
+  that column — the key's letters now apply to the code columns only.
+- "Testing Hold" (no brackets) is blue and explained, like Testing (Hold).
+- Three cells look like typos and are shown as written: "hris" and "0" under
+  Reimbursement Status, and "1/13/23" under K0005.
+- **Primary Medicaid:** "OON Denial" (Amerigroup / Wellpoint Medicaid WV) is
+  red and explained as out-of-network — no re-upload needed for that.
+- **UHC:** upload its CSV again after the deploy too — its two plain Y answers
+  in "Plan Inserted" are corrected the same way. In 50 rows (mostly the "UHC
+  PPO If It's Not Listed Below" rows) E1161 and K0005 are blank while TRY
+  runs on into the key columns to their right; the extra cells are dropped.
+  Fill E1161 and K0005 in the sheet if those rows mean TRY for them.
+- **BCBS:** "OON wPA" (no slash, the Wyoming catch-all row) is explained as
+  OON w/ PA, and "UMS- INN" (three Texas Blue Cross Medicare Advantage plans)
+  is green like In-Network. Both are display changes — no re-upload needed.
+- **Manual Mobility:** re-upload its CSV after the deploy too — the standing
+  note's Austin / San Antonio line now reads "Must be an Austin/San Antonio
+  Field Ops Manager Referral" instead of naming a person.
+
+## 2026-12-03 — 26post R7 + R8: the payor lookup's words, the alert hour, the handbook's weekends, Spanish assignment times, Q43, Drive sync
+
+**One thing to do after the deploy: run `installAutomationTriggers` again**
+(Manage → Admin, or the editor) — the missed clock-out alert's new hour is set
+on its trigger. Deploy Team Tools (`clasp push -f` + New version) and the
+handbook app (`npm run handbook:push` + a new version). Nothing to set.
+
+- **Payor lookup:** Testing, Need Test and Testing (Hold) are one term
+  (blue, "not enough precedent cases yet"); Acceptable is green, Rejected
+  red; a bare Y is green like X, a Y with a weight is amber. A search for
+  "in", "or" or "me" in lower case is a state only when it is the whole
+  search; the tables are listed best match first.
+- **The missed clock-out email** arrives at 7 am in the managers' timezone,
+  not 6 am IST (the evening before).
+- **Handbook reminders** are not sent on Saturday or Sunday (company
+  holidays are not known to the handbook app).
+- **Spanish Inbox (managers):** a resolved card says who it was assigned to,
+  by whom, and how long after the assignment it was resolved; the share
+  chart gives each member's median time after assignment. Members never see
+  either. "Gracias Ana" no longer reopens a request.
+- **Intake:** an entry in Q43 that is a heart, lung or vascular condition is
+  offered "Move to Q42" / "Move to Q29"; Preview asks before a form goes out
+  with one.
+- **Intake terms (R9):** Spinal muscular atrophy (Q43), Cystic fibrosis (Q42),
+  and Degenerative disc disease, Osteoporosis with fractures and Failed hip or
+  knee replacement (Q41) are on the pickers; SMA and cystic fibrosis typed
+  elsewhere are offered for their own question.
+- **QA:** Sync from Drive and the Drive notes are not drawn while Drive is
+  closed to the app or no folder is set.
+
 ## 2026-12-03 — 26post R6: a manager deletes a recording from the QA queue
 
 **Nothing to set.** Deploy Team Tools (`clasp push -f` + New version).

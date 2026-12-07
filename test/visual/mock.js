@@ -1332,7 +1332,7 @@ function runRecAgo(msAgo, notes) {
         label: 'Oct 2, 2026 \u00b7 9:12 AM \u2014 Ana Reyes (x412) \u00b7 (555) 010-0124 \u00b7 9 min', audioRemovedMs: Date.now() - 3 * 86400000 });
       return {
         members: ['qa.reviewer@umsupply.com', self],
-        self: self, isManager: true, folderConfigured: true,
+        self: self, isManager: true, folderConfigured: true, driveSync: 'ok',
         upload: { partBytes: 3145728, maxBytes: 41943040 },   // 26post QA-R1
         keep: { reviewed: 30, unreviewed: 90 },               // 26post QA-R2
         attribution: { note: '', groups: [
@@ -2879,6 +2879,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'briefConfig', label: 'Manager-brief config coherence', ok: true, detail: '' },
         { key: 'managerSource', label: 'MANAGER_EMAILS ↔ roster drift', ok: true, detail: '' },
         { key: 'triggerOwner', label: 'The automation triggers\' installer is still on the team', ok: true, detail: '' },
+        { key: 'triggerRunsAs', label: 'The automation triggers run as the deploying account', ok: true, detail: '' },   // INV-478
         { key: 'cdrOffRoster', label: 'CDR off-roster diagnostic channel present', ok: true, detail: '' }],
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
@@ -3293,7 +3294,7 @@ function runRecAgo(msAgo, notes) {
     // the coverage block's own empty state + the recordings empty state.
     getQaQueue: (function () {
       var opts = qaPeriodOptions_(todayIso);
-      return { members: [], self: 'teamtools@umsupply.com', isManager: true, folderConfigured: true,
+      return { members: [], self: 'teamtools@umsupply.com', isManager: true, folderConfigured: true, driveSync: 'ok',
         agentOptions: [], criteria: [], period: opts[0].key, periodOptions: opts, target: 3, todayYmd: todayIso,
         periodEnd: qaPeriodBounds_(opts[0].key).end, recordings: [], total: 0, cap: 200, coverage: [] };
     })(),
