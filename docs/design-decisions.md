@@ -722,7 +722,7 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   **Contrast rule (batch I):** `--muted-2` is the SECONDARY-TEXT tone and
   must stay WCAG-AA (≥4.5:1) on every surface in both modes (light
   `#5f6878`, dark `#7b8496` — a run.js tripwire computes the ratios from
-  this file and fails CI on a regression); `--muted-3` is DECORATION-ONLY
+  this file and fails CI on a regression — over the surfaces it lists: a TINT drawn on a surface, such as the handbook chapter banner, is not one, and there `--muted-2` measured 4.497:1 and the banner's text takes `--muted`, 26post R5 + R12); `--muted-3` is DECORATION-ONLY
   (borders, chevrons, dashes) — never body text. **Type scale (batch J):**
   `--text-xs/sm/base/lg/xl` — adopt for NEW rules; existing sizes migrate
   opportunistically. `--radius-pill` (999px) is the pill idiom's token.
@@ -8146,7 +8146,7 @@ pick them up without re-deriving the context.
     The list is a starter: the operator reviews it, and a term is added in
     `INTAKE_DX_TERMS` alone.
 
-- <a id="p26-r5"></a>**26post R5: the handbook's reading column is centred in its area; the Reference drawer's missing images in the pop-out are NOT fixed — the cause found is a lead, not a reproduction (operator 2026-12-01).** The new dark desktop scenario also found a pre-existing contrast miss: `--muted-2` is AA on the dark paper, not on the chapter banner's tint (4.49:1), so the handbook's banner draws its meta line and index heading in `--muted` — a handbook-side dressing, like the banner itself (HBR2).
+- <a id="p26-r5"></a>**26post R5: the handbook's reading column is centred in its area; the Reference drawer's missing images in the pop-out are NOT fixed — the cause found is a lead, not a reproduction (operator 2026-12-01).** The new dark desktop scenario also found a pre-existing contrast miss: `--muted-2` is AA on the dark paper, not on the chapter banner's tint (4.49:1), so the handbook's banner draws its meta line and index heading in `--muted` — a handbook-side dressing, like the banner itself (HBR2). **Amended (26post R12, 2026-12-08):** the banner had a third `--muted-2` line, the kicker ("Policies & Procedures Handbook · Chapter N", 4.497:1), and it takes `--muted` in the same rule — axe failed it on main's CI; the project's own contrast sweep rounded it to 4.50 and passed it (g116's twenty-ninth, FO-26-56).
   - **The empty band.** The shared reader's column is 900px (`.kb-man-mast`,
     `.kb-man-part`), left-aligned in `#kb-main`. In Team Tools that is fine —
     the view area is capped — but the handbook's reading area runs from the
