@@ -45758,6 +45758,23 @@ test('26post Payor 3 (operator 2026-12-07): "OON Denial" — the Medicaid export
   assert.deepStrictEqual(T('OON Benefits')[0], 'warn');
 });
 
+test('26post Payor 3 (FO-26-5, the BCBS export): "OON wPA" — no slash — is the OON w/ PA note, amber and explained; "UMS- INN" (UMS is in network) is green like In-Network; another word before the accept is still a condition (driven)', () => {
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const T = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  assert.deepStrictEqual(T('OON wPA'), ['warn', ['OON w/ PA']], 'THE CASE: amber with no explanation');
+  ['OON w/PA', 'OON W/ PA', 'OON w PA'].forEach((v) => assert.deepStrictEqual(T(v), ['warn', ['OON w/ PA']], v));
+  assert.deepStrictEqual(T('OON wpap')[1].indexOf('OON w/ PA'), -1, 'a longer word is not "w PA"');
+  assert.deepStrictEqual(T('UMS- INN')[0], 'good', 'THE CASE: amber as an accept with a condition');
+  assert.deepStrictEqual(T('UMS INN')[0], 'good');
+  assert.deepStrictEqual(T('Medicare INN')[0], 'warn', 'any other word before the accept is still a condition');
+});
+
 test('PT1a: the source export becomes the tab — one header row, the four reader slots named once, code headers readable, the key and empty columns and unnamed rows dropped, a key letter written as its meaning, the A1 rule kept as the note (driven over the real header strings)', () => {
   const c = pt1aCtx_();
   const r = hJ(c.insPayorFromSource_(PT1A_SRC));

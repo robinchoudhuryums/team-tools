@@ -1670,7 +1670,9 @@ var INS_IS = {
   // HI" contains the word and toned green; anything written beside the accept
   // is a condition, and a condition is amber.
   acceptedExact: function (v) {
-    return /^[\s(]*((x|y|yes|accepted|in[\s-]*network|inn)([\s\/,;&.!()–—:-]+|$))+$/.test(v);
+    // 26post Payor 3: the BCBS export writes "UMS- INN" — UMS is in network —
+    // so the company's own name before the accept is no condition.
+    return /^[\s(]*(ums[\s:-]+)?((x|y|yes|accepted|in[\s-]*network|inn)([\s\/,;&.!()–—:-]+|$))+$/.test(v);
   },
 };
 var INS_TERMS = [
@@ -1689,7 +1691,8 @@ var INS_TERMS = [
   // is out of network, and still leaves a route to an order.
   { term: 'OON w/ PA', why: 'Out of network, but the plan may approve an order through a Prior Authorization request.',
     match: function (v) {
-      return INS_IS.oonAny(v) && /(^|[^a-z])(pa|prior[\s-]*auth(orization)?)([^a-z]|$)/.test(v);
+      // 26post Payor 3: "OON wPA" (the BCBS export, no slash) is the same note.
+      return INS_IS.oonAny(v) && /(^|[^a-z])(w\/?\s*)?(pa|prior[\s-]*auth(orization)?)([^a-z]|$)/.test(v);
     } },
   { term: 'Out-of-Network Benefits', why: 'Out of network, but the plan lets members use out-of-network suppliers \u2014 usually at a different co-insurance rate. "OONB" is the same.',
     match: function (v) { return (INS_IS.oonAny(v) && v.indexOf('benefit') >= 0) || INS_IS.oonB(v); } },

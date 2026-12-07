@@ -29,6 +29,9 @@ per-property entries); this file keeps the history of how it got there.
   PPO If It's Not Listed Below" rows) E1161 and K0005 are blank while TRY
   runs on into the key columns to their right; the extra cells are dropped.
   Fill E1161 and K0005 in the sheet if those rows mean TRY for them.
+- **BCBS:** "OON wPA" (no slash, the Wyoming catch-all row) is explained as
+  OON w/ PA, and "UMS- INN" (three Texas Blue Cross Medicare Advantage plans)
+  is green like In-Network. Both are display changes — no re-upload needed.
 
 ## 2026-12-03 — 26post R7 + R8: the payor lookup's words, the alert hour, the handbook's weekends, Spanish assignment times, Q43, Drive sync
 

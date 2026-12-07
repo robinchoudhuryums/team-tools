@@ -8284,6 +8284,11 @@ pick them up without re-deriving the context.
     45 answer values are coloured and explained. The TRY cells that run past
     K0005 into the key and untitled columns are dropped by the existing rules
     and named in the preview.
+  - **BCBS (831 rows → 721 plans, 51 state sections)** needed no conversion
+    change; two lookup readings were added: "OON wPA" is the OON w/ PA note,
+    and "UMS- INN" — UMS is in network — is green like In-Network (the
+    company's own name before an accept is no condition; any other word still
+    is).
 
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
