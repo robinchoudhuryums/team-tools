@@ -5389,6 +5389,16 @@
     "insPayorFromSource_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-07",
+   "why": "26post FO-26-6: the Austin / San Antonio branch note names the Field Ops Manager by role",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "insPayorValueTidy_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -12721,7 +12731,7 @@
   "insPayorValueTidy_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "37bcd12370740b18"
+   "sha": "12ccbb953ea35ef8"
   },
   "insPlanStatesNamed_": {
    "file": "70_kb.js",

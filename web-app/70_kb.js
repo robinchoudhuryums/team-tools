@@ -1715,11 +1715,26 @@ function insPayorValueTidy_(raw) {
   const v = String(raw == null ? '' : raw);
   let t = v.replace(/\bneeds?\s+[A-Z][a-z]+(?:'|\u2019)s\s+[Ee]xception\b/gi, 'Needs a supervisor exception');
   if (t !== v) return { text: t, why: 'named by role' };
-  t = v.replace(/\b(re)f?ferr?al\b/gi, function (w) { return /^R/.test(w) ? 'Referral' : 'referral'; })
+  // 26post (operator 2026-12-07, FO-26-6): the Austin / San Antonio branch
+  // note's "Must be a <name> Referral" is that branch's Field Ops Manager —
+  // the role, not the person. Only on a line about Austin / San Antonio, and
+  // never for a word that is not a name ("Must be a Priority Referral").
+  let named = false;
+  if (/austin\s*\/\s*san\s*antonio/i.test(v)) {
+    t = v.replace(/\b[Mm]ust\s+be\s+an?\s+([A-Z][a-z]+)(?:'|\u2019)?s?\s+([Rr]ef+err?al)\b/g, function (m, who, word) {
+      if (/^(priority|physician|doctor|facility|hospital|medicare|medicaid|direct|new)$/i.test(who)) return m;
+      named = true;
+      return 'Must be an Austin/San Antonio Field Ops Manager ' + word;
+    });
+  } else {
+    t = v;
+  }
+  const base = t;
+  t = base.replace(/\b(re)f?ferr?al\b/gi, function (w) { return /^R/.test(w) ? 'Referral' : 'referral'; })
     .replace(/\bfacl?it?y\b/gi, function (w) { return /^F/.test(w) ? 'Facility' : 'facility'; })
     .replace(/\bSanMarcos\b/g, 'San Marcos')
     .replace(/\bif patience asks\b/gi, 'if patient asks');
-  return { text: t, why: t !== v ? 'a misspelling' : '' };
+  return { text: t, why: named ? 'named by role' : (t !== v ? 'a misspelling' : '') };
 }
 /** PURE (Node-pinned) — PT4: a code column's header split into its item
  *  CATEGORY and its code label — "Walker: E0143 & E0156" → {group: 'Walker',

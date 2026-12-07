@@ -32,6 +32,9 @@ per-property entries); this file keeps the history of how it got there.
 - **BCBS:** "OON wPA" (no slash, the Wyoming catch-all row) is explained as
   OON w/ PA, and "UMS- INN" (three Texas Blue Cross Medicare Advantage plans)
   is green like In-Network. Both are display changes — no re-upload needed.
+- **Manual Mobility:** re-upload its CSV after the deploy too — the standing
+  note's Austin / San Antonio line now reads "Must be an Austin/San Antonio
+  Field Ops Manager Referral" instead of naming a person.
 
 ## 2026-12-03 — 26post R7 + R8: the payor lookup's words, the alert hour, the handbook's weekends, Spanish assignment times, Q43, Drive sync
 

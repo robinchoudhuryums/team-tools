@@ -45704,6 +45704,17 @@ function pt1aCtx_(extra) {
   return ctx;
 }
 
+test('26post (operator 2026-12-07, FO-26-6): the Austin / San Antonio branch note names its Field Ops Manager, never the person — "Must be a <name> Referral" on that line only, a word that is not a name left alone (driven, a made-up name)', () => {
+  const c = pt1aCtx_();
+  const T = (v) => hJ(c.insPayorValueTidy_(v));
+  assert.deepStrictEqual(T('Austin/San Antonio (Must be a Pat Referral, 1hr from SanMarcos Radius or Sup Approved)'),
+    { text: 'Austin/San Antonio (Must be an Austin/San Antonio Field Ops Manager Referral, 1hr from San Marcos Radius or Sup Approved)', why: 'named by role' },
+    'THE CASE: the person\'s name sat in the standing note every insurance answer carries');
+  assert.strictEqual(T('Austin / San Antonio: must be a Pat’s Refferal').text, 'Austin / San Antonio: Must be an Austin/San Antonio Field Ops Manager Referral', 'a possessive and the misspelling read the same');
+  assert.strictEqual(T('Austin/San Antonio (Must be a Priority Referral)').text, 'Austin/San Antonio (Must be a Priority Referral)', 'a word that is not a name is left alone');
+  assert.strictEqual(T('Dallas-Fort Worth (Must be a Pat Referral)').text, 'Dallas-Fort Worth (Must be a Pat Referral)', 'another branch\'s line is not this role');
+});
+
 test('26post Payor 3 (FO-26-5): the source sheet as its real CSV export — through the upload\'s own reader — converts like the grid; a Y in a Yes / No column is a plain yes, never the key\'s distance rule, which belongs to the code columns (driven, made-up rows of the real shape)', () => {
   const c = pt1aCtx_();
   vm.runInContext(extractRawFunction('Code.js', 'kbParseCsv_'), c);
@@ -46349,7 +46360,7 @@ const PT4_MM = (() => {
     R({ 2: 'Branch to Delivery Locations (Can deliver beyond an hour for priority referrals)', 8: 'MO', 10: '-->', 11: 'Medicaid Only' }),
     R({ 8: 'Yes', 10: '-->', 11: 'We can process' }),
     R({ 2: 'Dallas-Fort Worth, TX (Irving, Texas)', 8: 'No', 10: '-->', 11: 'Do not process' }),
-    R({ 2: 'Austin/San Antonio (Must be a Terri Referral, 1hr from SanMarcos Radius or Sup Approved)', 8: 'OOP', 10: '-->', 11: 'OOP Only' }),
+    R({ 2: 'Austin/San Antonio (Must be a Pat Referral, 1hr from SanMarcos Radius or Sup Approved)', 8: 'OOP', 10: '-->', 11: 'OOP Only' }),
     R({ 8: 'MO/OOP', 11: "Not a medicare covered item but covered by Medicaid Plans we're INN with. If no Medicaid then have to pay OOP" }),
     R({ 8: 'NPC/NRC', 10: '-->', 11: 'No previous claims' }),
   ];
@@ -46370,7 +46381,7 @@ test('PT4: the Manual Mobility export converts — row 1\'s categories kept with
     'MO/OOP': "Not a medicare covered item but covered by Medicaid Plans we're INN with. If no Medicaid then have to pay OOP", 'NPC/NRC': 'No previous claims' },
     'the key below the table, the arrowless MO/OOP row included');
   assert.strictEqual(r.note, "Use the row for the patient's primary insurance. Branch to Delivery Locations (Can deliver beyond an hour for priority referrals): " +
-    'Dallas-Fort Worth, TX (Irving, Texas); Austin/San Antonio (Must be a Terri Referral, 1hr from San Marcos Radius or Sup Approved)');
+    'Dallas-Fort Worth, TX (Irving, Texas); Austin/San Antonio (Must be an Austin/San Antonio Field Ops Manager Referral, 1hr from San Marcos Radius or Sup Approved)');
   const ch = r.changes.join('\n');
   [/A1 "Payor\/HCPCS PTs primary ins" is the sheet's title, not a rule/, /The key below the table is the sheet's key: MO = Medicaid Only; Yes = We can process/,
     /The notes below the table are part of the standing note: Branch to Delivery Locations/,
@@ -46415,7 +46426,7 @@ test('PT4: insPayorBelowKey_ reads the key under the table by its arrow cells (a
   assert.deepStrictEqual(k.notes, ['Locations:', 'DFW']);
   assert.deepStrictEqual(k.rows, [2, 3, 4], 'the rows the key took — the payor and the blank row are not among them');
   assert.deepStrictEqual(hJ(c.insPayorBelowKey_([pt2Row_(W, { 0: 'Payor A', 1: 'Yes' }), pt2Row_(W, { 3: 'MO', 5: 'Medicaid Only' })], 0)).rows, [], 'no arrow anywhere: no key below the table (a PMD sheet\'s stray cells stay what they were)');
-  [["Need Nikunj's Exception", 'Needs a supervisor exception', 'named by role'], ['needs Terri’s exception', 'Needs a supervisor exception', 'named by role'],
+  [["Need Nikunj's Exception", 'Needs a supervisor exception', 'named by role'], ['needs Pat’s exception', 'Needs a supervisor exception', 'named by role'],
     ['DFW Only , OOP Unless Priority Refferal', 'DFW Only , OOP Unless Priority Referral', 'a misspelling'], ['referal', 'referral', 'a misspelling'],
     ['Yes - Only if patience asks us or faclity', 'Yes - Only if patient asks us or facility', 'a misspelling'], ['1hr from SanMarcos', '1hr from San Marcos', 'a misspelling'],
     ['Yes - Delivery Only', 'Yes - Delivery Only', ''], ['Patience is needed', 'Patience is needed', '']]

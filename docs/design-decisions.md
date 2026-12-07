@@ -8289,6 +8289,12 @@ pick them up without re-deriving the context.
     and "UMS- INN" — UMS is in network — is green like In-Network (the
     company's own name before an accept is no condition; any other word still
     is).
+  - **Manual Mobility (42 rows → 26 payors)** needed no conversion change.
+    Its standing note's Austin / San Antonio line named a person ("Must be a
+    … Referral"); the operator chose the role (FO-26-6, 2026-12-07), so that
+    line reads "Must be an Austin/San Antonio Field Ops Manager Referral" —
+    applied on a line about Austin / San Antonio only, never to a word that is
+    not a name ("Priority").
 
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
