@@ -1423,6 +1423,14 @@ entry says which it is.
   with the count — it switches EVERY job off, the failure digest included. And
   `runNightlySelfTest` refuses anyone but the script owner, so it runs only from
   its trigger or the editor; a browser call returns an error and records nothing.
+  **The triggers must run as the DEPLOYING account (seams audit 2026-12-07,
+  INV-478):** the Dept Request reply scan, Spanish auto-assign, the Spanish
+  escalation digest and the QA audio clean-up read the mailbox of the account
+  they run as, and the replies, the inbox and the recordings are in the
+  deployer's. Install them from the app (Admin), which runs as the deployer, or
+  from the editor signed in as the deploying account. Admin → System's
+  `triggerRunsAs` line names the two accounts when they differ: run
+  `removeAutomationTriggers()` as the account it names, then install again.
 <a id="operator-call-notes-retention-is-off-by-default"></a>
 - **Call-notes retention is OFF by default.** `purgeOldCallNotes`
   (daily manager-tz 4am trigger) deletes per-rep `Notes` rows whose

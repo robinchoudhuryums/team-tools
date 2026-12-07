@@ -11,6 +11,24 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-07 — 26post Seams pins: the seams audit's candidates written, with what they found
+
+Adds NO operator state. After the deploy:
+
+- **Admin → System gains a `triggerRunsAs` line.** It is green while the
+  automation triggers run as the deploying account. If it names another
+  account, the triggers were installed from the editor by that account, and
+  the reply scan, Spanish auto-assign, the Spanish escalation digest and the
+  QA audio clean-up read that account's mailbox instead of the deployer's: run
+  `removeAutomationTriggers()` as the named account, then install again from
+  the app.
+- The scheduled-call reminder dialog, the search-synonyms editor and a new QA
+  log entry now ask "Discard changes?" before Escape or a click outside throws
+  typed work away.
+- The handbook app states its frame rule (DEFAULT) — push the handbook app
+  (`npm run handbook:push`) with this deploy.
+
+
 ## 2026-12-07 — 26post Payor 3: the Medicare / MA CSV through the real upload
 
 **After the deploy, upload the Medicare / MA tab's CSV again** (Admin → Config

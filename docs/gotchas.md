@@ -2558,7 +2558,9 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   (line 107; its handbook-app copy at 108), which the print pins never see —
   they read `styles.html` only. It hides a section-preview popover, so
   nothing prints wrong today; folding it into the one block, or waiving it by
-  name, is held as INV-475 (FO-26-52).
+  name, was held as INV-475; 26post Seams pins (2026-12-07) made it rule (9)
+  of the one block, which both apps load, and the INV-475 pin counts the
+  print blocks across every partial each page includes.
 
 <a id="g113-read-the-server-through-serversource-never-by"></a>
 
@@ -7148,6 +7150,16 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   sender's computer and that the certificate held in the app is the record.
   Verify: the F15 pure pin.
 
+  **AMENDED (seams audit 2026-12-07, INV-478): the installer can be gone, or
+  just DIFFERENT.** The triggers run as the account that installed them, while
+  the department replies, the Spanish inbox and the dropped-in recordings are
+  in the DEPLOYING account's mailbox. Installed from the editor by another
+  account, the reply scan read no replies and the audio clean-up found no
+  pieces to remove — each a quiet run, nothing failed. `TRIGGER_RUNS_AS_DEPLOYER`
+  names the four jobs that read a mailbox (derived by a pin from the trigger
+  handlers that reach Gmail), and the `triggerRunsAs` check on Admin → System
+  names the two accounts when they differ. Verify: the INV-478 pin.
+
 <a id="g154-a-half-day-has-no-fixed-start"></a>
 
 - **A half day is neither a day off nor a normal day, and it has NO fixed start
@@ -7687,6 +7699,17 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (naming the day whose edits would go) when the modal is dirty; "Keep
   editing" puts the picker back on the day being edited and loads nothing.
   A clean modal, and a pick of the day already shown, ask nothing.
+
+  **AMENDED (seams audit 2026-12-07, INV-476): three more, found by a DERIVED
+  net.** The list of guarded overlays had been kept by hand (INV-357) and was
+  eight behind; the net that replaced it reads every `ensureOverlay` call and
+  its markup, and found three overlays a person types into with no guard —
+  the scheduled-call reminder, the search-synonyms editor and a new QA log
+  entry. Each opens with `unsaved` now; the reminder dialog is clean again
+  once a reminder is saved, and the QA entry's Continue closes as `saved`.
+  The day popover stays unguarded on purpose for now: its close also runs on
+  mouse-leave, so a guard needs the hover path told apart first (FO-26-55).
+  Verify: the INV-476 pin.
 
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 

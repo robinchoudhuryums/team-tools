@@ -8296,6 +8296,40 @@ pick them up without re-deriving the context.
     applied on a line about Austin / San Antonio only, never to a word that is
     not a name ("Priority").
 
+- <a id="p26-seams-pins"></a>**26post Seams pins: the seams audit's nine candidates written with their pins — the library checked against the code, the handbook page's rules, typed work guarded by a derived net, the jobs that need the deployer's mailbox named (FO-26-52 + FO-26-53, 2026-12-07).**
+  - **The library is checked against the code (INV-472, INV-473, INV-480).**
+    The audit found 73 rows whose wording the code had moved past. Rather than
+    trust the next audit to notice, three pins read `.cycle/config.md` itself:
+    every code name a row quotes exists in the tree (a name quoted on purpose —
+    a removed key, an abbreviated test name — is listed with why, and the list
+    only shrinks); a cache key stated as current is the code's; a gate tier a
+    row gives an endpoint is its refusal's; a row a later one supersedes says
+    so. **Not done:** rows with no quoted name, and supersessions no row
+    writes down, are still an audit's to find.
+  - **The handbook page (INV-475).** It states the DEFAULT frame mode, and the
+    shared reader's print rule moved into `styles.html`'s one block (rule 9),
+    which both apps load. The canvas-fallback part of the candidate was
+    dropped: the handbook's own files read no canvas colour, so the check
+    would pass on nothing (g138).
+  - **Typed work (INV-476).** A derived net over every `ensureOverlay` call
+    replaced the hand list and found three overlays with no guard; they ask
+    now. **Waived, each with why:** two export date ranges, the blocked-copy
+    dialog (the app's own text) and the day popover — its close also runs on
+    mouse-leave, so a guard there needs the hover path told apart first
+    (FO-26-55).
+  - **The deployer's mailbox (INV-478).** The four jobs that read a mailbox
+    are one list, derived by a pin from the trigger handlers that reach Gmail,
+    and Admin → System names the two accounts when the triggers do not run as
+    the deployer. It is said on the Admin page only: inside a trigger the two
+    accounts are the same, so no job can see it.
+  - **The payor round trip (INV-479)** is one synthetic export of every value
+    class the five real ones showed, through the upload's own reader to the
+    lookup's tone — the real exports cannot be committed to this repository.
+  - **Pin names (FO-26-53).** Two pins whose names said the opposite of what
+    they assert were renamed (g138), INV-305 got the DOM drive it never had,
+    and the M-7 allowlist says why `emailFromCallNote` may hold the lock now
+    that note saves hold a lease.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at
