@@ -168,6 +168,26 @@ test('ensureOverlay REUSE re-asserts "open" (no hidden-but-stateful node)', () =
   assert.ok(el.classList.contains('open'), 'reuse brought the node back visible');
 });
 
+test('INV-305 (FO-26-53, seams 2026-12-07): a backdrop closes only on a press that STARTED on it — a selection dragged out of a field ends on the backdrop and closes nothing (driven)', () => {
+  // INV-305 cited the Scratchpad-reopen drive, which never pressed anywhere —
+  // nothing drove the rule the row states (22post A-2a, the ensureOverlay listeners).
+  const h = boot();
+  let closed = 0;
+  const el = h.window.ensureOverlay('t-bd', { onClose: () => { closed++; el.classList.remove('open'); } });
+  el.innerHTML = '<div class="modal"><input id="t-bd-in"></div>';
+  const inner = h.$('#t-bd-in');
+  const ev = (target, type) => target.dispatchEvent(new h.window.Event(type, { bubbles: true }));
+  ev(inner, 'pointerdown'); ev(el, 'click');
+  assert.strictEqual(closed, 0, 'THE CASE: pressed inside the field, released on the backdrop — still open');
+  ev(el, 'pointerdown'); ev(el, 'click');
+  assert.strictEqual(closed, 1, 'pressed and released on the backdrop — closed');
+  h.window.ensureOverlay('t-bd', { onClose: () => { closed++; el.classList.remove('open'); } });
+  ev(inner, 'pointerdown'); ev(inner, 'click');
+  assert.strictEqual(closed, 1, 'a click inside the dialog never closes it');
+  ev(el, 'click');
+  assert.strictEqual(closed, 2, 'a click with no press on record (the inner press was answered) closes, as before the rule');
+});
+
 test('Escape closes the TOPMOST overlay through its hook (not the first)', () => {
   const h = boot();
   let a = 0, b = 0;

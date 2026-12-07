@@ -2568,7 +2568,10 @@ function qaLogOpen_(fileId) {
 function qaLogNew_() {
   const d = QA_STATE.log.data || {};
   const pending = d.pending || [];
-  const ov = ensureOverlay('qa-log-new-overlay', { labelledBy: 'qa-log-new-title', onClose: qaLogNewClose_ });
+  // INV-476 (seams 2026-12-07): a typed agent or label is asked about before a
+  // close discards it; Continue closes as `saved` (F63), never asked.
+  const ov = ensureOverlay('qa-log-new-overlay', { labelledBy: 'qa-log-new-title', onClose: qaLogNewClose_,
+    unsaved: { what: 'this new audit entry' } });
   ov.innerHTML =
     '<div class="modal qa-log-dialog" style="max-width:520px">' +
       '<h3 id="qa-log-new-title" style="margin-top:0">Log an audit</h3>' +
@@ -2613,7 +2616,7 @@ function qaLogNewGo_() {
   if (!v) { showToast('Pick a recording, or choose the manual entry.', 'toast-warn'); return; }
   const ov = document.getElementById('qa-log-new-overlay');
   if (v !== '__manual__') {
-    closeOverlay(ov);
+    closeOverlay(ov, { saved: true });   // INV-476: chosen, not discarded
     qaLogOpen_(v);
     return;
   }
@@ -2626,7 +2629,7 @@ function qaLogNewGo_() {
     .withSuccessHandler(function (res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Continue'; }
       if (!res || !res.success) { showToast((res && res.error) || 'Could not create the entry.', 'toast-error'); return; }
-      closeOverlay(ov);
+      closeOverlay(ov, { saved: true });   // INV-476: created, not discarded
       qaLogOpen_(res.fileId);
     })
     .withFailureHandler(function (err) {

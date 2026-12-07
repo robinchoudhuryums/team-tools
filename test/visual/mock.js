@@ -2879,6 +2879,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'briefConfig', label: 'Manager-brief config coherence', ok: true, detail: '' },
         { key: 'managerSource', label: 'MANAGER_EMAILS ↔ roster drift', ok: true, detail: '' },
         { key: 'triggerOwner', label: 'The automation triggers\' installer is still on the team', ok: true, detail: '' },
+        { key: 'triggerRunsAs', label: 'The automation triggers run as the deploying account', ok: true, detail: '' },   // INV-478
         { key: 'cdrOffRoster', label: 'CDR off-roster diagnostic channel present', ok: true, detail: '' }],
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },

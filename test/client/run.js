@@ -2310,7 +2310,8 @@ test('TRIPWIRE (M-7): no mail sender is called inside a locked region (post-lock
   assert.ok(sendersAll.length >= 15, 'transitive mail-sender inventory armed (got ' + sendersAll.length + ')');
   // Deliberate in-lock senders, each with a load-bearing reason:
   const ALLOWLIST = {
-    emailFromCallNote: 'INV-42 — send-then-stamp is one locked unit: the send outcome decides success:false vs stamp, and the stamp must not race a concurrent edit',
+    emailFromCallNote: 'INV-42 — send-then-stamp is one locked unit: the send outcome decides success:false vs stamp, and the stamp must not race a concurrent edit. ' +
+      'Since 25post the six note actions hold the rep LEASE, not this lock — but a lease is taken under this lock (INV-451), so while the send holds it no note action on the Sheet can start, and the stamp at the stored row index cannot race a delete (FO-26-53, seams 2026-12-07)',
   };
   const offenders = [];
   Object.keys(funcs).forEach((n) => {
@@ -22377,7 +22378,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   assert.ok(/class="qa-choice-sel" data-qa-crit="' \+ esc\(c\.key\) \+ '" aria-label=/.test(qan), 'a choice renders a NAMED select');
   assert.ok(/if \(v === '' \|\| v == null \|\| QA_STATE\.ratings\[key\] === v\) delete QA_STATE\.ratings\[key\];/.test(qan), 'clicking the selected answer (or the blank option) UNSELECTS');
   // The "Log an audit" dialog: ensureOverlay + a name + an idempotent close hook.
-  assert.ok(/ensureOverlay\('qa-log-new-overlay', \{ labelledBy: 'qa-log-new-title', onClose: qaLogNewClose_ \}\)/.test(qan), 'a NAMED dialog via ensureOverlay (INV-83)');
+  assert.ok(/ensureOverlay\('qa-log-new-overlay', \{ labelledBy: 'qa-log-new-title', onClose: qaLogNewClose_,\s*unsaved: \{ what: 'this new audit entry' \} \}\)/.test(qan), 'a NAMED dialog via ensureOverlay (INV-83), guarded against a discarding close (INV-476)');
   assert.ok(/id="qa-log-new-title"/.test(qan), 'the labelledBy target exists in the markup');
   assert.ok(/<option value="__manual__">No recording attached \(manual entry\)<\/option>/.test(qan), 'the recording-less fallback is offered LAST, as a fallback');
   assert.ok(/Audits should have a recording attached, for posterity/.test(qan), 'the fallback states the operator\'s posture');
@@ -30744,7 +30745,7 @@ test('B-2b: the Scratchpad remembers where it was left, clamped to THIS window (
 // 22post Batch C — Spanish assign notifications, presence on the live view
 console.log('\n22post Batch C — Spanish assign notifications, presence');
 
-test('C-8: an assignment tells the assignee — one PHI-free email per assignee per action, never the actor (driven)', () => {
+test('C-8: an assignment tells the assignee — one email per assignee per action, never the actor; given no details it is the count, the name and a link (26post R2: details reach an address inside the org only — renamed FO-26-53, it said "PHI-free") (driven)', () => {
   const ctx = vm.createContext({ String, Number, Object, CN_EMAIL_PALETTE: {} });
   ['spanishAssignNotices_', 'spanishMyOpenClaims_', 'spanishClaimLive_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const J = (x) => JSON.parse(JSON.stringify(x));
@@ -42009,7 +42010,8 @@ test('HB1.3-c: the server stamps the chapters it sends, the stamp moves when a s
   assert.notStrictEqual(hbServer_(Object.assign({ tabs }, HB_ENV)).getManualStamp().stamp, parts.stamp, 'a changed section is a new stamp');
   assert.strictEqual(hbServer_({ tabs: hbTabs_(), props: HB_ENV.props }).getManualStamp().error, 'Not authorized.');
   const seen = [];
-  const HtmlService = { createTemplateFromFile: () => { const t = { evaluate: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }; seen.push(t); return t; } };
+  const HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' },   // INV-475: the page states its frame rule
+    createTemplateFromFile: () => { const t = { evaluate: () => ({ setXFrameOptionsMode: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }) }; seen.push(t); return t; } };
   const web = hbServer_(Object.assign({ tabs: hbTabs_(), HtmlService }, HB_ENV));
   [['6.9.3', '6.9.3'], ['card 4', 'card 4'], ['man-6-9', 'man-6-9'], ['<script>x</script>', ''], ['6'.repeat(40), '']].forEach(([inS, out], i) => {
     web.doGet({ parameter: { s: inS } });
@@ -49265,7 +49267,8 @@ test('FO11 (cycle 26): Team Tools is shot between the phone and the desk — a l
 
 test('FO6 (cycle 26): the page is told WHOSE browser storage it holds — a short key per signed-in account, stable, different for another person, never the address — and doGet hands it over with the section; with nobody known it is empty and the page keeps the shared keys (driven)', () => {
   const seen = [];
-  const HtmlService = { createTemplateFromFile: () => { const t = { evaluate: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }; seen.push(t); return t; } };
+  const HtmlService = { XFrameOptionsMode: { DEFAULT: 'DEFAULT' },   // INV-475: the page states its frame rule
+    createTemplateFromFile: () => { const t = { evaluate: () => ({ setXFrameOptionsMode: () => ({ setTitle: () => ({ addMetaTag: () => 'page' }) }) }) }; seen.push(t); return t; } };
   const web = hbServer_(Object.assign({ tabs: hbTabs_(), HtmlService }, HB_ENV));
   hbAs_(web, 'rep@ex.org').doGet({ parameter: { s: '6.9.3' } });
   const a = seen[0].hbParams;
@@ -50681,7 +50684,7 @@ test('FQ6: My Stats takes its own totals out of the COHORT\'s read — the windo
   assert.ok(out.cdr.totalAnswered === 10 && JSON.stringify(out).indexOf('9999') < 0 && JSON.stringify(out).indexOf('Ben') < 0, 'THE RULE: only the caller\'s own row leaves the server');
 });
 
-test('FQ7: an outbound agent not on the roster is remembered by name, and Team Metrics pairs those with the roster reps who show no outbound call — managers only; the rep view carries the tab\'s state and nothing else (driven + source)', () => {
+test('FQ7: an outbound agent not on the roster is remembered by name, and Team Metrics pairs those with the roster reps who show no outbound call — managers only; the rep view carries NO outbound meta at all since 26post F36 (renamed FO-26-53 — g138: the name said the opposite of what it asserts) (driven + source)', () => {
   const c = m1Ctx_();
   const col = { date: 0, agent: 1, connected: 2, talk: 3 };
   const rows = [['2026-11-09', 'Ana Lopez', true, 60], ['2026-11-09', 'Tran, Jo', true, 30], ['2026-11-09', 'Other Dept', true, 30], ['2026-11-09', 'Tran, Jo', false, 0],
@@ -55057,6 +55060,384 @@ test('26post R5: the handbook\'s chapter banner draws its meta line and index he
   const muted = (/--muted:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1], muted2 = (/--muted-2:\s+(#[0-9a-f]{6});/.exec(dark) || [])[1];
   assert.ok(ratio(muted2, '#171d27') < 4.5, 'the defect\'s pair is below AA');
   assert.ok(ratio(muted, '#171d27') >= 4.5, '--muted on the dark banner is AA');
+});
+
+console.log('\n26post Seams pins (FO-26-52 + FO-26-53, the seams audit of 2026-12-07)');
+
+// The library's rows, read once. A row is one line that starts `INV-N |`.
+const SEAM_LIB_ = fs.readFileSync(path.join(HB_ROOT, '.cycle/config.md'), 'utf8');
+const SEAM_ROWS_ = SEAM_LIB_.split('\n').filter((l) => /^INV-\d+ \|/.test(l));
+/** Every code file in the tree the library can name (no docs, no dependencies). */
+function seamTreeText_() {
+  const out = [];
+  const walk = (d) => fs.readdirSync(d).forEach((f) => {
+    if (['node_modules', '.git', 'dist', '.cycle', 'docs'].indexOf(f) >= 0) return;
+    const p = path.join(d, f);
+    if (fs.statSync(p).isDirectory()) walk(p);
+    else if (/\.(js|html|mjs|cjs|py|json|sh)$/.test(f)) {
+      let t = fs.readFileSync(p, 'utf8');
+      // This file names the absent names itself — its own list is not the tree.
+      const k = t.indexOf('const SEAM_KNOWN_ABSENT_ = {');
+      if (k >= 0) t = t.slice(0, k) + t.slice(t.indexOf('\n};', k) + 3);
+      out.push(t);
+    }
+  });
+  walk(HB_ROOT);
+  return out.join('\n');
+}
+/** PURE — the code-shaped names a row quotes that the tree does not contain:
+ *  an identifier ending in `_`, an ALL_CAPS constant, or a camelCase name. */
+function seamLibMisses_(rows, tree, known) {
+  const miss = {};
+  let checked = 0;
+  rows.forEach((r) => {
+    const id = r.match(/^INV-\d+/)[0];
+    for (const m of r.matchAll(/`([^`]+)`/g)) {
+      const n = (m[1].match(/^[A-Za-z_$][\w$]*(?=\(|$)/) || [])[0];
+      if (!n || !/_$|^[A-Z][A-Z0-9_]{3,}$|[a-z][A-Z]/.test(n)) continue;
+      checked++;
+      if (known[n]) continue;
+      if (!new RegExp('\\b' + n.replace(/\$/g, '\\$') + '\\b').test(tree)) (miss[n] = miss[n] || []).push(id);
+    }
+  });
+  return { miss, checked };
+}
+/** PURE — a versioned cache key a row quotes that is OLDER than the code's,
+ *  unless the row also quotes the current one (its amendment) or the old one
+ *  sits in a history phrase ("bumped to", "was", "→"). */
+function seamStaleKeys_(rows, current) {
+  const out = [];
+  rows.forEach((r) => {
+    const id = r.match(/^INV-\d+/)[0];
+    for (const m of r.matchAll(/\b([a-z][a-z_]*_v)(\d+)\b/g)) {
+      const cur = current[m[1]];
+      if (!cur || Number(m[2]) === cur) continue;
+      if (r.indexOf(m[1] + cur) >= 0) continue;
+      const before = r.slice(Math.max(0, m.index - 45), m.index), after = r.slice(m.index + m[0].length, m.index + m[0].length + 12);
+      if (/\b(bump\w*|was|were|from|before|previous|old|replac\w*)\b[^.;]*$/i.test(before) || /→/.test(before.slice(-6)) || /^[`:]*\s*→/.test(after)) continue;
+      out.push(id + ' ' + m[0] + ' (code: ' + m[1] + cur + ')');
+    }
+  });
+  return out;
+}
+// Names the tree no longer holds, each quoted on purpose — the list only shrinks.
+const SEAM_KNOWN_ABSENT_ = {
+  TRAINING_DIGEST_WEEKDAY: 'INV-184 names it as a REMOVED CONFIG key',
+  TagAdmin: 'INV-32 abbreviates the CallNote* audit actions — CallNoteTagAdmin',
+  TrainingReply: 'INV-32 abbreviates the CallNote* audit actions — CallNoteTrainingReply',
+  _FORMS_: 'INV-207 abbreviates _TEST_OVERRIDE_FORMS_SS_ID',
+  _QA_: 'INV-207 abbreviates _TEST_OVERRIDE_QA_SS_ID',
+  _archiveOldCallNotes_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _idempotentNoClobber: 'INV-110 abbreviates test_provisionCallNotesSheet_idempotentNoClobber',
+  _nightlyPurges_nonManagerThrows: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _purgeArchivedCallNotes_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _purgeExpiredFormData_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _runWeeklyDigests_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+  _weeklyDigests_: 'INV-44 names the test name it was RENAMED from (Batch S)',
+  coachingManage: 'INV-134 names the manager tab that was MERGED away',
+  test_triggerGate_hourlyJobs_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
+};
+
+test('INV-472 (seams 2026-12-07): every code name the invariant library quotes exists in the tree, and a quoted cache key is the code\'s version, its history, or beside the current one — the audit found 73 rows describing code that had moved (driven)', () => {
+  const tree = seamTreeText_();
+  const r = seamLibMisses_(SEAM_ROWS_, tree, SEAM_KNOWN_ABSENT_);
+  assert.ok(r.checked > 1000, 'non-vacuous: the rows quote many names (' + r.checked + ')');
+  assert.deepStrictEqual(r.miss, {}, 'a row quotes a name the code no longer has — reword the row, or name it in SEAM_KNOWN_ABSENT_ with why');
+  Object.keys(SEAM_KNOWN_ABSENT_).forEach((n) => {
+    assert.ok(!new RegExp('\\b' + n + '\\b').test(tree), n + ' is in the tree again — take it off SEAM_KNOWN_ABSENT_ (the list only shrinks)');
+    assert.ok(SEAM_LIB_.indexOf('`' + n) >= 0, n + ' is no longer quoted — take it off SEAM_KNOWN_ABSENT_');
+  });
+  // The code's current version of every versioned cache key.
+  const app = [path.join(HB_ROOT, 'web-app')].map(function walk(d) {
+    return fs.readdirSync(d).map((f) => { const p = path.join(d, f); return fs.statSync(p).isDirectory() ? walk(p) : (/\.(js|html)$/.test(f) ? fs.readFileSync(p, 'utf8') : ''); }).join('\n');
+  })[0];
+  const current = {};
+  for (const m of app.matchAll(/['"]([a-z][a-z_]*_v)(\d+)/g)) current[m[1]] = Math.max(current[m[1]] || 0, Number(m[2]));
+  assert.ok(['dash_metrics_v', 'team_metrics_v', 'employee_roster_v', 'spanish_inbox_v'].every((k) => current[k] > 1), 'non-vacuous: the code\'s key versions were read');
+  assert.deepStrictEqual(seamStaleKeys_(SEAM_ROWS_, current), [], 'a row states an old cache key as if current');
+  // Driven: the shapes the rule exists for.
+  const fake = ['INV-1 | `noSuchHelper_` and `kbMd_`', 'INV-2 | the key is `dash_metrics_v7`', 'INV-3 | the key was bumped to `dash_metrics_v7`',
+    'INV-4 | `dash_metrics_v7` (now `dash_metrics_v9`)'];
+  assert.deepStrictEqual(seamLibMisses_(fake, 'function kbMd_(){}', {}).miss, { noSuchHelper_: ['INV-1'] });
+  assert.deepStrictEqual(seamStaleKeys_(fake, { dash_metrics_v: 9 }), ['INV-2 dash_metrics_v7 (code: dash_metrics_v9)'], 'history and an amended row pass; a current claim does not');
+});
+
+/** The tier a server function's own refusal literal grants. */
+function seamGateTiers_() {
+  const src = serverSource();
+  const tiers = {};
+  const starts = [];
+  for (const m of src.matchAll(/^function (\w+)\(/gm)) starts.push([m[1], m.index]);
+  starts.forEach(([n, i], k) => {
+    const b = src.slice(i, k + 1 < starts.length ? starts[k + 1][1] : src.length);
+    tiers[n] = { admin: /'Admin access required\.'/.test(b), manager: /'Manager access required\.'|assertManagerCaller_\(/.test(b) };
+  });
+  return tiers;
+}
+/** PURE — a row that calls an endpoint by a tier its refusal does not grant.
+ *  The claim must sit in the CLAUSE after the name (up to the next quoted name
+ *  or sentence end); only public endpoints (no trailing `_`) are judged; a row
+ *  whose dated amendment says ADMIN-gated has been corrected. */
+function seamGateClaims_(rows, tiers) {
+  const out = [];
+  rows.forEach((r) => {
+    const id = r.match(/^INV-\d+/)[0];
+    for (const m of r.matchAll(/`(\w+)(?:\([^`]*\))?`/g)) {
+      const n = m[1], t = tiers[n];
+      if (!t || /_$/.test(n) || !(t.admin || t.manager)) continue;
+      const rest = r.slice(m.index + m[0].length, m.index + m[0].length + 100);
+      const clause = rest.split(/`|\.\s|;\s/)[0];
+      const c = /\b(manager|admin)-gated\b/i.exec(clause);
+      if (!c) continue;
+      const said = c[1].toLowerCase();
+      if (said === 'manager' && t.admin && !t.manager && !/\*\*Amended \([^)]*\):\*\*[^|]*admin-gated/i.test(r)) out.push(id + ' ' + n + ': manager-gated, its refusal is admin');
+      if (said === 'admin' && !t.admin) out.push(id + ' ' + n + ': admin-gated, its refusal is not');
+    }
+  });
+  return out;
+}
+test('INV-473 (seams 2026-12-07): the gate tier a library row gives an endpoint is the tier its refusal literal grants — ten rows called admin-only endpoints manager-gated (driven)', () => {
+  const tiers = seamGateTiers_();
+  assert.ok(tiers.saveFeatureFlags && tiers.saveFeatureFlags.admin && tiers.managerSubmitTimeOff && tiers.managerSubmitTimeOff.manager, 'non-vacuous: tiers read from the refusals');
+  assert.deepStrictEqual(seamGateClaims_(SEAM_ROWS_, tiers), [], 'a row misstates a gate');
+  const fake = ['INV-1 | `saveFeatureFlags` is manager-gated (INV-02).', 'INV-2 | **Amended (x):** both are ADMIN-gated. `saveFeatureFlags` is manager-gated.',
+    'INV-3 | `managerSubmitTimeOff` is admin-gated.', 'INV-4 | `saveFeatureFlags` writes `CN_FEATURE_FLAGS`, manager-gated elsewhere.'];
+  assert.deepStrictEqual(seamGateClaims_(fake, tiers), ['INV-1 saveFeatureFlags: manager-gated, its refusal is admin', 'INV-3 managerSubmitTimeOff: admin-gated, its refusal is not'],
+    'a corrected row passes; a claim past the next quoted name is not this name\'s');
+});
+
+/** PURE — the server functions that WRITE the properties the handbook app's
+ *  search mirror copies, derived from the source. */
+function seamMirrorWriters_(src) {
+  const out = [];
+  const starts = [];
+  for (const m of src.matchAll(/^function (\w+)\(/gm)) starts.push([m[1], m.index]);
+  starts.forEach(([n, i], k) => {
+    const b = stripJsComments_(src.slice(i, k + 1 < starts.length ? starts[k + 1][1] : src.length));
+    if (/(setProperty|propSetBounded_|deleteProperty)\(\s*(KB_SYNONYMS_PROP|'KB_SEARCH_SYNONYMS'|'CN_AUTO_TAG_RULES')/.test(b)) out.push([n, b]);
+  });
+  return out;
+}
+test('INV-474 (seams 2026-12-07): every writer of the search synonyms or the auto-tag rules refreshes the handbook app\'s KbSearchConfig mirror — the writers DERIVED, where the pin had listed three (driven)', () => {
+  const w = seamMirrorWriters_(serverSource());
+  const names = w.map((x) => x[0]).sort();
+  assert.ok(names.indexOf('kbSaveSearchConfig') >= 0 && names.indexOf('saveAutoTagRules') >= 0, 'non-vacuous: both save endpoints found (' + names.join(', ') + ')');
+  w.forEach(([n, b]) => assert.ok(/handbookMirrored: kbMirrorSearchConfig_\(\)/.test(b), n + ' writes a mirrored property and does not refresh the mirror'));
+  const fake = 'function a(){ propSetBounded_(KB_SYNONYMS_PROP, x); }\nfunction b(){ propSetBounded_(\'CN_AUTO_TAG_RULES\', y); return { handbookMirrored: kbMirrorSearchConfig_() }; }\nfunction c(){ getProperty(KB_SYNONYMS_PROP); }\n';
+  const fw = seamMirrorWriters_(fake);
+  assert.deepStrictEqual(fw.map((x) => x[0]), ['a', 'b'], 'a reader is not a writer');
+  assert.deepStrictEqual(fw.filter(([, b]) => !/handbookMirrored: kbMirrorSearchConfig_\(\)/.test(b)).map((x) => x[0]), ['a'], 'the writer that skips the mirror is the one named');
+});
+
+/** PURE — the partials a page includes, in order (include('x') → x.html). */
+function seamIncludes_(pageSrc) { return [...pageSrc.matchAll(/include\('([\w/]+)'\)/g)].map((m) => m[1] + '.html'); }
+test('INV-475 (seams 2026-12-07): the handbook app\'s page keeps Team Tools\' page rules — it states the DEFAULT frame mode (never ALLOWALL), and neither page has a print block outside the ones it declares; the shared reader carried a second one (driven)', () => {
+  const read = (p) => fs.readFileSync(path.join(HB_ROOT, p), 'utf8');
+  // Framing: every page the handbook serves states it.
+  const hand = ['Handbook.js', 'People.js', 'Quiz.js', 'Reminders.js', 'Saved.js', 'Training.js'].map((f) => stripJsComments_(read('handbook-app/' + f))).join('\n');
+  assert.ok(!/ALLOWALL/.test(stripJsComments_(read('handbook-app/Handbook.js'))), 'never ALLOWALL');
+  const doGet = /function doGet\(e\) \{[\s\S]*?\n\}/.exec(hand)[0];
+  assert.ok(/\.evaluate\(\)\s*\.setXFrameOptionsMode\(HtmlService\.XFrameOptionsMode\.DEFAULT\)/.test(doGet), 'THE GAP: doGet left the frame mode to the platform default');
+  assert.strictEqual((hand.match(/\.evaluate\(\)/g) || []).length, 1, 'doGet is the one page served — a second page states its own rule');
+  // Print blocks: count them across each page's includes.
+  const blocks = (root, page) => seamIncludes_(read(root + page)).map((f) => [f, (read(root + f).match(/@media print\s*\{/g) || []).length]).filter((x) => x[1]);
+  const tt = blocks('web-app/', 'index.html');
+  assert.ok(seamIncludes_(read('web-app/index.html')).length > 10, 'non-vacuous: Team Tools\' includes read');
+  assert.deepStrictEqual(tt, [['styles.html', 1]], 'Team Tools prints through ONE block (g64) — the shared reader\'s `.kb-peek-pop` rule was a second');
+  assert.deepStrictEqual(blocks('handbook-app/', 'index.html'), [['styles.html', 1], ['styles_handbook.html', 1]], 'the handbook page: Team Tools\' block, and its own');
+  assert.ok(/\.kb-peek-pop \{ display: none !important; \}/.test(read('web-app/styles.html').slice(read('web-app/styles.html').indexOf('@media print {'))), 'the popover still never prints — from the one block');
+  assert.deepStrictEqual(seamIncludes_("<?!= include('a') ?><?!= include('b/c') ?>"), ['a.html', 'b/c.html']);
+});
+
+/** PURE — every ensureOverlay call in a partial: [file, id, opener, typeable, guarded]. */
+function seamOverlays_(files, read, modals) {
+  const typeable = (h) => /<textarea|contenteditable|<input(?![^>]*type=["'\\]*(checkbox|radio|hidden|file|range|color|button|submit)\b)/i.test(h);
+  const out = [];
+  files.forEach((f) => {
+    const s = read(f);
+    for (const m of s.matchAll(/ensureOverlay\(\s*'([\w-]+)'\s*(,|\))/g)) {
+      const before = s.slice(0, m.index);
+      const fi = Math.max(before.lastIndexOf('\nfunction '), before.lastIndexOf('\n  function '));
+      const opener = (s.slice(fi).match(/function (\w+)/) || [])[1];
+      const ni = s.indexOf('\nfunction ', m.index);
+      let markup = s.slice(fi, ni < 0 ? s.length : ni);
+      const mi = modals.indexOf('id="' + m[1] + '"');
+      if (mi >= 0) { const next = modals.indexOf('<div class="overlay', mi + 10); markup += modals.slice(mi, next > 0 ? next : mi + 6000); }
+      let depth = 0, j = s.indexOf('(', m.index);
+      for (; j < s.length; j++) { if (s[j] === '(') depth++; else if (s[j] === ')' && --depth === 0) break; }
+      const call = s.slice(m.index, j + 1);   // the whole call — a hook's own `);` is inside it
+      out.push([f, m[1], opener, typeable(markup), /unsaved:/.test(call)]);
+    }
+  });
+  return out;
+}
+// An overlay a person types into that does not ask before discarding — each on purpose.
+const SEAM_UNSAVED_WAIVED_ = {
+  'cn-export-overlay': 'an export\'s date range: nothing typed is lost by closing',
+  'export-overlay': 'the payroll export\'s date range: nothing typed is lost by closing',
+  'manual-copy-overlay': 'the app\'s own text, shown to be copied by hand — not the person\'s work',
+  'day-overlay': 'a HOVER popover whose close also runs on mouse-leave — guarding it needs the hover path told apart first (FO-26-55)',
+};
+test('INV-476 (seams 2026-12-07): every overlay a person types into opens with an `unsaved` guard or is waived by name — the set DERIVED from the ensureOverlay calls and modals.html, where INV-357 listed them by hand eight behind (driven)', () => {
+  const W = path.join(HB_ROOT, 'web-app/');
+  const files = [];
+  (function walk(d) { fs.readdirSync(d).forEach((f) => { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) files.push(path.relative(W, p)); }); })(W);
+  const read = (f) => fs.readFileSync(W + f, 'utf8');
+  const all = seamOverlays_(files, read, read('modals.html'));
+  const byId = {};
+  all.forEach((o) => { byId[o[1]] = byId[o[1]] || []; byId[o[1]].push(o); });
+  ['kb-ed-overlay', 'adjust-overlay', 'day-edit-overlay', 'coach-1on1-overlay'].forEach((id) =>
+    assert.ok(byId[id] && byId[id].some((o) => o[3] && o[4]), 'non-vacuous: ' + id + ' is seen as typeable AND guarded'));
+  const open = all.filter((o) => o[3] && !o[4] && !SEAM_UNSAVED_WAIVED_[o[1]]).map((o) => o[0] + ' ' + o[1] + ' (' + o[2] + ')');
+  assert.deepStrictEqual(open, [], 'an overlay a person types into closes on Escape without asking — add `unsaved`, or waive it by name with why');
+  Object.keys(SEAM_UNSAVED_WAIVED_).forEach((id) => assert.ok(byId[id] && byId[id].some((o) => o[3] && !o[4]), id + ' no longer needs its waiver — take it off'));
+  // The three this audit guarded close as `saved` after their own save.
+  const qa = stripJsComments_(read('qa/script_qa.html'));
+  const go = /function qaLogNewGo_\(\) \{[\s\S]*?\n\}/.exec(qa)[0];
+  assert.strictEqual((go.match(/closeOverlay\(ov, \{ saved: true \}\)/g) || []).length, 2, 'both of Continue\'s closes are a save, never asked');
+  assert.ok(!/closeOverlay\(ov\)/.test(go), 'no bare close left in Continue');
+  const cn = stripJsComments_(read('cn/script_callnotes.html'));
+  assert.ok(/var so = document\.getElementById\('cn-sched-overlay'\); if \(so\) so\._dirty = false;/.test(/function cnSchedCreate_\(btn\) \{[\s\S]*?\n\}/.exec(cn)[0]), 'a scheduled reminder leaves the dialog clean');
+  // Driven: the classifier.
+  const fakeRead = (f) => ({ 'a.html': "\nfunction openA() { x.innerHTML = '<textarea></textarea>'; ensureOverlay('a-ov', { unsaved: { what: 'a' } }); }\nfunction openB() { ensureOverlay('b-ov'); }\nfunction openC() { y = '<input type=\"checkbox\">'; ensureOverlay('c-ov', {}); }\n" })[f];
+  assert.deepStrictEqual(seamOverlays_(['a.html'], fakeRead, '<div class="overlay" id="b-ov"><input type="text"></div>').map((o) => [o[1], o[3], o[4]]),
+    [['a-ov', true, true], ['b-ov', true, false], ['c-ov', false, false]], 'modals.html markup counts; a checkbox is not typing');
+});
+
+test('INV-477 (seams 2026-12-07): every scheduled job in the handbook app that sends mail asks the workday rule before it sends — the handbook sits outside INV-462\'s derived net, which reads Team Tools\' triggers (driven)', () => {
+  const src = ['Handbook.js', 'People.js', 'Quiz.js', 'Reminders.js', 'Saved.js', 'Training.js']
+    .map((f) => stripJsComments_(fs.readFileSync(path.join(HB_ROOT, 'handbook-app', f), 'utf8'))).join('\n');
+  const handlers = [];
+  for (const m of src.matchAll(/ScriptApp\.newTrigger\(\s*('(\w+)'|(\w+))\s*\)/g)) {
+    let h = m[2];
+    if (!h) { const c = new RegExp('const ' + m[3] + " = '(\\w+)'").exec(src); h = c && c[1]; }
+    if (h) handlers.push(h);
+  }
+  assert.ok(handlers.indexOf('hbSendTrainingReminders') >= 0, 'non-vacuous: the reminder job found (' + handlers.join(', ') + ')');
+  const body = (n) => { const i = src.indexOf('function ' + n + '('); const j = src.indexOf('\nfunction ', i + 1); return i < 0 ? '' : src.slice(i, j < 0 ? src.length : j); };
+  handlers.forEach((h) => {
+    const b = body(h);
+    const send = b.search(/MailApp\.|GmailApp\./);
+    if (send < 0) return;
+    const ask = b.indexOf('hbReminderWorkday_(');
+    assert.ok(ask >= 0 && ask < send, h + ' sends routine mail without asking the workday rule first');
+  });
+  const ctx = vm.createContext({});
+  vm.runInContext(/function hbReminderWorkday_\(iso\) \{[\s\S]*?\n\}/.exec(src)[0], ctx);
+  assert.deepStrictEqual(['2026-12-05', '2026-12-06', '2026-12-07'].map((d) => !!ctx.hbReminderWorkday_(d)), [false, false, true], 'Saturday and Sunday are not workdays; Monday is');
+});
+
+test('INV-478 (seams 2026-12-07): every scheduled job that reads the mailbox of the account it runs as is named in TRIGGER_RUNS_AS_DEPLOYER — derived from the trigger handlers that reach Gmail — and the health check says when the triggers do not run as the deployer (driven)', () => {
+  const src = stripJsComments_(serverSource());
+  const funcs = {};
+  const starts = [];
+  for (const m of src.matchAll(/^function (\w+)\(/gm)) starts.push([m[1], m.index]);
+  starts.forEach(([n, i], k) => { funcs[n] = src.slice(i, k + 1 < starts.length ? starts[k + 1][1] : src.length); });
+  const reach = new Set(Object.keys(funcs).filter((n) => /GmailApp\.|qaMailboxOwner_\(|gmail\.googleapis/.test(funcs[n])));
+  let grew = true;
+  while (grew) { grew = false; for (const n in funcs) { if (reach.has(n)) continue; for (const s of reach) { if (new RegExp('\\b' + s + '\\s*\\(').test(funcs[n])) { reach.add(n); grew = true; break; } } } }
+  const targets = [...(/const TARGETS = \[([\s\S]*?)\]/.exec(funcs.installAutomationTriggers) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  const grouped = [...(/const TRIGGER_GROUPS = \{([\s\S]*?)\n\};/.exec(src) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  const handlers = [...new Set(targets.concat(grouped))];
+  assert.ok(handlers.length > 20, 'non-vacuous: the trigger handlers were read (' + handlers.length + ')');
+  const ctx = vm.createContext({});
+  vm.runInContext(extractConstDecl_('TRIGGER_RUNS_AS_DEPLOYER').replace(/^const /, 'var '), ctx);
+  assert.deepStrictEqual(handlers.filter((h) => reach.has(h)).sort(), Object.keys(ctx.TRIGGER_RUNS_AS_DEPLOYER).sort(),
+    'the list is exactly the trigger jobs that read or change a mailbox');
+  vm.runInContext(extractRawFunction('Code.js', 'triggerRunsAsMismatch_'), ctx);
+  const f = ctx.triggerRunsAsMismatch_;
+  assert.strictEqual(f({ email: 'Owner@x.com' }, 'deployer@x.com'), 'owner@x.com', 'THE GAP: installed from the editor by another account, nothing said so');
+  assert.strictEqual(f({ email: 'deployer@x.com' }, 'Deployer@X.com'), '', 'the same account, by case');
+  assert.strictEqual(f(null, 'deployer@x.com'), '');
+  assert.strictEqual(f({ email: 'owner@x.com' }, ''), '', 'an unknown deployer is never a finding');
+  const det = extractRawFunction('Code.js', 'automationDetectorChecks_');
+  assert.ok(/add\('triggerRunsAs'/.test(det) && /triggerRunsAsMismatch_\(owner, me\)/.test(det) && /TRIGGER_RUNS_AS_DEPLOYER/.test(det), 'the detector reads the record, the deployer and the list');
+  assert.ok(/key: 'triggerRunsAs'/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the health fixture carries the detector (INV-185)');
+});
+
+test('INV-479 (seams 2026-12-07): one synthetic payor export holding every value class the five real exports showed goes through the upload\'s own reader and converter to the lookup\'s tone and term — the operator\'s rulings, end to end (driven)', () => {
+  const c = pt1aCtx_();
+  vm.runInContext(extractRawFunction('Code.js', 'kbParseCsv_'), c);
+  const rows = PT1A_SRC.map((r) => r.slice());
+  const W = rows[0].length;
+  // Columns of the source layout: 0 name, 4 network, 6 qualification, 7 reimbursement, 8.. the codes.
+  const plan = (name, net, qual, reimb, codes) => { const r = new Array(W).fill(''); r[0] = name; r[4] = net; r[6] = qual; r[7] = reimb; codes.forEach((v, i) => { r[8 + i] = v; }); return r; };
+  rows.push(plan('Plan A', 'UMS- INN', 'Austin/San Antonio (Must be a Pat Referral, 1hr from SanMarcos)', 'Testing Hold', ['Y', 'Z', 'L', 'X ( 350 lb)', 'x', 'NO', 'TRY', 'Testing']));
+  rows.push(plan('Plan B', 'OON wPA', 'Needs a Refferal', 'OON Denial', ['L ( 285-325 lb)', 'SI/PR', 'Need Test', 'Testing (Hold)', 'Y ( 300 lb)', 'Try', 'NO', 'X']));
+  rows.push(plan('Plan C', 'Out-of-Network', '', 'Acceptable', ['X', 'X', 'X', 'X', 'X', 'X', 'X', 'X']));
+  rows.push(plan('Plan D', 'In-Network', '', 'Rejected', ['NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO', 'NO']));
+  const q = (v) => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  const conv = hJ(c.insPayorFromSource_(c.kbParseCsv_(rows.map((r) => r.map(q).join(',')).join('\r\n') + '\r\n')));
+  const h = conv.grid[0];
+  const row = (n) => conv.grid.filter((r) => r[0] === n)[0];
+  const sb = { String: String, RegExp: RegExp, Array: Array };
+  vm.createContext(sb);
+  const cli = extractScript('kb/script_kb.html');
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' + cli.match(/var INS_IS = \{[\s\S]*?\n\};/)[0], sb);
+  vm.runInContext(cli.match(/var INS_TERMS = \[[\s\S]*?\n\];/)[0], sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insTermsIn_'), sb);
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), sb);
+  const tone = (v) => [sb.insToneCls_(v), hJ(sb.insTermsIn_(v)).map((t) => t.term)];
+  const codes = h.filter((x) => /^[A-Z]\d{4}/.test(x)).slice(0, 8);
+  assert.strictEqual(codes.length, 8, 'non-vacuous: eight code columns converted');
+  const at = (plan, col) => row(plan)[h.indexOf(col)];
+  // value class → the tone the operator ruled (26post R7, Payor 3), and the text the converter writes.
+  const expect = [
+    ['Plan A', 'Network Status', 'UMS- INN', 'good'],
+    ['Plan B', 'Network Status', 'OON wPA', 'warn'],
+    ['Plan C', 'Network Status', 'Out-of-Network', 'bad'],
+    ['Plan D', 'Network Status', 'In-Network', 'good'],
+    ['Plan A', 'Reimbursement Status', 'Testing Hold', 'info'],
+    ['Plan B', 'Reimbursement Status', 'OON Denial', 'bad'],
+    ['Plan C', 'Reimbursement Status', 'Acceptable', 'good'],
+    ['Plan D', 'Reimbursement Status', 'Rejected', 'bad'],
+    ['Plan A', codes[0], 'Yes, if Branch or Driver is located within 100 miles (Y)', 'warn'],   // the key's Y, in a code column
+    ['Plan A', codes[1], 'Hawaii Only (Z)', 'info'],
+    ['Plan A', codes[2], 'L', 'warn'],
+    ['Plan A', codes[3], 'X ( 350 lb)', 'warn'],
+    ['Plan A', codes[4], 'x', 'good'],
+    ['Plan A', codes[5], 'NO', 'bad'],
+    ['Plan A', codes[6], 'TRY', 'info'],
+    ['Plan A', codes[7], 'Testing', 'info'],
+    ['Plan B', codes[0], 'L ( 285-325 lb)', 'warn'],
+    ['Plan B', codes[1], 'SI/PR', 'warn'],
+    ['Plan B', codes[2], 'Need Test', 'info'],
+    ['Plan B', codes[3], 'Testing (Hold)', 'info'],
+    ['Plan B', codes[4], 'Y ( 300 lb)', 'warn'],
+    ['Plan B', codes[5], 'Try', 'info'],
+  ];
+  const got = expect.map(([p, col]) => [p, col, at(p, col), tone(at(p, col))[0]]);
+  assert.deepStrictEqual(got, expect, 'every value class reaches the tone the operator ruled');
+  expect.forEach(([p, col, v]) => assert.ok(tone(v)[1].length > 0, 'and is explained: ' + v));
+  // The value tidy: a person's referral named by role, misspellings corrected, both said in the preview.
+  assert.strictEqual(at('Plan A', 'Qualification Process'), 'Austin/San Antonio (Must be an Austin/San Antonio Field Ops Manager Referral, 1hr from San Marcos)', 'FO-26-6: the role, never the person');
+  assert.strictEqual(at('Plan B', 'Qualification Process'), 'Needs a Referral', 'a misspelling corrected');
+  assert.ok(conv.changes.some((x) => /named by role/.test(x)) && conv.changes.some((x) => /misspelling/.test(x)), 'both are said in the preview: ' + conv.changes.join(' | '));
+});
+
+/** PURE — rows that say a later row supersedes, amends, reverses or replaces
+ *  them, and carry no marker of it. */
+function seamUnmarkedSupersedes_(rows) {
+  const byId = {};
+  rows.forEach((r) => { byId[Number(r.match(/^INV-(\d+)/)[1])] = r; });
+  const out = [];
+  let pairs = 0;
+  Object.keys(byId).forEach((b) => {
+    for (const m of byId[b].matchAll(/\b(supersed\w*|revers\w*|replac\w*|amends?)\b[^.;]{0,60}?INV-(\d+)/gi)) {
+      const a = Number(m[2]);
+      if (a >= Number(b) || !byId[a]) continue;
+      pairs++;
+      if (!/Amended|AMENDED|SUPERSEDED|[Ss]uperseded/.test(byId[a])) out.push('INV-' + a + ' (by INV-' + b + ')');
+    }
+  });
+  return { out, pairs };
+}
+test('INV-480 (seams 2026-12-07): a row a later row says it supersedes, amends, reverses or replaces carries a marker — a reader of the earlier row learns it is not the whole story (driven)', () => {
+  const r = seamUnmarkedSupersedes_(SEAM_ROWS_);
+  assert.ok(r.pairs >= 3, 'non-vacuous: the library\'s supersede links were found (' + r.pairs + ')');
+  assert.deepStrictEqual(r.out, [], 'an earlier row is superseded and does not say so');
+  const fake = ['INV-1 | a rule.', 'INV-2 | **Amended (x):** a rule.', 'INV-3 | This supersedes INV-1 and amends INV-2.'];
+  assert.deepStrictEqual(seamUnmarkedSupersedes_(fake), { out: ['INV-1 (by INV-3)'], pairs: 2 });
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

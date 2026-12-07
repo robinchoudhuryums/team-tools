@@ -5399,6 +5399,19 @@
     "insPayorValueTidy_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-07",
+   "why": "INV-478: the triggerRunsAs detector beside triggerOwner (seams audit 2026-12-07)",
+   "added": [
+    "TRIGGER_RUNS_AS_DEPLOYER",
+    "triggerRunsAsMismatch_"
+   ],
+   "removed": [],
+   "changed": [
+    "automationDetectorChecks_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -8713,6 +8726,11 @@
    "kind": "const",
    "sha": "a895a17ffab79072"
   },
+  "TRIGGER_RUNS_AS_DEPLOYER": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "a6e0f780d76bd283"
+  },
   "TS_ARCHIVE_REACH_CACHE_KEY": {
    "file": "00_config.js",
    "kind": "const",
@@ -9441,7 +9459,7 @@
   "automationDetectorChecks_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "ade5e1d8a8cb4c23"
+   "sha": "233ad59c2afd1688"
   },
   "automationErrorsLabelled_": {
    "file": "10_core.js",
@@ -16857,6 +16875,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "0d792a5ca5b6311b"
+  },
+  "triggerRunsAsMismatch_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "4e57bbdb03847d72"
   },
   "tsDoctorKeepIndex_": {
    "file": "20_timeclock.js",

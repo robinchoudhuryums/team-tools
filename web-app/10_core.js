@@ -1916,6 +1916,16 @@ function triggerOwnerOffboarded_(owner, rosterEmails, offboarded) {
   const gone = (offboarded || []).some(function (e) { return String(e || '').toLowerCase().trim() === email; });
   return (gone && !onRoster) ? email : '';
 }
+/** PURE (Node-pinned; INV-478, seams audit 2026-12-07) — the account the
+ *  triggers run as, when it is NOT the deploying account; '' when they are the
+ *  same or either cannot be told. Read from the web app, `deployer` is the
+ *  effective user (the app runs as the deployer); inside a trigger it is the
+ *  runs-as account itself, so this never fires there. */
+function triggerRunsAsMismatch_(owner, deployer) {
+  const runsAs = String((owner && owner.email) || '').toLowerCase().trim();
+  const me = String(deployer || '').toLowerCase().trim();
+  return (runsAs && me && runsAs !== me) ? runsAs : '';
+}
 /** PURE (Node-pinned; cycle 26 F32) — the roster as managerSourceDrift_ needs
  *  it for the ADMIN_EMAILS check: who is ON the roster, with nobody "demoted"
  *  (that half is MANAGER_EMAILS' — an admin listed without the manager bit
@@ -2032,6 +2042,24 @@ function automationDetectorChecks_() {
       throw new Error('The automation triggers were installed by ' + gone + ' (' + (owner.at || 'date unknown') +
         '), who has been offboarded. Installable triggers run as their installer and stop when that account is ' +
         'disabled — re-run installAutomationTriggers() from an active manager account.');
+    }
+  });
+  // INV-478 (seams audit 2026-12-07): the jobs in TRIGGER_RUNS_AS_DEPLOYER read
+  // or change the mailbox of the account they run as. Installed from the editor
+  // by another account, they read THAT mailbox — the reply scan finds no replies,
+  // the clean-up finds no recordings to remove — and nothing failed to say so.
+  add('triggerRunsAs', 'The automation triggers run as the deploying account', function () {
+    let owner = null;
+    try { owner = JSON.parse(PropertiesService.getScriptProperties().getProperty(AUTOMATION_TRIGGER_OWNER_PROP) || 'null'); } catch (_) { owner = null; }
+    if (!owner) return;
+    let me = '';
+    try { me = String(Session.getEffectiveUser().getEmail() || ''); } catch (_) { me = ''; }
+    const other = triggerRunsAsMismatch_(owner, me);
+    if (other) {
+      const jobs = Object.keys(TRIGGER_RUNS_AS_DEPLOYER).map(function (k) { return TRIGGER_RUNS_AS_DEPLOYER[k]; });
+      throw new Error('The automation triggers run as ' + other + ', but the app is deployed as ' + me.toLowerCase() +
+        '. These jobs read or change the mailbox of the account they run as: ' + jobs.join('; ') +
+        '. Run removeAutomationTriggers() as ' + other + ', then installAutomationTriggers() from the app (Admin) or as the deploying account.');
     }
   });
   return checks;

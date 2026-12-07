@@ -98,14 +98,14 @@
   a.kb-lookup { cursor: pointer; text-decoration-style: dotted; text-underline-offset: 2px; }
   /* 25post (operator 2026-10-23) — a button the handbook names, and the popover
      that shows where it is (kbPeekShow_). Above the drawer and any overlay, since
-     a section can be read in either; never printed. */
+     a section can be read in either; never printed — rule (9) of styles.html's one
+     print block (INV-475), which both apps load. */
   .kb-peek { cursor: help; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; }
   .kb-peek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
   .kb-peek-pop { position: fixed; z-index: 1000; max-width: min(460px, calc(100vw - 24px)); padding: 8px; background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); pointer-events: none; }
   .kb-peek-pop[hidden] { display: none; }
   .kb-peek-pop img { display: block; max-width: 100%; max-height: 300px; width: auto; height: auto; margin: 0; border-radius: 3px; }
   .kb-peek-pop .kb-img-pending { margin: 0; }
-  @media print { .kb-peek-pop { display: none !important; } .kb-peek { text-decoration: none; } }
   .kb-article a.kb-xref { color: var(--accent-ink); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; }
   .kb-fn-ref { font: inherit; font-size: .8em; font-weight: 700; line-height: 1; vertical-align: .45em; margin-left: 1px; padding: 2px 4px; border: none; border-radius: 4px; background: var(--accent-soft); color: var(--accent-2); cursor: pointer; }
   .kb-fn-ref:hover, .kb-fn-ref:focus-visible { box-shadow: 0 0 0 2px var(--accent); outline: none; }
