@@ -5438,6 +5438,23 @@
     "getTeamCalendar"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post R18: ADP_SUGGESTED_LUNCH_MARK, managerSuggestedLunchOk_, schedLunchBreak_ — the no-lunch suggestion",
+   "added": [
+    "ADP_SUGGESTED_LUNCH_MARK",
+    "managerSuggestedLunchOk_",
+    "schedLunchBreak_"
+   ],
+   "removed": [],
+   "changed": [
+    "PUNCH_FLAG_RULES",
+    "getTeamCalendar",
+    "managerSaveDay",
+    "punchFlags_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -5586,6 +5603,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "1aa2ab0422a9bbfd"
+  },
+  "ADP_SUGGESTED_LUNCH_MARK": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "5d1778f9eacc77e8"
   },
   "AUDIT": {
    "file": "00_config.js",
@@ -7980,7 +8002,7 @@
   "PUNCH_FLAG_RULES": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "522d8a6732014764"
+   "sha": "dfcb41653da44482"
   },
   "PUNCH_LABELS_": {
    "file": "00_config.js",
@@ -12530,7 +12552,7 @@
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "452ae7211ac6ee75"
+   "sha": "3a990ac7f0788f71"
   },
   "getTeamMetrics": {
    "file": "40_metrics.js",
@@ -14165,7 +14187,7 @@
   "managerSaveDay": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "7e624f706802312b"
+   "sha": "ce67bb665388f652"
   },
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
@@ -14186,6 +14208,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "e10a0efa5d779c87"
+  },
+  "managerSuggestedLunchOk_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "e4ec63c874850cef"
   },
   "markDeptRequestResolved_": {
    "file": "50_deptrequests.js",
@@ -14795,7 +14822,7 @@
   "punchFlags_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "5258f734141c8ae6"
+   "sha": "fb089ed17fb177e9"
   },
   "punctDayState_": {
    "file": "20_timeclock.js",
@@ -15906,6 +15933,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "b424779f640ee367"
+  },
+  "schedLunchBreak_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "1da4cde3dbcc8d56"
   },
   "schedReadMine_": {
    "file": "30_callnotes.js",

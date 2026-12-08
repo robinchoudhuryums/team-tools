@@ -18105,3 +18105,41 @@ test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their 
   h.read("TEAMCAL.cache = {}; TEAMACT.cache = {}; TEAMCAL.month = null;");
 });
 
+test('26post R18 DOM: Day Edit offers a lunch on a Philippines no-lunch day only once the punches are known — moved into an app-activity gap near the scheduled lunch; "Add this lunch" fills a break row and the save carries it; a moved row does not', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  const date = '2026-11-10';
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = '2026-11';");
+  h.read('TEAMCAL.cache')['2026-11'] = { days: { [date]: { reps: [{ id: 'PH-1', name: 'Sam Ortiz', ph: true, schedLunchMin: 720,
+    clockIn: '08:30:00', clockOut: '17:05:00', breaks: [], hours: 8.58, flags: [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }] }], off: [] } },
+    holidays: {}, adjustWindowDays: 30, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 } };
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'America/Chicago');
+  const sug = () => h.document.getElementById('de-lunch-sug');
+  assert.ok(sug().hidden, 'nothing is offered while the day\'s punches are loading (F16)');
+  const blocks = new Array(144).fill(1); for (let b = 74; b < 78; b++) blocks[b] = 0;   // a gap 12:20–13:00
+  h.run.flushSuccess({ date, first: '08:31', last: '17:02', pings: 50, blocks, blockMin: 10 }, 'managerGetDayActivity');
+  assert.ok(sug().hidden, 'still loading the punches');
+  h.run.flushSuccess({ days: [{ date, clockIn: '08:30:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
+  assert.ok(!sug().hidden && /Suggested: 12:20 PM–12:50 PM \(a gap in app activity near the scheduled lunch\)/.test(sug().textContent), sug().textContent);
+  sug().querySelector('[data-de-lunch-add]').click();
+  const outs = () => Array.from(h.document.querySelectorAll('#de-breaks .de-brk-out')).map((i) => i.value);
+  assert.deepStrictEqual(outs(), ['12:20'], 'a break row the manager can still change');
+  assert.ok(sug().hidden, 'and the offer goes — the day has a lunch now');
+  h.document.getElementById('de-save').click();
+  const call = h.run.pending('managerSaveDay').slice(-1)[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(call.args[2].suggestedLunch)), { out: '12:20', in: '12:50' }, 'the save carries the suggestion');
+  h.run.drain();
+  // Moved before saving: the save is the manager's own entry.
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'America/Chicago');
+  h.run.flushSuccess({ date, first: '08:31', last: '17:02', pings: 50, blocks, blockMin: 10 }, 'managerGetDayActivity');
+  h.run.flushSuccess({ days: [{ date, clockIn: '08:30:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
+  sug().querySelector('[data-de-lunch-add]').click();
+  const inp = h.document.querySelector('#de-breaks .de-brk-out');
+  inp.value = '12:30'; inp.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  h.document.getElementById('de-save').click();
+  const call2 = h.run.pending('managerSaveDay').slice(-1)[0];
+  assert.strictEqual(call2.args[2].suggestedLunch, undefined, 'a moved lunch is not sent as the suggestion');
+  h.run.drain();
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
+});
+

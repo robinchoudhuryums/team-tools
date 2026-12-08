@@ -2226,9 +2226,9 @@ function runRecAgo(msAgo, notes) {
     getTeamCalendar: function (month) {
       var y = parseInt(month.slice(0, 4), 10), m = parseInt(month.slice(5, 7), 10);
       var reps = [
-        { id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4 },
-        { id: 'E-1077', name: 'Nina Patel', clockIn: '07:58:00', adjClockIn: false, lunchOut: '11:45:00', adjLunchOut: false, lunchIn: '12:15:00', adjLunchIn: false, clockOut: '16:59:00', adjClockOut: true, infClockIn: false, infClockOut: false, breaks: [{ out: '11:45:00', in: '12:15:00' }, { out: '15:00:00', in: '15:10:00' }], hours: 8.35, incomplete: false, inProgress: false, punchCount: 6 },
-        { id: 'E-1088', name: 'Sam Ortiz', clockIn: '08:31:00', adjClockIn: false, lunchOut: null, adjLunchOut: false, lunchIn: null, adjLunchIn: false, clockOut: null, adjClockOut: false, infClockIn: false, infClockOut: false, breaks: [], hours: null, incomplete: true, inProgress: false, punchCount: 1 },
+        { sugLunch: false, id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4 },
+        { sugLunch: false, id: 'E-1077', name: 'Nina Patel', clockIn: '07:58:00', adjClockIn: false, lunchOut: '11:45:00', adjLunchOut: false, lunchIn: '12:15:00', adjLunchIn: false, clockOut: '16:59:00', adjClockOut: true, infClockIn: false, infClockOut: false, breaks: [{ out: '11:45:00', in: '12:15:00' }, { out: '15:00:00', in: '15:10:00' }], hours: 8.35, incomplete: false, inProgress: false, punchCount: 6 },
+        { sugLunch: false, id: 'E-1088', name: 'Sam Ortiz', clockIn: '08:31:00', adjClockIn: false, lunchOut: null, adjLunchOut: false, lunchIn: null, adjLunchIn: false, clockOut: null, adjClockOut: false, infClockIn: false, infClockOut: false, breaks: [], hours: null, incomplete: true, inProgress: false, punchCount: 1 },
       ];
       var days = {}, last = new Date(y, m, 0).getDate();
       for (var d = 1; d <= last; d++) {
@@ -2242,7 +2242,8 @@ function runRecAgo(msAgo, notes) {
         // 26post R17: Sam Ortiz is on the Philippines team (ph); a day with no
         // lunch punched past 8.5 h carries the server's flag, and every third
         // day a late clock-in too.
-        r[2].ph = true;
+        r[2].ph = true; r[2].schedLunchMin = 720;   // 26post R18: where Day Edit places a suggested lunch
+        if (d % 7 === 1) { r[1].sugLunch = true; }   // a lunch a manager added from the suggestion
         if (d % 7 !== 0) r[2].flags = [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }];
         if (d % 3 === 0) r[2].flags = (r[2].flags || []).concat([{ kind: 'lateIn', text: 'In 31 min late (scheduled 8:00 AM)' }]);
         days[month + '-' + ('0' + d).slice(-2)] = {

@@ -18937,7 +18937,9 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   // 26post R17: the flags — the real rule and thresholds, the Philippines predicate; the schedule stubbed (8:00, 8.5 h, a 45-minute lunch).
   vm.runInContext(extractRawFunction('Code.js', 'empIsPhTeam_'), tcCtx);
   vm.runInContext(extractRawFunction('Code.js', 'punchFlags_'), tcCtx);
+  vm.runInContext(extractRawFunction('Code.js', 'schedLunchBreak_'), tcCtx);   // 26post R18
   vm.runInContext(/const PUNCH_FLAG_RULES = \{[\s\S]*?\};/.exec(codeSrc)[0], tcCtx);
+  vm.runInContext(/const ADP_SUGGESTED_LUNCH_MARK = '[^']*';/.exec(codeSrc)[0], tcCtx);
   tcCtx.empShiftSchedule_ = () => ({ startMin: 480, lengthMin: 510, breaks: [{ label: 'Lunch', startMin: 720, lenMin: 45 }] });
   const EMPn = vm.runInContext('EMP', tcCtx), ADPn = vm.runInContext('ADP', tcCtx), TOn = vm.runInContext('TO', tcCtx);
   const rosterRow = (email, id, name) => {
@@ -50872,10 +50874,11 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       getAdpSS_: () => ({ getSheetByName: () => sheet }),
       writeAuditLog_: (emp, action, date, time, adj, back, notes, by) => audit.push({ action, date, time, notes, by }),
       appendToAdpSheet_() {}, writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
-    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;']
+    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']   // 26post R18
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'DQ3#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, reason || ''))), cells, audit, deleted };
   };
@@ -55609,12 +55612,12 @@ test('26post R16: Manage Time — the Needs-you tab opens on the first queue wit
 
 test('26post R17: unusual punches — one server rule reads a Philippines rep-day against the rep\'s schedule with the shipped thresholds (15 / 5 / 60 / 8.5 h / 30), the page reads the activity flags only from a read that came back, and nothing reaches a rep (driven)', () => {
   const ctx = vm.createContext({});
-  ['timeToMins_', 'punchFlags_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  ['timeToMins_', 'schedLunchBreak_', 'punchFlags_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const src = serverSource();
   const rulesM = /const PUNCH_FLAG_RULES = (\{[\s\S]*?\});/.exec(src);
   assert.ok(rulesM, 'the thresholds are one server constant');
   const R = vm.runInNewContext('(' + rulesM[1].replace(/\/\/[^\n]*/g, '') + ')');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(R)), { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 }, 'the operator\'s numbers (2026-12-08)');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(R)), { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 }, 'the operator\'s numbers (2026-12-08; R18\'s 30-minute lunch)');
   // An 8:30–17:00 Philippines shift with a 45-minute lunch at 12:00 and a 20-minute merienda.
   const sched = { startMin: 510, lengthMin: 510, breaks: [{ label: 'Merienda', startMin: 930, lenMin: 20 }, { label: 'Lunch', startMin: 720, lenMin: 45 }] };
   const F = (day) => JSON.parse(JSON.stringify(ctx.punchFlags_(day, sched, R))).map((f) => f.kind + ': ' + f.text);
@@ -55648,6 +55651,97 @@ test('26post R17: unusual punches — one server rule reads a Philippines rep-da
   assert.deepStrictEqual(A(row, null, true), ['noActivity'], 'clocked in, and a read that came back holds nothing for them');
   assert.deepStrictEqual(A(row, null, false), [], 'THE CASE: a failed activity read is no evidence of no activity (INV-187)');
   assert.deepStrictEqual(A({ clockIn: '08:30' }, null, true), [], 'not a Philippines row — no flags');
+});
+
+test('26post R18: the no-lunch suggestion — a 30-minute lunch offered on an 8.5 h day with no break pair, at the scheduled lunch or a gap in app activity near it; a manager\'s save writes real Lunch rows and marks them only while the day still qualifies (driven)', () => {
+  const C = 'tc/script_manager.html';
+  const c = vm.createContext({});
+  vm.runInContext(extractFunction(C, 'deLunchSuggest_'), c);
+  const rules = { noLunchHours: 8.5, suggestLunchMin: 30 };
+  const S = (o) => JSON.parse(JSON.stringify(c.deLunchSuggest_(Object.assign({ clockIn: '08:30', clockOut: '17:05', breaks: [], schedLunchMin: 720, rules: rules }, o))));
+  assert.deepStrictEqual(S({}), { out: '12:00', in: '12:30', basis: 'schedule' }, 'the scheduled lunch, 30 minutes');
+  assert.strictEqual(c.deLunchSuggest_({ clockIn: '08:30', clockOut: '16:55', breaks: [], schedLunchMin: 720, rules: rules }), null, 'under 8.5 h: nothing offered');
+  assert.strictEqual(c.deLunchSuggest_({ clockIn: '08:30', clockOut: '17:05', breaks: [{ out: '12:00', in: '' }], schedLunchMin: 720, rules: rules }), null, 'a break row already there: nothing offered');
+  assert.strictEqual(c.deLunchSuggest_({ clockIn: '08:30', clockOut: '', breaks: [], schedLunchMin: 720, rules: rules }), null, 'no clock-out yet: nothing offered');
+  // A gap in app activity from 12:20 to 13:00 (10-minute blocks): the lunch moves into it.
+  const blocks = new Array(144).fill(1);
+  for (let b = 74; b < 78; b++) blocks[b] = 0;
+  assert.deepStrictEqual(S({ act: { blocks: blocks, blockMin: 10 } }), { out: '12:20', in: '12:50', basis: 'activity' }, 'THE CASE: a 40-minute gap at 12:20 near a 12:00 lunch');
+  const far = new Array(144).fill(1);
+  for (let b = 96; b < 100; b++) far[b] = 0;   // 16:00–16:40, more than an hour from 12:00
+  assert.deepStrictEqual(S({ act: { blocks: far, blockMin: 10 } }), { out: '12:00', in: '12:30', basis: 'schedule' }, 'a gap far from the lunch does not move it');
+  const short = new Array(144).fill(1);
+  short[73] = 0; short[74] = 0;               // 20 minutes — shorter than the lunch
+  assert.strictEqual(S({ act: { blocks: short, blockMin: 10 } }).basis, 'schedule', 'a gap shorter than the lunch does not move it');
+  assert.deepStrictEqual(S({ schedLunchMin: null }), { out: '12:35', in: '13:05', basis: 'schedule' }, 'no scheduled lunch: the middle of the day, on a 5-minute mark');
+  // The server: a suggested lunch is marked only while the day qualifies.
+  const ctx = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'timeToMins_'), ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'managerSuggestedLunchOk_'), ctx);
+  const R = { noLunchHours: 8.5, suggestLunchMin: 30 };
+  const ok = (sug, before, slots, breaks) => JSON.parse(JSON.stringify(ctx.managerSuggestedLunchOk_(sug, before || {}, slots || { ClockIn: '08:30', ClockOut: '17:05' },
+    breaks || [{ out: '12:00', in: '12:30' }], R)));
+  assert.deepStrictEqual(ok({ out: '12:00', in: '12:30' }), { out: '12:00', in: '12:30' });
+  assert.strictEqual(ok({ out: '12:00', in: '12:30' }, { LunchOut: [{ rowIndex: 4 }] }), null, 'the day already had a break row');
+  assert.strictEqual(ok({ out: '12:00', in: '12:30' }, {}, { ClockIn: '08:30', ClockOut: '16:30' }), null, 'the saved day is under 8.5 h');
+  assert.strictEqual(ok({ out: '12:00', in: '12:45' }, {}, null, [{ out: '12:00', in: '12:45' }]), null, 'not the 30-minute lunch offered');
+  assert.strictEqual(ok({ out: '12:00', in: '12:30' }, {}, null, [{ out: '12:05', in: '12:35' }]), null, 'the manager moved it — their own entry, unmarked');
+  assert.strictEqual(ok(null), null);
+  // Wiring: the save sends it only while a break row holds it; the mark is column J's fourth state, beyond the export's columns.
+  const save = fs.readFileSync(path.join(__dirname, '../../web-app/' + C), 'utf8');
+  assert.ok(/if \(_deLunchSug && slots\.breaks\.some\(function \(b\) \{ return b\.out === _deLunchSug\.out && b\.in === _deLunchSug\.in; \}\)\) slots\.suggestedLunch = _deLunchSug;/.test(save), 'the save carries the suggestion only while a row still holds it');
+  assert.ok(/_deLunchSug = null;/.test(extractFunction(C, 'deLoadActivity_')), 'a new day forgets the last one\'s suggestion');
+  const md = extractRawFunction('Code.js', 'managerSaveDay');
+  assert.ok(/const sugLunch = managerSuggestedLunchOk_\(slots && slots\.suggestedLunch, rowsByType, cleanSlots, cleanBreaks, PUNCH_FLAG_RULES\);/.test(md) &&
+    /adpSetSource_\(sheet, sheet\.getLastRow\(\), ADP_SUGGESTED_LUNCH_MARK\)/.test(md), 'the save marks only through the check');
+  assert.ok(/INFERRED:9 \}/.test(serverSource()), 'the mark is column J — beyond the nine columns the ADP upload carries');
+});
+
+test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lunch rows marked in column J and says so in the audit; a day that already had a break, or a moved lunch, saves unmarked (driven over a fake Timesheet)', () => {
+  const run = (rows, slots) => {
+    const cells = {}; const audit = []; const appended = [];
+    const sheet = {
+      getDataRange: () => ({ getValues: () => rows }),
+      getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length + appended.length,
+      deleteRow() {},
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; } }),
+    };
+    const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
+      getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      lookupEmployeeById_: () => ({ id: 'E1', name: 'Sam Ortiz', sheetId: '' }),
+      empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v,
+      getAdpSS_: () => ({ getSheetByName: () => sheet }),
+      writeAuditLog_: (emp, action, date, time, adj, back, notes) => audit.push({ action, time, notes }),
+      appendToAdpSheet_: (emp, date, time, dir, comments) => appended.push(comments + '@' + time),
+      writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
+    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']
+      .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+    ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'R18#' + f }));
+    return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, ''))), cells, audit, appended };
+  };
+  const row = (time, type) => ['E1', 'Sam Ortiz', '2026-11-10', time, 'IN', 'None', '', 'SUBMIT', type, ''];
+  const noLunchDay = () => [['h1'], ['h2'], row('08:30:00', 'ClockIn'), row('17:05:00', 'ClockOut')];
+  const base = { ClockIn: '08:30', ClockOut: '17:05', inferred: {}, confirmed: {} };
+  // (a) The suggestion, as offered.
+  let r = run(noLunchDay(), Object.assign({}, base, { breaks: [{ out: '12:00', in: '12:30' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
+  assert.ok(r.res.success, JSON.stringify(r.res));
+  assert.deepStrictEqual(r.appended, ['ADJ-LunchOut@12:00:00', 'ADJ-LunchIn@12:30:00'], 'two real Lunch rows — the hours, the pay statement and the export carry them');
+  assert.deepStrictEqual(Object.keys(r.cells).filter((k) => /:10$/.test(k)).map((k) => r.cells[k]), ['Suggested lunch (none punched)', 'Suggested lunch (none punched)'], 'each marked in column J');
+  assert.ok(r.audit.filter((a) => a.action === 'PunchAdd').every((a) => /\(suggested lunch — none punched; confirmed by manager\)/.test(a.notes)), 'the audit says whose and why');
+  // (b) A day that already had a break: the same save is the manager's own entry, unmarked.
+  r = run(noLunchDay().concat([row('12:40:00', 'LunchOut'), row('12:50:00', 'LunchIn')]), Object.assign({}, base, { breaks: [{ out: '12:40', in: '12:50' }, { out: '12:00', in: '12:30' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
+  assert.ok(r.res.success);
+  assert.deepStrictEqual(Object.values(r.cells).filter((v) => /Suggested/.test(v)), [], 'no mark');
+  // (c) The manager moved the lunch before saving: unmarked.
+  r = run(noLunchDay(), Object.assign({}, base, { breaks: [{ out: '12:10', in: '12:40' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
+  assert.deepStrictEqual(Object.values(r.cells).filter((v) => /Suggested/.test(v)), [], 'no mark');
+  assert.deepStrictEqual(r.appended, ['ADJ-LunchOut@12:10:00', 'ADJ-LunchIn@12:40:00'], 'the lunch is still saved — as typed');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

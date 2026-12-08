@@ -504,6 +504,12 @@ const ADP_INFERRED_MARK = 'Inferred (app activity)';
 // confirmed it is the AuditLog's PunchConfirm row. No surface draws the
 // Inferred chip for it, and the export counts it apart from the inferred.
 const ADP_CONFIRMED_MARK = 'Confirmed (app activity)';
+// 26post R18 (operator 2026-12-08): the same column on a Lunch Out / Lunch In a
+// manager ADDED from the "no lunch punched" suggestion — a day of
+// PUNCH_FLAG_RULES.noLunchHours or more with no break pair. Real punches, so
+// the hours, the pay statement and the ADP export all carry the lunch; the mark
+// says where they came from. Never deducted unasked: only a manager's save writes one.
+const ADP_SUGGESTED_LUNCH_MARK = 'Suggested lunch (none punched)';
 // Cycle 26 FR1: how many unconfirmed inferred times one period of the Pay
 // Period Close card names; the count is always the whole number.
 const PAY_CLOSE_INFERRED_LIST_MAX = 40;
@@ -1031,6 +1037,7 @@ const PUNCH_FLAG_RULES = {
   dayDiffMin: 60,         // a day this much shorter or longer than the scheduled shift less its lunch
   noLunchHours: 8.5,      // a day this long with no break pair punched (26post R18 offers one)
   activityGapMin: 30,     // app activity starting, or going on, this long away from the clock-in / out
+  suggestLunchMin: 30,    // 26post R18: the lunch offered on a no-lunch day, which a manager confirms
 };
 // 25post round 12 E2 (operator 2026-10-28) — the app-activity RECORD. Each
 // presence ping (a real gesture, at most one per window per

@@ -2814,7 +2814,8 @@ function getTeamCalendar(monthIso) {
       if (!byDay[dateIso]) byDay[dateIso] = {};
       if (!byDay[dateIso][id]) byDay[dateIso][id] = [];
       byDay[dateIso][id].push({ time: normalizeTime_(r[ADP.TIME]), type,
-        isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r) });
+        isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r),
+        sugLunch: String(r[ADP.INFERRED] || '').trim() === ADP_SUGGESTED_LUNCH_MARK });   // 26post R18
     });
 
     const days = {};                    // dateIso -> { reps: [...], off: [...] }
@@ -2846,6 +2847,7 @@ function getTeamCalendar(monthIso) {
           clockOut: pm.ClockOut || null,  adjClockOut: !!adjMap.ClockOut,
           infClockOut: !!(pm.ClockOut && infMap.ClockOut),  // E2
           hours, incomplete, inProgress,
+          sugLunch: punches.some((p) => p.sugLunch),   // 26post R18: a lunch a manager added from the suggestion
           punchCount: punches.length,     // > filled slots ⇒ collapsed extras (multi-lunch / pre-guard duplicates)
         });
       });
@@ -2898,6 +2900,8 @@ function getTeamCalendar(monthIso) {
         const rep = reps[r.id];
         if (!rep || !rep.sched) return;
         r.ph = true;
+        const sl = schedLunchBreak_(rep.sched);   // 26post R18: where Day Edit places a suggested lunch
+        if (sl) r.schedLunchMin = Number(sl.startMin);
         if (offIds[r.id]) return;
         const flags = punchFlags_(r, rep.sched, PUNCH_FLAG_RULES);
         if (flags.length) r.flags = flags;
@@ -5432,6 +5436,27 @@ function managerClockOrderError_(cleanSlots) {
   if (a === b) return 'Clock Out must differ from Clock In (' + ci + ') — an equal pair is not a shift.';
   return null;
 }
+/** 26post R18 — PURE (Node-pinned). The suggested lunch a Day Edit save
+ *  carries, when the day still qualifies: `{out, in}` ('HH:mm'), or null.
+ *  `rowsByType` is the day BEFORE the save; `cleanSlots`/`cleanBreaks` what
+ *  the save writes. */
+function managerSuggestedLunchOk_(sug, rowsByType, cleanSlots, cleanBreaks, rules) {
+  if (!sug || typeof sug !== 'object') return null;
+  const hm = (t) => /^\d{2}:\d{2}$/.test(String(t || '')) ? String(t) : '';
+  const out = hm(sug.out), back = hm(sug.in);
+  if (!out || !back) return null;
+  const had = ((rowsByType && rowsByType.LunchOut) || []).length + ((rowsByType && rowsByType.LunchIn) || []).length;
+  if (had) return null;
+  const inM = timeToMins_(cleanSlots && cleanSlots.ClockIn), outM = timeToMins_(cleanSlots && cleanSlots.ClockOut);
+  if (inM == null || outM == null || outM <= inM) return null;
+  if (outM - inM < Math.round(Number(rules && rules.noLunchHours) * 60)) return null;
+  const len = timeToMins_(back) - timeToMins_(out);
+  if (len !== Number(rules && rules.suggestLunchMin)) return null;
+  if (timeToMins_(out) <= inM || timeToMins_(back) >= outM) return null;
+  const kept = (cleanBreaks || []).some((b) => b && b.out === out && b.in === back);
+  return kept ? { out: out, in: back } : null;
+}
+
 function managerSaveDay(targetEmpId, date, slots, reason) {
   const callerEmp = getEmployeeInfo_();
   if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
@@ -5539,6 +5564,12 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       });
     }
     const changes = [];
+    // 26post R18: the "no lunch punched" suggestion a manager confirmed. Its two
+    // rows are marked only while the day still is what it was offered for — no
+    // break rows before this save, a clock-in and clock-out at least
+    // noLunchHours apart, and exactly that pair, suggestLunchMin long, among the
+    // breaks saved. Anything else saves as the manager's own entry, unmarked.
+    const sugLunch = managerSuggestedLunchOk_(slots && slots.suggestedLunch, rowsByType, cleanSlots, cleanBreaks, PUNCH_FLAG_RULES);
 
     // A4: PLAN first, then apply UPDATES (by row index) → DELETES (descending)
     // → ADDS. The old order deleted first and re-located each update through
@@ -5590,11 +5621,13 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       const dir = ['ClockIn', 'LunchIn'].indexOf(a.type) >= 0 ? 'IN' : 'OUT';
       appendToAdpSheet_(targetEmp, date, timeFull, dir, `ADJ-${a.type}`);
       if (inferredIn[a.type]) adpSetInferred_(sheet, sheet.getLastRow(), true);   // E2 — inside the lock, so the last row is this one
+      const sugRow = sugLunch && ((a.type === 'LunchOut' && a.time === sugLunch.out) || (a.type === 'LunchIn' && a.time === sugLunch.in));
+      if (sugRow) adpSetSource_(sheet, sheet.getLastRow(), ADP_SUGGESTED_LUNCH_MARK);   // 26post R18
       if (targetEmp.sheetId) {
         try { writeToEmployeeSheet_(targetEmp, date, timeFull, dir, a.type); } catch (e) {}
       }
       writeAuditLog_(targetEmp, 'PunchAdd', date, timeFull, true, daysBack,
-        `${a.type} at ${timeFull} (manager add)${infNote(a.type)}${noteSuffix}`, callerEmp.email);
+        `${a.type} at ${timeFull} (manager add)${infNote(a.type)}${sugRow ? ' (suggested lunch — none punched; confirmed by manager)' : ''}${noteSuffix}`, callerEmp.email);
       changes.push({ type: a.type, action: 'add' });
     });
 
@@ -10056,6 +10089,13 @@ function breakStrays_(lunchOut, lunchIn, clockInMins) {
  *  breaks [{out, in}], hours, inProgress. [{kind, text}], in the order a
  *  manager reads a day. An in-progress day has only its clock-in read; a
  *  clock-out before the clock-in (overnight) is not read against the end. */
+/** 26post R17/R18 — PURE. A schedule's lunch: the break named Lunch, else the longest; null with none. */
+function schedLunchBreak_(sched) {
+  let lunch = null;
+  ((sched && sched.breaks) || []).forEach((b) => { if (!lunch && /lunch/i.test(String(b && b.label))) lunch = b; });
+  if (!lunch) ((sched && sched.breaks) || []).forEach((b) => { if (b && (!lunch || Number(b.lenMin) > Number(lunch.lenMin))) lunch = b; });
+  return lunch;
+}
 function punchFlags_(day, sched, rules) {
   const out = [];
   if (!day || !sched) return out;
@@ -10075,10 +10115,7 @@ function punchFlags_(day, sched, rules) {
     if (d > gap) out.push({ kind: 'lateOut', text: 'Out ' + d + ' min late (scheduled ' + fmt(end % 1440) + ')' });
     else if (-d > gap) out.push({ kind: 'earlyOut', text: 'Out ' + (-d) + ' min early (scheduled ' + fmt(end % 1440) + ')' });
   }
-  // The scheduled lunch: the break named Lunch, else the longest (the Punctuality rule).
-  let lunch = null;
-  (sched.breaks || []).forEach((b) => { if (!lunch && /lunch/i.test(String(b && b.label))) lunch = b; });
-  if (!lunch) (sched.breaks || []).forEach((b) => { if (b && (!lunch || Number(b.lenMin) > Number(lunch.lenMin))) lunch = b; });
+  const lunch = schedLunchBreak_(sched);   // the break named Lunch, else the longest (the Punctuality rule)
   const pairs = (day.breaks || []).map((b) => { const o = m(b && b.out), i = m(b && b.in); return o != null && i != null && i > o ? i - o : null; })
     .filter((x) => x != null);
   const longest = pairs.length ? Math.max.apply(null, pairs) : null;
