@@ -55969,6 +55969,8 @@ test('FO-26-62: the activity flags reach the close card and Day Edit — the ser
     [{ clockIn: '22:00', clockOut: '06:00' }, { first: '22:10', last: '07:00' }],
     [{ clockIn: '08:00', clockOut: '17:00' }, { first: '', last: '' }],
     [{ clockIn: null, clockOut: null }, { first: '08:00', last: '09:00' }],
+    [{ clockIn: '08:00', clockOut: '17:00' }, { first: '08:30', last: '17:30' }],   // exactly the gap at both ends: not flagged
+    [{ clockIn: '08:00', clockOut: '17:00' }, { first: '07:30', last: '17:31' }],
   ];
   grid.forEach(([day, act], i) => {
     const s = J(ctx.punchActFlags_(day, act, R)), c = J(client(Object.assign({ ph: true }, day), act, true, R));
