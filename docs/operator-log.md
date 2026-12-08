@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R15: Admin → System and Overview folded
+
+Adds NO operator state.
+
+- Manage → Admin → System keeps Needs attention at the top; every section
+  under it is one line until opened, and the line says whether it needs a
+  look (or how many checks pass). Email deliveries keeps its table behind
+  "Show the log".
+- Deploy readiness is now the last thing on Overview, one line with its
+  pill. A status card on Overview still opens its section.
+
+
 ## 2026-12-08 — 26post R14: Admin → Config grouped and folded
 
 Adds NO operator state.

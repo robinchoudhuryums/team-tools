@@ -649,6 +649,13 @@ section and Open all / Close all. Each card is one line (its title and a summary
 from the config payload, amber when it needs a look) until opened; Team members
 opens on arrival. A changed, unsaved card says Unsaved until its save succeeds.
 
+**26post R15 (operator 2026-12-08):** Admin → System keeps Needs attention open
+and folds every section under it — Storage inventory, Reference lookups,
+Stored formulas, Automation detail, Email deliveries, Dept Request reply check —
+to a line read from the same findings as the health dot ("N need a look — …",
+or "N checks passing"). Email deliveries' table opens behind "Show the log".
+Deploy readiness is Overview's last line, folded to its pill.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids
