@@ -7725,6 +7725,14 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   request on Escape, Cancel or the backdrop, and a submit closes as `saved`.
   Verify: the INV-476 pin + the FO-26-55 DOM drive.
 
+  **AMENDED (26post FO-26-58, 2026-12-08): a PAGE is the same case.** Admin →
+  Config's cards are typed into in the page, not a dialog, and every way off
+  the page — the sidebar, a tab, re-entering Admin, whose enter rebuilds it —
+  dropped an Unsaved card's edits without a word. The shell has a leave guard
+  now: a view registers what it would lose (`registerLeaveGuard_`), and
+  `enterTool` / `showView` ask before anything moves; closing the tab gets the
+  browser's prompt. Verify: INV-491's pin + DOM drive.
+
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 
 - **A VOCABULARY built from user text is user text — "enum-only" holds only if

@@ -11,6 +11,22 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post FO round: the jobs table, flagged punches on the close card, the leave guard
+
+Adds NO operator state.
+
+- Admin → System → Automation detail lists every automation job in one
+  table with a Status column (OK, Stale, Needs a look, Failed, No run on
+  record); the ones that need a look come first.
+- The Pay Period Close card counts each period's Philippines days with
+  unusual punches, and how many still have no lunch punched; each opens Day
+  Edit. They do not stop a period reading ready.
+- Day Edit shows a Philippines rep's flags for the day ("Flagged, as saved"),
+  and offers the lunch on a no-lunch day however the day was opened.
+- Leaving Admin with a Config card still marked Unsaved asks first; closing
+  the browser tab then gets the browser's own prompt.
+
+
 ## 2026-12-08 — 26post R19: the Team half of a manager's Needs-you
 
 Adds NO operator state.

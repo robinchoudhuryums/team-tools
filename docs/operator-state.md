@@ -2378,7 +2378,8 @@ entry says which it is.
   "yyyy-MM-dd HH:mm:ss" }` (CONFIG.TIMEZONE
   wall time) stamped by each digest run (`stampDigestLastRun_`) — the
   heartbeat behind the Automation Health panel's "Digest heartbeats"
-  block. Created on the first post-deploy digest run; no manual setup.
+  block (since FO-26-60, 26post, the heartbeat rows of one Automation jobs
+  table, with a Status column). Created on the first post-deploy digest run; no manual setup.
   Until each digest has run once, the panel shows "no heartbeat recorded
   yet" — not an error. (`managerBrief` stamps on every 8am run even while
   the `managerDailyBrief` flag is off — the trigger's liveness is
@@ -2942,7 +2943,7 @@ entry says which it is.
   Automation Health panel, the health dot and the failure digest read it before
   the AuditLog tail, so a job's last run no longer disappears when its row
   scrolls out of the 4,000-row scan. **After deploy every job has an empty
-  ledger until it next runs**: the Admin "Automation last seen" rows then say
+  ledger until it next runs**: the Admin "Automation last seen" rows (the Automation jobs table's run rows since FO-26-60) then say
   "no run on record — cannot confirm" when the AuditLog window read does not
   reach far enough, and a monthly job is not called "not run this month" unless
   the window reaches back past the 1st. That is expected, not a fault; it clears

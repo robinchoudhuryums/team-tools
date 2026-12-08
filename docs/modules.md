@@ -398,7 +398,7 @@ reminder, break reminders and a rep's own scheduled reminders are unchanged.
      **Cycle 22 Batch 6 (2026-09-25) — Manage → Admin tells the truth about
      automation.** The System tab renders the health dot's own problem list, so
      job staleness, open punches and PTO accrual shortfalls reach "Needs
-     attention" (A2, g151). "Automation last seen" reads a per-job run ledger
+     attention" (A2, g151). "Automation last seen" (since FO-26-60 the run rows of one Automation jobs table) reads a per-job run ledger
      first and says "cannot confirm" when the AuditLog window read is too short
      to know (A1, g152). A failed tag-taxonomy load, ClientErrors read or
      health read is named as a failure on the Tags tab, the System tab and the
@@ -678,6 +678,12 @@ Yours, then Team — time off and adjustments to decide, missed clock-outs,
 Spanish requests past 7 days, flagged action notes, unanswered training
 questions, app-activity times to confirm — from `getTeamPendingTasks` in a fast
 and a slow part; an unread source is named, never counted as none.
+
+**26post FO round (operator 2026-12-08):** Admin → System's Automation detail
+is one jobs table with a Status column (FO-26-60); the Pay Period Close card
+counts each period's flagged Philippines days and those still without a lunch,
+and Day Edit shows the day's flags from its own read (FO-26-61); the shell asks
+before leaving a page with unsaved typed work — Admin → Config today (FO-26-58).
 
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
