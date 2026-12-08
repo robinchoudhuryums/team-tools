@@ -5602,6 +5602,23 @@
     "oopEligibilityCheck_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-106: a warehouse row's No note excludes the items it names from its radius",
+   "added": [
+    "LOC_NOTE_FILLER_",
+    "LOC_NOTE_SCOOTER_",
+    "locItemWarehouseSkips_",
+    "locWarehouseExcludes_"
+   ],
+   "removed": [],
+   "changed": [
+    "checkOopEligibility",
+    "getLocationAcceptance_",
+    "oopEligibilityCheck_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7916,6 +7933,16 @@
    "kind": "const",
    "sha": "bf86c0f36d950537"
   },
+  "LOC_NOTE_FILLER_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "f60b8b633992a331"
+  },
+  "LOC_NOTE_SCOOTER_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "03a0e1b75c0115dc"
+  },
   "MAIL_QUOTA_WARN_REMAINING": {
    "file": "00_config.js",
    "kind": "const",
@@ -10219,7 +10246,7 @@
   "checkOopEligibility": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "916b20cf17b3197a"
+   "sha": "0d0eba8a6deed2af"
   },
   "checkOpenPunches": {
    "file": "20_timeclock.js",
@@ -12224,7 +12251,7 @@
   "getLocationAcceptance_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "0d0b52362a933171"
+   "sha": "4f5d46d53c27d452"
   },
   "getManagerDashboard": {
    "file": "20_timeclock.js",
@@ -14201,6 +14228,11 @@
    "kind": "function",
    "sha": "0b9743860ea8d4a8"
   },
+  "locItemWarehouseSkips_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "90f7444c20c8014f"
+  },
   "locRowKind_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -14210,6 +14242,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "fbe31492361e0bff"
+  },
+  "locWarehouseExcludes_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "394b5a35583ba003"
   },
   "logDigestDelivery_": {
    "file": "10_core.js",
@@ -14674,7 +14711,7 @@
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "039f4863afb8d7d4"
+   "sha": "ad636480fce8145c"
   },
   "oopEligibilityForPayment_": {
    "file": "70_kb.js",

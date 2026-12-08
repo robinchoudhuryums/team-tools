@@ -33150,8 +33150,10 @@ const c23Elig_ = (() => {
     KB_GEO_US_COUNTRIES: m5bConst_('KB_GEO_US_COUNTRIES') });
   ['oopRegistryNamesIn_', 'oopRadiusClause_', 'oopExceptStatesClause_', 'oopEligibilityParse_', 'oopEligibilityForPayment_', 'locStateCode_',
     'locCityNorm_', 'locCityMatches_', 'locCityUnreadable_', 'oopBodyHasLine_', 'kbGeoOutsideUs_', 'kbGeoOutsideUsMsg_',
-    'locHeaderRole_', 'locRowKind_', 'getLocationAcceptance_', 'kbGeocodeOne_']
+    'locHeaderRole_', 'locRowKind_', 'getLocationAcceptance_', 'kbGeocodeOne_', 'locWarehouseExcludes_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'c23#' + f }));
+  ['LOC_ACCEPTS_NO_', 'LOC_NOTE_SCOOTER_', 'LOC_NOTE_FILLER_'].forEach((v) =>
+    vm.runInContext(new RegExp('var ' + v + ' = \\{[\\s\\S]*?\\};').exec(codeSrc)[0], ctx, { filename: 'c23#' + v }));
   const J = (expr) => JSON.parse(vm.runInContext('JSON.stringify(' + expr + ')', ctx));
   const P = (t, wh) => J('oopEligibilityParse_(' + JSON.stringify(t) + ',' + JSON.stringify(wh || ['Dallas', 'San Antonio']) + ')');
   const OOP = (t, wh) => J('oopEligibilityForPayment_(oopEligibilityParse_(' + JSON.stringify(t) + ',' + JSON.stringify(wh || ['Dallas', 'San Antonio']) + '), true)');
@@ -56154,6 +56156,63 @@ test('FO-26-99 (operator 2026-12-08): the brand green as TEXT, and a green fill 
   // Every hover that went to --accent-2 on an ink fill now moves.
   const st = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8') + fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
   assert.ok(!/:hover[^{]*\{[^}]*background(?:-color)?:\s*var\(--accent-2\)/.test(st), 'no hover fills with --accent-2 (it IS the ink in light mode, so it would not move)');
+});
+
+
+test('FO-26-106 (operator 2026-12-08): a warehouse row\'s "No …" Accepts note takes the items it names out of that warehouse\'s radius — scooters by name or POV code, any HCPCS code it lists; the real Hawaii note; a word the check cannot read leaves a yes that rests on that warehouse "cannot tell" (driven)', () => {
+  const { ctx, J } = c23Elig_;
+  vm.runInContext(extractRawFunction('Code.js', 'locItemWarehouseSkips_'), ctx, { filename: 'fo106#skips' });
+  // The parser, over the operator's real values.
+  assert.deepStrictEqual(J('locWarehouseExcludes_("No Scooter in HI or K0827")'),
+    { raw: 'No Scooter in HI or K0827', scooter: true, codes: ['K0827'], unread: [] }, 'THE NOTE: scooters and K0827, the state passed over');
+  assert.strictEqual(J('locWarehouseExcludes_("With 100 Miles Of This Address")'), null, 'the radius rows refuse nothing');
+  assert.strictEqual(J('locWarehouseExcludes_("Exact City We Can Take Scooter")'), null, 'nor does the city wording');
+  assert.strictEqual(J('locWarehouseExcludes_("")'), null, 'nor a blank cell');
+  assert.strictEqual(J('locWarehouseExcludes_("No")').scooter, true, 'a bare refusal names the column\'s subject, scooters');
+  assert.deepStrictEqual(J('locWarehouseExcludes_("No power chairs")').unread, ['power', 'chairs'], 'what it cannot read is KEPT, not dropped (g41)');
+  assert.strictEqual(J('locWarehouseExcludes_("No power chairs")').scooter, false, 'and is not guessed to be scooters');
+  // The loader keeps it beside the address, and names what it cannot read.
+  const grid = [['Type', 'Name', 'Address', 'State', 'Accepts'],
+    ['warehouse', 'Dallas', '2150 Irving Blvd, Dallas, TX 75207', '', 'With 100 Miles Of This Address'],
+    ['warehouse', 'Honolulu', '330 Sand Island Rd, Honolulu, HI', '', 'No Scooter in HI or K0827'],
+    ['warehouse', 'Phoenix', '100 Main St, Phoenix, AZ', '', 'No power chairs']];
+  ctx.LOCATION_ACCEPTANCE_TAB = 'LocationAcceptance'; ctx.LOC_MAX_ROWS = 2000;
+  ctx.getKbSS_ = () => ({ getSheetByName: () => ({ getLastRow: () => grid.length, getLastColumn: () => 5,
+    getRange: (r, c, n, w) => ({ getDisplayValues: () => grid.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)) }) }) });
+  const loc = J('getLocationAcceptance_()');
+  assert.deepStrictEqual(Object.keys(loc.warehouseExcludes).sort(), ['Honolulu', 'Phoenix'], 'only the rows that refuse something');
+  assert.strictEqual(loc.warehouses.Honolulu, '330 Sand Island Rd, Honolulu, HI', 'the warehouse is still a warehouse');
+  assert.ok(loc.unreadable.some((u) => u.name === 'Phoenix' && /power, chairs/.test(u.reason)), 'an unreadable note is named in the diagnostics');
+  assert.ok(!loc.unreadable.some((u) => u.name === 'Honolulu'), 'the real note is not');
+  // Which items each note takes out.
+  const ex = JSON.stringify(loc.warehouseExcludes);
+  const SK = (item) => J('locItemWarehouseSkips_(' + JSON.stringify(item) + ',' + ex + ')');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Pride Go-Go Scooter', codes: { tokens: [] } }).skip), ['Honolulu'], 'a scooter by its name');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Travel model', codes: { tokens: ['K0801'] } }).skip), ['Honolulu'], 'a scooter by its POV code');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Group 2 power chair', codes: { tokens: ['K0827'] } }).skip), ['Honolulu'], 'K0827 by its code');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Group 2 power chair', codes: { tokens: ['K0823'] } }).skip), [], 'another code is not');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Group 2 power chair', codes: { tokens: ['K0823'] } }).unsure), ['Phoenix'], 'but the unreadable note is a doubt for it');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Pride Go-Go Scooter', codes: { tokens: [] } }).unsure), ['Phoenix'], 'and for a scooter');
+  // The verdict.
+  const C = (where) => JSON.parse(vm.runInContext('JSON.stringify(oopEligibilityCheck_(' +
+    JSON.stringify({ kind: 'radius', miles: 100, anyWarehouse: true }) + ',' + JSON.stringify(where) + '))', _vmCtx));
+  const base = { warehouseNames: ['Dallas', 'Honolulu'], miles: { Dallas: 2400, Honolulu: 4 } };
+  assert.strictEqual(C(base).verdict, 'yes', 'without the note, the Hawaii warehouse delivers');
+  const hi = { Honolulu: 'No Scooter in HI or K0827' };
+  const r1 = C(Object.assign({}, base, { skipWarehouses: hi }));
+  assert.strictEqual(r1.verdict, 'no', 'THE REGRESSION: a scooter 4 miles from the Hawaii warehouse was a yes');
+  assert.ok(/Dallas/.test(r1.why) && /Honolulu \("No Scooter in HI or K0827"\) not counted/.test(r1.why), 'measured from the rest, and the note said: ' + r1.why);
+  const r2 = C({ warehouseNames: ['Honolulu'], miles: { Honolulu: 4 }, skipWarehouses: hi });
+  assert.strictEqual(r2.verdict, 'no', 'no other warehouse: a no');
+  assert.ok(/^Not delivered from Honolulu/.test(r2.why), 'that says why: ' + r2.why);
+  const doubt = { Honolulu: 'No power chairs' };
+  assert.strictEqual(C(Object.assign({}, base, { unsureWarehouses: doubt })).verdict, 'unknown', 'a yes that rests on an unreadable note is "cannot tell"');
+  assert.strictEqual(C({ warehouseNames: ['Dallas', 'Honolulu'], miles: { Dallas: 40, Honolulu: 4 }, unsureWarehouses: doubt }).verdict, 'yes', 'a yes another warehouse also gives stands');
+  assert.strictEqual(C(Object.assign({}, base, { unsureWarehouses: doubt, miles: { Dallas: 2400, Honolulu: 400 } })).verdict, 'no', 'a no is not weakened');
+  // Wired per item, into both payment paths.
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'checkOopEligibility'));
+  assert.ok(/locItemWarehouseSkips_\(o, loc0\.warehouseExcludes\)/.test(ep), 'the endpoint asks per item');
+  assert.strictEqual((ep.match(/oopEligibilityCheck_\(oopEligibilityForPayment_\(rule, (true|false)\), iloc\)/g) || []).length, 2, 'insurance and out of pocket both use the item\'s own location');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

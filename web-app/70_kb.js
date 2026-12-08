@@ -2395,7 +2395,7 @@ function locRowKind_(typeCell, hasAddress) {
  *  keeping it would turn "100 miles of X" from UNKNOWN (honest: we do not know
  *  that place) into a radius we can never measure. */
 function getLocationAcceptance_() {
-  const out = { warehouses: {}, cities: [], unreadable: [], noAddress: [], error: '' };
+  const out = { warehouses: {}, warehouseExcludes: {}, cities: [], unreadable: [], noAddress: [], error: '' };
   let sh;
   try {
     sh = getKbSS_().getSheetByName(LOCATION_ACCEPTANCE_TAB);
@@ -2431,7 +2431,19 @@ function getLocationAcceptance_() {
     const kind = locRowKind_(at(row, 'type'), !!address);
     if (kind === 'warehouse') {
       if (!address) { out.noAddress.push(name); return; }
-      if (name && !out.warehouses[name]) out.warehouses[name] = address;
+      if (name && !out.warehouses[name]) {
+        out.warehouses[name] = address;
+        // FO-26-106 (operator 2026-12-08): a warehouse row's Accepts cell may
+        // say what it does NOT deliver — "No Scooter in HI or K0827" on the
+        // Hawaii row. Those items do not count that warehouse in a radius.
+        const ex = locWarehouseExcludes_(at(row, 'accepts'));
+        if (ex) {
+          out.warehouseExcludes[name] = ex;
+          if (ex.unread.length) out.unreadable.push({ name: name, reason: 'its Accepts note "' + ex.raw +
+            '" names something this check cannot match to an item (' + ex.unread.join(', ') +
+            ') — only scooters and HCPCS codes are read, and an answer that rests on this warehouse says "cannot tell"' });
+        }
+      }
       else if (!name) out.unreadable.push({ name: '', reason: 'a warehouse row with no name' });
       // KB2-10 (cycle 23): a second row with the SAME name was dropped in
       // silence, and the first row's address won. Say so — the two rows may
@@ -2498,6 +2510,53 @@ function getLocationAcceptance_() {
  *  cut read any text without a word of acceptance as "cannot tell", which
  *  would have turned every listed city on the real sheet into "cannot tell"
  *  (its cells DESCRIBE the row; they are not yes/no answers). */
+/** FO-26-106 (operator 2026-12-08): what a WAREHOUSE row's Accepts note
+ *  refuses. Null when the note refuses nothing ("With 100 Miles Of This
+ *  Address"). Otherwise `{raw, scooter, codes, unread}`: scooters by the word
+ *  (scooter / POV), HCPCS codes as written (K0827), state names and codes
+ *  passed over (the warehouse is in its own state; "No Scooter in HI" on the
+ *  Hawaii row means that warehouse), and every other word kept as `unread` —
+ *  a parser that removes what it understood fails on what is left (g41). A
+ *  bare refusal names the column's own subject, scooters. */
+var LOC_NOTE_SCOOTER_ = { scooter: 1, scooters: 1, pov: 1, povs: 1 };
+var LOC_NOTE_FILLER_ = { in: 1, or: 1, and: 1, from: 1, for: 1, to: 1, the: 1, a: 1, an: 1, any: 1, at: 1, of: 1,
+  this: 1, here: 1, warehouse: 1, location: 1, deliver: 1, delivered: 1, delivery: 1, deliveries: 1, ship: 1,
+  shipped: 1, item: 1, items: 1, code: 1, codes: 1, hcpcs: 1, accepted: 1, take: 1, can: 1, we: 1 };
+function locWarehouseExcludes_(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  const toks = text.toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+  if (!toks.some(function (t) { return LOC_ACCEPTS_NO_[t]; })) return null;
+  const out = { raw: text, scooter: false, codes: [], unread: [] };
+  toks.forEach(function (t) {
+    if (LOC_ACCEPTS_NO_[t] || LOC_NOTE_FILLER_[t]) return;
+    if (LOC_NOTE_SCOOTER_[t]) { out.scooter = true; return; }
+    if (/^[a-z]\d{4}$/.test(t)) { const c = t.toUpperCase(); if (out.codes.indexOf(c) < 0) out.codes.push(c); return; }
+    if (t.length === 2 && US_STATE_CODES.indexOf(t.toUpperCase()) >= 0) return;
+    if (US_STATE_NAMES[t]) return;
+    if (out.unread.indexOf(t) < 0) out.unread.push(t);
+  });
+  if (!out.scooter && !out.codes.length && !out.unread.length) out.scooter = true;
+  return out;
+}
+
+/** FO-26-106: for ONE item, the warehouses its notes take out of a radius
+ *  (`skip`) and the ones whose note it cannot fully read (`unsure`), each
+ *  name → the note. A scooter is one by its name (scooter / POV) or a POV code
+ *  (K0800–K0812); a code matches on its five-character base. */
+function locItemWarehouseSkips_(item, excludes) {
+  const out = { skip: {}, unsure: {} };
+  const name = String((item && item.name) || '');
+  const codes = ((item && item.codes && item.codes.tokens) || []).map(function (c) { return String(c).slice(0, 5); });
+  const scooter = /\b(scooters?|povs?)\b/i.test(name) || codes.some(function (c) { return /^K08(0\d|1[0-2])$/.test(c); });
+  Object.keys(excludes || {}).forEach(function (wh) {
+    const ex = excludes[wh];
+    if (!ex) return;
+    if ((ex.scooter && scooter) || codes.some(function (c) { return ex.codes.indexOf(c) >= 0; })) out.skip[wh] = ex.raw;
+    else if (ex.unread.length) out.unsure[wh] = ex.raw;
+  });
+  return out;
+}
+
 var LOC_ACCEPTS_NO_ = { no: 1, not: 1, none: 1, n: 1, nope: 1, never: 1, cannot: 1, cant: 1, dont: 1, doesnt: 1, excluded: 1, unavailable: 1, refused: 1, declined: 1 };
 function locCityAccepts_(raw) {
   const toks = String(raw == null ? '' : raw).toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z]+/).filter(Boolean);
@@ -3176,6 +3235,34 @@ function oopEligibilityCheck_(rule, loc) {
     // opened next month extends every item carrying this rule with no edit to
     // the pricing sheet.
     const names = r.anyWarehouse ? (where.warehouseNames || []) : (r.warehouses || []);
+    // FO-26-106: a warehouse whose Accepts note refuses THIS item is not
+    // counted, and says so; one whose note this check cannot fully read may
+    // not decide a yes on its own. Measured again over the rest, with the
+    // notes gone, so every branch below answers as it always has.
+    const skip = where.skipWarehouses || {}, unsure = where.unsureWarehouses || {};
+    const skipped = names.filter(function (n) { return skip[n]; });
+    const doubt = names.filter(function (n) { return !skip[n] && unsure[n]; });
+    if (skipped.length || doubt.length) {
+      const plain = Object.assign({}, where, { skipWarehouses: null, unsureWarehouses: null });
+      const rest = names.filter(function (n) { return !skip[n]; });
+      const said = function (list, map) { return list.map(function (n) { return n + ' ("' + map[n] + '")'; }).join(', '); };
+      if (!rest.length) {
+        return { verdict: 'no', near: false,
+          why: 'Not delivered from ' + said(skipped, skip) + ' — its LocationAcceptance note excludes this item.' };
+      }
+      const sub = function (list) { return oopEligibilityCheck_({ kind: 'radius', miles: r.miles, warehouses: list }, plain); };
+      let res = sub(rest);
+      if (doubt.length && res.verdict === 'yes') {
+        const sure = rest.filter(function (n) { return !unsure[n]; });
+        const alt = sure.length ? sub(sure) : null;
+        if (!alt || alt.verdict !== 'yes') {
+          res = { verdict: 'unknown', near: false, why: res.why + ' But that rests on ' + said(doubt, unsure) +
+            ', whose LocationAcceptance note this check cannot fully read — check it before committing.' };
+        } else res = alt;
+      }
+      if (skipped.length) res = Object.assign({}, res, { why: res.why + ' ' + said(skipped, skip) + ' not counted — its LocationAcceptance note excludes this item.' });
+      return res;
+    }
     if (r.anyWarehouse && !names.length) {
       return { verdict: 'unknown', near: false,
         why: 'This item reaches ' + miles + ' miles from any warehouse, but the delivery table has no warehouses in it.' };
@@ -3464,6 +3551,9 @@ function checkOopEligibility(address, query, opts) {
     const items = picked.map(function (row, i) {
       const o = oopRowObj_(headers, row);
       const rule = parsed[i];
+      // FO-26-106: the warehouses this item's notes take out of a radius.
+      const sk = locItemWarehouseSkips_(o, loc0.warehouseExcludes);
+      const iloc = Object.assign({}, loc, { skipWarehouses: sk.skip, unsureWarehouses: sk.unsure });
       // The WHOLE row object, not a hand-picked subset of it. `price` on its
       // own is `prices[0]` — the LEFTMOST price column — and on the operator's
       // real sheet that is the pick-up total: the one price that is wrong for
@@ -3480,8 +3570,8 @@ function checkOopEligibility(address, query, opts) {
         name: o.name, code: o.code, codes: o.codes, price: o.price, prices: o.prices,
         effective: o.effective, eligibility: o.eligibility, details: o.details,
         rule: rule.kind,
-        insurance: oopEligibilityCheck_(oopEligibilityForPayment_(rule, false), loc),
-        oop: oopEligibilityCheck_(oopEligibilityForPayment_(rule, true), loc),
+        insurance: oopEligibilityCheck_(oopEligibilityForPayment_(rule, false), iloc),
+        oop: oopEligibilityCheck_(oopEligibilityForPayment_(rule, true), iloc),
       };
     });
 
