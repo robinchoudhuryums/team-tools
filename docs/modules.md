@@ -668,6 +668,11 @@ rep's unusual punches for managers — in or out 15+ min off the schedule, a lun
 app activity 30+ min away from the clock — under the rep's name, on the calendar
 day and on today's Live Status line. Reps never see them.
 
+**26post R18 (operator 2026-12-08):** on such a day of 8.5 h or more with no
+lunch punched, Day Edit offers a 30-minute lunch (the scheduled lunch, or a gap
+in app activity near it); a manager's save adds it as real Lunch punches marked
+"Suggested lunch (none punched)" in column J. Nothing is deducted unasked.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

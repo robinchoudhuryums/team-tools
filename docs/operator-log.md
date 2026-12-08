@@ -11,6 +11,20 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R18: a lunch offered for a no-lunch day
+
+Adds NO operator state. Timesheet column J gains a fourth value,
+`Suggested lunch (none punched)`, on lunch rows a manager added this way
+(column J is beyond the ADP export's columns, as before).
+
+- On a Philippines-team day of 8.5 hours or more with no lunch punched, Day Edit
+  offers a 30-minute lunch — at the scheduled lunch, or in a gap in the rep's
+  app activity near it. Press **Add this lunch**, check it, and save.
+- Nothing is taken out on its own: the lunch exists only once a manager saves
+  it, as real lunch punches, so the hours match on the pay statement and in the
+  ADP export. Team Punches tags such a lunch "Suggested".
+
+
 ## 2026-12-08 — 26post R17: unusual punches flagged for managers
 
 Adds NO operator state. The thresholds are in the code (`PUNCH_FLAG_RULES`,
