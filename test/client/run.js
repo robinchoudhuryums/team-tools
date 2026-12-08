@@ -28756,7 +28756,7 @@ test('A1: the panel row for a job with no run on record says "cannot confirm" un
   assert.strictEqual(cap(trunc, [{ action: 'A', last: { ms: 1 } }]), '', 'no caption when every job has a run');
   assert.strictEqual(cap({ complete: true }, [{ action: 'A', last: null }]), '', 'no caption under a complete scan');
   const cnSrc = fs.readFileSync(path.join(B6_WEB, 'cn/script_callnotes.html'), 'utf8');
-  assert.ok(/\}\)\.join\(''\) \+ cnRunNeverCaption_\(res\.auditWindow, res\.automationLastRuns\)/.test(cnSrc), 'appended once after the rows');
+  assert.ok(/\}\) \+ cnRunNeverCaption_\(res\.auditWindow, res\.automationLastRuns\)/.test(stripJsComments_(extractRawFunction('cn/script_callnotes.html', 'cnJobsTableHtml_'))), 'appended once after the jobs table (FO-26-60)');
   assert.ok(!/cannot confirm/.test(fn({ complete: true })) && /no run on record/.test(fn({ complete: true })), 'a complete scan is a plain fact');
   assert.ok(!/no audit row in the scan window/.test(fs.readFileSync(path.join(B6_WEB, 'cn/script_callnotes.html'), 'utf8')), 'the old unconditional caption is gone');
 });
@@ -55796,6 +55796,51 @@ test('26post R19: the manager\'s Team half of Needs-you — one manager-gated en
   assert.ok(/Couldn't check the Spanish Inbox \(not read yet today\)/.test(both), 'a source not read is named');
   assert.ok(/Couldn't check part of the team/.test(c.clkTeamNeedsHtml_({ asked: true, fast: null, slow: { items: [], unavailable: [] } })), 'a failed part is said, never read as nothing');
   assert.ok(/Nothing waiting on the team/.test(c.clkTeamNeedsHtml_({ asked: true, fast: { items: [], unavailable: [] }, slow: { items: [], unavailable: [] } })), 'two clean, empty parts say so');
+});
+
+test('FO-26-60: Admin → System lists the automation jobs as ONE table — a Status per job read from the same facts as the findings (a digest\'s stale / neverRan, a run job\'s entry in the problem list), the ones needing a look first (driven)', () => {
+  const sb = buildSandbox([]);
+  sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  sb.CN_HEALTH_RUN_LABELS = { CallNotesReconcile: { label: 'Nightly reconcile', expect: 'daily 3am' }, PtoAccrualCredit: { label: 'Monthly accrual', expect: 'the 1st' }, TimesheetArchive: { label: 'Timesheet archive', expect: 'nightly' } };
+  loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
+  const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
+  const LBL = { eod: { label: 'EOD digest', expect: 'hourly' }, urgent: { label: 'Urgent digest', expect: 'daily' }, weekly: { label: 'Weekly digest', expect: 'Friday' } };
+  const res = {
+    automationLastRuns: [{ action: 'CallNotesReconcile', last: { timestampMgr: '2026-12-08 03:00:00', notes: '12 reps' } },
+      { action: 'PtoAccrualCredit', last: { timestampMgr: '2026-11-01 01:00:00' } }, { action: 'TimesheetArchive', last: null }],
+    digests: [{ key: 'eod', last: '2026-12-08 09:00:00' }, { key: 'urgent', last: '2026-12-06 08:00:00', stale: true }, { key: 'weekly', last: null, neverRan: true, failedAt: '2026-12-05 08:00' }],
+    problems: [{ kind: 'job', key: 'PtoAccrualCredit', text: 'The monthly accrual has not run this month' }, { kind: 'digest', key: 'urgent', text: 'x' }],
+    auditWindow: { complete: true },
+  };
+  const h = fn(res, LBL, 'CST');
+  // One table, every job a row.
+  assert.strictEqual((h.match(/<table/g) || []).length, 1, 'ONE table');
+  const order = (h.match(/data-job="([^"]+)"/g) || []).map((m) => m.slice(10, -1));
+  assert.deepStrictEqual(order.slice().sort(), ['digest:eod', 'digest:urgent', 'digest:weekly', 'job:CallNotesReconcile', 'job:PtoAccrualCredit', 'job:TimesheetArchive'], 'every run job and every heartbeat is a row');
+  // The status of each, from the facts.
+  const statusOf = (key) => { const row = h.split('<tr').filter((r) => r.indexOf('data-job="' + key + '"') >= 0)[0]; return (row.match(/class="cn-pill" data-tone="(\w+)"[^>]*>([^<]+)</) || []).slice(1).join(':'); };
+  assert.strictEqual(statusOf('job:CallNotesReconcile'), 'ok:OK');
+  assert.strictEqual(statusOf('job:PtoAccrualCredit'), 'warn:Needs a look', 'THE CASE: a run job the server lists as a problem is flagged in its row, not shown as a plain time');
+  assert.ok(/title="The monthly accrual has not run this month"/.test(h), 'the finding\'s own text rides the pill — no second verdict');
+  assert.strictEqual(statusOf('job:TimesheetArchive'), 'muted:No run on record');
+  assert.strictEqual(statusOf('digest:eod'), 'ok:OK');
+  assert.strictEqual(statusOf('digest:urgent'), 'warn:Stale');
+  assert.strictEqual(statusOf('digest:weekly'), 'warn:Failed', 'a digest that never ran but failed says Failed');
+  // The ones needing a look lead; the rest keep their order.
+  assert.deepStrictEqual(order, ['job:PtoAccrualCredit', 'digest:urgent', 'digest:weekly', 'job:TimesheetArchive', 'job:CallNotesReconcile', 'digest:eod'], 'warn, then muted, then ok — stable within each');
+  assert.ok(/sv-row-warn/.test(h) && /class="m-table cn-jobs-table"/.test(h) && /data-label="Status"/.test(h), 'warn rows tinted; card labels for a phone');
+  assert.ok(/2026-12-08 03:00:00 CST/.test(h) && /12 reps/.test(h), 'the run\'s time and its note');
+  // A truncated window: the row says it cannot confirm, the caption says why, once.
+  const t = fn(Object.assign({}, res, { auditWindow: { complete: false, rows: 4000, startMgr: '2026-11-20 08:00:00' } }), LBL, '');
+  assert.ok(/>Cannot confirm</.test(t) && (t.match(/data-run-caption/g) || []).length === 1, 'cannot-confirm in the row, the caption once after the table');
+  // Nothing reported is said, never an empty table.
+  assert.ok(/No automation jobs reported/.test(fn({}, LBL, '')));
+  // The panel uses it, and the two old lists are gone.
+  const panel = stripJsComments_(extractRawFunction('cn/script_callnotes.html', 'cnRenderHealthPanel_'));
+  assert.ok(/cnJobsTableHtml_\(res, DIGEST_LABELS, tz\)/.test(panel) && /secLabel\('Automation jobs'\)/.test(panel), 'the panel draws the one table');
+  assert.ok(!/Automation last seen|Digest heartbeats'\)/.test(panel), 'no second list');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

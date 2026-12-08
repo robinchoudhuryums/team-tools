@@ -523,6 +523,21 @@
     .m-table.cn-dd-table .cn-dd-reason { min-width: 0; max-width: none; }
     .m-table.cn-dd-table td:empty { display: none; }   /* no blank "Reason" line on a card */
   }
+  /* FO-26-60: the automation jobs table — its Last run and Expected cells are
+     sentences, so they wrap; the job name keeps a readable column; on a phone it
+     reads as one card per job, like the delivery table above. */
+  .m-table.cn-jobs-table td { white-space: normal; vertical-align: top; font-size: 12px; line-height: 1.45; }
+  .m-table.cn-jobs-table td.m-name { min-width: 150px; }
+  .m-table.cn-jobs-table td:nth-child(3) { min-width: 180px; }
+  @media (max-width: 540px) {
+    .m-table.cn-jobs-table thead { display: none; }
+    .m-table.cn-jobs-table, .m-table.cn-jobs-table tbody, .m-table.cn-jobs-table tr { display: block; width: 100%; }
+    .m-table.cn-jobs-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .m-table.cn-jobs-table td { display: flex; gap: 8px; padding: 2px 0; border-bottom: 0; text-align: left; min-width: 0; }
+    .m-table.cn-jobs-table td::before { content: attr(data-label); flex: 0 0 84px; font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--muted); padding-top: 2px; }
+    .m-table.cn-jobs-table td.m-name, .m-table.cn-jobs-table td:nth-child(3) { min-width: 0; }
+  }
   .cn-store-detail { font-size: 12px; color: var(--muted); line-height: 1.5; }
   .cn-store-detail .fix { color: var(--warning-deep); }
   .cn-store-detail .bad { color: var(--danger-deep); }
@@ -14250,30 +14265,7 @@ function cnRenderHealthPanel_(res) {
     payWeek: { label: 'Pay-week timesheet reminders', expect: 'hourly — at 9am Central on each employee\'s pay-week Monday, while the toggle is on; heartbeats every hour; stale past 2h' },   // P1 (cycle 25, G5)
     cdrWarm: { label: 'Dashboard call-data read-ahead', expect: 'hourly — reads the Dashboard\'s three call-data periods ahead once new CDR data lands, so the first person does not wait; idle while nothing changed; heartbeats every hour; stale past 2h' },   // PF1
   };
-  var digestsHtml = (res.digests || []).map(function (d) {
-    var meta = DIGEST_LABELS[d.key] || { label: d.key, expect: '' };
-    var when;
-    if (!d.last && d.neverRan) {
-      // F60 (cycle 25): installed longer ago than this digest's window, and
-      // still no run — a missing trigger, not a fresh deploy.
-      when = '<span style="color:var(--warning-deep);font-weight:600">' + icon('warning', 11) + ' no run on record since the triggers were installed' +
-        (d.installedAt ? ' (' + esc(d.installedAt) + (tz ? ' ' + esc(tz) : '') + ')' : '') + ' — ' +
-        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'its trigger may be missing; re-run installAutomationTriggers()') + '</span>';
-    } else if (!d.last) {
-      when = '<span style="color:var(--muted)">no heartbeat recorded yet — check the trigger is installed</span>';
-    } else if (d.stale) {
-      when = '<span style="color:var(--warning-deep);font-weight:600">' + icon('warning', 11) + ' last ran ' +
-        esc(d.last) + (tz ? ' ' + esc(tz) : '') + ' — past its expected cadence; ' +
-        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'the trigger may be dead') + '</span>';
-    } else {
-      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + (tz ? ' ' + esc(tz) : '') + '</span>';
-    }
-    return '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12px">' +
-      '<span style="flex:0 0 200px;font-weight:600">' + esc(meta.label) + '</span>' +
-      '<span style="flex:1;min-width:200px">' + when + '</span>' +
-      '<span style="color:var(--muted);font-size:11px">' + esc(meta.expect) + '</span>' +
-    '</div>';
-  }).join('');
+  var jobsHtml = cnJobsTableHtml_(res, DIGEST_LABELS, tz);   // FO-26-60: one table, a status per job
 
   // (e) Turn C — detector liveness ("can the detector detect?"). Each entry is
   // a writer↔parser round-trip (or diagnostic-channel presence) computed
@@ -14289,20 +14281,6 @@ function cnRenderHealthPanel_(res) {
     '</div>';
   }).join('');
 
-  // (c) Automation last-seen
-  var runsHtml = (res.automationLastRuns || []).map(function (r) {
-    var meta = CN_HEALTH_RUN_LABELS[r.action] || { label: r.action, expect: '' };
-    var when = r.last
-      ? '<span class="tabular" style="font-family:var(--mono)">' + esc(r.last.timestampMgr) + (tz ? ' ' + esc(tz) : '') + '</span>' +
-        (r.last.notes ? ' <span style="color:var(--muted)">· ' + esc(r.last.notes) + '</span>' : '')
-      : cnRunNeverText_(res.auditWindow);
-    return '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12px">' +
-      '<span style="flex:0 0 200px;font-weight:600">' + esc(meta.label) + '</span>' +
-      '<span style="flex:1;min-width:200px">' + when + '</span>' +
-      '<span style="color:var(--muted);font-size:11px">' + esc(meta.expect) + '</span>' +
-    '</div>';
-  }).join('') + cnRunNeverCaption_(res.auditWindow, res.automationLastRuns);
-
   return '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px">' +
     '<div class="day-section-label" style="margin-bottom:10px">' + icon('refresh', 14) + ' Automation detail' +
       (res.auditLogUrl ? '<a href="' + esc(res.auditLogUrl) + '" target="_blank" rel="noopener" style="float:right;font-size:11px;font-weight:400">Open AuditLog ↗</a>' : '') +
@@ -14311,12 +14289,80 @@ function cnRenderHealthPanel_(res) {
     secLabel('Personal-sheet sync') + sfHtml +
     secLabel('Client errors · last 7 days') + ceHtml +
     secLabel('CDR data feed · last 7 days', 'cn-sys-sec-cdr') + cdrHtml +
-    secLabel('Automation last seen') + runsHtml +
-    secLabel('Digest heartbeats') + (digestsHtml || '<div style="font-size:12px;color:var(--muted)">No digest data (server pre-dates heartbeats).</div>') +
+    secLabel('Automation jobs') + jobsHtml +
     (detHtml ? secLabel('Detector liveness') + detHtml : '') +
     (res.intakeCatalog ? secLabel('Intake Offerings catalog') + cnIntakeCatalogHtml_(res.intakeCatalog) : '') +
     secLabel('Nightly self-test') + cnSelfTestHtml_(res.selfTest) +
   '</div>';
+}
+
+/** FO-26-60 (26post, operator 2026-12-08) — PURE (Node + DOM pinned): the
+ *  automation jobs as ONE table. It replaced two lists that said the same thing
+ *  two ways — "Automation last seen" (the jobs that leave a run on record) and
+ *  "Digest heartbeats" (the ones that only stamp a heartbeat) — with a Status
+ *  column read from the SAME facts the findings above read: a digest's own
+ *  `stale` / `neverRan`, and a run job's entry in the server's problem list
+ *  (`res.problems`, kind job / jobError, keyed by its action). Facts only — the
+ *  finding's own text rides the pill's title, never a second verdict. The
+ *  jobs that need a look lead; the rest keep their order. */
+function cnJobsTableHtml_(res, digestLabels, tz) {
+  res = res || {};
+  var labels = digestLabels || {};
+  var probs = Array.isArray(res.problems) ? res.problems : [];
+  var tzs = tz ? ' ' + esc(tz) : '';
+  var RANK = { warn: 0, muted: 1, ok: 2 };
+  var pill = function (txt, tone, title) {
+    return '<span class="cn-pill" data-tone="' + tone + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(txt) + '</span>';
+  };
+  var rows = [];
+  (res.automationLastRuns || []).forEach(function (r) {
+    var meta = CN_HEALTH_RUN_LABELS[r.action] || { label: r.action, expect: '' };
+    var prob = probs.filter(function (p) { return p && (p.kind === 'job' || p.kind === 'jobError') && p.key === r.action; })[0];
+    var tone = prob ? 'warn' : (r.last ? 'ok' : 'muted');
+    var status = prob ? (prob.kind === 'jobError' ? 'Failed' : 'Needs a look')
+      : (r.last ? 'OK' : (res.auditWindow && res.auditWindow.complete === false ? 'Cannot confirm' : 'No run on record'));
+    var when = r.last
+      ? '<span class="tabular" style="font-family:var(--mono)">' + esc(r.last.timestampMgr) + tzs + '</span>' +
+        (r.last.notes ? ' <span style="color:var(--muted)">· ' + esc(r.last.notes) + '</span>' : '')
+      : cnRunNeverText_(res.auditWindow);
+    rows.push({ key: 'job:' + r.action, label: meta.label, kind: 'Run', when: when, tone: tone, status: pill(status, tone, prob && prob.text), expect: meta.expect, i: rows.length });
+  });
+  (res.digests || []).forEach(function (d) {
+    var meta = labels[d.key] || { label: d.key, expect: '' };
+    var tone, status, when;
+    if (!d.last && d.neverRan) {
+      tone = 'warn'; status = d.failedAt ? 'Failed' : 'Never ran';
+      when = '<span style="color:var(--warning-deep)">no run on record since the triggers were installed' +
+        (d.installedAt ? ' (' + esc(d.installedAt) + tzs + ')' : '') + ' — ' +
+        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'its trigger may be missing; re-run installAutomationTriggers()') + '</span>';
+    } else if (!d.last) {
+      tone = 'muted'; status = 'No heartbeat yet';
+      when = '<span style="color:var(--muted)">no heartbeat recorded yet — check the trigger is installed</span>';
+    } else if (d.stale) {
+      tone = 'warn'; status = d.failedAt ? 'Failed' : 'Stale';
+      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> <span style="color:var(--warning-deep)">— past its expected cadence; ' +
+        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'the trigger may be dead') + '</span>';
+    } else {
+      tone = 'ok'; status = 'OK';
+      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span>';
+    }
+    rows.push({ key: 'digest:' + d.key, label: meta.label, kind: 'Heartbeat', when: when, tone: tone, status: pill(status, tone), expect: meta.expect, i: rows.length });
+  });
+  if (!rows.length) return '<div style="font-size:12px;color:var(--muted)">No automation jobs reported (the server pre-dates the run ledger and heartbeats).</div>';
+  rows.sort(function (a, b) { return (RANK[a.tone] - RANK[b.tone]) || (a.i - b.i); });
+  return mtRenderTable_({
+    tableClass: 'cn-jobs-table',
+    dataLabels: true,
+    columns: [
+      { key: 'job', label: 'Job', name: true, cell: function (r) { return '<span data-job="' + esc(r.key) + '" style="font-weight:600">' + esc(r.label) + '</span>'; } },
+      { key: 'status', label: 'Status', cell: function (r) { return r.status; } },
+      { key: 'last', label: 'Last run', cell: function (r) { return r.when; } },
+      { key: 'expect', label: 'Expected', cell: function (r) {
+          return '<span style="color:var(--muted);font-size:11px">' + esc(r.kind === 'Heartbeat' ? 'Heartbeat · ' : '') + esc(r.expect || '') + '</span>'; } },
+    ],
+    rows: rows,
+    rowClass: function (r) { return r.tone === 'warn' ? 'sv-row-warn' : ''; },
+  }) + cnRunNeverCaption_(res.auditWindow, res.automationLastRuns);
 }
 
 /** A1 (cycle 22) — what a job with NO run on record means depends on how far
@@ -14333,7 +14379,7 @@ function cnRunNeverText_(win) {
   }
   return '<span style="color:var(--muted)">no run on record</span>';
 }
-/** The one caption under "Automation last seen" when any row reads "cannot
+/** The one caption under the jobs table (FO-26-60; "Automation last seen" before it) when any row reads "cannot
  *  confirm" — '' otherwise, so a complete scan adds nothing. */
 function cnRunNeverCaption_(win, runs) {
   if (!win || win.complete !== false) return '';
