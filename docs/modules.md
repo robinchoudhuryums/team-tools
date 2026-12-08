@@ -692,6 +692,10 @@ the hidden rows above Alabama and a plan with no answers stops leading its tier
 (FO-26-2 + FO-26-11); a listed delivery city's Accepts cell decides for the
 scooters (INV-494).
 
+**26post FO-26-99 (operator 2026-12-08):** the brand green as text, and green
+buttons with text, use `--accent-ink` app-wide (the success green `--good-ink`)
+— light mode only; INV-495.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

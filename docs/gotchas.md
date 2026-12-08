@@ -2475,6 +2475,14 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   where it is declared). The vocabulary is still the accent; the ink is its
   readable shade.
 
+**AMENDED (FO-26-99, 26post, 2026-12-08): app-wide.** The rule had been kept
+in the handbook (HB2.4) and a few Team Tools rules; the rest of Team Tools
+still drew text and white-on-green buttons in `--accent` — 949 low elements on
+the light-mode screens. Every text colour and every fill under text is
+`--accent-ink` now (the success green `--good-ink`); a hover takes
+`--accent-ink-hover`, because `--accent-2` IS the ink in light mode and a
+hover to it no longer moved. Verify: INV-495's derived pin.
+
 <a id="g62-a-state-that-can-be-zero-must"></a>
 
 - **A state that can be ZERO must not be painted in a SURFACE colour (V-10,

@@ -2040,12 +2040,12 @@ entry says which it is.
   `_withTestOop_`.
 
   **26post (operator 2026-12-08): a city row's Accepts cell DECIDES** for the
-  items whose Area Eligibility names the city list (the scooters). Blank, or
-  only words of acceptance ("Yes", "X", "Scooters only", "POV"), serves; any
-  word of refusal ("No", "Not accepted", "No scooters") means the city is
-  listed but NOT served; anything else ("PWC only", "Tuesdays") answers
-  "cannot tell" and quotes the cell. Write Yes / No (or leave it blank) to get
-  a firm answer.
+  items whose Area Eligibility names the city list (the scooters): any word
+  of refusal ("No", "Not accepted", "No scooters") means the city is listed
+  but NOT served; anything else — blank, "Yes", the sheet's own "Exact City We
+  Can Take Scooter" — serves. Nothing needs changing in the sheet. A
+  WAREHOUSE row's Accepts cell is not read (the radius comes from the item's
+  Area Eligibility in OopPricing).
 
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).

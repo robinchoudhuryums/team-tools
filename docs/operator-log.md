@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post FO-26-99: the darker green for text
+
+Adds NO operator state.
+
+- In light mode, green text, links and green buttons with text use the darker
+  green the handbook already uses (easier to read); hovers still darken.
+  Dark mode and the other colour palettes look as before.
+- Delivery cities: the Accepts cell's "Exact City We Can Take Scooter" reads
+  as served (nothing to change in the sheet); only a "No…" means not served.
+
+
 ## 2026-12-08 — 26post FO round 2: the answers to the open questions
 
 Adds NO operator state.
@@ -26,7 +37,8 @@ Adds NO operator state.
   and the preview says so. In the payor lookup, a plan with no answers no
   longer leads its group.
 - A listed delivery city whose Accepts cell says "No" is answered as not
-  served there; a cell that says neither yes nor no is "cannot tell".
+  served there; any other text (the sheet's "Exact City We Can Take
+  Scooter") serves, as before.
 - The follow-on list is sorted: every item has an ID and a status.
 
 
