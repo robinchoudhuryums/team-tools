@@ -17973,6 +17973,12 @@ test('26post R14 DOM: Admin → Config is grouped and folded — every card land
   assert.ok(body('breaks').hidden, 'sanity: Break schedules is folded');
   h.read('cnAdminTab_')('config', 'cn-cfg-b-breaks');
   assert.ok(!body('breaks').hidden, 'cnAdminTab_ with an anchor inside a folded card opens it');
+  // A card no group names is never dropped — it lands under Other.
+  const pane = doc.getElementById('cn-admin-body');
+  pane.innerHTML = '<div class="cn-cfg-card" data-cfg="zzz"><div class="day-section-label">Stray</div><p>body</p></div>';
+  h.read('cnCfgArrange_')(pane, {});
+  const other = doc.getElementById('cn-cfg-g-other');
+  assert.ok(other && other.querySelector('.cn-cfg-card[data-cfg="zzz"]'), 'an unnamed card is listed under Other, folded with the rest');
   h.read('CN_STATE.cfgOpen = {};');
 });
 
