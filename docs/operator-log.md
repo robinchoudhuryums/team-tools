@@ -11,6 +11,19 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R17: unusual punches flagged for managers
+
+Adds NO operator state. The thresholds are in the code (`PUNCH_FLAG_RULES`,
+web-app/00_config.js): 15 min early or late, lunch 5 min over, a day 60 min
+off, 8.5 h with no lunch, app activity 30 min away.
+
+- On Manage Time → Team Punches, a Philippines-team rep's unusual punches show
+  as small flags under their name, a flag marks the calendar day, and today's
+  flags show on their Live Status line.
+- Managers only — a rep's pay statement shows none. The India team's punches
+  are not flagged.
+
+
 ## 2026-12-08 — 26post R16: Manage Time, shorter
 
 Adds NO operator state.

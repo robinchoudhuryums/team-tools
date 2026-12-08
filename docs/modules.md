@@ -662,6 +662,12 @@ on the first with something. Live Status is a list by default (Cards on a press)
 Team Punches opens on the selected day's week with Show month; the punch and
 time-off charts fold under Trends beside Periodic.
 
+**26post R17 (operator 2026-12-08):** Team Punches flags a Philippines-team
+rep's unusual punches for managers — in or out 15+ min off the schedule, a lunch
+5+ min over, no lunch on an 8.5 h day, a day an hour off its shift less lunch,
+app activity 30+ min away from the clock — under the rep's name, on the calendar
+day and on today's Live Status line. Reps never see them.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids
