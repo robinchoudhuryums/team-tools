@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R16: Manage Time, shorter
+
+Adds NO operator state.
+
+- Needs you today has three tabs — Time off, Adjustments, Missed clock-outs —
+  each with its count, opening on the first that has something.
+- Live Status is one line a person; Cards brings back the cards.
+- Team Punches shows one week; Show month shows the whole month.
+- The punch and time-off charts are folded under Trends.
+
+
 ## 2026-12-08 — 26post R15: Admin → System and Overview folded
 
 Adds NO operator state.

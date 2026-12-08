@@ -656,6 +656,12 @@ to a line read from the same findings as the health dot ("N need a look — …"
 or "N checks passing"). Email deliveries' table opens behind "Show the log".
 Deploy readiness is Overview's last line, folded to its pill.
 
+**26post R16 (operator 2026-12-08):** Manage Time's Needs you today is one area
+with a counted tab per queue (Time off, Adjustments, Missed clock-outs), opening
+on the first with something. Live Status is a list by default (Cards on a press);
+Team Punches opens on the selected day's week with Show month; the punch and
+time-off charts fold under Trends beside Periodic.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids
