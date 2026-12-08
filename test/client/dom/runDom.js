@@ -18026,3 +18026,49 @@ test('26post R15 DOM: Admin → System lands with Needs attention and every sect
   h.read('CN_STATE.sysOpen = {};');
 });
 
+test('26post R16 DOM: Manage Time — the three queues are counted tabs over one area, opening on the first with something (re-chosen when the adjustments count lands, until a manager picks); Live Status opens as a list; Team Punches opens on the selected day\'s week with Show month; Trends folds', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; MGR_STATE.collapsed.trends = true; TEAMCAL.view = 'week'; TEAMCAL.month = null;");
+  const today = h.read('isoDateTz')(h.read('empTz')());
+  h.run.respond('getManagerDashboard', () => ({ liveStatus: [{ id: 'E1', name: 'Nina Patel', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:04', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] }],
+    pending: [], missedPunches: [{ id: 'E2', empName: 'Leo Kim', date: '2026-12-06' }], recentPunches: [], recentAudits: [],
+    punchTrend: [{ date: '2026-12-07', count: 12 }, { date: '2026-12-08', count: 19 }], toSummary: { approved: 6, pending: 1, denied: 1 },
+    ptoEnabled: true, mgrTzAbbr: 'CST', adjustWindowDays: 30, missedLookbackDays: 7, mgrDeleteWindowDays: 7 }));
+  h.window.enterTool('manage', 'manage');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const tab = (k) => doc.getElementById('mgr-nt-' + k), panel = (k) => doc.getElementById('mgr-np-' + k);
+  assert.deepStrictEqual(['timeoff', 'adjust', 'missed'].map((k) => doc.getElementById('mgr-nc-' + k).textContent), ['0', '…', '1'], 'each tab counts its queue; the adjustments count is "…" until its read lands, never a 0 it does not know');
+  assert.ok(!panel('adjust').hidden && panel('timeoff').hidden && panel('missed').hidden, 'nothing in time off, adjustments unknown — it opens on adjustments');
+  // The adjustments read lands empty: the open tab moves to the first with something.
+  h.run.flushSuccess({ requests: [] }, 'managerGetPendingAdjustments');
+  assert.strictEqual(doc.getElementById('mgr-nc-adjust').textContent, '0');
+  assert.ok(!panel('missed').hidden && tab('missed').getAttribute('aria-selected') === 'true', 'then to Missed clock-outs, the first with something');
+  assert.ok(doc.getElementById('mgr-nc-missed').classList.contains('danger'), 'a missed clock-out count is red');
+  // A manager's choice holds.
+  h.read('mgrNeedsTab_')('timeoff', true);
+  h.read('mgrNeedsCount_')('adjust', 3);
+  assert.ok(!panel('timeoff').hidden, 'a tab the manager chose stays open when another count lands');
+  // Live Status: a list, Cards one press away.
+  const grid = doc.querySelector('.emp-grid');
+  assert.ok(grid.classList.contains('is-list'), 'Live Status opens as a list');
+  h.read('mgrLiveMode_')(doc.querySelector('.mgr-live-mode'));
+  assert.ok(!grid.classList.contains('is-list') && doc.querySelector('.mgr-live-mode').textContent === 'List', 'Cards one press away');
+  // Trends folds, with its line.
+  assert.ok(doc.getElementById('mgr-trends').hidden && /19 punches on 12-08 · 8 time-off requests this month · 1 pending/.test(doc.getElementById('mgr-group-trends').textContent), 'Trends is folded, its line says what is inside');
+  // Team Punches: the week.
+  h.run.flushSuccess({ days: {}, holidays: {}, rosterCount: 1 }, 'getTeamCalendar');
+  const cells = () => doc.querySelectorAll('#mgr-team-cal .cal-grid .cal-cell').length;
+  assert.strictEqual(cells(), 7, 'the selected day\'s week — one row');
+  assert.ok(doc.querySelector('#mgr-team-cal .cal-cell.tcal-sel[data-date="' + today + '"]'), 'today is in it, selected');
+  assert.ok(/Week of/.test(doc.querySelector('#mgr-team-cal .tcal-month').textContent));
+  assert.ok(doc.querySelector('#mgr-team-cal button[aria-label="Next week"]').disabled, 'no week after this one');
+  h.read('tcalSetView_')('month');
+  assert.ok(cells() >= 28, 'Show month draws the grid');
+  h.read('tcalSetView_')('week');
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week';");
+});
+

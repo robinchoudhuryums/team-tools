@@ -20904,7 +20904,9 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   const code = stripJsComments_(mgr);
   const render = extractFnFrom(code, 'renderManagerView');
   const tpl = render.slice(render.indexOf('area.innerHTML = `'));
-  const order = ['Manage Time</h1>', 'Needs you today', 'class="mgr-needs-pair"', 'Pending Time Off', 'id="mgr-adjust-queue"', 'Missed Clock-Outs', 'Live Status', 'id="mgr-team-cal"',
+  // 26post R16: the three queues are counted tabs over one area; Trends folds above Periodic.
+  const order = ['Manage Time</h1>', 'Needs you today', 'class="mgr-needs"', 'mgr-needs-tabs', 'Pending Time Off', 'id="mgr-adjust-queue"', 'Missed Clock-Outs', 'Live Status', 'id="mgr-team-cal"',
+    'mgrTrendsGroupHtml_(data)',
     'mgrToggleGroup_(\'periodic\'', 'id="mgr-periodic"', 'Export ADP Upload', 'id="mgr-pto-recon"', 'id="mgr-sheet-doctor"', 'Recent Punches', 'Recent Activity'];
   let last = -1;
   order.forEach((needle) => { const i = tpl.indexOf(needle); assert.ok(i > last, 'ORDER: ' + needle + ' comes after the previous item'); last = i; });
@@ -20915,7 +20917,7 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   assert.ok(/\.mgr-group\[hidden\] \{ display: none; \}/.test(mgr), 'the hidden companion rule');
   const tog = extractFnFrom(code, 'mgrToggleGroup_');
   assert.ok(/btn\.setAttribute\('aria-expanded'/.test(tog) && /MGR_STATE\.collapsed\[key\] = !open/.test(tog), 'the toggle keeps aria + state in step');
-  assert.ok(/var MGR_STATE = \{ collapsed: \{ periodic: true \} \};/.test(code), 'collapsed by default, session-only');
+  assert.ok(/var MGR_STATE = \{ collapsed: \{ periodic: true, trends: true \}, needsTab: '', liveCards: false \};/.test(code), 'collapsed by default, session-only (26post R16: Trends too, the open tab and the Live Status view)');
   assert.ok(!/umsManageCollapsed/.test(mgr) && !/localStorage/.test(tog), 'collapse state is NOT persisted');
   // The summary row states each panel's state; the lazy cards feed it on
   // clean, drift AND failure (a collapsed group must not hide a problem).
@@ -22108,13 +22110,13 @@ test('OPS-2: the multi-select adjust approve is ONE lock + ONE read, per-id outc
   assert.ok(/uiConfirm\(\{/.test(extractFnFrom(mgr, 'adjBulk_')), 'a bulk decision confirms first');
   assert.ok(/if \(left === 0 && slot\) slot\.innerHTML = renderAdjustQueueCard_\(\[\]\);/.test(extractFnFrom(mgr, 'adjRemoveRow_')), 'the last row swaps in the empty card');
   const loader = extractFnFrom(mgr, 'loadPendingAdjustments_');
-  assert.ok(/s\.innerHTML = renderAdjustQueueCard_\(\[\]\); return;/.test(loader), 'the loader renders the empty card, not nothing');
+  assert.ok(/s\.innerHTML = renderAdjustQueueCard_\(\[\]\); mgrNeedsCount_\('adjust', 0\); return;/.test(loader), 'the loader renders the empty card, not nothing — and its tab reads 0 (26post R16)');
 });
 
 test('OPS-3: the Needs-you pair, the wrapping queue rows, and the live-status corner actions are viewport-safe', () => {
   const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
-  assert.ok(/\.mgr-needs-pair \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/.test(mgr), 'two-column row');
-  assert.ok(/@media \(max-width: 900px\) \{ \.mgr-needs-pair \{ grid-template-columns: 1fr; \} \}/.test(mgr), 'with a real breakpoint (A2)');
+  // 26post R16: the two-column pair became counted tabs over one area — a panel hides with [hidden] (g73).
+  assert.ok(/\.mgr-needs-panel\[hidden\] \{ display: none; \}/.test(mgr) && !/\.mgr-needs-pair \{/.test(mgr), 'the queues are tab panels, not a two-column row');
   assert.ok(/\.mgr-adj-row \{ display: flex; flex-wrap: wrap;/.test(mgr) && /\.mgr-adj-bar \{ display: flex; flex-wrap: wrap;/.test(mgr),
     'the queue rows + bulk bar WRAP — nowrap buttons pushed the page 64px sideways at 390 (measured)');
   assert.ok(/\.mgr-adj-row \.pending-btn, \.mgr-adj-bar \.pending-btn \{ flex: 0 0 auto;/.test(mgr), 'compact content-sized buttons in the half-width card');
@@ -55570,6 +55572,30 @@ test('26post R15: Admin → System and Overview fold their sections to one line 
   assert.ok(/var p=document\.getElementById\('cn-sys-sec|cnAdminTab_\('system', 'cn-sys-sec-replyreviews'\)/.test(fs.readFileSync(path.join(__dirname, '../visual/shoot.mjs'), 'utf8')), 'the reply-check scenario opens its fold through the anchor');
   assert.ok(!/innerHTML/.test(extractFunction(F, 'cnSysFoldOpen_')) && /\.cn-sys-fold-body\[hidden\] \{ display: none; \}/.test(src), 'a fold only shows or hides (g141, g73)');
   assert.ok(!/color: var\(--muted-3\)/.test(src.slice(src.indexOf('.cn-finding .cn-finding-area'), src.indexOf('.cn-finding .cn-finding-area') + 200)), 'the finding area label is no longer decoration-grey text');
+});
+
+test('26post R16: Manage Time — the Needs-you tab opens on the first queue with something (an unknown count is never read as empty), the week holds its day Sunday to Saturday across a month edge, and the Trends line says what is folded (driven)', () => {
+  const F = 'tc/script_manager.html';
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  const ctx = vm.createContext({});
+  vm.runInContext("var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];", ctx);
+  ['mgrNeedsDefault_', 'tcalWeekDates_', 'mgrTrendsSummary_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx));
+  const D = (c) => ctx.mgrNeedsDefault_(c);
+  assert.strictEqual(D({ timeoff: 2, adjust: null, missed: 1 }), 'timeoff');
+  assert.strictEqual(D({ timeoff: 0, adjust: null, missed: 4 }), 'adjust', 'THE CASE: an unknown adjustments count is not passed over as empty');
+  assert.strictEqual(D({ timeoff: 0, adjust: 0, missed: 4 }), 'missed');
+  assert.strictEqual(D({ timeoff: 0, adjust: '!', missed: 4 }), 'adjust', 'a failed read is something to look at');
+  assert.strictEqual(D({ timeoff: 0, adjust: 0, missed: 0 }), 'timeoff', 'nothing anywhere: the first tab');
+  assert.deepStrictEqual(Array.from(ctx.tcalWeekDates_('2026-12-08')), ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12']);
+  assert.deepStrictEqual(Array.from(ctx.tcalWeekDates_('2026-01-01')).slice(0, 2), ['2025-12-28', '2025-12-29'], 'a week crosses the year edge');
+  assert.deepStrictEqual(Array.from(ctx.tcalWeekDates_('nope')), [], 'no day, no week');
+  assert.strictEqual(ctx.mgrTrendsSummary_({ punchTrend: [{ date: '2026-12-08', count: 1 }], toSummary: { approved: 1 } }), '1 punch on 12-08 · 1 time-off request this month');
+  assert.strictEqual(ctx.mgrTrendsSummary_({}), '');
+  // Wiring: the queues are tab panels, each count from its read, the adjustments one set on every outcome.
+  const loader = extractFnFrom(stripJsComments_(src), 'loadPendingAdjustments_');
+  assert.strictEqual((loader.match(/mgrNeedsCount_\('adjust', /g) || []).length, 4, 'empty, some, an error answer and a failure all set the tab');
+  assert.ok(/:root \.card \.emp-grid\.is-list \{ grid-template-columns: minmax\(0, 1fr\);/.test(src), 'the list outranks the pop-out\'s two-column grid (g50)');
+  assert.ok(/selector: '\.mgr-needs'/.test(fs.readFileSync(path.join(__dirname, '../../web-app/script_tour.html'), 'utf8')), 'the tour step points at the area');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

@@ -161,12 +161,33 @@
   /* The status line is three coloured spans; without wrap it has a hard
      min-content width that no column count can satisfy on a phone. */
   .mgr-to-parts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-top: 8px; }
-  /* Operator 2026-09-03: Pending Time Off + Pending Punch Adjustments share a
-     two-column row — both were full-width cards holding a handful of one-line
-     rows. Real breakpoint (A2): a single column under 900px. `align-items:
-     start` so a long time-off queue doesn't stretch the adjustments card. */
-  .mgr-needs-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
-  @media (max-width: 900px) { .mgr-needs-pair { grid-template-columns: 1fr; } }
+  /* 26post R16: "Needs you today" is one area with a counted tab per queue (it
+     was the two-column time-off/adjustments row, then a third card). The open
+     tab's card shows; every tab's count stays in view. */
+  .mgr-needs-tabs { margin: 0 0 10px; }
+  .mgr-needs-tabs .mgr-nc { margin-left: 6px; }
+  .mgr-needs-panel[hidden] { display: none; }
+  /* Live Status as a list (26post R16): one line a rep — name, state and
+     chips, leave, actions; the sparkline is the cards view's. Outranks the
+     pop-out's two-column grid (g50). */
+  :root .card .emp-grid.is-list { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .emp-grid.is-list .emp-card { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto auto; align-items: center;
+    column-gap: 14px; padding: 8px 10px; border-radius: 0; border-width: 0 0 1px 0; }
+  .emp-grid.is-list .emp-card:hover { box-shadow: none; background: var(--paper-2); }
+  .emp-grid.is-list .emp-card-top { margin: 0; min-width: 0; }
+  .emp-grid.is-list .emp-status-line { min-width: 0; }
+  .emp-grid.is-list .emp-pto { margin: 0; }
+  .emp-grid.is-list .emp-spark-wrap { display: none; }
+  .emp-grid.is-list .emp-card-actions { position: static; margin: 0; }
+  @media (max-width: 700px) {
+    .emp-grid.is-list .emp-card { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+    .emp-grid.is-list .emp-status-line { grid-column: 1 / -1; grid-row: 2; }
+    .emp-grid.is-list .emp-pto { grid-column: 1 / -1; grid-row: 3; }
+    .emp-grid.is-list .emp-card-actions { grid-column: 2; grid-row: 1; }
+  }
+  /* The Team Punches week strip (26post R16): one calendar row. */
+  .tcal-head .tcal-view { margin-left: auto; color: var(--accent-ink); }
+  .mgr-live-mode { padding: 4px 10px; font-size: 12px; }
   .mgr-adj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .mgr-adj-row .mgr-adj-text { flex: 1 1 180px; min-width: 0; }
   .mgr-adj-row.is-deciding { opacity: .45; pointer-events: none; }
@@ -210,7 +231,7 @@ function mgrLoadError_(msg) {
 // deliberately dropped), re-applied by renderManagerView on every re-render.
 // NOT a third mgrSwrRenderBlocked_ condition: a refresh landing on a
 // collapsed group re-renders it collapsed, losing nothing.
-var MGR_STATE = { collapsed: { periodic: true } };
+var MGR_STATE = { collapsed: { periodic: true, trends: true }, needsTab: '', liveCards: false };
 function mgrToggleGroup_(key, btn) {
   var el = document.getElementById('mgr-' + key);
   if (!el) return;
@@ -644,18 +665,20 @@ function loadPendingAdjustments_() {
       // employee-submitted adjustments silently never surfaced (INV-187 —
       // the degraded output was MORE reassuring than the healthy one).
       // Only a genuinely empty result may render nothing.
-      if (res && res.error) { s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + res.error + ')'); return; }
+      if (res && res.error) { s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + res.error + ')'); mgrNeedsCount_('adjust', '!'); return; }
       // Operator 2026-09-03: the queue sits BESIDE Pending Time Off in a
       // two-column row, so a genuinely-empty queue renders a slim quiet card
       // rather than nothing — an empty cell beside a full-width neighbour read
       // as a layout gap, and "no requests" is a fact worth stating.
-      if (!res || !res.requests || res.requests.length === 0) { s.innerHTML = renderAdjustQueueCard_([]); return; }
+      if (!res || !res.requests || res.requests.length === 0) { s.innerHTML = renderAdjustQueueCard_([]); mgrNeedsCount_('adjust', 0); return; }
       s.innerHTML = renderAdjustQueueCard_(res.requests);
+      mgrNeedsCount_('adjust', res.requests.length);   // 26post R16: the tab says how many
     })
     .withFailureHandler(function (err) {
       const s = document.getElementById('mgr-adjust-queue');
       if (!s || currentView !== 'manage') return;
       s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + ((err && err.message) || 'load failed') + ')');
+      mgrNeedsCount_('adjust', '!');
     })
     .managerGetPendingAdjustments();
 }
@@ -975,7 +998,7 @@ function renderManagerView(area, data) {
   // ── Live status: employee grid cards ────────────────────────────────────
   const liveHtml = data.liveStatus.length === 0
     ? '<div class="no-data">No employees registered</div>'
-    : '<div class="emp-grid">' + data.liveStatus.map(e => {
+    : '<div class="emp-grid' + (MGR_STATE.liveCards ? '' : ' is-list') + '">' + data.liveStatus.map(e => {
         const meta = MGR_STATUS[e.status] || MGR_STATUS.not_in;   // D3 — see counts above
         const initials = e.name.split(' ').map(p => p[0]).slice(0,2).join('').toUpperCase();
         let line;
@@ -1190,11 +1213,16 @@ function renderManagerView(area, data) {
       : `<div class="app-bar"><div class="app-bar-left"><div class="breadcrumb"><span>Manage</span><span class="crumb-sep">›</span><span class="crumb-current">Manage Time</span></div><h1 class="display-title">Manage Time</h1></div><div class="app-bar-right"><button class="refresh-btn" id="mgr-refresh">${icon('refresh', 14)}Refresh</button></div></div>`}
 
     ${heroHtml}
-    ${renderAnalyticsSection(data)}
 
     <h2 class="mgr-group-h" id="mgr-group-needs"><span>Needs you today</span></h2>
 
-    <div class="mgr-needs-pair">
+    <div class="mgr-needs">
+    <div class="toolbar-tabs mgr-needs-tabs" role="tablist" aria-label="Needs you today">
+      ${mgrNeedsTabHtml_('timeoff', 'Time off', data.pending.length, 'warn')}
+      ${mgrNeedsTabHtml_('adjust', 'Adjustments', null, 'warn')}
+      ${mgrNeedsTabHtml_('missed', 'Missed clock-outs', data.missedPunches.length, 'danger')}
+    </div>
+    <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-timeoff" aria-labelledby="mgr-nt-timeoff">
     <div class="card" data-tone="${data.pending.length > 0 ? 'warn' : ''}">
       <h2 class="card-label with-count">
         <span>Pending Time Off</span>
@@ -1214,9 +1242,9 @@ function renderManagerView(area, data) {
       </div>` : ''}
       ${pendingHtml}
     </div>
-    <div id="mgr-adjust-queue"></div>
     </div>
-
+    <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-adjust" aria-labelledby="mgr-nt-adjust"><div id="mgr-adjust-queue"></div></div>
+    <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-missed" aria-labelledby="mgr-nt-missed">
     <div class="card" data-tone="${data.missedPunches.length > 0 ? 'destructive' : ''}">
       <h2 class="card-label with-count">
         <span>Missed Clock-Outs · last ${data.missedLookbackDays}d</span>
@@ -1225,17 +1253,24 @@ function renderManagerView(area, data) {
       ${data.missedPunches.length > 0 ? '<div class="mgr-card-sub">fix before payroll — Day Edit on the rep’s card, or approve their adjustment request</div>' : ''}
       ${missedHtml}
     </div>
+    </div>
+    </div>
 
     <div class="card">
       <h2 class="card-label with-count">
         <span>Live Status</span>
-        <span class="count-pill">${counts.clocked_in}/${totalEmp} in</span>
+        <span style="display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0">
+          <span class="count-pill">${counts.clocked_in}/${totalEmp} in</span>
+          <button type="button" class="refresh-btn mgr-live-mode" aria-pressed="${MGR_STATE.liveCards ? 'true' : 'false'}" onclick="mgrLiveMode_(this)">${MGR_STATE.liveCards ? 'List' : 'Cards'}</button>
+        </span>
       </h2>
       ${mgrIdleSummaryHtml_(data.liveStatus, data.idleCheckFailed === true, data.idleAlertMin)}
       ${liveHtml}
     </div>
 
     <div id="mgr-team-cal"></div>
+
+    ${mgrTrendsGroupHtml_(data)}
 
     <h2 class="mgr-group-h" id="mgr-group-periodic">
       <button type="button" class="mgr-group-toggle" aria-expanded="${periodicOpen ? 'true' : 'false'}" aria-controls="mgr-periodic" onclick="mgrToggleGroup_('periodic', this)">
@@ -1275,6 +1310,7 @@ function renderManagerView(area, data) {
       </div>
     </div>`;
 
+  mgrNeedsTab_(MGR_STATE.needsTab || mgrNeedsDefault_({ timeoff: data.pending.length, adjust: null, missed: data.missedPunches.length }), false);   // 26post R16
   document.getElementById('mgr-refresh').addEventListener('click', () => {
     renderLoading(area, 'Refreshing…', 'clock');
     loadManagerDashboard();
@@ -1658,7 +1694,7 @@ var _deEmpId = null, _deEmpName = null, _deDate = null;
 // failures keep last-good via warn toast, cold failures render the error
 // card (C17-5). Dates/months derive from the MANAGER's roster tz via
 // isoDateTz(empTz()) — never browser-local (the F6 discipline).
-var TEAMCAL = { month: null, selDate: null, cache: {}, seq: 0 };
+var TEAMCAL = { month: null, selDate: null, cache: {}, seq: 0, view: 'week' };   // 26post R16: opens on the week
 var TCAL_DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];   // DAY_ABBR is server-only (Code.js)
 
 function loadTeamCalendar_() {
@@ -1718,6 +1754,117 @@ function tcalNav_(delta) {
 
 function tcalSelect_(dateIso) { TEAMCAL.selDate = dateIso; tcalRender_(); }
 
+// ── 26post R16 (operator 2026-12-08): Manage Time, shorter ───────────────────
+// "Needs you today" stacked three cards (time off, adjustments, missed
+// clock-outs); it is one area with a counted tab each, opening on the first
+// that has something. A tab's count is in view whichever tab is open, so no
+// queue hides behind another (a missed clock-out's count is red). The
+// adjustments count arrives with its own read: "…" until then, "!" when the
+// read failed — never a 0 it does not know (INV-187).
+var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];
+function mgrNeedsTabHtml_(key, label, n, tone) {
+  return '<button type="button" role="tab" class="toolbar-tab" id="mgr-nt-' + key + '" data-needs-tab="' + key +
+    '" aria-controls="mgr-np-' + key + '" aria-selected="false" onclick="mgrNeedsTab_(this.getAttribute(\'data-needs-tab\'), true)">' +
+    esc(label) + ' <span class="count-pill mgr-nc' + (Number(n) > 0 ? ' ' + tone : '') + '" id="mgr-nc-' + key + '" data-tone-on="' + tone + '">' + (n == null ? '…' : esc(String(n))) + '</span></button>';
+}
+/** PURE (Node-pinned) — the tab to open on: the first in order that has
+ *  something; while the adjustments count is unknown and nothing before it has
+ *  any, adjustments (it may); else time off. */
+function mgrNeedsDefault_(counts) {
+  var c = counts || {};
+  for (var i = 0; i < MGR_NEEDS_KEYS.length; i++) {
+    var k = MGR_NEEDS_KEYS[i];
+    if (c[k] == null && k === 'adjust') return 'adjust';
+    if (Number(c[k]) > 0 || c[k] === '!') return k;
+  }
+  return 'timeoff';
+}
+function mgrNeedsTab_(key, chosen) {
+  if (MGR_NEEDS_KEYS.indexOf(key) < 0) key = 'timeoff';
+  if (chosen) MGR_STATE.needsTab = key;
+  MGR_NEEDS_KEYS.forEach(function (k) {
+    var tab = document.getElementById('mgr-nt-' + k), panel = document.getElementById('mgr-np-' + k);
+    if (tab) { tab.setAttribute('aria-selected', k === key ? 'true' : 'false'); tab.classList.toggle('active', k === key); }
+    if (panel) panel.hidden = k !== key;
+  });
+}
+/** A tab's count, set when its read lands; re-chooses the open tab only while the manager has not chosen one. */
+function mgrNeedsCount_(key, n) {
+  var el = document.getElementById('mgr-nc-' + key);
+  if (!el) return;
+  el.textContent = String(n);
+  var hot = n === '!' || Number(n) > 0;
+  el.classList.toggle(el.getAttribute('data-tone-on') || 'warn', hot);
+  if (!MGR_STATE.needsTab) {
+    var counts = {};
+    MGR_NEEDS_KEYS.forEach(function (k) {
+      var c = document.getElementById('mgr-nc-' + k);
+      var t = c ? c.textContent : '';
+      counts[k] = t === '…' ? null : (t === '!' ? '!' : Number(t));
+    });
+    mgrNeedsTab_(mgrNeedsDefault_(counts), false);
+  }
+}
+// Live Status as a list by default — one line a rep: name, state, time, chips,
+// leave and actions. Cards (with the 7-workday sparkline) one press away;
+// session-only, like the groups.
+function mgrLiveMode_(btn) {
+  MGR_STATE.liveCards = !MGR_STATE.liveCards;
+  var grid = btn && btn.closest('.card') ? btn.closest('.card').querySelector('.emp-grid') : null;
+  if (grid) grid.classList.toggle('is-list', !MGR_STATE.liveCards);
+  if (btn) { btn.textContent = MGR_STATE.liveCards ? 'List' : 'Cards'; btn.setAttribute('aria-pressed', MGR_STATE.liveCards ? 'true' : 'false'); }
+}
+/** PURE (Node-pinned) — the Trends group's folded line. */
+function mgrTrendsSummary_(data) {
+  var trend = (data && data.punchTrend) || [];
+  var to = (data && data.toSummary) || {};
+  var parts = [];
+  if (trend.length) parts.push(trend[trend.length - 1].count + ' punch' + (trend[trend.length - 1].count === 1 ? '' : 'es') + ' on ' + String(trend[trend.length - 1].date).slice(5));
+  var toTotal = (to.approved || 0) + (to.pending || 0) + (to.denied || 0);
+  if (toTotal) parts.push(toTotal + ' time-off request' + (toTotal === 1 ? '' : 's') + ' this month' + (to.pending ? ' · ' + to.pending + ' pending' : ''));
+  return parts.join(' · ');
+}
+/** The punch-activity chart and the month's time off, folded like Periodic. */
+function mgrTrendsGroupHtml_(data) {
+  var inner = renderAnalyticsSection(data);
+  if (!inner) return '';
+  var open = !MGR_STATE.collapsed.trends;
+  return '<h2 class="mgr-group-h" id="mgr-group-trends">' +
+      '<button type="button" class="mgr-group-toggle" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="mgr-trends" onclick="mgrToggleGroup_(\'trends\', this)">' +
+        '<span class="chev">' + icon(open ? 'chevronDown' : 'chevronRight', 14) + '</span>Trends</button>' +
+      '<span class="mgr-group-sum"><span class="mgr-sum-item">' + esc(mgrTrendsSummary_(data)) + '</span></span>' +
+    '</h2>' +
+    '<div id="mgr-trends" class="mgr-group"' + (open ? '' : ' hidden') + '>' + inner + '</div>';
+}
+
+// The Team Punches calendar opens on the selected day's WEEK — one row, the
+// day table under it — with "Show month" for the grid. Prev/next move a week
+// in week view and a month in month view; a week that crosses a month edge
+// shows the days of the month loaded and moves into the next month's read.
+/** PURE (Node-pinned) — the Sunday-to-Saturday week holding an ISO day. */
+function tcalWeekDates_(iso) {
+  var p = String(iso || '').split('-').map(Number);
+  if (p.length !== 3 || !p[0]) return [];
+  var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  var start = new Date(d.getTime() - d.getUTCDay() * 86400000);
+  var out = [];
+  for (var i = 0; i < 7; i++) out.push(new Date(start.getTime() + i * 86400000).toISOString().slice(0, 10));
+  return out;
+}
+function tcalWeekNav_(delta) {
+  var week = tcalWeekDates_(TEAMCAL.selDate);
+  if (!week.length) return;
+  var todayIso = isoDateTz(empTz());
+  var p = TEAMCAL.selDate.split('-').map(Number);
+  var next = new Date(Date.UTC(p[0], p[1] - 1, p[2]) + delta * 7 * 86400000).toISOString().slice(0, 10);
+  if (next > todayIso) next = todayIso;          // punches never exist in the future
+  if (delta > 0 && week.indexOf(todayIso) >= 0) return;
+  var month = next.substring(0, 7);
+  TEAMCAL.selDate = next;
+  if (month !== TEAMCAL.month) { TEAMCAL.month = month; tcalFetch_(month); } else tcalRender_();
+}
+function tcalSetView_(view) { TEAMCAL.view = view === 'month' ? 'month' : 'week'; tcalRender_(); }
+
 function tcalRender_() {
   var slot = document.getElementById('mgr-team-cal');
   var data = TEAMCAL.cache[TEAMCAL.month];
@@ -1729,10 +1876,20 @@ function tcalRender_() {
   var lastDay = new Date(year, month, 0).getDate();
   var firstDow = new Date(year, month - 1, 1).getDay();
 
-  var cal = '<div class="cal-grid">';
+  var weekView = TEAMCAL.view !== 'month';
+  var cal = '<div class="cal-grid' + (weekView ? ' tcal-week' : '') + '">';
   ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function (d) { cal += '<div class="cal-dow">' + d + '</div>'; });
-  for (var i = 0; i < firstDow; i++) cal += '<div class="cal-cell"></div>';
-  for (var d = 1; d <= lastDay; d++) {
+  // 26post R16: the week holding the selected day, or the month.
+  var dayList = [];
+  if (weekView) {
+    tcalWeekDates_(TEAMCAL.selDate).forEach(function (iso) { dayList.push(iso.substring(0, 7) === TEAMCAL.month ? parseInt(iso.slice(8), 10) : 0); });
+  } else {
+    for (var i = 0; i < firstDow; i++) dayList.push(0);
+    for (var dd = 1; dd <= lastDay; dd++) dayList.push(dd);
+  }
+  for (var li = 0; li < dayList.length; li++) {
+    var d = dayList[li];
+    if (!d) { cal += '<div class="cal-cell"></div>'; continue; }
     var dateIso = TEAMCAL.month + '-' + String(d).padStart(2, '0');
     var dow = new Date(year, month - 1, d).getDay();
     var day = data.days[dateIso];
@@ -1770,10 +1927,18 @@ function tcalRender_() {
 
   var monthLabel = MONTH_NAMES[month - 1] + ' ' + year;
   var atCur = TEAMCAL.month >= curMonth;
-  var head = '<div class="tcal-head">' +
-    '<button type="button" class="refresh-btn" onclick="tcalNav_(-1)" aria-label="Previous month">‹</button>' +
-    '<span class="tcal-month">' + esc(monthLabel) + '</span>' +
-    '<button type="button" class="refresh-btn" onclick="tcalNav_(1)" aria-label="Next month"' + (atCur ? ' disabled' : '') + '>›</button>' +
+  var wk = tcalWeekDates_(TEAMCAL.selDate);
+  var atCurWeek = wk.indexOf(todayIso) >= 0;
+  var wkLabel = wk.length ? 'Week of ' + MONTH_NAMES[parseInt(wk[0].slice(5, 7), 10) - 1].slice(0, 3) + ' ' + parseInt(wk[0].slice(8), 10) +
+    ' – ' + MONTH_NAMES[parseInt(wk[6].slice(5, 7), 10) - 1].slice(0, 3) + ' ' + parseInt(wk[6].slice(8), 10) : monthLabel;
+  var head = '<div class="tcal-head">' + (weekView
+    ? '<button type="button" class="refresh-btn" onclick="tcalWeekNav_(-1)" aria-label="Previous week">‹</button>' +
+      '<span class="tcal-month">' + esc(wkLabel) + '</span>' +
+      '<button type="button" class="refresh-btn" onclick="tcalWeekNav_(1)" aria-label="Next week"' + (atCurWeek ? ' disabled' : '') + '>›</button>'
+    : '<button type="button" class="refresh-btn" onclick="tcalNav_(-1)" aria-label="Previous month">‹</button>' +
+      '<span class="tcal-month">' + esc(monthLabel) + '</span>' +
+      '<button type="button" class="refresh-btn" onclick="tcalNav_(1)" aria-label="Next month"' + (atCur ? ' disabled' : '') + '>›</button>') +
+    '<button type="button" class="sp-more tcal-view" onclick="tcalSetView_(\'' + (weekView ? 'month' : 'week') + '\')">' + (weekView ? 'Show month' : 'Show week') + '</button>' +
     '</div>';
 
   var archNote = data.archiveNote
