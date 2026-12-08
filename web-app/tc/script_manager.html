@@ -166,6 +166,8 @@
      tab's card shows; every tab's count stays in view. */
   .mgr-needs-tabs { margin: 0 0 10px; }
   .mgr-needs-tabs .mgr-nc { margin-left: 6px; }
+  /* the selected tab is filled; its count takes the card's own colours there (a warn pill read 1.2:1 on it in dark) */
+  .mgr-needs-tabs .toolbar-tab[aria-selected="true"] .mgr-nc { background: var(--paper-card); color: var(--ink); }
   .mgr-needs-panel[hidden] { display: none; }
   /* Live Status as a list (26post R16): one line a rep — name, state and
      chips, leave, actions; the sparkline is the cards view's. Outranks the
@@ -187,6 +189,12 @@
   }
   /* The Team Punches week strip (26post R16): one calendar row. */
   .tcal-head .tcal-view { margin-left: auto; color: var(--accent-ink); }
+  /* 26post R17 — an unusual-punch flag: quiet amber outline, manager-only. */
+  .tcal-flags, .mgr-live-flags { display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 3px; }
+  .mgr-live-flags { display: inline-flex; margin: 0 0 0 6px; vertical-align: middle; }
+  .pflag { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; line-height: 1.5;
+    color: var(--warning-deep); border: 1px solid color-mix(in oklab, var(--warning-deep) 45%, transparent); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .cal-cell .cal-flag { position: absolute; left: 4px; bottom: 3px; color: var(--warning-deep); display: inline-flex; }
   .mgr-live-mode { padding: 4px 10px; font-size: 12px; }
   .mgr-adj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .mgr-adj-row .mgr-adj-text { flex: 1 1 180px; min-width: 0; }
@@ -1896,6 +1904,7 @@ function tcalRender_() {
     var punched = day ? day.reps.length : 0;
     var anyIncomplete = !!(day && day.reps.some(function (r) { return r.incomplete; }));
     var offN = day ? day.off.length : 0;
+    var flaggedN = day ? day.reps.filter(function (r) { return r.flags && r.flags.length; }).length : 0;   // 26post R17
     var hol = data.holidays[dateIso];
     var sel = dateIso === TEAMCAL.selDate;
 
@@ -1904,6 +1913,7 @@ function tcalRender_() {
     if (dateIso === todayIso) cls += ' today';
     if (punched) cls += anyIncomplete ? ' has-pending' : ' has-worked';
     if (sel) cls += ' tcal-sel';
+    if (flaggedN) cls += ' has-flags';
 
     var parts = [MONTH_NAMES[month - 1] + ' ' + d];
     if (dateIso === todayIso) parts.push('today');
@@ -1911,6 +1921,7 @@ function tcalRender_() {
     parts.push(punched + ' punched');
     if (anyIncomplete) parts.push('incomplete day(s)');
     if (offN) parts.push(offN + ' off');
+    if (flaggedN) parts.push(flaggedN + ' with flagged punches');
     var holidayMark = hol ? '<div class="cal-holiday">' + icon('star', 12) + '</div>' : '';
     var corner = punched ? '<div class="cal-hrs">' + punched + '</div>'
       : (offN ? '<div class="cal-tm">+' + offN + '</div>' : '');
@@ -1921,7 +1932,8 @@ function tcalRender_() {
     }
     cal += '<div class="' + cls + '" data-date="' + dateIso + '" role="button" tabindex="0"' +
       ' aria-pressed="' + (sel ? 'true' : 'false') + '" aria-label="' + esc(parts.join(', ')) + '">' +
-      holidayMark + '<span class="cal-dn">' + d + '</span>' + dot + corner + '</div>';
+      holidayMark + '<span class="cal-dn">' + d + '</span>' + dot + corner +
+      (flaggedN ? '<span class="cal-flag" aria-hidden="true" title="' + flaggedN + ' with flagged punches">' + icon('flag', 10) + '</span>' : '') + '</div>';
   }
   cal += '</div>';
 
@@ -1944,7 +1956,8 @@ function tcalRender_() {
   var archNote = data.archiveNote
     ? '<div class="tcal-note">The timesheet archive could not be read, so punches from this month may be missing — reload, or use an export for full history.</div>'
     : '';
-  var legend = '<div class="tcal-note">Cell badge = reps punched · +N = reps off · amber tint = incomplete day(s) present</div>';
+  var legend = '<div class="tcal-note">Cell badge = reps punched · +N = reps off · amber tint = incomplete day(s) present' +
+    (data.flagRules ? ' · flag = an unusual punch (manager only; the Philippines team\u2019s app punches)' : '') + '</div>';
 
   slot.innerHTML = '<div class="card"><h2 class="card-label with-count"><span>Team Punches</span>' +
     '<span class="count-pill">' + esc(String((data.days[TEAMCAL.selDate] || { reps: [] }).reps.length)) + '/' + esc(String(data.rosterCount)) + ' punched</span></h2>' +
@@ -1965,6 +1978,69 @@ function tcalRender_() {
     });
   });
   tcalActLoad_(TEAMCAL.selDate);   // AC1 — fills the App activity column in place
+  tcalLiveFlags_(data);            // 26post R17 — today's flags on the Live Status lines
+}
+
+// ── 26post R17 (operator 2026-12-08): unusual punches, flagged ───────────────
+// MANAGER-ONLY (getTeamCalendar is manager-gated; the rep's pay statement never
+// sees these) and the Philippines team's app punches only — the server marks
+// such a row `ph` and sends `flags` read against the rep's schedule by ONE rule
+// (punchFlags_) with the thresholds it ships (`flagRules`, g131). The activity
+// flags are read here, from the day's activity once it is in: app activity is
+// clicks and keys in this app only, so a call reads as idle — a flag is "worth
+// a look", never "wrong".
+/** PURE (Node-pinned) — minutes of the day from 'HH:mm' (or 'HH:mm:ss'); null when not a time. */
+function tcalMins_(t) {
+  var m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+}
+/** PURE (Node-pinned) — the activity flags for one rep-day. `act` is the rep's
+ *  entry in the day's activity read (first, last 'HH:mm'), or null when the read
+ *  holds nothing for them; `readOk` says the day's read came back at all (a
+ *  failed read is no evidence of no activity — INV-187). */
+function tcalActFlags_(row, act, readOk, rules) {
+  var out = [];
+  if (!row || !row.ph || !readOk || !row.clockIn) return out;
+  var gap = Number(rules && rules.activityGapMin) || 0;
+  var inM = tcalMins_(row.clockIn), outM = tcalMins_(row.clockOut);
+  var first = act ? tcalMins_(act.first) : null, last = act ? tcalMins_(act.last) : null;
+  if (first == null) { out.push({ kind: 'noActivity', text: 'No app activity while clocked in' }); return out; }
+  if (inM != null && first - inM > gap) out.push({ kind: 'actLate', text: 'App activity starts ' + (first - inM) + ' min after clock-in' });
+  else if (inM != null && inM - first > gap) out.push({ kind: 'actEarly', text: 'App activity ' + (inM - first) + ' min before clock-in' });
+  if (outM != null && last != null && outM > (inM || 0) && last - outM > gap) out.push({ kind: 'actAfterOut', text: 'App activity ' + (last - outM) + ' min after clock-out' });
+  return out;
+}
+/** A rep-day's flag chips: the server's, then the activity ones once the day's activity is read. */
+function tcalFlagsHtml_(r, dateIso) {
+  var cal = TEAMCAL.cache[TEAMCAL.month];
+  var rules = (cal && cal.flagRules) || null;
+  var act = TEAMACT.cache[dateIso];
+  var flags = (r.flags || []).concat(tcalActFlags_(r, act && act.reps ? act.reps[r.id] || null : null, !!(act && act.reps), rules));
+  return flags.map(function (f) {
+    return '<span class="pflag" data-flag="' + esc(f.kind) + '" title="' + esc(f.text + ' — a flag for a manager to look at; not shown to the rep') + '">' +
+      icon('flag', 10) + ' ' + esc(f.text) + '</span>';
+  }).join('');
+}
+/** Today's flags on each Live Status line (the calendar holding today is in). */
+function tcalLiveFlags_(data) {
+  var todayIso = isoDateTz(empTz());
+  if (!data || TEAMCAL.month !== todayIso.substring(0, 7)) return;
+  var reps = (data.days[todayIso] && data.days[todayIso].reps) || [];
+  document.querySelectorAll('.emp-card').forEach(function (card) {
+    var btn = card.querySelector('.de-open-btn[data-emp-id]');
+    var line = card.querySelector('.emp-status-line');
+    if (!btn || !line) return;
+    var old = line.querySelector('.mgr-live-flags');
+    if (old) old.parentNode.removeChild(old);
+    var r = reps.filter(function (x) { return x.id === btn.getAttribute('data-emp-id'); })[0];
+    if (!r || !r.flags || !r.flags.length) return;
+    var span = document.createElement('span');
+    span.className = 'mgr-live-flags';
+    span.innerHTML = r.flags.map(function (f) {
+      return '<span class="pflag" data-flag="' + esc(f.kind) + '" title="' + esc(f.text) + '">' + icon('flag', 10) + ' ' + esc(f.text) + '</span>';
+    }).join('');
+    line.appendChild(span);
+  });
 }
 
 function tcalDayTableHtml_(data) {
@@ -2003,7 +2079,9 @@ function tcalDayTableHtml_(data) {
 
   var table = mtRenderTable_({
     columns: [
-      { key: 'name', label: 'Rep', name: true, cell: function (r) { return esc(r.name); } },
+      { key: 'name', label: 'Rep', name: true, cell: function (r) {
+          return esc(r.name) + (r.ph ? '<span class="tcal-flags" data-tcal-flags="' + esc(r.id) + '">' + tcalFlagsHtml_(r, dateIso) + '</span>' : '');
+        } },
       { key: 'in', label: 'Clock In', cell: function (r) { return r.noPunches ? '<span style="color:var(--muted)">no punches</span>' : tCell(r.clockIn, r.adjClockIn, r.infClockIn); } },
       { key: 'lo', label: 'Lunch Out', cell: function (r) { return r.noPunches ? '' : tCell(r.lunchOut, r.adjLunchOut); } },
       { key: 'li', label: 'Lunch In', cell: function (r) { return r.noPunches ? '' : tCell(r.lunchIn, r.adjLunchIn); } },
@@ -2152,6 +2230,14 @@ function tcalActFill_(dateIso) {
   if (!slot) return;
   slot.querySelectorAll('[data-tcal-act]').forEach(function (cell) {
     cell.innerHTML = tcalActCellHtml_(cell.getAttribute('data-tcal-act'), dateIso);
+  });
+  // 26post R17: the activity flags join the day's flags once the read is in.
+  var cal = TEAMCAL.cache[TEAMCAL.month];
+  var dayReps = (cal && cal.days[dateIso] && cal.days[dateIso].reps) || [];
+  slot.querySelectorAll('[data-tcal-flags]').forEach(function (cell) {
+    var id = cell.getAttribute('data-tcal-flags');
+    var r = dayReps.filter(function (x) { return x.id === id; })[0];
+    if (r) cell.innerHTML = tcalFlagsHtml_(r, dateIso);
   });
   var note = document.getElementById('tcal-act-note');
   if (note) note.innerHTML = tcalActNoteHtml_(dateIso);

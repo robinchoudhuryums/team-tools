@@ -18072,3 +18072,36 @@ test('26post R16 DOM: Manage Time — the three queues are counted tabs over one
   h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week';");
 });
 
+test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their name, marks a flagged day on the calendar, adds the activity flags when the day\'s activity lands, and today\'s flags reach the Live Status line', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week'; TEAMCAL.month = null; TEAMCAL.cache = {}; TEAMACT.cache = {}; TEAMACT.failed = {};");
+  const today = h.read('isoDateTz')(h.read('empTz')());
+  h.run.respond('getManagerDashboard', () => ({ liveStatus: [
+      { id: 'E1', name: 'Sam Ortiz', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:46', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] },
+      { id: 'E2', name: 'Avery Blake', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:02', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] }],
+    pending: [], missedPunches: [], recentPunches: [], recentAudits: [], ptoEnabled: true, mgrTzAbbr: 'CST', adjustWindowDays: 30, missedLookbackDays: 7, mgrDeleteWindowDays: 7 }));
+  h.window.enterTool('manage', 'manage');
+  h.flushTimers();
+  await tick(); await tick();
+  const row = (id, extra) => Object.assign({ id, name: id === 'E1' ? 'Sam Ortiz' : 'Avery Blake', clockIn: '08:46', clockOut: null, breaks: [], hours: null, inProgress: true, punchCount: 1 }, extra || {});
+  const days = {}; days[today] = { reps: [row('E1', { ph: true, flags: [{ kind: 'lateIn', text: 'In 16 min late (scheduled 8:30 AM)' }] }), row('E2', { clockIn: '08:02' })], off: [] };
+  h.run.flushSuccess({ month: today.slice(0, 7), days, holidays: {}, rosterCount: 2, adjustWindowDays: 30, archiveNote: false,
+    flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } }, 'getTeamCalendar');
+  const doc = h.window.document;
+  const flagsOf = (id) => doc.querySelector('#mgr-team-cal [data-tcal-flags="' + id + '"]');
+  assert.ok(flagsOf('E1') && /In 16 min late/.test(flagsOf('E1').textContent), 'the Philippines rep\'s flag sits under their name');
+  assert.strictEqual(flagsOf('E2'), null, 'a rep off the Philippines team has no flag slot at all');
+  const cell = doc.querySelector('#mgr-team-cal .cal-cell[data-date="' + today + '"]');
+  assert.ok(cell.classList.contains('has-flags') && cell.querySelector('.cal-flag') && /1 with flagged punches/.test(cell.getAttribute('aria-label')), 'the day is marked, and says so to a screen reader');
+  // The activity read lands: Sam's activity started 40 min after his clock-in.
+  const reps = {}; reps.E1 = { hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3], first: '09:26', last: '09:50', clicks: 3, keys: 1, hasCounts: true, activeMin: 20 };
+  h.run.flushSuccess({ reps }, 'managerGetTeamActivity');
+  assert.ok(/App activity starts 40 min after clock-in/.test(flagsOf('E1').textContent), 'the activity flag joins once the read is in');
+  // Live Status: today's flags on Sam's line only.
+  const line = (id) => doc.querySelector('.emp-card .de-open-btn[data-emp-id="' + id + '"]').closest('.emp-card').querySelector('.emp-status-line');
+  assert.ok(/In 16 min late/.test(line('E1').textContent) && !line('E2').querySelector('.pflag'), 'today\'s flags on the Live Status line');
+  h.read("TEAMCAL.cache = {}; TEAMACT.cache = {}; TEAMCAL.month = null;");
+});
+

@@ -5425,6 +5425,19 @@
     "spanishSendResolveReply_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post R17: PUNCH_FLAG_RULES and punchFlags_ — the unusual-punch flags",
+   "added": [
+    "PUNCH_FLAG_RULES",
+    "punchFlags_"
+   ],
+   "removed": [],
+   "changed": [
+    "getTeamCalendar"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7963,6 +7976,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "ec5bc3164b067abc"
+  },
+  "PUNCH_FLAG_RULES": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "522d8a6732014764"
   },
   "PUNCH_LABELS_": {
    "file": "00_config.js",
@@ -12512,7 +12530,7 @@
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "0dfcd18c45f20024"
+   "sha": "452ae7211ac6ee75"
   },
   "getTeamMetrics": {
    "file": "40_metrics.js",
@@ -14773,6 +14791,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "767e78c9c1cd9d37"
+  },
+  "punchFlags_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "5258f734141c8ae6"
   },
   "punctDayState_": {
    "file": "20_timeclock.js",

@@ -18934,6 +18934,11 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   vm.runInContext(extractRawFunction('Code.js', 'calcHours_'), tcCtx);
   vm.runInContext(extractRawFunction('Code.js', 'normalizeType_'), tcCtx);
   vm.runInContext(extractRawFunction('Code.js', 'empRosterEmail_'), tcCtx);
+  // 26post R17: the flags — the real rule and thresholds, the Philippines predicate; the schedule stubbed (8:00, 8.5 h, a 45-minute lunch).
+  vm.runInContext(extractRawFunction('Code.js', 'empIsPhTeam_'), tcCtx);
+  vm.runInContext(extractRawFunction('Code.js', 'punchFlags_'), tcCtx);
+  vm.runInContext(/const PUNCH_FLAG_RULES = \{[\s\S]*?\};/.exec(codeSrc)[0], tcCtx);
+  tcCtx.empShiftSchedule_ = () => ({ startMin: 480, lengthMin: 510, breaks: [{ label: 'Lunch', startMin: 720, lenMin: 45 }] });
   const EMPn = vm.runInContext('EMP', tcCtx), ADPn = vm.runInContext('ADP', tcCtx), TOn = vm.runInContext('TO', tcCtx);
   const rosterRow = (email, id, name) => {
     const r = new Array(18).fill('');
@@ -18971,7 +18976,7 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   Object.assign(tcCtx, {
     getEmployeeInfo_: () => ({ isManager: true }),
     getEmployeeRosterRows_: () => [[],
-      rosterRow('a@x.com', 'A1', 'Alice'), rosterRow('b@x.com', 'B2', 'Bob'),
+      Object.assign(rosterRow('a@x.com', 'A1', 'Alice'), { [EMPn.PAY_CYCLE]: 'biweekly' }), rosterRow('b@x.com', 'B2', 'Bob'),
       rosterRow('   ', 'C3', 'Carl')],
     safeTimezone_: (tz) => tz || 'America/Chicago',
     fmtDateTz_: () => '2026-08-28',
@@ -19008,6 +19013,10 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   assert.strictEqual(a.name, 'Alice');
   assert.strictEqual(a.clockIn, '08:45:00', 'LAST punch per type wins — the Day Edit/findExistingPunch_ agreement');
   assert.strictEqual(a.adjClockOut, true, 'ADJ- prefix flags the slot');
+  // 26post R17: Alice (biweekly — the Philippines team) is read against her schedule; Bob is not.
+  assert.strictEqual(a.ph, true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a.flags)).map((f) => f.kind), ['lateIn', 'lateOut'], 'her 8:45 clock-in against an 8:00 start, and her 5:00 clock-out against its 4:30 end');
+  assert.ok(res.flagRules && res.flagRules.earlyLateMin === 15, 'the thresholds ride the payload');
   assert.strictEqual(a.hours, 7.75, 'calcHours_ over the picked slots (8:45–17:00 minus the 30m lunch)');
   assert.strictEqual(a.punchCount, 5, 'collapsed extras are countable (+N in the client)');
   const a12 = res.days['2026-08-12'].reps[0];
@@ -55596,6 +55605,49 @@ test('26post R16: Manage Time — the Needs-you tab opens on the first queue wit
   assert.strictEqual((loader.match(/mgrNeedsCount_\('adjust', /g) || []).length, 4, 'empty, some, an error answer and a failure all set the tab');
   assert.ok(/:root \.card \.emp-grid\.is-list \{ grid-template-columns: minmax\(0, 1fr\);/.test(src), 'the list outranks the pop-out\'s two-column grid (g50)');
   assert.ok(/selector: '\.mgr-needs'/.test(fs.readFileSync(path.join(__dirname, '../../web-app/script_tour.html'), 'utf8')), 'the tour step points at the area');
+});
+
+test('26post R17: unusual punches — one server rule reads a Philippines rep-day against the rep\'s schedule with the shipped thresholds (15 / 5 / 60 / 8.5 h / 30), the page reads the activity flags only from a read that came back, and nothing reaches a rep (driven)', () => {
+  const ctx = vm.createContext({});
+  ['timeToMins_', 'punchFlags_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  const src = serverSource();
+  const rulesM = /const PUNCH_FLAG_RULES = (\{[\s\S]*?\});/.exec(src);
+  assert.ok(rulesM, 'the thresholds are one server constant');
+  const R = vm.runInNewContext('(' + rulesM[1].replace(/\/\/[^\n]*/g, '') + ')');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(R)), { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 }, 'the operator\'s numbers (2026-12-08)');
+  // An 8:30–17:00 Philippines shift with a 45-minute lunch at 12:00 and a 20-minute merienda.
+  const sched = { startMin: 510, lengthMin: 510, breaks: [{ label: 'Merienda', startMin: 930, lenMin: 20 }, { label: 'Lunch', startMin: 720, lenMin: 45 }] };
+  const F = (day) => JSON.parse(JSON.stringify(ctx.punchFlags_(day, sched, R))).map((f) => f.kind + ': ' + f.text);
+  assert.deepStrictEqual(F({ clockIn: '08:35', clockOut: '17:05', breaks: [{ out: '12:00', in: '12:45' }], hours: 7.75 }), [], 'an ordinary day carries nothing');
+  assert.deepStrictEqual(F({ clockIn: '08:46', clockOut: '17:00', breaks: [{ out: '12:00', in: '12:45' }], hours: 7.48 }), ['lateIn: In 16 min late (scheduled 8:30 AM)'], 'past 15 minutes late');
+  assert.deepStrictEqual(F({ clockIn: '08:15', clockOut: '17:00', breaks: [{ out: '12:00', in: '12:45' }], hours: 8 }), [], 'exactly 15 early is inside the margin');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '16:40', breaks: [{ out: '12:00', in: '12:45' }], hours: 7.42 }), ['earlyOut: Out 20 min early (scheduled 5:00 PM)']);
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '17:00', breaks: [{ out: '12:00', in: '12:51' }], hours: 7.65 }), ['longLunch: Lunch 51 min (scheduled 45)'], 'the named lunch, past its length + 5');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '17:00', breaks: [], hours: 8.5 }), ['noLunch: No lunch punched — 8.5 h'], 'THE CASE: 8.5 h with no break pair — the day R18 offers a lunch for');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '17:00', breaks: [], hours: 8.4 }).filter((x) => /noLunch/.test(x)), [], 'under 8.5 h is not');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '20:00', breaks: [{ out: '12:00', in: '12:45' }], hours: 10.75 }), ['lateOut: Out 180 min late (scheduled 5:00 PM)', 'longDay: 180 min over the scheduled 7.8 h'],
+    'expected is the shift less its LUNCH (510 − 45 = 465 min)');
+  assert.deepStrictEqual(F({ clockIn: '08:46', breaks: [], hours: null, inProgress: true }), ['lateIn: In 16 min late (scheduled 8:30 AM)'], 'an in-progress day: its clock-in only');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.punchFlags_(null, sched, R))), []);
+  // Wiring: Philippines only, off/weekend/holiday days skipped, the rules shipped, manager-gated.
+  const cal = extractRawFunction('Code.js', 'getTeamCalendar');
+  assert.ok(/if \(empIsPhTeam_\(rosterRows\[i\]\)\)/.test(cal) && /if \(!rep \|\| !rep\.sched\) return;/.test(cal), 'only a Philippines rep has a schedule to read against');
+  assert.ok(/if \(dow === 0 \|\| dow === 6 \|\| holidays\[dateIso\]\) return;/.test(cal) && /if \(offIds\[r\.id\]\) return;/.test(cal), 'a weekend, a holiday or a day with approved time off is not read');
+  assert.ok(/flagRules: PUNCH_FLAG_RULES/.test(cal) && /'Manager access required\.'/.test(cal), 'the thresholds ride the manager-only payload');
+  ['getMyPayStatement', 'buildTimesheetForEmployee_', 'getTeammateStatus'].forEach((f) =>
+    assert.ok(!/punchFlags_|PUNCH_FLAG_RULES/.test(extractRawFunction('Code.js', f)), f + ' carries no flag — they are a manager\'s'));
+  // The page's activity flags.
+  const C = 'tc/script_manager.html';
+  const c = vm.createContext({});
+  ['tcalMins_', 'tcalActFlags_'].forEach((f) => vm.runInContext(extractFunction(C, f), c));
+  const A = (row, act, ok) => JSON.parse(JSON.stringify(c.tcalActFlags_(row, act, ok, R))).map((f) => f.kind);
+  const row = { ph: true, clockIn: '08:30', clockOut: '17:00' };
+  assert.deepStrictEqual(A(row, { first: '08:40', last: '16:55' }, true), []);
+  assert.deepStrictEqual(A(row, { first: '09:05', last: '17:45' }, true), ['actLate', 'actAfterOut']);
+  assert.deepStrictEqual(A(row, { first: '07:50', last: '17:00' }, true), ['actEarly']);
+  assert.deepStrictEqual(A(row, null, true), ['noActivity'], 'clocked in, and a read that came back holds nothing for them');
+  assert.deepStrictEqual(A(row, null, false), [], 'THE CASE: a failed activity read is no evidence of no activity (INV-187)');
+  assert.deepStrictEqual(A({ clockIn: '08:30' }, null, true), [], 'not a Philippines row — no flags');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

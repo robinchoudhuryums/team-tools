@@ -2239,12 +2239,19 @@ function runRecAgo(msAgo, notes) {
         // rather than painting the whole month.
         var r = JSON.parse(JSON.stringify(reps));
         if (d % 7 !== 0) { r[2].clockOut = '17:04:00'; r[2].hours = 8.55; r[2].incomplete = false; r[2].punchCount = 2; }
+        // 26post R17: Sam Ortiz is on the Philippines team (ph); a day with no
+        // lunch punched past 8.5 h carries the server's flag, and every third
+        // day a late clock-in too.
+        r[2].ph = true;
+        if (d % 7 !== 0) r[2].flags = [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }];
+        if (d % 3 === 0) r[2].flags = (r[2].flags || []).concat([{ kind: 'lateIn', text: 'In 31 min late (scheduled 8:00 AM)' }]);
         days[month + '-' + ('0' + d).slice(-2)] = {
           reps: r,
           off: (d % 5 === 0) ? [{ name: 'Leo Kim', type: 'Full Day', status: (d % 10 === 0) ? 'pending' : 'approved' }] : [],
         };
       }
-      return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false };
+      return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false,
+        flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } };
     },
     getTimesheetDoctor: { duplicates: [], inverted: [], unpaired: [], totalUnpaired: 0, windowDays: 92 },
     getReferenceTree: { isManager: true, isAdmin: true, items: [

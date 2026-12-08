@@ -1021,6 +1021,17 @@ const PRESENCE_TTL_SEC = 1800;   // ~30 min — the window the chip's tooltip na
 const PRESENCE_LAST_PREFIX = 'presence_last_v1:';
 const PRESENCE_LAST_TTL_SEC = 21600;
 const IDLE_ALERT_MIN = 30;
+// 26post R17 (operator 2026-12-08) — the unusual-punch flags on Team Punches:
+// MANAGER-ONLY (never on a rep's pay statement), for the Philippines team's app
+// punches only (empIsPhTeam_). Shipped to the page as `flagRules`, so no client
+// carries a copy of a threshold (g131). Minutes, except the hours one.
+const PUNCH_FLAG_RULES = {
+  earlyLateMin: 15,       // a clock-in or clock-out this far before or after the scheduled start / end
+  longLunchGraceMin: 5,   // a lunch longer than the scheduled lunch by more than this
+  dayDiffMin: 60,         // a day this much shorter or longer than the scheduled shift less its lunch
+  noLunchHours: 8.5,      // a day this long with no break pair punched (26post R18 offers one)
+  activityGapMin: 30,     // app activity starting, or going on, this long away from the clock-in / out
+};
 // 25post round 12 E2 (operator 2026-10-28) — the app-activity RECORD. Each
 // presence ping (a real gesture, at most one per window per
 // PRESENCE_MIN_GAP_MS on the client) also appends [time, empId, ms] to this

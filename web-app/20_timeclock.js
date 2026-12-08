@@ -2789,6 +2789,11 @@ function getTeamCalendar(monthIso) {
       const tz = safeTimezone_(String(rosterRows[i][EMP.TIMEZONE] || '').trim());
       if (todayByTz[tz] === undefined) todayByTz[tz] = fmtDateTz_(new Date(), tz);
       reps[id] = { name: String(rosterRows[i][EMP.NAME] || '').trim(), todayStr: todayByTz[tz] };
+      // 26post R17: the Philippines team's app punches carry flags, read
+      // against the rep's own schedule (the ONE resolver — g59).
+      if (empIsPhTeam_(rosterRows[i])) {
+        reps[id].sched = empShiftSchedule_({ id: id, scheduleRaw: String(rosterRows[i][EMP.SCHEDULE] || '').trim() }, tz);
+      }
     }
 
     // ONE Timesheet read; rows are APPEND order, so per-(rep,date) the last
@@ -2881,8 +2886,27 @@ function getTeamCalendar(monthIso) {
       if (h.date.substring(0, 7) === monthIso) holidays[h.date] = h.name;
     });
 
+    // 26post R17: flags, once the time off and the holidays are known — a day
+    // with time off (a half day has no fixed start — g154), a weekend or a
+    // company holiday has no schedule to read a punch against.
+    Object.keys(days).forEach((dateIso) => {
+      const dow = new Date(dateIso + 'T12:00:00Z').getUTCDay();
+      if (dow === 0 || dow === 6 || holidays[dateIso]) return;
+      const offIds = {};
+      days[dateIso].off.forEach((o) => { if (o.status === 'approved') offIds[o.empId] = true; });
+      days[dateIso].reps.forEach((r) => {
+        const rep = reps[r.id];
+        if (!rep || !rep.sched) return;
+        r.ph = true;
+        if (offIds[r.id]) return;
+        const flags = punchFlags_(r, rep.sched, PUNCH_FLAG_RULES);
+        if (flags.length) r.flags = flags;
+      });
+    });
+
     return {
       month: monthIso, days, holidays,
+      flagRules: PUNCH_FLAG_RULES,   // 26post R17: the thresholds the flags were read against
       rosterCount: Object.keys(reps).length,
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS,
       // TC2-9: the archive is read now — the note means it was needed and
@@ -10025,6 +10049,57 @@ function breakStrays_(lunchOut, lunchIn, clockInMins) {
   if (open !== null) take(outs, open);
   return { outs: outs.map((x) => x.raw), ins: ins.map((x) => x.raw) };
 }
+/** 26post R17 (operator 2026-12-08) — PURE (Node-pinned). The unusual-punch
+ *  flags for one rep-day against the rep's schedule (`empShiftSchedule_`:
+ *  startMin, lengthMin, breaks [{startMin, lenMin, label}]) and the rules
+ *  (`PUNCH_FLAG_RULES`). `day` is a Team Punches row: clockIn, clockOut,
+ *  breaks [{out, in}], hours, inProgress. [{kind, text}], in the order a
+ *  manager reads a day. An in-progress day has only its clock-in read; a
+ *  clock-out before the clock-in (overnight) is not read against the end. */
+function punchFlags_(day, sched, rules) {
+  const out = [];
+  if (!day || !sched) return out;
+  const R = rules || {};
+  const m = (t) => timeToMins_(t);
+  const fmt = (mins) => { const h = Math.floor(mins / 60), mm = mins % 60; return (h % 12 || 12) + ':' + (mm < 10 ? '0' : '') + mm + (h < 12 ? ' AM' : ' PM'); };
+  const start = Number(sched.startMin), end = start + Number(sched.lengthMin || 0);
+  const inM = m(day.clockIn), outM = day.clockOut ? m(day.clockOut) : null;
+  const gap = Number(R.earlyLateMin) || 0;
+  if (inM != null && isFinite(start)) {
+    const d = inM - start;
+    if (d > gap) out.push({ kind: 'lateIn', text: 'In ' + d + ' min late (scheduled ' + fmt(start) + ')' });
+    else if (-d > gap) out.push({ kind: 'earlyIn', text: 'In ' + (-d) + ' min early (scheduled ' + fmt(start) + ')' });
+  }
+  if (outM != null && inM != null && outM > inM && isFinite(end)) {
+    const d = outM - end;
+    if (d > gap) out.push({ kind: 'lateOut', text: 'Out ' + d + ' min late (scheduled ' + fmt(end % 1440) + ')' });
+    else if (-d > gap) out.push({ kind: 'earlyOut', text: 'Out ' + (-d) + ' min early (scheduled ' + fmt(end % 1440) + ')' });
+  }
+  // The scheduled lunch: the break named Lunch, else the longest (the Punctuality rule).
+  let lunch = null;
+  (sched.breaks || []).forEach((b) => { if (!lunch && /lunch/i.test(String(b && b.label))) lunch = b; });
+  if (!lunch) (sched.breaks || []).forEach((b) => { if (b && (!lunch || Number(b.lenMin) > Number(lunch.lenMin))) lunch = b; });
+  const pairs = (day.breaks || []).map((b) => { const o = m(b && b.out), i = m(b && b.in); return o != null && i != null && i > o ? i - o : null; })
+    .filter((x) => x != null);
+  const longest = pairs.length ? Math.max.apply(null, pairs) : null;
+  if (lunch && longest != null && longest > Number(lunch.lenMin) + (Number(R.longLunchGraceMin) || 0)) {
+    out.push({ kind: 'longLunch', text: 'Lunch ' + longest + ' min (scheduled ' + Number(lunch.lenMin) + ')' });
+  }
+  if (!day.inProgress && day.hours != null) {
+    if (!pairs.length && Number(day.hours) >= Number(R.noLunchHours)) {
+      out.push({ kind: 'noLunch', text: 'No lunch punched — ' + Number(day.hours).toFixed(1) + ' h' });
+    }
+    // Expected: the shift less its LUNCH — the short breaks are paid time (a rep who
+    // punches one out and back is deducted for it, which the day's line then shows).
+    const expected = Number(sched.lengthMin || 0) - (lunch ? Number(lunch.lenMin) || 0 : 0);
+    const worked = Math.round(Number(day.hours) * 60);
+    const diff = worked - expected, lim = Number(R.dayDiffMin) || 0;
+    if (expected > 0 && diff > lim) out.push({ kind: 'longDay', text: Math.round(diff) + ' min over the scheduled ' + (expected / 60).toFixed(1) + ' h' });
+    else if (expected > 0 && -diff > lim) out.push({ kind: 'shortDay', text: Math.round(-diff) + ' min under the scheduled ' + (expected / 60).toFixed(1) + ' h' });
+  }
+  return out;
+}
+
 function calcHours_(clockIn, clockOut, lunchOut, lunchIn) {
   let inMins = timeToMins_(clockIn), outMins = timeToMins_(clockOut);
   // A3 (cycle 13): an unparseable clock pair yields NULL, not NaN. Callers all
