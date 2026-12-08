@@ -5563,6 +5563,31 @@
     "searchInsurancePayors"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post: the LocationAcceptance Accepts cell read by token and deciding a listed city",
+   "added": [
+    "LOC_ACCEPTS_NO_",
+    "LOC_ACCEPTS_YES_",
+    "locCityAccepts_"
+   ],
+   "removed": [],
+   "changed": [
+    "checkOopEligibility",
+    "oopEligibilityCheck_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post: POV reads as acceptance in the Accepts cell",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "LOC_ACCEPTS_YES_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7866,6 +7891,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "ed4ce4245c088257"
+  },
+  "LOC_ACCEPTS_NO_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "fae45cb8688148b6"
+  },
+  "LOC_ACCEPTS_YES_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "9bec5674df49d412"
   },
   "LOC_MAX_ROWS": {
    "file": "00_config.js",
@@ -10175,7 +10210,7 @@
   "checkOopEligibility": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "ffed830a02bcfb61"
+   "sha": "916b20cf17b3197a"
   },
   "checkOpenPunches": {
    "file": "20_timeclock.js",
@@ -14132,6 +14167,11 @@
    "kind": "function",
    "sha": "f811129fdf72bc77"
   },
+  "locCityAccepts_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "39c28e3a157ee363"
+  },
   "locCityMatches_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -14625,7 +14665,7 @@
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "d1b24a459f9ff665"
+   "sha": "6f9bfcc11046fbe5"
   },
   "oopEligibilityForPayment_": {
    "file": "70_kb.js",

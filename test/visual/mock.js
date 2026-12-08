@@ -2413,7 +2413,7 @@ function runRecAgo(msAgo, notes) {
       total: 4, cap: 12, warehouses: [{ name: 'Dallas', miles: 12.4, driveMiles: 15.8, address: '1329 W Walnut Hill Ln, Irving, TX 75038' }, { name: 'Houston', miles: 225.0, driveMiles: null }, { name: 'San Antonio', miles: 254.1, driveMiles: null }, { name: 'Honolulu', miles: 3770.2, driveMiles: null }],
       // Round 12 E2 (b): the drives this answer used (checkOopEligibility's `drive`).
       drive: { miles: { Dallas: 15.8 }, fastest: { Dallas: 17.2 }, poly: { Dallas: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' }, noRoute: [], unavailable: [], reason: '', looked: 1 },
-      deliveryCities: [{ name: 'Irving', state: 'TX', accepts: 'POV, scooter' }],
+      deliveryCities: [{ name: 'Irving', state: 'TX', accepts: 'POV, scooter', served: 'yes' }],   // 26post: what its Accepts cell says
       // 25post B1: a rep sees the COUNT of unusable delivery-table rows on one line.
       locationWarnings: ['a warehouse row with no name'], isAdmin: false, cityFrom: '',
       items: [

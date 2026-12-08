@@ -15063,6 +15063,8 @@ vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityForPayment_'), _vmC
 vm.runInContext('var OOP_ELIG_NEAR_BAND = ' +
   (serverSource().match(/const OOP_ELIG_NEAR_BAND = ([\d.]+);/) || [, '0.8'])[1] + ';', _vmCtx);
 vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityCheck_'), _vmCtx, { filename: 'oopEligibilityCheck_' });
+// 26post (operator 2026-12-08): the verdict reads a listed city's Accepts cell.
+vm.runInContext(serverSource().match(/var LOC_ACCEPTS_NO_ = [^\n]*\n/)[0] + serverSource().match(/var LOC_ACCEPTS_YES_ = [\s\S]*?\};\n/)[0] + extractRawFunction('Code.js', 'locCityAccepts_'), _vmCtx, { filename: 'locCityAccepts_' });
 
 test('ELIG: oopEligibilityParse_ reads the operator REAL values, tests RADIUS first, and calls everything else UNKNOWN rather than guessing', () => {
   const WH = ['Dallas', 'San Antonio'];
@@ -56100,6 +56102,27 @@ test('FO-26-2 + FO-26-11: the BCBS table leaves out the rows above its first sta
   assert.deepStrictEqual(r.matches.map((m) => m.name || m.insurance || m.payor), ['texas medicaid star', 'texas medicaid chip', 'medicaid'],
     'the bare "medicaid" row scores highest on the name, and is drawn last: it has no answer');
   assert.strictEqual(r.matches[2].blank.length, r.matches[2].codeCount, 'its card still says every code is blank');
+});
+
+test('26post (operator 2026-12-08): a listed delivery city\'s Accepts cell decides for the items limited to listed cities — read by token: blank or words of acceptance serve, any word of refusal is "not served", anything else "cannot tell" with the text; the city line says it, never under a green check (driven)', () => {
+  const A = (raw) => vm.runInContext('locCityAccepts_(' + JSON.stringify(raw) + ')', _vmCtx);
+  [['', 'yes'], [null, 'yes'], ['Yes', 'yes'], ['X', 'yes'], ['Scooters only', 'yes'], ['scooters', 'yes'], ['All items', 'yes'], ['yes - scooters', 'yes'], ['POV, scooter', 'yes'],
+   ['No', 'no'], ['no', 'no'], ['N', 'no'], ['Not accepted', 'no'], ['No scooters', 'no'], ['None', 'no'], ["Scooters don't deliver", 'no'], ['Scooters NOT accepted', 'no'],
+   ['PWC only', 'unknown'], ['Tuesdays', 'unknown'], ['Nope', 'unknown'], ['Noted', 'unknown']]
+    .forEach(([raw, want]) => assert.strictEqual(A(raw), want, JSON.stringify(raw)));
+  const V = (matches) => JSON.parse(vm.runInContext('JSON.stringify(oopEligibilityCheck_({ kind: "cities" }, ' +
+    JSON.stringify({ hasCityRows: true, city: 'Dallas', cityMatches: matches }) + '))', _vmCtx));
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: '' }]).verdict, 'yes', 'a listed city with nothing in Accepts serves, as before');
+  const no = V([{ name: 'Dallas', state: 'TX', accepts: 'No' }]);
+  assert.deepStrictEqual([no.verdict, /listed, but its Accepts cell says "No" — not served there/.test(no.why)], ['no', true], 'THE CASE: "No" is answered as written');
+  const unk = V([{ name: 'Dallas', state: 'TX', accepts: 'PWC only' }]);
+  assert.deepStrictEqual([unk.verdict, /\("PWC only"\) does not say yes or no/.test(unk.why)], ['unknown', true], 'an Accepts it cannot read is "cannot tell", with the text');
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'No' }, { name: 'Dallas', state: 'TX', accepts: 'Scooters only' }]).verdict, 'yes', 'two rows: any that serves answers yes');
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'No' }, { name: 'Dallas', state: 'TX', accepts: 'Tuesdays' }]).verdict, 'unknown', 'a no beside an unreadable one: cannot tell');
+  // The answer ships what each listed city's cell says, and the line draws it.
+  assert.ok(/deliveryCities: cityHits\.map\(function \(c\) \{ return Object\.assign\(\{\}, c, \{ served: locCityAccepts_\(c\.accepts\) \}\); \}\)/.test(serverSource()), 'one reader for the verdict and the line');
+  const kb = fs.readFileSync(path.join(__dirname, '../../web-app/kb/script_kb.html'), 'utf8');
+  assert.ok(/icon\(anyNot \? 'warning' : 'checkCircle', 12\)/.test(kb) && /listed, but its Accepts cell says "' \+ esc\(acc\) \+ '": not served/.test(kb), 'a not-served city is said, under a warning');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

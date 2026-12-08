@@ -2374,10 +2374,16 @@ function oopEligHeaderHtml_(addr, res) {
   // therefore eligible" for an item that never asked about cities.
   var dc = res.deliveryCities || [];
   if (dc.length) {
-    html += '<div class="kb-elig-city">' + icon('checkCircle', 12) + ' ' +
+    // 26post (operator 2026-12-08): a city whose Accepts cell says "No" is
+    // listed and NOT served — said so, under a warning, never a green check.
+    var anyNot = dc.some(function (c) { return c.served === 'no' || c.served === 'unknown'; });
+    html += '<div class="kb-elig-city">' + icon(anyNot ? 'warning' : 'checkCircle', 12) + ' ' +
       dc.map(function (c) {
+        var acc = String(c.accepts || '');
         return esc(c.name) + (c.state ? ', ' + esc(c.state) : '') +
-          (c.accepts ? ' — delivers ' + esc(c.accepts) : ' — listed delivery city');
+          (c.served === 'no' ? ' — listed, but its Accepts cell says "' + esc(acc) + '": not served'
+            : c.served === 'unknown' ? ' — listed; its Accepts cell ("' + esc(acc) + '") does not say yes or no'
+            : (acc && !/^\s*(yes|y|x)\s*$/i.test(acc) ? ' — delivers ' + esc(acc) : ' — listed delivery city'));
       }).join(' · ') +
       '<span class="kb-elig-city-note">Applies only to items whose Area Eligibility names the city list — each verdict below says so.</span>' +
     '</div>';

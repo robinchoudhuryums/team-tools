@@ -2487,6 +2487,23 @@ function getLocationAcceptance_() {
   return out;
 }
 
+/** PURE (Node-pinned) — 26post (operator 2026-12-08, the decision deferred
+ *  since cycle 22): what a LocationAcceptance city row's Accepts cell says, read
+ *  by TOKEN (g156). The operator: the column is about scooters — the items whose
+ *  Area Eligibility names the city list — and "Scooters only" or "No" must be
+ *  answered as written. 'yes' (blank, or only words of acceptance — "Yes",
+ *  "X", "Scooters only", "All"), 'no' (any word of refusal — "No", "Not
+ *  accepted", "No scooters", "None"), or 'unknown' (anything else — "PWC
+ *  only", "Tuesdays") — never guessed, and said with the text. */
+var LOC_ACCEPTS_NO_ = { no: 1, not: 1, none: 1, n: 1, never: 1, cannot: 1, cant: 1, dont: 1, doesnt: 1, excluded: 1, unavailable: 1, refused: 1, declined: 1 };
+var LOC_ACCEPTS_YES_ = { yes: 1, y: 1, x: 1, ok: 1, okay: 1, accepted: 1, accept: 1, accepts: 1, all: 1, only: 1, scooter: 1, scooters: 1, pov: 1, povs: 1,   // POV: a power-operated vehicle, the HCPCS name for a scooter
+  deliver: 1, delivers: 1, delivery: 1, delivered: 1, available: 1, and: 1, items: 1, item: 1, mobility: 1 };
+function locCityAccepts_(raw) {
+  const toks = String(raw == null ? '' : raw).toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z]+/).filter(Boolean);
+  if (!toks.length) return 'yes';
+  if (toks.some(function (t) { return LOC_ACCEPTS_NO_[t]; })) return 'no';
+  return toks.every(function (t) { return LOC_ACCEPTS_YES_[t]; }) ? 'yes' : 'unknown';
+}
 /** PURE (Node-pinned): the listed delivery cities that match a geocoded
  *  location. Returns the matching rows, which the caller SHOWS — it never
  *  changes a verdict (operator decision, 2026-09-16).
@@ -3250,7 +3267,18 @@ function oopEligibilityCheck_(rule, loc) {
     // operator table is g126, and here they would decide and display
     // differently for the same address.
     if ((where.cityMatches || []).length) {
-      return { verdict: 'yes', near: false, why: city + ' is a listed service city.' };
+      // 26post (operator 2026-12-08): the row's Accepts cell decides — a
+      // listed city whose Accepts says "No" is listed and NOT served; one it
+      // cannot read is "cannot tell", with the text. Two rows for one city:
+      // any that serves answers yes.
+      const reads = where.cityMatches.map(function (r) { return { r: r, a: locCityAccepts_(r.accepts) }; });
+      if (reads.some(function (x) { return x.a === 'yes'; })) return { verdict: 'yes', near: false, why: city + ' is a listed service city.' };
+      const unk = reads.filter(function (x) { return x.a === 'unknown'; })[0];
+      if (unk) {
+        return { verdict: 'unknown', near: false,
+          why: city + ' is listed, but its Accepts cell ("' + String(unk.r.accepts) + '") does not say yes or no. Check the row in LocationAcceptance.' };
+      }
+      return { verdict: 'no', near: false, why: city + ' is listed, but its Accepts cell says "' + String(reads[0].r.accepts) + '" — not served there.' };
     }
     // K4: listed, but under a State cell nobody can read — not a no.
     const bad = where.cityUnreadable || [];
@@ -3474,7 +3502,7 @@ function checkOopEligibility(address, query, opts) {
       // ('cap' | 'error'). The page sends it back for the same address.
       drive: drive ? { miles: drive.miles, fastest: drive.fastest, poly: drive.poly, noRoute: drive.noRoute,
         unavailable: drive.unavailable, reason: drive.reason, looked: drive.looked } : null,
-      deliveryCities: cityHits,
+      deliveryCities: cityHits.map(function (c) { return Object.assign({}, c, { served: locCityAccepts_(c.accepts) }); }),   // 26post: what its Accepts cell says
       // A registry that could not be read is SURFACED rather than silently
       // producing UNKNOWN radius verdicts that read like caution (g02): the
       // rep needs to know the difference between "we do not deliver there" and
