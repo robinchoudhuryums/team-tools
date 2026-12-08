@@ -677,7 +677,10 @@ function kbSaveSearchConfig(groups) {
  *  keeps searching with the last mirror). */
 function kbMirrorSearchConfig_() {
   try {
-    const json = JSON.stringify({ synonyms: getKbSearchSynonyms_(), tags: getAutoTagRules_() });
+    // FO-26-49 (26post): the company holidays ride the same cell, for the
+    // handbook's reminder run — it cannot read the CDR Report's tab.
+    const json = JSON.stringify({ synonyms: getKbSearchSynonyms_(), tags: getAutoTagRules_(),
+      holidays: kbHolidayMirror_(fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE)) });
     const ss = getKbSS_();
     let sheet = ss.getSheetByName(KB_SEARCH_CONFIG_TAB);
     if (sheet && sheet.getLastRow() >= 2 && String(sheet.getRange(2, 1).getValue()) === json) return true;
@@ -693,6 +696,24 @@ function kbMirrorSearchConfig_() {
     Logger.log('kbMirrorSearchConfig_ failed: ' + e.message);
     return false;
   }
+}
+/** FO-26-49 (26post, operator 2026-12-08) — the holidays the handbook app's
+ *  reminders skip: this year's and next year's company holidays through the
+ *  ONE accessor (g123), where they came from, and the day they were checked.
+ *  `source` 'company' = the CDR Report's Company Holidays tab; 'federal' = its
+ *  fallback (the tab is absent, empty or could not be read) — said, never
+ *  passed off as the company's. `checked` lets the handbook tell a copy that
+ *  stopped being refreshed (the nightly job, purgeOldDiagnostics). */
+function kbHolidayMirror_(todayIso) {
+  const y = parseInt(String(todayIso).slice(0, 4), 10);
+  let src = null;
+  try { src = getCdrCompanyHolidayRanges_(); } catch (e) { src = null; }
+  const seen = {}, dates = [];
+  getCompanyHolidays_(y).concat(getCompanyHolidays_(y + 1)).forEach(function (h) {
+    if (h && h.date && !seen[h.date]) { seen[h.date] = true; dates.push(h.date); }
+  });
+  dates.sort();
+  return { dates: dates, source: (src && src.source === 'sheet' && src.ranges && src.ranges.length) ? 'company' : 'federal', checked: String(todayIso) };
 }
 function getOrCreateKbViewsSheet_() {
   const ss = getKbSS_();

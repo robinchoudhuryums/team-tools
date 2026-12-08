@@ -8,8 +8,8 @@
  * `on`, the daily run sends nothing and says so.
  *
  * A run emails each reader who has an OVERDUE plan — on a weekday only (26post
- * R8: Saturday and Sunday send nothing; the CDR Report's company holidays are
- * not known to this project) — one email per person per day at most (HANDBOOK_REMINDERS_LAST records who was sent one today), the
+ * R8: Saturday and Sunday send nothing; FO-26-49: nor a company holiday, from
+ * the copy Team Tools keeps in KbSearchConfig, refreshed nightly) — one email per person per day at most (HANDBOOK_REMINDERS_LAST records who was sent one today), the
  * plans' titles and due dates, and a link to the handbook. The email carries no
  * quiz answers and nothing typed by the reader. It counts against the deploying
  * account's daily email allowance, which Team Tools shares while the app runs
@@ -37,6 +37,9 @@ const HB_REMINDERS_PIECE = 8000;       // characters of addresses per property �
 const HB_REMINDERS_PIECES_MAX = 20;    // so the day's list holds about 160 KB of addresses; past it the run says so
 const HB_REMINDERS_SAVE_EVERY = 25;    // the sent list is written after this many emails, and at the end
 const HB_REMINDERS_LEASE_MS = 900000;  // a run's claim, fifteen minutes — longer than a run can last
+// FO-26-49 (26post): Team Tools refreshes its copy of the company holidays
+// nightly; one older than this is not trusted (the nightly job has stopped).
+const HB_HOLIDAY_MIRROR_MAX_DAYS = 7;
 
 /** Are reminder emails on? Only the exact word `on`. */
 function hbRemindersOn_() {
@@ -123,10 +126,10 @@ function hbRemindersLastSave_(props, today, emails) {
 }
 /** PURE (Node-pinned) — 26post R8 (operator 2026-12-03, FO-26-31): is
  *  `iso` a day the reminders go out? Monday to Friday, as Team Tools' routine
- *  mail (`mailRunPlan_`). Its company holidays are NOT known here: the
- *  calendar is a tab of the CDR Report, which this project cannot read, so a
- *  company holiday that falls on a weekday still sends. A date that is not a
- *  date sends — a calendar slip must never silence the mail. */
+ *  mail (`mailRunPlan_`). The company holidays are checked apart, from Team
+ *  Tools' copy (`hbHolidaysKnown_`, FO-26-49) — this project cannot read the
+ *  CDR Report. A date that is not a date sends — a calendar slip must never
+ *  silence the mail. */
 function hbReminderWorkday_(iso) {
   const s = String(iso || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return true;
@@ -134,6 +137,28 @@ function hbReminderWorkday_(iso) {
   if (isNaN(d.getTime())) return true;
   const dow = d.getUTCDay();
   return dow !== 0 && dow !== 6;
+}
+/** PURE (Node-pinned) — FO-26-49 (26post, operator 2026-12-08): the company
+ *  holidays Team Tools copies into KbSearchConfig (`kbHolidayMirror_`), read
+ *  for `todayIso`. {known, dates: {iso: true}, source, why}: not known when the
+ *  copy is missing, malformed, from the future or older than
+ *  HB_HOLIDAY_MIRROR_MAX_DAYS — then the run sends on a weekday as before and
+ *  SAYS the holidays were not known (never read as "no holiday", INV-187). */
+function hbHolidaysKnown_(h, todayIso) {
+  const out = { known: false, dates: {}, source: '', why: '' };
+  if (!h || !Array.isArray(h.dates) || !/^\d{4}-\d{2}-\d{2}$/.test(String(h.checked || ''))) {
+    out.why = 'Team Tools has not copied them here yet';
+    return out;
+  }
+  const age = Math.round((Date.parse(String(todayIso) + 'T12:00:00Z') - Date.parse(h.checked + 'T12:00:00Z')) / 86400000);
+  if (!(age >= 0) || age > HB_HOLIDAY_MIRROR_MAX_DAYS) {
+    out.why = 'Team Tools\' copy was last refreshed ' + h.checked;
+    return out;
+  }
+  h.dates.forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) out.dates[d] = true; });
+  out.known = true;
+  out.source = h.source === 'company' ? 'company' : 'federal';
+  return out;
 }
 /** The last run's outcome, for Team progress: {} when none is on record. */
 function hbRemindersOutcome_() {
@@ -158,6 +183,12 @@ function hbSendTrainingReminders() {
   // 26post R8 (FO-26-31): not on a weekend. Nothing is owed for the day: the
   // next workday's run emails everyone still overdue.
   if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
+  // FO-26-49: nor on a company holiday, from Team Tools' copy of the calendar.
+  let hol;
+  try { hol = hbHolidaysKnown_(hbSearchConfig_().holidays, hbDay_(new Date())); }
+  catch (e) { hol = { known: false, dates: {}, why: 'the copy could not be read: ' + String(e && e.message || e) }; }
+  if (hol.dates[hbDay_(new Date())]) return hbRemindersStamp_(props, { status: 'idle', holiday: true, skipped: 'Not sent on a company holiday.' });
+  const holNote = hol.known ? (hol.source === 'federal' ? { holidaysFederal: true } : {}) : { holidaysUnknown: hol.why };
   // One run at a time: a claim taken under the lock, held past it. Two runs at
   // once (the trigger and a press in the editor) each read the sent list
   // before the other wrote it, and emailed everyone twice.
@@ -208,8 +239,8 @@ function hbSendTrainingReminders() {
       }
     });
     if (sent) save();
-    const out = { status: failed.length || !saved ? (sent || !failed.length ? 'partial' : 'failed') : 'ok',
-      sent: sent, failed: failed.length, overdue: Object.keys(overdue).length };
+    const out = Object.assign({ status: failed.length || !saved ? (sent || !failed.length ? 'partial' : 'failed') : 'ok',
+      sent: sent, failed: failed.length, overdue: Object.keys(overdue).length }, holNote);   // FO-26-49
     if (firstError) out.error = firstError;
     if (!saved) out.notRecorded = true;   // who was sent one today could not be kept: a second run today may email them again
     return hbRemindersStamp_(props, out);

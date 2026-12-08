@@ -1382,6 +1382,9 @@ function purgeOldDiagnostics() {
     } finally {
       lock.releaseLock();
     }
+    // FO-26-49: the handbook's copy of the company holidays (and its search
+    // settings), refreshed nightly — written only when it changed.
+    const hbMirrored = kbMirrorSearchConfig_();
     const capped = vu.hitCap || ce.hitCap || dd.hitCap || ks.hitCap || al.hitCap;
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'DiagnosticsPurge', '', '', false, 0,
       `viewUsageDays=${vuDays}; clientErrDays=${ceDays}; digestDeliveryDays=${ddDays}; viewUsageRemoved=${vu.removed}; clientErrorsRemoved=${ce.removed}; digestDeliveriesRemoved=${dd.removed}` +
@@ -1397,6 +1400,7 @@ function purgeOldDiagnostics() {
     const partial = [];
     if (ksError) partial.push({ what: 'the search signal was not purged — the KB store could not be opened: ' + ksError, name: 'KbSearchSignal' });
     if (alError) partial.push({ what: 'the activity log was not condensed, so none of it was purged: ' + alError, name: 'ActivityLog' });
+    if (!hbMirrored) partial.push({ what: 'the handbook app\'s copy of the company holidays was not written (KbSearchConfig) — its reminders fall back to weekdays after a week', name: 'KbSearchConfig' });
     return { success: true, viewUsageRemoved: vu.removed, clientErrorsRemoved: ce.removed, digestDeliveriesRemoved: dd.removed,
              searchSignalRemoved: ks.removed, activityLogRemoved: al.removed, activityDaysCondensed: al.condensed,
              outcome: partial.length ? automationOutcome_('partial', partial.map(function (p) { return p.what; }).join('; '), partial.map(function (p) { return p.name; }))

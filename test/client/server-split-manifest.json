@@ -5517,6 +5517,19 @@
     "punchFlagsForDays_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-49: the company holidays mirrored for the handbook app's reminders",
+   "added": [
+    "kbHolidayMirror_"
+   ],
+   "removed": [],
+   "changed": [
+    "kbMirrorSearchConfig_",
+    "purgeOldDiagnostics"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -13611,6 +13624,11 @@
    "kind": "function",
    "sha": "80bc103110b98773"
   },
+  "kbHolidayMirror_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "fbfb920cf3496f55"
+  },
   "kbImageItem_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13824,7 +13842,7 @@
   "kbMirrorSearchConfig_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "898f63c5e297704e"
+   "sha": "12f2a4b4cbf5df6d"
   },
   "kbNaturalCompare_": {
    "file": "70_kb.js",
@@ -14994,7 +15012,7 @@
   "purgeOldDiagnostics": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "87b77465d2f65f30"
+   "sha": "ab304be07e416258"
   },
   "purgeOldQaReviews": {
    "file": "90_qa.js",

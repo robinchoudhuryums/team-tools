@@ -42166,11 +42166,13 @@ test('HB1.4-e: Team Tools mirrors the synonyms and auto-tag rules to KbSearchCon
     appendRow: (r) => writes.push('header ' + r.join(',')) };
   const ss = { getSheetByName: () => { if (fail) throw new Error('denied'); return made ? sheet : null; }, insertSheet: () => { made = true; writes.push('insert'); return sheet; } };
   const ctx = vm.createContext({ JSON, String, Logger: { log() {} }, getKbSS_: () => ss, getKbSearchSynonyms_: () => synonyms, getAutoTagRules_: () => tags,
-    sheetSafeRow_: (r) => r, sheetText_: (v) => v, KB_SEARCH_CONFIG_TAB: 'KbSearchConfig', KB_SEARCH_CONFIG_HEADERS: ['Config'] });
+    sheetSafeRow_: (r) => r, sheetText_: (v) => v, KB_SEARCH_CONFIG_TAB: 'KbSearchConfig', KB_SEARCH_CONFIG_HEADERS: ['Config'],
+    CONFIG: { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' }, fmtDateTz_: () => '2026-12-08',
+    kbHolidayMirror_: (d) => ({ dates: ['2026-12-25'], source: 'company', checked: d }) });   // FO-26-49
   vm.runInContext(extractRawFunction('Code.js', 'kbMirrorSearchConfig_'), ctx);
   assert.strictEqual(ctx.kbMirrorSearchConfig_(), true);
   assert.deepStrictEqual(writes, ['insert', 'header Config', 'format @', 'value'], 'created, then A2 as text');
-  assert.deepStrictEqual(JSON.parse(cell), { synonyms, tags });
+  assert.deepStrictEqual(JSON.parse(cell), { synonyms, tags, holidays: { dates: ['2026-12-25'], source: 'company', checked: '2026-12-08' } });   // FO-26-49: the holidays ride the cell
   writes.length = 0;
   assert.strictEqual(ctx.kbMirrorSearchConfig_(), true);
   assert.deepStrictEqual(writes, [], 'unchanged: nothing written');
@@ -56017,6 +56019,61 @@ test('FO-26-62: the activity flags reach the close card and Day Edit — the ser
   assert.strictEqual(de(info, '2026-10-07', { data: { first: '', last: '', keptFrom: '2026-11-01' } }), '', 'THE CASE: a day before the kept activity is not "no activity"');
   assert.strictEqual(de(Object.assign({}, info, { skip: { '2026-12-25': 'holiday' } }), '2026-12-25', { data: { first: '', last: '', keptFrom: '2026-11-01' } }), '', 'a holiday is skipped');
   assert.ok(/No app activity while clocked in/.test(de(info, '2026-12-08', { data: { first: '', last: '', keptFrom: '2026-11-01' } })), 'a held day with none is said');
+});
+
+test('FO-26-49: the handbook\'s reminders skip a company holiday from the copy Team Tools keeps in KbSearchConfig — refreshed nightly; a copy missing or a week old is not trusted and the run SAYS the holidays were not known; the federal fallback is said (driven)', () => {
+  // Team Tools: the copy's shape and its source.
+  const tt = (src) => {
+    const c = vm.createContext({ getCdrCompanyHolidayRanges_: () => src,
+      getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25' }, { date: '2026-12-24' }] : [{ date: '2027-01-01' }, { date: '2026-12-25' }]) });
+    vm.runInContext(extractRawFunction('Code.js', 'kbHolidayMirror_'), c);
+    return JSON.parse(JSON.stringify(c.kbHolidayMirror_('2026-12-08')));
+  };
+  assert.deepStrictEqual(tt({ source: 'sheet', ranges: [{ from: '2026-12-24', to: '2026-12-25' }] }), { dates: ['2026-12-24', '2026-12-25', '2027-01-01'], source: 'company', checked: '2026-12-08' },
+    'this year and next, de-duplicated and sorted, from the company tab');
+  assert.strictEqual(tt({ source: 'no-tab', ranges: [] }).source, 'federal', 'the fallback is named as the fallback');
+  assert.strictEqual(tt(null).source, 'federal');
+  const mir = stripJsComments_(extractRawFunction('Code.js', 'kbMirrorSearchConfig_'));
+  assert.ok(/holidays: kbHolidayMirror_\(/.test(mir), 'the one mirrored cell carries them');
+  const purge = stripJsComments_(extractRawFunction('Code.js', 'purgeOldDiagnostics'));
+  assert.ok(/const hbMirrored = kbMirrorSearchConfig_\(\);/.test(purge) && /if \(!hbMirrored\) partial\.push/.test(purge), 'the nightly job refreshes it, and a failed write makes the run partial, named');
+  // The handbook: reading the copy.
+  const hb = hb34World_(null, false);
+  const K = (h, d) => JSON.parse(JSON.stringify(hb.hbHolidaysKnown_(h, d)));
+  const fresh = { dates: ['2026-12-25'], source: 'company', checked: '2026-12-20' };
+  assert.deepStrictEqual([K(fresh, '2026-12-25').known, K(fresh, '2026-12-25').dates], [true, { '2026-12-25': true }]);
+  assert.ok(!K(undefined, '2026-12-25').known && /not copied them here yet/.test(K(undefined, '2026-12-25').why), 'THE CASE: no copy is "not known", never "no holiday"');
+  assert.ok(!K(fresh, '2026-12-28').known && /last refreshed 2026-12-20/.test(K(fresh, '2026-12-28').why), 'eight days old: not trusted');
+  assert.ok(K(fresh, '2026-12-27').known, 'seven days old: still trusted');
+  assert.ok(!K(Object.assign({}, fresh, { checked: '2026-12-30' }), '2026-12-25').known, 'a copy from the future is not trusted');
+  assert.strictEqual(K(Object.assign({}, fresh, { source: 'x' }), '2026-12-25').source, 'federal');
+  // The run, driven: a holiday sends nothing; an unknown copy sends and says so.
+  const world = (when, holidays) => {
+    const sb = hb34World_(null, false, { Date: hb34Clock_(when) });
+    hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+    hbAs_(sb, 'owner@example.org');
+    sb.__props().HANDBOOK_REMINDERS = 'on';
+    sb.hbSearchConfig_ = () => ({ holidays: holidays });
+    return sb;
+  };
+  let sb = world(Date.UTC(2026, 11, 25, 15), { dates: ['2026-12-25'], source: 'company', checked: '2026-12-24' });   // Christmas, a Friday
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.holiday, sb.__mails.length], ['idle', true, 0], 'a company holiday sends nothing, and the outcome says why');
+  sb = world(Date.UTC(2026, 11, 23, 15), undefined);
+  const u = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([u.status, u.sent], ['ok', 1], 'an unknown copy still sends on a weekday');
+  assert.ok(/not copied them here yet/.test(u.holidaysUnknown), 'and records that the holidays were not known');
+  sb = world(Date.UTC(2026, 11, 23, 15), { dates: [], source: 'federal', checked: '2026-12-23' });
+  assert.strictEqual(hbPlainV_(sb.hbSendTrainingReminders()).holidaysFederal, true);
+  // Team progress says it.
+  const page = vm.createContext({ String, Number, Date });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), page);
+  const txt = page.hbReminderRunText_;
+  const now = Date.UTC(2026, 11, 25, 16);
+  assert.ok(/not sent — a company holiday\./.test(txt({ at: now - 1000, status: 'idle', holiday: true }, now)));
+  assert.ok(/not sent — a weekend\./.test(txt({ at: now - 1000, status: 'idle' }, now)), 'a weekend stays a weekend');
+  assert.ok(/Company holidays were not known \(Team Tools has not copied them here yet\)/.test(txt({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysUnknown: 'Team Tools has not copied them here yet' }, now)));
+  assert.ok(/the federal holidays were used/.test(txt({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysFederal: true }, now)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

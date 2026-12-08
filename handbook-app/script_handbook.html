@@ -1977,14 +1977,17 @@ function hbReminderRunText_(o, nowMs) {
   if (!o || !(Number(o.at) > 0)) return ' No run is on record yet — if this stays, the daily trigger is not installed.';
   var when = new Date(Number(o.at)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   if (o.status === 'off') return '';
-  if (o.status === 'idle') return ' Last run ' + when + ': not sent — a weekend.';   // 26post R8: workdays only
+  if (o.status === 'idle') return ' Last run ' + when + ': not sent — ' + (o.holiday ? 'a company holiday.' : 'a weekend.');   // 26post R8: workdays only; FO-26-49: holidays
+  // FO-26-49: a run that could not see the company holidays says so.
+  var hol = o.holidaysUnknown ? ' Company holidays were not known (' + String(o.holidaysUnknown).replace(/\.$/, '') + '), so a holiday on a weekday is emailed like any day.'
+    : (o.holidaysFederal ? ' The company holiday calendar could not be read in Team Tools, so the federal holidays were used.' : '');
   if (o.status === 'running') {
     return nowMs - Number(o.at) > 900000 ? ' The last run started ' + when + ' and did not finish.' : ' A run started ' + when + '.';
   }
   var n = function (v) { return Number(v) || 0; };
   var counts = n(o.sent) + ' sent' + (n(o.failed) ? ', ' + n(o.failed) + ' could not be sent' : '') + ' (' + n(o.overdue) + (n(o.overdue) === 1 ? ' person' : ' people') + ' overdue)';
-  if (o.status === 'ok') return ' Last run ' + when + ': ' + counts + '.';
-  if (o.status === 'partial') return ' Last run ' + when + ': ' + counts + (o.error ? ' — ' + String(o.error).replace(/\.$/, '') : '') + (o.notRecorded ? '; who was emailed could not be recorded, so a second run today may email them again' : '') + '.';
+  if (o.status === 'ok') return ' Last run ' + when + ': ' + counts + '.' + hol;
+  if (o.status === 'partial') return ' Last run ' + when + ': ' + counts + (o.error ? ' — ' + String(o.error).replace(/\.$/, '') : '') + (o.notRecorded ? '; who was emailed could not be recorded, so a second run today may email them again' : '') + '.' + hol;
   return ' The last run (' + when + ') failed' + (o.error ? ': ' + String(o.error).replace(/\.$/, '') : '') + '.';
 }
 function hbPaintProgress_() {
@@ -1992,7 +1995,7 @@ function hbPaintProgress_() {
   var res = HB_TR.progress, head = '<h3 class="hb-pp-h3">Progress</h3>';
   if (!res || res.error) { host.innerHTML = head + '<p class="hb-msg bad" role="alert">Progress could not be loaded: ' + esc(String((res && res.error) || 'the server did not answer').replace(/\.$/, '')) + '.</p>'; return; }
   var rows = hbProgressRows_(res.people);
-  var reminders = '<p class="hb-quiet hb-tr-rem">Reminder emails are ' + (res.remindersOn ? '<b>on</b> — anyone with an overdue plan is emailed once a day, Monday to Friday.' + esc(hbReminderRunText_(res.reminders, Date.now())) : '<b>off</b>.') + '</p>';
+  var reminders = '<p class="hb-quiet hb-tr-rem">Reminder emails are ' + (res.remindersOn ? '<b>on</b> — anyone with an overdue plan is emailed once a day, Monday to Friday, except company holidays.' + esc(hbReminderRunText_(res.reminders, Date.now())) : '<b>off</b>.') + '</p>';
   var sub = document.getElementById('hb-tr-sub'), me = HB_ME || {};
   var people = res.people || [];
   if (sub && hbTrIsLead_()) sub.textContent = (me.me && me.me.department ? hbChapterLabel_(me.me.department) + ' · ' : '') + people.length + (people.length === 1 ? ' person' : ' people');
