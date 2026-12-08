@@ -39264,7 +39264,9 @@ test('G3 (cycle 25 E1): the Admin System panel — a failed read is a warn card,
   const many = Array.from({ length: 205 }, (_, i) => ({ at: 't' + i, digest: 'urgent', recipient: 'a@x', status: 'empty', items: 0, reason: '' }));
   assert.ok(/Showing the newest 200 of 205 rows/.test(render({ days: 14, retentionDays: 90, rows: many })), 'a capped list says so');
   // The loader is wired into the Admin enter and the System pane has its slot.
-  assert.ok(/'<div id="cn-admin-digests"><\/div>' \+/.test(cn) && /cnLoadHealthPanel_\(\);[\s\S]{0,200}cnLoadDigestDeliveries_\(\);/.test(cn), 'the panel sits beside Automation Health');
+  // 26post R15: the slot rides its own fold, right after Automation detail's.
+  assert.ok(/cnSysFoldShell_\('health', 'Automation detail', '<div id="cn-admin-health"><\/div>'\) \+\s*cnSysFoldShell_\('digests', 'Email deliveries', '<div id="cn-admin-digests"><\/div>'\)/.test(cn) &&
+    /cnLoadHealthPanel_\(\);[\s\S]{0,200}cnLoadDigestDeliveries_\(\);/.test(cn), 'the panel sits beside Automation Health');
 });
 
 // ── cycle 25 E1 follow-ups — every automated email in the delivery log ──
@@ -55534,6 +55536,40 @@ test('26post R14: Admin → Config — every card the renderer writes carries a 
   // The fold toggles visibility only — it never rewrites a card.
   assert.ok(!/innerHTML/.test(extractFunction(F, 'cnCfgToggle_')), 'a fold only shows or hides (g141)');
   assert.ok(/\.cn-cfg-body\[hidden\] \{ display: none; \}/.test(src) && /\.cn-cfg-card\[hidden\] \{ display: none; \}/.test(src), '[hidden] wins over the card classes (g73)');
+});
+
+test('26post R15: Admin → System and Overview fold their sections to one line each — the line is read from the SAME findings list as the dot and the cards (g151), worst first; every System slot sits in a fold; deploy readiness is Overview\'s last, folded (driven)', () => {
+  const F = 'cn/script_callnotes.html';
+  const ctx = vm.createContext({});
+  ['cnSysFoldOwns_', 'cnSysFoldSummary_', 'cnDigestFoldSummary_', 'cnReplyFoldSummary_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx));
+  const f = (id, area, severity, title) => ({ id, area, severity, title });
+  const items = [f('mailBcc', 'storage', 'warn', 'BCC on'), f('propStore', 'storage', 'ok', 'Props'), f('oop:missing', 'storage', 'fail', 'OOP column missing'),
+    f('selfTest', 'automation', 'ok', 'Self-test'), f('cdrNames', 'cdr', 'warn', 'Name mismatch'), f('digests', 'automation', 'fail', 'Digest stale')];
+  const S = (k, it) => JSON.parse(JSON.stringify(ctx.cnSysFoldSummary_(k, it)));
+  assert.deepStrictEqual(S('storage', items), { text: '1 needs a look — BCC on', tone: 'warn' }, 'a lookup finding is not Storage\'s');
+  assert.deepStrictEqual(S('oop', items), { text: '1 needs a look — OOP column missing', tone: 'crit' });
+  assert.deepStrictEqual(S('health', items), { text: '2 need a look — Digest stale', tone: 'crit' }, 'automation and CDR, a failure first');
+  assert.deepStrictEqual(S('storage', [f('propStore', 'storage', 'ok', 'P')]), { text: '1 check passing', tone: 'ok' });
+  // Every finding is owned by exactly one fold — none is left to read clean.
+  items.forEach((x) => assert.strictEqual(['storage', 'oop', 'health'].filter((k) => ctx.cnSysFoldOwns_(k, x)).length, 1, x.id + ' has one fold'));
+  const D = (r) => JSON.parse(JSON.stringify(ctx.cnDigestFoldSummary_(r)));
+  assert.deepStrictEqual(D({ days: 14, rows: [{ status: 'sent' }, { status: 'failed' }, { status: 'failed' }] }), { text: '2 failed in 14 days', tone: 'crit' });
+  assert.deepStrictEqual(D({ days: 14, rows: [{ status: 'sent' }], writeFailures: { count: 3 } }), { text: '3 delivery rows could not be logged', tone: 'warn' }, 'a row the log lost is a finding, not "none failed"');
+  assert.deepStrictEqual(D({ error: 'x' }), { text: 'Could not be read', tone: 'warn' });
+  assert.deepStrictEqual(D({ days: 14, rows: [{ status: 'sent' }] }), { text: '1 in 14 days · none failed', tone: 'ok' });
+  const R = (r) => JSON.parse(JSON.stringify(ctx.cnReplyFoldSummary_(r)));
+  assert.deepStrictEqual(R({ rows: [{ waiting: 2 }, { waiting: 1 }] }), { text: '3 waiting for an answer', tone: 'warn' });
+  assert.deepStrictEqual(R({ rows: [], flagOn: false }), { text: 'Nothing waiting · the check is OFF', tone: 'warn' });
+  // Wiring.
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  const enter = extractFunction(F, 'enterCallNotesAdminView');
+  ['cn-admin-storage', 'cn-admin-oop', 'cn-admin-formulas', 'cn-admin-health', 'cn-admin-digests', 'cn-admin-replyreviews'].forEach((id) =>
+    assert.ok(new RegExp("cnSysFoldShell_\\('[a-z]+', '[^']+', '<div id=\"" + id + "\">").test(enter), id + ' sits in a fold'));
+  assert.ok(/cnSysFoldShell_\('deploy', 'Deploy readiness', '<div id="cn-admin-deploy"><\/div>'\) \+\s*'<\/div>' \+/.test(enter), 'deploy readiness is the last thing on Overview, folded');
+  assert.ok(/cnSysFoldSummary_\(k, items\)/.test(extractFunction(F, 'cnRenderSystemFindings_')), 'the lines come from the findings the dot is derived from');
+  assert.ok(/var p=document\.getElementById\('cn-sys-sec|cnAdminTab_\('system', 'cn-sys-sec-replyreviews'\)/.test(fs.readFileSync(path.join(__dirname, '../visual/shoot.mjs'), 'utf8')), 'the reply-check scenario opens its fold through the anchor');
+  assert.ok(!/innerHTML/.test(extractFunction(F, 'cnSysFoldOpen_')) && /\.cn-sys-fold-body\[hidden\] \{ display: none; \}/.test(src), 'a fold only shows or hides (g141, g73)');
+  assert.ok(!/color: var\(--muted-3\)/.test(src.slice(src.indexOf('.cn-finding .cn-finding-area'), src.indexOf('.cn-finding .cn-finding-area') + 200)), 'the finding area label is no longer decoration-grey text');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

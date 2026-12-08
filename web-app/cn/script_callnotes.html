@@ -549,7 +549,7 @@
   .cn-finding .cn-finding-d { grid-column: 2; font-size: 12px; color: var(--muted); line-height: 1.5; }
   .cn-finding .cn-finding-f { grid-column: 2; font-size: 12px; color: var(--ink); line-height: 1.5; }
   .cn-finding .cn-finding-f a { margin-left: 6px; }
-  .cn-finding .cn-finding-area { grid-column: 2; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-3); }
+  .cn-finding .cn-finding-area { grid-column: 2; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); }   /* 26post R15: --muted-3 is decoration only — 2.28:1 */
   /* 26post R14 — Admin → Config grouped and folded. The jump bar sticks to the
      top of the scroll; each card is a heading button (chevron · title ·
      summary · Unsaved) over a body that only shows or hides. Saves sit at the
@@ -589,11 +589,34 @@
   .cn-cfg-card[data-cfg="retention"] #cn-admin-retention > div:first-child > .day-section-label:first-child { display: none; }
   .cn-cfg-none { padding: 18px; text-align: center; font-size: 13px; color: var(--muted); }
   .cn-cfg-none[hidden] { display: none; }
+  /* 26post R15 — System and Overview sections folded to one line each. The
+     panel inside keeps its slot and markup; inside the fold it drops its own
+     card chrome and its first heading (the fold names it). */
+  .cn-sys-fold { background: var(--paper-card); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; }
+  .cn-sys-fold-head { appearance: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%;
+    padding: 12px 16px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
+  .cn-sys-fold-head:hover { background: var(--paper-2); }
+  .cn-sys-fold-head:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+  .cn-sys-fold.is-open .cn-cfg-chev { transform: rotate(90deg); }
+  .cn-sys-fold-t { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .cn-sys-fold-sum { font-size: 12px; color: var(--muted); flex: 1 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-sys-fold-sum.tone-ok { color: var(--success-deep); }
+  .cn-sys-fold-sum.tone-warn { color: var(--warning-deep); font-weight: 600; }
+  .cn-sys-fold-sum.tone-crit { color: var(--danger-deep); font-weight: 600; }
+  .cn-sys-fold-body { padding: 0 16px 14px; }
+  .cn-sys-fold-body[hidden] { display: none; }
+  .cn-sys-fold-body > div > .panel { border: 0; box-shadow: none; padding: 0; margin: 0 !important; background: none; }
+  .cn-sys-fold-body > div > .panel > :first-child:is(h2.card-label, .day-section-label) { display: none; }
+  .cn-sys-fold[data-sys="deploy"] { margin-top: 18px; }
+  .cn-sys-fold[data-sys="deploy"] #cn-admin-deploy > .day-section-label:first-child { display: none; }
+  /* the store and finding links were the browser's own blue — 1.96:1 on the dark card */
+  #cn-sys-findings a:not([class]), .cn-sys-fold-body a:not([class]) { color: var(--accent-ink); }
+  .cn-dd-log > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent-ink); margin: 4px 0 8px; width: fit-content; }
   .cn-ok-list { margin: 0 0 18px; font-size: 12px; color: var(--muted); }
   .cn-ok-list summary { cursor: pointer; color: var(--success-deep); font-weight: 600; }
   .cn-ok-list ul { margin: 6px 0 0; padding-left: 18px; }
   .cn-ok-list li { margin: 2px 0; }
-  .cn-ok-list li .why { color: var(--muted-3); }
+  .cn-ok-list li .why { color: var(--muted-2); }
   @media (max-width: 560px) { .cn-finding { grid-template-columns: 1fr; } .cn-finding .cn-finding-d, .cn-finding .cn-finding-f, .cn-finding .cn-finding-area { grid-column: 1; } }
   /* The System tab's count badge — a text equivalent rides aria-label (A6). */
   .cn-admin-tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 5px; border-radius: var(--radius-pill); font-size: 10px; font-weight: 700; letter-spacing: 0; background: var(--warn-fill); color: var(--on-warn); }
@@ -2020,7 +2043,7 @@
   .cn-usage-bar { height: 8px; background: var(--paper-2); border-radius: 4px; overflow: hidden; }
   .cn-usage-bar > span { display: block; height: 100%; background: var(--accent-soft); border-right: 2px solid var(--accent); }
   .cn-usage-n { text-align: right; color: var(--ink); font-weight: 600; }
-  .cn-usage-sub { color: var(--muted-3); font-size: .68rem; }
+  .cn-usage-sub { color: var(--muted-2); font-size: .68rem; }   /* 26post R15: --muted-3 is decoration only — 2.13:1 */
   .cn-usage-reps { font-size: .72rem; color: var(--muted-2); margin-bottom: 12px; }
   .cn-usage-boot { margin-top: 10px; font-size: .78rem; color: var(--muted-2); line-height: 1.5; }
   @media (max-width: 700px) {
@@ -11417,7 +11440,6 @@ function enterCallNotesAdminView(area) {
       tab('overview', 'Overview') + tab('system', 'System') + tab('tags', 'Tags') + tab('compliance', 'Compliance') + tab('config', 'Config') + tab('sheets', 'Sheets') +
     '</div>' +
     '<div class="cn-admin-pane" data-pane="overview" style="' + paneStyle('overview') + '">' +
-      '<div id="cn-admin-deploy"></div>' +
       '<div class="day-section-label" style="margin-bottom:8px">System status</div>' +
       // A2: the three cards are LINKS into the System tab (real buttons —
       // INV-173), each scrolled to its own area. Their tone derives from the
@@ -11431,6 +11453,8 @@ function enterCallNotesAdminView(area) {
       // Pre-pilot observability (operator 2026-08-13): which tabs reps
       // actually use — the priorities question needs data, not guesses.
       '<div id="cn-admin-usage"></div>' +
+      // 26post R15 (the ADMIN_HANDOFF proposal): deploy readiness last, folded to its pill.
+      cnSysFoldShell_('deploy', 'Deploy readiness', '<div id="cn-admin-deploy"></div>') +
     '</div>' +
     // Design handoff A2: System is its own sub-tab. Order: Needs attention
     // (every non-ok finding, stated once with its fix and link) → the passing
@@ -11441,12 +11465,16 @@ function enterCallNotesAdminView(area) {
     // re-enter hole to open.
     '<div class="cn-admin-pane" data-pane="system" style="' + paneStyle('system') + '">' +
       '<div id="cn-sys-findings">' + loSweep() + '</div>' +
-      '<div id="cn-admin-storage"></div>' +
-      '<div id="cn-admin-oop"></div>' +
-      '<div id="cn-admin-formulas">' + cnRenderFormulaScanPanel_(null) + '</div>' +
-      '<div id="cn-admin-health"></div>' +
-      '<div id="cn-admin-digests"></div>' +   // G3 (cycle 25 E1) — beside Automation Health
-      '<div id="cn-admin-replyreviews"></div>' +   // E4 (cycle 25, ST1) — how people answered the reply check
+      // 26post R15 (operator 2026-12-08): every section under Needs attention is
+      // folded to one line that says, from the SAME findings list as the dot and
+      // the cards, whether it needs a look (g151). The slots are unchanged inside
+      // the folds — their loaders repaint them as before.
+      cnSysFoldShell_('storage', 'Storage inventory', '<div id="cn-admin-storage"></div>') +
+      cnSysFoldShell_('oop', 'Reference lookups · pricing + delivery reach', '<div id="cn-admin-oop"></div>') +
+      cnSysFoldShell_('formulas', 'Stored formulas', '<div id="cn-admin-formulas">' + cnRenderFormulaScanPanel_(null) + '</div>') +
+      cnSysFoldShell_('health', 'Automation detail', '<div id="cn-admin-health"></div>') +
+      cnSysFoldShell_('digests', 'Email deliveries', '<div id="cn-admin-digests"></div>') +   // G3 (cycle 25 E1) — beside Automation Health
+      cnSysFoldShell_('replyreviews', 'Dept Request reply check', '<div id="cn-admin-replyreviews"></div>') +   // E4 (cycle 25, ST1)
     '</div>' +
     '<div class="cn-admin-pane" data-pane="tags" style="' + paneStyle('tags') + '">' +
       '<div id="cn-admin-augment"></div>' +
@@ -11792,6 +11820,9 @@ function cnLoadDeployReadiness_() {
         return;
       }
       slot.innerHTML = cnRenderDeployReadinessHtml_(res);
+      var dr = (res && res.summary) || {};   // 26post R15: the fold's line is the checklist's own pill
+      cnSysFoldSum_('deploy', dr.fail > 0 ? dr.fail + ' blocking' : (dr.warn > 0 ? dr.warn + ' warning(s)' : 'All clear'),
+        dr.fail > 0 ? 'crit' : (dr.warn > 0 ? 'warn' : 'ok'));
     })
     .withFailureHandler(function (err) {
       if (currentView !== 'callNotesAdmin') return;
@@ -11845,6 +11876,13 @@ function cnAdminTab_(key, anchorId) {
   if (anchorId) {
     var target = document.getElementById(anchorId);
     if (target) cnOpenFoldsAround_(target);   // 26post R14/R15: a link into a folded card opens it
+    // 26post R15: a section whose read failed draws no panel, so its anchor is
+    // absent — the link opens the section's fold instead, where the failure is said.
+    var foldKey = !target && CN_SYS_ANCHOR_FOLDS_[anchorId];
+    if (foldKey) {
+      target = document.querySelector('.cn-sys-fold[data-sys="' + foldKey + '"]');
+      if (target) cnSysFoldOpen_(target, true);
+    }
     if (target && typeof target.scrollIntoView === 'function') {
       try { target.scrollIntoView({ block: 'start' }); } catch (e) {}
     }
@@ -13234,7 +13272,10 @@ function cnRenderDigestDeliveries_(res) {
   var notes = '';
   if (rows.length > shown.length) notes += '<div style="font-size:11px;color:var(--muted);margin-top:6px">Showing the newest ' + esc(String(shown.length)) + ' of ' + esc(String(rows.length)) + ' rows.</div>';
   if (res.truncated) notes += '<div style="font-size:11px;color:var(--warning-deep);margin-top:6px">The log is longer than one read reaches — older rows inside this window were not read. Open the DigestDeliveries tab for the full log.</div>';
-  return wrap(intro + lost + (summary ? '<div style="margin-bottom:8px">' + summary + '</div>' : '') + table + notes);
+  // 26post R15: the per-email lines stay in view; the row-by-row table opens behind its own toggle.
+  return wrap(intro + lost + (summary ? '<div style="margin-bottom:8px">' + summary + '</div>' : '') +
+    '<details class="cn-dd-log"><summary>Show the log · ' + esc(String(shown.length)) + ' row' + (shown.length === 1 ? '' : 's') + '</summary>' +
+      table + notes + '</details>');
 }
 function cnLoadDigestDeliveries_() {
   var slot = document.getElementById('cn-admin-digests');
@@ -13245,6 +13286,8 @@ function cnLoadDigestDeliveries_() {
     if (currentView !== requestedView) return;
     var live = document.getElementById('cn-admin-digests');
     if (live) live.innerHTML = cnRenderDigestDeliveries_(res);
+    var dsum = cnDigestFoldSummary_(res);   // 26post R15
+    cnSysFoldSum_('digests', dsum.text, dsum.tone);
   };
   google.script.run
     .withSuccessHandler(function (res) { paint(res || { error: 'load failed' }); })
@@ -13293,6 +13336,8 @@ function cnLoadReplyReviews_() {
     if (currentView !== requestedView) return;
     var live = document.getElementById('cn-admin-replyreviews');
     if (live) live.innerHTML = cnRenderReplyReviews_(res);
+    var rsum = cnReplyFoldSummary_(res);   // 26post R15
+    cnSysFoldSum_('replyreviews', rsum.text, rsum.tone);
   };
   google.script.run
     .withSuccessHandler(function (res) { paint(res || { error: 'load failed' }); })
@@ -13819,6 +13864,86 @@ var CN_SYS_AREAS_ = [['automation', 'Automation'], ['cdr', 'CDR'], ['storage', '
  *  SAME list. Called after EACH of the two loads lands (success or failure),
  *  so a half-loaded state shows "checking…" for the other half rather than a
  *  premature all-clear. */
+// ── 26post R15 (operator 2026-12-08): System and Overview, folded ────────────
+// System ran about 5,400px: Needs attention, then every reference section at
+// full length. Each section is now a fold whose one line says whether it needs
+// a look — taken from the same findings list as the health dot, the Overview
+// cards and the tab badge (g151), so a folded section never reads clean beside
+// a red dot. The slot inside each fold is the one its loader always painted.
+/** Each System section's anchor → its fold (the Overview cards link by anchor). */
+var CN_SYS_ANCHOR_FOLDS_ = { 'cn-sys-sec-storage': 'storage', 'cn-sys-sec-cdr': 'health', 'cn-sys-sec-oop': 'oop',
+  'cn-sys-sec-formulas': 'formulas', 'cn-sys-sec-digests': 'digests', 'cn-sys-sec-replyreviews': 'replyreviews' };
+/** One folded section: a heading button over the slot. */
+function cnSysFoldShell_(key, title, inner) {
+  var open = !!(CN_STATE.sysOpen && CN_STATE.sysOpen[key]);
+  return '<section class="cn-sys-fold' + (open ? ' is-open' : '') + '" data-sys="' + esc(key) + '">' +
+    '<button type="button" class="cn-sys-fold-head" data-sys-toggle="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') +
+      '" aria-controls="cn-sys-fb-' + esc(key) + '" onclick="cnSysFoldOpen_(this.closest(\'.cn-sys-fold\'))">' +
+      '<span class="cn-cfg-chev" aria-hidden="true">' + icon('chevronRight', 14) + '</span>' +
+      '<span class="cn-sys-fold-t">' + esc(title) + '</span>' +
+      '<span class="cn-sys-fold-sum" id="cn-sys-fs-' + esc(key) + '" aria-live="polite">' + (key === 'formulas' ? 'Run on demand' : 'Checking…') + '</span>' +
+    '</button>' +
+    '<div class="cn-sys-fold-body" id="cn-sys-fb-' + esc(key) + '"' + (open ? '' : ' hidden') + '>' + inner + '</div></section>';
+}
+/** Open, close or toggle a section in place; remembered for the session. */
+function cnSysFoldOpen_(sec, force) {
+  if (!sec) return;
+  var key = sec.getAttribute('data-sys');
+  var body = sec.querySelector('.cn-sys-fold-body');
+  var btn = sec.querySelector('.cn-sys-fold-head');
+  var open = force != null ? !!force : !!(body && body.hidden);
+  if (body) body.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  sec.classList.toggle('is-open', open);
+  CN_STATE.sysOpen = CN_STATE.sysOpen || {};
+  CN_STATE.sysOpen[key] = open;
+}
+function cnSysFoldSum_(key, text, tone) {
+  var el = document.getElementById('cn-sys-fs-' + key);
+  if (!el) return;
+  el.textContent = text || '';
+  el.title = text || '';   // the line is cut to one row; the whole of it on hover
+  el.className = 'cn-sys-fold-sum' + (tone ? ' tone-' + tone : '');
+}
+/** PURE (Node-pinned) — which findings a folded section owns. */
+function cnSysFoldOwns_(key, f) {
+  var lookup = String(f.id || '').indexOf('oop') === 0;
+  if (key === 'oop') return lookup;
+  if (key === 'storage') return f.area === 'storage' && !lookup;
+  if (key === 'health') return f.area === 'automation' || f.area === 'cdr';
+  return false;
+}
+/** PURE (Node-pinned) — a section's line: the problems it owns, worst first, or
+ *  how many of its checks pass. {text, tone} — tone 'crit' | 'warn' | 'ok'. */
+function cnSysFoldSummary_(key, items) {
+  var mine = (items || []).filter(function (f) { return cnSysFoldOwns_(key, f); });
+  var bad = mine.filter(function (f) { return f.severity !== 'ok'; }).sort(function (a, b) {
+    return (a.severity === 'fail' ? 0 : 1) - (b.severity === 'fail' ? 0 : 1);
+  });
+  if (!bad.length) return { text: mine.length ? mine.length + ' check' + (mine.length === 1 ? '' : 's') + ' passing' : 'Nothing to check', tone: mine.length ? 'ok' : '' };
+  return { text: bad.length + ' need' + (bad.length === 1 ? 's' : '') + ' a look — ' + bad[0].title, tone: bad[0].severity === 'fail' ? 'crit' : 'warn' };
+}
+/** PURE (Node-pinned) — the Email deliveries line: failures in the window lead. */
+function cnDigestFoldSummary_(res) {
+  if (!res) return { text: 'Checking…', tone: '' };
+  if (res.error) return { text: 'Could not be read', tone: 'warn' };
+  if (res.missing) return { text: 'No delivery recorded yet', tone: '' };
+  var rows = res.rows || [];
+  var failed = rows.filter(function (r) { return r.status === 'failed'; }).length;
+  var lost = (res.writeFailures && res.writeFailures.count) || 0;
+  if (failed) return { text: failed + ' failed in ' + (res.days || 14) + ' days' + (lost ? ' · ' + lost + ' not logged' : ''), tone: 'crit' };
+  if (lost) return { text: lost + ' delivery row' + (lost === 1 ? '' : 's') + ' could not be logged', tone: 'warn' };
+  return { text: rows.length + ' in ' + (res.days || 14) + ' days · none failed', tone: 'ok' };
+}
+/** PURE (Node-pinned) — the reply check's line: replies waiting for an answer lead. */
+function cnReplyFoldSummary_(res) {
+  if (!res) return { text: 'Checking…', tone: '' };
+  if (res.error) return { text: 'Could not be read', tone: 'warn' };
+  var waiting = (res.rows || []).reduce(function (n, r) { return n + (Number(r.waiting) || 0); }, 0);
+  var off = res.flagOn === false ? ' · the check is OFF' : '';
+  return { text: (waiting ? waiting + ' waiting for an answer' : 'Nothing waiting') + off, tone: waiting || off ? 'warn' : 'ok' };
+}
+
 function cnRenderSystemFindings_() {
   var health = CN_STATE.adminHealth, storage = CN_STATE.adminStorage;
   var r = cnHealthFindings_(health, storage, CN_STATE.adminOop);
@@ -13848,6 +13973,12 @@ function cnRenderSystemFindings_() {
     cnSetSysCard_(key, label, tone, val, sub);
   });
   cnSetSysBadge_(needs.length, worst);
+  // 26post R15: each folded section's line, from these same items (g151).
+  ['storage', 'oop', 'health'].forEach(function (k) {
+    var pendingK = k === 'health' ? health === null : (k === 'oop' ? CN_STATE.adminOop == null : storage === null);
+    var sm = pendingK ? { text: 'Checking…', tone: '' } : cnSysFoldSummary_(k, items);
+    cnSysFoldSum_(k, sm.text, sm.tone);
+  });
 
   var slot = document.getElementById('cn-sys-findings');
   if (!slot) return;
@@ -13879,7 +14010,7 @@ function cnRenderSystemFindings_() {
       oks.map(function (f) { return '<li>' + esc(f.title) + (f.detail ? ' <span class="why">— ' + esc(f.detail) + '</span>' : '') + '</li>'; }).join('') +
       '</ul></details>' : '';
   slot.innerHTML = '<div class="panel" style="margin-bottom:20px">' + head + pendingHtml + listHtml + okHtml +
-    '<div style="font-size:11px;color:var(--muted-3)">Reference detail for every check is in the Storage inventory and Automation detail panels below.</div>' +
+    '<div style="font-size:11px;color:var(--muted-2)">Reference detail for every check is in the folded sections below — each says on its line whether it needs a look.</div>' +
   '</div>';
 }
 

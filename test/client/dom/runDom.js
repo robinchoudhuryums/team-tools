@@ -5370,7 +5370,11 @@ test('G3 DOM (cycle 25 E1): the digest delivery log has a panel beside Automatio
   assert.ok(panel, 'the delivery log has a panel in the Admin System tab');
   assert.strictEqual(called, 1, 'fetched once, on enter');
   const health = h.window.document.getElementById('cn-admin-health');
-  assert.ok(health && health.nextElementSibling && health.nextElementSibling.id === 'cn-admin-digests', 'it sits directly beside Automation Health');
+  // 26post R15: each slot rides its own fold — the Email deliveries fold follows Automation detail's.
+  const hf = health && health.closest('.cn-sys-fold');
+  assert.ok(hf && hf.nextElementSibling && hf.nextElementSibling.getAttribute('data-sys') === 'digests' &&
+    hf.nextElementSibling.contains(h.window.document.getElementById('cn-admin-digests')), 'it sits directly beside Automation Health');
+  assert.ok(/failed in 14 days/.test(h.window.document.getElementById('cn-sys-fs-digests').textContent), 'and its folded line leads with the failures');
   const txt = panel.textContent;
   assert.ok(/Manager daily brief/.test(txt) && /floor\.lead@x\.com/.test(txt) && /Failed/.test(txt) && /Suppressed/.test(txt), 'each decision, labelled, per recipient');
   assert.ok(/quota <b>exceeded<\/b>/.test(txt) && !panel.querySelector('td b'), 'a server string renders as TEXT, never markup');
@@ -17980,5 +17984,45 @@ test('26post R14 DOM: Admin → Config is grouped and folded — every card land
   const other = doc.getElementById('cn-cfg-g-other');
   assert.ok(other && other.querySelector('.cn-cfg-card[data-cfg="zzz"]'), 'an unnamed card is listed under Other, folded with the rest');
   h.read('CN_STATE.cfgOpen = {};');
+});
+
+test('26post R15 DOM: Admin → System lands with Needs attention and every section folded to its line — the Storage line names its finding, an Overview card\'s link opens its section, the email log\'s table is behind its own toggle, and deploy readiness is Overview\'s last line', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.sysOpen = {};');
+  h.run.respond('getDigestDeliveries', () => ({ days: 14, retentionDays: 90, rows: [{ at: 't', digest: 'urgent', recipient: 'a@x', status: 'failed', items: 1, reason: 'quota' }] }));
+  h.run.respond('getDeployReadiness', () => ({ items: [{ status: 'warn', label: 'Forms store', detail: 'unset' }], summary: { ok: 3, warn: 1, fail: 0 }, configTimezone: 'Asia/Kolkata' }));
+  h.run.respond('getStorageHealth', () => ({ error: 'Storage read timed out' }));   // a degraded read is a finding, said folded
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  h.read('cnAdminTab_')('system');
+  const doc = h.window.document;
+  const fold = (k) => doc.querySelector('.cn-sys-fold[data-sys="' + k + '"]');
+  ['storage', 'oop', 'formulas', 'health', 'digests', 'replyreviews'].forEach((k) =>
+    assert.ok(fold(k) && fold(k).querySelector('.cn-sys-fold-body').hidden, k + ' is folded on arrival'));
+  assert.ok(doc.getElementById('cn-sys-findings') && !doc.getElementById('cn-sys-findings').closest('.cn-sys-fold'), 'Needs attention is never folded');
+  const line = (k) => doc.getElementById('cn-sys-fs-' + k);
+  assert.ok(/1 failed in 14 days/.test(line('digests').textContent) && line('digests').classList.contains('tone-crit'), 'the email line leads with the failure');
+  assert.ok(/needs a look/.test(line('storage').textContent) && line('storage').classList.contains('tone-crit'),
+    'a storage read that failed is said on the folded line — never "passing"');
+  // An Overview card is a link into its section: the section opens.
+  h.read('cnAdminTab_')('system', 'cn-sys-sec-digests');
+  assert.ok(!fold('digests').querySelector('.cn-sys-fold-body').hidden && fold('digests').querySelector('.cn-sys-fold-head').getAttribute('aria-expanded') === 'true',
+    'a link into a folded section opens it');
+  // The storage read failed, so its panel (and its anchor) was never drawn — the Overview card's link still opens the section.
+  assert.ok(!doc.getElementById('cn-sys-sec-storage'), 'sanity: no storage anchor after a failed read');
+  h.read('cnAdminTab_')('system', 'cn-sys-sec-storage');
+  assert.ok(!fold('storage').querySelector('.cn-sys-fold-body').hidden, 'the link opens the fold where the failure is said');
+  // The email log: the per-email lines in view, the table behind its own toggle.
+  h.read('cnSysFoldOpen_')(fold('digests'), true);
+  const log = fold('digests').querySelector('details.cn-dd-log');
+  assert.ok(log && !log.open && log.querySelector('table'), 'the row-by-row table is behind "Show the log"');
+  // Overview: deploy readiness last, its line the checklist's pill.
+  const ov = doc.querySelector('.cn-admin-pane[data-pane="overview"]');
+  assert.ok(ov.lastElementChild && ov.lastElementChild.getAttribute('data-sys') === 'deploy', 'deploy readiness is the last thing on Overview');
+  assert.ok(/1 warning/.test(line('deploy').textContent) && line('deploy').classList.contains('tone-warn'), 'folded to its pill');
+  h.read('CN_STATE.sysOpen = {};');
 });
 
