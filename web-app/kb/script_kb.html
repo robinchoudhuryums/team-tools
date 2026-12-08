@@ -2376,14 +2376,13 @@ function oopEligHeaderHtml_(addr, res) {
   if (dc.length) {
     // 26post (operator 2026-12-08): a city whose Accepts cell says "No" is
     // listed and NOT served — said so, under a warning, never a green check.
-    var anyNot = dc.some(function (c) { return c.served === 'no' || c.served === 'unknown'; });
+    var anyNot = dc.some(function (c) { return c.served === 'no'; });
     html += '<div class="kb-elig-city">' + icon(anyNot ? 'warning' : 'checkCircle', 12) + ' ' +
       dc.map(function (c) {
         var acc = String(c.accepts || '');
         return esc(c.name) + (c.state ? ', ' + esc(c.state) : '') +
           (c.served === 'no' ? ' — listed, but its Accepts cell says "' + esc(acc) + '": not served'
-            : c.served === 'unknown' ? ' — listed; its Accepts cell ("' + esc(acc) + '") does not say yes or no'
-            : (acc && !/^\s*(yes|y|x)\s*$/i.test(acc) ? ' — delivers ' + esc(acc) : ' — listed delivery city'));
+            : ' — listed delivery city');   // the sheet's Accepts text describes the row ("Exact City We Can Take Scooter"); it is not repeated
       }).join(' · ') +
       '<span class="kb-elig-city-note">Applies only to items whose Area Eligibility names the city list — each verdict below says so.</span>' +
     '</div>';
