@@ -5499,6 +5499,24 @@
     "planPayPeriodClose_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-62: activity flags on the close card — the server twin of tcalActFlags_, the ActivitySummary range reader and the uncondensed-day count",
+   "added": [
+    "activityActByDate_",
+    "activitySummaryRange_",
+    "payCloseUncondensed_",
+    "punchActFlags_"
+   ],
+   "removed": [],
+   "changed": [
+    "getEmployeeTimesheetForManager",
+    "getPayPeriodClose",
+    "punchFlagSkipDates_",
+    "punchFlagsForDays_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9213,6 +9231,11 @@
    "kind": "function",
    "sha": "b16ab7637211bdf5"
   },
+  "activityActByDate_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "5b3b3ba1affb2d9c"
+  },
   "activityBlocksDecode_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -9322,6 +9345,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "96d05c6cfc23fd0f"
+  },
+  "activitySummaryRange_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4d531c30e1780c3d"
   },
   "addDaysIso_": {
    "file": "10_core.js",
@@ -11951,7 +11979,7 @@
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "457c81694efb465c"
+   "sha": "3bd791fa2ebca324"
   },
   "getEmployeesList": {
    "file": "20_timeclock.js",
@@ -12481,7 +12509,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "650152ad06dc6117"
+   "sha": "3fae182dfcec7436"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -14703,6 +14731,11 @@
    "kind": "function",
    "sha": "75364d0d933db26d"
   },
+  "payCloseUncondensed_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "a83cdf435074bffd"
+  },
   "payPeriodRange_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -14873,6 +14906,11 @@
    "kind": "function",
    "sha": "f54af7218152d716"
   },
+  "punchActFlags_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "aee0f4af55e30adc"
+  },
   "punchAdjustDecideAll_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -14896,12 +14934,12 @@
   "punchFlagSkipDates_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "b3959d30c4155ed3"
+   "sha": "1903ed2fcda2fd5d"
   },
   "punchFlagsForDays_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c9d86f3d64077725"
+   "sha": "45cc6a151de973a7"
   },
   "punchFlags_": {
    "file": "20_timeclock.js",

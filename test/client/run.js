@@ -49528,7 +49528,8 @@ test('FP3 (cycle 26): the contrast sweep\'s maths — WCAG ratio, the large-text
   // What the walk refuses to judge is COUNTED, never passed (g128): its three outcomes are in the source.
   const walk = C.inPage.toString();
   assert.ok(/if \(image\) \{ unchecked\+\+; continue; \}/.test(walk) && /return \{ low, lowCount, checked, unchecked \};/.test(walk));
-  assert.ok(/Math\.round\(got \* 100\) \/ 100 < want/.test(walk), 'compared at two decimals, as axe reports it');
+  assert.ok(/if \(got < want\)/.test(walk) && !/Math\.round\(got \* 100\) \/ 100 < want/.test(walk), 'FO-26-56: compared at the EXACT ratio, as axe compares it — two decimals passed 4.497:1');
+  assert.ok(/ratio: Math\.floor\(got \* 100\) \/ 100/.test(walk), 'shown rounded down, so a failing pair never reads as its threshold');
 });
 
 test('FP3 (cycle 26): the sweep is KEPT and it gates — every scenario\'s report carries it, `--axe` fails a handbook screen on a low pair (a local PASS was not CI\'s, three times), the verdict is the gate\'s (driven), and CI checks the sweep against known pairs', () => {
@@ -55946,6 +55947,74 @@ test('FO-26-58: the shell\'s leave guard — enterTool and showView ask BEFORE a
   assert.deepStrictEqual([rd('a'), rd('b'), rd('c')], ['', 'x', '']);
   const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
   assert.ok(/registerLeaveGuard_\('callNotesAdmin', function \(\) \{ return cnCfgLeaveText_\(document\.querySelectorAll\('\.cn-cfg-card\.is-dirty'\)\.length\); \}\)/.test(cn), 'Admin registers, from the cards marked Unsaved');
+});
+
+test('FO-26-62: the activity flags reach the close card and Day Edit — the server twin of Team Punches\' rule gives the SAME flags over one grid, read from ONE ActivitySummary read, a day not condensed is not read (never "no activity"), a holiday skipped and a day off still read (driven)', () => {
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  const ctx = e2Ctx_({ PUNCH_FLAG_RULES: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
+    getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25', name: 'Christmas' }] : []) });
+  vm.runInContext(['timeToMins_', 'breakSortKey_', 'breakPairs_', 'breakOpenLeave_', 'calcHours_', 'schedLunchBreak_', 'punchFlags_', 'punchActFlags_', 'punchFlagDayFromPm_', 'punchFlagsForDays_',
+    'punchFlagSkipDates_', 'activitySummaryRange_', 'activityActByDate_', 'payCloseUncondensed_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  const R = ctx.PUNCH_FLAG_RULES;
+  // THE MIRROR: one grid, both rules.
+  const sb = buildSandbox([]);
+  loadFunction(sb, 'tc/script_manager.html', 'tcalMins_');
+  const client = loadFunction(sb, 'tc/script_manager.html', 'tcalActFlags_');
+  const grid = [
+    [{ clockIn: '08:00:00', clockOut: '17:00:00' }, { first: '08:05', last: '16:58' }],
+    [{ clockIn: '08:00:00', clockOut: '17:00:00' }, { first: '08:45', last: '17:40' }],
+    [{ clockIn: '08:00:00', clockOut: '17:00:00' }, { first: '07:10', last: '17:00' }],
+    [{ clockIn: '08:00', clockOut: null }, { first: '09:01', last: '12:00' }],
+    [{ clockIn: '08:00', clockOut: '17:00' }, null],
+    [{ clockIn: '22:00', clockOut: '06:00' }, { first: '22:10', last: '07:00' }],
+    [{ clockIn: '08:00', clockOut: '17:00' }, { first: '', last: '' }],
+    [{ clockIn: null, clockOut: null }, { first: '08:00', last: '09:00' }],
+  ];
+  grid.forEach(([day, act], i) => {
+    const s = J(ctx.punchActFlags_(day, act, R)), c = J(client(Object.assign({ ph: true }, day), act, true, R));
+    assert.deepStrictEqual(s, c, 'case ' + i + ': the server and Team Punches agree');
+  });
+  assert.ok(grid.some(([d, a]) => ctx.punchActFlags_(d, a, R).length) && grid.some(([d, a]) => !ctx.punchActFlags_(d, a, R).length), 'non-vacuous: the grid has flagged and clean days');
+  // The range reader: a date any rep has a row for is condensed.
+  const rows = [['2026-12-07', 'E9', 'Asia/Manila', 40, '08:50', '17:02'], ['2026-12-07', 'E8', 'x', 1, '09:00', '10:00'], ['2026-12-08', 'E8', 'x', 1, '09:00', '10:00'], ['2026-11-30', 'E9', 'x', 1, '08:00', '09:00']];
+  const range = ctx.activitySummaryRange_(rows, '2026-12-01', '2026-12-31');
+  assert.deepStrictEqual(Object.keys(range.condensed).sort(), ['2026-12-07', '2026-12-08'], 'only the span');
+  assert.deepStrictEqual(J(ctx.activityActByDate_(range, 'E9')), { '2026-12-07': { first: '08:50', last: '17:02' }, '2026-12-08': null },
+    'THE CASE: a condensed day with no row for the rep is null (no activity); a day not condensed is absent (not read)');
+  // Through the day rule: an off day still reads activity, a holiday does not, and an unread day flags nothing.
+  ctx.TO = { EMP_ID: 0, DATE: 2, TYPE: 3, STATUS: 5 };
+  const skip = J(ctx.punchFlagSkipDates_('E9', [['h'], ['E9', '', '2026-12-08', 'Full Day', '', 'approved'], ['E9', '', '2026-12-25', 'Full Day', '', 'approved']], '2026-12-01', '2026-12-31'));
+  assert.deepStrictEqual([skip['2026-12-08'], skip['2026-12-25']], ['off', 'holiday'], 'why a day is skipped; a holiday wins over a day off');
+  const sched = { startMin: 480, lengthMin: 540, breaks: [{ startMin: 720, lenMin: 60, label: 'Lunch' }] };
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-25'].map((d) => ctx.punchFlagDayFromPm_(d, { ClockIn: '08:00', ClockOut: '17:00', LunchOut: '12:00', LunchIn: '13:00' }, '2026-12-28'));
+  const act = { '2026-12-07': { first: '08:50', last: '17:02' }, '2026-12-08': null, '2026-12-25': null };
+  const f = J(ctx.punchFlagsForDays_(days, sched, R, skip, act));
+  assert.deepStrictEqual(f['2026-12-07'].map((x) => x.kind), ['actLate'], 'the activity flag joins the schedule rule');
+  assert.deepStrictEqual(f['2026-12-08'].map((x) => x.kind), ['noActivity'], 'a day off: no schedule flags, the activity still read (as Team Punches does)');
+  assert.ok(!f['2026-12-09'] && !f['2026-12-25'], 'a day not read flags nothing; a holiday is skipped whole');
+  assert.deepStrictEqual(J(ctx.punchFlagsForDays_(days, sched, R, skip, null))['2026-12-08'], undefined, 'no activity map at all (the read failed): schedule flags only');
+  assert.strictEqual(ctx.payCloseUncondensed_([{ start: '2026-12-07', end: '2026-12-13' }], range.condensed, '2026-12-11'), 2, 'past weekdays not condensed: the 9th and 10th — 7th and 8th are; the 11th is today');
+  // The endpoint: one summary read, a failure said, PH-gated notes.
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.strictEqual((ep.match(/ACTIVITY_SUMMARY_TAB/g) || []).length, 1, 'ONE read of ActivitySummary');
+  assert.ok(/catch \(e\) \{ actRange = null; actError = e\.message; \}/.test(ep) && /actError: phChecked \? actError : ''/.test(ep), 'a failed read is said, and only where there are Philippines reps');
+  // The card's note and Day Edit's line.
+  const s2 = buildSandbox([]);
+  s2.esc = b9Esc_; s2.icon = () => ''; s2.dispTime = (t) => t; s2.errorStateHtml_ = (t) => t;
+  ['payCloseInferredHtml_', 'payCloseFlagsHtml_'].forEach((n) => loadFunction(s2, 'tc/script_manager.html', n));
+  const card = loadFunction(s2, 'tc/script_manager.html', 'renderPayCloseCard_');
+  assert.ok(/App activity could not be read \(gone\)/.test(card({ periods: [], actError: 'gone', graceDays: 2 })));
+  assert.ok(/App activity for 2 recent workdays is not condensed yet/.test(card({ periods: [], actUncondensed: 2, graceDays: 2 })));
+  assert.ok(!/App activity/.test(card({ periods: [], graceDays: 2 })), 'nothing said when it was all read');
+  loadFunction(s2, 'tc/script_manager.html', 'tcalMins_'); loadFunction(s2, 'tc/script_manager.html', 'tcalActFlags_');
+  const de = loadFunction(s2, 'tc/script_manager.html', 'deFlagsHtml_');
+  const info = { ph: true, flagRules: R, byDate: {}, skip: {}, saved: { clockIn: '08:00:00', clockOut: '17:00:00' } };
+  assert.ok(/App activity starts 50 min after clock-in/.test(de(info, '2026-12-07', { data: { first: '08:50', last: '16:50', keptFrom: '2026-11-01' } })), 'Day Edit adds the activity flag from its own read');
+  assert.strictEqual(de(info, '2026-12-07', { failed: true, data: null }), '', 'a failed read: no flag');
+  assert.strictEqual(de(info, '2026-12-07', { data: null }), '', 'still loading: no flag');
+  assert.strictEqual(de(info, '2026-10-07', { data: { first: '', last: '', keptFrom: '2026-11-01' } }), '', 'THE CASE: a day before the kept activity is not "no activity"');
+  assert.strictEqual(de(Object.assign({}, info, { skip: { '2026-12-25': 'holiday' } }), '2026-12-25', { data: { first: '', last: '', keptFrom: '2026-11-01' } }), '', 'a holiday is skipped');
+  assert.ok(/No app activity while clocked in/.test(de(info, '2026-12-08', { data: { first: '', last: '', keptFrom: '2026-11-01' } })), 'a held day with none is said');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

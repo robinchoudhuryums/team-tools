@@ -18292,3 +18292,32 @@ test('FO-26-58 DOM: leaving Admin with a Config card still Unsaved asks first â€
   h.read('CN_STATE.cfgOpen = {}; delete LEAVE_GUARDS_.clock;');
 });
 
+test('FO-26-62 DOM: Day Edit adds the activity flag once its activity read lands, from the SAVED times â€” none while it loads, none from a failed read', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
+  const date = '2026-12-07';
+  const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
+  const punches = { startDate: date, endDate: date, days: [{ date, clockIn: '08:00:00', clockOut: '17:00:00', breaks: [{ out: '12:00:00', in: '12:30:00' }] }],
+    punchFlags: { ph: true, flagRules: rules, schedLunchMin: 720, skip: {}, byDate: {} } };
+  const flagsEl = () => h.document.getElementById('de-flags');
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'Asia/Manila');
+  h.run.flushSuccess(punches, 'getEmployeeTimesheetForManager');
+  assert.ok(flagsEl().hidden, 'no schedule flag and the activity still loading: nothing said');
+  h.run.flushSuccess({ date, timezone: 'Asia/Manila', blockMin: 10, keptFrom: '2026-11-01', first: '08:50', last: '16:55', pings: 40, blocks: [] }, 'managerGetDayActivity');
+  assert.ok(!flagsEl().hidden && /Flagged, as saved: App activity starts 50 min after clock-in/.test(flagsEl().textContent), flagsEl().textContent);
+  // A typed edit does not move it: the line is the SAVED day's.
+  const ci = h.document.getElementById('de-clockin'); ci.value = '08:45'; ci.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(/starts 50 min after clock-in/.test(flagsEl().textContent), 'as saved, not as typed');
+  h.run.drain();
+  h.window.closeOverlay(h.document.getElementById('day-edit-overlay'), { saved: true });
+  h.document.querySelectorAll('.ui-dialog-ok').forEach((b) => h.dispatchKey('Enter', { target: b }));
+  h.run.drain();
+  // A failed activity read: no activity flag, never "no activity".
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'Asia/Manila');
+  h.run.flushSuccess(punches, 'getEmployeeTimesheetForManager');
+  h.run.flushSuccess({ error: 'quota' }, 'managerGetDayActivity');
+  assert.ok(flagsEl().hidden, 'a failed read says nothing here (the activity panel says it could not read)');
+  h.run.drain();
+});
+

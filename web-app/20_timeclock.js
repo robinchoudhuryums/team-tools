@@ -5226,8 +5226,10 @@ function getEmployeeTimesheetForManager(targetEmpId, startDate, endDate) {
         const sl = schedLunchBreak_(sched);
         const days = ts.days.map((d) => ({ date: d.date, clockIn: d.clockIn, clockOut: d.clockOut, breaks: d.breaks, hours: d.hoursWorked, inProgress: d.inProgress }));
         const toRows = getOrCreateTimeOffSheet_().getDataRange().getValues();
+        const skip = punchFlagSkipDates_(target.id, toRows, ts.startDate, ts.endDate);
         ts.punchFlags = { ph: true, flagRules: PUNCH_FLAG_RULES, schedLunchMin: sl ? Number(sl.startMin) : null,
-          byDate: punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, punchFlagSkipDates_(target.id, toRows, ts.startDate, ts.endDate)) };
+          byDate: punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, skip),
+          skip: skip };   // FO-26-62: why a day is skipped — Day Edit reads the activity flags from its own activity read
       } catch (e) { ts.punchFlags = { ph: true, error: e.message }; }
     }
     return ts;
@@ -6851,6 +6853,19 @@ function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, toda
   });
   return { periods: out, orphans: orphans.map((p) => ({ id: p.id, name: p.name, date: p.date, kind: p.kind, label: p.label })) };
 }
+/** PURE (Node-pinned) — FO-26-62: the past weekdays inside the dated periods
+ *  (before `todayIso`) whose activity is not condensed — the days the close
+ *  card's activity flags could not read. */
+function payCloseUncondensed_(periods, condensed, todayIso) {
+  const seen = {};
+  (periods || []).forEach((p) => {
+    for (let d = p.start; d <= p.end && d < todayIso; d = addDaysIso_(d, 1)) {
+      const dow = new Date(d + 'T12:00:00Z').getUTCDay();
+      if (dow !== 0 && dow !== 6 && !(condensed && condensed[d])) seen[d] = true;
+    }
+  });
+  return Object.keys(seen).length;
+}
 /** PURE (FS1) — the key a pending confirm request and an inferred time meet on. */
 function payCloseAskKey_(id, date, type) {
   return String(id) + '|' + String(date) + '|' + String(type);
@@ -6904,19 +6919,28 @@ function getPayPeriodClose() {
     // against each rep's schedule), over the read above. Best-effort and SAID:
     // a failure is `flagsError` and the card says it could not check — never
     // "no flags" (INV-187). They do not hold up the export, like FR1's times.
-    let flagsByEmp = null, flagsError = '';
+    let flagsByEmp = null, flagsError = '', actRange = null, actError = '', phChecked = 0;
     if (dated.length) {
+      // FO-26-62: the condensed app activity over the same span, ONE read of
+      // ActivitySummary. A failed read leaves the schedule flags standing and
+      // is said (`actError`) — never read as "no activity".
+      try {
+        const sumSheet = getAdpSS_().getSheetByName(ACTIVITY_SUMMARY_TAB);
+        const sl = sumSheet ? sumSheet.getLastRow() : 0;
+        actRange = activitySummaryRange_(sl >= 2 ? sumSheet.getRange(2, 1, sl - 1, 6).getValues() : [], from, to);
+      } catch (e) { actRange = null; actError = e.message; }
       try {
         flagsByEmp = {};
         for (let i = 1; i < rows.length; i++) {
           if (!empIsPhTeam_(rows[i])) continue;
           const id = payrollSubjectId_(rows[i]);
           if (!id || !punchDaysByEmp[id]) continue;
+          phChecked++;
           const tz = safeTimezone_(String(rows[i][EMP.TIMEZONE] || '').trim());
           const sched = empShiftSchedule_({ id: id, scheduleRaw: String(rows[i][EMP.SCHEDULE] || '').trim() }, tz);
           const repToday = fmtDateTz_(now, tz);
           const days = Object.keys(punchDaysByEmp[id]).sort().map((d) => punchFlagDayFromPm_(d, punchDaysByEmp[id][d], repToday)).filter(Boolean);
-          const f = punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, punchFlagSkipDates_(id, toRows, from, to));
+          const f = punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, punchFlagSkipDates_(id, toRows, from, to), actRange ? activityActByDate_(actRange, id) : null);
           if (Object.keys(f).length) flagsByEmp[id] = f;
         }
       } catch (e) { flagsByEmp = null; flagsError = e.message; }
@@ -6928,6 +6952,9 @@ function getPayPeriodClose() {
     const zoneList = Object.keys(zones);
     return { periods: plan.periods, orphans: plan.orphans, todayIso: todayIso,
       flagsError: flagsError,   // FO-26-61 — '' when the flags were read
+      // FO-26-62: the activity half — '' when ActivitySummary was read; and the
+      // span's days that have no condensed activity yet (their activity is not read).
+      actError: phChecked ? actError : '', actUncondensed: (phChecked && actRange) ? payCloseUncondensed_(dated, actRange.condensed, todayIso) : 0,
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS, graceDays: OPEN_PUNCH_GRACE_DAYS,
       tzAbbr: zoneList.length === 1 ? tzAbbr_(zoneList[0]) : '', tzMixed: zoneList.length > 1 };
   } catch (err) {
@@ -10215,16 +10242,62 @@ function punchFlagDayFromPm_(dateIso, pm, todayIso) {
  *  A weekend, a company holiday or a day of approved time off (`skip[date]`)
  *  has no schedule to read a punch against (g154: a half day has no fixed
  *  start). {dateIso: [{kind, text}]} — only flagged days. */
-function punchFlagsForDays_(days, sched, rules, skip) {
+function punchFlagsForDays_(days, sched, rules, skip, actByDate) {
   const out = {};
   if (!sched) return out;
   (days || []).forEach((d) => {
     if (!d || !d.date) return;
     const dow = new Date(d.date + 'T12:00:00Z').getUTCDay();
-    if (dow === 0 || dow === 6 || (skip && skip[d.date])) return;
-    const f = punchFlags_(d, sched, rules);
+    const why = skip && skip[d.date];
+    if (dow === 0 || dow === 6 || why === 'holiday') return;
+    // FO-26-62: the activity flags, as Team Punches reads them — on a day of
+    // time off too (it shows them there), never on a weekend or a holiday.
+    // `actByDate[date]` undefined = not read (no flag); null = read, nothing.
+    const f = (why ? [] : punchFlags_(d, sched, rules))
+      .concat(actByDate && actByDate[d.date] !== undefined ? punchActFlags_(d, actByDate[d.date], rules) : []);
     if (f.length) out[d.date] = f;
   });
+  return out;
+}
+/** FO-26-62 (26post) — PURE (Node-pinned): the activity flags for one rep-day,
+ *  the SERVER twin of Team Punches' `tcalActFlags_` (a behavioural mirror pin
+ *  drives both over one grid). `act` {first, last 'HH:mm'} or null when the
+ *  day's read holds nothing for the rep. A day with no clock-in reads nothing. */
+function punchActFlags_(day, act, rules) {
+  const out = [];
+  if (!day || !day.clockIn) return out;
+  const gap = Number(rules && rules.activityGapMin) || 0;
+  const mins = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null; };
+  const inM = mins(day.clockIn), outM = mins(day.clockOut);
+  const first = act ? mins(act.first) : null, last = act ? mins(act.last) : null;
+  if (first == null) { out.push({ kind: 'noActivity', text: 'No app activity while clocked in' }); return out; }
+  if (inM != null && first - inM > gap) out.push({ kind: 'actLate', text: 'App activity starts ' + (first - inM) + ' min after clock-in' });
+  else if (inM != null && inM - first > gap) out.push({ kind: 'actEarly', text: 'App activity ' + (inM - first) + ' min before clock-in' });
+  if (outM != null && last != null && outM > (inM || 0) && last - outM > gap) out.push({ kind: 'actAfterOut', text: 'App activity ' + (last - outM) + ' min after clock-out' });
+  return out;
+}
+/** FO-26-62 (26post) — PURE (Node-pinned): the condensed activity for a date
+ *  range, out of the ActivitySummary rows ([[date, empId, tz, pings, first,
+ *  last, …]], header row dropped). {byEmp: {empId: {date: {first, last}}},
+ *  condensed: {date: true}}. A date is CONDENSED when any rep has a row for
+ *  it — the nightly job ran for that day, so a rep without one had no
+ *  activity (null); a date no row names is not read (undefined), never "no
+ *  activity" (INV-187). */
+function activitySummaryRange_(rows, fromIso, toIso) {
+  const byEmp = {}, condensed = {};
+  (rows || []).forEach((r) => {
+    const d = String(r[0] || '').trim(), id = String(r[1] || '').trim();
+    if (!d || !id || d < fromIso || d > toIso) return;
+    condensed[d] = true;
+    (byEmp[id] = byEmp[id] || {})[d] = { first: String(r[4] || ''), last: String(r[5] || '') };
+  });
+  return { byEmp: byEmp, condensed: condensed };
+}
+/** FO-26-62 — one rep's activity map for punchFlagsForDays_: {date: act | null}
+ *  for every condensed date; a date not condensed is left out (not read). */
+function activityActByDate_(range, empId) {
+  const out = {}, mine = (range && range.byEmp && range.byEmp[empId]) || {};
+  Object.keys((range && range.condensed) || {}).forEach((d) => { out[d] = mine[d] || null; });
   return out;
 }
 /** FO-26-61 — the dates a rep's punches are NOT read against the schedule:
@@ -10234,13 +10307,13 @@ function punchFlagSkipDates_(empId, toRows, fromIso, toIso) {
   const skip = {};
   const y0 = parseInt(String(fromIso).substring(0, 4), 10), y1 = parseInt(String(toIso).substring(0, 4), 10);
   for (let y = y0; y <= y1 + 1; y++) {   // +1: a Jan 1 on a Saturday is observed on the prior Dec 31
-    getCompanyHolidays_(y).forEach((h) => { if (h.date >= fromIso && h.date <= toIso) skip[h.date] = true; });
+    getCompanyHolidays_(y).forEach((h) => { if (h.date >= fromIso && h.date <= toIso) skip[h.date] = 'holiday'; });
   }
   (toRows || []).slice(1).forEach((r) => {
     if (String(r[TO.EMP_ID] || '').trim() !== empId) return;
     if (String(r[TO.STATUS] || '').trim().toLowerCase() !== 'approved') return;
     const d = normalizeDate_(r[TO.DATE]);
-    if (d && d >= fromIso && d <= toIso) skip[d] = true;
+    if (d && d >= fromIso && d <= toIso && !skip[d]) skip[d] = 'off';   // FO-26-62: why, for the activity flags
   });
   return skip;
 }

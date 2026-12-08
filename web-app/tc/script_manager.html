@@ -487,12 +487,18 @@ function renderPayCloseCard_(res) {
     ? '<div style="font-size:12px;color:var(--warning-deep);margin-top:10px">Pending request(s) for an employee id the roster does not carry, so no pay period can be placed: ' +
       res.orphans.map(function (o) { return esc(o.name || o.id) + ' ' + esc(o.date); }).join(', ') + '</div>'
     : '';
+  // FO-26-62: the flagged days include app-activity flags; where the activity
+  // could not be read, the card says so (the schedule flags still stand).
+  const actNote = res.actError
+    ? '<div class="payclose-flags-head" style="margin-top:8px">' + icon('warning', 12) + ' App activity could not be read (' + esc(res.actError) + ') — the flagged days above are against the schedule only.</div>'
+    : (res.actUncondensed ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">App activity for ' + esc(String(res.actUncondensed)) + ' recent workday' + (res.actUncondensed === 1 ? '' : 's') +
+        ' is not condensed yet (it is each night), so ' + (res.actUncondensed === 1 ? 'that day is' : 'those days are') + ' checked against the schedule only.</div>' : '');
   return '<div class="card">' + head +
     '<div class="mgr-card-sub">Everything that would change the export, per pay period — open or incomplete days and requests still pending, offboarded reps included. ' +
       'The last ' + esc(String(res.graceDays)) + ' days are not counted as open (a shift may still be in progress). ' +
       // F31: the dates are each person's Timesheet dates — their roster timezone, named when the roster has one.
       (res.tzMixed ? 'Each date is in that person\'s own timezone.' : (res.tzAbbr ? 'Dates in ' + esc(res.tzAbbr) + '.' : '')) + '</div>' +
-    blocks + orphans + '</div>';
+    blocks + orphans + actNote + '</div>';
 }
 function mgrPayCloseEdit_(btn) {
   openDayEditModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.date, btn.dataset.tz || null);
@@ -2662,17 +2668,28 @@ var _deFlagInfo = null;
 /** PURE (Node + DOM pinned) — FO-26-61: the flag line's HTML for one day, or ''.
  *  As SAVED: the flags were read from the stored punches, so the line says so
  *  rather than following what is typed; a failed read is said. */
-function deFlagsHtml_(info, dateIso) {
+function deFlagsHtml_(info, dateIso, act) {
   if (!info || !info.ph) return '';
   if (info.error) return icon('warning', 12) + ' <span>This day could not be checked against the schedule (' + esc(info.error) + ').</span>';
-  var f = (info.byDate && info.byDate[dateIso]) || [];
+  var f = ((info.byDate && info.byDate[dateIso]) || []).slice();
+  // FO-26-62: the activity flags, from Day Edit's own activity read (`act` is
+  // DE_ACT) and the SAVED clock times — Team Punches' rule (tcalActFlags_),
+  // never on a weekend or a company holiday, and only from a read that holds
+  // the day: a failed read, one still loading, or a day older than the kept
+  // activity is not "no activity" (INV-187).
+  var d = act && !act.failed ? act.data : null;
+  var dow = new Date(String(dateIso) + 'T12:00:00Z').getUTCDay();
+  var held = d && !d.noLog && !(d.keptFrom && String(dateIso) < d.keptFrom);
+  if (held && info.saved && dow !== 0 && dow !== 6 && !(info.skip && info.skip[dateIso] === 'holiday')) {
+    f = f.concat(tcalActFlags_({ ph: true, clockIn: info.saved.clockIn, clockOut: info.saved.clockOut }, d, true, info.flagRules));
+  }
   if (!f.length) return '';
   return icon('flag', 12) + ' <span><strong>Flagged, as saved:</strong> ' + esc(f.map(function (x) { return x.text; }).join(' · ')) + '</span>';
 }
 function deRenderFlags_() {
   var host = document.getElementById('de-flags');
   if (!host) return;
-  var h = (_dePunches === 'loaded' && !deRangeModeOn_()) ? deFlagsHtml_(_deFlagInfo, _deDate) : '';
+  var h = (_dePunches === 'loaded' && !deRangeModeOn_()) ? deFlagsHtml_(_deFlagInfo, _deDate, DE_ACT) : '';
   host.hidden = !h;
   host.innerHTML = h;
 }
@@ -2961,9 +2978,10 @@ function loadDayEditPunches(empId, start, end) {
       if (data.error) { _dePunches = 'failed'; deSetLoading_('failed', 'couldn\u2019t load this day\u2019s punches — reopen to retry'); deRenderActivity_(); return; }
       deSetLoading_(false);
       _dePunches = 'loaded';   // F16: the day is known now — with punches or with none
-      _deFlagInfo = data.punchFlags || null;   // FO-26-61
-      deRenderFlags_();
       var day = (data.days || []).find(function (d) { return d.date === _deDate; });
+      _deFlagInfo = data.punchFlags || null;   // FO-26-61
+      if (_deFlagInfo && day) _deFlagInfo.saved = { clockIn: day.clockIn || null, clockOut: day.clockOut || null };   // FO-26-62: the times the activity flags read
+      deRenderFlags_();
       if (!day) { deRenderActivity_(); return; }
       // F1 (cycle 25): with "To" already filled the prefill is NOT written into
       // the form — range mode sends every non-blank slot to every day — it is

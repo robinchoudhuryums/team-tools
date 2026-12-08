@@ -2010,6 +2010,7 @@ function runRecAgo(msAgo, notes) {
     getPayPeriodClose: {
       todayIso: todayIso, adjustWindowDays: 30, graceDays: 2, tzAbbr: 'CST', tzMixed: false,   // F31: the roster's own zone, never CONFIG.TIMEZONE
       flagsError: '',   // FO-26-61: the flags were read
+      actError: '', actUncondensed: 1,   // FO-26-62: the activity half read; yesterday not condensed yet
       periods: [
         { cycle: 'Monthly', which: 'previous', start: daysAgo(44), end: daysAgo(14), checkedThrough: daysAgo(14),
           counts: { openDays: 3, pendingTimeOff: 1, pendingAdjust: 1, inferred: 2, inferredRequested: 1, flagged: 0, noLunch: 0 }, ready: false, flagged: [],
@@ -2180,7 +2181,7 @@ function runRecAgo(msAgo, notes) {
             hours: 9.57, incomplete: false, isAdjustment: false, timeOff: null }],
           totalHours: 9.57, daysWorked: 1,
           punchFlags: { ph: true, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
-            schedLunchMin: 750, byDate: { [start]: [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over the scheduled 8.0 h' }] } },
+            schedLunchMin: 750, skip: {}, byDate: { [start]: [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over the scheduled 8.0 h' }] } },
         };
       }
       return {
