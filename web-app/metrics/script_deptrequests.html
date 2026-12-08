@@ -73,9 +73,12 @@ function enterDeptRequestsView(area) {
     .getDeptRequests();
 }
 
-// Operator feedback 2026-08-06 — "My requests" status filter (All default;
-// chips filter the already-fetched combined list client-side, no refetch).
-var DR_FILTER = 'all';
+// 26post R13 (operator 2026-12-08): ONE list of compact rows, chosen by a view
+// chip — Needs attention · All open · Incoming · Mine · Resolved — where the
+// page stacked four card grids (Oldest open, Incoming, Recently resolved, My
+// requests) that showed one request up to three times. '' = the role's default
+// (drDefaultView_). Client-side over the cached payload, no refetch.
+var DR_VIEW = '';
 var DR_LAST_DATA = null;
 
 // Operator feedback round 3 — a DEPARTMENT filter over every list on the
@@ -115,7 +118,7 @@ var DR_RANGE_PRESETS = [
 /** Each list's own order, used while DR_SORT is 'auto'. `resolved` (the
  *  Recently resolved list's) is the newest RESOLUTION first, the order the
  *  server ships — not offered in the menu, since only that list has it. */
-var DR_LIST_SORT = { mine: 'newest', incoming: 'longest', team: 'longest', recent: 'resolved' };
+var DR_LIST_SORT = { attention: 'longest', open: 'longest', incoming: 'longest', mine: 'newest', resolved: 'resolved' };
 var DR_SORT_NOTES = { newest: 'newest first', oldest: 'oldest first', longest: 'longest open first', resolved: 'latest resolved first' };
 /** PURE — the sort a list uses: the chosen one, or the list's own default. */
 function drSortFor_(listKey) {
@@ -267,13 +270,63 @@ function drShowMore_(key) {
   if (area && DR_LAST_DATA) drRender_(area, DR_LAST_DATA, null);
 }
 
-function drSetFilter_(f) {
-  DR_FILTER = (f === 'open' || f === 'resolved') ? f : 'all';
+/** PURE (Node-pinned, 26post R13) — an open request a person should look at
+ *  now: past its SLA or close to it. A reply the hourly check held back is NOT
+ *  counted here — it already leads the page under "Replies to check", and a
+ *  second copy in the list is the repetition this view exists to remove. */
+function drNeedsAttention_(r) {
+  return !!r && r.status !== 'resolved' && (r.slaStatus === 'overdue' || r.slaStatus === 'atrisk');
+}
+/** PURE (Node-pinned) — the view chips this caller has: Incoming only for a
+ *  rep on a department's desk (roster column N). */
+function drViews_(data) {
+  const v = [{ key: 'attention', label: 'Needs attention' }, { key: 'open', label: 'All open' }];
+  if (data && data.myDepts && data.myDepts.length) v.push({ key: 'incoming', label: 'Incoming' });
+  v.push({ key: 'mine', label: 'Mine' }, { key: 'resolved', label: 'Resolved' });
+  return v;
+}
+/** PURE — a manager lands on what needs them; a rep on everything still open. */
+function drDefaultView_(data) { return data && data.isManager ? 'attention' : 'open'; }
+/** The view in force: the chosen one while this caller has it, else the default. */
+function drCurrentView_(data) {
+  const keys = drViews_(data).map(function (x) { return x.key; });
+  return keys.indexOf(DR_VIEW) >= 0 ? DR_VIEW : drDefaultView_(data);
+}
+/** PURE (Node-pinned) — a view's requests from the payload's lists, each
+ *  request ONCE (one request sits in Mine, Incoming and the team list at once).
+ *  attention / open: every open list; incoming: the desk's open requests;
+ *  mine: the caller's own, open and resolved; resolved: the recently resolved
+ *  the caller may reopen, then their own resolved. */
+function drViewItems_(data, key) {
+  const seen = {}, out = [];
+  const open = function (r) { return r.status !== 'resolved'; };
+  const add = function (list, pred) {
+    (list || []).forEach(function (r) {
+      if (!r || (pred && !pred(r))) return;
+      const id = String(r.requestId || '');
+      if (id && seen[id]) return;
+      if (id) seen[id] = 1;
+      out.push(r);
+    });
+  };
+  const d = data || {};
+  if (key === 'mine') add(d.mine);
+  else if (key === 'incoming') add(d.incoming, open);
+  else if (key === 'resolved') { add(d.recentResolved, function (r) { return !open(r); }); add(d.mine, function (r) { return !open(r); }); }
+  else {
+    const pred = key === 'attention' ? drNeedsAttention_ : open;
+    add(d.allOpen, pred); add(d.incoming, pred); add(d.mine, pred);
+  }
+  return out;
+}
+/** A view chip: the list below re-renders from the cached payload. */
+function drSetView_(key) {
+  DR_VIEW = drViews_(DR_LAST_DATA).some(function (x) { return x.key === key; }) ? key : '';
   var area = getDeptRequestsArea_();
   if (area && DR_LAST_DATA) {
     drRender_(area, DR_LAST_DATA, null);
-    // Operator 2026-08-06 — staggered fade+rise on the re-rendered cards so
-    // the filter swap is legible (decoration; reduced-motion-safe).
+    // Operator 2026-08-06 — staggered fade+rise on the re-rendered rows so
+    // the swap is legible (decoration; reduced-motion-safe).
     if (typeof animateListSwap_ === 'function') animateListSwap_(area);
   }
 }
@@ -334,13 +387,32 @@ function drKpiStripHtml_(data) {
   // server's drTeamKpis_ over the loaded window, labelled so.
   const team = data && data.isManager && data.teamKpis;
   if (team) return drTeamKpiStripHtml_(data, team);
+  const c = drKpiCounts_(data);
+  // The id sits on the WRAPPER, not the telemetry grid: drRepaintKpi_ replaces
+  // this element's outerHTML on an in-place resolve, and a note rendered as a
+  // SIBLING would accumulate one copy per patch.
+  return '<div id="dr-kpi"><div class="telemetry" style="margin-bottom:16px">' +
+    '<div class="tel-cell"><div class="tel-label">Open</div><div class="tel-value ' + (c.open ? 'warn' : '') + '">' + c.open + '</div><div class="tel-sub">awaiting resolution</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Overdue</div><div class="tel-value ' + (c.overdue ? 'crit' : '') + '">' + c.overdue + '</div><div class="tel-sub">past their SLA</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Resolved</div><div class="tel-value success">' + c.resolved + '</div><div class="tel-sub">of ' + c.total + '</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Median</div><div class="tel-value">' + esc(c.medianMin != null ? drFmtMin_(c.medianMin) : '—') + '</div><div class="tel-sub">' +
+      esc(c.manualCount ? ('to resolve · ' + c.manualCount + ' marked by hand, not timed') : 'to resolve') + '</div></div>' +
+    '</div>' + drBusinessNoteHtml_(data) + '</div>';
+}
+
+/** PURE (26post R13) — the four figures the strip and the summary line both
+ *  show, from ONE place: a manager's are the server's team-wide counts
+ *  (22post A-7); a rep's are derived here from data.mine, which is why the
+ *  optimistic resolve patch keeps them exact with no round trip. */
+function drKpiCounts_(data) {
+  const t = data && data.isManager && data.teamKpis;
+  if (t) return { scope: 'team', open: t.open, overdue: t.overdue, resolved: t.resolved, total: t.total, medianMin: t.medianMin, manualCount: t.manualCount };
   const mineAll = (data && data.mine) || [];
   const openAll = mineAll.filter(function (r) { return r.status !== 'resolved'; });
   const resolvedAll = mineAll.filter(function (r) { return r.status === 'resolved'; });
-  const overdueCount = openAll.filter(function (r) { return r.slaStatus === 'overdue'; }).length;
   // Operator 2026-09-10 (note #3): a request resolved with the in-app "Mark
   // resolved" button is NOT a timed reply — the server nulls its elapsedMin,
-  // and the optimistic patch below leaves the OPEN figure on the row, so the
+  // and the optimistic patch leaves the OPEN figure on the row, so the
   // median must skip `resolvedVia === 'app'` explicitly. Only email-link
   // resolves (the receiver's own click) carry a resolution time.
   const resolvedMins = resolvedAll
@@ -353,18 +425,44 @@ function drKpiStripHtml_(data) {
   const manualCount = resolvedAll.filter(function (r) { return r.resolvedVia === 'app' || r.resolvedVia === 'self' || r.resolvedVia === 'copy'; }).length;
   // DR-3 (cycle 23): a true median — the client tile is the server's twin.
   const mm = Math.floor(resolvedMins.length / 2);
-  const medianResolve = !resolvedMins.length ? null
+  const medianMin = !resolvedMins.length ? null
     : (resolvedMins.length % 2 ? resolvedMins[mm] : Math.round((resolvedMins[mm - 1] + resolvedMins[mm]) / 2));
-  // The id sits on the WRAPPER, not the telemetry grid: drRepaintKpi_ replaces
-  // this element's outerHTML on an in-place resolve, and a note rendered as a
-  // SIBLING would accumulate one copy per patch.
-  return '<div id="dr-kpi"><div class="telemetry" style="margin-bottom:16px">' +
-    '<div class="tel-cell"><div class="tel-label">Open</div><div class="tel-value ' + (openAll.length ? 'warn' : '') + '">' + openAll.length + '</div><div class="tel-sub">awaiting resolution</div></div>' +
-    '<div class="tel-cell"><div class="tel-label">Overdue</div><div class="tel-value ' + (overdueCount ? 'crit' : '') + '">' + overdueCount + '</div><div class="tel-sub">past their SLA</div></div>' +
-    '<div class="tel-cell"><div class="tel-label">Resolved</div><div class="tel-value success">' + resolvedAll.length + '</div><div class="tel-sub">of ' + mineAll.length + '</div></div>' +
-    '<div class="tel-cell"><div class="tel-label">Median</div><div class="tel-value">' + esc(medianResolve != null ? drFmtMin_(medianResolve) : '—') + '</div><div class="tel-sub">' +
-      esc(manualCount ? ('to resolve · ' + manualCount + ' marked by hand, not timed') : 'to resolve') + '</div></div>' +
-    '</div>' + drBusinessNoteHtml_(data) + '</div>';
+  return { scope: 'mine', open: openAll.length, overdue: openAll.filter(function (r) { return r.slaStatus === 'overdue'; }).length,
+    resolved: resolvedAll.length, total: mineAll.length, medianMin: medianMin, manualCount: manualCount };
+}
+
+/** 26post R13 — the figures in one line above the list; the cards and the
+ *  per-department table fold under it (DR_STATE.sumOpen, session-only). The
+ *  line names an overdue count in the destructive tone, so a folded summary
+ *  never hides a problem. drRepaintKpi_ repaints it with the strip. */
+function drSumLineHtml_(data) {
+  const c = drKpiCounts_(data);
+  const n = function (v) { return esc(String(v == null ? 0 : v)); };
+  return '<span id="dr-sum-line" class="dr-sum-line">' +
+    '<b>' + (c.scope === 'team' ? 'Team' : 'Your requests') + '</b>' +
+    ' · <span class="' + (c.open ? 'dr-sum-warn' : '') + '">' + n(c.open) + ' open</span>' +
+    ' · <span class="' + (c.overdue ? 'dr-sum-crit' : '') + '">' + n(c.overdue) + ' overdue</span>' +
+    ' · ' + n(c.resolved) + ' of ' + n(c.total) + ' resolved' +
+    ' · median ' + esc(c.medianMin != null ? drFmtMin_(c.medianMin) : '—') + '</span>';
+}
+function drSummaryHtml_(data, inner) {
+  const open = !!DR_STATE.sumOpen;
+  const label = data && data.isManager ? 'By department' : 'Details';
+  return '<div class="dr-summary"><div class="dr-sum-row">' + drSumLineHtml_(data) +
+    '<button type="button" class="sp-more dr-sum-toggle" aria-expanded="' + (open ? 'true' : 'false') +
+      '" aria-controls="dr-sum-detail" data-dr-label="' + esc(label) + '" onclick="drToggleSummary_(this)">' +
+      (open ? 'Hide' : esc(label)) + '</button></div>' +
+    '<div id="dr-sum-detail" class="dr-sum-detail"' + (open ? '' : ' hidden') + '>' + inner + '</div></div>';
+}
+/** Open or fold the figures in place — remembered for the session (state, not the DOM). */
+function drToggleSummary_(btn) {
+  DR_STATE.sumOpen = !DR_STATE.sumOpen;
+  const panel = document.getElementById('dr-sum-detail');
+  if (panel) panel.hidden = !DR_STATE.sumOpen;
+  if (btn) {
+    btn.setAttribute('aria-expanded', DR_STATE.sumOpen ? 'true' : 'false');
+    btn.textContent = DR_STATE.sumOpen ? 'Hide' : (btn.getAttribute('data-dr-label') || 'Details');
+  }
 }
 
 /** 22post A-7 — the manager's team-wide strip: the same four cells and the
@@ -455,44 +553,6 @@ function drRender_(area, data, errorMsg) {
         deptNames.map(function (dn) { return mkDeptChip(dn, esc(dn) + ' · ' + deptCounts[dn]); }).join('') +
       '</div>'
     : '';
-  const mine = drListView_(mineAll, 'mine').filter(function (r) {
-    if (DR_FILTER === 'open') return r.status !== 'resolved';
-    if (DR_FILTER === 'resolved') return r.status === 'resolved';
-    return true;
-  });
-  const mkChip = function (key, label) {
-    return '<button type="button" class="toolbar-tab" data-dr-filter="' + key + '" aria-pressed="' + (DR_FILTER === key) +
-      '" onclick="drSetFilter_(\'' + key + '\')">' + label + '</button>';
-  };
-  const filterBar = mineAll.length
-    ? '<div class="toolbar-tabs" role="group" aria-label="Filter by status" style="margin:0 0 10px">' +
-        mkChip('all', 'All') + mkChip('open', 'Open') + mkChip('resolved', 'Resolved') +
-      '</div>'
-    : '';
-  const mineHtml = mine.length
-    ? spCappedTasksHtml_(drFoldedCardsHtml_(mine), DR_SHOWN.mine, "drShowMore_('mine')")
-    : (mineAll.length
-        ? '<div class="dr-empty">No matching requests' + (DR_DEPT_FILTER.length ? ' for the selected department(s)' : '') + (drRangeActive_() ? ' in this date range' : '') + ' in this list.</div>'
-        : '<div class="dr-empty">No tracked requests yet. Send a department email from Call Notes to start one.</div>');
-  const mineFiltered = drListView_(mineAll, 'mine');
-  const mineCount = (DR_DEPT_FILTER.length || drRangeActive_()) ? (mineFiltered.length + ' of ' + mineAll.length) : String(mineAll.length);
-  const mineSection =
-    '<div class="day-section-label" style="margin:14px 0 8px">My requests · ' + mineCount +
-    drCapNoteHtml_(mineAll.length, data && data.mineTotal) + drSortNote_('mine') + '</div>' + filterBar + mineHtml;
-
-  // v2 Incoming inbox — open requests addressed to a department the rep staffs
-  // (roster column N → data.myDepts). Members can resolve in-app here.
-  let incomingSection = '';
-  if (data && data.myDepts && data.myDepts.length) {
-    const inc = drListView_(data.incoming || [], 'incoming');
-    const incHtml = inc.length
-      ? spCappedTasksHtml_(drFoldedCardsHtml_(inc), DR_SHOWN.incoming, "drShowMore_('incoming')")
-      : '<div class="dr-empty">No open requests to your department right now.</div>';
-    incomingSection =
-      '<div class="day-section-label" style="margin:14px 0 8px">Incoming · ' + esc(data.myDepts.join(', ')) + ' · ' + inc.length +
-      drCapNoteHtml_(inc.length, data.incomingTotal) + drSortNote_('incoming') + '</div>' + incHtml;
-  }
-
   // 22post A-7 (operator 2026-09-27): for a manager or admin the page leads
   // with the summary cards BESIDE "Resolution time by department", then the
   // team-wide list, then Incoming, then My requests. A rep's order is unchanged.
@@ -509,14 +569,13 @@ function drRender_(area, data, errorMsg) {
     if (!DR_AUDIT.data && !DR_AUDIT.loading && !DR_AUDIT.error) drAuditLoad_();
     return;
   }
-  if (data && data.isManager) {
-    body = '<div class="dr-top-row"><div class="dr-top-kpi">' + strip + '</div>' +
-        '<div class="dr-top-stats">' + drMgrStatsHtml_(data) + '</div></div>' +
-      deptBar + controls +
-      drMgrTeamHtml_(data) + incomingSection + drRecentHtml_(data) + mineSection;
-  } else {
-    body = strip + deptBar + controls + incomingSection + drRecentHtml_(data) + mineSection;
-  }
+  // 26post R13: the figures fold to one line (the cards and, for a manager, the
+  // per-department table under it); then the filters; then ONE list of rows.
+  const figures = (data && data.isManager)
+    ? '<div class="dr-top-row"><div class="dr-top-kpi">' + strip + '</div>' +
+        '<div class="dr-top-stats">' + drMgrStatsHtml_(data) + '</div></div>'
+    : strip;
+  body = drSummaryHtml_(data, figures) + deptBar + controls + drListHtml_(data);
   // DR1: a manager's Tracker / Audit list switch sits under the title in both modes, so it never moves.
   area.innerHTML = '<div id="dr-body">' + head + (data && data.isManager ? drModeTabsHtml_() : '') + intro + trunc + looks + body + '</div>';
   if (typeof observeReveals === 'function') observeReveals(area);
@@ -732,10 +791,12 @@ function drRequestCardHtml_(item) {
         ' onclick="drResolveClick_(this)">' + icon('check', 12) + ' Mark resolved</button>'
     : '<button type="button" class="sp-more dr-reopen" data-req="' + esc(item.requestId) +
         '" onclick="drReopenClick_(this)">' + icon('refresh', 12) + ' Mark unresolved</button>';
+  // 26post R13: one line on a row — the parts run on with a separator, where
+  // the card stacked them with newlines.
   const body = esc(item.createdAt || '') + (item.byName ? ' · ' + esc(item.byName) : '') +
-    (resolved && item.resolvedBy ? '\nResolved by ' + esc(item.resolvedBy) + (item.resolvedVia === 'reply' ? ' (by reply)' : '') : '') +
-    (!resolved && item.replyVerdict === 'needs-look' && item.repliedAt ? '\nReplied ' + esc(item.repliedAt) + ' — check the thread' : '') +
-    (!resolved && item.reopenedAt ? '\nReopened ' + esc(item.reopenedAt) : '');
+    (resolved && item.resolvedBy ? ' · Resolved by ' + esc(item.resolvedBy) + (item.resolvedVia === 'reply' ? ' (by reply)' : '') : '') +
+    (!resolved && item.replyVerdict === 'needs-look' && item.repliedAt ? ' · Replied ' + esc(item.repliedAt) + ' — check the thread' : '') +
+    (!resolved && item.reopenedAt ? ' · Reopened ' + esc(item.reopenedAt) : '');
   // Note #6 (operator 2026-09-10): the collapsed card reads like the email's
   // subject — "<update type> · <patient name & TRX>" — so the desk can tell
   // which patient a request is about without opening it. A legacy row ships
@@ -1000,35 +1061,54 @@ function drMgrStatsHtml_(data) {
     '<div class="dr-section dr-mgr">' + statTable + '</div></div>';
 }
 
-/** 22post A-7 — the team-wide oldest-open list, above Incoming and My requests. */
-/** 22post D — "Recently resolved": requests the caller may reopen that are
- *  not their own (the server's recentResolved — resolved within reopenDays,
- *  to a department they staff, or any for a manager). Renders nothing when
- *  empty, so a rep on no desk sees no new section. */
-function drRecentHtml_(data) {
-  const all = (data && data.recentResolved) || [];
-  if (!all.length) return '';
-  const list = drListView_(all, 'recent');
-  const count = (DR_DEPT_FILTER.length || drRangeActive_()) ? (list.length + ' of ' + all.length) : String(all.length);
-  const html = list.length
-    ? spCappedTasksHtml_(list.map(drRequestCardHtml_), DR_SHOWN.recent, "drShowMore_('recent')")
-    : '<div class="dr-empty">No matching requests resolved in the last ' + esc(String(data.reopenDays || 7)) + ' days.</div>';
-  return '<div id="dr-recent"><div class="day-section-label" style="margin:18px 0 8px">Recently resolved · last ' +
-    esc(String(data.reopenDays || 7)) + ' days · ' + count + drCapNoteHtml_(all.length, data.recentResolvedTotal) + drSortNote_('recent') + '</div>' + html + '</div>';
-}
-
-function drMgrTeamHtml_(data) {
-  const openAllTeam = data.allOpen || [];
-  const open = drListView_(openAllTeam, 'team');
-  const openCount = (DR_DEPT_FILTER.length || drRangeActive_()) ? (open.length + ' of ' + openAllTeam.length) : String(openAllTeam.length);
-  const openHtml = open.length
-    ? spCappedTasksHtml_(drFoldedCardsHtml_(open), DR_SHOWN.team, "drShowMore_('team')")
-    : '<div class="dr-empty">No ' + (DR_DEPT_FILTER.length ? 'matching ' : '') + 'open requests across the team.</div>';
-
-  return '<div id="dr-mgr-team">' +
-    '<div class="day-section-label" style="margin:18px 0 8px">Oldest open (team-wide) · ' + openCount +
-      drCapNoteHtml_(openAllTeam.length, data.allOpenTotal) + drSortNote_('team') + '</div>' + openHtml +
-  '</div>';
+/** 26post R13 — the cap note's source per view: the payload list the view is
+ *  read from, and the total the server says it held (F18). */
+var DR_VIEW_CAP = { attention: ['allOpen', 'allOpenTotal'], open: ['allOpen', 'allOpenTotal'],
+  incoming: ['incoming', 'incomingTotal'], mine: ['mine', 'mineTotal'], resolved: ['recentResolved', 'recentResolvedTotal'] };
+var DR_VIEW_HEADS = { attention: 'Needs attention — overdue or at risk', open: 'All open',
+  incoming: 'Incoming', mine: 'My requests', resolved: 'Resolved' };
+/** 26post R13 — the view chips and ONE list of compact rows (the shared .sp-task
+ *  card vocabulary, laid out as lines by .dr-reqs). Open views fold repeat
+ *  requests for one TRX; Resolved never folds. #dr-list is the repaint anchor
+ *  (drRepaintMgr_). An empty Needs-attention view says how many are open and on
+ *  time, with the way to them — never a bare "nothing here" (g53). */
+function drListHtml_(data) {
+  const d = data || {};
+  const view = drCurrentView_(d);
+  const filtered = (DR_DEPT_FILTER.length || drRangeActive_());
+  const chips = drViews_(d).map(function (v) {
+    const n = drListView_(drViewItems_(d, v.key), v.key).length;
+    return '<button type="button" class="toolbar-tab" data-dr-view="' + v.key + '" aria-pressed="' + (v.key === view) +
+      '" onclick="drSetView_(this.getAttribute(\'data-dr-view\'))">' + esc(v.label) + ' · ' + n + '</button>';
+  }).join('');
+  const all = drViewItems_(d, view);
+  const list = drListView_(all, view);
+  const cap = DR_VIEW_CAP[view] || [];
+  const capNote = (cap[0] && (d.isManager || cap[0] !== 'allOpen')) ? drCapNoteHtml_((d[cap[0]] || []).length, d[cap[1]]) : '';
+  let head = DR_VIEW_HEADS[view] || 'Requests';
+  if (view === 'incoming' && d.myDepts && d.myDepts.length) head += ' · ' + d.myDepts.join(', ');
+  if (view === 'resolved') head += ' · yours, and others’ in the last ' + (d.reopenDays || 7) + ' days';
+  const count = (filtered && list.length !== all.length) ? (list.length + ' of ' + all.length) : String(all.length);
+  let html;
+  if (list.length) {
+    const rows = view === 'resolved' ? list.map(drRequestCardHtml_) : drFoldedCardsHtml_(list);
+    html = spCappedTasksHtml_(rows, DR_SHOWN[view], "drShowMore_('" + view + "')");
+  } else if (view === 'attention') {
+    const openN = drListView_(drViewItems_(d, 'open'), 'open').length;
+    html = '<div class="dr-empty">' + (openN
+      ? 'Nothing needs attention — ' + openN + ' open request' + (openN === 1 ? ' is' : 's are') + ' within the SLA. ' +
+        '<button type="button" class="dr-range-showall" data-dr-view="open" onclick="drSetView_(this.getAttribute(\'data-dr-view\'))">Show all open</button>'
+      : 'Nothing needs attention, and nothing is open' + (filtered ? ' with these filters' : '') + '.') + '</div>';
+  } else if (view === 'mine' && !(d.mine || []).length) {
+    html = '<div class="dr-empty">No tracked requests yet. Send a department email from Call Notes to start one.</div>';
+  } else {
+    html = '<div class="dr-empty">No ' + (view === 'resolved' ? 'resolved' : 'open') + ' requests' +
+      (DR_DEPT_FILTER.length ? ' for the selected department(s)' : '') + (drRangeActive_() ? ' in this date range' : '') + ' here.</div>';
+  }
+  return '<div id="dr-list">' +
+    '<div class="toolbar-tabs dr-views" role="group" aria-label="Which requests">' + chips + '</div>' +
+    '<div class="day-section-label dr-list-h">' + esc(head) + ' · ' + count + capNote + drSortNote_(view) + '</div>' +
+    '<div class="dr-reqs">' + html + '</div></div>';
 }
 
 // ── In-place resolve (operator 2026-08-24) ─────────────────────────────────
@@ -1100,14 +1180,16 @@ function drApplyResolved_(id) {
 function drRepaintKpi_() {
   const host = document.getElementById('dr-kpi');
   if (host && DR_LAST_DATA) host.outerHTML = drKpiStripHtml_(DR_LAST_DATA);
+  const line = document.getElementById('dr-sum-line');   // 26post R13: the summary line reads the same counts
+  if (line && DR_LAST_DATA) line.outerHTML = drSumLineHtml_(DR_LAST_DATA);
 }
 
 function drRepaintMgr_() {
   if (!DR_LAST_DATA || !DR_LAST_DATA.isManager) return;
   const stats = document.getElementById('dr-mgr-stats');
   if (stats) stats.outerHTML = drMgrStatsHtml_(DR_LAST_DATA);
-  const team = document.getElementById('dr-mgr-team');
-  if (team) team.outerHTML = drMgrTeamHtml_(DR_LAST_DATA);
+  const list = document.getElementById('dr-list');   // 26post R13: the one list (it was the team-wide one)
+  if (list) list.outerHTML = drListHtml_(DR_LAST_DATA);
 }
 
 /** Re-render ONLY this request's card(s) + the KPI strip, from the cached
@@ -1693,6 +1775,47 @@ function drFmtMin_(min) {
   .dr-fold-toggle { align-self: flex-start; }
   .dr-fold-more { display: flex; flex-direction: column; gap: 6px; }
   .dr-fold-more[hidden] { display: none; }
+  /* 26post R13 — the requests as LINES: one column, each .sp-task a row — the
+     department, the subject over who sent it when, the status, the actions.
+     The head's two spans join the row's grid (display: contents). A tone is
+     the left bar alone except Overdue, which keeps its tint, so a list of
+     on-time requests is quiet and an overdue one still stands out. Stacks on
+     a narrow screen — the media query is the reflow, the pop-out included (g50). */
+  .dr-views { margin: 0 0 10px; }
+  .dr-list-h { margin: 4px 0 8px; }
+  .dr-sum-toggle { white-space: nowrap; }
+  .dr-reqs .sp-tasks { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .dr-reqs .sp-task { display: grid; grid-template-columns: minmax(84px, 132px) minmax(0, 1fr) auto auto;
+    column-gap: 16px; row-gap: 1px; align-items: center; padding: 8px 12px; }
+  .dr-reqs .sp-task:not(.st-overdue) { background: var(--paper-card); }
+  .dr-reqs .sp-task > .sp-task-head { display: contents; }
+  .dr-reqs .sp-task-from { grid-column: 1; grid-row: 1 / span 2; white-space: normal; overflow-wrap: anywhere; }
+  .dr-reqs .sp-task-subj { grid-column: 2; grid-row: 1; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dr-reqs .sp-task-body { grid-column: 2; grid-row: 2; min-width: 0; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+  .dr-reqs .sp-task-age { grid-column: 3; grid-row: 1 / span 2; text-align: right; }
+  .dr-reqs .sp-task-actions { grid-column: 4; grid-row: 1 / span 2; margin: 0; flex-wrap: nowrap; justify-content: flex-end; }
+  .dr-reqs .sp-task > .dr-detail, .dr-reqs .sp-task > .dr-reply { grid-column: 1 / -1; }
+  .dr-reqs .dr-fold { padding: 6px; }
+  /* Text links on the rows take the darker accent — --accent is 4.4:1 on white (g61, HB2.4). */
+  #dr-body .sp-more { color: var(--accent-ink); }
+  @media (max-width: 1100px) {
+    .dr-reqs .sp-task { grid-template-columns: minmax(0, 1fr) auto; }
+    .dr-reqs .sp-task-from { grid-row: 1; }
+    .dr-reqs .sp-task-age { grid-column: 2; grid-row: 1; }
+    .dr-reqs .sp-task-subj { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
+    .dr-reqs .sp-task-body { grid-column: 1 / -1; grid-row: 3; }
+    .dr-reqs .sp-task-actions { grid-column: 1 / -1; grid-row: 4; flex-wrap: wrap; justify-content: flex-start; margin-top: 4px; }
+  }
+  /* The figures above the list, folded to one line (26post R13). */
+  .dr-summary { margin: 0 0 12px; }
+  .dr-sum-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 8px 12px;
+    background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .dr-sum-line { font-size: 13px; color: var(--muted); }
+  .dr-sum-line b { color: var(--ink); }
+  .dr-sum-warn { color: var(--warning-deep); font-weight: 600; }
+  .dr-sum-crit { color: var(--danger-deep); font-weight: 600; }
+  .dr-sum-detail { margin-top: 10px; }
+  .dr-sum-detail[hidden] { display: none; }
   /* an open fold is tall — its row's other cards keep their own height (measured) */
   .sp-tasks:has(> .dr-fold) { align-items: start; }
   /* 22post D — the department replied, but a person must look. */

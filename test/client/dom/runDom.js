@@ -5881,45 +5881,54 @@ test('22post A-2a DOM: the Scratchpad reopens INSTANTLY from the session copy, r
   close();
 });
 
-test('22post A-7 DOM: a manager\'s Dept Requests page leads with the team-wide cards BESIDE the resolution table, then team-wide, Incoming, My requests; a rep\'s order is unchanged; the sort re-orders every list', () => {
+test('26post R13 DOM (was 22post A-7): Dept Requests is ONE list of rows chosen by a view chip — a manager lands on Needs attention, each request is listed once, the figures fold to one line above the filters, the per-department table opens under it, and the sort names itself', () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: true });
   h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
+  h.read("DR_VIEW = ''; DR_STATE.sumOpen = false;");
   const item = (id, st, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'x', createdMs: ms, byName: 'Me', status: st, elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const shared = item('i1', 'open', 3000, { slaStatus: 'overdue', elapsedMin: 1500 });
   h.run.respond('getDeptRequests', () => ({ isManager: true, myDepts: ['Billing'], departments: ['Billing'],
-    mine: [item('m-old', 'open', 1000), item('m-new', 'open', 5000)],
-    incoming: [item('i1', 'open', 3000)], allOpen: [item('t1', 'open', 2000, { elapsedMin: 900 })],
-    truncated: false, listCap: 100, mineTotal: 2, incomingTotal: 1, allOpenTotal: 1,
-    teamKpis: { open: 4, overdue: 0, resolved: 9, total: 13, medianMin: 45, manualCount: 0 },
-    deptStats: [{ dept: 'Billing', open: 4, resolved: 9, overdueOpen: 0, slaDays: 2, avgMinutes: 50, medianMinutes: 45, manualResolved: 0, untrackedResolved: 0 }] }));
+    // i1 is the caller's own AND to their desk AND in the team list — one request, three lists.
+    mine: [item('m-old', 'open', 1000), item('m-new', 'open', 5000), shared, item('m-done', 'resolved', 500, { resolvedVia: 'email', elapsedMin: 40 })],
+    incoming: [shared], allOpen: [item('t1', 'open', 2000, { elapsedMin: 900, slaStatus: 'atrisk' }), shared],
+    recentResolved: [item('r1', 'resolved', 800, { resolvedMs: 900, resolvedVia: 'reply', elapsedMin: 20 })], reopenDays: 7,
+    truncated: false, listCap: 100, mineTotal: 4, incomingTotal: 1, allOpenTotal: 2, recentResolvedTotal: 1,
+    teamKpis: { open: 4, overdue: 1, resolved: 9, total: 13, medianMin: 45, manualCount: 0 },
+    deptStats: [{ dept: 'Billing', open: 4, resolved: 9, overdueOpen: 1, slaDays: 2, avgMinutes: 50, medianMinutes: 45, manualResolved: 0, untrackedResolved: 0 }] }));
   h.window.enterTool('callNotes', 'metricsDeptReq');
   h.flushTimers();
-  const top = h.$('.dr-top-row');
-  assert.ok(top, 'the manager top row renders');
-  assert.ok(top.querySelector('#dr-kpi') && top.querySelector('#dr-mgr-stats'), 'the cards sit BESIDE the resolution table');
-  assert.ok(/Open · team/.test(top.textContent) && /Team-wide/.test(top.textContent), 'the cards are team-wide and say so');
-  const body = h.$('#dr-body').textContent;
-  const at = (t) => body.indexOf(t);
-  assert.ok(at('Resolution time by department') < at('Oldest open (team-wide)') && at('Oldest open (team-wide)') < at('Incoming ·') && at('Incoming ·') < at('My requests'),
-    'order: resolution table, team-wide, Incoming, My requests');
-  const mineIds = () => {
-    const lbl = h.$$('.day-section-label').filter((n) => /My requests/.test(n.textContent))[0];
-    const ids = []; let n = lbl.nextElementSibling;
-    while (n) { n.querySelectorAll && n.querySelectorAll('.sp-task[data-req]').forEach((c) => ids.push(c.getAttribute('data-req'))); if (n.matches && n.matches('.sp-task[data-req]')) ids.push(n.getAttribute('data-req')); n = n.nextElementSibling; }
-    return ids;
-  };
-  assert.deepStrictEqual(mineIds(), ['m-new', 'm-old'], 'newest first by default');
-  // Operator 2026-11-02: the summary row is the very top — above the chips and the sort.
-  assert.ok(top.compareDocumentPosition(h.$('.dr-controls')) & h.window.Node.DOCUMENT_POSITION_FOLLOWING,
-    'the summary row comes before the sort and date controls');
-  const heading = (re) => h.$$('.day-section-label').filter((n) => re.test(n.textContent))[0].textContent;
-  assert.ok(/newest first/.test(heading(/My requests/)) && /longest open first/.test(heading(/Oldest open/)) && /longest open first/.test(heading(/Incoming/)),
-    'each list names its own default order — the team-wide oldest-open list is no longer newest first');
+  // The figures: one line, the cards and the table folded under it.
+  const line = h.$('#dr-sum-line');
+  assert.ok(line && /Team/.test(line.textContent) && /4 open/.test(line.textContent) && /1 overdue/.test(line.textContent) && /9 of 13 resolved/.test(line.textContent),
+    'the summary line carries the team figures');
+  assert.ok(line.querySelector('.dr-sum-crit'), 'an overdue count is toned on the folded line — the fold hides no problem');
+  const detail = h.$('#dr-sum-detail');
+  assert.ok(detail.hidden && detail.querySelector('#dr-kpi') && detail.querySelector('#dr-mgr-stats'), 'the cards and the per-department table are folded under it');
+  const tog = h.$('.dr-sum-toggle');
+  h.read('drToggleSummary_')(tog);
+  assert.ok(!h.$('#dr-sum-detail').hidden && tog.getAttribute('aria-expanded') === 'true', 'By department opens them in place');
+  assert.ok(h.$('.dr-summary').compareDocumentPosition(h.$('.dr-controls')) & h.window.Node.DOCUMENT_POSITION_FOLLOWING,
+    'the figures come before the sort and date controls');
+  // The views.
+  const chips = h.$$('[data-dr-view]').filter((b) => b.closest('.dr-views')).map((b) => b.textContent);
+  assert.deepStrictEqual(chips, ['Needs attention · 2', 'All open · 4', 'Incoming · 1', 'Mine · 4', 'Resolved · 2'], 'one chip per view, each with its count');
+  const ids = () => h.$$('#dr-list .sp-task[data-req]').map((c) => c.getAttribute('data-req'));
+  assert.deepStrictEqual(ids(), ['i1', 't1'], 'a manager lands on Needs attention — overdue and at risk, longest open first');
+  assert.ok(/longest open first/.test(h.$('.dr-list-h').textContent), 'the list names its order');
+  h.window.drSetView_('open');
+  assert.deepStrictEqual(ids().slice().sort(), ['i1', 'm-new', 'm-old', 't1'], 'All open lists every open request ONCE — i1 was in three lists');
+  h.window.drSetView_('mine');
+  assert.deepStrictEqual(ids(), ['m-new', 'i1', 'm-old', 'm-done'], 'Mine: newest first, open before resolved');
   h.window.drSetSort_('oldest');
-  assert.deepStrictEqual(mineIds(), ['m-old', 'm-new'], 'the sort control re-orders the list');
-  assert.ok(/oldest first/.test(heading(/Oldest open/)) && /oldest first/.test(heading(/My requests/)), 'a chosen sort applies to every list, and every heading says so');
+  assert.deepStrictEqual(ids(), ['m-old', 'i1', 'm-new', 'm-done'], 'the sort control re-orders the list');
+  assert.ok(/oldest first/.test(h.$('.dr-list-h').textContent), 'and the heading says so');
   h.window.drSetSort_('auto');
+  h.window.drSetView_('resolved');
+  assert.deepStrictEqual(ids(), ['r1', 'm-done'], 'Resolved: the recently resolved others, then the caller\'s own');
+  assert.ok(!h.$('#dr-list .dr-fold'), 'Resolved never folds');
+  h.read("DR_VIEW = ''; DR_STATE.sumOpen = false;");
 });
 
 test('22post B-2b/B-2c DOM: the Scratchpad is a floating NON-modal panel — no backdrop, focus not trapped under a modal, Escape inside closes only it; formatting survives the allowlist and a legacy text pad converts', () => {
@@ -7695,15 +7704,16 @@ test('22post D DOM: a reply-resolved card says so and credits the replier, a nee
   h.flushTimers();
   // E4 (cycle 25): the request CARDS — a "Replies to check" row (.dr-look) carries the same data-req.
   const card = (id) => h.$$('.sp-task[data-req]:not(.dr-look)').filter((n) => n.getAttribute('data-req') === id)[0];
-  assert.ok(/replied · 3h 5m/.test(card('m1').querySelector('.sp-task-age').textContent), 'a reply resolve is timed and says "replied"');
-  assert.ok(/Resolved by Dana <b>W<\/b> \(by reply\)/.test(card('m1').textContent) && !card('m1').querySelector('.sp-task-body b'), 'credited to the replier, escaped');
+  // 26post R13: a rep lands on All open; the resolved ones are under Resolved.
   const look = card('i1').querySelector('.dr-needs-look');
   assert.ok(look && /Responded — needs a look/.test(look.textContent), 'a question from the department reads "Responded — needs a look"');
   assert.ok(card('i1').querySelector('.sp-resolve'), 'and it stays open with Mark resolved');
   assert.ok(/Replied Sep 28, 10:15 AM — check the thread/.test(card('i1').textContent));
-  const body = h.$('#dr-body').textContent;
-  assert.ok(body.indexOf('Incoming ·') < body.indexOf('Recently resolved · last 7 days · 1') && body.indexOf('Recently resolved') < body.indexOf('My requests'),
-    'Recently resolved sits between Incoming and My requests');
+  h.window.drSetView_('resolved');
+  assert.ok(/replied · 3h 5m/.test(card('m1').querySelector('.sp-task-age').textContent), 'a reply resolve is timed and says "replied"');
+  assert.ok(/Resolved by Dana <b>W<\/b> \(by reply\)/.test(card('m1').textContent) && !card('m1').querySelector('.sp-task-body b'), 'credited to the replier, escaped');
+  assert.deepStrictEqual(h.$$('#dr-list .sp-task[data-req]').map((c) => c.getAttribute('data-req')), ['r1', 'm1'],
+    'Resolved lists what the caller may reopen, then their own');
   const reopen = card('r1').querySelector('.dr-reopen');
   assert.ok(reopen && card('m1').querySelector('.dr-reopen'), 'every resolved card offers Mark unresolved');
   // Failure first: the button comes back.
@@ -7721,8 +7731,10 @@ test('22post D DOM: a reply-resolved card says so and credits the replier, a nee
   h.run.flushSuccess({ success: true, already: false }, 'reopenDeptRequest');
   h.flushTimers();
   assert.ok(reads > readsBefore, 'the view re-reads the server');
+  assert.deepStrictEqual(h.$$('#dr-list .sp-task[data-req]').map((c) => c.getAttribute('data-req')), ['m1'], 'it has left Resolved');
+  h.window.drSetView_('incoming');
   assert.ok(card('r1') && card('r1').querySelector('.sp-resolve') && /Reopened Sep 28, 11:05 AM/.test(card('r1').textContent), 'the request is open again in Incoming');
-  assert.ok(!/Recently resolved/.test(h.$('#dr-body').textContent), 'and the empty Recently resolved section is gone');
+  h.read("DR_VIEW = '';");
 });
 
 test('22post E DOM: Customize dashboard — hide, move (focus follows), widen, Save re-renders in that order with no slot (and no RPC) for a hidden widget; a draft showing nothing cannot be saved; Reset returns to the team default; a manager saves the team default; a corrupt saved layout falls back to the base', () => {
@@ -10443,7 +10455,9 @@ test('R3 DOM: Dept Requests open on the last 30 days — an older request leaves
   const note = h.$('.dr-range-hidden');
   assert.ok(note && /2 requests sent more than 30 days ago are hidden \(1 still open\) — not deleted\./.test(note.textContent), 'the page says what the range hides');
   h.read('drSetRange_')('all');
+  h.window.drSetView_('mine');   // 26post R13: a rep lands on All open; Mine holds the resolved one too
   assert.deepStrictEqual(ids().sort(), ['q1', 'q2', 'q3'], 'All loaded lists them again — nothing was removed');
+  h.read("DR_VIEW = '';");
   assert.strictEqual(h.$('.dr-range-hidden'), null, 'and the line goes');
   h.read('drSetRange_')('30');
   assert.ok(h.$('.dr-range-hidden'), 'back on 30 days, said again');

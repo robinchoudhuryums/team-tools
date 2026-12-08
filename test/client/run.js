@@ -6597,8 +6597,12 @@ test('F18: payload-capped readers report the pre-slice total', () => {
   const noteFn = drc.slice(drc.indexOf('function drCapNoteHtml_'));
   assert.ok(/!isFinite\(t\) \|\| t <= shown\) return ''/.test(noteFn),
     'the suffix is omitted when the list is complete or the total is absent');
-  assert.strictEqual((drc.match(/drCapNoteHtml_\(/g) || []).length, 5,
-    'all four lists (mine / incoming / allOpen / 22post D recentResolved) call it, plus the definition');
+  // 26post R13: the four lists are ONE list read by view — its one call names
+  // each view's source list and total (DR_VIEW_CAP), plus the definition.
+  assert.strictEqual((drc.match(/drCapNoteHtml_\(/g) || []).length, 2, 'the one list calls it, plus the definition');
+  const capMap = drc.slice(drc.indexOf('var DR_VIEW_CAP'), drc.indexOf('var DR_VIEW_HEADS'));
+  ['mineTotal', 'incomingTotal', 'allOpenTotal', 'recentResolvedTotal'].forEach((k) =>
+    assert.ok(capMap.indexOf("'" + k + "'") >= 0, 'every capped source still reports its total: ' + k));
   const kbc = readWebFile('kb/script_kb.html');
   assert.ok(/rdCapped \? rdTotal : rd\.length/.test(kbc),
     'the Review-due pill shows the TRUE total, not the payload length');
@@ -8592,10 +8596,10 @@ test('Dept Requests: Spanish-vocabulary cards, SLA-driven tones, filter chips re
     'the card uses the shared head/subject/actions slots');
   assert.ok(!/dr-row/.test(c17strip(d)), 'the bespoke .dr-row shape stays retired (INV-184)');
   assert.ok(/class="telemetry"/.test(d), 'the view carries the Spanish-style KPI telemetry strip');
-  const setF = c17strip(c17fnBody(d, 'drSetFilter_'));
+  const setF = c17strip(c17fnBody(d, 'drSetView_'));   // 26post R13: the view chips replaced the Mine status chips
   assert.ok(/DR_LAST_DATA/.test(setF) && !/google\.script\.run/.test(setF),
     'a filter chip re-renders from the cached payload — never a refetch');
-  assert.ok(/data-dr-filter/.test(d) && /aria-pressed/.test(d), 'the chips carry pressed state (A11)');
+  assert.ok(/data-dr-view/.test(d) && /aria-pressed/.test(d), 'the chips carry pressed state (A11)');
   // Round 3 — the DEPARTMENT filter: multi-select, empty = all (the default
   // view), refetch-free, and matching a multi-dept send by COMPONENT (the
   // INV-138 drSplitDepts_ shape — never the raw joined "Billing, Shipping").
@@ -8615,8 +8619,10 @@ test('Dept Requests: Spanish-vocabulary cards, SLA-driven tones, filter chips re
   // 22post A-6: one pipeline (drListView_ — dept chips, date range, sort) feeds
   // every list, so the filter is asserted once there and at each list.
   assert.ok(/\.filter\(drDeptMatch_\)/.test(c17strip(c17fnBody(d, 'drListView_'))), 'the list pipeline applies the dept filter');
-  assert.ok((c17strip(d).match(/drListView_\((mineAll|data\.incoming|openAllTeam)/g) || []).length >= 3,
-    'mine, incoming, and the team-wide list all pass through the dept filter');
+  // 26post R13: the four lists are one, read by view — every view passes through the pipeline.
+  assert.ok(/const list = drListView_\(all, view\);/.test(c17strip(c17fnBody(d, 'drListHtml_'))) &&
+    /drListView_\(drViewItems_\(d, v\.key\), v\.key\)/.test(c17strip(c17fnBody(d, 'drListHtml_'))),
+    'every view, and every chip\'s count, passes through the dept filter');
 });
 
 // ── Operator metrics improvements #1–#10 (2026-08-06) ───────────────────────
@@ -11874,10 +11880,9 @@ test('card-list display cap: capped render + real Show-more button, counts stay 
   assert.ok(/SPANISH_STATE\.shown = \{\};/.test(nc(extractFunction('metrics/script_metrics.html', 'spanishRender_'))),
     'Spanish resets the cap on every full render');
   const drs = nc(extractScript('metrics/script_deptrequests.html'));
-  ['mine', 'incoming', 'team'].forEach((k) => {
-    assert.ok(new RegExp("spCappedTasksHtml_\\([\\s\\S]{0,80}drShowMore_\\('" + k + "'\\)").test(drs),
-      'DR ' + k + ' list is capped with its own key');
-  });
+  // 26post R13: one list, capped under the VIEW's own key.
+  assert.ok(/spCappedTasksHtml_\(rows, DR_SHOWN\[view\], "drShowMore_\('" \+ view \+ "'\)"\)/.test(drs),
+    'DR list is capped with its view\'s own key');
   assert.ok(/DR_SHOWN = \{\};/.test(nc(extractFunction('metrics/script_deptrequests.html', 'enterDeptRequestsView'))),
     'DR resets the cap on view enter');
   assert.ok(!/'<div class="sp-tasks"[^']*'\s*\+\s*(pending|resolved|mine|inc|open)\.map/.test(met + drs),
@@ -14189,7 +14194,7 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
       'finds cards by comparing the decoded attribute, not by building a selector from the id');
     // The KPI strip has ONE renderer, shared by the full render and the patch.
     assert.ok((dr.match(/drKpiStripHtml_\(/g) || []).length >= 3, 'the KPI strip is a shared renderer');
-    assert.ok(/id="dr-kpi"/.test(dr) && /id="dr-mgr-stats"/.test(dr) && /id="dr-mgr-team"/.test(dr), 'the repaint anchors exist (22post A-7 split the manager section in two)');
+    assert.ok(/id="dr-kpi"/.test(dr) && /id="dr-mgr-stats"/.test(dr) && /id="dr-list"/.test(dr) && /id="dr-sum-line"/.test(dr), 'the repaint anchors exist (26post R13: the one list and the summary line)');
     // Managers get a quiet reconcile (deptStats is server-derived); reps do
     // not need one — every number they see is client-derived from data.mine.
     assert.ok(/isManager\) drReconcile_/.test(click), 'the reconcile is manager-only');
@@ -24694,7 +24699,7 @@ test('N3-DR: an in-app "Mark resolved" is recorded (ResolvedVia) and leaves ever
   const card = nc(extractFunction('metrics/script_deptrequests.html', 'drCardStatusHtml_'));
   assert.ok(/item\.resolvedVia === 'app' \? 'marked in app'/.test(card), "an in-app resolve reads 'marked in app'");
   assert.ok(/item\.resolvedVia === 'email' && item\.elapsedMin != null/.test(card), 'a duration renders ONLY for an email resolve');
-  const kpi = nc(extractFunction('metrics/script_deptrequests.html', 'drKpiStripHtml_'));
+  const kpi = nc(extractFunction('metrics/script_deptrequests.html', 'drKpiCounts_')) + nc(extractFunction('metrics/script_deptrequests.html', 'drKpiStripHtml_'));   // 26post R13: the counts have their own reader
   assert.ok(/\.filter\(function \(r\) \{ return r\.resolvedVia !== 'app' && r\.resolvedVia !== 'self' && r\.resolvedVia !== 'copy'; \}\)/.test(kpi),
     "the median skips 'app' rows explicitly — the optimistic patch leaves the OPEN figure on the row");
   assert.ok(/marked by hand, not timed/.test(kpi), 'the strip names the excluded count (RES-1: in-app and the sender\'s own link alike)');
@@ -43566,8 +43571,9 @@ test('Batch D: the TRX key and the fold — what follows "TRX", else the ONE lon
   assert.deepStrictEqual([unknown.followUps, unknown.unanswered], [1, 0], 'an unknown send time is a follow-up, never judged unanswered');
   assert.ok(!JSON.parse(JSON.stringify(ctx.drFoldList_([r('a', 300)])))[0].key, 'one request is not a fold');
   // Wiring: the three OPEN lists fold; Recently resolved does not.
-  assert.strictEqual((dr.match(/spCappedTasksHtml_\(drFoldedCardsHtml_\(/g) || []).length, 3, 'mine, incoming and the team list fold');
-  assert.ok(/spCappedTasksHtml_\(list\.map\(drRequestCardHtml_\)/.test(extractFnFrom(dr, 'drRecentHtml_')), 'Recently resolved never folds');
+  // 26post R13: every OPEN view folds; the Resolved view does not.
+  assert.ok(/const rows = view === 'resolved' \? list\.map\(drRequestCardHtml_\) : drFoldedCardsHtml_\(list\);/.test(extractFnFrom(dr, 'drListHtml_')),
+    'the open views fold; Resolved never folds');
   assert.ok(/this\.closest|btn\.closest\('\.dr-fold'\)/.test(extractFnFrom(dr, 'drFoldToggle_')) && !/drFoldToggle_\(\\?'/.test(dr), 'g133: the key is read off the fold, never written into the handler');
 });
 
@@ -55455,6 +55461,45 @@ test('26post R11 (operator 2026-12-08): a time the app writes into an email on a
   assert.deepStrictEqual(src.match(IST_RE) || [], [], 'a zone-labelled stamp in CONFIG.TIMEZONE');
   assert.strictEqual(("at: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z') });".match(IST_RE) || []).length, 1, 'the rule sees the line it replaced');
   assert.ok((src.match(/formatDate\([^;]*?MANAGER_TIMEZONE[^;]*? z'\)/g) || []).length >= 2, 'non-vacuous: the zone-labelled stamps were found');
+});
+
+test('26post R13: Dept Requests is ONE list read by view — each request once, Needs attention is overdue or at risk (a held reply already leads the page), a manager lands on it and a rep on All open, and the figures have one reader for the strip and the summary line (driven)', () => {
+  const F = 'metrics/script_deptrequests.html';
+  const ctx = vm.createContext({});
+  ['drNeedsAttention_', 'drViews_', 'drDefaultView_', 'drViewItems_', 'drKpiCounts_'].forEach((f) =>
+    vm.runInContext(extractFunction(F, f), ctx, { filename: 'dr#' + f }));
+  const r = (id, extra) => Object.assign({ requestId: id, status: 'open', slaStatus: 'ontime' }, extra || {});
+  const shared = r('s', { slaStatus: 'overdue' });
+  const data = { isManager: true, myDepts: ['Billing'],
+    mine: [r('m1'), shared, r('m2', { status: 'resolved', resolvedVia: 'email', elapsedMin: 40 })],
+    incoming: [shared, r('i1', { replyVerdict: 'needs-look' })],
+    allOpen: [shared, r('t1', { slaStatus: 'atrisk' }), r('i1', { replyVerdict: 'needs-look' })],
+    recentResolved: [r('x1', { status: 'resolved' })] };
+  const ids = (k) => JSON.parse(JSON.stringify(ctx.drViewItems_(data, k))).map((x) => x.requestId);
+  assert.deepStrictEqual(ids('attention'), ['s', 't1'], 'overdue and at risk; THE CASE: the held reply (i1) is not a second copy of the Replies-to-check row');
+  assert.deepStrictEqual(ids('open'), ['s', 't1', 'i1', 'm1'], 'every open request ONCE — s sat in three lists');
+  assert.deepStrictEqual(ids('incoming'), ['s', 'i1']);
+  assert.deepStrictEqual(ids('mine'), ['m1', 's', 'm2'], 'Mine keeps the resolved one');
+  assert.deepStrictEqual(ids('resolved'), ['x1', 'm2'], 'Resolved: the others the caller may reopen, then their own');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drViews_(data))).map((v) => v.key), ['attention', 'open', 'incoming', 'mine', 'resolved']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drViews_({ myDepts: [] }))).map((v) => v.key), ['attention', 'open', 'mine', 'resolved'], 'Incoming only on a desk');
+  assert.strictEqual(ctx.drDefaultView_({ isManager: true }), 'attention');
+  assert.strictEqual(ctx.drDefaultView_({ isManager: false }), 'open');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drViewItems_(null, 'open'))), [], 'no payload is no rows, never a throw');
+  // The figures: a manager's are the server's team counts; a rep's are derived from Mine.
+  const team = JSON.parse(JSON.stringify(ctx.drKpiCounts_({ isManager: true, teamKpis: { open: 4, overdue: 1, resolved: 9, total: 13, medianMin: 45, manualCount: 2 } })));
+  assert.deepStrictEqual([team.scope, team.open, team.overdue, team.resolved, team.total, team.medianMin], ['team', 4, 1, 9, 13, 45]);
+  const mine = JSON.parse(JSON.stringify(ctx.drKpiCounts_({ isManager: false, mine: data.mine.concat([r('m3', { status: 'resolved', resolvedVia: 'app', elapsedMin: 999 })]) })));
+  assert.deepStrictEqual([mine.scope, mine.open, mine.overdue, mine.resolved, mine.total, mine.medianMin, mine.manualCount], ['mine', 2, 1, 2, 4, 40, 1],
+    'an in-app resolve is counted by hand, never in the median');
+  // Wiring: the strip and the line read ONE counter; the line repaints with the strip.
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  assert.ok(/drKpiCounts_\(data\)/.test(extractFunction(F, 'drKpiStripHtml_')) && /drKpiCounts_\(data\)/.test(extractFunction(F, 'drSumLineHtml_')), 'one counter, two renderers');
+  assert.ok(/getElementById\('dr-sum-line'\)/.test(extractFunction(F, 'drRepaintKpi_')), 'an in-place resolve repaints the line too');
+  // The rows: one column, the head joins the row grid, and they stack below 1100px.
+  assert.ok(/\.dr-reqs \.sp-tasks \{ grid-template-columns: minmax\(0, 1fr\);/.test(src) && /\.dr-reqs \.sp-task > \.sp-task-head \{ display: contents; \}/.test(src) &&
+    /@media \(max-width: 1100px\) \{\s*\.dr-reqs \.sp-task \{ grid-template-columns: minmax\(0, 1fr\) auto; \}/.test(src), 'one column of rows, stacking narrow');
+  assert.ok(/\.dr-sum-detail\[hidden\] \{ display: none; \}/.test(src), 'the folded figures honour [hidden] (g73)');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
