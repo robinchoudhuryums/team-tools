@@ -116,10 +116,10 @@
   /* Manual Phase 1 (2026-10-06): the manual's two table conventions, as its HTML draws them.
      A STEP table (first header "Step") numbers its steps with an arrow down to the next;
      a header opening with \2713 / \2717 tints its column (the Do's & Don'ts tables). */
-  .kb-article table.kb-steps td:first-child { position: relative; text-align: center; font-weight: 600; color: var(--accent); padding-left: 10px; vertical-align: middle; }
+  .kb-article table.kb-steps td:first-child { position: relative; text-align: center; font-weight: 600; color: var(--accent-ink); padding-left: 10px; vertical-align: middle; }
   .kb-article table.kb-steps tbody tr:not(:last-child) td:first-child::after { content: "\2193"; position: absolute; left: 50%; bottom: -0.75em; transform: translateX(-50%); z-index: 1; padding: 0 3px; background: var(--paper-card); color: var(--muted); font-weight: 400; line-height: 1.3; }
   .kb-article table.kb-dodont td, .kb-article table.kb-dodont th { padding-left: 10px; }
-  .kb-article table.kb-dodont th.kb-do { color: var(--good); border-bottom-color: var(--good); }
+  .kb-article table.kb-dodont th.kb-do { color: var(--good-ink); border-bottom-color: var(--good); }
   .kb-article table.kb-dodont th.kb-dont { color: var(--danger); border-bottom-color: var(--danger); }
   .kb-article table.kb-dodont td.kb-do { background: var(--good-soft); }
   .kb-article table.kb-dodont td.kb-dont { background: var(--danger-soft); }
@@ -186,7 +186,7 @@
   /* A slide's longer text (operator 2026-10-28): folded under "Show details",
      below the image — a side panel would shrink a wide screenshot past reading
      in the 760px column. Classed off, never [hidden] (g73); it prints (rule 7). */
-  .kb-gal-more { appearance: none; display: block; margin: 6px auto 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--accent); background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 12px; cursor: pointer; }
+  .kb-gal-more { appearance: none; display: block; margin: 6px auto 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--accent-ink); background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 12px; cursor: pointer; }
   .kb-gal-more:hover { border-color: var(--accent); }
   .kb-gal-notes { text-align: left; max-width: 680px; margin: 8px auto 0; font-size: .86rem; line-height: 1.5; color: var(--ink); }
   .kb-gal-notes p { margin: 6px 0; }
@@ -712,7 +712,7 @@
   .kb-h-flash { background: var(--accent-soft); border-radius: 4px; transition: background 1.2s ease; }
   /* Operator feedback (2026-06-12): search-term highlight in result chunks
      (drawer + Reference compiled view). */
-  mark.kb-hl { background: var(--selection-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
+  mark.kb-hl { background: var(--selection-bg); color: var(--ink); border-radius: 3px; padding: 0 1px; }   /* FO-26-99: not the link's green — 4.02:1 on the highlight */
 </style>
 <script>
 // ─────────────────────────────────────────────────────────────────────────────

@@ -674,6 +674,17 @@
      declaration on the element that carries it. */
   :root, body { --accent-ink: var(--accent-2); }
   :root[data-mode="dark"], :root[data-mode="dark"] body, body[data-mode="dark"] { --accent-ink: var(--accent); }
+  /* FO-26-99 (26post, operator 2026-12-08): the brand green as text is
+     --accent-ink app-wide, and so is a green fill under text. A hover that
+     went to --accent-2 would now not move in light mode (--accent-ink IS
+     --accent-2 there), so a hover takes --accent-ink-hover — a step darker in
+     light mode, --accent-2 in dark as before. The success green (--good) under
+     text (Approve, the hours badge) takes --good-ink the same way: in light
+     mode --good is the same 4.39:1 green under white. */
+  :root, body { --accent-ink-hover: color-mix(in oklab, var(--accent-2), var(--ink) 22%);
+    --good-ink: var(--success-deep); --good-ink-hover: color-mix(in oklab, var(--success-deep), var(--ink) 22%); }
+  :root[data-mode="dark"], :root[data-mode="dark"] body, body[data-mode="dark"] { --accent-ink-hover: var(--accent-2);
+    --good-ink: var(--good); --good-ink-hover: var(--success-deep); }
 
   /* Reduced-motion safety */
   @media (prefers-reduced-motion: reduce) {

@@ -128,7 +128,7 @@
   .intk-yn-btn { appearance: none; border: none; background: var(--paper-2); color: var(--muted); font: inherit; font-size: .85rem; padding: 6px 18px; cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease); }
   .intk-yn-btn + .intk-yn-btn { border-left: 1px solid var(--line); }
   .intk-yn-btn:hover { color: var(--ink); }
-  .intk-yn-btn.yes.on { background: var(--accent); color: var(--paper); }
+  .intk-yn-btn.yes.on { background: var(--accent-ink); color: var(--paper); }
   .intk-yn-btn.no.on  { background: var(--destructive); color: var(--paper); }
 
   /* Consistent-pain severity scale (None / Mild / Mod / Severe) */
@@ -150,11 +150,11 @@
   .intk-choice { display: flex; flex-wrap: wrap; gap: 6px; }
   .intk-choice-btn { appearance: none; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); color: var(--muted); font: inherit; font-size: .82rem; padding: 6px 14px; cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease); }
   .intk-choice-btn:hover { color: var(--ink); }
-  .intk-choice-btn.on { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+  .intk-choice-btn.on { background: var(--accent-ink); color: var(--paper); border-color: var(--accent-ink); }
   .intk-multi { display: flex; flex-wrap: wrap; gap: 6px; }
   .intk-multi-btn { appearance: none; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); color: var(--muted); font: inherit; font-size: .82rem; padding: 6px 14px; cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease); }
   .intk-multi-btn:hover { color: var(--ink); }
-  .intk-multi-btn.on { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+  .intk-multi-btn.on { background: var(--accent-ink); color: var(--paper); border-color: var(--accent-ink); }
   /* Operator feedback 2026-07-09 — severity-toned SELECTED states for the
      engine-critical multis (Q25/Q31a/Q34). data-tone is DISPLAY-ONLY config
      (the stored value is still the option's canonical-English `v` — INV-112);
@@ -178,8 +178,8 @@
   .intk-cond-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 172px; overflow-y: auto; padding: 2px; }
   .intk-cond-opt { appearance: none; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-2); color: var(--muted); font: inherit; font-size: .82rem; padding: 5px 12px; cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease); }
   .intk-cond-opt:hover { color: var(--ink); }
-  .intk-cond-opt.on { background: var(--accent); color: var(--paper); border-color: var(--accent); }
-  .intk-cond-add { appearance: none; border: 1px dashed var(--accent); border-radius: var(--radius-sm); background: transparent; color: var(--accent); font: inherit; font-size: .82rem; padding: 5px 12px; cursor: pointer; }
+  .intk-cond-opt.on { background: var(--accent-ink); color: var(--paper); border-color: var(--accent-ink); }
+  .intk-cond-add { appearance: none; border: 1px dashed var(--accent); border-radius: var(--radius-sm); background: transparent; color: var(--accent-ink); font: inherit; font-size: .82rem; padding: 5px 12px; cursor: pointer; }
   .intk-cond-selected { display: flex; flex-wrap: wrap; gap: 6px; }
   .intk-cond-selected:empty { display: none; }
   .intk-cond-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--accent-soft); color: var(--ink); border-radius: 999px; font-size: .8rem; padding: 3px 6px 3px 11px; }
@@ -192,7 +192,7 @@
      paper inversion flips correctly in dark mode; left-anchored so it grows
      into the row instead of clipping off the label column's left edge. */
   .intk-help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 5px; color: var(--muted); cursor: help; }
-  .intk-help:hover, .intk-help:focus-visible { color: var(--accent); outline: none; }
+  .intk-help:hover, .intk-help:focus-visible { color: var(--accent-ink); outline: none; }
   .intk-help::after {
     content: attr(data-tip);
     position: absolute; left: -10px; bottom: calc(100% + 9px); z-index: 30;
@@ -243,7 +243,7 @@
   .intk-card-one + .intk-card-one { border-top: 1px solid var(--line); padding-top: 10px; }
   .intk-card-which { font-size: .8rem; font-weight: 600; color: var(--muted); }
   /* I2 — saved drafts: the count on the rail button and the Drafts list. */
-  .intk-drafts-n { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--paper-card); font-family: var(--mono); font-size: 11px; line-height: 18px; text-align: center; }
+  .intk-drafts-n { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent-ink); color: var(--paper-card); font-family: var(--mono); font-size: 11px; line-height: 18px; text-align: center; }
   .intk-modal.intk-drafts-modal { width: min(560px, calc(100vw - 32px)); }
   .intk-drafts-modal .body { overflow-y: auto; }
   .intk-drafts-note { margin: 0 0 10px; font-size: .8rem; color: var(--muted); }
@@ -311,7 +311,7 @@
   /* The recommendation cards' brochure-link treatment is scoped to .intk-rec,
      so without this the catalog's HCPCS link fell back to the UA default
      (blue + underline) — the app has ONE link vocabulary. */
-  .intk-cat-card .code-link { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  .intk-cat-card .code-link { color: var(--accent-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
   .intk-cat-card .code-link:hover { text-decoration: underline; }
   .intk-cat-card .cat-feat { font-size: .82rem; color: var(--ink); }
   .intk-cat-spec { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -332,12 +332,12 @@
      actually sent to the agent, and there was no alternative path. */
   .intk-rec .star { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0;
     font-family: inherit; font-size: 22px; color: var(--muted-2); cursor: pointer; line-height: 1; user-select: none; }
-  .intk-rec .star.on { color: var(--accent); }
+  .intk-rec .star.on { color: var(--accent-ink); }
   .intk-rec .meta { flex: 1; }
   .intk-rec .code { font-weight: 700; }
   .intk-rec .just { font-size: .82rem; color: var(--muted); margin-top: 3px; }
   .intk-rec img { width: 84px; height: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
-  .intk-rec .code-link { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  .intk-rec .code-link { color: var(--accent-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
   .intk-rec .code-link:hover { text-decoration: underline; }
   .intk-rec-noimg { width: 84px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: .7rem; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-sm); flex-shrink: 0; }
   .intk-rec-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
@@ -392,7 +392,7 @@
      secondary = paper-card bg / line border. */
   .intk-btn { padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); color: var(--ink); font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
   .intk-btn:hover { background: var(--paper-2); }
-  .intk-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+  .intk-btn.primary { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--paper); }
   .intk-btn.primary:hover { filter: brightness(1.05); }
   .intk-btn:disabled { opacity: .6; cursor: default; }
   .intk-modal .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }

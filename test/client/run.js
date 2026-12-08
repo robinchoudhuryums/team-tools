@@ -7758,8 +7758,8 @@ test('FO-2: no button is still on the retired inverted --ink primary', () => {
   const st = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8');
   const rule = st.slice(st.indexOf('  .export-btn-large {'));
   const body = rule.slice(0, rule.indexOf('}'));
-  assert.ok(/background: var\(--accent\)/.test(body),
-    '.export-btn-large matches .btn-modal-ok / .actions .prime — one primary vocabulary');
+  assert.ok(/background: var\(--accent-ink\)/.test(body),
+    '.export-btn-large matches .btn-modal-ok / .actions .prime — one primary vocabulary (FO-26-99: the accent fill under text is --accent-ink)');
   assert.ok(!/background: var\(--ink\)/.test(body),
     'the inverted --ink primary must not survive on the money-facing export button');
   // INV-165: the old hover mixed `in oklch`, which drags hue on the polar arc.
@@ -37752,7 +37752,8 @@ test('MRD-1 (manual reader design Phase 1): no text is white on the accent, each
   const mh = MP1_('make_html.py');
   // the contrast fix: the app's own idiom (styles.html) is background --accent + color --paper-card
   assert.ok(!/background:\s*var\(--accent\);\s*color:\s*#fff/i.test(kb), 'no white text on a filled accent — it is a pale green / lilac in dark mode');
-  assert.strictEqual((kb.match(/background:\s*var\(--accent\);\s*color:\s*var\(--paper-card\)/g) || []).length, 5, 'the five filled-accent buttons read --paper-card (non-vacuous)');
+  assert.strictEqual((kb.match(/background:\s*var\(--accent-ink\);\s*color:\s*var\(--paper-card\)/g) || []).length, 5, 'the five filled-accent buttons read --paper-card (non-vacuous) — on --accent-ink since FO-26-99');
+  assert.ok(!/background:\s*var\(--accent\);\s*color:\s*var\(--paper(-card)?\)/.test(kb), 'FO-26-99: no text left on the plain accent fill (4.39:1 under white in light mode)');
   // one home per property: the superseded duplicates are gone
   [['.kb-man-sec', /^  \.kb-man-sec \{/gm], ['.kb-man-sec-head', /^  \.kb-man-sec-head \{/gm], ['.kb-man-sec-h', /^  \.kb-man-sec-h \{/gm], ['.kb-man-part max-width', /^  \.kb-man-part \{ max-width/gm]]
     .forEach(([n, re]) => assert.strictEqual((kb.match(re) || []).length, 1, n + ' has one rule'));
@@ -37824,7 +37825,7 @@ test('MRD-2 (manual reader design Phase 2): the reader bar\'s title split, chapt
   assert.ok(/kbManualUpdates_\(meta\.changelog, id, today, KB_MANUAL_UPDATED_DAYS\)/.test(extractFnFrom(kb, 'kbManualTreeUpd_')), 'the dot reads the Updated badge\'s own window');
   // the follow-on from Phase 1: the toast's Reload was white on the accent
   const css = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8');
-  assert.ok(!/background:\s*var\(--accent\);\s*color:\s*#fff/i.test(css) && /\.toast-act \{[^}]*background: var\(--accent\); color: var\(--paper-card\)/.test(css), 'the toast action reads --paper-card on the accent');
+  assert.ok(!/background:\s*var\(--accent\);\s*color:\s*#fff/i.test(css) && /\.toast-act \{[^}]*background: var\(--accent-ink\); color: var\(--paper-card\)/.test(css), 'the toast action reads --paper-card on the accent (--accent-ink since FO-26-99)');
 });
 
 test('PK-1 (review packets, operator 2026-10-12): a closed question is answered on a fill-in line, not checkboxes — the Markdown and the Word packet draw the SAME blank (the packets go out as Google Docs)', () => {
@@ -49493,7 +49494,8 @@ test('FP2 (cycle 26): a rule that FILLS with a "-deep" tone takes its text from 
   const bad = [];
   files.forEach((f) => {
     const src = fs.readFileSync(f, 'utf8');
-    const re = /([^{}]+)\{([^{}]*background(?:-color)?:\s*var\(--(?:success|warning|danger|info)-deep\)[^{}]*)\}/g;
+    // FO-26-99: --accent-ink / --good-ink and their hovers are fills under text that are LIGHT in dark mode too.
+    const re = /([^{}]+)\{([^{}]*background(?:-color)?:\s*var\(--(?:(?:success|warning|danger|info)-deep|(?:accent|good)-ink(?:-hover)?)\)[^{}]*)\}/g;
     let m;
     while ((m = re.exec(src))) {
       fills++;
@@ -49501,7 +49503,7 @@ test('FP2 (cycle 26): a rule that FILLS with a "-deep" tone takes its text from 
       if (col && /^(white|#fff(?:fff)?|rgb\(255, ?255, ?255\))\b/i.test(col[1].trim())) bad.push(path.relative(HB_ROOT, f) + ': ' + m[1].trim() + ' → color: ' + col[1].trim());
     }
   });
-  assert.ok(fills >= 4, 'non-vacuous: the sweep sees the rules that fill with a deep tone (' + fills + ')');
+  assert.ok(fills >= 20, 'non-vacuous: the sweep sees the rules that fill with a deep tone or an ink fill (' + fills + ')');
   assert.deepStrictEqual(bad, [], 'a literal white on a fill that is LIGHT in dark mode');
   assert.ok(fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8').indexOf('background: var(--danger-deep); border-color: var(--danger-deep); color: var(--paper-card);') > 0);
 });
@@ -56122,6 +56124,36 @@ test('26post (operator 2026-12-08): a listed delivery city\'s Accepts cell decid
   assert.ok(/deliveryCities: cityHits\.map\(function \(c\) \{ return Object\.assign\(\{\}, c, \{ served: locCityAccepts_\(c\.accepts\) \}\); \}\)/.test(serverSource()), 'one reader for the verdict and the line');
   const kb = fs.readFileSync(path.join(__dirname, '../../web-app/kb/script_kb.html'), 'utf8');
   assert.ok(/icon\(anyNot \? 'warning' : 'checkCircle', 12\)/.test(kb) && /listed, but its Accepts cell says "' \+ esc\(acc\) \+ '": not served/.test(kb), 'a not-served city is said, under a warning');
+});
+
+test('FO-26-99 (operator 2026-12-08): the brand green as TEXT, and a green fill under text, are --accent-ink app-wide — and the success green --good-ink — so light mode is 5.9:1, not 4.39:1; a hover takes the step darker so it still moves; dark mode is unchanged (derived over every partial)', () => {
+  const files = [];
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p); else if (/\.html$/.test(e.name) && e.name !== 'styles_design_tokens.html' && e.name !== 'form_public.html') files.push(p);
+  });
+  walk(path.join(__dirname, '../../web-app'));
+  const text = [], fill = [];
+  let inks = 0;
+  files.forEach((f) => {
+    const src = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(path.join(__dirname, '../..'), f);
+    (src.match(/(^|[^-\w])color\s*:\s*var\(--(?:accent|good)\)/gm) || []).forEach((m) => text.push(rel + ': ' + m.trim()));
+    src.split('\n').forEach((l) => {
+      if (/background(?:-color)?\s*:\s*var\(--(?:accent|good)\)/.test(l) && /(^|[^-\w])color\s*:\s*(var\(--paper(?:-card)?\)|#fff\b|#ffffff\b|white\b)/.test(l)) fill.push(rel + ': ' + l.trim().slice(0, 90));
+      if (l.indexOf('var(--accent-ink)') >= 0 || l.indexOf('var(--good-ink)') >= 0) inks++;
+    });
+  });
+  assert.deepStrictEqual(text, [], 'THE RULE: no text in the plain green — it is 4.39:1 on white in light mode');
+  assert.deepStrictEqual(fill, [], 'no light text on a plain green fill');
+  assert.ok(inks >= 80, 'non-vacuous: the partials read the ink tokens (' + inks + ' lines)');
+  const tok = fs.readFileSync(path.join(__dirname, '../../web-app/styles_design_tokens.html'), 'utf8');
+  assert.ok(/:root, body \{ --accent-ink-hover: color-mix\(in oklab, var\(--accent-2\), var\(--ink\) 22%\);\s*--good-ink: var\(--success-deep\); --good-ink-hover:/.test(tok), 'light: a hover a step darker than the ink; the success ink is --success-deep');
+  assert.ok(/body\[data-mode="dark"\] \{ --accent-ink-hover: var\(--accent-2\);\s*--good-ink: var\(--good\); --good-ink-hover: var\(--success-deep\); \}/.test(tok), 'dark: exactly what the fills and hovers were before');
+  assert.ok(!/oklch/.test(tok.slice(tok.indexOf('--accent-ink-hover'), tok.indexOf('--accent-ink-hover') + 300)), 'mixed in oklab (INV-165)');
+  // Every hover that went to --accent-2 on an ink fill now moves.
+  const st = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8') + fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(!/:hover[^{]*\{[^}]*background(?:-color)?:\s*var\(--accent-2\)/.test(st), 'no hover fills with --accent-2 (it IS the ink in light mode, so it would not move)');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

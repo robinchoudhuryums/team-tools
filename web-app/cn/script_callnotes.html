@@ -191,7 +191,7 @@
      stamp's right edge. Its text is the stamp's, not uppercase. */
   .frame-stamp .copyhint { display: inline-flex; align-items: center; gap: 4px; }
   .cn-tip { position: relative; display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
-  .cn-tip:hover, .cn-tip:focus-visible { color: var(--accent); outline: none; }
+  .cn-tip:hover, .cn-tip:focus-visible { color: var(--accent-ink); outline: none; }
   .cn-tip::after {
     content: attr(data-tip);
     position: absolute; right: -6px; top: calc(100% + 8px); z-index: 30;
@@ -251,7 +251,7 @@
      the vocabulary reads at a glance (icon tint only; ON state unchanged). */
   .flag-btn.action svg   { color: var(--warn); }
   .flag-btn.training svg { color: var(--info); }
-  .flag-btn.review svg   { color: var(--accent); }
+  .flag-btn.review svg   { color: var(--accent-ink); }
   .flag-btn.urgent svg   { color: var(--destructive); }
   .flag-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
   .flag-btn.on { border-color: transparent; }
@@ -341,7 +341,7 @@
     display: flex; flex-direction: column; align-items: center; gap: 14px;
     padding: 44px 36px; text-align: center;
   }
-  .cn-compose-loading .env { color: var(--accent); animation: cnEnvFly 1.1s ease-in-out infinite; }
+  .cn-compose-loading .env { color: var(--accent-ink); animation: cnEnvFly 1.1s ease-in-out infinite; }
   .cn-compose-loading .msg { font-size: 13px; color: var(--muted); }
   @keyframes cnEnvFly {
     0%   { transform: translateY(0) rotate(0deg); opacity: .9; }
@@ -790,8 +790,8 @@
     padding: 6px 8px; background: var(--paper-card); color: var(--ink);
     font-family: var(--ui); font-size: 12px;
   }
-  .qa-clarify-submit { background: var(--accent); color: var(--paper-card); border-color: var(--accent); }
-  .qa-clarify-submit:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .qa-clarify-submit { background: var(--accent-ink); color: var(--paper-card); border-color: var(--accent-ink); }
+  .qa-clarify-submit:hover { background: var(--accent-ink-hover); border-color: var(--accent-ink-hover); }
 
   /* ═══════════════════════════════════════════════════════════════════
      CALL NOTES — V4 LOG REDESIGN (Phase 4) [retained for fallback CSS]
@@ -947,10 +947,10 @@
   .cn-action-sec.danger { color: var(--danger-deep); }
   .cn-action-sec.danger:hover { background: var(--destructive-soft); border-color: var(--destructive); }
   .cn-action-prime {
-    border: 1px solid var(--accent); background: var(--accent); color: var(--paper-card);
+    border: 1px solid var(--accent-ink); background: var(--accent-ink); color: var(--paper-card);
     font-weight: 600;
   }
-  .cn-action-prime:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .cn-action-prime:hover { background: var(--accent-ink-hover); border-color: var(--accent-ink-hover); }
   .cn-action-sec svg, .cn-action-prime svg { width: 14px; height: 14px; }
   .cn-action-prime .kbd-chip,
   .cn-action-sec  .kbd-chip {
@@ -1261,7 +1261,7 @@
   .cn-scratch-editor ul, .cn-scratch-editor ol { margin: 4px 0; padding-left: 22px; }
   .cn-sp-c-red    { color: var(--danger); }   /* each token flips with the theme */
   .cn-sp-c-amber  { color: var(--warn); }
-  .cn-sp-c-green  { color: var(--good); }
+  .cn-sp-c-green  { color: var(--good-ink); }
   .cn-sp-c-blue   { color: var(--info); }
   .cn-sp-c-purple { color: var(--intake-pap); }
   .cn-sp-s-small  { font-size: .85em; }
@@ -1407,7 +1407,7 @@
   }
   .cn-flag-btn:hover { color: var(--ink); }
   .cn-flag-btn.active.action   { color: var(--warn);        background: var(--warn-soft); }
-  .cn-flag-btn.active.training { color: var(--accent);      background: var(--accent-soft); }
+  .cn-flag-btn.active.training { color: var(--accent-ink);      background: var(--accent-soft); }
   .cn-flag-btn.active.review   { color: var(--success-deep); background: var(--good-soft); }
   .cn-form-submit {
     flex: 1; min-width: 0;
@@ -1432,7 +1432,7 @@
   .cn-form-submit-secondary {
     flex: 0 1 auto;
     background: var(--paper-card);
-    color: var(--accent);
+    color: var(--accent-ink);
     border: 1px solid var(--accent);
   }
   .cn-form-submit-secondary:hover:not(:disabled) {
@@ -1530,9 +1530,9 @@
   .cn-filter-chip.cn-fc-action:not([aria-pressed="true"])    { color: var(--warning-deep); border-color: color-mix(in srgb, var(--warn), transparent 70%); }
   .cn-filter-chip.cn-fc-action[aria-pressed="true"]          { background: var(--warn-fill); border-color: var(--warn-fill); color: var(--on-warn); }
   .cn-filter-chip.cn-fc-training:not([aria-pressed="true"])  { color: var(--info-deep); border-color: color-mix(in srgb, var(--accent), transparent 70%); }
-  .cn-filter-chip.cn-fc-training[aria-pressed="true"]        { background: var(--accent); border-color: var(--accent); color: var(--paper-card); }
+  .cn-filter-chip.cn-fc-training[aria-pressed="true"]        { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--paper-card); }
   .cn-filter-chip.cn-fc-review:not([aria-pressed="true"])    { color: var(--success-deep); border-color: color-mix(in srgb, var(--good), transparent 70%); }
-  .cn-filter-chip.cn-fc-review[aria-pressed="true"]          { background: var(--good); border-color: var(--good); color: var(--paper-card); }
+  .cn-filter-chip.cn-fc-review[aria-pressed="true"]          { background: var(--good-ink); border-color: var(--good-ink); color: var(--paper-card); }
 
   /* ── Rolling stack — saved note cards ───────────────────────────── */
   .cn-stack-empty {
@@ -1657,7 +1657,7 @@
      form's flag toolbar, applied to saved-note card actions even when OFF. */
   .cn-card-actions .cn-act-btn.action svg   { color: var(--warn); }
   .cn-card-actions .cn-act-btn.training svg { color: var(--info); }
-  .cn-card-actions .cn-act-btn.review svg   { color: var(--accent); }
+  .cn-card-actions .cn-act-btn.review svg   { color: var(--accent-ink); }
   .cn-card-actions .cn-act-btn.action.is-on   { background: var(--warn-soft);   color: var(--warning-deep); }
   .cn-card-actions .cn-act-btn.training.is-on { background: var(--info-soft);   color: var(--info-deep);    }
   .cn-card-actions .cn-act-btn.review.is-on   { background: var(--good-soft);   color: var(--success-deep); }
@@ -1723,7 +1723,7 @@
     vertical-align: middle;
     transition: color var(--t) var(--ease);
   }
-  .cn-voice-mic:hover { color: var(--accent); }
+  .cn-voice-mic:hover { color: var(--accent-ink); }
   .cn-voice-mic.listening {
     color: var(--danger);
     animation: cn-mic-pulse 0.9s var(--ease) infinite;
@@ -1780,7 +1780,7 @@
     white-space: nowrap;
     transition: border-color var(--t) var(--ease), color var(--t) var(--ease), background var(--t) var(--ease);
   }
-  .cn-mgr-reply-save:hover { background: var(--accent); color: var(--paper-card); border-color: var(--accent); }
+  .cn-mgr-reply-save:hover { background: var(--accent-ink); color: var(--paper-card); border-color: var(--accent-ink); }
   .cn-mgr-reply-clear:hover { color: var(--danger-deep); border-color: var(--danger); }
 
   /* ── Stale-flag badge in sidebar nav (count pill) ───────────────── */
@@ -1840,7 +1840,7 @@
   }
   .cn-nr-dirty { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--warning-deep); }
   .cn-nr-save {
-    appearance: none; border: 1px solid var(--accent); background: var(--accent);
+    appearance: none; border: 1px solid var(--accent-ink); background: var(--accent-ink);
     color: var(--paper-card); font-family: var(--ui); font-size: 11px; font-weight: 600;
     padding: 3px 10px; border-radius: var(--radius-pill); cursor: pointer;
   }
@@ -2131,7 +2131,7 @@
 
   /* Stats drill-down — clickable rep name */
   .cn-stats-name-link {
-    color: var(--accent); cursor: pointer;
+    color: var(--accent-ink); cursor: pointer;
     text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--accent), transparent 60%);
     transition: color var(--t) var(--ease), border-color var(--t) var(--ease);
   }
@@ -2361,7 +2361,7 @@
     transition: color var(--t) var(--ease), border-color var(--t) var(--ease), background var(--t) var(--ease);
   }
   .cn-ext-email-btn:hover {
-    color: var(--accent); border-color: var(--accent); background: var(--accent-soft);
+    color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft);
   }
 
   /* ── External email indicator pill on note cards ─────────────────── */
@@ -2638,7 +2638,7 @@
     cursor: pointer; user-select: none;
   }
   .cn-ext-form-mode-toggle .toggle-label.active {
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .cn-ext-form-mode-switch {
     position: relative; width: 32px; height: 18px;
@@ -5079,7 +5079,7 @@ function cnRenderStack_() {
   if (filtered.length > CN_ROLLING_STACK_MAX) {
     html += `<div class="cn-stack-empty">
       ${filtered.length - CN_ROLLING_STACK_MAX} more from earlier today —
-      <a href="#" onclick="event.preventDefault(); showView('callNotesHistory');" style="color:var(--accent);text-decoration:none;font-weight:500;">view in History</a>
+      <a href="#" onclick="event.preventDefault(); showView('callNotesHistory');" style="color:var(--accent-ink);text-decoration:none;font-weight:500;">view in History</a>
     </div>`;
   }
   stack.innerHTML = html;
@@ -11234,7 +11234,7 @@ function cnViewTitleBar_(title, subtitle) {
 function cnEnrollmentMissingHtml_() {
   return `
     <div class="state-center">
-      <div class="state-icon" style="color:var(--accent)">${icon('phone', 44)}</div>
+      <div class="state-icon" style="color:var(--accent-ink)">${icon('phone', 44)}</div>
       <div class="state-title">Not enrolled in Call Notes</div>
       <div class="state-detail">Your account isn't linked to a per-rep call-notes spreadsheet yet.
         Ask your manager to set it up — they'll paste the Sheet ID into column L of the Employees roster.</div>

@@ -71,11 +71,11 @@
   .greet-rot-item { display: inline-block; max-width: 100%; animation: clkRegSlide .42s var(--ease) both; }
   .greet-upd { appearance: none; border: none; background: none; padding: 0; font: inherit; color: inherit;
     cursor: pointer; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; text-align: left; }
-  .greet-upd svg { flex-shrink: 0; color: var(--accent); }
+  .greet-upd svg { flex-shrink: 0; color: var(--accent-ink); }
   .greet-upd:hover .greet-upd-txt { text-decoration: underline; }
   .greet-upd-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .greet-upd-new { flex-shrink: 0; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: .1em;
-    color: var(--paper); background: var(--accent); border-radius: 999px; padding: 1px 6px; }
+    color: var(--paper); background: var(--accent-ink); border-radius: 999px; padding: 1px 6px; }
   .clk-sky-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
   .clk-phase { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; opacity: .95; display: inline-flex; align-items: center; gap: 5px; }
   .clk-tz-pill { appearance: none; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .4); color: #fff; font: inherit; font-size: 11px; border-radius: 999px; padding: 2px 9px; cursor: pointer; }
@@ -336,7 +336,7 @@
   .dash-kpis { display: flex; flex-wrap: wrap; gap: 18px 26px; align-items: flex-end; }
   .dash-kpi-v { font-family: var(--display); font-size: 1.3rem; font-weight: 700; color: var(--ink); line-height: 1; }
   .dash-kpi-l { font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 5px; }
-  .dash-kpi-big .dash-kpi-v { font-size: 2rem; color: var(--accent); }
+  .dash-kpi-big .dash-kpi-v { font-size: 2rem; color: var(--accent-ink); }
   /* KPI banding (operator 2026-08-12) — the -deep aliases, so the value stays
      WCAG-legible as body-weight text in both modes (the plain --good/--warn
      fills are surface tones). Declared AFTER .dash-kpi-big so a toned hero
@@ -354,7 +354,7 @@
   /* Spanish pending-request preview (d2) — surfaced when there are open requests. */
   .dash-sp-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
   .dash-sp-count { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--ink); }
-  .dash-sp-count svg { width: 13px; height: 13px; color: var(--accent); }
+  .dash-sp-count svg { width: 13px; height: 13px; color: var(--accent-ink); }
   .dash-sp-median { font-size: 10px; color: var(--muted); }
   .dash-sp-nav { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); }
   .dash-sp-arrow { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
@@ -373,7 +373,7 @@
      measured in the shot); the title lists the partial days. */
   .dash-partial-row { font-size: 11px; color: var(--info-deep); margin-top: 4px; }
   .dash-partial { border-bottom: 1px dotted currentColor; cursor: help; }
-  .dash-link { font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: none; }
+  .dash-link { font-size: 12px; font-weight: 600; color: var(--accent-ink); text-decoration: none; }
   .dash-link:hover { text-decoration: underline; }
 
   /* Mobile / stacked — rail on top, carousels below, full width. */
