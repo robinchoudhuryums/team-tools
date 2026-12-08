@@ -2198,6 +2198,14 @@ var DASH_MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oc
 // payload fileMissingCalls_ already speaks.
 var PENDING_TASKS_CACHE_TTL = 120;         // seconds, per rep
 var PENDING_TASKS_CACHE_PREFIX = 'pending_tasks_v1:';
+// 26post R19 (operator 2026-12-08): the manager's TEAM half of Needs-you — its
+// own manager-gated endpoint and cache (per manager and part, clean rounds
+// only), so a rep's list is never made to wait on the team's reads. 'fast'
+// reads what Manage Time already reads; 'slow' walks the reps' note Sheets
+// and the pay-period close, and the page asks for it after.
+var PENDING_TEAM_CACHE_PREFIX = 'pending_team_v1:';
+var PENDING_TEAM_KINDS = ['teamTimeOff', 'teamAdjust', 'teamMissed', 'teamSpanish', 'teamAction', 'teamTrainingQ', 'teamInferred'];
+var PENDING_TEAM_TRAINING_DAYS = 30;   // how far back an unanswered training question is looked for
 var PENDING_TASKS_CAP = 30;                // items returned; `total` carries the pre-slice count (INV-169)
 var PENDING_TASKS_KINDS = ['training', 'coaching', 'notes', 'requests', 'sched', 'docs', 'spanish', 'oneOnOne', 'payWeek'];   // 22post C-8: Spanish Inbox requests claimed by / assigned to the rep; Batch F: a manager's 1-on-1s due; P1: the pay-week timesheet check
 // P1 (operator 2026-11-05 — "a reminder to team members to check their

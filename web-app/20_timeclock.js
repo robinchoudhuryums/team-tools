@@ -10458,6 +10458,99 @@ function getMyPendingTasks() {
     return result;
   } catch (err) { return { error: err.message }; }
 }
+/** 26post R19 (operator 2026-12-08) — MANAGER-gated: the team half of the
+ *  Dashboard's Needs-you, in two parts the page asks for one after the other.
+ *  'fast': pending time off, pending punch adjustments, missed clock-outs over
+ *  Manage Time's lookback, and Spanish requests past SPANISH_ESCALATE_DAYS
+ *  team-wide (from the inbox's own cached read — not yet read is said, never a
+ *  zero). 'slow': flagged notes awaiting action, training questions with no
+ *  answer in the last PENDING_TEAM_TRAINING_DAYS days, and app-activity times
+ *  to confirm before a pay period closes. Each source is tried on its own; one
+ *  that cannot be read is NAMED in `unavailable` (INV-187), and a degraded round
+ *  is not cached (INV-129). Held department replies stay out — they are answered
+ *  under "Replies to check" (a decision the R19 plan kept). */
+function getTeamPendingTasks(part) {
+  try {
+    var emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { error: 'Manager access required.' };
+    part = part === 'slow' ? 'slow' : 'fast';
+    var cache = CacheService.getScriptCache();
+    var key = PENDING_TEAM_CACHE_PREFIX + emp.id + ':' + part;
+    try { var hit = cache.get(key); if (hit) { var c = JSON.parse(hit); c.cached = true; return c; } } catch (_) {}
+    var items = [], unavailable = [];
+    var item = function (kind, n, title, detail, route, overdue) {
+      if (!(n > 0)) return;
+      items.push({ kind: kind, count: n, title: title, detail: detail || '', action: 'Open', route: route, overdue: !!overdue });
+    };
+    var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
+    var manageRoute = { tool: 'manage', tab: 'manage' };
+    if (part === 'fast') {
+      try {
+        var to = getOrCreateTimeOffSheet_().getDataRange().getValues();
+        var nTo = 0;
+        for (var i = 1; i < to.length; i++) if (String(to[i][TO.STATUS] || '').trim().toLowerCase() === 'pending') nTo++;
+        item('teamTimeOff', nTo, plural(nTo, 'time-off request') + ' to decide', 'Manage Time → Time off', manageRoute, false);
+      } catch (e) { unavailable.push('teamTimeOff'); }
+      try {
+        var adj = managerGetPendingAdjustments();
+        if (!adj || adj.error) throw new Error('unreadable');
+        var nAdj = (adj.requests || []).length;
+        item('teamAdjust', nAdj, plural(nAdj, 'punch adjustment') + ' to decide', 'Manage Time → Adjustments', manageRoute, false);
+      } catch (e) { unavailable.push('teamAdjust'); }
+      try {
+        var missed = computeMissedClockOuts_(CONFIG.MISSED_PUNCH_LOOKBACK_DAYS);
+        item('teamMissed', missed.length, plural(missed.length, 'rep') + ' with a missed clock-out',
+          'last ' + CONFIG.MISSED_PUNCH_LOOKBACK_DAYS + ' days · ' + missed.slice(0, 3).map(function (m) { return m.name; }).join(', ') +
+          (missed.length > 3 ? ' …' : ''), manageRoute, true);
+      } catch (e) { unavailable.push('teamMissed'); }
+      if (canSeeSpanishInbox_(emp) && getSpanishInboxAddress_()) {
+        try {
+          var sp = cache.get(SPANISH_PENDING_IDS_PREFIX + SPANISH_PENDING_WINDOW_DAYS);
+          if (!sp) throw new Error('not read yet');
+          var esc = (JSON.parse(sp).escalated || []).length;
+          item('teamSpanish', esc, plural(esc, 'Spanish request') + ' waiting ' + SPANISH_ESCALATE_DAYS + '+ days', 'team-wide', { tool: 'timeClock', tab: 'metricsSpanish' }, true);
+        } catch (e) { unavailable.push('teamSpanish'); }
+      }
+    } else {
+      try {
+        var act = managerGetUnresolvedActionCount();
+        if (!act || act.error) throw new Error('unreadable');
+        if (act.partial) unavailable.push('teamAction');
+        item('teamAction', Number(act.count) || 0, plural(Number(act.count) || 0, 'flagged note') + ' awaiting action', 'Team Notes', { tool: 'callNotes', tab: 'callNotesManage' }, false);
+      } catch (e) { unavailable.push('teamAction'); }
+      try {
+        var tzM = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
+        var end = Utilities.formatDate(new Date(), tzM, 'yyyy-MM-dd');
+        var start = Utilities.formatDate(new Date(Date.now() - PENDING_TEAM_TRAINING_DAYS * 86400000), tzM, 'yyyy-MM-dd');
+        var tq = managerGetTrainingQueue({ start: start, end: end });
+        if (!tq || tq.error) throw new Error('unreadable');
+        if ((tq.skippedReps || []).length) unavailable.push('teamTrainingQ');
+        var open = (tq.results || []).filter(teamTrainingQuestionOpen_).length;
+        item('teamTrainingQ', open, plural(open, 'training question') + ' with no answer', 'last ' + PENDING_TEAM_TRAINING_DAYS + ' days · Team Notes → Training',
+          { tool: 'callNotes', tab: 'callNotesManage' }, false);
+      } catch (e) { unavailable.push('teamTrainingQ'); }
+      try {
+        var pc = getPayPeriodClose();
+        if (!pc || pc.error) throw new Error('unreadable');
+        var inf = (pc.periods || []).reduce(function (n, p) { return n + ((p && p.counts && p.counts.inferred) || 0); }, 0);
+        item('teamInferred', inf, plural(inf, 'time') + ' from app activity to confirm', 'before the pay period closes · Manage Time → Periodic', manageRoute, false);
+      } catch (e) { unavailable.push('teamInferred'); }
+    }
+    var result = { part: part, items: items, unavailable: unavailable };
+    if (!unavailable.length) { try { cache.put(key, JSON.stringify(result), PENDING_TASKS_CACHE_TTL); } catch (_) {} }
+    return result;
+  } catch (err) { return { error: err.message }; }
+}
+/** 26post R19 — PURE (Node-pinned). Is a training-flagged note's question still
+ *  unanswered? A question, and no manager reply (the legacy reply field or a
+ *  manager entry in the thread) after it. */
+function teamTrainingQuestionOpen_(note) {
+  var sfd = (note && note.subformData) || {};
+  if (!String(sfd.trainingQuestion || '').trim()) return false;
+  if (String(sfd.trainingReply || '').trim()) return false;
+  return !(Array.isArray(sfd.feedback) && sfd.feedback.some(function (f) { return f && f.role === 'manager'; }));
+}
+
 function empDocSha256Hex_(payload) {
   const buf = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, payload);
   let out = '';

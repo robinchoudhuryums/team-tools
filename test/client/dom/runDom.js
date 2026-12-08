@@ -18146,3 +18146,42 @@ test('26post R18 DOM: Day Edit offers a lunch on a Philippines no-lunch day only
   h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
 });
 
+test('26post R19 DOM: a manager\'s Dashboard Needs-you shows Yours, then Team — the fast part draws at once, the slow one when it lands, a row goes to its area; a rep\'s card asks for no team part and shows none', () => {
+  // A rep first: no team call, no Team section.
+  let h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  let NEEDS = h.read('CLK_NEEDS'); NEEDS.busy = false; NEEDS.data = undefined; NEEDS.day = ''; NEEDS.at = 0;
+  h.run.respond('getMyPendingTasks', () => ({ items: [{ kind: 'training', title: 'HIPAA refresher', detail: 'due', overdue: false, action: 'Start', route: { tool: 'develop', tab: 'trainingHome' } }],
+    total: 1, unavailable: [], todayIso: '2026-12-08' }));
+  h.read('clkLoadNeedsYou_')();
+  h.flushTimers();
+  assert.strictEqual(h.run.pending('getTeamPendingTasks').length, 0, 'a rep never asks for the team half');
+  assert.ok(!/Team/.test(h.$('#dash-needsyou').textContent) && !h.$('#dash-needsyou .ny-sub'), 'and sees no Team section');
+  // A manager.
+  h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  NEEDS = h.read('CLK_NEEDS'); NEEDS.busy = false; NEEDS.data = undefined; NEEDS.day = ''; NEEDS.at = 0;
+  h.read("CLK_TEAM_NEEDS.fast = undefined; CLK_TEAM_NEEDS.slow = undefined; CLK_TEAM_NEEDS.day = ''; CLK_TEAM_NEEDS.at = 0;");
+  h.run.drain();
+  h.run.respond('getMyPendingTasks', () => ({ items: [], total: 0, unavailable: [], todayIso: '2026-12-08' }));
+  h.read('clkLoadNeedsYou_')();
+  h.flushTimers();
+  const asked = h.run.pending('getTeamPendingTasks').map((c) => c.args[0]).sort();
+  assert.deepStrictEqual(asked, ['fast', 'slow'], 'after the manager\'s own list: both parts');
+  h.run.flushSuccess({ part: 'fast', unavailable: [], items: [{ kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }] }, 'getTeamPendingTasks');
+  const host = h.$('#dash-needsyou');
+  const subs = () => Array.from(host.querySelectorAll('.ny-sub')).map((n) => n.textContent);
+  assert.deepStrictEqual(subs(), ['Yours', 'Team(1)'], 'Yours, then Team — even with nothing of their own');
+  assert.ok(/Nothing of your own/.test(host.textContent) && /2 reps with a missed clock-out/.test(host.textContent), 'the fast part draws at once');
+  assert.ok(/Checking the rest of the team/.test(host.textContent), 'the slow part is said to be on its way');
+  h.run.flushSuccess({ part: 'slow', unavailable: ['teamAction'], items: [{ kind: 'teamTrainingQ', count: 1, title: '1 training question with no answer', detail: 'last 30 days', action: 'Open', route: { tool: 'callNotes', tab: 'callNotesManage' }, overdue: false }] }, 'getTeamPendingTasks');
+  assert.deepStrictEqual(subs(), ['Yours', 'Team(2)']);
+  assert.ok(/1 training question with no answer/.test(host.textContent) && /Couldn't check flagged notes/.test(host.textContent) && !/Checking the rest/.test(host.textContent),
+    'the slow part lands; a source it could not read is named');
+  assert.strictEqual(h.read('CLK_TEAM_NEEDS').at, 0, 'a degraded part never stamps the team half fresh');
+  const link = Array.from(host.querySelectorAll('a.ny-link')).filter((a) => /missed clock-out/.test(a.textContent))[0];
+  assert.deepStrictEqual([link.getAttribute('data-ny-team-tool'), link.getAttribute('data-ny-team-tab')], ['manage', 'manage'], 'a row goes to the area that holds it (data, not a literal — g133)');
+});
+

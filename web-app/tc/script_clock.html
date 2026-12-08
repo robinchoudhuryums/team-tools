@@ -235,6 +235,11 @@
   .ny-done { flex: none; font: inherit; font-size: 11px; padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-card); color: var(--muted); cursor: pointer; }
   .ny-done:hover { color: var(--ink); border-color: var(--border-strong); }
   .ny-unavail { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--warning-deep); margin-top: 10px; }
+  /* 26post R19 — a manager's card: Yours, then Team */
+  .ny-sub { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 12px 0 4px; }
+  .ny-sub:first-of-type { margin-top: 4px; }
+  .ny-none { font-size: 12px; color: var(--muted); padding: 4px 0; }
+  .ny-team-note { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
   .ny-unavail svg { width: 13px; height: 13px; flex: none; }
   .ny-skel-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
   .ny-skel-row .skel { height: 10px; }
@@ -1471,6 +1476,12 @@ function clkRenderDashboardExtras_() {
 // zero (INV-187). SWR like CLK_DASH: paint the cache instantly, refetch only
 // when stale, and never stamp a degraded or failed round fresh (INV-129/156).
 var CLK_NEEDS = { data: undefined, day: '', at: 0, busy: false };
+// 26post R19: a manager's TEAM half — two parts asked for after the rep's own list
+// (getTeamPendingTasks 'fast' then 'slow'), each kept per day; undefined while asked.
+var CLK_TEAM_NEEDS = { fast: undefined, slow: undefined, day: '', at: 0 };
+var CLK_TEAM_ICON = { teamTimeOff: 'timeoff', teamAdjust: 'adjust', teamMissed: 'warning', teamSpanish: 'mail', teamAction: 'flag', teamTrainingQ: 'info', teamInferred: 'clock' };
+var CLK_TEAM_LABEL = { teamTimeOff: 'time off', teamAdjust: 'punch adjustments', teamMissed: 'missed clock-outs', teamSpanish: 'the Spanish Inbox (not read yet today)',
+  teamAction: 'flagged notes', teamTrainingQ: 'training questions', teamInferred: 'times to confirm' };
 var CLK_NEEDS_ICON = { training: 'check', coaching: 'thumbsUp', notes: 'fileText', requests: 'outbox', sched: 'phone', docs: 'paperclip', spanish: 'mail', oneOnOne: 'user', payWeek: 'timesheet' };
 var CLK_NEEDS_LABEL = { training: 'training', coaching: 'coaching', notes: 'call notes', requests: 'department requests', sched: 'scheduled calls', docs: 'employee docs', spanish: 'Spanish Inbox', oneOnOne: '1-on-1s', payWeek: 'the pay-week check' };
 // P1 (operator 2026-11-05): the pay period whose "Check your timesheet" item
@@ -1502,7 +1513,8 @@ function clkNeedsYouHtml_(res) {
   all.forEach(function (it, idx) { if (!(it && it.kind === 'payWeek' && doneKey && it.periodKey === doneKey)) shown.push({ it: it, idx: idx }); });
   var items = shown.map(function (x) { return x.it; });
   var unavailable = Array.isArray(res.unavailable) ? res.unavailable : [];
-  if (!items.length && !unavailable.length) return '';   // clean and empty — nothing to say
+  var team = (typeof clkTeamNeedsHtml_ === 'function' && typeof CLK_TEAM_NEEDS !== 'undefined') ? clkTeamNeedsHtml_(CLK_TEAM_NEEDS) : '';   // 26post R19 — '' for a rep
+  if (!items.length && !unavailable.length && !team) return '';   // clean and empty — nothing to say
   var overdue = items.filter(function (i) { return i.overdue; }).length;
   var count = Math.max(items.length, (Number(res.total) || all.length) - (all.length - items.length));
   var head = '<div class="dash-card-head"><h2 class="dash-seclabel">Needs you<span class="ny-count">(' + count + ')</span></h2>' +
@@ -1531,7 +1543,71 @@ function clkNeedsYouHtml_(res) {
     ? '<div class="ny-unavail" role="status">' + icon('warning', 13) + '<span>Couldn\'t check ' +
       esc(unavailable.map(function (k) { return CLK_NEEDS_LABEL[k] || String(k); }).join(', ')) + ' — those may have items too.</span></div>'
     : '';
-  return '<div class="dash-card ny-card">' + head + list + more + unavail + '</div>';
+  return '<div class="dash-card ny-card">' + head + (team ? '<h3 class="ny-sub">Yours</h3>' + (list || '<div class="ny-none">Nothing of your own.</div>') : list) + more + unavail + team + '</div>';
+}
+
+/** 26post R19 — PURE (DOM-free; Node + DOM pinned): the manager's Team half.
+ *  '' for a rep (no part asked for). A part still on its way says so; one that
+ *  failed says so; a source a part could not read is named — never a zero. */
+function clkTeamNeedsHtml_(t) {
+  if (!t || (t.fast === undefined && t.slow === undefined && !t.asked)) return '';
+  var items = [], unavailable = [], waiting = 0, failed = 0;
+  ['fast', 'slow'].forEach(function (k) {
+    var p = t[k];
+    if (p === undefined) { waiting++; return; }
+    if (p === null || p.error) { failed++; return; }
+    (p.items || []).forEach(function (it) { items.push(it); });
+    (p.unavailable || []).forEach(function (u) { unavailable.push(u); });
+  });
+  var list = items.length
+    ? '<ul class="ny-list" aria-label="Your team, ' + items.length + ' item' + (items.length === 1 ? '' : 's') + '">' + items.map(function (it) {
+        return '<li class="ny-item' + (it.overdue ? ' is-overdue' : '') + '" data-kind="' + esc(String(it.kind || '')) + '">' +
+          '<a class="ny-link" href="#" data-ny-team-tool="' + esc(String((it.route && it.route.tool) || '')) + '" data-ny-team-tab="' + esc(String((it.route && it.route.tab) || '')) +
+          '" onclick="event.preventDefault();clkTeamNeedsGo_(this)">' +
+          '<span class="ny-ico" aria-hidden="true">' + icon(CLK_TEAM_ICON[it.kind] || 'info', 15) + '</span>' +
+          '<span class="ny-body"><span class="ny-title">' + esc(String(it.title || '')) + '</span>' +
+          '<span class="ny-detail">' + esc(String(it.detail || '')) + '</span></span>' +
+          '<span class="ny-go">' + esc(String(it.action || 'Open')) + ' ' + icon('chevronRight', 10) + '</span></a></li>';
+      }).join('') + '</ul>'
+    : '';
+  var notes = [];
+  if (waiting) notes.push('<div class="ny-team-note" role="status"><span class="lo-dots"><span></span><span></span><span></span></span> Checking the rest of the team…</div>');
+  if (failed) notes.push('<div class="ny-unavail" role="status">' + icon('warning', 13) + '<span>Couldn\'t check part of the team\'s list — refresh to try again.</span></div>');
+  if (unavailable.length) notes.push('<div class="ny-unavail" role="status">' + icon('warning', 13) + '<span>Couldn\'t check ' +
+    esc(unavailable.map(function (k) { return CLK_TEAM_LABEL[k] || String(k); }).join(', ')) + ' — those may have items too.</span></div>');
+  if (!items.length && !notes.length) return '<h3 class="ny-sub">Team</h3><div class="ny-none">Nothing waiting on the team.</div>';
+  return '<h3 class="ny-sub">Team' + (items.length ? '<span class="ny-count">(' + items.length + ')</span>' : '') + '</h3>' + list + notes.join('');
+}
+/** A Team row: to the area that holds it. */
+function clkTeamNeedsGo_(a) {
+  var tool = a && a.getAttribute('data-ny-team-tool'), tab = a && a.getAttribute('data-ny-team-tab');
+  if (!tool) return;
+  CLK_TEAM_NEEDS.at = 0;   // the manager is going to act — the next Dashboard enter re-reads
+  if (typeof enterTool === 'function') enterTool(tool, tab);
+}
+/** 26post R19 — a manager's team half, after the rep's own list: the fast part,
+ *  then the slow one. Each answer repaints the card; a failure is kept as null
+ *  (said, never a zero) and does not stamp the round fresh. */
+function clkLoadTeamNeeds_() {
+  if (!(empState && empState.isManager)) return;
+  var today = isoDateTz(empTz());
+  if (CLK_TEAM_NEEDS.day === today && CLK_TEAM_NEEDS.at && Date.now() - CLK_TEAM_NEEDS.at < CLK_DASH_FRESH_MS) return;
+  if (CLK_TEAM_NEEDS.day !== today) { CLK_TEAM_NEEDS.fast = undefined; CLK_TEAM_NEEDS.slow = undefined; }
+  CLK_TEAM_NEEDS.day = today; CLK_TEAM_NEEDS.asked = true;
+  var requestedView = currentView, clean = { fast: false, slow: false };
+  var settle = function (k, r) {
+    var ok = !!(r && !r.error);
+    if (ok || CLK_TEAM_NEEDS[k] === undefined) CLK_TEAM_NEEDS[k] = ok ? r : null;   // a failed refresh keeps last-good
+    clean[k] = ok && !(r.unavailable || []).length;
+    CLK_TEAM_NEEDS.at = (clean.fast && clean.slow) ? Date.now() : 0;
+    if (currentView === requestedView) clkRenderNeedsYou_();
+  };
+  ['fast', 'slow'].forEach(function (k) {
+    google.script.run
+      .withSuccessHandler(function (r) { settle(k, r); })
+      .withFailureHandler(function () { settle(k, null); })
+      .getTeamPendingTasks(k);
+  });
 }
 
 function clkRenderNeedsYou_() {
@@ -1550,7 +1626,7 @@ function clkLoadNeedsYou_() {
   var hasCache = CLK_NEEDS.data !== undefined && CLK_NEEDS.data !== null && CLK_NEEDS.day === today;
   if (hasCache) {
     clkRenderNeedsYou_();
-    if (Date.now() - (CLK_NEEDS.at || 0) < CLK_DASH_FRESH_MS) return;
+    if (Date.now() - (CLK_NEEDS.at || 0) < CLK_DASH_FRESH_MS) { clkLoadTeamNeeds_(); return; }
   } else if (CLK_NEEDS.day !== today) {
     CLK_NEEDS.data = undefined;   // a new day never paints yesterday's tasks
     clkRenderNeedsYou_();
@@ -1569,6 +1645,7 @@ function clkLoadNeedsYou_() {
       // Freshness only on a CLEAN round — a degraded one retries next enter.
       CLK_NEEDS.at = clean ? Date.now() : 0;
       if (currentView === requestedView) clkRenderNeedsYou_();
+      if (currentView === requestedView) clkLoadTeamNeeds_();   // 26post R19 — the team's, after the rep's own
     })
     .withFailureHandler(function () {
       CLK_NEEDS.busy = false;
@@ -1586,6 +1663,7 @@ function clkLoadNeedsYou_() {
  *  is the truth. Painting the last-good list meanwhile is unchanged. */
 function clkNeedsYouInvalidate_(fromPeer) {
   CLK_NEEDS.at = 0;
+  if (typeof CLK_TEAM_NEEDS !== 'undefined') CLK_TEAM_NEEDS.at = 0;   // 26post R19: a team task done here re-reads the team half too
   // Follow-up to T9 (cycle 22): the task may have been done in the POP-OUT
   // (or another tab), whose flag is its own. Tell the other windows too —
   // BroadcastChannel, same origin, nothing persisted (no new localStorage

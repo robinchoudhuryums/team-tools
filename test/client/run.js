@@ -21829,7 +21829,7 @@ test('PR6-2: "Needs you" client — compact gate, leads the main column, pending
   const html = pr6nc(extractFunction('tc/script_clock.html', 'clkNeedsYouHtml_'));
   assert.ok(/if \(res === undefined\) return clkNeedsYouSkel_\(\);/.test(html), 'undefined → the card-shaped skeleton');
   assert.ok(/if \(res === null \|\| res\.error\) return [^\n]*errorStateHtml_\(/.test(html) && !/errorStateHtml_\(esc\(/.test(html), 'null/error → errorStateHtml_ (A12/INV-175), no double escape');
-  assert.ok(/if \(!items\.length && !unavailable\.length\) return '';/.test(html), 'a CLEAN empty list renders NOTHING (the design\'s rule)');
+  assert.ok(/if \(!items\.length && !unavailable\.length && !team\) return '';/.test(html), 'a CLEAN empty list renders NOTHING (the design\'s rule) — and a manager\'s Team half counts as something (26post R19)');
   assert.ok(/<ul class="ny-list" aria-label="Needs you, ' \+ count \+ ' item/.test(html), 'a real <ul> with the count announced');
   assert.ok(/<span class="ny-late">Overdue<\/span>/.test(html) && /is-overdue/.test(html) && /is-past/.test(html), 'overdue is carried in WORDS (plus the tone), never colour alone');
   assert.ok(/Couldn\\'t check /.test(html) && /CLK_NEEDS_LABEL\[k\]/.test(html), 'an unreadable source is NAMED');
@@ -55742,6 +55742,60 @@ test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lun
   r = run(noLunchDay(), Object.assign({}, base, { breaks: [{ out: '12:10', in: '12:40' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
   assert.deepStrictEqual(Object.values(r.cells).filter((v) => /Suggested/.test(v)), [], 'no mark');
   assert.deepStrictEqual(r.appended, ['ADJ-LunchOut@12:10:00', 'ADJ-LunchIn@12:40:00'], 'the lunch is still saved — as typed');
+});
+
+test('26post R19: the manager\'s Team half of Needs-you — one manager-gated endpoint in two parts, each source tried alone and NAMED when it cannot be read (never a zero), a degraded round never cached, a Spanish read not made yet said as that, an answered training question not counted (driven)', () => {
+  const puts = [];
+  const make = (over) => {
+    const ctx = vm.createContext(Object.assign({ JSON, Date, Number, String, Array, Math,
+      getEmployeeInfo_: () => ({ id: 'M1', isManager: true }),
+      CacheService: { getScriptCache: () => ({ get: (k) => (over.spCache !== undefined && /spanish/.test(k) ? over.spCache : null), put: (k, v) => puts.push(k) }) },
+      getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h'], ['E1', '', '', '', '', 'Pending'], ['E2', '', '', '', '', 'approved'], ['E3', '', '', '', '', ' pending ']] }) }),
+      TO: { STATUS: 5 }, CONFIG: { MISSED_PUNCH_LOOKBACK_DAYS: 7, MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
+      managerGetPendingAdjustments: () => ({ requests: [{}, {}] }),
+      computeMissedClockOuts_: () => [{ name: 'Leo Kim' }],
+      canSeeSpanishInbox_: () => true, getSpanishInboxAddress_: () => 'es@x.test',
+      SPANISH_PENDING_IDS_PREFIX: 'spanish_pending_ids_v1:', SPANISH_PENDING_WINDOW_DAYS: 30, SPANISH_ESCALATE_DAYS: 7,
+      PENDING_TEAM_CACHE_PREFIX: 'pending_team_v1:', PENDING_TASKS_CACHE_TTL: 120, PENDING_TEAM_TRAINING_DAYS: 30,
+      Utilities: { formatDate: () => '2026-12-08' },
+      managerGetUnresolvedActionCount: () => ({ count: 4, partial: false }),
+      managerGetTrainingQueue: () => ({ results: [{ subformData: { trainingQuestion: 'Q1?' } }, { subformData: { trainingQuestion: 'Q2?', trainingReply: 'A.' } },
+        { subformData: { trainingQuestion: 'Q3?', feedback: [{ role: 'manager', message: 'A' }] } }, { subformData: {} }], skippedReps: [] }),
+      getPayPeriodClose: () => ({ periods: [{ counts: { inferred: 2 } }, { counts: { inferred: 1 } }] }) }, over));
+    ['getTeamPendingTasks', 'teamTrainingQuestionOpen_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    return ctx;
+  };
+  const kinds = (r) => r.items.map((i) => i.kind + ':' + i.count);
+  // Fast, with the inbox's own read not made yet.
+  let ctx = make({});
+  let r = JSON.parse(JSON.stringify(ctx.getTeamPendingTasks('fast')));
+  assert.deepStrictEqual(kinds(r), ['teamTimeOff:2', 'teamAdjust:2', 'teamMissed:1'], 'a padded "pending" status counts (INV-183 family)');
+  assert.deepStrictEqual(r.unavailable, ['teamSpanish'], 'THE CASE: the Spanish read not made yet is SAID — never "0 waiting"');
+  assert.deepStrictEqual(puts, [], 'a degraded round is not cached (INV-129)');
+  ctx = make({ spCache: JSON.stringify({ escalated: ['t1', 't2', 't3'] }) });
+  r = JSON.parse(JSON.stringify(ctx.getTeamPendingTasks('fast')));
+  assert.ok(kinds(r).indexOf('teamSpanish:3') >= 0 && r.unavailable.length === 0);
+  assert.deepStrictEqual(puts, ['pending_team_v1:M1:fast'], 'a clean round is cached per manager and part');
+  // Slow.
+  r = JSON.parse(JSON.stringify(make({}).getTeamPendingTasks('slow')));
+  assert.deepStrictEqual(kinds(r), ['teamAction:4', 'teamTrainingQ:1', 'teamInferred:3'], 'only the unanswered question counts');
+  r = JSON.parse(JSON.stringify(make({ managerGetUnresolvedActionCount: () => ({ count: 2, partial: true }), getPayPeriodClose: () => ({ error: 'x' }) }).getTeamPendingTasks('slow')));
+  assert.deepStrictEqual(r.unavailable, ['teamAction', 'teamInferred'], 'a partial walk and a failed read are both named');
+  // The gate.
+  r = JSON.parse(JSON.stringify(make({ getEmployeeInfo_: () => ({ id: 'R1', isManager: false }) }).getTeamPendingTasks('fast')));
+  assert.deepStrictEqual(r, { error: 'Manager access required.' });
+  // The page's Team half.
+  const C = 'tc/script_clock.html';
+  const c = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  vm.runInContext("var CLK_TEAM_ICON = {}; var CLK_TEAM_LABEL = { teamSpanish: 'the Spanish Inbox (not read yet today)' };", c);
+  vm.runInContext(extractFunction(C, 'clkTeamNeedsHtml_'), c);
+  assert.strictEqual(c.clkTeamNeedsHtml_({ day: '' }), '', 'a rep: no Team half at all');
+  const both = c.clkTeamNeedsHtml_({ asked: true, fast: { items: [{ kind: 'teamTimeOff', title: '1 time-off request to decide', route: { tool: 'manage', tab: 'manage' } }], unavailable: ['teamSpanish'] }, slow: undefined });
+  assert.ok(/Team<span class="ny-count">\(1\)/.test(both) && /1 time-off request to decide/.test(both), 'the fast part draws at once');
+  assert.ok(/Checking the rest of the team/.test(both), 'the slow part still on its way is said');
+  assert.ok(/Couldn't check the Spanish Inbox \(not read yet today\)/.test(both), 'a source not read is named');
+  assert.ok(/Couldn't check part of the team/.test(c.clkTeamNeedsHtml_({ asked: true, fast: null, slow: { items: [], unavailable: [] } })), 'a failed part is said, never read as nothing');
+  assert.ok(/Nothing waiting on the team/.test(c.clkTeamNeedsHtml_({ asked: true, fast: { items: [], unavailable: [] }, slow: { items: [], unavailable: [] } })), 'two clean, empty parts say so');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

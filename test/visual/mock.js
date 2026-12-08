@@ -709,6 +709,17 @@ function runRecAgo(msAgo, notes) {
     // `unavailable` carries one source so the "couldn't check" line renders
     // too. `notConfigured` is a source whose STORE is unset — F2: it must
     // render nothing at all, so this fixture proves the silence.
+    // 26post R19: the manager's Team half of Needs-you — a FUNCTION of the part
+    // (the client asks for 'fast' then 'slow'); keys mirror getTeamPendingTasks'
+    // item literal (INV-185). The slow part names one source it could not read.
+    getTeamPendingTasks: function (part) {
+      if (part === 'slow') return { part: 'slow', unavailable: ['teamAction'], items: [
+        { kind: 'teamTrainingQ', count: 2, title: '2 training questions with no answer', detail: 'last 30 days · Team Notes → Training', action: 'Open', route: { tool: 'callNotes', tab: 'callNotesManage' }, overdue: false },
+        { kind: 'teamInferred', count: 3, title: '3 times from app activity to confirm', detail: 'before the pay period closes · Manage Time → Periodic', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false }] };
+      return { part: 'fast', unavailable: [], items: [
+        { kind: 'teamTimeOff', count: 1, title: '1 time-off request to decide', detail: 'Manage Time → Time off', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false },
+        { kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days · Leo Kim, Sam Ortiz', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }] };
+    },
     getMyPendingTasks: {
       items: [
         { kind: 'coaching', title: 'Coaching note to acknowledge', detail: 'Moderate · logged ' + daysAgo(9) + ' by Robin Choudhury', dueIso: '', overdue: true, action: 'Open', route: { tool: 'develop', tab: 'coaching' } },

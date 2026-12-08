@@ -5455,6 +5455,20 @@
     "punchFlags_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post R19: getTeamPendingTasks and its constants — the manager's Team half of Needs-you",
+   "added": [
+    "PENDING_TEAM_CACHE_PREFIX",
+    "PENDING_TEAM_KINDS",
+    "PENDING_TEAM_TRAINING_DAYS",
+    "getTeamPendingTasks",
+    "teamTrainingQuestionOpen_"
+   ],
+   "removed": [],
+   "changed": [],
+   "moved": []
   }
  ],
  "order": [
@@ -7918,6 +7932,21 @@
    "file": "00_config.js",
    "kind": "var",
    "sha": "447ee4d043a5da01"
+  },
+  "PENDING_TEAM_CACHE_PREFIX": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "c828f7c3dcbc1e76"
+  },
+  "PENDING_TEAM_KINDS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "fdcffc5d8d257982"
+  },
+  "PENDING_TEAM_TRAINING_DAYS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "4c51f5e7fbb902f9"
   },
   "PRESENCE_CACHE_PREFIX": {
    "file": "00_config.js",
@@ -12559,6 +12588,11 @@
    "kind": "function",
    "sha": "f9e50c3039f3b22b"
   },
+  "getTeamPendingTasks": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "20e7b7f3c644bfe8"
+  },
   "getTeammateStatus": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -16763,6 +16797,11 @@
    "file": "40_metrics.js",
    "kind": "function",
    "sha": "61bcc11232a3eeae"
+  },
+  "teamTrainingQuestionOpen_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "6a901445f97a7849"
   },
   "teammateActiveNotIn_": {
    "file": "20_timeclock.js",

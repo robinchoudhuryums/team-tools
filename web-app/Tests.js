@@ -6947,6 +6947,7 @@ function test_managerGates_rejectNonManager() {
   const cases = [
     ['managerSearchCallNotes',         function () { return managerSearchCallNotes('x', 'all', null, null); }],
     ['managerGetTeamCallNotes',        function () { return managerGetTeamCallNotes(D); }],   // 26post R3
+    ['getTeamPendingTasks',            function () { return getTeamPendingTasks('fast'); }],   // 26post R19
     ['managerGetTrainingQueue',        function () { return managerGetTrainingQueue(null); }],
     ['managerGetReviewCandidates',     function () { return managerGetReviewCandidates(null); }],
     ['managerGetShiftStats',           function () { return managerGetShiftStats(D); }],
