@@ -673,6 +673,12 @@ lunch punched, Day Edit offers a 30-minute lunch (the scheduled lunch, or a gap
 in app activity near it); a manager's save adds it as real Lunch punches marked
 "Suggested lunch (none punched)" in column J. Nothing is deducted unasked.
 
+**26post R19 (operator 2026-12-08):** a manager's Dashboard Needs-you shows
+Yours, then Team — time off and adjustments to decide, missed clock-outs,
+Spanish requests past 7 days, flagged action notes, unanswered training
+questions, app-activity times to confirm — from `getTeamPendingTasks` in a fast
+and a slow part; an unread source is named, never counted as none.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

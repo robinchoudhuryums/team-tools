@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R19: the Team half of a manager's Needs-you
+
+Adds NO operator state.
+
+- A manager's Dashboard "Needs you" card lists their own items under **Yours**
+  and the team's under **Team**: time off and punch adjustments to decide,
+  missed clock-outs, Spanish requests waiting 7+ days, flagged notes awaiting
+  action, unanswered training questions and app-activity times to confirm.
+  The slower ones appear a moment after the rest. Each row opens its page.
+- A rep's card is unchanged.
+
+
 ## 2026-12-08 — 26post R18: a lunch offered for a no-lunch day
 
 Adds NO operator state. Timesheet column J gains a fourth value,
