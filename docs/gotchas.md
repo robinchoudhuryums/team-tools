@@ -4787,6 +4787,12 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **AMENDED (26post R12, 2026-12-08) — a twenty-ninth: the sweep and axe judged one pair differently.** `test/visual/contrast.cjs` rounds the ratio to two decimals before it compares (`Math.round(got * 100) / 100 < want`), under a comment that says "4.496 is under 4.5" — which the rounding makes false: 4.496 rounds to 4.50 and passes. axe-core compares the exact ratio (`contrast > expected`) and only TRUNCATES it for display, so it reports "4.49". The handbook chapter banner's kicker in dark mode (`--muted-2` `#7b8496` on the tint `#171d27`) is 4.497:1: the sweep passed it on every run, and axe failed it on main's visual-layout run at d279c5b (and at ea36394) while the branch runs, where axe left the pair "incomplete", passed. So the twenty-fifth's claim — that the sweep lists every pair axe would — held only above the second decimal. The kicker takes `--muted` (7.51:1, R12); the sweep's comparison is FO-26-56. Pin: "26post R5: the handbook's chapter banner draws its meta line and index heading in --muted" (now asserting the kicker).
 
+**AMENDED (FO-26-56, 26post, 2026-12-08): the twenty-ninth is fixed.** The
+sweep compares the exact ratio and shows it rounded DOWN, so a failing pair
+never reads as its threshold; the known-pairs check carries a 4.497:1 pair
+(`#71787a` on white) that the old rounding passed. The CI gate is unchanged —
+it gates contrast on the handbook scenarios only, and none newly failed.
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data

@@ -11,6 +11,25 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post FO round 2: the answers to the open questions
+
+Adds NO operator state.
+
+- The Pay Period Close card also counts app-activity flags (activity starting
+  long after the clock-in, none while clocked in, activity long after the
+  clock-out) for the Philippines team, and says how many recent days are not
+  condensed yet. Day Edit shows them too, once its activity panel loads.
+- The handbook's reminder emails skip company holidays. Team Tools copies the
+  calendar across each night; if that copy is missing or a week old, Team
+  progress says the holidays were not known.
+- Uploading the BCBS / Anthem export leaves out the hidden rows above Alabama,
+  and the preview says so. In the payor lookup, a plan with no answers no
+  longer leads its group.
+- A listed delivery city whose Accepts cell says "No" is answered as not
+  served there; a cell that says neither yes nor no is "cannot tell".
+- The follow-on list is sorted: every item has an ID and a status.
+
+
 ## 2026-12-08 — 26post FO round: the jobs table, flagged punches on the close card, the leave guard
 
 Adds NO operator state.

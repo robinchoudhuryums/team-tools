@@ -685,6 +685,13 @@ counts each period's flagged Philippines days and those still without a lunch,
 and Day Edit shows the day's flags from its own read (FO-26-61); the shell asks
 before leaving a page with unsaved typed work — Admin → Config today (FO-26-58).
 
+**26post FO round 2 (operator 2026-12-08):** the close card and Day Edit add
+the app-activity flags (FO-26-62); the handbook's reminders skip company
+holidays from Team Tools' nightly copy (FO-26-49); the BCBS upload leaves out
+the hidden rows above Alabama and a plan with no answers stops leading its tier
+(FO-26-2 + FO-26-11); a listed delivery city's Accepts cell decides for the
+scooters (INV-494).
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

@@ -2039,6 +2039,14 @@ entry says which it is.
   Both tabs are seeded into the KB test twin (`TEST_KB_SS_ID`) by
   `_withTestOop_`.
 
+  **26post (operator 2026-12-08): a city row's Accepts cell DECIDES** for the
+  items whose Area Eligibility names the city list (the scooters). Blank, or
+  only words of acceptance ("Yes", "X", "Scooters only", "POV"), serves; any
+  word of refusal ("No", "Not accepted", "No scooters") means the city is
+  listed but NOT served; anything else ("PWC only", "Tuesdays") answers
+  "cannot tell" and quotes the cell. Write Yes / No (or leave it blank) to get
+  a firm answer.
+
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).
   An 8x8 A_Q_Spanish voicemail SHORTER than this many seconds is treated as a
@@ -3118,6 +3126,13 @@ entry says which it is.
   Status misspelling it corrected ("Out-f-Network" → "Out-of-Network"). In the
   lookup, a plan another payor table answers differently says so on its card;
   correct the sheet that is wrong and re-upload it.
+  **FO-26-2 (operator 2026-12-08):** on the BCBS / Anthem upload the rows
+  above the first state section (Alabama, source row 137 — hidden in the
+  source sheet) are LEFT OUT, and the preview names how many and which source
+  rows. If those rows are ever shown in the sheet and should be searched, say
+  so: it is one setting on that table. The UHC upload keeps such rows as
+  "Multi-state / other".
+
 <a id="operator-pt4-manual-mobility-items"></a>
 - **Manual Mobility items — the `ManualMobilityPayors` tab (PT4, operator 2026-11-10).**
   **Nothing to set up beyond the upload.** Manage → Admin → Config → Reference
@@ -3272,6 +3287,14 @@ entry says which it is.
   deploying account.
   The full picture is
   [`docs/handbook-app.md`](handbook-app.md).
+  **FO-26-49 (26post, 2026-12-08):** the reminder emails skip company
+  holidays. Team Tools copies this year's and next year's holidays (from the
+  CDR Report's `Company Holidays` tab, or the federal list while that tab
+  cannot be read — said as such) into the KB spreadsheet's `KbSearchConfig`
+  cell each night (the diagnostics job). Nothing to set. If the copy is missing
+  or more than a week old, the reminders still go out on weekdays and Team
+  progress says the holidays were not known — check that Team Tools' nightly
+  jobs are running.
 
 <a id="operator-the-procedures-manual-import-22post-m"></a>
 - **The procedures manual import — `ManualImport`, `ManualMeta` and `ManualImages`

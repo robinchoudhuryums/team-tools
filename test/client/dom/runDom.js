@@ -13477,7 +13477,7 @@ test('F54 DOM (cycle 26): Team progress says what the last reminder run did — 
     return h.d.querySelector('#hb-tr-progress .hb-tr-rem');
   };
   let p = await withRun(true, { at: Date.now() - 3600000, status: 'partial', sent: 4, failed: 2, overdue: 6, error: 'Service invoked too many times <b>today</b>.' });
-  assert.ok(/Reminder emails are on — anyone with an overdue plan is emailed once a day, Monday to Friday\. Last run .*: 4 sent, 2 could not be sent \(6 people overdue\) — Service invoked too many times <b>today<\/b>\.$/.test(p.textContent), p.textContent);
+  assert.ok(/Reminder emails are on — anyone with an overdue plan is emailed once a day, Monday to Friday, except company holidays\. Last run .*: 4 sent, 2 could not be sent \(6 people overdue\) — Service invoked too many times <b>today<\/b>\.$/.test(p.textContent), p.textContent);
   assert.strictEqual(p.querySelectorAll('b').length, 1, 'the run\'s words are text (the one bold is "on")');
   p = await withRun(true, { at: Date.now() - 3600000, status: 'failed', error: 'Could not open the Handbook spreadsheet.' });
   assert.ok(/The last run \(.*\) failed: Could not open the Handbook spreadsheet\.$/.test(p.textContent), p.textContent);
