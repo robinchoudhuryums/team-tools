@@ -18119,6 +18119,9 @@ test('26post R18 DOM: Day Edit offers a lunch on a Philippines no-lunch day only
   const blocks = new Array(144).fill(1); for (let b = 74; b < 78; b++) blocks[b] = 0;   // a gap 12:20–13:00
   h.run.flushSuccess({ date, first: '08:31', last: '17:02', pings: 50, blocks, blockMin: 10 }, 'managerGetDayActivity');
   assert.ok(sug().hidden, 'still loading the punches');
+  // THE CASE the guard is for: the manager types both clock times before the day's breaks are known.
+  ['de-clockin', 'de-clockout'].forEach((id, k) => { const el = h.document.getElementById(id); el.value = k ? '17:05' : '08:30'; el.dispatchEvent(new h.window.Event('input', { bubbles: true })); });
+  assert.ok(sug().hidden, 'no lunch is offered over breaks that have not loaded yet (F16)');
   h.run.flushSuccess({ days: [{ date, clockIn: '08:30:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
   assert.ok(!sug().hidden && /Suggested: 12:20 PM–12:50 PM \(a gap in app activity near the scheduled lunch\)/.test(sug().textContent), sug().textContent);
   sug().querySelector('[data-de-lunch-add]').click();
