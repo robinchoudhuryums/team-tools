@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R13: Dept Requests as one list of rows
+
+Adds NO operator state.
+
+- Call Notes → Dept Requests shows one list of compact rows instead of four
+  card grids, with a chip per view: Needs attention, All open, Incoming,
+  Mine, Resolved. A manager opens on Needs attention, a rep on All open.
+- The summary cards and the per-department table fold under one line at the
+  top; By department opens them.
+
+
 ## 2026-12-08 — 26post R12: the handbook chapter banner's kicker in dark mode
 
 Adds NO operator state.

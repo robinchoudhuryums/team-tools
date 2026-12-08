@@ -642,6 +642,17 @@ the newest on top with "N open requests for this TRX · M follow-ups with no
 response", the earlier ones behind "Show N earlier requests". Each is still a
 full card; Recently resolved never folds.
 
+**26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
+rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
+Incoming (a desk only), Mine, Resolved — where it stacked four card grids
+(Oldest open, Incoming, Recently resolved, My requests) that listed one request
+up to three times. A manager lands on Needs attention, a rep on All open. Each
+row is the department, the subject over who sent it when, the status and the
+actions; it stacks below 1100px. The summary cards and the per-department table
+fold under one line ("Team · 5 open · 2 overdue · …", an overdue count in red),
+opened by By department. "Replies to check" still leads the page and the Audit
+list is unchanged; the open views still fold repeat requests for one TRX.
+
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or
 taps) to place **highlighted boxes** — short text, date or paragraph — each one
