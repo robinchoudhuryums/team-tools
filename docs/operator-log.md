@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post FO-26-106: a warehouse's "No …" note
+
+Adds NO operator state — the sheet is read as it is.
+
+- A warehouse row's Accepts note that refuses items ("No Scooter in HI or
+  K0827") now does: those items are measured from the other warehouses, and
+  the answer names the note. Other items still count that warehouse.
+- A refusal note with words the app cannot match to an item is listed under
+  the delivery table's diagnostics (admins), and a yes that rests on that
+  warehouse alone says "cannot tell".
+
 ## 2026-12-08 — 26post FO-26-99: the darker green for text
 
 Adds NO operator state.

@@ -696,6 +696,10 @@ scooters (INV-494).
 buttons with text, use `--accent-ink` app-wide (the success green `--good-ink`)
 — light mode only; INV-495.
 
+**26post FO-26-106 (operator 2026-12-08):** a warehouse row's "No …" Accepts
+note takes the items it names (scooters, HCPCS codes) out of that warehouse's
+radius — the Hawaii row's "No Scooter in HI or K0827"; INV-496.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

@@ -2044,8 +2044,13 @@ entry says which it is.
   of refusal ("No", "Not accepted", "No scooters") means the city is listed
   but NOT served; anything else — blank, "Yes", the sheet's own "Exact City We
   Can Take Scooter" — serves. Nothing needs changing in the sheet. A
-  WAREHOUSE row's Accepts cell is not read (the radius comes from the item's
-  Area Eligibility in OopPricing).
+  WAREHOUSE row's Accepts cell (the radius itself comes from the item's Area
+  Eligibility in OopPricing) is read only for a refusal, since FO-26-106: "No
+  Scooter in HI or K0827" takes scooters (by name or POV code) and K0827 out of
+  THAT warehouse's radius; "With 100 Miles Of This Address" refuses nothing.
+  Write the items a warehouse does not deliver as "No" followed by "scooter"
+  and/or HCPCS codes; any other word is listed in the diagnostics and makes a
+  yes resting on that warehouse "cannot tell".
 
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).
