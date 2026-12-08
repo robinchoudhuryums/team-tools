@@ -55502,6 +55502,40 @@ test('26post R13: Dept Requests is ONE list read by view — each request once, 
   assert.ok(/\.dr-sum-detail\[hidden\] \{ display: none; \}/.test(src), 'the folded figures honour [hidden] (g73)');
 });
 
+test('26post R14: Admin → Config — every card the renderer writes carries a key a group names, each settings save clears its own Unsaved chip, and a folded card\'s summary says what needs a look (driven)', () => {
+  const F = 'cn/script_callnotes.html';
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  const render = extractFunction(F, 'cnRenderAdminBody_');
+  const written = (render.match(/data-cfg="([a-z]+)"/g) || []).map((m) => m.slice(10, -1));
+  assert.strictEqual(written.length, 18, 'the eighteen cards are keyed');
+  assert.ok(!/'<div style="background:var\(--paper-card\);border:1px solid var\(--line\);border-radius:10px;padding:18px 20px/.test(render), 'no card is written with the old inline chrome (it would miss the arranger)');
+  const ctx = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  vm.runInContext(src.slice(src.indexOf('var CN_CFG_GROUPS'), src.indexOf('// Open on arrival')), ctx);
+  vm.runInContext(src.slice(src.indexOf('var CN_CFG_SAVES'), src.indexOf('/** PURE (Node-pinned) — a card\'s summary')), ctx);
+  ['cnCfgSummary_', 'cnCfgMatches_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx));
+  const grouped = [].concat.apply([], JSON.parse(JSON.stringify(ctx.CN_CFG_GROUPS)).map((g) => g.cards));
+  written.concat(['retention']).forEach((k) => assert.ok(grouped.indexOf(k) >= 0, 'a group names card ' + k));
+  // Every key the save list names has a save whose success clears it — and only those.
+  Object.keys(JSON.parse(JSON.stringify(ctx.CN_CFG_SAVES))).forEach((k) =>
+    assert.ok(new RegExp("cnCfgSaved_\\('" + k + "'\\)").test(render), 'the ' + k + ' save clears its chip'));
+  assert.strictEqual((render.match(/cnCfgSaved_\('/g) || []).length, Object.keys(JSON.parse(JSON.stringify(ctx.CN_CFG_SAVES))).length, 'one clear per save, no stray');
+  // The summaries.
+  const S = (k, cfg) => JSON.parse(JSON.stringify(ctx.cnCfgSummary_(k, cfg)));
+  assert.deepStrictEqual(S('spanish', { spanishMembers: [] }), { text: 'No members — any reply counts as resolved', tone: 'warn' });
+  assert.deepStrictEqual(S('spanish', { spanishMembers: ['a@x'] }), { text: '1 member', tone: '' });
+  assert.deepStrictEqual(S('flags', { featureFlags: { registry: [{ key: 'a' }, { key: 'b' }, { key: 'c' }], values: { a: true, c: true } } }), { text: '2 of 3 on', tone: '' });
+  assert.deepStrictEqual(S('depts', { departmentEmails: { A: 'a', B: 'b' }, propBudget: { CN_DEPARTMENT_EMAILS: { pct: 92 } } }), { text: '2 departments · 92% of its storage limit', tone: 'warn' },
+    'a card near its storage limit says so folded — the badge inside it is out of sight');
+  assert.deepStrictEqual(S('depts', { departmentEmails: {}, propBudget: { CN_DEPARTMENT_EMAILS: { pct: 79 } } }), { text: '0 departments', tone: '' }, 'under 80% is not a finding (the badge\'s own rule)');
+  assert.deepStrictEqual(S('ai', { kbAi: { hasKey: false } }), { text: 'API key not set — the card stays off', tone: 'warn' });
+  assert.deepStrictEqual(S('team', {}), { text: '', tone: '' }, 'an async card has no payload summary, never a made-up one');
+  assert.ok(ctx.cnCfgMatches_('Department Email Mappings 2 departments', 'email dep') && !ctx.cnCfgMatches_('Break schedules', 'email') && ctx.cnCfgMatches_('x', '  '),
+    'the search needs every word, in any order; an empty search matches all');
+  // The fold toggles visibility only — it never rewrites a card.
+  assert.ok(!/innerHTML/.test(extractFunction(F, 'cnCfgToggle_')), 'a fold only shows or hides (g141)');
+  assert.ok(/\.cn-cfg-body\[hidden\] \{ display: none; \}/.test(src) && /\.cn-cfg-card\[hidden\] \{ display: none; \}/.test(src), '[hidden] wins over the card classes (g73)');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

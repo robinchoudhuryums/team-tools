@@ -17918,3 +17918,61 @@ test('QA-R2 DOM: an upload carries the recording\'s length when this browser can
   const bad = await run(fake((on) => on.error()));
   assert.strictEqual('durationSec' in bad[0], false, 'audio this browser cannot read: no length, and the upload is not held up');
 });
+test('26post R14 DOM: Admin → Config is grouped and folded — every card lands in a group under the jump bar, Team members opens on arrival, a fold only shows or hides (typed text survives), a card that needs a look says so folded, typing marks it Unsaved until its save succeeds, the search narrows the cards, and a link into a folded card opens it', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({
+    departmentEmails: { Billing: 'billing@x.test', Shipping: 'ship@x.test' }, stateTaxRates: { TX: 0.0825 },
+    updateSuggestions: {}, defaultSuggestions: ['Close Order'], emailTemplates: [], externalLinks: [], autoTagRules: [],
+    spanishMembers: [], qaMembers: ['ines@x.test'], breakSchedules: {}, qaCriteria: { live: [], seed: [] },
+    deptSla: { defaultDays: 2, targets: {} },
+    featureFlags: { registry: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }], values: { a: true, b: false } },
+    propBudget: { CN_EMAIL_TEMPLATES: { bytes: 7700, max: 9000, pct: 86 } }, propValueMax: 9000, kbAi: null,
+  }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const card = (k) => doc.querySelector('.cn-cfg-card[data-cfg="' + k + '"]');
+  const groups = Array.from(doc.querySelectorAll('.cn-cfg-group')).map((g) => g.querySelector('.cn-cfg-group-h').textContent);
+  assert.deepStrictEqual(groups, ['People & access', 'Email & departments', 'Schedules', 'Reference & AI', 'Features & QA', 'Data & retention'], 'six groups, in order');
+  assert.ok(!doc.getElementById('cn-cfg-g-other'), 'every card the page writes has a group — none fell to Other');
+  assert.ok(card('retention') && card('retention').contains(doc.getElementById('cn-admin-retention')), 'the retention slot moved, whole, into its card');
+  assert.ok(doc.querySelector('.cn-cfg-bar #cn-cfg-filter') && doc.querySelectorAll('.cn-cfg-jump a').length === 6, 'the jump bar: a search and a link per group');
+  const body = (k) => card(k).querySelector('.cn-cfg-body');
+  assert.ok(!body('team').hidden && body('depts').hidden && body('flags').hidden, 'Team members opens on arrival; the rest are folded');
+  const sum = (k) => card(k).querySelector('.cn-cfg-sum');
+  assert.strictEqual(sum('depts').textContent, '2 departments');
+  assert.strictEqual(sum('flags').textContent, '1 of 2 on');
+  assert.ok(/No members/.test(sum('spanish').textContent) && sum('spanish').classList.contains('tone-warn'), 'no Spanish members is said, folded, in the warn tone');
+  assert.ok(/86% of its storage limit/.test(sum('templates').textContent) && sum('templates').classList.contains('tone-warn'), 'a card near its storage limit says so, folded');
+  // A fold only shows or hides: what was typed is still there, in the same node.
+  const head = card('depts').querySelector('.cn-cfg-head');
+  head.click();
+  assert.ok(!body('depts').hidden && head.getAttribute('aria-expanded') === 'true', 'the heading opens the card');
+  const input = card('depts').querySelector('.cn-admin-dept-email');
+  input.value = 'billing-new@x.test';
+  input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(!card('depts').querySelector('.cn-cfg-dirty').hidden, 'typing marks the card Unsaved');
+  assert.strictEqual(doc.getElementById('cn-cfg-unsaved').textContent, '1 unsaved', 'and the jump bar counts it');
+  head.click(); head.click();
+  assert.strictEqual(card('depts').querySelector('.cn-admin-dept-email'), input, 'closing and opening keeps the same field');
+  assert.strictEqual(input.value, 'billing-new@x.test', 'with what was typed in it');
+  // Its save succeeds → the chip clears.
+  doc.getElementById('cn-admin-save-depts').click();
+  h.run.flushSuccess({ success: true }, 'saveDepartmentEmails');
+  assert.ok(card('depts').querySelector('.cn-cfg-dirty').hidden && doc.getElementById('cn-cfg-unsaved').hidden, 'a saved card is no longer Unsaved');
+  // The search narrows the cards and empties a group.
+  h.read('cnCfgFilter_')('tax rates');
+  assert.ok(!card('taxrates').hidden && card('depts').hidden && doc.getElementById('cn-cfg-g-people').hidden, 'the search narrows the cards and hides an empty group');
+  h.read('cnCfgFilter_')('');
+  assert.ok(!card('depts').hidden && !doc.getElementById('cn-cfg-g-people').hidden, 'clearing it shows them all');
+  // A link into a folded card opens it.
+  assert.ok(body('breaks').hidden, 'sanity: Break schedules is folded');
+  h.read('cnAdminTab_')('config', 'cn-cfg-b-breaks');
+  assert.ok(!body('breaks').hidden, 'cnAdminTab_ with an anchor inside a folded card opens it');
+  h.read('CN_STATE.cfgOpen = {};');
+});
+
