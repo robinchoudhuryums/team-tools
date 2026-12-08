@@ -202,6 +202,11 @@
     color: var(--warning-deep); background: var(--warn-soft); border-radius: var(--radius); }
   .de-lunch-sug[hidden] { display: none; }
   .de-lunch-sug > span { color: var(--ink); flex: 1 1 220px; }
+  /* FO-26-61 — Day Edit's flag line (as saved), above the activity panel */
+  .de-flags { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px; padding: 7px 10px; font-size: 12px; line-height: 1.45;
+    color: var(--warning-deep); background: var(--warn-soft); border-radius: var(--radius); }
+  .de-flags[hidden] { display: none; }
+  .de-flags > span { color: var(--ink); min-width: 0; }
   .mgr-live-mode { padding: 4px 10px; font-size: 12px; }
   .mgr-adj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .mgr-adj-row .mgr-adj-text { flex: 1 1 180px; min-width: 0; }
@@ -367,7 +372,10 @@ function payCloseSummary_(res) {
   // FR1 (cycle 26): inferred times nobody has confirmed are named beside the
   // state, never counted into it — they do not stand between a period and its export.
   const inf = periods.reduce(function (t, p) { return t + ((p.counts && p.counts.inferred) || 0); }, 0);
-  const tail = inf ? ' · ' + inf + ' inferred to check' : '';
+  // FO-26-61 (26post): flagged punches are named the same way — and a flag
+  // read that failed is said, never a missing count.
+  const flg = periods.reduce(function (t, p) { return t + ((p.counts && p.counts.flagged) || 0); }, 0);
+  const tail = (inf ? ' · ' + inf + ' inferred to check' : '') + (res.flagsError ? ' · flags not checked' : (flg ? ' · ' + flg + ' flagged' : ''));
   if (!n && !ended.length && !cur.length) return { text: 'ready' + tail, tone: 'ok' };
   if (ended.length) return { text: n + ' item' + (n === 1 ? '' : 's') + ' · a period that has ended' + tail, tone: 'crit' };
   return { text: n + ' item' + (n === 1 ? '' : 's') + ' in the current period' + tail, tone: 'warn' };
@@ -402,6 +410,35 @@ function payCloseInferredHtml_(p, adjustWindowDays) {
   return '<div class="payclose-inf"><div class="payclose-inf-head">' + esc(total + ' time' + (total === 1 ? '' : 's')) +
     ' set from app activity, not yet confirmed — open the day to confirm or correct. These do not hold up the export.</div>' + askedLine + items + more + '</div>';
 }
+/** PURE (Node + DOM pinned) — FO-26-61 (26post): one period's days R17's rule
+ *  flags (the Philippines team's punches against their schedule), and how many
+ *  of them still have no lunch punched (R18's suggestion is in Day Edit). Each
+ *  inside the Day Edit window is a button that opens the day; an older one is
+ *  text. A flag read that failed is SAID (`flagsError`) — never "no flags".
+ *  '' for a period with none. Not part of `ready`: a flag is a thing to look
+ *  at, and the export is the same either way. */
+function payCloseFlagsHtml_(p, res) {
+  if (res && res.flagsError) {
+    return '<div class="payclose-flags"><div class="payclose-flags-head">' + icon('warning', 12) + ' Unusual punches could not be checked (' + esc(res.flagsError) + ') — this is not "none".</div></div>';
+  }
+  const total = (p && p.counts && p.counts.flagged) || 0;
+  const list = (p && p.flagged) || [];
+  if (!total || !list.length) return '';
+  const noLunch = (p.counts && p.counts.noLunch) || 0;
+  const items = list.map(function (x) {
+    const text = esc(x.name) + ' · ' + esc(x.date) + ' · ' + esc((x.texts || []).join('; '));
+    if (x.editable) {
+      return '<button type="button" class="refresh-btn payclose-flag-btn" data-emp-id="' + esc(x.id) + '" data-emp-name="' + esc(x.name) +
+        '" data-date="' + esc(x.date) + '" data-tz="' + esc(x.timezone || '') + '" onclick="mgrPayCloseEdit_(this)">' + icon('flag', 12) + text + '</button>';
+    }
+    return '<span class="payclose-flag-old">' + text + ' — past the ' + esc(String(res && res.adjustWindowDays)) + '-day edit window</span>';
+  }).join('');
+  const more = total > list.length ? ' <span style="font-size:12px;color:var(--muted)">and ' + esc(String(total - list.length)) + ' more</span>' : '';
+  return '<div class="payclose-flags"><div class="payclose-flags-head">' + icon('flag', 12) + ' ' +
+    esc(total + ' day' + (total === 1 ? '' : 's') + ' with unusual punches' + (noLunch ? ' — ' + noLunch + ' with no lunch punched' : '')) +
+    ' (the Philippines team, against each rep\'s schedule). Open a day to check it' + (noLunch ? '; a day with no lunch is offered one there' : '') +
+    '. These do not hold up the export.</div>' + items + more + '</div>';
+}
 /** PURE (Node + DOM pinned): the checklist card. Every server string escaped;
  *  each open day inside the Day Edit window is a button (data-* only — g133),
  *  an older one says it is a hand-edit. */
@@ -419,7 +456,7 @@ function renderPayCloseCard_(res) {
       muted(p.which === 'previous' ? '(just ended)' : '(current' + (p.checkedThrough && p.checkedThrough < p.end ? ', checked through ' + esc(p.checkedThrough) : '') + ')') + '</div>';
     if (p.error) return title + '<div style="font-size:12px;color:var(--warning-deep)">' + esc(p.error) + '</div>';
     if (p.ready) return title + '<div style="font-size:12px;color:var(--success-deep)">' + icon('check', 12) + ' Ready to close — no open days, no pending requests.</div>' +
-      payCloseInferredHtml_(p, res.adjustWindowDays);   // FR1
+      payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FR1, FO-26-61
     const reps = (p.reps || []).map(function (r) {
       const days = r.openDays.map(function (d) {
         if (d.editable) {
@@ -444,7 +481,7 @@ function renderPayCloseCard_(res) {
     return title + '<div style="font-size:12px;color:var(--warning-deep);margin-bottom:4px">' +
       [c.openDays ? plural(c.openDays, 'open day') : '', c.pendingTimeOff ? plural(c.pendingTimeOff, 'pending time-off request') : '',
        c.pendingAdjust ? plural(c.pendingAdjust, 'pending adjustment') : ''].filter(Boolean).join(' · ') +
-      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays);
+      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FO-26-61
   }).join('');
   const orphans = (res.orphans || []).length
     ? '<div style="font-size:12px;color:var(--warning-deep);margin-top:10px">Pending request(s) for an employee id the roster does not carry, so no pay period can be placed: ' +
@@ -2615,6 +2652,30 @@ function actBarsHtml_(vals, cls) {
 // In rows (so the hours, the pay statement and the ADP export all carry it),
 // marked in column J only while the day still qualifies (the server checks).
 var _deLunchSug = null;   // {out, in} the manager added from the suggestion, this open
+// FO-26-61 (26post): the day's flag facts from Day Edit's own punch read
+// (`punchFlags` on getEmployeeTimesheetForManager — a Philippines rep only):
+// {ph, flagRules, schedLunchMin, byDate} or {ph, error}; null until loaded and
+// for everyone else. It is what the flag line and the lunch suggestion read,
+// so both work however the day was opened — Team Punches, the close card or
+// Live Status — not only while Team Punches' month is loaded.
+var _deFlagInfo = null;
+/** PURE (Node + DOM pinned) — FO-26-61: the flag line's HTML for one day, or ''.
+ *  As SAVED: the flags were read from the stored punches, so the line says so
+ *  rather than following what is typed; a failed read is said. */
+function deFlagsHtml_(info, dateIso) {
+  if (!info || !info.ph) return '';
+  if (info.error) return icon('warning', 12) + ' <span>This day could not be checked against the schedule (' + esc(info.error) + ').</span>';
+  var f = (info.byDate && info.byDate[dateIso]) || [];
+  if (!f.length) return '';
+  return icon('flag', 12) + ' <span><strong>Flagged, as saved:</strong> ' + esc(f.map(function (x) { return x.text; }).join(' · ')) + '</span>';
+}
+function deRenderFlags_() {
+  var host = document.getElementById('de-flags');
+  if (!host) return;
+  var h = (_dePunches === 'loaded' && !deRangeModeOn_()) ? deFlagsHtml_(_deFlagInfo, _deDate) : '';
+  host.hidden = !h;
+  host.innerHTML = h;
+}
 /** PURE (Node-pinned) — the lunch to offer, or null. `o`: clockIn, clockOut
  *  ('HH:mm'), breaks (the form's list), schedLunchMin (minutes, or null),
  *  rules (flagRules), act (the day's activity: blocks, level, blockMin — or
@@ -2654,15 +2715,19 @@ function deLunchSuggest_(o) {
 function deRenderLunchSug_() {
   var host = document.getElementById('de-lunch-sug');
   if (!host) return;
-  var row = tcalRowFor_(_deEmpId, _deDate);
-  var cal = _deDate ? TEAMCAL.cache[String(_deDate).substring(0, 7)] : null;
-  var sug = (_dePunches === 'loaded' && row && row.ph && !deRangeModeOn_() && cal && cal.flagRules)
+  // FO-26-61: Day Edit's own read leads; Team Punches' row is the fallback (an older server).
+  var info = _deFlagInfo && _deFlagInfo.ph && !_deFlagInfo.error && _deFlagInfo.flagRules ? _deFlagInfo : null;
+  var row = info ? null : tcalRowFor_(_deEmpId, _deDate);
+  var cal = (!info && _deDate) ? TEAMCAL.cache[String(_deDate).substring(0, 7)] : null;
+  var rules = info ? info.flagRules : (row && row.ph && cal && cal.flagRules) || null;
+  var schedLunchMin = info ? info.schedLunchMin : (row ? row.schedLunchMin : null);
+  var sug = (_dePunches === 'loaded' && rules && !deRangeModeOn_())
     ? deLunchSuggest_({ clockIn: (document.getElementById('de-clockin') || {}).value, clockOut: (document.getElementById('de-clockout') || {}).value,
-        breaks: deReadBreaks_(), schedLunchMin: row.schedLunchMin, rules: cal.flagRules, act: DE_ACT.data })
+        breaks: deReadBreaks_(), schedLunchMin: schedLunchMin, rules: rules, act: DE_ACT.data })
     : null;
   if (!sug) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
-  host.innerHTML = icon('flag', 12) + ' <span>No lunch punched on a day of ' + esc(String(cal.flagRules.noLunchHours)) + ' hours or more. Suggested: ' +
+  host.innerHTML = icon('flag', 12) + ' <span>No lunch punched on a day of ' + esc(String(rules.noLunchHours)) + ' hours or more. Suggested: ' +
     esc(dispTime(sug.out)) + '–' + esc(dispTime(sug.in)) + ' (' + (sug.basis === 'activity' ? 'a gap in app activity near the scheduled lunch' : 'the scheduled lunch') +
     ').</span> <button type="button" class="de-act-apply" data-de-lunch-add data-out="' + esc(sug.out) + '" data-in="' + esc(sug.in) + '">Add this lunch</button>';
 }
@@ -2678,6 +2743,7 @@ function deAddSuggestedLunch_(btn) {
 }
 
 function deRenderActivity_() {
+  deRenderFlags_();   // FO-26-61 — hidden in range mode, as the suggestion is
   var host = document.getElementById('de-act');
   if (!host) return;
   if (DE_ACT.failed) {
@@ -2882,6 +2948,8 @@ function openDayEditModal(empId, empName, prefillDate, tzHint) {
 function loadDayEditPunches(empId, start, end) {
   var seq = ++_deLoadSeq;
   _dePunches = 'loading';   // F16: per load — the open and every date change
+  _deFlagInfo = null;       // FO-26-61: per load too
+  deRenderFlags_();
   google.script.run
     .withSuccessHandler(function (data) {
       // Response-identity guard (L9): quickly reopening the modal for a
@@ -2893,6 +2961,8 @@ function loadDayEditPunches(empId, start, end) {
       if (data.error) { _dePunches = 'failed'; deSetLoading_('failed', 'couldn\u2019t load this day\u2019s punches — reopen to retry'); deRenderActivity_(); return; }
       deSetLoading_(false);
       _dePunches = 'loaded';   // F16: the day is known now — with punches or with none
+      _deFlagInfo = data.punchFlags || null;   // FO-26-61
+      deRenderFlags_();
       var day = (data.days || []).find(function (d) { return d.date === _deDate; });
       if (!day) { deRenderActivity_(); return; }
       // F1 (cycle 25): with "To" already filled the prefill is NOT written into

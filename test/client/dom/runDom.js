@@ -18185,3 +18185,39 @@ test('26post R19 DOM: a manager\'s Dashboard Needs-you shows Yours, then Team �
   assert.deepStrictEqual([link.getAttribute('data-ny-team-tool'), link.getAttribute('data-ny-team-tab')], ['manage', 'manage'], 'a row goes to the area that holds it (data, not a literal — g133)');
 });
 
+test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed opens Day Edit, which — with Team Punches never read — shows the day\'s flags as saved once its punches load, and offers the lunch; a rep off the Philippines team gets neither', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
+  const date = '2026-12-07';
+  const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
+  const host = h.document.createElement('div'); h.document.body.appendChild(host);
+  host.innerHTML = h.read('renderPayCloseCard_')({ adjustWindowDays: 30, graceDays: 2, flagsError: '', orphans: [], periods: [{ cycle: 'Biweekly', which: 'previous', start: '2026-11-30', end: '2026-12-13',
+    checkedThrough: '2026-12-13', ready: true, reps: [], inferred: [], counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, flagged: 1, noLunch: 1 },
+    flagged: [{ id: 'PH-1', name: 'Sam Ortiz', timezone: 'Asia/Manila', date: date, texts: ['No lunch punched — 9.6 h'], noLunch: true, editable: true }] }] });
+  assert.ok(/Ready to close/.test(host.textContent) && /1 day with unusual punches — 1 with no lunch punched/.test(host.textContent), 'counted beside a ready period, not into it');
+  h.run.drain();
+  const btn = host.querySelector('.payclose-flag-btn');
+  assert.strictEqual(btn.getAttribute('onclick'), 'mgrPayCloseEdit_(this)');
+  h.window.mgrPayCloseEdit_(btn);   // the inline handler, as the browser calls it
+  const flagsEl = () => h.document.getElementById('de-flags');
+  const sug = () => h.document.getElementById('de-lunch-sug');
+  assert.ok(flagsEl().hidden && sug().hidden, 'nothing is said while the day\'s punches load (F16)');
+  h.run.flushSuccess({ startDate: date, endDate: date, days: [{ date, clockIn: '07:31:00', clockOut: '17:05:00', breaks: [] }],
+    punchFlags: { ph: true, flagRules: rules, schedLunchMin: 750, byDate: { [date]: [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over the scheduled 8.0 h' }] } } },
+    'getEmployeeTimesheetForManager');
+  assert.ok(!flagsEl().hidden && /Flagged, as saved: No lunch punched — 9\.6 h · 94 min over the scheduled 8\.0 h/.test(flagsEl().textContent), flagsEl().textContent);
+  assert.ok(!sug().hidden && /Suggested: 12:30 PM–1:00 PM \(the scheduled lunch\)/.test(sug().textContent), 'THE CASE: the lunch is offered from the close card, with no Team Punches month read — ' + sug().textContent);
+  h.document.getElementById('de-date-to').value = '2026-12-09';
+  h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  assert.ok(flagsEl().hidden, 'range mode: the one day\'s flags are not the range\'s');
+  h.run.drain();
+  h.window.closeOverlay(h.document.getElementById('day-edit-overlay'), { saved: true });
+  // Someone off the Philippines team: no flag facts, no line, no offer.
+  h.window.openDayEditModal('E-2', 'Ann Lee', date, 'Asia/Kolkata');
+  h.run.flushSuccess({ startDate: date, endDate: date, days: [{ date, clockIn: '07:31:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
+  assert.ok(flagsEl().hidden && sug().hidden, 'no punchFlags, nothing said');
+  h.run.drain();
+});
+

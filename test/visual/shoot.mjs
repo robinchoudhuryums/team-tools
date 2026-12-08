@@ -88,6 +88,8 @@ const KBL_ELIG_CARDS = KBL_SEARCH +
 const DAYEDIT_ACTIVITY = "openDayEditModal('E-1077', 'Nina Patel', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));" +
   " setTimeout(function(){ ['de-clockin','de-clockout'].forEach(function(id){ var e=document.getElementById(id); e.value=''; e.dispatchEvent(new Event('input')); });" +
   " deApplySuggestion_('ClockIn'); }, 500)";
+// FO-26-61 (26post): Day Edit on a Philippines rep's past day (the ?ph=1 fixture), opened as the close card opens it.
+const DAYEDIT_PH = "openDayEditModal('E-1088', 'Sam Ortiz', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10))";
 const KBL_IMG_STATES = "var m=document.getElementById('kb-main'); if(m){ m.innerHTML='<div class=\"kb-article\"><h2>Image states</h2>' +" +
   " kbMd_('![The Log screen](manimg:fig-d4-load)\\n\\n![The New Order button](manimg:fig-d4-gone)\\n\\n![The Patient tab](manimg:fig-d4-fail)\\n\\nRow icon ![Hold icon](manimg:icon-d4-gone) beside its name.\\n\\n![Old screenshot](kbimg:kbimg-000000000000000000000000)') + '</div>';" +
   " setTimeout(function(){ var c=m.querySelectorAll('.kb-manimg'); if(c[0]) kbImgChipState_(c[0],'data-mi','loading'); if(c[2]) kbImgChipState_(c[2],'data-mi','failed'); }, 600); }";
@@ -755,6 +757,10 @@ const SCENARIOS = [
     "openDayEditModal('E-1077', 'Nina Patel')"],
   ['dayedit-confirm-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '?inferred=1',
     "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function(){ var b=document.getElementById('de-clockin-inf-confirm'); if (b) b.click(); }, 900)"],
+  // FO-26-61 (26post): a Philippines rep's day with no lunch punched — the flag
+  // line (as saved) above the activity panel and R18's lunch suggestion under the breaks.
+  ['dayedit-flags-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '?ph=1', DAYEDIT_PH],
+  ['dayedit-flags-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '?ph=1', DAYEDIT_PH],
   // AC1 (operator 2026-11-11): the same day's clicks and keystrokes per HOUR.
   ['dayedit-activity-hourly-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '',
     DAYEDIT_ACTIVITY + "; setTimeout(function(){ var b=document.querySelector('#de-act [data-de-act-scale=\"hour\"]'); if (b) b.click(); }, 900)"],

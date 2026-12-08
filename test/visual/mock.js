@@ -2009,9 +2009,10 @@ function runRecAgo(msAgo, notes) {
     // pending requests, a current period that is ready, and an orphan request.
     getPayPeriodClose: {
       todayIso: todayIso, adjustWindowDays: 30, graceDays: 2, tzAbbr: 'CST', tzMixed: false,   // F31: the roster's own zone, never CONFIG.TIMEZONE
+      flagsError: '',   // FO-26-61: the flags were read
       periods: [
         { cycle: 'Monthly', which: 'previous', start: daysAgo(44), end: daysAgo(14), checkedThrough: daysAgo(14),
-          counts: { openDays: 3, pendingTimeOff: 1, pendingAdjust: 1, inferred: 2, inferredRequested: 1 }, ready: false,
+          counts: { openDays: 3, pendingTimeOff: 1, pendingAdjust: 1, inferred: 2, inferredRequested: 1, flagged: 0, noLunch: 0 }, ready: false, flagged: [],
           // FR1 (cycle 26): two times set from app activity that nobody has confirmed — one inside the edit window, one past it.
           // FS1: the rep has asked for the second to be confirmed (the pending adjustment counted above).
           inferred: [{ id: 'E-1007', name: 'Avery Blake', timezone: 'Asia/Kolkata', date: daysAgo(40), type: 'ClockOut', time: '17:06', editable: false, requested: false },
@@ -2024,12 +2025,15 @@ function runRecAgo(msAgo, notes) {
               openDays: [{ date: daysAgo(16), kind: 'no clock-out', editable: true }], pendingTimeOff: [{ date: daysAgo(15), label: 'Full Day' }], pendingAdjust: [] },
           ] },
         { cycle: 'Monthly', which: 'current', start: daysAgo(13), end: daysAgo(-17), checkedThrough: daysAgo(2),
-          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0 }, ready: true, reps: [],
+          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: true, reps: [], flagged: [],
           inferred: [{ id: 'E-1077', name: 'Nina Patel', timezone: 'Asia/Kolkata', date: daysAgo(3), type: 'ClockIn', time: '08:02', editable: true, requested: false }] },
         { cycle: 'Biweekly', which: 'previous', start: daysAgo(20), end: daysAgo(7), checkedThrough: daysAgo(7),
-          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0 }, ready: true, reps: [], inferred: [] },
+          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 2, noLunch: 1 }, ready: true, reps: [], inferred: [],
+          // FO-26-61 (26post): two Philippines days R17's rule flags — one with no lunch punched, one past the edit window.
+          flagged: [{ id: 'E-1088', name: 'Sam Ortiz', timezone: 'Asia/Manila', date: daysAgo(9), texts: ['No lunch punched — 9.1 h', '64 min over the scheduled 8.0 h'], noLunch: true, editable: true },
+            { id: 'E-1088', name: 'Sam Ortiz', timezone: 'Asia/Manila', date: daysAgo(12), texts: ['In 22 min late (scheduled 7:30 AM)'], noLunch: false, editable: true }] },
         { cycle: 'Biweekly', which: 'current', start: daysAgo(6), end: daysAgo(-7), checkedThrough: daysAgo(2),
-          counts: { openDays: 1, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0 }, ready: false, inferred: [],
+          counts: { openDays: 1, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: false, inferred: [], flagged: [],
           reps: [{ id: 'E-1088', name: 'Sam Ortiz', offboarded: false, timezone: 'Asia/Manila',
             openDays: [{ date: daysAgo(4), kind: 'no clock-out', editable: true }], pendingTimeOff: [], pendingAdjust: [] }] },
       ],
@@ -2167,6 +2171,18 @@ function runRecAgo(msAgo, notes) {
     // scalars for the legacy readers PLUS the `breaks` list (INV-185).
     // Deliberately a TWO-break day: that is the case the old modal collapsed.
     getEmployeeTimesheetForManager: function (empId, start, end) {
+      // FO-26-61 (26post): `?ph=1` — a Philippines rep's day with no lunch punched,
+      // carrying the day's flags (keys mirror the server's punchFlags literal — INV-185).
+      if (/[?&]ph=1\b/.test(window.location.search)) {
+        return {
+          days: [{ date: start, dayName: 'Tue', clockIn: '07:31:00', clockOut: '17:05:00', infClockIn: false, infClockOut: false,
+            lunchOut: null, lunchIn: null, breaks: [], openBreak: null, strayBreaks: { outs: [], ins: [] },
+            hours: 9.57, incomplete: false, isAdjustment: false, timeOff: null }],
+          totalHours: 9.57, daysWorked: 1,
+          punchFlags: { ph: true, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
+            schedLunchMin: 750, byDate: { [start]: [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over the scheduled 8.0 h' }] } },
+        };
+      }
       return {
         days: [{
           date: start, dayName: 'Tue',

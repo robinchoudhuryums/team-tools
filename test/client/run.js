@@ -39423,6 +39423,7 @@ const e2Ctx_ = (extra) => {
   const code = serverSource();
   const dayConsts = /const TIMESHEET_DAY_INCOMPLETE = '([a-z]+)';\s*const TIMESHEET_DAY_ORPHAN = '([a-z]+)';/.exec(stripJsComments_(code));
   vm.runInContext(/const PAY_CLOSE_INFERRED_LIST_MAX = \d+;/.exec(code)[0].replace(/^const /, 'var '), ctx);   // FR1
+  vm.runInContext(/const PAY_CLOSE_FLAGGED_LIST_MAX = \d+;/.exec(code)[0].replace(/^const /, 'var '), ctx);   // FO-26-61
   vm.runInContext("var TIMESHEET_DAY_INCOMPLETE = '" + dayConsts[1] + "'; var TIMESHEET_DAY_ORPHAN = '" + dayConsts[2] + "';\n" +
     ['TO', 'PAR'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
     ['addDaysIso_', 'isoFromUtc_', 'normalizeDate_', 'normalizeTime_', 'parAction_', 'payCloseAskKey_', 'biweeklyRangeFor_', 'payPeriodsForClose_', 'planPayPeriodClose_']   // FS1: the plan reads a confirm request's action and time
@@ -39540,6 +39541,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
 
 test('E2 (cycle 25): the Pay Period Close card — a failed check is never "ready", a clean period says ready, each open day inside the window is a Day Edit button carrying the rep\'s timezone, an older one is a hand-edit, offboarded is labelled, orphans named, all escaped; the summary row states it (driven)', () => {
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
+  loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   let h = card({ error: 'archive unreadable' });
@@ -50051,6 +50053,7 @@ test('F31 (cycle 26): the pay-period close card\'s "today" is the MANAGER\'s —
   sb.errorStateHtml_ = (t) => '<div class="err">' + b9Esc_(t) + '</div>';
   sb.esc = b9Esc_; sb.icon = () => '';
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
+  loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const base = { adjustWindowDays: 30, graceDays: 2, orphans: [], periods: [] };
   assert.ok(/Dates in CST\.<\/div>/.test(card(Object.assign({ tzAbbr: 'CST', tzMixed: false }, base))));
@@ -51129,7 +51132,7 @@ test('FR1: the close plan lists a period\'s unconfirmed inferred times — by pa
   const none = J(ctx.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-10-15', 30, 2)).periods[0];
   assert.deepStrictEqual([none.counts.inferred, none.inferred, none.ready], [0, [], true]);
   const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
-  assert.ok(/const idx = workedHoursByEmpForRange_\(from, to\);\s*perDayByEmp = idx\.perDayByEmp;\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp\);/.test(ep),
+  assert.ok(/const idx = workedHoursByEmpForRange_\(from, to\);\s*perDayByEmp = idx\.perDayByEmp;\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp\);/.test(ep),
     'the endpoint hands the plan the list its one Timesheet read produced');
 });
 
@@ -51138,6 +51141,7 @@ test('FR1: the close card names each unconfirmed inferred time as a Day Edit but
   sb.errorStateHtml_ = (t) => '<div class="err">' + b9Esc_(t) + '</div>';
   sb.esc = b9Esc_; sb.icon = () => ''; sb.dispTime = (t) => 'T' + t;
   const inf = loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');
+  loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   const list = [{ id: 'E1', name: 'Bo <b>', timezone: 'Asia/Kolkata', date: '2026-09-15', type: 'ClockOut', time: '17:06', editable: true },
@@ -51162,7 +51166,7 @@ test('FR1: the close card names each unconfirmed inferred time as a Day Edit but
   res.periods.forEach((p) => { p.counts.inferred = 0; });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(summary(res))), { text: 'ready', tone: 'ok' });
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
-  assert.ok(/inferred: 2, inferredRequested: 1 \}, ready: false,/.test(mock) && /type: 'ClockOut', time: '17:06', editable: false, requested: false \}/.test(mock), 'the fixture shows a list with one past the window (INV-185)');
+  assert.ok(/inferred: 2, inferredRequested: 1, flagged: 0, noLunch: 0 \}, ready: false,/.test(mock) && /type: 'ClockOut', time: '17:06', editable: false, requested: false \}/.test(mock), 'the fixture shows a list with one past the window (INV-185)');
 });
 
 test('FR2: a partly failed bulk approve or deny names each request it could not decide, with that request\'s own reason, in a dialog that stays — both bulk bars (driven + source)', () => {
@@ -55841,6 +55845,86 @@ test('FO-26-60: Admin → System lists the automation jobs as ONE table — a St
   const panel = stripJsComments_(extractRawFunction('cn/script_callnotes.html', 'cnRenderHealthPanel_'));
   assert.ok(/cnJobsTableHtml_\(res, DIGEST_LABELS, tz\)/.test(panel) && /secLabel\('Automation jobs'\)/.test(panel), 'the panel draws the one table');
   assert.ok(!/Automation last seen|Digest heartbeats'\)/.test(panel), 'no second list');
+});
+
+test('FO-26-61: the pay-period close card counts the Philippines team\'s flagged days (with those still without a lunch) by R17\'s one rule, never into "ready", a failed read said; Day Edit carries the day\'s flags however it was opened (driven)', () => {
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  // The shared helpers, over the real punchFlags_ / calcHours_.
+  const ctx = e2Ctx_({ PUNCH_FLAG_RULES: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
+    getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25', name: 'Christmas' }, { date: '2026-11-26', name: 'Thanksgiving' }] : []) });
+  vm.runInContext(['timeToMins_', 'breakPairs_', 'breakOpenLeave_', 'calcHours_', 'schedLunchBreak_', 'punchFlags_', 'punchFlagDayFromPm_', 'punchFlagsForDays_', 'punchFlagSkipDates_']
+    .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  const R = ctx.PUNCH_FLAG_RULES;
+  const sched = { startMin: 450, lengthMin: 540, breaks: [{ startMin: 750, lenMin: 60, label: 'Lunch' }] };   // 7:30–16:30, lunch 12:30 for 60
+  assert.strictEqual(ctx.punchFlagDayFromPm_('2026-12-07', { LunchOut: '12:00' }, '2026-12-08'), null, 'no clock-in: no day');
+  const open = J(ctx.punchFlagDayFromPm_('2026-12-07', { ClockIn: '08:00' }, '2026-12-08'));
+  assert.deepStrictEqual([open.hours, open.inProgress], [null, false], 'an open day keeps hours null — only its clock-in is read, as on Team Punches');
+  assert.strictEqual(J(ctx.punchFlagDayFromPm_('2026-12-08', { ClockIn: '08:00' }, '2026-12-08')).inProgress, true);
+  const full = J(ctx.punchFlagDayFromPm_('2026-12-07', { ClockIn: '07:31', ClockOut: '17:05' }, '2026-12-08'));
+  assert.deepStrictEqual([full.hours.toFixed(2), full.breaks], ['9.57', []]);
+  const days = ['2026-12-05', '2026-12-07', '2026-12-25', '2026-12-09'].map((d) => ctx.punchFlagDayFromPm_(d, { ClockIn: '07:31', ClockOut: '17:05' }, '2026-12-28'));
+  const f = J(ctx.punchFlagsForDays_(days, sched, R, { '2026-12-25': true }));
+  assert.deepStrictEqual(Object.keys(f), ['2026-12-07', '2026-12-09'], 'a Saturday and a skipped day are not read');
+  assert.ok(f['2026-12-07'].some((x) => x.kind === 'noLunch'), 'the no-lunch day is flagged');
+  assert.deepStrictEqual(J(ctx.punchFlagsForDays_(days, null, R, null)), {}, 'no schedule, no flags (not a Philippines rep)');
+  const toRows = [['h'], ['E9', '', '2026-12-09', 'Full Day', '', ' Approved '], ['E9', '', '2026-12-10', 'Full Day', '', 'pending'], ['E8', '', '2026-12-11', 'Full Day', '', 'approved']];
+  ctx.TO = { EMP_ID: 0, DATE: 2, TYPE: 3, STATUS: 5 };
+  assert.deepStrictEqual(Object.keys(J(ctx.punchFlagSkipDates_('E9', toRows, '2026-12-01', '2026-12-31'))).sort(), ['2026-12-09', '2026-12-25'],
+    'the holiday in range and the rep\'s APPROVED day (a padded status counts); a pending one and another rep\'s are read');
+  // Team Punches skips the same days (its loop is R17's, the filter the same three).
+  const cal = stripJsComments_(extractRawFunction('Code.js', 'getTeamCalendar'));
+  assert.ok(/dow === 0 \|\| dow === 6 \|\| holidays\[dateIso\]/.test(cal) && /if \(offIds\[r\.id\]\) return;/.test(cal) && /o\.status === 'approved'/.test(cal), 'Team Punches: weekend, holiday, approved time off — the same three');
+  // The planner: a flagged list per period, never part of ready.
+  const P = e2Ctx_();
+  const roster = [{ id: 'E9', name: 'Sam <b>', payCycle: 'Biweekly', timezone: 'Asia/Manila', todayIso: '2026-12-28' }, { id: 'E1', name: 'Ann', payCycle: 'Monthly', timezone: 'Asia/Kolkata', todayIso: '2026-12-28' }];
+  const periods = [{ cycle: 'Biweekly', which: 'previous', start: '2026-12-07', end: '2026-12-20' }, { cycle: 'Monthly', which: 'current', start: '2026-12-01', end: '2026-12-31' }];
+  const flags = { E9: { '2026-12-07': [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over' }], '2026-12-15': [{ kind: 'lateIn', text: 'In 22 min late' }], '2026-12-22': [{ kind: 'lateIn', text: 'outside the period' }] },
+    E1: { '2026-12-08': [{ kind: 'lateIn', text: 'not a Philippines rep in practice, but in a Monthly period' }] } };
+  const plan = J(P.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-12-28', 14, 2, {}, flags));
+  const bi = plan.periods[0];
+  assert.deepStrictEqual(bi.flagged.map((x) => x.date + ':' + x.noLunch + ':' + x.editable), ['2026-12-07:true:false', '2026-12-15:false:true'],
+    'by pay cycle and the period\'s dates, oldest first; editable by the rep\'s own today and the window');
+  assert.deepStrictEqual([bi.counts.flagged, bi.counts.noLunch, bi.ready], [2, 1, true], 'THE RULE: counted, and still ready — a flag does not hold up the export');
+  assert.deepStrictEqual(bi.flagged[0].texts, ['No lunch punched — 9.6 h', '94 min over']);
+  const none = J(P.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-12-28', 14, 2, {}, null)).periods[0];
+  assert.deepStrictEqual([none.counts.flagged, none.counts.noLunch, none.flagged], [null, null, []], 'not read is null — never 0');
+  // The endpoint: Philippines reps only, the same one read, a failure SAID.
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.ok(/if \(!empIsPhTeam_\(rows\[i\]\)\) continue;/.test(ep) && /punchDaysByEmp = idx\.punchDaysByEmp/.test(ep), 'Philippines reps, over the punch maps of the one Timesheet read');
+  assert.ok(/catch \(e\) \{ flagsByEmp = null; flagsError = e\.message; \}/.test(ep) && /flagsError: flagsError/.test(ep), 'a failed flag read is null and said');
+  // The card.
+  const sb = buildSandbox([]);
+  sb.esc = b9Esc_; sb.icon = () => ''; sb.dispTime = (t) => t; sb.errorStateHtml_ = (t) => t;
+  const fh = loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');
+  const h = fh(bi, { adjustWindowDays: 14 });
+  assert.ok(/2 days with unusual punches — 1 with no lunch punched/.test(h), 'the count and the no-lunch count');
+  assert.ok(/Sam &lt;b&gt; · 2026-12-15 · In 22 min late/.test(h) && /data-date="2026-12-15"[^>]*onclick="mgrPayCloseEdit_\(this\)"/.test(h), 'an editable day is a Day Edit button (data, g133), escaped');
+  assert.ok(/2026-12-07 · No lunch punched — 9\.6 h; 94 min over — past the 14-day edit window/.test(h), 'an older one is text');
+  assert.ok(/do not hold up the export/.test(h));
+  assert.ok(/could not be checked \(boom\) — this is not "none"/.test(fh(bi, { flagsError: 'boom' })), 'a failed read is said');
+  assert.strictEqual(fh(Object.assign({}, bi, { counts: { flagged: 0 }, flagged: [] }), {}), '');
+  const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
+  assert.strictEqual(J(summary({ periods: [bi] })).text, 'ready · 2 flagged', 'the Periodic summary names them, state unchanged');
+  assert.strictEqual(J(summary({ periods: [bi], flagsError: 'x' })).text, 'ready · flags not checked');
+  // Day Edit: its own read carries the day's flags (a Philippines rep only).
+  const de = loadFunction(sb, 'tc/script_manager.html', 'deFlagsHtml_');
+  assert.strictEqual(de(null, '2026-12-07'), '');
+  assert.strictEqual(de({ ph: true, byDate: {} }, '2026-12-07'), '', 'no flags on the day, no line');
+  assert.ok(/Flagged, as saved:<\/strong> No lunch punched — 9\.6 h · 94 min over/.test(de({ ph: true, byDate: { '2026-12-07': flags.E9['2026-12-07'] } }, '2026-12-07')));
+  assert.ok(/could not be checked against the schedule \(gone\)/.test(de({ ph: true, error: 'gone' }, '2026-12-07')), 'a failed read is said');
+  const loader = (payCycle) => {
+    const c = vm.createContext({ getEmployeeInfo_: () => ({ isManager: true }), lookupEmployeeById_: () => ({ id: 'E9', payCycle: payCycle, scheduleRaw: '' }),
+      buildTimesheetForEmployee_: () => ({ startDate: '2026-12-07', endDate: '2026-12-07', days: [{ date: '2026-12-07', clockIn: '07:31', clockOut: '17:05', breaks: [], hoursWorked: 9.57, inProgress: false }] }),
+      empShiftSchedule_: () => sched, empTz_: () => 'Asia/Manila', schedLunchBreak_: ctx.schedLunchBreak_, PUNCH_FLAG_RULES: R,
+      getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }) }), punchFlagsForDays_: ctx.punchFlagsForDays_, punchFlagSkipDates_: () => ({}) });
+    vm.runInContext(extractRawFunction('Code.js', 'getEmployeeTimesheetForManager'), c);
+    return J(c.getEmployeeTimesheetForManager('E9', '2026-12-07', '2026-12-07'));
+  };
+  const ph = loader('Biweekly').punchFlags;
+  assert.deepStrictEqual([ph.ph, ph.schedLunchMin, ph.byDate['2026-12-07'].map((x) => x.kind).indexOf('noLunch') >= 0], [true, 750, true], 'a Philippines rep\'s day carries its flags and the scheduled lunch');
+  assert.strictEqual(loader('Monthly').punchFlags, undefined, 'anyone else: nothing');
+  const dl = stripJsComments_(extractFunction('tc/script_manager.html', 'deRenderLunchSug_'));
+  assert.ok(/_deFlagInfo && _deFlagInfo\.ph && !_deFlagInfo\.error/.test(dl), 'the lunch suggestion reads Day Edit\'s own read first — it works from the close card too');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

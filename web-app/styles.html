@@ -2219,7 +2219,7 @@
   .tcal-act-n { display: block; font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
   .de-act-ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted-2); }
   .de-act-sug { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; color: var(--ink); }
-  .de-act-apply { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: transparent;
+  .de-act-apply { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent-ink); background: transparent;   /* FO-26-61: text takes the ink (g61) — 3.91:1 on the lunch strip */
     border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 2px 10px; cursor: pointer; }
   .de-act-apply:hover { background: var(--accent-soft); }
   .de-act-note { margin-top: 6px; color: var(--muted-2); }
@@ -2236,6 +2236,11 @@
   .payclose-inf { margin-top: 8px; }
   .payclose-inf-head { font-size: 12px; color: var(--info-deep); margin-bottom: 2px; }
   .payclose-inf-asked { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  /* FO-26-61 — the close card's flagged days */
+  .payclose-flags { margin-top: 8px; }
+  .payclose-flags-head { font-size: 12px; color: var(--warning-deep); margin-bottom: 2px; }
+  .payclose-flag-btn { margin: 2px 4px 2px 0; }
+  .payclose-flag-old { display: inline-block; margin: 2px 6px 2px 0; font-size: 12px; color: var(--muted); }
   .tcal-act-stale { color: var(--warning-deep); }
   /* DQ3 (cycle 26): confirm a saved inferred time without changing it. */
   .de-inf-tag.confirmed { color: var(--success-deep); border-style: solid; border-color: var(--success-deep); }

@@ -330,7 +330,8 @@ function workedHoursByEmpForRange_(startIso, endIso) {
   // so a multi-month catch-up can slice one month out WITHOUT a second
   // Timesheet read — see workedHoursForEmpMonth_.
   return { byEmp: byEmp, perDayByEmp: perDayByEmp, archivedRows: archivedRows,
-    inferredByEmp: timesheetInferredByEmp_(infLast) };   // FR1
+    inferredByEmp: timesheetInferredByEmp_(infLast),   // FR1
+    punchDaysByEmp: perDay };   // FO-26-61: each day's punch map ({ClockIn, ClockOut, LunchOut, LunchIn}), for the flags
 }
 /** PURE (Node-pinned) — FR1: the clock times still marked Inferred, out of the
  *  last-row marks ({empId: {dateIso: {type: 'HH:mm' | ''}}}): {empId: [{date,
@@ -2903,7 +2904,7 @@ function getTeamCalendar(monthIso) {
         const sl = schedLunchBreak_(rep.sched);   // 26post R18: where Day Edit places a suggested lunch
         if (sl) r.schedLunchMin = Number(sl.startMin);
         if (offIds[r.id]) return;
-        const flags = punchFlags_(r, rep.sched, PUNCH_FLAG_RULES);
+        const flags = punchFlags_(r, rep.sched, PUNCH_FLAG_RULES);   // FO-26-61: punchFlagsForDays_ skips the same days for the close card and Day Edit
         if (flags.length) r.flags = flags;
       });
     });
@@ -5215,7 +5216,21 @@ function getEmployeeTimesheetForManager(targetEmpId, startDate, endDate) {
     if (!callerEmp || !callerEmp.isManager) return { error: 'Manager access required.' };
     const target = lookupEmployeeById_(targetEmpId);
     if (!target) return { error: 'Employee not found.' };
-    return buildTimesheetForEmployee_(target, startDate, endDate);
+    const ts = buildTimesheetForEmployee_(target, startDate, endDate);
+    // FO-26-61 (26post): Day Edit's flag line and R18's lunch suggestion read
+    // these, wherever the day was opened from (Team Punches, the close card,
+    // Live Status) — the flags by R17's one rule. Best-effort and SAID.
+    if (!ts.error && target.payCycle === 'Biweekly') {
+      try {
+        const sched = empShiftSchedule_({ id: target.id, scheduleRaw: target.scheduleRaw || '' }, empTz_(target));
+        const sl = schedLunchBreak_(sched);
+        const days = ts.days.map((d) => ({ date: d.date, clockIn: d.clockIn, clockOut: d.clockOut, breaks: d.breaks, hours: d.hoursWorked, inProgress: d.inProgress }));
+        const toRows = getOrCreateTimeOffSheet_().getDataRange().getValues();
+        ts.punchFlags = { ph: true, flagRules: PUNCH_FLAG_RULES, schedLunchMin: sl ? Number(sl.startMin) : null,
+          byDate: punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, punchFlagSkipDates_(target.id, toRows, ts.startDate, ts.endDate)) };
+      } catch (e) { ts.punchFlags = { ph: true, error: e.message }; }
+    }
+    return ts;
   } catch (err) { return { error: err.message }; }
 }
 /** Parse and validate the Day Edit break list (A4, operator 2026-09-01).
@@ -6733,7 +6748,7 @@ function payWeekEmail_(email, name, pw) {
  *  (older days are hand-edit only). A pending request for an id no roster row
  *  carries goes to `orphans` — its pay cycle is unknown, so it cannot be put in
  *  a period, and dropping it would read as one less thing to close. */
-function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, adjustWindowDays, graceDays, inferredByEmp) {
+function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, adjustWindowDays, graceDays, inferredByEmp, flagsByEmp) {
   const byId = {};
   (roster || []).forEach((r) => { byId[r.id] = r; });
   const checkedThroughMax = addDaysIso_(todayIso, -graceDays);
@@ -6799,6 +6814,25 @@ function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, toda
       });
     });
     inferred.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+    // FO-26-61 (26post): the days R17's rule flags (the Philippines team,
+    // against the schedule), the whole period, like FR1's times — a list to
+    // look at, NOT part of `ready`. `noLunch` is a day still without a lunch: a
+    // lunch added from R18's suggestion makes it a day with one, and it leaves
+    // the count. `flagsByEmp` null = not read (said on the card, never 0).
+    const flagged = [];
+    if (flagsByEmp) {
+      (roster || []).forEach((emp) => {
+        if (emp.payCycle !== per.cycle) return;
+        const f = flagsByEmp[emp.id] || {};
+        Object.keys(f).forEach((d) => {
+          if (d < per.start || d > per.end) return;
+          flagged.push({ id: emp.id, name: emp.name, timezone: emp.timezone || '', date: d,
+            texts: f[d].map((x) => x.text), noLunch: f[d].some((x) => x.kind === 'noLunch'),
+            editable: d >= (emp.todayIso ? addDaysIso_(emp.todayIso, -adjustWindowDays) : editableFrom) });
+        });
+      });
+      flagged.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+    }
     const list = Object.keys(reps).map((k) => reps[k]);
     list.forEach((r) => {
       r.pendingTimeOff.sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -6808,10 +6842,12 @@ function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, toda
       (a.openDays.length + a.pendingTimeOff.length + a.pendingAdjust.length) || (a.name < b.name ? -1 : 1));
     const sum = (k) => list.reduce((n, r) => n + r[k].length, 0);
     const counts = { openDays: sum('openDays'), pendingTimeOff: sum('pendingTimeOff'), pendingAdjust: sum('pendingAdjust'),
-      inferred: inferred.length, inferredRequested: inferred.filter((x) => x.requested).length };
+      inferred: inferred.length, inferredRequested: inferred.filter((x) => x.requested).length,
+      flagged: flagsByEmp ? flagged.length : null, noLunch: flagsByEmp ? flagged.filter((x) => x.noLunch).length : null };   // FO-26-61
     return { cycle: per.cycle, which: per.which, start: per.start, end: per.end, checkedThrough: through,
       reps: list, counts: counts, ready: !counts.openDays && !counts.pendingTimeOff && !counts.pendingAdjust,
-      inferred: inferred.slice(0, PAY_CLOSE_INFERRED_LIST_MAX) };
+      inferred: inferred.slice(0, PAY_CLOSE_INFERRED_LIST_MAX),
+      flagged: flagsByEmp ? flagged.slice(0, PAY_CLOSE_FLAGGED_LIST_MAX) : [] };
   });
   return { periods: out, orphans: orphans.map((p) => ({ id: p.id, name: p.name, date: p.date, kind: p.kind, label: p.label })) };
 }
@@ -6853,22 +6889,45 @@ function getPayPeriodClose() {
     const todayIso = fmtDateTz_(now, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);
     const periods = payPeriodsForClose_(todayIso, cycles, anchor);
     const dated = periods.filter((p) => !p.error);
-    let perDayByEmp = {}, inferredByEmp = {};
+    let perDayByEmp = {}, inferredByEmp = {}, punchDaysByEmp = {}, from = '', to = '';
     if (dated.length) {
-      const from = dated.reduce((m, p) => (p.start < m ? p.start : m), dated[0].start);
-      const to = dated.reduce((m, p) => (p.end > m ? p.end : m), dated[0].end);
+      from = dated.reduce((m, p) => (p.start < m ? p.start : m), dated[0].start);
+      to = dated.reduce((m, p) => (p.end > m ? p.end : m), dated[0].end);
       const idx = workedHoursByEmpForRange_(from, to);
       perDayByEmp = idx.perDayByEmp;
       inferredByEmp = idx.inferredByEmp || {};   // FR1 — the same one read
+      punchDaysByEmp = idx.punchDaysByEmp || {};  // FO-26-61 — and again
     }
     const toRows = getOrCreateTimeOffSheet_().getDataRange().getValues();
     const parRows = getOrCreatePunchAdjustSheet_().getDataRange().getValues();
-    const plan = planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, CONFIG.ADJUST_WINDOW_DAYS, OPEN_PUNCH_GRACE_DAYS, inferredByEmp);
+    // FO-26-61 (26post): the Philippines team's unusual punches (R17's rule,
+    // against each rep's schedule), over the read above. Best-effort and SAID:
+    // a failure is `flagsError` and the card says it could not check — never
+    // "no flags" (INV-187). They do not hold up the export, like FR1's times.
+    let flagsByEmp = null, flagsError = '';
+    if (dated.length) {
+      try {
+        flagsByEmp = {};
+        for (let i = 1; i < rows.length; i++) {
+          if (!empIsPhTeam_(rows[i])) continue;
+          const id = payrollSubjectId_(rows[i]);
+          if (!id || !punchDaysByEmp[id]) continue;
+          const tz = safeTimezone_(String(rows[i][EMP.TIMEZONE] || '').trim());
+          const sched = empShiftSchedule_({ id: id, scheduleRaw: String(rows[i][EMP.SCHEDULE] || '').trim() }, tz);
+          const repToday = fmtDateTz_(now, tz);
+          const days = Object.keys(punchDaysByEmp[id]).sort().map((d) => punchFlagDayFromPm_(d, punchDaysByEmp[id][d], repToday)).filter(Boolean);
+          const f = punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, punchFlagSkipDates_(id, toRows, from, to));
+          if (Object.keys(f).length) flagsByEmp[id] = f;
+        }
+      } catch (e) { flagsByEmp = null; flagsError = e.message; }
+    }
+    const plan = planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, CONFIG.ADJUST_WINDOW_DAYS, OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp);
     // The dates listed are Timesheet dates — each in that rep's ROSTER timezone,
     // never CONFIG.TIMEZONE (the card said "Dates in IST" over Chicago dates).
     // One zone on the roster is named; more than one is said, not guessed.
     const zoneList = Object.keys(zones);
     return { periods: plan.periods, orphans: plan.orphans, todayIso: todayIso,
+      flagsError: flagsError,   // FO-26-61 — '' when the flags were read
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS, graceDays: OPEN_PUNCH_GRACE_DAYS,
       tzAbbr: zoneList.length === 1 ? tzAbbr_(zoneList[0]) : '', tzMixed: zoneList.length > 1 };
   } catch (err) {
@@ -10137,6 +10196,54 @@ function punchFlags_(day, sched, rules) {
   return out;
 }
 
+/** FO-26-61 (26post) — PURE (Node-pinned): a punch map ({ClockIn, ClockOut,
+ *  LunchOut, LunchIn}, as punchDayAdd_ builds it) as the day punchFlags_ reads —
+ *  the Team Punches row shape, built the way getTeamCalendar builds it, so the
+ *  close card and Team Punches flag the same days: an open day keeps hours null
+ *  (only its clock-in is read); a day with no clock-in is null. */
+function punchFlagDayFromPm_(dateIso, pm, todayIso) {
+  if (!pm || !pm.ClockIn) return null;
+  let hours = null, inProgress = false;
+  if (pm.ClockOut) hours = calcHours_(pm.ClockIn, pm.ClockOut, pm.LunchOut || null, pm.LunchIn || null);   // A3: null stays null
+  else if (dateIso === todayIso) inProgress = true;
+  return { date: dateIso, clockIn: pm.ClockIn, clockOut: pm.ClockOut || null, hours: hours, inProgress: inProgress,
+    breaks: breakPairs_(pm.LunchOut, pm.LunchIn, timeToMins_(pm.ClockIn)).map((b) => ({ out: b.out, in: b.in })) };
+}
+/** FO-26-61 (26post) — PURE (Node-pinned): THE day filter and flag read for a
+ *  rep's days, shared by Team Punches' rule (R17), the pay-period close card and
+ *  Day Edit. `days`: [{date, clockIn, clockOut, breaks, hours, inProgress}].
+ *  A weekend, a company holiday or a day of approved time off (`skip[date]`)
+ *  has no schedule to read a punch against (g154: a half day has no fixed
+ *  start). {dateIso: [{kind, text}]} — only flagged days. */
+function punchFlagsForDays_(days, sched, rules, skip) {
+  const out = {};
+  if (!sched) return out;
+  (days || []).forEach((d) => {
+    if (!d || !d.date) return;
+    const dow = new Date(d.date + 'T12:00:00Z').getUTCDay();
+    if (dow === 0 || dow === 6 || (skip && skip[d.date])) return;
+    const f = punchFlags_(d, sched, rules);
+    if (f.length) out[d.date] = f;
+  });
+  return out;
+}
+/** FO-26-61 — the dates a rep's punches are NOT read against the schedule:
+ *  company holidays (the ONE calendar, g123) and the rep's APPROVED time off
+ *  (status normalised at the read — INV-183). `toRows`: the TimeOffRequests tab. */
+function punchFlagSkipDates_(empId, toRows, fromIso, toIso) {
+  const skip = {};
+  const y0 = parseInt(String(fromIso).substring(0, 4), 10), y1 = parseInt(String(toIso).substring(0, 4), 10);
+  for (let y = y0; y <= y1 + 1; y++) {   // +1: a Jan 1 on a Saturday is observed on the prior Dec 31
+    getCompanyHolidays_(y).forEach((h) => { if (h.date >= fromIso && h.date <= toIso) skip[h.date] = true; });
+  }
+  (toRows || []).slice(1).forEach((r) => {
+    if (String(r[TO.EMP_ID] || '').trim() !== empId) return;
+    if (String(r[TO.STATUS] || '').trim().toLowerCase() !== 'approved') return;
+    const d = normalizeDate_(r[TO.DATE]);
+    if (d && d >= fromIso && d <= toIso) skip[d] = true;
+  });
+  return skip;
+}
 function calcHours_(clockIn, clockOut, lunchOut, lunchIn) {
   let inMins = timeToMins_(clockIn), outMins = timeToMins_(clockOut);
   // A3 (cycle 13): an unparseable clock pair yields NULL, not NaN. Callers all

@@ -5469,6 +5469,36 @@
    "removed": [],
    "changed": [],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-61: the shared punch-flag rule (day from a punch map, flags for days, skip dates) and the close card's flagged-list cap",
+   "added": [
+    "PAY_CLOSE_FLAGGED_LIST_MAX",
+    "punchFlagDayFromPm_",
+    "punchFlagSkipDates_",
+    "punchFlagsForDays_"
+   ],
+   "removed": [],
+   "changed": [
+    "getEmployeeTimesheetForManager",
+    "getPayPeriodClose",
+    "getTeamCalendar",
+    "planPayPeriodClose_",
+    "workedHoursByEmpForRange_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-61: the close plan's flagged list; getTeamCalendar's flag line names the shared helper",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "getTeamCalendar",
+    "planPayPeriodClose_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7892,6 +7922,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "34002a38529dc907"
+  },
+  "PAY_CLOSE_FLAGGED_LIST_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "68892e454e8adb4e"
   },
   "PAY_CLOSE_INFERRED_LIST_MAX": {
    "file": "00_config.js",
@@ -11916,7 +11951,7 @@
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "4fb322727efab5a3"
+   "sha": "457c81694efb465c"
   },
   "getEmployeesList": {
    "file": "20_timeclock.js",
@@ -12446,7 +12481,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "6ed44ce2813778cd"
+   "sha": "650152ad06dc6117"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -12581,7 +12616,7 @@
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "3a990ac7f0788f71"
+   "sha": "695733fd1b680189"
   },
   "getTeamMetrics": {
    "file": "40_metrics.js",
@@ -14746,7 +14781,7 @@
   "planPayPeriodClose_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "b34c8b066dfeb8b5"
+   "sha": "fd3636078494baa1"
   },
   "planPtoAccrualRun_": {
    "file": "20_timeclock.js",
@@ -14852,6 +14887,21 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "767e78c9c1cd9d37"
+  },
+  "punchFlagDayFromPm_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f3cf8c69c6198914"
+  },
+  "punchFlagSkipDates_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "b3959d30c4155ed3"
+  },
+  "punchFlagsForDays_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "c9d86f3d64077725"
   },
   "punchFlags_": {
    "file": "20_timeclock.js",
@@ -17156,7 +17206,7 @@
   "workedHoursByEmpForRange_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "5cb8acfda7b3d443"
+   "sha": "bea2b5b5f3c26145"
   },
   "workedHoursForEmpMonth_": {
    "file": "20_timeclock.js",

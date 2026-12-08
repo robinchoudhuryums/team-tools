@@ -513,6 +513,8 @@ const ADP_SUGGESTED_LUNCH_MARK = 'Suggested lunch (none punched)';
 // Cycle 26 FR1: how many unconfirmed inferred times one period of the Pay
 // Period Close card names; the count is always the whole number.
 const PAY_CLOSE_INFERRED_LIST_MAX = 40;
+/** FO-26-61 (26post): the flagged days the close card lists per period (the count is whole). */
+const PAY_CLOSE_FLAGGED_LIST_MAX = 40;
 // Phase 7: columns I (ANNUAL_LEAVE) and J (SICK_LEAVE)
 // Phase 8 (Call Notes): column L (CALL_NOTES_SHEET_ID) — per-rep Sheet ID
 const EMP = {
