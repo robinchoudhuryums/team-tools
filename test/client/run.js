@@ -55927,6 +55927,27 @@ test('FO-26-61: the pay-period close card counts the Philippines team\'s flagged
   assert.ok(/_deFlagInfo && _deFlagInfo\.ph && !_deFlagInfo\.error/.test(dl), 'the lunch suggestion reads Day Edit\'s own read first — it works from the close card too');
 });
 
+test('FO-26-58: the shell\'s leave guard — enterTool and showView ask BEFORE any DOM change while the current view\'s guard names something to lose; Admin → Config\'s guard counts its Unsaved cards (driven + placement)', () => {
+  const sb = buildSandbox([]);
+  const t = loadFunction(sb, 'cn/script_callnotes.html', 'cnCfgLeaveText_');
+  assert.strictEqual(t(0), '');
+  assert.strictEqual(t(1), '1 Config setting has unsaved changes (Admin → Config).');
+  assert.strictEqual(t(3), '3 Config settings have unsaved changes (Admin → Config).');
+  const et = stripJsComments_(extractFunction('script_core.html', 'enterTool'));
+  assert.ok(/^function enterTool\(toolKey, tabKey\) \{\s*if \(leaveGuardBlocks_\(function \(\) \{ enterTool\(toolKey, tabKey\); \}\)\) return;/.test(et.trim()), 'enterTool asks first — before the sidebar or the tab bar moves');
+  const sv = stripJsComments_(extractFunction('script_core.html', 'showView'));
+  const g = sv.indexOf('leaveGuardBlocks_('), cur = sv.indexOf('currentView = view'), stop = sv.indexOf('cnStopAmbientPolling_');
+  assert.ok(g > 0 && g < stop && g < cur, 'showView asks before it stops a poller or changes the view');
+  // The guard reader: a throwing guard is nothing to lose.
+  const s2 = buildSandbox([]);
+  vm.runInContext('var LEAVE_GUARDS_ = {};', s2);
+  const rd = loadFunction(s2, 'script_core.html', 'leaveGuardText_');
+  s2.LEAVE_GUARDS_.a = () => { throw new Error('bug'); }; s2.LEAVE_GUARDS_.b = () => 'x';
+  assert.deepStrictEqual([rd('a'), rd('b'), rd('c')], ['', 'x', '']);
+  const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(/registerLeaveGuard_\('callNotesAdmin', function \(\) \{ return cnCfgLeaveText_\(document\.querySelectorAll\('\.cn-cfg-card\.is-dirty'\)\.length\); \}\)/.test(cn), 'Admin registers, from the cards marked Unsaved');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

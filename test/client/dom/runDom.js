@@ -18221,3 +18221,74 @@ test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed o
   h.run.drain();
 });
 
+test('FO-26-58 DOM: leaving Admin with a Config card still Unsaved asks first — "Stay" leaves the page, the sidebar and the typed text as they were; "Leave" goes on; a saved card, or another view, asks nothing; closing the tab gets the browser\'s prompt', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({
+    departmentEmails: { Billing: 'billing@x.test' }, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [], autoTagRules: [],
+    spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null,
+  }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const dialog = () => doc.querySelector('.ui-dialog-ok');
+  const activeTool = () => (doc.querySelector('.sb-link.active[data-tool]') || {}).getAttribute && doc.querySelector('.sb-link.active[data-tool]').getAttribute('data-tool');
+  // Clean: nothing to ask.
+  assert.strictEqual(h.read('leaveGuardText_')('callNotesAdmin'), '', 'no Unsaved card, nothing to lose');
+  const card = doc.querySelector('.cn-cfg-card[data-cfg="depts"]');
+  card.querySelector('.cn-cfg-head').click();
+  const input = card.querySelector('.cn-admin-dept-email');
+  input.value = 'billing-new@x.test';
+  input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  // Leave by the sidebar.
+  h.window.enterTool('timeClock', 'clock');
+  await tick();
+  assert.ok(dialog(), 'THE CASE: the shell asks before it leaves');
+  assert.ok(/1 Config setting has unsaved changes/.test(doc.querySelector('.ui-dialog-body').textContent), 'it names what would be lost');
+  assert.strictEqual(h.read('currentView'), 'callNotesAdmin', 'nothing has moved yet');
+  assert.strictEqual(activeTool(), 'manage', 'not even the sidebar');
+  h.window.enterTool('callNotes', 'callNotesLog');   // a second click while the question is open
+  assert.strictEqual(doc.querySelectorAll('.ui-dialog-ok').length, 1, 'one question at a time');
+  h.dispatchKey('Enter', { target: doc.querySelector('.ui-dialog-cancel') });
+  await tick(); await tick();
+  assert.strictEqual(h.read('currentView'), 'callNotesAdmin', '"Stay" stays');
+  assert.strictEqual(doc.querySelector('.cn-cfg-card[data-cfg="depts"] .cn-admin-dept-email'), input, 'the same field');
+  assert.strictEqual(input.value, 'billing-new@x.test', 'with what was typed in it');
+  // A tab-bar hop (showView directly) asks too; "Leave" goes on.
+  h.window.showView('manage');
+  await tick();
+  assert.ok(dialog(), 'showView asks — the tab bar reaches it directly');
+  h.dispatchKey('Enter', { target: doc.querySelector('.ui-dialog-ok') });
+  await tick(); await tick();
+  assert.strictEqual(h.read('currentView'), 'manage', '"Leave" goes on');
+  // The browser's own prompt, only while there is something to lose.
+  const ev = new h.window.Event('beforeunload', { cancelable: true });
+  h.window.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'another view: no prompt on close');
+  h.window.showView('callNotesAdmin');
+  h.flushTimers(); await tick(); await tick();
+  assert.strictEqual(h.read('currentView'), 'callNotesAdmin');
+  const c2 = doc.querySelector('.cn-cfg-card[data-cfg="depts"]');
+  c2.querySelector('.cn-cfg-head').click();
+  const i2 = c2.querySelector('.cn-admin-dept-email');
+  i2.value = 'x@x.test'; i2.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  const ev2 = new h.window.Event('beforeunload', { cancelable: true });
+  h.window.dispatchEvent(ev2);
+  assert.strictEqual(ev2.defaultPrevented, true, 'an Unsaved card: closing the tab asks (the browser\'s own words)');
+  // Saved: nothing to ask.
+  doc.getElementById('cn-admin-save-depts').click();
+  h.run.flushSuccess({ success: true }, 'saveDepartmentEmails');
+  h.window.enterTool('timeClock', 'clock');
+  await tick();
+  assert.ok(!dialog() && h.read('currentView') === 'clock', 'a saved card leaves without a question');
+  // A guard that throws never traps navigation.
+  h.read('registerLeaveGuard_')('clock', () => { throw new Error('bug'); });
+  h.window.enterTool('manage', 'manage');
+  assert.strictEqual(h.read('currentView'), 'manage', 'a broken guard reads as nothing to lose');
+  h.read('CN_STATE.cfgOpen = {}; delete LEAVE_GUARDS_.clock;');
+});
+

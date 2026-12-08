@@ -15306,6 +15306,16 @@ function cnCfgDirtyCount_() {
   if (el) { el.hidden = !n; el.textContent = n + ' unsaved'; }
   return n;
 }
+/** FO-26-58 (26post) — PURE (Node-pinned): the leave guard's sentence for N
+ *  Config cards with unsaved edits; '' for none. */
+function cnCfgLeaveText_(n) {
+  return n > 0 ? n + ' Config setting' + (n === 1 ? ' has' : 's have') + ' unsaved changes (Admin \u2192 Config).' : '';
+}
+// FO-26-58: leaving Admin — or re-entering it, which rebuilds the page — with
+// a Config card still marked Unsaved asks first (the shell's leave guard).
+if (typeof registerLeaveGuard_ === 'function') {
+  registerLeaveGuard_('callNotesAdmin', function () { return cnCfgLeaveText_(document.querySelectorAll('.cn-cfg-card.is-dirty').length); });
+}
 
 /** PURE (Node-pinned) — does a card match the filter? Its heading, its summary
  *  and its text (not what is typed in its fields). */

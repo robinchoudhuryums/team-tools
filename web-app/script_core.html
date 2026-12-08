@@ -1229,7 +1229,50 @@ function applySidebarWidth_(sb, w) {
  *  and dispatches to the chosen tab (or the tool's defaultTab if none given,
  *  or the URL ?tab=<k> on initial boot). Non-manager users skip managerOnly
  *  tabs and fall through to the default. */
+// ── FO-26-58 (26post, operator 2026-12-08): the shell's leave guard ──────────
+// A view that holds typed work the page has not saved registers a guard: a
+// function returning '' while there is nothing to lose, else a sentence
+// naming what would be lost. Every navigation — enterTool and showView, the
+// single entry point, re-entering the same view included (its enter rebuilds
+// it) — asks first while the CURRENT view's guard has something to say, and
+// goes on only on "Leave". Asked BEFORE any DOM change, so "Stay" leaves the
+// sidebar, the tab bar and the view exactly as they were. A guard that throws
+// is read as nothing to lose (navigation is never trapped by a bug). Closing
+// the tab gets the browser's own prompt (beforeunload). The overlay guard
+// (g166) is the same rule for an editor in a dialog; this is the one for a page.
+var LEAVE_GUARDS_ = {};
+var _leaveGuardAsking = false, _leaveGuardPass = false;
+function registerLeaveGuard_(view, fn) { if (view && typeof fn === 'function') LEAVE_GUARDS_[view] = fn; }
+/** PURE-ish (DOM-pinned): what the current view would lose, or ''. */
+function leaveGuardText_(view) {
+  var g = LEAVE_GUARDS_[view];
+  if (!g) return '';
+  try { return String(g() || ''); } catch (e) { return ''; }
+}
+/** true = the navigation is held: the question is open (or already was), and
+ *  `proceed` runs once "Leave" is pressed. false = go on now. */
+function leaveGuardBlocks_(proceed) {
+  if (_leaveGuardPass || typeof currentView === 'undefined' || !currentView) return false;
+  var what = leaveGuardText_(currentView);
+  if (!what) return false;
+  if (_leaveGuardAsking) return true;   // one question at a time; a second click waits on it
+  _leaveGuardAsking = true;
+  uiConfirm({ title: 'Leave with unsaved changes?', message: what + '\nLeave this page and lose them?',
+    confirmLabel: 'Leave', cancelLabel: 'Stay', tone: 'danger' }).then(function (ok) {
+    _leaveGuardAsking = false;
+    if (!ok) return;
+    _leaveGuardPass = true;
+    try { proceed(); } finally { _leaveGuardPass = false; }
+  });
+  return true;
+}
+window.addEventListener('beforeunload', function (e) {
+  if (typeof currentView === 'undefined' || !leaveGuardText_(currentView)) return;
+  e.preventDefault(); e.returnValue = '';   // the browser's own "leave site?" — its words, not ours
+});
+
 function enterTool(toolKey, tabKey) {
+  if (leaveGuardBlocks_(function () { enterTool(toolKey, tabKey); })) return;   // FO-26-58 — before any DOM change
   const _rt = resolveToolTab_(toolKey, tabKey);   // Batch E — the tab decides
   toolKey = _rt.tool; tabKey = _rt.tab;
   const tool = TOOLS[toolKey];
@@ -1434,6 +1477,7 @@ function bootTimingSend_() {
 function showView(view) {
   const toolKey = VIEW_TO_TOOL[view];
   if (!toolKey) return;
+  if (leaveGuardBlocks_(function () { showView(view); })) return;   // FO-26-58 — a tab-bar click reaches here directly
   // F8 (defense-in-depth): showView is the low-level dispatch reached by direct
   // callers (drill-throughs, ?tool deep-links, umsLastView restore, tab-bar
   // clicks) — not just via enterTool, which already resolves a VISIBLE tab. A
