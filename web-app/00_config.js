@@ -2862,6 +2862,7 @@ const KB_DATA_TABLES = {
     minCols: 2,
     sourceFormat: 'payorAcceptance',
     payorTable: 'BCBS / Anthem',
+    beforeSections: 'drop',   // FO-26-2 (operator 2026-12-08): the rows above Alabama are hidden in the sheet — left out, and the preview says so
   },
   // PT4 (operator 2026-11-10): the non-PMD sheet — a row per PAYOR, item
   // categories over its codes, its key written below the table.

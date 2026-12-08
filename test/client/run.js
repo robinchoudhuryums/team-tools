@@ -53182,8 +53182,8 @@ test('Payor 2 (driven): with a state in the search, a plan that is certainly ano
   const c = c26SearchCtx_({ BcbsPayors: P2_BCBS }, P2_TABLES);
   vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
   const r = hJ(c.searchInsurancePayors('bcbs arkansas medicaid'));
-  assert.deepStrictEqual(r.matches.map((m) => m.name), ['medicaid', 'BCBS Federal medicaid', 'Highmark BCBS medicaid HMO'],
-    'Arkansas\'s own row, then the plan for no state, then Pennsylvania\'s — which came FIRST, its name holding "bcbs medicaid" in the order typed');
+  assert.deepStrictEqual(r.matches.map((m) => m.name), ['BCBS Federal medicaid', 'medicaid', 'Highmark BCBS medicaid HMO'],
+    'the plan for no state, then Pennsylvania\'s — which came FIRST, its name holding "bcbs medicaid" in the order typed; FO-26-11 (operator 2026-12-08): Arkansas\'s bare "medicaid" row, with no answer on any code, no longer leads — it follows the answered plan of its own tier, and stays above another state\'s');
   assert.deepStrictEqual(r.matches.map((m) => !!m.otherState), [false, false, true]);
   const M = (i) => hJ(c.insPayorMatch_(P2_BCBS[i][0], 'bcbs arkansas medicaid', [], [P2_BCBS[i][1], P2_BCBS[i][2]]));
   assert.ok(M(1).score > M(2).score, 'on score alone Pennsylvania would still lead (' + M(1).score + ' > ' + M(2).score + ') — the order is the rule\'s');
@@ -56074,6 +56074,32 @@ test('FO-26-49: the handbook\'s reminders skip a company holiday from the copy T
   assert.ok(/not sent — a weekend\./.test(txt({ at: now - 1000, status: 'idle' }, now)), 'a weekend stays a weekend');
   assert.ok(/Company holidays were not known \(Team Tools has not copied them here yet\)/.test(txt({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysUnknown: 'Team Tools has not copied them here yet' }, now)));
   assert.ok(/the federal holidays were used/.test(txt({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysFederal: true }, now)));
+});
+
+test('FO-26-2 + FO-26-11: the BCBS table leaves out the rows above its first state section (hidden in the sheet) and the preview names them — every other table keeps them; a plan with every code blank is drawn after every card with an answer (driven)', () => {
+  const c = pt1aCtx_();
+  const kept = hJ(c.insPayorFromSource_(PT2_UHC));
+  const drop = hJ(c.insPayorFromSource_(PT2_UHC, { beforeSections: 'drop' }));
+  assert.ok(kept.grid.slice(1).some((x) => x[1] === 'Multi-state / other'), 'sanity: the default keeps the leading row');
+  assert.ok(!drop.grid.slice(1).some((x) => x[1] === 'Multi-state / other'), 'THE CASE: dropped on the table that asks');
+  assert.strictEqual(drop.grid.length, kept.grid.length - 1, 'only the leading row');
+  const ch = drop.changes.join('\n');
+  assert.ok(/1 row\(s\) above the first state section are left out \(source rows 3–3\) — they are hidden in this sheet/.test(ch), ch);
+  assert.ok(!/come before the first state section/.test(ch), 'not also called "Multi-state / other"');
+  const cfg = fs.readFileSync(path.join(__dirname, '../../web-app/00_config.js'), 'utf8');
+  const spec = (k) => (new RegExp(k + ': \\{[\\s\\S]*?\\n  \\}')).exec(cfg)[0];
+  assert.ok(/beforeSections: 'drop'/.test(spec('BcbsPayors')) && !/beforeSections/.test(spec('UhcPayors')), 'BCBS only (operator 2026-12-08)');
+  assert.ok(/insPayorFromSource_\(grid, \{ beforeSections: spec\.beforeSections \}\)/.test(extractRawFunction('Code.js', 'kbImportDataTable')), 'the import hands the table\'s choice to the converter');
+  // FO-26-11: the order of the cards.
+  const H = ['Insurance', 'State', 'Payer ID', 'K0800', 'K0814'];
+  const ctx = pt1SearchCtx_({ InsurancePayors: [H,
+    ['medicaid', 'Texas', '12345', '', ''],
+    ['texas medicaid star', 'Texas', '1', 'X', 'NO'],
+    ['texas medicaid chip', 'Texas', '2', '', 'TRY']] }, '');
+  const r = hJ(ctx.searchInsurancePayors('medicaid'));
+  assert.deepStrictEqual(r.matches.map((m) => m.name || m.insurance || m.payor), ['texas medicaid star', 'texas medicaid chip', 'medicaid'],
+    'the bare "medicaid" row scores highest on the name, and is drawn last: it has no answer');
+  assert.strictEqual(r.matches[2].blank.length, r.matches[2].codeCount, 'its card still says every code is blank');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

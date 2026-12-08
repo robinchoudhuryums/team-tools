@@ -1394,7 +1394,7 @@ function insCodeHeaderClean_(h) {
  *   - a blank row, and a row with no plan name (no search can find it), is
  *     dropped, by source row number.
  *  Nothing else is changed: values the key does not define stay verbatim. */
-function insPayorFromSource_(grid) {
+function insPayorFromSource_(grid, opts) {
   if (!grid || grid.length < 3) return null;
   // PT4: a cell written over several lines reads as one ("E1038\n(Transport Chair)").
   const line = function (x) { return String(x == null ? '' : x).replace(/[ \t]*[\r\n]+[ \t]*/g, ' ').trim(); };
@@ -1593,7 +1593,13 @@ function insPayorFromSource_(grid) {
   if (companies) keep.splice(sectioned ? 2 : 1, 0, { derived: 'company', h: 'Company' });
   const letters = Object.keys(key).filter(function (k) { return k !== 'X' && k !== 'NO'; });
   const rewritten = {};
-  const rows = [], emptyRows = [], before = [], elsewhere = [], held = {}, netFixed = {}, valFixed = {};
+  const rows = [], emptyRows = [], before = [], elsewhere = [], held = {}, netFixed = {}, valFixed = {}, leftOut = [];
+  // FO-26-2 (26post, operator 2026-12-08): on the BCBS / Anthem sheet the rows
+  // above the first state section (Alabama, source row 137) are HIDDEN in the
+  // sheet and are not plans the team uses — that table's spec says to leave
+  // them out (`beforeSections: 'drop'`); every other table keeps them as
+  // "Multi-state / other". The preview names how many and which rows.
+  const dropBefore = !!(opts && opts.beforeSections === 'drop');
   let current = '';
   const runsOf = {}, otherRows = [];
   let runState = null, lastRun = { state: '', n: 0 };
@@ -1602,6 +1608,7 @@ function insPayorFromSource_(grid) {
     // The state THIS row is filed under: its section's, or none for an
     // "all other states" row (which does not end the section around it).
     const rowState = (sectioned && allOther[i]) ? 'Not state specific' : current;
+    if (dropBefore && sectioned && !rowState) { leftOut.push(r + 3); return; }   // FO-26-2
     const cells = body[r];
     const g = groupCol >= 0 ? cells[groupCol] : '';
     const company = (g && !/^(not state specific|nationwide|all states|multi[\s-]*state)/i.test(g) && !(insStateLead_(g) || {}).whole) ? g : '';
@@ -1664,6 +1671,8 @@ function insPayorFromSource_(grid) {
     const reads = Object.keys(fuzzy);
     if (reads.length) changes.push('State names read through a misspelling: ' + reads.map(function (k) { return '"' + k + '" → ' + fuzzy[k]; }).join(', ') + '.');
     if (before.length) changes.push(before.length + ' plan(s) come before the first state section — their State reads "Multi-state / other".');
+    if (leftOut.length) changes.push(leftOut.length + ' row(s) above the first state section are left out (source rows ' + leftOut[0] + '–' + leftOut[leftOut.length - 1] +
+      ') — they are hidden in this sheet and not plans the team uses. Show them in the sheet and tell the app\'s admin if that changes.');
     // 26post (F39): the three things the section reading decides without being told.
     if (reached.length) changes.push(reached.length + ' section(s) begin above their "not listed" row, on the row(s) that start with the same state — for example ' + reached.slice(0, 2).join(' and ') + '.');
     if (lateStarts.length) changes.push(lateStarts.length + ' plan(s) after the last state section begin with another state and are filed under it, not under the section above them: ' + lateStarts.slice(0, 12).join('; ') + (lateStarts.length > 12 ? '; …' : '') + '.');
@@ -3779,6 +3788,27 @@ function searchInsurancePayors(query) {
       });
       return o;
     });
+    // FO-26-11 (26post, operator 2026-12-08): a plan whose row leaves EVERY
+    // code blank (the BCBS tab's bare "medicaid" rows — an insurer and a payer
+    // ID, no answers) is drawn after the cards that have an answer in the SAME
+    // tier — as good a match (every word, or some words) and as much the
+    // searched state's (not another state's, not excluding it — Payor 2 and
+    // D3): it never drops below a partial match or another state's plan, it
+    // only stops leading its own tier. Its card still says each code is blank. The
+    // ranking above reads names only (the bounded scan), so this orders the
+    // cards it already read, keeping their rank within each group.
+    const noAnswer = function (m) { return m.codeCount > 0 && (m.blank || []).length === m.codeCount; };
+    const ordered = [];
+    let run = [];
+    const flush = function () {
+      run.forEach(function (m) { if (!noAnswer(m)) ordered.push(m); });
+      run.forEach(function (m) { if (noAnswer(m)) ordered.push(m); });
+      run = [];
+    };
+    const tier = function (m) { return (m.partial ? 'p' : 'f') + (m.otherState ? 'o' : '') + (m.excludedState ? 'x' : ''); };
+    matches.forEach(function (m) { if (run.length && tier(run[0]) !== tier(m)) flush(); run.push(m); });
+    flush();
+    matches.splice.apply(matches, [0, matches.length].concat(ordered));
     // The JOIN (T3). The payor sheet says `K0802 — Not Accepted`, which is a
     // rule about an item the rep cannot name. The pricing tab knows what K0802
     // is, so name it here rather than leaving the rep to look it up separately
@@ -3942,7 +3972,7 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
     let grid = kbParseCsv_(text);
     // PT1a: the source sheet's own export is converted here, before every
     // limit and the preview, so what the preview reports is what is written.
-    const conv = spec.sourceFormat === 'payorAcceptance' ? insPayorFromSource_(grid) : null;
+    const conv = spec.sourceFormat === 'payorAcceptance' ? insPayorFromSource_(grid, { beforeSections: spec.beforeSections }) : null;   // FO-26-2
     if (conv) grid = conv.grid;
     if (grid.length < 2) return { error: 'That file has no data rows (a header row plus at least one row is required).' };
     if (grid.length - 1 > KB_DATA_TABLE_MAX_ROWS) {

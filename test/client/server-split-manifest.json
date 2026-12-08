@@ -5530,6 +5530,39 @@
     "purgeOldDiagnostics"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-2 + FO-26-11: the BCBS converter option and the no-answer card order",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "KB_DATA_TABLES",
+    "insPayorFromSource_",
+    "kbImportDataTable",
+    "searchInsurancePayors"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-11: the no-answer card order kept within each match quality",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "searchInsurancePayors"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-11: the no-answer card order kept within its tier",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "searchInsurancePayors"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7182,7 +7215,7 @@
   "KB_DATA_TABLES": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "cea6ad202ec23499"
+   "sha": "0c1f15512e9c1f4f"
   },
   "KB_DATA_TABLE_MAX_CELL_CHARS": {
    "file": "00_config.js",
@@ -12852,7 +12885,7 @@
   "insPayorFromSource_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1a52d41378c81312"
+   "sha": "4334c2e4d1441a7d"
   },
   "insPayorHasAll_": {
    "file": "70_kb.js",
@@ -13657,7 +13690,7 @@
   "kbImportDataTable": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "5975d176645942b3"
+   "sha": "875656f685ab7f3b"
   },
   "kbImportManual": {
    "file": "70_kb.js",
@@ -16142,7 +16175,7 @@
   "searchInsurancePayors": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "6462a9e0c3ca7ee0"
+   "sha": "7412679c96d85d56"
   },
   "searchMyCallNotes": {
    "file": "30_callnotes.js",
