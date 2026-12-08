@@ -55495,7 +55495,7 @@ test('26post R13: Dept Requests is ONE list read by view — each request once, 
   // Wiring: the strip and the line read ONE counter; the line repaints with the strip.
   const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
   assert.ok(/drKpiCounts_\(data\)/.test(extractFunction(F, 'drKpiStripHtml_')) && /drKpiCounts_\(data\)/.test(extractFunction(F, 'drSumLineHtml_')), 'one counter, two renderers');
-  assert.ok(/getElementById\('dr-sum-line'\)/.test(extractFunction(F, 'drRepaintKpi_')), 'an in-place resolve repaints the line too');
+  assert.ok(/getElementById\('dr-sum-line'\)[\s\S]*line\.outerHTML = drSumLineHtml_\(DR_LAST_DATA\)/.test(extractFunction(F, 'drRepaintKpi_')), 'an in-place resolve repaints the line too');
   // The rows: one column, the head joins the row grid, and they stack below 1100px.
   assert.ok(/\.dr-reqs \.sp-tasks \{ grid-template-columns: minmax\(0, 1fr\);/.test(src) && /\.dr-reqs \.sp-task > \.sp-task-head \{ display: contents; \}/.test(src) &&
     /@media \(max-width: 1100px\) \{\s*\.dr-reqs \.sp-task \{ grid-template-columns: minmax\(0, 1fr\) auto; \}/.test(src), 'one column of rows, stacking narrow');
