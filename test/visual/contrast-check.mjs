@@ -21,6 +21,7 @@ const PAGE = `<!doctype html><html><head><style>
   <div class="c-pass">black on white, twenty-one to one</div>
   <div class="c-low" style="color:#777">grey 777 on white is 4.48</div>
   <div class="c-edge" style="color:#767676">grey 767676 on white is 4.54</div>
+  <div class="c-hair" style="color:#71787a">71787a on white is 4.497 — under 4.5, though it rounds to it</div>
   <div class="c-large" style="color:#777; font-size:24px">large text needs three</div>
   <div class="c-bold" style="color:#777; font-size:19px; font-weight:700">bold at 19px is large</div>
   <div class="c-bold18" style="color:#777; font-size:18px; font-weight:700">bold at 18px is not</div>
@@ -46,6 +47,7 @@ const WANT_LOW = {
   'div.c-opacity': 3.95,    // #808080 on #fff
   'div.c-covered': 2.14,    // #555 on #222 — judged against the colour that covers the gradient
   'div.c-twice': 4.48,      // listed once, counted twice
+  'div.c-hair': 4.49,       // FO-26-56: 4.497 — reported, and shown rounded down
 };
 
 const browser = await chromium.launch({ executablePath: chromiumPath() });
@@ -66,12 +68,12 @@ got.low.forEach((l) => { if (!(l.el in WANT_LOW) && l.el !== 'div.c-mix') proble
 const mix = byEl.get('div.c-mix');
 if (!mix) problems.push('div.c-mix: a colour-mix() pink on white was not reported — was it read as black?');
 else if (!(mix.ratio > 1.5 && mix.ratio < 3.5)) problems.push('div.c-mix: ' + mix.ratio + ':1 (' + mix.fg + '), wanted a mid pink');
-// 12 elements are read (everything but the gradient, the disabled button and the three hidden ones); 1 is over an image.
-if (got.checked !== 13) problems.push('checked ' + got.checked + ' elements, wanted 13');
+// 14 elements are read (everything but the gradient, the disabled button and the three hidden ones); 1 is over an image.
+if (got.checked !== 14) problems.push('checked ' + got.checked + ' elements, wanted 14');
 if (got.unchecked !== 1) problems.push('unchecked ' + got.unchecked + ', wanted 1 (the text over a gradient is not judged, and is counted)');
 const twice = got.low.filter((l) => l.el === 'div.c-twice').length;
 if (twice !== 1) problems.push('div.c-twice: listed ' + twice + ' times, wanted once — the same pair on two elements is one line');
-if (got.lowCount !== 8) problems.push('lowCount ' + got.lowCount + ', wanted 8 (the repeated pair counts twice and lists once)');
+if (got.lowCount !== 9) problems.push('lowCount ' + got.lowCount + ', wanted 9 (the repeated pair counts twice and lists once)');
 
 console.log('CONTRAST CHECK (' + (Object.keys(WANT_LOW).length + 4) + ' known pairs): ' + (problems.length ? 'FAIL' : 'PASS'));
 problems.forEach((p) => console.log('  ' + p));
