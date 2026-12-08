@@ -642,6 +642,13 @@ the newest on top with "N open requests for this TRX · M follow-ups with no
 response", the earlier ones behind "Show N earlier requests". Each is still a
 full card; Recently resolved never folds.
 
+**26post R14 (operator 2026-12-08):** Admin → Config groups its cards into six
+sections — People & access, Email & departments, Schedules, Reference & AI,
+Features & QA, Data & retention — under a sticky bar with a search, a link per
+section and Open all / Close all. Each card is one line (its title and a summary
+from the config payload, amber when it needs a look) until opened; Team members
+opens on arrival. A changed, unsaved card says Unsaved until its save succeeds.
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

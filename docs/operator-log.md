@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-08 — 26post R14: Admin → Config grouped and folded
+
+Adds NO operator state.
+
+- Manage → Admin → Config groups its settings into six sections under a bar
+  with a search and a link per section. Each setting is one line — its name
+  and a short summary — until you open it; a setting that needs a look says
+  so in amber while closed.
+- A setting you have changed and not saved says "Unsaved", and the bar
+  counts them. Leaving the Admin page does not ask yet.
+
+
 ## 2026-12-08 — 26post R13: Dept Requests as one list of rows
 
 Adds NO operator state.
