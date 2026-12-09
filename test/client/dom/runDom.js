@@ -12384,7 +12384,9 @@ test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day
   // The fixture's "today" is adjusted with a request reason; give it the same reason on the row (said once) and a manager's on Clock In.
   d.days[0].adjClockIn = true;
   d.days[0].adjReasons = [{ type: 'ClockOut', reason: 'Forgot <b>to</b> clock out' }, { type: 'ClockIn', reason: 'Badge <i>down</i>' }];
-  const hol = '2020-01-07', pto = '2020-01-08';
+  // The holiday is INSIDE the rep's edit window, where an empty weekday would offer "Request edit".
+  const back = (n) => { const t = new Date(today + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - n); return t.toISOString().slice(0, 10); };
+  const hol = back(2), pto = '2020-01-08';
   d.days.push({ date: hol, dayLabel: 'Holiday day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
   d.days.push({ date: pto, dayLabel: 'PTO day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
   d.pto = [{ date: pto, type: 'Full Day', days: 1 }];
@@ -12396,6 +12398,13 @@ test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day
   assert.ok(day('Holiday day').classList.contains('is-holiday') && /Holiday · New <Year>/.test(day('Holiday day').textContent), 'the holiday says so, its name escaped');
   assert.ok(/New &lt;Year&gt;/.test(day('Holiday day').innerHTML));
   assert.ok(!day('Holiday day').querySelector('.pay-stmt-fix'), 'THE RULE: the office was closed — no "Request edit" for a holiday with no punches');
+  h.window.openPayStatement_(0, '', '');
+  const plain = payStmtFixture({ viewingOther: null });
+  plain.days.push({ date: hol, dayLabel: 'Empty day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
+  h.run.flushSuccess(plain, 'getMyPayStatement');
+  assert.ok(h.$('#pay-stmt-body .pay-stmt-fix[data-adj-date="' + hol + '"]'), 'the same empty weekday, not a holiday, does offer it — the check is not vacuous');
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
   assert.ok(day('PTO day').classList.contains('is-pto'));
   assert.ok(day('Today').classList.contains('is-adj'), 'an adjusted day');
   const why = Array.from(day('Today').querySelectorAll('.pay-stmt-why')).map((x) => x.textContent);

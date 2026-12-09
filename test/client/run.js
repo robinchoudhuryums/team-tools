@@ -56643,7 +56643,9 @@ test('P1: every writer of an adjusted punch writes its reason — the rep\'s own
   assert.ok(/adpSetAdjReason_\(c\.sheet, target\.rowIndex, reason\);/.test(rp) && /if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(rp), 'the rep\'s own fix, in place or appended');
   assert.ok(rp.indexOf('adpSetAdjReason_(c.sheet, target.rowIndex, reason)') < rp.indexOf('breakIntentNote_(punchType, custom.breakIntent)'), 'the rep\'s words, before the break-intent note is added for the audit row');
   const sd = stripJsComments_(extractRawFunction('Code.js', 'managerSaveDay'));
-  assert.ok(/adpSetAdjReason_\(sheet, u\.rowIndex, trimmedReason\);/.test(sd) && /if \(trimmedReason\) adpSetAdjReason_\(sheet, sheet\.getLastRow\(\), trimmedReason\);/.test(sd), 'Day Edit');
+  assert.ok(/\n\s*adpSetAdjReason_\(sheet, u\.rowIndex, trimmedReason\);/.test(sd) && !/if \(trimmedReason\) adpSetAdjReason_\(sheet, u\.rowIndex/.test(sd),
+    'Day Edit: an UPDATE writes whether or not there is a reason — a conditional write would leave the old edit\'s reason on the row');
+  assert.ok(/if \(trimmedReason\) adpSetAdjReason_\(sheet, sheet\.getLastRow\(\), trimmedReason\);/.test(sd), 'Day Edit: an add, when there is a reason');
   const w = stripJsComments_(extractRawFunction('Code.js', 'writeAdjustPunchForEmployee_'));
   assert.ok(/adpSetAdjReason_\(c\.sheet, target\.rowIndex, reason\);/.test(w) && /if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(w), 'an approved request');
   assert.ok(w.indexOf('if (reason) adpSetAdjReason_') < w.indexOf('adjustIndexAppend_('), 'written before the index records the appended row');
