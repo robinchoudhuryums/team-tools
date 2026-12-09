@@ -5654,6 +5654,33 @@
     "getStorageHealth"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "26post S2: one read of a rep's notes, the kept finished days, the Stats read-ahead windows",
+   "added": [
+    "CDR_WARM_BUDGET_MS",
+    "CN_WIN_COUNT_PREFIX",
+    "CN_WIN_COUNT_TTL",
+    "cnRepWindowCounts_",
+    "cnWinCountBust_",
+    "cnWinCountCacheable_",
+    "cnWinDays_",
+    "cnWindowTally_",
+    "cnWindowTotals_",
+    "statsWarmWindows_"
+   ],
+   "removed": [],
+   "changed": [
+    "cnCountIntakeNotesResult_",
+    "cnCountNotesResult_",
+    "getMyMetrics",
+    "getMyMetricsRange",
+    "getTeamMetrics",
+    "managerDeleteCallNote",
+    "warmCdrMetricsCache"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -5983,6 +6010,11 @@
    "kind": "var",
    "sha": "7cec94a50b2228c2"
   },
+  "CDR_WARM_BUDGET_MS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "359170b74b593566"
+  },
   "CDR_WARM_CACHE_KEY": {
    "file": "00_config.js",
    "kind": "var",
@@ -6267,6 +6299,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "9bb6b67fba03804a"
+  },
+  "CN_WIN_COUNT_PREFIX": {
+   "file": "30_callnotes.js",
+   "kind": "var",
+   "sha": "08bb37e2b049a736"
+  },
+  "CN_WIN_COUNT_TTL": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "14573db7e529dbc0"
   },
   "CO": {
    "file": "00_config.js",
@@ -10391,12 +10433,12 @@
   "cnCountIntakeNotesResult_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "19d2cc8299208ab4"
+   "sha": "a9e65571c004d96f"
   },
   "cnCountNotesResult_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "36df0e2efff08b57"
+   "sha": "69cfca9704e30794"
   },
   "cnDateLocalString_": {
    "file": "30_callnotes.js",
@@ -10493,6 +10535,11 @@
    "kind": "function",
    "sha": "36e35b3cbeb7183d"
   },
+  "cnRepWindowCounts_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "3b242f0f9264590e"
+  },
   "cnRulesWithoutArchived_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -10527,6 +10574,31 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "7c6e7933a5a52011"
+  },
+  "cnWinCountBust_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "91c3495c8301c2be"
+  },
+  "cnWinCountCacheable_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "bdee466e95414bdf"
+  },
+  "cnWinDays_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "c34061d89190dffe"
+  },
+  "cnWindowTally_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "5b5ea34fa8bc5ab5"
+  },
+  "cnWindowTotals_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "d6716c27f2971de1"
   },
   "coachActorName_": {
    "file": "82_coaching.js",
@@ -12376,12 +12448,12 @@
   "getMyMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "2483b048de279e83"
+   "sha": "4cb7bad46353f35f"
   },
   "getMyMetricsRange": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "dcdaf3df53cb4fbe"
+   "sha": "cdd2620212badb4d"
   },
   "getMyNoteHourBuckets": {
    "file": "30_callnotes.js",
@@ -12816,7 +12888,7 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "f9e50c3039f3b22b"
+   "sha": "26fbf22f2e169a35"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -14436,7 +14508,7 @@
   "managerDeleteCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "ec30dcb327de0b7e"
+   "sha": "1678648349ab4d3c"
   },
   "managerGetCallNotes": {
    "file": "30_callnotes.js",
@@ -17038,6 +17110,11 @@
    "kind": "function",
    "sha": "440b8d4b94b4511a"
   },
+  "statsWarmWindows_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "4ff347d59e02a330"
+  },
   "storeConfigured_": {
    "file": "10_core.js",
    "kind": "function",
@@ -17446,7 +17523,7 @@
   "warmCdrMetricsCache": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "43b5a9ac7f396791"
+   "sha": "9871f369f5486658"
   },
   "withAutomationErrorLock_": {
    "file": "10_core.js",

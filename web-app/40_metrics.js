@@ -2330,11 +2330,13 @@ function getMyMetrics(date) {
 
     // F5: distinguish "couldn't read the rep's Sheet" from "zero notes" — this
     // result feeds the Clock coverage strip's "File N missing" CTA.
-    var noteRes = cnCountNotesResult_(emp, date, date);
+    // 26post S2: both counts from ONE read of the rep's Sheet.
+    var winCounts = cnRepWindowCounts_(emp, date, date);
+    var noteRes = winCounts.notes;
     var noteCount = noteRes.count;
     // Operator 2026-08-25 (batch 6): intake-flagged note count — additive,
     // null on a failed read (absence ≠ 0, INV-180/187).
-    var intakeRes = cnCountIntakeNotesResult_(emp, date, date);
+    var intakeRes = winCounts.intake;
     var obRes = getCdrOutboundPerRep_(date, date, allNames);   // M1; F24: the cohort's one read, the rep's own row out of it
     var ob = metricsOutboundOf_(obRes, emp.name);
 
@@ -2448,7 +2450,9 @@ function getMyMetricsRange(from, to) {
     var trendFailed = false;
     var rangePartial = [];   // FQ8 (cycle 26): the rep's own partial days inside the range
     try {
-      var bd = getCdrDailyBreakdown_(from, to, [emp.name]);
+      // 26post S2: the cohort's read — the window Team and the read-ahead keep —
+      // with only this rep's own rows taken out of it (as getMyMetrics does, FQ6).
+      var bd = getCdrDailyBreakdown_(from, to, cohort);
       if (bd && bd.error) throw new Error(bd.error);   // MET-1: a missing tab is a failed trend, not an empty one
       var prd = (bd && bd.perRepDaily) || {};
       rangePartial = metricsOwnPartialDays_(bd && bd.credits, emp.name);
@@ -2473,14 +2477,15 @@ function getMyMetricsRange(from, to) {
     var trTotals = null;
     var transferThrew = false;
     try {
-      var trAgg = getCsrTransferPerRepDaily_(from, to, [emp.name]);
+      var trAgg = getCsrTransferPerRepDaily_(from, to, cohort, { withQueues: true });   // 26post S2: Team's kept window
       var ta = trAgg && trAgg.agents && trAgg.agents[emp.name];
       if (ta) trTotals = { transferred: ta.transferred, transferPct: ta.transferPct };
     } catch (eTr) { trTotals = null; transferThrew = true; }
 
-    var noteRes = cnCountNotesResult_(emp, from, to);   // F5
+    var winCounts = cnRepWindowCounts_(emp, from, to);   // 26post S2: one read, both counts
+    var noteRes = winCounts.notes;   // F5
     var noteCount = noteRes.count;
-    var intakeRes = cnCountIntakeNotesResult_(emp, from, to);   // batch 6 — additive
+    var intakeRes = winCounts.intake;   // batch 6 — additive
     var obRes = getCdrOutboundPerRep_(from, to, cohort);   // M1; F24: the cohort's one read
     var ob = metricsOutboundOf_(obRes, emp.name);
     var rangeResult = {
@@ -2761,14 +2766,17 @@ function getTeamMetrics(dateOrFrom, to) {
       // F5: an unreadable per-rep Sheet must not render as "0 notes / 0%
       // coverage" in a manager's team table — that reads as a rep who logged
       // nothing, which is a performance judgement drawn from a failed read.
-      var noteRes = cnCountNotesResult_(
+      // 26post S2: ONE read of the rep's Sheet serves both counts — it was two
+      // opens and three whole-history columns per rep on every load — and a
+      // window of finished days reads no Sheet at all (cnRepWindowCounts_).
+      var winCounts = cnRepWindowCounts_(
         { id: rm.repId, name: rm.repName, callNotesSheetId: rm.cnSheetId }, from, toDate);
+      var noteRes = winCounts.notes;
       var noteCount = noteRes.count;
       // Batch 6 (2026-08-25): intake-flagged count per rep — the visual
       // correlation beside ATT ("this rep's long talk time carried N intake
       // calls"), never a modeled adjustment. Null on a failed read.
-      var intakeRes = cnCountIntakeNotesResult_(
-        { id: rm.repId, name: rm.repName, callNotesSheetId: rm.cnSheetId }, from, toDate);
+      var intakeRes = winCounts.intake;
 
       var rep = {
         intakeNotes: intakeRes.unavailable ? null : intakeRes.count,
@@ -3069,9 +3077,14 @@ function warmCdrMetricsCache() {
     var cache = CacheService.getScriptCache();
     var last = null;
     try { last = cache.get(CDR_WARM_CACHE_KEY); } catch (e) { last = null; }
-    if (last === stamp) return { outcome: automationOutcome_('idle') };
-    var names = cdrCohortNames_(getEmployeeRosterRows_());
+    // 26post S2: the Stats windows end on TODAY, so a new day is new work even
+    // when the data has not changed — the marker is the stamp AND the days.
     var todayIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    var statsTodays = [Utilities.formatDate(new Date(), CONFIG.MANAGER_TIMEZONE, 'yyyy-MM-dd'), todayIso]
+      .filter(function (d, i, a) { return a.indexOf(d) === i; });
+    var marker = stamp + '|' + statsTodays.join(',');
+    if (last === marker) return { outcome: automationOutcome_('idle') };
+    var names = cdrCohortNames_(getEmployeeRosterRows_());
     var t0 = Date.now(), failed = [];
     DASHBOARD_PERIOD_KEYS.forEach(function (pk) {
       var range = dashboardPeriodRange_(pk, todayIso);
@@ -3097,7 +3110,23 @@ function warmCdrMetricsCache() {
         if (cdrWarmReadFailed_(str && str.meta)) throw new Error(str.meta.error);
       } catch (e) { failed.push('stats: ' + e.message); }
     }
-    console.log('warmCdrMetricsCache: ' + DASHBOARD_PERIOD_KEYS.length + ' dashboard windows + the Stats trend, ' + (Date.now() - t0) + ' ms' + (failed.length ? ', failed ' + failed.join('; ') : ''));
+    // 26post S2 (operator 2026-12-09): the windows the Stats page asks for —
+    // Team's Today / Yesterday / 7D / 30D and the Me ranges, which read the same
+    // cohort windows — in the manager's day and the storage day. Bounded: a run
+    // past the budget stops and says how many it left for the next hour.
+    var statsWins = statsWarmWindows_(statsTodays, function (d) { return prevWorkdayIso_(d); });
+    var skipped = 0;
+    statsWins.forEach(function (w) {
+      if (Date.now() - t0 > CDR_WARM_BUDGET_MS) { skipped++; return; }
+      try {
+        if (w.fam === 'daily') { var b = getCdrDailyBreakdown_(w.from, w.to, names); if (b && b.error) throw new Error(b.error); }
+        else if (w.fam === 'dqe') cdrAgentsOrThrow_(getCdrAgentMetrics_(w.from, w.to, names));
+        else if (w.fam === 'csrtq') { var q = getCsrTransferPerRepDaily_(w.from, w.to, names, { withQueues: true }); if (cdrWarmReadFailed_(q && q.meta)) throw new Error(q.meta.error); }
+        else if (w.fam === 'ob') { var o = getCdrOutboundPerRep_(w.from, w.to, names); if (o && o.error && !o.steady) throw new Error(o.error); }
+      } catch (e) { failed.push(w.fam + ' ' + w.from + '..' + w.to + ': ' + e.message); }
+    });
+    if (skipped) failed.push(skipped + ' Stats window(s) left for the next run (time budget)');
+    console.log('warmCdrMetricsCache: ' + DASHBOARD_PERIOD_KEYS.length + ' dashboard windows + the Stats trend + ' + (statsWins.length - skipped) + ' Stats windows, ' + (Date.now() - t0) + ' ms' + (failed.length ? ', failed ' + failed.join('; ') : ''));
     if (failed.length) return { outcome: automationOutcome_('partial', 'Some call-data windows could not be read ahead: ' + failed.join('; '), failed) };
     // Batch PD: a round read without the Partial Days marks is kept by no
     // reader (cdrPartialDaysDegraded_), so nothing was read ahead — said.
@@ -3110,9 +3139,33 @@ function warmCdrMetricsCache() {
       var big = _cdrCacheOversize.map(function (o) { return o.what + ' (' + o.bytes + ' bytes)'; });
       return { outcome: automationOutcome_('partial', 'Some call-data windows were read but are too large to keep in the cache (100 KB each): ' + big.join('; '), big) };
     }
-    try { cache.put(CDR_WARM_CACHE_KEY, stamp, CDR_WINDOW_CACHE_TTL); } catch (e) {}
+    try { cache.put(CDR_WARM_CACHE_KEY, marker, CDR_WINDOW_CACHE_TTL); } catch (e) {}
     return { outcome: automationOutcome_('ok') };
   });
+}
+/** PURE (Node-pinned) — 26post S2: the call-data windows the Stats page reads,
+ *  for each "today" a viewer may be in (the client's presets: Today, the
+ *  previous workday, 7D = today-6..today, 30D = today-29..today; a single day
+ *  also reads its 30-day trend). Families: 'daily' (the per-day breakdown),
+ *  'dqe' (the totals), 'csrtq' (transfers with queues), 'ob' (outbound) — each
+ *  read with the cohort list, so getTeamMetrics and getMyMetricsRange hit the
+ *  same keys. Deduplicated; `prevFn` is the previous-workday rule. */
+function statsWarmWindows_(todays, prevFn) {
+  var out = [], seen = {};
+  var iso = function (t) { return isoFromUtc_(new Date(t)); };
+  var back = function (d, n) { return iso(Date.parse(d + 'T12:00:00Z') - n * 86400000); };
+  var add = function (fam, from, to) { var k = fam + ':' + from + ':' + to; if (seen[k]) return; seen[k] = 1; out.push({ fam: fam, from: from, to: to }); };
+  var four = function (from, to) { add('daily', from, to); add('dqe', from, to); add('csrtq', from, to); add('ob', from, to); };
+  (todays || []).forEach(function (t) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(t || ''))) return;
+    var days = [t];
+    var yd = prevFn ? prevFn(t) : '';
+    if (yd) days.push(yd);
+    days.forEach(function (d) { add('daily', back(d, 29), d); add('dqe', d, d); add('csrtq', d, d); add('ob', d, d); });
+    four(back(t, 6), t);
+    four(back(t, 29), t);
+  });
+  return out;
 }
 /** PURE (Node-pinned; cycle 26 F25) — did a Transfer read FAIL, for the
  *  read-ahead's purposes? An error, unless it is only the optional tab that

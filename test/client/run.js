@@ -6076,7 +6076,9 @@ test('F3: roster inclusion goes through ONE predicate (INV-124 cohort + F3)', ()
 // F5: a swallowed per-rep-Sheet read error was indistinguishable from "zero
 // notes filed", so the Clock strip told reps to re-file work they had done.
 test('F5: a failed note-count read is reported, never rendered as a confident zero', () => {
-  const helper = extractRawFunction('Code.js', 'cnCountNotesResult_');
+  // 26post S2: the count is read by cnRepWindowCounts_, which both wrappers return.
+  assert.ok(/return cnRepWindowCounts_\(emp, from, to\)\.notes;/.test(extractRawFunction('Code.js', 'cnCountNotesResult_')), 'the wrapper is the one read');
+  const helper = extractRawFunction('Code.js', 'cnRepWindowCounts_');
   assert.ok(/unavailable: true/.test(helper), 'the catch reports unavailable instead of a bare 0');
   assert.ok(/unenrolled/.test(helper),
     'an unenrolled rep (INV-35) is distinguished from a FAILED read — only the latter is an error');
@@ -6090,7 +6092,7 @@ test('F5: a failed note-count read is reported, never rendered as a confident ze
   // percentage and flag the round.
   ['getDashboardMetrics', 'getMyMetrics', 'getMyMetricsRange', 'getTeamMetrics'].forEach((fn) => {
     const src = extractRawFunction('Code.js', fn);
-    assert.ok(/cnCountNotesResult_\(/.test(src), fn + ' reads the outcome-carrying result');
+    assert.ok(/cnCountNotesResult_\(|cnRepWindowCounts_\(/.test(src), fn + ' reads the outcome-carrying result');
     assert.ok(/unavailable/.test(src) && /noteCo(verage|untPartial|untUnavailable)/.test(src),
       fn + ' nulls/flags coverage when the read failed');
   });
@@ -7259,13 +7261,14 @@ test('Phase 1: per-queue reading is opt-in; the three existing callers pass 3 ar
   // derived from the team map, halving the cold-start reads.
   // PF1 (operator 2026-11-09): the call-data read-ahead job reads the
   // dashboard's windows the way shapeWindow does — a fourth, deliberately.
-  assert.strictEqual(calls - optedIn, 5,
-    'exactly the 5 opt-out callers remain 3-arg (getDashboardMetrics shapeWindow + the getMyMetrics trend + getMyMetricsRange #5 + warmCdrMetricsCache\'s dashboard windows and Stats trend)');
+  // 26post S2: getMyMetricsRange #5 reads Team's kept window (with queues) now.
+  assert.strictEqual(calls - optedIn, 4,
+    'exactly the 4 opt-out callers remain 3-arg (getDashboardMetrics shapeWindow + the getMyMetrics trend + warmCdrMetricsCache\'s dashboard windows and Stats trend)');
   // Name the opted-in callers rather than counting them — a bare count has to
   // be edited every time the feature grows (Phase 2 tripped it immediately),
   // which trains the next author to bump the number instead of thinking. This
   // form still fails on an UNDECLARED opt-in, which is the case worth catching.
-  const OPTED_IN_CALLERS = ['cdrQueueInventory_', 'getTeamMetrics'];
+  const OPTED_IN_CALLERS = ['cdrQueueInventory_', 'getMyMetricsRange', 'getTeamMetrics', 'warmCdrMetricsCache'];   // 26post S2: the read-ahead warms Team's queue window
   const owners = [];
   const re = /getCsrTransferPerRepDaily_\([^)]*\{ withQueues: true \}\)/g;
   let m;
@@ -8737,7 +8740,7 @@ test('#5: transfer rail rows are null-guarded — absence is not zero (INV-180)'
   // getMyMetricsRange reads the transfer aggregate best-effort (thrown → null
   // + uncacheable; reader meta.error → absent-but-cacheable steady state).
   const rangeFn = mopStrip(extractRawFunction('Code.js', 'getMyMetricsRange'));
-  assert.ok(/getCsrTransferPerRepDaily_\(from, to, \[emp\.name\]\)/.test(rangeFn), 'range endpoint reads own transfer aggregate');
+  assert.ok(/getCsrTransferPerRepDaily_\(from, to, cohort, \{ withQueues: true \}\)/.test(rangeFn) && /trAgg\.agents\[emp\.name\]/.test(rangeFn), 'range endpoint reads own transfer aggregate (26post S2: out of the cohort\'s kept window)');
   assert.ok(/transferThrew = true/.test(rangeFn), 'a thrown transfer read marks the round partial');
 });
 
@@ -16924,17 +16927,21 @@ test('B6: intakeVolumeBuckets_ — trailing months newest-first, year-boundary s
 
 test('B6: cnCountIntakeNotesResult_ — bounded 2-col read, pre-filter before parse, failed read is never 0', () => {
   const nc = (x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');   // INV-188
-  const f = nc(extractRawFunction('Code.js', 'cnCountIntakeNotesResult_'));
+  // 26post S2: the read is cnRepWindowCounts_ and the tally cnWindowTally_; the wrapper returns its intake half.
+  assert.ok(/return cnRepWindowCounts_\(emp, from, to\)\.intake;/.test(extractRawFunction('Code.js', 'cnCountIntakeNotesResult_')));
+  const f = nc(extractRawFunction('Code.js', 'cnRepWindowCounts_') + '\n' + extractRawFunction('Code.js', 'cnWindowTally_'));
   assert.ok(!/getDataRange\(\)/.test(f), 'never a full-width read of the notes Sheet');
   assert.ok(/CN\.DATE_LOCAL \+ 1/.test(f) && /CN\.SUBFORM_DATA \+ 1/.test(f), 'exactly the two columns the count needs (the taxonomy pattern)');
   // Part A (2026-08-27): the CN-region date guard is cnDateLocalString_ — it
   // recovers in the HOST sheet's tz, where normalizeDate_ (the ADP-sheet twin)
   // shifted a Manila-coerced midnight a day back. Rewritten in place.
   assert.ok(/cnDateLocalString_\(/.test(f), 'DateLocal routes through the HOST-tz coercion guard (the CN.DATE_LOCAL gotcha, Part A)');
-  const pre = f.indexOf('"intakeType"'), parse = f.indexOf('JSON.parse');
+  // The tally alone: cnRepWindowCounts_'s own JSON.parse reads a CACHED day tuple, never a note.
+  const tally = nc(extractRawFunction('Code.js', 'cnWindowTally_'));
+  const pre = tally.indexOf('"intakeType"'), parse = tally.indexOf('JSON.parse');
   assert.ok(pre > -1 && parse > -1 && pre < parse, 'the substring pre-filter runs BEFORE any JSON.parse');
   assert.ok(/unenrolled: true/.test(f), 'no-sheet is a DISTINCT state from a failed read (INV-35)');
-  assert.ok(/return \{ count: 0, unavailable: true, unenrolled: false \};/.test(f),
+  assert.ok(/intake: \{ count: 0, unavailable: true, unenrolled: false \}/.test(f),
     'the catch returns unavailable — a failed read is never a confident 0 (INV-187, the cnCountNotesResult_ contract)');
 });
 
@@ -16964,11 +16971,15 @@ test('B6 client wiring: rail row null-gated, table em-dash, volume block manager
     'the My Stats rail row renders ONLY when the count exists — absence is not 0 (INV-180)');
   assert.ok(/r\.intakeNotes == null \?/.test(m) && /title="count unavailable"/.test(m),
     'the Team table renders an em dash with a named reason on a null count');
+  // 26post S2: fetched when the Team load starts (managers only), painted into its slot when both are there.
   assert.ok(/if \(!data\.repView\) html \+= '<div id="m-intake-vol">/.test(m) &&
-    /if \(!data\.repView\) mLoadIntakeVolume_\(\);/.test(m),
+    /if \(!data\.repView\) mPaintIntakeVolume_\(\);/.test(m) &&
+    /if \(typeof empState !== 'undefined' && empState && empState\.isManager\) mLoadIntakeVolume_\(\);/.test(nc(extractFunction('metrics/script_metrics.html', 'mLoadTeamMetrics_'))),
     'the volume block is manager-view only on BOTH halves (container + fetch) — the rep aggregate never pays for it');
-  const fn = nc(extractFunction('metrics/script_metrics.html', 'mLoadIntakeVolume_'));
-  assert.strictEqual((fn.match(/errorStateHtml_\(/g) || []).length, 2, 'both failure shapes ({error} + transport) render the error card (A12/INV-175)');
+  const load = nc(extractFunction('metrics/script_metrics.html', 'mLoadIntakeVolume_'));
+  const fn = load + '\n' + nc(extractFunction('metrics/script_metrics.html', 'mPaintIntakeVolume_'));
+  assert.ok(/M_STATE\.intakeVol = \{ res: \{ error:/.test(load) && (fn.match(/errorStateHtml_\(/g) || []).length === 1 && /if \(!res \|\| res\.error\)/.test(fn),
+    'both failure shapes ({error} + transport) render the error card (A12/INV-175)');
   assert.ok(!/errorStateHtml_\(esc\(/.test(fn), 'no double-escape — the helper escapes internally');
   assert.strictEqual((fn.match(/currentView !== requestedView/g) || []).length, 2, 'both handlers are nav-guarded (the CN loader pattern)');
   assert.ok(/host\.innerHTML = '';/.test(fn), 'a genuinely empty history renders NOTHING, not an empty table');
@@ -33983,6 +33994,7 @@ test('MET-1 (cycle 23): a CDR read that FAILED is an error from the range endpoi
       getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
       getCdrAgentMetrics_: () => agg, getCdrDailyBreakdown_: () => bd, metricsWorkdayIsos_: () => ['2026-05-04'],
       getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }),
+      cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }),   // 26post S2: one read, both counts
       cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: c.cdrAgentsOrThrow_,
       getCdrOutboundPerRep_: () => ({ agents: {}, through: null }),   // M1: the outbound tab, read clean and empty
       cdrCohortNames_: () => ['Ann'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false };   // F24: asked with the one cohort list; FQ8
@@ -38531,7 +38543,7 @@ test('F43 (cycle 25): intake volume reads back until it passes the window\'s fir
   assert.deepStrictEqual(res.truncatedTypes, ['PAP'], 'a tab still inside the window after the block cap is NAMED, never counted short in silence');
   assert.deepStrictEqual(res.failedTypes, []);
   // The client says so.
-  const m = stripJsComments_(extractFunction('metrics/script_metrics.html', 'mLoadIntakeVolume_'));
+  const m = stripJsComments_(extractFunction('metrics/script_metrics.html', 'mPaintIntakeVolume_'));   // 26post S2: the paint half
   assert.ok(/res\.truncatedTypes && res\.truncatedTypes\.length/.test(m) && /esc\(res\.truncatedTypes\.join/.test(m) && /earliest months may be undercounted/.test(m), 'the volume block names a short tab, escaped');
 });
 
@@ -43921,6 +43933,15 @@ test('AC1: the bars — a height against the busiest bar shown, never under 8% f
 
 console.log('\nOperator round 2026-11-11 — M1 (adjusted metrics: outbound calls + the intake form timer)');
 
+// 26post S2: the note and intake counts are one read, cnRepWindowCounts_; a
+// sandbox that drives either wrapper loads the read and its pure helpers.
+const CN_WIN_FNS = ['isoFromUtc_', 'cnWinCountCacheable_', 'cnWinDays_', 'cnWindowTally_', 'cnWindowTotals_', 'cnRepWindowCounts_'];
+const loadCnWin_ = (ctx) => {
+  ['var CN_WIN_COUNT_PREFIX = [^;]+;', 'var CN_WIN_COUNT_TTL = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0], ctx));
+  CN_WIN_FNS.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'CNWIN#' + f }));
+  return ctx;
+};
 const m1Ctx_ = (extra) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {}, log() {} } }, extra || {}));
   ['const METRICS_INTAKE_TIMED_MIN_SEC = \\d+;', 'const METRICS_INTAKE_TIMED_MAX_SEC = \\d+;']
@@ -43933,7 +43954,7 @@ const m1Ctx_ = (extra) => {
     'cdrWindowCacheSpec_', 'cdrCacheOversizeNote_', 'cdrCachePutSized_', 'cdrOutboundWindowIsPastData_',
     'getCdrOutboundPerRep_', 'metricsAdjusted_', 'metricsOutboundOf_', 'cnCountIntakeNotesResult_', 'cnIntakeNoteCounts_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'M1#' + f }));
-  return ctx;
+  return loadCnWin_(ctx);
 };
 const m1J = (x) => JSON.parse(JSON.stringify(x));
 
@@ -44043,7 +44064,7 @@ test('M1: the three Stats endpoints carry outbound + adjusted beside the actual 
       getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
       getCdrAgentMetrics_: () => ({ agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 } }, meta: {} }),
       getCdrDailyBreakdown_: () => ({ perRepDaily: {} }), metricsWorkdayIsos_: () => [],
-      getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 2, timed: 2, seconds: 1200 }),
+      getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 2, timed: 2, seconds: 1200 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 2, timed: 2, seconds: 1200 } }),
       cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents, getCdrOutboundPerRep_: () => ob,
       cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false };
     vm.createContext(ctx);
@@ -45420,20 +45441,26 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
     prevWorkdayIso_: () => '2026-11-06', isoFromUtc_: (d) => d.toISOString().slice(0, 10),
     getCdrAgentMetrics_: (f, t, n) => { asked.push('dqe ' + f + '..' + t + ' ' + n.join(',')); return fail === 'dqe' ? { agents: {}, meta: { error: 'gone' } } : { agents: {}, meta: {} }; },
     cdrAgentsOrThrow_: (r) => { if (r.meta.error) throw new Error(r.meta.error); return r.agents; },
-    getCsrTransferPerRepDaily_: (f, t, n, o) => { asked.push('csrt ' + f + '..' + t + (o && o.aggregatesOnly ? ' totals' : ' daily'));
+    getCsrTransferPerRepDaily_: (f, t, n, o) => { asked.push('csrt ' + f + '..' + t + (o && o.aggregatesOnly ? ' totals' : o && o.withQueues ? ' queues' : ' daily'));
       return noTransferTab ? { agents: {}, meta: { error: 'CSR Transfer Historical Data sheet not found', missingTab: true } } : (fail === 'csrt' ? { meta: { error: 'unreadable' } } : { meta: {} }); },
-    getCdrDailyBreakdown_: (f, t) => { asked.push('daily ' + f + '..' + t); return {}; } });
-  vm.runInContext('var _cdrCacheOversize = [];', ctx);
-  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    getCdrDailyBreakdown_: (f, t) => { asked.push('daily ' + f + '..' + t); return {}; },
+    getCdrOutboundPerRep_: (f, t) => { asked.push('ob ' + f + '..' + t); return { agents: {} }; } });
+  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = 240000;', ctx);
+  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   let r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.key, 'CdrCacheWarm');
   assert.strictEqual(r.outcome.status, 'ok');
   assert.deepStrictEqual(asked.slice(0, 2), ['gate:warmCdrMetricsCache', 'beat:cdrWarm'], 'gate, then the heartbeat');
-  assert.deepStrictEqual(asked.filter((x) => /^(dqe|daily)/.test(x)), ['dqe 2026-11-06..2026-11-06 Ann,Bo', 'dqe 2026-11-01..2026-11-06 Ann,Bo', 'dqe 2026-01-01..2026-11-06 Ann,Bo', 'daily 2026-10-08..2026-11-06'],
+  assert.deepStrictEqual(asked.filter((x) => /^(dqe|daily)/.test(x)).slice(0, 4), ['dqe 2026-11-06..2026-11-06 Ann,Bo', 'dqe 2026-11-01..2026-11-06 Ann,Bo', 'dqe 2026-01-01..2026-11-06 Ann,Bo', 'daily 2026-10-08..2026-11-06'],
     'the three dashboard windows for the cohort (no-email rows skipped — the cards\u2019 own list), then the Stats default 30-day trend');
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1', 'the warmed stamp is remembered');
+  // 26post S2: then the Stats page's own windows (Team's presets and the Me ranges), each family once per window.
+  const wins = ctx.statsWarmWindows_(['2026-11-09'], () => '2026-11-06');
+  assert.strictEqual(asked.filter((x) => /^ob /.test(x)).length, wins.filter((w) => w.fam === 'ob').length, 'every Stats window\u2019s outbound read');
+  assert.ok(asked.includes('daily 2026-10-11..2026-11-09') && asked.includes('dqe 2026-11-09..2026-11-09 Ann,Bo') && asked.includes('dqe 2026-11-03..2026-11-09 Ann,Bo'), 'Today\u2019s trend, Today and 7D');
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1|2026-11-09', 'the warmed stamp is remembered, with the day it warmed (a new day is new work)');
   // Cycle 26 F25: the dashboard windows ask for the TOTALS (the read getDashboardMetrics makes — a year of days does not fit the cache); the Stats trend needs the days.
-  assert.deepStrictEqual(asked.filter((x) => /^csrt/.test(x)), ['csrt 2026-11-06..2026-11-06 totals', 'csrt 2026-11-01..2026-11-06 totals', 'csrt 2026-01-01..2026-11-06 totals', 'csrt 2026-10-08..2026-11-06 daily']);
+  assert.ok(asked.filter((x) => /^csrt .* queues$/.test(x)).length === wins.filter((w) => w.fam === 'csrtq').length, '26post S2: Team\u2019s transfer windows are read with their queues');
+  assert.deepStrictEqual(asked.filter((x) => /^csrt .* (totals|daily)$/.test(x)), ['csrt 2026-11-06..2026-11-06 totals', 'csrt 2026-11-01..2026-11-06 totals', 'csrt 2026-01-01..2026-11-06 totals', 'csrt 2026-10-08..2026-11-06 daily']);
   assert.ok(asked.includes('store:CDR_SS_ID:YOUR_CDR_SPREADSHEET_ID:false'), 'the store question is the shared one (storeConfigured_), asked of the real property and fallback');
   asked.length = 0;
   assert.strictEqual(ctx.warmCdrMetricsCache().outcome.status, 'idle', 'nothing changed: idle');
@@ -45441,8 +45468,8 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   stamp = 'S2'; fail = 'dqe';
   r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.outcome.status, 'partial');
-  assert.ok(/yesterday: gone/.test(r.outcome.message) && r.outcome.skipped.length === 3);
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1', 'a run that could not read is not remembered — the next hour tries again');
+  assert.ok(/yesterday: gone/.test(r.outcome.message) && r.outcome.skipped.length === 3 + wins.filter((w) => w.fam === 'dqe').length);
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1|2026-11-09', 'a run that could not read is not remembered — the next hour tries again');
   stamp = '';
   assert.strictEqual(ctx.warmCdrMetricsCache().outcome.status, 'failed', 'no stamp: the CDR Report could not be read');
   // ── Cycle 26 F25: three outcomes that were wrong ──
@@ -45456,7 +45483,7 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   stamp = 'S4'; fail = ''; noTransferTab = true;
   r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.outcome.status, 'ok', 'THE REGRESSION: without the optional Transfer tab the job was "partial" every hour, for ever');
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4', 'and the warmed stamp is remembered, so the next hour is idle');
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4|2026-11-09', 'and the warmed stamp is remembered, so the next hour is idle');
   noTransferTab = false; stamp = 'S5'; fail = 'csrt';
   r = ctx.warmCdrMetricsCache();
   assert.ok(r.outcome.status === 'partial' && /unreadable/.test(r.outcome.message), 'a Transfer read that really failed is still a partial run');
@@ -45473,7 +45500,7 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.outcome.status, 'partial', 'THE REGRESSION: the job said ok having kept nothing for that window');
   assert.ok(/too large to keep in the cache/.test(r.outcome.message) && /the call totals 2026-01-01\.\.2026-11-06 \(140000 bytes\)/.test(r.outcome.message) && r.outcome.skipped.length === 1, r.outcome.message);
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4', 'and the stamp is not remembered');
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4|2026-11-09', 'and the stamp is not remembered');
   ctx.getCdrAgentMetrics_ = () => ({ agents: {}, meta: {} });
   stamp = 'S7';
   assert.strictEqual(ctx.warmCdrMetricsCache().outcome.status, 'ok', 'an earlier run\u2019s oversize note does not leak into the next run (the note is reset per run)');
@@ -50722,7 +50749,7 @@ test('FQ6: My Stats takes its own totals out of the COHORT\'s read — the windo
     getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
     getCdrAgentMetrics_: (f, t, names) => { asked.push(names.join(',')); return { agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 }, Ben: { totalRung: 99, totalAnswered: 90, totalMissed: 9, pctAnswered: 90.9, tttSeconds: 9999 } }, meta: {} }; },
     getCdrDailyBreakdown_: () => ({ perRepDaily: {} }), metricsWorkdayIsos_: () => [], getCsrTransferPerRepDaily_: () => ({ agents: {} }),
-    cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
+    cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
     getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false });
   ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const out = m1J(ctx.getMyMetricsRange('2026-11-03', '2026-11-07'));
@@ -50775,7 +50802,7 @@ test('FQ8: the range view names the rep\'s own partial days — out of the break
       getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
       getCdrAgentMetrics_: () => ({ agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 } }, meta: {} }),
       getCdrDailyBreakdown_: () => bd, metricsWorkdayIsos_: () => ['2026-11-10'], getCsrTransferPerRepDaily_: () => ({ agents: {} }),
-      cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
+      cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
       getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => !!down });
     ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { out: m1J(ctx.getMyMetricsRange('2026-11-09', '2026-11-13')), puts };
@@ -56403,6 +56430,130 @@ test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up it
   const ok = T({ status: 'ok', at: 1e12, sent: 2, failed: 0, overdue: 2, previousCutOff: 1e12 - 86400000, alert: 'sent' }, 1e12);
   assert.ok(/The run before it \(.*\) was cut off\. The handbook admins were emailed\.$/.test(ok), ok);
   assert.ok(/Emailing the handbook admins failed \(quota\)\.$/.test(T({ status: 'failed', at: 1e12, error: 'x', alert: 'failed: quota' }, 1e12)));
+});
+
+console.log('\n26post S2 — Stats load speed (one read per rep Sheet, kept finished days, the read-ahead warms the Stats windows, the browser keeps the last view)');
+
+const s2Ctx_ = (extra) => {
+  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {}, log() {} },
+    CN: { DATE_LOCAL: 1, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => (v == null ? '' : String(v)) }, extra || {}));
+  ['const METRICS_INTAKE_TIMED_MIN_SEC = \\d+;', 'const METRICS_INTAKE_TIMED_MAX_SEC = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+  vm.runInContext(extractRawFunction('Code.js', 'cnIntakeNoteCounts_'), ctx);
+  return loadCnWin_(ctx);
+};
+
+test('S2: a note day is kept only once it is finished everywhere — two UTC days back; the window is its days, inclusive (driven)', () => {
+  const c = s2Ctx_();
+  const now = Date.parse('2026-12-09T03:00:00Z');
+  assert.deepStrictEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '', 'x', null].map((d) => c.cnWinCountCacheable_(d, now)),
+    [true, false, false, true, false, false, false], 'today and yesterday may still take notes somewhere on the roster; nothing malformed is ever a key');
+  assert.deepStrictEqual(hJ(c.cnWinDays_('2026-11-29', '2026-12-02')), ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);
+  assert.deepStrictEqual(hJ(c.cnWinDays_('2026-12-02', '2026-12-01')), []);
+});
+
+test('S2: one tally serves both counts — every note in the window, intake calls by the one rule (an amendment out), timed only inside the bounds; rows out of date order still count; a corrupt blob never breaks it (driven)', () => {
+  const c = s2Ctx_();
+  const dates = ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-09', '2026-11-11', '2026-11-09'];
+  // SubformData was read only for rows 1..5 (subStart 1) — the rows the window spans; row 4 (11-11) is outside it, row 5 is out of date order and inside.
+  const subs = [JSON.stringify({ intakeType: 'pmd', intakeAmend: true, completionSeconds: 500 }), '{"intakeType": broken', JSON.stringify({ intakeType: 'pap', completionSeconds: 12 }),
+    JSON.stringify({ intakeType: 'ppd', completionSeconds: 600 }), JSON.stringify({ intakeType: 'ppd', completionSeconds: 900 })];
+  const per = hJ(c.cnWindowTally_(dates, subs, 1, '2026-11-09', '2026-11-10'));
+  assert.deepStrictEqual(per, { '2026-11-09': { n: 3, i: 2, t: 1, s: 900 }, '2026-11-10': { n: 1, i: 0, t: 0, s: 0 } },
+    'the 11-09 rows: an amendment (not counted), a 12 s form (counted, not timed), and the late 900 s row; the corrupt 11-10 blob is a note, not an intake call');
+  const tot = hJ(c.cnWindowTotals_(per));
+  assert.deepStrictEqual(tot, { notes: { count: 4, unavailable: false, unenrolled: false }, intake: { count: 2, timed: 1, seconds: 900, unavailable: false, unenrolled: false } });
+  assert.deepStrictEqual(hJ(c.cnWindowTally_([], null, 0, '2026-11-09', '2026-11-09')), { '2026-11-09': { n: 0, i: 0, t: 0, s: 0 } }, 'an empty Sheet: real zeros');
+});
+
+test('S2: cnRepWindowCounts_ opens the rep Sheet ONCE, reads DateLocal once and SubformData only over the window\'s rows; finished days are kept and a second ask reads nothing; today is never kept; a failed read is kept by nobody and reports both counts unavailable (driven)', () => {
+  const store = {};
+  const reads = [];
+  let opens = 0, boom = false;
+  const dates = ['2026-11-01', '2026-11-08', '2026-11-09', '2026-11-09', '2026-12-09', '2026-11-02'];
+  const subs = dates.map((d, i) => (i === 2 ? JSON.stringify({ intakeType: 'ppd', completionSeconds: 300 }) : ''));
+  const sheet = { getLastRow: () => dates.length + 1,
+    getRange: (row, col, n) => { reads.push(col + '@' + row + 'x' + n); const src = col === 2 ? dates : subs; return { getValues: () => src.slice(row - 2, row - 2 + n).map((v) => [v]) }; } };
+  const c = s2Ctx_({
+    getCallNotesSheet_: () => { opens++; if (boom) throw new Error('quota'); return sheet; },
+    CacheService: { getScriptCache: () => ({ getAll: (ks) => { const o = {}; ks.forEach((k) => { if (store[k]) o[k] = store[k]; }); return o; },
+      putAll: (m) => Object.assign(store, m), remove: (k) => { delete store[k]; } }) } });
+  vm.runInContext('Date.now = function () { return ' + Date.parse('2026-12-09T15:00:00Z') + '; };', c);
+  const emp = { id: 'E1', callNotesSheetId: 'S' };
+  let r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
+  assert.deepStrictEqual([r.notes.count, r.intake.count, r.intake.timed, r.intake.seconds], [3, 1, 1, 300]);
+  assert.deepStrictEqual([opens, reads], [1, ['2@2x6', '16@3x3']], 'one open; DateLocal whole (out-of-order rows, g152), SubformData only across rows 3..5');
+  assert.deepStrictEqual(Object.keys(store).sort(), ['cnwin:v1:S:2026-11-08', 'cnwin:v1:S:2026-11-09'], 'both finished days kept');
+  reads.length = 0; opens = 0;
+  r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
+  assert.deepStrictEqual([opens, reads.length, r.notes.count, r.intake.seconds], [0, 0, 3, 300], 'THE SPEED-UP: a window of kept days reads no Sheet');
+  vm.runInContext(extractRawFunction('Code.js', 'cnWinCountBust_'), c);
+  c.cnWinCountBust_('S', '2026-11-09');
+  r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
+  assert.strictEqual(opens, 1, 'a manager delete clears its day — the next ask reads again');
+  opens = 0;
+  c.cnRepWindowCounts_(emp, '2026-12-08', '2026-12-09');
+  c.cnRepWindowCounts_(emp, '2026-12-08', '2026-12-09');
+  assert.strictEqual(opens, 2, 'a window that holds today is read every time');
+  assert.ok(!('cnwin:v1:S:2026-12-09' in store) && !('cnwin:v1:S:2026-12-08' in store), 'yesterday and today are never kept');
+  boom = true;
+  r = hJ(c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02'));
+  assert.deepStrictEqual([r.notes.unavailable, r.intake.unavailable, r.notes.count], [true, true, 0], 'a failed read is unavailable, never a confident zero (F5)');
+  assert.ok(!('cnwin:v1:S:2026-11-01' in store), 'and it is kept by nobody (g129)');
+  boom = false;
+  assert.deepStrictEqual(hJ(c.cnRepWindowCounts_({ id: 'E2' }, '2026-11-01', '2026-11-02')).intake, { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: true }, 'no Sheet is its own state (INV-35)');
+  c._TEST_OVERRIDE_EMAIL = 'x@y'; opens = 0;
+  c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02'); c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02');
+  assert.strictEqual(opens, 2, 'the editor suite writes straight to a TEST rep\'s Sheet, so nothing is kept under it (g22)');
+});
+
+test('S2: every Stats endpoint takes both counts from the one read; a manager delete clears its day (source)', () => {
+  ['getMyMetrics', 'getMyMetricsRange', 'getTeamMetrics'].forEach((fn) => {
+    const src = stripJsComments_(extractRawFunction('Code.js', fn));
+    assert.ok(/cnRepWindowCounts_\(/.test(src) && !/cnCountNotesResult_\(|cnCountIntakeNotesResult_\(/.test(src), fn + ' reads the rep Sheet once');
+  });
+  const del = stripJsComments_(extractRawFunction('Code.js', 'managerDeleteCallNote'));
+  assert.ok(/cnWinCountBust_\(emp\.callNotesSheetId, dateLocal\)/.test(del), 'a manager can delete a past day\'s note');
+  assert.ok(/var CN_WIN_COUNT_TTL = 21600;/.test(serverSource()), 'kept six hours — a hand edit to a past day shows within that');
+});
+
+test('S2: the read-ahead warms the Stats page\'s own windows — for each today: Today and the previous workday (each with its 30-day trend), 7D and 30D, every family once (driven)', () => {
+  const c = vm.createContext({ String, Date, Object });
+  ['isoFromUtc_', 'statsWarmWindows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const w = hJ(c.statsWarmWindows_(['2026-12-09'], () => '2026-12-08'));
+  const keys = w.map((x) => x.fam + ' ' + x.from + '..' + x.to);
+  ['daily 2026-11-10..2026-12-09', 'dqe 2026-12-09..2026-12-09', 'csrtq 2026-12-09..2026-12-09', 'ob 2026-12-09..2026-12-09',
+    'daily 2026-11-09..2026-12-08', 'dqe 2026-12-08..2026-12-08', 'csrtq 2026-12-08..2026-12-08', 'ob 2026-12-08..2026-12-08',
+    'daily 2026-12-03..2026-12-09', 'dqe 2026-12-03..2026-12-09', 'csrtq 2026-12-03..2026-12-09', 'ob 2026-12-03..2026-12-09',
+    'dqe 2026-11-10..2026-12-09', 'csrtq 2026-11-10..2026-12-09', 'ob 2026-11-10..2026-12-09']
+    .forEach((k) => assert.ok(keys.includes(k), 'warms ' + k));
+  assert.strictEqual(new Set(keys).size, keys.length, 'no window twice (30D\'s breakdown is Today\'s trend)');
+  assert.strictEqual(hJ(c.statsWarmWindows_(['2026-12-09', '2026-12-09'], () => '')).length, hJ(c.statsWarmWindows_(['2026-12-09'], () => '')).length, 'two equal todays are one');
+  assert.deepStrictEqual(hJ(c.statsWarmWindows_(['', 'bad'], () => '')), []);
+  const ms = (s) => /var CDR_WARM_BUDGET_MS = (\d+);/.exec(s);
+  assert.ok(ms(serverSource()) && Number(ms(serverSource())[1]) <= 300000, 'the run stops inside the six-minute execution limit, with room to finish');
+});
+
+test('S2: the browser keeps the last Stats view for its own account and role, 24 hours, per window — a reload paints at once, a view-as switch or another account does not see it (driven + source)', () => {
+  const c = vm.createContext({ Number });
+  vm.runInContext('var M_LAST_TTL_MS = 24 * 3600 * 1000;', c);
+  vm.runInContext(extractFunction('metrics/script_metrics.html', 'mLastPick_'), c);
+  const now = 1000 * 3600 * 1000;
+  const rec = { who: 'E1:m', team: { key: 'a|b', at: now - 3600 * 1000, data: { reps: [1] } } };
+  assert.deepStrictEqual(hJ(c.mLastPick_(rec, 'E1:m', 'team', 'a|b', now)), { reps: [1] });
+  assert.strictEqual(c.mLastPick_(rec, 'E1:r', 'team', 'a|b', now), null, 'a manager previewing a rep view is never shown the manager payload');
+  assert.strictEqual(c.mLastPick_(rec, 'E2:m', 'team', 'a|b', now), null, 'another account on the same browser');
+  assert.strictEqual(c.mLastPick_(rec, 'E1:m', 'team', 'a|c', now), null, 'another window');
+  assert.strictEqual(c.mLastPick_(rec, 'E1:m', 'my', 'a|b', now), null);
+  assert.strictEqual(c.mLastPick_(rec, 'E1:m', 'team', 'a|b', now + 24 * 3600 * 1000), null, 'past 24 hours');
+  assert.strictEqual(c.mLastPick_(null, 'E1:m', 'team', 'a|b', now), null);
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
+  const team = extractFunction('metrics/script_metrics.html', 'mLoadTeamMetrics_');
+  assert.ok(/mLastRead_\('team', /.test(team) && /mLastWrite_\('team', /.test(team), 'Team paints the kept view, and keeps the new one');
+  assert.ok(/mLastRead_\('my', /.test(extractFunction('metrics/script_metrics.html', 'mLoadMyStats_')), 'Me too');
+  assert.ok(/var M_LAST_KEY = 'umsStatsLast';/.test(src), 'a ums… key (g112)');
+  const ip = team.indexOf('mLoadIntakeVolume_('), gs = team.indexOf('google.script.run');
+  assert.ok(ip > -1 && gs > -1 && ip < gs, 'the intake volume is asked BEFORE the main read returns, not after it paints');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

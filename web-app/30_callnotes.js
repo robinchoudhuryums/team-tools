@@ -367,6 +367,7 @@ function managerDeleteCallNote(repEmpId, noteId) {
     if (!located) return { success: false, error: 'Note not found.' };
     const dateLocal = cnDateLocalString_(located.row[CN.DATE_LOCAL]);
     sheet.deleteRow(located.rowIndex);
+    cnWinCountBust_(emp.callNotesSheetId, dateLocal);   // 26post S2: a kept past-day count no longer holds
     writeAuditLog_(emp, 'CallNoteDelete', dateLocal, '', false, 0,
       'noteId=' + noteId + '; deletedBy=manager', callerEmp.email);
     return { success: true };
@@ -5142,23 +5143,131 @@ function cnNoteCoverage_(noteCount, answeredCalls) {
  *  because a rep with no Sheet configured legitimately has no coverage to
  *  measure (INV-35), rather than a failed read. */
 function cnCountNotesResult_(emp, from, to) {
-  if (!emp || !emp.callNotesSheetId) return { count: 0, unavailable: false, unenrolled: true };
+  return cnRepWindowCounts_(emp, from, to).notes;   // 26post S2: one read serves both counts
+}
+// ── 26post S2 (operator 2026-12-09) — a rep's note and intake counts, in ONE read ──
+// The Stats Team view opened every rep's Sheet twice and read three whole
+// columns of history (DateLocal twice, SubformData once) on every load. One
+// open now serves both counts: the DateLocal column is read once to find the
+// window's rows — never cut short on a guess, since a hand-entered or
+// reconciled row can sit out of date order (g152) — and SubformData only
+// across the rows the window holds. A FINISHED day's counts are kept
+// (CN_WIN_COUNT_TTL) so a window of past days reads no Sheet at all; a
+// manager's delete clears its day (the rep's own delete window is minutes,
+// so it only ever touches today, which is never kept). A failed read is never
+// kept (g129) and reports both counts unavailable, as before (F5).
+var CN_WIN_COUNT_PREFIX = 'cnwin:v1:';
+/** PURE (Node-pinned) — is this note day finished EVERYWHERE, so its counts
+ *  can be kept? DateLocal is the rep's own date; the furthest-ahead roster
+ *  timezone is under a day ahead of UTC, so a day two UTC days back is done. */
+function cnWinCountCacheable_(iso, nowMs) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) && String(iso) <= isoFromUtc_(new Date(nowMs - 2 * 86400000));
+}
+/** PURE (Node-pinned) — the window's days, inclusive. */
+function cnWinDays_(from, to) {
+  const out = [];
+  let t = Date.parse(from + 'T12:00:00Z');
+  const end = Date.parse(to + 'T12:00:00Z');
+  for (let k = 0; isFinite(t) && t <= end && k < 400; k++, t += 86400000) out.push(isoFromUtc_(new Date(t)));
+  return out;
+}
+/** PURE (Node-pinned) — per-day counts over one read: `dates` the DateLocal
+ *  values (any shape cnDateLocalString_ reads), `subs` the SubformData values
+ *  for rows subStart.. (null when no row is in the window). {day: {n, i, t, s}}
+ *  for every day of the window — notes, intake notes, timed intake forms and
+ *  their seconds (the cnIntakeNoteCounts_ / METRICS_INTAKE_TIMED_* rules). */
+function cnWindowTally_(dates, subs, subStart, from, to) {
+  const per = {};
+  cnWinDays_(from, to).forEach(function (d) { per[d] = { n: 0, i: 0, t: 0, s: 0 }; });
+  for (let r = 0; r < dates.length; r++) {
+    const d = cnDateLocalString_(dates[r]);
+    if (!per[d]) continue;
+    per[d].n++;
+    const raw = subs ? String(subs[r - subStart] == null ? '' : subs[r - subStart]) : '';
+    if (raw.indexOf('"intakeType"') < 0) continue;
+    try {
+      const sd = JSON.parse(raw);
+      if (cnIntakeNoteCounts_(sd)) {
+        per[d].i++;
+        const cs = Number(sd.completionSeconds);
+        if (cs >= METRICS_INTAKE_TIMED_MIN_SEC && cs <= METRICS_INTAKE_TIMED_MAX_SEC) { per[d].t++; per[d].s += Math.round(cs); }
+      }
+    } catch (e) { /* corrupt blob never breaks a count (callNoteRowToObject_ posture) */ }
+  }
+  return per;
+}
+/** PURE (Node-pinned) — the per-day counts summed into the two shapes the
+ *  callers read: notes {count} and intake {count, timed, seconds}. */
+function cnWindowTotals_(per) {
+  const out = { notes: { count: 0, unavailable: false, unenrolled: false }, intake: { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: false } };
+  Object.keys(per || {}).forEach(function (d) {
+    const c = per[d];
+    out.notes.count += c.n; out.intake.count += c.i; out.intake.timed += c.t; out.intake.seconds += c.s;
+  });
+  return out;
+}
+/** A manager's delete of a note on `dateLocal` clears that day's kept counts. */
+function cnWinCountBust_(sheetId, dateLocal) {
+  try { if (sheetId && dateLocal) CacheService.getScriptCache().remove(CN_WIN_COUNT_PREFIX + sheetId + ':' + dateLocal); } catch (e) {}
+}
+/** 26post S2 — both counts for one rep over [from, to], from one read (or none,
+ *  when every day of the window is finished and kept). {notes, intake}, each in
+ *  the shape cnCountNotesResult_ / cnCountIntakeNotesResult_ always returned. */
+function cnRepWindowCounts_(emp, from, to) {
+  if (!emp || !emp.callNotesSheetId) {
+    return { notes: { count: 0, unavailable: false, unenrolled: true }, intake: { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: true } };
+  }
+  const sheetId = String(emp.callNotesSheetId);
+  const days = cnWinDays_(from, to);
+  const now = Date.now();
+  // The editor suite writes notes straight to a TEST rep's Sheet (g22): no keeping there.
+  const useCache = !(typeof _TEST_OVERRIDE_EMAIL !== 'undefined' && _TEST_OVERRIDE_EMAIL) &&
+    !(typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID);
+  const keepable = useCache ? days.filter(function (d) { return cnWinCountCacheable_(d, now); }) : [];
+  let cache = null;
+  if (keepable.length && keepable.length === days.length) {
+    try {
+      cache = CacheService.getScriptCache();
+      const got = cache.getAll(keepable.map(function (d) { return CN_WIN_COUNT_PREFIX + sheetId + ':' + d; })) || {};
+      const per = {};
+      let all = true;
+      keepable.forEach(function (d) {
+        const v = got[CN_WIN_COUNT_PREFIX + sheetId + ':' + d];
+        if (!v) { all = false; return; }
+        const a = JSON.parse(v);
+        per[d] = { n: a[0] || 0, i: a[1] || 0, t: a[2] || 0, s: a[3] || 0 };
+      });
+      if (all) return cnWindowTotals_(per);
+    } catch (e) { /* a cache miss is a read */ }
+  }
   try {
     const sheet = getCallNotesSheet_(emp);
     const lastRow = sheet.getLastRow();
-    if (lastRow < 2) return { count: 0, unavailable: false, unenrolled: false };
-    // S2: counting only needs the DateLocal column — read 1 column instead
-    // of the full 16-column row range (~16x fewer cells off the wire). Still
-    // normalize each value (CN.DATE_LOCAL coercion gotcha).
-    const dateCol = sheet.getRange(2, CN.DATE_LOCAL + 1, lastRow - 1, 1).getValues();
-    let n = 0;
-    for (let i = 0; i < dateCol.length; i++) {
-      const d = cnDateLocalString_(dateCol[i][0]);
-      if (d >= from && d <= to) n++;
+    let per;
+    if (lastRow < 2) {
+      per = cnWindowTally_([], null, 0, from, to);
+    } else {
+      // DateLocal once (CN.DATE_LOCAL coercion: cnDateLocalString_ reads every shape).
+      const dates = sheet.getRange(2, CN.DATE_LOCAL + 1, lastRow - 1, 1).getValues().map(function (r) { return r[0]; });
+      let lo = -1, hi = -1;
+      for (let r = 0; r < dates.length; r++) {
+        const d = cnDateLocalString_(dates[r]);
+        if (d >= from && d <= to) { if (lo < 0) lo = r; hi = r; }
+      }
+      let subs = null;
+      if (lo >= 0) subs = sheet.getRange(2 + lo, CN.SUBFORM_DATA + 1, hi - lo + 1, 1).getValues().map(function (r) { return r[0]; });
+      per = cnWindowTally_(dates, subs, lo < 0 ? 0 : lo, from, to);
     }
-    return { count: n, unavailable: false, unenrolled: false };
+    if (keepable.length) {
+      try {
+        const put = {};
+        keepable.forEach(function (d) { const c = per[d]; put[CN_WIN_COUNT_PREFIX + sheetId + ':' + d] = JSON.stringify([c.n, c.i, c.t, c.s]); });
+        (cache || CacheService.getScriptCache()).putAll(put, CN_WIN_COUNT_TTL);
+      } catch (e) { /* keeping is best-effort; the counts are already read */ }
+    }
+    return cnWindowTotals_(per);
   } catch (e) {
-    console.warn('cnCountNotesResult_ failed for ' + ((emp && emp.id) || '?') + ': ' + e.message);
-    return { count: 0, unavailable: true, unenrolled: false };
+    console.warn('cnRepWindowCounts_ failed for ' + ((emp && emp.id) || '?') + ': ' + e.message);
+    return { notes: { count: 0, unavailable: true, unenrolled: false }, intake: { count: 0, unavailable: true, unenrolled: false } };
   }
 }

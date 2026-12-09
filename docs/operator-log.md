@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post S2 (Stats load speed)
+
+Adds NO operator state (the kept counts are cache entries; the browser copy is the `umsStatsLast` key).
+
+- Stats → Team and Me open faster: each rep's notes Sheet is read once per load
+  instead of twice, finished days' note and intake counts are kept for six
+  hours, and the hourly call-data read-ahead now warms the Team presets and the
+  Me ranges. A reload paints the last view at once while it refreshes.
+- A note edited by hand in a rep's Sheet for an earlier day can take up to six
+  hours to show in the counts; a manager's delete shows at once.
+  Deploy Team Tools (the read-ahead's next run warms the new windows).
+
 ## 2026-12-09 — 26post Batches D + E
 
 Adds NO operator state.

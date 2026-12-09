@@ -538,6 +538,40 @@ var M_STATE = { myDate: null, teamFrom: null, teamTo: null,
 // literal; named + pinned + in MIRROR_INDEX now.
 var M_QUEUE_UNGROUPED = 'Ungrouped';
 
+// ── 26post S2 (operator 2026-12-09) — the last good Stats answer, kept in the
+// browser for a day, so a reload paints at once and refreshes behind the pill
+// (the slow-tabs decision; the in-memory copy died with every reload). ONE key,
+// for the account and role that read it (g112: per person, never per site —
+// a view-as role is a different record), holding one Team and one Me answer —
+// call counts, names and note counts, nothing a patient is named in.
+var M_LAST_KEY = 'umsStatsLast';
+var M_LAST_TTL_MS = 24 * 3600 * 1000;
+function mLastWho_() {
+  return (typeof empState !== 'undefined' && empState && empState.id) ? String(empState.id) + ':' + (empState.isManager ? 'm' : 'r') : '';
+}
+/** PURE (Node-pinned) — the kept answer for this account, kind and exact key,
+ *  or null: another account's, another range's, or one older than a day is
+ *  never painted. */
+function mLastPick_(rec, who, kind, key, now) {
+  if (!rec || !who || rec.who !== who) return null;
+  var e = rec[kind];
+  if (!e || e.key !== key || !(now - Number(e.at) < M_LAST_TTL_MS)) return null;
+  return e.data || null;
+}
+function mLastRead_(kind, key) {
+  try { return mLastPick_(JSON.parse(localStorage.getItem(M_LAST_KEY) || 'null'), mLastWho_(), kind, key, Date.now()); }
+  catch (e) { return null; }
+}
+function mLastWrite_(kind, key, data) {
+  var who = mLastWho_();
+  if (!who) return;
+  try {
+    var rec = JSON.parse(localStorage.getItem(M_LAST_KEY) || 'null');
+    if (!rec || rec.who !== who) rec = { who: who };
+    rec[kind] = { key: key, at: Date.now(), data: data };
+    localStorage.setItem(M_LAST_KEY, JSON.stringify(rec));
+  } catch (e) { try { localStorage.removeItem(M_LAST_KEY); } catch (e2) {} }   // a full store keeps nothing rather than half
+}
 function mTodayIso_() {
   // Derive "today" in the employee's roster timezone (empTz/isoDateTz from
   // script_core.html) — NOT the browser's local time — so offshore reps
@@ -727,6 +761,7 @@ function mLoadMyStats_(opts) {
   // WRONG data, just yesterday's-minute data). The refetch below always runs;
   // the caller can force past the paint (the Refresh button).
   M_STATE.myCache = M_STATE.myCache || {};
+  if (!M_STATE.myCache[key]) { var keptMy = mLastRead_('my', key); if (keptMy) M_STATE.myCache[key] = { data: keptMy, entry: { at: 0 } }; }   // 26post S2
   var cached = M_STATE.myCache[key];
   var painted = false;
   // FQ5 (cycle 26): Refresh (`force`) took the loader branch, so a refresh
@@ -745,7 +780,7 @@ function mLoadMyStats_(opts) {
   var ok = function (data) {
     // Cache first (key-exact, so a stale response still warms its own key),
     // then drop the RENDER if a newer load superseded this one (M-6).
-    if (data && !data.error) M_STATE.myCache[key] = { data: data, entry: { at: Date.now() } };
+    if (data && !data.error) { M_STATE.myCache[key] = { data: data, entry: { at: Date.now() } }; mLastWrite_('my', key, data); }
     if (currentView !== requestedView || seq !== M_STATE.mySeq) { done(); return; }
     // F56 (cycle 25): a server {error} during a background refresh is a FAILED
     // refresh — the transport-failure path below already keeps the painted
@@ -1759,8 +1794,12 @@ function mLoadTeamMetrics_(opts) {
   // the loader on almost every re-enter), then refresh quietly behind the
   // pill. The key is the exact range, so cache never paints the wrong dates.
   M_STATE.teamCache = M_STATE.teamCache || {};
+  // 26post S2: the last good answer from an earlier visit, kept in this browser.
+  if (!M_STATE.teamCache[key]) { var kept = mLastRead_('team', key); if (kept) M_STATE.teamCache[key] = { data: kept, entry: { at: 0 } }; }
   var cached = M_STATE.teamCache[key];
   var painted = false;
+  // 26post S2: managers' intake volume is asked for NOW, beside the main read.
+  if (typeof empState !== 'undefined' && empState && empState.isManager) mLoadIntakeVolume_();
   if (cached) {   // FQ5: Refresh keeps what is on screen until the read answers (see mLoadMyStats_)
     mRenderTeamMetrics_(cached.data);
     if (typeof viewRefreshingPill_ === 'function') viewRefreshingPill_(true);
@@ -1772,7 +1811,7 @@ function mLoadTeamMetrics_(opts) {
   var done = function () { if (typeof viewRefreshingPill_ === 'function') viewRefreshingPill_(false); };
   google.script.run
     .withSuccessHandler(function (data) {
-      if (data && !data.error) M_STATE.teamCache[key] = { data: data, entry: { at: Date.now() } };
+      if (data && !data.error) { M_STATE.teamCache[key] = { data: data, entry: { at: Date.now() } }; mLastWrite_('team', key, data); }
       if (currentView !== requestedView || seq !== M_STATE.teamSeq) { done(); return; }
       if (painted && (!data || data.error)) {   // F56 (cycle 25): keep the painted last-good view
         done();
@@ -2157,48 +2196,62 @@ function mRenderTeamMetrics_(data) {
   if (!data.repView) html += '<div id="m-intake-vol"></div>';
 
   el.innerHTML = html;
-  if (!data.repView) mLoadIntakeVolume_();
+  if (!data.repView) mPaintIntakeVolume_();   // 26post S2: fetched alongside the main read
 }
 
 /** Intake volume · trailing months — real monthly counts (the honest answer
  *  to "average occurrences per month"), from the submission tabs. Best-effort:
  *  a failure renders the error card in ITS slot only (A12); an unreadable
  *  form-type is NAMED, never a silent 0 column (INV-187). */
+// 26post S2: the intake volume is FETCHED when the Team view starts loading —
+// alongside getTeamMetrics, not after it renders — and PAINTED into its slot
+// whenever both have arrived. One answer per load serves every repaint (the
+// last-good paint and the fresh one used to ask twice).
 function mLoadIntakeVolume_() {
   var requestedView = currentView;
+  var seq = M_STATE.teamSeq;
+  M_STATE.intakeVol = { pending: true, seq: seq };
   google.script.run
     .withSuccessHandler(function (res) {
-      if (currentView !== requestedView) return;
-      var host = document.getElementById('m-intake-vol');
-      if (!host) return;
-      if (!res || res.error) { host.innerHTML = errorStateHtml_((res && res.error) || 'Intake volume unavailable.'); return; }
-      var months = res.months || [];
-      if (!months.some(function (m) { return m.total > 0; })) { host.innerHTML = ''; return; }   // nothing sent yet — no empty block
-      var note = (res.failedTypes && res.failedTypes.length)
-        ? '<div class="m-vol-note" role="alert">' + esc(res.failedTypes.join(', ')) + ' tab(s) could not be read — those columns may be incomplete.</div>'
-        : '';
-      if (res.truncatedTypes && res.truncatedTypes.length) {
-        note += '<div class="m-vol-note" role="alert">' + esc(res.truncatedTypes.join(', ')) + ' tab(s) hold more rows than one read covers — the earliest months may be undercounted.</div>';
-      }
-      host.innerHTML = '<h2 class="card-label" style="margin-top:var(--space-lg)">Intake volume <span style="color:var(--muted-2);font-weight:400">· by month sent</span></h2>' +
-        note +
-        mtRenderTable_({
-          columns: [
-            { key: 'month', label: 'Month', cell: function (r) { return esc(r.month); } },
-            { key: 'ppd', label: 'PPD', numeric: true, cell: function (r) { return esc(r.ppd); } },
-            { key: 'pmd', label: 'PMD', numeric: true, cell: function (r) { return esc(r.pmd); } },
-            { key: 'pap', label: 'PAP', numeric: true, cell: function (r) { return esc(r.pap); } },
-            { key: 'total', label: 'Total', numeric: true, cell: function (r) { return '<b>' + esc(r.total) + '</b>'; } },
-          ],
-          rows: months,
-        });
+      if (currentView !== requestedView || seq !== M_STATE.teamSeq) return;
+      M_STATE.intakeVol = { res: res, seq: seq };
+      mPaintIntakeVolume_();
     })
     .withFailureHandler(function (err) {
-      if (currentView !== requestedView) return;
-      var host = document.getElementById('m-intake-vol');
-      if (host) host.innerHTML = errorStateHtml_((err && err.message) || 'Intake volume unavailable.');
+      if (currentView !== requestedView || seq !== M_STATE.teamSeq) return;
+      M_STATE.intakeVol = { res: { error: (err && err.message) || 'Intake volume unavailable.' }, seq: seq };
+      mPaintIntakeVolume_();
     })
     .getIntakeVolumeStats();
+}
+/** Paint the fetched intake volume into its slot (a no-op until both the slot
+ *  and the answer exist). */
+function mPaintIntakeVolume_() {
+  var host = document.getElementById('m-intake-vol');
+  var iv = M_STATE.intakeVol;
+  if (!host || !iv || iv.pending) return;
+  var res = iv.res;
+  if (!res || res.error) { host.innerHTML = errorStateHtml_((res && res.error) || 'Intake volume unavailable.'); return; }
+  var months = res.months || [];
+  if (!months.some(function (m) { return m.total > 0; })) { host.innerHTML = ''; return; }   // nothing sent yet — no empty block
+  var note = (res.failedTypes && res.failedTypes.length)
+    ? '<div class="m-vol-note" role="alert">' + esc(res.failedTypes.join(', ')) + ' tab(s) could not be read — those columns may be incomplete.</div>'
+    : '';
+  if (res.truncatedTypes && res.truncatedTypes.length) {
+    note += '<div class="m-vol-note" role="alert">' + esc(res.truncatedTypes.join(', ')) + ' tab(s) hold more rows than one read covers — the earliest months may be undercounted.</div>';
+  }
+  host.innerHTML = '<h2 class="card-label" style="margin-top:var(--space-lg)">Intake volume <span style="color:var(--muted-2);font-weight:400">· by month sent</span></h2>' +
+    note +
+    mtRenderTable_({
+      columns: [
+        { key: 'month', label: 'Month', cell: function (r) { return esc(r.month); } },
+        { key: 'ppd', label: 'PPD', numeric: true, cell: function (r) { return esc(r.ppd); } },
+        { key: 'pmd', label: 'PMD', numeric: true, cell: function (r) { return esc(r.pmd); } },
+        { key: 'pap', label: 'PAP', numeric: true, cell: function (r) { return esc(r.pap); } },
+        { key: 'total', label: 'Total', numeric: true, cell: function (r) { return '<b>' + esc(r.total) + '</b>'; } },
+      ],
+      rows: months,
+    });
 }
 
 /** #3 — Match-diagnostics disclosure (aria-expanded kept in step, INV-174). */

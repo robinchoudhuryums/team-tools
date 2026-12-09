@@ -896,6 +896,13 @@ longer sent to reps.
    the Spanish Inbox is a Dashboard tab, and Dept Requests is a Call Notes tab
    — the partials, tab keys and behaviour below are unchanged.
 
+   **Since 26post S2 (operator 2026-12-09)** a Stats load reads each rep's
+   notes Sheet once (`cnRepWindowCounts_` — both counts, finished days kept
+   six hours), the hourly read-ahead warms the Team presets and the Me ranges
+   (`statsWarmWindows_`), managers' intake volume is asked beside the main read,
+   and the last answer is kept in the browser (`umsStatsLast`, per account and
+   role, 24 hours) — see [p26-s2](design-decisions.md#p26-s2).
+
    - **Metrics** — CDR integration module that reads DQE Historical
      Data from the CDR Report spreadsheet (the same sheet backing the
      `call-data-reporting` repo's Department Dashboard). Two tabs:

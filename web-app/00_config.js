@@ -2176,6 +2176,14 @@ var CDR_STAMP_CACHE_KEY = 'cdr_stamp_v1';
 var CDR_STAMP_TTL = 120;
 var CDR_STAMP_TAIL_ROWS = 300;
 var CDR_WINDOW_CACHE_TTL = 21600;
+// 26post S2: a finished day's per-rep note and intake counts are kept this
+// long (CacheService's ceiling) — a Sheet edited by hand for a past day shows
+// within six hours; a manager's delete clears its day at once.
+var CN_WIN_COUNT_TTL = 21600;
+// 26post S2: the hourly read-ahead stops starting new Stats windows past this
+// many milliseconds of its run (an execution ends at six minutes); the rest
+// wait for the next hour and the run says how many.
+var CDR_WARM_BUDGET_MS = 240000;
 // F25 (cycle 26): CacheService caps a value at 100 KB and an oversize put
 // THROWS. Every CDR window reader skips a payload over this headroom on
 // purpose and notes it (cdrCacheOversizeNote_), so the hourly read-ahead can
