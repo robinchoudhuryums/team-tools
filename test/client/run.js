@@ -56298,6 +56298,7 @@ test('FO-26-98 (operator 2026-12-09): an article image no stored text names — 
     [K('d'), 's', 'image/png', 'paste', 0, 'AAA', 'not a date'],   // unused, undated: kept
     [K('e'), 's', 'image/png', 'paste', 0, 'AAA', old],      // named only by an old revision
     [K('f'), 's', 'image/png', 'paste', 0, 'AAA', old],      // named only by an employee document
+    [K('9'), 's', 'image/png', 'paste', 0, 'AAA', old],      // unused, old — but not in the list a press removes
     ['junk', '', '', '', 0, '', old]]);                      // not an image key: never touched
   const kb = { getSheets: () => [img,
     sheet('KB', [['Id', 'Body'], ['a1', 'See ![x](kbimg:' + K('a') + ')']]),
@@ -56319,8 +56320,8 @@ test('FO-26-98 (operator 2026-12-09): an article image no stored text names — 
   // The rule.
   const NOW = Date.parse('2026-12-09T12:00:00Z');
   const res = hJ(ctx.kbImageOrphans_(hJ(ctx.kbImageRows_(img)), refs.keys, NOW, 30));
-  assert.deepStrictEqual([res.stored, res.used, res.recent, res.undated, res.orphanRows], [6, 3, 1, 1, 2], JSON.stringify(res));
-  assert.deepStrictEqual(res.orphans.map((o) => [o.key, o.rows]), [[K('b'), [3, 4]]], 'only the old unused image, both its rows');
+  assert.deepStrictEqual([res.stored, res.used, res.recent, res.undated, res.orphanRows], [7, 3, 1, 1, 3], JSON.stringify(res));
+  assert.deepStrictEqual(res.orphans.map((o) => [o.key, o.rows]), [[K('b'), [3, 4]], [K('9'), [9]]], 'only the old unused images, every row of each');
   // HR unreadable: an error, never "nothing named" (g128); HR not set up: nothing to name.
   hrMode = 'throw';
   assert.ok(/employee documents spreadsheet could not be searched/.test(ctx.kbImageReferences_().error));
@@ -56328,15 +56329,15 @@ test('FO-26-98 (operator 2026-12-09): an article image no stored text names — 
   assert.deepStrictEqual([ctx.kbImageReferences_().error, ctx.kbImageReferences_().hr], ['', 'unset']);
   hrMode = 'throw';
   let r = hJ(ctx.kbRemoveUnusedImages([K('b')], '7'));
-  assert.ok(r.error && /nothing was removed/.test(r.error) && img.rows.length === 9, 'a search that failed removes nothing: ' + JSON.stringify(r));
+  assert.ok(r.error && /nothing was removed/.test(r.error) && img.rows.length === 10, 'a search that failed removes nothing: ' + JSON.stringify(r));
   hrMode = 'ok';
   // The Reference changed since the report: refused.
   r = hJ(ctx.kbRemoveUnusedImages([K('b')], '6'));
-  assert.ok(/changed since this list was made/.test(r.error) && img.rows.length === 9, 'a stale list removes nothing');
+  assert.ok(/changed since this list was made/.test(r.error) && img.rows.length === 10, 'a stale list removes nothing');
   // Asked for a used key and a recent one beside the unused one: only the unused one goes.
   r = hJ(ctx.kbRemoveUnusedImages([K('b'), K('a'), K('c'), 'junk'], '7'));
   assert.deepStrictEqual([r.success, r.removed, r.rows, r.kept], [true, 1, 2, 2], JSON.stringify(r));
-  assert.deepStrictEqual(img.rows.map((x) => x[0]), ['Key', K('a'), K('c'), K('d'), K('e'), K('f'), 'junk'], 'THE REMOVAL: b\'s two rows, nothing else');
+  assert.deepStrictEqual(img.rows.map((x) => x[0]), ['Key', K('a'), K('c'), K('d'), K('e'), K('f'), K('9'), 'junk'], 'THE REMOVAL: b\'s two rows, nothing else — an unused image the press did not list stays');
   assert.ok(/^KbImagesRemoveUnused images=1; rows=2; asked=3$/.test(audits[0]), 'audited with counts: ' + audits[0]);
   // A changed header refuses by name.
   img.rows[0] = ['Key', 'Sha', 'Type', 'Kind', 'Part', 'Data', 'When'];
