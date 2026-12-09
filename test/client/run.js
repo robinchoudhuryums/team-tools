@@ -56849,8 +56849,8 @@ test('26post DR: the client — the selection names only open requests in the li
   // DR_BULK_REPLY_WHY rides the extract of the function after it.
   const data = { mine: [{ requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], incoming: [{ requestId: 'c', status: 'open' }], allOpen: [{ requestId: 'd', status: 'open' }] };
   assert.deepStrictEqual(Object.keys(c.drSelPruned_({ a: true, b: true, c: true, gone: true }, data)).sort(), ['a', 'c'], 'a resolved or vanished request leaves the selection');
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.drSelIdsFrom_([{ requestId: 'c', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], { a: true, b: true, c: true, d: true }))),
-    ['c', 'a'], 'only what the list shows, in its order, once — "d" is selected but behind another view, so it is never resolved unseen');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.drSelIdsFrom_([{ requestId: 'c', status: 'open' }, { requestId: 'e', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], { a: true, b: true, c: true, d: true }))),
+    ['c', 'a'], 'only what the list shows AND is selected ("e" is on show, unticked), in its order, once — "d" is selected but behind another view, so it is never resolved unseen');
   assert.strictEqual(c.drBulkResultText_({ resolved: ['a', 'b'], already: ['c'], failed: [{}] }), 'Marked 2 resolved · 1 already resolved · 1 could not be resolved — still selected');
   assert.strictEqual(c.drBulkResultText_({}), 'Nothing to resolve');
   assert.strictEqual(c.drBulkReplyText_({ sent: 2, off: false, notSent: { untracked: 1 } }), '2 replies sent on the email threads · 1 not replied to (sent before thread tracking)');
