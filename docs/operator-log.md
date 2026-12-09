@@ -11,6 +11,19 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post L (two to a row, the All tab, animated folds)
+
+Adds NO operator state.
+
+- Manage → Manage Time: the open Needs-you queue sits beside Live Status; a new
+  All tab shows time off, adjustments and missed clock-outs side by side. In
+  Periodic, Export sits beside the Timesheet Doctor and Recent Punches beside
+  Recent Activity.
+- Admin → Config: in People & access, Email & departments and Data & retention
+  the folded cards are two to a row; an open card takes the whole row.
+- Folds in Manage Time and Admin open and close with a short slide (none when
+  the computer asks for reduced motion). Deploy Team Tools.
+
 ## 2026-12-09 — 26post S2 (Stats load speed)
 
 Adds NO operator state (the kept counts are cache entries; the browser copy is the `umsStatsLast` key).

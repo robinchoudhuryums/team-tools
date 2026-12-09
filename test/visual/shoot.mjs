@@ -276,6 +276,11 @@ const SCENARIOS = [
   ['manage-periodic-light-wide',   { tool: 'manage', tab: 'manage' }, WIDE,   'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   ['manage-periodic-light-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   ['manage-periodic-error-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '?failrpc=getPayPeriodClose', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
+  // 26post L (operator 2026-12-09): Needs-you's All tab — the three queues three wide on a wide window, folded on a narrower
+  // one; the Periodic cards two to a row; the Needs/Live Status pair at the 960px view where it folds to one column.
+  ['manage-needs-all-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '', "mgrNeedsTab_('all', true)"],
+  ['manage-needs-all-dark-half',  { tool: 'manage', tab: 'manage' }, HALF, 'dark',  '', "mgrNeedsTab_('all', true)"],
+  ['manage-light-half',           { tool: 'manage', tab: 'manage' }, HALF, 'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   // FR2 (cycle 26): the notice a partly failed bulk approve shows — each request's own reason, one button; the phone is where a long reason wraps.
   ['manage-bulkfail-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '',
     "mgrBulkFailDialog_('Approved', 2, [{ who: 'Nina Patel', date: '2026-11-12', error: 'This request was already Approved by another manager.' }, { who: 'Sam Ortiz', date: '2026-11-13', error: 'Cannot edit dates more than 30 days back.' }])"],
@@ -730,6 +735,9 @@ const SCENARIOS = [
   // editors live, incl. the 2026-08-25 Reference data-table upload — had no
   // coverage at all. One post-hook closes it (the sched-modal precedent).
   ['admin-config-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('config')"],
+  // 26post L: the folded Config cards two to a row in People, Email and Data — an open card spans its row; one column at 960px.
+  ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
+  ['admin-config-light-half',       { tool: 'manage', tab: 'callNotesAdmin' }, HALF, 'light', '', "cnAdminTab_('config')"],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
   ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
 

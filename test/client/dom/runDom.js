@@ -18072,6 +18072,109 @@ test('26post R16 DOM: Manage Time — the three queues are counted tabs over one
   h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week';");
 });
 
+test('26post L DOM: Needs-you\'s All tab shows the three queues side by side and counts them (unknown "…" until the adjustments land); a queue tab shows one, beside Live Status; never the opening tab; the Periodic cards in pairs', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; MGR_STATE.collapsed.trends = true; TEAMCAL.view = 'week'; TEAMCAL.month = null;");
+  h.run.respond('getManagerDashboard', () => ({ liveStatus: [{ id: 'E1', name: 'Nina Patel', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:04', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] }],
+    pending: [{ rowIndex: 3, empId: 'E1', empName: 'Nina Patel', date: '2026-12-15', type: 'Full Day', notes: '', status: 'Pending' }],
+    missedPunches: [{ id: 'E2', empName: 'Leo Kim', date: '2026-12-06' }], recentPunches: [], recentAudits: [],
+    punchTrend: [], toSummary: { approved: 0, pending: 1, denied: 0 },
+    ptoEnabled: true, mgrTzAbbr: 'CST', adjustWindowDays: 30, missedLookbackDays: 7, mgrDeleteWindowDays: 7 }));
+  h.window.enterTool('manage', 'manage');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const panel = (k) => doc.getElementById('mgr-np-' + k);
+  const allTab = doc.getElementById('mgr-nt-all');
+  assert.ok(allTab && allTab === doc.querySelector('.mgr-needs-tabs').firstElementChild, 'All is the first tab');
+  assert.strictEqual(doc.getElementById('mgr-nc-all').textContent, '…', 'the total is not known while the adjustments count is not');
+  assert.strictEqual(allTab.getAttribute('aria-selected'), 'false', 'All is never the opening tab — the R16 rule still opens a queue');
+  const live = doc.getElementById('mgr-needs-live');
+  assert.ok(live && live.querySelector('.mgr-needs') && live.querySelector('.emp-grid'), 'the open queue and Live Status share one row');
+  h.run.flushSuccess({ requests: [{ id: 'R1', empName: 'Sam Ortiz', date: '2026-12-08', punchType: 'ClockOut', time: '17:02', reason: 'x', action: 'add' }] }, 'managerGetPendingAdjustments');
+  assert.strictEqual(doc.getElementById('mgr-nc-all').textContent, '3', 'then the three summed: 1 + 1 + 1');
+  assert.ok(doc.getElementById('mgr-nc-all').classList.contains('warn'));
+  h.read('mgrNeedsTab_')(allTab.getAttribute('data-needs-tab'), true);   // what the tab's onclick runs
+  assert.ok(['timeoff', 'adjust', 'missed'].every((k) => !panel(k).hidden), 'All shows every queue');
+  assert.ok(doc.getElementById('mgr-needs-panels').classList.contains('is-all') && live.classList.contains('is-all'), 'three wide, and Live Status takes the row below');
+  assert.strictEqual(allTab.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(allTab.getAttribute('aria-controls'), 'mgr-np-timeoff mgr-np-adjust mgr-np-missed');
+  h.read('mgrNeedsCount_')('adjust', '!');
+  assert.strictEqual(doc.getElementById('mgr-nc-all').textContent, '!', 'a failed count makes the total "!" — never a sum it does not have (INV-187)');
+  assert.ok(['timeoff', 'adjust', 'missed'].every((k) => !panel(k).hidden), 'and the manager\'s All stays open while a count lands');
+  h.read('mgrNeedsTab_')('missed', true);
+  assert.ok(!panel('missed').hidden && panel('timeoff').hidden && panel('adjust').hidden && !live.classList.contains('is-all'), 'one queue again, beside Live Status');
+  // Periodic: Export beside the Timesheet Doctor slot; the two recent lists together.
+  const pairs = Array.from(doc.querySelectorAll('#mgr-periodic > .mgr-pair'));
+  assert.strictEqual(pairs.length, 2);
+  assert.ok(pairs[0].querySelector('#mgr-export') && pairs[0].querySelector('#mgr-sheet-doctor'), 'Export | Timesheet Doctor');
+  assert.ok(/Recent Punches/.test(pairs[1].textContent) && /Recent Activity/.test(pairs[1].textContent), 'Recent Punches | Recent Activity');
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false;");
+});
+
+test('26post L DOM: one animated fold — an open shows at once and animates; a close keeps the body until its animation ends; a second press mid-close reopens; reduced motion or no Web Animations is immediate; Manage\'s groups and Admin\'s Config cards ride it, a forced open does not animate', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  const doc = h.window.document;
+  const anims = [];
+  const fakeAnimate = function (frames, opts) { const a = { frames, opts, onfinish: null, cancelled: false, cancel() { this.cancelled = true; } }; anims.push({ el: this, a }); return a; };
+  const el = doc.createElement('div');
+  el.hidden = true;
+  Object.defineProperty(el, 'scrollHeight', { value: 120 });
+  Object.defineProperty(el, 'offsetHeight', { value: 120 });
+  el.animate = fakeAnimate;
+  doc.body.appendChild(el);
+  const fold = h.read('foldAnimate_');
+  fold(el, true);
+  assert.ok(!el.hidden && anims.length === 1 && anims[0].a.frames[1].height === '120px' && el.style.overflow === 'hidden', 'shown at once, grown from 0 to its height');
+  anims[0].a.onfinish();
+  assert.strictEqual(el.style.overflow, '', 'the clip is lifted when it ends');
+  fold(el, false);
+  assert.ok(!el.hidden && anims.length === 2, 'a close keeps the body while it animates');
+  anims[1].a.onfinish();
+  assert.ok(el.hidden, 'and hides it when the animation ends — `hidden` is still the state');
+  fold(el, true); fold(el, false); fold(el, true);
+  assert.ok(anims[3].a.cancelled && !el.hidden, 'a press mid-close cancels the close and opens');
+  // Reduced motion, or no Web Animations: immediate.
+  const mm = h.window.matchMedia;
+  h.window.matchMedia = (q) => ({ matches: /reduce/.test(q), addListener() {}, removeListener() {} });
+  const n = anims.length;
+  fold(el, false);
+  assert.ok(el.hidden && anims.length === n, 'reduced motion: hidden at once, nothing animated');
+  h.window.matchMedia = mm;
+  const plain = doc.createElement('div'); doc.body.appendChild(plain);
+  fold(plain, false); assert.ok(plain.hidden); fold(plain, true); assert.ok(!plain.hidden, 'no Web Animations (jsdom): immediate');
+  // Admin → Config: a press animates through the button's state; a forced open (a link into a card) does not.
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({ departmentEmails: { Billing: 'b@x.test' }, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [],
+    autoTagRules: [], spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  const card = doc.querySelector('.cn-cfg-card[data-cfg="depts"]');
+  const body = card.querySelector('.cn-cfg-body');
+  body.animate = fakeAnimate;
+  Object.defineProperty(body, 'scrollHeight', { value: 300 });
+  Object.defineProperty(body, 'offsetHeight', { value: 300 });
+  const before = anims.length;
+  card.querySelector('.cn-cfg-head').click();
+  assert.ok(!body.hidden && anims.length === before + 1 && card.classList.contains('is-open'), 'a press opens it, animated');
+  card.querySelector('.cn-cfg-head').click();
+  assert.ok(!body.hidden && card.querySelector('.cn-cfg-head').getAttribute('aria-expanded') === 'false', 'a press closes it: the button says closed while the body animates out');
+  card.querySelector('.cn-cfg-head').click();
+  assert.ok(!body.hidden && card.querySelector('.cn-cfg-head').getAttribute('aria-expanded') === 'true', 'THE RULE: a press mid-close reads the button, so it reopens (reading `hidden` would have closed it again)');
+  const n2 = anims.length;
+  h.read('cnCfgToggle_')('depts', false);
+  assert.ok(body.hidden && anims.length === n2, 'a forced close (Close all, a link) is immediate');
+  const grid = card.parentNode;
+  assert.ok(grid.classList.contains('cn-cfg-cards') && grid.classList.contains('is-pairs'), 'Email & departments lays its folded cards in pairs');
+  assert.ok(!doc.querySelector('.cn-cfg-card[data-cfg="flags"]').parentNode.classList.contains('is-pairs'), 'Features & QA does not');
+});
+
 test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their name, marks a flagged day on the calendar, adds the activity flags when the day\'s activity lands, and today\'s flags reach the Live Status line', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));

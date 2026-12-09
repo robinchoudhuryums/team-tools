@@ -1657,6 +1657,43 @@ function animateListSwap_(container, selector) {
   } catch (_) { /* decoration only */ }
 }
 
+/** 26post L (operator 2026-12-09) — ONE animated fold for the app's
+ *  disclosures: open or close `el` (a fold body shown and hidden by its
+ *  `hidden` attribute, as before) with a short height-and-fade. The ONE
+ *  exception to the transform/opacity motion rule: a fold's height IS what
+ *  changes, it moves one element, and it is over in FOLD_ANIM_MS. Decoration
+ *  only — `hidden` stays the state: an open shows at once and animates from
+ *  0; a close sets `hidden` when its animation ends (a second press first
+ *  cancels it) — so a caller reads its fold's state from its own record or
+ *  its button's aria-expanded, never from `hidden` mid-close. No Web Animations (jsdom, an old browser), reduced motion, or
+ *  a node not on the page: the change is immediate. */
+var FOLD_ANIM_MS = 180;
+function foldAnimate_(el, open) {
+  if (!el) return;
+  if (el._foldAnim) { try { el._foldAnim.cancel(); } catch (e) {} el._foldAnim = null; el.style.overflow = ''; }
+  var can = typeof el.animate === 'function' && el.isConnected !== false;
+  try { if (can && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) can = false; } catch (e) {}
+  if (open) {
+    el.hidden = false;
+    var h = can ? el.scrollHeight : 0;
+    if (!h) return;
+    try {
+      el.style.overflow = 'hidden';
+      var a = el.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: FOLD_ANIM_MS, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      el._foldAnim = a;
+      a.onfinish = function () { el.style.overflow = ''; if (el._foldAnim === a) el._foldAnim = null; };
+    } catch (e) { el.style.overflow = ''; }
+    return;
+  }
+  var h2 = (can && !el.hidden) ? el.offsetHeight : 0;
+  if (!h2) { el.hidden = true; return; }
+  try {
+    el.style.overflow = 'hidden';
+    var b = el.animate([{ height: h2 + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: FOLD_ANIM_MS, easing: 'ease-in' });
+    el._foldAnim = b;
+    b.onfinish = function () { el.hidden = true; el.style.overflow = ''; if (el._foldAnim === b) el._foldAnim = null; };
+  } catch (e) { el.hidden = true; el.style.overflow = ''; }
+}
 /* ── Display-capped card list (operator 2026-08-17) ──────────────────────
    A long-lived deployment's request-tracking card lists (Spanish Inbox +
    Dept Requests — the shared .sp-tasks vocabulary) grow without bound, so a

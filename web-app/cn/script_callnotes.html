@@ -584,6 +584,10 @@
   .cn-cfg-group-h { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0 0 8px; letter-spacing: 0; }
   .cn-cfg-card { background: var(--paper-card); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; }
   .cn-cfg-card[hidden] { display: none; }
+  /* 26post L — folded cards two to a row (auto-fit: one where the page is narrow, never three — measured at 1440px; no breakpoint, g50); an open card spans the row */
+  .cn-cfg-cards.is-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(380px, calc(50% - 6px))), 1fr)); gap: 8px 12px; align-items: start; }   /* two at most — a column is never narrower than half the row */
+  .cn-cfg-cards.is-pairs > .cn-cfg-card { margin: 0; min-width: 0; }
+  .cn-cfg-cards.is-pairs > .cn-cfg-card.is-open { grid-column: 1 / -1; }
   .cn-cfg-head { appearance: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%;
     padding: 12px 16px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
   .cn-cfg-head:hover { background: var(--paper-2); }
@@ -13963,8 +13967,8 @@ function cnSysFoldOpen_(sec, force) {
   var key = sec.getAttribute('data-sys');
   var body = sec.querySelector('.cn-sys-fold-body');
   var btn = sec.querySelector('.cn-sys-fold-head');
-  var open = force != null ? !!force : !!(body && body.hidden);
-  if (body) body.hidden = !open;
+  var open = force != null ? !!force : (btn ? btn.getAttribute('aria-expanded') !== 'true' : !!(body && body.hidden));   // 26post L
+  if (body) { if (force == null && typeof foldAnimate_ === 'function') foldAnimate_(body, open); else body.hidden = !open; }
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   sec.classList.toggle('is-open', open);
   CN_STATE.sysOpen = CN_STATE.sysOpen || {};
@@ -15229,13 +15233,17 @@ function cnPropBudgetHtml_(cfg, key) {
 // worse than a long page (the Manage Time Periodic rule). A card no group
 // names lands under "Other" — never dropped.
 var CN_CFG_GROUPS = [
-  { key: 'people',    label: 'People & access',     cards: ['team', 'enroll', 'spanish', 'qamembers'] },
-  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'] },
+  { key: 'people',    label: 'People & access',     cards: ['team', 'enroll', 'spanish', 'qamembers'], pairs: true },
+  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'], pairs: true },
   { key: 'schedules', label: 'Schedules',           cards: ['breaks'] },
   { key: 'reference', label: 'Reference & AI',      cards: ['datatables', 'ai', 'taxrates', 'autotags'] },
   { key: 'features',  label: 'Features & QA',       cards: ['flags', 'qacrit'] },
-  { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'] },
+  { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'], pairs: true },
 ];
+// 26post L (operator 2026-12-09): in the three groups marked `pairs`, folded
+// cards sit two to a row where the page has room; an OPEN card takes the whole
+// row, so its editor keeps the width it was written for (the order is kept —
+// no card jumps into the gap an open one leaves).
 // Open on arrival: the one card the operator adds people from.
 var CN_CFG_OPEN_DEFAULT = { team: true };
 // The cards whose edits are settings a Save stores — they carry the Unsaved chip.
@@ -15321,8 +15329,9 @@ function cnCfgToggle_(key, force) {
   if (!card) return;
   var bodyEl = card.querySelector('.cn-cfg-body');
   var btn = card.querySelector('.cn-cfg-head');
-  var open = force != null ? !!force : !!(bodyEl && bodyEl.hidden);
-  if (bodyEl) bodyEl.hidden = !open;
+  // 26post L: the button's state decides (a closing body is still shown); a press animates, a forced open or close does not
+  var open = force != null ? !!force : (btn ? btn.getAttribute('aria-expanded') !== 'true' : !!(bodyEl && bodyEl.hidden));
+  if (bodyEl) { if (force == null && typeof foldAnimate_ === 'function') foldAnimate_(bodyEl, open); else bodyEl.hidden = !open; }
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   card.classList.toggle('is-open', open);
   CN_STATE.cfgOpen = CN_STATE.cfgOpen || {};
@@ -15421,7 +15430,7 @@ function cnCfgArrange_(body, cfg) {
   var groups = CN_CFG_GROUPS.map(function (g) {
     var list = g.cards.filter(function (k) { return cards[k]; });
     list.forEach(function (k) { placed[k] = 1; });
-    return { key: g.key, label: g.label, cards: list };
+    return { key: g.key, label: g.label, cards: list, pairs: !!g.pairs };
   });
   var other = Object.keys(cards).filter(function (k) { return !placed[k]; });
   if (other.length) groups.push({ key: 'other', label: 'Other', cards: other });
@@ -15445,8 +15454,11 @@ function cnCfgArrange_(body, cfg) {
     sec.id = 'cn-cfg-g-' + g.key;
     sec.setAttribute('aria-labelledby', 'cn-cfg-gh-' + g.key);
     sec.innerHTML = '<h2 class="cn-cfg-group-h" id="cn-cfg-gh-' + g.key + '">' + esc(g.label) + '</h2>';
+    var list = document.createElement('div');
+    list.className = 'cn-cfg-cards' + (g.pairs ? ' is-pairs' : '');
+    sec.appendChild(list);
     g.cards.forEach(function (k) {
-      sec.appendChild(cards[k]);
+      list.appendChild(cards[k]);
       cnCfgFold_(cards[k], k, cnCfgSummary_(k, cfg));
     });
     wrap.appendChild(sec);

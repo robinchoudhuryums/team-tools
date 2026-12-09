@@ -20932,7 +20932,8 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   // 26post R16: the three queues are counted tabs over one area; Trends folds above Periodic.
   const order = ['Manage Time</h1>', 'Needs you today', 'class="mgr-needs"', 'mgr-needs-tabs', 'Pending Time Off', 'id="mgr-adjust-queue"', 'Missed Clock-Outs', 'Live Status', 'id="mgr-team-cal"',
     'mgrTrendsGroupHtml_(data)',
-    'mgrToggleGroup_(\'periodic\'', 'id="mgr-periodic"', 'Export ADP Upload', 'id="mgr-pto-recon"', 'id="mgr-sheet-doctor"', 'Recent Punches', 'Recent Activity'];
+    // 26post L: the PTO card (empty when clean) above the Export | Doctor pair, then the Recent pair.
+    'mgrToggleGroup_(\'periodic\'', 'id="mgr-periodic"', 'id="mgr-pto-recon"', 'Export ADP Upload', 'id="mgr-sheet-doctor"', 'Recent Punches', 'Recent Activity'];
   let last = -1;
   order.forEach((needle) => { const i = tpl.indexOf(needle); assert.ok(i > last, 'ORDER: ' + needle + ' comes after the previous item'); last = i; });
   assert.ok(/<span>Manage<\/span><span class="crumb-sep">›<\/span><span class="crumb-current">Manage Time<\/span>/.test(tpl), 'two-level crumb, registry label');
@@ -22141,7 +22142,9 @@ test('OPS-2: the multi-select adjust approve is ONE lock + ONE read, per-id outc
 test('OPS-3: the Needs-you pair, the wrapping queue rows, and the live-status corner actions are viewport-safe', () => {
   const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
   // 26post R16: the two-column pair became counted tabs over one area — a panel hides with [hidden] (g73).
-  assert.ok(/\.mgr-needs-panel\[hidden\] \{ display: none; \}/.test(mgr) && !/\.mgr-needs-pair \{/.test(mgr), 'the queues are tab panels, not a two-column row');
+  // 26post L (operator 2026-12-09): the All tab lays the three side by side — chosen, never the default (mgrNeedsDefault_ never returns it).
+  assert.ok(/\.mgr-needs-panel\[hidden\] \{ display: none; \}/.test(mgr) && !/\.mgr-needs-pair \{/.test(mgr), 'the queues are tab panels, not the old fixed two-column row');
+  assert.ok(/\.mgr-needs-panels\.is-all \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 300px\), 1fr\)\);/.test(mgr), 'the All tab: three wide where there is room, by auto-fit (no breakpoint, g50)');
   assert.ok(/\.mgr-adj-row \{ display: flex; flex-wrap: wrap;/.test(mgr) && /\.mgr-adj-bar \{ display: flex; flex-wrap: wrap;/.test(mgr),
     'the queue rows + bulk bar WRAP — nowrap buttons pushed the page 64px sideways at 390 (measured)');
   assert.ok(/\.mgr-adj-row \.pending-btn, \.mgr-adj-bar \.pending-btn \{ flex: 0 0 auto;/.test(mgr), 'compact content-sized buttons in the half-width card');
@@ -56554,6 +56557,55 @@ test('S2: the browser keeps the last Stats view for its own account and role, 24
   assert.ok(/var M_LAST_KEY = 'umsStatsLast';/.test(src), 'a ums… key (g112)');
   const ip = team.indexOf('mLoadIntakeVolume_('), gs = team.indexOf('google.script.run');
   assert.ok(ip > -1 && gs > -1 && ip < gs, 'the intake volume is asked BEFORE the main read returns, not after it paints');
+});
+
+console.log('\n26post L — Manage Time and Admin → Config two to a row, the Needs-you All tab, one animated fold');
+
+test('L: the All tab\'s count — the three summed; null while any is unknown; "!" when any read failed; All is never the opening tab (driven)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  const c = vm.createContext({ Number, isFinite });
+  vm.runInContext("var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];", c);
+  ['mgrNeedsAllCount_', 'mgrNeedsDefault_'].forEach((f) => vm.runInContext(extractFunction('tc/script_manager.html', f), c));
+  assert.deepStrictEqual([c.mgrNeedsAllCount_({ timeoff: 1, adjust: 2, missed: 0 }), c.mgrNeedsAllCount_({ timeoff: 1, adjust: null, missed: 0 }),
+    c.mgrNeedsAllCount_({ timeoff: 1, adjust: '!', missed: 2 }), c.mgrNeedsAllCount_({ timeoff: 0, adjust: 0, missed: 0 }), c.mgrNeedsAllCount_(null)],
+    [3, null, '!', 0, null], 'a total only when every count is known (INV-187)');
+  [{}, { timeoff: 0, adjust: 0, missed: 0 }, { timeoff: 2, adjust: 1, missed: 1 }, { adjust: null }].forEach((x) =>
+    assert.notStrictEqual(c.mgrNeedsDefault_(x), 'all', 'the R16 rule opens a queue — All is the manager\'s choice'));
+  assert.ok(/mgrNeedsTabHtml_\('all', 'All', mgrNeedsAllCount_\(/.test(src), 'the All tab is written with its count');
+});
+
+test('L: the pairs — Needs-you beside Live Status, Export beside the Timesheet Doctor, the two recent lists together; auto-fit by the room the view has (no breakpoint, g50); an empty slot takes no column; Config pairs in People, Email and Data only, at most two, an open card spanning its row (source)', () => {
+  const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  const tpl = stripJsComments_(extractFnFrom(stripJsComments_(mgr), 'renderManagerView'));
+  const pairAt = tpl.indexOf('class="mgr-pair mgr-needs-live"');
+  assert.ok(pairAt > -1 && tpl.indexOf('class="mgr-needs"') > pairAt && tpl.indexOf('<span>Live Status</span>') > tpl.indexOf('Missed Clock-Outs'), 'the queues then Live Status inside one pair');
+  const per = tpl.slice(tpl.indexOf('id="mgr-periodic"'));
+  assert.ok(/<div class="mgr-pair">\s*<div class="card">\s*<h2 class="card-label">Export ADP Upload<\/h2>[\s\S]*?<div id="mgr-sheet-doctor"><\/div>\s*<\/div>/.test(per), 'Export | Timesheet Doctor');
+  assert.ok(/<div class="mgr-pair">\s*<div class="card">\s*<h2 class="card-label with-count">\s*<span>Recent Punches/.test(per), 'Recent Punches | Recent Activity');
+  assert.ok(/\.mgr-pair \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 420px\), 1fr\)\);/.test(mgr) && /\.mgr-pair > :empty \{ display: none; \}/.test(mgr), 'auto-fit, and a clean (empty) Doctor slot leaves Export the row');
+  assert.ok(!/@media[^{]*\{[^}]*\.mgr-pair/.test(mgr) && !/data-compact[^{]*\.mgr-pair/.test(mgr), 'no breakpoint or compact override — the grid folds by its own room (g50)');
+  const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  const groups = /var CN_CFG_GROUPS = \[([\s\S]*?)\];/.exec(cn)[1];
+  const paired = groups.split('\n').filter((l) => /pairs: true/.test(l)).map((l) => /key: '(\w+)'/.exec(l)[1]);
+  assert.deepStrictEqual(paired, ['people', 'email', 'data'], 'the three groups the operator named');
+  assert.ok(/\.cn-cfg-cards\.is-pairs \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, max\(380px, calc\(50% - 6px\)\)\), 1fr\)\);/.test(cn), 'two at most — measured three at 1440px without the half floor');
+  assert.ok(/\.cn-cfg-cards\.is-pairs > \.cn-cfg-card\.is-open \{ grid-column: 1 \/ -1; \}/.test(cn), 'an open card keeps the width its editor was written for');
+  assert.ok(!/grid-auto-flow: dense/.test(cn.slice(cn.indexOf('.cn-cfg-cards.is-pairs'))), 'no card jumps into the gap an open one leaves');
+});
+
+test('L: one animated fold — `hidden` stays the state, reduced motion and no Web Animations are immediate, the toggles read their button (not `hidden`, which a close leaves set late), a forced open does not animate (source)', () => {
+  const core = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8'));
+  const f = extractFnFrom(core, 'foldAnimate_');
+  assert.ok(/prefers-reduced-motion: reduce/.test(f) && /typeof el\.animate === 'function'/.test(f), 'decoration only — off under reduced motion and where there is no Web Animations');
+  assert.ok(/b\.onfinish = function \(\) \{ el\.hidden = true;/.test(f) && /if \(open\) \{\s*el\.hidden = false;/.test(f), 'shown at once on open, hidden when a close ends');
+  assert.ok(/var FOLD_ANIM_MS = 180;/.test(core));
+  const mgr = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8'));
+  assert.ok(/var open = btn \? btn\.getAttribute\('aria-expanded'\) !== 'true'/.test(extractFnFrom(mgr, 'mgrToggleGroup_')) && /foldAnimate_\(el, open\)/.test(extractFnFrom(mgr, 'mgrToggleGroup_')));
+  const cn = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8'));
+  ['cnCfgToggle_', 'cnSysFoldOpen_'].forEach((fn) => {
+    const b = extractFnFrom(cn, fn);
+    assert.ok(/btn\.getAttribute\('aria-expanded'\) !== 'true'/.test(b) && /force == null && typeof foldAnimate_ === 'function'/.test(b), fn + ': a press animates, a forced open or close does not');
+  });
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

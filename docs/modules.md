@@ -662,6 +662,13 @@ on the first with something. Live Status is a list by default (Cards on a press)
 Team Punches opens on the selected day's week with Show month; the punch and
 time-off charts fold under Trends beside Periodic.
 
+**26post L (operator 2026-12-09):** the open Needs-you queue sits beside Live
+Status, and an All tab (the manager's choice, never the opening tab) lays the
+three queues side by side with their total; Periodic pairs Export with the
+Timesheet Doctor and Recent Punches with Recent Activity; Admin → Config lays
+the folded cards of People, Email and Data two to a row. The folds animate
+through `foldAnimate_` — see [p26-l](design-decisions.md#p26-l).
+
 **26post R17 (operator 2026-12-08):** Team Punches flags a Philippines-team
 rep's unusual punches for managers — in or out 15+ min off the schedule, a lunch
 5+ min over, no lunch on an 8.5 h day, a day an hour off its shift less lunch,

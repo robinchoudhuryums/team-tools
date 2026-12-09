@@ -169,6 +169,20 @@
   /* the selected tab is filled; its count takes the card's own colours there (a warn pill read 1.2:1 on it in dark) */
   .mgr-needs-tabs .toolbar-tab[aria-selected="true"] .mgr-nc { background: var(--paper-card); color: var(--ink); }
   .mgr-needs-panel[hidden] { display: none; }
+  /* 26post L (operator 2026-12-09): cards two to a row where the page has room.
+     auto-fit folds a pair to one column by the space it has — the pop-out and
+     a phone included, no breakpoint (g50) — and an EMPTY slot (the Timesheet
+     Doctor and PTO cards render nothing when clean) takes no column, so its
+     partner keeps the row. align-items: start — a short card never stretches. */
+  .mgr-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+  .mgr-pair > * { min-width: 0; }
+  .mgr-pair > :empty { display: none; }
+  .mgr-pair > .card, .mgr-pair > div > .card:last-child, .mgr-pair .mgr-needs-panel > .card { margin-bottom: 0; }
+  .mgr-needs-live { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+  .mgr-needs-live.is-all { grid-template-columns: minmax(0, 1fr); }
+  /* the All tab: the three queues side by side, two or one where the page is narrower */
+  .mgr-needs-panels.is-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+  .mgr-needs-panels.is-all > .mgr-needs-panel { min-width: 0; }
   /* Live Status as a list (26post R16): one line a rep — name, state and
      chips, leave, actions; the sparkline is the cards view's. Outranks the
      pop-out's two-column grid (g50). */
@@ -255,8 +269,10 @@ var MGR_STATE = { collapsed: { periodic: true, trends: true }, needsTab: '', liv
 function mgrToggleGroup_(key, btn) {
   var el = document.getElementById('mgr-' + key);
   if (!el) return;
-  var open = el.hasAttribute('hidden');
-  if (open) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+  // 26post L: the button's own state decides (a close is still animating with `hidden` unset)
+  var open = btn ? btn.getAttribute('aria-expanded') !== 'true' : el.hasAttribute('hidden');
+  if (typeof foldAnimate_ === 'function') foldAnimate_(el, open);
+  else if (open) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
   MGR_STATE.collapsed[key] = !open;
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   var chev = btn.querySelector('.chev');
@@ -1274,12 +1290,15 @@ function renderManagerView(area, data) {
 
     <h2 class="mgr-group-h" id="mgr-group-needs"><span>Needs you today</span></h2>
 
+    <div class="mgr-pair mgr-needs-live" id="mgr-needs-live">
     <div class="mgr-needs">
     <div class="toolbar-tabs mgr-needs-tabs" role="tablist" aria-label="Needs you today">
+      ${mgrNeedsTabHtml_('all', 'All', mgrNeedsAllCount_({ timeoff: data.pending.length, adjust: null, missed: data.missedPunches.length }), 'warn')}
       ${mgrNeedsTabHtml_('timeoff', 'Time off', data.pending.length, 'warn')}
       ${mgrNeedsTabHtml_('adjust', 'Adjustments', null, 'warn')}
       ${mgrNeedsTabHtml_('missed', 'Missed clock-outs', data.missedPunches.length, 'danger')}
     </div>
+    <div class="mgr-needs-panels" id="mgr-needs-panels">
     <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-timeoff" aria-labelledby="mgr-nt-timeoff">
     <div class="card" data-tone="${data.pending.length > 0 ? 'warn' : ''}">
       <h2 class="card-label with-count">
@@ -1313,6 +1332,7 @@ function renderManagerView(area, data) {
     </div>
     </div>
     </div>
+    </div>
 
     <div class="card">
       <h2 class="card-label with-count">
@@ -1324,6 +1344,7 @@ function renderManagerView(area, data) {
       </h2>
       ${mgrIdleSummaryHtml_(data.liveStatus, data.idleCheckFailed === true, data.idleAlertMin)}
       ${liveHtml}
+    </div>
     </div>
 
     <div id="mgr-team-cal"></div>
@@ -1345,14 +1366,16 @@ function renderManagerView(area, data) {
     </h2>
     <div id="mgr-periodic" class="mgr-group"${periodicOpen ? '' : ' hidden'}>
       <div id="mgr-pay-close"></div>
+      <div id="mgr-pto-recon"></div>
+      <div class="mgr-pair">
       <div class="card">
         <h2 class="card-label">Export ADP Upload</h2>
         <button class="export-btn-large" id="mgr-export">${icon('download', 16)}Generate ADP Export</button>
       </div>
-
-      <div id="mgr-pto-recon"></div>
       <div id="mgr-sheet-doctor"></div>
+      </div>
 
+      <div class="mgr-pair">
       <div class="card">
         <h2 class="card-label with-count">
           <span>Recent Punches · within ${data.mgrDeleteWindowDays}d to delete</span>
@@ -1365,6 +1388,7 @@ function renderManagerView(area, data) {
         <h2 class="card-label">Recent Activity</h2>
         ${auditHtml}
         ${auditFootnote}
+      </div>
       </div>
     </div>`;
 
@@ -1820,9 +1844,14 @@ function tcalSelect_(dateIso) { TEAMCAL.selDate = dateIso; tcalRender_(); }
 // adjustments count arrives with its own read: "…" until then, "!" when the
 // read failed — never a 0 it does not know (INV-187).
 var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];
+// 26post L (operator 2026-12-09): an "All" tab shows the three queues side by
+// side (three wide where the page has room) — chosen, never the default, so
+// the R16 rule still opens on the queue that has something and Live Status
+// sits beside it; with All open, Live Status takes the full row below.
 function mgrNeedsTabHtml_(key, label, n, tone) {
+  var controls = key === 'all' ? MGR_NEEDS_KEYS.map(function (k) { return 'mgr-np-' + k; }).join(' ') : 'mgr-np-' + key;
   return '<button type="button" role="tab" class="toolbar-tab" id="mgr-nt-' + key + '" data-needs-tab="' + key +
-    '" aria-controls="mgr-np-' + key + '" aria-selected="false" onclick="mgrNeedsTab_(this.getAttribute(\'data-needs-tab\'), true)">' +
+    '" aria-controls="' + controls + '" aria-selected="false" onclick="mgrNeedsTab_(this.getAttribute(\'data-needs-tab\'), true)">' +
     esc(label) + ' <span class="count-pill mgr-nc' + (Number(n) > 0 ? ' ' + tone : '') + '" id="mgr-nc-' + key + '" data-tone-on="' + tone + '">' + (n == null ? '…' : esc(String(n))) + '</span></button>';
 }
 /** PURE (Node-pinned) — the tab to open on: the first in order that has
@@ -1837,14 +1866,32 @@ function mgrNeedsDefault_(counts) {
   }
   return 'timeoff';
 }
-function mgrNeedsTab_(key, chosen) {
-  if (MGR_NEEDS_KEYS.indexOf(key) < 0) key = 'timeoff';
-  if (chosen) MGR_STATE.needsTab = key;
+/** PURE (Node-pinned) — the All tab's count: the three summed; "…" while any
+ *  is unknown, "!" when any read failed — never a total it does not have (INV-187). */
+function mgrNeedsAllCount_(counts) {
+  var c = counts || {}, sum = 0, unknown = false, failed = false;
   MGR_NEEDS_KEYS.forEach(function (k) {
-    var tab = document.getElementById('mgr-nt-' + k), panel = document.getElementById('mgr-np-' + k);
-    if (tab) { tab.setAttribute('aria-selected', k === key ? 'true' : 'false'); tab.classList.toggle('active', k === key); }
-    if (panel) panel.hidden = k !== key;
+    if (c[k] === '!') failed = true;
+    else if (c[k] == null || !isFinite(Number(c[k]))) unknown = true;
+    else sum += Number(c[k]);
   });
+  return failed ? '!' : unknown ? null : sum;
+}
+function mgrNeedsTab_(key, chosen) {
+  if (key !== 'all' && MGR_NEEDS_KEYS.indexOf(key) < 0) key = 'timeoff';
+  if (chosen) MGR_STATE.needsTab = key;
+  var all = key === 'all';
+  ['all'].concat(MGR_NEEDS_KEYS).forEach(function (k) {
+    var tab = document.getElementById('mgr-nt-' + k);
+    if (tab) { tab.setAttribute('aria-selected', k === key ? 'true' : 'false'); tab.classList.toggle('active', k === key); }
+  });
+  MGR_NEEDS_KEYS.forEach(function (k) {
+    var panel = document.getElementById('mgr-np-' + k);
+    if (panel) panel.hidden = !all && k !== key;
+  });
+  var panels = document.getElementById('mgr-needs-panels'), pair = document.getElementById('mgr-needs-live');
+  if (panels) panels.classList.toggle('is-all', all);
+  if (pair) pair.classList.toggle('is-all', all);
 }
 /** A tab's count, set when its read lands; re-chooses the open tab only while the manager has not chosen one. */
 function mgrNeedsCount_(key, n) {
@@ -1853,15 +1900,19 @@ function mgrNeedsCount_(key, n) {
   el.textContent = String(n);
   var hot = n === '!' || Number(n) > 0;
   el.classList.toggle(el.getAttribute('data-tone-on') || 'warn', hot);
-  if (!MGR_STATE.needsTab) {
-    var counts = {};
-    MGR_NEEDS_KEYS.forEach(function (k) {
-      var c = document.getElementById('mgr-nc-' + k);
-      var t = c ? c.textContent : '';
-      counts[k] = t === '…' ? null : (t === '!' ? '!' : Number(t));
-    });
-    mgrNeedsTab_(mgrNeedsDefault_(counts), false);
+  var counts = {};
+  MGR_NEEDS_KEYS.forEach(function (k) {
+    var c = document.getElementById('mgr-nc-' + k);
+    var t = c ? c.textContent : '';
+    counts[k] = t === '…' ? null : (t === '!' ? '!' : Number(t));
+  });
+  var allEl = document.getElementById('mgr-nc-all');
+  if (allEl) {   // the total follows every queue's count
+    var tot = mgrNeedsAllCount_(counts);
+    allEl.textContent = tot == null ? '…' : String(tot);
+    allEl.classList.toggle('warn', tot === '!' || Number(tot) > 0);
   }
+  if (!MGR_STATE.needsTab) mgrNeedsTab_(mgrNeedsDefault_(counts), false);
 }
 // Live Status as a list by default — one line a rep: name, state, time, chips,
 // leave and actions. Cards (with the 7-workday sparkline) one press away;
