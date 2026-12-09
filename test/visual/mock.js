@@ -1938,9 +1938,23 @@ function runRecAgo(msAgo, notes) {
       var ts = FIXTURES.getTimesheetData(range.start, range.end);
       var rate = 18.5;
       var rid = String(repEmpId || '').trim();
+      // 26post P1: the server's adjReasons (column K) on two adjusted days — the 5th's repeats its
+      // approved request's reason (said once), the 10th's is a manager's Day Edit reason; the 3rd is a
+      // company holiday with no punches (the office closed, never "request an edit"), the 2nd one worked.
+      var mon = range.start.substring(0, 8);
+      var days = ts.days.map(function (x) {
+        var y = Object.assign({}, x);
+        if (x.date === mon + '05' && x.hasData) { y.adjClockOut = true; y.adjReasons = [{ type: 'ClockOut', reason: 'Forgot to clock out after the last call' }]; }
+        else if (x.date === mon + '10' && x.hasData) { y.adjClockIn = true; y.adjReasons = [{ type: 'ClockIn', reason: 'Badge reader down — time taken from the call log' }]; }
+        else if (x.date === mon + '03') { y.hasData = false; y.clockIn = y.clockOut = y.lunchOut = y.lunchIn = null; y.hoursWorked = null; y.isIncomplete = false; y.infClockIn = false; y.adjReasons = []; }
+        else y.adjReasons = [];
+        return y;
+      });
+      var holidays = {}; holidays[mon + '02'] = 'Floating holiday'; holidays[mon + '03'] = 'Company holiday';
       return {
         period: { start: ts.startDate, end: ts.endDate, cycle: 'Monthly', offset: range.offset },
-        days: ts.days, totalHours: ts.totalHours, daysWorked: ts.daysWorked,
+        holidays: holidays,
+        days: days, totalHours: ts.totalHours, daysWorked: ts.daysWorked,
         incompleteCount: ts.incompleteCount, timezone: ts.timezone,
         pto: [{ date: range.start.substring(0, 8) + '12', type: 'Full Day', days: 1 }],
         rate: rate, estGross: Math.round(ts.totalHours * rate * 100) / 100,

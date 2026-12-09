@@ -669,6 +669,11 @@ Timesheet Doctor and Recent Punches with Recent Activity; Admin → Config lays
 the folded cards of People, Email and Data two to a row. The folds animate
 through `foldAnimate_` — see [p26-l](design-decisions.md#p26-l).
 
+**26post P1 (operator 2026-12-09):** the pay statement says why an adjusted
+day changed (Timesheet column K, written by every adjusted-punch writer) and
+tints paid holidays, PTO and adjusted days, with a key; a holiday with no
+punches is not a missing day — see [p26-p1](design-decisions.md#p26-p1).
+
 **26post R17 (operator 2026-12-08):** Team Punches flags a Philippines-team
 rep's unusual punches for managers — in or out 15+ min off the schedule, a lunch
 5+ min over, no lunch on an 8.5 h day, a day an hour off its shift less lunch,

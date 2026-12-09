@@ -12377,6 +12377,38 @@ test('B4 DOM: a manager\'s view of a rep\'s statement offers Edit day inside the
   assert.strictEqual(h.run.calls.filter((c) => c.method === 'getMyPayStatement').length, before + 1, 'the ticket is used once');
 });
 
+test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day by tint, bar and word; a holiday with no punches is never "request an edit"; a manager\'s Day Edit reason is said, a request\'s reason not twice; the key names only the kinds the period has', () => {
+  const h = boot();
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const d = payStmtFixture({ viewingOther: null });
+  // The fixture's "today" is adjusted with a request reason; give it the same reason on the row (said once) and a manager's on Clock In.
+  d.days[0].adjClockIn = true;
+  d.days[0].adjReasons = [{ type: 'ClockOut', reason: 'Forgot <b>to</b> clock out' }, { type: 'ClockIn', reason: 'Badge <i>down</i>' }];
+  const hol = '2020-01-07', pto = '2020-01-08';
+  d.days.push({ date: hol, dayLabel: 'Holiday day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
+  d.days.push({ date: pto, dayLabel: 'PTO day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
+  d.pto = [{ date: pto, type: 'Full Day', days: 1 }];
+  d.holidays = { [hol]: 'New <Year>' };
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  const body = h.$('#pay-stmt-body');
+  const day = (label) => Array.from(body.querySelectorAll('.pay-stmt-day')).find((x) => x.textContent.indexOf(label) >= 0);
+  assert.ok(day('Holiday day').classList.contains('is-holiday') && /Holiday · New <Year>/.test(day('Holiday day').textContent), 'the holiday says so, its name escaped');
+  assert.ok(/New &lt;Year&gt;/.test(day('Holiday day').innerHTML));
+  assert.ok(!day('Holiday day').querySelector('.pay-stmt-fix'), 'THE RULE: the office was closed — no "Request edit" for a holiday with no punches');
+  assert.ok(day('PTO day').classList.contains('is-pto'));
+  assert.ok(day('Today').classList.contains('is-adj'), 'an adjusted day');
+  const why = Array.from(day('Today').querySelectorAll('.pay-stmt-why')).map((x) => x.textContent);
+  assert.deepStrictEqual(why, ['Adjusted Clock in — “Badge <i>down</i>”'], 'the manager\'s reason is said; the one the request line already shows is not repeated');
+  assert.ok(!day('Today').querySelector('.pay-stmt-why i'), 'escaped');
+  assert.deepStrictEqual(Array.from(body.querySelectorAll('.pay-stmt-key')).map((k) => k.textContent), ['Paid holiday', 'PTO', 'Adjusted'], 'the key, in order');
+  assert.ok(!day('Old day').className.replace('pay-stmt-day', '').trim(), 'an ordinary day has no tint');
+  // A period with none of the three has no key.
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(payStmtFixture({ viewingOther: null, adjustments: {}, days: [{ date: today, dayLabel: 'Today', isFuture: false, isWeekend: false, hasData: true, clockIn: '08:00:00', clockOut: '17:00:00', hoursWorked: 8 }] }), 'getMyPayStatement');
+  assert.ok(!h.$('#pay-stmt-body .pay-stmt-legend'), 'no key without a kind to explain');
+});
+
 test('B4 DOM: an ADJ day shows each request\'s reason and status, escaped; a failed read says so; the rep\'s own view has no Edit day', () => {
   const h = boot();
   h.window.openPayStatement_(0, 'PH-7', 'Ana');

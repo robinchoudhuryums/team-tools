@@ -5681,6 +5681,28 @@
     "warmCdrMetricsCache"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "26post P1: adpSetAdjReason_, adpRowAdjReason_, adjReasonsOfDay_, payStmtHolidays_, the AdjReason column constants",
+   "added": [
+    "ADP_ADJ_REASON_HEADER",
+    "ADP_ADJ_REASON_MAX",
+    "adjReasonsOfDay_",
+    "adpRowAdjReason_",
+    "adpSetAdjReason_",
+    "payStmtHolidays_"
+   ],
+   "removed": [],
+   "changed": [
+    "ADP",
+    "buildTimesheetForEmployee_",
+    "getMyPayStatement",
+    "managerSaveDay",
+    "recordPunchCore_",
+    "writeAdjustPunchForEmployee_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -5818,7 +5840,17 @@
   "ADP": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "da28af4268944744"
+   "sha": "7e7b222a0d7878e3"
+  },
+  "ADP_ADJ_REASON_HEADER": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ac15c753104c367c"
+  },
+  "ADP_ADJ_REASON_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "b23eb5698979bb65"
   },
   "ADP_CONFIRMED_MARK": {
    "file": "00_config.js",
@@ -9580,6 +9612,11 @@
    "kind": "function",
    "sha": "9d33a867c464e2eb"
   },
+  "adjReasonsOfDay_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "dd2cdff6e46ee240"
+  },
   "adjustIndexAppend_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -9665,6 +9702,11 @@
    "kind": "function",
    "sha": "118f9fb9ee8cb5c7"
   },
+  "adpRowAdjReason_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "1c8965ced0964ba1"
+  },
   "adpRowConfirmed_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -9674,6 +9716,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "412bc7634984ca10"
+  },
+  "adpSetAdjReason_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "3683c4450630bafb"
   },
   "adpSetInferred_": {
    "file": "20_timeclock.js",
@@ -10088,7 +10135,7 @@
   "buildTimesheetForEmployee_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "fe184a871f78fa35"
+   "sha": "48b4620c9df6d118"
   },
   "businessHours_": {
    "file": "10_core.js",
@@ -12463,7 +12510,7 @@
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "b282ad1dbd84f8c0"
+   "sha": "85b97f5826f1214f"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",
@@ -14573,7 +14620,7 @@
   "managerSaveDay": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "ce67bb665388f652"
+   "sha": "c95f1b0fe9c23aa4"
   },
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
@@ -15039,6 +15086,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "c776b336c1663ac9"
+  },
+  "payStmtHolidays_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "dd46656eb10cd773"
   },
   "payWeekDateText_": {
    "file": "20_timeclock.js",
@@ -15983,7 +16035,7 @@
   "recordPunchCore_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "1f20cb7ceaf75bca"
+   "sha": "faf7c3e31629b9d6"
   },
   "recordViewEnter": {
    "file": "10_core.js",
@@ -17548,7 +17600,7 @@
   "writeAdjustPunchForEmployee_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "516444b249090e23"
+   "sha": "3fc50180d195f9dd"
   },
   "writeAuditLog_": {
    "file": "10_core.js",

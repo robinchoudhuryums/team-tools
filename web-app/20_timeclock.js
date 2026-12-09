@@ -1945,8 +1945,10 @@ function recordPunchCore_(punchType, custom) {
         c.sheet.getRange(target.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(time));
         c.sheet.getRange(target.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(commentLabel));
         adpSetInferred_(c.sheet, target.rowIndex, false);   // E2: a person's time is no longer an inferred one
+        adpSetAdjReason_(c.sheet, target.rowIndex, reason);   // 26post P1 — the rep's own reason, on the row
       } else {
         appendToAdpSheet_(emp, date, time, dir, commentLabel);
+        if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // inside the lock: the last row is this one
       }
       reason = (reason + breakIntentNote_(punchType, custom.breakIntent)).trim();
     } else {
@@ -2087,6 +2089,16 @@ function getMyPayStatement(offset, repEmpId) {
         target.id, ts.startDate, ts.endDate);
     } catch (e) { adjError = 'Adjustment requests could not be read: ' + e.message; }
 
+    // 26post P1 (operator 2026-12-09): the company holidays in the period — the
+    // ONE calendar (getCompanyHolidays_, H1), so a holiday with no punches is
+    // labelled, never shown as a missing day to "request an edit" for.
+    let holidays = {};
+    try {
+      const years = {};
+      years[ts.startDate.substring(0, 4)] = 1; years[ts.endDate.substring(0, 4)] = 1;
+      holidays = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), ts.startDate, ts.endDate);
+    } catch (e) { holidays = {}; }
+
     const rate = empPayRateById_(target.id);
     // TC2-9 (cycle 23 Batch 14): the builder reads THROUGH the archive now, so
     // the note means what it says — the archive was needed and could not be
@@ -2104,6 +2116,7 @@ function getMyPayStatement(offset, repEmpId) {
       archiveNote: archiveNote,
       adjustments: adjustments,
       adjError: adjError,
+      holidays: holidays,   // 26post P1
       maxOffset: 6,
       viewingOther: viewingOther,
     };
@@ -5602,6 +5615,7 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       sheet.getRange(u.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(timeFull));
       sheet.getRange(u.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(`ADJ-${u.type}`));
       if (u.type === 'ClockIn' || u.type === 'ClockOut') adpSetInferred_(sheet, u.rowIndex, inferredIn[u.type]);   // E2
+      adpSetAdjReason_(sheet, u.rowIndex, trimmedReason);   // 26post P1 — the manager's reason (or none) for THIS edit
       if (targetEmp.sheetId) {
         try {
           const dir = ['ClockIn', 'LunchIn'].indexOf(u.type) >= 0 ? 'IN' : 'OUT';
@@ -5640,6 +5654,7 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       if (inferredIn[a.type]) adpSetInferred_(sheet, sheet.getLastRow(), true);   // E2 — inside the lock, so the last row is this one
       const sugRow = sugLunch && ((a.type === 'LunchOut' && a.time === sugLunch.out) || (a.type === 'LunchIn' && a.time === sugLunch.in));
       if (sugRow) adpSetSource_(sheet, sheet.getLastRow(), ADP_SUGGESTED_LUNCH_MARK);   // 26post R18
+      if (trimmedReason) adpSetAdjReason_(sheet, sheet.getLastRow(), trimmedReason);   // 26post P1
       if (targetEmp.sheetId) {
         try { writeToEmployeeSheet_(targetEmp, date, timeFull, dir, a.type); } catch (e) {}
       }
@@ -7261,6 +7276,31 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
 // ════════════════════════════════════════════════════════════════════════════
 //  TIMESHEET / CALENDAR BUILDERS
 // ════════════════════════════════════════════════════════════════════════════
+/** PURE (Node-pinned) — 26post P1: a day's adjusted punches that carry a
+ *  reason, [{type, reason}] in row order, one per (type, reason). */
+function adjReasonsOfDay_(punches) {
+  const out = [], seen = {};
+  (punches || []).forEach(function (p) {
+    if (!p || !p.isAdjustment || !p.adjReason) return;
+    const k = p.type + '|' + p.adjReason;
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push({ type: p.type, reason: p.adjReason });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — 26post P1: the company holidays inside [start, end],
+ *  {date: name}, from the per-year lists getCompanyHolidays_ returns. */
+function payStmtHolidays_(lists, start, end) {
+  const out = {};
+  (lists || []).forEach(function (list) {
+    (list || []).forEach(function (h) {
+      const d = h && String(h.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= start && d <= end) out[d] = String(h.name || 'Company holiday');
+    });
+  });
+  return out;
+}
 function buildTimesheetForEmployee_(emp, startDate, endDate) {
   // Cycle-9 L-1: shape-validate + span-cap the range — this was the only
   // range read with neither (every sibling caps: CN history 90d, metrics
@@ -7286,7 +7326,8 @@ function buildTimesheetForEmployee_(emp, startDate, endDate) {
     const type    = normalizeType_(rawType);
     if (!byDate[rowDate]) byDate[rowDate] = [];
     byDate[rowDate].push({ time: normalizeTime_(r[ADP.TIME]), type,
-      isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r) });
+      isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r),
+      adjReason: adpRowAdjReason_(r) });   // 26post P1
   });
 
   let totalHours = 0, daysWorked = 0, incompleteCount = 0;
@@ -7339,6 +7380,7 @@ function buildTimesheetForEmployee_(emp, startDate, endDate) {
       clockOut: pm.ClockOut || null,  adjClockOut: !!adjMap.ClockOut,
       infClockOut: !!(pm.ClockOut && infMap.ClockOut),  // E2
       hoursWorked, isIncomplete, inProgress,
+      adjReasons: adjReasonsOfDay_(punches),   // 26post P1 — why the day's adjusted punches changed
     });
     cur.setUTCDate(cur.getUTCDate() + 1);
   }
@@ -8878,6 +8920,29 @@ function adpSetSource_(sheet, rowIndex, mark) {
   if (mark && !String(sheet.getRange(1, col).getValue() || '').trim()) sheet.getRange(1, col).setValue(sheetSafe_('Source'));
   sheet.getRange(rowIndex, col).setValue(sheetSafe_(mark || ''));
 }
+/** 26post P1 (operator 2026-12-09) — write column K (ADP.ADJ_REASON), the
+ *  reason an adjusted punch gives, so the pay statement can say why a day
+ *  changed. Free text a person typed, so a plain-text cell ('@', g144 — a
+ *  reason of "3/4" must stay "3/4"). '' clears a reason an earlier edit left
+ *  (a later edit with no reason does not keep the old one's word). A tab with
+ *  no column K grows one only to hold a reason. Callers hold the script lock. */
+function adpSetAdjReason_(sheet, rowIndex, reason) {
+  const col = ADP.ADJ_REASON + 1;
+  const text = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, ADP_ADJ_REASON_MAX);
+  if (sheet.getMaxColumns() < col) {
+    if (!text) return;
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), col - sheet.getMaxColumns());
+  }
+  if (text && !String(sheet.getRange(1, col).getValue() || '').trim()) sheet.getRange(1, col).setValue(sheetSafe_(ADP_ADJ_REASON_HEADER));
+  const cell = sheet.getRange(rowIndex, col);
+  cell.setNumberFormat('@');
+  cell.setValue(sheetText_(text));
+}
+/** PURE (Node-pinned) — P1: an adjusted Timesheet row's reason, '' for none or a row that is not an adjustment. */
+function adpRowAdjReason_(row) {
+  if (!row || String(row[ADP.COMMENTS] || '').indexOf('ADJ-') !== 0) return '';
+  return String(row[ADP.ADJ_REASON] == null ? '' : row[ADP.ADJ_REASON]).trim().slice(0, ADP_ADJ_REASON_MAX);
+}
 /** PURE (Node-pinned) — is this Timesheet row marked inferred? A CONFIRMED
  *  row is not: its time has been checked by a manager (DQ3). */
 function adpRowInferred_(row) {
@@ -9705,11 +9770,13 @@ function writeAdjustPunchForEmployee_(targetEmp, date, punchType, time, actorEma
     c.sheet.getRange(target.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(timeFull));
     c.sheet.getRange(target.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(commentLabel));
     adpSetInferred_(c.sheet, target.rowIndex, false);   // E2: an approved time replaces an inferred one
+    adpSetAdjReason_(c.sheet, target.rowIndex, reason);   // 26post P1 — the request's reason, on the row
     // TC-05 (cycle 23): keep a caller's ctx current, so a later check in the
     // same run (a Clock Out approved after its Clock In) reads this time.
     ((c.all || {})[key] || []).forEach(function (m) { if (m.rowIndex === target.rowIndex) { m.time = time; m.inferred = false; m.confirmed = false; } });   // DS1: the mark was cleared just above
   } else {
     appendToAdpSheet_(targetEmp, date, timeFull, dir, commentLabel);
+    if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // 26post P1 — before the index records the row
     if (c.all) adjustIndexAppend_(c, date, punchType, c.sheet.getLastRow(), time);
   }
   if (targetEmp.sheetId) {

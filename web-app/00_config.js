@@ -497,7 +497,14 @@ const ADP = { EMP_ID:0, EMP_NAME:1, DATE:2, TIME:3, DIR:4, LOCATION:5, REASON:6,
   // 25post round 12 E2 (operator 2026-10-28) — column J, BEYOND the nine the
   // ADP upload carries (the export copies A..I only): ADP_INFERRED_MARK on a
   // Clock In / Clock Out a manager saved from the app-activity suggestion.
-  INFERRED:9 };
+  INFERRED:9,
+  // 26post P1 (operator 2026-12-09) — column K: the reason an ADJUSTED punch
+  // gives (the rep's for their own adjustment or a request a manager
+  // approved, the manager's for a Day Edit), so the pay statement can say why
+  // a day changed. Past the nine the upload carries; a plain-text cell.
+  ADJ_REASON:10 };
+const ADP_ADJ_REASON_HEADER = 'AdjReason';
+const ADP_ADJ_REASON_MAX = 500;   // the PunchAdjustRequests reason the statement shows is cut the same
 const ADP_INFERRED_MARK = 'Inferred (app activity)';
 // Cycle 26 DQ3 (operator 2026-11-19): the same column once a manager has
 // CONFIRMED an inferred time as it stands. The time did not change; who

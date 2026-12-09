@@ -874,6 +874,28 @@ function payStmtConfirmInferred_(btn, date, type, time) {
   });
 }
 
+/** PURE (Node + DOM pinned) — 26post P1 (operator 2026-12-09): why a day's
+ *  adjusted punches changed, one line each, from the reason kept on the
+ *  Timesheet row. A reason an adjustment REQUEST line under the same day
+ *  already shows is not said twice. Every value escaped (it is typed text). */
+function payStmtReasonLinesHtml_(reasons, adjList) {
+  const labels = { ClockIn: 'Clock in', LunchOut: 'Break out', LunchIn: 'Break in', ClockOut: 'Clock out' };
+  const shown = {};
+  (adjList || []).forEach(function (a) { if (a && a.reason) shown[String(a.reason).trim()] = 1; });
+  return (reasons || []).filter(function (r) { return r && r.reason && !shown[String(r.reason).trim()]; }).map(function (r) {
+    return '<div class="pay-stmt-why">Adjusted ' + esc(labels[r.type] || r.type) + ' — <span>“' + esc(r.reason) + '”</span></div>';
+  }).join('');
+}
+/** PURE (Node pinned) — P1: the day's kind, for its colour and label: a paid
+ *  company holiday, PTO, an adjusted day, or none. A holiday outranks the
+ *  rest — it is why the day reads as it does. */
+function payStmtDayKind_(x, pto, holidayName) {
+  if (holidayName) return 'holiday';
+  if (pto) return 'pto';
+  if (x && (x.adjClockIn || x.adjClockOut || x.adjLunchOut || x.adjLunchIn)) return 'adj';
+  return '';
+}
+
 function payStmtFmtMoney_(n) {
   try { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   catch (_) { return '$' + Number(n).toFixed(2); }
@@ -912,11 +934,16 @@ function payStmtHtml_(d) {
   const mgrWin = (typeof mgrData !== 'undefined' && mgrData && typeof mgrData.adjustWindowDays === 'number')
     ? mgrData.adjustWindowDays : 30;
   const adjByDate = d.adjustments || {};
+  const holidays = d.holidays || {};
+  const kinds = {};
   let rows = '';
   (d.days || []).forEach(x => {
     if (x.isFuture) return;
     const pto = ptoByDate[x.date];
-    if (x.isWeekend && !x.hasData && !pto) return;
+    const holiday = holidays[x.date] || '';
+    if (x.isWeekend && !x.hasData && !pto && !holiday) return;
+    const kind = payStmtDayKind_(x, pto, holiday);   // 26post P1
+    if (kind) kinds[kind] = 1;
     const inOut = (x.clockIn && x.clockOut) ? `${dispTime(x.clockIn)} – ${dispTime(x.clockOut)}`
       : (x.clockIn ? `${dispTime(x.clockIn)} – —` : '—');
     const lunch = (x.lunchOut && x.lunchIn) ? ` · lunch ${dispTime(x.lunchOut)}–${dispTime(x.lunchIn)}` : '';
@@ -929,12 +956,14 @@ function payStmtHtml_(d) {
     if (typeof x.hoursWorked === 'number') right = `<b>${fmtHrs(x.hoursWorked)}</b>`;
     else if (x.inProgress) right = '<span style="color:var(--muted)">in progress</span>';
     else if (x.isIncomplete) right = '<span style="color:var(--warning-deep)">incomplete</span>';
-    else if (pto) right = '';
+    else if (pto || holiday) right = '';   // 26post P1: a holiday's hours are P2's — no dash on its tint
     else right = '<span style="color:var(--muted-3)">—</span>';
     const ptoBit = pto
       ? `<span style="color:var(--info-deep)">PTO · ${esc(pto.type)}${pto.days ? ' (' + esc(String(pto.days)) + 'd)' : ''}</span>`
       : '';
-    const needsFix = !x.inProgress && (x.isIncomplete || (!x.hasData && !x.isWeekend && !pto));
+    // 26post P1: a company holiday with no punches is the office closed, not a missing day.
+    const holBit = holiday ? `<span class="pay-stmt-tag is-holiday">Holiday · ${esc(holiday)}</span>` : '';
+    const needsFix = !x.inProgress && (x.isIncomplete || (!x.hasData && !x.isWeekend && !pto && !holiday));
     const inWindow = x.date <= stmtToday && daysBetweenIso(x.date, stmtToday) <= adjWin;
     const fixBtn = (needsFix && inWindow && !d.viewingOther)
       ? `<button type="button" class="pay-stmt-fix no-print" data-adj-date="${esc(x.date)}"
@@ -945,19 +974,26 @@ function payStmtHtml_(d) {
       ? `<button type="button" class="pay-stmt-edit no-print" data-edit-date="${esc(x.date)}"
            style="margin-left:8px;font:inherit;font-size:11px;color:var(--info-deep);background:none;border:1px solid var(--line);border-radius:6px;padding:1px 7px;cursor:pointer">Edit day</button>`
       : '';
-    const adjLines = (adjByDate[x.date] || []).map(payStmtAdjLine_).join('');
+    const adjLines = (adjByDate[x.date] || []).map(payStmtAdjLine_).join('') +
+      payStmtReasonLinesHtml_(x.adjReasons, adjByDate[x.date]);   // 26post P1 — a manager's Day Edit reason, or an immediate fix's
     // DS1: the Confirm button(s) sit on their OWN line under the day. Beside the
     // hours they were an unshrinkable sibling of the times column, which the
     // phone-width shot measured at 44px (g72).
     const confirmBtns = payStmtConfirmBtnsHtml_(x, adjByDate[x.date], !d.viewingOther && inWindow);
     const below = (confirmBtns ? `<div class="pay-stmt-confirm-row no-print">${confirmBtns}</div>` : '') + adjLines;
-    rows += `<div class="pay-stmt-row" style="display:flex;align-items:baseline;gap:10px;padding:5px 0;${below ? '' : 'border-bottom:1px dashed var(--line);'}font-size:13px">
+    const kindCls = kind ? ' is-' + kind : '';
+    rows += `<div class="pay-stmt-day${kindCls}"><div class="pay-stmt-row" style="display:flex;align-items:baseline;gap:10px;padding:5px 0;${below ? '' : 'border-bottom:1px dashed var(--line);'}font-size:13px">
       <span style="flex:0 0 84px;color:var(--muted)">${esc(x.dayLabel)}</span>
-      <span style="flex:1;min-width:0">${x.hasData ? esc(inOut) + esc(lunch) + adj + inf : ptoBit || '<span style="color:var(--muted-3)">no punches</span>'}${x.hasData && pto ? ' · ' + ptoBit : ''}</span>
+      <span style="flex:1;min-width:0">${x.hasData ? esc(inOut) + esc(lunch) + adj + inf : (holBit || ptoBit || '<span style="color:var(--muted-3)">no punches</span>')}${x.hasData && holBit ? ' · ' + holBit : ''}${(x.hasData || holBit) && pto ? ' · ' + ptoBit : ''}</span>
       <span style="flex:0 0 auto">${right}${fixBtn}${editBtn}</span>
-    </div>` + (below ? `<div style="padding-bottom:5px;border-bottom:1px dashed var(--line)">${below}</div>` : '');
+    </div>` + (below ? `<div style="padding-bottom:5px;border-bottom:1px dashed var(--line)">${below}</div>` : '') + `</div>`;
   });
   if (!rows) rows = '<div class="no-data" style="padding:14px 0">No activity in this period yet</div>';
+  // 26post P1: the colours say what they mean — only the kinds the period has.
+  const legendBits = [['holiday', 'Paid holiday'], ['pto', 'PTO'], ['adj', 'Adjusted']]
+    .filter(function (k) { return kinds[k[0]]; })
+    .map(function (k) { return '<span class="pay-stmt-key is-' + k[0] + '">' + k[1] + '</span>'; });
+  const legend = legendBits.length ? '<div class="pay-stmt-legend">' + legendBits.join('') + '</div>' : '';
 
   const ptoDays = (d.pto || []).reduce((s, p) => s + (Number(p.days) || 0), 0);
   const totals =
@@ -993,7 +1029,7 @@ function payStmtHtml_(d) {
     ? `<div class="no-print" style="margin-top:8px;font-size:12px;color:var(--muted)">Edit day opens Day Edit for this rep (the last ${esc(String(mgrWin))} days); the statement reopens after you save.</div>`
     : '';
 
-  return nav + rows + totals + gross + incomplete + adjErr + archive + editNote;
+  return nav + legend + rows + totals + gross + incomplete + adjErr + archive + editNote;
 }
 
 // ── DAY DETAILS MODAL ─────────────────────────────────────────────────────

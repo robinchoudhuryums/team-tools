@@ -2229,6 +2229,23 @@
   .de-inf-tag[hidden], .de-act[hidden], .de-inf-confirm[hidden] { display: none; }
   /* DS1 (cycle 26): the rep's "Confirm" request on an inferred time (pay statement). */
   .pay-stmt-confirm-row { padding: 0 0 3px 94px; }
+  /* 26post P1 (operator 2026-12-09) — a paid holiday, PTO and an adjusted day
+     are told apart by a tint, a left bar AND a word (the tag, the key, the
+     reason line) — never colour alone. The bar sits in the row's own padding. */
+  .pay-stmt-day { border-left: 3px solid transparent; padding-left: 8px; margin-left: -11px; }
+  .pay-stmt-day.is-holiday { background: var(--accent-soft); border-left-color: var(--accent-ink); }
+  .pay-stmt-day.is-pto { background: var(--info-soft); border-left-color: var(--info-deep); }
+  .pay-stmt-day.is-adj { background: var(--warn-soft); border-left-color: var(--warning-deep); }
+  .pay-stmt-tag { font-size: 12px; font-weight: 600; }
+  .pay-stmt-tag.is-holiday { color: var(--accent-ink); }
+  .pay-stmt-why { font-size: 12px; color: var(--muted); padding: 2px 0 2px 94px; line-height: 1.4; }
+  .pay-stmt-why > span { color: var(--ink); }
+  .pay-stmt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+  .pay-stmt-key { display: inline-flex; align-items: center; gap: 6px; }
+  .pay-stmt-key::before { content: ''; width: 12px; height: 12px; border-radius: 3px; border-left: 3px solid; }
+  .pay-stmt-key.is-holiday::before { background: var(--accent-soft); border-color: var(--accent-ink); }
+  .pay-stmt-key.is-pto::before { background: var(--info-soft); border-color: var(--info-deep); }
+  .pay-stmt-key.is-adj::before { background: var(--warn-soft); border-color: var(--warning-deep); }
   .pay-stmt-confirm { margin: 0 6px 0 0; font: inherit; font-size: 11px; color: var(--accent-ink); background: none;
     border: 1px solid var(--accent-ink); border-radius: 6px; padding: 1px 7px; cursor: pointer; }
   .pay-stmt-confirm:hover { background: var(--accent-soft); }

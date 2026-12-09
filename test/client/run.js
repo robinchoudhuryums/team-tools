@@ -28537,8 +28537,8 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   // HB1.4 added the handbook app's search mirror (a JSON cell — "3/4" in a synonym must stay text).
   // HB3.1 added the handbook's quizzes on import (a title like "3/4" stays text).
   assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbImportDataTable', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
-    'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc'].sort(),
-    'the raw plain-text writers are exactly the known twenty (26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
+    'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
+    'the raw plain-text writers are exactly the known twenty-one (26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
     'setOneOnOneCadence', 'submitCallNote'].sort(),
     'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
@@ -34056,9 +34056,10 @@ test('TC2-2 (cycle 23): a shift-stats CDR read that failed SAYS so — the serve
 // ── cycle 23 — TC-02: a break adjustment says WHICH break ──
 const tc02Ctx_ = (extra) => {
   // E2: the in-place writers unmark an inferred row; recorded, not a real sheet.
-  const inferredCalls = [];
+  const inferredCalls = [], reasonCalls = [];
   const ctx = vm.createContext(Object.assign({ String, Object, Array, JSON, Number, Math, Date, Error,
-    adpSetInferred_: (sh, row, on) => { inferredCalls.push([row, on]); }, __inferredCalls: inferredCalls }, extra || {}));
+    adpSetInferred_: (sh, row, on) => { inferredCalls.push([row, on]); }, __inferredCalls: inferredCalls,
+    adpSetAdjReason_: (sh, row, why) => { reasonCalls.push([row, why]); }, __reasonCalls: reasonCalls }, extra || {}));   // 26post P1
   vm.runInContext("const BREAK_PUNCH_TYPES = ['LunchOut', 'LunchIn']; const BREAK_INTENT_LAST = Object.freeze({ mode: 'last' }); " +
     "const PUNCH_LABELS_ = ['ClockIn','LunchOut','LunchIn','ClockOut']; const ADJUST_MAX_SHIFT_HOURS = 16;", ctx);
   // TC-05 (cycle 23): the adjust paths also run the clock-span check.
@@ -36877,6 +36878,9 @@ const b14Ctx_ = (fns, env, extra) => {
   ['const ADP = \\{[\\s\\S]*?\\};', "const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];", "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const EXPORT_INFERRED_LIST_MAX = \\d+;'].forEach((re) => vm.runInContext(new RegExp(re).exec(codeSrc)[0].replace(/^const /, 'var '), ctx));
   vm.runInContext(extractRawFunction('Code.js', 'adpRowInferred_'), ctx);   // E2 — every reader asks it
   vm.runInContext(extractRawFunction('Code.js', 'adpRowConfirmed_'), ctx);   // DQ3 — the export counts a confirmed row
+  // 26post P1: the builder reads column K through these.
+  vm.runInContext(/const ADP_ADJ_REASON_MAX = \d+;/.exec(serverSource())[0].replace(/^const /, 'var '), ctx);
+  ['adpRowAdjReason_', 'adjReasonsOfDay_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const reads = { live: 0, archFull: 0, archCol: 0 };
   const live = env.live, arch = env.arch;
   const archSheet = arch ? {
@@ -50917,7 +50921,7 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       getDataRange: () => ({ getValues: () => rows }),
       getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length,
       deleteRow: (r) => deleted.push(r),
-      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; } }),
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; }, setNumberFormat() {} }),
     };
     const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
       getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
@@ -50925,15 +50929,15 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       lookupEmployeeById_: () => ({ id: 'E1', name: 'Avery Blake', sheetId: '' }),
       empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
       CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
-      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v,
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v, sheetText_: (v) => v,
       getAdpSS_: () => ({ getSheetByName: () => sheet }),
       writeAuditLog_: (emp, action, date, time, adj, back, notes, by) => audit.push({ action, date, time, notes, by }),
       appendToAdpSheet_() {}, writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
     ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
-      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']   // 26post R18
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']   // 26post R18
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'DQ3#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, reason || ''))), cells, audit, deleted };
   };
@@ -55750,7 +55754,7 @@ test('26post R18: the no-lunch suggestion — a 30-minute lunch offered on an 8.
   const md = extractRawFunction('Code.js', 'managerSaveDay');
   assert.ok(/const sugLunch = managerSuggestedLunchOk_\(slots && slots\.suggestedLunch, rowsByType, cleanSlots, cleanBreaks, PUNCH_FLAG_RULES\);/.test(md) &&
     /adpSetSource_\(sheet, sheet\.getLastRow\(\), ADP_SUGGESTED_LUNCH_MARK\)/.test(md), 'the save marks only through the check');
-  assert.ok(/INFERRED:9 \}/.test(serverSource()), 'the mark is column J — beyond the nine columns the ADP upload carries');
+  assert.ok(/INFERRED:9,/.test(serverSource()) && /ADJ_REASON:10 \}/.test(serverSource()), 'the mark is column J — beyond the nine columns the ADP upload carries (26post P1: the reason is K, after it)');
 });
 
 test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lunch rows marked in column J and says so in the audit; a day that already had a break, or a moved lunch, saves unmarked (driven over a fake Timesheet)', () => {
@@ -55760,7 +55764,7 @@ test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lun
       getDataRange: () => ({ getValues: () => rows }),
       getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length + appended.length,
       deleteRow() {},
-      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; } }),
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; }, setNumberFormat() {} }),
     };
     const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
       getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
@@ -55768,16 +55772,16 @@ test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lun
       lookupEmployeeById_: () => ({ id: 'E1', name: 'Sam Ortiz', sheetId: '' }),
       empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
       CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
-      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v,
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v, sheetText_: (v) => v,
       getAdpSS_: () => ({ getSheetByName: () => sheet }),
       writeAuditLog_: (emp, action, date, time, adj, back, notes) => audit.push({ action, time, notes }),
       appendToAdpSheet_: (emp, date, time, dir, comments) => appended.push(comments + '@' + time),
       writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
     ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
-      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'R18#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, ''))), cells, audit, appended };
   };
@@ -56606,6 +56610,69 @@ test('L: one animated fold — `hidden` stays the state, reduced motion and no W
     const b = extractFnFrom(cn, fn);
     assert.ok(/btn\.getAttribute\('aria-expanded'\) !== 'true'/.test(b) && /force == null && typeof foldAnimate_ === 'function'/.test(b), fn + ': a press animates, a forced open or close does not');
   });
+});
+
+console.log('\n26post P1 — the pay statement says why a day was adjusted, and marks paid holidays, PTO and adjusted days');
+
+test('P1: the reason lives on the Timesheet row, column K past the upload\'s nine — a plain-text cell, the header named once, \'\' clearing an earlier reason, a tab with no K grown only to hold one (driven over a fake sheet)', () => {
+  const cells = {}, fmts = {}; let maxCols = 10, grown = 0;
+  const sheet = { getMaxColumns: () => maxCols, insertColumnsAfter: (a, n) => { grown += n; maxCols += n; },
+    getRange: (r, c) => ({ getValue: () => cells[r + ':' + c] || '', setValue: (v) => { cells[r + ':' + c] = v; }, setNumberFormat: (f) => { fmts[r + ':' + c] = f; } }) };
+  const c = vm.createContext({ String, sheetSafe_: (v) => v, sheetText_: (v) => v });
+  ['const ADP = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), c));
+  ['adpSetAdjReason_', 'adpRowAdjReason_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.adpSetAdjReason_(sheet, 5, '');
+  assert.strictEqual(grown, 0, 'no reason, no column K: nothing grown');
+  c.adpSetAdjReason_(sheet, 5, '  Forgot\n to   clock out ');
+  assert.deepStrictEqual([grown, cells['1:11'], cells['5:11'], fmts['5:11']], [1, 'AdjReason', 'Forgot to clock out', '@'], 'K grown, named, the reason one line, a text cell');
+  c.adpSetAdjReason_(sheet, 6, '3/4');
+  assert.deepStrictEqual([cells['6:11'], fmts['6:11']], ['3/4', '@'], '"3/4" stays text (g144)');
+  c.adpSetAdjReason_(sheet, 5, '');
+  assert.strictEqual(cells['5:11'], '', 'a later edit with no reason clears the old one');
+  c.adpSetAdjReason_(sheet, 7, 'x'.repeat(900));
+  assert.strictEqual(cells['7:11'].length, 500, 'capped');
+  const row = (type, why) => { const r = new Array(11).fill(''); r[8] = type; r[10] = why; return r; };
+  assert.deepStrictEqual([c.adpRowAdjReason_(row('ADJ-ClockIn', ' Badge down ')), c.adpRowAdjReason_(row('ClockIn', 'not adjusted')), c.adpRowAdjReason_(row('ADJ-ClockOut', '')), c.adpRowAdjReason_(null)],
+    ['Badge down', '', '', ''], 'only an ADJ row has a reason to show');
+  assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(extractRawFunction('Code.js', 'generateExportSheet_')), 'the ADP upload still carries A–I only');
+});
+
+test('P1: every writer of an adjusted punch writes its reason — the rep\'s own fix, a manager\'s Day Edit (an update always, so an old reason never outlives its edit; an add when there is one) and an approved request (source)', () => {
+  const rp = stripJsComments_(extractRawFunction('Code.js', 'recordPunchCore_'));   // the wrapper's core holds the write
+  assert.ok(/adpSetAdjReason_\(c\.sheet, target\.rowIndex, reason\);/.test(rp) && /if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(rp), 'the rep\'s own fix, in place or appended');
+  assert.ok(rp.indexOf('adpSetAdjReason_(c.sheet, target.rowIndex, reason)') < rp.indexOf('breakIntentNote_(punchType, custom.breakIntent)'), 'the rep\'s words, before the break-intent note is added for the audit row');
+  const sd = stripJsComments_(extractRawFunction('Code.js', 'managerSaveDay'));
+  assert.ok(/adpSetAdjReason_\(sheet, u\.rowIndex, trimmedReason\);/.test(sd) && /if \(trimmedReason\) adpSetAdjReason_\(sheet, sheet\.getLastRow\(\), trimmedReason\);/.test(sd), 'Day Edit');
+  const w = stripJsComments_(extractRawFunction('Code.js', 'writeAdjustPunchForEmployee_'));
+  assert.ok(/adpSetAdjReason_\(c\.sheet, target\.rowIndex, reason\);/.test(w) && /if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(w), 'an approved request');
+  assert.ok(w.indexOf('if (reason) adpSetAdjReason_') < w.indexOf('adjustIndexAppend_('), 'written before the index records the appended row');
+});
+
+test('P1: a day carries its adjusted punches\' reasons (one per type and reason, in row order); the statement ships the period\'s company holidays from the ONE calendar (driven)', () => {
+  const c = vm.createContext({ String });
+  ['adjReasonsOfDay_', 'payStmtHolidays_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.adjReasonsOfDay_([
+    { type: 'ClockIn', isAdjustment: true, adjReason: 'Badge down' }, { type: 'ClockIn', isAdjustment: true, adjReason: 'Badge down' },
+    { type: 'ClockOut', isAdjustment: false, adjReason: 'ignored' }, { type: 'LunchOut', isAdjustment: true, adjReason: '' },
+    { type: 'ClockOut', isAdjustment: true, adjReason: 'Stayed late' }]))), [{ type: 'ClockIn', reason: 'Badge down' }, { type: 'ClockOut', reason: 'Stayed late' }]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.payStmtHolidays_([[{ date: '2026-11-26', name: 'Thanksgiving' }, { date: '2026-11-27', name: '' }, { date: '2026-12-25', name: 'Christmas' }], null, [{ date: 'bad' }]], '2026-11-16', '2026-11-30'))),
+    { '2026-11-26': 'Thanksgiving', '2026-11-27': 'Company holiday' }, 'inside the period only; a nameless day named');
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/payStmtHolidays_\(Object\.keys\(years\)\.map\(function \(y\) \{ return getCompanyHolidays_\(Number\(y\)\); \}\)/.test(stmt) && /holidays: holidays,/.test(stmt), 'through getCompanyHolidays_ (H1), shipped');
+  assert.ok(/adjReasons: adjReasonsOfDay_\(punches\)/.test(extractRawFunction('Code.js', 'buildTimesheetForEmployee_')));
+  const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
+  assert.ok(/holidays: holidays,/.test(mock) && /adjReasons = \[\{ type: 'ClockIn'/.test(mock), 'the screenshot fixture carries both (INV-185)');
+});
+
+test('P1: the statement\'s reason lines and day kinds — a request\'s reason not said twice, every value escaped; a holiday outranks PTO and an adjustment (driven)', () => {
+  const c = vm.createContext({ String, esc: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') });
+  ['payStmtReasonLinesHtml_', 'payStmtDayKind_'].forEach((f) => vm.runInContext(extractFunction('tc/script_timeoff.html', f), c));
+  const html = c.payStmtReasonLinesHtml_([{ type: 'ClockOut', reason: 'Forgot' }, { type: 'ClockIn', reason: '<b>x</b>' }], [{ reason: ' Forgot ' }]);
+  assert.ok(!/Forgot/.test(html) && /Adjusted Clock in — <span>“&lt;b&gt;x&lt;\/b&gt;”<\/span>/.test(html), html);
+  assert.strictEqual(c.payStmtReasonLinesHtml_(null, null), '');
+  assert.deepStrictEqual([c.payStmtDayKind_({ adjClockIn: true }, { type: 'x' }, 'Thanksgiving'), c.payStmtDayKind_({ adjClockIn: true }, { type: 'x' }, ''),
+    c.payStmtDayKind_({ adjLunchIn: true }, null, ''), c.payStmtDayKind_({}, null, '')], ['holiday', 'pto', 'adj', '']);
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

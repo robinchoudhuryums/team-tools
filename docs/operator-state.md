@@ -2601,7 +2601,12 @@ entry says which it is.
   Day Edit's suggestion; the ADP export copies columns A–I only, so the
   upload file never carries it. Do not type in column J by hand — a rep's
   adjustment or an approval clears it, and the app reads only that exact
-  phrase. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
+  phrase. **Timesheet column K** ("AdjReason", named the first time a reason
+  is written — 26post P1, operator 2026-12-09) holds the reason an adjusted
+  (`ADJ-`) punch gives: the rep's own reason for an adjustment they applied or
+  a request a manager approved, or the manager's reason typed in Day Edit; the
+  pay statement shows it under the day. A plain-text cell, outside the export.
+  A later edit with no reason clears it. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
   eligibility check's route lookups per hour for the last 24 hours (`{hour:
   count}`), capped at `ROUTE_LOOKUP_CAP` (8,000); delete it to reset the count.
 

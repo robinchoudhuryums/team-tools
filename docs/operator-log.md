@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post P1 (why a day changed, on the pay statement)
+
+Adds NO operator state you set: the Timesheet gains column K ("AdjReason"),
+named the first time a reason is written.
+
+- The pay statement says why an adjusted day changed — the manager's Day Edit
+  reason or the rep's own — under the day, and tints paid holidays (green),
+  PTO (blue) and adjusted days (amber) with a key above the days. A company
+  holiday with no punches no longer reads as a missing day.
+- Reasons are kept only from this deploy on; earlier edits show the ADJ chip
+  as before. Deploy Team Tools.
+
 ## 2026-12-09 — 26post L (two to a row, the All tab, animated folds)
 
 Adds NO operator state.
