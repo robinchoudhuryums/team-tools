@@ -700,6 +700,12 @@ buttons with text, use `--accent-ink` app-wide (the success green `--good-ink`)
 note takes the items it names (scooters, HCPCS codes) out of that warehouse's
 radius — the Hawaii row's "No Scooter in HI or K0827"; INV-496.
 
+**26post Batches A + B (operator 2026-12-09):** the payor lookup's no-match
+answer leads, and each table says when it was imported (INV-497); a Spanish
+reply withheld from an outside address no longer asks the resolver to tell the
+requester; a handbook or article image that fails says the server's reason and
+reports it to ClientErrors (INV-498).
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

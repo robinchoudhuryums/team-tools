@@ -11,6 +11,20 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post Batches A + B
+
+Adds NO operator state (the payor notes property gains a date per table, auto-managed).
+
+- The insurance lookup's "not listed" answer is now the first line; each payor
+  table says when it was imported, and one 90 days old or more says so. A table
+  imported before this deploy shows "not recorded" until it is imported again.
+- A Spanish request resolved while someone outside the company is on the email:
+  still no reply, and the resolver is no longer asked to tell them by hand.
+- A handbook or article image that will not load says the server's reason under
+  it, and the same reason appears in Admin → System → Client errors (with
+  "pop-out" when it happened there). After the deploy, open the pop-out's
+  drawer on a section with images and report what it says.
+
 ## 2026-12-08 — 26post FO-26-106: a warehouse's "No …" note
 
 Adds NO operator state — the sheet is read as it is.

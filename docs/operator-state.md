@@ -3112,7 +3112,10 @@ entry says which it is.
   never writes to it otherwise. Until it is imported the lookup searches the
   Medicare / MA table alone. `INS_PAYOR_NOTE` now holds every payor table's
   note and its sheet's key (one Script Property, auto-managed); each table's
-  source upload rewrites only its own entry.
+  source upload rewrites only its own entry. Since FO-26-97 (2026-12-09) each
+  entry also carries `importedAt`, the table's last import (a tab-shaped file
+  dates it too, keeping the note) — insurance answers show it, and call a table
+  imported `INS_PAYOR_STALE_DAYS` (90) or more days ago old.
 <a id="operator-pt2-payor-tables-by-state"></a>
 - **Payor tables by state — the `UhcPayors` and `BcbsPayors` tabs (PT2, operator 2026-11-10).**
   **Nothing to set up beyond the uploads.** Manage → Admin → Config → Reference
