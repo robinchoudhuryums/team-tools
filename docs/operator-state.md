@@ -563,8 +563,13 @@ entry says which it is.
   (Key, Sha, Type, Kind = paste|doc, Part, Data = base64, ImportedAt). Do not
   edit, sort or reorder it: a changed header row stops every image store until
   it is restored, and a broken row reads as "not stored". Images pasted but never
-  saved, or removed from every article, stay as orphans (no cleanup yet — the
-  Drive folder's posture). After the deploy, check the converter once: convert a
+  saved, or removed from every article, stay until an admin removes them:
+  since FO-26-98 (2026-12-09) Manage → Admin → System → Storage inventory counts
+  the images no stored text names (any tab of the KB or HR spreadsheets but the
+  image tabs) and offers "Remove N unused images" for those stored over 30 days
+  ago — checked again on the press, and refused when a spreadsheet could not be
+  searched or the Reference changed meanwhile. A removed image cannot be brought
+  back except by pasting it again. After the deploy, check the converter once: convert a
   Doc that has an image and Save — a "Could not open the source Doc" warning
   means the domain blocks Docs (DocumentApp) for Apps Script as well as Drive;
   add it to the IT request and paste the images instead.
@@ -2039,6 +2044,19 @@ entry says which it is.
   Both tabs are seeded into the KB test twin (`TEST_KB_SS_ID`) by
   `_withTestOop_`.
 
+  **26post (operator 2026-12-08): a city row's Accepts cell DECIDES** for the
+  items whose Area Eligibility names the city list (the scooters): any word
+  of refusal ("No", "Not accepted", "No scooters") means the city is listed
+  but NOT served; anything else — blank, "Yes", the sheet's own "Exact City We
+  Can Take Scooter" — serves. Nothing needs changing in the sheet. A
+  WAREHOUSE row's Accepts cell (the radius itself comes from the item's Area
+  Eligibility in OopPricing) is read only for a refusal, since FO-26-106: "No
+  Scooter in HI or K0827" takes scooters (by name or POV code) and K0827 out of
+  THAT warehouse's radius; "With 100 Miles Of This Address" refuses nothing.
+  Write the items a warehouse does not deliver as "No" followed by "scooter"
+  and/or HCPCS codes; any other word is listed in the diagnostics and makes a
+  yes resting on that warehouse "cannot tell".
+
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).
   An 8x8 A_Q_Spanish voicemail SHORTER than this many seconds is treated as a
@@ -2378,7 +2396,8 @@ entry says which it is.
   "yyyy-MM-dd HH:mm:ss" }` (CONFIG.TIMEZONE
   wall time) stamped by each digest run (`stampDigestLastRun_`) — the
   heartbeat behind the Automation Health panel's "Digest heartbeats"
-  block. Created on the first post-deploy digest run; no manual setup.
+  block (since FO-26-60, 26post, the heartbeat rows of one Automation jobs
+  table, with a Status column). Created on the first post-deploy digest run; no manual setup.
   Until each digest has run once, the panel shows "no heartbeat recorded
   yet" — not an error. (`managerBrief` stamps on every 8am run even while
   the `managerDailyBrief` flag is off — the trigger's liveness is
@@ -2942,7 +2961,7 @@ entry says which it is.
   Automation Health panel, the health dot and the failure digest read it before
   the AuditLog tail, so a job's last run no longer disappears when its row
   scrolls out of the 4,000-row scan. **After deploy every job has an empty
-  ledger until it next runs**: the Admin "Automation last seen" rows then say
+  ledger until it next runs**: the Admin "Automation last seen" rows (the Automation jobs table's run rows since FO-26-60) then say
   "no run on record — cannot confirm" when the AuditLog window read does not
   reach far enough, and a monthly job is not called "not run this month" unless
   the window reaches back past the 1st. That is expected, not a fault; it clears
@@ -3098,7 +3117,10 @@ entry says which it is.
   never writes to it otherwise. Until it is imported the lookup searches the
   Medicare / MA table alone. `INS_PAYOR_NOTE` now holds every payor table's
   note and its sheet's key (one Script Property, auto-managed); each table's
-  source upload rewrites only its own entry.
+  source upload rewrites only its own entry. Since FO-26-97 (2026-12-09) each
+  entry also carries `importedAt`, the table's last import (a tab-shaped file
+  dates it too, keeping the note) — insurance answers show it, and call a table
+  imported `INS_PAYOR_STALE_DAYS` (90) or more days ago old.
 <a id="operator-pt2-payor-tables-by-state"></a>
 - **Payor tables by state — the `UhcPayors` and `BcbsPayors` tabs (PT2, operator 2026-11-10).**
   **Nothing to set up beyond the uploads.** Manage → Admin → Config → Reference
@@ -3117,6 +3139,13 @@ entry says which it is.
   Status misspelling it corrected ("Out-f-Network" → "Out-of-Network"). In the
   lookup, a plan another payor table answers differently says so on its card;
   correct the sheet that is wrong and re-upload it.
+  **FO-26-2 (operator 2026-12-08):** on the BCBS / Anthem upload the rows
+  above the first state section (Alabama, source row 137 — hidden in the
+  source sheet) are LEFT OUT, and the preview names how many and which source
+  rows. If those rows are ever shown in the sheet and should be searched, say
+  so: it is one setting on that table. The UHC upload keeps such rows as
+  "Multi-state / other".
+
 <a id="operator-pt4-manual-mobility-items"></a>
 - **Manual Mobility items — the `ManualMobilityPayors` tab (PT4, operator 2026-11-10).**
   **Nothing to set up beyond the upload.** Manage → Admin → Config → Reference
@@ -3271,6 +3300,14 @@ entry says which it is.
   deploying account.
   The full picture is
   [`docs/handbook-app.md`](handbook-app.md).
+  **FO-26-49 (26post, 2026-12-08):** the reminder emails skip company
+  holidays. Team Tools copies this year's and next year's holidays (from the
+  CDR Report's `Company Holidays` tab, or the federal list while that tab
+  cannot be read — said as such) into the KB spreadsheet's `KbSearchConfig`
+  cell each night (the diagnostics job). Nothing to set. If the copy is missing
+  or more than a week old, the reminders still go out on weekdays and Team
+  progress says the holidays were not known — check that Team Tools' nightly
+  jobs are running.
 
 <a id="operator-the-procedures-manual-import-22post-m"></a>
 - **The procedures manual import — `ManualImport`, `ManualMeta` and `ManualImages`
@@ -3415,11 +3452,17 @@ entry says which it is.
   - **Auto-managed Script Properties** (handbook project):
     `HANDBOOK_REMINDERS_OUTCOME` (the last reminder run — `{at, status, sent,
     failed, overdue, error}`; shown on Training → My team; delete to forget
-    it), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when it ends; a run
-    the platform cut off leaves it for at most fifteen minutes — delete it to
-    run again sooner), and `HANDBOOK_REMINDERS_LAST` with `…_LAST_1`,
+    it; since FO-26-95 also `alert` — whether the admins were emailed — and
+    `previousCutOff`), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when
+    it ends; since FO-26-95 a run the platform cut off gives it up once its
+    record has said `running` for seven minutes, so nothing needs deleting), and `HANDBOOK_REMINDERS_LAST` with `…_LAST_1`,
     `…_LAST_2`… (who has been emailed today — deleting them during the day
     lets a second run email people again).
+  - **Reminder alerts (FO-26-95, 2026-12-09)** — a reminder run that fails,
+    finishes with problems, or finds the run before it cut off emails the
+    handbook admins (`HANDBOOK_ADMIN_EMAILS`, plus the deploying account): the
+    counts and the reason, never a reader's address. It counts against the
+    same daily email allowance. Nothing to set up.
   - **Optional: `HANDBOOK_URL`** — the address reminder emails link to. Unset,
     it is the deployment's own address with a `/dev` ending made `/exec`. Set
     it if readers should arrive through another address.

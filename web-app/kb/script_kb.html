@@ -49,10 +49,10 @@
   /* Batch M2 — the Manual reader: a part is one continuous page of sections */
   .kb-tree-group { font-size: .64rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-2); margin: 12px 6px 2px; padding-top: 8px; border-top: 1px solid var(--line); }
   .kb-tree-group:first-of-type { border-top: none; padding-top: 0; }
-  .kb-router-open { font-weight: 600; color: var(--accent); }
+  .kb-router-open { font-weight: 600; color: var(--accent-ink); }
   .kb-jump b { font-family: var(--mono); }
   .kb-jump-hint { font-size: .72rem; color: var(--muted); padding: 2px 8px; }
-  .kbd-router-btn b { color: var(--accent); }
+  .kbd-router-btn b { color: var(--accent-ink); }
   .kbd-rt-filter { padding: 0 2px 8px; }
   .kbd-rt-filter input { width: 100%; box-sizing: border-box; font: inherit; font-size: .84rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-card); color: var(--ink); }
   /* The call router (operator 2026-10-27): a card per group, hairlines between
@@ -70,7 +70,7 @@
   .kbd-body .kbd-rt-row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 0; }
   .kbd-rt-q { font-weight: 500; color: var(--ink); }
   .kbd-rt-a { line-height: 1.45; }
-  .kbd-rt-sec { display: inline-block; margin-right: 6px; font-family: var(--mono); font-size: .7rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 0 5px; }
+  .kbd-rt-sec { display: inline-block; margin-right: 6px; font-family: var(--mono); font-size: .7rem; font-weight: 600; color: var(--accent-ink); background: var(--accent-soft); border-radius: 4px; padding: 0 5px; }
   .kb-man-dic { flex: none; display: inline-flex; color: var(--man-c); }
   /* Operator 2026-10-19 — a table that fits keeps its header row in view below the
      reader's band (kbManualStickyHeads_). The scroll box goes, so the sticky header
@@ -95,18 +95,18 @@
   .mr-sec h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 4px; font-size: .95rem; }
   .mr-sub { font-size: .74rem; font-weight: 400; color: var(--muted); }
   .mr-err { font-size: .84rem; color: var(--muted); font-style: italic; }
-  .kb-chunk-h.kb-chunk-router span { color: var(--accent); font-weight: 600; }
+  .kb-chunk-h.kb-chunk-router span { color: var(--accent-ink); font-weight: 600; }
   /* The way back stays in reach while the rep reads on — the landing scrolls the reader. */
   /* (.kbd-body-scoped: the later .kbd-item rule would clear the background) */
   .kbd-body .kbd-backto { position: sticky; top: -10px; z-index: 3; margin-bottom: 6px; border: 1px dashed var(--line); background: var(--paper-card); box-shadow: 0 6px 8px -8px rgba(0,0,0,.35); }
   .kbd-body .kbd-backto:hover { background: var(--paper-2); }
-  .kbd-backto b { font-family: var(--mono); color: var(--accent); }
+  .kbd-backto b { font-family: var(--mono); color: var(--accent-ink); }
   /* Batch M1 — the manual import dialog */
   .kb-man { max-width: 560px; }
   .kb-man-note { font-size: .8rem; color: var(--muted); margin: 0 0 10px; line-height: 1.5; }
   .kb-man-lbl { display: block; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 6px 0 4px; }
   .kb-man-input { width: 100%; box-sizing: border-box; font: inherit; font-size: .85rem; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-card); color: var(--ink); }
-  .kb-man-go:not(:disabled) { background: var(--accent); color: var(--paper-card); border-color: var(--accent); }   /* not #fff: --accent is a light green / lilac in dark mode */
+  .kb-man-go:not(:disabled) { background: var(--accent-ink); color: var(--paper-card); border-color: var(--accent-ink); }   /* not #fff: --accent is a light green / lilac in dark mode */
   .kb-man-go:disabled { opacity: .5; cursor: not-allowed; }
   .kb-man-gate { margin: 4px 0 0; }
   .kb-man-picked { margin: 4px 0 0; color: var(--ink); }
@@ -195,7 +195,7 @@
   .kb-oop-mapbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 2px 0 4px; font-size: 12px; }
   .kb-oop-mapbtn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); color: var(--ink); font: inherit; cursor: pointer; }
   .kb-oop-mapbtn[aria-expanded="true"] { background: var(--paper-2); }
-  .kb-oop-route { color: var(--accent); }
+  .kb-oop-route { color: var(--accent-ink); }
   .kb-oop-map { margin: 4px 0 8px; }
   .kb-oop-map[hidden] { display: none; }
   .kb-oop-map-img { display: block; width: 100%; max-width: 640px; height: auto; border: 1px solid var(--line); border-radius: var(--radius); }
@@ -353,6 +353,10 @@
   .kb-ins-cover.gap { display: flex; gap: 6px; align-items: flex-start; padding: 6px 9px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--ink); }
   .kb-ins-cover.gap > svg { flex: none; margin-top: 2px; color: var(--warning-deep); }
   .kb-ins-cover span { min-width: 0; }
+  /* FO-26-97: when the table was imported; an old import on the warn tint, like a gap. */
+  .kb-ins-imported { font-size: .72rem; color: var(--muted); margin: 4px 0 2px; }
+  .kb-ins-imported.old { padding: 5px 9px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--ink); }
+  .kb-ins-imported.old > svg { color: var(--warning-deep); vertical-align: -1px; }
   .kb-ins-cover b { font-weight: 600; }
   .kb-ins-guide.gap { background: var(--warn-soft); color: var(--ink); }
   .kb-ins-also span { min-width: 0; }
@@ -402,7 +406,7 @@
   [data-kb-nav]:focus:not(:focus-visible) { box-shadow: 0 0 0 2px var(--accent); }
   .kb-oop-copy { background: none; border: none; padding: 0 3px 0 0; margin: 0; cursor: pointer;
     color: var(--muted-2); vertical-align: baseline; line-height: 1; }
-  .kb-oop-copy:hover, .kb-oop-copy:focus-visible { color: var(--accent); }
+  .kb-oop-copy:hover, .kb-oop-copy:focus-visible { color: var(--accent-ink); }
 
   /* §4 — landing panel (right side when nothing is selected) */
   /* The landing is wider than it was so the two-panel band has room; the
@@ -425,7 +429,7 @@
   .kb-home-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-align: left; font: inherit; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-card); color: var(--ink); }
   button.kb-home-card { cursor: pointer; }
   button.kb-home-card:hover, button.kb-home-card:focus-visible { border-color: var(--border-strong); background: var(--paper-2); }
-  .kb-home-k { display: flex; align-items: center; gap: 6px; font-size: .9rem; font-weight: 600; color: var(--accent); }
+  .kb-home-k { display: flex; align-items: center; gap: 6px; font-size: .9rem; font-weight: 600; color: var(--accent-ink); }
   .kb-home-k-ink { color: var(--ink); }
   .kb-home-ex { display: flex; flex-direction: column; gap: 2px; font-size: .84rem; color: var(--muted); }
   .kb-home-hint { font-size: .72rem; color: var(--muted-2); }
@@ -459,7 +463,7 @@
   .kb-land-rd:hover { background: none; }
   .kb-land-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
   .kb-land-rd-open { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; background: none; border: none; text-align: left; font: inherit; cursor: pointer; color: var(--ink); padding: 0; }
-  .kb-land-rd-open:hover .kb-land-t { color: var(--accent); }
+  .kb-land-rd-open:hover .kb-land-t { color: var(--accent-ink); }
   /* #2 — stale-flag marker (rep "out of date") sits red vs the neutral age dot. */
   .kb-land-dot.stale { background: var(--danger); }
   .kb-land-dot.sugg { background: var(--info); }   /* E3: a suggestion alone is not an alarm */
@@ -531,7 +535,7 @@
   .kb-ed textarea { min-height: 200px; font-family: var(--mono); font-size: .85rem; resize: vertical; }
   .kb-typetog { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .kb-typetog button { background: var(--paper-2); border: none; padding: 6px 14px; cursor: pointer; font: inherit; color: var(--muted); }
-  .kb-typetog button.on { background: var(--accent); color: var(--paper-card); }
+  .kb-typetog button.on { background: var(--accent-ink); color: var(--paper-card); }
   .kb-ed-prev { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--paper); margin-top: 6px; max-height: 240px; overflow: auto; }
   /* Operator 2026-08-25 — editor file ingest (drop zone + result note). */
   .kb-ed-drop {
@@ -676,7 +680,7 @@
   .kb-item-sec:hover { color: var(--ink); }
   .kb-chunk-doc { margin-bottom: 14px; }
   .kb-chunk-doc-h { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; font: inherit; font-size: .9rem; font-weight: 600; padding: 6px 2px; border: none; background: none; color: var(--ink); cursor: pointer; }
-  .kb-chunk-doc-h:hover .kb-chunk-doc-t { color: var(--accent); }
+  .kb-chunk-doc-h:hover .kb-chunk-doc-t { color: var(--accent-ink); }
   .kb-chunk-doc-h .kb-snip { font-weight: 400; margin-left: auto; }
   .kb-chunk { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 4px 14px 10px; margin: 6px 0; }
   .kb-chunk-h { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 8px 0 2px; }
@@ -749,6 +753,8 @@ MANUAL_HOST.install({
   drawerOpenItem: function () { return kbDrawerOpenItem_.apply(null, arguments); },
   drawerOpen: function () { return kbDrawerOpen_.apply(null, arguments); },
   drawerTitle: function () { return KB_DRAWER.cur ? KB_DRAWER.cur.title : ''; },
+  // FO-26-48: a failed image load reaches the ClientErrors tab (Admin → System).
+  reportImageError: function (msg) { if (typeof errBeaconSend_ === 'function') errBeaconSend_(msg, '', 'errorState'); },
 });
 var KB_EDIT = null;
 
@@ -1111,7 +1117,7 @@ function kbOpenSynonyms_() {
         '<div class="kb-syn-seed"><button type="button" class="kb-btn" onclick="kbSeedPayorSynonyms_(this)">' + icon('plus', 12) + ' Suggest payor aliases</button>' +
           '<span class="kb-syn-seed-msg" id="kb-syn-seed-msg" role="status" aria-live="polite">From the payor sheet’s names — added below for you to review, then Save.</span></div>' +
         '<div class="kb-ed-foot"><button class="kb-btn" data-kb-synclose="1">Cancel</button>' +
-        '<button class="kb-btn" style="background:var(--accent);color:var(--paper-card);border-color:var(--accent)" onclick="kbSaveSynonyms_(this)">' + icon('check', 13) + ' Save</button></div>';
+        '<button class="kb-btn" style="background:var(--accent-ink);color:var(--paper-card);border-color:var(--accent-ink)" onclick="kbSaveSynonyms_(this)">' + icon('check', 13) + ' Save</button></div>';
     })
     .withFailureHandler(function (e) { var body = document.getElementById('kb-syn-body'); if (body) body.innerHTML = errorStateHtml_((e && e.message) || 'Failed to load synonyms'); })   // A12
     .kbGetSearchConfig();
@@ -2374,10 +2380,15 @@ function oopEligHeaderHtml_(addr, res) {
   // therefore eligible" for an item that never asked about cities.
   var dc = res.deliveryCities || [];
   if (dc.length) {
-    html += '<div class="kb-elig-city">' + icon('checkCircle', 12) + ' ' +
+    // 26post (operator 2026-12-08): a city whose Accepts cell says "No" is
+    // listed and NOT served — said so, under a warning, never a green check.
+    var anyNot = dc.some(function (c) { return c.served === 'no'; });
+    html += '<div class="kb-elig-city">' + icon(anyNot ? 'warning' : 'checkCircle', 12) + ' ' +
       dc.map(function (c) {
+        var acc = String(c.accepts || '');
         return esc(c.name) + (c.state ? ', ' + esc(c.state) : '') +
-          (c.accepts ? ' — delivers ' + esc(c.accepts) : ' — listed delivery city');
+          (c.served === 'no' ? ' — listed, but its Accepts cell says "' + esc(acc) + '": not served'
+            : (acc ? ' — delivers ' + esc(acc) : ' — listed delivery city'));   // a served city reads as it always did
       }).join(' · ') +
       '<span class="kb-elig-city-note">Applies only to items whose Area Eligibility names the city list — each verdict below says so.</span>' +
     '</div>';
@@ -2784,6 +2795,28 @@ function insNoteHtml_(t, named) {
   }
   return '';
 }
+/** PURE (Node-pinned) — FO-26-97 (operator 2026-12-09): when each payor table
+ *  was last imported, so a rep can tell a current answer from an old one. Said
+ *  plainly when the import is `staleDays` or more old (the server's number —
+ *  no number here, g131); an import the app never dated says so; an answer from
+ *  before this change (no `importedAt` key at all) draws nothing. `now` is for
+ *  the pin. */
+function insImportedHtml_(t, staleDays, named, now) {
+  if (!t || !('importedAt' in t)) return '';
+  if (t.importedAt === null) return '<div class="kb-ins-imported">' + (named && t.label ? esc(t.label) + '’s' : 'This table’s') + ' import date could not be read.</div>';
+  var who = named && t.label ? esc(t.label) + ' was ' : 'This table was ';
+  var ms = t.importedAt ? Date.parse(t.importedAt) : NaN;
+  if (!isFinite(ms)) return '<div class="kb-ins-imported">' + who + 'imported before the app recorded import dates.</div>';
+  var d = new Date(ms);
+  var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var when = d.getDate() + ' ' + M[d.getMonth()] + ' ' + d.getFullYear();
+  var days = Math.floor(((now == null ? Date.now() : now) - ms) / 86400000);
+  if (typeof staleDays === 'number' && staleDays > 0 && days >= staleDays) {
+    return '<div class="kb-ins-imported old" role="note">' + icon('warning', 11) + ' ' + who + 'imported ' + esc(when) + ', ' + days +
+      ' days ago — its source sheet may have changed since. Check the source sheet before quoting, or re-import it.</div>';
+  }
+  return '<div class="kb-ins-imported">' + who + 'imported ' + esc(when) + '.</div>';
+}
 /** PT1: the key the table's own source export carries ("Try = Create account
  *  and insurance team will verify") — the sheet's words, escaped. A table can
  *  mean something different by a value than another does, so each group shows
@@ -2907,13 +2940,16 @@ function insRenderResults_(suffix, q, res) {
     // F5 (cycle 26): "not listed" is a claim about EVERY payor table. When one
     // was not searched the claim is not made — the TRY rule is for a plan the
     // sheets do not carry, not for one whose sheet was never read.
+    // FO-26-100 (operator 2026-12-09): the ANSWER first. The tables' standing
+    // notes run to several lines each, and drawn above it they pushed "not
+    // listed" below the panel's fold; they follow it now, as what applies.
     var cov = insCoverage_(res);
-    host.innerHTML = tables.map(function (t) { return insNoteHtml_(t, named); }).join('') + insCoverageHtml_(res, true) +
-      (cov.known && !cov.complete
+    host.innerHTML = (cov.known && !cov.complete
         ? '<div class="kb-ins-guide gap">' + icon('warning', 13) + ' “' + esc(q) + '” isn’t in the payor tables that were searched — but not every table was, ' +
-          'so this is <b>not yet</b> “plan not listed”. Check the table named above in its source sheet before following the TRY rules.</div>'
+          'so this is <b>not yet</b> “plan not listed”. Check the table named below in its source sheet before following the TRY rules.</div>'
         : '<div class="kb-ins-guide">' + icon('info', 13) + ' “' + esc(q) + '” isn’t in the payor sheet. ' +
-          'Per the acceptance criteria, a plan that isn’t listed follows the <b>TRY</b> rules — submit to test authorization; credentialing decides going forward.</div>');
+          'Per the acceptance criteria, a plan that isn’t listed follows the <b>TRY</b> rules — submit to test authorization; credentialing decides going forward.</div>') +
+      insCoverageHtml_(res, true) + tables.map(function (t) { return insNoteHtml_(t, named) + insImportedHtml_(t, res.staleDays, named); }).join('');
     oopRepaintXref_(suffix);
     return;
   }
@@ -3048,7 +3084,7 @@ function insRenderResults_(suffix, q, res) {
     if (!cards[tk]) return;
     html += '<div class="kb-ins-group">' +
       (named ? '<div class="kb-ins-group-h">' + esc(t.label) + '</div>' : '') +
-      insNoteHtml_(t, named) + cards[tk] + insKeyHtml_(t.legend) + '</div>';
+      insNoteHtml_(t, named) + cards[tk] + insKeyHtml_(t.legend) + insImportedHtml_(t, res.staleDays, named) + '</div>';
   });
   // Payor 2: the count a rep is told to narrow is of plans holding EVERY word
   // — "8 of 1,770" counted every row that shared one. An answer with no such
@@ -3758,7 +3794,7 @@ function kbRenderItem_(item) {
   // #4 — draft→publish + revision history (admin authoring affordances).
   var isDraft = item.status === 'draft';
   var publishBtn = (mgr && isDraft)
-    ? '<button class="kb-btn" style="background:var(--accent);color:var(--paper-card);border-color:var(--accent)" onclick="kbPublishItem_(\'' + esc(item.id) + '\')">' + icon('check', 13) + ' Publish</button>'
+    ? '<button class="kb-btn" style="background:var(--accent-ink);color:var(--paper-card);border-color:var(--accent-ink)" onclick="kbPublishItem_(\'' + esc(item.id) + '\')">' + icon('check', 13) + ' Publish</button>'
     : '';
   var historyBtn = mgr
     ? '<button class="kb-btn" onclick="kbOpenRevisions_(\'' + esc(item.id) + '\')">' + icon('list', 13) + ' History</button>'
@@ -4347,7 +4383,7 @@ function kbRenderEditor_() {
     '<div class="kb-ed-foot">' +
       '<label class="kb-ed-draft" title="A draft is hidden from reps until you publish it"><input type="checkbox" id="kb-ed-draft"' + (e.status === 'draft' ? ' checked' : '') + '> Save as draft</label>' +
       '<button class="kb-btn" data-kb-close="1">Cancel</button>' +
-      '<button class="kb-btn" style="background:var(--accent);color:var(--paper-card);border-color:var(--accent);" onclick="kbSaveFromEditor_(this)">' + icon('check', 13) + ' Save</button></div>' +
+      '<button class="kb-btn" style="background:var(--accent-ink);color:var(--paper-card);border-color:var(--accent-ink);" onclick="kbSaveFromEditor_(this)">' + icon('check', 13) + ' Save</button></div>' +
   '</div>';
   ov.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-kb-close]')) closeOverlay(ov); });   // SH-02: focus returns; UI-ESC: asks first
   kbBindEditorDrop_(ov);

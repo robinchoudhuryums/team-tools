@@ -429,7 +429,7 @@
      privileged team-facing tabs read distinctly from the rep tabs. */
   .tt-btn.tt-mgr { background: linear-gradient(to top, var(--accent-soft), transparent 68%); border-top-left-radius: 7px; border-top-right-radius: 7px; }
   .tt-btn.tt-mgr.active { background: linear-gradient(to top, var(--accent-soft), transparent 52%); }
-  .tt-mgr-mark { display: inline-flex; align-items: center; color: var(--accent); opacity: .6; margin-left: -1px; }
+  .tt-mgr-mark { display: inline-flex; align-items: center; color: var(--accent-ink); opacity: .6; margin-left: -1px; }
   /* Dark mode: native date/time pickers (incl. the calendar-picker indicator)
      render black-on-dark and become invisible. color-scheme:dark tells the
      browser to draw the control + its icon for a dark surface. App-wide. */
@@ -468,7 +468,7 @@
     color: currentColor;
   }
   .nav-btn .nav-icon svg { width: 100%; height: 100%; }
-  .nav-btn.active { color: var(--accent); font-weight: 600; }
+  .nav-btn.active { color: var(--accent-ink); font-weight: 600; }
   .nav-btn.active::before {
     content: ''; position: absolute; top: 0; left: 50%;
     transform: translateX(-50%);
@@ -643,7 +643,7 @@
     font-family: var(--mono);
     font-size: 10px; font-weight: 600; letter-spacing: .08em;
   }
-  .punch-tag.in  { color: var(--good); }
+  .punch-tag.in  { color: var(--good-ink); }
   .punch-tag.out { color: var(--warn); }
   .punch-tv {
     font-family: var(--mono);
@@ -764,11 +764,11 @@
   .actions .sec:active:not(:disabled) { transform: translateY(0) scale(.96); }
   .actions .prime svg, .actions .sec svg { width: 18px; height: 18px; }
   .actions .prime {
-    background: var(--accent); color: var(--paper-card);
+    background: var(--accent-ink); color: var(--paper-card);
     border-color: var(--accent); font-weight: 600;
   }
   .actions .prime:hover:not(:disabled) {
-    background: var(--accent-2); border-color: var(--accent-2);
+    background: var(--accent-ink-hover); border-color: var(--accent-ink-hover);
   }
   .actions .prime.clockout {
     background: var(--destructive); border-color: var(--destructive);
@@ -907,9 +907,9 @@
     /* The canonical primary recipe (.actions .prime — V-8): ink comes from
        --paper-card so dark mode gets dark-on-light-green, never #fff on a
        light accent (measured illegible in the first dark shot). */
-    background: var(--accent); color: var(--paper-card);
+    background: var(--accent-ink); color: var(--paper-card);
   }
-  .to-act-go:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .to-act-go:hover { background: var(--accent-ink-hover); border-color: var(--accent-ink-hover); }
   .to-act-hint { font-size: 10px; color: var(--muted-2); margin-top: 4px; }
   .to-act-div { border-top: 1px dashed var(--line); margin: 12px 0 2px; }
   .to-act-btn {
@@ -1048,10 +1048,10 @@
     font-variant-numeric: tabular-nums;
     margin-bottom: 6px;
   }
-  .metric-value.success { color: var(--good); }
+  .metric-value.success { color: var(--good-ink); }
   .metric-value.warning { color: var(--warn); }
   .metric-value.danger  { color: var(--destructive); }
-  .metric-value.info    { color: var(--accent); }
+  .metric-value.info    { color: var(--accent-ink); }
   .metric-sub {
     font-family: var(--ui);
     font-size: 12px; color: var(--muted); font-weight: 500;
@@ -1091,7 +1091,7 @@
     font-feature-settings: 'tnum', 'ss01';
     letter-spacing: -.01em;
   }
-  .tel-value.success { color: var(--good); }
+  .tel-value.success { color: var(--good-ink); }
   .tel-value.warn    { color: var(--warning-deep); }
   .tel-value.crit    { color: var(--danger-deep); }
   .tel-spark {
@@ -1341,10 +1341,10 @@
   .pending-btn svg { width: 14px; height: 14px; }
   .pending-btn:disabled { opacity: .4; cursor: not-allowed; }
   .pb-approve {
-    background: var(--good); color: var(--paper-card);
-    border: 1px solid var(--good);
+    background: var(--good-ink); color: var(--paper-card);   /* FO-26-99 */
+    border: 1px solid var(--good-ink);
   }
-  .pb-approve:hover:not(:disabled) { background: var(--success-deep); border-color: var(--success-deep); }
+  .pb-approve:hover:not(:disabled) { background: var(--good-ink-hover); border-color: var(--good-ink-hover); }
   .pb-deny {
     background: var(--paper-card); color: var(--destructive);
     border: 1px solid var(--destructive);
@@ -1412,7 +1412,7 @@
   .sp-msg-text p:last-child { margin-bottom: 0; }
   .sp-msg-quoted { border-left: 2px solid var(--line); padding: 2px 0 2px 10px; margin-top: 8px; }
   .sp-msg-quoted .sp-msg-text { color: var(--muted); }
-  .sp-earlier > summary { cursor: pointer; font-size: 12px; color: var(--accent); width: fit-content; }
+  .sp-earlier > summary { cursor: pointer; font-size: 12px; color: var(--accent-ink); width: fit-content; }
   .sp-earlier > summary:hover { text-decoration: underline; }
   .sp-trim-note { font-size: 11px; color: var(--muted); font-style: italic; }
   /* flex-wrap (round 2): the claim/assign controls joined this row, and five
@@ -1421,7 +1421,7 @@
   .sp-task-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 8px; }
   .sp-open { font-size: 12px; color: var(--info); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
   .sp-open:hover { text-decoration: underline; }
-  .sp-more { appearance: none; border: none; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+  .sp-more { appearance: none; border: none; background: none; color: var(--accent-ink); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
   .sp-more:hover { text-decoration: underline; }
   .sp-more.is-busy { opacity: .6; cursor: default; }
   /* Operator 2026-08-24 — per-CARD in-flight state. Resolving a request used
@@ -1707,7 +1707,7 @@
   .cal-holiday {
     position: absolute; top: 4px; left: 5px;
     line-height: 1;
-    color: var(--accent);
+    color: var(--accent-ink);
     display: inline-flex; align-items: center; justify-content: center;
   }
   .cal-holiday svg { width: 12px; height: 12px; }
@@ -1837,7 +1837,7 @@
     position: absolute; bottom: 3px; right: 3px;
     font-family: var(--mono);
     font-size: 9px; font-weight: 600; line-height: 1;
-    background: var(--good);
+    background: var(--good-ink);   /* FO-26-99: white text on it */
     color: var(--paper-card);
     padding: 2px 5px; border-radius: 4px;
     font-variant-numeric: tabular-nums;
@@ -1845,7 +1845,7 @@
     display: inline-flex; align-items: center; gap: 3px;
   }
   .cal-hrs svg { width: 9px; height: 9px; }
-  .cal-hrs.in-progress { background: var(--accent); animation: pulse 2s infinite; }
+  .cal-hrs.in-progress { background: var(--accent-ink); animation: pulse 2s infinite; }
   .cal-hrs.warn        { background: var(--warn); }
 
   /* ─── TIMESHEET CALENDAR GRID ────────────────────────────────────────── */
@@ -1888,7 +1888,7 @@
     color: var(--muted); font-weight: 500;
   }
   .leg-dot { width: 8px; height: 8px; border-radius: 50%; }
-  .leg-star { color: var(--accent); display: inline-flex; align-items: center; }
+  .leg-star { color: var(--accent-ink); display: inline-flex; align-items: center; }
   .leg-star svg { width: 12px; height: 12px; }
 
   /* ─── MISSED / RECENT / AUDIT ────────────────────────────────── */
@@ -1957,7 +1957,7 @@
     .emp-card-actions { position: absolute; top: 12px; right: 12px; margin: 0; }
   }
   .emp-card-actions .de-open-btn { margin-left: 0; }
-  .de-open-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .de-open-btn:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
   .de-open-btn svg { width: 13px; height: 13px; }
 
   .audit-row {
@@ -2021,8 +2021,8 @@
      entirely. */
   .export-btn-large {
     width: 100%; padding: 13px 15px;
-    background: var(--accent); color: var(--paper-card);
-    border: 1px solid var(--accent); border-radius: var(--radius);
+    background: var(--accent-ink); color: var(--paper-card);
+    border: 1px solid var(--accent-ink); border-radius: var(--radius);
     font-family: var(--ui);
     font-size: 13px; font-weight: 600;
     cursor: pointer; letter-spacing: .02em;
@@ -2031,8 +2031,8 @@
   }
   .export-btn-large svg { width: 16px; height: 16px; }
   .export-btn-large:hover {
-    background: var(--accent-2);
-    border-color: var(--accent-2);
+    background: var(--accent-ink-hover);
+    border-color: var(--accent-ink-hover);
     box-shadow: var(--shadow-sm);
   }
   .export-btn-large:disabled { opacity: .5; cursor: not-allowed; }
@@ -2168,7 +2168,7 @@
   }
   .de-break-add {
     font-family: var(--ui); font-size: 12px; font-weight: 600;
-    color: var(--accent); background: transparent;
+    color: var(--accent-ink); background: transparent;
     border: 1px solid var(--accent); border-radius: var(--radius-sm);
     padding: 5px 11px; cursor: pointer;
     transition: background var(--t) var(--ease);
@@ -2220,7 +2220,7 @@
   .tcal-act-n { display: block; font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
   .de-act-ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted-2); }
   .de-act-sug { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; color: var(--ink); }
-  .de-act-apply { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: transparent;
+  .de-act-apply { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent-ink); background: transparent;   /* FO-26-61: text takes the ink (g61) — 3.91:1 on the lunch strip */
     border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: 2px 10px; cursor: pointer; }
   .de-act-apply:hover { background: var(--accent-soft); }
   .de-act-note { margin-top: 6px; color: var(--muted-2); }
@@ -2237,6 +2237,11 @@
   .payclose-inf { margin-top: 8px; }
   .payclose-inf-head { font-size: 12px; color: var(--info-deep); margin-bottom: 2px; }
   .payclose-inf-asked { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  /* FO-26-61 — the close card's flagged days */
+  .payclose-flags { margin-top: 8px; }
+  .payclose-flags-head { font-size: 12px; color: var(--warning-deep); margin-bottom: 2px; }
+  .payclose-flag-btn { margin: 2px 4px 2px 0; }
+  .payclose-flag-old { display: inline-block; margin: 2px 6px 2px 0; font-size: 12px; color: var(--muted); }
   .tcal-act-stale { color: var(--warning-deep); }
   /* DQ3 (cycle 26): confirm a saved inferred time without changing it. */
   .de-inf-tag.confirmed { color: var(--success-deep); border-style: solid; border-color: var(--success-deep); }
@@ -2496,10 +2501,10 @@
   .toast-icon {
     flex-shrink: 0;
     display: inline-flex; align-items: center; justify-content: center;
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .toast-icon svg { width: 16px; height: 16px; }
-  .toast-success .toast-icon { color: var(--good); }
+  .toast-success .toast-icon { color: var(--good-ink); }
   .toast-error   .toast-icon { color: var(--destructive); }
   .toast-warn    .toast-icon { color: var(--warn); }
   .toast-info    .toast-icon { color: var(--info); }
@@ -2521,7 +2526,7 @@
   .toast-act {
     appearance: none; flex-shrink: 0; align-self: center;
     padding: 4px 10px; border: 0; border-radius: 6px;
-    background: var(--accent); color: var(--paper-card); cursor: pointer;
+    background: var(--accent-ink); color: var(--paper-card); cursor: pointer;
     font: inherit; font-size: var(--text-sm); font-weight: 600;
     transition: filter .15s ease;
   }
@@ -2680,7 +2685,7 @@
     padding: 0;
   }
   .sb-popout-btn:hover {
-    color: var(--accent); border-color: var(--border-strong);
+    color: var(--accent-ink); border-color: var(--border-strong);
     background: var(--paper-card);
   }
   .mobile-header .sb-popout-btn { width: 26px; height: 26px; }

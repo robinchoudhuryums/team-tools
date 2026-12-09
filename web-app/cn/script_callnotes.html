@@ -191,7 +191,7 @@
      stamp's right edge. Its text is the stamp's, not uppercase. */
   .frame-stamp .copyhint { display: inline-flex; align-items: center; gap: 4px; }
   .cn-tip { position: relative; display: inline-flex; color: var(--muted); cursor: help; border-radius: 50%; }
-  .cn-tip:hover, .cn-tip:focus-visible { color: var(--accent); outline: none; }
+  .cn-tip:hover, .cn-tip:focus-visible { color: var(--accent-ink); outline: none; }
   .cn-tip::after {
     content: attr(data-tip);
     position: absolute; right: -6px; top: calc(100% + 8px); z-index: 30;
@@ -251,7 +251,7 @@
      the vocabulary reads at a glance (icon tint only; ON state unchanged). */
   .flag-btn.action svg   { color: var(--warn); }
   .flag-btn.training svg { color: var(--info); }
-  .flag-btn.review svg   { color: var(--accent); }
+  .flag-btn.review svg   { color: var(--accent-ink); }
   .flag-btn.urgent svg   { color: var(--destructive); }
   .flag-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
   .flag-btn.on { border-color: transparent; }
@@ -341,7 +341,7 @@
     display: flex; flex-direction: column; align-items: center; gap: 14px;
     padding: 44px 36px; text-align: center;
   }
-  .cn-compose-loading .env { color: var(--accent); animation: cnEnvFly 1.1s ease-in-out infinite; }
+  .cn-compose-loading .env { color: var(--accent-ink); animation: cnEnvFly 1.1s ease-in-out infinite; }
   .cn-compose-loading .msg { font-size: 13px; color: var(--muted); }
   @keyframes cnEnvFly {
     0%   { transform: translateY(0) rotate(0deg); opacity: .9; }
@@ -523,6 +523,21 @@
     .m-table.cn-dd-table .cn-dd-reason { min-width: 0; max-width: none; }
     .m-table.cn-dd-table td:empty { display: none; }   /* no blank "Reason" line on a card */
   }
+  /* FO-26-60: the automation jobs table — its Last run and Expected cells are
+     sentences, so they wrap; the job name keeps a readable column; on a phone it
+     reads as one card per job, like the delivery table above. */
+  .m-table.cn-jobs-table td { white-space: normal; vertical-align: top; font-size: 12px; line-height: 1.45; }
+  .m-table.cn-jobs-table td.m-name { min-width: 150px; }
+  .m-table.cn-jobs-table td:nth-child(3) { min-width: 180px; }
+  @media (max-width: 540px) {
+    .m-table.cn-jobs-table thead { display: none; }
+    .m-table.cn-jobs-table, .m-table.cn-jobs-table tbody, .m-table.cn-jobs-table tr { display: block; width: 100%; }
+    .m-table.cn-jobs-table tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .m-table.cn-jobs-table td { display: flex; gap: 8px; padding: 2px 0; border-bottom: 0; text-align: left; min-width: 0; }
+    .m-table.cn-jobs-table td::before { content: attr(data-label); flex: 0 0 84px; font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--muted); padding-top: 2px; }
+    .m-table.cn-jobs-table td.m-name, .m-table.cn-jobs-table td:nth-child(3) { min-width: 0; }
+  }
   .cn-store-detail { font-size: 12px; color: var(--muted); line-height: 1.5; }
   .cn-store-detail .fix { color: var(--warning-deep); }
   .cn-store-detail .bad { color: var(--danger-deep); }
@@ -549,12 +564,74 @@
   .cn-finding .cn-finding-d { grid-column: 2; font-size: 12px; color: var(--muted); line-height: 1.5; }
   .cn-finding .cn-finding-f { grid-column: 2; font-size: 12px; color: var(--ink); line-height: 1.5; }
   .cn-finding .cn-finding-f a { margin-left: 6px; }
-  .cn-finding .cn-finding-area { grid-column: 2; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-3); }
+  .cn-finding .cn-finding-area { grid-column: 2; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); }   /* 26post R15: --muted-3 is decoration only — 2.28:1 */
+  /* 26post R14 — Admin → Config grouped and folded. The jump bar sticks to the
+     top of the scroll; each card is a heading button (chevron · title ·
+     summary · Unsaved) over a body that only shows or hides. Saves sit at the
+     card's own size, not stretched across the row. */
+  .cn-cfg-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+    padding: 10px 12px; margin: 0 0 16px; background: var(--paper-card); border: 1px solid var(--line);
+    border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
+  .cn-cfg-find { margin: 0; flex: 1 1 200px; max-width: 280px; }
+  .cn-cfg-jump { display: flex; flex-wrap: wrap; gap: 4px 12px; flex: 10 1 auto; }
+  .cn-cfg-jump a { font-size: 12px; color: var(--accent-ink); text-decoration: none; white-space: nowrap; }
+  .cn-cfg-jump a:hover, .cn-cfg-jump a:focus-visible { text-decoration: underline; }
+  .cn-cfg-bar .sp-more { color: var(--accent-ink); }
+  .cn-cfg-unsaved { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--warning-deep); }
+  .cn-cfg-unsaved[hidden] { display: none; }
+  .cn-cfg-group { margin: 0 0 22px; }
+  .cn-cfg-group[hidden] { display: none; }
+  .cn-cfg-group-h { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0 0 8px; letter-spacing: 0; }
+  .cn-cfg-card { background: var(--paper-card); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; }
+  .cn-cfg-card[hidden] { display: none; }
+  .cn-cfg-head { appearance: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%;
+    padding: 12px 16px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
+  .cn-cfg-head:hover { background: var(--paper-2); }
+  .cn-cfg-head:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+  .cn-cfg-head .day-section-label { margin: 0 !important; }
+  .cn-cfg-chev { display: inline-flex; align-self: center; color: var(--muted); transition: transform .15s var(--ease); }
+  .cn-cfg-card.is-open .cn-cfg-chev { transform: rotate(90deg); }
+  .cn-cfg-sum { font-size: 12px; color: var(--muted); flex: 1 1 200px; }
+  .cn-cfg-sum.tone-warn { color: var(--warning-deep); font-weight: 600; }
+  .cn-cfg-dirty { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600;
+    color: var(--warning-deep); background: var(--warn-soft); border-radius: 999px; padding: 1px 8px; }
+  .cn-cfg-dirty[hidden] { display: none; }
+  .cn-cfg-body { padding: 0 20px 16px; }
+  .cn-cfg-body[hidden] { display: none; }
+  .cn-cfg-body .btn-modal-ok { flex: 0 0 auto; width: auto; min-width: 140px; margin-left: auto !important; }
+  /* the retention panel brings its own card; inside the fold it drops that chrome and its first heading */
+  .cn-cfg-card[data-cfg="retention"] #cn-admin-retention > div:first-child { border: 0; padding: 0; margin: 0; background: none; }
+  .cn-cfg-card[data-cfg="retention"] #cn-admin-retention > div:first-child > .day-section-label:first-child { display: none; }
+  .cn-cfg-none { padding: 18px; text-align: center; font-size: 13px; color: var(--muted); }
+  .cn-cfg-none[hidden] { display: none; }
+  /* 26post R15 — System and Overview sections folded to one line each. The
+     panel inside keeps its slot and markup; inside the fold it drops its own
+     card chrome and its first heading (the fold names it). */
+  .cn-sys-fold { background: var(--paper-card); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; }
+  .cn-sys-fold-head { appearance: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%;
+    padding: 12px 16px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
+  .cn-sys-fold-head:hover { background: var(--paper-2); }
+  .cn-sys-fold-head:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+  .cn-sys-fold.is-open .cn-cfg-chev { transform: rotate(90deg); }
+  .cn-sys-fold-t { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .cn-sys-fold-sum { font-size: 12px; color: var(--muted); flex: 1 1 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-sys-fold-sum.tone-ok { color: var(--success-deep); }
+  .cn-sys-fold-sum.tone-warn { color: var(--warning-deep); font-weight: 600; }
+  .cn-sys-fold-sum.tone-crit { color: var(--danger-deep); font-weight: 600; }
+  .cn-sys-fold-body { padding: 0 16px 14px; }
+  .cn-sys-fold-body[hidden] { display: none; }
+  .cn-sys-fold-body > div > .panel { border: 0; box-shadow: none; padding: 0; margin: 0 !important; background: none; }
+  .cn-sys-fold-body > div > .panel > :first-child:is(h2.card-label, .day-section-label) { display: none; }
+  .cn-sys-fold[data-sys="deploy"] { margin-top: 18px; }
+  .cn-sys-fold[data-sys="deploy"] #cn-admin-deploy > .day-section-label:first-child { display: none; }
+  /* the store and finding links were the browser's own blue — 1.96:1 on the dark card */
+  #cn-sys-findings a:not([class]), .cn-sys-fold-body a:not([class]) { color: var(--accent-ink); }
+  .cn-dd-log > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent-ink); margin: 4px 0 8px; width: fit-content; }
   .cn-ok-list { margin: 0 0 18px; font-size: 12px; color: var(--muted); }
   .cn-ok-list summary { cursor: pointer; color: var(--success-deep); font-weight: 600; }
   .cn-ok-list ul { margin: 6px 0 0; padding-left: 18px; }
   .cn-ok-list li { margin: 2px 0; }
-  .cn-ok-list li .why { color: var(--muted-3); }
+  .cn-ok-list li .why { color: var(--muted-2); }
   @media (max-width: 560px) { .cn-finding { grid-template-columns: 1fr; } .cn-finding .cn-finding-d, .cn-finding .cn-finding-f, .cn-finding .cn-finding-area { grid-column: 1; } }
   /* The System tab's count badge — a text equivalent rides aria-label (A6). */
   .cn-admin-tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 5px; border-radius: var(--radius-pill); font-size: 10px; font-weight: 700; letter-spacing: 0; background: var(--warn-fill); color: var(--on-warn); }
@@ -713,8 +790,8 @@
     padding: 6px 8px; background: var(--paper-card); color: var(--ink);
     font-family: var(--ui); font-size: 12px;
   }
-  .qa-clarify-submit { background: var(--accent); color: var(--paper-card); border-color: var(--accent); }
-  .qa-clarify-submit:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .qa-clarify-submit { background: var(--accent-ink); color: var(--paper-card); border-color: var(--accent-ink); }
+  .qa-clarify-submit:hover { background: var(--accent-ink-hover); border-color: var(--accent-ink-hover); }
 
   /* ═══════════════════════════════════════════════════════════════════
      CALL NOTES — V4 LOG REDESIGN (Phase 4) [retained for fallback CSS]
@@ -870,10 +947,10 @@
   .cn-action-sec.danger { color: var(--danger-deep); }
   .cn-action-sec.danger:hover { background: var(--destructive-soft); border-color: var(--destructive); }
   .cn-action-prime {
-    border: 1px solid var(--accent); background: var(--accent); color: var(--paper-card);
+    border: 1px solid var(--accent-ink); background: var(--accent-ink); color: var(--paper-card);
     font-weight: 600;
   }
-  .cn-action-prime:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .cn-action-prime:hover { background: var(--accent-ink-hover); border-color: var(--accent-ink-hover); }
   .cn-action-sec svg, .cn-action-prime svg { width: 14px; height: 14px; }
   .cn-action-prime .kbd-chip,
   .cn-action-sec  .kbd-chip {
@@ -1184,7 +1261,7 @@
   .cn-scratch-editor ul, .cn-scratch-editor ol { margin: 4px 0; padding-left: 22px; }
   .cn-sp-c-red    { color: var(--danger); }   /* each token flips with the theme */
   .cn-sp-c-amber  { color: var(--warn); }
-  .cn-sp-c-green  { color: var(--good); }
+  .cn-sp-c-green  { color: var(--good-ink); }
   .cn-sp-c-blue   { color: var(--info); }
   .cn-sp-c-purple { color: var(--intake-pap); }
   .cn-sp-s-small  { font-size: .85em; }
@@ -1330,7 +1407,7 @@
   }
   .cn-flag-btn:hover { color: var(--ink); }
   .cn-flag-btn.active.action   { color: var(--warn);        background: var(--warn-soft); }
-  .cn-flag-btn.active.training { color: var(--accent);      background: var(--accent-soft); }
+  .cn-flag-btn.active.training { color: var(--accent-ink);      background: var(--accent-soft); }
   .cn-flag-btn.active.review   { color: var(--success-deep); background: var(--good-soft); }
   .cn-form-submit {
     flex: 1; min-width: 0;
@@ -1355,7 +1432,7 @@
   .cn-form-submit-secondary {
     flex: 0 1 auto;
     background: var(--paper-card);
-    color: var(--accent);
+    color: var(--accent-ink);
     border: 1px solid var(--accent);
   }
   .cn-form-submit-secondary:hover:not(:disabled) {
@@ -1453,9 +1530,9 @@
   .cn-filter-chip.cn-fc-action:not([aria-pressed="true"])    { color: var(--warning-deep); border-color: color-mix(in srgb, var(--warn), transparent 70%); }
   .cn-filter-chip.cn-fc-action[aria-pressed="true"]          { background: var(--warn-fill); border-color: var(--warn-fill); color: var(--on-warn); }
   .cn-filter-chip.cn-fc-training:not([aria-pressed="true"])  { color: var(--info-deep); border-color: color-mix(in srgb, var(--accent), transparent 70%); }
-  .cn-filter-chip.cn-fc-training[aria-pressed="true"]        { background: var(--accent); border-color: var(--accent); color: var(--paper-card); }
+  .cn-filter-chip.cn-fc-training[aria-pressed="true"]        { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--paper-card); }
   .cn-filter-chip.cn-fc-review:not([aria-pressed="true"])    { color: var(--success-deep); border-color: color-mix(in srgb, var(--good), transparent 70%); }
-  .cn-filter-chip.cn-fc-review[aria-pressed="true"]          { background: var(--good); border-color: var(--good); color: var(--paper-card); }
+  .cn-filter-chip.cn-fc-review[aria-pressed="true"]          { background: var(--good-ink); border-color: var(--good-ink); color: var(--paper-card); }
 
   /* ── Rolling stack — saved note cards ───────────────────────────── */
   .cn-stack-empty {
@@ -1580,7 +1657,7 @@
      form's flag toolbar, applied to saved-note card actions even when OFF. */
   .cn-card-actions .cn-act-btn.action svg   { color: var(--warn); }
   .cn-card-actions .cn-act-btn.training svg { color: var(--info); }
-  .cn-card-actions .cn-act-btn.review svg   { color: var(--accent); }
+  .cn-card-actions .cn-act-btn.review svg   { color: var(--accent-ink); }
   .cn-card-actions .cn-act-btn.action.is-on   { background: var(--warn-soft);   color: var(--warning-deep); }
   .cn-card-actions .cn-act-btn.training.is-on { background: var(--info-soft);   color: var(--info-deep);    }
   .cn-card-actions .cn-act-btn.review.is-on   { background: var(--good-soft);   color: var(--success-deep); }
@@ -1646,7 +1723,7 @@
     vertical-align: middle;
     transition: color var(--t) var(--ease);
   }
-  .cn-voice-mic:hover { color: var(--accent); }
+  .cn-voice-mic:hover { color: var(--accent-ink); }
   .cn-voice-mic.listening {
     color: var(--danger);
     animation: cn-mic-pulse 0.9s var(--ease) infinite;
@@ -1703,7 +1780,7 @@
     white-space: nowrap;
     transition: border-color var(--t) var(--ease), color var(--t) var(--ease), background var(--t) var(--ease);
   }
-  .cn-mgr-reply-save:hover { background: var(--accent); color: var(--paper-card); border-color: var(--accent); }
+  .cn-mgr-reply-save:hover { background: var(--accent-ink); color: var(--paper-card); border-color: var(--accent-ink); }
   .cn-mgr-reply-clear:hover { color: var(--danger-deep); border-color: var(--danger); }
 
   /* ── Stale-flag badge in sidebar nav (count pill) ───────────────── */
@@ -1763,7 +1840,7 @@
   }
   .cn-nr-dirty { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--warning-deep); }
   .cn-nr-save {
-    appearance: none; border: 1px solid var(--accent); background: var(--accent);
+    appearance: none; border: 1px solid var(--accent-ink); background: var(--accent-ink);
     color: var(--paper-card); font-family: var(--ui); font-size: 11px; font-weight: 600;
     padding: 3px 10px; border-radius: var(--radius-pill); cursor: pointer;
   }
@@ -1981,7 +2058,7 @@
   .cn-usage-bar { height: 8px; background: var(--paper-2); border-radius: 4px; overflow: hidden; }
   .cn-usage-bar > span { display: block; height: 100%; background: var(--accent-soft); border-right: 2px solid var(--accent); }
   .cn-usage-n { text-align: right; color: var(--ink); font-weight: 600; }
-  .cn-usage-sub { color: var(--muted-3); font-size: .68rem; }
+  .cn-usage-sub { color: var(--muted-2); font-size: .68rem; }   /* 26post R15: --muted-3 is decoration only — 2.13:1 */
   .cn-usage-reps { font-size: .72rem; color: var(--muted-2); margin-bottom: 12px; }
   .cn-usage-boot { margin-top: 10px; font-size: .78rem; color: var(--muted-2); line-height: 1.5; }
   @media (max-width: 700px) {
@@ -2054,7 +2131,7 @@
 
   /* Stats drill-down — clickable rep name */
   .cn-stats-name-link {
-    color: var(--accent); cursor: pointer;
+    color: var(--accent-ink); cursor: pointer;
     text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--accent), transparent 60%);
     transition: color var(--t) var(--ease), border-color var(--t) var(--ease);
   }
@@ -2284,7 +2361,7 @@
     transition: color var(--t) var(--ease), border-color var(--t) var(--ease), background var(--t) var(--ease);
   }
   .cn-ext-email-btn:hover {
-    color: var(--accent); border-color: var(--accent); background: var(--accent-soft);
+    color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft);
   }
 
   /* ── External email indicator pill on note cards ─────────────────── */
@@ -2561,7 +2638,7 @@
     cursor: pointer; user-select: none;
   }
   .cn-ext-form-mode-toggle .toggle-label.active {
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .cn-ext-form-mode-switch {
     position: relative; width: 32px; height: 18px;
@@ -5002,7 +5079,7 @@ function cnRenderStack_() {
   if (filtered.length > CN_ROLLING_STACK_MAX) {
     html += `<div class="cn-stack-empty">
       ${filtered.length - CN_ROLLING_STACK_MAX} more from earlier today —
-      <a href="#" onclick="event.preventDefault(); showView('callNotesHistory');" style="color:var(--accent);text-decoration:none;font-weight:500;">view in History</a>
+      <a href="#" onclick="event.preventDefault(); showView('callNotesHistory');" style="color:var(--accent-ink);text-decoration:none;font-weight:500;">view in History</a>
     </div>`;
   }
   stack.innerHTML = html;
@@ -11157,7 +11234,7 @@ function cnViewTitleBar_(title, subtitle) {
 function cnEnrollmentMissingHtml_() {
   return `
     <div class="state-center">
-      <div class="state-icon" style="color:var(--accent)">${icon('phone', 44)}</div>
+      <div class="state-icon" style="color:var(--accent-ink)">${icon('phone', 44)}</div>
       <div class="state-title">Not enrolled in Call Notes</div>
       <div class="state-detail">Your account isn't linked to a per-rep call-notes spreadsheet yet.
         Ask your manager to set it up — they'll paste the Sheet ID into column L of the Employees roster.</div>
@@ -11378,7 +11455,6 @@ function enterCallNotesAdminView(area) {
       tab('overview', 'Overview') + tab('system', 'System') + tab('tags', 'Tags') + tab('compliance', 'Compliance') + tab('config', 'Config') + tab('sheets', 'Sheets') +
     '</div>' +
     '<div class="cn-admin-pane" data-pane="overview" style="' + paneStyle('overview') + '">' +
-      '<div id="cn-admin-deploy"></div>' +
       '<div class="day-section-label" style="margin-bottom:8px">System status</div>' +
       // A2: the three cards are LINKS into the System tab (real buttons —
       // INV-173), each scrolled to its own area. Their tone derives from the
@@ -11392,6 +11468,8 @@ function enterCallNotesAdminView(area) {
       // Pre-pilot observability (operator 2026-08-13): which tabs reps
       // actually use — the priorities question needs data, not guesses.
       '<div id="cn-admin-usage"></div>' +
+      // 26post R15 (the ADMIN_HANDOFF proposal): deploy readiness last, folded to its pill.
+      cnSysFoldShell_('deploy', 'Deploy readiness', '<div id="cn-admin-deploy"></div>') +
     '</div>' +
     // Design handoff A2: System is its own sub-tab. Order: Needs attention
     // (every non-ok finding, stated once with its fix and link) → the passing
@@ -11402,12 +11480,16 @@ function enterCallNotesAdminView(area) {
     // re-enter hole to open.
     '<div class="cn-admin-pane" data-pane="system" style="' + paneStyle('system') + '">' +
       '<div id="cn-sys-findings">' + loSweep() + '</div>' +
-      '<div id="cn-admin-storage"></div>' +
-      '<div id="cn-admin-oop"></div>' +
-      '<div id="cn-admin-formulas">' + cnRenderFormulaScanPanel_(null) + '</div>' +
-      '<div id="cn-admin-health"></div>' +
-      '<div id="cn-admin-digests"></div>' +   // G3 (cycle 25 E1) — beside Automation Health
-      '<div id="cn-admin-replyreviews"></div>' +   // E4 (cycle 25, ST1) — how people answered the reply check
+      // 26post R15 (operator 2026-12-08): every section under Needs attention is
+      // folded to one line that says, from the SAME findings list as the dot and
+      // the cards, whether it needs a look (g151). The slots are unchanged inside
+      // the folds — their loaders repaint them as before.
+      cnSysFoldShell_('storage', 'Storage inventory', '<div id="cn-admin-storage"></div>') +
+      cnSysFoldShell_('oop', 'Reference lookups · pricing + delivery reach', '<div id="cn-admin-oop"></div>') +
+      cnSysFoldShell_('formulas', 'Stored formulas', '<div id="cn-admin-formulas">' + cnRenderFormulaScanPanel_(null) + '</div>') +
+      cnSysFoldShell_('health', 'Automation detail', '<div id="cn-admin-health"></div>') +
+      cnSysFoldShell_('digests', 'Email deliveries', '<div id="cn-admin-digests"></div>') +   // G3 (cycle 25 E1) — beside Automation Health
+      cnSysFoldShell_('replyreviews', 'Dept Request reply check', '<div id="cn-admin-replyreviews"></div>') +   // E4 (cycle 25, ST1)
     '</div>' +
     '<div class="cn-admin-pane" data-pane="tags" style="' + paneStyle('tags') + '">' +
       '<div id="cn-admin-augment"></div>' +
@@ -11753,6 +11835,9 @@ function cnLoadDeployReadiness_() {
         return;
       }
       slot.innerHTML = cnRenderDeployReadinessHtml_(res);
+      var dr = (res && res.summary) || {};   // 26post R15: the fold's line is the checklist's own pill
+      cnSysFoldSum_('deploy', dr.fail > 0 ? dr.fail + ' blocking' : (dr.warn > 0 ? dr.warn + ' warning(s)' : 'All clear'),
+        dr.fail > 0 ? 'crit' : (dr.warn > 0 ? 'warn' : 'ok'));
     })
     .withFailureHandler(function (err) {
       if (currentView !== 'callNotesAdmin') return;
@@ -11805,6 +11890,14 @@ function cnAdminTab_(key, anchorId) {
   // A2 — an Overview status card opens System scrolled to its own area.
   if (anchorId) {
     var target = document.getElementById(anchorId);
+    if (target) cnOpenFoldsAround_(target);   // 26post R14/R15: a link into a folded card opens it
+    // 26post R15: a section whose read failed draws no panel, so its anchor is
+    // absent — the link opens the section's fold instead, where the failure is said.
+    var foldKey = !target && CN_SYS_ANCHOR_FOLDS_[anchorId];
+    if (foldKey) {
+      target = document.querySelector('.cn-sys-fold[data-sys="' + foldKey + '"]');
+      if (target) cnSysFoldOpen_(target, true);
+    }
     if (target && typeof target.scrollIntoView === 'function') {
       try { target.scrollIntoView({ block: 'start' }); } catch (e) {}
     }
@@ -12837,7 +12930,7 @@ function cnRenderStoragePanel_(res) {
     '<h2 class="card-label">' + icon('settings', 14) + ' Storage inventory</h2>' +
     cnDriveAccessHtml_(res && res.drive) + cnMailBccHtml_(res && res.mailBcc) +
     cnPropStoreHtml_(res && res.propStore) + cnMailQuotaHtml_(res && res.mailQuota) + cnRouteLookupsHtml_(res && res.routeLookups) +
-    hdr + table + cnRenderKbEmbedsHealth_(res && res.kbEmbeds) +
+    hdr + table + cnRenderKbEmbedsHealth_(res && res.kbEmbeds) + cnRenderKbImagesHealth_(res && res.kbImages) +
   '</div>';
 }
 
@@ -13092,6 +13185,54 @@ function cnRenderKbEmbedsHealth_(ke) {
   '</div>';
 }
 
+/** FO-26-98 (operator 2026-12-09) — the article images no stored text names,
+ *  under Storage inventory: how many are stored and in use, the unused ones
+ *  kept because they are newer than the grace period, and — when some are old
+ *  enough — a button that removes exactly those. A count that could not be
+ *  taken says so; nothing is offered for removal then (g128). */
+var CN_KBIMG_UNUSED = null;   // {keys, generation} — what the Remove button removes
+function cnRenderKbImagesHealth_(ki) {
+  CN_KBIMG_UNUSED = null;
+  if (!ki) return '';
+  var top = '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">';
+  if (ki.error) {
+    return top + '<div style="font-size:11px;color:var(--warning-deep)">' + icon('warning', 12) + ' Unused article images could not be counted — ' +
+      esc(ki.error) + '. Nothing can be removed until they can.</div></div>';
+  }
+  if (!ki.stored) return '';
+  var orphans = ki.orphans || [];
+  var parts = [ki.stored + ' article image' + (ki.stored === 1 ? '' : 's') + ' stored', ki.used + ' in use'];
+  if (ki.recent) parts.push(ki.recent + ' unused but stored in the last ' + ki.graceDays + ' days (kept — an editor may still cite it)');
+  if (ki.undated) parts.push(ki.undated + ' with an unreadable date (kept)');
+  var h = top + '<div style="font-size:11px;color:var(--muted)">' + icon('image', 12) + ' ' + esc(parts.join(' · ')) + '.</div>';
+  if (orphans.length) {
+    CN_KBIMG_UNUSED = { keys: orphans.map(function (o) { return o.key; }), generation: String(ki.generation || '') };
+    h += '<div style="font-size:12px;margin-top:6px">' + orphans.length + ' unused image' + (orphans.length === 1 ? '' : 's') +
+      ' (' + ki.orphanRows + ' row' + (ki.orphanRows === 1 ? '' : 's') + ') named by no article, revision, comment, quiz or employee document, stored over ' + ki.graceDays + ' days ago. ' +
+      '<button type="button" class="refresh-btn" id="cn-kbimg-remove" onclick="cnRemoveUnusedImages_()">Remove ' + orphans.length + ' unused image' + (orphans.length === 1 ? '' : 's') + '</button></div>';
+  }
+  return h + '</div>';
+}
+function cnRemoveUnusedImages_() {
+  var u = CN_KBIMG_UNUSED;
+  if (!u || !u.keys.length) return;
+  uiConfirm({ title: 'Remove unused images?', tone: 'danger', confirmLabel: 'Remove',
+    message: 'Remove ' + u.keys.length + ' article image' + (u.keys.length === 1 ? '' : 's') + ' that nothing names? Each is checked again first; one an article names by then is kept. A removed image cannot be brought back — paste it again if it is needed.' })
+  .then(function (ok) {
+    if (!ok) return;
+    var btn = document.getElementById('cn-kbimg-remove');
+    if (btn) { btn.disabled = true; btn.textContent = 'Removing\u2026'; }
+    var done = function (msg, tone) { showToast(msg, tone); cnLoadStoragePanel_(); };
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (!res || res.error) { done((res && res.error) || 'The images could not be removed.', 'toast-warn'); return; }
+        done('Removed ' + res.removed + ' unused image' + (res.removed === 1 ? '' : 's') + (res.kept ? ' \u2014 ' + res.kept + ' kept: something names it now, or it is newer' : '') + '.', res.kept ? 'toast-warn' : 'toast-success');
+      })
+      .withFailureHandler(function (err) { done('The images could not be removed (' + ((err && err.message) || 'server error') + '). Nothing was changed unless Storage Health now shows fewer.', 'toast-warn'); })
+      .kbRemoveUnusedImages(u.keys, u.generation);
+  });
+}
+
 function cnLoadHealthPanel_() {
   var slot = document.getElementById('cn-admin-health');
   if (!slot) return;
@@ -13194,7 +13335,10 @@ function cnRenderDigestDeliveries_(res) {
   var notes = '';
   if (rows.length > shown.length) notes += '<div style="font-size:11px;color:var(--muted);margin-top:6px">Showing the newest ' + esc(String(shown.length)) + ' of ' + esc(String(rows.length)) + ' rows.</div>';
   if (res.truncated) notes += '<div style="font-size:11px;color:var(--warning-deep);margin-top:6px">The log is longer than one read reaches — older rows inside this window were not read. Open the DigestDeliveries tab for the full log.</div>';
-  return wrap(intro + lost + (summary ? '<div style="margin-bottom:8px">' + summary + '</div>' : '') + table + notes);
+  // 26post R15: the per-email lines stay in view; the row-by-row table opens behind its own toggle.
+  return wrap(intro + lost + (summary ? '<div style="margin-bottom:8px">' + summary + '</div>' : '') +
+    '<details class="cn-dd-log"><summary>Show the log · ' + esc(String(shown.length)) + ' row' + (shown.length === 1 ? '' : 's') + '</summary>' +
+      table + notes + '</details>');
 }
 function cnLoadDigestDeliveries_() {
   var slot = document.getElementById('cn-admin-digests');
@@ -13205,6 +13349,8 @@ function cnLoadDigestDeliveries_() {
     if (currentView !== requestedView) return;
     var live = document.getElementById('cn-admin-digests');
     if (live) live.innerHTML = cnRenderDigestDeliveries_(res);
+    var dsum = cnDigestFoldSummary_(res);   // 26post R15
+    cnSysFoldSum_('digests', dsum.text, dsum.tone);
   };
   google.script.run
     .withSuccessHandler(function (res) { paint(res || { error: 'load failed' }); })
@@ -13253,6 +13399,8 @@ function cnLoadReplyReviews_() {
     if (currentView !== requestedView) return;
     var live = document.getElementById('cn-admin-replyreviews');
     if (live) live.innerHTML = cnRenderReplyReviews_(res);
+    var rsum = cnReplyFoldSummary_(res);   // 26post R15
+    cnSysFoldSum_('replyreviews', rsum.text, rsum.tone);
   };
   google.script.run
     .withSuccessHandler(function (res) { paint(res || { error: 'load failed' }); })
@@ -13686,6 +13834,15 @@ function cnHealthFindings_(health, storage, oop) {
         add('kbEmbeds', 'storage', 'ok', 'Reference embeds', ke.total + ' Drive file' + (ke.total === 1 ? '' : 's') + ' reachable' + (ke.truncated ? ' (scan capped)' : ''));
       }
     }
+    // FO-26-98: unused article images are housekeeping, never a problem — an
+    // ok line with the count; a count that could not be taken is a warning.
+    var ki = storage.kbImages;
+    if (ki && ki.error) {
+      add('kbImages', 'storage', 'warn', 'Unused article images could not be counted', ki.error, 'Nothing is removed while they cannot be counted.');
+    } else if (ki && ki.stored) {
+      var nu = (ki.orphans || []).length;
+      add('kbImages', 'storage', 'ok', 'Article images', ki.stored + ' stored · ' + ki.used + ' in use' + (nu ? ' · ' + nu + ' unused (remove them under Storage inventory)' : ''));
+    }
   }
   // ADM-07 (cycle 23): the Reference-lookups diagnostics (T8) are judged HERE,
   // with everything else the tab, the badge and the cards count. The panel
@@ -13779,6 +13936,86 @@ var CN_SYS_AREAS_ = [['automation', 'Automation'], ['cdr', 'CDR'], ['storage', '
  *  SAME list. Called after EACH of the two loads lands (success or failure),
  *  so a half-loaded state shows "checking…" for the other half rather than a
  *  premature all-clear. */
+// ── 26post R15 (operator 2026-12-08): System and Overview, folded ────────────
+// System ran about 5,400px: Needs attention, then every reference section at
+// full length. Each section is now a fold whose one line says whether it needs
+// a look — taken from the same findings list as the health dot, the Overview
+// cards and the tab badge (g151), so a folded section never reads clean beside
+// a red dot. The slot inside each fold is the one its loader always painted.
+/** Each System section's anchor → its fold (the Overview cards link by anchor). */
+var CN_SYS_ANCHOR_FOLDS_ = { 'cn-sys-sec-storage': 'storage', 'cn-sys-sec-cdr': 'health', 'cn-sys-sec-oop': 'oop',
+  'cn-sys-sec-formulas': 'formulas', 'cn-sys-sec-digests': 'digests', 'cn-sys-sec-replyreviews': 'replyreviews' };
+/** One folded section: a heading button over the slot. */
+function cnSysFoldShell_(key, title, inner) {
+  var open = !!(CN_STATE.sysOpen && CN_STATE.sysOpen[key]);
+  return '<section class="cn-sys-fold' + (open ? ' is-open' : '') + '" data-sys="' + esc(key) + '">' +
+    '<button type="button" class="cn-sys-fold-head" data-sys-toggle="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') +
+      '" aria-controls="cn-sys-fb-' + esc(key) + '" onclick="cnSysFoldOpen_(this.closest(\'.cn-sys-fold\'))">' +
+      '<span class="cn-cfg-chev" aria-hidden="true">' + icon('chevronRight', 14) + '</span>' +
+      '<span class="cn-sys-fold-t">' + esc(title) + '</span>' +
+      '<span class="cn-sys-fold-sum" id="cn-sys-fs-' + esc(key) + '" aria-live="polite">' + (key === 'formulas' ? 'Run on demand' : 'Checking…') + '</span>' +
+    '</button>' +
+    '<div class="cn-sys-fold-body" id="cn-sys-fb-' + esc(key) + '"' + (open ? '' : ' hidden') + '>' + inner + '</div></section>';
+}
+/** Open, close or toggle a section in place; remembered for the session. */
+function cnSysFoldOpen_(sec, force) {
+  if (!sec) return;
+  var key = sec.getAttribute('data-sys');
+  var body = sec.querySelector('.cn-sys-fold-body');
+  var btn = sec.querySelector('.cn-sys-fold-head');
+  var open = force != null ? !!force : !!(body && body.hidden);
+  if (body) body.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  sec.classList.toggle('is-open', open);
+  CN_STATE.sysOpen = CN_STATE.sysOpen || {};
+  CN_STATE.sysOpen[key] = open;
+}
+function cnSysFoldSum_(key, text, tone) {
+  var el = document.getElementById('cn-sys-fs-' + key);
+  if (!el) return;
+  el.textContent = text || '';
+  el.title = text || '';   // the line is cut to one row; the whole of it on hover
+  el.className = 'cn-sys-fold-sum' + (tone ? ' tone-' + tone : '');
+}
+/** PURE (Node-pinned) — which findings a folded section owns. */
+function cnSysFoldOwns_(key, f) {
+  var lookup = String(f.id || '').indexOf('oop') === 0;
+  if (key === 'oop') return lookup;
+  if (key === 'storage') return f.area === 'storage' && !lookup;
+  if (key === 'health') return f.area === 'automation' || f.area === 'cdr';
+  return false;
+}
+/** PURE (Node-pinned) — a section's line: the problems it owns, worst first, or
+ *  how many of its checks pass. {text, tone} — tone 'crit' | 'warn' | 'ok'. */
+function cnSysFoldSummary_(key, items) {
+  var mine = (items || []).filter(function (f) { return cnSysFoldOwns_(key, f); });
+  var bad = mine.filter(function (f) { return f.severity !== 'ok'; }).sort(function (a, b) {
+    return (a.severity === 'fail' ? 0 : 1) - (b.severity === 'fail' ? 0 : 1);
+  });
+  if (!bad.length) return { text: mine.length ? mine.length + ' check' + (mine.length === 1 ? '' : 's') + ' passing' : 'Nothing to check', tone: mine.length ? 'ok' : '' };
+  return { text: bad.length + ' need' + (bad.length === 1 ? 's' : '') + ' a look — ' + bad[0].title, tone: bad[0].severity === 'fail' ? 'crit' : 'warn' };
+}
+/** PURE (Node-pinned) — the Email deliveries line: failures in the window lead. */
+function cnDigestFoldSummary_(res) {
+  if (!res) return { text: 'Checking…', tone: '' };
+  if (res.error) return { text: 'Could not be read', tone: 'warn' };
+  if (res.missing) return { text: 'No delivery recorded yet', tone: '' };
+  var rows = res.rows || [];
+  var failed = rows.filter(function (r) { return r.status === 'failed'; }).length;
+  var lost = (res.writeFailures && res.writeFailures.count) || 0;
+  if (failed) return { text: failed + ' failed in ' + (res.days || 14) + ' days' + (lost ? ' · ' + lost + ' not logged' : ''), tone: 'crit' };
+  if (lost) return { text: lost + ' delivery row' + (lost === 1 ? '' : 's') + ' could not be logged', tone: 'warn' };
+  return { text: rows.length + ' in ' + (res.days || 14) + ' days · none failed', tone: 'ok' };
+}
+/** PURE (Node-pinned) — the reply check's line: replies waiting for an answer lead. */
+function cnReplyFoldSummary_(res) {
+  if (!res) return { text: 'Checking…', tone: '' };
+  if (res.error) return { text: 'Could not be read', tone: 'warn' };
+  var waiting = (res.rows || []).reduce(function (n, r) { return n + (Number(r.waiting) || 0); }, 0);
+  var off = res.flagOn === false ? ' · the check is OFF' : '';
+  return { text: (waiting ? waiting + ' waiting for an answer' : 'Nothing waiting') + off, tone: waiting || off ? 'warn' : 'ok' };
+}
+
 function cnRenderSystemFindings_() {
   var health = CN_STATE.adminHealth, storage = CN_STATE.adminStorage;
   var r = cnHealthFindings_(health, storage, CN_STATE.adminOop);
@@ -13808,6 +14045,12 @@ function cnRenderSystemFindings_() {
     cnSetSysCard_(key, label, tone, val, sub);
   });
   cnSetSysBadge_(needs.length, worst);
+  // 26post R15: each folded section's line, from these same items (g151).
+  ['storage', 'oop', 'health'].forEach(function (k) {
+    var pendingK = k === 'health' ? health === null : (k === 'oop' ? CN_STATE.adminOop == null : storage === null);
+    var sm = pendingK ? { text: 'Checking…', tone: '' } : cnSysFoldSummary_(k, items);
+    cnSysFoldSum_(k, sm.text, sm.tone);
+  });
 
   var slot = document.getElementById('cn-sys-findings');
   if (!slot) return;
@@ -13839,7 +14082,7 @@ function cnRenderSystemFindings_() {
       oks.map(function (f) { return '<li>' + esc(f.title) + (f.detail ? ' <span class="why">— ' + esc(f.detail) + '</span>' : '') + '</li>'; }).join('') +
       '</ul></details>' : '';
   slot.innerHTML = '<div class="panel" style="margin-bottom:20px">' + head + pendingHtml + listHtml + okHtml +
-    '<div style="font-size:11px;color:var(--muted-3)">Reference detail for every check is in the Storage inventory and Automation detail panels below.</div>' +
+    '<div style="font-size:11px;color:var(--muted-2)">Reference detail for every check is in the folded sections below — each says on its line whether it needs a look.</div>' +
   '</div>';
 }
 
@@ -14079,30 +14322,7 @@ function cnRenderHealthPanel_(res) {
     payWeek: { label: 'Pay-week timesheet reminders', expect: 'hourly — at 9am Central on each employee\'s pay-week Monday, while the toggle is on; heartbeats every hour; stale past 2h' },   // P1 (cycle 25, G5)
     cdrWarm: { label: 'Dashboard call-data read-ahead', expect: 'hourly — reads the Dashboard\'s three call-data periods ahead once new CDR data lands, so the first person does not wait; idle while nothing changed; heartbeats every hour; stale past 2h' },   // PF1
   };
-  var digestsHtml = (res.digests || []).map(function (d) {
-    var meta = DIGEST_LABELS[d.key] || { label: d.key, expect: '' };
-    var when;
-    if (!d.last && d.neverRan) {
-      // F60 (cycle 25): installed longer ago than this digest's window, and
-      // still no run — a missing trigger, not a fresh deploy.
-      when = '<span style="color:var(--warning-deep);font-weight:600">' + icon('warning', 11) + ' no run on record since the triggers were installed' +
-        (d.installedAt ? ' (' + esc(d.installedAt) + (tz ? ' ' + esc(tz) : '') + ')' : '') + ' — ' +
-        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'its trigger may be missing; re-run installAutomationTriggers()') + '</span>';
-    } else if (!d.last) {
-      when = '<span style="color:var(--muted)">no heartbeat recorded yet — check the trigger is installed</span>';
-    } else if (d.stale) {
-      when = '<span style="color:var(--warning-deep);font-weight:600">' + icon('warning', 11) + ' last ran ' +
-        esc(d.last) + (tz ? ' ' + esc(tz) : '') + ' — past its expected cadence; ' +
-        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'the trigger may be dead') + '</span>';
-    } else {
-      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + (tz ? ' ' + esc(tz) : '') + '</span>';
-    }
-    return '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12px">' +
-      '<span style="flex:0 0 200px;font-weight:600">' + esc(meta.label) + '</span>' +
-      '<span style="flex:1;min-width:200px">' + when + '</span>' +
-      '<span style="color:var(--muted);font-size:11px">' + esc(meta.expect) + '</span>' +
-    '</div>';
-  }).join('');
+  var jobsHtml = cnJobsTableHtml_(res, DIGEST_LABELS, tz);   // FO-26-60: one table, a status per job
 
   // (e) Turn C — detector liveness ("can the detector detect?"). Each entry is
   // a writer↔parser round-trip (or diagnostic-channel presence) computed
@@ -14118,20 +14338,6 @@ function cnRenderHealthPanel_(res) {
     '</div>';
   }).join('');
 
-  // (c) Automation last-seen
-  var runsHtml = (res.automationLastRuns || []).map(function (r) {
-    var meta = CN_HEALTH_RUN_LABELS[r.action] || { label: r.action, expect: '' };
-    var when = r.last
-      ? '<span class="tabular" style="font-family:var(--mono)">' + esc(r.last.timestampMgr) + (tz ? ' ' + esc(tz) : '') + '</span>' +
-        (r.last.notes ? ' <span style="color:var(--muted)">· ' + esc(r.last.notes) + '</span>' : '')
-      : cnRunNeverText_(res.auditWindow);
-    return '<div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--line);font-size:12px">' +
-      '<span style="flex:0 0 200px;font-weight:600">' + esc(meta.label) + '</span>' +
-      '<span style="flex:1;min-width:200px">' + when + '</span>' +
-      '<span style="color:var(--muted);font-size:11px">' + esc(meta.expect) + '</span>' +
-    '</div>';
-  }).join('') + cnRunNeverCaption_(res.auditWindow, res.automationLastRuns);
-
   return '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px">' +
     '<div class="day-section-label" style="margin-bottom:10px">' + icon('refresh', 14) + ' Automation detail' +
       (res.auditLogUrl ? '<a href="' + esc(res.auditLogUrl) + '" target="_blank" rel="noopener" style="float:right;font-size:11px;font-weight:400">Open AuditLog ↗</a>' : '') +
@@ -14140,12 +14346,80 @@ function cnRenderHealthPanel_(res) {
     secLabel('Personal-sheet sync') + sfHtml +
     secLabel('Client errors · last 7 days') + ceHtml +
     secLabel('CDR data feed · last 7 days', 'cn-sys-sec-cdr') + cdrHtml +
-    secLabel('Automation last seen') + runsHtml +
-    secLabel('Digest heartbeats') + (digestsHtml || '<div style="font-size:12px;color:var(--muted)">No digest data (server pre-dates heartbeats).</div>') +
+    secLabel('Automation jobs') + jobsHtml +
     (detHtml ? secLabel('Detector liveness') + detHtml : '') +
     (res.intakeCatalog ? secLabel('Intake Offerings catalog') + cnIntakeCatalogHtml_(res.intakeCatalog) : '') +
     secLabel('Nightly self-test') + cnSelfTestHtml_(res.selfTest) +
   '</div>';
+}
+
+/** FO-26-60 (26post, operator 2026-12-08) — PURE (Node + DOM pinned): the
+ *  automation jobs as ONE table. It replaced two lists that said the same thing
+ *  two ways — "Automation last seen" (the jobs that leave a run on record) and
+ *  "Digest heartbeats" (the ones that only stamp a heartbeat) — with a Status
+ *  column read from the SAME facts the findings above read: a digest's own
+ *  `stale` / `neverRan`, and a run job's entry in the server's problem list
+ *  (`res.problems`, kind job / jobError, keyed by its action). Facts only — the
+ *  finding's own text rides the pill's title, never a second verdict. The
+ *  jobs that need a look lead; the rest keep their order. */
+function cnJobsTableHtml_(res, digestLabels, tz) {
+  res = res || {};
+  var labels = digestLabels || {};
+  var probs = Array.isArray(res.problems) ? res.problems : [];
+  var tzs = tz ? ' ' + esc(tz) : '';
+  var RANK = { warn: 0, muted: 1, ok: 2 };
+  var pill = function (txt, tone, title) {
+    return '<span class="cn-pill" data-tone="' + tone + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(txt) + '</span>';
+  };
+  var rows = [];
+  (res.automationLastRuns || []).forEach(function (r) {
+    var meta = CN_HEALTH_RUN_LABELS[r.action] || { label: r.action, expect: '' };
+    var prob = probs.filter(function (p) { return p && (p.kind === 'job' || p.kind === 'jobError') && p.key === r.action; })[0];
+    var tone = prob ? 'warn' : (r.last ? 'ok' : 'muted');
+    var status = prob ? (prob.kind === 'jobError' ? 'Failed' : 'Needs a look')
+      : (r.last ? 'OK' : (res.auditWindow && res.auditWindow.complete === false ? 'Cannot confirm' : 'No run on record'));
+    var when = r.last
+      ? '<span class="tabular" style="font-family:var(--mono)">' + esc(r.last.timestampMgr) + tzs + '</span>' +
+        (r.last.notes ? ' <span style="color:var(--muted)">· ' + esc(r.last.notes) + '</span>' : '')
+      : cnRunNeverText_(res.auditWindow);
+    rows.push({ key: 'job:' + r.action, label: meta.label, kind: 'Run', when: when, tone: tone, status: pill(status, tone, prob && prob.text), expect: meta.expect, i: rows.length });
+  });
+  (res.digests || []).forEach(function (d) {
+    var meta = labels[d.key] || { label: d.key, expect: '' };
+    var tone, status, when;
+    if (!d.last && d.neverRan) {
+      tone = 'warn'; status = d.failedAt ? 'Failed' : 'Never ran';
+      when = '<span style="color:var(--warning-deep)">no run on record since the triggers were installed' +
+        (d.installedAt ? ' (' + esc(d.installedAt) + tzs + ')' : '') + ' — ' +
+        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'its trigger may be missing; re-run installAutomationTriggers()') + '</span>';
+    } else if (!d.last) {
+      tone = 'muted'; status = 'No heartbeat yet';
+      when = '<span style="color:var(--muted)">no heartbeat recorded yet — check the trigger is installed</span>';
+    } else if (d.stale) {
+      tone = 'warn'; status = d.failedAt ? 'Failed' : 'Stale';
+      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> <span style="color:var(--warning-deep)">— past its expected cadence; ' +
+        (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'the trigger may be dead') + '</span>';
+    } else {
+      tone = 'ok'; status = 'OK';
+      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span>';
+    }
+    rows.push({ key: 'digest:' + d.key, label: meta.label, kind: 'Heartbeat', when: when, tone: tone, status: pill(status, tone), expect: meta.expect, i: rows.length });
+  });
+  if (!rows.length) return '<div style="font-size:12px;color:var(--muted)">No automation jobs reported (the server pre-dates the run ledger and heartbeats).</div>';
+  rows.sort(function (a, b) { return (RANK[a.tone] - RANK[b.tone]) || (a.i - b.i); });
+  return mtRenderTable_({
+    tableClass: 'cn-jobs-table',
+    dataLabels: true,
+    columns: [
+      { key: 'job', label: 'Job', name: true, cell: function (r) { return '<span data-job="' + esc(r.key) + '" style="font-weight:600">' + esc(r.label) + '</span>'; } },
+      { key: 'status', label: 'Status', cell: function (r) { return r.status; } },
+      { key: 'last', label: 'Last run', cell: function (r) { return r.when; } },
+      { key: 'expect', label: 'Expected', cell: function (r) {
+          return '<span style="color:var(--muted);font-size:11px">' + esc(r.kind === 'Heartbeat' ? 'Heartbeat · ' : '') + esc(r.expect || '') + '</span>'; } },
+    ],
+    rows: rows,
+    rowClass: function (r) { return r.tone === 'warn' ? 'sv-row-warn' : ''; },
+  }) + cnRunNeverCaption_(res.auditWindow, res.automationLastRuns);
 }
 
 /** A1 (cycle 22) — what a job with NO run on record means depends on how far
@@ -14162,7 +14436,7 @@ function cnRunNeverText_(win) {
   }
   return '<span style="color:var(--muted)">no run on record</span>';
 }
-/** The one caption under "Automation last seen" when any row reads "cannot
+/** The one caption under the jobs table (FO-26-60; "Automation last seen" before it) when any row reads "cannot
  *  confirm" — '' otherwise, so a complete scan adds nothing. */
 function cnRunNeverCaption_(win, runs) {
   if (!win || win.complete !== false) return '';
@@ -14943,6 +15217,273 @@ function cnPropBudgetHtml_(cfg, key) {
 }
 
 
+// ── 26post R14 (operator 2026-12-08): Admin → Config, grouped and folded ─────
+// The Config pane was nineteen cards stacked about 8,000px tall, each with a
+// full-width Save. The cards are written as before (each keyed by data-cfg),
+// then ARRANGED: into six groups under a sticky jump bar, each folded to its
+// heading and a one-line summary from the payload. A fold only shows or hides
+// its body — nothing is redrawn — so typed edits survive opening and closing
+// (g141), and the binds made by id keep working on the moved nodes. A folded
+// card that needs attention says so on its summary line (the storage limit,
+// no Spanish members, no AI key), because a fold that hides a problem is
+// worse than a long page (the Manage Time Periodic rule). A card no group
+// names lands under "Other" — never dropped.
+var CN_CFG_GROUPS = [
+  { key: 'people',    label: 'People & access',     cards: ['team', 'enroll', 'spanish', 'qamembers'] },
+  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'] },
+  { key: 'schedules', label: 'Schedules',           cards: ['breaks'] },
+  { key: 'reference', label: 'Reference & AI',      cards: ['datatables', 'ai', 'taxrates', 'autotags'] },
+  { key: 'features',  label: 'Features & QA',       cards: ['flags', 'qacrit'] },
+  { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'] },
+];
+// Open on arrival: the one card the operator adds people from.
+var CN_CFG_OPEN_DEFAULT = { team: true };
+// The cards whose edits are settings a Save stores — they carry the Unsaved chip.
+var CN_CFG_SAVES = { flags: 1, depts: 1, taxrates: 1, suggestions: 1, templates: 1, links: 1, autotags: 1,
+  sla: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1 };
+var CN_CFG_PROP = { depts: 'CN_DEPARTMENT_EMAILS', taxrates: 'CN_STATE_TAX_RATES', suggestions: 'CN_UPDATE_SUGGESTIONS',
+  templates: 'CN_EMAIL_TEMPLATES', links: 'CN_EXTERNAL_LINKS', autotags: 'CN_AUTO_TAG_RULES', sla: 'DR_SLA_TARGETS',
+  spanish: 'SPANISH_INBOX_MEMBERS', breaks: 'SHIFT_BREAK_SCHEDULES', qacrit: 'QA_SCORECARD_CRITERIA', qamembers: 'QA_MEMBERS' };
+
+/** PURE (Node-pinned) — a card's summary line from the config payload:
+ *  {text, tone} — tone 'warn' when the folded card needs a look. */
+function cnCfgSummary_(key, cfg) {
+  cfg = cfg || {};
+  var n = function (o) { return Array.isArray(o) ? o.length : (o && typeof o === 'object' ? Object.keys(o).length : 0); };
+  var pl = function (k, one, many) { return k + ' ' + (k === 1 ? one : many); };
+  var text = '', tone = '';
+  if (key === 'flags') {
+    var reg = (cfg.featureFlags && cfg.featureFlags.registry) || [], vals = (cfg.featureFlags && cfg.featureFlags.values) || {};
+    text = reg.filter(function (f) { return vals[f.key]; }).length + ' of ' + reg.length + ' on';
+  } else if (key === 'depts') text = pl(n(cfg.departmentEmails), 'department', 'departments');
+  else if (key === 'taxrates') text = pl(n(cfg.stateTaxRates), 'state', 'states');
+  else if (key === 'suggestions') text = pl(n(cfg.updateSuggestions), 'department', 'departments') + ' with their own';
+  else if (key === 'templates') text = pl(n(cfg.emailTemplates), 'template', 'templates');
+  else if (key === 'links') text = pl(n(cfg.externalLinks), 'link', 'links');
+  else if (key === 'autotags') text = pl(n(cfg.autoTagRules), 'rule', 'rules');
+  else if (key === 'sla') {
+    var sla = cfg.deptSla || {};
+    text = pl(n(sla.targets), 'department', 'departments') + ' set · others ' + (sla.defaultDays || 2) + ' working days';
+  } else if (key === 'spanish') {
+    var sm = n(cfg.spanishMembers);
+    text = sm ? pl(sm, 'member', 'members') : 'No members — any reply counts as resolved';
+    if (!sm) tone = 'warn';
+  } else if (key === 'qamembers') text = n(cfg.qaMembers) ? pl(n(cfg.qaMembers), 'reviewer', 'reviewers') + ' besides the managers' : 'Managers only';
+  else if (key === 'qacrit') text = pl(n((cfg.qaCriteria || {}).live), 'criterion', 'criteria');
+  else if (key === 'ai' && cfg.kbAi) {
+    if (!cfg.kbAi.hasKey) { text = 'API key not set — the card stays off'; tone = 'warn'; }
+    else text = 'Daily cap $' + (cfg.kbAi.dailyCap != null ? cfg.kbAi.dailyCap : '—');
+  }
+  var b = CN_CFG_PROP[key] && cfg.propBudget && cfg.propBudget[CN_CFG_PROP[key]];
+  var pct = b ? Math.max(0, Math.min(100, Number(b.pct) || 0)) : 0;
+  if (pct >= 80) { text += (text ? ' · ' : '') + pct + '% of its storage limit'; tone = 'warn'; }
+  return { text: text, tone: tone };
+}
+
+/** Fold one card: its heading becomes a button with the summary and the
+ *  Unsaved chip; everything after it moves, untouched, into the body. */
+function cnCfgFold_(card, key, sum) {
+  var head = card.querySelector('.day-section-label');
+  if (!head) return;
+  var bodyId = 'cn-cfg-b-' + key;
+  var open = CN_STATE.cfgOpen && Object.prototype.hasOwnProperty.call(CN_STATE.cfgOpen, key)
+    ? !!CN_STATE.cfgOpen[key] : !!CN_CFG_OPEN_DEFAULT[key];
+  var bodyEl = document.createElement('div');
+  bodyEl.className = 'cn-cfg-body';
+  bodyEl.id = bodyId;
+  while (head.nextSibling) bodyEl.appendChild(head.nextSibling);
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'cn-cfg-head';
+  btn.setAttribute('data-cfg-toggle', key);
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  btn.setAttribute('aria-controls', bodyId);
+  btn.innerHTML = '<span class="cn-cfg-chev" aria-hidden="true">' + icon('chevronRight', 14) + '</span>';
+  btn.appendChild(head);
+  var sumEl = document.createElement('span');
+  sumEl.className = 'cn-cfg-sum' + (sum && sum.tone ? ' tone-' + sum.tone : '');
+  sumEl.textContent = (sum && sum.text) || '';
+  btn.appendChild(sumEl);
+  var dirty = document.createElement('span');
+  dirty.className = 'cn-cfg-dirty';
+  dirty.hidden = true;
+  dirty.textContent = 'Unsaved';
+  btn.appendChild(dirty);
+  card.insertBefore(btn, card.firstChild);
+  card.appendChild(bodyEl);
+  bodyEl.hidden = !open;
+  card.classList.toggle('is-open', open);
+}
+
+/** Open or close a card in place, remembered for the session (state, not the DOM). */
+function cnCfgToggle_(key, force) {
+  var card = document.querySelector('.cn-cfg-card[data-cfg="' + String(key).replace(/[^a-z]/g, '') + '"]');
+  if (!card) return;
+  var bodyEl = card.querySelector('.cn-cfg-body');
+  var btn = card.querySelector('.cn-cfg-head');
+  var open = force != null ? !!force : !!(bodyEl && bodyEl.hidden);
+  if (bodyEl) bodyEl.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  card.classList.toggle('is-open', open);
+  CN_STATE.cfgOpen = CN_STATE.cfgOpen || {};
+  CN_STATE.cfgOpen[key] = open;
+}
+function cnCfgToggleAll_(open) {
+  document.querySelectorAll('.cn-cfg-card[data-cfg]').forEach(function (c) { cnCfgToggle_(c.getAttribute('data-cfg'), open); });
+}
+/** An element inside a folded card (a link from Overview or a finding): open it. */
+function cnOpenFoldsAround_(el) {
+  var card = el && el.closest ? el.closest('.cn-cfg-card[data-cfg]') : null;
+  if (card) cnCfgToggle_(card.getAttribute('data-cfg'), true);
+  var sys = el && el.closest ? el.closest('.cn-sys-fold') : null;
+  if (sys && typeof cnSysFoldOpen_ === 'function') cnSysFoldOpen_(sys, true);
+}
+
+/** The Unsaved chip — set by typing in a card whose Save stores it, cleared by that save's success. */
+function cnCfgMarkDirty_(card) {
+  var key = card && card.getAttribute('data-cfg');
+  if (!key || !CN_CFG_SAVES[key]) return;
+  var chip = card.querySelector('.cn-cfg-dirty');
+  if (chip) chip.hidden = false;
+  card.classList.add('is-dirty');
+  cnCfgDirtyCount_();
+}
+function cnCfgSaved_(key) {
+  var card = document.querySelector('.cn-cfg-card[data-cfg="' + String(key).replace(/[^a-z]/g, '') + '"]');
+  if (!card) return;
+  var chip = card.querySelector('.cn-cfg-dirty');
+  if (chip) chip.hidden = true;
+  card.classList.remove('is-dirty');
+  cnCfgDirtyCount_();
+}
+/** The jump bar's "N unsaved" — a card scrolled out of view still owns up to its edits. */
+function cnCfgDirtyCount_() {
+  var n = document.querySelectorAll('.cn-cfg-card.is-dirty').length;
+  var el = document.getElementById('cn-cfg-unsaved');
+  if (el) { el.hidden = !n; el.textContent = n + ' unsaved'; }
+  return n;
+}
+/** FO-26-58 (26post) — PURE (Node-pinned): the leave guard's sentence for N
+ *  Config cards with unsaved edits; '' for none. */
+function cnCfgLeaveText_(n) {
+  return n > 0 ? n + ' Config setting' + (n === 1 ? ' has' : 's have') + ' unsaved changes (Admin \u2192 Config).' : '';
+}
+// FO-26-58: leaving Admin — or re-entering it, which rebuilds the page — with
+// a Config card still marked Unsaved asks first (the shell's leave guard).
+if (typeof registerLeaveGuard_ === 'function') {
+  registerLeaveGuard_('callNotesAdmin', function () { return cnCfgLeaveText_(document.querySelectorAll('.cn-cfg-card.is-dirty').length); });
+}
+
+/** PURE (Node-pinned) — does a card match the filter? Its heading, its summary
+ *  and its text (not what is typed in its fields). */
+function cnCfgMatches_(text, query) {
+  var q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  return q.split(/\s+/).every(function (w) { return String(text || '').toLowerCase().indexOf(w) >= 0; });
+}
+function cnCfgFilter_(query) {
+  var any = false;
+  document.querySelectorAll('.cn-cfg-group').forEach(function (g) {
+    var shown = 0;
+    g.querySelectorAll('.cn-cfg-card[data-cfg]').forEach(function (c) {
+      var hit = cnCfgMatches_(c.textContent, query);
+      c.hidden = !hit;
+      if (hit) shown++;
+    });
+    g.hidden = !shown;
+    if (shown) any = true;
+  });
+  var none = document.getElementById('cn-cfg-none');
+  if (none) none.hidden = any;
+}
+
+/** Arrange the written cards into the groups, under the jump bar. */
+function cnCfgArrange_(body, cfg) {
+  if (!body) return;
+  var cards = {};
+  Array.prototype.slice.call(body.children).forEach(function (c) {
+    var k = c.getAttribute && c.getAttribute('data-cfg');
+    if (k) cards[k] = c;
+  });
+  // The retention panel renders into its own slot (it re-renders after a
+  // save); the slot is moved whole into a card of its own, so a re-render
+  // stays inside the fold.
+  var ret = document.getElementById('cn-admin-retention');
+  if (ret && !cards.retention) {
+    var rc = document.createElement('div');
+    rc.className = 'cn-cfg-card';
+    rc.setAttribute('data-cfg', 'retention');
+    rc.innerHTML = '<div class="day-section-label">' + icon('clock', 14) + ' Retention</div>';
+    rc.appendChild(ret);
+    cards.retention = rc;
+  }
+  var placed = {};
+  var groups = CN_CFG_GROUPS.map(function (g) {
+    var list = g.cards.filter(function (k) { return cards[k]; });
+    list.forEach(function (k) { placed[k] = 1; });
+    return { key: g.key, label: g.label, cards: list };
+  });
+  var other = Object.keys(cards).filter(function (k) { return !placed[k]; });
+  if (other.length) groups.push({ key: 'other', label: 'Other', cards: other });
+  groups = groups.filter(function (g) { return g.cards.length; });
+
+  var bar = document.createElement('div');
+  bar.className = 'cn-cfg-bar';
+  bar.innerHTML =
+    '<div class="field cn-cfg-find"><input type="search" id="cn-cfg-filter" placeholder="Find a setting…" aria-label="Find a setting"></div>' +
+    '<nav class="cn-cfg-jump" aria-label="Settings groups">' + groups.map(function (g) {
+      return '<a href="#cn-cfg-g-' + g.key + '" data-cfg-jump="' + g.key + '">' + esc(g.label) + '</a>';
+    }).join('') + '</nav>' +
+    '<span id="cn-cfg-unsaved" class="cn-cfg-unsaved" hidden></span>' +
+    '<button type="button" class="sp-more" data-cfg-all="open">Open all</button>' +
+    '<button type="button" class="sp-more" data-cfg-all="close">Close all</button>';
+  var wrap = document.createElement('div');
+  wrap.className = 'cn-cfg-groups';
+  groups.forEach(function (g) {
+    var sec = document.createElement('section');
+    sec.className = 'cn-cfg-group';
+    sec.id = 'cn-cfg-g-' + g.key;
+    sec.setAttribute('aria-labelledby', 'cn-cfg-gh-' + g.key);
+    sec.innerHTML = '<h2 class="cn-cfg-group-h" id="cn-cfg-gh-' + g.key + '">' + esc(g.label) + '</h2>';
+    g.cards.forEach(function (k) {
+      sec.appendChild(cards[k]);
+      cnCfgFold_(cards[k], k, cnCfgSummary_(k, cfg));
+    });
+    wrap.appendChild(sec);
+  });
+  var none = document.createElement('div');
+  none.id = 'cn-cfg-none';
+  none.className = 'cn-cfg-none';
+  none.hidden = true;
+  none.textContent = 'No setting matches. Clear the search to see them all.';
+  body.innerHTML = '';
+  body.appendChild(bar);
+  body.appendChild(wrap);
+  body.appendChild(none);
+
+  bar.querySelector('#cn-cfg-filter').addEventListener('input', function () { cnCfgFilter_(this.value); });
+  bar.addEventListener('click', function (ev) {
+    var all = ev.target.closest && ev.target.closest('[data-cfg-all]');
+    if (all) { cnCfgToggleAll_(all.getAttribute('data-cfg-all') === 'open'); return; }
+    var jump = ev.target.closest && ev.target.closest('[data-cfg-jump]');
+    if (jump) {
+      ev.preventDefault();
+      var sec = document.getElementById('cn-cfg-g-' + jump.getAttribute('data-cfg-jump'));
+      if (sec && typeof sec.scrollIntoView === 'function') { try { sec.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    }
+  });
+  wrap.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-cfg-toggle]');
+    if (t) cnCfgToggle_(t.getAttribute('data-cfg-toggle'));
+  });
+  var onEdit = function (ev) {
+    var card = ev.target.closest && ev.target.closest('.cn-cfg-card[data-cfg]');
+    if (card && ev.target.closest('.cn-cfg-body')) cnCfgMarkDirty_(card);
+  };
+  wrap.addEventListener('input', onEdit);
+  wrap.addEventListener('change', onEdit);
+}
+
 function cnRenderAdminBody_(cfg) {
   var body = document.getElementById('cn-admin-body');
   if (!body) return;
@@ -14964,14 +15505,14 @@ function cnRenderAdminBody_(cfg) {
   }).join('');
 
   body.innerHTML =
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px">' +
+    '<div class="cn-cfg-card" data-cfg="flags">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('settings', 14) + ' Feature Toggles</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Turn features on or off instantly — no redeploy. Changes reach reps on their next page load. Toggles marked “Caution” have compliance or stateful implications.</div>' +
       '<div id="cn-admin-flag-list">' + cnRenderFlagRows_(ffRegistry, ffValues) + '</div>' +
       '<button class="btn-modal-ok" id="cn-admin-save-flags" style="margin:10px 0 0">Save Toggles</button>' +
     '</div>' +
 
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px">' +
+    '<div class="cn-cfg-card" data-cfg="depts">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('mail', 14) + ' Department Email Mappings</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Map each department name to the email address that receives call-note emails when reps select that department.</div>' +
       '<div id="cn-admin-dept-list">' + deptRows + '</div>' +
@@ -14982,7 +15523,7 @@ function cnRenderAdminBody_(cfg) {
       '</div>' +
     '</div>' +
 
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px">' +
+    '<div class="cn-cfg-card" data-cfg="taxrates">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('settings', 14) + ' State Tax Rates</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Decimal rates used for OOP tax calculations (e.g. 0.05 = 5%). Changes take effect immediately.</div>' +
       '<div class="field" style="margin:0 0 8px"><input type="text" id="cn-admin-rate-filter" placeholder="Filter states…" oninput="cnFilterRateRows_(this.value)" aria-label="Filter states"></div>' +
@@ -14993,7 +15534,7 @@ function cnRenderAdminBody_(cfg) {
       '<button class="btn-modal-ok" id="cn-admin-save-rates" style="margin:0">Save Tax Rates</button>' +
     '</div>' +
 
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="suggestions">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('list', 14) + ' Update-Type Suggestions</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Per-department datalist suggestions shown in the email composer. Comma-separated. "Always shown" entries appear for every department.</div>' +
       '<div style="margin-bottom:8px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase">Always shown: ' + esc((cfg.defaultSuggestions || []).join(', ')) + '</div>' +
@@ -15003,7 +15544,7 @@ function cnRenderAdminBody_(cfg) {
     '</div>' +
 
     // #2 — external-email message template library
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="templates">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('mail', 14) + ' Email Templates</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Canned message bodies reps can insert into the external (customer/provider) email composer. Use the <code>{name}</code> token to drop in the recipient’s name. Scope each to a recipient type, or leave it as “Any”.</div>' +
       '<div id="cn-admin-tmpl-list">' + cnRenderTemplateRows_(cfg.emailTemplates || []) + '</div>' +
@@ -15015,7 +15556,7 @@ function cnRenderAdminBody_(cfg) {
     '</div>' +
 
     // Quick links (surveys / reviews) for the external composer
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="links">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('send', 14) + ' Quick Links — external collection</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">The <strong>official path</strong> for collecting from external recipients: survey, feedback, and Google-review URLs hosted <strong>outside</strong> this app (the in-app fillable-form route can\'t be served to external recipients on this domain). Reps pick these from a grouped menu in the external-email composer. Each needs a label, an http(s) URL, and a category.</div>' +
       '<div id="cn-admin-link-list">' + cnRenderLinkRows_(cfg.externalLinks || []) + '</div>' +
@@ -15029,7 +15570,7 @@ function cnRenderAdminBody_(cfg) {
     // Auto-tag rules (operator 2026-08-13) — keyword → tag, matched against
     // Issue/Resolution as the rep types. Client-side only; note text never
     // leaves the browser.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="autotags">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('list', 14) + ' Auto-tag rules</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">When a keyword appears in a note\'s <strong>Issue</strong> or <strong>Resolution</strong> text, its tag is added automatically (as a normal chip the rep can remove — removing it stops that rule for the rest of the note). Keywords match case-insensitively as substrings; separate several with commas. Matching happens in the rep\'s browser — note text is never sent anywhere for this.</div>' +
       ((cfg.autoTagRules || []).length
@@ -15045,13 +15586,13 @@ function cnRenderAdminBody_(cfg) {
 
     // ED4 (operator 2026-11-09) — the Employee Docs letterheads; the editor
     // lives with Employee Docs (script_empdocs.html) and mounts here.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="letterheads">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('fileText', 14) + ' Letterheads — employee documents</div>' +
       '<div id="ed-admin-lh"></div>' +
     '</div>' +
 
     // DeptRequests v2 — per-department resolution SLA targets (WORKING DAYS since M6, cycle 22)
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="sla">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('outbox', 14) + ' Dept-Request SLA targets</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Resolution-time target in <strong>working days</strong> per department for the Dept Requests tracker — business time only (one working day = ' +
         esc(String((cfg.deptSla && cfg.deptSla.businessDayHours) || 9)) + ' business hours; weekends and company holidays excluded). Blank = the default (' +
@@ -15066,7 +15607,7 @@ function cnRenderAdminBody_(cfg) {
     // Script Property SPANISH_INBOX_MEMBERS. The list does DOUBLE duty (a
     // member's reply resolves + attributes a thread; membership gates the
     // Spanish Inbox tab per INV-31), so the copy says both.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="spanish">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('mail', 14) + ' Spanish bilingual members</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">The reps who action the Spanish inbox. A reply from a member counts a request resolved and attributes it on the Resolution-share chart (a member with none shows a zero bar); members also get the Spanish Inbox tab and Dashboard card. <strong>With no members set</strong>, any reply counts as resolved and only managers see the tab. Use each rep’s login email exactly as on the roster.</div>' +
       '<div id="cn-admin-spm-list" class="cn-spm-chips">' + cnRenderSpanishMemberChips_(cfg.spanishMembers || []) + '</div>' +
@@ -15082,7 +15623,7 @@ function cnRenderAdminBody_(cfg) {
     // Property SHIFT_BREAK_SCHEDULES. CONFIG.SHIFT_SCHEDULE stays the seed;
     // customized sections override it live (no redeploy). Edits BREAKS + the
     // reminder lead ONLY — shift start/end stay CONFIG + roster column O.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="breaks">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('clock', 14) + ' Break schedules</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Scheduled breaks drive the Clock tab’s “Next break” chip and the break reminder (chime + toast) in every open window, including the pinned pop-out. <strong>Default</strong> applies to every timezone without its own schedule; Customize a timezone to give it different breaks. <strong>Per-agent</strong> schedules below win over both, so breaks can be staggered and the whole team is never away at once. Times are in each rep’s <strong>own roster</strong> timezone (CST for everyone under the all-CST policy — a row that disagrees is flagged). Shift start/end times are separate (per-timezone in the app configuration; per-rep via roster column O) — this edits breaks only. Reps pick changes up on their next state refresh (page load or within ~10 minutes).</div>' +
       '<div id="cn-admin-brk-editor">' + cnRenderBreakSchedEditor_(cfg.breakSchedules || {}) + '</div>' +
@@ -15093,7 +15634,7 @@ function cnRenderAdminBody_(cfg) {
     // QA scorecard criteria (Phase-3 follow-on, 2026-08-28) — the in-app
     // editor for Script Property QA_SCORECARD_CRITERIA (was property-only).
     // The CONFIG seed stays; saving the exact seed deletes the property.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="qacrit">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('headset', 14) + ' QA scorecard criteria</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">The criteria QA reviewers rate 1–5 on each recording’s scorecard (and the per-criterion columns on QA → Stats). <strong>Prefer adding or removing criteria over renaming a key</strong> — old scorecards store ratings BY key, so a renamed key orphans every existing rating from that column. Saving the app-default list exactly clears the override.</div>' +
       '<div id="cn-admin-qacrit-list">' + cnRenderQaCritRows_((cfg.qaCriteria || {}).live || []) + '</div>' +
@@ -15108,7 +15649,7 @@ function cnRenderAdminBody_(cfg) {
     // QA reviewers (operator testing note 8, 2026-09-10 — "where are QA
     // agents added?"): the in-app editor for Script Property QA_MEMBERS,
     // which the Admin tab never surfaced. The Spanish-members card's shape.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="qamembers">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('headset', 14) + ' QA reviewers</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">The reps who review call recordings: they get the QA tool (Recordings / Stats / Log) and can be assigned recordings. <strong>Every manager can already review</strong> without being listed — add only non-manager reviewers here. Use each rep’s login email exactly as on the roster; changes take effect on their next page load.</div>' +
       '<div id="cn-admin-qam-list" class="cn-spm-chips">' + cnRenderQaMemberChips_(cfg.qaMembers || []) + '</div>' +
@@ -15123,7 +15664,7 @@ function cnRenderAdminBody_(cfg) {
     // Phase A — KB AI guidance settings (cap + model; the on/off switch is
     // the kbAiGuidance feature toggle above; the API key stays editor-only).
     (kbAi ?
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="ai">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('settings', 14) + ' AI Guidance (Reference)</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Settings for the Reference drawer’s AI guidance card — turn it on/off with the “AI guidance” feature toggle above. ' +
         (kbAi.hasKey ? 'API key: <strong>set</strong>.'
@@ -15145,7 +15686,7 @@ function cnRenderAdminBody_(cfg) {
     // sheet tab from a CSV. The insurance lookup queries a TAB, not an
     // article, so refreshing it was a manual File → Import → rename; this is
     // that step, with a preview of what is about to be overwritten.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="datatables">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('clipboardList', 14) + ' Reference data tables</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Upload a CSV to refresh a lookup table the app queries (these are <strong>datasets</strong>, not articles — the insurance lookup searches its columns and tones its answers). Drop a file or pick one, review what it holds, then Replace. The previous contents stay recoverable through the KB spreadsheet’s <strong>File → Version history</strong>.</div>' +
       '<div id="cn-admin-dtables">' + loSweep() + '</div>' +
@@ -15154,14 +15695,14 @@ function cnRenderAdminBody_(cfg) {
     // Team-member onboarding (operator request 2026-08-07, pre-pilot): the
     // roster row was the one remaining manual onboarding step. Add form +
     // per-rep readiness + offboard, all served by getOnboardingPanel.
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="team">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('user', 14) + ' Team Members</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Add a team member (validated roster row + one-click Call Notes Sheet), check each rep’s readiness, or offboard (clears the login email; keeps the name so history still reads).</div>' +
       '<div id="cn-admin-onboard">' + loSweep() + '</div>' +
     '</div>' +
 
     // #8 — reconcile hand-entered Sheet rows
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="reconcile">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('refresh', 14) + ' Sheet Reconciliation</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Notes typed directly into a rep’s Sheet (not via the app) lack an internal ID, so they don’t show in flags / search / coverage. Run this to assign IDs + dates and bring those rows into the dashboard. Idempotent — safe to run anytime; existing notes are untouched.</div>' +
       '<button class="btn-modal-ok" id="cn-admin-reconcile" style="margin:0">Reconcile Sheets</button>' +
@@ -15169,12 +15710,13 @@ function cnRenderAdminBody_(cfg) {
 
     // Auto-provision per-rep Call Notes Sheets (replaces the manual
     // copy-the-template-and-paste-the-ID enrollment workflow).
-    '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:20px">' +
+    '<div class="cn-cfg-card" data-cfg="enroll">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('user', 14) + ' Call Notes Enrollment</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Create a per-rep Call Notes Sheet in one click — no more copying a template and pasting the ID. The new Sheet is owned by the deploying account and the rep is enrolled immediately.</div>' +
       '<div id="cn-admin-enroll-list">' + loSweep() + '</div>' +
     '</div>';
 
+  cnCfgArrange_(body, cfg);   // 26post R14: the cards into groups, each folded to a summary line
   cnAdminLoadEnrollment_();
   cnAdminLoadOnboarding_();
   cnAdminBindDataTables_(body);   // ONE delegated bind on the pane — a panel reload never stacks listeners
@@ -15218,7 +15760,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('AI settings saved', 'toast-success');
+        showToast('AI settings saved', 'toast-success'); cnCfgSaved_('ai');
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
@@ -15252,7 +15794,7 @@ function cnRenderAdminBody_(cfg) {
           // A refused save (a conflict, a stale page) stays on screen: it says what to do next.
           if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error', (res && (res.conflict || res.stale)) ? { sticky: true } : undefined); return; }
           ffValues = res.values || map;   // refresh the baseline so re-saves don't re-warn
-          showToast((res.changed && !res.changed.length) ? 'No toggle was changed' : 'Toggles saved — reps see changes on next load', 'toast-success');
+          showToast((res.changed && !res.changed.length) ? 'No toggle was changed' : 'Toggles saved — reps see changes on next load', 'toast-success'); cnCfgSaved_('flags');
         })
         .withFailureHandler(function (err) {
           btn.disabled = false; btn.textContent = 'Save Toggles';
@@ -15307,7 +15849,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Departments';
         if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Departments saved', 'toast-success');
+        showToast('Departments saved', 'toast-success'); cnCfgSaved_('depts');
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Departments';
@@ -15330,7 +15872,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
         if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Tax rates saved', 'toast-success');
+        showToast('Tax rates saved', 'toast-success'); cnCfgSaved_('taxrates');
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
@@ -15354,7 +15896,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
         if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Suggestions saved', 'toast-success');
+        showToast('Suggestions saved', 'toast-success'); cnCfgSaved_('suggestions');
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
@@ -15388,7 +15930,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Templates';
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Templates saved', 'toast-success');
+        showToast('Templates saved', 'toast-success'); cnCfgSaved_('templates');
         // Refresh the rep-facing cache so the composer picker reflects the change.
         if (CN_STATE.deptConfig) CN_STATE.deptConfig.emailTemplates = out;
       })
@@ -15423,7 +15965,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Links';
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Quick links saved', 'toast-success');
+        showToast('Quick links saved', 'toast-success'); cnCfgSaved_('links');
         if (CN_STATE.deptConfig) CN_STATE.deptConfig.externalLinks = out;
       })
       .withFailureHandler(function (err) {
@@ -15465,7 +16007,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Rules';
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Auto-tag rules saved', 'toast-success');
+        showToast('Auto-tag rules saved', 'toast-success'); cnCfgSaved_('autotags');
         // HB1.4: the handbook app reads a copy of the rules (its search vocabulary).
         if (res.handbookMirrored === false) showToast('Saved here, but the handbook app could not be given the change — save again to retry.', 'toast-warn');
         // Reps pick the change up on their next config fetch; THIS browser's
@@ -15522,7 +16064,7 @@ function cnRenderAdminBody_(cfg) {
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save Members';
           if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('Spanish members saved (' + res.members.length + ')', 'toast-success');
+          showToast('Spanish members saved (' + res.members.length + ')', 'toast-success'); cnCfgSaved_('spanish');
           var list = document.getElementById('cn-admin-spm-list');
           if (list) list.innerHTML = cnRenderSpanishMemberChips_(res.members);
         })
@@ -15579,7 +16121,7 @@ function cnRenderAdminBody_(cfg) {
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save reviewers';
           if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('QA reviewers saved (' + res.members.length + ')', 'toast-success');
+          showToast('QA reviewers saved (' + res.members.length + ')', 'toast-success'); cnCfgSaved_('qamembers');
           var list = document.getElementById('cn-admin-qam-list');
           if (list) list.innerHTML = cnRenderQaMemberChips_(res.members);
         })
@@ -15679,7 +16221,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save break schedules';
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Break schedules saved — reps pick them up on their next state refresh', 'toast-success');
+        showToast('Break schedules saved — reps pick them up on their next state refresh', 'toast-success'); cnCfgSaved_('breaks');
         var ed = document.getElementById('cn-admin-brk-editor');
         if (ed) ed.innerHTML = cnRenderBreakSchedEditor_(res.breakSchedules || {});
         cnBreakCovRefresh_(false);   // the re-render replaced the strip's host
@@ -15729,7 +16271,7 @@ function cnRenderAdminBody_(cfg) {
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save criteria';
           if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('Scorecard criteria saved', 'toast-success');
+          showToast('Scorecard criteria saved', 'toast-success'); cnCfgSaved_('qacrit');
           CN_STATE.qaCritSeed = (res.qaCriteria || {}).seed || CN_STATE.qaCritSeed;
           CN_STATE.qaCritLive = (res.qaCriteria || {}).live || CN_STATE.qaCritLive;
           var listEl = document.getElementById('cn-admin-qacrit-list');
@@ -15772,7 +16314,7 @@ function cnRenderAdminBody_(cfg) {
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save SLA targets';
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('SLA targets saved (working days)', 'toast-success');
+        showToast('SLA targets saved (working days)', 'toast-success'); cnCfgSaved_('sla');
         var legacyNote = document.querySelector('[data-sla-legacy]');
         if (legacyNote) legacyNote.remove();   // the save stored the days shape
       })

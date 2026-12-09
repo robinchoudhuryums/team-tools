@@ -504,9 +504,17 @@ const ADP_INFERRED_MARK = 'Inferred (app activity)';
 // confirmed it is the AuditLog's PunchConfirm row. No surface draws the
 // Inferred chip for it, and the export counts it apart from the inferred.
 const ADP_CONFIRMED_MARK = 'Confirmed (app activity)';
+// 26post R18 (operator 2026-12-08): the same column on a Lunch Out / Lunch In a
+// manager ADDED from the "no lunch punched" suggestion — a day of
+// PUNCH_FLAG_RULES.noLunchHours or more with no break pair. Real punches, so
+// the hours, the pay statement and the ADP export all carry the lunch; the mark
+// says where they came from. Never deducted unasked: only a manager's save writes one.
+const ADP_SUGGESTED_LUNCH_MARK = 'Suggested lunch (none punched)';
 // Cycle 26 FR1: how many unconfirmed inferred times one period of the Pay
 // Period Close card names; the count is always the whole number.
 const PAY_CLOSE_INFERRED_LIST_MAX = 40;
+/** FO-26-61 (26post): the flagged days the close card lists per period (the count is whole). */
+const PAY_CLOSE_FLAGGED_LIST_MAX = 40;
 // Phase 7: columns I (ANNUAL_LEAVE) and J (SICK_LEAVE)
 // Phase 8 (Call Notes): column L (CALL_NOTES_SHEET_ID) — per-rep Sheet ID
 const EMP = {
@@ -1021,6 +1029,18 @@ const PRESENCE_TTL_SEC = 1800;   // ~30 min — the window the chip's tooltip na
 const PRESENCE_LAST_PREFIX = 'presence_last_v1:';
 const PRESENCE_LAST_TTL_SEC = 21600;
 const IDLE_ALERT_MIN = 30;
+// 26post R17 (operator 2026-12-08) — the unusual-punch flags on Team Punches:
+// MANAGER-ONLY (never on a rep's pay statement), for the Philippines team's app
+// punches only (empIsPhTeam_). Shipped to the page as `flagRules`, so no client
+// carries a copy of a threshold (g131). Minutes, except the hours one.
+const PUNCH_FLAG_RULES = {
+  earlyLateMin: 15,       // a clock-in or clock-out this far before or after the scheduled start / end
+  longLunchGraceMin: 5,   // a lunch longer than the scheduled lunch by more than this
+  dayDiffMin: 60,         // a day this much shorter or longer than the scheduled shift less its lunch
+  noLunchHours: 8.5,      // a day this long with no break pair punched (26post R18 offers one)
+  activityGapMin: 30,     // app activity starting, or going on, this long away from the clock-in / out
+  suggestLunchMin: 30,    // 26post R18: the lunch offered on a no-lunch day, which a manager confirms
+};
 // 25post round 12 E2 (operator 2026-10-28) — the app-activity RECORD. Each
 // presence ping (a real gesture, at most one per window per
 // PRESENCE_MIN_GAP_MS on the client) also appends [time, empId, ms] to this
@@ -2180,6 +2200,14 @@ var DASH_MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oc
 // payload fileMissingCalls_ already speaks.
 var PENDING_TASKS_CACHE_TTL = 120;         // seconds, per rep
 var PENDING_TASKS_CACHE_PREFIX = 'pending_tasks_v1:';
+// 26post R19 (operator 2026-12-08): the manager's TEAM half of Needs-you — its
+// own manager-gated endpoint and cache (per manager and part, clean rounds
+// only), so a rep's list is never made to wait on the team's reads. 'fast'
+// reads what Manage Time already reads; 'slow' walks the reps' note Sheets
+// and the pay-period close, and the page asks for it after.
+var PENDING_TEAM_CACHE_PREFIX = 'pending_team_v1:';
+var PENDING_TEAM_KINDS = ['teamTimeOff', 'teamAdjust', 'teamMissed', 'teamSpanish', 'teamAction', 'teamTrainingQ', 'teamInferred'];
+var PENDING_TEAM_TRAINING_DAYS = 30;   // how far back an unanswered training question is looked for
 var PENDING_TASKS_CAP = 30;                // items returned; `total` carries the pre-slice count (INV-169)
 var PENDING_TASKS_KINDS = ['training', 'coaching', 'notes', 'requests', 'sched', 'docs', 'spanish', 'oneOnOne', 'payWeek'];   // 22post C-8: Spanish Inbox requests claimed by / assigned to the rep; Batch F: a manager's 1-on-1s due; P1: the pay-week timesheet check
 // P1 (operator 2026-11-05 — "a reminder to team members to check their
@@ -2741,6 +2769,10 @@ const INS_CODE_HEADER_FIXES = {
 // A few hundred characters per table (g07); there is no seed.
 const INS_PAYOR_NOTE_PROP = 'INS_PAYOR_NOTE';
 const INS_PAYOR_NOTE_MAX = 2000;
+// FO-26-97 (operator 2026-12-09): a payor table imported this many days ago or
+// more is said to be old on every answer it gives — its source sheet is
+// maintained by someone else and changes without the app being told.
+const INS_PAYOR_STALE_DAYS = 90;
 // D2 (operator 2026-10-27): payor alias FAMILIES the Synonyms editor offers
 // when one of their terms appears in the InsurancePayors sheet. A suggestion,
 // never a write: the admin reviews the lines and saves them into
@@ -2834,6 +2866,7 @@ const KB_DATA_TABLES = {
     minCols: 2,
     sourceFormat: 'payorAcceptance',
     payorTable: 'BCBS / Anthem',
+    beforeSections: 'drop',   // FO-26-2 (operator 2026-12-08): the rows above Alabama are hidden in the sheet — left out, and the preview says so
   },
   // PT4 (operator 2026-11-10): the non-PMD sheet — a row per PAYOR, item
   // categories over its codes, its key written below the table.
@@ -2921,6 +2954,15 @@ const KB_IMAGE_KEY_RE = /^kbimg-[a-f0-9]{24}$/;
 const KB_IMAGE_MAX_BYTES = 1572864;            // 1.5 MB per image (operator default); the client downscales pasted images to fit
 const KB_IMAGES_BATCH = 6;                     // keys per getKbImages call — an article image is far larger than a manual icon
 const KB_IMAGE_CACHE_PREFIX = 'kbimg_';        // + content hash (g157: names the bytes, not the code)
+// FO-26-98 (operator 2026-12-09): an article image no stored text names —
+// no article, revision, comment, quiz or employee document in the KB or HR
+// spreadsheets — may be removed by an admin, but only once it has been stored
+// this many days: an image pasted into an editor is stored before the article
+// that cites it is saved, and the editor may still be open.
+const KB_IMAGE_ORPHAN_GRACE_DAYS = 30;
+// The image tabs themselves (their key column names every key) are not read as
+// references; every other tab of the KB and HR spreadsheets is.
+const KB_IMAGE_REF_SKIP_TABS = ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages'];
 // ── Article-image fallback: serve KB Images through the app ─────────────────
 // (Operator 2026-08-13.) The Drive thumbnail URLs kbMd_ renders load only for
 // accounts the KB Images folder is visible to — and on this domain Workspace

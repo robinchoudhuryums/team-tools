@@ -24,7 +24,7 @@
   .cov-day-lbl { appearance: none; -webkit-appearance: none; background: none; border: 0; padding: 0;
     font-family: inherit; text-align: left;
     font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; cursor: pointer; display: flex; align-items: center; gap: 5px; }
-  .cov-day-lbl:hover { color: var(--accent); }
+  .cov-day-lbl:hover { color: var(--accent-ink); }
   .cov-day-lbl .chev { color: var(--muted-3); display: inline-flex; }
   .cov-day-lbl .hol { font-family: var(--mono); font-size: 9px; color: var(--warning-deep); }
   .cov-cell { height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 10px; color: var(--ink); }
@@ -50,7 +50,7 @@
     font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .mgr-group-toggle { appearance: none; -webkit-appearance: none; font: inherit; letter-spacing: inherit; text-transform: inherit;
     background: none; border: 0; padding: 0; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
-  .mgr-group-toggle:hover { color: var(--accent); }
+  .mgr-group-toggle:hover { color: var(--accent-ink); }
   .mgr-group-toggle:focus-visible { outline: none; box-shadow: var(--ring-focus); border-radius: 4px; }
   .mgr-group-toggle .chev { display: inline-flex; color: var(--muted-3); }
   .mgr-group-sum { display: flex; flex-wrap: wrap; gap: 4px 14px; font-weight: 400; letter-spacing: .04em; text-transform: none; font-family: var(--ui); font-size: 12px; }
@@ -161,12 +161,53 @@
   /* The status line is three coloured spans; without wrap it has a hard
      min-content width that no column count can satisfy on a phone. */
   .mgr-to-parts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin-top: 8px; }
-  /* Operator 2026-09-03: Pending Time Off + Pending Punch Adjustments share a
-     two-column row — both were full-width cards holding a handful of one-line
-     rows. Real breakpoint (A2): a single column under 900px. `align-items:
-     start` so a long time-off queue doesn't stretch the adjustments card. */
-  .mgr-needs-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
-  @media (max-width: 900px) { .mgr-needs-pair { grid-template-columns: 1fr; } }
+  /* 26post R16: "Needs you today" is one area with a counted tab per queue (it
+     was the two-column time-off/adjustments row, then a third card). The open
+     tab's card shows; every tab's count stays in view. */
+  .mgr-needs-tabs { margin: 0 0 10px; }
+  .mgr-needs-tabs .mgr-nc { margin-left: 6px; }
+  /* the selected tab is filled; its count takes the card's own colours there (a warn pill read 1.2:1 on it in dark) */
+  .mgr-needs-tabs .toolbar-tab[aria-selected="true"] .mgr-nc { background: var(--paper-card); color: var(--ink); }
+  .mgr-needs-panel[hidden] { display: none; }
+  /* Live Status as a list (26post R16): one line a rep — name, state and
+     chips, leave, actions; the sparkline is the cards view's. Outranks the
+     pop-out's two-column grid (g50). */
+  :root .card .emp-grid.is-list { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .emp-grid.is-list .emp-card { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto auto; align-items: center;
+    column-gap: 14px; padding: 8px 10px; border-radius: 0; border-width: 0 0 1px 0; }
+  .emp-grid.is-list .emp-card:hover { box-shadow: none; background: var(--paper-2); }
+  .emp-grid.is-list .emp-card-top { margin: 0; min-width: 0; }
+  .emp-grid.is-list .emp-status-line { min-width: 0; }
+  .emp-grid.is-list .emp-pto { margin: 0; }
+  .emp-grid.is-list .emp-spark-wrap { display: none; }
+  .emp-grid.is-list .emp-card-actions { position: static; margin: 0; }
+  @media (max-width: 700px) {
+    .emp-grid.is-list .emp-card { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+    .emp-grid.is-list .emp-status-line { grid-column: 1 / -1; grid-row: 2; }
+    .emp-grid.is-list .emp-pto { grid-column: 1 / -1; grid-row: 3; }
+    .emp-grid.is-list .emp-card-actions { grid-column: 2; grid-row: 1; }
+  }
+  /* The Team Punches week strip (26post R16): one calendar row. */
+  .tcal-head .tcal-view { margin-left: auto; color: var(--accent-ink); }
+  /* 26post R17 — an unusual-punch flag: quiet amber outline, manager-only. */
+  .tcal-flags, .mgr-live-flags { display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 3px; }
+  .mgr-live-flags { display: inline-flex; margin: 0 0 0 6px; vertical-align: middle; }
+  .pflag { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; line-height: 1.5;
+    color: var(--warning-deep); border: 1px solid color-mix(in oklab, var(--warning-deep) 45%, transparent); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .cal-cell .cal-flag { position: absolute; left: 4px; bottom: 3px; color: var(--warning-deep); display: inline-flex; }
+  .pflag-act { font: inherit; font-size: 10px; font-weight: 600; color: var(--accent-ink); background: none; border: 0; padding: 0 0 0 4px;
+    text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  /* 26post R18 — Day Edit's suggested-lunch line under the breaks */
+  .de-lunch-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0 10px; padding: 8px 10px; font-size: 12px;
+    color: var(--warning-deep); background: var(--warn-soft); border-radius: var(--radius); }
+  .de-lunch-sug[hidden] { display: none; }
+  .de-lunch-sug > span { color: var(--ink); flex: 1 1 220px; }
+  /* FO-26-61 — Day Edit's flag line (as saved), above the activity panel */
+  .de-flags { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px; padding: 7px 10px; font-size: 12px; line-height: 1.45;
+    color: var(--warning-deep); background: var(--warn-soft); border-radius: var(--radius); }
+  .de-flags[hidden] { display: none; }
+  .de-flags > span { color: var(--ink); min-width: 0; }
+  .mgr-live-mode { padding: 4px 10px; font-size: 12px; }
   .mgr-adj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .mgr-adj-row .mgr-adj-text { flex: 1 1 180px; min-width: 0; }
   .mgr-adj-row.is-deciding { opacity: .45; pointer-events: none; }
@@ -210,7 +251,7 @@ function mgrLoadError_(msg) {
 // deliberately dropped), re-applied by renderManagerView on every re-render.
 // NOT a third mgrSwrRenderBlocked_ condition: a refresh landing on a
 // collapsed group re-renders it collapsed, losing nothing.
-var MGR_STATE = { collapsed: { periodic: true } };
+var MGR_STATE = { collapsed: { periodic: true, trends: true }, needsTab: '', liveCards: false };
 function mgrToggleGroup_(key, btn) {
   var el = document.getElementById('mgr-' + key);
   if (!el) return;
@@ -331,7 +372,10 @@ function payCloseSummary_(res) {
   // FR1 (cycle 26): inferred times nobody has confirmed are named beside the
   // state, never counted into it — they do not stand between a period and its export.
   const inf = periods.reduce(function (t, p) { return t + ((p.counts && p.counts.inferred) || 0); }, 0);
-  const tail = inf ? ' · ' + inf + ' inferred to check' : '';
+  // FO-26-61 (26post): flagged punches are named the same way — and a flag
+  // read that failed is said, never a missing count.
+  const flg = periods.reduce(function (t, p) { return t + ((p.counts && p.counts.flagged) || 0); }, 0);
+  const tail = (inf ? ' · ' + inf + ' inferred to check' : '') + (res.flagsError ? ' · flags not checked' : (flg ? ' · ' + flg + ' flagged' : ''));
   if (!n && !ended.length && !cur.length) return { text: 'ready' + tail, tone: 'ok' };
   if (ended.length) return { text: n + ' item' + (n === 1 ? '' : 's') + ' · a period that has ended' + tail, tone: 'crit' };
   return { text: n + ' item' + (n === 1 ? '' : 's') + ' in the current period' + tail, tone: 'warn' };
@@ -366,6 +410,35 @@ function payCloseInferredHtml_(p, adjustWindowDays) {
   return '<div class="payclose-inf"><div class="payclose-inf-head">' + esc(total + ' time' + (total === 1 ? '' : 's')) +
     ' set from app activity, not yet confirmed — open the day to confirm or correct. These do not hold up the export.</div>' + askedLine + items + more + '</div>';
 }
+/** PURE (Node + DOM pinned) — FO-26-61 (26post): one period's days R17's rule
+ *  flags (the Philippines team's punches against their schedule), and how many
+ *  of them still have no lunch punched (R18's suggestion is in Day Edit). Each
+ *  inside the Day Edit window is a button that opens the day; an older one is
+ *  text. A flag read that failed is SAID (`flagsError`) — never "no flags".
+ *  '' for a period with none. Not part of `ready`: a flag is a thing to look
+ *  at, and the export is the same either way. */
+function payCloseFlagsHtml_(p, res) {
+  if (res && res.flagsError) {
+    return '<div class="payclose-flags"><div class="payclose-flags-head">' + icon('warning', 12) + ' Unusual punches could not be checked (' + esc(res.flagsError) + ') — this is not "none".</div></div>';
+  }
+  const total = (p && p.counts && p.counts.flagged) || 0;
+  const list = (p && p.flagged) || [];
+  if (!total || !list.length) return '';
+  const noLunch = (p.counts && p.counts.noLunch) || 0;
+  const items = list.map(function (x) {
+    const text = esc(x.name) + ' · ' + esc(x.date) + ' · ' + esc((x.texts || []).join('; '));
+    if (x.editable) {
+      return '<button type="button" class="refresh-btn payclose-flag-btn" data-emp-id="' + esc(x.id) + '" data-emp-name="' + esc(x.name) +
+        '" data-date="' + esc(x.date) + '" data-tz="' + esc(x.timezone || '') + '" onclick="mgrPayCloseEdit_(this)">' + icon('flag', 12) + text + '</button>';
+    }
+    return '<span class="payclose-flag-old">' + text + ' — past the ' + esc(String(res && res.adjustWindowDays)) + '-day edit window</span>';
+  }).join('');
+  const more = total > list.length ? ' <span style="font-size:12px;color:var(--muted)">and ' + esc(String(total - list.length)) + ' more</span>' : '';
+  return '<div class="payclose-flags"><div class="payclose-flags-head">' + icon('flag', 12) + ' ' +
+    esc(total + ' day' + (total === 1 ? '' : 's') + ' with unusual punches' + (noLunch ? ' — ' + noLunch + ' with no lunch punched' : '')) +
+    ' (the Philippines team, against each rep\'s schedule). Open a day to check it' + (noLunch ? '; a day with no lunch is offered one there' : '') +
+    '. These do not hold up the export.</div>' + items + more + '</div>';
+}
 /** PURE (Node + DOM pinned): the checklist card. Every server string escaped;
  *  each open day inside the Day Edit window is a button (data-* only — g133),
  *  an older one says it is a hand-edit. */
@@ -383,7 +456,7 @@ function renderPayCloseCard_(res) {
       muted(p.which === 'previous' ? '(just ended)' : '(current' + (p.checkedThrough && p.checkedThrough < p.end ? ', checked through ' + esc(p.checkedThrough) : '') + ')') + '</div>';
     if (p.error) return title + '<div style="font-size:12px;color:var(--warning-deep)">' + esc(p.error) + '</div>';
     if (p.ready) return title + '<div style="font-size:12px;color:var(--success-deep)">' + icon('check', 12) + ' Ready to close — no open days, no pending requests.</div>' +
-      payCloseInferredHtml_(p, res.adjustWindowDays);   // FR1
+      payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FR1, FO-26-61
     const reps = (p.reps || []).map(function (r) {
       const days = r.openDays.map(function (d) {
         if (d.editable) {
@@ -408,18 +481,24 @@ function renderPayCloseCard_(res) {
     return title + '<div style="font-size:12px;color:var(--warning-deep);margin-bottom:4px">' +
       [c.openDays ? plural(c.openDays, 'open day') : '', c.pendingTimeOff ? plural(c.pendingTimeOff, 'pending time-off request') : '',
        c.pendingAdjust ? plural(c.pendingAdjust, 'pending adjustment') : ''].filter(Boolean).join(' · ') +
-      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays);
+      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FO-26-61
   }).join('');
   const orphans = (res.orphans || []).length
     ? '<div style="font-size:12px;color:var(--warning-deep);margin-top:10px">Pending request(s) for an employee id the roster does not carry, so no pay period can be placed: ' +
       res.orphans.map(function (o) { return esc(o.name || o.id) + ' ' + esc(o.date); }).join(', ') + '</div>'
     : '';
+  // FO-26-62: the flagged days include app-activity flags; where the activity
+  // could not be read, the card says so (the schedule flags still stand).
+  const actNote = res.actError
+    ? '<div class="payclose-flags-head" style="margin-top:8px">' + icon('warning', 12) + ' App activity could not be read (' + esc(res.actError) + ') — the flagged days above are against the schedule only.</div>'
+    : (res.actUncondensed ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">App activity for ' + esc(String(res.actUncondensed)) + ' recent workday' + (res.actUncondensed === 1 ? '' : 's') +
+        ' is not condensed yet (it is each night), so ' + (res.actUncondensed === 1 ? 'that day is' : 'those days are') + ' checked against the schedule only.</div>' : '');
   return '<div class="card">' + head +
     '<div class="mgr-card-sub">Everything that would change the export, per pay period — open or incomplete days and requests still pending, offboarded reps included. ' +
       'The last ' + esc(String(res.graceDays)) + ' days are not counted as open (a shift may still be in progress). ' +
       // F31: the dates are each person's Timesheet dates — their roster timezone, named when the roster has one.
       (res.tzMixed ? 'Each date is in that person\'s own timezone.' : (res.tzAbbr ? 'Dates in ' + esc(res.tzAbbr) + '.' : '')) + '</div>' +
-    blocks + orphans + '</div>';
+    blocks + orphans + actNote + '</div>';
 }
 function mgrPayCloseEdit_(btn) {
   openDayEditModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.date, btn.dataset.tz || null);
@@ -644,18 +723,20 @@ function loadPendingAdjustments_() {
       // employee-submitted adjustments silently never surfaced (INV-187 —
       // the degraded output was MORE reassuring than the healthy one).
       // Only a genuinely empty result may render nothing.
-      if (res && res.error) { s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + res.error + ')'); return; }
+      if (res && res.error) { s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + res.error + ')'); mgrNeedsCount_('adjust', '!'); return; }
       // Operator 2026-09-03: the queue sits BESIDE Pending Time Off in a
       // two-column row, so a genuinely-empty queue renders a slim quiet card
       // rather than nothing — an empty cell beside a full-width neighbour read
       // as a layout gap, and "no requests" is a fact worth stating.
-      if (!res || !res.requests || res.requests.length === 0) { s.innerHTML = renderAdjustQueueCard_([]); return; }
+      if (!res || !res.requests || res.requests.length === 0) { s.innerHTML = renderAdjustQueueCard_([]); mgrNeedsCount_('adjust', 0); return; }
       s.innerHTML = renderAdjustQueueCard_(res.requests);
+      mgrNeedsCount_('adjust', res.requests.length);   // 26post R16: the tab says how many
     })
     .withFailureHandler(function (err) {
       const s = document.getElementById('mgr-adjust-queue');
       if (!s || currentView !== 'manage') return;
       s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + ((err && err.message) || 'load failed') + ')');
+      mgrNeedsCount_('adjust', '!');
     })
     .managerGetPendingAdjustments();
 }
@@ -975,7 +1056,7 @@ function renderManagerView(area, data) {
   // ── Live status: employee grid cards ────────────────────────────────────
   const liveHtml = data.liveStatus.length === 0
     ? '<div class="no-data">No employees registered</div>'
-    : '<div class="emp-grid">' + data.liveStatus.map(e => {
+    : '<div class="emp-grid' + (MGR_STATE.liveCards ? '' : ' is-list') + '">' + data.liveStatus.map(e => {
         const meta = MGR_STATUS[e.status] || MGR_STATUS.not_in;   // D3 — see counts above
         const initials = e.name.split(' ').map(p => p[0]).slice(0,2).join('').toUpperCase();
         let line;
@@ -1190,11 +1271,16 @@ function renderManagerView(area, data) {
       : `<div class="app-bar"><div class="app-bar-left"><div class="breadcrumb"><span>Manage</span><span class="crumb-sep">›</span><span class="crumb-current">Manage Time</span></div><h1 class="display-title">Manage Time</h1></div><div class="app-bar-right"><button class="refresh-btn" id="mgr-refresh">${icon('refresh', 14)}Refresh</button></div></div>`}
 
     ${heroHtml}
-    ${renderAnalyticsSection(data)}
 
     <h2 class="mgr-group-h" id="mgr-group-needs"><span>Needs you today</span></h2>
 
-    <div class="mgr-needs-pair">
+    <div class="mgr-needs">
+    <div class="toolbar-tabs mgr-needs-tabs" role="tablist" aria-label="Needs you today">
+      ${mgrNeedsTabHtml_('timeoff', 'Time off', data.pending.length, 'warn')}
+      ${mgrNeedsTabHtml_('adjust', 'Adjustments', null, 'warn')}
+      ${mgrNeedsTabHtml_('missed', 'Missed clock-outs', data.missedPunches.length, 'danger')}
+    </div>
+    <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-timeoff" aria-labelledby="mgr-nt-timeoff">
     <div class="card" data-tone="${data.pending.length > 0 ? 'warn' : ''}">
       <h2 class="card-label with-count">
         <span>Pending Time Off</span>
@@ -1214,9 +1300,9 @@ function renderManagerView(area, data) {
       </div>` : ''}
       ${pendingHtml}
     </div>
-    <div id="mgr-adjust-queue"></div>
     </div>
-
+    <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-adjust" aria-labelledby="mgr-nt-adjust"><div id="mgr-adjust-queue"></div></div>
+    <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-missed" aria-labelledby="mgr-nt-missed">
     <div class="card" data-tone="${data.missedPunches.length > 0 ? 'destructive' : ''}">
       <h2 class="card-label with-count">
         <span>Missed Clock-Outs · last ${data.missedLookbackDays}d</span>
@@ -1225,17 +1311,24 @@ function renderManagerView(area, data) {
       ${data.missedPunches.length > 0 ? '<div class="mgr-card-sub">fix before payroll — Day Edit on the rep’s card, or approve their adjustment request</div>' : ''}
       ${missedHtml}
     </div>
+    </div>
+    </div>
 
     <div class="card">
       <h2 class="card-label with-count">
         <span>Live Status</span>
-        <span class="count-pill">${counts.clocked_in}/${totalEmp} in</span>
+        <span style="display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0">
+          <span class="count-pill">${counts.clocked_in}/${totalEmp} in</span>
+          <button type="button" class="refresh-btn mgr-live-mode" aria-pressed="${MGR_STATE.liveCards ? 'true' : 'false'}" onclick="mgrLiveMode_(this)">${MGR_STATE.liveCards ? 'List' : 'Cards'}</button>
+        </span>
       </h2>
       ${mgrIdleSummaryHtml_(data.liveStatus, data.idleCheckFailed === true, data.idleAlertMin)}
       ${liveHtml}
     </div>
 
     <div id="mgr-team-cal"></div>
+
+    ${mgrTrendsGroupHtml_(data)}
 
     <h2 class="mgr-group-h" id="mgr-group-periodic">
       <button type="button" class="mgr-group-toggle" aria-expanded="${periodicOpen ? 'true' : 'false'}" aria-controls="mgr-periodic" onclick="mgrToggleGroup_('periodic', this)">
@@ -1275,6 +1368,7 @@ function renderManagerView(area, data) {
       </div>
     </div>`;
 
+  mgrNeedsTab_(MGR_STATE.needsTab || mgrNeedsDefault_({ timeoff: data.pending.length, adjust: null, missed: data.missedPunches.length }), false);   // 26post R16
   document.getElementById('mgr-refresh').addEventListener('click', () => {
     renderLoading(area, 'Refreshing…', 'clock');
     loadManagerDashboard();
@@ -1658,7 +1752,7 @@ var _deEmpId = null, _deEmpName = null, _deDate = null;
 // failures keep last-good via warn toast, cold failures render the error
 // card (C17-5). Dates/months derive from the MANAGER's roster tz via
 // isoDateTz(empTz()) — never browser-local (the F6 discipline).
-var TEAMCAL = { month: null, selDate: null, cache: {}, seq: 0 };
+var TEAMCAL = { month: null, selDate: null, cache: {}, seq: 0, view: 'week' };   // 26post R16: opens on the week
 var TCAL_DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];   // DAY_ABBR is server-only (Code.js)
 
 function loadTeamCalendar_() {
@@ -1718,6 +1812,117 @@ function tcalNav_(delta) {
 
 function tcalSelect_(dateIso) { TEAMCAL.selDate = dateIso; tcalRender_(); }
 
+// ── 26post R16 (operator 2026-12-08): Manage Time, shorter ───────────────────
+// "Needs you today" stacked three cards (time off, adjustments, missed
+// clock-outs); it is one area with a counted tab each, opening on the first
+// that has something. A tab's count is in view whichever tab is open, so no
+// queue hides behind another (a missed clock-out's count is red). The
+// adjustments count arrives with its own read: "…" until then, "!" when the
+// read failed — never a 0 it does not know (INV-187).
+var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];
+function mgrNeedsTabHtml_(key, label, n, tone) {
+  return '<button type="button" role="tab" class="toolbar-tab" id="mgr-nt-' + key + '" data-needs-tab="' + key +
+    '" aria-controls="mgr-np-' + key + '" aria-selected="false" onclick="mgrNeedsTab_(this.getAttribute(\'data-needs-tab\'), true)">' +
+    esc(label) + ' <span class="count-pill mgr-nc' + (Number(n) > 0 ? ' ' + tone : '') + '" id="mgr-nc-' + key + '" data-tone-on="' + tone + '">' + (n == null ? '…' : esc(String(n))) + '</span></button>';
+}
+/** PURE (Node-pinned) — the tab to open on: the first in order that has
+ *  something; while the adjustments count is unknown and nothing before it has
+ *  any, adjustments (it may); else time off. */
+function mgrNeedsDefault_(counts) {
+  var c = counts || {};
+  for (var i = 0; i < MGR_NEEDS_KEYS.length; i++) {
+    var k = MGR_NEEDS_KEYS[i];
+    if (c[k] == null && k === 'adjust') return 'adjust';
+    if (Number(c[k]) > 0 || c[k] === '!') return k;
+  }
+  return 'timeoff';
+}
+function mgrNeedsTab_(key, chosen) {
+  if (MGR_NEEDS_KEYS.indexOf(key) < 0) key = 'timeoff';
+  if (chosen) MGR_STATE.needsTab = key;
+  MGR_NEEDS_KEYS.forEach(function (k) {
+    var tab = document.getElementById('mgr-nt-' + k), panel = document.getElementById('mgr-np-' + k);
+    if (tab) { tab.setAttribute('aria-selected', k === key ? 'true' : 'false'); tab.classList.toggle('active', k === key); }
+    if (panel) panel.hidden = k !== key;
+  });
+}
+/** A tab's count, set when its read lands; re-chooses the open tab only while the manager has not chosen one. */
+function mgrNeedsCount_(key, n) {
+  var el = document.getElementById('mgr-nc-' + key);
+  if (!el) return;
+  el.textContent = String(n);
+  var hot = n === '!' || Number(n) > 0;
+  el.classList.toggle(el.getAttribute('data-tone-on') || 'warn', hot);
+  if (!MGR_STATE.needsTab) {
+    var counts = {};
+    MGR_NEEDS_KEYS.forEach(function (k) {
+      var c = document.getElementById('mgr-nc-' + k);
+      var t = c ? c.textContent : '';
+      counts[k] = t === '…' ? null : (t === '!' ? '!' : Number(t));
+    });
+    mgrNeedsTab_(mgrNeedsDefault_(counts), false);
+  }
+}
+// Live Status as a list by default — one line a rep: name, state, time, chips,
+// leave and actions. Cards (with the 7-workday sparkline) one press away;
+// session-only, like the groups.
+function mgrLiveMode_(btn) {
+  MGR_STATE.liveCards = !MGR_STATE.liveCards;
+  var grid = btn && btn.closest('.card') ? btn.closest('.card').querySelector('.emp-grid') : null;
+  if (grid) grid.classList.toggle('is-list', !MGR_STATE.liveCards);
+  if (btn) { btn.textContent = MGR_STATE.liveCards ? 'List' : 'Cards'; btn.setAttribute('aria-pressed', MGR_STATE.liveCards ? 'true' : 'false'); }
+}
+/** PURE (Node-pinned) — the Trends group's folded line. */
+function mgrTrendsSummary_(data) {
+  var trend = (data && data.punchTrend) || [];
+  var to = (data && data.toSummary) || {};
+  var parts = [];
+  if (trend.length) parts.push(trend[trend.length - 1].count + ' punch' + (trend[trend.length - 1].count === 1 ? '' : 'es') + ' on ' + String(trend[trend.length - 1].date).slice(5));
+  var toTotal = (to.approved || 0) + (to.pending || 0) + (to.denied || 0);
+  if (toTotal) parts.push(toTotal + ' time-off request' + (toTotal === 1 ? '' : 's') + ' this month' + (to.pending ? ' · ' + to.pending + ' pending' : ''));
+  return parts.join(' · ');
+}
+/** The punch-activity chart and the month's time off, folded like Periodic. */
+function mgrTrendsGroupHtml_(data) {
+  var inner = renderAnalyticsSection(data);
+  if (!inner) return '';
+  var open = !MGR_STATE.collapsed.trends;
+  return '<h2 class="mgr-group-h" id="mgr-group-trends">' +
+      '<button type="button" class="mgr-group-toggle" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="mgr-trends" onclick="mgrToggleGroup_(\'trends\', this)">' +
+        '<span class="chev">' + icon(open ? 'chevronDown' : 'chevronRight', 14) + '</span>Trends</button>' +
+      '<span class="mgr-group-sum"><span class="mgr-sum-item">' + esc(mgrTrendsSummary_(data)) + '</span></span>' +
+    '</h2>' +
+    '<div id="mgr-trends" class="mgr-group"' + (open ? '' : ' hidden') + '>' + inner + '</div>';
+}
+
+// The Team Punches calendar opens on the selected day's WEEK — one row, the
+// day table under it — with "Show month" for the grid. Prev/next move a week
+// in week view and a month in month view; a week that crosses a month edge
+// shows the days of the month loaded and moves into the next month's read.
+/** PURE (Node-pinned) — the Sunday-to-Saturday week holding an ISO day. */
+function tcalWeekDates_(iso) {
+  var p = String(iso || '').split('-').map(Number);
+  if (p.length !== 3 || !p[0]) return [];
+  var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  var start = new Date(d.getTime() - d.getUTCDay() * 86400000);
+  var out = [];
+  for (var i = 0; i < 7; i++) out.push(new Date(start.getTime() + i * 86400000).toISOString().slice(0, 10));
+  return out;
+}
+function tcalWeekNav_(delta) {
+  var week = tcalWeekDates_(TEAMCAL.selDate);
+  if (!week.length) return;
+  var todayIso = isoDateTz(empTz());
+  var p = TEAMCAL.selDate.split('-').map(Number);
+  var next = new Date(Date.UTC(p[0], p[1] - 1, p[2]) + delta * 7 * 86400000).toISOString().slice(0, 10);
+  if (next > todayIso) next = todayIso;          // punches never exist in the future
+  if (delta > 0 && week.indexOf(todayIso) >= 0) return;
+  var month = next.substring(0, 7);
+  TEAMCAL.selDate = next;
+  if (month !== TEAMCAL.month) { TEAMCAL.month = month; tcalFetch_(month); } else tcalRender_();
+}
+function tcalSetView_(view) { TEAMCAL.view = view === 'month' ? 'month' : 'week'; tcalRender_(); }
+
 function tcalRender_() {
   var slot = document.getElementById('mgr-team-cal');
   var data = TEAMCAL.cache[TEAMCAL.month];
@@ -1729,16 +1934,27 @@ function tcalRender_() {
   var lastDay = new Date(year, month, 0).getDate();
   var firstDow = new Date(year, month - 1, 1).getDay();
 
-  var cal = '<div class="cal-grid">';
+  var weekView = TEAMCAL.view !== 'month';
+  var cal = '<div class="cal-grid' + (weekView ? ' tcal-week' : '') + '">';
   ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function (d) { cal += '<div class="cal-dow">' + d + '</div>'; });
-  for (var i = 0; i < firstDow; i++) cal += '<div class="cal-cell"></div>';
-  for (var d = 1; d <= lastDay; d++) {
+  // 26post R16: the week holding the selected day, or the month.
+  var dayList = [];
+  if (weekView) {
+    tcalWeekDates_(TEAMCAL.selDate).forEach(function (iso) { dayList.push(iso.substring(0, 7) === TEAMCAL.month ? parseInt(iso.slice(8), 10) : 0); });
+  } else {
+    for (var i = 0; i < firstDow; i++) dayList.push(0);
+    for (var dd = 1; dd <= lastDay; dd++) dayList.push(dd);
+  }
+  for (var li = 0; li < dayList.length; li++) {
+    var d = dayList[li];
+    if (!d) { cal += '<div class="cal-cell"></div>'; continue; }
     var dateIso = TEAMCAL.month + '-' + String(d).padStart(2, '0');
     var dow = new Date(year, month - 1, d).getDay();
     var day = data.days[dateIso];
     var punched = day ? day.reps.length : 0;
     var anyIncomplete = !!(day && day.reps.some(function (r) { return r.incomplete; }));
     var offN = day ? day.off.length : 0;
+    var flaggedN = day ? day.reps.filter(function (r) { return r.flags && r.flags.length; }).length : 0;   // 26post R17
     var hol = data.holidays[dateIso];
     var sel = dateIso === TEAMCAL.selDate;
 
@@ -1747,6 +1963,7 @@ function tcalRender_() {
     if (dateIso === todayIso) cls += ' today';
     if (punched) cls += anyIncomplete ? ' has-pending' : ' has-worked';
     if (sel) cls += ' tcal-sel';
+    if (flaggedN) cls += ' has-flags';
 
     var parts = [MONTH_NAMES[month - 1] + ' ' + d];
     if (dateIso === todayIso) parts.push('today');
@@ -1754,6 +1971,7 @@ function tcalRender_() {
     parts.push(punched + ' punched');
     if (anyIncomplete) parts.push('incomplete day(s)');
     if (offN) parts.push(offN + ' off');
+    if (flaggedN) parts.push(flaggedN + ' with flagged punches');
     var holidayMark = hol ? '<div class="cal-holiday">' + icon('star', 12) + '</div>' : '';
     var corner = punched ? '<div class="cal-hrs">' + punched + '</div>'
       : (offN ? '<div class="cal-tm">+' + offN + '</div>' : '');
@@ -1764,22 +1982,32 @@ function tcalRender_() {
     }
     cal += '<div class="' + cls + '" data-date="' + dateIso + '" role="button" tabindex="0"' +
       ' aria-pressed="' + (sel ? 'true' : 'false') + '" aria-label="' + esc(parts.join(', ')) + '">' +
-      holidayMark + '<span class="cal-dn">' + d + '</span>' + dot + corner + '</div>';
+      holidayMark + '<span class="cal-dn">' + d + '</span>' + dot + corner +
+      (flaggedN ? '<span class="cal-flag" aria-hidden="true" title="' + flaggedN + ' with flagged punches">' + icon('flag', 10) + '</span>' : '') + '</div>';
   }
   cal += '</div>';
 
   var monthLabel = MONTH_NAMES[month - 1] + ' ' + year;
   var atCur = TEAMCAL.month >= curMonth;
-  var head = '<div class="tcal-head">' +
-    '<button type="button" class="refresh-btn" onclick="tcalNav_(-1)" aria-label="Previous month">‹</button>' +
-    '<span class="tcal-month">' + esc(monthLabel) + '</span>' +
-    '<button type="button" class="refresh-btn" onclick="tcalNav_(1)" aria-label="Next month"' + (atCur ? ' disabled' : '') + '>›</button>' +
+  var wk = tcalWeekDates_(TEAMCAL.selDate);
+  var atCurWeek = wk.indexOf(todayIso) >= 0;
+  var wkLabel = wk.length ? 'Week of ' + MONTH_NAMES[parseInt(wk[0].slice(5, 7), 10) - 1].slice(0, 3) + ' ' + parseInt(wk[0].slice(8), 10) +
+    ' – ' + MONTH_NAMES[parseInt(wk[6].slice(5, 7), 10) - 1].slice(0, 3) + ' ' + parseInt(wk[6].slice(8), 10) : monthLabel;
+  var head = '<div class="tcal-head">' + (weekView
+    ? '<button type="button" class="refresh-btn" onclick="tcalWeekNav_(-1)" aria-label="Previous week">‹</button>' +
+      '<span class="tcal-month">' + esc(wkLabel) + '</span>' +
+      '<button type="button" class="refresh-btn" onclick="tcalWeekNav_(1)" aria-label="Next week"' + (atCurWeek ? ' disabled' : '') + '>›</button>'
+    : '<button type="button" class="refresh-btn" onclick="tcalNav_(-1)" aria-label="Previous month">‹</button>' +
+      '<span class="tcal-month">' + esc(monthLabel) + '</span>' +
+      '<button type="button" class="refresh-btn" onclick="tcalNav_(1)" aria-label="Next month"' + (atCur ? ' disabled' : '') + '>›</button>') +
+    '<button type="button" class="sp-more tcal-view" onclick="tcalSetView_(\'' + (weekView ? 'month' : 'week') + '\')">' + (weekView ? 'Show month' : 'Show week') + '</button>' +
     '</div>';
 
   var archNote = data.archiveNote
     ? '<div class="tcal-note">The timesheet archive could not be read, so punches from this month may be missing — reload, or use an export for full history.</div>'
     : '';
-  var legend = '<div class="tcal-note">Cell badge = reps punched · +N = reps off · amber tint = incomplete day(s) present</div>';
+  var legend = '<div class="tcal-note">Cell badge = reps punched · +N = reps off · amber tint = incomplete day(s) present' +
+    (data.flagRules ? ' · flag = an unusual punch (manager only; the Philippines team\u2019s app punches)' : '') + '</div>';
 
   slot.innerHTML = '<div class="card"><h2 class="card-label with-count"><span>Team Punches</span>' +
     '<span class="count-pill">' + esc(String((data.days[TEAMCAL.selDate] || { reps: [] }).reps.length)) + '/' + esc(String(data.rosterCount)) + ' punched</span></h2>' +
@@ -1800,6 +2028,87 @@ function tcalRender_() {
     });
   });
   tcalActLoad_(TEAMCAL.selDate);   // AC1 — fills the App activity column in place
+  tcalLiveFlags_(data);            // 26post R17 — today's flags on the Live Status lines
+}
+
+// ── 26post R17 (operator 2026-12-08): unusual punches, flagged ───────────────
+// MANAGER-ONLY (getTeamCalendar is manager-gated; the rep's pay statement never
+// sees these) and the Philippines team's app punches only — the server marks
+// such a row `ph` and sends `flags` read against the rep's schedule by ONE rule
+// (punchFlags_) with the thresholds it ships (`flagRules`, g131). The activity
+// flags are read here, from the day's activity once it is in: app activity is
+// clicks and keys in this app only, so a call reads as idle — a flag is "worth
+// a look", never "wrong".
+/** PURE (Node-pinned) — minutes of the day from 'HH:mm' (or 'HH:mm:ss'); null when not a time. */
+function tcalMins_(t) {
+  var m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+}
+/** PURE (Node-pinned) — the activity flags for one rep-day. `act` is the rep's
+ *  entry in the day's activity read (first, last 'HH:mm'), or null when the read
+ *  holds nothing for them; `readOk` says the day's read came back at all (a
+ *  failed read is no evidence of no activity — INV-187). */
+function tcalActFlags_(row, act, readOk, rules) {
+  var out = [];
+  if (!row || !row.ph || !readOk || !row.clockIn) return out;
+  var gap = Number(rules && rules.activityGapMin) || 0;
+  var inM = tcalMins_(row.clockIn), outM = tcalMins_(row.clockOut);
+  var first = act ? tcalMins_(act.first) : null, last = act ? tcalMins_(act.last) : null;
+  if (first == null) { out.push({ kind: 'noActivity', text: 'No app activity while clocked in' }); return out; }
+  if (inM != null && first - inM > gap) out.push({ kind: 'actLate', text: 'App activity starts ' + (first - inM) + ' min after clock-in' });
+  else if (inM != null && inM - first > gap) out.push({ kind: 'actEarly', text: 'App activity ' + (inM - first) + ' min before clock-in' });
+  if (outM != null && last != null && outM > (inM || 0) && last - outM > gap) out.push({ kind: 'actAfterOut', text: 'App activity ' + (last - outM) + ' min after clock-out' });
+  return out;
+}
+/** 26post R18 — the no-lunch flag's button: Day Edit on that rep and day. */
+function tcalAddLunch_(btn) {
+  if (!btn) return;
+  openDayEditModal(btn.getAttribute('data-emp-id'), btn.getAttribute('data-emp-name') || '', btn.getAttribute('data-date'));
+}
+/** The Team Punches row for a rep and day, from the calendar already read (null when not read). */
+function tcalRowFor_(empId, dateIso) {
+  var cal = dateIso ? TEAMCAL.cache[String(dateIso).substring(0, 7)] : null;
+  var day = cal && cal.days && cal.days[dateIso];
+  return (day && day.reps || []).filter(function (x) { return x.id === empId; })[0] || null;
+}
+
+/** A rep-day's flag chips: the server's, then the activity ones once the day's activity is read. */
+function tcalFlagsHtml_(r, dateIso) {
+  var cal = TEAMCAL.cache[TEAMCAL.month];
+  var rules = (cal && cal.flagRules) || null;
+  var act = TEAMACT.cache[dateIso];
+  var flags = (r.flags || []).concat(tcalActFlags_(r, act && act.reps ? act.reps[r.id] || null : null, !!(act && act.reps), rules));
+  var today = isoDateTz(empTz()), adjWin = (cal && typeof cal.adjustWindowDays === 'number' && cal.adjustWindowDays) || 30;
+  var canEdit = dateIso <= today && daysBetweenIso(dateIso, today) <= adjWin;
+  return flags.map(function (f) {
+    // 26post R18: the no-lunch flag opens Day Edit, where the suggested lunch is offered.
+    var add = f.kind === 'noLunch' && canEdit
+      ? ' <button type="button" class="pflag-act" data-emp-id="' + esc(r.id) + '" data-emp-name="' + esc(r.name) + '" data-date="' + esc(dateIso) +
+        '" onclick="tcalAddLunch_(this)">Add a lunch…</button>' : '';
+    return '<span class="pflag" data-flag="' + esc(f.kind) + '" title="' + esc(f.text + ' — a flag for a manager to look at; not shown to the rep') + '">' +
+      icon('flag', 10) + ' ' + esc(f.text) + add + '</span>';
+  }).join('');
+}
+/** Today's flags on each Live Status line (the calendar holding today is in). */
+function tcalLiveFlags_(data) {
+  var todayIso = isoDateTz(empTz());
+  if (!data || TEAMCAL.month !== todayIso.substring(0, 7)) return;
+  var reps = (data.days[todayIso] && data.days[todayIso].reps) || [];
+  document.querySelectorAll('.emp-card').forEach(function (card) {
+    var btn = card.querySelector('.de-open-btn[data-emp-id]');
+    var line = card.querySelector('.emp-status-line');
+    if (!btn || !line) return;
+    var old = line.querySelector('.mgr-live-flags');
+    if (old) old.parentNode.removeChild(old);
+    var r = reps.filter(function (x) { return x.id === btn.getAttribute('data-emp-id'); })[0];
+    if (!r || !r.flags || !r.flags.length) return;
+    var span = document.createElement('span');
+    span.className = 'mgr-live-flags';
+    span.innerHTML = r.flags.map(function (f) {
+      return '<span class="pflag" data-flag="' + esc(f.kind) + '" title="' + esc(f.text) + '">' + icon('flag', 10) + ' ' + esc(f.text) + '</span>';
+    }).join('');
+    line.appendChild(span);
+  });
 }
 
 function tcalDayTableHtml_(data) {
@@ -1835,13 +2144,17 @@ function tcalDayTableHtml_(data) {
   // Round 12 E2: a clock time set from app activity carries the Inferred chip.
   var infChip = ' <span class="punch-inf-chip" title="Inferred from app activity by a manager">Inferred</span>';
   function tCell(t, adj, inf) { return t ? esc(dispTime(t)) + (adj ? adjChip : '') + (inf ? infChip : '') : dash; }
+  // 26post R18: a lunch a manager added from the "no lunch punched" suggestion.
+  var sugChip = ' <span class="punch-inf-chip" title="Added by a manager from the no-lunch suggestion — no lunch was punched">Suggested</span>';
 
   var table = mtRenderTable_({
     columns: [
-      { key: 'name', label: 'Rep', name: true, cell: function (r) { return esc(r.name); } },
+      { key: 'name', label: 'Rep', name: true, cell: function (r) {
+          return esc(r.name) + (r.ph ? '<span class="tcal-flags" data-tcal-flags="' + esc(r.id) + '">' + tcalFlagsHtml_(r, dateIso) + '</span>' : '');
+        } },
       { key: 'in', label: 'Clock In', cell: function (r) { return r.noPunches ? '<span style="color:var(--muted)">no punches</span>' : tCell(r.clockIn, r.adjClockIn, r.infClockIn); } },
-      { key: 'lo', label: 'Lunch Out', cell: function (r) { return r.noPunches ? '' : tCell(r.lunchOut, r.adjLunchOut); } },
-      { key: 'li', label: 'Lunch In', cell: function (r) { return r.noPunches ? '' : tCell(r.lunchIn, r.adjLunchIn); } },
+      { key: 'lo', label: 'Lunch Out', cell: function (r) { return r.noPunches ? '' : tCell(r.lunchOut, r.adjLunchOut) + (r.sugLunch && r.lunchOut ? sugChip : ''); } },
+      { key: 'li', label: 'Lunch In', cell: function (r) { return r.noPunches ? '' : tCell(r.lunchIn, r.adjLunchIn) + (r.sugLunch && r.lunchIn ? sugChip : ''); } },
       { key: 'out', label: 'Clock Out', cell: function (r) {
           if (r.noPunches) return '';
           var extra = r.punchCount > (['clockIn','lunchOut','lunchIn','clockOut'].filter(function (k) { return r[k]; }).length)
@@ -1987,6 +2300,14 @@ function tcalActFill_(dateIso) {
   if (!slot) return;
   slot.querySelectorAll('[data-tcal-act]').forEach(function (cell) {
     cell.innerHTML = tcalActCellHtml_(cell.getAttribute('data-tcal-act'), dateIso);
+  });
+  // 26post R17: the activity flags join the day's flags once the read is in.
+  var cal = TEAMCAL.cache[TEAMCAL.month];
+  var dayReps = (cal && cal.days[dateIso] && cal.days[dateIso].reps) || [];
+  slot.querySelectorAll('[data-tcal-flags]').forEach(function (cell) {
+    var id = cell.getAttribute('data-tcal-flags');
+    var r = dayReps.filter(function (x) { return x.id === id; })[0];
+    if (r) cell.innerHTML = tcalFlagsHtml_(r, dateIso);
   });
   var note = document.getElementById('tcal-act-note');
   if (note) note.innerHTML = tcalActNoteHtml_(dateIso);
@@ -2328,16 +2649,129 @@ function actBarsHtml_(vals, cls) {
     return '<span class="' + cls + ' lv">' + (pct ? '<i style="height:' + pct + '%"></i>' : '') + '</span>';
   }).join('');
 }
+// ── 26post R18 (operator 2026-12-08): a lunch for a day with none punched ────
+// A Philippines-team day of PUNCH_FLAG_RULES.noLunchHours or more with no break
+// pair is OFFERED a lunch of suggestLunchMin — placed at the rep's scheduled
+// lunch, moved to a gap in their app activity near it when there is one. It is
+// never deducted unasked: the manager presses "Add this lunch", which fills a
+// break row they can still change, and the save writes real Lunch Out / Lunch
+// In rows (so the hours, the pay statement and the ADP export all carry it),
+// marked in column J only while the day still qualifies (the server checks).
+var _deLunchSug = null;   // {out, in} the manager added from the suggestion, this open
+// FO-26-61 (26post): the day's flag facts from Day Edit's own punch read
+// (`punchFlags` on getEmployeeTimesheetForManager — a Philippines rep only):
+// {ph, flagRules, schedLunchMin, byDate} or {ph, error}; null until loaded and
+// for everyone else. It is what the flag line and the lunch suggestion read,
+// so both work however the day was opened — Team Punches, the close card or
+// Live Status — not only while Team Punches' month is loaded.
+var _deFlagInfo = null;
+/** PURE (Node + DOM pinned) — FO-26-61: the flag line's HTML for one day, or ''.
+ *  As SAVED: the flags were read from the stored punches, so the line says so
+ *  rather than following what is typed; a failed read is said. */
+function deFlagsHtml_(info, dateIso, act) {
+  if (!info || !info.ph) return '';
+  if (info.error) return icon('warning', 12) + ' <span>This day could not be checked against the schedule (' + esc(info.error) + ').</span>';
+  var f = ((info.byDate && info.byDate[dateIso]) || []).slice();
+  // FO-26-62: the activity flags, from Day Edit's own activity read (`act` is
+  // DE_ACT) and the SAVED clock times — Team Punches' rule (tcalActFlags_),
+  // never on a weekend or a company holiday, and only from a read that holds
+  // the day: a failed read, one still loading, or a day older than the kept
+  // activity is not "no activity" (INV-187).
+  var d = act && !act.failed ? act.data : null;
+  var dow = new Date(String(dateIso) + 'T12:00:00Z').getUTCDay();
+  var held = d && !d.noLog && !(d.keptFrom && String(dateIso) < d.keptFrom);
+  if (held && info.saved && dow !== 0 && dow !== 6 && !(info.skip && info.skip[dateIso] === 'holiday')) {
+    f = f.concat(tcalActFlags_({ ph: true, clockIn: info.saved.clockIn, clockOut: info.saved.clockOut }, d, true, info.flagRules));
+  }
+  if (!f.length) return '';
+  return icon('flag', 12) + ' <span><strong>Flagged, as saved:</strong> ' + esc(f.map(function (x) { return x.text; }).join(' · ')) + '</span>';
+}
+function deRenderFlags_() {
+  var host = document.getElementById('de-flags');
+  if (!host) return;
+  var h = (_dePunches === 'loaded' && !deRangeModeOn_()) ? deFlagsHtml_(_deFlagInfo, _deDate, DE_ACT) : '';
+  host.hidden = !h;
+  host.innerHTML = h;
+}
+/** PURE (Node-pinned) — the lunch to offer, or null. `o`: clockIn, clockOut
+ *  ('HH:mm'), breaks (the form's list), schedLunchMin (minutes, or null),
+ *  rules (flagRules), act (the day's activity: blocks, level, blockMin — or
+ *  null). {out, in, basis: 'activity' | 'schedule'}. */
+function deLunchSuggest_(o) {
+  o = o || {};
+  var mins = function (t) { var m = /^(\d{2}):(\d{2})$/.exec(String(t || '')); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null; };
+  var hm = function (n) { return (n < 600 ? '0' : '') + Math.floor(n / 60) + ':' + (n % 60 < 10 ? '0' : '') + (n % 60); };
+  var R = o.rules || {};
+  var len = Number(R.suggestLunchMin) || 0, need = Math.round(Number(R.noLunchHours) * 60);
+  var inM = mins(o.clockIn), outM = mins(o.clockOut);
+  if (!len || !need || inM == null || outM == null || outM <= inM || outM - inM < need) return null;
+  if ((o.breaks || []).some(function (b) { return b && (b.out || b.in); })) return null;
+  var lo = inM + 30, hi = outM - 30 - len;   // never at the very edges of the day
+  if (hi < lo) return null;
+  var target = o.schedLunchMin != null && isFinite(o.schedLunchMin) ? Number(o.schedLunchMin) : Math.round((inM + outM - len) / 10) * 5;   // the middle of the day, on a 5-minute mark
+  var clamp = function (n) { return Math.max(lo, Math.min(hi, n)); };
+  // A gap in app activity long enough for the lunch, starting within an hour of the target.
+  var a = o.act, size = a && a.blockMin > 0 ? a.blockMin : 10;
+  var best = null;
+  if (a && Array.isArray(a.blocks) && a.blocks.length) {
+    var on = function (b) { return (Number(a.blocks[b]) || 0) > 0 || (Array.isArray(a.level) && (Number(a.level[b]) || 0) > 0); };
+    var b0 = Math.ceil(inM / size), b1 = Math.floor(outM / size);
+    for (var b = b0; b < b1; b++) {
+      if (on(b)) continue;
+      var e = b;
+      while (e < b1 && !on(e)) e++;
+      var gs = b * size, gl = (e - b) * size;
+      if (gl >= len && Math.abs(gs - target) <= 60 && gs >= lo && gs <= hi && (!best || Math.abs(gs - target) < Math.abs(best - target))) best = gs;
+      b = e;
+    }
+  }
+  var start = best != null ? best : clamp(target);
+  return { out: hm(start), in: hm(start + len), basis: best != null ? 'activity' : 'schedule' };
+}
+/** The suggestion line under the breaks — shown only once the day's punches are known (F16). */
+function deRenderLunchSug_() {
+  var host = document.getElementById('de-lunch-sug');
+  if (!host) return;
+  // FO-26-61: Day Edit's own read leads; Team Punches' row is the fallback (an older server).
+  var info = _deFlagInfo && _deFlagInfo.ph && !_deFlagInfo.error && _deFlagInfo.flagRules ? _deFlagInfo : null;
+  var row = info ? null : tcalRowFor_(_deEmpId, _deDate);
+  var cal = (!info && _deDate) ? TEAMCAL.cache[String(_deDate).substring(0, 7)] : null;
+  var rules = info ? info.flagRules : (row && row.ph && cal && cal.flagRules) || null;
+  var schedLunchMin = info ? info.schedLunchMin : (row ? row.schedLunchMin : null);
+  var sug = (_dePunches === 'loaded' && rules && !deRangeModeOn_())
+    ? deLunchSuggest_({ clockIn: (document.getElementById('de-clockin') || {}).value, clockOut: (document.getElementById('de-clockout') || {}).value,
+        breaks: deReadBreaks_(), schedLunchMin: schedLunchMin, rules: rules, act: DE_ACT.data })
+    : null;
+  if (!sug) { host.hidden = true; host.innerHTML = ''; return; }
+  host.hidden = false;
+  host.innerHTML = icon('flag', 12) + ' <span>No lunch punched on a day of ' + esc(String(rules.noLunchHours)) + ' hours or more. Suggested: ' +
+    esc(dispTime(sug.out)) + '–' + esc(dispTime(sug.in)) + ' (' + (sug.basis === 'activity' ? 'a gap in app activity near the scheduled lunch' : 'the scheduled lunch') +
+    ').</span> <button type="button" class="de-act-apply" data-de-lunch-add data-out="' + esc(sug.out) + '" data-in="' + esc(sug.in) + '">Add this lunch</button>';
+}
+/** "Add this lunch": a break row the manager can still change; the save carries it as the suggestion. */
+function deAddSuggestedLunch_(btn) {
+  if (!btn || _dePunches !== 'loaded') return;
+  var out = btn.getAttribute('data-out'), back = btn.getAttribute('data-in');
+  if (!/^\d{2}:\d{2}$/.test(out || '') || !/^\d{2}:\d{2}$/.test(back || '')) return;
+  deRenderBreaks_([{ out: out, in: back }]);
+  _deLunchSug = { out: out, in: back };
+  if (typeof overlayMarkDirty_ === 'function') overlayMarkDirty_('day-edit-overlay');
+  deRenderLunchSug_();
+}
+
 function deRenderActivity_() {
+  deRenderFlags_();   // FO-26-61 — hidden in range mode, as the suggestion is
   var host = document.getElementById('de-act');
   if (!host) return;
   if (DE_ACT.failed) {
+    deRenderLunchSug_();   // 26post R18 — with no activity, the scheduled lunch
     host.hidden = false;
     host.innerHTML = '<div class="de-act-head"><span class="de-act-title">App activity</span></div>' +
       '<div class="de-act-note">App activity could not be read for this day — enter the times by hand.</div>';
     return;
   }
   var d = DE_ACT.data;
+  deRenderLunchSug_();   // 26post R18 — repainted with the panel, which follows the punches and the activity
   if (!d) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
   host.innerHTML = deActivityHtml_(d, {
@@ -2355,6 +2789,7 @@ function deLoadActivity_(empId, date) {
   _deInfVal = { ClockIn: '', ClockOut: '' };
   _deSavedInf = { ClockIn: '', ClockOut: '' };      // DQ3: a new day, nothing loaded yet
   _deConfirm = { ClockIn: false, ClockOut: false };
+  _deLunchSug = null;   // 26post R18: a new day, no suggestion added yet
   deSyncInferredTags_();
   deRenderActivity_();
   google.script.run
@@ -2530,6 +2965,8 @@ function openDayEditModal(empId, empName, prefillDate, tzHint) {
 function loadDayEditPunches(empId, start, end) {
   var seq = ++_deLoadSeq;
   _dePunches = 'loading';   // F16: per load — the open and every date change
+  _deFlagInfo = null;       // FO-26-61: per load too
+  deRenderFlags_();
   google.script.run
     .withSuccessHandler(function (data) {
       // Response-identity guard (L9): quickly reopening the modal for a
@@ -2542,6 +2979,9 @@ function loadDayEditPunches(empId, start, end) {
       deSetLoading_(false);
       _dePunches = 'loaded';   // F16: the day is known now — with punches or with none
       var day = (data.days || []).find(function (d) { return d.date === _deDate; });
+      _deFlagInfo = data.punchFlags || null;   // FO-26-61
+      if (_deFlagInfo && day) _deFlagInfo.saved = { clockIn: day.clockIn || null, clockOut: day.clockOut || null };   // FO-26-62: the times the activity flags read
+      deRenderFlags_();
       if (!day) { deRenderActivity_(); return; }
       // F1 (cycle 25): with "To" already filled the prefill is NOT written into
       // the form — range mode sends every non-blank slot to every day — it is
@@ -2594,7 +3034,13 @@ document.getElementById('de-act').addEventListener('click', function (e) {
     if (again) again.focus();   // the panel was rebuilt — keep the keyboard where it was (g141)
   }
 });
-document.getElementById('de-breaks').addEventListener('input', function () { deMarkTouched_('breaks'); });
+document.getElementById('de-breaks').addEventListener('input', function () { deMarkTouched_('breaks'); deRenderLunchSug_(); });
+// 26post R18: the suggested lunch — its button, and the line follows every change to the day.
+document.getElementById('de-lunch-sug').addEventListener('click', function (e) {
+  var b = e.target.closest ? e.target.closest('[data-de-lunch-add]') : null;
+  if (b) deAddSuggestedLunch_(b);
+});
+['de-clockin', 'de-clockout'].forEach(function (id) { document.getElementById(id).addEventListener('input', deRenderLunchSug_); });
 document.getElementById('de-break-add').addEventListener('click', function () {
   deMarkTouched_('breaks');
   if (this.disabled) return;
@@ -2614,6 +3060,7 @@ document.getElementById('de-breaks').addEventListener('click', function (e) {
   pairs.splice(idx, 1);
   deMarkTouched_('breaks');
   deRenderBreaks_(pairs);
+  deRenderLunchSug_();   // 26post R18: an emptied day is offered its lunch again
 });
 // F1 (cycle 25): filling "To" parks the prefilled slots; clearing it restores
 // them. Registered BEFORE the sync so the cap reads the list range mode keeps.
@@ -2708,6 +3155,8 @@ document.getElementById('de-save').addEventListener('click', function () {
   slots.inferred = { ClockIn: deSlotInferred_('ClockIn'), ClockOut: deSlotInferred_('ClockOut') };
   // DQ3: which saved inferred times the manager confirmed as they stand.
   slots.confirmed = { ClockIn: deSlotConfirmed_('ClockIn'), ClockOut: deSlotConfirmed_('ClockOut') };
+  // 26post R18: the suggested lunch, while a break row still holds exactly it (the server re-checks the day).
+  if (_deLunchSug && slots.breaks.some(function (b) { return b.out === _deLunchSug.out && b.in === _deLunchSug.in; })) slots.suggestedLunch = _deLunchSug;
   var strayMsg = deStrayUnresolved_(slots.breaks);
   if (strayMsg) { showToast(strayMsg, 'toast-error'); return; }
   var reason = document.getElementById('de-reason').value.trim();

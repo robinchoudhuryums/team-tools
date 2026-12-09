@@ -709,6 +709,17 @@ function runRecAgo(msAgo, notes) {
     // `unavailable` carries one source so the "couldn't check" line renders
     // too. `notConfigured` is a source whose STORE is unset — F2: it must
     // render nothing at all, so this fixture proves the silence.
+    // 26post R19: the manager's Team half of Needs-you — a FUNCTION of the part
+    // (the client asks for 'fast' then 'slow'); keys mirror getTeamPendingTasks'
+    // item literal (INV-185). The slow part names one source it could not read.
+    getTeamPendingTasks: function (part) {
+      if (part === 'slow') return { part: 'slow', unavailable: ['teamAction'], items: [
+        { kind: 'teamTrainingQ', count: 2, title: '2 training questions with no answer', detail: 'last 30 days · Team Notes → Training', action: 'Open', route: { tool: 'callNotes', tab: 'callNotesManage' }, overdue: false },
+        { kind: 'teamInferred', count: 3, title: '3 times from app activity to confirm', detail: 'before the pay period closes · Manage Time → Periodic', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false }] };
+      return { part: 'fast', unavailable: [], items: [
+        { kind: 'teamTimeOff', count: 1, title: '1 time-off request to decide', detail: 'Manage Time → Time off', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false },
+        { kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days · Leo Kim, Sam Ortiz', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }] };
+    },
     getMyPendingTasks: {
       items: [
         { kind: 'coaching', title: 'Coaching note to acknowledge', detail: 'Moderate · logged ' + daysAgo(9) + ' by Robin Choudhury', dueIso: '', overdue: true, action: 'Open', route: { tool: 'develop', tab: 'coaching' } },
@@ -1706,7 +1717,7 @@ function runRecAgo(msAgo, notes) {
     hbTeamProgress: function () {
       var R = 'Chapter 03 \u2014 Respiratory & Resupply', P = 'Chapter 05 \u2014 Power Mobility';
       // Cycle 26 F54: reminders on, and what the last run did.
-      return { remindersOn: true, reminders: { at: Date.now() - 5 * 3600000, status: 'partial', sent: 1, failed: 1, overdue: 2, error: 'Service invoked too many times for one day: email.' }, people: [
+      return { remindersOn: true, reminderRunMaxMs: 420000, reminders: { at: Date.now() - 5 * 3600000, status: 'partial', sent: 1, failed: 1, overdue: 2, error: 'Service invoked too many times for one day: email.', alert: 'sent' }, people: [
         { email: 'alex.kim@example.com', name: 'Alex Kim', department: R, overdue: 1, signed: 6, resign: 1,
           plans: [{ id: 'pl-000000000001', title: 'New starter: first week', due: daysAgo(3), done: 2, total: 4, overdue: true }],
           quizzes: [{ id: 'q-core-calls', title: 'Taking a call', best: 50, attempts: 1, passed: false, locked: false },
@@ -1998,9 +2009,11 @@ function runRecAgo(msAgo, notes) {
     // pending requests, a current period that is ready, and an orphan request.
     getPayPeriodClose: {
       todayIso: todayIso, adjustWindowDays: 30, graceDays: 2, tzAbbr: 'CST', tzMixed: false,   // F31: the roster's own zone, never CONFIG.TIMEZONE
+      flagsError: '',   // FO-26-61: the flags were read
+      actError: '', actUncondensed: 1,   // FO-26-62: the activity half read; yesterday not condensed yet
       periods: [
         { cycle: 'Monthly', which: 'previous', start: daysAgo(44), end: daysAgo(14), checkedThrough: daysAgo(14),
-          counts: { openDays: 3, pendingTimeOff: 1, pendingAdjust: 1, inferred: 2, inferredRequested: 1 }, ready: false,
+          counts: { openDays: 3, pendingTimeOff: 1, pendingAdjust: 1, inferred: 2, inferredRequested: 1, flagged: 0, noLunch: 0 }, ready: false, flagged: [],
           // FR1 (cycle 26): two times set from app activity that nobody has confirmed — one inside the edit window, one past it.
           // FS1: the rep has asked for the second to be confirmed (the pending adjustment counted above).
           inferred: [{ id: 'E-1007', name: 'Avery Blake', timezone: 'Asia/Kolkata', date: daysAgo(40), type: 'ClockOut', time: '17:06', editable: false, requested: false },
@@ -2013,12 +2026,15 @@ function runRecAgo(msAgo, notes) {
               openDays: [{ date: daysAgo(16), kind: 'no clock-out', editable: true }], pendingTimeOff: [{ date: daysAgo(15), label: 'Full Day' }], pendingAdjust: [] },
           ] },
         { cycle: 'Monthly', which: 'current', start: daysAgo(13), end: daysAgo(-17), checkedThrough: daysAgo(2),
-          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0 }, ready: true, reps: [],
+          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: true, reps: [], flagged: [],
           inferred: [{ id: 'E-1077', name: 'Nina Patel', timezone: 'Asia/Kolkata', date: daysAgo(3), type: 'ClockIn', time: '08:02', editable: true, requested: false }] },
         { cycle: 'Biweekly', which: 'previous', start: daysAgo(20), end: daysAgo(7), checkedThrough: daysAgo(7),
-          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0 }, ready: true, reps: [], inferred: [] },
+          counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 2, noLunch: 1 }, ready: true, reps: [], inferred: [],
+          // FO-26-61 (26post): two Philippines days R17's rule flags — one with no lunch punched, one past the edit window.
+          flagged: [{ id: 'E-1088', name: 'Sam Ortiz', timezone: 'Asia/Manila', date: daysAgo(9), texts: ['No lunch punched — 9.1 h', '64 min over the scheduled 8.0 h'], noLunch: true, editable: true },
+            { id: 'E-1088', name: 'Sam Ortiz', timezone: 'Asia/Manila', date: daysAgo(12), texts: ['In 22 min late (scheduled 7:30 AM)'], noLunch: false, editable: true }] },
         { cycle: 'Biweekly', which: 'current', start: daysAgo(6), end: daysAgo(-7), checkedThrough: daysAgo(2),
-          counts: { openDays: 1, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0 }, ready: false, inferred: [],
+          counts: { openDays: 1, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: false, inferred: [], flagged: [],
           reps: [{ id: 'E-1088', name: 'Sam Ortiz', offboarded: false, timezone: 'Asia/Manila',
             openDays: [{ date: daysAgo(4), kind: 'no clock-out', editable: true }], pendingTimeOff: [], pendingAdjust: [] }] },
       ],
@@ -2156,6 +2172,18 @@ function runRecAgo(msAgo, notes) {
     // scalars for the legacy readers PLUS the `breaks` list (INV-185).
     // Deliberately a TWO-break day: that is the case the old modal collapsed.
     getEmployeeTimesheetForManager: function (empId, start, end) {
+      // FO-26-61 (26post): `?ph=1` — a Philippines rep's day with no lunch punched,
+      // carrying the day's flags (keys mirror the server's punchFlags literal — INV-185).
+      if (/[?&]ph=1\b/.test(window.location.search)) {
+        return {
+          days: [{ date: start, dayName: 'Tue', clockIn: '07:31:00', clockOut: '17:05:00', infClockIn: false, infClockOut: false,
+            lunchOut: null, lunchIn: null, breaks: [], openBreak: null, strayBreaks: { outs: [], ins: [] },
+            hours: 9.57, incomplete: false, isAdjustment: false, timeOff: null }],
+          totalHours: 9.57, daysWorked: 1,
+          punchFlags: { ph: true, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
+            schedLunchMin: 750, skip: {}, byDate: { [start]: [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over the scheduled 8.0 h' }] } },
+        };
+      }
       return {
         days: [{
           date: start, dayName: 'Tue',
@@ -2226,9 +2254,9 @@ function runRecAgo(msAgo, notes) {
     getTeamCalendar: function (month) {
       var y = parseInt(month.slice(0, 4), 10), m = parseInt(month.slice(5, 7), 10);
       var reps = [
-        { id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4 },
-        { id: 'E-1077', name: 'Nina Patel', clockIn: '07:58:00', adjClockIn: false, lunchOut: '11:45:00', adjLunchOut: false, lunchIn: '12:15:00', adjLunchIn: false, clockOut: '16:59:00', adjClockOut: true, infClockIn: false, infClockOut: false, breaks: [{ out: '11:45:00', in: '12:15:00' }, { out: '15:00:00', in: '15:10:00' }], hours: 8.35, incomplete: false, inProgress: false, punchCount: 6 },
-        { id: 'E-1088', name: 'Sam Ortiz', clockIn: '08:31:00', adjClockIn: false, lunchOut: null, adjLunchOut: false, lunchIn: null, adjLunchIn: false, clockOut: null, adjClockOut: false, infClockIn: false, infClockOut: false, breaks: [], hours: null, incomplete: true, inProgress: false, punchCount: 1 },
+        { sugLunch: false, id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4 },
+        { sugLunch: false, id: 'E-1077', name: 'Nina Patel', clockIn: '07:58:00', adjClockIn: false, lunchOut: '11:45:00', adjLunchOut: false, lunchIn: '12:15:00', adjLunchIn: false, clockOut: '16:59:00', adjClockOut: true, infClockIn: false, infClockOut: false, breaks: [{ out: '11:45:00', in: '12:15:00' }, { out: '15:00:00', in: '15:10:00' }], hours: 8.35, incomplete: false, inProgress: false, punchCount: 6 },
+        { sugLunch: false, id: 'E-1088', name: 'Sam Ortiz', clockIn: '08:31:00', adjClockIn: false, lunchOut: null, adjLunchOut: false, lunchIn: null, adjLunchIn: false, clockOut: null, adjClockOut: false, infClockIn: false, infClockOut: false, breaks: [], hours: null, incomplete: true, inProgress: false, punchCount: 1 },
       ];
       var days = {}, last = new Date(y, m, 0).getDate();
       for (var d = 1; d <= last; d++) {
@@ -2239,12 +2267,20 @@ function runRecAgo(msAgo, notes) {
         // rather than painting the whole month.
         var r = JSON.parse(JSON.stringify(reps));
         if (d % 7 !== 0) { r[2].clockOut = '17:04:00'; r[2].hours = 8.55; r[2].incomplete = false; r[2].punchCount = 2; }
+        // 26post R17: Sam Ortiz is on the Philippines team (ph); a day with no
+        // lunch punched past 8.5 h carries the server's flag, and every third
+        // day a late clock-in too.
+        r[2].ph = true; r[2].schedLunchMin = 720;   // 26post R18: where Day Edit places a suggested lunch
+        if (d % 7 === 1) { r[1].sugLunch = true; }   // a lunch a manager added from the suggestion
+        if (d % 7 !== 0) r[2].flags = [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }];
+        if (d % 3 === 0) r[2].flags = (r[2].flags || []).concat([{ kind: 'lateIn', text: 'In 31 min late (scheduled 8:00 AM)' }]);
         days[month + '-' + ('0' + d).slice(-2)] = {
           reps: r,
           off: (d % 5 === 0) ? [{ name: 'Leo Kim', type: 'Full Day', status: (d % 10 === 0) ? 'pending' : 'approved' }] : [],
         };
       }
-      return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false };
+      return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false,
+        flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } };
     },
     getTimesheetDoctor: { duplicates: [], inverted: [], unpaired: [], totalUnpaired: 0, windowDays: 92 },
     getReferenceTree: { isManager: true, isAdmin: true, items: [
@@ -2281,15 +2317,15 @@ function runRecAgo(msAgo, notes) {
     // PT1: one search across the payor tables, each with its note and its sheet's key.
     // 26post Payor 2: `full` (plans holding every word), one card that holds only
     // some of them, one that leaves two codes blank and one whose every code is blank.
-    searchInsurancePayors: { total: 8, full: 7, cap: 8,
+    searchInsurancePayors: { total: 8, full: 7, cap: 8, staleDays: 90,
       tables: [
-        { key: 'InsurancePayors', label: 'Medicare / MA', noteError: '',
+        { key: 'InsurancePayors', label: 'Medicare / MA', noteError: '', importedAt: '2026-12-01T15:00:00.000Z',
           note: 'Traditional Medicare or MA: no power orders regardless of insurance in OR, WA, ID, ND, SD, WY or MT. (If Medicare or a commercial plan, no rehab, nursing or other skilled nursing facility.) (Hospice okay if the mobility diagnosis differs from the hospice diagnosis — get documentation from the facility.)',
           legend: { X: 'Yes', NO: 'No', Y: 'Yes, if Branch or Driver is located within 100 miles', Z: 'Hawaii Only' } },
-        { key: 'MedicaidPayors', label: 'Primary Medicaid', noteError: '',
+        { key: 'MedicaidPayors', label: 'Primary Medicaid', noteError: '', importedAt: '2026-08-20T15:00:00.000Z',
           note: 'Medicaid primary acceptance (test nursing home patients): no power orders regardless of insurance in OR, WA, ID, ND, SD, WY or MT. Can accept patients in facilities.',
           legend: { X: 'Yes', NO: 'No', Try: 'Create account and insurance team will verify' } },
-        { key: 'UhcPayors', label: 'UHC by state', noteError: '',
+        { key: 'UhcPayors', label: 'UHC by state', noteError: '', importedAt: '',
           note: 'United Healthcare by state — no power orders in OR. (Hospice okay.)',
           legend: { X: 'Yes', NO: 'No', Try: 'Create account and insurance team will verify' } },
         { key: 'BcbsPayors', label: 'BCBS / Anthem', noteError: '', note: '', legend: { X: 'Yes', NO: 'No' } },
@@ -2377,7 +2413,7 @@ function runRecAgo(msAgo, notes) {
       total: 4, cap: 12, warehouses: [{ name: 'Dallas', miles: 12.4, driveMiles: 15.8, address: '1329 W Walnut Hill Ln, Irving, TX 75038' }, { name: 'Houston', miles: 225.0, driveMiles: null }, { name: 'San Antonio', miles: 254.1, driveMiles: null }, { name: 'Honolulu', miles: 3770.2, driveMiles: null }],
       // Round 12 E2 (b): the drives this answer used (checkOopEligibility's `drive`).
       drive: { miles: { Dallas: 15.8 }, fastest: { Dallas: 17.2 }, poly: { Dallas: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' }, noRoute: [], unavailable: [], reason: '', looked: 1 },
-      deliveryCities: [{ name: 'Irving', state: 'TX', accepts: 'POV, scooter' }],
+      deliveryCities: [{ name: 'Irving', state: 'TX', accepts: 'POV, scooter', served: 'yes' }],   // 26post: what its Accepts cell says
       // 25post B1: a rep sees the COUNT of unusable delivery-table rows on one line.
       locationWarnings: ['a warehouse row with no name'], isAdmin: false, cityFrom: '',
       items: [
@@ -2933,6 +2969,7 @@ function runRecAgo(msAgo, notes) {
         { at: daysAgo(4) + ' 08:00:20', digest: 'weekly', recipient: 'ops.manager@umsupply.com', status: 'sent', items: 3, reason: 'Training Queue' },
       ],
     },
+    kbRemoveUnusedImages: { success: true, removed: 2, rows: 3, kept: 0 },   // FO-26-98
     getStorageHealth: (function () {
       var store = function (label, role, cls, retention, prop, over) {
         return Object.assign({
@@ -2993,6 +3030,7 @@ function runRecAgo(msAgo, notes) {
         // Round 12 E2 (b) — routeLookupStatus_'s shape; a busy day, the warn tone.
         routeLookups: { used: 6720, cap: 8000, hours: 24, error: '' },
         kbEmbeds: { total: 1, probed: 1, reachable: 1, broken: [], truncated: false },
+        kbImages: { stored: 14, used: 11, recent: 1, undated: 0, orphanRows: 3, graceDays: 30, hr: 'read', generation: '42', orphans: [{ key: 'kbimg-0123456789abcdef01234567', rows: [5], storedMs: 1760000000000 }, { key: 'kbimg-89abcdef0123456789abcdef', rows: [9, 10], storedMs: 1758000000000 }] },
       };
     })(),
     // Batch H (operator 2026-11-02): Employee Docs — a PIP issued as a PDF with
@@ -3113,7 +3151,7 @@ function runRecAgo(msAgo, notes) {
   var INS_PAYORS_FOUND = FIXTURES.searchInsurancePayors;
   FIXTURES.searchInsurancePayors = function (q) {
     if (!/molina/i.test(String(q || ''))) return INS_PAYORS_FOUND;
-    return { matches: [], total: 0, notFound: true, cap: 8, codeJoin: { attempted: false, error: '' },
+    return { matches: [], total: 0, notFound: true, cap: 8, staleDays: 90, codeJoin: { attempted: false, error: '' },
       tables: INS_PAYORS_FOUND.tables.slice(0, 2),
       coverage: [
         { key: 'InsurancePayors', label: 'Medicare / MA', state: 'searched', rows: 5000, unread: 35 },
@@ -3378,6 +3416,7 @@ function runRecAgo(msAgo, notes) {
       mailQuota: { remaining: 1320, warnAt: 300, bccPerSend: 0, error: '' },
       routeLookups: { used: 412, cap: 8000, hours: 24, error: '' },
       kbEmbeds: { total: 1, probed: 1, reachable: 1, broken: [], truncated: false },
+      kbImages: { stored: 14, used: 11, recent: 1, undated: 0, orphanRows: 3, graceDays: 30, hr: 'read', generation: '42', orphans: [{ key: 'kbimg-0123456789abcdef01234567', rows: [5], storedMs: 1760000000000 }, { key: 'kbimg-89abcdef0123456789abcdef', rows: [9, 10], storedMs: 1758000000000 }] },
     },
   };
   function makeChain(succ, fail) {

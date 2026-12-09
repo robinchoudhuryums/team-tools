@@ -1252,7 +1252,9 @@ function spanishResolveReplyNote_(reply) {
   if (!reply) return '';
   if (reply.sent) return 'A reply saying so was sent on the email thread.';
   if (reply.reason === 'voicemail') return 'A voicemail request has no email to reply to, so no reply was sent.';
-  if (reply.reason === 'outside') return 'No reply was sent: it would have gone to an address outside the company. Tell the requester yourself if they need to know.';
+  // FO-26-101 (operator 2026-12-09): nobody outside the org is involved — the
+  // reply is withheld, and the resolver is not sent to tell them by hand.
+  if (reply.reason === 'outside') return 'No reply was sent: it would have gone to an address outside the company, and the app never replies outside it.';
   if (reply.reason === 'failed') return 'The reply on the email thread could not be sent — the request is still resolved.';
   return '';
 }
@@ -1323,7 +1325,7 @@ function spanishSendResolveReply_(msgs, kind, emp, input) {
     const target = msgs[spanishReplyTargetIdx_(roles)] || msgs[0];
     if (spanishReplyLeavesOrg_(mailReplyAudience_(target))) return { sent: false, reason: 'outside' };   // F12
     const parts = spanishResolveReplyParts_({ by: drResolverLabel_(emp && emp.name, emp && emp.email),
-      at: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z'),
+      at: mailStampNow_(),   // operator 2026-12-08: the managers' timezone, not IST
       outcomeLabel: input && input.outcomeLabel, note: input && input.note });
     appReplyAll_(target, parts.text, parts.html);
     return { sent: true };

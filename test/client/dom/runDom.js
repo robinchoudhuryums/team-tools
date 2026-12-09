@@ -5370,7 +5370,11 @@ test('G3 DOM (cycle 25 E1): the digest delivery log has a panel beside Automatio
   assert.ok(panel, 'the delivery log has a panel in the Admin System tab');
   assert.strictEqual(called, 1, 'fetched once, on enter');
   const health = h.window.document.getElementById('cn-admin-health');
-  assert.ok(health && health.nextElementSibling && health.nextElementSibling.id === 'cn-admin-digests', 'it sits directly beside Automation Health');
+  // 26post R15: each slot rides its own fold — the Email deliveries fold follows Automation detail's.
+  const hf = health && health.closest('.cn-sys-fold');
+  assert.ok(hf && hf.nextElementSibling && hf.nextElementSibling.getAttribute('data-sys') === 'digests' &&
+    hf.nextElementSibling.contains(h.window.document.getElementById('cn-admin-digests')), 'it sits directly beside Automation Health');
+  assert.ok(/failed in 14 days/.test(h.window.document.getElementById('cn-sys-fs-digests').textContent), 'and its folded line leads with the failures');
   const txt = panel.textContent;
   assert.ok(/Manager daily brief/.test(txt) && /floor\.lead@x\.com/.test(txt) && /Failed/.test(txt) && /Suppressed/.test(txt), 'each decision, labelled, per recipient');
   assert.ok(/quota <b>exceeded<\/b>/.test(txt) && !panel.querySelector('td b'), 'a server string renders as TEXT, never markup');
@@ -5881,45 +5885,54 @@ test('22post A-2a DOM: the Scratchpad reopens INSTANTLY from the session copy, r
   close();
 });
 
-test('22post A-7 DOM: a manager\'s Dept Requests page leads with the team-wide cards BESIDE the resolution table, then team-wide, Incoming, My requests; a rep\'s order is unchanged; the sort re-orders every list', () => {
+test('26post R13 DOM (was 22post A-7): Dept Requests is ONE list of rows chosen by a view chip — a manager lands on Needs attention, each request is listed once, the figures fold to one line above the filters, the per-department table opens under it, and the sort names itself', () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
   h.bootShell({ isManager: true });
   h.read("DR_RANGE.preset = 'all'");   // 26post R3: this fixture's dates are older than the 30-day default
+  h.read("DR_VIEW = ''; DR_STATE.sumOpen = false;");
   const item = (id, st, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'x', createdMs: ms, byName: 'Me', status: st, elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const shared = item('i1', 'open', 3000, { slaStatus: 'overdue', elapsedMin: 1500 });
   h.run.respond('getDeptRequests', () => ({ isManager: true, myDepts: ['Billing'], departments: ['Billing'],
-    mine: [item('m-old', 'open', 1000), item('m-new', 'open', 5000)],
-    incoming: [item('i1', 'open', 3000)], allOpen: [item('t1', 'open', 2000, { elapsedMin: 900 })],
-    truncated: false, listCap: 100, mineTotal: 2, incomingTotal: 1, allOpenTotal: 1,
-    teamKpis: { open: 4, overdue: 0, resolved: 9, total: 13, medianMin: 45, manualCount: 0 },
-    deptStats: [{ dept: 'Billing', open: 4, resolved: 9, overdueOpen: 0, slaDays: 2, avgMinutes: 50, medianMinutes: 45, manualResolved: 0, untrackedResolved: 0 }] }));
+    // i1 is the caller's own AND to their desk AND in the team list — one request, three lists.
+    mine: [item('m-old', 'open', 1000), item('m-new', 'open', 5000), shared, item('m-done', 'resolved', 500, { resolvedVia: 'email', elapsedMin: 40 })],
+    incoming: [shared], allOpen: [item('t1', 'open', 2000, { elapsedMin: 900, slaStatus: 'atrisk' }), shared],
+    recentResolved: [item('r1', 'resolved', 800, { resolvedMs: 900, resolvedVia: 'reply', elapsedMin: 20 })], reopenDays: 7,
+    truncated: false, listCap: 100, mineTotal: 4, incomingTotal: 1, allOpenTotal: 2, recentResolvedTotal: 1,
+    teamKpis: { open: 4, overdue: 1, resolved: 9, total: 13, medianMin: 45, manualCount: 0 },
+    deptStats: [{ dept: 'Billing', open: 4, resolved: 9, overdueOpen: 1, slaDays: 2, avgMinutes: 50, medianMinutes: 45, manualResolved: 0, untrackedResolved: 0 }] }));
   h.window.enterTool('callNotes', 'metricsDeptReq');
   h.flushTimers();
-  const top = h.$('.dr-top-row');
-  assert.ok(top, 'the manager top row renders');
-  assert.ok(top.querySelector('#dr-kpi') && top.querySelector('#dr-mgr-stats'), 'the cards sit BESIDE the resolution table');
-  assert.ok(/Open · team/.test(top.textContent) && /Team-wide/.test(top.textContent), 'the cards are team-wide and say so');
-  const body = h.$('#dr-body').textContent;
-  const at = (t) => body.indexOf(t);
-  assert.ok(at('Resolution time by department') < at('Oldest open (team-wide)') && at('Oldest open (team-wide)') < at('Incoming ·') && at('Incoming ·') < at('My requests'),
-    'order: resolution table, team-wide, Incoming, My requests');
-  const mineIds = () => {
-    const lbl = h.$$('.day-section-label').filter((n) => /My requests/.test(n.textContent))[0];
-    const ids = []; let n = lbl.nextElementSibling;
-    while (n) { n.querySelectorAll && n.querySelectorAll('.sp-task[data-req]').forEach((c) => ids.push(c.getAttribute('data-req'))); if (n.matches && n.matches('.sp-task[data-req]')) ids.push(n.getAttribute('data-req')); n = n.nextElementSibling; }
-    return ids;
-  };
-  assert.deepStrictEqual(mineIds(), ['m-new', 'm-old'], 'newest first by default');
-  // Operator 2026-11-02: the summary row is the very top — above the chips and the sort.
-  assert.ok(top.compareDocumentPosition(h.$('.dr-controls')) & h.window.Node.DOCUMENT_POSITION_FOLLOWING,
-    'the summary row comes before the sort and date controls');
-  const heading = (re) => h.$$('.day-section-label').filter((n) => re.test(n.textContent))[0].textContent;
-  assert.ok(/newest first/.test(heading(/My requests/)) && /longest open first/.test(heading(/Oldest open/)) && /longest open first/.test(heading(/Incoming/)),
-    'each list names its own default order — the team-wide oldest-open list is no longer newest first');
+  // The figures: one line, the cards and the table folded under it.
+  const line = h.$('#dr-sum-line');
+  assert.ok(line && /Team/.test(line.textContent) && /4 open/.test(line.textContent) && /1 overdue/.test(line.textContent) && /9 of 13 resolved/.test(line.textContent),
+    'the summary line carries the team figures');
+  assert.ok(line.querySelector('.dr-sum-crit'), 'an overdue count is toned on the folded line — the fold hides no problem');
+  const detail = h.$('#dr-sum-detail');
+  assert.ok(detail.hidden && detail.querySelector('#dr-kpi') && detail.querySelector('#dr-mgr-stats'), 'the cards and the per-department table are folded under it');
+  const tog = h.$('.dr-sum-toggle');
+  h.read('drToggleSummary_')(tog);
+  assert.ok(!h.$('#dr-sum-detail').hidden && tog.getAttribute('aria-expanded') === 'true', 'By department opens them in place');
+  assert.ok(h.$('.dr-summary').compareDocumentPosition(h.$('.dr-controls')) & h.window.Node.DOCUMENT_POSITION_FOLLOWING,
+    'the figures come before the sort and date controls');
+  // The views.
+  const chips = h.$$('[data-dr-view]').filter((b) => b.closest('.dr-views')).map((b) => b.textContent);
+  assert.deepStrictEqual(chips, ['Needs attention · 2', 'All open · 4', 'Incoming · 1', 'Mine · 4', 'Resolved · 2'], 'one chip per view, each with its count');
+  const ids = () => h.$$('#dr-list .sp-task[data-req]').map((c) => c.getAttribute('data-req'));
+  assert.deepStrictEqual(ids(), ['i1', 't1'], 'a manager lands on Needs attention — overdue and at risk, longest open first');
+  assert.ok(/longest open first/.test(h.$('.dr-list-h').textContent), 'the list names its order');
+  h.window.drSetView_('open');
+  assert.deepStrictEqual(ids().slice().sort(), ['i1', 'm-new', 'm-old', 't1'], 'All open lists every open request ONCE — i1 was in three lists');
+  h.window.drSetView_('mine');
+  assert.deepStrictEqual(ids(), ['m-new', 'i1', 'm-old', 'm-done'], 'Mine: newest first, open before resolved');
   h.window.drSetSort_('oldest');
-  assert.deepStrictEqual(mineIds(), ['m-old', 'm-new'], 'the sort control re-orders the list');
-  assert.ok(/oldest first/.test(heading(/Oldest open/)) && /oldest first/.test(heading(/My requests/)), 'a chosen sort applies to every list, and every heading says so');
+  assert.deepStrictEqual(ids(), ['m-old', 'i1', 'm-new', 'm-done'], 'the sort control re-orders the list');
+  assert.ok(/oldest first/.test(h.$('.dr-list-h').textContent), 'and the heading says so');
   h.window.drSetSort_('auto');
+  h.window.drSetView_('resolved');
+  assert.deepStrictEqual(ids(), ['r1', 'm-done'], 'Resolved: the recently resolved others, then the caller\'s own');
+  assert.ok(!h.$('#dr-list .dr-fold'), 'Resolved never folds');
+  h.read("DR_VIEW = ''; DR_STATE.sumOpen = false;");
 });
 
 test('22post B-2b/B-2c DOM: the Scratchpad is a floating NON-modal panel — no backdrop, focus not trapped under a modal, Escape inside closes only it; formatting survives the allowlist and a legacy text pad converts', () => {
@@ -6522,7 +6535,7 @@ test('F11 + F12 DOM (cycle 26): the resolve dialog says the reply goes to EVERYO
   };
   // F12: the dialog names who the reply reaches.
   const hint = await resolveOne('a', { success: true, reply: { sent: false, reason: 'outside' },
-    replyNote: 'No reply was sent: it would have gone to an address outside the company. Tell the requester yourself if they need to know.' });
+    replyNote: 'No reply was sent: it would have gone to an address outside the company, and the app never replies outside it.' });
   assert.ok(/goes to everyone on the request’s email — the requester and anyone copied/.test(hint), 'THE WORDING: ' + hint);
   assert.ok(/neither does an email that includes an address outside the company/.test(hint) && !/to the requester\./.test(hint));
   let t = last();
@@ -7695,15 +7708,16 @@ test('22post D DOM: a reply-resolved card says so and credits the replier, a nee
   h.flushTimers();
   // E4 (cycle 25): the request CARDS — a "Replies to check" row (.dr-look) carries the same data-req.
   const card = (id) => h.$$('.sp-task[data-req]:not(.dr-look)').filter((n) => n.getAttribute('data-req') === id)[0];
-  assert.ok(/replied · 3h 5m/.test(card('m1').querySelector('.sp-task-age').textContent), 'a reply resolve is timed and says "replied"');
-  assert.ok(/Resolved by Dana <b>W<\/b> \(by reply\)/.test(card('m1').textContent) && !card('m1').querySelector('.sp-task-body b'), 'credited to the replier, escaped');
+  // 26post R13: a rep lands on All open; the resolved ones are under Resolved.
   const look = card('i1').querySelector('.dr-needs-look');
   assert.ok(look && /Responded — needs a look/.test(look.textContent), 'a question from the department reads "Responded — needs a look"');
   assert.ok(card('i1').querySelector('.sp-resolve'), 'and it stays open with Mark resolved');
   assert.ok(/Replied Sep 28, 10:15 AM — check the thread/.test(card('i1').textContent));
-  const body = h.$('#dr-body').textContent;
-  assert.ok(body.indexOf('Incoming ·') < body.indexOf('Recently resolved · last 7 days · 1') && body.indexOf('Recently resolved') < body.indexOf('My requests'),
-    'Recently resolved sits between Incoming and My requests');
+  h.window.drSetView_('resolved');
+  assert.ok(/replied · 3h 5m/.test(card('m1').querySelector('.sp-task-age').textContent), 'a reply resolve is timed and says "replied"');
+  assert.ok(/Resolved by Dana <b>W<\/b> \(by reply\)/.test(card('m1').textContent) && !card('m1').querySelector('.sp-task-body b'), 'credited to the replier, escaped');
+  assert.deepStrictEqual(h.$$('#dr-list .sp-task[data-req]').map((c) => c.getAttribute('data-req')), ['r1', 'm1'],
+    'Resolved lists what the caller may reopen, then their own');
   const reopen = card('r1').querySelector('.dr-reopen');
   assert.ok(reopen && card('m1').querySelector('.dr-reopen'), 'every resolved card offers Mark unresolved');
   // Failure first: the button comes back.
@@ -7721,8 +7735,10 @@ test('22post D DOM: a reply-resolved card says so and credits the replier, a nee
   h.run.flushSuccess({ success: true, already: false }, 'reopenDeptRequest');
   h.flushTimers();
   assert.ok(reads > readsBefore, 'the view re-reads the server');
+  assert.deepStrictEqual(h.$$('#dr-list .sp-task[data-req]').map((c) => c.getAttribute('data-req')), ['m1'], 'it has left Resolved');
+  h.window.drSetView_('incoming');
   assert.ok(card('r1') && card('r1').querySelector('.sp-resolve') && /Reopened Sep 28, 11:05 AM/.test(card('r1').textContent), 'the request is open again in Incoming');
-  assert.ok(!/Recently resolved/.test(h.$('#dr-body').textContent), 'and the empty Recently resolved section is gone');
+  h.read("DR_VIEW = '';");
 });
 
 test('22post E DOM: Customize dashboard — hide, move (focus follows), widen, Save re-renders in that order with no slot (and no RPC) for a hidden widget; a draft showing nothing cannot be saved; Reset returns to the team default; a manager saves the team default; a corrupt saved layout falls back to the base', () => {
@@ -10443,7 +10459,9 @@ test('R3 DOM: Dept Requests open on the last 30 days — an older request leaves
   const note = h.$('.dr-range-hidden');
   assert.ok(note && /2 requests sent more than 30 days ago are hidden \(1 still open\) — not deleted\./.test(note.textContent), 'the page says what the range hides');
   h.read('drSetRange_')('all');
+  h.window.drSetView_('mine');   // 26post R13: a rep lands on All open; Mine holds the resolved one too
   assert.deepStrictEqual(ids().sort(), ['q1', 'q2', 'q3'], 'All loaded lists them again — nothing was removed');
+  h.read("DR_VIEW = '';");
   assert.strictEqual(h.$('.dr-range-hidden'), null, 'and the line goes');
   h.read('drSetRange_')('30');
   assert.ok(h.$('.dr-range-hidden'), 'back on 30 days, said again');
@@ -13454,17 +13472,17 @@ test('F52 DOM (cycle 26): a note the account did not take is SAID — once, not 
 
 test('F54 DOM (cycle 26): Team progress says what the last reminder run did — sent and failed, a run that failed, one that never finished, and no run on record (driven)', async () => {
   const withRun = async (remindersOn, reminders) => {
-    const h = await hbBoot_({ answers: { hbGetMe: hb33Boss_(), hbMyTraining: { setUp: true, plans: [] }, hbTeamTraining: HB33_TEAM(), hbTeamProgress: Object.assign(HB34_PROGRESS(), { remindersOn, reminders }) } });
+    const h = await hbBoot_({ answers: { hbGetMe: hb33Boss_(), hbMyTraining: { setUp: true, plans: [] }, hbTeamTraining: HB33_TEAM(), hbTeamProgress: Object.assign(HB34_PROGRESS(), { remindersOn, reminders, reminderRunMaxMs: 420000 }) } });
     h.w.hbGoTraining_(); await h.settleAll();
     return h.d.querySelector('#hb-tr-progress .hb-tr-rem');
   };
   let p = await withRun(true, { at: Date.now() - 3600000, status: 'partial', sent: 4, failed: 2, overdue: 6, error: 'Service invoked too many times <b>today</b>.' });
-  assert.ok(/Reminder emails are on — anyone with an overdue plan is emailed once a day, Monday to Friday\. Last run .*: 4 sent, 2 could not be sent \(6 people overdue\) — Service invoked too many times <b>today<\/b>\.$/.test(p.textContent), p.textContent);
+  assert.ok(/Reminder emails are on — anyone with an overdue plan is emailed once a day, Monday to Friday, except company holidays\. Last run .*: 4 sent, 2 could not be sent \(6 people overdue\) — Service invoked too many times <b>today<\/b>\.$/.test(p.textContent), p.textContent);
   assert.strictEqual(p.querySelectorAll('b').length, 1, 'the run\'s words are text (the one bold is "on")');
   p = await withRun(true, { at: Date.now() - 3600000, status: 'failed', error: 'Could not open the Handbook spreadsheet.' });
   assert.ok(/The last run \(.*\) failed: Could not open the Handbook spreadsheet\.$/.test(p.textContent), p.textContent);
   p = await withRun(true, { at: Date.now() - 2 * 3600000, status: 'running' });
-  assert.ok(/started .* and did not finish\.$/.test(p.textContent), p.textContent);
+  assert.ok(/started .* and was cut off before it finished — the next run takes over, and emails the handbook admins\.$/.test(p.textContent), p.textContent);   // FO-26-95
   p = await withRun(true, {});
   assert.ok(/No run is on record yet — if this stays, the daily trigger is not installed\.$/.test(p.textContent), 'THE REGRESSION: "on" was all it said, whether or not anything ran');
   p = await withRun(true, { at: Date.now() - 3600000, status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
@@ -16519,6 +16537,74 @@ test('F62 DOM: the Scratchpad\'s "Delete page" confirm is styled destructive', a
   h.read('cnCloseScratchpadModal_')();
 });
 
+test('FO-26-55 DOM (operator 2026-12-08): the day popover asks before Escape, Cancel or the backdrop discards a typed time-off request — a hover popover is pinned by the first focus inside it and then never closes by hover; a clean one still closes on the way out; a submit is never asked (driven)', async () => {
+  const h = boot();
+  b9TourSeen(h);
+  h.bootShell();
+  h.flushTimers();
+  h.run.drain();
+  h.read("calData = { today: '2026-12-01', workedDates: [], timeOffRequests: [], teammates: [], holidays: [], ptoEnabled: false }");
+  const cell = h.document.createElement('div');
+  cell.className = 'cal-cell'; cell.setAttribute('data-date', '2026-12-09');
+  h.document.body.appendChild(cell);
+  const ov = () => h.$('#day-overlay');
+  const open = () => ov().classList.contains('open');
+  const hover = () => ov().classList.contains('hover-mode');
+  const keep = async () => { h.click(b9Ask(h).querySelector('.ui-dialog-cancel')); await tick(); };
+  const discard = async () => { h.click(b9Ask(h).querySelector('.ui-dialog-ok')); await tick(); };
+  h.read('bindCalHover_')();
+
+  // A clean hover popover still closes on the way out, unasked.
+  h.window.openDayPopover_(cell, false);
+  assert.ok(open() && hover(), 'the hover popover opened');
+  ov().dispatchEvent(new h.window.Event('mouseleave'));
+  h.flushTimers();
+  assert.ok(!open() && !b9Ask(h), 'nothing typed: leaving it closes it, no question');
+
+  // The first focus inside a hover popover pins it.
+  h.window.openDayPopover_(cell, false);
+  h.$('#day-notes').dispatchEvent(new h.window.FocusEvent('focusin', { bubbles: true }));
+  assert.ok(open() && !hover() && h.read('dayPopoverPinned'), 'THE CASE: typing into a hover popover — it closed on the way out with the notes in it; now it is pinned');
+  h.setField('day-notes', 'Dentist appointment');
+  ov().dispatchEvent(new h.window.Event('mouseleave'));
+  h.flushTimers();
+  assert.ok(open() && !b9Ask(h), 'a pinned popover never closes by hover');
+
+  // Escape asks; Keep editing keeps it — and it STAYS pinned, though Escape cleared the flag.
+  h.dispatchKey('Escape', { target: h.$('#day-notes') });
+  assert.ok(open() && b9Ask(h), 'one Escape no longer throws the request away');
+  assert.ok(/this time-off request/.test(b9Ask(h).textContent));
+  await keep();
+  assert.ok(open() && h.$('#day-notes').value === 'Dentist appointment', 'Keep editing keeps it');
+  ov().dispatchEvent(new h.window.Event('mouseleave'));
+  h.flushTimers();
+  assert.ok(open() && !b9Ask(h), 'and the mouse leaving still does not close it');
+  h.click('#day-cancel');
+  assert.ok(b9Ask(h), 'Cancel asks');
+  await keep();
+  ov().dispatchEvent(new h.window.MouseEvent('click', { bubbles: true }));
+  assert.ok(b9Ask(h), 'so does the backdrop');
+  await discard();
+  assert.ok(!open(), 'Discard closes it');
+
+  // A different type or a range is work too; the open state is not.
+  h.window.openDayPopover_(cell, true);
+  h.dispatchKey('Escape');
+  assert.ok(!open() && !b9Ask(h), 'opened and left as it opened: Escape closes at once');
+  h.window.openDayPopover_(cell, true);
+  h.setField('day-type', 'Half Day - Morning');
+  h.dispatchKey('Escape');
+  assert.ok(open() && b9Ask(h), 'a type the rep picked is work');
+  await discard();
+
+  // A submitted request closes as saved — never asked after it went through.
+  h.window.openDayPopover_(cell, true);
+  h.setField('day-notes', 'Family event');
+  h.click('#day-submit');
+  h.run.flushSuccess({ success: true }, 'submitTimeOffRequest');
+  assert.ok(!open() && !b9Ask(h), 'submitted, not discarded');
+});
+
 test('F63 DOM: the punch-adjustment, Day Edit and manager time-off modals ASK before Escape, Cancel or the backdrop discards typed work — Keep editing keeps it, a clean modal closes at once, and their own save closes without asking', async () => {
   const h = boot();
   b9TourSeen(h);   // the first-run tour takes Escape for itself
@@ -17835,4 +17921,469 @@ test('QA-R2 DOM: an upload carries the recording\'s length when this browser can
   assert.strictEqual(read[0].durationSec, 734, 'whole seconds, read off the audio before the recording joins the queue');
   const bad = await run(fake((on) => on.error()));
   assert.strictEqual('durationSec' in bad[0], false, 'audio this browser cannot read: no length, and the upload is not held up');
+});
+test('26post R14 DOM: Admin → Config is grouped and folded — every card lands in a group under the jump bar, Team members opens on arrival, a fold only shows or hides (typed text survives), a card that needs a look says so folded, typing marks it Unsaved until its save succeeds, the search narrows the cards, and a link into a folded card opens it', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({
+    departmentEmails: { Billing: 'billing@x.test', Shipping: 'ship@x.test' }, stateTaxRates: { TX: 0.0825 },
+    updateSuggestions: {}, defaultSuggestions: ['Close Order'], emailTemplates: [], externalLinks: [], autoTagRules: [],
+    spanishMembers: [], qaMembers: ['ines@x.test'], breakSchedules: {}, qaCriteria: { live: [], seed: [] },
+    deptSla: { defaultDays: 2, targets: {} },
+    featureFlags: { registry: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }], values: { a: true, b: false } },
+    propBudget: { CN_EMAIL_TEMPLATES: { bytes: 7700, max: 9000, pct: 86 } }, propValueMax: 9000, kbAi: null,
+  }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const card = (k) => doc.querySelector('.cn-cfg-card[data-cfg="' + k + '"]');
+  const groups = Array.from(doc.querySelectorAll('.cn-cfg-group')).map((g) => g.querySelector('.cn-cfg-group-h').textContent);
+  assert.deepStrictEqual(groups, ['People & access', 'Email & departments', 'Schedules', 'Reference & AI', 'Features & QA', 'Data & retention'], 'six groups, in order');
+  assert.ok(!doc.getElementById('cn-cfg-g-other'), 'every card the page writes has a group — none fell to Other');
+  assert.ok(card('retention') && card('retention').contains(doc.getElementById('cn-admin-retention')), 'the retention slot moved, whole, into its card');
+  assert.ok(doc.querySelector('.cn-cfg-bar #cn-cfg-filter') && doc.querySelectorAll('.cn-cfg-jump a').length === 6, 'the jump bar: a search and a link per group');
+  const body = (k) => card(k).querySelector('.cn-cfg-body');
+  assert.ok(!body('team').hidden && body('depts').hidden && body('flags').hidden, 'Team members opens on arrival; the rest are folded');
+  const sum = (k) => card(k).querySelector('.cn-cfg-sum');
+  assert.strictEqual(sum('depts').textContent, '2 departments');
+  assert.strictEqual(sum('flags').textContent, '1 of 2 on');
+  assert.ok(/No members/.test(sum('spanish').textContent) && sum('spanish').classList.contains('tone-warn'), 'no Spanish members is said, folded, in the warn tone');
+  assert.ok(/86% of its storage limit/.test(sum('templates').textContent) && sum('templates').classList.contains('tone-warn'), 'a card near its storage limit says so, folded');
+  // A fold only shows or hides: what was typed is still there, in the same node.
+  const head = card('depts').querySelector('.cn-cfg-head');
+  head.click();
+  assert.ok(!body('depts').hidden && head.getAttribute('aria-expanded') === 'true', 'the heading opens the card');
+  const input = card('depts').querySelector('.cn-admin-dept-email');
+  input.value = 'billing-new@x.test';
+  input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(!card('depts').querySelector('.cn-cfg-dirty').hidden, 'typing marks the card Unsaved');
+  assert.strictEqual(doc.getElementById('cn-cfg-unsaved').textContent, '1 unsaved', 'and the jump bar counts it');
+  head.click(); head.click();
+  assert.strictEqual(card('depts').querySelector('.cn-admin-dept-email'), input, 'closing and opening keeps the same field');
+  assert.strictEqual(input.value, 'billing-new@x.test', 'with what was typed in it');
+  // Its save succeeds → the chip clears.
+  doc.getElementById('cn-admin-save-depts').click();
+  h.run.flushSuccess({ success: true }, 'saveDepartmentEmails');
+  assert.ok(card('depts').querySelector('.cn-cfg-dirty').hidden && doc.getElementById('cn-cfg-unsaved').hidden, 'a saved card is no longer Unsaved');
+  // The search narrows the cards and empties a group.
+  h.read('cnCfgFilter_')('tax rates');
+  assert.ok(!card('taxrates').hidden && card('depts').hidden && doc.getElementById('cn-cfg-g-people').hidden, 'the search narrows the cards and hides an empty group');
+  h.read('cnCfgFilter_')('');
+  assert.ok(!card('depts').hidden && !doc.getElementById('cn-cfg-g-people').hidden, 'clearing it shows them all');
+  // A link into a folded card opens it.
+  assert.ok(body('breaks').hidden, 'sanity: Break schedules is folded');
+  h.read('cnAdminTab_')('config', 'cn-cfg-b-breaks');
+  assert.ok(!body('breaks').hidden, 'cnAdminTab_ with an anchor inside a folded card opens it');
+  // A card no group names is never dropped — it lands under Other.
+  const pane = doc.getElementById('cn-admin-body');
+  pane.innerHTML = '<div class="cn-cfg-card" data-cfg="zzz"><div class="day-section-label">Stray</div><p>body</p></div>';
+  h.read('cnCfgArrange_')(pane, {});
+  const other = doc.getElementById('cn-cfg-g-other');
+  assert.ok(other && other.querySelector('.cn-cfg-card[data-cfg="zzz"]'), 'an unnamed card is listed under Other, folded with the rest');
+  h.read('CN_STATE.cfgOpen = {};');
+});
+
+test('26post R15 DOM: Admin → System lands with Needs attention and every section folded to its line — the Storage line names its finding, an Overview card\'s link opens its section, the email log\'s table is behind its own toggle, and deploy readiness is Overview\'s last line', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.sysOpen = {};');
+  h.run.respond('getDigestDeliveries', () => ({ days: 14, retentionDays: 90, rows: [{ at: 't', digest: 'urgent', recipient: 'a@x', status: 'failed', items: 1, reason: 'quota' }] }));
+  h.run.respond('getDeployReadiness', () => ({ items: [{ status: 'warn', label: 'Forms store', detail: 'unset' }], summary: { ok: 3, warn: 1, fail: 0 }, configTimezone: 'Asia/Kolkata' }));
+  h.run.respond('getStorageHealth', () => ({ error: 'Storage read timed out' }));   // a degraded read is a finding, said folded
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  h.read('cnAdminTab_')('system');
+  const doc = h.window.document;
+  const fold = (k) => doc.querySelector('.cn-sys-fold[data-sys="' + k + '"]');
+  ['storage', 'oop', 'formulas', 'health', 'digests', 'replyreviews'].forEach((k) =>
+    assert.ok(fold(k) && fold(k).querySelector('.cn-sys-fold-body').hidden, k + ' is folded on arrival'));
+  assert.ok(doc.getElementById('cn-sys-findings') && !doc.getElementById('cn-sys-findings').closest('.cn-sys-fold'), 'Needs attention is never folded');
+  const line = (k) => doc.getElementById('cn-sys-fs-' + k);
+  assert.ok(/1 failed in 14 days/.test(line('digests').textContent) && line('digests').classList.contains('tone-crit'), 'the email line leads with the failure');
+  assert.ok(/needs a look/.test(line('storage').textContent) && line('storage').classList.contains('tone-crit'),
+    'a storage read that failed is said on the folded line — never "passing"');
+  // An Overview card is a link into its section: the section opens.
+  h.read('cnAdminTab_')('system', 'cn-sys-sec-digests');
+  assert.ok(!fold('digests').querySelector('.cn-sys-fold-body').hidden && fold('digests').querySelector('.cn-sys-fold-head').getAttribute('aria-expanded') === 'true',
+    'a link into a folded section opens it');
+  // The storage read failed, so its panel (and its anchor) was never drawn — the Overview card's link still opens the section.
+  assert.ok(!doc.getElementById('cn-sys-sec-storage'), 'sanity: no storage anchor after a failed read');
+  h.read('cnAdminTab_')('system', 'cn-sys-sec-storage');
+  assert.ok(!fold('storage').querySelector('.cn-sys-fold-body').hidden, 'the link opens the fold where the failure is said');
+  // The email log: the per-email lines in view, the table behind its own toggle.
+  h.read('cnSysFoldOpen_')(fold('digests'), true);
+  const log = fold('digests').querySelector('details.cn-dd-log');
+  assert.ok(log && !log.open && log.querySelector('table'), 'the row-by-row table is behind "Show the log"');
+  // Overview: deploy readiness last, its line the checklist's pill.
+  const ov = doc.querySelector('.cn-admin-pane[data-pane="overview"]');
+  assert.ok(ov.lastElementChild && ov.lastElementChild.getAttribute('data-sys') === 'deploy', 'deploy readiness is the last thing on Overview');
+  assert.ok(/1 warning/.test(line('deploy').textContent) && line('deploy').classList.contains('tone-warn'), 'folded to its pill');
+  h.read('CN_STATE.sysOpen = {};');
+});
+
+test('26post R16 DOM: Manage Time — the three queues are counted tabs over one area, opening on the first with something (re-chosen when the adjustments count lands, until a manager picks); Live Status opens as a list; Team Punches opens on the selected day\'s week with Show month; Trends folds', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; MGR_STATE.collapsed.trends = true; TEAMCAL.view = 'week'; TEAMCAL.month = null;");
+  const today = h.read('isoDateTz')(h.read('empTz')());
+  h.run.respond('getManagerDashboard', () => ({ liveStatus: [{ id: 'E1', name: 'Nina Patel', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:04', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] }],
+    pending: [], missedPunches: [{ id: 'E2', empName: 'Leo Kim', date: '2026-12-06' }], recentPunches: [], recentAudits: [],
+    punchTrend: [{ date: '2026-12-07', count: 12 }, { date: '2026-12-08', count: 19 }], toSummary: { approved: 6, pending: 1, denied: 1 },
+    ptoEnabled: true, mgrTzAbbr: 'CST', adjustWindowDays: 30, missedLookbackDays: 7, mgrDeleteWindowDays: 7 }));
+  h.window.enterTool('manage', 'manage');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const tab = (k) => doc.getElementById('mgr-nt-' + k), panel = (k) => doc.getElementById('mgr-np-' + k);
+  assert.deepStrictEqual(['timeoff', 'adjust', 'missed'].map((k) => doc.getElementById('mgr-nc-' + k).textContent), ['0', '…', '1'], 'each tab counts its queue; the adjustments count is "…" until its read lands, never a 0 it does not know');
+  assert.ok(!panel('adjust').hidden && panel('timeoff').hidden && panel('missed').hidden, 'nothing in time off, adjustments unknown — it opens on adjustments');
+  // The adjustments read lands empty: the open tab moves to the first with something.
+  h.run.flushSuccess({ requests: [] }, 'managerGetPendingAdjustments');
+  assert.strictEqual(doc.getElementById('mgr-nc-adjust').textContent, '0');
+  assert.ok(!panel('missed').hidden && tab('missed').getAttribute('aria-selected') === 'true', 'then to Missed clock-outs, the first with something');
+  assert.ok(doc.getElementById('mgr-nc-missed').classList.contains('danger'), 'a missed clock-out count is red');
+  // A manager's choice holds.
+  h.read('mgrNeedsTab_')('timeoff', true);
+  h.read('mgrNeedsCount_')('adjust', 3);
+  assert.ok(!panel('timeoff').hidden, 'a tab the manager chose stays open when another count lands');
+  // Live Status: a list, Cards one press away.
+  const grid = doc.querySelector('.emp-grid');
+  assert.ok(grid.classList.contains('is-list'), 'Live Status opens as a list');
+  h.read('mgrLiveMode_')(doc.querySelector('.mgr-live-mode'));
+  assert.ok(!grid.classList.contains('is-list') && doc.querySelector('.mgr-live-mode').textContent === 'List', 'Cards one press away');
+  // Trends folds, with its line.
+  assert.ok(doc.getElementById('mgr-trends').hidden && /19 punches on 12-08 · 8 time-off requests this month · 1 pending/.test(doc.getElementById('mgr-group-trends').textContent), 'Trends is folded, its line says what is inside');
+  // Team Punches: the week.
+  h.run.flushSuccess({ days: {}, holidays: {}, rosterCount: 1 }, 'getTeamCalendar');
+  const cells = () => doc.querySelectorAll('#mgr-team-cal .cal-grid .cal-cell').length;
+  assert.strictEqual(cells(), 7, 'the selected day\'s week — one row');
+  assert.ok(doc.querySelector('#mgr-team-cal .cal-cell.tcal-sel[data-date="' + today + '"]'), 'today is in it, selected');
+  assert.ok(/Week of/.test(doc.querySelector('#mgr-team-cal .tcal-month').textContent));
+  assert.ok(doc.querySelector('#mgr-team-cal button[aria-label="Next week"]').disabled, 'no week after this one');
+  h.read('tcalSetView_')('month');
+  assert.ok(cells() >= 28, 'Show month draws the grid');
+  h.read('tcalSetView_')('week');
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week';");
+});
+
+test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their name, marks a flagged day on the calendar, adds the activity flags when the day\'s activity lands, and today\'s flags reach the Live Status line', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week'; TEAMCAL.month = null; TEAMCAL.cache = {}; TEAMACT.cache = {}; TEAMACT.failed = {};");
+  const today = h.read('isoDateTz')(h.read('empTz')());
+  h.run.respond('getManagerDashboard', () => ({ liveStatus: [
+      { id: 'E1', name: 'Sam Ortiz', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:46', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] },
+      { id: 'E2', name: 'Avery Blake', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:02', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] }],
+    pending: [], missedPunches: [], recentPunches: [], recentAudits: [], ptoEnabled: true, mgrTzAbbr: 'CST', adjustWindowDays: 30, missedLookbackDays: 7, mgrDeleteWindowDays: 7 }));
+  h.window.enterTool('manage', 'manage');
+  h.flushTimers();
+  await tick(); await tick();
+  const row = (id, extra) => Object.assign({ id, name: id === 'E1' ? 'Sam Ortiz' : 'Avery Blake', clockIn: '08:46', clockOut: null, breaks: [], hours: null, inProgress: true, punchCount: 1 }, extra || {});
+  const days = {}; days[today] = { reps: [row('E1', { ph: true, flags: [{ kind: 'lateIn', text: 'In 16 min late (scheduled 8:30 AM)' }] }), row('E2', { clockIn: '08:02' })], off: [] };
+  h.run.flushSuccess({ month: today.slice(0, 7), days, holidays: {}, rosterCount: 2, adjustWindowDays: 30, archiveNote: false,
+    flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } }, 'getTeamCalendar');
+  const doc = h.window.document;
+  const flagsOf = (id) => doc.querySelector('#mgr-team-cal [data-tcal-flags="' + id + '"]');
+  assert.ok(flagsOf('E1') && /In 16 min late/.test(flagsOf('E1').textContent), 'the Philippines rep\'s flag sits under their name');
+  assert.strictEqual(flagsOf('E2'), null, 'a rep off the Philippines team has no flag slot at all');
+  const cell = doc.querySelector('#mgr-team-cal .cal-cell[data-date="' + today + '"]');
+  assert.ok(cell.classList.contains('has-flags') && cell.querySelector('.cal-flag') && /1 with flagged punches/.test(cell.getAttribute('aria-label')), 'the day is marked, and says so to a screen reader');
+  // The activity read lands: Sam's activity started 40 min after his clock-in.
+  const reps = {}; reps.E1 = { hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3], first: '09:26', last: '09:50', clicks: 3, keys: 1, hasCounts: true, activeMin: 20 };
+  h.run.flushSuccess({ reps }, 'managerGetTeamActivity');
+  assert.ok(/App activity starts 40 min after clock-in/.test(flagsOf('E1').textContent), 'the activity flag joins once the read is in');
+  // Live Status: today's flags on Sam's line only.
+  const line = (id) => doc.querySelector('.emp-card .de-open-btn[data-emp-id="' + id + '"]').closest('.emp-card').querySelector('.emp-status-line');
+  assert.ok(/In 16 min late/.test(line('E1').textContent) && !line('E2').querySelector('.pflag'), 'today\'s flags on the Live Status line');
+  h.read("TEAMCAL.cache = {}; TEAMACT.cache = {}; TEAMCAL.month = null;");
+});
+
+test('26post R18 DOM: Day Edit offers a lunch on a Philippines no-lunch day only once the punches are known — moved into an app-activity gap near the scheduled lunch; "Add this lunch" fills a break row and the save carries it; a moved row does not', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  const date = '2026-11-10';
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = '2026-11';");
+  h.read('TEAMCAL.cache')['2026-11'] = { days: { [date]: { reps: [{ id: 'PH-1', name: 'Sam Ortiz', ph: true, schedLunchMin: 720,
+    clockIn: '08:30:00', clockOut: '17:05:00', breaks: [], hours: 8.58, flags: [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }] }], off: [] } },
+    holidays: {}, adjustWindowDays: 30, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 } };
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'America/Chicago');
+  const sug = () => h.document.getElementById('de-lunch-sug');
+  assert.ok(sug().hidden, 'nothing is offered while the day\'s punches are loading (F16)');
+  const blocks = new Array(144).fill(1); for (let b = 74; b < 78; b++) blocks[b] = 0;   // a gap 12:20–13:00
+  h.run.flushSuccess({ date, first: '08:31', last: '17:02', pings: 50, blocks, blockMin: 10 }, 'managerGetDayActivity');
+  assert.ok(sug().hidden, 'still loading the punches');
+  // THE CASE the guard is for: the manager types both clock times before the day's breaks are known.
+  ['de-clockin', 'de-clockout'].forEach((id, k) => { const el = h.document.getElementById(id); el.value = k ? '17:05' : '08:30'; el.dispatchEvent(new h.window.Event('input', { bubbles: true })); });
+  assert.ok(sug().hidden, 'no lunch is offered over breaks that have not loaded yet (F16)');
+  h.run.flushSuccess({ days: [{ date, clockIn: '08:30:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
+  assert.ok(!sug().hidden && /Suggested: 12:20 PM–12:50 PM \(a gap in app activity near the scheduled lunch\)/.test(sug().textContent), sug().textContent);
+  sug().querySelector('[data-de-lunch-add]').click();
+  const outs = () => Array.from(h.document.querySelectorAll('#de-breaks .de-brk-out')).map((i) => i.value);
+  assert.deepStrictEqual(outs(), ['12:20'], 'a break row the manager can still change');
+  assert.ok(sug().hidden, 'and the offer goes — the day has a lunch now');
+  h.document.getElementById('de-save').click();
+  const call = h.run.pending('managerSaveDay').slice(-1)[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(call.args[2].suggestedLunch)), { out: '12:20', in: '12:50' }, 'the save carries the suggestion');
+  h.run.drain();
+  // Moved before saving: the save is the manager's own entry.
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'America/Chicago');
+  h.run.flushSuccess({ date, first: '08:31', last: '17:02', pings: 50, blocks, blockMin: 10 }, 'managerGetDayActivity');
+  h.run.flushSuccess({ days: [{ date, clockIn: '08:30:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
+  sug().querySelector('[data-de-lunch-add]').click();
+  const inp = h.document.querySelector('#de-breaks .de-brk-out');
+  inp.value = '12:30'; inp.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  h.document.getElementById('de-save').click();
+  const call2 = h.run.pending('managerSaveDay').slice(-1)[0];
+  assert.strictEqual(call2.args[2].suggestedLunch, undefined, 'a moved lunch is not sent as the suggestion');
+  h.run.drain();
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
+});
+
+test('26post R19 DOM: a manager\'s Dashboard Needs-you shows Yours, then Team — the fast part draws at once, the slow one when it lands, a row goes to its area; a rep\'s card asks for no team part and shows none', () => {
+  // A rep first: no team call, no Team section.
+  let h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  let NEEDS = h.read('CLK_NEEDS'); NEEDS.busy = false; NEEDS.data = undefined; NEEDS.day = ''; NEEDS.at = 0;
+  h.run.respond('getMyPendingTasks', () => ({ items: [{ kind: 'training', title: 'HIPAA refresher', detail: 'due', overdue: false, action: 'Start', route: { tool: 'develop', tab: 'trainingHome' } }],
+    total: 1, unavailable: [], todayIso: '2026-12-08' }));
+  h.read('clkLoadNeedsYou_')();
+  h.flushTimers();
+  assert.strictEqual(h.run.pending('getTeamPendingTasks').length, 0, 'a rep never asks for the team half');
+  assert.ok(!/Team/.test(h.$('#dash-needsyou').textContent) && !h.$('#dash-needsyou .ny-sub'), 'and sees no Team section');
+  // A manager.
+  h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  NEEDS = h.read('CLK_NEEDS'); NEEDS.busy = false; NEEDS.data = undefined; NEEDS.day = ''; NEEDS.at = 0;
+  h.read("CLK_TEAM_NEEDS.fast = undefined; CLK_TEAM_NEEDS.slow = undefined; CLK_TEAM_NEEDS.day = ''; CLK_TEAM_NEEDS.at = 0;");
+  h.run.drain();
+  h.run.respond('getMyPendingTasks', () => ({ items: [], total: 0, unavailable: [], todayIso: '2026-12-08' }));
+  h.read('clkLoadNeedsYou_')();
+  h.flushTimers();
+  const asked = h.run.pending('getTeamPendingTasks').map((c) => c.args[0]).sort();
+  assert.deepStrictEqual(asked, ['fast', 'slow'], 'after the manager\'s own list: both parts');
+  h.run.flushSuccess({ part: 'fast', unavailable: [], items: [{ kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }] }, 'getTeamPendingTasks');
+  const host = h.$('#dash-needsyou');
+  const subs = () => Array.from(host.querySelectorAll('.ny-sub')).map((n) => n.textContent);
+  assert.deepStrictEqual(subs(), ['Yours', 'Team(1)'], 'Yours, then Team — even with nothing of their own');
+  assert.ok(/Nothing of your own/.test(host.textContent) && /2 reps with a missed clock-out/.test(host.textContent), 'the fast part draws at once');
+  assert.ok(/Checking the rest of the team/.test(host.textContent), 'the slow part is said to be on its way');
+  h.run.flushSuccess({ part: 'slow', unavailable: ['teamAction'], items: [{ kind: 'teamTrainingQ', count: 1, title: '1 training question with no answer', detail: 'last 30 days', action: 'Open', route: { tool: 'callNotes', tab: 'callNotesManage' }, overdue: false }] }, 'getTeamPendingTasks');
+  assert.deepStrictEqual(subs(), ['Yours', 'Team(2)']);
+  assert.ok(/1 training question with no answer/.test(host.textContent) && /Couldn't check flagged notes/.test(host.textContent) && !/Checking the rest/.test(host.textContent),
+    'the slow part lands; a source it could not read is named');
+  assert.strictEqual(h.read('CLK_TEAM_NEEDS').at, 0, 'a degraded part never stamps the team half fresh');
+  const link = Array.from(host.querySelectorAll('a.ny-link')).filter((a) => /missed clock-out/.test(a.textContent))[0];
+  assert.deepStrictEqual([link.getAttribute('data-ny-team-tool'), link.getAttribute('data-ny-team-tab')], ['manage', 'manage'], 'a row goes to the area that holds it (data, not a literal — g133)');
+});
+
+test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed opens Day Edit, which — with Team Punches never read — shows the day\'s flags as saved once its punches load, and offers the lunch; a rep off the Philippines team gets neither', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
+  const date = '2026-12-07';
+  const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
+  const host = h.document.createElement('div'); h.document.body.appendChild(host);
+  host.innerHTML = h.read('renderPayCloseCard_')({ adjustWindowDays: 30, graceDays: 2, flagsError: '', orphans: [], periods: [{ cycle: 'Biweekly', which: 'previous', start: '2026-11-30', end: '2026-12-13',
+    checkedThrough: '2026-12-13', ready: true, reps: [], inferred: [], counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, flagged: 1, noLunch: 1 },
+    flagged: [{ id: 'PH-1', name: 'Sam Ortiz', timezone: 'Asia/Manila', date: date, texts: ['No lunch punched — 9.6 h'], noLunch: true, editable: true }] }] });
+  assert.ok(/Ready to close/.test(host.textContent) && /1 day with unusual punches — 1 with no lunch punched/.test(host.textContent), 'counted beside a ready period, not into it');
+  h.run.drain();
+  const btn = host.querySelector('.payclose-flag-btn');
+  assert.strictEqual(btn.getAttribute('onclick'), 'mgrPayCloseEdit_(this)');
+  h.window.mgrPayCloseEdit_(btn);   // the inline handler, as the browser calls it
+  const flagsEl = () => h.document.getElementById('de-flags');
+  const sug = () => h.document.getElementById('de-lunch-sug');
+  assert.ok(flagsEl().hidden && sug().hidden, 'nothing is said while the day\'s punches load (F16)');
+  h.run.flushSuccess({ startDate: date, endDate: date, days: [{ date, clockIn: '07:31:00', clockOut: '17:05:00', breaks: [] }],
+    punchFlags: { ph: true, flagRules: rules, schedLunchMin: 750, byDate: { [date]: [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over the scheduled 8.0 h' }] } } },
+    'getEmployeeTimesheetForManager');
+  assert.ok(!flagsEl().hidden && /Flagged, as saved: No lunch punched — 9\.6 h · 94 min over the scheduled 8\.0 h/.test(flagsEl().textContent), flagsEl().textContent);
+  assert.ok(!sug().hidden && /Suggested: 12:30 PM–1:00 PM \(the scheduled lunch\)/.test(sug().textContent), 'THE CASE: the lunch is offered from the close card, with no Team Punches month read — ' + sug().textContent);
+  h.document.getElementById('de-date-to').value = '2026-12-09';
+  h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  assert.ok(flagsEl().hidden, 'range mode: the one day\'s flags are not the range\'s');
+  h.run.drain();
+  h.window.closeOverlay(h.document.getElementById('day-edit-overlay'), { saved: true });
+  // Someone off the Philippines team: no flag facts, no line, no offer.
+  h.window.openDayEditModal('E-2', 'Ann Lee', date, 'Asia/Kolkata');
+  h.run.flushSuccess({ startDate: date, endDate: date, days: [{ date, clockIn: '07:31:00', clockOut: '17:05:00', breaks: [] }] }, 'getEmployeeTimesheetForManager');
+  assert.ok(flagsEl().hidden && sug().hidden, 'no punchFlags, nothing said');
+  h.run.drain();
+});
+
+test('FO-26-58 DOM: leaving Admin with a Config card still Unsaved asks first — "Stay" leaves the page, the sidebar and the typed text as they were; "Leave" goes on; a saved card, or another view, asks nothing; closing the tab gets the browser\'s prompt', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({
+    departmentEmails: { Billing: 'billing@x.test' }, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [], autoTagRules: [],
+    spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null,
+  }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const dialog = () => doc.querySelector('.ui-dialog-ok');
+  const activeTool = () => (doc.querySelector('.sb-link.active[data-tool]') || {}).getAttribute && doc.querySelector('.sb-link.active[data-tool]').getAttribute('data-tool');
+  // Clean: nothing to ask.
+  assert.strictEqual(h.read('leaveGuardText_')('callNotesAdmin'), '', 'no Unsaved card, nothing to lose');
+  const card = doc.querySelector('.cn-cfg-card[data-cfg="depts"]');
+  card.querySelector('.cn-cfg-head').click();
+  const input = card.querySelector('.cn-admin-dept-email');
+  input.value = 'billing-new@x.test';
+  input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  // Leave by the sidebar.
+  h.window.enterTool('timeClock', 'clock');
+  await tick();
+  assert.ok(dialog(), 'THE CASE: the shell asks before it leaves');
+  assert.ok(/1 Config setting has unsaved changes/.test(doc.querySelector('.ui-dialog-body').textContent), 'it names what would be lost');
+  assert.strictEqual(h.read('currentView'), 'callNotesAdmin', 'nothing has moved yet');
+  assert.strictEqual(activeTool(), 'manage', 'not even the sidebar');
+  h.window.enterTool('callNotes', 'callNotesLog');   // a second click while the question is open
+  assert.strictEqual(doc.querySelectorAll('.ui-dialog-ok').length, 1, 'one question at a time');
+  h.dispatchKey('Enter', { target: doc.querySelector('.ui-dialog-cancel') });
+  await tick(); await tick();
+  assert.strictEqual(h.read('currentView'), 'callNotesAdmin', '"Stay" stays');
+  assert.strictEqual(doc.querySelector('.cn-cfg-card[data-cfg="depts"] .cn-admin-dept-email'), input, 'the same field');
+  assert.strictEqual(input.value, 'billing-new@x.test', 'with what was typed in it');
+  // A tab-bar hop (showView directly) asks too; "Leave" goes on.
+  h.window.showView('manage');
+  await tick();
+  assert.ok(dialog(), 'showView asks — the tab bar reaches it directly');
+  h.dispatchKey('Enter', { target: doc.querySelector('.ui-dialog-ok') });
+  await tick(); await tick();
+  assert.strictEqual(h.read('currentView'), 'manage', '"Leave" goes on');
+  // The browser's own prompt, only while there is something to lose.
+  const ev = new h.window.Event('beforeunload', { cancelable: true });
+  h.window.dispatchEvent(ev);
+  assert.strictEqual(ev.defaultPrevented, false, 'another view: no prompt on close');
+  h.window.showView('callNotesAdmin');
+  h.flushTimers(); await tick(); await tick();
+  assert.strictEqual(h.read('currentView'), 'callNotesAdmin');
+  const c2 = doc.querySelector('.cn-cfg-card[data-cfg="depts"]');
+  c2.querySelector('.cn-cfg-head').click();
+  const i2 = c2.querySelector('.cn-admin-dept-email');
+  i2.value = 'x@x.test'; i2.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  const ev2 = new h.window.Event('beforeunload', { cancelable: true });
+  h.window.dispatchEvent(ev2);
+  assert.strictEqual(ev2.defaultPrevented, true, 'an Unsaved card: closing the tab asks (the browser\'s own words)');
+  // Saved: nothing to ask.
+  doc.getElementById('cn-admin-save-depts').click();
+  h.run.flushSuccess({ success: true }, 'saveDepartmentEmails');
+  h.window.enterTool('timeClock', 'clock');
+  await tick();
+  assert.ok(!dialog() && h.read('currentView') === 'clock', 'a saved card leaves without a question');
+  // A guard that throws never traps navigation.
+  h.read('registerLeaveGuard_')('clock', () => { throw new Error('bug'); });
+  h.window.enterTool('manage', 'manage');
+  assert.strictEqual(h.read('currentView'), 'manage', 'a broken guard reads as nothing to lose');
+  h.read('CN_STATE.cfgOpen = {}; delete LEAVE_GUARDS_.clock;');
+});
+
+test('FO-26-62 DOM: Day Edit adds the activity flag once its activity read lands, from the SAVED times — none while it loads, none from a failed read', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
+  const date = '2026-12-07';
+  const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
+  const punches = { startDate: date, endDate: date, days: [{ date, clockIn: '08:00:00', clockOut: '17:00:00', breaks: [{ out: '12:00:00', in: '12:30:00' }] }],
+    punchFlags: { ph: true, flagRules: rules, schedLunchMin: 720, skip: {}, byDate: {} } };
+  const flagsEl = () => h.document.getElementById('de-flags');
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'Asia/Manila');
+  h.run.flushSuccess(punches, 'getEmployeeTimesheetForManager');
+  assert.ok(flagsEl().hidden, 'no schedule flag and the activity still loading: nothing said');
+  h.run.flushSuccess({ date, timezone: 'Asia/Manila', blockMin: 10, keptFrom: '2026-11-01', first: '08:50', last: '16:55', pings: 40, blocks: [] }, 'managerGetDayActivity');
+  assert.ok(!flagsEl().hidden && /Flagged, as saved: App activity starts 50 min after clock-in/.test(flagsEl().textContent), flagsEl().textContent);
+  // A typed edit does not move it: the line is the SAVED day's.
+  const ci = h.document.getElementById('de-clockin'); ci.value = '08:45'; ci.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(/starts 50 min after clock-in/.test(flagsEl().textContent), 'as saved, not as typed');
+  h.run.drain();
+  h.window.closeOverlay(h.document.getElementById('day-edit-overlay'), { saved: true });
+  h.document.querySelectorAll('.ui-dialog-ok').forEach((b) => h.dispatchKey('Enter', { target: b }));
+  h.run.drain();
+  // A failed activity read: no activity flag, never "no activity".
+  h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'Asia/Manila');
+  h.run.flushSuccess(punches, 'getEmployeeTimesheetForManager');
+  h.run.flushSuccess({ error: 'quota' }, 'managerGetDayActivity');
+  assert.ok(flagsEl().hidden, 'a failed read says nothing here (the activity panel says it could not read)');
+  h.run.drain();
+});
+
+
+// ── 26post Batch A + B (operator 2026-12-09) ───────────────────────────────
+test('FO-26-100 + FO-26-97 DOM: a payor no-match puts the answer FIRST, the tables\' notes after it; each table says when it was imported, an old import on the warn tint; a matched group carries its date under its key', async () => {
+  const h = boot();
+  const now = Date.now(), day = 86400000;
+  const tables = [
+    { key: 'InsurancePayors', label: 'Medicare / MA', note: 'A long standing rule about power orders.', legend: null, noteError: '', hasStatus: true, importedAt: new Date(now - 3 * day).toISOString() },
+    { key: 'MedicaidPayors', label: 'Primary Medicaid', note: 'Another long rule.', legend: null, noteError: '', hasStatus: true, importedAt: new Date(now - 120 * day).toISOString() }];
+  let answer = { matches: [], total: 0, notFound: true, cap: 8, staleDays: 90, tables: tables };
+  h.run.respond('searchInsurancePayors', () => answer);
+  bootLookups(h);
+  await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'molina');
+  const host = h.$('#kb-ins-results');
+  const kids = Array.from(host.children);
+  const gi = kids.findIndex((e) => e.classList.contains('kb-ins-guide')), ni = kids.findIndex((e) => e.classList.contains('kb-ins-note'));
+  assert.ok(gi === 0 && ni > gi, 'THE ANSWER FIRST: the not-listed rule leads, the notes follow — ' + kids.map((e) => e.className).join(' | '));
+  assert.ok(/follows the TRY rules/.test(kids[0].textContent));
+  const imp = host.querySelectorAll('.kb-ins-imported');
+  assert.strictEqual(imp.length, 2, 'each table dated');
+  assert.ok(/^Medicare \/ MA was imported \d{1,2} [A-Z][a-z]{2} \d{4}\.$/.test(imp[0].textContent) && !imp[0].classList.contains('old'), imp[0].textContent);
+  assert.ok(imp[1].classList.contains('old') && /Primary Medicaid was imported .*, 120 days ago — its source sheet may have changed since/.test(imp[1].textContent), imp[1].textContent);
+  // A match: the group carries its own table's date.
+  answer = { total: 1, full: 1, cap: 8, staleDays: 90, tables: tables, codeJoin: { attempted: false, error: '' },
+    matches: [{ name: 'AETNA', table: 'InsurancePayors', networkStatus: 'In-Network', details: [] }] };
+  await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'aetna');
+  const grp = host.querySelectorAll('.kb-ins-group');
+  assert.strictEqual(grp.length, 1);
+  assert.ok(/Medicare \/ MA was imported/.test(grp[0].querySelector('.kb-ins-imported').textContent), 'the matched table says its date');
+  // An answer from before the change (no importedAt) draws no date line.
+  answer = { matches: [], total: 0, notFound: true, cap: 8, tables: [{ key: 'InsurancePayors', label: 'Medicare / MA', note: '', legend: null, noteError: '', hasStatus: true }] };
+  await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'molina x');
+  assert.strictEqual(host.querySelectorAll('.kb-ins-imported').length, 0);
+});
+
+test('FO-26-48 DOM: a handbook or article image that fails says the server\'s own reason on its chip, and the failure reaches the ClientErrors beacon — keys, a count and the reason, never page text', async () => {
+  const h = boot();
+  const beacons = () => h.run.calls.filter((c) => c.method === 'recordClientError').map((c) => c.args[0]);
+  const art = mount_(h, 'fo48-art'); art.className = 'kb-article';
+  art.innerHTML = h.read('kbMd_')('![Patient-free alt](manimg:fig-fo48a) ![Two](manimg:fig-fo48b)');
+  await tick(); h.flushTimers(); await tick();
+  h.run.flushSuccess({ error: 'Not authorized.' }, 'getManualImages');
+  const chip = art.querySelector('[data-manimg="fig-fo48a"]');
+  assert.ok(chip.getAttribute('data-mi') === 'failed' && /Couldn’t load this image/.test(chip.textContent), chip.textContent);
+  assert.strictEqual(chip.querySelector('.kb-img-why').textContent, 'The server said: Not authorized.', 'THE REASON, on the chip');
+  let b = beacons();
+  assert.strictEqual(b.length, 1, 'one report for the batch');
+  assert.ok(/^handbook image load failed \(2 images\): Not authorized\.$/.test(b[0].message) && b[0].source === 'errorState', b[0].message);
+  assert.ok(!/Patient-free alt/.test(b[0].message), 'no page text rides the report');
+  // A transport failure says its message; an article image the same.
+  const k = 'kbimg-' + 'b'.repeat(24);
+  const art2 = mount_(h, 'fo48-art2'); art2.className = 'kb-article';
+  art2.innerHTML = h.read('kbMd_')('![Shot](kbimg:' + k + ')');
+  await tick(); h.flushTimers(); await tick();
+  h.run.flushFailure(new Error('Authorization is required to perform that action.'), 'getKbImages');
+  const kc = art2.querySelector('.kb-kbimg');
+  assert.ok(/The server said: Authorization is required/.test(kc.textContent), kc.textContent);
+  b = beacons();
+  assert.ok(b.length === 2 && /^article image load failed \(1 image\): Authorization is required/.test(b[1].message), b.map((x) => x.message).join(' / '));
+  // A success leaves no reason and sends nothing.
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const art3 = mount_(h, 'fo48-art3'); art3.className = 'kb-article';
+  art3.innerHTML = h.read('kbMd_')('![Fine](manimg:fig-fo48c)');
+  await tick(); h.flushTimers(); await tick();
+  h.run.flushSuccess({ success: true, images: { 'fig-fo48c': PNG }, missing: [], failed: [] }, 'getManualImages');
+  assert.ok(art3.querySelector('img.kb-manimg-figure') && beacons().length === 2, 'nothing reported for an image that loaded');
 });

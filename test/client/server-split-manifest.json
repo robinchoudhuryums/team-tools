@@ -5412,6 +5412,248 @@
     "automationDetectorChecks_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-07",
+   "why": "26post R11: mailStampNow_ — the resolved replies' time in the managers' timezone (operator 2026-12-08)",
+   "added": [
+    "mailStampNow_"
+   ],
+   "removed": [],
+   "changed": [
+    "drSendResolvedReply_",
+    "spanishSendResolveReply_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post R17: PUNCH_FLAG_RULES and punchFlags_ — the unusual-punch flags",
+   "added": [
+    "PUNCH_FLAG_RULES",
+    "punchFlags_"
+   ],
+   "removed": [],
+   "changed": [
+    "getTeamCalendar"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post R18: ADP_SUGGESTED_LUNCH_MARK, managerSuggestedLunchOk_, schedLunchBreak_ — the no-lunch suggestion",
+   "added": [
+    "ADP_SUGGESTED_LUNCH_MARK",
+    "managerSuggestedLunchOk_",
+    "schedLunchBreak_"
+   ],
+   "removed": [],
+   "changed": [
+    "PUNCH_FLAG_RULES",
+    "getTeamCalendar",
+    "managerSaveDay",
+    "punchFlags_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post R19: getTeamPendingTasks and its constants — the manager's Team half of Needs-you",
+   "added": [
+    "PENDING_TEAM_CACHE_PREFIX",
+    "PENDING_TEAM_KINDS",
+    "PENDING_TEAM_TRAINING_DAYS",
+    "getTeamPendingTasks",
+    "teamTrainingQuestionOpen_"
+   ],
+   "removed": [],
+   "changed": [],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-61: the shared punch-flag rule (day from a punch map, flags for days, skip dates) and the close card's flagged-list cap",
+   "added": [
+    "PAY_CLOSE_FLAGGED_LIST_MAX",
+    "punchFlagDayFromPm_",
+    "punchFlagSkipDates_",
+    "punchFlagsForDays_"
+   ],
+   "removed": [],
+   "changed": [
+    "getEmployeeTimesheetForManager",
+    "getPayPeriodClose",
+    "getTeamCalendar",
+    "planPayPeriodClose_",
+    "workedHoursByEmpForRange_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-61: the close plan's flagged list; getTeamCalendar's flag line names the shared helper",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "getTeamCalendar",
+    "planPayPeriodClose_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-62: activity flags on the close card — the server twin of tcalActFlags_, the ActivitySummary range reader and the uncondensed-day count",
+   "added": [
+    "activityActByDate_",
+    "activitySummaryRange_",
+    "payCloseUncondensed_",
+    "punchActFlags_"
+   ],
+   "removed": [],
+   "changed": [
+    "getEmployeeTimesheetForManager",
+    "getPayPeriodClose",
+    "punchFlagSkipDates_",
+    "punchFlagsForDays_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-49: the company holidays mirrored for the handbook app's reminders",
+   "added": [
+    "kbHolidayMirror_"
+   ],
+   "removed": [],
+   "changed": [
+    "kbMirrorSearchConfig_",
+    "purgeOldDiagnostics"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-2 + FO-26-11: the BCBS converter option and the no-answer card order",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "KB_DATA_TABLES",
+    "insPayorFromSource_",
+    "kbImportDataTable",
+    "searchInsurancePayors"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-11: the no-answer card order kept within each match quality",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "searchInsurancePayors"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-11: the no-answer card order kept within its tier",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "searchInsurancePayors"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post: the LocationAcceptance Accepts cell read by token and deciding a listed city",
+   "added": [
+    "LOC_ACCEPTS_NO_",
+    "LOC_ACCEPTS_YES_",
+    "locCityAccepts_"
+   ],
+   "removed": [],
+   "changed": [
+    "checkOopEligibility",
+    "oopEligibilityCheck_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post: POV reads as acceptance in the Accepts cell",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "LOC_ACCEPTS_YES_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "26post: the Accepts cell reads refusal only (the real sheet's values describe the row)",
+   "added": [],
+   "removed": [
+    "LOC_ACCEPTS_YES_"
+   ],
+   "changed": [
+    "LOC_ACCEPTS_NO_",
+    "locCityAccepts_",
+    "oopEligibilityCheck_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-08",
+   "why": "FO-26-106: a warehouse row's No note excludes the items it names from its radius",
+   "added": [
+    "LOC_NOTE_FILLER_",
+    "LOC_NOTE_SCOOTER_",
+    "locItemWarehouseSkips_",
+    "locWarehouseExcludes_"
+   ],
+   "removed": [],
+   "changed": [
+    "checkOopEligibility",
+    "getLocationAcceptance_",
+    "oopEligibilityCheck_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "FO-26-48: kbImgReportFail_ reports a failed image load to the host",
+   "added": [
+    "INS_PAYOR_STALE_DAYS"
+   ],
+   "removed": [],
+   "changed": [
+    "insPayorNotesParse_",
+    "kbImportDataTable",
+    "searchInsurancePayors",
+    "spanishResolveReplyNote_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "FO-26-98: unused KbImages — the rule, the reference search, the report and the admin removal",
+   "added": [
+    "KB_IMAGE_ORPHAN_GRACE_DAYS",
+    "KB_IMAGE_REF_SKIP_TABS",
+    "kbImageKeysIn_",
+    "kbImageOrphans_",
+    "kbImageReferences_",
+    "kbImageRows_",
+    "kbImageUsage_",
+    "kbRemoveUnusedImages"
+   ],
+   "removed": [],
+   "changed": [
+    "getDeployReadiness",
+    "getStorageHealth"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -5560,6 +5802,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "1aa2ab0422a9bbfd"
+  },
+  "ADP_SUGGESTED_LUNCH_MARK": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "5d1778f9eacc77e8"
   },
   "AUDIT": {
    "file": "00_config.js",
@@ -6731,6 +6978,11 @@
    "kind": "const",
    "sha": "72e7db785e9d3ad4"
   },
+  "INS_PAYOR_STALE_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "3575696abdf272c4"
+  },
   "INS_PAYOR_TAB": {
    "file": "00_config.js",
    "kind": "const",
@@ -7059,7 +7311,7 @@
   "KB_DATA_TABLES": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "cea6ad202ec23499"
+   "sha": "0c1f15512e9c1f4f"
   },
   "KB_DATA_TABLE_MAX_CELL_CHARS": {
    "file": "00_config.js",
@@ -7175,6 +7427,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "74b88b79f67b90ab"
+  },
+  "KB_IMAGE_ORPHAN_GRACE_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c3c01444419df827"
+  },
+  "KB_IMAGE_REF_SKIP_TABS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ff6c7a3be15762f5"
   },
   "KB_IMG_FETCH_MAX_BYTES": {
    "file": "00_config.js",
@@ -7711,10 +7973,25 @@
    "kind": "const",
    "sha": "ed4ce4245c088257"
   },
+  "LOC_ACCEPTS_NO_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "e2cbac09b0df72ff"
+  },
   "LOC_MAX_ROWS": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "bf86c0f36d950537"
+  },
+  "LOC_NOTE_FILLER_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "f60b8b633992a331"
+  },
+  "LOC_NOTE_SCOOTER_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "03a0e1b75c0115dc"
   },
   "MAIL_QUOTA_WARN_REMAINING": {
    "file": "00_config.js",
@@ -7831,6 +8108,11 @@
    "kind": "const",
    "sha": "34002a38529dc907"
   },
+  "PAY_CLOSE_FLAGGED_LIST_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "68892e454e8adb4e"
+  },
   "PAY_CLOSE_INFERRED_LIST_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -7870,6 +8152,21 @@
    "file": "00_config.js",
    "kind": "var",
    "sha": "447ee4d043a5da01"
+  },
+  "PENDING_TEAM_CACHE_PREFIX": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "c828f7c3dcbc1e76"
+  },
+  "PENDING_TEAM_KINDS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "fdcffc5d8d257982"
+  },
+  "PENDING_TEAM_TRAINING_DAYS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "4c51f5e7fbb902f9"
   },
   "PRESENCE_CACHE_PREFIX": {
    "file": "00_config.js",
@@ -7950,6 +8247,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "ec5bc3164b067abc"
+  },
+  "PUNCH_FLAG_RULES": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "dfcb41653da44482"
   },
   "PUNCH_LABELS_": {
    "file": "00_config.js",
@@ -9096,6 +9398,11 @@
    "kind": "function",
    "sha": "b16ab7637211bdf5"
   },
+  "activityActByDate_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "5b3b3ba1affb2d9c"
+  },
   "activityBlocksDecode_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -9205,6 +9512,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "96d05c6cfc23fd0f"
+  },
+  "activitySummaryRange_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4d531c30e1780c3d"
   },
   "addDaysIso_": {
    "file": "10_core.js",
@@ -9984,7 +10296,7 @@
   "checkOopEligibility": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "ffed830a02bcfb61"
+   "sha": "0d0eba8a6deed2af"
   },
   "checkOpenPunches": {
    "file": "20_timeclock.js",
@@ -10899,7 +11211,7 @@
   "drSendResolvedReply_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "cdcf6384b6fb44df"
+   "sha": "aab66c4865b5392f"
   },
   "drSharedRequestIds_": {
    "file": "50_deptrequests.js",
@@ -11724,7 +12036,7 @@
   "getDeployReadiness": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "7393a0f913471041"
+   "sha": "d58e30e7074183a4"
   },
   "getDeployStamp": {
    "file": "10_core.js",
@@ -11834,7 +12146,7 @@
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "4fb322727efab5a3"
+   "sha": "3bd791fa2ebca324"
   },
   "getEmployeesList": {
    "file": "20_timeclock.js",
@@ -11989,7 +12301,7 @@
   "getLocationAcceptance_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "0d0b52362a933171"
+   "sha": "4f5d46d53c27d452"
   },
   "getManagerDashboard": {
    "file": "20_timeclock.js",
@@ -12364,7 +12676,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "6ed44ce2813778cd"
+   "sha": "3fae182dfcec7436"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -12494,17 +12806,22 @@
   "getStorageHealth": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "257396011dcbcccf"
+   "sha": "9e14c1a4f6f948c8"
   },
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "0dfcd18c45f20024"
+   "sha": "695733fd1b680189"
   },
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
    "sha": "f9e50c3039f3b22b"
+  },
+  "getTeamPendingTasks": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "20e7b7f3c644bfe8"
   },
   "getTeammateStatus": {
    "file": "20_timeclock.js",
@@ -12689,7 +13006,7 @@
   "insPayorFromSource_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1a52d41378c81312"
+   "sha": "4334c2e4d1441a7d"
   },
   "insPayorHasAll_": {
    "file": "70_kb.js",
@@ -12719,7 +13036,7 @@
   "insPayorNotesParse_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "cc79624ecca34f4d"
+   "sha": "c7e87dbce20f792d"
   },
   "insPayorNotes_": {
    "file": "70_kb.js",
@@ -13461,10 +13778,35 @@
    "kind": "function",
    "sha": "80bc103110b98773"
   },
+  "kbHolidayMirror_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "fbfb920cf3496f55"
+  },
   "kbImageItem_": {
    "file": "70_kb.js",
    "kind": "function",
    "sha": "1c9c3a1aa21c8e97"
+  },
+  "kbImageKeysIn_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "8e3aa303c1634eba"
+  },
+  "kbImageOrphans_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "e7cad436c38f2dc3"
+  },
+  "kbImageReferences_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "c39c880c352e6d67"
+  },
+  "kbImageRows_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "035dca97eec2d6fe"
   },
   "kbImageTabHeaderOk_": {
    "file": "70_kb.js",
@@ -13481,6 +13823,11 @@
    "kind": "function",
    "sha": "7e7c31acdd24dcc9"
   },
+  "kbImageUsage_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "d293be9b543ae58c"
+  },
   "kbImagesStoreLocked_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13489,7 +13836,7 @@
   "kbImportDataTable": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "5975d176645942b3"
+   "sha": "87327eaab9fc246e"
   },
   "kbImportManual": {
    "file": "70_kb.js",
@@ -13674,7 +14021,7 @@
   "kbMirrorSearchConfig_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "898f63c5e297704e"
+   "sha": "12f2a4b4cbf5df6d"
   },
   "kbNaturalCompare_": {
    "file": "70_kb.js",
@@ -13720,6 +14067,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "2170779592912cbc"
+  },
+  "kbRemoveUnusedImages": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "3a97347efcadb372"
   },
   "kbReplaceDocImageTokens_": {
    "file": "70_kb.js",
@@ -13931,6 +14283,11 @@
    "kind": "function",
    "sha": "f811129fdf72bc77"
   },
+  "locCityAccepts_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "12c4bdbee2efb73f"
+  },
   "locCityMatches_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13951,6 +14308,11 @@
    "kind": "function",
    "sha": "0b9743860ea8d4a8"
   },
+  "locItemWarehouseSkips_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "90f7444c20c8014f"
+  },
   "locRowKind_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13960,6 +14322,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "fbe31492361e0bff"
+  },
+  "locWarehouseExcludes_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "394b5a35583ba003"
   },
   "logDigestDelivery_": {
    "file": "10_core.js",
@@ -14025,6 +14392,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "ed1474f6d3de7531"
+  },
+  "mailStampNow_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "52dfd4911ef69a72"
   },
   "mailWeeklyLookbackDays_": {
    "file": "10_core.js",
@@ -14129,7 +14501,7 @@
   "managerSaveDay": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "7e624f706802312b"
+   "sha": "ce67bb665388f652"
   },
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
@@ -14150,6 +14522,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "e10a0efa5d779c87"
+  },
+  "managerSuggestedLunchOk_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "e4ec63c874850cef"
   },
   "markDeptRequestResolved_": {
    "file": "50_deptrequests.js",
@@ -14414,7 +14791,7 @@
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "d1b24a459f9ff665"
+   "sha": "ad636480fce8145c"
   },
   "oopEligibilityForPayment_": {
    "file": "70_kb.js",
@@ -14571,6 +14948,11 @@
    "kind": "function",
    "sha": "75364d0d933db26d"
   },
+  "payCloseUncondensed_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "a83cdf435074bffd"
+  },
   "payPeriodRange_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -14649,7 +15031,7 @@
   "planPayPeriodClose_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "b34c8b066dfeb8b5"
+   "sha": "fd3636078494baa1"
   },
   "planPtoAccrualRun_": {
    "file": "20_timeclock.js",
@@ -14741,6 +15123,11 @@
    "kind": "function",
    "sha": "f54af7218152d716"
   },
+  "punchActFlags_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "aee0f4af55e30adc"
+  },
   "punchAdjustDecideAll_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -14755,6 +15142,26 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "767e78c9c1cd9d37"
+  },
+  "punchFlagDayFromPm_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f3cf8c69c6198914"
+  },
+  "punchFlagSkipDates_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "1903ed2fcda2fd5d"
+  },
+  "punchFlagsForDays_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "45cc6a151de973a7"
+  },
+  "punchFlags_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "fb089ed17fb177e9"
   },
   "punctDayState_": {
    "file": "20_timeclock.js",
@@ -14804,7 +15211,7 @@
   "purgeOldDiagnostics": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "87b77465d2f65f30"
+   "sha": "ab304be07e416258"
   },
   "purgeOldQaReviews": {
    "file": "90_qa.js",
@@ -15866,6 +16273,11 @@
    "kind": "function",
    "sha": "b424779f640ee367"
   },
+  "schedLunchBreak_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "1da4cde3dbcc8d56"
+  },
   "schedReadMine_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -15929,7 +16341,7 @@
   "searchInsurancePayors": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "6462a9e0c3ca7ee0"
+   "sha": "5171e18436c05450"
   },
   "searchMyCallNotes": {
    "file": "30_callnotes.js",
@@ -16419,7 +16831,7 @@
   "spanishResolveReplyNote_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "ade329b8faa0c62b"
+   "sha": "93337224b448ad99"
   },
   "spanishResolveReplyParts_": {
    "file": "51_spanish.js",
@@ -16469,7 +16881,7 @@
   "spanishSendResolveReply_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "0b431256b811c39d"
+   "sha": "9a46dde04a46c7a8"
   },
   "spanishSenderDeptIndexFrom_": {
    "file": "51_spanish.js",
@@ -16690,6 +17102,11 @@
    "file": "40_metrics.js",
    "kind": "function",
    "sha": "61bcc11232a3eeae"
+  },
+  "teamTrainingQuestionOpen_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "6a901445f97a7849"
   },
   "teammateActiveNotIn_": {
    "file": "20_timeclock.js",
@@ -17044,7 +17461,7 @@
   "workedHoursByEmpForRange_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "5cb8acfda7b3d443"
+   "sha": "bea2b5b5f3c26145"
   },
   "workedHoursForEmpMonth_": {
    "file": "20_timeclock.js",

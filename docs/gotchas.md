@@ -1882,6 +1882,14 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   otherwise. Three frames, as the family heading says — the fix was to name
   which one each number is in.
 
+  **AMENDED (26post R11, operator 2026-12-08): a time written into an EMAIL is
+  read by a person too.** The Dept Request and Spanish resolved replies said
+  "marked resolved … on Dec 8, 2026 1:02 AM IST" — `CONFIG.TIMEZONE`, the
+  storage frame, with its zone label — to a team that had resolved it at
+  1:32 PM Central. Both stamp through `mailStampNow_` now, in
+  `CONFIG.MANAGER_TIMEZONE`, and a pin bans any zone-labelled `formatDate` in
+  the storage frame alone. Verify: the 26post R11 pin (INV-481).
+
 <a id="g52-the-test-roster-rows-keep-their-fixture"></a>
 
 - **The TEST roster rows keep their FIXTURE timezones, and setup restores them
@@ -2466,6 +2474,14 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   accent itself in dark — declared on both `html` and `body` (a `var()` resolves
   where it is declared). The vocabulary is still the accent; the ink is its
   readable shade.
+
+**AMENDED (FO-26-99, 26post, 2026-12-08): app-wide.** The rule had been kept
+in the handbook (HB2.4) and a few Team Tools rules; the rest of Team Tools
+still drew text and white-on-green buttons in `--accent` — 949 low elements on
+the light-mode screens. Every text colour and every fill under text is
+`--accent-ink` now (the success green `--good-ink`); a hover takes
+`--accent-ink-hover`, because `--accent-2` IS the ink in light mode and a
+hover to it no longer moved. Verify: INV-495's derived pin.
 
 <a id="g62-a-state-that-can-be-zero-must"></a>
 
@@ -4777,6 +4793,22 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **AMENDED (26post QA-R1, 2026-11-30) — a twenty-eighth direction: the pure harness does not await.** `test(name, fn)` in `test/client/run.js` calls `fn()` and counts a pass if it does not throw. An `async` function never throws to its caller: it returns a promise at its first `await`, and whatever it asserts after that is an unhandled rejection nobody reads. One new pin was written `async` (it drove the browser's `DecompressionStream`), and it was green. Two bite-checks named it — the wrong decompressor format, and base64 slices one byte short — and neither bit. The NO BITE was true and the pin was worthless. Three things changed: the runner refuses a test whose function returns a promise, by name ("this test is asynchronous, and the pure harness does not wait for one"); the synchronous half of the pin stayed in the pure harness; and the asynchronous half is a DOM-harness test, which awaits, driven through the real drop path with Node's `DecompressionStream` standing in for the browser's. Its settle helper waits on the OUTCOME with a time bound, not on a count of ticks — the decompressor answers from the thread pool. Pins: "QA-R1 (tooling): this harness REFUSES an asynchronous test" + "QA-R1 DOM: a COMPRESSED ZIP entry…".
 
+**AMENDED (26post R12, 2026-12-08) — a twenty-ninth: the sweep and axe judged one pair differently.** `test/visual/contrast.cjs` rounds the ratio to two decimals before it compares (`Math.round(got * 100) / 100 < want`), under a comment that says "4.496 is under 4.5" — which the rounding makes false: 4.496 rounds to 4.50 and passes. axe-core compares the exact ratio (`contrast > expected`) and only TRUNCATES it for display, so it reports "4.49". The handbook chapter banner's kicker in dark mode (`--muted-2` `#7b8496` on the tint `#171d27`) is 4.497:1: the sweep passed it on every run, and axe failed it on main's visual-layout run at d279c5b (and at ea36394) while the branch runs, where axe left the pair "incomplete", passed. So the twenty-fifth's claim — that the sweep lists every pair axe would — held only above the second decimal. The kicker takes `--muted` (7.51:1, R12); the sweep's comparison is FO-26-56. Pin: "26post R5: the handbook's chapter banner draws its meta line and index heading in --muted" (now asserting the kicker).
+
+**AMENDED (FO-26-56, 26post, 2026-12-08): the twenty-ninth is fixed.** The
+sweep compares the exact ratio and shows it rounded DOWN, so a failing pair
+never reads as its threshold; the known-pairs check carries a 4.497:1 pair
+(`#71787a` on white) that the old rounding passed. The CI gate is unchanged —
+it gates contrast on the handbook scenarios only, and none newly failed.
+
+**AMENDED (FO-26-98, 26post, 2026-12-09): the fourteenth again — a fixture
+with nothing for the guard to leave out.** The unused-image removal takes only
+the keys the report listed; the pin asked for one unused key and two used ones,
+and the only unused image in the fixture WAS the listed one. Mutating the
+"only the listed keys" check removed nothing more, so it reported NO BITE. The
+fixture now holds a second unused image the press does not list, and the pin
+asserts it stays; the mutation bites.
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data
@@ -5580,6 +5612,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   to ten minutes old, so the chip says "about" and says why.
 
 **AMENDED (26post QA-R2, 2026-12-01): "not found" in the WRONG place is not "gone".** The nightly audio clean-up removes a recording's mailbox messages and treats a message that answers "not found" as already removed — correct for a message a person deleted by hand. But the job runs as the account that installed the triggers, and the messages are in the mailbox of the account the web app runs as. Where those differ, EVERY message is "not found", and the first draft would have stamped every expired recording as having lost its audio and deleted its piece rows, while the audio stayed in the other mailbox with nothing left pointing at it. Each piece row now records its mailbox, and `qaMailboxMismatch_` refuses a recording whose pieces are not all in the running account's (a legacy piece: only when this mailbox has the QA label). Found by reading the job against how triggers run — no test could have shown it, because the harness has one mailbox.
+
+**AMENDED (FO-26-98, 26post, 2026-12-09): an unread reference is not a missing one.** Removing the article images nothing names rests on a search of the KB and HR spreadsheets for their keys. A spreadsheet that could not be searched would make every image it cites look unused — and the removal cannot be undone. `kbImageReferences_` returns an ERROR for an unsearchable spreadsheet (an HR store that is simply not set up is the only "nothing to name"), and both the report and the removal stop on it. Pin: "FO-26-98", which throws from the HR read and asserts nothing is removed.
 
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
@@ -7707,9 +7741,21 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   the scheduled-call reminder, the search-synonyms editor and a new QA log
   entry. Each opens with `unsaved` now; the reminder dialog is clean again
   once a reminder is saved, and the QA entry's Continue closes as `saved`.
-  The day popover stays unguarded on purpose for now: its close also runs on
-  mouse-leave, so a guard needs the hover path told apart first (FO-26-55).
-  Verify: the INV-476 pin.
+  The day popover was left unguarded at first: its close also runs on
+  mouse-leave, so a guard there would have asked on every hover-out
+  (FO-26-55). **AMENDED (26post R11, 2026-12-08):** the first focus inside a
+  hover popover now pins it, as a click on its day does, and only a popover
+  still in hover mode closes by hover — so the guard asks about a typed
+  request on Escape, Cancel or the backdrop, and a submit closes as `saved`.
+  Verify: the INV-476 pin + the FO-26-55 DOM drive.
+
+  **AMENDED (26post FO-26-58, 2026-12-08): a PAGE is the same case.** Admin →
+  Config's cards are typed into in the page, not a dialog, and every way off
+  the page — the sidebar, a tab, re-entering Admin, whose enter rebuilds it —
+  dropped an Unsaved card's edits without a word. The shell has a leave guard
+  now: a view registers what it would lose (`registerLeaveGuard_`), and
+  `enterTool` / `showView` ask before anything moves; closing the tab gets the
+  browser's prompt. Verify: INV-491's pin + DOM drive.
 
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 

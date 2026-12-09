@@ -88,6 +88,8 @@ const KBL_ELIG_CARDS = KBL_SEARCH +
 const DAYEDIT_ACTIVITY = "openDayEditModal('E-1077', 'Nina Patel', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));" +
   " setTimeout(function(){ ['de-clockin','de-clockout'].forEach(function(id){ var e=document.getElementById(id); e.value=''; e.dispatchEvent(new Event('input')); });" +
   " deApplySuggestion_('ClockIn'); }, 500)";
+// FO-26-61 (26post): Day Edit on a Philippines rep's past day (the ?ph=1 fixture), opened as the close card opens it.
+const DAYEDIT_PH = "openDayEditModal('E-1088', 'Sam Ortiz', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10))";
 const KBL_IMG_STATES = "var m=document.getElementById('kb-main'); if(m){ m.innerHTML='<div class=\"kb-article\"><h2>Image states</h2>' +" +
   " kbMd_('![The Log screen](manimg:fig-d4-load)\\n\\n![The New Order button](manimg:fig-d4-gone)\\n\\n![The Patient tab](manimg:fig-d4-fail)\\n\\nRow icon ![Hold icon](manimg:icon-d4-gone) beside its name.\\n\\n![Old screenshot](kbimg:kbimg-000000000000000000000000)') + '</div>';" +
   " setTimeout(function(){ var c=m.querySelectorAll('.kb-manimg'); if(c[0]) kbImgChipState_(c[0],'data-mi','loading'); if(c[2]) kbImgChipState_(c[2],'data-mi','failed'); }, 600); }";
@@ -755,6 +757,10 @@ const SCENARIOS = [
     "openDayEditModal('E-1077', 'Nina Patel')"],
   ['dayedit-confirm-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '?inferred=1',
     "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function(){ var b=document.getElementById('de-clockin-inf-confirm'); if (b) b.click(); }, 900)"],
+  // FO-26-61 (26post): a Philippines rep's day with no lunch punched — the flag
+  // line (as saved) above the activity panel and R18's lunch suggestion under the breaks.
+  ['dayedit-flags-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '?ph=1', DAYEDIT_PH],
+  ['dayedit-flags-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '?ph=1', DAYEDIT_PH],
   // AC1 (operator 2026-11-11): the same day's clicks and keystrokes per HOUR.
   ['dayedit-activity-hourly-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '',
     DAYEDIT_ACTIVITY + "; setTimeout(function(){ var b=document.querySelector('#de-act [data-de-act-scale=\"hour\"]'); if (b) b.click(); }, 900)"],
@@ -784,22 +790,22 @@ const SCENARIOS = [
   // ?fixture=empty, and the X7 error state via a forced health-RPC failure.
   ['admin-system-light-mobile',      { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '', "cnAdminTab_('system')"],
   ['admin-system-light-wide',        { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('system')"],
-  ['admin-system-dark-wide',         { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark', '', "cnAdminTab_('system')"],
+  ['admin-system-dark-wide',         { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark', '', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   // Cycle 25 E4 (ST1): the reply check's review report, scrolled into view (an over-fired rule in amber).
   ['admin-system-replycheck-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '',
-    "cnAdminTab_('system'); setTimeout(function(){ var p=document.getElementById('cn-sys-sec-replyreviews'); if(p) p.scrollIntoView(); }, 700)"],
+    "cnAdminTab_('system'); setTimeout(function(){ cnAdminTab_('system', 'cn-sys-sec-replyreviews'); }, 700)"],   // 26post R15: the anchor opens its fold
   ['admin-system-replycheck-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '',
-    "cnAdminTab_('system'); setTimeout(function(){ var p=document.getElementById('cn-sys-sec-replyreviews'); if(p) p.scrollIntoView(); }, 700)"],
+    "cnAdminTab_('system'); setTimeout(function(){ cnAdminTab_('system', 'cn-sys-sec-replyreviews'); }, 700)"],   // 26post R15: the anchor opens its fold
   ['admin-system-allclear-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?fixture=empty', "cnAdminTab_('system')"],
-  ['admin-system-error-light-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getAutomationHealth', "cnAdminTab_('system')"],
+  ['admin-system-error-light-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getAutomationHealth', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   // The Drive grant the operator was actually missing (2026-09-09) — the
   // failing state of the new capability line, at both widths.
-  ['admin-system-nodrive-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?drive=denied', "cnAdminTab_('system')"],
-  ['admin-system-nodrive-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '?drive=denied', "cnAdminTab_('system')"],
+  ['admin-system-nodrive-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?drive=denied', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
+  ['admin-system-nodrive-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '?drive=denied', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   // DRV-1 (cycle 23): granted scope, DISABLED service — the domain's real
   // state, which the line read as green. The longest message it carries.
-  ['admin-system-drivedisabled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?drive=disabled', "cnAdminTab_('system')"],
-  ['admin-system-drivedisabled-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '?drive=disabled', "cnAdminTab_('system')"],
+  ['admin-system-drivedisabled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?drive=disabled', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
+  ['admin-system-drivedisabled-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '?drive=disabled', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
 
   // Follow-on (2026-09-01): Manage Time was covered only at WIDE, so an inline
   // `grid-template-columns:1fr 1fr` on the analytics pair — which beats every
@@ -844,7 +850,7 @@ const SCENARIOS = [
   ['training-light-tablet', { tool: 'develop', tab: null }, TABLET, 'light', ''],
   ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', ''],
   ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', ''],
-  ['admin-system-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('system')"],
+  ['admin-system-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   ['admin-config-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('config')"],
   ['manage-light-half', { tool: 'manage', tab: 'manage' }, HALF, 'light', ''],
   ['metrics-team-light-half', { tool: 'timeClock', tab: 'metricsTeam' }, HALF, 'light', '?teamrange=7d'],

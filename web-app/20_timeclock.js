@@ -330,7 +330,8 @@ function workedHoursByEmpForRange_(startIso, endIso) {
   // so a multi-month catch-up can slice one month out WITHOUT a second
   // Timesheet read — see workedHoursForEmpMonth_.
   return { byEmp: byEmp, perDayByEmp: perDayByEmp, archivedRows: archivedRows,
-    inferredByEmp: timesheetInferredByEmp_(infLast) };   // FR1
+    inferredByEmp: timesheetInferredByEmp_(infLast),   // FR1
+    punchDaysByEmp: perDay };   // FO-26-61: each day's punch map ({ClockIn, ClockOut, LunchOut, LunchIn}), for the flags
 }
 /** PURE (Node-pinned) — FR1: the clock times still marked Inferred, out of the
  *  last-row marks ({empId: {dateIso: {type: 'HH:mm' | ''}}}): {empId: [{date,
@@ -2789,6 +2790,11 @@ function getTeamCalendar(monthIso) {
       const tz = safeTimezone_(String(rosterRows[i][EMP.TIMEZONE] || '').trim());
       if (todayByTz[tz] === undefined) todayByTz[tz] = fmtDateTz_(new Date(), tz);
       reps[id] = { name: String(rosterRows[i][EMP.NAME] || '').trim(), todayStr: todayByTz[tz] };
+      // 26post R17: the Philippines team's app punches carry flags, read
+      // against the rep's own schedule (the ONE resolver — g59).
+      if (empIsPhTeam_(rosterRows[i])) {
+        reps[id].sched = empShiftSchedule_({ id: id, scheduleRaw: String(rosterRows[i][EMP.SCHEDULE] || '').trim() }, tz);
+      }
     }
 
     // ONE Timesheet read; rows are APPEND order, so per-(rep,date) the last
@@ -2809,7 +2815,8 @@ function getTeamCalendar(monthIso) {
       if (!byDay[dateIso]) byDay[dateIso] = {};
       if (!byDay[dateIso][id]) byDay[dateIso][id] = [];
       byDay[dateIso][id].push({ time: normalizeTime_(r[ADP.TIME]), type,
-        isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r) });
+        isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r),
+        sugLunch: String(r[ADP.INFERRED] || '').trim() === ADP_SUGGESTED_LUNCH_MARK });   // 26post R18
     });
 
     const days = {};                    // dateIso -> { reps: [...], off: [...] }
@@ -2841,6 +2848,7 @@ function getTeamCalendar(monthIso) {
           clockOut: pm.ClockOut || null,  adjClockOut: !!adjMap.ClockOut,
           infClockOut: !!(pm.ClockOut && infMap.ClockOut),  // E2
           hours, incomplete, inProgress,
+          sugLunch: punches.some((p) => p.sugLunch),   // 26post R18: a lunch a manager added from the suggestion
           punchCount: punches.length,     // > filled slots ⇒ collapsed extras (multi-lunch / pre-guard duplicates)
         });
       });
@@ -2881,8 +2889,29 @@ function getTeamCalendar(monthIso) {
       if (h.date.substring(0, 7) === monthIso) holidays[h.date] = h.name;
     });
 
+    // 26post R17: flags, once the time off and the holidays are known — a day
+    // with time off (a half day has no fixed start — g154), a weekend or a
+    // company holiday has no schedule to read a punch against.
+    Object.keys(days).forEach((dateIso) => {
+      const dow = new Date(dateIso + 'T12:00:00Z').getUTCDay();
+      if (dow === 0 || dow === 6 || holidays[dateIso]) return;
+      const offIds = {};
+      days[dateIso].off.forEach((o) => { if (o.status === 'approved') offIds[o.empId] = true; });
+      days[dateIso].reps.forEach((r) => {
+        const rep = reps[r.id];
+        if (!rep || !rep.sched) return;
+        r.ph = true;
+        const sl = schedLunchBreak_(rep.sched);   // 26post R18: where Day Edit places a suggested lunch
+        if (sl) r.schedLunchMin = Number(sl.startMin);
+        if (offIds[r.id]) return;
+        const flags = punchFlags_(r, rep.sched, PUNCH_FLAG_RULES);   // FO-26-61: punchFlagsForDays_ skips the same days for the close card and Day Edit
+        if (flags.length) r.flags = flags;
+      });
+    });
+
     return {
       month: monthIso, days, holidays,
+      flagRules: PUNCH_FLAG_RULES,   // 26post R17: the thresholds the flags were read against
       rosterCount: Object.keys(reps).length,
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS,
       // TC2-9: the archive is read now — the note means it was needed and
@@ -5187,7 +5216,23 @@ function getEmployeeTimesheetForManager(targetEmpId, startDate, endDate) {
     if (!callerEmp || !callerEmp.isManager) return { error: 'Manager access required.' };
     const target = lookupEmployeeById_(targetEmpId);
     if (!target) return { error: 'Employee not found.' };
-    return buildTimesheetForEmployee_(target, startDate, endDate);
+    const ts = buildTimesheetForEmployee_(target, startDate, endDate);
+    // FO-26-61 (26post): Day Edit's flag line and R18's lunch suggestion read
+    // these, wherever the day was opened from (Team Punches, the close card,
+    // Live Status) — the flags by R17's one rule. Best-effort and SAID.
+    if (!ts.error && target.payCycle === 'Biweekly') {
+      try {
+        const sched = empShiftSchedule_({ id: target.id, scheduleRaw: target.scheduleRaw || '' }, empTz_(target));
+        const sl = schedLunchBreak_(sched);
+        const days = ts.days.map((d) => ({ date: d.date, clockIn: d.clockIn, clockOut: d.clockOut, breaks: d.breaks, hours: d.hoursWorked, inProgress: d.inProgress }));
+        const toRows = getOrCreateTimeOffSheet_().getDataRange().getValues();
+        const skip = punchFlagSkipDates_(target.id, toRows, ts.startDate, ts.endDate);
+        ts.punchFlags = { ph: true, flagRules: PUNCH_FLAG_RULES, schedLunchMin: sl ? Number(sl.startMin) : null,
+          byDate: punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, skip),
+          skip: skip };   // FO-26-62: why a day is skipped — Day Edit reads the activity flags from its own activity read
+      } catch (e) { ts.punchFlags = { ph: true, error: e.message }; }
+    }
+    return ts;
   } catch (err) { return { error: err.message }; }
 }
 /** Parse and validate the Day Edit break list (A4, operator 2026-09-01).
@@ -5408,6 +5453,27 @@ function managerClockOrderError_(cleanSlots) {
   if (a === b) return 'Clock Out must differ from Clock In (' + ci + ') — an equal pair is not a shift.';
   return null;
 }
+/** 26post R18 — PURE (Node-pinned). The suggested lunch a Day Edit save
+ *  carries, when the day still qualifies: `{out, in}` ('HH:mm'), or null.
+ *  `rowsByType` is the day BEFORE the save; `cleanSlots`/`cleanBreaks` what
+ *  the save writes. */
+function managerSuggestedLunchOk_(sug, rowsByType, cleanSlots, cleanBreaks, rules) {
+  if (!sug || typeof sug !== 'object') return null;
+  const hm = (t) => /^\d{2}:\d{2}$/.test(String(t || '')) ? String(t) : '';
+  const out = hm(sug.out), back = hm(sug.in);
+  if (!out || !back) return null;
+  const had = ((rowsByType && rowsByType.LunchOut) || []).length + ((rowsByType && rowsByType.LunchIn) || []).length;
+  if (had) return null;
+  const inM = timeToMins_(cleanSlots && cleanSlots.ClockIn), outM = timeToMins_(cleanSlots && cleanSlots.ClockOut);
+  if (inM == null || outM == null || outM <= inM) return null;
+  if (outM - inM < Math.round(Number(rules && rules.noLunchHours) * 60)) return null;
+  const len = timeToMins_(back) - timeToMins_(out);
+  if (len !== Number(rules && rules.suggestLunchMin)) return null;
+  if (timeToMins_(out) <= inM || timeToMins_(back) >= outM) return null;
+  const kept = (cleanBreaks || []).some((b) => b && b.out === out && b.in === back);
+  return kept ? { out: out, in: back } : null;
+}
+
 function managerSaveDay(targetEmpId, date, slots, reason) {
   const callerEmp = getEmployeeInfo_();
   if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
@@ -5515,6 +5581,12 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       });
     }
     const changes = [];
+    // 26post R18: the "no lunch punched" suggestion a manager confirmed. Its two
+    // rows are marked only while the day still is what it was offered for — no
+    // break rows before this save, a clock-in and clock-out at least
+    // noLunchHours apart, and exactly that pair, suggestLunchMin long, among the
+    // breaks saved. Anything else saves as the manager's own entry, unmarked.
+    const sugLunch = managerSuggestedLunchOk_(slots && slots.suggestedLunch, rowsByType, cleanSlots, cleanBreaks, PUNCH_FLAG_RULES);
 
     // A4: PLAN first, then apply UPDATES (by row index) → DELETES (descending)
     // → ADDS. The old order deleted first and re-located each update through
@@ -5566,11 +5638,13 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       const dir = ['ClockIn', 'LunchIn'].indexOf(a.type) >= 0 ? 'IN' : 'OUT';
       appendToAdpSheet_(targetEmp, date, timeFull, dir, `ADJ-${a.type}`);
       if (inferredIn[a.type]) adpSetInferred_(sheet, sheet.getLastRow(), true);   // E2 — inside the lock, so the last row is this one
+      const sugRow = sugLunch && ((a.type === 'LunchOut' && a.time === sugLunch.out) || (a.type === 'LunchIn' && a.time === sugLunch.in));
+      if (sugRow) adpSetSource_(sheet, sheet.getLastRow(), ADP_SUGGESTED_LUNCH_MARK);   // 26post R18
       if (targetEmp.sheetId) {
         try { writeToEmployeeSheet_(targetEmp, date, timeFull, dir, a.type); } catch (e) {}
       }
       writeAuditLog_(targetEmp, 'PunchAdd', date, timeFull, true, daysBack,
-        `${a.type} at ${timeFull} (manager add)${infNote(a.type)}${noteSuffix}`, callerEmp.email);
+        `${a.type} at ${timeFull} (manager add)${infNote(a.type)}${sugRow ? ' (suggested lunch — none punched; confirmed by manager)' : ''}${noteSuffix}`, callerEmp.email);
       changes.push({ type: a.type, action: 'add' });
     });
 
@@ -6676,7 +6750,7 @@ function payWeekEmail_(email, name, pw) {
  *  (older days are hand-edit only). A pending request for an id no roster row
  *  carries goes to `orphans` — its pay cycle is unknown, so it cannot be put in
  *  a period, and dropping it would read as one less thing to close. */
-function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, adjustWindowDays, graceDays, inferredByEmp) {
+function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, adjustWindowDays, graceDays, inferredByEmp, flagsByEmp) {
   const byId = {};
   (roster || []).forEach((r) => { byId[r.id] = r; });
   const checkedThroughMax = addDaysIso_(todayIso, -graceDays);
@@ -6742,6 +6816,25 @@ function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, toda
       });
     });
     inferred.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+    // FO-26-61 (26post): the days R17's rule flags (the Philippines team,
+    // against the schedule), the whole period, like FR1's times — a list to
+    // look at, NOT part of `ready`. `noLunch` is a day still without a lunch: a
+    // lunch added from R18's suggestion makes it a day with one, and it leaves
+    // the count. `flagsByEmp` null = not read (said on the card, never 0).
+    const flagged = [];
+    if (flagsByEmp) {
+      (roster || []).forEach((emp) => {
+        if (emp.payCycle !== per.cycle) return;
+        const f = flagsByEmp[emp.id] || {};
+        Object.keys(f).forEach((d) => {
+          if (d < per.start || d > per.end) return;
+          flagged.push({ id: emp.id, name: emp.name, timezone: emp.timezone || '', date: d,
+            texts: f[d].map((x) => x.text), noLunch: f[d].some((x) => x.kind === 'noLunch'),
+            editable: d >= (emp.todayIso ? addDaysIso_(emp.todayIso, -adjustWindowDays) : editableFrom) });
+        });
+      });
+      flagged.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
+    }
     const list = Object.keys(reps).map((k) => reps[k]);
     list.forEach((r) => {
       r.pendingTimeOff.sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -6751,12 +6844,27 @@ function planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, toda
       (a.openDays.length + a.pendingTimeOff.length + a.pendingAdjust.length) || (a.name < b.name ? -1 : 1));
     const sum = (k) => list.reduce((n, r) => n + r[k].length, 0);
     const counts = { openDays: sum('openDays'), pendingTimeOff: sum('pendingTimeOff'), pendingAdjust: sum('pendingAdjust'),
-      inferred: inferred.length, inferredRequested: inferred.filter((x) => x.requested).length };
+      inferred: inferred.length, inferredRequested: inferred.filter((x) => x.requested).length,
+      flagged: flagsByEmp ? flagged.length : null, noLunch: flagsByEmp ? flagged.filter((x) => x.noLunch).length : null };   // FO-26-61
     return { cycle: per.cycle, which: per.which, start: per.start, end: per.end, checkedThrough: through,
       reps: list, counts: counts, ready: !counts.openDays && !counts.pendingTimeOff && !counts.pendingAdjust,
-      inferred: inferred.slice(0, PAY_CLOSE_INFERRED_LIST_MAX) };
+      inferred: inferred.slice(0, PAY_CLOSE_INFERRED_LIST_MAX),
+      flagged: flagsByEmp ? flagged.slice(0, PAY_CLOSE_FLAGGED_LIST_MAX) : [] };
   });
   return { periods: out, orphans: orphans.map((p) => ({ id: p.id, name: p.name, date: p.date, kind: p.kind, label: p.label })) };
+}
+/** PURE (Node-pinned) — FO-26-62: the past weekdays inside the dated periods
+ *  (before `todayIso`) whose activity is not condensed — the days the close
+ *  card's activity flags could not read. */
+function payCloseUncondensed_(periods, condensed, todayIso) {
+  const seen = {};
+  (periods || []).forEach((p) => {
+    for (let d = p.start; d <= p.end && d < todayIso; d = addDaysIso_(d, 1)) {
+      const dow = new Date(d + 'T12:00:00Z').getUTCDay();
+      if (dow !== 0 && dow !== 6 && !(condensed && condensed[d])) seen[d] = true;
+    }
+  });
+  return Object.keys(seen).length;
 }
 /** PURE (FS1) — the key a pending confirm request and an inferred time meet on. */
 function payCloseAskKey_(id, date, type) {
@@ -6796,22 +6904,57 @@ function getPayPeriodClose() {
     const todayIso = fmtDateTz_(now, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);
     const periods = payPeriodsForClose_(todayIso, cycles, anchor);
     const dated = periods.filter((p) => !p.error);
-    let perDayByEmp = {}, inferredByEmp = {};
+    let perDayByEmp = {}, inferredByEmp = {}, punchDaysByEmp = {}, from = '', to = '';
     if (dated.length) {
-      const from = dated.reduce((m, p) => (p.start < m ? p.start : m), dated[0].start);
-      const to = dated.reduce((m, p) => (p.end > m ? p.end : m), dated[0].end);
+      from = dated.reduce((m, p) => (p.start < m ? p.start : m), dated[0].start);
+      to = dated.reduce((m, p) => (p.end > m ? p.end : m), dated[0].end);
       const idx = workedHoursByEmpForRange_(from, to);
       perDayByEmp = idx.perDayByEmp;
       inferredByEmp = idx.inferredByEmp || {};   // FR1 — the same one read
+      punchDaysByEmp = idx.punchDaysByEmp || {};  // FO-26-61 — and again
     }
     const toRows = getOrCreateTimeOffSheet_().getDataRange().getValues();
     const parRows = getOrCreatePunchAdjustSheet_().getDataRange().getValues();
-    const plan = planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, CONFIG.ADJUST_WINDOW_DAYS, OPEN_PUNCH_GRACE_DAYS, inferredByEmp);
+    // FO-26-61 (26post): the Philippines team's unusual punches (R17's rule,
+    // against each rep's schedule), over the read above. Best-effort and SAID:
+    // a failure is `flagsError` and the card says it could not check — never
+    // "no flags" (INV-187). They do not hold up the export, like FR1's times.
+    let flagsByEmp = null, flagsError = '', actRange = null, actError = '', phChecked = 0;
+    if (dated.length) {
+      // FO-26-62: the condensed app activity over the same span, ONE read of
+      // ActivitySummary. A failed read leaves the schedule flags standing and
+      // is said (`actError`) — never read as "no activity".
+      try {
+        const sumSheet = getAdpSS_().getSheetByName(ACTIVITY_SUMMARY_TAB);
+        const sl = sumSheet ? sumSheet.getLastRow() : 0;
+        actRange = activitySummaryRange_(sl >= 2 ? sumSheet.getRange(2, 1, sl - 1, 6).getValues() : [], from, to);
+      } catch (e) { actRange = null; actError = e.message; }
+      try {
+        flagsByEmp = {};
+        for (let i = 1; i < rows.length; i++) {
+          if (!empIsPhTeam_(rows[i])) continue;
+          const id = payrollSubjectId_(rows[i]);
+          if (!id || !punchDaysByEmp[id]) continue;
+          phChecked++;
+          const tz = safeTimezone_(String(rows[i][EMP.TIMEZONE] || '').trim());
+          const sched = empShiftSchedule_({ id: id, scheduleRaw: String(rows[i][EMP.SCHEDULE] || '').trim() }, tz);
+          const repToday = fmtDateTz_(now, tz);
+          const days = Object.keys(punchDaysByEmp[id]).sort().map((d) => punchFlagDayFromPm_(d, punchDaysByEmp[id][d], repToday)).filter(Boolean);
+          const f = punchFlagsForDays_(days, sched, PUNCH_FLAG_RULES, punchFlagSkipDates_(id, toRows, from, to), actRange ? activityActByDate_(actRange, id) : null);
+          if (Object.keys(f).length) flagsByEmp[id] = f;
+        }
+      } catch (e) { flagsByEmp = null; flagsError = e.message; }
+    }
+    const plan = planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, CONFIG.ADJUST_WINDOW_DAYS, OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp);
     // The dates listed are Timesheet dates — each in that rep's ROSTER timezone,
     // never CONFIG.TIMEZONE (the card said "Dates in IST" over Chicago dates).
     // One zone on the roster is named; more than one is said, not guessed.
     const zoneList = Object.keys(zones);
     return { periods: plan.periods, orphans: plan.orphans, todayIso: todayIso,
+      flagsError: flagsError,   // FO-26-61 — '' when the flags were read
+      // FO-26-62: the activity half — '' when ActivitySummary was read; and the
+      // span's days that have no condensed activity yet (their activity is not read).
+      actError: phChecked ? actError : '', actUncondensed: (phChecked && actRange) ? payCloseUncondensed_(dated, actRange.condensed, todayIso) : 0,
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS, graceDays: OPEN_PUNCH_GRACE_DAYS,
       tzAbbr: zoneList.length === 1 ? tzAbbr_(zoneList[0]) : '', tzMixed: zoneList.length > 1 };
   } catch (err) {
@@ -10025,6 +10168,155 @@ function breakStrays_(lunchOut, lunchIn, clockInMins) {
   if (open !== null) take(outs, open);
   return { outs: outs.map((x) => x.raw), ins: ins.map((x) => x.raw) };
 }
+/** 26post R17 (operator 2026-12-08) — PURE (Node-pinned). The unusual-punch
+ *  flags for one rep-day against the rep's schedule (`empShiftSchedule_`:
+ *  startMin, lengthMin, breaks [{startMin, lenMin, label}]) and the rules
+ *  (`PUNCH_FLAG_RULES`). `day` is a Team Punches row: clockIn, clockOut,
+ *  breaks [{out, in}], hours, inProgress. [{kind, text}], in the order a
+ *  manager reads a day. An in-progress day has only its clock-in read; a
+ *  clock-out before the clock-in (overnight) is not read against the end. */
+/** 26post R17/R18 — PURE. A schedule's lunch: the break named Lunch, else the longest; null with none. */
+function schedLunchBreak_(sched) {
+  let lunch = null;
+  ((sched && sched.breaks) || []).forEach((b) => { if (!lunch && /lunch/i.test(String(b && b.label))) lunch = b; });
+  if (!lunch) ((sched && sched.breaks) || []).forEach((b) => { if (b && (!lunch || Number(b.lenMin) > Number(lunch.lenMin))) lunch = b; });
+  return lunch;
+}
+function punchFlags_(day, sched, rules) {
+  const out = [];
+  if (!day || !sched) return out;
+  const R = rules || {};
+  const m = (t) => timeToMins_(t);
+  const fmt = (mins) => { const h = Math.floor(mins / 60), mm = mins % 60; return (h % 12 || 12) + ':' + (mm < 10 ? '0' : '') + mm + (h < 12 ? ' AM' : ' PM'); };
+  const start = Number(sched.startMin), end = start + Number(sched.lengthMin || 0);
+  const inM = m(day.clockIn), outM = day.clockOut ? m(day.clockOut) : null;
+  const gap = Number(R.earlyLateMin) || 0;
+  if (inM != null && isFinite(start)) {
+    const d = inM - start;
+    if (d > gap) out.push({ kind: 'lateIn', text: 'In ' + d + ' min late (scheduled ' + fmt(start) + ')' });
+    else if (-d > gap) out.push({ kind: 'earlyIn', text: 'In ' + (-d) + ' min early (scheduled ' + fmt(start) + ')' });
+  }
+  if (outM != null && inM != null && outM > inM && isFinite(end)) {
+    const d = outM - end;
+    if (d > gap) out.push({ kind: 'lateOut', text: 'Out ' + d + ' min late (scheduled ' + fmt(end % 1440) + ')' });
+    else if (-d > gap) out.push({ kind: 'earlyOut', text: 'Out ' + (-d) + ' min early (scheduled ' + fmt(end % 1440) + ')' });
+  }
+  const lunch = schedLunchBreak_(sched);   // the break named Lunch, else the longest (the Punctuality rule)
+  const pairs = (day.breaks || []).map((b) => { const o = m(b && b.out), i = m(b && b.in); return o != null && i != null && i > o ? i - o : null; })
+    .filter((x) => x != null);
+  const longest = pairs.length ? Math.max.apply(null, pairs) : null;
+  if (lunch && longest != null && longest > Number(lunch.lenMin) + (Number(R.longLunchGraceMin) || 0)) {
+    out.push({ kind: 'longLunch', text: 'Lunch ' + longest + ' min (scheduled ' + Number(lunch.lenMin) + ')' });
+  }
+  if (!day.inProgress && day.hours != null) {
+    if (!pairs.length && Number(day.hours) >= Number(R.noLunchHours)) {
+      out.push({ kind: 'noLunch', text: 'No lunch punched — ' + Number(day.hours).toFixed(1) + ' h' });
+    }
+    // Expected: the shift less its LUNCH — the short breaks are paid time (a rep who
+    // punches one out and back is deducted for it, which the day's line then shows).
+    const expected = Number(sched.lengthMin || 0) - (lunch ? Number(lunch.lenMin) || 0 : 0);
+    const worked = Math.round(Number(day.hours) * 60);
+    const diff = worked - expected, lim = Number(R.dayDiffMin) || 0;
+    if (expected > 0 && diff > lim) out.push({ kind: 'longDay', text: Math.round(diff) + ' min over the scheduled ' + (expected / 60).toFixed(1) + ' h' });
+    else if (expected > 0 && -diff > lim) out.push({ kind: 'shortDay', text: Math.round(-diff) + ' min under the scheduled ' + (expected / 60).toFixed(1) + ' h' });
+  }
+  return out;
+}
+
+/** FO-26-61 (26post) — PURE (Node-pinned): a punch map ({ClockIn, ClockOut,
+ *  LunchOut, LunchIn}, as punchDayAdd_ builds it) as the day punchFlags_ reads —
+ *  the Team Punches row shape, built the way getTeamCalendar builds it, so the
+ *  close card and Team Punches flag the same days: an open day keeps hours null
+ *  (only its clock-in is read); a day with no clock-in is null. */
+function punchFlagDayFromPm_(dateIso, pm, todayIso) {
+  if (!pm || !pm.ClockIn) return null;
+  let hours = null, inProgress = false;
+  if (pm.ClockOut) hours = calcHours_(pm.ClockIn, pm.ClockOut, pm.LunchOut || null, pm.LunchIn || null);   // A3: null stays null
+  else if (dateIso === todayIso) inProgress = true;
+  return { date: dateIso, clockIn: pm.ClockIn, clockOut: pm.ClockOut || null, hours: hours, inProgress: inProgress,
+    breaks: breakPairs_(pm.LunchOut, pm.LunchIn, timeToMins_(pm.ClockIn)).map((b) => ({ out: b.out, in: b.in })) };
+}
+/** FO-26-61 (26post) — PURE (Node-pinned): THE day filter and flag read for a
+ *  rep's days, shared by Team Punches' rule (R17), the pay-period close card and
+ *  Day Edit. `days`: [{date, clockIn, clockOut, breaks, hours, inProgress}].
+ *  A weekend, a company holiday or a day of approved time off (`skip[date]`)
+ *  has no schedule to read a punch against (g154: a half day has no fixed
+ *  start). {dateIso: [{kind, text}]} — only flagged days. */
+function punchFlagsForDays_(days, sched, rules, skip, actByDate) {
+  const out = {};
+  if (!sched) return out;
+  (days || []).forEach((d) => {
+    if (!d || !d.date) return;
+    const dow = new Date(d.date + 'T12:00:00Z').getUTCDay();
+    const why = skip && skip[d.date];
+    if (dow === 0 || dow === 6 || why === 'holiday') return;
+    // FO-26-62: the activity flags, as Team Punches reads them — on a day of
+    // time off too (it shows them there), never on a weekend or a holiday.
+    // `actByDate[date]` undefined = not read (no flag); null = read, nothing.
+    const f = (why ? [] : punchFlags_(d, sched, rules))
+      .concat(actByDate && actByDate[d.date] !== undefined ? punchActFlags_(d, actByDate[d.date], rules) : []);
+    if (f.length) out[d.date] = f;
+  });
+  return out;
+}
+/** FO-26-62 (26post) — PURE (Node-pinned): the activity flags for one rep-day,
+ *  the SERVER twin of Team Punches' `tcalActFlags_` (a behavioural mirror pin
+ *  drives both over one grid). `act` {first, last 'HH:mm'} or null when the
+ *  day's read holds nothing for the rep. A day with no clock-in reads nothing. */
+function punchActFlags_(day, act, rules) {
+  const out = [];
+  if (!day || !day.clockIn) return out;
+  const gap = Number(rules && rules.activityGapMin) || 0;
+  const mins = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null; };
+  const inM = mins(day.clockIn), outM = mins(day.clockOut);
+  const first = act ? mins(act.first) : null, last = act ? mins(act.last) : null;
+  if (first == null) { out.push({ kind: 'noActivity', text: 'No app activity while clocked in' }); return out; }
+  if (inM != null && first - inM > gap) out.push({ kind: 'actLate', text: 'App activity starts ' + (first - inM) + ' min after clock-in' });
+  else if (inM != null && inM - first > gap) out.push({ kind: 'actEarly', text: 'App activity ' + (inM - first) + ' min before clock-in' });
+  if (outM != null && last != null && outM > (inM || 0) && last - outM > gap) out.push({ kind: 'actAfterOut', text: 'App activity ' + (last - outM) + ' min after clock-out' });
+  return out;
+}
+/** FO-26-62 (26post) — PURE (Node-pinned): the condensed activity for a date
+ *  range, out of the ActivitySummary rows ([[date, empId, tz, pings, first,
+ *  last, …]], header row dropped). {byEmp: {empId: {date: {first, last}}},
+ *  condensed: {date: true}}. A date is CONDENSED when any rep has a row for
+ *  it — the nightly job ran for that day, so a rep without one had no
+ *  activity (null); a date no row names is not read (undefined), never "no
+ *  activity" (INV-187). */
+function activitySummaryRange_(rows, fromIso, toIso) {
+  const byEmp = {}, condensed = {};
+  (rows || []).forEach((r) => {
+    const d = String(r[0] || '').trim(), id = String(r[1] || '').trim();
+    if (!d || !id || d < fromIso || d > toIso) return;
+    condensed[d] = true;
+    (byEmp[id] = byEmp[id] || {})[d] = { first: String(r[4] || ''), last: String(r[5] || '') };
+  });
+  return { byEmp: byEmp, condensed: condensed };
+}
+/** FO-26-62 — one rep's activity map for punchFlagsForDays_: {date: act | null}
+ *  for every condensed date; a date not condensed is left out (not read). */
+function activityActByDate_(range, empId) {
+  const out = {}, mine = (range && range.byEmp && range.byEmp[empId]) || {};
+  Object.keys((range && range.condensed) || {}).forEach((d) => { out[d] = mine[d] || null; });
+  return out;
+}
+/** FO-26-61 — the dates a rep's punches are NOT read against the schedule:
+ *  company holidays (the ONE calendar, g123) and the rep's APPROVED time off
+ *  (status normalised at the read — INV-183). `toRows`: the TimeOffRequests tab. */
+function punchFlagSkipDates_(empId, toRows, fromIso, toIso) {
+  const skip = {};
+  const y0 = parseInt(String(fromIso).substring(0, 4), 10), y1 = parseInt(String(toIso).substring(0, 4), 10);
+  for (let y = y0; y <= y1 + 1; y++) {   // +1: a Jan 1 on a Saturday is observed on the prior Dec 31
+    getCompanyHolidays_(y).forEach((h) => { if (h.date >= fromIso && h.date <= toIso) skip[h.date] = 'holiday'; });
+  }
+  (toRows || []).slice(1).forEach((r) => {
+    if (String(r[TO.EMP_ID] || '').trim() !== empId) return;
+    if (String(r[TO.STATUS] || '').trim().toLowerCase() !== 'approved') return;
+    const d = normalizeDate_(r[TO.DATE]);
+    if (d && d >= fromIso && d <= toIso && !skip[d]) skip[d] = 'off';   // FO-26-62: why, for the activity flags
+  });
+  return skip;
+}
 function calcHours_(clockIn, clockOut, lunchOut, lunchIn) {
   let inMins = timeToMins_(clockIn), outMins = timeToMins_(clockOut);
   // A3 (cycle 13): an unparseable clock pair yields NULL, not NaN. Callers all
@@ -10346,6 +10638,99 @@ function getMyPendingTasks() {
     return result;
   } catch (err) { return { error: err.message }; }
 }
+/** 26post R19 (operator 2026-12-08) — MANAGER-gated: the team half of the
+ *  Dashboard's Needs-you, in two parts the page asks for one after the other.
+ *  'fast': pending time off, pending punch adjustments, missed clock-outs over
+ *  Manage Time's lookback, and Spanish requests past SPANISH_ESCALATE_DAYS
+ *  team-wide (from the inbox's own cached read — not yet read is said, never a
+ *  zero). 'slow': flagged notes awaiting action, training questions with no
+ *  answer in the last PENDING_TEAM_TRAINING_DAYS days, and app-activity times
+ *  to confirm before a pay period closes. Each source is tried on its own; one
+ *  that cannot be read is NAMED in `unavailable` (INV-187), and a degraded round
+ *  is not cached (INV-129). Held department replies stay out — they are answered
+ *  under "Replies to check" (a decision the R19 plan kept). */
+function getTeamPendingTasks(part) {
+  try {
+    var emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { error: 'Manager access required.' };
+    part = part === 'slow' ? 'slow' : 'fast';
+    var cache = CacheService.getScriptCache();
+    var key = PENDING_TEAM_CACHE_PREFIX + emp.id + ':' + part;
+    try { var hit = cache.get(key); if (hit) { var c = JSON.parse(hit); c.cached = true; return c; } } catch (_) {}
+    var items = [], unavailable = [];
+    var item = function (kind, n, title, detail, route, overdue) {
+      if (!(n > 0)) return;
+      items.push({ kind: kind, count: n, title: title, detail: detail || '', action: 'Open', route: route, overdue: !!overdue });
+    };
+    var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
+    var manageRoute = { tool: 'manage', tab: 'manage' };
+    if (part === 'fast') {
+      try {
+        var to = getOrCreateTimeOffSheet_().getDataRange().getValues();
+        var nTo = 0;
+        for (var i = 1; i < to.length; i++) if (String(to[i][TO.STATUS] || '').trim().toLowerCase() === 'pending') nTo++;
+        item('teamTimeOff', nTo, plural(nTo, 'time-off request') + ' to decide', 'Manage Time → Time off', manageRoute, false);
+      } catch (e) { unavailable.push('teamTimeOff'); }
+      try {
+        var adj = managerGetPendingAdjustments();
+        if (!adj || adj.error) throw new Error('unreadable');
+        var nAdj = (adj.requests || []).length;
+        item('teamAdjust', nAdj, plural(nAdj, 'punch adjustment') + ' to decide', 'Manage Time → Adjustments', manageRoute, false);
+      } catch (e) { unavailable.push('teamAdjust'); }
+      try {
+        var missed = computeMissedClockOuts_(CONFIG.MISSED_PUNCH_LOOKBACK_DAYS);
+        item('teamMissed', missed.length, plural(missed.length, 'rep') + ' with a missed clock-out',
+          'last ' + CONFIG.MISSED_PUNCH_LOOKBACK_DAYS + ' days · ' + missed.slice(0, 3).map(function (m) { return m.name; }).join(', ') +
+          (missed.length > 3 ? ' …' : ''), manageRoute, true);
+      } catch (e) { unavailable.push('teamMissed'); }
+      if (canSeeSpanishInbox_(emp) && getSpanishInboxAddress_()) {
+        try {
+          var sp = cache.get(SPANISH_PENDING_IDS_PREFIX + SPANISH_PENDING_WINDOW_DAYS);
+          if (!sp) throw new Error('not read yet');
+          var esc = (JSON.parse(sp).escalated || []).length;
+          item('teamSpanish', esc, plural(esc, 'Spanish request') + ' waiting ' + SPANISH_ESCALATE_DAYS + '+ days', 'team-wide', { tool: 'timeClock', tab: 'metricsSpanish' }, true);
+        } catch (e) { unavailable.push('teamSpanish'); }
+      }
+    } else {
+      try {
+        var act = managerGetUnresolvedActionCount();
+        if (!act || act.error) throw new Error('unreadable');
+        if (act.partial) unavailable.push('teamAction');
+        item('teamAction', Number(act.count) || 0, plural(Number(act.count) || 0, 'flagged note') + ' awaiting action', 'Team Notes', { tool: 'callNotes', tab: 'callNotesManage' }, false);
+      } catch (e) { unavailable.push('teamAction'); }
+      try {
+        var tzM = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
+        var end = Utilities.formatDate(new Date(), tzM, 'yyyy-MM-dd');
+        var start = Utilities.formatDate(new Date(Date.now() - PENDING_TEAM_TRAINING_DAYS * 86400000), tzM, 'yyyy-MM-dd');
+        var tq = managerGetTrainingQueue({ start: start, end: end });
+        if (!tq || tq.error) throw new Error('unreadable');
+        if ((tq.skippedReps || []).length) unavailable.push('teamTrainingQ');
+        var open = (tq.results || []).filter(teamTrainingQuestionOpen_).length;
+        item('teamTrainingQ', open, plural(open, 'training question') + ' with no answer', 'last ' + PENDING_TEAM_TRAINING_DAYS + ' days · Team Notes → Training',
+          { tool: 'callNotes', tab: 'callNotesManage' }, false);
+      } catch (e) { unavailable.push('teamTrainingQ'); }
+      try {
+        var pc = getPayPeriodClose();
+        if (!pc || pc.error) throw new Error('unreadable');
+        var inf = (pc.periods || []).reduce(function (n, p) { return n + ((p && p.counts && p.counts.inferred) || 0); }, 0);
+        item('teamInferred', inf, plural(inf, 'time') + ' from app activity to confirm', 'before the pay period closes · Manage Time → Periodic', manageRoute, false);
+      } catch (e) { unavailable.push('teamInferred'); }
+    }
+    var result = { part: part, items: items, unavailable: unavailable };
+    if (!unavailable.length) { try { cache.put(key, JSON.stringify(result), PENDING_TASKS_CACHE_TTL); } catch (_) {} }
+    return result;
+  } catch (err) { return { error: err.message }; }
+}
+/** 26post R19 — PURE (Node-pinned). Is a training-flagged note's question still
+ *  unanswered? A question, and no manager reply (the legacy reply field or a
+ *  manager entry in the thread) after it. */
+function teamTrainingQuestionOpen_(note) {
+  var sfd = (note && note.subformData) || {};
+  if (!String(sfd.trainingQuestion || '').trim()) return false;
+  if (String(sfd.trainingReply || '').trim()) return false;
+  return !(Array.isArray(sfd.feedback) && sfd.feedback.some(function (f) { return f && f.role === 'manager'; }));
+}
+
 function empDocSha256Hex_(payload) {
   const buf = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, payload);
   let out = '';

@@ -398,7 +398,7 @@ reminder, break reminders and a rep's own scheduled reminders are unchanged.
      **Cycle 22 Batch 6 (2026-09-25) — Manage → Admin tells the truth about
      automation.** The System tab renders the health dot's own problem list, so
      job staleness, open punches and PTO accrual shortfalls reach "Needs
-     attention" (A2, g151). "Automation last seen" reads a per-job run ledger
+     attention" (A2, g151). "Automation last seen" (since FO-26-60 the run rows of one Automation jobs table) reads a per-job run ledger
      first and says "cannot confirm" when the AuditLog window read is too short
      to know (A1, g152). A failed tag-taxonomy load, ClientErrors read or
      health read is named as a failure on the Tags tab, the System tab and the
@@ -641,6 +641,86 @@ same TRX # show as one fold in My requests, Incoming and the team-wide list —
 the newest on top with "N open requests for this TRX · M follow-ups with no
 response", the earlier ones behind "Show N earlier requests". Each is still a
 full card; Recently resolved never folds.
+
+**26post R14 (operator 2026-12-08):** Admin → Config groups its cards into six
+sections — People & access, Email & departments, Schedules, Reference & AI,
+Features & QA, Data & retention — under a sticky bar with a search, a link per
+section and Open all / Close all. Each card is one line (its title and a summary
+from the config payload, amber when it needs a look) until opened; Team members
+opens on arrival. A changed, unsaved card says Unsaved until its save succeeds.
+
+**26post R15 (operator 2026-12-08):** Admin → System keeps Needs attention open
+and folds every section under it — Storage inventory, Reference lookups,
+Stored formulas, Automation detail, Email deliveries, Dept Request reply check —
+to a line read from the same findings as the health dot ("N need a look — …",
+or "N checks passing"). Email deliveries' table opens behind "Show the log".
+Deploy readiness is Overview's last line, folded to its pill.
+
+**26post R16 (operator 2026-12-08):** Manage Time's Needs you today is one area
+with a counted tab per queue (Time off, Adjustments, Missed clock-outs), opening
+on the first with something. Live Status is a list by default (Cards on a press);
+Team Punches opens on the selected day's week with Show month; the punch and
+time-off charts fold under Trends beside Periodic.
+
+**26post R17 (operator 2026-12-08):** Team Punches flags a Philippines-team
+rep's unusual punches for managers — in or out 15+ min off the schedule, a lunch
+5+ min over, no lunch on an 8.5 h day, a day an hour off its shift less lunch,
+app activity 30+ min away from the clock — under the rep's name, on the calendar
+day and on today's Live Status line. Reps never see them.
+
+**26post R18 (operator 2026-12-08):** on such a day of 8.5 h or more with no
+lunch punched, Day Edit offers a 30-minute lunch (the scheduled lunch, or a gap
+in app activity near it); a manager's save adds it as real Lunch punches marked
+"Suggested lunch (none punched)" in column J. Nothing is deducted unasked.
+
+**26post R19 (operator 2026-12-08):** a manager's Dashboard Needs-you shows
+Yours, then Team — time off and adjustments to decide, missed clock-outs,
+Spanish requests past 7 days, flagged action notes, unanswered training
+questions, app-activity times to confirm — from `getTeamPendingTasks` in a fast
+and a slow part; an unread source is named, never counted as none.
+
+**26post FO round (operator 2026-12-08):** Admin → System's Automation detail
+is one jobs table with a Status column (FO-26-60); the Pay Period Close card
+counts each period's flagged Philippines days and those still without a lunch,
+and Day Edit shows the day's flags from its own read (FO-26-61); the shell asks
+before leaving a page with unsaved typed work — Admin → Config today (FO-26-58).
+
+**26post FO round 2 (operator 2026-12-08):** the close card and Day Edit add
+the app-activity flags (FO-26-62); the handbook's reminders skip company
+holidays from Team Tools' nightly copy (FO-26-49); the BCBS upload leaves out
+the hidden rows above Alabama and a plan with no answers stops leading its tier
+(FO-26-2 + FO-26-11); a listed delivery city's Accepts cell decides for the
+scooters (INV-494).
+
+**26post FO-26-99 (operator 2026-12-08):** the brand green as text, and green
+buttons with text, use `--accent-ink` app-wide (the success green `--good-ink`)
+— light mode only; INV-495.
+
+**26post FO-26-106 (operator 2026-12-08):** a warehouse row's "No …" Accepts
+note takes the items it names (scooters, HCPCS codes) out of that warehouse's
+radius — the Hawaii row's "No Scooter in HI or K0827"; INV-496.
+
+**26post Batches A + B (operator 2026-12-09):** the payor lookup's no-match
+answer leads, and each table says when it was imported (INV-497); a Spanish
+reply withheld from an outside address no longer asks the resolver to tell the
+requester; a handbook or article image that fails says the server's reason and
+reports it to ClientErrors (INV-498).
+
+**26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
+article images no stored text names and an admin may remove those stored over
+30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
+claim and emails its admins about a failed, partial or cut-off run (INV-500).
+
+**26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
+rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
+Incoming (a desk only), Mine, Resolved — where it stacked four card grids
+(Oldest open, Incoming, Recently resolved, My requests) that listed one request
+up to three times. A manager lands on Needs attention, a rep on All open. Each
+row is the department, the subject over who sent it when, the status and the
+actions; it stacks below 1100px. The summary cards and the per-department table
+fold under one line ("Team · 5 open · 2 overdue · …", an overdue count in red),
+opened by By department. "Replies to check" still leads the page and the Audit
+list is unchanged; the open views still fold repeat requests for one TRX.
 
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or

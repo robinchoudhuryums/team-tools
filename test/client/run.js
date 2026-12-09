@@ -5756,7 +5756,7 @@ test('cycle-10 batch D: client guards hold', () => {
   // F-40 (2026-09-18): the close is `closeOverlay(...)` now (the focus
   // stash/restore lifecycle), not a bare classList.remove — the ORDER is what
   // D1 guards, so the pin follows the call rather than the mechanism.
-  const segClose = seg.indexOf("closeOverlay(document.getElementById('day-overlay'))");
+  const segClose = seg.indexOf("closeOverlay(document.getElementById('day-overlay'), { saved: true })");   // FO-26-55: submitted, not discarded
   assert.ok(segClose > 0 && seg.indexOf('if (!result.success)') < segClose,
     'day-submit keeps the modal open on a server rejection (D1)');
   // D3 — unknown live-status enum degrades, never throws.
@@ -6597,8 +6597,12 @@ test('F18: payload-capped readers report the pre-slice total', () => {
   const noteFn = drc.slice(drc.indexOf('function drCapNoteHtml_'));
   assert.ok(/!isFinite\(t\) \|\| t <= shown\) return ''/.test(noteFn),
     'the suffix is omitted when the list is complete or the total is absent');
-  assert.strictEqual((drc.match(/drCapNoteHtml_\(/g) || []).length, 5,
-    'all four lists (mine / incoming / allOpen / 22post D recentResolved) call it, plus the definition');
+  // 26post R13: the four lists are ONE list read by view — its one call names
+  // each view's source list and total (DR_VIEW_CAP), plus the definition.
+  assert.strictEqual((drc.match(/drCapNoteHtml_\(/g) || []).length, 2, 'the one list calls it, plus the definition');
+  const capMap = drc.slice(drc.indexOf('var DR_VIEW_CAP'), drc.indexOf('var DR_VIEW_HEADS'));
+  ['mineTotal', 'incomingTotal', 'allOpenTotal', 'recentResolvedTotal'].forEach((k) =>
+    assert.ok(capMap.indexOf("'" + k + "'") >= 0, 'every capped source still reports its total: ' + k));
   const kbc = readWebFile('kb/script_kb.html');
   assert.ok(/rdCapped \? rdTotal : rd\.length/.test(kbc),
     'the Review-due pill shows the TRUE total, not the payload length');
@@ -7754,8 +7758,8 @@ test('FO-2: no button is still on the retired inverted --ink primary', () => {
   const st = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8');
   const rule = st.slice(st.indexOf('  .export-btn-large {'));
   const body = rule.slice(0, rule.indexOf('}'));
-  assert.ok(/background: var\(--accent\)/.test(body),
-    '.export-btn-large matches .btn-modal-ok / .actions .prime — one primary vocabulary');
+  assert.ok(/background: var\(--accent-ink\)/.test(body),
+    '.export-btn-large matches .btn-modal-ok / .actions .prime — one primary vocabulary (FO-26-99: the accent fill under text is --accent-ink)');
   assert.ok(!/background: var\(--ink\)/.test(body),
     'the inverted --ink primary must not survive on the money-facing export button');
   // INV-165: the old hover mixed `in oklch`, which drags hue on the polar arc.
@@ -8592,10 +8596,10 @@ test('Dept Requests: Spanish-vocabulary cards, SLA-driven tones, filter chips re
     'the card uses the shared head/subject/actions slots');
   assert.ok(!/dr-row/.test(c17strip(d)), 'the bespoke .dr-row shape stays retired (INV-184)');
   assert.ok(/class="telemetry"/.test(d), 'the view carries the Spanish-style KPI telemetry strip');
-  const setF = c17strip(c17fnBody(d, 'drSetFilter_'));
+  const setF = c17strip(c17fnBody(d, 'drSetView_'));   // 26post R13: the view chips replaced the Mine status chips
   assert.ok(/DR_LAST_DATA/.test(setF) && !/google\.script\.run/.test(setF),
     'a filter chip re-renders from the cached payload — never a refetch');
-  assert.ok(/data-dr-filter/.test(d) && /aria-pressed/.test(d), 'the chips carry pressed state (A11)');
+  assert.ok(/data-dr-view/.test(d) && /aria-pressed/.test(d), 'the chips carry pressed state (A11)');
   // Round 3 — the DEPARTMENT filter: multi-select, empty = all (the default
   // view), refetch-free, and matching a multi-dept send by COMPONENT (the
   // INV-138 drSplitDepts_ shape — never the raw joined "Billing, Shipping").
@@ -8615,8 +8619,10 @@ test('Dept Requests: Spanish-vocabulary cards, SLA-driven tones, filter chips re
   // 22post A-6: one pipeline (drListView_ — dept chips, date range, sort) feeds
   // every list, so the filter is asserted once there and at each list.
   assert.ok(/\.filter\(drDeptMatch_\)/.test(c17strip(c17fnBody(d, 'drListView_'))), 'the list pipeline applies the dept filter');
-  assert.ok((c17strip(d).match(/drListView_\((mineAll|data\.incoming|openAllTeam)/g) || []).length >= 3,
-    'mine, incoming, and the team-wide list all pass through the dept filter');
+  // 26post R13: the four lists are one, read by view — every view passes through the pipeline.
+  assert.ok(/const list = drListView_\(all, view\);/.test(c17strip(c17fnBody(d, 'drListHtml_'))) &&
+    /drListView_\(drViewItems_\(d, v\.key\), v\.key\)/.test(c17strip(c17fnBody(d, 'drListHtml_'))),
+    'every view, and every chip\'s count, passes through the dept filter');
 });
 
 // ── Operator metrics improvements #1–#10 (2026-08-06) ───────────────────────
@@ -11874,10 +11880,9 @@ test('card-list display cap: capped render + real Show-more button, counts stay 
   assert.ok(/SPANISH_STATE\.shown = \{\};/.test(nc(extractFunction('metrics/script_metrics.html', 'spanishRender_'))),
     'Spanish resets the cap on every full render');
   const drs = nc(extractScript('metrics/script_deptrequests.html'));
-  ['mine', 'incoming', 'team'].forEach((k) => {
-    assert.ok(new RegExp("spCappedTasksHtml_\\([\\s\\S]{0,80}drShowMore_\\('" + k + "'\\)").test(drs),
-      'DR ' + k + ' list is capped with its own key');
-  });
+  // 26post R13: one list, capped under the VIEW's own key.
+  assert.ok(/spCappedTasksHtml_\(rows, DR_SHOWN\[view\], "drShowMore_\('" \+ view \+ "'\)"\)/.test(drs),
+    'DR list is capped with its view\'s own key');
   assert.ok(/DR_SHOWN = \{\};/.test(nc(extractFunction('metrics/script_deptrequests.html', 'enterDeptRequestsView'))),
     'DR resets the cap on view enter');
   assert.ok(!/'<div class="sp-tasks"[^']*'\s*\+\s*(pending|resolved|mine|inc|open)\.map/.test(met + drs),
@@ -14189,7 +14194,7 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
       'finds cards by comparing the decoded attribute, not by building a selector from the id');
     // The KPI strip has ONE renderer, shared by the full render and the patch.
     assert.ok((dr.match(/drKpiStripHtml_\(/g) || []).length >= 3, 'the KPI strip is a shared renderer');
-    assert.ok(/id="dr-kpi"/.test(dr) && /id="dr-mgr-stats"/.test(dr) && /id="dr-mgr-team"/.test(dr), 'the repaint anchors exist (22post A-7 split the manager section in two)');
+    assert.ok(/id="dr-kpi"/.test(dr) && /id="dr-mgr-stats"/.test(dr) && /id="dr-list"/.test(dr) && /id="dr-sum-line"/.test(dr), 'the repaint anchors exist (26post R13: the one list and the summary line)');
     // Managers get a quiet reconcile (deptStats is server-derived); reps do
     // not need one — every number they see is client-derived from data.mine.
     assert.ok(/isManager\) drReconcile_/.test(click), 'the reconcile is manager-only');
@@ -15058,6 +15063,8 @@ vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityForPayment_'), _vmC
 vm.runInContext('var OOP_ELIG_NEAR_BAND = ' +
   (serverSource().match(/const OOP_ELIG_NEAR_BAND = ([\d.]+);/) || [, '0.8'])[1] + ';', _vmCtx);
 vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityCheck_'), _vmCtx, { filename: 'oopEligibilityCheck_' });
+// 26post (operator 2026-12-08): the verdict reads a listed city's Accepts cell.
+vm.runInContext(serverSource().match(/var LOC_ACCEPTS_NO_ = [^\n]*\n/)[0] + extractRawFunction('Code.js', 'locCityAccepts_'), _vmCtx, { filename: 'locCityAccepts_' });
 
 test('ELIG: oopEligibilityParse_ reads the operator REAL values, tests RADIUS first, and calls everything else UNKNOWN rather than guessing', () => {
   const WH = ['Dallas', 'San Antonio'];
@@ -18929,6 +18936,13 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   vm.runInContext(extractRawFunction('Code.js', 'calcHours_'), tcCtx);
   vm.runInContext(extractRawFunction('Code.js', 'normalizeType_'), tcCtx);
   vm.runInContext(extractRawFunction('Code.js', 'empRosterEmail_'), tcCtx);
+  // 26post R17: the flags — the real rule and thresholds, the Philippines predicate; the schedule stubbed (8:00, 8.5 h, a 45-minute lunch).
+  vm.runInContext(extractRawFunction('Code.js', 'empIsPhTeam_'), tcCtx);
+  vm.runInContext(extractRawFunction('Code.js', 'punchFlags_'), tcCtx);
+  vm.runInContext(extractRawFunction('Code.js', 'schedLunchBreak_'), tcCtx);   // 26post R18
+  vm.runInContext(/const PUNCH_FLAG_RULES = \{[\s\S]*?\};/.exec(codeSrc)[0], tcCtx);
+  vm.runInContext(/const ADP_SUGGESTED_LUNCH_MARK = '[^']*';/.exec(codeSrc)[0], tcCtx);
+  tcCtx.empShiftSchedule_ = () => ({ startMin: 480, lengthMin: 510, breaks: [{ label: 'Lunch', startMin: 720, lenMin: 45 }] });
   const EMPn = vm.runInContext('EMP', tcCtx), ADPn = vm.runInContext('ADP', tcCtx), TOn = vm.runInContext('TO', tcCtx);
   const rosterRow = (email, id, name) => {
     const r = new Array(18).fill('');
@@ -18966,7 +18980,7 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   Object.assign(tcCtx, {
     getEmployeeInfo_: () => ({ isManager: true }),
     getEmployeeRosterRows_: () => [[],
-      rosterRow('a@x.com', 'A1', 'Alice'), rosterRow('b@x.com', 'B2', 'Bob'),
+      Object.assign(rosterRow('a@x.com', 'A1', 'Alice'), { [EMPn.PAY_CYCLE]: 'biweekly' }), rosterRow('b@x.com', 'B2', 'Bob'),
       rosterRow('   ', 'C3', 'Carl')],
     safeTimezone_: (tz) => tz || 'America/Chicago',
     fmtDateTz_: () => '2026-08-28',
@@ -19003,6 +19017,10 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
   assert.strictEqual(a.name, 'Alice');
   assert.strictEqual(a.clockIn, '08:45:00', 'LAST punch per type wins — the Day Edit/findExistingPunch_ agreement');
   assert.strictEqual(a.adjClockOut, true, 'ADJ- prefix flags the slot');
+  // 26post R17: Alice (biweekly — the Philippines team) is read against her schedule; Bob is not.
+  assert.strictEqual(a.ph, true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a.flags)).map((f) => f.kind), ['lateIn', 'lateOut'], 'her 8:45 clock-in against an 8:00 start, and her 5:00 clock-out against its 4:30 end');
+  assert.ok(res.flagRules && res.flagRules.earlyLateMin === 15, 'the thresholds ride the payload');
   assert.strictEqual(a.hours, 7.75, 'calcHours_ over the picked slots (8:45–17:00 minus the 30m lunch)');
   assert.strictEqual(a.punchCount, 5, 'collapsed extras are countable (+N in the client)');
   const a12 = res.days['2026-08-12'].reps[0];
@@ -20771,6 +20789,7 @@ test('PR2-3: the storage inventory renders through mtRenderTable_ with a detail 
   // Driven: a fixture with one unreachable + one tz-drifted store renders the
   // toned rows, the pills, and exactly the detail rows that have content.
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRenderKbEmbedsHealth_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRenderKbImagesHealth_');   // FO-26-98
   loadFunction(sb, 'cn/script_callnotes.html', 'cnDriveSurfaces_');     // DRV-1 (cycle 23) helpers
   loadFunction(sb, 'cn/script_callnotes.html', 'cnDriveFolderAdvice_');
   loadFunction(sb, 'cn/script_callnotes.html', 'cnDriveAccessHtml_');   // DRV-4 sibling
@@ -20899,7 +20918,9 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   const code = stripJsComments_(mgr);
   const render = extractFnFrom(code, 'renderManagerView');
   const tpl = render.slice(render.indexOf('area.innerHTML = `'));
-  const order = ['Manage Time</h1>', 'Needs you today', 'class="mgr-needs-pair"', 'Pending Time Off', 'id="mgr-adjust-queue"', 'Missed Clock-Outs', 'Live Status', 'id="mgr-team-cal"',
+  // 26post R16: the three queues are counted tabs over one area; Trends folds above Periodic.
+  const order = ['Manage Time</h1>', 'Needs you today', 'class="mgr-needs"', 'mgr-needs-tabs', 'Pending Time Off', 'id="mgr-adjust-queue"', 'Missed Clock-Outs', 'Live Status', 'id="mgr-team-cal"',
+    'mgrTrendsGroupHtml_(data)',
     'mgrToggleGroup_(\'periodic\'', 'id="mgr-periodic"', 'Export ADP Upload', 'id="mgr-pto-recon"', 'id="mgr-sheet-doctor"', 'Recent Punches', 'Recent Activity'];
   let last = -1;
   order.forEach((needle) => { const i = tpl.indexOf(needle); assert.ok(i > last, 'ORDER: ' + needle + ' comes after the previous item'); last = i; });
@@ -20910,7 +20931,7 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   assert.ok(/\.mgr-group\[hidden\] \{ display: none; \}/.test(mgr), 'the hidden companion rule');
   const tog = extractFnFrom(code, 'mgrToggleGroup_');
   assert.ok(/btn\.setAttribute\('aria-expanded'/.test(tog) && /MGR_STATE\.collapsed\[key\] = !open/.test(tog), 'the toggle keeps aria + state in step');
-  assert.ok(/var MGR_STATE = \{ collapsed: \{ periodic: true \} \};/.test(code), 'collapsed by default, session-only');
+  assert.ok(/var MGR_STATE = \{ collapsed: \{ periodic: true, trends: true \}, needsTab: '', liveCards: false \};/.test(code), 'collapsed by default, session-only (26post R16: Trends too, the open tab and the Live Status view)');
   assert.ok(!/umsManageCollapsed/.test(mgr) && !/localStorage/.test(tog), 'collapse state is NOT persisted');
   // The summary row states each panel's state; the lazy cards feed it on
   // clean, drift AND failure (a collapsed group must not hide a problem).
@@ -21811,7 +21832,7 @@ test('PR6-2: "Needs you" client — compact gate, leads the main column, pending
   const html = pr6nc(extractFunction('tc/script_clock.html', 'clkNeedsYouHtml_'));
   assert.ok(/if \(res === undefined\) return clkNeedsYouSkel_\(\);/.test(html), 'undefined → the card-shaped skeleton');
   assert.ok(/if \(res === null \|\| res\.error\) return [^\n]*errorStateHtml_\(/.test(html) && !/errorStateHtml_\(esc\(/.test(html), 'null/error → errorStateHtml_ (A12/INV-175), no double escape');
-  assert.ok(/if \(!items\.length && !unavailable\.length\) return '';/.test(html), 'a CLEAN empty list renders NOTHING (the design\'s rule)');
+  assert.ok(/if \(!items\.length && !unavailable\.length && !team\) return '';/.test(html), 'a CLEAN empty list renders NOTHING (the design\'s rule) — and a manager\'s Team half counts as something (26post R19)');
   assert.ok(/<ul class="ny-list" aria-label="Needs you, ' \+ count \+ ' item/.test(html), 'a real <ul> with the count announced');
   assert.ok(/<span class="ny-late">Overdue<\/span>/.test(html) && /is-overdue/.test(html) && /is-past/.test(html), 'overdue is carried in WORDS (plus the tone), never colour alone');
   assert.ok(/Couldn\\'t check /.test(html) && /CLK_NEEDS_LABEL\[k\]/.test(html), 'an unreadable source is NAMED');
@@ -22103,13 +22124,13 @@ test('OPS-2: the multi-select adjust approve is ONE lock + ONE read, per-id outc
   assert.ok(/uiConfirm\(\{/.test(extractFnFrom(mgr, 'adjBulk_')), 'a bulk decision confirms first');
   assert.ok(/if \(left === 0 && slot\) slot\.innerHTML = renderAdjustQueueCard_\(\[\]\);/.test(extractFnFrom(mgr, 'adjRemoveRow_')), 'the last row swaps in the empty card');
   const loader = extractFnFrom(mgr, 'loadPendingAdjustments_');
-  assert.ok(/s\.innerHTML = renderAdjustQueueCard_\(\[\]\); return;/.test(loader), 'the loader renders the empty card, not nothing');
+  assert.ok(/s\.innerHTML = renderAdjustQueueCard_\(\[\]\); mgrNeedsCount_\('adjust', 0\); return;/.test(loader), 'the loader renders the empty card, not nothing — and its tab reads 0 (26post R16)');
 });
 
 test('OPS-3: the Needs-you pair, the wrapping queue rows, and the live-status corner actions are viewport-safe', () => {
   const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
-  assert.ok(/\.mgr-needs-pair \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/.test(mgr), 'two-column row');
-  assert.ok(/@media \(max-width: 900px\) \{ \.mgr-needs-pair \{ grid-template-columns: 1fr; \} \}/.test(mgr), 'with a real breakpoint (A2)');
+  // 26post R16: the two-column pair became counted tabs over one area — a panel hides with [hidden] (g73).
+  assert.ok(/\.mgr-needs-panel\[hidden\] \{ display: none; \}/.test(mgr) && !/\.mgr-needs-pair \{/.test(mgr), 'the queues are tab panels, not a two-column row');
   assert.ok(/\.mgr-adj-row \{ display: flex; flex-wrap: wrap;/.test(mgr) && /\.mgr-adj-bar \{ display: flex; flex-wrap: wrap;/.test(mgr),
     'the queue rows + bulk bar WRAP — nowrap buttons pushed the page 64px sideways at 390 (measured)');
   assert.ok(/\.mgr-adj-row \.pending-btn, \.mgr-adj-bar \.pending-btn \{ flex: 0 0 auto;/.test(mgr), 'compact content-sized buttons in the half-width card');
@@ -23950,8 +23971,8 @@ test('F-40 / F-30: every static modal and the shortcuts overlay open through ens
         id + ' has no bare classList.add(open) left');
       assert.ok(!new RegExp("getElementById\\('" + id + "'\\)\\.classList\\.remove\\('open'\\)").test(src),
         id + ' has no bare classList.remove(open) left — closeOverlay restores focus');
-      assert.ok(new RegExp("closeOverlay\\(document\\.getElementById\\('" + id + "'\\)\\)").test(src),
-        id + ' closes through closeOverlay');
+      assert.ok(new RegExp("closeOverlay\\(document\\.getElementById\\('" + id + "'\\)(, \\{ saved: true \\})?\\)").test(src),
+        id + ' closes through closeOverlay');   // F63 / FO-26-55: a save closes with `saved`
     });
   });
   // day-overlay doubles as the hover POPOVER: ensureOverlay rewrites
@@ -23959,7 +23980,7 @@ test('F-40 / F-30: every static modal and the shortcuts overlay open through ens
   // or a hover preview would gain a backdrop and steal focus.
   const to = foNc(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_timeoff.html'), 'utf8'));
   assert.ok(/const dayHover = !!\(dayOv && dayOv\.classList\.contains\('hover-mode'\)\);/.test(to) &&
-            /ensureOverlay\('day-overlay', dayHover \? \{ extraClass: 'hover-mode' \} : \{\}\)/.test(to),
+            /ensureOverlay\('day-overlay', Object\.assign\(dayHover \? \{ extraClass: 'hover-mode' \} : \{\},/.test(to),   // FO-26-55: with its `unsaved` guard
     'the hover-mode class survives the ensureOverlay className rewrite');
   const closePop = foNc(extractFunction('tc/script_timeoff.html', 'closeDayPopover_'));
   assert.ok(/closeOverlay\(overlay\);/.test(closePop) && !/classList\.remove\('open'\)/.test(closePop),
@@ -24400,7 +24421,7 @@ test('DRV-3: driveAccessStatus_ is side-effect free, reports unknown as unknown,
   assert.ok(/drive: drive/.test(sh), 'the field rides the return');
   assert.ok(/if \(checkDrive\)/.test(sh), 'and is gated');
   const dr = extractRawFunction('Code.js', 'getDeployReadiness').replace(/^\s*\/\/.*$/gm, '');
-  assert.ok(/getStorageHealth\(\{ scanEmbeds: false, checkDrive: false \}\)/.test(dr), 'deploy readiness makes no Drive probe');
+  assert.ok(/getStorageHealth\(\{ scanEmbeds: false, checkDrive: false(, scanImages: false)? \}\)/.test(dr), 'deploy readiness makes no Drive probe');
 });
 
 test('DRV-4: the Admin System tab reports Drive — finding + inventory line, and renders nothing when unprobed', () => {
@@ -24694,7 +24715,7 @@ test('N3-DR: an in-app "Mark resolved" is recorded (ResolvedVia) and leaves ever
   const card = nc(extractFunction('metrics/script_deptrequests.html', 'drCardStatusHtml_'));
   assert.ok(/item\.resolvedVia === 'app' \? 'marked in app'/.test(card), "an in-app resolve reads 'marked in app'");
   assert.ok(/item\.resolvedVia === 'email' && item\.elapsedMin != null/.test(card), 'a duration renders ONLY for an email resolve');
-  const kpi = nc(extractFunction('metrics/script_deptrequests.html', 'drKpiStripHtml_'));
+  const kpi = nc(extractFunction('metrics/script_deptrequests.html', 'drKpiCounts_')) + nc(extractFunction('metrics/script_deptrequests.html', 'drKpiStripHtml_'));   // 26post R13: the counts have their own reader
   assert.ok(/\.filter\(function \(r\) \{ return r\.resolvedVia !== 'app' && r\.resolvedVia !== 'self' && r\.resolvedVia !== 'copy'; \}\)/.test(kpi),
     "the median skips 'app' rows explicitly — the optimistic patch leaves the OPEN figure on the row");
   assert.ok(/marked by hand, not timed/.test(kpi), 'the strip names the excluded count (RES-1: in-app and the sender\'s own link alike)');
@@ -28738,7 +28759,7 @@ test('A1: the panel row for a job with no run on record says "cannot confirm" un
   assert.strictEqual(cap(trunc, [{ action: 'A', last: { ms: 1 } }]), '', 'no caption when every job has a run');
   assert.strictEqual(cap({ complete: true }, [{ action: 'A', last: null }]), '', 'no caption under a complete scan');
   const cnSrc = fs.readFileSync(path.join(B6_WEB, 'cn/script_callnotes.html'), 'utf8');
-  assert.ok(/\}\)\.join\(''\) \+ cnRunNeverCaption_\(res\.auditWindow, res\.automationLastRuns\)/.test(cnSrc), 'appended once after the rows');
+  assert.ok(/\}\) \+ cnRunNeverCaption_\(res\.auditWindow, res\.automationLastRuns\)/.test(stripJsComments_(extractRawFunction('cn/script_callnotes.html', 'cnJobsTableHtml_'))), 'appended once after the jobs table (FO-26-60)');
   assert.ok(!/cannot confirm/.test(fn({ complete: true })) && /no run on record/.test(fn({ complete: true })), 'a complete scan is a plain fact');
   assert.ok(!/no audit row in the scan window/.test(fs.readFileSync(path.join(B6_WEB, 'cn/script_callnotes.html'), 'utf8')), 'the old unconditional caption is gone');
 });
@@ -33130,8 +33151,10 @@ const c23Elig_ = (() => {
     KB_GEO_US_COUNTRIES: m5bConst_('KB_GEO_US_COUNTRIES') });
   ['oopRegistryNamesIn_', 'oopRadiusClause_', 'oopExceptStatesClause_', 'oopEligibilityParse_', 'oopEligibilityForPayment_', 'locStateCode_',
     'locCityNorm_', 'locCityMatches_', 'locCityUnreadable_', 'oopBodyHasLine_', 'kbGeoOutsideUs_', 'kbGeoOutsideUsMsg_',
-    'locHeaderRole_', 'locRowKind_', 'getLocationAcceptance_', 'kbGeocodeOne_']
+    'locHeaderRole_', 'locRowKind_', 'getLocationAcceptance_', 'kbGeocodeOne_', 'locWarehouseExcludes_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'c23#' + f }));
+  ['LOC_ACCEPTS_NO_', 'LOC_NOTE_SCOOTER_', 'LOC_NOTE_FILLER_'].forEach((v) =>
+    vm.runInContext(new RegExp('var ' + v + ' = \\{[\\s\\S]*?\\};').exec(codeSrc)[0], ctx, { filename: 'c23#' + v }));
   const J = (expr) => JSON.parse(vm.runInContext('JSON.stringify(' + expr + ')', ctx));
   const P = (t, wh) => J('oopEligibilityParse_(' + JSON.stringify(t) + ',' + JSON.stringify(wh || ['Dallas', 'San Antonio']) + ')');
   const OOP = (t, wh) => J('oopEligibilityForPayment_(oopEligibilityParse_(' + JSON.stringify(t) + ',' + JSON.stringify(wh || ['Dallas', 'San Antonio']) + '), true)');
@@ -37732,7 +37755,8 @@ test('MRD-1 (manual reader design Phase 1): no text is white on the accent, each
   const mh = MP1_('make_html.py');
   // the contrast fix: the app's own idiom (styles.html) is background --accent + color --paper-card
   assert.ok(!/background:\s*var\(--accent\);\s*color:\s*#fff/i.test(kb), 'no white text on a filled accent — it is a pale green / lilac in dark mode');
-  assert.strictEqual((kb.match(/background:\s*var\(--accent\);\s*color:\s*var\(--paper-card\)/g) || []).length, 5, 'the five filled-accent buttons read --paper-card (non-vacuous)');
+  assert.strictEqual((kb.match(/background:\s*var\(--accent-ink\);\s*color:\s*var\(--paper-card\)/g) || []).length, 5, 'the five filled-accent buttons read --paper-card (non-vacuous) — on --accent-ink since FO-26-99');
+  assert.ok(!/background:\s*var\(--accent\);\s*color:\s*var\(--paper(-card)?\)/.test(kb), 'FO-26-99: no text left on the plain accent fill (4.39:1 under white in light mode)');
   // one home per property: the superseded duplicates are gone
   [['.kb-man-sec', /^  \.kb-man-sec \{/gm], ['.kb-man-sec-head', /^  \.kb-man-sec-head \{/gm], ['.kb-man-sec-h', /^  \.kb-man-sec-h \{/gm], ['.kb-man-part max-width', /^  \.kb-man-part \{ max-width/gm]]
     .forEach(([n, re]) => assert.strictEqual((kb.match(re) || []).length, 1, n + ' has one rule'));
@@ -37804,7 +37828,7 @@ test('MRD-2 (manual reader design Phase 2): the reader bar\'s title split, chapt
   assert.ok(/kbManualUpdates_\(meta\.changelog, id, today, KB_MANUAL_UPDATED_DAYS\)/.test(extractFnFrom(kb, 'kbManualTreeUpd_')), 'the dot reads the Updated badge\'s own window');
   // the follow-on from Phase 1: the toast's Reload was white on the accent
   const css = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8');
-  assert.ok(!/background:\s*var\(--accent\);\s*color:\s*#fff/i.test(css) && /\.toast-act \{[^}]*background: var\(--accent\); color: var\(--paper-card\)/.test(css), 'the toast action reads --paper-card on the accent');
+  assert.ok(!/background:\s*var\(--accent\);\s*color:\s*#fff/i.test(css) && /\.toast-act \{[^}]*background: var\(--accent-ink\); color: var\(--paper-card\)/.test(css), 'the toast action reads --paper-card on the accent (--accent-ink since FO-26-99)');
 });
 
 test('PK-1 (review packets, operator 2026-10-12): a closed question is answered on a fill-in line, not checkboxes — the Markdown and the Word packet draw the SAME blank (the packets go out as Google Docs)', () => {
@@ -39259,7 +39283,9 @@ test('G3 (cycle 25 E1): the Admin System panel — a failed read is a warn card,
   const many = Array.from({ length: 205 }, (_, i) => ({ at: 't' + i, digest: 'urgent', recipient: 'a@x', status: 'empty', items: 0, reason: '' }));
   assert.ok(/Showing the newest 200 of 205 rows/.test(render({ days: 14, retentionDays: 90, rows: many })), 'a capped list says so');
   // The loader is wired into the Admin enter and the System pane has its slot.
-  assert.ok(/'<div id="cn-admin-digests"><\/div>' \+/.test(cn) && /cnLoadHealthPanel_\(\);[\s\S]{0,200}cnLoadDigestDeliveries_\(\);/.test(cn), 'the panel sits beside Automation Health');
+  // 26post R15: the slot rides its own fold, right after Automation detail's.
+  assert.ok(/cnSysFoldShell_\('health', 'Automation detail', '<div id="cn-admin-health"><\/div>'\) \+\s*cnSysFoldShell_\('digests', 'Email deliveries', '<div id="cn-admin-digests"><\/div>'\)/.test(cn) &&
+    /cnLoadHealthPanel_\(\);[\s\S]{0,200}cnLoadDigestDeliveries_\(\);/.test(cn), 'the panel sits beside Automation Health');
 });
 
 // ── cycle 25 E1 follow-ups — every automated email in the delivery log ──
@@ -39403,6 +39429,7 @@ const e2Ctx_ = (extra) => {
   const code = serverSource();
   const dayConsts = /const TIMESHEET_DAY_INCOMPLETE = '([a-z]+)';\s*const TIMESHEET_DAY_ORPHAN = '([a-z]+)';/.exec(stripJsComments_(code));
   vm.runInContext(/const PAY_CLOSE_INFERRED_LIST_MAX = \d+;/.exec(code)[0].replace(/^const /, 'var '), ctx);   // FR1
+  vm.runInContext(/const PAY_CLOSE_FLAGGED_LIST_MAX = \d+;/.exec(code)[0].replace(/^const /, 'var '), ctx);   // FO-26-61
   vm.runInContext("var TIMESHEET_DAY_INCOMPLETE = '" + dayConsts[1] + "'; var TIMESHEET_DAY_ORPHAN = '" + dayConsts[2] + "';\n" +
     ['TO', 'PAR'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
     ['addDaysIso_', 'isoFromUtc_', 'normalizeDate_', 'normalizeTime_', 'parAction_', 'payCloseAskKey_', 'biweeklyRangeFor_', 'payPeriodsForClose_', 'planPayPeriodClose_']   // FS1: the plan reads a confirm request's action and time
@@ -39520,6 +39547,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
 
 test('E2 (cycle 25): the Pay Period Close card — a failed check is never "ready", a clean period says ready, each open day inside the window is a Day Edit button carrying the rep\'s timezone, an older one is a hand-edit, offboarded is labelled, orphans named, all escaped; the summary row states it (driven)', () => {
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
+  loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   let h = card({ error: 'archive unreadable' });
@@ -42144,11 +42172,13 @@ test('HB1.4-e: Team Tools mirrors the synonyms and auto-tag rules to KbSearchCon
     appendRow: (r) => writes.push('header ' + r.join(',')) };
   const ss = { getSheetByName: () => { if (fail) throw new Error('denied'); return made ? sheet : null; }, insertSheet: () => { made = true; writes.push('insert'); return sheet; } };
   const ctx = vm.createContext({ JSON, String, Logger: { log() {} }, getKbSS_: () => ss, getKbSearchSynonyms_: () => synonyms, getAutoTagRules_: () => tags,
-    sheetSafeRow_: (r) => r, sheetText_: (v) => v, KB_SEARCH_CONFIG_TAB: 'KbSearchConfig', KB_SEARCH_CONFIG_HEADERS: ['Config'] });
+    sheetSafeRow_: (r) => r, sheetText_: (v) => v, KB_SEARCH_CONFIG_TAB: 'KbSearchConfig', KB_SEARCH_CONFIG_HEADERS: ['Config'],
+    CONFIG: { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' }, fmtDateTz_: () => '2026-12-08',
+    kbHolidayMirror_: (d) => ({ dates: ['2026-12-25'], source: 'company', checked: d }) });   // FO-26-49
   vm.runInContext(extractRawFunction('Code.js', 'kbMirrorSearchConfig_'), ctx);
   assert.strictEqual(ctx.kbMirrorSearchConfig_(), true);
   assert.deepStrictEqual(writes, ['insert', 'header Config', 'format @', 'value'], 'created, then A2 as text');
-  assert.deepStrictEqual(JSON.parse(cell), { synonyms, tags });
+  assert.deepStrictEqual(JSON.parse(cell), { synonyms, tags, holidays: { dates: ['2026-12-25'], source: 'company', checked: '2026-12-08' } });   // FO-26-49: the holidays ride the cell
   writes.length = 0;
   assert.strictEqual(ctx.kbMirrorSearchConfig_(), true);
   assert.deepStrictEqual(writes, [], 'unchanged: nothing written');
@@ -43566,8 +43596,9 @@ test('Batch D: the TRX key and the fold — what follows "TRX", else the ONE lon
   assert.deepStrictEqual([unknown.followUps, unknown.unanswered], [1, 0], 'an unknown send time is a follow-up, never judged unanswered');
   assert.ok(!JSON.parse(JSON.stringify(ctx.drFoldList_([r('a', 300)])))[0].key, 'one request is not a fold');
   // Wiring: the three OPEN lists fold; Recently resolved does not.
-  assert.strictEqual((dr.match(/spCappedTasksHtml_\(drFoldedCardsHtml_\(/g) || []).length, 3, 'mine, incoming and the team list fold');
-  assert.ok(/spCappedTasksHtml_\(list\.map\(drRequestCardHtml_\)/.test(extractFnFrom(dr, 'drRecentHtml_')), 'Recently resolved never folds');
+  // 26post R13: every OPEN view folds; the Resolved view does not.
+  assert.ok(/const rows = view === 'resolved' \? list\.map\(drRequestCardHtml_\) : drFoldedCardsHtml_\(list\);/.test(extractFnFrom(dr, 'drListHtml_')),
+    'the open views fold; Resolved never folds');
   assert.ok(/this\.closest|btn\.closest\('\.dr-fold'\)/.test(extractFnFrom(dr, 'drFoldToggle_')) && !/drFoldToggle_\(\\?'/.test(dr), 'g133: the key is read off the fold, never written into the handler');
 });
 
@@ -45028,7 +45059,7 @@ test('DR1: drSendResolvedReply_ — only after a FRESH resolve; the toggle off s
     Utilities: { formatDate: () => 'Nov 9, 2026 3:04 PM CST' }, CONFIG: { TIMEZONE: 'America/Chicago', CALL_NOTES: { CC_EMAIL: 'ops@ums.com' } },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'ops@ums.com' }) }, mailBccAll_: () => [],
     repSenderFrom_: () => '', writeAuditLog_: (e, a, d, t, adj, h, n) => audits.push([e.id, a, n].join(' | ')) },
-  ['drReplyThreadId_', 'drResolvedReplyParts_', 'drAddrOf_', 'drReplyExcludedBase_', 'drReplyTargetIdx_', 'drSendResolvedReply_']);
+  ['drReplyThreadId_', 'drResolvedReplyParts_', 'drAddrOf_', 'drReplyExcludedBase_', 'drReplyTargetIdx_', 'drSendResolvedReply_', 'mailStampNow_']);
   vm.runInContext(mailSeamSrc_(), c);
   const base = { found: true, already: false, reqId: 'R1', via: 'app', label: 'Close Order', byId: 'E1', byName: 'Nina', threadIds: 'T0 T1' };
   assert.strictEqual(c.drSendResolvedReply_(Object.assign({}, base, { already: true }), 'Ana'), null, 'already resolved: nothing tried');
@@ -45534,7 +45565,7 @@ test('SP1: spanishSendResolveReply_ — off sends nothing; a voicemail gets no r
   let flag = true;
   const c = sp1Ctx_({ getFlag_: (k) => (k === 'spanishResolveReply' ? flag : false), getSpanishInboxMembers_: () => ({ 'm@ums.com': true }),
     Utilities: { formatDate: () => 'Nov 9, 2026 3:00 PM CST' }, CONFIG: { TIMEZONE: 'America/Chicago', ORG_EMAIL_DOMAINS: ['ums.com', 'umsupply.com'] }, repSenderFrom_: () => '', mailBccAll_: () => [] },
-  ['spanishIsAppReply_', 'spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_']);
+  ['spanishIsAppReply_', 'spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_', 'mailStampNow_']);
   vm.runInContext(b13CourtesySrc_() + '\n' + mailSeamSrc_(), c);
   c.spanishVmMatch_ = () => false;
   const msgs = [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda', log), sp1Msg_('m@ums.com', 150, 'Listo', log), sp1Msg_('rep@ums.com', 200, 'Una pregunta mas?', log)];
@@ -45926,7 +45957,11 @@ test('PT1a: kbImportDataTable — the preview converts and lists every step and 
   s = pt1aImportCtx_(sh, props);
   res = hJ(dtWrite_(s.ctx, 'InsurancePayors', 'Insurance,Network Status,K0800\nAetna,In-Network,X'));
   assert.ok(res.imported && !res.converted, 'a tab-shaped file is not converted');
-  assert.deepStrictEqual([s.book.bounded.length, s.book.deleted.length, props.INS_PAYOR_NOTE], [0, 0, prevNote], 'and the note is left exactly as it was');
+  // FO-26-97: the import is DATED in the same map; its note, key and stamp are left exactly as they were.
+  const before = JSON.parse(prevNote).InsurancePayors || JSON.parse(prevNote), after = JSON.parse(props.INS_PAYOR_NOTE).InsurancePayors;
+  assert.deepStrictEqual([s.book.bounded, s.book.deleted.length], [['INS_PAYOR_NOTE'], 0], 'only the date is written, through the bounded writer');
+  assert.deepStrictEqual([after.text, after.key, after.at, after.by], [before.text, before.key || null, before.at || '', before.by || ''], 'and the note is left exactly as it was');
+  assert.ok(after.importedAt && !isNaN(Date.parse(after.importedAt)), 'FO-26-97: the import is dated');
   assert.ok(!/converted/.test(s.book.audits[0]));
 
   // A write that fails changes neither the table nor the note.
@@ -45955,7 +45990,7 @@ test('PT1a: the standing note rides every insurance answer and a note that canno
   ctx.__raw = JSON.stringify({ text: 'Rule', at: 't', by: 'b' });
   assert.deepStrictEqual(hJ(ctx.insPayorNotes_()), { InsurancePayors: { text: 'Rule', key: null, at: 't', by: 'b' } }, 'PT1a\'s single-table value reads as InsurancePayors\'');
   ctx.__raw = JSON.stringify({ InsurancePayors: { text: 'A', key: { X: 'Yes' }, at: 't', by: 'b' }, MedicaidPayors: { text: 'B', key: { Try: 'Create account' } } });
-  assert.deepStrictEqual(hJ(ctx.insPayorNotes_()).MedicaidPayors, { text: 'B', key: { Try: 'Create account' }, at: '', by: '' }, 'PT1: one entry per payor table, with its key');
+  assert.deepStrictEqual(hJ(ctx.insPayorNotes_()).MedicaidPayors, { text: 'B', key: { Try: 'Create account' }, at: '', by: '', importedAt: '' }, 'PT1: one entry per payor table, with its key');
   ctx.__raw = '{bad';
   assert.throws(() => ctx.insPayorNotes_(), 'an unreadable note THROWS — the caller says so');
   const nc = (x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
@@ -46028,7 +46063,7 @@ function pt1SearchCtx_(tabs, rawNotes) {
   const sheet = (rows) => ({ getLastRow: () => rows.length, getLastColumn: () => rows[0].length,
     getRange: (r, c, n, w) => ({ getDisplayValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)) }) });
   const ctx = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
-    INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE',
+    INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE', INS_PAYOR_STALE_DAYS: 90,
     KB_DATA_TABLES: { InsurancePayors: { tab: 'InsurancePayors', payorTable: 'Medicare / MA' }, OopPricing: { tab: 'X' },
       MedicaidPayors: { tab: 'MedicaidPayors', payorTable: 'Primary Medicaid' } },
     getEmployeeInfo_: () => ({ email: 'rep@x' }), getKbSearchSynonyms_: () => [],
@@ -46053,8 +46088,8 @@ test('PT1: searchInsurancePayors searches every payor table as ONE ranking, tags
     'ONE ranking across the tables — an exact name in either table outranks a partial one; a tie keeps the tables\' order; the non-payor tab is never searched');
   assert.strictEqual(r.total, 4);
   assert.deepStrictEqual(r.tables, [
-    { key: 'InsurancePayors', label: 'Medicare / MA', note: 'MA rule', legend: { X: 'Yes' }, noteError: '', hasStatus: true },
-    { key: 'MedicaidPayors', label: 'Primary Medicaid', note: 'Medicaid rule', legend: { Try: 'Create account' }, noteError: '', hasStatus: true }],
+    { key: 'InsurancePayors', label: 'Medicare / MA', note: 'MA rule', legend: { X: 'Yes' }, noteError: '', hasStatus: true, importedAt: '' },
+    { key: 'MedicaidPayors', label: 'Primary Medicaid', note: 'Medicaid rule', legend: { Try: 'Create account' }, noteError: '', hasStatus: true, importedAt: '' }],
     'each payor table (never another allowlisted table) with its note and sheet key, in configured order');
   r = hJ(c.searchInsurancePayors('molina'));
   assert.deepStrictEqual(r.matches.map((m) => m.table), ['MedicaidPayors'], 'a plan only Medicaid lists is found there');
@@ -47369,7 +47404,7 @@ test('F12 (cycle 26): the Spanish resolved reply carries a free-text note to EVE
   const log = [];
   const c = sp1Ctx_({ getFlag_: () => true, getSpanishInboxMembers_: () => ({ 'm@ums.com': true }), spanishVmMatch_: () => false,
     Utilities: { formatDate: () => 'Nov 9' }, CONFIG: { TIMEZONE: 'America/Chicago', ORG_EMAIL_DOMAINS: ['ums.com', 'umsupply.com'] }, repSenderFrom_: () => '', mailBccAll_: () => [] },
-  ['spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'spanishResolveReplyNote_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_']);
+  ['spanishThreadRoles_', 'spanishReplyTargetIdx_', 'spanishResolveReplyParts_', 'spanishResolveReplyNote_', 'drResolverLabel_', 'spanishReplyLeavesOrg_', 'spanishSendResolveReply_', 'mailStampNow_']);
   vm.runInContext(b13CourtesySrc_() + '\n' + mailSeamSrc_(), c);
   // The header reader.
   assert.deepStrictEqual(hJ(c.mailHeaderAddrs_(['"Ruiz, Ana" <Ana@UMS.com>, b@ums.com', 'ana@ums.com', '', null, 'Rep <rep@umsupply.com>'])), ['ana@ums.com', 'b@ums.com', 'rep@umsupply.com'],
@@ -48797,12 +48832,12 @@ test('F54 (cycle 26): the reminder run\'s helpers — the link a reader can open
   // The page's sentence about the last run.
   const ctx = vm.createContext({ String, Number, Date });
   vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), ctx);
-  const T = (o, now) => ctx.hbReminderRunText_(o, now || 2e12);
+  const T = (o, now) => ctx.hbReminderRunText_(o, now || 2e12, 420000);   // FO-26-95: the server's run length
   assert.ok(/No run is on record yet — if this stays, the daily trigger is not installed\./.test(T({})) && /No run is on record/.test(T(null)), 'no run is SAID');
   assert.ok(/^ Last run .*: 3 sent \(3 people overdue\)\.$/.test(T({ at: 1.9e12, status: 'ok', sent: 3, failed: 0, overdue: 3 })), T({ at: 1.9e12, status: 'ok', sent: 3, failed: 0, overdue: 3 }));
   assert.ok(/1 sent, 2 could not be sent \(3 people overdue\) — Service invoked too many times; who was emailed could not be recorded, so a second run today may email them again\.$/.test(T({ at: 1.9e12, status: 'partial', sent: 1, failed: 2, overdue: 3, error: 'Service invoked too many times.', notRecorded: true })));
   assert.ok(/^ The last run \(.*\) failed: Could not open the Handbook spreadsheet\.$/.test(T({ at: 1.9e12, status: 'failed', error: 'Could not open the Handbook spreadsheet.' })));
-  assert.ok(/started .* and did not finish\.$/.test(T({ at: 2e12 - 3600000, status: 'running' })) && /^ A run started /.test(T({ at: 2e12 - 60000, status: 'running' })), 'a run that was cut off left only its start');
+  assert.ok(/started .* and was cut off before it finished/.test(T({ at: 2e12 - 3600000, status: 'running' })) && /^ A run started /.test(T({ at: 2e12 - 60000, status: 'running' })), 'a run that was cut off left only its start');
   assert.strictEqual(T({ at: 1.9e12, status: 'off' }), '');
 });
 
@@ -48835,9 +48870,10 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   const two = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
   late(two); hbAs_(two, 'owner@example.org');
   two.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() + 60000);
-  two.__props().HANDBOOK_REMINDERS_OUTCOME = '{"status":"running","at":1}';
+  const runningAt = Date.now() - 60000;   // started a minute ago: still running (FO-26-95)
+  two.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify({ status: 'running', at: runningAt });
   r = hbPlainV_(two.hbSendTrainingReminders());
-  assert.deepStrictEqual([/Another reminder run is in progress/.test(r.skipped), two.__mails.length, outcome(two).at], [true, 0, 1], 'THE REGRESSION: two runs at once each read the sent list before the other wrote it');
+  assert.deepStrictEqual([/Another reminder run is in progress/.test(r.skipped), two.__mails.length, outcome(two).at], [true, 0, runningAt], 'THE REGRESSION: two runs at once each read the sent list before the other wrote it');
   two.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() - 1);
   assert.strictEqual(hbPlainV_(two.hbSendTrainingReminders()).sent, 1, 'a claim that has run out is not a run');
   // Some sends fail: partial, with the first error; the failed reader is not on the sent list and is tried again.
@@ -48848,7 +48884,10 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   assert.deepStrictEqual([r.status, r.sent, r.failed, r.error], ['partial', 2, 1, 'Service invoked too many times']);
   assert.deepStrictEqual([outcome(part).status, outcome(part).error], ['partial', 'Service invoked too many times']);
   r = hbPlainV_(part.hbSendTrainingReminders());
-  assert.deepStrictEqual([r.status, r.sent, part.__mails.map((m) => m.to).sort()], ['ok', 1, ['r0@ex.org', 'r1@ex.org', 'rep@ex.org']], 'the one who was missed, and only them');
+  // FO-26-95: the partial run also emailed the admins once; the readers are the reminders.
+  const readers = part.__mails.filter((m) => !/^Handbook reminders:/.test(m.subject));
+  assert.deepStrictEqual([r.status, r.sent, readers.map((m) => m.to).sort()], ['ok', 1, ['r0@ex.org', 'r1@ex.org', 'rep@ex.org']], 'the one who was missed, and only them');
+  assert.strictEqual(part.__mails.length - readers.length, 1, 'one admins\' alert, for the partial run only');
   // Every send fails: failed. The store cannot be opened: failed, with the reason — the run used to return an object nobody read.
   const none = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), mailFail: true });
   late(none);
@@ -48874,7 +48913,9 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   const dead = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), propFail: (k) => k === 'HANDBOOK_REMINDERS_RUNNING' });
   late(dead);
   r = hbPlainV_(hbAs_(dead, 'owner@example.org').hbSendTrainingReminders());
-  assert.deepStrictEqual([r.status, /could not be started/.test(r.error), dead.__mails.length], ['failed', true, 0]);
+  // FO-26-95: no reader is emailed; the admins are told the run could not start.
+  assert.deepStrictEqual([r.status, /could not be started/.test(r.error), dead.__mails.length, r.alert], ['failed', true, 1, 'sent']);
+  assert.ok(/^Handbook reminders: the run failed$/.test(dead.__mails[0].subject));
   // A reader still cannot run it, and their call records nothing.
   const rd = c26Team_(0, {});
   assert.ok(/Only the handbook's owner/.test(hbAs_(rd, 'rep@ex.org').hbSendTrainingReminders().error));
@@ -48986,7 +49027,9 @@ test('F47 (cycle 26): a changelog that cannot be read is an ERROR for every read
   // The reminder run: it would have found nobody overdue and said "ok" — it fails, by name.
   sb.__props().HANDBOOK_REMINDERS = 'on';
   const run = hbPlainV_(hbAs_(sb, 'owner@example.org').hbSendTrainingReminders());
-  assert.deepStrictEqual([run.status, said.test(run.error), sb.__mails.length], ['failed', true, 0], JSON.stringify(run));
+  // FO-26-95: no READER is emailed; the one email is the admins' alert about the failed run.
+  assert.deepStrictEqual([run.status, said.test(run.error), sb.__mails.length, run.alert], ['failed', true, 1, 'sent'], JSON.stringify(run));
+  assert.ok(/Handbook reminders: the run failed/.test(sb.__mails[0].subject), 'it is the admins\' alert');
   // Readable again: the same answers as before.
   sb.__tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.1', changelog: [{ id: 'man-1-1', date: hb34Day_(1), num: '1.1', summary: 'Changed', retraining: true }] })]];
   sb.__cacheClear();
@@ -49466,7 +49509,8 @@ test('FP2 (cycle 26): a rule that FILLS with a "-deep" tone takes its text from 
   const bad = [];
   files.forEach((f) => {
     const src = fs.readFileSync(f, 'utf8');
-    const re = /([^{}]+)\{([^{}]*background(?:-color)?:\s*var\(--(?:success|warning|danger|info)-deep\)[^{}]*)\}/g;
+    // FO-26-99: --accent-ink / --good-ink and their hovers are fills under text that are LIGHT in dark mode too.
+    const re = /([^{}]+)\{([^{}]*background(?:-color)?:\s*var\(--(?:(?:success|warning|danger|info)-deep|(?:accent|good)-ink(?:-hover)?)\)[^{}]*)\}/g;
     let m;
     while ((m = re.exec(src))) {
       fills++;
@@ -49474,7 +49518,7 @@ test('FP2 (cycle 26): a rule that FILLS with a "-deep" tone takes its text from 
       if (col && /^(white|#fff(?:fff)?|rgb\(255, ?255, ?255\))\b/i.test(col[1].trim())) bad.push(path.relative(HB_ROOT, f) + ': ' + m[1].trim() + ' → color: ' + col[1].trim());
     }
   });
-  assert.ok(fills >= 4, 'non-vacuous: the sweep sees the rules that fill with a deep tone (' + fills + ')');
+  assert.ok(fills >= 20, 'non-vacuous: the sweep sees the rules that fill with a deep tone or an ink fill (' + fills + ')');
   assert.deepStrictEqual(bad, [], 'a literal white on a fill that is LIGHT in dark mode');
   assert.ok(fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8').indexOf('background: var(--danger-deep); border-color: var(--danger-deep); color: var(--paper-card);') > 0);
 });
@@ -49505,7 +49549,8 @@ test('FP3 (cycle 26): the contrast sweep\'s maths — WCAG ratio, the large-text
   // What the walk refuses to judge is COUNTED, never passed (g128): its three outcomes are in the source.
   const walk = C.inPage.toString();
   assert.ok(/if \(image\) \{ unchecked\+\+; continue; \}/.test(walk) && /return \{ low, lowCount, checked, unchecked \};/.test(walk));
-  assert.ok(/Math\.round\(got \* 100\) \/ 100 < want/.test(walk), 'compared at two decimals, as axe reports it');
+  assert.ok(/if \(got < want\)/.test(walk) && !/Math\.round\(got \* 100\) \/ 100 < want/.test(walk), 'FO-26-56: compared at the EXACT ratio, as axe compares it — two decimals passed 4.497:1');
+  assert.ok(/ratio: Math\.floor\(got \* 100\) \/ 100/.test(walk), 'shown rounded down, so a failing pair never reads as its threshold');
 });
 
 test('FP3 (cycle 26): the sweep is KEPT and it gates — every scenario\'s report carries it, `--axe` fails a handbook screen on a low pair (a local PASS was not CI\'s, three times), the verdict is the gate\'s (driven), and CI checks the sweep against known pairs', () => {
@@ -50030,6 +50075,7 @@ test('F31 (cycle 26): the pay-period close card\'s "today" is the MANAGER\'s —
   sb.errorStateHtml_ = (t) => '<div class="err">' + b9Esc_(t) + '</div>';
   sb.esc = b9Esc_; sb.icon = () => '';
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
+  loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const base = { adjustWindowDays: 30, graceDays: 2, orphans: [], periods: [] };
   assert.ok(/Dates in CST\.<\/div>/.test(card(Object.assign({ tzAbbr: 'CST', tzMixed: false }, base))));
@@ -50853,10 +50899,11 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       getAdpSS_: () => ({ getSheetByName: () => sheet }),
       writeAuditLog_: (emp, action, date, time, adj, back, notes, by) => audit.push({ action, date, time, notes, by }),
       appendToAdpSheet_() {}, writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
-    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;']
+    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']   // 26post R18
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'DQ3#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, reason || ''))), cells, audit, deleted };
   };
@@ -51107,7 +51154,7 @@ test('FR1: the close plan lists a period\'s unconfirmed inferred times — by pa
   const none = J(ctx.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-10-15', 30, 2)).periods[0];
   assert.deepStrictEqual([none.counts.inferred, none.inferred, none.ready], [0, [], true]);
   const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
-  assert.ok(/const idx = workedHoursByEmpForRange_\(from, to\);\s*perDayByEmp = idx\.perDayByEmp;\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp\);/.test(ep),
+  assert.ok(/const idx = workedHoursByEmpForRange_\(from, to\);\s*perDayByEmp = idx\.perDayByEmp;\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp\);/.test(ep),
     'the endpoint hands the plan the list its one Timesheet read produced');
 });
 
@@ -51116,6 +51163,7 @@ test('FR1: the close card names each unconfirmed inferred time as a Day Edit but
   sb.errorStateHtml_ = (t) => '<div class="err">' + b9Esc_(t) + '</div>';
   sb.esc = b9Esc_; sb.icon = () => ''; sb.dispTime = (t) => 'T' + t;
   const inf = loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');
+  loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   const list = [{ id: 'E1', name: 'Bo <b>', timezone: 'Asia/Kolkata', date: '2026-09-15', type: 'ClockOut', time: '17:06', editable: true },
@@ -51140,7 +51188,7 @@ test('FR1: the close card names each unconfirmed inferred time as a Day Edit but
   res.periods.forEach((p) => { p.counts.inferred = 0; });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(summary(res))), { text: 'ready', tone: 'ok' });
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
-  assert.ok(/inferred: 2, inferredRequested: 1 \}, ready: false,/.test(mock) && /type: 'ClockOut', time: '17:06', editable: false, requested: false \}/.test(mock), 'the fixture shows a list with one past the window (INV-185)');
+  assert.ok(/inferred: 2, inferredRequested: 1, flagged: 0, noLunch: 0 \}, ready: false,/.test(mock) && /type: 'ClockOut', time: '17:06', editable: false, requested: false \}/.test(mock), 'the fixture shows a list with one past the window (INV-185)');
 });
 
 test('FR2: a partly failed bulk approve or deny names each request it could not decide, with that request\'s own reason, in a dialog that stays — both bulk bars (driven + source)', () => {
@@ -53153,8 +53201,8 @@ test('Payor 2 (driven): with a state in the search, a plan that is certainly ano
   const c = c26SearchCtx_({ BcbsPayors: P2_BCBS }, P2_TABLES);
   vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
   const r = hJ(c.searchInsurancePayors('bcbs arkansas medicaid'));
-  assert.deepStrictEqual(r.matches.map((m) => m.name), ['medicaid', 'BCBS Federal medicaid', 'Highmark BCBS medicaid HMO'],
-    'Arkansas\'s own row, then the plan for no state, then Pennsylvania\'s — which came FIRST, its name holding "bcbs medicaid" in the order typed');
+  assert.deepStrictEqual(r.matches.map((m) => m.name), ['BCBS Federal medicaid', 'medicaid', 'Highmark BCBS medicaid HMO'],
+    'the plan for no state, then Pennsylvania\'s — which came FIRST, its name holding "bcbs medicaid" in the order typed; FO-26-11 (operator 2026-12-08): Arkansas\'s bare "medicaid" row, with no answer on any code, no longer leads — it follows the answered plan of its own tier, and stays above another state\'s');
   assert.deepStrictEqual(r.matches.map((m) => !!m.otherState), [false, false, true]);
   const M = (i) => hJ(c.insPayorMatch_(P2_BCBS[i][0], 'bcbs arkansas medicaid', [], [P2_BCBS[i][1], P2_BCBS[i][2]]));
   assert.ok(M(1).score > M(2).score, 'on score alone Pennsylvania would still lead (' + M(1).score + ' > ' + M(2).score + ') — the order is the rule\'s');
@@ -55051,7 +55099,7 @@ test('26post R5: the handbook\'s chapter banner draws its meta line and index he
   const css = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/styles_handbook.html'), 'utf8');
   const screen = css.slice(css.indexOf('@media screen {'), css.indexOf('26post R5 (operator 2026-12-01)'));
   assert.ok(/\.kb-main \.kb-man-mast \{[^}]*background: color-mix\(in oklab, var\(--man-c\) 6%, var\(--paper-card\)\)/.test(screen), 'the banner is a tint of the card, so a token judged on the paper is not judged on it');
-  assert.ok(/\.kb-main \.kb-man-mast \.kb-man-mast-meta, \.kb-main \.kb-man-mast \.kb-man-mast-ix-h \{ color: var\(--muted\); \}/.test(screen), 'the banner\'s small text takes --muted');
+  assert.ok(/\.kb-main \.kb-man-mast \.kb-man-mast-k, \.kb-main \.kb-man-mast \.kb-man-mast-meta, \.kb-main \.kb-man-mast \.kb-man-mast-ix-h \{ color: var\(--muted\); \}/.test(screen), 'the banner\'s small text — the kicker (26post R12: axe failed it on main\'s CI), the meta line and the index heading — takes --muted');
   // The measured pair: #7b8496 (--muted-2, dark) on #171d27 fails; #a6adbc (--muted, dark) passes with room.
   const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -55276,7 +55324,6 @@ const SEAM_UNSAVED_WAIVED_ = {
   'cn-export-overlay': 'an export\'s date range: nothing typed is lost by closing',
   'export-overlay': 'the payroll export\'s date range: nothing typed is lost by closing',
   'manual-copy-overlay': 'the app\'s own text, shown to be copied by hand — not the person\'s work',
-  'day-overlay': 'a HOVER popover whose close also runs on mouse-leave — guarding it needs the hover path told apart first (FO-26-55)',
 };
 test('INV-476 (seams 2026-12-07): every overlay a person types into opens with an `unsaved` guard or is waived by name — the set DERIVED from the ensureOverlay calls and modals.html, where INV-357 listed them by hand eight behind (driven)', () => {
   const W = path.join(HB_ROOT, 'web-app/');
@@ -55438,6 +55485,924 @@ test('INV-480 (seams 2026-12-07): a row a later row says it supersedes, amends, 
   assert.deepStrictEqual(r.out, [], 'an earlier row is superseded and does not say so');
   const fake = ['INV-1 | a rule.', 'INV-2 | **Amended (x):** a rule.', 'INV-3 | This supersedes INV-1 and amends INV-2.'];
   assert.deepStrictEqual(seamUnmarkedSupersedes_(fake), { out: ['INV-1 (by INV-3)'], pairs: 2 });
+});
+
+test('26post R11 (operator 2026-12-08): a time the app writes into an email on a thread is in the MANAGERS\' timezone — "marked resolved … on Dec 8, 2026 1:02 AM IST" read as the middle of the night to a team in Central; no zone-labelled stamp anywhere is in the storage frame (driven + derived)', () => {
+  const seen = [];
+  const ctx = vm.createContext({ CONFIG: { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' },
+    Utilities: { formatDate: (d, tz, f) => { seen.push([tz, f]); return 'stamp'; } }, Date });
+  vm.runInContext(extractRawFunction('Code.js', 'mailStampNow_'), ctx);
+  assert.strictEqual(ctx.mailStampNow_(new Date(0)), 'stamp');
+  assert.deepStrictEqual(seen, [['America/Chicago', 'MMM d, yyyy h:mm a z']], 'THE CASE: it was CONFIG.TIMEZONE — the India storage frame');
+  ['drSendResolvedReply_', 'spanishSendResolveReply_'].forEach((f) =>
+    assert.ok(/at: mailStampNow_\(\)/.test(foNc(extractRawFunction('Code.js', f))), f + ' stamps its reply through mailStampNow_'));
+  // Derived: a format with a zone label (` z`) is a time a person reads — never in the storage frame.
+  const src = foNc(serverSource());
+  // The storage frame ALONE as the zone — `MANAGER_TIMEZONE || CONFIG.TIMEZONE` is the fallback, not a defect.
+  const IST_RE = /formatDate\([^;]*?,\s*CONFIG\.TIMEZONE\s*,\s*'[^']* z'\)/g;
+  assert.deepStrictEqual(src.match(IST_RE) || [], [], 'a zone-labelled stamp in CONFIG.TIMEZONE');
+  assert.strictEqual(("at: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'MMM d, yyyy h:mm a z') });".match(IST_RE) || []).length, 1, 'the rule sees the line it replaced');
+  assert.ok((src.match(/formatDate\([^;]*?MANAGER_TIMEZONE[^;]*? z'\)/g) || []).length >= 2, 'non-vacuous: the zone-labelled stamps were found');
+});
+
+test('26post R13: Dept Requests is ONE list read by view — each request once, Needs attention is overdue or at risk (a held reply already leads the page), a manager lands on it and a rep on All open, and the figures have one reader for the strip and the summary line (driven)', () => {
+  const F = 'metrics/script_deptrequests.html';
+  const ctx = vm.createContext({});
+  ['drNeedsAttention_', 'drViews_', 'drDefaultView_', 'drViewItems_', 'drKpiCounts_'].forEach((f) =>
+    vm.runInContext(extractFunction(F, f), ctx, { filename: 'dr#' + f }));
+  const r = (id, extra) => Object.assign({ requestId: id, status: 'open', slaStatus: 'ontime' }, extra || {});
+  const shared = r('s', { slaStatus: 'overdue' });
+  const data = { isManager: true, myDepts: ['Billing'],
+    mine: [r('m1'), shared, r('m2', { status: 'resolved', resolvedVia: 'email', elapsedMin: 40 })],
+    incoming: [shared, r('i1', { replyVerdict: 'needs-look' })],
+    allOpen: [shared, r('t1', { slaStatus: 'atrisk' }), r('i1', { replyVerdict: 'needs-look' })],
+    recentResolved: [r('x1', { status: 'resolved' })] };
+  const ids = (k) => JSON.parse(JSON.stringify(ctx.drViewItems_(data, k))).map((x) => x.requestId);
+  assert.deepStrictEqual(ids('attention'), ['s', 't1'], 'overdue and at risk; THE CASE: the held reply (i1) is not a second copy of the Replies-to-check row');
+  assert.deepStrictEqual(ids('open'), ['s', 't1', 'i1', 'm1'], 'every open request ONCE — s sat in three lists');
+  assert.deepStrictEqual(ids('incoming'), ['s', 'i1']);
+  assert.deepStrictEqual(ids('mine'), ['m1', 's', 'm2'], 'Mine keeps the resolved one');
+  assert.deepStrictEqual(ids('resolved'), ['x1', 'm2'], 'Resolved: the others the caller may reopen, then their own');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drViews_(data))).map((v) => v.key), ['attention', 'open', 'incoming', 'mine', 'resolved']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drViews_({ myDepts: [] }))).map((v) => v.key), ['attention', 'open', 'mine', 'resolved'], 'Incoming only on a desk');
+  assert.strictEqual(ctx.drDefaultView_({ isManager: true }), 'attention');
+  assert.strictEqual(ctx.drDefaultView_({ isManager: false }), 'open');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drViewItems_(null, 'open'))), [], 'no payload is no rows, never a throw');
+  // The figures: a manager's are the server's team counts; a rep's are derived from Mine.
+  const team = JSON.parse(JSON.stringify(ctx.drKpiCounts_({ isManager: true, teamKpis: { open: 4, overdue: 1, resolved: 9, total: 13, medianMin: 45, manualCount: 2 } })));
+  assert.deepStrictEqual([team.scope, team.open, team.overdue, team.resolved, team.total, team.medianMin], ['team', 4, 1, 9, 13, 45]);
+  const mine = JSON.parse(JSON.stringify(ctx.drKpiCounts_({ isManager: false, mine: data.mine.concat([r('m3', { status: 'resolved', resolvedVia: 'app', elapsedMin: 999 })]) })));
+  assert.deepStrictEqual([mine.scope, mine.open, mine.overdue, mine.resolved, mine.total, mine.medianMin, mine.manualCount], ['mine', 2, 1, 2, 4, 40, 1],
+    'an in-app resolve is counted by hand, never in the median');
+  // Wiring: the strip and the line read ONE counter; the line repaints with the strip.
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  assert.ok(/drKpiCounts_\(data\)/.test(extractFunction(F, 'drKpiStripHtml_')) && /drKpiCounts_\(data\)/.test(extractFunction(F, 'drSumLineHtml_')), 'one counter, two renderers');
+  assert.ok(/getElementById\('dr-sum-line'\)[\s\S]*line\.outerHTML = drSumLineHtml_\(DR_LAST_DATA\)/.test(extractFunction(F, 'drRepaintKpi_')), 'an in-place resolve repaints the line too');
+  // The rows: one column, the head joins the row grid, and they stack below 1100px.
+  assert.ok(/\.dr-reqs \.sp-tasks \{ grid-template-columns: minmax\(0, 1fr\);/.test(src) && /\.dr-reqs \.sp-task > \.sp-task-head \{ display: contents; \}/.test(src) &&
+    /@media \(max-width: 1100px\) \{\s*\.dr-reqs \.sp-task \{ grid-template-columns: minmax\(0, 1fr\) auto; \}/.test(src), 'one column of rows, stacking narrow');
+  assert.ok(/\.dr-sum-detail\[hidden\] \{ display: none; \}/.test(src), 'the folded figures honour [hidden] (g73)');
+});
+
+test('26post R14: Admin → Config — every card the renderer writes carries a key a group names, each settings save clears its own Unsaved chip, and a folded card\'s summary says what needs a look (driven)', () => {
+  const F = 'cn/script_callnotes.html';
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  const render = extractFunction(F, 'cnRenderAdminBody_');
+  const written = (render.match(/data-cfg="([a-z]+)"/g) || []).map((m) => m.slice(10, -1));
+  assert.strictEqual(written.length, 18, 'the eighteen cards are keyed');
+  assert.ok(!/'<div style="background:var\(--paper-card\);border:1px solid var\(--line\);border-radius:10px;padding:18px 20px/.test(render), 'no card is written with the old inline chrome (it would miss the arranger)');
+  const ctx = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  vm.runInContext(src.slice(src.indexOf('var CN_CFG_GROUPS'), src.indexOf('// Open on arrival')), ctx);
+  vm.runInContext(src.slice(src.indexOf('var CN_CFG_SAVES'), src.indexOf('/** PURE (Node-pinned) — a card\'s summary')), ctx);
+  ['cnCfgSummary_', 'cnCfgMatches_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx));
+  const grouped = [].concat.apply([], JSON.parse(JSON.stringify(ctx.CN_CFG_GROUPS)).map((g) => g.cards));
+  written.concat(['retention']).forEach((k) => assert.ok(grouped.indexOf(k) >= 0, 'a group names card ' + k));
+  // Every key the save list names has a save whose success clears it — and only those.
+  Object.keys(JSON.parse(JSON.stringify(ctx.CN_CFG_SAVES))).forEach((k) =>
+    assert.ok(new RegExp("cnCfgSaved_\\('" + k + "'\\)").test(render), 'the ' + k + ' save clears its chip'));
+  assert.strictEqual((render.match(/cnCfgSaved_\('/g) || []).length, Object.keys(JSON.parse(JSON.stringify(ctx.CN_CFG_SAVES))).length, 'one clear per save, no stray');
+  // The summaries.
+  const S = (k, cfg) => JSON.parse(JSON.stringify(ctx.cnCfgSummary_(k, cfg)));
+  assert.deepStrictEqual(S('spanish', { spanishMembers: [] }), { text: 'No members — any reply counts as resolved', tone: 'warn' });
+  assert.deepStrictEqual(S('spanish', { spanishMembers: ['a@x'] }), { text: '1 member', tone: '' });
+  assert.deepStrictEqual(S('flags', { featureFlags: { registry: [{ key: 'a' }, { key: 'b' }, { key: 'c' }], values: { a: true, c: true } } }), { text: '2 of 3 on', tone: '' });
+  assert.deepStrictEqual(S('depts', { departmentEmails: { A: 'a', B: 'b' }, propBudget: { CN_DEPARTMENT_EMAILS: { pct: 92 } } }), { text: '2 departments · 92% of its storage limit', tone: 'warn' },
+    'a card near its storage limit says so folded — the badge inside it is out of sight');
+  assert.deepStrictEqual(S('depts', { departmentEmails: {}, propBudget: { CN_DEPARTMENT_EMAILS: { pct: 79 } } }), { text: '0 departments', tone: '' }, 'under 80% is not a finding (the badge\'s own rule)');
+  assert.deepStrictEqual(S('ai', { kbAi: { hasKey: false } }), { text: 'API key not set — the card stays off', tone: 'warn' });
+  assert.deepStrictEqual(S('team', {}), { text: '', tone: '' }, 'an async card has no payload summary, never a made-up one');
+  assert.ok(ctx.cnCfgMatches_('Department Email Mappings 2 departments', 'email dep') && !ctx.cnCfgMatches_('Break schedules', 'email') && ctx.cnCfgMatches_('x', '  '),
+    'the search needs every word, in any order; an empty search matches all');
+  // The fold toggles visibility only — it never rewrites a card.
+  assert.ok(!/innerHTML/.test(extractFunction(F, 'cnCfgToggle_')), 'a fold only shows or hides (g141)');
+  assert.ok(/\.cn-cfg-body\[hidden\] \{ display: none; \}/.test(src) && /\.cn-cfg-card\[hidden\] \{ display: none; \}/.test(src), '[hidden] wins over the card classes (g73)');
+});
+
+test('26post R15: Admin → System and Overview fold their sections to one line each — the line is read from the SAME findings list as the dot and the cards (g151), worst first; every System slot sits in a fold; deploy readiness is Overview\'s last, folded (driven)', () => {
+  const F = 'cn/script_callnotes.html';
+  const ctx = vm.createContext({});
+  ['cnSysFoldOwns_', 'cnSysFoldSummary_', 'cnDigestFoldSummary_', 'cnReplyFoldSummary_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx));
+  const f = (id, area, severity, title) => ({ id, area, severity, title });
+  const items = [f('mailBcc', 'storage', 'warn', 'BCC on'), f('propStore', 'storage', 'ok', 'Props'), f('oop:missing', 'storage', 'fail', 'OOP column missing'),
+    f('selfTest', 'automation', 'ok', 'Self-test'), f('cdrNames', 'cdr', 'warn', 'Name mismatch'), f('digests', 'automation', 'fail', 'Digest stale')];
+  const S = (k, it) => JSON.parse(JSON.stringify(ctx.cnSysFoldSummary_(k, it)));
+  assert.deepStrictEqual(S('storage', items), { text: '1 needs a look — BCC on', tone: 'warn' }, 'a lookup finding is not Storage\'s');
+  assert.deepStrictEqual(S('oop', items), { text: '1 needs a look — OOP column missing', tone: 'crit' });
+  assert.deepStrictEqual(S('health', items), { text: '2 need a look — Digest stale', tone: 'crit' }, 'automation and CDR, a failure first');
+  assert.deepStrictEqual(S('storage', [f('propStore', 'storage', 'ok', 'P')]), { text: '1 check passing', tone: 'ok' });
+  // Every finding is owned by exactly one fold — none is left to read clean.
+  items.forEach((x) => assert.strictEqual(['storage', 'oop', 'health'].filter((k) => ctx.cnSysFoldOwns_(k, x)).length, 1, x.id + ' has one fold'));
+  const D = (r) => JSON.parse(JSON.stringify(ctx.cnDigestFoldSummary_(r)));
+  assert.deepStrictEqual(D({ days: 14, rows: [{ status: 'sent' }, { status: 'failed' }, { status: 'failed' }] }), { text: '2 failed in 14 days', tone: 'crit' });
+  assert.deepStrictEqual(D({ days: 14, rows: [{ status: 'sent' }], writeFailures: { count: 3 } }), { text: '3 delivery rows could not be logged', tone: 'warn' }, 'a row the log lost is a finding, not "none failed"');
+  assert.deepStrictEqual(D({ error: 'x' }), { text: 'Could not be read', tone: 'warn' });
+  assert.deepStrictEqual(D({ days: 14, rows: [{ status: 'sent' }] }), { text: '1 in 14 days · none failed', tone: 'ok' });
+  const R = (r) => JSON.parse(JSON.stringify(ctx.cnReplyFoldSummary_(r)));
+  assert.deepStrictEqual(R({ rows: [{ waiting: 2 }, { waiting: 1 }] }), { text: '3 waiting for an answer', tone: 'warn' });
+  assert.deepStrictEqual(R({ rows: [], flagOn: false }), { text: 'Nothing waiting · the check is OFF', tone: 'warn' });
+  // Wiring.
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  const enter = extractFunction(F, 'enterCallNotesAdminView');
+  ['cn-admin-storage', 'cn-admin-oop', 'cn-admin-formulas', 'cn-admin-health', 'cn-admin-digests', 'cn-admin-replyreviews'].forEach((id) =>
+    assert.ok(new RegExp("cnSysFoldShell_\\('[a-z]+', '[^']+', '<div id=\"" + id + "\">").test(enter), id + ' sits in a fold'));
+  assert.ok(/cnSysFoldShell_\('deploy', 'Deploy readiness', '<div id="cn-admin-deploy"><\/div>'\) \+\s*'<\/div>' \+/.test(enter), 'deploy readiness is the last thing on Overview, folded');
+  assert.ok(/cnSysFoldSummary_\(k, items\)/.test(extractFunction(F, 'cnRenderSystemFindings_')), 'the lines come from the findings the dot is derived from');
+  assert.ok(/var p=document\.getElementById\('cn-sys-sec|cnAdminTab_\('system', 'cn-sys-sec-replyreviews'\)/.test(fs.readFileSync(path.join(__dirname, '../visual/shoot.mjs'), 'utf8')), 'the reply-check scenario opens its fold through the anchor');
+  assert.ok(!/innerHTML/.test(extractFunction(F, 'cnSysFoldOpen_')) && /\.cn-sys-fold-body\[hidden\] \{ display: none; \}/.test(src), 'a fold only shows or hides (g141, g73)');
+  assert.ok(!/color: var\(--muted-3\)/.test(src.slice(src.indexOf('.cn-finding .cn-finding-area'), src.indexOf('.cn-finding .cn-finding-area') + 200)), 'the finding area label is no longer decoration-grey text');
+});
+
+test('26post R16: Manage Time — the Needs-you tab opens on the first queue with something (an unknown count is never read as empty), the week holds its day Sunday to Saturday across a month edge, and the Trends line says what is folded (driven)', () => {
+  const F = 'tc/script_manager.html';
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  const ctx = vm.createContext({});
+  vm.runInContext("var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];", ctx);
+  ['mgrNeedsDefault_', 'tcalWeekDates_', 'mgrTrendsSummary_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx));
+  const D = (c) => ctx.mgrNeedsDefault_(c);
+  assert.strictEqual(D({ timeoff: 2, adjust: null, missed: 1 }), 'timeoff');
+  assert.strictEqual(D({ timeoff: 0, adjust: null, missed: 4 }), 'adjust', 'THE CASE: an unknown adjustments count is not passed over as empty');
+  assert.strictEqual(D({ timeoff: 0, adjust: 0, missed: 4 }), 'missed');
+  assert.strictEqual(D({ timeoff: 0, adjust: '!', missed: 4 }), 'adjust', 'a failed read is something to look at');
+  assert.strictEqual(D({ timeoff: 0, adjust: 0, missed: 0 }), 'timeoff', 'nothing anywhere: the first tab');
+  assert.deepStrictEqual(Array.from(ctx.tcalWeekDates_('2026-12-08')), ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12']);
+  assert.deepStrictEqual(Array.from(ctx.tcalWeekDates_('2026-01-01')).slice(0, 2), ['2025-12-28', '2025-12-29'], 'a week crosses the year edge');
+  assert.deepStrictEqual(Array.from(ctx.tcalWeekDates_('nope')), [], 'no day, no week');
+  assert.strictEqual(ctx.mgrTrendsSummary_({ punchTrend: [{ date: '2026-12-08', count: 1 }], toSummary: { approved: 1 } }), '1 punch on 12-08 · 1 time-off request this month');
+  assert.strictEqual(ctx.mgrTrendsSummary_({}), '');
+  // Wiring: the queues are tab panels, each count from its read, the adjustments one set on every outcome.
+  const loader = extractFnFrom(stripJsComments_(src), 'loadPendingAdjustments_');
+  assert.strictEqual((loader.match(/mgrNeedsCount_\('adjust', /g) || []).length, 4, 'empty, some, an error answer and a failure all set the tab');
+  assert.ok(/:root \.card \.emp-grid\.is-list \{ grid-template-columns: minmax\(0, 1fr\);/.test(src), 'the list outranks the pop-out\'s two-column grid (g50)');
+  assert.ok(/selector: '\.mgr-needs'/.test(fs.readFileSync(path.join(__dirname, '../../web-app/script_tour.html'), 'utf8')), 'the tour step points at the area');
+});
+
+test('26post R17: unusual punches — one server rule reads a Philippines rep-day against the rep\'s schedule with the shipped thresholds (15 / 5 / 60 / 8.5 h / 30), the page reads the activity flags only from a read that came back, and nothing reaches a rep (driven)', () => {
+  const ctx = vm.createContext({});
+  ['timeToMins_', 'schedLunchBreak_', 'punchFlags_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  const src = serverSource();
+  const rulesM = /const PUNCH_FLAG_RULES = (\{[\s\S]*?\});/.exec(src);
+  assert.ok(rulesM, 'the thresholds are one server constant');
+  const R = vm.runInNewContext('(' + rulesM[1].replace(/\/\/[^\n]*/g, '') + ')');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(R)), { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 }, 'the operator\'s numbers (2026-12-08; R18\'s 30-minute lunch)');
+  // An 8:30–17:00 Philippines shift with a 45-minute lunch at 12:00 and a 20-minute merienda.
+  const sched = { startMin: 510, lengthMin: 510, breaks: [{ label: 'Merienda', startMin: 930, lenMin: 20 }, { label: 'Lunch', startMin: 720, lenMin: 45 }] };
+  const F = (day) => JSON.parse(JSON.stringify(ctx.punchFlags_(day, sched, R))).map((f) => f.kind + ': ' + f.text);
+  assert.deepStrictEqual(F({ clockIn: '08:35', clockOut: '17:05', breaks: [{ out: '12:00', in: '12:45' }], hours: 7.75 }), [], 'an ordinary day carries nothing');
+  assert.deepStrictEqual(F({ clockIn: '08:46', clockOut: '17:00', breaks: [{ out: '12:00', in: '12:45' }], hours: 7.48 }), ['lateIn: In 16 min late (scheduled 8:30 AM)'], 'past 15 minutes late');
+  assert.deepStrictEqual(F({ clockIn: '08:15', clockOut: '17:00', breaks: [{ out: '12:00', in: '12:45' }], hours: 8 }), [], 'exactly 15 early is inside the margin');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '16:40', breaks: [{ out: '12:00', in: '12:45' }], hours: 7.42 }), ['earlyOut: Out 20 min early (scheduled 5:00 PM)']);
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '17:00', breaks: [{ out: '12:00', in: '12:51' }], hours: 7.65 }), ['longLunch: Lunch 51 min (scheduled 45)'], 'the named lunch, past its length + 5');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '17:00', breaks: [], hours: 8.5 }), ['noLunch: No lunch punched — 8.5 h'], 'THE CASE: 8.5 h with no break pair — the day R18 offers a lunch for');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '17:00', breaks: [], hours: 8.4 }).filter((x) => /noLunch/.test(x)), [], 'under 8.5 h is not');
+  assert.deepStrictEqual(F({ clockIn: '08:30', clockOut: '20:00', breaks: [{ out: '12:00', in: '12:45' }], hours: 10.75 }), ['lateOut: Out 180 min late (scheduled 5:00 PM)', 'longDay: 180 min over the scheduled 7.8 h'],
+    'expected is the shift less its LUNCH (510 − 45 = 465 min)');
+  assert.deepStrictEqual(F({ clockIn: '08:46', breaks: [], hours: null, inProgress: true }), ['lateIn: In 16 min late (scheduled 8:30 AM)'], 'an in-progress day: its clock-in only');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.punchFlags_(null, sched, R))), []);
+  // Wiring: Philippines only, off/weekend/holiday days skipped, the rules shipped, manager-gated.
+  const cal = extractRawFunction('Code.js', 'getTeamCalendar');
+  assert.ok(/if \(empIsPhTeam_\(rosterRows\[i\]\)\)/.test(cal) && /if \(!rep \|\| !rep\.sched\) return;/.test(cal), 'only a Philippines rep has a schedule to read against');
+  assert.ok(/if \(dow === 0 \|\| dow === 6 \|\| holidays\[dateIso\]\) return;/.test(cal) && /if \(offIds\[r\.id\]\) return;/.test(cal), 'a weekend, a holiday or a day with approved time off is not read');
+  assert.ok(/flagRules: PUNCH_FLAG_RULES/.test(cal) && /'Manager access required\.'/.test(cal), 'the thresholds ride the manager-only payload');
+  ['getMyPayStatement', 'buildTimesheetForEmployee_', 'getTeammateStatus'].forEach((f) =>
+    assert.ok(!/punchFlags_|PUNCH_FLAG_RULES/.test(extractRawFunction('Code.js', f)), f + ' carries no flag — they are a manager\'s'));
+  // The page's activity flags.
+  const C = 'tc/script_manager.html';
+  const c = vm.createContext({});
+  ['tcalMins_', 'tcalActFlags_'].forEach((f) => vm.runInContext(extractFunction(C, f), c));
+  const A = (row, act, ok) => JSON.parse(JSON.stringify(c.tcalActFlags_(row, act, ok, R))).map((f) => f.kind);
+  const row = { ph: true, clockIn: '08:30', clockOut: '17:00' };
+  assert.deepStrictEqual(A(row, { first: '08:40', last: '16:55' }, true), []);
+  assert.deepStrictEqual(A(row, { first: '09:05', last: '17:45' }, true), ['actLate', 'actAfterOut']);
+  assert.deepStrictEqual(A(row, { first: '07:50', last: '17:00' }, true), ['actEarly']);
+  assert.deepStrictEqual(A(row, null, true), ['noActivity'], 'clocked in, and a read that came back holds nothing for them');
+  assert.deepStrictEqual(A(row, null, false), [], 'THE CASE: a failed activity read is no evidence of no activity (INV-187)');
+  assert.deepStrictEqual(A({ clockIn: '08:30' }, null, true), [], 'not a Philippines row — no flags');
+});
+
+test('26post R18: the no-lunch suggestion — a 30-minute lunch offered on an 8.5 h day with no break pair, at the scheduled lunch or a gap in app activity near it; a manager\'s save writes real Lunch rows and marks them only while the day still qualifies (driven)', () => {
+  const C = 'tc/script_manager.html';
+  const c = vm.createContext({});
+  vm.runInContext(extractFunction(C, 'deLunchSuggest_'), c);
+  const rules = { noLunchHours: 8.5, suggestLunchMin: 30 };
+  const S = (o) => JSON.parse(JSON.stringify(c.deLunchSuggest_(Object.assign({ clockIn: '08:30', clockOut: '17:05', breaks: [], schedLunchMin: 720, rules: rules }, o))));
+  assert.deepStrictEqual(S({}), { out: '12:00', in: '12:30', basis: 'schedule' }, 'the scheduled lunch, 30 minutes');
+  assert.strictEqual(c.deLunchSuggest_({ clockIn: '08:30', clockOut: '16:55', breaks: [], schedLunchMin: 720, rules: rules }), null, 'under 8.5 h: nothing offered');
+  assert.strictEqual(c.deLunchSuggest_({ clockIn: '08:30', clockOut: '17:05', breaks: [{ out: '12:00', in: '' }], schedLunchMin: 720, rules: rules }), null, 'a break row already there: nothing offered');
+  assert.strictEqual(c.deLunchSuggest_({ clockIn: '08:30', clockOut: '', breaks: [], schedLunchMin: 720, rules: rules }), null, 'no clock-out yet: nothing offered');
+  // A gap in app activity from 12:20 to 13:00 (10-minute blocks): the lunch moves into it.
+  const blocks = new Array(144).fill(1);
+  for (let b = 74; b < 78; b++) blocks[b] = 0;
+  assert.deepStrictEqual(S({ act: { blocks: blocks, blockMin: 10 } }), { out: '12:20', in: '12:50', basis: 'activity' }, 'THE CASE: a 40-minute gap at 12:20 near a 12:00 lunch');
+  const far = new Array(144).fill(1);
+  for (let b = 96; b < 100; b++) far[b] = 0;   // 16:00–16:40, more than an hour from 12:00
+  assert.deepStrictEqual(S({ act: { blocks: far, blockMin: 10 } }), { out: '12:00', in: '12:30', basis: 'schedule' }, 'a gap far from the lunch does not move it');
+  const short = new Array(144).fill(1);
+  short[73] = 0; short[74] = 0;               // 20 minutes — shorter than the lunch
+  assert.strictEqual(S({ act: { blocks: short, blockMin: 10 } }).basis, 'schedule', 'a gap shorter than the lunch does not move it');
+  assert.deepStrictEqual(S({ schedLunchMin: null }), { out: '12:35', in: '13:05', basis: 'schedule' }, 'no scheduled lunch: the middle of the day, on a 5-minute mark');
+  // The server: a suggested lunch is marked only while the day qualifies.
+  const ctx = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'timeToMins_'), ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'managerSuggestedLunchOk_'), ctx);
+  const R = { noLunchHours: 8.5, suggestLunchMin: 30 };
+  const ok = (sug, before, slots, breaks) => JSON.parse(JSON.stringify(ctx.managerSuggestedLunchOk_(sug, before || {}, slots || { ClockIn: '08:30', ClockOut: '17:05' },
+    breaks || [{ out: '12:00', in: '12:30' }], R)));
+  assert.deepStrictEqual(ok({ out: '12:00', in: '12:30' }), { out: '12:00', in: '12:30' });
+  assert.strictEqual(ok({ out: '12:00', in: '12:30' }, { LunchOut: [{ rowIndex: 4 }] }), null, 'the day already had a break row');
+  assert.strictEqual(ok({ out: '12:00', in: '12:30' }, {}, { ClockIn: '08:30', ClockOut: '16:30' }), null, 'the saved day is under 8.5 h');
+  assert.strictEqual(ok({ out: '12:00', in: '12:45' }, {}, null, [{ out: '12:00', in: '12:45' }]), null, 'not the 30-minute lunch offered');
+  assert.strictEqual(ok({ out: '12:00', in: '12:30' }, {}, null, [{ out: '12:05', in: '12:35' }]), null, 'the manager moved it — their own entry, unmarked');
+  assert.strictEqual(ok(null), null);
+  // Wiring: the save sends it only while a break row holds it; the mark is column J's fourth state, beyond the export's columns.
+  const save = fs.readFileSync(path.join(__dirname, '../../web-app/' + C), 'utf8');
+  assert.ok(/if \(_deLunchSug && slots\.breaks\.some\(function \(b\) \{ return b\.out === _deLunchSug\.out && b\.in === _deLunchSug\.in; \}\)\) slots\.suggestedLunch = _deLunchSug;/.test(save), 'the save carries the suggestion only while a row still holds it');
+  assert.ok(/_deLunchSug = null;/.test(extractFunction(C, 'deLoadActivity_')), 'a new day forgets the last one\'s suggestion');
+  const md = extractRawFunction('Code.js', 'managerSaveDay');
+  assert.ok(/const sugLunch = managerSuggestedLunchOk_\(slots && slots\.suggestedLunch, rowsByType, cleanSlots, cleanBreaks, PUNCH_FLAG_RULES\);/.test(md) &&
+    /adpSetSource_\(sheet, sheet\.getLastRow\(\), ADP_SUGGESTED_LUNCH_MARK\)/.test(md), 'the save marks only through the check');
+  assert.ok(/INFERRED:9 \}/.test(serverSource()), 'the mark is column J — beyond the nine columns the ADP upload carries');
+});
+
+test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lunch rows marked in column J and says so in the audit; a day that already had a break, or a moved lunch, saves unmarked (driven over a fake Timesheet)', () => {
+  const run = (rows, slots) => {
+    const cells = {}; const audit = []; const appended = [];
+    const sheet = {
+      getDataRange: () => ({ getValues: () => rows }),
+      getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length + appended.length,
+      deleteRow() {},
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; } }),
+    };
+    const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
+      getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      lookupEmployeeById_: () => ({ id: 'E1', name: 'Sam Ortiz', sheetId: '' }),
+      empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v,
+      getAdpSS_: () => ({ getSheetByName: () => sheet }),
+      writeAuditLog_: (emp, action, date, time, adj, back, notes) => audit.push({ action, time, notes }),
+      appendToAdpSheet_: (emp, date, time, dir, comments) => appended.push(comments + '@' + time),
+      writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
+    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']
+      .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+    ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'R18#' + f }));
+    return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, ''))), cells, audit, appended };
+  };
+  const row = (time, type) => ['E1', 'Sam Ortiz', '2026-11-10', time, 'IN', 'None', '', 'SUBMIT', type, ''];
+  const noLunchDay = () => [['h1'], ['h2'], row('08:30:00', 'ClockIn'), row('17:05:00', 'ClockOut')];
+  const base = { ClockIn: '08:30', ClockOut: '17:05', inferred: {}, confirmed: {} };
+  // (a) The suggestion, as offered.
+  let r = run(noLunchDay(), Object.assign({}, base, { breaks: [{ out: '12:00', in: '12:30' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
+  assert.ok(r.res.success, JSON.stringify(r.res));
+  assert.deepStrictEqual(r.appended, ['ADJ-LunchOut@12:00:00', 'ADJ-LunchIn@12:30:00'], 'two real Lunch rows — the hours, the pay statement and the export carry them');
+  assert.deepStrictEqual(Object.keys(r.cells).filter((k) => /:10$/.test(k)).map((k) => r.cells[k]), ['Suggested lunch (none punched)', 'Suggested lunch (none punched)'], 'each marked in column J');
+  assert.ok(r.audit.filter((a) => a.action === 'PunchAdd').every((a) => /\(suggested lunch — none punched; confirmed by manager\)/.test(a.notes)), 'the audit says whose and why');
+  // (b) A day that already had a break: the same save is the manager's own entry, unmarked.
+  r = run(noLunchDay().concat([row('12:40:00', 'LunchOut'), row('12:50:00', 'LunchIn')]), Object.assign({}, base, { breaks: [{ out: '12:40', in: '12:50' }, { out: '12:00', in: '12:30' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
+  assert.ok(r.res.success);
+  assert.deepStrictEqual(Object.values(r.cells).filter((v) => /Suggested/.test(v)), [], 'no mark');
+  // (c) The manager moved the lunch before saving: unmarked.
+  r = run(noLunchDay(), Object.assign({}, base, { breaks: [{ out: '12:10', in: '12:40' }], suggestedLunch: { out: '12:00', in: '12:30' } }));
+  assert.deepStrictEqual(Object.values(r.cells).filter((v) => /Suggested/.test(v)), [], 'no mark');
+  assert.deepStrictEqual(r.appended, ['ADJ-LunchOut@12:10:00', 'ADJ-LunchIn@12:40:00'], 'the lunch is still saved — as typed');
+});
+
+test('26post R19: the manager\'s Team half of Needs-you — one manager-gated endpoint in two parts, each source tried alone and NAMED when it cannot be read (never a zero), a degraded round never cached, a Spanish read not made yet said as that, an answered training question not counted (driven)', () => {
+  const puts = [];
+  const make = (over) => {
+    const ctx = vm.createContext(Object.assign({ JSON, Date, Number, String, Array, Math,
+      getEmployeeInfo_: () => ({ id: 'M1', isManager: true }),
+      CacheService: { getScriptCache: () => ({ get: (k) => (over.spCache !== undefined && /spanish/.test(k) ? over.spCache : null), put: (k, v) => puts.push(k) }) },
+      getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h'], ['E1', '', '', '', '', 'Pending'], ['E2', '', '', '', '', 'approved'], ['E3', '', '', '', '', ' pending ']] }) }),
+      TO: { STATUS: 5 }, CONFIG: { MISSED_PUNCH_LOOKBACK_DAYS: 7, MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
+      managerGetPendingAdjustments: () => ({ requests: [{}, {}] }),
+      computeMissedClockOuts_: () => [{ name: 'Leo Kim' }],
+      canSeeSpanishInbox_: () => true, getSpanishInboxAddress_: () => 'es@x.test',
+      SPANISH_PENDING_IDS_PREFIX: 'spanish_pending_ids_v1:', SPANISH_PENDING_WINDOW_DAYS: 30, SPANISH_ESCALATE_DAYS: 7,
+      PENDING_TEAM_CACHE_PREFIX: 'pending_team_v1:', PENDING_TASKS_CACHE_TTL: 120, PENDING_TEAM_TRAINING_DAYS: 30,
+      Utilities: { formatDate: () => '2026-12-08' },
+      managerGetUnresolvedActionCount: () => ({ count: 4, partial: false }),
+      managerGetTrainingQueue: () => ({ results: [{ subformData: { trainingQuestion: 'Q1?' } }, { subformData: { trainingQuestion: 'Q2?', trainingReply: 'A.' } },
+        { subformData: { trainingQuestion: 'Q3?', feedback: [{ role: 'manager', message: 'A' }] } }, { subformData: {} }], skippedReps: [] }),
+      getPayPeriodClose: () => ({ periods: [{ counts: { inferred: 2 } }, { counts: { inferred: 1 } }] }) }, over));
+    ['getTeamPendingTasks', 'teamTrainingQuestionOpen_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    return ctx;
+  };
+  const kinds = (r) => r.items.map((i) => i.kind + ':' + i.count);
+  // Fast, with the inbox's own read not made yet.
+  let ctx = make({});
+  let r = JSON.parse(JSON.stringify(ctx.getTeamPendingTasks('fast')));
+  assert.deepStrictEqual(kinds(r), ['teamTimeOff:2', 'teamAdjust:2', 'teamMissed:1'], 'a padded "pending" status counts (INV-183 family)');
+  assert.deepStrictEqual(r.unavailable, ['teamSpanish'], 'THE CASE: the Spanish read not made yet is SAID — never "0 waiting"');
+  assert.deepStrictEqual(puts, [], 'a degraded round is not cached (INV-129)');
+  ctx = make({ spCache: JSON.stringify({ escalated: ['t1', 't2', 't3'] }) });
+  r = JSON.parse(JSON.stringify(ctx.getTeamPendingTasks('fast')));
+  assert.ok(kinds(r).indexOf('teamSpanish:3') >= 0 && r.unavailable.length === 0);
+  assert.deepStrictEqual(puts, ['pending_team_v1:M1:fast'], 'a clean round is cached per manager and part');
+  // Slow.
+  r = JSON.parse(JSON.stringify(make({}).getTeamPendingTasks('slow')));
+  assert.deepStrictEqual(kinds(r), ['teamAction:4', 'teamTrainingQ:1', 'teamInferred:3'], 'only the unanswered question counts');
+  r = JSON.parse(JSON.stringify(make({ managerGetUnresolvedActionCount: () => ({ count: 2, partial: true }), getPayPeriodClose: () => ({ error: 'x' }) }).getTeamPendingTasks('slow')));
+  assert.deepStrictEqual(r.unavailable, ['teamAction', 'teamInferred'], 'a partial walk and a failed read are both named');
+  // The gate.
+  r = JSON.parse(JSON.stringify(make({ getEmployeeInfo_: () => ({ id: 'R1', isManager: false }) }).getTeamPendingTasks('fast')));
+  assert.deepStrictEqual(r, { error: 'Manager access required.' });
+  // The page's Team half.
+  const C = 'tc/script_clock.html';
+  const c = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  vm.runInContext("var CLK_TEAM_ICON = {}; var CLK_TEAM_LABEL = { teamSpanish: 'the Spanish Inbox (not read yet today)' };", c);
+  vm.runInContext(extractFunction(C, 'clkTeamNeedsHtml_'), c);
+  assert.strictEqual(c.clkTeamNeedsHtml_({ day: '' }), '', 'a rep: no Team half at all');
+  const both = c.clkTeamNeedsHtml_({ asked: true, fast: { items: [{ kind: 'teamTimeOff', title: '1 time-off request to decide', route: { tool: 'manage', tab: 'manage' } }], unavailable: ['teamSpanish'] }, slow: undefined });
+  assert.ok(/Team<span class="ny-count">\(1\)/.test(both) && /1 time-off request to decide/.test(both), 'the fast part draws at once');
+  assert.ok(/Checking the rest of the team/.test(both), 'the slow part still on its way is said');
+  assert.ok(/Couldn't check the Spanish Inbox \(not read yet today\)/.test(both), 'a source not read is named');
+  assert.ok(/Couldn't check part of the team/.test(c.clkTeamNeedsHtml_({ asked: true, fast: null, slow: { items: [], unavailable: [] } })), 'a failed part is said, never read as nothing');
+  assert.ok(/Nothing waiting on the team/.test(c.clkTeamNeedsHtml_({ asked: true, fast: { items: [], unavailable: [] }, slow: { items: [], unavailable: [] } })), 'two clean, empty parts say so');
+});
+
+test('FO-26-60: Admin → System lists the automation jobs as ONE table — a Status per job read from the same facts as the findings (a digest\'s stale / neverRan, a run job\'s entry in the problem list), the ones needing a look first (driven)', () => {
+  const sb = buildSandbox([]);
+  sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  sb.CN_HEALTH_RUN_LABELS = { CallNotesReconcile: { label: 'Nightly reconcile', expect: 'daily 3am' }, PtoAccrualCredit: { label: 'Monthly accrual', expect: 'the 1st' }, TimesheetArchive: { label: 'Timesheet archive', expect: 'nightly' } };
+  loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
+  const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
+  const LBL = { eod: { label: 'EOD digest', expect: 'hourly' }, urgent: { label: 'Urgent digest', expect: 'daily' }, weekly: { label: 'Weekly digest', expect: 'Friday' } };
+  const res = {
+    automationLastRuns: [{ action: 'CallNotesReconcile', last: { timestampMgr: '2026-12-08 03:00:00', notes: '12 reps' } },
+      { action: 'PtoAccrualCredit', last: { timestampMgr: '2026-11-01 01:00:00' } }, { action: 'TimesheetArchive', last: null }],
+    digests: [{ key: 'eod', last: '2026-12-08 09:00:00' }, { key: 'urgent', last: '2026-12-06 08:00:00', stale: true }, { key: 'weekly', last: null, neverRan: true, failedAt: '2026-12-05 08:00' }],
+    problems: [{ kind: 'job', key: 'PtoAccrualCredit', text: 'The monthly accrual has not run this month' }, { kind: 'digest', key: 'urgent', text: 'x' }],
+    auditWindow: { complete: true },
+  };
+  const h = fn(res, LBL, 'CST');
+  // One table, every job a row.
+  assert.strictEqual((h.match(/<table/g) || []).length, 1, 'ONE table');
+  const order = (h.match(/data-job="([^"]+)"/g) || []).map((m) => m.slice(10, -1));
+  assert.deepStrictEqual(order.slice().sort(), ['digest:eod', 'digest:urgent', 'digest:weekly', 'job:CallNotesReconcile', 'job:PtoAccrualCredit', 'job:TimesheetArchive'], 'every run job and every heartbeat is a row');
+  // The status of each, from the facts.
+  const statusOf = (key) => { const row = h.split('<tr').filter((r) => r.indexOf('data-job="' + key + '"') >= 0)[0]; return (row.match(/class="cn-pill" data-tone="(\w+)"[^>]*>([^<]+)</) || []).slice(1).join(':'); };
+  assert.strictEqual(statusOf('job:CallNotesReconcile'), 'ok:OK');
+  assert.strictEqual(statusOf('job:PtoAccrualCredit'), 'warn:Needs a look', 'THE CASE: a run job the server lists as a problem is flagged in its row, not shown as a plain time');
+  assert.ok(/title="The monthly accrual has not run this month"/.test(h), 'the finding\'s own text rides the pill — no second verdict');
+  assert.strictEqual(statusOf('job:TimesheetArchive'), 'muted:No run on record');
+  assert.strictEqual(statusOf('digest:eod'), 'ok:OK');
+  assert.strictEqual(statusOf('digest:urgent'), 'warn:Stale');
+  assert.strictEqual(statusOf('digest:weekly'), 'warn:Failed', 'a digest that never ran but failed says Failed');
+  // The ones needing a look lead; the rest keep their order.
+  assert.deepStrictEqual(order, ['job:PtoAccrualCredit', 'digest:urgent', 'digest:weekly', 'job:TimesheetArchive', 'job:CallNotesReconcile', 'digest:eod'], 'warn, then muted, then ok — stable within each');
+  assert.ok(/sv-row-warn/.test(h) && /class="m-table cn-jobs-table"/.test(h) && /data-label="Status"/.test(h), 'warn rows tinted; card labels for a phone');
+  assert.ok(/2026-12-08 03:00:00 CST/.test(h) && /12 reps/.test(h), 'the run\'s time and its note');
+  // A truncated window: the row says it cannot confirm, the caption says why, once.
+  const t = fn(Object.assign({}, res, { auditWindow: { complete: false, rows: 4000, startMgr: '2026-11-20 08:00:00' } }), LBL, '');
+  assert.ok(/>Cannot confirm</.test(t) && (t.match(/data-run-caption/g) || []).length === 1, 'cannot-confirm in the row, the caption once after the table');
+  // Nothing reported is said, never an empty table.
+  assert.ok(/No automation jobs reported/.test(fn({}, LBL, '')));
+  // The panel uses it, and the two old lists are gone.
+  const panel = stripJsComments_(extractRawFunction('cn/script_callnotes.html', 'cnRenderHealthPanel_'));
+  assert.ok(/cnJobsTableHtml_\(res, DIGEST_LABELS, tz\)/.test(panel) && /secLabel\('Automation jobs'\)/.test(panel), 'the panel draws the one table');
+  assert.ok(!/Automation last seen|Digest heartbeats'\)/.test(panel), 'no second list');
+});
+
+test('FO-26-61: the pay-period close card counts the Philippines team\'s flagged days (with those still without a lunch) by R17\'s one rule, never into "ready", a failed read said; Day Edit carries the day\'s flags however it was opened (driven)', () => {
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  // The shared helpers, over the real punchFlags_ / calcHours_.
+  const ctx = e2Ctx_({ PUNCH_FLAG_RULES: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
+    getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25', name: 'Christmas' }, { date: '2026-11-26', name: 'Thanksgiving' }] : []) });
+  vm.runInContext(['timeToMins_', 'breakPairs_', 'breakOpenLeave_', 'calcHours_', 'schedLunchBreak_', 'punchFlags_', 'punchFlagDayFromPm_', 'punchFlagsForDays_', 'punchFlagSkipDates_']
+    .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  const R = ctx.PUNCH_FLAG_RULES;
+  const sched = { startMin: 450, lengthMin: 540, breaks: [{ startMin: 750, lenMin: 60, label: 'Lunch' }] };   // 7:30–16:30, lunch 12:30 for 60
+  assert.strictEqual(ctx.punchFlagDayFromPm_('2026-12-07', { LunchOut: '12:00' }, '2026-12-08'), null, 'no clock-in: no day');
+  const open = J(ctx.punchFlagDayFromPm_('2026-12-07', { ClockIn: '08:00' }, '2026-12-08'));
+  assert.deepStrictEqual([open.hours, open.inProgress], [null, false], 'an open day keeps hours null — only its clock-in is read, as on Team Punches');
+  assert.strictEqual(J(ctx.punchFlagDayFromPm_('2026-12-08', { ClockIn: '08:00' }, '2026-12-08')).inProgress, true);
+  const full = J(ctx.punchFlagDayFromPm_('2026-12-07', { ClockIn: '07:31', ClockOut: '17:05' }, '2026-12-08'));
+  assert.deepStrictEqual([full.hours.toFixed(2), full.breaks], ['9.57', []]);
+  const days = ['2026-12-05', '2026-12-07', '2026-12-25', '2026-12-09'].map((d) => ctx.punchFlagDayFromPm_(d, { ClockIn: '07:31', ClockOut: '17:05' }, '2026-12-28'));
+  const f = J(ctx.punchFlagsForDays_(days, sched, R, { '2026-12-25': true }));
+  assert.deepStrictEqual(Object.keys(f), ['2026-12-07', '2026-12-09'], 'a Saturday and a skipped day are not read');
+  assert.ok(f['2026-12-07'].some((x) => x.kind === 'noLunch'), 'the no-lunch day is flagged');
+  assert.deepStrictEqual(J(ctx.punchFlagsForDays_(days, null, R, null)), {}, 'no schedule, no flags (not a Philippines rep)');
+  const toRows = [['h'], ['E9', '', '2026-12-09', 'Full Day', '', ' Approved '], ['E9', '', '2026-12-10', 'Full Day', '', 'pending'], ['E8', '', '2026-12-11', 'Full Day', '', 'approved']];
+  ctx.TO = { EMP_ID: 0, DATE: 2, TYPE: 3, STATUS: 5 };
+  assert.deepStrictEqual(Object.keys(J(ctx.punchFlagSkipDates_('E9', toRows, '2026-12-01', '2026-12-31'))).sort(), ['2026-12-09', '2026-12-25'],
+    'the holiday in range and the rep\'s APPROVED day (a padded status counts); a pending one and another rep\'s are read');
+  // Team Punches skips the same days (its loop is R17's, the filter the same three).
+  const cal = stripJsComments_(extractRawFunction('Code.js', 'getTeamCalendar'));
+  assert.ok(/dow === 0 \|\| dow === 6 \|\| holidays\[dateIso\]/.test(cal) && /if \(offIds\[r\.id\]\) return;/.test(cal) && /o\.status === 'approved'/.test(cal), 'Team Punches: weekend, holiday, approved time off — the same three');
+  // The planner: a flagged list per period, never part of ready.
+  const P = e2Ctx_();
+  const roster = [{ id: 'E9', name: 'Sam <b>', payCycle: 'Biweekly', timezone: 'Asia/Manila', todayIso: '2026-12-28' }, { id: 'E1', name: 'Ann', payCycle: 'Monthly', timezone: 'Asia/Kolkata', todayIso: '2026-12-28' }];
+  const periods = [{ cycle: 'Biweekly', which: 'previous', start: '2026-12-07', end: '2026-12-20' }, { cycle: 'Monthly', which: 'current', start: '2026-12-01', end: '2026-12-31' }];
+  const flags = { E9: { '2026-12-07': [{ kind: 'noLunch', text: 'No lunch punched — 9.6 h' }, { kind: 'longDay', text: '94 min over' }], '2026-12-15': [{ kind: 'lateIn', text: 'In 22 min late' }], '2026-12-22': [{ kind: 'lateIn', text: 'outside the period' }] },
+    E1: { '2026-12-08': [{ kind: 'lateIn', text: 'not a Philippines rep in practice, but in a Monthly period' }] } };
+  const plan = J(P.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-12-28', 14, 2, {}, flags));
+  const bi = plan.periods[0];
+  assert.deepStrictEqual(bi.flagged.map((x) => x.date + ':' + x.noLunch + ':' + x.editable), ['2026-12-07:true:false', '2026-12-15:false:true'],
+    'by pay cycle and the period\'s dates, oldest first; editable by the rep\'s own today and the window');
+  assert.deepStrictEqual([bi.counts.flagged, bi.counts.noLunch, bi.ready], [2, 1, true], 'THE RULE: counted, and still ready — a flag does not hold up the export');
+  assert.deepStrictEqual(bi.flagged[0].texts, ['No lunch punched — 9.6 h', '94 min over']);
+  const none = J(P.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-12-28', 14, 2, {}, null)).periods[0];
+  assert.deepStrictEqual([none.counts.flagged, none.counts.noLunch, none.flagged], [null, null, []], 'not read is null — never 0');
+  // The endpoint: Philippines reps only, the same one read, a failure SAID.
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.ok(/if \(!empIsPhTeam_\(rows\[i\]\)\) continue;/.test(ep) && /punchDaysByEmp = idx\.punchDaysByEmp/.test(ep), 'Philippines reps, over the punch maps of the one Timesheet read');
+  assert.ok(/catch \(e\) \{ flagsByEmp = null; flagsError = e\.message; \}/.test(ep) && /flagsError: flagsError/.test(ep), 'a failed flag read is null and said');
+  // The card.
+  const sb = buildSandbox([]);
+  sb.esc = b9Esc_; sb.icon = () => ''; sb.dispTime = (t) => t; sb.errorStateHtml_ = (t) => t;
+  const fh = loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');
+  const h = fh(bi, { adjustWindowDays: 14 });
+  assert.ok(/2 days with unusual punches — 1 with no lunch punched/.test(h), 'the count and the no-lunch count');
+  assert.ok(/Sam &lt;b&gt; · 2026-12-15 · In 22 min late/.test(h) && /data-date="2026-12-15"[^>]*onclick="mgrPayCloseEdit_\(this\)"/.test(h), 'an editable day is a Day Edit button (data, g133), escaped');
+  assert.ok(/2026-12-07 · No lunch punched — 9\.6 h; 94 min over — past the 14-day edit window/.test(h), 'an older one is text');
+  assert.ok(/do not hold up the export/.test(h));
+  assert.ok(/could not be checked \(boom\) — this is not "none"/.test(fh(bi, { flagsError: 'boom' })), 'a failed read is said');
+  assert.strictEqual(fh(Object.assign({}, bi, { counts: { flagged: 0 }, flagged: [] }), {}), '');
+  const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
+  assert.strictEqual(J(summary({ periods: [bi] })).text, 'ready · 2 flagged', 'the Periodic summary names them, state unchanged');
+  assert.strictEqual(J(summary({ periods: [bi], flagsError: 'x' })).text, 'ready · flags not checked');
+  // Day Edit: its own read carries the day's flags (a Philippines rep only).
+  const de = loadFunction(sb, 'tc/script_manager.html', 'deFlagsHtml_');
+  assert.strictEqual(de(null, '2026-12-07'), '');
+  assert.strictEqual(de({ ph: true, byDate: {} }, '2026-12-07'), '', 'no flags on the day, no line');
+  assert.ok(/Flagged, as saved:<\/strong> No lunch punched — 9\.6 h · 94 min over/.test(de({ ph: true, byDate: { '2026-12-07': flags.E9['2026-12-07'] } }, '2026-12-07')));
+  assert.ok(/could not be checked against the schedule \(gone\)/.test(de({ ph: true, error: 'gone' }, '2026-12-07')), 'a failed read is said');
+  const loader = (payCycle) => {
+    const c = vm.createContext({ getEmployeeInfo_: () => ({ isManager: true }), lookupEmployeeById_: () => ({ id: 'E9', payCycle: payCycle, scheduleRaw: '' }),
+      buildTimesheetForEmployee_: () => ({ startDate: '2026-12-07', endDate: '2026-12-07', days: [{ date: '2026-12-07', clockIn: '07:31', clockOut: '17:05', breaks: [], hoursWorked: 9.57, inProgress: false }] }),
+      empShiftSchedule_: () => sched, empTz_: () => 'Asia/Manila', schedLunchBreak_: ctx.schedLunchBreak_, PUNCH_FLAG_RULES: R,
+      getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }) }), punchFlagsForDays_: ctx.punchFlagsForDays_, punchFlagSkipDates_: () => ({}) });
+    vm.runInContext(extractRawFunction('Code.js', 'getEmployeeTimesheetForManager'), c);
+    return J(c.getEmployeeTimesheetForManager('E9', '2026-12-07', '2026-12-07'));
+  };
+  const ph = loader('Biweekly').punchFlags;
+  assert.deepStrictEqual([ph.ph, ph.schedLunchMin, ph.byDate['2026-12-07'].map((x) => x.kind).indexOf('noLunch') >= 0], [true, 750, true], 'a Philippines rep\'s day carries its flags and the scheduled lunch');
+  assert.strictEqual(loader('Monthly').punchFlags, undefined, 'anyone else: nothing');
+  const dl = stripJsComments_(extractFunction('tc/script_manager.html', 'deRenderLunchSug_'));
+  assert.ok(/_deFlagInfo && _deFlagInfo\.ph && !_deFlagInfo\.error/.test(dl), 'the lunch suggestion reads Day Edit\'s own read first — it works from the close card too');
+});
+
+test('FO-26-58: the shell\'s leave guard — enterTool and showView ask BEFORE any DOM change while the current view\'s guard names something to lose; Admin → Config\'s guard counts its Unsaved cards (driven + placement)', () => {
+  const sb = buildSandbox([]);
+  const t = loadFunction(sb, 'cn/script_callnotes.html', 'cnCfgLeaveText_');
+  assert.strictEqual(t(0), '');
+  assert.strictEqual(t(1), '1 Config setting has unsaved changes (Admin → Config).');
+  assert.strictEqual(t(3), '3 Config settings have unsaved changes (Admin → Config).');
+  const et = stripJsComments_(extractFunction('script_core.html', 'enterTool'));
+  assert.ok(/^function enterTool\(toolKey, tabKey\) \{\s*if \(leaveGuardBlocks_\(function \(\) \{ enterTool\(toolKey, tabKey\); \}\)\) return;/.test(et.trim()), 'enterTool asks first — before the sidebar or the tab bar moves');
+  const sv = stripJsComments_(extractFunction('script_core.html', 'showView'));
+  const g = sv.indexOf('leaveGuardBlocks_('), cur = sv.indexOf('currentView = view'), stop = sv.indexOf('cnStopAmbientPolling_');
+  assert.ok(g > 0 && g < stop && g < cur, 'showView asks before it stops a poller or changes the view');
+  // The guard reader: a throwing guard is nothing to lose.
+  const s2 = buildSandbox([]);
+  vm.runInContext('var LEAVE_GUARDS_ = {};', s2);
+  const rd = loadFunction(s2, 'script_core.html', 'leaveGuardText_');
+  s2.LEAVE_GUARDS_.a = () => { throw new Error('bug'); }; s2.LEAVE_GUARDS_.b = () => 'x';
+  assert.deepStrictEqual([rd('a'), rd('b'), rd('c')], ['', 'x', '']);
+  const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(/registerLeaveGuard_\('callNotesAdmin', function \(\) \{ return cnCfgLeaveText_\(document\.querySelectorAll\('\.cn-cfg-card\.is-dirty'\)\.length\); \}\)/.test(cn), 'Admin registers, from the cards marked Unsaved');
+});
+
+test('FO-26-62: the activity flags reach the close card and Day Edit — the server twin of Team Punches\' rule gives the SAME flags over one grid, read from ONE ActivitySummary read, a day not condensed is not read (never "no activity"), a holiday skipped and a day off still read (driven)', () => {
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  const ctx = e2Ctx_({ PUNCH_FLAG_RULES: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 },
+    getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25', name: 'Christmas' }] : []) });
+  vm.runInContext(['timeToMins_', 'breakSortKey_', 'breakPairs_', 'breakOpenLeave_', 'calcHours_', 'schedLunchBreak_', 'punchFlags_', 'punchActFlags_', 'punchFlagDayFromPm_', 'punchFlagsForDays_',
+    'punchFlagSkipDates_', 'activitySummaryRange_', 'activityActByDate_', 'payCloseUncondensed_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  const R = ctx.PUNCH_FLAG_RULES;
+  // THE MIRROR: one grid, both rules.
+  const sb = buildSandbox([]);
+  loadFunction(sb, 'tc/script_manager.html', 'tcalMins_');
+  const client = loadFunction(sb, 'tc/script_manager.html', 'tcalActFlags_');
+  const grid = [
+    [{ clockIn: '08:00:00', clockOut: '17:00:00' }, { first: '08:05', last: '16:58' }],
+    [{ clockIn: '08:00:00', clockOut: '17:00:00' }, { first: '08:45', last: '17:40' }],
+    [{ clockIn: '08:00:00', clockOut: '17:00:00' }, { first: '07:10', last: '17:00' }],
+    [{ clockIn: '08:00', clockOut: null }, { first: '09:01', last: '12:00' }],
+    [{ clockIn: '08:00', clockOut: '17:00' }, null],
+    [{ clockIn: '22:00', clockOut: '06:00' }, { first: '22:10', last: '07:00' }],
+    [{ clockIn: '08:00', clockOut: '17:00' }, { first: '', last: '' }],
+    [{ clockIn: null, clockOut: null }, { first: '08:00', last: '09:00' }],
+    [{ clockIn: '08:00', clockOut: '17:00' }, { first: '08:30', last: '17:30' }],   // exactly the gap at both ends: not flagged
+    [{ clockIn: '08:00', clockOut: '17:00' }, { first: '07:30', last: '17:31' }],
+  ];
+  grid.forEach(([day, act], i) => {
+    const s = J(ctx.punchActFlags_(day, act, R)), c = J(client(Object.assign({ ph: true }, day), act, true, R));
+    assert.deepStrictEqual(s, c, 'case ' + i + ': the server and Team Punches agree');
+  });
+  assert.ok(grid.some(([d, a]) => ctx.punchActFlags_(d, a, R).length) && grid.some(([d, a]) => !ctx.punchActFlags_(d, a, R).length), 'non-vacuous: the grid has flagged and clean days');
+  // The range reader: a date any rep has a row for is condensed.
+  const rows = [['2026-12-07', 'E9', 'Asia/Manila', 40, '08:50', '17:02'], ['2026-12-07', 'E8', 'x', 1, '09:00', '10:00'], ['2026-12-08', 'E8', 'x', 1, '09:00', '10:00'], ['2026-11-30', 'E9', 'x', 1, '08:00', '09:00']];
+  const range = ctx.activitySummaryRange_(rows, '2026-12-01', '2026-12-31');
+  assert.deepStrictEqual(Object.keys(range.condensed).sort(), ['2026-12-07', '2026-12-08'], 'only the span');
+  assert.deepStrictEqual(J(ctx.activityActByDate_(range, 'E9')), { '2026-12-07': { first: '08:50', last: '17:02' }, '2026-12-08': null },
+    'THE CASE: a condensed day with no row for the rep is null (no activity); a day not condensed is absent (not read)');
+  // Through the day rule: an off day still reads activity, a holiday does not, and an unread day flags nothing.
+  ctx.TO = { EMP_ID: 0, DATE: 2, TYPE: 3, STATUS: 5 };
+  const skip = J(ctx.punchFlagSkipDates_('E9', [['h'], ['E9', '', '2026-12-08', 'Full Day', '', 'approved'], ['E9', '', '2026-12-25', 'Full Day', '', 'approved']], '2026-12-01', '2026-12-31'));
+  assert.deepStrictEqual([skip['2026-12-08'], skip['2026-12-25']], ['off', 'holiday'], 'why a day is skipped; a holiday wins over a day off');
+  const sched = { startMin: 480, lengthMin: 540, breaks: [{ startMin: 720, lenMin: 60, label: 'Lunch' }] };
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-25'].map((d) => ctx.punchFlagDayFromPm_(d, { ClockIn: '08:00', ClockOut: '17:00', LunchOut: '12:00', LunchIn: '13:00' }, '2026-12-28'));
+  const act = { '2026-12-07': { first: '08:50', last: '17:02' }, '2026-12-08': null, '2026-12-25': null };
+  const f = J(ctx.punchFlagsForDays_(days, sched, R, skip, act));
+  assert.deepStrictEqual(f['2026-12-07'].map((x) => x.kind), ['actLate'], 'the activity flag joins the schedule rule');
+  assert.deepStrictEqual(f['2026-12-08'].map((x) => x.kind), ['noActivity'], 'a day off: no schedule flags, the activity still read (as Team Punches does)');
+  assert.ok(!f['2026-12-09'] && !f['2026-12-25'], 'a day not read flags nothing; a holiday is skipped whole');
+  assert.deepStrictEqual(J(ctx.punchFlagsForDays_(days, sched, R, skip, null))['2026-12-08'], undefined, 'no activity map at all (the read failed): schedule flags only');
+  assert.strictEqual(ctx.payCloseUncondensed_([{ start: '2026-12-07', end: '2026-12-13' }], range.condensed, '2026-12-11'), 2, 'past weekdays not condensed: the 9th and 10th — 7th and 8th are; the 11th is today');
+  // The endpoint: one summary read, a failure said, PH-gated notes.
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.strictEqual((ep.match(/ACTIVITY_SUMMARY_TAB/g) || []).length, 1, 'ONE read of ActivitySummary');
+  assert.ok(/catch \(e\) \{ actRange = null; actError = e\.message; \}/.test(ep) && /actError: phChecked \? actError : ''/.test(ep), 'a failed read is said, and only where there are Philippines reps');
+  // The card's note and Day Edit's line.
+  const s2 = buildSandbox([]);
+  s2.esc = b9Esc_; s2.icon = () => ''; s2.dispTime = (t) => t; s2.errorStateHtml_ = (t) => t;
+  ['payCloseInferredHtml_', 'payCloseFlagsHtml_'].forEach((n) => loadFunction(s2, 'tc/script_manager.html', n));
+  const card = loadFunction(s2, 'tc/script_manager.html', 'renderPayCloseCard_');
+  assert.ok(/App activity could not be read \(gone\)/.test(card({ periods: [], actError: 'gone', graceDays: 2 })));
+  assert.ok(/App activity for 2 recent workdays is not condensed yet/.test(card({ periods: [], actUncondensed: 2, graceDays: 2 })));
+  assert.ok(!/App activity/.test(card({ periods: [], graceDays: 2 })), 'nothing said when it was all read');
+  loadFunction(s2, 'tc/script_manager.html', 'tcalMins_'); loadFunction(s2, 'tc/script_manager.html', 'tcalActFlags_');
+  const de = loadFunction(s2, 'tc/script_manager.html', 'deFlagsHtml_');
+  const info = { ph: true, flagRules: R, byDate: {}, skip: {}, saved: { clockIn: '08:00:00', clockOut: '17:00:00' } };
+  assert.ok(/App activity starts 50 min after clock-in/.test(de(info, '2026-12-07', { data: { first: '08:50', last: '16:50', keptFrom: '2026-11-01' } })), 'Day Edit adds the activity flag from its own read');
+  assert.strictEqual(de(info, '2026-12-07', { failed: true, data: null }), '', 'a failed read: no flag');
+  assert.strictEqual(de(info, '2026-12-07', { data: null }), '', 'still loading: no flag');
+  assert.strictEqual(de(info, '2026-10-07', { data: { first: '', last: '', keptFrom: '2026-11-01' } }), '', 'THE CASE: a day before the kept activity is not "no activity"');
+  assert.strictEqual(de(Object.assign({}, info, { skip: { '2026-12-25': 'holiday' } }), '2026-12-25', { data: { first: '', last: '', keptFrom: '2026-11-01' } }), '', 'a holiday is skipped');
+  assert.ok(/No app activity while clocked in/.test(de(info, '2026-12-08', { data: { first: '', last: '', keptFrom: '2026-11-01' } })), 'a held day with none is said');
+});
+
+test('FO-26-49: the handbook\'s reminders skip a company holiday from the copy Team Tools keeps in KbSearchConfig — refreshed nightly; a copy missing or a week old is not trusted and the run SAYS the holidays were not known; the federal fallback is said (driven)', () => {
+  // Team Tools: the copy's shape and its source.
+  const tt = (src) => {
+    const c = vm.createContext({ getCdrCompanyHolidayRanges_: () => src,
+      getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25' }, { date: '2026-12-24' }] : [{ date: '2027-01-01' }, { date: '2026-12-25' }]) });
+    vm.runInContext(extractRawFunction('Code.js', 'kbHolidayMirror_'), c);
+    return JSON.parse(JSON.stringify(c.kbHolidayMirror_('2026-12-08')));
+  };
+  assert.deepStrictEqual(tt({ source: 'sheet', ranges: [{ from: '2026-12-24', to: '2026-12-25' }] }), { dates: ['2026-12-24', '2026-12-25', '2027-01-01'], source: 'company', checked: '2026-12-08' },
+    'this year and next, de-duplicated and sorted, from the company tab');
+  assert.strictEqual(tt({ source: 'no-tab', ranges: [] }).source, 'federal', 'the fallback is named as the fallback');
+  assert.strictEqual(tt(null).source, 'federal');
+  const mir = stripJsComments_(extractRawFunction('Code.js', 'kbMirrorSearchConfig_'));
+  assert.ok(/holidays: kbHolidayMirror_\(/.test(mir), 'the one mirrored cell carries them');
+  const purge = stripJsComments_(extractRawFunction('Code.js', 'purgeOldDiagnostics'));
+  assert.ok(/const hbMirrored = kbMirrorSearchConfig_\(\);/.test(purge) && /if \(!hbMirrored\) partial\.push/.test(purge), 'the nightly job refreshes it, and a failed write makes the run partial, named');
+  // The handbook: reading the copy.
+  const hb = hb34World_(null, false);
+  const K = (h, d) => JSON.parse(JSON.stringify(hb.hbHolidaysKnown_(h, d)));
+  const fresh = { dates: ['2026-12-25'], source: 'company', checked: '2026-12-20' };
+  assert.deepStrictEqual([K(fresh, '2026-12-25').known, K(fresh, '2026-12-25').dates], [true, { '2026-12-25': true }]);
+  assert.ok(!K(undefined, '2026-12-25').known && /not copied them here yet/.test(K(undefined, '2026-12-25').why), 'THE CASE: no copy is "not known", never "no holiday"');
+  assert.ok(!K(fresh, '2026-12-28').known && /last refreshed 2026-12-20/.test(K(fresh, '2026-12-28').why), 'eight days old: not trusted');
+  assert.ok(K(fresh, '2026-12-27').known, 'seven days old: still trusted');
+  assert.ok(!K(Object.assign({}, fresh, { checked: '2026-12-30' }), '2026-12-25').known, 'a copy from the future is not trusted');
+  assert.strictEqual(K(Object.assign({}, fresh, { source: 'x' }), '2026-12-25').source, 'federal');
+  // The run, driven: a holiday sends nothing; an unknown copy sends and says so.
+  const world = (when, holidays) => {
+    const sb = hb34World_(null, false, { Date: hb34Clock_(when) });
+    hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+    hbAs_(sb, 'owner@example.org');
+    sb.__props().HANDBOOK_REMINDERS = 'on';
+    sb.hbSearchConfig_ = () => ({ holidays: holidays });
+    return sb;
+  };
+  let sb = world(Date.UTC(2026, 11, 25, 15), { dates: ['2026-12-25'], source: 'company', checked: '2026-12-24' });   // Christmas, a Friday
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.holiday, sb.__mails.length], ['idle', true, 0], 'a company holiday sends nothing, and the outcome says why');
+  sb = world(Date.UTC(2026, 11, 23, 15), undefined);
+  const u = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([u.status, u.sent], ['ok', 1], 'an unknown copy still sends on a weekday');
+  assert.ok(/not copied them here yet/.test(u.holidaysUnknown), 'and records that the holidays were not known');
+  sb = world(Date.UTC(2026, 11, 23, 15), { dates: [], source: 'federal', checked: '2026-12-23' });
+  assert.strictEqual(hbPlainV_(sb.hbSendTrainingReminders()).holidaysFederal, true);
+  // Team progress says it.
+  const page = vm.createContext({ String, Number, Date });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), page);
+  const txt = page.hbReminderRunText_;
+  const now = Date.UTC(2026, 11, 25, 16);
+  assert.ok(/not sent — a company holiday\./.test(txt({ at: now - 1000, status: 'idle', holiday: true }, now)));
+  assert.ok(/not sent — a weekend\./.test(txt({ at: now - 1000, status: 'idle' }, now)), 'a weekend stays a weekend');
+  assert.ok(/Company holidays were not known \(Team Tools has not copied them here yet\)/.test(txt({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysUnknown: 'Team Tools has not copied them here yet' }, now)));
+  assert.ok(/the federal holidays were used/.test(txt({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysFederal: true }, now)));
+});
+
+test('FO-26-2 + FO-26-11: the BCBS table leaves out the rows above its first state section (hidden in the sheet) and the preview names them — every other table keeps them; a plan with every code blank is drawn after every card with an answer (driven)', () => {
+  const c = pt1aCtx_();
+  const kept = hJ(c.insPayorFromSource_(PT2_UHC));
+  const drop = hJ(c.insPayorFromSource_(PT2_UHC, { beforeSections: 'drop' }));
+  assert.ok(kept.grid.slice(1).some((x) => x[1] === 'Multi-state / other'), 'sanity: the default keeps the leading row');
+  assert.ok(!drop.grid.slice(1).some((x) => x[1] === 'Multi-state / other'), 'THE CASE: dropped on the table that asks');
+  assert.strictEqual(drop.grid.length, kept.grid.length - 1, 'only the leading row');
+  const ch = drop.changes.join('\n');
+  assert.ok(/1 row\(s\) above the first state section are left out \(source rows 3–3\) — they are hidden in this sheet/.test(ch), ch);
+  assert.ok(!/come before the first state section/.test(ch), 'not also called "Multi-state / other"');
+  const cfg = fs.readFileSync(path.join(__dirname, '../../web-app/00_config.js'), 'utf8');
+  const spec = (k) => (new RegExp(k + ': \\{[\\s\\S]*?\\n  \\}')).exec(cfg)[0];
+  assert.ok(/beforeSections: 'drop'/.test(spec('BcbsPayors')) && !/beforeSections/.test(spec('UhcPayors')), 'BCBS only (operator 2026-12-08)');
+  assert.ok(/insPayorFromSource_\(grid, \{ beforeSections: spec\.beforeSections \}\)/.test(extractRawFunction('Code.js', 'kbImportDataTable')), 'the import hands the table\'s choice to the converter');
+  // FO-26-11: the order of the cards.
+  const H = ['Insurance', 'State', 'Payer ID', 'K0800', 'K0814'];
+  const ctx = pt1SearchCtx_({ InsurancePayors: [H,
+    ['medicaid', 'Texas', '12345', '', ''],
+    ['texas medicaid star', 'Texas', '1', 'X', 'NO'],
+    ['texas medicaid chip', 'Texas', '2', '', 'TRY']] }, '');
+  const r = hJ(ctx.searchInsurancePayors('medicaid'));
+  assert.deepStrictEqual(r.matches.map((m) => m.name || m.insurance || m.payor), ['texas medicaid star', 'texas medicaid chip', 'medicaid'],
+    'the bare "medicaid" row scores highest on the name, and is drawn last: it has no answer');
+  assert.strictEqual(r.matches[2].blank.length, r.matches[2].codeCount, 'its card still says every code is blank');
+});
+
+test('26post (operator 2026-12-08): a listed delivery city\'s Accepts cell decides for the items limited to listed cities — read by token: any word of refusal is "not served", anything else (the real sheet\'s "Exact City We Can Take Scooter" included) serves; the city line says a refusal under a warning (driven)', () => {
+  const A = (raw) => vm.runInContext('locCityAccepts_(' + JSON.stringify(raw) + ')', _vmCtx);
+  [['', 'yes'], [null, 'yes'], ['Yes', 'yes'], ['X', 'yes'], ['Scooters only', 'yes'], ['All items', 'yes'], ['POV, scooter', 'yes'],
+   ['Exact City We Can Take Scooter', 'yes'],   // THE REAL SHEET'S VALUE (operator 2026-12-08): a description, never "cannot tell"
+   ['Tuesdays', 'yes'], ['Noted', 'yes'],
+   ['No', 'no'], ['no', 'no'], ['N', 'no'], ['Nope', 'no'], ['Not accepted', 'no'], ['No scooters', 'no'], ['None', 'no'], ["Scooters don't deliver", 'no'], ['Scooters NOT accepted', 'no']]
+    .forEach(([raw, want]) => assert.strictEqual(A(raw), want, JSON.stringify(raw)));
+  const V = (matches) => JSON.parse(vm.runInContext('JSON.stringify(oopEligibilityCheck_({ kind: "cities" }, ' +
+    JSON.stringify({ hasCityRows: true, city: 'Dallas', cityMatches: matches }) + '))', _vmCtx));
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: '' }]).verdict, 'yes', 'a listed city with nothing in Accepts serves, as before');
+  const no = V([{ name: 'Dallas', state: 'TX', accepts: 'No' }]);
+  assert.deepStrictEqual([no.verdict, /listed, but its Accepts cell says "No" — not served there/.test(no.why)], ['no', true], 'THE CASE: "No" is answered as written');
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'Exact City We Can Take Scooter' }]).verdict, 'yes', 'the real sheet\'s city rows still answer yes');
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'No' }, { name: 'Dallas', state: 'TX', accepts: 'Scooters only' }]).verdict, 'yes', 'two rows: any that serves answers yes');
+  // The answer ships what each listed city's cell says, and the line draws it.
+  assert.ok(/deliveryCities: cityHits\.map\(function \(c\) \{ return Object\.assign\(\{\}, c, \{ served: locCityAccepts_\(c\.accepts\) \}\); \}\)/.test(serverSource()), 'one reader for the verdict and the line');
+  const kb = fs.readFileSync(path.join(__dirname, '../../web-app/kb/script_kb.html'), 'utf8');
+  assert.ok(/icon\(anyNot \? 'warning' : 'checkCircle', 12\)/.test(kb) && /listed, but its Accepts cell says "' \+ esc\(acc\) \+ '": not served/.test(kb), 'a not-served city is said, under a warning');
+});
+
+test('FO-26-99 (operator 2026-12-08): the brand green as TEXT, and a green fill under text, are --accent-ink app-wide — and the success green --good-ink — so light mode is 5.9:1, not 4.39:1; a hover takes the step darker so it still moves; dark mode is unchanged (derived over every partial)', () => {
+  const files = [];
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p); else if (/\.html$/.test(e.name) && e.name !== 'styles_design_tokens.html' && e.name !== 'form_public.html') files.push(p);
+  });
+  walk(path.join(__dirname, '../../web-app'));
+  const text = [], fill = [];
+  let inks = 0;
+  files.forEach((f) => {
+    const src = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(path.join(__dirname, '../..'), f);
+    (src.match(/(^|[^-\w])color\s*:\s*var\(--(?:accent|good)\)/gm) || []).forEach((m) => text.push(rel + ': ' + m.trim()));
+    src.split('\n').forEach((l) => {
+      if (/background(?:-color)?\s*:\s*var\(--(?:accent|good)\)/.test(l) && /(^|[^-\w])color\s*:\s*(var\(--paper(?:-card)?\)|#fff\b|#ffffff\b|white\b)/.test(l)) fill.push(rel + ': ' + l.trim().slice(0, 90));
+      if (l.indexOf('var(--accent-ink)') >= 0 || l.indexOf('var(--good-ink)') >= 0) inks++;
+    });
+  });
+  assert.deepStrictEqual(text, [], 'THE RULE: no text in the plain green — it is 4.39:1 on white in light mode');
+  assert.deepStrictEqual(fill, [], 'no light text on a plain green fill');
+  assert.ok(inks >= 80, 'non-vacuous: the partials read the ink tokens (' + inks + ' lines)');
+  const tok = fs.readFileSync(path.join(__dirname, '../../web-app/styles_design_tokens.html'), 'utf8');
+  assert.ok(/:root, body \{ --accent-ink-hover: color-mix\(in oklab, var\(--accent-2\), var\(--ink\) 22%\);\s*--good-ink: var\(--success-deep\); --good-ink-hover:/.test(tok), 'light: a hover a step darker than the ink; the success ink is --success-deep');
+  assert.ok(/body\[data-mode="dark"\] \{ --accent-ink-hover: var\(--accent-2\);\s*--good-ink: var\(--good\); --good-ink-hover: var\(--success-deep\); \}/.test(tok), 'dark: exactly what the fills and hovers were before');
+  assert.ok(!/oklch/.test(tok.slice(tok.indexOf('--accent-ink-hover'), tok.indexOf('--accent-ink-hover') + 300)), 'mixed in oklab (INV-165)');
+  // Every hover that went to --accent-2 on an ink fill now moves.
+  const st = fs.readFileSync(path.join(__dirname, '../../web-app/styles.html'), 'utf8') + fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(!/:hover[^{]*\{[^}]*background(?:-color)?:\s*var\(--accent-2\)/.test(st), 'no hover fills with --accent-2 (it IS the ink in light mode, so it would not move)');
+});
+
+
+test('FO-26-106 (operator 2026-12-08): a warehouse row\'s "No …" Accepts note takes the items it names out of that warehouse\'s radius — scooters by name or POV code, any HCPCS code it lists; the real Hawaii note; a word the check cannot read leaves a yes that rests on that warehouse "cannot tell" (driven)', () => {
+  const { ctx, J } = c23Elig_;
+  vm.runInContext(extractRawFunction('Code.js', 'locItemWarehouseSkips_'), ctx, { filename: 'fo106#skips' });
+  // The parser, over the operator's real values.
+  assert.deepStrictEqual(J('locWarehouseExcludes_("No Scooter in HI or K0827")'),
+    { raw: 'No Scooter in HI or K0827', scooter: true, codes: ['K0827'], unread: [] }, 'THE NOTE: scooters and K0827, the state passed over');
+  assert.strictEqual(J('locWarehouseExcludes_("With 100 Miles Of This Address")'), null, 'the radius rows refuse nothing');
+  assert.strictEqual(J('locWarehouseExcludes_("Exact City We Can Take Scooter")'), null, 'nor does the city wording');
+  assert.strictEqual(J('locWarehouseExcludes_("")'), null, 'nor a blank cell');
+  assert.strictEqual(J('locWarehouseExcludes_("No")').scooter, true, 'a bare refusal names the column\'s subject, scooters');
+  assert.deepStrictEqual(J('locWarehouseExcludes_("No power chairs")').unread, ['power', 'chairs'], 'what it cannot read is KEPT, not dropped (g41)');
+  assert.strictEqual(J('locWarehouseExcludes_("No power chairs")').scooter, false, 'and is not guessed to be scooters');
+  // The loader keeps it beside the address, and names what it cannot read.
+  const grid = [['Type', 'Name', 'Address', 'State', 'Accepts'],
+    ['warehouse', 'Dallas', '2150 Irving Blvd, Dallas, TX 75207', '', 'With 100 Miles Of This Address'],
+    ['warehouse', 'Honolulu', '330 Sand Island Rd, Honolulu, HI', '', 'No Scooter in HI or K0827'],
+    ['warehouse', 'Phoenix', '100 Main St, Phoenix, AZ', '', 'No power chairs']];
+  ctx.LOCATION_ACCEPTANCE_TAB = 'LocationAcceptance'; ctx.LOC_MAX_ROWS = 2000;
+  ctx.getKbSS_ = () => ({ getSheetByName: () => ({ getLastRow: () => grid.length, getLastColumn: () => 5,
+    getRange: (r, c, n, w) => ({ getDisplayValues: () => grid.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)) }) }) });
+  const loc = J('getLocationAcceptance_()');
+  assert.deepStrictEqual(Object.keys(loc.warehouseExcludes).sort(), ['Honolulu', 'Phoenix'], 'only the rows that refuse something');
+  assert.strictEqual(loc.warehouses.Honolulu, '330 Sand Island Rd, Honolulu, HI', 'the warehouse is still a warehouse');
+  assert.ok(loc.unreadable.some((u) => u.name === 'Phoenix' && /power, chairs/.test(u.reason)), 'an unreadable note is named in the diagnostics');
+  assert.ok(!loc.unreadable.some((u) => u.name === 'Honolulu'), 'the real note is not');
+  // Which items each note takes out.
+  const ex = JSON.stringify(loc.warehouseExcludes);
+  const SK = (item) => J('locItemWarehouseSkips_(' + JSON.stringify(item) + ',' + ex + ')');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Pride Go-Go Scooter', codes: { tokens: [] } }).skip), ['Honolulu'], 'a scooter by its name');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Travel model', codes: { tokens: ['K0801'] } }).skip), ['Honolulu'], 'a scooter by its POV code');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Group 2 power chair', codes: { tokens: ['K0827'] } }).skip), ['Honolulu'], 'K0827 by its code');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Group 2 power chair', codes: { tokens: ['K0823'] } }).skip), [], 'another code is not');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Group 2 power chair', codes: { tokens: ['K0823'] } }).unsure), ['Phoenix'], 'but the unreadable note is a doubt for it');
+  assert.deepStrictEqual(Object.keys(SK({ name: 'Pride Go-Go Scooter', codes: { tokens: [] } }).unsure), ['Phoenix'], 'and for a scooter');
+  // The verdict.
+  const C = (where) => JSON.parse(vm.runInContext('JSON.stringify(oopEligibilityCheck_(' +
+    JSON.stringify({ kind: 'radius', miles: 100, anyWarehouse: true }) + ',' + JSON.stringify(where) + '))', _vmCtx));
+  const base = { warehouseNames: ['Dallas', 'Honolulu'], miles: { Dallas: 2400, Honolulu: 4 } };
+  assert.strictEqual(C(base).verdict, 'yes', 'without the note, the Hawaii warehouse delivers');
+  const hi = { Honolulu: 'No Scooter in HI or K0827' };
+  const r1 = C(Object.assign({}, base, { skipWarehouses: hi }));
+  assert.strictEqual(r1.verdict, 'no', 'THE REGRESSION: a scooter 4 miles from the Hawaii warehouse was a yes');
+  assert.ok(/Dallas/.test(r1.why) && /Honolulu \("No Scooter in HI or K0827"\) not counted/.test(r1.why), 'measured from the rest, and the note said: ' + r1.why);
+  const r2 = C({ warehouseNames: ['Honolulu'], miles: { Honolulu: 4 }, skipWarehouses: hi });
+  assert.strictEqual(r2.verdict, 'no', 'no other warehouse: a no');
+  assert.ok(/^Not delivered from Honolulu/.test(r2.why), 'that says why: ' + r2.why);
+  const doubt = { Honolulu: 'No power chairs' };
+  assert.strictEqual(C(Object.assign({}, base, { unsureWarehouses: doubt })).verdict, 'unknown', 'a yes that rests on an unreadable note is "cannot tell"');
+  assert.strictEqual(C({ warehouseNames: ['Dallas', 'Honolulu'], miles: { Dallas: 40, Honolulu: 4 }, unsureWarehouses: doubt }).verdict, 'yes', 'a yes another warehouse also gives stands');
+  assert.strictEqual(C(Object.assign({}, base, { unsureWarehouses: doubt, miles: { Dallas: 2400, Honolulu: 400 } })).verdict, 'no', 'a no is not weakened');
+  // Wired per item, into both payment paths.
+  const ep = stripJsComments_(extractRawFunction('Code.js', 'checkOopEligibility'));
+  assert.ok(/locItemWarehouseSkips_\(o, loc0\.warehouseExcludes\)/.test(ep), 'the endpoint asks per item');
+  assert.strictEqual((ep.match(/oopEligibilityCheck_\(oopEligibilityForPayment_\(rule, (true|false)\), iloc\)/g) || []).length, 2, 'insurance and out of pocket both use the item\'s own location');
+});
+
+
+test('26post Batch A + B (operator 2026-12-09): FO-26-97 a payor answer says when each table was imported — old past the server\'s number, unread said, never guessed; FO-26-101 a reply withheld from outside the org sends nobody to tell them; FO-26-48 a failed image load is reported through the host (driven + source)', () => {
+  const kb = fs.readFileSync(path.join(PA_WEB, 'kb/script_kb.html'), 'utf8');
+  const ctx = vm.createContext({ Date, Math, String, isFinite, esc: (x) => String(x), icon: () => '<svg></svg>' });
+  vm.runInContext(extractFnFrom(kb, 'insImportedHtml_'), ctx);
+  const NOW = Date.parse('2026-12-09T12:00:00Z');
+  const L = (t, stale, named) => ctx.insImportedHtml_(t, stale, named, NOW);
+  const T = (at) => ({ label: 'Medicare / MA', importedAt: at });
+  assert.ok(/was imported \d+ Dec 2026\.<\/div>$/.test(L(T('2026-12-01T12:00:00Z'), 90, true)) && !/old/.test(L(T('2026-12-01T12:00:00Z'), 90, true)), 'recent: the date');
+  const old = L(T('2026-08-01T12:00:00Z'), 90, true);
+  assert.ok(/class="kb-ins-imported old"/.test(old) && /130 days ago/.test(old), 'old past the number: ' + old);
+  assert.ok(!/old/.test(L(T('2026-08-01T12:00:00Z'), undefined, true)), 'no number from the server: no verdict (g131)');
+  assert.ok(/before the app recorded import dates/.test(L(T(''), 90, true)), 'an undated import says so');
+  assert.ok(/import date could not be read/.test(L(T(null), 90, true)), 'an unreadable map says so — never "not recorded"');
+  assert.strictEqual(L({ label: 'X' }, 90, true), '', 'an answer from before the change draws nothing');
+  assert.ok(/^<div class="kb-ins-imported">This table was imported/.test(L(T('2026-12-01T12:00:00Z'), 90, false)), 'one table: not named');
+  // Server: the date rides every answer, from the import or (before this change) the note's own stamp.
+  const srv = stripJsComments_(extractRawFunction('Code.js', 'searchInsurancePayors'));
+  assert.ok(/importedAt: n \? \(n\.importedAt \|\| n\.at \|\| ''\) : ''/.test(srv) && /staleDays: INS_PAYOR_STALE_DAYS/.test(srv) && /importedAt: noteError \? null : t\.importedAt/.test(srv), 'the answer carries the date, the server\'s number and null for an unreadable map');
+  const imp = stripJsComments_(extractRawFunction('Code.js', 'kbImportDataTable'));
+  assert.ok(/!conv && spec\.sourceFormat === 'payorAcceptance'/.test(imp) && /importDateWarning/.test(imp), 'a tab-shaped import is dated, and a failed date is said');
+  const sk = imp.slice(imp.indexOf('!conv && spec.sourceFormat'), imp.indexOf('if (conv) {', imp.indexOf('!conv && spec.sourceFormat')));
+  assert.ok(!/catch \(eM\)/.test(sk) && /const m0 = insPayorNotesParse_/.test(sk), 'an unreadable map is NOT started afresh by a dated import (it would drop every other table\'s note)');
+  // FO-26-101.
+  const sp = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'spanishResolveReplyNote_'), sp);
+  const note = sp.spanishResolveReplyNote_({ sent: false, reason: 'outside' });
+  assert.ok(/No reply was sent/.test(note) && /never replies outside it/.test(note) && !/Tell the requester/.test(note), 'THE WORDING: ' + note);
+  // FO-26-48: the host contract carries the hook; Team Tools sends it to the beacon, the handbook keeps none.
+  const shared = fs.readFileSync(path.join(PA_WEB, 'shared/script_manual_render.html'), 'utf8');
+  assert.ok(/reportImageError: function \(\) \{\},/.test(shared) && /MANUAL_HOST\.reportImageError\(/.test(extractFnFrom(shared, 'kbImgReportFail_')), 'the reader reports through the host');
+  assert.ok(/reportImageError: function \(msg\) \{ if \(typeof errBeaconSend_ === 'function'\) errBeaconSend_\(msg, '', 'errorState'\); \}/.test(kb), 'Team Tools: the ClientErrors beacon');
+  const hb = fs.readFileSync(path.join(__dirname, '../../handbook-app/script_handbook.html'), 'utf8');
+  assert.ok(/reportImageError: function \(\) \{\},/.test(hb), 'the handbook app installs it as a no-op');
+  const rc = vm.createContext({ String, document: { documentElement: { hasAttribute: () => true } }, MANUAL_HOST: { reportImageError: (m) => { rc.sent = m; } } });
+  vm.runInContext(extractFnFrom(shared, 'kbImgReportFail_'), rc);
+  rc.kbImgReportFail_('handbook', 3, 'Not authorized.');
+  assert.strictEqual(rc.sent, 'handbook image load failed (3 images, pop-out): Not authorized.', 'the pop-out is named in the report');
+});
+
+
+test('FO-26-98 (operator 2026-12-09): an article image no stored text names — in any tab of the KB or HR spreadsheets but the image tabs — and stored over the grace period is offered for removal; an admin press removes only those, checked again, refused when the Reference changed or a spreadsheet could not be searched (driven over fake spreadsheets)', () => {
+  const H = ['Key', 'Sha', 'Type', 'Kind', 'Part', 'Data', 'ImportedAt'];
+  const K = (c) => 'kbimg-' + c.repeat(24);
+  // Its own clock: an earlier pin may leave the host's Date.now frozen (g116).
+  const FIXED_NOW = Date.parse('2026-12-09T12:00:00Z');
+  const FixedDate = Object.assign(function (...a) { return new Date(...a); }, { now: () => FIXED_NOW, parse: Date.parse });
+  const ctx = vm.createContext({ String, Number, Object, Array, Math, JSON, RegExp, Date: FixedDate, isFinite, Infinity, console,
+    KB_IMAGE_KEY_RE: /^kbimg-[a-f0-9]{24}$/, KB_IMAGES_TAB: 'KbImages', KB_IMAGES_HEADERS: H,
+    KBMG: { KEY: 0, SHA: 1, TYPE: 2, KIND: 3, PART: 4, DATA: 5, IMPORTED_AT: 6 }, KB_IMAGE_ORPHAN_GRACE_DAYS: 30,
+    KB_IMAGE_REF_SKIP_TABS: ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages'],
+    diagTsMs_: (v) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(v)) ? Date.parse(String(v).replace(' ', 'T') + 'Z') : null) });
+  ['kbImageOrphans_', 'kbImageKeysIn_', 'kbImageReferences_', 'kbImageRows_', 'kbRemoveUnusedImages', 'contiguousRowRunsDesc_', 'kbImageTabHeaderOk_']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'fo98#' + f }));
+  const sheet = (name, rows) => ({ rows, getName: () => name, getLastRow: () => rows.length, getMaxRows: () => Math.max(rows.length, 10),
+    getRange: (r, c, n, w) => ({ getValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + (w || 1))) }),
+    deleteRows: (start, count) => { rows.splice(start - 1, count); }, insertRowAfter: () => {},
+    createTextFinder: (re) => ({ useRegularExpression: () => ({ findAll: () => {
+      const out = [], rx = new RegExp(re);
+      rows.forEach((r) => r.forEach((v) => { if (rx.test(String(v))) out.push({ getValue: () => v }); }));
+      return out; } }) }) });
+  const old = '2026-09-01 10:00:00', fresh = '2026-12-05 10:00:00';
+  const img = sheet('KbImages', [H,
+    [K('a'), 's', 'image/png', 'paste', 0, 'AAA', old],      // used by an article
+    [K('b'), 's', 'image/png', 'paste', 0, 'AAA', old],      // unused, old — two parts
+    [K('b'), 's', 'image/png', 'paste', 1, 'AAA', old],
+    [K('c'), 's', 'image/png', 'paste', 0, 'AAA', fresh],    // unused, recent: kept
+    [K('d'), 's', 'image/png', 'paste', 0, 'AAA', 'not a date'],   // unused, undated: kept
+    [K('e'), 's', 'image/png', 'paste', 0, 'AAA', old],      // named only by an old revision
+    [K('f'), 's', 'image/png', 'paste', 0, 'AAA', old],      // named only by an employee document
+    [K('9'), 's', 'image/png', 'paste', 0, 'AAA', old],      // unused, old — but not in the list a press removes
+    ['junk', '', '', '', 0, '', old]]);                      // not an image key: never touched
+  const kb = { getSheets: () => [img,
+    sheet('KB', [['Id', 'Body'], ['a1', 'See ![x](kbimg:' + K('a') + ')']]),
+    sheet('KbRevisions', [['Rev', 'Body'], ['r1', '![old](kbimg:' + K('e') + ')']]),
+    sheet('ManualImages', [H, [K('b'), '', '', '', 0, '', old]])],   // an image tab names nothing
+    getSheetByName: (n) => (n === 'KbImages' ? img : null) };
+  const hr = { getSheets: () => [sheet('EmpDocs', [['Id', 'Body'], ['d1', '![logo](kbimg:' + K('f') + ')']]), sheet('CoachingImages', [H, [K('b'), '', '', '', 0, '', old]])] };
+  let hrMode = 'ok', gen = '7', audits = [];
+  Object.assign(ctx, { getKbSS_: () => kb, hrDocsConfigured_: () => hrMode !== 'unset',
+    getHrDocsSS_: () => { if (hrMode === 'throw') throw new Error('no access'); return hr; }, kbGeneration_: () => gen,
+    getEmployeeInfo_: () => ({ isAdmin: true, email: 'admin@x' }), LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    writeAuditLog_: (e, a, x, y, z, n, notes) => audits.push(a + ' ' + notes) });
+  // The keys a text names.
+  assert.deepStrictEqual(hJ(ctx.kbImageKeysIn_('a ![x](kbimg:' + K('a') + ') b ' + K('b') + ' kbimg-123')), [K('a'), K('b')]);
+  // The references: articles, revisions, employee documents — never an image tab.
+  const refs = hJ(ctx.kbImageReferences_());
+  assert.deepStrictEqual(Object.keys(refs.keys).sort(), [K('a'), K('e'), K('f')], 'THE REFERENCES: KB + revisions + HR, image tabs skipped');
+  assert.strictEqual(refs.error, '');
+  // The rule.
+  const NOW = Date.parse('2026-12-09T12:00:00Z');
+  const res = hJ(ctx.kbImageOrphans_(hJ(ctx.kbImageRows_(img)), refs.keys, NOW, 30));
+  assert.deepStrictEqual([res.stored, res.used, res.recent, res.undated, res.orphanRows], [7, 3, 1, 1, 3], JSON.stringify(res));
+  assert.deepStrictEqual(res.orphans.map((o) => [o.key, o.rows]), [[K('b'), [3, 4]], [K('9'), [9]]], 'only the old unused images, every row of each');
+  // HR unreadable: an error, never "nothing named" (g128); HR not set up: nothing to name.
+  hrMode = 'throw';
+  assert.ok(/employee documents spreadsheet could not be searched/.test(ctx.kbImageReferences_().error));
+  hrMode = 'unset';
+  assert.deepStrictEqual([ctx.kbImageReferences_().error, ctx.kbImageReferences_().hr], ['', 'unset']);
+  hrMode = 'throw';
+  let r = hJ(ctx.kbRemoveUnusedImages([K('b')], '7'));
+  assert.ok(r.error && /nothing was removed/.test(r.error) && img.rows.length === 10, 'a search that failed removes nothing: ' + JSON.stringify(r));
+  hrMode = 'ok';
+  // The Reference changed since the report: refused.
+  r = hJ(ctx.kbRemoveUnusedImages([K('b')], '6'));
+  assert.ok(/changed since this list was made/.test(r.error) && img.rows.length === 10, 'a stale list removes nothing');
+  // Asked for a used key and a recent one beside the unused one: only the unused one goes.
+  r = hJ(ctx.kbRemoveUnusedImages([K('b'), K('a'), K('c'), 'junk'], '7'));
+  assert.deepStrictEqual([r.success, r.removed, r.rows, r.kept], [true, 1, 2, 2], JSON.stringify(r));
+  assert.deepStrictEqual(img.rows.map((x) => x[0]), ['Key', K('a'), K('c'), K('d'), K('e'), K('f'), K('9'), 'junk'], 'THE REMOVAL: b\'s two rows, nothing else — an unused image the press did not list stays');
+  assert.ok(/^KbImagesRemoveUnused images=1; rows=2; asked=3$/.test(audits[0]), 'audited with counts: ' + audits[0]);
+  // A changed header refuses by name.
+  img.rows[0] = ['Key', 'Sha', 'Type', 'Kind', 'Part', 'Data', 'When'];
+  assert.ok(/header row was changed/.test(ctx.kbRemoveUnusedImages([K('e')], '7').error));
+  // Non-admins are refused before anything is read.
+  ctx.getEmployeeInfo_ = () => ({ isAdmin: false });
+  assert.strictEqual(ctx.kbRemoveUnusedImages([K('b')], '7').error, 'Admin access required.');
+  // Storage Health rides it; deploy readiness does not.
+  const core = stripJsComments_(extractRawFunction('Code.js', 'getStorageHealth'));
+  assert.ok(/const scanImages = !opts \|\| opts\.scanImages !== false/.test(core) && /\(scanImages && kbStore\.reachable\) \? kbImageUsage_\(\) : null/.test(core) && /kbImages: kbImages/.test(core));
+  assert.ok(/scanImages: false/.test(extractRawFunction('Code.js', 'getDeployReadiness')));
+  // The panel: counts, the kept ones, the button only for the unused ones; an error offers nothing.
+  const sb = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRenderKbImagesHealth_');
+  vm.runInContext('var CN_KBIMG_UNUSED = null;', sb);
+  const html = sb.cnRenderKbImagesHealth_({ stored: 6, used: 3, recent: 1, undated: 1, orphanRows: 2, graceDays: 30, generation: '7', orphans: [{ key: K('b'), rows: [3, 4] }] });
+  assert.ok(/6 article images stored · 3 in use · 1 unused but stored in the last 30 days \(kept/.test(html) && /1 with an unreadable date \(kept\)/.test(html), html);
+  assert.ok(/Remove 1 unused image</.test(html) && JSON.stringify(sb.CN_KBIMG_UNUSED) === JSON.stringify({ keys: [K('b')], generation: '7' }), 'the button removes exactly the listed key at the read generation');
+  const bad = sb.cnRenderKbImagesHealth_({ error: 'The KB spreadsheet could not be searched (x)' });
+  assert.ok(/could not be counted/.test(bad) && !/<button/.test(bad) && sb.CN_KBIMG_UNUSED === null, 'an error offers nothing to remove');
+});
+
+
+test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up its claim once no execution could still be running, and the next run says so; a failed or partial run, or one that found the last cut off, emails the handbook admins — counts and the reason, never a reader\'s address — and Team progress says both (driven)', () => {
+  const outcome = (sb) => JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME || 'null');
+  const late = (sb) => hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { departments: ['1 · Intro'] } });
+  const MAX = c26Const_(c26Team_(0, {}), 'HB_REMINDERS_RUN_MAX_MS');
+  assert.ok(MAX >= 360000 && MAX < 900000, 'longer than Apps Script\'s six-minute execution, shorter than the 15-minute claim: ' + MAX);
+  // Pure: the cut-off rule and when the admins hear.
+  const sb0 = c26Team_(0, {});
+  const now = Date.now();
+  assert.deepStrictEqual([sb0.hbRunCutOff_({ status: 'running', at: now - MAX - 1 }, now), sb0.hbRunCutOff_({ status: 'running', at: now - 1000 }, now),
+    sb0.hbRunCutOff_({ status: 'ok', at: now - 9e9 }, now), sb0.hbRunCutOff_(null, now)], [true, false, false, false]);
+  assert.deepStrictEqual(['ok', 'idle', 'partial', 'failed'].map((st) => sb0.hbRemindersNeedAlert_({ status: st })), [false, false, true, true]);
+  assert.strictEqual(sb0.hbRemindersNeedAlert_({ status: 'ok', previousCutOff: 1 }), true, 'a cut-off found is said even when this run went well');
+  const text = sb0.hbRemindersAlertText_({ status: 'partial', sent: 2, failed: 1, overdue: 3, error: 'Service invoked too many times', previousCutOff: Date.parse('2026-12-08T13:00:00Z') }, 'https://x/exec');
+  assert.ok(/finished with problems/.test(text) && /2 sent, 1 could not be sent, 3 people overdue/.test(text) && /Service invoked too many times/.test(text) && /2026-12-08 13:00 UTC, was cut off/.test(text) && /https:\/\/x\/exec/.test(text), text);
+  assert.ok(!/@/.test(text), 'no address rides the alert');
+  // Driven: a run cut off two hours ago still holds its 15-minute claim — THE REGRESSION: the next run was refused until it expired.
+  const sb = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  late(sb); hbAs_(sb, 'owner@example.org');
+  const cutAt = Date.now() - MAX - 60000;
+  sb.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() + 600000);
+  sb.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify({ status: 'running', at: cutAt });
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.sent, r.previousCutOff, r.alert], ['ok', 2, cutAt, 'sent'], 'THE RECOVERY: the run goes ahead, says what it found and tells the admins: ' + JSON.stringify(r));
+  const alerts = sb.__mails.filter((m) => /^Handbook reminders:/.test(m.subject));
+  assert.ok(alerts.length === 1 && /a run was cut off/.test(alerts[0].subject) && alerts[0].to === 'owner@example.org', JSON.stringify(alerts.map((m) => [m.to, m.subject])));
+  assert.deepStrictEqual([outcome(sb).previousCutOff, outcome(sb).alert, sb.__props().HANDBOOK_REMINDERS_RUNNING], [cutAt, 'sent', undefined]);
+  // A clean run with nothing cut off emails nobody but the readers.
+  const quiet = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  late(quiet);
+  const q = hbPlainV_(hbAs_(quiet, 'owner@example.org').hbSendTrainingReminders());
+  assert.ok(q.status === 'ok' && !q.alert && quiet.__mails.every((m) => !/^Handbook reminders:/.test(m.subject)), JSON.stringify(q));
+  // Team progress ships the server's run length; the page says what happened.
+  assert.strictEqual(hbPlainV_(hbAs_(sb, 'boss@ex.org').hbTeamProgress()).reminderRunMaxMs, MAX);
+  const page = vm.createContext({ Date, Number, String });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), page);
+  const T = (o, at) => page.hbReminderRunText_(o, at, MAX);
+  assert.ok(/was cut off before it finished — the next run takes over, and emails the handbook admins/.test(T({ status: 'running', at: 1e12 }, 1e12 + MAX + 1)));
+  assert.ok(/^ A run started /.test(T({ status: 'running', at: 1e12 }, 1e12 + 1000)));
+  assert.ok(/^ A run started /.test(page.hbReminderRunText_({ status: 'running', at: 1e12 }, 1e12 + MAX + 1)), 'no number from the server: no verdict (g131)');
+  const ok = T({ status: 'ok', at: 1e12, sent: 2, failed: 0, overdue: 2, previousCutOff: 1e12 - 86400000, alert: 'sent' }, 1e12);
+  assert.ok(/The run before it \(.*\) was cut off\. The handbook admins were emailed\.$/.test(ok), ok);
+  assert.ok(/Emailing the handbook admins failed \(quota\)\.$/.test(T({ status: 'failed', at: 1e12, error: 'x', alert: 'failed: quota' }, 1e12)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

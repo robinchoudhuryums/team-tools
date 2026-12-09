@@ -8,8 +8,8 @@
  * `on`, the daily run sends nothing and says so.
  *
  * A run emails each reader who has an OVERDUE plan — on a weekday only (26post
- * R8: Saturday and Sunday send nothing; the CDR Report's company holidays are
- * not known to this project) — one email per person per day at most (HANDBOOK_REMINDERS_LAST records who was sent one today), the
+ * R8: Saturday and Sunday send nothing; FO-26-49: nor a company holiday, from
+ * the copy Team Tools keeps in KbSearchConfig, refreshed nightly) — one email per person per day at most (HANDBOOK_REMINDERS_LAST records who was sent one today), the
  * plans' titles and due dates, and a link to the handbook. The email carries no
  * quiz answers and nothing typed by the reader. It counts against the deploying
  * account's daily email allowance, which Team Tools shares while the app runs
@@ -37,6 +37,13 @@ const HB_REMINDERS_PIECE = 8000;       // characters of addresses per property �
 const HB_REMINDERS_PIECES_MAX = 20;    // so the day's list holds about 160 KB of addresses; past it the run says so
 const HB_REMINDERS_SAVE_EVERY = 25;    // the sent list is written after this many emails, and at the end
 const HB_REMINDERS_LEASE_MS = 900000;  // a run's claim, fifteen minutes — longer than a run can last
+// FO-26-95 (operator 2026-12-09): Apps Script ends an execution at six minutes,
+// so a run whose record still says `running` past this was CUT OFF — its claim
+// is released early, the next run says so, and the admins are emailed.
+const HB_REMINDERS_RUN_MAX_MS = 420000;
+// FO-26-49 (26post): Team Tools refreshes its copy of the company holidays
+// nightly; one older than this is not trusted (the nightly job has stopped).
+const HB_HOLIDAY_MIRROR_MAX_DAYS = 7;
 
 /** Are reminder emails on? Only the exact word `on`. */
 function hbRemindersOn_() {
@@ -123,10 +130,10 @@ function hbRemindersLastSave_(props, today, emails) {
 }
 /** PURE (Node-pinned) — 26post R8 (operator 2026-12-03, FO-26-31): is
  *  `iso` a day the reminders go out? Monday to Friday, as Team Tools' routine
- *  mail (`mailRunPlan_`). Its company holidays are NOT known here: the
- *  calendar is a tab of the CDR Report, which this project cannot read, so a
- *  company holiday that falls on a weekday still sends. A date that is not a
- *  date sends — a calendar slip must never silence the mail. */
+ *  mail (`mailRunPlan_`). The company holidays are checked apart, from Team
+ *  Tools' copy (`hbHolidaysKnown_`, FO-26-49) — this project cannot read the
+ *  CDR Report. A date that is not a date sends — a calendar slip must never
+ *  silence the mail. */
 function hbReminderWorkday_(iso) {
   const s = String(iso || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return true;
@@ -134,6 +141,28 @@ function hbReminderWorkday_(iso) {
   if (isNaN(d.getTime())) return true;
   const dow = d.getUTCDay();
   return dow !== 0 && dow !== 6;
+}
+/** PURE (Node-pinned) — FO-26-49 (26post, operator 2026-12-08): the company
+ *  holidays Team Tools copies into KbSearchConfig (`kbHolidayMirror_`), read
+ *  for `todayIso`. {known, dates: {iso: true}, source, why}: not known when the
+ *  copy is missing, malformed, from the future or older than
+ *  HB_HOLIDAY_MIRROR_MAX_DAYS — then the run sends on a weekday as before and
+ *  SAYS the holidays were not known (never read as "no holiday", INV-187). */
+function hbHolidaysKnown_(h, todayIso) {
+  const out = { known: false, dates: {}, source: '', why: '' };
+  if (!h || !Array.isArray(h.dates) || !/^\d{4}-\d{2}-\d{2}$/.test(String(h.checked || ''))) {
+    out.why = 'Team Tools has not copied them here yet';
+    return out;
+  }
+  const age = Math.round((Date.parse(String(todayIso) + 'T12:00:00Z') - Date.parse(h.checked + 'T12:00:00Z')) / 86400000);
+  if (!(age >= 0) || age > HB_HOLIDAY_MIRROR_MAX_DAYS) {
+    out.why = 'Team Tools\' copy was last refreshed ' + h.checked;
+    return out;
+  }
+  h.dates.forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) out.dates[d] = true; });
+  out.known = true;
+  out.source = h.source === 'company' ? 'company' : 'federal';
+  return out;
 }
 /** The last run's outcome, for Team progress: {} when none is on record. */
 function hbRemindersOutcome_() {
@@ -144,6 +173,41 @@ function hbRemindersOutcome_() {
 function hbRemindersStamp_(props, out) {
   const rec = Object.assign({ at: Date.now() }, out);
   try { props.setProperty(HB_REMINDERS_OUTCOME_PROP, JSON.stringify(rec).slice(0, 8000)); } catch (e) { console.warn('Could not record the reminder run: ' + e.message); }
+  return out;
+}
+
+/** PURE (Node-pinned) — FO-26-95: was the run this record describes cut off?
+ *  A record still `running` longer than any execution can last. */
+function hbRunCutOff_(o, nowMs) {
+  return !!o && o.status === 'running' && Number(o.at) > 0 && nowMs - Number(o.at) > HB_REMINDERS_RUN_MAX_MS;
+}
+/** PURE (Node-pinned) — FO-26-95: should the handbook admins hear about this
+ *  run? A failed or partial run, or one that found the run before it cut off. */
+function hbRemindersNeedAlert_(out) {
+  return !!out && (out.status === 'failed' || out.status === 'partial' || !!out.previousCutOff);
+}
+/** PURE (Node-pinned) — the admins' email: the status, the counts and the
+ *  reason, never a reader's address (the counts are enough to act on). */
+function hbRemindersAlertText_(out, url) {
+  const n = function (v) { return Number(v) || 0; };
+  const lines = ['The handbook\'s daily training-reminder run ' + (out.status === 'failed' ? 'failed' : (out.status === 'partial' ? 'finished with problems' : 'ran')) + '.'];
+  if (out.status !== 'failed' || out.sent != null) lines.push(n(out.sent) + ' sent, ' + n(out.failed) + ' could not be sent, ' + n(out.overdue) + ' people overdue.');
+  if (out.error) lines.push('Reason: ' + String(out.error).slice(0, 300));
+  if (out.notRecorded) lines.push('Who was emailed today could not be recorded, so a second run today may email them again.');
+  if (out.previousCutOff) lines.push('The run before it, started ' + new Date(Number(out.previousCutOff)).toISOString().replace('T', ' ').slice(0, 16) + ' UTC, was cut off before it finished — anyone it had not reached was emailed by this run.');
+  lines.push('Team progress in the handbook shows the last run' + (url ? ': ' + url : '.'));
+  return lines.join('\n\n');
+}
+/** FO-26-95 — email the handbook admins about a run that needs a look, and
+ *  say on the record whether that worked. Never throws. */
+function hbRemindersAlert_(out, url) {
+  if (!hbRemindersNeedAlert_(out)) return out;
+  try {
+    const to = hbAdmins_();
+    if (!to.length) { out.alert = 'none'; return out; }
+    MailApp.sendEmail({ to: to.join(','), subject: 'Handbook reminders: ' + (out.status === 'failed' ? 'the run failed' : (out.status === 'partial' ? 'the run had problems' : 'a run was cut off')), body: hbRemindersAlertText_(out, url) });
+    out.alert = 'sent';
+  } catch (err) { out.alert = 'failed: ' + String(err && err.message || err).slice(0, 200); }
   return out;
 }
 
@@ -158,28 +222,46 @@ function hbSendTrainingReminders() {
   // 26post R8 (FO-26-31): not on a weekend. Nothing is owed for the day: the
   // next workday's run emails everyone still overdue.
   if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
+  // FO-26-49: nor on a company holiday, from Team Tools' copy of the calendar.
+  let hol;
+  try { hol = hbHolidaysKnown_(hbSearchConfig_().holidays, hbDay_(new Date())); }
+  catch (e) { hol = { known: false, dates: {}, why: 'the copy could not be read: ' + String(e && e.message || e) }; }
+  if (hol.dates[hbDay_(new Date())]) return hbRemindersStamp_(props, { status: 'idle', holiday: true, skipped: 'Not sent on a company holiday.' });
+  const holNote = hol.known ? (hol.source === 'federal' ? { holidaysFederal: true } : {}) : { holidaysUnknown: hol.why };
   // One run at a time: a claim taken under the lock, held past it. Two runs at
   // once (the trigger and a press in the editor) each read the sent list
   // before the other wrote it, and emailed everyone twice.
-  let claimed = false, claim;
+  let claimed = false, claim, previousCutOff = 0;
   try {
     claim = hbWithLock_(function () {
       const until = Number(props.getProperty(HB_REMINDERS_RUNNING_PROP)) || 0;
-      if (until > Date.now()) return { success: false, running: true };
+      // FO-26-95: a claim whose run was cut off is released early — its record
+      // still says `running` past any execution's length.
+      const prev = hbRemindersOutcome_();
+      const cut = hbRunCutOff_(prev, Date.now());
+      if (until > Date.now() && !cut) return { success: false, running: true };
+      if (cut) previousCutOff = Number(prev.at);
       props.setProperty(HB_REMINDERS_RUNNING_PROP, String(Date.now() + HB_REMINDERS_LEASE_MS));
       return { success: true };
     });
   } catch (err) { claim = { success: false, error: 'The run could not be started: ' + String(err && err.message || err) }; }
+  let url = '';
+  try { url = hbAppUrl_(props.getProperty(HB_URL_PROP), ScriptApp.getService().getUrl() || ''); } catch (e) { url = ''; }
+  // FO-26-95: every ending that needs a look emails the admins, then is recorded.
+  const finish = function (out) {
+    if (previousCutOff) out.previousCutOff = previousCutOff;
+    return hbRemindersStamp_(props, hbRemindersAlert_(out, url));
+  };
   if (!claim.success) {
     // The other run records its own outcome; this one must not write over it.
-    return claim.running ? { skipped: 'Another reminder run is in progress.' } : hbRemindersStamp_(props, { status: 'failed', error: claim.error });
+    return claim.running ? { skipped: 'Another reminder run is in progress.' } : finish({ status: 'failed', error: claim.error });
   }
   claimed = true;
   // A run the platform cuts off records nothing more, so it says it started.
   hbRemindersStamp_(props, { status: 'running' });
   try {
     const st = hbStore_();
-    if (st.error) return hbRemindersStamp_(props, { status: 'failed', error: st.error });
+    if (st.error) return finish({ status: 'failed', error: st.error });
     const people = hbPeopleRead_(st.ss, false), admins = hbAdmins_(), plans = hbPlanRows_(st.ss).rows;
     const ctx = hbProgressCtx_(st.ss);
     const overdue = {};
@@ -190,9 +272,6 @@ function hbSendTrainingReminders() {
     });
     const last = hbRemindersLast_(props, ctx.today);
     const picks = hbReminderPicks_(overdue, last, ctx.today);
-    let service = '';
-    try { service = ScriptApp.getService().getUrl() || ''; } catch (e) { service = ''; }
-    const url = hbAppUrl_(props.getProperty(HB_URL_PROP), service);
     let sent = 0, firstError = '', saved = true;
     const failed = [];
     const save = function () { saved = hbRemindersLastSave_(props, ctx.today, Object.keys(last).sort()) && saved; };
@@ -208,13 +287,13 @@ function hbSendTrainingReminders() {
       }
     });
     if (sent) save();
-    const out = { status: failed.length || !saved ? (sent || !failed.length ? 'partial' : 'failed') : 'ok',
-      sent: sent, failed: failed.length, overdue: Object.keys(overdue).length };
+    const out = Object.assign({ status: failed.length || !saved ? (sent || !failed.length ? 'partial' : 'failed') : 'ok',
+      sent: sent, failed: failed.length, overdue: Object.keys(overdue).length }, holNote);   // FO-26-49
     if (firstError) out.error = firstError;
     if (!saved) out.notRecorded = true;   // who was sent one today could not be kept: a second run today may email them again
-    return hbRemindersStamp_(props, out);
+    return finish(out);
   } catch (err) {
-    return hbRemindersStamp_(props, { status: 'failed', error: String(err && err.message || err) });
+    return finish({ status: 'failed', error: String(err && err.message || err) });
   } finally {
     if (claimed) { try { props.deleteProperty(HB_REMINDERS_RUNNING_PROP); } catch (e) {} }
   }

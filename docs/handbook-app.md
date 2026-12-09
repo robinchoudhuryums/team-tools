@@ -421,7 +421,12 @@ sync switch and Export / Copy / Import below.
   dates and a link (the app's /exec address, or `HANDBOOK_URL`). Each run
   records what it did, and Team training → My team shows it beside "Reminder
   emails are on": how many were sent and failed, a run that failed and why,
-  one that started and never finished, or that no run is on record. Turning
+  one that started and never finished, or that no run is on record. Since
+  FO-26-95 a run still marked running after seven minutes counts as cut off
+  (Apps Script stops a run at six): the next run goes ahead instead of waiting
+  for the 15-minute claim, and records it; a run that fails, has problems or
+  finds the last one cut off emails the handbook admins (counts and the reason,
+  no reader's address), and Team progress says whether it did. Turning
   them on is in
   [`operator-state.md`](operator-state.md#operator-the-handbook-app-hb1-2).
 - **Days** — a plan's due day and the day a sign-off was made — are the

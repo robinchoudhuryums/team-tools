@@ -116,10 +116,10 @@
   /* Manual Phase 1 (2026-10-06): the manual's two table conventions, as its HTML draws them.
      A STEP table (first header "Step") numbers its steps with an arrow down to the next;
      a header opening with \2713 / \2717 tints its column (the Do's & Don'ts tables). */
-  .kb-article table.kb-steps td:first-child { position: relative; text-align: center; font-weight: 600; color: var(--accent); padding-left: 10px; vertical-align: middle; }
+  .kb-article table.kb-steps td:first-child { position: relative; text-align: center; font-weight: 600; color: var(--accent-ink); padding-left: 10px; vertical-align: middle; }
   .kb-article table.kb-steps tbody tr:not(:last-child) td:first-child::after { content: "\2193"; position: absolute; left: 50%; bottom: -0.75em; transform: translateX(-50%); z-index: 1; padding: 0 3px; background: var(--paper-card); color: var(--muted); font-weight: 400; line-height: 1.3; }
   .kb-article table.kb-dodont td, .kb-article table.kb-dodont th { padding-left: 10px; }
-  .kb-article table.kb-dodont th.kb-do { color: var(--good); border-bottom-color: var(--good); }
+  .kb-article table.kb-dodont th.kb-do { color: var(--good-ink); border-bottom-color: var(--good); }
   .kb-article table.kb-dodont th.kb-dont { color: var(--danger); border-bottom-color: var(--danger); }
   .kb-article table.kb-dodont td.kb-do { background: var(--good-soft); }
   .kb-article table.kb-dodont td.kb-dont { background: var(--danger-soft); }
@@ -140,6 +140,7 @@
   .kb-img-pending .kb-img-st { font-weight: 600; color: var(--ink); }
   .kb-img-pending .kb-img-alt { font-size: .76rem; color: var(--muted); }
   .kb-img-pending .kb-img-note { font-size: .76rem; color: var(--muted); }
+  .kb-img-pending .kb-img-why { font-size: .72rem; color: var(--muted); word-break: break-word; }   /* FO-26-48 */
   .kb-img-pending .kb-img-retry { align-self: flex-start; margin-top: 4px; font: inherit; font-size: .76rem; padding: 2px 10px;
     border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--paper-card); color: var(--ink); cursor: pointer; }
   .kb-img-pending .kb-img-retry:hover { border-color: var(--accent); }
@@ -186,7 +187,7 @@
   /* A slide's longer text (operator 2026-10-28): folded under "Show details",
      below the image — a side panel would shrink a wide screenshot past reading
      in the 760px column. Classed off, never [hidden] (g73); it prints (rule 7). */
-  .kb-gal-more { appearance: none; display: block; margin: 6px auto 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--accent); background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 12px; cursor: pointer; }
+  .kb-gal-more { appearance: none; display: block; margin: 6px auto 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--accent-ink); background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 12px; cursor: pointer; }
   .kb-gal-more:hover { border-color: var(--accent); }
   .kb-gal-notes { text-align: left; max-width: 680px; margin: 8px auto 0; font-size: .86rem; line-height: 1.5; color: var(--ink); }
   .kb-gal-notes p { margin: 6px 0; }
@@ -712,7 +713,7 @@
   .kb-h-flash { background: var(--accent-soft); border-radius: 4px; transition: background 1.2s ease; }
   /* Operator feedback (2026-06-12): search-term highlight in result chunks
      (drawer + Reference compiled view). */
-  mark.kb-hl { background: var(--selection-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
+  mark.kb-hl { background: var(--selection-bg); color: var(--ink); border-radius: 3px; padding: 0 1px; }   /* FO-26-99: not the link's green — 4.02:1 on the highlight */
 </style>
 <script>
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2635,7 +2636,7 @@ function kbDiagramOpen_(btn) {
  *  Retry. The chip's own text was its alt; it is kept in `data-alt` so the
  *  image that replaces it — and a retry — still has it. Built by DOM, never
  *  markup: the alt arrives as text. */
-function kbImgChipState_(n, attr, state) {
+function kbImgChipState_(n, attr, state, why) {
   if (!n.hasAttribute('data-alt')) n.setAttribute('data-alt', n.textContent);
   var alt = n.getAttribute('data-alt'), manual = attr === 'data-mi';
   n.setAttribute(attr, state);
@@ -2649,6 +2650,10 @@ function kbImgChipState_(n, attr, state) {
     else if (!manual) add('kb-img-note', 'It may have been pasted into another copy of this article.');
   }
   if (state === 'failed') {
+    // FO-26-48 (operator 2026-12-09): the server's own reason, when it gave one
+    // — the pop-out drawer showed no images and the cause could not be seen.
+    // Text by DOM; an image's name and a server message, never page text.
+    if (why) add('kb-img-why', 'The server said: ' + String(why).slice(0, 160));
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'kb-img-retry'; b.textContent = 'Retry';
     b.onclick = function (e) { if (e) { e.preventDefault(); e.stopPropagation(); } kbImgRetry_(n, attr); };
@@ -2664,10 +2669,21 @@ function kbImgRetry_(n, attr) {
   n.textContent = n.getAttribute('data-alt') || '';
   if (attr === 'data-mi') kbManimgSchedule_(); else kbKbimgSchedule_();
 }
+/** FO-26-48 — a failed image load is REPORTED to the host (Team Tools' error
+ *  log), naming which images, how many, the server's reason and whether this
+ *  is the pop-out — the one place its cause can be read after the fact.
+ *  Image keys and a server message only: no page text, nothing typed. */
+function kbImgReportFail_(kind, n, why) {
+  try {
+    var pop = document.documentElement.hasAttribute('data-compact');
+    MANUAL_HOST.reportImageError(kind + ' image load failed (' + n + ' image' + (n === 1 ? '' : 's') + (pop ? ', pop-out' : '') + '): ' +
+      String(why || 'no reason given').slice(0, 160));
+  } catch (e) { /* a report must never break the page */ }
+}
 var KB_MANIMG = { cache: {}, inflight: {}, timer: null };
 var KB_MANIMG_BATCH = 40;   // = the server's KB_MANUAL_IMAGES_BATCH (pinned)
 function kbManimgKind_(key) { return /^icon-/.test(key) ? 'icon' : (/^thumb-/.test(key) ? 'thumb' : 'figure'); }
-function kbManimgApply_(key, state) {
+function kbManimgApply_(key, state, why) {
   var nodes = document.querySelectorAll('.kb-manimg[data-manimg="' + key + '"]');   // the key charset is [a-z0-9-]
   for (var i = 0; i < nodes.length; i++) {
     var n = nodes[i];
@@ -2679,7 +2695,7 @@ function kbManimgApply_(key, state) {
       img.src = state;
       if (n.parentNode) n.parentNode.replaceChild(img, n);
     } else {
-      kbImgChipState_(n, 'data-mi', state === 'missing' ? 'missing' : 'failed');   // D4
+      kbImgChipState_(n, 'data-mi', state === 'missing' ? 'missing' : 'failed', why);   // D4; FO-26-48 the reason
     }
   }
 }
@@ -2873,20 +2889,24 @@ function kbHydrateManualImages_() {
   for (var b = 0; b < want.length; b += KB_MANIMG_BATCH) {
     (function (keys) {
       keys.forEach(function (k) { KB_MANIMG.inflight[k] = 1; });
-      var settle = function (res) {
+      var settle = function (res, why) {
+        var failed = 0;
         keys.forEach(function (k) {
           delete KB_MANIMG.inflight[k];
           var url = res && res.images && res.images[k];
           if (url) KB_MANIMG.cache[k] = url;
-          kbManimgApply_(k, url || (res && res.missing && res.missing.indexOf(k) >= 0 ? 'missing' : 'failed'));
+          var st = url || (res && res.missing && res.missing.indexOf(k) >= 0 ? 'missing' : 'failed');
+          if (st === 'failed') failed++;
+          kbManimgApply_(k, st, why);
         });
+        if (failed) kbImgReportFail_('handbook', failed, why);   // FO-26-48
       };
       try {
         google.script.run
-          .withSuccessHandler(function (res) { settle(res && !res.error ? res : null); })
-          .withFailureHandler(function () { settle(null); })
+          .withSuccessHandler(function (res) { settle(res && !res.error ? res : null, res && res.error ? res.error : (res ? '' : 'no answer')); })
+          .withFailureHandler(function (err) { settle(null, (err && err.message) || String(err || 'the call failed')); })
           .getManualImages(keys);
-      } catch (e) { settle(null); }
+      } catch (e) { settle(null, (e && e.message) || 'the call could not be made'); }
     })(want.slice(b, b + KB_MANIMG_BATCH));
   }
 }
@@ -2911,7 +2931,7 @@ function kbManimgSchedule_() { if (!KB_MANIMG.timer) KB_MANIMG.timer = setTimeou
 // PROPERTY from a data URL re-checked here as a PNG/JPEG/GIF/WebP one.
 var KB_KBIMG = { cache: {}, inflight: {}, timer: null };
 var KB_KBIMG_BATCH = 6;   // = the server's KB_IMAGES_BATCH (pinned)
-function kbKbimgApply_(key, state) {
+function kbKbimgApply_(key, state, why) {
   var nodes = document.querySelectorAll('.kb-kbimg[data-kbimg="' + key + '"]');   // the key charset is [a-z0-9-]
   for (var i = 0; i < nodes.length; i++) {
     var n = nodes[i];
@@ -2924,7 +2944,7 @@ function kbKbimgApply_(key, state) {
       img.src = state;
       if (n.parentNode) n.parentNode.replaceChild(img, n);
     } else {
-      kbImgChipState_(n, 'data-ki', state === 'missing' ? 'missing' : 'failed');   // D4
+      kbImgChipState_(n, 'data-ki', state === 'missing' ? 'missing' : 'failed', why);   // D4; FO-26-48 the reason
     }
   }
 }
@@ -2941,20 +2961,24 @@ function kbHydrateKbImages_() {
   for (var b = 0; b < want.length; b += KB_KBIMG_BATCH) {
     (function (keys) {
       keys.forEach(function (k) { KB_KBIMG.inflight[k] = 1; });
-      var settle = function (res) {
+      var settle = function (res, why) {
+        var failed = 0;
         keys.forEach(function (k) {
           delete KB_KBIMG.inflight[k];
           var url = res && res.images && res.images[k];
           if (url) KB_KBIMG.cache[k] = url;
-          kbKbimgApply_(k, url || (res && res.missing && res.missing.indexOf(k) >= 0 ? 'missing' : 'failed'));
+          var st = url || (res && res.missing && res.missing.indexOf(k) >= 0 ? 'missing' : 'failed');
+          if (st === 'failed') failed++;
+          kbKbimgApply_(k, st, why);
         });
+        if (failed) kbImgReportFail_('article', failed, why);   // FO-26-48
       };
       try {
         google.script.run
-          .withSuccessHandler(function (res) { settle(res && !res.error ? res : null); })
-          .withFailureHandler(function () { settle(null); })
+          .withSuccessHandler(function (res) { settle(res && !res.error ? res : null, res && res.error ? res.error : (res ? '' : 'no answer')); })
+          .withFailureHandler(function (err) { settle(null, (err && err.message) || String(err || 'the call failed')); })
           .getKbImages(keys);
-      } catch (e) { settle(null); }
+      } catch (e) { settle(null, (e && e.message) || 'the call could not be made'); }
     })(want.slice(b, b + KB_KBIMG_BATCH));
   }
 }
@@ -3216,7 +3240,9 @@ var MANUAL_STATE = {};
  *    recordOpen(item, tool)      recently opened
  *    loadComments(id)            the section's discussion
  *    drawerOpenItem(id, anchor, nav) / drawerOpen() / drawerTitle()   the
- *                          host's mid-call drawer, where a link inside it opens */
+ *                          host's mid-call drawer, where a link inside it opens
+ *    reportImageError(msg)   an image load that failed, for the host's error
+ *                          log (FO-26-48) — keys and a server message only */
 var MANUAL_HOST = {
   state: function () { return MANUAL_HOST_IDLE_; },
   openItem: function () {}, prefs: function () { return {}; }, savePrefs: function () {},
@@ -3225,6 +3251,7 @@ var MANUAL_HOST = {
   suggestEdit: function () {}, bookmarkBtnHtml: function () { return ''; }, bookmarkBtnPatch: function () {},
   recordOpen: function () {}, loadComments: function () {},
   drawerOpenItem: function () {}, drawerOpen: function () {}, drawerTitle: function () { return ''; },
+  reportImageError: function () {},
   install: function (hooks) {
     Object.keys(hooks || {}).forEach(function (k) {
       if (k === 'install' || typeof MANUAL_HOST[k] !== 'function') throw new Error('MANUAL_HOST has no hook "' + k + '"');

@@ -11,6 +11,196 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post Batches D + E
+
+Adds NO operator state.
+
+- Manage → Admin → System → Storage inventory now counts the article images
+  nothing uses any more, and offers to remove the ones stored over 30 days ago.
+- The handbook app emails its admins when a reminder run fails, has problems,
+  or finds the run before it was cut off; Team progress says the same. A run
+  the platform cut off no longer blocks the next one for fifteen minutes.
+  Deploy both apps.
+
+## 2026-12-09 — 26post Batches A + B
+
+Adds NO operator state (the payor notes property gains a date per table, auto-managed).
+
+- The insurance lookup's "not listed" answer is now the first line; each payor
+  table says when it was imported, and one 90 days old or more says so. A table
+  imported before this deploy shows "not recorded" until it is imported again.
+- A Spanish request resolved while someone outside the company is on the email:
+  still no reply, and the resolver is no longer asked to tell them by hand.
+- A handbook or article image that will not load says the server's reason under
+  it, and the same reason appears in Admin → System → Client errors (with
+  "pop-out" when it happened there). After the deploy, open the pop-out's
+  drawer on a section with images and report what it says.
+
+## 2026-12-08 — 26post FO-26-106: a warehouse's "No …" note
+
+Adds NO operator state — the sheet is read as it is.
+
+- A warehouse row's Accepts note that refuses items ("No Scooter in HI or
+  K0827") now does: those items are measured from the other warehouses, and
+  the answer names the note. Other items still count that warehouse.
+- A refusal note with words the app cannot match to an item is listed under
+  the delivery table's diagnostics (admins), and a yes that rests on that
+  warehouse alone says "cannot tell".
+
+## 2026-12-08 — 26post FO-26-99: the darker green for text
+
+Adds NO operator state.
+
+- In light mode, green text, links and green buttons with text use the darker
+  green the handbook already uses (easier to read); hovers still darken.
+  Dark mode and the other colour palettes look as before.
+- Delivery cities: the Accepts cell's "Exact City We Can Take Scooter" reads
+  as served (nothing to change in the sheet); only a "No…" means not served.
+
+
+## 2026-12-08 — 26post FO round 2: the answers to the open questions
+
+Adds NO operator state.
+
+- The Pay Period Close card also counts app-activity flags (activity starting
+  long after the clock-in, none while clocked in, activity long after the
+  clock-out) for the Philippines team, and says how many recent days are not
+  condensed yet. Day Edit shows them too, once its activity panel loads.
+- The handbook's reminder emails skip company holidays. Team Tools copies the
+  calendar across each night; if that copy is missing or a week old, Team
+  progress says the holidays were not known.
+- Uploading the BCBS / Anthem export leaves out the hidden rows above Alabama,
+  and the preview says so. In the payor lookup, a plan with no answers no
+  longer leads its group.
+- A listed delivery city whose Accepts cell says "No" is answered as not
+  served there; any other text (the sheet's "Exact City We Can Take
+  Scooter") serves, as before.
+- The follow-on list is sorted: every item has an ID and a status.
+
+
+## 2026-12-08 — 26post FO round: the jobs table, flagged punches on the close card, the leave guard
+
+Adds NO operator state.
+
+- Admin → System → Automation detail lists every automation job in one
+  table with a Status column (OK, Stale, Needs a look, Failed, No run on
+  record); the ones that need a look come first.
+- The Pay Period Close card counts each period's Philippines days with
+  unusual punches, and how many still have no lunch punched; each opens Day
+  Edit. They do not stop a period reading ready.
+- Day Edit shows a Philippines rep's flags for the day ("Flagged, as saved"),
+  and offers the lunch on a no-lunch day however the day was opened.
+- Leaving Admin with a Config card still marked Unsaved asks first; closing
+  the browser tab then gets the browser's own prompt.
+
+
+## 2026-12-08 — 26post R19: the Team half of a manager's Needs-you
+
+Adds NO operator state.
+
+- A manager's Dashboard "Needs you" card lists their own items under **Yours**
+  and the team's under **Team**: time off and punch adjustments to decide,
+  missed clock-outs, Spanish requests waiting 7+ days, flagged notes awaiting
+  action, unanswered training questions and app-activity times to confirm.
+  The slower ones appear a moment after the rest. Each row opens its page.
+- A rep's card is unchanged.
+
+
+## 2026-12-08 — 26post R18: a lunch offered for a no-lunch day
+
+Adds NO operator state. Timesheet column J gains a fourth value,
+`Suggested lunch (none punched)`, on lunch rows a manager added this way
+(column J is beyond the ADP export's columns, as before).
+
+- On a Philippines-team day of 8.5 hours or more with no lunch punched, Day Edit
+  offers a 30-minute lunch — at the scheduled lunch, or in a gap in the rep's
+  app activity near it. Press **Add this lunch**, check it, and save.
+- Nothing is taken out on its own: the lunch exists only once a manager saves
+  it, as real lunch punches, so the hours match on the pay statement and in the
+  ADP export. Team Punches tags such a lunch "Suggested".
+
+
+## 2026-12-08 — 26post R17: unusual punches flagged for managers
+
+Adds NO operator state. The thresholds are in the code (`PUNCH_FLAG_RULES`,
+web-app/00_config.js): 15 min early or late, lunch 5 min over, a day 60 min
+off, 8.5 h with no lunch, app activity 30 min away.
+
+- On Manage Time → Team Punches, a Philippines-team rep's unusual punches show
+  as small flags under their name, a flag marks the calendar day, and today's
+  flags show on their Live Status line.
+- Managers only — a rep's pay statement shows none. The India team's punches
+  are not flagged.
+
+
+## 2026-12-08 — 26post R16: Manage Time, shorter
+
+Adds NO operator state.
+
+- Needs you today has three tabs — Time off, Adjustments, Missed clock-outs —
+  each with its count, opening on the first that has something.
+- Live Status is one line a person; Cards brings back the cards.
+- Team Punches shows one week; Show month shows the whole month.
+- The punch and time-off charts are folded under Trends.
+
+
+## 2026-12-08 — 26post R15: Admin → System and Overview folded
+
+Adds NO operator state.
+
+- Manage → Admin → System keeps Needs attention at the top; every section
+  under it is one line until opened, and the line says whether it needs a
+  look (or how many checks pass). Email deliveries keeps its table behind
+  "Show the log".
+- Deploy readiness is now the last thing on Overview, one line with its
+  pill. A status card on Overview still opens its section.
+
+
+## 2026-12-08 — 26post R14: Admin → Config grouped and folded
+
+Adds NO operator state.
+
+- Manage → Admin → Config groups its settings into six sections under a bar
+  with a search and a link per section. Each setting is one line — its name
+  and a short summary — until you open it; a setting that needs a look says
+  so in amber while closed.
+- A setting you have changed and not saved says "Unsaved", and the bar
+  counts them. Leaving the Admin page does not ask yet.
+
+
+## 2026-12-08 — 26post R13: Dept Requests as one list of rows
+
+Adds NO operator state.
+
+- Call Notes → Dept Requests shows one list of compact rows instead of four
+  card grids, with a chip per view: Needs attention, All open, Incoming,
+  Mine, Resolved. A manager opens on Needs attention, a rep on All open.
+- The summary cards and the per-department table fold under one line at the
+  top; By department opens them.
+
+
+## 2026-12-08 — 26post R12: the handbook chapter banner's kicker in dark mode
+
+Adds NO operator state.
+
+- In dark mode the small line above a handbook chapter's title ("Policies &
+  Procedures Handbook · Chapter N") is drawn a shade lighter, like the lines
+  under it, so it reads clearly on the tinted banner. CI's accessibility check
+  had failed on it.
+
+
+## 2026-12-08 — 26post R11: the day popover asks; the resolved replies in Central time
+
+Adds NO operator state.
+
+- The resolved replies on a Dept Request's email thread (and on a Spanish
+  Inbox thread) now say the time in the managers' timezone — "on Dec 8, 2026
+  1:32 PM CST" — where they said IST.
+- On Time / PTO, clicking into the day popover's fields pins it, and Escape,
+  Cancel or a click outside asks before a typed time-off request is thrown
+  away. A popover you only hover over still closes when the mouse leaves.
+
+
 ## 2026-12-07 — 26post Seams pins: the seams audit's candidates written, with what they found
 
 Adds NO operator state. After the deploy:

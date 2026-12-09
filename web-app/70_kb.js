@@ -677,7 +677,10 @@ function kbSaveSearchConfig(groups) {
  *  keeps searching with the last mirror). */
 function kbMirrorSearchConfig_() {
   try {
-    const json = JSON.stringify({ synonyms: getKbSearchSynonyms_(), tags: getAutoTagRules_() });
+    // FO-26-49 (26post): the company holidays ride the same cell, for the
+    // handbook's reminder run — it cannot read the CDR Report's tab.
+    const json = JSON.stringify({ synonyms: getKbSearchSynonyms_(), tags: getAutoTagRules_(),
+      holidays: kbHolidayMirror_(fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE)) });
     const ss = getKbSS_();
     let sheet = ss.getSheetByName(KB_SEARCH_CONFIG_TAB);
     if (sheet && sheet.getLastRow() >= 2 && String(sheet.getRange(2, 1).getValue()) === json) return true;
@@ -693,6 +696,24 @@ function kbMirrorSearchConfig_() {
     Logger.log('kbMirrorSearchConfig_ failed: ' + e.message);
     return false;
   }
+}
+/** FO-26-49 (26post, operator 2026-12-08) — the holidays the handbook app's
+ *  reminders skip: this year's and next year's company holidays through the
+ *  ONE accessor (g123), where they came from, and the day they were checked.
+ *  `source` 'company' = the CDR Report's Company Holidays tab; 'federal' = its
+ *  fallback (the tab is absent, empty or could not be read) — said, never
+ *  passed off as the company's. `checked` lets the handbook tell a copy that
+ *  stopped being refreshed (the nightly job, purgeOldDiagnostics). */
+function kbHolidayMirror_(todayIso) {
+  const y = parseInt(String(todayIso).slice(0, 4), 10);
+  let src = null;
+  try { src = getCdrCompanyHolidayRanges_(); } catch (e) { src = null; }
+  const seen = {}, dates = [];
+  getCompanyHolidays_(y).concat(getCompanyHolidays_(y + 1)).forEach(function (h) {
+    if (h && h.date && !seen[h.date]) { seen[h.date] = true; dates.push(h.date); }
+  });
+  dates.sort();
+  return { dates: dates, source: (src && src.source === 'sheet' && src.ranges && src.ranges.length) ? 'company' : 'federal', checked: String(todayIso) };
 }
 function getOrCreateKbViewsSheet_() {
   const ss = getKbSS_();
@@ -1373,7 +1394,7 @@ function insCodeHeaderClean_(h) {
  *   - a blank row, and a row with no plan name (no search can find it), is
  *     dropped, by source row number.
  *  Nothing else is changed: values the key does not define stay verbatim. */
-function insPayorFromSource_(grid) {
+function insPayorFromSource_(grid, opts) {
   if (!grid || grid.length < 3) return null;
   // PT4: a cell written over several lines reads as one ("E1038\n(Transport Chair)").
   const line = function (x) { return String(x == null ? '' : x).replace(/[ \t]*[\r\n]+[ \t]*/g, ' ').trim(); };
@@ -1572,7 +1593,13 @@ function insPayorFromSource_(grid) {
   if (companies) keep.splice(sectioned ? 2 : 1, 0, { derived: 'company', h: 'Company' });
   const letters = Object.keys(key).filter(function (k) { return k !== 'X' && k !== 'NO'; });
   const rewritten = {};
-  const rows = [], emptyRows = [], before = [], elsewhere = [], held = {}, netFixed = {}, valFixed = {};
+  const rows = [], emptyRows = [], before = [], elsewhere = [], held = {}, netFixed = {}, valFixed = {}, leftOut = [];
+  // FO-26-2 (26post, operator 2026-12-08): on the BCBS / Anthem sheet the rows
+  // above the first state section (Alabama, source row 137) are HIDDEN in the
+  // sheet and are not plans the team uses — that table's spec says to leave
+  // them out (`beforeSections: 'drop'`); every other table keeps them as
+  // "Multi-state / other". The preview names how many and which rows.
+  const dropBefore = !!(opts && opts.beforeSections === 'drop');
   let current = '';
   const runsOf = {}, otherRows = [];
   let runState = null, lastRun = { state: '', n: 0 };
@@ -1581,6 +1608,7 @@ function insPayorFromSource_(grid) {
     // The state THIS row is filed under: its section's, or none for an
     // "all other states" row (which does not end the section around it).
     const rowState = (sectioned && allOther[i]) ? 'Not state specific' : current;
+    if (dropBefore && sectioned && !rowState) { leftOut.push(r + 3); return; }   // FO-26-2
     const cells = body[r];
     const g = groupCol >= 0 ? cells[groupCol] : '';
     const company = (g && !/^(not state specific|nationwide|all states|multi[\s-]*state)/i.test(g) && !(insStateLead_(g) || {}).whole) ? g : '';
@@ -1643,6 +1671,8 @@ function insPayorFromSource_(grid) {
     const reads = Object.keys(fuzzy);
     if (reads.length) changes.push('State names read through a misspelling: ' + reads.map(function (k) { return '"' + k + '" → ' + fuzzy[k]; }).join(', ') + '.');
     if (before.length) changes.push(before.length + ' plan(s) come before the first state section — their State reads "Multi-state / other".');
+    if (leftOut.length) changes.push(leftOut.length + ' row(s) above the first state section are left out (source rows ' + leftOut[0] + '–' + leftOut[leftOut.length - 1] +
+      ') — they are hidden in this sheet and not plans the team uses. Show them in the sheet and tell the app\'s admin if that changes.');
     // 26post (F39): the three things the section reading decides without being told.
     if (reached.length) changes.push(reached.length + ' section(s) begin above their "not listed" row, on the row(s) that start with the same state — for example ' + reached.slice(0, 2).join(' and ') + '.');
     if (lateStarts.length) changes.push(lateStarts.length + ' plan(s) after the last state section begin with another state and are filed under it, not under the section above them: ' + lateStarts.slice(0, 12).join('; ') + (lateStarts.length > 12 ? '; …' : '') + '.');
@@ -1926,7 +1956,8 @@ function insPayorNotesParse_(raw) {
   const out = {};
   Object.keys(o).forEach(function (k) {
     const e = o[k];
-    if (e && typeof e === 'object') out[k] = { text: String(e.text || ''), key: (e.key && typeof e.key === 'object') ? e.key : null, at: String(e.at || ''), by: String(e.by || '') };
+    if (e && typeof e === 'object') out[k] = { text: String(e.text || ''), key: (e.key && typeof e.key === 'object') ? e.key : null, at: String(e.at || ''), by: String(e.by || ''),
+      importedAt: String(e.importedAt || '') };   // FO-26-97: the table's last import, whatever its shape
   });
   return out;
 }
@@ -2365,7 +2396,7 @@ function locRowKind_(typeCell, hasAddress) {
  *  keeping it would turn "100 miles of X" from UNKNOWN (honest: we do not know
  *  that place) into a radius we can never measure. */
 function getLocationAcceptance_() {
-  const out = { warehouses: {}, cities: [], unreadable: [], noAddress: [], error: '' };
+  const out = { warehouses: {}, warehouseExcludes: {}, cities: [], unreadable: [], noAddress: [], error: '' };
   let sh;
   try {
     sh = getKbSS_().getSheetByName(LOCATION_ACCEPTANCE_TAB);
@@ -2401,7 +2432,19 @@ function getLocationAcceptance_() {
     const kind = locRowKind_(at(row, 'type'), !!address);
     if (kind === 'warehouse') {
       if (!address) { out.noAddress.push(name); return; }
-      if (name && !out.warehouses[name]) out.warehouses[name] = address;
+      if (name && !out.warehouses[name]) {
+        out.warehouses[name] = address;
+        // FO-26-106 (operator 2026-12-08): a warehouse row's Accepts cell may
+        // say what it does NOT deliver — "No Scooter in HI or K0827" on the
+        // Hawaii row. Those items do not count that warehouse in a radius.
+        const ex = locWarehouseExcludes_(at(row, 'accepts'));
+        if (ex) {
+          out.warehouseExcludes[name] = ex;
+          if (ex.unread.length) out.unreadable.push({ name: name, reason: 'its Accepts note "' + ex.raw +
+            '" names something this check cannot match to an item (' + ex.unread.join(', ') +
+            ') — only scooters and HCPCS codes are read, and an answer that rests on this warehouse says "cannot tell"' });
+        }
+      }
       else if (!name) out.unreadable.push({ name: '', reason: 'a warehouse row with no name' });
       // KB2-10 (cycle 23): a second row with the SAME name was dropped in
       // silence, and the first row's address won. Say so — the two rows may
@@ -2457,6 +2500,69 @@ function getLocationAcceptance_() {
   return out;
 }
 
+/** PURE (Node-pinned) — 26post (operator 2026-12-08, the decision deferred
+ *  since cycle 22): what a LocationAcceptance city row's Accepts cell says, read
+ *  by TOKEN (g156). The operator: the column is about scooters — the items whose
+ *  Area Eligibility names the city list — and a "No" must be answered as
+ *  written. 'no' for any word of refusal ("No", "Not accepted", "No
+ *  scooters", "None"); 'yes' for anything else — blank, "Yes", "Scooters
+ *  only", and the real sheet's own description, "Exact City We Can Take
+ *  Scooter". AMENDED the same day, from the operator's real values: a first
+ *  cut read any text without a word of acceptance as "cannot tell", which
+ *  would have turned every listed city on the real sheet into "cannot tell"
+ *  (its cells DESCRIBE the row; they are not yes/no answers). */
+/** FO-26-106 (operator 2026-12-08): what a WAREHOUSE row's Accepts note
+ *  refuses. Null when the note refuses nothing ("With 100 Miles Of This
+ *  Address"). Otherwise `{raw, scooter, codes, unread}`: scooters by the word
+ *  (scooter / POV), HCPCS codes as written (K0827), state names and codes
+ *  passed over (the warehouse is in its own state; "No Scooter in HI" on the
+ *  Hawaii row means that warehouse), and every other word kept as `unread` —
+ *  a parser that removes what it understood fails on what is left (g41). A
+ *  bare refusal names the column's own subject, scooters. */
+var LOC_NOTE_SCOOTER_ = { scooter: 1, scooters: 1, pov: 1, povs: 1 };
+var LOC_NOTE_FILLER_ = { in: 1, or: 1, and: 1, from: 1, for: 1, to: 1, the: 1, a: 1, an: 1, any: 1, at: 1, of: 1,
+  this: 1, here: 1, warehouse: 1, location: 1, deliver: 1, delivered: 1, delivery: 1, deliveries: 1, ship: 1,
+  shipped: 1, item: 1, items: 1, code: 1, codes: 1, hcpcs: 1, accepted: 1, take: 1, can: 1, we: 1 };
+function locWarehouseExcludes_(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  const toks = text.toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+  if (!toks.some(function (t) { return LOC_ACCEPTS_NO_[t]; })) return null;
+  const out = { raw: text, scooter: false, codes: [], unread: [] };
+  toks.forEach(function (t) {
+    if (LOC_ACCEPTS_NO_[t] || LOC_NOTE_FILLER_[t]) return;
+    if (LOC_NOTE_SCOOTER_[t]) { out.scooter = true; return; }
+    if (/^[a-z]\d{4}$/.test(t)) { const c = t.toUpperCase(); if (out.codes.indexOf(c) < 0) out.codes.push(c); return; }
+    if (t.length === 2 && US_STATE_CODES.indexOf(t.toUpperCase()) >= 0) return;
+    if (US_STATE_NAMES[t]) return;
+    if (out.unread.indexOf(t) < 0) out.unread.push(t);
+  });
+  if (!out.scooter && !out.codes.length && !out.unread.length) out.scooter = true;
+  return out;
+}
+
+/** FO-26-106: for ONE item, the warehouses its notes take out of a radius
+ *  (`skip`) and the ones whose note it cannot fully read (`unsure`), each
+ *  name → the note. A scooter is one by its name (scooter / POV) or a POV code
+ *  (K0800–K0812); a code matches on its five-character base. */
+function locItemWarehouseSkips_(item, excludes) {
+  const out = { skip: {}, unsure: {} };
+  const name = String((item && item.name) || '');
+  const codes = ((item && item.codes && item.codes.tokens) || []).map(function (c) { return String(c).slice(0, 5); });
+  const scooter = /\b(scooters?|povs?)\b/i.test(name) || codes.some(function (c) { return /^K08(0\d|1[0-2])$/.test(c); });
+  Object.keys(excludes || {}).forEach(function (wh) {
+    const ex = excludes[wh];
+    if (!ex) return;
+    if ((ex.scooter && scooter) || codes.some(function (c) { return ex.codes.indexOf(c) >= 0; })) out.skip[wh] = ex.raw;
+    else if (ex.unread.length) out.unsure[wh] = ex.raw;
+  });
+  return out;
+}
+
+var LOC_ACCEPTS_NO_ = { no: 1, not: 1, none: 1, n: 1, nope: 1, never: 1, cannot: 1, cant: 1, dont: 1, doesnt: 1, excluded: 1, unavailable: 1, refused: 1, declined: 1 };
+function locCityAccepts_(raw) {
+  const toks = String(raw == null ? '' : raw).toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z]+/).filter(Boolean);
+  return toks.some(function (t) { return LOC_ACCEPTS_NO_[t]; }) ? 'no' : 'yes';
+}
 /** PURE (Node-pinned): the listed delivery cities that match a geocoded
  *  location. Returns the matching rows, which the caller SHOWS — it never
  *  changes a verdict (operator decision, 2026-09-16).
@@ -3130,6 +3236,34 @@ function oopEligibilityCheck_(rule, loc) {
     // opened next month extends every item carrying this rule with no edit to
     // the pricing sheet.
     const names = r.anyWarehouse ? (where.warehouseNames || []) : (r.warehouses || []);
+    // FO-26-106: a warehouse whose Accepts note refuses THIS item is not
+    // counted, and says so; one whose note this check cannot fully read may
+    // not decide a yes on its own. Measured again over the rest, with the
+    // notes gone, so every branch below answers as it always has.
+    const skip = where.skipWarehouses || {}, unsure = where.unsureWarehouses || {};
+    const skipped = names.filter(function (n) { return skip[n]; });
+    const doubt = names.filter(function (n) { return !skip[n] && unsure[n]; });
+    if (skipped.length || doubt.length) {
+      const plain = Object.assign({}, where, { skipWarehouses: null, unsureWarehouses: null });
+      const rest = names.filter(function (n) { return !skip[n]; });
+      const said = function (list, map) { return list.map(function (n) { return n + ' ("' + map[n] + '")'; }).join(', '); };
+      if (!rest.length) {
+        return { verdict: 'no', near: false,
+          why: 'Not delivered from ' + said(skipped, skip) + ' — its LocationAcceptance note excludes this item.' };
+      }
+      const sub = function (list) { return oopEligibilityCheck_({ kind: 'radius', miles: r.miles, warehouses: list }, plain); };
+      let res = sub(rest);
+      if (doubt.length && res.verdict === 'yes') {
+        const sure = rest.filter(function (n) { return !unsure[n]; });
+        const alt = sure.length ? sub(sure) : null;
+        if (!alt || alt.verdict !== 'yes') {
+          res = { verdict: 'unknown', near: false, why: res.why + ' But that rests on ' + said(doubt, unsure) +
+            ', whose LocationAcceptance note this check cannot fully read — check it before committing.' };
+        } else res = alt;
+      }
+      if (skipped.length) res = Object.assign({}, res, { why: res.why + ' ' + said(skipped, skip) + ' not counted — its LocationAcceptance note excludes this item.' });
+      return res;
+    }
     if (r.anyWarehouse && !names.length) {
       return { verdict: 'unknown', near: false,
         why: 'This item reaches ' + miles + ' miles from any warehouse, but the delivery table has no warehouses in it.' };
@@ -3220,7 +3354,12 @@ function oopEligibilityCheck_(rule, loc) {
     // operator table is g126, and here they would decide and display
     // differently for the same address.
     if ((where.cityMatches || []).length) {
-      return { verdict: 'yes', near: false, why: city + ' is a listed service city.' };
+      // 26post (operator 2026-12-08): the row's Accepts cell decides — a
+      // listed city whose Accepts says "No…" is listed and NOT served. Two
+      // rows for one city: any that serves answers yes.
+      const reads = where.cityMatches.map(function (r) { return { r: r, a: locCityAccepts_(r.accepts) }; });
+      if (reads.some(function (x) { return x.a === 'yes'; })) return { verdict: 'yes', near: false, why: city + ' is a listed service city.' };
+      return { verdict: 'no', near: false, why: city + ' is listed, but its Accepts cell says "' + String(reads[0].r.accepts) + '" — not served there.' };
     }
     // K4: listed, but under a State cell nobody can read — not a no.
     const bad = where.cityUnreadable || [];
@@ -3413,6 +3552,9 @@ function checkOopEligibility(address, query, opts) {
     const items = picked.map(function (row, i) {
       const o = oopRowObj_(headers, row);
       const rule = parsed[i];
+      // FO-26-106: the warehouses this item's notes take out of a radius.
+      const sk = locItemWarehouseSkips_(o, loc0.warehouseExcludes);
+      const iloc = Object.assign({}, loc, { skipWarehouses: sk.skip, unsureWarehouses: sk.unsure });
       // The WHOLE row object, not a hand-picked subset of it. `price` on its
       // own is `prices[0]` — the LEFTMOST price column — and on the operator's
       // real sheet that is the pick-up total: the one price that is wrong for
@@ -3429,8 +3571,8 @@ function checkOopEligibility(address, query, opts) {
         name: o.name, code: o.code, codes: o.codes, price: o.price, prices: o.prices,
         effective: o.effective, eligibility: o.eligibility, details: o.details,
         rule: rule.kind,
-        insurance: oopEligibilityCheck_(oopEligibilityForPayment_(rule, false), loc),
-        oop: oopEligibilityCheck_(oopEligibilityForPayment_(rule, true), loc),
+        insurance: oopEligibilityCheck_(oopEligibilityForPayment_(rule, false), iloc),
+        oop: oopEligibilityCheck_(oopEligibilityForPayment_(rule, true), iloc),
       };
     });
 
@@ -3444,7 +3586,7 @@ function checkOopEligibility(address, query, opts) {
       // ('cap' | 'error'). The page sends it back for the same address.
       drive: drive ? { miles: drive.miles, fastest: drive.fastest, poly: drive.poly, noRoute: drive.noRoute,
         unavailable: drive.unavailable, reason: drive.reason, looked: drive.looked } : null,
-      deliveryCities: cityHits,
+      deliveryCities: cityHits.map(function (c) { return Object.assign({}, c, { served: locCityAccepts_(c.accepts) }); }),   // 26post: what its Accepts cell says
       // A registry that could not be read is SURFACED rather than silently
       // producing UNKNOWN radius verdicts that read like caution (g02): the
       // rep needs to know the difference between "we do not deliver there" and
@@ -3670,7 +3812,10 @@ function searchInsurancePayors(query) {
     const tables = insPayorTables_().map(function (t) {
       const n = notes[t.key];
       return { key: t.key, tab: t.tab, label: t.label, sh: ss.getSheetByName(t.tab),
-        note: n ? n.text : '', legend: n ? n.key : null, noteError: noteError };
+        note: n ? n.text : '', legend: n ? n.key : null, noteError: noteError,
+        // FO-26-97: when the table was last imported — a source upload before
+        // this change dated only its note, at the same moment. '' = not recorded.
+        importedAt: n ? (n.importedAt || n.at || '') : '' };
     });
     if (!tables.some(function (t) { return t.sh; })) {
       return { error: 'Insurance lookup is not set up yet — import the payor CSV into a tab named "' + INS_PAYOR_TAB + '" in the KB spreadsheet.' };
@@ -3758,6 +3903,27 @@ function searchInsurancePayors(query) {
       });
       return o;
     });
+    // FO-26-11 (26post, operator 2026-12-08): a plan whose row leaves EVERY
+    // code blank (the BCBS tab's bare "medicaid" rows — an insurer and a payer
+    // ID, no answers) is drawn after the cards that have an answer in the SAME
+    // tier — as good a match (every word, or some words) and as much the
+    // searched state's (not another state's, not excluding it — Payor 2 and
+    // D3): it never drops below a partial match or another state's plan, it
+    // only stops leading its own tier. Its card still says each code is blank. The
+    // ranking above reads names only (the bounded scan), so this orders the
+    // cards it already read, keeping their rank within each group.
+    const noAnswer = function (m) { return m.codeCount > 0 && (m.blank || []).length === m.codeCount; };
+    const ordered = [];
+    let run = [];
+    const flush = function () {
+      run.forEach(function (m) { if (!noAnswer(m)) ordered.push(m); });
+      run.forEach(function (m) { if (noAnswer(m)) ordered.push(m); });
+      run = [];
+    };
+    const tier = function (m) { return (m.partial ? 'p' : 'f') + (m.otherState ? 'o' : '') + (m.excludedState ? 'x' : ''); };
+    matches.forEach(function (m) { if (run.length && tier(run[0]) !== tier(m)) flush(); run.push(m); });
+    flush();
+    matches.splice.apply(matches, [0, matches.length].concat(ordered));
     // The JOIN (T3). The payor sheet says `K0802 — Not Accepted`, which is a
     // rule about an item the rep cannot name. The pricing tab knows what K0802
     // is, so name it here rather than leaving the rep to look it up separately
@@ -3775,8 +3941,10 @@ function searchInsurancePayors(query) {
       });
     }
     return { matches: matches, total: scored.length, full: full, notFound: scored.length === 0, cap: INS_PAYOR_TOP,
+      staleDays: INS_PAYOR_STALE_DAYS,   // FO-26-97: an import this old is said to be old
       tables: tables.filter(function (t) { return t.sh; }).map(function (t) {
-        return { key: t.key, label: t.label, note: t.note, legend: t.legend, noteError: t.noteError, hasStatus: t.hasStatus !== false };
+        return { key: t.key, label: t.label, note: t.note, legend: t.legend, noteError: t.noteError, hasStatus: t.hasStatus !== false,
+          importedAt: noteError ? null : t.importedAt };   // FO-26-97; null = the stored map could not be read
       }),
       // F5: EVERY configured payor table and what became of it — searched (with
       // the rows read and any left unread), missing (no tab) or empty.
@@ -3921,7 +4089,7 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
     let grid = kbParseCsv_(text);
     // PT1a: the source sheet's own export is converted here, before every
     // limit and the preview, so what the preview reports is what is written.
-    const conv = spec.sourceFormat === 'payorAcceptance' ? insPayorFromSource_(grid) : null;
+    const conv = spec.sourceFormat === 'payorAcceptance' ? insPayorFromSource_(grid, { beforeSections: spec.beforeSections }) : null;   // FO-26-2
     if (conv) grid = conv.grid;
     if (grid.length < 2) return { error: 'That file has no data rows (a header row plus at least one row is required).' };
     if (grid.length - 1 > KB_DATA_TABLE_MAX_ROWS) {
@@ -4024,6 +4192,22 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
     // PT1a: a source upload sets the standing note to what its A1 says — an
     // empty A1 clears it; a file in the tab's shape carries no note and leaves
     // it alone. After the table write, so a failed write changes neither.
+    // FO-26-97 (operator 2026-12-09): every payor table's import is DATED, in
+    // the same map, so an answer can say how old its table is. A source upload
+    // sets the note and the date; a file in the tab's own shape keeps the note
+    // and dates the import — and, when the stored map cannot be read, skips
+    // the date rather than start a map that would drop every other table's note.
+    if (!conv && spec.sourceFormat === 'payorAcceptance') {
+      try {
+        const m0 = insPayorNotesParse_(PropertiesService.getScriptProperties().getProperty(INS_PAYOR_NOTE_PROP));
+        const prev = m0[String(tabKey)] || { text: '', key: null, at: '', by: '' };
+        m0[String(tabKey)] = Object.assign({}, prev, { importedAt: new Date().toISOString() });
+        propSetBounded_(INS_PAYOR_NOTE_PROP, JSON.stringify(m0));
+      } catch (eDate) {
+        summary.importDateWarning = 'The table was replaced, but its import date could not be saved (' + String(eDate.message || eDate).substring(0, 200) +
+          ') — insurance answers will show the date from before.';
+      }
+    }
     if (conv) {
       try {
         // PT1: one map for every payor table; this table's entry carries its note
@@ -4033,7 +4217,8 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
         let map = {};
         try { map = insPayorNotesParse_(PropertiesService.getScriptProperties().getProperty(INS_PAYOR_NOTE_PROP)); }
         catch (eM) { summary.noteWarning = 'The stored notes could not be read (' + eM.message + ') — only this table\'s note was kept; re-upload the other payor tables\' source exports to restore theirs.'; }
-        map[String(tabKey)] = { text: conv.note, key: conv.key, at: new Date().toISOString(), by: emp.email || '' };
+        const nowIso = new Date().toISOString();
+        map[String(tabKey)] = { text: conv.note, key: conv.key, at: nowIso, by: emp.email || '', importedAt: nowIso };   // FO-26-97
         // Bounded (Q-1): each note is capped at INS_PAYOR_NOTE_MAX characters, far under a value's limit.
         propSetBounded_(INS_PAYOR_NOTE_PROP, JSON.stringify(map));
       } catch (eNote) {
@@ -5903,6 +6088,130 @@ function kbImagesStoreLocked_(items) {
     if (fresh.length) appendRowsSafe_(sheet, kbManualImagesRows_(fresh, fmtDate_(new Date()) + ' ' + fmtTime_(new Date())));
     return { stored: fresh.length, reused: reused };
   } finally { lock.releaseLock(); }
+}
+
+// ── FO-26-98 (operator 2026-12-09) — unused article images ──────────────────
+/** PURE (Node-pinned) — which stored article images no text names. `rows` is
+ *  one entry per KbImages data row, {key, row, storedMs}; `referenced` a map of
+ *  the keys some stored text names. A key is UNUSED when no text names it AND
+ *  its NEWEST row was stored at least `graceDays` ago. A row whose date cannot
+ *  be read keeps its key (never "old" — the parseRetentionDateMs_ fail-safe),
+ *  and a row whose key is not an article-image key is never touched. */
+function kbImageOrphans_(rows, referenced, nowMs, graceDays) {
+  const by = {}, order = [];
+  (rows || []).forEach(function (r) {
+    const key = String(r && r.key || '');
+    if (!KB_IMAGE_KEY_RE.test(key)) return;
+    if (!by[key]) { by[key] = { key: key, rows: [], newest: -Infinity, undated: false }; order.push(key); }
+    const e = by[key];
+    e.rows.push(r.row);
+    if (r.storedMs == null || !isFinite(r.storedMs)) e.undated = true;
+    else if (r.storedMs > e.newest) e.newest = r.storedMs;
+  });
+  const cutoff = nowMs - graceDays * 86400000;
+  const out = { stored: order.length, used: 0, recent: 0, undated: 0, orphans: [], orphanRows: 0 };
+  order.forEach(function (k) {
+    const e = by[k];
+    if (referenced && referenced[k]) { out.used++; return; }
+    if (e.undated) { out.undated++; return; }
+    if (e.newest > cutoff) { out.recent++; return; }
+    out.orphans.push({ key: k, rows: e.rows.slice(), storedMs: e.newest });
+    out.orphanRows += e.rows.length;
+  });
+  return out;
+}
+/** PURE (Node-pinned) — every article-image key a piece of text names. */
+function kbImageKeysIn_(text) {
+  return String(text == null ? '' : text).match(/kbimg-[a-f0-9]{24}/g) || [];
+}
+/** FO-26-98 — every article-image key that any stored text names: every tab of
+ *  the KB spreadsheet and of the HR spreadsheet (employee documents and their
+ *  templates may embed one) but the image tabs themselves. A spreadsheet that
+ *  cannot be read is an ERROR, never "nothing named" — an unread reference is
+ *  not a missing one (g128). An HR store that is simply not set up has nothing
+ *  to name. Returns {keys, error, hr: 'read'|'unset'}. */
+function kbImageReferences_() {
+  const out = { keys: {}, error: '', hr: 'read' };
+  const scan = function (ss, label) {
+    ss.getSheets().forEach(function (sh) {
+      if (KB_IMAGE_REF_SKIP_TABS.indexOf(sh.getName()) >= 0) return;
+      sh.createTextFinder('kbimg-[a-f0-9]{24}').useRegularExpression(true).findAll().forEach(function (rg) {
+        kbImageKeysIn_(rg.getValue()).forEach(function (k) { out.keys[k] = 1; });
+      });
+    });
+  };
+  try { scan(getKbSS_(), 'KB'); }
+  catch (e) { out.error = 'The KB spreadsheet could not be searched (' + String(e.message || e).substring(0, 160) + ')'; return out; }
+  if (!hrDocsConfigured_()) { out.hr = 'unset'; return out; }
+  try { scan(getHrDocsSS_(), 'HR'); }
+  catch (e) { out.error = 'The employee documents spreadsheet could not be searched (' + String(e.message || e).substring(0, 160) + ')'; }
+  return out;
+}
+/** FO-26-98 — the KbImages tab's rows as kbImageOrphans_ reads them (key, sheet
+ *  row, stored time) — the Data column is never read. A changed header is a
+ *  refusal by name (g142): its rows may be real images. */
+function kbImageRows_(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  if (!kbImageTabHeaderOk_(sheet, KB_IMAGES_HEADERS)) {
+    throw new Error('the ' + KB_IMAGES_TAB + ' tab\'s header row was changed — restore it to ' + KB_IMAGES_HEADERS.join(', '));
+  }
+  const last = sheet.getLastRow();
+  const keys = sheet.getRange(2, KBMG.KEY + 1, last - 1, 1).getValues();
+  const at = sheet.getRange(2, KBMG.IMPORTED_AT + 1, last - 1, 1).getValues();
+  return keys.map(function (r, i) { return { key: String(r[0] || '').trim(), row: i + 2, storedMs: diagTsMs_(at[i][0]) }; });
+}
+/** FO-26-98 — the unused-image report Storage Health shows: counts and the
+ *  unused keys, or {error}. Read-only. */
+function kbImageUsage_() {
+  try {
+    const refs = kbImageReferences_();
+    if (refs.error) return { error: refs.error };
+    const sh = getKbSS_().getSheetByName(KB_IMAGES_TAB);
+    const res = kbImageOrphans_(kbImageRows_(sh), refs.keys, Date.now(), KB_IMAGE_ORPHAN_GRACE_DAYS);
+    res.graceDays = KB_IMAGE_ORPHAN_GRACE_DAYS;
+    res.hr = refs.hr;
+    res.generation = kbGeneration_();
+    return res;
+  } catch (e) { return { error: String(e.message || e).substring(0, 240) }; }
+}
+/** FO-26-98 — an admin removes the unused images the Storage Health report
+ *  listed. Only keys that report named (`keys`), and only those still unused
+ *  when checked again: the references are searched again BEFORE the lock (a
+ *  read — g17), and the removal is refused when the Reference changed between
+ *  that search and the lock (an article saved meanwhile may now name one) —
+ *  `generation`, as the report read it, must still be current. Under the lock
+ *  the tab is re-read, so a row that moved is found by its key. Audited with
+ *  counts. Never part of a job: images are removed only by a person's press. */
+function kbRemoveUnusedImages(keys, generation) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isAdmin) return { error: 'Admin access required.' };
+    const want = {};
+    (Array.isArray(keys) ? keys : []).slice(0, 5000).forEach(function (k) { if (KB_IMAGE_KEY_RE.test(String(k))) want[String(k)] = 1; });
+    if (!Object.keys(want).length) return { error: 'No unused images were named — reload Storage Health and try again.' };
+    if (String(generation || '') !== kbGeneration_()) return { error: 'The Reference changed since this list was made — reload Storage Health and check it again. Nothing was removed.' };
+    const refs = kbImageReferences_();
+    if (refs.error) return { error: refs.error + ' — nothing was removed.' };
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    let removedKeys = 0, removedRows = 0;
+    try {
+      if (String(generation || '') !== kbGeneration_()) return { error: 'The Reference changed while the images were being checked — reload Storage Health and try again. Nothing was removed.' };
+      const sh = getKbSS_().getSheetByName(KB_IMAGES_TAB);
+      const res = kbImageOrphans_(kbImageRows_(sh), refs.keys, Date.now(), KB_IMAGE_ORPHAN_GRACE_DAYS);
+      const rows = [];
+      res.orphans.forEach(function (o) { if (want[o.key]) { removedKeys++; o.rows.forEach(function (r) { rows.push(r); }); } });
+      if (rows.length) {
+        // g145: never delete every non-frozen row of the grid in one go.
+        if (rows.length >= sh.getMaxRows() - 1) sh.insertRowAfter(sh.getMaxRows());
+        contiguousRowRunsDesc_(rows).forEach(function (r) { sh.deleteRows(r.start, r.count); });
+        removedRows = rows.length;
+      }
+    } finally { lock.releaseLock(); }
+    try { writeAuditLog_(emp, 'KbImagesRemoveUnused', '', '', false, 0, 'images=' + removedKeys + '; rows=' + removedRows + '; asked=' + Object.keys(want).length); }
+    catch (eA) { console.warn('KbImagesRemoveUnused audit failed: ' + eA.message); }
+    return { success: true, removed: removedKeys, rows: removedRows, kept: Object.keys(want).length - removedKeys };
+  } catch (e) { return { error: 'Could not remove the images: ' + String(e.message || e).substring(0, 200) }; }
 }
 
 /** Pure (Node-pinned) — validate and normalize the bundle's meta. Every target

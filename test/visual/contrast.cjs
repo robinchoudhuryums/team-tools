@@ -118,15 +118,18 @@ function inPage(m) {
     const px = parseFloat(cs.fontSize) || 0;
     const wt = parseInt(cs.fontWeight, 10) || 400;
     const want = m.need(px, wt);
-    // Two decimals, as axe reports it — 4.496 is under 4.5.
-    if (Math.round(got * 100) / 100 < want) {
+    // FO-26-56 (26post): the EXACT ratio, as axe compares it. Rounding to two
+    // decimals first passed 4.495–4.499 — the handbook banner's 4.497:1 kicker
+    // passed here on every run while axe failed it on main (26post R12).
+    if (got < want) {
       lowCount++;
       const name = tag.toLowerCase() + (el.className && typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
       const hex = (c) => '#' + c.map((v) => ('0' + Math.round(v).toString(16)).slice(-2)).join('');
       const key = name + ' ' + hex(shown.fg) + ' ' + hex(shown.bg);
       if (keys.has(key)) continue;
       keys.add(key);
-      if (low.length < 12) low.push({ el: name, ratio: Math.round(got * 100) / 100, need: want, fg: hex(shown.fg), bg: hex(shown.bg), px: Math.round(px), text: own.slice(0, 24) });
+      // Shown rounded DOWN, so a failing pair never reads as its threshold ("4.5").
+      if (low.length < 12) low.push({ el: name, ratio: Math.floor(got * 100) / 100, need: want, fg: hex(shown.fg), bg: hex(shown.bg), px: Math.round(px), text: own.slice(0, 24) });
     }
   }
   return { low, lowCount, checked, unchecked };

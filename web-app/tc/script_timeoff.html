@@ -1155,7 +1155,36 @@ function openDayModal(dateStr) {
   // modal, and losing the class would give it a backdrop and steal focus.
   const dayOv = document.getElementById('day-overlay');
   const dayHover = !!(dayOv && dayOv.classList.contains('hover-mode'));
-  ensureOverlay('day-overlay', dayHover ? { extraClass: 'hover-mode' } : {});
+  // FO-26-55 (operator 2026-12-08): a typed request is asked about before
+  // Escape, the backdrop or Cancel throws it away (g166, INV-476). This is a
+  // STATIC modal, so ensureOverlay wires no input listener on it — dayModalDirty_
+  // reads the form itself. A hover popover is never dirty: the first focus
+  // inside one pins it (dayPopoverPinFromHover_), and the form is reset per open.
+  ensureOverlay('day-overlay', Object.assign(dayHover ? { extraClass: 'hover-mode' } : {},
+    { unsaved: { what: 'this time-off request', dirty: dayModalDirty_ } }));
+}
+/** FO-26-55 — is there a request in the day modal that a close would lose?
+ *  What it opens with is Full Day, no range and no notes; a different type, a
+ *  "through" date or typed notes are work. A day with no request form holds
+ *  nothing. */
+function dayModalDirty_() {
+  const formSec = document.getElementById('day-form-section');
+  if (!formSec || formSec.style.display === 'none') return false;
+  const v = (id) => { const el = document.getElementById(id); return el ? String(el.value || '') : ''; };
+  return v('day-notes').trim() !== '' || v('day-through') !== '' || (v('day-type') !== '' && v('day-type') !== 'Full Day');
+}
+/** FO-26-55 — the first focus inside a HOVER popover pins it, as a click on
+ *  its day does: the popover's close also runs when the mouse leaves it, so a
+ *  request typed into a hover popover was lost on the way out. Pinned, it is a
+ *  centred modal that closes only by Escape, Cancel, the backdrop or a submit. */
+function dayPopoverPinFromHover_() {
+  const overlay = document.getElementById('day-overlay');
+  if (!overlay || !overlay.classList.contains('open') || !overlay.classList.contains('hover-mode')) return;
+  clearTimeout(dayCloseTimer);
+  dayPopoverPinned = true;
+  overlay.classList.remove('hover-mode');
+  const modal = overlay.querySelector('.modal');
+  if (modal) { modal.style.top = ''; modal.style.left = ''; }
 }
 
 /** Live-updates the "Annual leave after" preview row when the rep
@@ -1247,7 +1276,7 @@ function bindCalHover_() {
     });
     cell.addEventListener('mouseleave', () => {
       clearTimeout(dayHoverTimer);
-      if (dayPopoverPinned) return;
+      if (dayPopoverPinned || !overlay.classList.contains('hover-mode')) return;   // FO-26-55: only a hover popover closes by hover
       dayCloseTimer = setTimeout(closeDayPopover_, 200);
     });
   });
@@ -1256,9 +1285,10 @@ function bindCalHover_() {
     overlay._cnHoverBound = true;
     overlay.addEventListener('mouseenter', () => clearTimeout(dayCloseTimer));
     overlay.addEventListener('mouseleave', () => {
-      if (dayPopoverPinned) return;
+      if (dayPopoverPinned || !overlay.classList.contains('hover-mode')) return;   // FO-26-55 (Escape clears the flag; a kept modal stays)
       dayCloseTimer = setTimeout(closeDayPopover_, 200);
     });
+    overlay.addEventListener('focusin', dayPopoverPinFromHover_);   // FO-26-55
     // Reset pin flag whenever Esc fires (the shell-level handler at
     // script_core.html closes the overlay; we just reset the flag).
     document.addEventListener('keydown', (e) => {
@@ -1289,6 +1319,7 @@ function closeDayPopover_() {
   const overlay = document.getElementById('day-overlay');
   if (!overlay) return;
   closeOverlay(overlay);   // F-40: hands focus back to the calendar cell
+  if (overlay.classList.contains('open')) return;   // FO-26-55: "Keep editing" — the modal stays as it is
   overlay.classList.remove('hover-mode');
   const modal = overlay.querySelector('.modal');
   if (modal) { modal.style.top = ''; modal.style.left = ''; }
@@ -1344,7 +1375,7 @@ document.getElementById('day-submit').addEventListener('click', () => {
       // selection, while a transport failure correctly kept it open. Both
       // failure shapes now keep the modal open for fix-and-retry.
       if (!result.success) { showToast((result.error||'Error'),'toast-error'); return; }
-      closeOverlay(document.getElementById('day-overlay'));
+      closeOverlay(document.getElementById('day-overlay'), { saved: true });   // FO-26-55: submitted, not discarded
       // Cycle-9 L-30: a request is typically submitted from a CLICK-PINNED
       // popover, and this close path never reset the pin flag — the re-bound
       // calendar cells' mouseenter handlers early-return on it, so hover-open

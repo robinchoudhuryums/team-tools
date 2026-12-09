@@ -43,7 +43,7 @@
      LIGHT green (#7af2a1), so the tour's only advance button measured
      ~1.4:1. var(--paper-card) is what every other accent-filled primary
      uses — near-white in light mode, near-black in dark. */
-  .tour-btn.primary { background: var(--accent); border-color: transparent; color: var(--paper-card); font-weight: 600; }
+  .tour-btn.primary { background: var(--accent-ink); border-color: transparent; color: var(--paper-card); font-weight: 600; }
   .tour-btn.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; }
   .tour-btn.ghost:hover { color: var(--ink); }
   .tour-skip { position: absolute; top: 10px; right: 12px; font-size: .74rem; }
@@ -157,7 +157,7 @@ const TOUR_STEPS = [
   { id: 'qa', tool: 'qa', view: 'qaQueue', selector: '.qa-section', since: 2,
     title: 'QA',
     body: 'Call recordings to review: claim one, score it on the scorecard, and leave timestamped comments. <strong>Stats</strong> and <strong>Log</strong> follow each period’s audit.' },
-  { id: 'manage', tool: 'manage', view: 'manage', selector: '.mgr-needs-pair', since: 2,
+  { id: 'manage', tool: 'manage', view: 'manage', selector: '.mgr-needs', since: 2,
     title: 'Managers: Manage',
     body: '<strong>Needs you</strong> — time-off and punch requests waiting for you — then your team’s live status. <strong>Coverage</strong> and <strong>Punctuality</strong> are the tabs beside it.' },
   { id: 'admin', tool: 'manage', view: 'callNotesAdmin', selector: '.cn-admin-tabs', since: 2,
