@@ -655,6 +655,10 @@ const DR_MAX_SCAN = 4000;
 // have >100 open requests to show. Reported alongside the lists as listCap +
 // *Total so the client can render "showing N of M" instead of implying N is all.
 const DR_LIST_CAP = 100;
+// 26post DR (operator 2026-12-09) — resolve several requests in one call, as
+// the Spanish Inbox does (SPANISH_BULK_RESOLVE_MAX). Each one is judged by the
+// single resolve's rule (drCanAct_); every reply is sent after the one lock.
+const DR_BULK_RESOLVE_MAX = 50;
 // DR1 (operator 2026-11-09) — the audit list and its "Checked in CRM" marks.
 // A mark is an APPEND-ONLY row in its own tab of the Dept Requests store (the
 // QaExemptions shape: the latest row per request wins), never a new

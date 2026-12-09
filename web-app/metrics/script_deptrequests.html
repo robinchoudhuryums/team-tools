@@ -14,7 +14,7 @@
 // EXPAND cache + open state — the A5 spanishExpand_ shape. State, not the
 // DOM, is the source of truth, so a card repaint keeps an open card open and
 // a second Expand costs no RPC.
-const DR_STATE = { data: null, bodies: {}, expanded: {}, replies: {}, replyOpen: {}, foldOpen: {}, changeSeq: 0 };
+const DR_STATE = { data: null, bodies: {}, expanded: {}, replies: {}, replyOpen: {}, foldOpen: {}, changeSeq: 0, selected: {}, bulkBusy: false, howOpen: false };
 /** F41 (cycle 26): a change made HERE (a resolve, a reopen, an answer to a held
  *  reply) — the cached payload was patched, so it is no longer a fresh round,
  *  and any list read ASKED FOR before now describes the page before the change. */
@@ -228,7 +228,7 @@ function drApplyRangeCustom_() {
   drRerender_();
 }
 /** The sort + range controls. The custom row is the shared mtDateRange_ one. */
-function drControlsHtml_() {
+function drControlsHtml_(deptBar) {
   var active = DR_RANGE.preset === 'custom' ? '' : DR_RANGE.preset;
   var open = DR_RANGE.customOpen || DR_RANGE.preset === 'custom';
   var sortSel = '<label class="dr-sort">Sort <select aria-label="Sort requests" onchange="drSetSort_(this.value)">' +
@@ -245,7 +245,7 @@ function drControlsHtml_() {
         '<div class="field"><label for="dr-range-to">To</label><input type="date" id="dr-range-to" value="' + esc(DR_RANGE.to) + '"></div>' +
         '<button type="button" class="refresh-btn" onclick="drApplyRangeCustom_()">Apply</button>')
     : '';
-  return '<div class="dr-controls">' + sortSel + '<span class="dr-controls-label">Sent</span>' + range + '</div>' + row +
+  return '<div class="dr-controls">' + (deptBar || '') + sortSel + '<span class="dr-controls-label">Sent</span>' + range + '</div>' + row +
     drHiddenByRangeHtml_(DR_LAST_DATA);   // 26post R3
 }
 /** PURE — the oldest created time among the loaded rows (null if none dated):
@@ -454,11 +454,45 @@ function drSummaryHtml_(data, inner) {
       (open ? 'Hide' : esc(label)) + '</button></div>' +
     '<div id="dr-sum-detail" class="dr-sum-detail"' + (open ? '' : ' hidden') + '>' + inner + '</div></div>';
 }
+/** 26post DR — every fold on this page opens and closes through the shell's
+ *  one animation (foldAnimate_, 26post L); `hidden` stays the state, and each
+ *  fold's own record (DR_STATE) says whether it is open. */
+function drFoldSet_(el, open) {
+  if (typeof foldAnimate_ === 'function') foldAnimate_(el, open); else el.hidden = !open;
+}
+/** 26post DR (operator 2026-12-09 — "the top half could be more efficient"):
+ *  the page's head — the title, a one-line subtitle with "How tracking works",
+ *  and (a manager) the Tracker / Audit list switch on the SAME row. The
+ *  paragraph that explained tracking was a full-width box above every list;
+ *  it folds behind the toggle now, open for the session once opened. The
+ *  pop-out has no title (the tab bar names it), so its row is the toggle and
+ *  the switch alone. */
+function drHeadHtml_(data, compact, withHow) {
+  const mode = data && data.isManager ? drModeTabsHtml_() : '';
+  const how = withHow ? '<button type="button" class="sp-more dr-how-toggle" aria-expanded="' + (DR_STATE.howOpen ? 'true' : 'false') +
+    '" aria-controls="dr-how" onclick="drToggleHow_(this)">' + icon('info', 12) + ' How tracking works</button>' : '';
+  const left = compact
+    ? '<div class="dr-head-sub">' + how + '</div>'
+    : '<div><h1 class="view-title">Dept Requests</h1>' +
+      '<p class="dr-head-sub">Tracked automatically from the department emails you send.' + (how ? ' ' + how : '') + '</p></div>';
+  if (compact && !how && !mode) return '';
+  return '<div class="view-title-row dr-head">' + left + mode + '</div>' +
+    (withHow ? '<div class="dr-note dr-how" id="dr-how"' + (DR_STATE.howOpen ? '' : ' hidden') + '>' + icon('outbox', 13) +
+      ' Every department email you send from Call Notes is logged here. Resolve a request with its button, or select several and resolve them together; ' +
+      'the receiver can also click the “Mark resolved” link in the email. A reply from the department resolves it too (checked hourly) — ' +
+      'unless the reply asks a question, holds, refuses or only acknowledges, which puts it under “Replies to check” for you to answer.</div>' : '');
+}
+function drToggleHow_(btn) {
+  DR_STATE.howOpen = !DR_STATE.howOpen;
+  const panel = document.getElementById('dr-how');
+  if (panel) drFoldSet_(panel, DR_STATE.howOpen);
+  if (btn) btn.setAttribute('aria-expanded', DR_STATE.howOpen ? 'true' : 'false');
+}
 /** Open or fold the figures in place — remembered for the session (state, not the DOM). */
 function drToggleSummary_(btn) {
   DR_STATE.sumOpen = !DR_STATE.sumOpen;
   const panel = document.getElementById('dr-sum-detail');
-  if (panel) panel.hidden = !DR_STATE.sumOpen;
+  if (panel) drFoldSet_(panel, DR_STATE.sumOpen);   // 26post DR: the shared animated fold
   if (btn) {
     btn.setAttribute('aria-expanded', DR_STATE.sumOpen ? 'true' : 'false');
     btn.textContent = DR_STATE.sumOpen ? 'Hide' : (btn.getAttribute('data-dr-label') || 'Details');
@@ -500,10 +534,9 @@ function drRender_(area, data, errorMsg) {
   // layout: title + subtitle, a 4-cell telemetry strip, filter chips, and
   // combined color-coded status CARDS (the shared .sp-task vocabulary in
   // styles.html) under day-section-label headers.
-  const head = compact
-    ? ''   // pop-out: the tool tab bar already names the active tab (operator 2026-08-11)
-    : '<div class="view-title-row"><div><h1 class="view-title">Dept Requests</h1>' +
-      '<p>Tracked automatically from the department emails you send. Read-only + resolve.</p></div></div>';
+  // pop-out: the tool tab bar already names the active tab (operator 2026-08-11).
+  // 26post DR: the head is ONE row — title, subtitle, the Tracker / Audit switch.
+  const head = drHeadHtml_(data, compact, false);
   // A12/INV-175: a LOAD FAILURE renders errorStateHtml_ (warn card + glyph +
   // role="alert"), never .dr-empty — that is the same quiet muted card used
   // below for "No tracked requests yet", so a failed RPC read as "you have no
@@ -511,12 +544,7 @@ function drRender_(area, data, errorMsg) {
   // #dr-body is the widen anchor (.view-area:has(#dr-body) in the style block
   // below — the Dashboard #dash-grid precedent) so BOTH branches wrap in it;
   // the error render must not snap the view back to the narrow width.
-  if (errorMsg) { area.innerHTML = '<div id="dr-body">' + head + errorStateHtml_(errorMsg) + '</div>'; return; }
-
-  const intro = '<div class="dr-note">' + icon('outbox', 13) +
-    ' Every department email you send from Call Notes is logged here. Resolve a request with the button below, ' +
-    'or the receiver can click the “Mark resolved” link in the email. A reply from the department resolves it too (checked hourly) — ' +
-    'unless the reply asks a question, holds, refuses or only acknowledges, which puts it under “Replies to check” for you to answer.</div>';
+  if (errorMsg) { area.innerHTML = '<div id="dr-body">' + drHeadHtml_(null, compact, false) + errorStateHtml_(errorMsg) + '</div>'; return; }
 
   // The server reads only the most-recent rows (bounded tail) — be transparent
   // when older entries fall outside that window (F1/A4).
@@ -548,7 +576,7 @@ function drRender_(area, data, errorMsg) {
       '" onclick="drToggleDeptFilter_(this.getAttribute(\'data-dr-dept\'))">' + label + '</button>';
   };
   const deptBar = deptNames.length > 1
-    ? '<div class="toolbar-tabs" role="group" aria-label="Filter by department" style="margin:0 0 14px">' +
+    ? '<div class="toolbar-tabs dr-depts" role="group" aria-label="Filter by department">' +
         mkDeptChip('*', 'All departments') +
         deptNames.map(function (dn) { return mkDeptChip(dn, esc(dn) + ' · ' + deptCounts[dn]); }).join('') +
       '</div>'
@@ -558,14 +586,14 @@ function drRender_(area, data, errorMsg) {
   // team-wide list, then Incoming, then My requests. A rep's order is unchanged.
   // Operator 2026-11-02: that row is now the VERY top, above the department
   // chips and the sort — the filters below it act on the lists, not on it.
-  const controls = drControlsHtml_();
+  const controls = drControlsHtml_(deptBar);   // 26post DR: the department chips, the sort and the date range share one row
   // E4 (cycle 25, ST1): the replies the hourly check was not sure about lead
   // the page, each with the reason it held back and an answer.
   const looks = drLooksHtml_(data);
   let body;
   if (data && data.isManager && DR_AUDIT.open) {
     // DR1: the audit list replaces the tracker while it is chosen.
-    area.innerHTML = '<div id="dr-body">' + head + drModeTabsHtml_() + drAuditHtml_() + '</div>';
+    area.innerHTML = '<div id="dr-body">' + head + drAuditHtml_() + '</div>';
     if (!DR_AUDIT.data && !DR_AUDIT.loading && !DR_AUDIT.error) drAuditLoad_();
     return;
   }
@@ -575,9 +603,10 @@ function drRender_(area, data, errorMsg) {
     ? '<div class="dr-top-row"><div class="dr-top-kpi">' + strip + '</div>' +
         '<div class="dr-top-stats">' + drMgrStatsHtml_(data) + '</div></div>'
     : strip;
-  body = drSummaryHtml_(data, figures) + deptBar + controls + drListHtml_(data);
-  // DR1: a manager's Tracker / Audit list switch sits under the title in both modes, so it never moves.
-  area.innerHTML = '<div id="dr-body">' + head + (data && data.isManager ? drModeTabsHtml_() : '') + intro + trunc + looks + body + '</div>';
+  drSelPrune_(data);   // 26post DR: a selection names only requests still open
+  body = drSummaryHtml_(data, figures) + controls + drListHtml_(data);
+  // DR1: a manager's Tracker / Audit list switch sits in the head in both modes, so it never moves.
+  area.innerHTML = '<div id="dr-body">' + drHeadHtml_(data, compact, true) + trunc + looks + body + '</div>';
   if (typeof observeReveals === 'function') observeReveals(area);
 }
 
@@ -774,7 +803,7 @@ function drFoldToggle_(btn) {
   const open = !DR_STATE.foldOpen[key];
   if (open) DR_STATE.foldOpen[key] = true; else delete DR_STATE.foldOpen[key];
   const more = wrap.querySelector('.dr-fold-more');
-  if (more) more.hidden = !open;
+  if (more) drFoldSet_(more, open);   // 26post DR: the shared animated fold
   const earlier = more ? more.querySelectorAll('.sp-task[data-req]').length : 0;
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   btn.textContent = open ? 'Hide the earlier request' + (earlier === 1 ? '' : 's') : 'Show ' + earlier + ' earlier request' + (earlier === 1 ? '' : 's');
@@ -814,7 +843,7 @@ function drRequestCardHtml_(item) {
   const detail = '<div class="dr-detail" id="' + detailId + '"' + (isOpen ? '' : ' hidden') + '>' +
     (isOpen ? drDetailHtml_(DR_STATE.bodies[item.requestId]) : '') + '</div>' + drReplyPanelHtml_(item, 'card');
   return '<div class="sp-task js-anim ' + drRowToneCls_(item) + '" data-req="' + esc(item.requestId) + '">' +
-    '<div class="sp-task-head"><span class="sp-task-from">' + esc(item.toDept || '—') + '</span>' +
+    '<div class="sp-task-head"><span class="sp-task-from">' + (resolved ? '' : drSelBoxHtml_(item)) + esc(item.toDept || '—') + '</span>' +
       drCardStatusHtml_(item) + '</div>' +
     '<div class="sp-task-subj">' + subj + '</div>' +
     '<div class="sp-task-body">' + body + '</div>' +
@@ -1106,7 +1135,8 @@ function drListHtml_(data) {
       (DR_DEPT_FILTER.length ? ' for the selected department(s)' : '') + (drRangeActive_() ? ' in this date range' : '') + ' here.</div>';
   }
   return '<div id="dr-list">' +
-    '<div class="toolbar-tabs dr-views" role="group" aria-label="Which requests">' + chips + '</div>' +
+    '<div class="dr-views-row"><div class="toolbar-tabs dr-views" role="group" aria-label="Which requests">' + chips + '</div>' +
+      (view !== 'resolved' && list.length ? drBulkBarHtml_() : '') + '</div>' +
     '<div class="day-section-label dr-list-h">' + esc(head) + ' · ' + count + capNote + drSortNote_(view) + '</div>' +
     '<div class="dr-reqs">' + html + '</div></div>';
 }
@@ -1283,6 +1313,200 @@ function drResolveClick_(btn) {
       restore();
     })
     .resolveDeptRequest(id);
+}
+
+// ── 26post DR (operator 2026-12-09): select several, resolve them together ──
+// The Spanish Inbox's bar (Batch C, 26post R2) on this page: a box on every
+// open request, "Select all shown", the count, "Resolve selected". The
+// selection is STATE (DR_STATE.selected, by request id), so a re-render keeps
+// it; it is pruned to the requests still open on every render, and only the
+// requests in the list on show are ever resolved — a request behind another
+// view chip or filter is never resolved unseen.
+
+function drSelBoxHtml_(item) {
+  const id = String((item && item.requestId) || '');
+  if (!id) return '';
+  return '<input type="checkbox" class="sp-sel dr-sel" data-req="' + esc(id) + '"' +
+    ((DR_STATE.selected || {})[id] ? ' checked' : '') +
+    ' aria-label="' + esc('Select the ' + ((item && item.label) || 'request') + ' to ' + ((item && item.toDept) || 'the department')) +
+    '" onchange="drSelToggle_(this)">';
+}
+/** PURE (Node-pinned) — the selection kept only for requests still OPEN in the payload. */
+function drSelPruned_(selected, data) {
+  const open = {}, out = {};
+  ['mine', 'incoming', 'allOpen'].forEach(function (k) {
+    ((data && data[k]) || []).forEach(function (r) { if (r && r.status !== 'resolved') open[String(r.requestId)] = 1; });
+  });
+  Object.keys(selected || {}).forEach(function (id) { if (open[id]) out[id] = true; });
+  return out;
+}
+function drSelPrune_(data) { DR_STATE.selected = drSelPruned_(DR_STATE.selected, data); }
+/** PURE (Node-pinned) — the selected requests that are in the list on SHOW
+ *  (`shown`: its items, in their order), open, each once. */
+function drSelIdsFrom_(shown, selected) {
+  const seen = {}, out = [];
+  (shown || []).forEach(function (r) {
+    const id = String((r && r.requestId) || '');
+    if (!id || seen[id] || !(selected || {})[id] || r.status === 'resolved') return;
+    seen[id] = 1; out.push(id);
+  });
+  return out;
+}
+function drSelIds_() {
+  const d = DR_LAST_DATA || {};
+  const view = drCurrentView_(d);
+  if (view === 'resolved') return [];
+  return drSelIdsFrom_(drListView_(drViewItems_(d, view), view), DR_STATE.selected);
+}
+/** The boxes a reader can SEE — not inside a folded group or panel. */
+function drSelVisibleBoxes_() {
+  const list = document.getElementById('dr-list');
+  if (!list) return [];
+  return Array.prototype.filter.call(list.querySelectorAll('input.dr-sel'), function (b) { return !b.closest('[hidden]'); });
+}
+function drSelToggle_(box) {
+  const id = box && box.getAttribute('data-req');
+  if (!id) return;
+  DR_STATE.selected = DR_STATE.selected || {};
+  if (box.checked) DR_STATE.selected[id] = true; else delete DR_STATE.selected[id];
+  drSelSync_();
+}
+/** Select all shown / none — over the visible boxes only. */
+function drSelAll_(on) {
+  DR_STATE.selected = DR_STATE.selected || {};
+  drSelVisibleBoxes_().forEach(function (b) {
+    const id = b.getAttribute('data-req');
+    b.checked = !!on;
+    if (on) DR_STATE.selected[id] = true; else delete DR_STATE.selected[id];
+  });
+  drSelSync_();
+}
+function drSelClear_() {
+  DR_STATE.selected = {};
+  document.querySelectorAll('#dr-list input.dr-sel').forEach(function (b) { b.checked = false; });
+  drSelSync_();
+}
+/** The bar, drawn from state: Select all shown, the count, Resolve selected, Clear. */
+function drBulkBarHtml_() {
+  const n = drSelIds_().length;
+  const busy = !!DR_STATE.bulkBusy;
+  const dots = '<span class="lo-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+  return '<div class="sp-bulk dr-bulk" id="dr-bulk" role="group" aria-label="Resolve several requests">' +
+    '<label class="sp-bulk-all"><input type="checkbox" id="dr-sel-all" onchange="drSelAll_(this.checked)"> Select all shown</label>' +
+    '<span class="sp-bulk-n" id="dr-bulk-n" aria-live="polite">' + (n ? esc(String(n)) + ' selected' : 'None selected') + '</span>' +
+    (busy
+      ? '<button type="button" class="refresh-btn" id="dr-bulk-go" disabled aria-busy="true">' + dots + ' Resolving…</button>'
+      : '<button type="button" class="refresh-btn" id="dr-bulk-go"' + (n ? '' : ' disabled') + ' onclick="drResolveSelected_()">' + icon('check', 12) + ' Resolve selected</button>') +
+    (n && !busy ? '<button type="button" class="sp-more" onclick="drSelClear_()">Clear</button>' : '') +
+  '</div>';
+}
+function drSelSync_() {
+  const bar = document.getElementById('dr-bulk');
+  if (bar) bar.outerHTML = drBulkBarHtml_();
+  const all = document.getElementById('dr-sel-all');
+  if (!all) return;
+  const vis = drSelVisibleBoxes_();
+  const on = vis.filter(function (b) { return b.checked; }).length;
+  all.checked = vis.length > 0 && on === vis.length;
+  all.indeterminate = on > 0 && on < vis.length;
+  all.disabled = !vis.length;
+}
+/** PURE (Node-pinned) — what the bulk resolve says: how many it resolved, how
+ *  many were already resolved, how many it could NOT (still selected). */
+function drBulkResultText_(r) {
+  const n = ((r && r.resolved) || []).length, a = ((r && r.already) || []).length, f = ((r && r.failed) || []).length;
+  const parts = [];
+  if (n) parts.push('Marked ' + n + ' resolved');
+  if (a) parts.push(a + ' already resolved');
+  if (f) parts.push(f + ' could not be resolved — still selected');
+  return parts.join(' · ') || 'Nothing to resolve';
+}
+/** PURE (Node-pinned) — what became of the replies on the email threads
+ *  (drBulkReplyTally_): '' when the reply is switched off or none was tried. */
+const DR_BULK_REPLY_WHY = {
+  untracked: 'sent before thread tracking', missing: 'thread no longer in the mailbox',
+  unmatched: 'request email not found on its thread', failed: 'could not be sent',
+};
+function drBulkReplyText_(replies) {
+  const p = replies;
+  if (!p || p.off) return '';
+  const bits = [];
+  if (p.sent) bits.push(p.sent + ' repl' + (p.sent === 1 ? 'y' : 'ies') + ' sent on the email threads');
+  Object.keys(p.notSent || {}).forEach(function (k) {
+    const c = p.notSent[k];
+    if (c) bits.push(c + ' not replied to (' + (DR_BULK_REPLY_WHY[k] || k) + ')');
+  });
+  return bits.join(' · ');
+}
+/** PURE (Node-pinned) — each request the bulk resolve could not resolve, NAMED
+ *  with its own reason (g142, FR2): "Billing · Close Order · TRX 1 — <reason>",
+ *  at most `cap`, then how many more. `byId` maps an id to its payload item. */
+function drBulkFailLines_(failed, byId, cap) {
+  const list = failed || [];
+  const lines = list.slice(0, cap).map(function (f) {
+    const it = (byId || {})[f && f.requestId] || {};
+    const name = [it.toDept, it.label, it.patientTrx].filter(function (x) { return x; }).join(' · ') || 'A request';
+    return name + ' — ' + (String((f && f.error) || '').trim() || 'no reason given');
+  });
+  if (list.length > lines.length) lines.push('and ' + (list.length - lines.length) + ' more');
+  return lines;
+}
+/** Confirm → ONE call → every resolved (or already resolved) request is
+ *  patched resolved in the cached payload and leaves the selection, ONE
+ *  render; a request the server could not resolve stays selected and is named
+ *  with its reason in a notice that stays until it is read. */
+function drResolveSelected_() {
+  const ids = drSelIds_();
+  if (!ids.length || DR_STATE.bulkBusy) return;
+  const requestedView = currentView;
+  uiConfirm({
+    title: 'Mark ' + ids.length + ' request' + (ids.length === 1 ? '' : 's') + ' resolved?',
+    message: 'Each one is resolved as if its own “Mark resolved” were pressed' +
+      ' — where replies are switched on, a reply saying so goes on each request’s email thread.',
+    confirmLabel: 'Mark resolved',
+  }).then(function (ok) {
+    if (!ok) return;
+    const byId = {};
+    ids.forEach(function (id) { byId[id] = drFindItem_(id) || {}; });
+    DR_STATE.bulkBusy = true;
+    drSelSync_();
+    const done = function () { DR_STATE.bulkBusy = false; if (currentView === requestedView) drSelSync_(); };
+    google.script.run
+      .withSuccessHandler(function (r) {
+        if (!r || r.error) {
+          done();
+          if (currentView === requestedView) showToast((r && r.error) || 'Could not resolve.', 'toast-error');
+          return;
+        }
+        DR_STATE.bulkBusy = false;   // before the view guard: a run that ends elsewhere still ends
+        const gone = (r.resolved || []).concat(r.already || []);
+        gone.forEach(function (id) { delete DR_STATE.selected[id]; drApplyResolved_(id); });
+        if (gone.length) {
+          drLocalChange_();   // F41: a list read asked for before this describes the page before it
+          if (typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();
+        }
+        if (currentView !== requestedView) return;
+        drRerender_();
+        const replyText = drBulkReplyText_(r.replies);
+        const fails = r.failed || [];
+        if (fails.length) {
+          uiConfirm({
+            title: fails.length + ' request' + (fails.length === 1 ? '' : 's') + ' not resolved',
+            message: drBulkResultText_(r) + (replyText ? ' · ' + replyText : '') + '.\nNot resolved:\n' + drBulkFailLines_(fails, byId, 8).join('\n'),
+            confirmLabel: 'OK', hideCancel: true,
+          });
+        } else {
+          const warn = r.replies && !r.replies.off && Object.keys(r.replies.notSent || {}).length;
+          showToast(drBulkResultText_(r) + (replyText ? ' · ' + replyText : ''), warn ? 'toast-warn' : 'toast-success');
+        }
+        if (gone.length && DR_LAST_DATA && DR_LAST_DATA.isManager) drReconcile_(requestedView, null);
+      })
+      .withFailureHandler(function (e) {
+        done();
+        if (currentView === requestedView) showToast((e && e.message) || 'Could not resolve.', 'toast-error');
+      })
+      .resolveDeptRequests(ids);
+  });
 }
 
 // ── E4 (cycle 25, ST1, operator 2026-10-15): "Replies to check" ───────────
@@ -1846,6 +2070,21 @@ function drFmtMin_(min) {
   .dr-reply-btn { display: inline-flex; align-items: center; gap: 4px; }
   /* DR1 — the manager's Tracker / Audit list switch and the audit list. */
   .dr-mode { margin: 0 0 14px; }
+  /* 26post DR — the compact top: the title, subtitle and Tracker / Audit switch
+     on ONE row; "How tracking works" folds the explanation; the department
+     chips share the sort and date row; the view chips share theirs with the
+     bulk bar. Every row wraps on a narrow screen (and in the pop-out — g50). */
+  .dr-head { margin-bottom: 14px; flex-wrap: wrap; align-items: flex-end; row-gap: 8px; }
+  .dr-head .dr-mode { margin: 0; }
+  .dr-head-sub { margin: 0; font-size: 13px; color: var(--muted); }
+  .dr-how-toggle { white-space: nowrap; }
+  .dr-how { margin-top: -4px; }
+  .dr-how[hidden] { display: none; }
+  .dr-controls .dr-depts { margin: 0; }
+  .dr-views-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+  .dr-views-row .dr-views { margin: 0; }
+  .dr-views-row .dr-bulk { margin: 0 0 0 auto; padding: 4px 10px; gap: 6px 12px; }
+  .dr-reqs .sp-task-from .dr-sel { margin: 0 8px 0 0; vertical-align: -3px; }
   .dr-audit-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 12px; }
   .dr-audit-range .field { margin: 0; }
   .dr-audit-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }

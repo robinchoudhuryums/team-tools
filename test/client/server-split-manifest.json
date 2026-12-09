@@ -5738,6 +5738,21 @@
     "sendAutomatedExport_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "26post DR: resolveDeptRequests bulk resolve + its pure helpers",
+   "added": [
+    "DR_BULK_RESOLVE_MAX",
+    "drBulkReplyTally_",
+    "drReqIdIndexFrom_",
+    "resolveDeptRequests"
+   ],
+   "removed": [],
+   "changed": [
+    "drResolveRowLocked_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6661,6 +6676,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "4f335355eecfe5f3"
+  },
+  "DR_BULK_RESOLVE_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "3c299c7acca7fafe"
   },
   "DR_CRM_HEADERS": {
    "file": "00_config.js",
@@ -11207,6 +11227,11 @@
    "kind": "function",
    "sha": "3a30207c63d090f1"
   },
+  "drBulkReplyTally_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "891abd70346b7ca3"
+  },
   "drBumpCacheGen_": {
    "file": "50_deptrequests.js",
    "kind": "function",
@@ -11362,6 +11387,11 @@
    "kind": "function",
    "sha": "755841585934d2c7"
   },
+  "drReqIdIndexFrom_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "b3d11b0ab6e46124"
+  },
   "drRequestReplyPick_": {
    "file": "50_deptrequests.js",
    "kind": "function",
@@ -11375,7 +11405,7 @@
   "drResolveRowLocked_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "80971af4b6ed92bc"
+   "sha": "338a02e07c34ce77"
   },
   "drResolvedReplyNote_": {
    "file": "50_deptrequests.js",
@@ -16266,6 +16296,11 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "a813264facea1949"
+  },
+  "resolveDeptRequests": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "6646e7617b30bf31"
   },
   "resolveEmailRecipients_": {
    "file": "30_callnotes.js",

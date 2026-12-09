@@ -18595,3 +18595,63 @@ test('FO-26-48 DOM: a handbook or article image that fails says the server\'s ow
   h.run.flushSuccess({ success: true, images: { 'fig-fo48c': PNG }, missing: [], failed: [] }, 'getManualImages');
   assert.ok(art3.querySelector('img.kb-manimg-figure') && beacons().length === 2, 'nothing reported for an image that loaded');
 });
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('26post DR (operator 2026-12-09) — Dept Requests: select several and resolve them together');
+
+test('26post DR DOM: a box on every open request; Select all shown takes only what is visible (never a request in a closed fold); Resolve selected asks, sends ONE call, and the resolved requests flip in place while a request it could not resolve stays selected and is NAMED in a notice; the head is one row and "How tracking works" folds', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  const it = (id, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P' + id + ' · TRX ' + ms, createdAt: 'd' + id, createdMs: ms,
+    byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
+    mine: [it('a', 3000, { patientTrx: 'Same · TRX 47790' }), it('b', 2000, { patientTrx: 'Same · TRX 47790' }), it('c', 1000), it('d', 900), it('r', 800, { status: 'resolved' })], mineTotal: 5, incomingTotal: 0 };
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(data)));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  // The compact head.
+  assert.ok(h.$('.dr-head .view-title') && h.$('.dr-head .dr-how-toggle'), 'the title and "How tracking works" share the head row');
+  assert.ok(h.$('#dr-how') && h.$('#dr-how').hidden, 'the explanation is folded at first');
+  h.window.drToggleHow_(h.$('.dr-how-toggle'));
+  assert.ok(!h.$('#dr-how').hidden && h.$('.dr-how-toggle').getAttribute('aria-expanded') === 'true', 'opened by its toggle');
+  h.window.drRerender_();
+  assert.ok(!h.$('#dr-how').hidden, 'and kept open across a re-render (state)');
+  assert.ok(h.$('.dr-controls .dr-sort'), 'the sort and the date range share the filter row');
+  // The boxes.
+  h.window.drSetView_('mine');
+  const box = (id) => h.$$('input.dr-sel').filter((b) => b.getAttribute('data-req') === id)[0];
+  assert.deepStrictEqual(h.$$('input.dr-sel').map((b) => b.getAttribute('data-req')).sort(), ['a', 'b', 'c', 'd'], 'a box on every OPEN request — none on a resolved one');
+  assert.ok(h.$('#dr-bulk') && h.$('#dr-bulk-go').disabled && /None selected/.test(h.$('#dr-bulk-n').textContent), 'the bar, nothing chosen yet');
+  assert.ok(h.$('.dr-fold-more').hidden && box('b').closest('.dr-fold-more'), '"b" is the earlier request in a closed fold');
+  h.window.drSelAll_(true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))).sort(), ['a', 'c', 'd'], 'Select all shown: only what a reader can SEE — never a request in a closed fold');
+  assert.ok(/3 selected/.test(h.$('#dr-bulk-n').textContent) && !h.$('#dr-bulk-go').disabled);
+  box('c').checked = false; h.window.drSelToggle_(box('c'));
+  assert.ok(/2 selected/.test(h.$('#dr-bulk-n').textContent) && h.$('#dr-sel-all').indeterminate, 'one unticked: the count follows, Select all shows partial');
+  h.window.drRerender_();
+  assert.ok(box('a').checked && box('d').checked && !box('c').checked, 'a re-render keeps the selection (state, not the DOM)');
+  // Resolve.
+  h.window.drResolveSelected_();
+  await tick();
+  assert.ok(/Mark 2 requests resolved\?/.test(h.$('.ui-dialog-modal').textContent), 'asks first, with the count');
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  const calls = h.run.calls.filter((c) => c.method === 'resolveDeptRequests');
+  assert.strictEqual(calls.length, 1, 'ONE call for the selection');
+  assert.deepStrictEqual(Array.from(calls[0].args[0]), ['a', 'd'], 'the selected, in the list\'s order');
+  assert.ok(h.$('#dr-bulk-go').disabled && /Resolving/.test(h.$('#dr-bulk-go').textContent), 'busy while it runs');
+  h.run.flushSuccess({ success: true, resolved: ['a'], already: [], failed: [{ requestId: 'd', error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' }],
+    replies: { sent: 1, off: false, notSent: {} } }, 'resolveDeptRequests');
+  h.flushTimers();
+  await tick();
+  const card = (id) => h.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  assert.ok(/marked in app/.test(card('a').textContent) && !box('a'), 'the resolved request flipped in place and lost its box');
+  assert.ok(box('d') && box('d').checked && /1 selected/.test(h.$('#dr-bulk-n').textContent), 'THE request it could not resolve stays selected');
+  const note = h.$('.ui-dialog-modal');
+  assert.ok(note && /1 request not resolved/.test(note.textContent), 'a notice that stays — not a toast (FR2)');
+  assert.ok(/Billing · Close Order · Pd · TRX 900 — Only the sender/.test(note.textContent), 'the request NAMED, with its own reason (g142)');
+  assert.ok(/1 reply sent on the email threads/.test(note.textContent), 'and what became of the replies');
+  assert.strictEqual(h.$('.ui-dialog-cancel'), null, 'a notice has nothing to cancel');
+});

@@ -40216,8 +40216,8 @@ test('E4 (cycle 25): the Dept Requests tab — "Replies to check" lists every op
   const status = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drCardStatusHtml_'));
   assert.ok(/item\.replyReasonLabel/.test(status), 'the card\'s needs-a-look tooltip names the reason');
   const render = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drRender_'));
-  // DR1: a manager's Tracker / Audit list switch sits between the title and the page; the group still leads the page.
-  assert.ok(/head \+ \(data && data\.isManager \? drModeTabsHtml_\(\) : ''\) \+ intro \+ trunc \+ looks \+ body/.test(render), 'the group leads the page');
+  // DR1: a manager's Tracker / Audit list switch sits in the head (26post DR: on the title's row); the group still leads the page.
+  assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc \+ looks \+ body/.test(render), 'the group leads the page');
   const handler = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drLookAnswerClick_'));
   assert.ok(/\.answerDeptReplyLook\(id, ans\)/.test(handler) && /r\.replyVerdict = 'kept-open'/.test(handler) && /drApplyResolved_\(id\)/.test(handler), 'the answer patches the cached payload both ways');
   const tc = fs.readFileSync(path.join(__dirname, '../../web-app/20_timeclock.js'), 'utf8');
@@ -45245,8 +45245,9 @@ test('DR1: the client — a manager’s Tracker / Audit list switch under the ti
   const { src } = dr1Client_();
   const nc = (s) => s.replace(/\/\/[^\n]*/g, '');
   const render = nc(extractFnFrom(src, 'drRender_'));
-  assert.ok(/data\.isManager && DR_AUDIT\.open\)[\s\S]*head \+ drModeTabsHtml_\(\) \+ drAuditHtml_\(\)/.test(render), 'audit mode: the switch, then the list');
-  assert.ok(/head \+ \(data && data\.isManager \? drModeTabsHtml_\(\) : ''\) \+ intro/.test(render), 'tracker mode: the switch in the same place, managers only');
+  // 26post DR: the switch rides the head (drHeadHtml_) — the same row in both modes, managers only.
+  assert.ok(/data\.isManager && DR_AUDIT\.open\)[\s\S]*head \+ drAuditHtml_\(\)/.test(render) && /const head = drHeadHtml_\(data, compact, false\);/.test(render), 'audit mode: the switch (in the head), then the list');
+  assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc/.test(render) && /const mode = data && data\.isManager \? drModeTabsHtml_\(\) : '';/.test(nc(extractFnFrom(src, 'drHeadHtml_'))), 'tracker mode: the switch in the same place, managers only');
   assert.ok(/if \(DR_AUDIT\.open && !DR_AUDIT\.loading\) drAuditLoad_\(\);/.test(nc(extractFnFrom(src, 'drSetAuditMode_'))), 'reloaded on every switch');
   const load = nc(extractFnFrom(src, 'drAuditLoad_'));
   assert.ok((load.match(/if \(seq !== DR_AUDIT\.seq\) return;/g) || []).length === 2 && /getDeptRequestAudit\(\{ from: DR_AUDIT\.from, to: DR_AUDIT\.to \}\)/.test(load), 'a late answer is dropped (g81)');
@@ -52029,7 +52030,7 @@ test('F41: a list read asked for BEFORE a change made here — Dept Requests dro
   assert.deepStrictEqual([c.drAnswerPredatesChange_(0, 0), c.drAnswerPredatesChange_(3, 3), c.drAnswerPredatesChange_(3, 4), c.drAnswerPredatesChange_(undefined, 1), c.drAnswerPredatesChange_(undefined, undefined)],
     [false, false, true, true, false]);
   const drS = stripJsComments_(dr);
-  assert.strictEqual((drS.match(/drLocalChange_\(\);/g) || []).length, 3, 'the three changes a person makes here — a resolve, an answer to a held reply, a reopen — are numbered');
+  assert.strictEqual((drS.match(/drLocalChange_\(\);/g) || []).length, 4, 'the four changes a person makes here — a resolve, a bulk resolve (26post DR), an answer to a held reply, a reopen — are numbered');
   ['enterDeptRequestsView', 'drReconcile_'].forEach((fn) => {
     const b = stripJsComments_(extractFnFrom(dr, fn));
     const asked = b.indexOf('const seqAsked = DR_STATE.changeSeq || 0;');
@@ -56780,6 +56781,90 @@ test('P2: the export lists holiday hours to type into ADP — every rep on the r
   assert.ok(/holidayCredits = exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate\)/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen));
   assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(gen), 'the file itself is unchanged');
   assert.ok(/exportHolidayLines_\(result\.holidayCredits\)/.test(serverSource()), 'and the automated email lists them');
+});
+
+console.log('\n26post DR (operator 2026-12-09) — Dept Requests: select several and resolve them together; a compact top; the shared fold');
+
+test('26post DR: resolveDeptRequests — the caller is checked before the lock; ONE lock and ONE read of the RequestId column for the whole selection; each request judged by the single resolve\'s rule and written by its writer; a request that cannot be resolved is NAMED with its own reason; every reply is sent AFTER the lock (driven over a fake sheet)', () => {
+  const rows = [
+    drDRow_({ REQ_ID: 'A', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'Close Order', THREAD_ID: 'tA' }),
+    drDRow_({ REQ_ID: 'B', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'resolved', LABEL: 'L' }),
+    drDRow_({ REQ_ID: 'C', BY_ID: 'E9', BY_NAME: 'Bo', BY_EMAIL: 'bo@ums.com', TO_DEPT: 'Shipping', STATUS: 'open', LABEL: 'L' }),
+    drDRow_({ REQ_ID: 'D', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L', THREAD_ID: 'tD' }),
+  ];
+  const run = (ids, opts) => {
+    const o = opts || {};
+    const sh = drDSheet_(rows.map((r) => r.slice()));
+    const ev = [], audits = [];
+    let idReads = 0;
+    const realRange = sh.getRange;
+    sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
+    const c = vm.createContext({ String, Number, Object, Array, JSON, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 5,
+      getEmployeeInfo_: () => { ev.push('caller'); return o.emp === undefined ? { id: 'E1', name: 'Ana', email: 'ana@ums.com', isManager: false } : o.emp; },
+      getActiveUserEmail_: () => 'ana@ums.com', empDepartments_: () => [],
+      LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
+      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
+      pendingTasksBust_: () => {}, writeAuditLog_: (e, action, a, b, d, n, notes) => audits.push([action, notes]), formTokenIsoString_: (x) => String(x),
+      drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return res.threadIds ? { sent: true } : { sent: false, reason: 'untracked' }; } });
+    ['spanishBulkIds_', 'drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drCanAct_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_',
+     'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    const out = JSON.parse(JSON.stringify(c.resolveDeptRequests(ids)));
+    return { out, ev, sh, audits, idReads };
+  };
+  let R = run(['A', 'B', 'C', 'D', 'Z', 'Y']);   // 6 ids over a max of 5
+  assert.ok(/at most 5/.test(R.out.error) && R.ev.indexOf('lock') < 0, 'over the cap: refused before the lock');
+  R = run(['A', 'B', 'C', 'Z', 'A']);
+  assert.ok(!R.out.error, 'no error: ' + R.out.error);
+  assert.deepStrictEqual(R.out.resolved, ['A'], 'the sender\'s open request is resolved — once, though named twice');
+  assert.deepStrictEqual(R.out.already, ['B'], 'an already-resolved one is said to be');
+  assert.deepStrictEqual(R.out.failed.map((f) => f.requestId), ['C', 'Z'], 'the ones it could not resolve are NAMED');
+  assert.ok(/Only the sender, a member of the receiving department, or a manager/.test(R.out.failed[0].error), 'THE single resolve\'s refusal, word for word — another rep\'s request to another desk');
+  assert.strictEqual(R.out.failed[1].error, 'Request not found.');
+  assert.strictEqual(R.idReads, 1, 'ONE read of the RequestId column for the whole selection, never one per request (g17)');
+  const row = (id) => R.sh.grid.filter((x) => x[0] === id)[0];
+  assert.ok(row('A')[DR_D_ENUM.STATUS] === 'resolved' && row('A')[DR_D_ENUM.RESOLVED_VIA] === 'app' && row('A')[DR_D_ENUM.RESOLVED_BY] === 'ana@ums.com', 'written by the single resolve\'s writer — "marked in app", by the caller');
+  assert.strictEqual(row('C')[DR_D_ENUM.STATUS], 'open', 'a refused request is not written');
+  assert.ok(R.ev.indexOf('caller') < R.ev.indexOf('lock'), 'the caller is checked before the lock (g17, F58)');
+  assert.ok(R.ev.indexOf('reply:A') > R.ev.indexOf('release'), 'the reply goes on the thread AFTER the lock (g34)');
+  assert.deepStrictEqual(R.out.replies, { sent: 1, off: false, notSent: {} });
+  assert.ok(R.audits.some((a) => a[0] === 'DeptRequestResolved') && R.audits.some((a) => a[0] === 'DeptRequestResolveBulk' && /resolved=1 already=1 failed=2/.test(a[1])), 'each request\'s own audit row, then the bulk row');
+  R = run(['A', 'D'], { emp: { id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true } });
+  assert.deepStrictEqual(R.out.resolved, ['A', 'D'], 'a manager resolves any request');
+  R = run(['A'], { emp: null });
+  assert.ok(/not registered/.test(R.out.error) && R.ev.indexOf('lock') < 0, 'an unregistered caller never waits on the lock');
+  R = run([]);
+  assert.strictEqual(R.out.error, 'No requests selected.');
+  // The tally.
+  const t = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'drBulkReplyTally_'), t);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(t.drBulkReplyTally_([{ sent: true }, { sent: false, reason: 'untracked' }, { sent: false, reason: 'untracked' }, { sent: false, reason: 'missing' }, null]))),
+    { sent: 1, off: false, notSent: { untracked: 2, missing: 1 } });
+  assert.strictEqual(JSON.parse(JSON.stringify(t.drBulkReplyTally_([{ sent: false, reason: 'off' }]))).off, true, 'the reply switched off is said once, never as a failure');
+});
+
+test('26post DR: the client — the selection names only open requests in the list on show; the bar\'s words; each request it could not resolve named with its reason (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_deptrequests.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Object, Array });
+  ['drSelPruned_', 'drSelIdsFrom_', 'drBulkResultText_', 'drBulkReplyText_', 'drBulkFailLines_'].forEach((n) => vm.runInContext(extractFnFrom(src, n), c));
+  // DR_BULK_REPLY_WHY rides the extract of the function after it.
+  const data = { mine: [{ requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], incoming: [{ requestId: 'c', status: 'open' }], allOpen: [{ requestId: 'd', status: 'open' }] };
+  assert.deepStrictEqual(Object.keys(c.drSelPruned_({ a: true, b: true, c: true, gone: true }, data)).sort(), ['a', 'c'], 'a resolved or vanished request leaves the selection');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.drSelIdsFrom_([{ requestId: 'c', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], { a: true, b: true, c: true, d: true }))),
+    ['c', 'a'], 'only what the list shows, in its order, once — "d" is selected but behind another view, so it is never resolved unseen');
+  assert.strictEqual(c.drBulkResultText_({ resolved: ['a', 'b'], already: ['c'], failed: [{}] }), 'Marked 2 resolved · 1 already resolved · 1 could not be resolved — still selected');
+  assert.strictEqual(c.drBulkResultText_({}), 'Nothing to resolve');
+  assert.strictEqual(c.drBulkReplyText_({ sent: 2, off: false, notSent: { untracked: 1 } }), '2 replies sent on the email threads · 1 not replied to (sent before thread tracking)');
+  assert.strictEqual(c.drBulkReplyText_({ sent: 3, off: true, notSent: {} }), '', 'switched off: nothing said');
+  const byId = { x: { toDept: 'Billing', label: 'Close Order', patientTrx: 'J. Rivera · TRX 1' } };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.drBulkFailLines_([{ requestId: 'x', error: 'Request not found.' }, { requestId: 'y', error: '' }, { requestId: 'z', error: 'e' }], byId, 2))),
+    ['Billing · Close Order · J. Rivera · TRX 1 — Request not found.', 'A request — no reason given', 'and 1 more'], 'each failure by its request and its own reason (g142)');
+  const sel = stripJsComments_(extractFnFrom(src, 'drResolveSelected_'));
+  assert.ok(/uiConfirm\(\{[\s\S]*?\}\)\.then\(function \(ok\) \{\s*if \(!ok\) return;/.test(sel), 'asks first');
+  assert.ok(/\.resolveDeptRequests\(ids\)/.test(sel) && /if \(fails\.length\) \{\s*uiConfirm\(\{[\s\S]*?hideCancel: true/.test(sel), 'one call; a failure is a notice that stays (FR2)');
+  assert.ok(/gone\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id\); \}\);/.test(sel) && /drLocalChange_\(\);/.test(sel), 'the cached payload is patched and the change numbered (F41)');
+  const fold = stripJsComments_(extractFnFrom(src, 'drFoldSet_'));
+  assert.ok(/foldAnimate_\(el, open\)/.test(fold), 'the page\'s folds use the shell\'s one animation (26post L)');
+  ['drToggleSummary_', 'drFoldToggle_', 'drToggleHow_'].forEach((fn) => assert.ok(/drFoldSet_\(/.test(extractFnFrom(src, fn)), fn + ' folds through drFoldSet_'));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

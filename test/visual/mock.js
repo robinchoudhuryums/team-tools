@@ -1084,6 +1084,15 @@ function runRecAgo(msAgo, notes) {
       });
       return { success: true, already: false };
     },
+    // 26post DR — resolveDeptRequests's return ({success, resolved, already,
+    // failed, replies}) AND its write: each id goes through the single
+    // resolve's fixture, so the next getDeptRequests read says what the
+    // server's would. The reply tally reads "sent" for each (the toggle on).
+    resolveDeptRequests: function (ids) {
+      const resolved = [];
+      (ids || []).forEach(function (id) { FIXTURES.resolveDeptRequest(id); resolved.push(id); });
+      return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length, off: false, notSent: {} } };
+    },
     // 22post D — reopenDeptRequest's return AND its write: the row turns open,
     // leaves Recently resolved, and (addressed to a desk the fixture caller
     // staffs) rejoins Incoming, as the server's next read would say.

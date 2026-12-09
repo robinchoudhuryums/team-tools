@@ -320,12 +320,14 @@ function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
  *  and log its answer under ONE lock: it logged the answer, released, and then
  *  waited for the lock again to resolve — a timeout there left "resolved" on
  *  the review report for a request that was still open. */
-function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
+function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, found) {
   {
     // Q5 (Batch Q, 2026-09-11) — the bounded RequestId-column lookup the
     // detail read already used; this path read the WHOLE tab (every
     // PatientTrx cell included) on every resolve click and every email link.
-    const hit = drFindRowByReqId_(sh, token);
+    // 26post DR: a bulk resolve hands in the row it found under the SAME lock
+    // (`found`), from one read of the RequestId column for the whole selection.
+    const hit = found || drFindRowByReqId_(sh, token);
     if (!hit) return { found: false };
     const row = hit.row, rowIndex = hit.rowIndex;
     // RES-1 (cycle 23): the email link reaches the SENDER too (their sent copy,
@@ -478,6 +480,79 @@ function resolveDeptRequest(requestId) {
     pendingTasksBust_(emp.id);
     return { success: true, already: !!res.already, reply: reply, replyNote: drResolvedReplyNote_(reply) };
   } catch (err) { return { success: false, error: err.message }; }
+}
+/** PURE (Node-pinned) — 26post DR: {requestId: sheet row} from ONE read of the
+ *  RequestId column (`ids` = its values, row 2 first). The first row for an id
+ *  wins, as in drFindRowByReqId_. */
+function drReqIdIndexFrom_(ids) {
+  const out = {};
+  (ids || []).forEach(function (r, i) {
+    const id = String((r && r[0]) == null ? '' : r[0]).trim();
+    if (id && !out[id]) out[id] = i + 2;
+  });
+  return out;
+}
+/** PURE (Node-pinned) — 26post DR: what became of the replies a bulk resolve
+ *  sent, from each drSendResolvedReply_ outcome: how many went, and how many
+ *  did not by reason. `off` when the reply is switched off (nothing was tried). */
+function drBulkReplyTally_(outcomes) {
+  const t = { sent: 0, off: false, notSent: {} };
+  (outcomes || []).forEach(function (o) {
+    if (!o) return;
+    if (o.sent) { t.sent++; return; }
+    if (o.reason === 'off') { t.off = true; return; }
+    const k = String(o.reason || 'failed');
+    t.notSent[k] = (t.notSent[k] || 0) + 1;
+  });
+  return t;
+}
+/** 26post DR (operator 2026-12-09 — "multi-select resolve, as the Spanish Inbox
+ *  has"): resolve several requests in ONE call. The caller is checked before
+ *  the lock (g17, cycle 25 F58); then ONE lock, ONE read of the RequestId
+ *  column, and each request judged on its own by the single resolve's rule
+ *  (drCanAct_) and written by its writer (drResolveRowLocked_) — so each still
+ *  gets its own DeptRequestResolved audit row. Each reply on an email thread is
+ *  sent AFTER the lock (g34). A request that could not be resolved is NAMED with
+ *  its own reason, never folded into a count (g142, FR2). */
+function resolveDeptRequests(requestIds) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Your account is not registered.' };
+    const ids = spanishBulkIds_(requestIds, DR_BULK_RESOLVE_MAX);
+    if (ids === null) return { error: 'Select at most ' + DR_BULK_RESOLVE_MAX + ' requests at a time.' };
+    if (!ids.length) return { error: 'No requests selected.' };
+    const byEmail = emp.email || getActiveUserEmail_() || '';
+    const resolved = [], already = [], failed = [], toReply = [];
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const sh = getOrCreateDeptRequestsSheet_();
+      const lastRow = sh.getLastRow();
+      const index = lastRow < 2 ? {} : drReqIdIndexFrom_(sh.getRange(2, DR.REQ_ID + 1, lastRow - 1, 1).getValues());
+      ids.forEach(function (id) {
+        try {
+          const rowIndex = index[id];
+          const row = rowIndex ? sh.getRange(rowIndex, 1, 1, DR_HEADERS.length).getValues()[0] : null;
+          // g164: the fetched row must still carry the id it was found by.
+          if (!row || String(row[DR.REQ_ID]).trim() !== id) { failed.push({ requestId: id, error: 'Request not found.' }); return; }
+          if (!drCanAct_(emp, row)) { failed.push({ requestId: id, error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' }); return; }
+          const res = drResolveRowLocked_(sh, id, byEmail, 'app', null, { rowIndex: rowIndex, row: row });
+          if (!res.found) { failed.push({ requestId: id, error: 'Request not found.' }); return; }
+          if (res.already) { already.push(id); return; }
+          resolved.push(id); toReply.push(res);
+        } catch (eR) { failed.push({ requestId: id, error: String((eR && eR.message) || eR) }); }
+      });
+    } finally { lock.releaseLock(); }
+    const byLabel = drResolverLabel_(emp.name, byEmail);
+    const replies = drBulkReplyTally_(toReply.map(function (res) { return drSendResolvedReply_(res, byLabel); }));
+    if (resolved.length) {
+      try { writeAuditLog_(emp, 'DeptRequestResolveBulk', '', '', false, 0,
+        'resolved=' + resolved.length + ' already=' + already.length + ' failed=' + failed.length +
+        ' replies=' + replies.sent + ' reqIds=' + resolved.join(','), byEmail); } catch (e) {}
+    }
+    pendingTasksBust_(emp.id);   // F4 — the acting rep's own Needs-you list (each sender's is busted by the writer)
+    return { success: true, resolved: resolved, already: already, failed: failed, replies: replies };
+  } catch (err) { return { error: 'Resolve failed: ' + err.message }; }
 }
 // ── 22post D — a department's reply resolves its request (operator 2026-09-27)
 // The tracked department email goes out with the deployer's mailbox on CC AND

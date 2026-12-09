@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post DR (Dept Requests: resolve several at once)
+
+Adds NO operator state.
+
+- Every open request has a box; "Select all shown", the count and "Resolve selected" sit beside the
+  view chips. It asks first, resolves each as its own Mark resolved would (the reply on each email
+  thread included), and names any it could not resolve, with the reason.
+- The top of the page is shorter: the Tracker / Audit list switch sits on the title row, the
+  explanation folds behind "How tracking works", and the department chips share the sort and date row.
+  Deploy Team Tools.
+
 ## 2026-12-09 — 26post P2 (paid holidays and overtime)
 
 Adds NO operator state you set: the ADP spreadsheet gains an `OvertimeDays`

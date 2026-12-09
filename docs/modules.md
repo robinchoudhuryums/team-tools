@@ -740,6 +740,13 @@ fold under one line ("Team · 5 open · 2 overdue · …", an overdue count in r
 opened by By department. "Replies to check" still leads the page and the Audit
 list is unchanged; the open views still fold repeat requests for one TRX.
 
+**26post DR (operator 2026-12-09):** several requests are resolved at once — a box on every open
+request, and "Select all shown · N selected · Resolve selected" beside the view chips (the Spanish
+Inbox's bar). One call resolves each by the single resolve's rule under one lock, replies on each
+thread after it, and names any it could not resolve. The top is shorter: the Tracker / Audit switch on
+the title row, the explanation behind "How tracking works", the department chips in the sort and date
+row; the page's folds animate through `foldAnimate_`.
+
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or
 taps) to place **highlighted boxes** — short text, date or paragraph — each one
