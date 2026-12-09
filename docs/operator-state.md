@@ -2606,7 +2606,13 @@ entry says which it is.
   (`ADJ-`) punch gives: the rep's own reason for an adjustment they applied or
   a request a manager approved, or the manager's reason typed in Day Edit; the
   pay statement shows it under the day. A plain-text cell, outside the export.
-  A later edit with no reason clears it. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
+  A later edit with no reason clears it. **The `OvertimeDays` tab** (ADP
+  spreadsheet, 26post P2) is created the first time a manager ticks Overtime
+  in Day Edit: one plain-text row per change (EmpId, Date, Overtime yes/no,
+  By, At), the latest per rep and date wins. Do not edit it by hand — delete
+  nothing; a "no" row is how a mark is removed. Holiday hours are not stored:
+  they follow from the Company Holidays tab (8 h a weekday holiday) and are
+  listed beside each ADP export for entry by hand. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
   eligibility check's route lookups per hour for the last 24 hours (`{hour:
   count}`), capped at `ROUTE_LOOKUP_CAP` (8,000); delete it to reset the count.
 

@@ -749,6 +749,11 @@ const SCENARIOS = [
   // 3-column row (leave / return / remove) is the geometry most at risk.
   ['dayedit-light-wide',    { tool: 'manage', tab: 'manage' }, WIDE,    'light', '',
     "openDayEditModal('E-1077', 'Nina Patel')"],
+  // 26post P2: the Overtime box, read as marked (`?ot=1`), scrolled into view; on a phone it wraps its hint.
+  ['dayedit-ot-light-wide',  { tool: 'manage', tab: 'manage' }, WIDE,   'light', '?ot=1',
+    "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var b = document.getElementById('de-ot-wrap'); if (b) b.scrollIntoView({ block: 'center' }); }, 600)"],
+  ['dayedit-ot-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark',  '?ot=1',
+    "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var b = document.getElementById('de-ot-wrap'); if (b) b.scrollIntoView({ block: 'center' }); }, 600)"],
   ['dayedit-dark-wide',     { tool: 'manage', tab: 'manage' }, WIDE,    'dark',  '',
     "openDayEditModal('E-1077', 'Nina Patel')"],
   ['dayedit-light-compact', { tool: 'manage', tab: 'manage' }, COMPACT, 'light', '?compact=1',

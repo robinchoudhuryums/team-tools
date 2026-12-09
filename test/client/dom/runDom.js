@@ -12377,6 +12377,70 @@ test('B4 DOM: a manager\'s view of a rep\'s statement offers Edit day inside the
   assert.strictEqual(h.run.calls.filter((c) => c.method === 'getMyPayStatement').length, before + 1, 'the ticket is used once');
 });
 
+test('26post P2 DOM: the statement shows a day\'s overtime with why, a holiday\'s credited hours, and the totals; a mark that could not be read is said', () => {
+  const h = boot();
+  const d = payStmtFixture({ viewingOther: null, rate: 20, estGross: 480, holidayHours: 8, overtimeHours: 2.5, otError: 'Overtime marks could not be read: boom' });
+  d.days[0].overtime = 2.5; d.days[0].otWhy = ['week', 'marked'];
+  const hol = '2020-01-07';
+  d.days.push({ date: hol, dayLabel: 'Holiday day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null, holidayCredit: 8, overtime: 0, otWhy: [] });
+  d.holidays = { [hol]: 'New Year' };
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  const body = h.$('#pay-stmt-body');
+  const chip = body.querySelector('.pay-stmt-ot');
+  assert.ok(chip && /^OT 2h 30m$/.test(chip.textContent.trim()), chip && chip.textContent);
+  assert.ok(/past 40 worked hours this week \(Sunday–Saturday\); marked overtime by a manager/.test(chip.getAttribute('title')), 'why, on the chip');
+  assert.strictEqual(body.querySelectorAll('.pay-stmt-ot').length, 1, 'a day with no overtime has no chip');
+  const holDay = Array.from(body.querySelectorAll('.pay-stmt-day')).find((x) => /Holiday day/.test(x.textContent));
+  assert.ok(/Holiday · New Year · 8h paid/.test(holDay.textContent.replace(/\s+/g, ' ')) && /8h holiday/.test(holDay.textContent.replace(/\s+/g, ' ')), 'the credit on the day');
+  assert.ok(/8h holiday/.test(body.textContent) && /2h 30m of the total is overtime/.test(body.textContent), 'the totals');
+  assert.ok(/16h worked \+ 8h holiday × \$20\.00\/h/.test(body.textContent.replace(/\s+/g, ' ')) && /overtime at the base rate \(no premium\)/.test(body.textContent), 'the estimate says what it adds');
+  assert.ok(/overtime marks could not be read/.test(body.textContent), 'an unread mark is said');
+});
+
+test('26post P2 DOM: Day Edit\'s Overtime box — checked from the day\'s mark, sent on a single-day save; unreadable or a range, nothing is sent; a failed mark after saved punches is a warning', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  const today = h.read('isoDateTz')(h.read('empTz')());
+  const day = { date: today, clockIn: '08:00:00', clockOut: '19:00:00', breaks: [], strayBreaks: { outs: [], ins: [] } };
+  h.window.openDayEditModal('E1', 'Avery Blake');
+  h.run.flushSuccess({ days: [day], overtimeMarks: { [today]: true } }, 'getEmployeeTimesheetForManager');
+  const box = h.$('#de-ot');
+  assert.ok(box.checked && !box.disabled, 'the marked day loads checked');
+  box.checked = false;
+  h.$('#de-save').click();
+  let call = h.run.calls.filter((x) => x.method === 'managerSaveDay').pop();
+  assert.strictEqual(call.args[2].overtime, false, 'unchecking sends false — the server writes the change');
+  h.run.flushSuccess({ success: true, changes: 1, summary: 'unmark overtime day', overtimeError: 'The punches were saved, but the overtime mark could not be: quota' }, 'managerSaveDay');
+  assert.ok(/overtime mark could not be/.test(h.document.body.textContent), 'said as a warning — the punches stood');
+  // Unreadable: disabled, said, and the save sends nothing.
+  h.window.openDayEditModal('E1', 'Avery Blake');
+  h.run.flushSuccess({ days: [day], overtimeError: 'Overtime marks could not be read: boom' }, 'getEmployeeTimesheetForManager');
+  assert.ok(h.$('#de-ot').disabled && /could not be read/.test(h.$('#de-ot-hint').textContent));
+  h.$('#de-save').click();
+  call = h.run.calls.filter((x) => x.method === 'managerSaveDay').pop();
+  assert.ok(!('overtime' in call.args[2]), 'THE RULE: a save cannot clear a mark it never saw');
+  h.run.flushSuccess({ success: true, changes: 0, summary: '' }, 'managerSaveDay');
+  // A range sends no mark.
+  h.window.openDayEditModal('E1', 'Avery Blake');
+  h.run.flushSuccess({ days: [day], overtimeMarks: {} }, 'getEmployeeTimesheetForManager');
+  assert.strictEqual(h.read('deOtValue_')(''), false);
+  assert.strictEqual(h.read('deOtValue_')('2999-01-01'), null, 'range mode leaves marks alone');
+});
+
+test('26post P2 DOM: the export lists the holiday hours to enter in ADP by hand, one line per holiday, escaped; a failed list is said; none, nothing', () => {
+  const h = boot();
+  const f = h.read('expHolidayHtml_');
+  const host = h.document.createElement('div');
+  host.innerHTML = f([{ id: 'E1', name: 'Avery <b>Blake</b>', date: '2026-11-26', holiday: 'Thanksgiving', hours: 8 }, { id: 'E2', name: 'Sam Ortiz', date: '2026-11-26', holiday: 'Thanksgiving', hours: 8 }], '');
+  assert.ok(/Holiday hours to enter in ADP by hand \(not in the file\)/.test(host.textContent));
+  assert.deepStrictEqual(Array.from(host.querySelectorAll('li')).map((li) => li.textContent), ['2026-11-26 · Thanksgiving — 8 h each: Avery <b>Blake</b>, Sam Ortiz']);
+  assert.ok(!host.querySelector('li b'), 'escaped');
+  assert.ok(/could not be listed/.test(f([], 'Holiday credits could not be listed: x')));
+  assert.strictEqual(f([], ''), '');
+});
+
 test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day by tint, bar and word; a holiday with no punches is never "request an edit"; a manager\'s Day Edit reason is said, a request\'s reason not twice; the key names only the kinds the period has', () => {
   const h = boot();
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });

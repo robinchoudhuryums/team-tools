@@ -5703,6 +5703,41 @@
     "writeAdjustPunchForEmployee_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "26post P2: payWeekStart_/End_, payIsWeekday_, payOvertimeSplit_, payHolidayCredits_, payPeriodSlice_, overtimeMarksFrom_/Read_/Write_, exportHolidayCredits_/CreditRows_/Lines_, the P2 constants",
+   "added": [
+    "HOLIDAY_CREDIT_HOURS",
+    "OVERTIME_DAYS_HEADERS",
+    "OVERTIME_DAYS_TAB",
+    "OVERTIME_DAYS_TEXT_IDX",
+    "PAY_OVERTIME_DAY_HOURS",
+    "PAY_OVERTIME_WEEKLY_HOURS",
+    "PAY_WORKWEEK_START_DOW",
+    "exportHolidayCreditRows_",
+    "exportHolidayCredits_",
+    "exportHolidayLines_",
+    "overtimeMarkWrite_",
+    "overtimeMarksFrom_",
+    "overtimeMarksRead_",
+    "payHolidayCredits_",
+    "payIsWeekday_",
+    "payOvertimeSplit_",
+    "payPeriodSlice_",
+    "payWeekEnd_",
+    "payWeekStart_"
+   ],
+   "removed": [],
+   "changed": [
+    "exportAdpRange",
+    "generateExportSheet_",
+    "getEmployeeTimesheetForManager",
+    "getMyPayStatement",
+    "managerSaveDay",
+    "sendAutomatedExport_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7017,6 +7052,11 @@
    "kind": "const",
    "sha": "873d7db6b6f268c2"
   },
+  "HOLIDAY_CREDIT_HOURS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "5b59e381b93124b5"
+  },
   "IDLE_ALERT_MIN": {
    "file": "00_config.js",
    "kind": "const",
@@ -8172,6 +8212,21 @@
    "kind": "const",
    "sha": "cc9e16bd0fd465c9"
   },
+  "OVERTIME_DAYS_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "af096e4c10f102c1"
+  },
+  "OVERTIME_DAYS_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "fa74485f52c896c9"
+  },
+  "OVERTIME_DAYS_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1f8281aa4858afd7"
+  },
   "PAR": {
    "file": "00_config.js",
    "kind": "const",
@@ -8192,6 +8247,16 @@
    "kind": "const",
    "sha": "dccbdb2fb8d6f992"
   },
+  "PAY_OVERTIME_DAY_HOURS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "3029f635c3ce50e0"
+  },
+  "PAY_OVERTIME_WEEKLY_HOURS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "bd00eb0c9a7a4fea"
+  },
   "PAY_WEEK_MONTHLY_MIN_DAYS": {
    "file": "00_config.js",
    "kind": "const",
@@ -8206,6 +8271,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "2edfe25297b1f107"
+  },
+  "PAY_WORKWEEK_START_DOW": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "cf2a42873450e3c0"
   },
   "PENDING_TASKS_CACHE_PREFIX": {
    "file": "00_config.js",
@@ -11740,7 +11810,7 @@
   "exportAdpRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "738016b7b333b1b0"
+   "sha": "41481fe55303021c"
   },
   "exportCallNotesRange": {
    "file": "30_callnotes.js",
@@ -11756,6 +11826,21 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "653981af8af81fb6"
+  },
+  "exportHolidayCreditRows_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "af12c8c26bea247d"
+  },
+  "exportHolidayCredits_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "92fdf612ba3863d8"
+  },
+  "exportHolidayLines_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "c9d32fdb2b6c7d1e"
   },
   "exportInferredLines_": {
    "file": "20_timeclock.js",
@@ -11935,7 +12020,7 @@
   "generateExportSheet_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "819deab4062bd3a8"
+   "sha": "6c3b49920555c1dc"
   },
   "generateFormToken_": {
    "file": "61_forms.js",
@@ -12265,7 +12350,7 @@
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "3bd791fa2ebca324"
+   "sha": "f106ba0685d4c8c9"
   },
   "getEmployeesList": {
    "file": "20_timeclock.js",
@@ -12510,7 +12595,7 @@
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "85b97f5826f1214f"
+   "sha": "371d711f6ee8f5d8"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",
@@ -14620,7 +14705,7 @@
   "managerSaveDay": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c95f1b0fe9c23aa4"
+   "sha": "a3b100a695c5d187"
   },
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
@@ -15032,6 +15117,21 @@
    "kind": "function",
    "sha": "19ad192348b8cec2"
   },
+  "overtimeMarkWrite_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "3434ceda0c3c9aa5"
+  },
+  "overtimeMarksFrom_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "468eeb0553e272b5"
+  },
+  "overtimeMarksRead_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "e187a30e051ca75b"
+  },
   "parAction_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -15072,10 +15172,30 @@
    "kind": "function",
    "sha": "a83cdf435074bffd"
   },
+  "payHolidayCredits_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "87b5d32a7b6d4da4"
+  },
+  "payIsWeekday_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "2cfaadbebed28315"
+  },
+  "payOvertimeSplit_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "2a856e45009e8b19"
+  },
   "payPeriodRange_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "00e75f71a7c3946c"
+  },
+  "payPeriodSlice_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "e909f44bed6e5a6e"
   },
   "payPeriodsForClose_": {
    "file": "20_timeclock.js",
@@ -15102,6 +15222,11 @@
    "kind": "function",
    "sha": "65146aad0421489c"
   },
+  "payWeekEnd_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "21f617e4b3695abc"
+  },
   "payWeekForEmp_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -15116,6 +15241,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "83af96c8a07ae4b0"
+  },
+  "payWeekStart_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f69848eca7496d93"
   },
   "payWeekTask_": {
    "file": "20_timeclock.js",
@@ -16500,7 +16630,7 @@
   "sendAutomatedExport_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "d2434ef81916289e"
+   "sha": "02400d5e4621b6ea"
   },
   "sendAutomationHealthDigest": {
    "file": "10_core.js",

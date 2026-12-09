@@ -2246,6 +2246,10 @@
   .pay-stmt-key.is-holiday::before { background: var(--accent-soft); border-color: var(--accent-ink); }
   .pay-stmt-key.is-pto::before { background: var(--info-soft); border-color: var(--info-deep); }
   .pay-stmt-key.is-adj::before { background: var(--warn-soft); border-color: var(--warning-deep); }
+  /* 26post P2 — a day's overtime, and a holiday's credited hours */
+  .pay-stmt-ot { display: inline-block; margin-left: 4px; padding: 0 5px; font-size: 11px; font-weight: 600; border-radius: 4px;
+    color: var(--info-deep); border: 1px solid var(--info-deep); white-space: nowrap; }
+  .pay-stmt-holhrs { font-size: 11px; color: var(--accent-ink); }
   .pay-stmt-confirm { margin: 0 6px 0 0; font: inherit; font-size: 11px; color: var(--accent-ink); background: none;
     border: 1px solid var(--accent-ink); border-radius: 6px; padding: 1px 7px; cursor: pointer; }
   .pay-stmt-confirm:hover { background: var(--accent-soft); }
@@ -2271,6 +2275,8 @@
   /* The same mark on the timesheet surfaces (team calendar, pay statement). */
   .exp-inferred { margin-top: 8px; font-family: var(--ui); font-size: 12px; color: var(--info-deep); }
   .exp-inferred ul { margin: 6px 0 0 18px; padding: 0; color: var(--ink); }
+  .exp-holiday { color: var(--accent-ink); }
+  .exp-holiday.is-warn { color: var(--warning-deep); }
   .punch-inf-chip { font-family: var(--ui); font-size: 10px; font-weight: 600; color: var(--info-deep);
     border: 1px dashed var(--info-deep); border-radius: 4px; padding: 0 3px; white-space: nowrap; }
   /* NOTE checked against the [hidden] gotcha: neither .de-breaks-note nor

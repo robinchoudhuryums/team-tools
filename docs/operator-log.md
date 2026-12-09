@@ -11,6 +11,20 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post P2 (paid holidays and overtime)
+
+Adds NO operator state you set: the ADP spreadsheet gains an `OvertimeDays`
+tab the first time a manager marks a day.
+
+- A weekday company holiday credits 8 hours on the pay statement with no
+  punches; a weekend holiday credits nothing.
+- Overtime: hours worked on a holiday; a day a manager marks overtime in Day
+  Edit (a weekday's hours past 8, every hour on a weekend); and hours past 40
+  worked in a Sunday–Saturday week. Each day shows an OT chip saying why; the
+  credited holiday hours do not count toward 40.
+- The ADP export dialog and the automated export email list the holiday hours
+  to enter in ADP by hand — the upload file is unchanged. Deploy Team Tools.
+
 ## 2026-12-09 — 26post P1 (why a day changed, on the pay statement)
 
 Adds NO operator state you set: the Timesheet gains column K ("AdjReason"),

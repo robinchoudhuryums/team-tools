@@ -28493,7 +28493,7 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   const src = serverSource();
   const re = /^function ([A-Za-z0-9_]+)\s*\(/gm; let m;
   const uses = [], appenders = [], bad = [], callerLocked = [];
-  const CALLER_LOCKED = ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_'];   // Batch G: the activity summary is written by the nightly purge, under its lock
+  const CALLER_LOCKED = ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'overtimeMarkWrite_'];   // 26post P2: the mark is written by managerSaveDay, under its lock   // Batch G: the activity summary is written by the nightly purge, under its lock
   const bodies = {};
   while ((m = re.exec(src)) !== null) {
     const name = m[1];
@@ -28540,8 +28540,8 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
     'the raw plain-text writers are exactly the known twenty-one (26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
-    'setOneOnOneCadence', 'submitCallNote'].sort(),
-    'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
+    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_'].sort(),
+    'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -32555,9 +32555,13 @@ test('PAYSTMT-1: a manager opening a biweekly rep\'s Pay Statement gets the rep\
     getCurrentBiweeklyRange_: () => ({ start: '2026-09-21', end: '2026-10-04' }),
     buildTimesheetForEmployee_: (emp, a, b) => ({ startDate: a, endDate: b, days: [], totalHours: 0, daysWorked: 0, incompleteCount: 0, timezone: emp.timezone }),
     getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }) }), getLeaveDeduction_: () => ({ days: 1 }),
-    empPayRateById_: () => null, getTimesheetArchiveDays_: () => 0, daysBetween_: () => 0 });
+    empPayRateById_: () => null, getTimesheetArchiveDays_: () => 0, daysBetween_: () => 0,
+    getCompanyHolidays_: () => [], overtimeMarksRead_: () => ({}), isoFromUtc_: (d) => d.toISOString().slice(0, 10) });   // 26post P1 + P2
   vm.runInContext(EMP_SRC, ctx);
-  ['empPayCycle_', 'orgBiweeklyAnchor_', 'getEmployeeInfo_', 'lookupEmployeeById_', 'payPeriodRange_', 'getMyPayStatement'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
+  ['const HOLIDAY_CREDIT_HOURS = \\d+;', 'const PAY_OVERTIME_DAY_HOURS = \\d+;', 'const PAY_OVERTIME_WEEKLY_HOURS = \\d+;', 'const PAY_WORKWEEK_START_DOW = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+  ['empPayCycle_', 'orgBiweeklyAnchor_', 'getEmployeeInfo_', 'lookupEmployeeById_', 'payPeriodRange_', 'payWeekStart_', 'payWeekEnd_', 'payIsWeekday_', 'payPeriodSlice_',
+    'payOvertimeSplit_', 'payHolidayCredits_', 'payStmtHolidays_', 'getMyPayStatement'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const viaManager = J2(ctx.getMyPayStatement(0, 'PH-7'));
   assert.deepStrictEqual(viaManager.period, { start: '2026-09-21', end: '2026-10-04', cycle: 'Biweekly', offset: 0 }, 'the manager sees the rep\'s two-week period, not a month');
   assert.deepStrictEqual(viaManager.viewingOther, { id: 'PH-7', name: 'Ana' });
@@ -51005,7 +51009,7 @@ test('DQ3: column J has three states and one writer; a confirmed row is not "inf
   assert.ok(/`Confirmed:  \$\{exportConfirmedLine_\(result\.inferredConfirmedCount\)\}\\n`/.test(all) && /\['Confirmed by a manager', exportConfirmedLine_\(result\.inferredConfirmedCount\)\]/.test(all), 'the automated email says it in both bodies');
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/a\.action === 'PunchEdit' \|\| a\.action === 'PunchAdd' \|\| a\.action === 'PunchConfirm'/.test(mgr), 'Recent activity reads a PunchConfirm row as its note');
-  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\);/.test(mgr), 'and the export link shows the count');
+  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError\);/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
 });
 
 test('DQ3: the Day Edit slot mark — a press confirms only a time the day was LOADED with as inferred, still unchanged, never in range mode; one applied in this open cannot be confirmed (driven)', () => {
@@ -56675,6 +56679,107 @@ test('P1: the statement\'s reason lines and day kinds — a request\'s reason no
   assert.strictEqual(c.payStmtReasonLinesHtml_(null, null), '');
   assert.deepStrictEqual([c.payStmtDayKind_({ adjClockIn: true }, { type: 'x' }, 'Thanksgiving'), c.payStmtDayKind_({ adjClockIn: true }, { type: 'x' }, ''),
     c.payStmtDayKind_({ adjLunchIn: true }, null, ''), c.payStmtDayKind_({}, null, '')], ['holiday', 'pto', 'adj', '']);
+});
+
+console.log('\n26post P2 — paid holidays credited, overtime by rule and by a manager\'s mark');
+
+const p2Ctx_ = () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, Set, isoFromUtc_: (d) => d.toISOString().slice(0, 10), normalizeDate_: (v) => String(v || '').slice(0, 10) });
+  ['const HOLIDAY_CREDIT_HOURS = \\d+;', 'const PAY_OVERTIME_DAY_HOURS = \\d+;', 'const PAY_OVERTIME_WEEKLY_HOURS = \\d+;', 'const PAY_WORKWEEK_START_DOW = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), c));
+  ['payWeekStart_', 'payWeekEnd_', 'payIsWeekday_', 'payOvertimeSplit_', 'payHolidayCredits_', 'payPeriodSlice_', 'overtimeMarksFrom_', 'exportHolidayLines_']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+};
+const p2J = (x) => JSON.parse(JSON.stringify(x));
+
+test('P2: the operator\'s rules as constants — 8 h a weekday holiday, overtime past 8 on a marked weekday, past 40 worked hours in a Sunday–Saturday week (source)', () => {
+  const src = serverSource();
+  assert.ok(/const HOLIDAY_CREDIT_HOURS = 8;/.test(src) && /const PAY_OVERTIME_DAY_HOURS = 8;/.test(src) && /const PAY_OVERTIME_WEEKLY_HOURS = 40;/.test(src) && /const PAY_WORKWEEK_START_DOW = 0;/.test(src));
+  const c = p2Ctx_();
+  assert.deepStrictEqual(['2026-11-25', '2026-11-29', '2026-11-28', '2026-11-22'].map((d) => [c.payWeekStart_(d), c.payWeekEnd_(d)]),
+    [['2026-11-22', '2026-11-28'], ['2026-11-29', '2026-12-05'], ['2026-11-22', '2026-11-28'], ['2026-11-22', '2026-11-28']], 'Sunday to Saturday');
+  assert.deepStrictEqual(['2026-11-23', '2026-11-27', '2026-11-28', '2026-11-29'].map((d) => c.payIsWeekday_(d)), [true, true, false, false]);
+});
+
+test('P2: overtime by the rules — a holiday\'s worked hours all overtime; a marked weekday past 8, a marked weekend day all; past 40 worked hours in the week overtime on the day it passes; credited holiday hours never count toward 40 (driven)', () => {
+  const c = p2Ctx_();
+  const wk = (hours) => ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28'].map((d, i) => ({ date: d, hours: hours[i] }));
+  // An ordinary week of 8.5 h days: 42.5 — Friday passes 40 by 2.5.
+  let r = p2J(c.payOvertimeSplit_(wk([null, 8.5, 8.5, 8.5, 8.5, 8.5, null]), {}, {}));
+  assert.deepStrictEqual(r['2026-11-27'], { regular: 6, overtime: 2.5, why: ['week'] }, 'the excess lands on the day the week passes 40');
+  assert.strictEqual(r['2026-11-26'].overtime, 0);
+  // Thanksgiving week: Thu a holiday NOT worked (no hours), Fri a holiday worked 8: Fri all overtime; the week's worked regular is 25.5 — under 40.
+  r = p2J(c.payOvertimeSplit_(wk([null, 8.5, 8.5, 8.5, null, 8, null]), { '2026-11-26': 'Thanksgiving', '2026-11-27': 'Day after' }, {}));
+  assert.deepStrictEqual(r['2026-11-27'], { regular: 0, overtime: 8, why: ['holiday'] }, 'hours worked on a holiday are overtime');
+  assert.ok(['2026-11-23', '2026-11-24', '2026-11-25'].every((d) => r[d].overtime === 0), 'THE RULE: the 8 credited holiday hours are not worked hours — they do not push the week past 40');
+  // A marked weekday of 10 h: 2 h overtime; a marked Saturday: all of it.
+  r = p2J(c.payOvertimeSplit_(wk([null, 10, null, null, null, null, 4]), {}, { '2026-11-23': true, '2026-11-28': true }));
+  assert.deepStrictEqual([r['2026-11-23'], r['2026-11-28']], [{ regular: 8, overtime: 2, why: ['marked'] }, { regular: 0, overtime: 4, why: ['marked'] }]);
+  // A marked weekday of 7 h: nothing past 8, no overtime and no "why".
+  r = p2J(c.payOvertimeSplit_(wk([null, 7, null, null, null, null, null]), {}, { '2026-11-23': true }));
+  assert.deepStrictEqual(r['2026-11-23'], { regular: 7, overtime: 0, why: [] });
+  // Overtime already taken out never counts toward 40 again: 5 × 9 h, Monday marked (1 h OT) → regular 44, Friday 4 over.
+  r = p2J(c.payOvertimeSplit_(wk([null, 9, 9, 9, 9, 9, null]), {}, { '2026-11-23': true }));
+  assert.deepStrictEqual([r['2026-11-23'].overtime, r['2026-11-27'].overtime, r['2026-11-27'].why], [1, 4, ['week']]);
+  // A weekend shift counts toward 40 like any worked hours; null / unparseable days count nothing.
+  r = p2J(c.payOvertimeSplit_(wk([6, 8, 8, 8, 8, 8, null]), {}, {}));
+  assert.strictEqual(r['2026-11-27'].overtime, 6, 'Sunday\'s 6 h + 32 h by Thursday: Friday\'s 8 passes 40 by 6');
+  assert.deepStrictEqual(p2J(c.payOvertimeSplit_([{ date: 'bad', hours: 9 }, { date: '2026-11-23', hours: NaN }, null], {}, {})), {});
+});
+
+test('P2: holiday credits — a weekday holiday credits 8 h, a weekend holiday nothing; the statement counts none for a day not yet come (driven + source)', () => {
+  const c = p2Ctx_();
+  assert.deepStrictEqual(p2J(c.payHolidayCredits_({ '2026-11-26': 'Thanksgiving', '2026-11-28': 'Saturday holiday', '2026-12-25': 'Christmas' }, '2026-11-16', '2026-11-30', 8)),
+    [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }]);
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/payHolidayCredits_\(holidays, ts\.startDate, ts\.endDate <= todayStr \? ts\.endDate : todayStr, HOLIDAY_CREDIT_HOURS\)/.test(stmt), 'credited up to today');
+  assert.ok(/estGross: rate != null \? Math\.round\(\(ts\.totalHours \+ holidayHours\) \* rate \* 100\) \/ 100 : null,/.test(stmt), 'the estimate: worked + holiday hours at the rate, overtime at 1× (the operator\'s choice)');
+});
+
+test('P2: the statement reads WHOLE weeks and cuts the period out — totals counted over the period\'s own days the way the builder counts; a mark that cannot be read is said (driven + source)', () => {
+  const c = p2Ctx_();
+  const wide = { startDate: '2026-10-25', endDate: '2026-11-07', timezone: 'X', archiveError: '', days: [
+    { date: '2026-10-30', hoursWorked: 8 }, { date: '2026-10-31', hoursWorked: null, isIncomplete: true },
+    { date: '2026-11-02', hoursWorked: 8.5 }, { date: '2026-11-03', hoursWorked: null, isIncomplete: true }, { date: '2026-11-04', hoursWorked: 9 }] };
+  const ts = p2J(c.payPeriodSlice_(wide, '2026-11-01', '2026-11-30'));
+  assert.deepStrictEqual([ts.startDate, ts.endDate, ts.days.length, ts.totalHours, ts.daysWorked, ts.incompleteCount, ts.timezone], ['2026-11-01', '2026-11-30', 3, 17.5, 2, 1, 'X']);
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/buildTimesheetForEmployee_\(target, payWeekStart_\(range\.start\), payWeekEnd_\(range\.end\)\)/.test(stmt) && /payPeriodSlice_\(wide, range\.start, range\.end\)/.test(stmt), 'the read spans whole weeks');
+  assert.ok(/catch \(e\) \{ otError = 'Overtime marks could not be read: ' \+ e\.message; \}/.test(stmt) && /otError: otError/.test(stmt), 'never an unmarked week that reads as checked (g128)');
+});
+
+test('P2: a manager\'s overtime mark — the latest row per date wins, "yes" marks; Day Edit writes it only when it is a boolean that changes, with an audit row, after the punches, a failure said beside them; a read the modal could not make sends nothing (driven + source)', () => {
+  const c = p2Ctx_();
+  const rows = [['EmpId', 'Date', 'Overtime'], ['E1', '2026-11-23', 'yes'], ['E1', '2026-11-24', 'yes'], ['E2', '2026-11-23', 'yes'], ['E1', '2026-11-24', 'no'], ['E1', '2026-12-01', 'yes']];
+  assert.deepStrictEqual(p2J(c.overtimeMarksFrom_(rows, 'E1', '2026-11-22', '2026-11-30')), { '2026-11-23': true }, 'a later "no" clears; another rep\'s mark and one outside the range are not read');
+  const sd = stripJsComments_(extractRawFunction('Code.js', 'managerSaveDay'));
+  assert.ok(/if \(slots && typeof slots\.overtime === 'boolean'\) \{/.test(sd) && /if \(was !== slots\.overtime\) \{\s*overtimeMarkWrite_\(targetEmp\.id, date, slots\.overtime, callerEmp\.email\);\s*writeAuditLog_\(targetEmp, 'OvertimeMark'/.test(sd), 'written on a change, audited');
+  assert.ok(sd.indexOf('overtimeMarkWrite_(') > sd.indexOf('additions.forEach('), 'after the punches');
+  assert.ok(/overtimeError = 'The punches were saved, but the overtime mark could not be: '/.test(sd) && /overtimeError: overtimeError,/.test(sd), 'a failed mark is said, never a failed save that hides saved punches');
+  const w = stripJsComments_(extractRawFunction('Code.js', 'overtimeMarkWrite_'));
+  assert.ok(/appendRowsTextSafe_\(sh, \[\[empId, date, on \? 'yes' : 'no'/.test(w), 'plain text — the date stays a date string (g144)');
+  const mgr = stripJsComments_(extractRawFunction('Code.js', 'getEmployeeTimesheetForManager'));
+  assert.ok(/ts\.overtimeMarks = overtimeMarksRead_\(target\.id, ts\.startDate, ts\.endDate\);/.test(mgr) && /ts\.overtimeError = 'Overtime marks could not be read: '/.test(mgr));
+  assert.ok(!/overtime/.test(stripJsComments_(extractRawFunction('Code.js', 'managerSaveDayRange'))), 'range mode leaves marks alone');
+});
+
+test('P2: the export lists holiday hours to type into ADP — every rep on the roster today (the pay cycle\'s, when filtered), one line per holiday; never in the file (driven + source)', () => {
+  const c = p2Ctx_();
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(codeSrc)[0].replace(/^const /, 'var '), c);
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  vm.runInContext(extractRawFunction('Code.js', 'exportHolidayCreditRows_'), c);
+  const row = (email, id, name) => { const r = new Array(20).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; return r; };
+  const roster = [new Array(20).fill('h'), row('s@x', 'E2', 'Sam Ortiz'), row('', 'E9', 'Gone Rep'), row('a@x', 'E1', 'Avery Blake')];
+  const credits = [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }];
+  const all = p2J(c.exportHolidayCreditRows_(roster, null, credits));
+  assert.deepStrictEqual(all.map((x) => x.name), ['Avery Blake', 'Sam Ortiz'], 'reps on the roster today, by name — an offboarded row is not credited');
+  assert.deepStrictEqual(p2J(c.exportHolidayCreditRows_(roster, new Set(['E2']), credits)).map((x) => x.id), ['E2'], 'one pay cycle\'s export: its reps');
+  assert.deepStrictEqual(p2J(c.exportHolidayLines_(all)), ['2026-11-26 Thanksgiving — 8 h each: Avery Blake, Sam Ortiz']);
+  const gen = stripJsComments_(extractRawFunction('Code.js', 'generateExportSheet_'));
+  assert.ok(/holidayCredits = exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate\)/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen));
+  assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(gen), 'the file itself is unchanged');
+  assert.ok(/exportHolidayLines_\(result\.holidayCredits\)/.test(serverSource()), 'and the automated email lists them');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

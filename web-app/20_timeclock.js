@@ -2061,8 +2061,12 @@ function getMyPayStatement(offset, repEmpId) {
     const range = payPeriodRange_(cycle, currentBiweekly, todayStr, offset);
     if (!range) return { error: 'Could not resolve the pay period.' };
 
-    const ts = buildTimesheetForEmployee_(target, range.start, range.end);
-    if (ts.error) return { error: ts.error };
+    // 26post P2: the over-40 rule reads WHOLE Sunday–Saturday weeks, so the
+    // timesheet is read from the first week's Sunday to the last week's
+    // Saturday, and the period's own days and totals are cut out of it.
+    const wide = buildTimesheetForEmployee_(target, payWeekStart_(range.start), payWeekEnd_(range.end));
+    if (wide.error) return { error: wide.error };
+    const ts = payPeriodSlice_(wide, range.start, range.end);
 
     // Approved PTO in the period (deduction days via getLeaveDeduction_ — the
     // INV-72 authoritative map; status compared NORMALIZED, INV-183).
@@ -2092,12 +2096,36 @@ function getMyPayStatement(offset, repEmpId) {
     // 26post P1 (operator 2026-12-09): the company holidays in the period — the
     // ONE calendar (getCompanyHolidays_, H1), so a holiday with no punches is
     // labelled, never shown as a missing day to "request an edit" for.
-    let holidays = {};
+    // 26post P2: read over the whole weeks — a holiday in the period's first
+    // week, before the period starts, still makes that week's hours overtime.
+    let holidaysWide = {};
     try {
       const years = {};
-      years[ts.startDate.substring(0, 4)] = 1; years[ts.endDate.substring(0, 4)] = 1;
-      holidays = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), ts.startDate, ts.endDate);
-    } catch (e) { holidays = {}; }
+      years[wide.startDate.substring(0, 4)] = 1; years[wide.endDate.substring(0, 4)] = 1;
+      holidaysWide = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), wide.startDate, wide.endDate);
+    } catch (e) { holidaysWide = {}; }
+    const holidays = payStmtHolidays_([Object.keys(holidaysWide).map(function (d) { return { date: d, name: holidaysWide[d] }; })], ts.startDate, ts.endDate);
+
+    // 26post P2 (operator 2026-12-09): overtime — a holiday's worked hours, a
+    // day a manager marked, and what passes 40 worked hours in the week — and
+    // the 8-hour credit for a weekday holiday (no punches; days not yet come
+    // are not counted). A mark that could not be read is SAID (g128).
+    let marks = {}, otError = '';
+    try { marks = overtimeMarksRead_(target.id, wide.startDate, wide.endDate); }
+    catch (e) { otError = 'Overtime marks could not be read: ' + e.message; }
+    const split = payOvertimeSplit_(wide.days.map(function (d) { return { date: d.date, hours: d.hoursWorked }; }), holidaysWide, marks);
+    const credits = payHolidayCredits_(holidays, ts.startDate, ts.endDate <= todayStr ? ts.endDate : todayStr, HOLIDAY_CREDIT_HOURS);
+    const creditByDate = {};
+    credits.forEach(function (c) { creditByDate[c.date] = c.hours; });
+    let overtimeHours = 0;
+    ts.days = ts.days.map(function (d) {
+      const sp = split[d.date];
+      const ot = sp ? sp.overtime : 0;
+      overtimeHours += ot;
+      return Object.assign({}, d, { overtime: ot, otWhy: sp ? sp.why : [], otMarked: !!marks[d.date], holidayCredit: creditByDate[d.date] || 0 });
+    });
+    overtimeHours = Math.round(overtimeHours * 100) / 100;
+    const holidayHours = credits.reduce(function (s, c) { return s + c.hours; }, 0);
 
     const rate = empPayRateById_(target.id);
     // TC2-9 (cycle 23 Batch 14): the builder reads THROUGH the archive now, so
@@ -2112,7 +2140,9 @@ function getMyPayStatement(offset, repEmpId) {
       incompleteCount: ts.incompleteCount, timezone: ts.timezone,
       pto: pto,
       rate: rate,
-      estGross: rate != null ? Math.round(ts.totalHours * rate * 100) / 100 : null,
+      // P2: worked hours and credited holiday hours at the rate; overtime at 1× (the operator's choice — no premium).
+      estGross: rate != null ? Math.round((ts.totalHours + holidayHours) * rate * 100) / 100 : null,
+      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError,
       archiveNote: archiveNote,
       adjustments: adjustments,
       adjError: adjError,
@@ -5230,6 +5260,13 @@ function getEmployeeTimesheetForManager(targetEmpId, startDate, endDate) {
     const target = lookupEmployeeById_(targetEmpId);
     if (!target) return { error: 'Employee not found.' };
     const ts = buildTimesheetForEmployee_(target, startDate, endDate);
+    // 26post P2: Day Edit's Overtime box reads the day's mark. Unreadable is
+    // said (overtimeError), and the box then sends nothing, so a save cannot
+    // clear a mark it never saw.
+    if (!ts.error) {
+      try { ts.overtimeMarks = overtimeMarksRead_(target.id, ts.startDate, ts.endDate); }
+      catch (e) { ts.overtimeError = 'Overtime marks could not be read: ' + e.message; }
+    }
     // FO-26-61 (26post): Day Edit's flag line and R18's lunch suggestion read
     // these, wherever the day was opened from (Team Punches, the close card,
     // Live Status) — the flags by R17's one rule. Best-effort and SAID.
@@ -5663,10 +5700,28 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       changes.push({ type: a.type, action: 'add' });
     });
 
+    // 26post P2: the Overtime box. Sent only when the modal read the day's
+    // mark (a boolean); written only when it changes, with an audit row.
+    // The punches are written by now: a mark that fails is SAID beside them,
+    // never a failed save that hides saved punches.
+    let overtimeError = '';
+    if (slots && typeof slots.overtime === 'boolean') {
+      try {
+        const was = !!overtimeMarksRead_(targetEmp.id, date, date)[date];
+        if (was !== slots.overtime) {
+          overtimeMarkWrite_(targetEmp.id, date, slots.overtime, callerEmp.email);
+          writeAuditLog_(targetEmp, 'OvertimeMark', date, '', true, daysBack,
+            (slots.overtime ? 'marked overtime' : 'overtime mark removed') + ' by manager' + noteSuffix, callerEmp.email);
+          changes.push({ type: 'day', action: slots.overtime ? 'mark overtime' : 'unmark overtime' });
+        }
+      } catch (e) { overtimeError = 'The punches were saved, but the overtime mark could not be: ' + e.message; }
+    }
+
     return {
       success: true,
       changes: changes.length,
       summary: changes.map(c => `${c.action} ${c.type}`).join(', '),
+      overtimeError: overtimeError,   // 26post P2
     };
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
@@ -5695,6 +5750,7 @@ function exportAdpRange(startDate, endDate) {
     return { success: true, url: result.url, fileName: result.fileName, rowCount: result.rowCount,
       archivedRowCount: result.archivedRowCount || 0,
       inferredCount: result.inferredCount || 0, inferred: result.inferred || [],   // E2
+      holidayCredits: result.holidayCredits || [], holidayError: result.holidayError || '',   // 26post P2
       inferredConfirmedCount: result.inferredConfirmedCount || 0 };   // DQ3
   } catch (err) { return { error: err.message }; }
 }
@@ -7017,7 +7073,10 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
         `Rows:       ${result.rowCount}\n` +
         (result.inferredCount ? `Inferred:   ${result.inferredCount} punch(es) set from app activity — ` +
           exportInferredLines_(result.inferred, result.inferredCount).join('; ') + '\n' : '') +
-        (result.inferredConfirmedCount ? `Confirmed:  ${exportConfirmedLine_(result.inferredConfirmedCount)}\n` : '') + '\n' +
+        (result.inferredConfirmedCount ? `Confirmed:  ${exportConfirmedLine_(result.inferredConfirmedCount)}\n` : '') +
+        // 26post P2: holiday hours are entered in ADP by hand — listed here, never in the file.
+        (result.holidayCredits && result.holidayCredits.length ? `Holidays:   enter in ADP by hand — ` + exportHolidayLines_(result.holidayCredits).join('; ') + '\n' : '') +
+        (result.holidayError ? `Holidays:   ${result.holidayError}\n` : '') + '\n' +
         `Also accessible as a Google Sheet:\n${result.url}\n\n` +
         `— UMS Time Clock (automated)`,
       htmlBody: buildBrandedEmailHtml_('ADP export ready',
@@ -7027,7 +7086,9 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
           ['Rows', String(result.rowCount)],
         ].concat(result.inferredCount ? [['Inferred from app activity',
           exportInferredLines_(result.inferred, result.inferredCount).join('; ')]] : [])
-          .concat(result.inferredConfirmedCount ? [['Confirmed by a manager', exportConfirmedLine_(result.inferredConfirmedCount)]] : [])) +
+          .concat(result.inferredConfirmedCount ? [['Confirmed by a manager', exportConfirmedLine_(result.inferredConfirmedCount)]] : [])
+          .concat(result.holidayCredits && result.holidayCredits.length ? [['Holiday hours — enter in ADP by hand', exportHolidayLines_(result.holidayCredits).join('; ')]] : [])
+          .concat(result.holidayError ? [['Holiday hours', result.holidayError]] : [])) +
         '',
         { accent: CN_EMAIL_PALETTE.brand, subLabel: 'Payroll', statusLabel: 'Ready',
           ctaUrl: result.url, ctaLabel: 'Open as a Google Sheet' }),
@@ -7217,6 +7278,13 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
                     (cycleFilter ? ` for ${cycleFilter} employees.` : '.') };
   }
   if (!cycleFilter) employeeCount = seenIds.size;
+  // 26post P2 (operator 2026-12-09): the holiday credits in the range — typed
+  // into ADP by hand, so they are LISTED beside the file, never in it. Every
+  // rep on the roster today (and in the pay cycle, when filtered); a weekday
+  // holiday credits HOLIDAY_CREDIT_HOURS. A calendar that could not be read is said.
+  let holidayCredits = [], holidayError = '';
+  try { holidayCredits = exportHolidayCredits_(getEmployeeRosterRows_(), allowedIds, startDate, endDate); }
+  catch (e) { holidayError = 'Holiday credits could not be listed: ' + e.message; }
 
   matched.sort((a, b) => {
     const da = normalizeDate_(a[ADP.DATE]), db = normalizeDate_(b[ADP.DATE]);
@@ -7267,6 +7335,7 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
     // shape — but named beside it: the export link and the automated email.
     inferredCount: inferred.length, inferred: inferred.slice(0, EXPORT_INFERRED_LIST_MAX),
     inferredConfirmedCount: inferredConfirmed,   // DQ3
+    holidayCredits: holidayCredits, holidayError: holidayError,   // 26post P2
     // F1: how many of rowCount came from the cold archive (0 in the normal
     // current-period case). Additive — existing callers ignore it.
     archivedRowCount: archivedRowCount };
@@ -7300,6 +7369,116 @@ function payStmtHolidays_(lists, start, end) {
     });
   });
   return out;
+}
+// ── 26post P2 (operator 2026-12-09): paid holidays and overtime ──────────────
+// The rules are the operator's (00_config.js names them beside the constants).
+/** PURE (Node-pinned) — the first day (Sunday) of `iso`'s pay week. */
+function payWeekStart_(iso) {
+  const t = new Date(String(iso) + 'T12:00:00Z');
+  t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() - PAY_WORKWEEK_START_DOW + 7) % 7));
+  return isoFromUtc_(t);
+}
+/** PURE (Node-pinned) — the last day (Saturday) of `iso`'s pay week. */
+function payWeekEnd_(iso) {
+  const t = new Date(payWeekStart_(iso) + 'T12:00:00Z');
+  t.setUTCDate(t.getUTCDate() + 6);
+  return isoFromUtc_(t);
+}
+/** PURE (Node-pinned) — Monday to Friday: every rep's workdays (the operator: the whole team works M–F). */
+function payIsWeekday_(iso) {
+  const d = new Date(String(iso) + 'T12:00:00Z').getUTCDay();
+  return d >= 1 && d <= 5;
+}
+/** PURE (Node-pinned) — each worked day's hours split into regular and
+ *  overtime. `days` [{date, hours}] must cover WHOLE pay weeks (a week cut
+ *  short undercounts the 40); `holidays` {date: name}; `marks` {date: true}.
+ *  In date order within a week: a holiday's worked hours are all overtime; a
+ *  marked weekday's hours past the day limit, a marked weekend day's all;
+ *  what is left counts toward the weekly limit, and what passes it is
+ *  overtime on the day it passes. Credited holiday hours are not in `days`, so
+ *  they never count toward the 40. {date: {regular, overtime, why: []}}. */
+function payOvertimeSplit_(days, holidays, marks, rules) {
+  const r = rules || { dayHours: PAY_OVERTIME_DAY_HOURS, weekHours: PAY_OVERTIME_WEEKLY_HOURS };
+  const round = function (n) { return Math.round(n * 100) / 100; };
+  const byWeek = {};
+  (days || []).forEach(function (d) {
+    if (!d || typeof d.hours !== 'number' || !(d.hours > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ''))) return;
+    const wk = payWeekStart_(d.date);
+    (byWeek[wk] = byWeek[wk] || []).push(d);
+  });
+  const out = {};
+  Object.keys(byWeek).forEach(function (wk) {
+    let cum = 0;
+    byWeek[wk].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (d) {
+      const why = [];
+      let ot = 0;
+      if (holidays && holidays[d.date]) { ot = d.hours; why.push('holiday'); }
+      else if (marks && marks[d.date]) {
+        ot = payIsWeekday_(d.date) ? Math.max(0, d.hours - r.dayHours) : d.hours;
+        if (ot > 0) why.push('marked');
+      }
+      let reg = d.hours - ot;
+      if (cum + reg > r.weekHours) {
+        const over = Math.min(reg, cum + reg - r.weekHours);
+        if (over > 0) { reg -= over; ot += over; why.push('week'); }
+      }
+      cum += reg;
+      out[d.date] = { regular: round(reg), overtime: round(ot), why: why };
+    });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — the holiday credits in [start, end]: a company holiday
+ *  on a weekday credits `hours`; a weekend holiday credits nothing. */
+function payHolidayCredits_(holidays, start, end, hours) {
+  return Object.keys(holidays || {}).filter(function (d) { return d >= start && d <= end && payIsWeekday_(d); }).sort()
+    .map(function (d) { return { date: d, name: holidays[d], hours: hours }; });
+}
+/** PURE (Node-pinned) — a timesheet read over whole weeks, cut to the period:
+ *  the period's days, and totals counted over them the way the builder counts. */
+function payPeriodSlice_(ts, start, end) {
+  const days = (ts.days || []).filter(function (d) { return d.date >= start && d.date <= end; });
+  let totalHours = 0, daysWorked = 0, incompleteCount = 0;
+  days.forEach(function (d) {
+    if (typeof d.hoursWorked === 'number') { totalHours += d.hoursWorked; daysWorked++; }
+    if (d.isIncomplete) incompleteCount++;
+  });
+  return Object.assign({}, ts, { startDate: start, endDate: end, days: days, totalHours: totalHours, daysWorked: daysWorked, incompleteCount: incompleteCount });
+}
+/** PURE (Node-pinned) — the marked days for one rep in [start, end] from the
+ *  OvertimeDays rows: the LATEST row per date wins ("yes" marks, anything else
+ *  clears). {date: true}. */
+function overtimeMarksFrom_(rows, empId, start, end) {
+  const latest = {};
+  for (let i = 1; i < (rows || []).length; i++) {
+    const r = rows[i];
+    if (String(r[0] || '').trim() !== empId) continue;
+    const d = normalizeDate_(r[1]);
+    if (!d || d < start || d > end) continue;
+    latest[d] = String(r[2] || '').trim().toLowerCase() === 'yes';
+  }
+  const out = {};
+  Object.keys(latest).forEach(function (d) { if (latest[d]) out[d] = true; });
+  return out;
+}
+/** A rep's marked days. No tab yet is "none marked"; a failed read THROWS —
+ *  callers say so (never an unmarked week that reads as checked, g128). */
+function overtimeMarksRead_(empId, start, end) {
+  const sh = getAdpSS_().getSheetByName(OVERTIME_DAYS_TAB);
+  if (!sh) return {};
+  return overtimeMarksFrom_(sh.getDataRange().getValues(), empId, start, end);
+}
+/** Record a manager's overtime mark (or its removal) on a day: one row, plain
+ *  text. The caller holds the ScriptLock (managerSaveDay). */
+function overtimeMarkWrite_(empId, date, on, byEmail) {
+  const ss = getAdpSS_();
+  let sh = ss.getSheetByName(OVERTIME_DAYS_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(OVERTIME_DAYS_TAB);
+    appendRowsTextSafe_(sh, [OVERTIME_DAYS_HEADERS], OVERTIME_DAYS_TEXT_IDX);
+    sh.setFrozenRows(1);
+  }
+  appendRowsTextSafe_(sh, [[empId, date, on ? 'yes' : 'no', String(byEmail || ''), fmtDate_(new Date()) + ' ' + fmtTime_(new Date())]], OVERTIME_DAYS_TEXT_IDX);
 }
 function buildTimesheetForEmployee_(emp, startDate, endDate) {
   // Cycle-9 L-1: shape-validate + span-cap the range — this was the only
@@ -8889,6 +9068,44 @@ function getNextActions_(punches) {
 function appendToAdpSheet_(emp, date, time, dir, commentValue) {
   getAdpSS_().getSheetByName(CONFIG.ADP_TAB)
     .appendRow(sheetSafeRow_([emp.id, emp.name, date, time, dir, 'None', 'Missing punch', 'SUBMIT', commentValue]));
+}
+/** 26post P2 — the export's holiday credits: [{id, name, date, holiday, hours}]
+ *  for every rep on the roster today (inside `allowedIds` when the export is
+ *  one pay cycle's), one per weekday holiday in [start, end], by date then name. */
+function exportHolidayCredits_(empRows, allowedIds, start, end) {
+  const years = {};
+  years[start.substring(0, 4)] = 1; years[end.substring(0, 4)] = 1;
+  const hol = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), start, end);
+  return exportHolidayCreditRows_(empRows, allowedIds, payHolidayCredits_(hol, start, end, HOLIDAY_CREDIT_HOURS));
+}
+/** PURE (Node-pinned) — the credit list for the reps the export covers. */
+function exportHolidayCreditRows_(empRows, allowedIds, credits) {
+  const reps = [];
+  for (let i = 1; i < (empRows || []).length; i++) {
+    if (!empRosterEmail_(empRows[i])) continue;
+    const id = String(empRows[i][EMP.ID] || '').trim();
+    if (!id || (allowedIds && !allowedIds.has(id))) continue;
+    reps.push({ id: id, name: String(empRows[i][EMP.NAME] || '').trim() });
+  }
+  reps.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  const out = [];
+  (credits || []).forEach(function (c) {
+    reps.forEach(function (r) { out.push({ id: r.id, name: r.name, date: c.date, holiday: c.name, hours: c.hours }); });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — P2: the export's holiday lines, one per holiday:
+ *  "2026-11-26 Thanksgiving — 8 h each: Avery Blake, Sam Ortiz". */
+function exportHolidayLines_(list) {
+  const byDate = {};
+  (list || []).forEach(function (c) {
+    const k = c.date + '|' + c.holiday + '|' + c.hours;
+    (byDate[k] = byDate[k] || []).push(c.name || c.id);
+  });
+  return Object.keys(byDate).sort().map(function (k) {
+    const p = k.split('|');
+    return p[0] + ' ' + p[1] + ' — ' + p[2] + ' h each: ' + byDate[k].join(', ');
+  });
 }
 /** PURE (Node-pinned) — round 12 E2: the inferred punches an export names,
  *  one line each ("Avery Blake · 2026-10-27 · Clock In 07:56"), and how many

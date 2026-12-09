@@ -674,6 +674,12 @@ day changed (Timesheet column K, written by every adjusted-punch writer) and
 tints paid holidays, PTO and adjusted days, with a key; a holiday with no
 punches is not a missing day — see [p26-p1](design-decisions.md#p26-p1).
 
+**26post P2 (operator 2026-12-09):** a weekday company holiday credits 8 h on
+the statement; overtime is a holiday's worked hours, a day a manager ticks in
+Day Edit (a weekday's hours past 8, a weekend's all) and what passes 40 worked
+hours in a Sunday–Saturday week; the export lists holiday hours to enter in ADP
+by hand — see [p26-p2](design-decisions.md#p26-p2).
+
 **26post R17 (operator 2026-12-08):** Team Punches flags a Philippines-team
 rep's unusual punches for managers — in or out 15+ min off the schedule, a lunch
 5+ min over, no lunch on an 8.5 h day, a day an hour off its shift less lunch,

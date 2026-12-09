@@ -222,6 +222,13 @@
   .de-flags[hidden] { display: none; }
   .de-flags > span { color: var(--ink); min-width: 0; }
   .mgr-live-mode { padding: 4px 10px; font-size: 12px; }
+  /* 26post P2 — Day Edit's Overtime box: the mark, and what it makes overtime */
+  .de-ot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; }
+  .de-ot-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600;
+    text-transform: none; letter-spacing: 0; color: var(--ink); cursor: pointer; }
+  .de-ot-label input { width: auto; margin: 0; }
+  .de-ot-hint { flex: 1 1 220px; min-width: 0; font-size: 12px; color: var(--muted); }
+  .de-ot-hint.is-warn { color: var(--warning-deep); }
   .mgr-adj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .mgr-adj-row .mgr-adj-text { flex: 1 1 180px; min-width: 0; }
   .mgr-adj-row.is-deciding { opacity: .45; pointer-events: none; }
@@ -1677,7 +1684,8 @@ document.getElementById('exp-submit').addEventListener('click', () => {
               + '</ul></details>'
             : '')
           // DQ3 (cycle 26): inferred times a manager confirmed as is — counted, not listed.
-          + expConfirmedHtml_(result.inferredConfirmedCount);
+          + expConfirmedHtml_(result.inferredConfirmedCount)
+          + expHolidayHtml_(result.holidayCredits, result.holidayError);   // 26post P2
       }
       let exWin = null;
       try { exWin = window.open(result.url, '_blank'); } catch (_) { exWin = null; }
@@ -2607,6 +2615,24 @@ function expConfirmedHtml_(n) {
   return '<div class="exp-inferred">' + esc(n + ' punch' + (n === 1 ? '' : 'es') +
     ' set from app activity, confirmed by a manager') + '</div>';
 }
+/** PURE (Node + DOM pinned) — 26post P2: the holiday hours to type into ADP
+ *  by hand, one line per holiday with the reps it credits; a calendar that
+ *  could not be read is said. '' when the range holds no weekday holiday. */
+function expHolidayHtml_(list, error) {
+  if (error) return '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
+  const by = {};
+  (list || []).forEach(function (c) {
+    const k = c.date + '|' + c.holiday + '|' + c.hours;
+    (by[k] = by[k] || []).push(c.name || c.id);
+  });
+  const keys = Object.keys(by).sort();
+  if (!keys.length) return '';
+  return '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
+    keys.map(function (k) {
+      const p = k.split('|');
+      return '<li>' + esc(p[0]) + ' · ' + esc(p[1]) + ' — ' + esc(p[2]) + ' h each: ' + esc(by[k].join(', ')) + '</li>';
+    }).join('') + '</ul></details>';
+}
 function deHourLabel_(h) { h = ((h % 24) + 24) % 24; return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'); }
 /** PURE (DOM-free; Node + DOM pinned) — the activity panel for one day.
  *  `o` = {clockInEmpty, clockOutEmpty, isRepToday, range, punches}. A
@@ -2995,6 +3021,7 @@ function openDayEditModal(empId, empName, prefillDate, tzHint) {
   document.getElementById('de-clockin').value = '';
   document.getElementById('de-clockout').value = '';
   document.getElementById('de-reason').value = '';
+  deOtReset_();   // 26post P2 — unknown until the day loads
   // #4b — multi-day "To" picker; cleared on open. F(cycle-8 M-2): min is the
   // day AFTER the edit date (range mode requires To > From — a To on/before
   // the edit date used to silently downgrade to the destructive single-day
@@ -3030,6 +3057,7 @@ function loadDayEditPunches(empId, start, end) {
       deSetLoading_(false);
       _dePunches = 'loaded';   // F16: the day is known now — with punches or with none
       var day = (data.days || []).find(function (d) { return d.date === _deDate; });
+      deOtLoaded_(data);   // 26post P2 — the day's overtime mark, or why it is not known
       _deFlagInfo = data.punchFlags || null;   // FO-26-61
       if (_deFlagInfo && day) _deFlagInfo.saved = { clockIn: day.clockIn || null, clockOut: day.clockOut || null };   // FO-26-62: the times the activity flags read
       deRenderFlags_();
@@ -3172,6 +3200,35 @@ document.getElementById('de-date').addEventListener('change', function () {
   }
   deLoadPickedDate_(d);
 });
+// ── 26post P2 (operator 2026-12-09): Day Edit's Overtime box ────────────────
+// Checked when the day's mark reads "yes"; sent only when that mark was READ
+// (an unreadable mark sends nothing, so a save cannot clear a mark it never
+// saw) and only for a single day (range mode leaves marks alone).
+var _deOtKnown = false;
+function deOtReset_() {
+  _deOtKnown = false;
+  var box = document.getElementById('de-ot'), hint = document.getElementById('de-ot-hint');
+  if (box) { box.checked = false; box.disabled = true; }
+  if (hint) { hint.className = 'de-ot-hint'; hint.textContent = 'On a weekday, the hours past 8 that day; on a weekend or holiday, every hour.'; }
+}
+function deOtLoaded_(data) {
+  var box = document.getElementById('de-ot'), hint = document.getElementById('de-ot-hint');
+  if (!box) return;
+  if (data && data.overtimeError) {
+    _deOtKnown = false; box.disabled = true;
+    if (hint) { hint.className = 'de-ot-hint is-warn'; hint.textContent = 'The overtime mark could not be read, so this save leaves it as it is.'; }
+    return;
+  }
+  _deOtKnown = true;
+  box.checked = !!(data && data.overtimeMarks && data.overtimeMarks[_deDate]);
+  box.disabled = false;
+}
+/** PURE-ish — what the save sends for the mark: true / false, or null for nothing (unknown, or a range). */
+function deOtValue_(toDate) {
+  var box = document.getElementById('de-ot');
+  if (!box || !_deOtKnown || (toDate && toDate > _deDate)) return null;
+  return !!box.checked;
+}
 /** Load day `d` into the open Day Edit modal (the date picker's change). */
 function deLoadPickedDate_(d) {
   _deDate = d;
@@ -3188,6 +3245,7 @@ function deLoadPickedDate_(d) {
   deResetRangePrefill_();   // F1 (cycle 25): a new day's prefill, possibly into a live range
   document.getElementById('de-clockin').value = '';
   document.getElementById('de-clockout').value = '';
+  deOtReset_();   // 26post P2
   deRenderBreaks_([]);
   loadDayEditPunches(_deEmpId, d, d);
   deLoadActivity_(_deEmpId, d);   // E2
@@ -3212,6 +3270,9 @@ document.getElementById('de-save').addEventListener('click', function () {
   if (strayMsg) { showToast(strayMsg, 'toast-error'); return; }
   var reason = document.getElementById('de-reason').value.trim();
   var toDate = (document.getElementById('de-date-to') || {}).value || '';
+  // 26post P2: the mark is a single day's, and only when the day's mark was read.
+  var otSend = deOtValue_(toDate);
+  if (otSend !== null) slots.overtime = otSend;
   // F(cycle-8 M-2): a filled "To" on/before the edit date used to silently
   // DOWNGRADE to the single-day save — a full-day reconcile where every blank
   // slot DELETES that punch (the deliberate opposite of range mode's additive
@@ -3233,6 +3294,7 @@ document.getElementById('de-save').addEventListener('click', function () {
     btn.disabled = false;
     btn.textContent = 'Save Changes';
     if (!result.success) { showToast((result.error || 'Error'), 'toast-error'); return; }
+    if (result.overtimeError) showToast(result.overtimeError, 'toast-warn');   // 26post P2 — the punches stood
     var savedEmp = _deEmpId;
     closeOverlay(document.getElementById('day-edit-overlay'), { saved: true });   // F63: saved, not discarded
     if (typeof payStmtReturnAfterEdit_ === 'function') payStmtReturnAfterEdit_(savedEmp);   // 25post B4

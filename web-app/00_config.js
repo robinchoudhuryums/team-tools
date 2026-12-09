@@ -1662,6 +1662,29 @@ const PTO_ACCRUAL_RECONCILE_MONTHS = 3;
 const PTO_ACCRUAL_LEDGER_TAB = 'PtoAccrualLedger';
 const PTO_ACCRUAL_LEDGER_HEADERS = ['EmpId', 'Months', 'Updated'];
 const PTO_ACCRUAL_LEDGER_TEXT_IDX = [0, 1, 2];   // every column plain text (g144): an id, a JSON map, a stamp
+// 26post P2 (operator 2026-12-09) — paid holidays and overtime.
+// A manager's overtime mark on a day: one row per change, append-only, the
+// latest per (rep, date) wins. The punches themselves stay ordinary Timesheet
+// rows; the mark lives here so it never moves a row or reaches the ADP upload.
+const OVERTIME_DAYS_TAB = 'OvertimeDays';
+const OVERTIME_DAYS_HEADERS = ['EmpId', 'Date', 'Overtime', 'By', 'At'];
+const OVERTIME_DAYS_TEXT_IDX = [0, 1, 2, 3, 4];   // every column plain text (g144): a date must stay "2026-11-27"
+// The rules, as the operator gave them on 2026-12-09:
+// - a company holiday on Monday–Friday (every rep's workdays) credits
+//   HOLIDAY_CREDIT_HOURS with no punches; a weekend holiday credits nothing;
+// - hours WORKED on a holiday are overtime;
+// - a day a manager marked overtime: on a weekday the hours past
+//   PAY_OVERTIME_DAY_HOURS; on a weekend or holiday every hour;
+// - the rest counts toward PAY_OVERTIME_WEEKLY_HOURS in the Sunday–Saturday
+//   week (worked hours only — credited holiday hours do not count), and what
+//   passes it is overtime, on the day it passes;
+// - the statement's estimate pays holiday hours at the rate and overtime at
+//   1× (no premium); the ADP upload is unchanged — holiday credits are LISTED
+//   beside it for entry by hand, and the overtime mark stays in Team Tools.
+const HOLIDAY_CREDIT_HOURS = 8;
+const PAY_OVERTIME_DAY_HOURS = 8;
+const PAY_OVERTIME_WEEKLY_HOURS = 40;
+const PAY_WORKWEEK_START_DOW = 0;   // Sunday
 const PTO_ACCRUAL_LEDGER_PREFIX = 'PTO_ACCRUAL_LEDGER_';   // legacy keys only — never written
 const PTO_ACCRUAL_LEDGER_SINCE = 'PTO_ACCRUAL_LEDGER_SINCE';
 const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;

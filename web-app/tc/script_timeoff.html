@@ -896,6 +896,17 @@ function payStmtDayKind_(x, pto, holidayName) {
   return '';
 }
 
+/** PURE (Node + DOM pinned) — 26post P2: a day's overtime chip, '' for none.
+ *  The title says why: worked on a holiday, marked by a manager, past 40 worked
+ *  hours in the Sunday–Saturday week. */
+function payStmtOtChipHtml_(x) {
+  const ot = x && Number(x.overtime);
+  if (!(ot > 0)) return '';
+  const why = { holiday: 'worked on a holiday', marked: 'marked overtime by a manager', week: 'past 40 worked hours this week (Sunday–Saturday)' };
+  const said = (x.otWhy || []).map(function (w) { return why[w] || ''; }).filter(Boolean).join('; ');
+  return ' <span class="pay-stmt-ot" title="' + esc('Overtime: ' + (said || 'by the rules')) + '">OT ' + esc(fmtHrs(ot)) + '</span>';
+}
+
 function payStmtFmtMoney_(n) {
   try { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   catch (_) { return '$' + Number(n).toFixed(2); }
@@ -954,6 +965,7 @@ function payStmtHtml_(d) {
     const inf = infWhich ? ' <span class="punch-inf-chip" title="' + esc(infWhich) + ' inferred from app activity by a manager">Inferred</span>' : '';
     let right;
     if (typeof x.hoursWorked === 'number') right = `<b>${fmtHrs(x.hoursWorked)}</b>`;
+    else if (x.holidayCredit) right = `<b>${fmtHrs(x.holidayCredit)}</b> <span class="pay-stmt-holhrs">holiday</span>`;   // 26post P2 — the credit, no punches
     else if (x.inProgress) right = '<span style="color:var(--muted)">in progress</span>';
     else if (x.isIncomplete) right = '<span style="color:var(--warning-deep)">incomplete</span>';
     else if (pto || holiday) right = '';   // 26post P1: a holiday's hours are P2's — no dash on its tint
@@ -962,7 +974,8 @@ function payStmtHtml_(d) {
       ? `<span style="color:var(--info-deep)">PTO · ${esc(pto.type)}${pto.days ? ' (' + esc(String(pto.days)) + 'd)' : ''}</span>`
       : '';
     // 26post P1: a company holiday with no punches is the office closed, not a missing day.
-    const holBit = holiday ? `<span class="pay-stmt-tag is-holiday">Holiday · ${esc(holiday)}</span>` : '';
+    const holBit = holiday ? `<span class="pay-stmt-tag is-holiday">Holiday · ${esc(holiday)}${x.holidayCredit ? ' · ' + esc(fmtHrs(x.holidayCredit)) + ' paid' : ''}</span>` : '';
+    const otChip = payStmtOtChipHtml_(x);   // 26post P2
     const needsFix = !x.inProgress && (x.isIncomplete || (!x.hasData && !x.isWeekend && !pto && !holiday));
     const inWindow = x.date <= stmtToday && daysBetweenIso(x.date, stmtToday) <= adjWin;
     const fixBtn = (needsFix && inWindow && !d.viewingOther)
@@ -984,7 +997,7 @@ function payStmtHtml_(d) {
     const kindCls = kind ? ' is-' + kind : '';
     rows += `<div class="pay-stmt-day${kindCls}"><div class="pay-stmt-row" style="display:flex;align-items:baseline;gap:10px;padding:5px 0;${below ? '' : 'border-bottom:1px dashed var(--line);'}font-size:13px">
       <span style="flex:0 0 84px;color:var(--muted)">${esc(x.dayLabel)}</span>
-      <span style="flex:1;min-width:0">${x.hasData ? esc(inOut) + esc(lunch) + adj + inf : (holBit || ptoBit || '<span style="color:var(--muted-3)">no punches</span>')}${x.hasData && holBit ? ' · ' + holBit : ''}${(x.hasData || holBit) && pto ? ' · ' + ptoBit : ''}</span>
+      <span style="flex:1;min-width:0">${x.hasData ? esc(inOut) + esc(lunch) + adj + inf : (holBit || ptoBit || '<span style="color:var(--muted-3)">no punches</span>')}${x.hasData && holBit ? ' · ' + holBit : ''}${(x.hasData || holBit) && pto ? ' · ' + ptoBit : ''}${otChip}</span>
       <span style="flex:0 0 auto">${right}${fixBtn}${editBtn}</span>
     </div>` + (below ? `<div style="padding-bottom:5px;border-bottom:1px dashed var(--line)">${below}</div>` : '') + `</div>`;
   });
@@ -1002,6 +1015,8 @@ function payStmtHtml_(d) {
       <span><b>${esc(String(d.daysWorked || 0))}</b> <span style="color:var(--muted)">days worked</span></span>
       ${d.incompleteCount ? `<span style="color:var(--warning-deep)"><b>${esc(String(d.incompleteCount))}</b> incomplete</span>` : ''}
       ${ptoDays ? `<span><b>${esc(String(ptoDays))}</b> <span style="color:var(--muted)">PTO day(s)</span></span>` : ''}
+      ${Number(d.holidayHours) > 0 ? `<span><b>${fmtHrs(Number(d.holidayHours))}</b> <span style="color:var(--muted)">holiday</span></span>` : ''}
+      ${Number(d.overtimeHours) > 0 ? `<span><b>${fmtHrs(Number(d.overtimeHours))}</b> <span style="color:var(--muted)">of the total is overtime</span></span>` : ''}
     </div>`;
 
   // The money line is explicit about being an ESTIMATE and about what it
@@ -1009,8 +1024,8 @@ function payStmtHtml_(d) {
   const gross = (d.rate != null && d.estGross != null)
     ? `<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper-2);font-size:13px">
          Estimated gross: <b>${payStmtFmtMoney_(d.estGross)}</b>
-         <span style="color:var(--muted)">(${fmtHrs(Number(d.totalHours) || 0)} × ${payStmtFmtMoney_(d.rate)}/h)</span>
-         <div style="font-size:11px;color:var(--muted);margin-top:3px">Estimate only — excludes PTO pay, overtime rules, and payroll adjustments. Not a payslip.</div>
+         <span style="color:var(--muted)">(${fmtHrs(Number(d.totalHours) || 0)}${Number(d.holidayHours) > 0 ? ' worked + ' + fmtHrs(Number(d.holidayHours)) + ' holiday' : ''} × ${payStmtFmtMoney_(d.rate)}/h)</span>
+         <div style="font-size:11px;color:var(--muted);margin-top:3px">Estimate only — overtime at the base rate (no premium); excludes PTO pay and payroll adjustments. Not a payslip.</div>
        </div>`
     : `<div style="margin-top:10px;font-size:12px;color:var(--muted)">Pay rate not on file — hours shown only. Ask your manager if you expected a rate here.</div>`;
 
@@ -1022,6 +1037,9 @@ function payStmtHtml_(d) {
     ? `<div style="margin-top:8px;font-size:12px;color:var(--warning-deep)">Incomplete days are NOT counted in the total — use the day's "Request edit" button (within the last ${esc(String(adjWin))} days) or ask your manager for older days.</div>`
     : '';
 
+  const otErr = d.otError   // 26post P2 — never an unmarked week that reads as checked
+    ? `<div style="margin-top:8px;font-size:12px;color:var(--warning-deep)">A manager's overtime marks could not be read, so overtime from a mark may be missing here.</div>`
+    : '';
   const adjErr = d.adjError
     ? `<div style="margin-top:8px;font-size:12px;color:var(--warning-deep)">Adjustment requests could not be read, so a day's request and its reason may be missing here.</div>`
     : '';
@@ -1029,7 +1047,7 @@ function payStmtHtml_(d) {
     ? `<div class="no-print" style="margin-top:8px;font-size:12px;color:var(--muted)">Edit day opens Day Edit for this rep (the last ${esc(String(mgrWin))} days); the statement reopens after you save.</div>`
     : '';
 
-  return nav + legend + rows + totals + gross + incomplete + adjErr + archive + editNote;
+  return nav + legend + rows + totals + gross + incomplete + otErr + adjErr + archive + editNote;
 }
 
 // ── DAY DETAILS MODAL ─────────────────────────────────────────────────────

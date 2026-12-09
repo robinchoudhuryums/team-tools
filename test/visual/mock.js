@@ -1948,8 +1948,16 @@ function runRecAgo(msAgo, notes) {
         else if (x.date === mon + '10' && x.hasData) { y.adjClockIn = true; y.adjReasons = [{ type: 'ClockIn', reason: 'Badge reader down — time taken from the call log' }]; }
         else if (x.date === mon + '03') { y.hasData = false; y.clockIn = y.clockOut = y.lunchOut = y.lunchIn = null; y.hoursWorked = null; y.isIncomplete = false; y.infClockIn = false; y.adjReasons = []; }
         else y.adjReasons = [];
+        // 26post P2 (the server's keys): the 2nd is a holiday worked — all overtime; the 3rd credits 8 h;
+        // the 6th passes 40 worked hours in its week; the 10th a manager marked (a weekday: the half hour past 8).
+        y.overtime = 0; y.otWhy = []; y.otMarked = false; y.holidayCredit = 0;
+        if (x.date === mon + '02' && y.hasData) { y.overtime = y.hoursWorked; y.otWhy = ['holiday']; }
+        if (x.date === mon + '03') y.holidayCredit = 8;
+        if (x.date === mon + '06' && y.hasData) { y.overtime = 2.5; y.otWhy = ['week']; }
+        if (x.date === mon + '10' && y.hasData) { y.overtime = 0.5; y.otWhy = ['marked']; y.otMarked = true; }
         return y;
       });
+      var otTotal = days.reduce(function (s, x) { return s + (x.overtime || 0); }, 0);
       var holidays = {}; holidays[mon + '02'] = 'Floating holiday'; holidays[mon + '03'] = 'Company holiday';
       return {
         period: { start: ts.startDate, end: ts.endDate, cycle: 'Monthly', offset: range.offset },
@@ -1957,7 +1965,8 @@ function runRecAgo(msAgo, notes) {
         days: days, totalHours: ts.totalHours, daysWorked: ts.daysWorked,
         incompleteCount: ts.incompleteCount, timezone: ts.timezone,
         pto: [{ date: range.start.substring(0, 8) + '12', type: 'Full Day', days: 1 }],
-        rate: rate, estGross: Math.round(ts.totalHours * rate * 100) / 100,
+        rate: rate, estGross: Math.round((ts.totalHours + 8) * rate * 100) / 100,
+        holidayHours: 8, overtimeHours: otTotal, otError: '',   // 26post P2
         archiveNote: false,
         // 25post B4 — a day's adjustment requests with the rep's reason and status.
         adjustments: (function () { var o = {}; o[range.start.substring(0, 8) + '05'] = [
@@ -2210,6 +2219,8 @@ function runRecAgo(msAgo, notes) {
           hours: 11.5, incomplete: false, isAdjustment: false, timeOff: null,
         }],
         totalHours: 11.5, daysWorked: 1,
+        // 26post P2: the day's overtime mark (the server's overtimeMarks literal — INV-185); `?ot=1` marks it.
+        overtimeMarks: /[?&]ot=1\b/.test(window.location.search) ? { [start]: true } : {},
       };
     },
     // Operator 2026-09-03: the queue sits beside Pending Time Off, so the
