@@ -706,6 +706,11 @@ reply withheld from an outside address no longer asks the resolver to tell the
 requester; a handbook or article image that fails says the server's reason and
 reports it to ClientErrors (INV-498).
 
+**26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
+article images no stored text names and an admin may remove those stored over
+30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
+claim and emails its admins about a failed, partial or cut-off run (INV-500).
+
 **26post R13 (operator 2026-12-08):** Dept Requests is ONE list of compact
 rows, chosen by a view chip — Needs attention (overdue or at risk), All open,
 Incoming (a desk only), Mine, Resolved — where it stacked four card grids

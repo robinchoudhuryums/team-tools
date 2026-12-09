@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-09 — 26post Batches D + E
+
+Adds NO operator state.
+
+- Manage → Admin → System → Storage inventory now counts the article images
+  nothing uses any more, and offers to remove the ones stored over 30 days ago.
+- The handbook app emails its admins when a reminder run fails, has problems,
+  or finds the run before it was cut off; Team progress says the same. A run
+  the platform cut off no longer blocks the next one for fifteen minutes.
+  Deploy both apps.
+
 ## 2026-12-09 — 26post Batches A + B
 
 Adds NO operator state (the payor notes property gains a date per table, auto-managed).

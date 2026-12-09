@@ -563,8 +563,13 @@ entry says which it is.
   (Key, Sha, Type, Kind = paste|doc, Part, Data = base64, ImportedAt). Do not
   edit, sort or reorder it: a changed header row stops every image store until
   it is restored, and a broken row reads as "not stored". Images pasted but never
-  saved, or removed from every article, stay as orphans (no cleanup yet — the
-  Drive folder's posture). After the deploy, check the converter once: convert a
+  saved, or removed from every article, stay until an admin removes them:
+  since FO-26-98 (2026-12-09) Manage → Admin → System → Storage inventory counts
+  the images no stored text names (any tab of the KB or HR spreadsheets but the
+  image tabs) and offers "Remove N unused images" for those stored over 30 days
+  ago — checked again on the press, and refused when a spreadsheet could not be
+  searched or the Reference changed meanwhile. A removed image cannot be brought
+  back except by pasting it again. After the deploy, check the converter once: convert a
   Doc that has an image and Save — a "Could not open the source Doc" warning
   means the domain blocks Docs (DocumentApp) for Apps Script as well as Drive;
   add it to the IT request and paste the images instead.
@@ -3447,11 +3452,17 @@ entry says which it is.
   - **Auto-managed Script Properties** (handbook project):
     `HANDBOOK_REMINDERS_OUTCOME` (the last reminder run — `{at, status, sent,
     failed, overdue, error}`; shown on Training → My team; delete to forget
-    it), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when it ends; a run
-    the platform cut off leaves it for at most fifteen minutes — delete it to
-    run again sooner), and `HANDBOOK_REMINDERS_LAST` with `…_LAST_1`,
+    it; since FO-26-95 also `alert` — whether the admins were emailed — and
+    `previousCutOff`), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when
+    it ends; since FO-26-95 a run the platform cut off gives it up once its
+    record has said `running` for seven minutes, so nothing needs deleting), and `HANDBOOK_REMINDERS_LAST` with `…_LAST_1`,
     `…_LAST_2`… (who has been emailed today — deleting them during the day
     lets a second run email people again).
+  - **Reminder alerts (FO-26-95, 2026-12-09)** — a reminder run that fails,
+    finishes with problems, or finds the run before it cut off emails the
+    handbook admins (`HANDBOOK_ADMIN_EMAILS`, plus the deploying account): the
+    counts and the reason, never a reader's address. It counts against the
+    same daily email allowance. Nothing to set up.
   - **Optional: `HANDBOOK_URL`** — the address reminder emails link to. Unset,
     it is the deployment's own address with a `/dev` ending made `/exec`. Set
     it if readers should arrive through another address.
