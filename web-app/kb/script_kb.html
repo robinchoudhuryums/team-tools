@@ -353,6 +353,10 @@
   .kb-ins-cover.gap { display: flex; gap: 6px; align-items: flex-start; padding: 6px 9px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--ink); }
   .kb-ins-cover.gap > svg { flex: none; margin-top: 2px; color: var(--warning-deep); }
   .kb-ins-cover span { min-width: 0; }
+  /* FO-26-97: when the table was imported; an old import on the warn tint, like a gap. */
+  .kb-ins-imported { font-size: .72rem; color: var(--muted); margin: 4px 0 2px; }
+  .kb-ins-imported.old { padding: 5px 9px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--ink); }
+  .kb-ins-imported.old > svg { color: var(--warning-deep); vertical-align: -1px; }
   .kb-ins-cover b { font-weight: 600; }
   .kb-ins-guide.gap { background: var(--warn-soft); color: var(--ink); }
   .kb-ins-also span { min-width: 0; }
@@ -749,6 +753,8 @@ MANUAL_HOST.install({
   drawerOpenItem: function () { return kbDrawerOpenItem_.apply(null, arguments); },
   drawerOpen: function () { return kbDrawerOpen_.apply(null, arguments); },
   drawerTitle: function () { return KB_DRAWER.cur ? KB_DRAWER.cur.title : ''; },
+  // FO-26-48: a failed image load reaches the ClientErrors tab (Admin → System).
+  reportImageError: function (msg) { if (typeof errBeaconSend_ === 'function') errBeaconSend_(msg, '', 'errorState'); },
 });
 var KB_EDIT = null;
 
@@ -2789,6 +2795,28 @@ function insNoteHtml_(t, named) {
   }
   return '';
 }
+/** PURE (Node-pinned) — FO-26-97 (operator 2026-12-09): when each payor table
+ *  was last imported, so a rep can tell a current answer from an old one. Said
+ *  plainly when the import is `staleDays` or more old (the server's number —
+ *  no number here, g131); an import the app never dated says so; an answer from
+ *  before this change (no `importedAt` key at all) draws nothing. `now` is for
+ *  the pin. */
+function insImportedHtml_(t, staleDays, named, now) {
+  if (!t || !('importedAt' in t)) return '';
+  if (t.importedAt === null) return '<div class="kb-ins-imported">' + (named && t.label ? esc(t.label) + '’s' : 'This table’s') + ' import date could not be read.</div>';
+  var who = named && t.label ? esc(t.label) + ' was ' : 'This table was ';
+  var ms = t.importedAt ? Date.parse(t.importedAt) : NaN;
+  if (!isFinite(ms)) return '<div class="kb-ins-imported">' + who + 'imported before the app recorded import dates.</div>';
+  var d = new Date(ms);
+  var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var when = d.getDate() + ' ' + M[d.getMonth()] + ' ' + d.getFullYear();
+  var days = Math.floor(((now == null ? Date.now() : now) - ms) / 86400000);
+  if (typeof staleDays === 'number' && staleDays > 0 && days >= staleDays) {
+    return '<div class="kb-ins-imported old" role="note">' + icon('warning', 11) + ' ' + who + 'imported ' + esc(when) + ', ' + days +
+      ' days ago — its source sheet may have changed since. Check the source sheet before quoting, or re-import it.</div>';
+  }
+  return '<div class="kb-ins-imported">' + who + 'imported ' + esc(when) + '.</div>';
+}
 /** PT1: the key the table's own source export carries ("Try = Create account
  *  and insurance team will verify") — the sheet's words, escaped. A table can
  *  mean something different by a value than another does, so each group shows
@@ -2912,13 +2940,16 @@ function insRenderResults_(suffix, q, res) {
     // F5 (cycle 26): "not listed" is a claim about EVERY payor table. When one
     // was not searched the claim is not made — the TRY rule is for a plan the
     // sheets do not carry, not for one whose sheet was never read.
+    // FO-26-100 (operator 2026-12-09): the ANSWER first. The tables' standing
+    // notes run to several lines each, and drawn above it they pushed "not
+    // listed" below the panel's fold; they follow it now, as what applies.
     var cov = insCoverage_(res);
-    host.innerHTML = tables.map(function (t) { return insNoteHtml_(t, named); }).join('') + insCoverageHtml_(res, true) +
-      (cov.known && !cov.complete
+    host.innerHTML = (cov.known && !cov.complete
         ? '<div class="kb-ins-guide gap">' + icon('warning', 13) + ' “' + esc(q) + '” isn’t in the payor tables that were searched — but not every table was, ' +
-          'so this is <b>not yet</b> “plan not listed”. Check the table named above in its source sheet before following the TRY rules.</div>'
+          'so this is <b>not yet</b> “plan not listed”. Check the table named below in its source sheet before following the TRY rules.</div>'
         : '<div class="kb-ins-guide">' + icon('info', 13) + ' “' + esc(q) + '” isn’t in the payor sheet. ' +
-          'Per the acceptance criteria, a plan that isn’t listed follows the <b>TRY</b> rules — submit to test authorization; credentialing decides going forward.</div>');
+          'Per the acceptance criteria, a plan that isn’t listed follows the <b>TRY</b> rules — submit to test authorization; credentialing decides going forward.</div>') +
+      insCoverageHtml_(res, true) + tables.map(function (t) { return insNoteHtml_(t, named) + insImportedHtml_(t, res.staleDays, named); }).join('');
     oopRepaintXref_(suffix);
     return;
   }
@@ -3053,7 +3084,7 @@ function insRenderResults_(suffix, q, res) {
     if (!cards[tk]) return;
     html += '<div class="kb-ins-group">' +
       (named ? '<div class="kb-ins-group-h">' + esc(t.label) + '</div>' : '') +
-      insNoteHtml_(t, named) + cards[tk] + insKeyHtml_(t.legend) + '</div>';
+      insNoteHtml_(t, named) + cards[tk] + insKeyHtml_(t.legend) + insImportedHtml_(t, res.staleDays, named) + '</div>';
   });
   // Payor 2: the count a rep is told to narrow is of plans holding EVERY word
   // — "8 of 1,770" counted every row that shared one. An answer with no such

@@ -5619,6 +5619,21 @@
     "oopEligibilityCheck_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "FO-26-48: kbImgReportFail_ reports a failed image load to the host",
+   "added": [
+    "INS_PAYOR_STALE_DAYS"
+   ],
+   "removed": [],
+   "changed": [
+    "insPayorNotesParse_",
+    "kbImportDataTable",
+    "searchInsurancePayors",
+    "spanishResolveReplyNote_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6942,6 +6957,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "72e7db785e9d3ad4"
+  },
+  "INS_PAYOR_STALE_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "3575696abdf272c4"
   },
   "INS_PAYOR_TAB": {
    "file": "00_config.js",
@@ -12986,7 +13006,7 @@
   "insPayorNotesParse_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "cc79624ecca34f4d"
+   "sha": "c7e87dbce20f792d"
   },
   "insPayorNotes_": {
    "file": "70_kb.js",
@@ -13761,7 +13781,7 @@
   "kbImportDataTable": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "875656f685ab7f3b"
+   "sha": "87327eaab9fc246e"
   },
   "kbImportManual": {
    "file": "70_kb.js",
@@ -16261,7 +16281,7 @@
   "searchInsurancePayors": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "7412679c96d85d56"
+   "sha": "5171e18436c05450"
   },
   "searchMyCallNotes": {
    "file": "30_callnotes.js",
@@ -16751,7 +16771,7 @@
   "spanishResolveReplyNote_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "ade329b8faa0c62b"
+   "sha": "93337224b448ad99"
   },
   "spanishResolveReplyParts_": {
    "file": "51_spanish.js",

@@ -6535,7 +6535,7 @@ test('F11 + F12 DOM (cycle 26): the resolve dialog says the reply goes to EVERYO
   };
   // F12: the dialog names who the reply reaches.
   const hint = await resolveOne('a', { success: true, reply: { sent: false, reason: 'outside' },
-    replyNote: 'No reply was sent: it would have gone to an address outside the company. Tell the requester yourself if they need to know.' });
+    replyNote: 'No reply was sent: it would have gone to an address outside the company, and the app never replies outside it.' });
   assert.ok(/goes to everyone on the request’s email — the requester and anyone copied/.test(hint), 'THE WORDING: ' + hint);
   assert.ok(/neither does an email that includes an address outside the company/.test(hint) && !/to the requester\./.test(hint));
   let t = last();
@@ -18321,3 +18321,69 @@ test('FO-26-62 DOM: Day Edit adds the activity flag once its activity read lands
   h.run.drain();
 });
 
+
+// ── 26post Batch A + B (operator 2026-12-09) ───────────────────────────────
+test('FO-26-100 + FO-26-97 DOM: a payor no-match puts the answer FIRST, the tables\' notes after it; each table says when it was imported, an old import on the warn tint; a matched group carries its date under its key', async () => {
+  const h = boot();
+  const now = Date.now(), day = 86400000;
+  const tables = [
+    { key: 'InsurancePayors', label: 'Medicare / MA', note: 'A long standing rule about power orders.', legend: null, noteError: '', hasStatus: true, importedAt: new Date(now - 3 * day).toISOString() },
+    { key: 'MedicaidPayors', label: 'Primary Medicaid', note: 'Another long rule.', legend: null, noteError: '', hasStatus: true, importedAt: new Date(now - 120 * day).toISOString() }];
+  let answer = { matches: [], total: 0, notFound: true, cap: 8, staleDays: 90, tables: tables };
+  h.run.respond('searchInsurancePayors', () => answer);
+  bootLookups(h);
+  await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'molina');
+  const host = h.$('#kb-ins-results');
+  const kids = Array.from(host.children);
+  const gi = kids.findIndex((e) => e.classList.contains('kb-ins-guide')), ni = kids.findIndex((e) => e.classList.contains('kb-ins-note'));
+  assert.ok(gi === 0 && ni > gi, 'THE ANSWER FIRST: the not-listed rule leads, the notes follow — ' + kids.map((e) => e.className).join(' | '));
+  assert.ok(/follows the TRY rules/.test(kids[0].textContent));
+  const imp = host.querySelectorAll('.kb-ins-imported');
+  assert.strictEqual(imp.length, 2, 'each table dated');
+  assert.ok(/^Medicare \/ MA was imported \d{1,2} [A-Z][a-z]{2} \d{4}\.$/.test(imp[0].textContent) && !imp[0].classList.contains('old'), imp[0].textContent);
+  assert.ok(imp[1].classList.contains('old') && /Primary Medicaid was imported .*, 120 days ago — its source sheet may have changed since/.test(imp[1].textContent), imp[1].textContent);
+  // A match: the group carries its own table's date.
+  answer = { total: 1, full: 1, cap: 8, staleDays: 90, tables: tables, codeJoin: { attempted: false, error: '' },
+    matches: [{ name: 'AETNA', table: 'InsurancePayors', networkStatus: 'In-Network', details: [] }] };
+  await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'aetna');
+  const grp = host.querySelectorAll('.kb-ins-group');
+  assert.strictEqual(grp.length, 1);
+  assert.ok(/Medicare \/ MA was imported/.test(grp[0].querySelector('.kb-ins-imported').textContent), 'the matched table says its date');
+  // An answer from before the change (no importedAt) draws no date line.
+  answer = { matches: [], total: 0, notFound: true, cap: 8, tables: [{ key: 'InsurancePayors', label: 'Medicare / MA', note: '', legend: null, noteError: '', hasStatus: true }] };
+  await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'molina x');
+  assert.strictEqual(host.querySelectorAll('.kb-ins-imported').length, 0);
+});
+
+test('FO-26-48 DOM: a handbook or article image that fails says the server\'s own reason on its chip, and the failure reaches the ClientErrors beacon — keys, a count and the reason, never page text', async () => {
+  const h = boot();
+  const beacons = () => h.run.calls.filter((c) => c.method === 'recordClientError').map((c) => c.args[0]);
+  const art = mount_(h, 'fo48-art'); art.className = 'kb-article';
+  art.innerHTML = h.read('kbMd_')('![Patient-free alt](manimg:fig-fo48a) ![Two](manimg:fig-fo48b)');
+  await tick(); h.flushTimers(); await tick();
+  h.run.flushSuccess({ error: 'Not authorized.' }, 'getManualImages');
+  const chip = art.querySelector('[data-manimg="fig-fo48a"]');
+  assert.ok(chip.getAttribute('data-mi') === 'failed' && /Couldn’t load this image/.test(chip.textContent), chip.textContent);
+  assert.strictEqual(chip.querySelector('.kb-img-why').textContent, 'The server said: Not authorized.', 'THE REASON, on the chip');
+  let b = beacons();
+  assert.strictEqual(b.length, 1, 'one report for the batch');
+  assert.ok(/^handbook image load failed \(2 images\): Not authorized\.$/.test(b[0].message) && b[0].source === 'errorState', b[0].message);
+  assert.ok(!/Patient-free alt/.test(b[0].message), 'no page text rides the report');
+  // A transport failure says its message; an article image the same.
+  const k = 'kbimg-' + 'b'.repeat(24);
+  const art2 = mount_(h, 'fo48-art2'); art2.className = 'kb-article';
+  art2.innerHTML = h.read('kbMd_')('![Shot](kbimg:' + k + ')');
+  await tick(); h.flushTimers(); await tick();
+  h.run.flushFailure(new Error('Authorization is required to perform that action.'), 'getKbImages');
+  const kc = art2.querySelector('.kb-kbimg');
+  assert.ok(/The server said: Authorization is required/.test(kc.textContent), kc.textContent);
+  b = beacons();
+  assert.ok(b.length === 2 && /^article image load failed \(1 image\): Authorization is required/.test(b[1].message), b.map((x) => x.message).join(' / '));
+  // A success leaves no reason and sends nothing.
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const art3 = mount_(h, 'fo48-art3'); art3.className = 'kb-article';
+  art3.innerHTML = h.read('kbMd_')('![Fine](manimg:fig-fo48c)');
+  await tick(); h.flushTimers(); await tick();
+  h.run.flushSuccess({ success: true, images: { 'fig-fo48c': PNG }, missing: [], failed: [] }, 'getManualImages');
+  assert.ok(art3.querySelector('img.kb-manimg-figure') && beacons().length === 2, 'nothing reported for an image that loaded');
+});

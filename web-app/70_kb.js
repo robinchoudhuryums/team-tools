@@ -1956,7 +1956,8 @@ function insPayorNotesParse_(raw) {
   const out = {};
   Object.keys(o).forEach(function (k) {
     const e = o[k];
-    if (e && typeof e === 'object') out[k] = { text: String(e.text || ''), key: (e.key && typeof e.key === 'object') ? e.key : null, at: String(e.at || ''), by: String(e.by || '') };
+    if (e && typeof e === 'object') out[k] = { text: String(e.text || ''), key: (e.key && typeof e.key === 'object') ? e.key : null, at: String(e.at || ''), by: String(e.by || ''),
+      importedAt: String(e.importedAt || '') };   // FO-26-97: the table's last import, whatever its shape
   });
   return out;
 }
@@ -3811,7 +3812,10 @@ function searchInsurancePayors(query) {
     const tables = insPayorTables_().map(function (t) {
       const n = notes[t.key];
       return { key: t.key, tab: t.tab, label: t.label, sh: ss.getSheetByName(t.tab),
-        note: n ? n.text : '', legend: n ? n.key : null, noteError: noteError };
+        note: n ? n.text : '', legend: n ? n.key : null, noteError: noteError,
+        // FO-26-97: when the table was last imported — a source upload before
+        // this change dated only its note, at the same moment. '' = not recorded.
+        importedAt: n ? (n.importedAt || n.at || '') : '' };
     });
     if (!tables.some(function (t) { return t.sh; })) {
       return { error: 'Insurance lookup is not set up yet — import the payor CSV into a tab named "' + INS_PAYOR_TAB + '" in the KB spreadsheet.' };
@@ -3937,8 +3941,10 @@ function searchInsurancePayors(query) {
       });
     }
     return { matches: matches, total: scored.length, full: full, notFound: scored.length === 0, cap: INS_PAYOR_TOP,
+      staleDays: INS_PAYOR_STALE_DAYS,   // FO-26-97: an import this old is said to be old
       tables: tables.filter(function (t) { return t.sh; }).map(function (t) {
-        return { key: t.key, label: t.label, note: t.note, legend: t.legend, noteError: t.noteError, hasStatus: t.hasStatus !== false };
+        return { key: t.key, label: t.label, note: t.note, legend: t.legend, noteError: t.noteError, hasStatus: t.hasStatus !== false,
+          importedAt: noteError ? null : t.importedAt };   // FO-26-97; null = the stored map could not be read
       }),
       // F5: EVERY configured payor table and what became of it — searched (with
       // the rows read and any left unread), missing (no tab) or empty.
@@ -4186,6 +4192,22 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
     // PT1a: a source upload sets the standing note to what its A1 says — an
     // empty A1 clears it; a file in the tab's shape carries no note and leaves
     // it alone. After the table write, so a failed write changes neither.
+    // FO-26-97 (operator 2026-12-09): every payor table's import is DATED, in
+    // the same map, so an answer can say how old its table is. A source upload
+    // sets the note and the date; a file in the tab's own shape keeps the note
+    // and dates the import — and, when the stored map cannot be read, skips
+    // the date rather than start a map that would drop every other table's note.
+    if (!conv && spec.sourceFormat === 'payorAcceptance') {
+      try {
+        const m0 = insPayorNotesParse_(PropertiesService.getScriptProperties().getProperty(INS_PAYOR_NOTE_PROP));
+        const prev = m0[String(tabKey)] || { text: '', key: null, at: '', by: '' };
+        m0[String(tabKey)] = Object.assign({}, prev, { importedAt: new Date().toISOString() });
+        propSetBounded_(INS_PAYOR_NOTE_PROP, JSON.stringify(m0));
+      } catch (eDate) {
+        summary.importDateWarning = 'The table was replaced, but its import date could not be saved (' + String(eDate.message || eDate).substring(0, 200) +
+          ') — insurance answers will show the date from before.';
+      }
+    }
     if (conv) {
       try {
         // PT1: one map for every payor table; this table's entry carries its note
@@ -4195,7 +4217,8 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
         let map = {};
         try { map = insPayorNotesParse_(PropertiesService.getScriptProperties().getProperty(INS_PAYOR_NOTE_PROP)); }
         catch (eM) { summary.noteWarning = 'The stored notes could not be read (' + eM.message + ') — only this table\'s note was kept; re-upload the other payor tables\' source exports to restore theirs.'; }
-        map[String(tabKey)] = { text: conv.note, key: conv.key, at: new Date().toISOString(), by: emp.email || '' };
+        const nowIso = new Date().toISOString();
+        map[String(tabKey)] = { text: conv.note, key: conv.key, at: nowIso, by: emp.email || '', importedAt: nowIso };   // FO-26-97
         // Bounded (Q-1): each note is capped at INS_PAYOR_NOTE_MAX characters, far under a value's limit.
         propSetBounded_(INS_PAYOR_NOTE_PROP, JSON.stringify(map));
       } catch (eNote) {

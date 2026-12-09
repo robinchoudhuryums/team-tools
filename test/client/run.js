@@ -45956,7 +45956,11 @@ test('PT1a: kbImportDataTable — the preview converts and lists every step and 
   s = pt1aImportCtx_(sh, props);
   res = hJ(dtWrite_(s.ctx, 'InsurancePayors', 'Insurance,Network Status,K0800\nAetna,In-Network,X'));
   assert.ok(res.imported && !res.converted, 'a tab-shaped file is not converted');
-  assert.deepStrictEqual([s.book.bounded.length, s.book.deleted.length, props.INS_PAYOR_NOTE], [0, 0, prevNote], 'and the note is left exactly as it was');
+  // FO-26-97: the import is DATED in the same map; its note, key and stamp are left exactly as they were.
+  const before = JSON.parse(prevNote).InsurancePayors || JSON.parse(prevNote), after = JSON.parse(props.INS_PAYOR_NOTE).InsurancePayors;
+  assert.deepStrictEqual([s.book.bounded, s.book.deleted.length], [['INS_PAYOR_NOTE'], 0], 'only the date is written, through the bounded writer');
+  assert.deepStrictEqual([after.text, after.key, after.at, after.by], [before.text, before.key || null, before.at || '', before.by || ''], 'and the note is left exactly as it was');
+  assert.ok(after.importedAt && !isNaN(Date.parse(after.importedAt)), 'FO-26-97: the import is dated');
   assert.ok(!/converted/.test(s.book.audits[0]));
 
   // A write that fails changes neither the table nor the note.
@@ -45985,7 +45989,7 @@ test('PT1a: the standing note rides every insurance answer and a note that canno
   ctx.__raw = JSON.stringify({ text: 'Rule', at: 't', by: 'b' });
   assert.deepStrictEqual(hJ(ctx.insPayorNotes_()), { InsurancePayors: { text: 'Rule', key: null, at: 't', by: 'b' } }, 'PT1a\'s single-table value reads as InsurancePayors\'');
   ctx.__raw = JSON.stringify({ InsurancePayors: { text: 'A', key: { X: 'Yes' }, at: 't', by: 'b' }, MedicaidPayors: { text: 'B', key: { Try: 'Create account' } } });
-  assert.deepStrictEqual(hJ(ctx.insPayorNotes_()).MedicaidPayors, { text: 'B', key: { Try: 'Create account' }, at: '', by: '' }, 'PT1: one entry per payor table, with its key');
+  assert.deepStrictEqual(hJ(ctx.insPayorNotes_()).MedicaidPayors, { text: 'B', key: { Try: 'Create account' }, at: '', by: '', importedAt: '' }, 'PT1: one entry per payor table, with its key');
   ctx.__raw = '{bad';
   assert.throws(() => ctx.insPayorNotes_(), 'an unreadable note THROWS — the caller says so');
   const nc = (x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
@@ -46058,7 +46062,7 @@ function pt1SearchCtx_(tabs, rawNotes) {
   const sheet = (rows) => ({ getLastRow: () => rows.length, getLastColumn: () => rows[0].length,
     getRange: (r, c, n, w) => ({ getDisplayValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)) }) });
   const ctx = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
-    INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE',
+    INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE', INS_PAYOR_STALE_DAYS: 90,
     KB_DATA_TABLES: { InsurancePayors: { tab: 'InsurancePayors', payorTable: 'Medicare / MA' }, OopPricing: { tab: 'X' },
       MedicaidPayors: { tab: 'MedicaidPayors', payorTable: 'Primary Medicaid' } },
     getEmployeeInfo_: () => ({ email: 'rep@x' }), getKbSearchSynonyms_: () => [],
@@ -46083,8 +46087,8 @@ test('PT1: searchInsurancePayors searches every payor table as ONE ranking, tags
     'ONE ranking across the tables — an exact name in either table outranks a partial one; a tie keeps the tables\' order; the non-payor tab is never searched');
   assert.strictEqual(r.total, 4);
   assert.deepStrictEqual(r.tables, [
-    { key: 'InsurancePayors', label: 'Medicare / MA', note: 'MA rule', legend: { X: 'Yes' }, noteError: '', hasStatus: true },
-    { key: 'MedicaidPayors', label: 'Primary Medicaid', note: 'Medicaid rule', legend: { Try: 'Create account' }, noteError: '', hasStatus: true }],
+    { key: 'InsurancePayors', label: 'Medicare / MA', note: 'MA rule', legend: { X: 'Yes' }, noteError: '', hasStatus: true, importedAt: '' },
+    { key: 'MedicaidPayors', label: 'Primary Medicaid', note: 'Medicaid rule', legend: { Try: 'Create account' }, noteError: '', hasStatus: true, importedAt: '' }],
     'each payor table (never another allowlisted table) with its note and sheet key, in configured order');
   r = hJ(c.searchInsurancePayors('molina'));
   assert.deepStrictEqual(r.matches.map((m) => m.table), ['MedicaidPayors'], 'a plan only Medicaid lists is found there');
@@ -56213,6 +56217,46 @@ test('FO-26-106 (operator 2026-12-08): a warehouse row\'s "No …" Accepts note 
   const ep = stripJsComments_(extractRawFunction('Code.js', 'checkOopEligibility'));
   assert.ok(/locItemWarehouseSkips_\(o, loc0\.warehouseExcludes\)/.test(ep), 'the endpoint asks per item');
   assert.strictEqual((ep.match(/oopEligibilityCheck_\(oopEligibilityForPayment_\(rule, (true|false)\), iloc\)/g) || []).length, 2, 'insurance and out of pocket both use the item\'s own location');
+});
+
+
+test('26post Batch A + B (operator 2026-12-09): FO-26-97 a payor answer says when each table was imported — old past the server\'s number, unread said, never guessed; FO-26-101 a reply withheld from outside the org sends nobody to tell them; FO-26-48 a failed image load is reported through the host (driven + source)', () => {
+  const kb = fs.readFileSync(path.join(PA_WEB, 'kb/script_kb.html'), 'utf8');
+  const ctx = vm.createContext({ Date, Math, String, isFinite, esc: (x) => String(x), icon: () => '<svg></svg>' });
+  vm.runInContext(extractFnFrom(kb, 'insImportedHtml_'), ctx);
+  const NOW = Date.parse('2026-12-09T12:00:00Z');
+  const L = (t, stale, named) => ctx.insImportedHtml_(t, stale, named, NOW);
+  const T = (at) => ({ label: 'Medicare / MA', importedAt: at });
+  assert.ok(/was imported \d+ Dec 2026\.<\/div>$/.test(L(T('2026-12-01T12:00:00Z'), 90, true)) && !/old/.test(L(T('2026-12-01T12:00:00Z'), 90, true)), 'recent: the date');
+  const old = L(T('2026-08-01T12:00:00Z'), 90, true);
+  assert.ok(/class="kb-ins-imported old"/.test(old) && /130 days ago/.test(old), 'old past the number: ' + old);
+  assert.ok(!/old/.test(L(T('2026-08-01T12:00:00Z'), undefined, true)), 'no number from the server: no verdict (g131)');
+  assert.ok(/before the app recorded import dates/.test(L(T(''), 90, true)), 'an undated import says so');
+  assert.ok(/import date could not be read/.test(L(T(null), 90, true)), 'an unreadable map says so — never "not recorded"');
+  assert.strictEqual(L({ label: 'X' }, 90, true), '', 'an answer from before the change draws nothing');
+  assert.ok(/^<div class="kb-ins-imported">This table was imported/.test(L(T('2026-12-01T12:00:00Z'), 90, false)), 'one table: not named');
+  // Server: the date rides every answer, from the import or (before this change) the note's own stamp.
+  const srv = stripJsComments_(extractRawFunction('Code.js', 'searchInsurancePayors'));
+  assert.ok(/importedAt: n \? \(n\.importedAt \|\| n\.at \|\| ''\) : ''/.test(srv) && /staleDays: INS_PAYOR_STALE_DAYS/.test(srv) && /importedAt: noteError \? null : t\.importedAt/.test(srv), 'the answer carries the date, the server\'s number and null for an unreadable map');
+  const imp = stripJsComments_(extractRawFunction('Code.js', 'kbImportDataTable'));
+  assert.ok(/!conv && spec\.sourceFormat === 'payorAcceptance'/.test(imp) && /importDateWarning/.test(imp), 'a tab-shaped import is dated, and a failed date is said');
+  const sk = imp.slice(imp.indexOf('!conv && spec.sourceFormat'), imp.indexOf('if (conv) {', imp.indexOf('!conv && spec.sourceFormat')));
+  assert.ok(!/catch \(eM\)/.test(sk) && /const m0 = insPayorNotesParse_/.test(sk), 'an unreadable map is NOT started afresh by a dated import (it would drop every other table\'s note)');
+  // FO-26-101.
+  const sp = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'spanishResolveReplyNote_'), sp);
+  const note = sp.spanishResolveReplyNote_({ sent: false, reason: 'outside' });
+  assert.ok(/No reply was sent/.test(note) && /never replies outside it/.test(note) && !/Tell the requester/.test(note), 'THE WORDING: ' + note);
+  // FO-26-48: the host contract carries the hook; Team Tools sends it to the beacon, the handbook keeps none.
+  const shared = fs.readFileSync(path.join(PA_WEB, 'shared/script_manual_render.html'), 'utf8');
+  assert.ok(/reportImageError: function \(\) \{\},/.test(shared) && /MANUAL_HOST\.reportImageError\(/.test(extractFnFrom(shared, 'kbImgReportFail_')), 'the reader reports through the host');
+  assert.ok(/reportImageError: function \(msg\) \{ if \(typeof errBeaconSend_ === 'function'\) errBeaconSend_\(msg, '', 'errorState'\); \}/.test(kb), 'Team Tools: the ClientErrors beacon');
+  const hb = fs.readFileSync(path.join(__dirname, '../../handbook-app/script_handbook.html'), 'utf8');
+  assert.ok(/reportImageError: function \(\) \{\},/.test(hb), 'the handbook app installs it as a no-op');
+  const rc = vm.createContext({ String, document: { documentElement: { hasAttribute: () => true } }, MANUAL_HOST: { reportImageError: (m) => { rc.sent = m; } } });
+  vm.runInContext(extractFnFrom(shared, 'kbImgReportFail_'), rc);
+  rc.kbImgReportFail_('handbook', 3, 'Not authorized.');
+  assert.strictEqual(rc.sent, 'handbook image load failed (3 images, pop-out): Not authorized.', 'the pop-out is named in the report');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

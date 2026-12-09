@@ -2769,6 +2769,10 @@ const INS_CODE_HEADER_FIXES = {
 // A few hundred characters per table (g07); there is no seed.
 const INS_PAYOR_NOTE_PROP = 'INS_PAYOR_NOTE';
 const INS_PAYOR_NOTE_MAX = 2000;
+// FO-26-97 (operator 2026-12-09): a payor table imported this many days ago or
+// more is said to be old on every answer it gives — its source sheet is
+// maintained by someone else and changes without the app being told.
+const INS_PAYOR_STALE_DAYS = 90;
 // D2 (operator 2026-10-27): payor alias FAMILIES the Synonyms editor offers
 // when one of their terms appears in the InsurancePayors sheet. A suggestion,
 // never a write: the admin reviews the lines and saves them into

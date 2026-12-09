@@ -2317,15 +2317,15 @@ function runRecAgo(msAgo, notes) {
     // PT1: one search across the payor tables, each with its note and its sheet's key.
     // 26post Payor 2: `full` (plans holding every word), one card that holds only
     // some of them, one that leaves two codes blank and one whose every code is blank.
-    searchInsurancePayors: { total: 8, full: 7, cap: 8,
+    searchInsurancePayors: { total: 8, full: 7, cap: 8, staleDays: 90,
       tables: [
-        { key: 'InsurancePayors', label: 'Medicare / MA', noteError: '',
+        { key: 'InsurancePayors', label: 'Medicare / MA', noteError: '', importedAt: '2026-12-01T15:00:00.000Z',
           note: 'Traditional Medicare or MA: no power orders regardless of insurance in OR, WA, ID, ND, SD, WY or MT. (If Medicare or a commercial plan, no rehab, nursing or other skilled nursing facility.) (Hospice okay if the mobility diagnosis differs from the hospice diagnosis — get documentation from the facility.)',
           legend: { X: 'Yes', NO: 'No', Y: 'Yes, if Branch or Driver is located within 100 miles', Z: 'Hawaii Only' } },
-        { key: 'MedicaidPayors', label: 'Primary Medicaid', noteError: '',
+        { key: 'MedicaidPayors', label: 'Primary Medicaid', noteError: '', importedAt: '2026-08-20T15:00:00.000Z',
           note: 'Medicaid primary acceptance (test nursing home patients): no power orders regardless of insurance in OR, WA, ID, ND, SD, WY or MT. Can accept patients in facilities.',
           legend: { X: 'Yes', NO: 'No', Try: 'Create account and insurance team will verify' } },
-        { key: 'UhcPayors', label: 'UHC by state', noteError: '',
+        { key: 'UhcPayors', label: 'UHC by state', noteError: '', importedAt: '',
           note: 'United Healthcare by state — no power orders in OR. (Hospice okay.)',
           legend: { X: 'Yes', NO: 'No', Try: 'Create account and insurance team will verify' } },
         { key: 'BcbsPayors', label: 'BCBS / Anthem', noteError: '', note: '', legend: { X: 'Yes', NO: 'No' } },
@@ -3149,7 +3149,7 @@ function runRecAgo(msAgo, notes) {
   var INS_PAYORS_FOUND = FIXTURES.searchInsurancePayors;
   FIXTURES.searchInsurancePayors = function (q) {
     if (!/molina/i.test(String(q || ''))) return INS_PAYORS_FOUND;
-    return { matches: [], total: 0, notFound: true, cap: 8, codeJoin: { attempted: false, error: '' },
+    return { matches: [], total: 0, notFound: true, cap: 8, staleDays: 90, codeJoin: { attempted: false, error: '' },
       tables: INS_PAYORS_FOUND.tables.slice(0, 2),
       coverage: [
         { key: 'InsurancePayors', label: 'Medicare / MA', state: 'searched', rows: 5000, unread: 35 },
