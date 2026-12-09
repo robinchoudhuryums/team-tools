@@ -4801,6 +4801,14 @@ never reads as its threshold; the known-pairs check carries a 4.497:1 pair
 (`#71787a` on white) that the old rounding passed. The CI gate is unchanged —
 it gates contrast on the handbook scenarios only, and none newly failed.
 
+**AMENDED (FO-26-98, 26post, 2026-12-09): the fourteenth again — a fixture
+with nothing for the guard to leave out.** The unused-image removal takes only
+the keys the report listed; the pin asked for one unused key and two used ones,
+and the only unused image in the fixture WAS the listed one. Mutating the
+"only the listed keys" check removed nothing more, so it reported NO BITE. The
+fixture now holds a second unused image the press does not list, and the pin
+asserts it stays; the mutation bites.
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data
@@ -5604,6 +5612,8 @@ it gates contrast on the handbook scenarios only, and none newly failed.
   to ten minutes old, so the chip says "about" and says why.
 
 **AMENDED (26post QA-R2, 2026-12-01): "not found" in the WRONG place is not "gone".** The nightly audio clean-up removes a recording's mailbox messages and treats a message that answers "not found" as already removed — correct for a message a person deleted by hand. But the job runs as the account that installed the triggers, and the messages are in the mailbox of the account the web app runs as. Where those differ, EVERY message is "not found", and the first draft would have stamped every expired recording as having lost its audio and deleted its piece rows, while the audio stayed in the other mailbox with nothing left pointing at it. Each piece row now records its mailbox, and `qaMailboxMismatch_` refuses a recording whose pieces are not all in the running account's (a legacy piece: only when this mailbox has the QA label). Found by reading the job against how triggers run — no test could have shown it, because the harness has one mailbox.
+
+**AMENDED (FO-26-98, 26post, 2026-12-09): an unread reference is not a missing one.** Removing the article images nothing names rests on a search of the KB and HR spreadsheets for their keys. A spreadsheet that could not be searched would make every image it cites look unused — and the removal cannot be undone. `kbImageReferences_` returns an ERROR for an unsearchable spreadsheet (an HR store that is simply not set up is the only "nothing to name"), and both the report and the removal stop on it. Pin: "FO-26-98", which throws from the HR read and asserts nothing is removed.
 
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
