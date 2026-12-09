@@ -6090,6 +6090,130 @@ function kbImagesStoreLocked_(items) {
   } finally { lock.releaseLock(); }
 }
 
+// ── FO-26-98 (operator 2026-12-09) — unused article images ──────────────────
+/** PURE (Node-pinned) — which stored article images no text names. `rows` is
+ *  one entry per KbImages data row, {key, row, storedMs}; `referenced` a map of
+ *  the keys some stored text names. A key is UNUSED when no text names it AND
+ *  its NEWEST row was stored at least `graceDays` ago. A row whose date cannot
+ *  be read keeps its key (never "old" — the parseRetentionDateMs_ fail-safe),
+ *  and a row whose key is not an article-image key is never touched. */
+function kbImageOrphans_(rows, referenced, nowMs, graceDays) {
+  const by = {}, order = [];
+  (rows || []).forEach(function (r) {
+    const key = String(r && r.key || '');
+    if (!KB_IMAGE_KEY_RE.test(key)) return;
+    if (!by[key]) { by[key] = { key: key, rows: [], newest: -Infinity, undated: false }; order.push(key); }
+    const e = by[key];
+    e.rows.push(r.row);
+    if (r.storedMs == null || !isFinite(r.storedMs)) e.undated = true;
+    else if (r.storedMs > e.newest) e.newest = r.storedMs;
+  });
+  const cutoff = nowMs - graceDays * 86400000;
+  const out = { stored: order.length, used: 0, recent: 0, undated: 0, orphans: [], orphanRows: 0 };
+  order.forEach(function (k) {
+    const e = by[k];
+    if (referenced && referenced[k]) { out.used++; return; }
+    if (e.undated) { out.undated++; return; }
+    if (e.newest > cutoff) { out.recent++; return; }
+    out.orphans.push({ key: k, rows: e.rows.slice(), storedMs: e.newest });
+    out.orphanRows += e.rows.length;
+  });
+  return out;
+}
+/** PURE (Node-pinned) — every article-image key a piece of text names. */
+function kbImageKeysIn_(text) {
+  return String(text == null ? '' : text).match(/kbimg-[a-f0-9]{24}/g) || [];
+}
+/** FO-26-98 — every article-image key that any stored text names: every tab of
+ *  the KB spreadsheet and of the HR spreadsheet (employee documents and their
+ *  templates may embed one) but the image tabs themselves. A spreadsheet that
+ *  cannot be read is an ERROR, never "nothing named" — an unread reference is
+ *  not a missing one (g128). An HR store that is simply not set up has nothing
+ *  to name. Returns {keys, error, hr: 'read'|'unset'}. */
+function kbImageReferences_() {
+  const out = { keys: {}, error: '', hr: 'read' };
+  const scan = function (ss, label) {
+    ss.getSheets().forEach(function (sh) {
+      if (KB_IMAGE_REF_SKIP_TABS.indexOf(sh.getName()) >= 0) return;
+      sh.createTextFinder('kbimg-[a-f0-9]{24}').useRegularExpression(true).findAll().forEach(function (rg) {
+        kbImageKeysIn_(rg.getValue()).forEach(function (k) { out.keys[k] = 1; });
+      });
+    });
+  };
+  try { scan(getKbSS_(), 'KB'); }
+  catch (e) { out.error = 'The KB spreadsheet could not be searched (' + String(e.message || e).substring(0, 160) + ')'; return out; }
+  if (!hrDocsConfigured_()) { out.hr = 'unset'; return out; }
+  try { scan(getHrDocsSS_(), 'HR'); }
+  catch (e) { out.error = 'The employee documents spreadsheet could not be searched (' + String(e.message || e).substring(0, 160) + ')'; }
+  return out;
+}
+/** FO-26-98 — the KbImages tab's rows as kbImageOrphans_ reads them (key, sheet
+ *  row, stored time) — the Data column is never read. A changed header is a
+ *  refusal by name (g142): its rows may be real images. */
+function kbImageRows_(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  if (!kbImageTabHeaderOk_(sheet, KB_IMAGES_HEADERS)) {
+    throw new Error('the ' + KB_IMAGES_TAB + ' tab\'s header row was changed — restore it to ' + KB_IMAGES_HEADERS.join(', '));
+  }
+  const last = sheet.getLastRow();
+  const keys = sheet.getRange(2, KBMG.KEY + 1, last - 1, 1).getValues();
+  const at = sheet.getRange(2, KBMG.IMPORTED_AT + 1, last - 1, 1).getValues();
+  return keys.map(function (r, i) { return { key: String(r[0] || '').trim(), row: i + 2, storedMs: diagTsMs_(at[i][0]) }; });
+}
+/** FO-26-98 — the unused-image report Storage Health shows: counts and the
+ *  unused keys, or {error}. Read-only. */
+function kbImageUsage_() {
+  try {
+    const refs = kbImageReferences_();
+    if (refs.error) return { error: refs.error };
+    const sh = getKbSS_().getSheetByName(KB_IMAGES_TAB);
+    const res = kbImageOrphans_(kbImageRows_(sh), refs.keys, Date.now(), KB_IMAGE_ORPHAN_GRACE_DAYS);
+    res.graceDays = KB_IMAGE_ORPHAN_GRACE_DAYS;
+    res.hr = refs.hr;
+    res.generation = kbGeneration_();
+    return res;
+  } catch (e) { return { error: String(e.message || e).substring(0, 240) }; }
+}
+/** FO-26-98 — an admin removes the unused images the Storage Health report
+ *  listed. Only keys that report named (`keys`), and only those still unused
+ *  when checked again: the references are searched again BEFORE the lock (a
+ *  read — g17), and the removal is refused when the Reference changed between
+ *  that search and the lock (an article saved meanwhile may now name one) —
+ *  `generation`, as the report read it, must still be current. Under the lock
+ *  the tab is re-read, so a row that moved is found by its key. Audited with
+ *  counts. Never part of a job: images are removed only by a person's press. */
+function kbRemoveUnusedImages(keys, generation) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isAdmin) return { error: 'Admin access required.' };
+    const want = {};
+    (Array.isArray(keys) ? keys : []).slice(0, 5000).forEach(function (k) { if (KB_IMAGE_KEY_RE.test(String(k))) want[String(k)] = 1; });
+    if (!Object.keys(want).length) return { error: 'No unused images were named — reload Storage Health and try again.' };
+    if (String(generation || '') !== kbGeneration_()) return { error: 'The Reference changed since this list was made — reload Storage Health and check it again. Nothing was removed.' };
+    const refs = kbImageReferences_();
+    if (refs.error) return { error: refs.error + ' — nothing was removed.' };
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    let removedKeys = 0, removedRows = 0;
+    try {
+      if (String(generation || '') !== kbGeneration_()) return { error: 'The Reference changed while the images were being checked — reload Storage Health and try again. Nothing was removed.' };
+      const sh = getKbSS_().getSheetByName(KB_IMAGES_TAB);
+      const res = kbImageOrphans_(kbImageRows_(sh), refs.keys, Date.now(), KB_IMAGE_ORPHAN_GRACE_DAYS);
+      const rows = [];
+      res.orphans.forEach(function (o) { if (want[o.key]) { removedKeys++; o.rows.forEach(function (r) { rows.push(r); }); } });
+      if (rows.length) {
+        // g145: never delete every non-frozen row of the grid in one go.
+        if (rows.length >= sh.getMaxRows() - 1) sh.insertRowAfter(sh.getMaxRows());
+        contiguousRowRunsDesc_(rows).forEach(function (r) { sh.deleteRows(r.start, r.count); });
+        removedRows = rows.length;
+      }
+    } finally { lock.releaseLock(); }
+    try { writeAuditLog_(emp, 'KbImagesRemoveUnused', '', '', false, 0, 'images=' + removedKeys + '; rows=' + removedRows + '; asked=' + Object.keys(want).length); }
+    catch (eA) { console.warn('KbImagesRemoveUnused audit failed: ' + eA.message); }
+    return { success: true, removed: removedKeys, rows: removedRows, kept: Object.keys(want).length - removedKeys };
+  } catch (e) { return { error: 'Could not remove the images: ' + String(e.message || e).substring(0, 200) }; }
+}
+
 /** Pure (Node-pinned) — validate and normalize the bundle's meta. Every target
  *  must name an article in THIS file; any bad entry refuses the import. */
 function kbManualMetaValidate_(meta, ids) {

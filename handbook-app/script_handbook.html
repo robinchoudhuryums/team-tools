@@ -1974,7 +1974,7 @@ function hbCsvCell_(v) {
  *  sentence after "…once a day." — '' only for an outcome that says nothing
  *  (reminders were off). No run on record is SAID: the daily trigger may not
  *  be installed. */
-function hbReminderRunText_(o, nowMs) {
+function hbReminderRunText_(o, nowMs, runMaxMs) {
   if (!o || !(Number(o.at) > 0)) return ' No run is on record yet — if this stays, the daily trigger is not installed.';
   var when = new Date(Number(o.at)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   if (o.status === 'off') return '';
@@ -1983,20 +1983,28 @@ function hbReminderRunText_(o, nowMs) {
   var hol = o.holidaysUnknown ? ' Company holidays were not known (' + String(o.holidaysUnknown).replace(/\.$/, '') + '), so a holiday on a weekday is emailed like any day.'
     : (o.holidaysFederal ? ' The company holiday calendar could not be read in Team Tools, so the federal holidays were used.' : '');
   if (o.status === 'running') {
-    return nowMs - Number(o.at) > 900000 ? ' The last run started ' + when + ' and did not finish.' : ' A run started ' + when + '.';
+    // FO-26-95: past any execution's length (the server's number) it was cut
+    // off; the next run takes over and emails the admins.
+    return typeof runMaxMs === 'number' && nowMs - Number(o.at) > runMaxMs
+      ? ' The last run started ' + when + ' and was cut off before it finished — the next run takes over, and emails the handbook admins.'
+      : ' A run started ' + when + '.';
   }
+  // FO-26-95: the run before this one was cut off; whether the admins heard.
+  var prev = Number(o.previousCutOff) > 0 ? ' The run before it (' + new Date(Number(o.previousCutOff)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ') was cut off.' : '';
+  var alert = o.alert === 'sent' ? ' The handbook admins were emailed.' : (o.alert === 'none' ? ' No handbook admin is set, so nobody was emailed.'
+    : (o.alert ? ' Emailing the handbook admins failed (' + String(o.alert).replace(/^failed: /, '').replace(/\.$/, '') + ').' : ''));
   var n = function (v) { return Number(v) || 0; };
   var counts = n(o.sent) + ' sent' + (n(o.failed) ? ', ' + n(o.failed) + ' could not be sent' : '') + ' (' + n(o.overdue) + (n(o.overdue) === 1 ? ' person' : ' people') + ' overdue)';
-  if (o.status === 'ok') return ' Last run ' + when + ': ' + counts + '.' + hol;
-  if (o.status === 'partial') return ' Last run ' + when + ': ' + counts + (o.error ? ' — ' + String(o.error).replace(/\.$/, '') : '') + (o.notRecorded ? '; who was emailed could not be recorded, so a second run today may email them again' : '') + '.' + hol;
-  return ' The last run (' + when + ') failed' + (o.error ? ': ' + String(o.error).replace(/\.$/, '') : '') + '.';
+  if (o.status === 'ok') return ' Last run ' + when + ': ' + counts + '.' + hol + prev + alert;
+  if (o.status === 'partial') return ' Last run ' + when + ': ' + counts + (o.error ? ' — ' + String(o.error).replace(/\.$/, '') : '') + (o.notRecorded ? '; who was emailed could not be recorded, so a second run today may email them again' : '') + '.' + hol + prev + alert;
+  return ' The last run (' + when + ') failed' + (o.error ? ': ' + String(o.error).replace(/\.$/, '') : '') + '.' + prev + alert;
 }
 function hbPaintProgress_() {
   var host = document.getElementById('hb-tr-progress'); if (!host) return;
   var res = HB_TR.progress, head = '<h3 class="hb-pp-h3">Progress</h3>';
   if (!res || res.error) { host.innerHTML = head + '<p class="hb-msg bad" role="alert">Progress could not be loaded: ' + esc(String((res && res.error) || 'the server did not answer').replace(/\.$/, '')) + '.</p>'; return; }
   var rows = hbProgressRows_(res.people);
-  var reminders = '<p class="hb-quiet hb-tr-rem">Reminder emails are ' + (res.remindersOn ? '<b>on</b> — anyone with an overdue plan is emailed once a day, Monday to Friday, except company holidays.' + esc(hbReminderRunText_(res.reminders, Date.now())) : '<b>off</b>.') + '</p>';
+  var reminders = '<p class="hb-quiet hb-tr-rem">Reminder emails are ' + (res.remindersOn ? '<b>on</b> — anyone with an overdue plan is emailed once a day, Monday to Friday, except company holidays.' + esc(hbReminderRunText_(res.reminders, Date.now(), res.reminderRunMaxMs)) : '<b>off</b>.') + '</p>';
   var sub = document.getElementById('hb-tr-sub'), me = HB_ME || {};
   var people = res.people || [];
   if (sub && hbTrIsLead_()) sub.textContent = (me.me && me.me.department ? hbChapterLabel_(me.me.department) + ' · ' : '') + people.length + (people.length === 1 ? ' person' : ' people');

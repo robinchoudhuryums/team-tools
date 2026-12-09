@@ -2954,6 +2954,15 @@ const KB_IMAGE_KEY_RE = /^kbimg-[a-f0-9]{24}$/;
 const KB_IMAGE_MAX_BYTES = 1572864;            // 1.5 MB per image (operator default); the client downscales pasted images to fit
 const KB_IMAGES_BATCH = 6;                     // keys per getKbImages call — an article image is far larger than a manual icon
 const KB_IMAGE_CACHE_PREFIX = 'kbimg_';        // + content hash (g157: names the bytes, not the code)
+// FO-26-98 (operator 2026-12-09): an article image no stored text names —
+// no article, revision, comment, quiz or employee document in the KB or HR
+// spreadsheets — may be removed by an admin, but only once it has been stored
+// this many days: an image pasted into an editor is stored before the article
+// that cites it is saved, and the editor may still be open.
+const KB_IMAGE_ORPHAN_GRACE_DAYS = 30;
+// The image tabs themselves (their key column names every key) are not read as
+// references; every other tab of the KB and HR spreadsheets is.
+const KB_IMAGE_REF_SKIP_TABS = ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages'];
 // ── Article-image fallback: serve KB Images through the app ─────────────────
 // (Operator 2026-08-13.) The Drive thumbnail URLs kbMd_ renders load only for
 // accounts the KB Images folder is visible to — and on this domain Workspace

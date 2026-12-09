@@ -964,11 +964,11 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 1939 | `node test/client/run.js` |
+| Pure harness tests | 1941 | `node test/client/run.js` |
 | DOM harness tests | 548 | `node test/client/dom/runDom.js` |
 | Visual matrix scenarios | 333 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 358 | `Tests.js`; a run prints its own `Expected:` line |
-| Admin-tier endpoints (INV-136) | 62 | `'Admin access required.'` in the server source |
+| Admin-tier endpoints (INV-136) | 63 | `'Admin access required.'` in the server source |
 | Manager-gated endpoints | 119 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
 | QA-gated endpoints (`canSeeQa_`) | 19 | `'QA access required.'` in the server source |
 | Installable triggers created | 16 | `installAutomationTriggers` |

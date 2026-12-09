@@ -20789,6 +20789,7 @@ test('PR2-3: the storage inventory renders through mtRenderTable_ with a detail 
   // Driven: a fixture with one unreachable + one tz-drifted store renders the
   // toned rows, the pills, and exactly the detail rows that have content.
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRenderKbEmbedsHealth_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRenderKbImagesHealth_');   // FO-26-98
   loadFunction(sb, 'cn/script_callnotes.html', 'cnDriveSurfaces_');     // DRV-1 (cycle 23) helpers
   loadFunction(sb, 'cn/script_callnotes.html', 'cnDriveFolderAdvice_');
   loadFunction(sb, 'cn/script_callnotes.html', 'cnDriveAccessHtml_');   // DRV-4 sibling
@@ -24420,7 +24421,7 @@ test('DRV-3: driveAccessStatus_ is side-effect free, reports unknown as unknown,
   assert.ok(/drive: drive/.test(sh), 'the field rides the return');
   assert.ok(/if \(checkDrive\)/.test(sh), 'and is gated');
   const dr = extractRawFunction('Code.js', 'getDeployReadiness').replace(/^\s*\/\/.*$/gm, '');
-  assert.ok(/getStorageHealth\(\{ scanEmbeds: false, checkDrive: false \}\)/.test(dr), 'deploy readiness makes no Drive probe');
+  assert.ok(/getStorageHealth\(\{ scanEmbeds: false, checkDrive: false(, scanImages: false)? \}\)/.test(dr), 'deploy readiness makes no Drive probe');
 });
 
 test('DRV-4: the Admin System tab reports Drive — finding + inventory line, and renders nothing when unprobed', () => {
@@ -48831,12 +48832,12 @@ test('F54 (cycle 26): the reminder run\'s helpers — the link a reader can open
   // The page's sentence about the last run.
   const ctx = vm.createContext({ String, Number, Date });
   vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), ctx);
-  const T = (o, now) => ctx.hbReminderRunText_(o, now || 2e12);
+  const T = (o, now) => ctx.hbReminderRunText_(o, now || 2e12, 420000);   // FO-26-95: the server's run length
   assert.ok(/No run is on record yet — if this stays, the daily trigger is not installed\./.test(T({})) && /No run is on record/.test(T(null)), 'no run is SAID');
   assert.ok(/^ Last run .*: 3 sent \(3 people overdue\)\.$/.test(T({ at: 1.9e12, status: 'ok', sent: 3, failed: 0, overdue: 3 })), T({ at: 1.9e12, status: 'ok', sent: 3, failed: 0, overdue: 3 }));
   assert.ok(/1 sent, 2 could not be sent \(3 people overdue\) — Service invoked too many times; who was emailed could not be recorded, so a second run today may email them again\.$/.test(T({ at: 1.9e12, status: 'partial', sent: 1, failed: 2, overdue: 3, error: 'Service invoked too many times.', notRecorded: true })));
   assert.ok(/^ The last run \(.*\) failed: Could not open the Handbook spreadsheet\.$/.test(T({ at: 1.9e12, status: 'failed', error: 'Could not open the Handbook spreadsheet.' })));
-  assert.ok(/started .* and did not finish\.$/.test(T({ at: 2e12 - 3600000, status: 'running' })) && /^ A run started /.test(T({ at: 2e12 - 60000, status: 'running' })), 'a run that was cut off left only its start');
+  assert.ok(/started .* and was cut off before it finished/.test(T({ at: 2e12 - 3600000, status: 'running' })) && /^ A run started /.test(T({ at: 2e12 - 60000, status: 'running' })), 'a run that was cut off left only its start');
   assert.strictEqual(T({ at: 1.9e12, status: 'off' }), '');
 });
 
@@ -48869,9 +48870,10 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   const two = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
   late(two); hbAs_(two, 'owner@example.org');
   two.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() + 60000);
-  two.__props().HANDBOOK_REMINDERS_OUTCOME = '{"status":"running","at":1}';
+  const runningAt = Date.now() - 60000;   // started a minute ago: still running (FO-26-95)
+  two.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify({ status: 'running', at: runningAt });
   r = hbPlainV_(two.hbSendTrainingReminders());
-  assert.deepStrictEqual([/Another reminder run is in progress/.test(r.skipped), two.__mails.length, outcome(two).at], [true, 0, 1], 'THE REGRESSION: two runs at once each read the sent list before the other wrote it');
+  assert.deepStrictEqual([/Another reminder run is in progress/.test(r.skipped), two.__mails.length, outcome(two).at], [true, 0, runningAt], 'THE REGRESSION: two runs at once each read the sent list before the other wrote it');
   two.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() - 1);
   assert.strictEqual(hbPlainV_(two.hbSendTrainingReminders()).sent, 1, 'a claim that has run out is not a run');
   // Some sends fail: partial, with the first error; the failed reader is not on the sent list and is tried again.
@@ -48882,7 +48884,10 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   assert.deepStrictEqual([r.status, r.sent, r.failed, r.error], ['partial', 2, 1, 'Service invoked too many times']);
   assert.deepStrictEqual([outcome(part).status, outcome(part).error], ['partial', 'Service invoked too many times']);
   r = hbPlainV_(part.hbSendTrainingReminders());
-  assert.deepStrictEqual([r.status, r.sent, part.__mails.map((m) => m.to).sort()], ['ok', 1, ['r0@ex.org', 'r1@ex.org', 'rep@ex.org']], 'the one who was missed, and only them');
+  // FO-26-95: the partial run also emailed the admins once; the readers are the reminders.
+  const readers = part.__mails.filter((m) => !/^Handbook reminders:/.test(m.subject));
+  assert.deepStrictEqual([r.status, r.sent, readers.map((m) => m.to).sort()], ['ok', 1, ['r0@ex.org', 'r1@ex.org', 'rep@ex.org']], 'the one who was missed, and only them');
+  assert.strictEqual(part.__mails.length - readers.length, 1, 'one admins\' alert, for the partial run only');
   // Every send fails: failed. The store cannot be opened: failed, with the reason — the run used to return an object nobody read.
   const none = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), mailFail: true });
   late(none);
@@ -48908,7 +48913,9 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   const dead = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), propFail: (k) => k === 'HANDBOOK_REMINDERS_RUNNING' });
   late(dead);
   r = hbPlainV_(hbAs_(dead, 'owner@example.org').hbSendTrainingReminders());
-  assert.deepStrictEqual([r.status, /could not be started/.test(r.error), dead.__mails.length], ['failed', true, 0]);
+  // FO-26-95: no reader is emailed; the admins are told the run could not start.
+  assert.deepStrictEqual([r.status, /could not be started/.test(r.error), dead.__mails.length, r.alert], ['failed', true, 1, 'sent']);
+  assert.ok(/^Handbook reminders: the run failed$/.test(dead.__mails[0].subject));
   // A reader still cannot run it, and their call records nothing.
   const rd = c26Team_(0, {});
   assert.ok(/Only the handbook's owner/.test(hbAs_(rd, 'rep@ex.org').hbSendTrainingReminders().error));
@@ -49020,7 +49027,9 @@ test('F47 (cycle 26): a changelog that cannot be read is an ERROR for every read
   // The reminder run: it would have found nobody overdue and said "ok" — it fails, by name.
   sb.__props().HANDBOOK_REMINDERS = 'on';
   const run = hbPlainV_(hbAs_(sb, 'owner@example.org').hbSendTrainingReminders());
-  assert.deepStrictEqual([run.status, said.test(run.error), sb.__mails.length], ['failed', true, 0], JSON.stringify(run));
+  // FO-26-95: no READER is emailed; the one email is the admins' alert about the failed run.
+  assert.deepStrictEqual([run.status, said.test(run.error), sb.__mails.length, run.alert], ['failed', true, 1, 'sent'], JSON.stringify(run));
+  assert.ok(/Handbook reminders: the run failed/.test(sb.__mails[0].subject), 'it is the admins\' alert');
   // Readable again: the same answers as before.
   sb.__tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.1', changelog: [{ id: 'man-1-1', date: hb34Day_(1), num: '1.1', summary: 'Changed', retraining: true }] })]];
   sb.__cacheClear();
@@ -56257,6 +56266,142 @@ test('26post Batch A + B (operator 2026-12-09): FO-26-97 a payor answer says whe
   vm.runInContext(extractFnFrom(shared, 'kbImgReportFail_'), rc);
   rc.kbImgReportFail_('handbook', 3, 'Not authorized.');
   assert.strictEqual(rc.sent, 'handbook image load failed (3 images, pop-out): Not authorized.', 'the pop-out is named in the report');
+});
+
+
+test('FO-26-98 (operator 2026-12-09): an article image no stored text names — in any tab of the KB or HR spreadsheets but the image tabs — and stored over the grace period is offered for removal; an admin press removes only those, checked again, refused when the Reference changed or a spreadsheet could not be searched (driven over fake spreadsheets)', () => {
+  const H = ['Key', 'Sha', 'Type', 'Kind', 'Part', 'Data', 'ImportedAt'];
+  const K = (c) => 'kbimg-' + c.repeat(24);
+  // Its own clock: an earlier pin may leave the host's Date.now frozen (g116).
+  const FIXED_NOW = Date.parse('2026-12-09T12:00:00Z');
+  const FixedDate = Object.assign(function (...a) { return new Date(...a); }, { now: () => FIXED_NOW, parse: Date.parse });
+  const ctx = vm.createContext({ String, Number, Object, Array, Math, JSON, RegExp, Date: FixedDate, isFinite, Infinity, console,
+    KB_IMAGE_KEY_RE: /^kbimg-[a-f0-9]{24}$/, KB_IMAGES_TAB: 'KbImages', KB_IMAGES_HEADERS: H,
+    KBMG: { KEY: 0, SHA: 1, TYPE: 2, KIND: 3, PART: 4, DATA: 5, IMPORTED_AT: 6 }, KB_IMAGE_ORPHAN_GRACE_DAYS: 30,
+    KB_IMAGE_REF_SKIP_TABS: ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages'],
+    diagTsMs_: (v) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(v)) ? Date.parse(String(v).replace(' ', 'T') + 'Z') : null) });
+  ['kbImageOrphans_', 'kbImageKeysIn_', 'kbImageReferences_', 'kbImageRows_', 'kbRemoveUnusedImages', 'contiguousRowRunsDesc_', 'kbImageTabHeaderOk_']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'fo98#' + f }));
+  const sheet = (name, rows) => ({ rows, getName: () => name, getLastRow: () => rows.length, getMaxRows: () => Math.max(rows.length, 10),
+    getRange: (r, c, n, w) => ({ getValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + (w || 1))) }),
+    deleteRows: (start, count) => { rows.splice(start - 1, count); }, insertRowAfter: () => {},
+    createTextFinder: (re) => ({ useRegularExpression: () => ({ findAll: () => {
+      const out = [], rx = new RegExp(re);
+      rows.forEach((r) => r.forEach((v) => { if (rx.test(String(v))) out.push({ getValue: () => v }); }));
+      return out; } }) }) });
+  const old = '2026-09-01 10:00:00', fresh = '2026-12-05 10:00:00';
+  const img = sheet('KbImages', [H,
+    [K('a'), 's', 'image/png', 'paste', 0, 'AAA', old],      // used by an article
+    [K('b'), 's', 'image/png', 'paste', 0, 'AAA', old],      // unused, old — two parts
+    [K('b'), 's', 'image/png', 'paste', 1, 'AAA', old],
+    [K('c'), 's', 'image/png', 'paste', 0, 'AAA', fresh],    // unused, recent: kept
+    [K('d'), 's', 'image/png', 'paste', 0, 'AAA', 'not a date'],   // unused, undated: kept
+    [K('e'), 's', 'image/png', 'paste', 0, 'AAA', old],      // named only by an old revision
+    [K('f'), 's', 'image/png', 'paste', 0, 'AAA', old],      // named only by an employee document
+    ['junk', '', '', '', 0, '', old]]);                      // not an image key: never touched
+  const kb = { getSheets: () => [img,
+    sheet('KB', [['Id', 'Body'], ['a1', 'See ![x](kbimg:' + K('a') + ')']]),
+    sheet('KbRevisions', [['Rev', 'Body'], ['r1', '![old](kbimg:' + K('e') + ')']]),
+    sheet('ManualImages', [H, [K('b'), '', '', '', 0, '', old]])],   // an image tab names nothing
+    getSheetByName: (n) => (n === 'KbImages' ? img : null) };
+  const hr = { getSheets: () => [sheet('EmpDocs', [['Id', 'Body'], ['d1', '![logo](kbimg:' + K('f') + ')']]), sheet('CoachingImages', [H, [K('b'), '', '', '', 0, '', old]])] };
+  let hrMode = 'ok', gen = '7', audits = [];
+  Object.assign(ctx, { getKbSS_: () => kb, hrDocsConfigured_: () => hrMode !== 'unset',
+    getHrDocsSS_: () => { if (hrMode === 'throw') throw new Error('no access'); return hr; }, kbGeneration_: () => gen,
+    getEmployeeInfo_: () => ({ isAdmin: true, email: 'admin@x' }), LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
+    writeAuditLog_: (e, a, x, y, z, n, notes) => audits.push(a + ' ' + notes) });
+  // The keys a text names.
+  assert.deepStrictEqual(hJ(ctx.kbImageKeysIn_('a ![x](kbimg:' + K('a') + ') b ' + K('b') + ' kbimg-123')), [K('a'), K('b')]);
+  // The references: articles, revisions, employee documents — never an image tab.
+  const refs = hJ(ctx.kbImageReferences_());
+  assert.deepStrictEqual(Object.keys(refs.keys).sort(), [K('a'), K('e'), K('f')], 'THE REFERENCES: KB + revisions + HR, image tabs skipped');
+  assert.strictEqual(refs.error, '');
+  // The rule.
+  const NOW = Date.parse('2026-12-09T12:00:00Z');
+  const res = hJ(ctx.kbImageOrphans_(hJ(ctx.kbImageRows_(img)), refs.keys, NOW, 30));
+  assert.deepStrictEqual([res.stored, res.used, res.recent, res.undated, res.orphanRows], [6, 3, 1, 1, 2], JSON.stringify(res));
+  assert.deepStrictEqual(res.orphans.map((o) => [o.key, o.rows]), [[K('b'), [3, 4]]], 'only the old unused image, both its rows');
+  // HR unreadable: an error, never "nothing named" (g128); HR not set up: nothing to name.
+  hrMode = 'throw';
+  assert.ok(/employee documents spreadsheet could not be searched/.test(ctx.kbImageReferences_().error));
+  hrMode = 'unset';
+  assert.deepStrictEqual([ctx.kbImageReferences_().error, ctx.kbImageReferences_().hr], ['', 'unset']);
+  hrMode = 'throw';
+  let r = hJ(ctx.kbRemoveUnusedImages([K('b')], '7'));
+  assert.ok(r.error && /nothing was removed/.test(r.error) && img.rows.length === 9, 'a search that failed removes nothing: ' + JSON.stringify(r));
+  hrMode = 'ok';
+  // The Reference changed since the report: refused.
+  r = hJ(ctx.kbRemoveUnusedImages([K('b')], '6'));
+  assert.ok(/changed since this list was made/.test(r.error) && img.rows.length === 9, 'a stale list removes nothing');
+  // Asked for a used key and a recent one beside the unused one: only the unused one goes.
+  r = hJ(ctx.kbRemoveUnusedImages([K('b'), K('a'), K('c'), 'junk'], '7'));
+  assert.deepStrictEqual([r.success, r.removed, r.rows, r.kept], [true, 1, 2, 2], JSON.stringify(r));
+  assert.deepStrictEqual(img.rows.map((x) => x[0]), ['Key', K('a'), K('c'), K('d'), K('e'), K('f'), 'junk'], 'THE REMOVAL: b\'s two rows, nothing else');
+  assert.ok(/^KbImagesRemoveUnused images=1; rows=2; asked=3$/.test(audits[0]), 'audited with counts: ' + audits[0]);
+  // A changed header refuses by name.
+  img.rows[0] = ['Key', 'Sha', 'Type', 'Kind', 'Part', 'Data', 'When'];
+  assert.ok(/header row was changed/.test(ctx.kbRemoveUnusedImages([K('e')], '7').error));
+  // Non-admins are refused before anything is read.
+  ctx.getEmployeeInfo_ = () => ({ isAdmin: false });
+  assert.strictEqual(ctx.kbRemoveUnusedImages([K('b')], '7').error, 'Admin access required.');
+  // Storage Health rides it; deploy readiness does not.
+  const core = stripJsComments_(extractRawFunction('Code.js', 'getStorageHealth'));
+  assert.ok(/const scanImages = !opts \|\| opts\.scanImages !== false/.test(core) && /\(scanImages && kbStore\.reachable\) \? kbImageUsage_\(\) : null/.test(core) && /kbImages: kbImages/.test(core));
+  assert.ok(/scanImages: false/.test(extractRawFunction('Code.js', 'getDeployReadiness')));
+  // The panel: counts, the kept ones, the button only for the unused ones; an error offers nothing.
+  const sb = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRenderKbImagesHealth_');
+  vm.runInContext('var CN_KBIMG_UNUSED = null;', sb);
+  const html = sb.cnRenderKbImagesHealth_({ stored: 6, used: 3, recent: 1, undated: 1, orphanRows: 2, graceDays: 30, generation: '7', orphans: [{ key: K('b'), rows: [3, 4] }] });
+  assert.ok(/6 article images stored · 3 in use · 1 unused but stored in the last 30 days \(kept/.test(html) && /1 with an unreadable date \(kept\)/.test(html), html);
+  assert.ok(/Remove 1 unused image</.test(html) && JSON.stringify(sb.CN_KBIMG_UNUSED) === JSON.stringify({ keys: [K('b')], generation: '7' }), 'the button removes exactly the listed key at the read generation');
+  const bad = sb.cnRenderKbImagesHealth_({ error: 'The KB spreadsheet could not be searched (x)' });
+  assert.ok(/could not be counted/.test(bad) && !/<button/.test(bad) && sb.CN_KBIMG_UNUSED === null, 'an error offers nothing to remove');
+});
+
+
+test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up its claim once no execution could still be running, and the next run says so; a failed or partial run, or one that found the last cut off, emails the handbook admins — counts and the reason, never a reader\'s address — and Team progress says both (driven)', () => {
+  const outcome = (sb) => JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME || 'null');
+  const late = (sb) => hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { departments: ['1 · Intro'] } });
+  const MAX = c26Const_(c26Team_(0, {}), 'HB_REMINDERS_RUN_MAX_MS');
+  assert.ok(MAX >= 360000 && MAX < 900000, 'longer than Apps Script\'s six-minute execution, shorter than the 15-minute claim: ' + MAX);
+  // Pure: the cut-off rule and when the admins hear.
+  const sb0 = c26Team_(0, {});
+  const now = Date.now();
+  assert.deepStrictEqual([sb0.hbRunCutOff_({ status: 'running', at: now - MAX - 1 }, now), sb0.hbRunCutOff_({ status: 'running', at: now - 1000 }, now),
+    sb0.hbRunCutOff_({ status: 'ok', at: now - 9e9 }, now), sb0.hbRunCutOff_(null, now)], [true, false, false, false]);
+  assert.deepStrictEqual(['ok', 'idle', 'partial', 'failed'].map((st) => sb0.hbRemindersNeedAlert_({ status: st })), [false, false, true, true]);
+  assert.strictEqual(sb0.hbRemindersNeedAlert_({ status: 'ok', previousCutOff: 1 }), true, 'a cut-off found is said even when this run went well');
+  const text = sb0.hbRemindersAlertText_({ status: 'partial', sent: 2, failed: 1, overdue: 3, error: 'Service invoked too many times', previousCutOff: Date.parse('2026-12-08T13:00:00Z') }, 'https://x/exec');
+  assert.ok(/finished with problems/.test(text) && /2 sent, 1 could not be sent, 3 people overdue/.test(text) && /Service invoked too many times/.test(text) && /2026-12-08 13:00 UTC, was cut off/.test(text) && /https:\/\/x\/exec/.test(text), text);
+  assert.ok(!/@/.test(text), 'no address rides the alert');
+  // Driven: a run cut off two hours ago still holds its 15-minute claim — THE REGRESSION: the next run was refused until it expired.
+  const sb = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  late(sb); hbAs_(sb, 'owner@example.org');
+  const cutAt = Date.now() - MAX - 60000;
+  sb.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() + 600000);
+  sb.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify({ status: 'running', at: cutAt });
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.sent, r.previousCutOff, r.alert], ['ok', 2, cutAt, 'sent'], 'THE RECOVERY: the run goes ahead, says what it found and tells the admins: ' + JSON.stringify(r));
+  const alerts = sb.__mails.filter((m) => /^Handbook reminders:/.test(m.subject));
+  assert.ok(alerts.length === 1 && /a run was cut off/.test(alerts[0].subject) && alerts[0].to === 'owner@example.org', JSON.stringify(alerts.map((m) => [m.to, m.subject])));
+  assert.deepStrictEqual([outcome(sb).previousCutOff, outcome(sb).alert, sb.__props().HANDBOOK_REMINDERS_RUNNING], [cutAt, 'sent', undefined]);
+  // A clean run with nothing cut off emails nobody but the readers.
+  const quiet = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  late(quiet);
+  const q = hbPlainV_(hbAs_(quiet, 'owner@example.org').hbSendTrainingReminders());
+  assert.ok(q.status === 'ok' && !q.alert && quiet.__mails.every((m) => !/^Handbook reminders:/.test(m.subject)), JSON.stringify(q));
+  // Team progress ships the server's run length; the page says what happened.
+  assert.strictEqual(hbPlainV_(hbAs_(sb, 'boss@ex.org').hbTeamProgress()).reminderRunMaxMs, MAX);
+  const page = vm.createContext({ Date, Number, String });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), page);
+  const T = (o, at) => page.hbReminderRunText_(o, at, MAX);
+  assert.ok(/was cut off before it finished — the next run takes over, and emails the handbook admins/.test(T({ status: 'running', at: 1e12 }, 1e12 + MAX + 1)));
+  assert.ok(/^ A run started /.test(T({ status: 'running', at: 1e12 }, 1e12 + 1000)));
+  assert.ok(/^ A run started /.test(page.hbReminderRunText_({ status: 'running', at: 1e12 }, 1e12 + MAX + 1)), 'no number from the server: no verdict (g131)');
+  const ok = T({ status: 'ok', at: 1e12, sent: 2, failed: 0, overdue: 2, previousCutOff: 1e12 - 86400000, alert: 'sent' }, 1e12);
+  assert.ok(/The run before it \(.*\) was cut off\. The handbook admins were emailed\.$/.test(ok), ok);
+  assert.ok(/Emailing the handbook admins failed \(quota\)\.$/.test(T({ status: 'failed', at: 1e12, error: 'x', alert: 'failed: quota' }, 1e12)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

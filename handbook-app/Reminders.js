@@ -37,6 +37,10 @@ const HB_REMINDERS_PIECE = 8000;       // characters of addresses per property �
 const HB_REMINDERS_PIECES_MAX = 20;    // so the day's list holds about 160 KB of addresses; past it the run says so
 const HB_REMINDERS_SAVE_EVERY = 25;    // the sent list is written after this many emails, and at the end
 const HB_REMINDERS_LEASE_MS = 900000;  // a run's claim, fifteen minutes — longer than a run can last
+// FO-26-95 (operator 2026-12-09): Apps Script ends an execution at six minutes,
+// so a run whose record still says `running` past this was CUT OFF — its claim
+// is released early, the next run says so, and the admins are emailed.
+const HB_REMINDERS_RUN_MAX_MS = 420000;
 // FO-26-49 (26post): Team Tools refreshes its copy of the company holidays
 // nightly; one older than this is not trusted (the nightly job has stopped).
 const HB_HOLIDAY_MIRROR_MAX_DAYS = 7;
@@ -172,6 +176,41 @@ function hbRemindersStamp_(props, out) {
   return out;
 }
 
+/** PURE (Node-pinned) — FO-26-95: was the run this record describes cut off?
+ *  A record still `running` longer than any execution can last. */
+function hbRunCutOff_(o, nowMs) {
+  return !!o && o.status === 'running' && Number(o.at) > 0 && nowMs - Number(o.at) > HB_REMINDERS_RUN_MAX_MS;
+}
+/** PURE (Node-pinned) — FO-26-95: should the handbook admins hear about this
+ *  run? A failed or partial run, or one that found the run before it cut off. */
+function hbRemindersNeedAlert_(out) {
+  return !!out && (out.status === 'failed' || out.status === 'partial' || !!out.previousCutOff);
+}
+/** PURE (Node-pinned) — the admins' email: the status, the counts and the
+ *  reason, never a reader's address (the counts are enough to act on). */
+function hbRemindersAlertText_(out, url) {
+  const n = function (v) { return Number(v) || 0; };
+  const lines = ['The handbook\'s daily training-reminder run ' + (out.status === 'failed' ? 'failed' : (out.status === 'partial' ? 'finished with problems' : 'ran')) + '.'];
+  if (out.status !== 'failed' || out.sent != null) lines.push(n(out.sent) + ' sent, ' + n(out.failed) + ' could not be sent, ' + n(out.overdue) + ' people overdue.');
+  if (out.error) lines.push('Reason: ' + String(out.error).slice(0, 300));
+  if (out.notRecorded) lines.push('Who was emailed today could not be recorded, so a second run today may email them again.');
+  if (out.previousCutOff) lines.push('The run before it, started ' + new Date(Number(out.previousCutOff)).toISOString().replace('T', ' ').slice(0, 16) + ' UTC, was cut off before it finished — anyone it had not reached was emailed by this run.');
+  lines.push('Team progress in the handbook shows the last run' + (url ? ': ' + url : '.'));
+  return lines.join('\n\n');
+}
+/** FO-26-95 — email the handbook admins about a run that needs a look, and
+ *  say on the record whether that worked. Never throws. */
+function hbRemindersAlert_(out, url) {
+  if (!hbRemindersNeedAlert_(out)) return out;
+  try {
+    const to = hbAdmins_();
+    if (!to.length) { out.alert = 'none'; return out; }
+    MailApp.sendEmail({ to: to.join(','), subject: 'Handbook reminders: ' + (out.status === 'failed' ? 'the run failed' : (out.status === 'partial' ? 'the run had problems' : 'a run was cut off')), body: hbRemindersAlertText_(out, url) });
+    out.alert = 'sent';
+  } catch (err) { out.alert = 'failed: ' + String(err && err.message || err).slice(0, 200); }
+  return out;
+}
+
 /** The daily run (the trigger's handler). Owner-only; sends nothing while
  *  reminders are off. Every path past the owner check records its outcome
  *  (F54): status ok | partial | failed | off, with the counts and the reason
@@ -192,25 +231,37 @@ function hbSendTrainingReminders() {
   // One run at a time: a claim taken under the lock, held past it. Two runs at
   // once (the trigger and a press in the editor) each read the sent list
   // before the other wrote it, and emailed everyone twice.
-  let claimed = false, claim;
+  let claimed = false, claim, previousCutOff = 0;
   try {
     claim = hbWithLock_(function () {
       const until = Number(props.getProperty(HB_REMINDERS_RUNNING_PROP)) || 0;
-      if (until > Date.now()) return { success: false, running: true };
+      // FO-26-95: a claim whose run was cut off is released early — its record
+      // still says `running` past any execution's length.
+      const prev = hbRemindersOutcome_();
+      const cut = hbRunCutOff_(prev, Date.now());
+      if (until > Date.now() && !cut) return { success: false, running: true };
+      if (cut) previousCutOff = Number(prev.at);
       props.setProperty(HB_REMINDERS_RUNNING_PROP, String(Date.now() + HB_REMINDERS_LEASE_MS));
       return { success: true };
     });
   } catch (err) { claim = { success: false, error: 'The run could not be started: ' + String(err && err.message || err) }; }
+  let url = '';
+  try { url = hbAppUrl_(props.getProperty(HB_URL_PROP), ScriptApp.getService().getUrl() || ''); } catch (e) { url = ''; }
+  // FO-26-95: every ending that needs a look emails the admins, then is recorded.
+  const finish = function (out) {
+    if (previousCutOff) out.previousCutOff = previousCutOff;
+    return hbRemindersStamp_(props, hbRemindersAlert_(out, url));
+  };
   if (!claim.success) {
     // The other run records its own outcome; this one must not write over it.
-    return claim.running ? { skipped: 'Another reminder run is in progress.' } : hbRemindersStamp_(props, { status: 'failed', error: claim.error });
+    return claim.running ? { skipped: 'Another reminder run is in progress.' } : finish({ status: 'failed', error: claim.error });
   }
   claimed = true;
   // A run the platform cuts off records nothing more, so it says it started.
   hbRemindersStamp_(props, { status: 'running' });
   try {
     const st = hbStore_();
-    if (st.error) return hbRemindersStamp_(props, { status: 'failed', error: st.error });
+    if (st.error) return finish({ status: 'failed', error: st.error });
     const people = hbPeopleRead_(st.ss, false), admins = hbAdmins_(), plans = hbPlanRows_(st.ss).rows;
     const ctx = hbProgressCtx_(st.ss);
     const overdue = {};
@@ -221,9 +272,6 @@ function hbSendTrainingReminders() {
     });
     const last = hbRemindersLast_(props, ctx.today);
     const picks = hbReminderPicks_(overdue, last, ctx.today);
-    let service = '';
-    try { service = ScriptApp.getService().getUrl() || ''; } catch (e) { service = ''; }
-    const url = hbAppUrl_(props.getProperty(HB_URL_PROP), service);
     let sent = 0, firstError = '', saved = true;
     const failed = [];
     const save = function () { saved = hbRemindersLastSave_(props, ctx.today, Object.keys(last).sort()) && saved; };
@@ -243,9 +291,9 @@ function hbSendTrainingReminders() {
       sent: sent, failed: failed.length, overdue: Object.keys(overdue).length }, holNote);   // FO-26-49
     if (firstError) out.error = firstError;
     if (!saved) out.notRecorded = true;   // who was sent one today could not be kept: a second run today may email them again
-    return hbRemindersStamp_(props, out);
+    return finish(out);
   } catch (err) {
-    return hbRemindersStamp_(props, { status: 'failed', error: String(err && err.message || err) });
+    return finish({ status: 'failed', error: String(err && err.message || err) });
   } finally {
     if (claimed) { try { props.deleteProperty(HB_REMINDERS_RUNNING_PROP); } catch (e) {} }
   }

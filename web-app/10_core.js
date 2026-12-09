@@ -2830,6 +2830,9 @@ function getStorageHealth(opts) {
     // #3 — the KB-embed Drive scan runs for the Storage Health panel (default)
     // but is skipped by getDeployReadiness, which only bands store config.
     const scanEmbeds = !opts || opts.scanEmbeds !== false;
+    // FO-26-98: the unused-article-image count rides the same opt-out — a
+    // search of two spreadsheets, so deploy readiness skips it.
+    const scanImages = !opts || opts.scanImages !== false;
     // Drive capability probe — same opt-out posture as the embed scan, so
     // getDeployReadiness keeps its documented "composes, never scans"
     // property (it makes no network call of its own).
@@ -3001,6 +3004,7 @@ function getStorageHealth(opts) {
     // Only when the KB store itself is reachable; bounded + best-effort; PHI-free.
     let kbEmbeds = null;
     if (scanEmbeds && kbStore.reachable) kbEmbeds = kbScanBrokenEmbeds_(KB_EMBED_SCAN_CAP);
+    const kbImages = (scanImages && kbStore.reachable) ? kbImageUsage_() : null;   // FO-26-98
 
     // Cycle 7 (M-14 class): locale-consistency pass — every store's locale
     // should match the ADP sheet's (the baseline the coercion-recovery helpers
@@ -3040,7 +3044,7 @@ function getStorageHealth(opts) {
     // 25post — the deploying account's email allowance left today.
     const mailQuota = mailQuotaStatus_();
     const routeLookups = routeLookupStatus_();   // 25post round 12 E2 (b)
-    return { configTimezone: cfgTz, adpLocale: adpLocale, stores: stores, kbEmbeds: kbEmbeds,
+    return { configTimezone: cfgTz, adpLocale: adpLocale, stores: stores, kbEmbeds: kbEmbeds, kbImages: kbImages,
              drive: drive, mailBcc: mailBcc, propStore: propStore, mailQuota: mailQuota, routeLookups: routeLookups };
   } catch (err) { return { error: err.message }; }
 }
@@ -3545,7 +3549,7 @@ function getDeployReadiness() {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { error: 'Admin access required.' };
-    const storage = getStorageHealth({ scanEmbeds: false, checkDrive: false });   // #3 — deploy-readiness bands store config only; no Drive scan, no network probe
+    const storage = getStorageHealth({ scanEmbeds: false, checkDrive: false, scanImages: false });   // #3 — deploy-readiness bands store config only; no Drive scan, no network probe
     if (storage && storage.error) return { error: storage.error };
     let automation = {};
     try { automation = getAutomationHealth({ scanQueues: false }) || { readFailed: 'no report' }; }

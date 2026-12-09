@@ -571,7 +571,7 @@ function hbTeamProgress() {
     const plans = hbPlanRows_(c.ss).rows;
     const ctx = hbProgressCtx_(c.ss);
     const team = hbAuthorTeam_(c.people, c.emp.email, c.isAdmin);
-    return { remindersOn: hbRemindersOn_(), reminders: hbRemindersOutcome_(), people: team.map(function (p) {
+    return { remindersOn: hbRemindersOn_(), reminders: hbRemindersOutcome_(), reminderRunMaxMs: HB_REMINDERS_RUN_MAX_MS, people: team.map(function (p) {
       const mine = hbPlansFor_(plans, c.people, admins, p.email).map(function (pl) { return hbPlanProgress_(ctx, pl, p.email); });
       const tried = {};
       ctx.attempts.forEach(function (a) { if (a.email === p.email) tried[a.quizId] = 1; });

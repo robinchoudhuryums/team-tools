@@ -13472,7 +13472,7 @@ test('F52 DOM (cycle 26): a note the account did not take is SAID — once, not 
 
 test('F54 DOM (cycle 26): Team progress says what the last reminder run did — sent and failed, a run that failed, one that never finished, and no run on record (driven)', async () => {
   const withRun = async (remindersOn, reminders) => {
-    const h = await hbBoot_({ answers: { hbGetMe: hb33Boss_(), hbMyTraining: { setUp: true, plans: [] }, hbTeamTraining: HB33_TEAM(), hbTeamProgress: Object.assign(HB34_PROGRESS(), { remindersOn, reminders }) } });
+    const h = await hbBoot_({ answers: { hbGetMe: hb33Boss_(), hbMyTraining: { setUp: true, plans: [] }, hbTeamTraining: HB33_TEAM(), hbTeamProgress: Object.assign(HB34_PROGRESS(), { remindersOn, reminders, reminderRunMaxMs: 420000 }) } });
     h.w.hbGoTraining_(); await h.settleAll();
     return h.d.querySelector('#hb-tr-progress .hb-tr-rem');
   };
@@ -13482,7 +13482,7 @@ test('F54 DOM (cycle 26): Team progress says what the last reminder run did — 
   p = await withRun(true, { at: Date.now() - 3600000, status: 'failed', error: 'Could not open the Handbook spreadsheet.' });
   assert.ok(/The last run \(.*\) failed: Could not open the Handbook spreadsheet\.$/.test(p.textContent), p.textContent);
   p = await withRun(true, { at: Date.now() - 2 * 3600000, status: 'running' });
-  assert.ok(/started .* and did not finish\.$/.test(p.textContent), p.textContent);
+  assert.ok(/started .* and was cut off before it finished — the next run takes over, and emails the handbook admins\.$/.test(p.textContent), p.textContent);   // FO-26-95
   p = await withRun(true, {});
   assert.ok(/No run is on record yet — if this stays, the daily trigger is not installed\.$/.test(p.textContent), 'THE REGRESSION: "on" was all it said, whether or not anything ran');
   p = await withRun(true, { at: Date.now() - 3600000, status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });

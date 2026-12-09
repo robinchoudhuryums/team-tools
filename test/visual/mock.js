@@ -1717,7 +1717,7 @@ function runRecAgo(msAgo, notes) {
     hbTeamProgress: function () {
       var R = 'Chapter 03 \u2014 Respiratory & Resupply', P = 'Chapter 05 \u2014 Power Mobility';
       // Cycle 26 F54: reminders on, and what the last run did.
-      return { remindersOn: true, reminders: { at: Date.now() - 5 * 3600000, status: 'partial', sent: 1, failed: 1, overdue: 2, error: 'Service invoked too many times for one day: email.' }, people: [
+      return { remindersOn: true, reminderRunMaxMs: 420000, reminders: { at: Date.now() - 5 * 3600000, status: 'partial', sent: 1, failed: 1, overdue: 2, error: 'Service invoked too many times for one day: email.', alert: 'sent' }, people: [
         { email: 'alex.kim@example.com', name: 'Alex Kim', department: R, overdue: 1, signed: 6, resign: 1,
           plans: [{ id: 'pl-000000000001', title: 'New starter: first week', due: daysAgo(3), done: 2, total: 4, overdue: true }],
           quizzes: [{ id: 'q-core-calls', title: 'Taking a call', best: 50, attempts: 1, passed: false, locked: false },
@@ -2969,6 +2969,7 @@ function runRecAgo(msAgo, notes) {
         { at: daysAgo(4) + ' 08:00:20', digest: 'weekly', recipient: 'ops.manager@umsupply.com', status: 'sent', items: 3, reason: 'Training Queue' },
       ],
     },
+    kbRemoveUnusedImages: { success: true, removed: 2, rows: 3, kept: 0 },   // FO-26-98
     getStorageHealth: (function () {
       var store = function (label, role, cls, retention, prop, over) {
         return Object.assign({
@@ -3029,6 +3030,7 @@ function runRecAgo(msAgo, notes) {
         // Round 12 E2 (b) — routeLookupStatus_'s shape; a busy day, the warn tone.
         routeLookups: { used: 6720, cap: 8000, hours: 24, error: '' },
         kbEmbeds: { total: 1, probed: 1, reachable: 1, broken: [], truncated: false },
+        kbImages: { stored: 14, used: 11, recent: 1, undated: 0, orphanRows: 3, graceDays: 30, hr: 'read', generation: '42', orphans: [{ key: 'kbimg-0123456789abcdef01234567', rows: [5], storedMs: 1760000000000 }, { key: 'kbimg-89abcdef0123456789abcdef', rows: [9, 10], storedMs: 1758000000000 }] },
       };
     })(),
     // Batch H (operator 2026-11-02): Employee Docs — a PIP issued as a PDF with
@@ -3414,6 +3416,7 @@ function runRecAgo(msAgo, notes) {
       mailQuota: { remaining: 1320, warnAt: 300, bccPerSend: 0, error: '' },
       routeLookups: { used: 412, cap: 8000, hours: 24, error: '' },
       kbEmbeds: { total: 1, probed: 1, reachable: 1, broken: [], truncated: false },
+      kbImages: { stored: 14, used: 11, recent: 1, undated: 0, orphanRows: 3, graceDays: 30, hr: 'read', generation: '42', orphans: [{ key: 'kbimg-0123456789abcdef01234567', rows: [5], storedMs: 1760000000000 }, { key: 'kbimg-89abcdef0123456789abcdef', rows: [9, 10], storedMs: 1758000000000 }] },
     },
   };
   function makeChain(succ, fail) {

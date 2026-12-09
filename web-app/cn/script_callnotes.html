@@ -12930,7 +12930,7 @@ function cnRenderStoragePanel_(res) {
     '<h2 class="card-label">' + icon('settings', 14) + ' Storage inventory</h2>' +
     cnDriveAccessHtml_(res && res.drive) + cnMailBccHtml_(res && res.mailBcc) +
     cnPropStoreHtml_(res && res.propStore) + cnMailQuotaHtml_(res && res.mailQuota) + cnRouteLookupsHtml_(res && res.routeLookups) +
-    hdr + table + cnRenderKbEmbedsHealth_(res && res.kbEmbeds) +
+    hdr + table + cnRenderKbEmbedsHealth_(res && res.kbEmbeds) + cnRenderKbImagesHealth_(res && res.kbImages) +
   '</div>';
 }
 
@@ -13183,6 +13183,54 @@ function cnRenderKbEmbedsHealth_(ke) {
     '<div style="font-size:11px;color:var(--muted)">' + icon('check', 12) + ' Reference embeds · ' + esc(checked) + ' — all Drive files reachable' +
     (ke.truncated ? ' (scan capped)' : '') + '</div>' +
   '</div>';
+}
+
+/** FO-26-98 (operator 2026-12-09) — the article images no stored text names,
+ *  under Storage inventory: how many are stored and in use, the unused ones
+ *  kept because they are newer than the grace period, and — when some are old
+ *  enough — a button that removes exactly those. A count that could not be
+ *  taken says so; nothing is offered for removal then (g128). */
+var CN_KBIMG_UNUSED = null;   // {keys, generation} — what the Remove button removes
+function cnRenderKbImagesHealth_(ki) {
+  CN_KBIMG_UNUSED = null;
+  if (!ki) return '';
+  var top = '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">';
+  if (ki.error) {
+    return top + '<div style="font-size:11px;color:var(--warning-deep)">' + icon('warning', 12) + ' Unused article images could not be counted — ' +
+      esc(ki.error) + '. Nothing can be removed until they can.</div></div>';
+  }
+  if (!ki.stored) return '';
+  var orphans = ki.orphans || [];
+  var parts = [ki.stored + ' article image' + (ki.stored === 1 ? '' : 's') + ' stored', ki.used + ' in use'];
+  if (ki.recent) parts.push(ki.recent + ' unused but stored in the last ' + ki.graceDays + ' days (kept — an editor may still cite it)');
+  if (ki.undated) parts.push(ki.undated + ' with an unreadable date (kept)');
+  var h = top + '<div style="font-size:11px;color:var(--muted)">' + icon('image', 12) + ' ' + esc(parts.join(' · ')) + '.</div>';
+  if (orphans.length) {
+    CN_KBIMG_UNUSED = { keys: orphans.map(function (o) { return o.key; }), generation: String(ki.generation || '') };
+    h += '<div style="font-size:12px;margin-top:6px">' + orphans.length + ' unused image' + (orphans.length === 1 ? '' : 's') +
+      ' (' + ki.orphanRows + ' row' + (ki.orphanRows === 1 ? '' : 's') + ') named by no article, revision, comment, quiz or employee document, stored over ' + ki.graceDays + ' days ago. ' +
+      '<button type="button" class="refresh-btn" id="cn-kbimg-remove" onclick="cnRemoveUnusedImages_()">Remove ' + orphans.length + ' unused image' + (orphans.length === 1 ? '' : 's') + '</button></div>';
+  }
+  return h + '</div>';
+}
+function cnRemoveUnusedImages_() {
+  var u = CN_KBIMG_UNUSED;
+  if (!u || !u.keys.length) return;
+  uiConfirm({ title: 'Remove unused images?', tone: 'danger', confirmLabel: 'Remove',
+    message: 'Remove ' + u.keys.length + ' article image' + (u.keys.length === 1 ? '' : 's') + ' that nothing names? Each is checked again first; one an article names by then is kept. A removed image cannot be brought back — paste it again if it is needed.' })
+  .then(function (ok) {
+    if (!ok) return;
+    var btn = document.getElementById('cn-kbimg-remove');
+    if (btn) { btn.disabled = true; btn.textContent = 'Removing\u2026'; }
+    var done = function (msg, tone) { showToast(msg, tone); cnLoadStoragePanel_(); };
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (!res || res.error) { done((res && res.error) || 'The images could not be removed.', 'toast-warn'); return; }
+        done('Removed ' + res.removed + ' unused image' + (res.removed === 1 ? '' : 's') + (res.kept ? ' \u2014 ' + res.kept + ' kept: something names it now, or it is newer' : '') + '.', res.kept ? 'toast-warn' : 'toast-success');
+      })
+      .withFailureHandler(function (err) { done('The images could not be removed (' + ((err && err.message) || 'server error') + '). Nothing was changed unless Storage Health now shows fewer.', 'toast-warn'); })
+      .kbRemoveUnusedImages(u.keys, u.generation);
+  });
 }
 
 function cnLoadHealthPanel_() {
@@ -13785,6 +13833,15 @@ function cnHealthFindings_(health, storage, oop) {
       } else {
         add('kbEmbeds', 'storage', 'ok', 'Reference embeds', ke.total + ' Drive file' + (ke.total === 1 ? '' : 's') + ' reachable' + (ke.truncated ? ' (scan capped)' : ''));
       }
+    }
+    // FO-26-98: unused article images are housekeeping, never a problem — an
+    // ok line with the count; a count that could not be taken is a warning.
+    var ki = storage.kbImages;
+    if (ki && ki.error) {
+      add('kbImages', 'storage', 'warn', 'Unused article images could not be counted', ki.error, 'Nothing is removed while they cannot be counted.');
+    } else if (ki && ki.stored) {
+      var nu = (ki.orphans || []).length;
+      add('kbImages', 'storage', 'ok', 'Article images', ki.stored + ' stored · ' + ki.used + ' in use' + (nu ? ' · ' + nu + ' unused (remove them under Storage inventory)' : ''));
     }
   }
   // ADM-07 (cycle 23): the Reference-lookups diagnostics (T8) are judged HERE,

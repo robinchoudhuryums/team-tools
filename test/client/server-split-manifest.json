@@ -5634,6 +5634,26 @@
     "spanishResolveReplyNote_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-09",
+   "why": "FO-26-98: unused KbImages — the rule, the reference search, the report and the admin removal",
+   "added": [
+    "KB_IMAGE_ORPHAN_GRACE_DAYS",
+    "KB_IMAGE_REF_SKIP_TABS",
+    "kbImageKeysIn_",
+    "kbImageOrphans_",
+    "kbImageReferences_",
+    "kbImageRows_",
+    "kbImageUsage_",
+    "kbRemoveUnusedImages"
+   ],
+   "removed": [],
+   "changed": [
+    "getDeployReadiness",
+    "getStorageHealth"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7407,6 +7427,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "74b88b79f67b90ab"
+  },
+  "KB_IMAGE_ORPHAN_GRACE_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c3c01444419df827"
+  },
+  "KB_IMAGE_REF_SKIP_TABS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ff6c7a3be15762f5"
   },
   "KB_IMG_FETCH_MAX_BYTES": {
    "file": "00_config.js",
@@ -12006,7 +12036,7 @@
   "getDeployReadiness": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "7393a0f913471041"
+   "sha": "d58e30e7074183a4"
   },
   "getDeployStamp": {
    "file": "10_core.js",
@@ -12776,7 +12806,7 @@
   "getStorageHealth": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "257396011dcbcccf"
+   "sha": "9e14c1a4f6f948c8"
   },
   "getTeamCalendar": {
    "file": "20_timeclock.js",
@@ -13758,6 +13788,26 @@
    "kind": "function",
    "sha": "1c9c3a1aa21c8e97"
   },
+  "kbImageKeysIn_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "8e3aa303c1634eba"
+  },
+  "kbImageOrphans_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "e7cad436c38f2dc3"
+  },
+  "kbImageReferences_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "c39c880c352e6d67"
+  },
+  "kbImageRows_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "035dca97eec2d6fe"
+  },
   "kbImageTabHeaderOk_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13772,6 +13822,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "7e7c31acdd24dcc9"
+  },
+  "kbImageUsage_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "d293be9b543ae58c"
   },
   "kbImagesStoreLocked_": {
    "file": "70_kb.js",
@@ -14012,6 +14067,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "2170779592912cbc"
+  },
+  "kbRemoveUnusedImages": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "3a97347efcadb372"
   },
   "kbReplaceDocImageTokens_": {
    "file": "70_kb.js",

@@ -7043,6 +7043,7 @@ function test_managerGates_rejectNonManager() {
     ['kbSaveItem',                     function () { return kbSaveItem({ title: 'gate-test', type: 'article', body: 'x' }); }],
     ['kbDeleteItem',                   function () { return kbDeleteItem('no-such-id'); }],
     ['kbUploadImage',                  function () { return kbUploadImage('data:image/png;base64,AAAA'); }],
+    ['kbRemoveUnusedImages',           function () { return kbRemoveUnusedImages(['kbimg-000000000000000000000000'], '0'); }],   // FO-26-98
     ['saveKbAiSettings',               function () { return saveKbAiSettings({ dailyCap: 3, model: 'claude-haiku-4-5' }); }],
     // Training & Employee Docs — T1 manager gates (spec §5).
     ['getTrainingDashboard',           function () { return getTrainingDashboard(); }],
@@ -7133,7 +7134,7 @@ function test_managerGates_rejectNonManager() {
     getOnboardingCdrReadiness: 1,
     getViewUsageStats: 1,
     // KB content authoring (Reference tool) — admin-gated uploads/edits.
-    kbSaveItem: 1, kbDeleteItem: 1, kbUploadImage: 1, kbConvertDriveDoc: 1,
+    kbSaveItem: 1, kbDeleteItem: 1, kbUploadImage: 1, kbConvertDriveDoc: 1, kbRemoveUnusedImages: 1,   // FO-26-98
     kbConvertDriveSheet: 1,
     // #4 — revision history + draft→publish (authoring-adjacent).
     kbGetRevisions: 1, kbRevertItem: 1, kbPublishItem: 1,
