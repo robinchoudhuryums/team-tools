@@ -57406,6 +57406,15 @@ test('26post N: what a switch changes in each job — the off recipient is logge
   assert.ok(/sendManagerFlagDigest_\(to, label/.test(weekly) && /logDigestDelivery_\('weekly', to, 'sent'/.test(weekly), 'the weekly digests: the kept list');
 });
 
+test('FO-26-112: every endpoint that lists OopPricing items carries the picture KEY through the one helper — the price search AND the drawer\'s eligibility answer (source)', () => {
+  const elig = stripJsComments_(extractRawFunction('Code.js', 'checkOopEligibility'));
+  const search = stripJsComments_(extractRawFunction('Code.js', 'searchOopPricing'));
+  assert.ok(/oopAttachImageKeys_\(items\);\s*return \{ success: true, formatted:/.test(elig), 'the eligibility answer: keys attached to the items it returns');
+  assert.ok(/oopAttachImageKeys_\(matches\)/.test(search), 'the price search');
+  const src = stripJsComments_(serverSource());
+  assert.strictEqual((src.match(/\.imageKey = /g) || []).length, 1, 'ONE place sets a key — a second endpoint does not grow its own reader (g126)');
+});
+
 test('26post N: the panel — one switch per email in its group, where it still shows in the app, the always-emailed list; a loading state, an error said; switches are buttons so the overlay\'s discard guard never asks (driven)', () => {
   const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
   const c = vm.createContext({ String, Array, Object, JSON, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), icon: (n) => '<i data-i="' + n + '"></i>' });
