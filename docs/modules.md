@@ -345,6 +345,8 @@ OOP pricing sheet (name or HCPCS), its delivery method from the item's price col
 the shipping address is checked against the item's Area Eligibility (outside asks the rep to confirm);
 the price is re-read from the sheet at Preview and Send and a change refuses. "Enter a price by hand"
 keeps the old fields, and the email says so — see [p26-o1](design-decisions.md#p26-o1).
+**26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
+press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
 
 ## Call Notes
 

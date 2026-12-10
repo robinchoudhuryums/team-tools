@@ -2057,6 +2057,21 @@ entry says which it is.
   and/or HCPCS codes; any other word is listed in the diagnostics and makes a
   yes resting on that warehouse "cannot tell".
 
+<a id="operator-oop-item-pictures-o2"></a>
+- **OOP item pictures — the `OopPricing` image column, and the app's `OopImages` and `OopImageIndex` tabs (26post O2, operator 2026-12-09).**
+  Put each item's picture IN its cell of a column headed **Image** (or Photo / Picture) on the `OopPricing` tab —
+  Insert → Image → Image in cell, by upload or by URL; an `=IMAGE("https://…")` formula or a bare https address
+  works too. Then press **Admin → System → Reference lookups → Read item pictures from the sheet**. The press
+  fetches each picture on the server and keeps it in the KB spreadsheet's **`OopImages`** tab (the KbImages
+  row shape, keyed by the picture's content, so the same picture is stored once) and writes **`OopImageIndex`**
+  (item, code, key, what happened). Both tabs are the app's — do not edit them; delete both to start over.
+  **Press again after you change pictures** — a picture whose cell is unchanged is kept without a fetch, so a
+  press is quick; more than 250 new pictures are read over several presses, and the panel says how many are left.
+  A picture that cannot be read is named with why (the address answered 404, not a PNG / JPEG / GIF / WebP, over
+  1.5 MB); one read before is kept. **Why a press and not the sheet directly:** a picture placed in a cell is
+  served from a Google address tied to the account that deployed the app, so a page is never given it — the
+  OOP Order picker reads the stored copy by its key.
+
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).
   An 8x8 A_Q_Spanish voicemail SHORTER than this many seconds is treated as a

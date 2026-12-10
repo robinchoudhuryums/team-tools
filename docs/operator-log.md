@@ -11,6 +11,14 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-10 — 26post O2 (OOP item pictures)
+
+Adds operator steps (see docs/operator-state.md, "OOP item pictures"): put each item's picture in an
+**Image** column of the OopPricing tab, then press **Admin → System → Reference lookups → Read item
+pictures from the sheet** — and again after you change pictures. The app keeps them in two new tabs of
+the KB spreadsheet (`OopImages`, `OopImageIndex`) — leave those alone. The OOP Order picker shows each
+item's picture. Deploy Team Tools.
+
 ## 2026-12-10 — 26post O1 (the OOP Order tool)
 
 Adds NO operator state: it reads the KB spreadsheet's OopPricing and LocationAcceptance tabs as the

@@ -18754,3 +18754,31 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   h.window.cnOopSetMode_('sheet');
   assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent), 'back to the sheet — the recent item offered');
 });
+
+test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger; a picture the store no longer holds says so in its title, never a broken image', async () => {
+  const h = boot();
+  const NOTE = { noteId: 'n-oop2', callback: '', caller: 'M', relationship: 'Patient', patientAndTrx: 'TRX-1', issue: 'x', transferredTo: '', resolution: 'y', flagType: '', resolved: false,
+    subformData: { departments: [], flags: [], tags: [] } };
+  h.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  h.read('CN_OOP_IMG = {}');
+  h.window.cnOpenEmailComposer_('n-oop2');
+  h.$('#cnC-update-info').value = 'OOP Order';
+  h.window.cnComposerUpdateInfoChanged_();
+  h.run.respond('searchOopPricing', () => ({ total: 2, matches: [
+    { name: 'Scout', code: 'K0800', prices: [{ label: '', value: '$920.00' }], imageKey: 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa' },
+    { name: 'Bench', code: 'K0821', prices: [{ label: '', value: '$90.00' }], imageKey: 'oopimg-b00000000000000000000000' }] }));
+  let reads = 0;
+  h.run.respond('getOopItemImages', (keys) => { reads++; const res = { success: true, images: {}, missing: [], failed: [] };
+    Array.from(keys).forEach((k) => { if (/^oopimg-a/.test(k)) res.images[k] = 'data:image/png;base64,AAAA'; else res.missing.push(k); }); return res; });
+  h.window.cnOopOrderSearch_('sc');
+  await tick(); await tick();
+  assert.strictEqual(reads, 1, 'ONE read for the results\' pictures');
+  const img = h.$('#cnO-results img.cn-oopo-thumb');
+  assert.ok(img && img.getAttribute('src') === 'data:image/png;base64,AAAA' && img.getAttribute('data-oopimg') === 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa', 'the picture, from its key');
+  const none = h.$('#cnO-results .cn-oopo-thumb.is-none');
+  assert.ok(none && /no longer stored/.test(none.getAttribute('title')) && !none.querySelector('img'), 'a picture the store no longer holds: a box that says so');
+  h.window.cnOopChoose_(0);
+  await tick();
+  assert.ok(h.$('#cnO-order img.cn-oopo-thumb.is-lg'), 'the chosen item\'s picture, larger');
+  assert.strictEqual(reads, 1, 'a picture already read is not read again');
+});

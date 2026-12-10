@@ -2504,17 +2504,26 @@
      quantity and the delivery-area answer. Amber text is --warning-deep. */
   .cn-oopo-search { margin-bottom: 8px; }
   .cn-oopo-search .cn-oop-row-eff { font-size: 11.5px; }
+  /* 26post O2 — an item's picture: a square, the picture fitted inside on white
+     (a product photo is drawn for a white page in either theme). */
+  .cn-oopo-thumb { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm);
+    border: 1px solid var(--line); background: #fff; object-fit: contain; color: var(--muted); }
+  .cn-oopo-thumb.is-sm { width: 40px; height: 40px; }
+  .cn-oopo-thumb.is-lg { width: 72px; height: 72px; }
+  .cn-oopo-thumb.is-loading { background: var(--paper-2); }
+  .cn-oopo-thumb.is-none { background: var(--paper-2); }
   .cn-oopo-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
   .cn-oopo-recent:empty { display: none; }
   .cn-oopo-recent-l { font-size: 11px; color: var(--muted); }
   .cn-oopo-recent-b { font: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px;
     background: var(--paper-card); color: var(--ink); cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cn-oopo-recent-b:hover, .cn-oopo-recent-b:focus-visible { border-color: var(--accent); }
-  .cn-oopo-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 8px 10px; margin: 0 0 8px;
+  .cn-oopo-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; margin: 0 0 8px;
     border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); }
   .cn-oopo-name { font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
   .cn-oopo-code { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); }
   .cn-oopo-eff { font-size: 11px; color: var(--muted); }
+  .cn-oopo-item-main { flex: 1 1 160px; min-width: 0; }
   .cn-oopo-item .sp-more { margin-left: auto; }
   .cn-oopo-methods { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .cn-oopo-methods legend { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; padding: 0; }
@@ -8865,9 +8874,12 @@ function cnOopOrderHtml_(od) {
       '<span class="cn-oopo-mlabel">' + esc(m.label || 'Price') + '</span> <strong>' + esc(m.value) + '</strong>' +
       (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>';
   }).join('');
-  return '<div class="cn-oopo-item">' +
-      '<div class="cn-oopo-name">' + esc(od.item) + (od.code ? ' <span class="cn-oopo-code">' + esc(od.code) + '</span>' : '') + '</div>' +
-      (od.effective ? '<div class="cn-oopo-eff">price effective ' + esc(od.effective) + '</div>' : '') +
+  if (od.imageKey) setTimeout(function () { cnOopLoadImages_([od.imageKey]); }, 0);   // 26post O2
+  return '<div class="cn-oopo-item">' + cnOopThumbHtml_(od.imageKey, 'lg') +
+      '<div class="cn-oopo-item-main">' +
+        '<div class="cn-oopo-name">' + esc(od.item) + (od.code ? ' <span class="cn-oopo-code">' + esc(od.code) + '</span>' : '') + '</div>' +
+        (od.effective ? '<div class="cn-oopo-eff">price effective ' + esc(od.effective) + '</div>' : '') +
+      '</div>' +
       '<button type="button" class="sp-more" onclick="cnOopClearItem_()">Change item</button>' +
     '</div>' +
     '<fieldset class="cn-oopo-methods"><legend>Delivery method</legend>' + (radios || '<div class="cn-oop-msg bad">No price on file for this item.</div>') + '</fieldset>' +
@@ -8948,12 +8960,60 @@ function cnOopOrderResults_(res) {
   if (!matches.length) { host.innerHTML = '<div class="cn-oop-msg">No item matched. Do not quote a similar item \u2014 check the pricing sheet, or enter the price by hand.</div>'; return; }
   host.innerHTML = matches.map(function (m, i) {
     var ps = cnOopMethods_(m).map(function (p) { return esc(p.value); }).join(' \u00b7 ');
-    return '<div class="cn-oop-row"><div class="cn-oop-row-main">' +
+    return '<div class="cn-oop-row">' + cnOopThumbHtml_(m.imageKey, 'sm') + '<div class="cn-oop-row-main">' +
       '<div class="cn-oop-row-name">' + esc(m.name) + '</div>' +
       '<div class="cn-oop-row-eff">' + [m.code ? esc(m.code) : '', ps || 'no price on file'].filter(Boolean).join(' \u00b7 ') + '</div></div>' +
       '<button type="button" class="refresh-btn" onclick="cnOopChoose_(' + i + ')">Choose</button></div>';
   }).join('');
   host._oopMatches = matches;
+  cnOopLoadImages_(matches.map(function (m) { return m.imageKey; }));
+}
+// 26post O2: item pictures — read by key (getOopItemImages), kept for the
+// session (a key names its bytes, so a kept picture is never stale). A key the
+// store no longer holds, or one it could not read, shows "no picture" with the
+// reason in its title — never a broken image.
+var CN_OOP_IMG = {};
+/** PURE (Node-pinned) — a picture's slot: the image once loaded, a quiet
+ *  placeholder while loading or when the item has none, and a named "could not
+ *  be loaded" when the read failed. */
+function cnOopThumbHtml_(key, size) {
+  var cls = 'cn-oopo-thumb ' + (size === 'lg' ? 'is-lg' : 'is-sm');
+  if (!key) return '';
+  var v = CN_OOP_IMG[key];
+  if (v && v.url) return '<img class="' + cls + '" data-oopimg="' + esc(key) + '" alt="" src="' + esc(v.url) + '">';
+  if (v && v.failed) return '<span class="' + cls + ' is-none" data-oopimg="' + esc(key) + '" title="' + esc(v.why || 'The picture could not be loaded.') + '">' + icon('image', 14) + '</span>';
+  return '<span class="' + cls + ' is-loading" data-oopimg="' + esc(key) + '" aria-hidden="true"></span>';
+}
+function cnOopLoadImages_(keys) {
+  var want = [];
+  (keys || []).forEach(function (k) { if (k && !CN_OOP_IMG[k] && want.indexOf(k) < 0) want.push(k); });
+  var paint = function (k) {
+    var nodes = document.querySelectorAll('[data-oopimg]');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute('data-oopimg') !== k) continue;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = cnOopThumbHtml_(k, nodes[i].classList.contains('is-lg') ? 'lg' : 'sm');
+      if (tmp.firstChild) nodes[i].parentNode.replaceChild(tmp.firstChild, nodes[i]);
+    }
+  };
+  for (var b = 0; b < want.length; b += 8) {
+    (function (batch) {
+      batch.forEach(function (k) { CN_OOP_IMG[k] = { loading: true }; });
+      google.script.run
+        .withSuccessHandler(function (res) {
+          batch.forEach(function (k) {
+            var url = res && res.images ? res.images[k] : null;
+            CN_OOP_IMG[k] = url ? { url: url } : { failed: true, why: (res && res.error) ? 'The picture could not be loaded: ' + res.error
+              : ((res && (res.missing || []).indexOf(k) >= 0) ? 'The picture is no longer stored — an admin can read the pictures again.' : 'The picture could not be loaded.') };
+            paint(k);
+          });
+        })
+        .withFailureHandler(function (err) {
+          batch.forEach(function (k) { CN_OOP_IMG[k] = { failed: true, why: 'The picture could not be loaded: ' + ((err && err.message) || 'Server error') }; paint(k); });
+        })
+        .getOopItemImages(batch);
+    })(want.slice(b, b + 8));
+  }
 }
 /** A chosen item: kept in state with its price columns; the first one that is
  *  an amount is pre-chosen when it is the only one; the recent list remembers it. */
@@ -8963,6 +9023,7 @@ function cnOopChoose_(i) {
   if (!m) return;
   var od = cnOopState_();
   od.item = m.name; od.code = String(m.code || '').trim(); od.effective = String(m.effective || '').trim();
+  od.imageKey = m.imageKey || '';   // 26post O2: the item's picture, by key
   od.prices = cnOopMethods_(m).map(function (p) { return { label: p.label, value: p.value }; });
   od.itemObj = { prices: od.prices };
   od.method = ''; od.unitPrice = '';
@@ -8981,7 +9042,7 @@ function cnOopChoose_(i) {
 }
 function cnOopClearItem_() {
   var od = cnOopState_();
-  ['item', 'code', 'effective', 'prices', 'itemObj', 'method', 'unitPrice', 'elig'].forEach(function (k) { delete od[k]; });
+  ['item', 'code', 'effective', 'prices', 'itemObj', 'method', 'unitPrice', 'elig', 'imageKey'].forEach(function (k) { delete od[k]; });
   cnOopRefreshOrder_();
   var input = document.getElementById('cnO-q');
   if (input) try { input.focus(); } catch (e) {}
@@ -13048,7 +13109,58 @@ function cnRenderOopDiagPanel_(res) {
           muted('→ "' + esc(u.value || '(blank)') + '"') + '</div>';
       }).join('');
   }
+  html += '<div id="cn-oop-img-sec">' + cnOopImagesSecHtml_(res.images, CN_STATE.adminOopImgRun || null) + '</div>';
   return wrap(html);
+}
+/** PURE (Node-pinned) — 26post O2: the item pictures — what the last press
+ *  read (from the index), the button that reads the pricing sheet's image
+ *  column again, and that press's own answer: how many were read, kept,
+ *  left for the next press, and each failure by item with its reason. */
+function cnOopImagesSecHtml_(img, run) {
+  var i = img || {};
+  var line = i.error ? '<span style="color:var(--warning-deep)">The image index could not be read: ' + esc(i.error) + '</span>'
+    : !i.read ? 'Not read yet — the OOP Order picker shows no pictures until they are.'
+    : esc(String(i.withImage)) + ' of ' + esc(String(i.items)) + ' items have a picture · read ' + esc(i.readAt || '') +
+      (i.later ? ' · <span style="color:var(--warning-deep)">' + esc(String(i.later)) + ' not read yet — press again</span>' : '');
+  var res = '';
+  if (run && run.busy) res = '<div style="padding:6px 0">' + loSweep() + '</div>';
+  else if (run && run.error) res = '<div class="cn-oop-msg bad" role="alert">' + esc(run.error) + '</div>';
+  else if (run && run.noImageColumn) res = '<div class="cn-oop-msg bad">' + esc(run.message) + '</div>';
+  else if (run && run.success) {
+    res = '<div style="font-size:12px;margin-top:6px">Read ' + esc(String(run.read)) + ' · unchanged ' + esc(String(run.kept)) +
+      ' · stored ' + esc(String(run.stored)) + ' new · no picture ' + esc(String(run.none)) +
+      (run.later ? ' · <b>' + esc(String(run.later)) + ' left for the next press</b>' : '') + '</div>';
+  }
+  var fails = (run && run.success ? run.failed : i.failed) || [];
+  var failHtml = fails.length ? '<div style="font-size:11px;color:var(--warning-deep);margin-top:6px">' + esc(String(fails.length)) + ' picture' + (fails.length === 1 ? '' : 's') + ' could not be read:</div>' +
+    fails.slice(0, 20).map(function (f) { return '<div style="font-size:11px;padding:1px 0">' + esc(f.item || '(unnamed)') + (f.code ? ' (' + esc(f.code) + ')' : '') + ' — ' + esc(f.why || '') + '</div>'; }).join('') : '';
+  return '<div class="day-section-label" style="margin:14px 0 6px">Item pictures (the image column)</div>' +
+    '<div style="font-size:11px;color:var(--muted)">' + line + '</div>' +
+    '<button type="button" class="refresh-btn" style="margin-top:6px"' + (run && run.busy ? ' disabled aria-busy="true"' : '') +
+      ' onclick="cnOopImagesSync_()">' + icon('image', 12) + ' Read item pictures from the sheet</button>' + res + failHtml;
+}
+function cnOopImagesSync_() {
+  if (CN_STATE.adminOopImgRun && CN_STATE.adminOopImgRun.busy) return;
+  var requestedView = currentView;
+  var paint = function () {
+    var host = document.getElementById('cn-oop-img-sec');
+    if (host) host.innerHTML = cnOopImagesSecHtml_((CN_STATE.adminOop || {}).images, CN_STATE.adminOopImgRun);
+  };
+  CN_STATE.adminOopImgRun = { busy: true };
+  paint();
+  google.script.run
+    .withSuccessHandler(function (res) {
+      CN_STATE.adminOopImgRun = res || { error: 'No answer from the server.' };
+      if (res && res.success && !res.noImageColumn && CN_STATE.adminOop && !CN_STATE.adminOop.error) {
+        CN_STATE.adminOop.images = { read: true, items: res.items, withImage: res.withImage, readAt: res.readAt, later: res.later, failed: res.failed };
+      }
+      if (currentView === requestedView) paint();
+    })
+    .withFailureHandler(function (err) {
+      CN_STATE.adminOopImgRun = { error: 'Reading the item pictures failed: ' + ((err && err.message) || 'Server error') };
+      if (currentView === requestedView) paint();
+    })
+    .syncOopItemImages();
 }
 
 /** Cycle 22 S2 follow-on — "Stored formulas". The write boundary (sheetSafe_)

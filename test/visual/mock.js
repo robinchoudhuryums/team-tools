@@ -2445,7 +2445,7 @@ function runRecAgo(msAgo, notes) {
     kbSuggestPayorSynonyms: { payors: 212, groups: [['uhc', 'unitedhealthcare', 'united healthcare', 'united health care'],
       ['hcsc', 'health care service corporation']] },
     searchOopPricing: { total: 2, cap: 8, matches: [
-      { name: 'Drive Scout 3 Wheel', code: 'K0800 (C/C)', effective: '09/16/2026', eligibility: 'Open',
+      { name: 'Drive Scout 3 Wheel', code: 'K0800 (C/C)', effective: '09/16/2026', eligibility: 'Open', imageKey: 'oopimg-3f9c2a7b1d4e8f6a0c5b9d21',   // 26post O2: its picture's key
         codes: { raw: 'K0800 (C/C)', shaped: true, certain: true, tokens: ['K0800'] },
         price: '$920.00',
         prices: [{ label: 'OOP Price - pick-up', value: '$920.00' },
@@ -2913,6 +2913,19 @@ function runRecAgo(msAgo, notes) {
       eligibility: { open: 18, states: 9, radius: 11, cities: 1, any: 2, unknownCount: 1,
         unknown: [{ item: 'Drive Scout 4', value: '100 miles of Dallas except weekends' }] },
       sample: [],
+      // 26post O2: the item-picture index (oopImageIndexSummary_'s shape) — one picture that failed.
+      images: { read: true, items: 42, withImage: 37, readAt: daysAgo(1) + ' 09:12:04', later: 0,
+        failed: [{ item: 'Bariatric Transfer Bench', code: 'K0821/23/16', why: 'the image address answered 404' }] },
+    },
+    // 26post O2: the admin press — syncOopItemImages' own answer.
+    syncOopItemImages: { success: true, tab: 'OopPricing', column: 'Image', items: 42, withImage: 37, read: 4, kept: 32, stored: 3, later: 0, none: 5,
+      failed: [{ item: 'Bariatric Transfer Bench', code: 'K0821/23/16', why: 'the image address answered 404' }], readAt: daysAgo(0) + ' 10:02:11' },
+    // 26post O2: item pictures by key — getOopItemImages' {images, missing, failed}, the getKbImages shape.
+    getOopItemImages: function (keys) {
+      var png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAe0lEQVR42u3YMQ6AQAhEUU5ibW3tSTyiJ/FW2NnomgUCWc2fUE9eO4gOFgEECBAgQIAAAWrnWJfWVYNeKEGW5Gl8JknVOEySrbGapEBjMn0WFNT0mwABAgRIdd72ygMECBCg8UFXpqc4VoqpB9CvQPcu92Lv7+EdAyiaE5yTx+yBwOjDAAAAAElFTkSuQmCC';   // a 48px scooter-ish drawing, so the shot shows a picture
+      var res = { success: true, images: {}, missing: [], failed: [] };
+      (keys || []).forEach(function (k) { if (/0{6}$/.test(k)) res.missing.push(k); else res.images[k] = png; });
+      return res;
     },
     getAutomationHealth: {
       syncFails: { count: 0, recent: [], windowDays: 30 },

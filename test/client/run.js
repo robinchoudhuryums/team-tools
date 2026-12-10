@@ -57123,6 +57123,101 @@ test('26post O1: the order form\'s helpers — the delivery methods are the item
   assert.ok(!/cnO-elig-ok/.test(c.cnOopEligHtml_({ verdict: 'yes', why: 'ok' })) && /Not checked yet/.test(c.cnOopEligHtml_(null)), 'inside: no box; unchecked: said');
 });
 
+console.log('\n26post O2 (operator 2026-12-09) — item pictures for the OOP Order tool');
+
+test('26post O2: what an image cell holds — an in-cell image (its content URL, then the address it came from), an =IMAGE("https…") formula, or a bare https address; anything else is no picture (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopImageSource_'), c);
+  const cell = (cu, src) => ({ getContentUrl: () => cu, getUrl: () => src });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageSource_(cell('https://lh7.googleusercontent.com/abc', 'https://shop.example/scout.png'), ''))),
+    { kind: 'cell', url: 'https://lh7.googleusercontent.com/abc', alt: 'https://shop.example/scout.png', sig: 'https://shop.example/scout.png' }, 'an in-cell image inserted by URL: the content URL first, the source after; the SOURCE names it');
+  assert.strictEqual(c.oopImageSource_(cell('https://lh7.googleusercontent.com/abc', null), '').sig, 'https://lh7.googleusercontent.com/abc', 'an uploaded one: named by its content URL');
+  assert.strictEqual(c.oopImageSource_(cell('', ''), ''), null, 'a cell image with no address: nothing to fetch');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageSource_('', '=IMAGE("https://shop.example/x.jpg", 1)'))), { kind: 'formula', url: 'https://shop.example/x.jpg', alt: '', sig: 'https://shop.example/x.jpg' });
+  assert.strictEqual(c.oopImageSource_('https://shop.example/y.png', '').kind, 'url');
+  assert.strictEqual(c.oopImageSource_('http://shop.example/y.png', ''), null, 'not https: not fetched');
+  assert.strictEqual(c.oopImageSource_('Red scooter', ''), null, 'text is not a picture');
+});
+
+test('26post O2: a fetch sends the script\'s token ONLY to a Google host, asks a Google-hosted cell image for a small size first, and a failure never quotes the address (the content URL is the deployer\'s) (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext('var OOP_IMAGE_THUMB_PX = 600;', c);
+  ['oopImageGoogleHost_', 'oopImageTries_', 'oopImageFetch_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.deepStrictEqual([c.oopImageGoogleHost_('https://lh3.googleusercontent.com/a'), c.oopImageGoogleHost_('https://docs.google.com/x'),
+    c.oopImageGoogleHost_('https://evilgoogle.com/x'), c.oopImageGoogleHost_('https://googleusercontent.com.evil.io/x'), c.oopImageGoogleHost_('http://lh3.googleusercontent.com/a')],
+    [true, true, false, false, false], 'a Google host by its name, never by a look-alike');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageTries_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/a', alt: 'https://shop.example/a.png' }))),
+    ['https://lh3.googleusercontent.com/a=s600', 'https://lh3.googleusercontent.com/a', 'https://shop.example/a.png'], 'the small size first, then as it is, then the source');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageTries_({ kind: 'url', url: 'https://shop.example/a.png' }))), ['https://shop.example/a.png'], 'another host is fetched as given');
+  const calls = [];
+  const fetchStub = (answers) => ({ fetch: (u, o) => { calls.push({ u, auth: !!(o && o.headers && o.headers.Authorization) }); const a = answers(u, calls.length); if (a === 'throw') throw new Error('DNS error for ' + u); return { getResponseCode: () => a, getBlob: () => ({ getContentType: () => 'image/png; charset=binary', getBytes: () => [1, 2] }) }; } });
+  c.ScriptApp = { getOAuthToken: () => 'tok' };
+  c.Utilities = { base64Encode: () => 'AQI=' };
+  c.UrlFetchApp = fetchStub(() => 403);
+  let r = c.oopImageFetch_({ kind: 'url', url: 'https://shop.example/a.png', alt: '' });
+  assert.ok(calls.every((x) => !x.auth) && /answered 403/.test(r.error), 'THE REGRESSION GUARD: a 403 from another host is never retried with the token');
+  calls.length = 0;
+  c.UrlFetchApp = fetchStub((u, n) => (n === 1 ? 403 : 200));
+  r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/a', alt: '' });
+  assert.ok(calls[0].auth === false && calls[1].auth === true && /googleusercontent/.test(calls[1].u), 'a Google host may be retried with the token');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { contentType: 'image/png', base64: 'AQI=' }, 'the type without its parameters');
+  calls.length = 0;
+  c.UrlFetchApp = fetchStub(() => 'throw');
+  r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/SECRET', alt: '' });
+  assert.ok(r.error && !/SECRET|googleusercontent|https/.test(r.error), 'a failure says why without the address: ' + r.error);
+});
+
+test('26post O2: each press plans its work — a picture whose source is unchanged and whose bytes are stored is KEPT without a fetch; at most N are fetched and the rest are "later"; no picture is said; a picture read before is kept beside a failure (driven + source)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopImagePlan_'), c);
+  const h = (x) => 'h:' + x;
+  const items = [
+    { name: 'A', code: '1', src: { sig: 'sa' } },
+    { name: 'B', code: '2', src: { sig: 'sb-new' } },
+    { name: 'C', code: '3', src: null },
+    { name: 'D', code: '4', src: { sig: 'sd' } },
+    { name: 'E', code: '5', src: { sig: 'se' } },
+  ];
+  const prior = { 'A\u00011': { key: 'oopimg-a', sig: 'h:sa' }, 'B\u00012': { key: 'oopimg-b', sig: 'h:sb-old' } };
+  const plan = JSON.parse(JSON.stringify(c.oopImagePlan_(items, prior, { 'oopimg-a': 1, 'oopimg-b': 1 }, 2, h)));
+  assert.deepStrictEqual(plan.rows.map((r) => r.name + ':' + r.status), ['A:kept', 'B:fetch', 'C:none', 'D:fetch', 'E:later'], 'kept / fetch / none / later');
+  assert.strictEqual(plan.fetch, 2, 'the cap holds');
+  assert.strictEqual(plan.rows[1].prevKey, 'oopimg-b', 'a changed source remembers the picture it had, kept if the new one fails');
+  const gone = JSON.parse(JSON.stringify(c.oopImagePlan_([items[0]], prior, {}, 5, h)));
+  assert.strictEqual(gone.rows[0].status, 'fetch', 'a key the store no longer holds is fetched again — never kept as a ghost');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'syncOopItemImages'));
+  assert.ok(src.indexOf("emp.isAdmin") < src.indexOf('oopSheet_()'), 'the caller is checked before any read (F58)');
+  assert.ok(src.indexOf('oopImageFetch_(') < src.indexOf('lock.waitLock('), 'every fetch runs BEFORE the lock (g17)');
+  assert.ok(/r\.detail = why \+ \(r\.prevKey \? ' — the image read before is kept' : ''\);/.test(src), 'a failure keeps the earlier picture, and says so');
+  const cfg = fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8');
+  assert.ok(/KB_IMAGE_REF_SKIP_TABS = \[[^\]]*'OopImages', 'OopImageIndex'\]/.test(cfg), 'the article-image clean-up never reads the item pictures (FO-26-98 removes unused ARTICLE images)');
+  const search = stripJsComments_(extractRawFunction('Code.js', 'searchOopPricing'));
+  assert.ok(/try \{ imgIdx = oopImageIndex_\(\); \} catch \(eI\) \{ imgIdx = \{\}; \}/.test(search) && /m\.imageKey = e\.key;/.test(search), 'a search carries each item\'s picture KEY — never an address — and a failed index read never fails the search');
+  assert.ok(!/getContentUrl|contentUrl/.test(search) && !/getContentUrl/.test(stripJsComments_(extractRawFunction('Code.js', 'getOopItemImages'))), 'no endpoint a page calls touches a content URL');
+});
+
+test('26post O2: the picker\'s picture slot — the image once loaded, a quiet box while loading, "no picture" with its reason when the read failed, nothing for an item with none; and the admin section names every failed picture (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String });
+  c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>'; c.loSweep = () => '<sweep>';
+  vm.runInContext('var CN_OOP_IMG = {};', c);
+  ['cnOopThumbHtml_', 'cnOopImagesSecHtml_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  assert.strictEqual(c.cnOopThumbHtml_('', 'sm'), '', 'no picture: nothing drawn');
+  assert.ok(/is-loading/.test(c.cnOopThumbHtml_('oopimg-x', 'sm')), 'loading: a quiet box');
+  c.CN_OOP_IMG['oopimg-x'] = { url: 'data:image/png;base64,AA' };
+  assert.ok(/<img class="cn-oopo-thumb is-lg" data-oopimg="oopimg-x" alt="" src="data:image\/png;base64,AA">/.test(c.cnOopThumbHtml_('oopimg-x', 'lg')));
+  c.CN_OOP_IMG['oopimg-y'] = { failed: true, why: 'The picture is no longer stored <b>' };
+  const f = c.cnOopThumbHtml_('oopimg-y', 'sm');
+  assert.ok(/is-none/.test(f) && /title="The picture is no longer stored &lt;b>"/.test(f) && !/<img/.test(f), 'a failed read: no broken image, the reason in its title');
+  const sec = c.cnOopImagesSecHtml_({ read: true, items: 42, withImage: 37, readAt: 'd', later: 2, failed: [] },
+    { success: true, read: 4, kept: 32, stored: 3, none: 5, later: 0, failed: [{ item: 'Bench <x>', code: 'K1', why: 'the image address answered 404' }] });
+  assert.ok(/37 of 42 items have a picture/.test(sec) && /2 not read yet — press again/.test(sec), 'the index: how many, and what is left');
+  assert.ok(/Read 4 · unchanged 32 · stored 3 new · no picture 5/.test(sec) && /Bench &lt;x> \(K1\) — the image address answered 404/.test(sec), 'the press: its counts, and each failure by item with why');
+  assert.ok(/Not read yet/.test(c.cnOopImagesSecHtml_({ read: false }, null)), 'never read: said');
+  assert.ok(/could not be read: boom/.test(c.cnOopImagesSecHtml_({ error: 'boom' }, null)), 'an unreadable index: said, never "none"');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

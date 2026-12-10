@@ -7040,6 +7040,7 @@ function test_managerGates_rejectNonManager() {
     // dryRun defaults TRUE, so even a gate-test call can never write.
     ['kbImportDataTable',              function () { return kbImportDataTable('InsurancePayors', '', {}); }],
     ['getOopPricingDiagnostics',       function () { return getOopPricingDiagnostics(); }],
+    ['syncOopItemImages',              function () { return syncOopItemImages(); }],   // 26post O2: refused before any read
     ['kbSaveItem',                     function () { return kbSaveItem({ title: 'gate-test', type: 'article', body: 'x' }); }],
     ['kbDeleteItem',                   function () { return kbDeleteItem('no-such-id'); }],
     ['kbUploadImage',                  function () { return kbUploadImage('data:image/png;base64,AAAA'); }],
@@ -7124,7 +7125,7 @@ function test_managerGates_rejectNonManager() {
     saveQaScorecardCriteria: 1, saveQaMembers: 1,
     saveStateTaxRates: 1, saveUpdateSuggestions: 1, getAutomationHealth: 1,
     getStorageHealth: 1, getDeployReadiness: 1, getAdminSheetView: 1, getDigestDeliveries: 1,
-    getOopPricingDiagnostics: 1, adminScanStoredFormulas: 1,
+    getOopPricingDiagnostics: 1, syncOopItemImages: 1, adminScanStoredFormulas: 1,
     getCallNotesAuditLog: 1, getCallNoteAuditHistory: 1, saveEmailTemplates: 1,
     saveExternalLinks: 1, saveAutoTagRules: 1, getFeatureFlags: 1, saveFeatureFlags: 1,
     getCallNotesEnrollment: 1, saveKbAiSettings: 1,

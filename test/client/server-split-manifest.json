@@ -5804,6 +5804,49 @@
     "renderOopDetailsHtml_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post O2: item pictures for the OOP Order tool",
+   "added": [
+    "OOP_IMAGES_BATCH",
+    "OOP_IMAGES_HEADERS",
+    "OOP_IMAGES_TAB",
+    "OOP_IMAGE_CACHE_PREFIX",
+    "OOP_IMAGE_INDEX_HEADERS",
+    "OOP_IMAGE_INDEX_TAB",
+    "OOP_IMAGE_KEY_RE",
+    "OOP_IMAGE_SYNC_MAX",
+    "OOP_IMAGE_THUMB_PX",
+    "getOopItemImages",
+    "getOrCreateOopImageTab_",
+    "oopImageFetch_",
+    "oopImageGoogleHost_",
+    "oopImageIndexFrom_",
+    "oopImageIndexSummary_",
+    "oopImageIndex_",
+    "oopImagePlan_",
+    "oopImageSource_",
+    "oopImageTries_",
+    "syncOopItemImages"
+   ],
+   "removed": [],
+   "changed": [
+    "KB_IMAGE_REF_SKIP_TABS",
+    "getOopPricingDiagnostics",
+    "searchOopPricing"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post O2: item pictures for the OOP Order tool",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "syncOopItemImages"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7631,7 +7674,7 @@
   "KB_IMAGE_REF_SKIP_TABS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "ff6c7a3be15762f5"
+   "sha": "12097963b32a5af1"
   },
   "KB_IMG_FETCH_MAX_BYTES": {
    "file": "00_config.js",
@@ -8247,6 +8290,51 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "f4999711dec09515"
+  },
+  "OOP_IMAGES_BATCH": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "7b0df857c7feabf3"
+  },
+  "OOP_IMAGES_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d1163905dbc2c054"
+  },
+  "OOP_IMAGES_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d87e5272ad6df94b"
+  },
+  "OOP_IMAGE_CACHE_PREFIX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "f97e8bb1c59c727e"
+  },
+  "OOP_IMAGE_INDEX_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e4e7483a6e07e149"
+  },
+  "OOP_IMAGE_INDEX_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "46a81001a4b9d86f"
+  },
+  "OOP_IMAGE_KEY_RE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "ffa5f9457f072d60"
+  },
+  "OOP_IMAGE_SYNC_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "dd7331e087acd9fe"
+  },
+  "OOP_IMAGE_THUMB_PX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c0e8a7cb790a0808"
   },
   "OOP_MAP_NEARBY_MILES": {
    "file": "70_kb.js",
@@ -12813,10 +12901,15 @@
    "kind": "function",
    "sha": "fe8fe93eefdbfb59"
   },
+  "getOopItemImages": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "1b97c2caa06bce38"
+  },
   "getOopPricingDiagnostics": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "86eb2f778ca64250"
+   "sha": "f93a59f7811d455a"
   },
   "getOrCreateActivityLogSheet_": {
    "file": "20_timeclock.js",
@@ -12937,6 +13030,11 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "c94ed1fdd3441efb"
+  },
+  "getOrCreateOopImageTab_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "3bafab02e59671cc"
   },
   "getOrCreatePunchAdjustSheet_": {
    "file": "20_timeclock.js",
@@ -15158,6 +15256,46 @@
    "kind": "function",
    "sha": "30065044fee2478e"
   },
+  "oopImageFetch_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "1daad8a456466fd4"
+  },
+  "oopImageGoogleHost_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "9e13fe94845a9c98"
+  },
+  "oopImageIndexFrom_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "7ee5843f74845e6a"
+  },
+  "oopImageIndexSummary_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "0a44e2138a7f0e06"
+  },
+  "oopImageIndex_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "fbec88806c758864"
+  },
+  "oopImagePlan_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "c192fc7bb7baf40c"
+  },
+  "oopImageSource_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "5c6eaf1c94a66b03"
+  },
+  "oopImageTries_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "cd68307fb6f279ce"
+  },
   "oopMapPlan_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -16781,7 +16919,7 @@
   "searchOopPricing": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "17e1bb2ebb75ae3f"
+   "sha": "99d5217132beade9"
   },
   "searchReference": {
    "file": "70_kb.js",
@@ -17522,6 +17660,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "befe34762d40e5be"
+  },
+  "syncOopItemImages": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "a42dae37bb3fa77e"
   },
   "teamCallDataState_": {
    "file": "40_metrics.js",

@@ -2740,6 +2740,22 @@ const OOP_QUOTE_MAX = 10;
 const OOP_ORDER_QTY_MAX = 99;
 const OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked'];   // the delivery-area answer the order carries
 const OOP_ORDER_WHY_MAX = 300;
+// 26post O2 (operator 2026-12-09) — item images. The operator puts a picture
+// IN the OopPricing image cell (Insert → Image in cell, or by URL). An admin
+// press reads that column on the server — a cell image's Google-hosted URL is
+// tagged with the deployer's account, so it is fetched here and NEVER sent to a
+// page — and keeps each image in the KB store's OopImages tab, keyed by its
+// content (the KbImages row shape), with an index from item (name + code) to
+// key. The tabs are the app's own; the operator edits only the pricing sheet.
+const OOP_IMAGES_TAB = 'OopImages';
+const OOP_IMAGES_HEADERS = KB_MANUAL_IMAGES_HEADERS;
+const OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;
+const OOP_IMAGE_INDEX_TAB = 'OopImageIndex';
+const OOP_IMAGE_INDEX_HEADERS = ['Item', 'Code', 'Key', 'Status', 'Detail', 'SourceSig', 'ReadAt'];
+const OOP_IMAGES_BATCH = 8;                 // keys per getOopItemImages call
+const OOP_IMAGE_CACHE_PREFIX = 'oopimg_';   // + content hash
+const OOP_IMAGE_SYNC_MAX = 250;             // images fetched per press — the rest are read by the next
+const OOP_IMAGE_THUMB_PX = 600;             // a Google-hosted image is asked for at this size first
 
 // ── ELIG (operator 2026-09-16) — area eligibility off the same column ───────
 // The OOP sheet's "Area Eligibility" column states the rule for an order going
@@ -3021,7 +3037,7 @@ const KB_IMAGE_CACHE_PREFIX = 'kbimg_';        // + content hash (g157: names th
 const KB_IMAGE_ORPHAN_GRACE_DAYS = 30;
 // The image tabs themselves (their key column names every key) are not read as
 // references; every other tab of the KB and HR spreadsheets is.
-const KB_IMAGE_REF_SKIP_TABS = ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages'];
+const KB_IMAGE_REF_SKIP_TABS = ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages', 'OopImages', 'OopImageIndex'];   // 26post O2: the item images and their index name no article image
 // ── Article-image fallback: serve KB Images through the app ─────────────────
 // (Operator 2026-08-13.) The Drive thumbnail URLs kbMd_ renders load only for
 // accounts the KB Images folder is visible to — and on this domain Workspace
