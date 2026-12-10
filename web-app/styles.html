@@ -286,6 +286,42 @@
   }
   .stg-va-btn:hover { color: var(--ink); border-color: var(--border-strong); }
   .stg-va-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); border-color: var(--border-strong); font-weight: 600; }
+  /* 26post N — Settings → Email notifications. One row per email type: its
+     label and where it still shows in the app, with a switch on the right.
+     The text column takes min-width:0 and the switch never shrinks, so a long
+     label wraps rather than squeezing the switch (g72). */
+  .np-modal { max-width: 560px; width: 100%; }
+  .np-body { max-height: 64vh; overflow-y: auto; margin-top: 6px; }
+  .np-note { font-size: 12px; color: var(--muted); line-height: 1.45; margin: 4px 0 10px; }
+  .np-err { font-size: 12px; color: var(--danger-deep); margin: 8px 0; display: flex; gap: 6px; align-items: flex-start; }
+  .np-ok { font-size: 12px; color: var(--good-ink); margin: 8px 0; }
+  .np-group { margin: 10px 0 4px; }
+  .np-gh { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+  .np-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .np-text { flex: 1 1 auto; min-width: 0; }
+  .np-label { font-size: 13px; color: var(--ink); font-weight: 600; line-height: 1.35; }
+  .np-inapp { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .np-switch {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
+    appearance: none; font: inherit; font-size: 11px; cursor: pointer;
+    background: none; border: 0; padding: 4px 0; color: var(--muted);
+  }
+  .np-switch .np-knob {
+    position: relative; width: 34px; height: 20px; border-radius: 999px;
+    background: var(--paper-3); border: 1px solid var(--border-strong); transition: background .15s;
+  }
+  .np-switch .np-knob::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--paper-card); box-shadow: var(--shadow-sm); transition: transform .15s;
+  }
+  .np-switch.is-on { color: var(--ink); }
+  .np-switch.is-on .np-knob { background: var(--accent); border-color: var(--accent); }
+  .np-switch.is-on .np-knob::after { transform: translateX(14px); }
+  .np-switch:disabled { opacity: .55; cursor: progress; }
+  .np-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .np-state { min-width: 56px; text-align: left; }
+  .np-row.is-always .np-label { font-weight: 500; }
+  .np-lock { flex: 0 0 auto; display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
   /* View-as banner — the instance-banner shape in a distinct fixed blue
      (INV-166: a banner that must be unmistakable takes fixed colors), so an
      admin can never forget they are looking at a preview. */

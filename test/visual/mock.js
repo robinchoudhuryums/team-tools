@@ -2917,6 +2917,48 @@ function runRecAgo(msAgo, notes) {
       images: { read: true, items: 42, withImage: 37, readAt: daysAgo(1) + ' 09:12:04', later: 0,
         failed: [{ item: 'Bariatric Transfer Bench', code: 'K0821/23/16', why: 'the image address answered 404' }] },
     },
+    // FO-26-112: the external composer's form catalog — getFormCatalog's {forms}
+    // shape (CONFIG.CALL_NOTES.FORM_CATALOG's ids, names and categories).
+    getFormCatalog: { forms: [
+      { id: 'eaa', name: 'Economic Assistance Application', category: 'customer', interactive: true },
+      { id: 'pt-ot-rx', name: 'PT/OT Prescription', category: 'provider', interactive: false },
+      { id: 'seating-eval', name: 'Seating Evaluation Form', category: 'provider', interactive: false },
+    ] },
+    // 26post N: the signed-in person's email settings — getMyNotifyPrefs' shape
+    // (the registry's labels, as a manager who is also a Spanish member sees them).
+    getMyNotifyPrefs: {
+      types: [
+        { key: 'adjustDecision', group: 'all', on: true, label: 'Your punch adjustment was approved or denied', inApp: 'Time / PTO — your adjustment requests' },
+        { key: 'timeOffDecision', group: 'all', on: true, label: 'Your time-off request was decided', inApp: 'Time / PTO — your requests' },
+        { key: 'missedPunchRep', group: 'all', on: true, label: 'You did not clock out yesterday', inApp: 'the Dashboard and Time / PTO' },
+        { key: 'payWeek', group: 'all', on: false, label: 'Check your timesheet before the pay week closes', inApp: 'Time / PTO — the pay statement' },
+        { key: 'trainingAssigned', group: 'all', on: true, label: 'New training assigned to you', inApp: 'Training — My Training' },
+        { key: 'formSubmission', group: 'all', on: true, label: 'A form you sent was filled in', inApp: 'Call Notes — Sent Forms' },
+        { key: 'eod', group: 'all', on: false, label: 'End of day: your action notes still open', inApp: 'Call Notes — Log and History' },
+        { key: 'spanishAssigned', group: 'spanish', on: true, label: 'Spanish Inbox requests assigned to you', inApp: 'the Spanish Inbox and Needs you' },
+        { key: 'adjustRequests', group: 'manager', on: true, label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
+        { key: 'missedPunch', group: 'manager', on: true, label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
+        { key: 'trainingQuestion', group: 'manager', on: true, label: 'A rep asked a training question', inApp: 'Team Notes' },
+        { key: 'flagDigests', group: 'manager', on: true, label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
+        { key: 'trainingOverdue', group: 'manager', on: true, label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
+        { key: 'deptReqReminder', group: 'manager', on: true, label: 'Department requests past their target', inApp: 'Dept Requests' },
+        { key: 'spanishEscalation', group: 'manager', on: true, label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
+        { key: 'managerBrief', group: 'manager', on: true, label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
+      ],
+      always: [
+        { key: 'docs', label: 'Documents to sign, and their reminders', why: 'Always emailed — an HR document waits for your signature.' },
+        { key: 'coaching', label: 'Coaching items, acknowledgements and the weekly recap', why: 'Always emailed — coaching is part of your record.' },
+        { key: 'formFailed', label: 'A form someone filled in could not be saved', why: 'Always emailed — what they typed is lost unless you send the form again.' },
+        { key: 'system', label: 'The app\'s own alarms — automation health, the self-test, error spikes, the payroll export', why: 'Always emailed — they say the app itself needs a look.' },
+      ],
+      briefOn: true,
+    },
+    // 26post N: one switch pressed — the server's {success, on} answer.
+    saveMyNotifyPrefs: function (changes) {
+      var on = {};
+      Object.keys(changes || {}).forEach(function (k) { on[k] = !!changes[k]; });
+      return { success: true, on: on };
+    },
     // 26post O2: the admin press — syncOopItemImages' own answer.
     syncOopItemImages: { success: true, tab: 'OopPricing', column: 'Image', items: 42, withImage: 37, read: 4, kept: 32, stored: 3, later: 0, none: 5,
       failed: [{ item: 'Bariatric Transfer Bench', code: 'K0821/23/16', why: 'the image address answered 404' }], readAt: daysAgo(0) + ' 10:02:11' },

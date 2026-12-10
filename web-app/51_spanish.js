@@ -2001,6 +2001,7 @@ function spanishNotifyAssignees_(picks, actorEmp, detailsById) {
     const actorName = (actorEmp && actorEmp !== _SYSTEM_AUDIT_EMP_ && actorEmp.name) ? actorEmp.name : '';
     const fmtWhen = function (ms) { return Utilities.formatDate(new Date(ms), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE, 'MMM d, h:mm a z'); };
     notices.forEach(function (n) {
+      if (!notifyEmailWanted_(n.email, 'spanishAssigned')) return;   // 26post N — Needs you and the inbox still show it
       try {
         const details = (detailsById && isOrgEmail_(n.email))
           ? n.threadIds.map(function (t) { return detailsById[t]; }).filter(Boolean) : [];
@@ -2330,19 +2331,21 @@ function sendSpanishEscalationDigest() {
       logDigestDelivery_('spanishEscalation', mgrEmails, 'empty', 0, res.truncated ? 'none escalated in what was read (the read hit its cap)' : 'nothing waiting ' + SPANISH_ESCALATE_DAYS + '+ days');
       return { outcome: res.truncated ? automationOutcome_('partial', 'the Spanish inbox read hit its cap — older requests were not read') : automationOutcome_('ok') };
     }
+    const to = notifyKeep_(mgrEmails, 'spanishEscalation', 'spanishEscalation', rows.length);   // 26post N
+    if (!to.length) return { outcome: res.truncated ? automationOutcome_('partial', 'the Spanish inbox read hit its cap — older requests were not read') : automationOutcome_('ok') };
     const body = spanishEscalationBody_(rows, { truncated: res.truncated });
     try {
       appSendMail_({
-        to: mgrEmails.join(','),
+        to: to.join(','),
         subject: 'Team Tools — ' + rows.length + ' Spanish Inbox request' + (rows.length === 1 ? '' : 's') + ' waiting ' + SPANISH_ESCALATE_DAYS + '+ days',
         body: body.text,
         htmlBody: buildBrandedEmailHtml_('Spanish Inbox — escalated requests', body.html, { tone: 'warn', subLabel: 'Spanish Inbox' }),
       });
     } catch (mailErr) {
-      logDigestDelivery_('spanishEscalation', mgrEmails, 'failed', rows.length, mailErr.message);
+      logDigestDelivery_('spanishEscalation', to, 'failed', rows.length, mailErr.message);
       return { outcome: automationOutcome_('failed', rows.length + ' escalated request(s) found but the digest could not be sent: ' + mailErr.message) };
     }
-    logDigestDelivery_('spanishEscalation', mgrEmails, 'sent', rows.length, res.truncated ? 'the inbox read hit its cap' : '');
+    logDigestDelivery_('spanishEscalation', to, 'sent', rows.length, res.truncated ? 'the inbox read hit its cap' : '');
     return { outcome: res.truncated ? automationOutcome_('partial', 'sent, but the Spanish inbox read hit its cap — older requests were not read') : automationOutcome_('ok') };
   });
 }

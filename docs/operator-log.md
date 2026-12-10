@@ -11,6 +11,15 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-10 — 26post N (email notifications per person) + FO-26-112
+
+Everyone now has **Settings → Email notifications**: one switch per automated email they receive, each line saying
+where the same thing still shows in the app. Documents to sign, coaching, a failed form submission and the app's
+alarms are always emailed and listed as such. The choices live in a new `NotifyPrefs` tab of the ADP spreadsheet
+(created on first use — leave it to the app). Admin → System → Email deliveries shows a turned-off email as
+**Turned off**. The external email composer's price picker and the Reference drawer's price lookup now show the
+item pictures too. Item pictures stay on the admin press (no nightly read — FO-26-113). Deploy Team Tools.
+
 ## 2026-12-10 — 26post O2 (OOP item pictures)
 
 Adds operator steps (see docs/operator-state.md, "OOP item pictures"): put each item's picture in an

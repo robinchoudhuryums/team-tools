@@ -347,6 +347,9 @@ the price is re-read from the sheet at Preview and Send and a change refuses. "E
 keeps the old fields, and the email says so — see [p26-o1](design-decisions.md#p26-o1).
 **26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
 press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
+**26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
+(the shell, `script_core.html`); the senders across the server ask the choice — see [p26-n](design-decisions.md#p26-n).
+The external composer's price picker and the Reference drawer's lookup draw the O2 pictures too (FO-26-112).
 
 ## Call Notes
 

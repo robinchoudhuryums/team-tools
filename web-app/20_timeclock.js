@@ -6474,6 +6474,7 @@ function sendDailyMissedPunchAlerts() {
     };
 
     missed.forEach(emp => {
+      if (notifyOff_(emp.email, 'missedPunchRep', 'missedPunchRep', 1)) return;   // 26post N
       try {
         appSendMail_({
           to: emp.email,
@@ -6508,7 +6509,7 @@ function sendDailyMissedPunchAlerts() {
       logDigestDelivery_('missedPunch', getManagerEmails_(), 'suppressed', missed.length, 'rode the daily brief');   // G3
       return settle();
     }
-    const recipients = getManagerEmails_();
+    const recipients = notifyKeep_(getManagerEmails_(), 'missedPunch', 'missedPunch', missed.length);   // 26post N
     if (recipients.length > 0) {
       mgrTried = true;
       const list = missed.map(e =>
@@ -6747,6 +6748,9 @@ function sendPayWeekReminders() {
         const pw = payWeekForEmp_({ payCycle: pc.payCycle, payAnchor: pc.payAnchor }, today);
         if (!pw || pw.remindOn !== today) continue;
         if (already[String(email).toLowerCase()]) continue;   // sent by an earlier run today
+        // 26post N: turned off — logged once and recorded as handled today, so
+        // the hourly make-up runs do not log it again.
+        if (notifyOff_(email, 'payWeek', 'payWeek', 1)) { sentNow.push(String(email).toLowerCase()); continue; }
         attempted++;
         const name = String(rows[r][EMP.NAME] || '').trim();
         try {
@@ -9755,7 +9759,7 @@ function confirmInferredForEmployee_(emp, date, punchType, reqTime, approverEmai
  *  Deferred past the ScriptLock by the caller (M-7). */
 function notifyManagersOfAdjustRequests_(emp, entries) {
   try {
-    const to = getManagerEmails_();
+    const to = notifyKeep_(getManagerEmails_(), 'adjustRequests');   // 26post N
     if (!to || !to.length || !entries || !entries.length) return;
     const n = entries.length;
     const subj = `${emp.name} requested ${n} punch adjustment${n === 1 ? '' : 's'}`;
@@ -9791,6 +9795,7 @@ function notifyManagersOfAdjustRequests_(emp, entries) {
  *  already committed — and PHI-free (a punch time is not clinical data). */
 function notifyEmployeeOfAdjustDecision_(emp, date, punchType, reqTime, reason, newStatus, action, endTime, intentNote) {
   if (!emp || !emp.email) return;
+  if (!notifyEmailWanted_(emp.email, 'adjustDecision')) return;   // 26post N
   try {
     const approved = newStatus === 'Approved';
     const verb = approved ? 'approved' : 'denied';
@@ -10219,7 +10224,7 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
   finally { lock.releaseLock(); }
 }
 function notifyManagerOldAdjustment_(emp, punchType, date, time, daysBack, reason) {
-  const recipients = getManagerEmails_();
+  const recipients = notifyKeep_(getManagerEmails_(), 'adjustRequests');   // 26post N
   if (recipients.length === 0) return;
   try {
     const empTz = empTz_(emp);
@@ -10260,6 +10265,7 @@ function notifyManagerOldAdjustment_(emp, punchType, date, time, daysBack, reaso
 }
 function notifyEmployeeOfDecision_(emp, date, type, notes, newStatus) {
   if (!emp || !emp.email) return;
+  if (!notifyEmailWanted_(emp.email, 'timeOffDecision')) return;   // 26post N
   try {
     const verb = newStatus === 'Approved' ? 'approved' :
                  newStatus === 'Denied'   ? 'denied'   : 'updated';

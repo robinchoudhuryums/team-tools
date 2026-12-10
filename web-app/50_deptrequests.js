@@ -1508,6 +1508,8 @@ function sendDeptRequestReminderDigest() {
       return { outcome: automationOutcome_('ok') };
     }
 
+    const to = notifyKeep_(mgrEmails, 'deptReqReminder', 'deptReqReminder', overdue.length);   // 26post N
+    if (!to.length) return { outcome: automationOutcome_('ok') };
     const byDept = {};
     overdue.forEach(function (o) { (byDept[o.dept] = byDept[o.dept] || []).push(o); });
     const depts = Object.keys(byDept).sort();
@@ -1527,7 +1529,7 @@ function sendDeptRequestReminderDigest() {
     }).join('\n\n') + '\n\nOpen Metrics → Dept Requests for the full list.';
     try {
       appSendMail_({
-        to: mgrEmails.join(','),
+        to: to.join(','),
         subject: 'Team Tools — ' + overdue.length + ' department request(s) past SLA',
         body: textBody,
         htmlBody: buildBrandedEmailHtml_('Department requests past SLA', bodyHtml, { tone: 'warn', subLabel: 'Dept Requests' }),
@@ -1535,11 +1537,11 @@ function sendDeptRequestReminderDigest() {
     } catch (mailErr) {
       // MAIL-4 (cycle 23): an undelivered reminder used to reach only the log.
       Logger.log('dept-request reminder send failed: ' + mailErr.message);
-      logDigestDelivery_('deptReqReminder', mgrEmails, 'failed', overdue.length, mailErr.message);   // G3
+      logDigestDelivery_('deptReqReminder', to, 'failed', overdue.length, mailErr.message);   // G3
       return { outcome: automationOutcome_('failed', overdue.length + ' overdue request(s) found but the reminder could not be sent: ' + mailErr.message) };
     }
-    logDigestDelivery_('deptReqReminder', mgrEmails, 'sent', overdue.length, '');   // G3
-    Logger.log('sendDeptRequestReminderDigest: ' + overdue.length + ' overdue emailed to ' + mgrEmails.length + ' manager(s).');
+    logDigestDelivery_('deptReqReminder', to, 'sent', overdue.length, '');   // G3
+    Logger.log('sendDeptRequestReminderDigest: ' + overdue.length + ' overdue emailed to ' + to.length + ' manager(s).');
     return { outcome: automationOutcome_('ok') };
   });
 }

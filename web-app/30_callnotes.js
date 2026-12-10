@@ -4270,6 +4270,7 @@ function sendCallNotesEodDigest() {
         continue;
       }
       if (unresolved.length === 0) continue;
+      if (notifyOff_(empObj.email, 'eod', 'eod', unresolved.length)) continue;   // 26post N
       // E1 follow-ups: a reminder that went (or did not) is a row; a rep with
       // nothing flagged gets none — an hourly "empty" per rep would bury the log.
       try {
@@ -4376,13 +4377,15 @@ function sendCallNotesWeeklyDigests() {
       const results = q.results || [];
       if (q.error) { logDigestDelivery_('weekly', mgrEmails, 'failed', null, label + ': the queue could not be read — ' + q.error); return; }
       if (!results.length && !(q.skippedReps || []).length) { logDigestDelivery_('weekly', mgrEmails, 'empty', 0, label + ': nothing flagged this week'); return; }
-      const sent = sendManagerFlagDigest_(mgrEmails, label, results, dateRange, q.skippedReps);
+      const to = notifyKeep_(mgrEmails, 'flagDigests', 'weekly', results.length);   // 26post N
+      if (!to.length) return;
+      const sent = sendManagerFlagDigest_(to, label, results, dateRange, q.skippedReps);
       if (sent && sent.error) {
         sendFails.push('the ' + what + ' digest could not be sent: ' + sent.error);
-        logDigestDelivery_('weekly', mgrEmails, 'failed', results.length, label + ': ' + sent.error);
+        logDigestDelivery_('weekly', to, 'failed', results.length, label + ': ' + sent.error);
       } else {
         delivered++;
-        logDigestDelivery_('weekly', mgrEmails, 'sent', results.length, label + ((q.skippedReps || []).length ? ' — incomplete, ' + q.skippedReps.length + ' rep Sheet(s) unreadable' : ''));
+        logDigestDelivery_('weekly', to, 'sent', results.length, label + ((q.skippedReps || []).length ? ' — incomplete, ' + q.skippedReps.length + ' rep Sheet(s) unreadable' : ''));
       }
     };
     sendQueue('Training Queue', training, 'training');
@@ -4456,16 +4459,17 @@ function sendCallNotesUrgentDigest() {
     const urgent = managerAggregateUrgent_(dateRange);
     const skipped = urgent.skippedReps || [];
     const count = (urgent.results || []).length;
-    if (count > 0 || skipped.length > 0) {
-      const sentU = sendManagerFlagDigest_(mgrEmails, 'Urgent', urgent.results || [], dateRange, urgent.skippedReps);
+    const toU = (count > 0 || skipped.length > 0) ? notifyKeep_(mgrEmails, 'flagDigests', 'urgent', count) : [];   // 26post N
+    if ((count > 0 || skipped.length > 0) && toU.length) {
+      const sentU = sendManagerFlagDigest_(toU, 'Urgent', urgent.results || [], dateRange, urgent.skippedReps);
       if (sentU && sentU.error) {
         // F4 (cycle 25): nothing was sent — a failed run, and the heartbeat withheld.
-        logDigestDelivery_('urgent', mgrEmails, 'failed', count, sentU.error);   // G3
+        logDigestDelivery_('urgent', toU, 'failed', count, sentU.error);   // G3
         Logger.log('sendCallNotesUrgentDigest: send failed — no heartbeat.');
         return { outcome: automationOutcome_('failed', 'the urgent digest could not be sent: ' + sentU.error) };
       }
-      logDigestDelivery_('urgent', mgrEmails, 'sent', count, skipped.length ? 'incomplete — ' + skipped.length + ' rep Sheet(s) unreadable' : '');   // G3
-    } else {
+      logDigestDelivery_('urgent', toU, 'sent', count, skipped.length ? 'incomplete — ' + skipped.length + ' rep Sheet(s) unreadable' : '');   // G3
+    } else if (!(count > 0 || skipped.length > 0)) {
       logDigestDelivery_('urgent', mgrEmails, 'empty', 0, 'no urgent notes');   // G3
     }
     stampDigestLastRun_('urgent');

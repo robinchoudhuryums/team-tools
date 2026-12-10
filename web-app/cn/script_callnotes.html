@@ -2552,6 +2552,7 @@
     background: var(--paper-card);
   }
   .cn-oop-row-main { flex: 1; min-width: 0; }
+  .cn-oop-row > .cn-oopo-thumb { align-self: flex-start; }   /* FO-26-112: the picture sits by the item's name */
   .cn-oop-row-name {
     font-size: 13px; color: var(--ink);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -13754,6 +13755,7 @@ var CN_DIGEST_DELIVERY_STATUS_ = {
   suppressed: { label: 'Suppressed', color: 'var(--muted)' },
   failed: { label: 'Failed', color: 'var(--danger-deep)' },
   empty: { label: 'Nothing to send', color: 'var(--muted)' },
+  off: { label: 'Turned off', color: 'var(--muted)' },   // 26post N — the recipient turned this email off
 };
 function cnRenderDigestDeliveries_(res) {
   var wrap = function (inner) {
@@ -13782,12 +13784,12 @@ function cnRenderDigestDeliveries_(res) {
   var label = function (k) { return (res.labels && res.labels[k]) || CN_DIGEST_LABELS_[k] || k; };   // the server's map leads (E1 follow-ups)
   var order = [], by = {};
   rows.forEach(function (r) {
-    if (!by[r.digest]) { by[r.digest] = { last: r, n: { sent: 0, suppressed: 0, failed: 0, empty: 0 } }; order.push(r.digest); }
+    if (!by[r.digest]) { by[r.digest] = { last: r, n: { sent: 0, suppressed: 0, failed: 0, empty: 0, off: 0 } }; order.push(r.digest); }
     if (by[r.digest].n[r.status] !== undefined) by[r.digest].n[r.status]++;
   });
   var summary = order.map(function (k) {
     var d = by[k], st = CN_DIGEST_DELIVERY_STATUS_[d.last.status] || CN_DIGEST_DELIVERY_STATUS_.failed;
-    var parts = ['sent', 'suppressed', 'failed', 'empty'].filter(function (s) { return d.n[s]; }).map(function (s) {
+    var parts = ['sent', 'suppressed', 'failed', 'empty', 'off'].filter(function (s) { return d.n[s]; }).map(function (s) {
       return esc(String(d.n[s])) + ' ' + esc(CN_DIGEST_DELIVERY_STATUS_[s].label.toLowerCase());
     });
     return '<div style="font-size:12px;padding:2px 0' + (d.n.failed ? ';color:var(--danger-deep)' : '') + '">' +
@@ -17662,7 +17664,9 @@ function cnExtOopRenderResults_(res) {
     var sub = [];
     if (m.code) sub.push(esc(m.code));
     if (eff) sub.push('effective ' + esc(eff));
+    // FO-26-112: the item's picture, as in the OOP Order picker (O2) — by key.
     return '<div class="cn-oop-row">' +
+      cnOopThumbHtml_(m.imageKey, 'sm') +
       '<div class="cn-oop-row-main">' +
         '<div class="cn-oop-row-name">' + esc(m.name) + '</div>' +
         (sub.length ? '<div class="cn-oop-row-eff">' + sub.join(' \u00b7 ') + '</div>' : '') +
@@ -17675,6 +17679,7 @@ function cnExtOopRenderResults_(res) {
   // an attribute comes back DECODED (g49), and re-encoding a number a customer
   // will be charged is exactly the round trip not to make.
   host._oopMatches = matches;
+  cnOopLoadImages_(matches.map(function (m) { return m.imageKey; }));   // FO-26-112
 }
 
 var CN_OOP_TIMER = null;

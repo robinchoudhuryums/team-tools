@@ -3089,6 +3089,14 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   trigger-jitter could double-match a rep within the same local hour — a
   benign duplicate reminder, not a miss.
 
+  **AMENDED (26post N, operator 2026-12-09 — "allow users to adjust notification
+  settings").** Each person turns the automated emails they receive on or off by
+  type. A sender asks `notifyEmailWanted_` (or `notifyKeep_` over a list, which logs
+  an `off` row), and a pin derived from every `appSendMail_` call holds it: a new
+  automated email either asks, or is named on `NOTIFY_ALWAYS` with its reason. A
+  digest everyone turned off is an ok run, not a failure; an hourly job records an
+  off person as handled for the day so its make-up runs do not log them again.
+
   **AMENDED (26post R1, operator 2026-12-01 — "automated emails are firing
   on weekends/holidays").** Every trigger here is `everyDays(1)` or hourly, so
   every digest and reminder went out on a Saturday, a Sunday and a company

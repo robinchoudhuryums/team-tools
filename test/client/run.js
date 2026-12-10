@@ -2880,6 +2880,18 @@ function autoContract_(ctx) {
       return { today: f(n), send: true, why: '', since: f(y), daysBack: 1 };
     };
   }
+  notifyAllOn_(ctx);
+  return ctx;
+}
+// 26post N — every automated sender asks the recipient's email preference. A
+// pin about something else gets "everyone wants every email": the REAL
+// notifyKeep_ / notifyOff_ over a notifyEmailWanted_ that answers yes (the
+// rule itself is driven by its own pins over the real one).
+function notifyAllOn_(ctx) {
+  if (typeof ctx.notifyEmailWanted_ !== 'function') ctx.notifyEmailWanted_ = function () { return true; };
+  vm.runInContext(['notifyKeep_', 'notifyOff_'].filter((f) => typeof ctx[f] !== 'function')
+    .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  if (typeof ctx.logDigestDelivery_ !== 'function') ctx.logDigestDelivery_ = function () {};
   return ctx;
 }
 // extract a top-level `const NAME = {...};` object literal from a source file
@@ -14548,8 +14560,9 @@ test("OOP-C: oopRowObj_ against the operator's REAL header row — the name is f
   const sCtx = { String: String, Array: Array, Math: Math, JSON: JSON, Object: Object,
     OOP_MAX_ROWS: 5000, OOP_TOP: 8 };
   vm.createContext(sCtx);
-  ['oopHeaderRole_', 'oopNameCol_', 'hcpcsParse_', 'oopRowObj_', 'insPayorScore_', 'oopMatchScore_', 'searchOopPricing']
+  ['oopHeaderRole_', 'oopNameCol_', 'hcpcsParse_', 'oopRowObj_', 'insPayorScore_', 'oopMatchScore_', 'oopAttachImageKeys_', 'searchOopPricing']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), sCtx, { filename: f }));
+  sCtx.oopImageIndex_ = () => ({});   // O2: no picture index
   const GRID = [
     ['HCPCS', 'Category', 'Item', 'OOP Price', 'Area Eligibility', 'EffectiveDate'],
     ['K0800 (C/C)', 'POV/Scooter', 'Drive Scout 3 Wheel', '$920.00', 'Open', '09/16/2026'],
@@ -15636,7 +15649,7 @@ test('T2: a value the panel COLOURS is a value it can EXPLAIN — the tone and t
 // being called — must leave the list. The list only shrinks.
 const X1_NO_FIXTURE_READS = [   // reads no scenario photographs yet — each is owed a fixture when one does
     'adminScanStoredFormulas', 'exportAdpRange', 'exportCallNotesRange', 'getCallNoteAuditHistory', 'getDeployStamp',
-    'getFormByToken', 'getFormCatalog', 'getFormSubmission',
+    'getFormByToken', 'getFormSubmission',
     'getIntakeAgents', 'getMySentForms', 'getQuiz',
     'intakePreviewPAP',
     'intakePreviewPMD', 'intakePreviewPPD', 'kbGetFacetGuidance', 'kbGetImageData', 'kbGetRevisions',
@@ -35824,7 +35837,7 @@ const b10Ctx_ = (fns, extra) => {
     extra || {}));
   if (fns.indexOf('intakeParseWeight_') >= 0) vm.runInContext(intakeWeightBoundsSrc_(), ctx);   // Batch 11
   fns.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
-  return ctx;
+  return notifyAllOn_(ctx);   // 26post N
 };
 const b10J = (x) => JSON.parse(JSON.stringify(x));
 
@@ -46573,7 +46586,7 @@ const p1Ctx_ = (extra) => {
     .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
   ['addDaysIso_', 'isoFromUtc_', 'biweeklyRangeFor_', 'payWeekReminder_', 'payWeekForEmp_', 'payWeekDateText_', 'payWeekTask_', 'payWeekEmail_', 'sendPayWeekReminders']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
-  return ctx;
+  return notifyAllOn_(ctx);   // 26post N
 };
 const p1J = (x) => JSON.parse(JSON.stringify(x));
 
@@ -54807,6 +54820,7 @@ test('R2: one email per assignee per action, the details only to an address insi
     isOrgEmail_: (e) => /@ums\.com$/.test(e), appSendMail_: (o) => sent.push(o),
     spanishAssignEmail_: (n, who, url, details) => ({ subject: 's' + n, html: 'h', text: JSON.stringify((details || []).map((x) => x.threadId)) }) });
   ['spanishAssignNotices_', 'spanishNotifyAssignees_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  notifyAllOn_(c);   // 26post N
   const n = c.spanishNotifyAssignees_([{ by: 'ana@ums.com', threadId: 't1' }, { by: 'ana@ums.com', threadId: 't2' }, { by: 'x@gmail.com', threadId: 't3' }, { by: 'boss@ums.com', threadId: 't4' }],
     { email: 'boss@ums.com', name: 'Boss' }, { t1: { threadId: 't1' }, t2: { threadId: 't2' }, t3: { threadId: 't3' } });
   assert.strictEqual(n, 2);
@@ -57197,7 +57211,8 @@ test('26post O2: each press plans its work — a picture whose source is unchang
   const cfg = fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8');
   assert.ok(/KB_IMAGE_REF_SKIP_TABS = \[[^\]]*'OopImages', 'OopImageIndex'\]/.test(cfg), 'the article-image clean-up never reads the item pictures (FO-26-98 removes unused ARTICLE images)');
   const search = stripJsComments_(extractRawFunction('Code.js', 'searchOopPricing'));
-  assert.ok(/try \{ imgIdx = oopImageIndex_\(\); \} catch \(eI\) \{ imgIdx = \{\}; \}/.test(search) && /m\.imageKey = e\.key;/.test(search), 'a search carries each item\'s picture KEY — never an address — and a failed index read never fails the search');
+  const attach = stripJsComments_(extractRawFunction('Code.js', 'oopAttachImageKeys_'));
+  assert.ok(/oopAttachImageKeys_\(matches\)/.test(search) && /try \{ imgIdx = oopImageIndex_\(\); \} catch \(eI\) \{ imgIdx = \{\}; \}/.test(attach) && /m\.imageKey = e\.key;/.test(attach), 'a search carries each item\'s picture KEY — never an address — and a failed index read never fails the search (FO-26-112: through the one helper)');
   assert.ok(!/getContentUrl|contentUrl/.test(search) && !/getContentUrl/.test(stripJsComments_(extractRawFunction('Code.js', 'getOopItemImages'))), 'no endpoint a page calls touches a content URL');
 });
 
@@ -57221,6 +57236,193 @@ test('26post O2: the picker\'s picture slot — the image once loaded, a quiet b
   assert.ok(/Read 4 · unchanged 32 · stored 3 new · no picture 5/.test(sec) && /Bench &lt;x> \(K1\) — the image address answered 404/.test(sec), 'the press: its counts, and each failure by item with why');
   assert.ok(/Not read yet/.test(c.cnOopImagesSecHtml_({ read: false }, null)), 'never read: said');
   assert.ok(/could not be read: boom/.test(c.cnOopImagesSecHtml_({ error: 'boom' }, null)), 'an unreadable index: said, never "none"');
+});
+
+console.log('\n26post N (operator 2026-12-09) — email notifications per person; FO-26-112 pictures in the other pickers');
+const nCtx_ = (extra) => {
+  const c = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, Logger: { log() {} } }, extra || {}));
+  vm.runInContext(['NOTIFY_EMAIL_TYPES', 'NOTIFY_ALWAYS', 'NOTIFY_PREFS_TAB', 'NOTIFY_PREFS_HEADERS', 'NOTIFY_PREFS_CACHE_KEY', 'NOTIFY_PREFS_CACHE_SEC', 'NOTIFY_OFF_REASON']
+    .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
+  vm.runInContext('var _notifyPrefsMemo = null;', c);
+  ['notifyPrefsFromRows_', 'notifyPrefsAll_', 'notifyEmailWanted_', 'notifyKeep_', 'notifyOff_', 'notifyTypesFor_', 'notifyOffListApply_', 'getMyNotifyPrefs', 'saveMyNotifyPrefs']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+};
+const nJ = (x) => JSON.parse(JSON.stringify(x));
+
+test('26post N: the stored row is the types a person turned OFF — only keys the registry offers survive (an always-emailed or unknown key can never switch a send off), the latest row wins, a cell with no address is skipped; a change moves only the keys offered (driven)', () => {
+  const c = nCtx_();
+  const m = nJ(c.notifyPrefsFromRows_([
+    ['Rep@X.com', 'payWeek, eod,docs,bogus', 1], ['', 'eod', 2], ['not-an-address', 'eod', 3], ['mgr@x.com', '', 4], ['rep@x.com', 'adjustDecision', 5]]));
+  assert.deepStrictEqual(m, { 'rep@x.com': { adjustDecision: true }, 'mgr@x.com': {} }, 'lowercased, the later row wins, docs (always) and an unknown key dropped');
+  assert.deepStrictEqual(nJ(c.notifyPrefsFromRows_([['a@x.com', 'docs,coaching,system,formFailed', 1]])), { 'a@x.com': {} }, 'THE GUARD: no always-emailed key can be stored as off');
+  const allowed = ['payWeek', 'eod'];
+  assert.strictEqual(c.notifyOffListApply_('eod', { payWeek: false, adjustRequests: false, eod: true }, allowed), 'payWeek', 'off added, on removed, a key not offered to this person ignored');
+  assert.strictEqual(c.notifyOffListApply_('payWeek,eod', { payWeek: 'no' }, allowed), 'eod,payWeek', 'a value that is not a boolean moves nothing; the list is sorted');
+});
+
+test('26post N: who is offered what — every person their own emails, a manager the manager ones and the app\'s alarms, a Spanish Inbox member the assignment email; documents to sign and coaching are listed as always emailed for everyone (driven)', () => {
+  const c = nCtx_();
+  const keys = (o) => o.types.map((t) => t.key);
+  const rep = c.notifyTypesFor_({ isManager: false }, false), sp = c.notifyTypesFor_({ isManager: false }, true), mgr = c.notifyTypesFor_({ isManager: true }, false);
+  assert.ok(keys(rep).indexOf('adjustDecision') >= 0 && keys(rep).indexOf('adjustRequests') < 0 && keys(rep).indexOf('spanishAssigned') < 0, 'a rep: their own emails only');
+  assert.ok(keys(sp).indexOf('spanishAssigned') >= 0, 'a Spanish member: the assignment email');
+  assert.ok(keys(mgr).indexOf('adjustRequests') >= 0 && keys(mgr).indexOf('managerBrief') >= 0, 'a manager: the manager emails');
+  const always = (o) => o.always.map((t) => t.key).join(',');
+  assert.strictEqual(always(rep), 'docs,coaching,formFailed', 'documents and coaching always, for everyone (the operator\'s decision)');
+  assert.strictEqual(always(mgr), 'docs,coaching,formFailed,system', 'and the app\'s alarms for a manager');
+  const optional = {}; c.NOTIFY_EMAIL_TYPES.forEach((t) => { optional[t.key] = 1; assert.ok(t.label && t.inApp, t.key + ' names where it still shows in the app (in-app is always on)'); });
+  ['docs', 'coaching'].forEach((k) => assert.ok(!optional[k], k + ' is never an optional type'));
+});
+
+test('26post N: notifyEmailWanted_ — an email someone turned off is not sent; an always-emailed or unknown type, an empty address and an UNREADABLE store all send (a nuisance beats a miss), and a store that failed is not re-read for every recipient; notifyKeep_ keeps the order and logs each off recipient as "off" under the digest key (driven)', () => {
+  let reads = 0, fail = false;
+  const logs = [];
+  const c = nCtx_({ logDigestDelivery_: (k, r, st, n, why) => logs.push([k, r.join(','), st, n, why].join('|')) });
+  c.notifyPrefsAll_ = () => { reads++; if (fail) throw new Error('quota'); return { 'a@x.com': { payWeek: true }, 'm@x.com': { managerBrief: true } }; };
+  assert.strictEqual(c.notifyEmailWanted_('A@x.com', 'payWeek'), false, 'turned off: not sent (case-insensitive)');
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'eod'), true, 'another type: sent');
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'docs'), true, 'an always-emailed type is never asked');
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'nope'), true, 'an unknown type sends');
+  assert.strictEqual(c.notifyEmailWanted_('', 'payWeek'), true, 'no address: the caller decides');
+  assert.deepStrictEqual(nJ(c.notifyKeep_(['m@x.com', 'n@x.com', 'a@x.com'], 'managerBrief', 'managerBrief', 3)), ['n@x.com', 'a@x.com'], 'kept in order');
+  assert.deepStrictEqual(logs, ['managerBrief|m@x.com|off|3|turned off by the recipient'], 'the off recipient is a delivery row, never a silent gap');
+  assert.deepStrictEqual(nJ(c.notifyKeep_('a@x.com, b@x.com', 'payWeek')), ['b@x.com'], 'a comma list too; no digest key, no row');
+  assert.strictEqual(logs.length, 1);
+  assert.strictEqual(c.notifyOff_('a@x.com', 'payWeek', 'payWeek', 1), true, 'notifyOff_: true when turned off');
+  assert.strictEqual(c.notifyOff_('', 'payWeek', 'payWeek', 1), false, 'and never for an empty address');
+  fail = true; vm.runInContext('_notifyPrefsMemo = null;', c); reads = 0;
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'payWeek'), true, 'THE FAIL DIRECTION: an unreadable store sends');
+  assert.strictEqual(c.notifyEmailWanted_('m@x.com', 'managerBrief'), true);
+  assert.strictEqual(reads, 1, 'and is read once in this run, not once per recipient');
+});
+
+test('26post N: the store — a missing tab is everyone on (not a failure); a read is cached, never with a failure in it (driven)', () => {
+  const puts = [];
+  let tab = null;
+  const c = nCtx_({ CacheService: { getScriptCache: () => ({ get: () => null, put: (k, v) => puts.push(k + '=' + v) }) },
+    getAdpSS_: () => ({ getSheetByName: () => tab }) });
+  assert.deepStrictEqual(nJ(c.notifyPrefsAll_()), {}, 'no tab: everyone has every email');
+  vm.runInContext('_notifyPrefsMemo = null;', c);
+  tab = { getLastRow: () => 2, getRange: () => ({ getValues: () => [['a@x.com', 'eod', 1]] }) };
+  assert.deepStrictEqual(nJ(c.notifyPrefsAll_()), { 'a@x.com': { eod: true } });
+  assert.ok(puts.length === 2 && puts[1] === 'notify_prefs_v1={"a@x.com":{"eod":true}}', 'cached under its key');
+  vm.runInContext('_notifyPrefsMemo = null;', c);
+  tab = { getLastRow: () => { throw new Error('Service Spreadsheets failed'); } };
+  assert.throws(() => c.notifyPrefsAll_(), /Service Spreadsheets/, 'a failed read THROWS — the caller decides what it means');
+  assert.strictEqual(puts.length, 2, 'and nothing was cached for it (g129)');
+});
+
+test('26post N: getMyNotifyPrefs — the caller\'s own switches, offered by role; an unreadable store is SAID, never drawn as everything on; saveMyNotifyPrefs refuses before the lock, moves only the keys this person is offered, merges into the stored row in place (F18) and drops the cache (driven)', () => {
+  const sheetRows = [['other@x.com', 'eod', 1], ['rep@x.com', 'payWeek', 2]];
+  const wrote = [], appended = [], removed = [];
+  let locked = 0, emp = { id: 'E1', email: 'Rep@x.com', isManager: false }, failRead = false;
+  const tab = { getLastRow: () => sheetRows.length + 1,
+    getRange: (r, col, n) => ({ getValues: () => sheetRows.slice(r - 2, r - 2 + n).map((x) => x.slice()), setValues: (v) => { wrote.push([r, v[0].slice(0, 2)]); sheetRows[r - 2] = v[0]; } }) };
+  const c = nCtx_({ getEmployeeInfo_: () => emp, canSeeSpanishInbox_: () => false, getFlag_: () => false,
+    LockService: { getScriptLock: () => ({ waitLock: () => { locked++; }, releaseLock() {} }) },
+    getAdpSS_: () => ({ getSheetByName: () => tab }), sheetSafeRows_: (r) => r,
+    appendRowsSafe_: (sh, rows) => appended.push(rows[0].slice(0, 2)),
+    CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove: (k) => removed.push(k) }) },
+    writeAuditLog_() {} });
+  const real = c.notifyPrefsAll_;
+  c.notifyPrefsAll_ = () => { if (failRead) throw new Error('quota'); return real(); };
+  let r = nJ(c.getMyNotifyPrefs());
+  assert.ok(r.types.every((t) => t.group === 'all'), 'a rep is offered their own emails only');
+  assert.strictEqual(r.types.filter((t) => t.key === 'payWeek')[0].on, false, 'their stored choice');
+  assert.strictEqual(r.types.filter((t) => t.key === 'eod')[0].on, true, 'not another person\'s');
+  failRead = true; vm.runInContext('_notifyPrefsMemo = null;', c);
+  assert.ok(/could not be read/.test(c.getMyNotifyPrefs().error), 'THE HONEST FAILURE: an unreadable store is an error, never every switch on');
+  failRead = false;
+  emp = null;
+  assert.ok(/not registered/.test(c.saveMyNotifyPrefs({ eod: false }).error) && locked === 0, 'an unregistered caller is refused before the lock');
+  emp = { id: 'E1', email: 'Rep@x.com', isManager: false };
+  assert.ok(/Nothing to change/.test(c.saveMyNotifyPrefs({ adjustRequests: false, docs: false }).error) && locked === 0, 'a key this person is not offered moves nothing (a manager email, an always-emailed one)');
+  r = nJ(c.saveMyNotifyPrefs({ eod: false }));
+  assert.ok(r.success && r.on.eod === false && r.on.payWeek === false, 'merged: eod off, payWeek still off (another tab\'s change kept)');
+  assert.deepStrictEqual(nJ(wrote), [[3, ['rep@x.com', 'eod,payWeek']]], 'the person\'s own row rewritten in place');
+  assert.deepStrictEqual(removed, ['notify_prefs_v1'], 'and the cache dropped');
+  emp = { id: 'E2', email: 'new@x.com', isManager: true };
+  r = nJ(c.saveMyNotifyPrefs({ managerBrief: false }));
+  assert.ok(r.success && r.on.managerBrief === false, 'a manager may turn the brief off');
+  assert.deepStrictEqual(nJ(appended), [['new@x.com', 'managerBrief']], 'a person with no row gets one');
+});
+
+test('26post N: THE NET — every automated sender asks the recipient\'s preference, or sends one of the always-emailed kinds; documents to sign and coaching never ask; every optional type is read by a sender and every type a sender names exists (derived from the server\'s appSendMail_ calls)', () => {
+  const src = stripJsComments_(serverSource());
+  const fns = {};
+  const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g;
+  let mm; const starts = [];
+  while ((mm = re.exec(src))) starts.push([mm[1], mm.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  const c = nCtx_();
+  const always = {}; c.NOTIFY_ALWAYS.forEach((a) => a.senders.forEach((f) => { always[f] = a.key; }));
+  // A sender whose preference is asked by its CALLER, which builds the list it is handed.
+  const DELEGATED = {
+    sendManagerFlagDigest_: ['sendCallNotesWeeklyDigests', 'sendCallNotesUrgentDigest'],
+    sendOneRepEodDigest_: ['sendCallNotesEodDigest'],
+    sendManagerBriefEmail_: ['sendManagerDailyBrief'],
+    sendTrainingOverdueEmail_: ['sendTrainingOverdueDigest'],
+  };
+  const asks = (body) => /\bnotify(Keep_|Off_|EmailWanted_)\(/.test(body);
+  const senders = Object.keys(fns).filter((f) => f !== 'appSendMail_' && /\bappSendMail_\(/.test(fns[f]));
+  assert.ok(senders.length >= 25, 'sanity: the net sees the senders (' + senders.length + ')');
+  const bad = [];
+  senders.forEach((f) => {
+    if (always[f]) { if (asks(fns[f])) bad.push(f + ' is always-emailed (' + always[f] + ') yet asks a preference'); return; }
+    if (asks(fns[f])) return;
+    if (DELEGATED[f]) {
+      const callers = Object.keys(fns).filter((g) => g !== f && new RegExp('\\b' + f + '\\(').test(fns[g]));
+      assert.deepStrictEqual(callers.sort(), DELEGATED[f].slice().sort(), 'every caller of ' + f + ' is named, so none can skip the preference');
+      DELEGATED[f].forEach((g) => { if (!asks(fns[g])) bad.push(g + ' hands ' + f + ' a list it never filtered'); });
+      return;
+    }
+    bad.push(f + ' sends an automated email and neither asks the preference nor is named on NOTIFY_ALWAYS');
+  });
+  assert.deepStrictEqual(bad, [], 'every automated sender is decided');
+  Object.keys(always).forEach((f) => assert.ok(fns[f], 'NOTIFY_ALWAYS names a real function: ' + f));
+  const used = {};
+  const lit = /\bnotify(?:Keep_|Off_|EmailWanted_)\([^;]*?'([A-Za-z]+)'/g;
+  Object.keys(fns).forEach((f) => { if (/^notify(Keep_|Off_|EmailWanted_|TypesFor_)$/.test(f)) return; let x; while ((x = lit.exec(fns[f]))) used[x[1]] = (used[x[1]] || 0) + 1; });
+  const known = c.NOTIFY_EMAIL_TYPES.map((t) => t.key);
+  Object.keys(used).forEach((k) => assert.ok(known.indexOf(k) >= 0, 'a sender asks for a type the registry does not offer: ' + k));
+  known.forEach((k) => assert.ok(used[k], 'the registry offers a switch no sender reads (g04): ' + k));
+  ['notifyEmpDocIssued_', 'notifyEmpDocSigned_', 'sendEmployeeOverdueDocsEmail_', 'coachSendMail_'].forEach((f) =>
+    assert.ok(fns[f] && !asks(fns[f]), f + ' — documents to sign and coaching are always emailed (the operator\'s decision)'));
+});
+
+test('26post N: what a switch changes in each job — the off recipient is logged "off" and the rest are sent; a digest everyone turned off sends nothing and is not a failure (driven: the brief, the dept reminder, the pay-week make-up)', () => {
+  const src = stripJsComments_(serverSource());
+  assert.ok(/if \(notifyOff_\(email, 'payWeek', 'payWeek', 1\)\) \{ sentNow\.push\(String\(email\)\.toLowerCase\(\)\); continue; \}/.test(src),
+    'pay week: an off recipient is recorded as handled today, so the hourly make-up run does not log it again');
+  const dept = stripJsComments_(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'));
+  assert.ok(/const to = notifyKeep_\(mgrEmails, 'deptReqReminder', 'deptReqReminder', overdue\.length\);\s*if \(!to\.length\) return \{ outcome: automationOutcome_\('ok'\) \};/.test(dept), 'the dept reminder: everyone off is an ok run');
+  assert.ok(!/to: mgrEmails\.join/.test(dept) && /to: to\.join\(','\)/.test(dept), 'and it mails only the kept list');
+  const esc = stripJsComments_(extractRawFunction('Code.js', 'sendSpanishEscalationDigest'));
+  assert.ok(/if \(!to\.length\) return \{ outcome: res\.truncated \? automationOutcome_\('partial'/.test(esc), 'the escalation: everyone off keeps a capped read partial');
+  const urgent = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
+  assert.ok(/sendManagerFlagDigest_\(toU,/.test(urgent) && /logDigestDelivery_\('urgent', toU, 'sent'/.test(urgent) && !/logDigestDelivery_\('urgent', mgrEmails, 'sent'/.test(urgent), 'the urgent digest: sent to, and logged as sent to, the kept list only');
+  const weekly = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesWeeklyDigests'));
+  assert.ok(/sendManagerFlagDigest_\(to, label/.test(weekly) && /logDigestDelivery_\('weekly', to, 'sent'/.test(weekly), 'the weekly digests: the kept list');
+});
+
+test('26post N: the panel — one switch per email in its group, where it still shows in the app, the always-emailed list; a loading state, an error said; switches are buttons so the overlay\'s discard guard never asks (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({ String, Array, Object, JSON, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), icon: (n) => '<i data-i="' + n + '"></i>' });
+  vm.runInContext(/^var NOTIFY_PREFS_GROUPS_ = [\s\S]*?;$/m.exec(core)[0] + '\n' + extractFnFrom(core, 'notifyPrefsHtml_'), c);
+  assert.ok(/Loading your email settings/.test(c.notifyPrefsHtml_({ loading: true })), 'loading');
+  assert.ok(/role="alert"[\s\S]*could not/.test(c.notifyPrefsHtml_({ res: { error: 'Your email settings could not be read just now.' } })), 'an error is said, not drawn as switches');
+  const html = c.notifyPrefsHtml_({ busy: { eod: true }, msg: 'Not saved — quota.', msgBad: true, res: { briefOn: true,
+    types: [{ key: 'payWeek', group: 'all', on: false, label: 'Pay week', inApp: 'Time / PTO' }, { key: 'eod', group: 'all', on: true, label: 'EOD', inApp: 'Call Notes' },
+      { key: 'managerBrief', group: 'manager', on: true, label: 'Brief', inApp: 'Dashboard' }],
+    always: [{ key: 'docs', label: 'Documents to sign', why: 'Always emailed — HR.' }] } });
+  assert.ok(/For you[\s\S]*Pay week[\s\S]*For managers[\s\S]*Brief/.test(html) && !/Spanish Inbox<\/h3>/.test(html), 'grouped; an empty group is not drawn');
+  assert.ok(/aria-checked="false"[^>]*data-np-key="payWeek"/.test(html) && /In the app: Time \/ PTO/.test(html), 'the stored state, and where it still shows');
+  assert.ok(/data-np-key="eod" disabled aria-busy="true"/.test(html), 'a switch waiting on the server is disabled');
+  assert.ok(/Always emailed<\/h3>[\s\S]*Documents to sign[\s\S]*Always emailed — HR\./.test(html), 'the always-emailed list, with its reason');
+  assert.ok(/daily brief is on/.test(html), 'a manager is told what rides the brief');
+  assert.ok(/np-err" role="status">Not saved — quota\./.test(html), 'a failed save is said');
+  assert.ok(!/<input/.test(html), 'THE GUARD: no input — a change event would mark the overlay dirty and Done would ask "Discard changes?" about work that was already saved');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

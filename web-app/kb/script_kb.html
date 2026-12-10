@@ -300,6 +300,9 @@
      vocabulary as its sibling, so the two halves of the band match. */
   .kb-ins-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 9px 11px; margin-top: 8px; background: var(--paper-card); }
   .kb-ins-row .kb-ins-name { display: block; margin-bottom: 4px; }
+  /* FO-26-112: a picture beside the item's name; the name keeps min-width:0 so it wraps, never the picture. */
+  .kb-oop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .kb-oop-head .kb-ins-name { margin-bottom: 0; min-width: 0; }
   .kb-ins-meta { font-size: .74rem; color: var(--muted-2); margin-top: 5px; line-height: 1.45; }
   .kb-meta-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; line-height: 1.3; }
   .kb-meta-chip { background: var(--paper-2); border-radius: var(--radius-sm); padding: 2px 7px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -2163,8 +2166,12 @@ function oopItemRowHtml_(m, matches, idx) {
   // what made the panel unreadable at speed: a rep mid-call scans for ONE of
   // them. The prices in particular were inline with the name, so an item with
   // three priced columns read as a sentence.
+  // FO-26-112: the item's picture beside its name (O2's thumbnail, by key).
+  // Guarded: the handbook app's copy of this partial has no Call Notes beside it.
+  var thumb = (m.imageKey && typeof cnOopThumbHtml_ === 'function') ? cnOopThumbHtml_(m.imageKey, 'sm') : '';
   return '<div class="kb-ins-row" data-kb-nav tabindex="-1">' +
-    '<div class="kb-ins-name">' + esc(m.name) + '</div>' +
+    (thumb ? '<div class="kb-oop-head">' + thumb + '<div class="kb-ins-name">' + esc(m.name) + '</div></div>'
+      : '<div class="kb-ins-name">' + esc(m.name) + '</div>') +
     '<div class="kb-oop-prices">' + oopPriceHtml_(m, idx) + '</div>' +
     (bits.length ? '<dl class="kb-oop-facts">' + bits.join('') + '</dl>' : '') +
     oopPayorXrefHtml_(m, matches) +
@@ -2491,6 +2498,7 @@ function oopRenderResults_(suffix, ctx, res) {
   // attribute comes back DECODED (g49), and a price is the last value in this
   // app that should be rebuilt from markup.
   host._oopItems = items;
+  if (typeof cnOopLoadImages_ === 'function') cnOopLoadImages_(items.map(function (m) { return m.imageKey; }));   // FO-26-112
 }
 
 // ── T4: keyboard navigation through the lookup results ─────────────────────

@@ -5847,6 +5847,54 @@
     "syncOopItemImages"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post N: per-person email preferences; FO-26-112 oopAttachImageKeys_",
+   "added": [
+    "NOTIFY_ALWAYS",
+    "NOTIFY_EMAIL_TYPES",
+    "NOTIFY_OFF_REASON",
+    "NOTIFY_PREFS_CACHE_KEY",
+    "NOTIFY_PREFS_CACHE_SEC",
+    "NOTIFY_PREFS_HEADERS",
+    "NOTIFY_PREFS_TAB",
+    "_notifyPrefsMemo",
+    "getMyNotifyPrefs",
+    "notifyEmailWanted_",
+    "notifyKeep_",
+    "notifyOffListApply_",
+    "notifyOff_",
+    "notifyPrefsAll_",
+    "notifyPrefsFromRows_",
+    "notifyTypesFor_",
+    "oopAttachImageKeys_",
+    "saveMyNotifyPrefs"
+   ],
+   "removed": [],
+   "changed": [
+    "DIGEST_DELIVERY_STATUSES",
+    "checkOopEligibility",
+    "notifyEmployeeOfAdjustDecision_",
+    "notifyEmployeeOfDecision_",
+    "notifyManagerOldAdjustment_",
+    "notifyManagerTrainingQuestion_",
+    "notifyManagersOfAdjustRequests_",
+    "notifyRepOfFormSubmission_",
+    "notifyTrainingAssigned_",
+    "searchOopPricing",
+    "sendCallNotesEodDigest",
+    "sendCallNotesUrgentDigest",
+    "sendCallNotesWeeklyDigests",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendPayWeekReminders",
+    "sendSpanishEscalationDigest",
+    "sendTrainingOverdueDigest",
+    "spanishNotifyAssignees_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6719,7 +6767,7 @@
   "DIGEST_DELIVERY_STATUSES": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "74f9d342276825a2"
+   "sha": "504d7c1485de87a8"
   },
   "DIGEST_DELIVERY_VIEW_DAYS": {
    "file": "00_config.js",
@@ -8261,6 +8309,41 @@
    "kind": "const",
    "sha": "7a0dc3c58da6b826"
   },
+  "NOTIFY_ALWAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "40ef741fb3649261"
+  },
+  "NOTIFY_EMAIL_TYPES": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "a433b24fffac13c0"
+  },
+  "NOTIFY_OFF_REASON": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "17cdcd1b8cf6ae05"
+  },
+  "NOTIFY_PREFS_CACHE_KEY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c55dcda3730aa50d"
+  },
+  "NOTIFY_PREFS_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "50928948efa68334"
+  },
+  "NOTIFY_PREFS_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "2250d0a95c895576"
+  },
+  "NOTIFY_PREFS_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d455acda104ae98d"
+  },
   "OFFBOARDED_EMAILS_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -9566,6 +9649,11 @@
    "kind": "let",
    "sha": "9d98dde947eb1635"
   },
+  "_notifyPrefsMemo": {
+   "file": "10_core.js",
+   "kind": "let",
+   "sha": "07d3aa46fdc9e43f"
+  },
   "_personalSsCache": {
    "file": "00_config.js",
    "kind": "let",
@@ -10669,7 +10757,7 @@
   "checkOopEligibility": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "0d0eba8a6deed2af"
+   "sha": "aaf9a4ffa14f09a4"
   },
   "checkOpenPunches": {
    "file": "20_timeclock.js",
@@ -12815,6 +12903,11 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "95a71aaa874b53dc"
+  },
+  "getMyNotifyPrefs": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "2022776242f7561f"
   },
   "getMyPayStatement": {
    "file": "20_timeclock.js",
@@ -15116,6 +15209,11 @@
    "kind": "function",
    "sha": "21ddc92bf240c0cb"
   },
+  "notifyEmailWanted_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "0887edf7b821aeb0"
+  },
   "notifyEmpDocIssued_": {
    "file": "81_empdocs.js",
    "kind": "function",
@@ -15129,12 +15227,17 @@
   "notifyEmployeeOfAdjustDecision_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "8030fd8434b2a61b"
+   "sha": "bca0406d98ad5ff5"
   },
   "notifyEmployeeOfDecision_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "9cb9f5f08ddadca1"
+   "sha": "e1a533fd02a736d5"
+  },
+  "notifyKeep_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "946f38549b8a0dc6"
   },
   "notifyManagerOfCoachingAck_": {
    "file": "82_coaching.js",
@@ -15144,17 +15247,37 @@
   "notifyManagerOldAdjustment_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "38cc5cf787d27c03"
+   "sha": "43700e62f51aea9e"
   },
   "notifyManagerTrainingQuestion_": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "b94e52155b96c4d9"
+   "sha": "1a3681ecdde0bdca"
   },
   "notifyManagersOfAdjustRequests_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c0375cccf88e1ba4"
+   "sha": "da8522399efe9ca1"
+  },
+  "notifyOffListApply_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "dce502409866cf61"
+  },
+  "notifyOff_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "ee95b59076833f6c"
+  },
+  "notifyPrefsAll_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "5b6665838c0fa222"
+  },
+  "notifyPrefsFromRows_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "1568ef6104f10f64"
   },
   "notifyRepOfCoachingNudge_": {
    "file": "82_coaching.js",
@@ -15179,12 +15302,17 @@
   "notifyRepOfFormSubmission_": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "cb1195db86d49d33"
+   "sha": "c213c9fc08918624"
   },
   "notifyTrainingAssigned_": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "a29a0c956912e935"
+   "sha": "9a4b689c62a71494"
+  },
+  "notifyTypesFor_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "f9c1fbf8009a0a82"
   },
   "nthWeekday_": {
    "file": "10_core.js",
@@ -15205,6 +15333,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "a45b4c990befc84d"
+  },
+  "oopAttachImageKeys_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "7098c338bbb908b2"
   },
   "oopBodyHasLine_": {
    "file": "70_kb.js",
@@ -16781,6 +16914,11 @@
    "kind": "function",
    "sha": "b582e199c7a008f9"
   },
+  "saveMyNotifyPrefs": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "7be8b700fbac8efd"
+  },
   "saveMyScratchpad": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -16919,7 +17057,7 @@
   "searchOopPricing": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "99d5217132beade9"
+   "sha": "ac8e3a70e6c6a423"
   },
   "searchReference": {
    "file": "70_kb.js",
@@ -16954,17 +17092,17 @@
   "sendCallNotesEodDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "c23ab5b3bc4041c8"
+   "sha": "c2f492e6dc1a29f7"
   },
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "8c664a01399443a6"
+   "sha": "26bc57fc9ebf226c"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "a8b89c99af024b14"
+   "sha": "e40555c32d3c13ea"
   },
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",
@@ -16974,12 +17112,12 @@
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "024f258127762108"
+   "sha": "cda6f62eb9fc637a"
   },
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "4acbd8ff1f176554"
+   "sha": "3f21a1ba6975da9b"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -16999,7 +17137,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "1735c25cde67e472"
+   "sha": "144e93bb1febd33f"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -17014,7 +17152,7 @@
   "sendPayWeekReminders": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "122bfab16addcdaa"
+   "sha": "55f19be2d4a904f3"
   },
   "sendRepEmail_": {
    "file": "10_core.js",
@@ -17024,12 +17162,12 @@
   "sendSpanishEscalationDigest": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "9746f17c93b7bc89"
+   "sha": "e246a2969bd06d48"
   },
   "sendTrainingOverdueDigest": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "790cec23e2d23319"
+   "sha": "81700d057877bd3c"
   },
   "sendTrainingOverdueEmail_": {
    "file": "80_training.js",
@@ -17329,7 +17467,7 @@
   "spanishNotifyAssignees_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "9fb493a60837a7fb"
+   "sha": "bfe71b7563dd2e43"
   },
   "spanishOpenLoad_": {
    "file": "51_spanish.js",

@@ -2631,6 +2631,16 @@ entry says which it is.
   eligibility check's route lookups per hour for the last 24 hours (`{hour:
   count}`), capped at `ROUTE_LOOKUP_CAP` (8,000); delete it to reset the count.
 
+<a id="operator-notify-prefs-n"></a>
+- **The `NotifyPrefs` tab (ADP spreadsheet) — each person's email choices (26post N, operator 2026-12-09).**
+  Nothing to set up: the tab is created the first time someone turns an email off in **Settings → Email
+  notifications**. One row per person — their address, the email types they turned OFF, when; no row means
+  every email is on. The app writes it; do not edit it by hand (a type it does not offer is ignored, so a typo
+  cannot switch an always-emailed kind off — documents to sign, coaching, a failed form submission and the
+  app's alarms are always sent). An email someone turned off is a **Turned off** row in Admin → System →
+  Email deliveries, not a gap. If the tab cannot be read, every email is sent. Delete a row to put that
+  person back to everything on. Nothing to deploy beyond the code.
+
 <a id="operator-the-digestdeliveries-tab-cycle-25"></a>
 - **The `DigestDeliveries` tab (ADP spreadsheet) — the manager digest delivery
   log (cycle 25 E1, G3).** **Nothing to set up:** it is auto-provisioned on the

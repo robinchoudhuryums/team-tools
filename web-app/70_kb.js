@@ -2126,6 +2126,16 @@ function oopMatchScore_(o, q) {
   if (!o) return 0;
   return Math.max(o.name ? insPayorScore_(o.name, q) : 0, o.code ? insPayorScore_(o.code, q) : 0);
 }
+/** 26post O2 + FO-26-112 — each listed item's picture KEY (never an address),
+ *  from the index an admin press wrote. ONE helper for every endpoint that lists
+ *  OopPricing items: no index is no pictures, and a failed index read never
+ *  fails the answer it rides. */
+function oopAttachImageKeys_(list) {
+  let imgIdx = {};
+  try { imgIdx = oopImageIndex_(); } catch (eI) { imgIdx = {}; }
+  (list || []).forEach(function (m) { const e = imgIdx[m.name + '\u0001' + String(m.code || '').trim()]; if (e && e.key) m.imageKey = e.key; });
+  return list;
+}
 function searchOopPricing(query) {
   try {
     const emp = getEmployeeInfo_();
@@ -2151,11 +2161,7 @@ function searchOopPricing(query) {
     }
     scored.sort(function (a, b) { return b.score - a.score; });
     const matches = scored.slice(0, OOP_TOP).map(function (t) { return t.o; });
-    // 26post O2: the item's picture, by key, from the index an admin press wrote
-    // (no index is no pictures; a failed index read never fails the search).
-    let imgIdx = {};
-    try { imgIdx = oopImageIndex_(); } catch (eI) { imgIdx = {}; }
-    matches.forEach(function (m) { const e = imgIdx[m.name + '\u0001' + String(m.code || '').trim()]; if (e && e.key) m.imageKey = e.key; });
+    oopAttachImageKeys_(matches);   // 26post O2
     return { matches: matches, total: scored.length, notFound: scored.length === 0,
       cap: OOP_TOP, truncated: sh.getLastRow() > OOP_MAX_ROWS + 1 };
   } catch (err) { return { error: 'OOP pricing lookup failed: ' + err.message }; }
@@ -3685,6 +3691,7 @@ function checkOopEligibility(address, query, opts) {
       };
     });
 
+    oopAttachImageKeys_(items);   // FO-26-112: the drawer's eligibility answer draws the same picture
     return { success: true, formatted: qGeo.formatted, state: qGeo.state, city: qGeo.city,
       cityFrom: qGeo.cityFrom || '',          // B2: '' = the city proper; else 'borough' / 'neighborhood'
       isAdmin: !!emp.isAdmin,                 // B1: an admin sees WHICH delivery-table rows are unusable

@@ -657,6 +657,12 @@ const SCENARIOS = [
   ['reference-landing-manual-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '?whatsnew=manual',
     "setTimeout(function(){ var l=document.querySelector('#kb-main .mr-list'); if(l) l.scrollIntoView(); }, 400)"],
   ['whatsnew-manual-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '?whatsnew=manual', 'whatsNewOpen_()'],
+  // 26post N: Settings → Email notifications — a manager who is also a Spanish
+  // member sees every group, the always-emailed list and the brief's note.
+  ['notify-prefs-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '', 'notifyPrefsOpen_()', { wait: 900 }],
+  ['notify-prefs-dark-mobile', { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', 'notifyPrefsOpen_()', { wait: 900 }],
+  // FO-26-112: the external composer's price picker with an item's picture.
+  ['cn-ext-oop-picture-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', "cnOpenExternalEmailModal_(null); setTimeout(function(){ var q=document.getElementById('cnX-oop-q'); if (q) { q.value='scout'; cnExtOopSearch_(); setTimeout(function(){ var r=document.getElementById('cnX-oop-results'); if (r) r.scrollIntoView(); }, 400); } }, 500);", { wait: 1800 }],
   ['reference-manual-hcpcs-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '',
     "kbOpenItem_('man-0-11'); setTimeout(function(){ var a=document.querySelector('#kb-man-sec-man-0-11 a.kb-hcpcs[data-hcpcs=\"E0601\"]'); if(a) a.click(); }, 600)"],
   ['reference-manual-xref-focus-dark-wide', { tool: 'reference', tab: null }, WIDE, 'dark', '',

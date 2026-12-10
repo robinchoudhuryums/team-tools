@@ -1443,7 +1443,7 @@ const AUTOMATION_OUTCOME_SKIPPED_MAX = 20;   // names kept on a stamp — the me
 // diagnostics purge (purgeOldDiagnostics), which is therefore always enabled.
 const DIGEST_DELIVERIES_TAB = 'DigestDeliveries';
 const DIGEST_DELIVERY_HEADERS = ['Timestamp', 'Digest', 'Recipient', 'Status', 'Items', 'Reason'];
-const DIGEST_DELIVERY_STATUSES = ['sent', 'suppressed', 'failed', 'empty'];
+const DIGEST_DELIVERY_STATUSES = ['sent', 'suppressed', 'failed', 'empty', 'off'];   // 26post N: 'off' — the recipient turned this email off
 const DIGEST_DELIVERY_RETENTION_DAYS = 90;
 const DIGEST_DELIVERY_SCAN_MAX = 4000;    // the Admin view's tail bound (INV-13 spirit)
 const DIGEST_DELIVERY_VIEW_DAYS = 14;     // the Admin view's default window
@@ -1469,6 +1469,53 @@ const DIGEST_DELIVERY_LABELS = {
 // window, so a missing row is never read as "nothing was sent". Auto-managed;
 // delete the property to reset the count.
 const DIGEST_DELIVERY_FAIL_PROP = 'DIGEST_DELIVERY_LOG_FAILS';
+// 26post N (operator 2026-12-09) — each person chooses which automated emails
+// they are sent, by type. The in-app notice is always on, so turning an email
+// off never hides the thing it was about: each type names where it still shows.
+// Documents to sign and coaching are always emailed (the operator's decision),
+// and so are the app's own alarms. Stored on the ADP sheet's NotifyPrefs tab —
+// one row per person, the types they turned OFF (a missing row is "all on");
+// PHI-free: an address, type keys and a time.
+const NOTIFY_PREFS_TAB = 'NotifyPrefs';
+const NOTIFY_PREFS_HEADERS = ['Email', 'EmailOff', 'UpdatedMs'];
+const NOTIFY_PREFS_CACHE_KEY = 'notify_prefs_v1';
+const NOTIFY_PREFS_CACHE_SEC = 600;
+const NOTIFY_OFF_REASON = 'turned off by the recipient';
+// `for`: who is offered the switch — 'all', 'manager' (isManager) or 'spanish'
+// (canSeeSpanishInbox_). Every optional key is read by at least one sender, and
+// every sender of an automated email either asks for its key or is named on
+// NOTIFY_ALWAYS — both pinned (derived from the server's appSendMail_ calls).
+const NOTIFY_EMAIL_TYPES = [
+  { key: 'adjustDecision', for: 'all', label: 'Your punch adjustment was approved or denied', inApp: 'Time / PTO — your adjustment requests' },
+  { key: 'timeOffDecision', for: 'all', label: 'Your time-off request was decided', inApp: 'Time / PTO — your requests' },
+  { key: 'missedPunchRep', for: 'all', label: 'You did not clock out yesterday', inApp: 'the Dashboard and Time / PTO' },
+  { key: 'payWeek', for: 'all', label: 'Check your timesheet before the pay week closes', inApp: 'Time / PTO — the pay statement' },
+  { key: 'trainingAssigned', for: 'all', label: 'New training assigned to you', inApp: 'Training — My Training' },
+  { key: 'formSubmission', for: 'all', label: 'A form you sent was filled in', inApp: 'Call Notes — Sent Forms' },
+  { key: 'eod', for: 'all', label: 'End of day: your action notes still open', inApp: 'Call Notes — Log and History' },
+  { key: 'spanishAssigned', for: 'spanish', label: 'Spanish Inbox requests assigned to you', inApp: 'the Spanish Inbox and Needs you' },
+  { key: 'adjustRequests', for: 'manager', label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
+  { key: 'missedPunch', for: 'manager', label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
+  { key: 'trainingQuestion', for: 'manager', label: 'A rep asked a training question', inApp: 'Team Notes' },
+  { key: 'flagDigests', for: 'manager', label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
+  { key: 'trainingOverdue', for: 'manager', label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
+  { key: 'deptReqReminder', for: 'manager', label: 'Department requests past their target', inApp: 'Dept Requests' },
+  { key: 'spanishEscalation', for: 'manager', label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
+  { key: 'managerBrief', for: 'manager', label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
+];
+// Always emailed: shown on the page as such, with the reason. `senders` names
+// the server functions that send them (the derived pin checks every automated
+// sender is either typed or listed here).
+const NOTIFY_ALWAYS = [
+  { key: 'docs', for: 'all', label: 'Documents to sign, and their reminders', why: 'Always emailed — an HR document waits for your signature.',
+    senders: ['notifyEmpDocIssued_', 'notifyEmpDocSigned_', 'sendEmployeeOverdueDocsEmail_'] },
+  { key: 'coaching', for: 'all', label: 'Coaching items, acknowledgements and the weekly recap', why: 'Always emailed — coaching is part of your record.',
+    senders: ['coachSendMail_'] },
+  { key: 'formFailed', for: 'all', label: 'A form someone filled in could not be saved', why: 'Always emailed — what they typed is lost unless you send the form again.',
+    senders: ['notifyRepOfFailedSubmission_'] },
+  { key: 'system', for: 'manager', label: 'The app\'s own alarms — automation health, the self-test, error spikes, the payroll export', why: 'Always emailed — they say the app itself needs a look.',
+    senders: ['clientErrSpikeAlert_', 'selfTestFailureEmail_', 'sendAutomationHealthDigest', 'installAutomationTriggers', 'sendAutomatedExport_'] },
+];
 const CN_EMAIL_PALETTE = {
   paperCard:    '#ffffff',
   paper:        '#f6f7f9',

@@ -247,6 +247,7 @@ function sendTrainingOverdueDigest() {
         // Silent only on a genuine all-clear: an unreadable source is not one.
         const items = overdueTraining.length + scopedDocs.length + scopedCoaching.length + scopedOneOnOnes.length;
         if (!items && !unread.length) { logDigestDelivery_('trainingOverdue', email, 'empty', 0, 'nothing overdue'); return; }   // nothing for this manager (G3)
+        if (notifyOff_(email, 'trainingOverdue', 'trainingOverdue', items)) return;   // 26post N
         try {
           sendTrainingOverdueEmail_(email, overdueTraining, scopedDocs, scopedCoaching, todayIso, unread, scopedOneOnOnes);
           sent++;
@@ -363,7 +364,7 @@ function sendTrainingOverdueEmail_(toEmail, training, docs, coaching, todayIso, 
   appSendMail_({ to: toEmail, subject: '⏰ Overdue training, documents & coaching', body: text, htmlBody: htmlBody });
 }
 function notifyManagerTrainingQuestion_(emp, question, dateLocal) {
-  const recipients = getManagerEmails_();
+  const recipients = notifyKeep_(getManagerEmails_(), 'trainingQuestion');   // 26post N
   if (recipients.length === 0) return;
   try {
     const subj = `Training Q from ${emp.name}: ${String(question).substring(0, 60)}`;
@@ -842,6 +843,7 @@ function notifyTrainingAssigned_(targetIds, itemTitle, dueDate) {
       const id = String(rows[i][EMP.ID] || '').trim();
       if (!email) continue;
       if (wanted && !wanted[id]) continue;
+      if (!notifyEmailWanted_(email, 'trainingAssigned')) continue;   // 26post N
       try {
         const name = String(rows[i][EMP.NAME] || '').trim();
         const body = 'Hi ' + name + ',\n\nNew training has been assigned to you: ' + itemTitle +

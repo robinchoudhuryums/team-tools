@@ -794,6 +794,111 @@ function whatsNewClose_() {
   if (ov) ov.classList.remove('open');
 }
 
+// ── 26post N (operator 2026-12-09) — email notifications, per person ─────────
+// Each switch turns ONE type of automated email on or off for the signed-in
+// person, saved as it is pressed (only that change is sent — the server merges
+// it, F18). The in-app notice is always on, so every row says where the thing
+// still shows; documents to sign and coaching are listed as always emailed.
+// Switches are buttons, not checkboxes: nothing here is unsaved work, so the
+// overlay's discard guard must never ask (UI-ESC reads input/change events).
+var NOTIFY_PREFS_STATE = null;
+var NOTIFY_PREFS_GROUPS_ = [['all', 'For you'], ['spanish', 'Spanish Inbox'], ['manager', 'For managers']];
+function notifyPrefsOpen_() {
+  var ov = ensureOverlay('notify-prefs-overlay', { labelledBy: 'notify-prefs-h' });
+  NOTIFY_PREFS_STATE = { loading: true, busy: {}, msg: '' };
+  notifyPrefsPaint_();
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (!NOTIFY_PREFS_STATE) return;
+      NOTIFY_PREFS_STATE = { res: res || { error: 'No answer from the server.' }, busy: {}, msg: '' };
+      notifyPrefsPaint_();
+    })
+    .withFailureHandler(function (err) {
+      if (!NOTIFY_PREFS_STATE) return;
+      NOTIFY_PREFS_STATE = { res: { error: 'Your email settings could not be loaded: ' + ((err && err.message) || err) }, busy: {}, msg: '' };
+      notifyPrefsPaint_();
+    })
+    .getMyNotifyPrefs();
+  return ov;
+}
+/** PURE (Node-pinned) — the panel's body for a state. */
+function notifyPrefsHtml_(st) {
+  if (!st || st.loading) return '<div class="np-note" role="status">Loading your email settings…</div>';
+  var res = st.res || {};
+  if (res.error) return '<div class="np-err" role="alert">' + icon('warning', 13) + ' ' + esc(res.error) + '</div>';
+  var html = '<p class="np-note">Turn off an email you do not need. What it tells you still shows in the app — each line says where.</p>';
+  NOTIFY_PREFS_GROUPS_.forEach(function (g) {
+    var rows = (res.types || []).filter(function (t) { return t.group === g[0]; });
+    if (!rows.length) return;
+    html += '<div class="np-group"><h3 class="np-gh">' + esc(g[1]) + '</h3>' + rows.map(function (t) {
+      var busy = !!(st.busy && st.busy[t.key]);
+      return '<div class="np-row">' +
+        '<div class="np-text"><div class="np-label" id="np-l-' + esc(t.key) + '">' + esc(t.label) + '</div>' +
+          '<div class="np-inapp">In the app: ' + esc(t.inApp) + '</div></div>' +
+        '<button type="button" class="np-switch' + (t.on ? ' is-on' : '') + '" role="switch" aria-checked="' + (t.on ? 'true' : 'false') + '"' +
+          ' aria-labelledby="np-l-' + esc(t.key) + '" data-np-key="' + esc(t.key) + '"' + (busy ? ' disabled aria-busy="true"' : '') +
+          ' onclick="notifyPrefsToggle_(this)"><span class="np-knob" aria-hidden="true"></span><span class="np-state">' + (t.on ? 'Email on' : 'Email off') + '</span></button>' +
+      '</div>';
+    }).join('') + '</div>';
+  });
+  if (res.briefOn) {
+    html += '<p class="np-note">The manager daily brief is on, so the missed clock-out summary, the urgent-note digest, your team\'s overdue items and the department-request reminder arrive inside it. Turning the brief off here stops that email too — the app still shows each of them.</p>';
+  }
+  if ((res.always || []).length) {
+    html += '<div class="np-group"><h3 class="np-gh">Always emailed</h3>' + res.always.map(function (a) {
+      return '<div class="np-row is-always"><div class="np-text"><div class="np-label">' + esc(a.label) + '</div>' +
+        '<div class="np-inapp">' + esc(a.why) + '</div></div><span class="np-lock">' + icon('bell', 12) + ' Always</span></div>';
+    }).join('') + '</div>';
+  }
+  if (st.msg) html += '<div class="' + (st.msgBad ? 'np-err' : 'np-ok') + '" role="status">' + esc(st.msg) + '</div>';
+  return html;
+}
+function notifyPrefsPaint_() {
+  var ov = document.getElementById('notify-prefs-overlay');
+  if (!ov) return;
+  var focusKey = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('data-np-key') : null;
+  var body = ov.querySelector('.np-body');
+  if (!body) {
+    ov.innerHTML = '<div class="modal np-modal" onclick="event.stopPropagation()">' +
+      '<div class="modal-title" id="notify-prefs-h">' + icon('mail', 15) + ' Email notifications</div>' +
+      '<div class="np-body"></div>' +
+      '<div class="modal-footer"><button type="button" class="btn-modal-ok" onclick="closeOverlay(document.getElementById(\'notify-prefs-overlay\'))">Done</button></div>' +
+    '</div>';
+    body = ov.querySelector('.np-body');
+  }
+  body.innerHTML = notifyPrefsHtml_(NOTIFY_PREFS_STATE);
+  if (focusKey) {
+    var again = body.querySelector('[data-np-key="' + focusKey + '"]');
+    if (again) { try { again.focus(); } catch (e) {} }   // g141: the switch pressed keeps the focus
+  }
+}
+/** One press → one change sent; the switch shows the server's answer, never a guess. */
+function notifyPrefsToggle_(btn) {
+  var st = NOTIFY_PREFS_STATE;
+  if (!st || !st.res || !btn) return;
+  var key = btn.getAttribute('data-np-key');
+  var t = (st.res.types || []).filter(function (x) { return x.key === key; })[0];
+  if (!t || st.busy[key]) return;
+  var want = !t.on;
+  var change = {}; change[key] = want;
+  st.busy[key] = true; st.msg = '';
+  notifyPrefsPaint_();
+  var settle = function (ok, msg, on) {
+    if (NOTIFY_PREFS_STATE !== st) return;   // the panel was reopened since
+    delete st.busy[key];
+    if (ok && on) (st.res.types || []).forEach(function (x) { if (on[x.key] !== undefined) x.on = !!on[x.key]; });
+    st.msg = msg; st.msgBad = !ok;
+    notifyPrefsPaint_();
+  };
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (res && res.success) settle(true, (want ? 'Turned on: ' : 'Turned off: ') + t.label + '.', res.on);
+      else settle(false, 'Not saved — ' + ((res && res.error) || 'the server did not say why') + '.', null);
+    })
+    .withFailureHandler(function (err) { settle(false, 'Not saved — ' + ((err && err.message) || err) + '.', null); })
+    .saveMyNotifyPrefs(change);
+}
+
 // ── Settings flyout (operator 2026-08-13) ───────────────────────────────────
 // One gear in the sidebar (and one in the mobile header) opens a small fixed-
 // position panel holding the Theme / Palette / Alerts controls that used to
@@ -1075,6 +1180,8 @@ function renderShell(state) {
       <div class="stg-row"><span class="sb-theme-label">Theme</span>${themeToggle}</div>
       <div class="stg-row"><span class="sb-theme-label">Palette</span>${paletteToggle}</div>
       <div class="stg-row"><span class="sb-theme-label">Alerts</span>${reminderToggle}</div>
+      <div class="stg-row"><span class="sb-theme-label">Email</span>
+        <div class="stg-viewas-btns"><button type="button" class="stg-va-btn" data-notify-prefs onclick="settingsClose_();notifyPrefsOpen_()">Email notifications…</button></div></div>
       <div class="stg-row"><span class="sb-theme-label">Dashboard</span>
         <div class="stg-viewas-btns"><button type="button" class="stg-va-btn" onclick="settingsClose_();if(typeof clkDashOpenCustomize_==='function')clkDashOpenCustomize_()">Customize widgets…</button></div></div>
       ${tourRow}

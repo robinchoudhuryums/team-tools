@@ -18782,3 +18782,70 @@ test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ON
   assert.ok(h.$('#cnO-order img.cn-oopo-thumb.is-lg'), 'the chosen item\'s picture, larger');
   assert.strictEqual(reads, 1, 'a picture already read is not read again');
 });
+
+test('26post N DOM: Settings → Email notifications — the panel loads the caller\'s switches; a press sends ONLY that change, waits disabled, then shows the server\'s answer; a failed save leaves the switch as it was and says so; Done closes without asking', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  assert.ok(h.$('[data-notify-prefs]'), 'the Settings panel offers it');
+  h.window.notifyPrefsOpen_();
+  const ov = h.$('#notify-prefs-overlay');
+  assert.ok(ov && ov.classList.contains('open') && /Loading your email settings/.test(ov.textContent), 'opens at once, loading');
+  h.run.flushSuccess({ types: [
+    { key: 'payWeek', group: 'all', on: true, label: 'Check your timesheet', inApp: 'Time / PTO — the pay statement' },
+    { key: 'eod', group: 'all', on: false, label: 'End of day', inApp: 'Call Notes — Log' }],
+    always: [{ key: 'docs', label: 'Documents to sign', why: 'Always emailed — an HR document waits for your signature.' }], briefOn: false }, 'getMyNotifyPrefs');
+  const sw = () => h.$('#notify-prefs-overlay [data-np-key="payWeek"]');
+  assert.strictEqual(sw().getAttribute('aria-checked'), 'true');
+  assert.ok(/Documents to sign/.test(ov.textContent) && /Always emailed/.test(ov.textContent), 'the always-emailed list');
+  let sent = null;
+  h.window.notifyPrefsToggle_(sw());
+  const call = h.run.calls.filter((x) => x.method === 'saveMyNotifyPrefs').pop();
+  sent = call && call.args[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent)), { payWeek: false }, 'ONLY the change is sent (F18 — never the whole page\'s copy)');
+  assert.ok(sw().disabled && sw().getAttribute('aria-checked') === 'true', 'waiting: disabled, still showing what is stored');
+  h.window.notifyPrefsToggle_(sw());
+  assert.strictEqual(h.run.calls.filter((x) => x.method === 'saveMyNotifyPrefs').length, 1, 'a second press while it waits sends nothing');
+  h.run.flushSuccess({ success: true, on: { payWeek: false, eod: false } }, 'saveMyNotifyPrefs');
+  assert.ok(!sw().disabled && sw().getAttribute('aria-checked') === 'false' && /Email off/.test(sw().textContent), 'the server\'s answer is drawn');
+  assert.ok(/Turned off: Check your timesheet/.test(ov.textContent), 'and said');
+  h.window.notifyPrefsToggle_(h.$('#notify-prefs-overlay [data-np-key="eod"]'));
+  h.run.flushFailure(new Error('quota'), 'saveMyNotifyPrefs');
+  assert.strictEqual(h.$('#notify-prefs-overlay [data-np-key="eod"]').getAttribute('aria-checked'), 'false', 'a failed save leaves the switch as it was');
+  assert.ok(/Not saved — quota/.test(ov.textContent), 'and says so');
+  h.window.closeOverlay(ov);
+  assert.ok(!ov.classList.contains('open') && !/Discard changes/.test(h.document.body.textContent), 'Done closes — nothing here is unsaved work, so nothing asks');
+});
+
+test('FO-26-112 DOM: the external composer\'s price picker and the Reference drawer\'s price lookup draw each item\'s picture from its key, like the OOP Order picker (O2)', async () => {
+  const h = bootExtComposer([{ name: 'Widget', code: 'W-100', price: '$129.00', eligibility: '', effective: '', details: [], imageKey: 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa' },
+    { name: 'Plain', code: 'P-1', price: '$5.00', eligibility: '', effective: '', details: [] }]);
+  h.read('CN_OOP_IMG = {}');
+  h.run.respond('getOopItemImages', (keys) => ({ success: true, images: { 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa': 'data:image/png;base64,AAAA' }, missing: [], failed: [] }));
+  h.setField('cnX-oop-q', 'wid');
+  h.flushTimers();
+  await tick(); await tick();
+  const rows = Array.from(h.document.querySelectorAll('#cnX-oop-results .cn-oop-row'));
+  assert.strictEqual(rows.length, 2);
+  const img = rows[0].querySelector('img.cn-oopo-thumb');
+  assert.ok(img && img.getAttribute('src') === 'data:image/png;base64,AAAA', 'the composer\'s row shows the picture');
+  assert.ok(!rows[1].querySelector('.cn-oopo-thumb'), 'an item with no picture draws no box');
+  assert.ok(rows[0].querySelector('[data-oop-insert]'), 'and Insert is still there');
+
+  const d = boot();
+  d.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: d.read('TOUR_VERSION') }));
+  d.bootShell({ isManager: true });
+  d.run.respond('searchOopPricing', () => ({ cap: 8, total: 1, matches: [{ name: 'Widget', price: '$129.00', eligibility: '', effective: '', details: [], imageKey: 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa' }] }));
+  d.run.respond('getOopItemImages', () => ({ success: true, images: { 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa': 'data:image/png;base64,BBBB' }, missing: [], failed: [] }));
+  d.run.respond('getReferenceTree', () => ({ items: [], isAdmin: true, isManager: true, departments: [] }));
+  d.window.enterTool('reference', 'reference');
+  d.flushTimers();
+  const inp = d.$('#kb-oop-item');
+  inp.value = 'widget';
+  d.read('oopLookupInput_')(inp);
+  d.flushTimers();
+  await tick(); await tick(); await tick();
+  const dimg = d.$('#kb-oop-results .kb-oop-head img.cn-oopo-thumb');
+  assert.ok(dimg && dimg.getAttribute('src') === 'data:image/png;base64,BBBB', 'the drawer\'s row shows the picture beside the name');
+  assert.ok(/\$129\.00/.test(d.$('#kb-oop-results').textContent), 'and the price as before');
+});
