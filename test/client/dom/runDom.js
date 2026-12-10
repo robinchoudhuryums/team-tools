@@ -18700,6 +18700,7 @@ test('26post S1 + S3 DOM: My Stats is ONE card — the % and target, the call fi
   const tsv = h.read('mTeamTableTsv_')(fullTeamData_({ teamTotals: totals, reps: [ana, ben] }), 'combined', { key: 'repName', dir: 'asc' }).split('\n');
   assert.ok(/\tSpanish answered$/.test(tsv[0]) && /\t8$/.test(tsv[1]) && /\t$/.test(tsv[2]), 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
   // The same team for a rep: no Spanish figure anywhere.
-  h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: Object.assign({}, totals, { spanish: undefined }), trend: null, transferMeta: null, queueSplit: { column: true, days: 1, splitDays: 1, from: '2026-06-15' } });
-  assert.ok(!/Spanish/.test(h.$('#m-team-content').textContent), 'the rep view: no Spanish figure, no chip, no column');
+  // The server never sends a rep the team's Spanish part (INV-514); the client's own gate is checked by sending it anyway.
+  h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: totals, trend: null, transferMeta: null, queueSplit: { column: true, days: 2, splitDays: 1, from: '2026-06-15' } });
+  assert.ok(!/Spanish|per-queue/.test(h.$('#m-team-content').textContent), 'the rep view: no Spanish figure and no chip, even were one sent');
 });
