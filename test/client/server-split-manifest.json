@@ -5895,6 +5895,67 @@
     "spanishNotifyAssignees_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post FO round 3",
+   "added": [
+    "CN_FILLER_MIN_WORDS",
+    "CN_FILLER_WORDS",
+    "CN_NOTE_BURST_GAP_SEC",
+    "CN_NOTE_BURST_MIN",
+    "CN_THIN_LIST_MAX",
+    "adminSetEmployeeDates",
+    "cnNoteBursts_",
+    "cnNoteFillerReason_",
+    "cnThinNotesFrom_",
+    "empDateBoundsFrom_",
+    "empDateIso_",
+    "empDatesCover_",
+    "managerGetThinNotes",
+    "payCloseOvertime_",
+    "payDaysIn_",
+    "payWholeWeeks_",
+    "teamCalendarHolidayExceptions_",
+    "teamCalendarOvertime_"
+   ],
+   "removed": [],
+   "changed": [
+    "CN_WIN_COUNT_PREFIX",
+    "EMP",
+    "ROSTER_CACHE_KEY",
+    "addEmployee",
+    "cnNoteCoverage_",
+    "cnRepWindowCounts_",
+    "cnWindowTally_",
+    "cnWindowTotals_",
+    "empValidateNewEmployee_",
+    "exportHolidayCreditRows_",
+    "getDashboardMetrics",
+    "getMyMetrics",
+    "getMyMetricsRange",
+    "getMyPayStatement",
+    "getOnboardingPanel",
+    "getPayPeriodClose",
+    "getTeamCalendar",
+    "getTeamMetrics",
+    "managerAggregateFlagged_",
+    "managerAggregateUrgent_",
+    "managerGetShiftStats",
+    "managerSearchCallNotes",
+    "offboardEmployee"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post FO round 3: F14 read in managerGetThinNotes",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "managerGetThinNotes"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6404,6 +6465,16 @@
    "kind": "const",
    "sha": "dcd2de90cf521ca2"
   },
+  "CN_FILLER_MIN_WORDS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "c547c3d26fe62303"
+  },
+  "CN_FILLER_WORDS": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "0e363fc805897236"
+  },
   "CN_FLAG_PRIORITY": {
    "file": "00_config.js",
    "kind": "const",
@@ -6438,6 +6509,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "6f5832c23a64603b"
+  },
+  "CN_NOTE_BURST_GAP_SEC": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "0cc1cff051084500"
+  },
+  "CN_NOTE_BURST_MIN": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "90cf119b7241739b"
   },
   "CN_PIN_LIMIT": {
    "file": "00_config.js",
@@ -6524,6 +6605,11 @@
    "kind": "const",
    "sha": "d788cc1407056344"
   },
+  "CN_THIN_LIST_MAX": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "12275fe558e78c82"
+  },
   "CN_UNRESOLVED_CACHE_KEY": {
    "file": "00_config.js",
    "kind": "const",
@@ -6537,7 +6623,7 @@
   "CN_WIN_COUNT_PREFIX": {
    "file": "30_callnotes.js",
    "kind": "var",
-   "sha": "08bb37e2b049a736"
+   "sha": "826b44656dc374b8"
   },
   "CN_WIN_COUNT_TTL": {
    "file": "00_config.js",
@@ -6967,7 +7053,7 @@
   "EMP": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "fc70627f6d27dbec"
+   "sha": "295c56aca5ce5c16"
   },
   "EMPDOC_ACK_TEXT": {
    "file": "00_config.js",
@@ -9037,7 +9123,7 @@
   "ROSTER_CACHE_KEY": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "21570351fa0e9c2d"
+   "sha": "af7019fb89eab3d5"
   },
   "ROSTER_CACHE_TTL": {
    "file": "00_config.js",
@@ -9947,7 +10033,7 @@
   "addEmployee": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "cc41b4e230e9bf38"
+   "sha": "2166f67087bcca47"
   },
   "addrListMerge_": {
    "file": "10_core.js",
@@ -10013,6 +10099,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "10e3edb71794234e"
+  },
+  "adminSetEmployeeDates": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "9840a936258dfba4"
   },
   "adminSettingsMerge_": {
    "file": "10_core.js",
@@ -10929,10 +11020,20 @@
    "kind": "function",
    "sha": "48bfd6d4ef46170c"
   },
+  "cnNoteBursts_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "52c6da8596d01b9d"
+  },
   "cnNoteCoverage_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "becfe9e373c1d5d4"
+   "sha": "7f4842433f6d637c"
+  },
+  "cnNoteFillerReason_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "712376fbf4532f65"
   },
   "cnPing": {
    "file": "30_callnotes.js",
@@ -10957,7 +11058,7 @@
   "cnRepWindowCounts_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "3b242f0f9264590e"
+   "sha": "c8c019dc3143c4af"
   },
   "cnRulesWithoutArchived_": {
    "file": "30_callnotes.js",
@@ -10983,6 +11084,11 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "eda2bc90fb5d239f"
+  },
+  "cnThinNotesFrom_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "8fdc7d01766d711f"
   },
   "cnTimestampString_": {
    "file": "30_callnotes.js",
@@ -11012,12 +11118,12 @@
   "cnWindowTally_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "5b5ea34fa8bc5ab5"
+   "sha": "76a33b6616c27dcd"
   },
   "cnWindowTotals_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "d6716c27f2971de1"
+   "sha": "8371611b0a724af7"
   },
   "coachActorName_": {
    "file": "82_coaching.js",
@@ -11814,6 +11920,21 @@
    "kind": "function",
    "sha": "8f30eb60ee2a326c"
   },
+  "empDateBoundsFrom_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "0cb04931ae09350d"
+  },
+  "empDateIso_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "0ca44de7fc702992"
+  },
+  "empDatesCover_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "53d84e9da7abbdb2"
+  },
   "empDepartments_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -12112,7 +12233,7 @@
   "empValidateNewEmployee_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "5579cdc168927ecb"
+   "sha": "caabe179086ea142"
   },
   "esc_": {
    "file": "10_core.js",
@@ -12142,7 +12263,7 @@
   "exportHolidayCreditRows_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "af12c8c26bea247d"
+   "sha": "66926ef25bf77f94"
   },
   "exportHolidayCredits_": {
    "file": "20_timeclock.js",
@@ -12542,7 +12663,7 @@
   "getDashboardMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "41c1ba4466f6812f"
+   "sha": "50d2f28e3f9336e7"
   },
   "getDepartmentEmails_": {
    "file": "10_core.js",
@@ -12892,12 +13013,12 @@
   "getMyMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "48ab6847432a7af6"
+   "sha": "5dc940ac3395e9ed"
   },
   "getMyMetricsRange": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "eba828d871eb364d"
+   "sha": "c0e66dd295e768ec"
   },
   "getMyNoteHourBuckets": {
    "file": "30_callnotes.js",
@@ -12912,7 +13033,7 @@
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "371d711f6ee8f5d8"
+   "sha": "92132230dbaf219f"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",
@@ -12992,7 +13113,7 @@
   "getOnboardingPanel": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "fe8fe93eefdbfb59"
+   "sha": "a492290eeafd3ebb"
   },
   "getOopItemImages": {
    "file": "70_kb.js",
@@ -13207,7 +13328,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "3fae182dfcec7436"
+   "sha": "ec7ed95b341b7364"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -13342,12 +13463,12 @@
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "695733fd1b680189"
+   "sha": "2317c3518b5a00cc"
   },
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "7cc0eeee444b9364"
+   "sha": "fe12610210633f4b"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -14937,12 +15058,12 @@
   "managerAggregateFlagged_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "1f24f377c67eaaa9"
+   "sha": "a45dbde272b2a47c"
   },
   "managerAggregateUrgent_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "9ebfbf412d1c0e2d"
+   "sha": "0ff5fe6898d371af"
   },
   "managerBriefSections_": {
    "file": "10_core.js",
@@ -14997,7 +15118,7 @@
   "managerGetShiftStats": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "16cf5302bbba3e66"
+   "sha": "bd061b89a404aaa9"
   },
   "managerGetTeamActivity": {
    "file": "20_timeclock.js",
@@ -15008,6 +15129,11 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "d9750189a71c3965"
+  },
+  "managerGetThinNotes": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "c123a7fe885b8fe7"
   },
   "managerGetTrainingQueue": {
    "file": "80_training.js",
@@ -15042,7 +15168,7 @@
   "managerSearchCallNotes": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "f0f9eba3eb1c5c54"
+   "sha": "3f9861b9c7caec91"
   },
   "managerSourceDrift_": {
    "file": "10_core.js",
@@ -15327,7 +15453,7 @@
   "offboardEmployee": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "4e86847cd9dc9cb5"
+   "sha": "f797b6ad3f522e72"
   },
   "offboardFromGateLists_": {
    "file": "20_timeclock.js",
@@ -15604,10 +15730,20 @@
    "kind": "function",
    "sha": "75364d0d933db26d"
   },
+  "payCloseOvertime_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "38d4572ec7235f53"
+  },
   "payCloseUncondensed_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "a83cdf435074bffd"
+  },
+  "payDaysIn_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4363f966953f5298"
   },
   "payHolidayCredits_": {
    "file": "20_timeclock.js",
@@ -15688,6 +15824,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "25fc670d8c70f8ab"
+  },
+  "payWholeWeeks_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "939d6acbf8c6f907"
   },
   "payrollSubjectId_": {
    "file": "20_timeclock.js",
@@ -17803,6 +17944,16 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "a42dae37bb3fa77e"
+  },
+  "teamCalendarHolidayExceptions_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "41fb8db35609fef9"
+  },
+  "teamCalendarOvertime_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "7c656464c36cac7f"
   },
   "teamCallDataState_": {
    "file": "40_metrics.js",

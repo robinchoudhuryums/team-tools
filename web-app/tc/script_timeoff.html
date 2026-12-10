@@ -969,7 +969,7 @@ function payStmtHtml_(d) {
     else if (x.inProgress) right = '<span style="color:var(--muted)">in progress</span>';
     else if (x.isIncomplete) right = '<span style="color:var(--warning-deep)">incomplete</span>';
     else if (pto || holiday) right = '';   // 26post P1: a holiday's hours are P2's — no dash on its tint
-    else right = '<span style="color:var(--muted-3)">—</span>';
+    else right = '<span style="color:var(--muted-2)">—</span>';   // FO-26-63
     const ptoBit = pto
       ? `<span style="color:var(--info-deep)">PTO · ${esc(pto.type)}${pto.days ? ' (' + esc(String(pto.days)) + 'd)' : ''}</span>`
       : '';

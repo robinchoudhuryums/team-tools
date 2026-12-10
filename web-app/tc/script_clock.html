@@ -138,7 +138,7 @@
   .clk-actions-block .clk-adj-pending { margin-top: 0; }
   /* Break-chip states (T4): taken = struck through + muted, now = the live
      one, next = outlined + its countdown. */
-  .clk-brk-chip.taken .clk-brk-txt { text-decoration: line-through; opacity: .55; }
+  .clk-brk-chip.taken .clk-brk-txt { text-decoration: line-through; }   /* FO-26-63: the line-through says taken; the .55 fade read 2.55:1 */
   .clk-brk-chip.next { background: transparent; color: var(--warning-deep); border: 1px solid var(--warn); font-weight: 600; }
   .clk-brk-chip.next.lunch { color: var(--warning-deep); }
   .clk-brk-chip.now { outline: 2px solid var(--warn); outline-offset: 1px; }

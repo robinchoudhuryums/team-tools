@@ -2300,7 +2300,7 @@ function getDashboardMetrics(periodKey) {
       cohort: cur.cohort,
       noteCount: noteCount,
       noteCoverage: noteRes.unavailable
-        ? null : cnNoteCoverage_(noteCount, ownDq ? ownDq.totalAnswered : 0),
+        ? null : cnNoteCoverage_(noteCount, ownDq ? ownDq.totalAnswered : 0, noteRes.filler),
       noteCountUnavailable: !!noteRes.unavailable,   // F5
       kpiMinCohort: MIN_COHORT,
       // Operator 2026-08-12: the KPI banding thresholds ride the payload so the
@@ -2469,7 +2469,7 @@ function getMyMetrics(date) {
       queueSplit: (todayResult && todayResult.meta && todayResult.meta.queueSplit) ? { column: !!todayResult.meta.queueSplit.column } : null,
       noteCount: noteCount,
       noteCoverage: noteRes.unavailable
-        ? null : cnNoteCoverage_(noteCount, todayCdr ? todayCdr.totalAnswered : 0),
+        ? null : cnNoteCoverage_(noteCount, todayCdr ? todayCdr.totalAnswered : 0, noteRes.filler),
       noteCountUnavailable: !!noteRes.unavailable,   // F5
       cdrUnavailable: cdrUnavailable,                // F-47 — cdr:null by IGNORANCE, not by fact
       trend: trend,
@@ -2620,7 +2620,7 @@ function getMyMetricsRange(from, to) {
       queueSplit: { column: rangeSplitColumn },
       noteCount: noteCount,
       noteCoverage: noteRes.unavailable
-        ? null : cnNoteCoverage_(noteCount, c ? c.totalAnswered : 0),
+        ? null : cnNoteCoverage_(noteCount, c ? c.totalAnswered : 0, noteRes.filler),
       noteCountUnavailable: !!noteRes.unavailable,   // F5
       trend: trend,
       // FQ8: [{date, credit}] newest first, the caller's own — the range's
@@ -2918,7 +2918,8 @@ function getTeamMetrics(dateOrFrom, to) {
         attSeconds:   cdr ? cdr.attSeconds   : 0,
         noteCount: noteCount,
         noteCoverage: noteRes.unavailable
-          ? null : cnNoteCoverage_(noteCount, cdr ? cdr.totalAnswered : 0),
+          ? null : cnNoteCoverage_(noteCount, cdr ? cdr.totalAnswered : 0, noteRes.filler),
+        noteFiller: noteRes.unavailable ? null : (noteRes.filler || 0),   // FO-26-107: manager-only rows
         noteCountUnavailable: !!noteRes.unavailable,   // F5
         hasCdrData: !!cdr,
         spanish: cdr && cdr.spanish ? cdr.spanish : null,   // 26post S3 — manager rows only (`reps` never reaches a rep)
@@ -2972,6 +2973,7 @@ function getTeamMetrics(dateOrFrom, to) {
           if (rep.spanish.rung > 0) tsp.reps++;
         }
         teamTotals.noteCount += noteCount;
+        teamTotals.noteFiller = (teamTotals.noteFiller || 0) + (noteRes.unavailable ? 0 : (noteRes.filler || 0));   // FO-26-107
         if (noteRes.unavailable) teamTotals.noteCountPartial = true;   // F5
         // Batch 6: intake total — sum of the KNOWN counts; any failed rep
         // read marks the total partial (the client renders ≥, INV-187).
@@ -3038,7 +3040,7 @@ function getTeamMetrics(dateOrFrom, to) {
     // figure (INV-129); noteCount still rides so the count itself is visible
     // beside its `noteCountPartial` warning.
     teamTotals.noteCoverage = teamTotals.noteCountPartial
-      ? null : cnNoteCoverage_(teamTotals.noteCount, teamTotals.answered);
+      ? null : cnNoteCoverage_(teamTotals.noteCount, teamTotals.answered, teamTotals.noteFiller);
     // #5 — null (not 0) when the Transfer read failed or produced no calls:
     // a pct assembled without its denominator is not a pct (the INV-129 rule).
     teamTotals.transferPct = (transferMeta.available && teamTotals.transferCalls > 0)

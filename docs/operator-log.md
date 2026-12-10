@@ -11,6 +11,15 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-10 — 26post FO round 3 (coverage, overtime and holidays for managers, roster dates, contrast)
+
+Note coverage never reads over 100%, and notes that look like filler (almost no words, placeholder words, an exact
+copy) are not counted — managers see "· N thin" beside a coverage figure and can open the list. Team Punches and the
+pay-period close card show overtime and holiday hours by the pay statement's rules. The roster gains StartDate and
+EndDate (columns T and U — add the headers; see docs/operator-state.md): a holiday is credited only between them;
+set end dates for people offboarded earlier if they should be credited holidays before they left. Light-mode text that
+was faded below AA reads now. Deploy Team Tools.
+
 ## 2026-12-10 — 26post G (the New day card) + FO-26-114
 
 A window left open from an earlier day now opens, on its first use, with a **New day** card: it shows the person's

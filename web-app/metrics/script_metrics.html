@@ -2282,7 +2282,7 @@ function mRenderTeamMetrics_(data) {
         { key: 'totalAnswered', label: 'Answered', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalAnswered); } },
         // DS2 (cycle 26): answered per credited day — a range only (one day has no average).
         ].concat(multiDay ? [{ key: 'answeredPerDay', label: 'Ans / day', numeric: true, sortable: true, cell: mTeamPerDayCell_ }] : []).concat([
-        { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : (r.totalMissed > 0 ? '<span style="color:var(--warn)">' + esc(r.totalMissed) + '</span>' : '0'); } },
+        { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : (r.totalMissed > 0 ? '<span style="color:var(--warning-deep)">' + esc(r.totalMissed) + '</span>' : '0'); } },
         { key: 'pctAnswered', label: '% Ans', numeric: true, sortable: true, cell: function (r) { return (r.pctAnswered == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + mPctClass_(r.pctAnswered, thr, band) + '">' + esc(r.pctAnswered) + '%</span>'; } },
         { key: 'attSeconds', label: 'ATT', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.attFormatted); } },
         ].concat(mTeamHasSpanish_(data) ? [{ key: 'spanish', label: 'Spanish', numeric: true, cell: mTeamSpanishCell_ }] : []).concat([
@@ -2293,7 +2293,8 @@ function mRenderTeamMetrics_(data) {
         // correlation beside ATT (never a modeled "adjusted ATT"; per-call
         // CDR attribution does not exist in this data). Null read → em dash.
         { key: 'intakeNotes', label: 'Intake', numeric: true, sortable: true, cell: function (r) { return r.intakeNotes == null ? '<span style="color:var(--muted)" title="count unavailable">—</span>' : (r.intakeNotes > 0 ? esc(r.intakeNotes) : '<span style="color:var(--muted)">0</span>'); } },
-        { key: 'noteCoverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return r.noteCoverage != null ? mCoverageBadge_(r.noteCoverage) : '<span style="color:var(--muted)">—</span>'; } },
+        // FO-26-107: notes that look like filler are not counted, and a link lists them (managers only see rows).
+        { key: 'noteCoverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return (r.noteCoverage != null ? mCoverageBadge_(r.noteCoverage) : '<span style="color:var(--muted)">—</span>') + (typeof thinNotesLinkHtml_ === 'function' ? thinNotesLinkHtml_(r.noteFiller, r.repId, r.repName, data.from || data.date, data.to || data.date) : ''); } },
       ])).concat(mTeamAdjColumns_(data)).concat(hasQueues ? [
         // Phase 2 — the TRANSFERS column is the only one that can carry a
         // per-queue split (Phase 0). Total + segmented bar + a real disclosure

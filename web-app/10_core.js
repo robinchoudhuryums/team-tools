@@ -285,7 +285,8 @@ function getOnboardingPanel() {
                                  String(rows[i][EMP.ANNUAL_LEAVE] || '').trim() ||
                                  String(rows[i][EMP.SICK_LEAVE] || '').trim());
           offboarded.push({ id: String(rows[i][EMP.ID] || '').trim(), name: name,
-                            incomplete: !hasRosterData });
+                            incomplete: !hasRosterData,
+                            startDate: empDateIso_(rows[i][EMP.START_DATE]), endDate: empDateIso_(rows[i][EMP.END_DATE]) });   // FO-26-109
         }
         continue;
       }
@@ -306,6 +307,7 @@ function getOnboardingPanel() {
         managerEmail: mgr,
         managerEmailKnown: !!mgr && managerEmails.indexOf(mgr) >= 0,
         isManager: /^(true|yes|y|1)$/i.test(String(rows[i][EMP.IS_MANAGER] || '').trim()),
+        startDate: empDateIso_(rows[i][EMP.START_DATE]), endDate: empDateIso_(rows[i][EMP.END_DATE]),   // FO-26-109
       });
     }
     reps.sort(function (a, b) { return a.name.localeCompare(b.name); });

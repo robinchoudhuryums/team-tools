@@ -352,6 +352,8 @@ press (Admin → System → Reference lookups) into the KB store — see [p26-o2
 The external composer's price picker and the Reference drawer's lookup draw the O2 pictures too (FO-26-112).
 **26post G:** the shell opens a window last used on an earlier day (and idle four hours) with a New day card — Start
 my day reloads and sends the day's first activity ping; the clock status is read fresh — see [p26-g](design-decisions.md#p26-g).
+**26post FO round 3:** coverage capped at 100% with filler notes counted out and listed for managers; overtime and holiday
+hours on Team Punches and the close card; roster StartDate / EndDate bound the holiday credits — see [p26-fo-round-3](design-decisions.md#p26-fo-round-3).
 
 ## Call Notes
 

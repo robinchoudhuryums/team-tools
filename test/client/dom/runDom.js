@@ -18906,3 +18906,39 @@ test('26post G DOM: a window last used yesterday — its first gesture opens the
   h.flushTimers();
   assert.strictEqual(reloaded, 1, 'and the wait\'s own timer does not reload twice');
 });
+
+test('FO-26-107 + FO-26-109 DOM: a coverage cell\'s "· N thin" link opens the list of notes not counted (managers); Team Members shows each person\'s dates and Dates… saves them through the admin endpoint, a refused save said in the dialog', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  h.run.drain();
+  // The thin-notes link, as a coverage cell draws it.
+  const host = h.document.createElement('div');
+  host.innerHTML = h.read('thinNotesLinkHtml_')(3, 'E-1077', 'Sam Ortiz', '2026-12-01', '2026-12-09');
+  h.document.body.appendChild(host);
+  assert.strictEqual(h.read('thinNotesLinkHtml_')(0, 'E', 'X', 'a', 'b'), '', 'none to list, no link');
+  h.read('thinNotesOpen_')(host.querySelector('.thin-link'));
+  const call = h.run.calls.filter((x) => x.method === 'managerGetThinNotes').pop();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(call.args)), ['E-1077', '2026-12-01', '2026-12-09'], 'the rep and the window the cell was drawn for');
+  const ov = h.$('#thin-notes-overlay');
+  assert.ok(ov && /Loading/.test(ov.textContent));
+  h.run.flushSuccess({ rep: 'Sam Ortiz', from: '2026-12-01', to: '2026-12-09', filler: 2, bursts: 1, truncated: false,
+    items: [{ noteId: 'a', date: '2026-12-02', time: '09:10', reasons: ['empty'] }, { noteId: 'b', date: '2026-12-03', time: '10:00', reasons: ['copy', 'burst'] }] }, 'managerGetThinNotes');
+  assert.ok(/2 not counted · 1 in a burst/.test(ov.textContent) && /Almost no words/.test(ov.textContent) && /The same as another note that day · Saved in a burst/.test(ov.textContent), 'each note with its reasons');
+  h.window.closeOverlay(ov);
+  // Team Members: the dates and their editor.
+  mount_(h, 'cn-admin-onboard');
+  h.read('cnAdminLoadOnboarding_')();
+  h.run.flushSuccess({ reps: [{ id: 'E-1', name: 'Ann', email: 'a@x', timezone: 'America/Chicago', tzValid: true, enrolled: true, managerEmail: '', startDate: '2025-03-03', endDate: '' }],
+    offboarded: [{ id: 'E-9', name: 'Jo', incomplete: false, startDate: '', endDate: '' }], cdr: { ok: true } }, 'getOnboardingPanel');
+  h.run.drain();
+  assert.ok(/from 2025-03-03/.test(h.$('#cn-admin-onboard').textContent), 'the start date shows');
+  assert.ok(h.$('#cn-admin-onboard .cn-ob-offdates [data-emp-id="E-9"]'), 'an offboarded person\'s dates can be set too');
+  h.read('cnObDatesEdit_')(h.$('#cn-admin-onboard .cn-ob-dates-btn[data-emp-id="E-1"]'));
+  assert.strictEqual(h.$('#cn-ob-d-start').value, '2025-03-03', 'the editor opens on the stored dates');
+  h.setField('cn-ob-d-end', '2026-12-31');
+  h.$('#cn-ob-d-save').click();
+  const save = h.run.calls.filter((x) => x.method === 'adminSetEmployeeDates').pop();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(save.args)), ['E-1', '2025-03-03', '2026-12-31']);
+  h.run.flushSuccess({ error: 'The start date is after the end date.' }, 'adminSetEmployeeDates');
+  assert.ok(/Not saved — The start date is after the end date/.test(h.$('#cn-ob-dates-overlay').textContent) && h.$('#cn-ob-dates-overlay').classList.contains('open'), 'a refusal is said, and what was typed stays');
+});

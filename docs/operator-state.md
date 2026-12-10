@@ -2309,7 +2309,8 @@ entry says which it is.
   reduce a balance: a month that now reads fewer hours than were credited is
   reported on Admin → Automation Health as a shortfall and left alone.
 <a id="operator-roster-cache-key-employee-roster-v11"></a>
-- **`ROSTER_CACHE_KEY` = `'employee_roster_v12'`** — bumped for the
+- **`ROSTER_CACHE_KEY` = `'employee_roster_v13'`** — bumped for the
+  `StartDate` / `EndDate` columns (T and U, FO-26-109, 2026-12-10); v12 for the
   `Company` column (S, ED4 letterheads, 2026-11-09); v11 for the
   `AccruedThrough` column (R, automated accrual credits, 2026-08-18);
   previously v10 for `PtoAccrual` (Q, same day), v9 for
@@ -2516,6 +2517,16 @@ entry says which it is.
   template. Emailing copies is limited to 10 per person, the count kept for
   six hours after the latest send (`EMPDOC_COPY_WINDOW_MAX` /
   `EMPDOC_COPY_WINDOW_SECS` in `00_config.js`).
+<a id="operator-employees-columns-t-u-dates"></a>
+- **`Employees` columns T and U = `StartDate` and `EndDate` (FO-26-109, operator 2026-12-10).**
+  Optional, yyyy-MM-dd. Put **StartDate** and **EndDate** in row 1 of T and U for readability (the app reads by
+  position, so the headers are for people). Add team member writes the start (today unless the form says), Offboard
+  writes the end (the managers' today) when none is set, and an admin edits both in Manage → Admin → Config → Team
+  Members → Dates… (an offboarded person too). A blank start means "since before records began" — no back-filling
+  needed except recent hires — and a blank end "still here". A company holiday is credited only between them: the
+  export's holiday lines, the pay statement, the pay-period close card, Team Punches. **An offboarded person with no
+  end date is left out of the export's holiday lines, as before** — set their end date to credit the holidays before it.
+
 <a id="operator-letterheads-and-roster-company-ed4"></a>
 - **Letterheads (ED4, operator 2026-11-09) — `Employees` column S =
   `Company`, the `EMPDOC_LETTERHEADS` Script Property and the

@@ -2904,6 +2904,15 @@ function r2bNoticeSrc_() {
   return ['SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
     '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');
 }
+// FO-26-108 / FO-26-109 — the overtime and holiday-credit helpers a payroll
+// sandbox loads beside the code under test (the real ones, never re-declared).
+function payOtSrc_() {
+  return ['PAY_WORKWEEK_START_DOW', 'PAY_OVERTIME_DAY_HOURS', 'PAY_OVERTIME_WEEKLY_HOURS', 'HOLIDAY_CREDIT_HOURS', 'OVERTIME_DAYS_TAB']
+    .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
+    ['isoFromUtc_', 'payWeekStart_', 'payIsWeekday_', 'payWholeWeeks_', 'payDaysIn_', 'payOvertimeSplit_', 'payHolidayCredits_', 'payStmtHolidays_', 'overtimeMarksFrom_',
+      'empDatesCover_', 'empDateIso_', 'empDateBoundsFrom_', 'payCloseOvertime_', 'teamCalendarOvertime_', 'teamCalendarHolidayExceptions_']
+      .map((f) => extractRawFunction('Code.js', f)).join('\n');
+}
 function extractConstDecl_(name) {
   const src = serverSource();
   const start = src.indexOf('\nconst ' + name) + 1;
@@ -8959,7 +8968,8 @@ test('empValidateNewEmployee_ — behavioral (the roster append is guarded by va
     Object.assign({}, base, over || {}), Object.assign({}, CTX, ctxOver || {}));
   const ok = v();
   assert.strictEqual(ok.ok, true, 'a fully valid payload passes: ' + (ok.error || ''));
-  assert.strictEqual(ok.row.length, 15, 'the row spans the full A–O roster width');
+  assert.strictEqual(ok.row.length, 21, 'the row spans the full A–U roster width (FO-26-109: StartDate and EndDate are T and U), no holes');
+  assert.ok(ok.row.every((v) => v !== undefined), 'no hole before T and U');
   assert.strictEqual(ok.row[EMPn.EMAIL], 'Ana@umsupply.com');
   assert.strictEqual(ok.row[EMPn.PTO_ENABLED], 'FALSE', 'PTO off writes an EXPLICIT FALSE, never a blank');
   assert.strictEqual(ok.row[EMPn.IS_MANAGER], '', 'non-manager stays blank (the roster convention)');
@@ -9026,8 +9036,10 @@ test('addEmployee / offboardEmployee / getOnboardingPanel — gate, lock, and co
   assert.ok(/'Admin access required\.'/.test(off), 'offboardEmployee is admin-gated');
   // THE convention (INV-183): clear the EMAIL, keep everything else. Exactly
   // one cell write, aimed at column A — never a row delete, never the name.
+  // FO-26-109: and the END DATE when it is blank — never the name or any other cell.
   const writes = off.match(/setValue\(/g) || [];
-  assert.strictEqual(writes.length, 1, 'offboard writes exactly ONE cell');
+  assert.strictEqual(writes.length, 2, 'offboard writes the email cell and, when blank, the end date');
+  assert.ok(/if \(!empDateIso_\(endCell\.getValue\(\)\)\) endCell\.setValue\(sheetSafe_\(fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)\);/.test(off), 'the end date is today in the managers\' frame, only when no date is set');
   assert.ok(/EMP\.EMAIL \+ 1\)\.setValue\(sheetSafe_\(''\)\)/.test(off), 'the one write clears the EMAIL cell');
   assert.ok(!/deleteRow/.test(off), 'the row is never deleted — history keeps reading');
   assert.ok(/cannot offboard yourself/.test(off), 'self-offboard is rejected (would lock the caller out mid-session)');
@@ -15657,7 +15669,7 @@ const X1_NO_FIXTURE_READS = [   // reads no scenario photographs yet — each is
     'searchMyCallNotes', 'verifyDocSignature',
 ];
 const X1_NO_FIXTURE_WRITES = [  // writes: no scenario performs them, and a fixture would only fake a success
-    'acknowledgeCoaching', 'acknowledgeDoc', 'addEmployee', 'appendCallNoteFeedback', 'archiveCallNoteTag',
+    'acknowledgeCoaching', 'acknowledgeDoc', 'addEmployee', 'adminSetEmployeeDates', 'appendCallNoteFeedback', 'archiveCallNoteTag',
     'answerDeptReplyLook',   // E4 (cycle 25): the Replies-to-check answer — no scenario presses it
     'cancelTimeOffRequest', 'claimSpanishThread', 'createCoaching', 'createScheduledCall', 'deleteCallNote',
     'deleteEmpDocTemplate', 'deletePunch', 'deleteQuiz', 'emailFromCallNote', 'fixPtoReconciliation',
@@ -16951,7 +16963,8 @@ test('B6: cnCountIntakeNotesResult_ — bounded 2-col read, pre-filter before pa
   assert.ok(/return cnRepWindowCounts_\(emp, from, to\)\.intake;/.test(extractRawFunction('Code.js', 'cnCountIntakeNotesResult_')));
   const f = nc(extractRawFunction('Code.js', 'cnRepWindowCounts_') + '\n' + extractRawFunction('Code.js', 'cnWindowTally_'));
   assert.ok(!/getDataRange\(\)/.test(f), 'never a full-width read of the notes Sheet');
-  assert.ok(/CN\.DATE_LOCAL \+ 1/.test(f) && /CN\.SUBFORM_DATA \+ 1/.test(f), 'exactly the two columns the count needs (the taxonomy pattern)');
+  // FO-26-107: DateLocal whole, then Caller → SubformData across the window's rows only — the filler rule reads the caller, patient, issue and resolution.
+  assert.ok(/CN\.DATE_LOCAL \+ 1/.test(f) && /getRange\(2 \+ lo, CN\.CALLER \+ 1, hi - lo \+ 1, CN\.SUBFORM_DATA - CN\.CALLER \+ 1\)/.test(f), 'DateLocal, then only the columns the counts need, across the window\'s rows (the taxonomy pattern)');
   // Part A (2026-08-27): the CN-region date guard is cnDateLocalString_ — it
   // recovers in the HOST sheet's tz, where normalizeDate_ (the ADP-sheet twin)
   // shifted a Manila-coerced midnight a day back. Rewritten in place.
@@ -19019,13 +19032,15 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
     normalizeTime_: (v) => String(v || ''),
     getUsHolidays_: () => [{ date: '2026-08-31', name: 'Test Holiday' }],
     getCompanyHolidays_: () => [{ date: '2026-08-31', name: 'Test Holiday' }],   // H1: consumers read the company calendar
-    getAdpSS_: () => ({ getSheetByName: (tab) => (tab === 'TimesheetArchive' ? null : { getDataRange: () => ({ getValues:
+    getAdpSS_: () => ({ getSheetByName: (tab) => ((tab === 'TimesheetArchive' || tab === 'OvertimeDays') ? null : { getDataRange: () => ({ getValues:
       () => (tab === 'Timesheet' ? adpRows : toRows) }) }) }),
     // F-49: the time-off tab is read through the PROVISIONER, never by name.
     getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => toRows }) }),
     CONFIG: { ADP_TAB: 'Timesheet', TIMEOFF_TAB: 'TimeOffRequests', ADJUST_WINDOW_DAYS: 30 },
   });
   vm.runInContext(extractRawFunction('Code.js', 'getTeamCalendar'), tcCtx, { filename: 'Code.js#getTeamCalendar' });
+  vm.runInContext(payOtSrc_(), tcCtx);   // FO-26-108/109
+  if (typeof tcCtx.payrollSubjectId_ !== 'function') vm.runInContext(extractRawFunction('Code.js', 'payrollSubjectId_'), tcCtx);
   // TC2-9: the calendar reads through the shared range reader.
   Object.assign(tcCtx, { getTimesheetArchiveDays_: () => 0, fmtDate_: (d) => d.toISOString().substring(0, 10),
     CacheService: { getScriptCache: () => ({ get: () => null, put() {} }) } });
@@ -21306,7 +21321,7 @@ test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks st
   // CSS: the board drops the Mix + Last columns at ≤720px (A2), the reveal-able rows carry their [hidden] companions, acked cards dim.
   assert.ok(/@media \(max-width: 720px\) \{\s*\.coach-board \.m-table th:nth-child\(2\), \.coach-board \.m-table td:nth-child\(2\),\s*\.coach-board \.m-table th:nth-child\(4\), \.coach-board \.m-table td:nth-child\(4\) \{ display:none; \}/.test(co), 'two board columns drop at ≤720px');
   assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
-  assert.ok(/\.coach-card\.is-acked \{ opacity:\.86; \}/.test(co), 'acked cards recede without disappearing');
+  assert.ok(/\.coach-card\.is-acked \{ background: var\(--paper-2\); \}/.test(co), 'acked cards recede without disappearing — shaded, not faded, since FO-26-63 (the fade took their meta below AA)');
   assert.ok(/@media \(max-width: 540px\) \{ \.coach-kpis \{ grid-template-columns:repeat\(2, 1fr\); \} \}/.test(co), 'the KPI strip goes 2×2 on a phone');
   // The drawer is the shared side-anchored variant, named by its heading (A14).
   assert.ok(/ensureOverlay\('coach-compose-overlay', \{ labelledBy: 'coach-drawer-title', extraClass: 'drawer-host', onClose: coachCloseDrawer_,/.test(cs), 'drawer via ensureOverlay with a labelledBy name');
@@ -35174,8 +35189,9 @@ test('CORE-07 (cycle 23): the EmployeeOffboard audit row names the person offboa
     getEmployeeInfo_: () => ({ id: 'A1', name: 'Admin', email: 'admin@x', isAdmin: true }),
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     getAdpSS_: () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => [['h'], ['R7', 'Rita', 'rita@x']] }),
-      getRange: () => ({ setValue() {} }) }) }),
-    CONFIG: { EMPLOYEE_TAB: 'Employees' }, EMP: { ID: 0, NAME: 1, EMAIL: 2 },
+      getRange: () => ({ setValue() {}, getValue: () => '' }) }) }),
+    CONFIG: { EMPLOYEE_TAB: 'Employees', MANAGER_TIMEZONE: 'America/Chicago' }, EMP: { ID: 0, NAME: 1, EMAIL: 2, END_DATE: 20 },
+    empDateIso_: () => '', fmtDateTz_: () => '2026-12-10',   // FO-26-109: the end date
     empRosterEmail_: (row) => row[2], sheetSafe_: (v) => v, invalidateRosterCache_: () => {},
     offboardFromGateLists_: () => ({ removed: [], kept: [] }),
     writeAuditLog_: (e, action, d, t, adj, back, notes, actor) => audits.push({ e, action, d, notes, actor }) });
@@ -37009,7 +37025,7 @@ test('TC2-9 (cycle 23 Batch 14): every timesheet range reader goes through the O
   const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
   assert.ok(/const archiveNote = !!ts\.archiveError;/.test(stmt), 'the pay statement note is the failure, not a guess from the window');
   // (d) The callers: every timesheet range read is the reader's.
-  [['buildCalendarForEmployee_', /timesheetRowsInRange_\(startDate, endDate, \{ keep:/], ['getTeamCalendar', /timesheetRowsInRange_\(monthIso \+ '-01', monthEnd,/],
+  [['buildCalendarForEmployee_', /timesheetRowsInRange_\(startDate, endDate, \{ keep:/], ['getTeamCalendar', /const wide = payWholeWeeks_\(monthIso \+ '-01', monthEnd\);\s*const read = timesheetRowsInRange_\(wide\.start, wide\.end,/],   // FO-26-108: the month's whole weeks
    ['getPunctualityReport', /timesheetRowsInRange_\(prevFrom, toDate, \{ keep:/]].forEach(([fn, re]) => {
     const src = stripJsComments_(extractRawFunction('Code.js', fn));
     assert.ok(re.test(src), fn + ' reads through the ONE reader');
@@ -38748,6 +38764,7 @@ test('F30 (cycle 25): the manager cross-rep search says when it capped the list 
   ctx.EMP = { ID: 0, NAME: 1 };
   ctx.getEmployeeRosterRows_ = () => [['h'], ['E1', 'Ana', 's1']];
   ctx.cnEnrolledSheetId_ = (r) => r[2];
+  ctx.empRosterEmail_ = () => 'ana@x.com';   // FO-26-44: the search keeps to people on the roster
   ctx.CONFIG = { CALL_NOTES: { ARCHIVE_TAB: 'NotesArchive' } };
   let n = 600;
   ctx.getCallNotesSheet_ = () => ({});
@@ -39480,6 +39497,7 @@ const e2Ctx_ = (extra) => {
     ['addDaysIso_', 'isoFromUtc_', 'normalizeDate_', 'normalizeTime_', 'parAction_', 'payCloseAskKey_', 'biweeklyRangeFor_', 'payPeriodsForClose_', 'planPayPeriodClose_']   // FS1: the plan reads a confirm request's action and time
       .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   ctx.INC = dayConsts[1]; ctx.ORPH = dayConsts[2];
+  vm.runInContext(payOtSrc_(), ctx);   // FO-26-108: the close card's overtime and holiday hours
   return ctx;
 };
 
@@ -39552,7 +39570,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
   let res = JSON.parse(JSON.stringify(mk({ isManager: false }).getPayPeriodClose()));
   assert.deepStrictEqual([res.error, reads.length], ['Manager access required.', 0], 'a rep is refused before the roster or the Timesheet is read');
   res = JSON.parse(JSON.stringify(mk({ isManager: true }).getPayPeriodClose()));
-  assert.deepStrictEqual(reads.splice(0), ['roster', 'ts:2026-09-01..2026-10-31'], 'ONE Timesheet range read spanning every period');
+  assert.deepStrictEqual(reads.splice(0), ['roster', 'ts:2026-08-30..2026-10-31'], 'ONE Timesheet range read spanning every period — over its whole Sunday–Saturday weeks since FO-26-108');
   assert.deepStrictEqual(res.periods[0].reps.map((r) => r.name + ':' + r.offboarded), ['Bob:true'], 'the offboarded rep (no email) is a payroll subject');
   assert.deepStrictEqual([res.adjustWindowDays, res.graceDays, res.tzAbbr], [30, 2, 'IST']);
   res = JSON.parse(JSON.stringify(mk({ isManager: true }, true).getPayPeriodClose()));
@@ -39561,7 +39579,8 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
   const decls = serverDecls().decls;
   const users = Array.from(decls.keys()).filter((n) => decls.get(n).kind === 'function' && !/Tests\.js|DevTools\.js/.test(decls.get(n).file) && n !== 'payrollSubjectId_' &&
     /payrollSubjectId_\(/.test(stripJsComments_(extractRawFunction('Code.js', n)))).sort();
-  assert.deepStrictEqual(users, ['checkOpenPunches', 'getPayPeriodClose'], 'every other roster walk stays on INV-183\'s empRosterEmail_');
+  // FO-26-109: the holiday credits are payroll too — an offboarded rep with an end date is credited the holidays before it.
+  assert.deepStrictEqual(users, ['checkOpenPunches', 'empDateBoundsFrom_', 'exportHolidayCreditRows_', 'getPayPeriodClose'], 'every other roster walk stays on INV-183\'s empRosterEmail_');
   // F19 in the daily open-punch scan: offboarded carried through, and named on the problem line.
   const op = stripJsComments_(extractRawFunction('Code.js', 'checkOpenPunches'));
   assert.ok(/const id = payrollSubjectId_\(rows\[i\]\);/.test(op), 'the scan walks payroll subjects');
@@ -39593,6 +39612,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
 test('E2 (cycle 25): the Pay Period Close card — a failed check is never "ready", a clean period says ready, each open day inside the window is a Day Edit button carrying the rep\'s timezone, an older one is a hand-edit, offboarded is labelled, orphans named, all escaped; the summary row states it (driven)', () => {
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
   loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');   // FO-26-108
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   let h = card({ error: 'archive unreadable' });
@@ -43968,9 +43988,9 @@ console.log('\nOperator round 2026-11-11 — M1 (adjusted metrics: outbound call
 
 // 26post S2: the note and intake counts are one read, cnRepWindowCounts_; a
 // sandbox that drives either wrapper loads the read and its pure helpers.
-const CN_WIN_FNS = ['isoFromUtc_', 'cnWinCountCacheable_', 'cnWinDays_', 'cnWindowTally_', 'cnWindowTotals_', 'cnRepWindowCounts_'];
+const CN_WIN_FNS = ['isoFromUtc_', 'cnWinCountCacheable_', 'cnWinDays_', 'cnNoteFillerReason_', 'cnWindowTally_', 'cnWindowTotals_', 'cnRepWindowCounts_'];   // FO-26-107: the filler rule
 const loadCnWin_ = (ctx) => {
-  ['var CN_WIN_COUNT_PREFIX = [^;]+;', 'var CN_WIN_COUNT_TTL = \\d+;']
+  ['var CN_WIN_COUNT_PREFIX = [^;]+;', 'var CN_WIN_COUNT_TTL = \\d+;', 'var CN_FILLER_MIN_WORDS = \\d+;', 'var CN_FILLER_WORDS = [^;]+;']
     .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0], ctx));
   CN_WIN_FNS.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'CNWIN#' + f }));
   return ctx;
@@ -44069,8 +44089,8 @@ test('M1: an intake call\'s form time is read off its note — counted as timed 
     JSON.stringify({ intakeType: 'pap', completionSeconds: 99999 }), JSON.stringify({ intakeType: 'ppd' }), '{"intakeType": broken', JSON.stringify({ tags: ['x'] }),
     JSON.stringify({ intakeType: 'pmd', completionSeconds: 1200 })];
   const dates = ['2026-11-09', '2026-11-09', '2026-11-09', '2026-11-09', '2026-11-09', '2026-11-09', '2026-11-08'];
-  const sheet = { getLastRow: () => sub.length + 1, getRange: (r, col, n) => ({ getValues: () => (col === 2 ? dates : sub).slice(0, n).map((v) => [v]) }) };
-  const c = m1Ctx_({ CN: { DATE_LOCAL: 1, SUBFORM_DATA: 15 }, getCallNotesSheet_: () => sheet, cnDateLocalString_: (v) => v });
+  const sheet = { getLastRow: () => sub.length + 1, getRange: (r, col, n) => ({ getValues: () => (col === 2 ? dates.slice(0, n).map((v) => [v]) : sub.slice(r - 2, r - 2 + n).map((v) => ['C', '', 'P', 'Issue words here', '', 'Resolution words', '', '', '', '', '', v])) }) };
+  const c = m1Ctx_({ CN: { DATE_LOCAL: 1, CALLER: 4, PATIENT_TRX: 6, ISSUE: 7, RESOLUTION: 9, SUBFORM_DATA: 15 }, getCallNotesSheet_: () => sheet, cnDateLocalString_: (v) => v });
   const r = m1J(c.cnCountIntakeNotesResult_({ id: 'E1', callNotesSheetId: 's' }, '2026-11-09', '2026-11-09'));
   assert.deepStrictEqual([r.count, r.timed, r.seconds], [4, 1, 600], 'four intake calls that day; only the 10-minute form is timed (12 s and 27 h are not calls)');
   const v = /const METRICS_INTAKE_TIMED_MIN_SEC = (\d+);[\s\S]*?const METRICS_INTAKE_TIMED_MAX_SEC = (\d+);/.exec(serverSource());
@@ -45016,7 +45036,7 @@ test('ED4: a document carries its letterhead id beside the PdfKey (not in the co
   const gm = extractRawFunction('Code.js', 'getMyDoc');
   assert.ok(/letterhead: empDocLetterheadView_\(d\.letterheadId\)/.test(gm) && /empName: \(lookupEmployeeById_\(d\.empId\) \|\| \{\}\)\.name/.test(gm) && /out\.signatureImage = String\(sr\[EDS\.SIGNATURE\]/.test(gm));
   const src = serverSource();
-  assert.ok(/COMPANY:18,/.test(src) && /const ROSTER_CACHE_KEY = 'employee_roster_v12'/.test(src) && /'PdfKey','LetterheadId'\]/.test(src) && /PDF_KEY:15, LETTERHEAD:16 \}/.test(src));
+  assert.ok(/COMPANY:18,/.test(src) && /const ROSTER_CACHE_KEY = 'employee_roster_v1[2-9]'/.test(src) && /'PdfKey','LetterheadId'\]/.test(src) && /PDF_KEY:15, LETTERHEAD:16 \}/.test(src));
   assert.ok(/company: String\(rows\[i\]\[EMP\.COMPANY\]/.test(extractRawFunction('Code.js', 'lookupEmployeeById_')));
   const c = hCtx_({ esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') });
   const base = { title: 'T', docType: 'policy', empId: 'E1', empName: 'Ann', issuedAt: '', signed: true, signedAt: '', contentHash: '', sigHash: '', ackText: '', fields: [] };
@@ -50137,6 +50157,7 @@ test('F31 (cycle 26): the pay-period close card\'s "today" is the MANAGER\'s —
   sb.esc = b9Esc_; sb.icon = () => '';
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
   loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');   // FO-26-108
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const base = { adjustWindowDays: 30, graceDays: 2, orphans: [], periods: [] };
   assert.ok(/Dates in CST\.<\/div>/.test(card(Object.assign({ tzAbbr: 'CST', tzMixed: false }, base))));
@@ -51069,8 +51090,8 @@ test('DQ2: the note of an AMENDED intake send is marked, and the intake count le
   // The counter over a fake Notes tab: three intake notes that day, one of them an amendment with a form time.
   const subs = [JSON.stringify({ intakeType: 'pmd', completionSeconds: 600 }), JSON.stringify({ intakeType: 'pmd', intakeAmend: true, completionSeconds: 500 }),
     JSON.stringify({ intakeType: 'ppd' }), JSON.stringify({ tags: ['x'] })];
-  const cc = m1Ctx_({ CN: { DATE_LOCAL: 1, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => v, getCallNotesSheet_: () => ({ getLastRow: () => subs.length + 1,
-    getRange: (r, col) => ({ getValues: () => (col === 16 ? subs.map((s) => [s]) : subs.map(() => ['2026-11-09'])) }) }) });
+  const cc = m1Ctx_({ CN: { DATE_LOCAL: 1, CALLER: 4, PATIENT_TRX: 6, ISSUE: 7, RESOLUTION: 9, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => v, getCallNotesSheet_: () => ({ getLastRow: () => subs.length + 1,
+    getRange: (r, col) => ({ getValues: () => (col === 5 ? subs.map((s, k) => ['C' + k, '', 'P', 'Issue words here', '', 'Resolution words', '', '', '', '', '', s]) : subs.map(() => ['2026-11-09'])) }) }) });
   const r = m1J(cc.cnCountIntakeNotesResult_({ id: 'E1', callNotesSheetId: 's' }, '2026-11-09', '2026-11-09'));
   assert.deepStrictEqual([r.count, r.timed, r.seconds, r.unavailable], [2, 1, 600, false], 'THE RULE: the amendment is neither an intake call nor a timed one');
   // The mark reaches the Sheet only through the whitelist — `true`, and only beside an intakeType.
@@ -51215,7 +51236,7 @@ test('FR1: the close plan lists a period\'s unconfirmed inferred times — by pa
   const none = J(ctx.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-10-15', 30, 2)).periods[0];
   assert.deepStrictEqual([none.counts.inferred, none.inferred, none.ready], [0, [], true]);
   const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
-  assert.ok(/const idx = workedHoursByEmpForRange_\(from, to\);\s*perDayByEmp = idx\.perDayByEmp;\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp\);/.test(ep),
+  assert.ok(/const idx = workedHoursByEmpForRange_\(wide\.start, wide\.end\);\s*perDayWide = idx\.perDayByEmp;\s*perDayByEmp = payDaysIn_\(idx\.perDayByEmp, from, to\);\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp\);/.test(ep),
     'the endpoint hands the plan the list its one Timesheet read produced');
 });
 
@@ -51225,6 +51246,7 @@ test('FR1: the close card names each unconfirmed inferred time as a Day Edit but
   sb.esc = b9Esc_; sb.icon = () => ''; sb.dispTime = (t) => 'T' + t;
   const inf = loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');
   loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');   // FO-26-108
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   const list = [{ id: 'E1', name: 'Bo <b>', timezone: 'Asia/Kolkata', date: '2026-09-15', type: 'ClockOut', time: '17:06', editable: true },
@@ -55977,7 +55999,7 @@ test('FO-26-61: the pay-period close card counts the Philippines team\'s flagged
   assert.deepStrictEqual([none.counts.flagged, none.counts.noLunch, none.flagged], [null, null, []], 'not read is null — never 0');
   // The endpoint: Philippines reps only, the same one read, a failure SAID.
   const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
-  assert.ok(/if \(!empIsPhTeam_\(rows\[i\]\)\) continue;/.test(ep) && /punchDaysByEmp = idx\.punchDaysByEmp/.test(ep), 'Philippines reps, over the punch maps of the one Timesheet read');
+  assert.ok(/if \(!empIsPhTeam_\(rows\[i\]\)\) continue;/.test(ep) && /punchDaysByEmp = payDaysIn_\(idx\.punchDaysByEmp \|\| \{\}, from, to\)/.test(ep), 'Philippines reps, over the punch maps of the one Timesheet read (cut to the periods since FO-26-108 widened it)');
   assert.ok(/catch \(e\) \{ flagsByEmp = null; flagsError = e\.message; \}/.test(ep) && /flagsError: flagsError/.test(ep), 'a failed flag read is null and said');
   // The card.
   const sb = buildSandbox([]);
@@ -56089,7 +56111,7 @@ test('FO-26-62: the activity flags reach the close card and Day Edit — the ser
   // The card's note and Day Edit's line.
   const s2 = buildSandbox([]);
   s2.esc = b9Esc_; s2.icon = () => ''; s2.dispTime = (t) => t; s2.errorStateHtml_ = (t) => t;
-  ['payCloseInferredHtml_', 'payCloseFlagsHtml_'].forEach((n) => loadFunction(s2, 'tc/script_manager.html', n));
+  ['payCloseInferredHtml_', 'payCloseFlagsHtml_', 'payClosePayHtml_'].forEach((n) => loadFunction(s2, 'tc/script_manager.html', n));
   const card = loadFunction(s2, 'tc/script_manager.html', 'renderPayCloseCard_');
   assert.ok(/App activity could not be read \(gone\)/.test(card({ periods: [], actError: 'gone', graceDays: 2 })));
   assert.ok(/App activity for 2 recent workdays is not condensed yet/.test(card({ periods: [], actUncondensed: 2, graceDays: 2 })));
@@ -56474,7 +56496,7 @@ console.log('\n26post S2 — Stats load speed (one read per rep Sheet, kept fini
 
 const s2Ctx_ = (extra) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {}, log() {} },
-    CN: { DATE_LOCAL: 1, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => (v == null ? '' : String(v)) }, extra || {}));
+    CN: { DATE_LOCAL: 1, CALLER: 4, PATIENT_TRX: 6, ISSUE: 7, RESOLUTION: 9, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => (v == null ? '' : String(v)) }, extra || {}));
   ['const METRICS_INTAKE_TIMED_MIN_SEC = \\d+;', 'const METRICS_INTAKE_TIMED_MAX_SEC = \\d+;']
     .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
   vm.runInContext(extractRawFunction('Code.js', 'cnIntakeNoteCounts_'), ctx);
@@ -56497,11 +56519,11 @@ test('S2: one tally serves both counts — every note in the window, intake call
   const subs = [JSON.stringify({ intakeType: 'pmd', intakeAmend: true, completionSeconds: 500 }), '{"intakeType": broken', JSON.stringify({ intakeType: 'pap', completionSeconds: 12 }),
     JSON.stringify({ intakeType: 'ppd', completionSeconds: 600 }), JSON.stringify({ intakeType: 'ppd', completionSeconds: 900 })];
   const per = hJ(c.cnWindowTally_(dates, subs, 1, '2026-11-09', '2026-11-10'));
-  assert.deepStrictEqual(per, { '2026-11-09': { n: 3, i: 2, t: 1, s: 900 }, '2026-11-10': { n: 1, i: 0, t: 0, s: 0 } },
+  assert.deepStrictEqual(per, { '2026-11-09': { n: 3, i: 2, t: 1, s: 900, f: 0 }, '2026-11-10': { n: 1, i: 0, t: 0, s: 0, f: 0 } },
     'the 11-09 rows: an amendment (not counted), a 12 s form (counted, not timed), and the late 900 s row; the corrupt 11-10 blob is a note, not an intake call');
   const tot = hJ(c.cnWindowTotals_(per));
-  assert.deepStrictEqual(tot, { notes: { count: 4, unavailable: false, unenrolled: false }, intake: { count: 2, timed: 1, seconds: 900, unavailable: false, unenrolled: false } });
-  assert.deepStrictEqual(hJ(c.cnWindowTally_([], null, 0, '2026-11-09', '2026-11-09')), { '2026-11-09': { n: 0, i: 0, t: 0, s: 0 } }, 'an empty Sheet: real zeros');
+  assert.deepStrictEqual(tot, { notes: { count: 4, filler: 0, unavailable: false, unenrolled: false }, intake: { count: 2, timed: 1, seconds: 900, unavailable: false, unenrolled: false } });
+  assert.deepStrictEqual(hJ(c.cnWindowTally_([], null, 0, '2026-11-09', '2026-11-09')), { '2026-11-09': { n: 0, i: 0, t: 0, s: 0, f: 0 } }, 'an empty Sheet: real zeros');
 });
 
 test('S2: cnRepWindowCounts_ opens the rep Sheet ONCE, reads DateLocal once and SubformData only over the window\'s rows; finished days are kept and a second ask reads nothing; today is never kept; a failed read is kept by nobody and reports both counts unavailable (driven)', () => {
@@ -56511,7 +56533,9 @@ test('S2: cnRepWindowCounts_ opens the rep Sheet ONCE, reads DateLocal once and 
   const dates = ['2026-11-01', '2026-11-08', '2026-11-09', '2026-11-09', '2026-12-09', '2026-11-02'];
   const subs = dates.map((d, i) => (i === 2 ? JSON.stringify({ intakeType: 'ppd', completionSeconds: 300 }) : ''));
   const sheet = { getLastRow: () => dates.length + 1,
-    getRange: (row, col, n) => { reads.push(col + '@' + row + 'x' + n); const src = col === 2 ? dates : subs; return { getValues: () => src.slice(row - 2, row - 2 + n).map((v) => [v]) }; } };
+    // FO-26-107: the window's rows are read Caller → SubformData in one call (12 columns, SubformData last).
+    getRange: (row, col, n, w) => { reads.push(col + '@' + row + 'x' + n + (w > 1 ? 'w' + w : '')); if (col === 2) return { getValues: () => dates.slice(row - 2, row - 2 + n).map((v) => [v]) };
+      return { getValues: () => subs.slice(row - 2, row - 2 + n).map((v) => ['Caller', '', 'TRX-1', 'Order status checked', '', 'Confirmed ship date', '', '', '', '', '', v]) }; } };
   const c = s2Ctx_({
     getCallNotesSheet_: () => { opens++; if (boom) throw new Error('quota'); return sheet; },
     CacheService: { getScriptCache: () => ({ getAll: (ks) => { const o = {}; ks.forEach((k) => { if (store[k]) o[k] = store[k]; }); return o; },
@@ -56520,8 +56544,8 @@ test('S2: cnRepWindowCounts_ opens the rep Sheet ONCE, reads DateLocal once and 
   const emp = { id: 'E1', callNotesSheetId: 'S' };
   let r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
   assert.deepStrictEqual([r.notes.count, r.intake.count, r.intake.timed, r.intake.seconds], [3, 1, 1, 300]);
-  assert.deepStrictEqual([opens, reads], [1, ['2@2x6', '16@3x3']], 'one open; DateLocal whole (out-of-order rows, g152), SubformData only across rows 3..5');
-  assert.deepStrictEqual(Object.keys(store).sort(), ['cnwin:v1:S:2026-11-08', 'cnwin:v1:S:2026-11-09'], 'both finished days kept');
+  assert.deepStrictEqual([opens, reads], [1, ['2@2x6', '5@3x3w12']], 'one open; DateLocal whole (out-of-order rows, g152), then Caller → SubformData only across rows 3..5 (FO-26-107: one read for the filler rule too)');
+  assert.deepStrictEqual(Object.keys(store).sort(), ['cnwin:v2:S:2026-11-08', 'cnwin:v2:S:2026-11-09'], 'both finished days kept (v2 since FO-26-107 keeps the filler count)');
   reads.length = 0; opens = 0;
   r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
   assert.deepStrictEqual([opens, reads.length, r.notes.count, r.intake.seconds], [0, 0, 3, 300], 'THE SPEED-UP: a window of kept days reads no Sheet');
@@ -56533,11 +56557,11 @@ test('S2: cnRepWindowCounts_ opens the rep Sheet ONCE, reads DateLocal once and 
   c.cnRepWindowCounts_(emp, '2026-12-08', '2026-12-09');
   c.cnRepWindowCounts_(emp, '2026-12-08', '2026-12-09');
   assert.strictEqual(opens, 2, 'a window that holds today is read every time');
-  assert.ok(!('cnwin:v1:S:2026-12-09' in store) && !('cnwin:v1:S:2026-12-08' in store), 'yesterday and today are never kept');
+  assert.ok(!('cnwin:v2:S:2026-12-09' in store) && !('cnwin:v2:S:2026-12-08' in store), 'yesterday and today are never kept');
   boom = true;
   r = hJ(c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02'));
   assert.deepStrictEqual([r.notes.unavailable, r.intake.unavailable, r.notes.count], [true, true, 0], 'a failed read is unavailable, never a confident zero (F5)');
-  assert.ok(!('cnwin:v1:S:2026-11-01' in store), 'and it is kept by nobody (g129)');
+  assert.ok(!('cnwin:v2:S:2026-11-01' in store), 'and it is kept by nobody (g129)');
   boom = false;
   assert.deepStrictEqual(hJ(c.cnRepWindowCounts_({ id: 'E2' }, '2026-11-01', '2026-11-02')).intake, { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: true }, 'no Sheet is its own state (INV-35)');
   c._TEST_OVERRIDE_EMAIL = 'x@y'; opens = 0;
@@ -56796,6 +56820,7 @@ test('P2: the export lists holiday hours to type into ADP — every rep on the r
   vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(codeSrc)[0].replace(/^const /, 'var '), c);
   c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
   vm.runInContext(extractRawFunction('Code.js', 'exportHolidayCreditRows_'), c);
+  ['payrollSubjectId_', 'empDatesCover_', 'empDateIso_', 'empDateBoundsFrom_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));   // FO-26-109
   const row = (email, id, name) => { const r = new Array(20).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; return r; };
   const roster = [new Array(20).fill('h'), row('s@x', 'E2', 'Sam Ortiz'), row('', 'E9', 'Gone Rep'), row('a@x', 'E1', 'Avery Blake')];
   const credits = [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }];
@@ -57478,6 +57503,160 @@ test('FO-26-114: the composer\'s price-picker sub-line is sized on its base rule
   const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
   assert.ok(/\.cn-oop-row-eff \{[^}]*font-size: 11\.5px;/.test(cn), 'the base rule carries the size');
   assert.ok(!/\.cn-oopo-search \.cn-oop-row-eff/.test(cn), 'and the scoped copy is gone — one rule');
+});
+
+console.log('\n26post FO round 3 (operator 2026-12-10) — contrast, note coverage, overtime and holidays for managers, roster dates');
+const r3J = (x) => JSON.parse(JSON.stringify(x));
+const r3Ctx_ = (extra) => {
+  const c = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, Error, RegExp }, extra || {}));
+  vm.runInContext(['var CN_FILLER_MIN_WORDS = \\d+;', 'var CN_FILLER_WORDS = [^;]+;', 'var CN_NOTE_BURST_MIN = \\d+;', 'var CN_NOTE_BURST_GAP_SEC = \\d+;', 'var CN_THIN_LIST_MAX = \\d+;']
+    .map((re) => new RegExp(re).exec(serverSource())[0]).join('\n'), c);
+  ['cnNoteCoverage_', 'cnNoteFillerReason_', 'cnNoteBursts_', 'cnThinNotesFrom_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+};
+
+test('FO-26-107: a note that looks like filler — almost no words, placeholder words only, or an exact copy of another that day (caller, patient, issue, resolution) — is said with its reason; a template with a different caller is not a copy; a real note passes (driven)', () => {
+  const c = r3Ctx_();
+  const seen = {};
+  const R = (caller, pt, issue, res) => c.cnNoteFillerReason_(caller, pt, issue, res, seen);
+  assert.strictEqual(R('Ann', 'TRX-1', 'x', ''), 'empty', 'one letter is no words');
+  assert.strictEqual(R('Ann', 'TRX-1', '<b>ok</b>', ''), 'empty', 'tags stripped; one word is below the minimum');
+  assert.strictEqual(R('Ann', 'TRX-1', 'test test', 'n/a'), 'placeholder', 'only placeholder words');
+  assert.strictEqual(R('Ann', 'TRX-1', 'aaaa', 'zzzzz'), 'placeholder', 'one character repeated');
+  assert.strictEqual(R('Ann', 'TRX-1', 'Order status', 'Shipped Friday'), '', 'a real note counts');
+  assert.strictEqual(R('Ann', 'TRX-1', 'Order status', 'Shipped Friday'), 'copy', 'the same note again that day is a copy');
+  assert.strictEqual(R('Ben', 'TRX-2', 'Order status', 'Shipped Friday'), '', 'THE GUARD: a template used for another caller is not a copy');
+  assert.strictEqual(c.cnNoteFillerReason_('Ann', 'TRX-1', 'Order status', 'Shipped Friday', {}), '', 'a new day starts a new map');
+  assert.strictEqual(c.cnNoteFillerReason_('Ann', 'TRX-1', 'Order status', 'Shipped Friday', null), '', 'with no map the copy rule is off');
+});
+
+test('FO-26-107: coverage counts notes less filler over answered calls, never over 100%, and null with no calls; a burst (five or more, each within the gap) is listed for managers and never counted out (driven)', () => {
+  const c = r3Ctx_();
+  assert.deepStrictEqual([c.cnNoteCoverage_(12, 10, 0), c.cnNoteCoverage_(12, 10, 4), c.cnNoteCoverage_(3, 0, 0), c.cnNoteCoverage_(2, 10, 5), c.cnNoteCoverage_(9, 10)],
+    [100, 80, null, 0, 90], 'capped at 100; filler out; no calls is no rate; never negative; no filler argument counts every note');
+  const s = (n) => n * 1000;
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(0), s(10), s(20), s(30), s(40), s(200)])), [0, 1, 2, 3, 4], 'five within 20 s of each other');
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(0), s(10), s(20), s(30), s(100)])), [], 'four is not a burst');
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(40), s(0), s(20), s(10), s(30)])), [0, 1, 2, 3, 4], 'save order does not matter');
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(0), null, s(10), s(20), s(30), s(40)])), [0, 2, 3, 4, 5], 'a note with no stamp is skipped, not a break');
+  const notes = [0, 5, 10, 15, 20].map((t, k) => ({ noteId: 'n' + k, dateLocal: '2026-12-09', timestamp: '2026-12-09T10:00:' + String(t).padStart(2, '0') + 'Z', caller: 'C' + k, patientAndTrx: 'P', issue: 'Real issue', resolution: 'Real resolution' }));
+  notes.push({ noteId: 'n9', dateLocal: '2026-12-09', timestamp: '2026-12-09T15:00:00Z', caller: 'X', patientAndTrx: '', issue: 'test', resolution: '' });
+  const r = r3J(c.cnThinNotesFrom_('Sam', '2026-12-09', '2026-12-09', notes));
+  assert.deepStrictEqual([r.filler, r.bursts, r.items.length, r.truncated], [1, 5, 6, 0 > 1], 'one filler note, five in a burst');
+  assert.deepStrictEqual(r.items.map((x) => x.noteId + ':' + x.reasons.join('+')), ['n0:burst', 'n1:burst', 'n2:burst', 'n3:burst', 'n4:burst', 'n9:empty']);
+  assert.strictEqual(r.items[0].time, '10:00', 'the time from the stamp');
+});
+
+test('FO-26-107: the counts — the tally counts filler per day and keeps it (cnwin v2); every coverage endpoint passes it; the thin list is MANAGER-gated before any read, ids and reasons only; the shift table counts it too (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite });
+  vm.runInContext(['var CN_FILLER_MIN_WORDS = \\d+;', 'var CN_FILLER_WORDS = [^;]+;'].map((re) => new RegExp(re).exec(serverSource())[0]).join('\n'), c);
+  ['isoFromUtc_', 'cnWinDays_', 'cnNoteFillerReason_', 'cnWindowTally_', 'cnWindowTotals_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.cnDateLocalString_ = (v) => String(v);
+  const per = r3J(c.cnWindowTally_(['2026-12-09', '2026-12-09', '2026-12-09'], ['', '', ''], 0, '2026-12-09', '2026-12-09',
+    [['A', 'P', 'Order status', 'Shipped'], ['A', 'P', 'Order status', 'Shipped'], ['B', '', 'test', '']]));
+  assert.deepStrictEqual(per['2026-12-09'], { n: 3, i: 0, t: 0, s: 0, f: 2 }, 'a copy and a placeholder: two of three');
+  assert.strictEqual(r3J(c.cnWindowTotals_(per)).notes.filler, 2);
+  const m = stripJsComments_(serverSource());
+  assert.ok(/var CN_WIN_COUNT_PREFIX = 'cnwin:v2:';/.test(m) && /JSON\.stringify\(\[c\.n, c\.i, c\.t, c\.s, c\.f\]\)/.test(m), 'the kept day carries the filler count, under a new key (INV-85)');
+  assert.strictEqual((m.match(/cnNoteCoverage_\([^)]*noteRes\.filler\)/g) || []).length, 4, 'the four per-rep Stats coverage sites pass it');
+  assert.ok(/cnNoteCoverage_\(teamTotals\.noteCount, teamTotals\.answered, teamTotals\.noteFiller\)/.test(m) && /cnNoteCoverage_\(reps\[ri\]\.totalNotes, cdr \? cdr\.totalAnswered : 0, reps\[ri\]\.noteFiller\)/.test(m), 'the team total and the shift table');
+  const g = stripJsComments_(extractRawFunction('Code.js', 'managerGetThinNotes'));
+  assert.ok(g.indexOf("'Manager access required.'") < g.indexOf('getEmployeeRosterRows_') && g.indexOf('getEmployeeRosterRows_') < g.indexOf('getCallNotesSheet_'), 'refused before any read');
+  assert.ok(/empRosterEmail_\(rows\[i\]\)/.test(g) && /cnEnrolledSheetId_\(rows\[i\]\)/.test(g), 'a rep on the roster, column L through the one predicate (F14)');
+  const tv = stripJsComments_(extractRawFunction('Code.js', 'teamMetricsRepView_'));
+  assert.ok(!/noteFiller/.test(tv) && !/reps:/.test(tv), 'THE GUARD: a rep\'s view of Team Metrics has no per-rep rows, so no filler counts');
+});
+
+test('FO-26-108: each period\'s overtime and holiday hours per rep by the pay statement\'s rules — over whole weeks (a week starting before the period still counts to 40), a marked day, a holiday worked, a holiday credited only up to today and inside the rep\'s dates (FO-26-109) (driven)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, normalizeDate_: (v) => String(v) });
+  vm.runInContext(payOtSrc_(), c);
+  const roster = [{ id: 'A', name: 'Ann', payCycle: 'Monthly' }, { id: 'B', name: 'Ben', payCycle: 'Monthly' }, { id: 'C', name: 'Cy', payCycle: 'Biweekly' }];
+  // Ann: 9 h Sun Nov 29 .. Fri Dec 4 — 54 h in one week; the period starts Tue Dec 1.
+  const ann = {}; ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].forEach((d) => { ann[d] = 9; });
+  const per = { A: ann, B: { '2026-12-07': 9, '2026-12-25': 4 }, C: { '2026-12-07': 10 } };
+  const marks = [['h'], ['B', '2026-12-07', 'yes', 'm@x', 1]];
+  const hol = { '2026-12-25': 'Christmas', '2026-12-26': 'Boxing Day (a Saturday)' };
+  const periods = [{ cycle: 'Monthly', start: '2026-12-01', end: '2026-12-31' }, { cycle: 'Biweekly', error: 'no anchor' }];
+  const r = r3J(c.payCloseOvertime_(roster, per, hol, marks, periods, '2026-12-28', 8, { B: { start: '2026-12-26', end: '' } }));
+  const ann1 = r[0].filter((x) => x.id === 'A')[0], ben = r[0].filter((x) => x.id === 'B')[0];
+  assert.strictEqual(ann1.overtime, 14, 'past 40 in the Sunday–Saturday week, counted from the Sunday before the period (54 − 40)');
+  assert.strictEqual(ann1.holiday, 8, 'Christmas, a weekday, credited — the Saturday holiday not');
+  assert.strictEqual(ben.overtime, 1 + 4, 'a marked weekday\'s hours past 8, and a holiday worked is all overtime');
+  assert.strictEqual(ben.holiday, 0, 'FO-26-109: Ben started after Christmas — not credited');
+  assert.deepStrictEqual(r[1], [], 'a period with an error lists nothing');
+  assert.deepStrictEqual(r3J(c.payCloseOvertime_(roster, per, hol, marks, periods, '2026-12-20', 8, {}))[0].filter((x) => x.id === 'A')[0].holiday, 0, 'a holiday still to come is not credited');
+  assert.ok(!r[0].some((x) => x.id === 'C'), 'another pay cycle\'s rep is not in this period');
+  assert.deepStrictEqual(r3J(c.payWholeWeeks_('2026-12-01', '2026-12-31')), { start: '2026-11-29', end: '2027-01-02' });
+  assert.deepStrictEqual(r3J(c.payDaysIn_({ A: ann }, '2026-12-01', '2026-12-02')), { A: { '2026-12-01': 9, '2026-12-02': 9 } });
+});
+
+test('FO-26-108: Team Punches marks each rep row with its overtime over the month\'s whole weeks, and names a holiday\'s reps whose dates leave it out; the close card and the calendar read their marks in one read each (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite });
+  vm.runInContext(payOtSrc_(), c);
+  const days = {};
+  ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].forEach((d) => { days[d] = { reps: [{ id: 'A', name: 'Ann', hours: 9 }, { id: 'B', name: 'Ben', hours: null }], off: [] }; });
+  c.teamCalendarOvertime_(days, {}, []);
+  assert.deepStrictEqual(r3J([days['2026-12-03'].reps[0].overtime, days['2026-12-04'].reps[0].overtime, days['2026-12-04'].reps[0].otWhy]), [5, 9, ['week']], 'past 40 on the Thursday and all of Friday');
+  assert.ok(!('overtime' in days['2026-12-04'].reps[1]), 'an incomplete day has no figure to split');
+  const ex = r3J(c.teamCalendarHolidayExceptions_({ '2026-12-25': 'Christmas', '2026-12-26': 'Sat' }, { B: { start: '2026-12-28', end: '' } }, { A: { name: 'Ann' }, B: { name: 'Ben' } }));
+  assert.deepStrictEqual(ex, { '2026-12-25': ['Ben'] }, 'Ben started after it; a weekend holiday credits nobody');
+  const cal = stripJsComments_(extractRawFunction('Code.js', 'getTeamCalendar'));
+  assert.ok(/teamCalendarOvertime_\(days, holWide, marksRows\);/.test(cal) && /if \(d\.substring\(0, 7\) !== monthIso\) delete days\[d\];/.test(cal) && /otError = e\.message/.test(cal), 'the split, then the month only; a failed read said');
+  const close = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.ok(/payCloseOvertime_\(roster, perDayWide, holidays, otSheet \? otSheet\.getDataRange\(\)\.getValues\(\) : \[\], periods, todayIso, HOLIDAY_CREDIT_HOURS, empDateBoundsFrom_\(rows\)\)/.test(close) && /payError = e\.message/.test(close), 'one marks read, the roster\'s dates, a failure said');
+});
+
+test('FO-26-108: the close card lists each period\'s overtime and holiday hours and says a failed read; Team Punches draws an OT chip with its reason and the holiday credit line naming who is left out (driven)', () => {
+  const sb = buildSandbox([], { esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), icon: () => '', fmtHrs: (h) => h + ' h' });
+  ['payClosePayHtml_', 'tcalOtChipHtml_', 'tcalHolidayNoteHtml_'].forEach((f) => loadFunction(sb, 'tc/script_manager.html', f));
+  vm.runInContext(/var TCAL_OT_WHY = [^;]+;/.exec(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8'))[0], sb);
+  const h = sb.payClosePayHtml_({ pay: [{ name: 'Ann', overtime: 2.5, holiday: 8 }, { name: 'Ben', overtime: 0, holiday: 8 }] }, { holidayCreditHours: 8 });
+  assert.ok(/Ann · OT 2\.5 h · holiday 8 h/.test(h) && /Ben · holiday 8 h/.test(h) && !/Ben · OT/.test(h), 'each rep with what they have');
+  assert.strictEqual(sb.payClosePayHtml_({ pay: [] }, {}), '', 'nothing to list, nothing drawn');
+  assert.ok(/could not be worked out \(quota\) — this is not "none"/.test(sb.payClosePayHtml_({ pay: [] }, { payError: 'quota' })), 'THE HONEST FAILURE');
+  assert.ok(/OT 1\.5 h/.test(sb.tcalOtChipHtml_({ overtime: 1.5, otWhy: ['week'] })) && /past 40 hours this week/.test(sb.tcalOtChipHtml_({ overtime: 1.5, otWhy: ['week'] })));
+  assert.strictEqual(sb.tcalOtChipHtml_({ overtime: 0 }), '');
+  const n = sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-25': 'Christmas' }, holidayCreditHours: 8, holidayNotCredited: { '2026-12-25': ['Ben'] } }, '2026-12-25', false);
+  assert.ok(/8 h holiday hours credited to each rep — not Ben/.test(n));
+  assert.strictEqual(sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-26': 'X' }, holidayCreditHours: 8 }, '2026-12-26', true), '', 'a weekend holiday credits nothing');
+});
+
+test('FO-26-109: start and end dates — read as yyyy-MM-dd (a typed or formatted cell), bound who is credited a holiday on the export (an offboarded rep WITH an end date is credited the holidays before it); set by Add (today by default) and Offboard, edited by an admin, refused before the lock (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, fmtDate_: (d) => d.toISOString().slice(0, 10) });
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  ['payrollSubjectId_', 'empDateIso_', 'empDatesCover_', 'empDateBoundsFrom_', 'exportHolidayCreditRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  assert.deepStrictEqual([c.empDateIso_('2026-03-02'), c.empDateIso_('2026-03-02 00:00'), c.empDateIso_(''), c.empDateIso_('March'), c.empDateIso_(new Date('2026-03-02T12:00:00Z'))], ['2026-03-02', '2026-03-02', '', '', '2026-03-02']);
+  assert.deepStrictEqual([c.empDatesCover_(null, '2026-01-01'), c.empDatesCover_({ start: '2026-02-01', end: '' }, '2026-01-31'), c.empDatesCover_({ start: '', end: '2026-02-01' }, '2026-02-01'), c.empDatesCover_({ start: '', end: '2026-02-01' }, '2026-02-02')], [true, false, true, false]);
+  const row = (email, id, name, start, end) => { const r = new Array(21).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; r[c.EMP.START_DATE] = start || ''; r[c.EMP.END_DATE] = end || ''; return r; };
+  const roster = [new Array(21).fill('h'), row('a@x', 'E1', 'Ann'), row('b@x', 'E2', 'Ben', '2026-12-01'), row('', 'E3', 'Gone With Date', '', '2026-11-30'), row('', 'E4', 'Gone No Date')];
+  const credits = [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }, { date: '2026-12-25', name: 'Christmas', hours: 8 }];
+  const out = r3J(c.exportHolidayCreditRows_(roster, null, credits)).map((x) => x.date + ' ' + x.name);
+  assert.deepStrictEqual(out, ['2026-11-26 Ann', '2026-11-26 Gone With Date', '2026-12-25 Ann', '2026-12-25 Ben'], 'Ben from his start; the leaver before his end; a leaver with no end date as before (left out)');
+  const add = stripJsComments_(extractRawFunction('Code.js', 'empValidateNewEmployee_'));
+  assert.ok(/row\[EMP\.START_DATE\] = startIso \|\| String\(ctx\.today \|\| ''\);/.test(add), 'Add sets the start, today by default');
+  const set = stripJsComments_(extractRawFunction('Code.js', 'adminSetEmployeeDates'));
+  assert.ok(set.indexOf("'Admin access required.'") < set.indexOf('waitLock') && /start > end/.test(set) && set.indexOf('start > end') < set.indexOf('waitLock'), 'refused before the lock, a start after the end by name');
+  assert.ok(/getRange\(at \+ 2, EMP\.START_DATE \+ 1, 1, 2\)\.setValues\(sheetSafeRows_\(\[\[start, end\]\]\)\)/.test(set) && /invalidateRosterCache_\(\)/.test(set), 'T and U in one write, the roster cache dropped (g19)');
+  assert.ok(/const ROSTER_CACHE_KEY = 'employee_roster_v13';/.test(serverSource()), 'the key bumped for the new columns (INV-28)');
+});
+
+test('FO-26-44: the managers\' flagged and urgent queues and the cross-rep search take people ON THE ROSTER only — an offboarded rep\'s notes stay in their Sheet, out of the queues (g03, source)', () => {
+  ['managerAggregateFlagged_', 'managerAggregateUrgent_', 'managerSearchCallNotes'].forEach((f) => {
+    assert.ok(/if \(!sheetId \|\| !empRosterEmail_\(roster\[r\]\)\) continue;/.test(stripJsComments_(extractRawFunction('Code.js', f))), f + ' skips an offboarded rep');
+  });
+});
+
+test('FO-26-110 + FO-26-63: light-mode text — no fade on text that must be read (the crumb separator, a weekend date, a taken break, a done training row, an acknowledged coaching card, an archived tag); amber TEXT is the deep tone (OUT, Missed, the Scratchpad\'s amber); a dash is --muted-2, never the decoration-only --muted-3 (source)', () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '../../web-app', f), 'utf8');
+  assert.ok(/\.breadcrumb \.crumb-sep \{ color: var\(--muted-2\); \}/.test(rd('styles_design_tokens.html')));
+  const st = rd('styles.html');
+  assert.ok(/\.punch-tag\.out \{ color: var\(--warning-deep\); \}/.test(st) && /\.cal-cell\.weekend \.cal-dn \{ color: var\(--muted-2\); \}/.test(st));
+  assert.ok(!/\.clk-brk-chip\.taken \.clk-brk-txt \{[^}]*opacity/.test(rd('tc/script_clock.html')), 'a taken break is struck through, not faded');
+  assert.ok(!/\.tr-row\.done \{[^}]*opacity/.test(rd('train/script_training.html')) && !/\.coach-card\.is-acked \{[^}]*opacity/.test(rd('train/script_coaching.html')) && !/\.cn-tax-row\.is-archived \{[^}]*opacity/.test(rd('cn/script_callnotes.html')), 'shaded, not faded');
+  assert.ok(/\.cn-sp-c-amber  \{ color: var\(--warning-deep\); \}/.test(rd('cn/script_callnotes.html')));
+  assert.ok(/r\.totalMissed > 0 \? '<span style="color:var\(--warning-deep\)">'/.test(rd('metrics/script_metrics.html')), 'FO-26-110: the Team table\'s Missed figures');
+  ['tc/script_manager.html', 'tc/script_timeoff.html'].forEach((f) => assert.ok(!/color:var\(--muted-3\)[^']{0,60}—/.test(rd(f)), f + ': no dash in --muted-3'));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

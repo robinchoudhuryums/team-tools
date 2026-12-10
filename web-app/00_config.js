@@ -533,6 +533,8 @@ const EMP = {
   PAY_RATE:15,        // column P — optional hourly pay rate (operator 2026-08-17; blank = pay statement shows hours only). Read ONLY via empPayRateById_ inside getMyPayStatement — never spread onto emp objects (leak surface).
   PTO_ACCRUAL:16,     // column Q — optional PTO accrual rate: PTO HOURS EARNED PER `CONFIG.PTO_ACCRUAL_BASIS_HOURS` HOURS WORKED (operator 2026-08-19; PH team = 3.08 per 80). HOURS-DRIVEN, not calendar-driven: creditMonthlyPtoAccruals (daily trigger) credits `hoursWorked(month) × rate / basis / PTO_HOURS_PER_DAY` days into the col-I balance, in arrears. IDEMPOTENT ON HOURS PAID FOR, not on "this month was processed" (INV-205, 2026-09-15): col R still decides which months are OWED, but it no longer closes a month against correction — every run re-values the last PTO_ACCRUAL_RECONCILE_MONTHS completed months against the PtoAccrualCredit audit rows and credits the difference, so a punch approved after the month closed is picked up instead of lost. A month with no worked hours accrues NOTHING *at the time* — that is the rule, not a failure — and it accrues later if hours appear. Blank/garbage = no accrual at all (fixed-allotment tile, no credits). Col I REMAINS the balance of record — manual edits still compose (the credit is a delta, not a recompute).
   COMPANY:18,         // column S — ED4 (operator 2026-11-09): the company the employee works for, by letterhead name or id (e.g. "Infimed Solutions" for the India team); it picks the default letterhead on an issued document. Blank or unknown = the first letterhead.
+  START_DATE:19,      // column T — FO-26-109 (operator 2026-12-10): the first day worked, yyyy-MM-dd; filled by Add team member, edited in Team Members. Blank = since before records began. It bounds who is credited a company holiday (empDateBoundsFrom_).
+  END_DATE:20,        // column U — FO-26-109: the last day worked; filled by Offboard (the manager's today), edited in Team Members. Blank = still here.
   ACCRUED_THROUGH:17, // column R — AUTO-MANAGED 'yyyy-MM' stamp: the last month whose accrual has been credited (in arrears — month M lands on/after the 1st of M+1). Written only by creditMonthlyPtoAccruals; blank (or unreadable) = the run first asks the credit history (25post): with a PtoAccrualCredit on record it plans from the newest month paid for, so a cleared cell loses nothing; with none it SEEDS (stamps last month, credits nothing — the operator's balance is presumed current through the end of last month at enable time). Either way a PtoAccrualStamp audit row says which. Hand-edit only to deliberately re-credit / skip months. Sheets may coerce it to a Date — read via accrualStampYm_.
 };
 /** Pure month arithmetic for the accrual credit (Node-pinned). IN ARREARS:
@@ -855,7 +857,7 @@ const CSR_TRANSFER_EXPECTED_HEADERS = {
 const MONTH_NAMES = ['January','February','March','April','May','June',
   'July','August','September','October','November','December'];
 const DAY_ABBR = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const ROSTER_CACHE_KEY = 'employee_roster_v12';   // bumped: Company column S (ED4 letterheads, operator 2026-11-09); v11 was AccruedThrough column R
+const ROSTER_CACHE_KEY = 'employee_roster_v13';   // bumped: StartDate / EndDate columns T and U (FO-26-109, operator 2026-12-10); v12 was Company column S, v11 AccruedThrough column R
 const ROSTER_CACHE_TTL = 300;
 // Per-rep call-notes ambient cache: caches the {unresolvedActionCount,
 // staleActionCount, todayTotal} aggregate so the 60s sidebar polling doesn't
@@ -2273,6 +2275,21 @@ var CDR_WINDOW_CACHE_TTL = 21600;
 // long (CacheService's ceiling) — a Sheet edited by hand for a past day shows
 // within six hours; a manager's delete clears its day at once.
 var CN_WIN_COUNT_TTL = 21600;
+// 26post FO-26-107 (operator 2026-12-10) — note coverage is capped at 100%,
+// and a note that looks like FILLER is not counted toward it: almost no words
+// in Issue and Resolution together (fewer than CN_FILLER_MIN_WORDS words of two
+// letters or more), only placeholder words (CN_FILLER_WORDS, or one character
+// repeated), or an exact copy of another note the same rep saved that day
+// (caller, patient, issue and resolution all the same — a template differs in
+// its caller and patient). A burst — CN_NOTE_BURST_MIN notes or more, each
+// within CN_NOTE_BURST_GAP_SEC of the last — is listed for managers, never
+// counted out: catching up after a busy stretch looks the same.
+var CN_FILLER_MIN_WORDS = 2;
+var CN_FILLER_WORDS = ['test', 'testing', 'tst', 'na', 'none', 'nothing', 'nil', 'null', 'xx', 'xxx', 'asdf', 'qwerty', 'abc', 'abcd',
+  'ok', 'okay', 'same', 'note', 'notes', 'idk', 'tbd', 'blah', 'lorem', 'ipsum', 'dummy', 'filler', 'placeholder', 'aaa', 'zzz', 'call', 'calls', 'done'];
+var CN_NOTE_BURST_MIN = 5;
+var CN_NOTE_BURST_GAP_SEC = 20;
+var CN_THIN_LIST_MAX = 200;
 // 26post S2: the hourly read-ahead stops starting new Stats windows past this
 // many milliseconds of its run (an execution ends at six minutes); the rest
 // wait for the next hour and the run says how many.

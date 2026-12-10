@@ -70,7 +70,7 @@
   .pt-bar > i.m-pct-high { background: var(--accent); }
   .pt-bar > i.m-pct-mid  { background: var(--warn); }
   .pt-bar > i.m-pct-low  { background: var(--destructive); }
-  .pt-na { color: var(--muted-3); cursor: help; }
+  .pt-na { color: var(--muted-2); cursor: help; }   /* FO-26-63 */
   .pt-worst { box-shadow: inset 3px 0 0 var(--destructive); }
   .pt-outliers { margin-bottom: 16px; }
   .pt-out-list { display: flex; flex-direction: column; gap: 6px; }
@@ -440,6 +440,22 @@ function payCloseInferredHtml_(p, adjustWindowDays) {
  *  text. A flag read that failed is SAID (`flagsError`) — never "no flags".
  *  '' for a period with none. Not part of `ready`: a flag is a thing to look
  *  at, and the export is the same either way. */
+/** PURE (Node + DOM pinned) — FO-26-108: one period's overtime and holiday
+ *  hours per rep, by the pay statement's rules. A failed read is SAID
+ *  (`payError`) — never "none". '' when no rep has either. */
+function payClosePayHtml_(p, res) {
+  if (res && res.payError) return '<div class="payclose-pay"><div class="payclose-pay-head">' + icon('warning', 12) + ' Overtime and holiday hours could not be worked out (' + esc(res.payError) + ') — this is not "none".</div></div>';
+  var list = (p && p.pay) || [];
+  if (!list.length) return '';
+  var items = list.map(function (x) {
+    var bits = [];
+    if (x.overtime > 0) bits.push('OT ' + fmtHrs(x.overtime));
+    if (x.holiday > 0) bits.push('holiday ' + fmtHrs(x.holiday));
+    return '<span class="payclose-pay-item">' + esc(x.name) + ' · ' + esc(bits.join(' · ')) + '</span>';
+  }).join('');
+  return '<div class="payclose-pay"><div class="payclose-pay-head">Overtime and holiday hours this period (the pay statement\'s rules — a holiday worked, a marked day, past 40 in a Sunday–Saturday week; a weekday holiday credits ' +
+    esc(fmtHrs((res && res.holidayCreditHours) || 0)) + '):</div>' + items + '</div>';
+}
 function payCloseFlagsHtml_(p, res) {
   if (res && res.flagsError) {
     return '<div class="payclose-flags"><div class="payclose-flags-head">' + icon('warning', 12) + ' Unusual punches could not be checked (' + esc(res.flagsError) + ') — this is not "none".</div></div>';
@@ -479,7 +495,7 @@ function renderPayCloseCard_(res) {
       muted(p.which === 'previous' ? '(just ended)' : '(current' + (p.checkedThrough && p.checkedThrough < p.end ? ', checked through ' + esc(p.checkedThrough) : '') + ')') + '</div>';
     if (p.error) return title + '<div style="font-size:12px;color:var(--warning-deep)">' + esc(p.error) + '</div>';
     if (p.ready) return title + '<div style="font-size:12px;color:var(--success-deep)">' + icon('check', 12) + ' Ready to close — no open days, no pending requests.</div>' +
-      payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FR1, FO-26-61
+      payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res) + payClosePayHtml_(p, res);   // FR1, FO-26-61, FO-26-108
     const reps = (p.reps || []).map(function (r) {
       const days = r.openDays.map(function (d) {
         if (d.editable) {
@@ -504,7 +520,7 @@ function renderPayCloseCard_(res) {
     return title + '<div style="font-size:12px;color:var(--warning-deep);margin-bottom:4px">' +
       [c.openDays ? plural(c.openDays, 'open day') : '', c.pendingTimeOff ? plural(c.pendingTimeOff, 'pending time-off request') : '',
        c.pendingAdjust ? plural(c.pendingAdjust, 'pending adjustment') : ''].filter(Boolean).join(' · ') +
-      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FO-26-61
+      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res) + payClosePayHtml_(p, res);   // FO-26-61, FO-26-108
   }).join('');
   const orphans = (res.orphans || []).length
     ? '<div style="font-size:12px;color:var(--warning-deep);margin-top:10px">Pending request(s) for an employee id the roster does not carry, so no pay period can be placed: ' +
@@ -2170,6 +2186,23 @@ function tcalLiveFlags_(data) {
   });
 }
 
+/** PURE (Node + DOM pinned) — FO-26-108: a rep row's overtime chip, by the
+ *  pay statement's rules (the server's split); '' with none. */
+var TCAL_OT_WHY = { holiday: 'a holiday worked', marked: 'a day marked overtime', week: 'past 40 hours this week' };
+function tcalOtChipHtml_(r) {
+  if (!r || !(r.overtime > 0)) return '';
+  var why = (r.otWhy || []).map(function (w) { return TCAL_OT_WHY[w] || w; }).join(', ');
+  return ' <span class="tcal-ot" title="Overtime' + (why ? ' — ' + esc(why) : '') + '">OT ' + esc(fmtHrs(r.overtime)) + '</span>';
+}
+/** PURE (Node + DOM pinned) — FO-26-108 + FO-26-109: a weekday company
+ *  holiday's credit line, naming the reps whose roster dates leave it out. */
+function tcalHolidayNoteHtml_(data, dateIso, isWeekend) {
+  var hol = data && data.holidays && data.holidays[dateIso];
+  if (!hol || isWeekend || !(data.holidayCreditHours > 0)) return '';
+  var out = (data.holidayNotCredited && data.holidayNotCredited[dateIso]) || [];
+  return '<div class="tcal-note tcal-hol">' + esc(fmtHrs(data.holidayCreditHours)) + ' holiday hours credited to each rep' +
+    (out.length ? ' — not ' + esc(out.join(', ')) + ' (their start or end date leaves it out)' : '') + '.</div>';
+}
 function tcalDayTableHtml_(data) {
   var dateIso = TEAMCAL.selDate;
   var day = data.days[dateIso] || { reps: [], off: [] };
@@ -2199,7 +2232,7 @@ function tcalDayTableHtml_(data) {
   var adjWin = (typeof data.adjustWindowDays === 'number' && data.adjustWindowDays) || 30;
   var editable = dateIso <= todayIso && daysBetweenIso(dateIso, todayIso) <= adjWin;
   var adjChip = ' <span style="font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 3px">ADJ</span>';
-  var dash = '<span style="color:var(--muted-3)">—</span>';
+  var dash = '<span style="color:var(--muted-2)">—</span>';   // FO-26-63: a dash is text — --muted-3 is decoration only
   // Round 12 E2: a clock time set from app activity carries the Inferred chip.
   var infChip = ' <span class="punch-inf-chip" title="Inferred from app activity by a manager">Inferred</span>';
   function tCell(t, adj, inf) { return t ? esc(dispTime(t)) + (adj ? adjChip : '') + (inf ? infChip : '') : dash; }
@@ -2227,7 +2260,7 @@ function tcalDayTableHtml_(data) {
           return dateIso > todayIso ? '' : '<span class="tcal-act-cell" data-tcal-act="' + esc(r.id) + '">' + tcalActCellHtml_(r.id, dateIso) + '</span>';
         } },
       { key: 'hours', label: 'Hours', numeric: true, cell: function (r) {
-          if (typeof r.hours === 'number') return '<b>' + esc(fmtHrs(r.hours)) + '</b>';
+          if (typeof r.hours === 'number') return '<b>' + esc(fmtHrs(r.hours)) + '</b>' + tcalOtChipHtml_(r);   // FO-26-108
           if (r.inProgress) return '<span style="color:var(--muted)">in progress</span>';
           if (r.incomplete) return '<span style="color:var(--warning-deep)">incomplete</span>';
           return dash;
@@ -2264,6 +2297,7 @@ function tcalDayTableHtml_(data) {
     ? '<div class="tcal-note">Older than the ' + adjWin + '-day adjust window — edits need the sheet directly.</div>' : '';
 
   return '<div class="tcal-day-title">' + esc(title) + (hol ? ' · ' + esc(hol) + ' (Company holiday)' : '') + '</div>' +
+    tcalHolidayNoteHtml_(data, dateIso, isWeekend) + (data.otError ? '<div class="tcal-note">' + icon('warning', 12) + ' Overtime could not be worked out (' + esc(data.otError) + ') — this is not "none".</div>' : '') +
     table + '<div class="tcal-note" id="tcal-act-note">' + tcalActNoteHtml_(dateIso) + '</div>' + offHtml + editNote;
 }
 
@@ -2320,10 +2354,10 @@ function tcalActRange_(reps) {
  *  shared range and a short count, or a dash; "…" while the read is out. */
 function tcalActCellHtml_(id, dateIso) {
   var data = TEAMACT.cache[dateIso];
-  if (!data) return TEAMACT.failed[dateIso] ? '<span style="color:var(--muted-3)">—</span>' : '<span class="tcal-act-n">…</span>';
+  if (!data) return TEAMACT.failed[dateIso] ? '<span style="color:var(--muted-2)">—</span>' : '<span class="tcal-act-n">…</span>';
   var v = data.reps && data.reps[id];
   var range = tcalActRange_(data.reps);
-  if (!v || !range || !(v.hours || []).some(function (x) { return x > 0; })) return '<span style="color:var(--muted-3)" title="No app activity recorded">—</span>';
+  if (!v || !range || !(v.hours || []).some(function (x) { return x > 0; })) return '<span style="color:var(--muted-2)" title="No app activity recorded">—</span>';
   var vals = v.hours.slice(range.h0, range.h1);
   var total = (Number(v.clicks) || 0) + (Number(v.keys) || 0);
   var mins = Number(v.activeMin) || 0;

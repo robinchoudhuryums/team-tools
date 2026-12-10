@@ -301,6 +301,10 @@ const SCENARIOS = [
   // home of the sub-queue views (segmented bars are exactly what code review
   // cannot verify).
   ['metrics-team-light-wide', { tool: 'timeClock', tab: 'metricsTeam' },   WIDE, 'light', '?teamrange=7d'],
+  // FO-26-107: the "· 3 thin" link beside a rep's coverage, opened — the notes not counted.
+  ['metrics-team-thin-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d', "setTimeout(function(){ var b=document.querySelector('.thin-link'); if (b) thinNotesOpen_(b); }, 900);", { wait: 1800 }],
+  // FO-26-109: Team Members with each person's dates, and an offboarded person's.
+  ['admin-team-dates-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('config'); setTimeout(function(){ if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var el=document.getElementById('cn-admin-onboard'); if (el) el.scrollIntoView(); }, 900);", { wait: 2000 }],
   // X3 (cycle 22): Team Metrics' DEFAULT range is today, which the one-day-lagged
   // call-data report never covers — every rep listed through notes, no rates
   // (M1: "—", never a red 0%). The three shots above/below preset a past range.

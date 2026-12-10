@@ -424,7 +424,7 @@
   }
   .cn-tax-row { border-bottom: 1px dashed var(--line); }
   .cn-tax-row:last-child { border-bottom: none; }
-  .cn-tax-row.is-archived { opacity: 0.7; }
+  .cn-tax-row.is-archived { background: var(--paper-2); }   /* FO-26-63: shaded, not faded (the pill and its dash read 3:1) */
   .cn-tax-tag {
     font-family: var(--mono); font-weight: 600; color: var(--ink);
     display: inline-flex; align-items: center; gap: 6px;
@@ -1264,7 +1264,7 @@
   .cn-scratch-editor:empty::before { content: attr(data-placeholder); color: var(--muted-2); }
   .cn-scratch-editor ul, .cn-scratch-editor ol { margin: 4px 0; padding-left: 22px; }
   .cn-sp-c-red    { color: var(--danger); }   /* each token flips with the theme */
-  .cn-sp-c-amber  { color: var(--warn); }
+  .cn-sp-c-amber  { color: var(--warning-deep); }   /* FO-26-63: amber TEXT is the deep tone (3.64:1 as --warn) */
   .cn-sp-c-green  { color: var(--good-ink); }
   .cn-sp-c-blue   { color: var(--info); }
   .cn-sp-c-purple { color: var(--intake-pap); }
@@ -11007,7 +11007,7 @@ function cnMgrRenderStats_(host, res) {
         { key: 'emails', label: 'Emails', numeric: true, sortable: true, cell: function (r) { return r.notesUnavailable ? cnStatsUnavailCell_() : esc(r.emailsSent || 0); } },
         { key: 'median', label: 'Median', numeric: true, sortable: true, cell: function (r) { return r.notesUnavailable ? cnStatsUnavailCell_() : esc(cnStatsFmtDur_(r.medianCompletionSeconds)); } },
         { key: 'pct', label: '% Ans', numeric: true, sortable: true, cell: function (r) { var p = r.cdr ? r.cdr.pctAnswered : null; return (p == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + pctCls(p) + '">' + esc(p) + '%</span>'; } },
-        { key: 'coverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return (r.noteCoverage != null) ? covBadge(r.noteCoverage) : '<span style="color:var(--muted)">—</span>'; } },
+        { key: 'coverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return ((r.noteCoverage != null) ? covBadge(r.noteCoverage) : '<span style="color:var(--muted)">—</span>') + thinNotesLinkHtml_(r.noteFiller, r.repId, r.repName, res.date, res.date); } },   // FO-26-107
       ],
     }) +
     '<div class="cn-stats-foot-note">' +
@@ -15367,6 +15367,42 @@ function cnOnboardChipHtml_(tone, text, title) {
 /** The panel: an Add form behind a disclosure + a per-rep readiness list with
  *  offboard buttons. Every server string routes through esc() (the documented
  *  Metrics/CN discipline — CDR alias names cross a repo trust boundary). */
+/** PURE (Node + DOM pinned) — FO-26-109: a person's start and end dates, and
+ *  the button that edits them (admins — the Team Members card is admin-only). */
+function cnObDatesHtml_(r) {
+  var txt = (r.startDate ? 'from ' + r.startDate : 'start —') + (r.endDate ? ' · to ' + r.endDate : '');
+  return '<span class="cn-ob-dates">' + esc(txt) + '</span><button type="button" class="refresh-btn cn-ob-dates-btn" data-emp-id="' + esc(r.id) +
+    '" data-emp-name="' + esc(r.name) + '" data-start="' + esc(r.startDate || '') + '" data-end="' + esc(r.endDate || '') + '" onclick="cnObDatesEdit_(this)" aria-label="Edit the start and end dates for ' + esc(r.name) + '">Dates…</button>';
+}
+/** FO-26-109: the start/end editor — two dates, saved through adminSetEmployeeDates. */
+function cnObDatesEdit_(btn) {
+  var id = btn.getAttribute('data-emp-id'), name = btn.getAttribute('data-emp-name') || id;
+  var ov = ensureOverlay('cn-ob-dates-overlay', { labelledBy: 'cn-ob-dates-h', unsaved: { what: 'the dates' } });
+  ov.innerHTML = '<div class="modal" style="max-width:420px" onclick="event.stopPropagation()">' +
+    '<div class="modal-title" id="cn-ob-dates-h">Start and end dates — ' + esc(name) + '</div>' +
+    '<p style="font-size:12px;color:var(--muted);margin:6px 0 10px">A company holiday is credited only between these dates. Blank start = since before records began; blank end = still here.</p>' +
+    '<div class="field-row" style="gap:8px"><div class="field" style="flex:1"><label for="cn-ob-d-start">Start date</label><input id="cn-ob-d-start" type="date"></div>' +
+      '<div class="field" style="flex:1"><label for="cn-ob-d-end">End date</label><input id="cn-ob-d-end" type="date"></div></div>' +
+    '<div class="cn-ob-d-msg" role="status" style="font-size:12px;min-height:16px"></div>' +
+    '<div class="modal-footer"><button type="button" class="btn-modal-cancel" onclick="closeOverlay(document.getElementById(\'cn-ob-dates-overlay\'))">Cancel</button>' +
+      '<button type="button" class="btn-modal-ok" id="cn-ob-d-save">Save</button></div></div>';
+  ov.querySelector('#cn-ob-d-start').value = btn.getAttribute('data-start') || '';   // a prefill is not work (g166)
+  ov.querySelector('#cn-ob-d-end').value = btn.getAttribute('data-end') || '';
+  ov.querySelector('#cn-ob-d-save').onclick = function () {
+    var save = ov.querySelector('#cn-ob-d-save'), msg = ov.querySelector('.cn-ob-d-msg');
+    save.disabled = true; msg.textContent = 'Saving…'; msg.style.color = 'var(--muted)';
+    google.script.run
+      .withSuccessHandler(function (res) {
+        save.disabled = false;
+        if (!res || res.error) { msg.textContent = 'Not saved — ' + ((res && res.error) || 'no answer') + '.'; msg.style.color = 'var(--danger-deep)'; return; }
+        closeOverlay(ov, { saved: true });
+        showToast('Dates saved for ' + (res.name || name) + '.', 'toast-success');
+        if (typeof cnAdminLoadOnboarding_ === 'function') cnAdminLoadOnboarding_({ keepForm: true });
+      })
+      .withFailureHandler(function (e) { save.disabled = false; msg.textContent = 'Not saved — ' + ((e && e.message) || 'server error') + '.'; msg.style.color = 'var(--danger-deep)'; })
+      .adminSetEmployeeDates(id, ov.querySelector('#cn-ob-d-start').value, ov.querySelector('#cn-ob-d-end').value);
+  };
+}
 function cnRenderOnboardingHtml_(res) {
   var reps = res.reps || [];
   var chip = cnOnboardChipHtml_;
@@ -15397,6 +15433,7 @@ function cnRenderOnboardingHtml_(res) {
       '<div class="cn-ob-cell">' + mgr + '</div>' +
       '<div class="cn-ob-cell">' + tz + '</div>' +
       '<div class="cn-ob-cell" data-cdr-name="' + esc(r.name) + '">' + cdrCell + '</div>' +
+      '<div class="cn-ob-cell">' + cnObDatesHtml_(r) + '</div>' +   // FO-26-109
       '<div class="cn-ob-cell cn-ob-act">' +
         (self ? '<span class="cn-ob-chip is-mut">you</span>'
               : '<button class="refresh-btn cn-ob-offboard-btn" data-emp-id="' + esc(r.id) + '" data-emp-name="' + esc(r.name) + '" title="Clears the login email; keeps the name and all history">Offboard</button>') +
@@ -15406,7 +15443,7 @@ function cnRenderOnboardingHtml_(res) {
   rows = '<div class="cn-ob-grid">' +
     '<div class="cn-ob-row cn-ob-head"><div class="cn-ob-who">Team member</div>' +
       '<div class="cn-ob-cell">Call Notes</div><div class="cn-ob-cell">Manager</div>' +
-      '<div class="cn-ob-cell">Timezone</div><div class="cn-ob-cell">Phone system</div>' +
+      '<div class="cn-ob-cell">Timezone</div><div class="cn-ob-cell">Phone system</div><div class="cn-ob-cell">Dates</div>' +
       '<div class="cn-ob-cell cn-ob-act"></div></div>' + rows + '</div>';
   var mgrOpts = '<option value="">— none —</option>' + (res.managers || []).map(function (m) {
     return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
@@ -15428,7 +15465,8 @@ function cnRenderOnboardingHtml_(res) {
         '<div class="field" style="flex:1"><label for="cn-ob-sick">Sick leave balance</label><input id="cn-ob-sick" type="number" min="0" max="365" step="0.5" value="0"></div>' +
         '<div class="field" style="flex:1"><label for="cn-ob-manager">Manager (column M)</label><select id="cn-ob-manager">' + mgrOpts + '</select></div></div>' +
       '<div class="field-row" style="gap:8px"><div class="field" style="flex:1"><label>Departments staffed (optional, comma-separated' + (res.departments && res.departments.length ? ': ' + esc(res.departments.join(', ')) : '') + ')</label><input id="cn-ob-depts" aria-label="Departments staffed (comma-separated)" placeholder=""></div>' +
-        '<div class="field" style="flex:1"><label for="cn-ob-schedule">Shift override (optional, H:mm-H:mm in their tz)</label><input id="cn-ob-schedule" placeholder="9:00-17:30"></div></div>' +
+        '<div class="field" style="flex:1"><label for="cn-ob-schedule">Shift override (optional, H:mm-H:mm in their tz)</label><input id="cn-ob-schedule" placeholder="9:00-17:30"></div>' +
+        '<div class="field" style="flex:0 0 160px"><label for="cn-ob-start">Start date (blank = today)</label><input id="cn-ob-start" type="date"></div></div>' +   // FO-26-109
       '<div class="field-row" style="gap:16px;align-items:center;margin-top:4px;flex-wrap:wrap">' +
         '<label style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="cn-ob-pto" checked> Accrues paid leave (uncheck for contractors)</label>' +
         '<label style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="cn-ob-ismgr"> Manager (sees team dashboards)</label>' +
@@ -15462,8 +15500,12 @@ function cnOnboardNoEmailHtml_(list) {
       esc(items.slice(0, 8).map(label).join(' — ')) +
       (items.length > 8 ? ' <em>+' + (items.length - 8) + ' more</em>' : '') + '</div>';
   };
+  // FO-26-109: an offboarded person's dates can be set too — an end date is
+  // what lets the export credit the holidays before they left.
+  var offb = rows.filter(function (o) { return !o.incomplete && o.id; });
+  var datesRow = offb.length ? '<div class="cn-ob-offdates">' + offb.slice(0, 30).map(function (o) { return '<span class="cn-ob-offdate">' + esc(o.name || o.id) + ' ' + cnObDatesHtml_(o) + '</span>'; }).join('') + '</div>' : '';
   return block(rows.filter(function (o) { return !o.incomplete; }),
-      'offboarded (name + ID kept for history; the ID stays reserved)') +
+      'offboarded (name + ID kept for history; the ID stays reserved)') + datesRow +
     block(rows.filter(function (o) { return o.incomplete; }),
       'incomplete row(s) — an Employee ID with no login email, so the ID is reserved but the person cannot use the app. ' +
       'Clear the row’s ID and add them with the form above, or fill the row in by hand');
@@ -15530,6 +15572,7 @@ function cnOnboardSubmit_(btn) {
     timezone: v('cn-ob-tz'), payCycle: v('cn-ob-paycycle'), payAnchor: v('cn-ob-anchor'),
     annual: v('cn-ob-annual') || 0, sick: v('cn-ob-sick') || 0,
     managerEmail: v('cn-ob-manager'), departments: v('cn-ob-depts'), schedule: v('cn-ob-schedule'),
+    startDate: v('cn-ob-start'),   // FO-26-109
     ptoEnabled: c('cn-ob-pto'), isManager: c('cn-ob-ismgr'), provisionNotes: c('cn-ob-provision'),
   };
   uiConfirm({

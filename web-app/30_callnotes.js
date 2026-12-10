@@ -1664,7 +1664,7 @@ function managerSearchCallNotes(query, field, repFilter, dateRange, includeArchi
       const repId = String(roster[r][EMP.ID]).trim();
       if (repFilter && repFilter.length && repFilter.indexOf(repId) < 0) continue;
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
-      if (!sheetId) continue;
+      if (!sheetId || !empRosterEmail_(roster[r])) continue;   // FO-26-44: an offboarded rep is not in the queues or the search (g03)
       const repName = String(roster[r][EMP.NAME]).trim();
       let target;
       try {
@@ -2150,7 +2150,7 @@ function managerAggregateFlagged_(flagType, dateRange) {
     const skippedReps = [];
     for (let r = 1; r < roster.length; r++) {
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
-      if (!sheetId) continue;
+      if (!sheetId || !empRosterEmail_(roster[r])) continue;   // FO-26-44: an offboarded rep is not in the queues or the search (g03)
       const repId = String(roster[r][EMP.ID]).trim();
       const repName = String(roster[r][EMP.NAME]).trim();
       try {
@@ -2192,7 +2192,7 @@ function managerAggregateUrgent_(dateRange) {
   const skippedReps = [];
   for (let r = 1; r < roster.length; r++) {
     const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
-    if (!sheetId) continue;
+    if (!sheetId || !empRosterEmail_(roster[r])) continue;   // FO-26-44 (g03)
     const repId = String(roster[r][EMP.ID]).trim();
     const repName = String(roster[r][EMP.NAME]).trim();
     try {
@@ -5182,9 +5182,47 @@ function cnDateLocalString_(val) {
  *  My Stats, Team Metrics, and the shift-stats overlay. Returns a
  *  whole-number percent, or null when there's no answered-call
  *  denominator. Extracted so the three callsites can't drift apart. */
-function cnNoteCoverage_(noteCount, answeredCalls) {
-  return (answeredCalls && answeredCalls > 0)
-    ? Math.round((noteCount / answeredCalls) * 100) : null;
+function cnNoteCoverage_(noteCount, answeredCalls, filler) {
+  // FO-26-107: filler notes are not counted, and coverage never reads over 100%.
+  if (!(answeredCalls && answeredCalls > 0)) return null;
+  const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
+  return Math.min(100, Math.round((counted / answeredCalls) * 100));
+}
+/** PURE (Node-pinned) — FO-26-107: why a note looks like filler, or ''.
+ *  'empty' — fewer than CN_FILLER_MIN_WORDS words (two letters or more) in
+ *  Issue and Resolution together; 'placeholder' — every word a placeholder
+ *  (CN_FILLER_WORDS, or one character repeated); 'copy' — the same caller,
+ *  patient, issue and resolution as a note already in `seen` (that day's;
+ *  the first of the copies counts). `seen` is the caller's per-day map. */
+function cnNoteFillerReason_(caller, patient, issue, resolution, seen) {
+  const norm = function (v) { return String(v == null ? '' : v).toLowerCase().replace(/<[^>]*>/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); };
+  const words = (norm(issue) + ' ' + norm(resolution)).split(' ').filter(function (w) { return w.length >= 2; });
+  if (words.length < CN_FILLER_MIN_WORDS) return 'empty';
+  const filler = function (w) { return CN_FILLER_WORDS.indexOf(w) >= 0 || /^(.)\1+$/.test(w); };
+  if (words.every(filler)) return 'placeholder';
+  if (seen) {
+    const key = [norm(caller), norm(patient), norm(issue), norm(resolution)].join('|');
+    if (seen[key]) return 'copy';
+    seen[key] = 1;
+  }
+  return '';
+}
+/** PURE (Node-pinned) — FO-26-107: the indexes of notes saved in a burst —
+ *  runs of CN_NOTE_BURST_MIN or more whose stamps are each within
+ *  CN_NOTE_BURST_GAP_SEC of the one before. `ms` in save order; a null stamp
+ *  ends a run. Listed for managers only, never counted out. */
+function cnNoteBursts_(ms) {
+  const order = (ms || []).map(function (t, i) { return { t: t, i: i }; }).filter(function (x) { return typeof x.t === 'number' && isFinite(x.t); })
+    .sort(function (a, b) { return a.t - b.t; });
+  const out = [];
+  let run = [];
+  const close = function () { if (run.length >= CN_NOTE_BURST_MIN) run.forEach(function (x) { out.push(x.i); }); run = []; };
+  order.forEach(function (x) {
+    if (run.length && (x.t - run[run.length - 1].t) > CN_NOTE_BURST_GAP_SEC * 1000) close();
+    run.push(x);
+  });
+  close();
+  return out.sort(function (a, b) { return a - b; });
 }
 
 // A4 (cycle 13) — `countCallNotesInRange_` was REMOVED. Cycle 12's F5 replaced
@@ -5229,7 +5267,7 @@ function cnCountNotesResult_(emp, from, to) {
 // manager's delete clears its day (the rep's own delete window is minutes,
 // so it only ever touches today, which is never kept). A failed read is never
 // kept (g129) and reports both counts unavailable, as before (F5).
-var CN_WIN_COUNT_PREFIX = 'cnwin:v1:';
+var CN_WIN_COUNT_PREFIX = 'cnwin:v2:';   // FO-26-107: v2 keeps the filler count too
 /** PURE (Node-pinned) — is this note day finished EVERYWHERE, so its counts
  *  can be kept? DateLocal is the rep's own date; the furthest-ahead roster
  *  timezone is under a day ahead of UTC, so a day two UTC days back is done. */
@@ -5249,13 +5287,16 @@ function cnWinDays_(from, to) {
  *  for rows subStart.. (null when no row is in the window). {day: {n, i, t, s}}
  *  for every day of the window — notes, intake notes, timed intake forms and
  *  their seconds (the cnIntakeNoteCounts_ / METRICS_INTAKE_TIMED_* rules). */
-function cnWindowTally_(dates, subs, subStart, from, to) {
+function cnWindowTally_(dates, subs, subStart, from, to, texts) {
   const per = {};
-  cnWinDays_(from, to).forEach(function (d) { per[d] = { n: 0, i: 0, t: 0, s: 0 }; });
+  cnWinDays_(from, to).forEach(function (d) { per[d] = { n: 0, i: 0, t: 0, s: 0, f: 0 }; });
+  const seen = {};   // FO-26-107: per day, for the copy rule
   for (let r = 0; r < dates.length; r++) {
     const d = cnDateLocalString_(dates[r]);
     if (!per[d]) continue;
     per[d].n++;
+    const tx = texts ? texts[r - subStart] : null;
+    if (tx && cnNoteFillerReason_(tx[0], tx[1], tx[2], tx[3], seen[d] || (seen[d] = {}))) per[d].f++;
     const raw = subs ? String(subs[r - subStart] == null ? '' : subs[r - subStart]) : '';
     if (raw.indexOf('"intakeType"') < 0) continue;
     try {
@@ -5272,10 +5313,10 @@ function cnWindowTally_(dates, subs, subStart, from, to) {
 /** PURE (Node-pinned) — the per-day counts summed into the two shapes the
  *  callers read: notes {count} and intake {count, timed, seconds}. */
 function cnWindowTotals_(per) {
-  const out = { notes: { count: 0, unavailable: false, unenrolled: false }, intake: { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: false } };
+  const out = { notes: { count: 0, filler: 0, unavailable: false, unenrolled: false }, intake: { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: false } };
   Object.keys(per || {}).forEach(function (d) {
     const c = per[d];
-    out.notes.count += c.n; out.intake.count += c.i; out.intake.timed += c.t; out.intake.seconds += c.s;
+    out.notes.count += c.n; out.notes.filler += (c.f || 0); out.intake.count += c.i; out.intake.timed += c.t; out.intake.seconds += c.s;
   });
   return out;
 }
@@ -5308,7 +5349,7 @@ function cnRepWindowCounts_(emp, from, to) {
         const v = got[CN_WIN_COUNT_PREFIX + sheetId + ':' + d];
         if (!v) { all = false; return; }
         const a = JSON.parse(v);
-        per[d] = { n: a[0] || 0, i: a[1] || 0, t: a[2] || 0, s: a[3] || 0 };
+        per[d] = { n: a[0] || 0, i: a[1] || 0, t: a[2] || 0, s: a[3] || 0, f: a[4] || 0 };
       });
       if (all) return cnWindowTotals_(per);
     } catch (e) { /* a cache miss is a read */ }
@@ -5327,14 +5368,20 @@ function cnRepWindowCounts_(emp, from, to) {
         const d = cnDateLocalString_(dates[r]);
         if (d >= from && d <= to) { if (lo < 0) lo = r; hi = r; }
       }
-      let subs = null;
-      if (lo >= 0) subs = sheet.getRange(2 + lo, CN.SUBFORM_DATA + 1, hi - lo + 1, 1).getValues().map(function (r) { return r[0]; });
-      per = cnWindowTally_(dates, subs, lo < 0 ? 0 : lo, from, to);
+      let subs = null, texts = null;
+      if (lo >= 0) {
+        // FO-26-107: one read from Caller to SubformData across the window's rows —
+        // the filler rule reads the caller, patient, issue and resolution.
+        const blk = sheet.getRange(2 + lo, CN.CALLER + 1, hi - lo + 1, CN.SUBFORM_DATA - CN.CALLER + 1).getValues();
+        subs = blk.map(function (r) { return r[CN.SUBFORM_DATA - CN.CALLER]; });
+        texts = blk.map(function (r) { return [r[0], r[CN.PATIENT_TRX - CN.CALLER], r[CN.ISSUE - CN.CALLER], r[CN.RESOLUTION - CN.CALLER]]; });
+      }
+      per = cnWindowTally_(dates, subs, lo < 0 ? 0 : lo, from, to, texts);
     }
     if (keepable.length) {
       try {
         const put = {};
-        keepable.forEach(function (d) { const c = per[d]; put[CN_WIN_COUNT_PREFIX + sheetId + ':' + d] = JSON.stringify([c.n, c.i, c.t, c.s]); });
+        keepable.forEach(function (d) { const c = per[d]; put[CN_WIN_COUNT_PREFIX + sheetId + ':' + d] = JSON.stringify([c.n, c.i, c.t, c.s, c.f]); });
         (cache || CacheService.getScriptCache()).putAll(put, CN_WIN_COUNT_TTL);
       } catch (e) { /* keeping is best-effort; the counts are already read */ }
     }
@@ -5343,4 +5390,54 @@ function cnRepWindowCounts_(emp, from, to) {
     console.warn('cnRepWindowCounts_ failed for ' + ((emp && emp.id) || '?') + ': ' + e.message);
     return { notes: { count: 0, unavailable: true, unenrolled: false }, intake: { count: 0, unavailable: true, unenrolled: false } };
   }
+}
+/** FO-26-107 — MANAGER-gated: the notes in one rep's window that look like
+ *  filler, and the ones saved in a burst — {rep, from, to, items: [{noteId,
+ *  date, time, reasons: []}], filler, bursts, truncated} or {error}. Ids,
+ *  dates and reasons only: the note itself is opened in Team Notes. */
+function managerGetThinNotes(repId, from, to) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { error: 'Manager access required.' };
+    const f = String(from || ''), t = String(to || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || !/^\d{4}-\d{2}-\d{2}$/.test(t) || f > t) return { error: 'Choose a date range.' };
+    if (cnWinDays_(f, t).length > 90) return { error: 'Choose at most 90 days.' };   // the History cap (g94)
+    const rows = getEmployeeRosterRows_();
+    let rep = null;
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][EMP.ID] || '').trim() === String(repId || '').trim() && empRosterEmail_(rows[i])) {
+        rep = { id: String(rows[i][EMP.ID]).trim(), name: String(rows[i][EMP.NAME] || '').trim(), callNotesSheetId: cnEnrolledSheetId_(rows[i]) };
+        break;
+      }
+    }
+    if (!rep) return { error: 'That rep is not on the roster.' };
+    if (!rep.callNotesSheetId) return { rep: rep.name, from: f, to: t, items: [], filler: 0, bursts: 0, truncated: false, unenrolled: true };
+    const located = readCallNoteRowsInRange_(getCallNotesSheet_(rep), f, t);
+    const notes = [];
+    located.forEach(function (x) {
+      const n = callNoteRowToObject_(x);
+      if (n.dateLocal >= f && n.dateLocal <= t) notes.push(n);
+    });
+    return cnThinNotesFrom_(rep.name, f, t, notes);
+  } catch (err) { return { error: 'The notes could not be read: ' + err.message }; }
+}
+/** PURE (Node-pinned) — the thin-note list from a rep's notes in a window. */
+function cnThinNotesFrom_(repName, from, to, notes) {
+  const seen = {}, byDay = {};
+  const items = [];
+  let filler = 0;
+  (notes || []).forEach(function (n, k) {
+    const why = cnNoteFillerReason_(n.caller, n.patientAndTrx, n.issue, n.resolution, seen[n.dateLocal] || (seen[n.dateLocal] = {}));
+    if (why) filler++;
+    (byDay[n.dateLocal] = byDay[n.dateLocal] || []).push(k);
+    items[k] = { noteId: n.noteId, date: n.dateLocal, time: (String(n.timestamp || '').match(/T(\d{2}:\d{2})/) || [])[1] || '', reasons: why ? [why] : [] };
+  });
+  let bursts = 0;
+  Object.keys(byDay).forEach(function (d) {
+    const idx = byDay[d];
+    const ms = idx.map(function (k) { const v = Date.parse(String(notes[k].timestamp || '')); return isFinite(v) ? v : null; });
+    cnNoteBursts_(ms).forEach(function (j) { items[idx[j]].reasons.push('burst'); bursts++; });
+  });
+  const thin = items.filter(function (x) { return x && x.reasons.length; });
+  return { rep: repName, from: from, to: to, items: thin.slice(0, CN_THIN_LIST_MAX), filler: filler, bursts: bursts, truncated: thin.length > CN_THIN_LIST_MAX };
 }

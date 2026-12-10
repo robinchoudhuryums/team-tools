@@ -42,9 +42,11 @@ function groupQueueRows_(queueRows, groups) {
     return b.transferred - a.transferred;
   });
 }
-function cnNoteCoverage_(noteCount, answeredCalls) {
-  return (answeredCalls && answeredCalls > 0)
-    ? Math.round((noteCount / answeredCalls) * 100) : null;
+function cnNoteCoverage_(noteCount, answeredCalls, filler) {
+  // FO-26-107: filler notes are not counted, and coverage never reads over 100%.
+  if (!(answeredCalls && answeredCalls > 0)) return null;
+  const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
+  return Math.min(100, Math.round((counted / answeredCalls) * 100));
 }
 // seams-18 F3 (INV-185): the pay-statement fixture used to PARAPHRASE this
 // function's monthly branch (getUTCMonth() - off) — one drift away from
@@ -957,7 +959,8 @@ function runRecAgo(msAgo, notes) {
           queues: queues, queueTotal: qt, queueUnattributed: Math.max(0, transferred - qt),
           hasTransferData: true, partialDays: [],   // DQ1: a manager's row carries the rep's partial days
           spanish: { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null }, split: { days: 5, splitDays: 3, from: daysAgo(3) },   // 26post S3
-          daysActive: 5, creditedDays: 5, answeredPerDay: Math.round((ans / 5) * 10) / 10 };   // DS2: answered per credited day
+          daysActive: 5, creditedDays: 5, answeredPerDay: Math.round((ans / 5) * 10) / 10,   // DS2: answered per credited day
+          noteFiller: id === 'E-1077' ? 3 : 0 };   // FO-26-107: notes not counted toward coverage (manager rows only)
       };
       var reps = [
         mk('E-1042', 'Avery Blake', 46, 41, 5, '0:04:41', 35, 85, 14, { A_Q_Sales: 6, A_Q_PAP: 3 }, { placed: 6, connected: 4, talkSec: 1325 }, { timed: 3, seconds: 3240 }),
@@ -1012,7 +1015,8 @@ function runRecAgo(msAgo, notes) {
       totals.spanish = { rung: 0, answered: 0, missed: 0, talkSec: 0, reps: 0 };
       reps.forEach(function (r) { if (!r.spanish) return; ['rung', 'answered', 'missed', 'talkSec'].forEach(function (k) { totals.spanish[k] += r.spanish[k]; }); if (r.spanish.rung > 0) totals.spanish.reps++; });
       totals.spanish.pctAnswered = Math.round((totals.spanish.answered / (totals.spanish.answered + totals.spanish.missed)) * 100);   // cdrAnswerPct_: a whole percent
-      totals.noteCoverage = cnNoteCoverage_(totals.noteCount, totals.answered);
+      totals.noteFiller = reps.reduce(function (n, r) { return n + (r.noteFiller || 0); }, 0);   // FO-26-107: as the server sums it
+      totals.noteCoverage = cnNoteCoverage_(totals.noteCount, totals.answered, totals.noteFiller);
       // #5 — mirrors the server: null unless the Transfer read succeeded AND
       // its own denominator is positive.
       totals.transferPct = totals.transferCalls > 0
@@ -2060,6 +2064,7 @@ function runRecAgo(msAgo, notes) {
     getPayPeriodClose: {
       todayIso: todayIso, adjustWindowDays: 30, graceDays: 2, tzAbbr: 'CST', tzMixed: false,   // F31: the roster's own zone, never CONFIG.TIMEZONE
       flagsError: '',   // FO-26-61: the flags were read
+      payError: '', holidayCreditHours: 8,   // FO-26-108
       actError: '', actUncondensed: 1,   // FO-26-62: the activity half read; yesterday not condensed yet
       periods: [
         { cycle: 'Monthly', which: 'previous', start: daysAgo(44), end: daysAgo(14), checkedThrough: daysAgo(14),
@@ -2077,6 +2082,7 @@ function runRecAgo(msAgo, notes) {
           ] },
         { cycle: 'Monthly', which: 'current', start: daysAgo(13), end: daysAgo(-17), checkedThrough: daysAgo(2),
           counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: true, reps: [], flagged: [],
+          pay: [{ id: 'E-1007', name: 'Avery Blake', overtime: 2.5, holiday: 8 }, { id: 'E-1077', name: 'Nina Patel', overtime: 0, holiday: 8 }],   // FO-26-108
           inferred: [{ id: 'E-1077', name: 'Nina Patel', timezone: 'Asia/Kolkata', date: daysAgo(3), type: 'ClockIn', time: '08:02', editable: true, requested: false }] },
         { cycle: 'Biweekly', which: 'previous', start: daysAgo(20), end: daysAgo(7), checkedThrough: daysAgo(7),
           counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 2, noLunch: 1 }, ready: true, reps: [], inferred: [],
@@ -2306,7 +2312,7 @@ function runRecAgo(msAgo, notes) {
     getTeamCalendar: function (month) {
       var y = parseInt(month.slice(0, 4), 10), m = parseInt(month.slice(5, 7), 10);
       var reps = [
-        { sugLunch: false, id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4 },
+        { sugLunch: false, id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4, overtime: 0.48, otWhy: ['marked'] },   // FO-26-108
         { sugLunch: false, id: 'E-1077', name: 'Nina Patel', clockIn: '07:58:00', adjClockIn: false, lunchOut: '11:45:00', adjLunchOut: false, lunchIn: '12:15:00', adjLunchIn: false, clockOut: '16:59:00', adjClockOut: true, infClockIn: false, infClockOut: false, breaks: [{ out: '11:45:00', in: '12:15:00' }, { out: '15:00:00', in: '15:10:00' }], hours: 8.35, incomplete: false, inProgress: false, punchCount: 6 },
         { sugLunch: false, id: 'E-1088', name: 'Sam Ortiz', clockIn: '08:31:00', adjClockIn: false, lunchOut: null, adjLunchOut: false, lunchIn: null, adjLunchIn: false, clockOut: null, adjClockOut: false, infClockIn: false, infClockOut: false, breaks: [], hours: null, incomplete: true, inProgress: false, punchCount: 1 },
       ];
@@ -2332,6 +2338,7 @@ function runRecAgo(msAgo, notes) {
         };
       }
       return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false,
+        otError: '', holidayCreditHours: 8, holidayNotCredited: {},   // FO-26-108 / FO-26-109
         flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } };
     },
     getTimesheetDoctor: { duplicates: [], inverted: [], unpaired: [], totalUnpaired: 0, windowDays: 92 },
@@ -2844,7 +2851,7 @@ function runRecAgo(msAgo, notes) {
       reps: [
         { id: 'E-1042', name: 'Avery Blake', email: 'avery@example.invalid', timezone: 'Asia/Kolkata',
           tzValid: true, enrolled: true, managerEmail: 'robin@example.invalid', managerEmailKnown: true,
-          isManager: true },
+          isManager: true, startDate: '2025-03-03', endDate: '' },   // FO-26-109
         { id: 'E-1090', name: 'Leo Kim', email: 'leo@example.invalid', timezone: 'Asia/Manila',
           tzValid: true, enrolled: false, managerEmail: 'robin@example.invalid', managerEmailKnown: true,
           isManager: false },
@@ -2857,8 +2864,8 @@ function runRecAgo(msAgo, notes) {
       ],
       // {id,name,incomplete} since 2026-08-08 — an offboarded row (kept its
       // roster data) vs a hand-stubbed one (ID reserved, never usable).
-      offboarded: [{ id: 'E-1099', name: 'Jo Tran', incomplete: false },
-                   { id: 'E-1120', name: 'Pat Rivera', incomplete: true }],
+      offboarded: [{ id: 'E-1099', name: 'Jo Tran', incomplete: false, startDate: '', endDate: '2026-10-31' },   // FO-26-109
+                   { id: 'E-1120', name: 'Pat Rivera', incomplete: true, startDate: '', endDate: '' }],
       managers: ['robin@example.invalid'],
       departments: ['Billing', 'Shipping', 'Resupply', 'Intake'],
       timezones: ['America/Chicago', 'Asia/Kolkata', 'Asia/Manila'],
@@ -2924,6 +2931,14 @@ function runRecAgo(msAgo, notes) {
       { id: 'pt-ot-rx', name: 'PT/OT Prescription', category: 'provider', interactive: false },
       { id: 'seating-eval', name: 'Seating Evaluation Form', category: 'provider', interactive: false },
     ] },
+    // FO-26-107: the notes a rep's coverage did not count — managerGetThinNotes' shape.
+    managerGetThinNotes: function (repId, from, to) {
+      return { rep: 'Sam Ortiz', from: from, to: to, filler: 3, bursts: 5, truncated: false, items: [
+        { noteId: 'n-1', date: from, time: '09:12', reasons: ['empty'] },
+        { noteId: 'n-2', date: from, time: '10:40', reasons: ['placeholder'] },
+        { noteId: 'n-3', date: from, time: '10:41', reasons: ['copy', 'burst'] },
+        { noteId: 'n-4', date: from, time: '10:41', reasons: ['burst'] }] };
+    },
     // 26post N: the signed-in person's email settings — getMyNotifyPrefs' shape
     // (the registry's labels, as a manager who is also a Spanish member sees them).
     getMyNotifyPrefs: {
