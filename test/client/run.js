@@ -57156,6 +57156,11 @@ test('26post O2: a fetch sends the script\'s token ONLY to a Google host, asks a
   c.UrlFetchApp = fetchStub(() => 403);
   let r = c.oopImageFetch_({ kind: 'url', url: 'https://shop.example/a.png', alt: '' });
   assert.ok(calls.every((x) => !x.auth) && /answered 403/.test(r.error), 'THE REGRESSION GUARD: a 403 from another host is never retried with the token');
+  assert.ok(!/shop\.example|https/.test(r.error), 'an answered failure says the code, never the address: ' + r.error);
+  calls.length = 0;
+  c.UrlFetchApp = fetchStub(() => 404);
+  r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/SECRET', alt: '' });
+  assert.ok(/answered 404/.test(r.error) && !/SECRET|googleusercontent|https/.test(r.error), 'a cell image that answers 404 names the code, not its content URL: ' + r.error);
   calls.length = 0;
   c.UrlFetchApp = fetchStub((u, n) => (n === 1 ? 403 : 200));
   r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/a', alt: '' });
