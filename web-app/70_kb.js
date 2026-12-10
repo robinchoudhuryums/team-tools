@@ -2343,6 +2343,110 @@ function oopVerifyQuotes_(quotes, message) {
   }
   return { quoted: out };
 }
+// ── 26post O1 (operator 2026-12-09): the OOP Order tool ────────────────────
+// The department email's OOP Order subform takes the item FROM the pricing
+// sheet: the rep searches it, the delivery method is one of the item's own
+// price columns (pick-up / with shipping / with tech delivery — each a total,
+// the operator's), and a quantity. The price is a commitment (OOP-B), so the
+// unit price is re-read from the sheet at Preview and again at Send — before
+// the send takes the lock (g17) — and the totals are computed HERE from it,
+// never from the page. A price that changed refuses with what it is now.
+// "Enter a price by hand" stays for an item the sheet does not carry, and the
+// email says so.
+
+/** PURE (Node-pinned) — a sheet price as one number: "$1,234.50" → 1234.5;
+ *  null when the cell is not a single amount ("Call for price", "$90-$120"). */
+function oopMoney_(v) {
+  const t = String(v == null ? '' : v).replace(/[$,\s]/g, '');
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+/** PURE (Node-pinned) — the order's figures from a unit price: the subtotal
+ *  (unit × quantity), the estimated tax when the oopSalesTax toggle is on and
+ *  the order is not Rx-exempt, and the total — to the cent, as strings. */
+function oopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
+  const sub = Math.round(unit * qty * 100) / 100;
+  const tax = (!taxOn || rxYes) ? 0 : Math.round(sub * (Number(rate) || 0) * 100) / 100;
+  return { subtotal: sub.toFixed(2), taxAmt: !taxOn ? '' : (rxYes ? '0.00 (Rx Exempt)' : tax.toFixed(2)),
+    totalCost: (Math.round((sub + tax) * 100) / 100).toFixed(2) };
+}
+/** PURE (Node-pinned) — the delivery-area answer the order carries, cleaned:
+ *  {verdict, why, confirmed, address}. An answer this app cannot name reads
+ *  "unchecked" — never a "yes" nobody gave. */
+function oopOrderElig_(e) {
+  const o = (e && typeof e === 'object') ? e : {};
+  const v = String(o.verdict == null ? '' : o.verdict).trim();
+  return { verdict: OOP_ORDER_ELIG.indexOf(v) >= 0 ? v : 'unchecked',
+    why: String(o.why == null ? '' : o.why).trim().slice(0, OOP_ORDER_WHY_MAX),
+    confirmed: o.confirmed === true,
+    address: String(o.address == null ? '' : o.address).trim().slice(0, KB_MAP_QUERY_MAX) };
+}
+/** PURE (Node-pinned) — an order picked from the sheet, checked against the
+ *  sheet's rows as they read NOW. `od` is what the page sent (item, code,
+ *  method, unitPrice, qty, rxPresent, elig); `ctx` = {taxOn, rate}. Returns
+ *  {error} or {details}: the item, code and method the sheet still carries,
+ *  the unit price VERBATIM as the sheet displays it (the getDisplayValues
+ *  rule), the quantity, and totals computed from that price. A row is the one
+ *  with this name AND code (K7 — two rows can share a name). */
+function oopOrderFromRows_(od, headers, rows, ctx) {
+  const item = String(od.item == null ? '' : od.item).trim();
+  const code = String(od.code == null ? '' : od.code).trim();
+  const method = String(od.method == null ? '' : od.method).trim();
+  if (!item) return { error: 'Pick the item from the pricing sheet (or choose "Enter a price by hand") before previewing.' };
+  const qty = Number(od.qty);
+  if (!(qty === Math.floor(qty) && qty >= 1 && qty <= OOP_ORDER_QTY_MAX)) {
+    return { error: 'The quantity must be a whole number from 1 to ' + OOP_ORDER_QTY_MAX + '.' };
+  }
+  let row = null;
+  for (let i = 0; i < (rows || []).length; i++) {
+    const o = oopRowObj_(headers, rows[i]);
+    if (o.name === item && String(o.code || '').trim() === code) { row = o; break; }
+  }
+  if (!row) return { error: item + (code ? ' (' + code + ')' : '') + ' is no longer in the OOP pricing sheet — search for the item again.' };
+  const pr = oopPriceByLabel_(row.prices, method);
+  if (!pr) return { error: item + ' no longer has a "' + (method || 'price') + '" price in the OOP pricing sheet — choose the delivery method again.' };
+  const shown = String(od.unitPrice == null ? '' : od.unitPrice).trim();
+  if (shown !== String(pr.value).trim()) {
+    return { error: 'The price of ' + item + (method ? ' (' + method + ')' : '') + ' is now ' + pr.value +
+      ' in the OOP pricing sheet (it read ' + (shown || 'nothing') + ' when you picked it) — choose the item again to quote the new price.' };
+  }
+  const unit = oopMoney_(pr.value);
+  if (unit == null) return { error: 'The OOP pricing sheet lists ' + item + (method ? ' (' + method + ')' : '') + ' at "' + pr.value + '", which is not one amount — enter this order by hand, or ask a manager.' };
+  const rxYes = String(od.rxPresent || '') === 'Yes';
+  const t = oopOrderTotals_(unit, qty, !!(ctx && ctx.taxOn), rxYes, ctx && ctx.rate);
+  const elig = oopOrderElig_(od.elig);
+  if (elig.verdict === 'no' && !elig.confirmed) {
+    return { error: 'This address is outside the delivery area for ' + item + '. Tick the confirmation under OOP Order (the customer was told), or change the order.' };
+  }
+  return { details: { source: 'sheet', item: row.name, code: String(row.code || '').trim(), method: method, unitPrice: String(pr.value).trim(),
+    effective: row.effective || '', qty: qty, subtotal: t.subtotal, taxAmt: t.taxAmt, totalCost: t.totalCost,
+    rxPresent: rxYes ? 'Yes' : 'No', elig: elig } };
+}
+/** The OOP Order's details as the email may carry them. An OOP Order picked
+ *  from the sheet is verified against the sheet as it reads now — the FAIL
+ *  DIRECTION is closed (an unreadable sheet refuses, the oopVerifyQuotes_ rule);
+ *  an order entered by hand passes as entered, marked `source: 'manual'`, and
+ *  the email says it did not come from the pricing sheet. Not an OOP Order:
+ *  nothing to do. Reads the sheet — callers run it BEFORE any lock (g17). */
+function oopOrderVerify_(selections) {
+  const sel = selections || {};
+  const od = sel.oopDetails;
+  if (!od || updateInfoToSubformKey_(sel.updateInfo) !== 'oop') return { details: od || null };
+  if (od.source !== 'sheet') return { details: Object.assign({}, od, { source: 'manual' }) };
+  let headers, rows;
+  try {
+    const sh = oopSheet_();
+    const width = sh.getLastColumn();
+    const last = Math.min(sh.getLastRow(), OOP_MAX_ROWS + 1);
+    if (last < 2) return { error: 'The OOP pricing sheet is empty — the price could not be verified.' };
+    headers = sh.getRange(1, 1, 1, width).getDisplayValues()[0];
+    rows = sh.getRange(2, 1, last - 1, width).getDisplayValues();
+  } catch (err) {
+    return { error: 'The OOP pricing sheet could not be read, so the price could not be verified: ' + err.message };
+  }
+  const state = sel.shippingDetails ? String(sel.shippingDetails.state || '').trim() : '';
+  const rates = getStateTaxRates_() || {};
+  return oopOrderFromRows_(od, headers, rows, { taxOn: !!getFlag_('oopSalesTax'), rate: rates[state] || 0 });
+}
 
 /** PURE (Node-pinned): what ROLE a LocationAcceptance header plays, or ''.
  *

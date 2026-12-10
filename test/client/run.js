@@ -57009,6 +57009,120 @@ test('26post S1: the headline card — the partner\'s goal sparkline (green abov
   assert.ok(/m-hero-value"><span class="unit">—/.test(card) && !/m-h2-spark/.test(card) && !/m-h2-foot/.test(card), 'no rate: a dash; no trend, no foot: neither drawn');
 });
 
+console.log('\n26post O1 (operator 2026-12-09) — the OOP Order tool on the OopPricing sheet');
+
+const o1Ctx_ = () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isFinite });
+  vm.runInContext("var OOP_ORDER_QTY_MAX = 99; var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
+  ['oopHeaderRole_', 'oopNameCol_', 'oopRowObj_', 'oopPriceByLabel_', 'oopMoney_', 'oopOrderTotals_', 'oopOrderElig_', 'oopOrderFromRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.hcpcsParse_ = () => ({ raw: '', tokens: [] });
+  return c;
+};
+// The operator's real header shape: HCPCS in A, the item in C, three priced totals.
+const O1_H = ['HCPCS', 'Category', 'Item', 'OOP Price - pick-up', 'W/ Shipping Cost', 'W/ Tech Delivery Cost', 'Area Eligibility', 'Effective Price Date'];
+const O1_ROWS = [
+  ['K0800', 'POV', 'Drive Scout 3 Wheel', '$920.00', '$1,070.00', '$1,220.00', 'Open', '09/16/2026'],
+  ['K0801', 'POV', 'Drive Scout 3 Wheel', '$990.00', '$1,140.00', '', 'Open', '09/16/2026'],     // same name, another code (K7)
+  ['E1392', 'O2', 'Portable Oxygen Concentrator', 'Call for price', '', '', 'FL', ''],
+];
+
+test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS NOW — the row by name AND code, the price by its column, the unit price verbatim, the totals computed from it; a changed price, a vanished item, a non-amount and an unconfirmed out-of-area order all refuse (driven over the operator\'s header shape)', () => {
+  const c = o1Ctx_();
+  const run = (od, ctx) => JSON.parse(JSON.stringify(c.oopOrderFromRows_(od, O1_H, O1_ROWS, ctx || { taxOn: false, rate: 0 })));
+  const base = { item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'Available anywhere in the US.' } };
+  const ok = run(base);
+  assert.ok(!ok.error, ok.error);
+  assert.deepStrictEqual([ok.details.source, ok.details.item, ok.details.code, ok.details.method, ok.details.unitPrice, ok.details.qty, ok.details.subtotal, ok.details.totalCost, ok.details.taxAmt],
+    ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2, '2140.00', '2140.00', ''], 'the price as the sheet displays it; 2 × 1,070.00');
+  assert.strictEqual(ok.details.effective, '09/16/2026');
+  const k0801 = run(Object.assign({}, base, { code: 'K0801', unitPrice: '$1,140.00' }));
+  assert.strictEqual(k0801.details.totalCost, '2280.00', 'K7: the row with this name AND this code — never its namesake');
+  const moved = run(Object.assign({}, base, { unitPrice: '$1,000.00' }));
+  assert.ok(/The price of Drive Scout 3 Wheel \(W\/ Shipping Cost\) is now \$1,070\.00 in the OOP pricing sheet \(it read \$1,000\.00/.test(moved.error), 'THE COMMITMENT: a price that changed since the rep picked it refuses, saying what it is now');
+  assert.ok(/no longer in the OOP pricing sheet/.test(run(Object.assign({}, base, { code: 'K9999' })).error), 'a vanished row refuses');
+  assert.ok(/no longer has a "W\/ Tech Delivery Cost" price/.test(run(Object.assign({}, base, { code: 'K0801', method: 'W/ Tech Delivery Cost', unitPrice: '' })).error), 'a column with no price refuses');
+  assert.ok(/not one amount/.test(run({ item: 'Portable Oxygen Concentrator', code: 'E1392', method: 'OOP Price - pick-up', unitPrice: 'Call for price', qty: 1 }).error), '"Call for price" is not a price to multiply');
+  [0, 100, 1.5, 'x'].forEach((q) => assert.ok(/whole number from 1 to 99/.test(run(Object.assign({}, base, { qty: q })).error), 'quantity ' + q));
+  assert.ok(/Pick the item from the pricing sheet/.test(run({ qty: 1 }).error), 'no item: a refusal that names both ways out');
+  const out = Object.assign({}, base, { elig: { verdict: 'no', why: '3,770 mi from Honolulu (>100 mi).' } });
+  assert.ok(/outside the delivery area for Drive Scout 3 Wheel\. Tick the confirmation/.test(run(out).error), 'outside the area and not confirmed: refused');
+  const conf = run(Object.assign({}, out, { elig: Object.assign({}, out.elig, { confirmed: true }) }));
+  assert.ok(!conf.error && conf.details.elig.verdict === 'no' && conf.details.elig.confirmed === true, 'confirmed: it goes, and the email says so');
+  assert.strictEqual(run(Object.assign({}, base, { elig: { verdict: 'yes!' } })).details.elig.verdict, 'unchecked', 'an answer this app cannot name is "unchecked" — never a yes nobody gave');
+  const tax = run(base, { taxOn: true, rate: 0.0825 });
+  assert.deepStrictEqual([tax.details.taxAmt, tax.details.totalCost], ['176.55', '2316.55'], 'the tax on the subtotal, when the toggle is on');
+  assert.deepStrictEqual([run(Object.assign({}, base, { rxPresent: 'Yes' }), { taxOn: true, rate: 0.0825 }).details.taxAmt], ['0.00 (Rx Exempt)']);
+  assert.deepStrictEqual([c.oopMoney_('$1,070.00'), c.oopMoney_('920'), c.oopMoney_('Call for price'), c.oopMoney_('$90-$120'), c.oopMoney_('')], [1070, 920, null, null, null]);
+});
+
+test('26post O1: oopOrderVerify_ — an order by hand passes as entered and is MARKED; an unreadable sheet refuses (the fail direction is closed); and both the preview and the send verify, the send BEFORE it takes the lock (g17) (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math, JSON });
+  c.updateInfoToSubformKey_ = (u) => (String(u).toLowerCase() === 'oop order' ? 'oop' : '');
+  c.oopSheet_ = () => { throw new Error('tab missing'); };
+  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
+  c.oopOrderFromRows_ = () => ({ details: { source: 'sheet' } });
+  vm.runInContext('var OOP_MAX_ROWS = 5000;', c);
+  vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), c);
+  const v = (sel) => JSON.parse(JSON.stringify(c.oopOrderVerify_(sel)));
+  assert.deepStrictEqual(v({ updateInfo: 'OOP Order', oopDetails: { baseCost: '10.00', totalCost: '10.00' } }).details, { baseCost: '10.00', totalCost: '10.00', source: 'manual' }, 'by hand: passed as entered, marked manual');
+  assert.deepStrictEqual(v({ updateInfo: 'Close Order', oopDetails: null }).details, null, 'not an OOP Order: nothing to do');
+  assert.ok(/could not be read, so the price could not be verified: tab missing/.test(v({ updateInfo: 'OOP Order', oopDetails: { source: 'sheet', item: 'X' } }).error), 'an unreadable sheet REFUSES — an unverified commitment is never sent');
+  const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
+  assert.ok(send.indexOf('oopOrderVerify_(') < send.indexOf('lock.waitLock('), 'the sheet read is BEFORE the lock');
+  assert.ok(/selections\.oopDetails = oopPre\.details;/.test(send), 'and the send renders the verified details');
+  const prev = stripJsComments_(extractRawFunction('Code.js', 'previewCallNoteEmail'));
+  assert.ok(/const oopV = oopOrderVerify_\(selections\);[\s\S]*selections\.oopDetails = oopV\.details;/.test(prev), 'the preview verifies too — it shows what the send will');
+});
+
+test('26post O1: the email — an order from the sheet names the item, code, delivery method, unit price, quantity, totals and the delivery area, every value escaped; an order by hand says it is not from the sheet (driven)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isNaN, parseFloat });
+  c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let taxFlag = false;
+  c.getFlag_ = () => taxFlag;
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
+  ['oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
+  const d = { source: 'sheet', item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', effective: '09/16/2026', qty: 2, subtotal: '2140.00', taxAmt: '', totalCost: '2140.00',
+    elig: { verdict: 'no', why: 'Outside Texas', confirmed: true } };
+  const html = c.renderOopDetailsHtml_(d, P);
+  assert.ok(!/<img/.test(html) && /Scout &lt;img src=x&gt;/.test(html), 'the item escaped (g37)');
+  ['K0800', 'W/ Shipping Cost', '$1,070.00', 'price effective 09/16/2026', '>2<', '$2140.00', 'OUTSIDE the delivery area — Outside Texas (the rep confirmed the customer was told)', 'Price read from the OOP pricing sheet when this email was sent'].forEach((t) => assert.ok(html.indexOf(t) >= 0, t + ' in ' + html));
+  assert.ok(!/Est\. Sales Tax/.test(html), 'no tax row with the toggle off');
+  taxFlag = true;
+  assert.ok(/Est\. Sales Tax/.test(c.renderOopDetailsHtml_(Object.assign({}, d, { taxAmt: '176.55' }), P)), 'the tax row with it on');
+  taxFlag = false;
+  const man = c.renderOopDetailsHtml_({ source: 'manual', baseCost: '10.00', shippingCost: '5.00', shippingLabel: 'Custom', totalCost: '15.00' }, P);
+  assert.ok(/Price entered by hand — not from the OOP pricing sheet\./.test(man) && /Base Cost/.test(man), 'by hand: the old breakdown, said to be by hand');
+  const txt = c.buildCallNoteEmailText_({}, { updateInfo: 'OOP Order', departments: [], oopDetails: d }, 'S');
+  assert.ok(/Item:\s+Scout <img src=x> \(K0800\)/.test(txt) && /Quantity:\s+2/.test(txt) && /Delivery area: OUTSIDE/.test(txt), 'the plain-text copy carries the same');
+  const res = c.generateOOPResolutionText_({ oopDetails: d, shippingDetails: { patResp: 'Collected', verifiedAddr: true, patientLoc: 'Home', docsTo: 'Email' } });
+  assert.ok(/Collected Total: \$2140\.00 \(2 × Scout <img src=x> K0800, W\/ Shipping Cost @ \$1,070\.00\)/.test(res), res);
+});
+
+test('26post O1: the order form\'s helpers — the delivery methods are the item\'s price columns (a non-amount cannot be ordered), the totals, this item\'s delivery-area answer by name AND code, the recent list, and "outside" asks for a confirmation (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Math, isFinite, Array, Object, JSON });
+  c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>';
+  vm.runInContext('var CN_OOP_RECENT_MAX = 6;', c);
+  ['cnOopMethods_', 'cnOopOrderTotals_', 'cnOopEligFrom_', 'cnOopRecentNext_', 'cnOopMoneyFmt_', 'cnOopEligHtml_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const m = JSON.parse(JSON.stringify(c.cnOopMethods_({ prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }, { label: 'Quote', value: 'Call for price' }] })));
+  assert.deepStrictEqual(m.map((x) => x.amount), [920, 1070, null], 'one choice per price column; "Call for price" cannot be ordered at a price');
+  assert.strictEqual(c.cnOopMethods_({ price: '$50' })[0].amount, 50, 'a single-price sheet has one');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopOrderTotals_(1070, 2, true, false, 0.0825))), { subtotal: 2140, tax: 176.55, total: 2316.55 });
+  assert.strictEqual(c.cnOopMoneyFmt_(2140), '$2,140.00');
+  const res = { items: [{ name: 'Scout', code: 'K0801', oop: { verdict: 'yes', why: 'w1' } }, { name: 'Scout', code: 'K0800', oop: { verdict: 'no', why: 'far' } }] };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopEligFrom_(res, 'Scout', 'K0800', '75038'))), { verdict: 'no', why: 'far', confirmed: false, address: '75038' }, 'THIS item\'s answer (K7), never its namesake\'s');
+  assert.strictEqual(c.cnOopEligFrom_({ items: [] }, 'Scout', 'K0800', 'x').verdict, 'unknown', 'a reply without the item cannot answer');
+  assert.ok(/Could not find/.test(c.cnOopEligFrom_({ error: 'Could not find that location' }, 'S', '', 'x').error), 'a failed check is that failure (g128)');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopRecentNext_([{ name: 'A', code: '1' }, { name: 'B', code: '2' }, { name: 'A', code: '1' }], { name: 'B', code: '2' }))),
+    [{ name: 'B', code: '2' }, { name: 'A', code: '1' }], 'newest first, once');
+  assert.strictEqual(c.cnOopRecentNext_(Array.from({ length: 10 }, (_, i) => ({ name: 'n' + i, code: '' })), { name: 'x', code: '' }).length, 6, 'capped');
+  const no = c.cnOopEligHtml_({ verdict: 'no', why: 'far <b>' });
+  assert.ok(/role="alert"/.test(no) && /id="cnO-elig-ok"/.test(no) && /far &lt;b>/.test(no), 'outside: an alert, the why escaped, and a confirmation box');
+  assert.ok(!/cnO-elig-ok/.test(c.cnOopEligHtml_({ verdict: 'yes', why: 'ok' })) && /Not checked yet/.test(c.cnOopEligHtml_(null)), 'inside: no box; unchecked: said');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

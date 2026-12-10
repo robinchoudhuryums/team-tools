@@ -5779,6 +5779,31 @@
     "teamTotalsForRep_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post O1: the OOP Order tool's server helpers",
+   "added": [
+    "OOP_ORDER_ELIG",
+    "OOP_ORDER_QTY_MAX",
+    "OOP_ORDER_WHY_MAX",
+    "oopMoney_",
+    "oopOrderEligText_",
+    "oopOrderElig_",
+    "oopOrderFromRows_",
+    "oopOrderTotals_",
+    "oopOrderVerify_",
+    "renderOopSheetOrderHtml_"
+   ],
+   "removed": [],
+   "changed": [
+    "buildCallNoteEmailText_",
+    "emailFromCallNote",
+    "generateOOPResolutionText_",
+    "previewCallNoteEmail",
+    "renderOopDetailsHtml_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -8243,6 +8268,21 @@
    "kind": "const",
    "sha": "4cf733af4afd3548"
   },
+  "OOP_ORDER_ELIG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "91db05010ad0db0e"
+  },
+  "OOP_ORDER_QTY_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c346ff52f62b6048"
+  },
+  "OOP_ORDER_WHY_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "14fd1e12935466dc"
+  },
   "OOP_PRICING_TAB": {
    "file": "00_config.js",
    "kind": "const",
@@ -10191,7 +10231,7 @@
   "buildCallNoteEmailText_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "81266997945c6914"
+   "sha": "e217c0d2cc4554fb"
   },
   "buildCustomerEmailHtml_": {
    "file": "30_callnotes.js",
@@ -11591,7 +11631,7 @@
   "emailFromCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "33d5aa15e71790e1"
+   "sha": "d5941fd7af7c9038"
   },
   "empClockNudgesOff_": {
    "file": "20_timeclock.js",
@@ -12126,7 +12166,7 @@
   "generateOOPResolutionText_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "5ea35de0bbb615bf"
+   "sha": "5ef6dc22ed48520c"
   },
   "getActiveUserEmail_": {
    "file": "10_core.js",
@@ -15138,10 +15178,40 @@
    "kind": "function",
    "sha": "3734ffce3bdfd028"
   },
+  "oopMoney_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "47162a5cf74613ad"
+  },
   "oopNameCol_": {
    "file": "70_kb.js",
    "kind": "function",
    "sha": "d4ee46be714b2662"
+  },
+  "oopOrderEligText_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "827b8c6875a9be17"
+  },
+  "oopOrderElig_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "c7f1f2389abfc5c6"
+  },
+  "oopOrderFromRows_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "fd87932f3038262e"
+  },
+  "oopOrderTotals_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "954375afa916dfe9"
+  },
+  "oopOrderVerify_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "1a4619182ebfc415"
   },
   "oopPolylineOk_": {
    "file": "70_kb.js",
@@ -15421,7 +15491,7 @@
   "previewCallNoteEmail": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "8f0e383a47e5a9bb"
+   "sha": "3cb1d8675150d215"
   },
   "previewPtoAccruals": {
    "file": "20_timeclock.js",
@@ -16296,7 +16366,12 @@
   "renderOopDetailsHtml_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "a4169076d8da0f2f"
+   "sha": "771569c4937a3053"
+  },
+  "renderOopSheetOrderHtml_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "4b5db7a85c6e6af8"
   },
   "renderResupplyDetailsHtml_": {
    "file": "30_callnotes.js",

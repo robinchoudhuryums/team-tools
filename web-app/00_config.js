@@ -2735,6 +2735,11 @@ const OOP_TOP = 8;              // top-N fetched full-width; ties ride along so 
 // in the audit row. The cap bounds both: the verification read and the audit
 // details string. Ten is far above any real quote and well under either limit.
 const OOP_QUOTE_MAX = 10;
+// 26post O1 (operator 2026-12-09) — the OOP Order tool: an item picked from the
+// pricing sheet, a delivery method that is one of its price columns, a quantity.
+const OOP_ORDER_QTY_MAX = 99;
+const OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked'];   // the delivery-area answer the order carries
+const OOP_ORDER_WHY_MAX = 300;
 
 // ── ELIG (operator 2026-09-16) — area eligibility off the same column ───────
 // The OOP sheet's "Area Eligibility" column states the rule for an order going

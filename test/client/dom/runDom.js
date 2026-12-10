@@ -18704,3 +18704,53 @@ test('26post S1 + S3 DOM: My Stats is ONE card — the % and target, the call fi
   h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: totals, trend: null, transferMeta: null, queueSplit: { column: true, days: 2, splitDays: 1, from: '2026-06-15' } });
   assert.ok(!/Spanish|per-queue/.test(h.$('#m-team-content').textContent), 'the rep view: no Spanish figure and no chip, even were one sent');
 });
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('26post O1 (operator 2026-12-09) — the OOP Order tool');
+
+test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing sheet, a delivery method from its price columns, a quantity; the total follows; an address outside the area asks for a confirmation; Preview sends the item, method, the price shown and the answer (the server computes the figures); "Enter a price by hand" brings back the old fields', async () => {
+  const h = boot();
+  const NOTE = { noteId: 'n-oop', callback: '(555) 111-2222', caller: 'Maria Lopez', relationship: 'Patient', patientAndTrx: 'TRX-100 · P. Sample',
+    issue: 'Wants a scooter', transferredTo: '', resolution: 'Quoted', flagType: '', resolved: false, subformData: { departments: [], flags: [], tags: [] } };
+  h.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  try { h.window.localStorage.removeItem('umsOopRecent'); } catch (e) {}
+  h.window.cnOpenEmailComposer_('n-oop');
+  h.$('#cnC-update-info').value = 'OOP Order';
+  h.window.cnComposerUpdateInfoChanged_();
+  assert.ok(h.$('#cnO-q') && !h.$('#cnO-base'), 'the sheet search, not the Base Cost field');
+  const item = { name: 'Drive Scout 3 Wheel', code: 'K0800', effective: '09/16/2026',
+    prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }, { label: 'Quote', value: 'Call for price' }] };
+  h.run.respond('searchOopPricing', () => ({ matches: [item], total: 1 }));
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  assert.ok(/Drive Scout 3 Wheel/.test(h.$('#cnO-results').textContent));
+  h.$('#cnS-addr').value = '96813';
+  h.run.respond('checkOopEligibility', () => ({ success: true, items: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', oop: { verdict: 'no', why: '3,770 mi from Dallas (>100 mi).' } }] }));
+  h.window.cnOopChoose_(0);
+  await tick();
+  assert.ok(/Drive Scout 3 Wheel/.test(h.$('#cnO-order .cn-oopo-name').textContent), 'the chosen item');
+  const radios = h.$$('input[name="cnO-method"]');
+  assert.strictEqual(radios.length, 3, 'one choice per price column');
+  assert.ok(radios[2].disabled && /not one amount/.test(radios[2].closest('label').textContent), '"Call for price" cannot be ordered at a price');
+  assert.ok(/Choose a delivery method/.test(h.$('#cnO-total-disp').textContent), 'no method yet: no total');
+  radios[1].checked = true; h.window.cnOopPickMethod_(1);
+  const qty = h.$('#cnO-qty'); qty.value = '2'; h.window.cnOopQty_('2');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)', 'the total follows the method and the quantity');
+  const elig = h.$('#cnO-elig');
+  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(elig.textContent) && h.$('#cnO-elig-ok'), 'the address was checked when the item was chosen: outside, with a confirmation box');
+  assert.ok(JSON.parse(h.window.localStorage.getItem('umsOopRecent'))[0].name === 'Drive Scout 3 Wheel', 'the item joins the recent list');
+  // Preview: what the page sends.
+  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.window.cnGatherComposerSelections_();
+  const od = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails')));
+  assert.deepStrictEqual([od.source, od.item, od.code, od.method, od.unitPrice, od.qty], ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2], 'the item, the method and the price the page showed');
+  assert.deepStrictEqual([od.elig.verdict, od.elig.confirmed, od.elig.address], ['no', true, '96813'], 'and the delivery-area answer, confirmed');
+  // By hand.
+  h.window.cnOopSetMode_('manual');
+  assert.ok(h.$('#cnO-base') && /Entered by hand/.test(h.$('.sf-oop').textContent), 'the old fields, said to be by hand');
+  h.$('#cnO-base').value = '50';
+  h.window.cnGatherComposerSelections_();
+  assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.source'), 'manual', 'marked by hand for the email');
+  h.window.cnOopSetMode_('sheet');
+  assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent), 'back to the sheet — the recent item offered');
+});

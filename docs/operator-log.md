@@ -11,6 +11,20 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-10 — 26post O1 (the OOP Order tool)
+
+Adds NO operator state: it reads the KB spreadsheet's OopPricing and LocationAcceptance tabs as the
+Reference drawer does.
+
+- The department email's OOP Order now picks the item from the OOP pricing sheet (by name or HCPCS),
+  the delivery method from that item's price columns, and a quantity; the total fills in. The price is
+  read from the sheet again when the email is previewed and sent — a price you change in the sheet
+  meanwhile refuses the send, saying the new price.
+- The shipping address is checked against the item's Area Eligibility; outside the area the rep must
+  confirm the customer was told, and the email says so. "Enter a price by hand" stays for items the
+  sheet does not carry. The sales-tax fields are still behind Admin → Config → Features → OOP
+  sales-tax calculator. Deploy Team Tools.
+
 ## 2026-12-10 — 26post S1 + S3 (the Stats card; Spanish-queue calls)
 
 Adds NO operator state: the DQE tab's Queue Split column (written by call-data-reporting) is read by

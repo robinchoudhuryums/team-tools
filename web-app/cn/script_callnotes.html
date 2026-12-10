@@ -2499,6 +2499,39 @@
      so "in the sheet without a price" stays distinguishable from "not
      in the sheet", which are different problems with different fixes. */
   .cn-oop-results { margin-top: 6px; }
+  /* 26post O1 — the OOP Order tool: the search and its recent items, the
+     picked item, its delivery methods (the sheet's own price columns), the
+     quantity and the delivery-area answer. Amber text is --warning-deep. */
+  .cn-oopo-search { margin-bottom: 8px; }
+  .cn-oopo-search .cn-oop-row-eff { font-size: 11.5px; }
+  .cn-oopo-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+  .cn-oopo-recent:empty { display: none; }
+  .cn-oopo-recent-l { font-size: 11px; color: var(--muted); }
+  .cn-oopo-recent-b { font: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--paper-card); color: var(--ink); cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-oopo-recent-b:hover, .cn-oopo-recent-b:focus-visible { border-color: var(--accent); }
+  .cn-oopo-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 8px 10px; margin: 0 0 8px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); }
+  .cn-oopo-name { font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+  .cn-oopo-code { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); }
+  .cn-oopo-eff { font-size: 11px; color: var(--muted); }
+  .cn-oopo-item .sp-more { margin-left: auto; }
+  .cn-oopo-methods { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .cn-oopo-methods legend { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; padding: 0; }
+  .cn-oopo-method { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+  .cn-oopo-method strong { font-family: var(--mono); font-size: 12px; }
+  .cn-oopo-method.is-na { color: var(--muted); cursor: default; }
+  .cn-oopo-mlabel { min-width: 0; overflow-wrap: anywhere; }
+  .cn-oopo-na { font-size: 11px; color: var(--warning-deep); }
+  .cn-oopo-elig { font-size: 12px; display: flex; gap: 5px; align-items: flex-start; margin-bottom: 6px; }
+  .cn-oopo-elig.ok { color: var(--success-deep); }
+  .cn-oopo-elig.unk { color: var(--ink); }
+  .cn-oopo-elig.no { color: var(--warning-deep); font-weight: 600; }
+  .cn-oopo-confirm { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--ink); margin-bottom: 6px; cursor: pointer; }
+  .cn-oopo-check { font-size: 11.5px; }
+  .cn-oopo-mode { font: inherit; font-size: 11.5px; margin-top: 8px; padding: 0; border: 0; background: none;
+    color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .cn-oopo-manual-note { font-size: 11.5px; color: var(--warning-deep); margin: -2px 0 8px; }
   .cn-oop-msg {
     font-size: 12px; color: var(--muted); padding: 6px 0;
   }
@@ -8743,9 +8776,36 @@ function cnRenderOopSubform_() {
           <div id="cnO-tax-disp" class="tabular" style="padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);color:var(--ink);font-family:var(--mono);font-size:12px;">Pick state in shipping</div>
         </div>
       </div>` : '';
+  // 26post O1 (operator 2026-12-09): the item comes from the OOP pricing sheet —
+  // searched by name or HCPCS, its delivery method one of its own price
+  // columns, a quantity, and the delivery area checked against the shipping
+  // address. "Enter a price by hand" keeps the old fields for an item the
+  // sheet does not carry.
+  // A draft from before the tool (Base Cost typed, no item) stays the by-hand form.
+  if (od.mode !== 'manual' && !(!od.mode && !od.item && od.baseCost)) {
+    return `
+    <div class="cn-compose-section sf-oop">
+      <div class="cn-compose-section-title">OOP Order</div>
+      <div class="field cn-oopo-search">
+        <label for="cnO-q">Item (from the OOP pricing sheet)</label>
+        <input type="text" id="cnO-q" autocomplete="off" placeholder="Item name or HCPCS code\u2026" oninput="cnOopOrderInput_()">
+        <div class="cn-oopo-recent" id="cnO-recent">${cnOopRecentHtml_()}</div>
+        <div class="cn-oop-results" id="cnO-results"></div>
+      </div>
+      <div id="cnO-order">${cnOopOrderHtml_(od)}</div>
+      ${taxRow}
+      <div class="field" style="margin:0">
+        <label>Total (auto)</label>
+        <div id="cnO-total-disp" class="tabular" style="padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);color:var(--ink);font-family:var(--mono);font-size:13px;font-weight:600;">$0.00</div>
+      </div>
+      <button type="button" class="cn-oopo-mode" onclick="cnOopSetMode_('manual')">Item not in the sheet? Enter a price by hand</button>
+    </div>
+  `;
+  }
   return `
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order Breakdown</div>
+      <div class="cn-oopo-manual-note">Entered by hand — the email says the price is not from the pricing sheet.</div>
       <div class="field-row">
         <div class="field"><label for="cnO-base">Base Cost ($)</label>
           <input type="number" id="cnO-base" step="0.01" value="${esc(od.baseCost || '')}" placeholder="0.00" oninput="cnRecalcOop_()">
@@ -8759,8 +8819,279 @@ function cnRenderOopSubform_() {
         <label>Total (auto)</label>
         <div id="cnO-total-disp" class="tabular" style="padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);color:var(--ink);font-family:var(--mono);font-size:13px;font-weight:600;">$0.00</div>
       </div>
+      <button type="button" class="cn-oopo-mode" onclick="cnOopSetMode_('sheet')">Pick the item from the pricing sheet instead</button>
     </div>
   `;
+}
+
+// ── 26post O1: the OOP Order tool ────────────────────────────────────────────
+var CN_OOPO_SEQ = 0, CN_OOPO_TIMER = null, CN_OOPO_ELIG_SEQ = 0;
+var CN_OOP_RECENT_KEY = 'umsOopRecent', CN_OOP_RECENT_MAX = 6;
+/** The order's state — the composer's oopDetails, made if absent. */
+function cnOopState_() {
+  var s = CN_STATE.composer && CN_STATE.composer.selections;
+  if (!s) return {};
+  if (!s.oopDetails || typeof s.oopDetails !== 'object') s.oopDetails = {};
+  return s.oopDetails;
+}
+/** PURE (Node-pinned) — an item's price columns as the choices of a delivery
+ *  method: [{label, value, amount}], `amount` null when the cell is not one
+ *  number (it cannot be ordered at a price). A single-price sheet has one. */
+function cnOopMethods_(item) {
+  var prices = (item && item.prices && item.prices.length) ? item.prices
+    : (item && String(item.price || '').trim() ? [{ label: '', value: item.price }] : []);
+  return prices.map(function (p) {
+    var t = String(p.value == null ? '' : p.value).replace(/[$,\s]/g, '');
+    return { label: String(p.label || ''), value: String(p.value || '').trim(), amount: /^\d+(\.\d+)?$/.test(t) ? Number(t) : null };
+  });
+}
+/** PURE (Node-pinned) — the client's view of the order's figures (the server
+ *  computes the ones the email carries, from the sheet as it reads then). */
+function cnOopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
+  var sub = Math.round(unit * qty * 100) / 100;
+  var tax = (!taxOn || rxYes) ? 0 : Math.round(sub * (Number(rate) || 0) * 100) / 100;
+  return { subtotal: sub, tax: tax, total: Math.round((sub + tax) * 100) / 100 };
+}
+/** The picked item, its delivery methods, the quantity and the delivery area.
+ *  Drawn from state, so a re-render keeps what was chosen. */
+function cnOopOrderHtml_(od) {
+  if (!od || !od.item) return '<div class="cn-oop-msg">Search for the item above — its price comes from the sheet.</div>';
+  var methods = cnOopMethods_(od.itemObj || { prices: od.prices });
+  var radios = methods.map(function (m, i) {
+    var on = (od.method || '') === m.label && (od.unitPrice || '') === m.value;
+    return '<label class="cn-oopo-method' + (m.amount == null ? ' is-na' : '') + '">' +
+      '<input type="radio" name="cnO-method" value="' + i + '"' + (on ? ' checked' : '') + (m.amount == null ? ' disabled' : '') +
+        ' onchange="cnOopPickMethod_(' + i + ')"> ' +
+      '<span class="cn-oopo-mlabel">' + esc(m.label || 'Price') + '</span> <strong>' + esc(m.value) + '</strong>' +
+      (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>';
+  }).join('');
+  return '<div class="cn-oopo-item">' +
+      '<div class="cn-oopo-name">' + esc(od.item) + (od.code ? ' <span class="cn-oopo-code">' + esc(od.code) + '</span>' : '') + '</div>' +
+      (od.effective ? '<div class="cn-oopo-eff">price effective ' + esc(od.effective) + '</div>' : '') +
+      '<button type="button" class="sp-more" onclick="cnOopClearItem_()">Change item</button>' +
+    '</div>' +
+    '<fieldset class="cn-oopo-methods"><legend>Delivery method</legend>' + (radios || '<div class="cn-oop-msg bad">No price on file for this item.</div>') + '</fieldset>' +
+    '<div class="field-row">' +
+      '<div class="field"><label for="cnO-qty">Quantity</label>' +
+        '<input type="number" id="cnO-qty" min="1" max="99" step="1" value="' + esc(od.qty || 1) + '" oninput="cnOopQty_(this.value)"></div>' +
+      '<div class="field"><label>Delivery area</label><div id="cnO-elig">' + cnOopEligHtml_(od.elig) + '</div></div>' +
+    '</div>';
+}
+/** PURE (Node-pinned) — the delivery-area line: the check's answer for this
+ *  item at the shipping address; "outside" asks the rep to confirm the
+ *  customer was told (the server refuses without it). */
+function cnOopEligHtml_(e) {
+  var el = e || {};
+  var btn = '<button type="button" class="refresh-btn cn-oopo-check" onclick="cnOopCheckElig_()">' + icon('truck', 12) + ' Check the shipping address</button>';
+  if (el.busy) return '<div class="cn-oop-msg">Checking\u2026</div>';
+  if (el.error) return '<div class="cn-oop-msg bad">' + esc(el.error) + '</div>' + btn;
+  if (el.verdict === 'yes') return '<div class="cn-oopo-elig ok">' + icon('check', 12) + ' Inside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
+  if (el.verdict === 'unknown') return '<div class="cn-oopo-elig unk">' + icon('info', 12) + ' Could not be decided' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
+  if (el.verdict === 'no') {
+    return '<div class="cn-oopo-elig no" role="alert">' + icon('warning', 12) + ' Outside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' +
+      '<label class="cn-oopo-confirm"><input type="checkbox" id="cnO-elig-ok"' + (el.confirmed ? ' checked' : '') + ' onchange="cnOopEligConfirm_(this.checked)">' +
+      ' The customer was told, and the order goes ahead</label>' + btn;
+  }
+  return '<div class="cn-oop-msg">Not checked yet.</div>' + btn;
+}
+function cnOopSetMode_(mode) {
+  var od = cnOopState_();
+  od.mode = mode === 'manual' ? 'manual' : 'sheet';
+  cnOopRerender_();
+}
+function cnOopRerender_() {
+  var host = document.querySelector('.sf-oop');
+  if (!host) return;
+  var tmp = document.createElement('div');
+  tmp.innerHTML = cnRenderOopSubform_();
+  var fresh = tmp.firstElementChild;
+  if (fresh) host.parentNode.replaceChild(fresh, host);
+  cnRecalcOop_();
+}
+function cnOopRefreshOrder_() {
+  var host = document.getElementById('cnO-order');
+  if (host) host.innerHTML = cnOopOrderHtml_(cnOopState_());
+  cnRecalcOop_();
+}
+/** Debounced, seq-guarded (the cnExtOopInput_ discipline). */
+function cnOopOrderInput_() {
+  if (CN_OOPO_TIMER) clearTimeout(CN_OOPO_TIMER);
+  CN_OOPO_TIMER = setTimeout(cnOopOrderSearch_, 260);
+}
+function cnOopOrderSearch_(qArg) {
+  var input = document.getElementById('cnO-q');
+  var q = qArg != null ? String(qArg) : (input ? String(input.value || '').trim() : '');
+  var host = document.getElementById('cnO-results');
+  if (q.length < 2) { ++CN_OOPO_SEQ; if (host) host.innerHTML = ''; return; }
+  if (host) host.innerHTML = '<div class="cn-oop-msg">Searching\u2026</div>';
+  var seq = ++CN_OOPO_SEQ;
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (seq !== CN_OOPO_SEQ || !CN_STATE.composer) return;   // INV-156; the composer closed meanwhile
+      cnOopOrderResults_(res);
+    })
+    .withFailureHandler(function (err) {
+      if (seq !== CN_OOPO_SEQ || !CN_STATE.composer) return;
+      cnOopOrderResults_({ error: 'Price lookup failed: ' + ((err && err.message) || 'Server error') });
+    })
+    .searchOopPricing(q);
+}
+/** The search's answer: one "Choose" per item. "Nothing matched" and "the
+ *  lookup failed" are different answers (g128). The matches are parked on the
+ *  host, never round-tripped through a data-* attribute (g49). */
+function cnOopOrderResults_(res) {
+  var host = document.getElementById('cnO-results');
+  if (!host) return;
+  if (!res) { host.innerHTML = ''; return; }
+  if (res.error) { host.innerHTML = '<div class="cn-oop-msg bad">' + esc(res.error) + '</div>'; return; }
+  var matches = res.matches || [];
+  if (!matches.length) { host.innerHTML = '<div class="cn-oop-msg">No item matched. Do not quote a similar item \u2014 check the pricing sheet, or enter the price by hand.</div>'; return; }
+  host.innerHTML = matches.map(function (m, i) {
+    var ps = cnOopMethods_(m).map(function (p) { return esc(p.value); }).join(' \u00b7 ');
+    return '<div class="cn-oop-row"><div class="cn-oop-row-main">' +
+      '<div class="cn-oop-row-name">' + esc(m.name) + '</div>' +
+      '<div class="cn-oop-row-eff">' + [m.code ? esc(m.code) : '', ps || 'no price on file'].filter(Boolean).join(' \u00b7 ') + '</div></div>' +
+      '<button type="button" class="refresh-btn" onclick="cnOopChoose_(' + i + ')">Choose</button></div>';
+  }).join('');
+  host._oopMatches = matches;
+}
+/** A chosen item: kept in state with its price columns; the first one that is
+ *  an amount is pre-chosen when it is the only one; the recent list remembers it. */
+function cnOopChoose_(i) {
+  var host = document.getElementById('cnO-results');
+  var m = host && host._oopMatches ? host._oopMatches[i] : null;
+  if (!m) return;
+  var od = cnOopState_();
+  od.item = m.name; od.code = String(m.code || '').trim(); od.effective = String(m.effective || '').trim();
+  od.prices = cnOopMethods_(m).map(function (p) { return { label: p.label, value: p.value }; });
+  od.itemObj = { prices: od.prices };
+  od.method = ''; od.unitPrice = '';
+  var amounts = cnOopMethods_(od.itemObj).filter(function (p) { return p.amount != null; });
+  if (amounts.length === 1) { od.method = amounts[0].label; od.unitPrice = amounts[0].value; }
+  if (!od.qty) od.qty = 1;
+  od.elig = null;
+  cnOopRecentAdd_({ name: od.item, code: od.code });
+  host.innerHTML = '';
+  var input = document.getElementById('cnO-q');
+  if (input) input.value = '';
+  var rec = document.getElementById('cnO-recent');
+  if (rec) rec.innerHTML = cnOopRecentHtml_();
+  cnOopRefreshOrder_();
+  if (cnOopShipAddr_()) cnOopCheckElig_();   // the address is already in: check it at once
+}
+function cnOopClearItem_() {
+  var od = cnOopState_();
+  ['item', 'code', 'effective', 'prices', 'itemObj', 'method', 'unitPrice', 'elig'].forEach(function (k) { delete od[k]; });
+  cnOopRefreshOrder_();
+  var input = document.getElementById('cnO-q');
+  if (input) try { input.focus(); } catch (e) {}
+}
+function cnOopPickMethod_(i) {
+  var od = cnOopState_();
+  var m = cnOopMethods_(od.itemObj || { prices: od.prices })[i];
+  if (!m || m.amount == null) return;
+  od.method = m.label; od.unitPrice = m.value;
+  var radios = document.querySelectorAll('input[name="cnO-method"]');
+  for (var r = 0; r < radios.length; r++) radios[r].checked = String(radios[r].value) === String(i);
+  cnRecalcOop_();
+}
+/** PURE (Node-pinned) — a dollar figure with its thousands: 2140 → "$2,140.00". */
+function cnOopMoneyFmt_(n) {
+  var p = (Math.round(Number(n) * 100) / 100).toFixed(2).split('.');
+  return '$' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1];
+}
+function cnOopQty_(v) {
+  var n = parseInt(v, 10);
+  cnOopState_().qty = (isFinite(n) && n >= 1) ? Math.min(n, 99) : '';
+  cnRecalcOop_();
+}
+function cnOopEligConfirm_(on) {
+  var od = cnOopState_();
+  if (od.elig) od.elig.confirmed = !!on;
+}
+function cnOopShipAddr_() {
+  var a = document.getElementById('cnS-addr');
+  return a ? String(a.value || '').trim() : '';
+}
+/** The delivery area for this item at the shipping address — the Reference
+ *  drawer's own check (checkOopEligibility), out-of-pocket answer. A changed
+ *  address or item drops an answer still on its way (seq). */
+function cnOopCheckElig_() {
+  var od = cnOopState_();
+  if (!od.item) return;
+  var addr = cnOopShipAddr_();
+  if (addr.length < 3) { od.elig = { error: 'Enter the shipping address (or a ZIP code) under Shipping first.' }; cnOopPaintElig_(); return; }
+  var seq = ++CN_OOPO_ELIG_SEQ, item = od.item, code = od.code || '';
+  od.elig = { busy: true };
+  cnOopPaintElig_();
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
+      var cur = cnOopState_();
+      if (cur.item !== item) return;
+      cur.elig = cnOopEligFrom_(res, item, code, addr);
+      cnOopPaintElig_();
+    })
+    .withFailureHandler(function (err) {
+      if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
+      cnOopState_().elig = { error: 'The delivery area could not be checked: ' + ((err && err.message) || 'Server error') };
+      cnOopPaintElig_();
+    })
+    .checkOopEligibility(addr, code || item, {});
+}
+/** PURE (Node-pinned) — this item's out-of-pocket answer from a check's reply:
+ *  the row with this name AND code (K7), never a neighbour's. A reply that
+ *  names a failure is that failure; a reply without this item cannot answer. */
+function cnOopEligFrom_(res, item, code, addr) {
+  if (!res || res.error) return { error: (res && res.error) || 'The delivery area could not be checked.' };
+  var rows = res.items || [];
+  var hit = null;
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i] && rows[i].name === item && String(rows[i].code || '').trim() === String(code || '').trim()) { hit = rows[i]; break; }
+  }
+  if (!hit || !hit.oop) return { verdict: 'unknown', why: 'the check did not return this item', address: addr };
+  var v = hit.oop.verdict === 'yes' || hit.oop.verdict === 'no' ? hit.oop.verdict : 'unknown';
+  return { verdict: v, why: String(hit.oop.why || ''), confirmed: false, address: addr };
+}
+function cnOopPaintElig_() {
+  var host = document.getElementById('cnO-elig');
+  if (host) host.innerHTML = cnOopEligHtml_(cnOopState_().elig);
+}
+// The recent items — this browser's, a convenience (g112): try/catch, never required.
+function cnOopRecentRead_() {
+  try { var v = JSON.parse(localStorage.getItem(CN_OOP_RECENT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+/** PURE (Node-pinned) — the recent list with this item first, once, capped. */
+function cnOopRecentNext_(list, it) {
+  var out = [{ name: String(it.name || ''), code: String(it.code || '') }];
+  var seen = {};
+  seen[out[0].name + '\u0001' + out[0].code] = 1;
+  (list || []).forEach(function (x) {
+    if (!x || !x.name) return;
+    var k = String(x.name) + '\u0001' + String(x.code || '');
+    if (seen[k]) return;
+    seen[k] = 1;
+    if (out.length < CN_OOP_RECENT_MAX) out.push({ name: String(x.name), code: String(x.code || '') });
+  });
+  return out;
+}
+function cnOopRecentAdd_(it) {
+  try { localStorage.setItem(CN_OOP_RECENT_KEY, JSON.stringify(cnOopRecentNext_(cnOopRecentRead_(), it))); } catch (e) {}
+}
+function cnOopRecentHtml_() {
+  var list = cnOopRecentRead_();
+  if (!list.length) return '';
+  return '<span class="cn-oopo-recent-l">Recent:</span> ' + list.map(function (x, i) {
+    return '<button type="button" class="cn-oopo-recent-b" onclick="cnOopRecentPick_(' + i + ')">' + esc(x.name) + '</button>';
+  }).join('');
+}
+/** A recent item is searched again — its price is read from the sheet as it is now, never remembered. */
+function cnOopRecentPick_(i) {
+  var x = cnOopRecentRead_()[i];
+  if (!x) return;
+  var input = document.getElementById('cnO-q');
+  if (input) input.value = x.code || x.name;
+  cnOopOrderSearch_(x.code || x.name);
 }
 
 function cnSelectOpts_(values, selected) {
@@ -8819,6 +9150,24 @@ function cnResupplyProvChanged_(v) {
 }
 
 function cnRecalcOop_() {
+  const odS = (CN_STATE.composer && CN_STATE.composer.selections && CN_STATE.composer.selections.oopDetails) || {};
+  if (odS.mode !== 'manual' && !document.getElementById('cnO-base')) {
+    // 26post O1: the sheet's unit price × the quantity (the server computes the figures the email carries).
+    const totalEl0 = document.getElementById('cnO-total-disp');
+    const m = cnOopMethods_({ prices: odS.prices }).filter(function (p) { return p.label === (odS.method || '') && p.value === (odS.unitPrice || ''); })[0];
+    const qty = Number(odS.qty) || 0;
+    const stateEl0 = document.getElementById('cnS-state');
+    const rxEl0 = document.getElementById('cnO-rx');
+    const st0 = (stateEl0 && stateEl0.value) || '';
+    const rx0 = !!(rxEl0 && rxEl0.value === 'Yes');
+    const taxOn0 = flagOn_('oopSalesTax');
+    const rates0 = (CN_STATE.deptConfig && CN_STATE.deptConfig.stateTaxRates) || {};
+    const t0 = (m && m.amount != null && qty >= 1) ? cnOopOrderTotals_(m.amount, qty, taxOn0, rx0, rates0[st0] || 0) : null;
+    const taxDisp0 = document.getElementById('cnO-tax-disp');
+    if (taxDisp0) taxDisp0.textContent = rx0 ? '$0.00 (Rx exempt)' : (!st0 ? 'Pick state in shipping' : (t0 ? cnOopMoneyFmt_(t0.tax) + ' (' + ((rates0[st0] || 0) * 100).toFixed(2) + '% ' + st0 + ')' : '—'));
+    if (totalEl0) totalEl0.textContent = t0 ? cnOopMoneyFmt_(t0.total) + (qty > 1 ? ' (' + qty + ' × ' + m.value + ')' : '') : (odS.item ? 'Choose a delivery method' : '$0.00');
+    return;
+  }
   const baseEl = document.getElementById('cnO-base');
   const shipEl = document.getElementById('cnO-shipping');
   const stateEl = document.getElementById('cnS-state');
@@ -8894,7 +9243,20 @@ function cnGatherComposerSelections_() {
       specialNote:   document.getElementById('cnRR-note').value.trim(),
     };
   } else { s.resupplyDetails = null; }
-  if (u === 'oop order') {
+  if (u === 'oop order' && (s.oopDetails || {}).mode !== 'manual' && !document.getElementById('cnO-base')) {
+    // 26post O1: what the order IS — the item, its method and the price the
+    // page showed — and the delivery-area answer; the server reads the sheet
+    // again and computes every figure the email carries.
+    cnRecalcOop_();
+    const od = s.oopDetails || {};
+    const rxEl = document.getElementById('cnO-rx');
+    const el = od.elig || {};
+    s.oopDetails = Object.assign({}, od, {
+      source: 'sheet', mode: 'sheet', qty: Number(od.qty) || 0,
+      rxPresent: (rxEl && rxEl.value === 'Yes') ? 'Yes' : 'No',
+      elig: (el.verdict ? { verdict: el.verdict, why: el.why || '', confirmed: !!el.confirmed, address: el.address || '' } : { verdict: 'unchecked' }),
+    });
+  } else if (u === 'oop order') {
     cnRecalcOop_();
     const baseEl = document.getElementById('cnO-base');
     const shipEl = document.getElementById('cnO-shipping');
@@ -8922,6 +9284,7 @@ function cnGatherComposerSelections_() {
       taxAmt:       !taxOn ? '' : (rxYes ? '0.00 (Rx Exempt)' : tax.toFixed(2)),
       totalCost:    (base + shipping + tax).toFixed(2),
       rxPresent:    rxYes ? 'Yes' : 'No',
+      source:       'manual', mode: 'manual',   // 26post O1: entered by hand — the email says so
     };
   } else { s.oopDetails = null; }
 }

@@ -2432,6 +2432,11 @@ function previewCallNoteEmail(noteId, emailPayload) {
     const selections = sanitizeEmailSelections_(emailPayload || {});
     const v = validateEmailSelections_(selections);
     if (v.error) return { error: v.error };
+    // 26post O1: an OOP Order picked from the pricing sheet is re-read from it,
+    // and its totals computed here — the preview shows what the send will.
+    const oopV = oopOrderVerify_(selections);
+    if (oopV.error) return { error: oopV.error };
+    selections.oopDetails = oopV.details;
 
     const callData = callDataFromNote_(note);
     const subject = buildEmailSubject_(selections, callData.patientAndTrx);
@@ -2484,6 +2489,11 @@ function computeCnEmailHash_(htmlBody, subject, to) {
 function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
   const emp = getEmployeeInfo_();
   if (!emp) return { success: false, error: 'Employee not found.' };
+  // 26post O1: the OOP Order's price is re-read from the pricing sheet BEFORE
+  // the lock — work that changes nothing runs before it (g17) — and a price
+  // that changed since the preview refuses with what it is now.
+  const oopPre = oopOrderVerify_(sanitizeEmailSelections_(emailPayload || {}));
+  if (oopPre.error) return { success: false, error: oopPre.error };
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -2495,6 +2505,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     const selections = sanitizeEmailSelections_(emailPayload || {});
     const v = validateEmailSelections_(selections);
     if (v.error) return { success: false, error: v.error };
+    selections.oopDetails = oopPre.details;   // 26post O1: the details verified above
 
     const callData = callDataFromNote_(note);
     const subject = buildEmailSubject_(selections, callData.patientAndTrx);
@@ -2858,7 +2869,13 @@ function generateOOPResolutionText_(selections) {
     ? oop.taxAmt : '$' + oop.taxAmt;
   // Sales-tax leg gated by the oopSalesTax feature toggle (Admin).
   const taxBit = getFlag_('oopSalesTax') ? ` + Est. Sales Tax: ${taxFmt}` : '';
-  text += `\n${paymentStatus}: $${oop.totalCost} (Base: $${oop.baseCost}${taxBit} + Ship: $${oop.shippingCost})`;
+  if (oop.source === 'sheet') {
+    // 26post O1: the item, its method and the sheet's price, as verified.
+    text += `\n${paymentStatus}: $${oop.totalCost} (${oop.qty} × ${oop.item}${oop.code ? ' ' + oop.code : ''}` +
+      `${oop.method ? ', ' + oop.method : ''} @ ${oop.unitPrice}${taxBit})`;
+  } else {
+    text += `\n${paymentStatus}: $${oop.totalCost} (Base: $${oop.baseCost}${taxBit} + Ship: $${oop.shippingCost})`;
+  }
   text += `\nVerified Addr: ${ship.verifiedAddr ? 'Yes' : 'No'}`;
   if (ship.verifiedAddrText) text += ` (${ship.verifiedAddrText})`;
   text += ` | Loc: ${ship.patientLoc}`;
@@ -3098,7 +3115,16 @@ function renderResupplyDetailsHtml_(d, P) {
     `</div>`
   );
 }
+/** PURE (Node-pinned) — 26post O1: the delivery-area line an OOP Order carries. */
+function oopOrderEligText_(e) {
+  const el = oopOrderElig_(e);
+  if (el.verdict === 'yes') return 'Inside the delivery area' + (el.why ? ' — ' + el.why : '');
+  if (el.verdict === 'no') return 'OUTSIDE the delivery area' + (el.why ? ' — ' + el.why : '') + (el.confirmed ? ' (the rep confirmed the customer was told)' : '');
+  if (el.verdict === 'unknown') return 'Could not be decided' + (el.why ? ' — ' + el.why : '');
+  return 'Not checked';
+}
 function renderOopDetailsHtml_(d, P) {
+  if (d && d.source === 'sheet') return renderOopSheetOrderHtml_(d, P);
   let taxDisplay = String(d.taxAmt || '');
   if (taxDisplay && taxDisplay.charAt(0) !== '$' && !isNaN(parseFloat(taxDisplay))) {
     taxDisplay = '$' + taxDisplay;
@@ -3117,6 +3143,35 @@ function renderOopDetailsHtml_(d, P) {
         `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};">Shipping</td><td style="padding:5px 8px;">$${esc_(d.shippingCost || '')} <span style="color:${P.muted};font-size:.85em;">(${esc_(d.shippingLabel || '')})</span></td></tr>` +
         `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>` +
       `</table>` +
+      (d.source === 'manual' ? `<div style="margin-top:6px;font-size:11px;color:${P.muted};">Price entered by hand — not from the OOP pricing sheet.</div>` : '') +
+    `</div>`
+  );
+}
+/** 26post O1 — an OOP Order picked from the pricing sheet: the item and code,
+ *  the delivery method (the sheet's own column name), the unit price as the
+ *  sheet displays it, the quantity, the totals, and the delivery-area answer.
+ *  Every value esc_'d (g37). */
+function renderOopSheetOrderHtml_(d, P) {
+  const row = (k, v, strong) => `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};width:38%;">${esc_(k)}</td>` +
+    `<td style="padding:5px 8px;${strong ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${v}</td></tr>`;
+  let taxDisplay = String(d.taxAmt || '');
+  if (taxDisplay && taxDisplay.charAt(0) !== '$' && !isNaN(parseFloat(taxDisplay))) taxDisplay = '$' + taxDisplay;
+  const elig = oopOrderElig_(d.elig);
+  return (
+    `<div style="background:${P.warnSoft};border:1px solid #e7bda3;` +
+    `padding:14px;border-radius:8px;margin:14px 0;border-left:3px solid ${P.warn};">` +
+      `<h3 style="margin:0 0 8px;font-family:'Inter Tight','Inter',sans-serif;font-size:15px;color:${P.warnDeep};font-weight:600;">OOP Order</h3>` +
+      `<table style="width:100%;border-collapse:collapse;font-size:13px;color:${P.ink};">` +
+        row('Item', esc_(d.item || '') + (d.code ? ` <span style="color:${P.muted};">(${esc_(d.code)})</span>` : '')) +
+        (d.method ? row('Delivery method', esc_(d.method)) : '') +
+        row('Unit price', esc_(d.unitPrice || '') + (d.effective ? ` <span style="color:${P.muted};font-size:.85em;">(price effective ${esc_(d.effective)})</span>` : '')) +
+        row('Quantity', esc_(d.qty)) +
+        row('Subtotal', '$' + esc_(d.subtotal || '')) +
+        (getFlag_('oopSalesTax') ? row('Est. Sales Tax', esc_(taxDisplay)) : '') +
+        `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>` +
+        `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};">Delivery area</td><td style="padding:5px 8px;${elig.verdict === 'no' ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${esc_(oopOrderEligText_(elig))}</td></tr>` +
+      `</table>` +
+      `<div style="margin-top:6px;font-size:11px;color:${P.muted};">Price read from the OOP pricing sheet when this email was sent.</div>` +
     `</div>`
   );
 }
@@ -3136,7 +3191,20 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   if (selections.closeDetails && selections.closeDetails.reason) {
     lines.push(`  Reason: ${selections.closeDetails.reason}`);
   }
-  if (selections.oopDetails) {
+  if (selections.oopDetails && selections.oopDetails.source === 'sheet') {
+    // 26post O1: an order picked from the pricing sheet.
+    const d = selections.oopDetails;
+    lines.push('');
+    lines.push('OOP Order:');
+    lines.push(`  Item:        ${d.item}${d.code ? ' (' + d.code + ')' : ''}`);
+    if (d.method) lines.push(`  Delivery:    ${d.method}`);
+    lines.push(`  Unit price:  ${d.unitPrice}${d.effective ? ' (price effective ' + d.effective + ')' : ''}`);
+    lines.push(`  Quantity:    ${d.qty}`);
+    lines.push(`  Subtotal:    $${d.subtotal}`);
+    if (getFlag_('oopSalesTax')) lines.push(`  Sales Tax:   ${String(d.taxAmt).charAt(0) === '$' ? d.taxAmt : '$' + d.taxAmt}`);
+    lines.push(`  Total:       $${d.totalCost}`);
+    lines.push(`  Delivery area: ${oopOrderEligText_(d.elig)}`);
+  } else if (selections.oopDetails) {
     const d = selections.oopDetails;
     lines.push('');
     lines.push('OOP Order Breakdown:');
@@ -3144,6 +3212,7 @@ function buildCallNoteEmailText_(callData, selections, subject) {
     lines.push(`  Sales Tax:   ${String(d.taxAmt).charAt(0) === '$' ? d.taxAmt : '$' + d.taxAmt}`);
     lines.push(`  Shipping:    $${d.shippingCost} (${d.shippingLabel})`);
     lines.push(`  Total:       $${d.totalCost}`);
+    if (d.source === 'manual') lines.push('  (Price entered by hand — not from the OOP pricing sheet.)');
   }
   if (selections.shippingDetails) {
     const d = selections.shippingDetails;

@@ -340,6 +340,12 @@ clock-in / clock-out reminders and the missed clock-out email are off until
 the *Clock reminders for the India team* toggle is turned on; the pay-week
 reminder, break reminders and a rep's own scheduled reminders are unchanged.
 
+**26post O1 (operator 2026-12-09):** the department email's OOP Order subform picks the item from the
+OOP pricing sheet (name or HCPCS), its delivery method from the item's price columns, and a quantity;
+the shipping address is checked against the item's Area Eligibility (outside asks the rep to confirm);
+the price is re-read from the sheet at Preview and Send and a change refuses. "Enter a price by hand"
+keeps the old fields, and the email says so — see [p26-o1](design-decisions.md#p26-o1).
+
 ## Call Notes
 
    - **Call Notes** — rolling-note panel for CSR call logging. Each
