@@ -1,0 +1,28 @@
+---BROAD SCAN IMPLEMENTATION SUMMARY---
+Findings implemented: None (operator request, not an audit finding)
+New capabilities (G/ST): 26post O1 (operator 2026-12-09) — the OOP Order email tool on the OopPricing sheet: item search, delivery method from the item's price columns, quantity, the total, the delivery area warned and confirmed, the price re-verified at Preview and Send, recent items; "Enter a price by hand" kept and marked
+Files modified: web-app/00_config.js, web-app/70_kb.js, web-app/30_callnotes.js, web-app/cn/script_callnotes.html, test/client/run.js, test/client/dom/runDom.js, test/client/server-split-manifest.json, test/visual/shoot.mjs, CLAUDE.md, docs/design-decisions.md, docs/modules.md, docs/operator-log.md, .cycle/config.md, .cycle/STATE.md
+Estimate: L (~8 h)
+Actual: ~3.5 h
+
+CHANGES:
+26post O1 | web-app/00_config.js, web-app/70_kb.js | OOP_ORDER_QTY_MAX / OOP_ORDER_ELIG / OOP_ORDER_WHY_MAX. Pure: oopMoney_ (one amount or null — "Call for price" is not a price), oopOrderTotals_ (subtotal, tax on it when oopSalesTax is on and not Rx-exempt, total), oopOrderElig_ (the delivery-area answer cleaned; an unknown value is "unchecked"), oopOrderFromRows_ (the row by name AND code — K7; the price by the method's column through oopPriceByLabel_; refuses no item, a quantity outside 1–99, a vanished row or column, a price that differs from the one the page showed — naming the new one —, a non-amount, and "outside" without the confirmation; the details carry the sheet's price verbatim and the computed figures). oopOrderVerify_ reads the sheet (fail closed on an unreadable one) and passes an order by hand as `source: 'manual'`.
+26post O1 | web-app/30_callnotes.js | previewCallNoteEmail verifies and renders the verified details; emailFromCallNote verifies BEFORE lock.waitLock (g17) and renders those details, so the preview hash and the send agree. The email: renderOopSheetOrderHtml_ (item, code, delivery method, unit price with its effective date, quantity, subtotal, tax row by the toggle, total, the delivery area — oopOrderEligText_ — and "Price read from the OOP pricing sheet when this email was sent"), every value esc_'d; the by-hand breakdown says it is not from the sheet; the plain-text copy and the CRM resolution text name the item, method and price.
+26post O1 | web-app/cn/script_callnotes.html | cnRenderOopSubform_: the sheet search (searchOopPricing, debounced, seq-guarded), "Choose", the picked item with "Change item", the delivery methods as radios from cnOopMethods_ (a non-amount disabled), the quantity, the delivery area (cnOopCheckElig_ → checkOopEligibility on the shipping address, cnOopEligFrom_ takes this item's out-of-pocket answer by name and code; checked at once when the address is in), "outside" shows an alert and a confirmation box; the total (cnOopOrderTotals_, cnOopMoneyFmt_); recent items (umsOopRecent, six, searched again — a price is never remembered; try/catch, g112); "Enter a price by hand" and back; a draft from before the tool opens by hand. cnGatherComposerSelections_ sends the item, code, method, the price shown, the quantity, Rx and the answer.
+Tests | test/client/run.js, test/client/dom/runDom.js, test/visual/shoot.mjs | four pure pins (the sheet check over the operator's header shape; the verifier's fail direction and its place before the lock; the email; the form helpers) and one DOM drive; three visual scenarios (cn-oop-order-light-wide, cn-oop-order-dark-mobile, cn-oop-search-light-tablet).
+
+TEST RESULTS: Pure and DOM harnesses pass (one run of the pure harness hit "Maximum call stack size exceeded" in the Batch H pin, which passed on the next run — not this batch's code; FO-26-111); counts and close-out checks agree; lint-server clean; handbook sync clean. Visual: the three new scenarios 0 overflow, no squeezed text, no errors, no low-contrast pair. Regression scenarios: S251 (new) PASS by the DOM drive and the pins; the Call Notes composer scenarios unaffected (the full DOM harness passes); others NOT APPLICABLE. Bite-checks (scripts/bite.sh --fn): a changed price accepted BITES; the row by name only BITES; an unconfirmed out-of-area order accepted BITES; the verification moved inside the lock BITES; an unreadable sheet passing BITES; a namesake's delivery answer BITES; the item unescaped in the email BITES; the total ignoring the quantity BITES (DOM).
+REGRESSION RISKS: An order picked from the sheet refuses when the sheet cannot be read — the by-hand path is the way round, and the refusal names it. The OOP Order subform opens on the sheet search; a by-hand draft from before opens by hand. The email's OOP section changes shape for sheet orders; the by-hand section is unchanged but for its one added line.
+INVARIANTS AT RISK: OOP-B / INV-208 (a quoted price is re-verified at send — extended to the department email); g17 (the sheet read before the lock — pinned); K7 (name and code); g37 (escaping — pinned); g112 (the new localStorage key in try/catch).
+NET SCORE: 0 production fixes − 0 new failure modes = 0 (new capability)
+
+OPERATOR ACTIONS / DEPLOY:
+- None — the OopPricing and LocationAcceptance tabs are read as the Reference drawer reads them | BLOCKS DEPLOY: N
+Deploy: Team Tools `clasp push -f`, then Deploy → Manage deployments → New version
+
+FOLLOW-ON ITEMS:
+- FO-26-111 | test/client/run.js: the Batch H PDF pin threw "Maximum call stack size exceeded" once in a full run and passed on the next — a flaky pin (a deep recursion over the fixture PDF?) | → next audit
+
+DOCUMENTATION UPDATES NEEDED:
+None — docs/design-decisions.md (p26-o1), its CLAUDE.md index line, docs/modules.md, docs/operator-log.md, INV-515, INV-516 and S251 are written in this batch
+---END BROAD SCAN IMPLEMENTATION SUMMARY---
