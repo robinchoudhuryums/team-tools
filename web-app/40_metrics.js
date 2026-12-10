@@ -277,11 +277,87 @@ function cdrDateColIsos_(sheet, lastRow, tz, dateCol) {
  *  INV-64 — never getValues on a duration). The old read took 34 columns,
  *  twice. `durTtt(i)` / `durAtt(i)` read the duration cells. */
 function cdrDqeReadSpan_(sheet, span) {
-  if (!span) return { values: [], dur: [] };
+  var splitCol = cdrQueueSplitCol_(sheet);   // 26post S3: the Queue Split column, by its header
+  if (!span) return { values: [], dur: [], split: null, splitCol: splitCol };
   return {
     values: sheet.getRange(span.startRow, 1, span.numRows, CDR.TOTAL_ANSWERED).getValues(),
     dur: sheet.getRange(span.startRow, CDR.TTT, span.numRows, CDR.ATT - CDR.TTT + 1).getDisplayValues(),
+    // Text JSON — plain values; null when the tab has no such column (the
+    // readers then say "no per-queue column", never "no Spanish calls").
+    split: splitCol ? sheet.getRange(span.startRow, splitCol, span.numRows, 1).getValues() : null,
+    splitCol: splitCol,
   };
+}
+/** 26post S3 — the Queue Split column (1-based) found by its header in row 1,
+ *  or 0 when the tab has none. Read once per execution per tab (keyed like
+ *  the date column). */
+var _cdrSplitColMemo = {};
+function cdrQueueSplitCol_(sheet) {
+  var key = null;
+  try {
+    if (typeof sheet.getSheetId === 'function' && typeof sheet.getParent === 'function') key = sheet.getParent().getId() + ':' + sheet.getSheetId();
+  } catch (e) { key = null; }
+  if (key && _cdrSplitColMemo[key] != null) return _cdrSplitColMemo[key];
+  var col = 0;
+  try {
+    var lastCol = typeof sheet.getLastColumn === 'function' ? sheet.getLastColumn() : 0;
+    if (lastCol > 0) col = cdrQueueSplitColFrom_(sheet.getRange(1, 1, 1, lastCol).getValues()[0]);
+  } catch (e2) { col = 0; }
+  if (key) _cdrSplitColMemo[key] = col;
+  return col;
+}
+/** PURE (Node-pinned) — the 1-based column whose header is "Queue Split"
+ *  (case and outer spaces ignored), or 0. */
+function cdrQueueSplitColFrom_(headers) {
+  var want = CDR_QUEUE_SPLIT_HEADER.toLowerCase();
+  for (var i = 0; i < (headers || []).length; i++) {
+    if (String(headers[i] == null ? '' : headers[i]).trim().toLowerCase() === want) return i + 1;
+  }
+  return 0;
+}
+/** PURE (Node-pinned) — one Queue Split cell: the parsed object, or null when
+ *  the day carries NO split — an empty cell (built before the column), text
+ *  that is not JSON, or JSON that is not an object. '{}' is a split day with
+ *  nothing in it (the partner dashboard's rule, Data.gs applyQueueSplitToRows_). */
+function cdrQueueSplitParse_(cell) {
+  var raw = String(cell == null ? '' : cell).trim();
+  if (!raw) return null;
+  var o;
+  try { o = JSON.parse(raw); } catch (e) { return null; }
+  return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;
+}
+/** PURE (Node-pinned) — the Spanish part of one split: the queues named in
+ *  CDR_SPANISH_QUEUES summed (case ignored) — {rung, answered, missed, unique,
+ *  talkSec, talkCount}; zeros for a split day with no Spanish leg. */
+function cdrSpanishFromSplit_(split) {
+  var out = { rung: 0, answered: 0, missed: 0, unique: 0, talkSec: 0, talkCount: 0 };
+  if (!split) return out;
+  var want = {};
+  CDR_SPANISH_QUEUES.forEach(function (q) { want[String(q).toLowerCase()] = true; });
+  Object.keys(split).forEach(function (q) {
+    if (!want[String(q).trim().toLowerCase()]) return;
+    var e = split[q] || {};
+    var n = function (v) { var x = Number(v); return isFinite(x) && x > 0 ? x : 0; };
+    out.rung += n(e.r); out.answered += n(e.a); out.missed += n(e.m); out.unique += n(e.u);
+    out.talkSec += n(e.t); out.talkCount += n(e.n);
+  });
+  return out;
+}
+/** PURE (Node-pinned) — an agent's Spanish figures over a window, from the
+ *  accumulated split days, plus how much of the window the split covers:
+ *  {days, splitDays, from} always (`from` = the agent's first split day), and
+ *  `spanish` ({rung, answered, missed, talkSec, attSec, pctAnswered}) only
+ *  when at least one of the agent's days carried a split. */
+function cdrSpanishSummary_(acc) {
+  var a = acc || {};
+  var out = { split: { days: a.days || 0, splitDays: a.splitDays || 0, from: a.from || null } };
+  if (a.splitDays > 0) {
+    var s = a.sum || {};
+    out.spanish = { rung: s.rung || 0, answered: s.answered || 0, missed: s.missed || 0, talkSec: Math.round(s.talkSec || 0),
+      attSec: s.talkCount > 0 ? Math.round(s.talkSec / s.talkCount) : null,
+      pctAnswered: cdrAnswerPct_(s.answered || 0, s.missed || 0) };
+  }
+  return out;
 }
 /** PF1 — a short digest of a string (MD5, hex), for stamps and keys. */
 function cdrDigestHex_(str) {
@@ -1040,6 +1116,8 @@ function getCdrAgentMetrics_(from, to, rosterNames) {
   var read = cdrDqeReadSpan_(sheet, span);   // PF1: the columns used, the durations as display text
   var values = read.values, dur = read.dur;
   var oTtt = 0, oAtt = CDR.ATT - CDR.TTT;
+  var splitCells = read.split;   // 26post S3: null when the tab has no Queue Split column
+  var winSplit = { days: {}, splitDays: {}, from: null };   // the window's days, and those with a split
 
   var aliasMap = getCdrNameMap_();
   var nameSet = {};
@@ -1049,6 +1127,7 @@ function getCdrAgentMetrics_(from, to, rosterNames) {
   var useRoster = rosterNames && rosterNames.length > 0;
 
   var agents = {};
+  var spAcc = {};   // 26post S3: agent -> {days, splitDays, from, sum} — beside `agents`, folded in below
   var offRoster = {};   // F(M-11): canonical in-range agent names NOT on the roster
   var rowsMatched = 0;
   var latestDate = null;   // MET-5
@@ -1095,8 +1174,24 @@ function getCdrAgentMetrics_(from, to, rosterNames) {
     // same vote as a 60-call day (and disagreed with the team aggregate,
     // which was already answered-weighted).
     if (att > 0 && ansRow > 0) { a.attSum += att * ansRow; a.attCount += ansRow; }
-    if (!a._dates[dateIso]) { a._dates[dateIso] = true; a.daysActive++; }
+    var newDay = !a._dates[dateIso];
+    if (newDay) { a._dates[dateIso] = true; a.daysActive++; }
     if (!latestDate || dateIso > latestDate) latestDate = dateIso;   // MET-5: the newest day the window holds
+    if (splitCells) {
+      // 26post S3: the agent-day's Spanish part, when the day carries a split.
+      var sp = spAcc[agent] || (spAcc[agent] = { days: 0, splitDays: 0, from: null, sum: cdrSpanishFromSplit_(null) });
+      var split = cdrQueueSplitParse_(splitCells[i][0]);
+      if (newDay) sp.days++;
+      winSplit.days[dateIso] = true;
+      if (split) {
+        if (newDay) sp.splitDays++;
+        if (!sp.from || dateIso < sp.from) sp.from = dateIso;
+        winSplit.splitDays[dateIso] = true;
+        if (!winSplit.from || dateIso < winSplit.from) winSplit.from = dateIso;
+        var spd = cdrSpanishFromSplit_(split);
+        Object.keys(spd).forEach(function (k) { sp.sum[k] += spd[k]; });
+      }
+    }
     var pdc = pdMarks[agent] ? pdMarks[agent][dateIso] : null;
     if (cdrPartialDayCounts_(pdc, values[i][CDR.TOTAL_RUNG - 1], ansRow, values[i][CDR.TOTAL_MISSED - 1])) {
       (partial[agent] || (partial[agent] = {}))[dateIso] = pdc;
@@ -1110,10 +1205,19 @@ function getCdrAgentMetrics_(from, to, rosterNames) {
     a.tttFormatted = cdrFmtHms_(a.tttSeconds);
     a.attFormatted = cdrFmtHms_(a.attSeconds);
     delete a._dates; delete a.attSum; delete a.attCount;
+    if (spAcc[k]) {   // 26post S3
+      var sum = cdrSpanishSummary_(spAcc[k]);
+      a.split = sum.split;
+      if (sum.spanish) a.spanish = sum.spanish;
+    }
   });
 
   var result = { agents: agents, meta: { rowsScanned: values.length, rowsMatched: rowsMatched, columnWarning: colWarning,
-    offRosterAgents: Object.keys(offRoster).sort(), latestDate: latestDate } };   // F(M-11); MET-5
+    offRosterAgents: Object.keys(offRoster).sort(), latestDate: latestDate,   // F(M-11); MET-5
+    // 26post S3: whether the tab has the column, and how much of the window's
+    // call days carry a split — the label for days before it rides on this.
+    queueSplit: { column: !!splitCells, days: Object.keys(winSplit.days).length,
+      splitDays: Object.keys(winSplit.splitDays).length, from: winSplit.from } } };
   // Batch PD: {agent: [[iso, credit]]}, only for agents with a marked day they took a call on.
   var pdOut = {};
   Object.keys(partial).forEach(function (ag) { pdOut[ag] = Object.keys(partial[ag]).sort().map(function (d) { return [d, partial[ag][d]]; }); });
@@ -2253,7 +2357,7 @@ function getMyMetrics(date) {
     // coverage strip — a just-filed note surfaces within the TTL. Keyed by
     // emp.id so no rep ever reads another rep's cached self-view.
     var metricsCache = CacheService.getScriptCache();
-    var myCacheKey = 'metrics_my_v6:' + emp.id + ':' + date;   // v6 (Batch PD): the count series are per credited day and mark the rep's partial days   // v5 (cycle 26 F34): the same-basis adjusted average   // v4 (M1): outbound + adjusted   // v3 (H2): the dashboard's rate formula + published standard + excluded benchmark (INV-85)
+    var myCacheKey = 'metrics_my_v7:' + emp.id + ':' + date;   // v7 (26post S3): the rep's Spanish share   // v6 (Batch PD): the count series are per credited day and mark the rep's partial days   // v5 (cycle 26 F34): the same-basis adjusted average   // v4 (M1): outbound + adjusted   // v3 (H2): the dashboard's rate formula + published standard + excluded benchmark (INV-85)
     // Bypass the endpoint cache whenever a test points the CDR reader at a
     // fixture/bogus id (the getCdrSS_ override pattern) — otherwise a stale
     // entry from a prior fixture read would mask a later test's CDR state
@@ -2359,7 +2463,10 @@ function getMyMetrics(date) {
         attFormatted: todayCdr.attFormatted,
         tttSeconds:   todayCdr.tttSeconds,
         attSeconds:   todayCdr.attSeconds,
+        spanish:      todayCdr.spanish || null,   // 26post S3: the rep's own Spanish part (null: no split day)
+        split:        todayCdr.split || null,
       } : null,
+      queueSplit: (todayResult && todayResult.meta && todayResult.meta.queueSplit) ? { column: !!todayResult.meta.queueSplit.column } : null,
       noteCount: noteCount,
       noteCoverage: noteRes.unavailable
         ? null : cnNoteCoverage_(noteCount, todayCdr ? todayCdr.totalAnswered : 0),
@@ -2422,7 +2529,7 @@ function getMyMetricsRange(from, to) {
     // error results never cached; bypassed under the CDR test override for
     // the same fixture-masking reason as getMyMetrics.
     var rangeCache = CacheService.getScriptCache();
-    var rangeKey = 'metrics_range_v6:' + emp.id + ':' + from + ':' + to;   // v6 (cycle 26 FQ8): the rep's partial days   // v5 (cycle 26 F34): the same-basis adjusted average   // v4 (M1): outbound + adjusted   // v3 (H2): rate formula + published standard (INV-85)
+    var rangeKey = 'metrics_range_v7:' + emp.id + ':' + from + ':' + to;   // v7 (26post S3): the rep's Spanish share   // v6 (cycle 26 FQ8): the rep's partial days   // v5 (cycle 26 F34): the same-basis adjusted average   // v4 (M1): outbound + adjusted   // v3 (H2): rate formula + published standard (INV-85)
     var useRangeCache = !(typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID);
     if (useRangeCache) {
       try {
@@ -2438,7 +2545,9 @@ function getMyMetricsRange(from, to) {
     // CACHED that way. It now throws into the catch below: an honest {error},
     // never cached.
     var cohort = cdrCohortNames_(getEmployeeRosterRows_());   // FQ6: one list, one key (the outbound read below asks with it too)
-    var c = cdrAgentsOrThrow_(getCdrAgentMetrics_(from, to, cohort))[emp.name] || null;
+    var rangeAgg = getCdrAgentMetrics_(from, to, cohort);
+    var c = cdrAgentsOrThrow_(rangeAgg)[emp.name] || null;
+    var rangeSplitColumn = !!(rangeAgg.meta && rangeAgg.meta.queueSplit && rangeAgg.meta.queueSplit.column);   // 26post S3
 
     // Per-day trend across the range for the sparklines (own row only).
     // L-3 (cycle 11): a thrown breakdown read degrades to trend=[] for THIS
@@ -2505,7 +2614,10 @@ function getMyMetricsRange(from, to) {
         attFormatted: c.attFormatted,
         tttSeconds:   c.tttSeconds,
         attSeconds:   c.attSeconds,
+        spanish:      c.spanish || null,   // 26post S3
+        split:        c.split || null,
       } : null,
+      queueSplit: { column: rangeSplitColumn },
       noteCount: noteCount,
       noteCoverage: noteRes.unavailable
         ? null : cnNoteCoverage_(noteCount, c ? c.totalAnswered : 0),
@@ -2543,7 +2655,9 @@ function getMyMetricsRange(from, to) {
 function teamTotalsForRep_(tt) {
   if (!tt) return tt;
   var out = {};
-  Object.keys(tt).forEach(function (k) { if (!/^outbound/i.test(k) && k !== 'adjusted') out[k] = tt[k]; });
+  // 26post S3: nor the team's Spanish figures — the bilingual reps are one or
+  // two people, so the "team" Spanish total is theirs (g33, the F36 rule).
+  Object.keys(tt).forEach(function (k) { if (!/^outbound/i.test(k) && k !== 'adjusted' && k !== 'spanish') out[k] = tt[k]; });
   var a = tt.adjusted;
   out.adjusted = (a && a.attExIntakeSec != null)
     ? { outbound: null, intakeTimed: a.intakeTimed, intakeAvgSec: a.intakeAvgSec, attSec: a.attSec, attFormatted: a.attFormatted,
@@ -2568,6 +2682,7 @@ function teamMetricsRepView_(full) {
     from: full.from, to: full.to, date: full.date,
     teamTotals: teamTotalsForRep_(full.teamTotals),
     trend: full.trend,
+    queueSplit: full.queueSplit ? { column: !!full.queueSplit.column, days: full.queueSplit.days, splitDays: full.queueSplit.splitDays, from: full.queueSplit.from } : null,
     transferMeta: full.transferMeta,
     // 26post (F36): no `outboundMeta` — a rep is sent nothing about the team's
     // outbound calls, so the tab's state has nothing to explain either.
@@ -2629,7 +2744,7 @@ function getTeamMetrics(dateOrFrom, to) {
     // test-override bypass as the getMyMetrics/getMyMetricsRange siblings
     // (L-1/INV-129); the WRITE below skips any degraded round, so a partial
     // aggregate is never pinned for the TTL.
-    var teamCacheKey = 'team_metrics_v9:' + from + ':' + toDate;   // v9 (cycle 26 DT1): Handled (adj.) per credited day on each manager row; v8 was DS2's answered per credited day
+    var teamCacheKey = 'team_metrics_v10:' + from + ':' + toDate;   // v10 (26post S3): Spanish per rep and for the team, team ATT, active reps   // v9 (cycle 26 DT1): Handled (adj.) per credited day on each manager row; v8 was DS2's answered per credited day
     var teamMetricsCache = CacheService.getScriptCache();
     var useTeamCache = !(typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID);
     if (useTeamCache) {
@@ -2670,6 +2785,7 @@ function getTeamMetrics(dateOrFrom, to) {
 
     // For single-day, also compute 30-day trend
     var trendData = null;
+    var trendRecentReps = null;   // 26post S1: roster reps with call data in the 30-day trend (single day only)
     var trendFailed = false;   // MET-4 (cycle 23): a failed trend read is never cached (g129)
     if (isSingleDay) {
       var endD = new Date(from + 'T12:00:00Z');
@@ -2677,6 +2793,7 @@ function getTeamMetrics(dateOrFrom, to) {
       var trendFrom = isoFromUtc_(startD);
       var trendBreakdown = getCdrDailyBreakdown_(trendFrom, from, rosterNames);
       if (trendBreakdown && trendBreakdown.error) throw new Error('Call data unavailable: ' + trendBreakdown.error);   // MET-1's named miss
+      trendRecentReps = Object.keys(trendBreakdown.agents || {}).length;
       trendData = [];
       metricsWorkdayIsos_(trendFrom, from).forEach(function (iso) {   // workdays only
         var day = trendBreakdown.daily[iso];
@@ -2754,7 +2871,12 @@ function getTeamMetrics(dateOrFrom, to) {
     }
     var reps = [];
     var teamTotals = { rung: 0, answered: 0, missed: 0, tttSeconds: 0, noteCount: 0,
-      transferred: 0, queueTotal: 0, transferCalls: 0 };
+      transferred: 0, queueTotal: 0, transferCalls: 0,
+      activeReps: 0,   // 26post S1: "Active N of M" — N reps with call data in the window,
+      // M those with call data in the 30 days the single-day trend read (the
+      // partner dashboard's denominator: the roster holds people who take no calls).
+      recentReps: trendRecentReps };
+    var teamAtt = { sum: 0, count: 0 };
     if (outboundMeta.available) { teamTotals.outboundPlaced = 0; teamTotals.outboundConnected = 0; teamTotals.outboundTalkSec = 0; }
     var teamIntake = { timed: 0, seconds: 0 };
     var teamQueues = {};        // queue -> {transferred, reps:{}}
@@ -2799,6 +2921,8 @@ function getTeamMetrics(dateOrFrom, to) {
           ? null : cnNoteCoverage_(noteCount, cdr ? cdr.totalAnswered : 0),
         noteCountUnavailable: !!noteRes.unavailable,   // F5
         hasCdrData: !!cdr,
+        spanish: cdr && cdr.spanish ? cdr.spanish : null,   // 26post S3 — manager rows only (`reps` never reaches a rep)
+        split: cdr && cdr.split ? cdr.split : null,
       };
       rep.outbound = metricsOutboundOf_(obRes, name);   // M1 — null when the tab was not read
       // DQ1 (operator 2026-11-19): the rep's partial days, for the MANAGER's
@@ -2840,6 +2964,13 @@ function getTeamMetrics(dateOrFrom, to) {
         teamTotals.answered += rep.totalAnswered;
         teamTotals.missed += rep.totalMissed;
         teamTotals.tttSeconds += rep.tttSeconds;
+        if (rep.attSeconds > 0 && rep.totalAnswered > 0) { teamAtt.sum += rep.attSeconds * rep.totalAnswered; teamAtt.count += rep.totalAnswered; }   // 26post S1: answered-weighted (M3)
+        if (rep.hasCdrData) teamTotals.activeReps++;
+        if (rep.spanish) {   // 26post S3
+          var tsp = teamTotals.spanish || (teamTotals.spanish = { rung: 0, answered: 0, missed: 0, talkSec: 0, reps: 0 });
+          tsp.rung += rep.spanish.rung; tsp.answered += rep.spanish.answered; tsp.missed += rep.spanish.missed; tsp.talkSec += rep.spanish.talkSec;
+          if (rep.spanish.rung > 0) tsp.reps++;
+        }
         teamTotals.noteCount += noteCount;
         if (noteRes.unavailable) teamTotals.noteCountPartial = true;   // F5
         // Batch 6: intake total — sum of the KNOWN counts; any failed rep
@@ -2876,6 +3007,11 @@ function getTeamMetrics(dateOrFrom, to) {
     });
 
     teamTotals.pctAnswered = cdrAnswerPct_(teamTotals.answered, teamTotals.missed);   // H2
+    // 26post S1: the team's average talk, answered-weighted like each rep's (M3);
+    // null with nothing answered (INV-180 — no rate is not a zero).
+    teamTotals.attSeconds = teamAtt.count > 0 ? Math.round(teamAtt.sum / teamAtt.count) : null;
+    teamTotals.attFormatted = teamTotals.attSeconds != null ? cdrFmtHms_(teamTotals.attSeconds) : null;
+    if (teamTotals.spanish) teamTotals.spanish.pctAnswered = cdrAnswerPct_(teamTotals.spanish.answered, teamTotals.spanish.missed);
     // F35 (cycle 26): the call side of these totals starts at zero, and stays
     // there when no rep has a call-data row — the page drew "Answered 0,
     // Missed 0" in green for a today the import never holds. The state rides
@@ -2929,6 +3065,7 @@ function getTeamMetrics(dateOrFrom, to) {
       // cdrLikelyNameMismatches_ for why neither list alone is a signal.
       likelyMismatches: cdrLikelyNameMismatches_(rosterWithNoCdr, unmatchedAgents),
       trend: trendData,
+      queueSplit: (cdrResult.meta && cdrResult.meta.queueSplit) || null,   // 26post S3: how much of the window carries a split
       // Phase 2 — the "By queue" mode's rows, largest first, and the metadata
       // the client needs to tell "no transfer data" apart from "the read
       // failed" (INV-175).

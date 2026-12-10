@@ -15459,10 +15459,13 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
     reps: [b10Rep_('E1', 'Ana', noCdr), b10Rep_('E2', 'Ben', noCdr)] });
   h.window.mRenderTeamMetrics_(data);
   const rail = h.$('#m-team-content .m-rail');
-  const labels = Array.from(rail.querySelectorAll('.m-row-label')).map((l) => l.textContent);
-  assert.deepStrictEqual(labels.slice(0, 2), ['Calls', 'Notes filed'], 'THE REGRESSION: Rung 0 · Answered 0 · Missed 0 · Total talk 0:00:00 — ' + labels.join('|'));
-  assert.ok(/Calls\s*—\s*Call data for this day is not in yet — it is imported the next morning\./.test(rail.textContent), rail.textContent);
-  assert.ok(!rail.querySelector('.m-row-value.good'), 'nothing green: a day with no data missed nothing and answered nothing');
+  // 26post S1: the call figures are the card's grid now; the tiles under it start with the notes.
+  const stats = h.$('#m-team-content .m-h2-stats');
+  const statLabels = Array.from(stats.querySelectorAll('.m-stat-l')).map((l) => l.textContent);
+  assert.deepStrictEqual(statLabels, ['Calls'], 'THE REGRESSION: Rung 0 · Answered 0 · Missed 0 · Total talk 0:00:00 — ' + statLabels.join('|'));
+  assert.strictEqual(rail.querySelector('.m-row-label').textContent, 'Notes filed');
+  assert.ok(/Calls\s*—\s*Call data for this day is not in yet — it is imported the next morning\./.test(stats.textContent), stats.textContent);
+  assert.ok(!stats.querySelector('.m-stat-v.good') && !rail.querySelector('.m-row-value.good'), 'nothing green: a day with no data missed nothing and answered nothing');
   assert.ok(/Outbound calls\s*—\s*not in yet — outbound data is in through 06-14/.test(rail.textContent), 'the outbound row: ' + rail.textContent);
   const ana = b10Cells_(h, 'Ana');
   assert.deepStrictEqual([ana.Rung, ana.Answered, ana.Missed, ana['% Ans'], ana.ATT, ana.Outbound, ana.Notes], ['—', '—', '—', '—', '—', '—', '8'], 'no call-data row: dashes, and her notes still counted — ' + JSON.stringify(ana));
@@ -15470,13 +15473,13 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
   assert.ok(/^Ana\t\t\t\t\t\t8\t1\t\t\t\t\t$/.test(tsv[1]), 'exported blank, never 0: ' + JSON.stringify(tsv[1]));
   // An older window with no row: no calls — and nothing promised.
   h.window.mRenderTeamMetrics_(Object.assign({}, data, { teamTotals: Object.assign({}, data.teamTotals, { callDataPending: false }), outboundMeta: { available: true, error: null, through: '2026-06-15' } }));
-  assert.ok(/Calls\s*—\s*No call data for this day\./.test(h.$('#m-team-content .m-rail').textContent) && !/not in yet/.test(h.$('#m-team-content .m-rail').textContent));
+  assert.ok(/Calls\s*—\s*No call data for this day\./.test(h.$('#m-team-content .m-h2-stats').textContent) && !/not in yet/.test(h.$('#m-team-content .m-rail').textContent));
   // A day with data: the four rows, toned, and figures in the cells.
   h.window.mRenderTeamMetrics_(fullTeamData_({ teamTotals: { pctAnswered: 83, rung: 24, answered: 20, missed: 4, tttFormatted: '2:00:00', noteCount: 16, noteCoverage: 80, hasCallData: true, callDataPending: false },
     reps: [b10Rep_('E1', 'Ana'), b10Rep_('E2', 'Ben', noCdr)] }));
-  const rail2 = h.$('#m-team-content .m-rail');
-  assert.deepStrictEqual(Array.from(rail2.querySelectorAll('.m-row-label')).map((l) => l.textContent).slice(0, 4), ['Rung', 'Answered', 'Missed', 'Total talk']);
-  assert.ok(rail2.querySelector('.m-row-value.good') && rail2.querySelector('.m-row-value.warn'));
+  const stats2 = h.$('#m-team-content .m-h2-stats');
+  assert.deepStrictEqual(Array.from(stats2.querySelectorAll('.m-stat-l')).map((l) => l.textContent).slice(0, 5), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk']);
+  assert.ok(stats2.querySelector('.m-stat-v.good') && stats2.querySelector('.m-stat-v.warn'));
   assert.deepStrictEqual([b10Cells_(h, 'Ana').Rung, b10Cells_(h, 'Ben').Rung, b10Cells_(h, 'Ben').ATT], ['12', '—', '—'], 'one rep with no row beside one with: only hers is a dash');
 });
 
@@ -15638,7 +15641,7 @@ test('FQ3 + FQ7 DOM: Team Metrics — no "Transfers 0" beside "Calls —", a das
   const labels = () => Array.from(h.$$('#m-team-content .m-rail .m-row-label')).map((l) => l.textContent);
   h.window.mRenderTeamMetrics_(fullTeamData_({ transferMeta: tm, teamTotals: { pctAnswered: null, rung: 0, answered: 0, missed: 0, tttFormatted: '0:00:00', noteCount: 4, noteCoverage: null, transferred: 0, transferPct: null,
     hasCallData: false, callDataPending: true, hasTransferData: false }, reps: [] }));
-  assert.ok(labels().indexOf('Calls') >= 0 && labels().indexOf('Transfers') < 0, 'THE REGRESSION: "Transfers 0" under a day that is not in — ' + labels().join('|'));
+  assert.ok(/Calls/.test(h.$('#m-team-content .m-h2-stats').textContent) && labels().indexOf('Transfers') < 0, 'THE REGRESSION: "Transfers 0" under a day that is not in — ' + labels().join('|'));
   h.window.mRenderTeamMetrics_(fullTeamData_({ transferMeta: tm, teamTotals: { pctAnswered: 83, rung: 24, answered: 20, missed: 4, tttFormatted: '2:00:00', noteCount: 16, noteCoverage: 80, transferred: 0, transferPct: null,
     hasCallData: true, hasTransferData: false }, reps: [] }));
   assert.ok(/Transfers\s*—\s*no transfer data for this day/.test(h.$('#m-team-content .m-rail').textContent), h.$('#m-team-content .m-rail').textContent);
@@ -15655,17 +15658,18 @@ test('FQ3 + FQ7 DOM: Team Metrics — no "Transfers 0" beside "Calls —", a das
   assert.ok(!/Jo Tran|Tran, Jo|name mismatch/.test(h.$('#m-team-content').textContent) && /Team-level metrics only/.test(h.$('#m-team-content').textContent), 'the rep view: the aggregate, no names');
 });
 
-test('FQ8 DOM: the My Stats range view names the rep\'s partial days under its Calls answered row — and draws no such row without one', () => {
+test('FQ8 DOM: the My Stats range view names the rep\'s partial days under the call figures — in the card\'s footnote (26post S1) — and draws no such row without one', () => {
   const h = boot(); h.bootShell();
   mount_(h, 'm-my-content');
   const cdr = { totalRung: 46, totalAnswered: 40, totalMissed: 6, pctAnswered: 87, tttFormatted: '3:20:00', attFormatted: '0:05:00', tttSeconds: 12000, attSeconds: 300 };
   const range = (pd) => Object.assign(c25MyDay_({ cdr, outbound: { placed: 0, connected: 0, talkSec: 0 }, outboundThrough: '2026-10-13', adjusted: null }),
     { date: undefined, from: '2026-10-07', to: '2026-10-13', partialDays: pd });
   h.window.mRenderMyStats_(range([{ date: '2026-10-12', credit: 0.5 }, { date: '2026-10-08', credit: 0 }]));
-  const rows = () => Array.from(h.$$('#m-my-content .m-rail .m-row')).map((r) => r.textContent.replace(/\s+/g, ' ').trim());
+  const rows = () => Array.from(h.$$('#m-my-content .m-h2-foot .m-row')).map((r) => r.textContent.replace(/\s+/g, ' ').trim());
   const at = rows().findIndex((t) => /^Partial days/.test(t));
-  assert.ok(at > 0 && /^Partial days ?2 ?Oct 12 \(0\.5 day\), Oct 8 \(not counted\)/.test(rows()[at]), rows().join(' | '));
-  assert.ok(/^Calls answered/.test(rows()[at - 1]), 'directly under the count it explains');
+  assert.ok(at === 0 && /^Partial days ?2 ?Oct 12 \(0\.5 day\), Oct 8 \(not counted\)/.test(rows()[at]), rows().join(' | '));
+  assert.ok(h.$('#m-my-content .m-h2-foot').closest('.m-hero2').querySelector('.m-h2-stats'), 'in the card whose counts it explains, under them');
+  assert.ok(!Array.from(h.$$('#m-my-content .m-tiles .m-row')).some((r) => /Partial days/.test(r.textContent)), 'and nowhere else');
   h.window.mRenderMyStats_(range([]));
   assert.ok(!rows().some((t) => /^Partial days/.test(t)), 'no partial day: no row');
 });
@@ -18654,4 +18658,48 @@ test('26post DR DOM: a box on every open request; Select all shown takes only wh
   assert.ok(/Billing · Close Order · Pd · TRX 900 — Only the sender/.test(note.textContent), 'the request NAMED, with its own reason (g142)');
   assert.ok(/1 reply sent on the email threads/.test(note.textContent), 'and what became of the replies');
   assert.strictEqual(h.$('.ui-dialog-cancel'), null, 'a notice has nothing to cancel');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('26post S1 + S3 (operator 2026-12-09) — the Stats headline card and the Spanish queue');
+
+test('26post S1 + S3 DOM: My Stats is ONE card — the % and target, the call figures with a Spanish cell beside the whole totals, the goal-shaded trend, the split chip and the Adjusted footnote — then the tiles; the Team card shows a manager the team\'s Spanish and a Spanish column, and a rep neither', () => {
+  const h = boot(); h.bootShell();
+  mount_(h, 'm-my-content');
+  const trend = [{ date: '2026-12-07', pctAnswered: 90, answered: 9, missed: 1 }, { date: '2026-12-08', pctAnswered: 80, answered: 8, missed: 2 }, { date: '2026-12-09', pctAnswered: 88, answered: 22, missed: 3 }];
+  const cdr = { totalRung: 46, totalAnswered: 41, totalMissed: 5, pctAnswered: 89, tttFormatted: '3:12:01', attFormatted: '0:04:41', tttSeconds: 11521, attSeconds: 281,
+    spanish: { rung: 12, answered: 11, missed: 1, talkSec: 3300, attSec: 300, pctAnswered: 92 }, split: { days: 5, splitDays: 3, from: '2026-12-07' } };
+  h.window.mRenderMyStats_(c25MyDay_({ cdr, trend, from: '2026-12-03', to: '2026-12-09', date: undefined, queueSplit: { column: true }, noteCount: 35, noteCoverage: 85, alertThreshold: 85, standardSource: 'sheet' }));
+  const card = h.$('#m-my-content .m-hero2');
+  assert.ok(card && h.$$('#m-my-content .m-hero').length === 1, 'ONE card');
+  const stat = (lbl) => Array.from(card.querySelectorAll('.m-stat')).filter((s) => s.querySelector('.m-stat-l').textContent === lbl)[0];
+  assert.deepStrictEqual(Array.from(card.querySelectorAll('.m-stat-l')).map((l) => l.textContent), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk', 'Spanish']);
+  assert.strictEqual(stat('Answered').querySelector('.m-stat-v').textContent, '41', 'THE TOTALS ARE WHOLE — the Spanish calls are not taken out of them');
+  assert.ok(stat('Spanish').querySelector('.m-stat-v').textContent === '11' && /27% of answered/.test(stat('Spanish').textContent), 'the Spanish part beside them');
+  assert.ok(card.querySelector('.m-goal-spark .m-gs-above') && card.querySelector('.m-goal-spark .m-gs-below'), 'the trend shaded against the target');
+  const chip = card.querySelector('.m-h2-foot .m-split-chip');
+  assert.ok(chip && /per-queue detail starts 2026-12-07/.test(chip.textContent) && /earlier days in this range are inside the totals but not in the Spanish figure/i.test(chip.getAttribute('title')), 'days before the split are named');
+  assert.ok(!h.$('#m-my-content .m-tiles .m-row-label') || !Array.from(h.$$('#m-my-content .m-tiles .m-row-label')).some((l) => /^(Calls answered|Missed|Avg talk|Total talk)$/.test(l.textContent)), 'the call figures are not repeated as tiles');
+  assert.ok(Array.from(h.$$('#m-my-content .m-tiles .m-row-label')).some((l) => l.textContent === 'Notes filed'), 'the notes are a tile under the card');
+  // A rep with no Spanish leg: no cell, no chip.
+  h.window.mRenderMyStats_(c25MyDay_({ cdr: Object.assign({}, cdr, { spanish: { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null } }), trend, queueSplit: { column: true } }));
+  assert.ok(!Array.from(h.$$('#m-my-content .m-stat-l')).some((l) => l.textContent === 'Spanish') && !h.$('#m-my-content .m-split-chip'), 'no Spanish leg: neither the cell nor the chip');
+  // The Team card — a manager.
+  mount_(h, 'm-team-content');
+  const ana = b10Rep_('E1', 'Ana', { totalAnswered: 40, spanish: { rung: 9, answered: 8, missed: 1, talkSec: 2400, attSec: 300, pctAnswered: 89 }, split: { days: 1, splitDays: 1, from: '2026-06-15' } });
+  const ben = b10Rep_('E2', 'Ben', { spanish: null, split: { days: 1, splitDays: 0, from: null } });
+  const totals = { pctAnswered: 83, rung: 24, answered: 50, missed: 4, tttFormatted: '2:00:00', attFormatted: '0:04:30', attSeconds: 270, noteCount: 16, noteCoverage: 80, hasCallData: true,
+    activeReps: 2, recentReps: 5, spanish: { rung: 9, answered: 8, missed: 1, talkSec: 2400, reps: 1, pctAnswered: 89 } };
+  h.window.mRenderTeamMetrics_(fullTeamData_({ teamTotals: totals, reps: [ana, ben], queueSplit: { column: true, days: 1, splitDays: 1, from: '2026-06-15' } }));
+  const tlabels = Array.from(h.$$('#m-team-content .m-h2-stats .m-stat-l')).map((l) => l.textContent);
+  assert.deepStrictEqual(tlabels, ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk', 'Active', 'Spanish']);
+  assert.ok(/2 of 5/.test(h.$('#m-team-content .m-h2-stats').textContent), 'Active N of M — the reps with calls in the 30 days');
+  const cells = b10Cells_(h, 'Ana');
+  assert.ok(/^8\s*20%/.test(cells.Spanish), 'a Spanish column for a manager: ' + JSON.stringify(cells));
+  assert.strictEqual(b10Cells_(h, 'Ben').Spanish, '—', 'no split day for him: a dash, never a 0');
+  const tsv = h.read('mTeamTableTsv_')(fullTeamData_({ teamTotals: totals, reps: [ana, ben] }), 'combined', { key: 'repName', dir: 'asc' }).split('\n');
+  assert.ok(/\tSpanish answered$/.test(tsv[0]) && /\t8$/.test(tsv[1]) && /\t$/.test(tsv[2]), 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
+  // The same team for a rep: no Spanish figure anywhere.
+  h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: Object.assign({}, totals, { spanish: undefined }), trend: null, transferMeta: null, queueSplit: { column: true, days: 1, splitDays: 1, from: '2026-06-15' } });
+  assert.ok(!/Spanish/.test(h.$('#m-team-content').textContent), 'the rep view: no Spanish figure, no chip, no column');
 });

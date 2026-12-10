@@ -316,6 +316,10 @@ const SCENARIOS = [
   // FQ8 (cycle 26): the same rep's 7-day RANGE — the "Partial days" row under Calls answered.
   ['metrics-partial-range-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?partial=1', "mMyPreset_('7d')"],
   ['metrics-team-dark-wide',  { tool: 'timeClock', tab: 'metricsTeam' },   WIDE, 'dark',  '?teamrange=7d'],
+  // 26post S1 + S3 (operator 2026-12-09) — the headline card in a range with days before the Queue Split column, and its Spanish figure.
+  ['metrics-range-split-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '', "mMyPreset_('7d')"],
+  ['metrics-range-split-dark-mobile', { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '', "mMyPreset_('7d')"],
+  ['metrics-team-spanish-dark-tablet', { tool: 'timeClock', tab: 'metricsTeam' }, TABLET, 'dark', '?teamrange=7d'],
   ['intake-light-wide',     { tool: 'intake',    tab: null },         WIDE, 'light', ''],
   ['intake-catalog-light-wide', { tool: 'intake', tab: 'intakeCatalog' }, WIDE, 'light', ''],
   // 2026-08-31 coverage pass — the matrix covered 18 of 29 registry tabs.

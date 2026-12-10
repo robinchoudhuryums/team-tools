@@ -374,7 +374,9 @@ function runRecAgo(msAgo, notes) {
   // fixture that placed six calls on such a day drew a state the server
   // cannot produce (INV-185), so the day asked for decides.
   var myObOn = function (date) { return String(date || todayIso) > daysAgo(1) ? { placed: 0, connected: 0, talkSec: 0 } : myOb; };
-  var kpis = { totalRung: 46, totalAnswered: 41, totalMissed: 5, pctAnswered: 89, tttFormatted: '3:12:01', attFormatted: '0:04:41', tttSeconds: 11521, attSeconds: 281 };   // F34: 41 calls × 281 s — the day's talk and its average agree, as the sheet's do
+  var kpis = { totalRung: 46, totalAnswered: 41, totalMissed: 5, pctAnswered: 89, tttFormatted: '3:12:01', attFormatted: '0:04:41', tttSeconds: 11521, attSeconds: 281,
+    // 26post S3: Avery is bilingual — the day's Queue Split carries Spanish legs (inside the totals above)
+    spanish: { rung: 12, answered: 11, missed: 1, talkSec: 3300, attSec: 300, pctAnswered: 92 }, split: { days: 1, splitDays: 1, from: null } };   // F34: 41 calls × 281 s — the day's talk and its average agree, as the sheet's do
   // The server's trends walk WORKDAYS only (metricsWorkdayIsos_, 2026-09-04) —
   // the fixture mirrors that (INV-185): weekend dates are skipped, not gaps.
   function isWeekendIso(iso) { var dow = new Date(iso + 'T12:00:00Z').getUTCDay(); return dow === 0 || dow === 6; }
@@ -857,7 +859,7 @@ function runRecAgo(msAgo, notes) {
     // Fifth instance of the INV-185 drift class, so: a fixture whose response
     // shape depends on its arguments must BE a function of them.
     getMyMetrics: function (date) {
-      return { date: date || todayIso, repName: 'Avery Blake', cdr: kpis, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, missingCount: 6, intakeNotes: 3,
+      return { date: date || todayIso, repName: 'Avery Blake', cdr: Object.assign({}, kpis, { split: { days: 1, splitDays: 1, from: date || todayIso } }), queueSplit: { column: true }, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, missingCount: 6, intakeNotes: 3,
         outbound: myObOn(date), outboundThrough: daysAgo(1), outboundUnavailable: null, intakeTimed: myIt, adjusted: adjOf(kpis, myObOn(date), myIt),   // M1
         transfer: { transferred: 4, transferPct: 9.8 }, alertThreshold: 85, standardSource: 'sheet' };   // F-08: the source rides every Metrics payload
     },
@@ -883,7 +885,11 @@ function runRecAgo(msAgo, notes) {
     // single-day volume: 254 answered, 218 notes -> round(218/254*100) = 86.
     getMyMetricsRange: { from: daysAgo(6), to: todayIso, repName: 'Avery Blake',
       cdr: { totalRung: 287, totalAnswered: 254, totalMissed: 33, pctAnswered: 89,
-             tttFormatted: '19:54:20', attFormatted: '0:04:42', tttSeconds: 71660, attSeconds: 282 },
+             tttFormatted: '19:54:20', attFormatted: '0:04:42', tttSeconds: 71660, attSeconds: 282,
+             // 26post S3: three of the five days carry a split — the first two are named "before per-queue detail"
+             spanish: { rung: 38, answered: 35, missed: 3, talkSec: 10500, attSec: 300, pctAnswered: 92 },
+             split: { days: 5, splitDays: 3, from: daysAgo(2) } },
+      queueSplit: { column: true },
       noteCount: 218, noteCoverage: 86, intakeNotes: 17, trend: trend30(), partialDays: [],   // FQ8
       outbound: { placed: 21, connected: 16, talkSec: 5100 }, outboundThrough: daysAgo(1), outboundUnavailable: null,   // M1
       intakeTimed: { timed: 15, seconds: 15300 },
@@ -918,13 +924,14 @@ function runRecAgo(msAgo, notes) {
           tttFormatted: '0:00:00', attFormatted: '0:00:00', tttSeconds: 0, attSeconds: 0,
           noteCoverage: null, hasCdrData: false, transferred: 0, transferPct: null,
           queues: {}, queueTotal: 0, queueUnattributed: 0, hasTransferData: false,
-          outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null });   // M1: today's outbound is not exported yet
+          outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null, spanish: null, split: null });   // M1: today's outbound is not exported yet; 26post S3: no call data, no split
       };
       var reps = populated.reps.map(noCdr);
       return Object.assign({}, populated, {
         from: todayIso, to: todayIso, date: todayIso, reps: reps,
         teamTotals: { rung: 0, answered: 0, missed: 0, tttSeconds: 0, noteCount: populated.teamTotals.noteCount,
-          transferred: 0, queueTotal: 0, transferCalls: 0, pctAnswered: null, attFormatted: '0:00:00',
+          transferred: 0, queueTotal: 0, transferCalls: 0, pctAnswered: null, attFormatted: null, attSeconds: null,
+          activeReps: 0, recentReps: 4,   // 26post S1: nobody's call data is in for today; four took calls in the 30 days
           tttFormatted: '0:00:00', noteCoverage: null, transferPct: null,
           outboundPlaced: 0, outboundConnected: 0, outboundTalkSec: 0, adjusted: null,
           hasCallData: false, callDataPending: true, hasTransferData: false },   // F35: today's call data is not in yet; FQ3
@@ -949,6 +956,7 @@ function runRecAgo(msAgo, notes) {
           transferred: transferred, transferPct: Math.round((transferred / ans) * 1000) / 10,
           queues: queues, queueTotal: qt, queueUnattributed: Math.max(0, transferred - qt),
           hasTransferData: true, partialDays: [],   // DQ1: a manager's row carries the rep's partial days
+          spanish: { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null }, split: { days: 5, splitDays: 3, from: daysAgo(3) },   // 26post S3
           daysActive: 5, creditedDays: 5, answeredPerDay: Math.round((ans / 5) * 10) / 10 };   // DS2: answered per credited day
       };
       var reps = [
@@ -966,6 +974,10 @@ function runRecAgo(msAgo, notes) {
         transferred: 0, transferPct: null, queues: {}, queueTotal: 0, queueUnattributed: 0, hasTransferData: false,
         outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null, partialDays: [],
         daysActive: 0, creditedDays: 0, answeredPerDay: null, handledPerDay: null });
+      // 26post S3: two bilingual reps carry Spanish legs; Jo Tran (no call data) none at all.
+      reps[0].spanish = { rung: 38, answered: 35, missed: 3, talkSec: 10500, attSec: 300, pctAnswered: 92 };
+      reps[2].spanish = { rung: 9, answered: 8, missed: 1, talkSec: 2160, attSec: 270, pctAnswered: 89 };
+      reps[4].spanish = null; reps[4].split = null;
       // DQ1 (cycle 26): one rep with two partial days in the window — the chip beside the name and the line under the table.
       reps[2].partialDays = [{ date: daysAgo(2), credit: 0.5 }, { date: daysAgo(4), credit: 0 }];
       reps[2].creditedDays = 3.5; reps[2].answeredPerDay = Math.round((reps[2].totalAnswered / 3.5) * 10) / 10;   // DS2: 5 days with calls, 1.5 not credited
@@ -994,7 +1006,12 @@ function runRecAgo(msAgo, notes) {
         { placed: totals.outboundPlaced, connected: totals.outboundConnected, talkSec: totals.outboundTalkSec }, tIt);
       totals.pctAnswered = Math.round((totals.answered / totals.rung) * 1000) / 10;
       totals.hasCallData = true; totals.callDataPending = false; totals.hasTransferData = true;   // F35; FQ3
-      totals.attFormatted = '0:04:30'; totals.tttFormatted = '12:50:56';
+      totals.attFormatted = '0:04:30'; totals.attSeconds = 270; totals.tttFormatted = '12:50:56';
+      // 26post S1 + S3: reps with call data (no 30-day denominator for a range), and the team's Spanish part
+      totals.activeReps = reps.filter(function (r) { return r.hasCdrData; }).length; totals.recentReps = null;
+      totals.spanish = { rung: 0, answered: 0, missed: 0, talkSec: 0, reps: 0 };
+      reps.forEach(function (r) { if (!r.spanish) return; ['rung', 'answered', 'missed', 'talkSec'].forEach(function (k) { totals.spanish[k] += r.spanish[k]; }); if (r.spanish.rung > 0) totals.spanish.reps++; });
+      totals.spanish.pctAnswered = Math.round((totals.spanish.answered / (totals.spanish.answered + totals.spanish.missed)) * 100);   // cdrAnswerPct_: a whole percent
       totals.noteCoverage = cnNoteCoverage_(totals.noteCount, totals.answered);
       // #5 — mirrors the server: null unless the Transfer read succeeded AND
       // its own denominator is positive.
@@ -1016,6 +1033,7 @@ function runRecAgo(msAgo, notes) {
         rosterWithNoCdr: ['Bob Smith', 'Jo Tran', 'Robin Choudhury'],
         likelyMismatches: [{ roster: 'Bob Smith', cdr: 'Smith, Bob' }],
         trend: trend30(),
+        queueSplit: { column: true, days: 5, splitDays: 3, from: daysAgo(3) },   // 26post S3: the window's first split day
         transferMeta: { available: true, error: null, queueColumns: Object.keys(tq) },
         // FQ7: one PAIRED outbound name — Jo Tran placed no outbound call under her roster name.
         outboundMeta: { available: true, error: null, through: daysAgo(1), likelyMismatches: [{ roster: 'Jo Tran', cdr: 'Tran, Jo' }] },   // M1; FQ7

@@ -461,6 +461,56 @@
   margin-top: 2px;
 }
 
+/* ── 26post S1 (operator 2026-12-09) — the headline card, in the partner
+   dashboard's Company-snapshot layout (call-data-reporting .ov-company-
+   aggregate): an accent edge; the % with its target line, the grid of call
+   figures, and the goal-shaded trend side by side; the split chip and the
+   Adjusted figures as the footnote. Then the tiles. The card is one column
+   on a narrow screen and in the pop-out (data-compact is the POP-OUT — g50). */
+.m-layout.m-layout-h2 { grid-template-columns: minmax(0, 1fr); }
+.m-hero2 { border-left: 3px solid var(--accent); }
+.m-h2-row { display: grid; grid-template-columns: minmax(150px, 0.9fr) minmax(0, 2fr) minmax(200px, 1.4fr); gap: 14px 20px; align-items: center; }
+.m-h2-pct { min-width: 0; }
+.m-hero2 .m-hero-value { font-size: 48px; }
+.m-h2-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px 14px; min-width: 0; }
+.m-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.m-stat-l { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
+.m-stat-v { font-family: var(--mono); font-size: 18px; font-weight: 500; color: var(--ink); line-height: 1.1;
+  font-variant-numeric: tabular-nums; font-feature-settings: 'tnum', 'ss01'; overflow-wrap: anywhere; }
+.m-stat-v.good { color: var(--success-deep); }
+.m-stat-v.warn { color: var(--warning-deep); }
+.m-stat-s { font-size: 11px; color: var(--muted); }
+.m-h2-spark { min-width: 0; border-left: 1px dashed var(--line); padding-left: 16px; }
+.m-h2-spark .m-hero-spark { margin-top: 0; padding-top: 0; }
+.m-h2-spark .m-hero-spark svg { height: 72px; }
+.m-goal-spark .m-gs-above { fill: var(--good); fill-opacity: .22; stroke: none; }
+.m-goal-spark .m-gs-below { fill: var(--warn); fill-opacity: .26; stroke: none; }
+.m-h2-foot { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
+.m-h2-foot:empty { display: none; }
+/* The Adjusted figures as the card's footnote: one line of three, no box of their own. */
+.m-hero2 .m-adj { margin-top: 0; padding: 0; border: 0; background: none;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 18px; }
+.m-hero2 .m-adj-h, .m-hero2 .m-adj-why { grid-column: 1 / -1; margin-bottom: 0; }
+.m-hero2 .m-adj .m-row { background: none; border: 0; padding: 2px 0; }
+.m-hero2 .m-adj .m-row-value { font-size: 15px; }
+/* 26post S3 — the days the Spanish figure does not cover (the partner's subq-split-chip). */
+.m-split-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 11px;
+  color: var(--warning-deep); background: var(--warn-soft); border-radius: var(--radius-sm); }
+.m-sp-share { font-size: 11px; color: var(--muted); }
+/* The tiles: the rail's rows, side by side under the card. */
+.m-rail.m-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+@media (max-width: 1100px) {
+  .m-h2-row { grid-template-columns: minmax(140px, 0.8fr) minmax(0, 2fr); }
+  .m-h2-spark { grid-column: 1 / -1; border-left: 0; padding-left: 0; border-top: 1px dashed var(--line); padding-top: 8px; }
+}
+@media (max-width: 720px) {
+  .m-h2-row { grid-template-columns: minmax(0, 1fr); }
+  .m-hero2 .m-hero-value { font-size: 42px; }
+}
+:root[data-compact] .m-h2-row { grid-template-columns: minmax(0, 1fr); }
+:root[data-compact] .m-h2-spark { grid-column: auto; border-left: 0; padding-left: 0; border-top: 1px dashed var(--line); padding-top: 8px; }
+:root[data-compact] .m-hero2 .m-hero-value { font-size: 42px; }
+
 /* ── Compact mode ───────────────────────────────────────────────── */
 :root[data-compact] .m-kpi-grid { grid-template-columns: repeat(3, 1fr); }
 :root[data-compact] .m-kpi-value { font-size: 1.2rem; }
@@ -888,39 +938,51 @@ function mRenderMyStats_(data) {
   var deltaHtml = (deltaCore || targetBit || stdBit)
     ? '<div class="m-hero-delta">' + [deltaCore, targetBit, stdBit].filter(Boolean).join(' · ') + '</div>' : '';
 
-  html += '<div class="m-layout">';
-  html += '<div class="m-hero">';
-  html += '<div class="m-hero-label">' + periodLabel + ' · % Answered</div>';
-  html += '<div class="m-hero-value">' + mPctValueHtml_(c.pctAnswered) + '</div>';
-  html += deltaHtml;
+  // 26post S1 (operator 2026-12-09 — "the top section … more like the partner
+  // project"): ONE headline card in the Department Dashboard's Company-snapshot
+  // layout — the % answered, a grid of the call figures, and the trend shaded
+  // above and below the target — with the Adjusted figures as its footnote.
+  // The rest of the old rail becomes a row of tiles under it.
   // #7 — range mode names the outliers an average hides. Pure helper,
   // Node-pinned; needs ≥2 days with data or renders nothing.
+  var bwHtml = '';
   if (isRange) {
     var bw = mBestWorstDays_(trend);
     if (bw) {
-      html += '<div class="m-hero-bw">' +
+      bwHtml = '<div class="m-hero-bw">' +
         '<span class="pos">Best ' + esc(mDowShort_(bw.best.date)) + ' ' + esc(String(bw.best.date).substring(5)) + ' · ' + esc(bw.best.v) + '%</span>' +
         ' · ' +
         '<span class="neg">Worst ' + esc(mDowShort_(bw.worst.date)) + ' ' + esc(String(bw.worst.date).substring(5)) + ' · ' + esc(bw.worst.v) + '%</span>' +
         '</div>';
     }
   }
+  var sparkHtml = '';
   if (trend.length > 1) {
-    html += '<div class="m-hero-spark">' + mBuildHeroSparkSvg_(trend, 'pctAnswered', avg, thr) + '</div>';
-    var firstLabel = trend[0].date ? trend[0].date.substring(5) : '';
-    var lastLabel = trend[trend.length - 1].date ? trend[trend.length - 1].date.substring(5) : '';
-    html += '<div class="m-hero-spark-labels"><span>' + esc(firstLabel) + '</span><span>' + esc(lastLabel) + '</span></div>';   // D7 (cycle 10) — the documented Metrics esc() rule
+    sparkHtml = '<div class="m-hero-spark">' + mHeroTrendSvg_(trend, avg, thr) + '</div>' + mSparkLabelsHtml_(trend);
   } else if (data.trendUnavailable) {
     // F53 (cycle 25): the range's day-by-day read failed (L-3 ships the totals
     // anyway) — the missing sparkline used to read as "too few days to draw".
-    html += '<div class="m-hero-bw" role="status" style="color:var(--warning-deep)">The day-by-day trend could not be read — the totals above are complete.</div>';
+    sparkHtml = '<div class="m-hero-bw" role="status" style="color:var(--warning-deep)">The day-by-day trend could not be read — the totals above are complete.</div>';
   }
-  html += '</div>';
+  var myStats = [
+    mStatCell_('Rung', c.totalRung),
+    mStatCell_('Answered', c.totalAnswered, 'good'),
+    mStatCell_('Missed', c.totalMissed, c.totalMissed > 0 ? 'warn' : null),
+    mStatCell_('Avg talk', c.attFormatted),
+    mStatCell_('Total talk', c.tttFormatted),
+  ].concat(mSpanishStatCells_(c.spanish, c.totalAnswered, 'my'));
+  html += '<div class="m-layout m-layout-h2">';
+  html += mHeroCardHtml_({
+    label: periodLabel + ' · % Answered',
+    pct: c.pctAnswered, delta: deltaHtml, bw: bwHtml, stats: myStats, spark: sparkHtml,
+    // 26post S3: days before the Queue Split column are named when the rep has a Spanish figure.
+    // FQ8 (cycle 26): a range's figures are the rep's raw daily counts — a
+    // partial day in it is named under them (their own days only; never a reason).
+    foot: (c.spanish && c.spanish.rung > 0 ? mSplitChipHtml_(c.split, data.queueSplit) : '') + mPartialDaysRowHtml_(data.partialDays) + mAdjustedHtml_(data.adjusted, 'my'),
+  });
 
-  // Side rail — sparklines where per-day data exists (C4): Answered/Missed from
-  // the trend; Avg talk from the own attSeconds series (single mode only — range
-  // returns no per-day series). Notes filed + Total talk stay plain.
-  html += '<div class="m-rail">';
+  // The tiles — Notes, Intake, Transfers, Outbound (the call figures are in the card above).
+  html += '<div class="m-rail m-tiles">';
   // F5 (cycle 12): an unreadable notes Sheet is not "0 notes filed" — show a
   // dash + the reason rather than a confident zero (the server sends
   // noteCountUnavailable and nulls noteCoverage in that case).
@@ -936,16 +998,6 @@ function mRenderMyStats_(data) {
     html += mRailRow_('Intake calls', data.intakeNotes,
       data.intakeNotes > 0 ? 'PPD / account-creation — these run long' : null);
   }
-  html += mRailRow_('Calls answered', c.totalAnswered, 'good', null,
-    { values: trend.map(function (t) { return t.answered; }) });
-  // FQ8 (cycle 26): a range's sparklines are the rep's raw daily counts — a
-  // partial day in it is named here (their own days only; never a reason).
-  html += mPartialDaysRowHtml_(data.partialDays);
-  html += mRailRow_('Missed', c.totalMissed, c.totalMissed > 0 ? 'warn' : 'good',
-    c.totalMissed > 0 ? c.totalMissed + ' calls unanswered' : 'no missed calls',
-    { values: trend.map(function (t) { return t.missed; }), tone: 'warn' });
-  html += mRailRow_('Avg talk', c.attFormatted, null, null,
-    { values: seriesOwn('attSeconds') });
   // #5 — transfer volume. Null = no Transfer row/tab for this rep+period
   // (absence, not zero — INV-180), so the row simply doesn't render; also
   // absent on a pre-deploy cached payload (field missing → same branch).
@@ -955,11 +1007,9 @@ function mRenderMyStats_(data) {
       null,
       isRange ? null : { values: seriesOwn('transferPct') });
   }
-  html += mRailRow_('Total talk', c.tttFormatted);
   html += mOutboundRowHtml_(data.outbound, data.outboundUnavailable, data.outboundThrough, data.to || data.date, data.from || data.date);   // M1
   html += '</div>';
   html += '</div>';
-  html += mAdjustedHtml_(data.adjusted, 'my');   // M1 — beside the actual figures, never in place of them
 
   if (data.noteCoverage != null && data.noteCoverage < 80) {
     // #6 — the hint was a dead end; the Clock strip's "File N missing" CTA
@@ -1527,6 +1577,23 @@ function mTeamAdjColumns_(data) {
 /** F35 — a rep row with no call-data row in the window (the server says so;
  *  a payload that does not say draws as before). */
 function mNoCallData_(r) { return !!r && r.hasCdrData === false; }
+/** 26post S3 — the per-rep Spanish column is drawn when any rep has a Spanish leg in the window. */
+function mTeamHasSpanish_(data) { return !!(data && data.teamTotals && data.teamTotals.spanish && data.teamTotals.spanish.rung > 0); }
+/** PURE (Node-pinned) — a rep's Spanish cell: answered on the Spanish queue
+ *  and its share of the rep's answered; "0" for a rep with split days and no
+ *  Spanish leg; "—" with no split day (no call data, or every day before the
+ *  column) — never a 0 for a figure nobody measured. A rep with some days
+ *  unsplit says so in the title. */
+function mTeamSpanishCell_(r) {
+  if (mNoCallData_(r)) return mNoCallCell_();
+  var sp = r && r.spanish, sl = (r && r.split) || null;
+  if (!sp) return '<span style="color:var(--muted)" title="no per-queue detail for this rep\u2019s days in this window">—</span>';
+  var part = (sl && sl.days > sl.splitDays && sl.from) ? ' — per-queue detail starts ' + sl.from + '; earlier days are not in this figure' : '';
+  if (!(sp.rung > 0)) return '<span style="color:var(--muted)"' + (part ? ' title="' + esc(part.slice(3)) + '"' : '') + '>0</span>';
+  var share = r.totalAnswered > 0 ? Math.round((sp.answered / r.totalAnswered) * 100) : null;
+  return '<span title="' + esc(sp.answered + ' of ' + r.totalAnswered + ' answered on the Spanish queue, ' + sp.missed + ' missed' + part) + '">' +
+    esc(sp.answered) + (share != null ? ' <span class="m-sp-share">' + esc(share) + '%</span>' : '') + (part ? ' ' + icon('warning', 11) : '') + '</span>';
+}
 function mNoCallCell_() { return '<span style="color:var(--muted)" title="no call data for this rep in this window">—</span>'; }
 function mSortReps_(reps, sort) {
   var key = sort.key, dir = (sort.dir === 'asc') ? 1 : -1;
@@ -1838,6 +1905,140 @@ function mLoadTeamMetrics_(opts) {
  *  reason: not in yet (the report is imported the next morning) or no calls
  *  in the window.
  *  `hasCallData` absent (a payload from before this) draws as before. */
+// ── 26post S1 + S3 (operator 2026-12-09): the headline card ────────────────
+/** PURE — one figure in the card's grid: a label, the value (escaped), an
+ *  optional tone ('good' | 'warn'), sub-line and tooltip. */
+function mStatCell_(label, value, tone, sub, title) {
+  return '<div class="m-stat"' + (title ? ' title="' + esc(title) + '"' : '') + '>' +
+    '<span class="m-stat-l">' + esc(label) + '</span>' +
+    '<span class="m-stat-v' + (tone ? ' ' + tone : '') + '">' + esc(value == null ? '—' : value) + '</span>' +
+    (sub ? '<span class="m-stat-s">' + esc(sub) + '</span>' : '') + '</div>';
+}
+/** PURE (Node-pinned) — the card: the kicker, then the % with its target line,
+ *  the grid of figures and the trend side by side, and a footnote (the split
+ *  chip, the Adjusted figures). Every part is HTML its caller built. */
+function mHeroCardHtml_(o) {
+  return '<div class="m-hero m-hero2">' +
+    '<div class="m-hero-label">' + o.label + '</div>' +
+    '<div class="m-h2-row">' +
+      '<div class="m-h2-pct"><div class="m-hero-value">' + mPctValueHtml_(o.pct) + '</div>' + (o.delta || '') + (o.bw || '') + '</div>' +
+      '<div class="m-h2-stats">' + (o.stats || []).join('') + '</div>' +
+      (o.spark ? '<div class="m-h2-spark">' + o.spark + '</div>' : '') +
+    '</div>' +
+    (o.foot ? '<div class="m-h2-foot">' + o.foot + '</div>' : '') +
+  '</div>';
+}
+/** PURE — the trend's first and last dates under it (D7: escaped). */
+function mSparkLabelsHtml_(trend) {
+  var f = trend[0] && trend[0].date ? String(trend[0].date).substring(5) : '';
+  var l = trend[trend.length - 1] && trend[trend.length - 1].date ? String(trend[trend.length - 1].date).substring(5) : '';
+  return '<div class="m-hero-spark-labels"><span>' + esc(f) + '</span><span>' + esc(l) + '</span></div>';
+}
+/** The card's trend: shaded against the target when one is published (the
+ *  partner's goal sparkline), the plain line with its dashed baseline when
+ *  none is (H2 — no standard, no verdict: nothing is shaded "below"). */
+function mHeroTrendSvg_(trend, avg, thr) {
+  return (thr != null && isFinite(Number(thr))) ? mGoalSparkSvg_(trend, 'pctAnswered', Number(thr)) : mBuildHeroSparkSvg_(trend, 'pctAnswered', avg, thr);
+}
+/** PURE (Node-pinned) — the partner dashboard's goal sparkline
+ *  (call-data-reporting irSparklineGoal_): the line over a 70–100% band,
+ *  widened to hold every point and the goal; the area between the line and the
+ *  goal filled green above it and amber below; the goal dashed. A day with no
+ *  data is skipped and the line joins across it (M9: never drawn as a zero).
+ *  '' with fewer than two days of data. */
+function mGoalSparkSvg_(trend, metric, goal) {
+  metric = metric || 'pctAnswered';
+  var pts = [];
+  (trend || []).forEach(function (t, i) {
+    var v = t ? t[metric] : null;
+    if (v != null && v !== '' && isFinite(Number(v))) pts.push({ i: i, v: Number(v) });
+  });
+  if (pts.length < 2 || goal == null || !isFinite(Number(goal))) return '';
+  goal = Number(goal);
+  var lo = Math.min(70, goal), hi = Math.max(100, goal);
+  pts.forEach(function (p) { if (p.v < lo) lo = Math.floor(p.v); if (p.v > hi) hi = Math.ceil(p.v); });
+  var w = 300, h = 60, pad = 4;
+  var xs = (w - pad * 2) / Math.max(1, trend.length - 1);
+  var X = function (i) { return pad + i * xs; };
+  var Y = function (v) { return h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2); };
+  var gy = Y(goal);
+  var area = function (above) {
+    var d = 'M' + X(pts[0].i).toFixed(1) + ',' + gy.toFixed(1);
+    pts.forEach(function (p) {
+      var y = Y(p.v);
+      y = above ? Math.min(y, gy) : Math.max(y, gy);
+      d += ' L' + X(p.i).toFixed(1) + ',' + y.toFixed(1);
+    });
+    return d + ' L' + X(pts[pts.length - 1].i).toFixed(1) + ',' + gy.toFixed(1) + ' Z';
+  };
+  var last = pts[pts.length - 1];
+  var lastPct = Math.round(last.v * 10) / 10;
+  var label = '% answered by day — latest ' + lastPct + '%, target ' + goal + '% (dashed); green above the target, amber below';
+  return '<svg class="m-goal-spark" role="img" aria-label="' + esc(label) + '" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+    '<title>' + esc(label) + '</title>' +
+    '<path class="m-gs-above" d="' + area(true) + '"/>' +
+    '<path class="m-gs-below" d="' + area(false) + '"/>' +
+    '<line class="m-spark-target" x1="' + pad + '" y1="' + gy.toFixed(1) + '" x2="' + (w - pad) + '" y2="' + gy.toFixed(1) + '"/>' +
+    '<polyline class="spark" style="--len:600" points="' + pts.map(function (p) { return X(p.i).toFixed(1) + ',' + Y(p.v).toFixed(1); }).join(' ') + '"/>' +
+    '<circle cx="' + X(last.i).toFixed(1) + '" cy="' + Y(last.v).toFixed(1) + '" r="2.5"/>' +
+  '</svg>';
+}
+/** PURE (Node-pinned) — 26post S3: the Spanish figure beside the whole
+ *  totals. The totals are NEVER reduced: a bilingual rep's Spanish-queue calls
+ *  are inside Rung / Answered / Missed, and this cell says how many of the
+ *  answered were Spanish. [] with no split day or no Spanish leg. */
+function mSpanishStatCells_(sp, answered, scope) {
+  if (!sp || !(sp.rung > 0)) return [];
+  var share = answered > 0 ? Math.round((sp.answered / answered) * 100) : null;
+  var who = scope === 'team' ? 'the team’s' : 'your';
+  return [mStatCell_('Spanish', sp.answered,
+    null, share != null ? share + '% of answered' : null,
+    sp.answered + ' of ' + who + ' answered calls came in on the Spanish queue (A_Q_Spanish) — ' + sp.missed + ' missed, ' +
+      (sp.attSec != null ? 'avg talk ' + mFmtTalk_(sp.attSec) + '. ' : '') +
+      'They are inside the totals beside this figure, never added to them.')];
+}
+/** PURE (Node-pinned) — 26post S3: how much of the window the Spanish figure
+ *  covers. `info` = {days, splitDays, from} (a rep's own, or the team window's);
+ *  `qs` = {column}. The partner dashboard's rule: a day built before the Queue
+ *  Split column carries no split, its Spanish calls stay inside the totals and
+ *  cannot be told apart. '' when every day is split (or there is no day). */
+function mSplitChipHtml_(info, qs) {
+  if (qs && qs.column === false) {
+    return '<span class="m-split-chip" title="The call report has no Queue Split column, so Spanish-queue calls cannot be told apart — they are inside every total.">' +
+      icon('warning', 12) + ' Spanish not split — no per-queue column</span>';
+  }
+  if (!info || !(info.days > 0) || info.splitDays >= info.days) return '';
+  if (!(info.splitDays > 0) || !info.from) {
+    return '<span class="m-split-chip" title="Per-queue detail is not available for these dates. Spanish-queue calls are inside the totals but not in a Spanish figure. Earlier days cannot be split.">' +
+      icon('warning', 12) + ' no per-queue detail for these dates</span>';
+  }
+  return '<span class="m-split-chip" title="Per-queue detail starts ' + esc(info.from) + '. Spanish-queue calls on earlier days in this range are inside the totals but not in the Spanish figure. Earlier days cannot be split.">' +
+    icon('warning', 12) + ' per-queue detail starts ' + esc(info.from) + '</span>';
+}
+/** PURE (Node-pinned) — the Team card's grid: the call figures, the reps with
+ *  call data ("Active N of M": M = those with calls in the 30 days, the
+ *  partner's denominator, single day only), and — for a manager — the team's
+ *  Spanish figure. No call data for the window: one cell that says why. */
+function mTeamStatCells_(t, multiDay, isManager) {
+  if (t && t.hasCallData === false) {
+    var span = multiDay ? 'this range' : 'this day';
+    return [mStatCell_('Calls', '—', null, t.callDataPending ? 'Call data for ' + span + ' is not in yet — it is imported the next morning.' : 'No call data for ' + span + '.')];
+  }
+  var cells = [
+    mStatCell_('Rung', t.rung),
+    mStatCell_('Answered', t.answered, 'good'),
+    mStatCell_('Missed', t.missed, t.missed > 0 ? 'warn' : null),
+    mStatCell_('Avg talk', t.attFormatted != null ? t.attFormatted : '—'),
+    mStatCell_('Total talk', t.tttFormatted),
+  ];
+  if (t.activeReps != null) {
+    var ofM = (!multiDay && t.recentReps != null) ? ' of ' + t.recentReps : '';
+    cells.push(mStatCell_('Active', t.activeReps + ofM, null, null,
+      t.activeReps + ' rep' + (t.activeReps === 1 ? '' : 's') + ' took calls in this ' + (multiDay ? 'range' : 'day') +
+      (ofM ? '; ' + t.recentReps + ' took calls in the last 30 days (the denominator)' : '') + '.'));
+  }
+  return isManager ? cells.concat(mSpanishStatCells_(t.spanish, t.answered, 'team')) : cells;
+}
 function mTeamCallRowsHtml_(t, multiDay) {
   if (t && t.hasCallData === false) {
     var span = multiDay ? 'this range' : 'this day';
@@ -1919,22 +2120,17 @@ function mRenderTeamMetrics_(data) {
     ? esc(data.from) + ' → ' + esc(data.to) + ' · Team % Answered'
     : 'Team · % Answered';
 
-  html += '<div class="m-layout">';
-  html += '<div class="m-hero">';
-  html += '<div class="m-hero-label">' + heroLabel + '</div>';
-  html += '<div class="m-hero-value">' + mPctValueHtml_(t.pctAnswered) + '</div>';
-  html += deltaHtml;
-  if (data.trend && data.trend.length > 1) {
-    html += '<div class="m-hero-spark">' + mBuildHeroSparkSvg_(data.trend, 'pctAnswered', avg, thr) + '</div>';
-    var firstLabel = data.trend[0].date ? data.trend[0].date.substring(5) : '';
-    var lastLabel = data.trend[data.trend.length - 1].date ? data.trend[data.trend.length - 1].date.substring(5) : '';
-    html += '<div class="m-hero-spark-labels"><span>' + esc(firstLabel) + '</span><span>' + esc(lastLabel) + '</span></div>';   // D7 (cycle 10) — the documented Metrics esc() rule
-  }
-  html += '</div>';
+  // 26post S1: the Company-snapshot card (see My Stats), the team's figures.
+  html += '<div class="m-layout m-layout-h2">';
+  html += mHeroCardHtml_({
+    label: heroLabel, pct: t.pctAnswered, delta: deltaHtml, stats: mTeamStatCells_(t, multiDay, !data.repView),
+    spark: (data.trend && data.trend.length > 1) ? '<div class="m-hero-spark">' + mHeroTrendSvg_(data.trend, avg, thr) + '</div>' + mSparkLabelsHtml_(data.trend) : '',
+    // 26post S3: the team Spanish figure is a manager's (the rep view carries none), and so is its split chip.
+    foot: (!data.repView && t.spanish ? mSplitChipHtml_(data.queueSplit, data.queueSplit) : '') + mAdjustedHtml_(t.adjusted, 'team'),
+  });
 
-  // Side rail
-  html += '<div class="m-rail">';
-  html += mTeamCallRowsHtml_(t, multiDay);
+  // The tiles — Notes, Transfers, Outbound.
+  html += '<div class="m-rail m-tiles">';
   // F5: flag a team total assembled from at least one unreadable rep Sheet.
   // NOTE mRailRow_'s 3rd arg is polymorphic (tone OR sub-line) and `sub` is
   // only rendered on the TONE branch — so the two cases need distinct calls.
@@ -1954,7 +2150,6 @@ function mRenderTeamMetrics_(data) {
     om.available ? null : om.error, om.through, data.to || data.date, data.from || data.date);
   html += '</div>';
   html += '</div>';
-  html += mAdjustedHtml_(t.adjusted, 'team');   // M1
 
   if (t.noteCoverage != null && t.noteCoverage < 80) {
     html += '<div class="m-hint">' + mCoverageBadge_(t.noteCoverage) +
@@ -2090,6 +2285,7 @@ function mRenderTeamMetrics_(data) {
         { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : (r.totalMissed > 0 ? '<span style="color:var(--warn)">' + esc(r.totalMissed) + '</span>' : '0'); } },
         { key: 'pctAnswered', label: '% Ans', numeric: true, sortable: true, cell: function (r) { return (r.pctAnswered == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + mPctClass_(r.pctAnswered, thr, band) + '">' + esc(r.pctAnswered) + '%</span>'; } },
         { key: 'attSeconds', label: 'ATT', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.attFormatted); } },
+        ].concat(mTeamHasSpanish_(data) ? [{ key: 'spanish', label: 'Spanish', numeric: true, cell: mTeamSpanishCell_ }] : []).concat([
         // F5 (cycle 12): a rep whose notes Sheet could not be read shows "—",
         // not "0" — a zero here reads as a rep who logged nothing.
         { key: 'noteCount', label: 'Notes', numeric: true, sortable: true, cell: function (r) { return r.noteCountUnavailable ? '<span style="color:var(--warn)" title="notes Sheet unreadable — count unavailable">—</span>' : esc(r.noteCount); } },
@@ -2098,7 +2294,7 @@ function mRenderTeamMetrics_(data) {
         // CDR attribution does not exist in this data). Null read → em dash.
         { key: 'intakeNotes', label: 'Intake', numeric: true, sortable: true, cell: function (r) { return r.intakeNotes == null ? '<span style="color:var(--muted)" title="count unavailable">—</span>' : (r.intakeNotes > 0 ? esc(r.intakeNotes) : '<span style="color:var(--muted)">0</span>'); } },
         { key: 'noteCoverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return r.noteCoverage != null ? mCoverageBadge_(r.noteCoverage) : '<span style="color:var(--muted)">—</span>'; } },
-      ]).concat(mTeamAdjColumns_(data)).concat(hasQueues ? [
+      ])).concat(mTeamAdjColumns_(data)).concat(hasQueues ? [
         // Phase 2 — the TRANSFERS column is the only one that can carry a
         // per-queue split (Phase 0). Total + segmented bar + a real disclosure
         // button (INV-173/174) whose aria-controls points at the detail row
@@ -2304,6 +2500,8 @@ function mTeamTableTsv_(data, scope, sort) {
     var hasPerDay = !!(data.from && data.to && data.from !== data.to);   // DS2 — a range only
     if (hasPerDay) head.push.apply(head, ['Ans / day'].concat(hasOb ? ['Handled (adj.) / day'] : [], ['Credited days']));   // DT1
     if (hasPd) head.push('Partial days');
+    var hasSp = mTeamHasSpanish_(data);   // 26post S3 — the Spanish column the table shows
+    if (hasSp) head.push('Spanish answered');
     out.push(tsvRow_(head));
     var reps = mSortReps_(data.reps || [], sort || { key: 'pctAnswered', dir: 'desc' });
     reps.forEach(function (r) {
@@ -2326,6 +2524,7 @@ function mTeamTableTsv_(data, scope, sort) {
         row.push(noCalls || r.creditedDays == null ? '' : r.creditedDays);
       }
       if (hasPd) row.push(mTeamPartialText_(r, 99));
+      if (hasSp) row.push(r.spanish && !noCalls ? r.spanish.answered : '');   // no split day exports BLANK, never 0
       out.push(tsvRow_(row));
     });
   }

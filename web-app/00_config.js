@@ -246,7 +246,7 @@ const CONFIG = {
   // Entry queues that count as THIS team's demand (the export covers the whole
   // phone system). Empty = every non-internal inbound call.
   BREAK_COVERAGE_VOLUME_QUEUES: ['A_Q_CSR', 'A_Q_Intake', 'Backup CSR', 'A_Q_Spanish'],
-  CDR_CACHE_KEY:     'cdr_metrics_v5',   // v5 — cycle 22 M3: range ATT is answered-weighted. v4 — H2: pctAnswered = answered/(answered+missed) (INV-85: bump on shape change)
+  CDR_CACHE_KEY:     'cdr_metrics_v6',   // v6 — 26post S3: each agent carries its Spanish share from the Queue Split column. v5 — cycle 22 M3: range ATT is answered-weighted. v4 — H2: pctAnswered = answered/(answered+missed) (INV-85: bump on shape change)
   // H2 (2026-09-17): the answer STANDARD is the Department Dashboard's, read
   // from the CDR Report workbook's `Dashboard Standards` tab (call-data-
   // reporting's setup() creates and republishes it: one row per dashboard
@@ -779,6 +779,18 @@ const CDR = {
   TOTAL_UNIQUE: 5, TOTAL_RUNG: 6, TOTAL_MISSED: 7, TOTAL_ANSWERED: 8,
   TTT: 9, ATT: 10,
 };
+// 26post S3 (operator 2026-12-09 — "the Bilingual reps' calls from the Spanish Q
+// … accounted for and transparently displayed"): the DQE tab's per-queue
+// column, written by call-data-reporting's dqeQueueSplitForAgent_ — JSON per
+// agent-day, {queueName: {u, r, m, a, t, n, mt}}: unique calls, legs rung,
+// missed and answered, talk seconds and the calls with talk (ATT = t / n), and
+// the missed legs' times. It is found BY ITS HEADER (g121), never by position:
+// it sits at column AI today, after columns this app does not read. An EMPTY
+// cell is a day built before the column existed (no split); '{}' is a day
+// computed with nothing in it — a split day (the partner dashboard's rule).
+// Queue names are the raw pipeline names; Spanish is A_Q_Spanish.
+const CDR_QUEUE_SPLIT_HEADER = 'Queue Split';
+const CDR_SPANISH_QUEUES = ['A_Q_Spanish'];
 const CDR_EXPECTED_HEADERS = {
   // F2 (cycle 15) — col 4 (QUEUE_EXT) is READ by cdrQueueInventory_ but is
   // deliberately NOT validated here yet, and that is a KNOWN, bounded gap.

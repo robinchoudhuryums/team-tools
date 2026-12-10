@@ -5753,6 +5753,32 @@
     "drResolveRowLocked_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-10",
+   "why": "26post S3: the Queue Split column read by header and its Spanish fold",
+   "added": [
+    "CDR_QUEUE_SPLIT_HEADER",
+    "CDR_SPANISH_QUEUES",
+    "_cdrSplitColMemo",
+    "cdrQueueSplitColFrom_",
+    "cdrQueueSplitCol_",
+    "cdrQueueSplitParse_",
+    "cdrSpanishFromSplit_",
+    "cdrSpanishSummary_"
+   ],
+   "removed": [],
+   "changed": [
+    "CONFIG",
+    "cdrDqeReadSpan_",
+    "getCdrAgentMetrics_",
+    "getMyMetrics",
+    "getMyMetricsRange",
+    "getTeamMetrics",
+    "teamMetricsRepView_",
+    "teamTotalsForRep_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6062,10 +6088,20 @@
    "kind": "const",
    "sha": "7bd2b7f1656088d4"
   },
+  "CDR_QUEUE_SPLIT_HEADER": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e087423f9d489d49"
+  },
   "CDR_QUEUE_UNGROUPED": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "c0fb04450cddb2d8"
+  },
+  "CDR_SPANISH_QUEUES": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d2c46ea000a54be7"
   },
   "CDR_STAMP_CACHE_KEY": {
    "file": "00_config.js",
@@ -6505,7 +6541,7 @@
   "CONFIG": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "bf04c2ffedd545c3"
+   "sha": "c4a06b738e67e54c"
   },
   "CSRT": {
    "file": "00_config.js",
@@ -9347,6 +9383,11 @@
    "kind": "var",
    "sha": "bb7e9ba891f78bd1"
   },
+  "_cdrSplitColMemo": {
+   "file": "40_metrics.js",
+   "kind": "var",
+   "sha": "a35d905f9e34f480"
+  },
   "_cdrStampMemo": {
    "file": "00_config.js",
    "kind": "var",
@@ -10330,7 +10371,7 @@
   "cdrDqeReadSpan_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "01ed64b75f2e5a4c"
+   "sha": "8454e2f1d8a8e856"
   },
   "cdrDqeWindowSpan_": {
    "file": "40_metrics.js",
@@ -10432,6 +10473,21 @@
    "kind": "function",
    "sha": "bae82878cf4d415b"
   },
+  "cdrQueueSplitColFrom_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "e3cd14942756eb52"
+  },
+  "cdrQueueSplitCol_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "8045a6d55eb51e5b"
+  },
+  "cdrQueueSplitParse_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "180a281000d8c128"
+  },
   "cdrRosterHash_": {
    "file": "40_metrics.js",
    "kind": "function",
@@ -10441,6 +10497,16 @@
    "file": "40_metrics.js",
    "kind": "function",
    "sha": "c6d9f05b3cfd5420"
+  },
+  "cdrSpanishFromSplit_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "ec27151ab4fc3287"
+  },
+  "cdrSpanishSummary_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "bd7697dfa2f4fddc"
   },
   "cdrStampFromProbes_": {
    "file": "40_metrics.js",
@@ -12175,7 +12241,7 @@
   "getCdrAgentMetrics_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "593fd173e52469ac"
+   "sha": "318b078cf90a834e"
   },
   "getCdrCompanyHolidayRanges_": {
    "file": "40_metrics.js",
@@ -12610,12 +12676,12 @@
   "getMyMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "4cb7bad46353f35f"
+   "sha": "48ab6847432a7af6"
   },
   "getMyMetricsRange": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "cdd2620212badb4d"
+   "sha": "eba828d871eb364d"
   },
   "getMyNoteHourBuckets": {
    "file": "30_callnotes.js",
@@ -13050,7 +13116,7 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "26fbf22f2e169a35"
+   "sha": "7cc0eeee444b9364"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -17390,12 +17456,12 @@
   "teamMetricsRepView_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "15466ea88cf1837a"
+   "sha": "4c8883788c8eca69"
   },
   "teamTotalsForRep_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "61bcc11232a3eeae"
+   "sha": "3f1e513bad4f8b01"
   },
   "teamTrainingQuestionOpen_": {
    "file": "20_timeclock.js",

@@ -1849,8 +1849,12 @@ test('M1 (cycle 22): a rep with no call data has NO answer rate — null on the 
  *  already supplies cdrDataStamp_, and the alias map is healthy unless it
  *  supplies cdrNameMapDegraded_. */
 function pf1CdrHelpers_(ctx) {
-  ['cdrDateColIsos_', 'cdrDqeReadSpan_', 'cdrWindowCacheSpec_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  ['cdrDateColIsos_', 'cdrDqeReadSpan_', 'cdrWindowCacheSpec_',
+   // 26post S3: the Queue Split column, found by its header, and its Spanish fold.
+   'cdrQueueSplitCol_', 'cdrQueueSplitColFrom_', 'cdrQueueSplitParse_', 'cdrSpanishFromSplit_', 'cdrSpanishSummary_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   if (!ctx._cdrDateColMemo) vm.runInContext('var _cdrDateColMemo = {};', ctx);
+  if (!ctx._cdrSplitColMemo) vm.runInContext('var _cdrSplitColMemo = {};', ctx);
+  if (typeof ctx.CDR_QUEUE_SPLIT_HEADER === 'undefined') vm.runInContext("var CDR_QUEUE_SPLIT_HEADER = 'Queue Split'; var CDR_SPANISH_QUEUES = ['A_Q_Spanish'];", ctx);
   if (typeof ctx.CDR_WINDOW_CACHE_TTL === 'undefined') vm.runInContext('var CDR_WINDOW_CACHE_TTL = 21600;', ctx);
   if (typeof ctx.cdrDataStamp_ !== 'function') ctx.cdrDataStamp_ = () => '';
   if (typeof ctx.cdrNameMapDegraded_ !== 'function') ctx.cdrNameMapDegraded_ = () => false;
@@ -1906,7 +1910,7 @@ test('M3 (cycle 22): a range ATT is the ANSWERED-WEIGHTED mean of the daily aver
   assert.strictEqual(bd.perRepDaily['2026-05-05'].Ann.attSeconds, 120, 'a single day is its own ATT');
   assert.strictEqual(bd.perRepDaily['2026-05-06'].Ann.attSeconds, null, 'an answered-nothing day still has NO average (C17-4)');
   const cfg = fs.readFileSync(path.join(__dirname, '../../web-app/00_config.js'), 'utf8');
-  assert.ok(/CDR_CACHE_KEY:\s*'cdr_metrics_v5'/.test(cfg), 'the reader cache key bumped with the ATT semantics (INV-85)');
+  assert.ok(/CDR_CACHE_KEY:\s*'cdr_metrics_v([5-9]|\d\d+)'/.test(cfg), 'the reader cache key bumped with the ATT semantics, or since (INV-85; v6 = 26post S3)');
 });
 test('M7 (cycle 22): a missing DQE tab is an ERROR at every caller, never "no calls" — and never cached', () => {
   const ctx = m3CdrCtx_([], true);
@@ -6747,16 +6751,16 @@ test('V-14: the visual fixture\'s coverage numbers satisfy the server formula', 
   // the date the client's hero kicker branches on), so the shape is now
   // `getMyMetrics: function (date) { return { … } }`. The PROPERTY this pin
   // guards — the coverage arithmetic — is unchanged; only the wrapper is.
-  const single = /getMyMetrics:[\s\S]{0,300}?noteCount: (\d+), noteCoverage: (\d+), missingCount: (\d+)/.exec(mock);
+  const single = /getMyMetrics:[\s\S]{0,500}?noteCount: (\d+), noteCoverage: (\d+), missingCount: (\d+)/.exec(mock);   // 26post S3: the wrapper carries the split
   assert.ok(single, 'getMyMetrics fixture found');
   const [, n, cov, missing] = single.map(Number);
   const answered = Number(/totalAnswered: (\d+)/.exec(mock)[1]);
   assert.strictEqual(Math.round((n / answered) * 100), cov,
     'noteCoverage must equal round(noteCount / totalAnswered * 100)');
   assert.strictEqual(answered - n, missing, 'missingCount must equal answered - noteCount');
-  const rangeCount = Number(/getMyMetricsRange: \{[\s\S]{0,400}?noteCount: (\d+)/.exec(mock)[1]);
-  const rangeCov = Number(/getMyMetricsRange: \{[\s\S]{0,400}?noteCoverage: (\d+)/.exec(mock)[1]);
-  const rangeAns = Number(/getMyMetricsRange: \{[\s\S]{0,400}?totalAnswered: (\d+)/.exec(mock)[1]);
+  const rangeCount = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?noteCount: (\d+)/.exec(mock)[1]);
+  const rangeCov = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?noteCoverage: (\d+)/.exec(mock)[1]);
+  const rangeAns = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?totalAnswered: (\d+)/.exec(mock)[1]);
   assert.strictEqual(Math.round((rangeCount / rangeAns) * 100), rangeCov,
     'the range fixture must satisfy the same formula (it reused the single-day cdr)');
 });
@@ -11125,7 +11129,7 @@ test('getTeamMetrics endpoint cache: org-wide key, degraded rounds never cached'
   assert.ok(/if \(useTeamCache && !teamTotals\.noteCountPartial && !transferMeta\.error && !trendFailed && !\(obRes\.error && !obRes\.steady\) && !cdrPartialDaysDegraded_\(\)\) \{/.test(f),   // DQ1: nor a round read without the partial-day marks; MET-4: a failed trend read is degraded too; M1: a failed outbound read
     'the put is gated on the round being clean');
   assert.ok(/_TEST_OVERRIDE_CDR_SS_ID/.test(f), 'bypassed under the CDR test override (the getMyMetrics pattern)');
-  assert.ok(/team_metrics_v9:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
+  assert.ok(/team_metrics_v10:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v10: 26post S3; v9: cycle 26 DT1; v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
 });
 
 test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card click-throughs', () => {
@@ -11146,9 +11150,12 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   };
   const rep = ctx.teamMetricsRepView_(full);
   assert.deepStrictEqual(Object.keys(rep).sort().join('|'),
-    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'transferMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names
+    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'queueSplit', 'transferMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names; 26post S3: the window's split dates
     'the rep payload is EXACTLY the aggregate whitelist — reps[]/diagnostics/meta/unknown fields never ride');
   assert.strictEqual(rep.repView, true);
+  // 26post S3: the team's Spanish part is the bilingual reps' own — one or two people (g33, F36).
+  const sp = ctx.teamMetricsRepView_(Object.assign({}, full, { teamTotals: { rung: 9, spanish: { rung: 4, answered: 3 } } }));
+  assert.ok(sp.teamTotals.rung === 9 && !('spanish' in sp.teamTotals), 'THE REGRESSION GUARD: a rep is never sent the team\'s Spanish figures');
   // Registry: the tab is visible to everyone now (the server shape is the
   // boundary); the client render treats a reps-less repView payload as the
   // expected shape and says the breakdown is manager-only rather than
@@ -22509,7 +22516,7 @@ test('MW-1: Metrics trends walk WORKDAYS — metricsWorkdayIsos_ behavioural, al
   assert.ok(/metricsWorkdayIsos_\(from, to\)\.forEach/.test(rng), 'getMyMetricsRange: the per-day trend walks workdays');
   assert.strictEqual((team.match(/metricsWorkdayIsos_\(/g) || []).length, 2, 'getTeamMetrics: BOTH trends (single-day 30-day + multi-day range) walk workdays');
   assert.ok(!/setUTCDate\(/.test(rng.slice(rng.indexOf('var trend = []'))) && !/setUTCDate\(rd\.getUTCDate/.test(team), 'no calendar walk survives in either');
-  assert.ok(/metrics_my_v6:/.test(my) && /metrics_range_v6:/.test(rng) && /team_metrics_v9:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
+  assert.ok(/metrics_my_v7:/.test(my) && /metrics_range_v7:/.test(rng) && /team_metrics_v10:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
   assert.ok(!/metrics_my_v[12]:|metrics_range_v[12]:|team_metrics_v[12]:/.test(my + rng + team), 'no v1/v2 key survives');
   const mock = fs.readFileSync(path.join(__dirname, '../../test/visual/mock.js'), 'utf8');
   const t30 = mock.slice(mock.indexOf('function trend30('), mock.indexOf('var FIXTURES = {'));
@@ -23068,7 +23075,9 @@ test('F-32: a window with nothing answered or missed has NO answer rate — null
   assert.strictEqual(val(92), '92<span class="unit">%</span>');
   assert.ok(/—/.test(val(null)) && !/null/.test(val(null)), 'the hero renders a dash, never "null%"');
   const mp = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
-  assert.strictEqual((mp.match(/mPctValueHtml_\((c|t)\.pctAnswered\)/g) || []).length, 2, 'both heroes route through it');
+  // 26post S1: both heroes are the one card now — it routes its % through the helper, and each passes its own rate.
+  assert.ok(/<div class="m-hero-value">' \+ mPctValueHtml_\(o\.pct\) \+/.test(extractFnFrom(mp, 'mHeroCardHtml_')) &&
+    (mp.match(/pct: (c|t)\.pctAnswered,/g) || []).length === 2, 'both heroes route through it');
   assert.ok(/\(r\.pctAnswered == null\) \? '<span style="color:var\(--muted\)">—<\/span>' : '<span class="' \+ mPctClass_\(r\.pctAnswered, thr, band\)/.test(mp), 'the team table cell renders a dash for null');
   assert.ok(!/esc\((c|t|r)\.pctAnswered\) \+ '%'|esc\((c|t)\.pctAnswered\) \+ '<span class="unit">%/.test(mp), 'no hero or cell concatenates the raw value with a % any more');
   // MET2-1 (cycle 23): the trend baseline is call-weighted now; a no-data day is still skipped.
@@ -50822,7 +50831,7 @@ test('FQ8: the range view names the rep\'s own partial days — out of the break
   const marked = run({ perRepDaily: { '2026-11-10': { Ann: { answered: 4, missed: 1, pctAnswered: 80 } } }, credits });
   assert.deepStrictEqual(marked.out.partialDays, [{ date: '2026-11-13', credit: 0 }, { date: '2026-11-10', credit: 0.5 }]);
   assert.ok(JSON.stringify(marked.out).indexOf('0.75') < 0 && JSON.stringify(marked.out).indexOf('0.25') < 0, 'Ben\'s credits are not in Ann\'s payload');
-  assert.ok(marked.puts.length === 1 && /^metrics_range_v6:/.test(marked.puts[0]), 'kept, under the bumped key (INV-85)');
+  assert.ok(marked.puts.length === 1 && /^metrics_range_v7:/.test(marked.puts[0]), 'kept, under the bumped key (INV-85)');
   assert.deepStrictEqual(run({ perRepDaily: {} }).out.partialDays, [], 'no mark: an empty list, not a missing field');
   assert.strictEqual(run({ perRepDaily: {}, credits }, true).puts.length, 0, 'the marks could not be read: nothing is kept');
   const cc = vm.createContext({ String, Number, Math, Date, isFinite, isNaN, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), mMiniSparkSvg_: () => '' });
@@ -51482,7 +51491,7 @@ test('DS2: answered per CREDITED day — the days a rep took calls, a marked day
   assert.ok(/rep\.daysActive = cdr \? \(cdr\.daysActive \|\| 0\) : 0;\s*rep\.creditedDays = metricsCreditedDays_\(rep\.daysActive, rep\.partialDays\);\s*rep\.answeredPerDay = metricsPerCreditedDay_\(cdr \? cdr\.totalAnswered : null, rep\.creditedDays\);/.test(team),
     'each manager row: the days with calls, the credited days, and answered over them — null with no call data');
   assert.ok(!/creditedDays|answeredPerDay|handledPerDay/.test(team.replace(/rep\.(daysActive|creditedDays|answeredPerDay|handledPerDay) = [^\n]*\n/g, '')), 'nothing else on the row or in the totals reads it — no count, rate or total moves (DT1: the Handled twin is the one other reader of the credited days)');
-  assert.ok(/team_metrics_v9:/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10):/.test(team), 'a cached row without the figure is never served (INV-85)');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   assert.ok(/answeredPerDay: /.test(mock) && /creditedDays: /.test(mock) && /daysActive: /.test(mock), 'the fixture rows mirror the three fields (INV-185)');
 });
@@ -51701,7 +51710,7 @@ test('DT1: Handled (adj.) per CREDITED day — the adjusted handled count over t
   // Where it sits: after the adjusted figures exist and the credited days are known — and it is the only new reader of them.
   assert.ok(team.indexOf('rep.creditedDays = metricsCreditedDays_(') < team.indexOf('rep.handledPerDay = ') && team.indexOf('rep.adjusted = metricsAdjusted_(') < team.indexOf('rep.handledPerDay = '));
   assert.ok(!/handledPerDay/.test(team.replace(/rep\.handledPerDay = [^\n]*\n/, '')), 'no total, count or rate reads it');
-  assert.ok(/team_metrics_v9:/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10):/.test(team), 'a cached row without the figure is never served (INV-85)');
   // The rep view never carries a manager row.
   const rv = vm.createContext({});
   vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
@@ -56865,6 +56874,139 @@ test('26post DR: the client — the selection names only open requests in the li
   const fold = stripJsComments_(extractFnFrom(src, 'drFoldSet_'));
   assert.ok(/foldAnimate_\(el, open\)/.test(fold), 'the page\'s folds use the shell\'s one animation (26post L)');
   ['drToggleSummary_', 'drFoldToggle_', 'drToggleHow_'].forEach((fn) => assert.ok(/drFoldSet_\(/.test(extractFnFrom(src, fn)), fn + ' folds through drFoldSet_'));
+});
+
+console.log('\n26post S1 + S3 (operator 2026-12-09) — the Stats headline card; the Spanish queue from the Queue Split column');
+
+test('26post S3: the Queue Split column is found by its HEADER; an empty cell is a day with no split, \'{}\' a split day with nothing in it; the Spanish part sums A_Q_Spanish only (driven)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, JSON, isFinite, Math });
+  vm.runInContext("var CDR_QUEUE_SPLIT_HEADER = 'Queue Split'; var CDR_SPANISH_QUEUES = ['A_Q_Spanish'];", c);
+  ['cdrQueueSplitColFrom_', 'cdrQueueSplitParse_', 'cdrSpanishFromSplit_', 'cdrSpanishSummary_', 'cdrAnswerPct_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.strictEqual(c.cdrQueueSplitColFrom_(['Queue', 'Date', 'Agent', '', ' queue split ', 'After']), 5, 'by its header, case and spaces ignored');
+  assert.strictEqual(c.cdrQueueSplitColFrom_(['Queue', 'Date', 'Queue Splits']), 0, 'no such header: 0 — never a guessed position (g121)');
+  assert.strictEqual(c.cdrQueueSplitParse_(''), null, 'an empty cell: a day built before the column — no split');
+  assert.strictEqual(c.cdrQueueSplitParse_('  '), null);
+  assert.strictEqual(c.cdrQueueSplitParse_('{oops'), null, 'unparseable: no split (the partner\'s fail-open)');
+  assert.strictEqual(c.cdrQueueSplitParse_('[1,2]'), null, 'not an object: no split');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrQueueSplitParse_('{}'))), {}, "'{}' IS a split day — computed, nothing in it");
+  const split = c.cdrQueueSplitParse_(JSON.stringify({ A_Q_CSR: { u: 9, r: 10, m: 1, a: 9, t: 2700, n: 9 }, a_q_spanish: { u: 3, r: 4, m: 1, a: 3, t: 960, n: 3, mt: '9:01,9:02' } }));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrSpanishFromSplit_(split))), { rung: 4, answered: 3, missed: 1, unique: 3, talkSec: 960, talkCount: 3 },
+    'the Spanish queue only, its name in any case; the CSR legs are not Spanish');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrSpanishFromSplit_({}))), { rung: 0, answered: 0, missed: 0, unique: 0, talkSec: 0, talkCount: 0 }, 'a split day with no Spanish leg: zeros');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrSpanishFromSplit_({ A_Q_Spanish: { r: 'x', a: -2, t: null } }))).rung, 0, 'a junk field is no figure');
+  const none = JSON.parse(JSON.stringify(c.cdrSpanishSummary_({ days: 3, splitDays: 0, from: null, sum: c.cdrSpanishFromSplit_(null) })));
+  assert.deepStrictEqual(none, { split: { days: 3, splitDays: 0, from: null } }, 'no split day: the coverage, and NO Spanish figure — never a measured 0');
+  const some = JSON.parse(JSON.stringify(c.cdrSpanishSummary_({ days: 3, splitDays: 2, from: '2026-12-07', sum: { rung: 8, answered: 7, missed: 1, talkSec: 2100.4, talkCount: 7 } })));
+  assert.deepStrictEqual(some, { split: { days: 3, splitDays: 2, from: '2026-12-07' }, spanish: { rung: 8, answered: 7, missed: 1, talkSec: 2100, attSec: 300, pctAnswered: 88 } });   // the dashboard formula, whole percent (H2)
+});
+
+test('26post S3: getCdrAgentMetrics_ keeps every total WHOLE and adds the Spanish part from the split days only; the window says how many of its days carry a split, and from when; no column is said as that (driven over a DQE tab)', () => {
+  const H = ['Queue', 'Date', 'Agent', 'Ext', 'Unique', 'Rung', 'Missed', 'Answered', 'TTT', 'ATT', 'Other', 'Queue Split'];
+  const sp = (r, m, a, t, n) => JSON.stringify({ A_Q_CSR: { u: 5, r: 5, m: 0, a: 5, t: 600, n: 5 }, A_Q_Spanish: { u: a, r: r, m: m, a: a, t: t, n: n } });
+  const R = (date, agent, rung, missed, ans, split) => ['q', date, agent, '', 1, rung, missed, ans, '0:10:00', '0:02:00', 'x', split];
+  const run = (withColumn) => {
+    const head = withColumn ? H : H.slice(0, 11);
+    const rows = [head].concat([
+      R('2026-12-03', 'Ann', 10, 1, 9, ''),                    // before the column: no split
+      R('2026-12-04', 'Ann', 10, 2, 8, ''),
+      R('2026-12-07', 'Ann', 12, 1, 11, sp(4, 1, 3, 900, 3)),   // the first split day
+      R('2026-12-08', 'Ann', 11, 0, 11, sp(2, 0, 2, 600, 2)),
+      R('2026-12-07', 'Bo', 6, 1, 5, '{}'),                    // a split day, no Spanish leg
+    ].map((r) => (withColumn ? r : r.slice(0, 11))));
+    const sheet = {
+      getLastRow: () => rows.length, getLastColumn: () => head.length,
+      getRange: (r, cc, n, w) => {
+        const slice = rows.slice(r - 1, r - 1 + n).map((row) => row.slice(cc - 1, cc - 1 + w));
+        return { getValues: () => slice, getDisplayValues: () => slice.map((row) => row.map(String)) };
+      },
+    };
+    const ctx = {
+      CONFIG: { CDR_CACHE_KEY: 'k', CDR_CACHE_TTL: 1 },
+      CDR: { DATE: 2, AGENT: 3, QUEUE_EXT: 4, TOTAL_UNIQUE: 5, TOTAL_RUNG: 6, TOTAL_MISSED: 7, TOTAL_ANSWERED: 8, TTT: 9, ATT: 10 },
+      CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
+      getCdrSS_: () => ({ getSheetByName: () => sheet, getSpreadsheetTimeZone: () => 'UTC' }),
+      validateCdrColumns_: () => null, getCdrNameMap_: () => ({}), cdrRosterHash_: () => 'h',
+      cdrParseHms_: (s) => { const p = String(s || '').split(':').map(Number); return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : 0; },
+      cdrFmtHms_: (n) => String(n), getCdrPartialDays_: () => ({ marks: {} }), cdrPartialDayCounts_: () => false, cdrPartialDaysDegraded_: () => false,
+      Utilities: { formatDate: () => '' }, console: { warn() {} }, JSON: JSON,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(['cdrRowDateIso_', 'cdrDqeWindowSpan_', 'cdrAnswerPct_', 'isCdrQueueSentinel_', 'getCdrAgentMetrics_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+    pf1CdrHelpers_(ctx);
+    return JSON.parse(JSON.stringify(ctx.getCdrAgentMetrics_('2026-12-03', '2026-12-08', ['Ann', 'Bo'])));
+  };
+  const out = run(true);
+  const ann = out.agents.Ann;
+  assert.deepStrictEqual([ann.totalRung, ann.totalAnswered, ann.totalMissed], [43, 39, 4], 'THE TOTALS STAY WHOLE — the Spanish calls are inside them, never taken out');
+  assert.deepStrictEqual(ann.spanish, { rung: 6, answered: 5, missed: 1, talkSec: 1500, attSec: 300, pctAnswered: 83 }, 'the Spanish part, from the two split days only');
+  assert.deepStrictEqual(ann.split, { days: 4, splitDays: 2, from: '2026-12-07' }, 'her coverage: two of four days, from the first split day');
+  assert.deepStrictEqual(out.agents.Bo.spanish, { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null }, "'{}': a measured zero");
+  assert.deepStrictEqual(out.meta.queueSplit, { column: true, days: 4, splitDays: 2, from: '2026-12-07' }, 'the window: four call days, two with a split');
+  const noCol = run(false);
+  assert.ok(!('spanish' in noCol.agents.Ann) && !('split' in noCol.agents.Ann), 'no column: no Spanish figure and no coverage on an agent');
+  assert.deepStrictEqual(noCol.meta.queueSplit, { column: false, days: 0, splitDays: 0, from: null }, 'and the window says the column is missing');
+  assert.deepStrictEqual([noCol.agents.Ann.totalRung, noCol.agents.Ann.totalAnswered], [43, 39], 'the totals are the same either way');
+});
+
+test('26post S3: the team payload — each rep\'s Spanish part rides the manager\'s rows, the team total is theirs, and a REP is sent neither (g33, F36); the keys are bumped (INV-85) (source + driven)', () => {
+  const src = stripJsComments_(serverSource());
+  const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
+  assert.ok(/spanish: cdr && cdr\.spanish \? cdr\.spanish : null,/.test(team) && /if \(rep\.spanish\) \{/.test(team), 'a manager row carries the rep\'s Spanish part; the team total sums them');
+  assert.ok(/team_metrics_v10:/.test(team) && /metrics_my_v7:/.test(src) && /metrics_range_v7:/.test(src) && /'cdr_metrics_v6'/.test(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8')), 'every cache that holds the new shape is bumped');
+  const ctx = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
+  const v = JSON.parse(JSON.stringify(ctx.teamMetricsRepView_({ teamTotals: { rung: 5, activeReps: 3, recentReps: 4, attSeconds: 280, spanish: { rung: 2, answered: 2 } },
+    reps: [{ spanish: { rung: 2 } }], queueSplit: { column: true, days: 3, splitDays: 1, from: '2026-12-07', extra: 'x' } })));
+  assert.ok(!('spanish' in v.teamTotals) && !('reps' in v), 'a rep is never sent a Spanish figure');
+  assert.deepStrictEqual(v.queueSplit, { column: true, days: 3, splitDays: 1, from: '2026-12-07' }, 'the window\'s split dates ride, field by field (FQ7)');
+  assert.deepStrictEqual([v.teamTotals.activeReps, v.teamTotals.recentReps, v.teamTotals.attSeconds], [3, 4, 280], 'the card\'s team figures ride');
+});
+
+test('26post S1: the headline card — the partner\'s goal sparkline (green above the target, amber below, a no-data day skipped), the figures grid, the Spanish cell beside whole totals, the split chip and the per-rep Spanish cell (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Math, isFinite, Array, Object });
+  c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>';
+  ['mStatCell_', 'mHeroCardHtml_', 'mPctValueHtml_', 'mGoalSparkSvg_', 'mSpanishStatCells_', 'mSplitChipHtml_', 'mTeamStatCells_', 'mFmtTalk_', 'mNoCallData_', 'mNoCallCell_', 'mTeamSpanishCell_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  // The goal sparkline.
+  const tr = [{ pctAnswered: 90 }, { pctAnswered: null }, { pctAnswered: 80 }, { pctAnswered: 88 }];
+  const svg = c.mGoalSparkSvg_(tr, 'pctAnswered', 85);
+  assert.ok(/class="m-gs-above"/.test(svg) && /class="m-gs-below"/.test(svg) && /class="m-spark-target"/.test(svg), 'both fills and the dashed target');
+  assert.strictEqual((/points="([^"]+)"/.exec(svg)[1].split(' ')).length, 3, 'THE NO-DATA DAY IS SKIPPED — three points, never a drop to zero (M9)');
+  assert.ok(/role="img"/.test(svg) && /latest 88%, target 85%/.test(svg), 'read aloud as the latest day against the target');
+  assert.strictEqual(c.mGoalSparkSvg_([{ pctAnswered: 90 }], 'pctAnswered', 85), '', 'one day: no chart');
+  assert.strictEqual(c.mGoalSparkSvg_(tr, 'pctAnswered', null), '', 'no target: no goal chart (H2 — no standard, no verdict)');
+  const gy = Number(/m-spark-target" x1="4" y1="([\d.]+)"/.exec(svg)[1]);
+  const above = /class="m-gs-above" d="([^"]+)"/.exec(svg)[1].match(/L[\d.]+,([\d.]+)/g).map((p) => Number(p.split(',')[1]));
+  const below = /class="m-gs-below" d="([^"]+)"/.exec(svg)[1].match(/L[\d.]+,([\d.]+)/g).map((p) => Number(p.split(',')[1]));
+  assert.ok(above.every((y) => y <= gy + 1e-9) && below.every((y) => y >= gy - 1e-9), 'the green fill stays above the target line, the amber below it');
+  // The Spanish cell.
+  assert.strictEqual(c.mSpanishStatCells_(null, 41, 'my').length, 0, 'no split day: no Spanish cell');
+  assert.strictEqual(c.mSpanishStatCells_({ rung: 0, answered: 0, missed: 0 }, 41, 'my').length, 0, 'no Spanish leg: none either');
+  const cell = c.mSpanishStatCells_({ rung: 12, answered: 11, missed: 1, attSec: 300 }, 41, 'my')[0];
+  assert.ok(/m-stat-l">Spanish</.test(cell) && /m-stat-v">11</.test(cell) && /27% of answered/.test(cell) && /inside the totals beside this figure, never added to them/.test(cell), cell);
+  // The split chip.
+  assert.strictEqual(c.mSplitChipHtml_({ days: 3, splitDays: 3, from: '2026-12-01' }, { column: true }), '', 'every day split: no chip');
+  assert.ok(/per-queue detail starts 2026-12-07/.test(c.mSplitChipHtml_({ days: 5, splitDays: 3, from: '2026-12-07' }, { column: true })), 'days before the split: named by the first split day');
+  assert.ok(/no per-queue detail for these dates/.test(c.mSplitChipHtml_({ days: 5, splitDays: 0, from: null }, { column: true })));
+  assert.ok(/no per-queue column/.test(c.mSplitChipHtml_(null, { column: false })), 'no column: said as that');
+  // The Team grid.
+  const labels = (cells) => Array.from(cells).map((h) => /m-stat-l">([^<]+)</.exec(h)[1]);   // a fresh array in this realm
+  const t = { rung: 40, answered: 36, missed: 4, attFormatted: '0:04:30', tttFormatted: '3:00:00', activeReps: 4, recentReps: 6, spanish: { rung: 9, answered: 8, missed: 1, attSec: 280 } };
+  assert.deepStrictEqual(labels(c.mTeamStatCells_(t, false, true)), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk', 'Active', 'Spanish']);
+  assert.ok(/m-stat-v">4 of 6</.test(c.mTeamStatCells_(t, false, true).join('')), 'one day: N of the reps with calls in 30 days');
+  assert.ok(/m-stat-v">4</.test(c.mTeamStatCells_(t, true, true).join('')) && !/ of 6/.test(c.mTeamStatCells_(t, true, true).join('')), 'a range: N alone');
+  assert.ok(!labels(c.mTeamStatCells_(t, false, false)).includes('Spanish'), 'a rep\'s view of the team: no Spanish cell');
+  assert.deepStrictEqual(labels(c.mTeamStatCells_({ hasCallData: false, callDataPending: true }, false, true)), ['Calls'], 'no call data: one cell that says why');
+  // The per-rep cell.
+  assert.ok(/m-sp-share">20%/.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: { rung: 9, answered: 8, missed: 1 }, split: { days: 5, splitDays: 5 } })));
+  assert.ok(/>0</.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: { rung: 0, answered: 0, missed: 0 }, split: { days: 5, splitDays: 5 } })), 'split days, no Spanish leg: a measured 0');
+  assert.ok(/>—</.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: null, split: { days: 5, splitDays: 0 } })) && /no per-queue detail/.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: null })), 'no split day: a dash with its reason, never 0');
+  assert.ok(/per-queue detail starts 2026-12-07/.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: { rung: 9, answered: 8, missed: 1 }, split: { days: 5, splitDays: 3, from: '2026-12-07' } })), 'some days before the split: the title says so');
+  // The card routes its % through the one helper.
+  const card = c.mHeroCardHtml_({ label: 'X', pct: null, stats: [c.mStatCell_('Rung', 3)], spark: '', foot: '' });
+  assert.ok(/m-hero-value"><span class="unit">—/.test(card) && !/m-h2-spark/.test(card) && !/m-h2-foot/.test(card), 'no rate: a dash; no trend, no foot: neither drawn');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

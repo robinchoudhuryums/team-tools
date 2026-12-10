@@ -928,6 +928,14 @@ longer sent to reps.
    and the last answer is kept in the browser (`umsStatsLast`, per account and
    role, 24 hours) — see [p26-s2](design-decisions.md#p26-s2).
 
+   **Since 26post S1 + S3 (operator 2026-12-09)** both views open on one
+   headline card in the partner dashboard's Company-snapshot layout — the %
+   answered, a grid of the call figures, the trend shaded against the target,
+   the Adjusted figures as its footnote — with the other figures as tiles under
+   it; and a bilingual rep's Spanish-queue calls, read from the DQE tab's Queue
+   Split column, are shown beside the whole totals (managers also get a team
+   figure and a per-rep column) — see [p26-s1-s3](design-decisions.md#p26-s1-s3).
+
    - **Metrics** — CDR integration module that reads DQE Historical
      Data from the CDR Report spreadsheet (the same sheet backing the
      `call-data-reporting` repo's Department Dashboard). Two tabs:

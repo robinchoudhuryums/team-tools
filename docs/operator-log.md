@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-10 — 26post S1 + S3 (the Stats card; Spanish-queue calls)
+
+Adds NO operator state: the DQE tab's Queue Split column (written by call-data-reporting) is read by
+its header — nothing to set.
+
+- Stats → Me and Team open on one card in the Department Dashboard's layout: the % answered, the call
+  figures, the trend shaded green above the target and amber below, the Adjusted figures under them.
+- A bilingual rep's Spanish-queue calls are shown beside the whole totals (never taken out of them);
+  managers also get a Spanish column and a team figure. Days before the call report split calls by
+  queue are labelled "per-queue detail starts <date>". Deploy Team Tools.
+
 ## 2026-12-09 — 26post DR (Dept Requests: resolve several at once)
 
 Adds NO operator state.
