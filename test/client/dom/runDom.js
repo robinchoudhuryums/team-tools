@@ -18849,3 +18849,60 @@ test('FO-26-112 DOM: the external composer\'s price picker and the Reference dra
   assert.ok(dimg && dimg.getAttribute('src') === 'data:image/png;base64,BBBB', 'the drawer\'s row shows the picture beside the name');
   assert.ok(/\$129\.00/.test(d.$('#kb-oop-results').textContent), 'and the price as before');
 });
+
+test('26post G DOM: a window last used yesterday — its first gesture opens the New day card and counts as NO activity; the card shows the clock fetched fresh and refuses every close; Start my day sends today\'s first ping from the click and reloads; unsaved work is asked about first; a shift across midnight gets no card', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.run.drain();
+  const ND = h.read('NEWDAY');
+  const H = 3600000;
+  const yesterday = '2000-01-01';
+  const gesture = () => h.document.dispatchEvent(new h.window.Event('pointerdown', { bubbles: true }));
+  const pings = () => h.run.pending('recordPresence').length + h.run.pending('recordActivityCounts').length;
+  // A shift across midnight: the day changed, but the window was used 20 minutes ago.
+  ND.lastUseDay = yesterday; ND.lastUseMs = Date.now() - 20 * 60000;
+  h.read('PRESENCE').sentAt = 0;
+  gesture();
+  assert.ok(!h.$('#newday-overlay.open'), 'THE GUARD: no card mid-shift');
+  assert.strictEqual(h.run.pending('recordPresence').length, 1, 'and the gesture pings as always');
+  h.run.drain();
+  // Left open overnight.
+  ND.lastUseDay = yesterday; ND.lastUseMs = Date.now() - 14 * H;
+  h.read('PRESENCE').sentAt = 0;
+  gesture();
+  const ov = h.$('#newday-overlay');
+  assert.ok(ov && ov.classList.contains('open') && /New day/.test(ov.textContent), 'the first gesture opens the card');
+  assert.strictEqual(pings(), 0, 'THE POINT: the gesture behind the card is not today\'s activity');
+  assert.ok(/last used on Saturday, Jan 1\./.test(ov.textContent), 'it says when the window was last used, as a day');
+  h.run.flushSuccess({ punches: [{ type: 'ClockIn', time: '08:04:00' }], timezoneAbbr: 'CST', nextActions: ['LunchOut', 'ClockOut', 'Adjust'] }, 'getEmployeeState');
+  assert.ok(/clocked in since 8:04 AM CST/.test(ov.textContent), 'the clock, fetched fresh');
+  gesture();
+  assert.strictEqual(pings(), 0, 'more gestures on the card: still none');
+  h.window.closeOverlay(ov);
+  assert.ok(ov.classList.contains('open'), 'Escape, the backdrop and every close path leave it open — the one way out is Start my day');
+  // Unsaved work on the page: asked first; "Keep this window" sends nothing.
+  h.read('registerLeaveGuard_')(h.read('currentView'), () => 'The Config page has unsaved changes.');
+  let reloaded = 0;
+  h.window.reloadApp_ = () => { reloaded++; };
+  h.window.newDayStart_();
+  assert.ok(/Start the day with unsaved work/.test(h.document.body.textContent) && /unsaved changes/.test(h.document.body.textContent), 'the unsaved work is named');
+  assert.strictEqual(h.run.pending('recordPresence').length, 0, 'nothing sent while it asks');
+  const dlg = Array.from(h.document.querySelectorAll('.overlay.ui-dialog.open')).pop();
+  dlg.querySelector('.ui-dialog-cancel').click();
+  await tick(); await tick();
+  assert.ok(ov.classList.contains('open') && h.run.pending('recordPresence').length === 0 && reloaded === 0, '"Keep this window" keeps the card and sends nothing');
+  h.read('registerLeaveGuard_')(h.read('currentView'), () => '');
+  // Start my day: today's first ping, from this click, then the reload.
+  h.window.newDayStart_();
+  const go = h.$('#newday-go');
+  assert.ok(go.disabled && /Starting/.test(go.textContent), 'the button waits');
+  assert.strictEqual(h.run.pending('recordPresence').length, 1, 'ONE ping — today\'s activity starts here');
+  h.window.newDayStart_();
+  assert.strictEqual(h.run.pending('recordPresence').length, 1, 'a second press sends nothing more');
+  assert.strictEqual(reloaded, 0, 'no reload before the ping is answered (or its wait runs out)');
+  h.run.flushSuccess({ success: true, logged: true }, 'recordPresence');
+  assert.strictEqual(reloaded, 1, 'answered: the app reloads — the latest version, today\'s data');
+  h.flushTimers();
+  assert.strictEqual(reloaded, 1, 'and the wait\'s own timer does not reload twice');
+});

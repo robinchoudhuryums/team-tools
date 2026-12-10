@@ -51988,7 +51988,10 @@ test('FT1: the held row and the layer above the pad have their rules, the recove
   assert.ok(zOf('.overlay.overlay-above-panels') > pad, 'which is above the floating pad');
   const core = fs.readFileSync(path.join(PA_WEB, 'script_core.html'), 'utf8');
   assert.ok(/extraClass: 'overlay-above-panels' \}\);/.test(extractFunction('script_core.html', 'manualCopyModal_')), 'and rides extraClass (g134) — for EVERY caller since FX4, not only one that asks');
-  assert.ok(core.indexOf('overlay-above-panels') === core.lastIndexOf('overlay-above-panels'), 'one writer');
+  // 26post G: the New day card rides the same layer — its one way out must never sit under an open pad.
+  const writers = [];
+  ['manualCopyModal_', 'newDayOpen_'].forEach((f) => { if (/extraClass: 'overlay-above-panels'/.test(extractFunction('script_core.html', f))) writers.push(f); });
+  assert.strictEqual((core.match(/overlay-above-panels/g) || []).length, writers.length, 'the writers are named — the copy dialog and the New day card');
   const rec = stripJsComments_(extractFunction('cn/script_callnotes.html', 'cnScratchRecover_'));
   assert.ok(/if \(CN_SCRATCH\.recovering\[lostPage\]\) return;/.test(rec), 'one add per text');
   const marks = rec.indexOf('CN_SCRATCH.unchecked[lostPage] = true'), asks = rec.indexOf("cnScratchPageOp_('add'");
@@ -57432,6 +57435,49 @@ test('26post N: the panel — one switch per email in its group, where it still 
   assert.ok(/daily brief is on/.test(html), 'a manager is told what rides the brief');
   assert.ok(/np-err" role="status">Not saved — quota\./.test(html), 'a failed save is said');
   assert.ok(!/<input/.test(html), 'THE GUARD: no input — a change event would mark the overlay dirty and Done would ask "Discard changes?" about work that was already saved');
+});
+
+console.log('\n26post G (operator 2026-12-10) — the New day card; FO-26-114');
+test('26post G: the card is due on the first use of a window last used on an EARLIER day AND idle for hours — a shift that crosses midnight (the India team\'s evening) never stops that long, so the card never lands on a call (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({});
+  vm.runInContext(extractFnFrom(core, 'newDayDue_'), c);
+  const H = 3600000, IDLE = Number(/var NEWDAY_IDLE_MS = (\d+) \* 60 \* 60 \* 1000;/.exec(core)[1]) * H;
+  assert.strictEqual(IDLE, 4 * H, 'four hours');
+  const now = Date.UTC(2026, 11, 10, 14, 0);
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - 14 * H, '2026-12-10', now, IDLE), true, 'left open overnight: due');
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - IDLE, '2026-12-10', now, IDLE), true, 'exactly the idle: due');
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - 20 * 60000, '2026-12-10', now, IDLE), false, 'THE GUARD: a shift crossing midnight, used 20 minutes ago — not due');
+  assert.strictEqual(c.newDayDue_('2026-12-10', now - 14 * H, '2026-12-10', now, IDLE), false, 'a long idle on the same day — not due (reload is the deploy beacon\'s job)');
+  assert.strictEqual(c.newDayDue_('', now - 14 * H, '2026-12-10', now, IDLE), false, 'no day known yet — never guessed');
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - 14 * H, '', now, IDLE), false);
+  vm.runInContext(extractFnFrom(core, 'newDayDayText_'), c);
+  assert.deepStrictEqual([c.newDayDayText_('2026-12-09'), c.newDayDayText_('2027-01-01'), c.newDayDayText_('nope')], ['Wednesday, Dec 9', 'Friday, Jan 1', ''], 'the day as words, whatever the browser\'s timezone');
+});
+
+test('26post G: the clock line is read from a FRESH state for everyone — not clocked in, clocked in since the first clock-in, on lunch, clocked out; ADP-kept hours and a day off said as such; a failed read says so (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Array });
+  vm.runInContext(extractFnFrom(core, 'remindFmtMin_') + '\n' + extractFnFrom(core, 'newDayStatus_'), c);
+  const S = (st) => JSON.parse(JSON.stringify(c.newDayStatus_(st)));
+  assert.deepStrictEqual(S(null), { text: 'Checking your clock…', tone: '' });
+  assert.strictEqual(S({ error: 'x' }).tone, 'warn');
+  assert.ok(/kept in ADP/.test(S({ clockRemindersOff: true, punches: [] }).text), 'the India team: their hours are kept in ADP, never "not clocked in"');
+  assert.ok(/day off/.test(S({ offToday: true, punches: [] }).text));
+  assert.deepStrictEqual(S({ punches: [], timezoneAbbr: 'CST' }), { text: 'You are not clocked in yet today.', tone: 'warn' });
+  const P = (...t) => t.map((x) => ({ type: x[0], time: x[1] }));
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04:00']), timezoneAbbr: 'CST' }).text, 'You are clocked in since 8:04 AM CST.');
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04'], ['LunchOut', '12:30']), timezoneAbbr: 'CST' }).text, 'You are on lunch since 12:30 PM CST.');
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04'], ['LunchOut', '12:30'], ['LunchIn', '13:01']) }).text, 'You are clocked in since 8:04 AM.', 'back from lunch: still since the first clock-in');
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04'], ['ClockOut', '17:02']), timezoneAbbr: 'CST' }).text, 'You clocked out at 5:02 PM CST.');
+  assert.ok(/^function presenceOnGesture_\(e\) \{\s*try \{\s*if \(newDayOnGesture_\(\)\) return;\s*actCount_\(e\);/.test(stripJsComments_(extractFnFrom(core, 'presenceOnGesture_')).trim()),
+    'the presence handler asks FIRST — a gesture behind the card is neither counted nor pinged');
+});
+
+test('FO-26-114: the composer\'s price-picker sub-line is sized on its base rule, not only inside the OOP Order picker (source)', () => {
+  const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(/\.cn-oop-row-eff \{[^}]*font-size: 11\.5px;/.test(cn), 'the base rule carries the size');
+  assert.ok(!/\.cn-oopo-search \.cn-oop-row-eff/.test(cn), 'and the scoped copy is gone — one rule');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

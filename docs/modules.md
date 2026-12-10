@@ -350,6 +350,8 @@ press (Admin → System → Reference lookups) into the KB store — see [p26-o2
 **26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
 (the shell, `script_core.html`); the senders across the server ask the choice — see [p26-n](design-decisions.md#p26-n).
 The external composer's price picker and the Reference drawer's lookup draw the O2 pictures too (FO-26-112).
+**26post G:** the shell opens a window last used on an earlier day (and idle four hours) with a New day card — Start
+my day reloads and sends the day's first activity ping; the clock status is read fresh — see [p26-g](design-decisions.md#p26-g).
 
 ## Call Notes
 

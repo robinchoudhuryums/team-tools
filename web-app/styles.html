@@ -321,6 +321,14 @@
   .np-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
   .np-state { min-width: 56px; text-align: left; }
   .np-row.is-always .np-label { font-weight: 500; }
+  /* 26post G — the New day card: one way out, the status of the clock fetched fresh. */
+  .nd-modal { max-width: 460px; width: 100%; }
+  .nd-kicker { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-ink); }
+  .nd-lead { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 8px 0 12px; }
+  .nd-status { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--ink); line-height: 1.4;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-2); }
+  .nd-status.is-good { border-color: var(--good); background: var(--good-soft); }
+  .nd-status.is-warn { border-color: var(--warn); background: var(--warn-soft); }
   .np-lock { flex: 0 0 auto; display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
   /* View-as banner — the instance-banner shape in a distinct fixed blue
      (INV-166: a banner that must be unmistakable takes fixed colors), so an

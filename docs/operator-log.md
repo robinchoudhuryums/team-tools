@@ -11,6 +11,14 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-10 — 26post G (the New day card) + FO-26-114
+
+A window left open from an earlier day now opens, on its first use, with a **New day** card: it shows the person's
+clock status and one button, **Start my day**, which reloads the app (the latest version, today's data) and starts the
+day's activity from that click — a click on a stale window no longer counts as being at work. It needs a new day AND
+four hours without use, so an evening shift that crosses midnight is never interrupted. Nothing to set up. Deploy
+Team Tools.
+
 ## 2026-12-10 — 26post N (email notifications per person) + FO-26-112
 
 Everyone now has **Settings → Email notifications**: one switch per automated email they receive, each line saying

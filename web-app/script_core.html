@@ -1374,7 +1374,7 @@ function leaveGuardBlocks_(proceed) {
   return true;
 }
 window.addEventListener('beforeunload', function (e) {
-  if (typeof currentView === 'undefined' || !leaveGuardText_(currentView)) return;
+  if (typeof currentView === 'undefined' || _newDayLeaving || !leaveGuardText_(currentView)) return;   // 26post G: already asked
   e.preventDefault(); e.returnValue = '';   // the browser's own "leave site?" — its words, not ours
 });
 
@@ -2788,6 +2788,7 @@ function actFlush_() {
 }
 function presenceOnGesture_(e) {
   try {
+    if (newDayOnGesture_()) return;   // 26post G: a gesture behind the New day card is not activity
     actCount_(e);
     var now = Date.now();
     if (now - PRESENCE.sentAt < PRESENCE_MIN_GAP_MS) return;
@@ -2800,11 +2801,162 @@ function presenceOnGesture_(e) {
   } catch (err) { /* never break input handling */ }
 }
 function presenceBind_() {
+  newDayInit_();                                  // 26post G — this window's last use is now
   if (PRESENCE.bound) return;                     // idempotent (the shell may re-render)
   PRESENCE.bound = true;
   // Capture + passive: sees every gesture without delaying or altering it.
   document.addEventListener('pointerdown', presenceOnGesture_, { capture: true, passive: true });
   document.addEventListener('keydown', presenceOnGesture_, { capture: true, passive: true });
+}
+
+// ── 26post G (operator 2026-12-10) — the "New day" card ──────────────────────
+// The operator asked whether the app should ask for a sign-in each work day: a
+// window left open overnight runs yesterday's code and data, and its first
+// gesture counted as today's activity before the rep had decided to start.
+// The app cannot make Google ask for a sign-in; instead, the FIRST use of a
+// window last used on an earlier day shows a card whose one way out is "Start
+// my day": it sends today's first activity ping from that deliberate click and
+// reloads the app (the latest code, today's data). The card shows the clock-in
+// status, fetched fresh, for everyone.
+// The rule needs BOTH a new day AND a long idle (NEWDAY_IDLE_MS): a shift that
+// crosses midnight in the rep's own timezone — the India team's evening shift —
+// never stops long enough, so the card never lands on a call in progress.
+var NEWDAY_IDLE_MS = 4 * 60 * 60 * 1000;
+var NEWDAY_PING_WAIT_MS = 4000;    // the reload waits this long at most for the ping's answer
+var NEWDAY = { lastUseMs: 0, lastUseDay: '', open: false, starting: false, state: null, err: '', bound: false };
+/** PURE (Node-pinned) — is this use the first of a new day? */
+function newDayDue_(lastUseDay, lastUseMs, today, nowMs, idleMs) {
+  if (!lastUseDay || !today || lastUseDay === today) return false;
+  return (nowMs - lastUseMs) >= idleMs;
+}
+function newDayToday_() {
+  try { return (typeof empState !== 'undefined' && empState) ? isoDateTz(empTz()) : ''; } catch (e) { return ''; }
+}
+function newDayInit_() {
+  NEWDAY.lastUseMs = Date.now();
+  NEWDAY.lastUseDay = newDayToday_();
+  if (NEWDAY.bound) return;
+  NEWDAY.bound = true;
+  // Coming back to the window is not activity, but it is when the card is due.
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') newDayCheck_(); });
+  window.addEventListener('focus', function () { newDayCheck_(); });
+}
+/** true = the card is (now) open: it is shown when due. */
+function newDayCheck_() {
+  if (NEWDAY.open) return true;
+  var today = newDayToday_();
+  if (!newDayDue_(NEWDAY.lastUseDay, NEWDAY.lastUseMs, today, Date.now(), NEWDAY_IDLE_MS)) return false;
+  newDayOpen_();
+  return true;
+}
+/** Asked FIRST by the presence handler. true = the gesture is held: the card is
+ *  open, so the gesture counts as no activity — today's starts from the button. */
+function newDayOnGesture_() {
+  if (newDayCheck_()) return true;
+  NEWDAY.lastUseMs = Date.now();
+  NEWDAY.lastUseDay = newDayToday_() || NEWDAY.lastUseDay;
+  return false;
+}
+/** PURE (Node-pinned) — the clock line from a FRESH getEmployeeState:
+ *  {text, tone}. The time is the rep's own (the punches' timezone). */
+function newDayStatus_(st) {
+  if (!st) return { text: 'Checking your clock…', tone: '' };
+  if (st.error) return { text: 'Your clock could not be checked just now — Start my day loads it.', tone: 'warn' };
+  if (st.clockRemindersOff) return { text: 'Your hours are kept in ADP — there is nothing to clock in here.', tone: '' };
+  if (st.offToday) return { text: 'You have the day off today.', tone: '' };
+  var ps = Array.isArray(st.punches) ? st.punches : [];
+  var known = ['ClockIn', 'LunchOut', 'LunchIn', 'ClockOut'];
+  var last = null, firstIn = null;
+  for (var i = 0; i < ps.length; i++) {
+    if (!ps[i] || known.indexOf(ps[i].type) < 0) continue;
+    if (ps[i].type === 'ClockIn' && !firstIn) firstIn = ps[i];
+    last = ps[i];
+  }
+  var at = function (p) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(String((p && p.time) || ''));
+    return m ? remindFmtMin_(Number(m[1]) * 60 + Number(m[2])) + (st.timezoneAbbr ? ' ' + st.timezoneAbbr : '') : '';
+  };
+  if (!last) return { text: 'You are not clocked in yet today.', tone: 'warn' };
+  if (last.type === 'ClockOut') return { text: 'You clocked out at ' + at(last) + '.', tone: '' };
+  if (last.type === 'LunchOut') return { text: 'You are on lunch since ' + at(last) + '.', tone: 'good' };
+  return { text: 'You are clocked in since ' + at(firstIn || last) + '.', tone: 'good' };
+}
+function newDayOpen_() {
+  NEWDAY.open = true; NEWDAY.starting = false; NEWDAY.state = null;
+  // The one way out is Start my day: the hook keeps the card open for Escape,
+  // the backdrop and any close path (a hook may refuse — INV-145).
+  ensureOverlay('newday-overlay', { labelledBy: 'newday-h', extraClass: 'overlay-above-panels', onClose: function () {} });
+  newDayPaint_();
+  try {
+    google.script.run
+      .withSuccessHandler(function (s) { if (!NEWDAY.open) return; NEWDAY.state = s || { error: 'No answer.' }; newDayPaint_(); })
+      .withFailureHandler(function (e) { if (!NEWDAY.open) return; NEWDAY.state = { error: (e && e.message) || 'Server error' }; newDayPaint_(); })
+      .getEmployeeState();
+  } catch (e) { NEWDAY.state = { error: 'Server error' }; newDayPaint_(); }
+}
+/** PURE (Node-pinned) — 'Wednesday, Dec 9' for a yyyy-MM-dd day ('' when it is not one). */
+function newDayDayText_(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return '';
+  var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var mons = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return days[d.getUTCDay()] + ', ' + mons[d.getUTCMonth()] + ' ' + d.getUTCDate();
+}
+/** PURE-ish (Node-pinned) — the card's markup for the state. */
+function newDayHtml_(st, since, starting) {
+  var line = newDayStatus_(st);
+  return '<div class="modal nd-modal" onclick="event.stopPropagation()">' +
+    '<div class="nd-kicker">New day</div>' +
+    '<div class="modal-title" id="newday-h">Start your day in Team Tools</div>' +
+    '<p class="nd-lead">This window was last used ' + (newDayDayText_(since) ? 'on ' + esc(newDayDayText_(since)) : 'on an earlier day') +
+      '. Start the day to load today’s Team Tools — the latest version and today’s data. Your activity today counts from this click.</p>' +
+    '<div class="nd-status' + (line.tone ? ' is-' + line.tone : '') + '" role="status">' + icon('clock', 14) + ' <span>' + esc(line.text) + '</span></div>' +
+    '<div class="modal-footer"><button type="button" class="btn-modal-ok" id="newday-go"' + (starting ? ' disabled aria-busy="true"' : '') +
+      ' onclick="newDayStart_()">' + (starting ? 'Starting…' : 'Start my day') + '</button></div>' +
+  '</div>';
+}
+function newDayPaint_() {
+  var ov = document.getElementById('newday-overlay');
+  if (!ov) return;
+  ov.innerHTML = newDayHtml_(NEWDAY.state, NEWDAY.lastUseDay, NEWDAY.starting);
+}
+/** What a reload would lose in this window: the page's leave guard and any
+ *  open editor overlay with typed work (the g166 rule), else ''. */
+function newDayUnsaved_() {
+  var out = [];
+  try { if (typeof currentView !== 'undefined' && currentView) { var t = leaveGuardText_(currentView); if (t) out.push(t); } } catch (e) {}
+  try {
+    Array.prototype.forEach.call(document.querySelectorAll('.overlay.open'), function (el) {
+      if (el.id === 'newday-overlay') return;
+      if (typeof overlayNeedsDiscardAsk_ === 'function' && overlayNeedsDiscardAsk_(el)) {
+        out.push('What you have entered in ' + ((el._unsaved && el._unsaved.what) || 'an open form') + ' has not been saved.');
+      }
+    });
+  } catch (e) {}
+  return out.join('\n');
+}
+var _newDayLeaving = false;
+function newDayStart_() {
+  if (NEWDAY.starting) return;
+  var go = function () {
+    NEWDAY.starting = true;
+    newDayPaint_();
+    var done = false;
+    var finish = function () { if (done) return; done = true; _newDayLeaving = true; reloadApp_(); };
+    // Today's first activity, from this click: the server-timed ping the
+    // presence beacon sends, with whatever counts are held (none — the gestures
+    // behind the card were not counted).
+    try {
+      PRESENCE.sentAt = Date.now();
+      google.script.run.withSuccessHandler(finish).withFailureHandler(finish).recordPresence(actTake_());
+    } catch (e) { finish(); return; }
+    setTimeout(finish, NEWDAY_PING_WAIT_MS);
+  };
+  var lose = newDayUnsaved_();
+  if (!lose) { go(); return; }
+  uiConfirm({ title: 'Start the day with unsaved work?', message: lose + '\nStarting the day reloads this window, and that is lost.',
+    confirmLabel: 'Start my day', cancelLabel: 'Keep this window', tone: 'danger' }).then(function (ok) { if (ok) go(); });
 }
 
 function remindersStart_() {
