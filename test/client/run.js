@@ -57560,6 +57560,14 @@ test('FO-26-107: the counts — the tally counts filler per day and keeps it (cn
   assert.ok(/var CN_WIN_COUNT_PREFIX = 'cnwin:v2:';/.test(m) && /JSON\.stringify\(\[c\.n, c\.i, c\.t, c\.s, c\.f\]\)/.test(m), 'the kept day carries the filler count, under a new key (INV-85)');
   assert.strictEqual((m.match(/cnNoteCoverage_\([^)]*noteRes\.filler\)/g) || []).length, 4, 'the four per-rep Stats coverage sites pass it');
   assert.ok(/cnNoteCoverage_\(teamTotals\.noteCount, teamTotals\.answered, teamTotals\.noteFiller\)/.test(m) && /cnNoteCoverage_\(reps\[ri\]\.totalNotes, cdr \? cdr\.totalAnswered : 0, reps\[ri\]\.noteFiller\)/.test(m), 'the team total and the shift table');
+  // Driven: a rep (not a manager) is refused before the roster or any Sheet is read.
+  let rosterReads = 0;
+  const gc = vm.createContext({ String, Number, Math, Object, Array, JSON, getEmployeeInfo_: () => ({ id: 'E1', isManager: false }),
+    getEmployeeRosterRows_: () => { rosterReads++; return [['h']]; }, cnWinDays_: () => ['2026-12-01'] });
+  vm.runInContext(extractRawFunction('Code.js', 'managerGetThinNotes'), gc);
+  assert.deepStrictEqual([gc.managerGetThinNotes('E2', '2026-12-01', '2026-12-01').error, rosterReads], ['Manager access required.', 0], 'THE GATE: a rep is refused before any read');
+  gc.getEmployeeInfo_ = () => null;
+  assert.strictEqual(gc.managerGetThinNotes('E2', '2026-12-01', '2026-12-01').error, 'Manager access required.', 'no caller is refused too');
   const g = stripJsComments_(extractRawFunction('Code.js', 'managerGetThinNotes'));
   assert.ok(g.indexOf("'Manager access required.'") < g.indexOf('getEmployeeRosterRows_') && g.indexOf('getEmployeeRosterRows_') < g.indexOf('getCallNotesSheet_'), 'refused before any read');
   assert.ok(/empRosterEmail_\(rows\[i\]\)/.test(g) && /cnEnrolledSheetId_\(rows\[i\]\)/.test(g), 'a rep on the roster, column L through the one predicate (F14)');
