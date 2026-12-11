@@ -1706,7 +1706,7 @@ document.getElementById('exp-submit').addEventListener('click', () => {
             : '')
           // DQ3 (cycle 26): inferred times a manager confirmed as is — counted, not listed.
           + expConfirmedHtml_(result.inferredConfirmedCount)
-          + expHolidayHtml_(result.holidayCredits, result.holidayError);   // 26post P2
+          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater);   // 26post P2 (+ F39)
       }
       let exWin = null;
       try { exWin = window.open(result.url, '_blank'); } catch (_) { exWin = null; }
@@ -2540,6 +2540,12 @@ function deSyncRangeMode_() {
       ? 'Range mode applies one break pair per day'
       : (count >= DE_MAX_BREAKS ? 'Maximum ' + DE_MAX_BREAKS + ' breaks' : '');
   }
+  // F76 (Cycle 28): the weekends-and-holidays box belongs to range mode only,
+  // and leaving range mode unticks it — the next range starts from "skip".
+  var closedRow = document.getElementById('de-range-closed-row');
+  var closedBox = document.getElementById('de-range-closed');
+  if (closedRow) closedRow.hidden = !rangeMode;
+  if (closedBox && !rangeMode) closedBox.checked = false;
   if (note) {
     var over = rangeMode && count > 1;
     note.hidden = !rangeMode;
@@ -2660,7 +2666,7 @@ function expConfirmedHtml_(n) {
 /** PURE (Node + DOM pinned) — 26post P2: the holiday hours to type into ADP
  *  by hand, one line per holiday with the reps it credits; a calendar that
  *  could not be read is said. '' when the range holds no weekday holiday. */
-function expHolidayHtml_(list, error) {
+function expHolidayHtml_(list, error, later) {
   if (error) return '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
   const by = {};
   (list || []).forEach(function (c) {
@@ -2668,12 +2674,19 @@ function expHolidayHtml_(list, error) {
     (by[k] = by[k] || []).push(c.name || c.id);
   });
   const keys = Object.keys(by).sort();
-  if (!keys.length) return '';
+  // Cycle 28 F39: a holiday in the range that has not happened yet credits
+  // nobody yet — named, so the list above is not read as the whole range's.
+  var laterHtml = (later && later.length)
+    ? '<div class="exp-inferred exp-holiday">Not credited yet — the day has not come: ' +
+      later.map(function (h) { return esc(h.date) + (h.name ? ' · ' + esc(h.name) : ''); }).join('; ') +
+      '. Export again after it for its hours.</div>'
+    : '';
+  if (!keys.length) return laterHtml;
   return '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
     keys.map(function (k) {
       const p = k.split('|');
       return '<li>' + esc(p[0]) + ' · ' + esc(p[1]) + ' — ' + esc(p[2]) + ' h each: ' + esc(by[k].join(', ')) + '</li>';
-    }).join('') + '</ul></details>';
+    }).join('') + '</ul></details>' + laterHtml;
 }
 function deHourLabel_(h) { h = ((h % 24) + 24) % 24; return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'); }
 /** PURE (DOM-free; Node + DOM pinned) — the activity panel for one day.
@@ -2983,7 +2996,25 @@ function deApplyRangePrefill_() {
 /** PURE — the confirm text for a range save: every slot that will be SET, in
  *  12-hour time (an AM/PM slip is the costly mistake here), or '' when there
  *  is nothing to write. */
-function deRangeSummary_(slots, fromIso, toIso) {
+/** PURE (Node-pinned) — Cycle 28 F76: a range's days, and how many of them
+ *  are closed (a Saturday, a Sunday or a company holiday from the list the
+ *  page was served with). The SERVER decides what is skipped; this is what the
+ *  confirm says before it does. */
+function deRangeDays_(fromIso, toIso, holidays) {
+  var hol = {};
+  (holidays || []).forEach(function (d) { hol[String(d)] = true; });
+  var total = 0, closed = 0;
+  for (var d = fromIso; d <= toIso && total <= 366; d = deNextDay_(d)) {
+    total++;
+    var dow = new Date(d + 'T00:00:00Z').getUTCDay();
+    if (dow === 0 || dow === 6 || hol[d]) closed++;
+  }
+  return { total: total, closed: closed };
+}
+function deRangeHolidays_() {
+  try { return (typeof window !== 'undefined' && window.SERVER_COMPANY_HOLIDAYS) || []; } catch (e) { return []; }
+}
+function deRangeSummary_(slots, fromIso, toIso, includeClosed, holidays) {
   var lines = [];
   function t(v) {
     var p = String(v || '').split(':');
@@ -2996,11 +3027,27 @@ function deRangeSummary_(slots, fromIso, toIso) {
   });
   if (slots.ClockOut) lines.push('Clock Out ' + t(slots.ClockOut));
   if (!lines.length) return '';
-  var days = 0;
-  for (var d = fromIso; d <= toIso && days <= 366; d = deNextDay_(d)) days++;
-  return 'On every day from ' + fromIso + ' to ' + toIso + ' (' + days + ' day' + (days === 1 ? '' : 's') + ') these times will be SET — ' +
+  // F76: which days — the workdays, unless the manager ticked the box; said in numbers.
+  var n = deRangeDays_(fromIso, toIso, holidays);
+  var pl = function (k) { return k + ' day' + (k === 1 ? '' : 's'); };
+  var which;
+  if (!n.closed) which = 'On every day from ' + fromIso + ' to ' + toIso + ' (' + pl(n.total) + ')';
+  else if (includeClosed) which = 'On EVERY day from ' + fromIso + ' to ' + toIso + ' (' + pl(n.total) + ', INCLUDING ' + n.closed +
+    ' on a weekend or a company holiday — a punch there can count as overtime or as a holiday worked)';
+  else which = 'On every WORKDAY from ' + fromIso + ' to ' + toIso + ' (' + (n.total - n.closed) + ' of ' + pl(n.total) + ' — ' + n.closed +
+    ' on a weekend or a company holiday ' + (n.closed === 1 ? 'is' : 'are') + ' skipped)';
+  return which + ' these times will be SET — ' +
     'an existing punch of the same type is replaced:\n\n' + lines.join('\n') +
     '\n\nBlank slots are left unchanged.';
+}
+/** PURE (Node-pinned) — F76: what a range apply skipped, for its toast: the
+ *  count and up to three of the days with the server's own reason. */
+function deRangeSkippedSaid_(result) {
+  var list = (result && result.skipped) || [];
+  var k = Number(result && result.skippedClosed) || list.length;
+  if (!k) return '';
+  var named = list.slice(0, 3).map(function (x) { return String(x.date || '') + ' (' + String(x.why || 'closed') + ')'; });
+  return ' — skipped ' + k + ' closed day' + (k === 1 ? '' : 's') + (named.length ? ': ' + named.join(', ') + (k > named.length ? ' and ' + (k - named.length) + ' more' : '') : '');
 }
 function deSetLoading_(on, note) {
   var sub = document.getElementById('day-edit-subtitle');
@@ -3328,9 +3375,16 @@ document.getElementById('de-save').addEventListener('click', function () {
   var btn = document.getElementById('de-save');
   // F1 (cycle 25): a range save writes to every day — say exactly what, first.
   var rangeSummary = '';
+  // F76: weekends and company holidays are written only when the box is ticked.
+  var includeClosed = !!(rangeMode && (document.getElementById('de-range-closed') || {}).checked);
   if (rangeMode) {
-    rangeSummary = deRangeSummary_(slots, _deDate, toDate);
+    rangeSummary = deRangeSummary_(slots, _deDate, toDate, includeClosed, deRangeHolidays_());
     if (!rangeSummary) { showToast('Type at least one time to apply across the range, or clear “To”', 'toast-error'); return; }
+    var rangeDays = deRangeDays_(_deDate, toDate, deRangeHolidays_());
+    if (!includeClosed && rangeDays.closed >= rangeDays.total) {
+      showToast('Every day in this range is a weekend or a company holiday — tick “Also write on weekends and company holidays”, or change the dates', 'toast-error');
+      return;
+    }
   }
   var onOk = function (result) {
     btn.disabled = false;
@@ -3341,8 +3395,9 @@ document.getElementById('de-save').addEventListener('click', function () {
     closeOverlay(document.getElementById('day-edit-overlay'), { saved: true });   // F63: saved, not discarded
     if (typeof payStmtReturnAfterEdit_ === 'function') payStmtReturnAfterEdit_(savedEmp);   // 25post B4
     showToast(rangeMode
-      ? ('Applied ' + (result.punchesWritten || 0) + ' punch(es) across ' + (result.daysTouched || 0) + ' day(s)')
+      ? ('Applied ' + (result.punchesWritten || 0) + ' punch(es) across ' + (result.daysTouched || 0) + ' day(s)' + deRangeSkippedSaid_(result))
       : (result.changes > 0 ? result.summary : 'No changes needed'), 'toast-success');
+    if (rangeMode && result.holidayError) showToast(result.holidayError, 'toast-warn');   // F76: weekends only were skipped — said
     refreshViewIfCurrent('manage', 'Refreshing…', loadManagerDashboard);
   };
   var onErr = function (err) {
@@ -3355,7 +3410,7 @@ document.getElementById('de-save').addEventListener('click', function () {
     btn.textContent = 'Saving…';
     if (rangeMode) {
       google.script.run.withSuccessHandler(onOk).withFailureHandler(onErr)
-        .managerSaveDayRange(_deEmpId, _deDate, toDate, slots, reason);
+        .managerSaveDayRange(_deEmpId, _deDate, toDate, slots, reason, includeClosed);
     } else {
       google.script.run.withSuccessHandler(onOk).withFailureHandler(onErr)
         .managerSaveDay(_deEmpId, _deDate, slots, reason);
@@ -3364,7 +3419,7 @@ document.getElementById('de-save').addEventListener('click', function () {
   if (!rangeMode) { send(); return; }
   var empId = _deEmpId, fromDate = _deDate;
   uiConfirm({
-    title: 'Apply to every day in the range?',
+    title: includeClosed ? 'Apply to every day in the range?' : 'Apply to the workdays in the range?',
     message: rangeSummary,
     confirmLabel: 'Apply to the range',
   }).then(function (ok) {

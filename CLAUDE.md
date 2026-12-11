@@ -964,9 +964,9 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2016 | `node test/client/run.js` |
-| DOM harness tests | 568 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 359 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2022 | `node test/client/run.js` |
+| DOM harness tests | 571 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 361 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 358 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 65 | `'Admin access required.'` in the server source |
 | Manager-gated endpoints | 120 | `'Manager access required.'` or `assertManagerCaller_` in the server source |

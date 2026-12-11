@@ -5825,6 +5825,7 @@ function exportAdpRange(startDate, endDate) {
       archivedRowCount: result.archivedRowCount || 0,
       inferredCount: result.inferredCount || 0, inferred: result.inferred || [],   // E2
       holidayCredits: result.holidayCredits || [], holidayError: result.holidayError || '',   // 26post P2
+      holidayLater: result.holidayLater || [],   // F39
       inferredConfirmedCount: result.inferredConfirmedCount || 0 };   // DQ3
   } catch (err) { return { error: err.message }; }
 }
@@ -6414,6 +6415,12 @@ function getOrCreateTimesheetArchiveTab_(ss, liveSheet) {
   }
   return sheet;
 }
+/** PURE (Node-pinned) — Cycle 28 F38: the Timesheet's '@' columns that exist
+ *  in a tab `width` columns wide (a tab with no column K names none — the
+ *  mover formats exactly the columns it is given). */
+function timesheetArchiveTextIdx_(width) {
+  return ADP_TEXT_IDX.filter(function (i) { return i < width; });
+}
 /** Timesheet cold-archive (#7, INV-153). MOVES Timesheet rows older than the
  *  window into TimesheetArchive (same spreadsheet — same payroll/PHI boundary,
  *  no new operator store); NOTHING is ever deleted from the archive (payroll
@@ -6448,8 +6455,13 @@ function archiveOldTimesheetRows() {
       if (!live) noTab = true;
       else {
         const archive = getOrCreateTimesheetArchiveTab_(ss, live);
+        const liveWidth = Math.max(live.getLastColumn(), 9);
         moved = archiveSheetRowsOlderThan_(live, archive, ADP.DATE, cutoffMs,
-          { headerRows: 2, width: Math.max(live.getLastColumn(), 9),
+          { headerRows: 2, width: liveWidth,
+            // F38 (Cycle 28): column K (the adjustment's reason) is an '@' cell
+            // in the Timesheet and stays one in the archive — moved with no
+            // textIdx, "12/5" arrived as a Date. Only the columns the live tab has.
+            textIdx: timesheetArchiveTextIdx_(liveWidth),
             // F3 (cycle 12): bounded per run — see the constant.
             maxRows: TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN });
       }
@@ -6662,23 +6674,32 @@ function runDailyExportCheck() {
     const day = mailRunToday_();
     if (!day.send) { stampDigestLastRun_('exportCheck'); return mailSkippedOutcome_('runDailyExportCheck', day); }
     const now = new Date();
+    // Cycle 28 F68: sendAutomatedExport_ never throws — its own catch writes
+    // the audit row and tries the "FAILED" email — so it SAYS how it ended and
+    // the check ends through the run contract. Before this a failed export
+    // returned nothing, the run was recorded `ok`, and when the mail itself
+    // was what failed nobody was told. Every morning is still looked at.
+    const failures = [];
+    const ran = function (res) { if (res && res.failed) failures.push(String(res.message || 'an export failed')); };
     for (let k = day.daysBack - 1; k >= 0; k--) {
       const today = new Date(now.getTime() - k * 86400000);
       const yesterday = new Date(today.getTime() - 86400000);   // no DST in CONFIG.TIMEZONE (Asia/Kolkata)
       const yestStr = fmtDate_(yesterday);
       if (fmtDate_(today).slice(8) === '01') {   // 1st of the month → prior month is complete
-        sendAutomatedExport_('Monthly', getMonthRange_(yesterday), '📊 Monthly ADP Upload — India Team');
+        ran(sendAutomatedExport_('Monthly', getMonthRange_(yesterday), '📊 Monthly ADP Upload — India Team'));
       }
       const biweeklyRange = getCurrentBiweeklyRange_(yestStr);
       if (biweeklyRange && biweeklyRange.end === yestStr) {
-        sendAutomatedExport_('Biweekly', biweeklyRange, '📊 Biweekly Payroll Export — Philippines Team');
+        ran(sendAutomatedExport_('Biweekly', biweeklyRange, '📊 Biweekly Payroll Export — Philippines Team'));
       }
     }
     // F-20 (2026-09-18): the AdpExportAuto audit row lands only at a period
     // end, so the daily CHECK itself had no liveness signal — a dead trigger
-    // meant a silently missing payroll export. The heartbeat is the signal.
+    // meant a silently missing payroll export. The heartbeat is the signal:
+    // it says the check RAN, which is true of a run whose export failed too.
     stampDigestLastRun_('exportCheck');
-    return { outcome: automationOutcome_('ok') };   // ST2: a throw is recorded as failed
+    if (failures.length) return { failedExports: failures.length, outcome: automationOutcome_('failed', failures.join(' · ')) };
+    return { outcome: automationOutcome_('ok') };   // ST2: an unexpected throw is recorded as failed by the contract
   });
 }
 function getMonthRange_(date) {
@@ -7157,6 +7178,12 @@ function getPayPeriodClose() {
     return { error: err.message };
   }
 }
+/** Builds and emails one period's export. NEVER throws, and since Cycle 28 F68
+ *  it RETURNS how it ended — `{failed: false}`, or `{failed: true, message}`
+ *  for an export that was due and reached nobody — so runDailyExportCheck can
+ *  end through the run contract. An export with nothing to send (`result.error`)
+ *  is told to the managers by an email that is NOT best-effort: when that email
+ *  fails, the catch below answers for it. */
 function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
   const recipients = getManagerEmails_();
   const rangeLabel = `${range.start}..${range.end}`;
@@ -7164,7 +7191,7 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
     Logger.log('No manager emails configured — skipping ' + payCycleFilter + ' export.');
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'AdpExportAuto', rangeLabel, '', false, 0,
       `${payCycleFilter} skipped — no managers configured`);
-    return;
+    return { failed: true, message: automatedExportFailure_(payCycleFilter, range, 'no manager emails are configured (MANAGER_EMAILS), so it was sent to nobody', false, '') };
   }
   let createdSheet = null;   // C12 (cycle 10) — see the catch branch
   try {
@@ -7182,7 +7209,7 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
       });
       writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'AdpExportAuto', rangeLabel, '', false, 0,
         `${payCycleFilter} skipped — ${result.error}`);
-      return;
+      return { failed: false };
     }
     const xlsxUrl = `https://docs.google.com/spreadsheets/d/${result.fileId}/export?format=xlsx`;
     const blob = UrlFetchApp.fetch(xlsxUrl, {
@@ -7222,10 +7249,13 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
     Logger.log(`Automated ${payCycleFilter} export sent: ${result.rowCount} rows.`);
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'AdpExportAuto', rangeLabel, '', false, 0,
       `${payCycleFilter} sent: ${result.rowCount} rows → ${result.fileId}`);
+    return { failed: false };
   } catch (err) {
-    Logger.log(`sendAutomatedExport_(${payCycleFilter}) failed: ` + err.message);
+    const why = String((err && err.message) || err);
+    Logger.log(`sendAutomatedExport_(${payCycleFilter}) failed: ` + why);
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'AdpExportAuto', rangeLabel, '', false, 0,
-      `${payCycleFilter} EXCEPTION: ${err.message}`);
+      `${payCycleFilter} EXCEPTION: ${why}`);
+    let mailError = '';
     try {
       appSendMail_({
         to: recipients.join(','),
@@ -7234,7 +7264,7 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
         // this catch fires (the .xlsx Drive fetch is the realistic thrower) —
         // the old email said "run it manually" without mentioning the valid
         // sheet, so the manager re-ran and created a duplicate.
-        body: `Automated export failed: ${err.message}\n\nRange: ${range.start} to ${range.end}\n\n` +
+        body: `Automated export failed: ${why}\n\nRange: ${range.start} to ${range.end}\n\n` +
               (createdSheet
                 ? `NOTE: the export Google Sheet WAS created successfully — only the .xlsx attachment step failed.\n` +
                   `Open it here (no need to re-run):\n${createdSheet.url}\n`
@@ -7242,7 +7272,7 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
         htmlBody: buildBrandedEmailHtml_('Automated export failed',
           '<p style="margin:0 0 12px;">The automated export did not complete.</p>' +
           brandedKvRows_([
-            ['Error', err.message],
+            ['Error', why],
             ['Range', range.start + ' to ' + range.end],
           ]) +
           (createdSheet
@@ -7251,8 +7281,20 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
             : '<p style="margin:14px 0 0;color:' + CN_EMAIL_PALETTE.muted + ';">Please run the export manually from the Manage tab in the UMS Time Clock app.</p>'),
           { accent: CN_EMAIL_PALETTE.danger, subLabel: 'Payroll', statusLabel: 'Failed' }),
       });
-    } catch (e) {}
+    } catch (e) { mailError = String((e && e.message) || e) || 'unknown error'; }
+    return { failed: true, message: automatedExportFailure_(payCycleFilter, range, why, !!createdSheet, mailError) };
   }
+}
+/** PURE (Node-pinned) — Cycle 28 F68: one failed export in words, for the run
+ *  outcome (the health dot and the failure digest). It names the period, the
+ *  cause, whether the export SHEET exists all the same (C12: do not re-run and
+ *  duplicate it), and — the case nobody was told about before — that the
+ *  failure email did not go out either. */
+function automatedExportFailure_(payCycleFilter, range, why, sheetCreated, mailError) {
+  return String(payCycleFilter) + ' export ' + range.start + ' to ' + range.end + ' failed: ' + String(why || 'unknown error').slice(0, 120) +
+    (sheetCreated ? ' — the export Sheet WAS created (see the AuditLog row); only the attachment or the email failed' : '') +
+    (mailError ? ' — and the failure email could not be sent either (' + String(mailError).slice(0, 80) + '), so this is the only notice'
+               : '');
 }
 /** All overdue unsigned employee docs (status='issued' + requiresSignature +
  *  past dueAt). Returns [{ doc, empName }] with the FULL doc object so the
@@ -7407,9 +7449,12 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
   // into ADP by hand, so they are LISTED beside the file, never in it. Every
   // rep on the roster today (and in the pay cycle, when filtered); a weekday
   // holiday credits HOLIDAY_CREDIT_HOURS. A calendar that could not be read is said.
-  let holidayCredits = [], holidayError = '';
-  try { holidayCredits = exportHolidayCredits_(getEmployeeRosterRows_(), allowedIds, startDate, endDate); }
-  catch (e) { holidayError = 'Holiday credits could not be listed: ' + e.message; }
+  let holidayCredits = [], holidayLater = [], holidayError = '';
+  try {
+    // F39: "today" is the managers' day — the close card's (getPayPeriodClose).
+    const hc = exportHolidayCredits_(getEmployeeRosterRows_(), allowedIds, startDate, endDate, fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE));
+    holidayCredits = hc.credits; holidayLater = hc.later;
+  } catch (e) { holidayError = 'Holiday credits could not be listed: ' + e.message; }
 
   matched.sort((a, b) => {
     const da = normalizeDate_(a[ADP.DATE]), db = normalizeDate_(b[ADP.DATE]);
@@ -7461,6 +7506,7 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
     inferredCount: inferred.length, inferred: inferred.slice(0, EXPORT_INFERRED_LIST_MAX),
     inferredConfirmedCount: inferredConfirmed,   // DQ3
     holidayCredits: holidayCredits, holidayError: holidayError,   // 26post P2
+    holidayLater: holidayLater,   // F39: weekday holidays in the range that have not happened yet
     // F1: how many of rowCount came from the cold archive (0 in the normal
     // current-period case). Additive — existing callers ignore it.
     archivedRowCount: archivedRowCount };
@@ -9283,12 +9329,30 @@ function appendToAdpSheet_(emp, date, time, dir, commentValue) {
 }
 /** 26post P2 — the export's holiday credits: [{id, name, date, holiday, hours}]
  *  for every rep on the roster today (inside `allowedIds` when the export is
- *  one pay cycle's), one per weekday holiday in [start, end], by date then name. */
-function exportHolidayCredits_(empRows, allowedIds, start, end) {
+ *  one pay cycle's), one per weekday holiday in [start, end], by date then name.
+ *  Cycle 28 F39: only holidays that have HAPPENED — up to `todayIso`, the pay
+ *  statement's and the close card's rule. The export passed its own end date,
+ *  so 1–31 Dec exported on the 11th listed 8 h for the 25th for every rep,
+ *  whoever leaves first. → {credits, later}: `later` names the weekday
+ *  holidays in the range that are still to come, so the list is never read as
+ *  "no other holiday in this range". */
+function exportHolidayCredits_(empRows, allowedIds, start, end, todayIso) {
   const years = {};
   years[start.substring(0, 4)] = 1; years[end.substring(0, 4)] = 1;
   const hol = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), start, end);
-  return exportHolidayCreditRows_(empRows, allowedIds, payHolidayCredits_(hol, start, end, HOLIDAY_CREDIT_HOURS));
+  const split = exportHolidaySplit_(payHolidayCredits_(hol, start, end, HOLIDAY_CREDIT_HOURS), todayIso);
+  return { credits: exportHolidayCreditRows_(empRows, allowedIds, split.credited), later: split.later };
+}
+/** PURE (Node-pinned) — F39: a range's holiday credits split at today: the
+ *  ones whose day has come (today included), and the ones still to come as
+ *  [{date, name}]. No `todayIso` (not given) credits nothing later. */
+function exportHolidaySplit_(credits, todayIso) {
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '')) ? String(todayIso) : '';
+  const credited = [], later = [];
+  (credits || []).forEach(function (c) {
+    if (today && c.date <= today) credited.push(c); else later.push({ date: c.date, name: c.name });
+  });
+  return { credited: credited, later: later };
 }
 /** PURE (Node-pinned) — the credit list for the reps the export covers. */
 function exportHolidayCreditRows_(empRows, allowedIds, credits) {
@@ -9760,8 +9824,10 @@ function submitPunchAdjustRequests(requests) {
         attached++;
         return;
       }
-      sheet.appendRow(sheetSafeRow_([Utilities.getUuid(), emp.id, emp.name, c.date, c.punchType, c.time, c.reason, 'Pending', submittedAt, c.action, '',
-        breakIntentCell_(c.breakIntent)]));
+      // F38 (Cycle 28): the reason lands in an '@' cell (PAR_TEXT_IDX), written
+      // raw; every other cell stays sheet-safe. The caller holds the ScriptLock.
+      appendRowsTextSafe_(sheet, [[Utilities.getUuid(), emp.id, emp.name, c.date, c.punchType, c.time, c.reason, 'Pending', submittedAt, c.action, '',
+        breakIntentCell_(c.breakIntent)]], PAR_TEXT_IDX);
     });
     writeAuditLog_(emp, 'PunchAdjustRequest', clean[0].date, '', false, 0,
       'requested ' + clean.length + ' punch adjustment(s) pending approval');
@@ -10384,13 +10450,32 @@ function breakAdjustTargetRow_(matches, punchType, intent, date) {
   return { code: 'ambiguous', label: label, times: times, error: 'This ' + label + ' adjustment' + on + ' does not say whether it adds a missing break or corrects the one at ' +
     times + ' — nothing was written. Deny it and file it again from Adjust, which now asks.' };
 }
-/** #4b — manager multi-day adjust. Applies the given punch times to EVERY date
+/** PURE (Node-pinned) — Cycle 28 F76: which days of a range a range apply
+ *  WRITES. A Saturday, a Sunday and a company holiday (`holidays` = {iso: name})
+ *  are closed days: skipped, and named, unless the manager asked for them. */
+function rangeApplyPlan_(dates, holidays, includeClosed) {
+  const write = [], skipped = [];
+  (dates || []).forEach(function (date) {
+    const dow = new Date(String(date) + 'T00:00:00Z').getUTCDay();
+    const hol = holidays && Object.prototype.hasOwnProperty.call(holidays, date);
+    const why = (dow === 0 || dow === 6) ? 'a weekend' : (hol ? ('a company holiday' + (holidays[date] ? ' (' + holidays[date] + ')' : '')) : '');
+    if (why && includeClosed !== true) skipped.push({ date: date, why: why }); else write.push(date);
+  });
+  return { write: write, skipped: skipped };
+}
+/** #4b — manager multi-day adjust. Applies the given punch times to the dates
  *  in [fromDate, toDate] for one rep, ADDITIVELY: each non-empty slot is
  *  set/updated for that day via writeAdjustPunchForEmployee_ (touches only that
  *  punch type). Unlike managerSaveDay (a single-day full reconcile), this never
  *  deletes unspecified punch types — a blank slot leaves that punch untouched
- *  across the range. Manager-gated, locked, window-bounded, span capped at 31. */
-function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
+ *  across the range. Manager-gated, locked, window-bounded, span capped at 31.
+ *  Cycle 28 F76: "the dates" are the range's WORKDAYS unless `includeClosedDays`
+ *  is exactly true. The rule was "every day" (INV-108), which predates 26post
+ *  P2: a punch written on a Saturday now counts toward the week's overtime and
+ *  one on a company holiday is a holiday worked, so a two-week range quietly
+ *  made both. The time-off paths have had a closed-day rule since TC-03; this
+ *  path had none. The answer says which days were skipped, and why. */
+function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason, includeClosedDays) {
   const callerEmp = getEmployeeInfo_();
   if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
   const lock = LockService.getScriptLock();
@@ -10454,10 +10539,26 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
       if (db < 0) return { success: false, error: 'Range includes a future date.' };
       if (db > CONFIG.ADJUST_WINDOW_DAYS) return { success: false, error: `Range includes dates older than the ${CONFIG.ADJUST_WINDOW_DAYS}-day adjust window.` };
     }
-    // Cycle-9 L-4 — the slots apply to EVERY date incl. a range ending today;
-    // reject a same-day future time atomically like the other validations
-    // (see managerSaveDay's guard for the compare rationale).
-    if (dates[dates.length - 1] === todayStr) {
+    // F76: the days this run writes. The holiday calendar is the ONE calendar
+    // (g123); if it cannot be read the run skips weekends only and SAYS so —
+    // never a silent "no holidays in this range".
+    const holidays = {};
+    let holidayError = '';
+    try {
+      const y0 = parseInt(fromDate.substring(0, 4), 10), y1 = parseInt(toDate.substring(0, 4), 10);
+      for (let y = y0; y <= y1; y++) {
+        getCompanyHolidays_(y).forEach(function (h) { if (h && h.date) holidays[h.date] = String(h.name || '').trim(); });
+      }
+    } catch (hErr) { holidayError = String((hErr && hErr.message) || hErr) || 'unknown error'; }
+    const plan = rangeApplyPlan_(dates, holidays, includeClosedDays === true);
+    if (!plan.write.length) {
+      return { success: false, error: 'Every day from ' + fromDate + ' to ' + toDate + ' is a weekend or a company holiday, so nothing was written. ' +
+        'Tick "Include weekends and company holidays" to write on them, or change the dates.' };
+    }
+    // Cycle-9 L-4 — the slots apply to every WRITTEN date incl. a range ending
+    // today; reject a same-day future time atomically like the other
+    // validations (see managerSaveDay's guard for the compare rationale).
+    if (plan.write[plan.write.length - 1] === todayStr) {
       const nowTime = fmtTimeTz_(new Date(), empTz);
       for (let k = 0; k < PUNCH_LABELS_.length; k++) {
         const t = cleanSlots[PUNCH_LABELS_[k]];
@@ -10471,7 +10572,7 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
     }
 
     const dateSet = {};
-    dates.forEach(function (dd) { dateSet[dd] = true; });
+    plan.write.forEach(function (dd) { dateSet[dd] = true; });
     const ctx = buildAdjustPunchIndex_(targetEmp.id, dateSet);
     // TC-02 (cycle 23): range mode SETS each slot — on a day with ONE break of
     // that type it updates it, on a day with none it adds one. On a day with
@@ -10479,7 +10580,7 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
     // last), so the whole range is refused before anything is written and
     // those days are named for single-day Day Edit.
     const multiBreak = [];
-    dates.forEach(function (date) {
+    plan.write.forEach(function (date) {
       BREAK_PUNCH_TYPES.forEach(function (type) {
         if (cleanSlots[type] && (ctx.all[date + '|' + type] || []).length > 1 && multiBreak.indexOf(date) < 0) multiBreak.push(date);
       });
@@ -10489,7 +10590,7 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
         multiBreak.join(', ') + '. Nothing was written — edit those days one at a time (Day Edit), or leave the break slots blank for the range.' };
     }
     let punchesWritten = 0;
-    dates.forEach(function (date) {
+    plan.write.forEach(function (date) {
       PUNCH_LABELS_.forEach(function (type) {
         const t = cleanSlots[type];
         if (!t) return;
@@ -10500,7 +10601,14 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
         punchesWritten++;
       });
     });
-    return { success: true, daysTouched: dates.length, punchesWritten: punchesWritten };
+    // F76: what was written, what was skipped and why — and a calendar that
+    // could not be read, so "no holiday skipped" is never taken for "none fell here".
+    const out = { success: true, daysTouched: plan.write.length, punchesWritten: punchesWritten,
+      daysInRange: dates.length, skippedClosed: plan.skipped.length, skipped: plan.skipped, includedClosed: includeClosedDays === true };
+    if (holidayError && includeClosedDays !== true) {
+      out.holidayError = 'The company holidays could not be read (' + holidayError.slice(0, 120) + '), so only weekends were skipped — check any holiday in this range by hand.';
+    }
+    return out;
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
 }

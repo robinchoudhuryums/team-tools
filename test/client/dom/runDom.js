@@ -12439,6 +12439,12 @@ test('26post P2 DOM: the export lists the holiday hours to enter in ADP by hand,
   assert.ok(!host.querySelector('li b'), 'escaped');
   assert.ok(/could not be listed/.test(f([], 'Holiday credits could not be listed: x')));
   assert.strictEqual(f([], ''), '');
+  // Cycle 28 F39: a holiday in the range that has not happened is not credited — and is named, with or without credits above it.
+  host.innerHTML = f([], '', [{ date: '2026-12-25', name: 'Christmas <i>Day</i>' }]);
+  assert.ok(!host.querySelector('li') && /Not credited yet — the day has not come: 2026-12-25 · Christmas <i>Day<\/i>\. Export again after it for its hours\./.test(host.textContent) && !host.querySelector('i'), 'named and escaped: ' + host.textContent);
+  host.innerHTML = f([{ id: 'E1', name: 'Avery Blake', date: '2026-11-26', holiday: 'Thanksgiving', hours: 8 }], '', [{ date: '2026-12-25', name: '' }, { date: '2027-01-01', name: 'New Year' }]);
+  assert.ok(host.querySelectorAll('li').length === 1 && /the day has not come: 2026-12-25; 2027-01-01 · New Year\./.test(host.textContent), host.textContent);
+  assert.strictEqual(f([], '', []), '', 'nothing later, nothing said');
 });
 
 test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day by tint, bar and word; a holiday with no punches is never "request an edit"; a manager\'s Day Edit reason is said, a request\'s reason not twice; the key names only the kinds the period has', () => {
@@ -18404,11 +18410,22 @@ test('26post R19 DOM: a manager\'s Dashboard Needs-you shows Yours, then Team �
   assert.deepStrictEqual([link.getAttribute('data-ny-team-tool'), link.getAttribute('data-ny-team-tab')], ['manage', 'manage'], 'a row goes to the area that holds it (data, not a literal — g133)');
 });
 
+// Cycle 28 F63: the Day Edit drives below open a day by its date, and Day Edit
+// only prefills a date inside its 30-day window — a hand-typed '2026-12-07'
+// would have aged out about 2027-01-06 and turned both red on every branch
+// (the FO-27-1 class, g116's thirtieth). A weekday a few days back, computed.
+const deRecentWeekday_ = () => {
+  const t = new Date(Date.now() - 3 * 86400000);
+  while (t.getUTCDay() === 0 || t.getUTCDay() === 6) t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+};
+const deDayAfter_ = (iso, n) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
 test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed opens Day Edit, which — with Team Punches never read — shows the day\'s flags as saved once its punches load, and offers the lunch; a rep off the Philippines team gets neither', () => {
   const h = boot();
   h.bootShell({ isManager: true });
   h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
-  const date = '2026-12-07';
+  const date = deRecentWeekday_();   // F63 (Cycle 28): never a fixed date
   const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
   const host = h.document.createElement('div'); h.document.body.appendChild(host);
   host.innerHTML = h.read('renderPayCloseCard_')({ adjustWindowDays: 30, graceDays: 2, flagsError: '', orphans: [], periods: [{ cycle: 'Biweekly', which: 'previous', start: '2026-11-30', end: '2026-12-13',
@@ -18427,7 +18444,7 @@ test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed o
     'getEmployeeTimesheetForManager');
   assert.ok(!flagsEl().hidden && /Flagged, as saved: No lunch punched — 9\.6 h · 94 min over the scheduled 8\.0 h/.test(flagsEl().textContent), flagsEl().textContent);
   assert.ok(!sug().hidden && /Suggested: 12:30 PM–1:00 PM \(the scheduled lunch\)/.test(sug().textContent), 'THE CASE: the lunch is offered from the close card, with no Team Punches month read — ' + sug().textContent);
-  h.document.getElementById('de-date-to').value = '2026-12-09';
+  h.document.getElementById('de-date-to').value = deDayAfter_(date, 2);   // still on or before today: the date is three or more days back
   h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('change', { bubbles: true }));
   assert.ok(flagsEl().hidden, 'range mode: the one day\'s flags are not the range\'s');
@@ -18515,7 +18532,7 @@ test('FO-26-62 DOM: Day Edit adds the activity flag once its activity read lands
   const h = boot();
   h.bootShell({ isManager: true });
   h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
-  const date = '2026-12-07';
+  const date = deRecentWeekday_();   // F63 (Cycle 28): never a fixed date
   const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
   const punches = { startDate: date, endDate: date, days: [{ date, clockIn: '08:00:00', clockOut: '17:00:00', breaks: [{ out: '12:00:00', in: '12:30:00' }] }],
     punchFlags: { ph: true, flagRules: rules, schedLunchMin: 720, skip: {}, byDate: {} } };
@@ -19185,4 +19202,192 @@ test('Cycle 27 A5 DOM: a pay statement whose company holidays could not be read 
   h2.window.openPayStatement_(0, '', '');
   h2.run.flushSuccess(payStmtFixture({ viewingOther: null }), 'getMyPayStatement');
   assert.ok(!/company holidays could not be read/.test(h2.$('#pay-stmt-body').textContent), 'a clean read says nothing');
+});
+
+// ── Cycle 28 Batch 2 ────────────────────────────────────────────────────────
+test('Cycle 28 F53 DOM: an amendment in progress is still an amendment after a reload — the working draft keeps amendOf, the bar is back and the send names the original; a detach is written too', () => {
+  const { h, f } = c26IntakeBoot_();
+  const draft = () => JSON.parse(h.window.localStorage.getItem('umsIntakeDrafts') || '{}').pmd || null;
+  const payload = () => h.read('intakeCollectAcct_')('pmd');
+  // An amendment of a sent PMD, then the rep types.
+  h.window.INTAKE_AMEND_PREFILL = { form: 'pmd', submissionId: 'SUB-A', timestamp: '2026-12-10 10:00', patientInfo: 'Ana Ruiz', dob: '', answers: { 1: 'Ana Ruiz' }, language: 'EN' };
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(h.$('.intk-amend-bar') && payload().amendsSubmissionId === 'SUB-A', 'non-vacuous: the form is an amendment');
+  f(3).value = '214-555-0101';
+  h.read('intakeDraftSaveNow_')('pmd');
+  assert.deepStrictEqual(draft().amendOf, { submissionId: 'SUB-A', timestamp: '2026-12-10 10:00' }, 'THE REGRESSION: the working draft kept the answers and not the amendment');
+  // A reload: memory is gone, the working draft is not.
+  h.read('INTAKE_STATE.pmd.amendOf = null');
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(f(1).value === 'Ana Ruiz' && f(3).value === '214-555-0101', 'the answers are back');
+  assert.strictEqual(payload().amendsSubmissionId, 'SUB-A', 'THE REGRESSION: after a reload the send went out as a NEW submission');
+  assert.ok(h.$('.intk-amend-bar') && /2026-12-10 10:00/.test(h.$('.intk-amend-bar').textContent), 'and the amend bar says so');
+  assert.ok(b10Toasts(h).some((t) => /Draft restored — still an amendment of the submission sent 2026-12-10 10:00/.test(t)), 'the restore says it: ' + JSON.stringify(b10Toasts(h)));
+  // A tool switch and back in the same session: memory wins, nothing is said twice about a restore of the amendment.
+  h.read('INTAKE_STATE.pmd.amendOf = { submissionId: "SUB-B", timestamp: "t2" }');
+  h.read('intakeReenterForm_')('pmd');
+  assert.strictEqual(payload().amendsSubmissionId, 'SUB-B', 'what the session knows is not replaced by the stored copy');
+  h.read('INTAKE_STATE.pmd.amendOf = { submissionId: "SUB-A", timestamp: "2026-12-10 10:00" }');
+  // Detach: written at once, so a reload does not attach it again.
+  h.read('intakeDetachAmend_')('pmd');
+  assert.ok(draft() && !('amendOf' in draft()), 'a detach reaches the working draft');
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(!h.$('.intk-amend-bar') && payload().amendsSubmissionId === '', 'after a detach and a reload it is a new submission, as the rep chose');
+  // A stored amendOf with no submission id is no amendment; a hostile shape is rebuilt as two strings.
+  const A = h.read('intakeDraftAmendOf_');
+  assert.deepStrictEqual([A(null), A({}), A({ submissionId: '  ' }), A({ timestamp: 'x' })], [null, null, null, null]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(A({ submissionId: 7, timestamp: null, extra: { a: 1 } }))), { submissionId: '7', timestamp: '' });
+  // An ordinary draft (never an amendment) restores as before.
+  h.read('intakeClearForm_')('pmd');
+  f(1).value = 'Ben Ode';
+  h.read('intakeDraftSaveNow_')('pmd');
+  assert.ok(!('amendOf' in draft()));
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(!h.$('.intk-amend-bar') && b10Toasts(h).some((t) => /^Draft restored$/.test(t.trim())), 'an ordinary draft says only "Draft restored"');
+});
+
+test('Cycle 28 F54 DOM: a PDF document cannot be signed until every page is drawn — Sign is built disabled and says why, a press before then sends nothing, a failed load keeps it shut, "Try again" does not open it before the reload draws, and the sign call carries what was seen', async () => {
+  const h = boot();
+  ed1Canvas_(h);
+  // A fake viewer whose LAST page waits to be released.
+  let release = null, mode = 'hold';
+  h.window.pdfjsWorker = {};
+  h.window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => {
+    if (mode === 'fail') return { promise: Promise.reject(new Error('bad pdf')) };
+    return { promise: Promise.resolve({ numPages: 2, getPage: (pn) => Promise.resolve({
+      getViewport: ({ scale }) => ({ width: 612 * scale, height: 792 * scale }),
+      render: () => ({ promise: (pn === 2 && mode === 'hold') ? new Promise((r) => { release = r; }) : Promise.resolve() }) }) }) };
+  } };
+  h.window.HTMLCanvasElement.prototype.getContext = () => ({ scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, clearRect() {}, fillText() {}, measureText: () => ({ width: 60 }) });
+  const acks = [];
+  const SHA = 'f'.repeat(64);
+  h.run.respond('getMyDoc', () => hPdfDoc_({ fields: [] }));
+  h.run.respond('getEmpDocPdf', () => ({ success: true, dataUri: hPdfUri_, sha: SHA, name: 'PIP.pdf' }));
+  h.run.respond('acknowledgeDoc', (id, sig, resp, ini, seen) => { acks.push([id, seen]); return { success: true, signedAt: '2026-12-11 10:00:00' }; });
+  h.read('edOpenDoc_')('dp');
+  await hSettle_();
+  const btn = () => h.$('#ed-sign-btn'), wait = () => h.$('#ed-sign-wait');
+  assert.ok(typeof release === 'function', 'non-vacuous: page 2 is still being drawn');
+  assert.strictEqual(h.$$('#ed-pdf-pages .ed-pdf-page').length, 2, 'both page frames are there — and the last is not drawn yet');
+  assert.strictEqual(btn().disabled, true, 'THE REGRESSION: Sign was built enabled while the PDF was still loading');
+  assert.ok(!wait().hidden && /once every page of the PDF has appeared/.test(wait().textContent), 'and the line under it says why');
+  // The rep ticks, signs the pad and presses anyway (a disabled button cannot be clicked — the handler is asked directly).
+  h.click('#ed-ack-check');
+  const typed = h.$('#ed-sig-typed-input');
+  typed.value = 'Nina Patel'; typed.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  h.read('edSubmitSignature_')('dp', btn(), true);
+  await hSettle_();
+  assert.strictEqual(acks.length, 0, 'THE REGRESSION: a signature was sent for a document the page had not shown');
+  assert.ok(b10Toasts(h).some((t) => /The PDF has not finished appearing — wait for every page, then sign\./.test(t)), JSON.stringify(b10Toasts(h)));
+  assert.strictEqual(btn().textContent.trim(), 'Sign document', 'and the button is not left reading "Signing…"');
+  // The last page arrives.
+  mode = 'go'; release(); await hSettle_();
+  assert.strictEqual(btn().disabled, false, 'every page drawn — Sign opens');
+  assert.ok(wait().hidden && wait().textContent === '');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('ED_STATE.pdfSeen'))), { docId: 'dp', sha: SHA, pages: 2 });
+  h.click('#ed-sign-btn');
+  await hSettle_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acks)), [['dp', { sha: SHA, pages: 2 }]], 'the sign call says what the page drew');
+
+  // A load that FAILS keeps Sign shut, and Try again does not open it until the reload has drawn.
+  const h2 = boot();
+  ed1Canvas_(h2);
+  let rel2 = null, mode2 = 'fail';
+  h2.window.pdfjsWorker = {};
+  h2.window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => {
+    if (mode2 === 'fail') return { promise: Promise.reject(new Error('bad pdf')) };
+    return { promise: Promise.resolve({ numPages: 1, getPage: () => Promise.resolve({
+      getViewport: ({ scale }) => ({ width: 612 * scale, height: 792 * scale }),
+      render: () => ({ promise: mode2 === 'hold' ? new Promise((r) => { rel2 = r; }) : Promise.resolve() }) }) }) };
+  } };
+  h2.window.HTMLCanvasElement.prototype.getContext = () => ({});
+  const acks2 = [];
+  h2.run.respond('getMyDoc', () => hPdfDoc_({ fields: [] }));
+  h2.run.respond('getEmpDocPdf', () => ({ success: true, dataUri: hPdfUri_, sha: SHA, name: 'PIP.pdf' }));
+  h2.run.respond('acknowledgeDoc', (id, sig, resp, ini, seen) => { acks2.push(seen); return { success: true, signedAt: 'x' }; });
+  h2.read('edOpenDoc_')('dp');
+  await hSettle_();
+  const b2 = () => h2.$('#ed-sign-btn');
+  assert.ok(h2.$('[data-ed-pdf-retry]') && b2().disabled === true, 'a PDF that could not be shown cannot be signed');
+  assert.ok(/is not showing, so it cannot be signed yet/.test(h2.$('#ed-sign-wait').textContent), 'and the line names that');
+  mode2 = 'hold';
+  h2.$('[data-ed-pdf-retry]').click();
+  await hSettle_();
+  assert.ok(typeof rel2 === 'function', 'the reload is drawing');
+  assert.strictEqual(b2().disabled, true, 'THE REGRESSION: "Try again" enabled Sign before the reload had drawn a page');
+  assert.strictEqual(h2.read('ED_STATE.pdfSeen'), null);
+  mode2 = 'go'; rel2(); await hSettle_();
+  assert.strictEqual(b2().disabled, false, 'and it opens when the reload has drawn');
+
+  // A WRITTEN document is not held back by any of this.
+  const h3 = boot();
+  ed1Canvas_(h3);
+  h3.run.respond('getMyDoc', () => ({ docId: 'dw', title: 'Policy', status: 'issued', isOwner: true, canComplete: true, requiresSignature: true, bodyMd: 'Read and sign.', fields: [], responses: {}, ackText: 'I have read this document.' }));
+  const acks3 = [];
+  h3.run.respond('acknowledgeDoc', (id, sig, resp, ini, seen) => { acks3.push([id, seen]); return { success: true, signedAt: 'x' }; });
+  h3.read('edOpenDoc_')('dw');
+  await hSettle_();
+  assert.ok(h3.$('#ed-sign-btn').disabled === false && !h3.$('#ed-sign-wait'), 'a written document signs as before');
+  h3.click('#ed-ack-check');
+  const t3 = h3.$('#ed-sig-typed-input');
+  t3.value = 'Nina'; t3.dispatchEvent(new h3.window.Event('input', { bubbles: true }));
+  h3.click('#ed-sign-btn');
+  await hSettle_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acks3)), [['dw', null]], 'and sends no "seen"');
+});
+
+test('Cycle 28 F76 DOM: Day Edit range mode offers "Also write on weekends and company holidays" (range mode only, unticked each time), the confirm says which days in numbers, the call carries the choice, and the toast names what the server skipped', async () => {
+  const h = boot();
+  h.window.SERVER_COMPANY_HOLIDAYS = ['2098-12-25'];
+  h.read('openDayEditModal')('E-1077', 'Nina Patel');
+  h.run.flushSuccess({ days: [] }, 'getEmployeeTimesheetForManager');
+  const row = () => h.document.getElementById('de-range-closed-row'), box = () => h.document.getElementById('de-range-closed');
+  const to = h.document.getElementById('de-date-to');
+  const setTo = (v) => { to.value = v; to.dispatchEvent(new h.window.Event('change')); };
+  assert.ok(row() && row().hidden === true, 'a single-day edit shows no such box');
+  // The harness's own date is the From day; the range end is computed from it so the count is known.
+  const from = h.read('_deDate');
+  const add = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  const end = add(from, 13);   // fourteen days: exactly four of them are a Saturday or a Sunday
+  setTo(end);
+  assert.ok(row().hidden === false && box().checked === false, 'range mode shows it, unticked');
+  const co = h.document.getElementById('de-clockout');
+  co.value = '17:30'; co.dispatchEvent(new h.window.Event('input'));
+  h.document.getElementById('de-save').click();
+  await tick();
+  let dlg = h.$('.ui-dialog');
+  assert.ok(dlg && /Apply to the workdays in the range\?/.test(dlg.textContent), 'the question is about workdays');
+  assert.ok(new RegExp('On every WORKDAY from ' + from + ' to ' + end + ' \\(10 of 14 days — 4 on a weekend or a company holiday are skipped\\)').test(dlg.textContent), 'THE REGRESSION: the confirm said "every day (14 days)": ' + dlg.textContent.slice(0, 200));
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  let call = h.run.pending('managerSaveDayRange');
+  assert.strictEqual(call.length, 1);
+  assert.strictEqual(call[0].args[5], false, 'the call says: skip closed days');
+  h.run.flushSuccess({ success: true, daysTouched: 10, punchesWritten: 10, daysInRange: 14, skippedClosed: 4,
+    skipped: [{ date: '2098-01-04', why: 'a weekend' }, { date: '2098-01-05', why: 'a weekend' }, { date: '2098-01-11', why: 'a weekend' }, { date: '2098-01-12', why: 'a weekend' }],
+    holidayError: 'The company holidays could not be read (quota), so only weekends were skipped — check any holiday in this range by hand.' }, 'managerSaveDayRange');
+  assert.ok(b10Toasts(h).some((t) => /Applied 10 punch\(es\) across 10 day\(s\) — skipped 4 closed days: 2098-01-04 \(a weekend\), 2098-01-05 \(a weekend\), 2098-01-11 \(a weekend\) and 1 more/.test(t)), JSON.stringify(b10Toasts(h)));
+  assert.ok(b10Toasts(h).some((t) => /company holidays could not be read \(quota\), so only weekends were skipped/.test(t)), 'and a calendar the server could not read is said');
+  // Ticked: the confirm warns what a punch on those days means, and the call says so.
+  h.read('openDayEditModal')('E-1077', 'Nina Patel');
+  h.run.flushSuccess({ days: [] }, 'getEmployeeTimesheetForManager');
+  assert.ok(row().hidden === true && box().checked === false, 'a fresh open starts unticked and hidden');
+  setTo(end);
+  box().checked = true; box().dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  const co2 = h.document.getElementById('de-clockout');
+  co2.value = '17:30'; co2.dispatchEvent(new h.window.Event('input'));
+  h.document.getElementById('de-save').click();
+  await tick();
+  dlg = h.$('.ui-dialog');
+  assert.ok(/Apply to every day in the range\?/.test(dlg.textContent) && /On EVERY day from [\s\S]*\(14 days, INCLUDING 4 on a weekend or a company holiday — a punch there can count as overtime or as a holiday worked\)/.test(dlg.textContent), dlg.textContent.slice(0, 260));
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  call = h.run.pending('managerSaveDayRange');
+  assert.strictEqual(call[call.length - 1].args[5], true, 'ticked rides the call');
+  h.run.flushSuccess({ success: true, daysTouched: 14, punchesWritten: 14, daysInRange: 14, skippedClosed: 0, skipped: [] }, 'managerSaveDayRange');
+  // Leaving range mode unticks the box, so the next range starts from "skip".
+  h.read('openDayEditModal')('E-1077', 'Nina Patel');
+  h.run.flushSuccess({ days: [] }, 'getEmployeeTimesheetForManager');
+  setTo(end); box().checked = true; setTo('');
+  assert.ok(row().hidden === true && box().checked === false, 'clearing "To" unticks it');
 });

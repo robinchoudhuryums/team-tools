@@ -6080,6 +6080,94 @@
     "oopOrderFromRows_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F68: automatedExportFailure_ — a failed export in words for the run outcome",
+   "added": [
+    "automatedExportFailure_"
+   ],
+   "removed": [],
+   "changed": [
+    "runDailyExportCheck",
+    "sendAutomatedExport_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F54: empDocPdfSeenError_ — a PDF is signed only on what the page says it drew; acknowledgeDoc takes it",
+   "added": [
+    "empDocPdfSeenError_"
+   ],
+   "removed": [],
+   "changed": [
+    "acknowledgeDoc"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F64: empDocPdfBase64Of_ — the PDF data-URL check as a prefix compare and a character walk, no regex over the payload",
+   "added": [
+    "empDocPdfBase64Of_"
+   ],
+   "removed": [],
+   "changed": [
+    "empDocPdfItem_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F76: rangeApplyPlan_ — a range apply writes workdays unless asked; managerSaveDayRange takes includeClosedDays",
+   "added": [
+    "rangeApplyPlan_"
+   ],
+   "removed": [],
+   "changed": [
+    "managerSaveDayRange"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F39: exportHolidaySplit_ — the export's holiday credits bounded at today; exportHolidayCredits_ returns {credits, later}",
+   "added": [
+    "exportHolidaySplit_"
+   ],
+   "removed": [],
+   "changed": [
+    "exportAdpRange",
+    "exportHolidayCredits_",
+    "generateExportSheet_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F38: the punch-adjust queue's reason is appended as text (PAR_TEXT_IDX) and the Timesheet archive mover is given the reason column (ADP_TEXT_IDX, timesheetArchiveTextIdx_)",
+   "added": [
+    "ADP_TEXT_IDX",
+    "PAR_TEXT_IDX",
+    "timesheetArchiveTextIdx_"
+   ],
+   "removed": [],
+   "changed": [
+    "archiveOldTimesheetRows",
+    "submitPunchAdjustRequests"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F38: the punch-adjust queue's reason is appended as text (PAR_TEXT_IDX) and the Timesheet archive mover is given the reason column (ADP_TEXT_IDX, timesheetArchiveTextIdx_)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "archiveSheetRowsOlderThan_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6243,6 +6331,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "5d1778f9eacc77e8"
+  },
+  "ADP_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "815d636e122c5f1f"
   },
   "AUDIT": {
    "file": "00_config.js",
@@ -8734,6 +8827,11 @@
    "kind": "const",
    "sha": "34002a38529dc907"
   },
+  "PAR_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "13b1aa4e05bdd97e"
+  },
   "PAY_CLOSE_FLAGGED_LIST_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -10047,7 +10145,7 @@
   "acknowledgeDoc": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "b16ab7637211bdf5"
+   "sha": "572b975ca5af4782"
   },
   "activityActByDate_": {
    "file": "20_timeclock.js",
@@ -10372,12 +10470,12 @@
   "archiveOldTimesheetRows": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "a5682e6dbea82e25"
+   "sha": "ae8ecd788216ee2e"
   },
   "archiveSheetRowsOlderThan_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "bdb83892d2d38a6b"
+   "sha": "7d69a5a4cc5394f8"
   },
   "arraysEqual_": {
    "file": "10_core.js",
@@ -10438,6 +10536,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "41bacfd3111efba3"
+  },
+  "automatedExportFailure_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "3721506a8de6520a"
   },
   "automationDetectorChecks_": {
    "file": "10_core.js",
@@ -12209,6 +12312,11 @@
    "kind": "function",
    "sha": "a5b30e8e33172812"
   },
+  "empDocPdfBase64Of_": {
+   "file": "81_empdocs.js",
+   "kind": "function",
+   "sha": "ff2b9e96abd7cf71"
+  },
   "empDocPdfCheck_": {
    "file": "81_empdocs.js",
    "kind": "function",
@@ -12222,7 +12330,7 @@
   "empDocPdfItem_": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "891083727fa44b78"
+   "sha": "79bfcc356c1cf765"
   },
   "empDocPdfLine_": {
    "file": "20_timeclock.js",
@@ -12238,6 +12346,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "9d7e3e772c610f66"
+  },
+  "empDocPdfSeenError_": {
+   "file": "81_empdocs.js",
+   "kind": "function",
+   "sha": "a00044bd44828293"
   },
   "empDocPdfStoreCallerLocked_": {
    "file": "81_empdocs.js",
@@ -12387,7 +12500,7 @@
   "exportAdpRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "41481fe55303021c"
+   "sha": "f402b516997e5965"
   },
   "exportCallNotesRange": {
    "file": "30_callnotes.js",
@@ -12412,12 +12525,17 @@
   "exportHolidayCredits_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "92fdf612ba3863d8"
+   "sha": "811765d314889593"
   },
   "exportHolidayLines_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "c9d32fdb2b6c7d1e"
+  },
+  "exportHolidaySplit_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "246a61e10893c7d4"
   },
   "exportInferredLines_": {
    "file": "20_timeclock.js",
@@ -12597,7 +12715,7 @@
   "generateExportSheet_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "6c3b49920555c1dc"
+   "sha": "14a9a42c41b0a233"
   },
   "generateFormToken_": {
    "file": "61_forms.js",
@@ -15322,7 +15440,7 @@
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "ab80fd4816faf8b0"
+   "sha": "62833149d3852262"
   },
   "managerSearchCallNotes": {
    "file": "30_callnotes.js",
@@ -16824,6 +16942,11 @@
    "kind": "function",
    "sha": "5c42df3d183482c5"
   },
+  "rangeApplyPlan_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8cc334bcdda247fa"
+  },
   "readAccrualLedger_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -17122,7 +17245,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "022717238828a6e8"
+   "sha": "c3386e7aaba88029"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -17402,7 +17525,7 @@
   "sendAutomatedExport_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "02400d5e4621b6ea"
+   "sha": "c633edd9130bd75a"
   },
   "sendAutomationHealthDigest": {
    "file": "10_core.js",
@@ -18097,7 +18220,7 @@
   "submitPunchAdjustRequests": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "d5e8f90b97397871"
+   "sha": "bb8b2bf558864b5d"
   },
   "submitQuizAttempt": {
    "file": "80_training.js",
@@ -18198,6 +18321,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "76c3c074c03e5c6f"
+  },
+  "timesheetArchiveTextIdx_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4f37b3f71c3cd7d6"
   },
   "timesheetInferredByEmp_": {
    "file": "20_timeclock.js",

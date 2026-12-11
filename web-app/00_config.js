@@ -504,6 +504,10 @@ const ADP = { EMP_ID:0, EMP_NAME:1, DATE:2, TIME:3, DIR:4, LOCATION:5, REASON:6,
   // a day changed. Past the nine the upload carries; a plain-text cell.
   ADJ_REASON:10 };
 const ADP_ADJ_REASON_HEADER = 'AdjReason';
+// Cycle 28 F38 — the Timesheet's plain-text ('@') columns, for every writer that
+// COPIES whole rows (the cold-archive mover): the reason is free text a person
+// typed, and "12/5" or "8:05" must leave the live tab as text and arrive as text.
+const ADP_TEXT_IDX = [ADP.ADJ_REASON];
 const ADP_ADJ_REASON_MAX = 500;   // the PunchAdjustRequests reason the statement shows is cut the same
 const ADP_INFERRED_MARK = 'Inferred (app activity)';
 // Cycle 26 DQ3 (operator 2026-11-19): the same column once a manager has
@@ -2143,6 +2147,11 @@ let _personalSsCache = Object.create(null);
 // prefix so the cell is never coerced to a time (g10); read via
 // breakIntentNorm_.
 const PAR = { REQ_ID:0, EMP_ID:1, EMP_NAME:2, DATE:3, PUNCH_TYPE:4, REQ_TIME:5, REASON:6, STATUS:7, SUBMITTED_AT:8, ACTION:9, END_TIME:10, BREAK_TARGET:11 };
+// Cycle 28 F38 — PunchAdjustRequests' plain-text ('@') column: the rep's reason.
+// It was appended sheet-safe into an ordinary cell, so "12/5" or "8:05" became
+// a Date there — and came back as one in Timesheet column K, the audit row, the
+// decision email and the pay statement's "why this day changed".
+const PAR_TEXT_IDX = [PAR.REASON];
 const PAR_HEADERS = ['ReqId','EmpId','EmpName','Date','PunchType','RequestedTime','Reason','Status','SubmittedAt','Action','EndTime','BreakTarget'];
 /** TC-02 — the punch types a day can carry more than one of (multi-break days
  *  are legal: getNextActions_ offers LunchOut again after LunchIn). */

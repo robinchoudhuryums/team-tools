@@ -98,6 +98,8 @@ const KBL_ELIG_CARDS = KBL_SEARCH +
 // mock answers "not imported" for these keys, then one chip is put back to
 // loading and one to failed, so all three (and an article image's "not
 // stored") are in one shot.
+const DAYEDIT_RANGE = "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var f = document.getElementById('de-date'), t = document.getElementById('de-date-to'); if (!f || !t) return; var today = f.value; var d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 4); f.value = d.toISOString().slice(0, 10); f.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(function () { t.value = today; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); var r = document.getElementById('de-range-closed-row'); if (r) r.scrollIntoView({ block: 'center' }); }, 500); }, 600)";
+
 const DAYEDIT_ACTIVITY = "openDayEditModal('E-1077', 'Nina Patel', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));" +
   " setTimeout(function(){ ['de-clockin','de-clockout'].forEach(function(id){ var e=document.getElementById(id); e.value=''; e.dispatchEvent(new Event('input')); });" +
   " deApplySuggestion_('ClockIn'); }, 500)";
@@ -798,6 +800,11 @@ const SCENARIOS = [
     "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var b = document.getElementById('de-ot-wrap'); if (b) b.scrollIntoView({ block: 'center' }); }, 600)"],
   ['dayedit-dark-wide',     { tool: 'manage', tab: 'manage' }, WIDE,    'dark',  '',
     "openDayEditModal('E-1077', 'Nina Patel')"],
+  // Cycle 28 F76: range mode — the "Also write on weekends and company holidays"
+  // box under the dates (range mode only, unticked). The From date is moved four
+  // days back so a To date of today makes a range; on a phone the label wraps.
+  ['dayedit-range-light-wide',  { tool: 'manage', tab: 'manage' }, WIDE,   'light', '', DAYEDIT_RANGE, { wait: 1600 }],
+  ['dayedit-range-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark',  '', DAYEDIT_RANGE, { wait: 1600 }],
   ['dayedit-light-compact', { tool: 'manage', tab: 'manage' }, COMPACT, 'light', '?compact=1',
     "openDayEditModal('E-1077', 'Nina Patel')"],
   // Round 12 E2 (operator 2026-10-28): the app-activity strip with both

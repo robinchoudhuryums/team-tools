@@ -20523,7 +20523,8 @@ test('B3: a resume CONVERTS the clock-out into a break — it never just deletes
     'a resume cannot target another punch type');
   assert.ok(/there is no Clock Out on/.test(sub), 'submit refuses without one');
   assert.ok(/the resume time must be after the Clock Out/.test(sub), 'and refuses a backwards one');
-  assert.ok(/, c\.action, '',\s*breakIntentCell_\(c\.breakIntent\)\]\)\);/.test(sub),
+  // Cycle 28 F38: the row is appended as text in its reason column (PAR_TEXT_IDX).
+  assert.ok(/, c\.action, '',\s*breakIntentCell_\(c\.breakIntent\)\]\], PAR_TEXT_IDX\);/.test(sub),
     'the action is persisted (and a new row\'s trailing EndTime starts blank — T3; then the TC-02 BreakTarget)');
 
   // Back-compat: PAR.ACTION is TRAILING and a legacy row reads as 'set'.
@@ -28586,8 +28587,8 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
     'the raw plain-text writers are exactly the known twenty-one (26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
-    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_'].sort(),
-    'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
+    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests'].sort(),
+    'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -33789,8 +33790,8 @@ test('TC-07 (cycle 23): a timesheet archive failure is STAMPED under its audit a
     const ctx = c23AutoCtx_(log, { getTimesheetArchiveDays_: daysFn, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
       CONFIG: { ADP_TAB: 'Timesheet' }, ADP: { DATE: 0 }, TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN: 500, TIMESHEET_ARCHIVE_TAB: 'TimesheetArchive', _SYSTEM_AUDIT_EMP_: {},
       getAdpSS_: () => ({ getSheetByName: () => ({ getLastColumn: () => 9 }) }), getOrCreateTimesheetArchiveTab_: () => ({}),
-      archiveSheetRowsOlderThan_: () => 3, writeAuditLog_: () => {} });
-    autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'archiveOldTimesheetRows'), ctx);
+      archiveSheetRowsOlderThan_: () => 3, writeAuditLog_: () => {}, ADP_TEXT_IDX: [10] });   // Cycle 28 F38
+    autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'timesheetArchiveTextIdx_'), ctx); vm.runInContext(extractRawFunction('Code.js', 'archiveOldTimesheetRows'), ctx);
     ctx.archiveOldTimesheetRows();
     return log;
   };
@@ -34181,6 +34182,7 @@ test('TC-02 (cycle 23): a request is checked against the day at SUBMIT — unsta
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']].concat(pendingRows || []) }), appendRow: (r) => appended.push(r) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));   // DS1: the ACTION cell's one reader
     vm.runInContext(extractRawFunction('Code.js', 'submitPunchAdjustRequests'), ctx);
@@ -34224,7 +34226,8 @@ test('TC-02 (cycle 23): approval and Apply now go through the one resolver, and 
       daysBetween_: (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000),
       addDaysIso_: (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10),
       writeAdjustPunchForEmployee_: (e, d, type, t, a, r, c, intent) => { writes.push([d, type, intent === vm.runInContext('BREAK_INTENT_LAST', ctx)]); return { appended: false }; } });
-    vm.runInContext(extractRawFunction('Code.js', 'managerSaveDayRange'), ctx);
+    vm.runInContext(extractRawFunction('Code.js', 'rangeApplyPlan_') + '\n' + extractRawFunction('Code.js', 'managerSaveDayRange'), ctx);
+    ctx.getCompanyHolidays_ = () => [];   // Cycle 28 F76: the range asks the one calendar (Mon–Wed here, no holiday)
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDayRange('E1', '2026-09-28', '2026-09-30', { LunchOut: '12:00', LunchIn: '12:30' }, 'x'))), writes };
   };
   let r = run({ '2026-09-29|LunchOut': [{ rowIndex: 3, time: '11:00' }, { rowIndex: 5, time: '15:00' }] });
@@ -34844,6 +34847,7 @@ test('F63 (cycle 25): two "add a missing break" requests for one day at differen
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']].concat(pendingRows || []) }), appendRow: (r) => appended.push(r) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));   // DS1: the ACTION cell's one reader
     vm.runInContext(extractRawFunction('Code.js', 'submitPunchAdjustRequests'), ctx);
@@ -35086,6 +35090,7 @@ test('TC-05 (cycle 23): a rep\'s adjustment that would make a shift longer than 
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }), appendRow: (r) => appended.push(r) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));   // DS1: the ACTION cell's one reader
     vm.runInContext(extractRawFunction('Code.js', 'submitPunchAdjustRequests'), ctx);
@@ -37410,7 +37415,7 @@ test('Seams F12 (cycle 24): INV-362\'s Node pins — a draft is written only wit
   // reads the form's state — the sandbox carries what the function now reads.
   ['INTAKE_FMT_FIELDS', 'INTAKE_DRAFT_NEVER_KINDS'].forEach((n) => { const i = src.indexOf('var ' + n + ' = '); assert.ok(i >= 0, n); vm.runInContext(src.slice(i, src.indexOf(';\n', i) + 1), ctx); });
   vm.runInContext('var INTAKE_STATE = { ppd: {}, pmd: {}, pap: {} };', ctx);
-  ['intakeDraftOwner_', 'intakeDraftsKept_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
+  ['intakeDraftOwner_', 'intakeDraftsKept_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftAmendOf_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
   // No owner → nothing is ever written (PHI nobody can be named as owning).
   ctx.intakeDraftSaveNow_('pmd');
   assert.strictEqual(store.umsIntakeDrafts, undefined, 'THE RULE: no signed-in owner, no draft');
@@ -39183,7 +39188,8 @@ test('ST2 (cycle 25 E1): each job chooses its status honestly — skipped reps a
     const c = mk({ getTimesheetArchiveDays_: () => days, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
       getAdpSS_: () => ({ getSheetByName: () => live }), CacheService: { getScriptCache: () => ({ remove() {} }) }, writeAuditLog_() {}, _SYSTEM_AUDIT_EMP_: {},
       TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN: 5000, TIMESHEET_ARCHIVE_TAB: 'TimesheetArchive', TS_ARCHIVE_REACH_CACHE_KEY: 'k', ADP: { DATE: 1 },
-      getOrCreateTimesheetArchiveTab_: () => ({}), archiveSheetRowsOlderThan_: () => 0 });
+      getOrCreateTimesheetArchiveTab_: () => ({}), archiveSheetRowsOlderThan_: () => 0, ADP_TEXT_IDX: [10] });   // Cycle 28 F38
+    vm.runInContext(extractRawFunction('Code.js', 'timesheetArchiveTextIdx_'), c);
     vm.runInContext(extractRawFunction('Code.js', 'archiveOldTimesheetRows'), c);
     c.archiveOldTimesheetRows();
     return c.__log.map((x) => x.slice(0, 3));
@@ -44412,7 +44418,7 @@ const hCtx_ = (extra) => {
     'empDocAckTextFor_', 'empDocCopyManagers_', 'empDocCopySentCount_', 'empDocDrawnPng_']
     .forEach((f) => { if (typeof ctx[f] !== 'function') vm.runInContext(extractRawFunction('Code.js', f), ctx); });
   ['empDocSha256Hex_', 'empDocValidateIssue_', 'empDocValidateFields_', 'empDocNormBox_', 'empDocPdfLine_', 'empDocPdfFromBody_',
-    'empDocPdfPageCount_', 'empDocPdfPagesOf_', 'empDocPdfItem_', 'empDocCopyRecipients_', 'empDocCopyFileName_', 'empDocCopyEmailParts_', 'empDocCopyAuditNote_', 'emailEmpDocCopy', 'empDocPdfCheck_', 'getEmpDocPdf', 'empDocCertificateHtml_', 'getEmpDocCertificate', 'empDocLatestSigRow_']
+    'empDocPdfPageCount_', 'empDocPdfPagesOf_', 'empDocPdfBase64Of_', 'empDocPdfItem_', 'empDocCopyRecipients_', 'empDocCopyFileName_', 'empDocCopyEmailParts_', 'empDocCopyAuditNote_', 'emailEmpDocCopy', 'empDocPdfCheck_', 'getEmpDocPdf', 'empDocCertificateHtml_', 'getEmpDocCertificate', 'empDocLatestSigRow_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   return ctx;
 };
@@ -47292,7 +47298,7 @@ test('F72 + F19 (cycle 26): the autosave writes the draft WITHOUT the SSN, marks
   vm.runInContext('function intakeCollectAcct_() { return { answers: answers }; } function intakeCollectPpd_() { return { answers: {}, patientInfo: "x" }; }', ctx);
   ['INTAKE_FMT_FIELDS', 'INTAKE_DRAFT_NEVER_KINDS'].forEach((n) => { const i = src.indexOf('var ' + n + ' = '); vm.runInContext(src.slice(i, src.indexOf(';\n', i) + 1), ctx); });
   vm.runInContext('var INTAKE_STATE = { ppd: {}, pmd: { savedId: "dA" }, pap: {} };', ctx);
-  ['intakeDraftOwner_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
+  ['intakeDraftOwner_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftAmendOf_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
   ctx.intakeDraftSaveNow_('pmd');
   const d = JSON.parse(store.umsIntakeDrafts).pmd;
   assert.ok(!('10' in d.answers) && d.answers['1'] === 'Ana Ruiz', 'THE REGRESSION: the SSN was written to localStorage in plain text — ' + JSON.stringify(d.answers));
@@ -51072,7 +51078,7 @@ test('DQ3: column J has three states and one writer; a confirmed row is not "inf
   assert.ok(/`Confirmed:  \$\{exportConfirmedLine_\(result\.inferredConfirmedCount\)\}\\n`/.test(all) && /\['Confirmed by a manager', exportConfirmedLine_\(result\.inferredConfirmedCount\)\]/.test(all), 'the automated email says it in both bodies');
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/a\.action === 'PunchEdit' \|\| a\.action === 'PunchAdd' \|\| a\.action === 'PunchConfirm'/.test(mgr), 'Recent activity reads a PunchConfirm row as its note');
-  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError\);/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
+  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError, result\.holidayLater\);/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
 });
 
 test('DQ3: the Day Edit slot mark — a press confirms only a time the day was LOADED with as inferred, still unchanged, never in range mode; one applied in this open cannot be confirmed (driven)', () => {
@@ -51411,6 +51417,7 @@ test('DS1: a rep\'s confirm request is FILED, not applied — refused unless the
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']].concat(pendingRows || []) }), appendRow: (r) => appended.push(r), getRange: () => ({ setValue() {} }) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: (e, list) => notified.push(list) });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_', 'submitPunchAdjustRequests'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { res: JSON.parse(JSON.stringify(ctx.submitPunchAdjustRequests(requests))), appended, notified };
@@ -56852,7 +56859,7 @@ test('P2: the export lists holiday hours to type into ADP — every rep on the r
   assert.deepStrictEqual(p2J(c.exportHolidayCreditRows_(roster, new Set(['E2']), credits)).map((x) => x.id), ['E2'], 'one pay cycle\'s export: its reps');
   assert.deepStrictEqual(p2J(c.exportHolidayLines_(all)), ['2026-11-26 Thanksgiving — 8 h each: Avery Blake, Sam Ortiz']);
   const gen = stripJsComments_(extractRawFunction('Code.js', 'generateExportSheet_'));
-  assert.ok(/holidayCredits = exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate\)/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen));
+  assert.ok(/exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate, fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)/.test(gen) && /holidayCredits = hc\.credits;/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen), 'Cycle 28 F39: asked up to the managers\' today');
   assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(gen), 'the file itself is unchanged');
   assert.ok(/exportHolidayLines_\(result\.holidayCredits\)/.test(serverSource()), 'and the automated email lists them');
 });
@@ -58163,6 +58170,360 @@ test('FO-28-1: cnOopPreviewGate_ — a sheet-picked order is previewed only with
   assert.ok(at('cnGatherComposerSelections_()') >= 0 && at('cnGatherComposerSelections_()') < at('cnOopPreviewGate_(') && at('cnOopPreviewGate_(') < at('cnComposerPreviewChain_()'), 'gather → gate → preview');
   assert.ok(/if \(oopGate === 'check'\) \{\s*cnOopCheckElig_\(\);[\s\S]*?return;/.test(g) && /if \(oopGate === 'busy'\) \{[\s\S]*?return;/.test(g) && /if \(oopGate === 'address'\) \{[\s\S]*?return;/.test(g), 'each state stops the preview');
   assert.ok(/: Object\.assign\(\{\}, el, \{ verdict: 'unchecked' \}\)/.test(extractFnFrom(src, 'cnGatherComposerSelections_')), 'the collector sends "unchecked" and keeps what the line was saying (busy, error, changed)');
+});
+
+console.log('\nCycle 28 Batch 2 — payroll, signatures and submissions');
+
+test('Cycle 28 F68: a failed payroll export ends the daily check as FAILED and is stamped — a failed export returned nothing, so the run was recorded ok (driven)', () => {
+  // (1) The export itself: it never throws, and it says how it ended.
+  const mk = (over) => {
+    const mails = [], audits = [];
+    const c = vm.createContext(Object.assign({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+      getManagerEmails_: () => ['m@x.test'], _SYSTEM_AUDIT_EMP_: { id: 'SYSTEM' },
+      writeAuditLog_: (e, action, range, t, a, d, notes) => { audits.push(notes); return true; },
+      generateExportSheet_: () => ({ fileId: 'F1', fileName: 'export', url: 'https://sheet/F1', employeeCount: 2, rowCount: 9 }),
+      UrlFetchApp: { fetch: () => ({ getBlob: () => ({ setName: () => ({}) }) }) }, ScriptApp: { getOAuthToken: () => 't' },
+      appSendMail_: (o) => { mails.push(o.subject); },
+      buildBrandedEmailHtml_: () => '', brandedKvRows_: () => '', esc_: (x) => String(x), CN_EMAIL_PALETTE: {},
+      exportInferredLines_: () => [], exportConfirmedLine_: () => '', exportHolidayLines_: () => [] }, over || {}));
+    vm.runInContext(extractRawFunction('Code.js', 'sendAutomatedExport_') + '\n' + extractRawFunction('Code.js', 'automatedExportFailure_'), c);
+    return { c, mails, audits, run: () => JSON.parse(JSON.stringify(c.sendAutomatedExport_('Monthly', { start: '2026-11-01', end: '2026-11-30' }, 'ADP'))) };
+  };
+  const good = mk();
+  assert.deepStrictEqual(good.run(), { failed: false }, 'a sent export says so');
+  assert.deepStrictEqual(good.mails, ['ADP: 2026-11-01 to 2026-11-30']);
+  const nothing = mk({ generateExportSheet_: () => ({ error: 'No Monthly employees configured.' }) });
+  assert.deepStrictEqual(nothing.run(), { failed: false }, 'nothing to send is told by its own email — not a failed export');
+  assert.strictEqual(nothing.mails.length, 1);
+  // The realistic thrower: the .xlsx fetch, after the Sheet exists.
+  const fetchDies = mk({ UrlFetchApp: { fetch: () => { throw new Error('Drive said no'); } } });
+  const r1 = fetchDies.run();
+  assert.strictEqual(r1.failed, true);
+  assert.ok(/^Monthly export 2026-11-01 to 2026-11-30 failed: Drive said no/.test(r1.message), 'the period and the cause: ' + r1.message);
+  assert.ok(/the export Sheet WAS created/.test(r1.message) && !/failure email could not be sent/.test(r1.message), 'the Sheet exists (do not re-run), and the failure email went: ' + r1.message);
+  assert.deepStrictEqual(fetchDies.mails, ['❌ ADP FAILED']);
+  assert.ok(/EXCEPTION: Drive said no/.test(fetchDies.audits[0]));
+  // The case nobody was told about: the mail itself is what failed (quota) — both sends throw.
+  const quota = mk({ appSendMail_: () => { throw new Error('Service invoked too many times for one day: email.'); } });
+  const r2 = quota.run();
+  assert.strictEqual(r2.failed, true, 'no throw escapes, and the export is failed');
+  assert.ok(/failed: Service invoked too many times/.test(r2.message) && /and the failure email could not be sent either \(Service invoked too many times[^)]*\), so this is the only notice/.test(r2.message), r2.message);
+  // The Sheet could not be built at all: no "was created" claim.
+  const build = mk({ generateExportSheet_: () => { throw new Error('Timesheet unreachable'); } });
+  assert.ok(!/WAS created/.test(build.run().message), 'a Sheet that was never made is not claimed');
+  // Nobody to send to: due, and sent to nobody.
+  const none = mk({ getManagerEmails_: () => [] });
+  const r3 = none.run();
+  assert.ok(r3.failed === true && /no manager emails are configured \(MANAGER_EMAILS\)/.test(r3.message) && none.mails.length === 0, JSON.stringify(r3));
+  assert.ok(/skipped — no managers configured/.test(none.audits[0]), 'the audit row is still written');
+
+  // (2) The check: one failed export of two fails the run, the other still ran, and the heartbeat is stamped.
+  const calls = [], stamps = [], errs = [], cleared = [];
+  const day = { today: '2026-12-01', send: true, why: '', since: '2026-11-30', daysBack: 1 };
+  const ctx = (sender) => {
+    const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+      Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-12-01T06:30:00Z'); } },
+      assertManagerCaller_() {}, mailRunToday_: () => day, stampDigestLastRun_: (k) => stamps.push(k),
+      stampAutomationError_: (k, m, x) => errs.push([k, m, x && x.status]), clearAutomationError_: (k) => cleared.push(k),
+      fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: (d) => ({ start: d.toISOString().slice(0, 7) + '-01', end: d.toISOString().slice(0, 10) }),
+      getCurrentBiweeklyRange_: (y) => ({ start: '2026-11-17', end: y }), sendAutomatedExport_: sender });
+    autoContract_(c);
+    c.mailRunToday_ = () => day;
+    vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
+    return c;
+  };
+  const res = ctx((kind) => { calls.push(kind); return kind === 'Monthly' ? { failed: true, message: 'Monthly export failed: quota' } : { failed: false }; }).runDailyExportCheck();
+  assert.deepStrictEqual(calls, ['Monthly', 'Biweekly'], 'a failed export does not stop the next one');
+  assert.strictEqual(res.outcome.status, 'failed');
+  assert.strictEqual(res.outcome.message, 'Monthly export failed: quota');
+  assert.deepStrictEqual(errs, [['DailyExportCheck', 'Monthly export failed: quota', 'failed']], 'stamped under the check\'s own key — the health dot and the failure digest read it');
+  assert.deepStrictEqual(stamps, ['exportCheck'], 'the heartbeat says the check ran — true of a run whose export failed');
+  assert.deepStrictEqual(cleared, [], 'and nothing is cleared');
+  // Both failed: both are named.
+  errs.length = 0;
+  const both = ctx((kind) => ({ failed: true, message: kind + ' failed' })).runDailyExportCheck();
+  assert.strictEqual(both.outcome.message, 'Monthly failed · Biweekly failed');
+  // A clean run is still ok, and clears.
+  errs.length = 0; cleared.length = 0;
+  const ok = ctx(() => ({ failed: false })).runDailyExportCheck();
+  assert.strictEqual(ok.outcome.status, 'ok');
+  assert.deepStrictEqual([errs, cleared], [[], ['DailyExportCheck']]);
+});
+
+test('Cycle 28 F54: a PDF document is signed only on what the page says it drew — the issued file, at least one page, every page a box sits on; acknowledgeDoc asks before it decodes the stored file (driven)', () => {
+  const SHA = 'a'.repeat(64);
+  const body = 'Read and sign.\n\nPDF document "PIP.pdf" · SHA-256 ' + SHA;
+  const fields = [{ id: 'd', type: 'date', box: { page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.03 } }, { id: 'c', type: 'textarea', box: { page: 3, x: 0.1, y: 0.2, w: 0.8, h: 0.08 } }, { id: 'x', type: 'text' }];
+  let checks = 0;
+  const c = hCtx_({ getEmployeeInfo_: () => ({ id: 'E1' }),
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    findEmpDocRow_: () => ({ rowIdx: 2, doc: { docId: 'dp', empId: 'E1', status: 'issued', requiresSignature: false, fields: fields, fieldsRaw: '[]', bodyMd: body, title: 'PIP', docType: 'policy',
+      contentHash: 'h', pdfKey: 'empdocpdf-' + 'a'.repeat(24) } }),
+    empDocValidateResponses_: () => ({ ok: true, responses: {} }), empDocInitialsCheck_: () => ({ initials: '' }),
+    empDocContentHash_: () => 'h', empDocContentHashMatches_: () => true });
+  vm.runInContext(extractRawFunction('Code.js', 'empDocPdfSeenError_') + '\n' + extractRawFunction('Code.js', 'acknowledgeDoc'), c);
+  c.empDocPdfCheck_ = () => { checks++; return { ok: false, why: 'unreadable', error: 'STOP HERE.' }; };   // ends the call before any write
+  const E = (seen, f) => c.empDocPdfSeenError_(body, f === undefined ? fields : f, seen);
+  // The rule.
+  assert.strictEqual(E({ sha: SHA, pages: 3 }), '', 'the issued file, every page with a box drawn');
+  assert.strictEqual(E({ sha: SHA.toUpperCase(), pages: 12 }), '', 'case is not the difference, and more pages than boxes is fine');
+  [undefined, null, {}, { sha: SHA }, { pages: 3 }, { sha: SHA, pages: 0 }, { sha: SHA, pages: 2.5 }, { sha: SHA, pages: '3 pages' }, { sha: SHA, pages: 100000 }].forEach((seen) => {
+    assert.ok(/had not finished appearing on your page, so nothing was recorded/.test(E(seen)), 'nothing seen is nothing signed: ' + JSON.stringify(seen));
+  });
+  assert.ok(/reload the app/.test(E(undefined)), 'a page from before the rule is told what to do');
+  assert.ok(/is not the one on record for this document/.test(E({ sha: 'b'.repeat(64), pages: 3 })), 'another file is not this document');
+  assert.ok(/showed 2 pages of this PDF, but it has a box to fill on page 3/.test(E({ sha: SHA, pages: 2 })), 'a box on a page that never appeared');
+  assert.ok(/showed 1 page of/.test(E({ sha: SHA, pages: 1 })));
+  assert.strictEqual(E({ sha: SHA, pages: 1 }, []), '', 'no boxes: one page drawn is every page a box sits on');
+  assert.strictEqual(c.empDocPdfSeenError_('A written document.', fields, null), '', 'a body that names no PDF is left to empDocPdfCheck_, which refuses it by name');
+  // The endpoint: refused BEFORE the stored file is decoded, and with nothing written.
+  const r1 = c.acknowledgeDoc('dp', '', {}, '');
+  assert.ok(r1.success === false && /had not finished appearing/.test(r1.error) && checks === 0, 'THE REGRESSION: the sign call said nothing of what the page had drawn, and was accepted: ' + JSON.stringify(r1));
+  const r2 = c.acknowledgeDoc('dp', '', {}, '', { sha: SHA, pages: 2 });
+  assert.ok(/box to fill on page 3/.test(r2.error) && checks === 0);
+  const r3 = c.acknowledgeDoc('dp', '', {}, '', { sha: SHA, pages: 3 });
+  assert.ok(checks === 1 && /^STOP HERE\. It cannot be signed/.test(r3.error), 'what was seen passes — then the stored bytes are re-hashed, as before');
+  // The client's own helper.
+  const cc = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('train/script_empdocs.html', 'edPdfSeenFor_'), cc);
+  const S = (seen, id) => JSON.parse(JSON.stringify(cc.edPdfSeenFor_(seen, id)));
+  assert.deepStrictEqual([S(null, 'dp'), S({ docId: 'other', sha: SHA, pages: 2 }, 'dp'), S({ docId: 'dp', sha: SHA, pages: 0 }, 'dp')], [null, null, null], 'another document\'s pages, or none, is nothing seen');
+  assert.deepStrictEqual(S({ docId: 'dp', sha: SHA, pages: 2 }, 'dp'), { sha: SHA, pages: 2 });
+});
+
+test('Cycle 28 F64: the PDF data-URL check walks the payload — no regex over it — so a 4 MB PDF (5.6 M characters) cannot overflow the stack, wrapped or not; it accepts exactly what the old pattern accepted (driven, and run without regexp optimisation)', () => {
+  const src = extractRawFunction('Code.js', 'empDocPdfBase64Of_');
+  const c = vm.createContext({ String });
+  vm.runInContext(src, c);
+  const B = c.empDocPdfBase64Of_;
+  const OLD = /^data:application\/pdf;base64,([A-Za-z0-9+\/=\s]+)$/i;
+  const old = (v) => { const m = OLD.exec(String(v || '')); return m ? m[1].replace(/\s+/g, '') : null; };
+  const P = 'data:application/pdf;base64,';
+  // The same answer as the pattern it replaces, case by case.
+  [P + 'JVBERi0xLjQK', 'DATA:Application/PDF;Base64,JVBERi0=', P + 'JVBE\nRi0x\r\n LjQK\t', P + 'JVBE\u00a0Ri0', P + 'JVBE\u2028Ri0', P + ' ', P, P + 'JVBE*Ri0', P + 'JVBE\u0000', P + 'JVBEé',
+    'data:image/png;base64,JVBERi0', 'x' + P + 'JVBERi0', P.slice(0, -1) + 'JVBERi0', '', null, undefined, 42, P + 'JV-BE_Ri0', 'data:application/pdf;charset=x;base64,JVBERi0']
+    .forEach((v) => assert.strictEqual(B(v), old(v), 'same as the pattern: ' + JSON.stringify(String(v).slice(0, 40))));
+  assert.strictEqual(B(P + 'JVBE\nRi0x\r\n LjQK\t'), 'JVBERi0xLjQK', 'a wrapped body comes back unwrapped');
+  assert.strictEqual(B(P + 'JVBE*Ri0'), null, 'one character outside the alphabet is not a PDF data URL');
+  // THE RULE: no regex is ever applied to the payload as a whole — not here, not in the item check.
+  const body = stripJsComments_(src), item = stripJsComments_(extractRawFunction('Code.js', 'empDocPdfItem_'));
+  assert.ok(!/\]\+\)?\$?\/i?\.(exec|test)/.test(body + item) && !/\.exec\(/.test(body + item) && !/\.match\(/.test(body + item), 'no anchored repeat over the payload');
+  assert.ok(/empDocPdfBase64Of_\(dataUrl\)/.test(item) && /charCodeAt\(i\)/.test(body), 'the item check asks the walker');
+  // Driven where it broke: V8 WITHOUT regexp optimisation, at the size of a 4 MB PDF — plain and wrapped every 76 characters.
+  const { execFileSync } = require('child_process');
+  const prog = src + ';' + [
+    'var big = "JVBERi0" + "A".repeat(5600000);',
+    'var a = empDocPdfBase64Of_("data:application/pdf;base64," + big);',
+    'var wrapped = big.replace(/(.{76})/g, "$1\\r\\n");',
+    'var b = empDocPdfBase64Of_("data:application/pdf;base64," + wrapped);',
+    'var threw = "no"; try { /^data:application\\/pdf;base64,([A-Za-z0-9+\\/=\\s]+)$/i.exec("data:application/pdf;base64," + big); } catch (e) { threw = String(e && e.message); }',
+    'process.stdout.write(JSON.stringify({ a: a === big, b: b === big, len: big.length, old: threw }));'].join('\n');
+  const out = JSON.parse(execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8', maxBuffer: 1 << 20 }));
+  assert.deepStrictEqual([out.a, out.b, out.len], [true, true, 5600007], 'THE REGRESSION: the check threw on a large file instead of answering');
+  // Non-vacuous: where this Node overflows on the old pattern, say so; where it does not, the walker is still what runs.
+  assert.ok(out.old === 'no' || /Maximum call stack size exceeded/.test(out.old), 'the old pattern either ran or overflowed: ' + out.old);
+  // And the item check still says "too large" for that file, as before.
+  const cx = hCtx_();
+  assert.ok(/over the 4 MB limit/.test(cx.empDocPdfItem_(P + 'JVBERi0' + 'A'.repeat(5600000)).error));
+  assert.ok(/must be a PDF/.test(cx.empDocPdfItem_('data:image/png;base64,JVBERi0').error));
+});
+
+test('Cycle 28 F76: a range apply writes the range\'s WORKDAYS — a weekend and a company holiday are skipped and named unless the manager asked for them; an all-closed range writes nothing; an unreadable calendar is said (driven)', () => {
+  // The plan.
+  const pc = vm.createContext({ String, Object });
+  vm.runInContext(extractRawFunction('Code.js', 'rangeApplyPlan_'), pc);
+  const P = (dates, hol, inc) => JSON.parse(JSON.stringify(pc.rangeApplyPlan_(dates, hol, inc)));
+  const week = ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28'];   // Thu, Fri (holiday), Sat, Sun, Mon
+  const hol = { '2026-12-25': 'Christmas Day' };
+  assert.deepStrictEqual(P(week, hol, false), { write: ['2026-12-24', '2026-12-28'],
+    skipped: [{ date: '2026-12-25', why: 'a company holiday (Christmas Day)' }, { date: '2026-12-26', why: 'a weekend' }, { date: '2026-12-27', why: 'a weekend' }] });
+  assert.deepStrictEqual(P(week, hol, true), { write: week, skipped: [] }, 'asked for: every day');
+  assert.deepStrictEqual(P(week, hol, 'yes').write.length, 2, 'only an explicit true includes them');
+  assert.deepStrictEqual(P(['2026-12-25'], { '2026-12-25': '' }, false).skipped, [{ date: '2026-12-25', why: 'a company holiday' }], 'a holiday with no name');
+  assert.deepStrictEqual(P(['2026-12-26'], { '2026-12-26': 'Boxing Day' }, false).skipped[0].why, 'a weekend', 'a weekend is a weekend first');
+  assert.deepStrictEqual(P(['2026-12-24'], { constructor: 'x' }, false).write, ['2026-12-24'], 'own keys only');
+  // The endpoint, driven.
+  const run = (from, to, include, over) => {
+    const writes = [], indexed = [];
+    const ctx = tc02Ctx_(Object.assign({
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      getEmployeeInfo_: () => ({ isManager: true, email: 'm@x' }), lookupEmployeeById_: () => ({ id: 'E1' }),
+      managerClockOrderError_: () => '', empTz_: () => 'UTC', fmtDateTz_: () => '2026-12-28', fmtTimeTz_: () => '12:00:00',
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7 },
+      getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25', name: 'Christmas Day' }] : []),
+      buildAdjustPunchIndex_: (id, set) => { indexed.push(Object.keys(set).sort()); return { idx: {}, all: { '2026-12-26|LunchOut': [{ rowIndex: 3, time: '11:00' }, { rowIndex: 5, time: '15:00' }] } }; },
+      daysBetween_: (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000),
+      addDaysIso_: (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10),
+      writeAdjustPunchForEmployee_: (e, d, type) => { writes.push(d + ' ' + type); return { appended: true }; } }, over || {}));
+    vm.runInContext(extractRawFunction('Code.js', 'rangeApplyPlan_') + '\n' + extractRawFunction('Code.js', 'managerSaveDayRange'), ctx);
+    const args = ['E1', from, to, (over && over.slots) || { ClockIn: '09:00' }, 'x'];
+    if (include !== undefined) args.push(include);
+    return { res: JSON.parse(JSON.stringify(ctx.managerSaveDayRange.apply(null, args))), writes, indexed };
+  };
+  let r = run('2026-12-24', '2026-12-28');
+  assert.ok(r.res.success, r.res.error);
+  assert.deepStrictEqual(r.writes, ['2026-12-24 ClockIn', '2026-12-28 ClockIn'], 'THE REGRESSION: the range wrote a punch on the holiday and on both weekend days');
+  assert.deepStrictEqual([r.res.daysTouched, r.res.punchesWritten, r.res.daysInRange, r.res.skippedClosed, r.res.includedClosed], [2, 2, 5, 3, false]);
+  assert.deepStrictEqual(r.res.skipped.map((x) => x.date + ' ' + x.why), ['2026-12-25 a company holiday (Christmas Day)', '2026-12-26 a weekend', '2026-12-27 a weekend'], 'and says which days, and why');
+  assert.deepStrictEqual(r.indexed, [['2026-12-24', '2026-12-28']], 'only the written days are indexed');
+  assert.ok(!('holidayError' in r.res));
+  // An older page (five arguments) gets the safe rule too.
+  assert.strictEqual(run('2026-12-24', '2026-12-28', false).writes.length, 2);
+  // Ticked: every day, nothing skipped.
+  r = run('2026-12-24', '2026-12-28', true);
+  assert.deepStrictEqual([r.writes.length, r.res.daysTouched, r.res.skippedClosed, r.res.includedClosed], [5, 5, 0, true]);
+  // A skipped day's several breaks are not this run's problem; an included one's still are.
+  r = run('2026-12-24', '2026-12-28', undefined, { slots: { LunchOut: '10:00', LunchIn: '10:30' } });
+  assert.ok(r.res.success && r.writes.length === 4, 'a multi-break Saturday that is skipped refuses nothing: ' + JSON.stringify(r.res));
+  r = run('2026-12-24', '2026-12-28', true, { slots: { LunchOut: '10:00', LunchIn: '10:30' } });
+  assert.ok(!r.res.success && /more than one break[\s\S]*2026-12-26/.test(r.res.error) && r.writes.length === 0, 'included, it is — and nothing is written');
+  // Every day closed: nothing written, and the way out is named.
+  r = run('2026-12-25', '2026-12-27');
+  assert.ok(!r.res.success && /Every day from 2026-12-25 to 2026-12-27 is a weekend or a company holiday, so nothing was written/.test(r.res.error) && /Include weekends and company holidays/.test(r.res.error) && r.writes.length === 0, JSON.stringify(r.res));
+  assert.strictEqual(run('2026-12-25', '2026-12-27', true).writes.length, 3);
+  // A future time "today" is judged on the last WRITTEN day: a range ending on a skipped Sunday is not "today".
+  r = run('2026-12-24', '2026-12-28', undefined, { slots: { ClockIn: '13:00' } });
+  assert.ok(!r.res.success && /future time today/.test(r.res.error), 'today (Monday) is written, and 13:00 is in the future there');
+  r = run('2026-12-24', '2026-12-27', undefined, { slots: { ClockIn: '13:00' }, fmtDateTz_: () => '2026-12-27' });
+  assert.ok(r.res.success && r.writes.join() === '2026-12-24 ClockIn', 'the range ends on a skipped Sunday — nothing is written today, so nothing is in the future: ' + JSON.stringify(r.res));
+  // The calendar could not be read: weekends only, and SAID — never a silent "no holiday here".
+  r = run('2026-12-24', '2026-12-28', undefined, { getCompanyHolidays_: () => { throw new Error('quota'); } });
+  assert.ok(r.res.success && r.writes.length === 3 && /company holidays could not be read \(quota\), so only weekends were skipped/.test(r.res.holidayError), JSON.stringify(r.res));
+  assert.ok(!('holidayError' in run('2026-12-24', '2026-12-28', true, { getCompanyHolidays_: () => { throw new Error('quota'); } }).res), 'ticked, nothing depended on the calendar');
+  // A range across a year end asks both years.
+  const asked = [];
+  run('2026-12-30', '2027-01-04', undefined, { fmtDateTz_: () => '2027-01-10', getCompanyHolidays_: (y) => { asked.push(y); return []; } });
+  assert.deepStrictEqual(asked, [2026, 2027]);
+
+  // The page: the confirm says which days, in numbers; the toast says what was skipped.
+  const cc = vm.createContext({ String, Number, Date, window: {} });
+  ['deNextDay_', 'deRangeDays_', 'deRangeSummary_', 'deRangeSkippedSaid_'].forEach((f) => vm.runInContext(extractRawFunction('tc/script_manager.html', f), cc));
+  const HOL = ['2026-12-25'];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cc.deRangeDays_('2026-12-24', '2026-12-28', HOL))), { total: 5, closed: 3 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cc.deRangeDays_('2026-12-21', '2026-12-23', HOL))), { total: 3, closed: 0 });
+  const S = (inc, from, to) => cc.deRangeSummary_({ ClockOut: '17:30' }, from || '2026-12-24', to || '2026-12-28', inc, HOL);
+  assert.ok(/^On every WORKDAY from 2026-12-24 to 2026-12-28 \(2 of 5 days — 3 on a weekend or a company holiday are skipped\) these times will be SET/.test(S(false)), S(false));
+  assert.ok(/^On EVERY day from 2026-12-24 to 2026-12-28 \(5 days, INCLUDING 3 on a weekend or a company holiday — a punch there can count as overtime or as a holiday worked\)/.test(S(true)), S(true));
+  assert.ok(/^On every day from 2026-12-21 to 2026-12-23 \(3 days\) these times will be SET/.test(S(false, '2026-12-21', '2026-12-23')), 'a range with no closed day reads as it did');
+  assert.ok(/\(4 of 5 days — 1 on a weekend or a company holiday is skipped\)/.test(cc.deRangeSummary_({ ClockIn: '09:00' }, '2026-12-21', '2026-12-25', false, HOL)));
+  assert.strictEqual(cc.deRangeSummary_({}, '2026-12-24', '2026-12-28', false, HOL), '', 'nothing to write is still nothing to confirm');
+  const K = cc.deRangeSkippedSaid_;
+  assert.strictEqual(K({ skippedClosed: 0, skipped: [] }), '');
+  assert.strictEqual(K({}), '', 'an older server says nothing');
+  assert.strictEqual(K({ skippedClosed: 1, skipped: [{ date: '2026-12-25', why: 'a company holiday (Christmas Day)' }] }), ' — skipped 1 closed day: 2026-12-25 (a company holiday (Christmas Day))');
+  assert.strictEqual(K({ skippedClosed: 5, skipped: [1, 2, 3, 4, 5].map((n) => ({ date: '2026-12-0' + n, why: 'a weekend' })) }),
+    ' — skipped 5 closed days: 2026-12-01 (a weekend), 2026-12-02 (a weekend), 2026-12-03 (a weekend) and 2 more');
+});
+
+test('Cycle 28 F39: the export lists holiday credits only for holidays that have HAPPENED — up to the managers\' today, the pay statement\'s and close card\'s rule — and names the ones still to come (driven)', () => {
+  const c = vm.createContext({ String, Object, Number, Array, Set, EMP: { ID: 0, NAME: 1, EMAIL: 2 }, HOLIDAY_CREDIT_HOURS: 8,
+    payrollSubjectId_: (r) => String(r[0] || ''), empRosterEmail_: (r) => String(r[2] || ''), empDateBoundsFrom_: () => ({}),
+    payHolidayCovers_: (b, off) => !off,
+    getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-11-26', name: 'Thanksgiving' }, { date: '2026-12-25', name: 'Christmas Day' }] : (y === 2027 ? [{ date: '2027-01-01', name: 'New Year\'s Day' }] : [])) });
+  ['payIsWeekday_', 'payHolidayCredits_', 'payStmtHolidays_', 'exportHolidaySplit_', 'exportHolidayCreditRows_', 'exportHolidayCredits_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const roster = [['EmpID', 'Name', 'Email'], ['E1', 'Avery Blake', 'a@x.test'], ['E2', 'Sam Ortiz', 's@x.test']];
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  const run = (start, end, today) => J(c.exportHolidayCredits_(roster, null, start, end, today));
+  // 1–31 Dec exported on the 11th: the 25th has not happened.
+  let r = run('2026-12-01', '2026-12-31', '2026-12-11');
+  assert.deepStrictEqual(r.credits, [], 'THE REGRESSION: 8 h for the 25th was listed for every rep on the 11th');
+  assert.deepStrictEqual(r.later, [{ date: '2026-12-25', name: 'Christmas Day' }], 'and it is named as still to come');
+  // On the day itself, and after: credited.
+  r = run('2026-12-01', '2026-12-31', '2026-12-25');
+  assert.deepStrictEqual([r.credits.map((x) => x.date + ' ' + x.name + ' ' + x.hours), r.later], [['2026-12-25 Avery Blake 8', '2026-12-25 Sam Ortiz 8'], []], 'today counts, as on the statement');
+  r = run('2026-12-01', '2026-12-31', '2027-01-05');
+  assert.strictEqual(r.credits.length, 2);
+  // A range that straddles today: the past holiday is credited, the coming one is not.
+  r = run('2026-11-16', '2027-01-08', '2026-12-11');
+  assert.deepStrictEqual([r.credits.map((x) => x.date).filter((d, i, a) => a.indexOf(d) === i), r.later.map((x) => x.date)], [['2026-11-26'], ['2026-12-25', '2027-01-01']]);
+  // The split itself: no usable today credits nothing (never "everything").
+  const S = (cr, t) => J(c.exportHolidaySplit_(cr, t));
+  const cr = [{ date: '2026-11-26', name: 'T', hours: 8 }];
+  assert.deepStrictEqual(S(cr, ''), { credited: [], later: [{ date: '2026-11-26', name: 'T' }] });
+  assert.deepStrictEqual(S(cr, undefined).credited, []);
+  assert.deepStrictEqual(S(cr, '12/11/2026').credited, [], 'a today that is not an ISO day is not compared as text');
+  assert.deepStrictEqual(S(cr, '2026-11-26'), { credited: cr, later: [] });
+  assert.deepStrictEqual(S(null, '2026-11-26'), { credited: [], later: [] });
+  // The endpoint passes it on, and the dialog draws it.
+  assert.ok(/holidayLater: result\.holidayLater \|\| \[\]/.test(stripJsComments_(extractRawFunction('Code.js', 'exportAdpRange'))), 'the manual export ships the later list');
+});
+
+test('Cycle 28 F38: a rep\'s adjustment reason is stored as TEXT from the queue on — the request row\'s reason cell is formatted @ and written raw, every other cell stays sheet-safe; and the Timesheet archive mover is told the reason column, only when the live tab has it (driven)', () => {
+  const src = serverSource();
+  const cfg = vm.createContext({});
+  [/const ADP = \{[\s\S]*?\};/, /const ADP_TEXT_IDX = [^;]*;/, /const PAR = \{[^}]*\};/, /const PAR_TEXT_IDX = [^;]*;/]
+    .forEach((re) => vm.runInContext(re.exec(src)[0].replace(/^const /, 'var '), cfg));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cfg.PAR_TEXT_IDX)), [cfg.PAR.REASON], 'the queue\'s text column is its reason');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cfg.ADP_TEXT_IDX)), [cfg.ADP.ADJ_REASON], 'the Timesheet\'s is column K');
+  // (1) The queue append, through the REAL text-safe appender over a recorded sheet.
+  const run = (requests, name) => {
+    const ops = [];
+    const sheet = { getDataRange: () => ({ getValues: () => [['h']] }), getLastRow: () => 1, getMaxRows: () => 1000,
+      appendRow: () => { throw new Error('appendRow: the reason would land in an ordinary cell'); },
+      getRange: (r, c, n, w) => ({ setNumberFormat: (f) => { ops.push(['fmt', r, c, n, w, f]); }, setValues: (v) => { ops.push(['val', r, c, v]); } }) };
+    const ctx = tc02Ctx_({
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      getEmployeeInfo_: () => ({ id: 'E1', name: name || 'Ann' }), empTz_: () => 'UTC',
+      fmtDateTz_: () => '2026-10-01', fmtTimeTz_: () => '23:59:00', daysBetween_: () => 1,
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7 },
+      PAR: JSON.parse(JSON.stringify(cfg.PAR)), PAR_TEXT_IDX: JSON.parse(JSON.stringify(cfg.PAR_TEXT_IDX)),
+      findExistingPunch_: () => null, buildAdjustPunchIndex_: () => ({ all: {} }),
+      getOrCreatePunchAdjustSheet_: () => sheet,
+      normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
+      Utilities: { getUuid: () => 'u' },
+      writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
+    ['sheetSafe_', 'sheetSafeRow_', 'sheetTextRows_', 'appendRowsTextSafe_', 'parAction_', 'confirmRequestTarget_', 'confirmRequestError_', 'submitPunchAdjustRequests']
+      .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    return { res: JSON.parse(JSON.stringify(ctx.submitPunchAdjustRequests(requests))), ops: JSON.parse(JSON.stringify(ops)) };
+  };
+  const D = '2026-09-30';
+  ['12/5', '8:05', '=SUM(1)', '+1 hour, forgot'].forEach((why) => {
+    const r = run([{ date: D, time: '17:00', punchType: 'ClockOut', reason: why }], '=Ann');
+    assert.ok(r.res.success, r.res.error);
+    const fmt = r.ops.filter((o) => o[0] === 'fmt'), val = r.ops.filter((o) => o[0] === 'val');
+    assert.deepStrictEqual(fmt, [['fmt', 2, cfg.PAR.REASON + 1, 1, 1, '@']], 'THE GAP: the reason cell was never a text cell — ' + why);
+    assert.strictEqual(val.length, 1, 'one row written');
+    assert.ok(r.ops.indexOf(fmt[0]) < r.ops.indexOf(val[0]) || JSON.stringify(r.ops[0]) === JSON.stringify(fmt[0]), 'formatted BEFORE the write');
+    const row = val[0][3][0];
+    assert.strictEqual(row[cfg.PAR.REASON], why, 'and written exactly as typed — "' + why + '" (no apostrophe added: an @ cell does not parse it)');
+    assert.strictEqual(row[cfg.PAR.EMP_NAME], "'=Ann", 'every other cell is still sheet-safe');
+    assert.strictEqual(row.length, 12, 'the row keeps its twelve columns');
+    assert.strictEqual(row[cfg.PAR.STATUS], 'Pending');
+  });
+  // (2) The archive mover is given the reason column — and only when the live tab has it.
+  const T = vm.createContext({ ADP_TEXT_IDX: JSON.parse(JSON.stringify(cfg.ADP_TEXT_IDX)) });
+  vm.runInContext(extractRawFunction('Code.js', 'timesheetArchiveTextIdx_'), T);
+  const idx = (w) => JSON.parse(JSON.stringify(T.timesheetArchiveTextIdx_(w)));
+  assert.deepStrictEqual(idx(9), [], 'a nine-column tab has no column K to format');
+  assert.deepStrictEqual(idx(10), [], 'nor one that ends at the Inferred mark');
+  assert.deepStrictEqual(idx(11), [cfg.ADP.ADJ_REASON], 'THE GAP: the reason moved to the archive through an ordinary cell');
+  assert.deepStrictEqual(idx(14), [cfg.ADP.ADJ_REASON]);
+  const moved = (liveCols) => {
+    let got = null;
+    const log = c23Log_();
+    const ctx = c23AutoCtx_(log, { getTimesheetArchiveDays_: () => 400, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      CONFIG: { ADP_TAB: 'Timesheet' }, ADP: JSON.parse(JSON.stringify(cfg.ADP)), ADP_TEXT_IDX: JSON.parse(JSON.stringify(cfg.ADP_TEXT_IDX)),
+      TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN: 500, TIMESHEET_ARCHIVE_TAB: 'TimesheetArchive', _SYSTEM_AUDIT_EMP_: {},
+      getAdpSS_: () => ({ getSheetByName: () => ({ getLastColumn: () => liveCols }) }), getOrCreateTimesheetArchiveTab_: () => ({}),
+      archiveSheetRowsOlderThan_: (a, b, col, cut, opts) => { got = JSON.parse(JSON.stringify(opts)); return 3; }, writeAuditLog_: () => {} });
+    autoContract_(ctx);
+    ['timesheetArchiveTextIdx_', 'archiveOldTimesheetRows'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    ctx.archiveOldTimesheetRows();
+    return got;
+  };
+  assert.deepStrictEqual(moved(11), { headerRows: 2, width: 11, textIdx: [cfg.ADP.ADJ_REASON], maxRows: 500 }, 'the nightly mover names column K');
+  assert.deepStrictEqual(moved(9), { headerRows: 2, width: 9, textIdx: [], maxRows: 500 }, 'and nothing on a tab without it');
+  // (3) The real mover formats what it is told: a reason that looks like a date arrives as typed.
+  const fmts = [], vals = [];
+  const M = vm.createContext({ parseRetentionDateMs_: (v) => Date.parse(v), CN_HEADERS: [], Array, Date, Math, console: { warn() {} }, SpreadsheetApp: { flush() {} } });
+  ['sheetSafe_', 'sheetTextRows_', 'contiguousRowRunsDesc_', 'archiveSheetRowsOlderThan_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), M));
+  const liveRows = [['h1'], ['h2'], ['E1', 'Ann', '2025-01-02', '08:00:00', 'IN', '', '', '', 'ADJ-ClockIn', '', '12/5']];
+  const liveSh = { getLastRow: () => liveRows.length, getDataRange: () => ({ getValues: () => liveRows.map((r) => r.slice()) }), getMaxRows: () => 1000, deleteRows() {}, deleteRow() {}, insertRowAfter() {} };
+  const archSh = { getMaxColumns: () => 26, getMaxRows: () => 1000, getLastRow: () => 2, insertRowsAfter() {}, insertColumnsAfter() {},
+    getRange: (r, c, n, w) => ({ setNumberFormat: (f) => { fmts.push([r, c, n, w, f]); }, setValues: (v) => { vals.push(v); } }) };
+  assert.strictEqual(M.archiveSheetRowsOlderThan_(liveSh, archSh, cfg.ADP.DATE, Date.parse('2026-01-01'), { headerRows: 2, width: 11, textIdx: [cfg.ADP.ADJ_REASON] }), 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(fmts)), [[3, cfg.ADP.ADJ_REASON + 1, 1, 1, '@']], 'the archive\'s reason cell is formatted @ for the moved row');
+  assert.strictEqual(vals[0][0][cfg.ADP.ADJ_REASON], '12/5', 'and "12/5" arrives as typed');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
