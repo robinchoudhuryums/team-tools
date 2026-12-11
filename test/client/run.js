@@ -19915,6 +19915,7 @@ test('T2 (cycle 22): both Timesheet repair tools re-verify their planned rows IN
 
 test('T3 (cycle 22): a resume approved after its day has ended needs the filed finish, writes it as the Clock Out, and refuses before any write (driven)', () => {
   const writes = [];
+  const reasons = [];   // Cycle 27 A2 — column K writes
   let co = null;
   const ctx = vm.createContext({ String, Math, Date, Array,
     PAR: { END_TIME: 10 }, ADP: { COMMENTS: 4 },
@@ -19923,6 +19924,7 @@ test('T3 (cycle 22): a resume approved after its day has ended needs the filed f
     buildAdjustPunchIndex_: (id, ds) => { const d = Object.keys(ds)[0]; return { sheet: co.sheet, idx: { [d + '|ClockOut']: co.rowIndex },
       all: { [d + '|ClockOut']: [{ rowIndex: co.rowIndex, time: co.time.substring(0, 5) }] } }; },
     appendToAdpSheet_: (e, d, t, dir, c) => writes.push('append:' + c + '@' + t),
+    adpSetAdjReason_: (sh, row, r) => reasons.push(row + '=' + (r || '')),   // Cycle 27 A2
     writeAdjustPunchForEmployee_: (e, d, type, t) => writes.push('adjust:' + type + '@' + t),
     clearFromEmployeeSheet_: () => {}, writeToEmployeeSheet_: () => {},
     writeAuditLog_: () => {}, sheetSafe_: (v) => v,
@@ -19948,6 +19950,10 @@ test('T3 (cycle 22): a resume approved after its day has ended needs the filed f
   const today = run('2026-09-23', '19:00', '');
   assert.ok(!today.error && writes.join() === 'convert:ADJ-LunchOut,append:ADJ-LunchIn@19:00:00',
     'TODAY with no finish is still fine — the rep clocks out live');
+  // Cycle 27 A2: the retyped row's column K is rewritten (here to blank — the
+  // request gave no reason), so the Clock Out's old words never label the Lunch Out.
+  reasons.length = 0; run('2026-09-23', '19:00', '');
+  assert.deepStrictEqual(reasons, ['7='], 'the converted row\'s reason is rewritten even with none given; no reason, no Lunch In write');
 
   // The filed finish reads '' for absent, blank, a short legacy row, or junk —
   // normalizeTime_(undefined) is the STRING "undefined", which must not read as a time.
@@ -34795,7 +34801,7 @@ test('F62 (cycle 25): a bulk approval keeps ONE Timesheet index per employee thr
   const writes = [];
   const sheet = { getRange: (r) => ({ setValue: (v) => writes.push(r + ':' + v) }), getLastRow: () => 14 };
   const rctx = vm.createContext({ String, Math, Date, Array, ADP: { COMMENTS: 8 },
-    buildAdjustPunchIndex_: () => { builds++; return null; }, appendToAdpSheet_: () => writes.push('append'),
+    buildAdjustPunchIndex_: () => { builds++; return null; }, appendToAdpSheet_: () => writes.push('append'), adpSetAdjReason_() {},   // Cycle 27 A2
     writeAdjustPunchForEmployee_: (e, d, type, t, a, r, c) => writes.push('finish:' + type + '@' + t + (c === bix ? ' (same index)' : '')),
     clearFromEmployeeSheet_() {}, writeToEmployeeSheet_() {}, writeAuditLog_() {}, sheetSafe_: (v) => v,
     fmtDateTz_: () => '2026-10-14', empTz_: () => 'UTC', daysBetween_: () => 1 });
@@ -57706,6 +57712,26 @@ test('Cycle 27 A1: the close card and the export credit a holiday to the SAME pe
   assert.deepStrictEqual(callers, ['payHolidayCovers_'], 'empDatesCover_ is asked only through payHolidayCovers_');
   const users = Object.keys(fns).filter((f) => f !== 'payHolidayCovers_' && /\bpayHolidayCovers_\(/.test(fns[f])).sort();
   assert.deepStrictEqual(users, ['exportHolidayCreditRows_', 'getMyPayStatement', 'payCloseOvertime_', 'teamCalendarHolidayExceptions_'], 'the four holiday surfaces');
+});
+
+// ── Cycle 27 A2 (INV-507 / INV-529): every ADJ- writer writes column K ──────
+test('Cycle 27 A2: every server function that writes an ADJ- Timesheet row — retyped in place or appended — writes its reason through adpSetAdjReason_, DERIVED from the source (the resume conversion was missing); the resume rewrites the retyped row\'s K and writes the Lunch In\'s before the index records it', () => {
+  const src = stripJsComments_(serverSource());
+  const fns = {}; const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g; let m; const starts = [];
+  while ((m = re.exec(src))) starts.push([m[1], m.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  const writesAdj = (body) => /ADP\.COMMENTS \+ 1\)\.setValue\(sheetSafe_\((`ADJ-|'ADJ-|commentLabel)/.test(body) ||
+    /appendToAdpSheet_\([^;]*(`ADJ-|'ADJ-|commentLabel)/.test(body);
+  const writers = Object.keys(fns).filter((f) => writesAdj(fns[f])).sort();
+  assert.ok(writers.length >= 4, 'sanity: the net sees the writers (' + writers.join(', ') + ')');
+  const bad = writers.filter((f) => !/\badpSetAdjReason_\(/.test(fns[f]));
+  assert.deepStrictEqual(bad, [], 'THE NET: every ADJ- writer writes column K');
+  assert.ok(writers.indexOf('resumeShiftForEmployee_') >= 0, 'the resume conversion is one of them');
+  const rs = fns.resumeShiftForEmployee_;
+  assert.ok(/\n\s*adpSetAdjReason_\(co\.sheet, co\.rowIndex, reason\);/.test(rs), 'the retyped row\'s K is rewritten whether or not there is a reason — the Clock Out\'s old words never label the Lunch Out');
+  assert.ok(/if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(rs) &&
+    rs.indexOf("appendToAdpSheet_(targetEmp, date, inFull, 'IN', 'ADJ-LunchIn')") < rs.indexOf('if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow()') &&
+    rs.indexOf('if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow()') < rs.indexOf('adjustIndexAppend_('), 'the Lunch In\'s reason, after its append and before the index records it');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

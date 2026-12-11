@@ -10148,7 +10148,12 @@ function resumeShiftForEmployee_(targetEmp, date, resumeTime, actorEmail, reason
   const inFull = resumeTime + ':00';
   // Convert in place — the row keeps its TIME and changes only what it means.
   co.sheet.getRange(co.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_('ADJ-LunchOut'));
+  // Cycle 27 A2 (INV-507): the retyped row's column K is REWRITTEN — whatever
+  // explained the Clock Out (an earlier fix's words) no longer explains it — and
+  // the Lunch In carries the request's reason, both through the one writer.
+  adpSetAdjReason_(co.sheet, co.rowIndex, reason);
   appendToAdpSheet_(targetEmp, date, inFull, 'IN', 'ADJ-LunchIn');
+  if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // inside the caller's lock: the last row is this one
   // F62: the index says what the sheet now says — the Clock Out row is a Lunch
   // Out, and a Lunch In sits at the new last row.
   adjustIndexRetype_(c, date, co.rowIndex, 'ClockOut', 'LunchOut');
