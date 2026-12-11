@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-11 — Cycle 27 FO-27-2 + FO-27-5 (overtime is ADP's; offboarding asks for the last day)
+
+**ADP calculates the overtime it pays** (operator, 2026-12-11): the pay statement, the pay-period close card and Day Edit's Overtime box now say Team Tools' overtime is its own reading of the punches, and a manager's Overtime mark stays in Team Tools — nothing new rides beside the export. **Offboard asks for the last day worked** (today filled in; leave it blank for today): it becomes the person's end date, which bounds their holiday credits; a day after today, or before their start date, is refused before anything changes. Adds no Script Property, tab or column.
+
 ## 2026-12-11 — Cycle 27 A1–A6 (the Time Clock payroll seam targeted audit)
 
 A company holiday now credits the same people on the pay statement, the pay-period close card, Team Punches and the export's holiday list: someone off the roster is credited only up to an end date. The close card had been crediting every rep offboarded before end dates existed (2026-12-10); it now names any of them who worked in a period that credits a holiday, with where to set the date. **Operator action (not blocking):** set an end date in Admin → Config → Team Members for each person offboarded before 2026-12-10 who should be credited a holiday before they left. Approving time off now refuses a day that has since become a company holiday or a weekend, naming it ("Deny this request instead"). An approved resume request writes its reason on the converted Lunch Out and the Lunch In. Team Punches says a holiday still to come "will be credited … when the day comes". The pay statement says when the holiday calendar could not be read. Admin → System has a new check, "Nobody on the roster carries an end date that has passed", for a person re-onboarded by hand (Team Members shows "ended?" on their row). Adds no Script Property, tab or column.

@@ -146,6 +146,9 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   label. Only the two close-out walks use it — the open-punch check and the
   pay-period close checklist — and a pin holds that list.
 
+
+**Who a holiday credits is one rule (Cycle 27 A1, 2026-12-11).** The payroll walks see offboarded reps by id (`payrollSubjectId_`), so each surface that credits a company holiday also had to decide whether a leaver is credited. The export's holiday list left out a leaver with no EndDate ("when they left is not known"); the pay-period close card credited every one of them — every rep offboarded before EndDate existed carried Thanksgiving hours on November's card. `payHolidayCovers_(bounds, offboarded, date)` is now the one rule (inside the roster dates; off the roster only up to an EndDate), asked by the export list, the close card, the pay statement and Team Punches; `empDatesCover_` is asked only through it (a derived pin), and the close card names a leaver with no date who worked in a crediting period rather than crediting or hiding them (INV-530).
+
 <a id="g04-a-declared-but-unread-config-key-enum"></a>
 
 - **A declared-but-unread CONFIG key / enum member is a defect, not clutter
@@ -4816,6 +4819,9 @@ and the only unused image in the fixture WAS the listed one. Mutating the
 "only the listed keys" check removed nothing more, so it reported NO BITE. The
 fixture now holds a second unused image the press does not list, and the pin
 asserts it stays; the mutation bites.
+
+
+**A thirtieth instance — a fixed date in a today-relative window (Cycle 27, FO-27-1, 2026-12-11).** The 26post R18 DOM drive opened Day Edit on a hand-typed `2026-11-10`. Day Edit accepts a day only inside the manager window (the last 30 days), so on 2026-12-11 the fixture's day left the window: the lunch suggestion was never offered, the drive failed, `counts.mjs --write` refused to write while a DOM test failed, and CI's counts check could not pass on any branch — with no code change at all. The drive now takes a weekday a few days back. A date that a today-relative rule judges (an edit window, an adjust window, a pay period, "today") is computed from today in the fixture; a fixed date belongs only where the code compares dates with each other. FO-27-3 sweeps the rest; INV-541 is the held candidate.
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel

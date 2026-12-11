@@ -28,7 +28,7 @@ ONE project (`web-app/`); the second project is the handbook app
     permits it, a desktop notification. A per-period pay statement
     (Time / PTO → the pay-period rail block) lets each rep check their own
     punches, hours, PTO, and — when a pay rate is on the roster — an
-    estimated gross, clearly labeled an estimate. Agents who accrue
+    estimated gross, clearly labeled an estimate — with a weekday company holiday credited as 8 paid hours (inside the person's start and end dates) and the overtime the punches show, which is Team Tools' reading: ADP calculates the overtime it pays. Agents who accrue
     leave get an accrual rate on the roster — PTO hours earned per hours
     WORKED (3.08 per 80 for the PH team) — and the app credits what each
     month's real punched hours earned, automatically and in arrears — and

@@ -2526,6 +2526,13 @@ entry says which it is.
   needed except recent hires — and a blank end "still here". A company holiday is credited only between them: the
   export's holiday lines, the pay statement, the pay-period close card, Team Punches. **An offboarded person with no
   end date is left out of the export's holiday lines, as before** — set their end date to credit the holidays before it.
+  **Cycle 27 (2026-12-11):** Offboard ASKS for the last day worked (today filled in; blank means today — FO-27-5) and
+  writes it as the end date; a day after today or before the start date is refused. The same rule credits a holiday on
+  every surface (`payHolidayCovers_`), so the close card no longer credits a leaver with no end date — it NAMES one who
+  worked in a crediting period, with where to set the date. Admin → System's check "Nobody on the roster carries an end
+  date that has passed" names anyone put back on the roster by hand with their old end date still set (Team Members
+  shows "ended?" on the row) — clear or correct the date. **Overtime:** ADP calculates the overtime it pays from the
+  punches (FO-27-2); Team Tools' overtime figures and a manager's Overtime mark are its own reading and are never sent.
 
 <a id="operator-letterheads-and-roster-company-ed4"></a>
 - **Letterheads (ED4, operator 2026-11-09) — `Employees` column S =

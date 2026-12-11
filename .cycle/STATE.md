@@ -21,7 +21,6 @@ Updated: 2026-12-11 (Cycle 27 A1–A6 implemented, pinned, bitten and pushed; A7
 - A6 | web-app/20_timeclock.js, 10_core.js, cn/script_callnotes.html | rosterPastEndDates_ → the rosterEndDate detector and Team Members' "ended?" chip — F7, INV-537
 - FO-27-1 | test/client/dom/runDom.js | the R18 Day Edit drive's fixed 2026-11-10 aged out of the 30-day window on 2026-12-11 (blocked the DOM harness, counts and CI) — dated relative to today
 
-- FO-27-2 | web-app/tc/script_timeoff.html, tc/script_manager.html, modals.html | ADP calculates the overtime it pays (operator 2026-12-11): the statement, the close card and Day Edit's Overtime box say the app's figure is its own reading; no mark is sent to ADP (closes A7)
 - FO-27-5 | web-app/20_timeclock.js offboardEmployee, cn/script_callnotes.html cnOnboardOffboard_ | Offboard asks for the last day worked (today filled in; blank = today) and writes it as the EndDate; after today or before the start date refused before any write
 
 ## Pending / not yet done
@@ -57,6 +56,7 @@ Updated: 2026-12-11 (Cycle 27 A1–A6 implemented, pinned, bitten and pushed; A7
 - **F19 DECIDED + shipped in E2 (2026-10-15).** **DEFERRED, operator decisions:** F-09's holiday FALLBACK; HR-2 (roadmap — the operator is the only editor of the HR sheet and the script). DECIDED and built: a LocationAcceptance city row's Accepts cell decides for the items limited to listed cities (26post, operator 2026-12-08); members' first names are Spanish courtesy words (26post R8, 2026-12-03 — "Gracias Ana" no longer reopens).
 
 ## Open follow-on items
+- FO-27-6 | test/client/run.js seamStaleKeys_ (INV-472): the stale cache-key pin matches only a NAMED key, so an elided `…_vN` (INV-431's "`…_v6`") passed for a cycle — fixed in the row by the /sync-docs of 2026-12-11; teach the pin the elided form, or ban it in a row | → this cycle
 - FO-27-3 | test/client/dom/runDom.js + run.js: other drives with a hand-typed FIXED date compared against a "today" window (Day Edit's 30 days, the adjust window, the pay period) will fail on the day they age out, as R18 did on 2026-12-11 — sweep for fixed dates inside a today-relative window | → next audit
 - FO-27-4 | .cycle/config.md + web-app: the 2026-12-11 seams audit's other candidates (block 26-c-seams, git-ignored — ask for a paste): INV-527 (THE NET sees the Gmail REST send — SF-1, the Spanish on-thread note asks no preference), INV-528 (getFlag_ literals are registry keys — SF-2, getMyNotifyPrefs reads 'managerBrief' for 'managerDailyBrief'), INV-531..536 and INV-538..540 (SF-5..SF-10: the Dept Requests rep cap note, the Clock strip's missing count, kept note counts after an edit, the rep view's deny-list, the OAuth token on a redirected retry, an import warning never shown) | → this cycle
 - FO-26-115 | web-app/40_metrics.js: the per-day coverage cap (each day counts at most as many notes as calls that day) — Team Metrics reads each rep's calls as one total per window, so it needs a daily call-data read per Team load; the 100% cap and the filler rule are built | → decision (operator: is the per-day cap worth the extra read?)
