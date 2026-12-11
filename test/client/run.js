@@ -57937,6 +57937,10 @@ test('Cycle 28 F2: insTypoDistance_ counts single-key slips — a letter added, 
   assert.strictEqual(D('cigna', 'unitedhealthcare', 2), 3, 'a length gap past the bound is answered without a table');
   assert.strictEqual(D('abcdef', 'badcfe', 2), 3, 'three swaps are three slips');
   assert.strictEqual(D('ca', 'abc', 2), 3, 'a swapped pair is not then edited again — the restricted count, never the 2 of the unrestricted one');
+  // The contract is "bound + 1", not "the distance where it was cheap to
+  // stop": here the lengths are within the bound and a prefix still is, so only
+  // the last line can answer — four slips, said as three.
+  assert.strictEqual(D('abcxx', 'abcyyzz', 2), 3);
 });
 
 test('Cycle 28 F2: insPayorNearWords_ — a typed word is read as a sheet word only when it is letters, long enough, not a state, not an alias term and found in NO row; one slip, or two for a long word; nearest first, bounded (driven)', () => {
@@ -57950,6 +57954,10 @@ test('Cycle 28 F2: insPayorNearWords_ — a typed word is read as a sheet word o
   assert.deepStrictEqual(N('cgna'), [], 'four letters: below the floor');
   assert.deepStrictEqual(N('aenta tx'), [{ typed: 'aenta', read: ['aetna'] }], 'the state is not one of the words');
   assert.deepStrictEqual(N('Texas humanna'), [{ typed: 'humanna', read: ['humana'] }], 'nor is a state\'s full name');
+  assert.deepStrictEqual(N('maine gold', [], ['Marine Gold Plan']), [], 'a state\'s name is never a misspelling — Maine is not read as "marine" (no row carries the word "maine")');
+  assert.deepStrictEqual(N('marne gold', [], ['Marine Gold Plan']), [{ typed: 'marne', read: ['marine'] }], '…while a word that is no state, one slip off, is');
+  assert.deepStrictEqual(N('humxnna gold'), [], 'two slips are read only for a LONG word: seven letters, two off, is not offered');
+  assert.strictEqual(c.insTypoDistance_('humxnna', 'humana', 2), 2);
   assert.deepStrictEqual(N('unitedhealth care'), [], '"unitedhealth" is inside a word the sheet has (the matcher finds it there)');
   assert.deepStrictEqual(N('wellcre', [['wellcre', 'wellcare']]), [], 'a term the admin\'s synonyms already carry is the alias reader\'s');
   assert.deepStrictEqual(N('zzzzzz gold'), [], 'nothing near: nothing offered');
@@ -57993,6 +58001,8 @@ test('Cycle 28 F2 (FO-26-12): a plan spelled nearly as typed is FOUND before "no
   const other = r.matches.filter((m) => m.name === 'Aetna Gold Advantage')[0];
   assert.ok(other && !other.near && !other.nearAll, 'a plan that only shares "gold" is a nearest name, not a near spelling');
   assert.strictEqual(r.near, r.matches.filter((m) => m.near).length, 'the count is of the plans marked');
+  const half = r.matches.filter((m) => m.name === 'Humana (all states other than TX)')[0];
+  assert.ok(half && half.near && !half.nearAll, 'a near plan that still lacks a word ("gold") is marked near, and NOT as holding every word — it is ranked by score like any nearest name');
   r = hJ(c.searchInsurancePayors('humanna'));
   assert.deepStrictEqual([r.notFound, r.total, r.near], [false, 2, 2], 'THE FINDING: this was notFound — "isn\'t in the payor sheet, follow TRY"');
   assert.deepStrictEqual(r.matches.map((m) => m.name), ['Humana Gold Plus (HMO)', 'Humana (all states other than TX)']);

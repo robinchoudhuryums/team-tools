@@ -19114,6 +19114,14 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   h.$('#cnS-addr').value = 'Austin, TX 78701';
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
   assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('#cnO-elig').textContent);
+  // A check that FAILS after the address was edited is that check's failure,
+  // not this address's: the line keeps asking for a new check (and leaving the
+  // field still makes one), never "could not be checked".
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopCheckElig_();
+  c28TypeAddr_(h, 'El Paso, TX 79901', false);
+  h.run.flushFailure('quota', 'checkOopEligibility');
+  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent) && !/could not be checked/.test(h.$('#cnO-elig').textContent), 'a dropped check\'s failure is dropped with it: ' + h.$('#cnO-elig').textContent);
   // Verified Shipping: the same field, no order — nothing is created, nothing asked.
   const h2 = boot();
   const NOTE = { noteId: 'n-vs', callback: '', caller: 'A', relationship: 'Patient', patientAndTrx: 'TRX-1 · P', issue: 'i', transferredTo: '', resolution: 'r', flagType: '', resolved: false,
