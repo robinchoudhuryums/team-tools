@@ -1,13 +1,13 @@
 # Cycle State
 
 ## Current
-Cycle: 27 — closed 2026-12-11 (reflected net +3 (3 prod fixes − 0 new failure modes; 5 defensive)). The next /broad-scan, /audit or /targeted-audit opens the next cycle.
-Phase: idle
-Scope: —
+Cycle: 28
+Phase: audit
+Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs (the sections below were reset by the Cycle 27 close-out and carry its open items)
 Test Command: manual
 Estimates: (none yet — each batch's goes here before its first edit)
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (close-out of cycle 27 by scripts/cycle-closeout.mjs)
+Updated: 2026-12-11 (Cycle 28 opened by the /broad-scan)
 
 ## In progress (facts to carry forward — NOT judgments)
 - (none — cycle 27 is closed; its record is the top block of `.cycle/HISTORY.md`)
