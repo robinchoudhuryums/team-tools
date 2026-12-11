@@ -30538,6 +30538,8 @@ test('A-1: the composer requires a reason — preset or typed "Other" — and th
   s2.showToast = (m) => toasts.push(m);
   s2.cnComposerPreviewChain_ = () => { chained++; };
   s2.document.getElementById = (id) => el(id);
+  s2.cnOopShipAddr_ = () => '';
+  loadFunction(s2, 'cn/script_callnotes.html', 'cnOopPreviewGate_');   // FO-28-1: the guard chain asks it (not an OOP Order: it says go on)
   const go = loadFunction(s2, 'cn/script_callnotes.html', 'cnComposerGoToPreview_');
   go();
   assert.strictEqual(chained, 0, 'no preview without a reason');
@@ -57114,7 +57116,8 @@ test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS N
   assert.ok(/outside the delivery area for Drive Scout 3 Wheel\. Tick the confirmation/.test(run(out).error), 'outside the area and not confirmed: refused');
   const conf = run(Object.assign({}, out, { elig: Object.assign({}, out.elig, { confirmed: true }) }));
   assert.ok(!conf.error && conf.details.elig.verdict === 'no' && conf.details.elig.confirmed === true, 'confirmed: it goes, and the email says so');
-  assert.strictEqual(run(Object.assign({}, base, { elig: { verdict: 'yes!' } })).details.elig.verdict, 'unchecked', 'an answer this app cannot name is "unchecked" — never a yes nobody gave');
+  assert.strictEqual(c.oopOrderElig_({ verdict: 'yes!' }).verdict, 'unchecked', 'an answer this app cannot name is "unchecked" — never a yes nobody gave');
+  assert.ok(/has not been checked/.test(run(Object.assign({}, base, { elig: { verdict: 'yes!' } })).error), '…and an unchecked order is refused (FO-28-1)');
   const tax = run(base, { taxOn: true, rate: 0.0825 });
   assert.deepStrictEqual([tax.details.taxAmt, tax.details.totalCost], ['176.55', '2316.55'], 'the tax on the subtotal, when the toggle is on');
   assert.deepStrictEqual([run(Object.assign({}, base, { rxPresent: 'Yes' }), { taxOn: true, rate: 0.0825 }).details.taxAmt], ['0.00 (Rx Exempt)']);
@@ -58056,7 +58059,7 @@ test('Cycle 28 F3: one address key on both sides — case and runs of spaces do 
   assert.strictEqual(St({ verdict: 'yes' }, '75038'), true, 'an answer that names no address is for no address');
 });
 
-test('Cycle 28 F3: the server refuses a delivery-area answer that was checked for ANOTHER address than the order ships to — inside, confirmed-outside or undecided — naming the address it was checked for; never-checked still passes as "Not checked" (driven)', () => {
+test('Cycle 28 F3: the server refuses a delivery-area answer that was checked for ANOTHER address than the order ships to — inside, confirmed-outside or undecided — naming the address it was checked for; never-checked is refused too, by its own message (FO-28-1) (driven)', () => {
   const c = o1Ctx_();
   const run = (elig, shipTo) => hJ(c.oopOrderFromRows_({ item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No', elig: elig },
     O1_H, O1_ROWS, { taxOn: false, rate: 0, address: shipTo }));
@@ -58071,7 +58074,7 @@ test('Cycle 28 F3: the server refuses a delivery-area answer that was checked fo
   const bare = run({ verdict: 'yes', why: 'ok' }, was);
   assert.ok(/shipping address changed after the delivery area was checked —/.test(bare.error) && !/it was checked for/.test(bare.error), 'an answer that names no address is for no address — refused, with no empty quote');
   const un = run({ verdict: 'unchecked' }, '1 Aloha Way, Honolulu, HI 96813');
-  assert.ok(!un.error && un.details.elig.verdict === 'unchecked', 'never checked: it goes, and the email says "Not checked"');
+  assert.ok(/has not been checked/.test(un.error) && !/address changed/.test(un.error), 'never checked: its own refusal (FO-28-1), not the changed-address one');
   assert.ok(/outside the delivery area for Drive Scout 3 Wheel/.test(run({ verdict: 'no', why: 'far', address: was }, was).error), 'the same address, outside and unconfirmed: the confirmation refusal, as before');
 });
 
@@ -58113,6 +58116,53 @@ test('Cycle 28 F3: the delivery-area line says when its answer was taken away by
   assert.ok(/The shipping address changed — the delivery area has to be checked again\./.test(html) && /cnOopCheckElig_\(\)/.test(html), html);
   assert.ok(!/Inside the delivery area|Outside the delivery area|cnO-elig-ok/.test(html), 'nothing of the old answer');
   assert.ok(/id="cnS-addr"[^>]*oninput="cnAutoDetectState_\(this\.value\); cnOopAddrEdited_\(\)"[^>]*onchange="cnOopAddrCommitted_\(\)"/.test(src), 'the address field tells the order of every edit, and of the edit\'s end');
+});
+
+console.log('\nCycle 28 FO-28-1 (operator 2026-12-11) — an OOP Order from the sheet needs a delivery-area answer before it is previewed');
+
+test('FO-28-1: the server refuses a sheet-picked OOP Order whose delivery area was not checked — at the preview and at the send, which both verify; an answer (inside, undecided, or outside and confirmed) for the address goes as before (driven)', () => {
+  const c = o1Ctx_();
+  const run = (elig) => JSON.parse(JSON.stringify(c.oopOrderFromRows_({ item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No', elig: elig },
+    O1_H, O1_ROWS, { taxOn: false, rate: 0, address: O1_ADDR })));
+  [undefined, null, {}, { verdict: 'unchecked' }, { verdict: 'unchecked', changed: true }, { verdict: 'unchecked', busy: true }, { verdict: 'unchecked', error: 'quota' }, { verdict: 'maybe', address: O1_ADDR }].forEach((e) => {
+    const r = run(e);
+    assert.ok(/The delivery area has not been checked for Drive Scout 3 Wheel at this shipping address — press "Check the shipping address" under OOP Order, then preview again\./.test(r.error) && !r.details, JSON.stringify(e) + ' → ' + JSON.stringify(r));
+  });
+  [{ verdict: 'yes', why: 'ok', address: O1_ADDR }, { verdict: 'unknown', why: 'the eligibility cell cannot be read', address: O1_ADDR }, { verdict: 'no', why: 'far', confirmed: true, address: O1_ADDR }].forEach((e) => {
+    const r = run(e);
+    assert.ok(!r.error && r.details.elig.verdict === e.verdict, e.verdict + ': an answer for this address goes — ' + JSON.stringify(r.error));
+  });
+  // Both doors verify (the rule is one function, reached by the preview and the send).
+  const src = serverSource();
+  ['previewCallNoteEmail', 'emailFromCallNote'].forEach((f) => assert.ok(/oopOrderVerify_\(/.test(extractRawFunction('Code.js', f)), f + ' verifies the order'));
+  assert.ok(/oopOrderFromRows_\(od, headers, rows,/.test(extractRawFunction('Code.js', 'oopOrderVerify_')) && src.indexOf('has not been checked for') > 0);
+  // An order BY HAND carries no sheet answer and is not asked for one.
+  const v = vm.createContext({ String, Object, Array, JSON });
+  v.updateInfoToSubformKey_ = () => 'oop';
+  vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), v);
+  const man = JSON.parse(JSON.stringify(v.oopOrderVerify_({ updateInfo: 'OOP Order', oopDetails: { source: 'manual', item: 'x', totalCost: '5.00' } })));
+  assert.ok(!man.error && man.details.source === 'manual', 'by hand: passes as entered, marked');
+});
+
+test('FO-28-1: cnOopPreviewGate_ — a sheet-picked order is previewed only with an answer; a check on its way waits, no address asks for one, anything else checks now; an order by hand, no item, or another update type is not this gate\'s (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String });
+  vm.runInContext(extractFnFrom(src, 'cnOopPreviewGate_'), c);
+  const G = (od, u, a) => c.cnOopPreviewGate_(od, u === undefined ? 'OOP Order' : u, a === undefined ? 'Dallas, TX 75201' : a);
+  const od = (elig, extra) => Object.assign({ item: 'Drive Scout 3 Wheel', code: 'K0800', mode: 'sheet', elig: elig }, extra || {});
+  assert.deepStrictEqual([G(od({ verdict: 'yes' })), G(od({ verdict: 'unknown' })), G(od({ verdict: 'no' })), G(od({ verdict: 'no', confirmed: true }))], ['', '', '', ''], 'an answer: go on ("outside" unconfirmed is the server\'s refusal, with its tick box on the page)');
+  assert.strictEqual(G(od({ busy: true })), 'busy');
+  assert.strictEqual(G(od({ verdict: 'unchecked', busy: true })), 'busy', 'as the collector leaves a check on its way');
+  [undefined, {}, { verdict: 'unchecked' }, { changed: true }, { verdict: 'unchecked', changed: true }, { error: 'quota' }, { verdict: 'unchecked', error: 'quota' }, { verdict: 'maybe' }]
+    .forEach((e) => assert.strictEqual(G(od(e)), 'check', JSON.stringify(e) + ': check now'));
+  assert.deepStrictEqual([G(od({}), 'OOP Order', ''), G(od({}), 'OOP Order', ' 7 '), G(od({ changed: true }), ' oop order ', null)], ['address', 'address', 'address'], 'nothing to check against yet');
+  assert.deepStrictEqual([G(od({}, { mode: 'manual' })), G({ elig: {} }), G(null), G(od({}), 'Verified Shipping'), G(od({}), '')], ['', '', '', '', ''], 'by hand, no item, no order, another update: not this gate\'s');
+  // The guard chain: asked AFTER the collector (which keeps a check's state) and BEFORE any preview is built.
+  const g = extractFnFrom(src, 'cnComposerGoToPreview_');
+  const at = (t) => g.indexOf(t);
+  assert.ok(at('cnGatherComposerSelections_()') >= 0 && at('cnGatherComposerSelections_()') < at('cnOopPreviewGate_(') && at('cnOopPreviewGate_(') < at('cnComposerPreviewChain_()'), 'gather → gate → preview');
+  assert.ok(/if \(oopGate === 'check'\) \{\s*cnOopCheckElig_\(\);[\s\S]*?return;/.test(g) && /if \(oopGate === 'busy'\) \{[\s\S]*?return;/.test(g) && /if \(oopGate === 'address'\) \{[\s\S]*?return;/.test(g), 'each state stops the preview');
+  assert.ok(/: Object\.assign\(\{\}, el, \{ verdict: 'unchecked' \}\)/.test(extractFnFrom(src, 'cnGatherComposerSelections_')), 'the collector sends "unchecked" and keeps what the line was saying (busy, error, changed)');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

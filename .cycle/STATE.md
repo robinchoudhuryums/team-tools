@@ -5,7 +5,7 @@ Cycle: 28
 Phase: implement
 Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs
 Test Command: manual
-Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock
+Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
 Updated: 2026-12-11 (Cycle 28 Batch 1 implemented)
 

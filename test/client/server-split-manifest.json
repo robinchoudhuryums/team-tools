@@ -6070,6 +6070,16 @@
     "searchInsurancePayors"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "FO-28-1: oopOrderFromRows_ refuses a sheet-picked OOP order whose delivery area was not checked",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "oopOrderFromRows_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -15752,7 +15762,7 @@
   "oopOrderFromRows_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "d913485c96dd6afc"
+   "sha": "7f6a1aae4193912c"
   },
   "oopOrderTotals_": {
    "file": "70_kb.js",

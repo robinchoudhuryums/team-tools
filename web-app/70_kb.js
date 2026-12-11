@@ -2555,12 +2555,19 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
   // this function printed it beside the new address — "Inside the delivery
   // area" for an address nobody had checked, or an "outside" confirmation for
   // one that may be inside. Any answer (inside, outside or undecided) for an
-  // address other than the one the order ships to is refused, by name; an
-  // order that was never checked still says "Not checked".
+  // address other than the one the order ships to is refused, by name.
   if (elig.verdict !== 'unchecked' && oopAddrKey_(elig.address) !== oopAddrKey_(ctx && ctx.address)) {
     return { error: 'The shipping address changed after the delivery area was checked' +
       (elig.address ? ' (it was checked for "' + elig.address + '")' : '') +
       ' — press "Check the shipping address" under OOP Order again before previewing.' };
+  }
+  // FO-28-1 (operator 2026-12-11): an order from the sheet goes only with a
+  // delivery-area ANSWER for its address — inside, could-not-be-decided (the
+  // email says which), or outside with the rep's confirmation. "Not checked"
+  // used to pass and the email said so; it is refused here, at the preview and
+  // again at the send (both verify), and the page checks before it asks.
+  if (elig.verdict === 'unchecked') {
+    return { error: 'The delivery area has not been checked for ' + item + ' at this shipping address — press "Check the shipping address" under OOP Order, then preview again.' };
   }
   if (elig.verdict === 'no' && !elig.confirmed) {
     return { error: 'This address is outside the delivery area for ' + item + '. Tick the confirmation under OOP Order (the customer was told), or change the order.' };

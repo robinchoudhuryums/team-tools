@@ -19070,7 +19070,7 @@ test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was ch
   // Preview now: no answer is sent for an address nobody checked.
   h.window.cnOopPickMethod_(0);
   h.window.cnGatherComposerSelections_();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig'))), { verdict: 'unchecked', changed: true }, 'the email would say "Not checked" — never Dallas\'s "Inside"');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig'))), { verdict: 'unchecked', changed: true }, 'no answer is sent for the new address — never Dallas\'s "Inside" (and the server refuses an unchecked order, FO-28-1)');
   h.window.cnOopPaintElig_();
   assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
   // The edit ends: the new address is checked.
@@ -19091,6 +19091,44 @@ test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was ch
   h.window.cnGatherComposerSelections_();
   const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig')));
   assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201'], 'and it is sent with the address it was checked for — the server compares');
+});
+
+test('FO-28-1 DOM: Preview on an OOP Order from the sheet with no delivery-area answer builds NO preview — it runs the check for the address in the field and says so; a check on its way waits; no address asks for one; once the answer is in, the same press previews (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  const toasts = [];
+  const realToast = h.window.showToast;
+  h.window.showToast = function (m, t) { toasts.push(String(m)); return realToast.apply(this, arguments); };
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.window.cnOopChoose_(0);          // no address yet: chosen, never checked
+  h.window.cnOopPickMethod_(0);
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 0);
+  // No address: nothing to check against — the rep is sent to the field, no preview.
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0, 'no preview is asked for');
+  assert.ok(/Enter the shipping address/.test(toasts.join('|')) && h.document.activeElement === h.$('#cnS-addr'), 'told why, and put on the address field: ' + toasts.join('|'));
+  // An address, still no answer: Preview makes the check instead of the preview.
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is made now, for the address in the field');
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0, 'and no preview exists before its answer');
+  assert.ok(/Checking the delivery area for this address first/.test(toasts.join('|')) && /Checking/.test(h.$('#cnO-elig').textContent));
+  // A second press while it is out: waits, asks nothing twice.
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'one check, not two');
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  assert.ok(/still being checked/.test(toasts.join('|')));
+  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent), 'the line still says a check is on its way (the collector kept it)');
+  // The answer lands; the same press now previews, carrying the answer and its address.
+  h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
+  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  h.window.cnComposerGoToPreview_();
+  const sent = h.run.pending('previewCallNoteEmail');
+  assert.strictEqual(sent.length, 1, 'with an answer, Preview previews');
+  const el = JSON.parse(JSON.stringify(sent[0].args[1].oopDetails.elig));
+  assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201']);
 });
 
 test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is dropped — it was painted under the new address; and an address edit on a composer with no order (Verified Shipping) makes none (driven)', async () => {
