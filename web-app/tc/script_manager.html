@@ -446,7 +446,12 @@ function payCloseInferredHtml_(p, adjustWindowDays) {
 function payClosePayHtml_(p, res) {
   if (res && res.payError) return '<div class="payclose-pay"><div class="payclose-pay-head">' + icon('warning', 12) + ' Overtime and holiday hours could not be worked out (' + esc(res.payError) + ') — this is not "none".</div></div>';
   var list = (p && p.pay) || [];
-  if (!list.length) return '';
+  // Cycle 27 A1: people off the roster with no end date who worked in a period
+  // that credits a holiday are credited nothing (payHolidayCovers_) — named.
+  var undated = (p && p.payUndated) || [];
+  var undatedHtml = undated.length ? '<div class="payclose-pay-head">' + icon('warning', 12) + ' Not credited the holiday hours — no longer on the roster and no end date: ' +
+    esc(undated.join(', ')) + '. Set their end date in Admin → Config → Team Members if a holiday fell before they left.</div>' : '';
+  if (!list.length) return undatedHtml ? '<div class="payclose-pay">' + undatedHtml + '</div>' : '';
   var items = list.map(function (x) {
     var bits = [];
     if (x.overtime > 0) bits.push('OT ' + fmtHrs(x.overtime));
@@ -454,7 +459,7 @@ function payClosePayHtml_(p, res) {
     return '<span class="payclose-pay-item">' + esc(x.name) + ' · ' + esc(bits.join(' · ')) + '</span>';
   }).join('');
   return '<div class="payclose-pay"><div class="payclose-pay-head">Overtime and holiday hours this period (the pay statement\'s rules — a holiday worked, a marked day, past 40 in a Sunday–Saturday week; a weekday holiday credits ' +
-    esc(fmtHrs((res && res.holidayCreditHours) || 0)) + '):</div>' + items + '</div>';
+    esc(fmtHrs((res && res.holidayCreditHours) || 0)) + '):</div>' + items + undatedHtml + '</div>';
 }
 function payCloseFlagsHtml_(p, res) {
   if (res && res.flagsError) {

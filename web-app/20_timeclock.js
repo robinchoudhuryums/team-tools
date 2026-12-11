@@ -2117,7 +2117,7 @@ function getMyPayStatement(offset, repEmpId) {
     let ownBounds = null;   // FO-26-109: credited only inside their start and end dates
     try { ownBounds = empDateBoundsFrom_(getEmployeeRosterRows_())[target.id] || null; } catch (e) { ownBounds = null; }
     const credits = payHolidayCredits_(holidays, ts.startDate, ts.endDate <= todayStr ? ts.endDate : todayStr, HOLIDAY_CREDIT_HOURS)
-      .filter(function (c) { return empDatesCover_(ownBounds, c.date); });
+      .filter(function (c) { return payHolidayCovers_(ownBounds, !String(target.email || '').trim(), c.date); });   // Cycle 27 A1: the one rule
     const creditByDate = {};
     credits.forEach(function (c) { creditByDate[c.date] = c.hours; });
     let overtimeHours = 0;
@@ -2841,7 +2841,7 @@ function teamCalendarHolidayExceptions_(holidays, bounds, reps) {
   const out = {};
   Object.keys(holidays || {}).forEach(function (d) {
     if (!payIsWeekday_(d)) return;
-    const names = Object.keys(reps || {}).filter(function (id) { return !empDatesCover_(bounds && bounds[id], d); })
+    const names = Object.keys(reps || {}).filter(function (id) { return !payHolidayCovers_(bounds && bounds[id], false, d); })   // listed reps are on the roster
       .map(function (id) { return reps[id].name; }).sort();
     if (names.length) out[d] = names;
   });
@@ -7101,7 +7101,8 @@ function getPayPeriodClose() {
         const holidays = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), wide.start, wide.end);
         const otSheet = getAdpSS_().getSheetByName(OVERTIME_DAYS_TAB);
         const pays = payCloseOvertime_(roster, perDayWide, holidays, otSheet ? otSheet.getDataRange().getValues() : [], periods, todayIso, HOLIDAY_CREDIT_HOURS, empDateBoundsFrom_(rows));
-        plan.periods.forEach(function (p, i) { if (!p.error) p.pay = pays[i] || []; });
+        const undated = payCloseHolidayUndated_(roster, perDayWide, holidays, periods, todayIso, empDateBoundsFrom_(rows));   // Cycle 27 A1
+        plan.periods.forEach(function (p, i) { if (!p.error) { p.pay = pays[i] || []; p.payUndated = undated[i] || []; } });
       } catch (e) { payError = e.message; }
     }
     // The dates listed are Timesheet dates — each in that rep's ROSTER timezone,
@@ -7521,7 +7522,8 @@ function payOvertimeSplit_(days, holidays, marks, rules) {
  *  per rep, by the pay statement's rules (payOvertimeSplit_ over whole weeks,
  *  payHolidayCredits_ up to today). `perDayByEmp` {id: {date: hours | marker}}
  *  must cover the periods' WHOLE weeks; `holidays` {date: name} likewise.
- *  `bounds` {id: {start, end}} (FO-26-109) limits who is credited a holiday.
+ *  `bounds` {id: {start, end}} (FO-26-109) limits who is credited a holiday,
+ *  by payHolidayCovers_ (Cycle 27 A1 — an offboarded rep needs an EndDate).
  *  [{id, name, overtime, holiday}] per period index, reps with neither left out. */
 function payCloseOvertime_(roster, perDayByEmp, holidays, marksRows, periods, todayIso, creditHours, bounds) {
   const r2 = function (n) { return Math.round(n * 100) / 100; };
@@ -7539,7 +7541,7 @@ function payCloseOvertime_(roster, perDayByEmp, holidays, marksRows, periods, to
       let ot = 0;
       Object.keys(split).forEach(function (d) { if (d >= per.start && d <= per.end) ot += split[d].overtime; });
       const b = bounds && bounds[emp.id];
-      const hol = credits.filter(function (c) { return empDatesCover_(b, c.date); }).reduce(function (s, c) { return s + c.hours; }, 0);
+      const hol = credits.filter(function (c) { return payHolidayCovers_(b, emp.offboarded, c.date); }).reduce(function (s, c) { return s + c.hours; }, 0);   // Cycle 27 A1
       if (ot > 0 || hol > 0) out.push({ id: emp.id, name: emp.name, overtime: r2(ot), holiday: r2(hol) });
     });
     return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -7553,6 +7555,36 @@ function empDatesCover_(b, date) {
   if (b.start && date < b.start) return false;
   if (b.end && date > b.end) return false;
   return true;
+}
+/** PURE (Node-pinned) — Cycle 27 A1 (INV-530): whether a company holiday on
+ *  `date` is credited to a person — the ONE rule the export's holiday list, the
+ *  pay-period close card, the pay statement and Team Punches share. Inside their
+ *  roster dates; and someone no longer on the roster only up to an EndDate —
+ *  without one, when they left is not known, so they are never credited by
+ *  default (the close card names them instead, `payCloseHolidayUndated_`). */
+function payHolidayCovers_(bounds, offboarded, date) {
+  if (offboarded && !(bounds && bounds.end)) return false;
+  return empDatesCover_(bounds, date);
+}
+/** PURE (Node-pinned) — Cycle 27 A1: per close-card period, the people off the
+ *  roster with NO EndDate who worked in the period while it credits a weekday
+ *  holiday (up to today) — payHolidayCovers_ credits them nothing, and the card
+ *  says so by name, with where to set the date. [[name]] per period index. */
+function payCloseHolidayUndated_(roster, perDayByEmp, holidays, periods, todayIso, bounds) {
+  return (periods || []).map(function (per) {
+    if (!per || per.error) return [];
+    const upTo = per.end <= todayIso ? per.end : todayIso;
+    if (!payHolidayCredits_(holidays, per.start, upTo, 1).length) return [];
+    const out = [];
+    (roster || []).forEach(function (emp) {
+      if (emp.payCycle !== per.cycle || !emp.offboarded) return;
+      const b = bounds && bounds[emp.id];
+      if (b && b.end) return;
+      const pd = (perDayByEmp && perDayByEmp[emp.id]) || {};
+      if (Object.keys(pd).some(function (d) { return d >= per.start && d <= per.end && typeof pd[d] === 'number'; })) out.push(emp.name);
+    });
+    return out.sort(function (a, b) { return a.localeCompare(b); });
+  });
 }
 /** PURE (Node-pinned) — FO-26-108: a {id: {date: x}} map cut to [from, to]. */
 function payDaysIn_(byEmp, from, to) {
@@ -9233,13 +9265,14 @@ function exportHolidayCreditRows_(empRows, allowedIds, credits) {
   for (let i = 1; i < (empRows || []).length; i++) {
     const id = payrollSubjectId_(empRows[i]);
     if (!id || (allowedIds && !allowedIds.has(id))) continue;
-    if (!empRosterEmail_(empRows[i]) && !(bounds[id] && bounds[id].end)) continue;
-    reps.push({ id: id, name: String(empRows[i][EMP.NAME] || '').trim() });
+    const off = !empRosterEmail_(empRows[i]);
+    if (off && !(bounds[id] && bounds[id].end)) continue;   // payHolidayCovers_ credits them nothing
+    reps.push({ id: id, name: String(empRows[i][EMP.NAME] || '').trim(), offboarded: off });
   }
   reps.sort(function (a, b) { return a.name.localeCompare(b.name); });
   const out = [];
   (credits || []).forEach(function (c) {
-    reps.forEach(function (r) { if (empDatesCover_(bounds[r.id], c.date)) out.push({ id: r.id, name: r.name, date: c.date, holiday: c.name, hours: c.hours }); });
+    reps.forEach(function (r) { if (payHolidayCovers_(bounds[r.id], r.offboarded, c.date)) out.push({ id: r.id, name: r.name, date: c.date, holiday: c.name, hours: c.hours }); });
   });
   return out;
 }

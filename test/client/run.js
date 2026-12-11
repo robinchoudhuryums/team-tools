@@ -2910,7 +2910,7 @@ function payOtSrc_() {
   return ['PAY_WORKWEEK_START_DOW', 'PAY_OVERTIME_DAY_HOURS', 'PAY_OVERTIME_WEEKLY_HOURS', 'HOLIDAY_CREDIT_HOURS', 'OVERTIME_DAYS_TAB']
     .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
     ['isoFromUtc_', 'payWeekStart_', 'payIsWeekday_', 'payWholeWeeks_', 'payDaysIn_', 'payOvertimeSplit_', 'payHolidayCredits_', 'payStmtHolidays_', 'overtimeMarksFrom_',
-      'empDatesCover_', 'empDateIso_', 'empDateBoundsFrom_', 'payCloseOvertime_', 'teamCalendarOvertime_', 'teamCalendarHolidayExceptions_']
+      'empDatesCover_', 'payHolidayCovers_', 'payCloseHolidayUndated_', 'empDateIso_', 'empDateBoundsFrom_', 'payCloseOvertime_', 'teamCalendarOvertime_', 'teamCalendarHolidayExceptions_']
       .map((f) => extractRawFunction('Code.js', f)).join('\n');
 }
 function extractConstDecl_(name) {
@@ -56820,7 +56820,7 @@ test('P2: the export lists holiday hours to type into ADP — every rep on the r
   vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(codeSrc)[0].replace(/^const /, 'var '), c);
   c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
   vm.runInContext(extractRawFunction('Code.js', 'exportHolidayCreditRows_'), c);
-  ['payrollSubjectId_', 'empDatesCover_', 'empDateIso_', 'empDateBoundsFrom_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));   // FO-26-109
+  ['payrollSubjectId_', 'empDatesCover_', 'payHolidayCovers_', 'empDateIso_', 'empDateBoundsFrom_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));   // FO-26-109, Cycle 27 A1
   const row = (email, id, name) => { const r = new Array(20).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; return r; };
   const roster = [new Array(20).fill('h'), row('s@x', 'E2', 'Sam Ortiz'), row('', 'E9', 'Gone Rep'), row('a@x', 'E1', 'Avery Blake')];
   const credits = [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }];
@@ -57632,7 +57632,7 @@ test('FO-26-108: the close card lists each period\'s overtime and holiday hours 
 test('FO-26-109: start and end dates — read as yyyy-MM-dd (a typed or formatted cell), bound who is credited a holiday on the export (an offboarded rep WITH an end date is credited the holidays before it); set by Add (today by default) and Offboard, edited by an admin, refused before the lock (driven + source)', () => {
   const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, fmtDate_: (d) => d.toISOString().slice(0, 10) });
   vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
-  ['payrollSubjectId_', 'empDateIso_', 'empDatesCover_', 'empDateBoundsFrom_', 'exportHolidayCreditRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  ['payrollSubjectId_', 'empDateIso_', 'empDatesCover_', 'payHolidayCovers_', 'empDateBoundsFrom_', 'exportHolidayCreditRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
   assert.deepStrictEqual([c.empDateIso_('2026-03-02'), c.empDateIso_('2026-03-02 00:00'), c.empDateIso_(''), c.empDateIso_('March'), c.empDateIso_(new Date('2026-03-02T12:00:00Z'))], ['2026-03-02', '2026-03-02', '', '', '2026-03-02']);
   assert.deepStrictEqual([c.empDatesCover_(null, '2026-01-01'), c.empDatesCover_({ start: '2026-02-01', end: '' }, '2026-01-31'), c.empDatesCover_({ start: '', end: '2026-02-01' }, '2026-02-01'), c.empDatesCover_({ start: '', end: '2026-02-01' }, '2026-02-02')], [true, false, true, false]);
@@ -57665,6 +57665,47 @@ test('FO-26-110 + FO-26-63: light-mode text — no fade on text that must be rea
   assert.ok(/\.cn-sp-c-amber  \{ color: var\(--warning-deep\); \}/.test(rd('cn/script_callnotes.html')));
   assert.ok(/r\.totalMissed > 0 \? '<span style="color:var\(--warning-deep\)">'/.test(rd('metrics/script_metrics.html')), 'FO-26-110: the Team table\'s Missed figures');
   ['tc/script_manager.html', 'tc/script_timeoff.html'].forEach((f) => assert.ok(!/color:var\(--muted-3\)[^']{0,60}—/.test(rd(f)), f + ': no dash in --muted-3'));
+});
+
+// ── Cycle 27 A1 (INV-530): ONE rule for who a holiday credits ───────────────
+test('Cycle 27 A1: the close card and the export credit a holiday to the SAME people — an offboarded rep only up to an EndDate, one with none named on the card and credited nothing; empDatesCover_ is asked only through payHolidayCovers_ (driven + derived)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, normalizeDate_: (v) => String(v), fmtDate_: (d) => d.toISOString().slice(0, 10) });
+  vm.runInContext(payOtSrc_(), c);
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  ['payrollSubjectId_', 'exportHolidayCreditRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  const row = (email, id, name, end) => { const r = new Array(21).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; r[c.EMP.END_DATE] = end || ''; return r; };
+  const rows = [new Array(21).fill('h'), row('a@x', 'E1', 'Ann'), row('', 'E3', 'Gone With Date', '2026-11-30'), row('', 'E4', 'Gone No Date'), row('', 'E5', 'Left Before', '2026-11-10')];
+  const roster = rows.slice(1).map((r) => ({ id: r[c.EMP.ID], name: r[c.EMP.NAME], payCycle: 'Monthly', offboarded: !c.empRosterEmail_(r) }));
+  const bounds = c.empDateBoundsFrom_(rows);
+  const hol = { '2026-11-26': 'Thanksgiving' };
+  const periods = [{ cycle: 'Monthly', start: '2026-11-01', end: '2026-11-30' }];
+  const per = { E1: { '2026-11-02': 8 }, E3: { '2026-11-02': 8 }, E4: { '2026-11-02': 8 }, E5: { '2026-11-02': 8 } };
+  const card = r3J(c.payCloseOvertime_(roster, per, hol, [], periods, '2026-12-11', 8, bounds))[0].filter((x) => x.holiday > 0).map((x) => x.name).sort();
+  const exp = r3J(c.exportHolidayCreditRows_(rows, null, c.payHolidayCredits_(hol, '2026-11-01', '2026-11-30', 8))).map((x) => x.name).sort();
+  assert.deepStrictEqual(card, ['Ann', 'Gone With Date'], 'THE FIX: the leaver with no end date is not credited by the card');
+  assert.deepStrictEqual(card, exp, 'THE ONE RULE: the close card and the export list name the same people');
+  assert.deepStrictEqual(r3J(c.payCloseHolidayUndated_(roster, per, hol, periods, '2026-12-11', bounds)), [['Gone No Date']], 'the one left out for want of an end date is named');
+  assert.deepStrictEqual(r3J(c.payCloseHolidayUndated_(roster, per, hol, periods, '2026-11-20', bounds)), [[]], 'no holiday credited yet, nobody to name');
+  assert.deepStrictEqual(r3J(c.payCloseHolidayUndated_(roster, { E4: {} }, hol, periods, '2026-12-11', bounds)), [[]], 'a leaver who did not work in the period is not listed');
+  assert.deepStrictEqual([c.payHolidayCovers_(null, false, '2026-11-26'), c.payHolidayCovers_(null, true, '2026-11-26'), c.payHolidayCovers_({ start: '', end: '2026-11-30' }, true, '2026-11-26'), c.payHolidayCovers_({ start: '', end: '2026-11-20' }, true, '2026-11-26')],
+    [true, false, true, false]);
+  const sb = buildSandbox([], { esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), icon: () => '', fmtHrs: (h) => h + ' h' });
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');
+  const h = sb.payClosePayHtml_({ pay: [{ name: 'Ann', overtime: 0, holiday: 8 }], payUndated: ['Gone No Date'] }, { holidayCreditHours: 8 });
+  assert.ok(/Ann · holiday 8 h/.test(h) && /Not credited the holiday hours — no longer on the roster and no end date: Gone No Date/.test(h) && /Team Members/.test(h), 'named with where to set the date');
+  assert.ok(/Gone No Date/.test(sb.payClosePayHtml_({ pay: [], payUndated: ['Gone No Date'] }, {})), 'named even when nobody else has hours');
+  const close = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.ok(/p\.payUndated = undated\[i\] \|\| \[\]/.test(close), 'the card is sent the names');
+  // derived: every reader of the roster dates decides a holiday through the one rule
+  const src = stripJsComments_(serverSource());
+  const fns = {}; const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g; let m; const starts = [];
+  while ((m = re.exec(src))) starts.push([m[1], m.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  const callers = Object.keys(fns).filter((f) => f !== 'empDatesCover_' && /\bempDatesCover_\(/.test(fns[f]));
+  assert.deepStrictEqual(callers, ['payHolidayCovers_'], 'empDatesCover_ is asked only through payHolidayCovers_');
+  const users = Object.keys(fns).filter((f) => f !== 'payHolidayCovers_' && /\bpayHolidayCovers_\(/.test(fns[f])).sort();
+  assert.deepStrictEqual(users, ['exportHolidayCreditRows_', 'getMyPayStatement', 'payCloseOvertime_', 'teamCalendarHolidayExceptions_'], 'the four holiday surfaces');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

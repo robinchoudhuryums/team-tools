@@ -2083,6 +2083,7 @@ function runRecAgo(msAgo, notes) {
         { cycle: 'Monthly', which: 'current', start: daysAgo(13), end: daysAgo(-17), checkedThrough: daysAgo(2),
           counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: true, reps: [], flagged: [],
           pay: [{ id: 'E-1007', name: 'Avery Blake', overtime: 2.5, holiday: 8 }, { id: 'E-1077', name: 'Nina Patel', overtime: 0, holiday: 8 }],   // FO-26-108
+          payUndated: ['Jordan Lee'],   // Cycle 27 A1 — off the roster, no end date: named, not credited
           inferred: [{ id: 'E-1077', name: 'Nina Patel', timezone: 'Asia/Kolkata', date: daysAgo(3), type: 'ClockIn', time: '08:02', editable: true, requested: false }] },
         { cycle: 'Biweekly', which: 'previous', start: daysAgo(20), end: daysAgo(7), checkedThrough: daysAgo(7),
           counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 2, noLunch: 1 }, ready: true, reps: [], inferred: [],

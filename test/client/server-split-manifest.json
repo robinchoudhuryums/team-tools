@@ -5956,6 +5956,23 @@
     "managerGetThinNotes"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 27 A1: payHolidayCovers_ / payCloseHolidayUndated_ — one holiday-subject rule",
+   "added": [
+    "payCloseHolidayUndated_",
+    "payHolidayCovers_"
+   ],
+   "removed": [],
+   "changed": [
+    "exportHolidayCreditRows_",
+    "getMyPayStatement",
+    "getPayPeriodClose",
+    "payCloseOvertime_",
+    "teamCalendarHolidayExceptions_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -12263,7 +12280,7 @@
   "exportHolidayCreditRows_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "66926ef25bf77f94"
+   "sha": "3c7d5888668023a1"
   },
   "exportHolidayCredits_": {
    "file": "20_timeclock.js",
@@ -13033,7 +13050,7 @@
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "92132230dbaf219f"
+   "sha": "66b6bea11ac927fd"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",
@@ -13328,7 +13345,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "ec7ed95b341b7364"
+   "sha": "119acaa4408b247c"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -15730,10 +15747,15 @@
    "kind": "function",
    "sha": "75364d0d933db26d"
   },
+  "payCloseHolidayUndated_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "1ef3d245ad2aca8e"
+  },
   "payCloseOvertime_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "38d4572ec7235f53"
+   "sha": "0a0446f77229c38d"
   },
   "payCloseUncondensed_": {
    "file": "20_timeclock.js",
@@ -15744,6 +15766,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "4363f966953f5298"
+  },
+  "payHolidayCovers_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8783d4d30a8fa8a8"
   },
   "payHolidayCredits_": {
    "file": "20_timeclock.js",
@@ -17948,7 +17975,7 @@
   "teamCalendarHolidayExceptions_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "41fb8db35609fef9"
+   "sha": "e14c997fe7ad8bb1"
   },
   "teamCalendarOvertime_": {
    "file": "20_timeclock.js",
