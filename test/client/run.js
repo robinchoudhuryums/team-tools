@@ -2857,6 +2857,23 @@ test('registry reorg: Manage hosts the moved tabs; Admin is adminOnly; old tools
 // then calls the pin's own stampAutomationError_ / clearAutomationError_ stubs,
 // which is what those pins have always observed. logDigestDelivery_ is a no-op
 // unless the pin supplies one (G3's delivery rows have pins of their own).
+/** FO-28-7: the failed-export list's REAL helpers over an in-memory Script
+ *  Property store — for every sandbox that runs runDailyExportCheck or
+ *  exportAdpRange. `store` is the caller's, so one list can span several runs. */
+function c28OwedLoad_(ctx, store) {
+  ctx.PropertiesService = { getScriptProperties: () => ({
+    getProperty: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+    setProperty: (k, v) => { store[k] = String(v); }, deleteProperty: (k) => { delete store[k]; } }) };
+  ctx.withAutomationErrorLock_ = (fn) => fn();
+  ctx.propSetBounded_ = (k, v) => { store[k] = String(v); };
+  if (typeof ctx.fmtDateTz_ !== 'function') ctx.fmtDateTz_ = (d) => d.toISOString().slice(0, 10);
+  if (!ctx.CONFIG) ctx.CONFIG = { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' };
+  vm.runInContext(extractConstDecl_('EXPORT_OWED_PROP').replace(/^const /, 'var ') + '\n' +
+    extractConstDecl_('EXPORT_OWED_MAX').replace(/^const /, 'var ') + '\n' +
+    ['exportOwedKey_', 'exportOwedParse_', 'exportOwedFold_', 'exportOwedCovered_', 'exportOwedLabel_', 'exportOwedEarlier_', 'exportOwedRecord_', 'exportOwedClear_']
+      .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  return ctx;
+}
 function autoContract_(ctx) {
   vm.runInContext(extractConstDecl_('AUTOMATION_OUTCOME_STATUSES').replace(/^const /, 'var ') + '\n' +
     extractConstDecl_('AUTOMATION_OUTCOME_SKIPPED_MAX').replace(/^const /, 'var ') + '\n' +
@@ -51078,7 +51095,7 @@ test('DQ3: column J has three states and one writer; a confirmed row is not "inf
   assert.ok(/`Confirmed:  \$\{exportConfirmedLine_\(result\.inferredConfirmedCount\)\}\\n`/.test(all) && /\['Confirmed by a manager', exportConfirmedLine_\(result\.inferredConfirmedCount\)\]/.test(all), 'the automated email says it in both bodies');
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/a\.action === 'PunchEdit' \|\| a\.action === 'PunchAdd' \|\| a\.action === 'PunchConfirm'/.test(mgr), 'Recent activity reads a PunchConfirm row as its note');
-  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError, result\.holidayLater\);/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
+  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError, result\.holidayLater\)/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
 });
 
 test('DQ3: the Day Edit slot mark — a press confirms only a time the day was LOADED with as inferred, still unchanged, never in range mode; one applied in this open cannot be confirmed (driven)', () => {
@@ -54640,6 +54657,7 @@ test('R1 (driven): the first run after a weekend answers for it — missed clock
     // Every day ends a period here, so each morning the loop looks at leaves a mark — one too many or one too few shows.
     getCurrentBiweeklyRange_: (y) => ({ end: y }), sendAutomatedExport_: (kind, range) => exports.push([kind, range.month || range.end]) });
   autoContract_(c);
+  c28OwedLoad_(c, {});   // FO-28-7: the check keeps a list of failed periods
   vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
   assert.strictEqual(c.runDailyExportCheck().outcome.status, 'ok');
   assert.deepStrictEqual(exports, [['Biweekly', '2026-10-30'], ['Monthly', '2026-10'], ['Biweekly', '2026-10-31'], ['Biweekly', '2026-11-01']],
@@ -58228,6 +58246,7 @@ test('Cycle 28 F68: a failed payroll export ends the daily check as FAILED and i
       fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: (d) => ({ start: d.toISOString().slice(0, 7) + '-01', end: d.toISOString().slice(0, 10) }),
       getCurrentBiweeklyRange_: (y) => ({ start: '2026-11-17', end: y }), sendAutomatedExport_: sender });
     autoContract_(c);
+    c28OwedLoad_(c, {});   // FO-28-7: a fresh list each time — what an EARLIER failure does is the FO-28-7 pin's
     c.mailRunToday_ = () => day;
     vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
     return c;
@@ -58543,6 +58562,174 @@ test('Cycle 28 F38: a rep\'s adjustment reason is stored as TEXT from the queue 
   assert.strictEqual(M.archiveSheetRowsOlderThan_(liveSh, archSh, cfg.ADP.DATE, Date.parse('2026-01-01'), { headerRows: 2, width: 11, textIdx: [cfg.ADP.ADJ_REASON] }), 1);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(fmts)), [[3, cfg.ADP.ADJ_REASON + 1, 1, 1, '@']], 'the archive\'s reason cell is formatted @ for the moved row');
   assert.strictEqual(vals[0][0][cfg.ADP.ADJ_REASON], '12/5', 'and "12/5" arrives as typed');
+});
+
+console.log('\nCycle 28 FO-28-7 (operator 2026-12-11) — a failed period export stays failed until that period is exported');
+
+test('FO-28-7: the failed-export list — a key per period, a failure added once (its first day kept), a later success of the same period removed, the newest twelve kept; a manual range covers only a period that lies inside it (pure)', () => {
+  const c = c28OwedLoad_(vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} } }), {});
+  const K = c.exportOwedKey_('Biweekly', { start: '2026-11-23', end: '2026-12-06' });
+  assert.strictEqual(K, 'Biweekly|2026-11-23..2026-12-06');
+  assert.strictEqual(c.exportOwedLabel_(K), 'Biweekly 2026-11-23 to 2026-12-06');
+  // Parse: anything that is not the map is an empty list; a key that is not a period is dropped.
+  ['', 'null', '[]', '"x"', '{bad', '7'].forEach((s) => assert.deepStrictEqual(hJ(c.exportOwedParse_(s)), {}, s));
+  assert.deepStrictEqual(hJ(c.exportOwedParse_(JSON.stringify({ [K]: { at: '2026-12-07', message: 'm' }, junk: { at: 'x' }, 'Monthly|2026-11..2026-12': {} }))), { [K]: { at: '2026-12-07', message: 'm' } });
+  // Fold: added; a second failure of the same period keeps the FIRST day; the stored message is bounded.
+  let m = hJ(c.exportOwedFold_({}, [{ key: K, failed: true, message: 'x'.repeat(500) }], '2026-12-07'));
+  assert.deepStrictEqual(Object.keys(m), [K]);
+  assert.ok(m[K].at === '2026-12-07' && m[K].message.length === 200, 'bounded: ' + m[K].message.length);
+  m = hJ(c.exportOwedFold_(m, [{ key: K, failed: true, message: 'again' }], '2026-12-09'));
+  assert.deepStrictEqual(m[K], { at: '2026-12-07', message: 'again' }, 'the day it FIRST failed is the day it has been owed since');
+  // A run that exported another period leaves it; one that exported THIS period takes it out.
+  assert.deepStrictEqual(Object.keys(hJ(c.exportOwedFold_(m, [{ key: 'Monthly|2026-11-01..2026-11-30', failed: false, message: '' }], '2026-12-09'))), [K]);
+  assert.deepStrictEqual(hJ(c.exportOwedFold_(m, [{ key: K, failed: false, message: '' }], '2026-12-09')), {}, 'the same period sent on a re-run is no longer owed');
+  assert.deepStrictEqual(hJ(c.exportOwedFold_(m, [], '2026-12-09')), m, 'a morning with no export due changes nothing');
+  assert.deepStrictEqual(hJ(c.exportOwedFold_(m, [null, {}], '2026-12-09')), m);
+  // The cap: the newest by the day they failed.
+  const many = [];
+  for (let i = 1; i <= 15; i++) many.push({ key: 'Biweekly|2025-01-' + String(i).padStart(2, '0') + '..2025-01-' + String(i).padStart(2, '0'), failed: true, message: 'm' + i, day: '2025-02-' + String(i).padStart(2, '0') });
+  let acc = {};
+  many.forEach((r) => { acc = hJ(c.exportOwedFold_(acc, [r], r.day)); });
+  assert.strictEqual(Object.keys(acc).length, c.EXPORT_OWED_MAX);
+  assert.ok(!acc[many[0].key] && !acc[many[2].key] && acc[many[3].key] && acc[many[14].key], 'the three OLDEST are the ones let go');
+  // Covered: the whole period inside the exported range — not a part of it, not a neighbour.
+  const owed = { [K]: { at: '2026-12-07', message: '' }, 'Monthly|2026-11-01..2026-11-30': { at: '2026-12-01', message: '' } };
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-23', '2026-12-06')), [K], 'the exact period');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-01', '2026-12-31')), [K, 'Monthly|2026-11-01..2026-11-30'], 'a wider range covers both');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-24', '2026-12-06')), [], 'one day short at the start is NOT the period');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-23', '2026-12-05')), [], 'nor one day short at the end');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-12-07', '2026-12-20')), []);
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '', '')), [], 'no range covers nothing');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(null, '2026-01-01', '2026-12-31')), []);
+  // Earlier: oldest first, in words that say what to do; one this run just failed is not said twice.
+  const said = hJ(c.exportOwedEarlier_(owed, [{ key: K, failed: true }]));
+  assert.deepStrictEqual(said, ['Monthly 2026-11-01 to 2026-11-30 export failed on 2026-12-01 and has not been exported since — export that period by hand (Manage Time → ADP export) to clear this']);
+  assert.deepStrictEqual(hJ(c.exportOwedEarlier_(owed, [])).map((s) => s.slice(0, 7)), ['Monthly', 'Biweekl'], 'oldest first');
+  assert.deepStrictEqual(hJ(c.exportOwedEarlier_(owed, [{ key: K, failed: false }])).length, 2, 'a result that did not fail hides nothing');
+  assert.deepStrictEqual(hJ(c.exportOwedEarlier_({}, [])), []);
+});
+
+test('FO-28-7: the daily check keeps ending FAILED for a period whose export failed — the next morning does not clear it; a manual export that covers the period does, and says so; a part of the period, or a manual export that failed, does not (driven through runDailyExportCheck and exportAdpRange over one list)', () => {
+  const store = {}, stamps = [], errs = [], cleared = [], audits = [];
+  let nowIso = '2026-12-01T06:30:00Z', sender = () => ({ failed: false }), gen = () => ({ url: 'u', fileId: 'F1', fileName: 'n', rowCount: 9 });
+  let day = { today: '2026-12-01', send: true, why: '', since: '2026-11-30', daysBack: 1 };
+  const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+    assertManagerCaller_() {}, stampDigestLastRun_: (k) => stamps.push(k),
+    stampAutomationError_: (k, m, x) => errs.push([k, m, x && x.status]), clearAutomationError_: (k) => cleared.push(k),
+    fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: () => ({ start: '2026-11-01', end: '2026-11-30' }),
+    getCurrentBiweeklyRange_: () => null, sendAutomatedExport_: (kind, range) => sender(kind, range),
+    getEmployeeInfo_: () => ({ id: 'M1', isManager: true }), generateExportSheet_: (s, e, f) => gen(s, e, f),
+    writeAuditLog_: (emp, action, target, a, b, n, note) => audits.push([action, target, note]) });
+  c.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(nowIso); } };
+  autoContract_(c);
+  c.mailRunToday_ = () => day;
+  c28OwedLoad_(c, store);
+  vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck') + '\n' + extractRawFunction('Code.js', 'exportAdpRange'), c);
+  const P = c.EXPORT_OWED_PROP, K = 'Monthly|2026-11-01..2026-11-30';
+  const reset = () => { errs.length = 0; cleared.length = 0; audits.length = 0; };
+  const morning = (iso) => { nowIso = iso + 'T06:30:00Z'; day = { today: iso, send: true, why: '', since: iso, daysBack: 1 }; reset(); return c.runDailyExportCheck(); };
+
+  // The 1st: the month's export fails. Recorded by period.
+  sender = () => ({ failed: true, message: 'Monthly export 2026-11-01 to 2026-11-30 failed: quota' });
+  let r = morning('2026-12-01');
+  assert.strictEqual(r.outcome.status, 'failed');
+  assert.strictEqual(r.outcome.message, 'Monthly export 2026-11-01 to 2026-11-30 failed: quota', 'the run that failed says it once — not again as "earlier"');
+  assert.deepStrictEqual(JSON.parse(store[P]), { [K]: { at: '2026-12-01', message: 'Monthly export 2026-11-01 to 2026-11-30 failed: quota' } });
+  // The 2nd: nothing is due. THE DEFECT: this run ended ok and cleared the stamp.
+  sender = () => { throw new Error('no export is due on the 2nd'); };
+  r = morning('2026-12-02');
+  assert.strictEqual(r.outcome.status, 'failed', 'still failed the morning after');
+  assert.strictEqual(r.outcome.message, 'Monthly 2026-11-01 to 2026-11-30 export failed on 2026-12-01 and has not been exported since — export that period by hand (Manage Time → ADP export) to clear this');
+  assert.deepStrictEqual([errs.length, errs[0][0], errs[0][2], cleared], [1, 'DailyExportCheck', 'failed', []], 'stamped again under the check\'s key; nothing cleared');
+  assert.ok(r.failedExports === 0 && r.owedExports === 1);
+  // And the 3rd, and on a weekend the run is idle — the stamp stands either way.
+  assert.strictEqual(morning('2026-12-03').outcome.status, 'failed');
+  nowIso = '2026-12-05T06:30:00Z'; day = { today: '2026-12-05', send: false, why: 'Saturday', since: '2026-12-04', daysBack: 0 }; reset();
+  assert.strictEqual(c.runDailyExportCheck().outcome.status, 'idle');
+  assert.deepStrictEqual([errs, cleared], [[], []]);
+  assert.ok(store[P], 'the list is untouched by a day mail does not go out');
+
+  // A manual export of PART of the period is not the period.
+  reset();
+  let x = c.exportAdpRange('2026-11-15', '2026-11-30');
+  assert.ok(x.success && Array.isArray(x.clearedFailedExports) && x.clearedFailedExports.length === 0 && store[P], JSON.stringify(x));
+  assert.ok(!/covers failed automated export/.test(audits[0][2]), audits[0][2]);
+  // A manual export that could not be generated clears nothing.
+  gen = () => ({ error: 'No punches in range.' });
+  x = c.exportAdpRange('2026-11-01', '2026-11-30');
+  assert.ok(x.error && store[P], 'a failed manual export is not an export');
+  // A refused caller clears nothing.
+  gen = () => ({ url: 'u', fileId: 'F2', fileName: 'n', rowCount: 9 });
+  c.getEmployeeInfo_ = () => ({ id: 'R1', isManager: false });
+  assert.ok(c.exportAdpRange('2026-11-01', '2026-11-30').error && store[P]);
+  c.getEmployeeInfo_ = () => ({ id: 'M1', isManager: true });
+  // The period itself, exported by hand: out of the list, said in the answer and on the audit row.
+  reset();
+  x = c.exportAdpRange('2026-11-01', '2026-11-30');
+  assert.deepStrictEqual(hJ(x.clearedFailedExports), ['Monthly 2026-11-01 to 2026-11-30']);
+  assert.ok(!(P in store), 'an empty list is no property at all');
+  assert.deepStrictEqual(audits.map((a) => a[0]), ['AdpExport']);
+  assert.ok(/9 rows → F2; covers failed automated export: Monthly 2026-11-01 to 2026-11-30$/.test(audits[0][2]), audits[0][2]);
+  // The next check is clean, and THAT clears the stamp — the contract's one recorder, nobody else.
+  r = morning('2026-12-07');
+  assert.strictEqual(r.outcome.status, 'ok');
+  assert.deepStrictEqual([errs, cleared], [[], ['DailyExportCheck']]);
+
+  // Two periods owed, one failing now: this run's first, then the earlier one.
+  store[P] = JSON.stringify({ 'Biweekly|2026-11-09..2026-11-22': { at: '2026-11-23', message: 'old' } });
+  sender = () => ({ failed: true, message: 'Monthly export 2026-11-01 to 2026-11-30 failed: quota' });
+  r = morning('2026-12-01');
+  assert.ok(/^Monthly export 2026-11-01 to 2026-11-30 failed: quota · Biweekly 2026-11-09 to 2026-11-22 export failed on 2026-11-23 and has not been exported since/.test(r.outcome.message), r.outcome.message);
+  assert.deepStrictEqual(Object.keys(JSON.parse(store[P])).sort(), ['Biweekly|2026-11-09..2026-11-22', K]);
+  // The operator runs the check again the same morning and the export goes: that period is no longer owed.
+  sender = () => ({ failed: false });
+  r = morning('2026-12-01');
+  assert.deepStrictEqual(Object.keys(JSON.parse(store[P])), ['Biweekly|2026-11-09..2026-11-22'], 'the period that was sent on the re-run leaves the list; the other stays');
+  assert.strictEqual(r.outcome.status, 'failed', 'and the check is still failed for the one that is owed');
+  // A wide manual export covers what is left.
+  x = c.exportAdpRange('2026-11-01', '2026-11-30');
+  assert.deepStrictEqual(hJ(x.clearedFailedExports), ['Biweekly 2026-11-09 to 2026-11-22']);
+  assert.ok(!(P in store));
+});
+
+test('FO-28-7: a list that cannot be read is not "nothing owed" — a run with no failure of its own ends IDLE (the stamp stands, nothing is cleared), a run with one still ends failed, and a manual export still succeeds (driven)', () => {
+  const stamps = [], errs = [], cleared = [];
+  const day = { today: '2026-12-02', send: true, why: '', since: '2026-12-01', daysBack: 1 };
+  const mk = (sender) => {
+    const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+      Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-12-02T06:30:00Z'); } },
+      assertManagerCaller_() {}, stampDigestLastRun_: (k) => stamps.push(k),
+      stampAutomationError_: (k, m, x) => errs.push([k, m, x && x.status]), clearAutomationError_: (k) => cleared.push(k),
+      fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: () => ({ start: '2026-11-01', end: '2026-11-30' }),
+      getCurrentBiweeklyRange_: (y) => ({ start: '2026-11-18', end: y }), sendAutomatedExport_: sender,
+      getEmployeeInfo_: () => ({ id: 'M1', isManager: true }), generateExportSheet_: () => ({ url: 'u', fileId: 'F', fileName: 'n', rowCount: 1 }), writeAuditLog_() {} });
+    autoContract_(c);
+    c.mailRunToday_ = () => day;
+    c28OwedLoad_(c, {});
+    c.PropertiesService = { getScriptProperties: () => { throw new Error('Service unavailable: Properties'); } };
+    vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck') + '\n' + extractRawFunction('Code.js', 'exportAdpRange'), c);
+    return c;
+  };
+  let r = mk(() => ({ failed: false })).runDailyExportCheck();
+  assert.strictEqual(r.outcome.status, 'idle', 'could not check is not checked (g128)');
+  assert.ok(/Service unavailable/.test(r.owedError));
+  assert.deepStrictEqual([errs, cleared, stamps], [[], [], ['exportCheck']], 'neither stamped nor cleared; the heartbeat says the check ran');
+  r = mk(() => ({ failed: true, message: 'Biweekly export failed: boom' })).runDailyExportCheck();
+  assert.deepStrictEqual([r.outcome.status, r.outcome.message], ['failed', 'Biweekly export failed: boom'], 'this run\'s own failure is still said');
+  const x = mk(() => ({ failed: false })).exportAdpRange('2026-11-01', '2026-11-30');
+  assert.ok(x.success === true && hJ(x.clearedFailedExports).length === 0, 'the export is done whatever the list did: ' + JSON.stringify(x));
+});
+
+test('FO-28-7: the export dialog says which failed automated export this one covers — escaped, and nothing when there is none; the call site passes the answer\'s list (pure + source)', () => {
+  const pc = vm.createContext({ String, esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') });
+  vm.runInContext(extractFunction('tc/script_manager.html', 'expClearedHtml_'), pc);
+  const f = pc.expClearedHtml_;
+  assert.strictEqual(f(), '');
+  assert.strictEqual(f([]), '');
+  const html = f(['Monthly 2026-11-01 to 2026-11-30', 'Biweekly <b>x</b>']);
+  assert.ok(/^<div class="exp-inferred">This export covers the automated export that failed for Monthly 2026-11-01 to 2026-11-30; Biweekly &lt;b&gt;x&lt;\/b&gt;\. The failed Daily export check clears the next time it runs\.<\/div>$/.test(html), html);
+  const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
+  assert.ok(/\+ expClearedHtml_\(result\.clearedFailedExports\);/.test(mgr), 'drawn in the export result');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

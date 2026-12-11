@@ -6168,6 +6168,28 @@
     "archiveSheetRowsOlderThan_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "FO-28-7: the failed-export list (EXPORT_OWED_PROP and its helpers) — a failed period export stays failed until that period is exported",
+   "added": [
+    "EXPORT_OWED_MAX",
+    "EXPORT_OWED_PROP",
+    "exportOwedClear_",
+    "exportOwedCovered_",
+    "exportOwedEarlier_",
+    "exportOwedFold_",
+    "exportOwedKey_",
+    "exportOwedLabel_",
+    "exportOwedParse_",
+    "exportOwedRecord_"
+   ],
+   "removed": [],
+   "changed": [
+    "exportAdpRange",
+    "runDailyExportCheck"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7481,6 +7503,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "e9709e064da01c77"
+  },
+  "EXPORT_OWED_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "0cc6579120398dc6"
+  },
+  "EXPORT_OWED_PROP": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "7d570868562634c7"
   },
   "FEATURE_FLAGS": {
    "file": "00_config.js",
@@ -12500,7 +12532,7 @@
   "exportAdpRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "f402b516997e5965"
+   "sha": "4d7a4d037c3a5e83"
   },
   "exportCallNotesRange": {
    "file": "30_callnotes.js",
@@ -12541,6 +12573,46 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "b95f21d3f52e692d"
+  },
+  "exportOwedClear_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f6bd94f4bcf3aafb"
+  },
+  "exportOwedCovered_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8952d1a0c8fdbf0a"
+  },
+  "exportOwedEarlier_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "57ac42b98e0a7846"
+  },
+  "exportOwedFold_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f65b8327978abbe1"
+  },
+  "exportOwedKey_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "12951ef181909cb0"
+  },
+  "exportOwedLabel_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "15b48dcbff41c801"
+  },
+  "exportOwedParse_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "dbfed2238a4d80c8"
+  },
+  "exportOwedRecord_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "698efadfa4876c05"
   },
   "featureFlagDef_": {
    "file": "10_core.js",
@@ -17245,7 +17317,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c3386e7aaba88029"
+   "sha": "6b792a3f709b0251"
   },
   "runHourlyJobs": {
    "file": "10_core.js",

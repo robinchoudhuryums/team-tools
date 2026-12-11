@@ -1706,7 +1706,8 @@ document.getElementById('exp-submit').addEventListener('click', () => {
             : '')
           // DQ3 (cycle 26): inferred times a manager confirmed as is — counted, not listed.
           + expConfirmedHtml_(result.inferredConfirmedCount)
-          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater);   // 26post P2 (+ F39)
+          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater)   // 26post P2 (+ F39)
+          + expClearedHtml_(result.clearedFailedExports);   // FO-28-7
       }
       let exWin = null;
       try { exWin = window.open(result.url, '_blank'); } catch (_) { exWin = null; }
@@ -2662,6 +2663,15 @@ function expConfirmedHtml_(n) {
   if (n <= 0) return '';
   return '<div class="exp-inferred">' + esc(n + ' punch' + (n === 1 ? '' : 'es') +
     ' set from app activity, confirmed by a manager') + '</div>';
+}
+/** PURE (Node + DOM pinned) — FO-28-7: this manual export covers a period
+ *  whose AUTOMATED export had failed. Said, because the health dot keeps the
+ *  failed Daily export check until that check next runs. '' when none. */
+function expClearedHtml_(list) {
+  if (!list || !list.length) return '';
+  return '<div class="exp-inferred">This export covers the automated export that failed for ' +
+    list.map(function (x) { return esc(x); }).join('; ') +
+    '. The failed Daily export check clears the next time it runs.</div>';
 }
 /** PURE (Node + DOM pinned) — 26post P2: the holiday hours to type into ADP
  *  by hand, one line per holiday with the reps it credits; a calendar that

@@ -5818,10 +5818,16 @@ function exportAdpRange(startDate, endDate) {
     // F1 (cycle 12): record how many rows came from the cold archive, so the
     // audit trail distinguishes "this export reached into archived payroll"
     // from a normal current-period run.
+    // FO-28-7: a manual export that covers a period whose AUTOMATED export
+    // failed is that period exported — it leaves the failed-export list, the
+    // audit row says so, and the dialog tells the manager.
+    const clearedFailed = exportOwedClear_(startDate, endDate);
     writeAuditLog_(emp, 'AdpExport', startDate + '..' + endDate, '', false, 0,
       `${result.rowCount} rows → ${result.fileId}` +
-      (result.archivedRowCount ? `; archivedRows=${result.archivedRowCount}` : ''));
+      (result.archivedRowCount ? `; archivedRows=${result.archivedRowCount}` : '') +
+      (clearedFailed.length ? `; covers failed automated export: ${clearedFailed.join(', ')}` : ''));
     return { success: true, url: result.url, fileName: result.fileName, rowCount: result.rowCount,
+      clearedFailedExports: clearedFailed,   // FO-28-7
       archivedRowCount: result.archivedRowCount || 0,
       inferredCount: result.inferredCount || 0, inferred: result.inferred || [],   // E2
       holidayCredits: result.holidayCredits || [], holidayError: result.holidayError || '',   // 26post P2
@@ -6679,18 +6685,31 @@ function runDailyExportCheck() {
     // the check ends through the run contract. Before this a failed export
     // returned nothing, the run was recorded `ok`, and when the mail itself
     // was what failed nobody was told. Every morning is still looked at.
+    // FO-28-7 (operator 2026-12-11): a failed period export STAYS failed. The
+    // export is attempted only on the morning after its period ends, so the
+    // next morning's check had nothing to do, ended `ok`, and cleared the
+    // stamp — a missing payroll export was on the health dot for a day. Each
+    // failure is now recorded by period (EXPORT_OWED_PROP) and the check keeps
+    // ending `failed`, naming it, until that period is exported.
     const failures = [];
-    const ran = function (res) { if (res && res.failed) failures.push(String(res.message || 'an export failed')); };
+    const results = [];
+    const ran = function (cycle, range, res) {
+      const failed = !!(res && res.failed);
+      const message = failed ? String(res.message || 'an export failed') : '';
+      results.push({ key: exportOwedKey_(cycle, range), failed: failed, message: message });
+      if (failed) failures.push(message);
+    };
     for (let k = day.daysBack - 1; k >= 0; k--) {
       const today = new Date(now.getTime() - k * 86400000);
       const yesterday = new Date(today.getTime() - 86400000);   // no DST in CONFIG.TIMEZONE (Asia/Kolkata)
       const yestStr = fmtDate_(yesterday);
       if (fmtDate_(today).slice(8) === '01') {   // 1st of the month → prior month is complete
-        ran(sendAutomatedExport_('Monthly', getMonthRange_(yesterday), '📊 Monthly ADP Upload — India Team'));
+        const monthRange = getMonthRange_(yesterday);
+        ran('Monthly', monthRange, sendAutomatedExport_('Monthly', monthRange, '📊 Monthly ADP Upload — India Team'));
       }
       const biweeklyRange = getCurrentBiweeklyRange_(yestStr);
       if (biweeklyRange && biweeklyRange.end === yestStr) {
-        ran(sendAutomatedExport_('Biweekly', biweeklyRange, '📊 Biweekly Payroll Export — Philippines Team'));
+        ran('Biweekly', biweeklyRange, sendAutomatedExport_('Biweekly', biweeklyRange, '📊 Biweekly Payroll Export — Philippines Team'));
       }
     }
     // F-20 (2026-09-18): the AdpExportAuto audit row lands only at a period
@@ -6698,9 +6717,129 @@ function runDailyExportCheck() {
     // meant a silently missing payroll export. The heartbeat is the signal:
     // it says the check RAN, which is true of a run whose export failed too.
     stampDigestLastRun_('exportCheck');
-    if (failures.length) return { failedExports: failures.length, outcome: automationOutcome_('failed', failures.join(' · ')) };
+    // FO-28-7: this run's failures first (they are the news), then every
+    // period an EARLIER run failed to export and nobody has exported since.
+    const owed = exportOwedRecord_(results, fmtDateTz_(now, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE));
+    const earlier = exportOwedEarlier_(owed.map, results);
+    const all = failures.concat(earlier);
+    if (all.length) {
+      return { failedExports: failures.length, owedExports: Object.keys(owed.map).length,
+               outcome: automationOutcome_('failed', all.join(' · ')) };
+    }
+    // The list of failed periods could not be read, so this run cannot say
+    // that nothing is owed: `idle` leaves a stamped failure as it stands
+    // rather than clearing it on a guess (g128).
+    if (owed.error) return { owedError: owed.error, outcome: automationOutcome_('idle') };
     return { outcome: automationOutcome_('ok') };   // ST2: an unexpected throw is recorded as failed by the contract
   });
+}
+/** PURE (Node-pinned) — FO-28-7: one period's key in the failed-export list. */
+function exportOwedKey_(payCycle, range) {
+  return String(payCycle || '') + '|' + String((range && range.start) || '') + '..' + String((range && range.end) || '');
+}
+/** PURE (Node-pinned) — the stored list as a map; anything else is empty. An
+ *  entry with no well-formed key is dropped. */
+function exportOwedParse_(str) {
+  let m = null;
+  try { m = JSON.parse(str || 'null'); } catch (_) { m = null; }
+  const out = {};
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return out;
+  Object.keys(m).forEach(function (k) {
+    if (!/^[^|]*\|\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    const e = m[k] || {};
+    out[k] = { at: String(e.at || ''), message: String(e.message || '') };
+  });
+  return out;
+}
+/** PURE (Node-pinned) — this run's results folded into the list: a failed
+ *  export is added (the day it FIRST failed is kept), and an export of the
+ *  same period that did not fail takes it out. At most EXPORT_OWED_MAX are
+ *  kept — the newest by the day they failed. Returns a new map. */
+function exportOwedFold_(owed, results, dayIso) {
+  const out = {};
+  Object.keys(owed || {}).forEach(function (k) { out[k] = owed[k]; });
+  (results || []).forEach(function (r) {
+    if (!r || !r.key) return;
+    if (r.failed) out[r.key] = { at: (out[r.key] && out[r.key].at) || String(dayIso || ''), message: String(r.message || '').slice(0, 200) };
+    else delete out[r.key];
+  });
+  const keys = Object.keys(out).sort(function (a, b) { return out[a].at < out[b].at ? 1 : out[a].at > out[b].at ? -1 : (a < b ? -1 : 1); });
+  const kept = {};
+  keys.slice(0, EXPORT_OWED_MAX).forEach(function (k) { kept[k] = out[k]; });
+  return kept;
+}
+/** PURE (Node-pinned) — the failed periods a MANUAL export of start..end
+ *  covers: the whole period lies inside the exported range (a manual export
+ *  carries every pay cycle). Returns their keys. */
+function exportOwedCovered_(owed, startDate, endDate) {
+  return Object.keys(owed || {}).filter(function (k) {
+    const r = k.slice(k.indexOf('|') + 1).split('..');
+    return r.length === 2 && r[0] >= String(startDate || '') && r[1] <= String(endDate || '') && String(startDate || '') !== '';
+  }).sort();
+}
+/** PURE (Node-pinned) — one failed period in a few words: "Biweekly
+ *  2026-11-23 to 2026-12-06". */
+function exportOwedLabel_(key) {
+  const i = String(key).indexOf('|');
+  const r = String(key).slice(i + 1).split('..');
+  return String(key).slice(0, i) + ' ' + r[0] + ' to ' + (r[1] || '');
+}
+/** PURE (Node-pinned) — the periods an EARLIER run failed to export, in
+ *  words, oldest first; one this run just failed is not said twice. */
+function exportOwedEarlier_(owed, results) {
+  const now = {};
+  (results || []).forEach(function (r) { if (r && r.failed) now[r.key] = true; });
+  return Object.keys(owed || {}).filter(function (k) { return !now[k]; })
+    .sort(function (a, b) { return owed[a].at < owed[b].at ? -1 : owed[a].at > owed[b].at ? 1 : (a < b ? -1 : 1); })
+    .map(function (k) {
+      return exportOwedLabel_(k) + ' export failed' + (owed[k].at ? ' on ' + owed[k].at : '') +
+        ' and has not been exported since — export that period by hand (Manage Time → ADP export) to clear this';
+    });
+}
+/** Reads the failed-export list, folds this run in, and writes it back when
+ *  it changed. Never throws: `{map, error}` — with `error` set the map is
+ *  only what THIS run knows, and the caller must not read it as the whole. */
+function exportOwedRecord_(results, dayIso) {
+  let before = null, error = '';
+  try {
+    before = withAutomationErrorLock_(function () {
+      const props = PropertiesService.getScriptProperties();
+      const raw = props.getProperty(EXPORT_OWED_PROP);
+      const was = exportOwedParse_(raw);
+      const next = exportOwedFold_(was, results, dayIso);
+      const str = JSON.stringify(next);
+      if (!Object.keys(next).length) { if (raw != null) props.deleteProperty(EXPORT_OWED_PROP); }
+      else if (str !== JSON.stringify(was) || raw == null) propSetBounded_(EXPORT_OWED_PROP, str);
+      return next;
+    });
+  } catch (e) {
+    error = String((e && e.message) || e) || 'unknown error';
+    Logger.log('exportOwedRecord_: the failed-export list could not be read or written: ' + error);
+  }
+  return { map: before || exportOwedFold_({}, results, dayIso), error: error };
+}
+/** A manual export of start..end succeeded: take the failed periods it covers
+ *  out of the list. Best-effort and never throws — the export itself is done.
+ *  Returns the periods cleared, in words ([] when none, or when the list
+ *  could not be read — the next daily check then still names them). */
+function exportOwedClear_(startDate, endDate) {
+  try {
+    return withAutomationErrorLock_(function () {
+      const props = PropertiesService.getScriptProperties();
+      const raw = props.getProperty(EXPORT_OWED_PROP);
+      if (raw == null) return [];
+      const was = exportOwedParse_(raw);
+      const gone = exportOwedCovered_(was, startDate, endDate);
+      if (!gone.length) return [];
+      gone.forEach(function (k) { delete was[k]; });
+      if (Object.keys(was).length) propSetBounded_(EXPORT_OWED_PROP, JSON.stringify(was));
+      else props.deleteProperty(EXPORT_OWED_PROP);
+      return gone.map(exportOwedLabel_);
+    });
+  } catch (e) {
+    Logger.log('exportOwedClear_: ' + ((e && e.message) || e));
+    return [];
+  }
 }
 function getMonthRange_(date) {
   const y = date.getFullYear(), m = date.getMonth();

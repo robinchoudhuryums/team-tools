@@ -19406,3 +19406,29 @@ test('Cycle 28 F76 DOM: Day Edit range mode offers "Also write on weekends and c
   setTo(end); box().checked = true; setTo('');
   assert.ok(row().hidden === true && box().checked === false, 'clearing "To" unticks it');
 });
+test('FO-28-7 DOM: a manual export that covers a period whose automated export had failed says so in the dialog, under the link — escaped; an export that covers none, or an answer with no such list, says nothing', () => {
+  const h = boot();
+  h.window.open = () => ({});   // the convenience tab; the link in the dialog is what is read here
+  const answer = (cleared) => {
+    const a = { success: true, url: 'https://sheets.example/s', fileName: 'n', rowCount: 9, archivedRowCount: 0, inferredCount: 0, inferred: [],
+      holidayCredits: [], holidayError: '', holidayLater: [], inferredConfirmedCount: 0 };
+    if (cleared !== undefined) a.clearedFailedExports = cleared;
+    return a;
+  };
+  const go = (cleared) => {
+    h.$('#exp-start').value = '2026-11-01'; h.$('#exp-end').value = '2026-11-30';
+    h.$('#exp-submit').click();
+    const call = h.run.calls.filter((x) => x.method === 'exportAdpRange').pop();
+    assert.deepStrictEqual(Array.from(call.args), ['2026-11-01', '2026-11-30']);
+    h.run.flushSuccess(answer(cleared), 'exportAdpRange');
+    return h.$('#exp-result');
+  };
+  let res = go(['Monthly 2026-11-01 to 2026-11-30', 'Biweekly <i>x</i>']);
+  assert.ok(res.querySelector('a.exp-result-link'), 'the export\'s link is drawn');
+  assert.ok(/This export covers the automated export that failed for Monthly 2026-11-01 to 2026-11-30; Biweekly <i>x<\/i>\. The failed Daily export check clears the next time it runs\./.test(res.textContent), res.textContent);
+  assert.ok(!res.querySelector('i'), 'escaped');
+  res = go([]);
+  assert.ok(res.querySelector('a.exp-result-link') && !/covers the automated export/.test(res.textContent), 'nothing covered, nothing said — and the earlier line is gone');
+  res = go(undefined);
+  assert.ok(res.querySelector('a.exp-result-link') && !/covers the automated export/.test(res.textContent), 'an answer from before this deploy draws as it did');
+});

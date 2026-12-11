@@ -1389,6 +1389,13 @@ const AUTOMATION_JOB_CHECKS = [
 // object (F4). Each such job stamps its last error here and clears it on a
 // clean run, so the panel and the daily digest can see it.
 const AUTOMATION_ERROR_PROP = 'AUTOMATION_LAST_ERRORS';
+// FO-28-7 (operator 2026-12-11): the periods whose AUTOMATED payroll export
+// failed and has not been exported since — {"<cycle>|<start>..<end>": {at,
+// message}}. The daily export check keeps ending `failed` while one is here; a
+// manual export that covers the period (or a later automated success) takes
+// it out. Auto-managed; capped, so it never nears a property's size limit.
+const EXPORT_OWED_PROP = 'EXPORT_FAILED_PERIODS';
+const EXPORT_OWED_MAX = 12;
 // Cycle 23 (4a follow-ons) — the AUTOMATION_LAST_ERRORS key each digest
 // heartbeat's job stamps its failure under. A job that FAILED withholds or
 // ages its heartbeat, and the stale line used to blame the trigger ("may be
