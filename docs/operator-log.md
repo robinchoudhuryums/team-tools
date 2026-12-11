@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-11 — Cycle 27 A1–A6 (the Time Clock payroll seam targeted audit)
+
+A company holiday now credits the same people on the pay statement, the pay-period close card, Team Punches and the export's holiday list: someone off the roster is credited only up to an end date. The close card had been crediting every rep offboarded before end dates existed (2026-12-10); it now names any of them who worked in a period that credits a holiday, with where to set the date. **Operator action (not blocking):** set an end date in Admin → Config → Team Members for each person offboarded before 2026-12-10 who should be credited a holiday before they left. Approving time off now refuses a day that has since become a company holiday or a weekend, naming it ("Deny this request instead"). An approved resume request writes its reason on the converted Lunch Out and the Lunch In. Team Punches says a holiday still to come "will be credited … when the day comes". The pay statement says when the holiday calendar could not be read. Admin → System has a new check, "Nobody on the roster carries an end date that has passed", for a person re-onboarded by hand (Team Members shows "ended?" on their row). Adds no Script Property, tab or column.
+
 ## 2026-12-10 — 26post FO round 3 (coverage, overtime and holidays for managers, roster dates, contrast)
 
 Note coverage never reads over 100%, and notes that look like filler (almost no words, placeholder words, an exact

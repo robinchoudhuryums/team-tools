@@ -18320,9 +18320,13 @@ test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their 
 test('26post R18 DOM: Day Edit offers a lunch on a Philippines no-lunch day only once the punches are known — moved into an app-activity gap near the scheduled lunch; "Add this lunch" fills a break row and the save carries it; a moved row does not', () => {
   const h = boot();
   h.bootShell({ isManager: true });
-  const date = '2026-11-10';
-  h.read("TEAMCAL.cache = {}; TEAMCAL.month = '2026-11';");
-  h.read('TEAMCAL.cache')['2026-11'] = { days: { [date]: { reps: [{ id: 'PH-1', name: 'Sam Ortiz', ph: true, schedLunchMin: 720,
+  // Cycle 27 (FO-27-1): a weekday a few days back, never a fixed date — the fixed
+  // 2026-11-10 aged out of Day Edit's 30-day window on 2026-12-11 (g116: a
+  // hand-typed fixture in a shape the code's own filter erases).
+  const date = (() => { const t = new Date(Date.now() - 3 * 86400000); while (t.getUTCDay() === 0 || t.getUTCDay() === 6) t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); })();
+  const ym = date.slice(0, 7);
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = '" + ym + "';");
+  h.read('TEAMCAL.cache')[ym] = { days: { [date]: { reps: [{ id: 'PH-1', name: 'Sam Ortiz', ph: true, schedLunchMin: 720,
     clockIn: '08:30:00', clockOut: '17:05:00', breaks: [], hours: 8.58, flags: [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }] }], off: [] } },
     holidays: {}, adjustWindowDays: 30, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 } };
   h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'America/Chicago');
