@@ -58446,6 +58446,25 @@ test('Cycle 28 F39: the export lists holiday credits only for holidays that have
   assert.deepStrictEqual(S(null, '2026-11-26'), { credited: [], later: [] });
   // The endpoint passes it on, and the dialog draws it.
   assert.ok(/holidayLater: result\.holidayLater \|\| \[\]/.test(stripJsComments_(extractRawFunction('Code.js', 'exportAdpRange'))), 'the manual export ships the later list');
+  // The export itself, driven: it asks with the MANAGERS' today and returns both lists as the split gave them
+  // (the bite-check that dropped `hc.later` here did not bite until this drive).
+  const sb = b14Ctx_([], { live: [], arch: null });
+  const ADPi = vm.runInContext('ADP', sb);
+  const row = (id, time, type) => { const r = new Array(10).fill(''); r[ADPi.EMP_ID] = id; r[ADPi.EMP_NAME] = 'N ' + id; r[ADPi.DATE] = '2026-11-10'; r[ADPi.TIME] = time; r[ADPi.COMMENTS] = type; return r; };
+  const live = [['h1'], ['h2'], row('A1', '08:00:00', 'ClockIn'), row('A1', '17:00:00', 'ClockOut')];
+  const asked = [];
+  const given = { credits: [{ id: 'A1', name: 'N A1', date: '2026-11-11', holiday: 'V', hours: 8 }], later: [{ date: '2026-11-26', name: 'T' }] };
+  const x = b14Ctx_(['generateExportSheet_'], { live, arch: null }, { appendRowsSafe_: () => {}, sheetSafeRows_: (v) => v, fmtTime_: () => '120000',
+    createPinnedSpreadsheet_: () => ({ getActiveSheet: () => ({ setName() {}, getRange: () => ({ setValues() {}, setFontWeight() {} }), setFrozenRows() {} }), getId: () => 'f', getUrl: () => 'u', addEditor() {} }),
+    SpreadsheetApp: { flush() {} }, getActiveUserEmail_: () => '', Session: { getEffectiveUser: () => ({ getEmail: () => 'o' }) },
+    CONFIG: { MANAGER_TIMEZONE: 'America/Denver' }, getEmployeeRosterRows_: () => [],
+    fmtDateTz_: (d, tz) => { asked.push(['tz', tz]); return '2026-11-20'; },
+    exportHolidayCredits_: (rows, allowed, st, en, today) => { asked.push(['today', st, en, today]); return given; } });
+  const ex = JSON.parse(JSON.stringify(x.generateExportSheet_('2026-11-01', '2026-11-30', '')));
+  assert.deepStrictEqual(asked, [['tz', 'America/Denver'], ['today', '2026-11-01', '2026-11-30', '2026-11-20']], 'asked with today in the MANAGERS\' timezone');
+  assert.deepStrictEqual(ex.holidayCredits, given.credits, 'the credited list is the split\'s');
+  assert.deepStrictEqual(ex.holidayLater, given.later, 'THE GAP the bite-check found: the still-to-come list reaches the export\'s answer');
+  assert.strictEqual(ex.holidayError, '');
 });
 
 test('Cycle 28 F38: a rep\'s adjustment reason is stored as TEXT from the queue on — the request row\'s reason cell is formatted @ and written raw, every other cell stays sheet-safe; and the Timesheet archive mover is told the reason column, only when the live tab has it (driven)', () => {

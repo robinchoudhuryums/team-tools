@@ -19334,6 +19334,21 @@ test('Cycle 28 F54 DOM: a PDF document cannot be signed until every page is draw
   h3.click('#ed-sign-btn');
   await hSettle_();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acks3)), [['dw', null]], 'and sends no "seen"');
+  // BUILT disabled, not only shut by the loader. The loader's first act is to
+  // disable the button, so every assertion above held with the markup's own
+  // `disabled` removed (the bite-check said so). It matters when the loader
+  // never reaches that line — it returns at once when its host is missing — so
+  // the markup is read with the loader out of the way.
+  const h4 = boot();
+  ed1Canvas_(h4);
+  h4.run.respond('getMyDoc', () => hPdfDoc_({ fields: [] }));
+  let loads = 0;
+  h4.window.edLoadDocPdf_ = () => { loads++; };
+  h4.read('edOpenDoc_')('dp');
+  await hSettle_();
+  assert.strictEqual(loads, 1, 'non-vacuous: the page really called the stand-in loader');
+  assert.strictEqual(h4.$('#ed-sign-btn').disabled, true, 'the button is BUILT disabled for a PDF — nothing else has shut it here');
+  assert.ok(!h4.$('#ed-sign-wait').hidden && /once every page of the PDF has appeared/.test(h4.$('#ed-sign-wait').textContent), 'with its reason');
 });
 
 test('Cycle 28 F76 DOM: Day Edit range mode offers "Also write on weekends and company holidays" (range mode only, unticked each time), the confirm says which days in numbers, the call carries the choice, and the toast names what the server skipped', async () => {
