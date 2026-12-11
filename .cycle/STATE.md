@@ -2,18 +2,23 @@
 
 ## Current
 Cycle: 28
-Phase: audit
-Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs (the sections below were reset by the Cycle 27 close-out and carry its open items)
+Phase: implement
+Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs
 Test Command: manual
-Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit
+Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (Cycle 28 opened by the /broad-scan)
+Updated: 2026-12-11 (Cycle 28 Batch 1 implemented)
 
 ## In progress (facts to carry forward — NOT judgments)
-- (none — cycle 27 is closed; its record is the top block of `.cycle/HISTORY.md`)
+- Cycle 28's /broad-scan found 96 findings (F1–F96) in a batch plan; the report is `.cycle/blocks/28-scan.md` (git-ignored — it lasts as long as the container; a later session asks for a paste). Batch 1 is implemented; no other batch has been started.
+- Batch 1's documentation updates (the list at the end of its block) are NOT done — `/sync-docs`.
 
 ## Completed this cycle
-- (none yet)
+- F2 (FO-26-12) | web-app/70_kb.js, web-app/00_config.js, web-app/kb/script_kb.html | the payor lookup reads a typed word no row carries as a sheet word one slip away (two for a long word); the near plan is ranked first and marked, the not-listed rule kept
+- F1 | web-app/70_kb.js, web-app/kb/script_kb.html | every payor detail carries its column's role; only a code column's cell is toned, explained and counted as an acceptance answer
+- F3 | web-app/cn/script_callnotes.html, web-app/70_kb.js | an OOP Order's delivery-area answer is dropped when the shipping address is edited, and the server refuses an answer checked for another address
+- F11 | web-app/70_kb.js | an update that is not an OOP order carries no OOP details
+- Batch 1's block: `.cycle/blocks/28-batch-1-broad-implement.md` (39 bite-checks, 37 bite, 2 equivalent)
 
 ## Pending / not yet done
 - **The operator's plan of 2026-12-09 (answers the same day) — remaining batches, in order (S2, L, P1, P2, DR, S1 + S3, O1, O2, N and G are built):** **26post FO round 3 is BUILT (2026-12-10). Next: the Seams audit.** Batch C (FO-26-104) skipped for now; F (FO-26-96) not approved.
@@ -45,12 +50,15 @@ Updated: 2026-12-11 (Cycle 28 opened by the /broad-scan)
 - **F19 DECIDED + shipped in E2 (2026-10-15).** **DEFERRED, operator decisions:** F-09's holiday FALLBACK; HR-2 (roadmap — the operator is the only editor of the HR sheet and the script). DECIDED and built: a LocationAcceptance city row's Accepts cell decides for the items limited to listed cities (26post, operator 2026-12-08); members' first names are Spanish courtesy words (26post R8, 2026-12-03 — "Gracias Ana" no longer reopens).
 
 ## Open follow-on items
+- FO-28-1 | web-app/cn/script_callnotes.html + web-app/70_kb.js: a sheet-picked OOP order whose delivery area is unchecked — never checked, or dropped by an address edit and previewed before the re-check answers — still sends, as "Not checked" | → decision (should Preview wait for, or require, a delivery-area answer on a sheet-picked order?)
+- FO-28-2 | web-app/70_kb.js: insPayorNearWords_ — the two-slip reading of a long word no row carries ("medicare" read as "medicaid" where no row says Medicare) and the near pass's cost were not measured on the five real tables | → next audit
+- FO-28-3 | web-app/70_kb.js: insPayorFromSource_ / the upload preview — a column's role (code or information) is decided by its header's shape and is not shown at import, so a real acceptance column with an unreadable header would be drawn as plain information (the scan's ST4 would close it) | → next audit
+- FO-28-4 | web-app/cn/script_callnotes.html: cnOopAddrCommitted_ re-checks only an answer an edit dropped; an order chosen before any address was typed still needs the button | → next audit
 - FO-27-6 | test/client/run.js seamStaleKeys_ (INV-472): the stale cache-key pin matches only a NAMED key, so an elided `…_vN` (INV-431's "`…_v6`") passed for a cycle — fixed in the row by the /sync-docs of 2026-12-11; teach the pin the elided form, or ban it in a row | → this cycle
 - FO-27-3 | test/client/dom/runDom.js + run.js: other drives with a hand-typed FIXED date compared against a "today" window (Day Edit's 30 days, the adjust window, the pay period) will fail on the day they age out, as R18 did on 2026-12-11 — sweep for fixed dates inside a today-relative window | → confirmed as F63 (Cycle 28)
 - FO-27-4 | .cycle/config.md + web-app: the 2026-12-11 seams audit's other candidates (block 26-c-seams, git-ignored — ask for a paste): INV-527 (THE NET sees the Gmail REST send — SF-1, the Spanish on-thread note asks no preference), INV-528 (getFlag_ literals are registry keys — SF-2, getMyNotifyPrefs reads 'managerBrief' for 'managerDailyBrief'), INV-531..536 and INV-538..540 (SF-5..SF-10: the Dept Requests rep cap note, the Clock strip's missing count, kept note counts after an edit, the rep view's deny-list, the OAuth token on a redirected retry, an import warning never shown) | → this cycle
 - FO-26-115 | web-app/40_metrics.js: the per-day coverage cap (each day counts at most as many notes as calls that day) — Team Metrics reads each rep's calls as one total per window, so it needs a daily call-data read per Team load; the 100% cap and the filler rule are built | → decision (operator: is the per-day cap worth the extra read?)
 - FO-26-111 | test/client/run.js: the Batch H PDF pin threw "Maximum call stack size exceeded" once in a full run (26post O1) and passed on the next — a flaky pin | → confirmed as F64 (Cycle 28)
-- FO-26-12 | web-app/70_kb.js: insPayorScore_ — a one-word misspelling shares no word with any row and gets the plain not-listed answer with no near name | → confirmed as F2 (Cycle 28)
 - FO-26-13 | web-app/70_kb.js: insStatesIn_'s certain-code list — an unambiguous code that is not a state on a given row ("Champus VA", "SD" for San Diego) sends that plan behind a state search | → confirmed as F8 (Cycle 28)
 - FO-26-14 | web-app/70_kb.js: oopExceptStatesClause_ / the Area Eligibility grammar read one- and two-word state names only — "District of Columbia" in an eligibility cell was not checked against the real pricing tab | → next audit
 - FO-26-18 | web-app/90_qa.js: qaUploadStorePart_ — the label step is best-effort and silent when it fails | → next audit
@@ -261,4 +269,4 @@ Updated: 2026-12-11 (Cycle 28 opened by the /broad-scan)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-Cycle 27 was closed on 2026-12-11 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.
+Cycle 28 Batch 1 (F2, F1, F3, F11) is implemented, pinned, bite-checked and pushed on `claude/great-cray-sabpun`; nothing is deployed. Next: `/sync-docs` for the documentation list at the end of `.cycle/blocks/28-batch-1-broad-implement.md`, then Batch 2 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). The carried Pending items are the operator's open steps.
