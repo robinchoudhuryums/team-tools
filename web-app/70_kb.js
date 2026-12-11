@@ -904,6 +904,112 @@ function insPayorScore_(name, query) {
   if (hits === toks.length) score += 30;            // every token present
   return score;
 }
+/** PURE (Node-pinned) — cycle 28 F2: how many single-key slips turn one word
+ *  into another — a letter added, dropped or changed, or two neighbours
+ *  swapped (each counts 1). Returns `max + 1` as soon as the answer is known
+ *  to be past `max`. Its own function: `insEditDistance_` is the state-name
+ *  reader's and counts a swap as two. */
+function insTypoDistance_(a, b, max) {
+  const s = String(a || ''), t = String(b || '');
+  const lim = Math.max(0, Number(max) || 0);
+  if (Math.abs(s.length - t.length) > lim) return lim + 1;
+  let prev2 = null, prev = [];
+  for (let j = 0; j <= t.length; j++) prev.push(j);
+  for (let i = 1; i <= s.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= t.length; j++) {
+      const cost = s.charAt(i - 1) === t.charAt(j - 1) ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (prev2 && i > 1 && j > 1 && s.charAt(i - 1) === t.charAt(j - 2) && s.charAt(i - 2) === t.charAt(j - 1)) {
+        v = Math.min(v, prev2[j - 2] + 1);
+      }
+      cur.push(v);
+      if (v < low) low = v;
+    }
+    if (low > lim) return lim + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[t.length] > lim ? lim + 1 : prev[t.length];
+}
+/** PURE (Node-pinned) — cycle 28 F2 (FO-26-12): the typed words a payor
+ *  sheet's own word may be a MISSPELLING of. `texts` is every searched row's
+ *  scored text (name, and a by-state table's State and Company), any case.
+ *
+ *  "humanna gold" shared no word with any row, so a plan the sheet lists as Not
+ *  Accepted was answered "not listed → follow TRY". The matcher reads exact
+ *  words only; this is the step before "not listed", and it is deliberately
+ *  narrow, because what it finds is offered as a plan to check:
+ *   - a typed word is a candidate only when it is LETTERS (a plan code or a
+ *     number is never corrected), at least INS_PAYOR_NEAR_MIN_LEN long, not a
+ *     state, not a term of a synonym group, and found in NO row — a word the
+ *     sheets know is not a typo ("medicare" is never read as "medicaid");
+ *   - a sheet word is near it within ONE slip, or two for a word of
+ *     INS_PAYOR_NEAR_LONG letters or more.
+ *  Returns [{ typed, read: [sheet words, nearest first] }], lower case. */
+function insPayorNearWords_(query, texts, groups) {
+  const q = insStatesIn_(query, true);
+  const rest = String(q.states.length ? q.rest : query).toLowerCase();
+  const typed = [];
+  rest.split(/[^a-z0-9&]+/).forEach(function (w) {
+    if (!/^[a-z]+$/.test(w) || w.length < INS_PAYOR_NEAR_MIN_LEN || typed.indexOf(w) >= 0) return;
+    typed.push(w);
+  });
+  if (!typed.length) return [];
+  const inGroup = {};
+  (groups || []).forEach(function (g) {
+    (g || []).forEach(function (term) {
+      String(term || '').toLowerCase().split(/[^a-z0-9&]+/).forEach(function (w) { if (w) inGroup[w] = true; });
+    });
+  });
+  const lc = (texts || []).map(function (t) { return String(t == null ? '' : t).toLowerCase(); });
+  const cands = typed.filter(function (w) {
+    if (inGroup[w]) return false;
+    for (let i = 0; i < lc.length; i++) if (lc[i].indexOf(w) >= 0) return false;   // the sheets know the word
+    return true;
+  }).slice(0, INS_PAYOR_NEAR_MAX_WORDS);
+  if (!cands.length) return [];
+  const vocab = {};
+  lc.forEach(function (t) {
+    t.split(/[^a-z0-9&]+/).forEach(function (w) { if (/^[a-z]+$/.test(w) && w.length >= INS_PAYOR_NEAR_MIN_LEN - 1) vocab[w] = true; });
+  });
+  const words = Object.keys(vocab);
+  const out = [];
+  cands.forEach(function (w) {
+    const allow = w.length >= INS_PAYOR_NEAR_LONG ? 2 : 1;
+    const near = [];
+    words.forEach(function (v) {
+      const d = insTypoDistance_(w, v, allow);
+      if (d >= 1 && d <= allow) near.push({ w: v, d: d });
+    });
+    if (!near.length) return;
+    near.sort(function (a, b) { return a.d - b.d || (a.w < b.w ? -1 : a.w > b.w ? 1 : 0); });
+    out.push({ typed: w, read: near.slice(0, INS_PAYOR_NEAR_MAX_READS).map(function (n) { return n.w; }) });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — cycle 28 F2: one row against the near words. Returns
+ *  null when the row holds none of the sheet words; otherwise the query AS THE
+ *  ROW SPELLS IT (each typed word replaced, as a whole word, by the sheet word
+ *  this row has) and the swaps made — the caller scores that query with the
+ *  one matcher, so a near plan is ranked, state-checked and counted by the
+ *  same rules as any other. */
+function insPayorNearQuery_(query, text, nearWords) {
+  const lc = ' ' + String(text == null ? '' : text).toLowerCase().replace(/[^a-z0-9&]+/g, ' ') + ' ';
+  let out = String(query == null ? '' : query);
+  const swaps = [];
+  (nearWords || []).forEach(function (n) {
+    const read = (n.read || []).filter(function (r) { return lc.indexOf(' ' + r + ' ') >= 0; })[0];
+    if (!read) return;
+    const re = new RegExp('(^|[^A-Za-z0-9&])' + n.typed + '(?![A-Za-z0-9&])', 'gi');
+    const next = out.replace(re, function (m0, lead) { return lead + read; });
+    if (next === out) return;
+    out = next;
+    swaps.push({ typed: n.typed, read: read });
+  });
+  return swaps.length ? { query: out, swaps: swaps } : null;
+}
 /** PURE (Node-pinned) — 26post Payor 2: the District of Columbia, however a
  *  sheet or a rep writes it — "District of Columbia", "D.C", "D.C.",
  *  "Washington DC", "Washington D.C", "Wshington District of Columbia" —
@@ -1309,7 +1415,9 @@ function insNameCodeDetail_(d, byToken) {
 }
 
 /** Pure (Node-pinned): one payor row → the result object, columns resolved by
- *  header name. Unmatched non-empty headers become generic details entries. */
+ *  header name. Unmatched non-empty headers become generic details entries,
+ *  each with its `role` — `code` (a HCPCS-shaped header: an acceptance answer)
+ *  or `info` (anything else on the sheet). */
 function insPayorRowObj_(headers, row) {
   const out = { name: String(row[0] == null ? '' : row[0]).trim(), waystar: '', networkStatus: '', qualification: '', reimbursement: '', state: '', company: '', details: [] };
   // PT2: a catch-all row ("… If It's Not Listed Below", "Unlisted … Plans") covers
@@ -1327,7 +1435,16 @@ function insPayorRowObj_(headers, row) {
     else if (/reimbur/i.test(h)) out.reimbursement = v;
     else if (v) {
       const g = insCodeGroupSplit_(h);   // PT4: "Walker: E0143" → the card groups by item
-      out.details.push(g.group ? { label: g.label, value: v, group: g.group } : { label: h, value: v });
+      const d = g.group ? { label: g.label, value: v, group: g.group } : { label: h, value: v };
+      // Cycle 28 F1: what KIND of column this is, said here — the one place
+      // that has the header. A code column's cell is an acceptance answer; any
+      // other column's cell ("Plan Inserted Under Payor In UMS System?",
+      // "Payor ID", "Last Update") is information ABOUT the plan, and its "No"
+      // or "Y" is not the key's "Not Accepted" or "Accepted". The page tones
+      // and explains `code` cells only. The rule is the one the blank-code
+      // list and the upload's key reader already use (Payor 3).
+      d.role = hcpcsParse_(g.label).shaped ? 'code' : 'info';
+      out.details.push(d);
     }
   }
   return out;
@@ -2391,9 +2508,17 @@ function oopOrderElig_(e) {
     confirmed: o.confirmed === true,
     address: String(o.address == null ? '' : o.address).trim().slice(0, KB_MAP_QUERY_MAX) };
 }
+/** PURE (Node-pinned) — cycle 28 F3: an address as two readings of it are
+ *  compared — case and runs of spaces do not make a different address. The
+ *  composer's twin is `cnOopAddrKey_` (a drift refuses a send, never passes
+ *  one — pinned together). */
+function oopAddrKey_(a) {
+  return String(a == null ? '' : a).toLowerCase().replace(/\s+/g, ' ').trim();
+}
 /** PURE (Node-pinned) — an order picked from the sheet, checked against the
  *  sheet's rows as they read NOW. `od` is what the page sent (item, code,
- *  method, unitPrice, qty, rxPresent, elig); `ctx` = {taxOn, rate}. Returns
+ *  method, unitPrice, qty, rxPresent, elig); `ctx` = {taxOn, rate, address} —
+ *  `address` the order's shipping address as the email will carry it. Returns
  *  {error} or {details}: the item, code and method the sheet still carries,
  *  the unit price VERBATIM as the sheet displays it (the getDisplayValues
  *  rule), the quantity, and totals computed from that price. A row is the one
@@ -2425,6 +2550,18 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
   const rxYes = String(od.rxPresent || '') === 'Yes';
   const t = oopOrderTotals_(unit, qty, !!(ctx && ctx.taxOn), rxYes, ctx && ctx.rate);
   const elig = oopOrderElig_(od.elig);
+  // Cycle 28 F3: a delivery-area answer belongs to the ADDRESS it was checked
+  // for. The page kept its answer when the shipping address was edited, and
+  // this function printed it beside the new address — "Inside the delivery
+  // area" for an address nobody had checked, or an "outside" confirmation for
+  // one that may be inside. Any answer (inside, outside or undecided) for an
+  // address other than the one the order ships to is refused, by name; an
+  // order that was never checked still says "Not checked".
+  if (elig.verdict !== 'unchecked' && oopAddrKey_(elig.address) !== oopAddrKey_(ctx && ctx.address)) {
+    return { error: 'The shipping address changed after the delivery area was checked' +
+      (elig.address ? ' (it was checked for "' + elig.address + '")' : '') +
+      ' — press "Check the shipping address" under OOP Order again before previewing.' };
+  }
   if (elig.verdict === 'no' && !elig.confirmed) {
     return { error: 'This address is outside the delivery area for ' + item + '. Tick the confirmation under OOP Order (the customer was told), or change the order.' };
   }
@@ -2437,11 +2574,16 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
  *  DIRECTION is closed (an unreadable sheet refuses, the oopVerifyQuotes_ rule);
  *  an order entered by hand passes as entered, marked `source: 'manual'`, and
  *  the email says it did not come from the pricing sheet. Not an OOP Order:
- *  nothing to do. Reads the sheet — callers run it BEFORE any lock (g17). */
+ *  no details at all (F11). Reads the sheet — callers run it BEFORE any lock (g17). */
 function oopOrderVerify_(selections) {
   const sel = selections || {};
   const od = sel.oopDetails;
-  if (!od || updateInfoToSubformKey_(sel.updateInfo) !== 'oop') return { details: od || null };
+  // Cycle 28 F11: an update that is NOT an OOP order carries no OOP details.
+  // The page sends none; what arrived here for another update type was passed
+  // through untouched — unverified, never marked as entered by hand — and the
+  // email drew it as an order's figures under the app's own heading.
+  if (updateInfoToSubformKey_(sel.updateInfo) !== 'oop') return { details: null };
+  if (!od) return { details: null };
   if (od.source !== 'sheet') return { details: Object.assign({}, od, { source: 'manual' }) };
   let headers, rows;
   try {
@@ -2456,7 +2598,10 @@ function oopOrderVerify_(selections) {
   }
   const state = sel.shippingDetails ? String(sel.shippingDetails.state || '').trim() : '';
   const rates = getStateTaxRates_() || {};
-  return oopOrderFromRows_(od, headers, rows, { taxOn: !!getFlag_('oopSalesTax'), rate: rates[state] || 0 });
+  // F3: the address the email's Shipping section carries — the one the
+  // delivery-area answer must have been checked for.
+  const shipTo = sel.shippingDetails ? String(sel.shippingDetails.verifiedAddrText || '') : '';
+  return oopOrderFromRows_(od, headers, rows, { taxOn: !!getFlag_('oopSalesTax'), rate: rates[state] || 0, address: shipTo });
 }
 
 /** PURE (Node-pinned): what ROLE a LocationAcceptance header plays, or ''.
@@ -3979,21 +4124,60 @@ function searchInsurancePayors(query) {
       for (let c = 1; c < Math.min(t.headers.length, 3); c++) if (/^(state|company)$/i.test(String(t.headers[c]).trim())) scan = c + 1;
       const names = t.sh.getRange(2, 1, last - 1, scan).getDisplayValues();
       t.keys = names.map(function (r) { return insPayorNameKey_(r[0]); });   // PT3: the cross-table check
+      t.names = names;   // cycle 28 F2: kept for the near-spelling pass below
       for (let i = 0; i < names.length; i++) {
         const sc = insPayorMatch_(names[i][0], q, groups, names[i].slice(1));   // F6: each cell read for states on its own
         if (sc.score > 0) scored.push({ ti: ti, i: i, score: sc.score, excluded: sc.excluded, all: sc.all === true, other: sc.other === true });
       }
     });
-    // One ranking across the tables; a tie keeps the tables' configured order.
-    // Payor 2: then a plan that is certainly another state's, after every plan
-    // for the searched state or for none.
-    scored.sort(function (a, b) { return (a.excluded ? 1 : 0) - (b.excluded ? 1 : 0) || (a.other ? 1 : 0) - (b.other ? 1 : 0) || b.score - a.score || a.ti - b.ti; });
-    const top = scored.slice(0, INS_PAYOR_TOP);
     // Payor 2: how many plans hold EVERY word asked for. None is said — the
     // cards are then the nearest names, and the not-listed rule rides with
     // them; and the count a rep is told to narrow is of these, not of every
     // row that shares one word.
     const full = scored.filter(function (x) { return x.all; }).length;
+    // Cycle 28 F2 (FO-26-12): BEFORE "not listed", a plan spelled nearly as
+    // typed. Only when no plan holds every word — a search that found its plan
+    // is not second-guessed — and only for a typed word no searched row
+    // carries. A near plan is still `partial` (its name does not hold the words
+    // as typed) and `full` stays 0, so the not-listed rule still rides the
+    // answer; the plan is marked, ranked first and named in the notice.
+    let nearCount = 0;
+    const nearSaid = [];
+    if (!full) {
+      const texts = [];
+      tables.forEach(function (t) { (t.names || []).forEach(function (r) { texts.push(r.join(' ')); }); });
+      const nearWords = insPayorNearWords_(q, texts, groups);
+      if (nearWords.length) {
+        const at = {};
+        scored.forEach(function (x) { at[x.ti + ':' + x.i] = x; });
+        tables.forEach(function (t, ti) {
+          (t.names || []).forEach(function (r, i) {
+            const nq = insPayorNearQuery_(q, r.join(' '), nearWords);
+            if (!nq) return;
+            const sc = insPayorMatch_(r[0], nq.query, groups, r.slice(1));
+            if (!(sc.score > 0)) return;
+            let x = at[ti + ':' + i];
+            if (!x) { x = { ti: ti, i: i, score: 0, excluded: sc.excluded, all: false, other: sc.other === true }; scored.push(x); }
+            x.score = Math.max(x.score, sc.score);
+            x.near = nq.swaps;
+            x.nearAll = sc.all === true;
+            nearCount++;
+            nq.swaps.forEach(function (w) {
+              if (!nearSaid.some(function (n) { return n.typed === w.typed && n.read === w.read; })) nearSaid.push(w);
+            });
+          });
+        });
+      }
+    }
+    // One ranking across the tables; a tie keeps the tables' configured order.
+    // Payor 2: then a plan that is certainly another state's, after every plan
+    // for the searched state or for none. F2: a plan that holds every word once
+    // the near spelling is read leads its group.
+    scored.sort(function (a, b) {
+      return (a.excluded ? 1 : 0) - (b.excluded ? 1 : 0) || (a.other ? 1 : 0) - (b.other ? 1 : 0) ||
+        (b.nearAll ? 1 : 0) - (a.nearAll ? 1 : 0) || b.score - a.score || a.ti - b.ti;
+    });
+    const top = scored.slice(0, INS_PAYOR_TOP);
     let alsoReads = 0;
     const matches = top.map(function (t) {
       const tb = tables[t.ti];
@@ -4006,6 +4190,7 @@ function searchInsurancePayors(query) {
       if (t.excluded) o.excludedState = t.excluded;   // D3: the card says "TX excluded"
       if (!t.all) o.partial = true;                   // Payor 2: the name holds only some of the words
       if (t.other) o.otherState = true;               // Payor 2: certainly another state's plan
+      if (t.near) { o.near = t.near; if (t.nearAll) o.nearAll = true; }   // F2: spelled nearly as typed
       // Payor 2: the codes this plan's row leaves blank are SAID, never just absent.
       const bl = insPayorBlankCodes_(tb.headers, row);
       o.codeCount = bl.codes;
@@ -4049,7 +4234,7 @@ function searchInsurancePayors(query) {
       run.forEach(function (m) { if (noAnswer(m)) ordered.push(m); });
       run = [];
     };
-    const tier = function (m) { return (m.partial ? 'p' : 'f') + (m.otherState ? 'o' : '') + (m.excludedState ? 'x' : ''); };
+    const tier = function (m) { return (m.partial ? 'p' : 'f') + (m.nearAll ? 'n' : '') + (m.otherState ? 'o' : '') + (m.excludedState ? 'x' : ''); };
     matches.forEach(function (m) { if (run.length && tier(run[0]) !== tier(m)) flush(); run.push(m); });
     flush();
     matches.splice.apply(matches, [0, matches.length].concat(ordered));
@@ -4070,6 +4255,9 @@ function searchInsurancePayors(query) {
       });
     }
     return { matches: matches, total: scored.length, full: full, notFound: scored.length === 0, cap: INS_PAYOR_TOP,
+      // F2: how many plans are spelled nearly as typed, and the words read for
+      // the typed ones (at most a handful — the notice names them).
+      near: nearCount, nearWords: nearSaid.slice(0, INS_PAYOR_NEAR_MAX_WORDS * INS_PAYOR_NEAR_MAX_READS),
       staleDays: INS_PAYOR_STALE_DAYS,   // FO-26-97: an import this old is said to be old
       tables: tables.filter(function (t) { return t.sh; }).map(function (t) {
         return { key: t.key, label: t.label, note: t.note, legend: t.legend, noteError: t.noteError, hasStatus: t.hasStatus !== false,

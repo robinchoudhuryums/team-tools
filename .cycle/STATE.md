@@ -5,7 +5,7 @@ Cycle: 28
 Phase: audit
 Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs (the sections below were reset by the Cycle 27 close-out and carry its open items)
 Test Command: manual
-Estimates: (none yet — each batch's goes here before its first edit)
+Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
 Updated: 2026-12-11 (Cycle 28 opened by the /broad-scan)
 

@@ -2894,6 +2894,15 @@ const INS_PAYOR_TOP = 8;
 // reads to compare answers ("Also on … — answer differs") — bounded, like the
 // search's own reads (INV-46).
 const INS_PAYOR_ALSO_MAX = 12;
+// Cycle 28 F2: the near-spelling step before "not listed". A typed word is
+// compared with the sheets' words only when it has at least MIN_LEN letters
+// (a short word is one slip from too many others); a word of LONG letters or
+// more may be two slips off, a shorter one only one. At most MAX_WORDS typed
+// words are read this way, each as at most MAX_READS sheet words.
+const INS_PAYOR_NEAR_MIN_LEN = 5;
+const INS_PAYOR_NEAR_LONG = 8;
+const INS_PAYOR_NEAR_MAX_WORDS = 3;
+const INS_PAYOR_NEAR_MAX_READS = 3;
 // PT4: a code the source sheet mistyped in a column header, corrected at import
 // (and listed in the preview) — only as the operator confirmed it.
 const INS_CODE_HEADER_FIXES = {

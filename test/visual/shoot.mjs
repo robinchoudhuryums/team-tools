@@ -65,6 +65,19 @@ const KBL_NOTFOUND_GAP = "var a=document.getElementById('kb-ins-input'); if(a){a
   " (function tick(n){ var g=document.querySelector('#kb-ins-results .kb-ins-guide');" +
   " if(g){ g.scrollIntoView({ block: 'end' }); return; } if(n>0) setTimeout(function(){tick(n-1);}, 50); })(18)";
 
+// Cycle 28 F2 + F1: a plan spelled nearly as typed — the notice that names it,
+// the card's "near spelling" mark — with its details opened, so the sheet's
+// non-code columns are on camera under their own heading, untoned.
+// The results panel scrolls, so one frame cannot hold both: the wide shot ends
+// on the opened card (the mark, the answers, the other columns), the phone
+// shot starts at the notice.
+const KBL_NEAR_ = (sel, block) => "var a=document.getElementById('kb-ins-input'); if(a){a.value='humanna gold'; insLookupInput_(a);}" +
+  " (function tick(n){ var b=document.querySelector('#kb-ins-results .kb-ins-det-btn');" +
+  " if(b){ insToggleLegend_(b); var g=document.querySelector('#kb-ins-results " + sel + "'); if(g) g.scrollIntoView({ block: '" + block + "' }); return; }" +
+  " if(n>0) setTimeout(function(){tick(n-1);}, 50); })(18)";
+const KBL_NEAR_CARD = KBL_NEAR_('.kb-ins-card', 'end');
+const KBL_NEAR_NOTICE = KBL_NEAR_('.kb-ins-guide', 'start');
+
 // The acceptance-by-code grid is behind a disclosure, so the codes T3 NAMES
 // were never in a shot. This polls for the button rather than guessing a delay:
 // the results arrive on a 350ms debounce and the shooter waits 1000ms, so a
@@ -755,6 +768,8 @@ const SCENARIOS = [
   ['reference-drawer-xref-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '',            KBD_XREF],
   ['reference-notfound-gap-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '', KBL_NOTFOUND_GAP],
   ['reference-notfound-gap-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '', KBL_NOTFOUND_GAP],
+  ['reference-near-spelling-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '', KBL_NEAR_CARD],
+  ['reference-near-spelling-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '', KBL_NEAR_NOTICE],
   ['manual-copy-light-wide',        { tool: 'reference', tab: null }, WIDE,    'light', '',           MANUAL_COPY],
   ['manual-copy-dark-wide',         { tool: 'reference', tab: null }, WIDE,    'dark',  '',           MANUAL_COPY],
 

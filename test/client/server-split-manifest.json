@@ -6048,6 +6048,28 @@
     "offboardEmployee"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 Batch 1 (F2, F1, F3, F11): the payor lookup's near-spelling step (insTypoDistance_, insPayorNearWords_, insPayorNearQuery_ and its four bounds), a detail's role in insPayorRowObj_, the OOP order's address key (oopAddrKey_) and the address check in oopOrderFromRows_ / oopOrderVerify_",
+   "added": [
+    "INS_PAYOR_NEAR_LONG",
+    "INS_PAYOR_NEAR_MAX_READS",
+    "INS_PAYOR_NEAR_MAX_WORDS",
+    "INS_PAYOR_NEAR_MIN_LEN",
+    "insPayorNearQuery_",
+    "insPayorNearWords_",
+    "insTypoDistance_",
+    "oopAddrKey_"
+   ],
+   "removed": [],
+   "changed": [
+    "insPayorRowObj_",
+    "oopOrderFromRows_",
+    "oopOrderVerify_",
+    "searchInsurancePayors"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7431,6 +7453,26 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "cf86da545f2aca2d"
+  },
+  "INS_PAYOR_NEAR_LONG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "028ff5ba6634ab2f"
+  },
+  "INS_PAYOR_NEAR_MAX_READS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e55229a28bec6864"
+  },
+  "INS_PAYOR_NEAR_MAX_WORDS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "efc62d8fcd03bfa8"
+  },
+  "INS_PAYOR_NEAR_MIN_LEN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "32ed0ee26f5c7a0c"
   },
   "INS_PAYOR_NOTE_MAX": {
    "file": "00_config.js",
@@ -13772,6 +13814,16 @@
    "kind": "function",
    "sha": "acd180d17b585a7d"
   },
+  "insPayorNearQuery_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "7e9da636a232ca48"
+  },
+  "insPayorNearWords_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "4140e4f33794fa18"
+  },
   "insPayorNoteTidy_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13790,7 +13842,7 @@
   "insPayorRowObj_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1416f4d80126ee0d"
+   "sha": "87409cf075dee29d"
   },
   "insPayorScore_": {
    "file": "70_kb.js",
@@ -13826,6 +13878,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "462665ffe44799b5"
+  },
+  "insTypoDistance_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "cfa1ddda14744e5b"
   },
   "installAutomationTriggers": {
    "file": "10_core.js",
@@ -15552,6 +15609,11 @@
    "kind": "function",
    "sha": "a45b4c990befc84d"
   },
+  "oopAddrKey_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "57a474628ecb91f1"
+  },
   "oopAttachImageKeys_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -15690,7 +15752,7 @@
   "oopOrderFromRows_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "fd87932f3038262e"
+   "sha": "d913485c96dd6afc"
   },
   "oopOrderTotals_": {
    "file": "70_kb.js",
@@ -15700,7 +15762,7 @@
   "oopOrderVerify_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1a4619182ebfc415"
+   "sha": "d24af0ab1f2dcce7"
   },
   "oopPolylineOk_": {
    "file": "70_kb.js",
@@ -17295,7 +17357,7 @@
   "searchInsurancePayors": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "5171e18436c05450"
+   "sha": "c5955bbf3677ee39"
   },
   "searchMyCallNotes": {
    "file": "30_callnotes.js",

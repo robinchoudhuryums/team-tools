@@ -2400,23 +2400,25 @@ function runRecAgo(msAgo, notes) {
           // resolves to one item, K0802 to none (the pricing tab does not carry
           // it), K0814 to two, and the last is the shorthand that REFUSES.
           { label: 'K0800', value: 'Location-based ( Up To 285) & SI/PR',
-            code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 },
+            role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 },
           { label: 'K0801', value: 'Location-based ( 285-325 lb) SI/PR',
-            code: { shaped: true, certain: true, tokens: ['K0801'] }, item: '', itemCount: 0 },
+            role: 'code', code: { shaped: true, certain: true, tokens: ['K0801'] }, item: '', itemCount: 0 },
           { label: 'K0802', value: 'Not Accepted',
-            code: { shaped: true, certain: true, tokens: ['K0802'] }, item: '', itemCount: 0 },
+            role: 'code', code: { shaped: true, certain: true, tokens: ['K0802'] }, item: '', itemCount: 0 },
           { label: 'K0814', value: 'SI/PR',
-            code: { shaped: true, certain: true, tokens: ['K0814'] }, item: '', itemCount: 2 },
+            role: 'code', code: { shaped: true, certain: true, tokens: ['K0814'] }, item: '', itemCount: 2 },
           { label: 'K0821/23/16', value: 'TRY',
-            code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 },
-          { label: 'Category', value: 'POV/Scooter',
-            code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] },
+            role: 'code', code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 },
+          // Cycle 28 F1: a column that is not a code — information about the
+          // plan, drawn plain (its "No" is not the key's "Not Accepted").
+          { label: 'Plan Inserted Under Payor In UMS System?', value: 'No',
+            role: 'info', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] },
       { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'MDX HAWAII (UHC AND HUMANA — MEDICARE ADVANTAGE PLANS)', codeCount: 2, blank: [{ label: 'K0800' }, { label: 'K0801' }], networkStatus: 'in-network',
         waystar: 'MDXHI', qualification: 'Yes', reimbursement: 'Yes', details: [] },
       { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'PACIFICARE (UHC)', partial: true, networkStatus: 'Accepted except HI', waystar: 'MULTIPLE', qualification: '', reimbursement: 'No', details: [] },
       { table: 'MedicaidPayors', tableLabel: 'Primary Medicaid', name: 'Aetna Better Health of Texas (MCO)', networkStatus: 'OON W/ PA', waystar: '128TX', qualification: 'X',
         reimbursement: 'Testing', alsoUnchecked: true,   // F38: the bounded cross-table check stopped before this card
-        details: [{ label: 'K0814', value: 'TRY', code: { shaped: true, certain: true, tokens: ['K0814'] }, item: '', itemCount: 0 }] },
+        details: [{ label: 'K0814', value: 'TRY', role: 'code', code: { shaped: true, certain: true, tokens: ['K0814'] }, item: '', itemCount: 0 }] },
       // D3 (operator 2026-10-27): a plan whose name excludes the searched state ranks last, named.
       { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'UHC (ALL STATES OTHER THAN TX)', networkStatus: 'in-network', waystar: '87726', qualification: 'Yes',
         reimbursement: 'Yes', details: [], excludedState: 'TX' },
@@ -2424,23 +2426,23 @@ function runRecAgo(msAgo, notes) {
       // catch-all row that covers any plan of its state the sheet does not list.
       { table: 'UhcPayors', tableLabel: 'UHC by state', name: 'TEXAS-All TX UHC Plans unless the specific plan code is below TRY it', state: 'Texas', catchAll: true,
         networkStatus: 'In-Network', waystar: '87726', qualification: '', reimbursement: '',
-        details: [{ label: 'K0821/K0823 (Up to 285 lbs)', value: 'L ( Up To 285) & SI/PR', code: { shaped: true, certain: true, tokens: ['K0821', 'K0823'] }, item: '', itemCount: 0 }] },
+        details: [{ label: 'K0821/K0823 (Up to 285 lbs)', value: 'L ( Up To 285) & SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0821', 'K0823'] }, item: '', itemCount: 0 }] },
       { table: 'BcbsPayors', tableLabel: 'BCBS / Anthem', name: 'Anthem Blue Cross MediBlue Plus (HMO)', state: 'Ohio', company: 'Anthem',
         networkStatus: 'INN', waystar: '', qualification: '', reimbursement: '',
-        details: [{ label: 'K0800', value: 'SI', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 }],
+        details: [{ label: 'K0800', value: 'SI', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 }],
         // PT3: the same plan answered differently on the Medicare / MA sheet.
         alsoIn: [{ table: 'InsurancePayors', label: 'Medicare / MA', state: '',
           differs: [{ codes: ['K0800', 'K0816', 'K0821', 'K0825'], here: 'SI', there: 'X' }] }] },
       // PT4: a row per payor, its codes under their item; no network status.
       { table: 'ManualMobilityPayors', tableLabel: 'Manual Mobility items', name: 'Aetna', networkStatus: '', waystar: '', qualification: '', reimbursement: '',
         details: [
-          { label: 'K0001', value: 'Yes', group: 'Wheelchair', code: { shaped: true, certain: true, tokens: ['K0001'] }, item: '', itemCount: 0 },
-          { label: 'K0006 w/ E1226 (22") (K0007 billed as K0006)', value: 'Yes - DFW, SA, Austin', group: 'Wheelchair', code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 },
-          { label: 'E0260', value: 'Priority Referral Only', group: 'Hospital Bed', code: { shaped: true, certain: true, tokens: ['E0260'] }, item: '', itemCount: 0 },
-          { label: 'E0143 & E0156', value: 'Yes - Delivery Only', group: 'Walker', code: { shaped: true, certain: true, tokens: ['E0143', 'E0156'] }, item: '', itemCount: 0 },
-          { label: 'E0149', value: 'MO', group: 'Walker', code: { shaped: true, certain: true, tokens: ['E0149'] }, item: '', itemCount: 0 },
-          { label: 'A4670', value: 'OOP Only', group: 'BPM', code: { shaped: true, certain: true, tokens: ['A4670'] }, item: '', itemCount: 0 },
-          { label: 'Any singular supply code - i.e. A7003, A7004, A7013, A7015', value: 'Needs a supervisor exception', group: 'Nebulizer Supplies Only', code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 }] }],
+          { label: 'K0001', value: 'Yes', group: 'Wheelchair', role: 'code', code: { shaped: true, certain: true, tokens: ['K0001'] }, item: '', itemCount: 0 },
+          { label: 'K0006 w/ E1226 (22") (K0007 billed as K0006)', value: 'Yes - DFW, SA, Austin', group: 'Wheelchair', role: 'code', code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 },
+          { label: 'E0260', value: 'Priority Referral Only', group: 'Hospital Bed', role: 'code', code: { shaped: true, certain: true, tokens: ['E0260'] }, item: '', itemCount: 0 },
+          { label: 'E0143 & E0156', value: 'Yes - Delivery Only', group: 'Walker', role: 'code', code: { shaped: true, certain: true, tokens: ['E0143', 'E0156'] }, item: '', itemCount: 0 },
+          { label: 'E0149', value: 'MO', group: 'Walker', role: 'code', code: { shaped: true, certain: true, tokens: ['E0149'] }, item: '', itemCount: 0 },
+          { label: 'A4670', value: 'OOP Only', group: 'BPM', role: 'code', code: { shaped: true, certain: true, tokens: ['A4670'] }, item: '', itemCount: 0 },
+          { label: 'Any singular supply code - i.e. A7003, A7004, A7013, A7015', value: 'Needs a supervisor exception', group: 'Nebulizer Supplies Only', role: 'code', code: { shaped: true, certain: false, tokens: [] }, item: '', itemCount: 0 }] }],
       // Cycle 26 F5: what became of every configured payor table (all searched here).
       coverage: [
         { key: 'InsurancePayors', label: 'Medicare / MA', state: 'searched', rows: 1035, unread: 0 },
@@ -3274,6 +3276,24 @@ function runRecAgo(msAgo, notes) {
   // only partly read — the no-match that must not say "plan not listed".
   var INS_PAYORS_FOUND = FIXTURES.searchInsurancePayors;
   FIXTURES.searchInsurancePayors = function (q) {
+    // Cycle 28 F2: "humanna" is spelled nearly as a plan the sheet has — no plan
+    // holds the words as typed, one is marked near spelling, one only shares a
+    // word. Its card also carries a column that is not a code (F1).
+    if (/humanna/i.test(String(q || ''))) {
+      return { total: 14, full: 0, near: 1, nearWords: [{ typed: 'humanna', read: 'humana' }], cap: 8, staleDays: 90, codeJoin: { attempted: true, error: '' },
+        tables: INS_PAYORS_FOUND.tables.slice(0, 1),
+        coverage: [{ key: 'InsurancePayors', label: 'Medicare / MA', state: 'searched', rows: 1150, unread: 0 }],
+        matches: [
+          { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'Humana Gold Plus (HMO) H1036-077', partial: true, nearAll: true, near: [{ typed: 'humanna', read: 'humana' }],
+            networkStatus: 'Out-of-Network', waystar: '61101', qualification: '', reimbursement: 'No', codeCount: 3, blank: [{ label: 'K0814' }],
+            details: [
+              { label: 'K0800', value: 'Not Accepted', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 },
+              { label: 'K0802', value: 'No', role: 'code', code: { shaped: true, certain: true, tokens: ['K0802'] }, item: '', itemCount: 0 },
+              { label: 'Plan Inserted Under Payor In UMS System?', value: 'No', role: 'info', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 },
+              { label: 'Last Update', value: '1/12/22', role: 'info', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] },
+          { table: 'InsurancePayors', tableLabel: 'Medicare / MA', name: 'AETNA NETWORK GOLD S Plan Number 000001-EXTX0107', partial: true,
+            networkStatus: 'in-network', waystar: '60054', qualification: 'Standard', reimbursement: '', codeCount: 0, blank: [], details: [] }] };
+    }
     if (!/molina/i.test(String(q || ''))) return INS_PAYORS_FOUND;
     return { matches: [], total: 0, notFound: true, cap: 8, staleDays: 90, codeJoin: { attempted: false, error: '' },
       tables: INS_PAYORS_FOUND.tables.slice(0, 2),

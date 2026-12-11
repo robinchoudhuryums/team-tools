@@ -16575,6 +16575,7 @@ vm.runInContext(extractRawFunction('Code.js', 'insPayorScore_'), _insCtx, { file
 vm.runInContext(extractRawFunction('Code.js', 'insPayorRowObj_'), _insCtx, { filename: 'insPayorRowObj_' });
 vm.runInContext(extractRawFunction('Code.js', 'insPayorCatchAll_'), _insCtx, { filename: 'insPayorCatchAll_' });   // PT2
 vm.runInContext(extractRawFunction('Code.js', 'insCodeGroupSplit_'), _insCtx, { filename: 'insCodeGroupSplit_' });   // PT4
+vm.runInContext(extractRawFunction('Code.js', 'hcpcsParse_'), _insCtx, { filename: 'hcpcsParse_' });   // cycle 28 F1: a detail's role
 vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' +
   extractScript('kb/script_kb.html').match(/var INS_IS = \{[\s\S]*?\n\};/)[0], _insCtx, { filename: 'INS_IS' });   // K11
 vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), _insCtx, { filename: 'insToneCls_' });
@@ -16658,6 +16659,7 @@ test('insPayorRowObj_ — columns resolved BY HEADER NAME; everything else is a 
   assert.strictEqual(o.reimbursement, '');
   assert.strictEqual(o.details.map((d) => d.label).join('|'), 'K0800|K0821/23/16', 'non-fixed headers become generic details; BLANK cells and headerless columns are dropped');
   assert.strictEqual(o.details[0].value, 'Not Accepted', 'values pass through verbatim — no translation server-side');
+  assert.strictEqual(o.details.map((d) => d.role).join('|'), 'code|code', 'cycle 28 F1: each detail says what kind of column it came from');
 });
 
 test('insToneCls_ — the legend tone map; unknown tokens stay NEUTRAL', () => {
@@ -46152,6 +46154,9 @@ function pt1SearchCtx_(tabs, rawNotes) {
     getRange: (r, c, n, w) => ({ getDisplayValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)) }) });
   const ctx = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
     INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE', INS_PAYOR_STALE_DAYS: 90,
+    // Cycle 28 F2: the near-spelling step's bounds, read from the config itself.
+    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'),
+    INS_PAYOR_NEAR_MAX_WORDS: m5bConst_('INS_PAYOR_NEAR_MAX_WORDS'), INS_PAYOR_NEAR_MAX_READS: m5bConst_('INS_PAYOR_NEAR_MAX_READS'),
     KB_DATA_TABLES: { InsurancePayors: { tab: 'InsurancePayors', payorTable: 'Medicare / MA' }, OopPricing: { tab: 'X' },
       MedicaidPayors: { tab: 'MedicaidPayors', payorTable: 'Primary Medicaid' } },
     getEmployeeInfo_: () => ({ email: 'rep@x' }), getKbSearchSynonyms_: () => [],
@@ -46159,8 +46164,13 @@ function pt1SearchCtx_(tabs, rawNotes) {
     oopCodeIndex_: () => ({ byToken: {}, error: '' }),
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => rawNotes }) },
     getKbSS_: () => ({ getSheetByName: (n) => (tabs[n] ? sheet(tabs[n]) : null) }) });
+  // Cycle 28 F2: the search's near-spelling step reads the query's states, so
+  // the state reader and its two tables ride every search context.
+  vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
+    (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), ctx);
   ['hcpcsParse_', 'insNameCodeDetail_', 'insPayorRowObj_', 'insPayorCatchAll_', 'insPayorTables_', 'insPayorNotesParse_', 'insPayorNotes_',
-    'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'insPayorBlankCodes_', 'searchInsurancePayors']
+    'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'insPayorBlankCodes_',
+    'insDcPad_', 'insStatesIn_', 'insTypoDistance_', 'insPayorNearWords_', 'insPayorNearQuery_', 'searchInsurancePayors']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   return ctx;
 }
@@ -53300,7 +53310,8 @@ test('Payor 2 (driven): with a state in the search, a plan that is certainly ano
   const M = (i) => hJ(c.insPayorMatch_(P2_BCBS[i][0], 'bcbs arkansas medicaid', [], [P2_BCBS[i][1], P2_BCBS[i][2]]));
   assert.ok(M(1).score > M(2).score, 'on score alone Pennsylvania would still lead (' + M(1).score + ' > ' + M(2).score + ') — the order is the rule\'s');
   const se = stripJsComments_(extractRawFunction('Code.js', 'searchInsurancePayors'));
-  assert.ok(/\(a\.excluded \? 1 : 0\) - \(b\.excluded \? 1 : 0\) \|\| \(a\.other \? 1 : 0\) - \(b\.other \? 1 : 0\) \|\| b\.score - a\.score/.test(se), 'excluded last, then another state\'s, then the score');
+  assert.ok(/\(a\.excluded \? 1 : 0\) - \(b\.excluded \? 1 : 0\) \|\| \(a\.other \? 1 : 0\) - \(b\.other \? 1 : 0\) \|\|\s*\(b\.nearAll \? 1 : 0\) - \(a\.nearAll \? 1 : 0\) \|\| b\.score - a\.score/.test(se),
+    'excluded last, then another state\'s, then (cycle 28 F2) a plan that holds every word once its near spelling is read, then the score');
 });
 
 test('Payor 2: insPayorBlankCodes_ names the CODE columns a row leaves blank — never a column that is not a code — and the search ships them on every card (driven)', () => {
@@ -53324,10 +53335,13 @@ test('Payor 2: insMatchKind_ reads the server\'s every-word count — nothing cl
   const c = vm.createContext({});
   vm.runInContext(['insMatchKind_', 'insBlankList_'].map((f) => extractFunction('kb/script_kb.html', f)).join('\n'), c);
   const K = (r) => hJ(c.insMatchKind_(r));
-  assert.deepStrictEqual(K({ total: 3, matches: [{ name: 'A' }] }), { known: false, full: 0, nearest: false, fullShown: 0, partShown: 0 }, 'a server from before Payor 2: no claim');
+  assert.deepStrictEqual(K({ total: 3, matches: [{ name: 'A' }] }), { known: false, full: 0, nearest: false, fullShown: 0, partShown: 0, nearShown: 0 }, 'a server from before Payor 2: no claim');
   assert.deepStrictEqual(K(null).known, false);
-  assert.deepStrictEqual(K({ total: 3, full: 0, matches: [{ partial: true }, { partial: true }] }), { known: true, full: 0, nearest: true, fullShown: 0, partShown: 2 });
-  assert.deepStrictEqual(K({ total: 9, full: 4, matches: [{}, {}, { partial: true }] }), { known: true, full: 4, nearest: false, fullShown: 2, partShown: 1 });
+  assert.deepStrictEqual(K({ total: 3, full: 0, matches: [{ partial: true }, { partial: true }] }), { known: true, full: 0, nearest: true, fullShown: 0, partShown: 2, nearShown: 0 });
+  assert.deepStrictEqual(K({ total: 9, full: 4, matches: [{}, {}, { partial: true }] }), { known: true, full: 4, nearest: false, fullShown: 2, partShown: 1, nearShown: 0 });
+  // Cycle 28 F2: the nearest names that are SPELLED nearly as typed are counted from the cards' own mark.
+  assert.strictEqual(K({ total: 3, full: 0, matches: [{ partial: true, near: [{ typed: 'humanna', read: 'humana' }] }, { partial: true }, { partial: true, near: [] }] }).nearShown, 1);
+  assert.strictEqual(K({ total: 3, full: 2, matches: [{}, { partial: true, near: [{ typed: 'a', read: 'b' }] }] }).nearShown, 0, 'a search that found its plan claims no near spelling');
   assert.strictEqual(K({ total: 0, full: 0, matches: [] }).nearest, false, 'no cards at all is the not-found answer, not "nearest"');
   assert.strictEqual(c.insBlankList_([{ label: 'K0816' }, { label: 'E0143', group: 'Walker' }]), 'K0816, Walker: E0143');
   assert.strictEqual(c.insBlankList_(null), '');
@@ -57063,12 +57077,13 @@ console.log('\n26post O1 (operator 2026-12-09) — the OOP Order tool on the Oop
 const o1Ctx_ = () => {
   const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isFinite });
   vm.runInContext("var OOP_ORDER_QTY_MAX = 99; var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
-  ['oopHeaderRole_', 'oopNameCol_', 'oopRowObj_', 'oopPriceByLabel_', 'oopMoney_', 'oopOrderTotals_', 'oopOrderElig_', 'oopOrderFromRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  ['oopHeaderRole_', 'oopNameCol_', 'oopRowObj_', 'oopPriceByLabel_', 'oopMoney_', 'oopOrderTotals_', 'oopOrderElig_', 'oopAddrKey_', 'oopOrderFromRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   c.hcpcsParse_ = () => ({ raw: '', tokens: [] });
   return c;
 };
 // The operator's real header shape: HCPCS in A, the item in C, three priced totals.
 const O1_H = ['HCPCS', 'Category', 'Item', 'OOP Price - pick-up', 'W/ Shipping Cost', 'W/ Tech Delivery Cost', 'Area Eligibility', 'Effective Price Date'];
+const O1_ADDR = '1329 W Walnut Hill Ln, Irving, TX 75038';
 const O1_ROWS = [
   ['K0800', 'POV', 'Drive Scout 3 Wheel', '$920.00', '$1,070.00', '$1,220.00', 'Open', '09/16/2026'],
   ['K0801', 'POV', 'Drive Scout 3 Wheel', '$990.00', '$1,140.00', '', 'Open', '09/16/2026'],     // same name, another code (K7)
@@ -57077,8 +57092,10 @@ const O1_ROWS = [
 
 test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS NOW — the row by name AND code, the price by its column, the unit price verbatim, the totals computed from it; a changed price, a vanished item, a non-amount and an unconfirmed out-of-area order all refuse (driven over the operator\'s header shape)', () => {
   const c = o1Ctx_();
-  const run = (od, ctx) => JSON.parse(JSON.stringify(c.oopOrderFromRows_(od, O1_H, O1_ROWS, ctx || { taxOn: false, rate: 0 })));
-  const base = { item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'Available anywhere in the US.' } };
+  // Cycle 28 F3: an answer rides with the address it was checked for, and the
+  // order's shipping address is part of what the check is made against.
+  const run = (od, ctx) => JSON.parse(JSON.stringify(c.oopOrderFromRows_(od, O1_H, O1_ROWS, Object.assign({ taxOn: false, rate: 0, address: O1_ADDR }, ctx || {}))));
+  const base = { item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'Available anywhere in the US.', address: O1_ADDR } };
   const ok = run(base);
   assert.ok(!ok.error, ok.error);
   assert.deepStrictEqual([ok.details.source, ok.details.item, ok.details.code, ok.details.method, ok.details.unitPrice, ok.details.qty, ok.details.subtotal, ok.details.totalCost, ok.details.taxAmt],
@@ -57093,7 +57110,7 @@ test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS N
   assert.ok(/not one amount/.test(run({ item: 'Portable Oxygen Concentrator', code: 'E1392', method: 'OOP Price - pick-up', unitPrice: 'Call for price', qty: 1 }).error), '"Call for price" is not a price to multiply');
   [0, 100, 1.5, 'x'].forEach((q) => assert.ok(/whole number from 1 to 99/.test(run(Object.assign({}, base, { qty: q })).error), 'quantity ' + q));
   assert.ok(/Pick the item from the pricing sheet/.test(run({ qty: 1 }).error), 'no item: a refusal that names both ways out');
-  const out = Object.assign({}, base, { elig: { verdict: 'no', why: '3,770 mi from Honolulu (>100 mi).' } });
+  const out = Object.assign({}, base, { elig: { verdict: 'no', why: '3,770 mi from Honolulu (>100 mi).', address: O1_ADDR } });
   assert.ok(/outside the delivery area for Drive Scout 3 Wheel\. Tick the confirmation/.test(run(out).error), 'outside the area and not confirmed: refused');
   const conf = run(Object.assign({}, out, { elig: Object.assign({}, out.elig, { confirmed: true }) }));
   assert.ok(!conf.error && conf.details.elig.verdict === 'no' && conf.details.elig.confirmed === true, 'confirmed: it goes, and the email says so');
@@ -57854,6 +57871,238 @@ test('FO-27-2: ADP calculates the overtime it pays — the pay statement, the cl
   const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
   const modals = fs.readFileSync(path.join(__dirname, '../../web-app/modals.html'), 'utf8');
   assert.ok(/Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(mgr) && /Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(modals), 'Day Edit\'s hint, in the markup and on reset');
+});
+
+console.log('\nCycle 28 Batch 1 (2026-12-11) — the payor lookup and the OOP Order: F2, F1, F3, F11');
+
+// The real Medicare / MA export's own header strings (PT1A_SRC), through the
+// upload's own converter — the fixture is built by the production path (g116).
+test('Cycle 28 F1: every detail says what KIND of column it came from — a HCPCS-shaped header is a `code` (an acceptance answer), anything else `info`: on the real Medicare / MA export "Plan Inserted Under Payor In UMS System?" is info, and the count of code roles is the blank-code reader\'s own (driven)', () => {
+  const c = pt1aCtx_();
+  vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
+  const r = hJ(c.insPayorFromSource_(PT1A_SRC));
+  const umr = r.grid.filter((row) => row[0] === 'UMR (UHC)')[0];
+  assert.ok(umr, 'the UMR row survives the conversion');
+  const o = hJ(c.insPayorRowObj_(r.grid[0], umr));
+  const by = {}; o.details.forEach((d) => { by[d.label] = d; });
+  const ins = by['Plan Inserted Under Payor In UMS System?'];
+  assert.ok(ins && ins.value === 'Yes', 'the export\'s own column, drawn under "Acceptance by code" until now: ' + JSON.stringify(o.details.map((d) => d.label)));
+  assert.strictEqual(ins.role, 'info', 'it is information about the plan — its Yes / No is not the key\'s Accepted / Not Accepted');
+  assert.ok(o.details.every((d) => d.role === 'code' || d.role === 'info'), 'every detail carries a role');
+  const codes = o.details.filter((d) => d.role === 'code');
+  assert.ok(codes.length >= 8 && codes.every((d) => hJ(c.hcpcsParse_(d.label)).shaped), 'the code cells are the HCPCS-shaped headers: ' + codes.map((d) => d.label));
+  assert.ok(o.details.filter((d) => d.role === 'info').every((d) => !hJ(c.hcpcsParse_(d.label)).shaped), 'and no code is called info');
+  const bl = hJ(c.insPayorBlankCodes_(r.grid[0], umr));
+  assert.strictEqual(codes.length, bl.codes - bl.blank.length, 'ONE rule: the filled code cells are the blank-code reader\'s code columns less its blanks');
+  // A category header ("Walker: E0143") is judged by its code part; a header
+  // with a colon and no code is not a category at all (insCodeGroupSplit_).
+  const g = hJ(c.insPayorRowObj_(['Insurance', 'Walker: E0143', 'Walker: notes', 'Last Update'], ['P', 'Yes', 'call first', '1/2/26']));
+  assert.deepStrictEqual(g.details.map((d) => [d.group || '', d.label, d.role]), [['Walker', 'E0143', 'code'], ['', 'Walker: notes', 'info'], ['', 'Last Update', 'info']]);
+});
+
+test('Cycle 28 F1: the page asks the SERVER whether a cell is an acceptance answer — its role, else the join\'s own code reading; with neither, nothing is claimed; and the card tones and explains code cells only (driven + source)', () => {
+  const c = vm.createContext({});
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insDetailIsCode_'), c);
+  const I = (d) => c.insDetailIsCode_(d);
+  assert.deepStrictEqual([I({ label: 'K0800', value: 'NO', role: 'code' }), I({ label: 'Plan Inserted Under Payor In UMS System?', value: 'No', role: 'info' })], [true, false]);
+  assert.strictEqual(I({ label: 'K0800', value: 'X', role: 'info', code: { shaped: true } }), false, 'the role is the server\'s word, and it wins');
+  assert.deepStrictEqual([I({ label: 'K0800', value: 'X', code: { shaped: true, certain: true, tokens: ['K0800'] } }), I({ label: 'Category', value: 'POV', code: { shaped: false } })], [true, false],
+    'an answer with no role: the code join\'s reading of the header');
+  assert.deepStrictEqual([I({ label: 'K0800', value: 'X' }), I(null)], [false, false], 'neither said: no claim — the page never reads a header for a code itself (g126)');
+  const fn = stripJsComments_(extractFunction('kb/script_kb.html', 'insRenderResults_'));
+  assert.ok(/var codeDet = det\.filter\(insDetailIsCode_\);/.test(fn) && /insGroupedCells_\(codeDet,/.test(fn), 'the toned, explained cells are the code cells');
+  assert.ok(/Acceptance by code \(' \+ codeDet\.length/.test(fn), 'and the button counts those alone');
+  const info = (fn.match(/var infoHtml = [\s\S]*?: '';/) || [''])[0];
+  assert.ok(info && !/insToneCls_|insTermsIn_|insTermClick_|kb-term/.test(info), 'an info cell is never toned and never a term button: ' + info);
+  assert.ok(/esc\(d\.label\)/.test(info) && /esc\(d\.value\)/.test(info), 'and it is escaped (g39)');
+});
+
+function c28NearCtx_() {
+  const c = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
+    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'),
+    INS_PAYOR_NEAR_MAX_WORDS: m5bConst_('INS_PAYOR_NEAR_MAX_WORDS'), INS_PAYOR_NEAR_MAX_READS: m5bConst_('INS_PAYOR_NEAR_MAX_READS') });
+  vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
+    (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), c);
+  ['insDcPad_', 'insStatesIn_', 'insTypoDistance_', 'insPayorNearWords_', 'insPayorNearQuery_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+}
+
+test('Cycle 28 F2: insTypoDistance_ counts single-key slips — a letter added, dropped or changed, or two neighbours swapped, each 1 — and stops at the bound (driven)', () => {
+  const c = c28NearCtx_();
+  const D = (a, b, m) => c.insTypoDistance_(a, b, m);
+  assert.deepStrictEqual([D('humanna', 'humana', 1), D('humna', 'humana', 1), D('hunana', 'humana', 1), D('aenta', 'aetna', 1)], [1, 1, 1, 1], 'added, dropped, changed, swapped');
+  assert.strictEqual(D('humana', 'humana', 1), 0);
+  assert.strictEqual(D('medicare', 'medicaid', 2), 2);
+  assert.strictEqual(D('medicare', 'medicaid', 1), 2, 'past the bound: bound + 1, whatever the true distance');
+  assert.strictEqual(D('cigna', 'unitedhealthcare', 2), 3, 'a length gap past the bound is answered without a table');
+  assert.strictEqual(D('abcdef', 'badcfe', 2), 3, 'three swaps are three slips');
+  assert.strictEqual(D('ca', 'abc', 2), 3, 'a swapped pair is not then edited again — the restricted count, never the 2 of the unrestricted one');
+});
+
+test('Cycle 28 F2: insPayorNearWords_ — a typed word is read as a sheet word only when it is letters, long enough, not a state, not an alias term and found in NO row; one slip, or two for a long word; nearest first, bounded (driven)', () => {
+  const c = c28NearCtx_();
+  const T = ['Humana Gold Plus (HMO)', 'Aetna Medicare Value', 'Texas Medicaid', 'Wellcare H1234-001 Plan', 'UnitedHealthcare Dual Complete', 'Cigna'];
+  const N = (q, g, t) => hJ(c.insPayorNearWords_(q, t || T, g || []));
+  assert.deepStrictEqual(N('humanna gold'), [{ typed: 'humanna', read: ['humana'] }], 'THE FINDING: "humanna" is one letter from a word the sheet has; "gold" is on the sheet and is left alone');
+  assert.deepStrictEqual(N('medicare gold'), [], 'a word the sheets KNOW is never a typo — medicare is not read as medicaid');
+  assert.deepStrictEqual(N('medicade'), [{ typed: 'medicade', read: ['medicare', 'medicaid'] }], 'a long word may be two slips off; the nearer spelling first');
+  assert.deepStrictEqual(N('h1235 plan'), [], 'a plan code is never corrected, and a short word is one slip from too many');
+  assert.deepStrictEqual(N('cgna'), [], 'four letters: below the floor');
+  assert.deepStrictEqual(N('aenta tx'), [{ typed: 'aenta', read: ['aetna'] }], 'the state is not one of the words');
+  assert.deepStrictEqual(N('Texas humanna'), [{ typed: 'humanna', read: ['humana'] }], 'nor is a state\'s full name');
+  assert.deepStrictEqual(N('unitedhealth care'), [], '"unitedhealth" is inside a word the sheet has (the matcher finds it there)');
+  assert.deepStrictEqual(N('wellcre', [['wellcre', 'wellcare']]), [], 'a term the admin\'s synonyms already carry is the alias reader\'s');
+  assert.deepStrictEqual(N('zzzzzz gold'), [], 'nothing near: nothing offered');
+  // The limit, stated: the protection is "a word the sheets know". Where NO
+  // searched row carries "medicare", it is two slips from "medicaid" and is
+  // offered as a near spelling — marked as one, with the not-listed rule beside it.
+  assert.deepStrictEqual(N('medicare', [], ['Texas Medicaid']), [{ typed: 'medicare', read: ['medicaid'] }]);
+  const many = N('humanna aenta cignaa wellcre');
+  assert.strictEqual(many.length, c.INS_PAYOR_NEAR_MAX_WORDS, 'at most MAX_WORDS typed words are read this way');
+  const reads = N('carex', [], ['Care', 'Cares', 'Carey', 'Caret', 'Carer'])[0].read;
+  assert.strictEqual(reads.length, c.INS_PAYOR_NEAR_MAX_READS, 'each as at most MAX_READS sheet words: ' + reads);
+});
+
+test('Cycle 28 F2: insPayorNearQuery_ rewrites the query as THIS row spells it — whole words only, the rest untouched — and says the swaps; a row with none of the words is not near (driven)', () => {
+  const c = c28NearCtx_();
+  const near = [{ typed: 'humanna', read: ['humans', 'humana'] }, { typed: 'aenta', read: ['aetna'] }];
+  const Q = (q, t) => hJ(c.insPayorNearQuery_(q, t, near));
+  assert.deepStrictEqual(Q('Humanna gold TX', 'Humana Gold Plus (HMO)'), { query: 'humana gold TX', swaps: [{ typed: 'humanna', read: 'humana' }] }, 'the sheet word this row has, the state and the other word kept');
+  assert.strictEqual(Q('humanna gold', 'Aetna Gold'), null, 'a row that shares another word is not near');
+  assert.strictEqual(Q('humanna gold', 'Posthumana Gold'), null, 'the sheet word must be a word of the row, not letters inside one');
+  assert.deepStrictEqual(Q('humannaX humanna', 'Humana').query, 'humannaX humana', 'only the whole typed word is replaced');
+  assert.deepStrictEqual(Q('humanna aenta', 'Aetna / Humana joint plan').swaps.map((w) => w.read), ['humana', 'aetna'], 'two typed words, each read as this row has it');
+});
+
+const C28_MA = [['Insurance', 'Network Status', 'K0800', 'K0802', 'Plan Inserted Under Payor In UMS System?'],
+  ['Humana Gold Plus (HMO)', 'Out-of-Network', 'NO', 'NO', 'No'],
+  ['Aetna Gold Advantage', 'In-Network', 'X', 'X', 'Yes'],
+  ['Humana (all states other than TX)', 'In-Network', 'X', '', 'Yes'],
+  ['Texas Medicaid Gold', 'In-Network', 'X', 'X', ''],
+  ['Wellcare H1234-001', 'In-Network', 'X', 'X', 'Yes'],
+  ['Aetna Medicare Value', 'In-Network', 'X', 'X', 'Yes']];
+
+test('Cycle 28 F2 (FO-26-12): a plan spelled nearly as typed is FOUND before "not listed" — "humanna gold" led with a plan sharing only "gold", and "humanna" alone was answered "not in the payor sheet → TRY" about a plan the sheet lists as not accepted (driven through searchInsurancePayors with the real matcher)', () => {
+  const c = c26SearchCtx_({ InsurancePayors: C28_MA }, {});
+  let r = hJ(c.searchInsurancePayors('humanna gold'));
+  assert.strictEqual(r.notFound, false);
+  assert.strictEqual(r.full, 0, 'no plan holds the words AS TYPED — the not-listed rule still rides the answer');
+  assert.strictEqual(r.matches[0].name, 'Humana Gold Plus (HMO)', 'the plan it nearly spells leads: ' + r.matches.map((m) => m.name));
+  assert.deepStrictEqual([r.matches[0].near, r.matches[0].nearAll, r.matches[0].partial], [[{ typed: 'humanna', read: 'humana' }], true, true], 'marked near, every word once read, still not an every-word match');
+  assert.deepStrictEqual(r.nearWords, [{ typed: 'humanna', read: 'humana' }]);
+  const other = r.matches.filter((m) => m.name === 'Aetna Gold Advantage')[0];
+  assert.ok(other && !other.near && !other.nearAll, 'a plan that only shares "gold" is a nearest name, not a near spelling');
+  assert.strictEqual(r.near, r.matches.filter((m) => m.near).length, 'the count is of the plans marked');
+  r = hJ(c.searchInsurancePayors('humanna'));
+  assert.deepStrictEqual([r.notFound, r.total, r.near], [false, 2, 2], 'THE FINDING: this was notFound — "isn\'t in the payor sheet, follow TRY"');
+  assert.deepStrictEqual(r.matches.map((m) => m.name), ['Humana Gold Plus (HMO)', 'Humana (all states other than TX)']);
+  // The states still rank it: a plan that excludes the searched state stays last.
+  r = hJ(c.searchInsurancePayors('humanna tx'));
+  assert.deepStrictEqual(r.matches.map((m) => [m.name, m.excludedState || '']), [['Humana Gold Plus (HMO)', ''], ['Humana (all states other than TX)', 'TX']], 'the near plan is ranked, state-checked and marked by the ONE matcher');
+  // The rank is the RULE's, not the score's: a plan that holds every word once
+  // its spelling is read leads a plan that only shares one — even where the
+  // other names the searched state (+40) and this one loosely names another (−20).
+  const c2 = c26SearchCtx_({ InsurancePayors: [C28_MA[0], ['Aetna Gold TX', 'In-Network', 'X', 'X', 'Yes'], ['Humana PA Gold', 'In-Network', 'X', 'X', 'Yes']] }, {});
+  r = hJ(c2.searchInsurancePayors('humanna gold tx'));
+  assert.deepStrictEqual(r.matches.map((m) => [m.name, !!m.nearAll]), [['Humana PA Gold', true], ['Aetna Gold TX', false]], 'near-all first');
+  const sc = (i, q) => hJ(c2.insPayorMatch_(['Aetna Gold TX', 'Humana PA Gold'][i], q, [], [])).score;
+  assert.ok(sc(0, 'humanna gold tx') > sc(1, 'humana gold tx'), 'on score alone the Texas plan would lead (' + sc(0, 'humanna gold tx') + ' > ' + sc(1, 'humana gold tx') + ') — the order is the rule\'s');
+  // Never second-guessed, never invented.
+  r = hJ(c.searchInsurancePayors('aetna gold'));
+  assert.deepStrictEqual([r.full, r.near, r.nearWords], [1, 0, []], 'a search that found its plan is left alone');
+  r = hJ(c.searchInsurancePayors('medicare gold'));
+  assert.ok(r.near === 0 && r.matches.every((m) => !m.near), '"medicare" is on the sheet (Aetna Medicare Value), so it is never read as the "medicaid" of Texas Medicaid Gold — two slips away');
+  r = hJ(c.searchInsurancePayors('h1235'));
+  assert.deepStrictEqual([r.notFound, r.near], [true, 0], 'a plan code one digit off is NOT read as its neighbour — still the not-found answer');
+  r = hJ(c.searchInsurancePayors('zzzzzz'));
+  assert.deepStrictEqual([r.notFound, r.near, r.total], [true, 0, 0], 'nothing near: the not-found answer, as before');
+});
+
+test('Cycle 28 F2: the page says a near spelling for what it is — the words read, from the server\'s list or the cards\' own marks; nothing for an answer with none (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insNearSaid_'), c);
+  assert.strictEqual(c.insNearSaid_({ nearWords: [{ typed: 'humanna', read: 'humana' }, { typed: 'humanna', read: 'humana' }, { typed: 'aenta', read: 'aetna' }] }), '“humanna” as “humana”, “aenta” as “aetna”', 'each pair once');
+  assert.strictEqual(c.insNearSaid_({ matches: [{ near: [{ typed: 'humanna', read: 'humana' }] }, { name: 'x' }] }), '“humanna” as “humana”', 'an answer without the list: the cards\' own');
+  assert.strictEqual(c.insNearSaid_({ matches: [{ name: 'x' }] }), '');
+  assert.strictEqual(c.insNearSaid_(null), '');
+});
+
+test('Cycle 28 F3: one address key on both sides — case and runs of spaces do not make another address; anything else does (driven, the composer\'s and the server\'s over one grid)', () => {
+  const s = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopAddrKey_'), s);
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const k = vm.createContext({ String });
+  ['cnOopAddrKey_', 'cnOopEligStale_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), k));
+  ['', null, undefined, '75038', ' 75038 ', '1329 W Walnut Hill Ln, Irving, TX', '1329  w walnut hill ln,\tirving, tx', '1329 W Walnut Hill Ln., Irving, TX', '96813', 0].forEach((a) => {
+    assert.strictEqual(k.cnOopAddrKey_(a), s.oopAddrKey_(a), 'the two readers agree on ' + JSON.stringify(a));
+  });
+  assert.strictEqual(s.oopAddrKey_('1329  w walnut hill ln,\tirving, tx'), s.oopAddrKey_('1329 W Walnut Hill Ln, Irving, TX'));
+  assert.notStrictEqual(s.oopAddrKey_('1329 W Walnut Hill Ln., Irving, TX'), s.oopAddrKey_('1329 W Walnut Hill Ln, Irving, TX'), 'a different string is a different address — nothing is guessed equal');
+  const St = (e, a) => k.cnOopEligStale_(e, a);
+  assert.deepStrictEqual([St({ verdict: 'yes', address: '75038' }, '96813'), St({ verdict: 'no', confirmed: true, address: '75038' }, '7503'), St({ verdict: 'unknown', address: '75038' }, '')], [true, true, true],
+    'an answer — inside, outside or undecided — for another address is stale');
+  assert.deepStrictEqual([St({ verdict: 'yes', address: '75038' }, ' 75038 '), St({ verdict: 'yes', address: 'Irving TX' }, 'irving  tx')], [false, false], 'the same address is not');
+  assert.deepStrictEqual([St(null, 'x'), St({ busy: true }, 'x'), St({ error: 'e' }, 'x'), St({ changed: true }, 'x'), St({ verdict: 'unchecked' }, 'x')], [false, false, false, false, false], 'only a real answer belongs to an address');
+  assert.strictEqual(St({ verdict: 'yes' }, '75038'), true, 'an answer that names no address is for no address');
+});
+
+test('Cycle 28 F3: the server refuses a delivery-area answer that was checked for ANOTHER address than the order ships to — inside, confirmed-outside or undecided — naming the address it was checked for; never-checked still passes as "Not checked" (driven)', () => {
+  const c = o1Ctx_();
+  const run = (elig, shipTo) => hJ(c.oopOrderFromRows_({ item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No', elig: elig },
+    O1_H, O1_ROWS, { taxOn: false, rate: 0, address: shipTo }));
+  const was = 'Dallas, TX 75201';
+  [{ verdict: 'yes', why: 'Inside Texas' }, { verdict: 'no', why: 'far', confirmed: true }, { verdict: 'unknown', why: 'could not geocode' }].forEach((e) => {
+    const r = run(Object.assign({ address: was }, e), '1 Aloha Way, Honolulu, HI 96813');
+    assert.ok(r.error && /The shipping address changed after the delivery area was checked \(it was checked for "Dallas, TX 75201"\)/.test(r.error) && /Check the shipping address/.test(r.error),
+      'THE FINDING (' + e.verdict + '): the email said "' + e.verdict + '" beside an address nobody had checked — ' + JSON.stringify(r));
+    assert.ok(!run(Object.assign({ address: was }, e), '  dallas,  tx 75201 ').error, e.verdict + ': the same address, however spaced, passes');
+  });
+  assert.ok(/shipping address changed/.test(run({ verdict: 'yes', why: 'ok', address: was }, '').error), 'the address was cleared after the check: refused');
+  const bare = run({ verdict: 'yes', why: 'ok' }, was);
+  assert.ok(/shipping address changed after the delivery area was checked —/.test(bare.error) && !/it was checked for/.test(bare.error), 'an answer that names no address is for no address — refused, with no empty quote');
+  const un = run({ verdict: 'unchecked' }, '1 Aloha Way, Honolulu, HI 96813');
+  assert.ok(!un.error && un.details.elig.verdict === 'unchecked', 'never checked: it goes, and the email says "Not checked"');
+  assert.ok(/outside the delivery area for Drive Scout 3 Wheel/.test(run({ verdict: 'no', why: 'far', address: was }, was).error), 'the same address, outside and unconfirmed: the confirmation refusal, as before');
+});
+
+test('Cycle 28 F3 + F11: oopOrderVerify_ checks the answer against the address the email\'s Shipping section carries; and an update that is NOT an OOP order carries no OOP details at all — hand-made ones were passed through unverified and drawn as an order (driven through the real checker)', () => {
+  const c = o1Ctx_();
+  c.updateInfoToSubformKey_ = (u) => (String(u).toLowerCase() === 'oop order' ? 'oop' : (String(u).toLowerCase() === 'close order' ? 'close' : ''));
+  c.oopSheet_ = () => ({ getLastColumn: () => O1_H.length, getLastRow: () => O1_ROWS.length + 1,
+    getRange: (r, col, n, w) => ({ getDisplayValues: () => (r === 1 ? [O1_H] : O1_ROWS).slice(0, n).map((x) => x.slice(0, w)) }) });
+  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
+  vm.runInContext('var OOP_MAX_ROWS = 5000;', c);
+  vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), c);
+  const od = { source: 'sheet', item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No',
+    elig: { verdict: 'yes', why: 'Inside Texas', confirmed: false, address: 'Dallas, TX 75201' } };
+  const V = (sel) => hJ(c.oopOrderVerify_(sel));
+  const ok = V({ updateInfo: 'OOP Order', oopDetails: od, shippingDetails: { state: 'Texas', verifiedAddrText: 'Dallas, TX 75201' } });
+  assert.ok(!ok.error && ok.details.elig.verdict === 'yes' && ok.details.totalCost === '1070.00', JSON.stringify(ok));
+  const moved = V({ updateInfo: 'OOP Order', oopDetails: od, shippingDetails: { state: 'Hawaii', verifiedAddrText: '1 Aloha Way, Honolulu, HI 96813' } });
+  assert.ok(moved.error && /shipping address changed after the delivery area was checked/.test(moved.error), 'the address the EMAIL carries is the one compared: ' + JSON.stringify(moved));
+  assert.ok(/shipping address changed/.test(V({ updateInfo: 'OOP Order', oopDetails: od }).error), 'no shipping details at all: the answer is for no address the order has');
+  // F11.
+  const forged = { baseCost: '1.00', totalCost: '1.00', item: 'Free scooter' };
+  assert.deepStrictEqual(V({ updateInfo: 'Close Order', oopDetails: forged }), { details: null }, 'THE FINDING: this returned the page\'s object untouched, and the email drew it under "OOP Order Details"');
+  assert.deepStrictEqual(V({ updateInfo: 'Verified Shipping', oopDetails: od, shippingDetails: { verifiedAddrText: 'x' } }), { details: null }, 'whatever its shape');
+  assert.deepStrictEqual(V({ updateInfo: 'OOP Order', oopDetails: null }), { details: null }, 'an OOP order with none: none');
+  assert.strictEqual(V({ updateInfo: 'OOP Order', oopDetails: forged }).details.source, 'manual', 'an OOP order by hand is still passed as entered, MARKED');
+  // Both paths render only what the verifier returned (so "none" reaches the email).
+  const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
+  const prev = stripJsComments_(extractRawFunction('Code.js', 'previewCallNoteEmail'));
+  assert.ok(/selections\.oopDetails = oopPre\.details;/.test(send) && /selections\.oopDetails = oopV\.details;/.test(prev));
+});
+
+test('Cycle 28 F3: the delivery-area line says when its answer was taken away by an address edit — with the button to check again, and no verdict or confirmation box left behind (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String });
+  c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>';
+  vm.runInContext(extractFnFrom(src, 'cnOopEligHtml_'), c);
+  const html = c.cnOopEligHtml_({ changed: true });
+  assert.ok(/The shipping address changed — the delivery area has to be checked again\./.test(html) && /cnOopCheckElig_\(\)/.test(html), html);
+  assert.ok(!/Inside the delivery area|Outside the delivery area|cnO-elig-ok/.test(html), 'nothing of the old answer');
+  assert.ok(/id="cnS-addr"[^>]*oninput="cnAutoDetectState_\(this\.value\); cnOopAddrEdited_\(\)"[^>]*onchange="cnOopAddrCommitted_\(\)"/.test(src), 'the address field tells the order of every edit, and of the edit\'s end');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

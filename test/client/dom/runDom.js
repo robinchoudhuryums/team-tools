@@ -4697,8 +4697,8 @@ test('PT4 DOM: a card from the Manual Mobility table groups its codes under thei
   const answer = { total: 2, cap: 8, tables: tables, matches: [
     { table: 'InsurancePayors', name: 'Aetna Medicare', networkStatus: '', details: [] },
     { table: 'ManualMobilityPayors', name: 'Aetna', networkStatus: '', details: [
-      { label: 'K0001', value: 'Yes', group: 'Wheelchair' }, { label: 'K0003', value: 'MO', group: 'Wheelchair' },
-      { label: 'E0143', value: 'OOP Only', group: 'Walker <b>&</b> rollator' }, { label: 'A4670', value: 'Yes - Delivery Only', group: 'BPM' }] }] };
+      { label: 'K0001', value: 'Yes', group: 'Wheelchair', role: 'code' }, { label: 'K0003', value: 'MO', group: 'Wheelchair', role: 'code' },
+      { label: 'E0143', value: 'OOP Only', group: 'Walker <b>&</b> rollator', role: 'code' }, { label: 'A4670', value: 'Yes - Delivery Only', group: 'BPM', role: 'code' }] }] };
   h.run.respond('searchInsurancePayors', () => answer);
   bootLookups(h);
   const inp = h.$('#kb-ins-input');
@@ -4920,18 +4920,18 @@ const T3_PAYORS = {
   total: 1, cap: 8, codeJoin: { attempted: true, error: '' },
   matches: [{
     name: 'AETNA GOLD', networkStatus: 'IN-NETWORK', waystar: '60054', details: [
-      { label: 'K0800', value: 'SI/PR', code: { shaped: true, certain: true, tokens: ['K0800'] },
+      { label: 'K0800', value: 'SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] },
         item: 'Drive Scout 3 Wheel', itemCount: 1 },
-      { label: 'K0802', value: 'Not Accepted', code: { shaped: true, certain: true, tokens: ['K0802'] },
+      { label: 'K0802', value: 'Not Accepted', role: 'code', code: { shaped: true, certain: true, tokens: ['K0802'] },
         item: '', itemCount: 0 },
-      { label: 'K0814', value: 'TRY', code: { shaped: true, certain: true, tokens: ['K0814'] },
+      { label: 'K0814', value: 'TRY', role: 'code', code: { shaped: true, certain: true, tokens: ['K0814'] },
         item: '', itemCount: 2 },
       // A RANGE: the shorthand the server still refuses. `K0821/23/16` used to
       // stand here, and since T9 the server expands it — a fixture the server
       // can no longer produce tests nothing (g126's fixture rule).
-      { label: 'K0800-K0803', value: 'TRY', code: { shaped: true, certain: false, tokens: [] },
+      { label: 'K0800-K0803', value: 'TRY', role: 'code', code: { shaped: true, certain: false, tokens: [] },
         item: '', itemCount: 0 },
-      { label: 'Category', value: 'POV/Scooter', code: { shaped: false, certain: false, tokens: [] },
+      { label: 'Category', value: 'POV/Scooter', role: 'info', code: { shaped: false, certain: false, tokens: [] },
         item: '', itemCount: 0 },
     ] }],
 };
@@ -5084,7 +5084,7 @@ test('T3 DOM: the client will not join on tokens the payload did not mark CERTAI
     total: 1, cap: 8, codeJoin: { attempted: true, error: '' },
     matches: [{ name: 'AETNA GOLD', networkStatus: 'IN-NETWORK', details: [
       { label: 'K0800', value: 'SI/PR',
-        code: { shaped: true, certain: false, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
+        role: 'code', code: { shaped: true, certain: false, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
   h.run.respond('searchOopPricing', () => T3_ITEM_OK);
   bootLookups(h);
   await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'aetna');
@@ -5105,7 +5105,7 @@ test('T3 DOM: a pricing tab the server could not read is ANNOUNCED — bare code
   h.run.respond('searchInsurancePayors', () => ({
     total: 1, cap: 8, codeJoin: { attempted: true, error: 'OOP pricing is not set up yet' },
     matches: [{ name: 'AETNA GOLD', networkStatus: 'IN-NETWORK', details: [
-      { label: 'K0800', value: 'SI/PR', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
+      { label: 'K0800', value: 'SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
   bootLookups(h);
   await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'aetna');
 
@@ -5121,7 +5121,7 @@ test('T3 DOM: a pricing tab the server could not read is ANNOUNCED — bare code
   h.run.respond('searchInsurancePayors', () => ({
     total: 1, cap: 8, codeJoin: { attempted: false, error: '' },
     matches: [{ name: 'PACIFICARE', networkStatus: '', details: [
-      { label: 'Category', value: 'POV', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] }] }));
+      { label: 'Category', value: 'POV', role: 'info', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] }] }));
   await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'pacificare');
   assert.strictEqual(h.$('#kb-ins-results').querySelectorAll('.kb-oop-degraded').length, 0,
     'no join attempted, nothing to warn about');
@@ -5193,7 +5193,7 @@ test('F8 DOM (cycle 26): the price row names the payor column its rule came from
   const h = boot();
   h.run.respond('searchInsurancePayors', () => ({ total: 1, cap: 8, codeJoin: { attempted: true, error: '' },
     matches: [{ name: 'UHC DUAL', state: 'Texas', table: 'UhcPayors', tableLabel: 'UHC by state', networkStatus: 'INN', details: [
-      { label: 'K0800 (451- 600) No In HI', value: 'X', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 }] }] }));
+      { label: 'K0800 (451- 600) No In HI', value: 'X', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 }] }] }));
   h.run.respond('searchOopPricing', () => T3_ITEM_OK);
   bootLookups(h);
   await t3Search(h, '#kb-oop-item', 'oopLookupInput_', 'scout');
@@ -5218,7 +5218,7 @@ test('T4 DOM: the arrows walk the results and Escape comes back, without the mou
     total: 3, cap: 8, codeJoin: { attempted: false, error: '' },
     matches: [
       { name: 'AETNA ONE', networkStatus: 'IN-NETWORK', details: [
-        { label: 'K0800', value: 'SI/PR', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] },
+        { label: 'K0800', value: 'SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] },
       { name: 'AETNA TWO', networkStatus: '', details: [] },
       { name: 'AETNA THREE', networkStatus: '', details: [] },
     ] }));
@@ -17618,10 +17618,10 @@ test('Payor 2 DOM: a card SAYS which codes the sheet leaves blank for its plan �
   const h = boot();
   const answer = { total: 3, full: 3, cap: 8, tables: p2Tables_(), matches: [
     { table: 'InsurancePayors', name: 'Aetna One', networkStatus: 'INN', codeCount: 4,
-      details: [{ label: 'K0800', value: 'X' }, { label: 'K0802', value: 'NO' }], blank: [{ label: 'K0816' }, { label: 'E0143 <i>x</i>', group: 'Walker' }] },
+      details: [{ label: 'K0800', value: 'X', role: 'code' }, { label: 'K0802', value: 'NO', role: 'code' }], blank: [{ label: 'K0816' }, { label: 'E0143 <i>x</i>', group: 'Walker' }] },
     { table: 'InsurancePayors', name: 'Aetna Two', networkStatus: 'INN', codeCount: 3,
-      details: [{ label: 'Payor ID', value: 'SB520' }], blank: [{ label: 'K0800' }, { label: 'K0801' }, { label: 'K0802' }] },
-    { table: 'InsurancePayors', name: 'Aetna Three', networkStatus: 'INN', codeCount: 2, details: [{ label: 'K0800', value: 'X' }, { label: 'K0801', value: 'X' }], blank: [] },
+      details: [{ label: 'Payor ID', value: 'SB520', role: 'info' }], blank: [{ label: 'K0800' }, { label: 'K0801' }, { label: 'K0802' }] },
+    { table: 'InsurancePayors', name: 'Aetna Three', networkStatus: 'INN', codeCount: 2, details: [{ label: 'K0800', value: 'X', role: 'code' }, { label: 'K0801', value: 'X', role: 'code' }], blank: [] },
     { table: 'InsurancePayors', name: 'Aetna Four', networkStatus: 'INN', codeCount: 1, details: [], blank: [{ label: 'K0800' }] }] };
   h.run.respond('searchInsurancePayors', () => answer);
   bootLookups(h);
@@ -17638,7 +17638,10 @@ test('Payor 2 DOM: a card SAYS which codes the sheet leaves blank for its plan �
   const all = cards[1].querySelector('.kb-ins-blank.all');
   assert.ok(all && /The sheet gives no answer for this plan — all 3 of its code columns are blank/.test(all.textContent), 'said on the card, not behind the button');
   assert.ok(!all.closest('.kb-ins-grid') && !all.closest('[hidden]'), 'and visible without opening anything');
-  assert.ok(/Acceptance by code \(1\)/.test(cards[1].querySelector('.kb-ins-det-btn').textContent) && !cards[1].querySelector('.kb-ins-grid .kb-ins-blank'), 'its other detail keeps its button, with no second note');
+  // Cycle 28 F1: its one detail is the payor ID — not an acceptance answer, so
+  // the button no longer counts it as one ("Acceptance by code (1)").
+  assert.ok(/Other columns on the sheet \(1\)/.test(cards[1].querySelector('.kb-ins-det-btn').textContent) && !/Acceptance by code/.test(cards[1].querySelector('.kb-ins-det-btn').textContent) &&
+    !cards[1].querySelector('.kb-ins-grid .kb-ins-blank'), 'its other detail keeps its button, with no second note: ' + cards[1].querySelector('.kb-ins-det-btn').textContent);
   // None blank.
   assert.ok(!cards[2].querySelector('.kb-ins-blank') && /Acceptance by code \(2\)/.test(cards[2].querySelector('.kb-ins-det-btn').textContent), 'a full row says nothing');
   // One code column, blank, and no other detail.
@@ -18945,6 +18948,184 @@ test('FO-26-107 + FO-26-109 DOM: a coverage cell\'s "· N thin" link opens the l
   assert.deepStrictEqual(JSON.parse(JSON.stringify(save.args)), ['E-1', '2025-03-03', '2026-12-31']);
   h.run.flushSuccess({ error: 'The start date is after the end date.' }, 'adminSetEmployeeDates');
   assert.ok(/Not saved — The start date is after the end date/.test(h.$('#cn-ob-dates-overlay').textContent) && h.$('#cn-ob-dates-overlay').classList.contains('open'), 'a refusal is said, and what was typed stays');
+});
+
+// ── Cycle 28 Batch 1 — the payor lookup and the OOP Order (F2, F1, F3) ───────
+test('Cycle 28 F1 DOM: only a CODE column\'s cell is an acceptance answer — "Plan Inserted Under Payor In UMS System?: No" was drawn red and explained as "Not Accepted"; it is plain text under its own heading, uncounted, while the SAME word in a code column is still toned and explained (driven)', async () => {
+  const h = boot();
+  const answer = { total: 2, full: 2, cap: 8, tables: p2Tables_({ legend: { NO: 'No' } }), codeJoin: { attempted: false, error: '' }, matches: [
+    { table: 'InsurancePayors', name: 'UMR (UHC)', networkStatus: 'Out-of-Network', codeCount: 2, blank: [], details: [
+      { label: 'K0800', value: 'No', role: 'code' }, { label: 'K0802', value: 'X', role: 'code' },
+      { label: 'Plan Inserted Under Payor In UMS System?', value: 'No', role: 'info' },
+      { label: 'Last <b>Update</b>', value: '1/12/22 <i>x</i>', role: 'info' }] },
+    { table: 'InsurancePayors', name: 'UMR Two', networkStatus: 'In-Network', codeCount: 1, blank: [{ label: 'K0800' }], details: [
+      { label: 'Plan Inserted Under Payor In UMS System?', value: 'Yes', role: 'info' }] }] };
+  h.run.respond('searchInsurancePayors', () => answer);
+  bootLookups(h);
+  const res = await p2Search_(h, 'umr');
+  const cards = Array.from(res.querySelectorAll('.kb-ins-card'));
+  assert.strictEqual(cards.length, 2);
+  assert.ok(/Acceptance by code \(2\)/.test(cards[0].querySelector('.kb-ins-det-btn').textContent), 'the count is of acceptance answers — it read (4): ' + cards[0].querySelector('.kb-ins-det-btn').textContent);
+  const cells = Array.from(cards[0].querySelectorAll('.kb-ins-cell'));
+  const code = cells.filter((c) => /K0800/.test(c.querySelector('.c').textContent))[0];
+  const info = cells.filter((c) => /Plan Inserted/.test(c.querySelector('.c').textContent))[0];
+  assert.ok(code && info, 'both cells are drawn');
+  // Non-vacuity: the word "No" IS a tone and a term — in a code column.
+  const codeV = code.querySelector('.v');
+  assert.ok(codeV.classList.contains('bad') && codeV.tagName === 'BUTTON' && codeV.classList.contains('kb-term'), 'in a code column "No" is the key\'s refusal — toned, and it explains itself: ' + codeV.outerHTML);
+  // THE FINDING.
+  const infoV = info.querySelector('.v');
+  assert.ok(info.classList.contains('is-info'), 'the cell is marked as information');
+  assert.ok(infoV.tagName === 'SPAN' && infoV.className === 'v' && infoV.textContent === 'No', 'no tone, no term button — it was red, and a press said "Not Accepted — don\'t accept orders": ' + infoV.outerHTML);
+  const head = cards[0].querySelector('.kb-ins-info-h');
+  assert.ok(head && /not acceptance answers/.test(head.textContent), 'under its own heading');
+  assert.ok(head.compareDocumentPosition(info) & h.window.Node.DOCUMENT_POSITION_FOLLOWING && code.compareDocumentPosition(head) & h.window.Node.DOCUMENT_POSITION_FOLLOWING, 'after the acceptance answers');
+  const esc2 = cells.filter((c) => /Last/.test(c.textContent))[0];
+  assert.ok(esc2 && !esc2.querySelector('b') && !esc2.querySelector('i') && /Last <b>Update<\/b>/.test(esc2.textContent), 'label and value escaped (g39)');
+  // A plan whose only filled cell is not a code: nothing is called an acceptance answer.
+  const btn2 = cards[1].querySelector('.kb-ins-det-btn');
+  assert.ok(/Other columns on the sheet \(1\)/.test(btn2.textContent) && !/Acceptance/.test(btn2.textContent), btn2.textContent);
+  assert.ok(!cards[1].querySelector('.kb-ins-cell .v.good') && !cards[1].querySelector('.kb-ins-cell .kb-term'), '"Yes" there is not the key\'s "Accepted"');
+  assert.ok(!cards[1].querySelector('.kb-ins-info-h'), 'with no answers above it the heading would be noise — the button already says what these are');
+});
+
+test('Cycle 28 F2 DOM: a plan spelled nearly as typed is named FIRST — which card, and which word was read — and the not-listed rule still follows it; a card that only shares a word carries no mark; a table not searched keeps its "not yet" (driven)', async () => {
+  const h = boot();
+  const cover = [{ key: 'InsurancePayors', label: 'Medicare / MA', state: 'searched', rows: 1150, unread: 0 }];
+  let answer = { total: 14, full: 0, near: 1, nearWords: [{ typed: 'human<b>na', read: 'humana' }], cap: 8, tables: p2Tables_(), coverage: cover, matches: [
+    { table: 'InsurancePayors', name: 'Humana Gold Plus (HMO)', networkStatus: 'Out-of-Network', details: [], partial: true, nearAll: true, near: [{ typed: 'human<b>na', read: 'humana' }] },
+    { table: 'InsurancePayors', name: 'Aetna Gold Advantage', networkStatus: 'In-Network', details: [], partial: true }] };
+  h.run.respond('searchInsurancePayors', () => answer);
+  bootLookups(h);
+  let res = await p2Search_(h, 'humanna gold');
+  const guide = res.querySelector('.kb-ins-guide');
+  assert.ok(guide && /No plan on the payor sheets has every word of “humanna gold” as typed — but the plan marked near spelling below is spelled almost the same \(read “human<b>na” as “humana”\)\. Check it first\./.test(guide.textContent), guide && guide.textContent);
+  assert.ok(/If the plan is not one of them, it isn’t listed: a plan that isn’t listed follows the TRY rules/.test(guide.textContent), 'the rule still rides the answer — a near spelling is something to check, not the answer');
+  assert.ok(!guide.querySelector('b b') && guide.querySelectorAll('b').length === 2, 'the typed word is escaped (only the notice\'s own two bolds)');
+  const cards = Array.from(res.querySelectorAll('.kb-ins-card'));
+  assert.deepStrictEqual(cards.map((c) => !!c.querySelector('.kb-ins-near')), [true, false], 'the near plan is marked; the one that only shares "gold" is not');
+  const chip = cards[0].querySelector('.kb-ins-near');
+  assert.ok(chip.textContent === 'near spelling' && /You typed “human<b>na”; this name has “humana”/.test(chip.getAttribute('title')), chip.outerHTML);
+  assert.ok(/Showing the 2 nearest of 14 plans that share a word with it, or are spelled nearly the same\./.test(res.querySelector('.kb-ins-more').textContent));
+  // Two near plans: the notice counts them.
+  answer.matches[1].near = [{ typed: 'human<b>na', read: 'humana' }];
+  res = await p2Search_(h, 'humanna gold 2');
+  assert.ok(/the 2 plans marked near spelling below are spelled almost the same/.test(res.querySelector('.kb-ins-guide').textContent) && /Check them first/.test(res.querySelector('.kb-ins-guide').textContent));
+  // A table that was not searched: still not "plan not listed".
+  answer.coverage = cover.concat([{ key: 'UhcPayors', label: 'UHC by state', state: 'missing', rows: 0, unread: 0 }]);
+  res = await p2Search_(h, 'humanna gold 3');
+  const gap = res.querySelector('.kb-ins-guide.gap');
+  assert.ok(gap && /near spelling/.test(gap.textContent) && /not yet/.test(gap.textContent), 'the near spelling is named there too, and the rule is not given as settled');
+  // No near plan: the notice is the one it was.
+  answer = { total: 5, full: 0, near: 0, nearWords: [], cap: 8, tables: p2Tables_(), coverage: cover, matches: [{ table: 'InsurancePayors', name: 'Aetna Gold Advantage', networkStatus: 'In-Network', details: [], partial: true }] };
+  res = await p2Search_(h, 'bright gold');
+  assert.ok(/has every word of “bright gold” — the nearest names are below\./.test(res.querySelector('.kb-ins-guide').textContent) && !res.querySelector('.kb-ins-near'), res.querySelector('.kb-ins-guide').textContent);
+});
+
+function c28OpenOopOrder_(h) {
+  const NOTE = { noteId: 'n-oop', callback: '(555) 111-2222', caller: 'Maria Lopez', relationship: 'Patient', patientAndTrx: 'TRX-100 · P. Sample',
+    issue: 'Wants a scooter', transferredTo: '', resolution: 'Quoted', flagType: '', resolved: false, subformData: { departments: [], flags: [], tags: [] } };
+  h.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  try { h.window.localStorage.removeItem('umsOopRecent'); } catch (e) {}
+  h.window.cnOpenEmailComposer_('n-oop');
+  h.$('#cnC-update-info').value = 'OOP Order';
+  h.window.cnComposerUpdateInfoChanged_();
+  h.run.respond('searchOopPricing', () => ({ matches: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', effective: '09/16/2026', prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }] }], total: 1 }));
+}
+const C28_ELIG = (verdict, why) => ({ success: true, items: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', oop: { verdict: verdict, why: why } }] });
+/** Type into the shipping address as a browser would: this harness does not
+ *  compile inline handler attributes, so the field's OWN `oninput` / `onchange`
+ *  text is run with the field as `this` — the wiring under test is the
+ *  attribute, not a function this helper happens to name. */
+function c28TypeAddr_(h, value, commit) {
+  const a = h.$('#cnS-addr');
+  a.value = value;
+  const fire = (attr) => {
+    const code = a.getAttribute(attr);
+    if (!code) throw new Error('#cnS-addr has no ' + attr + ' handler');
+    h.read('(function () { ' + code + ' }).call(document.getElementById("cnS-addr"))');
+  };
+  fire('oninput');
+  if (commit) fire('onchange');
+}
+
+test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was checked for — editing the shipping address takes it away (it stayed "Inside the delivery area" and the email printed it), the field being typed in is never rebuilt, Preview sends no answer for the new address, and leaving the field checks the new address (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  const asked = [];
+  h.run.respond('checkOopEligibility', (addr) => { asked.push(addr); return /75201/.test(addr) ? C28_ELIG('yes', 'Inside Texas.') : C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'); });
+  h.window.cnOopChoose_(0);
+  await tick();
+  assert.ok(/Inside the delivery area — Inside Texas/.test(h.$('#cnO-elig').textContent), 'checked when the item was chosen: ' + h.$('#cnO-elig').textContent);
+  const field = h.$('#cnS-addr');
+  // THE FINDING: the rep now changes where the order ships.
+  c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 9681', false);
+  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the answer for Dallas is gone — it stayed under the Honolulu address');
+  assert.ok(/The shipping address changed — the delivery area has to be checked again/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig .cn-oopo-check'), 'and the line says why, with the way to check');
+  assert.strictEqual(h.$('#cnS-addr'), field, 'the field the rep is typing in is the same node (g141)');
+  assert.strictEqual(asked.length, 1, 'a keystroke checks nothing');
+  // Preview now: no answer is sent for an address nobody checked.
+  h.window.cnOopPickMethod_(0);
+  h.window.cnGatherComposerSelections_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig'))), { verdict: 'unchecked', changed: true }, 'the email would say "Not checked" — never Dallas\'s "Inside"');
+  h.window.cnOopPaintElig_();
+  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
+  // The edit ends: the new address is checked.
+  c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', true);
+  await tick();
+  assert.deepStrictEqual(asked, ['Dallas, TX 75201', '1 Aloha Way, Honolulu, HI 96813'], 'leaving the field asks again, for the address now in it');
+  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig-ok'), h.$('#cnO-elig').textContent);
+  // An OUTSIDE answer the rep confirmed does not survive an edit either.
+  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  c28TypeAddr_(h, 'Dallas, TX 75201 ', false);
+  assert.ok(!h.$('#cnO-elig-ok') && /checked again/.test(h.$('#cnO-elig').textContent), 'the confirmation was for Honolulu');
+  // Case and spacing are not an edit of the address.
+  c28TypeAddr_(h, 'Dallas, TX 75201', true);
+  await tick();
+  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  c28TypeAddr_(h, '  dallas,  tx 75201', false);
+  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the same address, respaced: the answer stays');
+  h.window.cnGatherComposerSelections_();
+  const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig')));
+  assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201'], 'and it is sent with the address it was checked for — the server compares');
+});
+
+test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is dropped — it was painted under the new address; and an address edit on a composer with no order (Verified Shipping) makes none (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopChoose_(0);
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is in flight');
+  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent));
+  c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', false);
+  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'no longer "Checking…" — that check is for another address');
+  h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
+  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'Dallas\'s answer never lands under Honolulu: ' + h.$('#cnO-elig').textContent);
+  // The field changed any OTHER way while a check was out (no edit event — a
+  // browser fill, a script): the answer is still for another address.
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopCheckElig_();
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1);
+  h.$('#cnS-addr').value = 'Austin, TX 78701';
+  h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
+  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('#cnO-elig').textContent);
+  // Verified Shipping: the same field, no order — nothing is created, nothing asked.
+  const h2 = boot();
+  const NOTE = { noteId: 'n-vs', callback: '', caller: 'A', relationship: 'Patient', patientAndTrx: 'TRX-1 · P', issue: 'i', transferredTo: '', resolution: 'r', flagType: '', resolved: false,
+    subformData: { departments: [], flags: [], tags: [] } };
+  h2.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  h2.window.cnOpenEmailComposer_('n-vs');
+  h2.$('#cnC-update-info').value = 'Verified Shipping';
+  h2.window.cnComposerUpdateInfoChanged_();
+  assert.ok(h2.$('#cnS-addr') && !h2.$('#cnO-q'), 'the shipping section without the order');
+  c28TypeAddr_(h2, '123 Main St, Austin, TX 78701', true);
+  assert.ok(!h2.read('CN_STATE.composer.selections.oopDetails'), 'an address edit makes no order state');
+  assert.strictEqual(h2.run.calls.filter((x) => x.method === 'checkOopEligibility').length, 0);
 });
 
 test('Cycle 27 A5 DOM: a pay statement whose company holidays could not be read says so beside the totals — never a period that reads as having no holiday', () => {
