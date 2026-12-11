@@ -263,6 +263,7 @@ function getOnboardingPanel() {
     if (!callerEmp || !callerEmp.isAdmin) return { error: 'Admin access required.' };
     var rows = getEmployeeRosterRows_();
     var managerEmails = getManagerEmails_().map(function (e) { return String(e).toLowerCase(); });
+    var obToday = fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);   // Cycle 27 A6
     var reps = [], offboarded = [], tzSeen = {};
     var hasBiweeklyAnchor = false, anchorOwner = '';
     for (var i = 1; i < rows.length; i++) {
@@ -308,6 +309,7 @@ function getOnboardingPanel() {
         managerEmailKnown: !!mgr && managerEmails.indexOf(mgr) >= 0,
         isManager: /^(true|yes|y|1)$/i.test(String(rows[i][EMP.IS_MANAGER] || '').trim()),
         startDate: empDateIso_(rows[i][EMP.START_DATE]), endDate: empDateIso_(rows[i][EMP.END_DATE]),   // FO-26-109
+        endPassed: rosterPastEndDates_([rows[0], rows[i]], obToday).length > 0,   // Cycle 27 A6 — the one rule, per row
       });
     }
     reps.sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -2030,6 +2032,16 @@ function automationDetectorChecks_() {
     if (adminDrift.length) {
       throw new Error('ADMIN_EMAILS still lists offboarded ' + adminDrift.join(', ') +
         ' — remove them (offboarding keeps a list\'s LAST entry rather than empty it; add a replacement first).');
+    }
+  });
+  // Cycle 27 A6 (INV-537): offboarding writes an EndDate; a row put back on the
+  // roster by hand keeps it, and from that day its holidays stop being credited
+  // on the pay statement, the close card, Team Punches and the export list.
+  add('rosterEndDate', 'Nobody on the roster carries an end date that has passed', function () {
+    const past = rosterPastEndDates_(getEmployeeRosterRows_(), fmtDateTz_(now, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE));
+    if (past.length) {
+      throw new Error(past.join(', ') + (past.length === 1 ? ' is' : ' are') + ' on the roster with an end date that has passed — ' +
+        'probably re-onboarded by hand. No holiday after that date is credited to them. Clear or correct the date in Admin → Config → Team Members.');
     }
   });
   // Follow-up to S7 (cycle 22): installable triggers run AS the account that

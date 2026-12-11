@@ -9318,6 +9318,19 @@ function empDateBoundsFrom_(rows) {
   }
   return out;
 }
+/** PURE (Node-pinned) — Cycle 27 A6 (INV-537): the people ON the roster (an
+ *  email) whose EndDate is already past — offboarding writes one, so a row
+ *  with both was re-onboarded by hand and keeps a date that stops its holiday
+ *  credits (payHolidayCovers_) silently. Names, sorted. */
+function rosterPastEndDates_(rows, todayIso) {
+  const out = [];
+  for (let i = 1; i < (rows || []).length; i++) {
+    if (!empRosterEmail_(rows[i])) continue;
+    const end = empDateIso_(rows[i][EMP.END_DATE]);
+    if (end && end < todayIso) out.push(String(rows[i][EMP.NAME] || '').trim() || String(rows[i][EMP.ID] || '').trim());
+  }
+  return out.sort(function (a, b) { return a.localeCompare(b); });
+}
 /** FO-26-109 — ADMIN-gated: set (or clear, with '') a person's start and end
  *  dates — on the roster or offboarded. Refused before the lock; a start after
  *  the end is refused by name. */

@@ -15371,7 +15371,10 @@ function cnOnboardChipHtml_(tone, text, title) {
  *  the button that edits them (admins — the Team Members card is admin-only). */
 function cnObDatesHtml_(r) {
   var txt = (r.startDate ? 'from ' + r.startDate : 'start —') + (r.endDate ? ' · to ' + r.endDate : '');
-  return '<span class="cn-ob-dates">' + esc(txt) + '</span><button type="button" class="refresh-btn cn-ob-dates-btn" data-emp-id="' + esc(r.id) +
+  // Cycle 27 A6: on the roster with an end date already past (re-onboarded by
+  // hand?) — no holiday after it is credited; the server decides, the row says.
+  var past = r.endPassed ? ' ' + cnOnboardChipHtml_('warn', 'ended?', 'On the roster with an end date that has passed — no holiday after ' + r.endDate + ' is credited. Clear or correct the date.') : '';
+  return '<span class="cn-ob-dates">' + esc(txt) + '</span>' + past + '<button type="button" class="refresh-btn cn-ob-dates-btn" data-emp-id="' + esc(r.id) +
     '" data-emp-name="' + esc(r.name) + '" data-start="' + esc(r.startDate || '') + '" data-end="' + esc(r.endDate || '') + '" onclick="cnObDatesEdit_(this)" aria-label="Edit the start and end dates for ' + esc(r.name) + '">Dates…</button>';
 }
 /** FO-26-109: the start/end editor — two dates, saved through adminSetEmployeeDates. */

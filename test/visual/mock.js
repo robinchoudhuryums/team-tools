@@ -1997,7 +1997,7 @@ function runRecAgo(msAgo, notes) {
         incompleteCount: ts.incompleteCount, timezone: ts.timezone,
         pto: [{ date: range.start.substring(0, 8) + '12', type: 'Full Day', days: 1 }],
         rate: rate, estGross: Math.round((ts.totalHours + 8) * rate * 100) / 100,
-        holidayHours: 8, overtimeHours: otTotal, otError: '',   // 26post P2
+        holidayHours: 8, overtimeHours: otTotal, otError: '', holidayError: '',   // 26post P2 / Cycle 27 A5
         archiveNote: false,
         // 25post B4 — a day's adjustment requests with the rep's reason and status.
         adjustments: (function () { var o = {}; o[range.start.substring(0, 8) + '05'] = [
@@ -3039,6 +3039,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'managerSource', label: 'MANAGER_EMAILS ↔ roster drift', ok: true, detail: '' },
         { key: 'triggerOwner', label: 'The automation triggers\' installer is still on the team', ok: true, detail: '' },
         { key: 'triggerRunsAs', label: 'The automation triggers run as the deploying account', ok: true, detail: '' },   // INV-478
+        { key: 'rosterEndDate', label: 'Nobody on the roster carries an end date that has passed', ok: true, detail: '' },   // Cycle 27 A6
         { key: 'cdrOffRoster', label: 'CDR off-roster diagnostic channel present', ok: true, detail: '' }],
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },

@@ -6015,6 +6015,29 @@
     "getMyPayStatement"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 27 A6: rosterPastEndDates_ + rosterEndDate detector",
+   "added": [
+    "rosterPastEndDates_"
+   ],
+   "removed": [],
+   "changed": [
+    "automationDetectorChecks_",
+    "getOnboardingPanel"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 27 A6",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "rosterPastEndDates_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10357,7 +10380,7 @@
   "automationDetectorChecks_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "233ad59c2afd1688"
+   "sha": "d492a270d0da9f97"
   },
   "automationErrorsLabelled_": {
    "file": "10_core.js",
@@ -13172,7 +13195,7 @@
   "getOnboardingPanel": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "a492290eeafd3ebb"
+   "sha": "6857d707ecebf3c6"
   },
   "getOopItemImages": {
    "file": "70_kb.js",
@@ -16983,6 +17006,11 @@
    "file": "81_empdocs.js",
    "kind": "function",
    "sha": "18a9fd24c9302443"
+  },
+  "rosterPastEndDates_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "e8b20283b9bb74ad"
   },
   "routeLookupReserve_": {
    "file": "70_kb.js",

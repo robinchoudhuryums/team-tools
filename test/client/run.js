@@ -57780,6 +57780,27 @@ test('Cycle 27 A5: the pay statement\'s holiday read that throws is shipped as h
   assert.ok(/holErr/.test(extractFunction('tc/script_timeoff.html', 'payStmtHtml_')), 'and drawn (the DOM drive reads the words)');
 });
 
+// ── Cycle 27 A6 (INV-537): a roster row with a past EndDate is named ────────
+test('Cycle 27 A6: someone on the roster whose end date has passed (re-onboarded by hand) is a named Admin → System finding and an "ended?" chip on Team Members — one rule, rosterPastEndDates_; an offboarded row, a future or blank date is not (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, fmtDate_: (d) => d.toISOString().slice(0, 10) });
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  ['empDateIso_', 'rosterPastEndDates_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  const row = (email, id, name, end) => { const r = new Array(21).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; r[c.EMP.END_DATE] = end || ''; return r; };
+  const rows = [new Array(21).fill('h'), row('b@x', 'E2', 'Back Again', '2026-11-30'), row('a@x', 'E1', 'Ann'), row('l@x', 'E3', 'Leaving Friday', '2026-12-18'),
+    row('', 'E4', 'Gone', '2026-11-01'), row('t@x', 'E5', 'Today Last', '2026-12-11')];
+  assert.deepStrictEqual(r3J(c.rosterPastEndDates_(rows, '2026-12-11')), ['Back Again'], 'only a roster row whose date has PASSED — not a future one, today, a blank or an offboarded row');
+  const det = stripJsComments_(extractRawFunction('Code.js', 'automationDetectorChecks_'));
+  assert.ok(/add\('rosterEndDate'/.test(det) && /rosterPastEndDates_\(getEmployeeRosterRows_\(\), fmtDateTz_\(now, CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)/.test(det) && /Team Members/.test(det), 'the detector, in the managers\' day, says where to fix it');
+  const panel = stripJsComments_(extractRawFunction('Code.js', 'getOnboardingPanel'));
+  assert.ok(/endPassed: rosterPastEndDates_\(\[rows\[0\], rows\[i\]\], obToday\)\.length > 0/.test(panel), 'the panel row carries the same rule');
+  const sb = buildSandbox([], { esc: (x) => String(x) });
+  ['cnOnboardChipHtml_', 'cnObDatesHtml_'].forEach((f) => loadFunction(sb, 'cn/script_callnotes.html', f));
+  assert.ok(/cn-ob-chip is-warn[^>]*>ended\?/.test(sb.cnObDatesHtml_({ id: 'E2', name: 'Back Again', startDate: '', endDate: '2026-11-30', endPassed: true })), 'the chip on the row');
+  assert.ok(!/ended\?/.test(sb.cnObDatesHtml_({ id: 'E3', name: 'Leaving Friday', startDate: '', endDate: '2026-12-18', endPassed: false })), 'no chip for a date still to come');
+  assert.ok(/key: 'rosterEndDate'/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the health fixture carries the detector (INV-185)');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);
