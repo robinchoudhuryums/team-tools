@@ -1017,7 +1017,8 @@ function payStmtHtml_(d) {
       ${ptoDays ? `<span><b>${esc(String(ptoDays))}</b> <span style="color:var(--muted)">PTO day(s)</span></span>` : ''}
       ${Number(d.holidayHours) > 0 ? `<span><b>${fmtHrs(Number(d.holidayHours))}</b> <span style="color:var(--muted)">holiday</span></span>` : ''}
       ${Number(d.overtimeHours) > 0 ? `<span><b>${fmtHrs(Number(d.overtimeHours))}</b> <span style="color:var(--muted)">of the total is overtime</span></span>` : ''}
-    </div>`;
+    </div>
+    ${Number(d.overtimeHours) > 0 ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">Overtime here is Team Tools' reading of your punches. ADP calculates the overtime it pays from the same punches, so your paycheck is the final word.</div>` : ''}`;
 
   // The money line is explicit about being an ESTIMATE and about what it
   // excludes — this is a self-check surface, never a payslip.

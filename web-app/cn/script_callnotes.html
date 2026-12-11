@@ -15612,14 +15612,29 @@ function cnOnboardSubmit_(btn) {
   });
 }
 
+/** PURE (Node-pinned) — FO-27-5: the offboard dialog's last-day check — '' for
+ *  a usable answer (blank = today), else why not. `today` is the client's. */
+function cnObLastDayError_(v, today) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return 'Enter the date as yyyy-MM-dd, or leave it blank for today.';
+  if (today && s > today) return 'That is after today — offboard on or after their last day.';
+  return '';
+}
 function cnOnboardOffboard_(empId, empName, btn) {
-  uiConfirm({
+  // FO-27-5 (operator 2026-12-11): asked for the last day worked — it bounds
+  // their holiday credits; today is filled in, and blank means today too.
+  var today = '';
+  try { today = isoDateTz(empTz()); } catch (e) { today = ''; }
+  uiPrompt({
     title: 'Offboard ' + (empName || empId),
-    message: 'This clears their login email so the app stops counting them — their name, history, notes, and sheets are all kept. Re-adding the email later restores access. Continue?',
+    message: 'This clears their login email so the app stops counting them — their name, history, notes, and sheets are all kept. Re-adding the email later restores access.\n\nTheir last day worked (yyyy-MM-dd) — holidays after it are not credited to them:',
+    initialValue: today,
+    placeholder: 'yyyy-MM-dd (blank = today)',
     confirmLabel: 'Offboard',
-    tone: 'danger',
-  }).then(function (ok) {
-    if (!ok) return;
+    validator: function (v) { return cnObLastDayError_(v, today) || null; },
+  }).then(function (lastDay) {
+    if (lastDay === null || lastDay === undefined) return;
     if (btn) { btn.disabled = true; btn.textContent = 'Offboarding…'; }
     google.script.run
       .withSuccessHandler(function (res) {
@@ -15645,7 +15660,7 @@ function cnOnboardOffboard_(empId, empName, btn) {
         if (btn) { btn.disabled = false; btn.textContent = 'Offboard'; }
         showToast((err && err.message) || 'Offboard failed', 'toast-error');
       })
-      .offboardEmployee(empId);
+      .offboardEmployee(empId, String(lastDay || '').trim());
   });
 }
 

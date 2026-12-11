@@ -9039,7 +9039,8 @@ test('addEmployee / offboardEmployee / getOnboardingPanel — gate, lock, and co
   // FO-26-109: and the END DATE when it is blank — never the name or any other cell.
   const writes = off.match(/setValue\(/g) || [];
   assert.strictEqual(writes.length, 2, 'offboard writes the email cell and, when blank, the end date');
-  assert.ok(/if \(!empDateIso_\(endCell\.getValue\(\)\)\) endCell\.setValue\(sheetSafe_\(fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)\);/.test(off), 'the end date is today in the managers\' frame, only when no date is set');
+  // FO-27-5: the admin's last day worked, else a date already set, else the managers' today (driven in "FO-27-5").
+  assert.ok(/const endWritten = last \|\| empDateIso_\(endCell\.getValue\(\)\) \|\| mgrToday;/.test(off) && /var mgrToday = fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\);/.test(off), 'the end date: the answer, else one already set, else today in the managers\' frame');
   assert.ok(/EMP\.EMAIL \+ 1\)\.setValue\(sheetSafe_\(''\)\)/.test(off), 'the one write clears the EMAIL cell');
   assert.ok(!/deleteRow/.test(off), 'the row is never deleted — history keeps reading');
   assert.ok(/cannot offboard yourself/.test(off), 'self-offboard is rejected (would lock the caller out mid-session)');
@@ -57799,6 +57800,60 @@ test('Cycle 27 A6: someone on the roster whose end date has passed (re-onboarded
   assert.ok(/cn-ob-chip is-warn[^>]*>ended\?/.test(sb.cnObDatesHtml_({ id: 'E2', name: 'Back Again', startDate: '', endDate: '2026-11-30', endPassed: true })), 'the chip on the row');
   assert.ok(!/ended\?/.test(sb.cnObDatesHtml_({ id: 'E3', name: 'Leaving Friday', startDate: '', endDate: '2026-12-18', endPassed: false })), 'no chip for a date still to come');
   assert.ok(/key: 'rosterEndDate'/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the health fixture carries the detector (INV-185)');
+});
+
+// ── FO-27-2 + FO-27-5 (operator 2026-12-11) ─────────────────────────────────
+test('FO-27-5: offboarding asks for the last day worked — written as the EndDate (holiday credits stop after it); blank is today in the managers\' frame or a date an admin set; a malformed date, one after today or one before the start date is refused, before any write (driven + source)', () => {
+  const writes = [];
+  const mkCtx = (rowEnd, rowStart) => {
+    const ctx = vm.createContext({ String, Object, Array, JSON, Date, Math,
+      CONFIG: { EMPLOYEE_TAB: 'Employees', MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      getEmployeeInfo_: () => ({ email: 'admin@x', isAdmin: true }),
+      fmtDateTz_: () => '2026-12-11', sheetSafe_: (v) => v, invalidateRosterCache_() {},
+      empRosterEmail_: (r) => String(r[0] || ''), empDateIso_: (v) => String(v || '').slice(0, 10),
+      offboardFromGateLists_: () => ({ removed: [], kept: [] }), writeAuditLog_() {} });
+    vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), ctx);
+    const row = new Array(21).fill(''); row[ctx.EMP.EMAIL] = 'rep@x'; row[ctx.EMP.ID] = 'R1'; row[ctx.EMP.NAME] = 'Rep One';
+    row[ctx.EMP.START_DATE] = rowStart || ''; row[ctx.EMP.END_DATE] = rowEnd || '';
+    const rows = [new Array(21).fill('h'), row];
+    ctx.getAdpSS_ = () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => rows }),
+      getRange: (r, c) => ({ getValue: () => rows[r - 1][c - 1], setValue: (v) => { writes.push(c + '=' + v); rows[r - 1][c - 1] = v; } }) }) });
+    vm.runInContext(extractRawFunction('Code.js', 'offboardEmployee'), ctx);
+    return ctx;
+  };
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  let c = mkCtx(); writes.length = 0;
+  let r = J(c.offboardEmployee('R1', '2026-12-05'));
+  assert.ok(r.success && r.lastDay === '2026-12-05' && writes.indexOf((c.EMP.END_DATE + 1) + '=2026-12-05') >= 0, 'THE ANSWER is the end date: ' + JSON.stringify(r));
+  c = mkCtx(); writes.length = 0;
+  r = J(c.offboardEmployee('R1', ''));
+  assert.ok(r.success && r.lastDay === '2026-12-11', 'blank: today in the managers\' frame (the fallback)');
+  c = mkCtx('2026-12-01'); writes.length = 0;
+  r = J(c.offboardEmployee('R1'));
+  assert.ok(r.success && r.lastDay === '2026-12-01' && !writes.some((w) => w.indexOf((c.EMP.END_DATE + 1) + '=') === 0), 'blank keeps a date an admin set, unwritten');
+  [['12/05/2026', /must be a date/], ['2026-12-12', /after today/]].forEach(([v, re]) => {
+    c = mkCtx(); writes.length = 0;
+    const x = J(c.offboardEmployee('R1', v));
+    assert.ok(x.error && re.test(x.error) && writes.length === 0, v + ': refused unwritten — ' + JSON.stringify(x));
+  });
+  c = mkCtx('', '2026-12-08'); writes.length = 0;
+  r = J(c.offboardEmployee('R1', '2026-12-01'));
+  assert.ok(r.error && /before Rep One's start date \(2026-12-08\)/.test(r.error) && writes.length === 0, 'a last day before the start is refused, the email kept');
+  const sb = buildSandbox([]);
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnObLastDayError_');
+  assert.deepStrictEqual([sb.cnObLastDayError_('', '2026-12-11'), sb.cnObLastDayError_('2026-12-11', '2026-12-11'), !!sb.cnObLastDayError_('Dec 5', '2026-12-11'), !!sb.cnObLastDayError_('2026-12-12', '2026-12-11')],
+    ['', '', true, true], 'the dialog checks the same shape and today');
+  const fn = extractFunction('cn/script_callnotes.html', 'cnOnboardOffboard_');
+  assert.ok(/uiPrompt\(\{/.test(fn) && /initialValue: today/.test(fn) && /\.offboardEmployee\(empId, String\(lastDay \|\| ''\)\.trim\(\)\)/.test(fn) && /if \(lastDay === null \|\| lastDay === undefined\) return;/.test(fn), 'the dialog asks, today filled in; Cancel offboards nobody');
+});
+
+test('FO-27-2: ADP calculates the overtime it pays — the pay statement, the close card and Day Edit\'s Overtime box say the app\'s figure is its own reading (source)', () => {
+  assert.ok(/ADP calculates the overtime it pays from the same punches, so your paycheck is the final word\./.test(extractFunction('tc/script_timeoff.html', 'payStmtHtml_')), 'the statement');
+  assert.ok(/ADP calculates what it pays from the punches/.test(extractFunction('tc/script_manager.html', 'payClosePayHtml_')), 'the close card');
+  const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  const modals = fs.readFileSync(path.join(__dirname, '../../web-app/modals.html'), 'utf8');
+  assert.ok(/Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(mgr) && /Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(modals), 'Day Edit\'s hint, in the markup and on reset');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

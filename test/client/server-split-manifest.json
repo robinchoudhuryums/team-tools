@@ -6038,6 +6038,16 @@
     "rosterPastEndDates_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "FO-27-5: offboardEmployee takes the last day worked",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "offboardEmployee"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -15535,7 +15545,7 @@
   "offboardEmployee": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "f797b6ad3f522e72"
+   "sha": "288cfd1fe8fabb87"
   },
   "offboardFromGateLists_": {
    "file": "20_timeclock.js",

@@ -6161,12 +6161,19 @@ function offboardFromGateLists_(email) {
   } catch (_) { /* best-effort — the lists above are the prevention; this feeds the detector */ }
   return out;
 }
-function offboardEmployee(repEmpId) {
+function offboardEmployee(repEmpId, lastDay) {
   try {
     var callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { error: 'Admin access required.' };
     repEmpId = String(repEmpId || '').trim();
     if (!repEmpId) return { error: 'No employee specified.' };
+    // FO-27-5 (operator 2026-12-11): the admin is asked for the LAST DAY WORKED
+    // — it bounds the person's holiday credits (payHolidayCovers_). Blank falls
+    // back to today in the managers' frame, as before. Checked before the lock.
+    var mgrToday = fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);
+    var last = String(lastDay || '').trim();
+    if (last && !/^\d{4}-\d{2}-\d{2}$/.test(last)) return { error: 'The last day worked must be a date (yyyy-MM-dd), or blank for today.' };
+    if (last && last > mgrToday) return { error: 'The last day worked (' + last + ') is after today — offboard on or after their last day.' };
     var lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
@@ -6185,10 +6192,16 @@ function offboardEmployee(repEmpId) {
       if (repEmail.toLowerCase() === String(callerEmp.email).toLowerCase()) {
         return { error: 'You cannot offboard yourself — another admin has to do that.' };
       }
+      const startIso = empDateIso_(rows[targetRow][EMP.START_DATE]);
+      if (last && startIso && last < startIso) {
+        return { error: 'The last day worked (' + last + ') is before ' + (repName || repEmpId) + '\'s start date (' + startIso + ').' };
+      }
       sheet.getRange(targetRow + 1, EMP.EMAIL + 1).setValue(sheetSafe_(''));
-      // FO-26-109: the last day is today in the managers' frame, unless an admin set one already.
+      // FO-26-109 / FO-27-5: the last day worked — the admin's answer; with none,
+      // a date an admin already set stands, else today in the managers' frame.
       const endCell = sheet.getRange(targetRow + 1, EMP.END_DATE + 1);
-      if (!empDateIso_(endCell.getValue())) endCell.setValue(sheetSafe_(fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE)));
+      const endWritten = last || empDateIso_(endCell.getValue()) || mgrToday;
+      if (endWritten !== empDateIso_(endCell.getValue())) endCell.setValue(sheetSafe_(endWritten));
       invalidateRosterCache_();
       // S7 (cycle 22): clearing the roster email revoked every IN-APP gate, but
       // MANAGER_EMAILS / ADMIN_EMAILS are Script Properties — an offboarded
@@ -6200,8 +6213,8 @@ function offboardEmployee(repEmpId) {
       writeAuditLog_({ id: repEmpId, name: repName }, 'EmployeeOffboard', '', '', false, 0,
         'id=' + repEmpId + '; name=' + repName +
         (lists.removed.length ? '; removedFrom=' + lists.removed.join('+') : '') +
-        (lists.kept.length ? '; keptIn=' + lists.kept.map(function (k) { return k.prop; }).join('+') : ''), callerEmp.email);
-      return { success: true, id: repEmpId, name: repName, removedFrom: lists.removed, keptIn: lists.kept };
+        (lists.kept.length ? '; keptIn=' + lists.kept.map(function (k) { return k.prop; }).join('+') : '') + '; lastDay=' + endWritten, callerEmp.email);
+      return { success: true, id: repEmpId, name: repName, removedFrom: lists.removed, keptIn: lists.kept, lastDay: endWritten };
     } finally {
       lock.releaseLock();
     }

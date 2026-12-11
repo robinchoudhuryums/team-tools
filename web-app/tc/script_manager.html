@@ -459,7 +459,7 @@ function payClosePayHtml_(p, res) {
     return '<span class="payclose-pay-item">' + esc(x.name) + ' · ' + esc(bits.join(' · ')) + '</span>';
   }).join('');
   return '<div class="payclose-pay"><div class="payclose-pay-head">Overtime and holiday hours this period (the pay statement\'s rules — a holiday worked, a marked day, past 40 in a Sunday–Saturday week; a weekday holiday credits ' +
-    esc(fmtHrs((res && res.holidayCreditHours) || 0)) + '):</div>' + items + undatedHtml + '</div>';
+    esc(fmtHrs((res && res.holidayCreditHours) || 0)) + '). The overtime is Team Tools\' estimate — ADP calculates what it pays from the punches:</div>' + items + undatedHtml + '</div>';
 }
 function payCloseFlagsHtml_(p, res) {
   if (res && res.flagsError) {
@@ -3251,7 +3251,7 @@ function deOtReset_() {
   _deOtKnown = false;
   var box = document.getElementById('de-ot'), hint = document.getElementById('de-ot-hint');
   if (box) { box.checked = false; box.disabled = true; }
-  if (hint) { hint.className = 'de-ot-hint'; hint.textContent = 'On a weekday, the hours past 8 that day; on a weekend or holiday, every hour.'; }
+  if (hint) { hint.className = 'de-ot-hint'; hint.textContent = 'On a weekday, the hours past 8 that day; on a weekend or holiday, every hour. Shown in Team Tools only — ADP calculates the overtime it pays from the punches.'; }   // FO-27-2
 }
 function deOtLoaded_(data) {
   var box = document.getElementById('de-ot'), hint = document.getElementById('de-ot-hint');
