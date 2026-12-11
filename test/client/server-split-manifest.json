@@ -5993,6 +5993,18 @@
     "updateTimeOffStatus"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 27 A4: teamCalendarHolidayCredits_",
+   "added": [
+    "teamCalendarHolidayCredits_"
+   ],
+   "removed": [],
+   "changed": [
+    "getTeamCalendar"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -13500,7 +13512,7 @@
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "2317c3518b5a00cc"
+   "sha": "00d49edac1b8d03b"
   },
   "getTeamMetrics": {
    "file": "40_metrics.js",
@@ -17991,6 +18003,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "a42dae37bb3fa77e"
+  },
+  "teamCalendarHolidayCredits_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "bee418dd7c06965d"
   },
   "teamCalendarHolidayExceptions_": {
    "file": "20_timeclock.js",

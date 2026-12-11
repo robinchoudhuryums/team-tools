@@ -2847,6 +2847,16 @@ function teamCalendarHolidayExceptions_(holidays, bounds, reps) {
   });
   return out;
 }
+/** PURE (Node-pinned) — Cycle 27 A4: each weekday holiday's credit state for
+ *  Team Punches, {date: 'credited' | 'later'} — 'credited' up to `todayIso`
+ *  (the pay statement's and close card's rule, payHolidayCredits_), 'later' for
+ *  one still to come. A weekend holiday credits nothing and is absent, so the
+ *  page never decides a weekday or a credit itself. */
+function teamCalendarHolidayCredits_(holidays, todayIso) {
+  const out = {};
+  payHolidayCredits_(holidays, '0000-01-01', '9999-12-31', 1).forEach(function (c) { out[c.date] = c.date <= todayIso ? 'credited' : 'later'; });
+  return out;
+}
 function getTeamCalendar(monthIso) {
   try {
     const emp = getEmployeeInfo_();
@@ -3006,6 +3016,7 @@ function getTeamCalendar(monthIso) {
       otError: otError,                                // FO-26-108
       holidayCreditHours: HOLIDAY_CREDIT_HOURS,       // FO-26-108: a weekday holiday credits this to each rep
       holidayNotCredited: teamCalendarHolidayExceptions_(holidays, empDateBoundsFrom_(rosterRows), reps),   // FO-26-109
+      holidayCredit: teamCalendarHolidayCredits_(holidays, fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE)),   // Cycle 27 A4
       flagRules: PUNCH_FLAG_RULES,   // 26post R17: the thresholds the flags were read against
       rosterCount: Object.keys(reps).length,
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS,

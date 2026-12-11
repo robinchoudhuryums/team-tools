@@ -2339,7 +2339,7 @@ function runRecAgo(msAgo, notes) {
         };
       }
       return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false,
-        otError: '', holidayCreditHours: 8, holidayNotCredited: {},   // FO-26-108 / FO-26-109
+        otError: '', holidayCreditHours: 8, holidayNotCredited: {}, holidayCredit: {},   // FO-26-108 / FO-26-109 / Cycle 27 A4
         flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } };
     },
     getTimesheetDoctor: { duplicates: [], inverted: [], unpaired: [], totalUnpaired: 0, windowDays: 92 },

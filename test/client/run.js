@@ -2910,7 +2910,7 @@ function payOtSrc_() {
   return ['PAY_WORKWEEK_START_DOW', 'PAY_OVERTIME_DAY_HOURS', 'PAY_OVERTIME_WEEKLY_HOURS', 'HOLIDAY_CREDIT_HOURS', 'OVERTIME_DAYS_TAB']
     .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
     ['isoFromUtc_', 'payWeekStart_', 'payIsWeekday_', 'payWholeWeeks_', 'payDaysIn_', 'payOvertimeSplit_', 'payHolidayCredits_', 'payStmtHolidays_', 'overtimeMarksFrom_',
-      'empDatesCover_', 'payHolidayCovers_', 'payCloseHolidayUndated_', 'empDateIso_', 'empDateBoundsFrom_', 'payCloseOvertime_', 'teamCalendarOvertime_', 'teamCalendarHolidayExceptions_']
+      'empDatesCover_', 'payHolidayCovers_', 'payCloseHolidayUndated_', 'teamCalendarHolidayCredits_', 'empDateIso_', 'empDateBoundsFrom_', 'payCloseOvertime_', 'teamCalendarOvertime_', 'teamCalendarHolidayExceptions_']
       .map((f) => extractRawFunction('Code.js', f)).join('\n');
 }
 function extractConstDecl_(name) {
@@ -57630,9 +57630,9 @@ test('FO-26-108: the close card lists each period\'s overtime and holiday hours 
   assert.ok(/could not be worked out \(quota\) — this is not "none"/.test(sb.payClosePayHtml_({ pay: [] }, { payError: 'quota' })), 'THE HONEST FAILURE');
   assert.ok(/OT 1\.5 h/.test(sb.tcalOtChipHtml_({ overtime: 1.5, otWhy: ['week'] })) && /past 40 hours this week/.test(sb.tcalOtChipHtml_({ overtime: 1.5, otWhy: ['week'] })));
   assert.strictEqual(sb.tcalOtChipHtml_({ overtime: 0 }), '');
-  const n = sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-25': 'Christmas' }, holidayCreditHours: 8, holidayNotCredited: { '2026-12-25': ['Ben'] } }, '2026-12-25', false);
+  const n = sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-25': 'Christmas' }, holidayCredit: { '2026-12-25': 'credited' }, holidayCreditHours: 8, holidayNotCredited: { '2026-12-25': ['Ben'] } }, '2026-12-25');
   assert.ok(/8 h holiday hours credited to each rep — not Ben/.test(n));
-  assert.strictEqual(sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-26': 'X' }, holidayCreditHours: 8 }, '2026-12-26', true), '', 'a weekend holiday credits nothing');
+  assert.strictEqual(sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-26': 'X' }, holidayCredit: {}, holidayCreditHours: 8 }, '2026-12-26'), '', 'a weekend holiday credits nothing (the server sends no state for it)');
 });
 
 test('FO-26-109: start and end dates — read as yyyy-MM-dd (a typed or formatted cell), bound who is credited a holiday on the export (an offboarded rep WITH an end date is credited the holidays before it); set by Add (today by default) and Offboard, edited by an admin, refused before the lock (driven + source)', () => {
@@ -57753,6 +57753,24 @@ test('Cycle 27 A3: approving a time-off request on a day that has since become a
     'the caller first, then the calendar read, then the lock (g17)');
   assert.ok(/if \(oldStatus !== 'approved' && newStatus === 'Approved' && closedNow\) \{/.test(src) &&
     src.indexOf('&& closedNow) {') < src.indexOf('sheet.getRange(i + 1, TO.STATUS + 1).setValue(sheetSafe_(newStatus))'), 'refused before the status write');
+});
+
+// ── Cycle 27 A4: Team Punches' holiday note is the server's ─────────────────
+test('Cycle 27 A4: Team Punches\' holiday note says credited only for a holiday that has come — the server sends each weekday holiday\'s state by the pay statement\'s rule, and the page no longer decides a weekday or a credit itself (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite });
+  vm.runInContext(payOtSrc_(), c);
+  assert.deepStrictEqual(r3J(c.teamCalendarHolidayCredits_({ '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas', '2026-12-26': 'Sat' }, '2026-12-24')),
+    { '2026-12-24': 'credited', '2026-12-25': 'later' }, 'today credited, tomorrow later, a Saturday absent');
+  const sb = buildSandbox([], { esc: (x) => String(x), icon: () => '', fmtHrs: (h) => h + ' h' });
+  loadFunction(sb, 'tc/script_manager.html', 'tcalHolidayNoteHtml_');
+  const later = sb.tcalHolidayNoteHtml_({ holidayCredit: { '2026-12-25': 'later' }, holidayCreditHours: 8, holidayNotCredited: {} }, '2026-12-25');
+  assert.ok(/8 h holiday hours will be credited to each rep when the day comes\./.test(later) && !/hours credited to each rep/.test(later), 'THE FIX: a holiday still to come is not called credited');
+  assert.strictEqual(sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-25': 'Christmas' }, holidayCreditHours: 8 }, '2026-12-25'), '', 'no server state, no claim');
+  const fn = extractFunction('tc/script_manager.html', 'tcalHolidayNoteHtml_');
+  assert.ok(!/isWeekend|getDay\(/.test(fn), 'the note reads no weekday rule of its own');
+  const cal = stripJsComments_(extractRawFunction('Code.js', 'getTeamCalendar'));
+  assert.ok(/holidayCredit: teamCalendarHolidayCredits_\(holidays, fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)/.test(cal), 'sent with the managers\' today (the close card\'s frame)');
+  assert.ok(/holidayCredit: \{\}/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the screenshot fixture carries the field (INV-185)');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

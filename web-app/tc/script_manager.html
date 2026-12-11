@@ -2201,11 +2201,14 @@ function tcalOtChipHtml_(r) {
 }
 /** PURE (Node + DOM pinned) — FO-26-108 + FO-26-109: a weekday company
  *  holiday's credit line, naming the reps whose roster dates leave it out. */
-function tcalHolidayNoteHtml_(data, dateIso, isWeekend) {
-  var hol = data && data.holidays && data.holidays[dateIso];
-  if (!hol || isWeekend || !(data.holidayCreditHours > 0)) return '';
+function tcalHolidayNoteHtml_(data, dateIso) {
+  // Cycle 27 A4: the server says whether the day credits anything and whether
+  // it has yet (holidayCredit — the pay statement's rule); the page decides neither.
+  var state = data && data.holidayCredit && data.holidayCredit[dateIso];
+  if (!state || !(data.holidayCreditHours > 0)) return '';
   var out = (data.holidayNotCredited && data.holidayNotCredited[dateIso]) || [];
-  return '<div class="tcal-note tcal-hol">' + esc(fmtHrs(data.holidayCreditHours)) + ' holiday hours credited to each rep' +
+  return '<div class="tcal-note tcal-hol">' + esc(fmtHrs(data.holidayCreditHours)) + ' holiday hours ' +
+    (state === 'later' ? 'will be credited to each rep when the day comes' : 'credited to each rep') +
     (out.length ? ' — not ' + esc(out.join(', ')) + ' (their start or end date leaves it out)' : '') + '.</div>';
 }
 function tcalDayTableHtml_(data) {
@@ -2302,7 +2305,7 @@ function tcalDayTableHtml_(data) {
     ? '<div class="tcal-note">Older than the ' + adjWin + '-day adjust window — edits need the sheet directly.</div>' : '';
 
   return '<div class="tcal-day-title">' + esc(title) + (hol ? ' · ' + esc(hol) + ' (Company holiday)' : '') + '</div>' +
-    tcalHolidayNoteHtml_(data, dateIso, isWeekend) + (data.otError ? '<div class="tcal-note">' + icon('warning', 12) + ' Overtime could not be worked out (' + esc(data.otError) + ') — this is not "none".</div>' : '') +
+    tcalHolidayNoteHtml_(data, dateIso) + (data.otError ? '<div class="tcal-note">' + icon('warning', 12) + ' Overtime could not be worked out (' + esc(data.otError) + ') — this is not "none".</div>' : '') +
     table + '<div class="tcal-note" id="tcal-act-note">' + tcalActNoteHtml_(dateIso) + '</div>' + offHtml + editNote;
 }
 
