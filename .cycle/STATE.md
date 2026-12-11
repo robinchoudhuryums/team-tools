@@ -5,9 +5,9 @@ Cycle: 28
 Phase: implement
 Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs
 Test Command: manual
-Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit
+Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit; actual about 0.5 h
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (Cycle 28 Batch 1 implemented)
+Updated: 2026-12-11 (Cycle 28 Batch 1 and FO-28-1 implemented)
 
 ## In progress (facts to carry forward — NOT judgments)
 - Cycle 28's /broad-scan found 96 findings (F1–F96) in a batch plan; the report is `.cycle/blocks/28-scan.md` (git-ignored — it lasts as long as the container; a later session asks for a paste). Batch 1 is implemented; no other batch has been started.
@@ -50,10 +50,10 @@ Updated: 2026-12-11 (Cycle 28 Batch 1 implemented)
 - **F19 DECIDED + shipped in E2 (2026-10-15).** **DEFERRED, operator decisions:** F-09's holiday FALLBACK; HR-2 (roadmap — the operator is the only editor of the HR sheet and the script). DECIDED and built: a LocationAcceptance city row's Accepts cell decides for the items limited to listed cities (26post, operator 2026-12-08); members' first names are Spanish courtesy words (26post R8, 2026-12-03 — "Gracias Ana" no longer reopens).
 
 ## Open follow-on items
+- FO-28-5 | web-app/30_callnotes.js: oopOrderEligText_ — the "Not checked" line can no longer be reached by an order from the sheet; whether an order by hand should say anything about the delivery area was not looked at | → next audit
 - FO-28-1 | web-app/cn/script_callnotes.html + web-app/70_kb.js: a sheet-picked OOP order whose delivery area is unchecked — never checked, or dropped by an address edit and previewed before the re-check answers — still sends, as "Not checked" | → decision (should Preview wait for, or require, a delivery-area answer on a sheet-picked order?)
 - FO-28-2 | web-app/70_kb.js: insPayorNearWords_ — the two-slip reading of a long word no row carries ("medicare" read as "medicaid" where no row says Medicare) and the near pass's cost were not measured on the five real tables | → next audit
 - FO-28-3 | web-app/70_kb.js: insPayorFromSource_ / the upload preview — a column's role (code or information) is decided by its header's shape and is not shown at import, so a real acceptance column with an unreadable header would be drawn as plain information (the scan's ST4 would close it) | → next audit
-- FO-28-4 | web-app/cn/script_callnotes.html: cnOopAddrCommitted_ re-checks only an answer an edit dropped; an order chosen before any address was typed still needs the button | → next audit
 - FO-27-6 | test/client/run.js seamStaleKeys_ (INV-472): the stale cache-key pin matches only a NAMED key, so an elided `…_vN` (INV-431's "`…_v6`") passed for a cycle — fixed in the row by the /sync-docs of 2026-12-11; teach the pin the elided form, or ban it in a row | → this cycle
 - FO-27-3 | test/client/dom/runDom.js + run.js: other drives with a hand-typed FIXED date compared against a "today" window (Day Edit's 30 days, the adjust window, the pay period) will fail on the day they age out, as R18 did on 2026-12-11 — sweep for fixed dates inside a today-relative window | → confirmed as F63 (Cycle 28)
 - FO-27-4 | .cycle/config.md + web-app: the 2026-12-11 seams audit's other candidates (block 26-c-seams, git-ignored — ask for a paste): INV-527 (THE NET sees the Gmail REST send — SF-1, the Spanish on-thread note asks no preference), INV-528 (getFlag_ literals are registry keys — SF-2, getMyNotifyPrefs reads 'managerBrief' for 'managerDailyBrief'), INV-531..536 and INV-538..540 (SF-5..SF-10: the Dept Requests rep cap note, the Clock strip's missing count, kept note counts after an edit, the rep view's deny-list, the OAuth token on a redirected retry, an import warning never shown) | → this cycle
@@ -111,6 +111,7 @@ Updated: 2026-12-11 (Cycle 28 Batch 1 implemented)
 - FO-26-104 | Drive for Apps Script (the domain disables it): ask IT to allow it, or rework Drive embeds, office-file ingest, the embed reachability check and QA Drive sync without it | → decision
 
 ## Decisions made (so the next session doesn't re-litigate)
+- FO-28-1 (operator 2026-12-11) — an OOP Order needs a delivery-area answer or confirmation before the email is sent, and the check can be made before the preview is created. Built: the server refuses an unchecked sheet-picked order at the preview and the send; the first Preview press runs the check when no answer exists. "Could not be decided" counts as an answer (the email says so); an order by hand is not asked for one.
 - FO-27-2 (operator 2026-12-11) — ADP calculates the overtime it pays from the punches; Team Tools' overtime (the rule, the manager's mark) is its own reading, said on every surface that shows it, and nothing beside the export lists it. A7 closed.
 - FO-27-5 (operator 2026-12-11) — offboarding asks for the last day worked; today is the fallback (blank, or not answered).
 - **2026-12-10 (operator, "go"):** the three choices took their defaults — filler notes are counted OUT of coverage; the thin-note list is for managers only; start/end dates are edited by admins in Team Members.
@@ -269,4 +270,4 @@ Updated: 2026-12-11 (Cycle 28 Batch 1 implemented)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-Cycle 28 Batch 1 (F2, F1, F3, F11) is implemented, pinned, bite-checked and pushed on `claude/great-cray-sabpun`; nothing is deployed. Next: `/sync-docs` for the documentation list at the end of `.cycle/blocks/28-batch-1-broad-implement.md`, then Batch 2 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). The carried Pending items are the operator's open steps.
+Cycle 28 Batch 1 (F2, F1, F3, F11) and FO-28-1 are implemented, pinned, bite-checked and pushed on `claude/great-cray-sabpun`; nothing is deployed. Next: the `/sync-docs` proposal of 2026-12-11 is waiting for the operator's approval (the documentation lists at the end of the two Cycle 28 blocks), then Batch 2 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). The carried Pending items are the operator's open steps.
