@@ -5,9 +5,9 @@ Cycle: 28
 Phase: implement
 Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs
 Test Command: manual
-Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit; actual about 0.5 h · Batch 2 (F68, F53, F54, F64, F76, F39, F38, F63): M (~8.5 h) — written before the first edit; actual not timed end to end (the batch spanned a context compaction) — about 1 h by the commit clock for its last stretch · FO-28-7 (operator's answer 2026-12-11 — keep a failed period export on the health dot until that period is exported): S (~2 h) — written before the first edit
+Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit; actual about 0.5 h · Batch 2 (F68, F53, F54, F64, F76, F39, F38, F63): M (~8.5 h) — written before the first edit; actual not timed end to end (the batch spanned a context compaction) — about 1 h by the commit clock for its last stretch · FO-28-7 (operator's answer 2026-12-11 — keep a failed period export on the health dot until that period is exported): S (~2 h) — written before the first edit; actual about 0.5 h to the code commit by the commit clock, then the bite-checks (about 20 minutes, unattended) and the documentation — under 1 h in all
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 implemented and documented)
+Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 and FO-28-7 implemented and documented)
 
 ## In progress (facts to carry forward — NOT judgments)
 - Cycle 28's /broad-scan found 96 findings (F1–F96) in a batch plan; the report is `.cycle/blocks/28-scan.md` (git-ignored — it lasts as long as the container; a later session asks for a paste). Batches 1 and 2 are implemented; no other batch has been started.
@@ -32,6 +32,8 @@ Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 implemented and documented)
 - F38 | web-app/00_config.js, web-app/20_timeclock.js, web-app/30_callnotes.js | the adjustment reason is a text cell in the request queue and in the Timesheet archive
 - F63 (FO-27-3) | test/client/dom/runDom.js | the two Day Edit drives compute their date from today
 - Batch 2's block: `.cycle/blocks/28-batch-2-broad-implement.md` (40 bite-checks, all bite; 38 on the first pass, two pins strengthened)
+- FO-28-7 | web-app/20_timeclock.js, web-app/00_config.js, web-app/tc/script_manager.html | a failed period export keeps the Daily export check failed until a manual export covers the whole period (`EXPORT_FAILED_PERIODS`); the export dialog says which failed export it covered
+- FO-28-7's block: `.cycle/blocks/28-fo-28-7-broad-implement.md` (24 bite-checks, all bite); documented in the same commit (INV-547 and S258 amended, g53, `c28-batch-2`)
 
 ## Pending / not yet done
 - **The operator's plan of 2026-12-09 (answers the same day) — remaining batches, in order (S2, L, P1, P2, DR, S1 + S3, O1, O2, N and G are built):** **26post FO round 3 is BUILT (2026-12-10). Next: the Seams audit.** Batch C (FO-26-104) skipped for now; F (FO-26-96) not approved.
@@ -64,10 +66,10 @@ Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 implemented and documented)
 
 ## Open follow-on items
 - FO-28-6 | web-app/20_timeclock.js: sendAutomatedExport_ — an export that was not GENERATED (`result.error`) ends the daily check `ok`; "no punches in the period" is fine, but "the cold archive could not be read" is a failed payroll export reported only by its email | → next audit
-- FO-28-7 | web-app/20_timeclock.js: runDailyExportCheck — a failed export's stamp is cleared by the next morning's clean check, because the export is attempted only on the period-end day | → decision (keep a failed period export on the health dot until it is re-run, or for one day as now?)
 - FO-28-9 | web-app/20_timeclock.js: adpRowAdjReason_ and the request readers — a reason stored before Cycle 28 F38 that Sheets had already turned into a Date (queue, Timesheet column K, archive) is not repaired; how such a cell reads on the pay statement and in the decision email was not looked at | → next audit
 - FO-28-10 | web-app/Tests.js: the editor suite has no test of the range apply's default (closed days skipped, the all-closed refusal, the `skipped` list) — its three range calls pass `true`; and none of a PDF document's sign path | → next audit
 - FO-28-11 | test/client/ (tooling): the 60-day clock-shift sweep that cleared F63's class was a hand-run preload from outside the repository — nothing in the repo or CI repeats it | → next audit
+- FO-28-12 | web-app/20_timeclock.js: exportOwedClear_ — a failed period whose export Sheet WAS created and used can be dismissed only by exporting the period again or by deleting `EXPORT_FAILED_PERIODS`; nothing in the app marks it handled, and the editor suite has no test of the list | → next audit
 - FO-28-5 | web-app/30_callnotes.js: oopOrderEligText_ — the "Not checked" line can no longer be reached by an order from the sheet; whether an order by hand should say anything about the delivery area was not looked at | → next audit
 - FO-28-2 | web-app/70_kb.js: insPayorNearWords_ — the two-slip reading of a long word no row carries ("medicare" read as "medicaid" where no row says Medicare) and the near pass's cost were not measured on the five real tables | → next audit
 - FO-28-3 | web-app/70_kb.js: insPayorFromSource_ / the upload preview — a column's role (code or information) is decided by its header's shape and is not shown at import, so a real acceptance column with an unreadable header would be drawn as plain information (the scan's ST4 would close it) | → next audit
@@ -124,6 +126,8 @@ Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 implemented and documented)
 - FO-26-104 | Drive for Apps Script (the domain disables it): ask IT to allow it, or rework Drive embeds, office-file ingest, the embed reachability check and QA Drive sync without it | → decision
 
 ## Decisions made (so the next session doesn't re-litigate)
+- FO-28-7 (operator 2026-12-11 — "proceed per your recommendation") — a failed automated payroll export stays on the health dot until that period is exported. Built: the check keeps a list of failed periods and ends `failed` while one is listed; a manual export covering the WHOLE period clears it; nothing is retried automatically; the stamp is still cleared only by the run contract's next `ok`; an unreadable list ends the run `idle`.
+- HR-2 (operator 2026-12-11, the same answer) — added to ROADMAP.md under its ID. Its finding text is not in the repository (the cycle 23 audit report was never committed), so the row carries the ID and the 2026-10-05 deferral only; the operator restates it or drops it.
 - FO-28-1 (operator 2026-12-11) — an OOP Order needs a delivery-area answer or confirmation before the email is sent, and the check can be made before the preview is created. Built: the server refuses an unchecked sheet-picked order at the preview and the send; the first Preview press runs the check when no answer exists. "Could not be decided" counts as an answer (the email says so); an order by hand is not asked for one.
 - FO-27-2 (operator 2026-12-11) — ADP calculates the overtime it pays from the punches; Team Tools' overtime (the rule, the manager's mark) is its own reading, said on every surface that shows it, and nothing beside the export lists it. A7 closed.
 - FO-27-5 (operator 2026-12-11) — offboarding asks for the last day worked; today is the fallback (blank, or not answered).
@@ -283,4 +287,4 @@ Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 implemented and documented)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-Cycle 28 Batches 1 and 2 are implemented, pinned and bite-checked on `claude/great-cray-sabpun`; nothing is deployed, and the editor suite was not run for either. Both are documented (CLAUDE.md is at its 1,000-line ceiling: a gotcha or decision rides an existing index line, or the operator raises the ceiling). Next: Batch 3 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). FO-28-7 waits on the operator. The carried Pending items are the operator's open steps.
+Cycle 28 Batches 1 and 2 are implemented, pinned and bite-checked on `claude/great-cray-sabpun`; nothing is deployed, and the editor suite was not run for either. Both are documented (CLAUDE.md is at its 1,000-line ceiling: a gotcha or decision rides an existing index line, or the operator raises the ceiling). Next: Batch 3 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). FO-28-7 is built and documented (the operator's answer); HR-2 is on the roadmap as an ID awaiting its text. The carried Pending items are the operator's open steps.

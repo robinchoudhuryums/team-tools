@@ -52,6 +52,7 @@ instance and run the editor suite nightly.**
 | RM-3 | One read model for Stats and Metrics: a versioned, stamp-keyed cache built in one layer. | Per-rep Sheets, six-hour caches and hand-bumped keys are the source of the coverage-staleness and key-drift findings (SF-6, SF-7, held INV-539). | L | open |
 | FO-26-51 | The intake engine's clinical gaps, with the department: no power-seat-elevation (PASH) output, SPO / MPO / Group 3 gates broader than the rules, and "T3 Purchase Order" undefined (FO-26-103). | The recommendation engine is what reps act on. | L | decision |
 | ST5b | The insurance card reader off the page's thread, with progress and cancel. | A large PDF freezes the intake page. A worker needs a spike first: the Apps Script sandbox may not start one from another origin. | M–L (spike first) | open |
+| HR-2 | A finding of the cycle 23 audit, deferred to the roadmap by the operator on 2026-10-05: "the operator is the only editor of the HR sheet and the script". | Carried from STATE's decisions, where it had no roadmap row. The finding's own text is NOT in the repository — the cycle 23 audit report was never committed, and no block or doc restates it — so this row holds the ID and the deferral only. Restate it here, or mark it dropped. | not estimated | open |
 
 ## Tier 4 — Future possibilities (exploratory)
 

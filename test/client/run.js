@@ -27014,7 +27014,6 @@ test('T6: every class in the markup has a CSS RULE — the grandfathered set onl
     'kb-map-list': 'wrapper; its rows are styled',
     'kb-map-rk-name': 'inline span',
     'kb-ros-cov': 'wrapper',
-    'exp-result-link': 'a bare <a>; link styling is inherited',
     'sp-resolved-when': 'inline span',
     'pt-week': 'wrapper',
     // g73 LIVES HERE: <tr class="mt-detail" hidden>. It works BECAUSE there is

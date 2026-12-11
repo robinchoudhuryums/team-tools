@@ -5001,3 +5001,30 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   fixture ranges may span a weekend); the suite has no test of the default
   (FO-28-10). Not run.
 - **Not verified:** nothing ran in a deployed project.
+
+
+## Cycle 28 FO-28-7 — a failed period export stays failed
+
+- **Pure ("FO-28-7"):** four tests. The list's helpers on their own
+  (`exportOwedParse_`, `exportOwedFold_`, `exportOwedCovered_`,
+  `exportOwedEarlier_`); then `runDailyExportCheck` and `exportAdpRange` DRIVEN
+  over one in-memory Script Property across several mornings — the failure,
+  the morning after (the defect: it ended ok), a weekend, a partial manual
+  export, a failed one, a refused caller, the covering one, the clean check
+  after it, two periods at once, a re-run that sends; an unreadable list
+  (`idle`, and a failure of the run's own still said); the dialog's line.
+- **`c28OwedLoad_`:** the shared loader — the list's REAL helpers and constants
+  (read from the source by `extractConstDecl_`) over a store the caller owns.
+  Every sandbox that runs the check or the manual export loads it; the R1 and
+  F68 drives do now.
+- **DOM:** one drive — Generate Export pressed in the real dialog, the answer
+  flushed with, without and with no `clearedFailedExports`.
+- **Bite-checked (24):** all bite — 22 pure, 2 DOM.
+- **A pin that followed late:** the DOM drive selects on `a.exp-result-link`,
+  which makes that class a harness hook, so T6 asked for it to leave the
+  bare-class list. The pure harness was last run BEFORE the DOM drive was
+  written, so the code commit went out with T6 red; the next commit removes
+  the entry. Run both harnesses after the last test is written, not before.
+- **Not covered:** which timezone dates the list's "failed on" day (the stub
+  formatter ignores it); the editor suite has no test of the list. Nothing ran
+  in a deployed project.

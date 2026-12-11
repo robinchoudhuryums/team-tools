@@ -755,7 +755,8 @@ the range's workdays only unless "Also write on weekends and company holidays"
 is ticked, and its confirm and toast give the days (INV-545); the payroll
 export lists holiday hours only for holidays up to today and names the ones
 still to come; a failed automated export is a failed Daily export check on the
-health dot (INV-547); an adjustment reason is stored as text in the request
+health dot, and stays one until that period is exported by hand (INV-547,
+FO-28-7); an adjustment reason is stored as text in the request
 queue and the archive. Training & Employee Docs — a PDF document's Sign opens
 only when every page is drawn (INV-546). Intake — an amendment in progress
 survives a reload — see [c28-batch-2](design-decisions.md#c28-batch-2).
