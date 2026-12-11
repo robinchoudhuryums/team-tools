@@ -2098,12 +2098,12 @@ function getMyPayStatement(offset, repEmpId) {
     // labelled, never shown as a missing day to "request an edit" for.
     // 26post P2: read over the whole weeks — a holiday in the period's first
     // week, before the period starts, still makes that week's hours overtime.
-    let holidaysWide = {};
+    let holidaysWide = {}, holidayError = '';
     try {
       const years = {};
       years[wide.startDate.substring(0, 4)] = 1; years[wide.endDate.substring(0, 4)] = 1;
       holidaysWide = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), wide.startDate, wide.endDate);
-    } catch (e) { holidaysWide = {}; }
+    } catch (e) { holidaysWide = {}; holidayError = 'The company holidays could not be read: ' + e.message; }   // Cycle 27 A5 — SAID, never "no holidays" (g128)
     const holidays = payStmtHolidays_([Object.keys(holidaysWide).map(function (d) { return { date: d, name: holidaysWide[d] }; })], ts.startDate, ts.endDate);
 
     // 26post P2 (operator 2026-12-09): overtime — a holiday's worked hours, a
@@ -2145,7 +2145,7 @@ function getMyPayStatement(offset, repEmpId) {
       rate: rate,
       // P2: worked hours and credited holiday hours at the rate; overtime at 1× (the operator's choice — no premium).
       estGross: rate != null ? Math.round((ts.totalHours + holidayHours) * rate * 100) / 100 : null,
-      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError,
+      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError, holidayError: holidayError,
       archiveNote: archiveNote,
       adjustments: adjustments,
       adjError: adjError,

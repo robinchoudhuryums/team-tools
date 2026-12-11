@@ -1040,6 +1040,9 @@ function payStmtHtml_(d) {
   const otErr = d.otError   // 26post P2 — never an unmarked week that reads as checked
     ? `<div style="margin-top:8px;font-size:12px;color:var(--warning-deep)">A manager's overtime marks could not be read, so overtime from a mark may be missing here.</div>`
     : '';
+  const holErr = d.holidayError   // Cycle 27 A5 — a calendar that could not be read is not "no holidays"
+    ? `<div style="margin-top:8px;font-size:12px;color:var(--warning-deep)">The company holidays could not be read, so a holiday's credited hours, its label and its overtime may be missing here.</div>`
+    : '';
   const adjErr = d.adjError
     ? `<div style="margin-top:8px;font-size:12px;color:var(--warning-deep)">Adjustment requests could not be read, so a day's request and its reason may be missing here.</div>`
     : '';
@@ -1047,7 +1050,7 @@ function payStmtHtml_(d) {
     ? `<div class="no-print" style="margin-top:8px;font-size:12px;color:var(--muted)">Edit day opens Day Edit for this rep (the last ${esc(String(mgrWin))} days); the statement reopens after you save.</div>`
     : '';
 
-  return nav + legend + rows + totals + gross + incomplete + otErr + adjErr + archive + editNote;
+  return nav + legend + rows + totals + gross + incomplete + otErr + holErr + adjErr + archive + editNote;
 }
 
 // ── DAY DETAILS MODAL ─────────────────────────────────────────────────────

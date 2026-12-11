@@ -6005,6 +6005,16 @@
     "getTeamCalendar"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 27 A5: holidayError on the pay statement",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "getMyPayStatement"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -13082,7 +13092,7 @@
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "66b6bea11ac927fd"
+   "sha": "c60ec5f591d07f05"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",

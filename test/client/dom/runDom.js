@@ -18942,3 +18942,16 @@ test('FO-26-107 + FO-26-109 DOM: a coverage cell\'s "· N thin" link opens the l
   h.run.flushSuccess({ error: 'The start date is after the end date.' }, 'adminSetEmployeeDates');
   assert.ok(/Not saved — The start date is after the end date/.test(h.$('#cn-ob-dates-overlay').textContent) && h.$('#cn-ob-dates-overlay').classList.contains('open'), 'a refusal is said, and what was typed stays');
 });
+
+test('Cycle 27 A5 DOM: a pay statement whose company holidays could not be read says so beside the totals — never a period that reads as having no holiday', () => {
+  const h = boot();
+  const d = payStmtFixture({ viewingOther: null, holidayError: 'The company holidays could not be read: quota' });
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  const body = h.$('#pay-stmt-body');
+  assert.ok(/The company holidays could not be read, so a holiday's credited hours, its label and its overtime may be missing here\./.test(body.textContent), 'THE HONEST FAILURE');
+  const h2 = boot();
+  h2.window.openPayStatement_(0, '', '');
+  h2.run.flushSuccess(payStmtFixture({ viewingOther: null }), 'getMyPayStatement');
+  assert.ok(!/company holidays could not be read/.test(h2.$('#pay-stmt-body').textContent), 'a clean read says nothing');
+});

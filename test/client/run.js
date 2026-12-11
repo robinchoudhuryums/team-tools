@@ -57773,6 +57773,13 @@ test('Cycle 27 A4: Team Punches\' holiday note says credited only for a holiday 
   assert.ok(/holidayCredit: \{\}/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the screenshot fixture carries the field (INV-185)');
 });
 
+test('Cycle 27 A5: the pay statement\'s holiday read that throws is shipped as holidayError — the statement never reads as a period with no holidays (source)', () => {
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/catch \(e\) \{ holidaysWide = \{\}; holidayError = 'The company holidays could not be read: ' \+ e\.message; \}/.test(stmt), 'the failure is kept');
+  assert.ok(/holidayError: holidayError,/.test(stmt), 'and shipped');
+  assert.ok(/holErr/.test(extractFunction('tc/script_timeoff.html', 'payStmtHtml_')), 'and drawn (the DOM drive reads the words)');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);
