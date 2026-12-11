@@ -235,6 +235,7 @@ the form-generator port shipped. Both live in git history.
 | [`docs/deployment.md`](docs/deployment.md) | Blue-green: running a personal dev instance alongside prod |
 | [`.cycle/config.md`](.cycle/config.md) | Cycle Workflow Config: Test Command, Subsystems, the Invariant Library, the Visual Audit Stage, the Regression Scenarios |
 | [`docs/test-harness-log.md`](docs/test-harness-log.md) | What each batch added to each harness; the editor-test hazards; the fixture rules |
+| [`ROADMAP.md`](ROADMAP.md) | The roadmap in four tiers — each item with its ID, grounding, effort and status; the strategic bet |
 
 `CLAUDE.md` opens with a Doc map that says which of these a given update
 belongs in. The derived counts live in exactly one place — the generated block

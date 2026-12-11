@@ -1,0 +1,79 @@
+# Team Tools — Roadmap
+
+Started 2026-12-11 from the `/roadmap` pass after Cycle 27. Before this, the open
+roadmap work was one line in `.cycle/STATE.md`'s Pending section (RE1, the second
+half of ST5, the idle-alert setting, M2 and FO-26-94); every one of those is carried
+here under its ID.
+
+**How to use this file.**
+- **IDs.** An item keeps its ID for life. A follow-on ID (`FO-<cycle>-<n>`) is kept
+  as is. New items get the next free `RM-<n>`.
+- **Status.** One of `open`, `in progress (Cycle N)`, `done (Cycle N / commit)` or
+  `dropped (reason)`. A shipped item is marked done here, never re-listed as work.
+- **Counts.** Restate no derived number — cite CLAUDE.md's Running totals block.
+- **Who edits.** `/roadmap` proposes changes and `/sync-docs` checks statuses
+  against the code. Choosing the strategic bet is the operator's call.
+
+**Strategic bet (proposed 2026-12-11, the operator chooses): RM-1 — stand up the DEV
+instance and run the editor suite nightly.**
+- **The gap.** The recent audits held at the code level, but nothing has yet seen
+  these touch a real sheet, mailbox, Gmail API or trigger account: the QA recording
+  pieces, the assignment notes, the payroll paths. INV-08 and INV-11 stay
+  unverifiable.
+- **Why it wins.** It is cheap and unblocks a dozen open items, turning "pinned in
+  Node" into "seen working".
+
+## Tier 1 — Short-term (days to weeks)
+
+| ID | Item | Why (grounding) | Effort | Status |
+|---|---|---|---|---|
+| FO-27-4 | The seams audit's open defects. SF-1: the Spanish on-thread assignment note asks no email preference. SF-2: the settings panel checks `'managerBrief'` instead of `'managerDailyBrief'`. SF-9: the image fetch retries with the token and follows redirects. SF-5: Dept Requests' rep views have no cap note. Then SF-6..SF-8 and SF-10. | Seams audit 2026-12-11; INV-169 and INV-519 are known FAILs. SF-9 bears on "never send the Google token to a non-Google host". | S–M (~1–2 days) | open |
+| RM-1 | Stand up the DEV instance and set `INSTANCE_IS_PROD=true` on production. Then run the full editor suite nightly on DEV. | Owed since cycle 19. It blocks FO-26-20/29/34/38/41/64/87 and INV-08 / INV-11 (FO-26-54). | S code, M operator time | open |
+| FO-27-6 | Teach the stale-cache-key pin (INV-472) the elided `…_vN` form, or ban it in a row. | INV-431 called `…_v6` current for a cycle while the code moved on. | S (~1 h) | open |
+| FO-27-3 | Sweep the test drives for fixed dates inside a today-relative window (the edit window, the adjust window, the pay period). | The R18 fixture aged out on 2026-12-11 and turned CI red on every branch (g116, held INV-541). | S (~2 h) | open |
+| FO-26-115 | The per-day coverage cap (each day counts at most as many notes as calls). | Team Metrics reads a window's calls as one total, so it needs per-day data. | M | decision |
+
+## Tier 2 — Medium-term (weeks to months)
+
+| ID | Item | Why (grounding) | Effort | Status |
+|---|---|---|---|---|
+| FO-26-94 | A purge for the Intake store (PHI). | The broad scan's G1: the one PHI store with no retention tier. The F23 pin turns red when one is built, until its label changes. | M (2–3 days, after a retention decision) | open |
+| RM-2 | Close the lost-update class (FO-26-59, FO-26-72, FO-26-73). | Ten Config saves still replace their whole stored map from the page's copy. A data-table import clears and then writes, and cannot see another admin's import. | M (~2 days) | open |
+| FO-26-104 | Settle Drive: ask IT to allow it for Apps Script, or rebuild Drive embeds, office-file ingest, the embed check and QA Drive sync without it. | The domain disables Drive for Apps Script, so four features run half-alive. | M–L | decision |
+| FO-26-54 | Derived nets for INV-08 (every manager mutator writes an audit row with the caller's email) and INV-11 (no non-manager endpoint takes an employee id). | Both are UNVERIFIABLE today: spot-checked, not netted. | M (~2 days) | open |
+| FO-26-96 | Editable Employee Docs drafts. | The broad scan's G4: the remaining gap in the documents workflow. | M (2–3 days) | open |
+| IA1 | The idle alert's threshold as an Admin setting, and a shell-level manager notice. | Carried from STATE's roadmap line; `IDLE_ALERT_MIN` is a constant today. | S–M | open |
+
+## Tier 3 — Long-term (months+)
+
+| ID | Item | Why (grounding) | Effort | Status |
+|---|---|---|---|---|
+| RE1 | The RingCentral Embeddable spike: pair a call with its note directly. | It would remove the CDR lag behind coverage, partial days and intake matching. It needs a RingCentral developer app's client ID and admin approval, and popup mode needs same-origin hosting, which Apps Script cannot give. | L (spike first) | open |
+| M2 | Exact intake-call matching. | Carried from STATE. It belongs to a `call-data-reporting` session, since the CDR Report is that repo's. | M–L | open |
+| RM-3 | One read model for Stats and Metrics: a versioned, stamp-keyed cache built in one layer. | Per-rep Sheets, six-hour caches and hand-bumped keys are the source of the coverage-staleness and key-drift findings (SF-6, SF-7, held INV-539). | L | open |
+| FO-26-51 | The intake engine's clinical gaps, with the department: no power-seat-elevation (PASH) output, SPO / MPO / Group 3 gates broader than the rules, and "T3 Purchase Order" undefined (FO-26-103). | The recommendation engine is what reps act on. | L | decision |
+| ST5b | The insurance card reader off the page's thread, with progress and cancel. | A large PDF freezes the intake page. A worker needs a spike first: the Apps Script sandbox may not start one from another origin. | M–L (spike first) | open |
+
+## Tier 4 — Future possibilities (exploratory)
+
+**A call-aware workspace.** If telephony integration lands (RE1), the live call
+could fill the Call Notes form, open the matching Reference answer and pair the note
+to the call as it happens. The day-late CDR comparison would become a real-time
+view, and coverage could be measured instead of estimated.
+
+**A small hosted backend.** Apps Script's single project lock, six-minute
+executions, fixed 1,000-row grids and per-rep Sheets cause many of the recurring
+gotchas. A thin service with a real database, behind Workspace sign-in, could keep
+Sheets as the operator-facing export while moving locking, payroll arithmetic and
+caching onto real transactions.
+
+**Operator tables as a managed product.** The payor, pricing and eligibility tables
+are already uploaded, checked, previewed and explained. With change history,
+validation at entry and sharing with the Sales and PAP teams, they could become the
+company's source of truth rather than one team's lookup.
+
+## Done
+
+| ID | Item | Done |
+|---|---|---|
+| — | (Items move here, with the cycle or commit that shipped them.) | — |
