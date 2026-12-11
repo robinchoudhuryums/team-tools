@@ -3049,6 +3049,12 @@ function toDeductionRead_(cell) {
 function updateTimeOffStatus(empId, date, submittedAt, newStatus) {
   const callerEmp = getEmployeeInfo_();
   if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
+  // Cycle 27 A3 (FO-26-92): the submit paths refuse a weekend or a company
+  // holiday (TC-03), but a request filed before its day BECAME a holiday was
+  // approved anyway — the PTO day deducted AND the day credited as paid holiday
+  // hours (P2). The rule is asked again for an approval, before the lock (it
+  // reads the calendar and changes nothing, g17); deny and un-approve stay open.
+  const closedNow = newStatus === 'Approved' ? timeOffClosedDayReason_(String(date || '')) : '';
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   let notifyAfter = null;
@@ -3099,6 +3105,11 @@ function updateTimeOffStatus(empId, date, submittedAt, newStatus) {
             'This employee already has another Pending or Approved request for ' + date +
             ' — approving this one would double-book (and double-deduct) the date. ' +
             'Deny or cancel the other request first.' };
+        }
+
+        if (oldStatus !== 'approved' && newStatus === 'Approved' && closedNow) {
+          return { success: false, error: date + ' is ' + closedNow + ' — no time off is taken that day, and a company holiday is already credited as paid hours. ' +
+            'Deny this request instead.' };
         }
 
         sheet.getRange(i + 1, TO.STATUS + 1).setValue(sheetSafe_(newStatus));

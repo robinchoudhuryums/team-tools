@@ -57734,6 +57734,27 @@ test('Cycle 27 A2: every server function that writes an ADJ- Timesheet row — r
     rs.indexOf('if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow()') < rs.indexOf('adjustIndexAppend_('), 'the Lunch In\'s reason, after its append and before the index records it');
 });
 
+// ── Cycle 27 A3 (FO-26-92): an approval re-asks the closed-day rule ─────────
+test('Cycle 27 A3: approving a time-off request on a day that has since become a company holiday (or a weekend) is refused by name before any write — the PTO day is not deducted beside the holiday credit; deny stays open; asked before the lock (driven + source)', () => {
+  const rows = [['h'], ['E1', 'Ann', '2026-11-26', 'Full Day', '', 'Pending', 's1'], ['E1', 'Ann', '2026-11-28', 'Full Day', '', 'Pending', 's2'],
+    ['E1', 'Ann', '2026-11-25', 'Full Day', '', 'Pending', 's3']];
+  const t = c23ToCtx_({ rows });
+  const hol = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-26', 's1', 'Approved')));
+  assert.ok(!hol.success && /2026-11-26 is a company holiday \(Thanksgiving Day\)/.test(hol.error) && /Deny this request instead/.test(hol.error), 'THE FIX: ' + JSON.stringify(hol));
+  assert.deepStrictEqual([t.writes.length, t.balance.annual], [0, 10], 'nothing written, nothing deducted');
+  const wk = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-28', 's2', 'Approved')));
+  assert.ok(!wk.success && /is a weekend/.test(wk.error), 'a Saturday too');
+  const deny = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-26', 's1', 'Denied')));
+  assert.ok(deny.success, 'a deny of the holiday request is allowed: ' + JSON.stringify(deny));
+  const ok = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-25', 's3', 'Approved')));
+  assert.ok(ok.success && t.balance.annual === 9, 'a working day is approved and deducted as before');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'updateTimeOffStatus'));
+  assert.ok(src.indexOf("timeOffClosedDayReason_(") < src.indexOf('lock.waitLock(') && src.indexOf("'Manager access required.'") < src.indexOf('timeOffClosedDayReason_('),
+    'the caller first, then the calendar read, then the lock (g17)');
+  assert.ok(/if \(oldStatus !== 'approved' && newStatus === 'Approved' && closedNow\) \{/.test(src) &&
+    src.indexOf('&& closedNow) {') < src.indexOf('sheet.getRange(i + 1, TO.STATUS + 1).setValue(sheetSafe_(newStatus))'), 'refused before the status write');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

@@ -5983,6 +5983,16 @@
     "resumeShiftForEmployee_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 27 A3: approval re-asks the closed-day rule",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "updateTimeOffStatus"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -18275,7 +18285,7 @@
   "updateTimeOffStatus": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "24b063e5b51094ff"
+   "sha": "c4ecdecfea754da7"
   },
   "utf8Len_": {
    "file": "10_core.js",
