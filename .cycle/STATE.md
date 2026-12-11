@@ -7,13 +7,13 @@ Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server a
 Test Command: manual
 Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit; actual about 0.5 h · Batch 2 (F68, F53, F54, F64, F76, F39, F38, F63): M (~8.5 h) — written before the first edit; actual not timed end to end (the batch spanned a context compaction) — about 1 h by the commit clock for its last stretch
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (Cycle 28 Batch 2 implemented; its documentation is owed)
+Updated: 2026-12-11 (Cycle 28 Batches 1 and 2 implemented and documented)
 
 ## In progress (facts to carry forward — NOT judgments)
 - Cycle 28's /broad-scan found 96 findings (F1–F96) in a batch plan; the report is `.cycle/blocks/28-scan.md` (git-ignored — it lasts as long as the container; a later session asks for a paste). Batches 1 and 2 are implemented; no other batch has been started.
 - Batch 1's and FO-28-1's documentation is DONE (the /sync-docs of 2026-12-11, approved): INV-542..544 and S257 added; INV-410, INV-459, INV-515, INV-516, S212 and S251 amended; g126, g147 and g156 amended (no new gotcha entry — CLAUDE.md is at its line ceiling, so the two rules ride existing entries); design decision `c28-batch-1`.
 
-- Batch 2's documentation is OWED (a /sync-docs): the block `.cycle/blocks/28-batch-2-broad-implement.md` lists the invariants to amend (INV-108, 153, 219/376, 397, 419, 507/529, 524/530), the scenarios, and the gotcha clauses — on existing lines only, CLAUDE.md is at its ceiling.
+- Batch 2's documentation is DONE (the /sync-docs of 2026-12-11, applied on the operator's word): INV-545..547 and S258 added; INV-108, 153, 219, 376, 397, 419, 507, 524, 529 and 530 amended; g03, g28, g53, g102, g116, g144 and g173 amended (clauses on existing lines — CLAUDE.md is at its line ceiling); design decision `c28-batch-2`; ROADMAP.md's FO-27-3 moved to Done.
 - Batch 2 changed `acknowledgeDoc` (a fifth argument, required for a PDF) and `managerSaveDayRange` (a sixth; closed days skipped unless `true`): a tab open from before the deploy is refused a PDF signature until reloaded, and gets workdays only from a range.
 - A 60-day clock-shift run of both harnesses passed on Batch 2's tree (a preload outside the repo: Node's Date and every jsdom window's) — no other drive holds a date that ages out within 60 days.
 
@@ -283,4 +283,4 @@ Updated: 2026-12-11 (Cycle 28 Batch 2 implemented; its documentation is owed)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-Cycle 28 Batches 1 and 2 are implemented, pinned and bite-checked on `claude/great-cray-sabpun`; nothing is deployed, and the editor suite was not run for either. Batch 2's documentation is owed — run /sync-docs with `.cycle/blocks/28-batch-2-broad-implement.md` (CLAUDE.md is at its 1,000-line ceiling: a gotcha or decision rides an existing index line, or the operator raises the ceiling). Then Batch 3 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). FO-28-7 waits on the operator. The carried Pending items are the operator's open steps.
+Cycle 28 Batches 1 and 2 are implemented, pinned and bite-checked on `claude/great-cray-sabpun`; nothing is deployed, and the editor suite was not run for either. Both are documented (CLAUDE.md is at its 1,000-line ceiling: a gotcha or decision rides an existing index line, or the operator raises the ceiling). Next: Batch 3 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). FO-28-7 waits on the operator. The carried Pending items are the operator's open steps.

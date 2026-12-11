@@ -4959,3 +4959,45 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   once and passed on the rerun (FO-26-111 / FO-26-43, the scan's F64).
 - **Not verified:** nothing ran in a deployed project; the near pass was not
   run on the five real payor tables.
+
+
+## Cycle 28 Batch 2 — payroll, signatures and submissions
+
+- **Pure ("Cycle 28 F68 / F54 / F64 / F76 / F39 / F38"):** six tests. F68
+  drives `runDailyExportCheck` to `failed` and `automatedExportFailure_`'s
+  wording. F54: `empDocPdfSeenError_`'s grid and the page's `edPdfSeenFor_`.
+  F64: `empDocPdfBase64Of_` against the old regex's accept set, and the large
+  case in a CHILD process with the regexp optimiser off (the old code throws
+  there). F76: `rangeApplyPlan_` and `managerSaveDayRange` with and without the
+  sixth argument. F39: `exportHolidaySplit_`, then `generateExportSheet_`
+  DRIVEN (`b14Ctx_`) — the managers' timezone asked for, `holidayLater` in the
+  answer. F38: the real `appendRowsTextSafe_`, `timesheetArchiveTextIdx_` and
+  the real archive mover.
+- **DOM:** three drives — F53 (reload mid-amendment, detach), F54 (the button
+  through load, failure and "Try again"; a fourth boot reads the markup with
+  `edLoadDocPdf_` stubbed out), F76 (the box, the confirm, the sixth
+  argument). The P2 export drive gained the F39 lines.
+- **Older doubles that followed:** four `submitPunchAdjustRequests` sandboxes
+  capture the row through an `appendRowsTextSafe_` stub; the TC-07 and ST2
+  archive sandboxes load `timesheetArchiveTextIdx_`; the B3 and S2 source pins
+  expect the text append (S2's list of plain-text appenders gains the submit);
+  two intake sandboxes load `intakeDraftAmendOf_`; the TC-02 range drive loads
+  `rangeApplyPlan_`; the P2 pins expect the new call shapes.
+- **F63 — dates computed:** the FO-26-61 and FO-26-62 Day Edit drives use
+  `deRecentWeekday_()` and `deDayAfter_`. Both harnesses were then run with
+  every clock moved 60 days on (a preload that shifts Node's `Date` and each
+  jsdom window's): all green, and the same run over the previous commit fails
+  those two drives. The preload was a scratch file — it is not in the
+  repository, so nothing repeats the sweep (FO-28-11).
+- **Bite-checked (40):** all bite. Two did not on the first pass, and each was
+  a gap in a new pin (g116): the export dropping the "still to come" list (the
+  F39 pin never drove the export) and the Sign button built enabled (the
+  loader's first act disables it too, so the markup was never read alone).
+- **Visual:** two scenarios, `dayedit-range-*`; the CI subset passed. The PDF
+  sign screen was also driven in real Chromium with the real pdf.js, outside
+  the matrix: shut at once, open when drawn, shut with its message when pdf.js
+  is blocked.
+- **Editor suite:** the three `managerSaveDayRange` calls pass `true` (their
+  fixture ranges may span a weekend); the suite has no test of the default
+  (FO-28-10). Not run.
+- **Not verified:** nothing ran in a deployed project.

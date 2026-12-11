@@ -750,6 +750,16 @@ column's cell is coloured and explained as an acceptance answer, the other
 columns are plain text under their own heading (INV-543) — see
 [c28-batch-1](design-decisions.md#c28-batch-1).
 
+**Cycle 28 Batch 2 (2026-12-11):** Time Clock — Day Edit's range apply writes
+the range's workdays only unless "Also write on weekends and company holidays"
+is ticked, and its confirm and toast give the days (INV-545); the payroll
+export lists holiday hours only for holidays up to today and names the ones
+still to come; a failed automated export is a failed Daily export check on the
+health dot (INV-547); an adjustment reason is stored as text in the request
+queue and the archive. Training & Employee Docs — a PDF document's Sign opens
+only when every page is drawn (INV-546). Intake — an amendment in progress
+survives a reload — see [c28-batch-2](design-decisions.md#c28-batch-2).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

@@ -30,7 +30,6 @@ instance and run the editor suite nightly.**
 | FO-27-4 | The seams audit's open defects. SF-1: the Spanish on-thread assignment note asks no email preference. SF-2: the settings panel checks `'managerBrief'` instead of `'managerDailyBrief'`. SF-9: the image fetch retries with the token and follows redirects. SF-5: Dept Requests' rep views have no cap note. Then SF-6..SF-8 and SF-10. | Seams audit 2026-12-11; INV-169 and INV-519 are known FAILs. SF-9 bears on "never send the Google token to a non-Google host". | S–M (~1–2 days) | open |
 | RM-1 | Stand up the DEV instance and set `INSTANCE_IS_PROD=true` on production. Then run the full editor suite nightly on DEV. | Owed since cycle 19. It blocks FO-26-20/29/34/38/41/64/87 and INV-08 / INV-11 (FO-26-54). | S code, M operator time | open |
 | FO-27-6 | Teach the stale-cache-key pin (INV-472) the elided `…_vN` form, or ban it in a row. | INV-431 called `…_v6` current for a cycle while the code moved on. | S (~1 h) | open |
-| FO-27-3 | Sweep the test drives for fixed dates inside a today-relative window (the edit window, the adjust window, the pay period). | The R18 fixture aged out on 2026-12-11 and turned CI red on every branch (g116, held INV-541). | S (~2 h) | open |
 | FO-26-115 | The per-day coverage cap (each day counts at most as many notes as calls). | Team Metrics reads a window's calls as one total, so it needs per-day data. | M | decision |
 
 ## Tier 2 — Medium-term (weeks to months)
@@ -76,4 +75,4 @@ company's source of truth rather than one team's lookup.
 
 | ID | Item | Done |
 |---|---|---|
-| — | (Items move here, with the cycle or commit that shipped them.) | — |
+| FO-27-3 | Sweep the test drives for fixed dates inside a today-relative window. | Cycle 28 Batch 2 (F63): the two Day Edit drives that held one compute their date from today, and both harnesses passed with every clock moved 60 days on. The sweep was a one-time run from outside the repository; whether to keep it as a check is FO-28-11 (next audit). |
