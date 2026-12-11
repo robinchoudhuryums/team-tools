@@ -7,11 +7,11 @@ Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server a
 Test Command: manual
 Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit; actual about 0.5 h
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (Cycle 28 Batch 1 and FO-28-1 implemented)
+Updated: 2026-12-11 (Cycle 28 Batch 1 and FO-28-1 implemented and documented)
 
 ## In progress (facts to carry forward — NOT judgments)
 - Cycle 28's /broad-scan found 96 findings (F1–F96) in a batch plan; the report is `.cycle/blocks/28-scan.md` (git-ignored — it lasts as long as the container; a later session asks for a paste). Batch 1 is implemented; no other batch has been started.
-- Batch 1's documentation updates (the list at the end of its block) are NOT done — `/sync-docs`.
+- Batch 1's and FO-28-1's documentation is DONE (the /sync-docs of 2026-12-11, approved): INV-542..544 and S257 added; INV-410, INV-459, INV-515, INV-516, S212 and S251 amended; g126, g147 and g156 amended (no new gotcha entry — CLAUDE.md is at its line ceiling, so the two rules ride existing entries); design decision `c28-batch-1`.
 
 ## Completed this cycle
 - F2 (FO-26-12) | web-app/70_kb.js, web-app/00_config.js, web-app/kb/script_kb.html | the payor lookup reads a typed word no row carries as a sheet word one slip away (two for a long word); the near plan is ranked first and marked, the not-listed rule kept
@@ -270,4 +270,4 @@ Updated: 2026-12-11 (Cycle 28 Batch 1 and FO-28-1 implemented)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-Cycle 28 Batch 1 (F2, F1, F3, F11) and FO-28-1 are implemented, pinned, bite-checked and pushed on `claude/great-cray-sabpun`; nothing is deployed. Next: the `/sync-docs` proposal of 2026-12-11 is waiting for the operator's approval (the documentation lists at the end of the two Cycle 28 blocks), then Batch 2 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). The carried Pending items are the operator's open steps.
+Cycle 28 Batch 1 (F2, F1, F3, F11) and FO-28-1 are implemented, pinned, bite-checked, documented and pushed on `claude/great-cray-sabpun`; nothing is deployed. Next: Batch 2 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). CLAUDE.md is at its 1,000-line ceiling (pin D2d): a new gotcha or decision must ride an existing index line, or the operator raises the ceiling. The carried Pending items are the operator's open steps.

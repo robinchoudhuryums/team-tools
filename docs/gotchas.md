@@ -5456,6 +5456,26 @@ asserts it stays; the mutation bites.
   state, the table's label, an excluded state) and the row draws all of it,
   escaped. Verify: the F8 pure pin and DOM drive.
 
+  **AMENDED (Cycle 28 F1, 2026-12-11): a column's ROLE is the reader's to say.**
+  The same seam, one step further along: not two readers resolving a column
+  differently, but ONE reader sending a column on without saying what it read
+  it as. `insPayorRowObj_` sent every column that was not a named slot as a
+  "detail", and the card toned and explained every detail with the vocabulary
+  written for acceptance cells. The Medicare / MA export keeps a column headed
+  "Plan Inserted Under Payor In UMS System?" — a Yes / No about the billing
+  system — so its "No" was drawn red and explained as "Not Accepted — don't
+  accept orders" on a plan whose codes said X, and its "Y" green (R7's bare-Y
+  rule widened it). The server already had the rule: `insPayorBlankCodes_`
+  counts a column as a code column when `hcpcsParse_(label).shaped`. Each
+  detail now carries that as `role` (`code` or `info`), and the page tones,
+  explains and counts `code` cells only (`insDetailIsCode_`); the rest are
+  plain text under "Also on the sheet for this plan — not acceptance answers".
+  RULE: when a payload carries cells a second surface will INTERPRET, the
+  payload says what kind each is; a renderer never infers a column's meaning
+  from the fact that it was sent. Stated limit: the role is the header's
+  shape, and nothing shows it at import (FO-28-3). Verify: the two "Cycle 28
+  F1" pure pins and the "Cycle 28 F1 DOM" drive (INV-543).
+
 <a id="g127-calchours-wraps-out-in-as-overnight"></a>
 
 - **`calcHours_` wraps `out < in` as overnight; an EQUAL minute pair is ZERO
@@ -6800,6 +6820,30 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (`hbBarId_()`; `hbRepaintBar_()` for "repaint where it is"). Verify: the F45
   net (the painter is called with nothing else) and the F45 DOM drive.
 
+  **AMENDED (Cycle 28 F3 + FO-28-1, 2026-12-11): an ANSWER belongs to the
+  input it was computed for.** The OOP Order checks the delivery area for the
+  item at the shipping address and keeps the answer in the composer's state.
+  The address field is the Shipping section's — another part of the form — and
+  editing it did nothing to the answer: "Inside the delivery area" (or an
+  "outside" the rep had confirmed for the first address) stayed on the page
+  and was printed in the department's email beside the new address. The answer
+  was right when computed; what was missing is that it was FOR something.
+  RULES: (1) the answer carries the address it was checked for; (2) the field's
+  own `oninput` drops an answer — or a check still on its way — for any other
+  address, repainting only the answer's line (the field being typed in is
+  never rebuilt, g141), and `onchange` asks again; (3) a reply is kept only if
+  the field still holds the address it was asked for; (4) the SERVER compares
+  too (`oopAddrKey_`, the page's `cnOopAddrKey_`: case and runs of spaces are
+  not another address) and refuses an answer for another address by name —
+  the page's drop is a courtesy, the refusal is the rule; (5) since FO-28-1
+  (operator 2026-12-11) no answer is a refusal as well: an order from the
+  sheet is previewed only with one, and the first Preview press makes the
+  check. Bite-checks found the drop's seq bump looked redundant beside (3) —
+  it is what keeps a dropped check's FAILURE from painting "could not be
+  checked" over the new address; that is driven now. Fires when a computed
+  answer sits beside an input a person can still edit. Verify: the "Cycle 28
+  F3" and "FO-28-1" pins and DOM drives (INV-544).
+
 <a id="g148-a-lagged-source-s-windows-count-days"></a>
 
 - **A period-to-date window over a LAGGED source counts days of DATA, not
@@ -7376,6 +7420,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
 **AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a name of three words is a token too, and a two-letter code that is also a word is a state only loosely.** The search's state readers split a text into words and tried one- and two-word state names. "District of Columbia" is three: a State cell reading it named nothing, in all four by-state tables. "Washington D.C Medicaid" read as WASHINGTON — the word, then two stray letters. So "dc medicaid" ranked the District's own rows below every plan that names no state, under "Traditional Medicaid in ALL Other States", and "washington medicaid" listed the District's rows as Washington's. `insDcPad_` rewrites every form of the District as the code DC, padded to the same length so offsets into the text still hold, and the three readers (`insStatesIn_`, `insLeadingStates_`, `insPayorNameStates_`) read through it. The same run showed "bcbs arkansas medicaid" putting a Pennsylvania plan first: another state's row lost only 20 points and its name held the words in the order typed. A plan that names another state FOR CERTAIN now ranks after every plan for the searched state or for none. "For certain" is the import preview's own list (`insPlanStatesNamed_`): a bare PA (prior auth), MA (Medicare Advantage), ID (member ID), CO, IN, OR, ME, OK, HI, DE, MD, LA or PR still reads as its state, so a search for it finds the row, but never sends a plan to the back; "(IN)" in parentheses of its own is certain, "(MA)" and "(PR)" are not. Pins: the five Payor 2 state pins.
 
 **AMENDED (26post QA-R2, 2026-12-01): the field beside the one you want is a token too.** A recording's file name ends "…-<13-digit stamp>-<the other party's number>-x359u1". The display name reads the number as the run of digits directly before "-x359u1". A name with NO number has the phone system's own 13-digit stamp in that place, and the first draft showed it as a phone number. The stamp is a time in milliseconds, so a 13-digit run inside the range a call time may have is not a number (`qaUploadNameParse_`). Found by the pin written for the no-number case, before any real file showed it.
+
+**AMENDED (Cycle 28 F2, 2026-12-11 — FO-26-12): a word one slip from the sheet's word is a token too.** The matcher reads exact words, so "humanna gold" shared only "gold" with any row: the lookup led with another insurer's Gold plan, and "humanna" alone was answered "isn't in the payor sheet — follow the TRY rules" about a plan the sheet lists as Not Accepted. The step before "not listed" is now a near-spelling pass (`insPayorNearWords_`), and it is narrow on purpose, because what it finds is offered as a plan to check: a typed word is read as a sheet word only when it is letters (a plan code or a number is never corrected), five letters or more, not a state, not a synonym term, and found in NO searched row — a word the sheets know is never a typo; the sheet word is one slip away (a letter added, dropped, changed, or two neighbours swapped), two for a word of eight letters or more. The rewritten query is scored by the one matcher, the plan is ranked first when it then holds every word and is marked "near spelling" with the word that was read, and `full` stays 0 — so the not-listed rule still follows it: a near spelling is something to check, never the answer. Stated limit, pinned: where no searched row carries a long word at all, it can be read as a different real word two slips away ("medicare" as "medicaid") — marked, with the rule beside it; not measured on the five real tables (FO-28-2). Verify: the five "Cycle 28 F2" pure pins and the DOM drive (INV-542).
 
 <a id="g157-scriptcache-is-shared-by-every-deployment"></a>
 

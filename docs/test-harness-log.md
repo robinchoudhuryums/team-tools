@@ -4920,3 +4920,42 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   button is one more in the detail header's row).
 - **Not verified:** nothing ran in a deployed project.
 
+
+## Cycle 28 Batch 1 + FO-28-1 — near spellings, column roles, the OOP Order's address
+
+- **Pure ("Cycle 28 F1/F2/F3", "FO-28-1"):** thirteen tests. F1 drives
+  `insPayorRowObj_` over the real Medicare / MA export's shape and ties the
+  filled code cells to `insPayorBlankCodes_`'s count (one rule); the page's
+  `insDetailIsCode_`. F2: `insTypoDistance_`, `insPayorNearWords_` and
+  `insPayorNearQuery_` each driven on their own (`c28NearCtx_`), then
+  `searchInsurancePayors` through the real matcher (`C28_MA`), then
+  `insNearSaid_`. F3 / F11 / FO-28-1: the two address keys over one grid, the
+  server's refusals, `oopOrderVerify_` through the real checker,
+  `cnOopPreviewGate_`'s grid and the guard chain's order.
+- **DOM:** five drives — the card's two kinds of cell, the near-spelling
+  notice and chip, the address edit (the field's OWN `oninput` / `onchange`
+  text is run with the field as `this`: this harness does not compile inline
+  handler attributes — `c28TypeAddr_`), a check in flight, and the Preview
+  gate.
+- **Older pins that followed:** payor fixtures carry `role` (built in the
+  shape `insPayorRowObj_` emits — g116's twenty-third); the Payor 2 sort pin
+  names `nearAll`; `insMatchKind_` gains `nearShown`; the O1 pins carry the
+  checked address and expect an unchecked order refused; the A-1 guard-chain
+  context loads the gate.
+- **Bite-checked (48):** 46 bite. FIVE did not on the first pass, and each was
+  a real gap in a new pin, not an equivalent mutant: the distance's "bound + 1"
+  contract (only a case whose length gap and prefix are both inside the bound
+  reaches the last line); two slips allowed for any word (no case of a
+  7-letter word two off); a state's name taken out (the fixture's state word
+  was in a row, so the "known word" rule hid it); `nearAll` set always (no
+  near row that still lacked a word); the edit's seq bump (the success path's
+  own address check covers it — the FAILURE path does not, and is driven now).
+  Two are equivalent and recorded: `if (!full)` (a typed word no row carries
+  cannot coexist with an every-word match — the guard saves the pass's cost)
+  and the near row's `score > 0` guard.
+- **Visual:** two scenarios, `reference-near-spelling-*`; the mock answers a
+  `humanna` query and its payor details carry `role`. The CI subset passed.
+- **Flaky, not touched:** "Batch H: a PDF is checked…" overflowed the stack
+  once and passed on the rerun (FO-26-111 / FO-26-43, the scan's F64).
+- **Not verified:** nothing ran in a deployed project; the near pass was not
+  run on the five real payor tables.

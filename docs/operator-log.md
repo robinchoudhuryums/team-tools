@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-11 — Cycle 28 Batch 1 + FO-28-1 (the payor lookup's near spellings and column roles; the OOP Order's delivery area)
+
+Adds NO operator state — no Script Property, tab or column. **The insurance lookup** now finds a plan spelled nearly as typed: it is listed first with a "near spelling" chip, the notice names the word it read, and the not-listed (TRY) rule still follows — tell the reps it is the lookup's guess at a typo, to be checked first. Columns that are not HCPCS codes ("Plan Inserted Under Payor In UMS System?") are plain text under "Also on the sheet for this plan — not acceptance answers", no longer coloured. **The OOP Order** drops its delivery-area answer when the shipping address is edited, and an order picked from the sheet is previewed only with an answer for its address: the first Preview press makes the check when there is none; a pick-up order needs at least a ZIP. **After the deploy:** search two or three deliberate typos against the real payor tables and read what is offered (the near pass was pinned on made-up rows of the real shape, never run on the five real tables). Deploy Team Tools; the handbook app did not change.
+
 ## 2026-12-11 — Cycle 27 FO-27-2 + FO-27-5 (overtime is ADP's; offboarding asks for the last day)
 
 **ADP calculates the overtime it pays** (operator, 2026-12-11): the pay statement, the pay-period close card and Day Edit's Overtime box now say Team Tools' overtime is its own reading of the punches, and a manager's Overtime mark stays in Team Tools — nothing new rides beside the export. **Offboard asks for the last day worked** (today filled in; leave it blank for today): it becomes the person's end date, which bounds their holiday credits; a day after today, or before their start date, is refused before anything changes. Adds no Script Property, tab or column.
