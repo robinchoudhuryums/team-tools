@@ -2126,6 +2126,16 @@ function oopMatchScore_(o, q) {
   if (!o) return 0;
   return Math.max(o.name ? insPayorScore_(o.name, q) : 0, o.code ? insPayorScore_(o.code, q) : 0);
 }
+/** 26post O2 + FO-26-112 — each listed item's picture KEY (never an address),
+ *  from the index an admin press wrote. ONE helper for every endpoint that lists
+ *  OopPricing items: no index is no pictures, and a failed index read never
+ *  fails the answer it rides. */
+function oopAttachImageKeys_(list) {
+  let imgIdx = {};
+  try { imgIdx = oopImageIndex_(); } catch (eI) { imgIdx = {}; }
+  (list || []).forEach(function (m) { const e = imgIdx[m.name + '\u0001' + String(m.code || '').trim()]; if (e && e.key) m.imageKey = e.key; });
+  return list;
+}
 function searchOopPricing(query) {
   try {
     const emp = getEmployeeInfo_();
@@ -2151,6 +2161,7 @@ function searchOopPricing(query) {
     }
     scored.sort(function (a, b) { return b.score - a.score; });
     const matches = scored.slice(0, OOP_TOP).map(function (t) { return t.o; });
+    oopAttachImageKeys_(matches);   // 26post O2
     return { matches: matches, total: scored.length, notFound: scored.length === 0,
       cap: OOP_TOP, truncated: sh.getLastRow() > OOP_MAX_ROWS + 1 };
   } catch (err) { return { error: 'OOP pricing lookup failed: ' + err.message }; }
@@ -2342,6 +2353,110 @@ function oopVerifyQuotes_(quotes, message) {
     // Nothing was quoted, so nothing is audited.
   }
   return { quoted: out };
+}
+// ── 26post O1 (operator 2026-12-09): the OOP Order tool ────────────────────
+// The department email's OOP Order subform takes the item FROM the pricing
+// sheet: the rep searches it, the delivery method is one of the item's own
+// price columns (pick-up / with shipping / with tech delivery — each a total,
+// the operator's), and a quantity. The price is a commitment (OOP-B), so the
+// unit price is re-read from the sheet at Preview and again at Send — before
+// the send takes the lock (g17) — and the totals are computed HERE from it,
+// never from the page. A price that changed refuses with what it is now.
+// "Enter a price by hand" stays for an item the sheet does not carry, and the
+// email says so.
+
+/** PURE (Node-pinned) — a sheet price as one number: "$1,234.50" → 1234.5;
+ *  null when the cell is not a single amount ("Call for price", "$90-$120"). */
+function oopMoney_(v) {
+  const t = String(v == null ? '' : v).replace(/[$,\s]/g, '');
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+/** PURE (Node-pinned) — the order's figures from a unit price: the subtotal
+ *  (unit × quantity), the estimated tax when the oopSalesTax toggle is on and
+ *  the order is not Rx-exempt, and the total — to the cent, as strings. */
+function oopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
+  const sub = Math.round(unit * qty * 100) / 100;
+  const tax = (!taxOn || rxYes) ? 0 : Math.round(sub * (Number(rate) || 0) * 100) / 100;
+  return { subtotal: sub.toFixed(2), taxAmt: !taxOn ? '' : (rxYes ? '0.00 (Rx Exempt)' : tax.toFixed(2)),
+    totalCost: (Math.round((sub + tax) * 100) / 100).toFixed(2) };
+}
+/** PURE (Node-pinned) — the delivery-area answer the order carries, cleaned:
+ *  {verdict, why, confirmed, address}. An answer this app cannot name reads
+ *  "unchecked" — never a "yes" nobody gave. */
+function oopOrderElig_(e) {
+  const o = (e && typeof e === 'object') ? e : {};
+  const v = String(o.verdict == null ? '' : o.verdict).trim();
+  return { verdict: OOP_ORDER_ELIG.indexOf(v) >= 0 ? v : 'unchecked',
+    why: String(o.why == null ? '' : o.why).trim().slice(0, OOP_ORDER_WHY_MAX),
+    confirmed: o.confirmed === true,
+    address: String(o.address == null ? '' : o.address).trim().slice(0, KB_MAP_QUERY_MAX) };
+}
+/** PURE (Node-pinned) — an order picked from the sheet, checked against the
+ *  sheet's rows as they read NOW. `od` is what the page sent (item, code,
+ *  method, unitPrice, qty, rxPresent, elig); `ctx` = {taxOn, rate}. Returns
+ *  {error} or {details}: the item, code and method the sheet still carries,
+ *  the unit price VERBATIM as the sheet displays it (the getDisplayValues
+ *  rule), the quantity, and totals computed from that price. A row is the one
+ *  with this name AND code (K7 — two rows can share a name). */
+function oopOrderFromRows_(od, headers, rows, ctx) {
+  const item = String(od.item == null ? '' : od.item).trim();
+  const code = String(od.code == null ? '' : od.code).trim();
+  const method = String(od.method == null ? '' : od.method).trim();
+  if (!item) return { error: 'Pick the item from the pricing sheet (or choose "Enter a price by hand") before previewing.' };
+  const qty = Number(od.qty);
+  if (!(qty === Math.floor(qty) && qty >= 1 && qty <= OOP_ORDER_QTY_MAX)) {
+    return { error: 'The quantity must be a whole number from 1 to ' + OOP_ORDER_QTY_MAX + '.' };
+  }
+  let row = null;
+  for (let i = 0; i < (rows || []).length; i++) {
+    const o = oopRowObj_(headers, rows[i]);
+    if (o.name === item && String(o.code || '').trim() === code) { row = o; break; }
+  }
+  if (!row) return { error: item + (code ? ' (' + code + ')' : '') + ' is no longer in the OOP pricing sheet — search for the item again.' };
+  const pr = oopPriceByLabel_(row.prices, method);
+  if (!pr) return { error: item + ' no longer has a "' + (method || 'price') + '" price in the OOP pricing sheet — choose the delivery method again.' };
+  const shown = String(od.unitPrice == null ? '' : od.unitPrice).trim();
+  if (shown !== String(pr.value).trim()) {
+    return { error: 'The price of ' + item + (method ? ' (' + method + ')' : '') + ' is now ' + pr.value +
+      ' in the OOP pricing sheet (it read ' + (shown || 'nothing') + ' when you picked it) — choose the item again to quote the new price.' };
+  }
+  const unit = oopMoney_(pr.value);
+  if (unit == null) return { error: 'The OOP pricing sheet lists ' + item + (method ? ' (' + method + ')' : '') + ' at "' + pr.value + '", which is not one amount — enter this order by hand, or ask a manager.' };
+  const rxYes = String(od.rxPresent || '') === 'Yes';
+  const t = oopOrderTotals_(unit, qty, !!(ctx && ctx.taxOn), rxYes, ctx && ctx.rate);
+  const elig = oopOrderElig_(od.elig);
+  if (elig.verdict === 'no' && !elig.confirmed) {
+    return { error: 'This address is outside the delivery area for ' + item + '. Tick the confirmation under OOP Order (the customer was told), or change the order.' };
+  }
+  return { details: { source: 'sheet', item: row.name, code: String(row.code || '').trim(), method: method, unitPrice: String(pr.value).trim(),
+    effective: row.effective || '', qty: qty, subtotal: t.subtotal, taxAmt: t.taxAmt, totalCost: t.totalCost,
+    rxPresent: rxYes ? 'Yes' : 'No', elig: elig } };
+}
+/** The OOP Order's details as the email may carry them. An OOP Order picked
+ *  from the sheet is verified against the sheet as it reads now — the FAIL
+ *  DIRECTION is closed (an unreadable sheet refuses, the oopVerifyQuotes_ rule);
+ *  an order entered by hand passes as entered, marked `source: 'manual'`, and
+ *  the email says it did not come from the pricing sheet. Not an OOP Order:
+ *  nothing to do. Reads the sheet — callers run it BEFORE any lock (g17). */
+function oopOrderVerify_(selections) {
+  const sel = selections || {};
+  const od = sel.oopDetails;
+  if (!od || updateInfoToSubformKey_(sel.updateInfo) !== 'oop') return { details: od || null };
+  if (od.source !== 'sheet') return { details: Object.assign({}, od, { source: 'manual' }) };
+  let headers, rows;
+  try {
+    const sh = oopSheet_();
+    const width = sh.getLastColumn();
+    const last = Math.min(sh.getLastRow(), OOP_MAX_ROWS + 1);
+    if (last < 2) return { error: 'The OOP pricing sheet is empty — the price could not be verified.' };
+    headers = sh.getRange(1, 1, 1, width).getDisplayValues()[0];
+    rows = sh.getRange(2, 1, last - 1, width).getDisplayValues();
+  } catch (err) {
+    return { error: 'The OOP pricing sheet could not be read, so the price could not be verified: ' + err.message };
+  }
+  const state = sel.shippingDetails ? String(sel.shippingDetails.state || '').trim() : '';
+  const rates = getStateTaxRates_() || {};
+  return oopOrderFromRows_(od, headers, rows, { taxOn: !!getFlag_('oopSalesTax'), rate: rates[state] || 0 });
 }
 
 /** PURE (Node-pinned): what ROLE a LocationAcceptance header plays, or ''.
@@ -3576,6 +3691,7 @@ function checkOopEligibility(address, query, opts) {
       };
     });
 
+    oopAttachImageKeys_(items);   // FO-26-112: the drawer's eligibility answer draws the same picture
     return { success: true, formatted: qGeo.formatted, state: qGeo.state, city: qGeo.city,
       cityFrom: qGeo.cityFrom || '',          // B2: '' = the city proper; else 'borough' / 'neighborhood'
       isAdmin: !!emp.isAdmin,                 // B1: an admin sees WHICH delivery-table rows are unusable
@@ -3710,6 +3826,18 @@ function oopRowIsBlank_(row) {
  *  column is the finding, not an empty column.
  *
  *  Read-only, no lock, no row content beyond a couple of sample values. */
+/** 26post O2 — the item-image index for the diagnostics panel: how many items
+ *  have a picture, the last press, and the items whose picture failed (named). */
+function oopImageIndexSummary_() {
+  try {
+    const sh = getKbSS_().getSheetByName(OOP_IMAGE_INDEX_TAB);
+    if (!sh || sh.getLastRow() < 2) return { read: false };
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, OOP_IMAGE_INDEX_HEADERS.length).getDisplayValues();
+    const by = function (st) { return rows.filter(function (r) { return r[3] === st; }); };
+    return { read: true, items: rows.length, withImage: rows.filter(function (r) { return r[2]; }).length, readAt: rows[0][6] || '',
+      later: by('later').length, failed: by('failed').map(function (r) { return { item: r[0], code: r[1], why: r[4] }; }).slice(0, 20) };
+  } catch (e) { return { read: false, error: String(e.message || e) }; }
+}
 function getOopPricingDiagnostics() {
   try {
     const emp = getEmployeeInfo_();
@@ -3788,7 +3916,8 @@ function getOopPricingDiagnostics() {
       eligibility: { open: elig.open, states: elig.states, radius: elig.radius,
         cities: elig.cities, any: elig.any, except: elig.except,
         unknownCount: unknownCount, unknown: elig.unknown },
-      sample: rows ? sh.getRange(2, 1, Math.min(3, rows), width).getDisplayValues() : [] };
+      sample: rows ? sh.getRange(2, 1, Math.min(3, rows), width).getDisplayValues() : [],
+      images: oopImageIndexSummary_() };
   } catch (err) { return { error: String(err.message || err) }; }
 }
 
@@ -6026,6 +6155,207 @@ function kbImageTabServe_(sheet, keys, spec) {
   });
   if (Object.keys(put).length) { try { cache.putAll(put, 21600); } catch (e) {} }
   return res;
+}
+
+// ── 26post O2 (operator 2026-12-09): item images for the OOP Order tool ────
+/** PURE (Node-pinned) — what an OopPricing image cell holds, as somewhere to
+ *  fetch it from: an in-cell image (a CellImage — its Google-hosted content URL
+ *  first, the address it was inserted from after), an =IMAGE("…") formula, or a
+ *  bare https address. `sig` names the source for the next press; null when the
+ *  cell holds no image. */
+function oopImageSource_(value, formula) {
+  if (value && typeof value === 'object' && typeof value.getContentUrl === 'function') {
+    let src = '', cu = '';
+    try { src = typeof value.getUrl === 'function' ? String(value.getUrl() || '') : ''; } catch (e) { src = ''; }
+    try { cu = String(value.getContentUrl() || ''); } catch (e) { cu = ''; }
+    if (!cu && !src) return null;
+    return { kind: 'cell', url: cu || src, alt: (cu && src) ? src : '', sig: src || cu };
+  }
+  const m = /^=\s*IMAGE\(\s*"(https:\/\/[^"]+)"/i.exec(String(formula == null ? '' : formula).trim());
+  if (m) return { kind: 'formula', url: m[1], alt: '', sig: m[1] };
+  const t = String(value == null ? '' : value).trim();
+  if (/^https:\/\/\S+$/i.test(t)) return { kind: 'url', url: t, alt: '', sig: t };
+  return null;
+}
+/** PURE (Node-pinned) — a Google host: the only hosts a retry may send the
+ *  script's own token to (a token sent to any other host is a token given away). */
+function oopImageGoogleHost_(u) {
+  return /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|ggpht\.com|google\.com)(\/|$)/i.test(String(u || ''));
+}
+/** PURE (Node-pinned) — the addresses to try, in order: a Google-hosted cell
+ *  image asked for at OOP_IMAGE_THUMB_PX first (an item picture needs no more,
+ *  and a full photo can pass the store's limit), then as it is, then the address
+ *  it was inserted from. */
+function oopImageTries_(src) {
+  const out = [];
+  if (!src || !src.url) return out;
+  if (src.kind === 'cell' && oopImageGoogleHost_(src.url) && !/=[swh]\d+[^/]*$/.test(src.url)) out.push(src.url + '=s' + OOP_IMAGE_THUMB_PX);
+  out.push(src.url);
+  if (src.alt && out.indexOf(src.alt) < 0) out.push(src.alt);
+  return out;
+}
+/** Fetch one image's bytes. A failure says WHY in words that never quote the
+ *  address — a cell image's content URL is the deployer's (the reason nothing
+ *  of it leaves this function). {contentType, base64} or {error}. */
+function oopImageFetch_(src) {
+  let why = 'could not be fetched';
+  const tries = oopImageTries_(src);
+  for (let i = 0; i < tries.length; i++) {
+    const u = tries[i];
+    let resp = null;
+    try { resp = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true }); }
+    catch (e) { why = 'could not be fetched (the address did not answer)'; continue; }
+    let code = resp.getResponseCode();
+    if ((code === 401 || code === 403) && oopImageGoogleHost_(u)) {
+      try {
+        resp = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+        code = resp.getResponseCode();
+      } catch (e2) { why = 'could not be fetched (the address did not answer)'; continue; }
+    }
+    if (code !== 200) { why = 'the image address answered ' + code; continue; }
+    const blob = resp.getBlob();
+    return { contentType: String(blob.getContentType() || '').split(';')[0].trim().toLowerCase(), base64: Utilities.base64Encode(blob.getBytes()) };
+  }
+  return { error: why };
+}
+/** PURE (Node-pinned) — the index's rows as {name|code → {key, sig}}. */
+function oopImageIndexFrom_(rows) {
+  const out = {};
+  (rows || []).forEach(function (r) {
+    const name = String(r[0] == null ? '' : r[0]).trim();
+    if (!name) return;
+    out[name + '\u0001' + String(r[1] == null ? '' : r[1]).trim()] = { key: String(r[2] || '').trim(), status: String(r[3] || '').trim(), sig: String(r[5] || '').trim() };
+  });
+  return out;
+}
+/** The index as {name|code → {key, …}}; no tab is no images. */
+function oopImageIndex_() {
+  const sh = getKbSS_().getSheetByName(OOP_IMAGE_INDEX_TAB);
+  if (!sh || sh.getLastRow() < 2) return {};
+  return oopImageIndexFrom_(sh.getRange(2, 1, sh.getLastRow() - 1, OOP_IMAGE_INDEX_HEADERS.length).getDisplayValues());
+}
+function getOrCreateOopImageTab_(name, headers) {
+  const ss = getKbSS_();
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(sheetSafeRow_(headers));
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  }
+  return sheet;
+}
+/** PURE (Node-pinned) — one pass over the image column: for each item row, the
+ *  source to fetch, or what to keep. `prior` is the last index; `stored` the
+ *  OopImages keys held whole. An image whose source is unchanged and whose key
+ *  is stored is KEPT without a fetch; at most `max` are fetched per press and
+ *  the rest are "later". Returns {rows: [{name, code, status, key, detail, sig,
+ *  src?}], fetch: count}. */
+function oopImagePlan_(items, prior, stored, max, sigHash) {
+  const out = [];
+  let fetch = 0;
+  (items || []).forEach(function (it) {
+    const k = it.name + '\u0001' + it.code;
+    const prev = (prior || {})[k] || null;
+    if (!it.src) { out.push({ name: it.name, code: it.code, status: 'none', key: '', detail: '', sig: '' }); return; }
+    const sig = sigHash(it.src.sig);
+    if (prev && prev.sig === sig && prev.key && (stored || {})[prev.key]) {
+      out.push({ name: it.name, code: it.code, status: 'kept', key: prev.key, detail: '', sig: sig }); return;
+    }
+    if (fetch >= max) {
+      out.push({ name: it.name, code: it.code, status: 'later', key: prev && (stored || {})[prev.key] ? prev.key : '', detail: 'not read on this press — press again', sig: prev ? prev.sig : '' }); return;
+    }
+    fetch++;
+    out.push({ name: it.name, code: it.code, status: 'fetch', key: '', detail: '', sig: sig, src: it.src, prevKey: prev && (stored || {})[prev.key] ? prev.key : '' });
+  });
+  return { rows: out, fetch: fetch };
+}
+/** Admin — read the OopPricing image column into the OopImages tab and its
+ *  index. The caller is checked first; every read and fetch runs BEFORE the
+ *  lock (g17), the store and the index write under it. Each item's outcome is
+ *  named: read, kept (unchanged), none, later, or failed — with why, in words
+ *  that never quote the image address. A failed read keeps an image already
+ *  stored for that item, and says so. */
+function syncOopItemImages() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isAdmin) return { error: 'Admin access required.' };
+    const sh = oopSheet_();
+    const width = sh.getLastColumn();
+    const last = Math.min(sh.getLastRow(), OOP_MAX_ROWS + 1);
+    if (last < 2) return { error: 'The OOP pricing sheet is empty.' };
+    const headers = sh.getRange(1, 1, 1, width).getDisplayValues()[0];
+    let imgCol = -1;
+    headers.forEach(function (h, i) { if (imgCol < 0 && oopHeaderRole_(h) === 'image') imgCol = i; });
+    if (imgCol < 0) {
+      return { success: true, noImageColumn: true, tab: sh.getName(),
+        message: 'The ' + sh.getName() + ' tab has no image column — add a column headed "Image" and put each item\'s picture in its cell.' };
+    }
+    const disp = sh.getRange(2, 1, last - 1, width).getDisplayValues();
+    const cellRange = sh.getRange(2, imgCol + 1, last - 1, 1);
+    const vals = cellRange.getValues(), forms = cellRange.getFormulas();
+    const items = [];
+    for (let i = 0; i < disp.length; i++) {
+      const o = oopRowObj_(headers, disp[i]);
+      if (!o.name && !o.code) continue;
+      items.push({ name: o.name, code: String(o.code || '').trim(), src: oopImageSource_(vals[i][0], forms[i][0]) });
+    }
+    const imgTab = getKbSS_().getSheetByName(OOP_IMAGES_TAB);
+    const stored = imgTab ? kbImageTabLedger_(imgTab, OOP_IMAGES_HEADERS, OOP_IMAGE_KEY_RE) : {};
+    const plan = oopImagePlan_(items, oopImageIndex_(), stored, OOP_IMAGE_SYNC_MAX, function (x) { return kbSha256Hex_(String(x)).substring(0, 24); });
+    const fresh = [];
+    plan.rows.forEach(function (r) {
+      if (r.status !== 'fetch') return;
+      const got = oopImageFetch_(r.src);
+      delete r.src;
+      const it = got.error ? null : kbImageItem_(got.contentType, got.base64, 'oop', kbSha256Hex_);
+      const why = got.error || (it && it.error) || '';
+      if (why) {
+        r.status = 'failed'; r.key = r.prevKey || '';
+        r.detail = why + (r.prevKey ? ' — the image read before is kept' : '');
+        if (!r.prevKey) r.sig = '';
+      } else {
+        r.key = 'oopimg-' + it.sha.substring(0, 24);
+        r.status = 'read';
+        fresh.push(Object.assign({}, it, { key: r.key }));
+      }
+      delete r.prevKey;
+    });
+    const now = fmtDate_(new Date()) + ' ' + fmtTime_(new Date());
+    let storedN = 0;
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const tab = getOrCreateOopImageTab_(OOP_IMAGES_TAB, OOP_IMAGES_HEADERS);
+      if (!kbImageTabHeaderOk_(tab, OOP_IMAGES_HEADERS)) throw new Error('the ' + OOP_IMAGES_TAB + ' tab\'s header row was changed — restore it to ' + OOP_IMAGES_HEADERS.join(', ') + ' (nothing was stored)');
+      const ledger = kbImageTabLedger_(tab, OOP_IMAGES_HEADERS, OOP_IMAGE_KEY_RE);
+      const add = [], seen = {};
+      fresh.forEach(function (it) { if (!ledger[it.key] && !seen[it.key]) { seen[it.key] = 1; add.push(it); } });
+      if (add.length) appendRowsSafe_(tab, kbManualImagesRows_(add, now));
+      storedN = add.length;
+      const idx = getOrCreateOopImageTab_(OOP_IMAGE_INDEX_TAB, OOP_IMAGE_INDEX_HEADERS);
+      sheetReplaceBody_(idx, OOP_IMAGE_INDEX_HEADERS.length, plan.rows.map(function (r) {
+        return [r.name, r.code, r.key, r.status, r.detail, r.sig, now];   // sheetReplaceBody_ writes columns 0, 1 and 4 as text ('@'), the rest through sheetSafe_
+      }), [0, 1, 4]);
+    } finally { lock.releaseLock(); }
+    const count = function (st) { return plan.rows.filter(function (r) { return r.status === st; }).length; };
+    const failed = plan.rows.filter(function (r) { return r.status === 'failed'; }).map(function (r) { return { item: r.name, code: r.code, why: r.detail }; });
+    try { writeAuditLog_(emp, 'OopItemImagesSync', '', '', false, 0, 'items=' + plan.rows.length + ' read=' + count('read') + ' kept=' + count('kept') + ' stored=' + storedN + ' failed=' + failed.length + ' later=' + count('later'), emp.email || ''); } catch (e) {}
+    return { success: true, tab: sh.getName(), column: headers[imgCol], items: plan.rows.length, withImage: plan.rows.length - count('none'),
+      read: count('read'), kept: count('kept'), stored: storedN, later: count('later'), none: count('none'), failed: failed, readAt: now };
+  } catch (err) { return { error: 'Reading the item images failed: ' + err.message }; }
+}
+/** Employee — item images as data URLs, by key, from the OopImages tab (the
+ *  KbImages reader's rule: a key not stored is `missing`, one that cannot be
+ *  read is `failed`). Read-only, no lock. */
+function getOopItemImages(keys) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Not authorized.' };
+    return kbImageTabServe_(getKbSS_().getSheetByName(OOP_IMAGES_TAB), keys, {
+      headers: OOP_IMAGES_HEADERS, keyRe: OOP_IMAGE_KEY_RE, batch: OOP_IMAGES_BATCH,
+      types: KB_IMG_UPLOAD_TYPES, maxBytes: KB_IMAGE_MAX_BYTES, cachePrefix: OOP_IMAGE_CACHE_PREFIX, headerChangedFails: true });
+  } catch (err) { return { error: err.message }; }
 }
 
 /** DRV-3 (cycle 23 Batch 12) — Employee: article images as data URLs, by key,

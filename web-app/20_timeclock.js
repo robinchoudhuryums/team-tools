@@ -1945,8 +1945,10 @@ function recordPunchCore_(punchType, custom) {
         c.sheet.getRange(target.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(time));
         c.sheet.getRange(target.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(commentLabel));
         adpSetInferred_(c.sheet, target.rowIndex, false);   // E2: a person's time is no longer an inferred one
+        adpSetAdjReason_(c.sheet, target.rowIndex, reason);   // 26post P1 — the rep's own reason, on the row
       } else {
         appendToAdpSheet_(emp, date, time, dir, commentLabel);
+        if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // inside the lock: the last row is this one
       }
       reason = (reason + breakIntentNote_(punchType, custom.breakIntent)).trim();
     } else {
@@ -2059,8 +2061,12 @@ function getMyPayStatement(offset, repEmpId) {
     const range = payPeriodRange_(cycle, currentBiweekly, todayStr, offset);
     if (!range) return { error: 'Could not resolve the pay period.' };
 
-    const ts = buildTimesheetForEmployee_(target, range.start, range.end);
-    if (ts.error) return { error: ts.error };
+    // 26post P2: the over-40 rule reads WHOLE Sunday–Saturday weeks, so the
+    // timesheet is read from the first week's Sunday to the last week's
+    // Saturday, and the period's own days and totals are cut out of it.
+    const wide = buildTimesheetForEmployee_(target, payWeekStart_(range.start), payWeekEnd_(range.end));
+    if (wide.error) return { error: wide.error };
+    const ts = payPeriodSlice_(wide, range.start, range.end);
 
     // Approved PTO in the period (deduction days via getLeaveDeduction_ — the
     // INV-72 authoritative map; status compared NORMALIZED, INV-183).
@@ -2087,6 +2093,43 @@ function getMyPayStatement(offset, repEmpId) {
         target.id, ts.startDate, ts.endDate);
     } catch (e) { adjError = 'Adjustment requests could not be read: ' + e.message; }
 
+    // 26post P1 (operator 2026-12-09): the company holidays in the period — the
+    // ONE calendar (getCompanyHolidays_, H1), so a holiday with no punches is
+    // labelled, never shown as a missing day to "request an edit" for.
+    // 26post P2: read over the whole weeks — a holiday in the period's first
+    // week, before the period starts, still makes that week's hours overtime.
+    let holidaysWide = {}, holidayError = '';
+    try {
+      const years = {};
+      years[wide.startDate.substring(0, 4)] = 1; years[wide.endDate.substring(0, 4)] = 1;
+      holidaysWide = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), wide.startDate, wide.endDate);
+    } catch (e) { holidaysWide = {}; holidayError = 'The company holidays could not be read: ' + e.message; }   // Cycle 27 A5 — SAID, never "no holidays" (g128)
+    const holidays = payStmtHolidays_([Object.keys(holidaysWide).map(function (d) { return { date: d, name: holidaysWide[d] }; })], ts.startDate, ts.endDate);
+
+    // 26post P2 (operator 2026-12-09): overtime — a holiday's worked hours, a
+    // day a manager marked, and what passes 40 worked hours in the week — and
+    // the 8-hour credit for a weekday holiday (no punches; days not yet come
+    // are not counted). A mark that could not be read is SAID (g128).
+    let marks = {}, otError = '';
+    try { marks = overtimeMarksRead_(target.id, wide.startDate, wide.endDate); }
+    catch (e) { otError = 'Overtime marks could not be read: ' + e.message; }
+    const split = payOvertimeSplit_(wide.days.map(function (d) { return { date: d.date, hours: d.hoursWorked }; }), holidaysWide, marks);
+    let ownBounds = null;   // FO-26-109: credited only inside their start and end dates
+    try { ownBounds = empDateBoundsFrom_(getEmployeeRosterRows_())[target.id] || null; } catch (e) { ownBounds = null; }
+    const credits = payHolidayCredits_(holidays, ts.startDate, ts.endDate <= todayStr ? ts.endDate : todayStr, HOLIDAY_CREDIT_HOURS)
+      .filter(function (c) { return payHolidayCovers_(ownBounds, !String(target.email || '').trim(), c.date); });   // Cycle 27 A1: the one rule
+    const creditByDate = {};
+    credits.forEach(function (c) { creditByDate[c.date] = c.hours; });
+    let overtimeHours = 0;
+    ts.days = ts.days.map(function (d) {
+      const sp = split[d.date];
+      const ot = sp ? sp.overtime : 0;
+      overtimeHours += ot;
+      return Object.assign({}, d, { overtime: ot, otWhy: sp ? sp.why : [], otMarked: !!marks[d.date], holidayCredit: creditByDate[d.date] || 0 });
+    });
+    overtimeHours = Math.round(overtimeHours * 100) / 100;
+    const holidayHours = credits.reduce(function (s, c) { return s + c.hours; }, 0);
+
     const rate = empPayRateById_(target.id);
     // TC2-9 (cycle 23 Batch 14): the builder reads THROUGH the archive now, so
     // the note means what it says — the archive was needed and could not be
@@ -2100,10 +2143,13 @@ function getMyPayStatement(offset, repEmpId) {
       incompleteCount: ts.incompleteCount, timezone: ts.timezone,
       pto: pto,
       rate: rate,
-      estGross: rate != null ? Math.round(ts.totalHours * rate * 100) / 100 : null,
+      // P2: worked hours and credited holiday hours at the rate; overtime at 1× (the operator's choice — no premium).
+      estGross: rate != null ? Math.round((ts.totalHours + holidayHours) * rate * 100) / 100 : null,
+      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError, holidayError: holidayError,
       archiveNote: archiveNote,
       adjustments: adjustments,
       adjError: adjError,
+      holidays: holidays,   // 26post P1
       maxOffset: 6,
       viewingOther: viewingOther,
     };
@@ -2771,6 +2817,46 @@ function mgrWorkdaysEnding_(now, tz, n, endOffset, holidays) {
   }
   return out;
 }
+/** PURE (Node-pinned) — FO-26-108: marks each rep row of a Team Punches
+ *  `days` map with its overtime ({overtime, otWhy}) by payOvertimeSplit_ over
+ *  the rows' known hours. `days` must cover whole weeks. */
+function teamCalendarOvertime_(days, holidays, marksRows) {
+  const byRep = {};
+  Object.keys(days || {}).forEach(function (d) {
+    (days[d].reps || []).forEach(function (r) { if (typeof r.hours === 'number') (byRep[r.id] = byRep[r.id] || []).push({ date: d, hours: r.hours }); });
+  });
+  Object.keys(byRep).forEach(function (id) {
+    const split = payOvertimeSplit_(byRep[id], holidays, overtimeMarksFrom_(marksRows || [], id, '0000-01-01', '9999-12-31'));
+    Object.keys(split).forEach(function (d) {
+      if (!(split[d].overtime > 0) || !days[d]) return;
+      (days[d].reps || []).forEach(function (r) { if (r.id === id) { r.overtime = split[d].overtime; r.otWhy = split[d].why; } });
+    });
+  });
+  return days;
+}
+/** PURE (Node-pinned) — FO-26-109: for each weekday holiday of the month, the
+ *  listed reps whose roster dates do not cover it (hired after it, or left
+ *  before it) — {date: [name]}; a holiday every rep is credited is absent. */
+function teamCalendarHolidayExceptions_(holidays, bounds, reps) {
+  const out = {};
+  Object.keys(holidays || {}).forEach(function (d) {
+    if (!payIsWeekday_(d)) return;
+    const names = Object.keys(reps || {}).filter(function (id) { return !payHolidayCovers_(bounds && bounds[id], false, d); })   // listed reps are on the roster
+      .map(function (id) { return reps[id].name; }).sort();
+    if (names.length) out[d] = names;
+  });
+  return out;
+}
+/** PURE (Node-pinned) — Cycle 27 A4: each weekday holiday's credit state for
+ *  Team Punches, {date: 'credited' | 'later'} — 'credited' up to `todayIso`
+ *  (the pay statement's and close card's rule, payHolidayCredits_), 'later' for
+ *  one still to come. A weekend holiday credits nothing and is absent, so the
+ *  page never decides a weekday or a credit itself. */
+function teamCalendarHolidayCredits_(holidays, todayIso) {
+  const out = {};
+  payHolidayCredits_(holidays, '0000-01-01', '9999-12-31', 1).forEach(function (c) { out[c.date] = c.date <= todayIso ? 'credited' : 'later'; });
+  return out;
+}
 function getTeamCalendar(monthIso) {
   try {
     const emp = getEmployeeInfo_();
@@ -2804,7 +2890,10 @@ function getTeamCalendar(monthIso) {
     // lists its punches (live rows first, so last-row-wins still reads the
     // live snapshot a pencil edits; an archived day is past the edit window).
     const monthEnd = monthIso + '-' + String(new Date(Date.UTC(+monthIso.substring(0, 4), +monthIso.substring(5, 7), 0)).getUTCDate()).padStart(2, '0');
-    const read = timesheetRowsInRange_(monthIso + '-01', monthEnd, { keep: (r) => !!reps[String(r[ADP.EMP_ID] || '').trim()] });
+    // FO-26-108: read the month's WHOLE weeks — overtime past 40 hours is per
+    // Sunday–Saturday week — and list only the month's days below.
+    const wide = payWholeWeeks_(monthIso + '-01', monthEnd);
+    const read = timesheetRowsInRange_(wide.start, wide.end, { keep: (r) => !!reps[String(r[ADP.EMP_ID] || '').trim()] });
     const byDay = {};                   // dateIso -> id -> [{time, type, isAdjustment}]
     read.rows.forEach((r) => {
       const dateIso = normalizeDate_(r[ADP.DATE]);
@@ -2909,8 +2998,25 @@ function getTeamCalendar(monthIso) {
       });
     });
 
+    // FO-26-108 (operator 2026-12-10): each rep's overtime on a day, by the pay
+    // statement's rules, over the whole weeks read; then the days outside the
+    // month go. A failed read of the marks or the calendar is SAID (`otError`).
+    let otError = '';
+    try {
+      const years = {};
+      years[wide.start.substring(0, 4)] = 1; years[wide.end.substring(0, 4)] = 1;
+      const holWide = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), wide.start, wide.end);
+      const otSheet = getAdpSS_().getSheetByName(OVERTIME_DAYS_TAB);
+      const marksRows = otSheet ? otSheet.getDataRange().getValues() : [];
+      teamCalendarOvertime_(days, holWide, marksRows);
+    } catch (e) { otError = e.message; }
+    Object.keys(days).forEach(function (d) { if (d.substring(0, 7) !== monthIso) delete days[d]; });
     return {
       month: monthIso, days, holidays,
+      otError: otError,                                // FO-26-108
+      holidayCreditHours: HOLIDAY_CREDIT_HOURS,       // FO-26-108: a weekday holiday credits this to each rep
+      holidayNotCredited: teamCalendarHolidayExceptions_(holidays, empDateBoundsFrom_(rosterRows), reps),   // FO-26-109
+      holidayCredit: teamCalendarHolidayCredits_(holidays, fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE)),   // Cycle 27 A4
       flagRules: PUNCH_FLAG_RULES,   // 26post R17: the thresholds the flags were read against
       rosterCount: Object.keys(reps).length,
       adjustWindowDays: CONFIG.ADJUST_WINDOW_DAYS,
@@ -2954,6 +3060,12 @@ function toDeductionRead_(cell) {
 function updateTimeOffStatus(empId, date, submittedAt, newStatus) {
   const callerEmp = getEmployeeInfo_();
   if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
+  // Cycle 27 A3 (FO-26-92): the submit paths refuse a weekend or a company
+  // holiday (TC-03), but a request filed before its day BECAME a holiday was
+  // approved anyway — the PTO day deducted AND the day credited as paid holiday
+  // hours (P2). The rule is asked again for an approval, before the lock (it
+  // reads the calendar and changes nothing, g17); deny and un-approve stay open.
+  const closedNow = newStatus === 'Approved' ? timeOffClosedDayReason_(String(date || '')) : '';
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   let notifyAfter = null;
@@ -3004,6 +3116,11 @@ function updateTimeOffStatus(empId, date, submittedAt, newStatus) {
             'This employee already has another Pending or Approved request for ' + date +
             ' — approving this one would double-book (and double-deduct) the date. ' +
             'Deny or cancel the other request first.' };
+        }
+
+        if (oldStatus !== 'approved' && newStatus === 'Approved' && closedNow) {
+          return { success: false, error: date + ' is ' + closedNow + ' — no time off is taken that day, and a company holiday is already credited as paid hours. ' +
+            'Deny this request instead.' };
         }
 
         sheet.getRange(i + 1, TO.STATUS + 1).setValue(sheetSafe_(newStatus));
@@ -5217,6 +5334,13 @@ function getEmployeeTimesheetForManager(targetEmpId, startDate, endDate) {
     const target = lookupEmployeeById_(targetEmpId);
     if (!target) return { error: 'Employee not found.' };
     const ts = buildTimesheetForEmployee_(target, startDate, endDate);
+    // 26post P2: Day Edit's Overtime box reads the day's mark. Unreadable is
+    // said (overtimeError), and the box then sends nothing, so a save cannot
+    // clear a mark it never saw.
+    if (!ts.error) {
+      try { ts.overtimeMarks = overtimeMarksRead_(target.id, ts.startDate, ts.endDate); }
+      catch (e) { ts.overtimeError = 'Overtime marks could not be read: ' + e.message; }
+    }
     // FO-26-61 (26post): Day Edit's flag line and R18's lunch suggestion read
     // these, wherever the day was opened from (Team Punches, the close card,
     // Live Status) — the flags by R17's one rule. Best-effort and SAID.
@@ -5602,6 +5726,7 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       sheet.getRange(u.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(timeFull));
       sheet.getRange(u.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(`ADJ-${u.type}`));
       if (u.type === 'ClockIn' || u.type === 'ClockOut') adpSetInferred_(sheet, u.rowIndex, inferredIn[u.type]);   // E2
+      adpSetAdjReason_(sheet, u.rowIndex, trimmedReason);   // 26post P1 — the manager's reason (or none) for THIS edit
       if (targetEmp.sheetId) {
         try {
           const dir = ['ClockIn', 'LunchIn'].indexOf(u.type) >= 0 ? 'IN' : 'OUT';
@@ -5640,6 +5765,7 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       if (inferredIn[a.type]) adpSetInferred_(sheet, sheet.getLastRow(), true);   // E2 — inside the lock, so the last row is this one
       const sugRow = sugLunch && ((a.type === 'LunchOut' && a.time === sugLunch.out) || (a.type === 'LunchIn' && a.time === sugLunch.in));
       if (sugRow) adpSetSource_(sheet, sheet.getLastRow(), ADP_SUGGESTED_LUNCH_MARK);   // 26post R18
+      if (trimmedReason) adpSetAdjReason_(sheet, sheet.getLastRow(), trimmedReason);   // 26post P1
       if (targetEmp.sheetId) {
         try { writeToEmployeeSheet_(targetEmp, date, timeFull, dir, a.type); } catch (e) {}
       }
@@ -5648,10 +5774,28 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       changes.push({ type: a.type, action: 'add' });
     });
 
+    // 26post P2: the Overtime box. Sent only when the modal read the day's
+    // mark (a boolean); written only when it changes, with an audit row.
+    // The punches are written by now: a mark that fails is SAID beside them,
+    // never a failed save that hides saved punches.
+    let overtimeError = '';
+    if (slots && typeof slots.overtime === 'boolean') {
+      try {
+        const was = !!overtimeMarksRead_(targetEmp.id, date, date)[date];
+        if (was !== slots.overtime) {
+          overtimeMarkWrite_(targetEmp.id, date, slots.overtime, callerEmp.email);
+          writeAuditLog_(targetEmp, 'OvertimeMark', date, '', true, daysBack,
+            (slots.overtime ? 'marked overtime' : 'overtime mark removed') + ' by manager' + noteSuffix, callerEmp.email);
+          changes.push({ type: 'day', action: slots.overtime ? 'mark overtime' : 'unmark overtime' });
+        }
+      } catch (e) { overtimeError = 'The punches were saved, but the overtime mark could not be: ' + e.message; }
+    }
+
     return {
       success: true,
       changes: changes.length,
       summary: changes.map(c => `${c.action} ${c.type}`).join(', '),
+      overtimeError: overtimeError,   // 26post P2
     };
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
@@ -5680,6 +5824,7 @@ function exportAdpRange(startDate, endDate) {
     return { success: true, url: result.url, fileName: result.fileName, rowCount: result.rowCount,
       archivedRowCount: result.archivedRowCount || 0,
       inferredCount: result.inferredCount || 0, inferred: result.inferred || [],   // E2
+      holidayCredits: result.holidayCredits || [], holidayError: result.holidayError || '',   // 26post P2
       inferredConfirmedCount: result.inferredConfirmedCount || 0 };   // DQ3
   } catch (err) { return { error: err.message }; }
 }
@@ -5848,6 +5993,12 @@ function empValidateNewEmployee_(p, ctx) {
   row[EMP.MANAGER_EMAIL] = mgrEmail;
   row[EMP.DEPARTMENTS] = deptsOut;
   row[EMP.SCHEDULE] = sched;
+  // FO-26-109: the first day — the form's date, else today (ctx.today).
+  var startIso = String(p.startDate || '').trim();
+  if (startIso && !/^\d{4}-\d{2}-\d{2}$/.test(startIso)) return bad('Start date must be a date (yyyy-MM-dd).');
+  row[EMP.START_DATE] = startIso || String(ctx.today || '');
+  row[EMP.END_DATE] = '';
+  for (var ci = 0; ci < row.length; ci++) { if (row[ci] === undefined) row[ci] = ''; }   // no holes before T and U
   // Cycle 25 FU2: a biweekly rep with no anchor anywhere (theirs or the
   // roster's) has no pay period — their Time / PTO rail shows the calendar
   // month and the biweekly export finds no anchor. The add stands; it says so.
@@ -5911,6 +6062,7 @@ function addEmployee(payload) {
             String(rows[i][EMP.PAY_ANCHOR] || '').trim()) hasBiweeklyAnchor = true;
       }
       check = empValidateNewEmployee_(payload, {
+        today: fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE),   // FO-26-109: the default start date
         existingEmails: existingEmails, existingIds: existingIds, existingNames: existingNames,
         owners: owners,
         managerEmails: getManagerEmails_().map(function (e) { return String(e).toLowerCase(); }),
@@ -6009,12 +6161,19 @@ function offboardFromGateLists_(email) {
   } catch (_) { /* best-effort — the lists above are the prevention; this feeds the detector */ }
   return out;
 }
-function offboardEmployee(repEmpId) {
+function offboardEmployee(repEmpId, lastDay) {
   try {
     var callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { error: 'Admin access required.' };
     repEmpId = String(repEmpId || '').trim();
     if (!repEmpId) return { error: 'No employee specified.' };
+    // FO-27-5 (operator 2026-12-11): the admin is asked for the LAST DAY WORKED
+    // — it bounds the person's holiday credits (payHolidayCovers_). Blank falls
+    // back to today in the managers' frame, as before. Checked before the lock.
+    var mgrToday = fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);
+    var last = String(lastDay || '').trim();
+    if (last && !/^\d{4}-\d{2}-\d{2}$/.test(last)) return { error: 'The last day worked must be a date (yyyy-MM-dd), or blank for today.' };
+    if (last && last > mgrToday) return { error: 'The last day worked (' + last + ') is after today — offboard on or after their last day.' };
     var lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
@@ -6033,7 +6192,16 @@ function offboardEmployee(repEmpId) {
       if (repEmail.toLowerCase() === String(callerEmp.email).toLowerCase()) {
         return { error: 'You cannot offboard yourself — another admin has to do that.' };
       }
+      const startIso = empDateIso_(rows[targetRow][EMP.START_DATE]);
+      if (last && startIso && last < startIso) {
+        return { error: 'The last day worked (' + last + ') is before ' + (repName || repEmpId) + '\'s start date (' + startIso + ').' };
+      }
       sheet.getRange(targetRow + 1, EMP.EMAIL + 1).setValue(sheetSafe_(''));
+      // FO-26-109 / FO-27-5: the last day worked — the admin's answer; with none,
+      // a date an admin already set stands, else today in the managers' frame.
+      const endCell = sheet.getRange(targetRow + 1, EMP.END_DATE + 1);
+      const endWritten = last || empDateIso_(endCell.getValue()) || mgrToday;
+      if (endWritten !== empDateIso_(endCell.getValue())) endCell.setValue(sheetSafe_(endWritten));
       invalidateRosterCache_();
       // S7 (cycle 22): clearing the roster email revoked every IN-APP gate, but
       // MANAGER_EMAILS / ADMIN_EMAILS are Script Properties — an offboarded
@@ -6045,8 +6213,8 @@ function offboardEmployee(repEmpId) {
       writeAuditLog_({ id: repEmpId, name: repName }, 'EmployeeOffboard', '', '', false, 0,
         'id=' + repEmpId + '; name=' + repName +
         (lists.removed.length ? '; removedFrom=' + lists.removed.join('+') : '') +
-        (lists.kept.length ? '; keptIn=' + lists.kept.map(function (k) { return k.prop; }).join('+') : ''), callerEmp.email);
-      return { success: true, id: repEmpId, name: repName, removedFrom: lists.removed, keptIn: lists.kept };
+        (lists.kept.length ? '; keptIn=' + lists.kept.map(function (k) { return k.prop; }).join('+') : '') + '; lastDay=' + endWritten, callerEmp.email);
+      return { success: true, id: repEmpId, name: repName, removedFrom: lists.removed, keptIn: lists.kept, lastDay: endWritten };
     } finally {
       lock.releaseLock();
     }
@@ -6084,6 +6252,7 @@ function managerGetShiftStats(date) {
       const stats = {
         repId: repId, repName: repName,
         totalNotes: 0,
+        noteFiller: 0,      // FO-26-107: notes that look like filler — not counted toward coverage
         flagCounts: { action: 0, training: 0, review: 0 },
         resolvedCount: 0,
         emailsSent: 0,
@@ -6114,10 +6283,12 @@ function managerGetShiftStats(date) {
           }
           if (firstMatch >= 0) {
             const block = sheet.getRange(firstMatch + 2, 1, lastMatch - firstMatch + 1, CN_HEADERS.length).getValues();
+            const seenToday = {};   // FO-26-107: the copy rule, for this day
             for (let i = 0; i < block.length; i++) {
               const note = callNoteRowToObject_({ row: block[i], rowIndex: firstMatch + i + 2 });
               if (note.dateLocal !== date) continue;
               stats.totalNotes++;
+              if (cnNoteFillerReason_(note.caller, note.patientAndTrx, note.issue, note.resolution, seenToday)) stats.noteFiller++;
               if (note.flagType && stats.flagCounts[note.flagType] !== undefined) {
                 stats.flagCounts[note.flagType]++;
               }
@@ -6188,7 +6359,7 @@ function managerGetShiftStats(date) {
         // With an unreadable Sheet the numerator is unknown, not zero, so the
         // ratio is null and the client renders an em dash (INV-129).
         reps[ri].noteCoverage = reps[ri].notesUnavailable
-          ? null : cnNoteCoverage_(reps[ri].totalNotes, cdr ? cdr.totalAnswered : 0);
+          ? null : cnNoteCoverage_(reps[ri].totalNotes, cdr ? cdr.totalAnswered : 0, reps[ri].noteFiller);
       }
     } catch (cdrErr) {
       console.warn('managerGetShiftStats CDR enrichment failed: ' + cdrErr.message);
@@ -6403,6 +6574,7 @@ function sendDailyMissedPunchAlerts() {
     };
 
     missed.forEach(emp => {
+      if (notifyOff_(emp.email, 'missedPunchRep', 'missedPunchRep', 1)) return;   // 26post N
       try {
         appSendMail_({
           to: emp.email,
@@ -6437,7 +6609,7 @@ function sendDailyMissedPunchAlerts() {
       logDigestDelivery_('missedPunch', getManagerEmails_(), 'suppressed', missed.length, 'rode the daily brief');   // G3
       return settle();
     }
-    const recipients = getManagerEmails_();
+    const recipients = notifyKeep_(getManagerEmails_(), 'missedPunch', 'missedPunch', missed.length);   // 26post N
     if (recipients.length > 0) {
       mgrTried = true;
       const list = missed.map(e =>
@@ -6676,6 +6848,9 @@ function sendPayWeekReminders() {
         const pw = payWeekForEmp_({ payCycle: pc.payCycle, payAnchor: pc.payAnchor }, today);
         if (!pw || pw.remindOn !== today) continue;
         if (already[String(email).toLowerCase()]) continue;   // sent by an earlier run today
+        // 26post N: turned off — logged once and recorded as handled today, so
+        // the hourly make-up runs do not log it again.
+        if (notifyOff_(email, 'payWeek', 'payWeek', 1)) { sentNow.push(String(email).toLowerCase()); continue; }
         attempted++;
         const name = String(rows[r][EMP.NAME] || '').trim();
         try {
@@ -6904,14 +7079,19 @@ function getPayPeriodClose() {
     const todayIso = fmtDateTz_(now, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);
     const periods = payPeriodsForClose_(todayIso, cycles, anchor);
     const dated = periods.filter((p) => !p.error);
-    let perDayByEmp = {}, inferredByEmp = {}, punchDaysByEmp = {}, from = '', to = '';
+    let perDayByEmp = {}, inferredByEmp = {}, punchDaysByEmp = {}, from = '', to = '', perDayWide = {}, wide = null;
     if (dated.length) {
       from = dated.reduce((m, p) => (p.start < m ? p.start : m), dated[0].start);
       to = dated.reduce((m, p) => (p.end > m ? p.end : m), dated[0].end);
-      const idx = workedHoursByEmpForRange_(from, to);
-      perDayByEmp = idx.perDayByEmp;
-      inferredByEmp = idx.inferredByEmp || {};   // FR1 — the same one read
-      punchDaysByEmp = idx.punchDaysByEmp || {};  // FO-26-61 — and again
+      // FO-26-108: ONE read over the periods' whole weeks — overtime past 40 is
+      // counted per Sunday–Saturday week — and the plan and the flags kept to
+      // the periods' own span, as before.
+      wide = payWholeWeeks_(from, to);
+      const idx = workedHoursByEmpForRange_(wide.start, wide.end);
+      perDayWide = idx.perDayByEmp;
+      perDayByEmp = payDaysIn_(idx.perDayByEmp, from, to);
+      inferredByEmp = idx.inferredByEmp || {};   // FR1 — the same one read (the plan keeps to each period)
+      punchDaysByEmp = payDaysIn_(idx.punchDaysByEmp || {}, from, to);  // FO-26-61 — and again
     }
     const toRows = getOrCreateTimeOffSheet_().getDataRange().getValues();
     const parRows = getOrCreatePunchAdjustSheet_().getDataRange().getValues();
@@ -6946,12 +7126,28 @@ function getPayPeriodClose() {
       } catch (e) { flagsByEmp = null; flagsError = e.message; }
     }
     const plan = planPayPeriodClose_(roster, perDayByEmp, toRows, parRows, periods, todayIso, CONFIG.ADJUST_WINDOW_DAYS, OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp);
+    // FO-26-108: each period's overtime and holiday hours, by the pay
+    // statement's rules. Best-effort and SAID: a failed read is `payError`.
+    let payError = '';
+    if (wide) {
+      try {
+        const years = {};
+        years[wide.start.substring(0, 4)] = 1; years[wide.end.substring(0, 4)] = 1;
+        const holidays = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), wide.start, wide.end);
+        const otSheet = getAdpSS_().getSheetByName(OVERTIME_DAYS_TAB);
+        const pays = payCloseOvertime_(roster, perDayWide, holidays, otSheet ? otSheet.getDataRange().getValues() : [], periods, todayIso, HOLIDAY_CREDIT_HOURS, empDateBoundsFrom_(rows));
+        const undated = payCloseHolidayUndated_(roster, perDayWide, holidays, periods, todayIso, empDateBoundsFrom_(rows));   // Cycle 27 A1
+        plan.periods.forEach(function (p, i) { if (!p.error) { p.pay = pays[i] || []; p.payUndated = undated[i] || []; } });
+      } catch (e) { payError = e.message; }
+    }
     // The dates listed are Timesheet dates — each in that rep's ROSTER timezone,
     // never CONFIG.TIMEZONE (the card said "Dates in IST" over Chicago dates).
     // One zone on the roster is named; more than one is said, not guessed.
     const zoneList = Object.keys(zones);
     return { periods: plan.periods, orphans: plan.orphans, todayIso: todayIso,
       flagsError: flagsError,   // FO-26-61 — '' when the flags were read
+      payError: payError,       // FO-26-108 — '' when overtime and holidays were read
+      holidayCreditHours: HOLIDAY_CREDIT_HOURS,
       // FO-26-62: the activity half — '' when ActivitySummary was read; and the
       // span's days that have no condensed activity yet (their activity is not read).
       actError: phChecked ? actError : '', actUncondensed: (phChecked && actRange) ? payCloseUncondensed_(dated, actRange.condensed, todayIso) : 0,
@@ -7002,7 +7198,10 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
         `Rows:       ${result.rowCount}\n` +
         (result.inferredCount ? `Inferred:   ${result.inferredCount} punch(es) set from app activity — ` +
           exportInferredLines_(result.inferred, result.inferredCount).join('; ') + '\n' : '') +
-        (result.inferredConfirmedCount ? `Confirmed:  ${exportConfirmedLine_(result.inferredConfirmedCount)}\n` : '') + '\n' +
+        (result.inferredConfirmedCount ? `Confirmed:  ${exportConfirmedLine_(result.inferredConfirmedCount)}\n` : '') +
+        // 26post P2: holiday hours are entered in ADP by hand — listed here, never in the file.
+        (result.holidayCredits && result.holidayCredits.length ? `Holidays:   enter in ADP by hand — ` + exportHolidayLines_(result.holidayCredits).join('; ') + '\n' : '') +
+        (result.holidayError ? `Holidays:   ${result.holidayError}\n` : '') + '\n' +
         `Also accessible as a Google Sheet:\n${result.url}\n\n` +
         `— UMS Time Clock (automated)`,
       htmlBody: buildBrandedEmailHtml_('ADP export ready',
@@ -7012,7 +7211,9 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
           ['Rows', String(result.rowCount)],
         ].concat(result.inferredCount ? [['Inferred from app activity',
           exportInferredLines_(result.inferred, result.inferredCount).join('; ')]] : [])
-          .concat(result.inferredConfirmedCount ? [['Confirmed by a manager', exportConfirmedLine_(result.inferredConfirmedCount)]] : [])) +
+          .concat(result.inferredConfirmedCount ? [['Confirmed by a manager', exportConfirmedLine_(result.inferredConfirmedCount)]] : [])
+          .concat(result.holidayCredits && result.holidayCredits.length ? [['Holiday hours — enter in ADP by hand', exportHolidayLines_(result.holidayCredits).join('; ')]] : [])
+          .concat(result.holidayError ? [['Holiday hours', result.holidayError]] : [])) +
         '',
         { accent: CN_EMAIL_PALETTE.brand, subLabel: 'Payroll', statusLabel: 'Ready',
           ctaUrl: result.url, ctaLabel: 'Open as a Google Sheet' }),
@@ -7202,6 +7403,13 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
                     (cycleFilter ? ` for ${cycleFilter} employees.` : '.') };
   }
   if (!cycleFilter) employeeCount = seenIds.size;
+  // 26post P2 (operator 2026-12-09): the holiday credits in the range — typed
+  // into ADP by hand, so they are LISTED beside the file, never in it. Every
+  // rep on the roster today (and in the pay cycle, when filtered); a weekday
+  // holiday credits HOLIDAY_CREDIT_HOURS. A calendar that could not be read is said.
+  let holidayCredits = [], holidayError = '';
+  try { holidayCredits = exportHolidayCredits_(getEmployeeRosterRows_(), allowedIds, startDate, endDate); }
+  catch (e) { holidayError = 'Holiday credits could not be listed: ' + e.message; }
 
   matched.sort((a, b) => {
     const da = normalizeDate_(a[ADP.DATE]), db = normalizeDate_(b[ADP.DATE]);
@@ -7252,6 +7460,7 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
     // shape — but named beside it: the export link and the automated email.
     inferredCount: inferred.length, inferred: inferred.slice(0, EXPORT_INFERRED_LIST_MAX),
     inferredConfirmedCount: inferredConfirmed,   // DQ3
+    holidayCredits: holidayCredits, holidayError: holidayError,   // 26post P2
     // F1: how many of rowCount came from the cold archive (0 in the normal
     // current-period case). Additive — existing callers ignore it.
     archivedRowCount: archivedRowCount };
@@ -7261,6 +7470,228 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
 // ════════════════════════════════════════════════════════════════════════════
 //  TIMESHEET / CALENDAR BUILDERS
 // ════════════════════════════════════════════════════════════════════════════
+/** PURE (Node-pinned) — 26post P1: a day's adjusted punches that carry a
+ *  reason, [{type, reason}] in row order, one per (type, reason). */
+function adjReasonsOfDay_(punches) {
+  const out = [], seen = {};
+  (punches || []).forEach(function (p) {
+    if (!p || !p.isAdjustment || !p.adjReason) return;
+    const k = p.type + '|' + p.adjReason;
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push({ type: p.type, reason: p.adjReason });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — 26post P1: the company holidays inside [start, end],
+ *  {date: name}, from the per-year lists getCompanyHolidays_ returns. */
+function payStmtHolidays_(lists, start, end) {
+  const out = {};
+  (lists || []).forEach(function (list) {
+    (list || []).forEach(function (h) {
+      const d = h && String(h.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= start && d <= end) out[d] = String(h.name || 'Company holiday');
+    });
+  });
+  return out;
+}
+// ── 26post P2 (operator 2026-12-09): paid holidays and overtime ──────────────
+// The rules are the operator's (00_config.js names them beside the constants).
+/** PURE (Node-pinned) — the first day (Sunday) of `iso`'s pay week. */
+function payWeekStart_(iso) {
+  const t = new Date(String(iso) + 'T12:00:00Z');
+  t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() - PAY_WORKWEEK_START_DOW + 7) % 7));
+  return isoFromUtc_(t);
+}
+/** PURE (Node-pinned) — the last day (Saturday) of `iso`'s pay week. */
+function payWeekEnd_(iso) {
+  const t = new Date(payWeekStart_(iso) + 'T12:00:00Z');
+  t.setUTCDate(t.getUTCDate() + 6);
+  return isoFromUtc_(t);
+}
+/** PURE (Node-pinned) — Monday to Friday: every rep's workdays (the operator: the whole team works M–F). */
+function payIsWeekday_(iso) {
+  const d = new Date(String(iso) + 'T12:00:00Z').getUTCDay();
+  return d >= 1 && d <= 5;
+}
+/** PURE (Node-pinned) — each worked day's hours split into regular and
+ *  overtime. `days` [{date, hours}] must cover WHOLE pay weeks (a week cut
+ *  short undercounts the 40); `holidays` {date: name}; `marks` {date: true}.
+ *  In date order within a week: a holiday's worked hours are all overtime; a
+ *  marked weekday's hours past the day limit, a marked weekend day's all;
+ *  what is left counts toward the weekly limit, and what passes it is
+ *  overtime on the day it passes. Credited holiday hours are not in `days`, so
+ *  they never count toward the 40. {date: {regular, overtime, why: []}}. */
+function payOvertimeSplit_(days, holidays, marks, rules) {
+  const r = rules || { dayHours: PAY_OVERTIME_DAY_HOURS, weekHours: PAY_OVERTIME_WEEKLY_HOURS };
+  const round = function (n) { return Math.round(n * 100) / 100; };
+  const byWeek = {};
+  (days || []).forEach(function (d) {
+    if (!d || typeof d.hours !== 'number' || !(d.hours > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.date || ''))) return;
+    const wk = payWeekStart_(d.date);
+    (byWeek[wk] = byWeek[wk] || []).push(d);
+  });
+  const out = {};
+  Object.keys(byWeek).forEach(function (wk) {
+    let cum = 0;
+    byWeek[wk].sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (d) {
+      const why = [];
+      let ot = 0;
+      if (holidays && holidays[d.date]) { ot = d.hours; why.push('holiday'); }
+      else if (marks && marks[d.date]) {
+        ot = payIsWeekday_(d.date) ? Math.max(0, d.hours - r.dayHours) : d.hours;
+        if (ot > 0) why.push('marked');
+      }
+      let reg = d.hours - ot;
+      if (cum + reg > r.weekHours) {
+        const over = Math.min(reg, cum + reg - r.weekHours);
+        if (over > 0) { reg -= over; ot += over; why.push('week'); }
+      }
+      cum += reg;
+      out[d.date] = { regular: round(reg), overtime: round(ot), why: why };
+    });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — FO-26-108: each period's overtime and holiday hours
+ *  per rep, by the pay statement's rules (payOvertimeSplit_ over whole weeks,
+ *  payHolidayCredits_ up to today). `perDayByEmp` {id: {date: hours | marker}}
+ *  must cover the periods' WHOLE weeks; `holidays` {date: name} likewise.
+ *  `bounds` {id: {start, end}} (FO-26-109) limits who is credited a holiday,
+ *  by payHolidayCovers_ (Cycle 27 A1 — an offboarded rep needs an EndDate).
+ *  [{id, name, overtime, holiday}] per period index, reps with neither left out. */
+function payCloseOvertime_(roster, perDayByEmp, holidays, marksRows, periods, todayIso, creditHours, bounds) {
+  const r2 = function (n) { return Math.round(n * 100) / 100; };
+  return (periods || []).map(function (per) {
+    if (!per || per.error) return [];
+    const upTo = per.end <= todayIso ? per.end : todayIso;
+    const credits = payHolidayCredits_(holidays, per.start, upTo, creditHours);
+    const out = [];
+    (roster || []).forEach(function (emp) {
+      if (emp.payCycle !== per.cycle) return;
+      const days = [];
+      const pd = (perDayByEmp && perDayByEmp[emp.id]) || {};
+      Object.keys(pd).forEach(function (d) { if (typeof pd[d] === 'number') days.push({ date: d, hours: pd[d] }); });
+      const split = payOvertimeSplit_(days, holidays, overtimeMarksFrom_(marksRows || [], emp.id, '0000-01-01', '9999-12-31'));
+      let ot = 0;
+      Object.keys(split).forEach(function (d) { if (d >= per.start && d <= per.end) ot += split[d].overtime; });
+      const b = bounds && bounds[emp.id];
+      const hol = credits.filter(function (c) { return payHolidayCovers_(b, emp.offboarded, c.date); }).reduce(function (s, c) { return s + c.hours; }, 0);   // Cycle 27 A1
+      if (ot > 0 || hol > 0) out.push({ id: emp.id, name: emp.name, overtime: r2(ot), holiday: r2(hol) });
+    });
+    return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  });
+}
+/** PURE (Node-pinned) — FO-26-109: whether a person's roster dates cover a
+ *  day. A blank start is "since before records began", a blank end "still
+ *  here"; no bounds at all covers every day. */
+function empDatesCover_(b, date) {
+  if (!b) return true;
+  if (b.start && date < b.start) return false;
+  if (b.end && date > b.end) return false;
+  return true;
+}
+/** PURE (Node-pinned) — Cycle 27 A1 (INV-530): whether a company holiday on
+ *  `date` is credited to a person — the ONE rule the export's holiday list, the
+ *  pay-period close card, the pay statement and Team Punches share. Inside their
+ *  roster dates; and someone no longer on the roster only up to an EndDate —
+ *  without one, when they left is not known, so they are never credited by
+ *  default (the close card names them instead, `payCloseHolidayUndated_`). */
+function payHolidayCovers_(bounds, offboarded, date) {
+  if (offboarded && !(bounds && bounds.end)) return false;
+  return empDatesCover_(bounds, date);
+}
+/** PURE (Node-pinned) — Cycle 27 A1: per close-card period, the people off the
+ *  roster with NO EndDate who worked in the period while it credits a weekday
+ *  holiday (up to today) — payHolidayCovers_ credits them nothing, and the card
+ *  says so by name, with where to set the date. [[name]] per period index. */
+function payCloseHolidayUndated_(roster, perDayByEmp, holidays, periods, todayIso, bounds) {
+  return (periods || []).map(function (per) {
+    if (!per || per.error) return [];
+    const upTo = per.end <= todayIso ? per.end : todayIso;
+    if (!payHolidayCredits_(holidays, per.start, upTo, 1).length) return [];
+    const out = [];
+    (roster || []).forEach(function (emp) {
+      if (emp.payCycle !== per.cycle || !emp.offboarded) return;
+      const b = bounds && bounds[emp.id];
+      if (b && b.end) return;
+      const pd = (perDayByEmp && perDayByEmp[emp.id]) || {};
+      if (Object.keys(pd).some(function (d) { return d >= per.start && d <= per.end && typeof pd[d] === 'number'; })) out.push(emp.name);
+    });
+    return out.sort(function (a, b) { return a.localeCompare(b); });
+  });
+}
+/** PURE (Node-pinned) — FO-26-108: a {id: {date: x}} map cut to [from, to]. */
+function payDaysIn_(byEmp, from, to) {
+  const out = {};
+  Object.keys(byEmp || {}).forEach(function (id) {
+    const m = {};
+    Object.keys(byEmp[id] || {}).forEach(function (d) { if (d >= from && d <= to) m[d] = byEmp[id][d]; });
+    out[id] = m;
+  });
+  return out;
+}
+/** PURE (Node-pinned) — FO-26-108: the Sunday that starts the week of `fromIso`
+ *  and the Saturday that ends the week of `toIso` — the span overtime is
+ *  counted over (payOvertimeSplit_ needs whole weeks). */
+function payWholeWeeks_(fromIso, toIso) {
+  const start = payWeekStart_(fromIso);
+  const e = new Date(payWeekStart_(toIso) + 'T00:00:00Z');
+  e.setUTCDate(e.getUTCDate() + 6);
+  return { start: start, end: e.toISOString().slice(0, 10) };
+}
+/** PURE (Node-pinned) — the holiday credits in [start, end]: a company holiday
+ *  on a weekday credits `hours`; a weekend holiday credits nothing. */
+function payHolidayCredits_(holidays, start, end, hours) {
+  return Object.keys(holidays || {}).filter(function (d) { return d >= start && d <= end && payIsWeekday_(d); }).sort()
+    .map(function (d) { return { date: d, name: holidays[d], hours: hours }; });
+}
+/** PURE (Node-pinned) — a timesheet read over whole weeks, cut to the period:
+ *  the period's days, and totals counted over them the way the builder counts. */
+function payPeriodSlice_(ts, start, end) {
+  const days = (ts.days || []).filter(function (d) { return d.date >= start && d.date <= end; });
+  let totalHours = 0, daysWorked = 0, incompleteCount = 0;
+  days.forEach(function (d) {
+    if (typeof d.hoursWorked === 'number') { totalHours += d.hoursWorked; daysWorked++; }
+    if (d.isIncomplete) incompleteCount++;
+  });
+  return Object.assign({}, ts, { startDate: start, endDate: end, days: days, totalHours: totalHours, daysWorked: daysWorked, incompleteCount: incompleteCount });
+}
+/** PURE (Node-pinned) — the marked days for one rep in [start, end] from the
+ *  OvertimeDays rows: the LATEST row per date wins ("yes" marks, anything else
+ *  clears). {date: true}. */
+function overtimeMarksFrom_(rows, empId, start, end) {
+  const latest = {};
+  for (let i = 1; i < (rows || []).length; i++) {
+    const r = rows[i];
+    if (String(r[0] || '').trim() !== empId) continue;
+    const d = normalizeDate_(r[1]);
+    if (!d || d < start || d > end) continue;
+    latest[d] = String(r[2] || '').trim().toLowerCase() === 'yes';
+  }
+  const out = {};
+  Object.keys(latest).forEach(function (d) { if (latest[d]) out[d] = true; });
+  return out;
+}
+/** A rep's marked days. No tab yet is "none marked"; a failed read THROWS —
+ *  callers say so (never an unmarked week that reads as checked, g128). */
+function overtimeMarksRead_(empId, start, end) {
+  const sh = getAdpSS_().getSheetByName(OVERTIME_DAYS_TAB);
+  if (!sh) return {};
+  return overtimeMarksFrom_(sh.getDataRange().getValues(), empId, start, end);
+}
+/** Record a manager's overtime mark (or its removal) on a day: one row, plain
+ *  text. The caller holds the ScriptLock (managerSaveDay). */
+function overtimeMarkWrite_(empId, date, on, byEmail) {
+  const ss = getAdpSS_();
+  let sh = ss.getSheetByName(OVERTIME_DAYS_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(OVERTIME_DAYS_TAB);
+    appendRowsTextSafe_(sh, [OVERTIME_DAYS_HEADERS], OVERTIME_DAYS_TEXT_IDX);
+    sh.setFrozenRows(1);
+  }
+  appendRowsTextSafe_(sh, [[empId, date, on ? 'yes' : 'no', String(byEmail || ''), fmtDate_(new Date()) + ' ' + fmtTime_(new Date())]], OVERTIME_DAYS_TEXT_IDX);
+}
 function buildTimesheetForEmployee_(emp, startDate, endDate) {
   // Cycle-9 L-1: shape-validate + span-cap the range — this was the only
   // range read with neither (every sibling caps: CN history 90d, metrics
@@ -7286,7 +7717,8 @@ function buildTimesheetForEmployee_(emp, startDate, endDate) {
     const type    = normalizeType_(rawType);
     if (!byDate[rowDate]) byDate[rowDate] = [];
     byDate[rowDate].push({ time: normalizeTime_(r[ADP.TIME]), type,
-      isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r) });
+      isAdjustment: rawType.indexOf('ADJ-') === 0, inferred: adpRowInferred_(r),
+      adjReason: adpRowAdjReason_(r) });   // 26post P1
   });
 
   let totalHours = 0, daysWorked = 0, incompleteCount = 0;
@@ -7339,6 +7771,7 @@ function buildTimesheetForEmployee_(emp, startDate, endDate) {
       clockOut: pm.ClockOut || null,  adjClockOut: !!adjMap.ClockOut,
       infClockOut: !!(pm.ClockOut && infMap.ClockOut),  // E2
       hoursWorked, isIncomplete, inProgress,
+      adjReasons: adjReasonsOfDay_(punches),   // 26post P1 — why the day's adjusted punches changed
     });
     cur.setUTCDate(cur.getUTCDate() + 1);
   }
@@ -8848,6 +9281,112 @@ function appendToAdpSheet_(emp, date, time, dir, commentValue) {
   getAdpSS_().getSheetByName(CONFIG.ADP_TAB)
     .appendRow(sheetSafeRow_([emp.id, emp.name, date, time, dir, 'None', 'Missing punch', 'SUBMIT', commentValue]));
 }
+/** 26post P2 — the export's holiday credits: [{id, name, date, holiday, hours}]
+ *  for every rep on the roster today (inside `allowedIds` when the export is
+ *  one pay cycle's), one per weekday holiday in [start, end], by date then name. */
+function exportHolidayCredits_(empRows, allowedIds, start, end) {
+  const years = {};
+  years[start.substring(0, 4)] = 1; years[end.substring(0, 4)] = 1;
+  const hol = payStmtHolidays_(Object.keys(years).map(function (y) { return getCompanyHolidays_(Number(y)); }), start, end);
+  return exportHolidayCreditRows_(empRows, allowedIds, payHolidayCredits_(hol, start, end, HOLIDAY_CREDIT_HOURS));
+}
+/** PURE (Node-pinned) — the credit list for the reps the export covers. */
+function exportHolidayCreditRows_(empRows, allowedIds, credits) {
+  // FO-26-109: a holiday is credited only inside a person's start and end
+  // dates; an offboarded rep WITH an end date is credited the holidays before
+  // it (one with none is left out, as before — when they left is not known).
+  const bounds = empDateBoundsFrom_(empRows);
+  const reps = [];
+  for (let i = 1; i < (empRows || []).length; i++) {
+    const id = payrollSubjectId_(empRows[i]);
+    if (!id || (allowedIds && !allowedIds.has(id))) continue;
+    const off = !empRosterEmail_(empRows[i]);
+    if (off && !(bounds[id] && bounds[id].end)) continue;   // payHolidayCovers_ credits them nothing
+    reps.push({ id: id, name: String(empRows[i][EMP.NAME] || '').trim(), offboarded: off });
+  }
+  reps.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  const out = [];
+  (credits || []).forEach(function (c) {
+    reps.forEach(function (r) { if (payHolidayCovers_(bounds[r.id], r.offboarded, c.date)) out.push({ id: r.id, name: r.name, date: c.date, holiday: c.name, hours: c.hours }); });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — FO-26-109: a roster date cell as yyyy-MM-dd, or ''.
+ *  The cached roster has already formatted a Date cell (getEmployeeRosterRows_);
+ *  a typed string is taken only in that shape. */
+function empDateIso_(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : fmtDate_(v);
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v == null ? '' : v).trim());
+  return m ? m[1] : '';
+}
+/** PURE (Node-pinned) — FO-26-109: {id: {start, end}} for every row with a
+ *  payroll id (an offboarded rep included) and a start or end date. */
+function empDateBoundsFrom_(rows) {
+  const out = {};
+  for (let i = 1; i < (rows || []).length; i++) {
+    const id = payrollSubjectId_(rows[i]);
+    if (!id) continue;
+    const start = empDateIso_(rows[i][EMP.START_DATE]), end = empDateIso_(rows[i][EMP.END_DATE]);
+    if (start || end) out[id] = { start: start, end: end };
+  }
+  return out;
+}
+/** PURE (Node-pinned) — Cycle 27 A6 (INV-537): the people ON the roster (an
+ *  email) whose EndDate is already past — offboarding writes one, so a row
+ *  with both was re-onboarded by hand and keeps a date that stops its holiday
+ *  credits (payHolidayCovers_) silently. Names, sorted. */
+function rosterPastEndDates_(rows, todayIso) {
+  const out = [];
+  for (let i = 1; i < (rows || []).length; i++) {
+    if (!empRosterEmail_(rows[i])) continue;
+    const end = empDateIso_(rows[i][EMP.END_DATE]);
+    if (end && end < todayIso) out.push(String(rows[i][EMP.NAME] || '').trim() || String(rows[i][EMP.ID] || '').trim());
+  }
+  return out.sort(function (a, b) { return a.localeCompare(b); });
+}
+/** FO-26-109 — ADMIN-gated: set (or clear, with '') a person's start and end
+ *  dates — on the roster or offboarded. Refused before the lock; a start after
+ *  the end is refused by name. */
+function adminSetEmployeeDates(empId, startDate, endDate) {
+  try {
+    const caller = getEmployeeInfo_();
+    if (!caller || !caller.isAdmin) return { error: 'Admin access required.' };
+    const id = String(empId || '').trim();
+    const start = String(startDate || '').trim(), end = String(endDate || '').trim();
+    const shape = /^\d{4}-\d{2}-\d{2}$/;
+    if (!id) return { error: 'No employee given.' };
+    if ((start && !shape.test(start)) || (end && !shape.test(end))) return { error: 'Dates are yyyy-MM-dd, or blank.' };
+    if (start && end && start > end) return { error: 'The start date is after the end date.' };
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    let name = '';
+    try {
+      const sheet = getAdpSS_().getSheetByName(CONFIG.EMPLOYEE_TAB);
+      const ids = sheet.getRange(2, EMP.ID + 1, Math.max(sheet.getLastRow() - 1, 1), 1).getValues();
+      let at = -1;
+      for (let i = 0; i < ids.length; i++) { if (String(ids[i][0] || '').trim() === id) { at = i; break; } }
+      if (at < 0) return { error: 'Employee not found: ' + id };
+      name = String(sheet.getRange(at + 2, EMP.NAME + 1).getValue() || '').trim();
+      sheet.getRange(at + 2, EMP.START_DATE + 1, 1, 2).setValues(sheetSafeRows_([[start, end]]));
+      invalidateRosterCache_();
+    } finally { lock.releaseLock(); }
+    try { writeAuditLog_(caller, 'EmployeeDates', '', '', false, 0, id + ': start ' + (start || 'blank') + ', end ' + (end || 'blank')); } catch (_) {}
+    return { success: true, id: id, name: name, startDate: start, endDate: end };
+  } catch (err) { return { error: err.message }; }
+}
+/** PURE (Node-pinned) — P2: the export's holiday lines, one per holiday:
+ *  "2026-11-26 Thanksgiving — 8 h each: Avery Blake, Sam Ortiz". */
+function exportHolidayLines_(list) {
+  const byDate = {};
+  (list || []).forEach(function (c) {
+    const k = c.date + '|' + c.holiday + '|' + c.hours;
+    (byDate[k] = byDate[k] || []).push(c.name || c.id);
+  });
+  return Object.keys(byDate).sort().map(function (k) {
+    const p = k.split('|');
+    return p[0] + ' ' + p[1] + ' — ' + p[2] + ' h each: ' + byDate[k].join(', ');
+  });
+}
 /** PURE (Node-pinned) — round 12 E2: the inferred punches an export names,
  *  one line each ("Avery Blake · 2026-10-27 · Clock In 07:56"), and how many
  *  more when the list was capped. */
@@ -8877,6 +9416,29 @@ function adpSetSource_(sheet, rowIndex, mark) {
   }
   if (mark && !String(sheet.getRange(1, col).getValue() || '').trim()) sheet.getRange(1, col).setValue(sheetSafe_('Source'));
   sheet.getRange(rowIndex, col).setValue(sheetSafe_(mark || ''));
+}
+/** 26post P1 (operator 2026-12-09) — write column K (ADP.ADJ_REASON), the
+ *  reason an adjusted punch gives, so the pay statement can say why a day
+ *  changed. Free text a person typed, so a plain-text cell ('@', g144 — a
+ *  reason of "3/4" must stay "3/4"). '' clears a reason an earlier edit left
+ *  (a later edit with no reason does not keep the old one's word). A tab with
+ *  no column K grows one only to hold a reason. Callers hold the script lock. */
+function adpSetAdjReason_(sheet, rowIndex, reason) {
+  const col = ADP.ADJ_REASON + 1;
+  const text = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, ADP_ADJ_REASON_MAX);
+  if (sheet.getMaxColumns() < col) {
+    if (!text) return;
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), col - sheet.getMaxColumns());
+  }
+  if (text && !String(sheet.getRange(1, col).getValue() || '').trim()) sheet.getRange(1, col).setValue(sheetSafe_(ADP_ADJ_REASON_HEADER));
+  const cell = sheet.getRange(rowIndex, col);
+  cell.setNumberFormat('@');
+  cell.setValue(sheetText_(text));
+}
+/** PURE (Node-pinned) — P1: an adjusted Timesheet row's reason, '' for none or a row that is not an adjustment. */
+function adpRowAdjReason_(row) {
+  if (!row || String(row[ADP.COMMENTS] || '').indexOf('ADJ-') !== 0) return '';
+  return String(row[ADP.ADJ_REASON] == null ? '' : row[ADP.ADJ_REASON]).trim().slice(0, ADP_ADJ_REASON_MAX);
 }
 /** PURE (Node-pinned) — is this Timesheet row marked inferred? A CONFIRMED
  *  row is not: its time has been checked by a manager (DQ3). */
@@ -9473,7 +10035,7 @@ function confirmInferredForEmployee_(emp, date, punchType, reqTime, approverEmai
  *  Deferred past the ScriptLock by the caller (M-7). */
 function notifyManagersOfAdjustRequests_(emp, entries) {
   try {
-    const to = getManagerEmails_();
+    const to = notifyKeep_(getManagerEmails_(), 'adjustRequests');   // 26post N
     if (!to || !to.length || !entries || !entries.length) return;
     const n = entries.length;
     const subj = `${emp.name} requested ${n} punch adjustment${n === 1 ? '' : 's'}`;
@@ -9509,6 +10071,7 @@ function notifyManagersOfAdjustRequests_(emp, entries) {
  *  already committed — and PHI-free (a punch time is not clinical data). */
 function notifyEmployeeOfAdjustDecision_(emp, date, punchType, reqTime, reason, newStatus, action, endTime, intentNote) {
   if (!emp || !emp.email) return;
+  if (!notifyEmailWanted_(emp.email, 'adjustDecision')) return;   // 26post N
   try {
     const approved = newStatus === 'Approved';
     const verb = approved ? 'approved' : 'denied';
@@ -9633,7 +10196,12 @@ function resumeShiftForEmployee_(targetEmp, date, resumeTime, actorEmail, reason
   const inFull = resumeTime + ':00';
   // Convert in place — the row keeps its TIME and changes only what it means.
   co.sheet.getRange(co.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_('ADJ-LunchOut'));
+  // Cycle 27 A2 (INV-507): the retyped row's column K is REWRITTEN — whatever
+  // explained the Clock Out (an earlier fix's words) no longer explains it — and
+  // the Lunch In carries the request's reason, both through the one writer.
+  adpSetAdjReason_(co.sheet, co.rowIndex, reason);
   appendToAdpSheet_(targetEmp, date, inFull, 'IN', 'ADJ-LunchIn');
+  if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // inside the caller's lock: the last row is this one
   // F62: the index says what the sheet now says — the Clock Out row is a Lunch
   // Out, and a Lunch In sits at the new last row.
   adjustIndexRetype_(c, date, co.rowIndex, 'ClockOut', 'LunchOut');
@@ -9705,11 +10273,13 @@ function writeAdjustPunchForEmployee_(targetEmp, date, punchType, time, actorEma
     c.sheet.getRange(target.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(timeFull));
     c.sheet.getRange(target.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(commentLabel));
     adpSetInferred_(c.sheet, target.rowIndex, false);   // E2: an approved time replaces an inferred one
+    adpSetAdjReason_(c.sheet, target.rowIndex, reason);   // 26post P1 — the request's reason, on the row
     // TC-05 (cycle 23): keep a caller's ctx current, so a later check in the
     // same run (a Clock Out approved after its Clock In) reads this time.
     ((c.all || {})[key] || []).forEach(function (m) { if (m.rowIndex === target.rowIndex) { m.time = time; m.inferred = false; m.confirmed = false; } });   // DS1: the mark was cleared just above
   } else {
     appendToAdpSheet_(targetEmp, date, timeFull, dir, commentLabel);
+    if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // 26post P1 — before the index records the row
     if (c.all) adjustIndexAppend_(c, date, punchType, c.sheet.getLastRow(), time);
   }
   if (targetEmp.sheetId) {
@@ -9935,7 +10505,7 @@ function managerSaveDayRange(targetEmpId, fromDate, toDate, slots, reason) {
   finally { lock.releaseLock(); }
 }
 function notifyManagerOldAdjustment_(emp, punchType, date, time, daysBack, reason) {
-  const recipients = getManagerEmails_();
+  const recipients = notifyKeep_(getManagerEmails_(), 'adjustRequests');   // 26post N
   if (recipients.length === 0) return;
   try {
     const empTz = empTz_(emp);
@@ -9976,6 +10546,7 @@ function notifyManagerOldAdjustment_(emp, punchType, date, time, daysBack, reaso
 }
 function notifyEmployeeOfDecision_(emp, date, type, notes, newStatus) {
   if (!emp || !emp.email) return;
+  if (!notifyEmailWanted_(emp.email, 'timeOffDecision')) return;   // 26post N
   try {
     const verb = newStatus === 'Approved' ? 'approved' :
                  newStatus === 'Denied'   ? 'denied'   : 'updated';

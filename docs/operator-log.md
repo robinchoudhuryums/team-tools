@@ -11,6 +11,135 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-11 — Cycle 27 FO-27-2 + FO-27-5 (overtime is ADP's; offboarding asks for the last day)
+
+**ADP calculates the overtime it pays** (operator, 2026-12-11): the pay statement, the pay-period close card and Day Edit's Overtime box now say Team Tools' overtime is its own reading of the punches, and a manager's Overtime mark stays in Team Tools — nothing new rides beside the export. **Offboard asks for the last day worked** (today filled in; leave it blank for today): it becomes the person's end date, which bounds their holiday credits; a day after today, or before their start date, is refused before anything changes. Adds no Script Property, tab or column.
+
+## 2026-12-11 — Cycle 27 A1–A6 (the Time Clock payroll seam targeted audit)
+
+A company holiday now credits the same people on the pay statement, the pay-period close card, Team Punches and the export's holiday list: someone off the roster is credited only up to an end date. The close card had been crediting every rep offboarded before end dates existed (2026-12-10); it now names any of them who worked in a period that credits a holiday, with where to set the date. **Operator action (not blocking):** set an end date in Admin → Config → Team Members for each person offboarded before 2026-12-10 who should be credited a holiday before they left. Approving time off now refuses a day that has since become a company holiday or a weekend, naming it ("Deny this request instead"). An approved resume request writes its reason on the converted Lunch Out and the Lunch In. Team Punches says a holiday still to come "will be credited … when the day comes". The pay statement says when the holiday calendar could not be read. Admin → System has a new check, "Nobody on the roster carries an end date that has passed", for a person re-onboarded by hand (Team Members shows "ended?" on their row). Adds no Script Property, tab or column.
+
+## 2026-12-10 — 26post FO round 3 (coverage, overtime and holidays for managers, roster dates, contrast)
+
+Note coverage never reads over 100%, and notes that look like filler (almost no words, placeholder words, an exact
+copy) are not counted — managers see "· N thin" beside a coverage figure and can open the list. Team Punches and the
+pay-period close card show overtime and holiday hours by the pay statement's rules. The roster gains StartDate and
+EndDate (columns T and U — add the headers; see docs/operator-state.md): a holiday is credited only between them;
+set end dates for people offboarded earlier if they should be credited holidays before they left. Light-mode text that
+was faded below AA reads now. Deploy Team Tools.
+
+## 2026-12-10 — 26post G (the New day card) + FO-26-114
+
+A window left open from an earlier day now opens, on its first use, with a **New day** card: it shows the person's
+clock status and one button, **Start my day**, which reloads the app (the latest version, today's data) and starts the
+day's activity from that click — a click on a stale window no longer counts as being at work. It needs a new day AND
+four hours without use, so an evening shift that crosses midnight is never interrupted. Nothing to set up. Deploy
+Team Tools.
+
+## 2026-12-10 — 26post N (email notifications per person) + FO-26-112
+
+Everyone now has **Settings → Email notifications**: one switch per automated email they receive, each line saying
+where the same thing still shows in the app. Documents to sign, coaching, a failed form submission and the app's
+alarms are always emailed and listed as such. The choices live in a new `NotifyPrefs` tab of the ADP spreadsheet
+(created on first use — leave it to the app). Admin → System → Email deliveries shows a turned-off email as
+**Turned off**. The external email composer's price picker and the Reference drawer's price lookup now show the
+item pictures too. Item pictures stay on the admin press (no nightly read — FO-26-113). Deploy Team Tools.
+
+## 2026-12-10 — 26post O2 (OOP item pictures)
+
+Adds operator steps (see docs/operator-state.md, "OOP item pictures"): put each item's picture in an
+**Image** column of the OopPricing tab, then press **Admin → System → Reference lookups → Read item
+pictures from the sheet** — and again after you change pictures. The app keeps them in two new tabs of
+the KB spreadsheet (`OopImages`, `OopImageIndex`) — leave those alone. The OOP Order picker shows each
+item's picture. Deploy Team Tools.
+
+## 2026-12-10 — 26post O1 (the OOP Order tool)
+
+Adds NO operator state: it reads the KB spreadsheet's OopPricing and LocationAcceptance tabs as the
+Reference drawer does.
+
+- The department email's OOP Order now picks the item from the OOP pricing sheet (by name or HCPCS),
+  the delivery method from that item's price columns, and a quantity; the total fills in. The price is
+  read from the sheet again when the email is previewed and sent — a price you change in the sheet
+  meanwhile refuses the send, saying the new price.
+- The shipping address is checked against the item's Area Eligibility; outside the area the rep must
+  confirm the customer was told, and the email says so. "Enter a price by hand" stays for items the
+  sheet does not carry. The sales-tax fields are still behind Admin → Config → Features → OOP
+  sales-tax calculator. Deploy Team Tools.
+
+## 2026-12-10 — 26post S1 + S3 (the Stats card; Spanish-queue calls)
+
+Adds NO operator state: the DQE tab's Queue Split column (written by call-data-reporting) is read by
+its header — nothing to set.
+
+- Stats → Me and Team open on one card in the Department Dashboard's layout: the % answered, the call
+  figures, the trend shaded green above the target and amber below, the Adjusted figures under them.
+- A bilingual rep's Spanish-queue calls are shown beside the whole totals (never taken out of them);
+  managers also get a Spanish column and a team figure. Days before the call report split calls by
+  queue are labelled "per-queue detail starts <date>". Deploy Team Tools.
+
+## 2026-12-09 — 26post DR (Dept Requests: resolve several at once)
+
+Adds NO operator state.
+
+- Every open request has a box; "Select all shown", the count and "Resolve selected" sit beside the
+  view chips. It asks first, resolves each as its own Mark resolved would (the reply on each email
+  thread included), and names any it could not resolve, with the reason.
+- The top of the page is shorter: the Tracker / Audit list switch sits on the title row, the
+  explanation folds behind "How tracking works", and the department chips share the sort and date row.
+  Deploy Team Tools.
+
+## 2026-12-09 — 26post P2 (paid holidays and overtime)
+
+Adds NO operator state you set: the ADP spreadsheet gains an `OvertimeDays`
+tab the first time a manager marks a day.
+
+- A weekday company holiday credits 8 hours on the pay statement with no
+  punches; a weekend holiday credits nothing.
+- Overtime: hours worked on a holiday; a day a manager marks overtime in Day
+  Edit (a weekday's hours past 8, every hour on a weekend); and hours past 40
+  worked in a Sunday–Saturday week. Each day shows an OT chip saying why; the
+  credited holiday hours do not count toward 40.
+- The ADP export dialog and the automated export email list the holiday hours
+  to enter in ADP by hand — the upload file is unchanged. Deploy Team Tools.
+
+## 2026-12-09 — 26post P1 (why a day changed, on the pay statement)
+
+Adds NO operator state you set: the Timesheet gains column K ("AdjReason"),
+named the first time a reason is written.
+
+- The pay statement says why an adjusted day changed — the manager's Day Edit
+  reason or the rep's own — under the day, and tints paid holidays (green),
+  PTO (blue) and adjusted days (amber) with a key above the days. A company
+  holiday with no punches no longer reads as a missing day.
+- Reasons are kept only from this deploy on; earlier edits show the ADJ chip
+  as before. Deploy Team Tools.
+
+## 2026-12-09 — 26post L (two to a row, the All tab, animated folds)
+
+Adds NO operator state.
+
+- Manage → Manage Time: the open Needs-you queue sits beside Live Status; a new
+  All tab shows time off, adjustments and missed clock-outs side by side. In
+  Periodic, Export sits beside the Timesheet Doctor and Recent Punches beside
+  Recent Activity.
+- Admin → Config: in People & access, Email & departments and Data & retention
+  the folded cards are two to a row; an open card takes the whole row.
+- Folds in Manage Time and Admin open and close with a short slide (none when
+  the computer asks for reduced motion). Deploy Team Tools.
+
+## 2026-12-09 — 26post S2 (Stats load speed)
+
+Adds NO operator state (the kept counts are cache entries; the browser copy is the `umsStatsLast` key).
+
+- Stats → Team and Me open faster: each rep's notes Sheet is read once per load
+  instead of twice, finished days' note and intake counts are kept for six
+  hours, and the hourly call-data read-ahead now warms the Team presets and the
+  Me ranges. A reload paints the last view at once while it refreshes.
+- A note edited by hand in a rep's Sheet for an earlier day can take up to six
+  hours to show in the counts; a manager's delete shows at once.
+  Deploy Team Tools (the read-ahead's next run warms the new windows).
+
 ## 2026-12-09 — 26post Batches D + E
 
 Adds NO operator state.

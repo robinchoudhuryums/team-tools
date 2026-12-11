@@ -1,0 +1,32 @@
+---BROAD SCAN IMPLEMENTATION SUMMARY---
+Findings implemented: P2 — the operator's plan of 2026-12-09 with two rounds of answers: paid company holidays credited 8 h with no punches (weekday holidays; every team on the Company Holidays calendar), shown in the pay statement and listed beside the ADP export for entry by hand; overtime — hours worked on a holiday, a day a manager marks (a weekday's hours past 8, a weekend's all), and past 40 worked hours in a Sunday–Saturday week — the mark shown in Team Tools only
+New capabilities (G/ST): None
+Files modified: web-app/00_config.js, web-app/20_timeclock.js, web-app/tc/script_timeoff.html, web-app/tc/script_manager.html, web-app/modals.html, web-app/styles.html, handbook-app/styles.html (the sync's copy), test/client/run.js, test/client/dom/runDom.js, test/client/server-split-manifest.json, test/visual/mock.js, test/visual/shoot.mjs, .cycle/config.md, .cycle/STATE.md, docs/design-decisions.md, docs/operator-log.md, docs/operator-state.md, docs/modules.md, CLAUDE.md
+Estimate: L (~8 h)
+Actual: ~3.5 h
+
+CHANGES:
+P2 | web-app/00_config.js | OVERTIME_DAYS_TAB / _HEADERS / _TEXT_IDX; HOLIDAY_CREDIT_HOURS 8, PAY_OVERTIME_DAY_HOURS 8, PAY_OVERTIME_WEEKLY_HOURS 40, PAY_WORKWEEK_START_DOW 0 (Sunday), with the rules written beside them
+P2 | web-app/20_timeclock.js | Pure: payWeekStart_ / payWeekEnd_, payIsWeekday_, payOvertimeSplit_ (one split over whole weeks: holiday worked → all OT; marked → weekday past 8, weekend all; the rest toward 40, the excess OT on the day it passes; OT never counted toward 40 again), payHolidayCredits_ (weekday holidays), payPeriodSlice_, overtimeMarksFrom_ (latest per date wins), exportHolidayCreditRows_ / exportHolidayLines_. getMyPayStatement reads the timesheet over whole weeks and cuts the period out, ships per-day overtime / otWhy / otMarked / holidayCredit, holidayHours, overtimeHours, otError, and estimates (worked + holiday) × rate (OT at 1×). getEmployeeTimesheetForManager ships overtimeMarks (or overtimeError). managerSaveDay writes the mark (overtimeMarkWrite_, OvertimeDays, plain text) only for a boolean that changed, after the punches, audited as OvertimeMark; a failure is overtimeError beside saved punches. generateExportSheet_ / exportAdpRange / the automated export email list holiday credits (every rep on the roster today, the pay cycle's when filtered); the file stays A–I
+P2 | web-app/modals.html + tc/script_manager.html | Day Edit's Overtime box: checked from the day's mark, disabled and said when unreadable, sent only when read and only for a single day (deOtValue_); a failed mark toasts as a warning. The export dialog lists "Holiday hours to enter in ADP by hand" (expHolidayHtml_)
+P2 | web-app/tc/script_timeoff.html + styles.html | The statement: an "OT" chip per day with why in its title (payStmtOtChipHtml_), a holiday's "· 8h paid" and 8h in the hours column, totals (holiday hours, how much of the total is overtime), the estimate's "worked + holiday × rate" and "overtime at the base rate (no premium)", an unread-mark notice
+P2 | test/visual/mock.js + shoot.mjs | Fixtures carry overtime, holiday credit and the day mark; two new scenarios show Day Edit's Overtime box (wide light, phone dark)
+
+TEST RESULTS: Test Command `manual`. Pure harness green (six new P2 pins; S2's appender and CALLER_LOCKED lists, DQ3's export render pin and PAYSTMT-1's sandbox updated). DOM harness 554 passed, 0 failed (three new drives). Visual: paystmt-confirm-light-wide, paystmt-confirm-dark-mobile, dayedit-light-wide, dayedit-ot-light-wide, dayedit-ot-dark-mobile — 0px overflow, no narrow text, no page errors, only the screens' existing low-contrast pairs. Bite checks — all BITE: a holiday's hours not overtime, a marked weekday all overtime, overtime counted toward 40, Monday-start weeks, a weekend holiday credited, the first mark row winning, Day Edit sending a mark it never read, an offboarded rep credited in the export. lint:server, handbook-sync, counts --check, cycle-closeout --check pass. Regression scenarios walked by reading: S248 (new) PASS by the drives and shots; S247 / the B4 / DS1 / PAYSTMT pay statement scenarios — PASS (drives and pins green; the period, totals and days are the period's own after the whole-week read); the export scenarios — PASS (A–I unchanged, pinned).
+REGRESSION RISKS: The statement now reads up to six days either side of the period (whole weeks) — one Timesheet read as before, a little wider. Overtime is computed only where the statement shows it; Team Punches, the close card and the ADP file carry none (FO-26-108). The export credits every rep on the roster today — a rep hired after the holiday is listed, one offboarded since is not (FO-26-109). A holiday read that fails leaves no credit and no holiday overtime (the day reads as an ordinary one), as P1's labels did.
+INVARIANTS AT RISK: INV-187 / g128 — held: an unread mark is said on the statement and in Day Edit, and Day Edit then sends nothing; g144 — held, OvertimeDays is plain text, in the SHEET-SAFE appender list; the ADP upload's A–I — held, pinned; H1 — held, getCompanyHolidays_. New: INV-509, INV-510.
+NET SCORE: 0 production fixes − 0 new failure modes = 0 (new payroll capability the operator asked for: holiday credit and overtime)
+
+OPERATOR ACTIONS / DEPLOY:
+- None | BLOCKS DEPLOY: N
+Deploy: Team Tools — `clasp push -f` from web-app/ (or `npm run push:prod`), then Deploy → Manage deployments → New version. The handbook app's styles copy changed again; push it with `npm run handbook:push` when convenient (no behaviour of its own changed).
+
+(Not complete in production until blocking operator actions are done AND the deploy step is confirmed.)
+
+FOLLOW-ON ITEMS:
+- FO-26-108 | web-app/tc/script_manager.html: Team Punches and the pay-period close card — overtime and holiday credits show on the pay statement only; whether managers want them on Team Punches' day table and the close card | → decision
+- FO-26-109 | web-app/20_timeclock.js: exportHolidayCreditRows_ — credits every rep on the roster today (no start / end date on the roster): a hire or leave date column, or the manager checking the list | → decision
+
+DOCUMENTATION UPDATES NEEDED:
+- Done in this batch: INV-509, INV-510 and S248 (.cycle/config.md), the p26-p2 decision and its CLAUDE.md index entry, the storage map's OvertimeDays tab, the OvertimeDays operator note (docs/operator-state.md), the operator log round, the Time Clock note in docs/modules.md, the running totals.
+---END BROAD SCAN IMPLEMENTATION SUMMARY---

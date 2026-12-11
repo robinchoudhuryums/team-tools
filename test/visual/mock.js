@@ -42,9 +42,11 @@ function groupQueueRows_(queueRows, groups) {
     return b.transferred - a.transferred;
   });
 }
-function cnNoteCoverage_(noteCount, answeredCalls) {
-  return (answeredCalls && answeredCalls > 0)
-    ? Math.round((noteCount / answeredCalls) * 100) : null;
+function cnNoteCoverage_(noteCount, answeredCalls, filler) {
+  // FO-26-107: filler notes are not counted, and coverage never reads over 100%.
+  if (!(answeredCalls && answeredCalls > 0)) return null;
+  const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
+  return Math.min(100, Math.round((counted / answeredCalls) * 100));
 }
 // seams-18 F3 (INV-185): the pay-statement fixture used to PARAPHRASE this
 // function's monthly branch (getUTCMonth() - off) — one drift away from
@@ -374,7 +376,9 @@ function runRecAgo(msAgo, notes) {
   // fixture that placed six calls on such a day drew a state the server
   // cannot produce (INV-185), so the day asked for decides.
   var myObOn = function (date) { return String(date || todayIso) > daysAgo(1) ? { placed: 0, connected: 0, talkSec: 0 } : myOb; };
-  var kpis = { totalRung: 46, totalAnswered: 41, totalMissed: 5, pctAnswered: 89, tttFormatted: '3:12:01', attFormatted: '0:04:41', tttSeconds: 11521, attSeconds: 281 };   // F34: 41 calls × 281 s — the day's talk and its average agree, as the sheet's do
+  var kpis = { totalRung: 46, totalAnswered: 41, totalMissed: 5, pctAnswered: 89, tttFormatted: '3:12:01', attFormatted: '0:04:41', tttSeconds: 11521, attSeconds: 281,
+    // 26post S3: Avery is bilingual — the day's Queue Split carries Spanish legs (inside the totals above)
+    spanish: { rung: 12, answered: 11, missed: 1, talkSec: 3300, attSec: 300, pctAnswered: 92 }, split: { days: 1, splitDays: 1, from: null } };   // F34: 41 calls × 281 s — the day's talk and its average agree, as the sheet's do
   // The server's trends walk WORKDAYS only (metricsWorkdayIsos_, 2026-09-04) —
   // the fixture mirrors that (INV-185): weekend dates are skipped, not gaps.
   function isWeekendIso(iso) { var dow = new Date(iso + 'T12:00:00Z').getUTCDay(); return dow === 0 || dow === 6; }
@@ -857,7 +861,7 @@ function runRecAgo(msAgo, notes) {
     // Fifth instance of the INV-185 drift class, so: a fixture whose response
     // shape depends on its arguments must BE a function of them.
     getMyMetrics: function (date) {
-      return { date: date || todayIso, repName: 'Avery Blake', cdr: kpis, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, missingCount: 6, intakeNotes: 3,
+      return { date: date || todayIso, repName: 'Avery Blake', cdr: Object.assign({}, kpis, { split: { days: 1, splitDays: 1, from: date || todayIso } }), queueSplit: { column: true }, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, missingCount: 6, intakeNotes: 3,
         outbound: myObOn(date), outboundThrough: daysAgo(1), outboundUnavailable: null, intakeTimed: myIt, adjusted: adjOf(kpis, myObOn(date), myIt),   // M1
         transfer: { transferred: 4, transferPct: 9.8 }, alertThreshold: 85, standardSource: 'sheet' };   // F-08: the source rides every Metrics payload
     },
@@ -883,7 +887,11 @@ function runRecAgo(msAgo, notes) {
     // single-day volume: 254 answered, 218 notes -> round(218/254*100) = 86.
     getMyMetricsRange: { from: daysAgo(6), to: todayIso, repName: 'Avery Blake',
       cdr: { totalRung: 287, totalAnswered: 254, totalMissed: 33, pctAnswered: 89,
-             tttFormatted: '19:54:20', attFormatted: '0:04:42', tttSeconds: 71660, attSeconds: 282 },
+             tttFormatted: '19:54:20', attFormatted: '0:04:42', tttSeconds: 71660, attSeconds: 282,
+             // 26post S3: three of the five days carry a split — the first two are named "before per-queue detail"
+             spanish: { rung: 38, answered: 35, missed: 3, talkSec: 10500, attSec: 300, pctAnswered: 92 },
+             split: { days: 5, splitDays: 3, from: daysAgo(2) } },
+      queueSplit: { column: true },
       noteCount: 218, noteCoverage: 86, intakeNotes: 17, trend: trend30(), partialDays: [],   // FQ8
       outbound: { placed: 21, connected: 16, talkSec: 5100 }, outboundThrough: daysAgo(1), outboundUnavailable: null,   // M1
       intakeTimed: { timed: 15, seconds: 15300 },
@@ -918,13 +926,14 @@ function runRecAgo(msAgo, notes) {
           tttFormatted: '0:00:00', attFormatted: '0:00:00', tttSeconds: 0, attSeconds: 0,
           noteCoverage: null, hasCdrData: false, transferred: 0, transferPct: null,
           queues: {}, queueTotal: 0, queueUnattributed: 0, hasTransferData: false,
-          outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null });   // M1: today's outbound is not exported yet
+          outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null, spanish: null, split: null });   // M1: today's outbound is not exported yet; 26post S3: no call data, no split
       };
       var reps = populated.reps.map(noCdr);
       return Object.assign({}, populated, {
         from: todayIso, to: todayIso, date: todayIso, reps: reps,
         teamTotals: { rung: 0, answered: 0, missed: 0, tttSeconds: 0, noteCount: populated.teamTotals.noteCount,
-          transferred: 0, queueTotal: 0, transferCalls: 0, pctAnswered: null, attFormatted: '0:00:00',
+          transferred: 0, queueTotal: 0, transferCalls: 0, pctAnswered: null, attFormatted: null, attSeconds: null,
+          activeReps: 0, recentReps: 4,   // 26post S1: nobody's call data is in for today; four took calls in the 30 days
           tttFormatted: '0:00:00', noteCoverage: null, transferPct: null,
           outboundPlaced: 0, outboundConnected: 0, outboundTalkSec: 0, adjusted: null,
           hasCallData: false, callDataPending: true, hasTransferData: false },   // F35: today's call data is not in yet; FQ3
@@ -949,7 +958,9 @@ function runRecAgo(msAgo, notes) {
           transferred: transferred, transferPct: Math.round((transferred / ans) * 1000) / 10,
           queues: queues, queueTotal: qt, queueUnattributed: Math.max(0, transferred - qt),
           hasTransferData: true, partialDays: [],   // DQ1: a manager's row carries the rep's partial days
-          daysActive: 5, creditedDays: 5, answeredPerDay: Math.round((ans / 5) * 10) / 10 };   // DS2: answered per credited day
+          spanish: { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null }, split: { days: 5, splitDays: 3, from: daysAgo(3) },   // 26post S3
+          daysActive: 5, creditedDays: 5, answeredPerDay: Math.round((ans / 5) * 10) / 10,   // DS2: answered per credited day
+          noteFiller: id === 'E-1077' ? 3 : 0 };   // FO-26-107: notes not counted toward coverage (manager rows only)
       };
       var reps = [
         mk('E-1042', 'Avery Blake', 46, 41, 5, '0:04:41', 35, 85, 14, { A_Q_Sales: 6, A_Q_PAP: 3 }, { placed: 6, connected: 4, talkSec: 1325 }, { timed: 3, seconds: 3240 }),
@@ -966,6 +977,10 @@ function runRecAgo(msAgo, notes) {
         transferred: 0, transferPct: null, queues: {}, queueTotal: 0, queueUnattributed: 0, hasTransferData: false,
         outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null, partialDays: [],
         daysActive: 0, creditedDays: 0, answeredPerDay: null, handledPerDay: null });
+      // 26post S3: two bilingual reps carry Spanish legs; Jo Tran (no call data) none at all.
+      reps[0].spanish = { rung: 38, answered: 35, missed: 3, talkSec: 10500, attSec: 300, pctAnswered: 92 };
+      reps[2].spanish = { rung: 9, answered: 8, missed: 1, talkSec: 2160, attSec: 270, pctAnswered: 89 };
+      reps[4].spanish = null; reps[4].split = null;
       // DQ1 (cycle 26): one rep with two partial days in the window — the chip beside the name and the line under the table.
       reps[2].partialDays = [{ date: daysAgo(2), credit: 0.5 }, { date: daysAgo(4), credit: 0 }];
       reps[2].creditedDays = 3.5; reps[2].answeredPerDay = Math.round((reps[2].totalAnswered / 3.5) * 10) / 10;   // DS2: 5 days with calls, 1.5 not credited
@@ -994,8 +1009,14 @@ function runRecAgo(msAgo, notes) {
         { placed: totals.outboundPlaced, connected: totals.outboundConnected, talkSec: totals.outboundTalkSec }, tIt);
       totals.pctAnswered = Math.round((totals.answered / totals.rung) * 1000) / 10;
       totals.hasCallData = true; totals.callDataPending = false; totals.hasTransferData = true;   // F35; FQ3
-      totals.attFormatted = '0:04:30'; totals.tttFormatted = '12:50:56';
-      totals.noteCoverage = cnNoteCoverage_(totals.noteCount, totals.answered);
+      totals.attFormatted = '0:04:30'; totals.attSeconds = 270; totals.tttFormatted = '12:50:56';
+      // 26post S1 + S3: reps with call data (no 30-day denominator for a range), and the team's Spanish part
+      totals.activeReps = reps.filter(function (r) { return r.hasCdrData; }).length; totals.recentReps = null;
+      totals.spanish = { rung: 0, answered: 0, missed: 0, talkSec: 0, reps: 0 };
+      reps.forEach(function (r) { if (!r.spanish) return; ['rung', 'answered', 'missed', 'talkSec'].forEach(function (k) { totals.spanish[k] += r.spanish[k]; }); if (r.spanish.rung > 0) totals.spanish.reps++; });
+      totals.spanish.pctAnswered = Math.round((totals.spanish.answered / (totals.spanish.answered + totals.spanish.missed)) * 100);   // cdrAnswerPct_: a whole percent
+      totals.noteFiller = reps.reduce(function (n, r) { return n + (r.noteFiller || 0); }, 0);   // FO-26-107: as the server sums it
+      totals.noteCoverage = cnNoteCoverage_(totals.noteCount, totals.answered, totals.noteFiller);
       // #5 — mirrors the server: null unless the Transfer read succeeded AND
       // its own denominator is positive.
       totals.transferPct = totals.transferCalls > 0
@@ -1016,6 +1037,7 @@ function runRecAgo(msAgo, notes) {
         rosterWithNoCdr: ['Bob Smith', 'Jo Tran', 'Robin Choudhury'],
         likelyMismatches: [{ roster: 'Bob Smith', cdr: 'Smith, Bob' }],
         trend: trend30(),
+        queueSplit: { column: true, days: 5, splitDays: 3, from: daysAgo(3) },   // 26post S3: the window's first split day
         transferMeta: { available: true, error: null, queueColumns: Object.keys(tq) },
         // FQ7: one PAIRED outbound name — Jo Tran placed no outbound call under her roster name.
         outboundMeta: { available: true, error: null, through: daysAgo(1), likelyMismatches: [{ roster: 'Jo Tran', cdr: 'Tran, Jo' }] },   // M1; FQ7
@@ -1083,6 +1105,15 @@ function runRecAgo(msAgo, notes) {
         if (dr[k]) dr[k] = dr[k].filter(function (r) { return String(r.requestId) !== String(id); });
       });
       return { success: true, already: false };
+    },
+    // 26post DR — resolveDeptRequests's return ({success, resolved, already,
+    // failed, replies}) AND its write: each id goes through the single
+    // resolve's fixture, so the next getDeptRequests read says what the
+    // server's would. The reply tally reads "sent" for each (the toggle on).
+    resolveDeptRequests: function (ids) {
+      const resolved = [];
+      (ids || []).forEach(function (id) { FIXTURES.resolveDeptRequest(id); resolved.push(id); });
+      return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length, off: false, notSent: {} } };
     },
     // 22post D — reopenDeptRequest's return AND its write: the row turns open,
     // leaves Recently resolved, and (addressed to a desk the fixture caller
@@ -1938,12 +1969,35 @@ function runRecAgo(msAgo, notes) {
       var ts = FIXTURES.getTimesheetData(range.start, range.end);
       var rate = 18.5;
       var rid = String(repEmpId || '').trim();
+      // 26post P1: the server's adjReasons (column K) on two adjusted days — the 5th's repeats its
+      // approved request's reason (said once), the 10th's is a manager's Day Edit reason; the 3rd is a
+      // company holiday with no punches (the office closed, never "request an edit"), the 2nd one worked.
+      var mon = range.start.substring(0, 8);
+      var days = ts.days.map(function (x) {
+        var y = Object.assign({}, x);
+        if (x.date === mon + '05' && x.hasData) { y.adjClockOut = true; y.adjReasons = [{ type: 'ClockOut', reason: 'Forgot to clock out after the last call' }]; }
+        else if (x.date === mon + '10' && x.hasData) { y.adjClockIn = true; y.adjReasons = [{ type: 'ClockIn', reason: 'Badge reader down — time taken from the call log' }]; }
+        else if (x.date === mon + '03') { y.hasData = false; y.clockIn = y.clockOut = y.lunchOut = y.lunchIn = null; y.hoursWorked = null; y.isIncomplete = false; y.infClockIn = false; y.adjReasons = []; }
+        else y.adjReasons = [];
+        // 26post P2 (the server's keys): the 2nd is a holiday worked — all overtime; the 3rd credits 8 h;
+        // the 6th passes 40 worked hours in its week; the 10th a manager marked (a weekday: the half hour past 8).
+        y.overtime = 0; y.otWhy = []; y.otMarked = false; y.holidayCredit = 0;
+        if (x.date === mon + '02' && y.hasData) { y.overtime = y.hoursWorked; y.otWhy = ['holiday']; }
+        if (x.date === mon + '03') y.holidayCredit = 8;
+        if (x.date === mon + '06' && y.hasData) { y.overtime = 2.5; y.otWhy = ['week']; }
+        if (x.date === mon + '10' && y.hasData) { y.overtime = 0.5; y.otWhy = ['marked']; y.otMarked = true; }
+        return y;
+      });
+      var otTotal = days.reduce(function (s, x) { return s + (x.overtime || 0); }, 0);
+      var holidays = {}; holidays[mon + '02'] = 'Floating holiday'; holidays[mon + '03'] = 'Company holiday';
       return {
         period: { start: ts.startDate, end: ts.endDate, cycle: 'Monthly', offset: range.offset },
-        days: ts.days, totalHours: ts.totalHours, daysWorked: ts.daysWorked,
+        holidays: holidays,
+        days: days, totalHours: ts.totalHours, daysWorked: ts.daysWorked,
         incompleteCount: ts.incompleteCount, timezone: ts.timezone,
         pto: [{ date: range.start.substring(0, 8) + '12', type: 'Full Day', days: 1 }],
-        rate: rate, estGross: Math.round(ts.totalHours * rate * 100) / 100,
+        rate: rate, estGross: Math.round((ts.totalHours + 8) * rate * 100) / 100,
+        holidayHours: 8, overtimeHours: otTotal, otError: '', holidayError: '',   // 26post P2 / Cycle 27 A5
         archiveNote: false,
         // 25post B4 — a day's adjustment requests with the rep's reason and status.
         adjustments: (function () { var o = {}; o[range.start.substring(0, 8) + '05'] = [
@@ -2010,6 +2064,7 @@ function runRecAgo(msAgo, notes) {
     getPayPeriodClose: {
       todayIso: todayIso, adjustWindowDays: 30, graceDays: 2, tzAbbr: 'CST', tzMixed: false,   // F31: the roster's own zone, never CONFIG.TIMEZONE
       flagsError: '',   // FO-26-61: the flags were read
+      payError: '', holidayCreditHours: 8,   // FO-26-108
       actError: '', actUncondensed: 1,   // FO-26-62: the activity half read; yesterday not condensed yet
       periods: [
         { cycle: 'Monthly', which: 'previous', start: daysAgo(44), end: daysAgo(14), checkedThrough: daysAgo(14),
@@ -2027,6 +2082,8 @@ function runRecAgo(msAgo, notes) {
           ] },
         { cycle: 'Monthly', which: 'current', start: daysAgo(13), end: daysAgo(-17), checkedThrough: daysAgo(2),
           counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 1, inferredRequested: 0, flagged: 0, noLunch: 0 }, ready: true, reps: [], flagged: [],
+          pay: [{ id: 'E-1007', name: 'Avery Blake', overtime: 2.5, holiday: 8 }, { id: 'E-1077', name: 'Nina Patel', overtime: 0, holiday: 8 }],   // FO-26-108
+          payUndated: ['Jordan Lee'],   // Cycle 27 A1 — off the roster, no end date: named, not credited
           inferred: [{ id: 'E-1077', name: 'Nina Patel', timezone: 'Asia/Kolkata', date: daysAgo(3), type: 'ClockIn', time: '08:02', editable: true, requested: false }] },
         { cycle: 'Biweekly', which: 'previous', start: daysAgo(20), end: daysAgo(7), checkedThrough: daysAgo(7),
           counts: { openDays: 0, pendingTimeOff: 0, pendingAdjust: 0, inferred: 0, inferredRequested: 0, flagged: 2, noLunch: 1 }, ready: true, reps: [], inferred: [],
@@ -2196,6 +2253,8 @@ function runRecAgo(msAgo, notes) {
           hours: 11.5, incomplete: false, isAdjustment: false, timeOff: null,
         }],
         totalHours: 11.5, daysWorked: 1,
+        // 26post P2: the day's overtime mark (the server's overtimeMarks literal — INV-185); `?ot=1` marks it.
+        overtimeMarks: /[?&]ot=1\b/.test(window.location.search) ? { [start]: true } : {},
       };
     },
     // Operator 2026-09-03: the queue sits beside Pending Time Off, so the
@@ -2254,7 +2313,7 @@ function runRecAgo(msAgo, notes) {
     getTeamCalendar: function (month) {
       var y = parseInt(month.slice(0, 4), 10), m = parseInt(month.slice(5, 7), 10);
       var reps = [
-        { sugLunch: false, id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4 },
+        { sugLunch: false, id: 'E-1042', name: 'Avery Blake', clockIn: '08:02:00', adjClockIn: false, lunchOut: '12:00:00', adjLunchOut: false, lunchIn: '12:30:00', adjLunchIn: false, clockOut: '17:01:00', adjClockOut: false, infClockIn: true, infClockOut: false, breaks: [{ out: '12:00:00', in: '12:30:00' }], hours: 8.48, incomplete: false, inProgress: false, punchCount: 4, overtime: 0.48, otWhy: ['marked'] },   // FO-26-108
         { sugLunch: false, id: 'E-1077', name: 'Nina Patel', clockIn: '07:58:00', adjClockIn: false, lunchOut: '11:45:00', adjLunchOut: false, lunchIn: '12:15:00', adjLunchIn: false, clockOut: '16:59:00', adjClockOut: true, infClockIn: false, infClockOut: false, breaks: [{ out: '11:45:00', in: '12:15:00' }, { out: '15:00:00', in: '15:10:00' }], hours: 8.35, incomplete: false, inProgress: false, punchCount: 6 },
         { sugLunch: false, id: 'E-1088', name: 'Sam Ortiz', clockIn: '08:31:00', adjClockIn: false, lunchOut: null, adjLunchOut: false, lunchIn: null, adjLunchIn: false, clockOut: null, adjClockOut: false, infClockIn: false, infClockOut: false, breaks: [], hours: null, incomplete: true, inProgress: false, punchCount: 1 },
       ];
@@ -2280,6 +2339,7 @@ function runRecAgo(msAgo, notes) {
         };
       }
       return { month: month, days: days, holidays: {}, rosterCount: 4, adjustWindowDays: 30, archiveNote: false,
+        otError: '', holidayCreditHours: 8, holidayNotCredited: {}, holidayCredit: {},   // FO-26-108 / FO-26-109 / Cycle 27 A4
         flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30 } };
     },
     getTimesheetDoctor: { duplicates: [], inverted: [], unpaired: [], totalUnpaired: 0, windowDays: 92 },
@@ -2393,7 +2453,7 @@ function runRecAgo(msAgo, notes) {
     kbSuggestPayorSynonyms: { payors: 212, groups: [['uhc', 'unitedhealthcare', 'united healthcare', 'united health care'],
       ['hcsc', 'health care service corporation']] },
     searchOopPricing: { total: 2, cap: 8, matches: [
-      { name: 'Drive Scout 3 Wheel', code: 'K0800 (C/C)', effective: '09/16/2026', eligibility: 'Open',
+      { name: 'Drive Scout 3 Wheel', code: 'K0800 (C/C)', effective: '09/16/2026', eligibility: 'Open', imageKey: 'oopimg-3f9c2a7b1d4e8f6a0c5b9d21',   // 26post O2: its picture's key
         codes: { raw: 'K0800 (C/C)', shaped: true, certain: true, tokens: ['K0800'] },
         price: '$920.00',
         prices: [{ label: 'OOP Price - pick-up', value: '$920.00' },
@@ -2792,7 +2852,7 @@ function runRecAgo(msAgo, notes) {
       reps: [
         { id: 'E-1042', name: 'Avery Blake', email: 'avery@example.invalid', timezone: 'Asia/Kolkata',
           tzValid: true, enrolled: true, managerEmail: 'robin@example.invalid', managerEmailKnown: true,
-          isManager: true },
+          isManager: true, startDate: '2025-03-03', endDate: '' },   // FO-26-109
         { id: 'E-1090', name: 'Leo Kim', email: 'leo@example.invalid', timezone: 'Asia/Manila',
           tzValid: true, enrolled: false, managerEmail: 'robin@example.invalid', managerEmailKnown: true,
           isManager: false },
@@ -2805,8 +2865,8 @@ function runRecAgo(msAgo, notes) {
       ],
       // {id,name,incomplete} since 2026-08-08 — an offboarded row (kept its
       // roster data) vs a hand-stubbed one (ID reserved, never usable).
-      offboarded: [{ id: 'E-1099', name: 'Jo Tran', incomplete: false },
-                   { id: 'E-1120', name: 'Pat Rivera', incomplete: true }],
+      offboarded: [{ id: 'E-1099', name: 'Jo Tran', incomplete: false, startDate: '', endDate: '2026-10-31' },   // FO-26-109
+                   { id: 'E-1120', name: 'Pat Rivera', incomplete: true, startDate: '', endDate: '' }],
       managers: ['robin@example.invalid'],
       departments: ['Billing', 'Shipping', 'Resupply', 'Intake'],
       timezones: ['America/Chicago', 'Asia/Kolkata', 'Asia/Manila'],
@@ -2861,6 +2921,69 @@ function runRecAgo(msAgo, notes) {
       eligibility: { open: 18, states: 9, radius: 11, cities: 1, any: 2, unknownCount: 1,
         unknown: [{ item: 'Drive Scout 4', value: '100 miles of Dallas except weekends' }] },
       sample: [],
+      // 26post O2: the item-picture index (oopImageIndexSummary_'s shape) — one picture that failed.
+      images: { read: true, items: 42, withImage: 37, readAt: daysAgo(1) + ' 09:12:04', later: 0,
+        failed: [{ item: 'Bariatric Transfer Bench', code: 'K0821/23/16', why: 'the image address answered 404' }] },
+    },
+    // FO-26-112: the external composer's form catalog — getFormCatalog's {forms}
+    // shape (CONFIG.CALL_NOTES.FORM_CATALOG's ids, names and categories).
+    getFormCatalog: { forms: [
+      { id: 'eaa', name: 'Economic Assistance Application', category: 'customer', interactive: true },
+      { id: 'pt-ot-rx', name: 'PT/OT Prescription', category: 'provider', interactive: false },
+      { id: 'seating-eval', name: 'Seating Evaluation Form', category: 'provider', interactive: false },
+    ] },
+    // FO-26-107: the notes a rep's coverage did not count — managerGetThinNotes' shape.
+    managerGetThinNotes: function (repId, from, to) {
+      return { rep: 'Sam Ortiz', from: from, to: to, filler: 3, bursts: 5, truncated: false, items: [
+        { noteId: 'n-1', date: from, time: '09:12', reasons: ['empty'] },
+        { noteId: 'n-2', date: from, time: '10:40', reasons: ['placeholder'] },
+        { noteId: 'n-3', date: from, time: '10:41', reasons: ['copy', 'burst'] },
+        { noteId: 'n-4', date: from, time: '10:41', reasons: ['burst'] }] };
+    },
+    // 26post N: the signed-in person's email settings — getMyNotifyPrefs' shape
+    // (the registry's labels, as a manager who is also a Spanish member sees them).
+    getMyNotifyPrefs: {
+      types: [
+        { key: 'adjustDecision', group: 'all', on: true, label: 'Your punch adjustment was approved or denied', inApp: 'Time / PTO — your adjustment requests' },
+        { key: 'timeOffDecision', group: 'all', on: true, label: 'Your time-off request was decided', inApp: 'Time / PTO — your requests' },
+        { key: 'missedPunchRep', group: 'all', on: true, label: 'You did not clock out yesterday', inApp: 'the Dashboard and Time / PTO' },
+        { key: 'payWeek', group: 'all', on: false, label: 'Check your timesheet before the pay week closes', inApp: 'Time / PTO — the pay statement' },
+        { key: 'trainingAssigned', group: 'all', on: true, label: 'New training assigned to you', inApp: 'Training — My Training' },
+        { key: 'formSubmission', group: 'all', on: true, label: 'A form you sent was filled in', inApp: 'Call Notes — Sent Forms' },
+        { key: 'eod', group: 'all', on: false, label: 'End of day: your action notes still open', inApp: 'Call Notes — Log and History' },
+        { key: 'spanishAssigned', group: 'spanish', on: true, label: 'Spanish Inbox requests assigned to you', inApp: 'the Spanish Inbox and Needs you' },
+        { key: 'adjustRequests', group: 'manager', on: true, label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
+        { key: 'missedPunch', group: 'manager', on: true, label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
+        { key: 'trainingQuestion', group: 'manager', on: true, label: 'A rep asked a training question', inApp: 'Team Notes' },
+        { key: 'flagDigests', group: 'manager', on: true, label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
+        { key: 'trainingOverdue', group: 'manager', on: true, label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
+        { key: 'deptReqReminder', group: 'manager', on: true, label: 'Department requests past their target', inApp: 'Dept Requests' },
+        { key: 'spanishEscalation', group: 'manager', on: true, label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
+        { key: 'managerBrief', group: 'manager', on: true, label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
+      ],
+      always: [
+        { key: 'docs', label: 'Documents to sign, and their reminders', why: 'Always emailed — an HR document waits for your signature.' },
+        { key: 'coaching', label: 'Coaching items, acknowledgements and the weekly recap', why: 'Always emailed — coaching is part of your record.' },
+        { key: 'formFailed', label: 'A form someone filled in could not be saved', why: 'Always emailed — what they typed is lost unless you send the form again.' },
+        { key: 'system', label: 'The app\'s own alarms — automation health, the self-test, error spikes, the payroll export', why: 'Always emailed — they say the app itself needs a look.' },
+      ],
+      briefOn: true,
+    },
+    // 26post N: one switch pressed — the server's {success, on} answer.
+    saveMyNotifyPrefs: function (changes) {
+      var on = {};
+      Object.keys(changes || {}).forEach(function (k) { on[k] = !!changes[k]; });
+      return { success: true, on: on };
+    },
+    // 26post O2: the admin press — syncOopItemImages' own answer.
+    syncOopItemImages: { success: true, tab: 'OopPricing', column: 'Image', items: 42, withImage: 37, read: 4, kept: 32, stored: 3, later: 0, none: 5,
+      failed: [{ item: 'Bariatric Transfer Bench', code: 'K0821/23/16', why: 'the image address answered 404' }], readAt: daysAgo(0) + ' 10:02:11' },
+    // 26post O2: item pictures by key — getOopItemImages' {images, missing, failed}, the getKbImages shape.
+    getOopItemImages: function (keys) {
+      var png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAe0lEQVR42u3YMQ6AQAhEUU5ibW3tSTyiJ/FW2NnomgUCWc2fUE9eO4gOFgEECBAgQIAAAWrnWJfWVYNeKEGW5Gl8JknVOEySrbGapEBjMn0WFNT0mwABAgRIdd72ygMECBCg8UFXpqc4VoqpB9CvQPcu92Lv7+EdAyiaE5yTx+yBwOjDAAAAAElFTkSuQmCC';   // a 48px scooter-ish drawing, so the shot shows a picture
+      var res = { success: true, images: {}, missing: [], failed: [] };
+      (keys || []).forEach(function (k) { if (/0{6}$/.test(k)) res.missing.push(k); else res.images[k] = png; });
+      return res;
     },
     getAutomationHealth: {
       syncFails: { count: 0, recent: [], windowDays: 30 },
@@ -2916,6 +3039,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'managerSource', label: 'MANAGER_EMAILS ↔ roster drift', ok: true, detail: '' },
         { key: 'triggerOwner', label: 'The automation triggers\' installer is still on the team', ok: true, detail: '' },
         { key: 'triggerRunsAs', label: 'The automation triggers run as the deploying account', ok: true, detail: '' },   // INV-478
+        { key: 'rosterEndDate', label: 'Nobody on the roster carries an end date that has passed', ok: true, detail: '' },   // Cycle 27 A6
         { key: 'cdrOffRoster', label: 'CDR off-roster diagnostic channel present', ok: true, detail: '' }],
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },

@@ -276,3 +276,5 @@ date,cycle,action,estimate,estimated_hours,actual_hours,calibration_note
 2026-11-20,26,Follow-ons FV1-FV3,M,5,3.5,0.70x.
 2026-11-20,26,Batch 14 (Docs and tooling + FW1-FW6),L,13,9,0.69x.
 2026-11-20,26,Follow-ons FX1-FX8,M,7,4,0.57x.
+2026-12-11,27,Targeted-implement A1-A6 (Time Clock payroll seam),M,6,3,0.50x.
+2026-12-11,27,FO-27-2 + FO-27-5,S,2,1,0.50x.

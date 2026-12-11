@@ -263,6 +263,7 @@ function getOnboardingPanel() {
     if (!callerEmp || !callerEmp.isAdmin) return { error: 'Admin access required.' };
     var rows = getEmployeeRosterRows_();
     var managerEmails = getManagerEmails_().map(function (e) { return String(e).toLowerCase(); });
+    var obToday = fmtDateTz_(new Date(), CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE);   // Cycle 27 A6
     var reps = [], offboarded = [], tzSeen = {};
     var hasBiweeklyAnchor = false, anchorOwner = '';
     for (var i = 1; i < rows.length; i++) {
@@ -285,7 +286,8 @@ function getOnboardingPanel() {
                                  String(rows[i][EMP.ANNUAL_LEAVE] || '').trim() ||
                                  String(rows[i][EMP.SICK_LEAVE] || '').trim());
           offboarded.push({ id: String(rows[i][EMP.ID] || '').trim(), name: name,
-                            incomplete: !hasRosterData });
+                            incomplete: !hasRosterData,
+                            startDate: empDateIso_(rows[i][EMP.START_DATE]), endDate: empDateIso_(rows[i][EMP.END_DATE]) });   // FO-26-109
         }
         continue;
       }
@@ -306,6 +308,8 @@ function getOnboardingPanel() {
         managerEmail: mgr,
         managerEmailKnown: !!mgr && managerEmails.indexOf(mgr) >= 0,
         isManager: /^(true|yes|y|1)$/i.test(String(rows[i][EMP.IS_MANAGER] || '').trim()),
+        startDate: empDateIso_(rows[i][EMP.START_DATE]), endDate: empDateIso_(rows[i][EMP.END_DATE]),   // FO-26-109
+        endPassed: rosterPastEndDates_([rows[0], rows[i]], obToday).length > 0,   // Cycle 27 A6 — the one rule, per row
       });
     }
     reps.sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -2028,6 +2032,16 @@ function automationDetectorChecks_() {
     if (adminDrift.length) {
       throw new Error('ADMIN_EMAILS still lists offboarded ' + adminDrift.join(', ') +
         ' — remove them (offboarding keeps a list\'s LAST entry rather than empty it; add a replacement first).');
+    }
+  });
+  // Cycle 27 A6 (INV-537): offboarding writes an EndDate; a row put back on the
+  // roster by hand keeps it, and from that day its holidays stop being credited
+  // on the pay statement, the close card, Team Punches and the export list.
+  add('rosterEndDate', 'Nobody on the roster carries an end date that has passed', function () {
+    const past = rosterPastEndDates_(getEmployeeRosterRows_(), fmtDateTz_(now, CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE));
+    if (past.length) {
+      throw new Error(past.join(', ') + (past.length === 1 ? ' is' : ' are') + ' on the roster with an end date that has passed — ' +
+        'probably re-onboarded by hand. No holiday after that date is credited to them. Clear or correct the date in Admin → Config → Team Members.');
     }
   });
   // Follow-up to S7 (cycle 22): installable triggers run AS the account that
@@ -3992,6 +4006,173 @@ function mailMergeBcc_(opts) {
 function appSendMail_(opts) {
   MailApp.sendEmail(mailMergeBcc_(opts));
 }
+// ── 26post N (operator 2026-12-09) — per-person email preferences ──────────
+/** PURE (Node-pinned) — the preference rows as {email: {typeKey: true}} for the
+ *  types each person turned OFF. Only keys NOTIFY_EMAIL_TYPES offers survive:
+ *  an always-emailed or unknown key in a cell can never switch a send off. */
+function notifyPrefsFromRows_(rows) {
+  const known = {};
+  NOTIFY_EMAIL_TYPES.forEach(function (t) { known[t.key] = 1; });
+  const out = {};
+  (rows || []).forEach(function (r) {
+    const em = String((r && r[0]) || '').trim().toLowerCase();
+    if (!em || em.indexOf('@') < 0) return;
+    const off = {};
+    String(r[1] == null ? '' : r[1]).split(',').forEach(function (k) {
+      const key = k.trim();
+      if (known[key]) off[key] = true;
+    });
+    out[em] = off;   // a later row for the same person wins
+  });
+  return out;
+}
+let _notifyPrefsMemo = null;   // one read per execution; `{failed}` when unreadable
+/** Every person's switched-off types. Throws when the tab cannot be read — a
+ *  tab that does not exist yet is "everyone has every email on", not a failure.
+ *  Cached against NOTIFY_PREFS_CACHE_KEY, never with a failure in it (g129). */
+function notifyPrefsAll_() {
+  if (_notifyPrefsMemo && !_notifyPrefsMemo.failed) return _notifyPrefsMemo.map;
+  let cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (_) { cache = null; }
+  if (cache) {
+    try {
+      const hit = cache.get(NOTIFY_PREFS_CACHE_KEY);
+      if (hit) { const map = JSON.parse(hit); _notifyPrefsMemo = { map: map }; return map; }
+    } catch (_) {}
+  }
+  const sheet = getAdpSS_().getSheetByName(NOTIFY_PREFS_TAB);
+  let map = {};
+  if (sheet && sheet.getLastRow() > 1) {
+    map = notifyPrefsFromRows_(sheet.getRange(2, 1, sheet.getLastRow() - 1, NOTIFY_PREFS_HEADERS.length).getValues());
+  }
+  _notifyPrefsMemo = { map: map };
+  if (cache) { try { cache.put(NOTIFY_PREFS_CACHE_KEY, JSON.stringify(map), NOTIFY_PREFS_CACHE_SEC); } catch (_) {} }
+  return map;
+}
+/** Does this person want this type of email? A type that is not optional, an
+ *  empty address or an UNREADABLE preference store answers yes: a mail someone
+ *  turned off is a nuisance, a mail they wanted and never got is a miss. */
+function notifyEmailWanted_(email, type) {
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return true;
+  if (!NOTIFY_EMAIL_TYPES.some(function (t) { return t.key === type; })) return true;
+  if (_notifyPrefsMemo && _notifyPrefsMemo.failed) return true;
+  let map;
+  try { map = notifyPrefsAll_(); }
+  catch (e) {
+    _notifyPrefsMemo = { failed: true };
+    Logger.log('notify preferences unreadable — sending every email (' + e.message + ')');
+    return true;
+  }
+  return !(map[em] && map[em][type]);
+}
+/** The recipients (an array or a comma list) who want this type, in order. Those
+ *  who turned it off are logged under `digestKey` as 'off' when one is given,
+ *  so the delivery log never reads a choice as a silent gap. */
+function notifyKeep_(recipients, type, digestKey, items) {
+  const list = (Array.isArray(recipients) ? recipients : String(recipients || '').split(','))
+    .map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  const kept = [], off = [];
+  list.forEach(function (x) { (notifyEmailWanted_(x, type) ? kept : off).push(x); });
+  if (digestKey && off.length) logDigestDelivery_(digestKey, off, 'off', items, NOTIFY_OFF_REASON);
+  return kept;
+}
+/** One recipient: true when they turned this type off (and it was logged). */
+function notifyOff_(email, type, digestKey, items) {
+  if (!String(email || '').trim()) return false;
+  return !notifyKeep_([email], type, digestKey, items).length;
+}
+/** PURE (Node-pinned) — the types offered to this person, and the always-emailed
+ *  list, from the registry. */
+function notifyTypesFor_(emp, spanish) {
+  const fits = function (t) { return t.for === 'all' || (t.for === 'manager' && !!(emp && emp.isManager)) || (t.for === 'spanish' && !!spanish); };
+  return { types: NOTIFY_EMAIL_TYPES.filter(fits), always: NOTIFY_ALWAYS.filter(fits) };
+}
+/** Any enrolled employee — their OWN email preferences: {types: [{key, label,
+ *  inApp, on}], always: [{key, label, why}], briefOn} or {error}. An unreadable
+ *  store is said, never drawn as "everything on". */
+function getMyNotifyPrefs() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Your account is not registered. Contact your manager.' };
+    const me = String(emp.email || '').trim().toLowerCase();
+    let spanish = false;
+    try { spanish = canSeeSpanishInbox_(emp); } catch (_) { spanish = false; }
+    const offer = notifyTypesFor_(emp, spanish);
+    let map;
+    try { map = notifyPrefsAll_(); }
+    catch (e) { return { error: 'Your email settings could not be read just now (' + e.message + '). Nothing has changed — try again shortly.' }; }
+    const off = map[me] || {};
+    let briefOn = false;
+    try { briefOn = !!emp.isManager && !!getFlag_('managerBrief'); } catch (_) {}
+    return {
+      types: offer.types.map(function (t) { return { key: t.key, label: t.label, inApp: t.inApp, on: !off[t.key], group: t.for }; }),
+      always: offer.always.map(function (t) { return { key: t.key, label: t.label, why: t.why }; }),
+      briefOn: briefOn,
+    };
+  } catch (err) { return { error: err.message }; }
+}
+/** PURE (Node-pinned) — applies {key: on} changes to a stored off-list. Only
+ *  keys in `allowed` move; the result is the sorted comma list. */
+function notifyOffListApply_(storedCsv, changes, allowed) {
+  const off = {};
+  String(storedCsv || '').split(',').forEach(function (k) { if (k.trim()) off[k.trim()] = true; });
+  Object.keys(changes || {}).forEach(function (k) {
+    if (allowed.indexOf(k) < 0) return;
+    if (changes[k] === false) off[k] = true;
+    else if (changes[k] === true) delete off[k];
+  });
+  return Object.keys(off).sort().join(',');
+}
+/** Any enrolled employee — turns their OWN emails on or off. `changes` is
+ *  {typeKey: true|false}, only what the page changed: the server merges it into
+ *  the stored row under the lock (F18 — never a whole map from a stale tab). */
+function saveMyNotifyPrefs(changes) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { success: false, error: 'Your account is not registered. Contact your manager.' };
+    const me = String(emp.email || '').trim().toLowerCase();
+    if (!me) return { success: false, error: 'Your roster row has no email.' };
+    let spanish = false;
+    try { spanish = canSeeSpanishInbox_(emp); } catch (_) { spanish = false; }
+    const allowed = notifyTypesFor_(emp, spanish).types.map(function (t) { return t.key; });
+    const ch = {};
+    Object.keys((changes && typeof changes === 'object') ? changes : {}).slice(0, 40).forEach(function (k) {
+      if (allowed.indexOf(k) >= 0 && typeof changes[k] === 'boolean') ch[k] = changes[k];
+    });
+    if (!Object.keys(ch).length) return { success: false, error: 'Nothing to change.' };
+    let offCsv = '';
+    const lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      const ss = getAdpSS_();
+      let sheet = ss.getSheetByName(NOTIFY_PREFS_TAB);
+      if (!sheet) {
+        sheet = ss.insertSheet(NOTIFY_PREFS_TAB);
+        sheet.appendRow(sheetSafeRow_(NOTIFY_PREFS_HEADERS));
+        sheet.setFrozenRows(1);
+      }
+      const last = sheet.getLastRow();
+      const rows = last > 1 ? sheet.getRange(2, 1, last - 1, NOTIFY_PREFS_HEADERS.length).getValues() : [];
+      let at = -1;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (String(rows[i][0] || '').trim().toLowerCase() === me) { at = i; break; }
+      }
+      offCsv = notifyOffListApply_(at >= 0 ? rows[at][1] : '', ch, allowed);
+      const row = [me, offCsv, Date.now()];
+      if (at >= 0) sheet.getRange(at + 2, 1, 1, NOTIFY_PREFS_HEADERS.length).setValues(sheetSafeRows_([row]));
+      else appendRowsSafe_(sheet, [row]);
+      _notifyPrefsMemo = null;
+      try { CacheService.getScriptCache().remove(NOTIFY_PREFS_CACHE_KEY); } catch (_) {}
+    } finally { lock.releaseLock(); }
+    try { writeAuditLog_(emp, 'NotifyPrefs', '', '', false, 0, 'emails off: ' + (offCsv || 'none')); } catch (_) {}
+    const offSet = {};
+    offCsv.split(',').forEach(function (k) { if (k) offSet[k] = true; });
+    const now = {};
+    allowed.forEach(function (k) { now[k] = !offSet[k]; });
+    return { success: true, on: now };
+  } catch (err) { return { success: false, error: err.message }; }
+}
 /** PURE (Node-pinned; cycle 26 F12 + F33) — every address in the given header
  *  values, lowercased, de-duplicated, in order. Read by PATTERN, never by
  *  splitting on commas: a display name may hold one ("Ruiz, Ana" <ana@x.com>). */
@@ -4776,6 +4957,7 @@ function sendManagerDailyBrief() {
       // absence of sections is not an all-clear and the brief says so.
       const items = sections.reduce(function (n, x) { return n + x.count; }, 0);
       if (!sections.length && !failedSources.length) { logDigestDelivery_('managerBrief', email, 'empty', 0, 'all clear — nothing to report'); return; }   // G3
+      if (notifyOff_(email, 'managerBrief', 'managerBrief', items)) return;   // 26post N
       try { sendManagerBriefEmail_(email, sections, d, todayIso); sent++; logDigestDelivery_('managerBrief', email, 'sent', items, failedSources.length ? 'incomplete — could not read ' + failedSources.join(', ') : ''); }
       catch (e) { sendFailed++; lastSendError = String((e && e.message) || e); console.warn('daily brief to ' + email + ' failed: ' + lastSendError); logDigestDelivery_('managerBrief', email, 'failed', items, lastSendError); }
     });

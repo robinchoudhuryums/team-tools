@@ -794,6 +794,169 @@ function whatsNewClose_() {
   if (ov) ov.classList.remove('open');
 }
 
+
+// ── FO-26-107 (operator 2026-12-10) — notes that look like filler ────────────
+// Coverage counts a note only when it has some substance; the ones it did not
+// count, and notes saved in a burst, are listed here for MANAGERS (the coverage
+// cells of Team Metrics and the Call Notes manager table open it). Dates,
+// times and reasons only — the note itself opens in Team Notes.
+var THIN_NOTE_REASONS = {
+  empty: 'Almost no words in Issue and Resolution',
+  placeholder: 'Placeholder words only',
+  copy: 'The same as another note that day',
+  burst: 'Saved in a burst of notes seconds apart',
+};
+var THIN_STATE = null;
+/** PURE (Node-pinned) — the "· N thin" link beside a coverage figure, or ''. */
+function thinNotesLinkHtml_(n, repId, repName, from, to) {
+  if (!(n > 0)) return '';
+  return ' <button type="button" class="thin-link" title="Notes not counted toward coverage — open the list"' +
+    ' data-thin-rep="' + esc(repId) + '" data-thin-name="' + esc(repName || '') + '" data-thin-from="' + esc(from) + '" data-thin-to="' + esc(to || from) + '"' +
+    ' onclick="thinNotesOpen_(this)">· ' + esc(String(n)) + ' thin</button>';
+}
+function thinNotesOpen_(btn) {
+  var a = function (k) { return btn ? (btn.getAttribute('data-thin-' + k) || '') : ''; };
+  var st = { repId: a('rep'), name: a('name'), from: a('from'), to: a('to'), res: null };
+  THIN_STATE = st;
+  ensureOverlay('thin-notes-overlay', { labelledBy: 'thin-notes-h' });
+  thinNotesPaint_();
+  google.script.run
+    .withSuccessHandler(function (res) { if (THIN_STATE !== st) return; st.res = res || { error: 'No answer.' }; thinNotesPaint_(); })
+    .withFailureHandler(function (e) { if (THIN_STATE !== st) return; st.res = { error: (e && e.message) || 'Server error' }; thinNotesPaint_(); })
+    .managerGetThinNotes(st.repId, st.from, st.to);
+}
+/** PURE (Node-pinned) — the list's body for a state. */
+function thinNotesHtml_(st) {
+  var head = '<div class="modal-title" id="thin-notes-h">Notes not counted — ' + esc(st.name || st.repId) + '</div>' +
+    '<p class="thin-sub">' + esc(st.from === st.to ? st.from : st.from + ' – ' + st.to) +
+    '. Coverage counts a note only when it has some substance; a burst is listed, not counted out.</p>';
+  var res = st.res;
+  if (!res) return head + '<div class="thin-sub" role="status">Loading…</div>';
+  if (res.error) return head + '<div class="thin-err" role="alert">' + esc(res.error) + '</div>';
+  if (res.unenrolled) return head + '<div class="thin-sub">This rep has no Call Notes sheet.</div>';
+  if (!(res.items || []).length) return head + '<div class="thin-sub">Nothing to list — every note in this range was counted.</div>';
+  var rows = res.items.map(function (x) {
+    return '<li class="thin-row"><span class="thin-when">' + esc(x.date) + (x.time ? ' ' + esc(x.time) : '') + '</span>' +
+      '<span class="thin-why">' + x.reasons.map(function (r) { return esc(THIN_NOTE_REASONS[r] || r); }).join(' · ') + '</span></li>';
+  }).join('');
+  return head + '<p class="thin-sub">' + esc(String(res.filler)) + ' not counted' + (res.bursts ? ' · ' + esc(String(res.bursts)) + ' in a burst' : '') +
+    (res.truncated ? ' · the first ' + esc(String(res.items.length)) + ' shown' : '') + '</p><ul class="thin-list">' + rows + '</ul>';
+}
+function thinNotesPaint_() {
+  var ov = document.getElementById('thin-notes-overlay');
+  if (!ov || !THIN_STATE) return;
+  var st = THIN_STATE;
+  var open = (typeof cnAuditDrillToNote_ === 'function')
+    ? '<button type="button" class="btn-modal-cancel" onclick="closeOverlay(document.getElementById(\'thin-notes-overlay\'));cnAuditDrillToNote_(THIN_STATE.repId, THIN_STATE.to, \'\')">Open in Team Notes</button>' : '';
+  ov.innerHTML = '<div class="modal thin-modal" onclick="event.stopPropagation()">' + thinNotesHtml_(st) +
+    '<div class="modal-footer">' + open + '<button type="button" class="btn-modal-ok" onclick="closeOverlay(document.getElementById(\'thin-notes-overlay\'))">Done</button></div></div>';
+}
+
+// ── 26post N (operator 2026-12-09) — email notifications, per person ─────────
+// Each switch turns ONE type of automated email on or off for the signed-in
+// person, saved as it is pressed (only that change is sent — the server merges
+// it, F18). The in-app notice is always on, so every row says where the thing
+// still shows; documents to sign and coaching are listed as always emailed.
+// Switches are buttons, not checkboxes: nothing here is unsaved work, so the
+// overlay's discard guard must never ask (UI-ESC reads input/change events).
+var NOTIFY_PREFS_STATE = null;
+var NOTIFY_PREFS_GROUPS_ = [['all', 'For you'], ['spanish', 'Spanish Inbox'], ['manager', 'For managers']];
+function notifyPrefsOpen_() {
+  var ov = ensureOverlay('notify-prefs-overlay', { labelledBy: 'notify-prefs-h' });
+  NOTIFY_PREFS_STATE = { loading: true, busy: {}, msg: '' };
+  notifyPrefsPaint_();
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (!NOTIFY_PREFS_STATE) return;
+      NOTIFY_PREFS_STATE = { res: res || { error: 'No answer from the server.' }, busy: {}, msg: '' };
+      notifyPrefsPaint_();
+    })
+    .withFailureHandler(function (err) {
+      if (!NOTIFY_PREFS_STATE) return;
+      NOTIFY_PREFS_STATE = { res: { error: 'Your email settings could not be loaded: ' + ((err && err.message) || err) }, busy: {}, msg: '' };
+      notifyPrefsPaint_();
+    })
+    .getMyNotifyPrefs();
+  return ov;
+}
+/** PURE (Node-pinned) — the panel's body for a state. */
+function notifyPrefsHtml_(st) {
+  if (!st || st.loading) return '<div class="np-note" role="status">Loading your email settings…</div>';
+  var res = st.res || {};
+  if (res.error) return '<div class="np-err" role="alert">' + icon('warning', 13) + ' ' + esc(res.error) + '</div>';
+  var html = '<p class="np-note">Turn off an email you do not need. What it tells you still shows in the app — each line says where.</p>';
+  NOTIFY_PREFS_GROUPS_.forEach(function (g) {
+    var rows = (res.types || []).filter(function (t) { return t.group === g[0]; });
+    if (!rows.length) return;
+    html += '<div class="np-group"><h3 class="np-gh">' + esc(g[1]) + '</h3>' + rows.map(function (t) {
+      var busy = !!(st.busy && st.busy[t.key]);
+      return '<div class="np-row">' +
+        '<div class="np-text"><div class="np-label" id="np-l-' + esc(t.key) + '">' + esc(t.label) + '</div>' +
+          '<div class="np-inapp">In the app: ' + esc(t.inApp) + '</div></div>' +
+        '<button type="button" class="np-switch' + (t.on ? ' is-on' : '') + '" role="switch" aria-checked="' + (t.on ? 'true' : 'false') + '"' +
+          ' aria-labelledby="np-l-' + esc(t.key) + '" data-np-key="' + esc(t.key) + '"' + (busy ? ' disabled aria-busy="true"' : '') +
+          ' onclick="notifyPrefsToggle_(this)"><span class="np-knob" aria-hidden="true"></span><span class="np-state">' + (t.on ? 'Email on' : 'Email off') + '</span></button>' +
+      '</div>';
+    }).join('') + '</div>';
+  });
+  if (res.briefOn) {
+    html += '<p class="np-note">The manager daily brief is on, so the missed clock-out summary, the urgent-note digest, your team\'s overdue items and the department-request reminder arrive inside it. Turning the brief off here stops that email too — the app still shows each of them.</p>';
+  }
+  if ((res.always || []).length) {
+    html += '<div class="np-group"><h3 class="np-gh">Always emailed</h3>' + res.always.map(function (a) {
+      return '<div class="np-row is-always"><div class="np-text"><div class="np-label">' + esc(a.label) + '</div>' +
+        '<div class="np-inapp">' + esc(a.why) + '</div></div><span class="np-lock">' + icon('bell', 12) + ' Always</span></div>';
+    }).join('') + '</div>';
+  }
+  if (st.msg) html += '<div class="' + (st.msgBad ? 'np-err' : 'np-ok') + '" role="status">' + esc(st.msg) + '</div>';
+  return html;
+}
+function notifyPrefsPaint_() {
+  var ov = document.getElementById('notify-prefs-overlay');
+  if (!ov) return;
+  var focusKey = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('data-np-key') : null;
+  var body = ov.querySelector('.np-body');
+  if (!body) {
+    ov.innerHTML = '<div class="modal np-modal" onclick="event.stopPropagation()">' +
+      '<div class="modal-title" id="notify-prefs-h">' + icon('mail', 15) + ' Email notifications</div>' +
+      '<div class="np-body"></div>' +
+      '<div class="modal-footer"><button type="button" class="btn-modal-ok" onclick="closeOverlay(document.getElementById(\'notify-prefs-overlay\'))">Done</button></div>' +
+    '</div>';
+    body = ov.querySelector('.np-body');
+  }
+  body.innerHTML = notifyPrefsHtml_(NOTIFY_PREFS_STATE);
+  if (focusKey) {
+    var again = body.querySelector('[data-np-key="' + focusKey + '"]');
+    if (again) { try { again.focus(); } catch (e) {} }   // g141: the switch pressed keeps the focus
+  }
+}
+/** One press → one change sent; the switch shows the server's answer, never a guess. */
+function notifyPrefsToggle_(btn) {
+  var st = NOTIFY_PREFS_STATE;
+  if (!st || !st.res || !btn) return;
+  var key = btn.getAttribute('data-np-key');
+  var t = (st.res.types || []).filter(function (x) { return x.key === key; })[0];
+  if (!t || st.busy[key]) return;
+  var want = !t.on;
+  var change = {}; change[key] = want;
+  st.busy[key] = true; st.msg = '';
+  notifyPrefsPaint_();
+  var settle = function (ok, msg, on) {
+    if (NOTIFY_PREFS_STATE !== st) return;   // the panel was reopened since
+    delete st.busy[key];
+    if (ok && on) (st.res.types || []).forEach(function (x) { if (on[x.key] !== undefined) x.on = !!on[x.key]; });
+    st.msg = msg; st.msgBad = !ok;
+    notifyPrefsPaint_();
+  };
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (res && res.success) settle(true, (want ? 'Turned on: ' : 'Turned off: ') + t.label + '.', res.on);
+      else settle(false, 'Not saved — ' + ((res && res.error) || 'the server did not say why') + '.', null);
+    })
+    .withFailureHandler(function (err) { settle(false, 'Not saved — ' + ((err && err.message) || err) + '.', null); })
+    .saveMyNotifyPrefs(change);
+}
+
 // ── Settings flyout (operator 2026-08-13) ───────────────────────────────────
 // One gear in the sidebar (and one in the mobile header) opens a small fixed-
 // position panel holding the Theme / Palette / Alerts controls that used to
@@ -1075,6 +1238,8 @@ function renderShell(state) {
       <div class="stg-row"><span class="sb-theme-label">Theme</span>${themeToggle}</div>
       <div class="stg-row"><span class="sb-theme-label">Palette</span>${paletteToggle}</div>
       <div class="stg-row"><span class="sb-theme-label">Alerts</span>${reminderToggle}</div>
+      <div class="stg-row"><span class="sb-theme-label">Email</span>
+        <div class="stg-viewas-btns"><button type="button" class="stg-va-btn" data-notify-prefs onclick="settingsClose_();notifyPrefsOpen_()">Email notifications…</button></div></div>
       <div class="stg-row"><span class="sb-theme-label">Dashboard</span>
         <div class="stg-viewas-btns"><button type="button" class="stg-va-btn" onclick="settingsClose_();if(typeof clkDashOpenCustomize_==='function')clkDashOpenCustomize_()">Customize widgets…</button></div></div>
       ${tourRow}
@@ -1267,7 +1432,7 @@ function leaveGuardBlocks_(proceed) {
   return true;
 }
 window.addEventListener('beforeunload', function (e) {
-  if (typeof currentView === 'undefined' || !leaveGuardText_(currentView)) return;
+  if (typeof currentView === 'undefined' || _newDayLeaving || !leaveGuardText_(currentView)) return;   // 26post G: already asked
   e.preventDefault(); e.returnValue = '';   // the browser's own "leave site?" — its words, not ours
 });
 
@@ -1657,6 +1822,43 @@ function animateListSwap_(container, selector) {
   } catch (_) { /* decoration only */ }
 }
 
+/** 26post L (operator 2026-12-09) — ONE animated fold for the app's
+ *  disclosures: open or close `el` (a fold body shown and hidden by its
+ *  `hidden` attribute, as before) with a short height-and-fade. The ONE
+ *  exception to the transform/opacity motion rule: a fold's height IS what
+ *  changes, it moves one element, and it is over in FOLD_ANIM_MS. Decoration
+ *  only — `hidden` stays the state: an open shows at once and animates from
+ *  0; a close sets `hidden` when its animation ends (a second press first
+ *  cancels it) — so a caller reads its fold's state from its own record or
+ *  its button's aria-expanded, never from `hidden` mid-close. No Web Animations (jsdom, an old browser), reduced motion, or
+ *  a node not on the page: the change is immediate. */
+var FOLD_ANIM_MS = 180;
+function foldAnimate_(el, open) {
+  if (!el) return;
+  if (el._foldAnim) { try { el._foldAnim.cancel(); } catch (e) {} el._foldAnim = null; el.style.overflow = ''; }
+  var can = typeof el.animate === 'function' && el.isConnected !== false;
+  try { if (can && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) can = false; } catch (e) {}
+  if (open) {
+    el.hidden = false;
+    var h = can ? el.scrollHeight : 0;
+    if (!h) return;
+    try {
+      el.style.overflow = 'hidden';
+      var a = el.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: FOLD_ANIM_MS, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      el._foldAnim = a;
+      a.onfinish = function () { el.style.overflow = ''; if (el._foldAnim === a) el._foldAnim = null; };
+    } catch (e) { el.style.overflow = ''; }
+    return;
+  }
+  var h2 = (can && !el.hidden) ? el.offsetHeight : 0;
+  if (!h2) { el.hidden = true; return; }
+  try {
+    el.style.overflow = 'hidden';
+    var b = el.animate([{ height: h2 + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: FOLD_ANIM_MS, easing: 'ease-in' });
+    el._foldAnim = b;
+    b.onfinish = function () { el.hidden = true; el.style.overflow = ''; if (el._foldAnim === b) el._foldAnim = null; };
+  } catch (e) { el.hidden = true; el.style.overflow = ''; }
+}
 /* ── Display-capped card list (operator 2026-08-17) ──────────────────────
    A long-lived deployment's request-tracking card lists (Spanish Inbox +
    Dept Requests — the shared .sp-tasks vocabulary) grow without bound, so a
@@ -2644,6 +2846,7 @@ function actFlush_() {
 }
 function presenceOnGesture_(e) {
   try {
+    if (newDayOnGesture_()) return;   // 26post G: a gesture behind the New day card is not activity
     actCount_(e);
     var now = Date.now();
     if (now - PRESENCE.sentAt < PRESENCE_MIN_GAP_MS) return;
@@ -2656,11 +2859,162 @@ function presenceOnGesture_(e) {
   } catch (err) { /* never break input handling */ }
 }
 function presenceBind_() {
+  newDayInit_();                                  // 26post G — this window's last use is now
   if (PRESENCE.bound) return;                     // idempotent (the shell may re-render)
   PRESENCE.bound = true;
   // Capture + passive: sees every gesture without delaying or altering it.
   document.addEventListener('pointerdown', presenceOnGesture_, { capture: true, passive: true });
   document.addEventListener('keydown', presenceOnGesture_, { capture: true, passive: true });
+}
+
+// ── 26post G (operator 2026-12-10) — the "New day" card ──────────────────────
+// The operator asked whether the app should ask for a sign-in each work day: a
+// window left open overnight runs yesterday's code and data, and its first
+// gesture counted as today's activity before the rep had decided to start.
+// The app cannot make Google ask for a sign-in; instead, the FIRST use of a
+// window last used on an earlier day shows a card whose one way out is "Start
+// my day": it sends today's first activity ping from that deliberate click and
+// reloads the app (the latest code, today's data). The card shows the clock-in
+// status, fetched fresh, for everyone.
+// The rule needs BOTH a new day AND a long idle (NEWDAY_IDLE_MS): a shift that
+// crosses midnight in the rep's own timezone — the India team's evening shift —
+// never stops long enough, so the card never lands on a call in progress.
+var NEWDAY_IDLE_MS = 4 * 60 * 60 * 1000;
+var NEWDAY_PING_WAIT_MS = 4000;    // the reload waits this long at most for the ping's answer
+var NEWDAY = { lastUseMs: 0, lastUseDay: '', open: false, starting: false, state: null, err: '', bound: false };
+/** PURE (Node-pinned) — is this use the first of a new day? */
+function newDayDue_(lastUseDay, lastUseMs, today, nowMs, idleMs) {
+  if (!lastUseDay || !today || lastUseDay === today) return false;
+  return (nowMs - lastUseMs) >= idleMs;
+}
+function newDayToday_() {
+  try { return (typeof empState !== 'undefined' && empState) ? isoDateTz(empTz()) : ''; } catch (e) { return ''; }
+}
+function newDayInit_() {
+  NEWDAY.lastUseMs = Date.now();
+  NEWDAY.lastUseDay = newDayToday_();
+  if (NEWDAY.bound) return;
+  NEWDAY.bound = true;
+  // Coming back to the window is not activity, but it is when the card is due.
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') newDayCheck_(); });
+  window.addEventListener('focus', function () { newDayCheck_(); });
+}
+/** true = the card is (now) open: it is shown when due. */
+function newDayCheck_() {
+  if (NEWDAY.open) return true;
+  var today = newDayToday_();
+  if (!newDayDue_(NEWDAY.lastUseDay, NEWDAY.lastUseMs, today, Date.now(), NEWDAY_IDLE_MS)) return false;
+  newDayOpen_();
+  return true;
+}
+/** Asked FIRST by the presence handler. true = the gesture is held: the card is
+ *  open, so the gesture counts as no activity — today's starts from the button. */
+function newDayOnGesture_() {
+  if (newDayCheck_()) return true;
+  NEWDAY.lastUseMs = Date.now();
+  NEWDAY.lastUseDay = newDayToday_() || NEWDAY.lastUseDay;
+  return false;
+}
+/** PURE (Node-pinned) — the clock line from a FRESH getEmployeeState:
+ *  {text, tone}. The time is the rep's own (the punches' timezone). */
+function newDayStatus_(st) {
+  if (!st) return { text: 'Checking your clock…', tone: '' };
+  if (st.error) return { text: 'Your clock could not be checked just now — Start my day loads it.', tone: 'warn' };
+  if (st.clockRemindersOff) return { text: 'Your hours are kept in ADP — there is nothing to clock in here.', tone: '' };
+  if (st.offToday) return { text: 'You have the day off today.', tone: '' };
+  var ps = Array.isArray(st.punches) ? st.punches : [];
+  var known = ['ClockIn', 'LunchOut', 'LunchIn', 'ClockOut'];
+  var last = null, firstIn = null;
+  for (var i = 0; i < ps.length; i++) {
+    if (!ps[i] || known.indexOf(ps[i].type) < 0) continue;
+    if (ps[i].type === 'ClockIn' && !firstIn) firstIn = ps[i];
+    last = ps[i];
+  }
+  var at = function (p) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(String((p && p.time) || ''));
+    return m ? remindFmtMin_(Number(m[1]) * 60 + Number(m[2])) + (st.timezoneAbbr ? ' ' + st.timezoneAbbr : '') : '';
+  };
+  if (!last) return { text: 'You are not clocked in yet today.', tone: 'warn' };
+  if (last.type === 'ClockOut') return { text: 'You clocked out at ' + at(last) + '.', tone: '' };
+  if (last.type === 'LunchOut') return { text: 'You are on lunch since ' + at(last) + '.', tone: 'good' };
+  return { text: 'You are clocked in since ' + at(firstIn || last) + '.', tone: 'good' };
+}
+function newDayOpen_() {
+  NEWDAY.open = true; NEWDAY.starting = false; NEWDAY.state = null;
+  // The one way out is Start my day: the hook keeps the card open for Escape,
+  // the backdrop and any close path (a hook may refuse — INV-145).
+  ensureOverlay('newday-overlay', { labelledBy: 'newday-h', extraClass: 'overlay-above-panels', onClose: function () {} });
+  newDayPaint_();
+  try {
+    google.script.run
+      .withSuccessHandler(function (s) { if (!NEWDAY.open) return; NEWDAY.state = s || { error: 'No answer.' }; newDayPaint_(); })
+      .withFailureHandler(function (e) { if (!NEWDAY.open) return; NEWDAY.state = { error: (e && e.message) || 'Server error' }; newDayPaint_(); })
+      .getEmployeeState();
+  } catch (e) { NEWDAY.state = { error: 'Server error' }; newDayPaint_(); }
+}
+/** PURE (Node-pinned) — 'Wednesday, Dec 9' for a yyyy-MM-dd day ('' when it is not one). */
+function newDayDayText_(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return '';
+  var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var mons = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return days[d.getUTCDay()] + ', ' + mons[d.getUTCMonth()] + ' ' + d.getUTCDate();
+}
+/** PURE-ish (Node-pinned) — the card's markup for the state. */
+function newDayHtml_(st, since, starting) {
+  var line = newDayStatus_(st);
+  return '<div class="modal nd-modal" onclick="event.stopPropagation()">' +
+    '<div class="nd-kicker">New day</div>' +
+    '<div class="modal-title" id="newday-h">Start your day in Team Tools</div>' +
+    '<p class="nd-lead">This window was last used ' + (newDayDayText_(since) ? 'on ' + esc(newDayDayText_(since)) : 'on an earlier day') +
+      '. Start the day to load today’s Team Tools — the latest version and today’s data. Your activity today counts from this click.</p>' +
+    '<div class="nd-status' + (line.tone ? ' is-' + line.tone : '') + '" role="status">' + icon('clock', 14) + ' <span>' + esc(line.text) + '</span></div>' +
+    '<div class="modal-footer"><button type="button" class="btn-modal-ok" id="newday-go"' + (starting ? ' disabled aria-busy="true"' : '') +
+      ' onclick="newDayStart_()">' + (starting ? 'Starting…' : 'Start my day') + '</button></div>' +
+  '</div>';
+}
+function newDayPaint_() {
+  var ov = document.getElementById('newday-overlay');
+  if (!ov) return;
+  ov.innerHTML = newDayHtml_(NEWDAY.state, NEWDAY.lastUseDay, NEWDAY.starting);
+}
+/** What a reload would lose in this window: the page's leave guard and any
+ *  open editor overlay with typed work (the g166 rule), else ''. */
+function newDayUnsaved_() {
+  var out = [];
+  try { if (typeof currentView !== 'undefined' && currentView) { var t = leaveGuardText_(currentView); if (t) out.push(t); } } catch (e) {}
+  try {
+    Array.prototype.forEach.call(document.querySelectorAll('.overlay.open'), function (el) {
+      if (el.id === 'newday-overlay') return;
+      if (typeof overlayNeedsDiscardAsk_ === 'function' && overlayNeedsDiscardAsk_(el)) {
+        out.push('What you have entered in ' + ((el._unsaved && el._unsaved.what) || 'an open form') + ' has not been saved.');
+      }
+    });
+  } catch (e) {}
+  return out.join('\n');
+}
+var _newDayLeaving = false;
+function newDayStart_() {
+  if (NEWDAY.starting) return;
+  var go = function () {
+    NEWDAY.starting = true;
+    newDayPaint_();
+    var done = false;
+    var finish = function () { if (done) return; done = true; _newDayLeaving = true; reloadApp_(); };
+    // Today's first activity, from this click: the server-timed ping the
+    // presence beacon sends, with whatever counts are held (none — the gestures
+    // behind the card were not counted).
+    try {
+      PRESENCE.sentAt = Date.now();
+      google.script.run.withSuccessHandler(finish).withFailureHandler(finish).recordPresence(actTake_());
+    } catch (e) { finish(); return; }
+    setTimeout(finish, NEWDAY_PING_WAIT_MS);
+  };
+  var lose = newDayUnsaved_();
+  if (!lose) { go(); return; }
+  uiConfirm({ title: 'Start the day with unsaved work?', message: lose + '\nStarting the day reloads this window, and that is lost.',
+    confirmLabel: 'Start my day', cancelLabel: 'Keep this window', tone: 'danger' }).then(function (ok) { if (ok) go(); });
 }
 
 function remindersStart_() {

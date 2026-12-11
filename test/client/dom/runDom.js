@@ -12377,6 +12377,111 @@ test('B4 DOM: a manager\'s view of a rep\'s statement offers Edit day inside the
   assert.strictEqual(h.run.calls.filter((c) => c.method === 'getMyPayStatement').length, before + 1, 'the ticket is used once');
 });
 
+test('26post P2 DOM: the statement shows a day\'s overtime with why, a holiday\'s credited hours, and the totals; a mark that could not be read is said', () => {
+  const h = boot();
+  const d = payStmtFixture({ viewingOther: null, rate: 20, estGross: 480, holidayHours: 8, overtimeHours: 2.5, otError: 'Overtime marks could not be read: boom' });
+  d.days[0].overtime = 2.5; d.days[0].otWhy = ['week', 'marked'];
+  const hol = '2020-01-07';
+  d.days.push({ date: hol, dayLabel: 'Holiday day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null, holidayCredit: 8, overtime: 0, otWhy: [] });
+  d.holidays = { [hol]: 'New Year' };
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  const body = h.$('#pay-stmt-body');
+  const chip = body.querySelector('.pay-stmt-ot');
+  assert.ok(chip && /^OT 2h 30m$/.test(chip.textContent.trim()), chip && chip.textContent);
+  assert.ok(/past 40 worked hours this week \(Sunday–Saturday\); marked overtime by a manager/.test(chip.getAttribute('title')), 'why, on the chip');
+  assert.strictEqual(body.querySelectorAll('.pay-stmt-ot').length, 1, 'a day with no overtime has no chip');
+  const holDay = Array.from(body.querySelectorAll('.pay-stmt-day')).find((x) => /Holiday day/.test(x.textContent));
+  assert.ok(/Holiday · New Year · 8h paid/.test(holDay.textContent.replace(/\s+/g, ' ')) && /8h holiday/.test(holDay.textContent.replace(/\s+/g, ' ')), 'the credit on the day');
+  assert.ok(/8h holiday/.test(body.textContent) && /2h 30m of the total is overtime/.test(body.textContent), 'the totals');
+  assert.ok(/16h worked \+ 8h holiday × \$20\.00\/h/.test(body.textContent.replace(/\s+/g, ' ')) && /overtime at the base rate \(no premium\)/.test(body.textContent), 'the estimate says what it adds');
+  assert.ok(/overtime marks could not be read/.test(body.textContent), 'an unread mark is said');
+});
+
+test('26post P2 DOM: Day Edit\'s Overtime box — checked from the day\'s mark, sent on a single-day save; unreadable or a range, nothing is sent; a failed mark after saved punches is a warning', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  const today = h.read('isoDateTz')(h.read('empTz')());
+  const day = { date: today, clockIn: '08:00:00', clockOut: '19:00:00', breaks: [], strayBreaks: { outs: [], ins: [] } };
+  h.window.openDayEditModal('E1', 'Avery Blake');
+  h.run.flushSuccess({ days: [day], overtimeMarks: { [today]: true } }, 'getEmployeeTimesheetForManager');
+  const box = h.$('#de-ot');
+  assert.ok(box.checked && !box.disabled, 'the marked day loads checked');
+  box.checked = false;
+  h.$('#de-save').click();
+  let call = h.run.calls.filter((x) => x.method === 'managerSaveDay').pop();
+  assert.strictEqual(call.args[2].overtime, false, 'unchecking sends false — the server writes the change');
+  h.run.flushSuccess({ success: true, changes: 1, summary: 'unmark overtime day', overtimeError: 'The punches were saved, but the overtime mark could not be: quota' }, 'managerSaveDay');
+  assert.ok(/overtime mark could not be/.test(h.document.body.textContent), 'said as a warning — the punches stood');
+  // Unreadable: disabled, said, and the save sends nothing.
+  h.window.openDayEditModal('E1', 'Avery Blake');
+  h.run.flushSuccess({ days: [day], overtimeError: 'Overtime marks could not be read: boom' }, 'getEmployeeTimesheetForManager');
+  assert.ok(h.$('#de-ot').disabled && /could not be read/.test(h.$('#de-ot-hint').textContent));
+  h.$('#de-save').click();
+  call = h.run.calls.filter((x) => x.method === 'managerSaveDay').pop();
+  assert.ok(!('overtime' in call.args[2]), 'THE RULE: a save cannot clear a mark it never saw');
+  h.run.flushSuccess({ success: true, changes: 0, summary: '' }, 'managerSaveDay');
+  // A range sends no mark.
+  h.window.openDayEditModal('E1', 'Avery Blake');
+  h.run.flushSuccess({ days: [day], overtimeMarks: {} }, 'getEmployeeTimesheetForManager');
+  assert.strictEqual(h.read('deOtValue_')(''), false);
+  assert.strictEqual(h.read('deOtValue_')('2999-01-01'), null, 'range mode leaves marks alone');
+});
+
+test('26post P2 DOM: the export lists the holiday hours to enter in ADP by hand, one line per holiday, escaped; a failed list is said; none, nothing', () => {
+  const h = boot();
+  const f = h.read('expHolidayHtml_');
+  const host = h.document.createElement('div');
+  host.innerHTML = f([{ id: 'E1', name: 'Avery <b>Blake</b>', date: '2026-11-26', holiday: 'Thanksgiving', hours: 8 }, { id: 'E2', name: 'Sam Ortiz', date: '2026-11-26', holiday: 'Thanksgiving', hours: 8 }], '');
+  assert.ok(/Holiday hours to enter in ADP by hand \(not in the file\)/.test(host.textContent));
+  assert.deepStrictEqual(Array.from(host.querySelectorAll('li')).map((li) => li.textContent), ['2026-11-26 · Thanksgiving — 8 h each: Avery <b>Blake</b>, Sam Ortiz']);
+  assert.ok(!host.querySelector('li b'), 'escaped');
+  assert.ok(/could not be listed/.test(f([], 'Holiday credits could not be listed: x')));
+  assert.strictEqual(f([], ''), '');
+});
+
+test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day by tint, bar and word; a holiday with no punches is never "request an edit"; a manager\'s Day Edit reason is said, a request\'s reason not twice; the key names only the kinds the period has', () => {
+  const h = boot();
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const d = payStmtFixture({ viewingOther: null });
+  // The fixture's "today" is adjusted with a request reason; give it the same reason on the row (said once) and a manager's on Clock In.
+  d.days[0].adjClockIn = true;
+  d.days[0].adjReasons = [{ type: 'ClockOut', reason: 'Forgot <b>to</b> clock out' }, { type: 'ClockIn', reason: 'Badge <i>down</i>' }];
+  // The holiday is INSIDE the rep's edit window, where an empty weekday would offer "Request edit".
+  const back = (n) => { const t = new Date(today + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - n); return t.toISOString().slice(0, 10); };
+  const hol = back(2), pto = '2020-01-08';
+  d.days.push({ date: hol, dayLabel: 'Holiday day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
+  d.days.push({ date: pto, dayLabel: 'PTO day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
+  d.pto = [{ date: pto, type: 'Full Day', days: 1 }];
+  d.holidays = { [hol]: 'New <Year>' };
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  const body = h.$('#pay-stmt-body');
+  const day = (label) => Array.from(body.querySelectorAll('.pay-stmt-day')).find((x) => x.textContent.indexOf(label) >= 0);
+  assert.ok(day('Holiday day').classList.contains('is-holiday') && /Holiday · New <Year>/.test(day('Holiday day').textContent), 'the holiday says so, its name escaped');
+  assert.ok(/New &lt;Year&gt;/.test(day('Holiday day').innerHTML));
+  assert.ok(!day('Holiday day').querySelector('.pay-stmt-fix'), 'THE RULE: the office was closed — no "Request edit" for a holiday with no punches');
+  h.window.openPayStatement_(0, '', '');
+  const plain = payStmtFixture({ viewingOther: null });
+  plain.days.push({ date: hol, dayLabel: 'Empty day', isFuture: false, isWeekend: false, hasData: false, hoursWorked: null });
+  h.run.flushSuccess(plain, 'getMyPayStatement');
+  assert.ok(h.$('#pay-stmt-body .pay-stmt-fix[data-adj-date="' + hol + '"]'), 'the same empty weekday, not a holiday, does offer it — the check is not vacuous');
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  assert.ok(day('PTO day').classList.contains('is-pto'));
+  assert.ok(day('Today').classList.contains('is-adj'), 'an adjusted day');
+  const why = Array.from(day('Today').querySelectorAll('.pay-stmt-why')).map((x) => x.textContent);
+  assert.deepStrictEqual(why, ['Adjusted Clock in — “Badge <i>down</i>”'], 'the manager\'s reason is said; the one the request line already shows is not repeated');
+  assert.ok(!day('Today').querySelector('.pay-stmt-why i'), 'escaped');
+  assert.deepStrictEqual(Array.from(body.querySelectorAll('.pay-stmt-key')).map((k) => k.textContent), ['Paid holiday', 'PTO', 'Adjusted'], 'the key, in order');
+  assert.ok(!day('Old day').className.replace('pay-stmt-day', '').trim(), 'an ordinary day has no tint');
+  // A period with none of the three has no key.
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(payStmtFixture({ viewingOther: null, adjustments: {}, days: [{ date: today, dayLabel: 'Today', isFuture: false, isWeekend: false, hasData: true, clockIn: '08:00:00', clockOut: '17:00:00', hoursWorked: 8 }] }), 'getMyPayStatement');
+  assert.ok(!h.$('#pay-stmt-body .pay-stmt-legend'), 'no key without a kind to explain');
+});
+
 test('B4 DOM: an ADJ day shows each request\'s reason and status, escaped; a failed read says so; the rep\'s own view has no Edit day', () => {
   const h = boot();
   h.window.openPayStatement_(0, 'PH-7', 'Ana');
@@ -15354,10 +15459,13 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
     reps: [b10Rep_('E1', 'Ana', noCdr), b10Rep_('E2', 'Ben', noCdr)] });
   h.window.mRenderTeamMetrics_(data);
   const rail = h.$('#m-team-content .m-rail');
-  const labels = Array.from(rail.querySelectorAll('.m-row-label')).map((l) => l.textContent);
-  assert.deepStrictEqual(labels.slice(0, 2), ['Calls', 'Notes filed'], 'THE REGRESSION: Rung 0 · Answered 0 · Missed 0 · Total talk 0:00:00 — ' + labels.join('|'));
-  assert.ok(/Calls\s*—\s*Call data for this day is not in yet — it is imported the next morning\./.test(rail.textContent), rail.textContent);
-  assert.ok(!rail.querySelector('.m-row-value.good'), 'nothing green: a day with no data missed nothing and answered nothing');
+  // 26post S1: the call figures are the card's grid now; the tiles under it start with the notes.
+  const stats = h.$('#m-team-content .m-h2-stats');
+  const statLabels = Array.from(stats.querySelectorAll('.m-stat-l')).map((l) => l.textContent);
+  assert.deepStrictEqual(statLabels, ['Calls'], 'THE REGRESSION: Rung 0 · Answered 0 · Missed 0 · Total talk 0:00:00 — ' + statLabels.join('|'));
+  assert.strictEqual(rail.querySelector('.m-row-label').textContent, 'Notes filed');
+  assert.ok(/Calls\s*—\s*Call data for this day is not in yet — it is imported the next morning\./.test(stats.textContent), stats.textContent);
+  assert.ok(!stats.querySelector('.m-stat-v.good') && !rail.querySelector('.m-row-value.good'), 'nothing green: a day with no data missed nothing and answered nothing');
   assert.ok(/Outbound calls\s*—\s*not in yet — outbound data is in through 06-14/.test(rail.textContent), 'the outbound row: ' + rail.textContent);
   const ana = b10Cells_(h, 'Ana');
   assert.deepStrictEqual([ana.Rung, ana.Answered, ana.Missed, ana['% Ans'], ana.ATT, ana.Outbound, ana.Notes], ['—', '—', '—', '—', '—', '—', '8'], 'no call-data row: dashes, and her notes still counted — ' + JSON.stringify(ana));
@@ -15365,13 +15473,13 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
   assert.ok(/^Ana\t\t\t\t\t\t8\t1\t\t\t\t\t$/.test(tsv[1]), 'exported blank, never 0: ' + JSON.stringify(tsv[1]));
   // An older window with no row: no calls — and nothing promised.
   h.window.mRenderTeamMetrics_(Object.assign({}, data, { teamTotals: Object.assign({}, data.teamTotals, { callDataPending: false }), outboundMeta: { available: true, error: null, through: '2026-06-15' } }));
-  assert.ok(/Calls\s*—\s*No call data for this day\./.test(h.$('#m-team-content .m-rail').textContent) && !/not in yet/.test(h.$('#m-team-content .m-rail').textContent));
+  assert.ok(/Calls\s*—\s*No call data for this day\./.test(h.$('#m-team-content .m-h2-stats').textContent) && !/not in yet/.test(h.$('#m-team-content .m-rail').textContent));
   // A day with data: the four rows, toned, and figures in the cells.
   h.window.mRenderTeamMetrics_(fullTeamData_({ teamTotals: { pctAnswered: 83, rung: 24, answered: 20, missed: 4, tttFormatted: '2:00:00', noteCount: 16, noteCoverage: 80, hasCallData: true, callDataPending: false },
     reps: [b10Rep_('E1', 'Ana'), b10Rep_('E2', 'Ben', noCdr)] }));
-  const rail2 = h.$('#m-team-content .m-rail');
-  assert.deepStrictEqual(Array.from(rail2.querySelectorAll('.m-row-label')).map((l) => l.textContent).slice(0, 4), ['Rung', 'Answered', 'Missed', 'Total talk']);
-  assert.ok(rail2.querySelector('.m-row-value.good') && rail2.querySelector('.m-row-value.warn'));
+  const stats2 = h.$('#m-team-content .m-h2-stats');
+  assert.deepStrictEqual(Array.from(stats2.querySelectorAll('.m-stat-l')).map((l) => l.textContent).slice(0, 5), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk']);
+  assert.ok(stats2.querySelector('.m-stat-v.good') && stats2.querySelector('.m-stat-v.warn'));
   assert.deepStrictEqual([b10Cells_(h, 'Ana').Rung, b10Cells_(h, 'Ben').Rung, b10Cells_(h, 'Ben').ATT], ['12', '—', '—'], 'one rep with no row beside one with: only hers is a dash');
 });
 
@@ -15533,7 +15641,7 @@ test('FQ3 + FQ7 DOM: Team Metrics — no "Transfers 0" beside "Calls —", a das
   const labels = () => Array.from(h.$$('#m-team-content .m-rail .m-row-label')).map((l) => l.textContent);
   h.window.mRenderTeamMetrics_(fullTeamData_({ transferMeta: tm, teamTotals: { pctAnswered: null, rung: 0, answered: 0, missed: 0, tttFormatted: '0:00:00', noteCount: 4, noteCoverage: null, transferred: 0, transferPct: null,
     hasCallData: false, callDataPending: true, hasTransferData: false }, reps: [] }));
-  assert.ok(labels().indexOf('Calls') >= 0 && labels().indexOf('Transfers') < 0, 'THE REGRESSION: "Transfers 0" under a day that is not in — ' + labels().join('|'));
+  assert.ok(/Calls/.test(h.$('#m-team-content .m-h2-stats').textContent) && labels().indexOf('Transfers') < 0, 'THE REGRESSION: "Transfers 0" under a day that is not in — ' + labels().join('|'));
   h.window.mRenderTeamMetrics_(fullTeamData_({ transferMeta: tm, teamTotals: { pctAnswered: 83, rung: 24, answered: 20, missed: 4, tttFormatted: '2:00:00', noteCount: 16, noteCoverage: 80, transferred: 0, transferPct: null,
     hasCallData: true, hasTransferData: false }, reps: [] }));
   assert.ok(/Transfers\s*—\s*no transfer data for this day/.test(h.$('#m-team-content .m-rail').textContent), h.$('#m-team-content .m-rail').textContent);
@@ -15550,17 +15658,18 @@ test('FQ3 + FQ7 DOM: Team Metrics — no "Transfers 0" beside "Calls —", a das
   assert.ok(!/Jo Tran|Tran, Jo|name mismatch/.test(h.$('#m-team-content').textContent) && /Team-level metrics only/.test(h.$('#m-team-content').textContent), 'the rep view: the aggregate, no names');
 });
 
-test('FQ8 DOM: the My Stats range view names the rep\'s partial days under its Calls answered row — and draws no such row without one', () => {
+test('FQ8 DOM: the My Stats range view names the rep\'s partial days under the call figures — in the card\'s footnote (26post S1) — and draws no such row without one', () => {
   const h = boot(); h.bootShell();
   mount_(h, 'm-my-content');
   const cdr = { totalRung: 46, totalAnswered: 40, totalMissed: 6, pctAnswered: 87, tttFormatted: '3:20:00', attFormatted: '0:05:00', tttSeconds: 12000, attSeconds: 300 };
   const range = (pd) => Object.assign(c25MyDay_({ cdr, outbound: { placed: 0, connected: 0, talkSec: 0 }, outboundThrough: '2026-10-13', adjusted: null }),
     { date: undefined, from: '2026-10-07', to: '2026-10-13', partialDays: pd });
   h.window.mRenderMyStats_(range([{ date: '2026-10-12', credit: 0.5 }, { date: '2026-10-08', credit: 0 }]));
-  const rows = () => Array.from(h.$$('#m-my-content .m-rail .m-row')).map((r) => r.textContent.replace(/\s+/g, ' ').trim());
+  const rows = () => Array.from(h.$$('#m-my-content .m-h2-foot .m-row')).map((r) => r.textContent.replace(/\s+/g, ' ').trim());
   const at = rows().findIndex((t) => /^Partial days/.test(t));
-  assert.ok(at > 0 && /^Partial days ?2 ?Oct 12 \(0\.5 day\), Oct 8 \(not counted\)/.test(rows()[at]), rows().join(' | '));
-  assert.ok(/^Calls answered/.test(rows()[at - 1]), 'directly under the count it explains');
+  assert.ok(at === 0 && /^Partial days ?2 ?Oct 12 \(0\.5 day\), Oct 8 \(not counted\)/.test(rows()[at]), rows().join(' | '));
+  assert.ok(h.$('#m-my-content .m-h2-foot').closest('.m-hero2').querySelector('.m-h2-stats'), 'in the card whose counts it explains, under them');
+  assert.ok(!Array.from(h.$$('#m-my-content .m-tiles .m-row')).some((r) => /Partial days/.test(r.textContent)), 'and nowhere else');
   h.window.mRenderMyStats_(range([]));
   assert.ok(!rows().some((t) => /^Partial days/.test(t)), 'no partial day: no row');
 });
@@ -18072,6 +18181,109 @@ test('26post R16 DOM: Manage Time — the three queues are counted tabs over one
   h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; TEAMCAL.view = 'week';");
 });
 
+test('26post L DOM: Needs-you\'s All tab shows the three queues side by side and counts them (unknown "…" until the adjustments land); a queue tab shows one, beside Live Status; never the opening tab; the Periodic cards in pairs', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false; MGR_STATE.collapsed.trends = true; TEAMCAL.view = 'week'; TEAMCAL.month = null;");
+  h.run.respond('getManagerDashboard', () => ({ liveStatus: [{ id: 'E1', name: 'Nina Patel', status: 'clocked_in', lastPunchType: 'ClockIn', lastPunchTime: '08:04', empTzAbbr: 'CST', mgrTzAbbr: 'CST', recentHours: [] }],
+    pending: [{ rowIndex: 3, empId: 'E1', empName: 'Nina Patel', date: '2026-12-15', type: 'Full Day', notes: '', status: 'Pending' }],
+    missedPunches: [{ id: 'E2', empName: 'Leo Kim', date: '2026-12-06' }], recentPunches: [], recentAudits: [],
+    punchTrend: [], toSummary: { approved: 0, pending: 1, denied: 0 },
+    ptoEnabled: true, mgrTzAbbr: 'CST', adjustWindowDays: 30, missedLookbackDays: 7, mgrDeleteWindowDays: 7 }));
+  h.window.enterTool('manage', 'manage');
+  h.flushTimers();
+  await tick(); await tick();
+  const doc = h.window.document;
+  const panel = (k) => doc.getElementById('mgr-np-' + k);
+  const allTab = doc.getElementById('mgr-nt-all');
+  assert.ok(allTab && allTab === doc.querySelector('.mgr-needs-tabs').firstElementChild, 'All is the first tab');
+  assert.strictEqual(doc.getElementById('mgr-nc-all').textContent, '…', 'the total is not known while the adjustments count is not');
+  assert.strictEqual(allTab.getAttribute('aria-selected'), 'false', 'All is never the opening tab — the R16 rule still opens a queue');
+  const live = doc.getElementById('mgr-needs-live');
+  assert.ok(live && live.querySelector('.mgr-needs') && live.querySelector('.emp-grid'), 'the open queue and Live Status share one row');
+  h.run.flushSuccess({ requests: [{ id: 'R1', empName: 'Sam Ortiz', date: '2026-12-08', punchType: 'ClockOut', time: '17:02', reason: 'x', action: 'add' }] }, 'managerGetPendingAdjustments');
+  assert.strictEqual(doc.getElementById('mgr-nc-all').textContent, '3', 'then the three summed: 1 + 1 + 1');
+  assert.ok(doc.getElementById('mgr-nc-all').classList.contains('warn'));
+  h.read('mgrNeedsTab_')(allTab.getAttribute('data-needs-tab'), true);   // what the tab's onclick runs
+  assert.ok(['timeoff', 'adjust', 'missed'].every((k) => !panel(k).hidden), 'All shows every queue');
+  assert.ok(doc.getElementById('mgr-needs-panels').classList.contains('is-all') && live.classList.contains('is-all'), 'three wide, and Live Status takes the row below');
+  assert.strictEqual(allTab.getAttribute('aria-selected'), 'true');
+  assert.strictEqual(allTab.getAttribute('aria-controls'), 'mgr-np-timeoff mgr-np-adjust mgr-np-missed');
+  h.read('mgrNeedsCount_')('adjust', '!');
+  assert.strictEqual(doc.getElementById('mgr-nc-all').textContent, '!', 'a failed count makes the total "!" — never a sum it does not have (INV-187)');
+  assert.ok(['timeoff', 'adjust', 'missed'].every((k) => !panel(k).hidden), 'and the manager\'s All stays open while a count lands');
+  h.read('mgrNeedsTab_')('missed', true);
+  assert.ok(!panel('missed').hidden && panel('timeoff').hidden && panel('adjust').hidden && !live.classList.contains('is-all'), 'one queue again, beside Live Status');
+  // Periodic: Export beside the Timesheet Doctor slot; the two recent lists together.
+  const pairs = Array.from(doc.querySelectorAll('#mgr-periodic > .mgr-pair'));
+  assert.strictEqual(pairs.length, 2);
+  assert.ok(pairs[0].querySelector('#mgr-export') && pairs[0].querySelector('#mgr-sheet-doctor'), 'Export | Timesheet Doctor');
+  assert.ok(/Recent Punches/.test(pairs[1].textContent) && /Recent Activity/.test(pairs[1].textContent), 'Recent Punches | Recent Activity');
+  h.read("MGR_STATE.needsTab = ''; MGR_STATE.liveCards = false;");
+});
+
+test('26post L DOM: one animated fold — an open shows at once and animates; a close keeps the body until its animation ends; a second press mid-close reopens; reduced motion or no Web Animations is immediate; Manage\'s groups and Admin\'s Config cards ride it, a forced open does not animate', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  const doc = h.window.document;
+  const anims = [];
+  const fakeAnimate = function (frames, opts) { const a = { frames, opts, onfinish: null, cancelled: false, cancel() { this.cancelled = true; } }; anims.push({ el: this, a }); return a; };
+  const el = doc.createElement('div');
+  el.hidden = true;
+  Object.defineProperty(el, 'scrollHeight', { value: 120 });
+  Object.defineProperty(el, 'offsetHeight', { value: 120 });
+  el.animate = fakeAnimate;
+  doc.body.appendChild(el);
+  const fold = h.read('foldAnimate_');
+  fold(el, true);
+  assert.ok(!el.hidden && anims.length === 1 && anims[0].a.frames[1].height === '120px' && el.style.overflow === 'hidden', 'shown at once, grown from 0 to its height');
+  anims[0].a.onfinish();
+  assert.strictEqual(el.style.overflow, '', 'the clip is lifted when it ends');
+  fold(el, false);
+  assert.ok(!el.hidden && anims.length === 2, 'a close keeps the body while it animates');
+  anims[1].a.onfinish();
+  assert.ok(el.hidden, 'and hides it when the animation ends — `hidden` is still the state');
+  fold(el, true); fold(el, false); fold(el, true);
+  assert.ok(anims[3].a.cancelled && !el.hidden, 'a press mid-close cancels the close and opens');
+  // Reduced motion, or no Web Animations: immediate.
+  const mm = h.window.matchMedia;
+  h.window.matchMedia = (q) => ({ matches: /reduce/.test(q), addListener() {}, removeListener() {} });
+  const n = anims.length;
+  fold(el, false);
+  assert.ok(el.hidden && anims.length === n, 'reduced motion: hidden at once, nothing animated');
+  h.window.matchMedia = mm;
+  const plain = doc.createElement('div'); doc.body.appendChild(plain);
+  fold(plain, false); assert.ok(plain.hidden); fold(plain, true); assert.ok(!plain.hidden, 'no Web Animations (jsdom): immediate');
+  // Admin → Config: a press animates through the button's state; a forced open (a link into a card) does not.
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({ departmentEmails: { Billing: 'b@x.test' }, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [],
+    autoTagRules: [], spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers();
+  await tick(); await tick();
+  const card = doc.querySelector('.cn-cfg-card[data-cfg="depts"]');
+  const body = card.querySelector('.cn-cfg-body');
+  body.animate = fakeAnimate;
+  Object.defineProperty(body, 'scrollHeight', { value: 300 });
+  Object.defineProperty(body, 'offsetHeight', { value: 300 });
+  const before = anims.length;
+  card.querySelector('.cn-cfg-head').click();
+  assert.ok(!body.hidden && anims.length === before + 1 && card.classList.contains('is-open'), 'a press opens it, animated');
+  card.querySelector('.cn-cfg-head').click();
+  assert.ok(!body.hidden && card.querySelector('.cn-cfg-head').getAttribute('aria-expanded') === 'false', 'a press closes it: the button says closed while the body animates out');
+  card.querySelector('.cn-cfg-head').click();
+  assert.ok(!body.hidden && card.querySelector('.cn-cfg-head').getAttribute('aria-expanded') === 'true', 'THE RULE: a press mid-close reads the button, so it reopens (reading `hidden` would have closed it again)');
+  const n2 = anims.length;
+  h.read('cnCfgToggle_')('depts', false);
+  assert.ok(body.hidden && anims.length === n2, 'a forced close (Close all, a link) is immediate');
+  const grid = card.parentNode;
+  assert.ok(grid.classList.contains('cn-cfg-cards') && grid.classList.contains('is-pairs'), 'Email & departments lays its folded cards in pairs');
+  assert.ok(!doc.querySelector('.cn-cfg-card[data-cfg="flags"]').parentNode.classList.contains('is-pairs'), 'Features & QA does not');
+});
+
 test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their name, marks a flagged day on the calendar, adds the activity flags when the day\'s activity lands, and today\'s flags reach the Live Status line', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -18108,9 +18320,13 @@ test('26post R17 DOM: Team Punches shows a Philippines rep\'s flags under their 
 test('26post R18 DOM: Day Edit offers a lunch on a Philippines no-lunch day only once the punches are known — moved into an app-activity gap near the scheduled lunch; "Add this lunch" fills a break row and the save carries it; a moved row does not', () => {
   const h = boot();
   h.bootShell({ isManager: true });
-  const date = '2026-11-10';
-  h.read("TEAMCAL.cache = {}; TEAMCAL.month = '2026-11';");
-  h.read('TEAMCAL.cache')['2026-11'] = { days: { [date]: { reps: [{ id: 'PH-1', name: 'Sam Ortiz', ph: true, schedLunchMin: 720,
+  // Cycle 27 (FO-27-1): a weekday a few days back, never a fixed date — the fixed
+  // 2026-11-10 aged out of Day Edit's 30-day window on 2026-12-11 (g116: a
+  // hand-typed fixture in a shape the code's own filter erases).
+  const date = (() => { const t = new Date(Date.now() - 3 * 86400000); while (t.getUTCDay() === 0 || t.getUTCDay() === 6) t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); })();
+  const ym = date.slice(0, 7);
+  h.read("TEAMCAL.cache = {}; TEAMCAL.month = '" + ym + "';");
+  h.read('TEAMCAL.cache')[ym] = { days: { [date]: { reps: [{ id: 'PH-1', name: 'Sam Ortiz', ph: true, schedLunchMin: 720,
     clockIn: '08:30:00', clockOut: '17:05:00', breaks: [], hours: 8.58, flags: [{ kind: 'noLunch', text: 'No lunch punched — 8.6 h' }] }], off: [] } },
     holidays: {}, adjustWindowDays: 30, flagRules: { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 } };
   h.window.openDayEditModal('PH-1', 'Sam Ortiz', date, 'America/Chicago');
@@ -18386,4 +18602,360 @@ test('FO-26-48 DOM: a handbook or article image that fails says the server\'s ow
   await tick(); h.flushTimers(); await tick();
   h.run.flushSuccess({ success: true, images: { 'fig-fo48c': PNG }, missing: [], failed: [] }, 'getManualImages');
   assert.ok(art3.querySelector('img.kb-manimg-figure') && beacons().length === 2, 'nothing reported for an image that loaded');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('26post DR (operator 2026-12-09) — Dept Requests: select several and resolve them together');
+
+test('26post DR DOM: a box on every open request; Select all shown takes only what is visible (never a request in a closed fold); Resolve selected asks, sends ONE call, and the resolved requests flip in place while a request it could not resolve stays selected and is NAMED in a notice; the head is one row and "How tracking works" folds', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  const it = (id, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P' + id + ' · TRX ' + ms, createdAt: 'd' + id, createdMs: ms,
+    byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
+    mine: [it('a', 3000, { patientTrx: 'Same · TRX 47790' }), it('b', 2000, { patientTrx: 'Same · TRX 47790' }), it('c', 1000), it('d', 900), it('r', 800, { status: 'resolved' })], mineTotal: 5, incomingTotal: 0 };
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(data)));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  // The compact head.
+  assert.ok(h.$('.dr-head .view-title') && h.$('.dr-head .dr-how-toggle'), 'the title and "How tracking works" share the head row');
+  assert.ok(h.$('#dr-how') && h.$('#dr-how').hidden, 'the explanation is folded at first');
+  h.window.drToggleHow_(h.$('.dr-how-toggle'));
+  assert.ok(!h.$('#dr-how').hidden && h.$('.dr-how-toggle').getAttribute('aria-expanded') === 'true', 'opened by its toggle');
+  h.window.drRerender_();
+  assert.ok(!h.$('#dr-how').hidden, 'and kept open across a re-render (state)');
+  assert.ok(h.$('.dr-controls .dr-sort'), 'the sort and the date range share the filter row');
+  // The boxes.
+  h.window.drSetView_('mine');
+  const box = (id) => h.$$('input.dr-sel').filter((b) => b.getAttribute('data-req') === id)[0];
+  assert.deepStrictEqual(h.$$('input.dr-sel').map((b) => b.getAttribute('data-req')).sort(), ['a', 'b', 'c', 'd'], 'a box on every OPEN request — none on a resolved one');
+  assert.ok(h.$('#dr-bulk') && h.$('#dr-bulk-go').disabled && /None selected/.test(h.$('#dr-bulk-n').textContent), 'the bar, nothing chosen yet');
+  assert.ok(h.$('.dr-fold-more').hidden && box('b').closest('.dr-fold-more'), '"b" is the earlier request in a closed fold');
+  h.window.drSelAll_(true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))).sort(), ['a', 'c', 'd'], 'Select all shown: only what a reader can SEE — never a request in a closed fold');
+  assert.ok(/3 selected/.test(h.$('#dr-bulk-n').textContent) && !h.$('#dr-bulk-go').disabled);
+  box('c').checked = false; h.window.drSelToggle_(box('c'));
+  assert.ok(/2 selected/.test(h.$('#dr-bulk-n').textContent) && h.$('#dr-sel-all').indeterminate, 'one unticked: the count follows, Select all shows partial');
+  h.window.drRerender_();
+  assert.ok(box('a').checked && box('d').checked && !box('c').checked, 'a re-render keeps the selection (state, not the DOM)');
+  // Resolve.
+  h.window.drResolveSelected_();
+  await tick();
+  assert.ok(/Mark 2 requests resolved\?/.test(h.$('.ui-dialog-modal').textContent), 'asks first, with the count');
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  const calls = h.run.calls.filter((c) => c.method === 'resolveDeptRequests');
+  assert.strictEqual(calls.length, 1, 'ONE call for the selection');
+  assert.deepStrictEqual(Array.from(calls[0].args[0]), ['a', 'd'], 'the selected, in the list\'s order');
+  assert.ok(h.$('#dr-bulk-go').disabled && /Resolving/.test(h.$('#dr-bulk-go').textContent), 'busy while it runs');
+  h.run.flushSuccess({ success: true, resolved: ['a'], already: [], failed: [{ requestId: 'd', error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' }],
+    replies: { sent: 1, off: false, notSent: {} } }, 'resolveDeptRequests');
+  h.flushTimers();
+  await tick();
+  const card = (id) => h.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  assert.ok(/marked in app/.test(card('a').textContent) && !box('a'), 'the resolved request flipped in place and lost its box');
+  assert.ok(box('d') && box('d').checked && /1 selected/.test(h.$('#dr-bulk-n').textContent), 'THE request it could not resolve stays selected');
+  const note = h.$('.ui-dialog-modal');
+  assert.ok(note && /1 request not resolved/.test(note.textContent), 'a notice that stays — not a toast (FR2)');
+  assert.ok(/Billing · Close Order · Pd · TRX 900 — Only the sender/.test(note.textContent), 'the request NAMED, with its own reason (g142)');
+  assert.ok(/1 reply sent on the email threads/.test(note.textContent), 'and what became of the replies');
+  assert.strictEqual(h.$('.ui-dialog-cancel'), null, 'a notice has nothing to cancel');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('26post S1 + S3 (operator 2026-12-09) — the Stats headline card and the Spanish queue');
+
+test('26post S1 + S3 DOM: My Stats is ONE card — the % and target, the call figures with a Spanish cell beside the whole totals, the goal-shaded trend, the split chip and the Adjusted footnote — then the tiles; the Team card shows a manager the team\'s Spanish and a Spanish column, and a rep neither', () => {
+  const h = boot(); h.bootShell();
+  mount_(h, 'm-my-content');
+  const trend = [{ date: '2026-12-07', pctAnswered: 90, answered: 9, missed: 1 }, { date: '2026-12-08', pctAnswered: 80, answered: 8, missed: 2 }, { date: '2026-12-09', pctAnswered: 88, answered: 22, missed: 3 }];
+  const cdr = { totalRung: 46, totalAnswered: 41, totalMissed: 5, pctAnswered: 89, tttFormatted: '3:12:01', attFormatted: '0:04:41', tttSeconds: 11521, attSeconds: 281,
+    spanish: { rung: 12, answered: 11, missed: 1, talkSec: 3300, attSec: 300, pctAnswered: 92 }, split: { days: 5, splitDays: 3, from: '2026-12-07' } };
+  h.window.mRenderMyStats_(c25MyDay_({ cdr, trend, from: '2026-12-03', to: '2026-12-09', date: undefined, queueSplit: { column: true }, noteCount: 35, noteCoverage: 85, alertThreshold: 85, standardSource: 'sheet' }));
+  const card = h.$('#m-my-content .m-hero2');
+  assert.ok(card && h.$$('#m-my-content .m-hero').length === 1, 'ONE card');
+  const stat = (lbl) => Array.from(card.querySelectorAll('.m-stat')).filter((s) => s.querySelector('.m-stat-l').textContent === lbl)[0];
+  assert.deepStrictEqual(Array.from(card.querySelectorAll('.m-stat-l')).map((l) => l.textContent), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk', 'Spanish']);
+  assert.strictEqual(stat('Answered').querySelector('.m-stat-v').textContent, '41', 'THE TOTALS ARE WHOLE — the Spanish calls are not taken out of them');
+  assert.ok(stat('Spanish').querySelector('.m-stat-v').textContent === '11' && /27% of answered/.test(stat('Spanish').textContent), 'the Spanish part beside them');
+  assert.ok(card.querySelector('.m-goal-spark .m-gs-above') && card.querySelector('.m-goal-spark .m-gs-below'), 'the trend shaded against the target');
+  const chip = card.querySelector('.m-h2-foot .m-split-chip');
+  assert.ok(chip && /per-queue detail starts 2026-12-07/.test(chip.textContent) && /earlier days in this range are inside the totals but not in the Spanish figure/i.test(chip.getAttribute('title')), 'days before the split are named');
+  assert.ok(!h.$('#m-my-content .m-tiles .m-row-label') || !Array.from(h.$$('#m-my-content .m-tiles .m-row-label')).some((l) => /^(Calls answered|Missed|Avg talk|Total talk)$/.test(l.textContent)), 'the call figures are not repeated as tiles');
+  assert.ok(Array.from(h.$$('#m-my-content .m-tiles .m-row-label')).some((l) => l.textContent === 'Notes filed'), 'the notes are a tile under the card');
+  // A rep with no Spanish leg: no cell, no chip.
+  h.window.mRenderMyStats_(c25MyDay_({ cdr: Object.assign({}, cdr, { spanish: { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null } }), trend, queueSplit: { column: true } }));
+  assert.ok(!Array.from(h.$$('#m-my-content .m-stat-l')).some((l) => l.textContent === 'Spanish') && !h.$('#m-my-content .m-split-chip'), 'no Spanish leg: neither the cell nor the chip');
+  // The Team card — a manager.
+  mount_(h, 'm-team-content');
+  const ana = b10Rep_('E1', 'Ana', { totalAnswered: 40, spanish: { rung: 9, answered: 8, missed: 1, talkSec: 2400, attSec: 300, pctAnswered: 89 }, split: { days: 1, splitDays: 1, from: '2026-06-15' } });
+  const ben = b10Rep_('E2', 'Ben', { spanish: null, split: { days: 1, splitDays: 0, from: null } });
+  const totals = { pctAnswered: 83, rung: 24, answered: 50, missed: 4, tttFormatted: '2:00:00', attFormatted: '0:04:30', attSeconds: 270, noteCount: 16, noteCoverage: 80, hasCallData: true,
+    activeReps: 2, recentReps: 5, spanish: { rung: 9, answered: 8, missed: 1, talkSec: 2400, reps: 1, pctAnswered: 89 } };
+  h.window.mRenderTeamMetrics_(fullTeamData_({ teamTotals: totals, reps: [ana, ben], queueSplit: { column: true, days: 1, splitDays: 1, from: '2026-06-15' } }));
+  const tlabels = Array.from(h.$$('#m-team-content .m-h2-stats .m-stat-l')).map((l) => l.textContent);
+  assert.deepStrictEqual(tlabels, ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk', 'Active', 'Spanish']);
+  assert.ok(/2 of 5/.test(h.$('#m-team-content .m-h2-stats').textContent), 'Active N of M — the reps with calls in the 30 days');
+  const cells = b10Cells_(h, 'Ana');
+  assert.ok(/^8\s*20%/.test(cells.Spanish), 'a Spanish column for a manager: ' + JSON.stringify(cells));
+  assert.strictEqual(b10Cells_(h, 'Ben').Spanish, '—', 'no split day for him: a dash, never a 0');
+  const tsv = h.read('mTeamTableTsv_')(fullTeamData_({ teamTotals: totals, reps: [ana, ben] }), 'combined', { key: 'repName', dir: 'asc' }).split('\n');
+  assert.ok(/\tSpanish answered$/.test(tsv[0]) && /\t8$/.test(tsv[1]) && /\t$/.test(tsv[2]), 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
+  // The same team for a rep: no Spanish figure anywhere.
+  // The server never sends a rep the team's Spanish part (INV-514); the client's own gate is checked by sending it anyway.
+  h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: totals, trend: null, transferMeta: null, queueSplit: { column: true, days: 2, splitDays: 1, from: '2026-06-15' } });
+  assert.ok(!/Spanish|per-queue/.test(h.$('#m-team-content').textContent), 'the rep view: no Spanish figure and no chip, even were one sent');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('26post O1 (operator 2026-12-09) — the OOP Order tool');
+
+test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing sheet, a delivery method from its price columns, a quantity; the total follows; an address outside the area asks for a confirmation; Preview sends the item, method, the price shown and the answer (the server computes the figures); "Enter a price by hand" brings back the old fields', async () => {
+  const h = boot();
+  const NOTE = { noteId: 'n-oop', callback: '(555) 111-2222', caller: 'Maria Lopez', relationship: 'Patient', patientAndTrx: 'TRX-100 · P. Sample',
+    issue: 'Wants a scooter', transferredTo: '', resolution: 'Quoted', flagType: '', resolved: false, subformData: { departments: [], flags: [], tags: [] } };
+  h.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  try { h.window.localStorage.removeItem('umsOopRecent'); } catch (e) {}
+  h.window.cnOpenEmailComposer_('n-oop');
+  h.$('#cnC-update-info').value = 'OOP Order';
+  h.window.cnComposerUpdateInfoChanged_();
+  assert.ok(h.$('#cnO-q') && !h.$('#cnO-base'), 'the sheet search, not the Base Cost field');
+  const item = { name: 'Drive Scout 3 Wheel', code: 'K0800', effective: '09/16/2026',
+    prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }, { label: 'Quote', value: 'Call for price' }] };
+  h.run.respond('searchOopPricing', () => ({ matches: [item], total: 1 }));
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  assert.ok(/Drive Scout 3 Wheel/.test(h.$('#cnO-results').textContent));
+  h.$('#cnS-addr').value = '96813';
+  h.run.respond('checkOopEligibility', () => ({ success: true, items: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', oop: { verdict: 'no', why: '3,770 mi from Dallas (>100 mi).' } }] }));
+  h.window.cnOopChoose_(0);
+  await tick();
+  assert.ok(/Drive Scout 3 Wheel/.test(h.$('#cnO-order .cn-oopo-name').textContent), 'the chosen item');
+  const radios = h.$$('input[name="cnO-method"]');
+  assert.strictEqual(radios.length, 3, 'one choice per price column');
+  assert.ok(radios[2].disabled && /not one amount/.test(radios[2].closest('label').textContent), '"Call for price" cannot be ordered at a price');
+  assert.ok(/Choose a delivery method/.test(h.$('#cnO-total-disp').textContent), 'no method yet: no total');
+  radios[1].checked = true; h.window.cnOopPickMethod_(1);
+  const qty = h.$('#cnO-qty'); qty.value = '2'; h.window.cnOopQty_('2');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)', 'the total follows the method and the quantity');
+  const elig = h.$('#cnO-elig');
+  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(elig.textContent) && h.$('#cnO-elig-ok'), 'the address was checked when the item was chosen: outside, with a confirmation box');
+  assert.ok(JSON.parse(h.window.localStorage.getItem('umsOopRecent'))[0].name === 'Drive Scout 3 Wheel', 'the item joins the recent list');
+  // Preview: what the page sends.
+  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.window.cnGatherComposerSelections_();
+  const od = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails')));
+  assert.deepStrictEqual([od.source, od.item, od.code, od.method, od.unitPrice, od.qty], ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2], 'the item, the method and the price the page showed');
+  assert.deepStrictEqual([od.elig.verdict, od.elig.confirmed, od.elig.address], ['no', true, '96813'], 'and the delivery-area answer, confirmed');
+  // By hand.
+  h.window.cnOopSetMode_('manual');
+  assert.ok(h.$('#cnO-base') && /Entered by hand/.test(h.$('.sf-oop').textContent), 'the old fields, said to be by hand');
+  h.$('#cnO-base').value = '50';
+  h.window.cnGatherComposerSelections_();
+  assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.source'), 'manual', 'marked by hand for the email');
+  h.window.cnOopSetMode_('sheet');
+  assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent), 'back to the sheet — the recent item offered');
+});
+
+test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger; a picture the store no longer holds says so in its title, never a broken image', async () => {
+  const h = boot();
+  const NOTE = { noteId: 'n-oop2', callback: '', caller: 'M', relationship: 'Patient', patientAndTrx: 'TRX-1', issue: 'x', transferredTo: '', resolution: 'y', flagType: '', resolved: false,
+    subformData: { departments: [], flags: [], tags: [] } };
+  h.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  h.read('CN_OOP_IMG = {}');
+  h.window.cnOpenEmailComposer_('n-oop2');
+  h.$('#cnC-update-info').value = 'OOP Order';
+  h.window.cnComposerUpdateInfoChanged_();
+  h.run.respond('searchOopPricing', () => ({ total: 2, matches: [
+    { name: 'Scout', code: 'K0800', prices: [{ label: '', value: '$920.00' }], imageKey: 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa' },
+    { name: 'Bench', code: 'K0821', prices: [{ label: '', value: '$90.00' }], imageKey: 'oopimg-b00000000000000000000000' }] }));
+  let reads = 0;
+  h.run.respond('getOopItemImages', (keys) => { reads++; const res = { success: true, images: {}, missing: [], failed: [] };
+    Array.from(keys).forEach((k) => { if (/^oopimg-a/.test(k)) res.images[k] = 'data:image/png;base64,AAAA'; else res.missing.push(k); }); return res; });
+  h.window.cnOopOrderSearch_('sc');
+  await tick(); await tick();
+  assert.strictEqual(reads, 1, 'ONE read for the results\' pictures');
+  const img = h.$('#cnO-results img.cn-oopo-thumb');
+  assert.ok(img && img.getAttribute('src') === 'data:image/png;base64,AAAA' && img.getAttribute('data-oopimg') === 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa', 'the picture, from its key');
+  const none = h.$('#cnO-results .cn-oopo-thumb.is-none');
+  assert.ok(none && /no longer stored/.test(none.getAttribute('title')) && !none.querySelector('img'), 'a picture the store no longer holds: a box that says so');
+  h.window.cnOopChoose_(0);
+  await tick();
+  assert.ok(h.$('#cnO-order img.cn-oopo-thumb.is-lg'), 'the chosen item\'s picture, larger');
+  assert.strictEqual(reads, 1, 'a picture already read is not read again');
+});
+
+test('26post N DOM: Settings → Email notifications — the panel loads the caller\'s switches; a press sends ONLY that change, waits disabled, then shows the server\'s answer; a failed save leaves the switch as it was and says so; Done closes without asking', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  assert.ok(h.$('[data-notify-prefs]'), 'the Settings panel offers it');
+  h.window.notifyPrefsOpen_();
+  const ov = h.$('#notify-prefs-overlay');
+  assert.ok(ov && ov.classList.contains('open') && /Loading your email settings/.test(ov.textContent), 'opens at once, loading');
+  h.run.flushSuccess({ types: [
+    { key: 'payWeek', group: 'all', on: true, label: 'Check your timesheet', inApp: 'Time / PTO — the pay statement' },
+    { key: 'eod', group: 'all', on: false, label: 'End of day', inApp: 'Call Notes — Log' }],
+    always: [{ key: 'docs', label: 'Documents to sign', why: 'Always emailed — an HR document waits for your signature.' }], briefOn: false }, 'getMyNotifyPrefs');
+  const sw = () => h.$('#notify-prefs-overlay [data-np-key="payWeek"]');
+  assert.strictEqual(sw().getAttribute('aria-checked'), 'true');
+  assert.ok(/Documents to sign/.test(ov.textContent) && /Always emailed/.test(ov.textContent), 'the always-emailed list');
+  let sent = null;
+  h.window.notifyPrefsToggle_(sw());
+  const call = h.run.calls.filter((x) => x.method === 'saveMyNotifyPrefs').pop();
+  sent = call && call.args[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent)), { payWeek: false }, 'ONLY the change is sent (F18 — never the whole page\'s copy)');
+  assert.ok(sw().disabled && sw().getAttribute('aria-checked') === 'true', 'waiting: disabled, still showing what is stored');
+  h.window.notifyPrefsToggle_(sw());
+  assert.strictEqual(h.run.calls.filter((x) => x.method === 'saveMyNotifyPrefs').length, 1, 'a second press while it waits sends nothing');
+  h.run.flushSuccess({ success: true, on: { payWeek: false, eod: false } }, 'saveMyNotifyPrefs');
+  assert.ok(!sw().disabled && sw().getAttribute('aria-checked') === 'false' && /Email off/.test(sw().textContent), 'the server\'s answer is drawn');
+  assert.ok(/Turned off: Check your timesheet/.test(ov.textContent), 'and said');
+  h.window.notifyPrefsToggle_(h.$('#notify-prefs-overlay [data-np-key="eod"]'));
+  h.run.flushFailure(new Error('quota'), 'saveMyNotifyPrefs');
+  assert.strictEqual(h.$('#notify-prefs-overlay [data-np-key="eod"]').getAttribute('aria-checked'), 'false', 'a failed save leaves the switch as it was');
+  assert.ok(/Not saved — quota/.test(ov.textContent), 'and says so');
+  h.window.closeOverlay(ov);
+  assert.ok(!ov.classList.contains('open') && !/Discard changes/.test(h.document.body.textContent), 'Done closes — nothing here is unsaved work, so nothing asks');
+});
+
+test('FO-26-112 DOM: the external composer\'s price picker and the Reference drawer\'s price lookup draw each item\'s picture from its key, like the OOP Order picker (O2)', async () => {
+  const h = bootExtComposer([{ name: 'Widget', code: 'W-100', price: '$129.00', eligibility: '', effective: '', details: [], imageKey: 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa' },
+    { name: 'Plain', code: 'P-1', price: '$5.00', eligibility: '', effective: '', details: [] }]);
+  h.read('CN_OOP_IMG = {}');
+  h.run.respond('getOopItemImages', (keys) => ({ success: true, images: { 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa': 'data:image/png;base64,AAAA' }, missing: [], failed: [] }));
+  h.setField('cnX-oop-q', 'wid');
+  h.flushTimers();
+  await tick(); await tick();
+  const rows = Array.from(h.document.querySelectorAll('#cnX-oop-results .cn-oop-row'));
+  assert.strictEqual(rows.length, 2);
+  const img = rows[0].querySelector('img.cn-oopo-thumb');
+  assert.ok(img && img.getAttribute('src') === 'data:image/png;base64,AAAA', 'the composer\'s row shows the picture');
+  assert.ok(!rows[1].querySelector('.cn-oopo-thumb'), 'an item with no picture draws no box');
+  assert.ok(rows[0].querySelector('[data-oop-insert]'), 'and Insert is still there');
+
+  const d = boot();
+  d.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: d.read('TOUR_VERSION') }));
+  d.bootShell({ isManager: true });
+  d.run.respond('searchOopPricing', () => ({ cap: 8, total: 1, matches: [{ name: 'Widget', price: '$129.00', eligibility: '', effective: '', details: [], imageKey: 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa' }] }));
+  d.run.respond('getOopItemImages', () => ({ success: true, images: { 'oopimg-aaaaaaaaaaaaaaaaaaaaaaaa': 'data:image/png;base64,BBBB' }, missing: [], failed: [] }));
+  d.run.respond('getReferenceTree', () => ({ items: [], isAdmin: true, isManager: true, departments: [] }));
+  d.window.enterTool('reference', 'reference');
+  d.flushTimers();
+  const inp = d.$('#kb-oop-item');
+  inp.value = 'widget';
+  d.read('oopLookupInput_')(inp);
+  d.flushTimers();
+  await tick(); await tick(); await tick();
+  const dimg = d.$('#kb-oop-results .kb-oop-head img.cn-oopo-thumb');
+  assert.ok(dimg && dimg.getAttribute('src') === 'data:image/png;base64,BBBB', 'the drawer\'s row shows the picture beside the name');
+  assert.ok(/\$129\.00/.test(d.$('#kb-oop-results').textContent), 'and the price as before');
+});
+
+test('26post G DOM: a window last used yesterday — its first gesture opens the New day card and counts as NO activity; the card shows the clock fetched fresh and refuses every close; Start my day sends today\'s first ping from the click and reloads; unsaved work is asked about first; a shift across midnight gets no card', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.run.drain();
+  const ND = h.read('NEWDAY');
+  const H = 3600000;
+  const yesterday = '2000-01-01';
+  const gesture = () => h.document.dispatchEvent(new h.window.Event('pointerdown', { bubbles: true }));
+  const pings = () => h.run.pending('recordPresence').length + h.run.pending('recordActivityCounts').length;
+  // A shift across midnight: the day changed, but the window was used 20 minutes ago.
+  ND.lastUseDay = yesterday; ND.lastUseMs = Date.now() - 20 * 60000;
+  h.read('PRESENCE').sentAt = 0;
+  gesture();
+  assert.ok(!h.$('#newday-overlay.open'), 'THE GUARD: no card mid-shift');
+  assert.strictEqual(h.run.pending('recordPresence').length, 1, 'and the gesture pings as always');
+  h.run.drain();
+  // Left open overnight.
+  ND.lastUseDay = yesterday; ND.lastUseMs = Date.now() - 14 * H;
+  h.read('PRESENCE').sentAt = 0;
+  gesture();
+  const ov = h.$('#newday-overlay');
+  assert.ok(ov && ov.classList.contains('open') && /New day/.test(ov.textContent), 'the first gesture opens the card');
+  assert.strictEqual(pings(), 0, 'THE POINT: the gesture behind the card is not today\'s activity');
+  assert.ok(/last used on Saturday, Jan 1\./.test(ov.textContent), 'it says when the window was last used, as a day');
+  h.run.flushSuccess({ punches: [{ type: 'ClockIn', time: '08:04:00' }], timezoneAbbr: 'CST', nextActions: ['LunchOut', 'ClockOut', 'Adjust'] }, 'getEmployeeState');
+  assert.ok(/clocked in since 8:04 AM CST/.test(ov.textContent), 'the clock, fetched fresh');
+  gesture();
+  assert.strictEqual(pings(), 0, 'more gestures on the card: still none');
+  h.window.closeOverlay(ov);
+  assert.ok(ov.classList.contains('open'), 'Escape, the backdrop and every close path leave it open — the one way out is Start my day');
+  // Unsaved work on the page: asked first; "Keep this window" sends nothing.
+  h.read('registerLeaveGuard_')(h.read('currentView'), () => 'The Config page has unsaved changes.');
+  let reloaded = 0;
+  h.window.reloadApp_ = () => { reloaded++; };
+  h.window.newDayStart_();
+  assert.ok(/Start the day with unsaved work/.test(h.document.body.textContent) && /unsaved changes/.test(h.document.body.textContent), 'the unsaved work is named');
+  assert.strictEqual(h.run.pending('recordPresence').length, 0, 'nothing sent while it asks');
+  const dlg = Array.from(h.document.querySelectorAll('.overlay.ui-dialog.open')).pop();
+  dlg.querySelector('.ui-dialog-cancel').click();
+  await tick(); await tick();
+  assert.ok(ov.classList.contains('open') && h.run.pending('recordPresence').length === 0 && reloaded === 0, '"Keep this window" keeps the card and sends nothing');
+  h.read('registerLeaveGuard_')(h.read('currentView'), () => '');
+  // Start my day: today's first ping, from this click, then the reload.
+  h.window.newDayStart_();
+  const go = h.$('#newday-go');
+  assert.ok(go.disabled && /Starting/.test(go.textContent), 'the button waits');
+  assert.strictEqual(h.run.pending('recordPresence').length, 1, 'ONE ping — today\'s activity starts here');
+  h.window.newDayStart_();
+  assert.strictEqual(h.run.pending('recordPresence').length, 1, 'a second press sends nothing more');
+  assert.strictEqual(reloaded, 0, 'no reload before the ping is answered (or its wait runs out)');
+  h.run.flushSuccess({ success: true, logged: true }, 'recordPresence');
+  assert.strictEqual(reloaded, 1, 'answered: the app reloads — the latest version, today\'s data');
+  h.flushTimers();
+  assert.strictEqual(reloaded, 1, 'and the wait\'s own timer does not reload twice');
+});
+
+test('FO-26-107 + FO-26-109 DOM: a coverage cell\'s "· N thin" link opens the list of notes not counted (managers); Team Members shows each person\'s dates and Dates… saves them through the admin endpoint, a refused save said in the dialog', () => {
+  const h = boot();
+  h.bootShell({ isManager: true });
+  h.run.drain();
+  // The thin-notes link, as a coverage cell draws it.
+  const host = h.document.createElement('div');
+  host.innerHTML = h.read('thinNotesLinkHtml_')(3, 'E-1077', 'Sam Ortiz', '2026-12-01', '2026-12-09');
+  h.document.body.appendChild(host);
+  assert.strictEqual(h.read('thinNotesLinkHtml_')(0, 'E', 'X', 'a', 'b'), '', 'none to list, no link');
+  h.read('thinNotesOpen_')(host.querySelector('.thin-link'));
+  const call = h.run.calls.filter((x) => x.method === 'managerGetThinNotes').pop();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(call.args)), ['E-1077', '2026-12-01', '2026-12-09'], 'the rep and the window the cell was drawn for');
+  const ov = h.$('#thin-notes-overlay');
+  assert.ok(ov && /Loading/.test(ov.textContent));
+  h.run.flushSuccess({ rep: 'Sam Ortiz', from: '2026-12-01', to: '2026-12-09', filler: 2, bursts: 1, truncated: false,
+    items: [{ noteId: 'a', date: '2026-12-02', time: '09:10', reasons: ['empty'] }, { noteId: 'b', date: '2026-12-03', time: '10:00', reasons: ['copy', 'burst'] }] }, 'managerGetThinNotes');
+  assert.ok(/2 not counted · 1 in a burst/.test(ov.textContent) && /Almost no words/.test(ov.textContent) && /The same as another note that day · Saved in a burst/.test(ov.textContent), 'each note with its reasons');
+  h.window.closeOverlay(ov);
+  // Team Members: the dates and their editor.
+  mount_(h, 'cn-admin-onboard');
+  h.read('cnAdminLoadOnboarding_')();
+  h.run.flushSuccess({ reps: [{ id: 'E-1', name: 'Ann', email: 'a@x', timezone: 'America/Chicago', tzValid: true, enrolled: true, managerEmail: '', startDate: '2025-03-03', endDate: '' }],
+    offboarded: [{ id: 'E-9', name: 'Jo', incomplete: false, startDate: '', endDate: '' }], cdr: { ok: true } }, 'getOnboardingPanel');
+  h.run.drain();
+  assert.ok(/from 2025-03-03/.test(h.$('#cn-admin-onboard').textContent), 'the start date shows');
+  assert.ok(h.$('#cn-admin-onboard .cn-ob-offdates [data-emp-id="E-9"]'), 'an offboarded person\'s dates can be set too');
+  h.read('cnObDatesEdit_')(h.$('#cn-admin-onboard .cn-ob-dates-btn[data-emp-id="E-1"]'));
+  assert.strictEqual(h.$('#cn-ob-d-start').value, '2025-03-03', 'the editor opens on the stored dates');
+  h.setField('cn-ob-d-end', '2026-12-31');
+  h.$('#cn-ob-d-save').click();
+  const save = h.run.calls.filter((x) => x.method === 'adminSetEmployeeDates').pop();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(save.args)), ['E-1', '2025-03-03', '2026-12-31']);
+  h.run.flushSuccess({ error: 'The start date is after the end date.' }, 'adminSetEmployeeDates');
+  assert.ok(/Not saved — The start date is after the end date/.test(h.$('#cn-ob-dates-overlay').textContent) && h.$('#cn-ob-dates-overlay').classList.contains('open'), 'a refusal is said, and what was typed stays');
+});
+
+test('Cycle 27 A5 DOM: a pay statement whose company holidays could not be read says so beside the totals — never a period that reads as having no holiday', () => {
+  const h = boot();
+  const d = payStmtFixture({ viewingOther: null, holidayError: 'The company holidays could not be read: quota' });
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(d, 'getMyPayStatement');
+  const body = h.$('#pay-stmt-body');
+  assert.ok(/The company holidays could not be read, so a holiday's credited hours, its label and its overtime may be missing here\./.test(body.textContent), 'THE HONEST FAILURE');
+  const h2 = boot();
+  h2.window.openPayStatement_(0, '', '');
+  h2.run.flushSuccess(payStmtFixture({ viewingOther: null }), 'getMyPayStatement');
+  assert.ok(!/company holidays could not be read/.test(h2.$('#pay-stmt-body').textContent), 'a clean read says nothing');
 });

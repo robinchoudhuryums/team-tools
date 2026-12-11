@@ -246,7 +246,7 @@ const CONFIG = {
   // Entry queues that count as THIS team's demand (the export covers the whole
   // phone system). Empty = every non-internal inbound call.
   BREAK_COVERAGE_VOLUME_QUEUES: ['A_Q_CSR', 'A_Q_Intake', 'Backup CSR', 'A_Q_Spanish'],
-  CDR_CACHE_KEY:     'cdr_metrics_v5',   // v5 — cycle 22 M3: range ATT is answered-weighted. v4 — H2: pctAnswered = answered/(answered+missed) (INV-85: bump on shape change)
+  CDR_CACHE_KEY:     'cdr_metrics_v6',   // v6 — 26post S3: each agent carries its Spanish share from the Queue Split column. v5 — cycle 22 M3: range ATT is answered-weighted. v4 — H2: pctAnswered = answered/(answered+missed) (INV-85: bump on shape change)
   // H2 (2026-09-17): the answer STANDARD is the Department Dashboard's, read
   // from the CDR Report workbook's `Dashboard Standards` tab (call-data-
   // reporting's setup() creates and republishes it: one row per dashboard
@@ -497,7 +497,14 @@ const ADP = { EMP_ID:0, EMP_NAME:1, DATE:2, TIME:3, DIR:4, LOCATION:5, REASON:6,
   // 25post round 12 E2 (operator 2026-10-28) — column J, BEYOND the nine the
   // ADP upload carries (the export copies A..I only): ADP_INFERRED_MARK on a
   // Clock In / Clock Out a manager saved from the app-activity suggestion.
-  INFERRED:9 };
+  INFERRED:9,
+  // 26post P1 (operator 2026-12-09) — column K: the reason an ADJUSTED punch
+  // gives (the rep's for their own adjustment or a request a manager
+  // approved, the manager's for a Day Edit), so the pay statement can say why
+  // a day changed. Past the nine the upload carries; a plain-text cell.
+  ADJ_REASON:10 };
+const ADP_ADJ_REASON_HEADER = 'AdjReason';
+const ADP_ADJ_REASON_MAX = 500;   // the PunchAdjustRequests reason the statement shows is cut the same
 const ADP_INFERRED_MARK = 'Inferred (app activity)';
 // Cycle 26 DQ3 (operator 2026-11-19): the same column once a manager has
 // CONFIRMED an inferred time as it stands. The time did not change; who
@@ -526,6 +533,8 @@ const EMP = {
   PAY_RATE:15,        // column P — optional hourly pay rate (operator 2026-08-17; blank = pay statement shows hours only). Read ONLY via empPayRateById_ inside getMyPayStatement — never spread onto emp objects (leak surface).
   PTO_ACCRUAL:16,     // column Q — optional PTO accrual rate: PTO HOURS EARNED PER `CONFIG.PTO_ACCRUAL_BASIS_HOURS` HOURS WORKED (operator 2026-08-19; PH team = 3.08 per 80). HOURS-DRIVEN, not calendar-driven: creditMonthlyPtoAccruals (daily trigger) credits `hoursWorked(month) × rate / basis / PTO_HOURS_PER_DAY` days into the col-I balance, in arrears. IDEMPOTENT ON HOURS PAID FOR, not on "this month was processed" (INV-205, 2026-09-15): col R still decides which months are OWED, but it no longer closes a month against correction — every run re-values the last PTO_ACCRUAL_RECONCILE_MONTHS completed months against the PtoAccrualCredit audit rows and credits the difference, so a punch approved after the month closed is picked up instead of lost. A month with no worked hours accrues NOTHING *at the time* — that is the rule, not a failure — and it accrues later if hours appear. Blank/garbage = no accrual at all (fixed-allotment tile, no credits). Col I REMAINS the balance of record — manual edits still compose (the credit is a delta, not a recompute).
   COMPANY:18,         // column S — ED4 (operator 2026-11-09): the company the employee works for, by letterhead name or id (e.g. "Infimed Solutions" for the India team); it picks the default letterhead on an issued document. Blank or unknown = the first letterhead.
+  START_DATE:19,      // column T — FO-26-109 (operator 2026-12-10): the first day worked, yyyy-MM-dd; filled by Add team member, edited in Team Members. Blank = since before records began. It bounds who is credited a company holiday (empDateBoundsFrom_).
+  END_DATE:20,        // column U — FO-26-109: the last day worked; filled by Offboard (the manager's today), edited in Team Members. Blank = still here.
   ACCRUED_THROUGH:17, // column R — AUTO-MANAGED 'yyyy-MM' stamp: the last month whose accrual has been credited (in arrears — month M lands on/after the 1st of M+1). Written only by creditMonthlyPtoAccruals; blank (or unreadable) = the run first asks the credit history (25post): with a PtoAccrualCredit on record it plans from the newest month paid for, so a cleared cell loses nothing; with none it SEEDS (stamps last month, credits nothing — the operator's balance is presumed current through the end of last month at enable time). Either way a PtoAccrualStamp audit row says which. Hand-edit only to deliberately re-credit / skip months. Sheets may coerce it to a Date — read via accrualStampYm_.
 };
 /** Pure month arithmetic for the accrual credit (Node-pinned). IN ARREARS:
@@ -648,6 +657,10 @@ const DR_MAX_SCAN = 4000;
 // have >100 open requests to show. Reported alongside the lists as listCap +
 // *Total so the client can render "showing N of M" instead of implying N is all.
 const DR_LIST_CAP = 100;
+// 26post DR (operator 2026-12-09) — resolve several requests in one call, as
+// the Spanish Inbox does (SPANISH_BULK_RESOLVE_MAX). Each one is judged by the
+// single resolve's rule (drCanAct_); every reply is sent after the one lock.
+const DR_BULK_RESOLVE_MAX = 50;
 // DR1 (operator 2026-11-09) — the audit list and its "Checked in CRM" marks.
 // A mark is an APPEND-ONLY row in its own tab of the Dept Requests store (the
 // QaExemptions shape: the latest row per request wins), never a new
@@ -768,6 +781,18 @@ const CDR = {
   TOTAL_UNIQUE: 5, TOTAL_RUNG: 6, TOTAL_MISSED: 7, TOTAL_ANSWERED: 8,
   TTT: 9, ATT: 10,
 };
+// 26post S3 (operator 2026-12-09 — "the Bilingual reps' calls from the Spanish Q
+// … accounted for and transparently displayed"): the DQE tab's per-queue
+// column, written by call-data-reporting's dqeQueueSplitForAgent_ — JSON per
+// agent-day, {queueName: {u, r, m, a, t, n, mt}}: unique calls, legs rung,
+// missed and answered, talk seconds and the calls with talk (ATT = t / n), and
+// the missed legs' times. It is found BY ITS HEADER (g121), never by position:
+// it sits at column AI today, after columns this app does not read. An EMPTY
+// cell is a day built before the column existed (no split); '{}' is a day
+// computed with nothing in it — a split day (the partner dashboard's rule).
+// Queue names are the raw pipeline names; Spanish is A_Q_Spanish.
+const CDR_QUEUE_SPLIT_HEADER = 'Queue Split';
+const CDR_SPANISH_QUEUES = ['A_Q_Spanish'];
 const CDR_EXPECTED_HEADERS = {
   // F2 (cycle 15) — col 4 (QUEUE_EXT) is READ by cdrQueueInventory_ but is
   // deliberately NOT validated here yet, and that is a KNOWN, bounded gap.
@@ -832,7 +857,7 @@ const CSR_TRANSFER_EXPECTED_HEADERS = {
 const MONTH_NAMES = ['January','February','March','April','May','June',
   'July','August','September','October','November','December'];
 const DAY_ABBR = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const ROSTER_CACHE_KEY = 'employee_roster_v12';   // bumped: Company column S (ED4 letterheads, operator 2026-11-09); v11 was AccruedThrough column R
+const ROSTER_CACHE_KEY = 'employee_roster_v13';   // bumped: StartDate / EndDate columns T and U (FO-26-109, operator 2026-12-10); v12 was Company column S, v11 AccruedThrough column R
 const ROSTER_CACHE_TTL = 300;
 // Per-rep call-notes ambient cache: caches the {unresolvedActionCount,
 // staleActionCount, todayTotal} aggregate so the 60s sidebar polling doesn't
@@ -1420,7 +1445,7 @@ const AUTOMATION_OUTCOME_SKIPPED_MAX = 20;   // names kept on a stamp — the me
 // diagnostics purge (purgeOldDiagnostics), which is therefore always enabled.
 const DIGEST_DELIVERIES_TAB = 'DigestDeliveries';
 const DIGEST_DELIVERY_HEADERS = ['Timestamp', 'Digest', 'Recipient', 'Status', 'Items', 'Reason'];
-const DIGEST_DELIVERY_STATUSES = ['sent', 'suppressed', 'failed', 'empty'];
+const DIGEST_DELIVERY_STATUSES = ['sent', 'suppressed', 'failed', 'empty', 'off'];   // 26post N: 'off' — the recipient turned this email off
 const DIGEST_DELIVERY_RETENTION_DAYS = 90;
 const DIGEST_DELIVERY_SCAN_MAX = 4000;    // the Admin view's tail bound (INV-13 spirit)
 const DIGEST_DELIVERY_VIEW_DAYS = 14;     // the Admin view's default window
@@ -1446,6 +1471,53 @@ const DIGEST_DELIVERY_LABELS = {
 // window, so a missing row is never read as "nothing was sent". Auto-managed;
 // delete the property to reset the count.
 const DIGEST_DELIVERY_FAIL_PROP = 'DIGEST_DELIVERY_LOG_FAILS';
+// 26post N (operator 2026-12-09) — each person chooses which automated emails
+// they are sent, by type. The in-app notice is always on, so turning an email
+// off never hides the thing it was about: each type names where it still shows.
+// Documents to sign and coaching are always emailed (the operator's decision),
+// and so are the app's own alarms. Stored on the ADP sheet's NotifyPrefs tab —
+// one row per person, the types they turned OFF (a missing row is "all on");
+// PHI-free: an address, type keys and a time.
+const NOTIFY_PREFS_TAB = 'NotifyPrefs';
+const NOTIFY_PREFS_HEADERS = ['Email', 'EmailOff', 'UpdatedMs'];
+const NOTIFY_PREFS_CACHE_KEY = 'notify_prefs_v1';
+const NOTIFY_PREFS_CACHE_SEC = 600;
+const NOTIFY_OFF_REASON = 'turned off by the recipient';
+// `for`: who is offered the switch — 'all', 'manager' (isManager) or 'spanish'
+// (canSeeSpanishInbox_). Every optional key is read by at least one sender, and
+// every sender of an automated email either asks for its key or is named on
+// NOTIFY_ALWAYS — both pinned (derived from the server's appSendMail_ calls).
+const NOTIFY_EMAIL_TYPES = [
+  { key: 'adjustDecision', for: 'all', label: 'Your punch adjustment was approved or denied', inApp: 'Time / PTO — your adjustment requests' },
+  { key: 'timeOffDecision', for: 'all', label: 'Your time-off request was decided', inApp: 'Time / PTO — your requests' },
+  { key: 'missedPunchRep', for: 'all', label: 'You did not clock out yesterday', inApp: 'the Dashboard and Time / PTO' },
+  { key: 'payWeek', for: 'all', label: 'Check your timesheet before the pay week closes', inApp: 'Time / PTO — the pay statement' },
+  { key: 'trainingAssigned', for: 'all', label: 'New training assigned to you', inApp: 'Training — My Training' },
+  { key: 'formSubmission', for: 'all', label: 'A form you sent was filled in', inApp: 'Call Notes — Sent Forms' },
+  { key: 'eod', for: 'all', label: 'End of day: your action notes still open', inApp: 'Call Notes — Log and History' },
+  { key: 'spanishAssigned', for: 'spanish', label: 'Spanish Inbox requests assigned to you', inApp: 'the Spanish Inbox and Needs you' },
+  { key: 'adjustRequests', for: 'manager', label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
+  { key: 'missedPunch', for: 'manager', label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
+  { key: 'trainingQuestion', for: 'manager', label: 'A rep asked a training question', inApp: 'Team Notes' },
+  { key: 'flagDigests', for: 'manager', label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
+  { key: 'trainingOverdue', for: 'manager', label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
+  { key: 'deptReqReminder', for: 'manager', label: 'Department requests past their target', inApp: 'Dept Requests' },
+  { key: 'spanishEscalation', for: 'manager', label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
+  { key: 'managerBrief', for: 'manager', label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
+];
+// Always emailed: shown on the page as such, with the reason. `senders` names
+// the server functions that send them (the derived pin checks every automated
+// sender is either typed or listed here).
+const NOTIFY_ALWAYS = [
+  { key: 'docs', for: 'all', label: 'Documents to sign, and their reminders', why: 'Always emailed — an HR document waits for your signature.',
+    senders: ['notifyEmpDocIssued_', 'notifyEmpDocSigned_', 'sendEmployeeOverdueDocsEmail_'] },
+  { key: 'coaching', for: 'all', label: 'Coaching items, acknowledgements and the weekly recap', why: 'Always emailed — coaching is part of your record.',
+    senders: ['coachSendMail_'] },
+  { key: 'formFailed', for: 'all', label: 'A form someone filled in could not be saved', why: 'Always emailed — what they typed is lost unless you send the form again.',
+    senders: ['notifyRepOfFailedSubmission_'] },
+  { key: 'system', for: 'manager', label: 'The app\'s own alarms — automation health, the self-test, error spikes, the payroll export', why: 'Always emailed — they say the app itself needs a look.',
+    senders: ['clientErrSpikeAlert_', 'selfTestFailureEmail_', 'sendAutomationHealthDigest', 'installAutomationTriggers', 'sendAutomatedExport_'] },
+];
 const CN_EMAIL_PALETTE = {
   paperCard:    '#ffffff',
   paper:        '#f6f7f9',
@@ -1655,6 +1727,29 @@ const PTO_ACCRUAL_RECONCILE_MONTHS = 3;
 const PTO_ACCRUAL_LEDGER_TAB = 'PtoAccrualLedger';
 const PTO_ACCRUAL_LEDGER_HEADERS = ['EmpId', 'Months', 'Updated'];
 const PTO_ACCRUAL_LEDGER_TEXT_IDX = [0, 1, 2];   // every column plain text (g144): an id, a JSON map, a stamp
+// 26post P2 (operator 2026-12-09) — paid holidays and overtime.
+// A manager's overtime mark on a day: one row per change, append-only, the
+// latest per (rep, date) wins. The punches themselves stay ordinary Timesheet
+// rows; the mark lives here so it never moves a row or reaches the ADP upload.
+const OVERTIME_DAYS_TAB = 'OvertimeDays';
+const OVERTIME_DAYS_HEADERS = ['EmpId', 'Date', 'Overtime', 'By', 'At'];
+const OVERTIME_DAYS_TEXT_IDX = [0, 1, 2, 3, 4];   // every column plain text (g144): a date must stay "2026-11-27"
+// The rules, as the operator gave them on 2026-12-09:
+// - a company holiday on Monday–Friday (every rep's workdays) credits
+//   HOLIDAY_CREDIT_HOURS with no punches; a weekend holiday credits nothing;
+// - hours WORKED on a holiday are overtime;
+// - a day a manager marked overtime: on a weekday the hours past
+//   PAY_OVERTIME_DAY_HOURS; on a weekend or holiday every hour;
+// - the rest counts toward PAY_OVERTIME_WEEKLY_HOURS in the Sunday–Saturday
+//   week (worked hours only — credited holiday hours do not count), and what
+//   passes it is overtime, on the day it passes;
+// - the statement's estimate pays holiday hours at the rate and overtime at
+//   1× (no premium); the ADP upload is unchanged — holiday credits are LISTED
+//   beside it for entry by hand, and the overtime mark stays in Team Tools.
+const HOLIDAY_CREDIT_HOURS = 8;
+const PAY_OVERTIME_DAY_HOURS = 8;
+const PAY_OVERTIME_WEEKLY_HOURS = 40;
+const PAY_WORKWEEK_START_DOW = 0;   // Sunday
 const PTO_ACCRUAL_LEDGER_PREFIX = 'PTO_ACCRUAL_LEDGER_';   // legacy keys only — never written
 const PTO_ACCRUAL_LEDGER_SINCE = 'PTO_ACCRUAL_LEDGER_SINCE';
 const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
@@ -2176,6 +2271,29 @@ var CDR_STAMP_CACHE_KEY = 'cdr_stamp_v1';
 var CDR_STAMP_TTL = 120;
 var CDR_STAMP_TAIL_ROWS = 300;
 var CDR_WINDOW_CACHE_TTL = 21600;
+// 26post S2: a finished day's per-rep note and intake counts are kept this
+// long (CacheService's ceiling) — a Sheet edited by hand for a past day shows
+// within six hours; a manager's delete clears its day at once.
+var CN_WIN_COUNT_TTL = 21600;
+// 26post FO-26-107 (operator 2026-12-10) — note coverage is capped at 100%,
+// and a note that looks like FILLER is not counted toward it: almost no words
+// in Issue and Resolution together (fewer than CN_FILLER_MIN_WORDS words of two
+// letters or more), only placeholder words (CN_FILLER_WORDS, or one character
+// repeated), or an exact copy of another note the same rep saved that day
+// (caller, patient, issue and resolution all the same — a template differs in
+// its caller and patient). A burst — CN_NOTE_BURST_MIN notes or more, each
+// within CN_NOTE_BURST_GAP_SEC of the last — is listed for managers, never
+// counted out: catching up after a busy stretch looks the same.
+var CN_FILLER_MIN_WORDS = 2;
+var CN_FILLER_WORDS = ['test', 'testing', 'tst', 'na', 'none', 'nothing', 'nil', 'null', 'xx', 'xxx', 'asdf', 'qwerty', 'abc', 'abcd',
+  'ok', 'okay', 'same', 'note', 'notes', 'idk', 'tbd', 'blah', 'lorem', 'ipsum', 'dummy', 'filler', 'placeholder', 'aaa', 'zzz', 'call', 'calls', 'done'];
+var CN_NOTE_BURST_MIN = 5;
+var CN_NOTE_BURST_GAP_SEC = 20;
+var CN_THIN_LIST_MAX = 200;
+// 26post S2: the hourly read-ahead stops starting new Stats windows past this
+// many milliseconds of its run (an execution ends at six minutes); the rest
+// wait for the next hour and the run says how many.
+var CDR_WARM_BUDGET_MS = 240000;
 // F25 (cycle 26): CacheService caps a value at 100 KB and an oversize put
 // THROWS. Every CDR window reader skips a payload over this headroom on
 // purpose and notes it (cdrCacheOversizeNote_), so the hourly read-ahead can
@@ -2681,6 +2799,27 @@ const OOP_TOP = 8;              // top-N fetched full-width; ties ride along so 
 // in the audit row. The cap bounds both: the verification read and the audit
 // details string. Ten is far above any real quote and well under either limit.
 const OOP_QUOTE_MAX = 10;
+// 26post O1 (operator 2026-12-09) — the OOP Order tool: an item picked from the
+// pricing sheet, a delivery method that is one of its price columns, a quantity.
+const OOP_ORDER_QTY_MAX = 99;
+const OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked'];   // the delivery-area answer the order carries
+const OOP_ORDER_WHY_MAX = 300;
+// 26post O2 (operator 2026-12-09) — item images. The operator puts a picture
+// IN the OopPricing image cell (Insert → Image in cell, or by URL). An admin
+// press reads that column on the server — a cell image's Google-hosted URL is
+// tagged with the deployer's account, so it is fetched here and NEVER sent to a
+// page — and keeps each image in the KB store's OopImages tab, keyed by its
+// content (the KbImages row shape), with an index from item (name + code) to
+// key. The tabs are the app's own; the operator edits only the pricing sheet.
+const OOP_IMAGES_TAB = 'OopImages';
+const OOP_IMAGES_HEADERS = KB_MANUAL_IMAGES_HEADERS;
+const OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;
+const OOP_IMAGE_INDEX_TAB = 'OopImageIndex';
+const OOP_IMAGE_INDEX_HEADERS = ['Item', 'Code', 'Key', 'Status', 'Detail', 'SourceSig', 'ReadAt'];
+const OOP_IMAGES_BATCH = 8;                 // keys per getOopItemImages call
+const OOP_IMAGE_CACHE_PREFIX = 'oopimg_';   // + content hash
+const OOP_IMAGE_SYNC_MAX = 250;             // images fetched per press — the rest are read by the next
+const OOP_IMAGE_THUMB_PX = 600;             // a Google-hosted image is asked for at this size first
 
 // ── ELIG (operator 2026-09-16) — area eligibility off the same column ───────
 // The OOP sheet's "Area Eligibility" column states the rule for an order going
@@ -2962,7 +3101,7 @@ const KB_IMAGE_CACHE_PREFIX = 'kbimg_';        // + content hash (g157: names th
 const KB_IMAGE_ORPHAN_GRACE_DAYS = 30;
 // The image tabs themselves (their key column names every key) are not read as
 // references; every other tab of the KB and HR spreadsheets is.
-const KB_IMAGE_REF_SKIP_TABS = ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages'];
+const KB_IMAGE_REF_SKIP_TABS = ['KbImages', 'ManualImages', 'ManualFiles', 'EmpDocFiles', 'LetterheadLogos', 'CoachingImages', 'OopImages', 'OopImageIndex'];   // 26post O2: the item images and their index name no article image
 // ── Article-image fallback: serve KB Images through the app ─────────────────
 // (Operator 2026-08-13.) The Drive thumbnail URLs kbMd_ renders load only for
 // accounts the KB Images folder is visible to — and on this domain Workspace

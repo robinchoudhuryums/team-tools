@@ -7,7 +7,7 @@
   .tr-sum .cell-val.warn { color: var(--warning-deep); }
   .tr-list { display: flex; flex-direction: column; gap: 8px; max-width: 860px; }
   .tr-row { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-card); padding: 10px 14px; }
-  .tr-row.done { opacity: .72; }
+  .tr-row.done { background: var(--paper-2); }   /* FO-26-63: a done row is shaded, not faded — the .72 fade took its text and its button below AA */
   .tr-row .tr-title { font: inherit; font-size: .92rem; font-weight: 600; background: none; border: none; color: var(--ink); cursor: pointer; text-align: left; padding: 0; }
   .tr-row .tr-title:hover { color: var(--accent-ink); }
   .tr-row .tr-meta { font-size: .76rem; color: var(--muted); }

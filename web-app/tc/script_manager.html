@@ -70,7 +70,7 @@
   .pt-bar > i.m-pct-high { background: var(--accent); }
   .pt-bar > i.m-pct-mid  { background: var(--warn); }
   .pt-bar > i.m-pct-low  { background: var(--destructive); }
-  .pt-na { color: var(--muted-3); cursor: help; }
+  .pt-na { color: var(--muted-2); cursor: help; }   /* FO-26-63 */
   .pt-worst { box-shadow: inset 3px 0 0 var(--destructive); }
   .pt-outliers { margin-bottom: 16px; }
   .pt-out-list { display: flex; flex-direction: column; gap: 6px; }
@@ -169,6 +169,20 @@
   /* the selected tab is filled; its count takes the card's own colours there (a warn pill read 1.2:1 on it in dark) */
   .mgr-needs-tabs .toolbar-tab[aria-selected="true"] .mgr-nc { background: var(--paper-card); color: var(--ink); }
   .mgr-needs-panel[hidden] { display: none; }
+  /* 26post L (operator 2026-12-09): cards two to a row where the page has room.
+     auto-fit folds a pair to one column by the space it has — the pop-out and
+     a phone included, no breakpoint (g50) — and an EMPTY slot (the Timesheet
+     Doctor and PTO cards render nothing when clean) takes no column, so its
+     partner keeps the row. align-items: start — a short card never stretches. */
+  .mgr-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
+  .mgr-pair > * { min-width: 0; }
+  .mgr-pair > :empty { display: none; }
+  .mgr-pair > .card, .mgr-pair > div > .card:last-child, .mgr-pair .mgr-needs-panel > .card { margin-bottom: 0; }
+  .mgr-needs-live { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+  .mgr-needs-live.is-all { grid-template-columns: minmax(0, 1fr); }
+  /* the All tab: the three queues side by side, two or one where the page is narrower */
+  .mgr-needs-panels.is-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; align-items: start; }
+  .mgr-needs-panels.is-all > .mgr-needs-panel { min-width: 0; }
   /* Live Status as a list (26post R16): one line a rep — name, state and
      chips, leave, actions; the sparkline is the cards view's. Outranks the
      pop-out's two-column grid (g50). */
@@ -208,6 +222,13 @@
   .de-flags[hidden] { display: none; }
   .de-flags > span { color: var(--ink); min-width: 0; }
   .mgr-live-mode { padding: 4px 10px; font-size: 12px; }
+  /* 26post P2 — Day Edit's Overtime box: the mark, and what it makes overtime */
+  .de-ot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 12px; }
+  .de-ot-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600;
+    text-transform: none; letter-spacing: 0; color: var(--ink); cursor: pointer; }
+  .de-ot-label input { width: auto; margin: 0; }
+  .de-ot-hint { flex: 1 1 220px; min-width: 0; font-size: 12px; color: var(--muted); }
+  .de-ot-hint.is-warn { color: var(--warning-deep); }
   .mgr-adj-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
   .mgr-adj-row .mgr-adj-text { flex: 1 1 180px; min-width: 0; }
   .mgr-adj-row.is-deciding { opacity: .45; pointer-events: none; }
@@ -255,8 +276,10 @@ var MGR_STATE = { collapsed: { periodic: true, trends: true }, needsTab: '', liv
 function mgrToggleGroup_(key, btn) {
   var el = document.getElementById('mgr-' + key);
   if (!el) return;
-  var open = el.hasAttribute('hidden');
-  if (open) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+  // 26post L: the button's own state decides (a close is still animating with `hidden` unset)
+  var open = btn ? btn.getAttribute('aria-expanded') !== 'true' : el.hasAttribute('hidden');
+  if (typeof foldAnimate_ === 'function') foldAnimate_(el, open);
+  else if (open) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
   MGR_STATE.collapsed[key] = !open;
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   var chev = btn.querySelector('.chev');
@@ -417,6 +440,27 @@ function payCloseInferredHtml_(p, adjustWindowDays) {
  *  text. A flag read that failed is SAID (`flagsError`) — never "no flags".
  *  '' for a period with none. Not part of `ready`: a flag is a thing to look
  *  at, and the export is the same either way. */
+/** PURE (Node + DOM pinned) — FO-26-108: one period's overtime and holiday
+ *  hours per rep, by the pay statement's rules. A failed read is SAID
+ *  (`payError`) — never "none". '' when no rep has either. */
+function payClosePayHtml_(p, res) {
+  if (res && res.payError) return '<div class="payclose-pay"><div class="payclose-pay-head">' + icon('warning', 12) + ' Overtime and holiday hours could not be worked out (' + esc(res.payError) + ') — this is not "none".</div></div>';
+  var list = (p && p.pay) || [];
+  // Cycle 27 A1: people off the roster with no end date who worked in a period
+  // that credits a holiday are credited nothing (payHolidayCovers_) — named.
+  var undated = (p && p.payUndated) || [];
+  var undatedHtml = undated.length ? '<div class="payclose-pay-head">' + icon('warning', 12) + ' Not credited the holiday hours — no longer on the roster and no end date: ' +
+    esc(undated.join(', ')) + '. Set their end date in Admin → Config → Team Members if a holiday fell before they left.</div>' : '';
+  if (!list.length) return undatedHtml ? '<div class="payclose-pay">' + undatedHtml + '</div>' : '';
+  var items = list.map(function (x) {
+    var bits = [];
+    if (x.overtime > 0) bits.push('OT ' + fmtHrs(x.overtime));
+    if (x.holiday > 0) bits.push('holiday ' + fmtHrs(x.holiday));
+    return '<span class="payclose-pay-item">' + esc(x.name) + ' · ' + esc(bits.join(' · ')) + '</span>';
+  }).join('');
+  return '<div class="payclose-pay"><div class="payclose-pay-head">Overtime and holiday hours this period (the pay statement\'s rules — a holiday worked, a marked day, past 40 in a Sunday–Saturday week; a weekday holiday credits ' +
+    esc(fmtHrs((res && res.holidayCreditHours) || 0)) + '). The overtime is Team Tools\' estimate — ADP calculates what it pays from the punches:</div>' + items + undatedHtml + '</div>';
+}
 function payCloseFlagsHtml_(p, res) {
   if (res && res.flagsError) {
     return '<div class="payclose-flags"><div class="payclose-flags-head">' + icon('warning', 12) + ' Unusual punches could not be checked (' + esc(res.flagsError) + ') — this is not "none".</div></div>';
@@ -456,7 +500,7 @@ function renderPayCloseCard_(res) {
       muted(p.which === 'previous' ? '(just ended)' : '(current' + (p.checkedThrough && p.checkedThrough < p.end ? ', checked through ' + esc(p.checkedThrough) : '') + ')') + '</div>';
     if (p.error) return title + '<div style="font-size:12px;color:var(--warning-deep)">' + esc(p.error) + '</div>';
     if (p.ready) return title + '<div style="font-size:12px;color:var(--success-deep)">' + icon('check', 12) + ' Ready to close — no open days, no pending requests.</div>' +
-      payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FR1, FO-26-61
+      payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res) + payClosePayHtml_(p, res);   // FR1, FO-26-61, FO-26-108
     const reps = (p.reps || []).map(function (r) {
       const days = r.openDays.map(function (d) {
         if (d.editable) {
@@ -481,7 +525,7 @@ function renderPayCloseCard_(res) {
     return title + '<div style="font-size:12px;color:var(--warning-deep);margin-bottom:4px">' +
       [c.openDays ? plural(c.openDays, 'open day') : '', c.pendingTimeOff ? plural(c.pendingTimeOff, 'pending time-off request') : '',
        c.pendingAdjust ? plural(c.pendingAdjust, 'pending adjustment') : ''].filter(Boolean).join(' · ') +
-      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res);   // FO-26-61
+      ' before this period exports cleanly</div>' + reps + payCloseInferredHtml_(p, res.adjustWindowDays) + payCloseFlagsHtml_(p, res) + payClosePayHtml_(p, res);   // FO-26-61, FO-26-108
   }).join('');
   const orphans = (res.orphans || []).length
     ? '<div style="font-size:12px;color:var(--warning-deep);margin-top:10px">Pending request(s) for an employee id the roster does not carry, so no pay period can be placed: ' +
@@ -1274,12 +1318,15 @@ function renderManagerView(area, data) {
 
     <h2 class="mgr-group-h" id="mgr-group-needs"><span>Needs you today</span></h2>
 
+    <div class="mgr-pair mgr-needs-live" id="mgr-needs-live">
     <div class="mgr-needs">
     <div class="toolbar-tabs mgr-needs-tabs" role="tablist" aria-label="Needs you today">
+      ${mgrNeedsTabHtml_('all', 'All', mgrNeedsAllCount_({ timeoff: data.pending.length, adjust: null, missed: data.missedPunches.length }), 'warn')}
       ${mgrNeedsTabHtml_('timeoff', 'Time off', data.pending.length, 'warn')}
       ${mgrNeedsTabHtml_('adjust', 'Adjustments', null, 'warn')}
       ${mgrNeedsTabHtml_('missed', 'Missed clock-outs', data.missedPunches.length, 'danger')}
     </div>
+    <div class="mgr-needs-panels" id="mgr-needs-panels">
     <div class="mgr-needs-panel" role="tabpanel" id="mgr-np-timeoff" aria-labelledby="mgr-nt-timeoff">
     <div class="card" data-tone="${data.pending.length > 0 ? 'warn' : ''}">
       <h2 class="card-label with-count">
@@ -1313,6 +1360,7 @@ function renderManagerView(area, data) {
     </div>
     </div>
     </div>
+    </div>
 
     <div class="card">
       <h2 class="card-label with-count">
@@ -1324,6 +1372,7 @@ function renderManagerView(area, data) {
       </h2>
       ${mgrIdleSummaryHtml_(data.liveStatus, data.idleCheckFailed === true, data.idleAlertMin)}
       ${liveHtml}
+    </div>
     </div>
 
     <div id="mgr-team-cal"></div>
@@ -1345,14 +1394,16 @@ function renderManagerView(area, data) {
     </h2>
     <div id="mgr-periodic" class="mgr-group"${periodicOpen ? '' : ' hidden'}>
       <div id="mgr-pay-close"></div>
+      <div id="mgr-pto-recon"></div>
+      <div class="mgr-pair">
       <div class="card">
         <h2 class="card-label">Export ADP Upload</h2>
         <button class="export-btn-large" id="mgr-export">${icon('download', 16)}Generate ADP Export</button>
       </div>
-
-      <div id="mgr-pto-recon"></div>
       <div id="mgr-sheet-doctor"></div>
+      </div>
 
+      <div class="mgr-pair">
       <div class="card">
         <h2 class="card-label with-count">
           <span>Recent Punches · within ${data.mgrDeleteWindowDays}d to delete</span>
@@ -1365,6 +1416,7 @@ function renderManagerView(area, data) {
         <h2 class="card-label">Recent Activity</h2>
         ${auditHtml}
         ${auditFootnote}
+      </div>
       </div>
     </div>`;
 
@@ -1653,7 +1705,8 @@ document.getElementById('exp-submit').addEventListener('click', () => {
               + '</ul></details>'
             : '')
           // DQ3 (cycle 26): inferred times a manager confirmed as is — counted, not listed.
-          + expConfirmedHtml_(result.inferredConfirmedCount);
+          + expConfirmedHtml_(result.inferredConfirmedCount)
+          + expHolidayHtml_(result.holidayCredits, result.holidayError);   // 26post P2
       }
       let exWin = null;
       try { exWin = window.open(result.url, '_blank'); } catch (_) { exWin = null; }
@@ -1820,9 +1873,14 @@ function tcalSelect_(dateIso) { TEAMCAL.selDate = dateIso; tcalRender_(); }
 // adjustments count arrives with its own read: "…" until then, "!" when the
 // read failed — never a 0 it does not know (INV-187).
 var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];
+// 26post L (operator 2026-12-09): an "All" tab shows the three queues side by
+// side (three wide where the page has room) — chosen, never the default, so
+// the R16 rule still opens on the queue that has something and Live Status
+// sits beside it; with All open, Live Status takes the full row below.
 function mgrNeedsTabHtml_(key, label, n, tone) {
+  var controls = key === 'all' ? MGR_NEEDS_KEYS.map(function (k) { return 'mgr-np-' + k; }).join(' ') : 'mgr-np-' + key;
   return '<button type="button" role="tab" class="toolbar-tab" id="mgr-nt-' + key + '" data-needs-tab="' + key +
-    '" aria-controls="mgr-np-' + key + '" aria-selected="false" onclick="mgrNeedsTab_(this.getAttribute(\'data-needs-tab\'), true)">' +
+    '" aria-controls="' + controls + '" aria-selected="false" onclick="mgrNeedsTab_(this.getAttribute(\'data-needs-tab\'), true)">' +
     esc(label) + ' <span class="count-pill mgr-nc' + (Number(n) > 0 ? ' ' + tone : '') + '" id="mgr-nc-' + key + '" data-tone-on="' + tone + '">' + (n == null ? '…' : esc(String(n))) + '</span></button>';
 }
 /** PURE (Node-pinned) — the tab to open on: the first in order that has
@@ -1837,14 +1895,32 @@ function mgrNeedsDefault_(counts) {
   }
   return 'timeoff';
 }
-function mgrNeedsTab_(key, chosen) {
-  if (MGR_NEEDS_KEYS.indexOf(key) < 0) key = 'timeoff';
-  if (chosen) MGR_STATE.needsTab = key;
+/** PURE (Node-pinned) — the All tab's count: the three summed; "…" while any
+ *  is unknown, "!" when any read failed — never a total it does not have (INV-187). */
+function mgrNeedsAllCount_(counts) {
+  var c = counts || {}, sum = 0, unknown = false, failed = false;
   MGR_NEEDS_KEYS.forEach(function (k) {
-    var tab = document.getElementById('mgr-nt-' + k), panel = document.getElementById('mgr-np-' + k);
-    if (tab) { tab.setAttribute('aria-selected', k === key ? 'true' : 'false'); tab.classList.toggle('active', k === key); }
-    if (panel) panel.hidden = k !== key;
+    if (c[k] === '!') failed = true;
+    else if (c[k] == null || !isFinite(Number(c[k]))) unknown = true;
+    else sum += Number(c[k]);
   });
+  return failed ? '!' : unknown ? null : sum;
+}
+function mgrNeedsTab_(key, chosen) {
+  if (key !== 'all' && MGR_NEEDS_KEYS.indexOf(key) < 0) key = 'timeoff';
+  if (chosen) MGR_STATE.needsTab = key;
+  var all = key === 'all';
+  ['all'].concat(MGR_NEEDS_KEYS).forEach(function (k) {
+    var tab = document.getElementById('mgr-nt-' + k);
+    if (tab) { tab.setAttribute('aria-selected', k === key ? 'true' : 'false'); tab.classList.toggle('active', k === key); }
+  });
+  MGR_NEEDS_KEYS.forEach(function (k) {
+    var panel = document.getElementById('mgr-np-' + k);
+    if (panel) panel.hidden = !all && k !== key;
+  });
+  var panels = document.getElementById('mgr-needs-panels'), pair = document.getElementById('mgr-needs-live');
+  if (panels) panels.classList.toggle('is-all', all);
+  if (pair) pair.classList.toggle('is-all', all);
 }
 /** A tab's count, set when its read lands; re-chooses the open tab only while the manager has not chosen one. */
 function mgrNeedsCount_(key, n) {
@@ -1853,15 +1929,19 @@ function mgrNeedsCount_(key, n) {
   el.textContent = String(n);
   var hot = n === '!' || Number(n) > 0;
   el.classList.toggle(el.getAttribute('data-tone-on') || 'warn', hot);
-  if (!MGR_STATE.needsTab) {
-    var counts = {};
-    MGR_NEEDS_KEYS.forEach(function (k) {
-      var c = document.getElementById('mgr-nc-' + k);
-      var t = c ? c.textContent : '';
-      counts[k] = t === '…' ? null : (t === '!' ? '!' : Number(t));
-    });
-    mgrNeedsTab_(mgrNeedsDefault_(counts), false);
+  var counts = {};
+  MGR_NEEDS_KEYS.forEach(function (k) {
+    var c = document.getElementById('mgr-nc-' + k);
+    var t = c ? c.textContent : '';
+    counts[k] = t === '…' ? null : (t === '!' ? '!' : Number(t));
+  });
+  var allEl = document.getElementById('mgr-nc-all');
+  if (allEl) {   // the total follows every queue's count
+    var tot = mgrNeedsAllCount_(counts);
+    allEl.textContent = tot == null ? '…' : String(tot);
+    allEl.classList.toggle('warn', tot === '!' || Number(tot) > 0);
   }
+  if (!MGR_STATE.needsTab) mgrNeedsTab_(mgrNeedsDefault_(counts), false);
 }
 // Live Status as a list by default — one line a rep: name, state, time, chips,
 // leave and actions. Cards (with the 7-workday sparkline) one press away;
@@ -2111,6 +2191,26 @@ function tcalLiveFlags_(data) {
   });
 }
 
+/** PURE (Node + DOM pinned) — FO-26-108: a rep row's overtime chip, by the
+ *  pay statement's rules (the server's split); '' with none. */
+var TCAL_OT_WHY = { holiday: 'a holiday worked', marked: 'a day marked overtime', week: 'past 40 hours this week' };
+function tcalOtChipHtml_(r) {
+  if (!r || !(r.overtime > 0)) return '';
+  var why = (r.otWhy || []).map(function (w) { return TCAL_OT_WHY[w] || w; }).join(', ');
+  return ' <span class="tcal-ot" title="Overtime' + (why ? ' — ' + esc(why) : '') + '">OT ' + esc(fmtHrs(r.overtime)) + '</span>';
+}
+/** PURE (Node + DOM pinned) — FO-26-108 + FO-26-109: a weekday company
+ *  holiday's credit line, naming the reps whose roster dates leave it out. */
+function tcalHolidayNoteHtml_(data, dateIso) {
+  // Cycle 27 A4: the server says whether the day credits anything and whether
+  // it has yet (holidayCredit — the pay statement's rule); the page decides neither.
+  var state = data && data.holidayCredit && data.holidayCredit[dateIso];
+  if (!state || !(data.holidayCreditHours > 0)) return '';
+  var out = (data.holidayNotCredited && data.holidayNotCredited[dateIso]) || [];
+  return '<div class="tcal-note tcal-hol">' + esc(fmtHrs(data.holidayCreditHours)) + ' holiday hours ' +
+    (state === 'later' ? 'will be credited to each rep when the day comes' : 'credited to each rep') +
+    (out.length ? ' — not ' + esc(out.join(', ')) + ' (their start or end date leaves it out)' : '') + '.</div>';
+}
 function tcalDayTableHtml_(data) {
   var dateIso = TEAMCAL.selDate;
   var day = data.days[dateIso] || { reps: [], off: [] };
@@ -2140,7 +2240,7 @@ function tcalDayTableHtml_(data) {
   var adjWin = (typeof data.adjustWindowDays === 'number' && data.adjustWindowDays) || 30;
   var editable = dateIso <= todayIso && daysBetweenIso(dateIso, todayIso) <= adjWin;
   var adjChip = ' <span style="font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 3px">ADJ</span>';
-  var dash = '<span style="color:var(--muted-3)">—</span>';
+  var dash = '<span style="color:var(--muted-2)">—</span>';   // FO-26-63: a dash is text — --muted-3 is decoration only
   // Round 12 E2: a clock time set from app activity carries the Inferred chip.
   var infChip = ' <span class="punch-inf-chip" title="Inferred from app activity by a manager">Inferred</span>';
   function tCell(t, adj, inf) { return t ? esc(dispTime(t)) + (adj ? adjChip : '') + (inf ? infChip : '') : dash; }
@@ -2168,7 +2268,7 @@ function tcalDayTableHtml_(data) {
           return dateIso > todayIso ? '' : '<span class="tcal-act-cell" data-tcal-act="' + esc(r.id) + '">' + tcalActCellHtml_(r.id, dateIso) + '</span>';
         } },
       { key: 'hours', label: 'Hours', numeric: true, cell: function (r) {
-          if (typeof r.hours === 'number') return '<b>' + esc(fmtHrs(r.hours)) + '</b>';
+          if (typeof r.hours === 'number') return '<b>' + esc(fmtHrs(r.hours)) + '</b>' + tcalOtChipHtml_(r);   // FO-26-108
           if (r.inProgress) return '<span style="color:var(--muted)">in progress</span>';
           if (r.incomplete) return '<span style="color:var(--warning-deep)">incomplete</span>';
           return dash;
@@ -2205,6 +2305,7 @@ function tcalDayTableHtml_(data) {
     ? '<div class="tcal-note">Older than the ' + adjWin + '-day adjust window — edits need the sheet directly.</div>' : '';
 
   return '<div class="tcal-day-title">' + esc(title) + (hol ? ' · ' + esc(hol) + ' (Company holiday)' : '') + '</div>' +
+    tcalHolidayNoteHtml_(data, dateIso) + (data.otError ? '<div class="tcal-note">' + icon('warning', 12) + ' Overtime could not be worked out (' + esc(data.otError) + ') — this is not "none".</div>' : '') +
     table + '<div class="tcal-note" id="tcal-act-note">' + tcalActNoteHtml_(dateIso) + '</div>' + offHtml + editNote;
 }
 
@@ -2261,10 +2362,10 @@ function tcalActRange_(reps) {
  *  shared range and a short count, or a dash; "…" while the read is out. */
 function tcalActCellHtml_(id, dateIso) {
   var data = TEAMACT.cache[dateIso];
-  if (!data) return TEAMACT.failed[dateIso] ? '<span style="color:var(--muted-3)">—</span>' : '<span class="tcal-act-n">…</span>';
+  if (!data) return TEAMACT.failed[dateIso] ? '<span style="color:var(--muted-2)">—</span>' : '<span class="tcal-act-n">…</span>';
   var v = data.reps && data.reps[id];
   var range = tcalActRange_(data.reps);
-  if (!v || !range || !(v.hours || []).some(function (x) { return x > 0; })) return '<span style="color:var(--muted-3)" title="No app activity recorded">—</span>';
+  if (!v || !range || !(v.hours || []).some(function (x) { return x > 0; })) return '<span style="color:var(--muted-2)" title="No app activity recorded">—</span>';
   var vals = v.hours.slice(range.h0, range.h1);
   var total = (Number(v.clicks) || 0) + (Number(v.keys) || 0);
   var mins = Number(v.activeMin) || 0;
@@ -2555,6 +2656,24 @@ function expConfirmedHtml_(n) {
   if (n <= 0) return '';
   return '<div class="exp-inferred">' + esc(n + ' punch' + (n === 1 ? '' : 'es') +
     ' set from app activity, confirmed by a manager') + '</div>';
+}
+/** PURE (Node + DOM pinned) — 26post P2: the holiday hours to type into ADP
+ *  by hand, one line per holiday with the reps it credits; a calendar that
+ *  could not be read is said. '' when the range holds no weekday holiday. */
+function expHolidayHtml_(list, error) {
+  if (error) return '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
+  const by = {};
+  (list || []).forEach(function (c) {
+    const k = c.date + '|' + c.holiday + '|' + c.hours;
+    (by[k] = by[k] || []).push(c.name || c.id);
+  });
+  const keys = Object.keys(by).sort();
+  if (!keys.length) return '';
+  return '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
+    keys.map(function (k) {
+      const p = k.split('|');
+      return '<li>' + esc(p[0]) + ' · ' + esc(p[1]) + ' — ' + esc(p[2]) + ' h each: ' + esc(by[k].join(', ')) + '</li>';
+    }).join('') + '</ul></details>';
 }
 function deHourLabel_(h) { h = ((h % 24) + 24) % 24; return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'); }
 /** PURE (DOM-free; Node + DOM pinned) — the activity panel for one day.
@@ -2944,6 +3063,7 @@ function openDayEditModal(empId, empName, prefillDate, tzHint) {
   document.getElementById('de-clockin').value = '';
   document.getElementById('de-clockout').value = '';
   document.getElementById('de-reason').value = '';
+  deOtReset_();   // 26post P2 — unknown until the day loads
   // #4b — multi-day "To" picker; cleared on open. F(cycle-8 M-2): min is the
   // day AFTER the edit date (range mode requires To > From — a To on/before
   // the edit date used to silently downgrade to the destructive single-day
@@ -2979,6 +3099,7 @@ function loadDayEditPunches(empId, start, end) {
       deSetLoading_(false);
       _dePunches = 'loaded';   // F16: the day is known now — with punches or with none
       var day = (data.days || []).find(function (d) { return d.date === _deDate; });
+      deOtLoaded_(data);   // 26post P2 — the day's overtime mark, or why it is not known
       _deFlagInfo = data.punchFlags || null;   // FO-26-61
       if (_deFlagInfo && day) _deFlagInfo.saved = { clockIn: day.clockIn || null, clockOut: day.clockOut || null };   // FO-26-62: the times the activity flags read
       deRenderFlags_();
@@ -3121,6 +3242,35 @@ document.getElementById('de-date').addEventListener('change', function () {
   }
   deLoadPickedDate_(d);
 });
+// ── 26post P2 (operator 2026-12-09): Day Edit's Overtime box ────────────────
+// Checked when the day's mark reads "yes"; sent only when that mark was READ
+// (an unreadable mark sends nothing, so a save cannot clear a mark it never
+// saw) and only for a single day (range mode leaves marks alone).
+var _deOtKnown = false;
+function deOtReset_() {
+  _deOtKnown = false;
+  var box = document.getElementById('de-ot'), hint = document.getElementById('de-ot-hint');
+  if (box) { box.checked = false; box.disabled = true; }
+  if (hint) { hint.className = 'de-ot-hint'; hint.textContent = 'On a weekday, the hours past 8 that day; on a weekend or holiday, every hour. Shown in Team Tools only — ADP calculates the overtime it pays from the punches.'; }   // FO-27-2
+}
+function deOtLoaded_(data) {
+  var box = document.getElementById('de-ot'), hint = document.getElementById('de-ot-hint');
+  if (!box) return;
+  if (data && data.overtimeError) {
+    _deOtKnown = false; box.disabled = true;
+    if (hint) { hint.className = 'de-ot-hint is-warn'; hint.textContent = 'The overtime mark could not be read, so this save leaves it as it is.'; }
+    return;
+  }
+  _deOtKnown = true;
+  box.checked = !!(data && data.overtimeMarks && data.overtimeMarks[_deDate]);
+  box.disabled = false;
+}
+/** PURE-ish — what the save sends for the mark: true / false, or null for nothing (unknown, or a range). */
+function deOtValue_(toDate) {
+  var box = document.getElementById('de-ot');
+  if (!box || !_deOtKnown || (toDate && toDate > _deDate)) return null;
+  return !!box.checked;
+}
 /** Load day `d` into the open Day Edit modal (the date picker's change). */
 function deLoadPickedDate_(d) {
   _deDate = d;
@@ -3137,6 +3287,7 @@ function deLoadPickedDate_(d) {
   deResetRangePrefill_();   // F1 (cycle 25): a new day's prefill, possibly into a live range
   document.getElementById('de-clockin').value = '';
   document.getElementById('de-clockout').value = '';
+  deOtReset_();   // 26post P2
   deRenderBreaks_([]);
   loadDayEditPunches(_deEmpId, d, d);
   deLoadActivity_(_deEmpId, d);   // E2
@@ -3161,6 +3312,9 @@ document.getElementById('de-save').addEventListener('click', function () {
   if (strayMsg) { showToast(strayMsg, 'toast-error'); return; }
   var reason = document.getElementById('de-reason').value.trim();
   var toDate = (document.getElementById('de-date-to') || {}).value || '';
+  // 26post P2: the mark is a single day's, and only when the day's mark was read.
+  var otSend = deOtValue_(toDate);
+  if (otSend !== null) slots.overtime = otSend;
   // F(cycle-8 M-2): a filled "To" on/before the edit date used to silently
   // DOWNGRADE to the single-day save — a full-day reconcile where every blank
   // slot DELETES that punch (the deliberate opposite of range mode's additive
@@ -3182,6 +3336,7 @@ document.getElementById('de-save').addEventListener('click', function () {
     btn.disabled = false;
     btn.textContent = 'Save Changes';
     if (!result.success) { showToast((result.error || 'Error'), 'toast-error'); return; }
+    if (result.overtimeError) showToast(result.overtimeError, 'toast-warn');   // 26post P2 — the punches stood
     var savedEmp = _deEmpId;
     closeOverlay(document.getElementById('day-edit-overlay'), { saved: true });   // F63: saved, not discarded
     if (typeof payStmtReturnAfterEdit_ === 'function') payStmtReturnAfterEdit_(savedEmp);   // 25post B4

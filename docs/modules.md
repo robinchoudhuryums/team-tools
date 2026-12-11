@@ -340,6 +340,21 @@ clock-in / clock-out reminders and the missed clock-out email are off until
 the *Clock reminders for the India team* toggle is turned on; the pay-week
 reminder, break reminders and a rep's own scheduled reminders are unchanged.
 
+**26post O1 (operator 2026-12-09):** the department email's OOP Order subform picks the item from the
+OOP pricing sheet (name or HCPCS), its delivery method from the item's price columns, and a quantity;
+the shipping address is checked against the item's Area Eligibility (outside asks the rep to confirm);
+the price is re-read from the sheet at Preview and Send and a change refuses. "Enter a price by hand"
+keeps the old fields, and the email says so — see [p26-o1](design-decisions.md#p26-o1).
+**26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
+press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
+**26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
+(the shell, `script_core.html`); the senders across the server ask the choice — see [p26-n](design-decisions.md#p26-n).
+The external composer's price picker and the Reference drawer's lookup draw the O2 pictures too (FO-26-112).
+**26post G:** the shell opens a window last used on an earlier day (and idle four hours) with a New day card — Start
+my day reloads and sends the day's first activity ping; the clock status is read fresh — see [p26-g](design-decisions.md#p26-g).
+**26post FO round 3:** coverage capped at 100% with filler notes counted out and listed for managers; overtime and holiday
+hours on Team Punches and the close card; roster StartDate / EndDate bound the holiday credits — see [p26-fo-round-3](design-decisions.md#p26-fo-round-3).
+
 ## Call Notes
 
    - **Call Notes** — rolling-note panel for CSR call logging. Each
@@ -662,6 +677,24 @@ on the first with something. Live Status is a list by default (Cards on a press)
 Team Punches opens on the selected day's week with Show month; the punch and
 time-off charts fold under Trends beside Periodic.
 
+**26post L (operator 2026-12-09):** the open Needs-you queue sits beside Live
+Status, and an All tab (the manager's choice, never the opening tab) lays the
+three queues side by side with their total; Periodic pairs Export with the
+Timesheet Doctor and Recent Punches with Recent Activity; Admin → Config lays
+the folded cards of People, Email and Data two to a row. The folds animate
+through `foldAnimate_` — see [p26-l](design-decisions.md#p26-l).
+
+**26post P1 (operator 2026-12-09):** the pay statement says why an adjusted
+day changed (Timesheet column K, written by every adjusted-punch writer) and
+tints paid holidays, PTO and adjusted days, with a key; a holiday with no
+punches is not a missing day — see [p26-p1](design-decisions.md#p26-p1).
+
+**26post P2 (operator 2026-12-09):** a weekday company holiday credits 8 h on
+the statement; overtime is a holiday's worked hours, a day a manager ticks in
+Day Edit (a weekday's hours past 8, a weekend's all) and what passes 40 worked
+hours in a Sunday–Saturday week; the export lists holiday hours to enter in ADP
+by hand — see [p26-p2](design-decisions.md#p26-p2).
+
 **26post R17 (operator 2026-12-08):** Team Punches flags a Philippines-team
 rep's unusual punches for managers — in or out 15+ min off the schedule, a lunch
 5+ min over, no lunch on an 8.5 h day, a day an hour off its shift less lunch,
@@ -721,6 +754,13 @@ actions; it stacks below 1100px. The summary cards and the per-department table
 fold under one line ("Team · 5 open · 2 overdue · …", an overdue count in red),
 opened by By department. "Replies to check" still leads the page and the Audit
 list is unchanged; the open views still fold repeat requests for one TRX.
+
+**26post DR (operator 2026-12-09):** several requests are resolved at once — a box on every open
+request, and "Select all shown · N selected · Resolve selected" beside the view chips (the Spanish
+Inbox's bar). One call resolves each by the single resolve's rule under one lock, replies on each
+thread after it, and names any it could not resolve. The top is shorter: the Tracker / Audit switch on
+the title row, the explanation behind "How tracking works", the department chips in the sort and date
+row; the page's folds animate through `foldAnimate_`.
 
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or
@@ -895,6 +935,21 @@ longer sent to reps.
    and Team Metrics are the Dashboard's **Stats** tab (a Me / Team switch),
    the Spanish Inbox is a Dashboard tab, and Dept Requests is a Call Notes tab
    — the partials, tab keys and behaviour below are unchanged.
+
+   **Since 26post S2 (operator 2026-12-09)** a Stats load reads each rep's
+   notes Sheet once (`cnRepWindowCounts_` — both counts, finished days kept
+   six hours), the hourly read-ahead warms the Team presets and the Me ranges
+   (`statsWarmWindows_`), managers' intake volume is asked beside the main read,
+   and the last answer is kept in the browser (`umsStatsLast`, per account and
+   role, 24 hours) — see [p26-s2](design-decisions.md#p26-s2).
+
+   **Since 26post S1 + S3 (operator 2026-12-09)** both views open on one
+   headline card in the partner dashboard's Company-snapshot layout — the %
+   answered, a grid of the call figures, the trend shaded against the target,
+   the Adjusted figures as its footnote — with the other figures as tiles under
+   it; and a bilingual rep's Spanish-queue calls, read from the DQE tab's Queue
+   Split column, are shown beside the whole totals (managers also get a team
+   figure and a per-rep column) — see [p26-s1-s3](design-decisions.md#p26-s1-s3).
 
    - **Metrics** — CDR integration module that reads DQE Historical
      Data from the CDR Report spreadsheet (the same sheet backing the

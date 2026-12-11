@@ -276,6 +276,11 @@ const SCENARIOS = [
   ['manage-periodic-light-wide',   { tool: 'manage', tab: 'manage' }, WIDE,   'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   ['manage-periodic-light-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   ['manage-periodic-error-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '?failrpc=getPayPeriodClose', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
+  // 26post L (operator 2026-12-09): Needs-you's All tab — the three queues three wide on a wide window, folded on a narrower
+  // one; the Periodic cards two to a row; the Needs/Live Status pair at the 960px view where it folds to one column.
+  ['manage-needs-all-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '', "mgrNeedsTab_('all', true)"],
+  ['manage-needs-all-dark-half',  { tool: 'manage', tab: 'manage' }, HALF, 'dark',  '', "mgrNeedsTab_('all', true)"],
+  ['manage-light-half',           { tool: 'manage', tab: 'manage' }, HALF, 'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   // FR2 (cycle 26): the notice a partly failed bulk approve shows — each request's own reason, one button; the phone is where a long reason wraps.
   ['manage-bulkfail-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '',
     "mgrBulkFailDialog_('Approved', 2, [{ who: 'Nina Patel', date: '2026-11-12', error: 'This request was already Approved by another manager.' }, { who: 'Sam Ortiz', date: '2026-11-13', error: 'Cannot edit dates more than 30 days back.' }])"],
@@ -284,12 +289,22 @@ const SCENARIOS = [
   ['cn-history-light-wide',   { tool: 'callNotes', tab: 'callNotesHistory' }, WIDE,   'light', ''],
   ['cn-history-light-mobile', { tool: 'callNotes', tab: 'callNotesHistory' }, MOBILE, 'light', ''],
   ['cn-log-dark-wide',      { tool: 'callNotes', tab: 'callNotes' },  WIDE, 'dark',  ''],
+  // 26post O1 (operator 2026-12-09) — the OOP Order tool: an item searched, chosen, a delivery method, two of it, the delivery area checked; and the search.
+  ['cn-oop-order-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_();setTimeout(function(){ var a=document.getElementById('cnS-addr'); if (a) a.value='75038'; var q=document.getElementById('cnO-q'); q.value='scout'; cnOopOrderSearch_('scout'); setTimeout(function(){ cnOopChoose_(0); setTimeout(function(){ cnOopPickMethod_(1); var qty=document.getElementById('cnO-qty'); qty.value='2'; cnOopQty_('2'); var sf=document.querySelector('.sf-oop'); if (sf) sf.scrollIntoView(); }, 400); }, 500); }, 300);", { wait: 2000 }],
+  ['cn-oop-order-dark-mobile', { tool: 'callNotes', tab: 'callNotes' }, MOBILE, 'dark', '', "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_();setTimeout(function(){ var a=document.getElementById('cnS-addr'); if (a) a.value='75038'; var q=document.getElementById('cnO-q'); q.value='scout'; cnOopOrderSearch_('scout'); setTimeout(function(){ cnOopChoose_(0); setTimeout(function(){ cnOopPickMethod_(1); var qty=document.getElementById('cnO-qty'); qty.value='2'; cnOopQty_('2'); var sf=document.querySelector('.sf-oop'); if (sf) sf.scrollIntoView(); }, 400); }, 500); }, 300);", { wait: 2000 }],
+  // 26post O2 — the item pictures: the admin's "Item pictures" section after a press (the pricing panel, Admin → System).
+  ['admin-oop-images-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('system'); setTimeout(function(){ var sec=document.getElementById('cn-sys-sec-oop'); var f=sec ? sec.closest('.cn-sys-fold') : null; if (f) cnSysFoldOpen_(f, true); cnOopImagesSync_(); setTimeout(function(){ var s2=document.getElementById('cn-oop-img-sec'); if (s2) s2.scrollIntoView(); }, 400); }, 900);", { wait: 2200 }],
+  ['cn-oop-search-light-tablet', { tool: 'callNotes', tab: 'callNotes' }, TABLET, 'light', '', "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_();setTimeout(function(){ var q=document.getElementById('cnO-q'); q.value='scout'; cnOopOrderSearch_('scout'); setTimeout(function(){ var sf=document.querySelector('.sf-oop'); if (sf) sf.scrollIntoView(); }, 300); }, 300);", { wait: 1500 }],
   ['metrics-light-wide',    { tool: 'timeClock', tab: 'metricsMyStats' },         WIDE, 'light', ''],
   ['metrics-dark-wide',     { tool: 'timeClock', tab: 'metricsMyStats' },         WIDE, 'dark',  ''],
   // Cycle-14 Phase 2 — Team Metrics was never in the matrix, and it is now the
   // home of the sub-queue views (segmented bars are exactly what code review
   // cannot verify).
   ['metrics-team-light-wide', { tool: 'timeClock', tab: 'metricsTeam' },   WIDE, 'light', '?teamrange=7d'],
+  // FO-26-107: the "· 3 thin" link beside a rep's coverage, opened — the notes not counted.
+  ['metrics-team-thin-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d', "setTimeout(function(){ var b=document.querySelector('.thin-link'); if (b) thinNotesOpen_(b); }, 900);", { wait: 1800 }],
+  // FO-26-109: Team Members with each person's dates, and an offboarded person's.
+  ['admin-team-dates-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('config'); setTimeout(function(){ if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var el=document.getElementById('cn-admin-onboard'); if (el) el.scrollIntoView(); }, 900);", { wait: 2000 }],
   // X3 (cycle 22): Team Metrics' DEFAULT range is today, which the one-day-lagged
   // call-data report never covers — every rep listed through notes, no rates
   // (M1: "—", never a red 0%). The three shots above/below preset a past range.
@@ -311,6 +326,10 @@ const SCENARIOS = [
   // FQ8 (cycle 26): the same rep's 7-day RANGE — the "Partial days" row under Calls answered.
   ['metrics-partial-range-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?partial=1', "mMyPreset_('7d')"],
   ['metrics-team-dark-wide',  { tool: 'timeClock', tab: 'metricsTeam' },   WIDE, 'dark',  '?teamrange=7d'],
+  // 26post S1 + S3 (operator 2026-12-09) — the headline card in a range with days before the Queue Split column, and its Spanish figure.
+  ['metrics-range-split-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '', "mMyPreset_('7d')"],
+  ['metrics-range-split-dark-mobile', { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '', "mMyPreset_('7d')"],
+  ['metrics-team-spanish-dark-tablet', { tool: 'timeClock', tab: 'metricsTeam' }, TABLET, 'dark', '?teamrange=7d'],
   ['intake-light-wide',     { tool: 'intake',    tab: null },         WIDE, 'light', ''],
   ['intake-catalog-light-wide', { tool: 'intake', tab: 'intakeCatalog' }, WIDE, 'light', ''],
   // 2026-08-31 coverage pass — the matrix covered 18 of 29 registry tabs.
@@ -488,6 +507,10 @@ const SCENARIOS = [
   ['deptreq-fold-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "(function(){var m=DR_LAST_DATA.mine;var b=m.filter(function(r){return r.requestId==='r2';})[0];var a=Object.assign({},b,{requestId:'r2b',createdMs:b.createdMs+86400000,createdAt:'next day 11:05',elapsedMin:610});var c=Object.assign({},b,{requestId:'r2c',createdMs:b.createdMs+2*86400000,createdAt:'today 08:20',elapsedMin:95,slaStatus:''});m.push(a,c);drRerender_();})()"],
   // Cycle 25 E4 (ST1): "Replies to check" leads the tab — at phone width too.
   ['deptreq-looks-light-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'light', ''],
+  // 26post DR (operator 2026-12-09) — several requests selected for one resolve, and the folded explanation opened.
+  ['deptreq-bulk-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "drSetView_('open');drSelAll_(true)"],
+  ['deptreq-bulk-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "drSetView_('open');drSelAll_(true)"],
+  ['deptreq-how-light-tablet', { tool: 'callNotes', tab: 'metricsDeptReq' }, TABLET, 'light', '', "drToggleHow_(document.querySelector('.dr-how-toggle'))"],
   // DR1 (operator 2026-11-09): the manager's Audit list — the range, the filters, Copy table / Download CSV and the
   // Checked in CRM boxes (one checked, one row sent before thread tracking); wide, phone (the table's labelled
   // stacked cells) and the pop-out, and one with a type filter applied.
@@ -638,6 +661,15 @@ const SCENARIOS = [
   ['reference-landing-manual-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '?whatsnew=manual',
     "setTimeout(function(){ var l=document.querySelector('#kb-main .mr-list'); if(l) l.scrollIntoView(); }, 400)"],
   ['whatsnew-manual-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '?whatsnew=manual', 'whatsNewOpen_()'],
+  // 26post N: Settings → Email notifications — a manager who is also a Spanish
+  // member sees every group, the always-emailed list and the brief's note.
+  ['notify-prefs-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '', 'notifyPrefsOpen_()', { wait: 900 }],
+  ['notify-prefs-dark-mobile', { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', 'notifyPrefsOpen_()', { wait: 900 }],
+  // 26post G: the New day card over the Dashboard (the mock state is clocked in).
+  ['newday-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '', "NEWDAY.lastUseDay='2026-12-09'; NEWDAY.lastUseMs=Date.now()-14*3600000; newDayCheck_();", { wait: 900 }],
+  ['newday-dark-mobile', { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', "NEWDAY.lastUseDay='2026-12-09'; NEWDAY.lastUseMs=Date.now()-14*3600000; newDayCheck_();", { wait: 900 }],
+  // FO-26-112: the external composer's price picker with an item's picture.
+  ['cn-ext-oop-picture-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', "cnOpenExternalEmailModal_(null); setTimeout(function(){ var q=document.getElementById('cnX-oop-q'); if (q) { q.value='scout'; cnExtOopSearch_(); setTimeout(function(){ var r=document.getElementById('cnX-oop-results'); if (r) r.scrollIntoView(); }, 400); } }, 500);", { wait: 1800 }],
   ['reference-manual-hcpcs-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '',
     "kbOpenItem_('man-0-11'); setTimeout(function(){ var a=document.querySelector('#kb-man-sec-man-0-11 a.kb-hcpcs[data-hcpcs=\"E0601\"]'); if(a) a.click(); }, 600)"],
   ['reference-manual-xref-focus-dark-wide', { tool: 'reference', tab: null }, WIDE, 'dark', '',
@@ -730,6 +762,9 @@ const SCENARIOS = [
   // editors live, incl. the 2026-08-25 Reference data-table upload — had no
   // coverage at all. One post-hook closes it (the sched-modal precedent).
   ['admin-config-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('config')"],
+  // 26post L: the folded Config cards two to a row in People, Email and Data — an open card spans its row; one column at 960px.
+  ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
+  ['admin-config-light-half',       { tool: 'manage', tab: 'callNotesAdmin' }, HALF, 'light', '', "cnAdminTab_('config')"],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
   ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
 
@@ -741,6 +776,11 @@ const SCENARIOS = [
   // 3-column row (leave / return / remove) is the geometry most at risk.
   ['dayedit-light-wide',    { tool: 'manage', tab: 'manage' }, WIDE,    'light', '',
     "openDayEditModal('E-1077', 'Nina Patel')"],
+  // 26post P2: the Overtime box, read as marked (`?ot=1`), scrolled into view; on a phone it wraps its hint.
+  ['dayedit-ot-light-wide',  { tool: 'manage', tab: 'manage' }, WIDE,   'light', '?ot=1',
+    "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var b = document.getElementById('de-ot-wrap'); if (b) b.scrollIntoView({ block: 'center' }); }, 600)"],
+  ['dayedit-ot-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark',  '?ot=1',
+    "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var b = document.getElementById('de-ot-wrap'); if (b) b.scrollIntoView({ block: 'center' }); }, 600)"],
   ['dayedit-dark-wide',     { tool: 'manage', tab: 'manage' }, WIDE,    'dark',  '',
     "openDayEditModal('E-1077', 'Nina Patel')"],
   ['dayedit-light-compact', { tool: 'manage', tab: 'manage' }, COMPACT, 'light', '?compact=1',

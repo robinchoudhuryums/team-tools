@@ -1849,8 +1849,12 @@ test('M1 (cycle 22): a rep with no call data has NO answer rate — null on the 
  *  already supplies cdrDataStamp_, and the alias map is healthy unless it
  *  supplies cdrNameMapDegraded_. */
 function pf1CdrHelpers_(ctx) {
-  ['cdrDateColIsos_', 'cdrDqeReadSpan_', 'cdrWindowCacheSpec_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  ['cdrDateColIsos_', 'cdrDqeReadSpan_', 'cdrWindowCacheSpec_',
+   // 26post S3: the Queue Split column, found by its header, and its Spanish fold.
+   'cdrQueueSplitCol_', 'cdrQueueSplitColFrom_', 'cdrQueueSplitParse_', 'cdrSpanishFromSplit_', 'cdrSpanishSummary_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   if (!ctx._cdrDateColMemo) vm.runInContext('var _cdrDateColMemo = {};', ctx);
+  if (!ctx._cdrSplitColMemo) vm.runInContext('var _cdrSplitColMemo = {};', ctx);
+  if (typeof ctx.CDR_QUEUE_SPLIT_HEADER === 'undefined') vm.runInContext("var CDR_QUEUE_SPLIT_HEADER = 'Queue Split'; var CDR_SPANISH_QUEUES = ['A_Q_Spanish'];", ctx);
   if (typeof ctx.CDR_WINDOW_CACHE_TTL === 'undefined') vm.runInContext('var CDR_WINDOW_CACHE_TTL = 21600;', ctx);
   if (typeof ctx.cdrDataStamp_ !== 'function') ctx.cdrDataStamp_ = () => '';
   if (typeof ctx.cdrNameMapDegraded_ !== 'function') ctx.cdrNameMapDegraded_ = () => false;
@@ -1906,7 +1910,7 @@ test('M3 (cycle 22): a range ATT is the ANSWERED-WEIGHTED mean of the daily aver
   assert.strictEqual(bd.perRepDaily['2026-05-05'].Ann.attSeconds, 120, 'a single day is its own ATT');
   assert.strictEqual(bd.perRepDaily['2026-05-06'].Ann.attSeconds, null, 'an answered-nothing day still has NO average (C17-4)');
   const cfg = fs.readFileSync(path.join(__dirname, '../../web-app/00_config.js'), 'utf8');
-  assert.ok(/CDR_CACHE_KEY:\s*'cdr_metrics_v5'/.test(cfg), 'the reader cache key bumped with the ATT semantics (INV-85)');
+  assert.ok(/CDR_CACHE_KEY:\s*'cdr_metrics_v([5-9]|\d\d+)'/.test(cfg), 'the reader cache key bumped with the ATT semantics, or since (INV-85; v6 = 26post S3)');
 });
 test('M7 (cycle 22): a missing DQE tab is an ERROR at every caller, never "no calls" — and never cached', () => {
   const ctx = m3CdrCtx_([], true);
@@ -2876,6 +2880,18 @@ function autoContract_(ctx) {
       return { today: f(n), send: true, why: '', since: f(y), daysBack: 1 };
     };
   }
+  notifyAllOn_(ctx);
+  return ctx;
+}
+// 26post N — every automated sender asks the recipient's email preference. A
+// pin about something else gets "everyone wants every email": the REAL
+// notifyKeep_ / notifyOff_ over a notifyEmailWanted_ that answers yes (the
+// rule itself is driven by its own pins over the real one).
+function notifyAllOn_(ctx) {
+  if (typeof ctx.notifyEmailWanted_ !== 'function') ctx.notifyEmailWanted_ = function () { return true; };
+  vm.runInContext(['notifyKeep_', 'notifyOff_'].filter((f) => typeof ctx[f] !== 'function')
+    .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  if (typeof ctx.logDigestDelivery_ !== 'function') ctx.logDigestDelivery_ = function () {};
   return ctx;
 }
 // extract a top-level `const NAME = {...};` object literal from a source file
@@ -2887,6 +2903,15 @@ function autoContract_(ctx) {
 function r2bNoticeSrc_() {
   return ['SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
     '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');
+}
+// FO-26-108 / FO-26-109 — the overtime and holiday-credit helpers a payroll
+// sandbox loads beside the code under test (the real ones, never re-declared).
+function payOtSrc_() {
+  return ['PAY_WORKWEEK_START_DOW', 'PAY_OVERTIME_DAY_HOURS', 'PAY_OVERTIME_WEEKLY_HOURS', 'HOLIDAY_CREDIT_HOURS', 'OVERTIME_DAYS_TAB']
+    .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
+    ['isoFromUtc_', 'payWeekStart_', 'payIsWeekday_', 'payWholeWeeks_', 'payDaysIn_', 'payOvertimeSplit_', 'payHolidayCredits_', 'payStmtHolidays_', 'overtimeMarksFrom_',
+      'empDatesCover_', 'payHolidayCovers_', 'payCloseHolidayUndated_', 'teamCalendarHolidayCredits_', 'empDateIso_', 'empDateBoundsFrom_', 'payCloseOvertime_', 'teamCalendarOvertime_', 'teamCalendarHolidayExceptions_']
+      .map((f) => extractRawFunction('Code.js', f)).join('\n');
 }
 function extractConstDecl_(name) {
   const src = serverSource();
@@ -6076,7 +6101,9 @@ test('F3: roster inclusion goes through ONE predicate (INV-124 cohort + F3)', ()
 // F5: a swallowed per-rep-Sheet read error was indistinguishable from "zero
 // notes filed", so the Clock strip told reps to re-file work they had done.
 test('F5: a failed note-count read is reported, never rendered as a confident zero', () => {
-  const helper = extractRawFunction('Code.js', 'cnCountNotesResult_');
+  // 26post S2: the count is read by cnRepWindowCounts_, which both wrappers return.
+  assert.ok(/return cnRepWindowCounts_\(emp, from, to\)\.notes;/.test(extractRawFunction('Code.js', 'cnCountNotesResult_')), 'the wrapper is the one read');
+  const helper = extractRawFunction('Code.js', 'cnRepWindowCounts_');
   assert.ok(/unavailable: true/.test(helper), 'the catch reports unavailable instead of a bare 0');
   assert.ok(/unenrolled/.test(helper),
     'an unenrolled rep (INV-35) is distinguished from a FAILED read — only the latter is an error');
@@ -6090,7 +6117,7 @@ test('F5: a failed note-count read is reported, never rendered as a confident ze
   // percentage and flag the round.
   ['getDashboardMetrics', 'getMyMetrics', 'getMyMetricsRange', 'getTeamMetrics'].forEach((fn) => {
     const src = extractRawFunction('Code.js', fn);
-    assert.ok(/cnCountNotesResult_\(/.test(src), fn + ' reads the outcome-carrying result');
+    assert.ok(/cnCountNotesResult_\(|cnRepWindowCounts_\(/.test(src), fn + ' reads the outcome-carrying result');
     assert.ok(/unavailable/.test(src) && /noteCo(verage|untPartial|untUnavailable)/.test(src),
       fn + ' nulls/flags coverage when the read failed');
   });
@@ -6745,16 +6772,16 @@ test('V-14: the visual fixture\'s coverage numbers satisfy the server formula', 
   // the date the client's hero kicker branches on), so the shape is now
   // `getMyMetrics: function (date) { return { … } }`. The PROPERTY this pin
   // guards — the coverage arithmetic — is unchanged; only the wrapper is.
-  const single = /getMyMetrics:[\s\S]{0,300}?noteCount: (\d+), noteCoverage: (\d+), missingCount: (\d+)/.exec(mock);
+  const single = /getMyMetrics:[\s\S]{0,500}?noteCount: (\d+), noteCoverage: (\d+), missingCount: (\d+)/.exec(mock);   // 26post S3: the wrapper carries the split
   assert.ok(single, 'getMyMetrics fixture found');
   const [, n, cov, missing] = single.map(Number);
   const answered = Number(/totalAnswered: (\d+)/.exec(mock)[1]);
   assert.strictEqual(Math.round((n / answered) * 100), cov,
     'noteCoverage must equal round(noteCount / totalAnswered * 100)');
   assert.strictEqual(answered - n, missing, 'missingCount must equal answered - noteCount');
-  const rangeCount = Number(/getMyMetricsRange: \{[\s\S]{0,400}?noteCount: (\d+)/.exec(mock)[1]);
-  const rangeCov = Number(/getMyMetricsRange: \{[\s\S]{0,400}?noteCoverage: (\d+)/.exec(mock)[1]);
-  const rangeAns = Number(/getMyMetricsRange: \{[\s\S]{0,400}?totalAnswered: (\d+)/.exec(mock)[1]);
+  const rangeCount = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?noteCount: (\d+)/.exec(mock)[1]);
+  const rangeCov = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?noteCoverage: (\d+)/.exec(mock)[1]);
+  const rangeAns = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?totalAnswered: (\d+)/.exec(mock)[1]);
   assert.strictEqual(Math.round((rangeCount / rangeAns) * 100), rangeCov,
     'the range fixture must satisfy the same formula (it reused the single-day cdr)');
 });
@@ -7259,13 +7286,14 @@ test('Phase 1: per-queue reading is opt-in; the three existing callers pass 3 ar
   // derived from the team map, halving the cold-start reads.
   // PF1 (operator 2026-11-09): the call-data read-ahead job reads the
   // dashboard's windows the way shapeWindow does — a fourth, deliberately.
-  assert.strictEqual(calls - optedIn, 5,
-    'exactly the 5 opt-out callers remain 3-arg (getDashboardMetrics shapeWindow + the getMyMetrics trend + getMyMetricsRange #5 + warmCdrMetricsCache\'s dashboard windows and Stats trend)');
+  // 26post S2: getMyMetricsRange #5 reads Team's kept window (with queues) now.
+  assert.strictEqual(calls - optedIn, 4,
+    'exactly the 4 opt-out callers remain 3-arg (getDashboardMetrics shapeWindow + the getMyMetrics trend + warmCdrMetricsCache\'s dashboard windows and Stats trend)');
   // Name the opted-in callers rather than counting them — a bare count has to
   // be edited every time the feature grows (Phase 2 tripped it immediately),
   // which trains the next author to bump the number instead of thinking. This
   // form still fails on an UNDECLARED opt-in, which is the case worth catching.
-  const OPTED_IN_CALLERS = ['cdrQueueInventory_', 'getTeamMetrics'];
+  const OPTED_IN_CALLERS = ['cdrQueueInventory_', 'getMyMetricsRange', 'getTeamMetrics', 'warmCdrMetricsCache'];   // 26post S2: the read-ahead warms Team's queue window
   const owners = [];
   const re = /getCsrTransferPerRepDaily_\([^)]*\{ withQueues: true \}\)/g;
   let m;
@@ -8737,7 +8765,7 @@ test('#5: transfer rail rows are null-guarded — absence is not zero (INV-180)'
   // getMyMetricsRange reads the transfer aggregate best-effort (thrown → null
   // + uncacheable; reader meta.error → absent-but-cacheable steady state).
   const rangeFn = mopStrip(extractRawFunction('Code.js', 'getMyMetricsRange'));
-  assert.ok(/getCsrTransferPerRepDaily_\(from, to, \[emp\.name\]\)/.test(rangeFn), 'range endpoint reads own transfer aggregate');
+  assert.ok(/getCsrTransferPerRepDaily_\(from, to, cohort, \{ withQueues: true \}\)/.test(rangeFn) && /trAgg\.agents\[emp\.name\]/.test(rangeFn), 'range endpoint reads own transfer aggregate (26post S2: out of the cohort\'s kept window)');
   assert.ok(/transferThrew = true/.test(rangeFn), 'a thrown transfer read marks the round partial');
 });
 
@@ -8940,7 +8968,8 @@ test('empValidateNewEmployee_ — behavioral (the roster append is guarded by va
     Object.assign({}, base, over || {}), Object.assign({}, CTX, ctxOver || {}));
   const ok = v();
   assert.strictEqual(ok.ok, true, 'a fully valid payload passes: ' + (ok.error || ''));
-  assert.strictEqual(ok.row.length, 15, 'the row spans the full A–O roster width');
+  assert.strictEqual(ok.row.length, 21, 'the row spans the full A–U roster width (FO-26-109: StartDate and EndDate are T and U), no holes');
+  assert.ok(ok.row.every((v) => v !== undefined), 'no hole before T and U');
   assert.strictEqual(ok.row[EMPn.EMAIL], 'Ana@umsupply.com');
   assert.strictEqual(ok.row[EMPn.PTO_ENABLED], 'FALSE', 'PTO off writes an EXPLICIT FALSE, never a blank');
   assert.strictEqual(ok.row[EMPn.IS_MANAGER], '', 'non-manager stays blank (the roster convention)');
@@ -9007,8 +9036,11 @@ test('addEmployee / offboardEmployee / getOnboardingPanel — gate, lock, and co
   assert.ok(/'Admin access required\.'/.test(off), 'offboardEmployee is admin-gated');
   // THE convention (INV-183): clear the EMAIL, keep everything else. Exactly
   // one cell write, aimed at column A — never a row delete, never the name.
+  // FO-26-109: and the END DATE when it is blank — never the name or any other cell.
   const writes = off.match(/setValue\(/g) || [];
-  assert.strictEqual(writes.length, 1, 'offboard writes exactly ONE cell');
+  assert.strictEqual(writes.length, 2, 'offboard writes the email cell and, when blank, the end date');
+  // FO-27-5: the admin's last day worked, else a date already set, else the managers' today (driven in "FO-27-5").
+  assert.ok(/const endWritten = last \|\| empDateIso_\(endCell\.getValue\(\)\) \|\| mgrToday;/.test(off) && /var mgrToday = fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\);/.test(off), 'the end date: the answer, else one already set, else today in the managers\' frame');
   assert.ok(/EMP\.EMAIL \+ 1\)\.setValue\(sheetSafe_\(''\)\)/.test(off), 'the one write clears the EMAIL cell');
   assert.ok(!/deleteRow/.test(off), 'the row is never deleted — history keeps reading');
   assert.ok(/cannot offboard yourself/.test(off), 'self-offboard is rejected (would lock the caller out mid-session)');
@@ -11122,7 +11154,7 @@ test('getTeamMetrics endpoint cache: org-wide key, degraded rounds never cached'
   assert.ok(/if \(useTeamCache && !teamTotals\.noteCountPartial && !transferMeta\.error && !trendFailed && !\(obRes\.error && !obRes\.steady\) && !cdrPartialDaysDegraded_\(\)\) \{/.test(f),   // DQ1: nor a round read without the partial-day marks; MET-4: a failed trend read is degraded too; M1: a failed outbound read
     'the put is gated on the round being clean');
   assert.ok(/_TEST_OVERRIDE_CDR_SS_ID/.test(f), 'bypassed under the CDR test override (the getMyMetrics pattern)');
-  assert.ok(/team_metrics_v9:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
+  assert.ok(/team_metrics_v10:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v10: 26post S3; v9: cycle 26 DT1; v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
 });
 
 test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card click-throughs', () => {
@@ -11143,9 +11175,12 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   };
   const rep = ctx.teamMetricsRepView_(full);
   assert.deepStrictEqual(Object.keys(rep).sort().join('|'),
-    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'transferMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names
+    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'queueSplit', 'transferMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names; 26post S3: the window's split dates
     'the rep payload is EXACTLY the aggregate whitelist — reps[]/diagnostics/meta/unknown fields never ride');
   assert.strictEqual(rep.repView, true);
+  // 26post S3: the team's Spanish part is the bilingual reps' own — one or two people (g33, F36).
+  const sp = ctx.teamMetricsRepView_(Object.assign({}, full, { teamTotals: { rung: 9, spanish: { rung: 4, answered: 3 } } }));
+  assert.ok(sp.teamTotals.rung === 9 && !('spanish' in sp.teamTotals), 'THE REGRESSION GUARD: a rep is never sent the team\'s Spanish figures');
   // Registry: the tab is visible to everyone now (the server shape is the
   // boundary); the client render treats a reps-less repView payload as the
   // expected shape and says the breakdown is manager-only rather than
@@ -14538,8 +14573,9 @@ test("OOP-C: oopRowObj_ against the operator's REAL header row — the name is f
   const sCtx = { String: String, Array: Array, Math: Math, JSON: JSON, Object: Object,
     OOP_MAX_ROWS: 5000, OOP_TOP: 8 };
   vm.createContext(sCtx);
-  ['oopHeaderRole_', 'oopNameCol_', 'hcpcsParse_', 'oopRowObj_', 'insPayorScore_', 'oopMatchScore_', 'searchOopPricing']
+  ['oopHeaderRole_', 'oopNameCol_', 'hcpcsParse_', 'oopRowObj_', 'insPayorScore_', 'oopMatchScore_', 'oopAttachImageKeys_', 'searchOopPricing']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), sCtx, { filename: f }));
+  sCtx.oopImageIndex_ = () => ({});   // O2: no picture index
   const GRID = [
     ['HCPCS', 'Category', 'Item', 'OOP Price', 'Area Eligibility', 'EffectiveDate'],
     ['K0800 (C/C)', 'POV/Scooter', 'Drive Scout 3 Wheel', '$920.00', 'Open', '09/16/2026'],
@@ -15626,7 +15662,7 @@ test('T2: a value the panel COLOURS is a value it can EXPLAIN — the tone and t
 // being called — must leave the list. The list only shrinks.
 const X1_NO_FIXTURE_READS = [   // reads no scenario photographs yet — each is owed a fixture when one does
     'adminScanStoredFormulas', 'exportAdpRange', 'exportCallNotesRange', 'getCallNoteAuditHistory', 'getDeployStamp',
-    'getFormByToken', 'getFormCatalog', 'getFormSubmission',
+    'getFormByToken', 'getFormSubmission',
     'getIntakeAgents', 'getMySentForms', 'getQuiz',
     'intakePreviewPAP',
     'intakePreviewPMD', 'intakePreviewPPD', 'kbGetFacetGuidance', 'kbGetImageData', 'kbGetRevisions',
@@ -15634,7 +15670,7 @@ const X1_NO_FIXTURE_READS = [   // reads no scenario photographs yet — each is
     'searchMyCallNotes', 'verifyDocSignature',
 ];
 const X1_NO_FIXTURE_WRITES = [  // writes: no scenario performs them, and a fixture would only fake a success
-    'acknowledgeCoaching', 'acknowledgeDoc', 'addEmployee', 'appendCallNoteFeedback', 'archiveCallNoteTag',
+    'acknowledgeCoaching', 'acknowledgeDoc', 'addEmployee', 'adminSetEmployeeDates', 'appendCallNoteFeedback', 'archiveCallNoteTag',
     'answerDeptReplyLook',   // E4 (cycle 25): the Replies-to-check answer — no scenario presses it
     'cancelTimeOffRequest', 'claimSpanishThread', 'createCoaching', 'createScheduledCall', 'deleteCallNote',
     'deleteEmpDocTemplate', 'deletePunch', 'deleteQuiz', 'emailFromCallNote', 'fixPtoReconciliation',
@@ -16924,17 +16960,22 @@ test('B6: intakeVolumeBuckets_ — trailing months newest-first, year-boundary s
 
 test('B6: cnCountIntakeNotesResult_ — bounded 2-col read, pre-filter before parse, failed read is never 0', () => {
   const nc = (x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');   // INV-188
-  const f = nc(extractRawFunction('Code.js', 'cnCountIntakeNotesResult_'));
+  // 26post S2: the read is cnRepWindowCounts_ and the tally cnWindowTally_; the wrapper returns its intake half.
+  assert.ok(/return cnRepWindowCounts_\(emp, from, to\)\.intake;/.test(extractRawFunction('Code.js', 'cnCountIntakeNotesResult_')));
+  const f = nc(extractRawFunction('Code.js', 'cnRepWindowCounts_') + '\n' + extractRawFunction('Code.js', 'cnWindowTally_'));
   assert.ok(!/getDataRange\(\)/.test(f), 'never a full-width read of the notes Sheet');
-  assert.ok(/CN\.DATE_LOCAL \+ 1/.test(f) && /CN\.SUBFORM_DATA \+ 1/.test(f), 'exactly the two columns the count needs (the taxonomy pattern)');
+  // FO-26-107: DateLocal whole, then Caller → SubformData across the window's rows only — the filler rule reads the caller, patient, issue and resolution.
+  assert.ok(/CN\.DATE_LOCAL \+ 1/.test(f) && /getRange\(2 \+ lo, CN\.CALLER \+ 1, hi - lo \+ 1, CN\.SUBFORM_DATA - CN\.CALLER \+ 1\)/.test(f), 'DateLocal, then only the columns the counts need, across the window\'s rows (the taxonomy pattern)');
   // Part A (2026-08-27): the CN-region date guard is cnDateLocalString_ — it
   // recovers in the HOST sheet's tz, where normalizeDate_ (the ADP-sheet twin)
   // shifted a Manila-coerced midnight a day back. Rewritten in place.
   assert.ok(/cnDateLocalString_\(/.test(f), 'DateLocal routes through the HOST-tz coercion guard (the CN.DATE_LOCAL gotcha, Part A)');
-  const pre = f.indexOf('"intakeType"'), parse = f.indexOf('JSON.parse');
+  // The tally alone: cnRepWindowCounts_'s own JSON.parse reads a CACHED day tuple, never a note.
+  const tally = nc(extractRawFunction('Code.js', 'cnWindowTally_'));
+  const pre = tally.indexOf('"intakeType"'), parse = tally.indexOf('JSON.parse');
   assert.ok(pre > -1 && parse > -1 && pre < parse, 'the substring pre-filter runs BEFORE any JSON.parse');
   assert.ok(/unenrolled: true/.test(f), 'no-sheet is a DISTINCT state from a failed read (INV-35)');
-  assert.ok(/return \{ count: 0, unavailable: true, unenrolled: false \};/.test(f),
+  assert.ok(/intake: \{ count: 0, unavailable: true, unenrolled: false \}/.test(f),
     'the catch returns unavailable — a failed read is never a confident 0 (INV-187, the cnCountNotesResult_ contract)');
 });
 
@@ -16964,11 +17005,15 @@ test('B6 client wiring: rail row null-gated, table em-dash, volume block manager
     'the My Stats rail row renders ONLY when the count exists — absence is not 0 (INV-180)');
   assert.ok(/r\.intakeNotes == null \?/.test(m) && /title="count unavailable"/.test(m),
     'the Team table renders an em dash with a named reason on a null count');
+  // 26post S2: fetched when the Team load starts (managers only), painted into its slot when both are there.
   assert.ok(/if \(!data\.repView\) html \+= '<div id="m-intake-vol">/.test(m) &&
-    /if \(!data\.repView\) mLoadIntakeVolume_\(\);/.test(m),
+    /if \(!data\.repView\) mPaintIntakeVolume_\(\);/.test(m) &&
+    /if \(typeof empState !== 'undefined' && empState && empState\.isManager\) mLoadIntakeVolume_\(\);/.test(nc(extractFunction('metrics/script_metrics.html', 'mLoadTeamMetrics_'))),
     'the volume block is manager-view only on BOTH halves (container + fetch) — the rep aggregate never pays for it');
-  const fn = nc(extractFunction('metrics/script_metrics.html', 'mLoadIntakeVolume_'));
-  assert.strictEqual((fn.match(/errorStateHtml_\(/g) || []).length, 2, 'both failure shapes ({error} + transport) render the error card (A12/INV-175)');
+  const load = nc(extractFunction('metrics/script_metrics.html', 'mLoadIntakeVolume_'));
+  const fn = load + '\n' + nc(extractFunction('metrics/script_metrics.html', 'mPaintIntakeVolume_'));
+  assert.ok(/M_STATE\.intakeVol = \{ res: \{ error:/.test(load) && (fn.match(/errorStateHtml_\(/g) || []).length === 1 && /if \(!res \|\| res\.error\)/.test(fn),
+    'both failure shapes ({error} + transport) render the error card (A12/INV-175)');
   assert.ok(!/errorStateHtml_\(esc\(/.test(fn), 'no double-escape — the helper escapes internally');
   assert.strictEqual((fn.match(/currentView !== requestedView/g) || []).length, 2, 'both handlers are nav-guarded (the CN loader pattern)');
   assert.ok(/host\.innerHTML = '';/.test(fn), 'a genuinely empty history renders NOTHING, not an empty table');
@@ -18988,13 +19033,15 @@ test('getTeamCalendar — behavioral (real enums + empRosterEmail_/normalizeType
     normalizeTime_: (v) => String(v || ''),
     getUsHolidays_: () => [{ date: '2026-08-31', name: 'Test Holiday' }],
     getCompanyHolidays_: () => [{ date: '2026-08-31', name: 'Test Holiday' }],   // H1: consumers read the company calendar
-    getAdpSS_: () => ({ getSheetByName: (tab) => (tab === 'TimesheetArchive' ? null : { getDataRange: () => ({ getValues:
+    getAdpSS_: () => ({ getSheetByName: (tab) => ((tab === 'TimesheetArchive' || tab === 'OvertimeDays') ? null : { getDataRange: () => ({ getValues:
       () => (tab === 'Timesheet' ? adpRows : toRows) }) }) }),
     // F-49: the time-off tab is read through the PROVISIONER, never by name.
     getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => toRows }) }),
     CONFIG: { ADP_TAB: 'Timesheet', TIMEOFF_TAB: 'TimeOffRequests', ADJUST_WINDOW_DAYS: 30 },
   });
   vm.runInContext(extractRawFunction('Code.js', 'getTeamCalendar'), tcCtx, { filename: 'Code.js#getTeamCalendar' });
+  vm.runInContext(payOtSrc_(), tcCtx);   // FO-26-108/109
+  if (typeof tcCtx.payrollSubjectId_ !== 'function') vm.runInContext(extractRawFunction('Code.js', 'payrollSubjectId_'), tcCtx);
   // TC2-9: the calendar reads through the shared range reader.
   Object.assign(tcCtx, { getTimesheetArchiveDays_: () => 0, fmtDate_: (d) => d.toISOString().substring(0, 10),
     CacheService: { getScriptCache: () => ({ get: () => null, put() {} }) } });
@@ -19869,6 +19916,7 @@ test('T2 (cycle 22): both Timesheet repair tools re-verify their planned rows IN
 
 test('T3 (cycle 22): a resume approved after its day has ended needs the filed finish, writes it as the Clock Out, and refuses before any write (driven)', () => {
   const writes = [];
+  const reasons = [];   // Cycle 27 A2 — column K writes
   let co = null;
   const ctx = vm.createContext({ String, Math, Date, Array,
     PAR: { END_TIME: 10 }, ADP: { COMMENTS: 4 },
@@ -19877,6 +19925,7 @@ test('T3 (cycle 22): a resume approved after its day has ended needs the filed f
     buildAdjustPunchIndex_: (id, ds) => { const d = Object.keys(ds)[0]; return { sheet: co.sheet, idx: { [d + '|ClockOut']: co.rowIndex },
       all: { [d + '|ClockOut']: [{ rowIndex: co.rowIndex, time: co.time.substring(0, 5) }] } }; },
     appendToAdpSheet_: (e, d, t, dir, c) => writes.push('append:' + c + '@' + t),
+    adpSetAdjReason_: (sh, row, r) => reasons.push(row + '=' + (r || '')),   // Cycle 27 A2
     writeAdjustPunchForEmployee_: (e, d, type, t) => writes.push('adjust:' + type + '@' + t),
     clearFromEmployeeSheet_: () => {}, writeToEmployeeSheet_: () => {},
     writeAuditLog_: () => {}, sheetSafe_: (v) => v,
@@ -19902,6 +19951,10 @@ test('T3 (cycle 22): a resume approved after its day has ended needs the filed f
   const today = run('2026-09-23', '19:00', '');
   assert.ok(!today.error && writes.join() === 'convert:ADJ-LunchOut,append:ADJ-LunchIn@19:00:00',
     'TODAY with no finish is still fine — the rep clocks out live');
+  // Cycle 27 A2: the retyped row's column K is rewritten (here to blank — the
+  // request gave no reason), so the Clock Out's old words never label the Lunch Out.
+  reasons.length = 0; run('2026-09-23', '19:00', '');
+  assert.deepStrictEqual(reasons, ['7='], 'the converted row\'s reason is rewritten even with none given; no reason, no Lunch In write');
 
   // The filed finish reads '' for absent, blank, a short legacy row, or junk —
   // normalizeTime_(undefined) is the STRING "undefined", which must not read as a time.
@@ -20921,7 +20974,8 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   // 26post R16: the three queues are counted tabs over one area; Trends folds above Periodic.
   const order = ['Manage Time</h1>', 'Needs you today', 'class="mgr-needs"', 'mgr-needs-tabs', 'Pending Time Off', 'id="mgr-adjust-queue"', 'Missed Clock-Outs', 'Live Status', 'id="mgr-team-cal"',
     'mgrTrendsGroupHtml_(data)',
-    'mgrToggleGroup_(\'periodic\'', 'id="mgr-periodic"', 'Export ADP Upload', 'id="mgr-pto-recon"', 'id="mgr-sheet-doctor"', 'Recent Punches', 'Recent Activity'];
+    // 26post L: the PTO card (empty when clean) above the Export | Doctor pair, then the Recent pair.
+    'mgrToggleGroup_(\'periodic\'', 'id="mgr-periodic"', 'id="mgr-pto-recon"', 'Export ADP Upload', 'id="mgr-sheet-doctor"', 'Recent Punches', 'Recent Activity'];
   let last = -1;
   order.forEach((needle) => { const i = tpl.indexOf(needle); assert.ok(i > last, 'ORDER: ' + needle + ' comes after the previous item'); last = i; });
   assert.ok(/<span>Manage<\/span><span class="crumb-sep">›<\/span><span class="crumb-current">Manage Time<\/span>/.test(tpl), 'two-level crumb, registry label');
@@ -21274,7 +21328,7 @@ test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks st
   // CSS: the board drops the Mix + Last columns at ≤720px (A2), the reveal-able rows carry their [hidden] companions, acked cards dim.
   assert.ok(/@media \(max-width: 720px\) \{\s*\.coach-board \.m-table th:nth-child\(2\), \.coach-board \.m-table td:nth-child\(2\),\s*\.coach-board \.m-table th:nth-child\(4\), \.coach-board \.m-table td:nth-child\(4\) \{ display:none; \}/.test(co), 'two board columns drop at ≤720px');
   assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
-  assert.ok(/\.coach-card\.is-acked \{ opacity:\.86; \}/.test(co), 'acked cards recede without disappearing');
+  assert.ok(/\.coach-card\.is-acked \{ background: var\(--paper-2\); \}/.test(co), 'acked cards recede without disappearing — shaded, not faded, since FO-26-63 (the fade took their meta below AA)');
   assert.ok(/@media \(max-width: 540px\) \{ \.coach-kpis \{ grid-template-columns:repeat\(2, 1fr\); \} \}/.test(co), 'the KPI strip goes 2×2 on a phone');
   // The drawer is the shared side-anchored variant, named by its heading (A14).
   assert.ok(/ensureOverlay\('coach-compose-overlay', \{ labelledBy: 'coach-drawer-title', extraClass: 'drawer-host', onClose: coachCloseDrawer_,/.test(cs), 'drawer via ensureOverlay with a labelledBy name');
@@ -22130,7 +22184,9 @@ test('OPS-2: the multi-select adjust approve is ONE lock + ONE read, per-id outc
 test('OPS-3: the Needs-you pair, the wrapping queue rows, and the live-status corner actions are viewport-safe', () => {
   const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
   // 26post R16: the two-column pair became counted tabs over one area — a panel hides with [hidden] (g73).
-  assert.ok(/\.mgr-needs-panel\[hidden\] \{ display: none; \}/.test(mgr) && !/\.mgr-needs-pair \{/.test(mgr), 'the queues are tab panels, not a two-column row');
+  // 26post L (operator 2026-12-09): the All tab lays the three side by side — chosen, never the default (mgrNeedsDefault_ never returns it).
+  assert.ok(/\.mgr-needs-panel\[hidden\] \{ display: none; \}/.test(mgr) && !/\.mgr-needs-pair \{/.test(mgr), 'the queues are tab panels, not the old fixed two-column row');
+  assert.ok(/\.mgr-needs-panels\.is-all \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 300px\), 1fr\)\);/.test(mgr), 'the All tab: three wide where there is room, by auto-fit (no breakpoint, g50)');
   assert.ok(/\.mgr-adj-row \{ display: flex; flex-wrap: wrap;/.test(mgr) && /\.mgr-adj-bar \{ display: flex; flex-wrap: wrap;/.test(mgr),
     'the queue rows + bulk bar WRAP — nowrap buttons pushed the page 64px sideways at 390 (measured)');
   assert.ok(/\.mgr-adj-row \.pending-btn, \.mgr-adj-bar \.pending-btn \{ flex: 0 0 auto;/.test(mgr), 'compact content-sized buttons in the half-width card');
@@ -22495,7 +22551,7 @@ test('MW-1: Metrics trends walk WORKDAYS — metricsWorkdayIsos_ behavioural, al
   assert.ok(/metricsWorkdayIsos_\(from, to\)\.forEach/.test(rng), 'getMyMetricsRange: the per-day trend walks workdays');
   assert.strictEqual((team.match(/metricsWorkdayIsos_\(/g) || []).length, 2, 'getTeamMetrics: BOTH trends (single-day 30-day + multi-day range) walk workdays');
   assert.ok(!/setUTCDate\(/.test(rng.slice(rng.indexOf('var trend = []'))) && !/setUTCDate\(rd\.getUTCDate/.test(team), 'no calendar walk survives in either');
-  assert.ok(/metrics_my_v6:/.test(my) && /metrics_range_v6:/.test(rng) && /team_metrics_v9:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
+  assert.ok(/metrics_my_v7:/.test(my) && /metrics_range_v7:/.test(rng) && /team_metrics_v10:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
   assert.ok(!/metrics_my_v[12]:|metrics_range_v[12]:|team_metrics_v[12]:/.test(my + rng + team), 'no v1/v2 key survives');
   const mock = fs.readFileSync(path.join(__dirname, '../../test/visual/mock.js'), 'utf8');
   const t30 = mock.slice(mock.indexOf('function trend30('), mock.indexOf('var FIXTURES = {'));
@@ -23054,7 +23110,9 @@ test('F-32: a window with nothing answered or missed has NO answer rate — null
   assert.strictEqual(val(92), '92<span class="unit">%</span>');
   assert.ok(/—/.test(val(null)) && !/null/.test(val(null)), 'the hero renders a dash, never "null%"');
   const mp = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
-  assert.strictEqual((mp.match(/mPctValueHtml_\((c|t)\.pctAnswered\)/g) || []).length, 2, 'both heroes route through it');
+  // 26post S1: both heroes are the one card now — it routes its % through the helper, and each passes its own rate.
+  assert.ok(/<div class="m-hero-value">' \+ mPctValueHtml_\(o\.pct\) \+/.test(extractFnFrom(mp, 'mHeroCardHtml_')) &&
+    (mp.match(/pct: (c|t)\.pctAnswered,/g) || []).length === 2, 'both heroes route through it');
   assert.ok(/\(r\.pctAnswered == null\) \? '<span style="color:var\(--muted\)">—<\/span>' : '<span class="' \+ mPctClass_\(r\.pctAnswered, thr, band\)/.test(mp), 'the team table cell renders a dash for null');
   assert.ok(!/esc\((c|t|r)\.pctAnswered\) \+ '%'|esc\((c|t)\.pctAnswered\) \+ '<span class="unit">%/.test(mp), 'no hero or cell concatenates the raw value with a % any more');
   // MET2-1 (cycle 23): the trend baseline is call-weighted now; a no-data day is still skipped.
@@ -28479,7 +28537,7 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   const src = serverSource();
   const re = /^function ([A-Za-z0-9_]+)\s*\(/gm; let m;
   const uses = [], appenders = [], bad = [], callerLocked = [];
-  const CALLER_LOCKED = ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_'];   // Batch G: the activity summary is written by the nightly purge, under its lock
+  const CALLER_LOCKED = ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'overtimeMarkWrite_'];   // 26post P2: the mark is written by managerSaveDay, under its lock   // Batch G: the activity summary is written by the nightly purge, under its lock
   const bodies = {};
   while ((m = re.exec(src)) !== null) {
     const name = m[1];
@@ -28523,11 +28581,11 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   // HB1.4 added the handbook app's search mirror (a JSON cell — "3/4" in a synonym must stay text).
   // HB3.1 added the handbook's quizzes on import (a title like "3/4" stays text).
   assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbImportDataTable', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
-    'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc'].sort(),
-    'the raw plain-text writers are exactly the known twenty (26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
+    'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
+    'the raw plain-text writers are exactly the known twenty-one (26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
-    'setOneOnOneCadence', 'submitCallNote'].sort(),
-    'the plain-text appenders are exactly the five QA writers, plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
+    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_'].sort(),
+    'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -32541,9 +32599,13 @@ test('PAYSTMT-1: a manager opening a biweekly rep\'s Pay Statement gets the rep\
     getCurrentBiweeklyRange_: () => ({ start: '2026-09-21', end: '2026-10-04' }),
     buildTimesheetForEmployee_: (emp, a, b) => ({ startDate: a, endDate: b, days: [], totalHours: 0, daysWorked: 0, incompleteCount: 0, timezone: emp.timezone }),
     getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }) }), getLeaveDeduction_: () => ({ days: 1 }),
-    empPayRateById_: () => null, getTimesheetArchiveDays_: () => 0, daysBetween_: () => 0 });
+    empPayRateById_: () => null, getTimesheetArchiveDays_: () => 0, daysBetween_: () => 0,
+    getCompanyHolidays_: () => [], overtimeMarksRead_: () => ({}), isoFromUtc_: (d) => d.toISOString().slice(0, 10) });   // 26post P1 + P2
   vm.runInContext(EMP_SRC, ctx);
-  ['empPayCycle_', 'orgBiweeklyAnchor_', 'getEmployeeInfo_', 'lookupEmployeeById_', 'payPeriodRange_', 'getMyPayStatement'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
+  ['const HOLIDAY_CREDIT_HOURS = \\d+;', 'const PAY_OVERTIME_DAY_HOURS = \\d+;', 'const PAY_OVERTIME_WEEKLY_HOURS = \\d+;', 'const PAY_WORKWEEK_START_DOW = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+  ['empPayCycle_', 'orgBiweeklyAnchor_', 'getEmployeeInfo_', 'lookupEmployeeById_', 'payPeriodRange_', 'payWeekStart_', 'payWeekEnd_', 'payIsWeekday_', 'payPeriodSlice_',
+    'payOvertimeSplit_', 'payHolidayCredits_', 'payStmtHolidays_', 'getMyPayStatement'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const viaManager = J2(ctx.getMyPayStatement(0, 'PH-7'));
   assert.deepStrictEqual(viaManager.period, { start: '2026-09-21', end: '2026-10-04', cycle: 'Biweekly', offset: 0 }, 'the manager sees the rep\'s two-week period, not a month');
   assert.deepStrictEqual(viaManager.viewingOther, { id: 'PH-7', name: 'Ana' });
@@ -33983,6 +34045,7 @@ test('MET-1 (cycle 23): a CDR read that FAILED is an error from the range endpoi
       getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
       getCdrAgentMetrics_: () => agg, getCdrDailyBreakdown_: () => bd, metricsWorkdayIsos_: () => ['2026-05-04'],
       getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }),
+      cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }),   // 26post S2: one read, both counts
       cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: c.cdrAgentsOrThrow_,
       getCdrOutboundPerRep_: () => ({ agents: {}, through: null }),   // M1: the outbound tab, read clean and empty
       cdrCohortNames_: () => ['Ann'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false };   // F24: asked with the one cohort list; FQ8
@@ -34041,9 +34104,10 @@ test('TC2-2 (cycle 23): a shift-stats CDR read that failed SAYS so — the serve
 // ── cycle 23 — TC-02: a break adjustment says WHICH break ──
 const tc02Ctx_ = (extra) => {
   // E2: the in-place writers unmark an inferred row; recorded, not a real sheet.
-  const inferredCalls = [];
+  const inferredCalls = [], reasonCalls = [];
   const ctx = vm.createContext(Object.assign({ String, Object, Array, JSON, Number, Math, Date, Error,
-    adpSetInferred_: (sh, row, on) => { inferredCalls.push([row, on]); }, __inferredCalls: inferredCalls }, extra || {}));
+    adpSetInferred_: (sh, row, on) => { inferredCalls.push([row, on]); }, __inferredCalls: inferredCalls,
+    adpSetAdjReason_: (sh, row, why) => { reasonCalls.push([row, why]); }, __reasonCalls: reasonCalls }, extra || {}));   // 26post P1
   vm.runInContext("const BREAK_PUNCH_TYPES = ['LunchOut', 'LunchIn']; const BREAK_INTENT_LAST = Object.freeze({ mode: 'last' }); " +
     "const PUNCH_LABELS_ = ['ClockIn','LunchOut','LunchIn','ClockOut']; const ADJUST_MAX_SHIFT_HOURS = 16;", ctx);
   // TC-05 (cycle 23): the adjust paths also run the clock-span check.
@@ -34738,7 +34802,7 @@ test('F62 (cycle 25): a bulk approval keeps ONE Timesheet index per employee thr
   const writes = [];
   const sheet = { getRange: (r) => ({ setValue: (v) => writes.push(r + ':' + v) }), getLastRow: () => 14 };
   const rctx = vm.createContext({ String, Math, Date, Array, ADP: { COMMENTS: 8 },
-    buildAdjustPunchIndex_: () => { builds++; return null; }, appendToAdpSheet_: () => writes.push('append'),
+    buildAdjustPunchIndex_: () => { builds++; return null; }, appendToAdpSheet_: () => writes.push('append'), adpSetAdjReason_() {},   // Cycle 27 A2
     writeAdjustPunchForEmployee_: (e, d, type, t, a, r, c) => writes.push('finish:' + type + '@' + t + (c === bix ? ' (same index)' : '')),
     clearFromEmployeeSheet_() {}, writeToEmployeeSheet_() {}, writeAuditLog_() {}, sheetSafe_: (v) => v,
     fmtDateTz_: () => '2026-10-14', empTz_: () => 'UTC', daysBetween_: () => 1 });
@@ -35132,8 +35196,9 @@ test('CORE-07 (cycle 23): the EmployeeOffboard audit row names the person offboa
     getEmployeeInfo_: () => ({ id: 'A1', name: 'Admin', email: 'admin@x', isAdmin: true }),
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     getAdpSS_: () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => [['h'], ['R7', 'Rita', 'rita@x']] }),
-      getRange: () => ({ setValue() {} }) }) }),
-    CONFIG: { EMPLOYEE_TAB: 'Employees' }, EMP: { ID: 0, NAME: 1, EMAIL: 2 },
+      getRange: () => ({ setValue() {}, getValue: () => '' }) }) }),
+    CONFIG: { EMPLOYEE_TAB: 'Employees', MANAGER_TIMEZONE: 'America/Chicago' }, EMP: { ID: 0, NAME: 1, EMAIL: 2, END_DATE: 20 },
+    empDateIso_: () => '', fmtDateTz_: () => '2026-12-10',   // FO-26-109: the end date
     empRosterEmail_: (row) => row[2], sheetSafe_: (v) => v, invalidateRosterCache_: () => {},
     offboardFromGateLists_: () => ({ removed: [], kept: [] }),
     writeAuditLog_: (e, action, d, t, adj, back, notes, actor) => audits.push({ e, action, d, notes, actor }) });
@@ -35795,7 +35860,7 @@ const b10Ctx_ = (fns, extra) => {
     extra || {}));
   if (fns.indexOf('intakeParseWeight_') >= 0) vm.runInContext(intakeWeightBoundsSrc_(), ctx);   // Batch 11
   fns.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
-  return ctx;
+  return notifyAllOn_(ctx);   // 26post N
 };
 const b10J = (x) => JSON.parse(JSON.stringify(x));
 
@@ -36862,6 +36927,9 @@ const b14Ctx_ = (fns, env, extra) => {
   ['const ADP = \\{[\\s\\S]*?\\};', "const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];", "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const EXPORT_INFERRED_LIST_MAX = \\d+;'].forEach((re) => vm.runInContext(new RegExp(re).exec(codeSrc)[0].replace(/^const /, 'var '), ctx));
   vm.runInContext(extractRawFunction('Code.js', 'adpRowInferred_'), ctx);   // E2 — every reader asks it
   vm.runInContext(extractRawFunction('Code.js', 'adpRowConfirmed_'), ctx);   // DQ3 — the export counts a confirmed row
+  // 26post P1: the builder reads column K through these.
+  vm.runInContext(/const ADP_ADJ_REASON_MAX = \d+;/.exec(serverSource())[0].replace(/^const /, 'var '), ctx);
+  ['adpRowAdjReason_', 'adjReasonsOfDay_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const reads = { live: 0, archFull: 0, archCol: 0 };
   const live = env.live, arch = env.arch;
   const archSheet = arch ? {
@@ -36964,7 +37032,7 @@ test('TC2-9 (cycle 23 Batch 14): every timesheet range reader goes through the O
   const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
   assert.ok(/const archiveNote = !!ts\.archiveError;/.test(stmt), 'the pay statement note is the failure, not a guess from the window');
   // (d) The callers: every timesheet range read is the reader's.
-  [['buildCalendarForEmployee_', /timesheetRowsInRange_\(startDate, endDate, \{ keep:/], ['getTeamCalendar', /timesheetRowsInRange_\(monthIso \+ '-01', monthEnd,/],
+  [['buildCalendarForEmployee_', /timesheetRowsInRange_\(startDate, endDate, \{ keep:/], ['getTeamCalendar', /const wide = payWholeWeeks_\(monthIso \+ '-01', monthEnd\);\s*const read = timesheetRowsInRange_\(wide\.start, wide\.end,/],   // FO-26-108: the month's whole weeks
    ['getPunctualityReport', /timesheetRowsInRange_\(prevFrom, toDate, \{ keep:/]].forEach(([fn, re]) => {
     const src = stripJsComments_(extractRawFunction('Code.js', fn));
     assert.ok(re.test(src), fn + ' reads through the ONE reader');
@@ -38531,7 +38599,7 @@ test('F43 (cycle 25): intake volume reads back until it passes the window\'s fir
   assert.deepStrictEqual(res.truncatedTypes, ['PAP'], 'a tab still inside the window after the block cap is NAMED, never counted short in silence');
   assert.deepStrictEqual(res.failedTypes, []);
   // The client says so.
-  const m = stripJsComments_(extractFunction('metrics/script_metrics.html', 'mLoadIntakeVolume_'));
+  const m = stripJsComments_(extractFunction('metrics/script_metrics.html', 'mPaintIntakeVolume_'));   // 26post S2: the paint half
   assert.ok(/res\.truncatedTypes && res\.truncatedTypes\.length/.test(m) && /esc\(res\.truncatedTypes\.join/.test(m) && /earliest months may be undercounted/.test(m), 'the volume block names a short tab, escaped');
 });
 
@@ -38703,6 +38771,7 @@ test('F30 (cycle 25): the manager cross-rep search says when it capped the list 
   ctx.EMP = { ID: 0, NAME: 1 };
   ctx.getEmployeeRosterRows_ = () => [['h'], ['E1', 'Ana', 's1']];
   ctx.cnEnrolledSheetId_ = (r) => r[2];
+  ctx.empRosterEmail_ = () => 'ana@x.com';   // FO-26-44: the search keeps to people on the roster
   ctx.CONFIG = { CALL_NOTES: { ARCHIVE_TAB: 'NotesArchive' } };
   let n = 600;
   ctx.getCallNotesSheet_ = () => ({});
@@ -39435,6 +39504,7 @@ const e2Ctx_ = (extra) => {
     ['addDaysIso_', 'isoFromUtc_', 'normalizeDate_', 'normalizeTime_', 'parAction_', 'payCloseAskKey_', 'biweeklyRangeFor_', 'payPeriodsForClose_', 'planPayPeriodClose_']   // FS1: the plan reads a confirm request's action and time
       .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   ctx.INC = dayConsts[1]; ctx.ORPH = dayConsts[2];
+  vm.runInContext(payOtSrc_(), ctx);   // FO-26-108: the close card's overtime and holiday hours
   return ctx;
 };
 
@@ -39507,7 +39577,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
   let res = JSON.parse(JSON.stringify(mk({ isManager: false }).getPayPeriodClose()));
   assert.deepStrictEqual([res.error, reads.length], ['Manager access required.', 0], 'a rep is refused before the roster or the Timesheet is read');
   res = JSON.parse(JSON.stringify(mk({ isManager: true }).getPayPeriodClose()));
-  assert.deepStrictEqual(reads.splice(0), ['roster', 'ts:2026-09-01..2026-10-31'], 'ONE Timesheet range read spanning every period');
+  assert.deepStrictEqual(reads.splice(0), ['roster', 'ts:2026-08-30..2026-10-31'], 'ONE Timesheet range read spanning every period — over its whole Sunday–Saturday weeks since FO-26-108');
   assert.deepStrictEqual(res.periods[0].reps.map((r) => r.name + ':' + r.offboarded), ['Bob:true'], 'the offboarded rep (no email) is a payroll subject');
   assert.deepStrictEqual([res.adjustWindowDays, res.graceDays, res.tzAbbr], [30, 2, 'IST']);
   res = JSON.parse(JSON.stringify(mk({ isManager: true }, true).getPayPeriodClose()));
@@ -39516,7 +39586,8 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
   const decls = serverDecls().decls;
   const users = Array.from(decls.keys()).filter((n) => decls.get(n).kind === 'function' && !/Tests\.js|DevTools\.js/.test(decls.get(n).file) && n !== 'payrollSubjectId_' &&
     /payrollSubjectId_\(/.test(stripJsComments_(extractRawFunction('Code.js', n)))).sort();
-  assert.deepStrictEqual(users, ['checkOpenPunches', 'getPayPeriodClose'], 'every other roster walk stays on INV-183\'s empRosterEmail_');
+  // FO-26-109: the holiday credits are payroll too — an offboarded rep with an end date is credited the holidays before it.
+  assert.deepStrictEqual(users, ['checkOpenPunches', 'empDateBoundsFrom_', 'exportHolidayCreditRows_', 'getPayPeriodClose'], 'every other roster walk stays on INV-183\'s empRosterEmail_');
   // F19 in the daily open-punch scan: offboarded carried through, and named on the problem line.
   const op = stripJsComments_(extractRawFunction('Code.js', 'checkOpenPunches'));
   assert.ok(/const id = payrollSubjectId_\(rows\[i\]\);/.test(op), 'the scan walks payroll subjects');
@@ -39548,6 +39619,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
 test('E2 (cycle 25): the Pay Period Close card — a failed check is never "ready", a clean period says ready, each open day inside the window is a Day Edit button carrying the rep\'s timezone, an older one is a hand-edit, offboarded is labelled, orphans named, all escaped; the summary row states it (driven)', () => {
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
   loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');   // FO-26-108
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   let h = card({ error: 'archive unreadable' });
@@ -40193,8 +40265,8 @@ test('E4 (cycle 25): the Dept Requests tab — "Replies to check" lists every op
   const status = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drCardStatusHtml_'));
   assert.ok(/item\.replyReasonLabel/.test(status), 'the card\'s needs-a-look tooltip names the reason');
   const render = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drRender_'));
-  // DR1: a manager's Tracker / Audit list switch sits between the title and the page; the group still leads the page.
-  assert.ok(/head \+ \(data && data\.isManager \? drModeTabsHtml_\(\) : ''\) \+ intro \+ trunc \+ looks \+ body/.test(render), 'the group leads the page');
+  // DR1: a manager's Tracker / Audit list switch sits in the head (26post DR: on the title's row); the group still leads the page.
+  assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc \+ looks \+ body/.test(render), 'the group leads the page');
   const handler = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drLookAnswerClick_'));
   assert.ok(/\.answerDeptReplyLook\(id, ans\)/.test(handler) && /r\.replyVerdict = 'kept-open'/.test(handler) && /drApplyResolved_\(id\)/.test(handler), 'the answer patches the cached payload both ways');
   const tc = fs.readFileSync(path.join(__dirname, '../../web-app/20_timeclock.js'), 'utf8');
@@ -43921,6 +43993,15 @@ test('AC1: the bars — a height against the busiest bar shown, never under 8% f
 
 console.log('\nOperator round 2026-11-11 — M1 (adjusted metrics: outbound calls + the intake form timer)');
 
+// 26post S2: the note and intake counts are one read, cnRepWindowCounts_; a
+// sandbox that drives either wrapper loads the read and its pure helpers.
+const CN_WIN_FNS = ['isoFromUtc_', 'cnWinCountCacheable_', 'cnWinDays_', 'cnNoteFillerReason_', 'cnWindowTally_', 'cnWindowTotals_', 'cnRepWindowCounts_'];   // FO-26-107: the filler rule
+const loadCnWin_ = (ctx) => {
+  ['var CN_WIN_COUNT_PREFIX = [^;]+;', 'var CN_WIN_COUNT_TTL = \\d+;', 'var CN_FILLER_MIN_WORDS = \\d+;', 'var CN_FILLER_WORDS = [^;]+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0], ctx));
+  CN_WIN_FNS.forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'CNWIN#' + f }));
+  return ctx;
+};
 const m1Ctx_ = (extra) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {}, log() {} } }, extra || {}));
   ['const METRICS_INTAKE_TIMED_MIN_SEC = \\d+;', 'const METRICS_INTAKE_TIMED_MAX_SEC = \\d+;']
@@ -43933,7 +44014,7 @@ const m1Ctx_ = (extra) => {
     'cdrWindowCacheSpec_', 'cdrCacheOversizeNote_', 'cdrCachePutSized_', 'cdrOutboundWindowIsPastData_',
     'getCdrOutboundPerRep_', 'metricsAdjusted_', 'metricsOutboundOf_', 'cnCountIntakeNotesResult_', 'cnIntakeNoteCounts_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'M1#' + f }));
-  return ctx;
+  return loadCnWin_(ctx);
 };
 const m1J = (x) => JSON.parse(JSON.stringify(x));
 
@@ -44015,8 +44096,8 @@ test('M1: an intake call\'s form time is read off its note — counted as timed 
     JSON.stringify({ intakeType: 'pap', completionSeconds: 99999 }), JSON.stringify({ intakeType: 'ppd' }), '{"intakeType": broken', JSON.stringify({ tags: ['x'] }),
     JSON.stringify({ intakeType: 'pmd', completionSeconds: 1200 })];
   const dates = ['2026-11-09', '2026-11-09', '2026-11-09', '2026-11-09', '2026-11-09', '2026-11-09', '2026-11-08'];
-  const sheet = { getLastRow: () => sub.length + 1, getRange: (r, col, n) => ({ getValues: () => (col === 2 ? dates : sub).slice(0, n).map((v) => [v]) }) };
-  const c = m1Ctx_({ CN: { DATE_LOCAL: 1, SUBFORM_DATA: 15 }, getCallNotesSheet_: () => sheet, cnDateLocalString_: (v) => v });
+  const sheet = { getLastRow: () => sub.length + 1, getRange: (r, col, n) => ({ getValues: () => (col === 2 ? dates.slice(0, n).map((v) => [v]) : sub.slice(r - 2, r - 2 + n).map((v) => ['C', '', 'P', 'Issue words here', '', 'Resolution words', '', '', '', '', '', v])) }) };
+  const c = m1Ctx_({ CN: { DATE_LOCAL: 1, CALLER: 4, PATIENT_TRX: 6, ISSUE: 7, RESOLUTION: 9, SUBFORM_DATA: 15 }, getCallNotesSheet_: () => sheet, cnDateLocalString_: (v) => v });
   const r = m1J(c.cnCountIntakeNotesResult_({ id: 'E1', callNotesSheetId: 's' }, '2026-11-09', '2026-11-09'));
   assert.deepStrictEqual([r.count, r.timed, r.seconds], [4, 1, 600], 'four intake calls that day; only the 10-minute form is timed (12 s and 27 h are not calls)');
   const v = /const METRICS_INTAKE_TIMED_MIN_SEC = (\d+);[\s\S]*?const METRICS_INTAKE_TIMED_MAX_SEC = (\d+);/.exec(serverSource());
@@ -44043,7 +44124,7 @@ test('M1: the three Stats endpoints carry outbound + adjusted beside the actual 
       getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
       getCdrAgentMetrics_: () => ({ agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 } }, meta: {} }),
       getCdrDailyBreakdown_: () => ({ perRepDaily: {} }), metricsWorkdayIsos_: () => [],
-      getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 2, timed: 2, seconds: 1200 }),
+      getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 2, timed: 2, seconds: 1200 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 2, timed: 2, seconds: 1200 } }),
       cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents, getCdrOutboundPerRep_: () => ob,
       cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false };
     vm.createContext(ctx);
@@ -44962,7 +45043,7 @@ test('ED4: a document carries its letterhead id beside the PdfKey (not in the co
   const gm = extractRawFunction('Code.js', 'getMyDoc');
   assert.ok(/letterhead: empDocLetterheadView_\(d\.letterheadId\)/.test(gm) && /empName: \(lookupEmployeeById_\(d\.empId\) \|\| \{\}\)\.name/.test(gm) && /out\.signatureImage = String\(sr\[EDS\.SIGNATURE\]/.test(gm));
   const src = serverSource();
-  assert.ok(/COMPANY:18,/.test(src) && /const ROSTER_CACHE_KEY = 'employee_roster_v12'/.test(src) && /'PdfKey','LetterheadId'\]/.test(src) && /PDF_KEY:15, LETTERHEAD:16 \}/.test(src));
+  assert.ok(/COMPANY:18,/.test(src) && /const ROSTER_CACHE_KEY = 'employee_roster_v1[2-9]'/.test(src) && /'PdfKey','LetterheadId'\]/.test(src) && /PDF_KEY:15, LETTERHEAD:16 \}/.test(src));
   assert.ok(/company: String\(rows\[i\]\[EMP\.COMPANY\]/.test(extractRawFunction('Code.js', 'lookupEmployeeById_')));
   const c = hCtx_({ esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') });
   const base = { title: 'T', docType: 'policy', empId: 'E1', empName: 'Ann', issuedAt: '', signed: true, signedAt: '', contentHash: '', sigHash: '', ackText: '', fields: [] };
@@ -45213,8 +45294,9 @@ test('DR1: the client — a manager’s Tracker / Audit list switch under the ti
   const { src } = dr1Client_();
   const nc = (s) => s.replace(/\/\/[^\n]*/g, '');
   const render = nc(extractFnFrom(src, 'drRender_'));
-  assert.ok(/data\.isManager && DR_AUDIT\.open\)[\s\S]*head \+ drModeTabsHtml_\(\) \+ drAuditHtml_\(\)/.test(render), 'audit mode: the switch, then the list');
-  assert.ok(/head \+ \(data && data\.isManager \? drModeTabsHtml_\(\) : ''\) \+ intro/.test(render), 'tracker mode: the switch in the same place, managers only');
+  // 26post DR: the switch rides the head (drHeadHtml_) — the same row in both modes, managers only.
+  assert.ok(/data\.isManager && DR_AUDIT\.open\)[\s\S]*head \+ drAuditHtml_\(\)/.test(render) && /const head = drHeadHtml_\(data, compact, false\);/.test(render), 'audit mode: the switch (in the head), then the list');
+  assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc/.test(render) && /const mode = data && data\.isManager \? drModeTabsHtml_\(\) : '';/.test(nc(extractFnFrom(src, 'drHeadHtml_'))), 'tracker mode: the switch in the same place, managers only');
   assert.ok(/if \(DR_AUDIT\.open && !DR_AUDIT\.loading\) drAuditLoad_\(\);/.test(nc(extractFnFrom(src, 'drSetAuditMode_'))), 'reloaded on every switch');
   const load = nc(extractFnFrom(src, 'drAuditLoad_'));
   assert.ok((load.match(/if \(seq !== DR_AUDIT\.seq\) return;/g) || []).length === 2 && /getDeptRequestAudit\(\{ from: DR_AUDIT\.from, to: DR_AUDIT\.to \}\)/.test(load), 'a late answer is dropped (g81)');
@@ -45420,20 +45502,26 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
     prevWorkdayIso_: () => '2026-11-06', isoFromUtc_: (d) => d.toISOString().slice(0, 10),
     getCdrAgentMetrics_: (f, t, n) => { asked.push('dqe ' + f + '..' + t + ' ' + n.join(',')); return fail === 'dqe' ? { agents: {}, meta: { error: 'gone' } } : { agents: {}, meta: {} }; },
     cdrAgentsOrThrow_: (r) => { if (r.meta.error) throw new Error(r.meta.error); return r.agents; },
-    getCsrTransferPerRepDaily_: (f, t, n, o) => { asked.push('csrt ' + f + '..' + t + (o && o.aggregatesOnly ? ' totals' : ' daily'));
+    getCsrTransferPerRepDaily_: (f, t, n, o) => { asked.push('csrt ' + f + '..' + t + (o && o.aggregatesOnly ? ' totals' : o && o.withQueues ? ' queues' : ' daily'));
       return noTransferTab ? { agents: {}, meta: { error: 'CSR Transfer Historical Data sheet not found', missingTab: true } } : (fail === 'csrt' ? { meta: { error: 'unreadable' } } : { meta: {} }); },
-    getCdrDailyBreakdown_: (f, t) => { asked.push('daily ' + f + '..' + t); return {}; } });
-  vm.runInContext('var _cdrCacheOversize = [];', ctx);
-  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    getCdrDailyBreakdown_: (f, t) => { asked.push('daily ' + f + '..' + t); return {}; },
+    getCdrOutboundPerRep_: (f, t) => { asked.push('ob ' + f + '..' + t); return { agents: {} }; } });
+  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = 240000;', ctx);
+  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   let r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.key, 'CdrCacheWarm');
   assert.strictEqual(r.outcome.status, 'ok');
   assert.deepStrictEqual(asked.slice(0, 2), ['gate:warmCdrMetricsCache', 'beat:cdrWarm'], 'gate, then the heartbeat');
-  assert.deepStrictEqual(asked.filter((x) => /^(dqe|daily)/.test(x)), ['dqe 2026-11-06..2026-11-06 Ann,Bo', 'dqe 2026-11-01..2026-11-06 Ann,Bo', 'dqe 2026-01-01..2026-11-06 Ann,Bo', 'daily 2026-10-08..2026-11-06'],
+  assert.deepStrictEqual(asked.filter((x) => /^(dqe|daily)/.test(x)).slice(0, 4), ['dqe 2026-11-06..2026-11-06 Ann,Bo', 'dqe 2026-11-01..2026-11-06 Ann,Bo', 'dqe 2026-01-01..2026-11-06 Ann,Bo', 'daily 2026-10-08..2026-11-06'],
     'the three dashboard windows for the cohort (no-email rows skipped — the cards\u2019 own list), then the Stats default 30-day trend');
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1', 'the warmed stamp is remembered');
+  // 26post S2: then the Stats page's own windows (Team's presets and the Me ranges), each family once per window.
+  const wins = ctx.statsWarmWindows_(['2026-11-09'], () => '2026-11-06');
+  assert.strictEqual(asked.filter((x) => /^ob /.test(x)).length, wins.filter((w) => w.fam === 'ob').length, 'every Stats window\u2019s outbound read');
+  assert.ok(asked.includes('daily 2026-10-11..2026-11-09') && asked.includes('dqe 2026-11-09..2026-11-09 Ann,Bo') && asked.includes('dqe 2026-11-03..2026-11-09 Ann,Bo'), 'Today\u2019s trend, Today and 7D');
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1|2026-11-09', 'the warmed stamp is remembered, with the day it warmed (a new day is new work)');
   // Cycle 26 F25: the dashboard windows ask for the TOTALS (the read getDashboardMetrics makes — a year of days does not fit the cache); the Stats trend needs the days.
-  assert.deepStrictEqual(asked.filter((x) => /^csrt/.test(x)), ['csrt 2026-11-06..2026-11-06 totals', 'csrt 2026-11-01..2026-11-06 totals', 'csrt 2026-01-01..2026-11-06 totals', 'csrt 2026-10-08..2026-11-06 daily']);
+  assert.ok(asked.filter((x) => /^csrt .* queues$/.test(x)).length === wins.filter((w) => w.fam === 'csrtq').length, '26post S2: Team\u2019s transfer windows are read with their queues');
+  assert.deepStrictEqual(asked.filter((x) => /^csrt .* (totals|daily)$/.test(x)), ['csrt 2026-11-06..2026-11-06 totals', 'csrt 2026-11-01..2026-11-06 totals', 'csrt 2026-01-01..2026-11-06 totals', 'csrt 2026-10-08..2026-11-06 daily']);
   assert.ok(asked.includes('store:CDR_SS_ID:YOUR_CDR_SPREADSHEET_ID:false'), 'the store question is the shared one (storeConfigured_), asked of the real property and fallback');
   asked.length = 0;
   assert.strictEqual(ctx.warmCdrMetricsCache().outcome.status, 'idle', 'nothing changed: idle');
@@ -45441,8 +45529,8 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   stamp = 'S2'; fail = 'dqe';
   r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.outcome.status, 'partial');
-  assert.ok(/yesterday: gone/.test(r.outcome.message) && r.outcome.skipped.length === 3);
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1', 'a run that could not read is not remembered — the next hour tries again');
+  assert.ok(/yesterday: gone/.test(r.outcome.message) && r.outcome.skipped.length === 3 + wins.filter((w) => w.fam === 'dqe').length);
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S1|2026-11-09', 'a run that could not read is not remembered — the next hour tries again');
   stamp = '';
   assert.strictEqual(ctx.warmCdrMetricsCache().outcome.status, 'failed', 'no stamp: the CDR Report could not be read');
   // ── Cycle 26 F25: three outcomes that were wrong ──
@@ -45456,7 +45544,7 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   stamp = 'S4'; fail = ''; noTransferTab = true;
   r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.outcome.status, 'ok', 'THE REGRESSION: without the optional Transfer tab the job was "partial" every hour, for ever');
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4', 'and the warmed stamp is remembered, so the next hour is idle');
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4|2026-11-09', 'and the warmed stamp is remembered, so the next hour is idle');
   noTransferTab = false; stamp = 'S5'; fail = 'csrt';
   r = ctx.warmCdrMetricsCache();
   assert.ok(r.outcome.status === 'partial' && /unreadable/.test(r.outcome.message), 'a Transfer read that really failed is still a partial run');
@@ -45473,7 +45561,7 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.outcome.status, 'partial', 'THE REGRESSION: the job said ok having kept nothing for that window');
   assert.ok(/too large to keep in the cache/.test(r.outcome.message) && /the call totals 2026-01-01\.\.2026-11-06 \(140000 bytes\)/.test(r.outcome.message) && r.outcome.skipped.length === 1, r.outcome.message);
-  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4', 'and the stamp is not remembered');
+  assert.strictEqual(store.cdr_warm_stamp_v1, 'S4|2026-11-09', 'and the stamp is not remembered');
   ctx.getCdrAgentMetrics_ = () => ({ agents: {}, meta: {} });
   stamp = 'S7';
   assert.strictEqual(ctx.warmCdrMetricsCache().outcome.status, 'ok', 'an earlier run\u2019s oversize note does not leak into the next run (the note is reset per run)');
@@ -46525,7 +46613,7 @@ const p1Ctx_ = (extra) => {
     .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
   ['addDaysIso_', 'isoFromUtc_', 'biweeklyRangeFor_', 'payWeekReminder_', 'payWeekForEmp_', 'payWeekDateText_', 'payWeekTask_', 'payWeekEmail_', 'sendPayWeekReminders']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
-  return ctx;
+  return notifyAllOn_(ctx);   // 26post N
 };
 const p1J = (x) => JSON.parse(JSON.stringify(x));
 
@@ -50076,6 +50164,7 @@ test('F31 (cycle 26): the pay-period close card\'s "today" is the MANAGER\'s —
   sb.esc = b9Esc_; sb.icon = () => '';
   loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');   // FR1
   loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');   // FO-26-108
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const base = { adjustWindowDays: 30, graceDays: 2, orphans: [], periods: [] };
   assert.ok(/Dates in CST\.<\/div>/.test(card(Object.assign({ tzAbbr: 'CST', tzMixed: false }, base))));
@@ -50722,7 +50811,7 @@ test('FQ6: My Stats takes its own totals out of the COHORT\'s read — the windo
     getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
     getCdrAgentMetrics_: (f, t, names) => { asked.push(names.join(',')); return { agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 }, Ben: { totalRung: 99, totalAnswered: 90, totalMissed: 9, pctAnswered: 90.9, tttSeconds: 9999 } }, meta: {} }; },
     getCdrDailyBreakdown_: () => ({ perRepDaily: {} }), metricsWorkdayIsos_: () => [], getCsrTransferPerRepDaily_: () => ({ agents: {} }),
-    cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
+    cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
     getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false });
   ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const out = m1J(ctx.getMyMetricsRange('2026-11-03', '2026-11-07'));
@@ -50775,7 +50864,7 @@ test('FQ8: the range view names the rep\'s own partial days — out of the break
       getCdrDashboardStandard_: () => ({}), cdrStandardShip_: () => ({ alertThreshold: 92, alertBand: 2, standardSource: 'sheet' }),
       getCdrAgentMetrics_: () => ({ agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 } }, meta: {} }),
       getCdrDailyBreakdown_: () => bd, metricsWorkdayIsos_: () => ['2026-11-10'], getCsrTransferPerRepDaily_: () => ({ agents: {} }),
-      cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
+      cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
       getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => !!down });
     ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { out: m1J(ctx.getMyMetricsRange('2026-11-09', '2026-11-13')), puts };
@@ -50783,7 +50872,7 @@ test('FQ8: the range view names the rep\'s own partial days — out of the break
   const marked = run({ perRepDaily: { '2026-11-10': { Ann: { answered: 4, missed: 1, pctAnswered: 80 } } }, credits });
   assert.deepStrictEqual(marked.out.partialDays, [{ date: '2026-11-13', credit: 0 }, { date: '2026-11-10', credit: 0.5 }]);
   assert.ok(JSON.stringify(marked.out).indexOf('0.75') < 0 && JSON.stringify(marked.out).indexOf('0.25') < 0, 'Ben\'s credits are not in Ann\'s payload');
-  assert.ok(marked.puts.length === 1 && /^metrics_range_v6:/.test(marked.puts[0]), 'kept, under the bumped key (INV-85)');
+  assert.ok(marked.puts.length === 1 && /^metrics_range_v7:/.test(marked.puts[0]), 'kept, under the bumped key (INV-85)');
   assert.deepStrictEqual(run({ perRepDaily: {} }).out.partialDays, [], 'no mark: an empty list, not a missing field');
   assert.strictEqual(run({ perRepDaily: {}, credits }, true).puts.length, 0, 'the marks could not be read: nothing is kept');
   const cc = vm.createContext({ String, Number, Math, Date, isFinite, isNaN, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), mMiniSparkSvg_: () => '' });
@@ -50887,7 +50976,7 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       getDataRange: () => ({ getValues: () => rows }),
       getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length,
       deleteRow: (r) => deleted.push(r),
-      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; } }),
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; }, setNumberFormat() {} }),
     };
     const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
       getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
@@ -50895,15 +50984,15 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       lookupEmployeeById_: () => ({ id: 'E1', name: 'Avery Blake', sheetId: '' }),
       empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
       CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
-      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v,
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v, sheetText_: (v) => v,
       getAdpSS_: () => ({ getSheetByName: () => sheet }),
       writeAuditLog_: (emp, action, date, time, adj, back, notes, by) => audit.push({ action, date, time, notes, by }),
       appendToAdpSheet_() {}, writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
     ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
-      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']   // 26post R18
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']   // 26post R18
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'DQ3#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, reason || ''))), cells, audit, deleted };
   };
@@ -50971,7 +51060,7 @@ test('DQ3: column J has three states and one writer; a confirmed row is not "inf
   assert.ok(/`Confirmed:  \$\{exportConfirmedLine_\(result\.inferredConfirmedCount\)\}\\n`/.test(all) && /\['Confirmed by a manager', exportConfirmedLine_\(result\.inferredConfirmedCount\)\]/.test(all), 'the automated email says it in both bodies');
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/a\.action === 'PunchEdit' \|\| a\.action === 'PunchAdd' \|\| a\.action === 'PunchConfirm'/.test(mgr), 'Recent activity reads a PunchConfirm row as its note');
-  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\);/.test(mgr), 'and the export link shows the count');
+  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError\);/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
 });
 
 test('DQ3: the Day Edit slot mark — a press confirms only a time the day was LOADED with as inferred, still unchanged, never in range mode; one applied in this open cannot be confirmed (driven)', () => {
@@ -51008,8 +51097,8 @@ test('DQ2: the note of an AMENDED intake send is marked, and the intake count le
   // The counter over a fake Notes tab: three intake notes that day, one of them an amendment with a form time.
   const subs = [JSON.stringify({ intakeType: 'pmd', completionSeconds: 600 }), JSON.stringify({ intakeType: 'pmd', intakeAmend: true, completionSeconds: 500 }),
     JSON.stringify({ intakeType: 'ppd' }), JSON.stringify({ tags: ['x'] })];
-  const cc = m1Ctx_({ CN: { DATE_LOCAL: 1, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => v, getCallNotesSheet_: () => ({ getLastRow: () => subs.length + 1,
-    getRange: (r, col) => ({ getValues: () => (col === 16 ? subs.map((s) => [s]) : subs.map(() => ['2026-11-09'])) }) }) });
+  const cc = m1Ctx_({ CN: { DATE_LOCAL: 1, CALLER: 4, PATIENT_TRX: 6, ISSUE: 7, RESOLUTION: 9, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => v, getCallNotesSheet_: () => ({ getLastRow: () => subs.length + 1,
+    getRange: (r, col) => ({ getValues: () => (col === 5 ? subs.map((s, k) => ['C' + k, '', 'P', 'Issue words here', '', 'Resolution words', '', '', '', '', '', s]) : subs.map(() => ['2026-11-09'])) }) }) });
   const r = m1J(cc.cnCountIntakeNotesResult_({ id: 'E1', callNotesSheetId: 's' }, '2026-11-09', '2026-11-09'));
   assert.deepStrictEqual([r.count, r.timed, r.seconds, r.unavailable], [2, 1, 600, false], 'THE RULE: the amendment is neither an intake call nor a timed one');
   // The mark reaches the Sheet only through the whitelist — `true`, and only beside an intakeType.
@@ -51154,7 +51243,7 @@ test('FR1: the close plan lists a period\'s unconfirmed inferred times — by pa
   const none = J(ctx.planPayPeriodClose_(roster, {}, [['h']], [['h']], periods, '2026-10-15', 30, 2)).periods[0];
   assert.deepStrictEqual([none.counts.inferred, none.inferred, none.ready], [0, [], true]);
   const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
-  assert.ok(/const idx = workedHoursByEmpForRange_\(from, to\);\s*perDayByEmp = idx\.perDayByEmp;\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp\);/.test(ep),
+  assert.ok(/const idx = workedHoursByEmpForRange_\(wide\.start, wide\.end\);\s*perDayWide = idx\.perDayByEmp;\s*perDayByEmp = payDaysIn_\(idx\.perDayByEmp, from, to\);\s*inferredByEmp = idx\.inferredByEmp \|\| \{\};/.test(ep) && /OPEN_PUNCH_GRACE_DAYS, inferredByEmp, flagsByEmp\);/.test(ep),
     'the endpoint hands the plan the list its one Timesheet read produced');
 });
 
@@ -51164,6 +51253,7 @@ test('FR1: the close card names each unconfirmed inferred time as a Day Edit but
   sb.esc = b9Esc_; sb.icon = () => ''; sb.dispTime = (t) => 'T' + t;
   const inf = loadFunction(sb, 'tc/script_manager.html', 'payCloseInferredHtml_');
   loadFunction(sb, 'tc/script_manager.html', 'payCloseFlagsHtml_');   // FO-26-61
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');   // FO-26-108
   const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
   const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
   const list = [{ id: 'E1', name: 'Bo <b>', timezone: 'Asia/Kolkata', date: '2026-09-15', type: 'ClockOut', time: '17:06', editable: true },
@@ -51443,7 +51533,7 @@ test('DS2: answered per CREDITED day — the days a rep took calls, a marked day
   assert.ok(/rep\.daysActive = cdr \? \(cdr\.daysActive \|\| 0\) : 0;\s*rep\.creditedDays = metricsCreditedDays_\(rep\.daysActive, rep\.partialDays\);\s*rep\.answeredPerDay = metricsPerCreditedDay_\(cdr \? cdr\.totalAnswered : null, rep\.creditedDays\);/.test(team),
     'each manager row: the days with calls, the credited days, and answered over them — null with no call data');
   assert.ok(!/creditedDays|answeredPerDay|handledPerDay/.test(team.replace(/rep\.(daysActive|creditedDays|answeredPerDay|handledPerDay) = [^\n]*\n/g, '')), 'nothing else on the row or in the totals reads it — no count, rate or total moves (DT1: the Handled twin is the one other reader of the credited days)');
-  assert.ok(/team_metrics_v9:/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10):/.test(team), 'a cached row without the figure is never served (INV-85)');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   assert.ok(/answeredPerDay: /.test(mock) && /creditedDays: /.test(mock) && /daysActive: /.test(mock), 'the fixture rows mirror the three fields (INV-185)');
 });
@@ -51662,7 +51752,7 @@ test('DT1: Handled (adj.) per CREDITED day — the adjusted handled count over t
   // Where it sits: after the adjusted figures exist and the credited days are known — and it is the only new reader of them.
   assert.ok(team.indexOf('rep.creditedDays = metricsCreditedDays_(') < team.indexOf('rep.handledPerDay = ') && team.indexOf('rep.adjusted = metricsAdjusted_(') < team.indexOf('rep.handledPerDay = '));
   assert.ok(!/handledPerDay/.test(team.replace(/rep\.handledPerDay = [^\n]*\n/, '')), 'no total, count or rate reads it');
-  assert.ok(/team_metrics_v9:/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10):/.test(team), 'a cached row without the figure is never served (INV-85)');
   // The rep view never carries a manager row.
   const rv = vm.createContext({});
   vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
@@ -51927,7 +52017,10 @@ test('FT1: the held row and the layer above the pad have their rules, the recove
   assert.ok(zOf('.overlay.overlay-above-panels') > pad, 'which is above the floating pad');
   const core = fs.readFileSync(path.join(PA_WEB, 'script_core.html'), 'utf8');
   assert.ok(/extraClass: 'overlay-above-panels' \}\);/.test(extractFunction('script_core.html', 'manualCopyModal_')), 'and rides extraClass (g134) — for EVERY caller since FX4, not only one that asks');
-  assert.ok(core.indexOf('overlay-above-panels') === core.lastIndexOf('overlay-above-panels'), 'one writer');
+  // 26post G: the New day card rides the same layer — its one way out must never sit under an open pad.
+  const writers = [];
+  ['manualCopyModal_', 'newDayOpen_'].forEach((f) => { if (/extraClass: 'overlay-above-panels'/.test(extractFunction('script_core.html', f))) writers.push(f); });
+  assert.strictEqual((core.match(/overlay-above-panels/g) || []).length, writers.length, 'the writers are named — the copy dialog and the New day card');
   const rec = stripJsComments_(extractFunction('cn/script_callnotes.html', 'cnScratchRecover_'));
   assert.ok(/if \(CN_SCRATCH\.recovering\[lostPage\]\) return;/.test(rec), 'one add per text');
   const marks = rec.indexOf('CN_SCRATCH.unchecked[lostPage] = true'), asks = rec.indexOf("cnScratchPageOp_('add'");
@@ -51991,7 +52084,7 @@ test('F41: a list read asked for BEFORE a change made here — Dept Requests dro
   assert.deepStrictEqual([c.drAnswerPredatesChange_(0, 0), c.drAnswerPredatesChange_(3, 3), c.drAnswerPredatesChange_(3, 4), c.drAnswerPredatesChange_(undefined, 1), c.drAnswerPredatesChange_(undefined, undefined)],
     [false, false, true, true, false]);
   const drS = stripJsComments_(dr);
-  assert.strictEqual((drS.match(/drLocalChange_\(\);/g) || []).length, 3, 'the three changes a person makes here — a resolve, an answer to a held reply, a reopen — are numbered');
+  assert.strictEqual((drS.match(/drLocalChange_\(\);/g) || []).length, 4, 'the four changes a person makes here — a resolve, a bulk resolve (26post DR), an answer to a held reply, a reopen — are numbered');
   ['enterDeptRequestsView', 'drReconcile_'].forEach((fn) => {
     const b = stripJsComments_(extractFnFrom(dr, fn));
     const asked = b.indexOf('const seqAsked = DR_STATE.changeSeq || 0;');
@@ -54759,6 +54852,7 @@ test('R2: one email per assignee per action, the details only to an address insi
     isOrgEmail_: (e) => /@ums\.com$/.test(e), appSendMail_: (o) => sent.push(o),
     spanishAssignEmail_: (n, who, url, details) => ({ subject: 's' + n, html: 'h', text: JSON.stringify((details || []).map((x) => x.threadId)) }) });
   ['spanishAssignNotices_', 'spanishNotifyAssignees_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  notifyAllOn_(c);   // 26post N
   const n = c.spanishNotifyAssignees_([{ by: 'ana@ums.com', threadId: 't1' }, { by: 'ana@ums.com', threadId: 't2' }, { by: 'x@gmail.com', threadId: 't3' }, { by: 'boss@ums.com', threadId: 't4' }],
     { email: 'boss@ums.com', name: 'Boss' }, { t1: { threadId: 't1' }, t2: { threadId: 't2' }, t3: { threadId: 't3' } });
   assert.strictEqual(n, 2);
@@ -55720,7 +55814,7 @@ test('26post R18: the no-lunch suggestion — a 30-minute lunch offered on an 8.
   const md = extractRawFunction('Code.js', 'managerSaveDay');
   assert.ok(/const sugLunch = managerSuggestedLunchOk_\(slots && slots\.suggestedLunch, rowsByType, cleanSlots, cleanBreaks, PUNCH_FLAG_RULES\);/.test(md) &&
     /adpSetSource_\(sheet, sheet\.getLastRow\(\), ADP_SUGGESTED_LUNCH_MARK\)/.test(md), 'the save marks only through the check');
-  assert.ok(/INFERRED:9 \}/.test(serverSource()), 'the mark is column J — beyond the nine columns the ADP upload carries');
+  assert.ok(/INFERRED:9,/.test(serverSource()) && /ADJ_REASON:10 \}/.test(serverSource()), 'the mark is column J — beyond the nine columns the ADP upload carries (26post P1: the reason is K, after it)');
 });
 
 test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lunch rows marked in column J and says so in the audit; a day that already had a break, or a moved lunch, saves unmarked (driven over a fake Timesheet)', () => {
@@ -55730,7 +55824,7 @@ test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lun
       getDataRange: () => ({ getValues: () => rows }),
       getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length + appended.length,
       deleteRow() {},
-      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; } }),
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; }, setNumberFormat() {} }),
     };
     const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
       getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
@@ -55738,16 +55832,16 @@ test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lun
       lookupEmployeeById_: () => ({ id: 'E1', name: 'Sam Ortiz', sheetId: '' }),
       empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
       CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
-      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v,
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v, sheetText_: (v) => v,
       getAdpSS_: () => ({ getSheetByName: () => sheet }),
       writeAuditLog_: (emp, action, date, time, adj, back, notes) => audit.push({ action, time, notes }),
       appendToAdpSheet_: (emp, date, time, dir, comments) => appended.push(comments + '@' + time),
       writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
     ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
-      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};']
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'R18#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, ''))), cells, audit, appended };
   };
@@ -55912,7 +56006,7 @@ test('FO-26-61: the pay-period close card counts the Philippines team\'s flagged
   assert.deepStrictEqual([none.counts.flagged, none.counts.noLunch, none.flagged], [null, null, []], 'not read is null — never 0');
   // The endpoint: Philippines reps only, the same one read, a failure SAID.
   const ep = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
-  assert.ok(/if \(!empIsPhTeam_\(rows\[i\]\)\) continue;/.test(ep) && /punchDaysByEmp = idx\.punchDaysByEmp/.test(ep), 'Philippines reps, over the punch maps of the one Timesheet read');
+  assert.ok(/if \(!empIsPhTeam_\(rows\[i\]\)\) continue;/.test(ep) && /punchDaysByEmp = payDaysIn_\(idx\.punchDaysByEmp \|\| \{\}, from, to\)/.test(ep), 'Philippines reps, over the punch maps of the one Timesheet read (cut to the periods since FO-26-108 widened it)');
   assert.ok(/catch \(e\) \{ flagsByEmp = null; flagsError = e\.message; \}/.test(ep) && /flagsError: flagsError/.test(ep), 'a failed flag read is null and said');
   // The card.
   const sb = buildSandbox([]);
@@ -56024,7 +56118,7 @@ test('FO-26-62: the activity flags reach the close card and Day Edit — the ser
   // The card's note and Day Edit's line.
   const s2 = buildSandbox([]);
   s2.esc = b9Esc_; s2.icon = () => ''; s2.dispTime = (t) => t; s2.errorStateHtml_ = (t) => t;
-  ['payCloseInferredHtml_', 'payCloseFlagsHtml_'].forEach((n) => loadFunction(s2, 'tc/script_manager.html', n));
+  ['payCloseInferredHtml_', 'payCloseFlagsHtml_', 'payClosePayHtml_'].forEach((n) => loadFunction(s2, 'tc/script_manager.html', n));
   const card = loadFunction(s2, 'tc/script_manager.html', 'renderPayCloseCard_');
   assert.ok(/App activity could not be read \(gone\)/.test(card({ periods: [], actError: 'gone', graceDays: 2 })));
   assert.ok(/App activity for 2 recent workdays is not condensed yet/.test(card({ periods: [], actUncondensed: 2, graceDays: 2 })));
@@ -56403,6 +56497,1363 @@ test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up it
   const ok = T({ status: 'ok', at: 1e12, sent: 2, failed: 0, overdue: 2, previousCutOff: 1e12 - 86400000, alert: 'sent' }, 1e12);
   assert.ok(/The run before it \(.*\) was cut off\. The handbook admins were emailed\.$/.test(ok), ok);
   assert.ok(/Emailing the handbook admins failed \(quota\)\.$/.test(T({ status: 'failed', at: 1e12, error: 'x', alert: 'failed: quota' }, 1e12)));
+});
+
+console.log('\n26post S2 — Stats load speed (one read per rep Sheet, kept finished days, the read-ahead warms the Stats windows, the browser keeps the last view)');
+
+const s2Ctx_ = (extra) => {
+  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {}, log() {} },
+    CN: { DATE_LOCAL: 1, CALLER: 4, PATIENT_TRX: 6, ISSUE: 7, RESOLUTION: 9, SUBFORM_DATA: 15 }, cnDateLocalString_: (v) => (v == null ? '' : String(v)) }, extra || {}));
+  ['const METRICS_INTAKE_TIMED_MIN_SEC = \\d+;', 'const METRICS_INTAKE_TIMED_MAX_SEC = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+  vm.runInContext(extractRawFunction('Code.js', 'cnIntakeNoteCounts_'), ctx);
+  return loadCnWin_(ctx);
+};
+
+test('S2: a note day is kept only once it is finished everywhere — two UTC days back; the window is its days, inclusive (driven)', () => {
+  const c = s2Ctx_();
+  const now = Date.parse('2026-12-09T03:00:00Z');
+  assert.deepStrictEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '', 'x', null].map((d) => c.cnWinCountCacheable_(d, now)),
+    [true, false, false, true, false, false, false], 'today and yesterday may still take notes somewhere on the roster; nothing malformed is ever a key');
+  assert.deepStrictEqual(hJ(c.cnWinDays_('2026-11-29', '2026-12-02')), ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);
+  assert.deepStrictEqual(hJ(c.cnWinDays_('2026-12-02', '2026-12-01')), []);
+});
+
+test('S2: one tally serves both counts — every note in the window, intake calls by the one rule (an amendment out), timed only inside the bounds; rows out of date order still count; a corrupt blob never breaks it (driven)', () => {
+  const c = s2Ctx_();
+  const dates = ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-09', '2026-11-11', '2026-11-09'];
+  // SubformData was read only for rows 1..5 (subStart 1) — the rows the window spans; row 4 (11-11) is outside it, row 5 is out of date order and inside.
+  const subs = [JSON.stringify({ intakeType: 'pmd', intakeAmend: true, completionSeconds: 500 }), '{"intakeType": broken', JSON.stringify({ intakeType: 'pap', completionSeconds: 12 }),
+    JSON.stringify({ intakeType: 'ppd', completionSeconds: 600 }), JSON.stringify({ intakeType: 'ppd', completionSeconds: 900 })];
+  const per = hJ(c.cnWindowTally_(dates, subs, 1, '2026-11-09', '2026-11-10'));
+  assert.deepStrictEqual(per, { '2026-11-09': { n: 3, i: 2, t: 1, s: 900, f: 0 }, '2026-11-10': { n: 1, i: 0, t: 0, s: 0, f: 0 } },
+    'the 11-09 rows: an amendment (not counted), a 12 s form (counted, not timed), and the late 900 s row; the corrupt 11-10 blob is a note, not an intake call');
+  const tot = hJ(c.cnWindowTotals_(per));
+  assert.deepStrictEqual(tot, { notes: { count: 4, filler: 0, unavailable: false, unenrolled: false }, intake: { count: 2, timed: 1, seconds: 900, unavailable: false, unenrolled: false } });
+  assert.deepStrictEqual(hJ(c.cnWindowTally_([], null, 0, '2026-11-09', '2026-11-09')), { '2026-11-09': { n: 0, i: 0, t: 0, s: 0, f: 0 } }, 'an empty Sheet: real zeros');
+});
+
+test('S2: cnRepWindowCounts_ opens the rep Sheet ONCE, reads DateLocal once and SubformData only over the window\'s rows; finished days are kept and a second ask reads nothing; today is never kept; a failed read is kept by nobody and reports both counts unavailable (driven)', () => {
+  const store = {};
+  const reads = [];
+  let opens = 0, boom = false;
+  const dates = ['2026-11-01', '2026-11-08', '2026-11-09', '2026-11-09', '2026-12-09', '2026-11-02'];
+  const subs = dates.map((d, i) => (i === 2 ? JSON.stringify({ intakeType: 'ppd', completionSeconds: 300 }) : ''));
+  const sheet = { getLastRow: () => dates.length + 1,
+    // FO-26-107: the window's rows are read Caller → SubformData in one call (12 columns, SubformData last).
+    getRange: (row, col, n, w) => { reads.push(col + '@' + row + 'x' + n + (w > 1 ? 'w' + w : '')); if (col === 2) return { getValues: () => dates.slice(row - 2, row - 2 + n).map((v) => [v]) };
+      return { getValues: () => subs.slice(row - 2, row - 2 + n).map((v) => ['Caller', '', 'TRX-1', 'Order status checked', '', 'Confirmed ship date', '', '', '', '', '', v]) }; } };
+  const c = s2Ctx_({
+    getCallNotesSheet_: () => { opens++; if (boom) throw new Error('quota'); return sheet; },
+    CacheService: { getScriptCache: () => ({ getAll: (ks) => { const o = {}; ks.forEach((k) => { if (store[k]) o[k] = store[k]; }); return o; },
+      putAll: (m) => Object.assign(store, m), remove: (k) => { delete store[k]; } }) } });
+  vm.runInContext('Date.now = function () { return ' + Date.parse('2026-12-09T15:00:00Z') + '; };', c);
+  const emp = { id: 'E1', callNotesSheetId: 'S' };
+  let r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
+  assert.deepStrictEqual([r.notes.count, r.intake.count, r.intake.timed, r.intake.seconds], [3, 1, 1, 300]);
+  assert.deepStrictEqual([opens, reads], [1, ['2@2x6', '5@3x3w12']], 'one open; DateLocal whole (out-of-order rows, g152), then Caller → SubformData only across rows 3..5 (FO-26-107: one read for the filler rule too)');
+  assert.deepStrictEqual(Object.keys(store).sort(), ['cnwin:v2:S:2026-11-08', 'cnwin:v2:S:2026-11-09'], 'both finished days kept (v2 since FO-26-107 keeps the filler count)');
+  reads.length = 0; opens = 0;
+  r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
+  assert.deepStrictEqual([opens, reads.length, r.notes.count, r.intake.seconds], [0, 0, 3, 300], 'THE SPEED-UP: a window of kept days reads no Sheet');
+  vm.runInContext(extractRawFunction('Code.js', 'cnWinCountBust_'), c);
+  c.cnWinCountBust_('S', '2026-11-09');
+  r = hJ(c.cnRepWindowCounts_(emp, '2026-11-08', '2026-11-09'));
+  assert.strictEqual(opens, 1, 'a manager delete clears its day — the next ask reads again');
+  opens = 0;
+  c.cnRepWindowCounts_(emp, '2026-12-08', '2026-12-09');
+  c.cnRepWindowCounts_(emp, '2026-12-08', '2026-12-09');
+  assert.strictEqual(opens, 2, 'a window that holds today is read every time');
+  assert.ok(!('cnwin:v2:S:2026-12-09' in store) && !('cnwin:v2:S:2026-12-08' in store), 'yesterday and today are never kept');
+  boom = true;
+  r = hJ(c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02'));
+  assert.deepStrictEqual([r.notes.unavailable, r.intake.unavailable, r.notes.count], [true, true, 0], 'a failed read is unavailable, never a confident zero (F5)');
+  assert.ok(!('cnwin:v2:S:2026-11-01' in store), 'and it is kept by nobody (g129)');
+  boom = false;
+  assert.deepStrictEqual(hJ(c.cnRepWindowCounts_({ id: 'E2' }, '2026-11-01', '2026-11-02')).intake, { count: 0, timed: 0, seconds: 0, unavailable: false, unenrolled: true }, 'no Sheet is its own state (INV-35)');
+  c._TEST_OVERRIDE_EMAIL = 'x@y'; opens = 0;
+  c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02'); c.cnRepWindowCounts_(emp, '2026-11-01', '2026-11-02');
+  assert.strictEqual(opens, 2, 'the editor suite writes straight to a TEST rep\'s Sheet, so nothing is kept under it (g22)');
+});
+
+test('S2: every Stats endpoint takes both counts from the one read; a manager delete clears its day (source)', () => {
+  ['getMyMetrics', 'getMyMetricsRange', 'getTeamMetrics'].forEach((fn) => {
+    const src = stripJsComments_(extractRawFunction('Code.js', fn));
+    assert.ok(/cnRepWindowCounts_\(/.test(src) && !/cnCountNotesResult_\(|cnCountIntakeNotesResult_\(/.test(src), fn + ' reads the rep Sheet once');
+  });
+  const del = stripJsComments_(extractRawFunction('Code.js', 'managerDeleteCallNote'));
+  assert.ok(/cnWinCountBust_\(emp\.callNotesSheetId, dateLocal\)/.test(del), 'a manager can delete a past day\'s note');
+  assert.ok(/var CN_WIN_COUNT_TTL = 21600;/.test(serverSource()), 'kept six hours — a hand edit to a past day shows within that');
+});
+
+test('S2: the read-ahead warms the Stats page\'s own windows — for each today: Today and the previous workday (each with its 30-day trend), 7D and 30D, every family once (driven)', () => {
+  const c = vm.createContext({ String, Date, Object });
+  ['isoFromUtc_', 'statsWarmWindows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const w = hJ(c.statsWarmWindows_(['2026-12-09'], () => '2026-12-08'));
+  const keys = w.map((x) => x.fam + ' ' + x.from + '..' + x.to);
+  ['daily 2026-11-10..2026-12-09', 'dqe 2026-12-09..2026-12-09', 'csrtq 2026-12-09..2026-12-09', 'ob 2026-12-09..2026-12-09',
+    'daily 2026-11-09..2026-12-08', 'dqe 2026-12-08..2026-12-08', 'csrtq 2026-12-08..2026-12-08', 'ob 2026-12-08..2026-12-08',
+    'daily 2026-12-03..2026-12-09', 'dqe 2026-12-03..2026-12-09', 'csrtq 2026-12-03..2026-12-09', 'ob 2026-12-03..2026-12-09',
+    'dqe 2026-11-10..2026-12-09', 'csrtq 2026-11-10..2026-12-09', 'ob 2026-11-10..2026-12-09']
+    .forEach((k) => assert.ok(keys.includes(k), 'warms ' + k));
+  assert.strictEqual(new Set(keys).size, keys.length, 'no window twice (30D\'s breakdown is Today\'s trend)');
+  assert.strictEqual(hJ(c.statsWarmWindows_(['2026-12-09', '2026-12-09'], () => '')).length, hJ(c.statsWarmWindows_(['2026-12-09'], () => '')).length, 'two equal todays are one');
+  assert.deepStrictEqual(hJ(c.statsWarmWindows_(['', 'bad'], () => '')), []);
+  const ms = (s) => /var CDR_WARM_BUDGET_MS = (\d+);/.exec(s);
+  assert.ok(ms(serverSource()) && Number(ms(serverSource())[1]) <= 300000, 'the run stops inside the six-minute execution limit, with room to finish');
+});
+
+test('S2: the browser keeps the last Stats view for its own account and role, 24 hours, per window — a reload paints at once, a view-as switch or another account does not see it (driven + source)', () => {
+  const c = vm.createContext({ Number });
+  vm.runInContext('var M_LAST_TTL_MS = 24 * 3600 * 1000;', c);
+  vm.runInContext(extractFunction('metrics/script_metrics.html', 'mLastPick_'), c);
+  const now = 1000 * 3600 * 1000;
+  const rec = { who: 'E1:m', team: { key: 'a|b', at: now - 3600 * 1000, data: { reps: [1] } } };
+  assert.deepStrictEqual(hJ(c.mLastPick_(rec, 'E1:m', 'team', 'a|b', now)), { reps: [1] });
+  assert.strictEqual(c.mLastPick_(rec, 'E1:r', 'team', 'a|b', now), null, 'a manager previewing a rep view is never shown the manager payload');
+  assert.strictEqual(c.mLastPick_(rec, 'E2:m', 'team', 'a|b', now), null, 'another account on the same browser');
+  assert.strictEqual(c.mLastPick_(rec, 'E1:m', 'team', 'a|c', now), null, 'another window');
+  assert.strictEqual(c.mLastPick_(rec, 'E1:m', 'my', 'a|b', now), null);
+  assert.strictEqual(c.mLastPick_(rec, 'E1:m', 'team', 'a|b', now + 24 * 3600 * 1000), null, 'past 24 hours');
+  assert.strictEqual(c.mLastPick_(null, 'E1:m', 'team', 'a|b', now), null);
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
+  const team = extractFunction('metrics/script_metrics.html', 'mLoadTeamMetrics_');
+  assert.ok(/mLastRead_\('team', /.test(team) && /mLastWrite_\('team', /.test(team), 'Team paints the kept view, and keeps the new one');
+  assert.ok(/mLastRead_\('my', /.test(extractFunction('metrics/script_metrics.html', 'mLoadMyStats_')), 'Me too');
+  assert.ok(/var M_LAST_KEY = 'umsStatsLast';/.test(src), 'a ums… key (g112)');
+  const ip = team.indexOf('mLoadIntakeVolume_('), gs = team.indexOf('google.script.run');
+  assert.ok(ip > -1 && gs > -1 && ip < gs, 'the intake volume is asked BEFORE the main read returns, not after it paints');
+});
+
+console.log('\n26post L — Manage Time and Admin → Config two to a row, the Needs-you All tab, one animated fold');
+
+test('L: the All tab\'s count — the three summed; null while any is unknown; "!" when any read failed; All is never the opening tab (driven)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  const c = vm.createContext({ Number, isFinite });
+  vm.runInContext("var MGR_NEEDS_KEYS = ['timeoff', 'adjust', 'missed'];", c);
+  ['mgrNeedsAllCount_', 'mgrNeedsDefault_'].forEach((f) => vm.runInContext(extractFunction('tc/script_manager.html', f), c));
+  assert.deepStrictEqual([c.mgrNeedsAllCount_({ timeoff: 1, adjust: 2, missed: 0 }), c.mgrNeedsAllCount_({ timeoff: 1, adjust: null, missed: 0 }),
+    c.mgrNeedsAllCount_({ timeoff: 1, adjust: '!', missed: 2 }), c.mgrNeedsAllCount_({ timeoff: 0, adjust: 0, missed: 0 }), c.mgrNeedsAllCount_(null)],
+    [3, null, '!', 0, null], 'a total only when every count is known (INV-187)');
+  [{}, { timeoff: 0, adjust: 0, missed: 0 }, { timeoff: 2, adjust: 1, missed: 1 }, { adjust: null }].forEach((x) =>
+    assert.notStrictEqual(c.mgrNeedsDefault_(x), 'all', 'the R16 rule opens a queue — All is the manager\'s choice'));
+  assert.ok(/mgrNeedsTabHtml_\('all', 'All', mgrNeedsAllCount_\(/.test(src), 'the All tab is written with its count');
+});
+
+test('L: the pairs — Needs-you beside Live Status, Export beside the Timesheet Doctor, the two recent lists together; auto-fit by the room the view has (no breakpoint, g50); an empty slot takes no column; Config pairs in People, Email and Data only, at most two, an open card spanning its row (source)', () => {
+  const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  const tpl = stripJsComments_(extractFnFrom(stripJsComments_(mgr), 'renderManagerView'));
+  const pairAt = tpl.indexOf('class="mgr-pair mgr-needs-live"');
+  assert.ok(pairAt > -1 && tpl.indexOf('class="mgr-needs"') > pairAt && tpl.indexOf('<span>Live Status</span>') > tpl.indexOf('Missed Clock-Outs'), 'the queues then Live Status inside one pair');
+  const per = tpl.slice(tpl.indexOf('id="mgr-periodic"'));
+  assert.ok(/<div class="mgr-pair">\s*<div class="card">\s*<h2 class="card-label">Export ADP Upload<\/h2>[\s\S]*?<div id="mgr-sheet-doctor"><\/div>\s*<\/div>/.test(per), 'Export | Timesheet Doctor');
+  assert.ok(/<div class="mgr-pair">\s*<div class="card">\s*<h2 class="card-label with-count">\s*<span>Recent Punches/.test(per), 'Recent Punches | Recent Activity');
+  assert.ok(/\.mgr-pair \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 420px\), 1fr\)\);/.test(mgr) && /\.mgr-pair > :empty \{ display: none; \}/.test(mgr), 'auto-fit, and a clean (empty) Doctor slot leaves Export the row');
+  assert.ok(!/@media[^{]*\{[^}]*\.mgr-pair/.test(mgr) && !/data-compact[^{]*\.mgr-pair/.test(mgr), 'no breakpoint or compact override — the grid folds by its own room (g50)');
+  const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  const groups = /var CN_CFG_GROUPS = \[([\s\S]*?)\];/.exec(cn)[1];
+  const paired = groups.split('\n').filter((l) => /pairs: true/.test(l)).map((l) => /key: '(\w+)'/.exec(l)[1]);
+  assert.deepStrictEqual(paired, ['people', 'email', 'data'], 'the three groups the operator named');
+  assert.ok(/\.cn-cfg-cards\.is-pairs \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, max\(380px, calc\(50% - 6px\)\)\), 1fr\)\);/.test(cn), 'two at most — measured three at 1440px without the half floor');
+  assert.ok(/\.cn-cfg-cards\.is-pairs > \.cn-cfg-card\.is-open \{ grid-column: 1 \/ -1; \}/.test(cn), 'an open card keeps the width its editor was written for');
+  assert.ok(!/grid-auto-flow: dense/.test(cn.slice(cn.indexOf('.cn-cfg-cards.is-pairs'))), 'no card jumps into the gap an open one leaves');
+});
+
+test('L: one animated fold — `hidden` stays the state, reduced motion and no Web Animations are immediate, the toggles read their button (not `hidden`, which a close leaves set late), a forced open does not animate (source)', () => {
+  const core = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8'));
+  const f = extractFnFrom(core, 'foldAnimate_');
+  assert.ok(/prefers-reduced-motion: reduce/.test(f) && /typeof el\.animate === 'function'/.test(f), 'decoration only — off under reduced motion and where there is no Web Animations');
+  assert.ok(/b\.onfinish = function \(\) \{ el\.hidden = true;/.test(f) && /if \(open\) \{\s*el\.hidden = false;/.test(f), 'shown at once on open, hidden when a close ends');
+  assert.ok(/var FOLD_ANIM_MS = 180;/.test(core));
+  const mgr = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8'));
+  assert.ok(/var open = btn \? btn\.getAttribute\('aria-expanded'\) !== 'true'/.test(extractFnFrom(mgr, 'mgrToggleGroup_')) && /foldAnimate_\(el, open\)/.test(extractFnFrom(mgr, 'mgrToggleGroup_')));
+  const cn = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8'));
+  ['cnCfgToggle_', 'cnSysFoldOpen_'].forEach((fn) => {
+    const b = extractFnFrom(cn, fn);
+    assert.ok(/btn\.getAttribute\('aria-expanded'\) !== 'true'/.test(b) && /force == null && typeof foldAnimate_ === 'function'/.test(b), fn + ': a press animates, a forced open or close does not');
+  });
+});
+
+console.log('\n26post P1 — the pay statement says why a day was adjusted, and marks paid holidays, PTO and adjusted days');
+
+test('P1: the reason lives on the Timesheet row, column K past the upload\'s nine — a plain-text cell, the header named once, \'\' clearing an earlier reason, a tab with no K grown only to hold one (driven over a fake sheet)', () => {
+  const cells = {}, fmts = {}; let maxCols = 10, grown = 0;
+  const sheet = { getMaxColumns: () => maxCols, insertColumnsAfter: (a, n) => { grown += n; maxCols += n; },
+    getRange: (r, c) => ({ getValue: () => cells[r + ':' + c] || '', setValue: (v) => { cells[r + ':' + c] = v; }, setNumberFormat: (f) => { fmts[r + ':' + c] = f; } }) };
+  const c = vm.createContext({ String, sheetSafe_: (v) => v, sheetText_: (v) => v });
+  ['const ADP = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), c));
+  ['adpSetAdjReason_', 'adpRowAdjReason_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.adpSetAdjReason_(sheet, 5, '');
+  assert.strictEqual(grown, 0, 'no reason, no column K: nothing grown');
+  c.adpSetAdjReason_(sheet, 5, '  Forgot\n to   clock out ');
+  assert.deepStrictEqual([grown, cells['1:11'], cells['5:11'], fmts['5:11']], [1, 'AdjReason', 'Forgot to clock out', '@'], 'K grown, named, the reason one line, a text cell');
+  c.adpSetAdjReason_(sheet, 6, '3/4');
+  assert.deepStrictEqual([cells['6:11'], fmts['6:11']], ['3/4', '@'], '"3/4" stays text (g144)');
+  c.adpSetAdjReason_(sheet, 5, '');
+  assert.strictEqual(cells['5:11'], '', 'a later edit with no reason clears the old one');
+  c.adpSetAdjReason_(sheet, 7, 'x'.repeat(900));
+  assert.strictEqual(cells['7:11'].length, 500, 'capped');
+  const row = (type, why) => { const r = new Array(11).fill(''); r[8] = type; r[10] = why; return r; };
+  assert.deepStrictEqual([c.adpRowAdjReason_(row('ADJ-ClockIn', ' Badge down ')), c.adpRowAdjReason_(row('ClockIn', 'not adjusted')), c.adpRowAdjReason_(row('ADJ-ClockOut', '')), c.adpRowAdjReason_(null)],
+    ['Badge down', '', '', ''], 'only an ADJ row has a reason to show');
+  assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(extractRawFunction('Code.js', 'generateExportSheet_')), 'the ADP upload still carries A–I only');
+});
+
+test('P1: every writer of an adjusted punch writes its reason — the rep\'s own fix, a manager\'s Day Edit (an update always, so an old reason never outlives its edit; an add when there is one) and an approved request (source)', () => {
+  const rp = stripJsComments_(extractRawFunction('Code.js', 'recordPunchCore_'));   // the wrapper's core holds the write
+  assert.ok(/adpSetAdjReason_\(c\.sheet, target\.rowIndex, reason\);/.test(rp) && /if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(rp), 'the rep\'s own fix, in place or appended');
+  assert.ok(rp.indexOf('adpSetAdjReason_(c.sheet, target.rowIndex, reason)') < rp.indexOf('breakIntentNote_(punchType, custom.breakIntent)'), 'the rep\'s words, before the break-intent note is added for the audit row');
+  const sd = stripJsComments_(extractRawFunction('Code.js', 'managerSaveDay'));
+  assert.ok(/\n\s*adpSetAdjReason_\(sheet, u\.rowIndex, trimmedReason\);/.test(sd) && !/if \(trimmedReason\) adpSetAdjReason_\(sheet, u\.rowIndex/.test(sd),
+    'Day Edit: an UPDATE writes whether or not there is a reason — a conditional write would leave the old edit\'s reason on the row');
+  assert.ok(/if \(trimmedReason\) adpSetAdjReason_\(sheet, sheet\.getLastRow\(\), trimmedReason\);/.test(sd), 'Day Edit: an add, when there is a reason');
+  const w = stripJsComments_(extractRawFunction('Code.js', 'writeAdjustPunchForEmployee_'));
+  assert.ok(/adpSetAdjReason_\(c\.sheet, target\.rowIndex, reason\);/.test(w) && /if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(w), 'an approved request');
+  assert.ok(w.indexOf('if (reason) adpSetAdjReason_') < w.indexOf('adjustIndexAppend_('), 'written before the index records the appended row');
+});
+
+test('P1: a day carries its adjusted punches\' reasons (one per type and reason, in row order); the statement ships the period\'s company holidays from the ONE calendar (driven)', () => {
+  const c = vm.createContext({ String });
+  ['adjReasonsOfDay_', 'payStmtHolidays_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.adjReasonsOfDay_([
+    { type: 'ClockIn', isAdjustment: true, adjReason: 'Badge down' }, { type: 'ClockIn', isAdjustment: true, adjReason: 'Badge down' },
+    { type: 'ClockOut', isAdjustment: false, adjReason: 'ignored' }, { type: 'LunchOut', isAdjustment: true, adjReason: '' },
+    { type: 'ClockOut', isAdjustment: true, adjReason: 'Stayed late' }]))), [{ type: 'ClockIn', reason: 'Badge down' }, { type: 'ClockOut', reason: 'Stayed late' }]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.payStmtHolidays_([[{ date: '2026-11-26', name: 'Thanksgiving' }, { date: '2026-11-27', name: '' }, { date: '2026-12-25', name: 'Christmas' }], null, [{ date: 'bad' }]], '2026-11-16', '2026-11-30'))),
+    { '2026-11-26': 'Thanksgiving', '2026-11-27': 'Company holiday' }, 'inside the period only; a nameless day named');
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/payStmtHolidays_\(Object\.keys\(years\)\.map\(function \(y\) \{ return getCompanyHolidays_\(Number\(y\)\); \}\)/.test(stmt) && /holidays: holidays,/.test(stmt), 'through getCompanyHolidays_ (H1), shipped');
+  assert.ok(/adjReasons: adjReasonsOfDay_\(punches\)/.test(extractRawFunction('Code.js', 'buildTimesheetForEmployee_')));
+  const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
+  assert.ok(/holidays: holidays,/.test(mock) && /adjReasons = \[\{ type: 'ClockIn'/.test(mock), 'the screenshot fixture carries both (INV-185)');
+});
+
+test('P1: the statement\'s reason lines and day kinds — a request\'s reason not said twice, every value escaped; a holiday outranks PTO and an adjustment (driven)', () => {
+  const c = vm.createContext({ String, esc: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') });
+  ['payStmtReasonLinesHtml_', 'payStmtDayKind_'].forEach((f) => vm.runInContext(extractFunction('tc/script_timeoff.html', f), c));
+  const html = c.payStmtReasonLinesHtml_([{ type: 'ClockOut', reason: 'Forgot' }, { type: 'ClockIn', reason: '<b>x</b>' }], [{ reason: ' Forgot ' }]);
+  assert.ok(!/Forgot/.test(html) && /Adjusted Clock in — <span>“&lt;b&gt;x&lt;\/b&gt;”<\/span>/.test(html), html);
+  assert.strictEqual(c.payStmtReasonLinesHtml_(null, null), '');
+  assert.deepStrictEqual([c.payStmtDayKind_({ adjClockIn: true }, { type: 'x' }, 'Thanksgiving'), c.payStmtDayKind_({ adjClockIn: true }, { type: 'x' }, ''),
+    c.payStmtDayKind_({ adjLunchIn: true }, null, ''), c.payStmtDayKind_({}, null, '')], ['holiday', 'pto', 'adj', '']);
+});
+
+console.log('\n26post P2 — paid holidays credited, overtime by rule and by a manager\'s mark');
+
+const p2Ctx_ = () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, Set, isoFromUtc_: (d) => d.toISOString().slice(0, 10), normalizeDate_: (v) => String(v || '').slice(0, 10) });
+  ['const HOLIDAY_CREDIT_HOURS = \\d+;', 'const PAY_OVERTIME_DAY_HOURS = \\d+;', 'const PAY_OVERTIME_WEEKLY_HOURS = \\d+;', 'const PAY_WORKWEEK_START_DOW = \\d+;']
+    .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), c));
+  ['payWeekStart_', 'payWeekEnd_', 'payIsWeekday_', 'payOvertimeSplit_', 'payHolidayCredits_', 'payPeriodSlice_', 'overtimeMarksFrom_', 'exportHolidayLines_']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+};
+const p2J = (x) => JSON.parse(JSON.stringify(x));
+
+test('P2: the operator\'s rules as constants — 8 h a weekday holiday, overtime past 8 on a marked weekday, past 40 worked hours in a Sunday–Saturday week (source)', () => {
+  const src = serverSource();
+  assert.ok(/const HOLIDAY_CREDIT_HOURS = 8;/.test(src) && /const PAY_OVERTIME_DAY_HOURS = 8;/.test(src) && /const PAY_OVERTIME_WEEKLY_HOURS = 40;/.test(src) && /const PAY_WORKWEEK_START_DOW = 0;/.test(src));
+  const c = p2Ctx_();
+  assert.deepStrictEqual(['2026-11-25', '2026-11-29', '2026-11-28', '2026-11-22'].map((d) => [c.payWeekStart_(d), c.payWeekEnd_(d)]),
+    [['2026-11-22', '2026-11-28'], ['2026-11-29', '2026-12-05'], ['2026-11-22', '2026-11-28'], ['2026-11-22', '2026-11-28']], 'Sunday to Saturday');
+  assert.deepStrictEqual(['2026-11-23', '2026-11-27', '2026-11-28', '2026-11-29'].map((d) => c.payIsWeekday_(d)), [true, true, false, false]);
+});
+
+test('P2: overtime by the rules — a holiday\'s worked hours all overtime; a marked weekday past 8, a marked weekend day all; past 40 worked hours in the week overtime on the day it passes; credited holiday hours never count toward 40 (driven)', () => {
+  const c = p2Ctx_();
+  const wk = (hours) => ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28'].map((d, i) => ({ date: d, hours: hours[i] }));
+  // An ordinary week of 8.5 h days: 42.5 — Friday passes 40 by 2.5.
+  let r = p2J(c.payOvertimeSplit_(wk([null, 8.5, 8.5, 8.5, 8.5, 8.5, null]), {}, {}));
+  assert.deepStrictEqual(r['2026-11-27'], { regular: 6, overtime: 2.5, why: ['week'] }, 'the excess lands on the day the week passes 40');
+  assert.strictEqual(r['2026-11-26'].overtime, 0);
+  // Thanksgiving week: Thu a holiday NOT worked (no hours), Fri a holiday worked 8: Fri all overtime; the week's worked regular is 25.5 — under 40.
+  r = p2J(c.payOvertimeSplit_(wk([null, 8.5, 8.5, 8.5, null, 8, null]), { '2026-11-26': 'Thanksgiving', '2026-11-27': 'Day after' }, {}));
+  assert.deepStrictEqual(r['2026-11-27'], { regular: 0, overtime: 8, why: ['holiday'] }, 'hours worked on a holiday are overtime');
+  assert.ok(['2026-11-23', '2026-11-24', '2026-11-25'].every((d) => r[d].overtime === 0), 'THE RULE: the 8 credited holiday hours are not worked hours — they do not push the week past 40');
+  // A marked weekday of 10 h: 2 h overtime; a marked Saturday: all of it.
+  r = p2J(c.payOvertimeSplit_(wk([null, 10, null, null, null, null, 4]), {}, { '2026-11-23': true, '2026-11-28': true }));
+  assert.deepStrictEqual([r['2026-11-23'], r['2026-11-28']], [{ regular: 8, overtime: 2, why: ['marked'] }, { regular: 0, overtime: 4, why: ['marked'] }]);
+  // A marked weekday of 7 h: nothing past 8, no overtime and no "why".
+  r = p2J(c.payOvertimeSplit_(wk([null, 7, null, null, null, null, null]), {}, { '2026-11-23': true }));
+  assert.deepStrictEqual(r['2026-11-23'], { regular: 7, overtime: 0, why: [] });
+  // Overtime already taken out never counts toward 40 again: 5 × 9 h, Monday marked (1 h OT) → regular 44, Friday 4 over.
+  r = p2J(c.payOvertimeSplit_(wk([null, 9, 9, 9, 9, 9, null]), {}, { '2026-11-23': true }));
+  assert.deepStrictEqual([r['2026-11-23'].overtime, r['2026-11-27'].overtime, r['2026-11-27'].why], [1, 4, ['week']]);
+  // A weekend shift counts toward 40 like any worked hours; null / unparseable days count nothing.
+  r = p2J(c.payOvertimeSplit_(wk([6, 8, 8, 8, 8, 8, null]), {}, {}));
+  assert.strictEqual(r['2026-11-27'].overtime, 6, 'Sunday\'s 6 h + 32 h by Thursday: Friday\'s 8 passes 40 by 6');
+  assert.deepStrictEqual(p2J(c.payOvertimeSplit_([{ date: 'bad', hours: 9 }, { date: '2026-11-23', hours: NaN }, null], {}, {})), {});
+});
+
+test('P2: holiday credits — a weekday holiday credits 8 h, a weekend holiday nothing; the statement counts none for a day not yet come (driven + source)', () => {
+  const c = p2Ctx_();
+  assert.deepStrictEqual(p2J(c.payHolidayCredits_({ '2026-11-26': 'Thanksgiving', '2026-11-28': 'Saturday holiday', '2026-12-25': 'Christmas' }, '2026-11-16', '2026-11-30', 8)),
+    [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }]);
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/payHolidayCredits_\(holidays, ts\.startDate, ts\.endDate <= todayStr \? ts\.endDate : todayStr, HOLIDAY_CREDIT_HOURS\)/.test(stmt), 'credited up to today');
+  assert.ok(/estGross: rate != null \? Math\.round\(\(ts\.totalHours \+ holidayHours\) \* rate \* 100\) \/ 100 : null,/.test(stmt), 'the estimate: worked + holiday hours at the rate, overtime at 1× (the operator\'s choice)');
+});
+
+test('P2: the statement reads WHOLE weeks and cuts the period out — totals counted over the period\'s own days the way the builder counts; a mark that cannot be read is said (driven + source)', () => {
+  const c = p2Ctx_();
+  const wide = { startDate: '2026-10-25', endDate: '2026-11-07', timezone: 'X', archiveError: '', days: [
+    { date: '2026-10-30', hoursWorked: 8 }, { date: '2026-10-31', hoursWorked: null, isIncomplete: true },
+    { date: '2026-11-02', hoursWorked: 8.5 }, { date: '2026-11-03', hoursWorked: null, isIncomplete: true }, { date: '2026-11-04', hoursWorked: 9 }] };
+  const ts = p2J(c.payPeriodSlice_(wide, '2026-11-01', '2026-11-30'));
+  assert.deepStrictEqual([ts.startDate, ts.endDate, ts.days.length, ts.totalHours, ts.daysWorked, ts.incompleteCount, ts.timezone], ['2026-11-01', '2026-11-30', 3, 17.5, 2, 1, 'X']);
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/buildTimesheetForEmployee_\(target, payWeekStart_\(range\.start\), payWeekEnd_\(range\.end\)\)/.test(stmt) && /payPeriodSlice_\(wide, range\.start, range\.end\)/.test(stmt), 'the read spans whole weeks');
+  assert.ok(/catch \(e\) \{ otError = 'Overtime marks could not be read: ' \+ e\.message; \}/.test(stmt) && /otError: otError/.test(stmt), 'never an unmarked week that reads as checked (g128)');
+});
+
+test('P2: a manager\'s overtime mark — the latest row per date wins, "yes" marks; Day Edit writes it only when it is a boolean that changes, with an audit row, after the punches, a failure said beside them; a read the modal could not make sends nothing (driven + source)', () => {
+  const c = p2Ctx_();
+  const rows = [['EmpId', 'Date', 'Overtime'], ['E1', '2026-11-23', 'yes'], ['E1', '2026-11-24', 'yes'], ['E2', '2026-11-23', 'yes'], ['E1', '2026-11-24', 'no'], ['E1', '2026-12-01', 'yes']];
+  assert.deepStrictEqual(p2J(c.overtimeMarksFrom_(rows, 'E1', '2026-11-22', '2026-11-30')), { '2026-11-23': true }, 'a later "no" clears; another rep\'s mark and one outside the range are not read');
+  const sd = stripJsComments_(extractRawFunction('Code.js', 'managerSaveDay'));
+  assert.ok(/if \(slots && typeof slots\.overtime === 'boolean'\) \{/.test(sd) && /if \(was !== slots\.overtime\) \{\s*overtimeMarkWrite_\(targetEmp\.id, date, slots\.overtime, callerEmp\.email\);\s*writeAuditLog_\(targetEmp, 'OvertimeMark'/.test(sd), 'written on a change, audited');
+  assert.ok(sd.indexOf('overtimeMarkWrite_(') > sd.indexOf('additions.forEach('), 'after the punches');
+  assert.ok(/overtimeError = 'The punches were saved, but the overtime mark could not be: '/.test(sd) && /overtimeError: overtimeError,/.test(sd), 'a failed mark is said, never a failed save that hides saved punches');
+  const w = stripJsComments_(extractRawFunction('Code.js', 'overtimeMarkWrite_'));
+  assert.ok(/appendRowsTextSafe_\(sh, \[\[empId, date, on \? 'yes' : 'no'/.test(w), 'plain text — the date stays a date string (g144)');
+  const mgr = stripJsComments_(extractRawFunction('Code.js', 'getEmployeeTimesheetForManager'));
+  assert.ok(/ts\.overtimeMarks = overtimeMarksRead_\(target\.id, ts\.startDate, ts\.endDate\);/.test(mgr) && /ts\.overtimeError = 'Overtime marks could not be read: '/.test(mgr));
+  assert.ok(!/overtime/.test(stripJsComments_(extractRawFunction('Code.js', 'managerSaveDayRange'))), 'range mode leaves marks alone');
+});
+
+test('P2: the export lists holiday hours to type into ADP — every rep on the roster today (the pay cycle\'s, when filtered), one line per holiday; never in the file (driven + source)', () => {
+  const c = p2Ctx_();
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(codeSrc)[0].replace(/^const /, 'var '), c);
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  vm.runInContext(extractRawFunction('Code.js', 'exportHolidayCreditRows_'), c);
+  ['payrollSubjectId_', 'empDatesCover_', 'payHolidayCovers_', 'empDateIso_', 'empDateBoundsFrom_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));   // FO-26-109, Cycle 27 A1
+  const row = (email, id, name) => { const r = new Array(20).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; return r; };
+  const roster = [new Array(20).fill('h'), row('s@x', 'E2', 'Sam Ortiz'), row('', 'E9', 'Gone Rep'), row('a@x', 'E1', 'Avery Blake')];
+  const credits = [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }];
+  const all = p2J(c.exportHolidayCreditRows_(roster, null, credits));
+  assert.deepStrictEqual(all.map((x) => x.name), ['Avery Blake', 'Sam Ortiz'], 'reps on the roster today, by name — an offboarded row is not credited');
+  assert.deepStrictEqual(p2J(c.exportHolidayCreditRows_(roster, new Set(['E2']), credits)).map((x) => x.id), ['E2'], 'one pay cycle\'s export: its reps');
+  assert.deepStrictEqual(p2J(c.exportHolidayLines_(all)), ['2026-11-26 Thanksgiving — 8 h each: Avery Blake, Sam Ortiz']);
+  const gen = stripJsComments_(extractRawFunction('Code.js', 'generateExportSheet_'));
+  assert.ok(/holidayCredits = exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate\)/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen));
+  assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(gen), 'the file itself is unchanged');
+  assert.ok(/exportHolidayLines_\(result\.holidayCredits\)/.test(serverSource()), 'and the automated email lists them');
+});
+
+console.log('\n26post DR (operator 2026-12-09) — Dept Requests: select several and resolve them together; a compact top; the shared fold');
+
+test('26post DR: resolveDeptRequests — the caller is checked before the lock; ONE lock and ONE read of the RequestId column for the whole selection; each request judged by the single resolve\'s rule and written by its writer; a request that cannot be resolved is NAMED with its own reason; every reply is sent AFTER the lock (driven over a fake sheet)', () => {
+  const rows = [
+    drDRow_({ REQ_ID: 'A', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'Close Order', THREAD_ID: 'tA' }),
+    drDRow_({ REQ_ID: 'B', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'resolved', LABEL: 'L' }),
+    drDRow_({ REQ_ID: 'C', BY_ID: 'E9', BY_NAME: 'Bo', BY_EMAIL: 'bo@ums.com', TO_DEPT: 'Shipping', STATUS: 'open', LABEL: 'L' }),
+    drDRow_({ REQ_ID: 'D', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L', THREAD_ID: 'tD' }),
+  ];
+  const run = (ids, opts) => {
+    const o = opts || {};
+    const sh = drDSheet_(rows.map((r) => r.slice()));
+    const ev = [], audits = [];
+    let idReads = 0;
+    const realRange = sh.getRange;
+    sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
+    const c = vm.createContext({ String, Number, Object, Array, JSON, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 5,
+      getEmployeeInfo_: () => { ev.push('caller'); return o.emp === undefined ? { id: 'E1', name: 'Ana', email: 'ana@ums.com', isManager: false } : o.emp; },
+      getActiveUserEmail_: () => 'ana@ums.com', empDepartments_: () => [],
+      LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
+      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
+      pendingTasksBust_: () => {}, writeAuditLog_: (e, action, a, b, d, n, notes) => audits.push([action, notes]), formTokenIsoString_: (x) => String(x),
+      drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return res.threadIds ? { sent: true } : { sent: false, reason: 'untracked' }; } });
+    ['spanishBulkIds_', 'drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drCanAct_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_',
+     'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    const out = JSON.parse(JSON.stringify(c.resolveDeptRequests(ids)));
+    return { out, ev, sh, audits, idReads };
+  };
+  let R = run(['A', 'B', 'C', 'D', 'Z', 'Y']);   // 6 ids over a max of 5
+  assert.ok(/at most 5/.test(R.out.error) && R.ev.indexOf('lock') < 0, 'over the cap: refused before the lock');
+  R = run(['A', 'B', 'C', 'Z', 'A']);
+  assert.ok(!R.out.error, 'no error: ' + R.out.error);
+  assert.deepStrictEqual(R.out.resolved, ['A'], 'the sender\'s open request is resolved — once, though named twice');
+  assert.deepStrictEqual(R.out.already, ['B'], 'an already-resolved one is said to be');
+  assert.deepStrictEqual(R.out.failed.map((f) => f.requestId), ['C', 'Z'], 'the ones it could not resolve are NAMED');
+  assert.ok(/Only the sender, a member of the receiving department, or a manager/.test(R.out.failed[0].error), 'THE single resolve\'s refusal, word for word — another rep\'s request to another desk');
+  assert.strictEqual(R.out.failed[1].error, 'Request not found.');
+  assert.strictEqual(R.idReads, 1, 'ONE read of the RequestId column for the whole selection, never one per request (g17)');
+  const row = (id) => R.sh.grid.filter((x) => x[0] === id)[0];
+  assert.ok(row('A')[DR_D_ENUM.STATUS] === 'resolved' && row('A')[DR_D_ENUM.RESOLVED_VIA] === 'app' && row('A')[DR_D_ENUM.RESOLVED_BY] === 'ana@ums.com', 'written by the single resolve\'s writer — "marked in app", by the caller');
+  assert.strictEqual(row('C')[DR_D_ENUM.STATUS], 'open', 'a refused request is not written');
+  assert.ok(R.ev.indexOf('caller') < R.ev.indexOf('lock'), 'the caller is checked before the lock (g17, F58)');
+  assert.ok(R.ev.indexOf('reply:A') > R.ev.indexOf('release'), 'the reply goes on the thread AFTER the lock (g34)');
+  assert.deepStrictEqual(R.out.replies, { sent: 1, off: false, notSent: {} });
+  assert.ok(R.audits.some((a) => a[0] === 'DeptRequestResolved') && R.audits.some((a) => a[0] === 'DeptRequestResolveBulk' && /resolved=1 already=1 failed=2/.test(a[1])), 'each request\'s own audit row, then the bulk row');
+  R = run(['A', 'D'], { emp: { id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true } });
+  assert.deepStrictEqual(R.out.resolved, ['A', 'D'], 'a manager resolves any request');
+  R = run(['A'], { emp: null });
+  assert.ok(/not registered/.test(R.out.error) && R.ev.indexOf('lock') < 0, 'an unregistered caller never waits on the lock');
+  R = run([]);
+  assert.strictEqual(R.out.error, 'No requests selected.');
+  // The tally.
+  const t = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'drBulkReplyTally_'), t);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(t.drBulkReplyTally_([{ sent: true }, { sent: false, reason: 'untracked' }, { sent: false, reason: 'untracked' }, { sent: false, reason: 'missing' }, null]))),
+    { sent: 1, off: false, notSent: { untracked: 2, missing: 1 } });
+  assert.strictEqual(JSON.parse(JSON.stringify(t.drBulkReplyTally_([{ sent: false, reason: 'off' }]))).off, true, 'the reply switched off is said once, never as a failure');
+});
+
+test('26post DR: the client — the selection names only open requests in the list on show; the bar\'s words; each request it could not resolve named with its reason (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_deptrequests.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Object, Array });
+  ['drSelPruned_', 'drSelIdsFrom_', 'drBulkResultText_', 'drBulkReplyText_', 'drBulkFailLines_'].forEach((n) => vm.runInContext(extractFnFrom(src, n), c));
+  // DR_BULK_REPLY_WHY rides the extract of the function after it.
+  const data = { mine: [{ requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], incoming: [{ requestId: 'c', status: 'open' }], allOpen: [{ requestId: 'd', status: 'open' }] };
+  assert.deepStrictEqual(Object.keys(c.drSelPruned_({ a: true, b: true, c: true, gone: true }, data)).sort(), ['a', 'c'], 'a resolved or vanished request leaves the selection');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.drSelIdsFrom_([{ requestId: 'c', status: 'open' }, { requestId: 'e', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'a', status: 'open' }, { requestId: 'b', status: 'resolved' }], { a: true, b: true, c: true, d: true }))),
+    ['c', 'a'], 'only what the list shows AND is selected ("e" is on show, unticked), in its order, once — "d" is selected but behind another view, so it is never resolved unseen');
+  assert.strictEqual(c.drBulkResultText_({ resolved: ['a', 'b'], already: ['c'], failed: [{}] }), 'Marked 2 resolved · 1 already resolved · 1 could not be resolved — still selected');
+  assert.strictEqual(c.drBulkResultText_({}), 'Nothing to resolve');
+  assert.strictEqual(c.drBulkReplyText_({ sent: 2, off: false, notSent: { untracked: 1 } }), '2 replies sent on the email threads · 1 not replied to (sent before thread tracking)');
+  assert.strictEqual(c.drBulkReplyText_({ sent: 3, off: true, notSent: {} }), '', 'switched off: nothing said');
+  const byId = { x: { toDept: 'Billing', label: 'Close Order', patientTrx: 'J. Rivera · TRX 1' } };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.drBulkFailLines_([{ requestId: 'x', error: 'Request not found.' }, { requestId: 'y', error: '' }, { requestId: 'z', error: 'e' }], byId, 2))),
+    ['Billing · Close Order · J. Rivera · TRX 1 — Request not found.', 'A request — no reason given', 'and 1 more'], 'each failure by its request and its own reason (g142)');
+  const sel = stripJsComments_(extractFnFrom(src, 'drResolveSelected_'));
+  assert.ok(/uiConfirm\(\{[\s\S]*?\}\)\.then\(function \(ok\) \{\s*if \(!ok\) return;/.test(sel), 'asks first');
+  assert.ok(/\.resolveDeptRequests\(ids\)/.test(sel) && /if \(fails\.length\) \{\s*uiConfirm\(\{[\s\S]*?hideCancel: true/.test(sel), 'one call; a failure is a notice that stays (FR2)');
+  assert.ok(/gone\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id\); \}\);/.test(sel) && /drLocalChange_\(\);/.test(sel), 'the cached payload is patched and the change numbered (F41)');
+  const fold = stripJsComments_(extractFnFrom(src, 'drFoldSet_'));
+  assert.ok(/foldAnimate_\(el, open\)/.test(fold), 'the page\'s folds use the shell\'s one animation (26post L)');
+  ['drToggleSummary_', 'drFoldToggle_', 'drToggleHow_'].forEach((fn) => assert.ok(/drFoldSet_\(/.test(extractFnFrom(src, fn)), fn + ' folds through drFoldSet_'));
+});
+
+console.log('\n26post S1 + S3 (operator 2026-12-09) — the Stats headline card; the Spanish queue from the Queue Split column');
+
+test('26post S3: the Queue Split column is found by its HEADER; an empty cell is a day with no split, \'{}\' a split day with nothing in it; the Spanish part sums A_Q_Spanish only (driven)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, JSON, isFinite, Math });
+  vm.runInContext("var CDR_QUEUE_SPLIT_HEADER = 'Queue Split'; var CDR_SPANISH_QUEUES = ['A_Q_Spanish'];", c);
+  ['cdrQueueSplitColFrom_', 'cdrQueueSplitParse_', 'cdrSpanishFromSplit_', 'cdrSpanishSummary_', 'cdrAnswerPct_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.strictEqual(c.cdrQueueSplitColFrom_(['Queue', 'Date', 'Agent', '', ' queue split ', 'After']), 5, 'by its header, case and spaces ignored');
+  assert.strictEqual(c.cdrQueueSplitColFrom_(['Queue', 'Date', 'Queue Splits']), 0, 'no such header: 0 — never a guessed position (g121)');
+  assert.strictEqual(c.cdrQueueSplitParse_(''), null, 'an empty cell: a day built before the column — no split');
+  assert.strictEqual(c.cdrQueueSplitParse_('  '), null);
+  assert.strictEqual(c.cdrQueueSplitParse_('{oops'), null, 'unparseable: no split (the partner\'s fail-open)');
+  assert.strictEqual(c.cdrQueueSplitParse_('[1,2]'), null, 'not an object: no split');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrQueueSplitParse_('{}'))), {}, "'{}' IS a split day — computed, nothing in it");
+  const split = c.cdrQueueSplitParse_(JSON.stringify({ A_Q_CSR: { u: 9, r: 10, m: 1, a: 9, t: 2700, n: 9 }, a_q_spanish: { u: 3, r: 4, m: 1, a: 3, t: 960, n: 3, mt: '9:01,9:02' } }));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrSpanishFromSplit_(split))), { rung: 4, answered: 3, missed: 1, unique: 3, talkSec: 960, talkCount: 3 },
+    'the Spanish queue only, its name in any case; the CSR legs are not Spanish');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrSpanishFromSplit_({}))), { rung: 0, answered: 0, missed: 0, unique: 0, talkSec: 0, talkCount: 0 }, 'a split day with no Spanish leg: zeros');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cdrSpanishFromSplit_({ A_Q_Spanish: { r: 'x', a: -2, t: null } }))).rung, 0, 'a junk field is no figure');
+  const none = JSON.parse(JSON.stringify(c.cdrSpanishSummary_({ days: 3, splitDays: 0, from: null, sum: c.cdrSpanishFromSplit_(null) })));
+  assert.deepStrictEqual(none, { split: { days: 3, splitDays: 0, from: null } }, 'no split day: the coverage, and NO Spanish figure — never a measured 0');
+  const some = JSON.parse(JSON.stringify(c.cdrSpanishSummary_({ days: 3, splitDays: 2, from: '2026-12-07', sum: { rung: 8, answered: 7, missed: 1, talkSec: 2100.4, talkCount: 7 } })));
+  assert.deepStrictEqual(some, { split: { days: 3, splitDays: 2, from: '2026-12-07' }, spanish: { rung: 8, answered: 7, missed: 1, talkSec: 2100, attSec: 300, pctAnswered: 88 } });   // the dashboard formula, whole percent (H2)
+});
+
+test('26post S3: getCdrAgentMetrics_ keeps every total WHOLE and adds the Spanish part from the split days only; the window says how many of its days carry a split, and from when; no column is said as that (driven over a DQE tab)', () => {
+  const H = ['Queue', 'Date', 'Agent', 'Ext', 'Unique', 'Rung', 'Missed', 'Answered', 'TTT', 'ATT', 'Other', 'Queue Split'];
+  const sp = (r, m, a, t, n) => JSON.stringify({ A_Q_CSR: { u: 5, r: 5, m: 0, a: 5, t: 600, n: 5 }, A_Q_Spanish: { u: a, r: r, m: m, a: a, t: t, n: n } });
+  const R = (date, agent, rung, missed, ans, split) => ['q', date, agent, '', 1, rung, missed, ans, '0:10:00', '0:02:00', 'x', split];
+  const run = (withColumn) => {
+    const head = withColumn ? H : H.slice(0, 11);
+    const rows = [head].concat([
+      R('2026-12-03', 'Ann', 10, 1, 9, ''),                    // before the column: no split
+      R('2026-12-04', 'Ann', 10, 2, 8, ''),
+      R('2026-12-07', 'Ann', 12, 1, 11, sp(4, 1, 3, 900, 3)),   // the first split day
+      R('2026-12-08', 'Ann', 11, 0, 11, sp(2, 0, 2, 600, 2)),
+      R('2026-12-07', 'Bo', 6, 1, 5, '{}'),                    // a split day, no Spanish leg
+    ].map((r) => (withColumn ? r : r.slice(0, 11))));
+    const sheet = {
+      getLastRow: () => rows.length, getLastColumn: () => head.length,
+      getRange: (r, cc, n, w) => {
+        const slice = rows.slice(r - 1, r - 1 + n).map((row) => row.slice(cc - 1, cc - 1 + w));
+        return { getValues: () => slice, getDisplayValues: () => slice.map((row) => row.map(String)) };
+      },
+    };
+    const ctx = {
+      CONFIG: { CDR_CACHE_KEY: 'k', CDR_CACHE_TTL: 1 },
+      CDR: { DATE: 2, AGENT: 3, QUEUE_EXT: 4, TOTAL_UNIQUE: 5, TOTAL_RUNG: 6, TOTAL_MISSED: 7, TOTAL_ANSWERED: 8, TTT: 9, ATT: 10 },
+      CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
+      getCdrSS_: () => ({ getSheetByName: () => sheet, getSpreadsheetTimeZone: () => 'UTC' }),
+      validateCdrColumns_: () => null, getCdrNameMap_: () => ({}), cdrRosterHash_: () => 'h',
+      cdrParseHms_: (s) => { const p = String(s || '').split(':').map(Number); return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : 0; },
+      cdrFmtHms_: (n) => String(n), getCdrPartialDays_: () => ({ marks: {} }), cdrPartialDayCounts_: () => false, cdrPartialDaysDegraded_: () => false,
+      Utilities: { formatDate: () => '' }, console: { warn() {} }, JSON: JSON,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(['cdrRowDateIso_', 'cdrDqeWindowSpan_', 'cdrAnswerPct_', 'isCdrQueueSentinel_', 'getCdrAgentMetrics_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+    pf1CdrHelpers_(ctx);
+    return JSON.parse(JSON.stringify(ctx.getCdrAgentMetrics_('2026-12-03', '2026-12-08', ['Ann', 'Bo'])));
+  };
+  const out = run(true);
+  const ann = out.agents.Ann;
+  assert.deepStrictEqual([ann.totalRung, ann.totalAnswered, ann.totalMissed], [43, 39, 4], 'THE TOTALS STAY WHOLE — the Spanish calls are inside them, never taken out');
+  assert.deepStrictEqual(ann.spanish, { rung: 6, answered: 5, missed: 1, talkSec: 1500, attSec: 300, pctAnswered: 83 }, 'the Spanish part, from the two split days only');
+  assert.deepStrictEqual(ann.split, { days: 4, splitDays: 2, from: '2026-12-07' }, 'her coverage: two of four days, from the first split day');
+  assert.deepStrictEqual(out.agents.Bo.spanish, { rung: 0, answered: 0, missed: 0, talkSec: 0, attSec: null, pctAnswered: null }, "'{}': a measured zero");
+  assert.deepStrictEqual(out.meta.queueSplit, { column: true, days: 4, splitDays: 2, from: '2026-12-07' }, 'the window: four call days, two with a split');
+  const noCol = run(false);
+  assert.ok(!('spanish' in noCol.agents.Ann) && !('split' in noCol.agents.Ann), 'no column: no Spanish figure and no coverage on an agent');
+  assert.deepStrictEqual(noCol.meta.queueSplit, { column: false, days: 0, splitDays: 0, from: null }, 'and the window says the column is missing');
+  assert.deepStrictEqual([noCol.agents.Ann.totalRung, noCol.agents.Ann.totalAnswered], [43, 39], 'the totals are the same either way');
+});
+
+test('26post S3: the team payload — each rep\'s Spanish part rides the manager\'s rows, the team total is theirs, and a REP is sent neither (g33, F36); the keys are bumped (INV-85) (source + driven)', () => {
+  const src = stripJsComments_(serverSource());
+  const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
+  assert.ok(/spanish: cdr && cdr\.spanish \? cdr\.spanish : null,/.test(team) && /if \(rep\.spanish\) \{/.test(team), 'a manager row carries the rep\'s Spanish part; the team total sums them');
+  assert.ok(/team_metrics_v10:/.test(team) && /metrics_my_v7:/.test(src) && /metrics_range_v7:/.test(src) && /'cdr_metrics_v6'/.test(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8')), 'every cache that holds the new shape is bumped');
+  const ctx = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
+  const v = JSON.parse(JSON.stringify(ctx.teamMetricsRepView_({ teamTotals: { rung: 5, activeReps: 3, recentReps: 4, attSeconds: 280, spanish: { rung: 2, answered: 2 } },
+    reps: [{ spanish: { rung: 2 } }], queueSplit: { column: true, days: 3, splitDays: 1, from: '2026-12-07', extra: 'x' } })));
+  assert.ok(!('spanish' in v.teamTotals) && !('reps' in v), 'a rep is never sent a Spanish figure');
+  assert.deepStrictEqual(v.queueSplit, { column: true, days: 3, splitDays: 1, from: '2026-12-07' }, 'the window\'s split dates ride, field by field (FQ7)');
+  assert.deepStrictEqual([v.teamTotals.activeReps, v.teamTotals.recentReps, v.teamTotals.attSeconds], [3, 4, 280], 'the card\'s team figures ride');
+});
+
+test('26post S1: the headline card — the partner\'s goal sparkline (green above the target, amber below, a no-data day skipped), the figures grid, the Spanish cell beside whole totals, the split chip and the per-rep Spanish cell (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Math, isFinite, Array, Object });
+  c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>';
+  ['mStatCell_', 'mHeroCardHtml_', 'mPctValueHtml_', 'mGoalSparkSvg_', 'mSpanishStatCells_', 'mSplitChipHtml_', 'mTeamStatCells_', 'mFmtTalk_', 'mNoCallData_', 'mNoCallCell_', 'mTeamSpanishCell_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  // The goal sparkline.
+  const tr = [{ pctAnswered: 90 }, { pctAnswered: null }, { pctAnswered: 80 }, { pctAnswered: 88 }];
+  const svg = c.mGoalSparkSvg_(tr, 'pctAnswered', 85);
+  assert.ok(/class="m-gs-above"/.test(svg) && /class="m-gs-below"/.test(svg) && /class="m-spark-target"/.test(svg), 'both fills and the dashed target');
+  assert.strictEqual((/points="([^"]+)"/.exec(svg)[1].split(' ')).length, 3, 'THE NO-DATA DAY IS SKIPPED — three points, never a drop to zero (M9)');
+  assert.ok(/role="img"/.test(svg) && /latest 88%, target 85%/.test(svg), 'read aloud as the latest day against the target');
+  assert.strictEqual(c.mGoalSparkSvg_([{ pctAnswered: 90 }], 'pctAnswered', 85), '', 'one day: no chart');
+  assert.strictEqual(c.mGoalSparkSvg_(tr, 'pctAnswered', null), '', 'no target: no goal chart (H2 — no standard, no verdict)');
+  const gy = Number(/m-spark-target" x1="4" y1="([\d.]+)"/.exec(svg)[1]);
+  const above = /class="m-gs-above" d="([^"]+)"/.exec(svg)[1].match(/L[\d.]+,([\d.]+)/g).map((p) => Number(p.split(',')[1]));
+  const below = /class="m-gs-below" d="([^"]+)"/.exec(svg)[1].match(/L[\d.]+,([\d.]+)/g).map((p) => Number(p.split(',')[1]));
+  assert.ok(above.every((y) => y <= gy + 1e-9) && below.every((y) => y >= gy - 1e-9), 'the green fill stays above the target line, the amber below it');
+  // The Spanish cell.
+  assert.strictEqual(c.mSpanishStatCells_(null, 41, 'my').length, 0, 'no split day: no Spanish cell');
+  assert.strictEqual(c.mSpanishStatCells_({ rung: 0, answered: 0, missed: 0 }, 41, 'my').length, 0, 'no Spanish leg: none either');
+  const cell = c.mSpanishStatCells_({ rung: 12, answered: 11, missed: 1, attSec: 300 }, 41, 'my')[0];
+  assert.ok(/m-stat-l">Spanish</.test(cell) && /m-stat-v">11</.test(cell) && /27% of answered/.test(cell) && /inside the totals beside this figure, never added to them/.test(cell), cell);
+  // The split chip.
+  assert.strictEqual(c.mSplitChipHtml_({ days: 3, splitDays: 3, from: '2026-12-01' }, { column: true }), '', 'every day split: no chip');
+  assert.ok(/per-queue detail starts 2026-12-07/.test(c.mSplitChipHtml_({ days: 5, splitDays: 3, from: '2026-12-07' }, { column: true })), 'days before the split: named by the first split day');
+  assert.ok(/no per-queue detail for these dates/.test(c.mSplitChipHtml_({ days: 5, splitDays: 0, from: null }, { column: true })));
+  assert.ok(/no per-queue column/.test(c.mSplitChipHtml_(null, { column: false })), 'no column: said as that');
+  // The Team grid.
+  const labels = (cells) => Array.from(cells).map((h) => /m-stat-l">([^<]+)</.exec(h)[1]);   // a fresh array in this realm
+  const t = { rung: 40, answered: 36, missed: 4, attFormatted: '0:04:30', tttFormatted: '3:00:00', activeReps: 4, recentReps: 6, spanish: { rung: 9, answered: 8, missed: 1, attSec: 280 } };
+  assert.deepStrictEqual(labels(c.mTeamStatCells_(t, false, true)), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk', 'Active', 'Spanish']);
+  assert.ok(/m-stat-v">4 of 6</.test(c.mTeamStatCells_(t, false, true).join('')), 'one day: N of the reps with calls in 30 days');
+  assert.ok(/m-stat-v">4</.test(c.mTeamStatCells_(t, true, true).join('')) && !/ of 6/.test(c.mTeamStatCells_(t, true, true).join('')), 'a range: N alone');
+  assert.ok(!labels(c.mTeamStatCells_(t, false, false)).includes('Spanish'), 'a rep\'s view of the team: no Spanish cell');
+  assert.deepStrictEqual(labels(c.mTeamStatCells_({ hasCallData: false, callDataPending: true }, false, true)), ['Calls'], 'no call data: one cell that says why');
+  // The per-rep cell.
+  assert.ok(/m-sp-share">20%/.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: { rung: 9, answered: 8, missed: 1 }, split: { days: 5, splitDays: 5 } })));
+  assert.ok(/>0</.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: { rung: 0, answered: 0, missed: 0 }, split: { days: 5, splitDays: 5 } })), 'split days, no Spanish leg: a measured 0');
+  assert.ok(/>—</.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: null, split: { days: 5, splitDays: 0 } })) && /no per-queue detail/.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: null })), 'no split day: a dash with its reason, never 0');
+  assert.ok(/per-queue detail starts 2026-12-07/.test(c.mTeamSpanishCell_({ totalAnswered: 40, spanish: { rung: 9, answered: 8, missed: 1 }, split: { days: 5, splitDays: 3, from: '2026-12-07' } })), 'some days before the split: the title says so');
+  // The card routes its % through the one helper.
+  const card = c.mHeroCardHtml_({ label: 'X', pct: null, stats: [c.mStatCell_('Rung', 3)], spark: '', foot: '' });
+  assert.ok(/m-hero-value"><span class="unit">—/.test(card) && !/m-h2-spark/.test(card) && !/m-h2-foot/.test(card), 'no rate: a dash; no trend, no foot: neither drawn');
+});
+
+console.log('\n26post O1 (operator 2026-12-09) — the OOP Order tool on the OopPricing sheet');
+
+const o1Ctx_ = () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isFinite });
+  vm.runInContext("var OOP_ORDER_QTY_MAX = 99; var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
+  ['oopHeaderRole_', 'oopNameCol_', 'oopRowObj_', 'oopPriceByLabel_', 'oopMoney_', 'oopOrderTotals_', 'oopOrderElig_', 'oopOrderFromRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.hcpcsParse_ = () => ({ raw: '', tokens: [] });
+  return c;
+};
+// The operator's real header shape: HCPCS in A, the item in C, three priced totals.
+const O1_H = ['HCPCS', 'Category', 'Item', 'OOP Price - pick-up', 'W/ Shipping Cost', 'W/ Tech Delivery Cost', 'Area Eligibility', 'Effective Price Date'];
+const O1_ROWS = [
+  ['K0800', 'POV', 'Drive Scout 3 Wheel', '$920.00', '$1,070.00', '$1,220.00', 'Open', '09/16/2026'],
+  ['K0801', 'POV', 'Drive Scout 3 Wheel', '$990.00', '$1,140.00', '', 'Open', '09/16/2026'],     // same name, another code (K7)
+  ['E1392', 'O2', 'Portable Oxygen Concentrator', 'Call for price', '', '', 'FL', ''],
+];
+
+test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS NOW — the row by name AND code, the price by its column, the unit price verbatim, the totals computed from it; a changed price, a vanished item, a non-amount and an unconfirmed out-of-area order all refuse (driven over the operator\'s header shape)', () => {
+  const c = o1Ctx_();
+  const run = (od, ctx) => JSON.parse(JSON.stringify(c.oopOrderFromRows_(od, O1_H, O1_ROWS, ctx || { taxOn: false, rate: 0 })));
+  const base = { item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'Available anywhere in the US.' } };
+  const ok = run(base);
+  assert.ok(!ok.error, ok.error);
+  assert.deepStrictEqual([ok.details.source, ok.details.item, ok.details.code, ok.details.method, ok.details.unitPrice, ok.details.qty, ok.details.subtotal, ok.details.totalCost, ok.details.taxAmt],
+    ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2, '2140.00', '2140.00', ''], 'the price as the sheet displays it; 2 × 1,070.00');
+  assert.strictEqual(ok.details.effective, '09/16/2026');
+  const k0801 = run(Object.assign({}, base, { code: 'K0801', unitPrice: '$1,140.00' }));
+  assert.strictEqual(k0801.details.totalCost, '2280.00', 'K7: the row with this name AND this code — never its namesake');
+  const moved = run(Object.assign({}, base, { unitPrice: '$1,000.00' }));
+  assert.ok(/The price of Drive Scout 3 Wheel \(W\/ Shipping Cost\) is now \$1,070\.00 in the OOP pricing sheet \(it read \$1,000\.00/.test(moved.error), 'THE COMMITMENT: a price that changed since the rep picked it refuses, saying what it is now');
+  assert.ok(/no longer in the OOP pricing sheet/.test(run(Object.assign({}, base, { code: 'K9999' })).error), 'a vanished row refuses');
+  assert.ok(/no longer has a "W\/ Tech Delivery Cost" price/.test(run(Object.assign({}, base, { code: 'K0801', method: 'W/ Tech Delivery Cost', unitPrice: '' })).error), 'a column with no price refuses');
+  assert.ok(/not one amount/.test(run({ item: 'Portable Oxygen Concentrator', code: 'E1392', method: 'OOP Price - pick-up', unitPrice: 'Call for price', qty: 1 }).error), '"Call for price" is not a price to multiply');
+  [0, 100, 1.5, 'x'].forEach((q) => assert.ok(/whole number from 1 to 99/.test(run(Object.assign({}, base, { qty: q })).error), 'quantity ' + q));
+  assert.ok(/Pick the item from the pricing sheet/.test(run({ qty: 1 }).error), 'no item: a refusal that names both ways out');
+  const out = Object.assign({}, base, { elig: { verdict: 'no', why: '3,770 mi from Honolulu (>100 mi).' } });
+  assert.ok(/outside the delivery area for Drive Scout 3 Wheel\. Tick the confirmation/.test(run(out).error), 'outside the area and not confirmed: refused');
+  const conf = run(Object.assign({}, out, { elig: Object.assign({}, out.elig, { confirmed: true }) }));
+  assert.ok(!conf.error && conf.details.elig.verdict === 'no' && conf.details.elig.confirmed === true, 'confirmed: it goes, and the email says so');
+  assert.strictEqual(run(Object.assign({}, base, { elig: { verdict: 'yes!' } })).details.elig.verdict, 'unchecked', 'an answer this app cannot name is "unchecked" — never a yes nobody gave');
+  const tax = run(base, { taxOn: true, rate: 0.0825 });
+  assert.deepStrictEqual([tax.details.taxAmt, tax.details.totalCost], ['176.55', '2316.55'], 'the tax on the subtotal, when the toggle is on');
+  assert.deepStrictEqual([run(Object.assign({}, base, { rxPresent: 'Yes' }), { taxOn: true, rate: 0.0825 }).details.taxAmt], ['0.00 (Rx Exempt)']);
+  assert.deepStrictEqual([c.oopMoney_('$1,070.00'), c.oopMoney_('920'), c.oopMoney_('Call for price'), c.oopMoney_('$90-$120'), c.oopMoney_('')], [1070, 920, null, null, null]);
+});
+
+test('26post O1: oopOrderVerify_ — an order by hand passes as entered and is MARKED; an unreadable sheet refuses (the fail direction is closed); and both the preview and the send verify, the send BEFORE it takes the lock (g17) (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math, JSON });
+  c.updateInfoToSubformKey_ = (u) => (String(u).toLowerCase() === 'oop order' ? 'oop' : '');
+  c.oopSheet_ = () => { throw new Error('tab missing'); };
+  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
+  c.oopOrderFromRows_ = () => ({ details: { source: 'sheet' } });
+  vm.runInContext('var OOP_MAX_ROWS = 5000;', c);
+  vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), c);
+  const v = (sel) => JSON.parse(JSON.stringify(c.oopOrderVerify_(sel)));
+  assert.deepStrictEqual(v({ updateInfo: 'OOP Order', oopDetails: { baseCost: '10.00', totalCost: '10.00' } }).details, { baseCost: '10.00', totalCost: '10.00', source: 'manual' }, 'by hand: passed as entered, marked manual');
+  assert.deepStrictEqual(v({ updateInfo: 'Close Order', oopDetails: null }).details, null, 'not an OOP Order: nothing to do');
+  assert.ok(/could not be read, so the price could not be verified: tab missing/.test(v({ updateInfo: 'OOP Order', oopDetails: { source: 'sheet', item: 'X' } }).error), 'an unreadable sheet REFUSES — an unverified commitment is never sent');
+  const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
+  assert.ok(send.indexOf('oopOrderVerify_(') < send.indexOf('lock.waitLock('), 'the sheet read is BEFORE the lock');
+  assert.ok(/selections\.oopDetails = oopPre\.details;/.test(send), 'and the send renders the verified details');
+  const prev = stripJsComments_(extractRawFunction('Code.js', 'previewCallNoteEmail'));
+  assert.ok(/const oopV = oopOrderVerify_\(selections\);[\s\S]*selections\.oopDetails = oopV\.details;/.test(prev), 'the preview verifies too — it shows what the send will');
+});
+
+test('26post O1: the email — an order from the sheet names the item, code, delivery method, unit price, quantity, totals and the delivery area, every value escaped; an order by hand says it is not from the sheet (driven)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isNaN, parseFloat });
+  c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let taxFlag = false;
+  c.getFlag_ = () => taxFlag;
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
+  ['oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
+  const d = { source: 'sheet', item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', effective: '09/16/2026', qty: 2, subtotal: '2140.00', taxAmt: '', totalCost: '2140.00',
+    elig: { verdict: 'no', why: 'Outside Texas', confirmed: true } };
+  const html = c.renderOopDetailsHtml_(d, P);
+  assert.ok(!/<img/.test(html) && /Scout &lt;img src=x&gt;/.test(html), 'the item escaped (g37)');
+  ['K0800', 'W/ Shipping Cost', '$1,070.00', 'price effective 09/16/2026', '>2<', '$2140.00', 'OUTSIDE the delivery area — Outside Texas (the rep confirmed the customer was told)', 'Price read from the OOP pricing sheet when this email was sent'].forEach((t) => assert.ok(html.indexOf(t) >= 0, t + ' in ' + html));
+  assert.ok(!/Est\. Sales Tax/.test(html), 'no tax row with the toggle off');
+  taxFlag = true;
+  assert.ok(/Est\. Sales Tax/.test(c.renderOopDetailsHtml_(Object.assign({}, d, { taxAmt: '176.55' }), P)), 'the tax row with it on');
+  taxFlag = false;
+  const man = c.renderOopDetailsHtml_({ source: 'manual', baseCost: '10.00', shippingCost: '5.00', shippingLabel: 'Custom', totalCost: '15.00' }, P);
+  assert.ok(/Price entered by hand — not from the OOP pricing sheet\./.test(man) && /Base Cost/.test(man), 'by hand: the old breakdown, said to be by hand');
+  const txt = c.buildCallNoteEmailText_({}, { updateInfo: 'OOP Order', departments: [], oopDetails: d }, 'S');
+  assert.ok(/Item:\s+Scout <img src=x> \(K0800\)/.test(txt) && /Quantity:\s+2/.test(txt) && /Delivery area: OUTSIDE/.test(txt), 'the plain-text copy carries the same');
+  const res = c.generateOOPResolutionText_({ oopDetails: d, shippingDetails: { patResp: 'Collected', verifiedAddr: true, patientLoc: 'Home', docsTo: 'Email' } });
+  assert.ok(/Collected Total: \$2140\.00 \(2 × Scout <img src=x> K0800, W\/ Shipping Cost @ \$1,070\.00\)/.test(res), res);
+});
+
+test('26post O1: the order form\'s helpers — the delivery methods are the item\'s price columns (a non-amount cannot be ordered), the totals, this item\'s delivery-area answer by name AND code, the recent list, and "outside" asks for a confirmation (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Math, isFinite, Array, Object, JSON });
+  c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>';
+  vm.runInContext('var CN_OOP_RECENT_MAX = 6;', c);
+  ['cnOopMethods_', 'cnOopOrderTotals_', 'cnOopEligFrom_', 'cnOopRecentNext_', 'cnOopMoneyFmt_', 'cnOopEligHtml_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const m = JSON.parse(JSON.stringify(c.cnOopMethods_({ prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }, { label: 'Quote', value: 'Call for price' }] })));
+  assert.deepStrictEqual(m.map((x) => x.amount), [920, 1070, null], 'one choice per price column; "Call for price" cannot be ordered at a price');
+  assert.strictEqual(c.cnOopMethods_({ price: '$50' })[0].amount, 50, 'a single-price sheet has one');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopOrderTotals_(1070, 2, true, false, 0.0825))), { subtotal: 2140, tax: 176.55, total: 2316.55 });
+  assert.strictEqual(c.cnOopMoneyFmt_(2140), '$2,140.00');
+  const res = { items: [{ name: 'Scout', code: 'K0801', oop: { verdict: 'yes', why: 'w1' } }, { name: 'Scout', code: 'K0800', oop: { verdict: 'no', why: 'far' } }] };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopEligFrom_(res, 'Scout', 'K0800', '75038'))), { verdict: 'no', why: 'far', confirmed: false, address: '75038' }, 'THIS item\'s answer (K7), never its namesake\'s');
+  assert.strictEqual(c.cnOopEligFrom_({ items: [] }, 'Scout', 'K0800', 'x').verdict, 'unknown', 'a reply without the item cannot answer');
+  assert.ok(/Could not find/.test(c.cnOopEligFrom_({ error: 'Could not find that location' }, 'S', '', 'x').error), 'a failed check is that failure (g128)');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopRecentNext_([{ name: 'A', code: '1' }, { name: 'B', code: '2' }, { name: 'A', code: '1' }], { name: 'B', code: '2' }))),
+    [{ name: 'B', code: '2' }, { name: 'A', code: '1' }], 'newest first, once');
+  assert.strictEqual(c.cnOopRecentNext_(Array.from({ length: 10 }, (_, i) => ({ name: 'n' + i, code: '' })), { name: 'x', code: '' }).length, 6, 'capped');
+  const no = c.cnOopEligHtml_({ verdict: 'no', why: 'far <b>' });
+  assert.ok(/role="alert"/.test(no) && /id="cnO-elig-ok"/.test(no) && /far &lt;b>/.test(no), 'outside: an alert, the why escaped, and a confirmation box');
+  assert.ok(!/cnO-elig-ok/.test(c.cnOopEligHtml_({ verdict: 'yes', why: 'ok' })) && /Not checked yet/.test(c.cnOopEligHtml_(null)), 'inside: no box; unchecked: said');
+});
+
+console.log('\n26post O2 (operator 2026-12-09) — item pictures for the OOP Order tool');
+
+test('26post O2: what an image cell holds — an in-cell image (its content URL, then the address it came from), an =IMAGE("https…") formula, or a bare https address; anything else is no picture (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopImageSource_'), c);
+  const cell = (cu, src) => ({ getContentUrl: () => cu, getUrl: () => src });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageSource_(cell('https://lh7.googleusercontent.com/abc', 'https://shop.example/scout.png'), ''))),
+    { kind: 'cell', url: 'https://lh7.googleusercontent.com/abc', alt: 'https://shop.example/scout.png', sig: 'https://shop.example/scout.png' }, 'an in-cell image inserted by URL: the content URL first, the source after; the SOURCE names it');
+  assert.strictEqual(c.oopImageSource_(cell('https://lh7.googleusercontent.com/abc', null), '').sig, 'https://lh7.googleusercontent.com/abc', 'an uploaded one: named by its content URL');
+  assert.strictEqual(c.oopImageSource_(cell('', ''), ''), null, 'a cell image with no address: nothing to fetch');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageSource_('', '=IMAGE("https://shop.example/x.jpg", 1)'))), { kind: 'formula', url: 'https://shop.example/x.jpg', alt: '', sig: 'https://shop.example/x.jpg' });
+  assert.strictEqual(c.oopImageSource_('https://shop.example/y.png', '').kind, 'url');
+  assert.strictEqual(c.oopImageSource_('http://shop.example/y.png', ''), null, 'not https: not fetched');
+  assert.strictEqual(c.oopImageSource_('Red scooter', ''), null, 'text is not a picture');
+});
+
+test('26post O2: a fetch sends the script\'s token ONLY to a Google host, asks a Google-hosted cell image for a small size first, and a failure never quotes the address (the content URL is the deployer\'s) (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext('var OOP_IMAGE_THUMB_PX = 600;', c);
+  ['oopImageGoogleHost_', 'oopImageTries_', 'oopImageFetch_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.deepStrictEqual([c.oopImageGoogleHost_('https://lh3.googleusercontent.com/a'), c.oopImageGoogleHost_('https://docs.google.com/x'),
+    c.oopImageGoogleHost_('https://evilgoogle.com/x'), c.oopImageGoogleHost_('https://googleusercontent.com.evil.io/x'), c.oopImageGoogleHost_('http://lh3.googleusercontent.com/a')],
+    [true, true, false, false, false], 'a Google host by its name, never by a look-alike');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageTries_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/a', alt: 'https://shop.example/a.png' }))),
+    ['https://lh3.googleusercontent.com/a=s600', 'https://lh3.googleusercontent.com/a', 'https://shop.example/a.png'], 'the small size first, then as it is, then the source');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.oopImageTries_({ kind: 'url', url: 'https://shop.example/a.png' }))), ['https://shop.example/a.png'], 'another host is fetched as given');
+  const calls = [];
+  const fetchStub = (answers) => ({ fetch: (u, o) => { calls.push({ u, auth: !!(o && o.headers && o.headers.Authorization) }); const a = answers(u, calls.length); if (a === 'throw') throw new Error('DNS error for ' + u); return { getResponseCode: () => a, getBlob: () => ({ getContentType: () => 'image/png; charset=binary', getBytes: () => [1, 2] }) }; } });
+  c.ScriptApp = { getOAuthToken: () => 'tok' };
+  c.Utilities = { base64Encode: () => 'AQI=' };
+  c.UrlFetchApp = fetchStub(() => 403);
+  let r = c.oopImageFetch_({ kind: 'url', url: 'https://shop.example/a.png', alt: '' });
+  assert.ok(calls.every((x) => !x.auth) && /answered 403/.test(r.error), 'THE REGRESSION GUARD: a 403 from another host is never retried with the token');
+  assert.ok(!/shop\.example|https/.test(r.error), 'an answered failure says the code, never the address: ' + r.error);
+  calls.length = 0;
+  c.UrlFetchApp = fetchStub(() => 404);
+  r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/SECRET', alt: '' });
+  assert.ok(/answered 404/.test(r.error) && !/SECRET|googleusercontent|https/.test(r.error), 'a cell image that answers 404 names the code, not its content URL: ' + r.error);
+  calls.length = 0;
+  c.UrlFetchApp = fetchStub((u, n) => (n === 1 ? 403 : 200));
+  r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/a', alt: '' });
+  assert.ok(calls[0].auth === false && calls[1].auth === true && /googleusercontent/.test(calls[1].u), 'a Google host may be retried with the token');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { contentType: 'image/png', base64: 'AQI=' }, 'the type without its parameters');
+  calls.length = 0;
+  c.UrlFetchApp = fetchStub(() => 'throw');
+  r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/SECRET', alt: '' });
+  assert.ok(r.error && !/SECRET|googleusercontent|https/.test(r.error), 'a failure says why without the address: ' + r.error);
+});
+
+test('26post O2: each press plans its work — a picture whose source is unchanged and whose bytes are stored is KEPT without a fetch; at most N are fetched and the rest are "later"; no picture is said; a picture read before is kept beside a failure (driven + source)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopImagePlan_'), c);
+  const h = (x) => 'h:' + x;
+  const items = [
+    { name: 'A', code: '1', src: { sig: 'sa' } },
+    { name: 'B', code: '2', src: { sig: 'sb-new' } },
+    { name: 'C', code: '3', src: null },
+    { name: 'D', code: '4', src: { sig: 'sd' } },
+    { name: 'E', code: '5', src: { sig: 'se' } },
+  ];
+  const prior = { 'A\u00011': { key: 'oopimg-a', sig: 'h:sa' }, 'B\u00012': { key: 'oopimg-b', sig: 'h:sb-old' } };
+  const plan = JSON.parse(JSON.stringify(c.oopImagePlan_(items, prior, { 'oopimg-a': 1, 'oopimg-b': 1 }, 2, h)));
+  assert.deepStrictEqual(plan.rows.map((r) => r.name + ':' + r.status), ['A:kept', 'B:fetch', 'C:none', 'D:fetch', 'E:later'], 'kept / fetch / none / later');
+  assert.strictEqual(plan.fetch, 2, 'the cap holds');
+  assert.strictEqual(plan.rows[1].prevKey, 'oopimg-b', 'a changed source remembers the picture it had, kept if the new one fails');
+  const gone = JSON.parse(JSON.stringify(c.oopImagePlan_([items[0]], prior, {}, 5, h)));
+  assert.strictEqual(gone.rows[0].status, 'fetch', 'a key the store no longer holds is fetched again — never kept as a ghost');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'syncOopItemImages'));
+  assert.ok(src.indexOf("emp.isAdmin") < src.indexOf('oopSheet_()'), 'the caller is checked before any read (F58)');
+  assert.ok(src.indexOf('oopImageFetch_(') < src.indexOf('lock.waitLock('), 'every fetch runs BEFORE the lock (g17)');
+  assert.ok(/r\.detail = why \+ \(r\.prevKey \? ' — the image read before is kept' : ''\);/.test(src), 'a failure keeps the earlier picture, and says so');
+  const cfg = fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8');
+  assert.ok(/KB_IMAGE_REF_SKIP_TABS = \[[^\]]*'OopImages', 'OopImageIndex'\]/.test(cfg), 'the article-image clean-up never reads the item pictures (FO-26-98 removes unused ARTICLE images)');
+  const search = stripJsComments_(extractRawFunction('Code.js', 'searchOopPricing'));
+  const attach = stripJsComments_(extractRawFunction('Code.js', 'oopAttachImageKeys_'));
+  assert.ok(/oopAttachImageKeys_\(matches\)/.test(search) && /try \{ imgIdx = oopImageIndex_\(\); \} catch \(eI\) \{ imgIdx = \{\}; \}/.test(attach) && /m\.imageKey = e\.key;/.test(attach), 'a search carries each item\'s picture KEY — never an address — and a failed index read never fails the search (FO-26-112: through the one helper)');
+  assert.ok(!/getContentUrl|contentUrl/.test(search) && !/getContentUrl/.test(stripJsComments_(extractRawFunction('Code.js', 'getOopItemImages'))), 'no endpoint a page calls touches a content URL');
+});
+
+test('26post O2: the picker\'s picture slot — the image once loaded, a quiet box while loading, "no picture" with its reason when the read failed, nothing for an item with none; and the admin section names every failed picture (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String });
+  c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>'; c.loSweep = () => '<sweep>';
+  vm.runInContext('var CN_OOP_IMG = {};', c);
+  ['cnOopThumbHtml_', 'cnOopImagesSecHtml_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  assert.strictEqual(c.cnOopThumbHtml_('', 'sm'), '', 'no picture: nothing drawn');
+  assert.ok(/is-loading/.test(c.cnOopThumbHtml_('oopimg-x', 'sm')), 'loading: a quiet box');
+  c.CN_OOP_IMG['oopimg-x'] = { url: 'data:image/png;base64,AA' };
+  assert.ok(/<img class="cn-oopo-thumb is-lg" data-oopimg="oopimg-x" alt="" src="data:image\/png;base64,AA">/.test(c.cnOopThumbHtml_('oopimg-x', 'lg')));
+  c.CN_OOP_IMG['oopimg-y'] = { failed: true, why: 'The picture is no longer stored <b>' };
+  const f = c.cnOopThumbHtml_('oopimg-y', 'sm');
+  assert.ok(/is-none/.test(f) && /title="The picture is no longer stored &lt;b>"/.test(f) && !/<img/.test(f), 'a failed read: no broken image, the reason in its title');
+  const sec = c.cnOopImagesSecHtml_({ read: true, items: 42, withImage: 37, readAt: 'd', later: 2, failed: [] },
+    { success: true, read: 4, kept: 32, stored: 3, none: 5, later: 0, failed: [{ item: 'Bench <x>', code: 'K1', why: 'the image address answered 404' }] });
+  assert.ok(/37 of 42 items have a picture/.test(sec) && /2 not read yet — press again/.test(sec), 'the index: how many, and what is left');
+  assert.ok(/Read 4 · unchanged 32 · stored 3 new · no picture 5/.test(sec) && /Bench &lt;x> \(K1\) — the image address answered 404/.test(sec), 'the press: its counts, and each failure by item with why');
+  assert.ok(/Not read yet/.test(c.cnOopImagesSecHtml_({ read: false }, null)), 'never read: said');
+  assert.ok(/could not be read: boom/.test(c.cnOopImagesSecHtml_({ error: 'boom' }, null)), 'an unreadable index: said, never "none"');
+});
+
+console.log('\n26post N (operator 2026-12-09) — email notifications per person; FO-26-112 pictures in the other pickers');
+const nCtx_ = (extra) => {
+  const c = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, Logger: { log() {} } }, extra || {}));
+  vm.runInContext(['NOTIFY_EMAIL_TYPES', 'NOTIFY_ALWAYS', 'NOTIFY_PREFS_TAB', 'NOTIFY_PREFS_HEADERS', 'NOTIFY_PREFS_CACHE_KEY', 'NOTIFY_PREFS_CACHE_SEC', 'NOTIFY_OFF_REASON']
+    .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
+  vm.runInContext('var _notifyPrefsMemo = null;', c);
+  ['notifyPrefsFromRows_', 'notifyPrefsAll_', 'notifyEmailWanted_', 'notifyKeep_', 'notifyOff_', 'notifyTypesFor_', 'notifyOffListApply_', 'getMyNotifyPrefs', 'saveMyNotifyPrefs']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+};
+const nJ = (x) => JSON.parse(JSON.stringify(x));
+
+test('26post N: the stored row is the types a person turned OFF — only keys the registry offers survive (an always-emailed or unknown key can never switch a send off), the latest row wins, a cell with no address is skipped; a change moves only the keys offered (driven)', () => {
+  const c = nCtx_();
+  const m = nJ(c.notifyPrefsFromRows_([
+    ['Rep@X.com', 'payWeek, eod,docs,bogus', 1], ['', 'eod', 2], ['not-an-address', 'eod', 3], ['mgr@x.com', '', 4], ['rep@x.com', 'adjustDecision', 5]]));
+  assert.deepStrictEqual(m, { 'rep@x.com': { adjustDecision: true }, 'mgr@x.com': {} }, 'lowercased, the later row wins, docs (always) and an unknown key dropped');
+  assert.deepStrictEqual(nJ(c.notifyPrefsFromRows_([['a@x.com', 'docs,coaching,system,formFailed', 1]])), { 'a@x.com': {} }, 'THE GUARD: no always-emailed key can be stored as off');
+  const allowed = ['payWeek', 'eod'];
+  assert.strictEqual(c.notifyOffListApply_('eod', { payWeek: false, adjustRequests: false, eod: true }, allowed), 'payWeek', 'off added, on removed, a key not offered to this person ignored');
+  assert.strictEqual(c.notifyOffListApply_('payWeek,eod', { payWeek: 'no' }, allowed), 'eod,payWeek', 'a value that is not a boolean moves nothing; the list is sorted');
+});
+
+test('26post N: who is offered what — every person their own emails, a manager the manager ones and the app\'s alarms, a Spanish Inbox member the assignment email; documents to sign and coaching are listed as always emailed for everyone (driven)', () => {
+  const c = nCtx_();
+  const keys = (o) => o.types.map((t) => t.key);
+  const rep = c.notifyTypesFor_({ isManager: false }, false), sp = c.notifyTypesFor_({ isManager: false }, true), mgr = c.notifyTypesFor_({ isManager: true }, false);
+  assert.ok(keys(rep).indexOf('adjustDecision') >= 0 && keys(rep).indexOf('adjustRequests') < 0 && keys(rep).indexOf('spanishAssigned') < 0, 'a rep: their own emails only');
+  assert.ok(keys(sp).indexOf('spanishAssigned') >= 0, 'a Spanish member: the assignment email');
+  assert.ok(keys(mgr).indexOf('adjustRequests') >= 0 && keys(mgr).indexOf('managerBrief') >= 0, 'a manager: the manager emails');
+  const always = (o) => o.always.map((t) => t.key).join(',');
+  assert.strictEqual(always(rep), 'docs,coaching,formFailed', 'documents and coaching always, for everyone (the operator\'s decision)');
+  assert.strictEqual(always(mgr), 'docs,coaching,formFailed,system', 'and the app\'s alarms for a manager');
+  const optional = {}; c.NOTIFY_EMAIL_TYPES.forEach((t) => { optional[t.key] = 1; assert.ok(t.label && t.inApp, t.key + ' names where it still shows in the app (in-app is always on)'); });
+  ['docs', 'coaching'].forEach((k) => assert.ok(!optional[k], k + ' is never an optional type'));
+});
+
+test('26post N: notifyEmailWanted_ — an email someone turned off is not sent; an always-emailed or unknown type, an empty address and an UNREADABLE store all send (a nuisance beats a miss), and a store that failed is not re-read for every recipient; notifyKeep_ keeps the order and logs each off recipient as "off" under the digest key (driven)', () => {
+  let reads = 0, fail = false;
+  const logs = [];
+  const c = nCtx_({ logDigestDelivery_: (k, r, st, n, why) => logs.push([k, r.join(','), st, n, why].join('|')) });
+  c.notifyPrefsAll_ = () => { reads++; if (fail) throw new Error('quota'); return { 'a@x.com': { payWeek: true }, 'm@x.com': { managerBrief: true } }; };
+  assert.strictEqual(c.notifyEmailWanted_('A@x.com', 'payWeek'), false, 'turned off: not sent (case-insensitive)');
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'eod'), true, 'another type: sent');
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'docs'), true, 'an always-emailed type is never asked');
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'nope'), true, 'an unknown type sends');
+  assert.strictEqual(c.notifyEmailWanted_('', 'payWeek'), true, 'no address: the caller decides');
+  assert.deepStrictEqual(nJ(c.notifyKeep_(['m@x.com', 'n@x.com', 'a@x.com'], 'managerBrief', 'managerBrief', 3)), ['n@x.com', 'a@x.com'], 'kept in order');
+  assert.deepStrictEqual(logs, ['managerBrief|m@x.com|off|3|turned off by the recipient'], 'the off recipient is a delivery row, never a silent gap');
+  assert.deepStrictEqual(nJ(c.notifyKeep_('a@x.com, b@x.com', 'payWeek')), ['b@x.com'], 'a comma list too; no digest key, no row');
+  assert.strictEqual(logs.length, 1);
+  assert.strictEqual(c.notifyOff_('a@x.com', 'payWeek', 'payWeek', 1), true, 'notifyOff_: true when turned off');
+  assert.strictEqual(c.notifyOff_('', 'payWeek', 'payWeek', 1), false, 'and never for an empty address');
+  fail = true; vm.runInContext('_notifyPrefsMemo = null;', c); reads = 0;
+  assert.strictEqual(c.notifyEmailWanted_('a@x.com', 'payWeek'), true, 'THE FAIL DIRECTION: an unreadable store sends');
+  assert.strictEqual(c.notifyEmailWanted_('m@x.com', 'managerBrief'), true);
+  assert.strictEqual(reads, 1, 'and is read once in this run, not once per recipient');
+});
+
+test('26post N: the store — a missing tab is everyone on (not a failure); a read is cached, never with a failure in it (driven)', () => {
+  const puts = [];
+  let tab = null;
+  const c = nCtx_({ CacheService: { getScriptCache: () => ({ get: () => null, put: (k, v) => puts.push(k + '=' + v) }) },
+    getAdpSS_: () => ({ getSheetByName: () => tab }) });
+  assert.deepStrictEqual(nJ(c.notifyPrefsAll_()), {}, 'no tab: everyone has every email');
+  vm.runInContext('_notifyPrefsMemo = null;', c);
+  tab = { getLastRow: () => 2, getRange: () => ({ getValues: () => [['a@x.com', 'eod', 1]] }) };
+  assert.deepStrictEqual(nJ(c.notifyPrefsAll_()), { 'a@x.com': { eod: true } });
+  assert.ok(puts.length === 2 && puts[1] === 'notify_prefs_v1={"a@x.com":{"eod":true}}', 'cached under its key');
+  vm.runInContext('_notifyPrefsMemo = null;', c);
+  tab = { getLastRow: () => { throw new Error('Service Spreadsheets failed'); } };
+  assert.throws(() => c.notifyPrefsAll_(), /Service Spreadsheets/, 'a failed read THROWS — the caller decides what it means');
+  assert.strictEqual(puts.length, 2, 'and nothing was cached for it (g129)');
+});
+
+test('26post N: getMyNotifyPrefs — the caller\'s own switches, offered by role; an unreadable store is SAID, never drawn as everything on; saveMyNotifyPrefs refuses before the lock, moves only the keys this person is offered, merges into the stored row in place (F18) and drops the cache (driven)', () => {
+  const sheetRows = [['other@x.com', 'eod', 1], ['rep@x.com', 'payWeek', 2]];
+  const wrote = [], appended = [], removed = [];
+  let locked = 0, emp = { id: 'E1', email: 'Rep@x.com', isManager: false }, failRead = false;
+  const tab = { getLastRow: () => sheetRows.length + 1,
+    getRange: (r, col, n) => ({ getValues: () => sheetRows.slice(r - 2, r - 2 + n).map((x) => x.slice()), setValues: (v) => { wrote.push([r, v[0].slice(0, 2)]); sheetRows[r - 2] = v[0]; } }) };
+  const c = nCtx_({ getEmployeeInfo_: () => emp, canSeeSpanishInbox_: () => false, getFlag_: () => false,
+    LockService: { getScriptLock: () => ({ waitLock: () => { locked++; }, releaseLock() {} }) },
+    getAdpSS_: () => ({ getSheetByName: () => tab }), sheetSafeRows_: (r) => r,
+    appendRowsSafe_: (sh, rows) => appended.push(rows[0].slice(0, 2)),
+    CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove: (k) => removed.push(k) }) },
+    writeAuditLog_() {} });
+  const real = c.notifyPrefsAll_;
+  c.notifyPrefsAll_ = () => { if (failRead) throw new Error('quota'); return real(); };
+  let r = nJ(c.getMyNotifyPrefs());
+  assert.ok(r.types.every((t) => t.group === 'all'), 'a rep is offered their own emails only');
+  assert.strictEqual(r.types.filter((t) => t.key === 'payWeek')[0].on, false, 'their stored choice');
+  assert.strictEqual(r.types.filter((t) => t.key === 'eod')[0].on, true, 'not another person\'s');
+  failRead = true; vm.runInContext('_notifyPrefsMemo = null;', c);
+  assert.ok(/could not be read/.test(c.getMyNotifyPrefs().error), 'THE HONEST FAILURE: an unreadable store is an error, never every switch on');
+  failRead = false;
+  emp = null;
+  assert.ok(/not registered/.test(c.saveMyNotifyPrefs({ eod: false }).error) && locked === 0, 'an unregistered caller is refused before the lock');
+  emp = { id: 'E1', email: 'Rep@x.com', isManager: false };
+  assert.ok(/Nothing to change/.test(c.saveMyNotifyPrefs({ adjustRequests: false, docs: false }).error) && locked === 0, 'a key this person is not offered moves nothing (a manager email, an always-emailed one)');
+  r = nJ(c.saveMyNotifyPrefs({ eod: false }));
+  assert.ok(r.success && r.on.eod === false && r.on.payWeek === false, 'merged: eod off, payWeek still off (another tab\'s change kept)');
+  assert.deepStrictEqual(nJ(wrote), [[3, ['rep@x.com', 'eod,payWeek']]], 'the person\'s own row rewritten in place');
+  assert.deepStrictEqual(removed, ['notify_prefs_v1'], 'and the cache dropped');
+  emp = { id: 'E2', email: 'new@x.com', isManager: true };
+  r = nJ(c.saveMyNotifyPrefs({ managerBrief: false }));
+  assert.ok(r.success && r.on.managerBrief === false, 'a manager may turn the brief off');
+  assert.deepStrictEqual(nJ(appended), [['new@x.com', 'managerBrief']], 'a person with no row gets one');
+});
+
+test('26post N: THE NET — every automated sender asks the recipient\'s preference, or sends one of the always-emailed kinds; documents to sign and coaching never ask; every optional type is read by a sender and every type a sender names exists (derived from the server\'s appSendMail_ calls)', () => {
+  const src = stripJsComments_(serverSource());
+  const fns = {};
+  const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g;
+  let mm; const starts = [];
+  while ((mm = re.exec(src))) starts.push([mm[1], mm.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  const c = nCtx_();
+  const always = {}; c.NOTIFY_ALWAYS.forEach((a) => a.senders.forEach((f) => { always[f] = a.key; }));
+  // A sender whose preference is asked by its CALLER, which builds the list it is handed.
+  const DELEGATED = {
+    sendManagerFlagDigest_: ['sendCallNotesWeeklyDigests', 'sendCallNotesUrgentDigest'],
+    sendOneRepEodDigest_: ['sendCallNotesEodDigest'],
+    sendManagerBriefEmail_: ['sendManagerDailyBrief'],
+    sendTrainingOverdueEmail_: ['sendTrainingOverdueDigest'],
+  };
+  const asks = (body) => /\bnotify(Keep_|Off_|EmailWanted_)\(/.test(body);
+  const senders = Object.keys(fns).filter((f) => f !== 'appSendMail_' && /\bappSendMail_\(/.test(fns[f]));
+  assert.ok(senders.length >= 25, 'sanity: the net sees the senders (' + senders.length + ')');
+  const bad = [];
+  senders.forEach((f) => {
+    if (always[f]) { if (asks(fns[f])) bad.push(f + ' is always-emailed (' + always[f] + ') yet asks a preference'); return; }
+    if (asks(fns[f])) return;
+    if (DELEGATED[f]) {
+      const callers = Object.keys(fns).filter((g) => g !== f && new RegExp('\\b' + f + '\\(').test(fns[g]));
+      assert.deepStrictEqual(callers.sort(), DELEGATED[f].slice().sort(), 'every caller of ' + f + ' is named, so none can skip the preference');
+      DELEGATED[f].forEach((g) => { if (!asks(fns[g])) bad.push(g + ' hands ' + f + ' a list it never filtered'); });
+      return;
+    }
+    bad.push(f + ' sends an automated email and neither asks the preference nor is named on NOTIFY_ALWAYS');
+  });
+  assert.deepStrictEqual(bad, [], 'every automated sender is decided');
+  Object.keys(always).forEach((f) => assert.ok(fns[f], 'NOTIFY_ALWAYS names a real function: ' + f));
+  const used = {};
+  const lit = /\bnotify(?:Keep_|Off_|EmailWanted_)\([^;]*?'([A-Za-z]+)'/g;
+  Object.keys(fns).forEach((f) => { if (/^notify(Keep_|Off_|EmailWanted_|TypesFor_)$/.test(f)) return; let x; while ((x = lit.exec(fns[f]))) used[x[1]] = (used[x[1]] || 0) + 1; });
+  const known = c.NOTIFY_EMAIL_TYPES.map((t) => t.key);
+  Object.keys(used).forEach((k) => assert.ok(known.indexOf(k) >= 0, 'a sender asks for a type the registry does not offer: ' + k));
+  known.forEach((k) => assert.ok(used[k], 'the registry offers a switch no sender reads (g04): ' + k));
+  ['notifyEmpDocIssued_', 'notifyEmpDocSigned_', 'sendEmployeeOverdueDocsEmail_', 'coachSendMail_'].forEach((f) =>
+    assert.ok(fns[f] && !asks(fns[f]), f + ' — documents to sign and coaching are always emailed (the operator\'s decision)'));
+});
+
+test('26post N: what a switch changes in each job — the off recipient is logged "off" and the rest are sent; a digest everyone turned off sends nothing and is not a failure (driven: the brief, the dept reminder, the pay-week make-up)', () => {
+  const src = stripJsComments_(serverSource());
+  assert.ok(/if \(notifyOff_\(email, 'payWeek', 'payWeek', 1\)\) \{ sentNow\.push\(String\(email\)\.toLowerCase\(\)\); continue; \}/.test(src),
+    'pay week: an off recipient is recorded as handled today, so the hourly make-up run does not log it again');
+  const dept = stripJsComments_(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'));
+  assert.ok(/const to = notifyKeep_\(mgrEmails, 'deptReqReminder', 'deptReqReminder', overdue\.length\);\s*if \(!to\.length\) return \{ outcome: automationOutcome_\('ok'\) \};/.test(dept), 'the dept reminder: everyone off is an ok run');
+  assert.ok(!/to: mgrEmails\.join/.test(dept) && /to: to\.join\(','\)/.test(dept), 'and it mails only the kept list');
+  const esc = stripJsComments_(extractRawFunction('Code.js', 'sendSpanishEscalationDigest'));
+  assert.ok(/if \(!to\.length\) return \{ outcome: res\.truncated \? automationOutcome_\('partial'/.test(esc), 'the escalation: everyone off keeps a capped read partial');
+  const urgent = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
+  assert.ok(/sendManagerFlagDigest_\(toU,/.test(urgent) && /logDigestDelivery_\('urgent', toU, 'sent'/.test(urgent) && !/logDigestDelivery_\('urgent', mgrEmails, 'sent'/.test(urgent), 'the urgent digest: sent to, and logged as sent to, the kept list only');
+  const weekly = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesWeeklyDigests'));
+  assert.ok(/sendManagerFlagDigest_\(to, label/.test(weekly) && /logDigestDelivery_\('weekly', to, 'sent'/.test(weekly), 'the weekly digests: the kept list');
+});
+
+test('FO-26-112: every endpoint that lists OopPricing items carries the picture KEY through the one helper — the price search AND the drawer\'s eligibility answer (source)', () => {
+  const elig = stripJsComments_(extractRawFunction('Code.js', 'checkOopEligibility'));
+  const search = stripJsComments_(extractRawFunction('Code.js', 'searchOopPricing'));
+  assert.ok(/oopAttachImageKeys_\(items\);\s*return \{ success: true, formatted:/.test(elig), 'the eligibility answer: keys attached to the items it returns');
+  assert.ok(/oopAttachImageKeys_\(matches\)/.test(search), 'the price search');
+  const src = stripJsComments_(serverSource());
+  assert.strictEqual((src.match(/\.imageKey = /g) || []).length, 1, 'ONE place sets a key — a second endpoint does not grow its own reader (g126)');
+});
+
+test('26post N: the panel — one switch per email in its group, where it still shows in the app, the always-emailed list; a loading state, an error said; switches are buttons so the overlay\'s discard guard never asks (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({ String, Array, Object, JSON, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), icon: (n) => '<i data-i="' + n + '"></i>' });
+  vm.runInContext(/^var NOTIFY_PREFS_GROUPS_ = [\s\S]*?;$/m.exec(core)[0] + '\n' + extractFnFrom(core, 'notifyPrefsHtml_'), c);
+  assert.ok(/Loading your email settings/.test(c.notifyPrefsHtml_({ loading: true })), 'loading');
+  assert.ok(/role="alert"[\s\S]*could not/.test(c.notifyPrefsHtml_({ res: { error: 'Your email settings could not be read just now.' } })), 'an error is said, not drawn as switches');
+  const html = c.notifyPrefsHtml_({ busy: { eod: true }, msg: 'Not saved — quota.', msgBad: true, res: { briefOn: true,
+    types: [{ key: 'payWeek', group: 'all', on: false, label: 'Pay week', inApp: 'Time / PTO' }, { key: 'eod', group: 'all', on: true, label: 'EOD', inApp: 'Call Notes' },
+      { key: 'managerBrief', group: 'manager', on: true, label: 'Brief', inApp: 'Dashboard' }],
+    always: [{ key: 'docs', label: 'Documents to sign', why: 'Always emailed — HR.' }] } });
+  assert.ok(/For you[\s\S]*Pay week[\s\S]*For managers[\s\S]*Brief/.test(html) && !/Spanish Inbox<\/h3>/.test(html), 'grouped; an empty group is not drawn');
+  assert.ok(/aria-checked="false"[^>]*data-np-key="payWeek"/.test(html) && /In the app: Time \/ PTO/.test(html), 'the stored state, and where it still shows');
+  assert.ok(/data-np-key="eod" disabled aria-busy="true"/.test(html), 'a switch waiting on the server is disabled');
+  assert.ok(/Always emailed<\/h3>[\s\S]*Documents to sign[\s\S]*Always emailed — HR\./.test(html), 'the always-emailed list, with its reason');
+  assert.ok(/daily brief is on/.test(html), 'a manager is told what rides the brief');
+  assert.ok(/np-err" role="status">Not saved — quota\./.test(html), 'a failed save is said');
+  assert.ok(!/<input/.test(html), 'THE GUARD: no input — a change event would mark the overlay dirty and Done would ask "Discard changes?" about work that was already saved');
+});
+
+console.log('\n26post G (operator 2026-12-10) — the New day card; FO-26-114');
+test('26post G: the card is due on the first use of a window last used on an EARLIER day AND idle for hours — a shift that crosses midnight (the India team\'s evening) never stops that long, so the card never lands on a call (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({});
+  vm.runInContext(extractFnFrom(core, 'newDayDue_'), c);
+  const H = 3600000, IDLE = Number(/var NEWDAY_IDLE_MS = (\d+) \* 60 \* 60 \* 1000;/.exec(core)[1]) * H;
+  assert.strictEqual(IDLE, 4 * H, 'four hours');
+  const now = Date.UTC(2026, 11, 10, 14, 0);
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - 14 * H, '2026-12-10', now, IDLE), true, 'left open overnight: due');
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - IDLE, '2026-12-10', now, IDLE), true, 'exactly the idle: due');
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - 20 * 60000, '2026-12-10', now, IDLE), false, 'THE GUARD: a shift crossing midnight, used 20 minutes ago — not due');
+  assert.strictEqual(c.newDayDue_('2026-12-10', now - 14 * H, '2026-12-10', now, IDLE), false, 'a long idle on the same day — not due (reload is the deploy beacon\'s job)');
+  assert.strictEqual(c.newDayDue_('', now - 14 * H, '2026-12-10', now, IDLE), false, 'no day known yet — never guessed');
+  assert.strictEqual(c.newDayDue_('2026-12-09', now - 14 * H, '', now, IDLE), false);
+  vm.runInContext(extractFnFrom(core, 'newDayDayText_'), c);
+  assert.deepStrictEqual([c.newDayDayText_('2026-12-09'), c.newDayDayText_('2027-01-01'), c.newDayDayText_('nope')], ['Wednesday, Dec 9', 'Friday, Jan 1', ''], 'the day as words, whatever the browser\'s timezone');
+});
+
+test('26post G: the clock line is read from a FRESH state for everyone — not clocked in, clocked in since the first clock-in, on lunch, clocked out; ADP-kept hours and a day off said as such; a failed read says so (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Array });
+  vm.runInContext(extractFnFrom(core, 'remindFmtMin_') + '\n' + extractFnFrom(core, 'newDayStatus_'), c);
+  const S = (st) => JSON.parse(JSON.stringify(c.newDayStatus_(st)));
+  assert.deepStrictEqual(S(null), { text: 'Checking your clock…', tone: '' });
+  assert.strictEqual(S({ error: 'x' }).tone, 'warn');
+  assert.ok(/kept in ADP/.test(S({ clockRemindersOff: true, punches: [] }).text), 'the India team: their hours are kept in ADP, never "not clocked in"');
+  assert.ok(/day off/.test(S({ offToday: true, punches: [] }).text));
+  assert.deepStrictEqual(S({ punches: [], timezoneAbbr: 'CST' }), { text: 'You are not clocked in yet today.', tone: 'warn' });
+  const P = (...t) => t.map((x) => ({ type: x[0], time: x[1] }));
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04:00']), timezoneAbbr: 'CST' }).text, 'You are clocked in since 8:04 AM CST.');
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04'], ['LunchOut', '12:30']), timezoneAbbr: 'CST' }).text, 'You are on lunch since 12:30 PM CST.');
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04'], ['LunchOut', '12:30'], ['LunchIn', '13:01']) }).text, 'You are clocked in since 8:04 AM.', 'back from lunch: still since the first clock-in');
+  assert.strictEqual(S({ punches: P(['ClockIn', '08:04'], ['ClockOut', '17:02']), timezoneAbbr: 'CST' }).text, 'You clocked out at 5:02 PM CST.');
+  assert.ok(/^function presenceOnGesture_\(e\) \{\s*try \{\s*if \(newDayOnGesture_\(\)\) return;\s*actCount_\(e\);/.test(stripJsComments_(extractFnFrom(core, 'presenceOnGesture_')).trim()),
+    'the presence handler asks FIRST — a gesture behind the card is neither counted nor pinged');
+});
+
+test('FO-26-114: the composer\'s price-picker sub-line is sized on its base rule, not only inside the OOP Order picker (source)', () => {
+  const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
+  assert.ok(/\.cn-oop-row-eff \{[^}]*font-size: 11\.5px;/.test(cn), 'the base rule carries the size');
+  assert.ok(!/\.cn-oopo-search \.cn-oop-row-eff/.test(cn), 'and the scoped copy is gone — one rule');
+});
+
+console.log('\n26post FO round 3 (operator 2026-12-10) — contrast, note coverage, overtime and holidays for managers, roster dates');
+const r3J = (x) => JSON.parse(JSON.stringify(x));
+const r3Ctx_ = (extra) => {
+  const c = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, isFinite, Error, RegExp }, extra || {}));
+  vm.runInContext(['var CN_FILLER_MIN_WORDS = \\d+;', 'var CN_FILLER_WORDS = [^;]+;', 'var CN_NOTE_BURST_MIN = \\d+;', 'var CN_NOTE_BURST_GAP_SEC = \\d+;', 'var CN_THIN_LIST_MAX = \\d+;']
+    .map((re) => new RegExp(re).exec(serverSource())[0]).join('\n'), c);
+  ['cnNoteCoverage_', 'cnNoteFillerReason_', 'cnNoteBursts_', 'cnThinNotesFrom_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+};
+
+test('FO-26-107: a note that looks like filler — almost no words, placeholder words only, or an exact copy of another that day (caller, patient, issue, resolution) — is said with its reason; a template with a different caller is not a copy; a real note passes (driven)', () => {
+  const c = r3Ctx_();
+  const seen = {};
+  const R = (caller, pt, issue, res) => c.cnNoteFillerReason_(caller, pt, issue, res, seen);
+  assert.strictEqual(R('Ann', 'TRX-1', 'x', ''), 'empty', 'one letter is no words');
+  assert.strictEqual(R('Ann', 'TRX-1', '<b>ok</b>', ''), 'empty', 'tags stripped; one word is below the minimum');
+  assert.strictEqual(R('Ann', 'TRX-1', 'test test', 'n/a'), 'placeholder', 'only placeholder words');
+  assert.strictEqual(R('Ann', 'TRX-1', 'aaaa', 'zzzzz'), 'placeholder', 'one character repeated');
+  assert.strictEqual(R('Ann', 'TRX-1', 'Order status', 'Shipped Friday'), '', 'a real note counts');
+  assert.strictEqual(R('Ann', 'TRX-1', 'Order status', 'Shipped Friday'), 'copy', 'the same note again that day is a copy');
+  assert.strictEqual(R('Ben', 'TRX-2', 'Order status', 'Shipped Friday'), '', 'THE GUARD: a template used for another caller is not a copy');
+  assert.strictEqual(c.cnNoteFillerReason_('Ann', 'TRX-1', 'Order status', 'Shipped Friday', {}), '', 'a new day starts a new map');
+  assert.strictEqual(c.cnNoteFillerReason_('Ann', 'TRX-1', 'Order status', 'Shipped Friday', null), '', 'with no map the copy rule is off');
+});
+
+test('FO-26-107: coverage counts notes less filler over answered calls, never over 100%, and null with no calls; a burst (five or more, each within the gap) is listed for managers and never counted out (driven)', () => {
+  const c = r3Ctx_();
+  assert.deepStrictEqual([c.cnNoteCoverage_(12, 10, 0), c.cnNoteCoverage_(12, 10, 4), c.cnNoteCoverage_(3, 0, 0), c.cnNoteCoverage_(2, 10, 5), c.cnNoteCoverage_(9, 10)],
+    [100, 80, null, 0, 90], 'capped at 100; filler out; no calls is no rate; never negative; no filler argument counts every note');
+  const s = (n) => n * 1000;
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(0), s(10), s(20), s(30), s(40), s(200)])), [0, 1, 2, 3, 4], 'five within 20 s of each other');
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(0), s(10), s(20), s(30), s(100)])), [], 'four is not a burst');
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(40), s(0), s(20), s(10), s(30)])), [0, 1, 2, 3, 4], 'save order does not matter');
+  assert.deepStrictEqual(r3J(c.cnNoteBursts_([s(0), null, s(10), s(20), s(30), s(40)])), [0, 2, 3, 4, 5], 'a note with no stamp is skipped, not a break');
+  const notes = [0, 5, 10, 15, 20].map((t, k) => ({ noteId: 'n' + k, dateLocal: '2026-12-09', timestamp: '2026-12-09T10:00:' + String(t).padStart(2, '0') + 'Z', caller: 'C' + k, patientAndTrx: 'P', issue: 'Real issue', resolution: 'Real resolution' }));
+  notes.push({ noteId: 'n9', dateLocal: '2026-12-09', timestamp: '2026-12-09T15:00:00Z', caller: 'X', patientAndTrx: '', issue: 'test', resolution: '' });
+  const r = r3J(c.cnThinNotesFrom_('Sam', '2026-12-09', '2026-12-09', notes));
+  assert.deepStrictEqual([r.filler, r.bursts, r.items.length, r.truncated], [1, 5, 6, 0 > 1], 'one filler note, five in a burst');
+  assert.deepStrictEqual(r.items.map((x) => x.noteId + ':' + x.reasons.join('+')), ['n0:burst', 'n1:burst', 'n2:burst', 'n3:burst', 'n4:burst', 'n9:empty']);
+  assert.strictEqual(r.items[0].time, '10:00', 'the time from the stamp');
+});
+
+test('FO-26-107: the counts — the tally counts filler per day and keeps it (cnwin v2); every coverage endpoint passes it; the thin list is MANAGER-gated before any read, ids and reasons only; the shift table counts it too (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite });
+  vm.runInContext(['var CN_FILLER_MIN_WORDS = \\d+;', 'var CN_FILLER_WORDS = [^;]+;'].map((re) => new RegExp(re).exec(serverSource())[0]).join('\n'), c);
+  ['isoFromUtc_', 'cnWinDays_', 'cnNoteFillerReason_', 'cnWindowTally_', 'cnWindowTotals_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.cnDateLocalString_ = (v) => String(v);
+  const per = r3J(c.cnWindowTally_(['2026-12-09', '2026-12-09', '2026-12-09'], ['', '', ''], 0, '2026-12-09', '2026-12-09',
+    [['A', 'P', 'Order status', 'Shipped'], ['A', 'P', 'Order status', 'Shipped'], ['B', '', 'test', '']]));
+  assert.deepStrictEqual(per['2026-12-09'], { n: 3, i: 0, t: 0, s: 0, f: 2 }, 'a copy and a placeholder: two of three');
+  assert.strictEqual(r3J(c.cnWindowTotals_(per)).notes.filler, 2);
+  const m = stripJsComments_(serverSource());
+  assert.ok(/var CN_WIN_COUNT_PREFIX = 'cnwin:v2:';/.test(m) && /JSON\.stringify\(\[c\.n, c\.i, c\.t, c\.s, c\.f\]\)/.test(m), 'the kept day carries the filler count, under a new key (INV-85)');
+  assert.strictEqual((m.match(/cnNoteCoverage_\([^)]*noteRes\.filler\)/g) || []).length, 4, 'the four per-rep Stats coverage sites pass it');
+  assert.ok(/cnNoteCoverage_\(teamTotals\.noteCount, teamTotals\.answered, teamTotals\.noteFiller\)/.test(m) && /cnNoteCoverage_\(reps\[ri\]\.totalNotes, cdr \? cdr\.totalAnswered : 0, reps\[ri\]\.noteFiller\)/.test(m), 'the team total and the shift table');
+  // Driven: a rep (not a manager) is refused before the roster or any Sheet is read.
+  let rosterReads = 0;
+  const gc = vm.createContext({ String, Number, Math, Object, Array, JSON, getEmployeeInfo_: () => ({ id: 'E1', isManager: false }),
+    getEmployeeRosterRows_: () => { rosterReads++; return [['h']]; }, cnWinDays_: () => ['2026-12-01'] });
+  vm.runInContext(extractRawFunction('Code.js', 'managerGetThinNotes'), gc);
+  assert.deepStrictEqual([gc.managerGetThinNotes('E2', '2026-12-01', '2026-12-01').error, rosterReads], ['Manager access required.', 0], 'THE GATE: a rep is refused before any read');
+  gc.getEmployeeInfo_ = () => null;
+  assert.strictEqual(gc.managerGetThinNotes('E2', '2026-12-01', '2026-12-01').error, 'Manager access required.', 'no caller is refused too');
+  const g = stripJsComments_(extractRawFunction('Code.js', 'managerGetThinNotes'));
+  assert.ok(g.indexOf("'Manager access required.'") < g.indexOf('getEmployeeRosterRows_') && g.indexOf('getEmployeeRosterRows_') < g.indexOf('getCallNotesSheet_'), 'refused before any read');
+  assert.ok(/empRosterEmail_\(rows\[i\]\)/.test(g) && /cnEnrolledSheetId_\(rows\[i\]\)/.test(g), 'a rep on the roster, column L through the one predicate (F14)');
+  const tv = stripJsComments_(extractRawFunction('Code.js', 'teamMetricsRepView_'));
+  assert.ok(!/noteFiller/.test(tv) && !/reps:/.test(tv), 'THE GUARD: a rep\'s view of Team Metrics has no per-rep rows, so no filler counts');
+});
+
+test('FO-26-108: each period\'s overtime and holiday hours per rep by the pay statement\'s rules — over whole weeks (a week starting before the period still counts to 40), a marked day, a holiday worked, a holiday credited only up to today and inside the rep\'s dates (FO-26-109) (driven)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, normalizeDate_: (v) => String(v) });
+  vm.runInContext(payOtSrc_(), c);
+  const roster = [{ id: 'A', name: 'Ann', payCycle: 'Monthly' }, { id: 'B', name: 'Ben', payCycle: 'Monthly' }, { id: 'C', name: 'Cy', payCycle: 'Biweekly' }];
+  // Ann: 9 h Sun Nov 29 .. Fri Dec 4 — 54 h in one week; the period starts Tue Dec 1.
+  const ann = {}; ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].forEach((d) => { ann[d] = 9; });
+  const per = { A: ann, B: { '2026-12-07': 9, '2026-12-25': 4 }, C: { '2026-12-07': 10 } };
+  const marks = [['h'], ['B', '2026-12-07', 'yes', 'm@x', 1]];
+  const hol = { '2026-12-25': 'Christmas', '2026-12-26': 'Boxing Day (a Saturday)' };
+  const periods = [{ cycle: 'Monthly', start: '2026-12-01', end: '2026-12-31' }, { cycle: 'Biweekly', error: 'no anchor' }];
+  const r = r3J(c.payCloseOvertime_(roster, per, hol, marks, periods, '2026-12-28', 8, { B: { start: '2026-12-26', end: '' } }));
+  const ann1 = r[0].filter((x) => x.id === 'A')[0], ben = r[0].filter((x) => x.id === 'B')[0];
+  assert.strictEqual(ann1.overtime, 14, 'past 40 in the Sunday–Saturday week, counted from the Sunday before the period (54 − 40)');
+  assert.strictEqual(ann1.holiday, 8, 'Christmas, a weekday, credited — the Saturday holiday not');
+  assert.strictEqual(ben.overtime, 1 + 4, 'a marked weekday\'s hours past 8, and a holiday worked is all overtime');
+  assert.strictEqual(ben.holiday, 0, 'FO-26-109: Ben started after Christmas — not credited');
+  assert.deepStrictEqual(r[1], [], 'a period with an error lists nothing');
+  assert.deepStrictEqual(r3J(c.payCloseOvertime_(roster, per, hol, marks, periods, '2026-12-20', 8, {}))[0].filter((x) => x.id === 'A')[0].holiday, 0, 'a holiday still to come is not credited');
+  assert.ok(!r[0].some((x) => x.id === 'C'), 'another pay cycle\'s rep is not in this period');
+  assert.deepStrictEqual(r3J(c.payWholeWeeks_('2026-12-01', '2026-12-31')), { start: '2026-11-29', end: '2027-01-02' });
+  assert.deepStrictEqual(r3J(c.payDaysIn_({ A: ann }, '2026-12-01', '2026-12-02')), { A: { '2026-12-01': 9, '2026-12-02': 9 } });
+});
+
+test('FO-26-108: Team Punches marks each rep row with its overtime over the month\'s whole weeks, and names a holiday\'s reps whose dates leave it out; the close card and the calendar read their marks in one read each (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite });
+  vm.runInContext(payOtSrc_(), c);
+  const days = {};
+  ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].forEach((d) => { days[d] = { reps: [{ id: 'A', name: 'Ann', hours: 9 }, { id: 'B', name: 'Ben', hours: null }], off: [] }; });
+  c.teamCalendarOvertime_(days, {}, []);
+  assert.deepStrictEqual(r3J([days['2026-12-03'].reps[0].overtime, days['2026-12-04'].reps[0].overtime, days['2026-12-04'].reps[0].otWhy]), [5, 9, ['week']], 'past 40 on the Thursday and all of Friday');
+  assert.ok(!('overtime' in days['2026-12-04'].reps[1]), 'an incomplete day has no figure to split');
+  const ex = r3J(c.teamCalendarHolidayExceptions_({ '2026-12-25': 'Christmas', '2026-12-26': 'Sat' }, { B: { start: '2026-12-28', end: '' } }, { A: { name: 'Ann' }, B: { name: 'Ben' } }));
+  assert.deepStrictEqual(ex, { '2026-12-25': ['Ben'] }, 'Ben started after it; a weekend holiday credits nobody');
+  const cal = stripJsComments_(extractRawFunction('Code.js', 'getTeamCalendar'));
+  assert.ok(/teamCalendarOvertime_\(days, holWide, marksRows\);/.test(cal) && /if \(d\.substring\(0, 7\) !== monthIso\) delete days\[d\];/.test(cal) && /otError = e\.message/.test(cal), 'the split, then the month only; a failed read said');
+  const close = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.ok(/payCloseOvertime_\(roster, perDayWide, holidays, otSheet \? otSheet\.getDataRange\(\)\.getValues\(\) : \[\], periods, todayIso, HOLIDAY_CREDIT_HOURS, empDateBoundsFrom_\(rows\)\)/.test(close) && /payError = e\.message/.test(close), 'one marks read, the roster\'s dates, a failure said');
+});
+
+test('FO-26-108: the close card lists each period\'s overtime and holiday hours and says a failed read; Team Punches draws an OT chip with its reason and the holiday credit line naming who is left out (driven)', () => {
+  const sb = buildSandbox([], { esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), icon: () => '', fmtHrs: (h) => h + ' h' });
+  ['payClosePayHtml_', 'tcalOtChipHtml_', 'tcalHolidayNoteHtml_'].forEach((f) => loadFunction(sb, 'tc/script_manager.html', f));
+  vm.runInContext(/var TCAL_OT_WHY = [^;]+;/.exec(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8'))[0], sb);
+  const h = sb.payClosePayHtml_({ pay: [{ name: 'Ann', overtime: 2.5, holiday: 8 }, { name: 'Ben', overtime: 0, holiday: 8 }] }, { holidayCreditHours: 8 });
+  assert.ok(/Ann · OT 2\.5 h · holiday 8 h/.test(h) && /Ben · holiday 8 h/.test(h) && !/Ben · OT/.test(h), 'each rep with what they have');
+  assert.strictEqual(sb.payClosePayHtml_({ pay: [] }, {}), '', 'nothing to list, nothing drawn');
+  assert.ok(/could not be worked out \(quota\) — this is not "none"/.test(sb.payClosePayHtml_({ pay: [] }, { payError: 'quota' })), 'THE HONEST FAILURE');
+  assert.ok(/OT 1\.5 h/.test(sb.tcalOtChipHtml_({ overtime: 1.5, otWhy: ['week'] })) && /past 40 hours this week/.test(sb.tcalOtChipHtml_({ overtime: 1.5, otWhy: ['week'] })));
+  assert.strictEqual(sb.tcalOtChipHtml_({ overtime: 0 }), '');
+  const n = sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-25': 'Christmas' }, holidayCredit: { '2026-12-25': 'credited' }, holidayCreditHours: 8, holidayNotCredited: { '2026-12-25': ['Ben'] } }, '2026-12-25');
+  assert.ok(/8 h holiday hours credited to each rep — not Ben/.test(n));
+  assert.strictEqual(sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-26': 'X' }, holidayCredit: {}, holidayCreditHours: 8 }, '2026-12-26'), '', 'a weekend holiday credits nothing (the server sends no state for it)');
+});
+
+test('FO-26-109: start and end dates — read as yyyy-MM-dd (a typed or formatted cell), bound who is credited a holiday on the export (an offboarded rep WITH an end date is credited the holidays before it); set by Add (today by default) and Offboard, edited by an admin, refused before the lock (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, fmtDate_: (d) => d.toISOString().slice(0, 10) });
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  ['payrollSubjectId_', 'empDateIso_', 'empDatesCover_', 'payHolidayCovers_', 'empDateBoundsFrom_', 'exportHolidayCreditRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  assert.deepStrictEqual([c.empDateIso_('2026-03-02'), c.empDateIso_('2026-03-02 00:00'), c.empDateIso_(''), c.empDateIso_('March'), c.empDateIso_(new Date('2026-03-02T12:00:00Z'))], ['2026-03-02', '2026-03-02', '', '', '2026-03-02']);
+  assert.deepStrictEqual([c.empDatesCover_(null, '2026-01-01'), c.empDatesCover_({ start: '2026-02-01', end: '' }, '2026-01-31'), c.empDatesCover_({ start: '', end: '2026-02-01' }, '2026-02-01'), c.empDatesCover_({ start: '', end: '2026-02-01' }, '2026-02-02')], [true, false, true, false]);
+  const row = (email, id, name, start, end) => { const r = new Array(21).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; r[c.EMP.START_DATE] = start || ''; r[c.EMP.END_DATE] = end || ''; return r; };
+  const roster = [new Array(21).fill('h'), row('a@x', 'E1', 'Ann'), row('b@x', 'E2', 'Ben', '2026-12-01'), row('', 'E3', 'Gone With Date', '', '2026-11-30'), row('', 'E4', 'Gone No Date')];
+  const credits = [{ date: '2026-11-26', name: 'Thanksgiving', hours: 8 }, { date: '2026-12-25', name: 'Christmas', hours: 8 }];
+  const out = r3J(c.exportHolidayCreditRows_(roster, null, credits)).map((x) => x.date + ' ' + x.name);
+  assert.deepStrictEqual(out, ['2026-11-26 Ann', '2026-11-26 Gone With Date', '2026-12-25 Ann', '2026-12-25 Ben'], 'Ben from his start; the leaver before his end; a leaver with no end date as before (left out)');
+  const add = stripJsComments_(extractRawFunction('Code.js', 'empValidateNewEmployee_'));
+  assert.ok(/row\[EMP\.START_DATE\] = startIso \|\| String\(ctx\.today \|\| ''\);/.test(add), 'Add sets the start, today by default');
+  const set = stripJsComments_(extractRawFunction('Code.js', 'adminSetEmployeeDates'));
+  assert.ok(set.indexOf("'Admin access required.'") < set.indexOf('waitLock') && /start > end/.test(set) && set.indexOf('start > end') < set.indexOf('waitLock'), 'refused before the lock, a start after the end by name');
+  assert.ok(/getRange\(at \+ 2, EMP\.START_DATE \+ 1, 1, 2\)\.setValues\(sheetSafeRows_\(\[\[start, end\]\]\)\)/.test(set) && /invalidateRosterCache_\(\)/.test(set), 'T and U in one write, the roster cache dropped (g19)');
+  assert.ok(/const ROSTER_CACHE_KEY = 'employee_roster_v13';/.test(serverSource()), 'the key bumped for the new columns (INV-28)');
+});
+
+test('FO-26-44: the managers\' flagged and urgent queues and the cross-rep search take people ON THE ROSTER only — an offboarded rep\'s notes stay in their Sheet, out of the queues (g03, source)', () => {
+  ['managerAggregateFlagged_', 'managerAggregateUrgent_', 'managerSearchCallNotes'].forEach((f) => {
+    assert.ok(/if \(!sheetId \|\| !empRosterEmail_\(roster\[r\]\)\) continue;/.test(stripJsComments_(extractRawFunction('Code.js', f))), f + ' skips an offboarded rep');
+  });
+});
+
+test('FO-26-110 + FO-26-63: light-mode text — no fade on text that must be read (the crumb separator, a weekend date, a taken break, a done training row, an acknowledged coaching card, an archived tag); amber TEXT is the deep tone (OUT, Missed, the Scratchpad\'s amber); a dash is --muted-2, never the decoration-only --muted-3 (source)', () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '../../web-app', f), 'utf8');
+  assert.ok(/\.breadcrumb \.crumb-sep \{ color: var\(--muted-2\); \}/.test(rd('styles_design_tokens.html')));
+  const st = rd('styles.html');
+  assert.ok(/\.punch-tag\.out \{ color: var\(--warning-deep\); \}/.test(st) && /\.cal-cell\.weekend \.cal-dn \{ color: var\(--muted-2\); \}/.test(st));
+  assert.ok(!/\.clk-brk-chip\.taken \.clk-brk-txt \{[^}]*opacity/.test(rd('tc/script_clock.html')), 'a taken break is struck through, not faded');
+  assert.ok(!/\.tr-row\.done \{[^}]*opacity/.test(rd('train/script_training.html')) && !/\.coach-card\.is-acked \{[^}]*opacity/.test(rd('train/script_coaching.html')) && !/\.cn-tax-row\.is-archived \{[^}]*opacity/.test(rd('cn/script_callnotes.html')), 'shaded, not faded');
+  assert.ok(/\.cn-sp-c-amber  \{ color: var\(--warning-deep\); \}/.test(rd('cn/script_callnotes.html')));
+  assert.ok(/r\.totalMissed > 0 \? '<span style="color:var\(--warning-deep\)">'/.test(rd('metrics/script_metrics.html')), 'FO-26-110: the Team table\'s Missed figures');
+  ['tc/script_manager.html', 'tc/script_timeoff.html'].forEach((f) => assert.ok(!/color:var\(--muted-3\)[^']{0,60}—/.test(rd(f)), f + ': no dash in --muted-3'));
+});
+
+// ── Cycle 27 A1 (INV-530): ONE rule for who a holiday credits ───────────────
+test('Cycle 27 A1: the close card and the export credit a holiday to the SAME people — an offboarded rep only up to an EndDate, one with none named on the card and credited nothing; empDatesCover_ is asked only through payHolidayCovers_ (driven + derived)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, normalizeDate_: (v) => String(v), fmtDate_: (d) => d.toISOString().slice(0, 10) });
+  vm.runInContext(payOtSrc_(), c);
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  ['payrollSubjectId_', 'exportHolidayCreditRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  const row = (email, id, name, end) => { const r = new Array(21).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; r[c.EMP.END_DATE] = end || ''; return r; };
+  const rows = [new Array(21).fill('h'), row('a@x', 'E1', 'Ann'), row('', 'E3', 'Gone With Date', '2026-11-30'), row('', 'E4', 'Gone No Date'), row('', 'E5', 'Left Before', '2026-11-10')];
+  const roster = rows.slice(1).map((r) => ({ id: r[c.EMP.ID], name: r[c.EMP.NAME], payCycle: 'Monthly', offboarded: !c.empRosterEmail_(r) }));
+  const bounds = c.empDateBoundsFrom_(rows);
+  const hol = { '2026-11-26': 'Thanksgiving' };
+  const periods = [{ cycle: 'Monthly', start: '2026-11-01', end: '2026-11-30' }];
+  const per = { E1: { '2026-11-02': 8 }, E3: { '2026-11-02': 8 }, E4: { '2026-11-02': 8 }, E5: { '2026-11-02': 8 } };
+  const card = r3J(c.payCloseOvertime_(roster, per, hol, [], periods, '2026-12-11', 8, bounds))[0].filter((x) => x.holiday > 0).map((x) => x.name).sort();
+  const exp = r3J(c.exportHolidayCreditRows_(rows, null, c.payHolidayCredits_(hol, '2026-11-01', '2026-11-30', 8))).map((x) => x.name).sort();
+  assert.deepStrictEqual(card, ['Ann', 'Gone With Date'], 'THE FIX: the leaver with no end date is not credited by the card');
+  assert.deepStrictEqual(card, exp, 'THE ONE RULE: the close card and the export list name the same people');
+  assert.deepStrictEqual(r3J(c.payCloseHolidayUndated_(roster, per, hol, periods, '2026-12-11', bounds)), [['Gone No Date']], 'the one left out for want of an end date is named');
+  assert.deepStrictEqual(r3J(c.payCloseHolidayUndated_(roster, per, hol, periods, '2026-11-20', bounds)), [[]], 'no holiday credited yet, nobody to name');
+  assert.deepStrictEqual(r3J(c.payCloseHolidayUndated_(roster, { E4: {} }, hol, periods, '2026-12-11', bounds)), [[]], 'a leaver who did not work in the period is not listed');
+  assert.deepStrictEqual([c.payHolidayCovers_(null, false, '2026-11-26'), c.payHolidayCovers_(null, true, '2026-11-26'), c.payHolidayCovers_({ start: '', end: '2026-11-30' }, true, '2026-11-26'), c.payHolidayCovers_({ start: '', end: '2026-11-20' }, true, '2026-11-26')],
+    [true, false, true, false]);
+  const sb = buildSandbox([], { esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), icon: () => '', fmtHrs: (h) => h + ' h' });
+  loadFunction(sb, 'tc/script_manager.html', 'payClosePayHtml_');
+  const h = sb.payClosePayHtml_({ pay: [{ name: 'Ann', overtime: 0, holiday: 8 }], payUndated: ['Gone No Date'] }, { holidayCreditHours: 8 });
+  assert.ok(/Ann · holiday 8 h/.test(h) && /Not credited the holiday hours — no longer on the roster and no end date: Gone No Date/.test(h) && /Team Members/.test(h), 'named with where to set the date');
+  assert.ok(/Gone No Date/.test(sb.payClosePayHtml_({ pay: [], payUndated: ['Gone No Date'] }, {})), 'named even when nobody else has hours');
+  const close = stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'));
+  assert.ok(/p\.payUndated = undated\[i\] \|\| \[\]/.test(close), 'the card is sent the names');
+  // derived: every reader of the roster dates decides a holiday through the one rule
+  const src = stripJsComments_(serverSource());
+  const fns = {}; const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g; let m; const starts = [];
+  while ((m = re.exec(src))) starts.push([m[1], m.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  const callers = Object.keys(fns).filter((f) => f !== 'empDatesCover_' && /\bempDatesCover_\(/.test(fns[f]));
+  assert.deepStrictEqual(callers, ['payHolidayCovers_'], 'empDatesCover_ is asked only through payHolidayCovers_');
+  const users = Object.keys(fns).filter((f) => f !== 'payHolidayCovers_' && /\bpayHolidayCovers_\(/.test(fns[f])).sort();
+  assert.deepStrictEqual(users, ['exportHolidayCreditRows_', 'getMyPayStatement', 'payCloseOvertime_', 'teamCalendarHolidayExceptions_'], 'the four holiday surfaces');
+});
+
+// ── Cycle 27 A2 (INV-507 / INV-529): every ADJ- writer writes column K ──────
+test('Cycle 27 A2: every server function that writes an ADJ- Timesheet row — retyped in place or appended — writes its reason through adpSetAdjReason_, DERIVED from the source (the resume conversion was missing); the resume rewrites the retyped row\'s K and writes the Lunch In\'s before the index records it', () => {
+  const src = stripJsComments_(serverSource());
+  const fns = {}; const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g; let m; const starts = [];
+  while ((m = re.exec(src))) starts.push([m[1], m.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  const writesAdj = (body) => /ADP\.COMMENTS \+ 1\)\.setValue\(sheetSafe_\((`ADJ-|'ADJ-|commentLabel)/.test(body) ||
+    /appendToAdpSheet_\([^;]*(`ADJ-|'ADJ-|commentLabel)/.test(body);
+  const writers = Object.keys(fns).filter((f) => writesAdj(fns[f])).sort();
+  assert.ok(writers.length >= 4, 'sanity: the net sees the writers (' + writers.join(', ') + ')');
+  const bad = writers.filter((f) => !/\badpSetAdjReason_\(/.test(fns[f]));
+  assert.deepStrictEqual(bad, [], 'THE NET: every ADJ- writer writes column K');
+  assert.ok(writers.indexOf('resumeShiftForEmployee_') >= 0, 'the resume conversion is one of them');
+  const rs = fns.resumeShiftForEmployee_;
+  assert.ok(/\n\s*adpSetAdjReason_\(co\.sheet, co\.rowIndex, reason\);/.test(rs), 'the retyped row\'s K is rewritten whether or not there is a reason — the Clock Out\'s old words never label the Lunch Out');
+  assert.ok(/if \(reason\) adpSetAdjReason_\(c\.sheet, c\.sheet\.getLastRow\(\), reason\);/.test(rs) &&
+    rs.indexOf("appendToAdpSheet_(targetEmp, date, inFull, 'IN', 'ADJ-LunchIn')") < rs.indexOf('if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow()') &&
+    rs.indexOf('if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow()') < rs.indexOf('adjustIndexAppend_('), 'the Lunch In\'s reason, after its append and before the index records it');
+});
+
+// ── Cycle 27 A3 (FO-26-92): an approval re-asks the closed-day rule ─────────
+test('Cycle 27 A3: approving a time-off request on a day that has since become a company holiday (or a weekend) is refused by name before any write — the PTO day is not deducted beside the holiday credit; deny stays open; asked before the lock (driven + source)', () => {
+  const rows = [['h'], ['E1', 'Ann', '2026-11-26', 'Full Day', '', 'Pending', 's1'], ['E1', 'Ann', '2026-11-28', 'Full Day', '', 'Pending', 's2'],
+    ['E1', 'Ann', '2026-11-25', 'Full Day', '', 'Pending', 's3']];
+  const t = c23ToCtx_({ rows });
+  const hol = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-26', 's1', 'Approved')));
+  assert.ok(!hol.success && /2026-11-26 is a company holiday \(Thanksgiving Day\)/.test(hol.error) && /Deny this request instead/.test(hol.error), 'THE FIX: ' + JSON.stringify(hol));
+  assert.deepStrictEqual([t.writes.length, t.balance.annual], [0, 10], 'nothing written, nothing deducted');
+  const wk = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-28', 's2', 'Approved')));
+  assert.ok(!wk.success && /is a weekend/.test(wk.error), 'a Saturday too');
+  const deny = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-26', 's1', 'Denied')));
+  assert.ok(deny.success, 'a deny of the holiday request is allowed: ' + JSON.stringify(deny));
+  const ok = JSON.parse(JSON.stringify(t.ctx.updateTimeOffStatus('E1', '2026-11-25', 's3', 'Approved')));
+  assert.ok(ok.success && t.balance.annual === 9, 'a working day is approved and deducted as before');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'updateTimeOffStatus'));
+  assert.ok(src.indexOf("timeOffClosedDayReason_(") < src.indexOf('lock.waitLock(') && src.indexOf("'Manager access required.'") < src.indexOf('timeOffClosedDayReason_('),
+    'the caller first, then the calendar read, then the lock (g17)');
+  assert.ok(/if \(oldStatus !== 'approved' && newStatus === 'Approved' && closedNow\) \{/.test(src) &&
+    src.indexOf('&& closedNow) {') < src.indexOf('sheet.getRange(i + 1, TO.STATUS + 1).setValue(sheetSafe_(newStatus))'), 'refused before the status write');
+});
+
+// ── Cycle 27 A4: Team Punches' holiday note is the server's ─────────────────
+test('Cycle 27 A4: Team Punches\' holiday note says credited only for a holiday that has come — the server sends each weekday holiday\'s state by the pay statement\'s rule, and the page no longer decides a weekday or a credit itself (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite });
+  vm.runInContext(payOtSrc_(), c);
+  assert.deepStrictEqual(r3J(c.teamCalendarHolidayCredits_({ '2026-12-24': 'Christmas Eve', '2026-12-25': 'Christmas', '2026-12-26': 'Sat' }, '2026-12-24')),
+    { '2026-12-24': 'credited', '2026-12-25': 'later' }, 'today credited, tomorrow later, a Saturday absent');
+  const sb = buildSandbox([], { esc: (x) => String(x), icon: () => '', fmtHrs: (h) => h + ' h' });
+  loadFunction(sb, 'tc/script_manager.html', 'tcalHolidayNoteHtml_');
+  const later = sb.tcalHolidayNoteHtml_({ holidayCredit: { '2026-12-25': 'later' }, holidayCreditHours: 8, holidayNotCredited: {} }, '2026-12-25');
+  assert.ok(/8 h holiday hours will be credited to each rep when the day comes\./.test(later) && !/hours credited to each rep/.test(later), 'THE FIX: a holiday still to come is not called credited');
+  assert.strictEqual(sb.tcalHolidayNoteHtml_({ holidays: { '2026-12-25': 'Christmas' }, holidayCreditHours: 8 }, '2026-12-25'), '', 'no server state, no claim');
+  const fn = extractFunction('tc/script_manager.html', 'tcalHolidayNoteHtml_');
+  assert.ok(!/isWeekend|getDay\(/.test(fn), 'the note reads no weekday rule of its own');
+  const cal = stripJsComments_(extractRawFunction('Code.js', 'getTeamCalendar'));
+  assert.ok(/holidayCredit: teamCalendarHolidayCredits_\(holidays, fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)/.test(cal), 'sent with the managers\' today (the close card\'s frame)');
+  assert.ok(/holidayCredit: \{\}/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the screenshot fixture carries the field (INV-185)');
+});
+
+test('Cycle 27 A5: the pay statement\'s holiday read that throws is shipped as holidayError — the statement never reads as a period with no holidays (source)', () => {
+  const stmt = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/catch \(e\) \{ holidaysWide = \{\}; holidayError = 'The company holidays could not be read: ' \+ e\.message; \}/.test(stmt), 'the failure is kept');
+  assert.ok(/holidayError: holidayError,/.test(stmt), 'and shipped');
+  assert.ok(/holErr/.test(extractFunction('tc/script_timeoff.html', 'payStmtHtml_')), 'and drawn (the DOM drive reads the words)');
+});
+
+// ── Cycle 27 A6 (INV-537): a roster row with a past EndDate is named ────────
+test('Cycle 27 A6: someone on the roster whose end date has passed (re-onboarded by hand) is a named Admin → System finding and an "ended?" chip on Team Members — one rule, rosterPastEndDates_; an offboarded row, a future or blank date is not (driven + source)', () => {
+  const c = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, fmtDate_: (d) => d.toISOString().slice(0, 10) });
+  vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  ['empDateIso_', 'rosterPastEndDates_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.empRosterEmail_ = (r) => String(r[c.EMP.EMAIL] || '').trim();
+  const row = (email, id, name, end) => { const r = new Array(21).fill(''); r[c.EMP.EMAIL] = email; r[c.EMP.ID] = id; r[c.EMP.NAME] = name; r[c.EMP.END_DATE] = end || ''; return r; };
+  const rows = [new Array(21).fill('h'), row('b@x', 'E2', 'Back Again', '2026-11-30'), row('a@x', 'E1', 'Ann'), row('l@x', 'E3', 'Leaving Friday', '2026-12-18'),
+    row('', 'E4', 'Gone', '2026-11-01'), row('t@x', 'E5', 'Today Last', '2026-12-11')];
+  assert.deepStrictEqual(r3J(c.rosterPastEndDates_(rows, '2026-12-11')), ['Back Again'], 'only a roster row whose date has PASSED — not a future one, today, a blank or an offboarded row');
+  const det = stripJsComments_(extractRawFunction('Code.js', 'automationDetectorChecks_'));
+  assert.ok(/add\('rosterEndDate'/.test(det) && /rosterPastEndDates_\(getEmployeeRosterRows_\(\), fmtDateTz_\(now, CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)/.test(det) && /Team Members/.test(det), 'the detector, in the managers\' day, says where to fix it');
+  const panel = stripJsComments_(extractRawFunction('Code.js', 'getOnboardingPanel'));
+  assert.ok(/endPassed: rosterPastEndDates_\(\[rows\[0\], rows\[i\]\], obToday\)\.length > 0/.test(panel), 'the panel row carries the same rule');
+  const sb = buildSandbox([], { esc: (x) => String(x) });
+  ['cnOnboardChipHtml_', 'cnObDatesHtml_'].forEach((f) => loadFunction(sb, 'cn/script_callnotes.html', f));
+  assert.ok(/cn-ob-chip is-warn[^>]*>ended\?/.test(sb.cnObDatesHtml_({ id: 'E2', name: 'Back Again', startDate: '', endDate: '2026-11-30', endPassed: true })), 'the chip on the row');
+  assert.ok(!/ended\?/.test(sb.cnObDatesHtml_({ id: 'E3', name: 'Leaving Friday', startDate: '', endDate: '2026-12-18', endPassed: false })), 'no chip for a date still to come');
+  assert.ok(/key: 'rosterEndDate'/.test(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8')), 'the health fixture carries the detector (INV-185)');
+});
+
+// ── FO-27-2 + FO-27-5 (operator 2026-12-11) ─────────────────────────────────
+test('FO-27-5: offboarding asks for the last day worked — written as the EndDate (holiday credits stop after it); blank is today in the managers\' frame or a date an admin set; a malformed date, one after today or one before the start date is refused, before any write (driven + source)', () => {
+  const writes = [];
+  const mkCtx = (rowEnd, rowStart) => {
+    const ctx = vm.createContext({ String, Object, Array, JSON, Date, Math,
+      CONFIG: { EMPLOYEE_TAB: 'Employees', MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      getEmployeeInfo_: () => ({ email: 'admin@x', isAdmin: true }),
+      fmtDateTz_: () => '2026-12-11', sheetSafe_: (v) => v, invalidateRosterCache_() {},
+      empRosterEmail_: (r) => String(r[0] || ''), empDateIso_: (v) => String(v || '').slice(0, 10),
+      offboardFromGateLists_: () => ({ removed: [], kept: [] }), writeAuditLog_() {} });
+    vm.runInContext(/const EMP = \{[\s\S]*?\n\};/.exec(serverSource())[0].replace(/^const /, 'var '), ctx);
+    const row = new Array(21).fill(''); row[ctx.EMP.EMAIL] = 'rep@x'; row[ctx.EMP.ID] = 'R1'; row[ctx.EMP.NAME] = 'Rep One';
+    row[ctx.EMP.START_DATE] = rowStart || ''; row[ctx.EMP.END_DATE] = rowEnd || '';
+    const rows = [new Array(21).fill('h'), row];
+    ctx.getAdpSS_ = () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => rows }),
+      getRange: (r, c) => ({ getValue: () => rows[r - 1][c - 1], setValue: (v) => { writes.push(c + '=' + v); rows[r - 1][c - 1] = v; } }) }) });
+    vm.runInContext(extractRawFunction('Code.js', 'offboardEmployee'), ctx);
+    return ctx;
+  };
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  let c = mkCtx(); writes.length = 0;
+  let r = J(c.offboardEmployee('R1', '2026-12-05'));
+  assert.ok(r.success && r.lastDay === '2026-12-05' && writes.indexOf((c.EMP.END_DATE + 1) + '=2026-12-05') >= 0, 'THE ANSWER is the end date: ' + JSON.stringify(r));
+  c = mkCtx(); writes.length = 0;
+  r = J(c.offboardEmployee('R1', ''));
+  assert.ok(r.success && r.lastDay === '2026-12-11', 'blank: today in the managers\' frame (the fallback)');
+  c = mkCtx('2026-12-01'); writes.length = 0;
+  r = J(c.offboardEmployee('R1'));
+  assert.ok(r.success && r.lastDay === '2026-12-01' && !writes.some((w) => w.indexOf((c.EMP.END_DATE + 1) + '=') === 0), 'blank keeps a date an admin set, unwritten');
+  [['12/05/2026', /must be a date/], ['2026-12-12', /after today/]].forEach(([v, re]) => {
+    c = mkCtx(); writes.length = 0;
+    const x = J(c.offboardEmployee('R1', v));
+    assert.ok(x.error && re.test(x.error) && writes.length === 0, v + ': refused unwritten — ' + JSON.stringify(x));
+  });
+  c = mkCtx('', '2026-12-08'); writes.length = 0;
+  r = J(c.offboardEmployee('R1', '2026-12-01'));
+  assert.ok(r.error && /before Rep One's start date \(2026-12-08\)/.test(r.error) && writes.length === 0, 'a last day before the start is refused, the email kept');
+  const sb = buildSandbox([]);
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnObLastDayError_');
+  assert.deepStrictEqual([sb.cnObLastDayError_('', '2026-12-11'), sb.cnObLastDayError_('2026-12-11', '2026-12-11'), !!sb.cnObLastDayError_('Dec 5', '2026-12-11'), !!sb.cnObLastDayError_('2026-12-12', '2026-12-11')],
+    ['', '', true, true], 'the dialog checks the same shape and today');
+  const fn = extractFunction('cn/script_callnotes.html', 'cnOnboardOffboard_');
+  assert.ok(/uiPrompt\(\{/.test(fn) && /initialValue: today/.test(fn) && /\.offboardEmployee\(empId, String\(lastDay \|\| ''\)\.trim\(\)\)/.test(fn) && /if \(lastDay === null \|\| lastDay === undefined\) return;/.test(fn), 'the dialog asks, today filled in; Cancel offboards nobody');
+});
+
+test('FO-27-2: ADP calculates the overtime it pays — the pay statement, the close card and Day Edit\'s Overtime box say the app\'s figure is its own reading (source)', () => {
+  assert.ok(/ADP calculates the overtime it pays from the same punches, so your paycheck is the final word\./.test(extractFunction('tc/script_timeoff.html', 'payStmtHtml_')), 'the statement');
+  assert.ok(/ADP calculates what it pays from the punches/.test(extractFunction('tc/script_manager.html', 'payClosePayHtml_')), 'the close card');
+  const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  const modals = fs.readFileSync(path.join(__dirname, '../../web-app/modals.html'), 'utf8');
+  assert.ok(/Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(mgr) && /Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(modals), 'Day Edit\'s hint, in the markup and on reset');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

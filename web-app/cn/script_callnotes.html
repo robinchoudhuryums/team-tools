@@ -424,7 +424,7 @@
   }
   .cn-tax-row { border-bottom: 1px dashed var(--line); }
   .cn-tax-row:last-child { border-bottom: none; }
-  .cn-tax-row.is-archived { opacity: 0.7; }
+  .cn-tax-row.is-archived { background: var(--paper-2); }   /* FO-26-63: shaded, not faded (the pill and its dash read 3:1) */
   .cn-tax-tag {
     font-family: var(--mono); font-weight: 600; color: var(--ink);
     display: inline-flex; align-items: center; gap: 6px;
@@ -584,6 +584,10 @@
   .cn-cfg-group-h { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0 0 8px; letter-spacing: 0; }
   .cn-cfg-card { background: var(--paper-card); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 8px; }
   .cn-cfg-card[hidden] { display: none; }
+  /* 26post L — folded cards two to a row (auto-fit: one where the page is narrow, never three — measured at 1440px; no breakpoint, g50); an open card spans the row */
+  .cn-cfg-cards.is-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(380px, calc(50% - 6px))), 1fr)); gap: 8px 12px; align-items: start; }   /* two at most — a column is never narrower than half the row */
+  .cn-cfg-cards.is-pairs > .cn-cfg-card { margin: 0; min-width: 0; }
+  .cn-cfg-cards.is-pairs > .cn-cfg-card.is-open { grid-column: 1 / -1; }
   .cn-cfg-head { appearance: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%;
     padding: 12px 16px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: 10px; }
   .cn-cfg-head:hover { background: var(--paper-2); }
@@ -1260,7 +1264,7 @@
   .cn-scratch-editor:empty::before { content: attr(data-placeholder); color: var(--muted-2); }
   .cn-scratch-editor ul, .cn-scratch-editor ol { margin: 4px 0; padding-left: 22px; }
   .cn-sp-c-red    { color: var(--danger); }   /* each token flips with the theme */
-  .cn-sp-c-amber  { color: var(--warn); }
+  .cn-sp-c-amber  { color: var(--warning-deep); }   /* FO-26-63: amber TEXT is the deep tone (3.64:1 as --warn) */
   .cn-sp-c-green  { color: var(--good-ink); }
   .cn-sp-c-blue   { color: var(--info); }
   .cn-sp-c-purple { color: var(--intake-pap); }
@@ -2495,6 +2499,47 @@
      so "in the sheet without a price" stays distinguishable from "not
      in the sheet", which are different problems with different fixes. */
   .cn-oop-results { margin-top: 6px; }
+  /* 26post O1 — the OOP Order tool: the search and its recent items, the
+     picked item, its delivery methods (the sheet's own price columns), the
+     quantity and the delivery-area answer. Amber text is --warning-deep. */
+  .cn-oopo-search { margin-bottom: 8px; }
+  /* 26post O2 — an item's picture: a square, the picture fitted inside on white
+     (a product photo is drawn for a white page in either theme). */
+  .cn-oopo-thumb { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm);
+    border: 1px solid var(--line); background: #fff; object-fit: contain; color: var(--muted); }
+  .cn-oopo-thumb.is-sm { width: 40px; height: 40px; }
+  .cn-oopo-thumb.is-lg { width: 72px; height: 72px; }
+  .cn-oopo-thumb.is-loading { background: var(--paper-2); }
+  .cn-oopo-thumb.is-none { background: var(--paper-2); }
+  .cn-oopo-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+  .cn-oopo-recent:empty { display: none; }
+  .cn-oopo-recent-l { font-size: 11px; color: var(--muted); }
+  .cn-oopo-recent-b { font: inherit; font-size: 11px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--paper-card); color: var(--ink); cursor: pointer; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cn-oopo-recent-b:hover, .cn-oopo-recent-b:focus-visible { border-color: var(--accent); }
+  .cn-oopo-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; margin: 0 0 8px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); }
+  .cn-oopo-name { font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+  .cn-oopo-code { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); }
+  .cn-oopo-eff { font-size: 11px; color: var(--muted); }
+  .cn-oopo-item-main { flex: 1 1 160px; min-width: 0; }
+  .cn-oopo-item .sp-more { margin-left: auto; }
+  .cn-oopo-methods { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .cn-oopo-methods legend { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; padding: 0; }
+  .cn-oopo-method { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+  .cn-oopo-method strong { font-family: var(--mono); font-size: 12px; }
+  .cn-oopo-method.is-na { color: var(--muted); cursor: default; }
+  .cn-oopo-mlabel { min-width: 0; overflow-wrap: anywhere; }
+  .cn-oopo-na { font-size: 11px; color: var(--warning-deep); }
+  .cn-oopo-elig { font-size: 12px; display: flex; gap: 5px; align-items: flex-start; margin-bottom: 6px; }
+  .cn-oopo-elig.ok { color: var(--success-deep); }
+  .cn-oopo-elig.unk { color: var(--ink); }
+  .cn-oopo-elig.no { color: var(--warning-deep); font-weight: 600; }
+  .cn-oopo-confirm { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--ink); margin-bottom: 6px; cursor: pointer; }
+  .cn-oopo-check { font-size: 11.5px; }
+  .cn-oopo-mode { font: inherit; font-size: 11.5px; margin-top: 8px; padding: 0; border: 0; background: none;
+    color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .cn-oopo-manual-note { font-size: 11.5px; color: var(--warning-deep); margin: -2px 0 8px; }
   .cn-oop-msg {
     font-size: 12px; color: var(--muted); padding: 6px 0;
   }
@@ -2506,6 +2551,7 @@
     background: var(--paper-card);
   }
   .cn-oop-row-main { flex: 1; min-width: 0; }
+  .cn-oop-row > .cn-oopo-thumb { align-self: flex-start; }   /* FO-26-112: the picture sits by the item's name */
   .cn-oop-row-name {
     font-size: 13px; color: var(--ink);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2516,6 +2562,7 @@
   .cn-oop-row-price.none { font-weight: 500; color: var(--warning-deep); }
   .cn-oop-row-eff {
     font-family: var(--ui); font-weight: 400; color: var(--muted);
+    font-size: 11.5px;   /* FO-26-114: unsized, it inherited the composer's form size and read larger than the item's name */
   }
   .cn-oop-row-noins { font-size: 11px; color: var(--muted); white-space: nowrap; }
   /* One row per priced column. The LABEL is monospace-muted and the price
@@ -8739,9 +8786,36 @@ function cnRenderOopSubform_() {
           <div id="cnO-tax-disp" class="tabular" style="padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);color:var(--ink);font-family:var(--mono);font-size:12px;">Pick state in shipping</div>
         </div>
       </div>` : '';
+  // 26post O1 (operator 2026-12-09): the item comes from the OOP pricing sheet —
+  // searched by name or HCPCS, its delivery method one of its own price
+  // columns, a quantity, and the delivery area checked against the shipping
+  // address. "Enter a price by hand" keeps the old fields for an item the
+  // sheet does not carry.
+  // A draft from before the tool (Base Cost typed, no item) stays the by-hand form.
+  if (od.mode !== 'manual' && !(!od.mode && !od.item && od.baseCost)) {
+    return `
+    <div class="cn-compose-section sf-oop">
+      <div class="cn-compose-section-title">OOP Order</div>
+      <div class="field cn-oopo-search">
+        <label for="cnO-q">Item (from the OOP pricing sheet)</label>
+        <input type="text" id="cnO-q" autocomplete="off" placeholder="Item name or HCPCS code\u2026" oninput="cnOopOrderInput_()">
+        <div class="cn-oopo-recent" id="cnO-recent">${cnOopRecentHtml_()}</div>
+        <div class="cn-oop-results" id="cnO-results"></div>
+      </div>
+      <div id="cnO-order">${cnOopOrderHtml_(od)}</div>
+      ${taxRow}
+      <div class="field" style="margin:0">
+        <label>Total (auto)</label>
+        <div id="cnO-total-disp" class="tabular" style="padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);color:var(--ink);font-family:var(--mono);font-size:13px;font-weight:600;">$0.00</div>
+      </div>
+      <button type="button" class="cn-oopo-mode" onclick="cnOopSetMode_('manual')">Item not in the sheet? Enter a price by hand</button>
+    </div>
+  `;
+  }
   return `
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order Breakdown</div>
+      <div class="cn-oopo-manual-note">Entered by hand — the email says the price is not from the pricing sheet.</div>
       <div class="field-row">
         <div class="field"><label for="cnO-base">Base Cost ($)</label>
           <input type="number" id="cnO-base" step="0.01" value="${esc(od.baseCost || '')}" placeholder="0.00" oninput="cnRecalcOop_()">
@@ -8755,8 +8829,331 @@ function cnRenderOopSubform_() {
         <label>Total (auto)</label>
         <div id="cnO-total-disp" class="tabular" style="padding:9px 11px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper-2);color:var(--ink);font-family:var(--mono);font-size:13px;font-weight:600;">$0.00</div>
       </div>
+      <button type="button" class="cn-oopo-mode" onclick="cnOopSetMode_('sheet')">Pick the item from the pricing sheet instead</button>
     </div>
   `;
+}
+
+// ── 26post O1: the OOP Order tool ────────────────────────────────────────────
+var CN_OOPO_SEQ = 0, CN_OOPO_TIMER = null, CN_OOPO_ELIG_SEQ = 0;
+var CN_OOP_RECENT_KEY = 'umsOopRecent', CN_OOP_RECENT_MAX = 6;
+/** The order's state — the composer's oopDetails, made if absent. */
+function cnOopState_() {
+  var s = CN_STATE.composer && CN_STATE.composer.selections;
+  if (!s) return {};
+  if (!s.oopDetails || typeof s.oopDetails !== 'object') s.oopDetails = {};
+  return s.oopDetails;
+}
+/** PURE (Node-pinned) — an item's price columns as the choices of a delivery
+ *  method: [{label, value, amount}], `amount` null when the cell is not one
+ *  number (it cannot be ordered at a price). A single-price sheet has one. */
+function cnOopMethods_(item) {
+  var prices = (item && item.prices && item.prices.length) ? item.prices
+    : (item && String(item.price || '').trim() ? [{ label: '', value: item.price }] : []);
+  return prices.map(function (p) {
+    var t = String(p.value == null ? '' : p.value).replace(/[$,\s]/g, '');
+    return { label: String(p.label || ''), value: String(p.value || '').trim(), amount: /^\d+(\.\d+)?$/.test(t) ? Number(t) : null };
+  });
+}
+/** PURE (Node-pinned) — the client's view of the order's figures (the server
+ *  computes the ones the email carries, from the sheet as it reads then). */
+function cnOopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
+  var sub = Math.round(unit * qty * 100) / 100;
+  var tax = (!taxOn || rxYes) ? 0 : Math.round(sub * (Number(rate) || 0) * 100) / 100;
+  return { subtotal: sub, tax: tax, total: Math.round((sub + tax) * 100) / 100 };
+}
+/** The picked item, its delivery methods, the quantity and the delivery area.
+ *  Drawn from state, so a re-render keeps what was chosen. */
+function cnOopOrderHtml_(od) {
+  if (!od || !od.item) return '<div class="cn-oop-msg">Search for the item above — its price comes from the sheet.</div>';
+  var methods = cnOopMethods_(od.itemObj || { prices: od.prices });
+  var radios = methods.map(function (m, i) {
+    var on = (od.method || '') === m.label && (od.unitPrice || '') === m.value;
+    return '<label class="cn-oopo-method' + (m.amount == null ? ' is-na' : '') + '">' +
+      '<input type="radio" name="cnO-method" value="' + i + '"' + (on ? ' checked' : '') + (m.amount == null ? ' disabled' : '') +
+        ' onchange="cnOopPickMethod_(' + i + ')"> ' +
+      '<span class="cn-oopo-mlabel">' + esc(m.label || 'Price') + '</span> <strong>' + esc(m.value) + '</strong>' +
+      (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>';
+  }).join('');
+  if (od.imageKey) setTimeout(function () { cnOopLoadImages_([od.imageKey]); }, 0);   // 26post O2
+  return '<div class="cn-oopo-item">' + cnOopThumbHtml_(od.imageKey, 'lg') +
+      '<div class="cn-oopo-item-main">' +
+        '<div class="cn-oopo-name">' + esc(od.item) + (od.code ? ' <span class="cn-oopo-code">' + esc(od.code) + '</span>' : '') + '</div>' +
+        (od.effective ? '<div class="cn-oopo-eff">price effective ' + esc(od.effective) + '</div>' : '') +
+      '</div>' +
+      '<button type="button" class="sp-more" onclick="cnOopClearItem_()">Change item</button>' +
+    '</div>' +
+    '<fieldset class="cn-oopo-methods"><legend>Delivery method</legend>' + (radios || '<div class="cn-oop-msg bad">No price on file for this item.</div>') + '</fieldset>' +
+    '<div class="field-row">' +
+      '<div class="field"><label for="cnO-qty">Quantity</label>' +
+        '<input type="number" id="cnO-qty" min="1" max="99" step="1" value="' + esc(od.qty || 1) + '" oninput="cnOopQty_(this.value)"></div>' +
+      '<div class="field"><label>Delivery area</label><div id="cnO-elig">' + cnOopEligHtml_(od.elig) + '</div></div>' +
+    '</div>';
+}
+/** PURE (Node-pinned) — the delivery-area line: the check's answer for this
+ *  item at the shipping address; "outside" asks the rep to confirm the
+ *  customer was told (the server refuses without it). */
+function cnOopEligHtml_(e) {
+  var el = e || {};
+  var btn = '<button type="button" class="refresh-btn cn-oopo-check" onclick="cnOopCheckElig_()">' + icon('truck', 12) + ' Check the shipping address</button>';
+  if (el.busy) return '<div class="cn-oop-msg">Checking\u2026</div>';
+  if (el.error) return '<div class="cn-oop-msg bad">' + esc(el.error) + '</div>' + btn;
+  if (el.verdict === 'yes') return '<div class="cn-oopo-elig ok">' + icon('check', 12) + ' Inside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
+  if (el.verdict === 'unknown') return '<div class="cn-oopo-elig unk">' + icon('info', 12) + ' Could not be decided' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
+  if (el.verdict === 'no') {
+    return '<div class="cn-oopo-elig no" role="alert">' + icon('warning', 12) + ' Outside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' +
+      '<label class="cn-oopo-confirm"><input type="checkbox" id="cnO-elig-ok"' + (el.confirmed ? ' checked' : '') + ' onchange="cnOopEligConfirm_(this.checked)">' +
+      ' The customer was told, and the order goes ahead</label>' + btn;
+  }
+  return '<div class="cn-oop-msg">Not checked yet.</div>' + btn;
+}
+function cnOopSetMode_(mode) {
+  var od = cnOopState_();
+  od.mode = mode === 'manual' ? 'manual' : 'sheet';
+  cnOopRerender_();
+}
+function cnOopRerender_() {
+  var host = document.querySelector('.sf-oop');
+  if (!host) return;
+  var tmp = document.createElement('div');
+  tmp.innerHTML = cnRenderOopSubform_();
+  var fresh = tmp.firstElementChild;
+  if (fresh) host.parentNode.replaceChild(fresh, host);
+  cnRecalcOop_();
+}
+function cnOopRefreshOrder_() {
+  var host = document.getElementById('cnO-order');
+  if (host) host.innerHTML = cnOopOrderHtml_(cnOopState_());
+  cnRecalcOop_();
+}
+/** Debounced, seq-guarded (the cnExtOopInput_ discipline). */
+function cnOopOrderInput_() {
+  if (CN_OOPO_TIMER) clearTimeout(CN_OOPO_TIMER);
+  CN_OOPO_TIMER = setTimeout(cnOopOrderSearch_, 260);
+}
+function cnOopOrderSearch_(qArg) {
+  var input = document.getElementById('cnO-q');
+  var q = qArg != null ? String(qArg) : (input ? String(input.value || '').trim() : '');
+  var host = document.getElementById('cnO-results');
+  if (q.length < 2) { ++CN_OOPO_SEQ; if (host) host.innerHTML = ''; return; }
+  if (host) host.innerHTML = '<div class="cn-oop-msg">Searching\u2026</div>';
+  var seq = ++CN_OOPO_SEQ;
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (seq !== CN_OOPO_SEQ || !CN_STATE.composer) return;   // INV-156; the composer closed meanwhile
+      cnOopOrderResults_(res);
+    })
+    .withFailureHandler(function (err) {
+      if (seq !== CN_OOPO_SEQ || !CN_STATE.composer) return;
+      cnOopOrderResults_({ error: 'Price lookup failed: ' + ((err && err.message) || 'Server error') });
+    })
+    .searchOopPricing(q);
+}
+/** The search's answer: one "Choose" per item. "Nothing matched" and "the
+ *  lookup failed" are different answers (g128). The matches are parked on the
+ *  host, never round-tripped through a data-* attribute (g49). */
+function cnOopOrderResults_(res) {
+  var host = document.getElementById('cnO-results');
+  if (!host) return;
+  if (!res) { host.innerHTML = ''; return; }
+  if (res.error) { host.innerHTML = '<div class="cn-oop-msg bad">' + esc(res.error) + '</div>'; return; }
+  var matches = res.matches || [];
+  if (!matches.length) { host.innerHTML = '<div class="cn-oop-msg">No item matched. Do not quote a similar item \u2014 check the pricing sheet, or enter the price by hand.</div>'; return; }
+  host.innerHTML = matches.map(function (m, i) {
+    var ps = cnOopMethods_(m).map(function (p) { return esc(p.value); }).join(' \u00b7 ');
+    return '<div class="cn-oop-row">' + cnOopThumbHtml_(m.imageKey, 'sm') + '<div class="cn-oop-row-main">' +
+      '<div class="cn-oop-row-name">' + esc(m.name) + '</div>' +
+      '<div class="cn-oop-row-eff">' + [m.code ? esc(m.code) : '', ps || 'no price on file'].filter(Boolean).join(' \u00b7 ') + '</div></div>' +
+      '<button type="button" class="refresh-btn" onclick="cnOopChoose_(' + i + ')">Choose</button></div>';
+  }).join('');
+  host._oopMatches = matches;
+  cnOopLoadImages_(matches.map(function (m) { return m.imageKey; }));
+}
+// 26post O2: item pictures — read by key (getOopItemImages), kept for the
+// session (a key names its bytes, so a kept picture is never stale). A key the
+// store no longer holds, or one it could not read, shows "no picture" with the
+// reason in its title — never a broken image.
+var CN_OOP_IMG = {};
+/** PURE (Node-pinned) — a picture's slot: the image once loaded, a quiet
+ *  placeholder while loading or when the item has none, and a named "could not
+ *  be loaded" when the read failed. */
+function cnOopThumbHtml_(key, size) {
+  var cls = 'cn-oopo-thumb ' + (size === 'lg' ? 'is-lg' : 'is-sm');
+  if (!key) return '';
+  var v = CN_OOP_IMG[key];
+  if (v && v.url) return '<img class="' + cls + '" data-oopimg="' + esc(key) + '" alt="" src="' + esc(v.url) + '">';
+  if (v && v.failed) return '<span class="' + cls + ' is-none" data-oopimg="' + esc(key) + '" title="' + esc(v.why || 'The picture could not be loaded.') + '">' + icon('image', 14) + '</span>';
+  return '<span class="' + cls + ' is-loading" data-oopimg="' + esc(key) + '" aria-hidden="true"></span>';
+}
+function cnOopLoadImages_(keys) {
+  var want = [];
+  (keys || []).forEach(function (k) { if (k && !CN_OOP_IMG[k] && want.indexOf(k) < 0) want.push(k); });
+  var paint = function (k) {
+    var nodes = document.querySelectorAll('[data-oopimg]');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getAttribute('data-oopimg') !== k) continue;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = cnOopThumbHtml_(k, nodes[i].classList.contains('is-lg') ? 'lg' : 'sm');
+      if (tmp.firstChild) nodes[i].parentNode.replaceChild(tmp.firstChild, nodes[i]);
+    }
+  };
+  for (var b = 0; b < want.length; b += 8) {
+    (function (batch) {
+      batch.forEach(function (k) { CN_OOP_IMG[k] = { loading: true }; });
+      google.script.run
+        .withSuccessHandler(function (res) {
+          batch.forEach(function (k) {
+            var url = res && res.images ? res.images[k] : null;
+            CN_OOP_IMG[k] = url ? { url: url } : { failed: true, why: (res && res.error) ? 'The picture could not be loaded: ' + res.error
+              : ((res && (res.missing || []).indexOf(k) >= 0) ? 'The picture is no longer stored — an admin can read the pictures again.' : 'The picture could not be loaded.') };
+            paint(k);
+          });
+        })
+        .withFailureHandler(function (err) {
+          batch.forEach(function (k) { CN_OOP_IMG[k] = { failed: true, why: 'The picture could not be loaded: ' + ((err && err.message) || 'Server error') }; paint(k); });
+        })
+        .getOopItemImages(batch);
+    })(want.slice(b, b + 8));
+  }
+}
+/** A chosen item: kept in state with its price columns; the first one that is
+ *  an amount is pre-chosen when it is the only one; the recent list remembers it. */
+function cnOopChoose_(i) {
+  var host = document.getElementById('cnO-results');
+  var m = host && host._oopMatches ? host._oopMatches[i] : null;
+  if (!m) return;
+  var od = cnOopState_();
+  od.item = m.name; od.code = String(m.code || '').trim(); od.effective = String(m.effective || '').trim();
+  od.imageKey = m.imageKey || '';   // 26post O2: the item's picture, by key
+  od.prices = cnOopMethods_(m).map(function (p) { return { label: p.label, value: p.value }; });
+  od.itemObj = { prices: od.prices };
+  od.method = ''; od.unitPrice = '';
+  var amounts = cnOopMethods_(od.itemObj).filter(function (p) { return p.amount != null; });
+  if (amounts.length === 1) { od.method = amounts[0].label; od.unitPrice = amounts[0].value; }
+  if (!od.qty) od.qty = 1;
+  od.elig = null;
+  cnOopRecentAdd_({ name: od.item, code: od.code });
+  host.innerHTML = '';
+  var input = document.getElementById('cnO-q');
+  if (input) input.value = '';
+  var rec = document.getElementById('cnO-recent');
+  if (rec) rec.innerHTML = cnOopRecentHtml_();
+  cnOopRefreshOrder_();
+  if (cnOopShipAddr_()) cnOopCheckElig_();   // the address is already in: check it at once
+}
+function cnOopClearItem_() {
+  var od = cnOopState_();
+  ['item', 'code', 'effective', 'prices', 'itemObj', 'method', 'unitPrice', 'elig', 'imageKey'].forEach(function (k) { delete od[k]; });
+  cnOopRefreshOrder_();
+  var input = document.getElementById('cnO-q');
+  if (input) try { input.focus(); } catch (e) {}
+}
+function cnOopPickMethod_(i) {
+  var od = cnOopState_();
+  var m = cnOopMethods_(od.itemObj || { prices: od.prices })[i];
+  if (!m || m.amount == null) return;
+  od.method = m.label; od.unitPrice = m.value;
+  var radios = document.querySelectorAll('input[name="cnO-method"]');
+  for (var r = 0; r < radios.length; r++) radios[r].checked = String(radios[r].value) === String(i);
+  cnRecalcOop_();
+}
+/** PURE (Node-pinned) — a dollar figure with its thousands: 2140 → "$2,140.00". */
+function cnOopMoneyFmt_(n) {
+  var p = (Math.round(Number(n) * 100) / 100).toFixed(2).split('.');
+  return '$' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1];
+}
+function cnOopQty_(v) {
+  var n = parseInt(v, 10);
+  cnOopState_().qty = (isFinite(n) && n >= 1) ? Math.min(n, 99) : '';
+  cnRecalcOop_();
+}
+function cnOopEligConfirm_(on) {
+  var od = cnOopState_();
+  if (od.elig) od.elig.confirmed = !!on;
+}
+function cnOopShipAddr_() {
+  var a = document.getElementById('cnS-addr');
+  return a ? String(a.value || '').trim() : '';
+}
+/** The delivery area for this item at the shipping address — the Reference
+ *  drawer's own check (checkOopEligibility), out-of-pocket answer. A changed
+ *  address or item drops an answer still on its way (seq). */
+function cnOopCheckElig_() {
+  var od = cnOopState_();
+  if (!od.item) return;
+  var addr = cnOopShipAddr_();
+  if (addr.length < 3) { od.elig = { error: 'Enter the shipping address (or a ZIP code) under Shipping first.' }; cnOopPaintElig_(); return; }
+  var seq = ++CN_OOPO_ELIG_SEQ, item = od.item, code = od.code || '';
+  od.elig = { busy: true };
+  cnOopPaintElig_();
+  google.script.run
+    .withSuccessHandler(function (res) {
+      if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
+      var cur = cnOopState_();
+      if (cur.item !== item) return;
+      cur.elig = cnOopEligFrom_(res, item, code, addr);
+      cnOopPaintElig_();
+    })
+    .withFailureHandler(function (err) {
+      if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
+      cnOopState_().elig = { error: 'The delivery area could not be checked: ' + ((err && err.message) || 'Server error') };
+      cnOopPaintElig_();
+    })
+    .checkOopEligibility(addr, code || item, {});
+}
+/** PURE (Node-pinned) — this item's out-of-pocket answer from a check's reply:
+ *  the row with this name AND code (K7), never a neighbour's. A reply that
+ *  names a failure is that failure; a reply without this item cannot answer. */
+function cnOopEligFrom_(res, item, code, addr) {
+  if (!res || res.error) return { error: (res && res.error) || 'The delivery area could not be checked.' };
+  var rows = res.items || [];
+  var hit = null;
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i] && rows[i].name === item && String(rows[i].code || '').trim() === String(code || '').trim()) { hit = rows[i]; break; }
+  }
+  if (!hit || !hit.oop) return { verdict: 'unknown', why: 'the check did not return this item', address: addr };
+  var v = hit.oop.verdict === 'yes' || hit.oop.verdict === 'no' ? hit.oop.verdict : 'unknown';
+  return { verdict: v, why: String(hit.oop.why || ''), confirmed: false, address: addr };
+}
+function cnOopPaintElig_() {
+  var host = document.getElementById('cnO-elig');
+  if (host) host.innerHTML = cnOopEligHtml_(cnOopState_().elig);
+}
+// The recent items — this browser's, a convenience (g112): try/catch, never required.
+function cnOopRecentRead_() {
+  try { var v = JSON.parse(localStorage.getItem(CN_OOP_RECENT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+/** PURE (Node-pinned) — the recent list with this item first, once, capped. */
+function cnOopRecentNext_(list, it) {
+  var out = [{ name: String(it.name || ''), code: String(it.code || '') }];
+  var seen = {};
+  seen[out[0].name + '\u0001' + out[0].code] = 1;
+  (list || []).forEach(function (x) {
+    if (!x || !x.name) return;
+    var k = String(x.name) + '\u0001' + String(x.code || '');
+    if (seen[k]) return;
+    seen[k] = 1;
+    if (out.length < CN_OOP_RECENT_MAX) out.push({ name: String(x.name), code: String(x.code || '') });
+  });
+  return out;
+}
+function cnOopRecentAdd_(it) {
+  try { localStorage.setItem(CN_OOP_RECENT_KEY, JSON.stringify(cnOopRecentNext_(cnOopRecentRead_(), it))); } catch (e) {}
+}
+function cnOopRecentHtml_() {
+  var list = cnOopRecentRead_();
+  if (!list.length) return '';
+  return '<span class="cn-oopo-recent-l">Recent:</span> ' + list.map(function (x, i) {
+    return '<button type="button" class="cn-oopo-recent-b" onclick="cnOopRecentPick_(' + i + ')">' + esc(x.name) + '</button>';
+  }).join('');
+}
+/** A recent item is searched again — its price is read from the sheet as it is now, never remembered. */
+function cnOopRecentPick_(i) {
+  var x = cnOopRecentRead_()[i];
+  if (!x) return;
+  var input = document.getElementById('cnO-q');
+  if (input) input.value = x.code || x.name;
+  cnOopOrderSearch_(x.code || x.name);
 }
 
 function cnSelectOpts_(values, selected) {
@@ -8815,6 +9212,24 @@ function cnResupplyProvChanged_(v) {
 }
 
 function cnRecalcOop_() {
+  const odS = (CN_STATE.composer && CN_STATE.composer.selections && CN_STATE.composer.selections.oopDetails) || {};
+  if (odS.mode !== 'manual' && !document.getElementById('cnO-base')) {
+    // 26post O1: the sheet's unit price × the quantity (the server computes the figures the email carries).
+    const totalEl0 = document.getElementById('cnO-total-disp');
+    const m = cnOopMethods_({ prices: odS.prices }).filter(function (p) { return p.label === (odS.method || '') && p.value === (odS.unitPrice || ''); })[0];
+    const qty = Number(odS.qty) || 0;
+    const stateEl0 = document.getElementById('cnS-state');
+    const rxEl0 = document.getElementById('cnO-rx');
+    const st0 = (stateEl0 && stateEl0.value) || '';
+    const rx0 = !!(rxEl0 && rxEl0.value === 'Yes');
+    const taxOn0 = flagOn_('oopSalesTax');
+    const rates0 = (CN_STATE.deptConfig && CN_STATE.deptConfig.stateTaxRates) || {};
+    const t0 = (m && m.amount != null && qty >= 1) ? cnOopOrderTotals_(m.amount, qty, taxOn0, rx0, rates0[st0] || 0) : null;
+    const taxDisp0 = document.getElementById('cnO-tax-disp');
+    if (taxDisp0) taxDisp0.textContent = rx0 ? '$0.00 (Rx exempt)' : (!st0 ? 'Pick state in shipping' : (t0 ? cnOopMoneyFmt_(t0.tax) + ' (' + ((rates0[st0] || 0) * 100).toFixed(2) + '% ' + st0 + ')' : '—'));
+    if (totalEl0) totalEl0.textContent = t0 ? cnOopMoneyFmt_(t0.total) + (qty > 1 ? ' (' + qty + ' × ' + m.value + ')' : '') : (odS.item ? 'Choose a delivery method' : '$0.00');
+    return;
+  }
   const baseEl = document.getElementById('cnO-base');
   const shipEl = document.getElementById('cnO-shipping');
   const stateEl = document.getElementById('cnS-state');
@@ -8890,7 +9305,20 @@ function cnGatherComposerSelections_() {
       specialNote:   document.getElementById('cnRR-note').value.trim(),
     };
   } else { s.resupplyDetails = null; }
-  if (u === 'oop order') {
+  if (u === 'oop order' && (s.oopDetails || {}).mode !== 'manual' && !document.getElementById('cnO-base')) {
+    // 26post O1: what the order IS — the item, its method and the price the
+    // page showed — and the delivery-area answer; the server reads the sheet
+    // again and computes every figure the email carries.
+    cnRecalcOop_();
+    const od = s.oopDetails || {};
+    const rxEl = document.getElementById('cnO-rx');
+    const el = od.elig || {};
+    s.oopDetails = Object.assign({}, od, {
+      source: 'sheet', mode: 'sheet', qty: Number(od.qty) || 0,
+      rxPresent: (rxEl && rxEl.value === 'Yes') ? 'Yes' : 'No',
+      elig: (el.verdict ? { verdict: el.verdict, why: el.why || '', confirmed: !!el.confirmed, address: el.address || '' } : { verdict: 'unchecked' }),
+    });
+  } else if (u === 'oop order') {
     cnRecalcOop_();
     const baseEl = document.getElementById('cnO-base');
     const shipEl = document.getElementById('cnO-shipping');
@@ -8918,6 +9346,7 @@ function cnGatherComposerSelections_() {
       taxAmt:       !taxOn ? '' : (rxYes ? '0.00 (Rx Exempt)' : tax.toFixed(2)),
       totalCost:    (base + shipping + tax).toFixed(2),
       rxPresent:    rxYes ? 'Yes' : 'No',
+      source:       'manual', mode: 'manual',   // 26post O1: entered by hand — the email says so
     };
   } else { s.oopDetails = null; }
 }
@@ -10578,7 +11007,7 @@ function cnMgrRenderStats_(host, res) {
         { key: 'emails', label: 'Emails', numeric: true, sortable: true, cell: function (r) { return r.notesUnavailable ? cnStatsUnavailCell_() : esc(r.emailsSent || 0); } },
         { key: 'median', label: 'Median', numeric: true, sortable: true, cell: function (r) { return r.notesUnavailable ? cnStatsUnavailCell_() : esc(cnStatsFmtDur_(r.medianCompletionSeconds)); } },
         { key: 'pct', label: '% Ans', numeric: true, sortable: true, cell: function (r) { var p = r.cdr ? r.cdr.pctAnswered : null; return (p == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + pctCls(p) + '">' + esc(p) + '%</span>'; } },
-        { key: 'coverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return (r.noteCoverage != null) ? covBadge(r.noteCoverage) : '<span style="color:var(--muted)">—</span>'; } },
+        { key: 'coverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return ((r.noteCoverage != null) ? covBadge(r.noteCoverage) : '<span style="color:var(--muted)">—</span>') + thinNotesLinkHtml_(r.noteFiller, r.repId, r.repName, res.date, res.date); } },   // FO-26-107
       ],
     }) +
     '<div class="cn-stats-foot-note">' +
@@ -12681,7 +13110,58 @@ function cnRenderOopDiagPanel_(res) {
           muted('→ "' + esc(u.value || '(blank)') + '"') + '</div>';
       }).join('');
   }
+  html += '<div id="cn-oop-img-sec">' + cnOopImagesSecHtml_(res.images, CN_STATE.adminOopImgRun || null) + '</div>';
   return wrap(html);
+}
+/** PURE (Node-pinned) — 26post O2: the item pictures — what the last press
+ *  read (from the index), the button that reads the pricing sheet's image
+ *  column again, and that press's own answer: how many were read, kept,
+ *  left for the next press, and each failure by item with its reason. */
+function cnOopImagesSecHtml_(img, run) {
+  var i = img || {};
+  var line = i.error ? '<span style="color:var(--warning-deep)">The image index could not be read: ' + esc(i.error) + '</span>'
+    : !i.read ? 'Not read yet — the OOP Order picker shows no pictures until they are.'
+    : esc(String(i.withImage)) + ' of ' + esc(String(i.items)) + ' items have a picture · read ' + esc(i.readAt || '') +
+      (i.later ? ' · <span style="color:var(--warning-deep)">' + esc(String(i.later)) + ' not read yet — press again</span>' : '');
+  var res = '';
+  if (run && run.busy) res = '<div style="padding:6px 0">' + loSweep() + '</div>';
+  else if (run && run.error) res = '<div class="cn-oop-msg bad" role="alert">' + esc(run.error) + '</div>';
+  else if (run && run.noImageColumn) res = '<div class="cn-oop-msg bad">' + esc(run.message) + '</div>';
+  else if (run && run.success) {
+    res = '<div style="font-size:12px;margin-top:6px">Read ' + esc(String(run.read)) + ' · unchanged ' + esc(String(run.kept)) +
+      ' · stored ' + esc(String(run.stored)) + ' new · no picture ' + esc(String(run.none)) +
+      (run.later ? ' · <b>' + esc(String(run.later)) + ' left for the next press</b>' : '') + '</div>';
+  }
+  var fails = (run && run.success ? run.failed : i.failed) || [];
+  var failHtml = fails.length ? '<div style="font-size:11px;color:var(--warning-deep);margin-top:6px">' + esc(String(fails.length)) + ' picture' + (fails.length === 1 ? '' : 's') + ' could not be read:</div>' +
+    fails.slice(0, 20).map(function (f) { return '<div style="font-size:11px;padding:1px 0">' + esc(f.item || '(unnamed)') + (f.code ? ' (' + esc(f.code) + ')' : '') + ' — ' + esc(f.why || '') + '</div>'; }).join('') : '';
+  return '<div class="day-section-label" style="margin:14px 0 6px">Item pictures (the image column)</div>' +
+    '<div style="font-size:11px;color:var(--muted)">' + line + '</div>' +
+    '<button type="button" class="refresh-btn" style="margin-top:6px"' + (run && run.busy ? ' disabled aria-busy="true"' : '') +
+      ' onclick="cnOopImagesSync_()">' + icon('image', 12) + ' Read item pictures from the sheet</button>' + res + failHtml;
+}
+function cnOopImagesSync_() {
+  if (CN_STATE.adminOopImgRun && CN_STATE.adminOopImgRun.busy) return;
+  var requestedView = currentView;
+  var paint = function () {
+    var host = document.getElementById('cn-oop-img-sec');
+    if (host) host.innerHTML = cnOopImagesSecHtml_((CN_STATE.adminOop || {}).images, CN_STATE.adminOopImgRun);
+  };
+  CN_STATE.adminOopImgRun = { busy: true };
+  paint();
+  google.script.run
+    .withSuccessHandler(function (res) {
+      CN_STATE.adminOopImgRun = res || { error: 'No answer from the server.' };
+      if (res && res.success && !res.noImageColumn && CN_STATE.adminOop && !CN_STATE.adminOop.error) {
+        CN_STATE.adminOop.images = { read: true, items: res.items, withImage: res.withImage, readAt: res.readAt, later: res.later, failed: res.failed };
+      }
+      if (currentView === requestedView) paint();
+    })
+    .withFailureHandler(function (err) {
+      CN_STATE.adminOopImgRun = { error: 'Reading the item pictures failed: ' + ((err && err.message) || 'Server error') };
+      if (currentView === requestedView) paint();
+    })
+    .syncOopItemImages();
 }
 
 /** Cycle 22 S2 follow-on — "Stored formulas". The write boundary (sheetSafe_)
@@ -13275,6 +13755,7 @@ var CN_DIGEST_DELIVERY_STATUS_ = {
   suppressed: { label: 'Suppressed', color: 'var(--muted)' },
   failed: { label: 'Failed', color: 'var(--danger-deep)' },
   empty: { label: 'Nothing to send', color: 'var(--muted)' },
+  off: { label: 'Turned off', color: 'var(--muted)' },   // 26post N — the recipient turned this email off
 };
 function cnRenderDigestDeliveries_(res) {
   var wrap = function (inner) {
@@ -13303,12 +13784,12 @@ function cnRenderDigestDeliveries_(res) {
   var label = function (k) { return (res.labels && res.labels[k]) || CN_DIGEST_LABELS_[k] || k; };   // the server's map leads (E1 follow-ups)
   var order = [], by = {};
   rows.forEach(function (r) {
-    if (!by[r.digest]) { by[r.digest] = { last: r, n: { sent: 0, suppressed: 0, failed: 0, empty: 0 } }; order.push(r.digest); }
+    if (!by[r.digest]) { by[r.digest] = { last: r, n: { sent: 0, suppressed: 0, failed: 0, empty: 0, off: 0 } }; order.push(r.digest); }
     if (by[r.digest].n[r.status] !== undefined) by[r.digest].n[r.status]++;
   });
   var summary = order.map(function (k) {
     var d = by[k], st = CN_DIGEST_DELIVERY_STATUS_[d.last.status] || CN_DIGEST_DELIVERY_STATUS_.failed;
-    var parts = ['sent', 'suppressed', 'failed', 'empty'].filter(function (s) { return d.n[s]; }).map(function (s) {
+    var parts = ['sent', 'suppressed', 'failed', 'empty', 'off'].filter(function (s) { return d.n[s]; }).map(function (s) {
       return esc(String(d.n[s])) + ' ' + esc(CN_DIGEST_DELIVERY_STATUS_[s].label.toLowerCase());
     });
     return '<div style="font-size:12px;padding:2px 0' + (d.n.failed ? ';color:var(--danger-deep)' : '') + '">' +
@@ -13963,8 +14444,8 @@ function cnSysFoldOpen_(sec, force) {
   var key = sec.getAttribute('data-sys');
   var body = sec.querySelector('.cn-sys-fold-body');
   var btn = sec.querySelector('.cn-sys-fold-head');
-  var open = force != null ? !!force : !!(body && body.hidden);
-  if (body) body.hidden = !open;
+  var open = force != null ? !!force : (btn ? btn.getAttribute('aria-expanded') !== 'true' : !!(body && body.hidden));   // 26post L
+  if (body) { if (force == null && typeof foldAnimate_ === 'function') foldAnimate_(body, open); else body.hidden = !open; }
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   sec.classList.toggle('is-open', open);
   CN_STATE.sysOpen = CN_STATE.sysOpen || {};
@@ -14886,6 +15367,45 @@ function cnOnboardChipHtml_(tone, text, title) {
 /** The panel: an Add form behind a disclosure + a per-rep readiness list with
  *  offboard buttons. Every server string routes through esc() (the documented
  *  Metrics/CN discipline — CDR alias names cross a repo trust boundary). */
+/** PURE (Node + DOM pinned) — FO-26-109: a person's start and end dates, and
+ *  the button that edits them (admins — the Team Members card is admin-only). */
+function cnObDatesHtml_(r) {
+  var txt = (r.startDate ? 'from ' + r.startDate : 'start —') + (r.endDate ? ' · to ' + r.endDate : '');
+  // Cycle 27 A6: on the roster with an end date already past (re-onboarded by
+  // hand?) — no holiday after it is credited; the server decides, the row says.
+  var past = r.endPassed ? ' ' + cnOnboardChipHtml_('warn', 'ended?', 'On the roster with an end date that has passed — no holiday after ' + r.endDate + ' is credited. Clear or correct the date.') : '';
+  return '<span class="cn-ob-dates">' + esc(txt) + '</span>' + past + '<button type="button" class="refresh-btn cn-ob-dates-btn" data-emp-id="' + esc(r.id) +
+    '" data-emp-name="' + esc(r.name) + '" data-start="' + esc(r.startDate || '') + '" data-end="' + esc(r.endDate || '') + '" onclick="cnObDatesEdit_(this)" aria-label="Edit the start and end dates for ' + esc(r.name) + '">Dates…</button>';
+}
+/** FO-26-109: the start/end editor — two dates, saved through adminSetEmployeeDates. */
+function cnObDatesEdit_(btn) {
+  var id = btn.getAttribute('data-emp-id'), name = btn.getAttribute('data-emp-name') || id;
+  var ov = ensureOverlay('cn-ob-dates-overlay', { labelledBy: 'cn-ob-dates-h', unsaved: { what: 'the dates' } });
+  ov.innerHTML = '<div class="modal" style="max-width:420px" onclick="event.stopPropagation()">' +
+    '<div class="modal-title" id="cn-ob-dates-h">Start and end dates — ' + esc(name) + '</div>' +
+    '<p style="font-size:12px;color:var(--muted);margin:6px 0 10px">A company holiday is credited only between these dates. Blank start = since before records began; blank end = still here.</p>' +
+    '<div class="field-row" style="gap:8px"><div class="field" style="flex:1"><label for="cn-ob-d-start">Start date</label><input id="cn-ob-d-start" type="date"></div>' +
+      '<div class="field" style="flex:1"><label for="cn-ob-d-end">End date</label><input id="cn-ob-d-end" type="date"></div></div>' +
+    '<div class="cn-ob-d-msg" role="status" style="font-size:12px;min-height:16px"></div>' +
+    '<div class="modal-footer"><button type="button" class="btn-modal-cancel" onclick="closeOverlay(document.getElementById(\'cn-ob-dates-overlay\'))">Cancel</button>' +
+      '<button type="button" class="btn-modal-ok" id="cn-ob-d-save">Save</button></div></div>';
+  ov.querySelector('#cn-ob-d-start').value = btn.getAttribute('data-start') || '';   // a prefill is not work (g166)
+  ov.querySelector('#cn-ob-d-end').value = btn.getAttribute('data-end') || '';
+  ov.querySelector('#cn-ob-d-save').onclick = function () {
+    var save = ov.querySelector('#cn-ob-d-save'), msg = ov.querySelector('.cn-ob-d-msg');
+    save.disabled = true; msg.textContent = 'Saving…'; msg.style.color = 'var(--muted)';
+    google.script.run
+      .withSuccessHandler(function (res) {
+        save.disabled = false;
+        if (!res || res.error) { msg.textContent = 'Not saved — ' + ((res && res.error) || 'no answer') + '.'; msg.style.color = 'var(--danger-deep)'; return; }
+        closeOverlay(ov, { saved: true });
+        showToast('Dates saved for ' + (res.name || name) + '.', 'toast-success');
+        if (typeof cnAdminLoadOnboarding_ === 'function') cnAdminLoadOnboarding_({ keepForm: true });
+      })
+      .withFailureHandler(function (e) { save.disabled = false; msg.textContent = 'Not saved — ' + ((e && e.message) || 'server error') + '.'; msg.style.color = 'var(--danger-deep)'; })
+      .adminSetEmployeeDates(id, ov.querySelector('#cn-ob-d-start').value, ov.querySelector('#cn-ob-d-end').value);
+  };
+}
 function cnRenderOnboardingHtml_(res) {
   var reps = res.reps || [];
   var chip = cnOnboardChipHtml_;
@@ -14916,6 +15436,7 @@ function cnRenderOnboardingHtml_(res) {
       '<div class="cn-ob-cell">' + mgr + '</div>' +
       '<div class="cn-ob-cell">' + tz + '</div>' +
       '<div class="cn-ob-cell" data-cdr-name="' + esc(r.name) + '">' + cdrCell + '</div>' +
+      '<div class="cn-ob-cell">' + cnObDatesHtml_(r) + '</div>' +   // FO-26-109
       '<div class="cn-ob-cell cn-ob-act">' +
         (self ? '<span class="cn-ob-chip is-mut">you</span>'
               : '<button class="refresh-btn cn-ob-offboard-btn" data-emp-id="' + esc(r.id) + '" data-emp-name="' + esc(r.name) + '" title="Clears the login email; keeps the name and all history">Offboard</button>') +
@@ -14925,7 +15446,7 @@ function cnRenderOnboardingHtml_(res) {
   rows = '<div class="cn-ob-grid">' +
     '<div class="cn-ob-row cn-ob-head"><div class="cn-ob-who">Team member</div>' +
       '<div class="cn-ob-cell">Call Notes</div><div class="cn-ob-cell">Manager</div>' +
-      '<div class="cn-ob-cell">Timezone</div><div class="cn-ob-cell">Phone system</div>' +
+      '<div class="cn-ob-cell">Timezone</div><div class="cn-ob-cell">Phone system</div><div class="cn-ob-cell">Dates</div>' +
       '<div class="cn-ob-cell cn-ob-act"></div></div>' + rows + '</div>';
   var mgrOpts = '<option value="">— none —</option>' + (res.managers || []).map(function (m) {
     return '<option value="' + esc(m) + '">' + esc(m) + '</option>';
@@ -14947,7 +15468,8 @@ function cnRenderOnboardingHtml_(res) {
         '<div class="field" style="flex:1"><label for="cn-ob-sick">Sick leave balance</label><input id="cn-ob-sick" type="number" min="0" max="365" step="0.5" value="0"></div>' +
         '<div class="field" style="flex:1"><label for="cn-ob-manager">Manager (column M)</label><select id="cn-ob-manager">' + mgrOpts + '</select></div></div>' +
       '<div class="field-row" style="gap:8px"><div class="field" style="flex:1"><label>Departments staffed (optional, comma-separated' + (res.departments && res.departments.length ? ': ' + esc(res.departments.join(', ')) : '') + ')</label><input id="cn-ob-depts" aria-label="Departments staffed (comma-separated)" placeholder=""></div>' +
-        '<div class="field" style="flex:1"><label for="cn-ob-schedule">Shift override (optional, H:mm-H:mm in their tz)</label><input id="cn-ob-schedule" placeholder="9:00-17:30"></div></div>' +
+        '<div class="field" style="flex:1"><label for="cn-ob-schedule">Shift override (optional, H:mm-H:mm in their tz)</label><input id="cn-ob-schedule" placeholder="9:00-17:30"></div>' +
+        '<div class="field" style="flex:0 0 160px"><label for="cn-ob-start">Start date (blank = today)</label><input id="cn-ob-start" type="date"></div></div>' +   // FO-26-109
       '<div class="field-row" style="gap:16px;align-items:center;margin-top:4px;flex-wrap:wrap">' +
         '<label style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="cn-ob-pto" checked> Accrues paid leave (uncheck for contractors)</label>' +
         '<label style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="cn-ob-ismgr"> Manager (sees team dashboards)</label>' +
@@ -14981,8 +15503,12 @@ function cnOnboardNoEmailHtml_(list) {
       esc(items.slice(0, 8).map(label).join(' — ')) +
       (items.length > 8 ? ' <em>+' + (items.length - 8) + ' more</em>' : '') + '</div>';
   };
+  // FO-26-109: an offboarded person's dates can be set too — an end date is
+  // what lets the export credit the holidays before they left.
+  var offb = rows.filter(function (o) { return !o.incomplete && o.id; });
+  var datesRow = offb.length ? '<div class="cn-ob-offdates">' + offb.slice(0, 30).map(function (o) { return '<span class="cn-ob-offdate">' + esc(o.name || o.id) + ' ' + cnObDatesHtml_(o) + '</span>'; }).join('') + '</div>' : '';
   return block(rows.filter(function (o) { return !o.incomplete; }),
-      'offboarded (name + ID kept for history; the ID stays reserved)') +
+      'offboarded (name + ID kept for history; the ID stays reserved)') + datesRow +
     block(rows.filter(function (o) { return o.incomplete; }),
       'incomplete row(s) — an Employee ID with no login email, so the ID is reserved but the person cannot use the app. ' +
       'Clear the row’s ID and add them with the form above, or fill the row in by hand');
@@ -15049,6 +15575,7 @@ function cnOnboardSubmit_(btn) {
     timezone: v('cn-ob-tz'), payCycle: v('cn-ob-paycycle'), payAnchor: v('cn-ob-anchor'),
     annual: v('cn-ob-annual') || 0, sick: v('cn-ob-sick') || 0,
     managerEmail: v('cn-ob-manager'), departments: v('cn-ob-depts'), schedule: v('cn-ob-schedule'),
+    startDate: v('cn-ob-start'),   // FO-26-109
     ptoEnabled: c('cn-ob-pto'), isManager: c('cn-ob-ismgr'), provisionNotes: c('cn-ob-provision'),
   };
   uiConfirm({
@@ -15085,14 +15612,29 @@ function cnOnboardSubmit_(btn) {
   });
 }
 
+/** PURE (Node-pinned) — FO-27-5: the offboard dialog's last-day check — '' for
+ *  a usable answer (blank = today), else why not. `today` is the client's. */
+function cnObLastDayError_(v, today) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return 'Enter the date as yyyy-MM-dd, or leave it blank for today.';
+  if (today && s > today) return 'That is after today — offboard on or after their last day.';
+  return '';
+}
 function cnOnboardOffboard_(empId, empName, btn) {
-  uiConfirm({
+  // FO-27-5 (operator 2026-12-11): asked for the last day worked — it bounds
+  // their holiday credits; today is filled in, and blank means today too.
+  var today = '';
+  try { today = isoDateTz(empTz()); } catch (e) { today = ''; }
+  uiPrompt({
     title: 'Offboard ' + (empName || empId),
-    message: 'This clears their login email so the app stops counting them — their name, history, notes, and sheets are all kept. Re-adding the email later restores access. Continue?',
+    message: 'This clears their login email so the app stops counting them — their name, history, notes, and sheets are all kept. Re-adding the email later restores access.\n\nTheir last day worked (yyyy-MM-dd) — holidays after it are not credited to them:',
+    initialValue: today,
+    placeholder: 'yyyy-MM-dd (blank = today)',
     confirmLabel: 'Offboard',
-    tone: 'danger',
-  }).then(function (ok) {
-    if (!ok) return;
+    validator: function (v) { return cnObLastDayError_(v, today) || null; },
+  }).then(function (lastDay) {
+    if (lastDay === null || lastDay === undefined) return;
     if (btn) { btn.disabled = true; btn.textContent = 'Offboarding…'; }
     google.script.run
       .withSuccessHandler(function (res) {
@@ -15118,7 +15660,7 @@ function cnOnboardOffboard_(empId, empName, btn) {
         if (btn) { btn.disabled = false; btn.textContent = 'Offboard'; }
         showToast((err && err.message) || 'Offboard failed', 'toast-error');
       })
-      .offboardEmployee(empId);
+      .offboardEmployee(empId, String(lastDay || '').trim());
   });
 }
 
@@ -15229,13 +15771,17 @@ function cnPropBudgetHtml_(cfg, key) {
 // worse than a long page (the Manage Time Periodic rule). A card no group
 // names lands under "Other" — never dropped.
 var CN_CFG_GROUPS = [
-  { key: 'people',    label: 'People & access',     cards: ['team', 'enroll', 'spanish', 'qamembers'] },
-  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'] },
+  { key: 'people',    label: 'People & access',     cards: ['team', 'enroll', 'spanish', 'qamembers'], pairs: true },
+  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'], pairs: true },
   { key: 'schedules', label: 'Schedules',           cards: ['breaks'] },
   { key: 'reference', label: 'Reference & AI',      cards: ['datatables', 'ai', 'taxrates', 'autotags'] },
   { key: 'features',  label: 'Features & QA',       cards: ['flags', 'qacrit'] },
-  { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'] },
+  { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'], pairs: true },
 ];
+// 26post L (operator 2026-12-09): in the three groups marked `pairs`, folded
+// cards sit two to a row where the page has room; an OPEN card takes the whole
+// row, so its editor keeps the width it was written for (the order is kept —
+// no card jumps into the gap an open one leaves).
 // Open on arrival: the one card the operator adds people from.
 var CN_CFG_OPEN_DEFAULT = { team: true };
 // The cards whose edits are settings a Save stores — they carry the Unsaved chip.
@@ -15321,8 +15867,9 @@ function cnCfgToggle_(key, force) {
   if (!card) return;
   var bodyEl = card.querySelector('.cn-cfg-body');
   var btn = card.querySelector('.cn-cfg-head');
-  var open = force != null ? !!force : !!(bodyEl && bodyEl.hidden);
-  if (bodyEl) bodyEl.hidden = !open;
+  // 26post L: the button's state decides (a closing body is still shown); a press animates, a forced open or close does not
+  var open = force != null ? !!force : (btn ? btn.getAttribute('aria-expanded') !== 'true' : !!(bodyEl && bodyEl.hidden));
+  if (bodyEl) { if (force == null && typeof foldAnimate_ === 'function') foldAnimate_(bodyEl, open); else bodyEl.hidden = !open; }
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   card.classList.toggle('is-open', open);
   CN_STATE.cfgOpen = CN_STATE.cfgOpen || {};
@@ -15421,7 +15968,7 @@ function cnCfgArrange_(body, cfg) {
   var groups = CN_CFG_GROUPS.map(function (g) {
     var list = g.cards.filter(function (k) { return cards[k]; });
     list.forEach(function (k) { placed[k] = 1; });
-    return { key: g.key, label: g.label, cards: list };
+    return { key: g.key, label: g.label, cards: list, pairs: !!g.pairs };
   });
   var other = Object.keys(cards).filter(function (k) { return !placed[k]; });
   if (other.length) groups.push({ key: 'other', label: 'Other', cards: other });
@@ -15445,8 +15992,11 @@ function cnCfgArrange_(body, cfg) {
     sec.id = 'cn-cfg-g-' + g.key;
     sec.setAttribute('aria-labelledby', 'cn-cfg-gh-' + g.key);
     sec.innerHTML = '<h2 class="cn-cfg-group-h" id="cn-cfg-gh-' + g.key + '">' + esc(g.label) + '</h2>';
+    var list = document.createElement('div');
+    list.className = 'cn-cfg-cards' + (g.pairs ? ' is-pairs' : '');
+    sec.appendChild(list);
     g.cards.forEach(function (k) {
-      sec.appendChild(cards[k]);
+      list.appendChild(cards[k]);
       cnCfgFold_(cards[k], k, cnCfgSummary_(k, cfg));
     });
     wrap.appendChild(sec);
@@ -17175,7 +17725,9 @@ function cnExtOopRenderResults_(res) {
     var sub = [];
     if (m.code) sub.push(esc(m.code));
     if (eff) sub.push('effective ' + esc(eff));
+    // FO-26-112: the item's picture, as in the OOP Order picker (O2) — by key.
     return '<div class="cn-oop-row">' +
+      cnOopThumbHtml_(m.imageKey, 'sm') +
       '<div class="cn-oop-row-main">' +
         '<div class="cn-oop-row-name">' + esc(m.name) + '</div>' +
         (sub.length ? '<div class="cn-oop-row-eff">' + sub.join(' \u00b7 ') + '</div>' : '') +
@@ -17188,6 +17740,7 @@ function cnExtOopRenderResults_(res) {
   // an attribute comes back DECODED (g49), and re-encoding a number a customer
   // will be charged is exactly the round trip not to make.
   host._oopMatches = matches;
+  cnOopLoadImages_(matches.map(function (m) { return m.imageKey; }));   // FO-26-112
 }
 
 var CN_OOP_TIMER = null;

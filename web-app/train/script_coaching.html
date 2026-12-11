@@ -1137,7 +1137,7 @@ function coachRenderMgrKeepFocus_() {
 .coach-month { font:600 10px/1 var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--muted-2); margin:14px 0 6px; }
 .coach-list { display:flex; flex-direction:column; gap:10px; }
 .coach-card { border:1px solid var(--line); background:var(--paper-card); border-radius:var(--radius); padding:12px 14px; }
-.coach-card.is-acked { opacity:.86; }
+.coach-card.is-acked { background: var(--paper-2); }   /* FO-26-63: shaded, not faded (its meta read 4.16:1) */
 .coach-card.is-overdue { box-shadow:inset 3px 0 0 var(--destructive); }
 .coach-card.is-void { border-style:dashed; border-color:var(--line-2); background:var(--paper-2); }
 .coach-card-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }

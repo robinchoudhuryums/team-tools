@@ -1139,6 +1139,9 @@ function formDepartedSenderLine_(sender) {
   return 'This form was sent by ' + sender + ', who is no longer on the team roster, so this notice comes to the managers instead.';
 }
 function notifyRepOfFormSubmission_(createdBy, formType, recipientName, recipientEmail, submittedAt, sanitizedData, signatureData, departedSender) {
+  // 26post N: `createdBy` may be a comma list (the sender and, when they left, a manager).
+  createdBy = notifyKeep_(createdBy, 'formSubmission').join(',');
+  if (!createdBy) return;
   const formCat = CONFIG.CALL_NOTES.FORM_CATALOG || [];
   let formName = formType;
   for (let i = 0; i < formCat.length; i++) {

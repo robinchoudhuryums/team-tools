@@ -2057,6 +2057,21 @@ entry says which it is.
   and/or HCPCS codes; any other word is listed in the diagnostics and makes a
   yes resting on that warehouse "cannot tell".
 
+<a id="operator-oop-item-pictures-o2"></a>
+- **OOP item pictures — the `OopPricing` image column, and the app's `OopImages` and `OopImageIndex` tabs (26post O2, operator 2026-12-09).**
+  Put each item's picture IN its cell of a column headed **Image** (or Photo / Picture) on the `OopPricing` tab —
+  Insert → Image → Image in cell, by upload or by URL; an `=IMAGE("https://…")` formula or a bare https address
+  works too. Then press **Admin → System → Reference lookups → Read item pictures from the sheet**. The press
+  fetches each picture on the server and keeps it in the KB spreadsheet's **`OopImages`** tab (the KbImages
+  row shape, keyed by the picture's content, so the same picture is stored once) and writes **`OopImageIndex`**
+  (item, code, key, what happened). Both tabs are the app's — do not edit them; delete both to start over.
+  **Press again after you change pictures** — a picture whose cell is unchanged is kept without a fetch, so a
+  press is quick; more than 250 new pictures are read over several presses, and the panel says how many are left.
+  A picture that cannot be read is named with why (the address answered 404, not a PNG / JPEG / GIF / WebP, over
+  1.5 MB); one read before is kept. **Why a press and not the sheet directly:** a picture placed in a cell is
+  served from a Google address tied to the account that deployed the app, so a page is never given it — the
+  OOP Order picker reads the stored copy by its key.
+
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).
   An 8x8 A_Q_Spanish voicemail SHORTER than this many seconds is treated as a
@@ -2294,7 +2309,8 @@ entry says which it is.
   reduce a balance: a month that now reads fewer hours than were credited is
   reported on Admin → Automation Health as a shortfall and left alone.
 <a id="operator-roster-cache-key-employee-roster-v11"></a>
-- **`ROSTER_CACHE_KEY` = `'employee_roster_v12'`** — bumped for the
+- **`ROSTER_CACHE_KEY` = `'employee_roster_v13'`** — bumped for the
+  `StartDate` / `EndDate` columns (T and U, FO-26-109, 2026-12-10); v12 for the
   `Company` column (S, ED4 letterheads, 2026-11-09); v11 for the
   `AccruedThrough` column (R, automated accrual credits, 2026-08-18);
   previously v10 for `PtoAccrual` (Q, same day), v9 for
@@ -2501,6 +2517,23 @@ entry says which it is.
   template. Emailing copies is limited to 10 per person, the count kept for
   six hours after the latest send (`EMPDOC_COPY_WINDOW_MAX` /
   `EMPDOC_COPY_WINDOW_SECS` in `00_config.js`).
+<a id="operator-employees-columns-t-u-dates"></a>
+- **`Employees` columns T and U = `StartDate` and `EndDate` (FO-26-109, operator 2026-12-10).**
+  Optional, yyyy-MM-dd. Put **StartDate** and **EndDate** in row 1 of T and U for readability (the app reads by
+  position, so the headers are for people). Add team member writes the start (today unless the form says), Offboard
+  writes the end (the managers' today) when none is set, and an admin edits both in Manage → Admin → Config → Team
+  Members → Dates… (an offboarded person too). A blank start means "since before records began" — no back-filling
+  needed except recent hires — and a blank end "still here". A company holiday is credited only between them: the
+  export's holiday lines, the pay statement, the pay-period close card, Team Punches. **An offboarded person with no
+  end date is left out of the export's holiday lines, as before** — set their end date to credit the holidays before it.
+  **Cycle 27 (2026-12-11):** Offboard ASKS for the last day worked (today filled in; blank means today — FO-27-5) and
+  writes it as the end date; a day after today or before the start date is refused. The same rule credits a holiday on
+  every surface (`payHolidayCovers_`), so the close card no longer credits a leaver with no end date — it NAMES one who
+  worked in a crediting period, with where to set the date. Admin → System's check "Nobody on the roster carries an end
+  date that has passed" names anyone put back on the roster by hand with their old end date still set (Team Members
+  shows "ended?" on the row) — clear or correct the date. **Overtime:** ADP calculates the overtime it pays from the
+  punches (FO-27-2); Team Tools' overtime figures and a manager's Overtime mark are its own reading and are never sent.
+
 <a id="operator-letterheads-and-roster-company-ed4"></a>
 - **Letterheads (ED4, operator 2026-11-09) — `Employees` column S =
   `Company`, the `EMPDOC_LETTERHEADS` Script Property and the
@@ -2601,9 +2634,30 @@ entry says which it is.
   Day Edit's suggestion; the ADP export copies columns A–I only, so the
   upload file never carries it. Do not type in column J by hand — a rep's
   adjustment or an approval clears it, and the app reads only that exact
-  phrase. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
+  phrase. **Timesheet column K** ("AdjReason", named the first time a reason
+  is written — 26post P1, operator 2026-12-09) holds the reason an adjusted
+  (`ADJ-`) punch gives: the rep's own reason for an adjustment they applied or
+  a request a manager approved, or the manager's reason typed in Day Edit; the
+  pay statement shows it under the day. A plain-text cell, outside the export.
+  A later edit with no reason clears it. **The `OvertimeDays` tab** (ADP
+  spreadsheet, 26post P2) is created the first time a manager ticks Overtime
+  in Day Edit: one plain-text row per change (EmpId, Date, Overtime yes/no,
+  By, At), the latest per rep and date wins. Do not edit it by hand — delete
+  nothing; a "no" row is how a mark is removed. Holiday hours are not stored:
+  they follow from the Company Holidays tab (8 h a weekday holiday) and are
+  listed beside each ADP export for entry by hand. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
   eligibility check's route lookups per hour for the last 24 hours (`{hour:
   count}`), capped at `ROUTE_LOOKUP_CAP` (8,000); delete it to reset the count.
+
+<a id="operator-notify-prefs-n"></a>
+- **The `NotifyPrefs` tab (ADP spreadsheet) — each person's email choices (26post N, operator 2026-12-09).**
+  Nothing to set up: the tab is created the first time someone turns an email off in **Settings → Email
+  notifications**. One row per person — their address, the email types they turned OFF, when; no row means
+  every email is on. The app writes it; do not edit it by hand (a type it does not offer is ignored, so a typo
+  cannot switch an always-emailed kind off — documents to sign, coaching, a failed form submission and the
+  app's alarms are always sent). An email someone turned off is a **Turned off** row in Admin → System →
+  Email deliveries, not a gap. If the tab cannot be read, every email is sent. Delete a row to put that
+  person back to everything on. Nothing to deploy beyond the code.
 
 <a id="operator-the-digestdeliveries-tab-cycle-25"></a>
 - **The `DigestDeliveries` tab (ADP spreadsheet) — the manager digest delivery
