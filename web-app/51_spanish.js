@@ -264,7 +264,8 @@ function spanishAnswerNeutral_(m) {
  *  out-of-office, an auto-reply)? `h` = {subject, autoSubmitted, xAutoreply}.
  *  The Dept Request rule (drReplyIsAutomatic_) with two tests left out ON
  *  PURPOSE: the sender's address (here the sender is the requester, whose first
- *  message was already taken as a request) and the Precedence header (mail
+ *  message was already taken as a request — or, since Cycle 28 F21, a member
+ *  whose message would otherwise answer one) and the Precedence header (mail
  *  delivered through the group inbox carries `Precedence: list`, so that test
  *  would call every follow-up automatic). Plus the Spanish subjects. */
 function spanishIsAutomatic_(h) {

@@ -58944,6 +58944,11 @@ test('Cycle 28 F22: the bulk resolve judges each request by its own card — a s
   assert.deepStrictEqual([x.r.resolved, x.r.failed], [['fresh', 'newer'], []], 'an older page: no map, resolved as before');
   x = run(['newer'], { fresh: 100 });
   assert.deepStrictEqual(x.r.resolved, ['newer'], 'a request the map does not name has no card to be stale against');
+  // Each by its OWN card (a NO BITE said every card above showed the same time): one card showed its follow-up, the other did not show its second voicemail.
+  x = run(['newer', 'vmNew'], { newer: 300, vmNew: 100 });
+  assert.deepStrictEqual([x.r.resolved, x.r.failed.map((f) => f.threadId)], [['newer'], ['vmNew']], 'judged by the first card\'s time, the stale voicemail was resolved: ' + JSON.stringify(x.r));
+  x = run(['vmNew', 'newer'], { newer: 300, vmNew: 100 });
+  assert.deepStrictEqual([x.r.resolved, x.r.failed.map((f) => f.threadId)], [['newer'], ['vmNew']], 'in either order');
 });
 
 test('Cycle 28 F22: the pending card carries `shownMs` — the newest request it shows: an email card\'s follow-up (not its first message, not a thank-you), a voicemail card\'s newest pending voicemail (driven over a fake Gmail)', () => {
