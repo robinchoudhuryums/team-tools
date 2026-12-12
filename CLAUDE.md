@@ -964,8 +964,8 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2026 | `node test/client/run.js` |
-| DOM harness tests | 572 | `node test/client/dom/runDom.js` |
+| Pure harness tests | 2036 | `node test/client/run.js` |
+| DOM harness tests | 578 | `node test/client/dom/runDom.js` |
 | Visual matrix scenarios | 361 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 358 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 65 | `'Admin access required.'` in the server source |

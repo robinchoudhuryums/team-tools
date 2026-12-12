@@ -2019,6 +2019,13 @@ const SPANISH_PENDING_IDS_TTL = 900;   // 15 min — a reply-resolved request le
 // requests one Resolve-selected call may act on. A bigger selection is refused
 // whole (never a silent prefix); every thread is a Gmail read before the lock.
 const SPANISH_BULK_RESOLVE_MAX = 50;
+// Cycle 28 F22 + F24 — what a card that is no longer true is told. F22: a
+// resolve says which request the card showed (`shownMs`, the newest request on
+// the card), and is refused while the thread holds a newer one — it closed a
+// voicemail or follow-up nobody had read. F24: a claim or an assignment of a
+// request that has since been resolved is refused the same way.
+const SPANISH_STALE_CARD_MSG = 'A newer request arrived on this conversation after the list was loaded, so nothing was resolved. The list is refreshing — read the new request, then resolve.';
+const SPANISH_GONE_CARD_MSG = 'This request is already resolved — nothing was claimed.';
 // 26post R2 (operator 2026-12-01): an assignment email now carries each
 // request's details — who it is from, when it came, its subject, the start of
 // its text and its Gmail link (the 22post C-8 email carried a count only). One

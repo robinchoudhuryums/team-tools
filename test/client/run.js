@@ -2919,7 +2919,24 @@ function notifyAllOn_(ctx) {
 // every sandbox that loads spanishThreadRoles_ loads this beside it.
 function r2bNoticeSrc_() {
   return ['SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
-    '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');
+    '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_') + '\n' + c28NeutralSrc_();
+}
+// Cycle 28 F20 + F21 — the ONE "this would-be answer answers nothing" rule the
+// roles walk and the voicemail fold both ask (the real functions, never
+// re-declared); it rides every loader that carries spanishIsAppNotice_.
+function c28NeutralSrc_() {
+  return ['drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_', 'spanishAnswerNeutral_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+}
+// Cycle 28 F22 + F24 — what a sandbox that loads a Spanish resolve, claim or
+// assign endpoint needs beside it: the stale-card rule and the two messages.
+function c28StaleSrc_() {
+  return ['SPANISH_STALE_CARD_MSG', 'SPANISH_GONE_CARD_MSG'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
+    ['spanishNewestRequestMs_', 'spanishVmNewestShownMs_', 'spanishNewestByWalk_', 'spanishCardStale_', 'spanishSeenOf_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+}
+// Cycle 28 F23 — the cells, note and answer the single and the bulk Dept
+// Request resolve share, and the bulk's run-grouped write plan.
+function c28DrResolveSrc_() {
+  return ['qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
 }
 // FO-26-108 / FO-26-109 — the overtime and holiday-credit helpers a payroll
 // sandbox loads beside the code under test (the real ones, never re-declared).
@@ -14225,8 +14242,9 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
     // ORDER IS LOAD-BEARING: DR_LAST_DATA drives every filter re-render, so
     // the cache is patched BEFORE the DOM is repainted from it. A DOM-only
     // patch would resurrect the card as OPEN on the next chip click.
-    assert.ok(click.indexOf('drApplyResolved_(id)') > -1 && click.indexOf('drRepaintRequest_(id)') > -1 &&
-      click.indexOf('drApplyResolved_(id)') < click.indexOf('drRepaintRequest_(id)'),
+    // (Cycle 28 F25: the patch is told when the server answered "already".)
+    assert.ok(click.indexOf('drApplyResolved_(id, !!res.already)') > -1 && click.indexOf('drRepaintRequest_(id)') > -1 &&
+      click.indexOf('drApplyResolved_(id, !!res.already)') < click.indexOf('drRepaintRequest_(id)'),
       'the cached payload is patched before the card is repainted from it');
     const apply = strip(extractFunction('metrics/script_deptrequests.html', 'drApplyResolved_'));
     ['mine', 'incoming', 'allOpen'].forEach((k) =>
@@ -14235,7 +14253,11 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
     // it must NOT be guessed; elapsedMin is deliberately untouched (while open
     // it already IS minutes-since-created = the resolution time at this instant).
     assert.ok(!/resolvedBy/.test(apply), 'never fabricates resolvedBy (server-owned email)');
-    assert.ok(!/elapsedMin/.test(apply), 'no invented elapsed arithmetic');
+    // Cycle 28 F25: a request the server answered "already" was resolved EARLIER,
+    // by someone else — how long it took is unknown here, so it is cleared to
+    // null (g54), never computed.
+    assert.ok(/if \(already\) \{ if \(r\.status !== 'resolved'\) \{ r\.resolvedVia = ''; r\.elapsedMin = null; \} \}/.test(apply), 'an "already" row: no path claimed, the time unknown');
+    assert.ok(!/elapsedMin/.test(apply.replace('r.elapsedMin = null', '')), 'no invented elapsed arithmetic');
     // The repaint touches the card(s) + the KPI strip only — never the lists.
     const repaint = strip(extractFunction('metrics/script_deptrequests.html', 'drRepaintRequest_'));
     assert.ok(/drRepaintKpi_\(\)/.test(repaint) && !/drRender_\(/.test(repaint),
@@ -14249,7 +14271,9 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
     assert.ok(/id="dr-kpi"/.test(dr) && /id="dr-mgr-stats"/.test(dr) && /id="dr-list"/.test(dr) && /id="dr-sum-line"/.test(dr), 'the repaint anchors exist (26post R13: the one list and the summary line)');
     // Managers get a quiet reconcile (deptStats is server-derived); reps do
     // not need one — every number they see is client-derived from data.mine.
-    assert.ok(/isManager\) drReconcile_/.test(click), 'the reconcile is manager-only');
+    // Cycle 28 F25: and anyone whose press the server answered "already" —
+    // who resolved it, and how, is the server's to say.
+    assert.ok(/if \(\(DR_LAST_DATA && DR_LAST_DATA\.isManager\) \|\| res\.already\) drReconcile_\(requestedView, id\);/.test(click), 'the reconcile is for a manager, or after an "already" answer');
     const rec = strip(extractFunction('metrics/script_deptrequests.html', 'drReconcile_'));
     assert.ok(/DR_STATE\.entry = null;/.test(rec), 'a failed reconcile is never stamped fresh (INV-129)');
     assert.ok(/currentView !== requestedView/.test(rec), 'the reconcile carries the nav guard');
@@ -24772,8 +24796,21 @@ test('N3-DR: an in-app "Mark resolved" is recorded (ResolvedVia) and leaves ever
   assert.ok(/function markDeptRequestResolved_\(token, byEmail, via, clickCtx\)/.test(w), 'the writer takes the path (and, F55, who clicked)');
   assert.ok(/DR_RESOLVED_VIA_VALUES\.indexOf\(String\(via \|\| ''\)\.trim\(\)\.toLowerCase\(\)\) >= 0/.test(w),
     'the path is validated against the shared list before the write');
-  assert.ok(/getRange\(rowIndex, DR\.RESOLVED_VIA \+ 1\)\.setValue\(sheetSafe_\(viaClean\)\)/.test(w), 'the cell is written (Q5 — at the row the bounded lookup located)');
-  assert.ok(/via=/.test(w), 'the audit note names the path (PHI-free either way)');
+  // Cycle 28 F23: the four cells are ONE list (drResolveCells_) that the single
+  // writer and the bulk resolve both write — driven, at the located row.
+  assert.ok(/drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\)\.forEach\(function \(c\) \{ sh\.getRange\(rowIndex, c\[0\] \+ 1\)\.setValue\(sheetSafe_\(c\[1\]\)\); \}\);/.test(w), 'the cells are written at the row the bounded lookup located (Q5)');
+  {
+    const cc = vm.createContext({ Array, JSON });
+    vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
+    const cells = JSON.parse(vm.runInContext("JSON.stringify(drResolveCells_('bo@x.com', 'app', 'T').filter(function (x) { return x[0] === DR.RESOLVED_VIA; }).map(function (x) { return x[1]; }))", cc));
+    assert.deepStrictEqual(cells, ['app'], 'the path is one of the cells (driven)');
+  }
+  {
+    const cc = vm.createContext({ Array });
+    vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
+    assert.ok(/drResolveAuditNote_\(token, byEmail, viaClean\)/.test(w) && cc.drResolveAuditNote_('R1', 'bo@x.com', 'app') === 'reqId=R1; by=bo@x.com; via=app',
+      'the audit note names the path (PHI-free either way) — driven');
+  }
   assert.ok(/markDeptRequestResolved_\(requestId,[^;]*'app'\)/.test(nc(extractRawFunction('Code.js', 'resolveDeptRequest'))),
     "the in-app button resolves as 'app'");
   assert.ok(/markDeptRequestResolved_\(tok, by, 'email'[,)]/.test(nc(extractRawFunction('Code.js', 'confirmDeptRequestResolve'))),
@@ -26479,8 +26516,15 @@ test('Q-5: both DeptRequests resolve paths use the bounded RequestId lookup — 
   // would resolve the WRONG request), and every contract the callers rely on
   // survives: already-resolved shape, the four cell writes, the cache busts.
   assert.ok(/const row = hit\.row, rowIndex = hit\.rowIndex;/.test(mark), 'the row and its index come from the same hit');
-  ['DR.STATUS', 'DR.RESOLVED_AT', 'DR.RESOLVED_BY', 'DR.RESOLVED_VIA'].forEach((c) =>
-    assert.ok(new RegExp('getRange\\(rowIndex, ' + c.replace('.', '\\.') + ' \\+ 1\\)\\.setValue').test(mark), c + ' is written at the located row index'));
+  // Cycle 28 F23: the four cells are one list, written at the located row —
+  // the list is DRIVEN, the row index is the writer's.
+  assert.ok(/drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\)\.forEach\(function \(c\) \{ sh\.getRange\(rowIndex, c\[0\] \+ 1\)\.setValue\(/.test(mark), 'every cell is written at the located row index');
+  {
+    const cc = vm.createContext({ Array, JSON });
+    vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
+    const got = JSON.parse(vm.runInContext("JSON.stringify([drResolveCells_('', 'email', 'T'), [DR.STATUS, DR.RESOLVED_AT, DR.RESOLVED_BY, DR.RESOLVED_VIA]])", cc));
+    assert.deepStrictEqual([got[0].map((x) => x[0]), got[0].map((x) => x[1])], [got[1], ['resolved', 'T', 'unknown', 'email']], 'the four cells, at the four columns (driven)');
+  }
   assert.ok(/already: true[\s\S]{0,200}formTokenIsoString_\(row\[DR\.RESOLVED_AT\]\)/.test(mark), 'the already-resolved reply keeps its coercion-safe stamp');
   assert.ok(/drBumpCacheGen_\(\)/.test(mark) && /pendingTasksBust_\(row\[DR\.BY_ID\]\)/.test(mark), 'both cache busts survive');
   assert.ok(/if \(!hit\) return \{ found: false \}/.test(mark), 'an unknown token is still not-found');
@@ -34305,6 +34349,7 @@ test('SP-1 (cycle 23): a voicemail that arrives AFTER a manual resolve can be re
       // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
       spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true, });
     vm.runInContext(['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
+    vm.runInContext(c28StaleSrc_(), c);   // Cycle 28 F22: the stale-card rule (no seenMs here — an older page)
     ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));   // Batch C: the coverage rule is shared with the bulk resolve
     return { r: JSON.parse(JSON.stringify(c.resolveSpanishThread('t1'))), appended, dropped };
   };
@@ -34454,6 +34499,7 @@ test('RES-1 (cycle 23): the resolve link changes nothing on GET — it shows a c
   const mctx = vm.createContext({ String, Number, Object, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
+  vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
   assert.strictEqual(JSON.parse(JSON.stringify(mctx.markDeptRequestResolved_('R1', 'ana@ums.com', 'email'))).self, true);
   assert.strictEqual(sh.grid.filter((x) => x[0] === 'R1')[0][DR_D_ENUM.RESOLVED_VIA], 'self', 'THE REGRESSION: the sender\'s own copy closed it as a timed department response');
@@ -34532,6 +34578,7 @@ test('F55 (cycle 25): a resolve-link click by a COPY recipient — the CC mailbo
   const mctx = vm.createContext({ String, Number, Object, Array, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
+  vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
   const r1 = JSON.parse(JSON.stringify(mctx.markDeptRequestResolved_('R1', 'ops@ums.com', 'email', { copyAddrs: copy, clickerDepts: null })));
   assert.strictEqual(r1.copy, true);
@@ -36635,7 +36682,7 @@ const b13CourtesySrc_ = () => {
     // Cycle 26 F3 + F10: the reply's lead, and the automatic-message rule the roles read.
     // 26post R2b: and the app's own assignment note.
     ['SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
-    ['spanishIsAppReply_', 'spanishIsAppNotice_', 'drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+    ['spanishIsAppReply_', 'spanishIsAppNotice_', 'drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_', 'spanishAnswerNeutral_'].map((f) => extractRawFunction('Code.js', f)).join('\n');   // Cycle 28 F20 + F21: + the neutral-answer rule
 };
 // b10Ctx_ plus the courtesy rule the roles read (SP-2 follow-up).
 // Batch C: the list readers' department index is stubbed (empty, readable) unless a test names it.
@@ -36762,7 +36809,8 @@ test('SP-2 (cycle 23 Batch 13): a claim from before the reopen neither blocks a 
   const appended = [];
   const run = (claimAtMs, who) => {
     appended.length = 0;
-    const ctx = b13Ctx_(['claimSpanishThread', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_'], {
+    const ctx = b13Ctx_(['claimSpanishThread', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_',
+      'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_'], {   // Cycle 28 F24: the claim asks the open-request rule — the real one
       getEmployeeInfo_: () => ({ email: who || 'b@x', isManager: false }), canSeeSpanishInbox_: () => true,
       GmailApp: { getThreadById: () => b13Th_('t1', [b13Msg_('jo@x', NOW - 5 * H), b13Msg_('a@x', NOW - 4 * H), b13Msg_('jo@x', NOW - 1 * H)]) },
       getSpanishInboxAddress_: () => 'es@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'a@x': true, 'b@x': true }),
@@ -36772,6 +36820,7 @@ test('SP-2 (cycle 23 Batch 13): a claim from before the reopen neither blocks a 
       getOrCreateSpanishClaimsSheet_: () => ({ appendRow: (r) => appended.push(r) }), sheetSafeRow_: (r) => r,
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: () => {}, spanishBustClaimants_: () => {}, spanishNotifyAssignees_: () => 0,
     });
+    vm.runInContext(c28StaleSrc_(), ctx);
     return b10J(ctx.claimSpanishThread('t1'));
   };
   let r = run(NOW - 4.5 * H);
@@ -43512,6 +43561,7 @@ test('Batch C: resolveSpanishThreads — the caller gate before any read, a sele
       // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
       spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true, });
     vm.runInContext(['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
+    vm.runInContext(c28StaleSrc_(), c);   // Cycle 28 F22
     ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
     return { r: J(c.resolveSpanishThreads(opts.ids)), log };
   };
@@ -45204,7 +45254,7 @@ test('DR1: every person-made resolve replies AFTER the resolve writer has releas
   const sh = drDSheet_([dr1Row_({ REQ_ID: 'R1', BY_ID: 'E1', BY_NAME: 'Nina', BY_EMAIL: 'nina@x.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'Close Order', THREAD_ID: 'T1 T2' })]);
   const c = dr1Ctx_({ LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => '2026-11-09T10:00:00', drBumpCacheGen_() {}, pendingTasksBust_() {}, writeAuditLog_() {}, formTokenIsoString_: (x) => String(x) },
-  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
+  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
   const r = hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'));
   assert.deepStrictEqual([r.found, r.already, r.reqId, r.via, r.threadIds, r.label, r.byId, r.byName], [true, false, 'R1', 'app', 'T1 T2', 'Close Order', 'E1', 'Nina']);
   assert.ok(!('threadIds' in hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'))), 'an already-resolved answer carries nothing to reply with');
@@ -45617,7 +45667,7 @@ test('PF1: the cards and Stats take ONE cohort list, so the read-ahead\u2019s wi
 
 console.log('\nOperator round 2026-11-09 — SP1 (Spanish resolve with a reply; auto-assign to clocked-in members)');
 const sp1Consts_ = () => ['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
-  '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');   // 26post R2b: the walk reads the app's assignment note as neutral
+  '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_') + '\n' + c28NeutralSrc_() + '\n' + c28StaleSrc_();   // 26post R2b: the walk reads the app's assignment note as neutral; Cycle 28: + the neutral-answer and stale-card rules
 const sp1Ctx_ = (extra, fns) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, RegExp, console: { warn() {} },
     esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -45820,7 +45870,7 @@ test('SP1: the wiring — the outcomes ride the pending read (never a client cop
   assert.ok(/ensureOverlay\('sp-resolve-overlay', \{ labelledBy: 'sp-res-h', unsaved: \{ what: 'this note' \}/.test(ask), 'a named dialog that asks before throwing a typed note away (g166)');
   assert.ok(/onchange="event\.stopPropagation\(\); spanishResolveSync_\(\)"/.test(ask), 'picking an outcome alone is not work');
   assert.ok(/closeOverlay\(ov, \{ discard: true \}\)/.test(extractFnFrom(met, 'spanishResolveConfirm_')), 'the confirm closes through the hook, so focus goes back (g100)');
-  assert.ok(/resolveSpanishThread\(tid, ans\.outcome, ans\.note, ans\.forWho \|\| ''\)/.test(met) && /resolveSpanishThreads\(ids, ans\.outcome, ans\.note, ans\.forWho \|\| ''\)/.test(met));
+  assert.ok(/resolveSpanishThread\(tid, ans\.outcome, ans\.note, ans\.forWho \|\| '', seenMs\)/.test(met) && /resolveSpanishThreads\(ids, ans\.outcome, ans\.note, ans\.forWho \|\| '', seen\)/.test(met));
   assert.ok(/if \(r\.noneOnShift\) \{ showToast\('No Spanish member is clocked in right now — nothing was assigned'/.test(met));
 });
 
@@ -54930,6 +54980,8 @@ test('R2: assignSpanishThreads — the caller checked before any read; over the 
       getSpanishInboxAddress_: () => 'sp@x', getSpanishInboxMembers_: () => ({ 'luis@ums.com': true, 'ana@ums.com': true }),
       spanishThreadInScope_: (m) => m.t !== 'out', getSpanishVmSender_: () => '', getSpanishVmFilter_: () => '', spanishManualResolvedMap_: () => ({}),
       spanishThreadFloorMs_: () => 0, spanishRequestDetail_: (th, msgs) => ({ threadId: msgs[0].t }),
+      // Cycle 28 F24: the open-request rule is its own pin's business here — every thread reads as open.
+      spanishThreadWalks_: () => [], spanishWalksOpen_: () => true,
       LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() { log.push('unlock'); } }) },
       spanishClaimsMap_: () => { log.push('claims'); return live || {}; }, spanishClaimLive_: (cl) => cl || null,
       fmtDate_: () => 'd', fmtTime_: () => 't', getOrCreateSpanishClaimsSheet_: () => 'SH',
@@ -56896,16 +56948,17 @@ test('26post DR: resolveDeptRequests — the caller is checked before the lock; 
     const ev = [], audits = [];
     let idReads = 0;
     const realRange = sh.getRange;
-    sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
+    sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1 && (nc || 1) === 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
     const c = vm.createContext({ String, Number, Object, Array, JSON, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 5,
       getEmployeeInfo_: () => { ev.push('caller'); return o.emp === undefined ? { id: 'E1', name: 'Ana', email: 'ana@ums.com', isManager: false } : o.emp; },
       getActiveUserEmail_: () => 'ana@ums.com', empDepartments_: () => [],
       LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
-      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
+      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
       pendingTasksBust_: () => {}, writeAuditLog_: (e, action, a, b, d, n, notes) => audits.push([action, notes]), formTokenIsoString_: (x) => String(x),
       drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return res.threadIds ? { sent: true } : { sent: false, reason: 'untracked' }; } });
     ['spanishBulkIds_', 'drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drCanAct_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_',
      'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    vm.runInContext(c28DrResolveSrc_(), c);   // Cycle 28 F23: the shared cell list and the run-grouped writes
     const out = JSON.parse(JSON.stringify(c.resolveDeptRequests(ids)));
     return { out, ev, sh, audits, idReads };
   };
@@ -56959,7 +57012,9 @@ test('26post DR: the client — the selection names only open requests in the li
   const sel = stripJsComments_(extractFnFrom(src, 'drResolveSelected_'));
   assert.ok(/uiConfirm\(\{[\s\S]*?\}\)\.then\(function \(ok\) \{\s*if \(!ok\) return;/.test(sel), 'asks first');
   assert.ok(/\.resolveDeptRequests\(ids\)/.test(sel) && /if \(fails\.length\) \{\s*uiConfirm\(\{[\s\S]*?hideCancel: true/.test(sel), 'one call; a failure is a notice that stays (FR2)');
-  assert.ok(/gone\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id\); \}\);/.test(sel) && /drLocalChange_\(\);/.test(sel), 'the cached payload is patched and the change numbered (F41)');
+  assert.ok(/\(r\.resolved \|\| \[\]\)\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id\); \}\);/.test(sel) &&
+    /\(r\.already \|\| \[\]\)\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id, true\); \}\);/.test(sel) && /drLocalChange_\(\);/.test(sel),
+    'the cached payload is patched — an "already" one as resolved before this press (Cycle 28 F25) — and the change numbered (F41)');
   const fold = stripJsComments_(extractFnFrom(src, 'drFoldSet_'));
   assert.ok(/foldAnimate_\(el, open\)/.test(fold), 'the page\'s folds use the shell\'s one animation (26post L)');
   ['drToggleSummary_', 'drFoldToggle_', 'drToggleHow_'].forEach((fn) => assert.ok(/drFoldSet_\(/.test(extractFnFrom(src, fn)), fn + ' folds through drFoldSet_'));
@@ -58729,6 +58784,337 @@ test('FO-28-7: the export dialog says which failed automated export this one cov
   assert.ok(/^<div class="exp-inferred">This export covers the automated export that failed for Monthly 2026-11-01 to 2026-11-30; Biweekly &lt;b&gt;x&lt;\/b&gt;\. The failed Daily export check clears the next time it runs\.<\/div>$/.test(html), html);
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/\+ expClearedHtml_\(result\.clearedFailedExports\);/.test(mgr), 'drawn in the export result');
+});
+
+// ---------------------------------------------------------------------------
+// Cycle 28 Batch 3 — Spanish Inbox and Dept Requests: act on what the card
+// showed (F22, F23, F20, F21, F24, F25).
+console.log('\nCycle 28 Batch 3 — Spanish Inbox and Dept Requests: act on what the card showed (F22, F23, F20, F21, F24, F25)');
+
+// The app's own assignment note, in the words the REAL builder writes (g116 —
+// a fixture typed by hand passes on a rule that cannot fire).
+const c28Note_ = (kind) => hJ(sp1Ctx_({}, ['spanishThreadNoticeParts_']).spanishThreadNoticeParts_({ assignee: 'Ana (ana@x)', actor: 'Boss', kind: kind || 'vm' })).text;
+const c28T = 1790000000000, c28M = 60000;
+const c28Vm_ = (ms, body) => b13Msg_('no-reply@8x8.com', ms, body || 'Duration: 1:00', 'New voicemail from Ana via A_Q_Spanish');
+// The REAL voicemail fold beside the REAL walks, over one thread.
+const c28FoldCtx_ = (thread) => b13Ctx_(['spanishVmFold_', 'spanishManualStamps_', 'spanishVmResolution_', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishEpisodes_', 'spanishVmMatch_',
+  'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_', 'spanishVmDurationSec_', 'spanishVmTooShort_'], {
+  getSpanishVmMinSeconds_: () => 5, getSpanishVmSender_: () => 'no-reply@8x8.com', getSpanishVmFilter_: () => 'A_Q_Spanish',
+  GmailApp: { search: () => [thread] }, spanishVmQuery_: () => 'q', SPANISH_THREAD_SCAN_MAX: 200, emailAddrOnly_: b13Addr_ });
+
+test('Cycle 28 F20: the app\'s own on-thread assignment note does not resolve the voicemail it assigns — the voicemail fold asks the roles walk\'s rule, so the list and the resolve walk agree; a member\'s real answer (even one that quotes the note) still resolves (driven through the real fold and the real walks)', () => {
+  const note = c28Note_('vm');
+  const run = (msgs, members) => {
+    const ctx = c28FoldCtx_(b13Th_('v1', msgs));
+    const have = Object.keys(members).length > 0;
+    const rows = b10J(ctx.spanishVmFold_(7, {}, members, have, {}).rows).map((r) => [r.msgIndex, r.resolveMs, r.resolverFrom]);
+    const open = ctx.spanishWalksOpen_(ctx.spanishThreadWalks_(msgs, { members: members, haveMembers: have, vmSender: 'no-reply@8x8.com', vmFilter: 'A_Q_Spanish' }), null);
+    return { rows, open };
+  };
+  const members = { 'ops@x': true, 'm@x': true };
+  // The note comes from the deploying mailbox — a member here.
+  let x = run([c28Vm_(c28T), b13Msg_('ops@x', c28T + 10 * c28M, note, 'Re: New voicemail')], members);
+  assert.deepStrictEqual(x.rows, [[0, null, '']], 'THE REGRESSION: the note read as a member\'s call back, so assigning the voicemail took it off the list');
+  assert.strictEqual(x.open, true, 'and the resolve walk says the same: still open');
+  // No member list: any other sender answers — the note still does not.
+  x = run([c28Vm_(c28T), b13Msg_('ops@x', c28T + 10 * c28M, note, 'Re: New voicemail')], {});
+  assert.deepStrictEqual([x.rows, x.open], [[[0, null, '']], true], 'with no member list too');
+  // Non-vacuous: a member's real answer resolves, and the two readers agree on that as well.
+  x = run([c28Vm_(c28T), b13Msg_('ops@x', c28T + 10 * c28M, note, 'Re'), b13Msg_('m@x', c28T + 20 * c28M, 'Listo, ya la llamé', 'Re')], members);
+  assert.deepStrictEqual([x.rows, x.open], [[[0, c28T + 20 * c28M, 'm@x']], false], 'the answer after the note resolves it — credited to the member, never to the note');
+  x = run([c28Vm_(c28T), b13Msg_('m@x', c28T + 20 * c28M, 'Ya la llamé.\n\n> ' + note.split('\n').join('\n> '), 'Re')], members);
+  assert.deepStrictEqual([x.rows, x.open], [[[0, c28T + 20 * c28M, 'm@x']], false], 'an answer that QUOTES the note opens with the member\'s own words: it answers');
+});
+
+test('Cycle 28 F21: an AUTOMATIC message from a member — or, with no member list, from anyone — does not answer a request: neutral in the roles walk and in the voicemail fold, by header or by subject; a member\'s real answer, and one whose headers cannot be read, still answer (driven)', () => {
+  const c = c26SpCtx_({}, ['spanishThreadWalks_', 'spanishWalksOpen_']);
+  const auto = (from, ms, extra) => sp1Msg_(from, ms, 'I am out of the office until Monday.', null, extra);
+  const roles = (msgs, members) => hJ(c.spanishThreadRoles_(msgs, 'email', members, Object.keys(members).length > 0)).map((e) => e.role);
+  const m = { 'm@ums.com': true };
+  const req = sp1Msg_('rep@ums.com', 100, 'Necesito ayuda');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getHeader: (h) => (h === 'Auto-Submitted' ? 'auto-replied' : '') })], m), ['request', 'other'],
+    'THE REGRESSION: a member\'s out-of-office, answering the reply-all, was the request\'s answer');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getHeader: (h) => (h === 'X-Autoreply' ? 'yes' : '') })], m), ['request', 'other'], 'by the X-Autoreply header');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getSubject: () => 'Automatic reply: Ayuda' })], m), ['request', 'other'], 'by its subject');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getSubject: () => 'Respuesta automática: Ayuda' })], m), ['request', 'other'], 'by its Spanish subject');
+  assert.deepStrictEqual(roles([req, auto('mailer-daemon@googlemail.com', 150, { getSubject: () => 'Delivery Status Notification (Failure)' })], {}), ['request', 'other'],
+    'THE REGRESSION: with no member list any other sender answers — so a bounce closed the request');
+  // Non-vacuous, and the direction the rule fails in (g159: toward a look is for CLOSING — an unread header leaves the answer an answer, as F10 chose).
+  assert.deepStrictEqual(roles([req, sp1Msg_('m@ums.com', 150, 'Listo, ya la llamé')], m), ['request', 'resolver'], 'a real answer answers');
+  assert.deepStrictEqual(roles([req, sp1Msg_('m@ums.com', 150, 'Listo', null, { getHeader: (h) => (h === 'Auto-Submitted' ? 'no' : '') })], m), ['request', 'resolver'], 'Auto-Submitted: no is a person');
+  assert.deepStrictEqual(roles([req, sp1Msg_('m@ums.com', 150, 'Listo', null, { getHeader: () => { throw new Error('no header access'); } })], m), ['request', 'resolver'], 'a header that cannot be read is "not automatic"');
+  assert.deepStrictEqual(roles([auto('m@ums.com', 100, { getSubject: () => 'Automatic reply: x' })], m), ['request'], 'the first message is the request whatever it is');
+  // What that means for the list: the request is still open.
+  const walks = (msgs) => hJ(c.spanishThreadWalks_(msgs, { members: m, haveMembers: true, vmSender: '', vmFilter: '' }));
+  assert.strictEqual(c.spanishWalksOpen_(walks([req, auto('m@ums.com', 150, { getHeader: (h) => (h === 'Auto-Submitted' ? 'auto-replied' : '') })]), null), true, 'still open');
+  assert.strictEqual(c.spanishWalksOpen_(walks([req, sp1Msg_('m@ums.com', 150, 'Listo')]), null), false);
+  // The voicemail fold asks the same rule.
+  const oooVm = Object.assign(b13Msg_('m@x', c28T + 10 * c28M, 'Fuera de la oficina', 'Automatic reply: New voicemail'), { getHeader: () => '' });
+  const f = c28FoldCtx_(b13Th_('v1', [c28Vm_(c28T), oooVm]));
+  assert.deepStrictEqual(b10J(f.spanishVmFold_(7, {}, { 'm@x': true }, true, {}).rows).map((r) => r.resolveMs), [null], 'a member\'s automatic reply on a voicemail thread is not a call back');
+  // The pure rule the two readers share.
+  const n = sp1Ctx_({}, []);
+  assert.strictEqual(n.spanishAnswerNeutral_(sp1Msg_('m@x', 1, c28Note_('email'))), true, 'the app\'s note');
+  assert.strictEqual(n.spanishAnswerNeutral_(sp1Msg_('m@x', 1, 'Listo')), false, 'a person\'s answer');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'spanishVmFold_')) + stripJsComments_(extractRawFunction('Code.js', 'spanishThreadRoles_'));
+  assert.strictEqual((src.match(/spanishAnswerNeutral_\(/g) || []).length, 2, 'ONE rule, asked by both readers (g126)');
+});
+
+test('Cycle 28 F22: the stale-card rule (pure) — stale only when EVERY walk holds a request newer than the card showed; no shownMs (an older page) is never stale; the newest request of a walk; one thread\'s shownMs out of the bulk map', () => {
+  const c = vm.createContext({ String, Number, Object, Array });
+  vm.runInContext(['spanishNewestRequestMs_', 'spanishCardStale_', 'spanishSeenOf_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), c);
+  const S = c.spanishCardStale_;
+  assert.strictEqual(S(100, [200]), true, 'a request newer than the card showed');
+  assert.strictEqual(S(100, [100]), false, 'the one the card showed');
+  assert.strictEqual(S(100, [200, 100]), false, 'newer under the email walk only — a hang-up the voicemail list hides: the card stays resolvable');
+  assert.strictEqual(S(100, [200, 300]), true, 'newer under every walk');
+  [0, undefined, null, '', 'abc', -5, NaN].forEach((s) => assert.strictEqual(S(s, [200]), false, 'no usable shownMs (' + String(s) + ') — an older page — is never stale'));
+  assert.strictEqual(S(100, []), false, 'nothing computed: not stale');
+  assert.strictEqual(S('100', ['200']), true, 'numbers that crossed the wire as strings');
+  assert.strictEqual(c.spanishNewestRequestMs_([{ role: 'request', ms: 1 }, { role: 'resolver', ms: 5 }, { role: 'request', ms: 3 }, { role: 'other', ms: 9 }]), 3, 'requests only — an answer or a thank-you is not one');
+  assert.strictEqual(c.spanishNewestRequestMs_([]), 0);
+  assert.strictEqual(c.spanishNewestRequestMs_(null), 0);
+  const O = c.spanishSeenOf_;
+  assert.deepStrictEqual([O({ a: 5 }, 'a'), O({ a: '7' }, 'a'), O({ a: 5 }, 'b'), O({ a: -1 }, 'a'), O({ a: 'x' }, 'a'), O(null, 'a'), O('str', 'a'), O({}, 'toString'), O({}, '__proto__')],
+    [5, 7, 0, 0, 0, 0, 0, 0, 0], 'an own key holding a positive number, else none');
+});
+
+const c28ResolveCtx_ = (threads, manual, log) => c26SpCtx_({ SPANISH_BULK_RESOLVE_MAX: 10, getEmployeeInfo_: () => ({ email: 'ana@ums.com', name: 'Ana' }), canSeeSpanishInbox_: () => true,
+  GmailApp: { getThreadById: (t) => (threads[t] ? { getMessages: () => threads[t] } : null) },
+  getSpanishInboxAddress_: () => 'sp@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'm@ums.com': true }),
+  getSpanishVmSender_: () => 'pbx@x', getSpanishVmFilter_: () => 'VM', getSpanishVmMinSeconds_: () => 5,
+  spanishVmMatch_: (from, subj) => /pbx@x/.test(from) && /VM/.test(subj),
+  LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() { log.push('unlock'); } }) },
+  spanishManualResolvedMap_: () => { log.push('fold'); return manual || {}; },
+  getOrCreateSpanishResolvedSheet_: () => ({ appendRow: (r) => log.push('row:' + r[1]) }), sheetSafeRow_: (r) => r,
+  appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1]).join(',')),
+  fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a) => log.push('audit:' + a),
+  spanishPendingIdsDrop_: (t) => log.push('drop:' + t), spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
+  spanishSelfAddrs_: () => ({ 'ops@ums.com': true }), spanishThreadKind_: () => 'email',
+  spanishSendResolveReply_: (m) => { log.push('reply:' + Object.keys(threads).filter((k) => threads[k] === m)[0]); return { sent: true }; } },
+['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishRolesCtx_', 'spanishThreadWalks_', 'spanishWalksOpen_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveReplyNote_',
+ 'spanishVmDurationSec_', 'spanishVmTooShort_', 'resolveSpanishThread', 'spanishResolveActor_', 'resolveSpanishThreads']);
+const c28ResolveThreads_ = () => {
+  const vmM = (ms, dur) => sp1Msg_('pbx@x', ms, 'Duration: ' + dur, null, { getSubject: () => 'VM from 555' });
+  return {
+    fresh: [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda')],
+    newer: [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda'), sp1Msg_('rep@ums.com', 300, 'Otra pregunta sobre el pedido 4471')],
+    answered: [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda'), sp1Msg_('m@ums.com', 150, 'Listo, ya la llamé')],
+    vmNew: [vmM(100, '1:00'), vmM(300, '0:45')],
+    vmHang: [vmM(100, '1:00'), vmM(300, '0:02')],   // the later one is a hang-up the list hides (SP4)
+  };
+};
+
+test('Cycle 28 F22: resolving from a stale card is REFUSED — a request newer than the card showed is named, nothing is written and no reply goes out; the card\'s own request, an older page (no shownMs) and a later hang-up the list hides still resolve; "already" comes first (driven through resolveSpanishThread)', () => {
+  const one = (tid, seenMs) => { const log = []; const c = c28ResolveCtx_(c28ResolveThreads_(), {}, log); return { r: hJ(c.resolveSpanishThread(tid, 'reached', '', '', seenMs)), log, c }; };
+  let x = one('newer', 100);
+  assert.ok(x.r.stale === true && /newer request arrived/.test(x.r.error) && !x.r.success, 'THE REGRESSION: the follow-up nobody had read was stamped resolved: ' + JSON.stringify(x.r));
+  assert.strictEqual(x.r.error, x.c.SPANISH_STALE_CARD_MSG, 'the one message');
+  assert.ok(!x.log.some((e) => /^row:|^reply:|^audit:|^drop:/.test(e)), 'no resolve row, no "resolved" reply, no audit row, the cached ids untouched: ' + x.log.join(','));
+  assert.ok(x.log.indexOf('lock') >= 0 && x.log.indexOf('unlock') > x.log.indexOf('lock'), 'the lock it took is released');
+  x = one('newer', 300);
+  assert.ok(x.r.success && !x.r.stale && x.log.includes('row:newer') && x.log.includes('reply:newer'), 'a card that showed the follow-up resolves it');
+  x = one('newer');
+  assert.ok(x.r.success && x.log.includes('row:newer'), 'an older page sends no shownMs and resolves as before');
+  x = one('fresh', 100);
+  assert.ok(x.r.success && x.log.includes('row:fresh'), 'non-vacuous: nothing newer, resolved');
+  x = one('answered', 50);
+  assert.ok(x.r.success && x.r.already && !x.r.stale, '"already" is judged first: nothing is open, so there is nothing a newer card would show');
+  // A voicemail thread: the fold's rule decides what "newer" is.
+  x = one('vmNew', 100);
+  assert.ok(x.r.stale === true && !x.log.some((e) => /^row:/.test(e)), 'THE REGRESSION: a second voicemail that arrived after the card was painted was closed with the first');
+  x = one('vmNew', 300);
+  assert.ok(x.r.success && x.log.includes('row:vmNew'), 'the card that shows the newest voicemail resolves');
+  x = one('vmHang', 100);
+  assert.ok(x.r.success && !x.r.stale && x.log.includes('row:vmHang'), 'a hang-up the list hides is not a request nobody saw — or no refresh could ever make the card resolvable');
+  // Where the rule sits: read before the lock (Gmail), refused inside it after "already".
+  const src = stripJsComments_(extractRawFunction('Code.js', 'resolveSpanishThread'));
+  assert.ok(src.indexOf('spanishNewestByWalk_(') > 0 && src.indexOf('spanishNewestByWalk_(') < src.indexOf('lock.waitLock('), 'the Gmail reads never hold the lock (g17)');
+  assert.ok(src.indexOf('already: true') < src.indexOf('stale: true') && src.indexOf('stale: true') < src.indexOf('.appendRow('), 'after "already", before the write');
+});
+
+test('Cycle 28 F22: the bulk resolve judges each request by its own card — a stale one is NAMED in `failed` with `stale`, the rest resolve in the ONE write, and a selection with no map resolves as before (driven through resolveSpanishThreads)', () => {
+  const run = (ids, seen) => { const log = []; const c = c28ResolveCtx_(c28ResolveThreads_(), {}, log); return { r: hJ(c.resolveSpanishThreads(ids, 'reached', '', '', seen)), log, c }; };
+  let x = run(['fresh', 'newer', 'vmHang', 'vmNew', 'answered'], { fresh: 100, newer: 100, vmHang: 100, vmNew: 100, answered: 50 });
+  assert.deepStrictEqual([x.r.resolved, x.r.already], [['fresh', 'vmHang'], ['answered']]);
+  assert.deepStrictEqual(x.r.failed, [{ threadId: 'newer', error: x.c.SPANISH_STALE_CARD_MSG, stale: true }, { threadId: 'vmNew', error: x.c.SPANISH_STALE_CARD_MSG, stale: true }],
+    'each stale request named with the reason, never resolved unseen and never dropped');
+  assert.deepStrictEqual(x.log.filter((e) => /^rows:|^reply:/.test(e)), ['rows:fresh,vmHang', 'reply:fresh', 'reply:vmHang'], 'ONE write, and a reply only where it resolved');
+  x = run(['fresh', 'newer']);
+  assert.deepStrictEqual([x.r.resolved, x.r.failed], [['fresh', 'newer'], []], 'an older page: no map, resolved as before');
+  x = run(['newer'], { fresh: 100 });
+  assert.deepStrictEqual(x.r.resolved, ['newer'], 'a request the map does not name has no card to be stale against');
+});
+
+test('Cycle 28 F22: the pending card carries `shownMs` — the newest request it shows: an email card\'s follow-up (not its first message, not a thank-you), a voicemail card\'s newest pending voicemail (driven over a fake Gmail)', () => {
+  const NOW = Date.now(), H = 3600000;
+  const res = b13Pending_([
+    b13Th_('one', [b13Msg_('jo@x', NOW - 5 * H, 'primera')]),
+    b13Th_('two', [b13Msg_('jo@x', NOW - 9 * H, 'primera'), b13Msg_('m@x', NOW - 8 * H, 'listo'), b13Msg_('jo@x', NOW - 4 * H, 'otra pregunta 12'), b13Msg_('jo@x', NOW - 3 * H, 'y una cosa mas del pedido 9'), b13Msg_('jo@x', NOW - 2 * H, 'gracias')]),
+  ]).res;
+  const by = {}; res.pending.forEach((p) => { by[p.threadId] = p; });
+  assert.deepStrictEqual([by.one.shownMs, by.one.receivedMs], [NOW - 5 * H, NOW - 5 * H], 'one request: the card shows it');
+  assert.deepStrictEqual([by.two.shownMs, by.two.receivedMs], [NOW - 3 * H, NOW - 4 * H], 'a reopened thread: received when it reopened, SHOWN up to its newest request — the thank-you after it is not one');
+  // The voicemail card, through the real fold.
+  const T = NOW - 6 * H;
+  const thread = b13Th_('v1', [c28Vm_(T), c28Vm_(T + H), c28Vm_(T + 2 * H, 'Duration: 0:02')]);
+  const ctx = c28FoldCtx_(thread);
+  Object.assign(ctx, { SPANISH_ESCALATE_DAYS: 7, getSpanishInboxAddress_: () => 'es@x', getSpanishInboxMembers_: () => ({ 'm@x': true }), spanishSearchQuery_: () => 'q',
+    spanishManualResolvedMap_: () => ({}), spanishClaimsMap_: () => ({}), spanishPendingIdsPut_: () => {}, spanishVmTranscript_: () => '', spanishVmCaller_: () => '555' });
+  ctx.GmailApp = { search: (q) => (q === 'q' ? [] : [thread]) };
+  ctx.spanishVmQuery_ = () => 'vmq';
+  ['spanishPendingCore_', 'spanishClaimLive_', 'spanishEscalated_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  const vmRes = b10J(ctx.spanishPendingCore_(7, { email: 'm@x' }));
+  assert.ok(!vmRes.error, 'no error: ' + vmRes.error);
+  assert.deepStrictEqual(vmRes.pending.map((p) => [p.threadId, p.kind, p.shownMs, p.vmPending]), [['v1', 'voicemail', T + H, 2]],
+    'the newest voicemail the card shows — the hang-up after it is hidden, and is not what the card showed');
+});
+
+test('Cycle 28 F24: a claim asks the resolve\'s own open-request rule — a request a member has answered, or someone resolved, is refused as `gone` before the lock with no row and no email; an open one is claimed as before (driven through claimSpanishThread)', () => {
+  const NOW = Date.now(), H = 3600000;
+  const run = (msgs, manual, assignee) => {
+    const log = [];
+    const ctx = b13Ctx_(['claimSpanishThread', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_',
+      'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_'], {
+      getEmployeeInfo_: () => ({ email: 'boss@x', isManager: true }), canSeeSpanishInbox_: () => true,
+      GmailApp: { getThreadById: () => b13Th_('t1', msgs) },
+      getSpanishInboxAddress_: () => 'es@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'a@x': true, 'b@x': true }),
+      spanishManualResolvedMap_: () => (manual ? { t1: manual } : {}), getSpanishVmSender_: () => '', getSpanishVmFilter_: () => '', emailAddrOnly_: b13Addr_,
+      LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() {} }) },
+      spanishClaimsMap_: () => ({}),
+      getOrCreateSpanishClaimsSheet_: () => ({ appendRow: (r) => log.push('row:' + r[3]) }), sheetSafeRow_: (r) => r,
+      fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a) => log.push('audit:' + a), spanishBustClaimants_: () => {},
+      spanishRequestDetail_: () => ({}), spanishNotifyAll_: () => { log.push('notify'); return { notified: 1, onThread: 0 }; } });
+    vm.runInContext(c28StaleSrc_(), ctx);
+    return { r: b10J(ctx.claimSpanishThread('t1', assignee || '')), log, msg: ctx.SPANISH_GONE_CARD_MSG };
+  };
+  const req = b13Msg_('jo@x', NOW - 5 * H, 'primera');
+  let x = run([req, b13Msg_('a@x', NOW - 4 * H, 'listo')], null, 'b@x');
+  assert.deepStrictEqual(x.r, { error: x.msg, gone: true }, 'THE REGRESSION: a stale list claimed — and emailed an assignee about — a request a member had already answered');
+  assert.deepStrictEqual(x.log, [], 'refused before the lock: no claim row, no audit row, no email');
+  x = run([req], { by: 'boss@x', ms: NOW - 1 * H }, 'b@x');
+  assert.deepStrictEqual([x.r.gone, x.log], [true, []], 'resolved by a click: the same');
+  x = run([req], null, 'b@x');
+  assert.ok(x.r.success && x.r.claim.by === 'b@x' && x.log.join(',') === 'lock,row:b@x,audit:SpanishInboxClaim,notify', 'non-vacuous: an open request is assigned, and its assignee told: ' + x.log.join(','));
+  x = run([req, b13Msg_('a@x', NOW - 4 * H, 'listo'), b13Msg_('jo@x', NOW - 1 * H, 'otra pregunta 7')], null, '');
+  assert.ok(x.r.success && x.r.claim.by === 'boss@x', 'a reopened request is open: claimed');
+});
+
+test('Cycle 28 F24: the bulk assign lists an already-resolved request in `gone` — not claimed, not emailed about, and not a failure; the rest are assigned in the ONE write and the audit row counts it (driven through assignSpanishThreads)', () => {
+  const NOW = Date.now(), H = 3600000;
+  const threads = {
+    open1: [b13Msg_('jo@x', NOW - 5 * H, 'primera')],
+    done: [b13Msg_('jo@x', NOW - 5 * H, 'primera'), b13Msg_('a@x', NOW - 4 * H, 'listo')],
+    clicked: [b13Msg_('jo@x', NOW - 5 * H, 'primera')],
+    open2: [b13Msg_('li@x', NOW - 3 * H, 'segunda')],
+  };
+  const log = [];
+  const ctx = b13Ctx_(['assignSpanishThreads', 'spanishBulkIds_', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_',
+    'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_'], {
+    SPANISH_BULK_RESOLVE_MAX: 10, getEmployeeInfo_: () => ({ email: 'boss@x', isManager: true }), canSeeSpanishInbox_: () => true,
+    GmailApp: { getThreadById: (t) => (threads[t] ? b13Th_(t, threads[t]) : null) },
+    getSpanishInboxAddress_: () => 'es@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'a@x': true, 'b@x': true }),
+    spanishManualResolvedMap_: () => ({ clicked: { by: 'boss@x', ms: NOW - 1 * H } }), getSpanishVmSender_: () => '', getSpanishVmFilter_: () => '', emailAddrOnly_: b13Addr_,
+    LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() {} }) },
+    spanishClaimsMap_: () => ({}), getOrCreateSpanishClaimsSheet_: () => 'SH',
+    appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1]).join(',')),
+    fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a, x1, x2, x3, n, note) => log.push('audit:' + note), spanishBustClaimants_: () => {},
+    spanishRequestDetail_: (th) => ({ threadId: th.getId() }),
+    spanishNotifyAll_: (picks, actor, details) => { log.push('notify:' + picks.map((p) => p.threadId).join(',') + ':' + Object.keys(details).join(',')); return { notified: 1, onThread: 0 }; } });
+  vm.runInContext(c28StaleSrc_(), ctx);
+  const r = b10J(ctx.assignSpanishThreads(['open1', 'done', 'clicked', 'open2', 'nope'], 'b@x'));
+  assert.deepStrictEqual(r.gone, ['done', 'clicked'], 'THE REGRESSION: both were claimed and their assignee emailed');
+  assert.deepStrictEqual([r.assigned.map((a) => a.threadId), r.failed.map((f) => f.threadId)], [['open1', 'open2'], ['nope']], 'the open ones are assigned; "gone" is not a failure — there is nothing to try again');
+  assert.deepStrictEqual(log.filter((e) => /^rows:|^notify:/.test(e)), ['rows:open1,open2', 'notify:open1,open2:open1,open2'], 'ONE write and ONE email, neither naming a resolved request');
+  assert.ok(/; failed=1; gone=2; threadIds=open1,open2$/.test(log.filter((e) => /^audit:/.test(e))[0]), 'the audit row counts them: ' + log.filter((e) => /^audit:/.test(e))[0]);
+  // The page's words for it.
+  const met = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  const pc = vm.createContext({ String, Object });
+  vm.runInContext(extractFnFrom(met, 'spanishBulkAssignText_'), pc);
+  const said = pc.spanishBulkAssignText_({ assigned: [{}, {}], already: [], failed: [], gone: ['x'], notified: 1 }, 'Bo');
+  assert.ok(/1 already resolved — removed from the list/.test(said), said);
+  assert.ok(!/already resolved/.test(pc.spanishBulkAssignText_({ assigned: [{}], already: [], failed: [], gone: [], notified: 0 }, 'Bo')), 'said only when there is one');
+});
+
+test('Cycle 28 F23: the bulk write plan (pure) — the resolve cells over the selected rows as blocks of neighbouring rows × neighbouring columns, the block holding Status LAST in each run; the single writer and the bulk share the ONE cell list', () => {
+  const c = vm.createContext({ DR: DR_D_ENUM, Array, Object, Number, String });
+  vm.runInContext(c28DrResolveSrc_(), c);
+  const cells = c.drResolveCells_('ana@ums.com', 'app', 'T');
+  const plan = hJ(c.drRunWrites_([9, 5, 6, 7], cells, DR_D_ENUM.STATUS));
+  const S = DR_D_ENUM.STATUS + 1, V = DR_D_ENUM.RESOLVED_VIA + 1;
+  assert.deepStrictEqual(plan.map((w) => [w.row, w.col, w.values.length, w.values[0].length, w.rows]),
+    [[5, V, 3, 1, [5, 6, 7]], [5, S, 3, 3, [5, 6, 7]], [9, V, 1, 1, [9]], [9, S, 1, 3, [9]]],
+    'three neighbouring rows are ONE block per column span — four writes for four requests, where the single writer makes sixteen');
+  assert.deepStrictEqual(plan[1].values[0], ['resolved', 'T', 'ana@ums.com'], 'Status · ResolvedAt · ResolvedBy, in column order');
+  assert.deepStrictEqual(plan[0].values, [['app'], ['app'], ['app']], 'ResolvedVia');
+  assert.ok(plan.every((w, i) => (i % 2 === 1) === (w.col === S)), 'the Status block is the LAST of its run — a row never reads resolved before its other cells are in');
+  assert.strictEqual(hJ(c.drRunWrites_(Array.from({ length: 50 }, (_, i) => i + 2), cells, DR_D_ENUM.STATUS)).length, 2, 'fifty requests sent one after another: two writes');
+  assert.deepStrictEqual(hJ(c.drRunWrites_([], cells, DR_D_ENUM.STATUS)), [], 'nothing to write');
+  assert.strictEqual(c.drResolveAuditNote_('R1', '', 'app'), 'reqId=R1; by=unknown; via=app');
+  // ONE cell list: both writers name it, and neither spells a column.
+  const single = stripJsComments_(extractRawFunction('Code.js', 'drResolveRowLocked_')), bulk = stripJsComments_(extractRawFunction('Code.js', 'resolveDeptRequests'));
+  assert.ok(/drResolveCells_\(/.test(single) && /drResolveCells_\(/.test(bulk) && !/getRange\([^)]*DR\.(STATUS|RESOLVED_)/.test(single + bulk), 'g126: one rule for the two writers — neither addresses a resolve column itself');
+  assert.ok(!/drResolveRowLocked_\(/.test(bulk), 'the bulk resolve no longer runs the single writer per request');
+});
+
+test('Cycle 28 F23: resolveDeptRequests reads and writes ONCE for the selection — one id-column read, ONE covering read, the cells as runs of neighbours, one cache bump, each sender\'s list busted once, and every audit row AFTER the lock; a run whose write fails is named and left open (driven over a fake sheet)', () => {
+  const mkRows = () => ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((id, i) => drDRow_({ REQ_ID: id, BY_ID: i < 4 ? 'E1' : 'E2', BY_NAME: 'N' + i, BY_EMAIL: 'x@ums.com', TO_DEPT: 'Billing',
+    STATUS: id === 'D' ? 'resolved' : 'open', LABEL: 'L', THREAD_ID: 't' + id }));
+  const run = (ids, opts) => {
+    const o = opts || {};
+    const sh = drDSheet_(mkRows());
+    const ev = [];
+    const realRange = sh.getRange;
+    sh.getRange = (r, c, nr, nc) => {
+      const rng = realRange(r, c, nr, nc);
+      return { getValues: () => { ev.push('read:' + r + ',' + c + ',' + (nr || 1) + 'x' + (nc || 1)); return rng.getValues(); },
+        setValue: (x) => { ev.push('setValue'); rng.setValue(x); },
+        setValues: (v) => { if (o.failRow === r) { ev.push('writeFail:' + r); throw new Error('Service error: Spreadsheets'); } ev.push('write:' + r + ',' + c + ',' + v.length + 'x' + v[0].length); rng.setValues(v); } };
+    };
+    const c = vm.createContext({ String, Number, Object, Array, JSON, Math, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 50,
+      getEmployeeInfo_: () => ({ id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true }), getActiveUserEmail_: () => 'mo@ums.com', empDepartments_: () => [],
+      LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
+      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => { ev.push('safe'); return x; }, drNowTs_: () => 'now',
+      drBumpCacheGen_: () => ev.push('bump'), pendingTasksBust_: (id) => ev.push('bust:' + id),
+      writeAuditLog_: (e, action, a, b, d, n, notes) => ev.push('audit:' + action + ':' + (action === 'DeptRequestResolved' ? notes : '')), formTokenIsoString_: (x) => String(x),
+      drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return { sent: true }; } });
+    ['spanishBulkIds_', 'drStatus_', 'drSplitDepts_', 'drCanAct_', 'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    vm.runInContext(c28DrResolveSrc_(), c);
+    if (o.index) c.drReqIdIndexFrom_ = () => o.index;
+    return { out: hJ(c.resolveDeptRequests(ids)), ev, sh };
+  };
+  // Rows: A=2 B=3 C=4 D=5(resolved) E=6 F=7 G=8. Select A, B, C, D, F and one that is not there.
+  let R = run(['A', 'B', 'C', 'D', 'F', 'Z']);
+  assert.ok(!R.out.error, 'no error: ' + R.out.error);
+  assert.deepStrictEqual([R.out.resolved, R.out.already, R.out.failed], [['A', 'B', 'C', 'F'], ['D'], [{ requestId: 'Z', error: 'Request not found.' }]]);
+  const inLock = R.ev.slice(R.ev.indexOf('lock'), R.ev.indexOf('release'));
+  assert.deepStrictEqual(inLock.filter((e) => /^read:/.test(e)), ['read:2,1,7x1', 'read:2,1,6x18'],
+    'THE REGRESSION: a read per request under the lock — now the id column once, then ONE read covering the selected rows (g17)');
+  const S = DR_D_ENUM.STATUS + 1, V = DR_D_ENUM.RESOLVED_VIA + 1;
+  assert.deepStrictEqual(inLock.filter((e) => /^write:|^setValue/.test(e)), ['write:2,' + V + ',3x1', 'write:2,' + S + ',3x3', 'write:7,' + V + ',1x1', 'write:7,' + S + ',1x3'],
+    'THE REGRESSION: four cell writes per request — now one block per run of neighbours, Status last');
+  assert.strictEqual(inLock.filter((e) => e === 'safe').length, 4, 'every block crosses the sheet-write boundary (g144)');
+  assert.deepStrictEqual(inLock.filter((e) => /^bump|^bust:/.test(e)), ['bump', 'bust:E1', 'bust:E2'], 'the cache generation once, each SENDER\'s Needs-you list once');
+  assert.ok(!inLock.some((e) => /^audit:|^reply:/.test(e)), 'no audit append and no reply while every punch and note save waits');
+  const after = R.ev.slice(R.ev.indexOf('release') + 1);
+  assert.deepStrictEqual(after.filter((e) => /^audit:DeptRequestResolved:/.test(e)).map((e) => e.replace('audit:DeptRequestResolved:', '')),
+    ['A', 'B', 'C', 'F'].map((id) => 'reqId=' + id + '; by=mo@ums.com; via=app'), 'each request\'s own audit row, the single resolve\'s words, after the lock');
+  assert.deepStrictEqual(after.filter((e) => /^reply:/.test(e)), ['reply:A', 'reply:B', 'reply:C', 'reply:F']);
+  const cell = (id, k) => R.sh.grid.filter((x) => x[0] === id)[0][DR_D_ENUM[k]];
+  ['A', 'B', 'C', 'F'].forEach((id) => assert.deepStrictEqual([cell(id, 'STATUS'), cell(id, 'RESOLVED_AT'), cell(id, 'RESOLVED_BY'), cell(id, 'RESOLVED_VIA')], ['resolved', 'now', 'mo@ums.com', 'app'], id + ' is written as the single writer writes it'));
+  assert.deepStrictEqual([cell('E', 'STATUS'), cell('G', 'STATUS'), cell('D', 'RESOLVED_BY')], ['open', 'open', ''], 'a row between or beside the selected ones is untouched, and so is the one already resolved');
+  assert.strictEqual(cell('A', 'THREAD_ID'), 'tA', 'no other column of a resolved row is rewritten');
+  // A run whose write fails: named, left open, no audit row, no reply — the other run still resolves.
+  R = run(['A', 'B', 'F'], { failRow: 2 });
+  assert.deepStrictEqual([R.out.resolved, R.out.failed], [['F'], [{ requestId: 'A', error: 'Service error: Spreadsheets' }, { requestId: 'B', error: 'Service error: Spreadsheets' }]],
+    'each request of the failed run is named with the reason (g142) — never counted resolved');
+  assert.deepStrictEqual([R.sh.grid[1][DR_D_ENUM.STATUS], R.sh.grid[2][DR_D_ENUM.STATUS]], ['open', 'open'], 'its Status span is not attempted after an earlier span failed');
+  assert.ok(R.ev.filter((e) => /^writeFail:/.test(e)).length === 1 && !R.ev.some((e) => /audit:DeptRequestResolved:reqId=A|reply:A/.test(e)), 'one failed write, and nothing said about a request that was not resolved');
+  // A row that does not carry the id it was found by is not resolved (g164):
+  // here the index points one row down, at "B".
+  R = run(['A'], { index: { A: 3 } });
+  assert.deepStrictEqual([R.out.resolved, R.out.failed, R.sh.grid[2][DR_D_ENUM.STATUS]], [[], [{ requestId: 'A', error: 'Request not found.' }], 'open'],
+    'the fetched row must carry the id it was found by — another request is never resolved under it');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

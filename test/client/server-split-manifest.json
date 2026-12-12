@@ -6190,6 +6190,37 @@
     "runDailyExportCheck"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 Batch 3: spanishAnswerNeutral_, the F22 stale-card helpers and message constants, drResolveCells_/drResolveAuditNote_/drResolveInfo_/drRunWrites_",
+   "added": [
+    "SPANISH_GONE_CARD_MSG",
+    "SPANISH_STALE_CARD_MSG",
+    "drResolveAuditNote_",
+    "drResolveCells_",
+    "drResolveInfo_",
+    "drRunWrites_",
+    "spanishAnswerNeutral_",
+    "spanishCardStale_",
+    "spanishNewestByWalk_",
+    "spanishNewestRequestMs_",
+    "spanishSeenOf_",
+    "spanishVmNewestShownMs_"
+   ],
+   "removed": [],
+   "changed": [
+    "assignSpanishThreads",
+    "claimSpanishThread",
+    "drResolveRowLocked_",
+    "resolveDeptRequests",
+    "resolveSpanishThread",
+    "resolveSpanishThreads",
+    "spanishPendingCore_",
+    "spanishThreadRoles_",
+    "spanishVmFold_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9559,6 +9590,11 @@
    "kind": "const",
    "sha": "62eb6eef421c9f69"
   },
+  "SPANISH_GONE_CARD_MSG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e6b909ffc2306ac4"
+  },
   "SPANISH_PENDING_IDS_PREFIX": {
    "file": "00_config.js",
    "kind": "const",
@@ -9588,6 +9624,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "d75f1a266537fd70"
+  },
+  "SPANISH_STALE_CARD_MSG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "aff2879f4260e414"
   },
   "SPANISH_STATE_SPAN_DAYS": {
    "file": "00_config.js",
@@ -10532,7 +10573,7 @@
   "assignSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "29fa87f42d990fa8"
+   "sha": "877972a9530791bb"
   },
   "auditRowObj_": {
    "file": "10_core.js",
@@ -11137,7 +11178,7 @@
   "claimSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "b1c556cbab745909"
+   "sha": "bcfb99d0a52f1f19"
   },
   "clearAutomationErrorUnlocked_": {
    "file": "10_core.js",
@@ -12064,15 +12105,30 @@
    "kind": "function",
    "sha": "e4e710ac561b018f"
   },
+  "drResolveAuditNote_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "948e745b066739f8"
+  },
+  "drResolveCells_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "8c81da53e14bccee"
+  },
   "drResolveCtaHtml_": {
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "ae76c94ddde876a3"
   },
+  "drResolveInfo_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "0d377c2e530e6381"
+  },
   "drResolveRowLocked_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "338a02e07c34ce77"
+   "sha": "b21bae1381876e1c"
   },
   "drResolvedReplyNote_": {
    "file": "50_deptrequests.js",
@@ -12093,6 +12149,11 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "679c9dde5dda0fd9"
+  },
+  "drRunWrites_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "d6323cdc6ccc65fe"
   },
   "drSendResolvedReply_": {
    "file": "50_deptrequests.js",
@@ -17222,7 +17283,7 @@
   "resolveDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "6646e7617b30bf31"
+   "sha": "e04e729905d6919d"
   },
   "resolveEmailRecipients_": {
    "file": "30_callnotes.js",
@@ -17237,12 +17298,12 @@
   "resolveSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "1378190385903be8"
+   "sha": "5cf4f8a94d03c302"
   },
   "resolveSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "8a4396df337959b0"
+   "sha": "c711ee7524017bb2"
   },
   "resumeShiftForEmployee_": {
    "file": "20_timeclock.js",
@@ -17809,6 +17870,11 @@
    "kind": "function",
    "sha": "894c9ad3979e3cc2"
   },
+  "spanishAnswerNeutral_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "071ba0ab89525775"
+  },
   "spanishAssignEmail_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -17848,6 +17914,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "fec60cd31ee0e935"
+  },
+  "spanishCardStale_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "bd71f5ee92ae60da"
   },
   "spanishClaimEventsMap_": {
    "file": "51_spanish.js",
@@ -17974,6 +18045,16 @@
    "kind": "function",
    "sha": "2bb463c7796738e1"
   },
+  "spanishNewestByWalk_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "3ceb6c172f8eeb16"
+  },
+  "spanishNewestRequestMs_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "b461a8293a4e9644"
+  },
   "spanishNotifyAll_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -17992,7 +18073,7 @@
   "spanishPendingCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "687c1ee25e72cba9"
+   "sha": "20b464bc3bf75916"
   },
   "spanishPendingEscalatedGet_": {
    "file": "51_spanish.js",
@@ -18089,6 +18170,11 @@
    "kind": "function",
    "sha": "7f80063af231a396"
   },
+  "spanishSeenOf_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "fd073d7a68652358"
+  },
   "spanishSelfAddrs_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -18167,7 +18253,7 @@
   "spanishThreadRoles_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "be430d406ba2da3e"
+   "sha": "d9179c44ca2fc2c3"
   },
   "spanishThreadWalks_": {
    "file": "51_spanish.js",
@@ -18187,12 +18273,17 @@
   "spanishVmFold_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "84a27e945a5dcf38"
+   "sha": "ff590cd6d16996f6"
   },
   "spanishVmMatch_": {
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "fd25a96fa6a5a67d"
+  },
+  "spanishVmNewestShownMs_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2063c74eb5fdbf9a"
   },
   "spanishVmQuery_": {
    "file": "51_spanish.js",

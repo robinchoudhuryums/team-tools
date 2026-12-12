@@ -6264,8 +6264,9 @@ const spBatchC_ = (pending, resolved, over) => {
   h.flushTimers();
   return h;
 };
-const spItem_ = (tid, ageHours, extra) => Object.assign({ threadId: tid, requester: tid + '@x.com', ageHours: ageHours, receivedMs: Date.now() - ageHours * 3600000,
-  subject: 'S ' + tid, snippet: 's', hasMore: false, permalink: 'https://mail/' + tid, claim: null }, extra || {});
+// Cycle 28 F22: a pending card carries `shownMs` (the newest request it shows) — the production shape.
+const spItem_ = (tid, ageHours, extra) => { const ms = Date.now() - ageHours * 3600000; return Object.assign({ threadId: tid, requester: tid + '@x.com', ageHours: ageHours, receivedMs: ms, shownMs: ms,
+  subject: 'S ' + tid, snippet: 's', hasMore: false, permalink: 'https://mail/' + tid, claim: null }, extra || {}); };
 
 test('Batch C DOM: multi-select resolve — a box per PENDING card, the bar counts the selection, ONE call carries the ids in list order, the bar is busy while it runs, a resolved card leaves and one the server could not resolve STAYS selected and is named', async () => {
   const h = spBatchC_([spItem_('a', 30), spItem_('b', 20), spItem_('c', 10)],
@@ -6354,7 +6355,7 @@ test('R2 DOM: a manager marks a request resolved FOR a teammate — "Resolved by
   h.window.spanishResolveConfirm_();
   await tick();
   const call = h.run.pending('resolveSpanishThread')[0];
-  assert.deepStrictEqual(Array.from(call.args), ['a', 'reached', '', 'sam@x.com'], 'the teammate rides the call');
+  assert.deepStrictEqual(Array.from(call.args).slice(0, 4), ['a', 'reached', '', 'sam@x.com'], 'the teammate rides the call (the fifth argument is Cycle 28 F22\'s — its own pin)');
   h.run.flushSuccess({ error: 'Resolve failed: Lock timeout' }, 'resolveSpanishThread');
   h.flushTimers();
   h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
@@ -6373,7 +6374,7 @@ test('R2 DOM: a manager marks a request resolved FOR a teammate — "Resolved by
   m.$('input[name="sp-res-outcome"][value="reached"]').checked = true; m.window.spanishResolveSync_();
   m.window.spanishResolveConfirm_();
   await tick();
-  assert.deepStrictEqual(Array.from(m.run.pending('resolveSpanishThread')[0].args).slice(3), [''], 'their own resolve');
+  assert.deepStrictEqual(Array.from(m.run.pending('resolveSpanishThread')[0].args).slice(3, 4), [''], 'their own resolve');
 });
 
 test('R2 DOM: bulk assign — a manager picks who for the selection, ONE call carries the ids and the member, the bar is busy while it runs, an assigned request takes its claim and leaves the selection, one the server could not assign STAYS selected and is named; no member picked asks first; a member claims the selection', async () => {
@@ -6474,7 +6475,7 @@ test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a
   h.window.spanishResolveConfirm_();
   await tick();
   const call = h.run.pending('resolveSpanishThread')[0];
-  assert.deepStrictEqual(Array.from(call.args), ['a', 'noanswer', 'Tried twice <b>today</b>', ''], 'the outcome and the note ride the call (26post R2: and "Resolved by" left on Me)');
+  assert.deepStrictEqual(Array.from(call.args).slice(0, 4), ['a', 'noanswer', 'Tried twice <b>today</b>', ''], 'the outcome and the note ride the call (26post R2: and "Resolved by" left on Me)');
   assert.ok(!h.$('#sp-resolve-overlay'), 'the dialog closed');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   assert.ok(/Marked resolved\. A reply saying so was sent on the email thread\./.test(toasts()), toasts());
@@ -17130,7 +17131,7 @@ test('F41 DOM (cycle 26): a Spanish resolve that FAILS gives the outcome and the
   assert.strictEqual(h.$('#sp-res-note').value, NOTE, 'still kept');
   h.window.spanishResolveConfirm_();
   await tick();
-  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args), ['a', 'noanswer', NOTE, ''], 'the retry sends what was entered (26post R2: and Resolved by, left on Me)');
+  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args).slice(0, 4), ['a', 'noanswer', NOTE, ''], 'the retry sends what was entered (26post R2: and Resolved by, left on Me)');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   h.flushTimers();
   assert.strictEqual(h.read('SP_RESOLVE_ASK.last'), null, 'it went through: nothing is kept');
@@ -19431,4 +19432,228 @@ test('FO-28-7 DOM: a manual export that covers a period whose automated export h
   assert.ok(res.querySelector('a.exp-result-link') && !/covers the automated export/.test(res.textContent), 'nothing covered, nothing said — and the earlier line is gone');
   res = go(undefined);
   assert.ok(res.querySelector('a.exp-result-link') && !/covers the automated export/.test(res.textContent), 'an answer from before this deploy draws as it did');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('Cycle 28 Batch 3 — Spanish Inbox and Dept Requests: act on what the card showed (F22, F24, F25)');
+
+// A Spanish inbox whose list read is COUNTED and answers from `state.pending`
+// as it stands at that moment — so a reload after a refused resolve can bring
+// the request that was not there before.
+const spC28_ = (state, over) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell(Object.assign({ isManager: true, canSeeSpanish: true }, over || {}));
+  state.reads = 0;
+  h.run.respond('getSpanishInboxStats', () => ({ address: 'sp@x.com', days: 30, pending: state.pending.length, resolved: 0, avgMinutes: null, medianMinutes: null,
+    avgBusinessMinutes: null, medianBusinessMinutes: null, businessCount: 0, businessHours: { startMin: 480, endMin: 1020, weekdaysOnly: true }, membersConfigured: true, threadsScanned: 2, truncated: false }));
+  h.run.respond('getSpanishInboxPending', () => { state.reads++; return { escalateDays: 7, pending: JSON.parse(JSON.stringify(state.pending)), members: ['me@x.com', 'sam@x.com'], self: 'me@x.com',
+    truncated: false, deptUnavailable: '', resolveOutcomes: { reached: 'Reached the patient' }, resolveNoteMax: 500 }; });
+  h.run.respond('getSpanishInboxResolved', () => ({ resolved: [], members: ['me@x.com', 'sam@x.com'], truncated: false, deptUnavailable: '' }));
+  h.window.enterTool('timeClock', 'metricsSpanish');
+  h.flushTimers();
+  return h;
+};
+const SP_STALE_MSG = 'A newer request arrived on this conversation after the list was loaded, so nothing was resolved. The list is refreshing — read the new request, then resolve.';
+
+test('Cycle 28 F22 DOM: Mark resolved sends what the card SHOWED (its shownMs); a "newer request" answer resolves nothing on the page — the card stays, the list is read again, the typed note is given back — and the next press sends the reloaded card\'s time; a payload with no shownMs sends none', async () => {
+  const state = { pending: [spItem_('a', 30, { shownMs: 1111 }), spItem_('b', 20, { shownMs: 2222 }), spItem_('old', 10, { shownMs: undefined })] };
+  const h = spC28_(state);
+  const toasts = () => h.$$('#toast-stack .toast').map((t) => t.className + '::' + t.textContent).join(' | ');
+  const press = async (tid, note) => {
+    h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="' + tid + '"]'));
+    await tick();
+    h.$('input[name="sp-res-outcome"][value="reached"]').checked = true; h.window.spanishResolveSync_();
+    if (note != null) h.$('#sp-res-note').value = note;
+    h.window.spanishResolveConfirm_();
+    await tick();
+    return h.run.pending('resolveSpanishThread')[0];
+  };
+  let call = await press('a', 'Called twice');
+  assert.deepStrictEqual(Array.from(call.args), ['a', 'reached', 'Called twice', '', 1111], 'THE REGRESSION: the page sent the thread id alone — the server could not tell which request the card had shown');
+  // Meanwhile a second request arrived on the thread: the server refuses.
+  state.pending[0].shownMs = 5555; state.pending[0].snippet = 'la segunda';
+  const readsBefore = state.reads;
+  h.run.flushSuccess({ error: SP_STALE_MSG, stale: true }, 'resolveSpanishThread');
+  h.flushTimers();
+  assert.ok(/warn/.test(toasts()) && /newer request arrived/.test(toasts()), 'said as a caution, in the server\'s words: ' + toasts());
+  assert.ok(h.$('.sp-resolve[data-thread="a"]') && !h.$('.sp-resolve[data-thread="a"]').disabled, 'nothing was resolved: the card is still there, its button usable');
+  assert.ok(!h.$('.sp-resolve[data-thread="a"]').closest('.sp-task').classList.contains('is-busy'), 'and no longer busy');
+  assert.strictEqual(state.reads, readsBefore + 1, 'the list is read again — so the card shows the request that was not there');
+  assert.ok(/la segunda/.test(h.$('.sp-resolve[data-thread="a"]').closest('.sp-task').textContent), 'the reloaded card');
+  // The next press: what was typed is given back (F41), and the NEW time rides.
+  h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
+  await tick();
+  assert.strictEqual(h.$('#sp-res-note').value, 'Called twice', 'a refused resolve keeps the note');
+  h.window.spanishResolveConfirm_();
+  await tick();
+  call = h.run.pending('resolveSpanishThread')[0];
+  assert.strictEqual(call.args[4], 5555, 'the reloaded card\'s own time');
+  h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: '' }, 'resolveSpanishThread');
+  h.flushTimers();
+  // An older server's payload carries no shownMs: none is sent, and the server resolves as before.
+  call = await press('old');
+  assert.strictEqual(call.args[4], 0, 'no shownMs on the card: none sent');
+});
+
+test('Cycle 28 F22 DOM: Resolve selected sends each ticked card\'s shownMs; a request held back as stale stays selected, is counted in the toast, and the list is read again', async () => {
+  const state = { pending: [spItem_('a', 30, { shownMs: 1111 }), spItem_('b', 20, { shownMs: 2222 }), spItem_('c', 10, { shownMs: undefined })] };
+  const h = spC28_(state);
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  ['a', 'b', 'c'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  h.window.spanishResolveSelected_();
+  await tick();
+  h.$('input[name="sp-res-outcome"][value="reached"]').checked = true; h.window.spanishResolveSync_();
+  h.window.spanishResolveConfirm_();
+  await tick();
+  const call = h.run.pending('resolveSpanishThreads')[0];
+  assert.deepStrictEqual([Array.from(call.args[0]), JSON.parse(JSON.stringify(call.args[4]))], [['a', 'b', 'c'], { a: 1111, b: 2222 }], 'each card\'s own time — a card that carries none is left out of the map');
+  const readsBefore = state.reads;
+  h.run.flushSuccess({ success: true, resolved: ['a', 'c'], already: [], failed: [{ threadId: 'b', error: SP_STALE_MSG, stale: true }], replies: { sent: 2, voicemail: 0, outside: 0, failed: [], off: false } }, 'resolveSpanishThreads');
+  h.flushTimers();
+  const toast = h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  assert.ok(/Marked 2 resolved · 1 could not be resolved — still selected/.test(toast) && /newer request arrived/.test(toast), 'named with its reason: ' + toast);
+  assert.ok(state.reads > readsBefore, 'the list is read again for the request that was held back');
+  // (The reload answers from state.pending, which still lists all three — the
+  // local removals of a and c are newer than what that read asked for, F41.)
+  assert.ok(box('b') && box('b').checked, 'the held-back request stays, still selected');
+});
+
+test('Cycle 28 F24 DOM: a claim the server answers "already resolved" removes the card it was stale on and says so as a caution; a bulk assign removes its `gone` requests from the list and the selection and counts them', async () => {
+  const state = { pending: [spItem_('a', 30), spItem_('b', 20), spItem_('c', 10)] };
+  const h = spC28_(state);
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  const toasts = () => h.$$('#toast-stack .toast').map((t) => t.className + '::' + t.textContent).join(' | ');
+  box('a').checked = true; h.window.spanishSelToggle_(box('a'));
+  const btn = h.window.document.createElement('button');
+  h.window.spanishClaimRpc_(btn, 'a', '');
+  h.run.flushSuccess({ error: 'This request is already resolved — nothing was claimed.', gone: true }, 'claimSpanishThread');
+  assert.ok(!box('a') && box('b') && box('c'), 'THE REGRESSION: the stale card stayed, painted as claimed — it leaves the list');
+  assert.ok(/warn/.test(toasts()) && /already resolved — nothing was claimed/.test(toasts()), toasts());
+  assert.ok(/None selected/.test(h.$('#sp-bulk-n').textContent), 'and the selection');
+  h.flushTimers();
+  // Non-vacuous: an ordinary refusal keeps the card.
+  h.window.spanishClaimRpc_(btn, 'b', '');
+  h.run.flushSuccess({ error: 'Already claimed by sam@x.com — ask them (or a manager) to release it first.' }, 'claimSpanishThread');
+  assert.ok(box('b'), 'a refusal that is not "gone" removes nothing');
+  h.flushTimers();
+  // Bulk assign.
+  ['b', 'c'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  h.$('#sp-bulk-assign').value = 'sam@x.com';
+  h.window.spanishAssignSelected_();
+  h.run.flushSuccess({ success: true, notified: 1, onThread: 0, already: [], failed: [], gone: ['c'],
+    assigned: [{ threadId: 'b', claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }] }, 'assignSpanishThreads');
+  assert.ok(box('b') && !box('c'), 'the resolved one leaves; the assigned one stays with its claim');
+  assert.ok(/warn/.test(toasts()) && /Assigned 1 to sam/.test(toasts()) && /1 already resolved — removed from the list/.test(toasts()), toasts());
+  assert.ok(/None selected/.test(h.$('#sp-bulk-n').textContent));
+});
+
+test('Cycle 28 F25 DOM (Spanish): the bar counts and acts on the ticked requests a reader can SEE — a request ticked inside a group that is then closed is neither counted nor sent; opening the group counts it again', async () => {
+  const MIN = 15;
+  const depts = ['Billing', 'Intake', 'Billing', '', 'Billing'];
+  const many = [];
+  for (let i = 0; i < MIN + 3; i++) many.push(spItem_('g' + i, 200 - i * 10, { senderDept: depts[i % depts.length], shownMs: 1000 + i }));
+  const h = spBatchC_(many, []);
+  h.window.spanishSetGroupBy_('dept');
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  const groupOf = (tid) => box(tid).closest('.sp-group');
+  // g0 is Billing, g1 is Intake.
+  ['g0', 'g1'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  assert.ok(/2 selected/.test(h.$('#sp-bulk-n').textContent));
+  const billing = groupOf('g0');
+  assert.notStrictEqual(billing, groupOf('g1'), 'non-vacuous: the two are in different groups');
+  billing.open = false; h.window.spanishGroupToggled_(billing);
+  assert.ok(/1 selected/.test(h.$('#sp-bulk-n').textContent), 'THE REGRESSION: the bar still counted — and would act on — the request inside the closed group: ' + h.$('#sp-bulk-n').textContent);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('spanishSelIds_()'))), ['g1']);
+  h.window.spanishResolveSelected_();
+  h.window.spanishResolveConfirm_();
+  await tick();
+  const call = h.run.pending('resolveSpanishThreads')[0];
+  assert.deepStrictEqual(Array.from(call.args[0]), ['g1'], 'only the visible one is sent — never a request resolved unseen');
+  h.run.flushSuccess({ error: 'Spanish Inbox access required.' }, 'resolveSpanishThreads');
+  h.flushTimers();
+  // The tick is kept as state: opening the group counts it again.
+  const reopened = groupOf('g0');
+  reopened.open = true; h.window.spanishGroupToggled_(reopened);
+  assert.ok(box('g0').checked && /2 selected/.test(h.$('#sp-bulk-n').textContent), 'the tick was kept, and is counted once it is on show');
+});
+
+test('Cycle 28 F25 DOM (Dept Requests): a request ticked inside a fold that is then closed is neither counted nor sent; a request the server answers "already" is painted resolved — never "marked in app" — and the list is read again for who resolved it, for a rep too', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  const it = (id, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P' + id + ' · TRX ' + ms, createdAt: 'd' + id, createdMs: ms,
+    byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
+    mine: [it('a', 3000, { patientTrx: 'Same · TRX 47790' }), it('b', 2000, { patientTrx: 'Same · TRX 47790' }), it('c', 1000), it('d', 900)], mineTotal: 4, incomingTotal: 0 };
+  let reads = 0;
+  h.run.respond('getDeptRequests', () => { reads++; return JSON.parse(JSON.stringify(data)); });
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  h.window.drSetView_('mine');
+  const box = (id) => h.$$('input.dr-sel').filter((b) => b.getAttribute('data-req') === id)[0];
+  const card = (id) => h.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  const foldBtn = () => h.$('.dr-fold [aria-expanded]');
+  assert.ok(box('b').closest('.dr-fold-more'), '"b" is the earlier request inside the fold');
+  h.window.drFoldToggle_(foldBtn());   // open it
+  ['a', 'b', 'c'].forEach((id) => { box(id).checked = true; h.window.drSelToggle_(box(id)); });
+  assert.ok(/3 selected/.test(h.$('#dr-bulk-n').textContent), 'with the fold open, all three count');
+  h.window.drFoldToggle_(foldBtn());   // close it again
+  assert.ok(/2 selected/.test(h.$('#dr-bulk-n').textContent), 'THE REGRESSION: the bar still counted the request folded away: ' + h.$('#dr-bulk-n').textContent);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))), ['a', 'c']);
+  h.window.drResolveSelected_();
+  await tick();
+  assert.ok(/Mark 2 requests resolved\?/.test(h.$('.ui-dialog-modal').textContent), 'the question counts what is on show');
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  const call = h.run.pending('resolveDeptRequests')[0];
+  assert.deepStrictEqual(Array.from(call.args[0]), ['a', 'c'], 'only what the reader could see is sent');
+  // The server: "a" resolved by this press, "c" had already been resolved by someone else.
+  data.mine = data.mine.map((r) => (r.requestId === 'a' ? Object.assign({}, r, { status: 'resolved', resolvedVia: 'app', elapsedMin: null })
+    : r.requestId === 'c' ? Object.assign({}, r, { status: 'resolved', resolvedVia: 'reply', elapsedMin: 12, resolvedBy: 'dana@x.com' }) : r));
+  h.run.clearResponder('getDeptRequests');
+  h.run.pending('getDeptRequests').forEach((c) => { c.resolved = true; });   // the Dashboard's own read, asked at boot — not this page's
+  const readsBefore = h.run.pending('getDeptRequests').length;
+  h.run.flushSuccess({ success: true, resolved: ['a'], already: ['c'], failed: [], replies: { sent: 1, off: false, notSent: {} } }, 'resolveDeptRequests');
+  h.flushTimers();
+  await tick();
+  assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: the one this press resolved says so');
+  assert.ok(/resolved/.test(card('c').textContent) && !/marked in app/.test(card('c').textContent) && !box('c'),
+    'THE REGRESSION: a request someone else had resolved was painted "marked in app" by this press: ' + card('c').textContent);
+  assert.strictEqual(h.run.pending('getDeptRequests').length, readsBefore + 1, 'the list is read again — how "c" was resolved is the server\'s to say, for a rep too');
+  h.run.flushSuccess(JSON.parse(JSON.stringify(data)), 'getDeptRequests');
+  h.flushTimers();
+  assert.ok(/replied/.test(card('c').textContent), 'and the card then says how it really was resolved: ' + card('c').textContent);
+  // The ticked request in the closed fold was neither resolved nor forgotten.
+  assert.ok(!/resolved/.test(card('b').querySelector('.sp-task-age').textContent), '"b" was not touched');
+  h.window.drFoldToggle_(foldBtn());
+  assert.ok(box('b').checked && /1 selected/.test(h.$('#dr-bulk-n').textContent), 'its tick was kept, and counts again once it is on show');
+});
+
+test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answers "already" paints the row resolved, not "marked in app", and reads the list again', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  const it = (id, ms) => ({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P' + id + ' · TRX ' + ms, createdAt: 'd' + id, createdMs: ms,
+    byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 });
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
+    mine: [it('a', 3000), it('c', 1000)], mineTotal: 2, incomingTotal: 0 };
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(data)));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  h.window.drSetView_('mine');
+  const card = (id) => h.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  const btn = (id) => Array.from(card(id).querySelectorAll('button[data-req]')).filter((b) => /resolved/i.test(b.textContent))[0];
+  h.run.clearResponder('getDeptRequests');
+  h.run.pending('getDeptRequests').forEach((c) => { c.resolved = true; });   // the Dashboard's own read, asked at boot — not this page's
+  h.window.drResolveClick_(btn('c'));
+  h.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
+  assert.ok(!/marked in app/.test(card('c').textContent) && /resolved/.test(card('c').querySelector('.sp-task-age').textContent), 'resolved — by someone else, earlier: ' + card('c').textContent);
+  assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'a rep\'s page reads the list again after "already"');
+  h.window.drResolveClick_(btn('a'));
+  h.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
+  assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: this press\'s own resolve says so');
+  assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'and a rep\'s own resolve still needs no reconcile');
 });

@@ -1534,12 +1534,12 @@ function runRecAgo(msAgo, notes) {
       // Oldest-first (the tab's own sort) — and the CLAIMED item leads, so the
       // Dashboard Spanish card's slide 1 (index 0) carries the pill on camera.
       // E4 (cycle 25, G5): it has waited 9 days — escalated (the server's flag), so the pill and stripe are on camera on the tab and the Dashboard card.
-      { threadId: 't2', requester: 'mgarcia@umsupply.com', senderDept: 'Intake', receivedMs: Date.now() - (9 * 24 + 5) * 3600000, ageHours: 9 * 24 + 5, escalated: true, subject: 'Ayuda con formulario de admisión', snippet: 'El paciente necesita ayuda para completar el formulario…', hasMore: true, permalink: 'https://mail.google.com/mail/u/0/#inbox/t2', claim: { by: 'sam@umsupply.com', assignedBy: 'avery@umsupply.com', atMs: Date.now() - 3600000 } },
-      { threadId: 't1', requester: 'jrivera@umsupply.com', senderDept: 'Billing', receivedMs: Date.now() - 3.2 * 3600000, ageHours: 3.2, subject: 'Paciente pregunta por su pedido', snippet: 'La paciente llama para preguntar cuándo llega…', permalink: 'https://mail.google.com/mail/u/0/#inbox/t1', claim: null, followUp: true, claimFloorMs: Date.now() - 4 * 3600000 },   // SP-2 — a reopened request, back unclaimed (the follow-up pill on camera)
-      { threadId: 't5', requester: 'lchen@umsupply.com', senderDept: '', receivedMs: Date.now() - 1.1 * 3600000, ageHours: 1.1, subject: 'Verificación de seguro', snippet: 'El paciente quiere verificar la cobertura antes de la cita…', permalink: 'https://mail.google.com/mail/u/0/#inbox/t5', claim: { by: 'avery@umsupply.com', atMs: Date.now() - 600000 } },
+      { threadId: 't2', requester: 'mgarcia@umsupply.com', senderDept: 'Intake', receivedMs: Date.now() - (9 * 24 + 5) * 3600000, shownMs: Date.now() - (9 * 24 + 5) * 3600000, ageHours: 9 * 24 + 5, escalated: true, subject: 'Ayuda con formulario de admisión', snippet: 'El paciente necesita ayuda para completar el formulario…', hasMore: true, permalink: 'https://mail.google.com/mail/u/0/#inbox/t2', claim: { by: 'sam@umsupply.com', assignedBy: 'avery@umsupply.com', atMs: Date.now() - 3600000 } },
+      { threadId: 't1', requester: 'jrivera@umsupply.com', senderDept: 'Billing', receivedMs: Date.now() - 3.2 * 3600000, shownMs: Date.now() - 3.2 * 3600000, ageHours: 3.2, subject: 'Paciente pregunta por su pedido', snippet: 'La paciente llama para preguntar cuándo llega…', permalink: 'https://mail.google.com/mail/u/0/#inbox/t1', claim: null, followUp: true, claimFloorMs: Date.now() - 4 * 3600000 },   // SP-2 — a reopened request, back unclaimed (the follow-up pill on camera)
+      { threadId: 't5', requester: 'lchen@umsupply.com', senderDept: '', receivedMs: Date.now() - 1.1 * 3600000, shownMs: Date.now() - 1.1 * 3600000, ageHours: 1.1, subject: 'Verificación de seguro', snippet: 'El paciente quiere verificar la cobertura antes de la cita…', permalink: 'https://mail.google.com/mail/u/0/#inbox/t5', claim: { by: 'avery@umsupply.com', atMs: Date.now() - 600000 } },
       // Operator 2026-08-25: an 8x8 voicemail item (kind:'voicemail' — the
       // sender+subject fold) so the VM pill is on camera.
-      { threadId: 't7', kind: 'voicemail', requester: 'David Dhruv Mishra', receivedMs: Date.now() - 0.6 * 3600000, ageHours: 0.6, subject: 'New voicemail from David Dhruv Mishra via A_Q_Spanish', snippet: 'You have a new voicemail. Duration: 1:42…', hasMore: true, permalink: 'https://mail.google.com/mail/u/0/#inbox/t7', claim: null, vmPending: 2 }],   // M5 follow-up — a repeat caller's two waiting voicemails
+      { threadId: 't7', kind: 'voicemail', requester: 'David Dhruv Mishra', receivedMs: Date.now() - 0.6 * 3600000, shownMs: Date.now() - 0.6 * 3600000, ageHours: 0.6, subject: 'New voicemail from David Dhruv Mishra via A_Q_Spanish', snippet: 'You have a new voicemail. Duration: 1:42…', hasMore: true, permalink: 'https://mail.google.com/mail/u/0/#inbox/t7', claim: null, vmPending: 2 }],   // M5 follow-up — a repeat caller's two waiting voicemails
       medianMinutes: 45, truncated: false, escalateDays: 7,
       members: ['avery@umsupply.com', 'sam@umsupply.com', 'ines@umsupply.com'],
       deptUnavailable: '', resolveOutcomes: { reached: 'Reached the patient', voicemail: 'Left a voicemail', noanswer: 'No answer', wrong: 'Wrong number' }, resolveNoteMax: 500, self: 'avery@umsupply.com' },   // SP1: the dialog's outcomes ride the pending read
@@ -1841,7 +1841,7 @@ function runRecAgo(msAgo, notes) {
       return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length - vm, voicemail: vm, outside: 0, failed: [], off: false } };
     },
     // 26post R2 — Assign / Claim selected. Shape mirrors assignSpanishThreads'
-    // ({success, assigned: [{threadId, claim}], already, failed, notified}) AND
+    // ({success, assigned: [{threadId, claim}], already, failed, gone, notified}) AND
     // its write: each request takes the claim in the pending fixture.
     assignSpanishThreads: function (ids, assignee) {
       const pd = FIXTURES.getSpanishInboxPending;
@@ -1855,7 +1855,7 @@ function runRecAgo(msAgo, notes) {
         p.claim = { by: by, assignedBy: by === 'avery@umsupply.com' ? '' : 'avery@umsupply.com', atMs: now };
         assigned.push({ threadId: p.threadId, claim: p.claim });
       });
-      return { success: true, assigned: assigned, already: [], failed: [], notified: by === 'avery@umsupply.com' ? 0 : 1 };
+      return { success: true, assigned: assigned, already: [], failed: [], gone: [], notified: by === 'avery@umsupply.com' ? 0 : 1 };   // Cycle 28 F24: `gone` — resolved since the list was loaded
     },
     getSpanishInboxResolved: { resolved: [
       { threadId: 't3', requester: 'jrivera@umsupply.com', senderDept: 'Billing', receivedMs: Date.now() - 2 * 86400000, resolver: 'avery@umsupply.com', manual: false, resolveMinutes: 45, resolveWallMinutes: 1180, resolvedAtMs: Date.now() - 7200000, subject: 'Pregunta sobre facturación', permalink: 'https://mail.google.com/mail/u/0/#inbox/t3' },

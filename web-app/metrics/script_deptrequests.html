@@ -607,6 +607,7 @@ function drRender_(area, data, errorMsg) {
   body = drSummaryHtml_(data, figures) + controls + drListHtml_(data);
   // DR1: a manager's Tracker / Audit list switch sits in the head in both modes, so it never moves.
   area.innerHTML = '<div id="dr-body">' + drHeadHtml_(data, compact, true) + trunc + looks + body + '</div>';
+  drSelSync_();   // Cycle 28 F25: the bar counts the boxes now on screen
   if (typeof observeReveals === 'function') observeReveals(area);
 }
 
@@ -804,6 +805,7 @@ function drFoldToggle_(btn) {
   if (open) DR_STATE.foldOpen[key] = true; else delete DR_STATE.foldOpen[key];
   const more = wrap.querySelector('.dr-fold-more');
   if (more) drFoldSet_(more, open);   // 26post DR: the shared animated fold
+  drSelSync_();   // Cycle 28 F25: a tick inside a fold just closed is no longer counted, or resolved
   const earlier = more ? more.querySelectorAll('.sp-task[data-req]').length : 0;
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   btn.textContent = open ? 'Hide the earlier request' + (earlier === 1 ? '' : 's') : 'Show ' + earlier + ' earlier request' + (earlier === 1 ? '' : 's');
@@ -1187,22 +1189,31 @@ function drFindItem_(id) {
  *  the "Resolved by" line waits for the authoritative payload rather than
  *  showing a guess. `resolvedVia = 'app'` IS set (note #3): this button is the
  *  in-app path, so the card reads "marked in app" and the KPI median skips
- *  it — exactly what the server's next payload will say. */
-function drApplyResolved_(id) {
+ *  it — exactly what the server's next payload will say.
+ *  Cycle 28 F25: `already` — the server answered that the request was resolved
+ *  BEFORE this press (the department's link or reply, a teammate). This press
+ *  did not resolve it, so the row is not painted "marked in app" nor counted
+ *  as a manual clear: it reads plain "resolved", and its open-age figure is
+ *  dropped (it is not a resolution time — g54) until the reconcile the caller
+ *  starts brings how it really ended. */
+function drApplyResolved_(id, already) {
   const lists = ['mine', 'incoming', 'allOpen', 'recentResolved'];
   let was = null;
   lists.forEach(function (k) {
     ((DR_LAST_DATA && DR_LAST_DATA[k]) || []).forEach(function (r) {
       if (String(r.requestId) === String(id)) {
         if (!was && r.status !== 'resolved') was = { overdue: r.slaStatus === 'overdue' };
-        r.status = 'resolved'; r.resolvedVia = 'app';
+        if (already) { if (r.status !== 'resolved') { r.resolvedVia = ''; r.elapsedMin = null; } }
+        else r.resolvedVia = 'app';
+        r.status = 'resolved';
       }
     });
   });
   // 22post A-7: keep a manager's team-wide strip right until the reconcile lands.
   const t = DR_LAST_DATA && DR_LAST_DATA.teamKpis;
   if (t && was) {
-    t.open = Math.max(0, t.open - 1); t.resolved++; t.manualCount++;
+    t.open = Math.max(0, t.open - 1); t.resolved++;
+    if (!already) t.manualCount++;
     if (was.overdue) t.overdue = Math.max(0, t.overdue - 1);
   }
 }
@@ -1219,7 +1230,7 @@ function drRepaintMgr_() {
   const stats = document.getElementById('dr-mgr-stats');
   if (stats) stats.outerHTML = drMgrStatsHtml_(DR_LAST_DATA);
   const list = document.getElementById('dr-list');   // 26post R13: the one list (it was the team-wide one)
-  if (list) list.outerHTML = drListHtml_(DR_LAST_DATA);
+  if (list) { list.outerHTML = drListHtml_(DR_LAST_DATA); drSelSync_(); }   // Cycle 28 F25
 }
 
 /** Re-render ONLY this request's card(s) + the KPI strip, from the cached
@@ -1244,6 +1255,7 @@ function drRepaintRequest_(id) {
   });
   folds.forEach(drFoldRefresh_);
   drRepaintKpi_();
+  drSelSync_();   // Cycle 28 F25: a card repainted resolved has no box left to count
 }
 
 /** MANAGERS ONLY: deptStats (per-department open / resolved / avg / median)
@@ -1262,7 +1274,7 @@ function drReconcile_(requestedView, id) {
       DR_LAST_DATA = res; DR_STATE.data = res; DR_STATE.entry = { at: Date.now() };
       drRepaintMgr_();
       drRepaintKpi_();   // 22post A-7: a manager's strip is server-derived too
-      drRepaintRequest_(id);
+      (Array.isArray(id) ? id : [id]).forEach(drRepaintRequest_);   // Cycle 28 F25: or several (the bulk's "already" rows)
     })
     .withFailureHandler(function () { DR_STATE.entry = null; })
     .getDeptRequests();
@@ -1292,7 +1304,7 @@ function drResolveClick_(btn) {
         showToast(res.already ? 'Already resolved.' : 'Marked resolved.' + (res.replyNote ? ' ' + res.replyNote : ''),
           res.reply && !res.reply.sent && res.reply.reason !== 'off' && res.reply.reason !== 'untracked' ? 'toast-warn' : 'toast-success');
         if (typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();   // T9: the Dashboard's Needs-you list refetches
-        drApplyResolved_(id);          // cache first — the DOM is rendered FROM it
+        drApplyResolved_(id, !!res.already);   // cache first — the DOM is rendered FROM it (F25: "already" is not this press's)
         // The stamp is busted even on success: the patch is an approximation
         // (resolvedBy, deptStats, the server's own list membership), so the
         // next ENTER refetches rather than serving it as fresh.
@@ -1302,7 +1314,8 @@ function drResolveClick_(btn) {
         const looksHost = document.getElementById('dr-looks');
         if (looksHost) looksHost.outerHTML = drLooksHtml_(DR_LAST_DATA);
         drRepaintRequest_(id);
-        if (DR_LAST_DATA && DR_LAST_DATA.isManager) drReconcile_(requestedView, id);
+        // F25: an "already" row's source is the server's to say — for anyone.
+        if ((DR_LAST_DATA && DR_LAST_DATA.isManager) || res.already) drReconcile_(requestedView, id);
       } else {
         showToast((res && res.error) || 'Could not resolve.', 'toast-error');
         restore();
@@ -1321,7 +1334,9 @@ function drResolveClick_(btn) {
 // selection is STATE (DR_STATE.selected, by request id), so a re-render keeps
 // it; it is pruned to the requests still open on every render, and only the
 // requests in the list on show are ever resolved — a request behind another
-// view chip or filter is never resolved unseen.
+// view chip or filter is never resolved unseen. Cycle 28 F25: nor one inside
+// a fold since closed, or past the display cap — the bar counts and resolves
+// the ticked boxes a reader can SEE, and follows every repaint and fold.
 
 function drSelBoxHtml_(item) {
   const id = String((item && item.requestId) || '');
@@ -1356,13 +1371,26 @@ function drSelIds_() {
   const d = DR_LAST_DATA || {};
   const view = drCurrentView_(d);
   if (view === 'resolved') return [];
-  return drSelIdsFrom_(drListView_(drViewItems_(d, view), view), DR_STATE.selected);
+  // Cycle 28 F25: … AND on screen. The view's list alone still held a request
+  // ticked and then folded away, or cut by the display cap on a re-render.
+  const vis = {};
+  drSelVisibleBoxes_().forEach(function (b) { vis[b.getAttribute('data-req')] = 1; });
+  return drSelIdsFrom_(drListView_(drViewItems_(d, view), view), DR_STATE.selected).filter(function (id) { return vis[id]; });
 }
-/** The boxes a reader can SEE — not inside a folded group or panel. */
+/** The boxes a reader can SEE — not inside a folded group or panel. A fold
+ *  that is CLOSING still animates and is not `hidden` yet, so its state
+ *  (DR_STATE.foldOpen, set by the press) decides, never the animation. */
 function drSelVisibleBoxes_() {
   const list = document.getElementById('dr-list');
   if (!list) return [];
-  return Array.prototype.filter.call(list.querySelectorAll('input.dr-sel'), function (b) { return !b.closest('[hidden]'); });
+  const foldOpen = DR_STATE.foldOpen || {};
+  return Array.prototype.filter.call(list.querySelectorAll('input.dr-sel'), function (b) {
+    if (b.closest('[hidden]')) return false;
+    const more = b.closest('.dr-fold-more');
+    if (!more) return true;
+    const wrap = more.closest('.dr-fold');
+    return !!(wrap && foldOpen[wrap.getAttribute('data-dr-fold')]);
+  });
 }
 function drSelToggle_(box) {
   const id = box && box.getAttribute('data-req');
@@ -1480,7 +1508,10 @@ function drResolveSelected_() {
         }
         DR_STATE.bulkBusy = false;   // before the view guard: a run that ends elsewhere still ends
         const gone = (r.resolved || []).concat(r.already || []);
-        gone.forEach(function (id) { delete DR_STATE.selected[id]; drApplyResolved_(id); });
+        // Cycle 28 F25: a request the server answered "already" was resolved
+        // before this press — it is not painted as marked in app by it.
+        (r.resolved || []).forEach(function (id) { delete DR_STATE.selected[id]; drApplyResolved_(id); });
+        (r.already || []).forEach(function (id) { delete DR_STATE.selected[id]; drApplyResolved_(id, true); });
         if (gone.length) {
           drLocalChange_();   // F41: a list read asked for before this describes the page before it
           if (typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();
@@ -1499,7 +1530,8 @@ function drResolveSelected_() {
           const warn = r.replies && !r.replies.off && Object.keys(r.replies.notSent || {}).length;
           showToast(drBulkResultText_(r) + (replyText ? ' · ' + replyText : ''), warn ? 'toast-warn' : 'toast-success');
         }
-        if (gone.length && DR_LAST_DATA && DR_LAST_DATA.isManager) drReconcile_(requestedView, null);
+        // F25: the "already" rows' real source rides the reconcile — for anyone.
+        if ((gone.length && DR_LAST_DATA && DR_LAST_DATA.isManager) || (r.already || []).length) drReconcile_(requestedView, (r.already || []).slice());
       })
       .withFailureHandler(function (e) {
         done();

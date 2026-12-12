@@ -320,14 +320,12 @@ function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
  *  and log its answer under ONE lock: it logged the answer, released, and then
  *  waited for the lock again to resolve — a timeout there left "resolved" on
  *  the review report for a request that was still open. */
-function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, found) {
+function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
   {
     // Q5 (Batch Q, 2026-09-11) — the bounded RequestId-column lookup the
     // detail read already used; this path read the WHOLE tab (every
     // PatientTrx cell included) on every resolve click and every email link.
-    // 26post DR: a bulk resolve hands in the row it found under the SAME lock
-    // (`found`), from one read of the RequestId column for the whole selection.
-    const hit = found || drFindRowByReqId_(sh, token);
+    const hit = drFindRowByReqId_(sh, token);
     if (!hit) return { found: false };
     const row = hit.row, rowIndex = hit.rowIndex;
     // RES-1 (cycle 23): the email link reaches the SENDER too (their sent copy,
@@ -344,20 +342,64 @@ function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, found) {
                resolvedAt: formTokenIsoString_(row[DR.RESOLVED_AT]),   // L-5 — coercion-safe for the resolve page
                resolvedBy: String(row[DR.RESOLVED_BY] || '') };
     }
-    sh.getRange(rowIndex, DR.STATUS + 1).setValue(sheetSafe_('resolved'));
-    sh.getRange(rowIndex, DR.RESOLVED_AT + 1).setValue(sheetSafe_(drNowTs_()));
-    sh.getRange(rowIndex, DR.RESOLVED_BY + 1).setValue(sheetSafe_(byEmail || 'unknown'));
-    sh.getRange(rowIndex, DR.RESOLVED_VIA + 1).setValue(sheetSafe_(viaClean));
+    // Cycle 28 F23: the cells, the audit note and the answer are the SAME ones
+    // the bulk resolve writes (drResolveCells_ / drResolveAuditNote_ /
+    // drResolveInfo_) — one row here, so one cell at a time.
+    drResolveCells_(byEmail, viaClean, drNowTs_()).forEach(function (c) { sh.getRange(rowIndex, c[0] + 1).setValue(sheetSafe_(c[1])); });
     drBumpCacheGen_();   // both resolve paths route here — the cached lists must not show it open
     pendingTasksBust_(row[DR.BY_ID]);   // F4 — and neither must the SENDER's Needs-you list
     try { writeAuditLog_({ id: row[DR.BY_ID], name: row[DR.BY_NAME] }, 'DeptRequestResolved',
-      '', '', false, 0, 'reqId=' + token + '; by=' + (byEmail || 'unknown') + (viaClean ? '; via=' + viaClean : ''), byEmail || ''); } catch (e) {}
+      '', '', false, 0, drResolveAuditNote_(token, byEmail, viaClean), byEmail || ''); } catch (e) {}
     // DR1: what the system reply needs, read from the row it just resolved —
     // the caller sends it AFTER this lock is released (g34).
-    return { found: true, already: false, dept: row[DR.TO_DEPT], self: viaClean === 'self', copy: viaClean === 'copy',
-             reqId: String(row[DR.REQ_ID]), via: viaClean, threadIds: String(row[DR.THREAD_ID] || ''),
-             label: String(row[DR.LABEL] || ''), byId: String(row[DR.BY_ID] || ''), byName: String(row[DR.BY_NAME] || '') };
+    return drResolveInfo_(row, viaClean);
   }
+}
+/** PURE (Node-pinned; Cycle 28 F23) — THE cells a resolve writes, as
+ *  [[0-based column, value], …] in write order: the single resolve writes them
+ *  to one row, the bulk resolve to runs of rows. Status is FIRST here and the
+ *  bulk writer puts its span LAST, so a row never reads resolved before the
+ *  rest of its cells are in. */
+function drResolveCells_(byEmail, viaClean, ts) {
+  return [[DR.STATUS, 'resolved'], [DR.RESOLVED_AT, ts], [DR.RESOLVED_BY, byEmail || 'unknown'], [DR.RESOLVED_VIA, viaClean]];
+}
+/** PURE — the DeptRequestResolved audit row's note (ids and who; no patient). */
+function drResolveAuditNote_(token, byEmail, viaClean) {
+  return 'reqId=' + token + '; by=' + (byEmail || 'unknown') + (viaClean ? '; via=' + viaClean : '');
+}
+/** PURE — what a resolve answers for the row it resolved (the reply's input). */
+function drResolveInfo_(row, viaClean) {
+  return { found: true, already: false, dept: row[DR.TO_DEPT], self: viaClean === 'self', copy: viaClean === 'copy',
+           reqId: String(row[DR.REQ_ID]), via: viaClean, threadIds: String(row[DR.THREAD_ID] || ''),
+           label: String(row[DR.LABEL] || ''), byId: String(row[DR.BY_ID] || ''), byName: String(row[DR.BY_NAME] || '') };
+}
+/** PURE (Node-pinned; Cycle 28 F23) — the bulk write's plan: `cells` (the same
+ *  on every row) over `rowIndexes` (1-based) as blocks of neighbouring rows ×
+ *  neighbouring columns — [{ row, col (1-based), values (2-D), rows: [idx…] }],
+ *  one setValues each. Within a run of rows the block holding `lastCol0` comes
+ *  last. Fifty requests sent one after another are two writes, not two hundred. */
+function drRunWrites_(rowIndexes, cells, lastCol0) {
+  const byCol = {};
+  (cells || []).forEach(function (c) { byCol[c[0]] = c[1]; });
+  const cols = Object.keys(byCol).map(Number).sort(function (a, b) { return a - b; });
+  const holds = function (sp) { return lastCol0 >= sp[0] && lastCol0 <= sp[1]; };
+  let spans = qaRowRuns_(cols, 0);
+  spans = spans.filter(function (sp) { return !holds(sp); }).concat(spans.filter(holds));
+  const sorted = (rowIndexes || []).slice().sort(function (a, b) { return a - b; });
+  const out = [];
+  qaRowRuns_(sorted, 0).forEach(function (run) {
+    const n = run[1] - run[0] + 1;
+    const rows = [];
+    for (let i = 0; i < n; i++) rows.push(run[0] + i);
+    spans.forEach(function (sp) {
+      const one = [];
+      for (let c = sp[0]; c <= sp[1]; c++) one.push(byCol[c]);
+      const values = [];
+      for (let i = 0; i < n; i++) values.push(one.slice());
+      out.push({ row: run[0], col: sp[0] + 1, values: values, rows: rows });
+    });
+  });
+  return out;
 }
 /** In-app resolve (the manual path that complements the email link): the
  *  request's CREATOR or any manager can mark it resolved from the Metrics tab —
@@ -508,12 +550,18 @@ function drBulkReplyTally_(outcomes) {
 }
 /** 26post DR (operator 2026-12-09 — "multi-select resolve, as the Spanish Inbox
  *  has"): resolve several requests in ONE call. The caller is checked before
- *  the lock (g17, cycle 25 F58); then ONE lock, ONE read of the RequestId
- *  column, and each request judged on its own by the single resolve's rule
- *  (drCanAct_) and written by its writer (drResolveRowLocked_) — so each still
- *  gets its own DeptRequestResolved audit row. Each reply on an email thread is
- *  sent AFTER the lock (g34). A request that could not be resolved is NAMED with
- *  its own reason, never folded into a count (g142, FR2). */
+ *  the lock (g17, cycle 25 F58); each request is judged on its own by the
+ *  single resolve's rule (drCanAct_) and gets its own DeptRequestResolved audit
+ *  row. Each reply on an email thread is sent AFTER the lock (g34). A request
+ *  that could not be resolved is NAMED with its own reason, never folded into
+ *  a count (g142, FR2).
+ *  Cycle 28 F23: the lock holds ONE read of the RequestId column, ONE read
+ *  covering the selected rows, and the resolve's cells written as runs of
+ *  neighbouring rows (drRunWrites_) — it had held, per request, a row read,
+ *  four single-cell writes, a cache bump and an audit append, up to fifty
+ *  times, while every punch and note save waited. The cache is bumped once,
+ *  each sender's list once, and the audit rows are appended after the lock.
+ *  A run whose write throws names ITS requests in `failed`; the others stand. */
 function resolveDeptRequests(requestIds) {
   try {
     const emp = getEmployeeInfo_();
@@ -522,27 +570,54 @@ function resolveDeptRequests(requestIds) {
     if (ids === null) return { error: 'Select at most ' + DR_BULK_RESOLVE_MAX + ' requests at a time.' };
     if (!ids.length) return { error: 'No requests selected.' };
     const byEmail = emp.email || getActiveUserEmail_() || '';
-    const resolved = [], already = [], failed = [], toReply = [];
+    const resolved = [], already = [], failed = [], toReply = [], toAudit = [];
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
       const sh = getOrCreateDeptRequestsSheet_();
       const lastRow = sh.getLastRow();
       const index = lastRow < 2 ? {} : drReqIdIndexFrom_(sh.getRange(2, DR.REQ_ID + 1, lastRow - 1, 1).getValues());
+      // F23: ONE read covering every selected row (the list shows only the
+      // tab's newest DR_MAX_SCAN rows, so the span is no wider than a list read).
+      const wanted = ids.map(function (id) { return index[id] || 0; }).filter(function (n) { return n > 0; });
+      const top = wanted.length ? Math.min.apply(null, wanted) : 0;
+      const block = wanted.length ? sh.getRange(top, 1, Math.max.apply(null, wanted) - top + 1, DR_HEADERS.length).getValues() : [];
+      const take = [];   // { id, rowIndex, row } — judged, to be written
       ids.forEach(function (id) {
         try {
           const rowIndex = index[id];
-          const row = rowIndex ? sh.getRange(rowIndex, 1, 1, DR_HEADERS.length).getValues()[0] : null;
+          const row = rowIndex ? block[rowIndex - top] : null;
           // g164: the fetched row must still carry the id it was found by.
           if (!row || String(row[DR.REQ_ID]).trim() !== id) { failed.push({ requestId: id, error: 'Request not found.' }); return; }
           if (!drCanAct_(emp, row)) { failed.push({ requestId: id, error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' }); return; }
-          const res = drResolveRowLocked_(sh, id, byEmail, 'app', null, { rowIndex: rowIndex, row: row });
-          if (!res.found) { failed.push({ requestId: id, error: 'Request not found.' }); return; }
-          if (res.already) { already.push(id); return; }
-          resolved.push(id); toReply.push(res);
+          if (drStatus_(row) === 'resolved') { already.push(id); return; }
+          take.push({ id: id, rowIndex: rowIndex, row: row });
         } catch (eR) { failed.push({ requestId: id, error: String((eR && eR.message) || eR) }); }
       });
+      // The writes, as runs. A run that throws is named; a run whose STATUS
+      // span (written last) went in is resolved.
+      const lost = {};
+      drRunWrites_(take.map(function (t) { return t.rowIndex; }), drResolveCells_(byEmail, 'app', drNowTs_()), DR.STATUS).forEach(function (w) {
+        if (w.rows.some(function (r) { return lost[r]; })) return;   // an earlier span of this run failed: leave its status open
+        try { sh.getRange(w.row, w.col, w.values.length, w.values[0].length).setValues(sheetSafeRows_(w.values)); }
+        catch (eW) { w.rows.forEach(function (r) { lost[r] = String((eW && eW.message) || eW); }); }
+      });
+      const senders = {};
+      take.forEach(function (t) {
+        if (lost[t.rowIndex]) { failed.push({ requestId: t.id, error: lost[t.rowIndex] }); return; }
+        resolved.push(t.id); toReply.push(drResolveInfo_(t.row, 'app')); toAudit.push(t);
+        senders[String(t.row[DR.BY_ID] || '')] = 1;
+      });
+      if (resolved.length) {
+        drBumpCacheGen_();   // once: the cached lists must not show them open
+        Object.keys(senders).forEach(function (id) { if (id) pendingTasksBust_(id); });   // F4 — each SENDER's Needs-you list, once
+      }
     } finally { lock.releaseLock(); }
+    // Each request's own audit row — the single resolve's, appended after the lock.
+    toAudit.forEach(function (t) {
+      try { writeAuditLog_({ id: t.row[DR.BY_ID], name: t.row[DR.BY_NAME] }, 'DeptRequestResolved',
+        '', '', false, 0, drResolveAuditNote_(t.id, byEmail, 'app'), byEmail || ''); } catch (e) {}
+    });
     const byLabel = drResolverLabel_(emp.name, byEmail);
     const replies = drBulkReplyTally_(toReply.map(function (res) { return drSendResolvedReply_(res, byLabel); }));
     if (resolved.length) {
