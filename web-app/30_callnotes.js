@@ -3895,11 +3895,12 @@ function archiveSheetRowsOlderThan_(srcSheet, archiveSheet, dateColIdx, cutoffMs
   // an issue reading "3/4" became a Date that every archive reader then
   // printed as "Wed Mar 04 2026 …". opts.textIdx names those columns: they are
   // formatted '@' on the target rows and written raw; every other cell stays
-  // sheet-safe. A caller that passes none (the Timesheet tier) is unchanged.
+  // sheet-safe. A caller that passes none is unchanged; the Timesheet tier
+  // names its reason column, K, since Cycle 28 F38.
   const archStart = archiveSheet.getLastRow() + 1;
   const textIdx = Array.isArray(opts.textIdx) ? opts.textIdx : [];
   textIdx.forEach(function (i) { archiveSheet.getRange(archStart, i + 1, block.length, 1).setNumberFormat('@'); });
-  archiveSheet.getRange(archStart, 1, block.length, width).setValues(sheetTextRows_(block, textIdx));   // textIdx [] = every cell sheet-safe (the Timesheet tier, unchanged)
+  archiveSheet.getRange(archStart, 1, block.length, width).setValues(sheetTextRows_(block, textIdx));   // textIdx [] = every cell sheet-safe
   SpreadsheetApp.flush();   // ensure the archive write lands before we delete the source
   // Sheets REFUSES to delete every non-frozen row of a grid ("not possible to
   // delete all non-frozen rows" — the _clearTestCallNotes lesson). A run whose

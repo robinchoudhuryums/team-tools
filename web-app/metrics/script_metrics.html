@@ -3554,7 +3554,9 @@ function spanishReceivedHtml_(t) {
 // Multi-select resolve (operator 2026-11-02). The selection is STATE keyed by
 // thread id, so a re-render (a claim, a refresh) keeps it; it is pruned to
 // the requests still pending on every render, so it can never name one that
-// left.
+// left. Cycle 28 F25: what a bulk action ACTS on is the ticked boxes a reader
+// can see (spanishSelIds_) — a tick inside a group since closed, or behind
+// "Show more" after a re-render, is kept but neither counted nor acted on.
 
 function spanishSelBoxHtml_(t) {
   var tid = String((t && t.threadId) || '');
@@ -3569,11 +3571,19 @@ function spanishSelPrune_() {
   Object.keys(sel).forEach(function (k) { if (!live[k]) delete sel[k]; });
   SPANISH_STATE.selected = sel;
 }
-/** PURE over state — the selected ids, in the pending list's order. */
+/** The selected ids a reader can SEE, in the list's order, each once.
+ *  Cycle 28 F25: it was "ticked ∩ pending" — so a request ticked and then
+ *  hidden (its group closed, the list re-rendered back under its display cap)
+ *  was still resolved or assigned by the bar, unseen, while Select all and the
+ *  comment beside it promised otherwise. The count on the bar reads this too. */
 function spanishSelIds_() {
-  var sel = SPANISH_STATE.selected || {};
-  return (((SPANISH_STATE.pendingRes || {}).pending) || [])
-    .map(function (p) { return p.threadId; }).filter(function (k) { return sel[k]; });
+  var sel = SPANISH_STATE.selected || {}, seen = {}, out = [];
+  spanishSelVisibleBoxes_().forEach(function (b) {
+    var k = b.getAttribute('data-thread');
+    if (!k || !sel[k] || seen[k]) return;
+    seen[k] = true; out.push(k);
+  });
+  return out;
 }
 /** The boxes a reader can SEE: not behind a cap, not in a closed group. */
 function spanishSelVisibleBoxes_() {
@@ -3663,6 +3673,8 @@ function spanishBulkAssignText_(r, assignee) {
   if (n) parts.push((who ? 'Assigned ' + n + ' to ' + who : 'Claimed ' + n) + told);
   if (a) parts.push(a + ' already ' + (who ? who + '’s' : 'yours'));
   if (f) parts.push(f + ' could not be ' + (who ? 'assigned' : 'claimed') + ' — still selected' + ((r.failed[0] && r.failed[0].error) ? ' (' + r.failed[0].error + ')' : ''));
+  var g = (r.gone || []).length;   // Cycle 28 F24: resolved since the list was loaded
+  if (g) parts.push(g + ' already resolved — removed from the list');
   return parts.join(' · ') || 'Nothing to assign';
 }
 /** 26post R2 (operator 2026-12-01 — "bulk-assigning should be possible"):
@@ -3695,12 +3707,15 @@ function spanishAssignSelected_() {
         delete SPANISH_STATE.selected[a.threadId];
       });
       (r.already || []).forEach(function (t) { delete SPANISH_STATE.selected[t]; });
+      // Cycle 28 F24: a request resolved since the list was loaded was not
+      // assigned — it leaves the list and the selection, and the toast counts it.
+      (r.gone || []).forEach(function (t) { delete SPANISH_STATE.selected[t]; spanishRemovePendingLocal_(t); });
       if ((r.assigned || []).length && typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();
       if (typeof spAssignPollSoon_ === 'function') spAssignPollSoon_();
       spanishRefreshAutoAssign_();
       if (currentView !== requestedView) return;
       spanishRenderList_();
-      showToast(spanishBulkAssignText_(r, assignee), (r.failed || []).length ? 'warn' : 'success');
+      showToast(spanishBulkAssignText_(r, assignee), ((r.failed || []).length || (r.gone || []).length) ? 'warn' : 'success');
     })
     .withFailureHandler(function (e) {
       SPANISH_STATE.bulkBusy = false;
@@ -3722,6 +3737,22 @@ function spanishSelSync_() {
   all.disabled = !vis.length;
 }
 
+/** Cycle 28 F22 — the newest request a pending card shows (the server's
+ *  `shownMs`), 0 when the payload carries none (an older server). A resolve
+ *  sends it back, and the server refuses while the thread holds a newer one:
+ *  a card painted at 9:00 closed the voicemail that arrived at 9:20. */
+function spanishSeenMs_(tid) {
+  var it = spanishPendingItem_(tid);
+  var n = it ? Number(it.shownMs) : 0;
+  return n > 0 ? n : 0;
+}
+/** {threadId: shownMs} for a bulk resolve — only the cards that carry one. */
+function spanishSeenMap_(ids) {
+  var out = {};
+  (ids || []).forEach(function (tid) { var n = spanishSeenMs_(tid); if (n) out[tid] = n; });
+  return out;
+}
+
 /** Confirm → ONE call → every resolved (or already resolved) request leaves
  *  the list state, ONE render; a request the server could not resolve stays
  *  selected and is counted in the toast — never dropped (g53). */
@@ -3730,6 +3761,7 @@ function spanishResolveSelected_() {
   if (!ids.length || SPANISH_STATE.bulkBusy) return;
   var requestedView = currentView;
   var askKey = spanishResolveKey_(ids);
+  var seen = spanishSeenMap_(ids);   // Cycle 28 F22 — what each card showed when the bar was pressed
   spanishResolveAsk_(ids.length, askKey).then(function (ans) {   // SP1: how they ended, and a note for the replies
     if (!ans) return;
     SPANISH_STATE.bulkBusy = 'resolve';   // 26post R2: which bulk action is in flight
@@ -3756,6 +3788,9 @@ function spanishResolveSelected_() {
         var replyText = spanishBulkReplyText_(r);   // SP1
         showToast(spanishBulkResultText_(r) + (ans.forWho && (r.resolved || []).length ? ' for ' + ans.forWho.split('@')[0] : '') +
           (replyText ? ' · ' + replyText : ''), (f || rf) ? 'warn' : 'success');
+        // F22: a request held back because a newer one arrived — reload, so
+        // its card shows the request that was not there when it was ticked.
+        if ((r.failed || []).some(function (x) { return x && x.stale; })) spanishLoadList_({ background: true });
       })
       .withFailureHandler(function (e) {
         SPANISH_STATE.bulkBusy = false;
@@ -3763,7 +3798,7 @@ function spanishResolveSelected_() {
         showToast((e && e.message) || 'Could not mark resolved', 'error');
         spanishSelSync_();
       })
-      .resolveSpanishThreads(ids, ans.outcome, ans.note, ans.forWho || '');
+      .resolveSpanishThreads(ids, ans.outcome, ans.note, ans.forWho || '', seen);
   });
 }
 // ── SP1 (operator 2026-11-09): resolve with an outcome and a reply ─────────
@@ -4133,6 +4168,15 @@ function spanishClaimRpc_(el, tid, assignee) {
   google.script.run
     .withSuccessHandler(function (r) {
       el.disabled = false;
+      // Cycle 28 F24: resolved since the list was loaded — nothing was
+      // claimed, and the card leaves the list (and the selection) it was stale on.
+      if (r && r.gone) {
+        showToast(r.error || 'Already resolved — nothing was claimed', 'warn');
+        if (SPANISH_STATE.selected) delete SPANISH_STATE.selected[tid];
+        spanishRemovePendingLocal_(tid);
+        spanishRenderList_();
+        return;
+      }
       if (!r || r.error) { showToast((r && r.error) || 'Claim failed', 'error'); spanishRenderList_(); return; }
       spanishSetClaimLocal_(tid, r.claim || null);
       if (typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();   // 22post C-8: a claim is a Needs-you task
@@ -4296,6 +4340,7 @@ function spanishResolve_(btn) {
   var card = btn.closest('.sp-task');
   if (!tid || !card) return;
   var askKey = spanishResolveKey_(tid);
+  var seenMs = spanishSeenMs_(tid);   // Cycle 28 F22 — what this card showed when its button was pressed
   spanishResolveAsk_(1, askKey).then(function (ans) {   // SP1: how it ended, and a note for the reply
     if (!ans) return;
     btn.disabled = true;
@@ -4310,7 +4355,10 @@ function spanishResolve_(btn) {
         btn.disabled = false;
         if (!r || r.error) {
           card.classList.remove('is-busy');
-          showToast((r && r.error) || 'Could not mark resolved', 'error');
+          // F22: a newer request arrived on the thread — nothing was resolved;
+          // the list reloads so the card shows it. What was typed is kept (F41).
+          showToast((r && r.error) || 'Could not mark resolved', (r && r.stale) ? 'warn' : 'error');
+          if (r && r.stale) spanishLoadList_({ background: true });
           return;
         }
         spanishResolveSettled_(askKey, true);   // F41: it went through — nothing is kept
@@ -4327,7 +4375,7 @@ function spanishResolve_(btn) {
         card.classList.remove('is-busy');
         showToast((e && e.message) || 'Could not mark resolved', 'error');
       })
-      .resolveSpanishThread(tid, ans.outcome, ans.note, ans.forWho || '');
+      .resolveSpanishThread(tid, ans.outcome, ans.note, ans.forWho || '', seenMs);
   });
 }
 

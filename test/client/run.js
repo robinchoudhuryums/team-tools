@@ -2857,6 +2857,23 @@ test('registry reorg: Manage hosts the moved tabs; Admin is adminOnly; old tools
 // then calls the pin's own stampAutomationError_ / clearAutomationError_ stubs,
 // which is what those pins have always observed. logDigestDelivery_ is a no-op
 // unless the pin supplies one (G3's delivery rows have pins of their own).
+/** FO-28-7: the failed-export list's REAL helpers over an in-memory Script
+ *  Property store — for every sandbox that runs runDailyExportCheck or
+ *  exportAdpRange. `store` is the caller's, so one list can span several runs. */
+function c28OwedLoad_(ctx, store) {
+  ctx.PropertiesService = { getScriptProperties: () => ({
+    getProperty: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+    setProperty: (k, v) => { store[k] = String(v); }, deleteProperty: (k) => { delete store[k]; } }) };
+  ctx.withAutomationErrorLock_ = (fn) => fn();
+  ctx.propSetBounded_ = (k, v) => { store[k] = String(v); };
+  if (typeof ctx.fmtDateTz_ !== 'function') ctx.fmtDateTz_ = (d) => d.toISOString().slice(0, 10);
+  if (!ctx.CONFIG) ctx.CONFIG = { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago' };
+  vm.runInContext(extractConstDecl_('EXPORT_OWED_PROP').replace(/^const /, 'var ') + '\n' +
+    extractConstDecl_('EXPORT_OWED_MAX').replace(/^const /, 'var ') + '\n' +
+    ['exportOwedKey_', 'exportOwedParse_', 'exportOwedFold_', 'exportOwedCovered_', 'exportOwedLabel_', 'exportOwedEarlier_', 'exportOwedRecord_', 'exportOwedClear_']
+      .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  return ctx;
+}
 function autoContract_(ctx) {
   vm.runInContext(extractConstDecl_('AUTOMATION_OUTCOME_STATUSES').replace(/^const /, 'var ') + '\n' +
     extractConstDecl_('AUTOMATION_OUTCOME_SKIPPED_MAX').replace(/^const /, 'var ') + '\n' +
@@ -2902,7 +2919,24 @@ function notifyAllOn_(ctx) {
 // every sandbox that loads spanishThreadRoles_ loads this beside it.
 function r2bNoticeSrc_() {
   return ['SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
-    '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');
+    '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_') + '\n' + c28NeutralSrc_();
+}
+// Cycle 28 F20 + F21 — the ONE "this would-be answer answers nothing" rule the
+// roles walk and the voicemail fold both ask (the real functions, never
+// re-declared); it rides every loader that carries spanishIsAppNotice_.
+function c28NeutralSrc_() {
+  return ['drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_', 'spanishAnswerNeutral_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+}
+// Cycle 28 F22 + F24 — what a sandbox that loads a Spanish resolve, claim or
+// assign endpoint needs beside it: the stale-card rule and the two messages.
+function c28StaleSrc_() {
+  return ['SPANISH_STALE_CARD_MSG', 'SPANISH_GONE_CARD_MSG'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
+    ['spanishNewestRequestMs_', 'spanishVmNewestShownMs_', 'spanishNewestByWalk_', 'spanishCardStale_', 'spanishSeenOf_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+}
+// Cycle 28 F23 — the cells, note and answer the single and the bulk Dept
+// Request resolve share, and the bulk's run-grouped write plan.
+function c28DrResolveSrc_() {
+  return ['qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
 }
 // FO-26-108 / FO-26-109 — the overtime and holiday-credit helpers a payroll
 // sandbox loads beside the code under test (the real ones, never re-declared).
@@ -14208,8 +14242,9 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
     // ORDER IS LOAD-BEARING: DR_LAST_DATA drives every filter re-render, so
     // the cache is patched BEFORE the DOM is repainted from it. A DOM-only
     // patch would resurrect the card as OPEN on the next chip click.
-    assert.ok(click.indexOf('drApplyResolved_(id)') > -1 && click.indexOf('drRepaintRequest_(id)') > -1 &&
-      click.indexOf('drApplyResolved_(id)') < click.indexOf('drRepaintRequest_(id)'),
+    // (Cycle 28 F25: the patch is told when the server answered "already".)
+    assert.ok(click.indexOf('drApplyResolved_(id, !!res.already)') > -1 && click.indexOf('drRepaintRequest_(id)') > -1 &&
+      click.indexOf('drApplyResolved_(id, !!res.already)') < click.indexOf('drRepaintRequest_(id)'),
       'the cached payload is patched before the card is repainted from it');
     const apply = strip(extractFunction('metrics/script_deptrequests.html', 'drApplyResolved_'));
     ['mine', 'incoming', 'allOpen'].forEach((k) =>
@@ -14218,7 +14253,11 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
     // it must NOT be guessed; elapsedMin is deliberately untouched (while open
     // it already IS minutes-since-created = the resolution time at this instant).
     assert.ok(!/resolvedBy/.test(apply), 'never fabricates resolvedBy (server-owned email)');
-    assert.ok(!/elapsedMin/.test(apply), 'no invented elapsed arithmetic');
+    // Cycle 28 F25: a request the server answered "already" was resolved EARLIER,
+    // by someone else — how long it took is unknown here, so it is cleared to
+    // null (g54), never computed.
+    assert.ok(/if \(already\) \{ if \(r\.status !== 'resolved'\) \{ r\.resolvedVia = ''; r\.elapsedMin = null; \} \}/.test(apply), 'an "already" row: no path claimed, the time unknown');
+    assert.ok(!/elapsedMin/.test(apply.replace('r.elapsedMin = null', '')), 'no invented elapsed arithmetic');
     // The repaint touches the card(s) + the KPI strip only — never the lists.
     const repaint = strip(extractFunction('metrics/script_deptrequests.html', 'drRepaintRequest_'));
     assert.ok(/drRepaintKpi_\(\)/.test(repaint) && !/drRender_\(/.test(repaint),
@@ -14232,7 +14271,9 @@ console.log('\nround-3 pilot — intake arrow nav / scratchpad / Reference comme
     assert.ok(/id="dr-kpi"/.test(dr) && /id="dr-mgr-stats"/.test(dr) && /id="dr-list"/.test(dr) && /id="dr-sum-line"/.test(dr), 'the repaint anchors exist (26post R13: the one list and the summary line)');
     // Managers get a quiet reconcile (deptStats is server-derived); reps do
     // not need one — every number they see is client-derived from data.mine.
-    assert.ok(/isManager\) drReconcile_/.test(click), 'the reconcile is manager-only');
+    // Cycle 28 F25: and anyone whose press the server answered "already" —
+    // who resolved it, and how, is the server's to say.
+    assert.ok(/if \(\(DR_LAST_DATA && DR_LAST_DATA\.isManager\) \|\| res\.already\) drReconcile_\(requestedView, id\);/.test(click), 'the reconcile is for a manager, or after an "already" answer');
     const rec = strip(extractFunction('metrics/script_deptrequests.html', 'drReconcile_'));
     assert.ok(/DR_STATE\.entry = null;/.test(rec), 'a failed reconcile is never stamped fresh (INV-129)');
     assert.ok(/currentView !== requestedView/.test(rec), 'the reconcile carries the nav guard');
@@ -16575,6 +16616,7 @@ vm.runInContext(extractRawFunction('Code.js', 'insPayorScore_'), _insCtx, { file
 vm.runInContext(extractRawFunction('Code.js', 'insPayorRowObj_'), _insCtx, { filename: 'insPayorRowObj_' });
 vm.runInContext(extractRawFunction('Code.js', 'insPayorCatchAll_'), _insCtx, { filename: 'insPayorCatchAll_' });   // PT2
 vm.runInContext(extractRawFunction('Code.js', 'insCodeGroupSplit_'), _insCtx, { filename: 'insCodeGroupSplit_' });   // PT4
+vm.runInContext(extractRawFunction('Code.js', 'hcpcsParse_'), _insCtx, { filename: 'hcpcsParse_' });   // cycle 28 F1: a detail's role
 vm.runInContext(extractFunction('kb/script_kb.html', 'insWord_') + '\n' +
   extractScript('kb/script_kb.html').match(/var INS_IS = \{[\s\S]*?\n\};/)[0], _insCtx, { filename: 'INS_IS' });   // K11
 vm.runInContext(extractFunction('kb/script_kb.html', 'insToneCls_'), _insCtx, { filename: 'insToneCls_' });
@@ -16658,6 +16700,7 @@ test('insPayorRowObj_ — columns resolved BY HEADER NAME; everything else is a 
   assert.strictEqual(o.reimbursement, '');
   assert.strictEqual(o.details.map((d) => d.label).join('|'), 'K0800|K0821/23/16', 'non-fixed headers become generic details; BLANK cells and headerless columns are dropped');
   assert.strictEqual(o.details[0].value, 'Not Accepted', 'values pass through verbatim — no translation server-side');
+  assert.strictEqual(o.details.map((d) => d.role).join('|'), 'code|code', 'cycle 28 F1: each detail says what kind of column it came from');
 });
 
 test('insToneCls_ — the legend tone map; unknown tokens stay NEUTRAL', () => {
@@ -20521,7 +20564,8 @@ test('B3: a resume CONVERTS the clock-out into a break — it never just deletes
     'a resume cannot target another punch type');
   assert.ok(/there is no Clock Out on/.test(sub), 'submit refuses without one');
   assert.ok(/the resume time must be after the Clock Out/.test(sub), 'and refuses a backwards one');
-  assert.ok(/, c\.action, '',\s*breakIntentCell_\(c\.breakIntent\)\]\)\);/.test(sub),
+  // Cycle 28 F38: the row is appended as text in its reason column (PAR_TEXT_IDX).
+  assert.ok(/, c\.action, '',\s*breakIntentCell_\(c\.breakIntent\)\]\], PAR_TEXT_IDX\);/.test(sub),
     'the action is persisted (and a new row\'s trailing EndTime starts blank — T3; then the TC-02 BreakTarget)');
 
   // Back-compat: PAR.ACTION is TRAILING and a legacy row reads as 'set'.
@@ -24752,8 +24796,21 @@ test('N3-DR: an in-app "Mark resolved" is recorded (ResolvedVia) and leaves ever
   assert.ok(/function markDeptRequestResolved_\(token, byEmail, via, clickCtx\)/.test(w), 'the writer takes the path (and, F55, who clicked)');
   assert.ok(/DR_RESOLVED_VIA_VALUES\.indexOf\(String\(via \|\| ''\)\.trim\(\)\.toLowerCase\(\)\) >= 0/.test(w),
     'the path is validated against the shared list before the write');
-  assert.ok(/getRange\(rowIndex, DR\.RESOLVED_VIA \+ 1\)\.setValue\(sheetSafe_\(viaClean\)\)/.test(w), 'the cell is written (Q5 — at the row the bounded lookup located)');
-  assert.ok(/via=/.test(w), 'the audit note names the path (PHI-free either way)');
+  // Cycle 28 F23: the four cells are ONE list (drResolveCells_) that the single
+  // writer and the bulk resolve both write — driven, at the located row.
+  assert.ok(/drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\)\.forEach\(function \(c\) \{ sh\.getRange\(rowIndex, c\[0\] \+ 1\)\.setValue\(sheetSafe_\(c\[1\]\)\); \}\);/.test(w), 'the cells are written at the row the bounded lookup located (Q5)');
+  {
+    const cc = vm.createContext({ Array, JSON });
+    vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
+    const cells = JSON.parse(vm.runInContext("JSON.stringify(drResolveCells_('bo@x.com', 'app', 'T').filter(function (x) { return x[0] === DR.RESOLVED_VIA; }).map(function (x) { return x[1]; }))", cc));
+    assert.deepStrictEqual(cells, ['app'], 'the path is one of the cells (driven)');
+  }
+  {
+    const cc = vm.createContext({ Array });
+    vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
+    assert.ok(/drResolveAuditNote_\(token, byEmail, viaClean\)/.test(w) && cc.drResolveAuditNote_('R1', 'bo@x.com', 'app') === 'reqId=R1; by=bo@x.com; via=app',
+      'the audit note names the path (PHI-free either way) — driven');
+  }
   assert.ok(/markDeptRequestResolved_\(requestId,[^;]*'app'\)/.test(nc(extractRawFunction('Code.js', 'resolveDeptRequest'))),
     "the in-app button resolves as 'app'");
   assert.ok(/markDeptRequestResolved_\(tok, by, 'email'[,)]/.test(nc(extractRawFunction('Code.js', 'confirmDeptRequestResolve'))),
@@ -26459,8 +26516,15 @@ test('Q-5: both DeptRequests resolve paths use the bounded RequestId lookup — 
   // would resolve the WRONG request), and every contract the callers rely on
   // survives: already-resolved shape, the four cell writes, the cache busts.
   assert.ok(/const row = hit\.row, rowIndex = hit\.rowIndex;/.test(mark), 'the row and its index come from the same hit');
-  ['DR.STATUS', 'DR.RESOLVED_AT', 'DR.RESOLVED_BY', 'DR.RESOLVED_VIA'].forEach((c) =>
-    assert.ok(new RegExp('getRange\\(rowIndex, ' + c.replace('.', '\\.') + ' \\+ 1\\)\\.setValue').test(mark), c + ' is written at the located row index'));
+  // Cycle 28 F23: the four cells are one list, written at the located row —
+  // the list is DRIVEN, the row index is the writer's.
+  assert.ok(/drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\)\.forEach\(function \(c\) \{ sh\.getRange\(rowIndex, c\[0\] \+ 1\)\.setValue\(/.test(mark), 'every cell is written at the located row index');
+  {
+    const cc = vm.createContext({ Array, JSON });
+    vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
+    const got = JSON.parse(vm.runInContext("JSON.stringify([drResolveCells_('', 'email', 'T'), [DR.STATUS, DR.RESOLVED_AT, DR.RESOLVED_BY, DR.RESOLVED_VIA]])", cc));
+    assert.deepStrictEqual([got[0].map((x) => x[0]), got[0].map((x) => x[1])], [got[1], ['resolved', 'T', 'unknown', 'email']], 'the four cells, at the four columns (driven)');
+  }
   assert.ok(/already: true[\s\S]{0,200}formTokenIsoString_\(row\[DR\.RESOLVED_AT\]\)/.test(mark), 'the already-resolved reply keeps its coercion-safe stamp');
   assert.ok(/drBumpCacheGen_\(\)/.test(mark) && /pendingTasksBust_\(row\[DR\.BY_ID\]\)/.test(mark), 'both cache busts survive');
   assert.ok(/if \(!hit\) return \{ found: false \}/.test(mark), 'an unknown token is still not-found');
@@ -26994,7 +27058,6 @@ test('T6: every class in the markup has a CSS RULE — the grandfathered set onl
     'kb-map-list': 'wrapper; its rows are styled',
     'kb-map-rk-name': 'inline span',
     'kb-ros-cov': 'wrapper',
-    'exp-result-link': 'a bare <a>; link styling is inherited',
     'sp-resolved-when': 'inline span',
     'pt-week': 'wrapper',
     // g73 LIVES HERE: <tr class="mt-detail" hidden>. It works BECAUSE there is
@@ -28584,8 +28647,8 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
     'the raw plain-text writers are exactly the known twenty-one (26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
-    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_'].sort(),
-    'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
+    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests'].sort(),
+    'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -30536,6 +30599,8 @@ test('A-1: the composer requires a reason — preset or typed "Other" — and th
   s2.showToast = (m) => toasts.push(m);
   s2.cnComposerPreviewChain_ = () => { chained++; };
   s2.document.getElementById = (id) => el(id);
+  s2.cnOopShipAddr_ = () => '';
+  loadFunction(s2, 'cn/script_callnotes.html', 'cnOopPreviewGate_');   // FO-28-1: the guard chain asks it (not an OOP Order: it says go on)
   const go = loadFunction(s2, 'cn/script_callnotes.html', 'cnComposerGoToPreview_');
   go();
   assert.strictEqual(chained, 0, 'no preview without a reason');
@@ -33785,8 +33850,8 @@ test('TC-07 (cycle 23): a timesheet archive failure is STAMPED under its audit a
     const ctx = c23AutoCtx_(log, { getTimesheetArchiveDays_: daysFn, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
       CONFIG: { ADP_TAB: 'Timesheet' }, ADP: { DATE: 0 }, TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN: 500, TIMESHEET_ARCHIVE_TAB: 'TimesheetArchive', _SYSTEM_AUDIT_EMP_: {},
       getAdpSS_: () => ({ getSheetByName: () => ({ getLastColumn: () => 9 }) }), getOrCreateTimesheetArchiveTab_: () => ({}),
-      archiveSheetRowsOlderThan_: () => 3, writeAuditLog_: () => {} });
-    autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'archiveOldTimesheetRows'), ctx);
+      archiveSheetRowsOlderThan_: () => 3, writeAuditLog_: () => {}, ADP_TEXT_IDX: [10] });   // Cycle 28 F38
+    autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'timesheetArchiveTextIdx_'), ctx); vm.runInContext(extractRawFunction('Code.js', 'archiveOldTimesheetRows'), ctx);
     ctx.archiveOldTimesheetRows();
     return log;
   };
@@ -34177,6 +34242,7 @@ test('TC-02 (cycle 23): a request is checked against the day at SUBMIT — unsta
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']].concat(pendingRows || []) }), appendRow: (r) => appended.push(r) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));   // DS1: the ACTION cell's one reader
     vm.runInContext(extractRawFunction('Code.js', 'submitPunchAdjustRequests'), ctx);
@@ -34220,7 +34286,8 @@ test('TC-02 (cycle 23): approval and Apply now go through the one resolver, and 
       daysBetween_: (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000),
       addDaysIso_: (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10),
       writeAdjustPunchForEmployee_: (e, d, type, t, a, r, c, intent) => { writes.push([d, type, intent === vm.runInContext('BREAK_INTENT_LAST', ctx)]); return { appended: false }; } });
-    vm.runInContext(extractRawFunction('Code.js', 'managerSaveDayRange'), ctx);
+    vm.runInContext(extractRawFunction('Code.js', 'rangeApplyPlan_') + '\n' + extractRawFunction('Code.js', 'managerSaveDayRange'), ctx);
+    ctx.getCompanyHolidays_ = () => [];   // Cycle 28 F76: the range asks the one calendar (Mon–Wed here, no holiday)
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDayRange('E1', '2026-09-28', '2026-09-30', { LunchOut: '12:00', LunchIn: '12:30' }, 'x'))), writes };
   };
   let r = run({ '2026-09-29|LunchOut': [{ rowIndex: 3, time: '11:00' }, { rowIndex: 5, time: '15:00' }] });
@@ -34282,6 +34349,7 @@ test('SP-1 (cycle 23): a voicemail that arrives AFTER a manual resolve can be re
       // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
       spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true, });
     vm.runInContext(['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
+    vm.runInContext(c28StaleSrc_(), c);   // Cycle 28 F22: the stale-card rule (no seenMs here — an older page)
     ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));   // Batch C: the coverage rule is shared with the bulk resolve
     return { r: JSON.parse(JSON.stringify(c.resolveSpanishThread('t1'))), appended, dropped };
   };
@@ -34431,6 +34499,7 @@ test('RES-1 (cycle 23): the resolve link changes nothing on GET — it shows a c
   const mctx = vm.createContext({ String, Number, Object, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
+  vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
   assert.strictEqual(JSON.parse(JSON.stringify(mctx.markDeptRequestResolved_('R1', 'ana@ums.com', 'email'))).self, true);
   assert.strictEqual(sh.grid.filter((x) => x[0] === 'R1')[0][DR_D_ENUM.RESOLVED_VIA], 'self', 'THE REGRESSION: the sender\'s own copy closed it as a timed department response');
@@ -34509,6 +34578,7 @@ test('F55 (cycle 25): a resolve-link click by a COPY recipient — the CC mailbo
   const mctx = vm.createContext({ String, Number, Object, Array, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
+  vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
   const r1 = JSON.parse(JSON.stringify(mctx.markDeptRequestResolved_('R1', 'ops@ums.com', 'email', { copyAddrs: copy, clickerDepts: null })));
   assert.strictEqual(r1.copy, true);
@@ -34840,6 +34910,7 @@ test('F63 (cycle 25): two "add a missing break" requests for one day at differen
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']].concat(pendingRows || []) }), appendRow: (r) => appended.push(r) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));   // DS1: the ACTION cell's one reader
     vm.runInContext(extractRawFunction('Code.js', 'submitPunchAdjustRequests'), ctx);
@@ -35082,6 +35153,7 @@ test('TC-05 (cycle 23): a rep\'s adjustment that would make a shift longer than 
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }), appendRow: (r) => appended.push(r) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));   // DS1: the ACTION cell's one reader
     vm.runInContext(extractRawFunction('Code.js', 'submitPunchAdjustRequests'), ctx);
@@ -36610,7 +36682,7 @@ const b13CourtesySrc_ = () => {
     // Cycle 26 F3 + F10: the reply's lead, and the automatic-message rule the roles read.
     // 26post R2b: and the app's own assignment note.
     ['SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
-    ['spanishIsAppReply_', 'spanishIsAppNotice_', 'drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+    ['spanishIsAppReply_', 'spanishIsAppNotice_', 'drReplyIsAutomatic_', 'spanishIsAutomatic_', 'spanishMsgAutomatic_', 'spanishAnswerNeutral_'].map((f) => extractRawFunction('Code.js', f)).join('\n');   // Cycle 28 F20 + F21: + the neutral-answer rule
 };
 // b10Ctx_ plus the courtesy rule the roles read (SP-2 follow-up).
 // Batch C: the list readers' department index is stubbed (empty, readable) unless a test names it.
@@ -36737,7 +36809,8 @@ test('SP-2 (cycle 23 Batch 13): a claim from before the reopen neither blocks a 
   const appended = [];
   const run = (claimAtMs, who) => {
     appended.length = 0;
-    const ctx = b13Ctx_(['claimSpanishThread', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_'], {
+    const ctx = b13Ctx_(['claimSpanishThread', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_',
+      'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_'], {   // Cycle 28 F24: the claim asks the open-request rule — the real one
       getEmployeeInfo_: () => ({ email: who || 'b@x', isManager: false }), canSeeSpanishInbox_: () => true,
       GmailApp: { getThreadById: () => b13Th_('t1', [b13Msg_('jo@x', NOW - 5 * H), b13Msg_('a@x', NOW - 4 * H), b13Msg_('jo@x', NOW - 1 * H)]) },
       getSpanishInboxAddress_: () => 'es@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'a@x': true, 'b@x': true }),
@@ -36747,6 +36820,7 @@ test('SP-2 (cycle 23 Batch 13): a claim from before the reopen neither blocks a 
       getOrCreateSpanishClaimsSheet_: () => ({ appendRow: (r) => appended.push(r) }), sheetSafeRow_: (r) => r,
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: () => {}, spanishBustClaimants_: () => {}, spanishNotifyAssignees_: () => 0,
     });
+    vm.runInContext(c28StaleSrc_(), ctx);
     return b10J(ctx.claimSpanishThread('t1'));
   };
   let r = run(NOW - 4.5 * H);
@@ -37406,7 +37480,7 @@ test('Seams F12 (cycle 24): INV-362\'s Node pins — a draft is written only wit
   // reads the form's state — the sandbox carries what the function now reads.
   ['INTAKE_FMT_FIELDS', 'INTAKE_DRAFT_NEVER_KINDS'].forEach((n) => { const i = src.indexOf('var ' + n + ' = '); assert.ok(i >= 0, n); vm.runInContext(src.slice(i, src.indexOf(';\n', i) + 1), ctx); });
   vm.runInContext('var INTAKE_STATE = { ppd: {}, pmd: {}, pap: {} };', ctx);
-  ['intakeDraftOwner_', 'intakeDraftsKept_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
+  ['intakeDraftOwner_', 'intakeDraftsKept_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftAmendOf_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
   // No owner → nothing is ever written (PHI nobody can be named as owning).
   ctx.intakeDraftSaveNow_('pmd');
   assert.strictEqual(store.umsIntakeDrafts, undefined, 'THE RULE: no signed-in owner, no draft');
@@ -39179,7 +39253,8 @@ test('ST2 (cycle 25 E1): each job chooses its status honestly — skipped reps a
     const c = mk({ getTimesheetArchiveDays_: () => days, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
       getAdpSS_: () => ({ getSheetByName: () => live }), CacheService: { getScriptCache: () => ({ remove() {} }) }, writeAuditLog_() {}, _SYSTEM_AUDIT_EMP_: {},
       TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN: 5000, TIMESHEET_ARCHIVE_TAB: 'TimesheetArchive', TS_ARCHIVE_REACH_CACHE_KEY: 'k', ADP: { DATE: 1 },
-      getOrCreateTimesheetArchiveTab_: () => ({}), archiveSheetRowsOlderThan_: () => 0 });
+      getOrCreateTimesheetArchiveTab_: () => ({}), archiveSheetRowsOlderThan_: () => 0, ADP_TEXT_IDX: [10] });   // Cycle 28 F38
+    vm.runInContext(extractRawFunction('Code.js', 'timesheetArchiveTextIdx_'), c);
     vm.runInContext(extractRawFunction('Code.js', 'archiveOldTimesheetRows'), c);
     c.archiveOldTimesheetRows();
     return c.__log.map((x) => x.slice(0, 3));
@@ -43486,6 +43561,7 @@ test('Batch C: resolveSpanishThreads — the caller gate before any read, a sele
       // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
       spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true, });
     vm.runInContext(['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
+    vm.runInContext(c28StaleSrc_(), c);   // Cycle 28 F22
     ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
     return { r: J(c.resolveSpanishThreads(opts.ids)), log };
   };
@@ -44408,7 +44484,7 @@ const hCtx_ = (extra) => {
     'empDocAckTextFor_', 'empDocCopyManagers_', 'empDocCopySentCount_', 'empDocDrawnPng_']
     .forEach((f) => { if (typeof ctx[f] !== 'function') vm.runInContext(extractRawFunction('Code.js', f), ctx); });
   ['empDocSha256Hex_', 'empDocValidateIssue_', 'empDocValidateFields_', 'empDocNormBox_', 'empDocPdfLine_', 'empDocPdfFromBody_',
-    'empDocPdfPageCount_', 'empDocPdfPagesOf_', 'empDocPdfItem_', 'empDocCopyRecipients_', 'empDocCopyFileName_', 'empDocCopyEmailParts_', 'empDocCopyAuditNote_', 'emailEmpDocCopy', 'empDocPdfCheck_', 'getEmpDocPdf', 'empDocCertificateHtml_', 'getEmpDocCertificate', 'empDocLatestSigRow_']
+    'empDocPdfPageCount_', 'empDocPdfPagesOf_', 'empDocPdfBase64Of_', 'empDocPdfItem_', 'empDocCopyRecipients_', 'empDocCopyFileName_', 'empDocCopyEmailParts_', 'empDocCopyAuditNote_', 'emailEmpDocCopy', 'empDocPdfCheck_', 'getEmpDocPdf', 'empDocCertificateHtml_', 'getEmpDocCertificate', 'empDocLatestSigRow_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   return ctx;
 };
@@ -45178,7 +45254,7 @@ test('DR1: every person-made resolve replies AFTER the resolve writer has releas
   const sh = drDSheet_([dr1Row_({ REQ_ID: 'R1', BY_ID: 'E1', BY_NAME: 'Nina', BY_EMAIL: 'nina@x.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'Close Order', THREAD_ID: 'T1 T2' })]);
   const c = dr1Ctx_({ LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => '2026-11-09T10:00:00', drBumpCacheGen_() {}, pendingTasksBust_() {}, writeAuditLog_() {}, formTokenIsoString_: (x) => String(x) },
-  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
+  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
   const r = hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'));
   assert.deepStrictEqual([r.found, r.already, r.reqId, r.via, r.threadIds, r.label, r.byId, r.byName], [true, false, 'R1', 'app', 'T1 T2', 'Close Order', 'E1', 'Nina']);
   assert.ok(!('threadIds' in hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'))), 'an already-resolved answer carries nothing to reply with');
@@ -45591,7 +45667,7 @@ test('PF1: the cards and Stats take ONE cohort list, so the read-ahead\u2019s wi
 
 console.log('\nOperator round 2026-11-09 — SP1 (Spanish resolve with a reply; auto-assign to clocked-in members)');
 const sp1Consts_ = () => ['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX', 'SPANISH_APP_REPLY_MARKER', 'SPANISH_APP_REPLY_LEAD', 'SPANISH_ASSIGN_NOTICE_LEAD', 'SPANISH_ASSIGN_NOTICE_MARKER'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
-  '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_');   // 26post R2b: the walk reads the app's assignment note as neutral
+  '\n' + extractRawFunction('Code.js', 'spanishIsAppNotice_') + '\n' + c28NeutralSrc_() + '\n' + c28StaleSrc_();   // 26post R2b: the walk reads the app's assignment note as neutral; Cycle 28: + the neutral-answer and stale-card rules
 const sp1Ctx_ = (extra, fns) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, RegExp, console: { warn() {} },
     esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -45794,7 +45870,7 @@ test('SP1: the wiring — the outcomes ride the pending read (never a client cop
   assert.ok(/ensureOverlay\('sp-resolve-overlay', \{ labelledBy: 'sp-res-h', unsaved: \{ what: 'this note' \}/.test(ask), 'a named dialog that asks before throwing a typed note away (g166)');
   assert.ok(/onchange="event\.stopPropagation\(\); spanishResolveSync_\(\)"/.test(ask), 'picking an outcome alone is not work');
   assert.ok(/closeOverlay\(ov, \{ discard: true \}\)/.test(extractFnFrom(met, 'spanishResolveConfirm_')), 'the confirm closes through the hook, so focus goes back (g100)');
-  assert.ok(/resolveSpanishThread\(tid, ans\.outcome, ans\.note, ans\.forWho \|\| ''\)/.test(met) && /resolveSpanishThreads\(ids, ans\.outcome, ans\.note, ans\.forWho \|\| ''\)/.test(met));
+  assert.ok(/resolveSpanishThread\(tid, ans\.outcome, ans\.note, ans\.forWho \|\| '', seenMs\)/.test(met) && /resolveSpanishThreads\(ids, ans\.outcome, ans\.note, ans\.forWho \|\| '', seen\)/.test(met));
   assert.ok(/if \(r\.noneOnShift\) \{ showToast\('No Spanish member is clocked in right now — nothing was assigned'/.test(met));
 });
 
@@ -46152,6 +46228,9 @@ function pt1SearchCtx_(tabs, rawNotes) {
     getRange: (r, c, n, w) => ({ getDisplayValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice(c - 1, c - 1 + w)) }) });
   const ctx = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
     INS_PAYOR_TAB: 'InsurancePayors', INS_PAYOR_TOP: 8, INS_PAYOR_ALSO_MAX: 12, INS_PAYOR_MAX_ROWS: 5000, INS_PAYOR_NOTE_PROP: 'INS_PAYOR_NOTE', INS_PAYOR_STALE_DAYS: 90,
+    // Cycle 28 F2: the near-spelling step's bounds, read from the config itself.
+    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'),
+    INS_PAYOR_NEAR_MAX_WORDS: m5bConst_('INS_PAYOR_NEAR_MAX_WORDS'), INS_PAYOR_NEAR_MAX_READS: m5bConst_('INS_PAYOR_NEAR_MAX_READS'),
     KB_DATA_TABLES: { InsurancePayors: { tab: 'InsurancePayors', payorTable: 'Medicare / MA' }, OopPricing: { tab: 'X' },
       MedicaidPayors: { tab: 'MedicaidPayors', payorTable: 'Primary Medicaid' } },
     getEmployeeInfo_: () => ({ email: 'rep@x' }), getKbSearchSynonyms_: () => [],
@@ -46159,8 +46238,13 @@ function pt1SearchCtx_(tabs, rawNotes) {
     oopCodeIndex_: () => ({ byToken: {}, error: '' }),
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => rawNotes }) },
     getKbSS_: () => ({ getSheetByName: (n) => (tabs[n] ? sheet(tabs[n]) : null) }) });
+  // Cycle 28 F2: the search's near-spelling step reads the query's states, so
+  // the state reader and its two tables ride every search context.
+  vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
+    (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), ctx);
   ['hcpcsParse_', 'insNameCodeDetail_', 'insPayorRowObj_', 'insPayorCatchAll_', 'insPayorTables_', 'insPayorNotesParse_', 'insPayorNotes_',
-    'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'insPayorBlankCodes_', 'searchInsurancePayors']
+    'insPayorNameKey_', 'insPayorCrossDiff_', 'insCodeGroupSplit_', 'insPayorSlotOf_', 'insPayorBlankCodes_',
+    'insDcPad_', 'insStatesIn_', 'insTypoDistance_', 'insPayorNearWords_', 'insPayorNearQuery_', 'searchInsurancePayors']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   return ctx;
 }
@@ -47280,7 +47364,7 @@ test('F72 + F19 (cycle 26): the autosave writes the draft WITHOUT the SSN, marks
   vm.runInContext('function intakeCollectAcct_() { return { answers: answers }; } function intakeCollectPpd_() { return { answers: {}, patientInfo: "x" }; }', ctx);
   ['INTAKE_FMT_FIELDS', 'INTAKE_DRAFT_NEVER_KINDS'].forEach((n) => { const i = src.indexOf('var ' + n + ' = '); vm.runInContext(src.slice(i, src.indexOf(';\n', i) + 1), ctx); });
   vm.runInContext('var INTAKE_STATE = { ppd: {}, pmd: { savedId: "dA" }, pap: {} };', ctx);
-  ['intakeDraftOwner_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
+  ['intakeDraftOwner_', 'intakeReadDrafts_', 'intakeWriteDrafts_', 'intakeDraftSplit_', 'intakeDraftAmendOf_', 'intakeDraftSaveNow_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), ctx));
   ctx.intakeDraftSaveNow_('pmd');
   const d = JSON.parse(store.umsIntakeDrafts).pmd;
   assert.ok(!('10' in d.answers) && d.answers['1'] === 'Ana Ruiz', 'THE REGRESSION: the SSN was written to localStorage in plain text — ' + JSON.stringify(d.answers));
@@ -51060,7 +51144,7 @@ test('DQ3: column J has three states and one writer; a confirmed row is not "inf
   assert.ok(/`Confirmed:  \$\{exportConfirmedLine_\(result\.inferredConfirmedCount\)\}\\n`/.test(all) && /\['Confirmed by a manager', exportConfirmedLine_\(result\.inferredConfirmedCount\)\]/.test(all), 'the automated email says it in both bodies');
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/a\.action === 'PunchEdit' \|\| a\.action === 'PunchAdd' \|\| a\.action === 'PunchConfirm'/.test(mgr), 'Recent activity reads a PunchConfirm row as its note');
-  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError\);/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
+  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError, result\.holidayLater\)/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
 });
 
 test('DQ3: the Day Edit slot mark — a press confirms only a time the day was LOADED with as inferred, still unchanged, never in range mode; one applied in this open cannot be confirmed (driven)', () => {
@@ -51399,6 +51483,7 @@ test('DS1: a rep\'s confirm request is FILED, not applied — refused unless the
       getOrCreatePunchAdjustSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']].concat(pendingRows || []) }), appendRow: (r) => appended.push(r), getRange: () => ({ setValue() {} }) }),
       normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
       Utilities: { getUuid: () => 'u' }, sheetSafeRow_: (r) => r, sheetSafe_: (v) => v,
+      appendRowsTextSafe_: (sh, rows) => { rows.forEach((r) => sh.appendRow(r)); return 2; }, PAR_TEXT_IDX: [6],   // Cycle 28 F38: the queue row is appended as text in its reason column
       writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: (e, list) => notified.push(list) });
     ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_', 'submitPunchAdjustRequests'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { res: JSON.parse(JSON.stringify(ctx.submitPunchAdjustRequests(requests))), appended, notified };
@@ -53300,7 +53385,8 @@ test('Payor 2 (driven): with a state in the search, a plan that is certainly ano
   const M = (i) => hJ(c.insPayorMatch_(P2_BCBS[i][0], 'bcbs arkansas medicaid', [], [P2_BCBS[i][1], P2_BCBS[i][2]]));
   assert.ok(M(1).score > M(2).score, 'on score alone Pennsylvania would still lead (' + M(1).score + ' > ' + M(2).score + ') — the order is the rule\'s');
   const se = stripJsComments_(extractRawFunction('Code.js', 'searchInsurancePayors'));
-  assert.ok(/\(a\.excluded \? 1 : 0\) - \(b\.excluded \? 1 : 0\) \|\| \(a\.other \? 1 : 0\) - \(b\.other \? 1 : 0\) \|\| b\.score - a\.score/.test(se), 'excluded last, then another state\'s, then the score');
+  assert.ok(/\(a\.excluded \? 1 : 0\) - \(b\.excluded \? 1 : 0\) \|\| \(a\.other \? 1 : 0\) - \(b\.other \? 1 : 0\) \|\|\s*\(b\.nearAll \? 1 : 0\) - \(a\.nearAll \? 1 : 0\) \|\| b\.score - a\.score/.test(se),
+    'excluded last, then another state\'s, then (cycle 28 F2) a plan that holds every word once its near spelling is read, then the score');
 });
 
 test('Payor 2: insPayorBlankCodes_ names the CODE columns a row leaves blank — never a column that is not a code — and the search ships them on every card (driven)', () => {
@@ -53324,10 +53410,13 @@ test('Payor 2: insMatchKind_ reads the server\'s every-word count — nothing cl
   const c = vm.createContext({});
   vm.runInContext(['insMatchKind_', 'insBlankList_'].map((f) => extractFunction('kb/script_kb.html', f)).join('\n'), c);
   const K = (r) => hJ(c.insMatchKind_(r));
-  assert.deepStrictEqual(K({ total: 3, matches: [{ name: 'A' }] }), { known: false, full: 0, nearest: false, fullShown: 0, partShown: 0 }, 'a server from before Payor 2: no claim');
+  assert.deepStrictEqual(K({ total: 3, matches: [{ name: 'A' }] }), { known: false, full: 0, nearest: false, fullShown: 0, partShown: 0, nearShown: 0 }, 'a server from before Payor 2: no claim');
   assert.deepStrictEqual(K(null).known, false);
-  assert.deepStrictEqual(K({ total: 3, full: 0, matches: [{ partial: true }, { partial: true }] }), { known: true, full: 0, nearest: true, fullShown: 0, partShown: 2 });
-  assert.deepStrictEqual(K({ total: 9, full: 4, matches: [{}, {}, { partial: true }] }), { known: true, full: 4, nearest: false, fullShown: 2, partShown: 1 });
+  assert.deepStrictEqual(K({ total: 3, full: 0, matches: [{ partial: true }, { partial: true }] }), { known: true, full: 0, nearest: true, fullShown: 0, partShown: 2, nearShown: 0 });
+  assert.deepStrictEqual(K({ total: 9, full: 4, matches: [{}, {}, { partial: true }] }), { known: true, full: 4, nearest: false, fullShown: 2, partShown: 1, nearShown: 0 });
+  // Cycle 28 F2: the nearest names that are SPELLED nearly as typed are counted from the cards' own mark.
+  assert.strictEqual(K({ total: 3, full: 0, matches: [{ partial: true, near: [{ typed: 'humanna', read: 'humana' }] }, { partial: true }, { partial: true, near: [] }] }).nearShown, 1);
+  assert.strictEqual(K({ total: 3, full: 2, matches: [{}, { partial: true, near: [{ typed: 'a', read: 'b' }] }] }).nearShown, 0, 'a search that found its plan claims no near spelling');
   assert.strictEqual(K({ total: 0, full: 0, matches: [] }).nearest, false, 'no cards at all is the not-found answer, not "nearest"');
   assert.strictEqual(c.insBlankList_([{ label: 'K0816' }, { label: 'E0143', group: 'Walker' }]), 'K0816, Walker: E0143');
   assert.strictEqual(c.insBlankList_(null), '');
@@ -54617,6 +54706,7 @@ test('R1 (driven): the first run after a weekend answers for it — missed clock
     // Every day ends a period here, so each morning the loop looks at leaves a mark — one too many or one too few shows.
     getCurrentBiweeklyRange_: (y) => ({ end: y }), sendAutomatedExport_: (kind, range) => exports.push([kind, range.month || range.end]) });
   autoContract_(c);
+  c28OwedLoad_(c, {});   // FO-28-7: the check keeps a list of failed periods
   vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
   assert.strictEqual(c.runDailyExportCheck().outcome.status, 'ok');
   assert.deepStrictEqual(exports, [['Biweekly', '2026-10-30'], ['Monthly', '2026-10'], ['Biweekly', '2026-10-31'], ['Biweekly', '2026-11-01']],
@@ -54890,6 +54980,8 @@ test('R2: assignSpanishThreads — the caller checked before any read; over the 
       getSpanishInboxAddress_: () => 'sp@x', getSpanishInboxMembers_: () => ({ 'luis@ums.com': true, 'ana@ums.com': true }),
       spanishThreadInScope_: (m) => m.t !== 'out', getSpanishVmSender_: () => '', getSpanishVmFilter_: () => '', spanishManualResolvedMap_: () => ({}),
       spanishThreadFloorMs_: () => 0, spanishRequestDetail_: (th, msgs) => ({ threadId: msgs[0].t }),
+      // Cycle 28 F24: the open-request rule is its own pin's business here — every thread reads as open.
+      spanishThreadWalks_: () => [], spanishWalksOpen_: () => true,
       LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() { log.push('unlock'); } }) },
       spanishClaimsMap_: () => { log.push('claims'); return live || {}; }, spanishClaimLive_: (cl) => cl || null,
       fmtDate_: () => 'd', fmtTime_: () => 't', getOrCreateSpanishClaimsSheet_: () => 'SH',
@@ -56836,7 +56928,7 @@ test('P2: the export lists holiday hours to type into ADP — every rep on the r
   assert.deepStrictEqual(p2J(c.exportHolidayCreditRows_(roster, new Set(['E2']), credits)).map((x) => x.id), ['E2'], 'one pay cycle\'s export: its reps');
   assert.deepStrictEqual(p2J(c.exportHolidayLines_(all)), ['2026-11-26 Thanksgiving — 8 h each: Avery Blake, Sam Ortiz']);
   const gen = stripJsComments_(extractRawFunction('Code.js', 'generateExportSheet_'));
-  assert.ok(/holidayCredits = exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate\)/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen));
+  assert.ok(/exportHolidayCredits_\(getEmployeeRosterRows_\(\), allowedIds, startDate, endDate, fmtDateTz_\(new Date\(\), CONFIG\.MANAGER_TIMEZONE \|\| CONFIG\.TIMEZONE\)\)/.test(gen) && /holidayCredits = hc\.credits;/.test(gen) && /holidayError = 'Holiday credits could not be listed: '/.test(gen), 'Cycle 28 F39: asked up to the managers\' today');
   assert.ok(/const cleaned = r\.slice\(0, 9\);/.test(gen), 'the file itself is unchanged');
   assert.ok(/exportHolidayLines_\(result\.holidayCredits\)/.test(serverSource()), 'and the automated email lists them');
 });
@@ -56856,16 +56948,17 @@ test('26post DR: resolveDeptRequests — the caller is checked before the lock; 
     const ev = [], audits = [];
     let idReads = 0;
     const realRange = sh.getRange;
-    sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
+    sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1 && (nc || 1) === 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
     const c = vm.createContext({ String, Number, Object, Array, JSON, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 5,
       getEmployeeInfo_: () => { ev.push('caller'); return o.emp === undefined ? { id: 'E1', name: 'Ana', email: 'ana@ums.com', isManager: false } : o.emp; },
       getActiveUserEmail_: () => 'ana@ums.com', empDepartments_: () => [],
       LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
-      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
+      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
       pendingTasksBust_: () => {}, writeAuditLog_: (e, action, a, b, d, n, notes) => audits.push([action, notes]), formTokenIsoString_: (x) => String(x),
       drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return res.threadIds ? { sent: true } : { sent: false, reason: 'untracked' }; } });
     ['spanishBulkIds_', 'drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drCanAct_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_',
      'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    vm.runInContext(c28DrResolveSrc_(), c);   // Cycle 28 F23: the shared cell list and the run-grouped writes
     const out = JSON.parse(JSON.stringify(c.resolveDeptRequests(ids)));
     return { out, ev, sh, audits, idReads };
   };
@@ -56919,7 +57012,9 @@ test('26post DR: the client — the selection names only open requests in the li
   const sel = stripJsComments_(extractFnFrom(src, 'drResolveSelected_'));
   assert.ok(/uiConfirm\(\{[\s\S]*?\}\)\.then\(function \(ok\) \{\s*if \(!ok\) return;/.test(sel), 'asks first');
   assert.ok(/\.resolveDeptRequests\(ids\)/.test(sel) && /if \(fails\.length\) \{\s*uiConfirm\(\{[\s\S]*?hideCancel: true/.test(sel), 'one call; a failure is a notice that stays (FR2)');
-  assert.ok(/gone\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id\); \}\);/.test(sel) && /drLocalChange_\(\);/.test(sel), 'the cached payload is patched and the change numbered (F41)');
+  assert.ok(/\(r\.resolved \|\| \[\]\)\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id\); \}\);/.test(sel) &&
+    /\(r\.already \|\| \[\]\)\.forEach\(function \(id\) \{ delete DR_STATE\.selected\[id\]; drApplyResolved_\(id, true\); \}\);/.test(sel) && /drLocalChange_\(\);/.test(sel),
+    'the cached payload is patched — an "already" one as resolved before this press (Cycle 28 F25) — and the change numbered (F41)');
   const fold = stripJsComments_(extractFnFrom(src, 'drFoldSet_'));
   assert.ok(/foldAnimate_\(el, open\)/.test(fold), 'the page\'s folds use the shell\'s one animation (26post L)');
   ['drToggleSummary_', 'drFoldToggle_', 'drToggleHow_'].forEach((fn) => assert.ok(/drFoldSet_\(/.test(extractFnFrom(src, fn)), fn + ' folds through drFoldSet_'));
@@ -57063,12 +57158,13 @@ console.log('\n26post O1 (operator 2026-12-09) — the OOP Order tool on the Oop
 const o1Ctx_ = () => {
   const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isFinite });
   vm.runInContext("var OOP_ORDER_QTY_MAX = 99; var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
-  ['oopHeaderRole_', 'oopNameCol_', 'oopRowObj_', 'oopPriceByLabel_', 'oopMoney_', 'oopOrderTotals_', 'oopOrderElig_', 'oopOrderFromRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  ['oopHeaderRole_', 'oopNameCol_', 'oopRowObj_', 'oopPriceByLabel_', 'oopMoney_', 'oopOrderTotals_', 'oopOrderElig_', 'oopAddrKey_', 'oopOrderFromRows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   c.hcpcsParse_ = () => ({ raw: '', tokens: [] });
   return c;
 };
 // The operator's real header shape: HCPCS in A, the item in C, three priced totals.
 const O1_H = ['HCPCS', 'Category', 'Item', 'OOP Price - pick-up', 'W/ Shipping Cost', 'W/ Tech Delivery Cost', 'Area Eligibility', 'Effective Price Date'];
+const O1_ADDR = '1329 W Walnut Hill Ln, Irving, TX 75038';
 const O1_ROWS = [
   ['K0800', 'POV', 'Drive Scout 3 Wheel', '$920.00', '$1,070.00', '$1,220.00', 'Open', '09/16/2026'],
   ['K0801', 'POV', 'Drive Scout 3 Wheel', '$990.00', '$1,140.00', '', 'Open', '09/16/2026'],     // same name, another code (K7)
@@ -57077,8 +57173,10 @@ const O1_ROWS = [
 
 test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS NOW — the row by name AND code, the price by its column, the unit price verbatim, the totals computed from it; a changed price, a vanished item, a non-amount and an unconfirmed out-of-area order all refuse (driven over the operator\'s header shape)', () => {
   const c = o1Ctx_();
-  const run = (od, ctx) => JSON.parse(JSON.stringify(c.oopOrderFromRows_(od, O1_H, O1_ROWS, ctx || { taxOn: false, rate: 0 })));
-  const base = { item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'Available anywhere in the US.' } };
+  // Cycle 28 F3: an answer rides with the address it was checked for, and the
+  // order's shipping address is part of what the check is made against.
+  const run = (od, ctx) => JSON.parse(JSON.stringify(c.oopOrderFromRows_(od, O1_H, O1_ROWS, Object.assign({ taxOn: false, rate: 0, address: O1_ADDR }, ctx || {}))));
+  const base = { item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'Available anywhere in the US.', address: O1_ADDR } };
   const ok = run(base);
   assert.ok(!ok.error, ok.error);
   assert.deepStrictEqual([ok.details.source, ok.details.item, ok.details.code, ok.details.method, ok.details.unitPrice, ok.details.qty, ok.details.subtotal, ok.details.totalCost, ok.details.taxAmt],
@@ -57093,11 +57191,12 @@ test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS N
   assert.ok(/not one amount/.test(run({ item: 'Portable Oxygen Concentrator', code: 'E1392', method: 'OOP Price - pick-up', unitPrice: 'Call for price', qty: 1 }).error), '"Call for price" is not a price to multiply');
   [0, 100, 1.5, 'x'].forEach((q) => assert.ok(/whole number from 1 to 99/.test(run(Object.assign({}, base, { qty: q })).error), 'quantity ' + q));
   assert.ok(/Pick the item from the pricing sheet/.test(run({ qty: 1 }).error), 'no item: a refusal that names both ways out');
-  const out = Object.assign({}, base, { elig: { verdict: 'no', why: '3,770 mi from Honolulu (>100 mi).' } });
+  const out = Object.assign({}, base, { elig: { verdict: 'no', why: '3,770 mi from Honolulu (>100 mi).', address: O1_ADDR } });
   assert.ok(/outside the delivery area for Drive Scout 3 Wheel\. Tick the confirmation/.test(run(out).error), 'outside the area and not confirmed: refused');
   const conf = run(Object.assign({}, out, { elig: Object.assign({}, out.elig, { confirmed: true }) }));
   assert.ok(!conf.error && conf.details.elig.verdict === 'no' && conf.details.elig.confirmed === true, 'confirmed: it goes, and the email says so');
-  assert.strictEqual(run(Object.assign({}, base, { elig: { verdict: 'yes!' } })).details.elig.verdict, 'unchecked', 'an answer this app cannot name is "unchecked" — never a yes nobody gave');
+  assert.strictEqual(c.oopOrderElig_({ verdict: 'yes!' }).verdict, 'unchecked', 'an answer this app cannot name is "unchecked" — never a yes nobody gave');
+  assert.ok(/has not been checked/.test(run(Object.assign({}, base, { elig: { verdict: 'yes!' } })).error), '…and an unchecked order is refused (FO-28-1)');
   const tax = run(base, { taxOn: true, rate: 0.0825 });
   assert.deepStrictEqual([tax.details.taxAmt, tax.details.totalCost], ['176.55', '2316.55'], 'the tax on the subtotal, when the toggle is on');
   assert.deepStrictEqual([run(Object.assign({}, base, { rxPresent: 'Yes' }), { taxOn: true, rate: 0.0825 }).details.taxAmt], ['0.00 (Rx Exempt)']);
@@ -57854,6 +57953,1173 @@ test('FO-27-2: ADP calculates the overtime it pays — the pay statement, the cl
   const mgr = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
   const modals = fs.readFileSync(path.join(__dirname, '../../web-app/modals.html'), 'utf8');
   assert.ok(/Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(mgr) && /Shown in Team Tools only — ADP calculates the overtime it pays from the punches\./.test(modals), 'Day Edit\'s hint, in the markup and on reset');
+});
+
+console.log('\nCycle 28 Batch 1 (2026-12-11) — the payor lookup and the OOP Order: F2, F1, F3, F11');
+
+// The real Medicare / MA export's own header strings (PT1A_SRC), through the
+// upload's own converter — the fixture is built by the production path (g116).
+test('Cycle 28 F1: every detail says what KIND of column it came from — a HCPCS-shaped header is a `code` (an acceptance answer), anything else `info`: on the real Medicare / MA export "Plan Inserted Under Payor In UMS System?" is info, and the count of code roles is the blank-code reader\'s own (driven)', () => {
+  const c = pt1aCtx_();
+  vm.runInContext(extractRawFunction('Code.js', 'insPayorBlankCodes_'), c);
+  const r = hJ(c.insPayorFromSource_(PT1A_SRC));
+  const umr = r.grid.filter((row) => row[0] === 'UMR (UHC)')[0];
+  assert.ok(umr, 'the UMR row survives the conversion');
+  const o = hJ(c.insPayorRowObj_(r.grid[0], umr));
+  const by = {}; o.details.forEach((d) => { by[d.label] = d; });
+  const ins = by['Plan Inserted Under Payor In UMS System?'];
+  assert.ok(ins && ins.value === 'Yes', 'the export\'s own column, drawn under "Acceptance by code" until now: ' + JSON.stringify(o.details.map((d) => d.label)));
+  assert.strictEqual(ins.role, 'info', 'it is information about the plan — its Yes / No is not the key\'s Accepted / Not Accepted');
+  assert.ok(o.details.every((d) => d.role === 'code' || d.role === 'info'), 'every detail carries a role');
+  const codes = o.details.filter((d) => d.role === 'code');
+  assert.ok(codes.length >= 8 && codes.every((d) => hJ(c.hcpcsParse_(d.label)).shaped), 'the code cells are the HCPCS-shaped headers: ' + codes.map((d) => d.label));
+  assert.ok(o.details.filter((d) => d.role === 'info').every((d) => !hJ(c.hcpcsParse_(d.label)).shaped), 'and no code is called info');
+  const bl = hJ(c.insPayorBlankCodes_(r.grid[0], umr));
+  assert.strictEqual(codes.length, bl.codes - bl.blank.length, 'ONE rule: the filled code cells are the blank-code reader\'s code columns less its blanks');
+  // A category header ("Walker: E0143") is judged by its code part; a header
+  // with a colon and no code is not a category at all (insCodeGroupSplit_).
+  const g = hJ(c.insPayorRowObj_(['Insurance', 'Walker: E0143', 'Walker: notes', 'Last Update'], ['P', 'Yes', 'call first', '1/2/26']));
+  assert.deepStrictEqual(g.details.map((d) => [d.group || '', d.label, d.role]), [['Walker', 'E0143', 'code'], ['', 'Walker: notes', 'info'], ['', 'Last Update', 'info']]);
+});
+
+test('Cycle 28 F1: the page asks the SERVER whether a cell is an acceptance answer — its role, else the join\'s own code reading; with neither, nothing is claimed; and the card tones and explains code cells only (driven + source)', () => {
+  const c = vm.createContext({});
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insDetailIsCode_'), c);
+  const I = (d) => c.insDetailIsCode_(d);
+  assert.deepStrictEqual([I({ label: 'K0800', value: 'NO', role: 'code' }), I({ label: 'Plan Inserted Under Payor In UMS System?', value: 'No', role: 'info' })], [true, false]);
+  assert.strictEqual(I({ label: 'K0800', value: 'X', role: 'info', code: { shaped: true } }), false, 'the role is the server\'s word, and it wins');
+  assert.deepStrictEqual([I({ label: 'K0800', value: 'X', code: { shaped: true, certain: true, tokens: ['K0800'] } }), I({ label: 'Category', value: 'POV', code: { shaped: false } })], [true, false],
+    'an answer with no role: the code join\'s reading of the header');
+  assert.deepStrictEqual([I({ label: 'K0800', value: 'X' }), I(null)], [false, false], 'neither said: no claim — the page never reads a header for a code itself (g126)');
+  const fn = stripJsComments_(extractFunction('kb/script_kb.html', 'insRenderResults_'));
+  assert.ok(/var codeDet = det\.filter\(insDetailIsCode_\);/.test(fn) && /insGroupedCells_\(codeDet,/.test(fn), 'the toned, explained cells are the code cells');
+  assert.ok(/Acceptance by code \(' \+ codeDet\.length/.test(fn), 'and the button counts those alone');
+  const info = (fn.match(/var infoHtml = [\s\S]*?: '';/) || [''])[0];
+  assert.ok(info && !/insToneCls_|insTermsIn_|insTermClick_|kb-term/.test(info), 'an info cell is never toned and never a term button: ' + info);
+  assert.ok(/esc\(d\.label\)/.test(info) && /esc\(d\.value\)/.test(info), 'and it is escaped (g39)');
+});
+
+function c28NearCtx_() {
+  const c = vm.createContext({ String, Array, Object, Math, Number, JSON, RegExp,
+    INS_PAYOR_NEAR_MIN_LEN: m5bConst_('INS_PAYOR_NEAR_MIN_LEN'), INS_PAYOR_NEAR_LONG: m5bConst_('INS_PAYOR_NEAR_LONG'),
+    INS_PAYOR_NEAR_MAX_WORDS: m5bConst_('INS_PAYOR_NEAR_MAX_WORDS'), INS_PAYOR_NEAR_MAX_READS: m5bConst_('INS_PAYOR_NEAR_MAX_READS') });
+  vm.runInContext((serverSource().match(/const US_STATE_CODES = \[[\s\S]*?\];/) || [''])[0].replace(/^const /, 'var ') + '\n' +
+    (serverSource().match(/const US_STATE_NAMES = \{[\s\S]*?\};/) || [''])[0].replace(/^const /, 'var '), c);
+  ['insDcPad_', 'insStatesIn_', 'insTypoDistance_', 'insPayorNearWords_', 'insPayorNearQuery_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+}
+
+test('Cycle 28 F2: insTypoDistance_ counts single-key slips — a letter added, dropped or changed, or two neighbours swapped, each 1 — and stops at the bound (driven)', () => {
+  const c = c28NearCtx_();
+  const D = (a, b, m) => c.insTypoDistance_(a, b, m);
+  assert.deepStrictEqual([D('humanna', 'humana', 1), D('humna', 'humana', 1), D('hunana', 'humana', 1), D('aenta', 'aetna', 1)], [1, 1, 1, 1], 'added, dropped, changed, swapped');
+  assert.strictEqual(D('humana', 'humana', 1), 0);
+  assert.strictEqual(D('medicare', 'medicaid', 2), 2);
+  assert.strictEqual(D('medicare', 'medicaid', 1), 2, 'past the bound: bound + 1, whatever the true distance');
+  assert.strictEqual(D('cigna', 'unitedhealthcare', 2), 3, 'a length gap past the bound is answered without a table');
+  assert.strictEqual(D('abcdef', 'badcfe', 2), 3, 'three swaps are three slips');
+  assert.strictEqual(D('ca', 'abc', 2), 3, 'a swapped pair is not then edited again — the restricted count, never the 2 of the unrestricted one');
+  // The contract is "bound + 1", not "the distance where it was cheap to
+  // stop": here the lengths are within the bound and a prefix still is, so only
+  // the last line can answer — four slips, said as three.
+  assert.strictEqual(D('abcxx', 'abcyyzz', 2), 3);
+});
+
+test('Cycle 28 F2: insPayorNearWords_ — a typed word is read as a sheet word only when it is letters, long enough, not a state, not an alias term and found in NO row; one slip, or two for a long word; nearest first, bounded (driven)', () => {
+  const c = c28NearCtx_();
+  const T = ['Humana Gold Plus (HMO)', 'Aetna Medicare Value', 'Texas Medicaid', 'Wellcare H1234-001 Plan', 'UnitedHealthcare Dual Complete', 'Cigna'];
+  const N = (q, g, t) => hJ(c.insPayorNearWords_(q, t || T, g || []));
+  assert.deepStrictEqual(N('humanna gold'), [{ typed: 'humanna', read: ['humana'] }], 'THE FINDING: "humanna" is one letter from a word the sheet has; "gold" is on the sheet and is left alone');
+  assert.deepStrictEqual(N('medicare gold'), [], 'a word the sheets KNOW is never a typo — medicare is not read as medicaid');
+  assert.deepStrictEqual(N('medicade'), [{ typed: 'medicade', read: ['medicare', 'medicaid'] }], 'a long word may be two slips off; the nearer spelling first');
+  assert.deepStrictEqual(N('h1235 plan'), [], 'a plan code is never corrected, and a short word is one slip from too many');
+  assert.deepStrictEqual(N('cgna'), [], 'four letters: below the floor');
+  assert.deepStrictEqual(N('aenta tx'), [{ typed: 'aenta', read: ['aetna'] }], 'the state is not one of the words');
+  assert.deepStrictEqual(N('Texas humanna'), [{ typed: 'humanna', read: ['humana'] }], 'nor is a state\'s full name');
+  assert.deepStrictEqual(N('maine gold', [], ['Marine Gold Plan']), [], 'a state\'s name is never a misspelling — Maine is not read as "marine" (no row carries the word "maine")');
+  assert.deepStrictEqual(N('marne gold', [], ['Marine Gold Plan']), [{ typed: 'marne', read: ['marine'] }], '…while a word that is no state, one slip off, is');
+  assert.deepStrictEqual(N('humxnna gold'), [], 'two slips are read only for a LONG word: seven letters, two off, is not offered');
+  assert.strictEqual(c.insTypoDistance_('humxnna', 'humana', 2), 2);
+  assert.deepStrictEqual(N('unitedhealth care'), [], '"unitedhealth" is inside a word the sheet has (the matcher finds it there)');
+  assert.deepStrictEqual(N('wellcre', [['wellcre', 'wellcare']]), [], 'a term the admin\'s synonyms already carry is the alias reader\'s');
+  assert.deepStrictEqual(N('zzzzzz gold'), [], 'nothing near: nothing offered');
+  // The limit, stated: the protection is "a word the sheets know". Where NO
+  // searched row carries "medicare", it is two slips from "medicaid" and is
+  // offered as a near spelling — marked as one, with the not-listed rule beside it.
+  assert.deepStrictEqual(N('medicare', [], ['Texas Medicaid']), [{ typed: 'medicare', read: ['medicaid'] }]);
+  const many = N('humanna aenta cignaa wellcre');
+  assert.strictEqual(many.length, c.INS_PAYOR_NEAR_MAX_WORDS, 'at most MAX_WORDS typed words are read this way');
+  const reads = N('carex', [], ['Care', 'Cares', 'Carey', 'Caret', 'Carer'])[0].read;
+  assert.strictEqual(reads.length, c.INS_PAYOR_NEAR_MAX_READS, 'each as at most MAX_READS sheet words: ' + reads);
+});
+
+test('Cycle 28 F2: insPayorNearQuery_ rewrites the query as THIS row spells it — whole words only, the rest untouched — and says the swaps; a row with none of the words is not near (driven)', () => {
+  const c = c28NearCtx_();
+  const near = [{ typed: 'humanna', read: ['humans', 'humana'] }, { typed: 'aenta', read: ['aetna'] }];
+  const Q = (q, t) => hJ(c.insPayorNearQuery_(q, t, near));
+  assert.deepStrictEqual(Q('Humanna gold TX', 'Humana Gold Plus (HMO)'), { query: 'humana gold TX', swaps: [{ typed: 'humanna', read: 'humana' }] }, 'the sheet word this row has, the state and the other word kept');
+  assert.strictEqual(Q('humanna gold', 'Aetna Gold'), null, 'a row that shares another word is not near');
+  assert.strictEqual(Q('humanna gold', 'Posthumana Gold'), null, 'the sheet word must be a word of the row, not letters inside one');
+  assert.deepStrictEqual(Q('humannaX humanna', 'Humana').query, 'humannaX humana', 'only the whole typed word is replaced');
+  assert.deepStrictEqual(Q('humanna aenta', 'Aetna / Humana joint plan').swaps.map((w) => w.read), ['humana', 'aetna'], 'two typed words, each read as this row has it');
+});
+
+const C28_MA = [['Insurance', 'Network Status', 'K0800', 'K0802', 'Plan Inserted Under Payor In UMS System?'],
+  ['Humana Gold Plus (HMO)', 'Out-of-Network', 'NO', 'NO', 'No'],
+  ['Aetna Gold Advantage', 'In-Network', 'X', 'X', 'Yes'],
+  ['Humana (all states other than TX)', 'In-Network', 'X', '', 'Yes'],
+  ['Texas Medicaid Gold', 'In-Network', 'X', 'X', ''],
+  ['Wellcare H1234-001', 'In-Network', 'X', 'X', 'Yes'],
+  ['Aetna Medicare Value', 'In-Network', 'X', 'X', 'Yes']];
+
+test('Cycle 28 F2 (FO-26-12): a plan spelled nearly as typed is FOUND before "not listed" — "humanna gold" led with a plan sharing only "gold", and "humanna" alone was answered "not in the payor sheet → TRY" about a plan the sheet lists as not accepted (driven through searchInsurancePayors with the real matcher)', () => {
+  const c = c26SearchCtx_({ InsurancePayors: C28_MA }, {});
+  let r = hJ(c.searchInsurancePayors('humanna gold'));
+  assert.strictEqual(r.notFound, false);
+  assert.strictEqual(r.full, 0, 'no plan holds the words AS TYPED — the not-listed rule still rides the answer');
+  assert.strictEqual(r.matches[0].name, 'Humana Gold Plus (HMO)', 'the plan it nearly spells leads: ' + r.matches.map((m) => m.name));
+  assert.deepStrictEqual([r.matches[0].near, r.matches[0].nearAll, r.matches[0].partial], [[{ typed: 'humanna', read: 'humana' }], true, true], 'marked near, every word once read, still not an every-word match');
+  assert.deepStrictEqual(r.nearWords, [{ typed: 'humanna', read: 'humana' }]);
+  const other = r.matches.filter((m) => m.name === 'Aetna Gold Advantage')[0];
+  assert.ok(other && !other.near && !other.nearAll, 'a plan that only shares "gold" is a nearest name, not a near spelling');
+  assert.strictEqual(r.near, r.matches.filter((m) => m.near).length, 'the count is of the plans marked');
+  const half = r.matches.filter((m) => m.name === 'Humana (all states other than TX)')[0];
+  assert.ok(half && half.near && !half.nearAll, 'a near plan that still lacks a word ("gold") is marked near, and NOT as holding every word — it is ranked by score like any nearest name');
+  r = hJ(c.searchInsurancePayors('humanna'));
+  assert.deepStrictEqual([r.notFound, r.total, r.near], [false, 2, 2], 'THE FINDING: this was notFound — "isn\'t in the payor sheet, follow TRY"');
+  assert.deepStrictEqual(r.matches.map((m) => m.name), ['Humana Gold Plus (HMO)', 'Humana (all states other than TX)']);
+  // The states still rank it: a plan that excludes the searched state stays last.
+  r = hJ(c.searchInsurancePayors('humanna tx'));
+  assert.deepStrictEqual(r.matches.map((m) => [m.name, m.excludedState || '']), [['Humana Gold Plus (HMO)', ''], ['Humana (all states other than TX)', 'TX']], 'the near plan is ranked, state-checked and marked by the ONE matcher');
+  // The rank is the RULE's, not the score's: a plan that holds every word once
+  // its spelling is read leads a plan that only shares one — even where the
+  // other names the searched state (+40) and this one loosely names another (−20).
+  const c2 = c26SearchCtx_({ InsurancePayors: [C28_MA[0], ['Aetna Gold TX', 'In-Network', 'X', 'X', 'Yes'], ['Humana PA Gold', 'In-Network', 'X', 'X', 'Yes']] }, {});
+  r = hJ(c2.searchInsurancePayors('humanna gold tx'));
+  assert.deepStrictEqual(r.matches.map((m) => [m.name, !!m.nearAll]), [['Humana PA Gold', true], ['Aetna Gold TX', false]], 'near-all first');
+  const sc = (i, q) => hJ(c2.insPayorMatch_(['Aetna Gold TX', 'Humana PA Gold'][i], q, [], [])).score;
+  assert.ok(sc(0, 'humanna gold tx') > sc(1, 'humana gold tx'), 'on score alone the Texas plan would lead (' + sc(0, 'humanna gold tx') + ' > ' + sc(1, 'humana gold tx') + ') — the order is the rule\'s');
+  // Never second-guessed, never invented.
+  r = hJ(c.searchInsurancePayors('aetna gold'));
+  assert.deepStrictEqual([r.full, r.near, r.nearWords], [1, 0, []], 'a search that found its plan is left alone');
+  r = hJ(c.searchInsurancePayors('medicare gold'));
+  assert.ok(r.near === 0 && r.matches.every((m) => !m.near), '"medicare" is on the sheet (Aetna Medicare Value), so it is never read as the "medicaid" of Texas Medicaid Gold — two slips away');
+  r = hJ(c.searchInsurancePayors('h1235'));
+  assert.deepStrictEqual([r.notFound, r.near], [true, 0], 'a plan code one digit off is NOT read as its neighbour — still the not-found answer');
+  r = hJ(c.searchInsurancePayors('zzzzzz'));
+  assert.deepStrictEqual([r.notFound, r.near, r.total], [true, 0, 0], 'nothing near: the not-found answer, as before');
+});
+
+test('Cycle 28 F2: the page says a near spelling for what it is — the words read, from the server\'s list or the cards\' own marks; nothing for an answer with none (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractFunction('kb/script_kb.html', 'insNearSaid_'), c);
+  assert.strictEqual(c.insNearSaid_({ nearWords: [{ typed: 'humanna', read: 'humana' }, { typed: 'humanna', read: 'humana' }, { typed: 'aenta', read: 'aetna' }] }), '“humanna” as “humana”, “aenta” as “aetna”', 'each pair once');
+  assert.strictEqual(c.insNearSaid_({ matches: [{ near: [{ typed: 'humanna', read: 'humana' }] }, { name: 'x' }] }), '“humanna” as “humana”', 'an answer without the list: the cards\' own');
+  assert.strictEqual(c.insNearSaid_({ matches: [{ name: 'x' }] }), '');
+  assert.strictEqual(c.insNearSaid_(null), '');
+});
+
+test('Cycle 28 F3: one address key on both sides — case and runs of spaces do not make another address; anything else does (driven, the composer\'s and the server\'s over one grid)', () => {
+  const s = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopAddrKey_'), s);
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const k = vm.createContext({ String });
+  ['cnOopAddrKey_', 'cnOopEligStale_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), k));
+  ['', null, undefined, '75038', ' 75038 ', '1329 W Walnut Hill Ln, Irving, TX', '1329  w walnut hill ln,\tirving, tx', '1329 W Walnut Hill Ln., Irving, TX', '96813', 0].forEach((a) => {
+    assert.strictEqual(k.cnOopAddrKey_(a), s.oopAddrKey_(a), 'the two readers agree on ' + JSON.stringify(a));
+  });
+  assert.strictEqual(s.oopAddrKey_('1329  w walnut hill ln,\tirving, tx'), s.oopAddrKey_('1329 W Walnut Hill Ln, Irving, TX'));
+  assert.notStrictEqual(s.oopAddrKey_('1329 W Walnut Hill Ln., Irving, TX'), s.oopAddrKey_('1329 W Walnut Hill Ln, Irving, TX'), 'a different string is a different address — nothing is guessed equal');
+  const St = (e, a) => k.cnOopEligStale_(e, a);
+  assert.deepStrictEqual([St({ verdict: 'yes', address: '75038' }, '96813'), St({ verdict: 'no', confirmed: true, address: '75038' }, '7503'), St({ verdict: 'unknown', address: '75038' }, '')], [true, true, true],
+    'an answer — inside, outside or undecided — for another address is stale');
+  assert.deepStrictEqual([St({ verdict: 'yes', address: '75038' }, ' 75038 '), St({ verdict: 'yes', address: 'Irving TX' }, 'irving  tx')], [false, false], 'the same address is not');
+  assert.deepStrictEqual([St(null, 'x'), St({ busy: true }, 'x'), St({ error: 'e' }, 'x'), St({ changed: true }, 'x'), St({ verdict: 'unchecked' }, 'x')], [false, false, false, false, false], 'only a real answer belongs to an address');
+  assert.strictEqual(St({ verdict: 'yes' }, '75038'), true, 'an answer that names no address is for no address');
+});
+
+test('Cycle 28 F3: the server refuses a delivery-area answer that was checked for ANOTHER address than the order ships to — inside, confirmed-outside or undecided — naming the address it was checked for; never-checked is refused too, by its own message (FO-28-1) (driven)', () => {
+  const c = o1Ctx_();
+  const run = (elig, shipTo) => hJ(c.oopOrderFromRows_({ item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No', elig: elig },
+    O1_H, O1_ROWS, { taxOn: false, rate: 0, address: shipTo }));
+  const was = 'Dallas, TX 75201';
+  [{ verdict: 'yes', why: 'Inside Texas' }, { verdict: 'no', why: 'far', confirmed: true }, { verdict: 'unknown', why: 'could not geocode' }].forEach((e) => {
+    const r = run(Object.assign({ address: was }, e), '1 Aloha Way, Honolulu, HI 96813');
+    assert.ok(r.error && /The shipping address changed after the delivery area was checked \(it was checked for "Dallas, TX 75201"\)/.test(r.error) && /Check the shipping address/.test(r.error),
+      'THE FINDING (' + e.verdict + '): the email said "' + e.verdict + '" beside an address nobody had checked — ' + JSON.stringify(r));
+    assert.ok(!run(Object.assign({ address: was }, e), '  dallas,  tx 75201 ').error, e.verdict + ': the same address, however spaced, passes');
+  });
+  assert.ok(/shipping address changed/.test(run({ verdict: 'yes', why: 'ok', address: was }, '').error), 'the address was cleared after the check: refused');
+  const bare = run({ verdict: 'yes', why: 'ok' }, was);
+  assert.ok(/shipping address changed after the delivery area was checked —/.test(bare.error) && !/it was checked for/.test(bare.error), 'an answer that names no address is for no address — refused, with no empty quote');
+  const un = run({ verdict: 'unchecked' }, '1 Aloha Way, Honolulu, HI 96813');
+  assert.ok(/has not been checked/.test(un.error) && !/address changed/.test(un.error), 'never checked: its own refusal (FO-28-1), not the changed-address one');
+  assert.ok(/outside the delivery area for Drive Scout 3 Wheel/.test(run({ verdict: 'no', why: 'far', address: was }, was).error), 'the same address, outside and unconfirmed: the confirmation refusal, as before');
+});
+
+test('Cycle 28 F3 + F11: oopOrderVerify_ checks the answer against the address the email\'s Shipping section carries; and an update that is NOT an OOP order carries no OOP details at all — hand-made ones were passed through unverified and drawn as an order (driven through the real checker)', () => {
+  const c = o1Ctx_();
+  c.updateInfoToSubformKey_ = (u) => (String(u).toLowerCase() === 'oop order' ? 'oop' : (String(u).toLowerCase() === 'close order' ? 'close' : ''));
+  c.oopSheet_ = () => ({ getLastColumn: () => O1_H.length, getLastRow: () => O1_ROWS.length + 1,
+    getRange: (r, col, n, w) => ({ getDisplayValues: () => (r === 1 ? [O1_H] : O1_ROWS).slice(0, n).map((x) => x.slice(0, w)) }) });
+  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
+  vm.runInContext('var OOP_MAX_ROWS = 5000;', c);
+  vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), c);
+  const od = { source: 'sheet', item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No',
+    elig: { verdict: 'yes', why: 'Inside Texas', confirmed: false, address: 'Dallas, TX 75201' } };
+  const V = (sel) => hJ(c.oopOrderVerify_(sel));
+  const ok = V({ updateInfo: 'OOP Order', oopDetails: od, shippingDetails: { state: 'Texas', verifiedAddrText: 'Dallas, TX 75201' } });
+  assert.ok(!ok.error && ok.details.elig.verdict === 'yes' && ok.details.totalCost === '1070.00', JSON.stringify(ok));
+  const moved = V({ updateInfo: 'OOP Order', oopDetails: od, shippingDetails: { state: 'Hawaii', verifiedAddrText: '1 Aloha Way, Honolulu, HI 96813' } });
+  assert.ok(moved.error && /shipping address changed after the delivery area was checked/.test(moved.error), 'the address the EMAIL carries is the one compared: ' + JSON.stringify(moved));
+  assert.ok(/shipping address changed/.test(V({ updateInfo: 'OOP Order', oopDetails: od }).error), 'no shipping details at all: the answer is for no address the order has');
+  // F11.
+  const forged = { baseCost: '1.00', totalCost: '1.00', item: 'Free scooter' };
+  assert.deepStrictEqual(V({ updateInfo: 'Close Order', oopDetails: forged }), { details: null }, 'THE FINDING: this returned the page\'s object untouched, and the email drew it under "OOP Order Details"');
+  assert.deepStrictEqual(V({ updateInfo: 'Verified Shipping', oopDetails: od, shippingDetails: { verifiedAddrText: 'x' } }), { details: null }, 'whatever its shape');
+  assert.deepStrictEqual(V({ updateInfo: 'OOP Order', oopDetails: null }), { details: null }, 'an OOP order with none: none');
+  assert.strictEqual(V({ updateInfo: 'OOP Order', oopDetails: forged }).details.source, 'manual', 'an OOP order by hand is still passed as entered, MARKED');
+  // Both paths render only what the verifier returned (so "none" reaches the email).
+  const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
+  const prev = stripJsComments_(extractRawFunction('Code.js', 'previewCallNoteEmail'));
+  assert.ok(/selections\.oopDetails = oopPre\.details;/.test(send) && /selections\.oopDetails = oopV\.details;/.test(prev));
+});
+
+test('Cycle 28 F3: the delivery-area line says when its answer was taken away by an address edit — with the button to check again, and no verdict or confirmation box left behind (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String });
+  c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>';
+  vm.runInContext(extractFnFrom(src, 'cnOopEligHtml_'), c);
+  const html = c.cnOopEligHtml_({ changed: true });
+  assert.ok(/The shipping address changed — the delivery area has to be checked again\./.test(html) && /cnOopCheckElig_\(\)/.test(html), html);
+  assert.ok(!/Inside the delivery area|Outside the delivery area|cnO-elig-ok/.test(html), 'nothing of the old answer');
+  assert.ok(/id="cnS-addr"[^>]*oninput="cnAutoDetectState_\(this\.value\); cnOopAddrEdited_\(\)"[^>]*onchange="cnOopAddrCommitted_\(\)"/.test(src), 'the address field tells the order of every edit, and of the edit\'s end');
+});
+
+console.log('\nCycle 28 FO-28-1 (operator 2026-12-11) — an OOP Order from the sheet needs a delivery-area answer before it is previewed');
+
+test('FO-28-1: the server refuses a sheet-picked OOP Order whose delivery area was not checked — at the preview and at the send, which both verify; an answer (inside, undecided, or outside and confirmed) for the address goes as before (driven)', () => {
+  const c = o1Ctx_();
+  const run = (elig) => JSON.parse(JSON.stringify(c.oopOrderFromRows_({ item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No', elig: elig },
+    O1_H, O1_ROWS, { taxOn: false, rate: 0, address: O1_ADDR })));
+  [undefined, null, {}, { verdict: 'unchecked' }, { verdict: 'unchecked', changed: true }, { verdict: 'unchecked', busy: true }, { verdict: 'unchecked', error: 'quota' }, { verdict: 'maybe', address: O1_ADDR }].forEach((e) => {
+    const r = run(e);
+    assert.ok(/The delivery area has not been checked for Drive Scout 3 Wheel at this shipping address — press "Check the shipping address" under OOP Order, then preview again\./.test(r.error) && !r.details, JSON.stringify(e) + ' → ' + JSON.stringify(r));
+  });
+  [{ verdict: 'yes', why: 'ok', address: O1_ADDR }, { verdict: 'unknown', why: 'the eligibility cell cannot be read', address: O1_ADDR }, { verdict: 'no', why: 'far', confirmed: true, address: O1_ADDR }].forEach((e) => {
+    const r = run(e);
+    assert.ok(!r.error && r.details.elig.verdict === e.verdict, e.verdict + ': an answer for this address goes — ' + JSON.stringify(r.error));
+  });
+  // Both doors verify (the rule is one function, reached by the preview and the send).
+  const src = serverSource();
+  ['previewCallNoteEmail', 'emailFromCallNote'].forEach((f) => assert.ok(/oopOrderVerify_\(/.test(extractRawFunction('Code.js', f)), f + ' verifies the order'));
+  assert.ok(/oopOrderFromRows_\(od, headers, rows,/.test(extractRawFunction('Code.js', 'oopOrderVerify_')) && src.indexOf('has not been checked for') > 0);
+  // An order BY HAND carries no sheet answer and is not asked for one.
+  const v = vm.createContext({ String, Object, Array, JSON });
+  v.updateInfoToSubformKey_ = () => 'oop';
+  vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), v);
+  const man = JSON.parse(JSON.stringify(v.oopOrderVerify_({ updateInfo: 'OOP Order', oopDetails: { source: 'manual', item: 'x', totalCost: '5.00' } })));
+  assert.ok(!man.error && man.details.source === 'manual', 'by hand: passes as entered, marked');
+});
+
+test('FO-28-1: cnOopPreviewGate_ — a sheet-picked order is previewed only with an answer; a check on its way waits, no address asks for one, anything else checks now; an order by hand, no item, or another update type is not this gate\'s (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String });
+  vm.runInContext(extractFnFrom(src, 'cnOopPreviewGate_'), c);
+  const G = (od, u, a) => c.cnOopPreviewGate_(od, u === undefined ? 'OOP Order' : u, a === undefined ? 'Dallas, TX 75201' : a);
+  const od = (elig, extra) => Object.assign({ item: 'Drive Scout 3 Wheel', code: 'K0800', mode: 'sheet', elig: elig }, extra || {});
+  assert.deepStrictEqual([G(od({ verdict: 'yes' })), G(od({ verdict: 'unknown' })), G(od({ verdict: 'no' })), G(od({ verdict: 'no', confirmed: true }))], ['', '', '', ''], 'an answer: go on ("outside" unconfirmed is the server\'s refusal, with its tick box on the page)');
+  assert.strictEqual(G(od({ busy: true })), 'busy');
+  assert.strictEqual(G(od({ verdict: 'unchecked', busy: true })), 'busy', 'as the collector leaves a check on its way');
+  [undefined, {}, { verdict: 'unchecked' }, { changed: true }, { verdict: 'unchecked', changed: true }, { error: 'quota' }, { verdict: 'unchecked', error: 'quota' }, { verdict: 'maybe' }]
+    .forEach((e) => assert.strictEqual(G(od(e)), 'check', JSON.stringify(e) + ': check now'));
+  assert.deepStrictEqual([G(od({}), 'OOP Order', ''), G(od({}), 'OOP Order', ' 7 '), G(od({ changed: true }), ' oop order ', null)], ['address', 'address', 'address'], 'nothing to check against yet');
+  assert.deepStrictEqual([G(od({}, { mode: 'manual' })), G({ elig: {} }), G(null), G(od({}), 'Verified Shipping'), G(od({}), '')], ['', '', '', '', ''], 'by hand, no item, no order, another update: not this gate\'s');
+  // The guard chain: asked AFTER the collector (which keeps a check's state) and BEFORE any preview is built.
+  const g = extractFnFrom(src, 'cnComposerGoToPreview_');
+  const at = (t) => g.indexOf(t);
+  assert.ok(at('cnGatherComposerSelections_()') >= 0 && at('cnGatherComposerSelections_()') < at('cnOopPreviewGate_(') && at('cnOopPreviewGate_(') < at('cnComposerPreviewChain_()'), 'gather → gate → preview');
+  assert.ok(/if \(oopGate === 'check'\) \{\s*cnOopCheckElig_\(\);[\s\S]*?return;/.test(g) && /if \(oopGate === 'busy'\) \{[\s\S]*?return;/.test(g) && /if \(oopGate === 'address'\) \{[\s\S]*?return;/.test(g), 'each state stops the preview');
+  assert.ok(/: Object\.assign\(\{\}, el, \{ verdict: 'unchecked' \}\)/.test(extractFnFrom(src, 'cnGatherComposerSelections_')), 'the collector sends "unchecked" and keeps what the line was saying (busy, error, changed)');
+});
+
+console.log('\nCycle 28 Batch 2 — payroll, signatures and submissions');
+
+test('Cycle 28 F68: a failed payroll export ends the daily check as FAILED and is stamped — a failed export returned nothing, so the run was recorded ok (driven)', () => {
+  // (1) The export itself: it never throws, and it says how it ended.
+  const mk = (over) => {
+    const mails = [], audits = [];
+    const c = vm.createContext(Object.assign({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+      getManagerEmails_: () => ['m@x.test'], _SYSTEM_AUDIT_EMP_: { id: 'SYSTEM' },
+      writeAuditLog_: (e, action, range, t, a, d, notes) => { audits.push(notes); return true; },
+      generateExportSheet_: () => ({ fileId: 'F1', fileName: 'export', url: 'https://sheet/F1', employeeCount: 2, rowCount: 9 }),
+      UrlFetchApp: { fetch: () => ({ getBlob: () => ({ setName: () => ({}) }) }) }, ScriptApp: { getOAuthToken: () => 't' },
+      appSendMail_: (o) => { mails.push(o.subject); },
+      buildBrandedEmailHtml_: () => '', brandedKvRows_: () => '', esc_: (x) => String(x), CN_EMAIL_PALETTE: {},
+      exportInferredLines_: () => [], exportConfirmedLine_: () => '', exportHolidayLines_: () => [] }, over || {}));
+    vm.runInContext(extractRawFunction('Code.js', 'sendAutomatedExport_') + '\n' + extractRawFunction('Code.js', 'automatedExportFailure_'), c);
+    return { c, mails, audits, run: () => JSON.parse(JSON.stringify(c.sendAutomatedExport_('Monthly', { start: '2026-11-01', end: '2026-11-30' }, 'ADP'))) };
+  };
+  const good = mk();
+  assert.deepStrictEqual(good.run(), { failed: false }, 'a sent export says so');
+  assert.deepStrictEqual(good.mails, ['ADP: 2026-11-01 to 2026-11-30']);
+  const nothing = mk({ generateExportSheet_: () => ({ error: 'No Monthly employees configured.' }) });
+  assert.deepStrictEqual(nothing.run(), { failed: false }, 'nothing to send is told by its own email — not a failed export');
+  assert.strictEqual(nothing.mails.length, 1);
+  // The realistic thrower: the .xlsx fetch, after the Sheet exists.
+  const fetchDies = mk({ UrlFetchApp: { fetch: () => { throw new Error('Drive said no'); } } });
+  const r1 = fetchDies.run();
+  assert.strictEqual(r1.failed, true);
+  assert.ok(/^Monthly export 2026-11-01 to 2026-11-30 failed: Drive said no/.test(r1.message), 'the period and the cause: ' + r1.message);
+  assert.ok(/the export Sheet WAS created/.test(r1.message) && !/failure email could not be sent/.test(r1.message), 'the Sheet exists (do not re-run), and the failure email went: ' + r1.message);
+  assert.deepStrictEqual(fetchDies.mails, ['❌ ADP FAILED']);
+  assert.ok(/EXCEPTION: Drive said no/.test(fetchDies.audits[0]));
+  // The case nobody was told about: the mail itself is what failed (quota) — both sends throw.
+  const quota = mk({ appSendMail_: () => { throw new Error('Service invoked too many times for one day: email.'); } });
+  const r2 = quota.run();
+  assert.strictEqual(r2.failed, true, 'no throw escapes, and the export is failed');
+  assert.ok(/failed: Service invoked too many times/.test(r2.message) && /and the failure email could not be sent either \(Service invoked too many times[^)]*\), so this is the only notice/.test(r2.message), r2.message);
+  // The Sheet could not be built at all: no "was created" claim.
+  const build = mk({ generateExportSheet_: () => { throw new Error('Timesheet unreachable'); } });
+  assert.ok(!/WAS created/.test(build.run().message), 'a Sheet that was never made is not claimed');
+  // Nobody to send to: due, and sent to nobody.
+  const none = mk({ getManagerEmails_: () => [] });
+  const r3 = none.run();
+  assert.ok(r3.failed === true && /no manager emails are configured \(MANAGER_EMAILS\)/.test(r3.message) && none.mails.length === 0, JSON.stringify(r3));
+  assert.ok(/skipped — no managers configured/.test(none.audits[0]), 'the audit row is still written');
+
+  // (2) The check: one failed export of two fails the run, the other still ran, and the heartbeat is stamped.
+  const calls = [], stamps = [], errs = [], cleared = [];
+  const day = { today: '2026-12-01', send: true, why: '', since: '2026-11-30', daysBack: 1 };
+  const ctx = (sender) => {
+    const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+      Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-12-01T06:30:00Z'); } },
+      assertManagerCaller_() {}, mailRunToday_: () => day, stampDigestLastRun_: (k) => stamps.push(k),
+      stampAutomationError_: (k, m, x) => errs.push([k, m, x && x.status]), clearAutomationError_: (k) => cleared.push(k),
+      fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: (d) => ({ start: d.toISOString().slice(0, 7) + '-01', end: d.toISOString().slice(0, 10) }),
+      getCurrentBiweeklyRange_: (y) => ({ start: '2026-11-17', end: y }), sendAutomatedExport_: sender });
+    autoContract_(c);
+    c28OwedLoad_(c, {});   // FO-28-7: a fresh list each time — what an EARLIER failure does is the FO-28-7 pin's
+    c.mailRunToday_ = () => day;
+    vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
+    return c;
+  };
+  const res = ctx((kind) => { calls.push(kind); return kind === 'Monthly' ? { failed: true, message: 'Monthly export failed: quota' } : { failed: false }; }).runDailyExportCheck();
+  assert.deepStrictEqual(calls, ['Monthly', 'Biweekly'], 'a failed export does not stop the next one');
+  assert.strictEqual(res.outcome.status, 'failed');
+  assert.strictEqual(res.outcome.message, 'Monthly export failed: quota');
+  assert.deepStrictEqual(errs, [['DailyExportCheck', 'Monthly export failed: quota', 'failed']], 'stamped under the check\'s own key — the health dot and the failure digest read it');
+  assert.deepStrictEqual(stamps, ['exportCheck'], 'the heartbeat says the check ran — true of a run whose export failed');
+  assert.deepStrictEqual(cleared, [], 'and nothing is cleared');
+  // Both failed: both are named.
+  errs.length = 0;
+  const both = ctx((kind) => ({ failed: true, message: kind + ' failed' })).runDailyExportCheck();
+  assert.strictEqual(both.outcome.message, 'Monthly failed · Biweekly failed');
+  // A clean run is still ok, and clears.
+  errs.length = 0; cleared.length = 0;
+  const ok = ctx(() => ({ failed: false })).runDailyExportCheck();
+  assert.strictEqual(ok.outcome.status, 'ok');
+  assert.deepStrictEqual([errs, cleared], [[], ['DailyExportCheck']]);
+});
+
+test('Cycle 28 F54: a PDF document is signed only on what the page says it drew — the issued file, at least one page, every page a box sits on; acknowledgeDoc asks before it decodes the stored file (driven)', () => {
+  const SHA = 'a'.repeat(64);
+  const body = 'Read and sign.\n\nPDF document "PIP.pdf" · SHA-256 ' + SHA;
+  const fields = [{ id: 'd', type: 'date', box: { page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.03 } }, { id: 'c', type: 'textarea', box: { page: 3, x: 0.1, y: 0.2, w: 0.8, h: 0.08 } }, { id: 'x', type: 'text' }];
+  let checks = 0;
+  const c = hCtx_({ getEmployeeInfo_: () => ({ id: 'E1' }),
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    findEmpDocRow_: () => ({ rowIdx: 2, doc: { docId: 'dp', empId: 'E1', status: 'issued', requiresSignature: false, fields: fields, fieldsRaw: '[]', bodyMd: body, title: 'PIP', docType: 'policy',
+      contentHash: 'h', pdfKey: 'empdocpdf-' + 'a'.repeat(24) } }),
+    empDocValidateResponses_: () => ({ ok: true, responses: {} }), empDocInitialsCheck_: () => ({ initials: '' }),
+    empDocContentHash_: () => 'h', empDocContentHashMatches_: () => true });
+  vm.runInContext(extractRawFunction('Code.js', 'empDocPdfSeenError_') + '\n' + extractRawFunction('Code.js', 'acknowledgeDoc'), c);
+  c.empDocPdfCheck_ = () => { checks++; return { ok: false, why: 'unreadable', error: 'STOP HERE.' }; };   // ends the call before any write
+  const E = (seen, f) => c.empDocPdfSeenError_(body, f === undefined ? fields : f, seen);
+  // The rule.
+  assert.strictEqual(E({ sha: SHA, pages: 3 }), '', 'the issued file, every page with a box drawn');
+  assert.strictEqual(E({ sha: SHA.toUpperCase(), pages: 12 }), '', 'case is not the difference, and more pages than boxes is fine');
+  [undefined, null, {}, { sha: SHA }, { pages: 3 }, { sha: SHA, pages: 0 }, { sha: SHA, pages: 2.5 }, { sha: SHA, pages: '3 pages' }, { sha: SHA, pages: 100000 }].forEach((seen) => {
+    assert.ok(/had not finished appearing on your page, so nothing was recorded/.test(E(seen)), 'nothing seen is nothing signed: ' + JSON.stringify(seen));
+  });
+  assert.ok(/reload the app/.test(E(undefined)), 'a page from before the rule is told what to do');
+  assert.ok(/is not the one on record for this document/.test(E({ sha: 'b'.repeat(64), pages: 3 })), 'another file is not this document');
+  assert.ok(/showed 2 pages of this PDF, but it has a box to fill on page 3/.test(E({ sha: SHA, pages: 2 })), 'a box on a page that never appeared');
+  assert.ok(/showed 1 page of/.test(E({ sha: SHA, pages: 1 })));
+  assert.strictEqual(E({ sha: SHA, pages: 1 }, []), '', 'no boxes: one page drawn is every page a box sits on');
+  assert.strictEqual(c.empDocPdfSeenError_('A written document.', fields, null), '', 'a body that names no PDF is left to empDocPdfCheck_, which refuses it by name');
+  // The endpoint: refused BEFORE the stored file is decoded, and with nothing written.
+  const r1 = c.acknowledgeDoc('dp', '', {}, '');
+  assert.ok(r1.success === false && /had not finished appearing/.test(r1.error) && checks === 0, 'THE REGRESSION: the sign call said nothing of what the page had drawn, and was accepted: ' + JSON.stringify(r1));
+  const r2 = c.acknowledgeDoc('dp', '', {}, '', { sha: SHA, pages: 2 });
+  assert.ok(/box to fill on page 3/.test(r2.error) && checks === 0);
+  const r3 = c.acknowledgeDoc('dp', '', {}, '', { sha: SHA, pages: 3 });
+  assert.ok(checks === 1 && /^STOP HERE\. It cannot be signed/.test(r3.error), 'what was seen passes — then the stored bytes are re-hashed, as before');
+  // The client's own helper.
+  const cc = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('train/script_empdocs.html', 'edPdfSeenFor_'), cc);
+  const S = (seen, id) => JSON.parse(JSON.stringify(cc.edPdfSeenFor_(seen, id)));
+  assert.deepStrictEqual([S(null, 'dp'), S({ docId: 'other', sha: SHA, pages: 2 }, 'dp'), S({ docId: 'dp', sha: SHA, pages: 0 }, 'dp')], [null, null, null], 'another document\'s pages, or none, is nothing seen');
+  assert.deepStrictEqual(S({ docId: 'dp', sha: SHA, pages: 2 }, 'dp'), { sha: SHA, pages: 2 });
+});
+
+test('Cycle 28 F64: the PDF data-URL check walks the payload — no regex over it — so a 4 MB PDF (5.6 M characters) cannot overflow the stack, wrapped or not; it accepts exactly what the old pattern accepted (driven, and run without regexp optimisation)', () => {
+  const src = extractRawFunction('Code.js', 'empDocPdfBase64Of_');
+  const c = vm.createContext({ String });
+  vm.runInContext(src, c);
+  const B = c.empDocPdfBase64Of_;
+  const OLD = /^data:application\/pdf;base64,([A-Za-z0-9+\/=\s]+)$/i;
+  const old = (v) => { const m = OLD.exec(String(v || '')); return m ? m[1].replace(/\s+/g, '') : null; };
+  const P = 'data:application/pdf;base64,';
+  // The same answer as the pattern it replaces, case by case.
+  [P + 'JVBERi0xLjQK', 'DATA:Application/PDF;Base64,JVBERi0=', P + 'JVBE\nRi0x\r\n LjQK\t', P + 'JVBE\u00a0Ri0', P + 'JVBE\u2028Ri0', P + ' ', P, P + 'JVBE*Ri0', P + 'JVBE\u0000', P + 'JVBEé',
+    'data:image/png;base64,JVBERi0', 'x' + P + 'JVBERi0', P.slice(0, -1) + 'JVBERi0', '', null, undefined, 42, P + 'JV-BE_Ri0', 'data:application/pdf;charset=x;base64,JVBERi0']
+    .forEach((v) => assert.strictEqual(B(v), old(v), 'same as the pattern: ' + JSON.stringify(String(v).slice(0, 40))));
+  assert.strictEqual(B(P + 'JVBE\nRi0x\r\n LjQK\t'), 'JVBERi0xLjQK', 'a wrapped body comes back unwrapped');
+  assert.strictEqual(B(P + 'JVBE*Ri0'), null, 'one character outside the alphabet is not a PDF data URL');
+  // THE RULE: no regex is ever applied to the payload as a whole — not here, not in the item check.
+  const body = stripJsComments_(src), item = stripJsComments_(extractRawFunction('Code.js', 'empDocPdfItem_'));
+  assert.ok(!/\]\+\)?\$?\/i?\.(exec|test)/.test(body + item) && !/\.exec\(/.test(body + item) && !/\.match\(/.test(body + item), 'no anchored repeat over the payload');
+  assert.ok(/empDocPdfBase64Of_\(dataUrl\)/.test(item) && /charCodeAt\(i\)/.test(body), 'the item check asks the walker');
+  // Driven where it broke: V8 WITHOUT regexp optimisation, at the size of a 4 MB PDF — plain and wrapped every 76 characters.
+  const { execFileSync } = require('child_process');
+  const prog = src + ';' + [
+    'var big = "JVBERi0" + "A".repeat(5600000);',
+    'var a = empDocPdfBase64Of_("data:application/pdf;base64," + big);',
+    'var wrapped = big.replace(/(.{76})/g, "$1\\r\\n");',
+    'var b = empDocPdfBase64Of_("data:application/pdf;base64," + wrapped);',
+    'var threw = "no"; try { /^data:application\\/pdf;base64,([A-Za-z0-9+\\/=\\s]+)$/i.exec("data:application/pdf;base64," + big); } catch (e) { threw = String(e && e.message); }',
+    'process.stdout.write(JSON.stringify({ a: a === big, b: b === big, len: big.length, old: threw }));'].join('\n');
+  const out = JSON.parse(execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8', maxBuffer: 1 << 20 }));
+  assert.deepStrictEqual([out.a, out.b, out.len], [true, true, 5600007], 'THE REGRESSION: the check threw on a large file instead of answering');
+  // Non-vacuous: where this Node overflows on the old pattern, say so; where it does not, the walker is still what runs.
+  assert.ok(out.old === 'no' || /Maximum call stack size exceeded/.test(out.old), 'the old pattern either ran or overflowed: ' + out.old);
+  // And the item check still says "too large" for that file, as before.
+  const cx = hCtx_();
+  assert.ok(/over the 4 MB limit/.test(cx.empDocPdfItem_(P + 'JVBERi0' + 'A'.repeat(5600000)).error));
+  assert.ok(/must be a PDF/.test(cx.empDocPdfItem_('data:image/png;base64,JVBERi0').error));
+});
+
+test('Cycle 28 F76: a range apply writes the range\'s WORKDAYS — a weekend and a company holiday are skipped and named unless the manager asked for them; an all-closed range writes nothing; an unreadable calendar is said (driven)', () => {
+  // The plan.
+  const pc = vm.createContext({ String, Object });
+  vm.runInContext(extractRawFunction('Code.js', 'rangeApplyPlan_'), pc);
+  const P = (dates, hol, inc) => JSON.parse(JSON.stringify(pc.rangeApplyPlan_(dates, hol, inc)));
+  const week = ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28'];   // Thu, Fri (holiday), Sat, Sun, Mon
+  const hol = { '2026-12-25': 'Christmas Day' };
+  assert.deepStrictEqual(P(week, hol, false), { write: ['2026-12-24', '2026-12-28'],
+    skipped: [{ date: '2026-12-25', why: 'a company holiday (Christmas Day)' }, { date: '2026-12-26', why: 'a weekend' }, { date: '2026-12-27', why: 'a weekend' }] });
+  assert.deepStrictEqual(P(week, hol, true), { write: week, skipped: [] }, 'asked for: every day');
+  assert.deepStrictEqual(P(week, hol, 'yes').write.length, 2, 'only an explicit true includes them');
+  assert.deepStrictEqual(P(['2026-12-25'], { '2026-12-25': '' }, false).skipped, [{ date: '2026-12-25', why: 'a company holiday' }], 'a holiday with no name');
+  assert.deepStrictEqual(P(['2026-12-26'], { '2026-12-26': 'Boxing Day' }, false).skipped[0].why, 'a weekend', 'a weekend is a weekend first');
+  assert.deepStrictEqual(P(['2026-12-24'], { constructor: 'x' }, false).write, ['2026-12-24'], 'own keys only');
+  // The endpoint, driven.
+  const run = (from, to, include, over) => {
+    const writes = [], indexed = [];
+    const ctx = tc02Ctx_(Object.assign({
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      getEmployeeInfo_: () => ({ isManager: true, email: 'm@x' }), lookupEmployeeById_: () => ({ id: 'E1' }),
+      managerClockOrderError_: () => '', empTz_: () => 'UTC', fmtDateTz_: () => '2026-12-28', fmtTimeTz_: () => '12:00:00',
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7 },
+      getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25', name: 'Christmas Day' }] : []),
+      buildAdjustPunchIndex_: (id, set) => { indexed.push(Object.keys(set).sort()); return { idx: {}, all: { '2026-12-26|LunchOut': [{ rowIndex: 3, time: '11:00' }, { rowIndex: 5, time: '15:00' }] } }; },
+      daysBetween_: (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000),
+      addDaysIso_: (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10),
+      writeAdjustPunchForEmployee_: (e, d, type) => { writes.push(d + ' ' + type); return { appended: true }; } }, over || {}));
+    vm.runInContext(extractRawFunction('Code.js', 'rangeApplyPlan_') + '\n' + extractRawFunction('Code.js', 'managerSaveDayRange'), ctx);
+    const args = ['E1', from, to, (over && over.slots) || { ClockIn: '09:00' }, 'x'];
+    if (include !== undefined) args.push(include);
+    return { res: JSON.parse(JSON.stringify(ctx.managerSaveDayRange.apply(null, args))), writes, indexed };
+  };
+  let r = run('2026-12-24', '2026-12-28');
+  assert.ok(r.res.success, r.res.error);
+  assert.deepStrictEqual(r.writes, ['2026-12-24 ClockIn', '2026-12-28 ClockIn'], 'THE REGRESSION: the range wrote a punch on the holiday and on both weekend days');
+  assert.deepStrictEqual([r.res.daysTouched, r.res.punchesWritten, r.res.daysInRange, r.res.skippedClosed, r.res.includedClosed], [2, 2, 5, 3, false]);
+  assert.deepStrictEqual(r.res.skipped.map((x) => x.date + ' ' + x.why), ['2026-12-25 a company holiday (Christmas Day)', '2026-12-26 a weekend', '2026-12-27 a weekend'], 'and says which days, and why');
+  assert.deepStrictEqual(r.indexed, [['2026-12-24', '2026-12-28']], 'only the written days are indexed');
+  assert.ok(!('holidayError' in r.res));
+  // An older page (five arguments) gets the safe rule too.
+  assert.strictEqual(run('2026-12-24', '2026-12-28', false).writes.length, 2);
+  // Ticked: every day, nothing skipped.
+  r = run('2026-12-24', '2026-12-28', true);
+  assert.deepStrictEqual([r.writes.length, r.res.daysTouched, r.res.skippedClosed, r.res.includedClosed], [5, 5, 0, true]);
+  // A skipped day's several breaks are not this run's problem; an included one's still are.
+  r = run('2026-12-24', '2026-12-28', undefined, { slots: { LunchOut: '10:00', LunchIn: '10:30' } });
+  assert.ok(r.res.success && r.writes.length === 4, 'a multi-break Saturday that is skipped refuses nothing: ' + JSON.stringify(r.res));
+  r = run('2026-12-24', '2026-12-28', true, { slots: { LunchOut: '10:00', LunchIn: '10:30' } });
+  assert.ok(!r.res.success && /more than one break[\s\S]*2026-12-26/.test(r.res.error) && r.writes.length === 0, 'included, it is — and nothing is written');
+  // Every day closed: nothing written, and the way out is named.
+  r = run('2026-12-25', '2026-12-27');
+  assert.ok(!r.res.success && /Every day from 2026-12-25 to 2026-12-27 is a weekend or a company holiday, so nothing was written/.test(r.res.error) && /Include weekends and company holidays/.test(r.res.error) && r.writes.length === 0, JSON.stringify(r.res));
+  assert.strictEqual(run('2026-12-25', '2026-12-27', true).writes.length, 3);
+  // A future time "today" is judged on the last WRITTEN day: a range ending on a skipped Sunday is not "today".
+  r = run('2026-12-24', '2026-12-28', undefined, { slots: { ClockIn: '13:00' } });
+  assert.ok(!r.res.success && /future time today/.test(r.res.error), 'today (Monday) is written, and 13:00 is in the future there');
+  r = run('2026-12-24', '2026-12-27', undefined, { slots: { ClockIn: '13:00' }, fmtDateTz_: () => '2026-12-27' });
+  assert.ok(r.res.success && r.writes.join() === '2026-12-24 ClockIn', 'the range ends on a skipped Sunday — nothing is written today, so nothing is in the future: ' + JSON.stringify(r.res));
+  // The calendar could not be read: weekends only, and SAID — never a silent "no holiday here".
+  r = run('2026-12-24', '2026-12-28', undefined, { getCompanyHolidays_: () => { throw new Error('quota'); } });
+  assert.ok(r.res.success && r.writes.length === 3 && /company holidays could not be read \(quota\), so only weekends were skipped/.test(r.res.holidayError), JSON.stringify(r.res));
+  assert.ok(!('holidayError' in run('2026-12-24', '2026-12-28', true, { getCompanyHolidays_: () => { throw new Error('quota'); } }).res), 'ticked, nothing depended on the calendar');
+  // A range across a year end asks both years.
+  const asked = [];
+  run('2026-12-30', '2027-01-04', undefined, { fmtDateTz_: () => '2027-01-10', getCompanyHolidays_: (y) => { asked.push(y); return []; } });
+  assert.deepStrictEqual(asked, [2026, 2027]);
+
+  // The page: the confirm says which days, in numbers; the toast says what was skipped.
+  const cc = vm.createContext({ String, Number, Date, window: {} });
+  ['deNextDay_', 'deRangeDays_', 'deRangeSummary_', 'deRangeSkippedSaid_'].forEach((f) => vm.runInContext(extractRawFunction('tc/script_manager.html', f), cc));
+  const HOL = ['2026-12-25'];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cc.deRangeDays_('2026-12-24', '2026-12-28', HOL))), { total: 5, closed: 3 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cc.deRangeDays_('2026-12-21', '2026-12-23', HOL))), { total: 3, closed: 0 });
+  const S = (inc, from, to) => cc.deRangeSummary_({ ClockOut: '17:30' }, from || '2026-12-24', to || '2026-12-28', inc, HOL);
+  assert.ok(/^On every WORKDAY from 2026-12-24 to 2026-12-28 \(2 of 5 days — 3 on a weekend or a company holiday are skipped\) these times will be SET/.test(S(false)), S(false));
+  assert.ok(/^On EVERY day from 2026-12-24 to 2026-12-28 \(5 days, INCLUDING 3 on a weekend or a company holiday — a punch there can count as overtime or as a holiday worked\)/.test(S(true)), S(true));
+  assert.ok(/^On every day from 2026-12-21 to 2026-12-23 \(3 days\) these times will be SET/.test(S(false, '2026-12-21', '2026-12-23')), 'a range with no closed day reads as it did');
+  assert.ok(/\(4 of 5 days — 1 on a weekend or a company holiday is skipped\)/.test(cc.deRangeSummary_({ ClockIn: '09:00' }, '2026-12-21', '2026-12-25', false, HOL)));
+  assert.strictEqual(cc.deRangeSummary_({}, '2026-12-24', '2026-12-28', false, HOL), '', 'nothing to write is still nothing to confirm');
+  const K = cc.deRangeSkippedSaid_;
+  assert.strictEqual(K({ skippedClosed: 0, skipped: [] }), '');
+  assert.strictEqual(K({}), '', 'an older server says nothing');
+  assert.strictEqual(K({ skippedClosed: 1, skipped: [{ date: '2026-12-25', why: 'a company holiday (Christmas Day)' }] }), ' — skipped 1 closed day: 2026-12-25 (a company holiday (Christmas Day))');
+  assert.strictEqual(K({ skippedClosed: 5, skipped: [1, 2, 3, 4, 5].map((n) => ({ date: '2026-12-0' + n, why: 'a weekend' })) }),
+    ' — skipped 5 closed days: 2026-12-01 (a weekend), 2026-12-02 (a weekend), 2026-12-03 (a weekend) and 2 more');
+});
+
+test('Cycle 28 F39: the export lists holiday credits only for holidays that have HAPPENED — up to the managers\' today, the pay statement\'s and close card\'s rule — and names the ones still to come (driven)', () => {
+  const c = vm.createContext({ String, Object, Number, Array, Set, EMP: { ID: 0, NAME: 1, EMAIL: 2 }, HOLIDAY_CREDIT_HOURS: 8,
+    payrollSubjectId_: (r) => String(r[0] || ''), empRosterEmail_: (r) => String(r[2] || ''), empDateBoundsFrom_: () => ({}),
+    payHolidayCovers_: (b, off) => !off,
+    getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-11-26', name: 'Thanksgiving' }, { date: '2026-12-25', name: 'Christmas Day' }] : (y === 2027 ? [{ date: '2027-01-01', name: 'New Year\'s Day' }] : [])) });
+  ['payIsWeekday_', 'payHolidayCredits_', 'payStmtHolidays_', 'exportHolidaySplit_', 'exportHolidayCreditRows_', 'exportHolidayCredits_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const roster = [['EmpID', 'Name', 'Email'], ['E1', 'Avery Blake', 'a@x.test'], ['E2', 'Sam Ortiz', 's@x.test']];
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  const run = (start, end, today) => J(c.exportHolidayCredits_(roster, null, start, end, today));
+  // 1–31 Dec exported on the 11th: the 25th has not happened.
+  let r = run('2026-12-01', '2026-12-31', '2026-12-11');
+  assert.deepStrictEqual(r.credits, [], 'THE REGRESSION: 8 h for the 25th was listed for every rep on the 11th');
+  assert.deepStrictEqual(r.later, [{ date: '2026-12-25', name: 'Christmas Day' }], 'and it is named as still to come');
+  // On the day itself, and after: credited.
+  r = run('2026-12-01', '2026-12-31', '2026-12-25');
+  assert.deepStrictEqual([r.credits.map((x) => x.date + ' ' + x.name + ' ' + x.hours), r.later], [['2026-12-25 Avery Blake 8', '2026-12-25 Sam Ortiz 8'], []], 'today counts, as on the statement');
+  r = run('2026-12-01', '2026-12-31', '2027-01-05');
+  assert.strictEqual(r.credits.length, 2);
+  // A range that straddles today: the past holiday is credited, the coming one is not.
+  r = run('2026-11-16', '2027-01-08', '2026-12-11');
+  assert.deepStrictEqual([r.credits.map((x) => x.date).filter((d, i, a) => a.indexOf(d) === i), r.later.map((x) => x.date)], [['2026-11-26'], ['2026-12-25', '2027-01-01']]);
+  // The split itself: no usable today credits nothing (never "everything").
+  const S = (cr, t) => J(c.exportHolidaySplit_(cr, t));
+  const cr = [{ date: '2026-11-26', name: 'T', hours: 8 }];
+  assert.deepStrictEqual(S(cr, ''), { credited: [], later: [{ date: '2026-11-26', name: 'T' }] });
+  assert.deepStrictEqual(S(cr, undefined).credited, []);
+  assert.deepStrictEqual(S(cr, '12/11/2026').credited, [], 'a today that is not an ISO day is not compared as text');
+  assert.deepStrictEqual(S(cr, '2026-11-26'), { credited: cr, later: [] });
+  assert.deepStrictEqual(S(null, '2026-11-26'), { credited: [], later: [] });
+  // The endpoint passes it on, and the dialog draws it.
+  assert.ok(/holidayLater: result\.holidayLater \|\| \[\]/.test(stripJsComments_(extractRawFunction('Code.js', 'exportAdpRange'))), 'the manual export ships the later list');
+  // The export itself, driven: it asks with the MANAGERS' today and returns both lists as the split gave them
+  // (the bite-check that dropped `hc.later` here did not bite until this drive).
+  const sb = b14Ctx_([], { live: [], arch: null });
+  const ADPi = vm.runInContext('ADP', sb);
+  const row = (id, time, type) => { const r = new Array(10).fill(''); r[ADPi.EMP_ID] = id; r[ADPi.EMP_NAME] = 'N ' + id; r[ADPi.DATE] = '2026-11-10'; r[ADPi.TIME] = time; r[ADPi.COMMENTS] = type; return r; };
+  const live = [['h1'], ['h2'], row('A1', '08:00:00', 'ClockIn'), row('A1', '17:00:00', 'ClockOut')];
+  const asked = [];
+  const given = { credits: [{ id: 'A1', name: 'N A1', date: '2026-11-11', holiday: 'V', hours: 8 }], later: [{ date: '2026-11-26', name: 'T' }] };
+  const x = b14Ctx_(['generateExportSheet_'], { live, arch: null }, { appendRowsSafe_: () => {}, sheetSafeRows_: (v) => v, fmtTime_: () => '120000',
+    createPinnedSpreadsheet_: () => ({ getActiveSheet: () => ({ setName() {}, getRange: () => ({ setValues() {}, setFontWeight() {} }), setFrozenRows() {} }), getId: () => 'f', getUrl: () => 'u', addEditor() {} }),
+    SpreadsheetApp: { flush() {} }, getActiveUserEmail_: () => '', Session: { getEffectiveUser: () => ({ getEmail: () => 'o' }) },
+    CONFIG: { MANAGER_TIMEZONE: 'America/Denver' }, getEmployeeRosterRows_: () => [],
+    fmtDateTz_: (d, tz) => { asked.push(['tz', tz]); return '2026-11-20'; },
+    exportHolidayCredits_: (rows, allowed, st, en, today) => { asked.push(['today', st, en, today]); return given; } });
+  const ex = JSON.parse(JSON.stringify(x.generateExportSheet_('2026-11-01', '2026-11-30', '')));
+  assert.deepStrictEqual(asked, [['tz', 'America/Denver'], ['today', '2026-11-01', '2026-11-30', '2026-11-20']], 'asked with today in the MANAGERS\' timezone');
+  assert.deepStrictEqual(ex.holidayCredits, given.credits, 'the credited list is the split\'s');
+  assert.deepStrictEqual(ex.holidayLater, given.later, 'THE GAP the bite-check found: the still-to-come list reaches the export\'s answer');
+  assert.strictEqual(ex.holidayError, '');
+});
+
+test('Cycle 28 F38: a rep\'s adjustment reason is stored as TEXT from the queue on — the request row\'s reason cell is formatted @ and written raw, every other cell stays sheet-safe; and the Timesheet archive mover is told the reason column, only when the live tab has it (driven)', () => {
+  const src = serverSource();
+  const cfg = vm.createContext({});
+  [/const ADP = \{[\s\S]*?\};/, /const ADP_TEXT_IDX = [^;]*;/, /const PAR = \{[^}]*\};/, /const PAR_TEXT_IDX = [^;]*;/]
+    .forEach((re) => vm.runInContext(re.exec(src)[0].replace(/^const /, 'var '), cfg));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cfg.PAR_TEXT_IDX)), [cfg.PAR.REASON], 'the queue\'s text column is its reason');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(cfg.ADP_TEXT_IDX)), [cfg.ADP.ADJ_REASON], 'the Timesheet\'s is column K');
+  // (1) The queue append, through the REAL text-safe appender over a recorded sheet.
+  const run = (requests, name) => {
+    const ops = [];
+    const sheet = { getDataRange: () => ({ getValues: () => [['h']] }), getLastRow: () => 1, getMaxRows: () => 1000,
+      appendRow: () => { throw new Error('appendRow: the reason would land in an ordinary cell'); },
+      getRange: (r, c, n, w) => ({ setNumberFormat: (f) => { ops.push(['fmt', r, c, n, w, f]); }, setValues: (v) => { ops.push(['val', r, c, v]); } }) };
+    const ctx = tc02Ctx_({
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      getEmployeeInfo_: () => ({ id: 'E1', name: name || 'Ann' }), empTz_: () => 'UTC',
+      fmtDateTz_: () => '2026-10-01', fmtTimeTz_: () => '23:59:00', daysBetween_: () => 1,
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7 },
+      PAR: JSON.parse(JSON.stringify(cfg.PAR)), PAR_TEXT_IDX: JSON.parse(JSON.stringify(cfg.PAR_TEXT_IDX)),
+      findExistingPunch_: () => null, buildAdjustPunchIndex_: () => ({ all: {} }),
+      getOrCreatePunchAdjustSheet_: () => sheet,
+      normalizeDate_: (v) => v, normalizeTime_: (v) => v, fmtDate_: () => 'd', fmtTime_: () => 't',
+      Utilities: { getUuid: () => 'u' },
+      writeAuditLog_: () => {}, notifyManagersOfAdjustRequests_: () => {}, console: { warn() {} } });
+    ['sheetSafe_', 'sheetSafeRow_', 'sheetTextRows_', 'appendRowsTextSafe_', 'parAction_', 'confirmRequestTarget_', 'confirmRequestError_', 'submitPunchAdjustRequests']
+      .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    return { res: JSON.parse(JSON.stringify(ctx.submitPunchAdjustRequests(requests))), ops: JSON.parse(JSON.stringify(ops)) };
+  };
+  const D = '2026-09-30';
+  ['12/5', '8:05', '=SUM(1)', '+1 hour, forgot'].forEach((why) => {
+    const r = run([{ date: D, time: '17:00', punchType: 'ClockOut', reason: why }], '=Ann');
+    assert.ok(r.res.success, r.res.error);
+    const fmt = r.ops.filter((o) => o[0] === 'fmt'), val = r.ops.filter((o) => o[0] === 'val');
+    assert.deepStrictEqual(fmt, [['fmt', 2, cfg.PAR.REASON + 1, 1, 1, '@']], 'THE GAP: the reason cell was never a text cell — ' + why);
+    assert.strictEqual(val.length, 1, 'one row written');
+    assert.ok(r.ops.indexOf(fmt[0]) < r.ops.indexOf(val[0]) || JSON.stringify(r.ops[0]) === JSON.stringify(fmt[0]), 'formatted BEFORE the write');
+    const row = val[0][3][0];
+    assert.strictEqual(row[cfg.PAR.REASON], why, 'and written exactly as typed — "' + why + '" (no apostrophe added: an @ cell does not parse it)');
+    assert.strictEqual(row[cfg.PAR.EMP_NAME], "'=Ann", 'every other cell is still sheet-safe');
+    assert.strictEqual(row.length, 12, 'the row keeps its twelve columns');
+    assert.strictEqual(row[cfg.PAR.STATUS], 'Pending');
+  });
+  // (2) The archive mover is given the reason column — and only when the live tab has it.
+  const T = vm.createContext({ ADP_TEXT_IDX: JSON.parse(JSON.stringify(cfg.ADP_TEXT_IDX)) });
+  vm.runInContext(extractRawFunction('Code.js', 'timesheetArchiveTextIdx_'), T);
+  const idx = (w) => JSON.parse(JSON.stringify(T.timesheetArchiveTextIdx_(w)));
+  assert.deepStrictEqual(idx(9), [], 'a nine-column tab has no column K to format');
+  assert.deepStrictEqual(idx(10), [], 'nor one that ends at the Inferred mark');
+  assert.deepStrictEqual(idx(11), [cfg.ADP.ADJ_REASON], 'THE GAP: the reason moved to the archive through an ordinary cell');
+  assert.deepStrictEqual(idx(14), [cfg.ADP.ADJ_REASON]);
+  const moved = (liveCols) => {
+    let got = null;
+    const log = c23Log_();
+    const ctx = c23AutoCtx_(log, { getTimesheetArchiveDays_: () => 400, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      CONFIG: { ADP_TAB: 'Timesheet' }, ADP: JSON.parse(JSON.stringify(cfg.ADP)), ADP_TEXT_IDX: JSON.parse(JSON.stringify(cfg.ADP_TEXT_IDX)),
+      TIMESHEET_ARCHIVE_MAX_ROWS_PER_RUN: 500, TIMESHEET_ARCHIVE_TAB: 'TimesheetArchive', _SYSTEM_AUDIT_EMP_: {},
+      getAdpSS_: () => ({ getSheetByName: () => ({ getLastColumn: () => liveCols }) }), getOrCreateTimesheetArchiveTab_: () => ({}),
+      archiveSheetRowsOlderThan_: (a, b, col, cut, opts) => { got = JSON.parse(JSON.stringify(opts)); return 3; }, writeAuditLog_: () => {} });
+    autoContract_(ctx);
+    ['timesheetArchiveTextIdx_', 'archiveOldTimesheetRows'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    ctx.archiveOldTimesheetRows();
+    return got;
+  };
+  assert.deepStrictEqual(moved(11), { headerRows: 2, width: 11, textIdx: [cfg.ADP.ADJ_REASON], maxRows: 500 }, 'the nightly mover names column K');
+  assert.deepStrictEqual(moved(9), { headerRows: 2, width: 9, textIdx: [], maxRows: 500 }, 'and nothing on a tab without it');
+  // (3) The real mover formats what it is told: a reason that looks like a date arrives as typed.
+  const fmts = [], vals = [];
+  const M = vm.createContext({ parseRetentionDateMs_: (v) => Date.parse(v), CN_HEADERS: [], Array, Date, Math, console: { warn() {} }, SpreadsheetApp: { flush() {} } });
+  ['sheetSafe_', 'sheetTextRows_', 'contiguousRowRunsDesc_', 'archiveSheetRowsOlderThan_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), M));
+  const liveRows = [['h1'], ['h2'], ['E1', 'Ann', '2025-01-02', '08:00:00', 'IN', '', '', '', 'ADJ-ClockIn', '', '12/5']];
+  const liveSh = { getLastRow: () => liveRows.length, getDataRange: () => ({ getValues: () => liveRows.map((r) => r.slice()) }), getMaxRows: () => 1000, deleteRows() {}, deleteRow() {}, insertRowAfter() {} };
+  const archSh = { getMaxColumns: () => 26, getMaxRows: () => 1000, getLastRow: () => 2, insertRowsAfter() {}, insertColumnsAfter() {},
+    getRange: (r, c, n, w) => ({ setNumberFormat: (f) => { fmts.push([r, c, n, w, f]); }, setValues: (v) => { vals.push(v); } }) };
+  assert.strictEqual(M.archiveSheetRowsOlderThan_(liveSh, archSh, cfg.ADP.DATE, Date.parse('2026-01-01'), { headerRows: 2, width: 11, textIdx: [cfg.ADP.ADJ_REASON] }), 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(fmts)), [[3, cfg.ADP.ADJ_REASON + 1, 1, 1, '@']], 'the archive\'s reason cell is formatted @ for the moved row');
+  assert.strictEqual(vals[0][0][cfg.ADP.ADJ_REASON], '12/5', 'and "12/5" arrives as typed');
+});
+
+console.log('\nCycle 28 FO-28-7 (operator 2026-12-11) — a failed period export stays failed until that period is exported');
+
+test('FO-28-7: the failed-export list — a key per period, a failure added once (its first day kept), a later success of the same period removed, the newest twelve kept; a manual range covers only a period that lies inside it (pure)', () => {
+  const c = c28OwedLoad_(vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} } }), {});
+  const K = c.exportOwedKey_('Biweekly', { start: '2026-11-23', end: '2026-12-06' });
+  assert.strictEqual(K, 'Biweekly|2026-11-23..2026-12-06');
+  assert.strictEqual(c.exportOwedLabel_(K), 'Biweekly 2026-11-23 to 2026-12-06');
+  // Parse: anything that is not the map is an empty list; a key that is not a period is dropped.
+  ['', 'null', '[]', '"x"', '{bad', '7'].forEach((s) => assert.deepStrictEqual(hJ(c.exportOwedParse_(s)), {}, s));
+  assert.deepStrictEqual(hJ(c.exportOwedParse_(JSON.stringify({ [K]: { at: '2026-12-07', message: 'm' }, junk: { at: 'x' }, 'Monthly|2026-11..2026-12': {} }))), { [K]: { at: '2026-12-07', message: 'm' } });
+  // Fold: added; a second failure of the same period keeps the FIRST day; the stored message is bounded.
+  let m = hJ(c.exportOwedFold_({}, [{ key: K, failed: true, message: 'x'.repeat(500) }], '2026-12-07'));
+  assert.deepStrictEqual(Object.keys(m), [K]);
+  assert.ok(m[K].at === '2026-12-07' && m[K].message.length === 200, 'bounded: ' + m[K].message.length);
+  m = hJ(c.exportOwedFold_(m, [{ key: K, failed: true, message: 'again' }], '2026-12-09'));
+  assert.deepStrictEqual(m[K], { at: '2026-12-07', message: 'again' }, 'the day it FIRST failed is the day it has been owed since');
+  // A run that exported another period leaves it; one that exported THIS period takes it out.
+  assert.deepStrictEqual(Object.keys(hJ(c.exportOwedFold_(m, [{ key: 'Monthly|2026-11-01..2026-11-30', failed: false, message: '' }], '2026-12-09'))), [K]);
+  assert.deepStrictEqual(hJ(c.exportOwedFold_(m, [{ key: K, failed: false, message: '' }], '2026-12-09')), {}, 'the same period sent on a re-run is no longer owed');
+  assert.deepStrictEqual(hJ(c.exportOwedFold_(m, [], '2026-12-09')), m, 'a morning with no export due changes nothing');
+  assert.deepStrictEqual(hJ(c.exportOwedFold_(m, [null, {}], '2026-12-09')), m);
+  // The cap: the newest by the day they failed.
+  const many = [];
+  for (let i = 1; i <= 15; i++) many.push({ key: 'Biweekly|2025-01-' + String(i).padStart(2, '0') + '..2025-01-' + String(i).padStart(2, '0'), failed: true, message: 'm' + i, day: '2025-02-' + String(i).padStart(2, '0') });
+  let acc = {};
+  many.forEach((r) => { acc = hJ(c.exportOwedFold_(acc, [r], r.day)); });
+  assert.strictEqual(Object.keys(acc).length, c.EXPORT_OWED_MAX);
+  assert.ok(!acc[many[0].key] && !acc[many[2].key] && acc[many[3].key] && acc[many[14].key], 'the three OLDEST are the ones let go');
+  // Covered: the whole period inside the exported range — not a part of it, not a neighbour.
+  const owed = { [K]: { at: '2026-12-07', message: '' }, 'Monthly|2026-11-01..2026-11-30': { at: '2026-12-01', message: '' } };
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-23', '2026-12-06')), [K], 'the exact period');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-01', '2026-12-31')), [K, 'Monthly|2026-11-01..2026-11-30'], 'a wider range covers both');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-24', '2026-12-06')), [], 'one day short at the start is NOT the period');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-11-23', '2026-12-05')), [], 'nor one day short at the end');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '2026-12-07', '2026-12-20')), []);
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(owed, '', '')), [], 'no range covers nothing');
+  assert.deepStrictEqual(hJ(c.exportOwedCovered_(null, '2026-01-01', '2026-12-31')), []);
+  // Earlier: oldest first, in words that say what to do; one this run just failed is not said twice.
+  const said = hJ(c.exportOwedEarlier_(owed, [{ key: K, failed: true }]));
+  assert.deepStrictEqual(said, ['Monthly 2026-11-01 to 2026-11-30 export failed on 2026-12-01 and has not been exported since — export that period by hand (Manage Time → ADP export) to clear this']);
+  assert.deepStrictEqual(hJ(c.exportOwedEarlier_(owed, [])).map((s) => s.slice(0, 7)), ['Monthly', 'Biweekl'], 'oldest first');
+  assert.deepStrictEqual(hJ(c.exportOwedEarlier_(owed, [{ key: K, failed: false }])).length, 2, 'a result that did not fail hides nothing');
+  assert.deepStrictEqual(hJ(c.exportOwedEarlier_({}, [])), []);
+});
+
+test('FO-28-7: the daily check keeps ending FAILED for a period whose export failed — the next morning does not clear it; a manual export that covers the period does, and says so; a part of the period, or a manual export that failed, does not (driven through runDailyExportCheck and exportAdpRange over one list)', () => {
+  const store = {}, stamps = [], errs = [], cleared = [], audits = [];
+  let nowIso = '2026-12-01T06:30:00Z', sender = () => ({ failed: false }), gen = () => ({ url: 'u', fileId: 'F1', fileName: 'n', rowCount: 9 });
+  let day = { today: '2026-12-01', send: true, why: '', since: '2026-11-30', daysBack: 1 };
+  const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+    assertManagerCaller_() {}, stampDigestLastRun_: (k) => stamps.push(k),
+    stampAutomationError_: (k, m, x) => errs.push([k, m, x && x.status]), clearAutomationError_: (k) => cleared.push(k),
+    fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: () => ({ start: '2026-11-01', end: '2026-11-30' }),
+    getCurrentBiweeklyRange_: () => null, sendAutomatedExport_: (kind, range) => sender(kind, range),
+    getEmployeeInfo_: () => ({ id: 'M1', isManager: true }), generateExportSheet_: (s, e, f) => gen(s, e, f),
+    writeAuditLog_: (emp, action, target, a, b, n, note) => audits.push([action, target, note]) });
+  c.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(nowIso); } };
+  autoContract_(c);
+  c.mailRunToday_ = () => day;
+  c28OwedLoad_(c, store);
+  vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck') + '\n' + extractRawFunction('Code.js', 'exportAdpRange'), c);
+  const P = c.EXPORT_OWED_PROP, K = 'Monthly|2026-11-01..2026-11-30';
+  const reset = () => { errs.length = 0; cleared.length = 0; audits.length = 0; };
+  const morning = (iso) => { nowIso = iso + 'T06:30:00Z'; day = { today: iso, send: true, why: '', since: iso, daysBack: 1 }; reset(); return c.runDailyExportCheck(); };
+
+  // The 1st: the month's export fails. Recorded by period.
+  sender = () => ({ failed: true, message: 'Monthly export 2026-11-01 to 2026-11-30 failed: quota' });
+  let r = morning('2026-12-01');
+  assert.strictEqual(r.outcome.status, 'failed');
+  assert.strictEqual(r.outcome.message, 'Monthly export 2026-11-01 to 2026-11-30 failed: quota', 'the run that failed says it once — not again as "earlier"');
+  assert.deepStrictEqual(JSON.parse(store[P]), { [K]: { at: '2026-12-01', message: 'Monthly export 2026-11-01 to 2026-11-30 failed: quota' } });
+  // The 2nd: nothing is due. THE DEFECT: this run ended ok and cleared the stamp.
+  sender = () => { throw new Error('no export is due on the 2nd'); };
+  r = morning('2026-12-02');
+  assert.strictEqual(r.outcome.status, 'failed', 'still failed the morning after');
+  assert.strictEqual(r.outcome.message, 'Monthly 2026-11-01 to 2026-11-30 export failed on 2026-12-01 and has not been exported since — export that period by hand (Manage Time → ADP export) to clear this');
+  assert.deepStrictEqual([errs.length, errs[0][0], errs[0][2], cleared], [1, 'DailyExportCheck', 'failed', []], 'stamped again under the check\'s key; nothing cleared');
+  assert.ok(r.failedExports === 0 && r.owedExports === 1);
+  // And the 3rd, and on a weekend the run is idle — the stamp stands either way.
+  assert.strictEqual(morning('2026-12-03').outcome.status, 'failed');
+  nowIso = '2026-12-05T06:30:00Z'; day = { today: '2026-12-05', send: false, why: 'Saturday', since: '2026-12-04', daysBack: 0 }; reset();
+  assert.strictEqual(c.runDailyExportCheck().outcome.status, 'idle');
+  assert.deepStrictEqual([errs, cleared], [[], []]);
+  assert.ok(store[P], 'the list is untouched by a day mail does not go out');
+
+  // A manual export of PART of the period is not the period.
+  reset();
+  let x = c.exportAdpRange('2026-11-15', '2026-11-30');
+  assert.ok(x.success && Array.isArray(x.clearedFailedExports) && x.clearedFailedExports.length === 0 && store[P], JSON.stringify(x));
+  assert.ok(!/covers failed automated export/.test(audits[0][2]), audits[0][2]);
+  // A manual export that could not be generated clears nothing.
+  gen = () => ({ error: 'No punches in range.' });
+  x = c.exportAdpRange('2026-11-01', '2026-11-30');
+  assert.ok(x.error && store[P], 'a failed manual export is not an export');
+  // A refused caller clears nothing.
+  gen = () => ({ url: 'u', fileId: 'F2', fileName: 'n', rowCount: 9 });
+  c.getEmployeeInfo_ = () => ({ id: 'R1', isManager: false });
+  assert.ok(c.exportAdpRange('2026-11-01', '2026-11-30').error && store[P]);
+  c.getEmployeeInfo_ = () => ({ id: 'M1', isManager: true });
+  // The period itself, exported by hand: out of the list, said in the answer and on the audit row.
+  reset();
+  x = c.exportAdpRange('2026-11-01', '2026-11-30');
+  assert.deepStrictEqual(hJ(x.clearedFailedExports), ['Monthly 2026-11-01 to 2026-11-30']);
+  assert.ok(!(P in store), 'an empty list is no property at all');
+  assert.deepStrictEqual(audits.map((a) => a[0]), ['AdpExport']);
+  assert.ok(/9 rows → F2; covers failed automated export: Monthly 2026-11-01 to 2026-11-30$/.test(audits[0][2]), audits[0][2]);
+  // The next check is clean, and THAT clears the stamp — the contract's one recorder, nobody else.
+  r = morning('2026-12-07');
+  assert.strictEqual(r.outcome.status, 'ok');
+  assert.deepStrictEqual([errs, cleared], [[], ['DailyExportCheck']]);
+
+  // Two periods owed, one failing now: this run's first, then the earlier one.
+  store[P] = JSON.stringify({ 'Biweekly|2026-11-09..2026-11-22': { at: '2026-11-23', message: 'old' } });
+  sender = () => ({ failed: true, message: 'Monthly export 2026-11-01 to 2026-11-30 failed: quota' });
+  r = morning('2026-12-01');
+  assert.ok(/^Monthly export 2026-11-01 to 2026-11-30 failed: quota · Biweekly 2026-11-09 to 2026-11-22 export failed on 2026-11-23 and has not been exported since/.test(r.outcome.message), r.outcome.message);
+  assert.deepStrictEqual(Object.keys(JSON.parse(store[P])).sort(), ['Biweekly|2026-11-09..2026-11-22', K]);
+  // The operator runs the check again the same morning and the export goes: that period is no longer owed.
+  sender = () => ({ failed: false });
+  r = morning('2026-12-01');
+  assert.deepStrictEqual(Object.keys(JSON.parse(store[P])), ['Biweekly|2026-11-09..2026-11-22'], 'the period that was sent on the re-run leaves the list; the other stays');
+  assert.strictEqual(r.outcome.status, 'failed', 'and the check is still failed for the one that is owed');
+  // A wide manual export covers what is left.
+  x = c.exportAdpRange('2026-11-01', '2026-11-30');
+  assert.deepStrictEqual(hJ(x.clearedFailedExports), ['Biweekly 2026-11-09 to 2026-11-22']);
+  assert.ok(!(P in store));
+});
+
+test('FO-28-7: a list that cannot be read is not "nothing owed" — a run with no failure of its own ends IDLE (the stamp stands, nothing is cleared), a run with one still ends failed, and a manual export still succeeds (driven)', () => {
+  const stamps = [], errs = [], cleared = [];
+  const day = { today: '2026-12-02', send: true, why: '', since: '2026-12-01', daysBack: 1 };
+  const mk = (sender) => {
+    const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} },
+      Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super('2026-12-02T06:30:00Z'); } },
+      assertManagerCaller_() {}, stampDigestLastRun_: (k) => stamps.push(k),
+      stampAutomationError_: (k, m, x) => errs.push([k, m, x && x.status]), clearAutomationError_: (k) => cleared.push(k),
+      fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: () => ({ start: '2026-11-01', end: '2026-11-30' }),
+      getCurrentBiweeklyRange_: (y) => ({ start: '2026-11-18', end: y }), sendAutomatedExport_: sender,
+      getEmployeeInfo_: () => ({ id: 'M1', isManager: true }), generateExportSheet_: () => ({ url: 'u', fileId: 'F', fileName: 'n', rowCount: 1 }), writeAuditLog_() {} });
+    autoContract_(c);
+    c.mailRunToday_ = () => day;
+    c28OwedLoad_(c, {});
+    c.PropertiesService = { getScriptProperties: () => { throw new Error('Service unavailable: Properties'); } };
+    vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck') + '\n' + extractRawFunction('Code.js', 'exportAdpRange'), c);
+    return c;
+  };
+  let r = mk(() => ({ failed: false })).runDailyExportCheck();
+  assert.strictEqual(r.outcome.status, 'idle', 'could not check is not checked (g128)');
+  assert.ok(/Service unavailable/.test(r.owedError));
+  assert.deepStrictEqual([errs, cleared, stamps], [[], [], ['exportCheck']], 'neither stamped nor cleared; the heartbeat says the check ran');
+  r = mk(() => ({ failed: true, message: 'Biweekly export failed: boom' })).runDailyExportCheck();
+  assert.deepStrictEqual([r.outcome.status, r.outcome.message], ['failed', 'Biweekly export failed: boom'], 'this run\'s own failure is still said');
+  const x = mk(() => ({ failed: false })).exportAdpRange('2026-11-01', '2026-11-30');
+  assert.ok(x.success === true && hJ(x.clearedFailedExports).length === 0, 'the export is done whatever the list did: ' + JSON.stringify(x));
+});
+
+test('FO-28-7: the export dialog says which failed automated export this one covers — escaped, and nothing when there is none; the call site passes the answer\'s list (pure + source)', () => {
+  const pc = vm.createContext({ String, esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') });
+  vm.runInContext(extractFunction('tc/script_manager.html', 'expClearedHtml_'), pc);
+  const f = pc.expClearedHtml_;
+  assert.strictEqual(f(), '');
+  assert.strictEqual(f([]), '');
+  const html = f(['Monthly 2026-11-01 to 2026-11-30', 'Biweekly <b>x</b>']);
+  assert.ok(/^<div class="exp-inferred">This export covers the automated export that failed for Monthly 2026-11-01 to 2026-11-30; Biweekly &lt;b&gt;x&lt;\/b&gt;\. The failed Daily export check clears the next time it runs\.<\/div>$/.test(html), html);
+  const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
+  assert.ok(/\+ expClearedHtml_\(result\.clearedFailedExports\);/.test(mgr), 'drawn in the export result');
+});
+
+// ---------------------------------------------------------------------------
+// Cycle 28 Batch 3 — Spanish Inbox and Dept Requests: act on what the card
+// showed (F22, F23, F20, F21, F24, F25).
+console.log('\nCycle 28 Batch 3 — Spanish Inbox and Dept Requests: act on what the card showed (F22, F23, F20, F21, F24, F25)');
+
+// The app's own assignment note, in the words the REAL builder writes (g116 —
+// a fixture typed by hand passes on a rule that cannot fire).
+const c28Note_ = (kind) => hJ(sp1Ctx_({}, ['spanishThreadNoticeParts_']).spanishThreadNoticeParts_({ assignee: 'Ana (ana@x)', actor: 'Boss', kind: kind || 'vm' })).text;
+const c28T = 1790000000000, c28M = 60000;
+const c28Vm_ = (ms, body) => b13Msg_('no-reply@8x8.com', ms, body || 'Duration: 1:00', 'New voicemail from Ana via A_Q_Spanish');
+// The REAL voicemail fold beside the REAL walks, over one thread.
+const c28FoldCtx_ = (thread) => b13Ctx_(['spanishVmFold_', 'spanishManualStamps_', 'spanishVmResolution_', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishEpisodes_', 'spanishVmMatch_',
+  'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_', 'spanishVmDurationSec_', 'spanishVmTooShort_'], {
+  getSpanishVmMinSeconds_: () => 5, getSpanishVmSender_: () => 'no-reply@8x8.com', getSpanishVmFilter_: () => 'A_Q_Spanish',
+  GmailApp: { search: () => [thread] }, spanishVmQuery_: () => 'q', SPANISH_THREAD_SCAN_MAX: 200, emailAddrOnly_: b13Addr_ });
+
+test('Cycle 28 F20: the app\'s own on-thread assignment note does not resolve the voicemail it assigns — the voicemail fold asks the roles walk\'s rule, so the list and the resolve walk agree; a member\'s real answer (even one that quotes the note) still resolves (driven through the real fold and the real walks)', () => {
+  const note = c28Note_('vm');
+  const run = (msgs, members) => {
+    const ctx = c28FoldCtx_(b13Th_('v1', msgs));
+    const have = Object.keys(members).length > 0;
+    const rows = b10J(ctx.spanishVmFold_(7, {}, members, have, {}).rows).map((r) => [r.msgIndex, r.resolveMs, r.resolverFrom]);
+    const open = ctx.spanishWalksOpen_(ctx.spanishThreadWalks_(msgs, { members: members, haveMembers: have, vmSender: 'no-reply@8x8.com', vmFilter: 'A_Q_Spanish' }), null);
+    return { rows, open };
+  };
+  const members = { 'ops@x': true, 'm@x': true };
+  // The note comes from the deploying mailbox — a member here.
+  let x = run([c28Vm_(c28T), b13Msg_('ops@x', c28T + 10 * c28M, note, 'Re: New voicemail')], members);
+  assert.deepStrictEqual(x.rows, [[0, null, '']], 'THE REGRESSION: the note read as a member\'s call back, so assigning the voicemail took it off the list');
+  assert.strictEqual(x.open, true, 'and the resolve walk says the same: still open');
+  // No member list: any other sender answers — the note still does not.
+  x = run([c28Vm_(c28T), b13Msg_('ops@x', c28T + 10 * c28M, note, 'Re: New voicemail')], {});
+  assert.deepStrictEqual([x.rows, x.open], [[[0, null, '']], true], 'with no member list too');
+  // Non-vacuous: a member's real answer resolves, and the two readers agree on that as well.
+  x = run([c28Vm_(c28T), b13Msg_('ops@x', c28T + 10 * c28M, note, 'Re'), b13Msg_('m@x', c28T + 20 * c28M, 'Listo, ya la llamé', 'Re')], members);
+  assert.deepStrictEqual([x.rows, x.open], [[[0, c28T + 20 * c28M, 'm@x']], false], 'the answer after the note resolves it — credited to the member, never to the note');
+  x = run([c28Vm_(c28T), b13Msg_('m@x', c28T + 20 * c28M, 'Ya la llamé.\n\n> ' + note.split('\n').join('\n> '), 'Re')], members);
+  assert.deepStrictEqual([x.rows, x.open], [[[0, c28T + 20 * c28M, 'm@x']], false], 'an answer that QUOTES the note opens with the member\'s own words: it answers');
+});
+
+test('Cycle 28 F21: an AUTOMATIC message from a member — or, with no member list, from anyone — does not answer a request: neutral in the roles walk and in the voicemail fold, by header or by subject; a member\'s real answer, and one whose headers cannot be read, still answer (driven)', () => {
+  const c = c26SpCtx_({}, ['spanishThreadWalks_', 'spanishWalksOpen_']);
+  const auto = (from, ms, extra) => sp1Msg_(from, ms, 'I am out of the office until Monday.', null, extra);
+  const roles = (msgs, members) => hJ(c.spanishThreadRoles_(msgs, 'email', members, Object.keys(members).length > 0)).map((e) => e.role);
+  const m = { 'm@ums.com': true };
+  const req = sp1Msg_('rep@ums.com', 100, 'Necesito ayuda');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getHeader: (h) => (h === 'Auto-Submitted' ? 'auto-replied' : '') })], m), ['request', 'other'],
+    'THE REGRESSION: a member\'s out-of-office, answering the reply-all, was the request\'s answer');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getHeader: (h) => (h === 'X-Autoreply' ? 'yes' : '') })], m), ['request', 'other'], 'by the X-Autoreply header');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getSubject: () => 'Automatic reply: Ayuda' })], m), ['request', 'other'], 'by its subject');
+  assert.deepStrictEqual(roles([req, auto('m@ums.com', 150, { getSubject: () => 'Respuesta automática: Ayuda' })], m), ['request', 'other'], 'by its Spanish subject');
+  assert.deepStrictEqual(roles([req, auto('mailer-daemon@googlemail.com', 150, { getSubject: () => 'Delivery Status Notification (Failure)' })], {}), ['request', 'other'],
+    'THE REGRESSION: with no member list any other sender answers — so a bounce closed the request');
+  // Non-vacuous, and the direction the rule fails in (g159: toward a look is for CLOSING — an unread header leaves the answer an answer, as F10 chose).
+  assert.deepStrictEqual(roles([req, sp1Msg_('m@ums.com', 150, 'Listo, ya la llamé')], m), ['request', 'resolver'], 'a real answer answers');
+  assert.deepStrictEqual(roles([req, sp1Msg_('m@ums.com', 150, 'Listo', null, { getHeader: (h) => (h === 'Auto-Submitted' ? 'no' : '') })], m), ['request', 'resolver'], 'Auto-Submitted: no is a person');
+  assert.deepStrictEqual(roles([req, sp1Msg_('m@ums.com', 150, 'Listo', null, { getHeader: () => { throw new Error('no header access'); } })], m), ['request', 'resolver'], 'a header that cannot be read is "not automatic"');
+  assert.deepStrictEqual(roles([auto('m@ums.com', 100, { getSubject: () => 'Automatic reply: x' })], m), ['request'], 'the first message is the request whatever it is');
+  // What that means for the list: the request is still open.
+  const walks = (msgs) => hJ(c.spanishThreadWalks_(msgs, { members: m, haveMembers: true, vmSender: '', vmFilter: '' }));
+  assert.strictEqual(c.spanishWalksOpen_(walks([req, auto('m@ums.com', 150, { getHeader: (h) => (h === 'Auto-Submitted' ? 'auto-replied' : '') })]), null), true, 'still open');
+  assert.strictEqual(c.spanishWalksOpen_(walks([req, sp1Msg_('m@ums.com', 150, 'Listo')]), null), false);
+  // The voicemail fold asks the same rule.
+  const oooVm = Object.assign(b13Msg_('m@x', c28T + 10 * c28M, 'Fuera de la oficina', 'Automatic reply: New voicemail'), { getHeader: () => '' });
+  const f = c28FoldCtx_(b13Th_('v1', [c28Vm_(c28T), oooVm]));
+  assert.deepStrictEqual(b10J(f.spanishVmFold_(7, {}, { 'm@x': true }, true, {}).rows).map((r) => r.resolveMs), [null], 'a member\'s automatic reply on a voicemail thread is not a call back');
+  // The pure rule the two readers share.
+  const n = sp1Ctx_({}, []);
+  assert.strictEqual(n.spanishAnswerNeutral_(sp1Msg_('m@x', 1, c28Note_('email'))), true, 'the app\'s note');
+  assert.strictEqual(n.spanishAnswerNeutral_(sp1Msg_('m@x', 1, 'Listo')), false, 'a person\'s answer');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'spanishVmFold_')) + stripJsComments_(extractRawFunction('Code.js', 'spanishThreadRoles_'));
+  assert.strictEqual((src.match(/spanishAnswerNeutral_\(/g) || []).length, 2, 'ONE rule, asked by both readers (g126)');
+});
+
+test('Cycle 28 F22: the stale-card rule (pure) — stale only when EVERY walk holds a request newer than the card showed; no shownMs (an older page) is never stale; the newest request of a walk; one thread\'s shownMs out of the bulk map', () => {
+  const c = vm.createContext({ String, Number, Object, Array });
+  vm.runInContext(['spanishNewestRequestMs_', 'spanishCardStale_', 'spanishSeenOf_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), c);
+  const S = c.spanishCardStale_;
+  assert.strictEqual(S(100, [200]), true, 'a request newer than the card showed');
+  assert.strictEqual(S(100, [100]), false, 'the one the card showed');
+  assert.strictEqual(S(100, [200, 100]), false, 'newer under the email walk only — a hang-up the voicemail list hides: the card stays resolvable');
+  assert.strictEqual(S(100, [200, 300]), true, 'newer under every walk');
+  [0, undefined, null, '', 'abc', -5, NaN].forEach((s) => assert.strictEqual(S(s, [200]), false, 'no usable shownMs (' + String(s) + ') — an older page — is never stale'));
+  assert.strictEqual(S(100, []), false, 'nothing computed: not stale');
+  assert.strictEqual(S('100', ['200']), true, 'numbers that crossed the wire as strings');
+  assert.strictEqual(c.spanishNewestRequestMs_([{ role: 'request', ms: 1 }, { role: 'resolver', ms: 5 }, { role: 'request', ms: 3 }, { role: 'other', ms: 9 }]), 3, 'requests only — an answer or a thank-you is not one');
+  assert.strictEqual(c.spanishNewestRequestMs_([]), 0);
+  assert.strictEqual(c.spanishNewestRequestMs_(null), 0);
+  const O = c.spanishSeenOf_;
+  assert.deepStrictEqual([O({ a: 5 }, 'a'), O({ a: '7' }, 'a'), O({ a: 5 }, 'b'), O({ a: -1 }, 'a'), O({ a: 'x' }, 'a'), O(null, 'a'), O('str', 'a'), O({}, 'toString'), O({}, '__proto__')],
+    [5, 7, 0, 0, 0, 0, 0, 0, 0], 'an own key holding a positive number, else none');
+});
+
+const c28ResolveCtx_ = (threads, manual, log) => c26SpCtx_({ SPANISH_BULK_RESOLVE_MAX: 10, getEmployeeInfo_: () => ({ email: 'ana@ums.com', name: 'Ana' }), canSeeSpanishInbox_: () => true,
+  GmailApp: { getThreadById: (t) => (threads[t] ? { getMessages: () => threads[t] } : null) },
+  getSpanishInboxAddress_: () => 'sp@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'm@ums.com': true }),
+  getSpanishVmSender_: () => 'pbx@x', getSpanishVmFilter_: () => 'VM', getSpanishVmMinSeconds_: () => 5,
+  spanishVmMatch_: (from, subj) => /pbx@x/.test(from) && /VM/.test(subj),
+  LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() { log.push('unlock'); } }) },
+  spanishManualResolvedMap_: () => { log.push('fold'); return manual || {}; },
+  getOrCreateSpanishResolvedSheet_: () => ({ appendRow: (r) => log.push('row:' + r[1]) }), sheetSafeRow_: (r) => r,
+  appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1]).join(',')),
+  fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a) => log.push('audit:' + a),
+  spanishPendingIdsDrop_: (t) => log.push('drop:' + t), spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
+  spanishSelfAddrs_: () => ({ 'ops@ums.com': true }), spanishThreadKind_: () => 'email',
+  spanishSendResolveReply_: (m) => { log.push('reply:' + Object.keys(threads).filter((k) => threads[k] === m)[0]); return { sent: true }; } },
+['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishRolesCtx_', 'spanishThreadWalks_', 'spanishWalksOpen_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveReplyNote_',
+ 'spanishVmDurationSec_', 'spanishVmTooShort_', 'resolveSpanishThread', 'spanishResolveActor_', 'resolveSpanishThreads']);
+const c28ResolveThreads_ = () => {
+  const vmM = (ms, dur) => sp1Msg_('pbx@x', ms, 'Duration: ' + dur, null, { getSubject: () => 'VM from 555' });
+  return {
+    fresh: [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda')],
+    newer: [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda'), sp1Msg_('rep@ums.com', 300, 'Otra pregunta sobre el pedido 4471')],
+    answered: [sp1Msg_('rep@ums.com', 100, 'Necesito ayuda'), sp1Msg_('m@ums.com', 150, 'Listo, ya la llamé')],
+    vmNew: [vmM(100, '1:00'), vmM(300, '0:45')],
+    vmHang: [vmM(100, '1:00'), vmM(300, '0:02')],   // the later one is a hang-up the list hides (SP4)
+  };
+};
+
+test('Cycle 28 F22: resolving from a stale card is REFUSED — a request newer than the card showed is named, nothing is written and no reply goes out; the card\'s own request, an older page (no shownMs) and a later hang-up the list hides still resolve; "already" comes first (driven through resolveSpanishThread)', () => {
+  const one = (tid, seenMs) => { const log = []; const c = c28ResolveCtx_(c28ResolveThreads_(), {}, log); return { r: hJ(c.resolveSpanishThread(tid, 'reached', '', '', seenMs)), log, c }; };
+  let x = one('newer', 100);
+  assert.ok(x.r.stale === true && /newer request arrived/.test(x.r.error) && !x.r.success, 'THE REGRESSION: the follow-up nobody had read was stamped resolved: ' + JSON.stringify(x.r));
+  assert.strictEqual(x.r.error, x.c.SPANISH_STALE_CARD_MSG, 'the one message');
+  assert.ok(!x.log.some((e) => /^row:|^reply:|^audit:|^drop:/.test(e)), 'no resolve row, no "resolved" reply, no audit row, the cached ids untouched: ' + x.log.join(','));
+  assert.ok(x.log.indexOf('lock') >= 0 && x.log.indexOf('unlock') > x.log.indexOf('lock'), 'the lock it took is released');
+  x = one('newer', 300);
+  assert.ok(x.r.success && !x.r.stale && x.log.includes('row:newer') && x.log.includes('reply:newer'), 'a card that showed the follow-up resolves it');
+  x = one('newer');
+  assert.ok(x.r.success && x.log.includes('row:newer'), 'an older page sends no shownMs and resolves as before');
+  x = one('fresh', 100);
+  assert.ok(x.r.success && x.log.includes('row:fresh'), 'non-vacuous: nothing newer, resolved');
+  x = one('answered', 50);
+  assert.ok(x.r.success && x.r.already && !x.r.stale, '"already" is judged first: nothing is open, so there is nothing a newer card would show');
+  // A voicemail thread: the fold's rule decides what "newer" is.
+  x = one('vmNew', 100);
+  assert.ok(x.r.stale === true && !x.log.some((e) => /^row:/.test(e)), 'THE REGRESSION: a second voicemail that arrived after the card was painted was closed with the first');
+  x = one('vmNew', 300);
+  assert.ok(x.r.success && x.log.includes('row:vmNew'), 'the card that shows the newest voicemail resolves');
+  x = one('vmHang', 100);
+  assert.ok(x.r.success && !x.r.stale && x.log.includes('row:vmHang'), 'a hang-up the list hides is not a request nobody saw — or no refresh could ever make the card resolvable');
+  // Where the rule sits: read before the lock (Gmail), refused inside it after "already".
+  const src = stripJsComments_(extractRawFunction('Code.js', 'resolveSpanishThread'));
+  assert.ok(src.indexOf('spanishNewestByWalk_(') > 0 && src.indexOf('spanishNewestByWalk_(') < src.indexOf('lock.waitLock('), 'the Gmail reads never hold the lock (g17)');
+  assert.ok(src.indexOf('already: true') < src.indexOf('stale: true') && src.indexOf('stale: true') < src.indexOf('.appendRow('), 'after "already", before the write');
+});
+
+test('Cycle 28 F22: the bulk resolve judges each request by its own card — a stale one is NAMED in `failed` with `stale`, the rest resolve in the ONE write, and a selection with no map resolves as before (driven through resolveSpanishThreads)', () => {
+  const run = (ids, seen) => { const log = []; const c = c28ResolveCtx_(c28ResolveThreads_(), {}, log); return { r: hJ(c.resolveSpanishThreads(ids, 'reached', '', '', seen)), log, c }; };
+  let x = run(['fresh', 'newer', 'vmHang', 'vmNew', 'answered'], { fresh: 100, newer: 100, vmHang: 100, vmNew: 100, answered: 50 });
+  assert.deepStrictEqual([x.r.resolved, x.r.already], [['fresh', 'vmHang'], ['answered']]);
+  assert.deepStrictEqual(x.r.failed, [{ threadId: 'newer', error: x.c.SPANISH_STALE_CARD_MSG, stale: true }, { threadId: 'vmNew', error: x.c.SPANISH_STALE_CARD_MSG, stale: true }],
+    'each stale request named with the reason, never resolved unseen and never dropped');
+  assert.deepStrictEqual(x.log.filter((e) => /^rows:|^reply:/.test(e)), ['rows:fresh,vmHang', 'reply:fresh', 'reply:vmHang'], 'ONE write, and a reply only where it resolved');
+  x = run(['fresh', 'newer']);
+  assert.deepStrictEqual([x.r.resolved, x.r.failed], [['fresh', 'newer'], []], 'an older page: no map, resolved as before');
+  x = run(['newer'], { fresh: 100 });
+  assert.deepStrictEqual(x.r.resolved, ['newer'], 'a request the map does not name has no card to be stale against');
+  // Each by its OWN card (a NO BITE said every card above showed the same time): one card showed its follow-up, the other did not show its second voicemail.
+  x = run(['newer', 'vmNew'], { newer: 300, vmNew: 100 });
+  assert.deepStrictEqual([x.r.resolved, x.r.failed.map((f) => f.threadId)], [['newer'], ['vmNew']], 'judged by the first card\'s time, the stale voicemail was resolved: ' + JSON.stringify(x.r));
+  x = run(['vmNew', 'newer'], { newer: 300, vmNew: 100 });
+  assert.deepStrictEqual([x.r.resolved, x.r.failed.map((f) => f.threadId)], [['newer'], ['vmNew']], 'in either order');
+});
+
+test('Cycle 28 F22: the pending card carries `shownMs` — the newest request it shows: an email card\'s follow-up (not its first message, not a thank-you), a voicemail card\'s newest pending voicemail (driven over a fake Gmail)', () => {
+  const NOW = Date.now(), H = 3600000;
+  const res = b13Pending_([
+    b13Th_('one', [b13Msg_('jo@x', NOW - 5 * H, 'primera')]),
+    b13Th_('two', [b13Msg_('jo@x', NOW - 9 * H, 'primera'), b13Msg_('m@x', NOW - 8 * H, 'listo'), b13Msg_('jo@x', NOW - 4 * H, 'otra pregunta 12'), b13Msg_('jo@x', NOW - 3 * H, 'y una cosa mas del pedido 9'), b13Msg_('jo@x', NOW - 2 * H, 'gracias')]),
+  ]).res;
+  const by = {}; res.pending.forEach((p) => { by[p.threadId] = p; });
+  assert.deepStrictEqual([by.one.shownMs, by.one.receivedMs], [NOW - 5 * H, NOW - 5 * H], 'one request: the card shows it');
+  assert.deepStrictEqual([by.two.shownMs, by.two.receivedMs], [NOW - 3 * H, NOW - 4 * H], 'a reopened thread: received when it reopened, SHOWN up to its newest request — the thank-you after it is not one');
+  // The voicemail card, through the real fold.
+  const T = NOW - 6 * H;
+  const thread = b13Th_('v1', [c28Vm_(T), c28Vm_(T + H), c28Vm_(T + 2 * H, 'Duration: 0:02')]);
+  const ctx = c28FoldCtx_(thread);
+  Object.assign(ctx, { SPANISH_ESCALATE_DAYS: 7, getSpanishInboxAddress_: () => 'es@x', getSpanishInboxMembers_: () => ({ 'm@x': true }), spanishSearchQuery_: () => 'q',
+    spanishManualResolvedMap_: () => ({}), spanishClaimsMap_: () => ({}), spanishPendingIdsPut_: () => {}, spanishVmTranscript_: () => '', spanishVmCaller_: () => '555' });
+  ctx.GmailApp = { search: (q) => (q === 'q' ? [] : [thread]) };
+  ctx.spanishVmQuery_ = () => 'vmq';
+  ['spanishPendingCore_', 'spanishClaimLive_', 'spanishEscalated_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  const vmRes = b10J(ctx.spanishPendingCore_(7, { email: 'm@x' }));
+  assert.ok(!vmRes.error, 'no error: ' + vmRes.error);
+  assert.deepStrictEqual(vmRes.pending.map((p) => [p.threadId, p.kind, p.shownMs, p.vmPending]), [['v1', 'voicemail', T + H, 2]],
+    'the newest voicemail the card shows — the hang-up after it is hidden, and is not what the card showed');
+});
+
+test('Cycle 28 F24: a claim asks the resolve\'s own open-request rule — a request a member has answered, or someone resolved, is refused as `gone` before the lock with no row and no email; an open one is claimed as before (driven through claimSpanishThread)', () => {
+  const NOW = Date.now(), H = 3600000;
+  const run = (msgs, manual, assignee) => {
+    const log = [];
+    const ctx = b13Ctx_(['claimSpanishThread', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_',
+      'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_'], {
+      getEmployeeInfo_: () => ({ email: 'boss@x', isManager: true }), canSeeSpanishInbox_: () => true,
+      GmailApp: { getThreadById: () => b13Th_('t1', msgs) },
+      getSpanishInboxAddress_: () => 'es@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'a@x': true, 'b@x': true }),
+      spanishManualResolvedMap_: () => (manual ? { t1: manual } : {}), getSpanishVmSender_: () => '', getSpanishVmFilter_: () => '', emailAddrOnly_: b13Addr_,
+      LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() {} }) },
+      spanishClaimsMap_: () => ({}),
+      getOrCreateSpanishClaimsSheet_: () => ({ appendRow: (r) => log.push('row:' + r[3]) }), sheetSafeRow_: (r) => r,
+      fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a) => log.push('audit:' + a), spanishBustClaimants_: () => {},
+      spanishRequestDetail_: () => ({}), spanishNotifyAll_: () => { log.push('notify'); return { notified: 1, onThread: 0 }; } });
+    vm.runInContext(c28StaleSrc_(), ctx);
+    return { r: b10J(ctx.claimSpanishThread('t1', assignee || '')), log, msg: ctx.SPANISH_GONE_CARD_MSG };
+  };
+  const req = b13Msg_('jo@x', NOW - 5 * H, 'primera');
+  let x = run([req, b13Msg_('a@x', NOW - 4 * H, 'listo')], null, 'b@x');
+  assert.deepStrictEqual(x.r, { error: x.msg, gone: true }, 'THE REGRESSION: a stale list claimed — and emailed an assignee about — a request a member had already answered');
+  assert.deepStrictEqual(x.log, [], 'refused before the lock: no claim row, no audit row, no email');
+  x = run([req], { by: 'boss@x', ms: NOW - 1 * H }, 'b@x');
+  assert.deepStrictEqual([x.r.gone, x.log], [true, []], 'resolved by a click: the same');
+  x = run([req], null, 'b@x');
+  assert.ok(x.r.success && x.r.claim.by === 'b@x' && x.log.join(',') === 'lock,row:b@x,audit:SpanishInboxClaim,notify', 'non-vacuous: an open request is assigned, and its assignee told: ' + x.log.join(','));
+  x = run([req, b13Msg_('a@x', NOW - 4 * H, 'listo'), b13Msg_('jo@x', NOW - 1 * H, 'otra pregunta 7')], null, '');
+  assert.ok(x.r.success && x.r.claim.by === 'boss@x', 'a reopened request is open: claimed');
+});
+
+test('Cycle 28 F24: the bulk assign lists an already-resolved request in `gone` — not claimed, not emailed about, and not a failure; the rest are assigned in the ONE write and the audit row counts it (driven through assignSpanishThreads)', () => {
+  const NOW = Date.now(), H = 3600000;
+  const threads = {
+    open1: [b13Msg_('jo@x', NOW - 5 * H, 'primera')],
+    done: [b13Msg_('jo@x', NOW - 5 * H, 'primera'), b13Msg_('a@x', NOW - 4 * H, 'listo')],
+    clicked: [b13Msg_('jo@x', NOW - 5 * H, 'primera')],
+    open2: [b13Msg_('li@x', NOW - 3 * H, 'segunda')],
+  };
+  const log = [];
+  const ctx = b13Ctx_(['assignSpanishThreads', 'spanishBulkIds_', 'spanishThreadFloorMs_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishClaimLive_', 'spanishVmMatch_',
+    'spanishThreadWalks_', 'spanishRolesOpen_', 'spanishWalksOpen_'], {
+    SPANISH_BULK_RESOLVE_MAX: 10, getEmployeeInfo_: () => ({ email: 'boss@x', isManager: true }), canSeeSpanishInbox_: () => true,
+    GmailApp: { getThreadById: (t) => (threads[t] ? b13Th_(t, threads[t]) : null) },
+    getSpanishInboxAddress_: () => 'es@x', spanishThreadInScope_: () => true, getSpanishInboxMembers_: () => ({ 'a@x': true, 'b@x': true }),
+    spanishManualResolvedMap_: () => ({ clicked: { by: 'boss@x', ms: NOW - 1 * H } }), getSpanishVmSender_: () => '', getSpanishVmFilter_: () => '', emailAddrOnly_: b13Addr_,
+    LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() {} }) },
+    spanishClaimsMap_: () => ({}), getOrCreateSpanishClaimsSheet_: () => 'SH',
+    appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1]).join(',')),
+    fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a, x1, x2, x3, n, note) => log.push('audit:' + note), spanishBustClaimants_: () => {},
+    spanishRequestDetail_: (th) => ({ threadId: th.getId() }),
+    spanishNotifyAll_: (picks, actor, details) => { log.push('notify:' + picks.map((p) => p.threadId).join(',') + ':' + Object.keys(details).join(',')); return { notified: 1, onThread: 0 }; } });
+  vm.runInContext(c28StaleSrc_(), ctx);
+  const r = b10J(ctx.assignSpanishThreads(['open1', 'done', 'clicked', 'open2', 'nope'], 'b@x'));
+  assert.deepStrictEqual(r.gone, ['done', 'clicked'], 'THE REGRESSION: both were claimed and their assignee emailed');
+  assert.deepStrictEqual([r.assigned.map((a) => a.threadId), r.failed.map((f) => f.threadId)], [['open1', 'open2'], ['nope']], 'the open ones are assigned; "gone" is not a failure — there is nothing to try again');
+  assert.deepStrictEqual(log.filter((e) => /^rows:|^notify:/.test(e)), ['rows:open1,open2', 'notify:open1,open2:open1,open2'], 'ONE write and ONE email, neither naming a resolved request');
+  assert.ok(/; failed=1; gone=2; threadIds=open1,open2$/.test(log.filter((e) => /^audit:/.test(e))[0]), 'the audit row counts them: ' + log.filter((e) => /^audit:/.test(e))[0]);
+  // The page's words for it.
+  const met = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  const pc = vm.createContext({ String, Object });
+  vm.runInContext(extractFnFrom(met, 'spanishBulkAssignText_'), pc);
+  const said = pc.spanishBulkAssignText_({ assigned: [{}, {}], already: [], failed: [], gone: ['x'], notified: 1 }, 'Bo');
+  assert.ok(/1 already resolved — removed from the list/.test(said), said);
+  assert.ok(!/already resolved/.test(pc.spanishBulkAssignText_({ assigned: [{}], already: [], failed: [], gone: [], notified: 0 }, 'Bo')), 'said only when there is one');
+});
+
+test('Cycle 28 F23: the bulk write plan (pure) — the resolve cells over the selected rows as blocks of neighbouring rows × neighbouring columns, the block holding Status LAST in each run; the single writer and the bulk share the ONE cell list', () => {
+  const c = vm.createContext({ DR: DR_D_ENUM, Array, Object, Number, String });
+  vm.runInContext(c28DrResolveSrc_(), c);
+  const cells = c.drResolveCells_('ana@ums.com', 'app', 'T');
+  const plan = hJ(c.drRunWrites_([9, 5, 6, 7], cells, DR_D_ENUM.STATUS));
+  const S = DR_D_ENUM.STATUS + 1, V = DR_D_ENUM.RESOLVED_VIA + 1;
+  assert.deepStrictEqual(plan.map((w) => [w.row, w.col, w.values.length, w.values[0].length, w.rows]),
+    [[5, V, 3, 1, [5, 6, 7]], [5, S, 3, 3, [5, 6, 7]], [9, V, 1, 1, [9]], [9, S, 1, 3, [9]]],
+    'three neighbouring rows are ONE block per column span — four writes for four requests, where the single writer makes sixteen');
+  assert.deepStrictEqual(plan[1].values[0], ['resolved', 'T', 'ana@ums.com'], 'Status · ResolvedAt · ResolvedBy, in column order');
+  assert.deepStrictEqual(plan[0].values, [['app'], ['app'], ['app']], 'ResolvedVia');
+  assert.ok(plan.every((w, i) => (i % 2 === 1) === (w.col === S)), 'the Status block is the LAST of its run — a row never reads resolved before its other cells are in');
+  assert.strictEqual(hJ(c.drRunWrites_(Array.from({ length: 50 }, (_, i) => i + 2), cells, DR_D_ENUM.STATUS)).length, 2, 'fifty requests sent one after another: two writes');
+  assert.deepStrictEqual(hJ(c.drRunWrites_([], cells, DR_D_ENUM.STATUS)), [], 'nothing to write');
+  assert.strictEqual(c.drResolveAuditNote_('R1', '', 'app'), 'reqId=R1; by=unknown; via=app');
+  // ONE cell list: both writers name it, and neither spells a column.
+  const single = stripJsComments_(extractRawFunction('Code.js', 'drResolveRowLocked_')), bulk = stripJsComments_(extractRawFunction('Code.js', 'resolveDeptRequests'));
+  assert.ok(/drResolveCells_\(/.test(single) && /drResolveCells_\(/.test(bulk) && !/getRange\([^)]*DR\.(STATUS|RESOLVED_)/.test(single + bulk), 'g126: one rule for the two writers — neither addresses a resolve column itself');
+  assert.ok(!/drResolveRowLocked_\(/.test(bulk), 'the bulk resolve no longer runs the single writer per request');
+});
+
+test('Cycle 28 F23: resolveDeptRequests reads and writes ONCE for the selection — one id-column read, ONE covering read, the cells as runs of neighbours, one cache bump, each sender\'s list busted once, and every audit row AFTER the lock; a run whose write fails is named and left open (driven over a fake sheet)', () => {
+  const mkRows = () => ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((id, i) => drDRow_({ REQ_ID: id, BY_ID: i < 4 ? 'E1' : 'E2', BY_NAME: 'N' + i, BY_EMAIL: 'x@ums.com', TO_DEPT: 'Billing',
+    STATUS: id === 'D' ? 'resolved' : 'open', LABEL: 'L', THREAD_ID: 't' + id }));
+  const run = (ids, opts) => {
+    const o = opts || {};
+    const sh = drDSheet_(mkRows());
+    const ev = [];
+    const realRange = sh.getRange;
+    sh.getRange = (r, c, nr, nc) => {
+      const rng = realRange(r, c, nr, nc);
+      return { getValues: () => { ev.push('read:' + r + ',' + c + ',' + (nr || 1) + 'x' + (nc || 1)); return rng.getValues(); },
+        setValue: (x) => { ev.push('setValue'); rng.setValue(x); },
+        setValues: (v) => { if (o.failRow === r) { ev.push('writeFail:' + r); throw new Error('Service error: Spreadsheets'); } ev.push('write:' + r + ',' + c + ',' + v.length + 'x' + v[0].length); rng.setValues(v); } };
+    };
+    const c = vm.createContext({ String, Number, Object, Array, JSON, Math, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 50,
+      getEmployeeInfo_: () => ({ id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true }), getActiveUserEmail_: () => 'mo@ums.com', empDepartments_: () => [],
+      LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
+      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => { ev.push('safe'); return x; }, drNowTs_: () => 'now',
+      drBumpCacheGen_: () => ev.push('bump'), pendingTasksBust_: (id) => ev.push('bust:' + id),
+      writeAuditLog_: (e, action, a, b, d, n, notes) => ev.push('audit:' + action + ':' + (action === 'DeptRequestResolved' ? notes : '')), formTokenIsoString_: (x) => String(x),
+      drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return { sent: true }; } });
+    ['spanishBulkIds_', 'drStatus_', 'drSplitDepts_', 'drCanAct_', 'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    vm.runInContext(c28DrResolveSrc_(), c);
+    if (o.index) c.drReqIdIndexFrom_ = () => o.index;
+    return { out: hJ(c.resolveDeptRequests(ids)), ev, sh };
+  };
+  // Rows: A=2 B=3 C=4 D=5(resolved) E=6 F=7 G=8. Select A, B, C, D, F and one that is not there.
+  let R = run(['A', 'B', 'C', 'D', 'F', 'Z']);
+  assert.ok(!R.out.error, 'no error: ' + R.out.error);
+  assert.deepStrictEqual([R.out.resolved, R.out.already, R.out.failed], [['A', 'B', 'C', 'F'], ['D'], [{ requestId: 'Z', error: 'Request not found.' }]]);
+  const inLock = R.ev.slice(R.ev.indexOf('lock'), R.ev.indexOf('release'));
+  assert.deepStrictEqual(inLock.filter((e) => /^read:/.test(e)), ['read:2,1,7x1', 'read:2,1,6x18'],
+    'THE REGRESSION: a read per request under the lock — now the id column once, then ONE read covering the selected rows (g17)');
+  const S = DR_D_ENUM.STATUS + 1, V = DR_D_ENUM.RESOLVED_VIA + 1;
+  assert.deepStrictEqual(inLock.filter((e) => /^write:|^setValue/.test(e)), ['write:2,' + V + ',3x1', 'write:2,' + S + ',3x3', 'write:7,' + V + ',1x1', 'write:7,' + S + ',1x3'],
+    'THE REGRESSION: four cell writes per request — now one block per run of neighbours, Status last');
+  assert.strictEqual(inLock.filter((e) => e === 'safe').length, 4, 'every block crosses the sheet-write boundary (g144)');
+  assert.deepStrictEqual(inLock.filter((e) => /^bump|^bust:/.test(e)), ['bump', 'bust:E1', 'bust:E2'], 'the cache generation once, each SENDER\'s Needs-you list once');
+  assert.ok(!inLock.some((e) => /^audit:|^reply:/.test(e)), 'no audit append and no reply while every punch and note save waits');
+  const after = R.ev.slice(R.ev.indexOf('release') + 1);
+  assert.deepStrictEqual(after.filter((e) => /^audit:DeptRequestResolved:/.test(e)).map((e) => e.replace('audit:DeptRequestResolved:', '')),
+    ['A', 'B', 'C', 'F'].map((id) => 'reqId=' + id + '; by=mo@ums.com; via=app'), 'each request\'s own audit row, the single resolve\'s words, after the lock');
+  assert.deepStrictEqual(after.filter((e) => /^reply:/.test(e)), ['reply:A', 'reply:B', 'reply:C', 'reply:F']);
+  const cell = (id, k) => R.sh.grid.filter((x) => x[0] === id)[0][DR_D_ENUM[k]];
+  ['A', 'B', 'C', 'F'].forEach((id) => assert.deepStrictEqual([cell(id, 'STATUS'), cell(id, 'RESOLVED_AT'), cell(id, 'RESOLVED_BY'), cell(id, 'RESOLVED_VIA')], ['resolved', 'now', 'mo@ums.com', 'app'], id + ' is written as the single writer writes it'));
+  assert.deepStrictEqual([cell('E', 'STATUS'), cell('G', 'STATUS'), cell('D', 'RESOLVED_BY')], ['open', 'open', ''], 'a row between or beside the selected ones is untouched, and so is the one already resolved');
+  assert.strictEqual(cell('A', 'THREAD_ID'), 'tA', 'no other column of a resolved row is rewritten');
+  // A run whose write fails: named, left open, no audit row, no reply — the other run still resolves.
+  R = run(['A', 'B', 'F'], { failRow: 2 });
+  assert.deepStrictEqual([R.out.resolved, R.out.failed], [['F'], [{ requestId: 'A', error: 'Service error: Spreadsheets' }, { requestId: 'B', error: 'Service error: Spreadsheets' }]],
+    'each request of the failed run is named with the reason (g142) — never counted resolved');
+  assert.deepStrictEqual([R.sh.grid[1][DR_D_ENUM.STATUS], R.sh.grid[2][DR_D_ENUM.STATUS]], ['open', 'open'], 'its Status span is not attempted after an earlier span failed');
+  assert.ok(R.ev.filter((e) => /^writeFail:/.test(e)).length === 1 && !R.ev.some((e) => /audit:DeptRequestResolved:reqId=A|reply:A/.test(e)), 'one failed write, and nothing said about a request that was not resolved');
+  // A row that does not carry the id it was found by is not resolved (g164):
+  // here the index points one row down, at "B".
+  R = run(['A'], { index: { A: 3 } });
+  assert.deepStrictEqual([R.out.resolved, R.out.failed, R.sh.grid[2][DR_D_ENUM.STATUS]], [[], [{ requestId: 'A', error: 'Request not found.' }], 'open'],
+    'the fetched row must carry the id it was found by — another request is never resolved under it');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

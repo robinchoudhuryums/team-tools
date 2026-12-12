@@ -375,6 +375,14 @@
   .kb-ins-part { font-size: .7rem; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
   .kb-ins-blank { grid-column: 1 / -1; font-size: .74rem; color: var(--muted); margin-top: 6px; }
   .kb-ins-blank.all { margin: 4px 0 2px; }
+  /* Cycle 28 F1: the sheet's other columns for a plan — information about it,
+     never an acceptance answer, so no tone and no term button. */
+  .kb-ins-info-h { grid-column: 1 / -1; font-size: .72rem; color: var(--muted); margin-top: 8px; }
+  .kb-ins-info-h:first-child { margin-top: 0; }
+  .kb-ins-cell.is-info .c { font-family: var(--ui); }
+  .kb-ins-cell.is-info .v { color: var(--ink); overflow-wrap: anywhere; }
+  /* Cycle 28 F2: a plan spelled nearly as typed. */
+  .kb-ins-near { font-size: .7rem; font-weight: 600; color: var(--info-deep); border: 1px solid currentColor; border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
   /* The cross-reference under an item: what the payors ON SCREEN say about it.
      Wraps rather than scrolls — it sits inside a card that is already narrow in
      the drawer, and a strip that pushes its own row sideways takes the page
@@ -2915,12 +2923,44 @@ function insTablesOf_(res) {
  *  the nearest names. `fullShown` / `partShown` count the cards of each kind. */
 function insMatchKind_(res) {
   var ms = (res && res.matches) || [];
-  var out = { known: !!res && typeof res.full === 'number', full: 0, nearest: false, fullShown: 0, partShown: 0 };
+  var out = { known: !!res && typeof res.full === 'number', full: 0, nearest: false, fullShown: 0, partShown: 0, nearShown: 0 };
   if (!out.known) return out;
   out.full = res.full;
   ms.forEach(function (m) { if (m.partial) out.partShown++; else out.fullShown++; });
   out.nearest = ms.length > 0 && out.full === 0;
+  // Cycle 28 F2: of the nearest names, the ones SPELLED nearly as typed — the
+  // server's word (`near` on a card), never a guess made here.
+  if (out.nearest) ms.forEach(function (m) { if (m.near && m.near.length) out.nearShown++; });
   return out;
+}
+/** PURE (Node-pinned) — cycle 28 F2: the spellings the server read for the
+ *  typed words, as text: “humanna” as “humana”. From the answer's `nearWords`,
+ *  or — an answer without it — from the cards' own `near`. */
+function insNearSaid_(res) {
+  var list = (res && res.nearWords && res.nearWords.length) ? res.nearWords : [];
+  if (!list.length) {
+    ((res && res.matches) || []).forEach(function (m) { (m.near || []).forEach(function (w) { list.push(w); }); });
+  }
+  var seen = {}, out = [];
+  list.forEach(function (w) {
+    var k = String(w.typed) + '>' + String(w.read);
+    if (!w.typed || !w.read || seen[k]) return;
+    seen[k] = true;
+    out.push('“' + w.typed + '” as “' + w.read + '”');
+  });
+  return out.join(', ');
+}
+/** PURE (Node-pinned) — cycle 28 F1: is this cell an ACCEPTANCE ANSWER? The
+ *  server says what kind of column each detail came from (`role`); a cell from
+ *  any other column — "Plan Inserted Under Payor In UMS System?: No", a payor
+ *  ID, a date — is information about the plan, and toning its "No" red or
+ *  explaining it as "Not Accepted" was a claim nobody made. An answer with no
+ *  `role` falls back to the server's own code reading (`code.shaped`, the
+ *  join's); with neither, nothing is claimed and the cell is drawn plain. */
+function insDetailIsCode_(d) {
+  if (!d) return false;
+  if (d.role) return d.role === 'code';
+  return !!(d.code && d.code.shaped);
 }
 /** Payor 2: the codes a plan's row leaves blank, as text — "K0816, K0838", or
  *  under their item category where the sheet names one ("Walker: E0143"). */
@@ -2972,11 +3012,20 @@ function insRenderResults_(suffix, q, res) {
   if (kind.nearest) {
     var covN = insCoverage_(res);
     var hasCatch = res.matches.some(function (m) { return m.catchAll; });
+    // Cycle 28 F2: a plan SPELLED nearly as typed is named first — "humanna
+    // gold" used to be answered with the not-listed rule alone while the sheet
+    // listed Humana Gold as Not Accepted. The rule still follows: a near
+    // spelling is something to check, never the answer.
+    var nearSaid = kind.nearShown ? insNearSaid_(res) : '';
+    var lead = nearSaid
+      ? ' as typed — but ' + (kind.nearShown === 1 ? 'the plan marked <b>near spelling</b> below is' : 'the ' + kind.nearShown + ' plans marked <b>near spelling</b> below are') +
+        ' spelled almost the same (read ' + esc(nearSaid) + '). Check ' + (kind.nearShown === 1 ? 'it' : 'them') + ' first.'
+      : ' — the nearest names are below.';
     html += (covN.known && !covN.complete
-      ? '<div class="kb-ins-guide gap" role="note">' + icon('warning', 13) + ' No plan in the payor tables that were searched has every word of “' + esc(q) +
-        '” — the nearest names are below. Not every table was searched, so this is <b>not yet</b> “plan not listed”: check the table named above in its source sheet before following the TRY rules.</div>'
-      : '<div class="kb-ins-guide" role="note">' + icon('info', 13) + ' No plan on the payor sheets has every word of “' + esc(q) +
-        '” — the nearest names are below. If the plan is not one of them, it isn’t listed' +
+      ? '<div class="kb-ins-guide gap" role="note">' + icon('warning', 13) + ' No plan in the payor tables that were searched has every word of “' + esc(q) + '”' +
+        lead + ' Not every table was searched, so this is <b>not yet</b> “plan not listed”: check the table named above in its source sheet before following the TRY rules.</div>'
+      : '<div class="kb-ins-guide" role="note">' + icon('info', 13) + ' No plan on the payor sheets has every word of “' + esc(q) + '”' +
+        lead + ' If the plan is not one of them, it isn’t listed' +
         (hasCatch ? ' by name: a row below that covers plans its sheet does not list applies if it fits this plan; otherwise' : ':') +
         ' a plan that isn’t listed follows the <b>TRY</b> rules — submit to test authorization; credentialing decides going forward.</div>');
   }
@@ -3034,11 +3083,27 @@ function insRenderResults_(suffix, q, res) {
     var blankSome = (blank.length && !allBlank)
       ? '<div class="kb-ins-blank">Blank on the sheet — no answer for: ' + esc(insBlankList_(blank)) + '</div>'
       : '';
+    // Cycle 28 F1: only a CODE column's cell is an acceptance answer — it is
+    // counted, toned and explained. The sheet's other columns for the plan
+    // follow under their own heading, plain: the Medicare / MA export's "Plan
+    // Inserted Under Payor In UMS System?: No" was drawn red and explained as
+    // "Not Accepted — don't accept orders".
+    var codeDet = det.filter(insDetailIsCode_);
+    var infoDet = det.filter(function (d) { return !insDetailIsCode_(d); });
+    var infoHtml = infoDet.length
+      ? (codeDet.length || blankSome ? '<div class="kb-ins-info-h">Also on the sheet for this plan — not acceptance answers</div>' : '') +
+        infoDet.map(function (d) {
+          return '<div class="kb-ins-cell is-info"><span class="c">' + esc(d.label) + '</span>' +
+            '<span class="v">' + esc(d.value) + '</span></div>';
+        }).join('')
+      : '';
     var detHtml = det.length
       ? '<button type="button" class="kb-ins-det-btn" data-kb-primary aria-expanded="false" aria-controls="' + detId + '" onclick="insToggleLegend_(this)">' +
-          icon('chevronDown', 11) + ' Acceptance by code (' + det.length + (blankSome ? ' · ' + blank.length + ' blank' : '') + ')</button>' +
+          icon('chevronDown', 11) + (codeDet.length
+            ? ' Acceptance by code (' + codeDet.length + (blankSome ? ' · ' + blank.length + ' blank' : '') + ')'
+            : ' Other columns on the sheet (' + infoDet.length + ')') + '</button>' +
         '<div class="kb-ins-grid" id="' + detId + '" hidden>' +
-          insGroupedCells_(det, function (d) {
+          insGroupedCells_(codeDet, function (d) {
             // The value is the thing a rep is stuck on — `SI/PR` next to a
             // HCPCS code, not the glossary as a whole. It explains itself when
             // the vocabulary knows it, and stays inert text when it does not,
@@ -3050,7 +3115,7 @@ function insRenderResults_(suffix, q, res) {
               (known
                 ? '<button type="button" ' + vAttrs + ' onclick="insTermClick_(this)">' + esc(d.value) + '</button>'
                 : '<span ' + vAttrs + '>' + esc(d.value) + '</span>') + '</div>';
-          }) + blankSome + '</div>'
+          }) + blankSome + infoHtml + '</div>'
       : '';
     // D3: the server ranks a plan that excludes the searched state LAST and
     // names the state; the card says so beside the name.
@@ -3059,9 +3124,13 @@ function insRenderResults_(suffix, q, res) {
     // some of them says so (with none that do, the line above the cards does).
     var part = (m.partial && kind.known && !kind.nearest)
       ? '<span class="kb-ins-part" title="This name has only some of the words you typed">some of your words</span>' : '';
+    // Cycle 28 F2: a plan spelled nearly as typed says so, and which word.
+    var nearChip = (m.near && m.near.length && kind.nearest)
+      ? '<span class="kb-ins-near" title="' + esc(m.near.map(function (w) { return 'You typed “' + w.typed + '”; this name has “' + w.read + '”'; }).join('. ')) +
+        '">near spelling</span>' : '';
     var tk = named ? String(m.table || '') : '';
     cards[tk] = (cards[tk] || '') + '<div class="kb-ins-card' + (excl ? ' is-excl' : '') + '" data-kb-nav tabindex="-1">' +
-      '<div class="kb-ins-head"><span class="kb-ins-name">' + esc(m.name) + '</span>' + excl + part +
+      '<div class="kb-ins-head"><span class="kb-ins-name">' + esc(m.name) + '</span>' + excl + part + nearChip +
         (m.state ? '<span class="kb-ins-state">' + esc(m.state) + '</span>' : '') + pill + '</div>' +
       (m.catchAll ? '<div class="kb-ins-catch">' + icon('info', 11) + ' Covers any ' +
         (m.state && !/^(multi-state|not state specific)/i.test(m.state) ? esc(m.state) + ' ' : '') + 'plan this sheet does not list by name</div>' : '') +
@@ -3103,7 +3172,8 @@ function insRenderResults_(suffix, q, res) {
     }
   } else if (kind.nearest) {
     if (res.total > res.matches.length) {
-      html += '<div class="kb-ins-more">Showing the ' + res.matches.length + ' nearest of ' + res.total + ' plans that share a word with it.</div>';
+      html += '<div class="kb-ins-more">Showing the ' + res.matches.length + ' nearest of ' + res.total + ' plans that share a word with it' +
+        (kind.nearShown ? ', or are spelled nearly the same' : '') + '.</div>';
     }
   } else if (kind.full > kind.fullShown) {
     html += '<div class="kb-ins-more">Showing ' + kind.fullShown + ' of ' + kind.full + ' plans that have every word you typed — type more of the name to narrow.</div>';

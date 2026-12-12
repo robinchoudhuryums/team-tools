@@ -6,6 +6,13 @@ when a cycle closes, its whole block moves here (newest first, inserted
 directly below this header). Blocks are NEVER edited after landing — this
 file is append-only, so heading names may repeat freely.
 
+## Cycle 28 — follow-on items closed as already fixed by the /broad-scan's FOLLOW-ON REVIEW (2026-12-11)
+
+Moved from `.cycle/STATE.md`'s Open follow-on items. Each was marked "next audit"; the audit re-checked it and found it already fixed.
+
+- FO-26-80 | web-app/train/script_empdocs.html (ED2/ED3): a page stored ROTATED must have its boxes mapped when the filled PDF is written | already fixed — checked: `edCopyGeom_` (`train/script_empdocs.html:1606-1610`) reads the page's rotation and crop box, `edFillPoint_` (`:1504-1511`) maps a box for 0, 90, 180 and 270 degrees (each worked by hand), and text and images are drawn with `rotate` (`:1628`, `:1639`). Read, not driven in a browser.
+- FO-26-105 | web-app/train/script_training.html: a completed training row is faded to 72% (`.tr-row.done`), so its text and its Take quiz button measure 3.4–3.9:1 | already fixed — checked: `train/script_training.html:10` is `.tr-row.done { background: var(--paper-2); }` — a shade, not a fade (FO-26-63's change, commit `2e30cea`); the visual matrix of 2026-12-11 measured no low-contrast pair on any Training screen.
+
 ## Cycle 26post (between cycles 26 and 27) — In progress and Completed, moved at Cycle 27's first implement checkpoint (2026-12-11)
 
 ### In progress (facts to carry forward — NOT judgments)

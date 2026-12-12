@@ -236,15 +236,36 @@ function spanishThreadRoles_(msgs, kind, members, haveMembers, vmSender, vmFilte
     // deploying mailbox — a member, or (with no member list) any sender — and
     // would read as the answer, closing the request the moment it was
     // assigned. It is neutral. The body is read only for a would-be answer.
-    if (role === 'resolver' && i > 0 && spanishIsAppNotice_(m.getPlainBody())) role = 'other';
+    // Cycle 28 F21: and so is a member's AUTOMATIC message — see the helper.
+    if (role === 'resolver' && i > 0 && spanishAnswerNeutral_(m)) role = 'other';
     return { ms: m.getDate().getTime(), role: role, from: from };
   });
+}
+/** Cycle 28 F20 + F21 — ONE rule for "this would-be ANSWER answers nothing",
+ *  asked by the roles walk above AND by the voicemail fold (spanishVmFold_),
+ *  so the list and the resolve walk cannot disagree about a thread:
+ *   - the app's own assignment note (26post R2b) — it OPENS with the note's
+ *     lead (spanishIsAppNotice_). F20: the voicemail fold had no such test, so
+ *     with `spanishAssignOnThread` on, assigning a voicemail took it off the
+ *     list while the resolve walk still called it open;
+ *   - an AUTOMATIC message (F21): a member's out-of-office answering a
+ *     reply-all, or — with no member list, where any other sender answers — a
+ *     bounce. The automatic rule (spanishMsgAutomatic_, F10) was asked of the
+ *     requester's messages only, so such a message closed the request it
+ *     answered. A header that cannot be read is "not automatic", as there.
+ *  Neutral, never a resolve: a rule that closes work fails toward "a person
+ *  should look" (g159). Asked only of a message that would otherwise answer,
+ *  body first — it is the read the note test already made. */
+function spanishAnswerNeutral_(m) {
+  if (spanishIsAppNotice_(m.getPlainBody())) return true;
+  return spanishMsgAutomatic_(m);
 }
 /** PURE (Node-pinned; cycle 26 F10) — is this an AUTOMATIC message (an
  *  out-of-office, an auto-reply)? `h` = {subject, autoSubmitted, xAutoreply}.
  *  The Dept Request rule (drReplyIsAutomatic_) with two tests left out ON
  *  PURPOSE: the sender's address (here the sender is the requester, whose first
- *  message was already taken as a request) and the Precedence header (mail
+ *  message was already taken as a request — or, since Cycle 28 F21, a member
+ *  whose message would otherwise answer one) and the Precedence header (mail
  *  delivered through the group inbox carries `Precedence: list`, so that test
  *  would call every follow-up automatic). Plus the Spanish subjects. */
 function spanishIsAutomatic_(h) {
@@ -614,7 +635,9 @@ function spanishVmFold_(days, manual, members, haveMembers, seen) {
     for (let i = 1; i < msgs.length; i++) {
       if (spanishVmMatch_(msgs[i].getFrom(), msgs[i].getSubject(), vmSender, vmFilter)) continue;
       const from = emailAddrOnly_(msgs[i].getFrom());
-      if (haveMembers ? !!members[from] : !!from) replies.push({ idx: i, ms: msgs[i].getDate().getTime(), from: from });
+      // Cycle 28 F20 + F21: the roles walk's own rule — the app's assignment
+      // note on this thread, or an automatic message, is not a call back.
+      if ((haveMembers ? !!members[from] : !!from) && !spanishAnswerNeutral_(msgs[i])) replies.push({ idx: i, ms: msgs[i].getDate().getTime(), from: from });
     }
     // SP-2 (cycle 23 Batch 13): the claim floor — when the thread last closed
     // before its pending voicemails, so a claim on the answered one does not
@@ -718,6 +741,7 @@ function spanishPendingCore_(days, emp) {
         requester: requester,
         senderDept: deptIdx.index[requester.toLowerCase()] || '',   // Batch C — the grouping's department
         receivedMs: open.reqMs,                                     // Batch C — the card's received date
+        shownMs: open.lastReqMs,                                    // Cycle 28 F22 — the newest request this card shows; a resolve sends it back
         ageHours: Math.round((nowMs - open.reqMs) / 3600000),
         escalated: spanishEscalated_(nowMs - open.reqMs),   // E4 (G5): 7+ calendar days
         subject: req.getSubject() || '(no subject)',
@@ -758,6 +782,7 @@ function spanishPendingCore_(days, emp) {
         kind: 'voicemail',
         requester: spanishVmCaller_(r.subject) || emailAddrOnly_(r.from),
         receivedMs: r.reqMs,   // Batch C
+        shownMs: r.reqMs,      // Cycle 28 F22 — the newest pending voicemail, the one this card shows
         ageHours: Math.round((nowMs - r.reqMs) / 3600000),
         escalated: spanishEscalated_(nowMs - r.reqMs),   // E4 (G5)
         subject: r.subject || '(no subject)',
@@ -1370,14 +1395,71 @@ function spanishRolesOpen_(roles, manualRec) {
 function spanishWalksOpen_(walks, manualRec) {
   return (walks || []).some(function (r) { return spanishRolesOpen_(r, manualRec); });
 }
+// ── Cycle 28 F22 — a resolve acts on the request the card SHOWED ───────────
+// The page sent the thread id alone, and the resolve stamps "now" over
+// everything open on the thread. A card painted at 9:00 and pressed at 9:40
+// closed the second voicemail (or the requester's follow-up) that arrived at
+// 9:20 — one nobody had read. The pending card now carries `shownMs`, the
+// time of the newest request it shows; the page sends it back, and the
+// resolve is refused (SPANISH_STALE_CARD_MSG, `stale: true`) while the thread
+// holds a request newer than that. An answer belongs to the input it was
+// computed for (g147). An older page sends none and resolves as before.
+/** PURE (Node-pinned) — the newest 'request' in one roles walk (0 for none). */
+function spanishNewestRequestMs_(roles) {
+  let out = 0;
+  (roles || []).forEach(function (r) { if (r && r.role === 'request' && Number(r.ms) > out) out = Number(r.ms); });
+  return out;
+}
+/** The newest voicemail of a voicemail thread that the list would SHOW — the
+ *  fold's own rule (spanishVmFold_): every message of the voicemail sender,
+ *  less the ones the SP4 duration gate hides. A hang-up that arrived after the
+ *  card was painted is not a request nobody saw; counting it would refuse a
+ *  card that no refresh could ever change. Reads bodies — before the lock. */
+function spanishVmNewestShownMs_(msgs, ctx) {
+  const minSec = getSpanishVmMinSeconds_();
+  let out = 0;
+  (msgs || []).forEach(function (m, k) {
+    if (k > 0 && !spanishVmMatch_(m.getFrom(), m.getSubject(), ctx.vmSender, ctx.vmFilter)) return;
+    if (spanishVmTooShort_(spanishVmDurationSec_(String(m.getPlainBody() || '')), minSec) === 'short') return;
+    const t = m.getDate().getTime();
+    if (t > out) out = t;
+  });
+  return out;
+}
+/** The newest request under each walk the list could have shown the thread by
+ *  (spanishThreadWalks_'s order: the email walk, then the voicemail walk). */
+function spanishNewestByWalk_(msgs, walks, ctx) {
+  const out = [spanishNewestRequestMs_((walks || [])[0])];
+  if ((walks || []).length > 1) out.push(spanishVmNewestShownMs_(msgs, ctx));
+  return out;
+}
+/** PURE (Node-pinned) — is the card stale: does EVERY walk hold a request newer
+ *  than the one the card showed? Every, not any — the rule refuses a resolve,
+ *  so like spanishWalksOpen_ it errs toward allowing one: a card the list
+ *  shows by either walk must stay resolvable. No `seenMs` (an older page, or a
+ *  card painted by an older server) is never stale. */
+function spanishCardStale_(seenMs, newestByWalk) {
+  const s = Number(seenMs) || 0;
+  if (!(s > 0)) return false;
+  const list = newestByWalk || [];
+  return list.length > 0 && list.every(function (n) { return Number(n) > s; });
+}
+/** PURE (Node-pinned) — one thread's `seenMs` out of the bulk resolve's
+ *  {threadId: shownMs} map: an own key holding a positive number, else 0. */
+function spanishSeenOf_(seen, tid) {
+  if (!seen || typeof seen !== 'object' || !Object.prototype.hasOwnProperty.call(seen, tid)) return 0;
+  const n = Number(seen[tid]);
+  return n > 0 ? n : 0;
+}
 /** Manual resolve — gated on canSeeSpanishInbox_ (the members who action the
  *  inbox + managers), SCOPE-GUARDED like getSpanishInboxThreadBody (the thread
  *  must be addressed to the configured inbox, so an arbitrary Gmail thread id
  *  can't be probed), locked (INV-01 — it appends), and idempotent. The pending
  *  list drops the thread immediately (live-read); the cached stats aggregate
  *  reflects it within its 5-min TTL (the INV-43 posture). PHI-free audit row
- *  (threadId only). */
-function resolveSpanishThread(threadId, outcome, note, forWho) {
+ *  (threadId only). Cycle 28 F22: `seenMs` is the card's `shownMs`; while the
+ *  thread holds a newer request the resolve is refused with `stale: true`. */
+function resolveSpanishThread(threadId, outcome, note, forWho, seenMs) {
   try {
     const emp = getEmployeeInfo_();
     if (!canSeeSpanishInbox_(emp)) return { error: 'Spanish Inbox access required.' };
@@ -1396,7 +1478,10 @@ function resolveSpanishThread(threadId, outcome, note, forWho) {
     if (!msgs.length) return { error: 'Empty thread.' };
     if (!spanishThreadInScope_(msgs[0], addr))
       return { error: 'Not a Spanish-inbox thread.' };   // F(cycle-8): exact address match, not substring
-    const walks = spanishThreadWalks_(msgs, spanishRolesCtx_());   // F11 — Gmail reads, so before the lock
+    const rolesCtx = spanishRolesCtx_();
+    const walks = spanishThreadWalks_(msgs, rolesCtx);   // F11 — Gmail reads, so before the lock
+    // Cycle 28 F22: has a request arrived that the card did not show?
+    const stale = spanishCardStale_(seenMs, Number(seenMs) > 0 ? spanishNewestByWalk_(msgs, walks, rolesCtx) : []);
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
@@ -1407,6 +1492,9 @@ function resolveSpanishThread(threadId, outcome, note, forWho) {
       // a member answered by email, or the newer mail was only a thank-you.
       const prior = spanishManualResolvedMap_()[tid];
       if (spanishResolveCovered_(prior, spanishThreadLatestMs_(msgs, spanishSelfAddrs_())) || !spanishWalksOpen_(walks, prior)) return { success: true, already: true };
+      // F22: something is open, and it is not what the card showed — refuse,
+      // write nothing, and say so; the page reloads the list.
+      if (stale) return { error: SPANISH_STALE_CARD_MSG, stale: true };
       getOrCreateSpanishResolvedSheet_().appendRow(sheetSafeRow_([
         fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), tid, who.email, Date.now(), input.outcome, who.enteredBy,
       ]));
@@ -1452,8 +1540,10 @@ function spanishBulkIds_(ids, max) {
  *  and ONE write of the rows not already covered (g145 — appendRowsSafe_).
  *  A thread that cannot be resolved is NAMED in `failed`, never dropped;
  *  `already` is the idempotent half — covered by a resolve, or (F11) with no
- *  request open. PHI-free audit row (counts + ids). */
-function resolveSpanishThreads(threadIds, outcome, note, forWho) {
+ *  request open. Cycle 28 F22: `seen` is {threadId: shownMs} — what each
+ *  request's card showed; a thread holding a newer request is named in
+ *  `failed` with `stale: true`. PHI-free audit row (counts + ids). */
+function resolveSpanishThreads(threadIds, outcome, note, forWho, seen) {
   try {
     const emp = getEmployeeInfo_();
     if (!canSeeSpanishInbox_(emp)) return { error: 'Spanish Inbox access required.' };
@@ -1477,7 +1567,10 @@ function resolveSpanishThreads(threadIds, outcome, note, forWho) {
         const msgs = th.getMessages();
         if (!msgs.length) { failed.push({ threadId: tid, error: 'Empty thread.' }); return; }
         if (!spanishThreadInScope_(msgs[0], addr)) { failed.push({ threadId: tid, error: 'Not a Spanish-inbox thread.' }); return; }
-        ok.push({ threadId: tid, latestMs: spanishThreadLatestMs_(msgs, self), msgs: msgs, walks: spanishThreadWalks_(msgs, rolesCtx) });
+        const walks = spanishThreadWalks_(msgs, rolesCtx);
+        const seenMs = spanishSeenOf_(seen, tid);   // Cycle 28 F22 — what this request's card showed
+        ok.push({ threadId: tid, latestMs: spanishThreadLatestMs_(msgs, self), msgs: msgs, walks: walks,
+          stale: spanishCardStale_(seenMs, seenMs ? spanishNewestByWalk_(msgs, walks, rolesCtx) : []) });
       } catch (eT) { failed.push({ threadId: tid, error: String((eT && eT.message) || eT) }); }
     });
     const resolved = [], already = [];
@@ -1492,6 +1585,8 @@ function resolveSpanishThreads(threadIds, outcome, note, forWho) {
         ok.forEach(function (o) {
           // F11: the single resolve's rule — covered, or nothing open on the thread.
           if (spanishResolveCovered_(manual[o.threadId], o.latestMs) || !spanishWalksOpen_(o.walks, manual[o.threadId])) { already.push(o.threadId); return; }
+          // F22: a newer request than its card showed — named, never resolved unseen.
+          if (o.stale) { failed.push({ threadId: o.threadId, error: SPANISH_STALE_CARD_MSG, stale: true }); return; }
           rows.push([stamp, o.threadId, who.email, now.getTime(), input.outcome, who.enteredBy]);
           resolved.push(o.threadId);
         });
@@ -1747,7 +1842,13 @@ function claimSpanishThread(threadId, assigneeEmail) {
     // as "already" (re-claiming stamps it on the reopened request).
     const membersC = getSpanishInboxMembers_();
     const vmSenderC = getSpanishVmSender_(), vmFilterC = getSpanishVmFilter_();
-    const floorMs = spanishThreadFloorMs_(msgs, spanishManualResolvedMap_()[tid], membersC,
+    const manualC = spanishManualResolvedMap_()[tid];
+    // Cycle 28 F24: the resolve's own rule (F11) — a request a member has
+    // since answered, or someone resolved, is not claimed from a list that
+    // still shows it. Refused before the lock; the page drops the card.
+    if (!spanishWalksOpen_(spanishThreadWalks_(msgs, { members: membersC, haveMembers: Object.keys(membersC).length > 0,
+      vmSender: vmSenderC, vmFilter: vmFilterC }), manualC)) return { error: SPANISH_GONE_CARD_MSG, gone: true };
+    const floorMs = spanishThreadFloorMs_(msgs, manualC, membersC,
       Object.keys(membersC).length > 0, vmSenderC, vmFilterC);
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
@@ -1791,7 +1892,8 @@ function claimSpanishThread(threadId, assigneeEmail) {
  *  (appendRowsSafe_, g145). A request already the assignee's is `already`; one
  *  a teammate holds is refused for a non-manager and named in `failed`, never
  *  dropped. The assignee gets ONE email for the lot (spanishNotifyAssignees_).
- *  PHI-free audit row (counts + ids). */
+ *  Cycle 28 F24: a request already resolved is listed in `gone` and neither
+ *  claimed nor emailed about. PHI-free audit row (counts + ids). */
 function assignSpanishThreads(threadIds, assigneeEmail) {
   try {
     const emp = getEmployeeInfo_();
@@ -1812,7 +1914,8 @@ function assignSpanishThreads(threadIds, assigneeEmail) {
     const vmSender = getSpanishVmSender_(), vmFilter = getSpanishVmFilter_();
     const haveMembers = Object.keys(members).length > 0;
     const manual = spanishManualResolvedMap_();
-    const failed = [], ok = [], details = {}, threads = {};
+    const failed = [], ok = [], gone = [], details = {}, threads = {};
+    const rolesCtx = { members: members, haveMembers: haveMembers, vmSender: vmSender, vmFilter: vmFilter };
     ids.forEach(function (tid) {
       try {
         const th = GmailApp.getThreadById(tid);
@@ -1820,6 +1923,9 @@ function assignSpanishThreads(threadIds, assigneeEmail) {
         const msgs = th.getMessages();
         if (!msgs.length) { failed.push({ threadId: tid, error: 'Empty thread.' }); return; }
         if (!spanishThreadInScope_(msgs[0], addr)) { failed.push({ threadId: tid, error: 'Not a Spanish-inbox thread.' }); return; }
+        // Cycle 28 F24: already resolved (the resolve's rule, F11) — `gone`,
+        // not `failed`: there is nothing to try again, and no email about it.
+        if (!spanishWalksOpen_(spanishThreadWalks_(msgs, rolesCtx), manual[tid])) { gone.push(tid); return; }
         ok.push({ threadId: tid, floorMs: spanishThreadFloorMs_(msgs, manual[tid], members, haveMembers, vmSender, vmFilter) });
         details[tid] = spanishRequestDetail_(th, msgs, vmSender, vmFilter);
         threads[tid] = { th: th, msgs: msgs };   // R2b — the note goes on this thread
@@ -1848,12 +1954,12 @@ function assignSpanishThreads(threadIds, assigneeEmail) {
     if (assigned.length) {
       writeAuditLog_(emp, 'SpanishInboxClaimBulk', '', '', false, 0,
         'claim=' + claimant + (claimant !== self ? '; assigned' : '') + '; n=' + assigned.length +
-        '; already=' + already.length + '; failed=' + failed.length + '; threadIds=' + assigned.join(','));
+        '; already=' + already.length + '; failed=' + failed.length + (gone.length ? '; gone=' + gone.length : '') + '; threadIds=' + assigned.join(','));
     }
     spanishBustClaimants_([claimant].concat(prevs));
     const told = (claimant !== self && assigned.length)
       ? spanishNotifyAll_(assigned.map(function (t) { return { by: claimant, threadId: t }; }), emp, details, threads) : { notified: 0, onThread: 0 };
-    return { success: true, notified: told.notified, onThread: told.onThread, already: already, failed: failed,
+    return { success: true, notified: told.notified, onThread: told.onThread, already: already, failed: failed, gone: gone,
       assigned: assigned.map(function (t) { return { threadId: t, claim: { by: claimant, assignedBy: claimant !== self ? self : '', atMs: nowMs } }; }) };
   } catch (err) { return { error: 'Assign failed: ' + err.message }; }
 }

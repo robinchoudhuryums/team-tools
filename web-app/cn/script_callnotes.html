@@ -8600,7 +8600,7 @@ function cnRenderShippingSubform_() {
         <label for="cnS-verified" style="margin:0;letter-spacing:0;text-transform:none;font-family:var(--ui);font-weight:400;color:var(--ink);font-size:12px">Address verified</label>
       </div>
       <div class="field"><label for="cnS-addr">Verified Address (text + state auto-detect)</label>
-        <input type="text" id="cnS-addr" value="${esc(sd.verifiedAddrText || '')}" placeholder="123 Main St, Austin, TX 78701" oninput="cnAutoDetectState_(this.value)">
+        <input type="text" id="cnS-addr" value="${esc(sd.verifiedAddrText || '')}" placeholder="123 Main St, Austin, TX 78701" oninput="cnAutoDetectState_(this.value); cnOopAddrEdited_()" onchange="cnOopAddrCommitted_()">
       </div>
       <div class="field-row">
         <div class="field"><label for="cnS-state">State</label>
@@ -8898,6 +8898,8 @@ function cnOopEligHtml_(e) {
   var btn = '<button type="button" class="refresh-btn cn-oopo-check" onclick="cnOopCheckElig_()">' + icon('truck', 12) + ' Check the shipping address</button>';
   if (el.busy) return '<div class="cn-oop-msg">Checking\u2026</div>';
   if (el.error) return '<div class="cn-oop-msg bad">' + esc(el.error) + '</div>' + btn;
+  // Cycle 28 F3: the answer was for another address — it is gone, and says why.
+  if (el.changed) return '<div class="cn-oop-msg" role="status">The shipping address changed — the delivery area has to be checked again.</div>' + btn;
   if (el.verdict === 'yes') return '<div class="cn-oopo-elig ok">' + icon('check', 12) + ' Inside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
   if (el.verdict === 'unknown') return '<div class="cn-oopo-elig unk">' + icon('info', 12) + ' Could not be decided' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
   if (el.verdict === 'no') {
@@ -9075,9 +9077,67 @@ function cnOopShipAddr_() {
   var a = document.getElementById('cnS-addr');
   return a ? String(a.value || '').trim() : '';
 }
+/** PURE (Node-pinned) — cycle 28 F3: an address as two readings of it are
+ *  compared — the server's `oopAddrKey_`, kept equal by a pin (a drift makes
+ *  the server refuse a send; it never lets one through). */
+function cnOopAddrKey_(a) {
+  return String(a == null ? '' : a).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+/** PURE (Node-pinned) — F3: is this delivery-area answer for ANOTHER address
+ *  than the one now in the shipping field? Only a real answer (inside, outside
+ *  or undecided) can be; "not checked", a failure and a check on its way
+ *  belong to no address. */
+function cnOopEligStale_(elig, addr) {
+  var el = elig || {};
+  if (el.verdict !== 'yes' && el.verdict !== 'no' && el.verdict !== 'unknown') return false;
+  return cnOopAddrKey_(el.address) !== cnOopAddrKey_(addr);
+}
+/** F3: the shipping address was edited. A delivery-area answer belongs to the
+ *  address it was checked for: the page used to keep "Inside the delivery
+ *  area" (or an "outside" the rep had confirmed) under a new address, and the
+ *  email printed it. The answer is dropped, a check still on its way is dropped
+ *  with it (seq), and only the answer's own line is repainted — the address
+ *  field the rep is typing in is never rebuilt (g141). Reads the order's state
+ *  without creating one: Verified Shipping has this field and no order. */
+function cnOopAddrEdited_() {
+  var sel = CN_STATE.composer && CN_STATE.composer.selections;
+  var od = sel && sel.oopDetails;
+  if (!od || typeof od !== 'object' || !od.item || !od.elig) return;
+  if (od.elig.busy || cnOopEligStale_(od.elig, cnOopShipAddr_())) {
+    CN_OOPO_ELIG_SEQ++;
+    od.elig = { changed: true };
+    cnOopPaintElig_();
+  }
+}
+/** F3: the edit is finished (the field lost focus) — an answer the edit took
+ *  away is asked for again, as choosing an item does when the address is in. */
+function cnOopAddrCommitted_() {
+  var sel = CN_STATE.composer && CN_STATE.composer.selections;
+  var od = sel && sel.oopDetails;
+  if (!od || typeof od !== 'object' || !od.item || !od.elig || !od.elig.changed) return;
+  if (cnOopShipAddr_().length >= 3) cnOopCheckElig_();
+}
+/** PURE (Node-pinned) — FO-28-1 (operator 2026-12-11): may this composer be
+ *  previewed, as far as an OOP Order's delivery area goes? An order picked from
+ *  the sheet needs an ANSWER for its address before the email exists (the
+ *  server refuses "not checked" too — this is the page asking first, so the
+ *  rep is not sent round a server refusal). '' = go on; 'busy' = a check is on
+ *  its way; 'address' = nothing to check yet; 'check' = run the check now.
+ *  "Outside" without the confirmation is not this gate's: the answer is on the
+ *  page with its tick box, and the server's refusal names it. */
+function cnOopPreviewGate_(od, updateInfo, addr) {
+  if (String(updateInfo || '').toLowerCase().trim() !== 'oop order') return '';
+  var o = od || {};
+  if (o.mode === 'manual' || !o.item) return '';   // by hand: no sheet answer exists; no item: the server asks for one
+  var el = o.elig || {};
+  if (el.busy) return 'busy';
+  if (el.verdict === 'yes' || el.verdict === 'no' || el.verdict === 'unknown') return '';
+  return String(addr == null ? '' : addr).trim().length < 3 ? 'address' : 'check';
+}
 /** The delivery area for this item at the shipping address — the Reference
  *  drawer's own check (checkOopEligibility), out-of-pocket answer. A changed
- *  address or item drops an answer still on its way (seq). */
+ *  address or item drops an answer still on its way (seq; an address edit
+ *  bumps it — cnOopAddrEdited_, cycle 28 F3). */
 function cnOopCheckElig_() {
   var od = cnOopState_();
   if (!od.item) return;
@@ -9091,7 +9151,9 @@ function cnOopCheckElig_() {
       if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
       var cur = cnOopState_();
       if (cur.item !== item) return;
-      cur.elig = cnOopEligFrom_(res, item, code, addr);
+      // F3: an answer for an address the field no longer holds is not kept
+      // (an edit normally drops it by seq; this is the field changed any other way).
+      cur.elig = cnOopAddrKey_(cnOopShipAddr_()) === cnOopAddrKey_(addr) ? cnOopEligFrom_(res, item, code, addr) : { changed: true };
       cnOopPaintElig_();
     })
     .withFailureHandler(function (err) {
@@ -9316,7 +9378,13 @@ function cnGatherComposerSelections_() {
     s.oopDetails = Object.assign({}, od, {
       source: 'sheet', mode: 'sheet', qty: Number(od.qty) || 0,
       rxPresent: (rxEl && rxEl.value === 'Yes') ? 'Yes' : 'No',
-      elig: (el.verdict ? { verdict: el.verdict, why: el.why || '', confirmed: !!el.confirmed, address: el.address || '' } : { verdict: 'unchecked' }),
+      // Cycle 28 F3: an answer an address edit took away is sent as unchecked,
+      // and stays marked here — this object becomes the form's state, and the
+      // line must go on saying why (and re-check when the edit ends).
+      // FO-28-1: the same for a check on its way or one that failed — the
+      // server reads `verdict` alone, and the Preview gate reads the rest.
+      elig: (el.verdict && el.verdict !== 'unchecked' ? { verdict: el.verdict, why: el.why || '', confirmed: !!el.confirmed, address: el.address || '' }
+        : Object.assign({}, el, { verdict: 'unchecked' })),
     });
   } else if (u === 'oop order') {
     cnRecalcOop_();
@@ -9375,6 +9443,22 @@ function cnComposerGoToPreview_() {
   }
   if (!c.selections.updateInfo) {
     showToast('Pick or type an Update type first', 'toast-warn'); return;
+  }
+  // FO-28-1 (operator 2026-12-11): an OOP Order from the sheet is previewed
+  // only with a delivery-area answer for its address (the server refuses too).
+  // Where none exists the check is made HERE, before any preview is built.
+  const oopGate = cnOopPreviewGate_(c.selections.oopDetails, c.selections.updateInfo, cnOopShipAddr_());
+  if (oopGate === 'busy') {
+    showToast('The delivery area is still being checked — preview again when it answers', 'toast-warn'); return;
+  }
+  if (oopGate === 'address') {
+    const addrEl = document.getElementById('cnS-addr');
+    if (addrEl) { try { addrEl.focus(); } catch (_) {} }
+    showToast('Enter the shipping address (or a ZIP code) under Shipping — an OOP Order\u2019s delivery area is checked before it is previewed', 'toast-warn'); return;
+  }
+  if (oopGate === 'check') {
+    cnOopCheckElig_();
+    showToast('Checking the delivery area for this address first — preview again when it answers', 'toast-warn'); return;
   }
   // Operator 2026-09-27: a Close Order needs a reason (the server refuses too).
   if (c.selections.closeDetails && !String(c.selections.closeDetails.reason || '').trim()) {

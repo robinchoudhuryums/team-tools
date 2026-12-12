@@ -1,19 +1,48 @@
 # Cycle State
 
 ## Current
-Cycle: 27 — closed 2026-12-11 (reflected net +3 (3 prod fixes − 0 new failure modes; 5 defensive)). The next /broad-scan, /audit or /targeted-audit opens the next cycle.
-Phase: idle
-Scope: —
+Cycle: 28
+Phase: implement
+Scope: broad (/broad-scan, 2026-12-11) — the whole codebase: web-app/ server and every client partial, handbook-app/, the test suite and CI, docs
 Test Command: manual
-Estimates: (none yet — each batch's goes here before its first edit)
+Estimates: Batch 1 (F2, F1, F3, F11): M (~8.5 h) — written before the first edit; actual about 1.5 h of session wall-clock · FO-28-1 (operator's answer 2026-12-11): S (~1 h) — written before the first edit; actual about 0.5 h · Batch 2 (F68, F53, F54, F64, F76, F39, F38, F63): M (~8.5 h) — written before the first edit; actual not timed end to end (the batch spanned a context compaction) — about 1 h by the commit clock for its last stretch · FO-28-7 (operator's answer 2026-12-11 — keep a failed period export on the health dot until that period is exported): S (~2 h) — written before the first edit; actual about 0.5 h to the code commit by the commit clock, then the bite-checks (about 20 minutes, unattended) and the documentation — under 1 h in all · Batch 3 (F22, F23, F20, F21, F24, F25): M (~9 h) — written before the first edit; actual not timed end to end (the batch spanned a context compaction) — one working session, well under the estimate
 Subsystem cycles since last Seams audit: 1 — the Cycle 27 reflect (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-11 (close-out of cycle 27 by scripts/cycle-closeout.mjs)
+Updated: 2026-12-12 (Cycle 28 Batch 3 implemented and bite-checked, NOT yet documented; Batches 1 and 2 and FO-28-7 implemented and documented)
 
 ## In progress (facts to carry forward — NOT judgments)
-- (none — cycle 27 is closed; its record is the top block of `.cycle/HISTORY.md`)
+- Cycle 28's /broad-scan found 96 findings (F1–F96) in a batch plan; the report is `.cycle/blocks/28-scan.md` (git-ignored — it lasts as long as the container; a later session asks for a paste). Batches 1, 2 and 3 are implemented; no other batch has been started.
+- Batch 1's and FO-28-1's documentation is DONE (the /sync-docs of 2026-12-11, approved): INV-542..544 and S257 added; INV-410, INV-459, INV-515, INV-516, S212 and S251 amended; g126, g147 and g156 amended (no new gotcha entry — CLAUDE.md is at its line ceiling, so the two rules ride existing entries); design decision `c28-batch-1`.
+
+- Batch 2's documentation is DONE (the /sync-docs of 2026-12-11, applied on the operator's word): INV-545..547 and S258 added; INV-108, 153, 219, 376, 397, 419, 507, 524, 529 and 530 amended; g03, g28, g53, g102, g116, g144 and g173 amended (clauses on existing lines — CLAUDE.md is at its line ceiling); design decision `c28-batch-2`; ROADMAP.md's FO-27-3 moved to Done.
+- Batch 2 changed `acknowledgeDoc` (a fifth argument, required for a PDF) and `managerSaveDayRange` (a sixth; closed days skipped unless `true`): a tab open from before the deploy is refused a PDF signature until reloaded, and gets workdays only from a range.
+- A 60-day clock-shift run of both harnesses passed on Batch 2's tree (a preload outside the repo: Node's Date and every jsdom window's) — no other drive holds a date that ages out within 60 days.
+- Batch 3's documentation is NOT done — its block lists what is owed (new invariants for F22, F23 and F20 + F21; amendments to INV-31, 223, 279, 370, 392, 408, 420, 463, 464, 511, 512; a new scenario; clauses on g17, g84, g147 / g155 and g159; design decision `c28-batch-3`). Next free: INV-548, S259.
+- Batch 3 changed four answers: `resolveSpanishThread` takes a fifth argument (`seenMs`) and `resolveSpanishThreads` a `seen` map — without one (a tab from before the deploy) a resolve goes through as before; a stale card is answered `{error, stale: true}`; `claimSpanishThread` answers `{error, gone: true}` for a request already resolved and `assignSpanishThreads` lists such requests in `gone`; the pending payload's items carry `shownMs`.
+- The pure harness is RED on a Saturday or Sunday (UTC) on every branch — three handbook reminder pins run on the real clock (FO-28-13). It was green on Friday 2026-12-11 and is green with the clock moved to a weekday; the DOM harness is green on any day. The running-totals block was regenerated with the harnesses on a Monday clock (a preload outside the repository).
 
 ## Completed this cycle
-- (none yet)
+- F2 (FO-26-12) | web-app/70_kb.js, web-app/00_config.js, web-app/kb/script_kb.html | the payor lookup reads a typed word no row carries as a sheet word one slip away (two for a long word); the near plan is ranked first and marked, the not-listed rule kept
+- F1 | web-app/70_kb.js, web-app/kb/script_kb.html | every payor detail carries its column's role; only a code column's cell is toned, explained and counted as an acceptance answer
+- F3 | web-app/cn/script_callnotes.html, web-app/70_kb.js | an OOP Order's delivery-area answer is dropped when the shipping address is edited, and the server refuses an answer checked for another address
+- F11 | web-app/70_kb.js | an update that is not an OOP order carries no OOP details
+- Batch 1's block: `.cycle/blocks/28-batch-1-broad-implement.md` (39 bite-checks, 37 bite, 2 equivalent)
+- F68 | web-app/20_timeclock.js | the daily export check ends `failed` when an automated export could not be generated, attached or sent, or had nobody to go to; the failure names the period, the cause, whether the Sheet exists and whether the failure email went out
+- F53 (FO-26-77) | web-app/intake/script_intake.html | the working draft keeps `amendOf`; a reload mid-amendment is still an amendment, and a detach is written
+- F54 | web-app/train/script_empdocs.html, web-app/81_empdocs.js | a PDF document's Sign is shut until every page is drawn; the sign call carries the hash and page count the page drew, and the server refuses a PDF without them
+- F64 (FO-26-111, FO-26-43) | web-app/81_empdocs.js | the PDF data URL is checked by a character walk (`empDocPdfBase64Of_`), not a regex over the payload
+- F76 | web-app/20_timeclock.js, web-app/tc/script_manager.html, web-app/modals.html, web-app/styles.html, web-app/Tests.js | Day Edit's range apply writes workdays only unless "Also write on weekends and company holidays" is ticked; the confirm and the toast give the days
+- F39 | web-app/20_timeclock.js, web-app/tc/script_manager.html | the export credits holidays up to the managers' today and names the ones still to come
+- F38 | web-app/00_config.js, web-app/20_timeclock.js, web-app/30_callnotes.js | the adjustment reason is a text cell in the request queue and in the Timesheet archive
+- F63 (FO-27-3) | test/client/dom/runDom.js | the two Day Edit drives compute their date from today
+- Batch 2's block: `.cycle/blocks/28-batch-2-broad-implement.md` (40 bite-checks, all bite; 38 on the first pass, two pins strengthened)
+- FO-28-7 | web-app/20_timeclock.js, web-app/00_config.js, web-app/tc/script_manager.html | a failed period export keeps the Daily export check failed until a manual export covers the whole period (`EXPORT_FAILED_PERIODS`); the export dialog says which failed export it covered
+- FO-28-7's block: `.cycle/blocks/28-fo-28-7-broad-implement.md` (24 bite-checks, all bite); documented in the same commit (INV-547 and S258 amended, g53, `c28-batch-2`)
+- F22 | web-app/51_spanish.js, web-app/00_config.js, web-app/metrics/script_metrics.html | a Spanish resolve sends the time of the newest request its card showed (`shownMs`); the server refuses, inside the lock and after "already", when every walk holds a newer request; the page says so and re-reads the list
+- F23 | web-app/50_deptrequests.js | the bulk Dept Request resolve reads the id column and the selected rows once each, writes the resolve cells as runs of neighbours with Status last, names a failed run's requests, bumps the cache once and appends its audit rows after the lock
+- F20 + F21 (FO-26-75) | web-app/51_spanish.js | one neutral rule (`spanishAnswerNeutral_`: the app's own note, an automatic message) asked by the roles walk and the voicemail fold
+- F24 | web-app/51_spanish.js, web-app/metrics/script_metrics.html | a claim or a bulk assign of a request already resolved is answered `gone`; nothing is claimed or emailed and the card leaves the list
+- F25 | web-app/metrics/script_metrics.html, web-app/metrics/script_deptrequests.html | a bulk action takes the ticked boxes on screen; a Dept Request the server answers "already" is painted plain "resolved" and the list re-read, for a rep too
+- Batch 3's block: `.cycle/blocks/28-batch-3-broad-implement.md` (10 pure tests, 6 DOM drives; 43 bite-checks, all bite after four pins were strengthened)
 
 ## Pending / not yet done
 - **The operator's plan of 2026-12-09 (answers the same day) — remaining batches, in order (S2, L, P1, P2, DR, S1 + S3, O1, O2, N and G are built):** **26post FO round 3 is BUILT (2026-12-10). Next: the Seams audit.** Batch C (FO-26-104) skipped for now; F (FO-26-96) not approved.
@@ -45,66 +74,77 @@ Updated: 2026-12-11 (close-out of cycle 27 by scripts/cycle-closeout.mjs)
 - **F19 DECIDED + shipped in E2 (2026-10-15).** **DEFERRED, operator decisions:** F-09's holiday FALLBACK; HR-2 (roadmap — the operator is the only editor of the HR sheet and the script). DECIDED and built: a LocationAcceptance city row's Accepts cell decides for the items limited to listed cities (26post, operator 2026-12-08); members' first names are Spanish courtesy words (26post R8, 2026-12-03 — "Gracias Ana" no longer reopens).
 
 ## Open follow-on items
+- FO-28-13 | test/client/run.js: three handbook reminder pins — "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" — drive `hbSendTrainingReminders()` on the real clock, and since 26post R8 a weekend run sends nothing; the pure harness, `counts.mjs --check` and CI's client-tests job are red on every Saturday and Sunday (UTC), on every branch | → this cycle (give the three sandboxes a weekday clock — `hb34Clock_`, as the R8 pin does)
+- FO-28-14 | web-app/51_spanish.js: spanishAnswerNeutral_ — Cycle 28 F20 + F21 read a body and two headers for every message that would answer a request, in the list walk and the stats fold; the cost on the real inbox was not timed | → next audit
+- FO-28-15 | web-app/50_deptrequests.js: resolveDeptRequests — a run whose first block was written and whose Status block failed leaves resolved-at / by / via on rows still open, and an execution that dies after the write leaves resolved rows with no `DeptRequestResolved` audit row; how the audit list and the export read such a row was not looked at | → next audit
+- FO-28-6 | web-app/20_timeclock.js: sendAutomatedExport_ — an export that was not GENERATED (`result.error`) ends the daily check `ok`; "no punches in the period" is fine, but "the cold archive could not be read" is a failed payroll export reported only by its email | → next audit
+- FO-28-9 | web-app/20_timeclock.js: adpRowAdjReason_ and the request readers — a reason stored before Cycle 28 F38 that Sheets had already turned into a Date (queue, Timesheet column K, archive) is not repaired; how such a cell reads on the pay statement and in the decision email was not looked at | → next audit
+- FO-28-10 | web-app/Tests.js: the editor suite has no test of the range apply's default (closed days skipped, the all-closed refusal, the `skipped` list) — its three range calls pass `true`; and none of a PDF document's sign path | → next audit
+- FO-28-11 | test/client/ (tooling): the 60-day clock-shift sweep that cleared F63's class was a hand-run preload from outside the repository — nothing in the repo or CI repeats it | → next audit
+- FO-28-12 | web-app/20_timeclock.js: exportOwedClear_ — a failed period whose export Sheet WAS created and used can be dismissed only by exporting the period again or by deleting `EXPORT_FAILED_PERIODS`; nothing in the app marks it handled, and the editor suite has no test of the list | → next audit
+- FO-28-5 | web-app/30_callnotes.js: oopOrderEligText_ — the "Not checked" line can no longer be reached by an order from the sheet; whether an order by hand should say anything about the delivery area was not looked at | → next audit
+- FO-28-2 | web-app/70_kb.js: insPayorNearWords_ — the two-slip reading of a long word no row carries ("medicare" read as "medicaid" where no row says Medicare) and the near pass's cost were not measured on the five real tables | → next audit
+- FO-28-3 | web-app/70_kb.js: insPayorFromSource_ / the upload preview — a column's role (code or information) is decided by its header's shape and is not shown at import, so a real acceptance column with an unreadable header would be drawn as plain information (the scan's ST4 would close it) | → next audit
 - FO-27-6 | test/client/run.js seamStaleKeys_ (INV-472): the stale cache-key pin matches only a NAMED key, so an elided `…_vN` (INV-431's "`…_v6`") passed for a cycle — fixed in the row by the /sync-docs of 2026-12-11; teach the pin the elided form, or ban it in a row | → this cycle
-- FO-27-3 | test/client/dom/runDom.js + run.js: other drives with a hand-typed FIXED date compared against a "today" window (Day Edit's 30 days, the adjust window, the pay period) will fail on the day they age out, as R18 did on 2026-12-11 — sweep for fixed dates inside a today-relative window | → next audit
 - FO-27-4 | .cycle/config.md + web-app: the 2026-12-11 seams audit's other candidates (block 26-c-seams, git-ignored — ask for a paste): INV-527 (THE NET sees the Gmail REST send — SF-1, the Spanish on-thread note asks no preference), INV-528 (getFlag_ literals are registry keys — SF-2, getMyNotifyPrefs reads 'managerBrief' for 'managerDailyBrief'), INV-531..536 and INV-538..540 (SF-5..SF-10: the Dept Requests rep cap note, the Clock strip's missing count, kept note counts after an edit, the rep view's deny-list, the OAuth token on a redirected retry, an import warning never shown) | → this cycle
 - FO-26-115 | web-app/40_metrics.js: the per-day coverage cap (each day counts at most as many notes as calls that day) — Team Metrics reads each rep's calls as one total per window, so it needs a daily call-data read per Team load; the 100% cap and the filler rule are built | → decision (operator: is the per-day cap worth the extra read?)
-- FO-26-111 | test/client/run.js: the Batch H PDF pin threw "Maximum call stack size exceeded" once in a full run (26post O1) and passed on the next — a flaky pin | → next audit
-- FO-26-12 | web-app/70_kb.js: insPayorScore_ — a one-word misspelling shares no word with any row and gets the plain not-listed answer with no near name | → next audit
-- FO-26-13 | web-app/70_kb.js: insStatesIn_'s certain-code list — an unambiguous code that is not a state on a given row ("Champus VA", "SD" for San Diego) sends that plan behind a state search | → next audit
+- FO-26-13 | web-app/70_kb.js: insStatesIn_'s certain-code list — an unambiguous code that is not a state on a given row ("Champus VA", "SD" for San Diego) sends that plan behind a state search | → confirmed as F8 (Cycle 28)
 - FO-26-14 | web-app/70_kb.js: oopExceptStatesClause_ / the Area Eligibility grammar read one- and two-word state names only — "District of Columbia" in an eligibility cell was not checked against the real pricing tab | → next audit
 - FO-26-18 | web-app/90_qa.js: qaUploadStorePart_ — the label step is best-effort and silent when it fails | → next audit
-- FO-26-19 | web-app/90_qa.js: qaUploadBegin / qaUploadFinish — the same file dropped by two managers at the same instant becomes two queue rows | → next audit
-- FO-26-20 | web-app/Tests.js — no editor test stores a piece in a real mailbox | → next audit
+- FO-26-19 | web-app/90_qa.js: qaUploadBegin / qaUploadFinish — the same file dropped by two managers at the same instant becomes two queue rows | → confirmed as F52 (Cycle 28)
+- FO-26-20 | web-app/Tests.js — no editor test stores a piece in a real mailbox | → confirmed as F66 (Cycle 28)
 - FO-26-24 | scripts/bite.sh + test/client/run.js — a pure bite-check runs the whole pure harness (about a minute); the DOM harness has a named subset, the pure one does not | → next audit
-- FO-26-26 | web-app/qa/script_qa.html — a recording whose audio is gone still draws an empty timeline bar under the note | → next audit
-- FO-26-27 | web-app/90_qa.js: qaActiveByDay_ — the suggestion reads inbound call rows; someone who only placed calls that day is not seen | → next audit
-- FO-26-28 | web-app/qa/script_qa.html — sorting the queue by "Recording" sorts by the file's name, not the name shown | → next audit
-- FO-26-29 | web-app/Tests.js — no editor test drives the group agent write, Take next or the clean-up against a real sheet and mailbox | → next audit
-- FO-26-34 | web-app/Tests.js — no editor test runs a gated job on a real non-workday or against the real `Company Holidays` tab | → next audit
-- FO-26-35 | web-app/cn/script_callnotes.html: Automation Health — a run skipped for the weekend reads as an ordinary run on Admin → System; only the execution log says it did not send | → next audit
-- FO-26-38 | web-app/Tests.js — no editor test runs resolve-for, bulk assign or the detailed assignment email against a real sheet and mailbox | → next audit
-- FO-26-41 | web-app/Tests.js — no editor test sends a note through the real API or checks how a member's mailbox files it | → next audit
-- FO-26-43 | test/client/run.js: "Batch H: a PDF is checked…" overflowed the stack once in a full run (passed on the rerun and at HEAD) | → next audit
+- FO-26-26 | web-app/qa/script_qa.html — a recording whose audio is gone still draws an empty timeline bar under the note | → confirmed as F52 (Cycle 28)
+- FO-26-27 | web-app/90_qa.js: qaActiveByDay_ — the suggestion reads inbound call rows; someone who only placed calls that day is not seen | → confirmed as F52 (Cycle 28)
+- FO-26-28 | web-app/qa/script_qa.html — sorting the queue by "Recording" sorts by the file's name, not the name shown | → confirmed as F52 (Cycle 28)
+- FO-26-29 | web-app/Tests.js — no editor test drives the group agent write, Take next or the clean-up against a real sheet and mailbox | → confirmed as F66 (Cycle 28)
+- FO-26-34 | web-app/Tests.js — no editor test runs a gated job on a real non-workday or against the real `Company Holidays` tab | → confirmed as F66 (Cycle 28)
+- FO-26-35 | web-app/cn/script_callnotes.html: Automation Health — a run skipped for the weekend reads as an ordinary run on Admin → System; only the execution log says it did not send | → confirmed as F17 (Cycle 28)
+- FO-26-38 | web-app/Tests.js — no editor test runs resolve-for, bulk assign or the detailed assignment email against a real sheet and mailbox | → confirmed as F66 (Cycle 28)
+- FO-26-41 | web-app/Tests.js — no editor test sends a note through the real API or checks how a member's mailbox files it | → confirmed as F66 (Cycle 28)
 - FO-26-51 | web-app/60_intake.js: intakeDeriveClinicalFactors_ / intakeFilterRecommendations_ — the engine has no power seat elevation (PASH) output, and its SPO / MPO / Group 3 gates are broader or narrower than Medicare's in places (review 2026-12-03, VERIFIED the same day against NCD 280.16, LCD L33789 and LCD L33792 in their versions effective 2026-12-20, read from cms.gov through the new `team-tools` environment: the engine's SPO gate counts swelling, spinal curvature, amputation and a diagnosis alone, which Medicare does not; pressure ulcers and catheters lack the "unable to weight shift / transfer" half; no ventilator or drive-control question; Group 3 misses myopathy and congenital skeletal deformity and its justification names Amputation; PASH — E2298 on complex rehab chairs since 2023, K0108 and K0830/K0831 on non-complex chairs from 2026-12-20 — is never output, and the PPD asks nothing about transfers or how much help they need; Texas Medicaid compared 2026-12-04 from the TMPPM DME handbook, December 2026, §2.2.17: Group 3 the same three conditions, single/multiple power options by documented need for the option rather than Medicare's three conditions, the tilt-in-space conditions a longer list, power seat elevation narrower (cannot stand-pivot independently, needs help only with uneven transfers and the elevator makes them unassisted, limited reach in shoulder or hand), a seating assessment with a QRP for every power chair, and for duals Medicare first — Medicaid only after a Medicare denial, and for MQMB only a "not a benefit" denial) | → decision (waiting on the operator's discussion with the department, 2026-12-08; FO-26-103 goes with it)
 - FO-26-54 | .cycle/config.md — INV-08 and INV-11 are UNVERIFIABLE (no net that every manager mutator writes an audit row with the caller's email; none that a non-manager endpoint takes no employee id), and INV-188 (count-style pins strip comments) has no meta-check | → next audit
-- FO-26-59 | web-app/cn/script_callnotes.html: ten Config saves still replace their whole stored map from the page's copy (only toggles + retention send a baseline, F18) | → next audit
-- FO-26-64 | web-app/Tests.js: the stash net — a test that changes a property only through an endpoint is not seen by it (FX1's left part) | → next audit
-- FO-26-65 | web-app/50_deptrequests.js: the reply scan treats any sender on a department address's DOMAIN as the department (the click rule is by address since Batch 12) | → next audit
-- FO-26-66 | web-app/metrics: Team Metrics' Team table scrolls 135 px sideways inside its frame at 1440 px when every optional column shows | → next audit
-- FO-26-67 | web-app/20_timeclock.js: activity counts can be inflated up to the cap in blocks the rep was present; `recordViewEnter` and the other beacons have no row limit (FS3 covers ActivityLog only) | → next audit
-- FO-26-68 | web-app: Punctuality's detail, the coaching board and the QA log card fold at 720 px while the shell caps the view at 600 px below 1024 px (FP1's shape) | → next audit
-- FO-26-69 | web-app/70_kb.js: `KbFeedback` / `KbContentRequests` are read over a ROW TAIL (4,000 / 2,000) that company-wide helpful votes share with open flags and suggested edits | → next audit
-- FO-26-70 | web-app/81_empdocs.js: an EXISTING written document whose body embeds an image by web address still renders it (F44 refuses at issue only) — a one-time sweep with `empDocBodyLinkedImage_` | → next audit
+- FO-26-59 | web-app/cn/script_callnotes.html: ten Config saves still replace their whole stored map from the page's copy (only toggles + retention send a baseline, F18) | → confirmed as F15 (Cycle 28)
+- FO-26-64 | web-app/Tests.js: the stash net — a test that changes a property only through an endpoint is not seen by it (FX1's left part) | → confirmed as F66 (Cycle 28)
+- FO-26-65 | web-app/50_deptrequests.js: the reply scan treats any sender on a department address's DOMAIN as the department (the click rule is by address since Batch 12) | → confirmed as F26 (Cycle 28)
+- FO-26-66 | web-app/metrics: Team Metrics' Team table scrolls 135 px sideways inside its frame at 1440 px when every optional column shows | → confirmed as F88 (Cycle 28)
+- FO-26-67 | web-app/20_timeclock.js: activity counts can be inflated up to the cap in blocks the rep was present; `recordViewEnter` and the other beacons have no row limit (FS3 covers ActivityLog only) | → confirmed as F12 (Cycle 28)
+- FO-26-68 | web-app: Punctuality's detail, the coaching board and the QA log card fold at 720 px while the shell caps the view at 600 px below 1024 px (FP1's shape) | → confirmed as F87 (Cycle 28)
+- FO-26-69 | web-app/70_kb.js: `KbFeedback` / `KbContentRequests` are read over a ROW TAIL (4,000 / 2,000) that company-wide helpful votes share with open flags and suggested edits | → confirmed as F9 (Cycle 28)
+- FO-26-70 | web-app/81_empdocs.js: an EXISTING written document whose body embeds an image by web address still renders it (F44 refuses at issue only) — a one-time sweep with `empDocBodyLinkedImage_` | → confirmed as F55 (Cycle 28)
 - FO-26-71 | web-app/train/script_empdocs.html + handbook-app: pdf.js tries cdnjs first though its bytes were never checked against the pinned hashes (put jsDelivr first); pdf-lib and the card reader have no second source | → next audit
-- FO-26-72 | web-app/70_kb.js: `kbImportDataTable` still clears the tab and then writes (ADM-05's capture-and-restore) — `sheetReplaceBody_` would write in place | → next audit
-- FO-26-73 | web-app/70_kb.js: a data-table import's fingerprint covers what is WRITTEN, not what it replaces — another admin's import between preview and write is unseen (FO-26-59's lost-update class) | → next audit
+- FO-26-72 | web-app/70_kb.js: `kbImportDataTable` still clears the tab and then writes (ADM-05's capture-and-restore) — `sheetReplaceBody_` would write in place | → confirmed as F7 (Cycle 28)
+- FO-26-73 | web-app/70_kb.js: a data-table import's fingerprint covers what is WRITTEN, not what it replaces — another admin's import between preview and write is unseen (FO-26-59's lost-update class) | → confirmed as F6 (Cycle 28)
 - FO-26-74 | web-app/40_metrics.js: an oversize transfer-shape cache is logged but shown nowhere outside the read-ahead | → next audit
-- FO-26-75 | web-app/51_spanish.js: with no Spanish member list, any non-requester's message (a bounce, an auto-reply) resolves a request, and a member's own out-of-office closes one (F10's class on the resolver side) | → next audit
 - FO-26-76 | web-app/51_spanish.js: `spanishResolveCovered_` / `spanishThreadLatestMs_` are a subset of the open-request rule — fold them into it | → next audit
-- FO-26-77 | web-app/intake/script_intake.html: the amendment flag (`amendOf`) is memory-only — after a reload mid-amendment the send goes out as a NEW submission | → next audit
 - FO-26-78 | web-app/script_core.html: activity counts a window still holds when it CLOSES are lost — measure on DEV how much a close-out loses before adding anything | → next audit
 - FO-26-79 | web-app (ED4): a logo stored by a hand-made call that starts like a PNG but is broken could stall pdf-lib in the printed copy; markers inside a fenced code block are read as markers | → next audit
-- FO-26-80 | web-app/train/script_empdocs.html (ED2/ED3): a page stored ROTATED must have its boxes mapped when the filled PDF is written | → next audit
-- FO-26-81 | web-app/51_spanish.js (SP1): "clocked in" reads today's Timesheet, so a member who works without punching — or a Philippines member present by activity (22post C-3) — gets no auto-assigned requests | → next audit
-- FO-26-82 | web-app/10_core.js: `DIGEST_DELIVERY_LOG_FAILS` reaches the Email deliveries panel, not the health dot (25-E1) | → next audit
-- FO-26-83 | test/client/run.js: the F58 caller-before-lock pin covers `getEmployeeInfo_` gates only (25-Batch 8b) | → next audit
+- FO-26-81 | web-app/51_spanish.js (SP1): "clocked in" reads today's Timesheet, so a member who works without punching — or a Philippines member present by activity (22post C-3) — gets no auto-assigned requests | → confirmed as F27 (Cycle 28)
+- FO-26-82 | web-app/10_core.js: `DIGEST_DELIVERY_LOG_FAILS` reaches the Email deliveries panel, not the health dot (25-E1) | → confirmed as F34 (Cycle 28)
+- FO-26-83 | test/client/run.js: the F58 caller-before-lock pin covers `getEmployeeInfo_` gates only (25-Batch 8b) | → confirmed as F66 (Cycle 28)
 - FO-26-84 | web-app/50_deptrequests.js: F55 cannot see an external CC or a forward to someone off the roster — recording each send's CC list on the row would (25-Batch 6b) | → next audit
-- FO-26-85 | web-app/cn/script_callnotes.html: a failed save with nothing newer still says the note "is on your clipboard"; the pinned tray and History are not guarded by F22's sequence (25-Batch 5a) | → next audit
-- FO-26-86 | web-app: the shared card is `role="tooltip"` yet holds focusable buttons (a non-modal dialog role fits); a glossary mark ignores Enter (25-Batch 4) | → next audit
-- FO-26-87 | web-app/Tests.js: rules still without an editor case — CN-3, INT-2, CORE-04, the Spanish Gmail readers (cycle 23 Batch 15) | → next audit
+- FO-26-85 | web-app/cn/script_callnotes.html: a failed save with nothing newer still says the note "is on your clipboard"; the pinned tray and History are not guarded by F22's sequence (25-Batch 5a) | → confirmed as F16 (Cycle 28)
+- FO-26-86 | web-app: the shared card is `role="tooltip"` yet holds focusable buttons (a non-modal dialog role fits); a glossary mark ignores Enter (25-Batch 4) | → confirmed as F80 (Cycle 28)
+- FO-26-87 | web-app/Tests.js: rules still without an editor case — CN-3, INT-2, CORE-04, the Spanish Gmail readers (cycle 23 Batch 15) | → confirmed as F66 (Cycle 28)
 - FO-26-88 | web-app/tc: the manager's timesheet view ships `archiveError` without drawing it (the rep's draws it since seams F8; cycle 23 Batch 14) | → next audit
-- FO-26-89 | web-app/51_spanish.js: the pending core's voicemail `seen` set covers pending email threads only (cycle 23 Batch 13) | → next audit
-- FO-26-90 | web-app/90_qa.js: the QA queue, stats, log and sampler read the 2,000-row tail; `qaReadExemptions_` is a row-count tail (cycle 23 Batch 8) | → next audit
+- FO-26-89 | web-app/51_spanish.js: the pending core's voicemail `seen` set covers pending email threads only (cycle 23 Batch 13) | → confirmed as F28 (Cycle 28)
+- FO-26-90 | web-app/90_qa.js: the QA queue, stats, log and sampler read the 2,000-row tail; `qaReadExemptions_` is a row-count tail (cycle 23 Batch 8) | → confirmed as F47 (Cycle 28)
 - FO-26-91 | web-app: `spanishSpanStartRow_` (51_spanish.js) and `schedSpanStartRow_` (30_callnotes.js) are one function twice (cycle 23 Batch 7a) | → next audit
 - FO-26-93 | .cycle/config.md: proposed invariants still held — INV-232, INV-240..242, INV-301..303, INV-351..352 (the HELD NUMBERS line has each one's status) — for the next Seams audit | → next audit
 - FO-26-94 | web-app/60_intake.js: the Intake store (PHI) has no purge — the scan's G1; the F23 pin turns red when one is built, until its label changes | → roadmap
 - FO-26-96 | web-app/81_empdocs.js: editable Employee Docs drafts (the scan's G4) | → roadmap
 - FO-26-103 | web-app/70_kb.js (PT4): what "T3 Purchase Order" means on the Medicare / UHC sheets — shown as written until the department says (goes with FO-26-51) | → decision
 - FO-26-104 | Drive for Apps Script (the domain disables it): ask IT to allow it, or rework Drive embeds, office-file ingest, the embed reachability check and QA Drive sync without it | → decision
-- FO-26-105 | web-app/train/script_training.html: a completed training row is faded to 72% (`.tr-row.done`), so its text and its Take quiz button measure 3.4–3.9:1 — a deliberate "done" look; decide whether done rows keep full contrast (a check mark, not a fade) | → next audit
 
 ## Decisions made (so the next session doesn't re-litigate)
+- **Cycle 28 Batch 3 (F22): the token is the TIME of the newest request the card showed, not a Gmail message id** — the walks already compute it, and a voicemail card and an email card then share one rule. Stale means EVERY walk the list could have shown the thread by holds something newer (it refuses a resolve, so like F11's rule it errs toward allowing one); judged inside the lock, after "already". No token (an older tab) resolves as before.
+- **Cycle 28 Batch 3 (F24): `gone` is not `failed`** — a request already resolved needs no retry, so the page removes it instead of keeping it selected; the single claim is refused before the lock.
+- **Cycle 28 Batch 3 (F23): the audit rows are appended after the lock, and Status is written last** — a failed run stays open and is named; the two windows this leaves are FO-28-15.
+- **Cycle 28 Batch 3 (F25): a hidden tick is kept, neither counted nor acted on** — closing a group is not unticking; and an "already" row is painted plain "resolved" with no time, then reconciled for any role.
+- **Cycle 28 Batch 3: the weekend-red pins were NOT fixed inside the batch** — pre-existing and out of scope (the implement command's rule); recorded as FO-28-13 → this cycle.
+- FO-28-7 (operator 2026-12-11 — "proceed per your recommendation") — a failed automated payroll export stays on the health dot until that period is exported. Built: the check keeps a list of failed periods and ends `failed` while one is listed; a manual export covering the WHOLE period clears it; nothing is retried automatically; the stamp is still cleared only by the run contract's next `ok`; an unreadable list ends the run `idle`.
+- HR-2 (operator 2026-12-11, the same answer) — added to ROADMAP.md under its ID. Its finding text is not in the repository (the cycle 23 audit report was never committed), so the row carries the ID and the 2026-10-05 deferral only; the operator restates it or drops it.
+- FO-28-1 (operator 2026-12-11) — an OOP Order needs a delivery-area answer or confirmation before the email is sent, and the check can be made before the preview is created. Built: the server refuses an unchecked sheet-picked order at the preview and the send; the first Preview press runs the check when no answer exists. "Could not be decided" counts as an answer (the email says so); an order by hand is not asked for one.
 - FO-27-2 (operator 2026-12-11) — ADP calculates the overtime it pays from the punches; Team Tools' overtime (the rule, the manager's mark) is its own reading, said on every surface that shows it, and nothing beside the export lists it. A7 closed.
 - FO-27-5 (operator 2026-12-11) — offboarding asks for the last day worked; today is the fallback (blank, or not answered).
 - **2026-12-10 (operator, "go"):** the three choices took their defaults — filler notes are counted OUT of coverage; the thin-note list is for managers only; start/end dates are edited by admins in Team Members.
@@ -263,4 +303,4 @@ Updated: 2026-12-11 (close-out of cycle 27 by scripts/cycle-closeout.mjs)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-Cycle 27 was closed on 2026-12-11 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.
+Cycle 28 Batches 1, 2 and 3 are implemented, pinned and bite-checked on `claude/great-cray-sabpun`; nothing is deployed, and the editor suite was not run for any of them. Batches 1 and 2 are documented; Batch 3 is NOT — run /sync-docs over `.cycle/blocks/28-batch-3-broad-implement.md` (CLAUDE.md is at its 1,000-line ceiling: a gotcha or decision rides an existing index line; next free INV-548, S259). First on resume: FO-28-13 if the operator says so (three reminder pins need a weekday clock — until then the pure harness and CI are red on a weekend), then Batch 4 of the scan's plan (the scan report is git-ignored — if `.cycle/blocks/28-scan.md` is not in the container, ask for a paste). The carried Pending items are the operator's open steps.

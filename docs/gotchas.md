@@ -149,6 +149,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **Who a holiday credits is one rule (Cycle 27 A1, 2026-12-11).** The payroll walks see offboarded reps by id (`payrollSubjectId_`), so each surface that credits a company holiday also had to decide whether a leaver is credited. The export's holiday list left out a leaver with no EndDate ("when they left is not known"); the pay-period close card credited every one of them — every rep offboarded before EndDate existed carried Thanksgiving hours on November's card. `payHolidayCovers_(bounds, offboarded, date)` is now the one rule (inside the roster dates; off the roster only up to an EndDate), asked by the export list, the close card, the pay statement and Team Punches; `empDatesCover_` is asked only through it (a derived pin), and the close card names a leaver with no date who worked in a crediting period rather than crediting or hiding them (INV-530).
 
+**When a holiday credits is one rule too (Cycle 28 F39, 2026-12-11).** The pay statement and the close card credit a company holiday only once the day has come ("up to today"); the export's holiday list credited every holiday inside its range. A manual export of a period that holds Christmas, run before it, listed eight hours a rep to enter in ADP for a day that had not happened — and, for anyone who then left before it, hours never owed. `exportHolidayCredits_` now takes the managers' today and returns `{credits, later}` (`exportHolidaySplit_`); `generateExportSheet_` and `exportAdpRange` pass the later ones on, and the dialog says "Not credited yet — the day has not come: …. Export again after it for its hours." "Today" is the managers' day (`CONFIG.MANAGER_TIMEZONE`), the pay statement's rule. RULE: when two surfaces show one credit, WHO and WHEN are both asked of one rule. Verify: the pure pin "Cycle 28 F39" (the export itself driven, the managers' timezone asked for) + the P2 export DOM drive (INV-524, INV-530).
+
 <a id="g04-a-declared-but-unread-config-key-enum"></a>
 
 - **A declared-but-unread CONFIG key / enum member is a defect, not clutter
@@ -1059,6 +1061,24 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   cannot be read. The editor suite's time-off fixture date is moved onto a
   working day for the same reason. Approval does not re-check it (a follow-on).
   Verify: the TC-03 drive.
+
+  **AMENDED (Cycle 28 F76, 2026-12-11): a range of DAYS is a submit path
+  too.** Day Edit's range apply set the same punches on every date from From
+  to To and asked no closed-day rule. That was harmless until 26post P2 made a
+  punch on a weekend overtime and one on a company holiday a holiday worked: a
+  manager filling Monday to Friday across two weeks wrote four weekend shifts,
+  and each counted as overtime. `rangeApplyPlan_` now splits the range —
+  workdays written, each closed day skipped with its reason — and
+  `managerSaveDayRange` includes closed days only when its sixth argument is
+  exactly `true`, which the page sends only when the manager ticked "Also
+  write on weekends and company holidays". The default is the safe one on
+  purpose: a call with five arguments (a tab from before the deploy) skips. A
+  range with no workday is refused by name; a calendar that cannot be read
+  means weekends only, and the answer says so. The confirm and the toast give
+  the days in numbers, because "the range" no longer says which days. RULE:
+  any write across a range of dates asks the closed-day rule, or says in so
+  many words that it does not. Verify: the pure pin "Cycle 28 F76" and the
+  "Cycle 28 F76 DOM" drive (INV-545).
 
 <a id="g29-bi-weekly-anchor-read"></a>
 
@@ -2203,6 +2223,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   `FX5 DOM`, and the `FX4 + FX6` pin.
 
 **AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a search answer made of weak matches, and a blank cell that is simply not drawn, are both absences that read as answers.** The real search endpoint was driven over the five converted payor tabs (about 2,900 plans). (1) The scorer counts a row that shares ONE word with the query, and nearly any plan name a rep can type shares "health", "plan" or "care" with hundreds of rows: "bright health" — a plan on no sheet — came back as eight cards for Aetna plans and "Showing 8 of 795 matches". The operator's rule for a plan that is not listed (follow TRY) was given only when a search shared no word with any row, which on these tables almost never happens. The server now counts the plans that hold EVERY word (`full`, `insPayorHasAll_`); when there are none the lookup says so above the cards, gives the rule, and calls the cards the nearest names; beside plans that hold every word, a card that holds some is marked; the count a rep is told to narrow is of plans with every word. (2) `insPayorRowObj_` keeps only the cells that hold a value, so a code the sheet leaves blank for a plan was missing from the card — about one code cell in six, and 44 plans with every code blank. A rep looking for that code could not tell "blank on the sheet" from "not shown". Each card now names its blank codes (`insPayorBlankCodes_`), and a plan with every code blank says so on the card itself. Pins: the Payor 2 driven pins + three DOM drives.
+
+**AMENDED (Cycle 28 F68, 2026-12-11): the job that sends payroll said ok when it had not.** `sendAutomatedExport_` caught every failure — no manager address, a Sheet that would not generate, an attachment or a send that threw — emailed a failure notice, and returned nothing; `runDailyExportCheck` then ended `ok`. So the one sign that a period's export never arrived was an email, and where the cause was the mail itself (no recipients, the day's quota) there was no sign at all. The function now returns how it ended, and the check ends `failed` through the run-outcome contract with each failure named by `automatedExportFailure_`: the period, the cause, whether the export Sheet exists all the same (so nobody re-runs it and makes a second), and whether the failure email itself could not be sent. The heartbeat is still stamped — the check ran; the stamp says the export did not. Left as they are: an export that was not generated at all still ends `ok` ("no punches" is fine; FO-28-6 asks about the unreadable-archive case). **And it stays said (FO-28-7, operator 2026-12-11):** the export is attempted only on the morning after its period ends, so the NEXT morning's check had nothing to do, ended `ok`, and cleared the stamp — the failure was on the health dot for about a day. Each failure is now recorded by period (`EXPORT_FAILED_PERIODS`) and the check keeps ending `failed`, naming it, until a manual export covers the whole period (or the same period is sent on a re-run); a list that cannot be read ends the run `idle`, so the stamp stands rather than being cleared on a guess. RULE: a helper that catches its own failure RETURNS it, and a job that runs daily over a once-a-period task must remember the task's failure itself — its next run is not evidence the task was done — a `catch` that only emails has told nothing the job can count. Verify: the pure pin "Cycle 28 F68" (INV-547).
 
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
@@ -3978,6 +4000,24 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   record "nothing flagged". Verify: the two F49 pure pins and the F49 DOM
   drive.
 
+  **AMENDED (Cycle 28 F54, 2026-12-11): a signature on a page that was not
+  there.** A PDF document's Sign button was built enabled, and the loader
+  disabled it only once it started — so there was a moment to sign before any
+  page was drawn, and after a failed load "Try again" enabled the button
+  before the reload had finished. The hash bound the bytes on record; nothing
+  bound them to what the signer had in front of them. Now the button is built
+  disabled with a line saying why, only the loader's "every page drawn" answer
+  for this document opens it, and the sign call carries what the page drew:
+  the file's SHA-256 as the server gave it, and the page count.
+  `empDocPdfSeenError_` refuses a PDF with no report, another file's hash, or
+  fewer pages than the highest box's page, before anything is recorded. The
+  server takes the page's own word — it cannot see a screen (FO-28-8, won't
+  do) — so the rule holds the app's own page, which was the defect. A tab open
+  from before the deploy sends no report and is told to reload. RULE: a
+  signature covers what was shown; record enough of what was shown to refuse
+  when it was not. Verify: the pure pin "Cycle 28 F54" and the "Cycle 28 F54
+  DOM" drive (INV-546).
+
 <a id="g103-leave-deduction-client-mirrors-the-server-s"></a>
 
 - **`LEAVE_DEDUCTION_CLIENT` mirrors the server's `getLeaveDeduction_`
@@ -4823,6 +4863,8 @@ asserts it stays; the mutation bites.
 
 **A thirtieth instance — a fixed date in a today-relative window (Cycle 27, FO-27-1, 2026-12-11).** The 26post R18 DOM drive opened Day Edit on a hand-typed `2026-11-10`. Day Edit accepts a day only inside the manager window (the last 30 days), so on 2026-12-11 the fixture's day left the window: the lunch suggestion was never offered, the drive failed, `counts.mjs --write` refused to write while a DOM test failed, and CI's counts check could not pass on any branch — with no code change at all. The drive now takes a weekday a few days back. A date that a today-relative rule judges (an edit window, an adjust window, a pay period, "today") is computed from today in the fixture; a fixed date belongs only where the code compares dates with each other. FO-27-3 sweeps the rest; INV-541 is the held candidate.
 
+**Three more from Cycle 28 Batch 2 (2026-12-11).** *A fixed date, again (F63, FO-27-3).* Two more Day Edit drives (FO-26-61, FO-26-62) held hand-typed December dates that leave the 30-day window in early January; they now take a weekday three or more days back (`deRecentWeekday_`). To find any others, both harnesses were run with every clock moved 60 days on — Node's Date and each jsdom window's, by a preload — and passed in full; the same run over the previous commit failed exactly those two drives, so the sweep was not vacuous. The preload is not in the repository (FO-28-11). *A flaky pin that was telling the truth (F64).* "Batch H: a PDF is checked…" overflowed the stack about one run in many and passed on the rerun, so it had been filed as a harness quirk (FO-26-111, FO-26-43). It was the code: `empDocPdfItem_` matched the whole data URL with one regex, and the engine's backtracking matcher recurses per character when its optimiser has not run — "Maximum call stack size exceeded" at a few million characters, a PDF of about 3 MB. The payload is walked a character at a time now (`empDocPdfBase64Of_`), and the pin runs the large case in a child process with the optimiser off. *Two NO BITEs that were about the pin's reach.* The F39 pin drove the pure split and read the endpoint's source, and a mutation that dropped the "still to come" list from the export survived — nothing drove the export; it does now. The F54 DOM pin asserted the Sign button was disabled, and a mutation that built it ENABLED survived — the loader's first act disables it too, so the markup was never seen alone; the pin now reads it with the loader stubbed out. RULES: before calling a pin flaky, find the input at which it fails; a helper pinned beside its caller's source is not the caller driven; when two pieces of code set the same state, observe each with the other out of the way.
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data
@@ -5455,6 +5497,26 @@ asserts it stays; the mutation bites.
   carries where it came from (`oopPayorRulesFor_`: the column label, the
   state, the table's label, an excluded state) and the row draws all of it,
   escaped. Verify: the F8 pure pin and DOM drive.
+
+  **AMENDED (Cycle 28 F1, 2026-12-11): a column's ROLE is the reader's to say.**
+  The same seam, one step further along: not two readers resolving a column
+  differently, but ONE reader sending a column on without saying what it read
+  it as. `insPayorRowObj_` sent every column that was not a named slot as a
+  "detail", and the card toned and explained every detail with the vocabulary
+  written for acceptance cells. The Medicare / MA export keeps a column headed
+  "Plan Inserted Under Payor In UMS System?" — a Yes / No about the billing
+  system — so its "No" was drawn red and explained as "Not Accepted — don't
+  accept orders" on a plan whose codes said X, and its "Y" green (R7's bare-Y
+  rule widened it). The server already had the rule: `insPayorBlankCodes_`
+  counts a column as a code column when `hcpcsParse_(label).shaped`. Each
+  detail now carries that as `role` (`code` or `info`), and the page tones,
+  explains and counts `code` cells only (`insDetailIsCode_`); the rest are
+  plain text under "Also on the sheet for this plan — not acceptance answers".
+  RULE: when a payload carries cells a second surface will INTERPRET, the
+  payload says what kind each is; a renderer never infers a column's meaning
+  from the fact that it was sent. Stated limit: the role is the header's
+  shape, and nothing shows it at import (FO-28-3). Verify: the two "Cycle 28
+  F1" pure pins and the "Cycle 28 F1 DOM" drive (INV-543).
 
 <a id="g127-calchours-wraps-out-in-as-overnight"></a>
 
@@ -6644,6 +6706,20 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   the column an '@' cell, as the note, document and coaching text already
   are.
 
+  **AMENDED (Cycle 28 F38, 2026-12-11): the reason was a text cell only at its
+  last stop.** 26post P1 made Timesheet column K an '@' cell
+  (`adpSetAdjReason_`), but the reason reaches K from the request queue, where
+  `submitPunchAdjustRequests` wrote it with `appendRow` into an ordinary cell
+  — so "12/5" or "8:05" was a Date before a manager ever saw it — and leaves K
+  for the archive through the shared mover, which was given no text columns
+  for the Timesheet tier. `PAR_TEXT_IDX` and `ADP_TEXT_IDX` name the two
+  columns once; the queue appends through `appendRowsTextSafe_`, and the
+  archive passes `textIdx` when the live tab has column K
+  (`timesheetArchiveTextIdx_`). A reason converted before this is not repaired
+  (FO-28-9). RULE: a free-text value is an '@' cell at EVERY tab it passes
+  through — follow the value from where it is typed to where it is archived.
+  Verify: the pure pin "Cycle 28 F38" (INV-507, INV-153).
+
 <a id="g145-a-positional-write-at-getlastrow-1"></a>
 
 - **A positional write at `getLastRow() + 1` THROWS once the tab outgrows its
@@ -6799,6 +6875,30 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   writer now (`hbMarkCurrent_` sets `HB_BAR.id`) and one reader
   (`hbBarId_()`; `hbRepaintBar_()` for "repaint where it is"). Verify: the F45
   net (the painter is called with nothing else) and the F45 DOM drive.
+
+  **AMENDED (Cycle 28 F3 + FO-28-1, 2026-12-11): an ANSWER belongs to the
+  input it was computed for.** The OOP Order checks the delivery area for the
+  item at the shipping address and keeps the answer in the composer's state.
+  The address field is the Shipping section's — another part of the form — and
+  editing it did nothing to the answer: "Inside the delivery area" (or an
+  "outside" the rep had confirmed for the first address) stayed on the page
+  and was printed in the department's email beside the new address. The answer
+  was right when computed; what was missing is that it was FOR something.
+  RULES: (1) the answer carries the address it was checked for; (2) the field's
+  own `oninput` drops an answer — or a check still on its way — for any other
+  address, repainting only the answer's line (the field being typed in is
+  never rebuilt, g141), and `onchange` asks again; (3) a reply is kept only if
+  the field still holds the address it was asked for; (4) the SERVER compares
+  too (`oopAddrKey_`, the page's `cnOopAddrKey_`: case and runs of spaces are
+  not another address) and refuses an answer for another address by name —
+  the page's drop is a courtesy, the refusal is the rule; (5) since FO-28-1
+  (operator 2026-12-11) no answer is a refusal as well: an order from the
+  sheet is previewed only with one, and the first Preview press makes the
+  check. Bite-checks found the drop's seq bump looked redundant beside (3) —
+  it is what keeps a dropped check's FAILURE from painting "could not be
+  checked" over the new address; that is driven now. Fires when a computed
+  answer sits beside an input a person can still edit. Verify: the "Cycle 28
+  F3" and "FO-28-1" pins and DOM drives (INV-544).
 
 <a id="g148-a-lagged-source-s-windows-count-days"></a>
 
@@ -7376,6 +7476,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
 **AMENDED (26post Payor 2 — measured on the operator's real tables, 2026-11-24): a name of three words is a token too, and a two-letter code that is also a word is a state only loosely.** The search's state readers split a text into words and tried one- and two-word state names. "District of Columbia" is three: a State cell reading it named nothing, in all four by-state tables. "Washington D.C Medicaid" read as WASHINGTON — the word, then two stray letters. So "dc medicaid" ranked the District's own rows below every plan that names no state, under "Traditional Medicaid in ALL Other States", and "washington medicaid" listed the District's rows as Washington's. `insDcPad_` rewrites every form of the District as the code DC, padded to the same length so offsets into the text still hold, and the three readers (`insStatesIn_`, `insLeadingStates_`, `insPayorNameStates_`) read through it. The same run showed "bcbs arkansas medicaid" putting a Pennsylvania plan first: another state's row lost only 20 points and its name held the words in the order typed. A plan that names another state FOR CERTAIN now ranks after every plan for the searched state or for none. "For certain" is the import preview's own list (`insPlanStatesNamed_`): a bare PA (prior auth), MA (Medicare Advantage), ID (member ID), CO, IN, OR, ME, OK, HI, DE, MD, LA or PR still reads as its state, so a search for it finds the row, but never sends a plan to the back; "(IN)" in parentheses of its own is certain, "(MA)" and "(PR)" are not. Pins: the five Payor 2 state pins.
 
 **AMENDED (26post QA-R2, 2026-12-01): the field beside the one you want is a token too.** A recording's file name ends "…-<13-digit stamp>-<the other party's number>-x359u1". The display name reads the number as the run of digits directly before "-x359u1". A name with NO number has the phone system's own 13-digit stamp in that place, and the first draft showed it as a phone number. The stamp is a time in milliseconds, so a 13-digit run inside the range a call time may have is not a number (`qaUploadNameParse_`). Found by the pin written for the no-number case, before any real file showed it.
+
+**AMENDED (Cycle 28 F2, 2026-12-11 — FO-26-12): a word one slip from the sheet's word is a token too.** The matcher reads exact words, so "humanna gold" shared only "gold" with any row: the lookup led with another insurer's Gold plan, and "humanna" alone was answered "isn't in the payor sheet — follow the TRY rules" about a plan the sheet lists as Not Accepted. The step before "not listed" is now a near-spelling pass (`insPayorNearWords_`), and it is narrow on purpose, because what it finds is offered as a plan to check: a typed word is read as a sheet word only when it is letters (a plan code or a number is never corrected), five letters or more, not a state, not a synonym term, and found in NO searched row — a word the sheets know is never a typo; the sheet word is one slip away (a letter added, dropped, changed, or two neighbours swapped), two for a word of eight letters or more. The rewritten query is scored by the one matcher, the plan is ranked first when it then holds every word and is marked "near spelling" with the word that was read, and `full` stays 0 — so the not-listed rule still follows it: a near spelling is something to check, never the answer. Stated limit, pinned: where no searched row carries a long word at all, it can be read as a different real word two slips away ("medicare" as "medicaid") — marked, with the rule beside it; not measured on the five real tables (FO-28-2). Verify: the five "Cycle 28 F2" pure pins and the DOM drive (INV-542).
 
 <a id="g157-scriptcache-is-shared-by-every-deployment"></a>
 
@@ -8034,3 +8136,17 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   merge itself): a Medicare card and a plan card are two cards, and one press
   must not lose the number F21 was written to keep. Verify: the `FV1` pin
   (over a real read with one character changed) and `FV1 DOM`.
+
+  **AMENDED (Cycle 28 F53, 2026-12-11 — FO-26-77): the flag that says WHOSE
+  form this is.** "This is an amendment of submission X" lived in memory only.
+  The working draft restored every field after a reload and nothing else, so
+  the rep carried on and sent — as a new submission, with no AMENDED banner,
+  beside the one it was meant to replace. The deploy prompt asks every open
+  tab to reload, so this fired on deploy days. The working draft keeps
+  `amendOf` now (`intakeDraftAmendOf_` reads it back as two strings or
+  nothing); a restored draft is an amendment again and the toast says so;
+  Detach writes the draft at once, so a reload does not attach it again. The
+  reset helper still drops it for a new subject. RULE: state beside a form's
+  fields is reset with the subject AND saved with the draft — one without the
+  other loses it in the other direction. Verify: the "Cycle 28 F53 DOM" drive
+  (INV-419).
