@@ -19599,8 +19599,20 @@ test('Cycle 28 F25 DOM (Dept Requests): a request ticked inside a fold that is t
   h.window.drFoldToggle_(foldBtn());   // open it
   ['a', 'b', 'c'].forEach((id) => { box(id).checked = true; h.window.drSelToggle_(box(id)); });
   assert.ok(/3 selected/.test(h.$('#dr-bulk-n').textContent), 'with the fold open, all three count');
+  // In a browser the closing fold ANIMATES and is not `hidden` until the
+  // animation ends; jsdom has no animation and hides it at once, so the fold's
+  // own state was never what decided (a NO BITE said so). Give the element a
+  // height and an animation, as a browser does, and hold the animation open.
+  const more = box('b').closest('.dr-fold-more');
+  Object.defineProperty(more, 'offsetHeight', { configurable: true, get: () => 40 });
+  let closing = null;
+  more.animate = () => { closing = { cancel() {} }; return closing; };
   h.window.drFoldToggle_(foldBtn());   // close it again
+  assert.ok(closing && more.hidden === false, 'non-vacuous: mid-animation the fold is closed in state and not hidden yet');
   assert.ok(/2 selected/.test(h.$('#dr-bulk-n').textContent), 'THE REGRESSION: the bar still counted the request folded away: ' + h.$('#dr-bulk-n').textContent);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))), ['a', 'c'], 'the fold\'s state decides, never the animation');
+  closing.onfinish();
+  assert.strictEqual(more.hidden, true);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))), ['a', 'c']);
   h.window.drResolveSelected_();
   await tick();
@@ -19652,8 +19664,35 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   h.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
   assert.ok(!/marked in app/.test(card('c').textContent) && /resolved/.test(card('c').querySelector('.sp-task-age').textContent), 'resolved — by someone else, earlier: ' + card('c').textContent);
   assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'a rep\'s page reads the list again after "already"');
+  // The figures: an "already" row is neither a hand-marked resolve nor a timed one — its open age (30 min) is not a resolution time (g54).
+  let k = JSON.parse(JSON.stringify(h.read('drKpiCounts_(DR_LAST_DATA)')));
+  assert.deepStrictEqual([k.resolved, k.manualCount, k.medianMin], [1, 0, null], 'THE REGRESSION: the open age became a "median to resolve", or the row a manual clear: ' + JSON.stringify(k));
   h.window.drResolveClick_(btn('a'));
   h.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
   assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: this press\'s own resolve says so');
   assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'and a rep\'s own resolve still needs no reconcile');
+  k = JSON.parse(JSON.stringify(h.read('drKpiCounts_(DR_LAST_DATA)')));
+  assert.deepStrictEqual([k.resolved, k.manualCount, k.medianMin], [2, 1, null], 'non-vacuous: this press\'s own resolve IS a hand-marked one');
+  // A manager's strip is the server's team-wide counts, patched until the reconcile lands: "already" moves open → resolved and is not a hand-marked one.
+  const m = boot();
+  m.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: m.read('TOUR_VERSION') }));
+  m.bootShell({ isManager: true });
+  m.read("DR_RANGE.preset = 'all'");
+  const mdata = Object.assign({}, data, { isManager: true, allOpen: [], allOpenTotal: 0, deptStats: [], mine: [it('a', 3000), it('c', 1000)],
+    teamKpis: { open: 2, overdue: 0, resolved: 0, total: 2, medianMin: null, manualCount: 0 } });
+  m.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(mdata)));
+  m.window.enterTool('callNotes', 'metricsDeptReq');
+  m.flushTimers();
+  m.window.drSetView_('mine');
+  m.run.clearResponder('getDeptRequests');
+  const mcard = (id) => m.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  const mbtn = (id) => Array.from(mcard(id).querySelectorAll('button[data-req]')).filter((x) => /resolved/i.test(x.textContent))[0];
+  m.window.drResolveClick_(mbtn('c'));
+  m.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
+  let tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
+  assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [1, 1, 0], 'THE REGRESSION: someone else\'s resolve was counted "marked by hand" for the team: ' + JSON.stringify(tk));
+  m.window.drResolveClick_(mbtn('a'));
+  m.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
+  tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
+  assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [0, 2, 1], 'non-vacuous: this press\'s own resolve is');
 });
