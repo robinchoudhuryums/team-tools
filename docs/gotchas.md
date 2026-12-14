@@ -164,6 +164,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **When a holiday credits is one rule too (Cycle 28 F39, 2026-12-11).** The pay statement and the close card credit a company holiday only once the day has come ("up to today"); the export's holiday list credited every holiday inside its range. A manual export of a period that holds Christmas, run before it, listed eight hours a rep to enter in ADP for a day that had not happened — and, for anyone who then left before it, hours never owed. `exportHolidayCredits_` now takes the managers' today and returns `{credits, later}` (`exportHolidaySplit_`); `generateExportSheet_` and `exportAdpRange` pass the later ones on, and the dialog says "Not credited yet — the day has not come: …. Export again after it for its hours." "Today" is the managers' day (`CONFIG.MANAGER_TIMEZONE`), the pay statement's rule. RULE: when two surfaces show one credit, WHO and WHEN are both asked of one rule. Verify: the pure pin "Cycle 28 F39" (the export itself driven, the managers' timezone asked for) + the P2 export DOM drive (INV-524, INV-530).
 
+**One more walk that did not ask (Cycle 28 F13, 2026-12-14).** `managerGetUnresolvedActionCount` skipped a roster row only when it had no Sheet id. Offboarding clears the email and KEEPS the Sheet id, so a leaver's open action flags were counted on the Team Notes badge and the Admin KPI for ever — beside a list that left them out (FO-26-44), so the badge could say more than the list held. The walk asks `empRosterEmail_` now, and an offboarded rep's Sheet is not opened. Verify: the pure pin "Cycle 28 F13" (INV-183).
+
 <a id="g04-a-declared-but-unread-config-key-enum"></a>
 
 - **A declared-but-unread CONFIG key / enum member is a defect, not clutter
@@ -2252,6 +2254,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 **AMENDED (Cycle 28 F68, 2026-12-11): the job that sends payroll said ok when it had not.** `sendAutomatedExport_` caught every failure — no manager address, a Sheet that would not generate, an attachment or a send that threw — emailed a failure notice, and returned nothing; `runDailyExportCheck` then ended `ok`. So the one sign that a period's export never arrived was an email, and where the cause was the mail itself (no recipients, the day's quota) there was no sign at all. The function now returns how it ended, and the check ends `failed` through the run-outcome contract with each failure named by `automatedExportFailure_`: the period, the cause, whether the export Sheet exists all the same (so nobody re-runs it and makes a second), and whether the failure email itself could not be sent. The heartbeat is still stamped — the check ran; the stamp says the export did not. Left as they are: an export that was not generated at all still ends `ok` ("no punches" is fine; FO-28-6 asks about the unreadable-archive case). **And it stays said (FO-28-7, operator 2026-12-11):** the export is attempted only on the morning after its period ends, so the NEXT morning's check had nothing to do, ended `ok`, and cleared the stamp — the failure was on the health dot for about a day. Each failure is now recorded by period (`EXPORT_FAILED_PERIODS`) and the check keeps ending `failed`, naming it, until a manual export covers the whole period (or the same period is sent on a re-run); a list that cannot be read ends the run `idle`, so the stamp stands rather than being cleared on a guess. RULE: a helper that catches its own failure RETURNS it, and a job that runs daily over a once-a-period task must remember the task's failure itself — its next run is not evidence the task was done — a `catch` that only emails has told nothing the job can count. Verify: the pure pin "Cycle 28 F68" (INV-547).
 
 **AMENDED (Cycle 28 Batch 4 — F14, F34, F60 — 2026-12-14): three places a run that went wrong read as one that went well.** (1) *The jobs table.* A heartbeat row's Status came from its own `stale` / `neverRan` flags, so a job that ran this morning and stamped a failure — or a partial run — read "OK" in the table, directly under the finding that named it. A fresh heartbeat says the trigger ran; the row now also reads the problem list by its `errorKey` and says "Failed", or "Ran in part", with the finding's own text (INV-489). (2) *The delivery log.* `DIGEST_DELIVERY_LOG_FAILS` counted rows the log could not write, and the Email deliveries fold was its only reader — an admin who did not open that fold saw a clean dot over a log with holes in it. It is one `deliveryLog` line on the problem list for 48 hours after the latest failure (INV-265). (3) *The handbook's reminder run.* A run the platform cut off on a Friday left a `running` record for the next run to find and report (FO-26-95); Saturday's run, which sends nothing on a weekend, wrote "not sent" over it, and Monday's run found nothing to report. A run that sends nothing now leaves a run in progress alone and carries a cut-off one as `cutOffPending` until a run that sends reports it (INV-553). Verify: the "Cycle 28 F14", "F34" and "F60" pins.
+
+**AMENDED (Cycle 28 Batch 5 — F77, F37 — 2026-12-14): an empty picker, and a flag drawn from a day nobody holds.** (1) *The employee list.* `getEmployeesList` answering `{error}`, or failing, drew "Pick an employee…" over nobody in Issue Docs and an empty board with an empty filter in Coaching — a manager read it as "no employees". Both now say "Could not load the employee list" with the reason, and what that leaves incomplete; the next good read clears the sentence without touching the form (INV-557). (2) *Team Punches' activity flags.* The activity store keeps 14 days; Team Punches reaches 30. For a day older than the kept activity the read ANSWERS — with no rows — and the flag rule read that as "no app activity while clocked in" for every clocked-in Philippines-team row. Day Edit already asked whether the day is held; Team Punches did not. One guard, `actDayHeld_(read, dateIso)` (not `noLog`, and not before `keptFrom`), is asked by both, and `managerGetTeamActivity` ships `noLog` so the page can tell "no log exists" from "nobody was active" (INV-187). RULE: before drawing a judgement from a read, ask whether the read COVERS the thing judged — an answer with no rows is not coverage. Verify: the two "Cycle 28 F37" pure pins and the "Cycle 28 F77 DOM" drive.
 
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
@@ -5847,6 +5851,16 @@ asserts it stays; the mutation bites.
   rather than `ok`. A MISSING tab is not this — it is the steady state
   before anyone marks a day, and it is cached like any other answer.
 
+  **AMENDED (Cycle 28 F71, 2026-12-14): a failed roster read is not a held
+  copy.** The Log-coaching drawer reads the employee list itself when it has
+  none. Its "do I already hold one" test asks three things — a copy exists, it
+  carries no error, it has a list — because an `{error}` answer stored as the
+  copy would otherwise be "the roster: nobody" for the rest of the session. A
+  failed read is named under the picker and asked again on the next open. The
+  first drive of this could not tell the last two clauses apart (a failed read
+  fails both — g116's twelfth direction); it now asks each on its own.
+  Verify: the "Cycle 28 F71 DOM" drive (INV-557).
+
 <a id="g130-a-registered-onclose-hook-owns-the-close"></a>
 
 - **A registered `onClose` hook OWNS the close, removal included (Batch 1 of
@@ -6462,6 +6476,27 @@ asserts it stays; the mutation bites.
   F66 DOM drive, and the pure pin that every button the bar draws carries
   `data-hb-bar`. (jsdom will not blur a disabled button — the drive moves the
   focus to `<body>` through another element; g116's fifteenth direction.)
+
+  **AMENDED (Cycle 28 F78 + F42, 2026-12-14): three reloads after the
+  manager's own action.** (1) Team Training reloaded its whole view after a
+  quiz save, a quiz delete, an attempts reset or a revoke, and a half-filled
+  Assign form — the item, the ticked employees, the due date — was rebuilt
+  empty. (2) Saving, deleting or changing the logo of one letterhead card
+  re-read the list and rebuilt every card, so a footer typed and not yet saved
+  on another card was gone. (3) The adjustment queue's reload after one
+  decision un-ticked the requests selected for a bulk decision, and drew a
+  fresh, pressable copy of a row whose own decision was still on its way.
+  None of these can skip the reload — it carries the action's result — so
+  each captures what the action did not touch and puts it back over the fresh
+  render: `trainLoadMgr_(painted, {keepAssign: true})`, `edLetterheadsMount_`
+  with `edLhTypedCapture_` / `edLhTypedRestore_` (a field is typed-in when
+  `value !== defaultValue`), and `adjPaintQueue_` over `ADJ_DECIDING`, by
+  request id. Two reloads reset on purpose and must stay bare: the assign's
+  own success, and the saved letterhead card, which shows what was saved.
+  RULE: a reload after an action is asked "what did this action NOT do?" —
+  that part of the screen is the user's and comes back as it was. Verify: the
+  pure pin "Cycle 28 F78", the two "Cycle 28 F78 DOM" drives and "Cycle 28 F42
+  DOM" (INV-556).
 
 <a id="g142-a-diagnostic-that-names-the-wrong-source"></a>
 ### g142 — A diagnostic that names the WRONG source is worse than a vague one, because it is actionable and the action is destructive
@@ -8288,3 +8323,16 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   fields is reset with the subject AND saved with the draft — one without the
   other loses it in the other direction. Verify: the "Cycle 28 F53 DOM" drive
   (INV-419).
+
+  **AMENDED (Cycle 28 F69, 2026-12-14): the same rule on a second form.** Issue
+  Docs keeps a draft's field list, its PDF, the mode, the page sizes and
+  widgets and the letterhead choice in `ED_STATE`, beside the form's inputs. A
+  manager who added fields and left the tab came back to a blank title and
+  body — the inputs are rebuilt — over the abandoned draft's fields, and those
+  went into the next document issued. Two paths each reset part of that state
+  by hand. `edIssueDraftReset_()` resets all of it wherever a blank form is
+  built and after an issue, and moves the file read's sequence so a PDF still
+  being read for the old form cannot land on the new one. RULE, unchanged:
+  what sits beside a form's inputs is reset in ONE helper, and a new piece of
+  such state is added there. Verify: the pure pin "Cycle 28 F69 + F77" and the
+  "Cycle 28 F69 DOM" drive (INV-555).

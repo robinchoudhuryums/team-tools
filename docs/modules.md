@@ -789,6 +789,19 @@ a failure (INV-502). Handbook app — a reminder run cut off before a weekend
 or a holiday is reported by the next run that sends (INV-553) — see
 [c28-batch-4](design-decisions.md#c28-batch-4).
 
+**Cycle 28 Batch 5 (2026-12-14):** Manage Time — Team Punches draws an
+activity flag only for a day the activity store still holds, by the guard Day
+Edit uses (INV-187); the adjustment queue keeps its ticks and its in-flight
+rows across its own reload (INV-556). Dashboard — Needs-you's Team half counts
+a missed clock-out for every rep, as Manage Time lists them (INV-554). Team
+Notes — the unresolved-action badge and the Admin KPI leave out offboarded
+reps (INV-183). Training & Employee Docs — Issue Docs comes back as a blank
+draft (INV-555) and says when the employee list could not be read; Coaching's
+Log-coaching drawer lists the team when opened from Mine and a save leaves Mine
+drawn (INV-557); Team Training's Assign form and the letterhead cards keep
+typed work across another action's reload (INV-556) — see
+[c28-batch-5](design-decisions.md#c28-batch-5).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

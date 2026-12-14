@@ -5146,3 +5146,48 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   no test of these paths; every mailbox, property store and clock is a
   double.
 
+## Cycle 28 Batch 5 — manager screens that mislead
+
+- **Pure ("Cycle 28 F13 / F37 / F40 / F69 + F77 / F78"):** six tests. F13
+  drives `managerGetUnresolvedActionCount` over a roster with an offboarded
+  row that still has a Sheet id, and asserts the Sheet is never opened. F37 is
+  two: `actDayHeld_` as a grid and `tcalFlagsHtml_` driven over a held day, a
+  day before `keptFrom`, a `noLog` read and no read at all; and
+  `managerGetTeamActivity` shipping `noLog`. F40 drives
+  `computeMissedClockOuts_` with and without `{everyone: true}`, drives
+  `getTeamPendingTasks`, and holds the email job's and the brief's call sites
+  to one argument. F69 + F77 drives `edIssueDraftReset_` over a full state
+  object and the three warning helpers. F78 is a source pin over the call
+  sites — which four reloads pass `keepAssign`, that the assign's own success
+  does not, and that every letterhead action re-reads with a keep.
+- **DOM ("Cycle 28 F42 / F69 / F77 / F71 / F78 DOM"):** six drives. F42 ticks
+  two of three requests, decides the third, and holds the server's answer
+  while the queue reloads. F78 is two — Team Training and the letterhead
+  cards.
+- **Older pins that followed the change:** PR3-3 (`mgrSwrRenderBlocked_` has
+  four conditions, not two), OPS-2 (a decide marks and finds its row by
+  request id), the PERF pin over Team Training's failed refresh, and the two
+  Day Edit flag drives (FO-26-61, FO-26-62), which load the shared guard.
+- **Bite-checks: 53 mutations, all bite** — after one pin was sharpened. The
+  NO BITE: removing `!COACH_STATE.emps.error` from the drawer's held-copy test
+  changed nothing, because a failed read also has no list, so the other clause
+  caught it (g116's twelfth direction — a case that fails two guards proves
+  neither). The drive now feeds a copy with an error BESIDE a list, and an
+  answer with no list, each on its own. Two assertions were sharpened before
+  the run because a planned mutation could not have bitten: a deleted quiz
+  leaves the picker on its first option (an empty `value` is also what a
+  missing option reads as), and the saved letterhead card is checked against
+  the server's trimmed text, not the text typed.
+- **Not mutated, and why:** `if (COACH_DRAWER !== d) return;` in
+  `coachDrawerLoadEmps_` — the fill's own checks stop the same answer, so the
+  line is redundant as the code stands and no pin claims it.
+- **Mistakes of mine worth keeping:** a value returned from the vm sandbox
+  needs `hJ(...)` before `deepStrictEqual` (cross-realm, again); `run.js` has
+  no `section()` — a heading there is a `console.log`.
+- **Visual:** Coaching, Issue Docs, the letterhead cards, Team Training and
+  Manage Time re-shot clean. No scenario draws the new warnings, the loading
+  picker or a ticked-and-dimmed queue (FO-28-26). A 3.7:1 muted span in
+  `manage-dark-wide` predates the batch — measured on the commit before it —
+  and is not on F90's list (FO-28-27).
+- **NOT verified:** nothing ran in a deployed project; the editor suite holds
+  no test of these paths; every sheet, roster and RPC is a double.
