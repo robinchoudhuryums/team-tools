@@ -59819,6 +59819,25 @@ test('Cycle 28 F69 + F77: an Issue Docs draft is reset in ONE helper — the fie
   assert.strictEqual(ce(), '', 'not asked yet is not a failure');
 });
 
+test('Cycle 28 F78: which reloads keep typed work — Team Training\'s four reloads after a quiz save, a quiz delete, an attempts reset and a revoke pass keepAssign, and only the assign\'s own success reloads bare; every letterhead action re-reads with a keep (source)', () => {
+  const tr = fs.readFileSync(path.join(__dirname, '../../web-app/train/script_training.html'), 'utf8');
+  const kept = { trainSaveQuizFromEditor_: 0, trainDeleteQuiz_: 0, trainResetQuizAttempts_: 0, trainRevoke_: 0 };
+  Object.keys(kept).forEach((f) => {
+    const body = extractFunction('train/script_training.html', f);
+    assert.strictEqual((body.match(/trainLoadMgr_\(false, \{ keepAssign: true \}\);/g) || []).length, 1, f + ' reloads keeping the Assign form');
+    assert.ok(!/trainLoadMgr_\(\);/.test(body), f + ' has no bare reload left');
+  });
+  assert.strictEqual((tr.match(/trainLoadMgr_\(false, \{ keepAssign: true \}\);/g) || []).length, 4, 'four, and no fifth this pin does not name');
+  assert.strictEqual((tr.match(/[^_\w]trainLoadMgr_\(\);/g) || []).length, 1, 'ONE bare reload in the partial');
+  assert.ok(/showToast\('Training assigned\.', 'success'\);\s*if \(currentView === 'trainingManage'\) trainLoadMgr_\(\);/.test(extractFunction('train/script_training.html', 'trainSubmitAssign_')),
+    'and it is the assign\'s own — the one action whose form has been used');
+  const ed = fs.readFileSync(path.join(__dirname, '../../web-app/train/script_empdocs.html'), 'utf8');
+  const render = extractFunction('train/script_empdocs.html', 'edLetterheadsRender_');
+  assert.ok(/edLetterheadsMount_\(host, act === 'save' \? \{ skip: id \} : \{\}\);/.test(render), 'save keeps every OTHER card; delete and remove-logo keep them all');
+  assert.ok(/showToast\('Logo saved\.', 'success'\); edLetterheadsMount_\(host, \{\}\);/.test(render), 'a logo upload keeps them all');
+  assert.strictEqual((ed.match(/edLetterheadsMount_\(host\);/g) || []).length, 0, 'no action re-mounts bare (the Config tab\'s first mount is in another partial)');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

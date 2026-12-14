@@ -19888,6 +19888,7 @@ test('Cycle 28 F78 DOM: Team Training\'s reload after the manager\'s own action 
   await hSettle_();
   assert.strictEqual(h.$$('[data-tr-quiz-del]').length, 1, 'the quiz is gone from the list');
   assert.deepStrictEqual(form(), ['', true, false, true, false, '2026-12-31'], 'a deleted quiz is not left picked; the employees and the date are kept');
+  assert.strictEqual(h.$('#tr-as-item').selectedIndex, 0, 'the picker is back on "Pick an item…", not a blank box');
   // "All employees" ticked survives too.
   h.$('#tr-as-item').value = 'kb:k1'; h.$('#tr-as-all').checked = true;
   h.click('[data-tr-quiz-del="q2"]');
@@ -19912,7 +19913,8 @@ test('Cycle 28 F78 DOM: an action on one letterhead card keeps what is typed on 
   const h = boot(); mount_(h, 'view-area');
   let list = ed4Lhs_();
   h.run.respond('getEmpDocLetterheads', () => list);
-  h.run.respond('saveEmpDocLetterhead', (lh) => { list = Object.assign({}, list, { letterheads: list.letterheads.map((l) => (l.id === lh.id ? Object.assign({}, l, lh) : l)) }); return { success: true, id: lh.id }; });
+  // The server trims what it stores, as the real endpoint does.
+  h.run.respond('saveEmpDocLetterhead', (lh) => { list = Object.assign({}, list, { letterheads: list.letterheads.map((l) => (l.id === lh.id ? Object.assign({}, l, lh, { footer: String(lh.footer).trim() }) : l)) }); return { success: true, id: lh.id }; });
   h.run.respond('deleteEmpDocLetterhead', (id) => { list = Object.assign({}, list, { letterheads: list.letterheads.filter((l) => l.id !== id) }); return { success: true }; });
   h.window.__stubConfirm = () => Promise.resolve(true);
   h.read('uiConfirm = window.__stubConfirm');
@@ -19927,7 +19929,7 @@ test('Cycle 28 F78 DOM: an action on one letterhead card keeps what is typed on 
   const foot = card('ums').querySelector('.ed-lh-in-foot');
   foot.value = 'UMS · Draft footer'; foot.focus(); foot.setSelectionRange(3, 3);
   // Save the SECOND card.
-  card('infimed').querySelector('.ed-lh-in-foot').value = 'Infimed · Confidential';
+  card('infimed').querySelector('.ed-lh-in-foot').value = 'Infimed · Confidential   ';
   h.run.clearResponder('getEmpDocLetterheads');
   card('infimed').querySelector('[data-ed-lh-act="save"]').click();
   await hSettle_();
@@ -19936,7 +19938,7 @@ test('Cycle 28 F78 DOM: an action on one letterhead card keeps what is typed on 
   h.run.flushSuccess(list, 'getEmpDocLetterheads');
   assert.deepStrictEqual([card('ums').querySelector('.ed-lh-in-addr').value, card('ums').querySelector('.ed-lh-in-foot').value, card('').querySelector('.ed-lh-in-name').value],
     ['9 Typed St\nPlano, TX', 'UMS · Draft footer', 'Half-typed Co'], 'THE REGRESSION: every other card came back as the server\'s copy');
-  assert.strictEqual(card('infimed').querySelector('.ed-lh-in-foot').value, 'Infimed · Confidential', 'the saved card shows what was saved');
+  assert.strictEqual(card('infimed').querySelector('.ed-lh-in-foot').value, 'Infimed · Confidential', 'the saved card shows what was SAVED (trimmed) — not what was typed on it');
   const f2 = card('ums').querySelector('.ed-lh-in-foot');
   assert.ok(h.document.activeElement === f2 && f2.selectionStart === 3, 'the focus and the caret are back on the redrawn field');
   // A failed re-read after an action: said, and the cards — typed work included — stay.
