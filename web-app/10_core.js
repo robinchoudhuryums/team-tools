@@ -1990,7 +1990,11 @@ function automationDetectorChecks_() {
   // sending meanwhile, so this surfaces the misconfiguration instead of an
   // outage: the panel shows DEAD and the failure digest emails it.
   add('briefConfig', 'managerDailyBrief flag has a live brief trigger behind it', function () {
-    if (getFlag_('managerDailyBrief') && !managerBriefSuppressionActive_()) {
+    // F32 (Cycle 28): this check is about the TRIGGER, so it reads the brief's
+    // liveness heartbeat (`liveness`), as it always has — the digests stand
+    // down on the delivery beat, which is also stale the day a brief is
+    // switched back on, and that is not a missing trigger.
+    if (getFlag_('managerDailyBrief') && !managerBriefSuppressionActive_({ liveness: true })) {
       // CORE-01 (cycle 23): the heartbeat is now withheld when a brief fails to
       // send, so a stale one has TWO causes — naming only the trigger sent the
       // operator to reinstall triggers that were fine (g142).
@@ -4797,7 +4801,8 @@ function managerBriefSuppressionActive_(opts) {
     // (`managerBriefSent`), not its liveness heartbeat — a skip day stamps the
     // heartbeat whatever happened on Friday. The heartbeat is read only until
     // the first delivery under this code has written the new key.
-    const raw = managerBriefSentRaw_(map);
+    // `liveness` (the briefConfig detector only): the heartbeat itself.
+    const raw = (opts && opts.liveness) ? String(map.managerBrief || '') : managerBriefSentRaw_(map);
     if (!raw) return false;
     // F8 (cycle 25): "a heartbeat under 26h old" let every digest that runs
     // AFTER the brief stand down on YESTERDAY's beat — the 10am dept reminder

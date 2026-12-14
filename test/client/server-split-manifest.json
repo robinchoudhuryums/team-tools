@@ -6250,6 +6250,17 @@
     "warmCdrMetricsCache"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 F32: the briefConfig detector reads the brief's liveness heartbeat (managerBriefSuppressionActive_'s liveness option); the digests read the delivery beat",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "automationDetectorChecks_",
+    "managerBriefSuppressionActive_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10662,7 +10673,7 @@
   "automationDetectorChecks_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "d492a270d0da9f97"
+   "sha": "eb249c155f058c70"
   },
   "automationErrorsLabelled_": {
    "file": "10_core.js",
@@ -15557,7 +15568,7 @@
   "managerBriefSuppressionActive_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "0980682a380f65b3"
+   "sha": "6f40e4d568ebab0e"
   },
   "managerClockOrderError_": {
    "file": "20_timeclock.js",

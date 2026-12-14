@@ -5405,8 +5405,9 @@ test('the brief suppresses exactly the four daily manager streams — never the 
   assert.ok(/checkTrigger/.test(helperSrc) && /getProjectTriggers/.test(helperSrc),
     'helper carries the opts.checkTrigger trigger-existence branch');
   const detectorSrc = extractRawFunction('Code.js', 'automationDetectorChecks_');
-  assert.ok(/!managerBriefSuppressionActive_\(\)/.test(detectorSrc),
-    'the briefConfig detector calls the helper ARGLESS (no trigger check in viewer context)');
+  // F32 (Cycle 28): it asks for the liveness heartbeat — and still never the trigger check.
+  assert.ok(/!managerBriefSuppressionActive_\(\{ liveness: true \}\)/.test(detectorSrc) && !/checkTrigger/.test(stripJsComments_(detectorSrc)),
+    'the briefConfig detector asks the helper WITHOUT the trigger check (a viewing manager is not the installer)');
   // The failure watchdog is deliberately NOT consolidated (it's what reports
   // a dead brief trigger) and the weekly digests stay weekly.
   ['sendAutomationHealthDigest', 'sendCallNotesWeeklyDigests'].forEach((h) => {
@@ -59463,6 +59464,31 @@ test('Cycle 28 F32: the digests stand down on the brief\'s DELIVERY, which a wee
   // A delivered brief writes both; the two keys are in one stored map.
   assert.ok(/stampDigestLastRun_\('managerBrief'\); stampDigestLastRun_\('managerBriefSent'\); \}/.test(stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'))));
   assert.ok(!/managerBriefSent\b/.test(/const DIGEST_STALE_HOURS = \{([\s\S]*?)\};/.exec(serverSource())[1]), 'the delivery beat is not a watched heartbeat — its age says nothing about the trigger');
+  // The detector behind the flag is about the TRIGGER: it reads the liveness heartbeat, as before — never the delivery beat.
+  const det = (map, nowIso, flag) => {
+    const at = new Date(nowIso).getTime();
+    class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }
+    const found = [];
+    const ctx = vm.createContext({ String, JSON, parseInt, Number, Error, Date: Clock, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC' }, DIGEST_LAST_RUN_PROP: 'P', MANAGER_BRIEF_HOUR: 8,
+      getFlag_: () => flag, PropertiesService: { getScriptProperties: () => ({ getProperty: () => JSON.stringify(map) }) },
+      Utilities: { parseDate: (s) => new Date(s.replace(' ', 'T') + 'Z'), formatDate: (d, tz, f) => (f === 'H' ? String(d.getUTCHours()) : d.toISOString().slice(0, 10)) } });
+    ['briefBeatCoversNow_', 'addDaysIso_', 'managerBriefSentRaw_', 'managerBriefSuppressionActive_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    const body = extractRawFunction('Code.js', 'automationDetectorChecks_');
+    const at0 = body.indexOf("add('briefConfig'"), fnAt = body.indexOf('function () {', at0), end = body.indexOf('\n  });', fnAt);
+    assert.ok(at0 > 0 && fnAt > at0 && end > fnAt, 'the briefConfig detector is found');
+    vm.runInContext('var __brief = ' + body.slice(fnAt, end) + '\n  };', ctx);
+    try { ctx.__brief(); } catch (e) { found.push(e.message); }
+    return found;
+  };
+  // Switched off for a week (the heartbeat stamped daily), then back on at noon on Monday: the digests send until
+  // tomorrow's brief (the delivery beat is old), and that is not a missing trigger.
+  assert.deepStrictEqual(det({ managerBrief: '2026-12-14 08:00:02', managerBriefSent: '2026-12-04 14:00:05' }, '2026-12-14T12:00:00Z', true), [],
+    'THE CASE: read off the delivery beat, the detector called a brief that had just been switched on a dead trigger');
+  assert.strictEqual(gate({ managerBrief: '2026-12-14 08:00:02', managerBriefSent: '2026-12-04 14:00:05' }, '2026-12-14T12:00:00Z'), false, 'while the digests, rightly, do not stand down');
+  const dead = det({ managerBrief: '2026-12-12 14:00:00', managerBriefSent: '2026-12-11 14:00:05' }, '2026-12-14T12:00:00Z', true);
+  assert.ok(dead.length === 1 && /either its trigger is missing \(run installAutomationTriggers\(\)\) or its last run did not deliver/.test(dead[0]), 'no run since Saturday: the finding, with both causes: ' + dead[0]);
+  assert.deepStrictEqual(det({ managerBrief: '2026-12-14 08:00:02', managerBriefSent: '2026-12-14 08:00:02' }, '2026-12-14T12:00:00Z', true), [], 'delivered today: no finding');
+  assert.deepStrictEqual(det({ managerBriefSent: '2026-12-04 14:00:05' }, '2026-12-14T12:00:00Z', false), [], 'the brief off: no finding');
 });
 
 test('Cycle 28 F60: a reminder run that sends nothing does not write over a run that was cut off — Saturday\'s "not sent on a weekend" replaced Friday\'s record, so Monday\'s run found nothing to report; the cut-off is carried until a run that sends tells the admins, a run in progress is left alone, and Team progress says it meanwhile (driven Friday → Saturday → Sunday → Monday)', () => {
