@@ -18935,8 +18935,8 @@ test('PERF: Training + Manage SWR — paint-last-good, refresh behind pill, guar
   const loadMgr = extractFunction('train/script_training.html', 'trainLoadMgr_');
   assert.ok(/if \(painted && trainMgrFormDirty_\(\)\) return;/.test(loadMgr),
     'done() consults the dirty-form guard before the refresh render');
-  assert.ok(/if \(painted\) \{ showToast\('Could not refresh Team Training/.test(loadMgr),
-    'a failed refresh keeps the painted dashboard (C17-5)');
+  assert.ok(/if \(painted \|\| keepAssign\) \{ showToast\('Could not refresh Team Training/.test(loadMgr),
+    'a failed refresh keeps the painted dashboard (C17-5) — and so does the reload after the manager\'s own action (Cycle 28 F78)');
   const dirty = extractFunction('train/script_training.html', 'trainMgrFormDirty_');
   assert.ok(/tr-as-item/.test(dirty) && /tr-as-due/.test(dirty) &&
             /input\[type="checkbox"\]:checked/.test(dirty) && /\.overlay\.open/.test(dirty),
@@ -21052,9 +21052,10 @@ test('PR3-3: Manage Time — Needs-you before Periodic, a real collapse disclosu
   const pto = extractFnFrom(code, 'loadPtoReconciliation_'), doc = extractFnFrom(code, 'loadSheetDoctor_');
   assert.ok(/mgrSetSummary_\('mgr-sum-pto', 'all clear', 'ok'\)/.test(pto) && (pto.match(/mgrSetSummary_\('mgr-sum-pto', 'check failed', 'warn'\)/g) || []).length === 2 && /'crit'\)/.test(pto));
   assert.ok(/mgrSetSummary_\('mgr-sum-doctor', 'all clear', 'ok'\)/.test(doc) && (doc.match(/'scan failed', 'warn'\)/g) || []).length === 2);
-  // Collapse is NOT a refresh blocker: exactly the two existing conditions.
+  // Collapse is NOT a refresh blocker: the two original conditions plus the
+  // adjustment queue's two (Cycle 28 F42 — a ticked request, a decide in flight).
   const blocked = extractFnFrom(code, 'mgrSwrRenderBlocked_');
-  assert.strictEqual((blocked.match(/return true;/g) || []).length, 2, 'mgrSwrRenderBlocked_ keeps exactly two conditions');
+  assert.strictEqual((blocked.match(/return true;/g) || []).length, 4, 'mgrSwrRenderBlocked_ keeps exactly four conditions');
   assert.ok(!/MGR_STATE/.test(blocked), 'collapse never blocks a refresh render');
   // Tones per the doc: pending → warn inset, missed → destructive inset; the
   // "oldest N days" line rides the pending card.
@@ -22229,8 +22230,10 @@ test('OPS-2: the multi-select adjust approve is ONE lock + ONE read, per-id outc
   assert.ok(/id="mgr-adj-bulk-approve" disabled onclick="adjBulk_\(\\'Approved\\'\)"/.test(card) && /id="mgr-adj-bulk-deny" disabled onclick="adjBulk_\(\\'Denied\\'\)"/.test(card), 'the bulk bar is real buttons, disabled until a row is checked');
   assert.ok(/No pending requests/.test(card) && /if \(!requests \|\| !requests\.length\)/.test(card), 'an empty queue renders a quiet card (the pair stays a pair)');
   const decide = extractFnFrom(mgr, 'adjDecide_');
-  assert.ok(decide.indexOf('adjSetDeciding_(row, true)') < decide.indexOf('google.script.run'), 'the row dims BEFORE the RPC');
-  assert.ok(/adjRemoveRow_\(row\)/.test(decide) && (decide.match(/adjSetDeciding_\(row, false\)/g) || []).length === 2, 'removed on success, restored on BOTH failure shapes');
+  // Cycle 28 F42: by request id — the row is looked up when the answer comes,
+  // since the card may have been repainted since the press.
+  assert.ok(decide.indexOf('adjMarkDeciding_([reqId], true)') > -1 && decide.indexOf('adjMarkDeciding_([reqId], true)') < decide.indexOf('google.script.run'), 'the row dims BEFORE the RPC');
+  assert.ok(/adjRemoveRow_\(adjRowFor_\(reqId\)\)/.test(decide) && (decide.match(/adjMarkDeciding_\(\[reqId\], false\)/g) || []).length === 2, 'removed on success, restored on BOTH failure shapes');
   const bulk = extractFnFrom(mgr, 'adjBulkConfirmed_');
   assert.ok(/\.updatePunchAdjustStatusBulk\(ids, status\)/.test(bulk), 'the bulk bar calls the bulk endpoint, not N singles');
   assert.ok(/if \(r\.success\) \{ done\+\+; adjRemoveRow_\(row\); \}/.test(bulk) && /fails\.push\(\{ who: [^}]*error: r\.error \}\);\s*adjSetDeciding_\(row, false\);/.test(bulk), 'per-id: landed rows leave, failed rows come back — each with its own reason (FR2)');
@@ -56182,6 +56185,7 @@ test('FO-26-61: the pay-period close card counts the Philippines team\'s flagged
   assert.strictEqual(J(summary({ periods: [bi] })).text, 'ready · 2 flagged', 'the Periodic summary names them, state unchanged');
   assert.strictEqual(J(summary({ periods: [bi], flagsError: 'x' })).text, 'ready · flags not checked');
   // Day Edit: its own read carries the day's flags (a Philippines rep only).
+  loadFunction(sb, 'tc/script_manager.html', 'actDayHeld_');   // Cycle 28 F37: the one guard Team Punches asks too
   const de = loadFunction(sb, 'tc/script_manager.html', 'deFlagsHtml_');
   assert.strictEqual(de(null, '2026-12-07'), '');
   assert.strictEqual(de({ ph: true, byDate: {} }, '2026-12-07'), '', 'no flags on the day, no line');
@@ -56283,6 +56287,7 @@ test('FO-26-62: the activity flags reach the close card and Day Edit — the ser
   assert.ok(/App activity for 2 recent workdays is not condensed yet/.test(card({ periods: [], actUncondensed: 2, graceDays: 2 })));
   assert.ok(!/App activity/.test(card({ periods: [], graceDays: 2 })), 'nothing said when it was all read');
   loadFunction(s2, 'tc/script_manager.html', 'tcalMins_'); loadFunction(s2, 'tc/script_manager.html', 'tcalActFlags_');
+  loadFunction(s2, 'tc/script_manager.html', 'actDayHeld_');   // Cycle 28 F37
   const de = loadFunction(s2, 'tc/script_manager.html', 'deFlagsHtml_');
   const info = { ph: true, flagRules: R, byDate: {}, skip: {}, saved: { clockIn: '08:00:00', clockOut: '17:00:00' } };
   assert.ok(/App activity starts 50 min after clock-in/.test(de(info, '2026-12-07', { data: { first: '08:50', last: '16:50', keptFrom: '2026-11-01' } })), 'Day Edit adds the activity flag from its own read');
@@ -59673,6 +59678,145 @@ test('Cycle 28 F35: Stats windows left for the next hour by the time budget are 
   assert.ok(/yesterday: gone/.test(r.outcome.message) && new RegExp('\\(and ' + wins + ' Stats window\\(s\\) were left for the next run by the time budget\\)$').test(r.outcome.message), r.outcome.message);
   assert.ok(r.outcome.skipped.length === 3 && !r.outcome.skipped.some((x) => /left for the next run/.test(x)), 'the named failures are the reads that failed: ' + JSON.stringify(r.outcome.skipped));
   assert.ok(log.err.length === 1 && /^CdrCacheWarm:/.test(log.err[0]) && store.cdr_warm_stamp_v1 === 'S1|2026-11-09', 'stamped, and the marker not moved');
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+console.log('\nCycle 28 Batch 5 — manager screens that mislead (F13, F37, F40, F69, F77)');
+
+test('Cycle 28 F13: the unresolved-action count walks the roster through empRosterEmail_ — an offboarded rep (email cleared, Sheet kept) is not counted; their flags sat on the Team Notes badge and the Admin KPI for ever (driven)', () => {
+  const opened = [];
+  const sheets = { S1: [['action', ''], ['action', 'TRUE'], ['training', '']], S2: [['action', ''], ['action', '']], S3: [['action', '']] };
+  let caller = { isManager: true };
+  const puts = [];
+  const c = vm.createContext({ String, Math, JSON, Object,
+    getEmployeeInfo_: () => caller, CacheService: { getScriptCache: () => ({ get: () => null, put: (k, v) => puts.push(JSON.parse(v)) }) },
+    CN_UNRESOLVED_CACHE_KEY: 'k', CN_UNRESOLVED_CACHE_TTL: 120, EMP: { ID: 0, NAME: 1, EMAIL: 2, CN_SHEET: 3 }, CN: { FLAG_TYPE: 0 },
+    getEmployeeRosterRows_: () => [['h'], ['E1', 'Ann', 'ann@x', 'S1'], ['E2', 'Gone', '', 'S2'], ['E3', 'Cy', 'cy@x', 'S3'], ['E4', 'No sheet', 'd@x', '']],
+    cnEnrolledSheetId_: (row) => String(row[3] || '').trim(), empRosterEmail_: (row) => String(row[2] || '').trim(),
+    getCallNotesSheet_: (e) => { opened.push(e.id); const rows = sheets[e.callNotesSheetId];
+      return { getLastRow: () => rows.length + 1, getRange: () => ({ getValues: () => rows }) }; } });
+  vm.runInContext(extractRawFunction('Code.js', 'managerGetUnresolvedActionCount'), c);
+  const r = JSON.parse(JSON.stringify(c.managerGetUnresolvedActionCount()));
+  assert.deepStrictEqual(r, { count: 2, partial: false }, 'THE REGRESSION: 4 — the offboarded rep\'s two open flags were counted');
+  assert.deepStrictEqual(opened, ['E1', 'E3'], 'an offboarded rep\'s Sheet is not even opened');
+  assert.deepStrictEqual(puts, [{ count: 2, partial: false }], 'and the clean round is what is cached');
+  caller = { isManager: false };
+  assert.strictEqual(c.managerGetUnresolvedActionCount().error, 'Manager access required.');
+});
+
+test('Cycle 28 F37: an activity read that ANSWERED is not one that HOLDS the day — a day before the kept activity, or a deployment with no log, flags nobody "No app activity while clocked in" on Team Punches; one guard, Day Edit\'s too (driven)', () => {
+  const sb = buildSandbox([]);
+  sb.esc = b9Esc_; sb.icon = () => ''; sb.isoDateTz = () => '2026-12-10'; sb.empTz = () => 'UTC';
+  sb.daysBetweenIso = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  ['tcalMins_', 'tcalActFlags_', 'actDayHeld_'].forEach((f) => loadFunction(sb, 'tc/script_manager.html', f));
+  const held = sb.actDayHeld_;
+  assert.deepStrictEqual([held({ keptFrom: '2026-11-26' }, '2026-12-01'), held({ keptFrom: '2026-11-26' }, '2026-11-26'), held({ keptFrom: '' }, '2026-12-01')], [true, true, true], 'a day the store holds — its first kept day included; no kept-from day at all is not a reason to doubt');
+  assert.deepStrictEqual([held({ keptFrom: '2026-11-26' }, '2026-11-25'), held({ keptFrom: '', noLog: true }, '2026-12-01'), held(null, '2026-12-01'), held(undefined, '2026-12-01')], [false, false, false, false],
+    'a day before the kept activity, a deployment with no log, and no read at all');
+  const R = { activityGapMin: 30 };
+  const draw = loadFunction(sb, 'tc/script_manager.html', 'tcalFlagsHtml_');
+  const row = { id: 'P1', name: 'Phil', ph: true, clockIn: '08:00', clockOut: '17:00', flags: [] };
+  const kinds = (act, dateIso) => {
+    vm.runInContext('TEAMCAL = { month: "2026-12", cache: { "2026-12": { flagRules: ' + JSON.stringify(R) + ', adjustWindowDays: 30 } } }; TEAMACT = { cache: ' + JSON.stringify(act ? { [dateIso]: act } : {}) + ' };', sb);
+    return (draw(row, dateIso).match(/data-flag="[^"]*"/g) || []).map((x) => x.slice(11, -1));
+  };
+  const none = { P1: { first: '', last: '' } };
+  assert.deepStrictEqual(kinds({ keptFrom: '2026-11-26', reps: none }, '2026-12-08'), ['noActivity'], 'a HELD day with no activity for a clocked-in rep is still flagged');
+  assert.deepStrictEqual(kinds({ keptFrom: '2026-12-05', reps: none }, '2026-12-03'), [], 'THE REGRESSION: a day before the kept activity drew "No app activity while clocked in" on every Philippines row');
+  assert.deepStrictEqual(kinds({ keptFrom: '', noLog: true, reps: none }, '2026-12-08'), [], 'a deployment with no activity log yet: nothing was recorded, so nothing is said about anyone');
+  assert.deepStrictEqual(kinds(null, '2026-12-08'), [], 'no read yet');
+  assert.deepStrictEqual(kinds({ keptFrom: '2026-11-26', reps: { P1: { first: '08:50', last: '16:55' } } }, '2026-12-08'), ['actLate'], 'a held day\'s real activity is read as before');
+  // Day Edit asks the SAME guard (it had its own; the two drifted).
+  assert.ok(/var held = actDayHeld_\(d, dateIso\);/.test(extractFunction('tc/script_manager.html', 'deFlagsHtml_')), 'Day Edit\'s flag line asks actDayHeld_');
+});
+
+test('Cycle 28 F37: managerGetTeamActivity says when there is no activity log at all (`noLog`) — the day view carried it and the hourly fold dropped it, so the team payload read as a day nobody was active (driven)', () => {
+  const roster = [['Id', 'Tz', 'Email'], ['E1', 'UTC', 'a@x'], ['E2', 'UTC', 'b@x']];
+  const mk = (sheets) => gCtx_({ getEmployeeInfo_: () => ({ isManager: true, timezone: 'UTC' }), empTz_: () => 'UTC', CONFIG: { TIMEZONE: 'UTC' },
+    EMP: { ID: 0, TIMEZONE: 1, EMAIL: 2 }, getEmployeeRosterRows_: () => roster, empRosterEmail_: (r) => String(r[2] || ''), safeTimezone_: (t) => t || 'UTC',
+    getAdpSS_: () => ({ getSheetByName: (t) => sheets[t] || null }), isoFromUtc_: (d) => d.toISOString().substring(0, 10),
+    Utilities: { parseDate: (x) => new Date(x.replace(' ', 'T') + 'Z'),
+      formatDate: (d, tz, f) => (f === 'yyyy-MM-dd' ? d.toISOString().substring(0, 10) : d.toISOString().substring(11, 16)) } });
+  const bare = gJ(mk({}).managerGetTeamActivity('2026-11-10'));
+  assert.strictEqual(bare.noLog, true, 'THE CAPABILITY: no ActivityLog tab and nothing condensed — the payload says so');
+  assert.deepStrictEqual([bare.keptFrom, Object.keys(bare.reps).sort()], ['', ['E1', 'E2']], 'the reps are still listed; there is no kept-from day to compare with, which is why the page needs the flag');
+  const day0 = Date.UTC(2026, 10, 10), raw = [[day0 + 8 * 3600000, 'E1', '', '']];
+  const log = { getLastRow: () => raw.length + 1, getRange: (r, col, n) => ({ getValues: () => raw.slice(r - 2, r - 2 + n).map((x) => (col === 3 ? [x[0]] : [x[1], x[0], x[2], x[3]])) }) };
+  const withLog = gJ(mk({ ActivityLog: log }).managerGetTeamActivity('2026-11-10'));
+  assert.ok(!('noLog' in withLog) && withLog.keptFrom === '2026-11-10' && withLog.reps.E1.first === '08:00', 'with a log the flag is absent, and a rep with no ping that day is simply quiet: ' + JSON.stringify([withLog.noLog, withLog.keptFrom, withLog.reps.E1.first]));
+});
+
+test('Cycle 28 F40: Needs-you\'s Team half counts missed clock-outs over Manage Time\'s population — `{everyone: true}` asks the India team too, whatever the reminder toggle says; the email job and the brief still ask the mail\'s population (driven + source)', () => {
+  const mk = (flagOn, opts, one) => {
+    const c = r1Fns_(['computeMissedClockOuts_', 'missedClockOutRows_', 'empIsPhTeam_', 'empIsIndiaTeam_', 'empClockNudgesOff_'], {
+      EMP: { ID: 0, NAME: 1, EMAIL: 2, TIMEZONE: 3, PAY_CYCLE: 4 }, ADP: { EMP_ID: 0, DATE: 1, COMMENTS: 2 }, CONFIG: { ADP_TAB: 'T' }, Set,
+      getEmployeeRosterRows_: () => [['h'], ['P1', 'Phil', 'p@x', 'Z', 'Biweekly'], ['I1', 'Indy', 'i@x', 'Z', 'Monthly'], ['X1', 'Gone', '', 'Z', 'Monthly']],
+      empRosterEmail_: (r) => r[2], safeTimezone_: (t) => t, getFlag_: (f) => (f === 'indiaClockReminders' ? !!flagOn : true),
+      fmtDateTz_: (d) => d.toISOString().slice(0, 10), normalizeDate_: (v) => v, normalizeType_: (v) => v,
+      getAdpSS_: () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => {
+        const y = new Date(); y.setDate(y.getDate() - 1); const iso = y.toISOString().slice(0, 10);
+        return [['h'], ['h2'], ['P1', iso, 'ClockIn'], ['I1', iso, 'ClockIn'], ['X1', iso, 'ClockIn']]; } }) }) }) });
+    return hJ(one ? c.computeMissedClockOuts_(1) : c.computeMissedClockOuts_(1, opts)).map((r) => r.id).sort();
+  };
+  assert.deepStrictEqual(mk(false, undefined, true), ['P1'], 'the email job\'s call (one argument, toggle off): the India team is not mailed');
+  assert.deepStrictEqual(mk(false, { everyone: true }), ['I1', 'P1'], 'THE REGRESSION: the Team half left the India team out, so a rep on Manage Time\'s list was absent — which reads as clear — on Needs-you');
+  assert.deepStrictEqual(mk(true, { everyone: true }), ['I1', 'P1'], 'the toggle makes no difference to a screen');
+  assert.deepStrictEqual(mk(false, { everyone: false }), ['P1'], 'an explicit false is the mail\'s population');
+  assert.deepStrictEqual(mk(false, {}), ['P1']);
+  assert.ok(mk(false, { everyone: true }).indexOf('X1') < 0, 'an offboarded row is nobody\'s, on either (INV-183)');
+  // The callers: the screen asks for everyone, the two that SEND do not.
+  const asked = [];
+  const ctx = vm.createContext({ JSON, Date, Number, String, Array, Math, getEmployeeInfo_: () => ({ id: 'M1', isManager: true }),
+    CacheService: { getScriptCache: () => ({ get: () => null, put() {} }) },
+    getOrCreateTimeOffSheet_: () => ({ getDataRange: () => ({ getValues: () => [['h']] }) }), TO: { STATUS: 5 },
+    CONFIG: { MISSED_PUNCH_LOOKBACK_DAYS: 7, MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
+    managerGetPendingAdjustments: () => ({ requests: [] }), computeMissedClockOuts_: function () { asked.push(Array.prototype.slice.call(arguments)); return [{ name: 'Indy' }]; },
+    canSeeSpanishInbox_: () => false, getSpanishInboxAddress_: () => '', SPANISH_PENDING_IDS_PREFIX: 'p:', SPANISH_PENDING_WINDOW_DAYS: 30, SPANISH_ESCALATE_DAYS: 7,
+    PENDING_TEAM_CACHE_PREFIX: 'pt:', PENDING_TASKS_CACHE_TTL: 120, PENDING_TEAM_TRAINING_DAYS: 30, Utilities: { formatDate: () => '2026-12-08' } });
+  ['getTeamPendingTasks', 'teamTrainingQuestionOpen_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  const r = hJ(ctx.getTeamPendingTasks('fast'));
+  assert.deepStrictEqual(hJ(asked), [[7, { everyone: true }]], 'Needs-you asks over the lookback window, for everyone');
+  assert.ok(r.items.some((i) => i.kind === 'teamMissed' && i.count === 1), JSON.stringify(r.items));
+  const src = serverSource();
+  assert.strictEqual((src.match(/computeMissedClockOuts_\(day\.daysBack\)/g) || []).length, 2, 'the missed-punch email and the daily brief ask with ONE argument — the mail\'s population');
+  assert.strictEqual((src.match(/computeMissedClockOuts_\([^)]*everyone: true[^)]*\)/g) || []).length, 1, 'and only the screen asks for everyone');
+});
+
+test('Cycle 28 F69 + F77: an Issue Docs draft is reset in ONE helper — the field list with the PDF, the mode and the letterhead choice, and the file read\'s sequence moves; a failed employee-list read is a named warning in Issue Docs and Coaching, never an empty picker (driven + source)', () => {
+  const sb = buildSandbox([]);
+  sb.esc = b9Esc_; sb.icon = () => '';
+  vm.runInContext('var ED_STATE = { issueFields: [{ id: "old" }], issuePdf: { name: "old.pdf" }, issueMode: "pdf", issuePageSizes: { 1: [1, 2] }, issuePageInfo: { 1: {} }, issueWidgets: [{}], issuePdfSeq: 4, lhTouched: true, issueWp: "preview", templates: { keep: 1 } };', sb);
+  loadFunction(sb, 'train/script_empdocs.html', 'edIssueDraftReset_')();
+  const st = JSON.parse(JSON.stringify(vm.runInContext('ED_STATE', sb)));
+  assert.deepStrictEqual(st, { issueFields: [], issuePdf: null, issueMode: 'text', issuePageSizes: {}, issuePageInfo: {}, issueWidgets: [], issuePdfSeq: 5, lhTouched: false, issueWp: 'write', templates: { keep: 1 } },
+    'THE REGRESSION: issueFields survived — an abandoned draft\'s fields were frozen into the next document; nothing else on the state is touched');
+  // Both moments a blank form is built call it, and nothing resets a part by hand.
+  const render = extractFunction('train/script_empdocs.html', 'edRenderMgr_');
+  assert.ok(render.indexOf('edIssueDraftReset_();') > render.indexOf("ED_STATE.mgrFresh = false;") && render.indexOf('edIssueDraftReset_();') < render.indexOf('edRenderIssueFields_();'),
+    'a fresh form build resets the draft BEFORE the field list is drawn');
+  const raw = fs.readFileSync(path.join(__dirname, '../../web-app/train/script_empdocs.html'), 'utf8');
+  assert.strictEqual((raw.match(/edIssueDraftReset_\(\);/g) || []).length, 2, 'the fresh build and the successful issue — the two places a form is replaced');
+  assert.ok(!/ED_STATE\.issueFields = \[\];\s*ED_STATE\.issuePdf = null;(?![^\n]*ED_STATE\.issueMode)/.test(raw), 'no hand-written partial reset is left beside it');
+  // F77 — Issue Docs.
+  const warn = loadFunction(sb, 'train/script_empdocs.html', 'edEmpsWarnHtml_');
+  assert.strictEqual(warn({ employees: [] }), '', 'an empty roster that WAS read is not a failure');
+  assert.strictEqual(warn({ employees: [{ id: 'e1' }] }), '');
+  const w = warn({ error: 'Roster <unreadable>' });
+  assert.ok(/role="alert"/.test(w) && /Could not load the employee list \(Roster &lt;unreadable&gt;\) — nobody can be picked\./.test(w), w);
+  assert.ok(/Could not load the employee list \(no answer\)/.test(warn(null)), 'no answer at all is said too');
+  assert.ok(/empSel \+ '<div id="ed-is-emp-warn">' \+ edEmpsWarnHtml_\(ED_STATE\.emps\) \+ '<\/div>/.test(render) && /empWarn\.innerHTML = edEmpsWarnHtml_\(ED_STATE\.emps\);/.test(render),
+    'drawn under the picker on a fresh form AND refreshed beside a live one');
+  // F77 — Coaching.
+  const cw = loadFunction(sb, 'train/script_coaching.html', 'coachEmpsWarnHtml_');
+  assert.strictEqual(cw('', 'x'), '');
+  assert.ok(/role="alert"/.test(cw('gone & <b>', 'the board is incomplete.')) && /\(gone &amp; &lt;b&gt;\) — the board is incomplete\./.test(cw('gone & <b>', 'the board is incomplete.')));
+  vm.runInContext('var COACH_STATE = { emps: { error: "Roster down" } };', sb);
+  const ce = loadFunction(sb, 'train/script_coaching.html', 'coachEmpsError_');
+  assert.strictEqual(ce(), 'Roster down');
+  vm.runInContext('COACH_STATE.emps = { employees: [] };', sb);
+  assert.strictEqual(ce(), '', 'a read list, even an empty one, is no error');
+  vm.runInContext('COACH_STATE.emps = null;', sb);
+  assert.strictEqual(ce(), '', 'not asked yet is not a failure');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

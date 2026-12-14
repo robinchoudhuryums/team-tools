@@ -6261,6 +6261,19 @@
     "managerBriefSuppressionActive_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 Batch 5: computeMissedClockOuts_ takes {everyone} for Needs-you's Team half (F40); managerGetTeamActivity ships noLog (F37); managerGetUnresolvedActionCount walks the roster through empRosterEmail_ (F13)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "computeMissedClockOuts_",
+    "getTeamPendingTasks",
+    "managerGetTeamActivity",
+    "managerGetUnresolvedActionCount"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -11733,7 +11746,7 @@
   "computeMissedClockOuts_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "1443aabf177ccce4"
+   "sha": "a35c5d5073d68d37"
   },
   "confirmDeptRequestResolve": {
    "file": "61_forms.js",
@@ -13943,7 +13956,7 @@
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "20e7b7f3c644bfe8"
+   "sha": "112411c47884f46e"
   },
   "getTeammateStatus": {
    "file": "20_timeclock.js",
@@ -15618,7 +15631,7 @@
   "managerGetTeamActivity": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c7c0749fe2f9d8b4"
+   "sha": "891d58ab0ed5c25c"
   },
   "managerGetTeamCallNotes": {
    "file": "30_callnotes.js",
@@ -15638,7 +15651,7 @@
   "managerGetUnresolvedActionCount": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "ba45117f7e3357c8"
+   "sha": "df3068d4395714ac"
   },
   "managerParseBreakSlots_": {
    "file": "20_timeclock.js",

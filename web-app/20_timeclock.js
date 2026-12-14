@@ -5087,6 +5087,10 @@ function managerGetTeamActivity(date) {
     const dayStart = Utilities.parseDate(String(date) + ' 00:00:00', empTz_(caller), 'yyyy-MM-dd HH:mm:ss').getTime();
     out.logFails = activityLogFailsFor_(dayStart, dayStart + 86400000, empTz_(caller));   // F30
     targets.forEach(function (t) { out.reps[t.id] = activityHourly_(r.views[t.id]); });
+    // F37 (Cycle 28): a deployment with no activity log yet has no kept-from
+    // day to compare with, and activityHourly_ drops the day view's `noLog` —
+    // so the page read "nobody was active" where nothing had been recorded.
+    if (targets.some(function (t) { return !!(r.views[t.id] && r.views[t.id].noLog); })) out.noLog = true;
     return out;
   } catch (err) { return { error: 'Could not read app activity: ' + err.message }; }
 }
@@ -6497,7 +6501,15 @@ function archiveOldTimesheetRows() {
  *  factored from sendDailyMissedPunchAlerts so the consolidated daily brief
  *  (#2, INV-151) shares ONE computation with the standalone alert run.
  *  Read-only. Returns [{ id, name, email, timezone, yesterdayStr }]. */
-function computeMissedClockOuts_(daysBack) {
+function computeMissedClockOuts_(daysBack, opts) {
+  // F40 (Cycle 28): `opts.everyone` — the SCREEN's population, not the email's.
+  // The India team is left out of the missed clock-out EMAILS while
+  // `indiaClockReminders` is off (they punch in ADP), but Manage Time's own
+  // list shows anyone who clocked in here and never out. Needs-you's Team half
+  // asked this reader as the email job does, so such a rep was on Manage Time
+  // and absent from the count that sends a manager there — which read as
+  // clear. A count that routes to a screen counts what that screen lists.
+  const everyone = !!(opts && opts.everyone);
   // 26post R1: `daysBack` is how many days this run answers for — one on an
   // ordinary morning, three on a Monday (Friday, Saturday and Sunday), since
   // the alert is not sent on a weekend or a company holiday and a clock-out
@@ -6508,7 +6520,7 @@ function computeMissedClockOuts_(daysBack) {
   const employees = {};
   for (let i = 1; i < empRows.length; i++) {
     if (!empRosterEmail_(empRows[i])) continue;   // F3: one predicate
-    if (empClockNudgesOff_(empRows[i])) continue; // 26post R1: the India team punches in ADP
+    if (!everyone && empClockNudgesOff_(empRows[i])) continue; // 26post R1: the India team punches in ADP
     let tzRaw = empRows[i][EMP.TIMEZONE];
     if (tzRaw === null || tzRaw === undefined) tzRaw = '';
     const tz = safeTimezone_(String(tzRaw).trim());
@@ -11496,7 +11508,8 @@ function getTeamPendingTasks(part) {
         item('teamAdjust', nAdj, plural(nAdj, 'punch adjustment') + ' to decide', 'Manage Time → Adjustments', manageRoute, false);
       } catch (e) { unavailable.push('teamAdjust'); }
       try {
-        var missed = computeMissedClockOuts_(CONFIG.MISSED_PUNCH_LOOKBACK_DAYS);
+        // F40 (Cycle 28): Manage Time's population — everyone on the roster.
+        var missed = computeMissedClockOuts_(CONFIG.MISSED_PUNCH_LOOKBACK_DAYS, { everyone: true });
         item('teamMissed', missed.length, plural(missed.length, 'rep') + ' with a missed clock-out',
           'last ' + CONFIG.MISSED_PUNCH_LOOKBACK_DAYS + ' days · ' + missed.slice(0, 3).map(function (m) { return m.name; }).join(', ') +
           (missed.length > 3 ? ' …' : ''), manageRoute, true);

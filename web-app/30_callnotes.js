@@ -1736,7 +1736,12 @@ function managerGetUnresolvedActionCount() {
     let skippedCount = 0;
     for (let r = 1; r < roster.length; r++) {
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
-      if (!sheetId) continue;
+      // F13 (Cycle 28): offboarding clears the email and keeps column L, so an
+      // offboarded rep's open flags were counted here for ever — on the Team
+      // Notes badge and the Admin KPI — while the list beside the badge (which
+      // asks the roster predicate since FO-26-44) no longer showed them, so
+      // nobody could resolve the count away (g03).
+      if (!sheetId || !empRosterEmail_(roster[r])) continue;
       try {
         const sheet = getCallNotesSheet_({
           id: String(roster[r][EMP.ID]).trim(),

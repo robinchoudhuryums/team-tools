@@ -483,6 +483,21 @@ function coachBoardHtml_(dash, emps, nowMs) {
     }) + '</div></div>';
 }
 
+/** F77 (Cycle 28): '' or why the roster could not be read. `getEmployeesList`
+ *  answers `{error}` when its read fails, and every reader here took the
+ *  missing array as an EMPTY roster — a signal board with nobody on it, a
+ *  picker with nobody to pick — and said nothing (g53). */
+function coachEmpsError_() {
+  var e = COACH_STATE.emps;
+  return e && e.error ? String(e.error) : '';
+}
+/** PURE (Node-pinned) — the warning for a roster that could not be read;
+ *  `effect` says what it leaves incomplete on the surface that shows it. */
+function coachEmpsWarnHtml_(err, effect) {
+  return err
+    ? '<div class="tr-qed-warn" role="alert">' + icon('warning', 13) + ' Could not load the employee list (' + esc(err) + ') — ' + esc(effect) + '</div>'
+    : '';
+}
 function coachRenderMgr_() {
   var el = document.getElementById('coach-content');
   if (!el) return;
@@ -499,7 +514,9 @@ function coachRenderMgr_() {
   var pre = window.COACH_PREFILL || null;
   window.COACH_PREFILL = null;
 
-  var h = coachAnalyticsHtml_(dash.analytics, counts, items, nowMs, dash);
+  // F77 (Cycle 28): an unread roster is said above the board it empties.
+  var h = coachEmpsWarnHtml_(coachEmpsError_(), 'the board and the employee filter below are incomplete, not empty. Reload Coaching to retry.');
+  h += coachAnalyticsHtml_(dash.analytics, counts, items, nowMs, dash);
   h += coachBoardHtml_(dash, emps, nowMs);
 
   // K6 — filter strip with live counts + search + employee select; all of it
@@ -659,6 +676,47 @@ function coachCardVoided_(it) {
 // ── Composer DRAWER (K1) ─────────────────────────────────────────────────────
 var COACH_SEV_HELP = { minor: 'Minor · a small correction', major: 'Moderate · a notable issue', critical: 'Critical · serious — schedule a 1-on-1; the rep is emailed immediately' };
 
+/** F71 (Cycle 28): the drawer's employee picker, filled from whatever the
+ *  roster read holds NOW — loading, failed, or the list. It keeps a choice
+ *  already made (or the prefill's), and never touches another field (g68). */
+function coachDrawerFillEmps_() {
+  var sel = document.getElementById('coach-emp'), note = document.getElementById('coach-emp-note');
+  if (!sel || !COACH_DRAWER) return;
+  var keep = sel.value || (COACH_DRAWER.pre && COACH_DRAWER.pre.empId) || '';
+  if (COACH_DRAWER.empsLoading) {
+    sel.innerHTML = '<option value="">Loading employees…</option>'; sel.disabled = true;
+    if (note) note.innerHTML = '';
+    return;
+  }
+  var emps = (COACH_STATE.emps && COACH_STATE.emps.employees) || [];
+  var h = '<option value="">Pick an employee…</option>';
+  emps.forEach(function (e) { h += '<option value="' + esc(e.id) + '">' + esc(e.name) + '</option>'; });
+  sel.innerHTML = h; sel.disabled = false;
+  sel.value = keep; if (sel.value !== keep) sel.value = '';
+  // F77: a failed read is said where the empty picker is.
+  if (note) note.innerHTML = coachEmpsWarnHtml_(coachEmpsError_(),
+    'nobody can be picked. Close this and press Log coaching again to retry; what you typed is kept only while this stays open.');
+}
+/** F71: "Log coaching" is drawn in Mine mode too, but only Team mode loaded
+ *  the roster — so from Mine the picker held nobody. The drawer reads the
+ *  roster itself when no good copy is held (a failed read is never kept as
+ *  the list — g129), and fills the picker of THIS open when it answers. */
+function coachDrawerLoadEmps_() {
+  var d = COACH_DRAWER;
+  if (!d || (COACH_STATE.emps && !COACH_STATE.emps.error && COACH_STATE.emps.employees)) return;
+  d.empsLoading = true;
+  coachDrawerFillEmps_();
+  var land = function (r) {
+    COACH_STATE.emps = r;
+    if (COACH_DRAWER !== d) return;   // closed, or another open — its own read fills it
+    d.empsLoading = false;
+    coachDrawerFillEmps_();
+  };
+  google.script.run
+    .withSuccessHandler(function (r) { land(r && (r.employees || r.error) ? r : { error: 'no answer from the server' }); })
+    .withFailureHandler(function (err) { land({ error: String((err && err.message) || err) }); })
+    .getEmployeesList();
+}
 function coachOpenDrawer_(pre) {
   var emps = (COACH_STATE.emps && COACH_STATE.emps.employees) || [];
   COACH_DRAWER = { kind: 'coaching', sev: 'minor', pre: pre || null,
@@ -686,7 +744,7 @@ function coachOpenDrawer_(pre) {
         }).join('') + '</div>' +
       '<div class="coach-sev-help" id="coach-sev-help">' + esc(COACH_SEV_HELP.minor) + '</div></div>' +
     '<div class="coach-praise-note" id="coach-praise-note" hidden>Praise has no severity and needs no acknowledgement.</div>' +
-    '<div class="coach-row"><div><label for="coach-emp">Employee</label>' + empSel + '</div>' +
+    '<div class="coach-row"><div><label for="coach-emp">Employee</label>' + empSel + '<div id="coach-emp-note"></div></div>' +
       '<div><label for="coach-trx">Patient / TRX (optional)</label><input type="text" id="coach-trx" class="coach-mono" maxlength="200" placeholder="e.g. TRX-12345" value="' + (pre && pre.patientTRX ? esc(pre.patientTRX) : '') + '"></div></div>' +
     '<div class="coach-row"><div><label for="coach-followup">Revisit on (optional)</label><input type="date" id="coach-followup"></div></div>' +
     (COACH_DRAWER.noteId
@@ -707,10 +765,13 @@ function coachOpenDrawer_(pre) {
         '<button type="button" class="coach-primary" id="coach-go">' + icon('send', 13) + ' <span id="coach-go-lbl">Log coaching</span></button></div>' +
     '</div></div>';
   coachImgPaint_();
+  coachDrawerFillEmps_();   // F77: says a failed roster read beside the picker
+  coachDrawerLoadEmps_();   // F71: reads the roster when Team mode has not (or its read failed)
   // Focus the first EMPTY field (the doc's rule; a prefilled drawer lands on
-  // the narrative, the pre-existing behaviour).
+  // the narrative, the pre-existing behaviour). A picker still loading is
+  // disabled and cannot take focus.
   var first = ['coach-emp', 'coach-what'].map(function (id) { return document.getElementById(id); })
-    .filter(function (e) { return e && !e.value; })[0] || document.getElementById('coach-what');
+    .filter(function (e) { return e && !e.value && !e.disabled; })[0] || document.getElementById('coach-what');
   if (first) first.focus();
 }
 /** INTUI-1 (cycle 23) — a coaching save is in flight; the drawer refuses to
@@ -777,7 +838,11 @@ function coachCreate_() {
           else showToast(severity === 'praise' ? 'Praise logged' : 'Coaching logged', 'toast-success');
         }
         coachCloseDrawer_();
-        coachLoadMgr_();
+        // F71 (Cycle 28): only Team mode shows what was just logged. From Mine
+        // this wrote the Team loader over the manager's own list, and the
+        // answer — refused unless the mode is Team — never replaced it:
+        // "Loading…" until the tab was left. Team reloads when it is opened.
+        if (COACH_MODE === 'team') coachLoadMgr_();
       } else {
         restore();
         if (typeof showToast === 'function') showToast((r && r.error) || 'Could not save', 'toast-error');

@@ -19696,3 +19696,263 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
   assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [0, 2, 1], 'non-vacuous: this press\'s own resolve is');
 });
+
+// ═════════════════════════════════════════════════════════════════
+section('Cycle 28 Batch 5 — manager screens that mislead (F42, F69, F71, F77, F78)');
+
+test('Cycle 28 F42 DOM: the adjustment queue\'s own reload keeps the ticks and the row being decided — the reload after one decide un-ticked the rest and gave back a pressable twin of a row still on its way; an older read never paints a decided request back; the refresh guard counts both', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.run.drain();
+  mount_(h, 'mgr-adjust-queue');
+  h.read("currentView = 'manage'");
+  const req = (id, name) => ({ reqId: id, empName: name, punchType: 'ClockOut', date: '2026-12-08', time: '17:00', reason: 'forgot' });
+  const reqs = [req('r1', 'Ann Lee'), req('r2', 'Bo Ray'), req('r3', 'Cy Diaz')];
+  const slot = h.document.getElementById('mgr-adjust-queue');
+  slot.innerHTML = h.read('renderAdjustQueueCard_')(reqs);
+  const chk = (id) => h.read('adjRowFor_')(id).querySelector('.mgr-adj-chk');
+  const blocked = () => h.read('mgrSwrRenderBlocked_')();
+  assert.strictEqual(blocked(), false, 'non-vacuous: nothing ticked, nothing on its way, no overlay — a refresh may draw');
+  chk('r2').checked = true; chk('r3').checked = true; h.read('adjBulkSync_')();
+  assert.strictEqual(blocked(), true, 'a ticked adjustment holds the dashboard refresh off, as a ticked time-off request always did');
+  // Approve r1 on its own while r2 and r3 stay ticked.
+  h.read('adjDecide_')(h.read('adjRowFor_')('r1').querySelector('.pb-approve'));
+  assert.ok(h.read('adjRowFor_')('r1').classList.contains('is-deciding'), 'the row dims at once');
+  // A reload of the queue lands while that decide is still on its way.
+  h.read('loadPendingAdjustments_')();
+  h.run.flushSuccess({ requests: reqs }, 'managerGetPendingAdjustments');
+  assert.deepStrictEqual([chk('r2').checked, chk('r3').checked], [true, true], 'THE REGRESSION: the repaint un-ticked every request');
+  const fresh = h.read('adjRowFor_')('r1');
+  assert.ok(fresh.classList.contains('is-deciding') && fresh.querySelector('.pb-approve').disabled, 'THE REGRESSION: the repainted row was pressable again while its approval was still on its way');
+  assert.strictEqual(h.document.getElementById('mgr-adj-bulk-approve').disabled, false, 'the bulk bar follows the ticks that were put back');
+  assert.strictEqual(h.document.getElementById('mgr-adj-all').checked, true, 'Select all follows the rows that CAN be ticked — the one being decided is not one of them');
+  // The decide answers: the row on the page NOW leaves (the old code held the node it was pressed on).
+  h.run.flushSuccess({ success: true }, 'updatePunchAdjustStatus');
+  assert.strictEqual(h.read('adjRowFor_')('r1'), null, 'the approved request leaves the repainted card');
+  assert.deepStrictEqual([chk('r2').checked, chk('r3').checked, h.document.getElementById('mgr-adj-count').textContent], [true, true, '2'], 'and the ticks are still there');
+  assert.strictEqual(blocked(), true, 'still ticked, so still held');
+  // Two reads in flight: the one asked BEFORE the latest is dropped — it lists r1, decided since.
+  assert.strictEqual(h.run.pending('managerGetPendingAdjustments').length, 1, 'the decide asked for a fresh list');
+  h.read('loadPendingAdjustments_')();
+  h.run.flushSuccess({ requests: reqs }, 'managerGetPendingAdjustments');   // the OLDER read
+  assert.strictEqual(h.read('adjRowFor_')('r1'), null, 'an older read does not paint a decided request back');
+  h.run.flushSuccess({ requests: [reqs[1], reqs[2]] }, 'managerGetPendingAdjustments');
+  assert.deepStrictEqual([h.$$('.mgr-adj-row').length, chk('r2').checked, chk('r3').checked, h.document.getElementById('mgr-adj-all').checked], [2, true, true, true], 'the latest read paints, ticks kept — and now every listed row is ticked');
+  // A refused decide gives the row back, wherever it is drawn now.
+  chk('r2').checked = false; chk('r3').checked = false; h.read('adjBulkSync_')();
+  h.read('adjDecide_')(h.read('adjRowFor_')('r2').querySelector('.pb-deny'));
+  assert.strictEqual(blocked(), true, 'a decide on its way holds the refresh off even with nothing ticked');
+  h.read('loadPendingAdjustments_')();
+  h.run.flushSuccess({ requests: [reqs[1], reqs[2]] }, 'managerGetPendingAdjustments');
+  assert.strictEqual(h.document.getElementById('mgr-adj-all').checked, false, 'Select all is not claimed while a row that can be ticked is not');
+  h.run.flushSuccess({ success: false, error: 'Already decided.' }, 'updatePunchAdjustStatus');
+  const r2 = h.read('adjRowFor_')('r2');
+  assert.ok(r2 && !r2.classList.contains('is-deciding') && !r2.querySelector('.pb-deny').disabled, 'the refused row is back and pressable — on the node drawn since the press');
+  assert.strictEqual(blocked(), false, 'and nothing holds the refresh any more');
+  h.run.drain();
+});
+
+test('Cycle 28 F69 DOM: coming back to Issue Docs is a blank draft — the fields added to an abandoned one were still listed under an empty title and body, and went into the next document', async () => {
+  const { h, sent } = ed4Mgr_(ed4Lhs_());
+  await hSettle_();
+  h.window.edAddField_(); h.window.edAddField_();
+  h.$('#ed-is-title').value = 'Half-written review';
+  assert.deepStrictEqual([h.read('ED_STATE.issueFields').length, h.$$('#ed-fields-list .ed-field-row').length], [2, 2], 'non-vacuous: the draft has two fields');
+  ed4Pick_(h, 'ed-is-lh', '');
+  assert.strictEqual(h.read('ED_STATE.lhTouched'), true);
+  // Leave the tab and come back.
+  h.window.enterDocsManageView();
+  await hSettle_();
+  assert.strictEqual(h.$('#ed-is-title').value, '', 'the form is built blank, as before');
+  assert.deepStrictEqual([h.read('ED_STATE.issueFields').length, h.$$('#ed-fields-list .ed-field-row').length], [0, 0], 'THE REGRESSION: the two fields were still listed');
+  assert.ok(/No fields/.test(h.$('#ed-fields-list').textContent));
+  assert.strictEqual(h.read('ED_STATE.lhTouched'), false, 'and the letterhead follows the employee again');
+  // What is issued from the fresh form carries no field.
+  h.$('#ed-is-emp').value = 'e1'; h.$('#ed-is-title').value = 'New doc'; h.$('#ed-is-body').value = 'Body';
+  h.window.edSubmitIssue_(true);
+  await hSettle_();
+  assert.deepStrictEqual([sent.length, (sent[0].fields || []).length], [1, 0], 'the next document is issued without them');
+});
+
+test('Cycle 28 F77 DOM: an employee list that could not be read is SAID — Issue Docs drew "Pick an employee…" over nobody and Coaching an empty board, with no word why; a later good read clears it without touching what was typed', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  let emps = { error: 'The roster could not be read.' };
+  h.run.respond('getDocsDashboard', () => ({ docs: [] }));
+  h.run.respond('getEmployeesList', () => emps);
+  h.run.respond('getEmpDocTemplates', () => ({ templates: [] }));
+  h.run.respond('getEmpDocLetterheads', () => ed4Lhs_());
+  h.read("currentView = 'docsManage'");
+  h.window.enterDocsManageView();
+  await hSettle_();
+  const warn = h.$('#ed-is-emp-warn [role="alert"]');
+  assert.ok(warn && /Could not load the employee list \(The roster could not be read\.\) — nobody can be picked\./.test(warn.textContent), h.$('#ed-is-emp-warn').innerHTML);
+  assert.strictEqual(h.$('#ed-is-emp').options.length, 1, 'non-vacuous: the picker holds only its placeholder');
+  h.$('#ed-is-title').value = 'Typed while it was down';
+  emps = { employees: [{ id: 'e1', name: 'Ann Lee' }, { id: 'e2', name: 'Raj Patel' }] };
+  h.window.edLoadMgr_();
+  await hSettle_();
+  assert.deepStrictEqual([h.$('#ed-is-emp-warn').innerHTML, h.$('#ed-is-emp').options.length, h.$('#ed-is-title').value], ['', 3, 'Typed while it was down'], 'the next good read fills the picker and takes the warning away; the live form is untouched');
+  // Coaching, Team mode: the board and its filter are built from the same list.
+  const c = fBootCoach_(fOO_, [], { getEmployeesList: () => ({ error: 'Roster down' }) });
+  const cw = c.$('#coach-content [role="alert"]');
+  assert.ok(cw && /Could not load the employee list \(Roster down\) — the board and the employee filter below are incomplete, not empty\./.test(cw.textContent), c.$('#coach-content').textContent.slice(0, 300));
+  const ok = fBootCoach_(fOO_, []);
+  assert.ok(!/Could not load the employee list/.test(ok.$('#coach-content').textContent), 'a list that was read draws no warning');
+});
+
+test('Cycle 28 F71 DOM: "Log coaching" from Mine — the drawer reads the roster itself (the picker held nobody, since only Team mode loaded it), says so while it loads, names a failed read and asks again next time; a save from Mine leaves the manager\'s own list in place instead of a loader nothing replaced', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  const sent = [];
+  h.run.respond('getMyCoaching', () => ({ items: [] }));
+  h.run.respond('createCoaching', (p) => { sent.push(p); return { success: true, coachId: 'c9' }; });
+  h.window.localStorage.setItem('umsCoachingMode', 'mine');
+  h.window.enterTool('develop', 'coaching');
+  h.flushTimers();
+  await hSettle_();
+  h.run.drain();
+  assert.ok(/No coaching yet/.test(h.$('#coach-content').textContent), 'Mine mode is drawn');
+  assert.strictEqual(h.read('COACH_STATE.emps') || null, null, 'non-vacuous: Mine mode never loaded the roster');
+  h.click('#coach-open-drawer');
+  const sel = () => h.$('#coach-emp');
+  assert.ok(sel().disabled && /Loading employees/.test(sel().textContent), 'while the roster is on its way the picker says so');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'THE CAPABILITY: the drawer asks for the roster');
+  h.$('#coach-what').value = 'typed while it loads';
+  h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }, { id: 'E2', name: 'Bo Ray' }] }, 'getEmployeesList');
+  assert.deepStrictEqual([sel().disabled, sel().options.length, h.$('#coach-what').value, h.$('#coach-emp-note').innerHTML], [false, 3, 'typed while it loads', ''], 'THE REGRESSION: nobody to pick. The list fills the open drawer, and what was typed stays');
+  sel().value = 'E2';
+  h.click('#coach-go');
+  await tick(); h.flushTimers(); await hSettle_();
+  assert.deepStrictEqual([sent.length, sent[0].empId], [1, 'E2']);
+  assert.ok(/No coaching yet/.test(h.$('#coach-content').textContent) && !h.$('#coach-content .m-loading'), 'THE REGRESSION: the panel was left on "Loading…" for good — the Team reload wrote its loader and its answer was refused in Mine mode');
+  assert.strictEqual(h.run.pending('getCoachingDashboard').length, 0, 'no Team read is made from Mine');
+  // The roster is held now: the next open does not ask again.
+  h.click('#coach-open-drawer');
+  assert.deepStrictEqual([h.run.pending('getEmployeesList').length, sel().disabled, sel().options.length], [0, false, 3]);
+  h.read('coachCloseDrawer_')();
+  // A failed read: named in the drawer, never kept as "nobody", asked again on the next open.
+  h.read('COACH_STATE.emps = null');
+  h.click('#coach-open-drawer');
+  h.run.flushFailure(new Error('network down'), 'getEmployeesList');
+  assert.deepStrictEqual([sel().disabled, sel().options.length], [false, 1]);
+  assert.ok(/Could not load the employee list \(network down\) — nobody can be picked\./.test(h.$('#coach-emp-note [role="alert"]').textContent), h.$('#coach-emp-note').innerHTML);
+  h.read('coachCloseDrawer_')();
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'a failed read is not kept as the list (g129): the next open asks again');
+  // An answer for a drawer that has since closed fills nothing it should not.
+  h.read('coachCloseDrawer_')();
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 2);
+  h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }] }, 'getEmployeesList');   // the closed drawer's read
+  assert.ok(sel().disabled, 'this open still waits for its own read');
+  h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }] }, 'getEmployeesList');
+  assert.deepStrictEqual([sel().disabled, sel().options.length], [false, 2]);
+  h.read('coachCloseDrawer_')();
+});
+
+test('Cycle 28 F78 DOM: Team Training\'s reload after the manager\'s own action draws the result and KEEPS a half-filled Assign form — a revoke or a quiz delete wiped the picked item, the ticked employees and the due date; a deleted quiz does not stay picked; a failed re-read is a toast over the view; the assign\'s own success still resets', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  const asg = (id, t) => ({ assignId: id, title: t, empLabel: 'Ann Lee', dueDate: '', assignedAt: '2026-12-01 10:00:00' });
+  let dash = { items: [], reps: [], assignments: [asg('a1', 'Phones'), asg('a2', 'Returns')] };
+  let quizzes = [{ quizId: 'q1', title: 'Quiz one', questionCount: 3, passPct: 80, kbItemId: '' }, { quizId: 'q2', title: 'Quiz two', questionCount: 2, passPct: 80, kbItemId: '' }];
+  const assigned = [];
+  h.run.respond('getTrainingDashboard', () => dash);
+  h.run.respond('getReferenceTree', () => ({ items: [{ id: 'k1', title: 'Phones', department: 'CSR' }] }));
+  h.run.respond('getEmployeesList', () => ({ employees: [{ id: 'E1', name: 'Ann Lee' }, { id: 'E2', name: 'Bo Ray' }, { id: 'E3', name: 'Cy Diaz' }] }));
+  h.run.respond('getQuizzes', () => ({ quizzes: quizzes }));
+  h.run.respond('getQuizAnalytics', () => ({ quizzes: [] }));
+  h.run.respond('revokeTrainingAssignment', (id) => { dash = Object.assign({}, dash, { assignments: dash.assignments.filter((a) => a.assignId !== id) }); return { success: true }; });
+  h.run.respond('deleteQuiz', (id) => { quizzes = quizzes.filter((q) => q.quizId !== id); return { success: true }; });
+  h.run.respond('saveTrainingAssignment', (p) => { assigned.push(JSON.parse(JSON.stringify(p))); return { success: true }; });
+  h.window.__stubConfirm = () => Promise.resolve(true);
+  h.read('uiConfirm = window.__stubConfirm');
+  h.read("currentView = 'trainingManage'");
+  h.window.enterTrainingManageView();
+  await hSettle_();
+  const emp = (id) => h.$('.tr-as-emp[value="' + id + '"]');
+  const fill = (item) => { h.$('#tr-as-item').value = item; emp('E1').checked = true; emp('E3').checked = true; h.$('#tr-as-due').value = '2026-12-31'; };
+  const form = () => [h.$('#tr-as-item').value, emp('E1').checked, emp('E2').checked, emp('E3').checked, h.$('#tr-as-all').checked, h.$('#tr-as-due').value];
+  fill('quiz:q1');
+  emp('E3').focus();
+  assert.strictEqual(h.$$('[data-tr-revoke]').length, 2, 'non-vacuous: two assignments listed');
+  // Revoke one while the form is half-filled.
+  h.click('[data-tr-revoke="a1"]');
+  await hSettle_();
+  assert.deepStrictEqual(h.$$('[data-tr-revoke]').map((b) => b.getAttribute('data-tr-revoke')), ['a2'], 'the reload DRAWS the action\'s result (a skip-while-dirty guard would have left a1 listed)');
+  assert.deepStrictEqual(form(), ['quiz:q1', true, false, true, false, '2026-12-31'], 'THE REGRESSION: the Assign form came back empty');
+  assert.strictEqual(h.document.activeElement, emp('E3'), 'and the focus is where it was, on the redrawn box');
+  // Delete the quiz that is picked: it must not stay picked, the rest of the form stays.
+  h.click('[data-tr-quiz-del="q1"]');
+  await hSettle_();
+  assert.strictEqual(h.$$('[data-tr-quiz-del]').length, 1, 'the quiz is gone from the list');
+  assert.deepStrictEqual(form(), ['', true, false, true, false, '2026-12-31'], 'a deleted quiz is not left picked; the employees and the date are kept');
+  // "All employees" ticked survives too.
+  h.$('#tr-as-item').value = 'kb:k1'; h.$('#tr-as-all').checked = true;
+  h.click('[data-tr-quiz-del="q2"]');
+  await hSettle_();
+  assert.deepStrictEqual(form(), ['kb:k1', true, false, true, true, '2026-12-31']);
+  // A re-read that fails after an action: a toast, and the view (the form with it) stays.
+  h.run.clearResponder('getTrainingDashboard');
+  h.click('[data-tr-revoke="a2"]');
+  await hSettle_();
+  h.run.flushFailure(new Error('timed out'), 'getTrainingDashboard');
+  assert.ok(h.$('#tr-as-item') && h.$('#tr-as-item').value === 'kb:k1', 'THE REGRESSION: an error card replaced the whole view, the typed form with it');
+  assert.ok(h.$$('#toast-stack .toast').some((t) => /Could not refresh Team Training: timed out/.test(t.textContent)), 'the failure is said');
+  // The assign's OWN success is the one reload that resets the form: it has been used.
+  h.run.respond('getTrainingDashboard', () => dash);
+  h.click('#tr-as-go');
+  await hSettle_();
+  assert.deepStrictEqual(assigned, [{ itemType: 'kb', itemId: 'k1', empIds: '*', dueDate: '2026-12-31' }]);
+  assert.deepStrictEqual(form(), ['', false, false, false, false, ''], 'after "Training assigned." the form is blank again');
+});
+
+test('Cycle 28 F78 DOM: an action on one letterhead card keeps what is typed on the others — saving, deleting or changing a logo rebuilt every card from the server\'s copy; the cards stay while the list is re-read, a failed re-read is a toast, and the saved card shows what was saved', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  let list = ed4Lhs_();
+  h.run.respond('getEmpDocLetterheads', () => list);
+  h.run.respond('saveEmpDocLetterhead', (lh) => { list = Object.assign({}, list, { letterheads: list.letterheads.map((l) => (l.id === lh.id ? Object.assign({}, l, lh) : l)) }); return { success: true, id: lh.id }; });
+  h.run.respond('deleteEmpDocLetterhead', (id) => { list = Object.assign({}, list, { letterheads: list.letterheads.filter((l) => l.id !== id) }); return { success: true }; });
+  h.window.__stubConfirm = () => Promise.resolve(true);
+  h.read('uiConfirm = window.__stubConfirm');
+  const host = h.document.createElement('div'); host.id = 'ed-admin-lh'; h.$('#view-area').appendChild(host);
+  h.window.edLetterheadsMount_(host);
+  await hSettle_();
+  const card = (id) => h.$$('#ed-admin-lh .ed-lh-card').filter((c) => c.getAttribute('data-ed-lh') === id)[0];
+  assert.strictEqual(h.$$('#ed-admin-lh .ed-lh-card').length, 3, 'non-vacuous: two letterheads and the new card');
+  // Half-typed work on the first card and on the new one.
+  card('ums').querySelector('.ed-lh-in-addr').value = '9 Typed St\nPlano, TX';
+  card('').querySelector('.ed-lh-in-name').value = 'Half-typed Co';
+  const foot = card('ums').querySelector('.ed-lh-in-foot');
+  foot.value = 'UMS · Draft footer'; foot.focus(); foot.setSelectionRange(3, 3);
+  // Save the SECOND card.
+  card('infimed').querySelector('.ed-lh-in-foot').value = 'Infimed · Confidential';
+  h.run.clearResponder('getEmpDocLetterheads');
+  card('infimed').querySelector('[data-ed-lh-act="save"]').click();
+  await hSettle_();
+  assert.strictEqual(h.run.pending('getEmpDocLetterheads').length, 1, 'the list is being re-read');
+  assert.ok(!h.$('#ed-admin-lh .m-loading') && h.$$('#ed-admin-lh .ed-lh-card').length === 3, 'THE REGRESSION: the cards were replaced by a loader while it was');
+  h.run.flushSuccess(list, 'getEmpDocLetterheads');
+  assert.deepStrictEqual([card('ums').querySelector('.ed-lh-in-addr').value, card('ums').querySelector('.ed-lh-in-foot').value, card('').querySelector('.ed-lh-in-name').value],
+    ['9 Typed St\nPlano, TX', 'UMS · Draft footer', 'Half-typed Co'], 'THE REGRESSION: every other card came back as the server\'s copy');
+  assert.strictEqual(card('infimed').querySelector('.ed-lh-in-foot').value, 'Infimed · Confidential', 'the saved card shows what was saved');
+  const f2 = card('ums').querySelector('.ed-lh-in-foot');
+  assert.ok(h.document.activeElement === f2 && f2.selectionStart === 3, 'the focus and the caret are back on the redrawn field');
+  // A failed re-read after an action: said, and the cards — typed work included — stay.
+  card('infimed').querySelector('[data-ed-lh-act="delete"]').click();
+  await hSettle_();
+  h.run.flushFailure(new Error('timed out'), 'getEmpDocLetterheads');
+  assert.ok(h.$$('#ed-admin-lh .ed-lh-card').length === 3 && card('ums').querySelector('.ed-lh-in-addr').value === '9 Typed St\nPlano, TX', 'the cards are not replaced by an error state');
+  assert.ok(h.$$('#toast-stack .toast').some((t) => /The letterheads could not be loaded: timed out/.test(t.textContent)), 'and the failure is said');
+  // The next good read: the deleted card is gone, the typed work is still there.
+  h.run.respond('getEmpDocLetterheads', () => list);
+  h.window.edLetterheadsMount_(host, {});
+  await hSettle_();
+  assert.deepStrictEqual([h.$$('#ed-admin-lh .ed-lh-card').length, !!card('infimed'), card('ums').querySelector('.ed-lh-in-addr').value, card('').querySelector('.ed-lh-in-name').value],
+    [2, false, '9 Typed St\nPlano, TX', 'Half-typed Co']);
+  // A first mount (opening Config) is still a clean read: nothing typed is carried into it.
+  h.window.edLetterheadsMount_(host);
+  await hSettle_();
+  assert.deepStrictEqual([card('ums').querySelector('.ed-lh-in-addr').value, card('').querySelector('.ed-lh-in-name').value], ['1 Main St\nPlano, TX', ''], 'a fresh mount shows the stored values');
+});
