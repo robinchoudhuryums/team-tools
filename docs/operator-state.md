@@ -2433,6 +2433,14 @@ entry says which it is.
   are stale past 26h. Each also stamps its own failure (`MissedPunchAlerts`,
   `DailyExportCheck`, `AutomationHealthDigest`), and a stamp under a key the
   JOB_CHECKS table does not know still reaches the failure digest.
+  **Since Cycle 28 F32 (2026-12-14) the map also holds `managerBriefSent`** —
+  not a heartbeat row but the daily brief's DELIVERY beat: stamped when a
+  brief run ends with no failed send, and carried forward by a weekend or
+  holiday run only from the day before. It is what the four digests the brief
+  stands in for read before standing down; `managerBrief` stays the
+  trigger's liveness. Absent until the first brief delivers after the deploy
+  (the digests read `managerBrief` until then). Deleting it makes the next
+  morning's digests send beside the brief, once.
 <a id="operator-consolidated-manager-daily-brief-is-off-by-default-inv-151"></a>
 - **Consolidated manager daily brief is OFF by default (INV-151).** Flip the
   `managerDailyBrief` feature toggle (Manage → Admin → Feature Toggles; it
@@ -2451,6 +2459,16 @@ entry says which it is.
   the next morning EVERY manager also gets the four separate digests — a
   doubled email by design, never a silent one. A stale brief heartbeat names
   both possible causes: a missing trigger, or a last run that did not deliver.
+  **Since Cycle 28 Batch 4 (2026-12-14):** (1) the doubled morning also
+  follows a failure when a weekend or holiday falls between — the digests
+  read the brief's delivery (`managerBriefSent`), which a day without a brief
+  can only carry forward. (2) The brief is each manager's own: an email type
+  a manager turned off in Settings → Email notifications is left out of their
+  brief, and a brief with nothing left to say is not sent (a **Turned off**
+  row in Email deliveries). (3) "Those four streams suppress their separate
+  MANAGER emails" holds for a manager the brief reaches; one who turned the
+  brief off is sent the separate digests they left on (operator 2026-12-14).
+  (4) The settings panel names the four emails that arrive inside the brief.
 
 <a id="operator-clienterrors-sheet-tab"></a>
 - **`ClientErrors` sheet tab** (auto-provisioned in the ADP spreadsheet on the
@@ -2685,7 +2703,11 @@ entry says which it is.
   email recreates it). A row that could not be WRITTEN is counted in the
   auto-managed Script Property `DIGEST_DELIVERY_LOG_FAILS` (`{count, firstMs,
   lastMs, lastError}`) and named on the panel while its latest failure is inside
-  the view window — delete the property to reset the count. Rep-initiated mail
+  the view window — delete the property to reset the count. **Since Cycle 28
+  F34 (2026-12-14)** the same counter is a finding on the health dot, the
+  System tab and the 9 am failure digest for 48 hours after its latest
+  failure: check that the `DigestDeliveries` tab exists, is not protected
+  against the deploying account and has its header row. Rep-initiated mail
   (call-note emails, intake sends, form links) is not logged; each has its own
   audit row.
 
@@ -3509,7 +3531,8 @@ entry says which it is.
     `HANDBOOK_REMINDERS_OUTCOME` (the last reminder run — `{at, status, sent,
     failed, overdue, error}`; shown on Training → My team; delete to forget
     it; since FO-26-95 also `alert` — whether the admins were emailed — and
-    `previousCutOff`), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when
+    `previousCutOff`; since Cycle 28 F60 `cutOffPending` on a run that sent
+    nothing — a cut-off run it found, which the next run that sends reports), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when
     it ends; since FO-26-95 a run the platform cut off gives it up once its
     record has said `running` for seven minutes, so nothing needs deleting), and `HANDBOOK_REMINDERS_LAST` with `…_LAST_1`,
     `…_LAST_2`… (who has been emailed today — deleting them during the day

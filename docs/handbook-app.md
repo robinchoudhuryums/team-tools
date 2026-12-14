@@ -426,7 +426,11 @@ sync switch and Export / Copy / Import below.
   (Apps Script stops a run at six): the next run goes ahead instead of waiting
   for the 15-minute claim, and records it; a run that fails, has problems or
   finds the last one cut off emails the handbook admins (counts and the reason,
-  no reader's address), and Team progress says whether it did. Turning
+  no reader's address), and Team progress says whether it did. Since Cycle 28
+  F60 a run that sends nothing — reminders off, a weekend, a company holiday —
+  does not write over a run in progress, and carries a cut-off run it finds
+  (`cutOffPending`): Team progress says the run was cut off and that the next
+  run that sends will report it, and that run emails the admins. Turning
   them on is in
   [`operator-state.md`](operator-state.md#operator-the-handbook-app-hb1-2).
 - **Days** — a plan's due day and the day a sign-off was made — are the

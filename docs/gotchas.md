@@ -117,6 +117,19 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   with the live plans that still list it, and the author's plan card says
   how many items are gone. Verify: the F50 pin and DOM drive.
 
+  **A SIXTH instance (Cycle 28 F35, 2026-12-14): work deferred, reported as
+  work failed.** Since S2 the call-data read-ahead stops at
+  `CDR_WARM_BUDGET_MS` and leaves the remaining Stats windows for the next
+  hour's run. It pushed the windows it left onto the same list as the reads
+  that failed, so any run that hit its budget ended `partial`, stamped
+  `AUTOMATION_LAST_ERRORS` and sat on the health dot — every hour of a busy
+  morning, for a job doing exactly what it was built to do. Windows left are
+  counted apart; a run where nothing failed ends `idle` (an earlier failure
+  is neither cleared nor repeated) and does not keep its marker, so the next
+  run reads the rest. A read that did fail is still `partial`, with the
+  count of windows left beside it. What this gives up: a read-ahead that
+  never finishes is now quiet (FO-28-17). Verify: "Cycle 28 F35" (INV-502).
+
 <a id="g03-roster-inclusion-goes-through-emprosteremail-row-the"></a>
 
 - **Roster INCLUSION goes through `empRosterEmail_(row)` — the one predicate
@@ -188,6 +201,16 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   as the sorted one. The three M1 columns got cases two months later; this
   one was never noticed because nothing fails. The pin derives the sortable
   keys from the column definitions and requires a case for each.
+
+  **AMENDED (Cycle 28 F30, 2026-12-14): a flag key nothing declares.** The
+  mirror image of a declared key nobody reads: `getFlag_('managerBrief')` in
+  `getMyNotifyPrefs`. The registry's key is `managerDailyBrief`;
+  `managerBrief` is the brief's EMAIL TYPE and its heartbeat key, so the
+  literal looked right in review. `getFlag_` answers falsy for an unknown
+  key, so the settings note it gated was simply never drawn — no error, no
+  failing test, for the life of the feature. The seams audit of 2026-12-11
+  named it (SF-2); the pin now derives every `getFlag_('…')` literal in the
+  server source and requires each to be a `FEATURE_FLAGS` key (INV-528).
 
 <a id="g05-cdr-enrichment-in-managergetshiftstats-is-best-effort"></a>
 
@@ -2228,6 +2251,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **AMENDED (Cycle 28 F68, 2026-12-11): the job that sends payroll said ok when it had not.** `sendAutomatedExport_` caught every failure — no manager address, a Sheet that would not generate, an attachment or a send that threw — emailed a failure notice, and returned nothing; `runDailyExportCheck` then ended `ok`. So the one sign that a period's export never arrived was an email, and where the cause was the mail itself (no recipients, the day's quota) there was no sign at all. The function now returns how it ended, and the check ends `failed` through the run-outcome contract with each failure named by `automatedExportFailure_`: the period, the cause, whether the export Sheet exists all the same (so nobody re-runs it and makes a second), and whether the failure email itself could not be sent. The heartbeat is still stamped — the check ran; the stamp says the export did not. Left as they are: an export that was not generated at all still ends `ok` ("no punches" is fine; FO-28-6 asks about the unreadable-archive case). **And it stays said (FO-28-7, operator 2026-12-11):** the export is attempted only on the morning after its period ends, so the NEXT morning's check had nothing to do, ended `ok`, and cleared the stamp — the failure was on the health dot for about a day. Each failure is now recorded by period (`EXPORT_FAILED_PERIODS`) and the check keeps ending `failed`, naming it, until a manual export covers the whole period (or the same period is sent on a re-run); a list that cannot be read ends the run `idle`, so the stamp stands rather than being cleared on a guess. RULE: a helper that catches its own failure RETURNS it, and a job that runs daily over a once-a-period task must remember the task's failure itself — its next run is not evidence the task was done — a `catch` that only emails has told nothing the job can count. Verify: the pure pin "Cycle 28 F68" (INV-547).
 
+**AMENDED (Cycle 28 Batch 4 — F14, F34, F60 — 2026-12-14): three places a run that went wrong read as one that went well.** (1) *The jobs table.* A heartbeat row's Status came from its own `stale` / `neverRan` flags, so a job that ran this morning and stamped a failure — or a partial run — read "OK" in the table, directly under the finding that named it. A fresh heartbeat says the trigger ran; the row now also reads the problem list by its `errorKey` and says "Failed", or "Ran in part", with the finding's own text (INV-489). (2) *The delivery log.* `DIGEST_DELIVERY_LOG_FAILS` counted rows the log could not write, and the Email deliveries fold was its only reader — an admin who did not open that fold saw a clean dot over a log with holes in it. It is one `deliveryLog` line on the problem list for 48 hours after the latest failure (INV-265). (3) *The handbook's reminder run.* A run the platform cut off on a Friday left a `running` record for the next run to find and report (FO-26-95); Saturday's run, which sends nothing on a weekend, wrote "not sent" over it, and Monday's run found nothing to report. A run that sends nothing now leaves a run in progress alone and carries a cut-off one as `cutOffPending` until a run that sends reports it (INV-553). Verify: the "Cycle 28 F14", "F34" and "F60" pins.
+
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
 - **An UNKNOWN duration is not the same as an elapsed one — never substitute
@@ -3168,6 +3193,27 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   the job list from the installer and `TRIGGER_GROUPS`: a scheduled job that
   sends mail asks the rule or is named in the pin's exemption list with its
   reason.
+
+  **AMENDED (Cycle 28 F32, 2026-12-14): the heartbeat a skip day stamps is
+  not a delivery.** R1 has every job stamp its heartbeat on a day it does not
+  send, so a quiet weekend never reads as a dead trigger. But the daily
+  brief's heartbeat was ALSO what the four digests stood down on (INV-151),
+  and CORE-01's rule — a failed brief withholds the stamp, so the digests
+  resume — was undone by the next skip day: Friday's brief fails, Saturday's
+  and Sunday's runs stamp, and on Monday at 7 am the digests read Sunday's
+  stamp as "the brief delivered yesterday" and stand down. Two keys now. The
+  heartbeat `managerBrief` is stamped on every run and is what the liveness
+  row and the trigger detector read. The delivery beat `managerBriefSent` is
+  stamped when a brief run ends with no failed send, and a skip day stamps it
+  only to CARRY an unbroken one — yesterday's or today's — read before the
+  heartbeat is stamped. Nothing to carry after a failed Friday, so Monday's
+  digests send. Not done as the scan's line put it ("a skip day does not
+  stamp the heartbeat"): with no stamp at all every Monday would bring the
+  digests and the brief together, and a quiet weekend would read as a dead
+  trigger. Left: a trigger that does not run on a Saturday breaks the chain
+  and Monday doubles once. RULE: one stamp cannot say both "the trigger ran"
+  and "the mail went out" — when a second reader needs the second meaning,
+  give it its own key. Verify: "Cycle 28 F32" (INV-552).
 
 <a id="g80-subformdata-column-p-is-a-generic-per"></a>
 
@@ -5872,6 +5918,25 @@ asserts it stays; the mutation bites.
   because the constant is 30. `getManagerDashboard` now ships `idleAlertMin`
   and the line names it; a payload without it names no number ("have been
   idle while clocked in") rather than a guess.
+
+  **AMENDED (Cycle 28 F30, 2026-12-14): which emails ride the daily brief.**
+  26post N gave the settings panel a note — "while the daily brief is on,
+  these arrive inside it" — and three places each held their own idea of what
+  "these" were: the sentence on the page, the brief's section list, and the
+  four digests' stand-down. The page asked for the flag as `managerBrief` (an
+  email type; the flag is `managerDailyBrief`), so the note never showed. The
+  brief asked only its own switch, so turning "Overdue training" off changed
+  nothing inside it. And the four digests stood down for EVERY manager on the
+  brief's heartbeat, so a manager who turned the brief off got no daily
+  manager email at all. One rule now, `BRIEF_STREAMS` — per stream its email
+  type, its digest's delivery key, the brief sections that carry it — read by
+  the brief (`briefForManager_`), by the digests (`briefStandDown_`: only the
+  managers the brief reaches are stood down for) and by the payload
+  (`viaBrief` on each stream row, `briefKey`); the page builds its note and
+  each row's "inside your daily brief" / "on its own" line from those and
+  names no email itself. The operator kept the brief-off behaviour
+  (2026-12-14): each email's own switch decides. Verify: the six "Cycle 28
+  F30" pins (INV-551, INV-528).
 
 <a id="g132-a-test-that-appends-to-a-gate"></a>
 

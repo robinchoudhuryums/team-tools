@@ -775,6 +775,20 @@ Resolve selected reads and writes once for the selection (INV-549), and a
 request someone else had already resolved reads plain "resolved", never
 "marked in app" — see [c28-batch-3](design-decisions.md#c28-batch-3).
 
+**Cycle 28 Batch 4 (2026-12-14):** Email notifications and the daily brief —
+with the brief on, Settings → Email notifications says which emails arrive
+inside it, on a note and on each row; an email a manager turned off is left
+out of their brief; a manager who turned the brief off is sent the separate
+morning digests they left on (INV-551). After a brief that failed, the
+separate digests send on the next workday even across a weekend (INV-552).
+Admin → System — a job whose last run stamped a failure reads Failed, or Ran
+in part, in the Automation jobs table (INV-489); a delivery log that could not
+be written is a finding on the health dot for 48 hours (INV-265). Stats — the
+hourly read-ahead no longer reports the windows it left for the next hour as
+a failure (INV-502). Handbook app — a reminder run cut off before a weekend
+or a holiday is reported by the next run that sends (INV-553) — see
+[c28-batch-4](design-decisions.md#c28-batch-4).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

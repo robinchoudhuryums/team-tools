@@ -5095,3 +5095,54 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   DOM harness on a Saturday and a Sunday, by the clock-shift preload that is
   not in the repository (FO-28-11). A weekday-only CI run cannot see this
   class; nothing in CI moves the clock.
+
+
+## Cycle 28 Batch 4 — notifications and job honesty
+
+- **Pure ("Cycle 28 F30 / F32 / F60 / F14 / F34 / F35"):** eleven tests. F30
+  is six: a DERIVED net (every `BRIEF_STREAMS` type is a manager email type,
+  every brief section belongs to exactly one stream, the callers of
+  `briefStandDown_` are exactly the rule's four each under its own type and
+  key, the gate's only other reader is `automationDetectorChecks_`, and every
+  `getFlag_('…')` literal is a `FEATURE_FLAGS` key — the seams audit's SF-2);
+  `getMyNotifyPrefs` driven; `briefStandInSplit_` / `briefStandDown_` /
+  `briefForManager_` as grids; `sendManagerDailyBrief` driven with managers
+  whose switches differ; each of the four digests driven with one
+  manager who turned the brief off; `notifyPrefsHtml_` over the payload. F32:
+  `briefSkipDayCarries_` as a grid, seven skip-day runs, the Monday gate, the
+  detector's `liveness` read. F60: Friday cut off → Saturday → Sunday →
+  Monday's report; a holiday; reminders off; a run in progress; the page's
+  sentence. F14, F34: `cnJobsTableHtml_` and the problem list driven. F35:
+  `warmCdrMetricsCache` through the real `runAutomationJob_`.
+- **`briefKit_`** loads the real brief helpers into every sandbox that drives
+  the brief or one of its digests, so an older pin cannot keep a private copy
+  of the stand-down. CORE-01, G3, Batch F, R1's Saturday drive, the A2
+  fixture (`deliveryLogFails`) and the 26post N payload and panel pins
+  followed the new shape; the visual mock's `getMyNotifyPrefs` carries
+  `viaBrief` / `briefKey` and both `getAutomationHealth` fixtures
+  `deliveryLogFails: null`; `server-split-manifest.json` regenerated.
+- **Three pins tightened by the bite plan, before any mutation ran** — each
+  could not have failed for a mutation it was written to catch: (1) the F32
+  skip-day drive's `stampDigestLastRun_` double recorded the call and wrote
+  nothing, so reading the delivery beat AFTER the heartbeat stamp — which,
+  through the fallback, always finds something to carry — was not
+  observable; the double now writes the map. (2) The F14 pin asked whether a
+  failed row said "Failed"; with several failed jobs in the fixture, a row
+  carrying ANOTHER job's finding passed — each row is checked for its own
+  finding's text. (3) F60 drove the weekend and reminders-off returns and
+  never the holiday one.
+- **Bite-checked (67):** all bite — F30 ×30, F32 ×10 (CORE-01 among them),
+  F60 ×9, F14 ×6, F34 ×5, F35 ×4, and three on the detector's `liveness`
+  option. Run in parallel in scratch worktrees.
+- **Found by the regression check, not by a pin:** with the detector on the
+  delivery beat, a brief switched back on after days off raised "trigger
+  missing or last run did not deliver" until the next brief. The detector
+  reads the heartbeat; the tripwire that expected an argless call expects
+  `{ liveness: true }`.
+- **Visual:** the settings-panel and Admin → System scenarios re-shot clean.
+  No scenario draws a heartbeat row reading Failed or Ran in part, or the
+  delivery-log finding (FO-28-21).
+- **Not verified:** nothing ran in a deployed project; the editor suite holds
+  no test of these paths; every mailbox, property store and clock is a
+  double.
+
