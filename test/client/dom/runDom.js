@@ -20027,6 +20027,15 @@ test('Cycle 28 F46 (DOM): a recording the page\'s list does not hold is asked fo
   h.run.flushSuccess({ success: true, recording: qa2dItem_('olderCall0002') }, 'qaGetRecording');
   h.flushTimers();
   assert.strictEqual(h.read('QA_STATE').det.fileId, 'olderCall0002');
+  // 6. A fresh visit to the tab orphans an open still on its way — the view is the same one, so only the request number tells.
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.read('enterQaQueueView')();
+  h.flushTimers();
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(!h.read('QA_STATE').det && h.$('#qa-drop'), 'the reviewer came back to the queue: the earlier open does not take it over');
 });
 
 test('Cycle 28 F46 (DOM): a Log card for a call older than the list opens it — the parked hint goes through the same opener', () => {
