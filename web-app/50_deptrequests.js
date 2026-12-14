@@ -1567,13 +1567,16 @@ function sendDeptRequestReminderDigest() {
     // list rides the 8am brief instead. Stamp the heartbeat first — the
     // trigger ran; a dead trigger stays detectable.
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
+    // F30 (Cycle 28): …for the managers the brief REACHES. One who turned the
+    // brief's email off is sent this reminder as before the brief, so the run
+    // goes on for them (briefStandDown_ records the rest: 'suppressed' / 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'deptReqReminder', 'deptReqReminder', null);   // G3
+    if (stand.covered.length && !stand.apart.length) {
       stampDigestLastRun_('deptReqReminder');
-      logDigestDelivery_('deptReqReminder', getManagerEmails_(), 'suppressed', null, 'rode the daily brief');   // G3
       Logger.log('Dept-request reminder: consolidated into the daily brief.');
       return { outcome: automationOutcome_('ok') };   // ST2: the decision ran clean
     }
-    const mgrEmails = getManagerEmails_();
+    const mgrEmails = stand.apart;
     if (!mgrEmails.length) { Logger.log('No manager emails — skipping dept-request reminder.'); return { outcome: automationOutcome_('idle') }; }
     const overdue = deptRequestsOverdueOpen_();
     stampDigestLastRun_('deptReqReminder');

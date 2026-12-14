@@ -14493,6 +14493,8 @@ var CN_SYS_PROBLEM_KINDS_ = {
   accrual: { fix: 'The balance was NOT changed automatically — compare the PtoAccrualCredit audit rows with the Timesheet.', auditLink: true },
   // F30 (cycle 26)
   activityLog: { fix: 'Check the ActivityLog tab on the ADP sheet is there, unprotected and has room (the workbook\'s cell limit). It ages out 48 hours after the last failure; delete ACTIVITY_LOG_FAILS to reset the count.' },
+  // F34 (Cycle 28)
+  deliveryLog: { fix: 'Check the DigestDeliveries tab on the ADP sheet is there, unprotected and has room (the workbook\'s cell limit). It ages out 48 hours after the last failure; delete DIGEST_DELIVERY_LOG_FAILS to reset the count.' },
 };
 var CN_SYS_AREAS_ = [['automation', 'Automation'], ['cdr', 'CDR'], ['storage', 'Storage']];
 
@@ -14968,7 +14970,19 @@ function cnJobsTableHtml_(res, digestLabels, tz) {
       tone = 'ok'; status = 'OK';
       when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span>';
     }
-    rows.push({ key: 'digest:' + d.key, label: meta.label, kind: 'Heartbeat', when: when, tone: tone, status: pill(status, tone), expect: meta.expect, i: rows.length });
+    // F14 (Cycle 28): a heartbeat says the trigger RAN, not that the run went
+    // well. A job whose last run stamped a failure or a partial run is in the
+    // problem list under its error key (d.errorKey) — and a fresh heartbeat
+    // read "OK" here, directly under the finding that said it had failed. The
+    // stale and never-ran rows already name it (d.failedAt); this is the rest.
+    var prob = d.errorKey ? probs.filter(function (p) { return p && p.kind === 'jobError' && p.key === d.errorKey; })[0] : null;
+    if (prob && tone !== 'warn') {
+      var part = ((res.automationErrors || {})[d.errorKey] || {}).status === 'partial';
+      tone = 'warn'; status = part ? 'Ran in part' : 'Failed';
+      when = (d.last ? '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> ' : '') +
+        '<span style="color:var(--warning-deep)">— its trigger is running; the last run ' + (part ? 'finished only in part' : 'failed') + ' — see the failure above</span>';
+    }
+    rows.push({ key: 'digest:' + d.key, label: meta.label, kind: 'Heartbeat', when: when, tone: tone, status: pill(status, tone, prob && prob.text), expect: meta.expect, i: rows.length });
   });
   if (!rows.length) return '<div style="font-size:12px;color:var(--muted)">No automation jobs reported (the server pre-dates the run ledger and heartbeats).</div>';
   rows.sort(function (a, b) { return (RANK[a.tone] - RANK[b.tone]) || (a.i - b.i); });

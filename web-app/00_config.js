@@ -1482,6 +1482,9 @@ const DIGEST_DELIVERY_LABELS = {
 // window, so a missing row is never read as "nothing was sent". Auto-managed;
 // delete the property to reset the count.
 const DIGEST_DELIVERY_FAIL_PROP = 'DIGEST_DELIVERY_LOG_FAILS';
+// F34 (Cycle 28): the counter also reaches the health dot and the failure
+// digest while its latest failure is this recent — the panel was its only reader.
+const DIGEST_DELIVERY_FAIL_RECENT_MS = 48 * 3600000;
 // 26post N (operator 2026-12-09) — each person chooses which automated emails
 // they are sent, by type. The in-app notice is always on, so turning an email
 // off never hides the thing it was about: each type names where it still shows.
@@ -1515,6 +1518,20 @@ const NOTIFY_EMAIL_TYPES = [
   { key: 'deptReqReminder', for: 'manager', label: 'Department requests past their target', inApp: 'Dept Requests' },
   { key: 'spanishEscalation', for: 'manager', label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
   { key: 'managerBrief', for: 'manager', label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
+];
+// F30 (Cycle 28) — the ONE rule for what the manager daily brief stands in
+// for: each stream's email type, the delivery-log key its standalone email is
+// recorded under, and the brief sections that carry it. Three readers, no
+// second list: the brief leaves a section out for a manager who turned its
+// type off (briefForManager_); each standalone digest stands down only for a
+// manager the brief reaches (briefStandDown_); and the settings page names
+// these types from the payload (getMyNotifyPrefs), never a sentence of its own.
+const BRIEF_NOTIFY_TYPE = 'managerBrief';
+const BRIEF_STREAMS = [
+  { type: 'flagDigests',     digest: 'urgent',          sections: ['urgent'] },
+  { type: 'missedPunch',     digest: 'missedPunch',     sections: ['missed'] },
+  { type: 'trainingOverdue', digest: 'trainingOverdue', sections: ['training', 'docs', 'coaching', 'oneOnOnes'] },
+  { type: 'deptReqReminder', digest: 'deptReqReminder', sections: ['deptOverdue'] },
 ];
 // Always emailed: shown on the page as such, with the reason. `senders` names
 // the server functions that send them (the derived pin checks every automated

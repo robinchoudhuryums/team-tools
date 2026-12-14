@@ -1977,8 +1977,12 @@ function hbCsvCell_(v) {
 function hbReminderRunText_(o, nowMs, runMaxMs) {
   if (!o || !(Number(o.at) > 0)) return ' No run is on record yet — if this stays, the daily trigger is not installed.';
   var when = new Date(Number(o.at)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  if (o.status === 'off') return '';
-  if (o.status === 'idle') return ' Last run ' + when + ': not sent — ' + (o.holiday ? 'a company holiday.' : 'a weekend.');   // 26post R8: workdays only; FO-26-49: holidays
+  // F60 (Cycle 28): a run that sent nothing carries a cut-off run it found,
+  // until a run that sends can tell the admins — so the days between say so.
+  var pend = Number(o.cutOffPending) > 0 ? ' The run started ' + new Date(Number(o.cutOffPending)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) +
+    ' was cut off before it finished — the next run that sends takes over, and emails the handbook admins.' : '';
+  if (o.status === 'off') return pend;
+  if (o.status === 'idle') return ' Last run ' + when + ': not sent — ' + (o.holiday ? 'a company holiday.' : 'a weekend.') + pend;   // 26post R8: workdays only; FO-26-49: holidays
   // FO-26-49: a run that could not see the company holidays says so.
   var hol = o.holidaysUnknown ? ' Company holidays were not known (' + String(o.holidaysUnknown).replace(/\.$/, '') + '), so a holiday on a weekday is emailed like any day.'
     : (o.holidaysFederal ? ' The company holiday calendar could not be read in Team Tools, so the federal holidays were used.' : '');

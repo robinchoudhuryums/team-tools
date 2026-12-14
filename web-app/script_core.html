@@ -885,6 +885,11 @@ function notifyPrefsHtml_(st) {
   var res = st.res || {};
   if (res.error) return '<div class="np-err" role="alert">' + icon('warning', 13) + ' ' + esc(res.error) + '</div>';
   var html = '<p class="np-note">Turn off an email you do not need. What it tells you still shows in the app — each line says where.</p>';
+  // F30 (Cycle 28): which emails ride the daily brief is the SERVER's to say
+  // (`viaBrief`, from the one rule the brief and the digests read) — the note
+  // here was a sentence of its own, and it never showed (a wrong flag key).
+  var briefRow = res.briefOn ? (res.types || []).filter(function (t) { return t.key === res.briefKey; })[0] : null;
+  var viaBrief = res.briefOn ? (res.types || []).filter(function (t) { return t.viaBrief; }) : [];
   NOTIFY_PREFS_GROUPS_.forEach(function (g) {
     var rows = (res.types || []).filter(function (t) { return t.group === g[0]; });
     if (!rows.length) return;
@@ -892,15 +897,19 @@ function notifyPrefsHtml_(st) {
       var busy = !!(st.busy && st.busy[t.key]);
       return '<div class="np-row">' +
         '<div class="np-text"><div class="np-label" id="np-l-' + esc(t.key) + '">' + esc(t.label) + '</div>' +
-          '<div class="np-inapp">In the app: ' + esc(t.inApp) + '</div></div>' +
+          '<div class="np-inapp">In the app: ' + esc(t.inApp) + '</div>' +
+          (res.briefOn && t.viaBrief && t.on ? '<div class="np-inapp" data-np-via="' + esc(t.key) + '">By email: ' +
+            (briefRow && briefRow.on ? 'inside your daily brief' : 'on its own, while your daily brief is off') + '</div>' : '') + '</div>' +
         '<button type="button" class="np-switch' + (t.on ? ' is-on' : '') + '" role="switch" aria-checked="' + (t.on ? 'true' : 'false') + '"' +
           ' aria-labelledby="np-l-' + esc(t.key) + '" data-np-key="' + esc(t.key) + '"' + (busy ? ' disabled aria-busy="true"' : '') +
           ' onclick="notifyPrefsToggle_(this)"><span class="np-knob" aria-hidden="true"></span><span class="np-state">' + (t.on ? 'Email on' : 'Email off') + '</span></button>' +
       '</div>';
     }).join('') + '</div>';
   });
-  if (res.briefOn) {
-    html += '<p class="np-note">The manager daily brief is on, so the missed clock-out summary, the urgent-note digest, your team\'s overdue items and the department-request reminder arrive inside it. Turning the brief off here stops that email too — the app still shows each of them.</p>';
+  if (res.briefOn && viaBrief.length) {
+    html += '<p class="np-note" data-np-brief="1">The manager daily brief is on. It carries these in one morning email, in place of an email each: ' +
+      viaBrief.map(function (t) { return esc(t.label); }).join('; ') +
+      '. Turn one of them off and your brief leaves it out. Turn the brief off and each one you left on is sent on its own, as it was before the brief.</p>';
   }
   if ((res.always || []).length) {
     html += '<div class="np-group"><h3 class="np-gh">Always emailed</h3>' + res.always.map(function (a) {

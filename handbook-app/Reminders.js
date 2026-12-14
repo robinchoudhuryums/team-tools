@@ -176,6 +176,29 @@ function hbRemindersStamp_(props, out) {
   return out;
 }
 
+/** PURE (Node-pinned) — F60 (Cycle 28): what a run that SENDS NOTHING (off, a
+ *  weekend, a holiday) may write over the last record. Those early returns
+ *  stamped their own outcome first, so Friday's cut-off run — a record still
+ *  `running` — was replaced on Saturday by `idle`, and Monday's run found
+ *  nothing to report. Returns {write, pending}:
+ *   · the record is `running` and NOT yet past any execution's length → another
+ *     run is in progress: write nothing (it records its own outcome);
+ *   · the record is a cut-off run, or already carries one that has not been
+ *     reported (`cutOffPending`) → write, and carry its start time forward;
+ *   · anything else → write, nothing to carry. */
+function hbQuietRunKeeps_(prev, nowMs) {
+  const p = prev || {};
+  if (hbRunCutOff_(p, nowMs)) return { write: true, pending: Number(p.at) };
+  if (p.status === 'running') return { write: false, pending: 0 };
+  return { write: true, pending: Number(p.cutOffPending) > 0 ? Number(p.cutOffPending) : 0 };
+}
+/** F60 — record a quiet run (see hbQuietRunKeeps_) and hand its outcome back. */
+function hbRemindersQuietStamp_(props, out) {
+  const keep = hbQuietRunKeeps_(hbRemindersOutcome_(), Date.now());
+  if (!keep.write) return out;
+  if (keep.pending) out.cutOffPending = keep.pending;
+  return hbRemindersStamp_(props, out);
+}
 /** PURE (Node-pinned) — FO-26-95: was the run this record describes cut off?
  *  A record still `running` longer than any execution can last. */
 function hbRunCutOff_(o, nowMs) {
@@ -218,15 +241,18 @@ function hbRemindersAlert_(out, url) {
 function hbSendTrainingReminders() {
   if (!hbOwnerCall_()) return { error: 'Only the handbook\'s owner can run this.' };
   const props = PropertiesService.getScriptProperties();
-  if (!hbRemindersOn_()) return hbRemindersStamp_(props, { status: 'off', skipped: 'Reminders are off — set ' + HB_REMINDERS_PROP + ' to on.' });
+  // F60 (Cycle 28): the three returns below send nothing, and must not write
+  // over a run that was cut off — hbRemindersQuietStamp_ carries it forward
+  // (`cutOffPending`) until a run that sends can tell the admins.
+  if (!hbRemindersOn_()) return hbRemindersQuietStamp_(props, { status: 'off', skipped: 'Reminders are off — set ' + HB_REMINDERS_PROP + ' to on.' });
   // 26post R8 (FO-26-31): not on a weekend. Nothing is owed for the day: the
   // next workday's run emails everyone still overdue.
-  if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
+  if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersQuietStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
   // FO-26-49: nor on a company holiday, from Team Tools' copy of the calendar.
   let hol;
   try { hol = hbHolidaysKnown_(hbSearchConfig_().holidays, hbDay_(new Date())); }
   catch (e) { hol = { known: false, dates: {}, why: 'the copy could not be read: ' + String(e && e.message || e) }; }
-  if (hol.dates[hbDay_(new Date())]) return hbRemindersStamp_(props, { status: 'idle', holiday: true, skipped: 'Not sent on a company holiday.' });
+  if (hol.dates[hbDay_(new Date())]) return hbRemindersQuietStamp_(props, { status: 'idle', holiday: true, skipped: 'Not sent on a company holiday.' });
   const holNote = hol.known ? (hol.source === 'federal' ? { holidaysFederal: true } : {}) : { holidaysUnknown: hol.why };
   // One run at a time: a claim taken under the lock, held past it. Two runs at
   // once (the trigger and a press in the editor) each read the sent list
@@ -241,6 +267,7 @@ function hbSendTrainingReminders() {
       const cut = hbRunCutOff_(prev, Date.now());
       if (until > Date.now() && !cut) return { success: false, running: true };
       if (cut) previousCutOff = Number(prev.at);
+      else if (Number(prev.cutOffPending) > 0) previousCutOff = Number(prev.cutOffPending);   // F60: carried over the days nothing was sent
       props.setProperty(HB_REMINDERS_RUNNING_PROP, String(Date.now() + HB_REMINDERS_LEASE_MS));
       return { success: true };
     });

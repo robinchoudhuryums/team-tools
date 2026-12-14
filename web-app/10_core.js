@@ -2380,6 +2380,17 @@ function computeAutomationHealth_(opts) {
       if (activityLogFails) activityLogFails.lastMgr = Utilities.formatDate(new Date(activityLogFails.lastMs), mgrTz, 'yyyy-MM-dd HH:mm');
     } catch (_) { activityLogFails = null; }
 
+    // F34 (Cycle 28) — delivery-log rows that could not be written
+    // (DIGEST_DELIVERY_FAIL_PROP, stamped by logDigestDelivery_'s catch). The
+    // Email deliveries panel was the counter's only reader, so a log that had
+    // stopped recording was known only to an admin who opened that fold.
+    let deliveryLogFails = null;
+    try {
+      deliveryLogFails = digestDeliveryWriteFailuresView_(
+        PropertiesService.getScriptProperties().getProperty(DIGEST_DELIVERY_FAIL_PROP), Date.now() - DIGEST_DELIVERY_FAIL_RECENT_MS);
+      if (deliveryLogFails) deliveryLogFails.lastMgr = Utilities.formatDate(new Date(deliveryLogFails.lastMs), mgrTz, 'yyyy-MM-dd HH:mm');
+    } catch (_) { deliveryLogFails = null; }
+
     // K-A alternative — last nightly self-test outcome (SELF_TEST_LAST_RESULT
     // Script Property; null = never ran, the fresh-deploy posture).
     let selfTest = null;
@@ -2424,6 +2435,7 @@ function computeAutomationHealth_(opts) {
       clientErrors: clientErrorsSummary_(mgrTz),   // #1 — client error beacon (INV-150)
       witnessFails: witnessFails,   // C4 — lost tamper-witness audit rows
       activityLogFails: activityLogFails,   // F30 — app-activity rows that could not be written (recent), or null
+      deliveryLogFails: deliveryLogFails,   // F34 (Cycle 28) — delivery-log rows that could not be written (recent), or null
       accrualReconcile: readAccrualReconcile_(),   // the last PTO accrual reconcile pass (operator 2026-09-15)
       openPunches: openPunches,                    // the last open-punch scan (operator 2026-09-15)
       selfTest: selfTest,     // K-A alternative — nightly self-test outcome
@@ -2572,6 +2584,13 @@ function automationProblems_(report, opts) {
     const af = report.activityLogFails;
     add('activityLog', '', 'The app-activity log could not be written ' + af.count + ' time(s), most recently ' + (af.lastMgr || 'recently') +
       (af.lastError ? ' (' + af.lastError + ')' : '') + ' — Day Edit and Team Punches may show no activity, or less, for work that happened.');
+  }
+  // F34 (Cycle 28): the delivery log is how "was that email sent?" is
+  // answered, and a row it could not write is an email with no record.
+  if (report.deliveryLogFails && report.deliveryLogFails.count > 0) {
+    const df = report.deliveryLogFails;
+    add('deliveryLog', '', 'The email delivery log could not be written ' + df.count + ' time(s), most recently ' + (df.lastMgr || 'recently') +
+      (df.lastError ? ' (' + df.lastError + ')' : '') + ' — Admin → System → Email deliveries may show no row for an email that was sent, refused or turned off.');
   }
   (report.detectors || []).forEach(function (c) {
     if (c && c.ok === false) add('detector', c.key, 'Detector dead: ' + c.label + ' — ' + c.detail);
@@ -4089,7 +4108,9 @@ function notifyTypesFor_(emp, spanish) {
   return { types: NOTIFY_EMAIL_TYPES.filter(fits), always: NOTIFY_ALWAYS.filter(fits) };
 }
 /** Any enrolled employee — their OWN email preferences: {types: [{key, label,
- *  inApp, on}], always: [{key, label, why}], briefOn} or {error}. An unreadable
+ *  inApp, on, viaBrief?}], always: [{key, label, why}], briefOn, briefKey} or
+ *  {error}. `viaBrief` marks a type the daily brief carries while it is on
+ *  (BRIEF_STREAMS — F30). An unreadable
  *  store is said, never drawn as "everything on". */
 function getMyNotifyPrefs() {
   try {
@@ -4103,12 +4124,22 @@ function getMyNotifyPrefs() {
     try { map = notifyPrefsAll_(); }
     catch (e) { return { error: 'Your email settings could not be read just now (' + e.message + '). Nothing has changed — try again shortly.' }; }
     const off = map[me] || {};
+    // F30 (Cycle 28): the flag's key is the REGISTRY's ('managerDailyBrief' —
+    // this read 'managerBrief', the email type, so the brief was never "on" for
+    // the page), and which emails ride the brief is BRIEF_STREAMS' to say.
     let briefOn = false;
-    try { briefOn = !!emp.isManager && !!getFlag_('managerBrief'); } catch (_) {}
+    try { briefOn = !!emp.isManager && !!getFlag_('managerDailyBrief'); } catch (_) {}
+    const inBrief = {};
+    if (briefOn) BRIEF_STREAMS.forEach(function (b) { inBrief[b.type] = true; });
     return {
-      types: offer.types.map(function (t) { return { key: t.key, label: t.label, inApp: t.inApp, on: !off[t.key], group: t.for }; }),
+      types: offer.types.map(function (t) {
+        const row = { key: t.key, label: t.label, inApp: t.inApp, on: !off[t.key], group: t.for };
+        if (inBrief[t.key]) row.viaBrief = true;
+        return row;
+      }),
       always: offer.always.map(function (t) { return { key: t.key, label: t.label, why: t.why }; }),
       briefOn: briefOn,
+      briefKey: BRIEF_NOTIFY_TYPE,
     };
   } catch (err) { return { error: err.message }; }
 }
@@ -4679,12 +4710,94 @@ function briefBeatCoversNow_(beatDay, todayDay, yesterdayDay, nowHour, briefHour
   if (beatDay === todayDay) return true;
   return beatDay === yesterdayDay && Number(nowHour) < Number(briefHour) + 1;
 }
+/** PURE (Node-pinned) — F32 (Cycle 28): the stamp of the brief's last
+ *  DELIVERY in the heartbeat map. `managerBriefSent` once one exists; the
+ *  `managerBrief` heartbeat before then (what the gate read until this
+ *  shipped — the coachingRecapThrough precedent, 26post R1). */
+function managerBriefSentRaw_(map) {
+  const m = (map && typeof map === 'object') ? map : {};
+  return String(m.managerBriefSent || m.managerBrief || '');
+}
+/** PURE (Node-pinned) — F32: does a day the brief does not send (a weekend, a
+ *  company holiday) carry the delivery beat forward? Only an UNBROKEN one:
+ *  the beat is yesterday's or today's (manager-tz days). After a brief that
+ *  failed on Friday there is nothing to carry, so Monday's standalone digests
+ *  send — the weekend's stamps used to keep them standing down behind a brief
+ *  that had not delivered since Thursday. */
+function briefSkipDayCarries_(beatDay, todayDay, yesterdayDay) {
+  return !!beatDay && (beatDay === todayDay || beatDay === yesterdayDay);
+}
+/** F32 — does a skip-day run at `now` carry the delivery beat forward? Reads
+ *  the beat's manager-tz day. Best-effort, and false on any doubt: with no
+ *  carried beat the standalone digests send (a doubled email beats a silent
+ *  outage — the M-11 direction). */
+function managerBriefCarriesNow_(mgrTz, now) {
+  try {
+    let map = {};
+    try { map = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
+    const raw = managerBriefSentRaw_(map);
+    if (!raw) return false;
+    const beatDay = Utilities.formatDate(Utilities.parseDate(raw, CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'), mgrTz, 'yyyy-MM-dd');
+    const today = Utilities.formatDate(now, mgrTz, 'yyyy-MM-dd');
+    return briefSkipDayCarries_(beatDay, today, addDaysIso_(today, -1));
+  } catch (e) { return false; }
+}
+/** PURE (Node-pinned) — F30 (Cycle 28): of `emails`, who the daily brief
+ *  stands in for. `active` is managerBriefSuppressionActive_'s answer (nobody
+ *  while the brief is not demonstrably delivering — the M-11 fail-safe);
+ *  `wantsBrief(email)` is that manager's own switch for the brief's email. A
+ *  manager who turned the brief OFF is `apart`: the standalone digests they
+ *  left on reach them as they did before the brief — the heartbeat used to
+ *  stand all four down for every manager, so that switch removed every daily
+ *  manager email at once. */
+function briefStandInSplit_(emails, active, wantsBrief) {
+  const list = (Array.isArray(emails) ? emails : String(emails || '').split(','))
+    .map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  if (!active) return { covered: [], apart: list };
+  const covered = [], apart = [];
+  list.forEach(function (e) { (wantsBrief(e) ? covered : apart).push(e); });
+  return { covered: covered, apart: apart };
+}
+/** F30 — one question for the four standalone digests the brief replaces:
+ *  {covered, apart}. `apart` is who this digest still emails (then asked the
+ *  stream's own switch by the caller, as before); the covered are recorded —
+ *  'suppressed' (it rode the brief) for those with the stream on, 'off' for
+ *  those who turned the stream off, which the brief leaves out for them too. */
+function briefStandDown_(active, emails, type, digestKey, items) {
+  const split = briefStandInSplit_(emails, active, function (e) { return notifyEmailWanted_(e, BRIEF_NOTIFY_TYPE); });
+  if (split.covered.length) {
+    const via = notifyKeep_(split.covered, type, digestKey, items);
+    if (via.length) logDigestDelivery_(digestKey, via, 'suppressed', items, 'rode the daily brief');
+  }
+  return split;
+}
+/** PURE (Node-pinned) — F30: ONE manager's brief. Each BRIEF_STREAMS section
+ *  is emptied when `wanted(type)` is false, and an unreadable source is named
+ *  only when its stream is one they want — a manager who turned the urgent
+ *  digest off is not sent a brief to say the urgent notes could not be read.
+ *  `failed` is [{label, type}]. Returns {data, failed: [labels]}. */
+function briefForManager_(d, failed, wanted) {
+  const data = Object.assign({}, d || {});
+  const on = {};
+  BRIEF_STREAMS.forEach(function (b) {
+    on[b.type] = !!wanted(b.type);
+    if (!on[b.type]) b.sections.forEach(function (k) { data[k] = []; });
+  });
+  const labels = (failed || []).filter(function (f) { return !f.type || on[f.type] !== false; })
+    .map(function (f) { return f.label; });
+  data.failedSources = labels;
+  return { data: data, failed: labels };
+}
 function managerBriefSuppressionActive_(opts) {
   if (!getFlag_('managerDailyBrief')) return false;
   try {
     let map = {};
     try { map = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
-    const raw = String((map && map.managerBrief) || '');
+    // F32 (Cycle 28): the beat read here is the brief's DELIVERY
+    // (`managerBriefSent`), not its liveness heartbeat — a skip day stamps the
+    // heartbeat whatever happened on Friday. The heartbeat is read only until
+    // the first delivery under this code has written the new key.
+    const raw = managerBriefSentRaw_(map);
     if (!raw) return false;
     // F8 (cycle 25): "a heartbeat under 26h old" let every digest that runs
     // AFTER the brief stand down on YESTERDAY's beat — the 10am dept reminder
@@ -4902,8 +5015,19 @@ function sendManagerDailyBrief() {
     // stamped all the same — it is what makes the standalone digests stand
     // down, and on Monday morning a Friday stamp is too old to: without this
     // stamp the 7 am training digest and the 8 am brief would both arrive.
+    // F32 (Cycle 28): that stamp is the LIVENESS heartbeat only. What makes
+    // the digests stand down is the delivery beat, and a skip day only CARRIES
+    // one forward — after a brief that failed on Friday there is none to
+    // carry, so Monday's standalone digests send (briefSkipDayCarries_).
     const day = mailRunToday_(mgrTz, now);
-    if (!day.send) { stampDigestLastRun_('managerBrief'); return mailSkippedOutcome_('sendManagerDailyBrief', day); }
+    if (!day.send) {
+      // Read BEFORE the heartbeat is stamped: until the first delivery under
+      // this code the beat falls back to the heartbeat itself.
+      const carry = managerBriefCarriesNow_(mgrTz, now);
+      stampDigestLastRun_('managerBrief');
+      if (carry) stampDigestLastRun_('managerBriefSent');
+      return mailSkippedOutcome_('sendManagerDailyBrief', day);
+    }
     const todayIso = day.today;
     // …and the first brief after one reaches back to the last day it went out.
     const dateRange = { start: day.since, end: todayIso };
@@ -4915,29 +5039,32 @@ function sendManagerDailyBrief() {
     // all-clear brief is indistinguishable from a brief that could not look
     // (INV-187). `failedSources` rides into the email, and the whole run stamps
     // an automation error so the health panel and failure digest see it too.
-    const failedSources = [];
-    const src = function (label, fn) {
+    // F30 (Cycle 28): each failed source carries the stream it belongs to
+    // (BRIEF_STREAMS), so a manager's brief names only the ones they want.
+    const failedSources = [], failedTyped = [];
+    const fail = function (label, type) { failedSources.push(label); failedTyped.push({ label: label, type: type }); };
+    const src = function (label, type, fn) {
       try { return fn() || []; }
       catch (e) {
         Logger.log('brief: ' + label + ' source failed: ' + e.message);
-        failedSources.push(label);
+        fail(label, type);
         return [];
       }
     };
-    const missed      = src('missed punches', function () { return computeMissedClockOuts_(day.daysBack); });
+    const missed      = src('missed punches', 'missedPunch', function () { return computeMissedClockOuts_(day.daysBack); });
     // Follow-up to C2 (cycle 22): the aggregate names the rep Sheets it could
     // not read, and reading only `.results` dropped them — a partly-read urgent
     // list rode the brief as if complete. Name the gap with the other sources.
-    const urgentAgg   = src('urgent notes', function () { return managerAggregateUrgent_(dateRange); });
+    const urgentAgg   = src('urgent notes', 'flagDigests', function () { return managerAggregateUrgent_(dateRange); });
     const urgent      = Array.isArray(urgentAgg) ? urgentAgg : (urgentAgg.results || []);
     if (!Array.isArray(urgentAgg) && (urgentAgg.skippedReps || []).length) {
-      failedSources.push('urgent notes (' + urgentAgg.skippedReps.length + ' rep Sheet(s) unreadable)');
+      fail('urgent notes (' + urgentAgg.skippedReps.length + ' rep Sheet(s) unreadable)', 'flagDigests');
     }
-    const training    = src('overdue training', function () { return trainOverdueForRoster_(todayIso); });
-    const docs        = src('unsigned documents', function () { return empDocsOverdueAll_(todayIso); });
-    const coaching    = src('un-acknowledged coaching', function () { return coachUnackedAll_(Date.now()); });
-    const oneOnOnes   = src('1-on-1s due', function () { return coachOneOnOnesDueByManager_(todayIso); });   // Batch F — {managerEmail: due[]}
-    const deptOverdue = src('overdue department requests', function () { return deptRequestsOverdueOpen_(); });
+    const training    = src('overdue training', 'trainingOverdue', function () { return trainOverdueForRoster_(todayIso); });
+    const docs        = src('unsigned documents', 'trainingOverdue', function () { return empDocsOverdueAll_(todayIso); });
+    const coaching    = src('un-acknowledged coaching', 'trainingOverdue', function () { return coachUnackedAll_(Date.now()); });
+    const oneOnOnes   = src('1-on-1s due', 'trainingOverdue', function () { return coachOneOnOnesDueByManager_(todayIso); });   // Batch F — {managerEmail: due[]}
+    const deptOverdue = src('overdue department requests', 'deptReqReminder', function () { return deptRequestsOverdueOpen_(); });
 
     let sent = 0, sendFailed = 0, lastSendError = '';
     mgrEmails.forEach(function (email) {
@@ -4952,13 +5079,20 @@ function sendManagerDailyBrief() {
         deptOverdue: deptOverdue,
       };
       d.failedSources = failedSources;
-      const sections = managerBriefSections_(d);
       // Silent ONLY on a genuine all-clear. If a source could not be read, the
       // absence of sections is not an all-clear and the brief says so.
+      const allItems = managerBriefSections_(d).reduce(function (n, x) { return n + x.count; }, 0);
+      if (!allItems && !failedSources.length) { logDigestDelivery_('managerBrief', email, 'empty', 0, 'all clear — nothing to report'); return; }   // G3
+      // 26post N: the brief's own switch. F30 (Cycle 28): a manager who turned
+      // it off is sent the standalone digests they left on (briefStandDown_).
+      if (notifyOff_(email, BRIEF_NOTIFY_TYPE, 'managerBrief', allItems)) return;
+      // F30: …and one who kept it is sent only the streams they kept — the
+      // brief asked its own type alone, so every other switch did nothing.
+      const mine = briefForManager_(d, failedTyped, function (type) { return notifyEmailWanted_(email, type); });
+      const sections = managerBriefSections_(mine.data);
       const items = sections.reduce(function (n, x) { return n + x.count; }, 0);
-      if (!sections.length && !failedSources.length) { logDigestDelivery_('managerBrief', email, 'empty', 0, 'all clear — nothing to report'); return; }   // G3
-      if (notifyOff_(email, 'managerBrief', 'managerBrief', items)) return;   // 26post N
-      try { sendManagerBriefEmail_(email, sections, d, todayIso); sent++; logDigestDelivery_('managerBrief', email, 'sent', items, failedSources.length ? 'incomplete — could not read ' + failedSources.join(', ') : ''); }
+      if (!sections.length && !mine.failed.length) { logDigestDelivery_('managerBrief', email, 'off', allItems, 'every part with something to report was ' + NOTIFY_OFF_REASON); return; }
+      try { sendManagerBriefEmail_(email, sections, mine.data, todayIso); sent++; logDigestDelivery_('managerBrief', email, 'sent', items, mine.failed.length ? 'incomplete — could not read ' + mine.failed.join(', ') : ''); }
       catch (e) { sendFailed++; lastSendError = String((e && e.message) || e); console.warn('daily brief to ' + email + ' failed: ' + lastSendError); logDigestDelivery_('managerBrief', email, 'failed', items, lastSendError); }
     });
     // One outcome names everything that went wrong this run — a source that
@@ -4969,7 +5103,9 @@ function sendManagerDailyBrief() {
     if (sendFailed) problems.push(sendFailed + ' of ' + (sent + sendFailed) + ' brief email(s) failed to send (' + lastSendError + ')');
     // A manager whose brief failed got none of the four suppressed digests
     // either — withholding the heartbeat lets them send again (fail-safe).
-    if (!sendFailed) stampDigestLastRun_('managerBrief');
+    // F32 (Cycle 28): two stamps — the heartbeat (the run is alive) and the
+    // delivery beat the digests stand down on, which a skip day cannot make.
+    if (!sendFailed) { stampDigestLastRun_('managerBrief'); stampDigestLastRun_('managerBriefSent'); }
     Logger.log('sendManagerDailyBrief: managersEmailed=' + sent +
       ' missed=' + missed.length + ' urgent=' + urgent.length +
       ' training=' + training.length + ' docs=' + docs.length +

@@ -6622,12 +6622,12 @@ function sendDailyMissedPunchAlerts() {
     // summary rides the 8am brief instead — the EMPLOYEE reminders above are
     // never suppressed (the rep still needs the nudge to fix their punch).
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
-      Logger.log('Missed-punch manager summary: consolidated into the daily brief.');
-      logDigestDelivery_('missedPunch', getManagerEmails_(), 'suppressed', missed.length, 'rode the daily brief');   // G3
-      return settle();
-    }
-    const recipients = notifyKeep_(getManagerEmails_(), 'missedPunch', 'missedPunch', missed.length);   // 26post N
+    // F30 (Cycle 28): …and only for a manager the brief REACHES. One who
+    // turned the brief's email off is sent this summary as before the brief
+    // (briefStandDown_ records the rest: 'suppressed', or 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'missedPunch', 'missedPunch', missed.length);   // G3
+    if (stand.covered.length) Logger.log('Missed-punch manager summary: consolidated into the daily brief for ' + stand.covered.length + ' manager(s).');
+    const recipients = notifyKeep_(stand.apart, 'missedPunch', 'missedPunch', missed.length);   // 26post N
     if (recipients.length > 0) {
       mgrTried = true;
       const list = missed.map(e =>

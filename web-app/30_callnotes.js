@@ -4436,13 +4436,16 @@ function sendCallNotesUrgentDigest() {
     // ride the 8am brief instead. Still stamp the heartbeat — the trigger ran
     // and made its (suppressed) decision; a dead trigger stays detectable.
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
+    // F30 (Cycle 28): …for the managers the brief REACHES. One who turned the
+    // brief's email off is sent this digest as before the brief, so the run
+    // goes on for them (briefStandDown_ records the rest: 'suppressed' / 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'flagDigests', 'urgent', null);   // G3
+    if (stand.covered.length && !stand.apart.length) {
       stampDigestLastRun_('urgent');
-      logDigestDelivery_('urgent', getManagerEmails_(), 'suppressed', null, 'rode the daily brief');   // G3
       Logger.log('Urgent digest: consolidated into the daily brief.');
       return { outcome: automationOutcome_('ok') };   // ST2: the decision ran clean
     }
-    const mgrEmails = getManagerEmails_();
+    const mgrEmails = stand.apart;
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping urgent digest.'); return { outcome: automationOutcome_('idle') }; }
     const now = new Date();
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;

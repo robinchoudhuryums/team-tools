@@ -2909,6 +2909,18 @@ function notifyAllOn_(ctx) {
   vm.runInContext(['notifyKeep_', 'notifyOff_'].filter((f) => typeof ctx[f] !== 'function')
     .map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   if (typeof ctx.logDigestDelivery_ !== 'function') ctx.logDigestDelivery_ = function () {};
+  briefKit_(ctx);
+  return ctx;
+}
+// F30 + F32 (Cycle 28) — the daily brief's one rule (BRIEF_STREAMS) and its
+// REAL helpers, for every sandbox that drives the brief or one of the four
+// digests it stands in for. A pin about something else then runs the real
+// stand-down over whatever `managerBriefSuppressionActive_` it mocks.
+function briefKit_(ctx) {
+  vm.runInContext(['BRIEF_NOTIFY_TYPE', 'BRIEF_STREAMS'].filter((k) => typeof ctx[k] === 'undefined')
+    .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), ctx);
+  vm.runInContext(['managerBriefSentRaw_', 'briefSkipDayCarries_', 'managerBriefCarriesNow_', 'briefStandInSplit_', 'briefStandDown_', 'briefForManager_']
+    .filter((f) => typeof ctx[f] !== 'function').map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   return ctx;
 }
 // extract a top-level `const NAME = {...};` object literal from a source file
@@ -5415,8 +5427,8 @@ test('the brief suppresses exactly the four daily manager streams — never the 
   const briefSrc = extractRawFunction('Code.js', 'sendManagerDailyBrief');
   assert.ok(/if \(!getFlag_\('managerDailyBrief'\)\) \{ stampDigestLastRun_\('managerBrief'\);/.test(briefSrc),
     'sendManagerDailyBrief stamps its heartbeat on the flag-off branch');
-  assert.ok(briefSrc.indexOf("if (!sendFailed) stampDigestLastRun_('managerBrief');") > briefSrc.indexOf('sendManagerBriefEmail_('),
-    'and, with the flag on, only after the sends');
+  assert.ok(briefSrc.indexOf("if (!sendFailed) { stampDigestLastRun_('managerBrief'); stampDigestLastRun_('managerBriefSent'); }") > briefSrc.indexOf('sendManagerBriefEmail_('),
+    'and, with the flag on, only after the sends — with the delivery beat the digests stand down on (F32, Cycle 28)');
 });
 test('managerDailyBrief is a registered server-scope flag defaulting OFF', () => {
   const m = codeSrc.match(/key:\s*'managerDailyBrief'[\s\S]*?scope:\s*'(\w+)'/);
@@ -12907,7 +12919,9 @@ console.log('\nCode.js — automation job liveness (Gap4 / F4)');
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     assert.ok(/failedSources\.push/.test(brief), 'the brief records which sources failed');
     assert.ok(/automationOutcome_\(sendFailed && !sent \? 'failed' : 'partial', problems\.join/.test(brief), 'and records them (ST2: partial, or failed when no brief went out)');
-    assert.ok(/!sections\.length && !failedSources\.length/.test(brief),
+    // F30 (Cycle 28): the all-clear is judged over EVERY section, before the
+    // manager's own switches thin the brief — and once more over what is left.
+    assert.ok(/!allItems && !failedSources\.length/.test(brief) && /!sections\.length && !mine\.failed\.length/.test(brief),
       'a brief with a failed source is NOT silent — silence means a true all-clear');
   });
 }
@@ -28906,6 +28920,7 @@ test('A2: the System tab renders EVERY line the health dot counts — driven: th
     syncFails: { count: 2, windowDays: 30 },
     witnessFails: { count: 1, recent: true, lastAction: 'EmpDocSigned' },
     activityLogFails: { count: 4, lastMs: 1, lastMgr: '2026-11-18 09:00', lastError: 'quota' },   // F30 (cycle 26)
+    deliveryLogFails: { count: 3, lastMs: 1, lastMgr: '2026-12-14 08:01', lastError: 'cell limit' },   // F34 (Cycle 28)
     detectors: [{ key: 'coachOverdue', label: 'Coaching', ok: false, detail: 'dead' }],
     selfTest: { mode: 'smoke', fail: 2, pass: 70, skip: 0, date: 'd', stuck: false },
     clientErrors: { count: 30, last24h: 12, windowDays: 7 },
@@ -29866,7 +29881,7 @@ test('F8 (cycle 25): a digest stands down for the brief only while the brief has
       Utilities: { parseDate: (s) => new Date(s.replace(' ', 'T') + 'Z'),
         formatDate: (d, tz, f) => (f === 'H' ? String(d.getUTCHours()) : d.toISOString().slice(0, 10)) },
       ScriptApp: { getProjectTriggers: () => [{ getHandlerFunction: () => 'sendManagerDailyBrief' }] } });
-    ['briefBeatCoversNow_', 'addDaysIso_', 'managerBriefSuppressionActive_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    ['briefBeatCoversNow_', 'addDaysIso_', 'managerBriefSentRaw_', 'managerBriefSuppressionActive_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return ctx.managerBriefSuppressionActive_({ checkTrigger: true });
   };
   assert.strictEqual(drive('2026-10-13 08:00:00', '2026-10-14T09:30:00Z'), false,
@@ -33670,14 +33685,14 @@ test('CORE-01 (cycle 23): the daily brief heartbeats only once it has DELIVERED 
       getFlag_: () => opts.flag !== false, getManagerEmails_: opts.mgrs || (() => ['a@x', 'b@x']),
       computeMissedClockOuts_: () => [{ id: 1 }], managerAggregateUrgent_: () => ({ results: [], skippedReps: [] }),
       trainOverdueForRoster_: () => [], empDocsOverdueAll_: () => [], coachUnackedAll_: () => [], coachOneOnOnesDueByManager_: () => ({}), deptRequestsOverdueOpen_: () => [],
-      empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true, managerBriefSections_: () => ['s'],
+      empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true, managerBriefSections_: () => [{ key: 'missed', label: 'Missed clock-outs', count: 1 }],
       sendManagerBriefEmail_: (e) => { if ((opts.failFor || []).indexOf(e) >= 0) throw new Error('quota'); log.mail.push(e); } });
     autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'sendManagerDailyBrief'), ctx);
     ctx.sendManagerDailyBrief();
     return log;
   };
   let l = run({});
-  assert.deepStrictEqual(l.mail, ['a@x', 'b@x']); assert.deepStrictEqual(l.hb, ['managerBrief'], 'delivered → heartbeat');
+  assert.deepStrictEqual(l.mail, ['a@x', 'b@x']); assert.deepStrictEqual(l.hb, ['managerBrief', 'managerBriefSent'], 'delivered → the heartbeat, and the delivery beat the digests stand down on (F32, Cycle 28)');
   assert.deepStrictEqual(l.clr, ['ManagerDailyBrief']); assert.strictEqual(l.err.length, 0);
   l = run({ failFor: ['b@x'] });
   assert.deepStrictEqual(l.hb, [], 'THE REGRESSION: the heartbeat was stamped before any send, so a failed brief kept the four digests suppressed');
@@ -39378,7 +39393,9 @@ test('G3 (cycle 25 E1): every manager digest logs its decision — sent, suppres
     empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true,
     managerBriefSections_: (d) => (d.docs === undefined ? [] : []), sendManagerBriefEmail_: (e) => { if (e === 'b@x') throw new Error('quota'); } });
   b.managerBriefSections_ = function () { return b.__sections.shift(); };
-  b.__sections = [[{ key: 'urgent', count: 2 }], [{ key: 'missed', count: 1 }], []];
+  // F30 (Cycle 28): the brief builds its sections twice per manager — over
+  // everything (is it an all-clear?), then over what that manager wants.
+  b.__sections = [[{ key: 'urgent', count: 2 }], [{ key: 'urgent', count: 2 }], [{ key: 'missed', count: 1 }], [{ key: 'missed', count: 1 }], []];
   vm.runInContext(extractRawFunction('Code.js', 'sendManagerDailyBrief'), b);
   b.sendManagerDailyBrief();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(b.__rows)), [['managerBrief', 'a@x', 'sent', 2, ''], ['managerBrief', 'b@x', 'failed', 1, 'quota'],
@@ -39400,8 +39417,12 @@ test('G3 (cycle 25 E1): every manager digest logs its decision — sent, suppres
     assert.ok(calls.length >= 2, h + ' logs its decisions under "' + NET[h] + '"');
     assert.ok(/'sent'/.test(body) && /'failed'/.test(body), h + ' logs both a delivery and a failed one');
     assert.ok(new RegExp('\\b' + NET[h] + ':').test(stale), NET[h] + ' is a heartbeat key the Admin labels know');
-    if (/managerBriefSuppressionActive_\(/.test(body)) assert.ok(/'suppressed', [\w.]+, 'rode the daily brief'/.test(body), h + ' records the suppression');
+    // F30 (Cycle 28): the record is the ONE helper's, asked with this digest's key.
+    if (/managerBriefSuppressionActive_\(/.test(body)) {
+      assert.ok(new RegExp("briefStandDown_\\(managerBriefSuppressionActive_\\(\\{ checkTrigger: true \\}\\), [^;]*'" + NET[h] + "', ").test(body), h + ' stands down through briefStandDown_, under its own key');
+    }
   });
+  assert.ok(/logDigestDelivery_\(digestKey, via, 'suppressed', items, 'rode the daily brief'\)/.test(stripJsComments_(extractRawFunction('Code.js', 'briefStandDown_'))), 'and the helper records the suppression');
 });
 
 test('G3 (cycle 25 E1): the Admin System panel — a failed read is a warn card, a fresh deploy says the log starts with the next run, rows render escaped with a per-digest summary, a cut tail and a capped list are stated (driven)', () => {
@@ -44374,7 +44395,7 @@ test('Batch F: the reminders — ONE Needs-you item per manager (a count, three 
   ['coachOneOnOnesDueFor_', 'coachOneOnOnesDueByManager_', 'coachOneOnOneFor_'].forEach((f) =>
     assert.ok(/coachOneOnOneStanding_\(/.test(extractRawFunction('Code.js', f)), f + ' reads the one standing rule'));
   const brief = stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'));
-  assert.ok(/src\('1-on-1s due', function \(\) \{ return coachOneOnOnesDueByManager_\(todayIso\); \}\)/.test(brief) &&
+  assert.ok(/src\('1-on-1s due', 'trainingOverdue', function \(\) \{ return coachOneOnOnesDueByManager_\(todayIso\); \}\)/.test(brief) &&
     /oneOnOnes: oneOnOnes\[String\(email \|\| ''\)\.toLowerCase\(\)\.trim\(\)\] \|\| \[\]/.test(brief), 'the brief: a failed read is a named source; each manager gets their OWN team');
   const dig = stripJsComments_(extractRawFunction('Code.js', 'sendTrainingOverdueDigest'));
   assert.ok(/hrRead\('1-on-1s due'/.test(dig) && /scopedOneOnOnes\.length/.test(dig), 'the standalone digest the brief suppresses carries the same line, and counts it toward "silent only on an all-clear"');
@@ -57422,7 +57443,7 @@ test('26post O2: the picker\'s picture slot — the image once loaded, a quiet b
 console.log('\n26post N (operator 2026-12-09) — email notifications per person; FO-26-112 pictures in the other pickers');
 const nCtx_ = (extra) => {
   const c = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Error, Logger: { log() {} } }, extra || {}));
-  vm.runInContext(['NOTIFY_EMAIL_TYPES', 'NOTIFY_ALWAYS', 'NOTIFY_PREFS_TAB', 'NOTIFY_PREFS_HEADERS', 'NOTIFY_PREFS_CACHE_KEY', 'NOTIFY_PREFS_CACHE_SEC', 'NOTIFY_OFF_REASON']
+  vm.runInContext(['NOTIFY_EMAIL_TYPES', 'NOTIFY_ALWAYS', 'NOTIFY_PREFS_TAB', 'NOTIFY_PREFS_HEADERS', 'NOTIFY_PREFS_CACHE_KEY', 'NOTIFY_PREFS_CACHE_SEC', 'NOTIFY_OFF_REASON', 'BRIEF_NOTIFY_TYPE', 'BRIEF_STREAMS']
     .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
   vm.runInContext('var _notifyPrefsMemo = null;', c);
   ['notifyPrefsFromRows_', 'notifyPrefsAll_', 'notifyEmailWanted_', 'notifyKeep_', 'notifyOff_', 'notifyTypesFor_', 'notifyOffListApply_', 'getMyNotifyPrefs', 'saveMyNotifyPrefs']
@@ -57602,8 +57623,9 @@ test('26post N: the panel — one switch per email in its group, where it still 
   vm.runInContext(/^var NOTIFY_PREFS_GROUPS_ = [\s\S]*?;$/m.exec(core)[0] + '\n' + extractFnFrom(core, 'notifyPrefsHtml_'), c);
   assert.ok(/Loading your email settings/.test(c.notifyPrefsHtml_({ loading: true })), 'loading');
   assert.ok(/role="alert"[\s\S]*could not/.test(c.notifyPrefsHtml_({ res: { error: 'Your email settings could not be read just now.' } })), 'an error is said, not drawn as switches');
-  const html = c.notifyPrefsHtml_({ busy: { eod: true }, msg: 'Not saved — quota.', msgBad: true, res: { briefOn: true,
+  const html = c.notifyPrefsHtml_({ busy: { eod: true }, msg: 'Not saved — quota.', msgBad: true, res: { briefOn: true, briefKey: 'managerBrief',
     types: [{ key: 'payWeek', group: 'all', on: false, label: 'Pay week', inApp: 'Time / PTO' }, { key: 'eod', group: 'all', on: true, label: 'EOD', inApp: 'Call Notes' },
+      { key: 'missedPunch', group: 'manager', on: true, viaBrief: true, label: 'Missed clock-outs', inApp: 'Manage Time' },
       { key: 'managerBrief', group: 'manager', on: true, label: 'Brief', inApp: 'Dashboard' }],
     always: [{ key: 'docs', label: 'Documents to sign', why: 'Always emailed — HR.' }] } });
   assert.ok(/For you[\s\S]*Pay week[\s\S]*For managers[\s\S]*Brief/.test(html) && !/Spanish Inbox<\/h3>/.test(html), 'grouped; an empty group is not drawn');
@@ -59167,6 +59189,452 @@ test('Cycle 28 F23: resolveDeptRequests reads and writes ONCE for the selection 
   R = run(['A'], { index: { A: 3 } });
   assert.deepStrictEqual([R.out.resolved, R.out.failed, R.sh.grid[2][DR_D_ENUM.STATUS]], [[], [{ requestId: 'A', error: 'Request not found.' }], 'open'],
     'the fetched row must carry the id it was found by — another request is never resolved under it');
+});
+
+console.log('\nCycle 28 Batch 4 — notifications and job honesty (F30, F60, F32, F14, F34, F35)');
+// A sandbox for the brief and the four digests it stands in for: per-manager
+// switches (`off` = {email: {type: true}}), every delivery-log row kept, the
+// REAL run-outcome contract, notifyKeep_ / notifyOff_ and the brief's helpers.
+const c28b4Ctx_ = (off, extra) => {
+  const log = c23Log_();
+  const ctx = c23AutoCtx_(log, Object.assign({ __rows: [], __log: log,
+    CONFIG: { TIMEZONE: 'Asia/Kolkata', MANAGER_TIMEZONE: 'America/Chicago', CALL_NOTES: {} }, Utilities: { formatDate: () => '2026-12-14' },
+    notifyEmailWanted_: (email, type) => !(((off || {})[String(email).toLowerCase()] || {})[type]) }, extra || {}));
+  ctx.logDigestDelivery_ = (d, to, st, n, why) => ctx.__rows.push([d, [].concat(to).join(','), st, n == null ? null : n, why]);
+  vm.runInContext(extractConstDecl_('NOTIFY_OFF_REASON').replace(/^const /, 'var '), ctx);
+  return autoContract_(ctx);
+};
+const c28b4Rows_ = (ctx) => JSON.parse(JSON.stringify(ctx.__rows));
+const c28b4ServerFns_ = () => {
+  const src = stripJsComments_(serverSource()), fns = {}, starts = [];
+  const re = /\nfunction ([A-Za-z0-9_]+)\s*\(/g;
+  let m;
+  while ((m = re.exec(src))) starts.push([m[1], m.index]);
+  starts.forEach((s0, i) => { fns[s0[0]] = src.slice(s0[1], i + 1 < starts.length ? starts[i + 1][1] : src.length); });
+  return { src, fns };
+};
+
+test('Cycle 28 F30: ONE rule says what the daily brief stands in for — every stream is a manager email type, every brief section belongs to exactly one stream, and the four digests that stand down are the rule\'s four, each under its own type and delivery key; every flag the server reads by name is a registry key — the settings page read "managerBrief", which is an email type (derived)', () => {
+  const c = nCtx_();
+  const streams = hJ(c.BRIEF_STREAMS), types = hJ(c.NOTIFY_EMAIL_TYPES);
+  assert.ok(streams.length >= 4, 'sanity: the rule is read (' + streams.length + ')');
+  const mgrTypes = types.filter((t) => t.for === 'manager').map((t) => t.key);
+  streams.forEach((s) => assert.ok(mgrTypes.indexOf(s.type) >= 0, s.type + ' is an email type offered to managers'));
+  assert.ok(mgrTypes.indexOf(c.BRIEF_NOTIFY_TYPE) >= 0 && !streams.some((s) => s.type === c.BRIEF_NOTIFY_TYPE), 'the brief\'s own switch is a manager type, and not one of its streams');
+  assert.strictEqual(new Set(streams.map((s) => s.type)).size, streams.length, 'no type twice');
+  // The sections, DERIVED from the brief's own builder: each belongs to exactly one stream.
+  const secSrc = extractRawFunction('Code.js', 'managerBriefSections_');
+  const secKeys = (secSrc.match(/\{ key: '(\w+)',\s+label:/g) || []).map((x) => /'(\w+)'/.exec(x)[1]);
+  assert.ok(secKeys.length >= 7, 'sanity: the builder\'s sections are read (' + secKeys.join(',') + ')');
+  secKeys.forEach((k) => assert.strictEqual(streams.filter((s) => s.sections.indexOf(k) >= 0).length, 1,
+    'the brief section "' + k + '" belongs to exactly one stream — one outside the rule is sent to a manager who turned its email off'));
+  streams.forEach((s) => s.sections.forEach((k) => assert.ok(secKeys.indexOf(k) >= 0, 'the rule names a section the brief has: ' + k)));
+  // The digests, DERIVED from the server: every caller of the one stand-down, with the type and key it asks under.
+  const { src, fns } = c28b4ServerFns_();
+  const callers = Object.keys(fns).filter((f) => f !== 'briefStandDown_' && /\bbriefStandDown_\(/.test(fns[f]));
+  const asked = callers.map((f) => {
+    const m = /briefStandDown_\(managerBriefSuppressionActive_\(\{ checkTrigger: true \}\), [A-Za-z_]+(?:\(\))?, '(\w+)', '(\w+)', /.exec(fns[f]);
+    assert.ok(m, f + ' asks the stand-down with the live-brief check, its recipients, its type and its delivery key');
+    return m[1] + '>' + m[2];
+  }).sort();
+  assert.deepStrictEqual(asked, streams.map((s) => s.type + '>' + s.digest).sort(), 'the digests that stand down ARE the rule\'s streams — no fifth, none missing, none under another key');
+  assert.strictEqual(callers.filter((f) => /\bmanagerBriefSuppressionActive_\(/.test(fns[f])).length, callers.length);
+  assert.deepStrictEqual(Object.keys(fns).filter((f) => f !== 'managerBriefSuppressionActive_' && callers.indexOf(f) < 0 && /\bmanagerBriefSuppressionActive_\(/.test(fns[f])), ['automationDetectorChecks_'],
+    'nothing else decides a stand-down on its own — the one other reader is the detector that REPORTS a brief that is on and not delivering');
+  // SF-2: a flag read by a name the registry does not hold is always false.
+  const flagKeys = (extractConstDecl_('FEATURE_FLAGS').match(/\{ key: '(\w+)'/g) || []).map((x) => /'(\w+)'/.exec(x)[1]);
+  const read = (src.match(/\bgetFlag_\('([A-Za-z0-9_]+)'\)/g) || []).map((x) => /'([A-Za-z0-9_]+)'/.exec(x)[1]);
+  assert.ok(flagKeys.length >= 10 && read.length >= 10, 'sanity: the registry (' + flagKeys.length + ') and the reads (' + read.length + ')');
+  Array.from(new Set(read)).forEach((k) => assert.ok(flagKeys.indexOf(k) >= 0, 'getFlag_(\'' + k + '\') names a flag the registry holds — an unknown key reads false for ever, silently'));
+  assert.deepStrictEqual((src.match(/\bgetFlag_\((?!')[^)]*\)/g) || []), ['getFlag_(key)'], 'and every read is by a literal name, so the net above sees them all');
+});
+
+test('Cycle 28 F30: the settings payload says which emails ride the brief — the flag read by its registry key, the streams from the one rule, the brief\'s own key; a rep, or a manager with the brief off, is told nothing rides it (driven)', () => {
+  let emp = { id: 'M1', email: 'Mgr@x.com', isManager: true }, flagAsked = [], on = true;
+  const c = nCtx_({ getEmployeeInfo_: () => emp, canSeeSpanishInbox_: () => false,
+    getFlag_: (k) => { flagAsked.push(k); return on && k === 'managerDailyBrief'; } });
+  c.notifyPrefsAll_ = () => ({ 'mgr@x.com': { missedPunch: true } });
+  let r = nJ(c.getMyNotifyPrefs());
+  assert.strictEqual(r.briefOn, true, 'THE REGRESSION: the page asked for the flag "managerBrief" — an email type, not a flag — so the brief was never on for it and its note never showed');
+  assert.deepStrictEqual(flagAsked, ['managerDailyBrief']);
+  assert.deepStrictEqual(r.types.filter((t) => t.viaBrief).map((t) => t.key).sort(), hJ(c.BRIEF_STREAMS).map((s) => s.type).sort(), 'the rows that ride the brief are the rule\'s');
+  assert.strictEqual(r.briefKey, 'managerBrief');
+  assert.ok(!r.types.filter((t) => t.key === 'managerBrief')[0].viaBrief, 'the brief does not ride itself');
+  assert.strictEqual(r.types.filter((t) => t.key === 'missedPunch')[0].on, false, 'a stream turned off is still marked — the page says the brief leaves it out');
+  on = false;
+  r = nJ(c.getMyNotifyPrefs());
+  assert.ok(r.briefOn === false && !r.types.some((t) => t.viaBrief), 'the brief off: nothing rides it');
+  on = true; emp = { id: 'E1', email: 'rep@x.com', isManager: false };
+  r = nJ(c.getMyNotifyPrefs());
+  assert.ok(r.briefOn === false && !r.types.some((t) => t.viaBrief), 'a rep is never told about the brief');
+});
+
+test('Cycle 28 F30: who the brief stands in for — the managers it reaches; one who turned the brief off is "apart" and keeps the standalone digests; nobody while the brief is not delivering; the covered are recorded as suppressed, or off for a stream they turned off; one manager\'s brief leaves out the streams they turned off and names a failed source only for a stream they want (driven)', () => {
+  const ctx = c28b4Ctx_({ 'c@x': { managerBrief: true }, 'b@x': { flagDigests: true } });
+  const wants = (e) => e !== 'c@x';
+  assert.deepStrictEqual(hJ(ctx.briefStandInSplit_(['a@x', ' b@x ', '', 'c@x'], true, wants)), { covered: ['a@x', 'b@x'], apart: ['c@x'] });
+  assert.deepStrictEqual(hJ(ctx.briefStandInSplit_('a@x, c@x', true, wants)), { covered: ['a@x'], apart: ['c@x'] }, 'a comma list');
+  assert.deepStrictEqual(hJ(ctx.briefStandInSplit_(['a@x', 'c@x'], false, wants)), { covered: [], apart: ['a@x', 'c@x'] }, 'THE FAIL-SAFE: a brief that is not delivering stands in for nobody');
+  assert.deepStrictEqual(hJ(ctx.briefStandInSplit_(null, true, wants)), { covered: [], apart: [] });
+  // The one helper the four digests ask.
+  let s = hJ(ctx.briefStandDown_(true, ['a@x', 'b@x', 'c@x'], 'flagDigests', 'urgent', 2));
+  assert.deepStrictEqual(s, { covered: ['a@x', 'b@x'], apart: ['c@x'] });
+  assert.deepStrictEqual(c28b4Rows_(ctx), [['urgent', 'b@x', 'off', 2, 'turned off by the recipient'], ['urgent', 'a@x', 'suppressed', 2, 'rode the daily brief']],
+    'the covered are recorded — "suppressed" for one who wants the stream (it is in their brief), "off" for one who turned it off (it is in neither); the manager apart is the digest\'s own to record');
+  ctx.__rows.length = 0;
+  s = hJ(ctx.briefStandDown_(false, ['a@x', 'b@x', 'c@x'], 'flagDigests', 'urgent', 2));
+  assert.deepStrictEqual([s, c28b4Rows_(ctx)], [{ covered: [], apart: ['a@x', 'b@x', 'c@x'] }, []], 'not delivering: everyone is the digest\'s, and nothing is recorded as riding a brief');
+  // One manager's brief.
+  const d = { missed: [1], urgent: [1, 2], training: [1], docs: [1], coaching: [1], oneOnOnes: [1], deptOverdue: [1], failedSources: ['x'] };
+  const failed = [{ label: 'urgent notes', type: 'flagDigests' }, { label: 'overdue training', type: 'trainingOverdue' }, { label: 'something untyped' }];
+  const mine = hJ(ctx.briefForManager_(d, failed, (t) => t !== 'trainingOverdue'));
+  assert.deepStrictEqual([mine.data.training, mine.data.docs, mine.data.coaching, mine.data.oneOnOnes], [[], [], [], []], 'every section of the stream turned off is emptied');
+  assert.deepStrictEqual([mine.data.missed.length, mine.data.urgent.length, mine.data.deptOverdue.length], [1, 2, 1], 'the others are untouched');
+  assert.deepStrictEqual([mine.failed, mine.data.failedSources], [['urgent notes', 'something untyped'], ['urgent notes', 'something untyped']],
+    'a source that could not be read is named only when its stream is wanted (one with no stream is always named)');
+  assert.strictEqual(d.training.length, 1, 'the shared data is not changed — the next manager\'s brief is built from it');
+  const all = hJ(ctx.briefForManager_(d, failed, () => true));
+  assert.deepStrictEqual([all.data.training.length, all.failed.length], [1, 3]);
+});
+
+test('Cycle 28 F30: the brief is each manager\'s own — a stream they turned off is left out of it, and its unreadable source is not reported to them; every part turned off is recorded "off" and no email is sent; the brief\'s own switch off is recorded and nothing is sent (driven through sendManagerDailyBrief)', () => {
+  const brief = (off, o) => {
+    const mails = [];
+    const ctx = c28b4Ctx_(off, { getFlag_: () => true, getManagerEmails_: () => o.mgrs,
+      computeMissedClockOuts_: () => o.missed || [],
+      managerAggregateUrgent_: () => { if (o.urgentThrows) throw new Error('sheet gone'); return { results: o.urgent || [], skippedReps: [] }; },
+      trainOverdueForRoster_: () => [], empDocsOverdueAll_: () => [], coachUnackedAll_: () => [], coachOneOnOnesDueByManager_: () => ({}), deptRequestsOverdueOpen_: () => [],
+      empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true,
+      sendManagerBriefEmail_: (e, sections, data) => mails.push([e, sections.map((x) => x.key + ':' + x.count).join(','), (data.failedSources || []).join('|')]) });
+    vm.runInContext(extractRawFunction('Code.js', 'managerBriefSections_') + '\n' + extractRawFunction('Code.js', 'sendManagerDailyBrief'), ctx);
+    const res = ctx.sendManagerDailyBrief();
+    return { mails: hJ(mails), rows: c28b4Rows_(ctx), status: res.outcome.status, hb: ctx.__log.hb };
+  };
+  const off = { 'b@x': { flagDigests: true }, 'c@x': { managerBrief: true }, 'd@x': { flagDigests: true, missedPunch: true } };
+  let r = brief(off, { mgrs: ['a@x', 'b@x', 'c@x', 'd@x'], missed: [1], urgent: [1, 2] });
+  assert.deepStrictEqual(r.mails, [['a@x', 'urgent:2,missed:1', ''], ['b@x', 'missed:1', '']],
+    'THE REGRESSION: the brief asked its own switch alone, so b@x — who turned the urgent-note email off — was sent the urgent notes inside it');
+  assert.deepStrictEqual(r.rows, [['managerBrief', 'a@x', 'sent', 3, ''], ['managerBrief', 'b@x', 'sent', 1, ''],
+    ['managerBrief', 'c@x', 'off', 3, 'turned off by the recipient'],
+    ['managerBrief', 'd@x', 'off', 3, 'every part with something to report was turned off by the recipient']], 'each manager\'s own outcome — never a silent gap');
+  assert.deepStrictEqual([r.status, r.hb], ['ok', ['managerBrief', 'managerBriefSent']], 'a choice is not a failed send: the run is clean and the brief has delivered');
+  // A source that could not be read.
+  r = brief(off, { mgrs: ['a@x', 'b@x'], missed: [1], urgentThrows: true });
+  assert.deepStrictEqual(r.mails, [['a@x', 'missed:1', 'urgent notes'], ['b@x', 'missed:1', '']], 'the unreadable urgent notes are named to the manager who wants them, and not to the one who turned them off');
+  assert.deepStrictEqual(r.rows, [['managerBrief', 'a@x', 'sent', 1, 'incomplete — could not read urgent notes'], ['managerBrief', 'b@x', 'sent', 1, '']]);
+  assert.strictEqual(r.status, 'partial', 'the run itself still names the unreadable source (INV-187)');
+  r = brief(off, { mgrs: ['a@x', 'b@x'], urgentThrows: true });
+  assert.deepStrictEqual(r.mails, [['a@x', '', 'urgent notes']], 'nothing to list, one source unreadable: said to the manager it concerns — and no email to the one who turned that stream off');
+  assert.deepStrictEqual(r.rows[1].slice(0, 3), ['managerBrief', 'b@x', 'off']);
+  // Everyone wants everything: as before.
+  r = brief({}, { mgrs: ['a@x'], missed: [1], urgent: [1] });
+  assert.deepStrictEqual([r.mails, r.rows], [[['a@x', 'urgent:1,missed:1', '']], [['managerBrief', 'a@x', 'sent', 2, '']]]);
+});
+
+test('Cycle 28 F30: each of the four digests stands down only for the managers the brief reaches — one who turned the brief off is sent the digest as before the brief; turning the brief off used to end every daily manager email at once (driven through the four handlers)', () => {
+  const MGRS = ['a@x', 'b@x', 'c@x'];
+  const DIGESTS = {
+    urgent: { fn: 'sendCallNotesUrgentDigest', type: 'flagDigests', items: 2, extra: (sent) => ({
+      managerAggregateUrgent_: () => ({ results: [1, 2], skippedReps: [] }), sendManagerFlagDigest_: (to) => { sent.push([].concat(to).join(',')); return { sent: true }; } }) },
+    trainingOverdue: { fn: 'sendTrainingOverdueDigest', type: 'trainingOverdue', items: 1, extra: (sent) => ({
+      trainTodayIso_: () => '2026-12-14', trainOverdueForRoster_: () => [1], empDocsOverdueAll_: () => [], coachUnackedAll_: () => [], coachOneOnOnesDueByManager_: () => ({}),
+      empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true, sendTrainingOverdueEmail_: (e) => sent.push(e), sendEmployeeOverdueDocsEmail_() {} }) },
+    deptReqReminder: { fn: 'sendDeptRequestReminderDigest', type: 'deptReqReminder', items: 1, extra: (sent) => ({
+      deptRequestsOverdueOpen_: () => [{ dept: 'Billing', label: 'x', byName: 'y', ageDaysLabel: '3 days' }], esc_: (x) => String(x), buildBrandedEmailHtml_: () => '',
+      appSendMail_: (m) => sent.push(m.to) }) },
+    missedPunch: { fn: 'sendDailyMissedPunchAlerts', type: 'missedPunch', items: 1, rep: 'ann@x', extra: (sent) => ({
+      computeMissedClockOuts_: () => [{ id: 'E1', name: 'Ann', email: 'ann@x', yesterdayStr: '2026-12-11', timezone: 'America/Chicago' }], tzAbbr_: () => 'CST',
+      esc_: (x) => String(x), buildBrandedEmailHtml_: () => '', CN_EMAIL_PALETTE: { muted: '', warn: '', info: '' }, safeWebAppUrl_: () => '', getAdpSS_: () => ({ getId: () => 'ID' }),
+      appSendMail_: (m) => sent.push(m.to) }) },
+  };
+  const run = (key, off, active) => {
+    const D = DIGESTS[key], sent = [];
+    const ctx = c28b4Ctx_(off, Object.assign({ managerBriefSuppressionActive_: () => active, getManagerEmails_: () => MGRS.slice() }, D.extra(sent)));
+    vm.runInContext(extractRawFunction('Code.js', D.fn), ctx);
+    const res = ctx[D.fn]();
+    return { sent: sent.filter((x) => x !== D.rep), rows: c28b4Rows_(ctx).filter((x) => x[0] === key), status: res.outcome.status, hb: ctx.__log.hb, all: sent };
+  };
+  Object.keys(DIGESTS).forEach((key) => {
+    const D = DIGESTS[key];
+    // c@x turned the BRIEF off; b@x turned this STREAM off.
+    const off = { 'c@x': { managerBrief: true }, 'b@x': {} };
+    off['b@x'][D.type] = true;
+    let r = run(key, off, true);
+    assert.deepStrictEqual(r.sent, ['c@x'], key + ' — THE REGRESSION: the manager with the brief off was sent neither the brief nor this, the email they had left on');
+    assert.ok(r.rows.some((x) => x[1] === 'a@x' && x[2] === 'suppressed' && x[4] === 'rode the daily brief'), key + ': the manager the brief reaches is recorded as suppressed: ' + JSON.stringify(r.rows));
+    assert.ok(r.rows.some((x) => x[1] === 'b@x' && x[2] === 'off'), key + ': one who turned the stream off is recorded "off", never "rode the brief" (it is not in their brief either)');
+    assert.ok(r.rows.some((x) => x[1] === 'c@x' && x[2] === 'sent' && x[3] === D.items), key + ': and the send is recorded');
+    assert.ok(r.status === 'ok' && r.hb.indexOf(key) >= 0, key + ': a clean run, heartbeat stamped');
+    // Everyone keeps the brief: the digest stands down for everyone, as before.
+    r = run(key, {}, true);
+    assert.deepStrictEqual(r.sent, [], key + ': while the brief reaches every manager, no manager is emailed twice');
+    assert.deepStrictEqual(r.rows, [[key, 'a@x,b@x,c@x', 'suppressed', key === 'missedPunch' ? 1 : null, 'rode the daily brief']]);
+    assert.ok(r.status === 'ok' && r.hb.indexOf(key) >= 0);
+    // The brief is not delivering: everyone who wants the stream is emailed (M-11).
+    r = run(key, off, false);
+    assert.deepStrictEqual(r.sent.join(',').split(',').sort(), ['a@x', 'c@x'], key + ': with no live brief the digest goes to everyone who left it on');
+    assert.ok(!r.rows.some((x) => x[2] === 'suppressed'));
+    if (D.rep) assert.ok(r.all.indexOf(D.rep) >= 0, 'the rep\'s own reminder is never part of the stand-down');
+  });
+});
+
+test('Cycle 28 F30: the settings page names what rides the brief from the payload — the note lists the rows the server marked, each such row says whether it arrives inside the brief or on its own; nothing is said while the brief is off; the page carries no list of its own (driven)', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({ String, Array, Object, JSON, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), icon: () => '' });
+  vm.runInContext(/^var NOTIFY_PREFS_GROUPS_ = [\s\S]*?;$/m.exec(core)[0] + '\n' + extractFnFrom(core, 'notifyPrefsHtml_'), c);
+  const types = (briefOnRow) => [{ key: 'eod', group: 'all', on: true, label: 'EOD', inApp: 'Call Notes' },
+    { key: 'missedPunch', group: 'manager', on: true, viaBrief: true, label: 'Missed <clock-outs>', inApp: 'Manage Time' },
+    { key: 'flagDigests', group: 'manager', on: false, viaBrief: true, label: 'Urgent notes', inApp: 'Team Notes' },
+    { key: 'managerBrief', group: 'manager', on: briefOnRow, label: 'The brief', inApp: 'Dashboard' }];
+  let html = c.notifyPrefsHtml_({ res: { briefOn: true, briefKey: 'managerBrief', types: types(true), always: [] } });
+  const note = /<p class="np-note" data-np-brief="1">([\s\S]*?)<\/p>/.exec(html);
+  assert.ok(note, 'THE REGRESSION: the note never showed (the server answered briefOn false for every manager)');
+  assert.ok(/in place of an email each: Missed &lt;clock-outs&gt;; Urgent notes\. /.test(note[1]), 'the rows the server marked, by their own labels, escaped: ' + note[1]);
+  assert.ok(/Turn one of them off and your brief leaves it out\. Turn the brief off and each one you left on is sent on its own/.test(note[1]), 'and what each switch does now');
+  assert.ok(/data-np-via="missedPunch">By email: inside your daily brief</.test(html), 'a stream left on rides the brief');
+  assert.ok(!/data-np-via="flagDigests"/.test(html), 'one turned off is in neither, so nothing is claimed for it');
+  assert.ok(!/data-np-via="eod"/.test(html) && !/data-np-via="managerBrief"/.test(html), 'a row the server did not mark says nothing');
+  html = c.notifyPrefsHtml_({ res: { briefOn: true, briefKey: 'managerBrief', types: types(false), always: [] } });
+  assert.ok(/data-np-via="missedPunch">By email: on its own, while your daily brief is off</.test(html), 'the brief\'s own switch off: the stream arrives as its own email, and the row says so');
+  html = c.notifyPrefsHtml_({ res: { briefOn: false, briefKey: 'managerBrief', types: types(true), always: [] } });
+  assert.ok(!/data-np-brief/.test(html) && !/data-np-via/.test(html), 'the brief off for the org: nothing rides it, whatever a row carries');
+  html = c.notifyPrefsHtml_({ res: { briefOn: true, briefKey: 'managerBrief', types: types(true).filter((t) => !t.viaBrief), always: [] } });
+  assert.ok(!/data-np-brief/.test(html), 'no marked row: no note (never a sentence with an empty list)');
+  const own = stripJsComments_(extractFnFrom(core, 'notifyPrefsHtml_'));
+  assert.ok(!/missed|urgent|overdue|department/i.test(own), 'the page names no email of its own — the list is the payload\'s (g131)');
+});
+
+test('Cycle 28 F32: the digests stand down on the brief\'s DELIVERY, which a weekend or holiday run can only carry forward — after a brief that failed on Friday, Monday\'s digests send; a skip day still stamps the liveness heartbeat (driven: the rule, a skip-day run, the gate)', () => {
+  const p = vm.createContext({ String, Object });
+  ['managerBriefSentRaw_', 'briefSkipDayCarries_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), p));
+  [['2026-12-11', true, 'yesterday\'s delivery is carried'], ['2026-12-12', true, 'today\'s (an earlier run the same day)'], ['2026-12-10', false, 'two days old: the chain is broken'], ['', false, 'no delivery on record']]
+    .forEach((x) => assert.strictEqual(p.briefSkipDayCarries_(x[0], '2026-12-12', '2026-12-11'), x[1], x[2]));
+  assert.deepStrictEqual([p.managerBriefSentRaw_({ managerBrief: 'H', managerBriefSent: 'S' }), p.managerBriefSentRaw_({ managerBrief: 'H' }), p.managerBriefSentRaw_({}), p.managerBriefSentRaw_(null)],
+    ['S', 'H', '', ''], 'the delivery beat; the heartbeat only until the first delivery under this code has written one');
+  // Driven: a Saturday (or Sunday) run of the brief, over the stored map.
+  const skip = (map, nowIso) => {
+    const at = new Date(nowIso).getTime();
+    class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }
+    const log = c23Log_();
+    const ctx = c23AutoCtx_(log, { Date: Clock, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC' }, DIGEST_LAST_RUN_PROP: 'P',
+      getFlag_: () => true, getManagerEmails_: () => ['m@x'],
+      mailRunToday_: () => ({ today: nowIso.slice(0, 10), send: false, why: 'weekend', since: '', daysBack: 1 }),
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => { if (map === 'THROW') throw new Error('props down'); return JSON.stringify(map); } }) },
+      Utilities: { parseDate: (s) => new Date(s.replace(' ', 'T') + 'Z'), formatDate: (d) => d.toISOString().slice(0, 10) },
+      computeMissedClockOuts_: () => { throw new Error('a skip day read the timesheet'); } });
+    autoContract_(ctx);
+    ['addDaysIso_', 'sendManagerDailyBrief'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    const res = ctx.sendManagerDailyBrief();
+    assert.strictEqual(res.outcome.status, 'idle');
+    return log.hb;
+  };
+  assert.deepStrictEqual(skip({ managerBrief: '2026-12-11 14:00:05', managerBriefSent: '2026-12-11 14:00:05' }, '2026-12-12T14:00:00Z'), ['managerBrief', 'managerBriefSent'],
+    'Friday\'s brief delivered: Saturday carries the delivery forward (Monday\'s 7 am digest and 8 am brief must not both arrive)');
+  assert.deepStrictEqual(skip({ managerBrief: '2026-12-11 14:00:05', managerBriefSent: '2026-12-10 14:00:05' }, '2026-12-12T14:00:00Z'), ['managerBrief'],
+    'THE REGRESSION: Friday\'s brief did not deliver, and Saturday\'s stamp made it look as if it had — the heartbeat only; the trigger ran, and nothing was delivered');
+  assert.deepStrictEqual(skip({ managerBrief: '2026-12-12 14:00:00', managerBriefSent: '2026-12-12 14:00:00' }, '2026-12-13T14:00:00Z'), ['managerBrief', 'managerBriefSent'], 'Sunday carries what Saturday carried');
+  assert.deepStrictEqual(skip({ managerBrief: '2026-12-12 14:00:00', managerBriefSent: '2026-12-10 14:00:05' }, '2026-12-13T14:00:00Z'), ['managerBrief'], 'and cannot mend a chain Saturday did not carry');
+  assert.deepStrictEqual(skip({ managerBrief: '2026-12-11 14:00:05' }, '2026-12-12T14:00:00Z'), ['managerBrief', 'managerBriefSent'],
+    'the first weekend after this ships: no delivery beat yet, so the heartbeat is read as it was before — and it is read BEFORE this run stamps it');
+  assert.deepStrictEqual(skip({}, '2026-12-12T14:00:00Z'), ['managerBrief'], 'nothing on record: nothing to carry');
+  assert.deepStrictEqual(skip('THROW', '2026-12-12T14:00:00Z'), ['managerBrief'], 'a map that could not be read carries nothing — the digests send (M-11\'s direction)');
+  // The gate on Monday at 07:00, before the brief's hour.
+  const gate = (map, nowIso) => {
+    const at = new Date(nowIso).getTime();
+    class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }
+    const ctx = vm.createContext({ String, JSON, parseInt, Number, Date: Clock, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC' }, DIGEST_LAST_RUN_PROP: 'P', MANAGER_BRIEF_HOUR: 8,
+      getFlag_: () => true, PropertiesService: { getScriptProperties: () => ({ getProperty: () => JSON.stringify(map) }) },
+      Utilities: { parseDate: (s) => new Date(s.replace(' ', 'T') + 'Z'), formatDate: (d, tz, f) => (f === 'H' ? String(d.getUTCHours()) : d.toISOString().slice(0, 10)) },
+      ScriptApp: { getProjectTriggers: () => [{ getHandlerFunction: () => 'sendManagerDailyBrief' }] } });
+    ['briefBeatCoversNow_', 'addDaysIso_', 'managerBriefSentRaw_', 'managerBriefSuppressionActive_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    return ctx.managerBriefSuppressionActive_({ checkTrigger: true });
+  };
+  assert.strictEqual(gate({ managerBrief: '2026-12-13 14:00:00', managerBriefSent: '2026-12-10 14:00:05' }, '2026-12-14T07:00:00Z'), false,
+    'THE REGRESSION: Monday\'s 7 am digest stood down on Sunday\'s stamp, behind a brief that had not delivered since Thursday');
+  assert.strictEqual(gate({ managerBrief: '2026-12-13 14:00:00', managerBriefSent: '2026-12-13 14:00:00' }, '2026-12-14T07:00:00Z'), true, 'a carried delivery still stands it down');
+  assert.strictEqual(gate({ managerBrief: '2026-12-14 08:00:05', managerBriefSent: '2026-12-11 14:00:05' }, '2026-12-14T10:00:00Z'), false,
+    'a heartbeat alone (the flag-off stamp, a skip day) never stands a digest down once a delivery beat exists');
+  // A delivered brief writes both; the two keys are in one stored map.
+  assert.ok(/stampDigestLastRun_\('managerBrief'\); stampDigestLastRun_\('managerBriefSent'\); \}/.test(stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'))));
+  assert.ok(!/managerBriefSent\b/.test(/const DIGEST_STALE_HOURS = \{([\s\S]*?)\};/.exec(serverSource())[1]), 'the delivery beat is not a watched heartbeat — its age says nothing about the trigger');
+});
+
+test('Cycle 28 F60: a reminder run that sends nothing does not write over a run that was cut off — Saturday\'s "not sent on a weekend" replaced Friday\'s record, so Monday\'s run found nothing to report; the cut-off is carried until a run that sends tells the admins, a run in progress is left alone, and Team progress says it meanwhile (driven Friday → Saturday → Sunday → Monday)', () => {
+  const MAX = c26Const_(c26Team_(0, {}), 'HB_REMINDERS_RUN_MAX_MS');
+  // Pure: what a quiet run may write.
+  const sb0 = c26Team_(0, {});
+  const T = Date.UTC(2026, 11, 12, 14, 0, 0);
+  assert.deepStrictEqual(hbPlainV_([sb0.hbQuietRunKeeps_({ status: 'running', at: T - MAX - 1 }, T), sb0.hbQuietRunKeeps_({ status: 'running', at: T - 1000 }, T),
+    sb0.hbQuietRunKeeps_({ status: 'idle', at: T - 9e7, cutOffPending: 123 }, T), sb0.hbQuietRunKeeps_({ status: 'ok', at: T - 9e7 }, T), sb0.hbQuietRunKeeps_(null, T)]),
+    [{ write: true, pending: T - MAX - 1 }, { write: false, pending: 0 }, { write: true, pending: 123 }, { write: true, pending: 0 }, { write: true, pending: 0 }],
+    'a cut-off run is carried; a run in progress is not written over; a carried one stays carried; anything else is replaced');
+  const outcome = (sb) => JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME || 'null');
+  const world = (at, props) => {
+    const sb = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), Date: hb34Clock_(at) });
+    hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { departments: ['1 · Intro'] } });
+    hbAs_(sb, 'owner@example.org');
+    Object.assign(sb.__props(), props || {});
+    return sb;
+  };
+  const fri = Date.UTC(2026, 11, 11, 14, 0, 0), sat = fri + 86400000, sun = sat + 86400000, mon = sun + 86400000;
+  // Friday's run was cut off: its record still says "running", its claim has long expired.
+  const left = { HANDBOOK_REMINDERS_OUTCOME: JSON.stringify({ status: 'running', at: fri }), HANDBOOK_REMINDERS_RUNNING: String(fri + 900000) };
+  let sb = world(sat, left);
+  let r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.cutOffPending, outcome(sb).status, outcome(sb).cutOffPending], ['idle', fri, 'idle', fri],
+    'THE REGRESSION: Saturday wrote "idle" over the cut-off record, and nothing remembered Friday');
+  assert.strictEqual(sb.__mails.length, 0, 'a weekend run sends nothing — not even the admins\' alert (they hear from the run that takes over)');
+  const afterSat = Object.assign({}, sb.__props());
+  sb = world(sun, afterSat);
+  r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, outcome(sb).cutOffPending], ['idle', fri], 'Sunday carries it on');
+  const afterSun = Object.assign({}, sb.__props());
+  sb = world(mon, afterSun);
+  r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.previousCutOff, r.alert], ['ok', fri, 'sent'], 'THE RECOVERY: Monday\'s run says Friday\'s was cut off, and tells the admins: ' + JSON.stringify(r));
+  assert.ok(sb.__mails.some((m) => /^Handbook reminders:/.test(m.subject) && /a run was cut off/.test(m.subject)), 'the alert is sent');
+  assert.ok(!outcome(sb).cutOffPending && outcome(sb).previousCutOff === fri, 'and once reported it is no longer pending');
+  // Reminders switched off over a cut-off run: carried too, until they are switched back on.
+  sb = world(mon, Object.assign({}, left, { HANDBOOK_REMINDERS: 'off' }));
+  r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, outcome(sb).status, outcome(sb).cutOffPending], ['off', 'off', fri]);
+  // A run IN PROGRESS (started a minute ago) is never written over by a quiet run.
+  const live = { HANDBOOK_REMINDERS_OUTCOME: JSON.stringify({ status: 'running', at: sat - 60000 }), HANDBOOK_REMINDERS_RUNNING: String(sat + 840000) };
+  sb = world(sat, live);
+  r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, outcome(sb)], ['idle', { status: 'running', at: sat - 60000 }], 'the running record stays — that run records its own outcome');
+  // An ordinary weekend after a clean Friday: as before.
+  sb = world(sat, { HANDBOOK_REMINDERS_OUTCOME: JSON.stringify({ status: 'ok', at: fri, sent: 2, failed: 0, overdue: 2 }) });
+  r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.ok(r.status === 'idle' && outcome(sb).status === 'idle' && !('cutOffPending' in outcome(sb)), JSON.stringify(outcome(sb)));
+  // Team progress says it on the days between.
+  const page = vm.createContext({ Date, Number, String });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), page);
+  const idle = page.hbReminderRunText_({ status: 'idle', at: sat, cutOffPending: fri }, sat + 1000, MAX);
+  assert.ok(/not sent — a weekend\. The run started .* was cut off before it finished — the next run that sends takes over, and emails the handbook admins\.$/.test(idle), idle);
+  assert.ok(/^ The run started .* was cut off before it finished/.test(page.hbReminderRunText_({ status: 'off', at: mon, cutOffPending: fri }, mon, MAX)), 'while reminders are off too');
+  assert.strictEqual(page.hbReminderRunText_({ status: 'off', at: mon }, mon, MAX), '', 'and nothing while nothing is pending');
+  assert.ok(/not sent — a weekend\.$/.test(page.hbReminderRunText_({ status: 'idle', at: sat }, sat, MAX)));
+});
+
+test('Cycle 28 F14: the jobs table reads a stamped failure before "OK" — a heartbeat says the trigger ran, not that the run went well; a job that failed or ran in part this morning read OK directly under the finding that named it (driven)', () => {
+  const sb = buildSandbox([]);
+  sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  sb.CN_HEALTH_RUN_LABELS = {};
+  loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
+  const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
+  const LBL = { managerBrief: { label: 'Daily brief', expect: 'daily 8am' }, urgent: { label: 'Urgent digest', expect: 'daily' }, weekly: { label: 'Weekly digest', expect: 'Friday' }, cdrWarm: { label: 'Read-ahead', expect: 'hourly' } };
+  const rowOf = (h, key) => h.split('<tr').filter((r) => r.indexOf('data-job="' + key + '"') >= 0)[0];
+  const statusOf = (h, key) => (rowOf(h, key).match(/class="cn-pill" data-tone="(\w+)"[^>]*>([^<]+)</) || []).slice(1).join(':');
+  const res = {
+    digests: [{ key: 'managerBrief', last: '2026-12-14 08:00:04', errorKey: 'ManagerDailyBrief' }, { key: 'urgent', last: '2026-12-14 08:00:09', errorKey: 'CallNotesUrgentDigest' },
+      { key: 'weekly', last: null, errorKey: 'CallNotesWeeklyDigests' }, { key: 'cdrWarm', last: '2026-12-14 09:00:00', errorKey: '' }],
+    problems: [{ kind: 'jobError', key: 'ManagerDailyBrief', text: 'The Daily brief job FAILED on 2026-12-14 08:00: quota' },
+      { kind: 'jobError', key: 'CallNotesUrgentDigest', text: 'The urgent digest job ran only in part on 2026-12-14 08:00: 2 rep Sheets unreadable' },
+      { kind: 'jobError', key: 'CallNotesWeeklyDigests', text: 'The weekly digest job FAILED on 2026-12-11: quota' },
+      { kind: 'jobError', key: '', text: 'a finding with no key' }],
+    automationErrors: { ManagerDailyBrief: { at: 't', message: 'quota' }, CallNotesUrgentDigest: { at: 't', message: 'x', status: 'partial' }, CallNotesWeeklyDigests: { at: 't', message: 'quota' } },
+    auditWindow: { complete: true },
+  };
+  const h = fn(res, LBL, 'CST');
+  assert.strictEqual(statusOf(h, 'digest:managerBrief'), 'warn:Failed', 'THE REGRESSION: a fresh heartbeat read "OK" for a job whose run that morning had failed');
+  assert.ok(/title="The Daily brief job FAILED on 2026-12-14 08:00: quota"/.test(rowOf(h, 'digest:managerBrief')), 'the finding\'s own text rides the pill — no second verdict (g151)');
+  assert.ok(/2026-12-14 08:00:04 CST[\s\S]*its trigger is running; the last run failed — see the failure above/.test(rowOf(h, 'digest:managerBrief')), 'the time stays, and the row says which of the two things is wrong (g142)');
+  assert.strictEqual(statusOf(h, 'digest:urgent'), 'warn:Ran in part', 'a partial run is said as that, not as a failure');
+  assert.ok(/the last run finished only in part/.test(rowOf(h, 'digest:urgent')));
+  assert.strictEqual(statusOf(h, 'digest:weekly'), 'warn:Failed', 'a job with no heartbeat yet whose run failed is not a muted "No heartbeat yet"');
+  assert.strictEqual(statusOf(h, 'digest:cdrWarm'), 'ok:OK', 'a row with no error key is never matched by a finding with none');
+  const order = (h.match(/data-job="([^"]+)"/g) || []).map((m) => m.slice(10, -1));
+  assert.deepStrictEqual(order, ['digest:managerBrief', 'digest:urgent', 'digest:weekly', 'digest:cdrWarm'], 'and they lead the table');
+  // No finding: as before.
+  const clean = fn(Object.assign({}, res, { problems: [], automationErrors: {} }), LBL, 'CST');
+  assert.deepStrictEqual(['managerBrief', 'urgent', 'weekly'].map((k) => statusOf(clean, 'digest:' + k)), ['ok:OK', 'ok:OK', 'muted:No heartbeat yet']);
+  // A stale or never-ran row keeps its own wording (it already names the failure).
+  const stale = fn({ digests: [{ key: 'managerBrief', last: '2026-12-10 08:00:00', stale: true, failedAt: '2026-12-11 08:00', errorKey: 'ManagerDailyBrief' }], problems: res.problems, automationErrors: res.automationErrors }, LBL, '');
+  assert.ok(statusOf(stale, 'digest:managerBrief') === 'warn:Failed' && /past its expected cadence; it ran and failed at 2026-12-11 08:00/.test(stale), 'the stale row is not rewritten');
+  // The server ships what the row reads.
+  const health = stripJsComments_(extractRawFunction('Code.js', 'computeAutomationHealth_'));
+  assert.ok(/errorKey: errorKey,/.test(health) && /const errorKey = DIGEST_ERROR_KEYS\[k\] \|\| '';/.test(health), 'each heartbeat row carries the key its failures are stamped under');
+});
+
+test('Cycle 28 F34: a delivery log that could not be written is on the problem list — the Email deliveries fold was the counter\'s only reader; counted for 48 hours after the latest failure, named with its fix on the System tab (driven)', () => {
+  const HOUR = 3600000, now = Date.UTC(2026, 11, 14, 15, 0, 0);
+  const win = Number(vm.runInNewContext(extractConstDecl_('DIGEST_DELIVERY_FAIL_RECENT_MS').replace(/^const \w+ = /, '').replace(/;\s*$/, '')));
+  assert.strictEqual(win, 48 * HOUR, 'the activity log\'s window (F30, cycle 26)');
+  const v = vm.createContext({ JSON, Number, isFinite, String });
+  vm.runInContext(extractRawFunction('Code.js', 'digestDeliveryWriteFailuresView_'), v);
+  const raw = (lastMs) => JSON.stringify({ count: 3, firstMs: lastMs - HOUR, lastMs: lastMs, lastError: 'cell limit' });
+  assert.deepStrictEqual(hJ(v.digestDeliveryWriteFailuresView_(raw(now - 47 * HOUR), now - win)), { count: 3, lastMs: now - 47 * HOUR, lastError: 'cell limit' });
+  assert.strictEqual(v.digestDeliveryWriteFailuresView_(raw(now - 49 * HOUR), now - win), null, 'it ages out on its own — a counter that never clears would be a red dot for ever (g02)');
+  const health = stripJsComments_(extractRawFunction('Code.js', 'computeAutomationHealth_'));
+  assert.ok(/deliveryLogFails = digestDeliveryWriteFailuresView_\(\s*PropertiesService\.getScriptProperties\(\)\.getProperty\(DIGEST_DELIVERY_FAIL_PROP\), Date\.now\(\) - DIGEST_DELIVERY_FAIL_RECENT_MS\)/.test(health)
+    && /deliveryLogFails: deliveryLogFails,/.test(health), 'the health report reads the counter the writer stamps, inside the window');
+  // The one problem list.
+  const ctx = vm.createContext({ console, String, Object, Date, Number, parseInt, JSON, isFinite, CONFIG: { TIMEZONE: 'Asia/Kolkata', ADJUST_WINDOW_DAYS: 30 }, CLIENT_ERR_PROBLEM_MIN: 10,
+    Utilities: { formatDate: (d, tz, f) => (f === 'd' ? '14' : '2026-12') }, AUTOMATION_JOB_CHECKS: [] });
+  ['auditWindowCoversMonth_', 'auditWindowProvesAbsence_', 'automationJobProblems_', 'automationProblems_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
+  const base = { digests: [], automationLastRuns: [], automationErrors: {}, auditWindow: { complete: true, startMgr: '', rows: 4000 } };
+  const items = (r) => hJ(ctx.automationProblems_(Object.assign({}, base, r), { items: true }));
+  let it = items({ deliveryLogFails: { count: 3, lastMs: now, lastMgr: '2026-12-14 09:00', lastError: 'cell limit' } });
+  assert.deepStrictEqual(it.map((i) => i.kind), ['deliveryLog'], 'THE REGRESSION: nothing — the dot stayed green while delivery rows were being lost');
+  assert.ok(/could not be written 3 time\(s\), most recently 2026-12-14 09:00 \(cell limit\)/.test(it[0].text) && /may show no row for an email that was sent, refused or turned off/.test(it[0].text), it[0].text);
+  assert.deepStrictEqual(items({ deliveryLogFails: null }), [], 'nothing lost: nothing said');
+  assert.deepStrictEqual(items({ deliveryLogFails: { count: 0, lastMs: now } }), []);
+  // The System tab draws it with its own fix (A2: every kind the dot counts reaches the tab).
+  const s2 = buildSandbox([]);
+  s2.CN_DIGEST_LABELS_ = {};
+  const cn = fs.readFileSync(path.join(B6_WEB, 'cn/script_callnotes.html'), 'utf8');
+  vm.runInContext(cn.match(/var CN_SYS_CLIENT_KINDS_ = [\s\S]*?\n\};/)[0].replace(/var /g, 'this.'), s2);
+  loadFunction(s2, 'cn/script_callnotes.html', 'cnMailQuotaVerdict_');
+  loadFunction(s2, 'cn/script_callnotes.html', 'cnRouteLookupsVerdict_');
+  const find = loadFunction(s2, 'cn/script_callnotes.html', 'cnHealthFindings_');
+  const f = hJ(find(Object.assign({}, base, { problems: it }), null).items.filter((x) => /^problem:deliveryLog:/.test(x.id)));
+  assert.ok(f.length === 1 && f[0].severity !== 'ok' && /DigestDeliveries tab/.test(JSON.stringify(f[0])) && /DIGEST_DELIVERY_LOG_FAILS/.test(JSON.stringify(f[0])),
+    'the finding names the tab to check and the counter to reset — never the generic "See Automation detail below": ' + JSON.stringify(f));
+});
+
+test('Cycle 28 F35: Stats windows left for the next hour by the time budget are not a failure — the read-ahead ended "partial" every busy hour and sat on the health dot; it ends idle (an earlier failure neither cleared nor repeated), does not keep the marker so the next run reads what is left, and a real failed read is still partial (driven through the real contract)', () => {
+  const store = {}, asked = [];
+  let stamp = 'S1', fail = '';
+  const log = c23Log_();
+  const ctx = c23AutoCtx_(log, { CONFIG: { TIMEZONE: 'America/Chicago', CDR_SS_ID: 'x' }, storeConfigured_: () => true,
+    DASHBOARD_PERIOD_KEYS: ['yesterday', 'mtd', 'ytd'], CDR_WARM_CACHE_KEY: 'cdr_warm_stamp_v1', CDR_WINDOW_CACHE_TTL: 21600,
+    cdrDataStamp_: () => stamp, cdrPartialDaysDegraded_: () => false,
+    CacheService: { getScriptCache: () => ({ get: (k) => store[k] || null, put: (k, v) => { store[k] = v; } }) },
+    getEmployeeRosterRows_: () => [['h'], ['Ann', 'a@x']], EMP: { NAME: 0 }, empRosterEmail_: (r) => r[1],
+    Utilities: { formatDate: () => '2026-11-09' },
+    dashboardPeriodRange_: (pk) => ({ yesterday: { from: '2026-11-06', to: '2026-11-06' }, mtd: { from: '2026-11-01', to: '2026-11-06' }, ytd: { from: '2026-01-01', to: '2026-11-06' } })[pk],
+    prevWorkdayIso_: () => '2026-11-06', isoFromUtc_: (d) => d.toISOString().slice(0, 10),
+    getCdrAgentMetrics_: (f, t) => { asked.push('dqe ' + f + '..' + t); return fail === 'dqe' ? { agents: {}, meta: { error: 'gone' } } : { agents: {}, meta: {} }; },
+    cdrAgentsOrThrow_: (r) => { if (r.meta.error) throw new Error(r.meta.error); return r.agents; },
+    getCsrTransferPerRepDaily_: () => ({ meta: {} }), getCdrDailyBreakdown_: (f, t) => { asked.push('daily ' + f + '..' + t); return {}; },
+    getCdrOutboundPerRep_: (f, t) => { asked.push('ob ' + f + '..' + t); return { agents: {} }; } });
+  ctx.console = { log() {}, warn() {} };
+  autoContract_(ctx);
+  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = -1;', ctx);
+  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  const wins = ctx.statsWarmWindows_(['2026-11-09'], () => '2026-11-06').length;
+  assert.ok(wins >= 10, 'sanity: there are Stats windows to leave (' + wins + ')');
+  // The budget is spent before the first Stats window.
+  let r = ctx.warmCdrMetricsCache();
+  assert.strictEqual(r.outcome.status, 'idle', 'THE REGRESSION: "partial" — the skipped windows were pushed onto the failures');
+  assert.ok(new RegExp('^' + wins + ' Stats window\\(s\\) left for the next run \\(time budget\\)$').test(r.outcome.message) && r.skipped === wins, r.outcome.message);
+  assert.deepStrictEqual([log.err, log.clr], [[], []], 'nothing is stamped on the health dot — and an earlier failure is not cleared by a run that did not finish');
+  assert.strictEqual(store.cdr_warm_stamp_v1, undefined, 'the marker is NOT kept: the next hour\'s run is not "nothing changed"');
+  assert.ok(asked.filter((x) => /^dqe/.test(x)).length === 3 && !asked.some((x) => /^ob /.test(x)), 'the dashboard windows were read; no Stats window was');
+  // The next hour, with room: it finishes, and only then remembers.
+  vm.runInContext('CDR_WARM_BUDGET_MS = 240000;', ctx);
+  r = ctx.warmCdrMetricsCache();
+  assert.deepStrictEqual([r.outcome.status, store.cdr_warm_stamp_v1, log.clr], ['ok', 'S1|2026-11-09', ['CdrCacheWarm']]);
+  // A read that really failed, in a run that also ran out of time: partial, the count beside it, never among the failures.
+  stamp = 'S2'; fail = 'dqe'; vm.runInContext('CDR_WARM_BUDGET_MS = -1;', ctx);
+  r = ctx.warmCdrMetricsCache();
+  assert.strictEqual(r.outcome.status, 'partial');
+  assert.ok(/yesterday: gone/.test(r.outcome.message) && new RegExp('\\(and ' + wins + ' Stats window\\(s\\) were left for the next run by the time budget\\)$').test(r.outcome.message), r.outcome.message);
+  assert.ok(r.outcome.skipped.length === 3 && !r.outcome.skipped.some((x) => /left for the next run/.test(x)), 'the named failures are the reads that failed: ' + JSON.stringify(r.outcome.skipped));
+  assert.ok(log.err.length === 1 && /^CdrCacheWarm:/.test(log.err[0]) && store.cdr_warm_stamp_v1 === 'S1|2026-11-09', 'stamped, and the marker not moved');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

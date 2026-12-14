@@ -2955,11 +2955,11 @@ function runRecAgo(msAgo, notes) {
         { key: 'eod', group: 'all', on: false, label: 'End of day: your action notes still open', inApp: 'Call Notes — Log and History' },
         { key: 'spanishAssigned', group: 'spanish', on: true, label: 'Spanish Inbox requests assigned to you', inApp: 'the Spanish Inbox and Needs you' },
         { key: 'adjustRequests', group: 'manager', on: true, label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
-        { key: 'missedPunch', group: 'manager', on: true, label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
+        { key: 'missedPunch', group: 'manager', on: true, viaBrief: true, label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
         { key: 'trainingQuestion', group: 'manager', on: true, label: 'A rep asked a training question', inApp: 'Team Notes' },
-        { key: 'flagDigests', group: 'manager', on: true, label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
-        { key: 'trainingOverdue', group: 'manager', on: true, label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
-        { key: 'deptReqReminder', group: 'manager', on: true, label: 'Department requests past their target', inApp: 'Dept Requests' },
+        { key: 'flagDigests', group: 'manager', on: true, viaBrief: true, label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
+        { key: 'trainingOverdue', group: 'manager', on: true, viaBrief: true, label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
+        { key: 'deptReqReminder', group: 'manager', on: true, viaBrief: true, label: 'Department requests past their target', inApp: 'Dept Requests' },
         { key: 'spanishEscalation', group: 'manager', on: true, label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
         { key: 'managerBrief', group: 'manager', on: true, label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
       ],
@@ -2970,6 +2970,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'system', label: 'The app\'s own alarms — automation health, the self-test, error spikes, the payroll export', why: 'Always emailed — they say the app itself needs a look.' },
       ],
       briefOn: true,
+      briefKey: 'managerBrief',   // F30 (Cycle 28): the four `viaBrief` rows above ride it
     },
     // 26post N: one switch pressed — the server's {success, on} answer.
     saveMyNotifyPrefs: function (changes) {
@@ -3046,6 +3047,7 @@ function runRecAgo(msAgo, notes) {
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
       activityLogFails: null,   // F30 (cycle 26): no ActivityLog row failed to write lately
+      deliveryLogFails: null,   // F34 (Cycle 28): no delivery-log row failed to write lately
       // The last PTO accrual reconcile pass (operator 2026-09-15). A CLEAN
       // pass: nothing topped up, and nothing the pass deliberately declined to
       // fix — but the shapes automationProblems_ reads must still be present,
@@ -3506,6 +3508,7 @@ function runRecAgo(msAgo, notes) {
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
       activityLogFails: null,   // F30 (cycle 26): no ActivityLog row failed to write lately
+      deliveryLogFails: null,   // F34 (Cycle 28): no delivery-log row failed to write lately
       // The last PTO accrual reconcile pass (operator 2026-09-15). A CLEAN
       // pass: nothing topped up, and nothing the pass deliberately declined to
       // fix — but the shapes automationProblems_ reads must still be present,

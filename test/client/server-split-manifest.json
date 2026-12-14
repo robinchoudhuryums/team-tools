@@ -6221,6 +6221,35 @@
     "spanishVmFold_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 Batch 4: the daily brief's one stream rule (BRIEF_STREAMS, BRIEF_NOTIFY_TYPE), its stand-down and per-manager helpers, the delivery beat (F30, F32), and the delivery-log failure window (F34)",
+   "added": [
+    "BRIEF_NOTIFY_TYPE",
+    "BRIEF_STREAMS",
+    "DIGEST_DELIVERY_FAIL_RECENT_MS",
+    "briefForManager_",
+    "briefSkipDayCarries_",
+    "briefStandDown_",
+    "briefStandInSplit_",
+    "managerBriefCarriesNow_",
+    "managerBriefSentRaw_"
+   ],
+   "removed": [],
+   "changed": [
+    "automationProblems_",
+    "computeAutomationHealth_",
+    "getMyNotifyPrefs",
+    "managerBriefSuppressionActive_",
+    "sendCallNotesUrgentDigest",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendTrainingOverdueDigest",
+    "warmCdrMetricsCache"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6479,6 +6508,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "90f0107914b7822c"
+  },
+  "BRIEF_NOTIFY_TYPE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "70a238532300c6e2"
+  },
+  "BRIEF_STREAMS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d641d2a950f9d2b2"
   },
   "CDR": {
    "file": "00_config.js",
@@ -7094,6 +7133,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "ebb9718fc9304266"
+  },
+  "DIGEST_DELIVERY_FAIL_RECENT_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "0e884d13929bdebe"
   },
   "DIGEST_DELIVERY_HEADERS": {
    "file": "00_config.js",
@@ -10653,7 +10697,7 @@
   "automationProblems_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "62b51c0e89e3d4b6"
+   "sha": "d094c47f640caa5c"
   },
   "automationRunKey_": {
    "file": "10_core.js",
@@ -10794,6 +10838,26 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "a1417e34df884144"
+  },
+  "briefForManager_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "266033aa1826b97b"
+  },
+  "briefSkipDayCarries_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "091fc03fb934f2f4"
+  },
+  "briefStandDown_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "e6da03ff919b42db"
+  },
+  "briefStandInSplit_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "fc8612795f6054a1"
   },
   "buildAdjustPunchIndex_": {
    "file": "20_timeclock.js",
@@ -11643,7 +11707,7 @@
   "computeAutomationHealth_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "2b856f9110dd6415"
+   "sha": "79ef049b093aefe7"
   },
   "computeCnEmailHash_": {
    "file": "30_callnotes.js",
@@ -13423,7 +13487,7 @@
   "getMyNotifyPrefs": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "2022776242f7561f"
+   "sha": "5950e4e788711449"
   },
   "getMyPayStatement": {
    "file": "20_timeclock.js",
@@ -15475,15 +15539,25 @@
    "kind": "function",
    "sha": "0ff5fe6898d371af"
   },
+  "managerBriefCarriesNow_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "9cf13c5345663ea3"
+  },
   "managerBriefSections_": {
    "file": "10_core.js",
    "kind": "function",
    "sha": "9ba2aecafa7106cc"
   },
+  "managerBriefSentRaw_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "8c75e92976ef4df6"
+  },
   "managerBriefSuppressionActive_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "2dff6411c3950a1f"
+   "sha": "0980682a380f65b3"
   },
   "managerClockOrderError_": {
    "file": "20_timeclock.js",
@@ -17673,7 +17747,7 @@
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "26bc57fc9ebf226c"
+   "sha": "03dbd683d8d1561c"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
@@ -17688,12 +17762,12 @@
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "cda6f62eb9fc637a"
+   "sha": "2b218135d59f3804"
   },
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "3f21a1ba6975da9b"
+   "sha": "f611e1ed4b24168b"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -17713,7 +17787,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "144e93bb1febd33f"
+   "sha": "c6af8729430c6fbb"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -17743,7 +17817,7 @@
   "sendTrainingOverdueDigest": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "81700d057877bd3c"
+   "sha": "21f7b7bdcb501013"
   },
   "sendTrainingOverdueEmail_": {
    "file": "80_training.js",
@@ -18788,7 +18862,7 @@
   "warmCdrMetricsCache": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "9871f369f5486658"
+   "sha": "53bd95983b76b4f9"
   },
   "withAutomationErrorLock_": {
    "file": "10_core.js",

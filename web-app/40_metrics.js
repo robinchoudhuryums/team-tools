@@ -3264,9 +3264,15 @@ function warmCdrMetricsCache() {
         else if (w.fam === 'ob') { var o = getCdrOutboundPerRep_(w.from, w.to, names); if (o && o.error && !o.steady) throw new Error(o.error); }
       } catch (e) { failed.push(w.fam + ' ' + w.from + '..' + w.to + ': ' + e.message); }
     });
-    if (skipped) failed.push(skipped + ' Stats window(s) left for the next run (time budget)');
-    console.log('warmCdrMetricsCache: ' + DASHBOARD_PERIOD_KEYS.length + ' dashboard windows + the Stats trend + ' + (statsWins.length - skipped) + ' Stats windows, ' + (Date.now() - t0) + ' ms' + (failed.length ? ', failed ' + failed.join('; ') : ''));
-    if (failed.length) return { outcome: automationOutcome_('partial', 'Some call-data windows could not be read ahead: ' + failed.join('; '), failed) };
+    // F35 (Cycle 28): windows left for the next hour by the time budget are
+    // not a failure — they were pushed onto `failed`, so every busy hour ended
+    // `partial` and put the job on the health dot (g02). They are counted on
+    // their own; the run ends `idle` below when that is all that happened.
+    console.log('warmCdrMetricsCache: ' + DASHBOARD_PERIOD_KEYS.length + ' dashboard windows + the Stats trend + ' + (statsWins.length - skipped) + ' Stats windows, ' + (Date.now() - t0) + ' ms' + (skipped ? ', ' + skipped + ' left for the next run (time budget)' : '') + (failed.length ? ', failed ' + failed.join('; ') : ''));
+    if (failed.length) {
+      return { outcome: automationOutcome_('partial', 'Some call-data windows could not be read ahead: ' + failed.join('; ') +
+        (skipped ? ' (and ' + skipped + ' Stats window(s) were left for the next run by the time budget)' : ''), failed) };
+    }
     // Batch PD: a round read without the Partial Days marks is kept by no
     // reader (cdrPartialDaysDegraded_), so nothing was read ahead — said.
     if (cdrPartialDaysDegraded_()) {
@@ -3278,6 +3284,11 @@ function warmCdrMetricsCache() {
       var big = _cdrCacheOversize.map(function (o) { return o.what + ' (' + o.bytes + ' bytes)'; });
       return { outcome: automationOutcome_('partial', 'Some call-data windows were read but are too large to keep in the cache (100 KB each): ' + big.join('; '), big) };
     }
+    // F35: nothing failed, but the budget left Stats windows unread. `idle` —
+    // neither a failure nor a clean pass: an earlier failure stays stamped, and
+    // the marker is NOT kept, so the next hour's run reads what is left (the
+    // windows read now come back from the cache, so each run gets further).
+    if (skipped) return { skipped: skipped, outcome: automationOutcome_('idle', skipped + ' Stats window(s) left for the next run (time budget)') };
     try { cache.put(CDR_WARM_CACHE_KEY, marker, CDR_WINDOW_CACHE_TTL); } catch (e) {}
     return { outcome: automationOutcome_('ok') };
   });

@@ -231,33 +231,33 @@ function sendTrainingOverdueDigest() {
     // nudge rides the 8am brief instead — but the employee-side reminders
     // below always send (the deadline reminds both sides, INV-135).
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
-      Logger.log('Training-overdue manager nudge: consolidated into the daily brief.');
-      logDigestDelivery_('trainingOverdue', mgrEmails, 'suppressed', null, 'rode the daily brief');   // G3
-    } else {
-      mgrEmails.forEach(function (email) {
-        const mgr = { email: email, isManager: true };
-        const scopedDocs = overdueDocs.filter(function (od) {
-          return empDocCanManagerSee_(mgr, od.doc);
-        });
-        const scopedCoaching = overdueCoaching.filter(function (oc) {
-          return coachCanManagerSee_(mgr, oc.item);
-        });
-        const scopedOneOnOnes = dueOneOnOnes[String(email || '').toLowerCase().trim()] || [];
-        // Silent only on a genuine all-clear: an unreadable source is not one.
-        const items = overdueTraining.length + scopedDocs.length + scopedCoaching.length + scopedOneOnOnes.length;
-        if (!items && !unread.length) { logDigestDelivery_('trainingOverdue', email, 'empty', 0, 'nothing overdue'); return; }   // nothing for this manager (G3)
-        if (notifyOff_(email, 'trainingOverdue', 'trainingOverdue', items)) return;   // 26post N
-        try {
-          sendTrainingOverdueEmail_(email, overdueTraining, scopedDocs, scopedCoaching, todayIso, unread, scopedOneOnOnes);
-          sent++;
-          logDigestDelivery_('trainingOverdue', email, 'sent', items, unread.length ? 'incomplete — could not read ' + unread.join(' and ') : '');   // G3
-        } catch (e) {
-          sendFailed++; lastSendError = String((e && e.message) || e); console.warn('sendTrainingOverdueDigest to ' + email + ' failed: ' + lastSendError);
-          logDigestDelivery_('trainingOverdue', email, 'failed', items, lastSendError);   // G3
-        }
+    // F30 (Cycle 28): …for the managers the brief REACHES. One who turned the
+    // brief's email off is nudged here as before the brief
+    // (briefStandDown_ records the rest: 'suppressed' / 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), mgrEmails, 'trainingOverdue', 'trainingOverdue', null);   // G3
+    if (stand.covered.length) Logger.log('Training-overdue manager nudge: consolidated into the daily brief for ' + stand.covered.length + ' manager(s).');
+    stand.apart.forEach(function (email) {
+      const mgr = { email: email, isManager: true };
+      const scopedDocs = overdueDocs.filter(function (od) {
+        return empDocCanManagerSee_(mgr, od.doc);
       });
-    }
+      const scopedCoaching = overdueCoaching.filter(function (oc) {
+        return coachCanManagerSee_(mgr, oc.item);
+      });
+      const scopedOneOnOnes = dueOneOnOnes[String(email || '').toLowerCase().trim()] || [];
+      // Silent only on a genuine all-clear: an unreadable source is not one.
+      const items = overdueTraining.length + scopedDocs.length + scopedCoaching.length + scopedOneOnOnes.length;
+      if (!items && !unread.length) { logDigestDelivery_('trainingOverdue', email, 'empty', 0, 'nothing overdue'); return; }   // nothing for this manager (G3)
+      if (notifyOff_(email, 'trainingOverdue', 'trainingOverdue', items)) return;   // 26post N
+      try {
+        sendTrainingOverdueEmail_(email, overdueTraining, scopedDocs, scopedCoaching, todayIso, unread, scopedOneOnOnes);
+        sent++;
+        logDigestDelivery_('trainingOverdue', email, 'sent', items, unread.length ? 'incomplete — could not read ' + unread.join(' and ') : '');   // G3
+      } catch (e) {
+        sendFailed++; lastSendError = String((e && e.message) || e); console.warn('sendTrainingOverdueDigest to ' + email + ' failed: ' + lastSendError);
+        logDigestDelivery_('trainingOverdue', email, 'failed', items, lastSendError);   // G3
+      }
+    });
     // v2 — also nudge the EMPLOYEE about their own overdue documents (one
     // email per employee). Best-effort per recipient.
     let empNudged = 0;
