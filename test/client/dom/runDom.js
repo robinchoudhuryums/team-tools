@@ -19850,6 +19850,17 @@ test('Cycle 28 F71 DOM: "Log coaching" from Mine — the drawer reads the roster
   h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }] }, 'getEmployeesList');
   assert.deepStrictEqual([sel().disabled, sel().options.length], [false, 2]);
   h.read('coachCloseDrawer_')();
+  // "A good copy is held" has two halves, and each is asked on its own (a case that fails
+  // both at once proves neither): a copy that carries an error, and an answer with no list.
+  h.run.drain();
+  h.read("COACH_STATE.emps = { error: 'an earlier failure', employees: [] }");
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'a copy that carries an error is not a good copy, whatever else it carries');
+  h.read('coachCloseDrawer_')(); h.run.drain();
+  h.read('COACH_STATE.emps = {}');
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'nor is an answer with no list at all');
+  h.read('coachCloseDrawer_')(); h.run.drain();
 });
 
 test('Cycle 28 F78 DOM: Team Training\'s reload after the manager\'s own action draws the result and KEEPS a half-filled Assign form — a revoke or a quiz delete wiped the picked item, the ticked employees and the due date; a deleted quiz does not stay picked; a failed re-read is a toast over the view; the assign\'s own success still resets', async () => {
