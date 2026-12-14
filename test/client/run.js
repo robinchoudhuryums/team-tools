@@ -42794,6 +42794,13 @@ const hb34Day_ = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(
 /** A clock for the reminder pins (26post R8 sends on workdays only). Hoisted:
  *  c26Clock_ is declared further down the file. */
 function hb34Clock_(at) { return class extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }; }
+/** FO-28-13 (Cycle 28): a WORKDAY for a pin that drives the reminder run for something other than its calendar rule.
+ *  Three such pins ran it on the real clock, so each was red every Saturday and Sunday (UTC) — and with them the
+ *  counts check and CI. The instant is computed from TODAY, never typed (g116's thirtieth): now on a weekday, the same
+ *  time on Monday after a weekend — by the UTC day, which is the day hbServer_'s Utilities.formatDate gives hbDay_.
+ *  Read with `new Date()`, never `Date.now()`: an earlier pin leaves this realm's Date.now frozen (g116's seventeenth),
+ *  and the first draft of this helper took 2026-09-28 for today from it. */
+function hbWorkdayMs_(now) { const t = now == null ? new Date().getTime() : now; const dow = new Date(t).getUTCDay(); return t + (dow === 6 ? 2 : (dow === 0 ? 1 : 0)) * 86400000; }
 function hb34World_(retrainIn, flagged, extra) {
   const tabs = hb32Tabs_();
   if (retrainIn !== null) tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.0', changelog: [{ id: 'man-1-1', date: hb34Day_(retrainIn), num: '1.1', summary: 'Changed', retraining: flagged }] })]];
@@ -42932,6 +42939,38 @@ test('26post R8 (operator 2026-12-03, FO-26-31): the handbook\'s reminder emails
   const cli = vm.createContext({ Date, Number, String });
   vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), cli);
   assert.ok(/not sent — a weekend/.test(cli.hbReminderRunText_({ at: sat, status: 'idle' }, sat)));
+});
+
+test('FO-28-13 (Cycle 28): a pin that drives the reminder run names its clock — three ran it on the real clock and were red every weekend; the workday helper moves a Saturday or Sunday to Monday and nothing else (driven + a derived net)', () => {
+  // The helper: by the UTC day, the same time of day, a weekday untouched.
+  const sat = Date.UTC(2026, 11, 12, 0, 0, 1), sun = Date.UTC(2026, 11, 13, 23, 59, 59), fri = Date.UTC(2026, 11, 11, 23, 59, 59), mon = Date.UTC(2026, 11, 14, 0, 0, 0);
+  assert.deepStrictEqual([sat, sun, fri, mon].map((t) => new Date(hbWorkdayMs_(t)).toISOString()),
+    ['2026-12-14T00:00:01.000Z', '2026-12-14T23:59:59.000Z', '2026-12-11T23:59:59.000Z', '2026-12-14T00:00:00.000Z']);
+  for (let i = 0; i < 14; i++) {
+    const t = hbWorkdayMs_(sat + i * 86400000), dow = new Date(t).getUTCDay();
+    assert.ok(dow >= 1 && dow <= 5 && t >= sat + i * 86400000 && t - (sat + i * 86400000) <= 2 * 86400000, 'day ' + i);
+  }
+  // It is the day the run itself asks about: driven on the helper's instant for a real Saturday and a real Sunday, reminders go out.
+  [sat, sun].forEach((t) => {
+    const idle = hb34World_(null, false, { Date: hb34Clock_(t) });
+    idle.__props().HANDBOOK_REMINDERS = 'on';
+    assert.strictEqual(hbPlainV_(hbAs_(idle, 'owner@example.org').hbSendTrainingReminders()).status, 'idle', 'the control: a weekend run sends nothing');
+    const sb = hb34World_(null, false, { Date: hb34Clock_(hbWorkdayMs_(t)) });
+    sb.__props().HANDBOOK_REMINDERS = 'on';
+    assert.strictEqual(hbPlainV_(hbAs_(sb, 'owner@example.org').hbSendTrainingReminders()).status, 'ok');
+  });
+  // The net, DERIVED from this file: every test that calls the run hands its world a clock. A run on the real clock passes on
+  // five days of seven — the counts check and CI went red with it on the other two.
+  const self = fs.readFileSync(__filename, 'utf8');
+  const starts = [];
+  const re = /^test(?:NeedsDeps)?\(/gm;
+  let m;
+  while ((m = re.exec(self))) starts.push(m.index);
+  const CALL = 'hbSendTraining' + 'Reminders()', CLOCK = 'hb34' + 'Clock_(';
+  const drivers = starts.map((at, i) => self.slice(at, i + 1 < starts.length ? starts[i + 1] : self.length)).filter((body) => body.indexOf(CALL) >= 0);
+  assert.ok(drivers.length >= 7, 'non-vacuous — the run is driven by the HB3.4, R8, F54, F47, FO-26-49 and FO-26-95 pins and this one: ' + drivers.length);
+  const bare = drivers.filter((body) => body.indexOf(CLOCK) < 0).map((body) => body.slice(0, 70));
+  assert.deepStrictEqual(bare, [], 'a pin that drives the reminder run on the real clock');
 });
 
 // HB2.2 — bookmarks (the reader's account) and notes (the browser, synced to
@@ -49015,9 +49054,12 @@ test('F54 (cycle 26): the reminder run\'s helpers — the link a reader can open
 
 test('F54 (cycle 26): every reminder run records what it did, the sent list is written as the run goes, one run at a time, and the link is the deployed address (driven)', () => {
   const outcome = (sb) => JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME || 'null');
+  // FO-28-13: every world here runs on one workday — 26post R8 sends nothing on a weekend, and that is R8's pin to drive, not this one's.
+  const at = hbWorkdayMs_(), ON = { Date: hb34Clock_(at) };
+  const on = (extra) => Object.assign({}, ON, extra || {});
   const late = (sb) => hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { departments: ['1 · Intro'] } });
   // Off: said, and recorded as off.
-  const sb = c26Team_(2, { serviceUrl: 'https://script.google.com/a/macros/ex.org/s/HB/dev' });
+  const sb = c26Team_(2, on({ serviceUrl: 'https://script.google.com/a/macros/ex.org/s/HB/dev' }));
   late(sb);
   hbAs_(sb, 'owner@example.org');
   assert.ok(/Reminders are off/.test(sb.hbSendTrainingReminders().skipped));
@@ -49035,22 +49077,22 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   r = hbPlainV_(hbAs_(sb, 'owner@example.org').hbSendTrainingReminders());
   assert.deepStrictEqual([r.status, r.sent, sb.__mails.length], ['ok', 0, 3]);
   // HANDBOOK_URL overrides the link.
-  const u = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on', HANDBOOK_URL: 'https://go.example.org/handbook' }) });
+  const u = c26Team_(0, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on', HANDBOOK_URL: 'https://go.example.org/handbook' }) }));
   late(u); hbAs_(u, 'owner@example.org').hbSendTrainingReminders();
   assert.ok(/href="https:\/\/go\.example\.org\/handbook"/.test(u.__mails[0].htmlBody));
   // A run already in progress: this one sends nothing and does NOT write over the other's outcome; a stale claim does not block.
-  const two = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  const two = c26Team_(0, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) }));
   late(two); hbAs_(two, 'owner@example.org');
-  two.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() + 60000);
-  const runningAt = Date.now() - 60000;   // started a minute ago: still running (FO-26-95)
+  two.__props().HANDBOOK_REMINDERS_RUNNING = String(at + 60000);
+  const runningAt = at - 60000;   // started a minute ago: still running (FO-26-95)
   two.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify({ status: 'running', at: runningAt });
   r = hbPlainV_(two.hbSendTrainingReminders());
   assert.deepStrictEqual([/Another reminder run is in progress/.test(r.skipped), two.__mails.length, outcome(two).at], [true, 0, runningAt], 'THE REGRESSION: two runs at once each read the sent list before the other wrote it');
-  two.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() - 1);
+  two.__props().HANDBOOK_REMINDERS_RUNNING = String(at - 1);
   assert.strictEqual(hbPlainV_(two.hbSendTrainingReminders()).sent, 1, 'a claim that has run out is not a run');
   // Some sends fail: partial, with the first error; the failed reader is not on the sent list and is tried again.
   let missedOnce = false;
-  const part = c26Team_(2, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), mailFail: (m) => (m.to === 'r1@ex.org' && !missedOnce ? (missedOnce = true) : false) });
+  const part = c26Team_(2, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), mailFail: (m) => (m.to === 'r1@ex.org' && !missedOnce ? (missedOnce = true) : false) }));
   late(part);
   r = hbPlainV_(hbAs_(part, 'owner@example.org').hbSendTrainingReminders());
   assert.deepStrictEqual([r.status, r.sent, r.failed, r.error], ['partial', 2, 1, 'Service invoked too many times']);
@@ -49061,28 +49103,28 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   assert.deepStrictEqual([r.status, r.sent, readers.map((m) => m.to).sort()], ['ok', 1, ['r0@ex.org', 'r1@ex.org', 'rep@ex.org']], 'the one who was missed, and only them');
   assert.strictEqual(part.__mails.length - readers.length, 1, 'one admins\' alert, for the partial run only');
   // Every send fails: failed. The store cannot be opened: failed, with the reason — the run used to return an object nobody read.
-  const none = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), mailFail: true });
+  const none = c26Team_(0, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), mailFail: true }));
   late(none);
   assert.strictEqual(hbPlainV_(hbAs_(none, 'owner@example.org').hbSendTrainingReminders()).status, 'failed');
-  const shut = hbServer_(Object.assign({ tabs: hb32Tabs_(), hbTabs: {}, openFail: ['hbss'] }, HB_PPL_ENV, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) }));
+  const shut = hbServer_(Object.assign({ tabs: hb32Tabs_(), hbTabs: {}, openFail: ['hbss'] }, HB_PPL_ENV, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) })));
   r = hbPlainV_(hbAs_(shut, 'owner@example.org').hbSendTrainingReminders());
   assert.deepStrictEqual([r.status, /Could not open the Handbook spreadsheet/.test(r.error), /Could not open/.test(outcome(shut).error), shut.__props().HANDBOOK_REMINDERS_RUNNING], ['failed', true, true, undefined]);
   // The sent list is written DURING the run: by the 26th email the first 25 are on it, and the outcome says "running".
   let seenAt26 = null;
   const every = c26Const_(sb, 'HB_REMINDERS_SAVE_EVERY');
-  const big = c26Team_(every + 1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }),
-    mailFail: (m, sent) => { if (sent.length === every && !seenAt26) seenAt26 = { last: Object.keys(hbPlainV_(big.hbRemindersLast_({ getProperty: (k) => big.__props()[k] || null }, big.hbDay_(new Date())))).length, status: outcome(big).status }; return false; } });
+  const big = c26Team_(every + 1, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }),
+    mailFail: (m, sent) => { if (sent.length === every && !seenAt26) seenAt26 = { last: Object.keys(hbPlainV_(big.hbRemindersLast_({ getProperty: (k) => big.__props()[k] || null }, big.hbDay_(new Date(at))))).length, status: outcome(big).status }; return false; } }));
   late(big);
   r = hbPlainV_(hbAs_(big, 'owner@example.org').hbSendTrainingReminders());
   assert.deepStrictEqual([r.sent, seenAt26], [every + 2, { last: every, status: 'running' }],
     'THE REGRESSION: the list was written once, after the loop — a run cut off part-way recorded nobody, and the next emailed them all again');
   // The list cannot be kept (a property that will not take it): the emails went, and the outcome says a second run may repeat them.
-  const full = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), propFail: (k) => /^HANDBOOK_REMINDERS_LAST/.test(k) });
+  const full = c26Team_(0, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), propFail: (k) => /^HANDBOOK_REMINDERS_LAST/.test(k) }));
   late(full);
   r = hbPlainV_(hbAs_(full, 'owner@example.org').hbSendTrainingReminders());
   assert.deepStrictEqual([r.status, r.sent, r.notRecorded, outcome(full).notRecorded], ['partial', 1, true, true]);
   // The run cannot even take its claim (the properties will not write): a failed run, said — never a throw nobody sees.
-  const dead = c26Team_(0, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), propFail: (k) => k === 'HANDBOOK_REMINDERS_RUNNING' });
+  const dead = c26Team_(0, on({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), propFail: (k) => k === 'HANDBOOK_REMINDERS_RUNNING' }));
   late(dead);
   r = hbPlainV_(hbAs_(dead, 'owner@example.org').hbSendTrainingReminders());
   // FO-26-95: no reader is emailed; the admins are told the run could not start.
@@ -49165,7 +49207,10 @@ test('F45 (cycle 26): the bar\'s section has ONE writer and one reader — hbMar
 });
 
 test('F47 (cycle 26): a changelog that cannot be read is an ERROR for every read of where sign-offs stand — never "nothing flagged", which read a "read it again" as signed and an overdue plan as done; a handbook with no changelog has flagged nothing (driven)', () => {
-  const sb = hb34World_(null, false);
+  // FO-28-13: one workday for the whole world — the reminder run at the end sends nothing on a weekend (26post R8),
+  // and the changelog's dates are counted from the same clock the sign-offs are stamped by.
+  const at = hbWorkdayMs_(), day = (n) => new Date(at + n * 86400000).toISOString().slice(0, 10);
+  const sb = hb34World_(null, false, { Date: hb34Clock_(at) });
   hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
   hbAs_(sb, 'rep@ex.org');
   // No changelog at all: nothing is flagged, and that is an answer.
@@ -49180,7 +49225,7 @@ test('F47 (cycle 26): a changelog that cannot be read is an ERROR for every read
   assert.strictEqual(hbPlainV_(sb.hbMySignOffs()).signoffs['section:man-1-1'].state, 'signed');
   sb.__tabs.ManualMeta = keptMeta; sb.__cacheClear();
   // The control: a change flagged for retraining asks again — the plan is not done, and overdue.
-  sb.__tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.1', changelog: [{ id: 'man-1-1', date: hb34Day_(1), num: '1.1', summary: 'Changed', retraining: true }] })]];
+  sb.__tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.1', changelog: [{ id: 'man-1-1', date: day(1), num: '1.1', summary: 'Changed', retraining: true }] })]];
   sb.__cacheClear();
   assert.strictEqual(hbPlainV_(sb.hbMySignOffs()).signoffs['section:man-1-1'].state, 'resign');
   assert.deepStrictEqual(hbPlainV_(sb.hbMyTraining()).plans.map((p) => [p.done, p.overdue]), [[0, true]]);
@@ -49203,7 +49248,7 @@ test('F47 (cycle 26): a changelog that cannot be read is an ERROR for every read
   assert.deepStrictEqual([run.status, said.test(run.error), sb.__mails.length, run.alert], ['failed', true, 1, 'sent'], JSON.stringify(run));
   assert.ok(/Handbook reminders: the run failed/.test(sb.__mails[0].subject), 'it is the admins\' alert');
   // Readable again: the same answers as before.
-  sb.__tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.1', changelog: [{ id: 'man-1-1', date: hb34Day_(1), num: '1.1', summary: 'Changed', retraining: true }] })]];
+  sb.__tabs.ManualMeta = [['Meta'], [JSON.stringify({ version: '3.1', changelog: [{ id: 'man-1-1', date: day(1), num: '1.1', summary: 'Changed', retraining: true }] })]];
   sb.__cacheClear();
   assert.strictEqual(hbPlainV_(hbAs_(sb, 'rep@ex.org').hbMySignOffs()).signoffs['section:man-1-1'].state, 'resign');
   // Both readers of the list go through the one helper — neither reads the meta for itself.
@@ -56550,6 +56595,8 @@ test('FO-26-98 (operator 2026-12-09): an article image no stored text names — 
 test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up its claim once no execution could still be running, and the next run says so; a failed or partial run, or one that found the last cut off, emails the handbook admins — counts and the reason, never a reader\'s address — and Team progress says both (driven)', () => {
   const outcome = (sb) => JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME || 'null');
   const late = (sb) => hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { departments: ['1 · Intro'] } });
+  // FO-28-13: the driven worlds run on one workday (26post R8 sends nothing on a weekend).
+  const at = hbWorkdayMs_(), ON = { Date: hb34Clock_(at) };
   const MAX = c26Const_(c26Team_(0, {}), 'HB_REMINDERS_RUN_MAX_MS');
   assert.ok(MAX >= 360000 && MAX < 900000, 'longer than Apps Script\'s six-minute execution, shorter than the 15-minute claim: ' + MAX);
   // Pure: the cut-off rule and when the admins hear.
@@ -56563,10 +56610,10 @@ test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up it
   assert.ok(/finished with problems/.test(text) && /2 sent, 1 could not be sent, 3 people overdue/.test(text) && /Service invoked too many times/.test(text) && /2026-12-08 13:00 UTC, was cut off/.test(text) && /https:\/\/x\/exec/.test(text), text);
   assert.ok(!/@/.test(text), 'no address rides the alert');
   // Driven: a run cut off two hours ago still holds its 15-minute claim — THE REGRESSION: the next run was refused until it expired.
-  const sb = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  const sb = c26Team_(1, Object.assign({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) }, ON));
   late(sb); hbAs_(sb, 'owner@example.org');
-  const cutAt = Date.now() - MAX - 60000;
-  sb.__props().HANDBOOK_REMINDERS_RUNNING = String(Date.now() + 600000);
+  const cutAt = at - MAX - 60000;
+  sb.__props().HANDBOOK_REMINDERS_RUNNING = String(at + 600000);
   sb.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify({ status: 'running', at: cutAt });
   const r = hbPlainV_(sb.hbSendTrainingReminders());
   assert.deepStrictEqual([r.status, r.sent, r.previousCutOff, r.alert], ['ok', 2, cutAt, 'sent'], 'THE RECOVERY: the run goes ahead, says what it found and tells the admins: ' + JSON.stringify(r));
@@ -56574,7 +56621,7 @@ test('FO-26-95 (operator 2026-12-09): a reminder run cut off mid-way gives up it
   assert.ok(alerts.length === 1 && /a run was cut off/.test(alerts[0].subject) && alerts[0].to === 'owner@example.org', JSON.stringify(alerts.map((m) => [m.to, m.subject])));
   assert.deepStrictEqual([outcome(sb).previousCutOff, outcome(sb).alert, sb.__props().HANDBOOK_REMINDERS_RUNNING], [cutAt, 'sent', undefined]);
   // A clean run with nothing cut off emails nobody but the readers.
-  const quiet = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) });
+  const quiet = c26Team_(1, Object.assign({ props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }) }, ON));
   late(quiet);
   const q = hbPlainV_(hbAs_(quiet, 'owner@example.org').hbSendTrainingReminders());
   assert.ok(q.status === 'ok' && !q.alert && quiet.__mails.every((m) => !/^Handbook reminders:/.test(m.subject)), JSON.stringify(q));
