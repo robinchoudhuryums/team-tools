@@ -19969,3 +19969,209 @@ test('Cycle 28 F78 DOM: an action on one letterhead card keeps what is typed on 
   await hSettle_();
   assert.deepStrictEqual([card('ums').querySelector('.ed-lh-in-addr').value, card('').querySelector('.ed-lh-in-name').value], ['1 Main St\nPlano, TX', ''], 'a fresh mount shows the stored values');
 });
+
+// ── Cycle 28 Batch 6 — QA: reach and recordings ─────────────────────────────
+section('DOM harness — Cycle 28 Batch 6: QA reach and recordings');
+
+const qa6dCalls_ = (h, m) => h.run.calls.filter((c) => c.method === m);
+
+test('Cycle 28 F46 (DOM): a recording the page\'s list does not hold is asked for and opened — it used to open nothing; "not in the list" and a failed read each put the queue back and say which; an answer for a visit that has moved on is dropped', () => {
+  const queue = qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 });
+  const h = qa1dBoot_(queue);
+  qa2dDetailRpcs_(h);
+  const older = qa2dItem_('olderCall0001', { status: 'done', agent: 'Ana Reyes', sharedMs: 0 });
+  // 1. In the list: opened at once, no read.
+  h.read('qaOpenDetail_')('u1');
+  assert.ok(h.$('#qa-det-head') && qa6dCalls_(h, 'qaGetRecording').length === 0, 'a listed recording opens from the list');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  // 2. Not in the list: the get-one read, a loader while it runs, the detail when it answers.
+  h.read('qaOpenDetail_')('olderCall0001');
+  assert.deepStrictEqual(qa6dCalls_(h, 'qaGetRecording').map((c) => c.args), [['olderCall0001']], 'THE REGRESSION: `if (!rec) return;` — nothing was asked and nothing was said');
+  assert.ok(/Opening the recording/.test(h.$('#view-area').textContent) && !h.$('#qa-det-head'), 'a loader, not a dead click');
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(h.$('#qa-det-head') && h.read('QA_STATE').det.fileId === 'olderCall0001', 'the detail opened on the fetched recording');
+  assert.ok(h.$('#qa-det-head').textContent.indexOf('extension 412') >= 0, 'drawn by the detail\'s own renderer');
+  assert.deepStrictEqual(h.audioAsked, ['u1', 'olderCall0001'], 'and its audio is asked for like any other');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  // 3. Not found: the queue is put back and the reason said — as a warning, not an error.
+  h.read('qaOpenDetail_')('nobodyHere001');
+  h.run.flushSuccess({ success: false, notFound: true, error: 'That recording is not in the recordings list.' }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(h.$('#qa-drop') && !h.$('#qa-det-head'), 'the queue is back');
+  assert.ok(qa2dToasts_(h).some((t) => /That recording is not in the recordings list — it cannot be opened\./.test(t)), qa2dToasts_(h).join(' | '));
+  // 4. A lookup that failed is a different sentence (g128) — both as an answer and as a transport failure.
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.run.flushSuccess({ success: false, error: 'the QA spreadsheet did not open' }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(qa2dToasts_(h).some((t) => /Could not open the recording: the QA spreadsheet did not open Try again\./.test(t)) && h.$('#qa-drop'), qa2dToasts_(h).join(' | '));
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.run.flushFailure(new Error('network down'), 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(qa2dToasts_(h).some((t) => /Could not open the recording: network down Try again\./.test(t)) && h.$('#qa-drop'));
+  // 5. A stale answer: the reviewer opened another recording meanwhile, or left the tab.
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.read('qaOpenDetail_')('u1');
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');
+  h.flushTimers();
+  assert.strictEqual(h.read('QA_STATE').det.fileId, 'u1', 'an answer that lands after another recording was opened does not replace it (g81)');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.read('qaOpenDetail_')('olderCall0002');
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');   // the first request's answer
+  h.flushTimers();
+  assert.ok(!h.read('QA_STATE').det, 'the earlier of two opens is not the one drawn');
+  h.run.flushSuccess({ success: true, recording: qa2dItem_('olderCall0002') }, 'qaGetRecording');
+  h.flushTimers();
+  assert.strictEqual(h.read('QA_STATE').det.fileId, 'olderCall0002');
+});
+
+test('Cycle 28 F46 (DOM): a Log card for a call older than the list opens it — the parked hint goes through the same opener', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const today = new Date().toISOString().slice(0, 10);
+  h.run.respond('getQaLog', () => ({ self: 'E-1', selfName: 'Me', isManager: true, reviewer: '', from: today, to: today, todayYmd: today, criteria: [], agentOptions: ['Ana Reyes'],
+    reviewers: [{ empId: 'E-1', name: 'Me' }], pending: [], total: 1, cap: 300, truncated: false,
+    entries: [{ scorecardId: 'sc1', fileId: 'olderCall0001', recordingName: 'An older call', agent: 'Ana Reyes', agentEmpId: 'E-1088', recordingStatus: 'done', recordingCreatedMs: 1,
+      manual: false, deleted: true, indexed: true, reviewerEmpId: 'E-1', reviewerName: 'Me', createdMs: Date.now(), day: today, ratings: {}, notes: 'n', avg: 4, comments: 0 }] }));
+  h.window.enterTool('qa', 'qaLog');
+  h.flushTimers();
+  const card = h.$('.qa-log-card');
+  assert.ok(card && card.querySelector('.qa-gone-pill') && card.querySelector('.qa-gone-pill').textContent === 'deleted', 'F48: the Log marks an entry whose recording was deleted');
+  assert.ok(card.querySelector('button.qa-log-name'), 'and it is still a button');
+  h.read('qaLogOpen_')('olderCall0001');
+  h.flushTimers();
+  assert.strictEqual(h.read('currentView'), 'qaQueue');
+  assert.deepStrictEqual(qa6dCalls_(h, 'qaGetRecording').map((c) => c.args), [['olderCall0001']], 'THE REGRESSION: the hint named a recording the queue did not hold, and the page sat on the queue');
+  h.run.flushSuccess({ success: true, recording: qa2dItem_('olderCall0001', { status: 'done', agent: 'Ana Reyes', sharedMs: 5, deletedMs: 1795000000000, assignee: 'rev@umsupply.com' }) }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(h.$('#qa-det-head') && h.$('#qa-det-head .qa-gone-pill'), 'the detail opened, in its deleted state');
+});
+
+test('Cycle 28 F48 (DOM): a deleted recording\'s detail offers what the server still takes and nothing it refuses — no status button, no audio asked; Unshare withdraws the share and goes; Release lets its reviewer go', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const del = qa2dItem_('deletedCall01', { status: 'done', agent: 'Ana Reyes', sharedMs: 5, deletedMs: 1795000000000, assignee: 'rev@umsupply.com' });
+  h.read('qaOpenDetail_')('deletedCall01');
+  h.run.flushSuccess({ success: true, recording: del }, 'qaGetRecording');
+  h.flushTimers();
+  const actions = () => Array.from(h.$$('#qa-det-head .qa-det-actions button')).map((b) => b.textContent.trim());
+  assert.deepStrictEqual(actions(), ['Release'], 'THE REGRESSION SHAPE: Reopen, Take next and Delete would each be refused by the server — only Release is offered');
+  assert.deepStrictEqual(h.audioAsked, [], 'no audio is asked for a deleted recording');
+  assert.ok(/A manager deleted this recording from the queue on /.test(h.$('#qa-audio-slot').textContent) && /is kept/.test(h.$('#qa-audio-slot').textContent));
+  assert.ok(!h.$('#qa-agent-input') && !h.$('#qa-agent-save'), 'the agent is shown, not edited');
+  assert.ok(/Ana Reyes/.test(h.$('#qa-agent-row').textContent) && /still on the agent.s My Reviews tab, marked as deleted\. Unshare takes it off\./.test(h.$('#qa-agent-row').textContent));
+  const share = h.$('#qa-share-btn');
+  assert.ok(share && share.textContent === 'Unshare');
+  const sharedCalls = [], assignCalls = [];   // (an auto-answered call is not kept in run.calls — the responder records it)
+  h.run.respond('qaSetRecordingShared', (fid, on) => { sharedCalls.push([fid, on]); return { success: true, sharedMs: on ? 9 : 0 }; });
+  h.read('qaToggleShared_')();
+  h.flushTimers();
+  assert.deepStrictEqual(sharedCalls, [['deletedCall01', false]], 'the share is withdrawn — never set');
+  assert.ok(!h.$('#qa-share-btn') && !/shared with agent/.test(h.$('#qa-agent-row').textContent), 'once unshared, the button is gone: a deleted recording is not shared again');
+  // Release.
+  h.run.respond('qaAssignRecording', (fid, target) => { assignCalls.push([fid, target]); return { success: true, assignee: target }; });
+  h.read('qaAssign_')('deletedCall01', '');
+  h.flushTimers();
+  assert.deepStrictEqual(assignCalls, [['deletedCall01', '']]);
+  assert.deepStrictEqual(actions(), [], 'released: nothing more to do here');
+  // A reviewer who is neither the assignee nor a manager is offered no Release.
+  const h2 = qa1dBoot_(qa1dQueue_({ isManager: false, recordings: [], total: 0 }));
+  qa2dDetailRpcs_(h2);
+  h2.read('qaOpenDetail_')('deletedCall01');
+  h2.run.flushSuccess({ success: true, recording: del }, 'qaGetRecording');
+  h2.flushTimers();
+  assert.strictEqual(h2.$$('#qa-det-head .qa-det-actions button').length, 0);
+  // Control: the same recording, not deleted, has its usual buttons and asks for its audio.
+  h2.read('qaBackToQueue_')();
+  h2.flushTimers();
+  h2.read('qaOpenDetail_')('liveCall00001');
+  h2.run.flushSuccess({ success: true, recording: qa2dItem_('liveCall00001', { status: 'done', agent: 'Ana Reyes' }) }, 'qaGetRecording');
+  h2.flushTimers();
+  assert.ok(Array.from(h2.$$('#qa-det-head .qa-det-actions button')).some((b) => /Reopen/.test(b.textContent)) && h2.$('#qa-agent-input'));
+  assert.deepStrictEqual(h2.audioAsked, ['liveCall00001']);
+});
+
+test('Cycle 28 F48 (DOM): My Reviews marks a review whose recording was deleted, and draws no Play button for it', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false, canSeeQa: false });
+  const rev = (id, o) => Object.assign({ fileId: id, name: id, label: 'Call ' + id, createdMs: 1795638228234, sharedMs: 1795700000000, manual: false, audioRemovedMs: 0, deletedMs: 0, scorecards: [], comments: [] }, o || {});
+  h.run.respond('getMyQaReviews', () => ({ criteria: [], recordings: [rev('liveReview001'), rev('goneReview001', { deletedMs: 1795000000000 })] }));
+  h.read('enterQaMyReviewsView')();
+  h.flushTimers();
+  const cards = h.$$('.qa-myrev-card');
+  assert.strictEqual(cards.length, 2);
+  assert.ok(cards[0].querySelector('.qa-myrev-audio button') && !cards[0].querySelector('.qa-gone-pill'), 'control: a live shared review has its Play button');
+  assert.ok(!cards[1].querySelector('.qa-myrev-audio button'), 'THE REGRESSION: a deleted recording still offered Play');
+  assert.strictEqual(cards[1].querySelector('.qa-gone-pill').textContent, 'recording deleted');
+  assert.ok(/A manager deleted this recording from the QA queue\. The review is kept\./.test(cards[1].querySelector('.qa-myrev-audio').textContent));
+});
+
+test('Cycle 28 F46 + F47 (DOM): the queue says which recordings it shows, and the coverage table says when finished reviews were left out of it — and neither line is drawn when nothing was', () => {
+  const recs = [qa2dItem_('u1'), qa2dItem_('u2')];
+  const cov = [{ name: 'Ana Reyes', empId: 'E-1', sampled: 1, target: 3, exempt: false }];
+  // Whole: nothing said.
+  let h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 2, coverage: cov }));
+  assert.ok(!h.$('#qa-list-scope') && !h.$('#qa-cov-cut'), 'a list and a tail that left nothing out say nothing');
+  // The list is cut to its cap, the tail whole.
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 512, cap: 2, coverage: cov }));
+  assert.strictEqual(h.$('#qa-list-scope').textContent, 'Showing the newest 2 of 512 recordings. The counts above are of the 2 shown. Take next reaches every recording.');
+  assert.ok(!/list capped/.test(h.$('#view-area').textContent) && !h.$('#qa-cov-cut'));
+  // The tail left rows out, none a finished review of these periods: the list line says so, the coverage table says nothing (g02).
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 1850, cap: 2, coverage: cov, tailCut: { rows: 640, scanned: 2000, inPeriod: 9, doneInPeriod: 0 } }));
+  assert.ok(/in the latest 2000 rows of the recordings list \(640 older rows were not read\)/.test(h.$('#qa-list-scope').textContent));
+  assert.ok(!h.$('#qa-cov-cut'), 'a tab past its tail is not itself a caution on coverage');
+  // Finished reviews were left out: the coverage table says how many.
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 1850, cap: 2, coverage: cov, tailCut: { rows: 640, scanned: 2000, inPeriod: 9, doneInPeriod: 4 } }));
+  const cut = h.$('#qa-cov-cut');
+  assert.ok(cut && cut.getAttribute('role') === 'note' && /^4 finished reviews from Nov 2026 or the period before it are older than the latest 2000 rows read here and are not counted below/.test(cut.textContent), cut && cut.textContent);
+  // The count could not be taken: said as that.
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 1850, cap: 2, coverage: cov, tailCut: { rows: 640, scanned: 2000, inPeriod: null, doneInPeriod: null } }));
+  assert.ok(/the 640 older rows could not be counted/.test(h.$('#qa-cov-cut').textContent));
+});
+
+test('Cycle 28 F47 (DOM): "Sample the gaps" shows the server\'s sentence about what its read left out, as a warning', () => {
+  const cov = [{ name: 'Ana Reyes', empId: 'E-1', sampled: 0, target: 3, exempt: false }];
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1, coverage: cov }));
+  const note = ' 2 recordings from Nov 2026 are older than the latest 2000 rows read here — none was sampled from.';
+  h.run.respond('qaSampleRecordings', () => ({ success: true, assigned: 1, fileIds: ['u1'], unread: [], cutNote: note }));
+  h.read('qaSample_')();
+  h.flushTimers();
+  const warn = h.$$('#toast-stack .toast').filter((t) => /recording\(s\) assigned to you/.test(t.textContent))[0];
+  assert.ok(warn && warn.textContent.indexOf(note.trim()) >= 0, 'the sentence is on the toast: ' + qa2dToasts_(h).join(' | '));
+  assert.ok(/warn/.test(warn.className) && !/success/.test(warn.className), 'and the toast is a warning: ' + warn.className);
+  // Control: nothing left out is a plain success.
+  const h2 = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1, coverage: cov }));
+  h2.run.respond('qaSampleRecordings', () => ({ success: true, assigned: 1, fileIds: ['u1'], unread: [], cutNote: '' }));
+  h2.read('qaSample_')();
+  h2.flushTimers();
+  const ok = h2.$$('#toast-stack .toast').filter((t) => /recording\(s\) assigned to you/.test(t.textContent))[0];
+  assert.ok(ok && /success/.test(ok.className) && !/older than/.test(ok.textContent));
+});
+
+test('Cycle 28 F49 (DOM): Assign sends a manager who is not a listed reviewer to the server — the prompt used to refuse them — and the server\'s refusal is what the manager reads', async () => {
+  const h = qa1dBoot_(qa1dQueue_({ members: ['listed@umsupply.com'], assignable: ['boss@umsupply.com', 'listed@umsupply.com'], recordings: [qa2dItem_('u1')], total: 1 }));
+  let asked = null;
+  h.window.uiPrompt = (o) => { asked = o; return Promise.resolve(' Boss@UMSupply.com '); };
+  const sent = [];   // (an auto-answered call is not kept in run.calls — the responder records it)
+  h.run.respond('qaAssignRecording', (fid, target) => { sent.push([fid, target]); return { success: true, assignee: target }; });
+  h.read('qaAssign_')('u1', 'other');
+  await hSettle_();
+  h.flushTimers();
+  assert.strictEqual(asked.message, 'A recording goes to a manager, or to a rep listed under Manage → Admin → Config → QA reviewers. Now: boss@umsupply.com, listed@umsupply.com.');
+  assert.strictEqual(asked.validator('boss@umsupply.com'), '', 'THE REGRESSION: a manager not in QA_MEMBERS was "Not a QA member"');
+  assert.strictEqual(asked.validator('stranger@elsewhere.test'), '', 'who may be given a recording is the server\'s rule — the prompt checks only that an address was typed');
+  assert.ok(asked.validator('') && asked.validator('not an address') && !/QA_MEMBERS|Script Propert/.test(asked.validator('') + asked.validator('nope') + asked.message));
+  assert.deepStrictEqual(sent, [['u1', 'boss@umsupply.com']], 'sent, trimmed and lower-cased');
+  // The server's refusal reaches the manager.
+  h.run.respond('qaAssignRecording', () => ({ success: false, error: 'stranger@elsewhere.test is not a manager or a listed QA reviewer.' }));
+  h.window.uiPrompt = () => Promise.resolve('stranger@elsewhere.test');
+  h.read('qaAssign_')('u1', 'other');
+  await hSettle_();
+  h.flushTimers();
+  assert.ok(qa2dToasts_(h).some((t) => /is not a manager or a listed QA reviewer/.test(t)), qa2dToasts_(h).join(' | '));
+});

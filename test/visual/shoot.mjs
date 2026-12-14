@@ -600,6 +600,14 @@ const SCENARIOS = [
   // form + list, comment timeline. Opened via the post hook (the sched-modal
   // precedent).
   ['qa-detail-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '', "qaOpenDetail_('qaFileBbbbbbbb2')"],
+  // Cycle 28 F46 + F48: a recording the capped list does not hold opens through
+  // the get-one read — here one a manager deleted after its review was shared
+  // (no status actions, the agent read-only, Unshare the one thing offered);
+  // and F47: the queue whose tail read left rows of the period out.
+  ['qa-detail-deleted-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '', "qaOpenDetail_('qaFileOlderDel9')"],
+  ['qa-detail-deleted-dark-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'dark', '', "qaOpenDetail_('qaFileOlderDel9')"],
+  ['qa-queue-cut-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '',
+    "QA_STATE.queue.tailCut = { rows: 640, scanned: 2000, inPeriod: 9, doneInPeriod: 4 }; QA_STATE.queue.total = 1850; qaRenderQueue_();"],
   // F8 (cycle 18): Time / PTO is the most recently RESTRUCTURED rep-facing page
   // (consolidated to one page 2026-08-18 — quick-actions card + stacked rail)
   // and was shot only at 1440px, so the stacking of that new rail was never on

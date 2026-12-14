@@ -7301,6 +7301,8 @@ function test_qa_gates_rejectNonMember() {
    // 26post QA-R2 — one agent on many recordings, and Take next.
    ['qaSetRecordingsAgent', function () { return qaSetRecordingsAgent(['x'], 'A Name'); }],
    ['qaTakeNext', function () { return qaTakeNext(); }],
+   // Cycle 28 F46 — one recording by id, for a caller whose list does not hold it.
+   ['qaGetRecording', function () { return qaGetRecording('AbCdEfGhIjKl'); }],
    // PR 5 — the duration write-back rides the same tier.
    ['qaSetRecordingDuration', function () { return qaSetRecordingDuration('x', 60); }],
    // QA Log (2026-09-04) — the ledger read + the recording-less fallback.

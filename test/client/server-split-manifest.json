@@ -6274,6 +6274,38 @@
     "managerGetUnresolvedActionCount"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 Batch 6 (QA reach and recordings): F46 qaGetRecording — one recording by id for every open-by-id path; F47 qaTailCut_/qaTailCutCount_/qaSampleCutNote_ — the queue, coverage and sample say what their 2,000-row tail left out; F48 a deleted recording's share and reviewer can be withdrawn, My Reviews and the Log mark it, the agent's playback refuses it; F51 the DoneMs column and qaDoneStampFor_ — the clean-up keys on the latest done time and never relabels a reopened review; F49 qaAssignableEmails_; F50 the unplayable-audio messages name the delete-and-drop route",
+   "added": [
+    "QA_AUDIO_REPLACE_NOTE",
+    "QA_DELETED_AGENT_NOTE",
+    "qaAssignableEmails_",
+    "qaDoneStampFor_",
+    "qaGetRecording",
+    "qaSampleCutNote_",
+    "qaTailCutCount_",
+    "qaTailCut_"
+   ],
+   "removed": [],
+   "changed": [
+    "QAR",
+    "QA_RECORDINGS_HEADERS",
+    "getMyQaReviewAudioChunk",
+    "getMyQaReviews",
+    "getQaLog",
+    "getQaQueue",
+    "qaAssignRecording",
+    "qaAudioCleanupPlan_",
+    "qaAudioForget_",
+    "qaLogEntries_",
+    "qaSampleRecordings",
+    "qaSetRecordingShared",
+    "qaSetRecordingStatus",
+    "qaUploadChunkFor_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9141,7 +9173,7 @@
   "QAR": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "4daf4feec60eb449"
+   "sha": "6e1fa22e7d8d1b99"
   },
   "QAU": {
    "file": "00_config.js",
@@ -9182,6 +9214,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "6f083620476dd3d6"
+  },
+  "QA_AUDIO_REPLACE_NOTE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "5aac5a729e7c7b87"
   },
   "QA_BULK_AGENT_MAX": {
    "file": "00_config.js",
@@ -9247,6 +9284,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "9bbfa4f475673625"
+  },
+  "QA_DELETED_AGENT_NOTE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "a65f9c3ef81cbdae"
   },
   "QA_DELETED_REFUSAL": {
    "file": "00_config.js",
@@ -9341,7 +9383,7 @@
   "QA_RECORDINGS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "015988b5da161cd3"
+   "sha": "050807d75f9d9604"
   },
   "QA_RECORDINGS_TAB": {
    "file": "00_config.js",
@@ -13536,12 +13578,12 @@
   "getMyQaReviewAudioChunk": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "733a41e951bb17bd"
+   "sha": "df036c9431607a91"
   },
   "getMyQaReviews": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f8ef67f386987af4"
+   "sha": "ebf74e6583143bf4"
   },
   "getMyScheduledCalls": {
    "file": "30_callnotes.js",
@@ -13826,7 +13868,7 @@
   "getQaLog": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "a77917b9768dbdea"
+   "sha": "496552d44bd3b84e"
   },
   "getQaMembers_": {
    "file": "90_qa.js",
@@ -13836,7 +13878,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "1cc492f8f2eb3ce1"
+   "sha": "16226d61b5dafbb2"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -16606,7 +16648,12 @@
   "qaAssignRecording": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "12e72f6ca057127e"
+   "sha": "a7a084f0dffd2024"
+  },
+  "qaAssignableEmails_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "ee5289019f142659"
   },
   "qaAttributionFor_": {
    "file": "90_qa.js",
@@ -16626,12 +16673,12 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "d015c0c0570dfb70"
+   "sha": "3cb0132e05abecda"
   },
   "qaAudioForget_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "782390e460f1eca1"
+   "sha": "9905ac220371444c"
   },
   "qaAudioKeepDays_": {
    "file": "90_qa.js",
@@ -16703,6 +16750,11 @@
    "kind": "function",
    "sha": "42c5a4860898fd47"
   },
+  "qaDoneStampFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d657309e6652be0d"
+  },
   "qaDriveSyncState_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16737,6 +16789,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "0b85fdaf1bc0c452"
+  },
+  "qaGetRecording": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "bfb15d3427423f0e"
   },
   "qaIsManualId_": {
    "file": "90_qa.js",
@@ -16781,7 +16838,7 @@
   "qaLogEntries_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "46b789ff4711871e"
+   "sha": "a701abed7b97d815"
   },
   "qaMailboxMismatch_": {
    "file": "90_qa.js",
@@ -16953,6 +17010,11 @@
    "kind": "function",
    "sha": "697c79777dc41a4b"
   },
+  "qaSampleCutNote_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a297c4ad2a5d2d08"
+  },
   "qaSamplePick_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16961,7 +17023,7 @@
   "qaSampleRecordings": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "422f25431cfc076f"
+   "sha": "e01c95e49ec34656"
   },
   "qaSaveScorecard": {
    "file": "90_qa.js",
@@ -16996,12 +17058,12 @@
   "qaSetRecordingShared": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "d162655b848bc759"
+   "sha": "0684aa194a681a34"
   },
   "qaSetRecordingStatus": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "08aa44caf610e9ed"
+   "sha": "c27869d5e5b19d66"
   },
   "qaSetRecordingsAgent": {
    "file": "90_qa.js",
@@ -17043,6 +17105,16 @@
    "kind": "function",
    "sha": "32c51bb108ef696a"
   },
+  "qaTailCutCount_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "6db56c0729fe8676"
+  },
+  "qaTailCut_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "67c340cbf23de7de"
+  },
   "qaTakeNext": {
    "file": "90_qa.js",
    "kind": "function",
@@ -17066,7 +17138,7 @@
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "8c0f86315aea00e3"
+   "sha": "66170522d5fb6299"
   },
   "qaUploadDeleteMsg_": {
    "file": "90_qa.js",

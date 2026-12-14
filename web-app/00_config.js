@@ -3546,10 +3546,25 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // 26post QA-R2 (2026-12-01): the trailing AudioRemovedMs column — when the
 // nightly clean-up removed a dropped-in recording's audio from the mailbox
 // (0/blank = the audio is there). The row and its review stay. Self-heals.
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16 };
+// Cycle 28 F51 (2026-12-14): the trailing DoneMs column — when the review was
+// LAST marked done. StatusMs is rewritten by every status change, so a reopened
+// review had no done time left: the clean-up measured it as never reviewed,
+// from the day it was added. DoneMs is stamped by Mark done and is not cleared
+// by a reopen (a row marked done before the column existed gets its StatusMs
+// copied across when it is reopened). 0/blank = never marked done. Self-heals.
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17 };
 // 26post R6 — what every write says to a recording a manager deleted from the queue.
 const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
+// F48 (Cycle 28) — what the AGENT is told when they press Play on a shared
+// review whose recording a manager has since deleted.
+const QA_DELETED_AGENT_NOTE = 'This recording was deleted from the QA queue, so it is no longer played here. The review itself is kept.';
+// F50 (Cycle 28) — what can actually be done about stored audio that cannot be
+// played. "A manager can drop the file again" was not true: qaUploadBegin
+// answers a file of the same name and size "already in the queue". The route
+// that works is the delete (26post R6), after which the same file is new.
+const QA_AUDIO_REPLACE_NOTE = 'Dropping the same file in again does not replace it — it is answered "already in the queue". ' +
+  'To bring the audio back, a manager deletes this recording and then drops the file in: it arrives as a new recording, and this one keeps its review.';
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip

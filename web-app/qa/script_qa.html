@@ -245,6 +245,7 @@ var QA_STATE = {
   sort: { key: 'createdMs', dir: 'desc' },   // recordings table sort
   period: '',           // the audit period key in force ('' = let the server pick)
   seq: 0,               // queue-load seq guard
+  openSeq: 0,           // F46 (Cycle 28) — get-one-recording seq guard (a recording the list does not hold)
   det: null,            // the open recording (queue item) or null
   audioSeq: 0,          // chunk-assembly seq guard
   objectUrl: null,      // current Blob URL (revoked on replace)
@@ -274,6 +275,7 @@ function enterQaQueueView() {
   if (typeof stopClock === 'function') stopClock();
   if (typeof cnStopAmbientPolling_ === 'function') cnStopAmbientPolling_();
   QA_STATE.det = null;
+  QA_STATE.openSeq++;   // F46 — an open still on its way belongs to the visit that asked for it
   qaReleaseAudio_();
   if (!QA_STATE.period) QA_STATE.period = qaReadPeriodPref_();
   const area = document.getElementById('view-area');
@@ -571,6 +573,9 @@ function qaCoverageSectionHtml_(d) {
   }
   const sum = qaCoverageSummary_(rows, d.todayYmd, d.periodEnd);
   html += qaSummaryStripHtml_(sum, label);
+  // F47 (Cycle 28): the join read a tail of the list — said only when the cut hid a review it would have counted.
+  const cutText = qaCoverageCutText_(d.tailCut, label);
+  if (cutText) html += '<div class="qa-note" id="qa-cov-cut" role="note" style="margin:0 0 10px;color:var(--warning-deep)">' + esc(cutText) + '</div>';
   const gapBtn = sum.gaps > 0
     ? '<button type="button" class="qa-btn prime" id="qa-sample-btn" onclick="qaSample_()">' +
         (typeof icon === 'function' ? icon('check', 14) : '') + ' Sample the gaps for me (' + Math.min(10, sum.gaps) + ')</button>'
@@ -732,11 +737,47 @@ function qaRecordingsSectionHtml_(d) {
       sort: QA_STATE.sort, onSort: 'qaSortQueue_',
     }) + '</div>';
   }
-  if (d.total > all.length) {
-    html += '<div class="qa-note">Showing ' + all.length + ' of ' + d.total + ' (list capped).</div>';
-  }
+  // F46 + F47 (Cycle 28): what this list is a part of, said in the payload's own numbers.
+  const scope = qaListScopeText_(d);
+  if (scope) html += '<div class="qa-note" id="qa-list-scope">' + esc(scope) + '</div>';
   html += '</section>';
   return html;
+}
+/** PURE (Node-pinned) — F46 + F47 (Cycle 28): the line under the recordings
+ *  table, '' while the table is the whole list. The server ships the newest
+ *  `cap` of the rows it read (`total` of them, deleted ones left out), and
+ *  since F47 says what its tail read left out (`tailCut`: rows above the tail,
+ *  and how many rows the tail is). "(list capped)" said neither which
+ *  recordings were shown nor how to reach the others. Every number is the
+ *  payload's (g131). */
+function qaListScopeText_(d) {
+  const shown = ((d && d.recordings) || []).length, total = Number(d && d.total) || 0;
+  const cut = (d && d.tailCut) || null;
+  if (!(total > shown) && !cut) return '';
+  let s = total > shown
+    ? 'Showing the newest ' + shown + ' of ' + total + ' recordings'
+    : 'Showing ' + shown + ' recording' + (shown === 1 ? '' : 's');
+  if (cut) {
+    s += ' in the latest ' + cut.scanned + ' rows of the recordings list (' + cut.rows + ' older row' + (cut.rows === 1 ? ' was' : 's were') + ' not read)';
+  }
+  s += '.';
+  if (total > shown) s += ' The counts above are of the ' + shown + ' shown.';
+  return s + ' Take next reaches every recording.';
+}
+/** PURE (Node-pinned) — F47 (Cycle 28): the caution over the coverage table,
+ *  '' when the tail read left no finished review of this period or the one
+ *  before out (the two the join counts). Counts the server could not take
+ *  (null) are said to be that — never read as none. */
+function qaCoverageCutText_(cut, label) {
+  if (!cut || cut.doneInPeriod === 0) return '';
+  if (cut.doneInPeriod == null) {
+    return 'Coverage counts the latest ' + cut.scanned + ' rows of the recordings list only, and the ' + cut.rows +
+      ' older rows could not be counted \u2014 finished reviews from ' + label + ' or the period before it may be missing below.';
+  }
+  const n = Number(cut.doneInPeriod);
+  return n + ' finished review' + (n === 1 ? '' : 's') + ' from ' + label + ' or the period before it ' + (n === 1 ? 'is' : 'are') +
+    ' older than the latest ' + cut.scanned + ' rows read here and ' + (n === 1 ? 'is' : 'are') +
+    ' not counted below \u2014 an agent may read under target who is not.';
 }
 
 // ── 26post QA-R2: who took these calls · Take next · removed audio ──────────
@@ -922,11 +963,13 @@ function qaSample_() {
       if (!r || !r.success) { showToast((r && r.error) || 'Sampling failed.', 'toast-warn'); return; }
       // F47 (cycle 25): a pick made without the exemptions or the roster says so.
       var unread = Array.isArray(r.unread) ? r.unread : [];
+      // F47 (Cycle 28): and one made over a tail that left this period's rows out says that — the server's sentence.
+      var cutNote = String(r.cutNote || '');
       if (unread.length) {
         showToast(r.assigned + ' recording(s) assigned to you, but the ' + unread.join(' and ') +
-          ' could not be read — agents already at target or exempt this period may be in the pick.', 'toast-warn');
+          ' could not be read — agents already at target or exempt this period may be in the pick.' + cutNote, 'toast-warn');
       } else {
-        showToast(r.assigned + ' recording(s) assigned to you — shortest-covered agents first', 'toast-success');
+        showToast(r.assigned + ' recording(s) assigned to you — shortest-covered agents first.' + cutNote, cutNote ? 'toast-warn' : 'toast-success');
       }
       if (currentView === 'qaQueue' && !QA_STATE.det) {
         renderLoading(document.getElementById('view-area'), 'Refreshing…', 'waveform');
@@ -997,27 +1040,79 @@ function qaAssign_(fileId, who) {
   }
   if (who === 'self') return send(d.self || '');
   if (who === '') return send('');
-  // Manager assign-other: prompt, validated against the QA_MEMBERS list.
-  const members = d.members || [];
+  // Manager assign-other. F49 (Cycle 28): the SERVER decides who may be given
+  // a recording (qaAssignRecording: a manager, or a listed reviewer) and says
+  // why not. This prompt refused on QA_MEMBERS alone — a manager the server
+  // takes was "Not a QA member" — so it checks only that an address was typed.
   uiPrompt({
     title: 'Assign recording',
-    message: members.length ? 'QA members: ' + members.join(', ') : 'No QA_MEMBERS configured yet — add reviewer emails to that Script Property first.',
+    message: qaAssignPromptText_(d),
     placeholder: 'reviewer@umsupply.com',
     validator: function (v) {
       const e = String(v || '').trim().toLowerCase();
       if (!e) return 'Enter an email (or Cancel).';
-      if (members.indexOf(e) < 0 && e !== d.self) return 'Not a QA member — add them to QA_MEMBERS first.';
+      if (!/^[^\s@]+@[^\s@]+$/.test(e)) return 'Enter the reviewer\u2019s email address.';
       return '';
     },
   }).then(function (v) { if (v != null) send(String(v).trim().toLowerCase()); });
+}
+/** PURE (Node-pinned) — F49 (Cycle 28): who the Assign prompt says can be given
+ *  a recording. The list is the server's (`assignable`: the listed reviewers
+ *  and every roster manager); a payload from before the field reads `members`.
+ *  The setting is named where it is edited — the old text pointed at a Script
+ *  Property, though Admin has an editor for it. */
+function qaAssignPromptText_(d) {
+  const sent = (d && Array.isArray(d.assignable)) ? d.assignable : ((d && d.members) || []);
+  const rule = 'A recording goes to a manager, or to a rep listed under Manage \u2192 Admin \u2192 Config \u2192 QA reviewers.';
+  if (!sent.length) return rule;
+  return rule + ' Now: ' + sent.join(', ') + '.' +
+    (d && d.assignableUnread ? ' (The roster could not be read, so managers are not in this list \u2014 one can still be assigned.)' : '');
 }
 
 // ── Detail: player + scorecard + timestamped comments ──────────────────────
 
 function qaOpenDetail_(fileId) {
   const d = QA_STATE.queue;
-  const rec = d && (d.recordings || []).filter(function (r) { return r.fileId === fileId; })[0];
-  if (!rec) return;
+  if (!d) return;
+  const rec = (d.recordings || []).filter(function (r) { return r.fileId === fileId; })[0];
+  // F46 (Cycle 28): the list is the newest of a tail, so "not in it" is not
+  // "does not exist" — this used to return here, and a Log card, a pending
+  // pick or a Coaching chip for an older call opened nothing and said nothing.
+  if (!rec) { qaFetchDetail_(String(fileId)); return; }
+  qaShowDetail_(rec);
+}
+/** F46 (Cycle 28) — open a recording this page's list does not hold: ask the
+ *  server for the ONE row (qaGetRecording, the queue's own shape) and open
+ *  it; "no such recording" and "could not look it up" are told apart (g128),
+ *  and both put the queue back with the reason. Guarded on the view, on the
+ *  request and on a detail opened meanwhile (g81). */
+function qaFetchDetail_(fileId) {
+  const requestedView = currentView;
+  const mySeq = ++QA_STATE.openSeq;
+  const live = function () { return currentView === requestedView && QA_STATE.openSeq === mySeq && !QA_STATE.det; };
+  renderLoading(document.getElementById('view-area'), 'Opening the recording\u2026', 'waveform');
+  const back = function (msg, tone) {
+    if (!live()) return;
+    qaRenderQueue_();
+    showToast(msg, tone);
+  };
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!live()) return;
+      if (r && r.success && r.recording) { qaShowDetail_(r.recording); return; }
+      if (r && r.notFound) back('That recording is not in the recordings list \u2014 it cannot be opened.', 'toast-warn');
+      else back('Could not open the recording: ' + ((r && r.error) || 'the server gave no answer') + ' Try again.', 'toast-error');
+    })
+    .withFailureHandler(function (err) { back('Could not open the recording: ' + ((err && err.message) || 'the request failed') + ' Try again.', 'toast-error'); })
+    .qaGetRecording(fileId);
+}
+/** PURE (Node-pinned) — F48 (Cycle 28): what the detail says of a recording a
+ *  manager deleted from the queue. */
+function qaDeletedText_(rec) {
+  return 'A manager deleted this recording from the queue on ' + qaFmtDate_(rec && rec.deletedMs) +
+    '. Its review \u2014 scores, comments, the Log and Stats \u2014 is kept; its status, agent and reviewer can no longer be changed.';
+}
+function qaShowDetail_(rec) {
   QA_STATE.det = rec;
   QA_STATE.comments = [];
   QA_STATE.durationSec = 0;
@@ -1031,6 +1126,10 @@ function qaOpenDetail_(fileId) {
     // say so instead of asking the Drive boundary and rendering its refusal.
     const slot = document.getElementById('qa-audio-slot');
     if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-manual-pill">no recording</span> This audit was logged without a recording attached.</div>';
+  } else if (Number(rec.deletedMs) > 0) {
+    // F48 (Cycle 28) — reached through the Log: deleted, so nothing is played; the review below is the kept one.
+    const slot = document.getElementById('qa-audio-slot');
+    if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-gone-pill" style="margin-left:0">deleted</span> ' + esc(qaDeletedText_(rec)) + '</div>';
   } else if (Number(rec.audioRemovedMs) > 0) {
     // 26post QA-R2 — the clean-up removed this audio; say so rather than ask for it and draw an error.
     const slot = document.getElementById('qa-audio-slot');
@@ -1118,6 +1217,22 @@ function qaRenderAgentRow_() {
   if (!host || !r) return;
   const opts = (d.agentOptions || []).map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
   const shared = Number(r.sharedMs) > 0;
+  if (Number(r.deletedMs) > 0) {
+    // F48 (Cycle 28): a deleted recording's agent is not changed and it is not
+    // shared again — but a share made before the delete can be withdrawn here
+    // (the one thing the server still takes; it stayed on the agent's My Reviews).
+    host.innerHTML =
+      '<div class="qa-agent-row">' +
+      '<span style="font-size:12px;color:var(--muted-2)">Agent</span> ' +
+      (r.agent ? '<strong>' + esc(r.agent) + '</strong>' : '<span class="qa-unattributed">Unattributed</span>') +
+      (shared
+        ? '<span class="qa-shared-pill">shared with agent</span>' +
+          '<button type="button" class="qa-btn" id="qa-share-btn" onclick="qaToggleShared_()">Unshare</button>'
+        : '') +
+      '</div>' +
+      (shared ? '<div class="qa-match-line warn">This review is still on the agent\u2019s My Reviews tab, marked as deleted. Unshare takes it off.</div>' : '');
+    return;
+  }
   host.innerHTML =
     '<div class="qa-agent-row">' +
     '<label for="qa-agent-input" style="font-size:12px;color:var(--muted-2)">Agent</label>' +
@@ -1241,11 +1356,19 @@ function qaRenderDetailHead_() {
   if (d.isManager) {
     statusBtns += '<button type="button" class="qa-btn danger" id="qa-delete-btn" onclick="qaDelete_()">Delete\u2026</button>';
   }
+  // F48 (Cycle 28) — a DELETED recording, opened from the Log: the server
+  // refuses every status change, so none is offered. Its reviewer can be let go.
+  const deleted = Number(r.deletedMs) > 0;
+  if (deleted) {
+    statusBtns = (r.assignee && (r.assignee === d.self || d.isManager))
+      ? '<button type="button" class="qa-btn" id="qa-release-btn" onclick="qaAssign_(\'' + esc(r.fileId) + '\', \'\')">Release</button>' : '';
+  }
   host.innerHTML =
     '<button type="button" class="qa-btn" onclick="qaBackToQueue_()">' +
       (typeof icon === 'function' ? icon('chevronLeft', 14) : '') + ' Queue</button>' +
     '<div class="qa-det-title">' + esc(qaRecName_(r)) + '</div>' +
     qaStatusPillHtml_(r.status) +
+    (deleted ? '<span class="qa-gone-pill">deleted</span>' : '') +
     (r.status === 'skipped' && r.skipReason ? '<span class="qa-note" style="margin:0">' + esc(r.skipReason) + '</span>' : '') +
     qaAssigneePillHtml_(r, d.self) +
     '<div class="qa-det-actions">' + statusBtns + '</div>' +
@@ -2140,8 +2263,11 @@ function qaRenderMyReviews_(d) {
       // defensive.
       '<div class="qa-myrev-audio" id="qa-mra-' + esc(r.fileId) + '" style="margin:4px 0 8px">' +
         (r.manual ? '<span class="qa-manual-pill">no recording</span>' :
+          // F48 (Cycle 28): a recording a manager deleted is marked, and offers no playback (the server refuses it too).
+          (Number(r.deletedMs) > 0 ? '<span class="qa-gone-pill" style="margin-left:0">recording deleted</span> ' +
+            '<span class="qa-note" style="margin:0">A manager deleted this recording from the QA queue. The review is kept.</span>' :
           (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill" style="margin-left:0">audio removed</span>' :
-          '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>')) +
+          '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>'))) +
       '</div>' +
       ((r.scorecards || []).length
         ? qaScorecardListHtml_(r.scorecards, d.criteria)
@@ -2539,6 +2665,7 @@ function qaLogCardHtml_(e, d) {
           ? '<button type="button" class="qa-log-name" onclick="qaLogOpen_(\'' + esc(e.fileId) + '\')">' + esc(title) + '</button>'
           : '<span class="qa-log-name" style="cursor:default">' + esc(title) + '</span>') +
         (e.manual ? '<span class="qa-manual-pill">no recording</span>' : '') +
+        (e.deleted ? '<span class="qa-gone-pill">deleted</span>' : '') +
         (e.recordingStatus ? qaStatusPillHtml_(e.recordingStatus) : '') +
       '</div>' +
       '<div class="qa-log-meta">' +

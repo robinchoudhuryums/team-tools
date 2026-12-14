@@ -1454,7 +1454,7 @@ function runRecAgo(msAgo, notes) {
       ];
       var mk = function (o) {
         return Object.assign({ scorecardId: 'sc-' + o.fileId, agentEmpId: '', recordingLabel: '', recordingStatus: 'done', recordingCreatedMs: o.createdMs - 3600000,
-          manual: false, indexed: true, reviewerEmpId: 'E-100', reviewerName: 'Team Tools', notes: '', comments: 0 }, o);
+          manual: false, deleted: false, indexed: true, reviewerEmpId: 'E-100', reviewerName: 'Team Tools', notes: '', comments: 0 }, o);
       };
       var t = Date.now();
       return {
@@ -1462,7 +1462,7 @@ function runRecAgo(msAgo, notes) {
         criteria: C, agentOptions: ['Ana Reyes', 'Sam Ortiz', 'Jo Tran'],
         reviewers: [{ empId: 'E-201', name: 'QA Reviewer' }, { empId: 'E-100', name: 'Team Tools' }],
         pending: [{ fileId: 'qaFileAaaaaaaa1', name: '2026-09-01 resupply call.mp3', label: '', agent: 'Ana Reyes', status: 'in_review', manual: false }],
-        total: 4, cap: 300, truncated: false,
+        total: 5, cap: 300, truncated: false,
         entries: [
           mk({ fileId: 'qaFileBbbbbbbb2', recordingName: 'resupply follow-up.mp3', agent: 'Ana Reyes', agentEmpId: 'E-1088', createdMs: t - 3600000, day: todayIso,
                ratings: { greeting: 5, communication: 4, accuracy: 5, resolution: 4, compliance: 5, 'verified-id': 'yes', outcome: 'Resolved' }, avg: 4.6, comments: 2,
@@ -1472,6 +1472,9 @@ function runRecAgo(msAgo, notes) {
                notes: 'Skipped the second identifier; escalated correctly once the caller pushed back.' }),
           mk({ fileId: 'qaFileCccccccc3', recordingName: '2026-08-22 close order review.wav', agent: 'Jo Tran', createdMs: t - 90000000, day: daysAgo(1),
                reviewerEmpId: 'E-201', reviewerName: 'QA Reviewer', ratings: { greeting: 4, communication: 4, accuracy: 4, resolution: 5, compliance: 4, outcome: 'Callback scheduled' }, avg: 4.2, comments: 1 }),
+          // Cycle 28 F48 — an audit whose recording a manager has since deleted from the queue: marked, and still opens (F46).
+          mk({ fileId: 'qaFileOlderDel9', recordingName: '2026-06-03 wrong agent call.mp3', agent: 'Jordan Blake', deleted: true, createdMs: t - 95000000, day: daysAgo(1),
+               ratings: { greeting: 4, accuracy: 4 }, avg: 4 }),
           mk({ fileId: 'qaFileGone', recordingName: '', agent: '', indexed: false, recordingStatus: '', recordingCreatedMs: 0, createdMs: t - 100000000, day: daysAgo(1),
                ratings: { 'verified-id': 'no' }, avg: null, notes: 'Recording was removed from Drive after the audit.' }),
         ],
@@ -1515,6 +1518,10 @@ function runRecAgo(msAgo, notes) {
           ] },
         { fileId: 'qaFileDddddddd4', name: '2026-08-18 intake call.mp3',
           createdMs: Date.now() - 777600000, sharedMs: Date.now() - 604800000,
+          scorecards: [], comments: [] },
+        // Cycle 28 F48 — a shared review whose recording a manager has since deleted: marked, no playback.
+        { fileId: 'qaFileEeeeeeee5', name: '2026-08-02 warranty call.mp3', label: '', audioRemovedMs: 0, deletedMs: Date.now() - 20 * 86400000,
+          createdMs: Date.now() - 40 * 86400000, sharedMs: Date.now() - 30 * 86400000, manual: false,
           scorecards: [], comments: [] },
       ],
       criteria: [
@@ -1650,6 +1657,14 @@ function runRecAgo(msAgo, notes) {
     qaTakeNext: { success: false, empty: true, error: 'Nothing to take \u2014 3 recordings are waiting for an agent to be set.' },
     // 26post R6 — a manager deletes a recording; its stored audio went with it.
     qaDeleteRecording: { success: true, audio: 'removed' },
+    // Cycle 28 F46 + F48 — ONE recording by id, in qaQueueItem_'s shape: an
+    // older call the capped list does not hold, which a manager deleted after
+    // its review was shared (the detail's reduced, withdraw-only state).
+    qaGetRecording: { success: true, recording: {
+      fileId: 'qaFileOlderDel9', name: '2026-06-03 wrong agent call.mp3', label: '', sizeBytes: 2400000, mime: 'audio/mpeg',
+      createdMs: Date.now() - 190 * 86400000, createdYmd: daysAgo(190), status: 'done', statusMs: Date.now() - 185 * 86400000,
+      assignee: 'qa.reviewer@umsupply.com', url: '', agent: 'Jordan Blake', agentEmpId: 'E-1042', sharedMs: Date.now() - 184 * 86400000,
+      durationSec: 412, skipReason: '', comments: 0, manual: false, uploaded: false, audioRemovedMs: 0, deletedMs: Date.now() - 20 * 86400000 } },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the
