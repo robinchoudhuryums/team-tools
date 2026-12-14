@@ -345,6 +345,10 @@ OOP pricing sheet (name or HCPCS), its delivery method from the item's price col
 the shipping address is checked against the item's Area Eligibility (outside asks the rep to confirm);
 the price is re-read from the sheet at Preview and Send and a change refuses. "Enter a price by hand"
 keeps the old fields, and the email says so — see [p26-o1](design-decisions.md#p26-o1).
+**Cycle 28 (F3 + FO-28-1, operator 2026-12-11):** the delivery-area answer belongs to the address it was checked
+for — editing the shipping address drops it and leaving the field checks again — and an order from the sheet is
+previewed only with an answer: the first Preview press makes the check when there is none, and the server refuses
+an unchecked order or an answer for another address (INV-544) — see [c28-batch-1](design-decisions.md#c28-batch-1).
 **26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
 press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
 **26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
@@ -738,6 +742,38 @@ answer leads, and each table says when it was imported (INV-497); a Spanish
 reply withheld from an outside address no longer asks the resolver to tell the
 requester; a handbook or article image that fails says the server's reason and
 reports it to ClientErrors (INV-498).
+
+**Cycle 28 Batch 1 (2026-12-11):** the payor lookup reads a typed word no row
+carries as a sheet word one slip away — the plan is listed first, marked "near
+spelling", and the not-listed rule still follows (INV-542); only a code
+column's cell is coloured and explained as an acceptance answer, the other
+columns are plain text under their own heading (INV-543) — see
+[c28-batch-1](design-decisions.md#c28-batch-1).
+
+**Cycle 28 Batch 2 (2026-12-11):** Time Clock — Day Edit's range apply writes
+the range's workdays only unless "Also write on weekends and company holidays"
+is ticked, and its confirm and toast give the days (INV-545); the payroll
+export lists holiday hours only for holidays up to today and names the ones
+still to come; a failed automated export is a failed Daily export check on the
+health dot, and stays one until that period is exported by hand (INV-547,
+FO-28-7); an adjustment reason is stored as text in the request
+queue and the archive. Training & Employee Docs — a PDF document's Sign opens
+only when every page is drawn (INV-546). Intake — an amendment in progress
+survives a reload — see [c28-batch-2](design-decisions.md#c28-batch-2).
+
+**Cycle 28 Batch 3 (2026-12-12):** Spanish Inbox — Mark resolved and Resolve
+selected act on the request the card showed: when a newer voicemail or
+follow-up has arrived since the list was loaded the resolve is refused, the
+list reloads and the typed note is kept (INV-548); the app's own on-thread
+assignment note and an automatic message — a member's out-of-office too — never
+count as an answer, in the list, the stats card or the resolve (INV-550); a
+claim or an assignment of a request already resolved removes the card with a
+caution instead of claiming it (INV-370, INV-463). Both lists — a bulk press
+takes only the ticked requests on screen; a tick inside a closed group or fold
+is kept and counts again when it opens (INV-392, INV-512). Dept Requests —
+Resolve selected reads and writes once for the selection (INV-549), and a
+request someone else had already resolved reads plain "resolved", never
+"marked in app" — see [c28-batch-3](design-decisions.md#c28-batch-3).
 
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over

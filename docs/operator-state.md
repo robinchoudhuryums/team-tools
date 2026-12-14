@@ -2891,7 +2891,9 @@ entry says which it is.
   spreadsheet on first adjustment request (`getOrCreatePunchAdjustSheet_`).
   Tracks employee-requested punch corrections (ReqId, EmpId, EmpName, Date,
   PunchType, RequestedTime, Reason, Status, SubmittedAt) pending manager
-  approval. No manual setup needed. Two TRAILING columns self-heal onto an
+  approval. No manual setup needed. Since Cycle 28 F38 the `Reason` cell is
+  written as plain text (an `@` cell), so a reason such as "12/5" stays as
+  typed; a reason stored before that may already be a date. Two TRAILING columns self-heal onto an
   existing tab: `Action` (B3 — `resume` marks a resume-shift request; since
   cycle 26 DS1 `confirm` marks a rep's request that a time set from app
   activity be confirmed as it stands — approving it writes no time) and

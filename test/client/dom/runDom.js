@@ -4697,8 +4697,8 @@ test('PT4 DOM: a card from the Manual Mobility table groups its codes under thei
   const answer = { total: 2, cap: 8, tables: tables, matches: [
     { table: 'InsurancePayors', name: 'Aetna Medicare', networkStatus: '', details: [] },
     { table: 'ManualMobilityPayors', name: 'Aetna', networkStatus: '', details: [
-      { label: 'K0001', value: 'Yes', group: 'Wheelchair' }, { label: 'K0003', value: 'MO', group: 'Wheelchair' },
-      { label: 'E0143', value: 'OOP Only', group: 'Walker <b>&</b> rollator' }, { label: 'A4670', value: 'Yes - Delivery Only', group: 'BPM' }] }] };
+      { label: 'K0001', value: 'Yes', group: 'Wheelchair', role: 'code' }, { label: 'K0003', value: 'MO', group: 'Wheelchair', role: 'code' },
+      { label: 'E0143', value: 'OOP Only', group: 'Walker <b>&</b> rollator', role: 'code' }, { label: 'A4670', value: 'Yes - Delivery Only', group: 'BPM', role: 'code' }] }] };
   h.run.respond('searchInsurancePayors', () => answer);
   bootLookups(h);
   const inp = h.$('#kb-ins-input');
@@ -4920,18 +4920,18 @@ const T3_PAYORS = {
   total: 1, cap: 8, codeJoin: { attempted: true, error: '' },
   matches: [{
     name: 'AETNA GOLD', networkStatus: 'IN-NETWORK', waystar: '60054', details: [
-      { label: 'K0800', value: 'SI/PR', code: { shaped: true, certain: true, tokens: ['K0800'] },
+      { label: 'K0800', value: 'SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] },
         item: 'Drive Scout 3 Wheel', itemCount: 1 },
-      { label: 'K0802', value: 'Not Accepted', code: { shaped: true, certain: true, tokens: ['K0802'] },
+      { label: 'K0802', value: 'Not Accepted', role: 'code', code: { shaped: true, certain: true, tokens: ['K0802'] },
         item: '', itemCount: 0 },
-      { label: 'K0814', value: 'TRY', code: { shaped: true, certain: true, tokens: ['K0814'] },
+      { label: 'K0814', value: 'TRY', role: 'code', code: { shaped: true, certain: true, tokens: ['K0814'] },
         item: '', itemCount: 2 },
       // A RANGE: the shorthand the server still refuses. `K0821/23/16` used to
       // stand here, and since T9 the server expands it — a fixture the server
       // can no longer produce tests nothing (g126's fixture rule).
-      { label: 'K0800-K0803', value: 'TRY', code: { shaped: true, certain: false, tokens: [] },
+      { label: 'K0800-K0803', value: 'TRY', role: 'code', code: { shaped: true, certain: false, tokens: [] },
         item: '', itemCount: 0 },
-      { label: 'Category', value: 'POV/Scooter', code: { shaped: false, certain: false, tokens: [] },
+      { label: 'Category', value: 'POV/Scooter', role: 'info', code: { shaped: false, certain: false, tokens: [] },
         item: '', itemCount: 0 },
     ] }],
 };
@@ -5084,7 +5084,7 @@ test('T3 DOM: the client will not join on tokens the payload did not mark CERTAI
     total: 1, cap: 8, codeJoin: { attempted: true, error: '' },
     matches: [{ name: 'AETNA GOLD', networkStatus: 'IN-NETWORK', details: [
       { label: 'K0800', value: 'SI/PR',
-        code: { shaped: true, certain: false, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
+        role: 'code', code: { shaped: true, certain: false, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
   h.run.respond('searchOopPricing', () => T3_ITEM_OK);
   bootLookups(h);
   await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'aetna');
@@ -5105,7 +5105,7 @@ test('T3 DOM: a pricing tab the server could not read is ANNOUNCED — bare code
   h.run.respond('searchInsurancePayors', () => ({
     total: 1, cap: 8, codeJoin: { attempted: true, error: 'OOP pricing is not set up yet' },
     matches: [{ name: 'AETNA GOLD', networkStatus: 'IN-NETWORK', details: [
-      { label: 'K0800', value: 'SI/PR', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
+      { label: 'K0800', value: 'SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] }] }));
   bootLookups(h);
   await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'aetna');
 
@@ -5121,7 +5121,7 @@ test('T3 DOM: a pricing tab the server could not read is ANNOUNCED — bare code
   h.run.respond('searchInsurancePayors', () => ({
     total: 1, cap: 8, codeJoin: { attempted: false, error: '' },
     matches: [{ name: 'PACIFICARE', networkStatus: '', details: [
-      { label: 'Category', value: 'POV', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] }] }));
+      { label: 'Category', value: 'POV', role: 'info', code: { shaped: false, certain: false, tokens: [] }, item: '', itemCount: 0 }] }] }));
   await t3Search(h, '#kb-ins-input', 'insLookupInput_', 'pacificare');
   assert.strictEqual(h.$('#kb-ins-results').querySelectorAll('.kb-oop-degraded').length, 0,
     'no join attempted, nothing to warn about');
@@ -5193,7 +5193,7 @@ test('F8 DOM (cycle 26): the price row names the payor column its rule came from
   const h = boot();
   h.run.respond('searchInsurancePayors', () => ({ total: 1, cap: 8, codeJoin: { attempted: true, error: '' },
     matches: [{ name: 'UHC DUAL', state: 'Texas', table: 'UhcPayors', tableLabel: 'UHC by state', networkStatus: 'INN', details: [
-      { label: 'K0800 (451- 600) No In HI', value: 'X', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 }] }] }));
+      { label: 'K0800 (451- 600) No In HI', value: 'X', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: 'Drive Scout 3 Wheel', itemCount: 1 }] }] }));
   h.run.respond('searchOopPricing', () => T3_ITEM_OK);
   bootLookups(h);
   await t3Search(h, '#kb-oop-item', 'oopLookupInput_', 'scout');
@@ -5218,7 +5218,7 @@ test('T4 DOM: the arrows walk the results and Escape comes back, without the mou
     total: 3, cap: 8, codeJoin: { attempted: false, error: '' },
     matches: [
       { name: 'AETNA ONE', networkStatus: 'IN-NETWORK', details: [
-        { label: 'K0800', value: 'SI/PR', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] },
+        { label: 'K0800', value: 'SI/PR', role: 'code', code: { shaped: true, certain: true, tokens: ['K0800'] }, item: '', itemCount: 0 }] },
       { name: 'AETNA TWO', networkStatus: '', details: [] },
       { name: 'AETNA THREE', networkStatus: '', details: [] },
     ] }));
@@ -6264,8 +6264,9 @@ const spBatchC_ = (pending, resolved, over) => {
   h.flushTimers();
   return h;
 };
-const spItem_ = (tid, ageHours, extra) => Object.assign({ threadId: tid, requester: tid + '@x.com', ageHours: ageHours, receivedMs: Date.now() - ageHours * 3600000,
-  subject: 'S ' + tid, snippet: 's', hasMore: false, permalink: 'https://mail/' + tid, claim: null }, extra || {});
+// Cycle 28 F22: a pending card carries `shownMs` (the newest request it shows) — the production shape.
+const spItem_ = (tid, ageHours, extra) => { const ms = Date.now() - ageHours * 3600000; return Object.assign({ threadId: tid, requester: tid + '@x.com', ageHours: ageHours, receivedMs: ms, shownMs: ms,
+  subject: 'S ' + tid, snippet: 's', hasMore: false, permalink: 'https://mail/' + tid, claim: null }, extra || {}); };
 
 test('Batch C DOM: multi-select resolve — a box per PENDING card, the bar counts the selection, ONE call carries the ids in list order, the bar is busy while it runs, a resolved card leaves and one the server could not resolve STAYS selected and is named', async () => {
   const h = spBatchC_([spItem_('a', 30), spItem_('b', 20), spItem_('c', 10)],
@@ -6354,7 +6355,7 @@ test('R2 DOM: a manager marks a request resolved FOR a teammate — "Resolved by
   h.window.spanishResolveConfirm_();
   await tick();
   const call = h.run.pending('resolveSpanishThread')[0];
-  assert.deepStrictEqual(Array.from(call.args), ['a', 'reached', '', 'sam@x.com'], 'the teammate rides the call');
+  assert.deepStrictEqual(Array.from(call.args).slice(0, 4), ['a', 'reached', '', 'sam@x.com'], 'the teammate rides the call (the fifth argument is Cycle 28 F22\'s — its own pin)');
   h.run.flushSuccess({ error: 'Resolve failed: Lock timeout' }, 'resolveSpanishThread');
   h.flushTimers();
   h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
@@ -6373,7 +6374,7 @@ test('R2 DOM: a manager marks a request resolved FOR a teammate — "Resolved by
   m.$('input[name="sp-res-outcome"][value="reached"]').checked = true; m.window.spanishResolveSync_();
   m.window.spanishResolveConfirm_();
   await tick();
-  assert.deepStrictEqual(Array.from(m.run.pending('resolveSpanishThread')[0].args).slice(3), [''], 'their own resolve');
+  assert.deepStrictEqual(Array.from(m.run.pending('resolveSpanishThread')[0].args).slice(3, 4), [''], 'their own resolve');
 });
 
 test('R2 DOM: bulk assign — a manager picks who for the selection, ONE call carries the ids and the member, the bar is busy while it runs, an assigned request takes its claim and leaves the selection, one the server could not assign STAYS selected and is named; no member picked asks first; a member claims the selection', async () => {
@@ -6474,7 +6475,7 @@ test('SP1 DOM: Mark resolved asks how it ended (the server\'s choices) and for a
   h.window.spanishResolveConfirm_();
   await tick();
   const call = h.run.pending('resolveSpanishThread')[0];
-  assert.deepStrictEqual(Array.from(call.args), ['a', 'noanswer', 'Tried twice <b>today</b>', ''], 'the outcome and the note ride the call (26post R2: and "Resolved by" left on Me)');
+  assert.deepStrictEqual(Array.from(call.args).slice(0, 4), ['a', 'noanswer', 'Tried twice <b>today</b>', ''], 'the outcome and the note ride the call (26post R2: and "Resolved by" left on Me)');
   assert.ok(!h.$('#sp-resolve-overlay'), 'the dialog closed');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   assert.ok(/Marked resolved\. A reply saying so was sent on the email thread\./.test(toasts()), toasts());
@@ -12439,6 +12440,12 @@ test('26post P2 DOM: the export lists the holiday hours to enter in ADP by hand,
   assert.ok(!host.querySelector('li b'), 'escaped');
   assert.ok(/could not be listed/.test(f([], 'Holiday credits could not be listed: x')));
   assert.strictEqual(f([], ''), '');
+  // Cycle 28 F39: a holiday in the range that has not happened is not credited — and is named, with or without credits above it.
+  host.innerHTML = f([], '', [{ date: '2026-12-25', name: 'Christmas <i>Day</i>' }]);
+  assert.ok(!host.querySelector('li') && /Not credited yet — the day has not come: 2026-12-25 · Christmas <i>Day<\/i>\. Export again after it for its hours\./.test(host.textContent) && !host.querySelector('i'), 'named and escaped: ' + host.textContent);
+  host.innerHTML = f([{ id: 'E1', name: 'Avery Blake', date: '2026-11-26', holiday: 'Thanksgiving', hours: 8 }], '', [{ date: '2026-12-25', name: '' }, { date: '2027-01-01', name: 'New Year' }]);
+  assert.ok(host.querySelectorAll('li').length === 1 && /the day has not come: 2026-12-25; 2027-01-01 · New Year\./.test(host.textContent), host.textContent);
+  assert.strictEqual(f([], '', []), '', 'nothing later, nothing said');
 });
 
 test('26post P1 DOM: the statement marks a paid holiday, PTO and an adjusted day by tint, bar and word; a holiday with no punches is never "request an edit"; a manager\'s Day Edit reason is said, a request\'s reason not twice; the key names only the kinds the period has', () => {
@@ -17124,7 +17131,7 @@ test('F41 DOM (cycle 26): a Spanish resolve that FAILS gives the outcome and the
   assert.strictEqual(h.$('#sp-res-note').value, NOTE, 'still kept');
   h.window.spanishResolveConfirm_();
   await tick();
-  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args), ['a', 'noanswer', NOTE, ''], 'the retry sends what was entered (26post R2: and Resolved by, left on Me)');
+  assert.deepStrictEqual(Array.from(h.run.pending('resolveSpanishThread')[0].args).slice(0, 4), ['a', 'noanswer', NOTE, ''], 'the retry sends what was entered (26post R2: and Resolved by, left on Me)');
   h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveSpanishThread');
   h.flushTimers();
   assert.strictEqual(h.read('SP_RESOLVE_ASK.last'), null, 'it went through: nothing is kept');
@@ -17618,10 +17625,10 @@ test('Payor 2 DOM: a card SAYS which codes the sheet leaves blank for its plan �
   const h = boot();
   const answer = { total: 3, full: 3, cap: 8, tables: p2Tables_(), matches: [
     { table: 'InsurancePayors', name: 'Aetna One', networkStatus: 'INN', codeCount: 4,
-      details: [{ label: 'K0800', value: 'X' }, { label: 'K0802', value: 'NO' }], blank: [{ label: 'K0816' }, { label: 'E0143 <i>x</i>', group: 'Walker' }] },
+      details: [{ label: 'K0800', value: 'X', role: 'code' }, { label: 'K0802', value: 'NO', role: 'code' }], blank: [{ label: 'K0816' }, { label: 'E0143 <i>x</i>', group: 'Walker' }] },
     { table: 'InsurancePayors', name: 'Aetna Two', networkStatus: 'INN', codeCount: 3,
-      details: [{ label: 'Payor ID', value: 'SB520' }], blank: [{ label: 'K0800' }, { label: 'K0801' }, { label: 'K0802' }] },
-    { table: 'InsurancePayors', name: 'Aetna Three', networkStatus: 'INN', codeCount: 2, details: [{ label: 'K0800', value: 'X' }, { label: 'K0801', value: 'X' }], blank: [] },
+      details: [{ label: 'Payor ID', value: 'SB520', role: 'info' }], blank: [{ label: 'K0800' }, { label: 'K0801' }, { label: 'K0802' }] },
+    { table: 'InsurancePayors', name: 'Aetna Three', networkStatus: 'INN', codeCount: 2, details: [{ label: 'K0800', value: 'X', role: 'code' }, { label: 'K0801', value: 'X', role: 'code' }], blank: [] },
     { table: 'InsurancePayors', name: 'Aetna Four', networkStatus: 'INN', codeCount: 1, details: [], blank: [{ label: 'K0800' }] }] };
   h.run.respond('searchInsurancePayors', () => answer);
   bootLookups(h);
@@ -17638,7 +17645,10 @@ test('Payor 2 DOM: a card SAYS which codes the sheet leaves blank for its plan �
   const all = cards[1].querySelector('.kb-ins-blank.all');
   assert.ok(all && /The sheet gives no answer for this plan — all 3 of its code columns are blank/.test(all.textContent), 'said on the card, not behind the button');
   assert.ok(!all.closest('.kb-ins-grid') && !all.closest('[hidden]'), 'and visible without opening anything');
-  assert.ok(/Acceptance by code \(1\)/.test(cards[1].querySelector('.kb-ins-det-btn').textContent) && !cards[1].querySelector('.kb-ins-grid .kb-ins-blank'), 'its other detail keeps its button, with no second note');
+  // Cycle 28 F1: its one detail is the payor ID — not an acceptance answer, so
+  // the button no longer counts it as one ("Acceptance by code (1)").
+  assert.ok(/Other columns on the sheet \(1\)/.test(cards[1].querySelector('.kb-ins-det-btn').textContent) && !/Acceptance by code/.test(cards[1].querySelector('.kb-ins-det-btn').textContent) &&
+    !cards[1].querySelector('.kb-ins-grid .kb-ins-blank'), 'its other detail keeps its button, with no second note: ' + cards[1].querySelector('.kb-ins-det-btn').textContent);
   // None blank.
   assert.ok(!cards[2].querySelector('.kb-ins-blank') && /Acceptance by code \(2\)/.test(cards[2].querySelector('.kb-ins-det-btn').textContent), 'a full row says nothing');
   // One code column, blank, and no other detail.
@@ -18401,11 +18411,22 @@ test('26post R19 DOM: a manager\'s Dashboard Needs-you shows Yours, then Team �
   assert.deepStrictEqual([link.getAttribute('data-ny-team-tool'), link.getAttribute('data-ny-team-tab')], ['manage', 'manage'], 'a row goes to the area that holds it (data, not a literal — g133)');
 });
 
+// Cycle 28 F63: the Day Edit drives below open a day by its date, and Day Edit
+// only prefills a date inside its 30-day window — a hand-typed '2026-12-07'
+// would have aged out about 2027-01-06 and turned both red on every branch
+// (the FO-27-1 class, g116's thirtieth). A weekday a few days back, computed.
+const deRecentWeekday_ = () => {
+  const t = new Date(Date.now() - 3 * 86400000);
+  while (t.getUTCDay() === 0 || t.getUTCDay() === 6) t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+};
+const deDayAfter_ = (iso, n) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
 test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed opens Day Edit, which — with Team Punches never read — shows the day\'s flags as saved once its punches load, and offers the lunch; a rep off the Philippines team gets neither', () => {
   const h = boot();
   h.bootShell({ isManager: true });
   h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
-  const date = '2026-12-07';
+  const date = deRecentWeekday_();   // F63 (Cycle 28): never a fixed date
   const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
   const host = h.document.createElement('div'); h.document.body.appendChild(host);
   host.innerHTML = h.read('renderPayCloseCard_')({ adjustWindowDays: 30, graceDays: 2, flagsError: '', orphans: [], periods: [{ cycle: 'Biweekly', which: 'previous', start: '2026-11-30', end: '2026-12-13',
@@ -18424,7 +18445,7 @@ test('FO-26-61 DOM: the close card lists a period\'s flagged days; one pressed o
     'getEmployeeTimesheetForManager');
   assert.ok(!flagsEl().hidden && /Flagged, as saved: No lunch punched — 9\.6 h · 94 min over the scheduled 8\.0 h/.test(flagsEl().textContent), flagsEl().textContent);
   assert.ok(!sug().hidden && /Suggested: 12:30 PM–1:00 PM \(the scheduled lunch\)/.test(sug().textContent), 'THE CASE: the lunch is offered from the close card, with no Team Punches month read — ' + sug().textContent);
-  h.document.getElementById('de-date-to').value = '2026-12-09';
+  h.document.getElementById('de-date-to').value = deDayAfter_(date, 2);   // still on or before today: the date is three or more days back
   h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.document.getElementById('de-date-to').dispatchEvent(new h.window.Event('change', { bubbles: true }));
   assert.ok(flagsEl().hidden, 'range mode: the one day\'s flags are not the range\'s');
@@ -18512,7 +18533,7 @@ test('FO-26-62 DOM: Day Edit adds the activity flag once its activity read lands
   const h = boot();
   h.bootShell({ isManager: true });
   h.read("TEAMCAL.cache = {}; TEAMCAL.month = null;");
-  const date = '2026-12-07';
+  const date = deRecentWeekday_();   // F63 (Cycle 28): never a fixed date
   const rules = { earlyLateMin: 15, longLunchGraceMin: 5, dayDiffMin: 60, noLunchHours: 8.5, activityGapMin: 30, suggestLunchMin: 30 };
   const punches = { startDate: date, endDate: date, days: [{ date, clockIn: '08:00:00', clockOut: '17:00:00', breaks: [{ out: '12:00:00', in: '12:30:00' }] }],
     punchFlags: { ph: true, flagRules: rules, schedLunchMin: 720, skip: {}, byDate: {} } };
@@ -18947,6 +18968,230 @@ test('FO-26-107 + FO-26-109 DOM: a coverage cell\'s "· N thin" link opens the l
   assert.ok(/Not saved — The start date is after the end date/.test(h.$('#cn-ob-dates-overlay').textContent) && h.$('#cn-ob-dates-overlay').classList.contains('open'), 'a refusal is said, and what was typed stays');
 });
 
+// ── Cycle 28 Batch 1 — the payor lookup and the OOP Order (F2, F1, F3) ───────
+test('Cycle 28 F1 DOM: only a CODE column\'s cell is an acceptance answer — "Plan Inserted Under Payor In UMS System?: No" was drawn red and explained as "Not Accepted"; it is plain text under its own heading, uncounted, while the SAME word in a code column is still toned and explained (driven)', async () => {
+  const h = boot();
+  const answer = { total: 2, full: 2, cap: 8, tables: p2Tables_({ legend: { NO: 'No' } }), codeJoin: { attempted: false, error: '' }, matches: [
+    { table: 'InsurancePayors', name: 'UMR (UHC)', networkStatus: 'Out-of-Network', codeCount: 2, blank: [], details: [
+      { label: 'K0800', value: 'No', role: 'code' }, { label: 'K0802', value: 'X', role: 'code' },
+      { label: 'Plan Inserted Under Payor In UMS System?', value: 'No', role: 'info' },
+      { label: 'Last <b>Update</b>', value: '1/12/22 <i>x</i>', role: 'info' }] },
+    { table: 'InsurancePayors', name: 'UMR Two', networkStatus: 'In-Network', codeCount: 1, blank: [{ label: 'K0800' }], details: [
+      { label: 'Plan Inserted Under Payor In UMS System?', value: 'Yes', role: 'info' }] }] };
+  h.run.respond('searchInsurancePayors', () => answer);
+  bootLookups(h);
+  const res = await p2Search_(h, 'umr');
+  const cards = Array.from(res.querySelectorAll('.kb-ins-card'));
+  assert.strictEqual(cards.length, 2);
+  assert.ok(/Acceptance by code \(2\)/.test(cards[0].querySelector('.kb-ins-det-btn').textContent), 'the count is of acceptance answers — it read (4): ' + cards[0].querySelector('.kb-ins-det-btn').textContent);
+  const cells = Array.from(cards[0].querySelectorAll('.kb-ins-cell'));
+  const code = cells.filter((c) => /K0800/.test(c.querySelector('.c').textContent))[0];
+  const info = cells.filter((c) => /Plan Inserted/.test(c.querySelector('.c').textContent))[0];
+  assert.ok(code && info, 'both cells are drawn');
+  // Non-vacuity: the word "No" IS a tone and a term — in a code column.
+  const codeV = code.querySelector('.v');
+  assert.ok(codeV.classList.contains('bad') && codeV.tagName === 'BUTTON' && codeV.classList.contains('kb-term'), 'in a code column "No" is the key\'s refusal — toned, and it explains itself: ' + codeV.outerHTML);
+  // THE FINDING.
+  const infoV = info.querySelector('.v');
+  assert.ok(info.classList.contains('is-info'), 'the cell is marked as information');
+  assert.ok(infoV.tagName === 'SPAN' && infoV.className === 'v' && infoV.textContent === 'No', 'no tone, no term button — it was red, and a press said "Not Accepted — don\'t accept orders": ' + infoV.outerHTML);
+  const head = cards[0].querySelector('.kb-ins-info-h');
+  assert.ok(head && /not acceptance answers/.test(head.textContent), 'under its own heading');
+  assert.ok(head.compareDocumentPosition(info) & h.window.Node.DOCUMENT_POSITION_FOLLOWING && code.compareDocumentPosition(head) & h.window.Node.DOCUMENT_POSITION_FOLLOWING, 'after the acceptance answers');
+  const esc2 = cells.filter((c) => /Last/.test(c.textContent))[0];
+  assert.ok(esc2 && !esc2.querySelector('b') && !esc2.querySelector('i') && /Last <b>Update<\/b>/.test(esc2.textContent), 'label and value escaped (g39)');
+  // A plan whose only filled cell is not a code: nothing is called an acceptance answer.
+  const btn2 = cards[1].querySelector('.kb-ins-det-btn');
+  assert.ok(/Other columns on the sheet \(1\)/.test(btn2.textContent) && !/Acceptance/.test(btn2.textContent), btn2.textContent);
+  assert.ok(!cards[1].querySelector('.kb-ins-cell .v.good') && !cards[1].querySelector('.kb-ins-cell .kb-term'), '"Yes" there is not the key\'s "Accepted"');
+  assert.ok(!cards[1].querySelector('.kb-ins-info-h'), 'with no answers above it the heading would be noise — the button already says what these are');
+});
+
+test('Cycle 28 F2 DOM: a plan spelled nearly as typed is named FIRST — which card, and which word was read — and the not-listed rule still follows it; a card that only shares a word carries no mark; a table not searched keeps its "not yet" (driven)', async () => {
+  const h = boot();
+  const cover = [{ key: 'InsurancePayors', label: 'Medicare / MA', state: 'searched', rows: 1150, unread: 0 }];
+  let answer = { total: 14, full: 0, near: 1, nearWords: [{ typed: 'human<b>na', read: 'humana' }], cap: 8, tables: p2Tables_(), coverage: cover, matches: [
+    { table: 'InsurancePayors', name: 'Humana Gold Plus (HMO)', networkStatus: 'Out-of-Network', details: [], partial: true, nearAll: true, near: [{ typed: 'human<b>na', read: 'humana' }] },
+    { table: 'InsurancePayors', name: 'Aetna Gold Advantage', networkStatus: 'In-Network', details: [], partial: true }] };
+  h.run.respond('searchInsurancePayors', () => answer);
+  bootLookups(h);
+  let res = await p2Search_(h, 'humanna gold');
+  const guide = res.querySelector('.kb-ins-guide');
+  assert.ok(guide && /No plan on the payor sheets has every word of “humanna gold” as typed — but the plan marked near spelling below is spelled almost the same \(read “human<b>na” as “humana”\)\. Check it first\./.test(guide.textContent), guide && guide.textContent);
+  assert.ok(/If the plan is not one of them, it isn’t listed: a plan that isn’t listed follows the TRY rules/.test(guide.textContent), 'the rule still rides the answer — a near spelling is something to check, not the answer');
+  assert.ok(!guide.querySelector('b b') && guide.querySelectorAll('b').length === 2, 'the typed word is escaped (only the notice\'s own two bolds)');
+  const cards = Array.from(res.querySelectorAll('.kb-ins-card'));
+  assert.deepStrictEqual(cards.map((c) => !!c.querySelector('.kb-ins-near')), [true, false], 'the near plan is marked; the one that only shares "gold" is not');
+  const chip = cards[0].querySelector('.kb-ins-near');
+  assert.ok(chip.textContent === 'near spelling' && /You typed “human<b>na”; this name has “humana”/.test(chip.getAttribute('title')), chip.outerHTML);
+  assert.ok(/Showing the 2 nearest of 14 plans that share a word with it, or are spelled nearly the same\./.test(res.querySelector('.kb-ins-more').textContent));
+  // Two near plans: the notice counts them.
+  answer.matches[1].near = [{ typed: 'human<b>na', read: 'humana' }];
+  res = await p2Search_(h, 'humanna gold 2');
+  assert.ok(/the 2 plans marked near spelling below are spelled almost the same/.test(res.querySelector('.kb-ins-guide').textContent) && /Check them first/.test(res.querySelector('.kb-ins-guide').textContent));
+  // A table that was not searched: still not "plan not listed".
+  answer.coverage = cover.concat([{ key: 'UhcPayors', label: 'UHC by state', state: 'missing', rows: 0, unread: 0 }]);
+  res = await p2Search_(h, 'humanna gold 3');
+  const gap = res.querySelector('.kb-ins-guide.gap');
+  assert.ok(gap && /near spelling/.test(gap.textContent) && /not yet/.test(gap.textContent), 'the near spelling is named there too, and the rule is not given as settled');
+  // No near plan: the notice is the one it was.
+  answer = { total: 5, full: 0, near: 0, nearWords: [], cap: 8, tables: p2Tables_(), coverage: cover, matches: [{ table: 'InsurancePayors', name: 'Aetna Gold Advantage', networkStatus: 'In-Network', details: [], partial: true }] };
+  res = await p2Search_(h, 'bright gold');
+  assert.ok(/has every word of “bright gold” — the nearest names are below\./.test(res.querySelector('.kb-ins-guide').textContent) && !res.querySelector('.kb-ins-near'), res.querySelector('.kb-ins-guide').textContent);
+});
+
+function c28OpenOopOrder_(h) {
+  const NOTE = { noteId: 'n-oop', callback: '(555) 111-2222', caller: 'Maria Lopez', relationship: 'Patient', patientAndTrx: 'TRX-100 · P. Sample',
+    issue: 'Wants a scooter', transferredTo: '', resolution: 'Quoted', flagType: '', resolved: false, subformData: { departments: [], flags: [], tags: [] } };
+  h.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  try { h.window.localStorage.removeItem('umsOopRecent'); } catch (e) {}
+  h.window.cnOpenEmailComposer_('n-oop');
+  h.$('#cnC-update-info').value = 'OOP Order';
+  h.window.cnComposerUpdateInfoChanged_();
+  h.run.respond('searchOopPricing', () => ({ matches: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', effective: '09/16/2026', prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }] }], total: 1 }));
+}
+const C28_ELIG = (verdict, why) => ({ success: true, items: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', oop: { verdict: verdict, why: why } }] });
+/** Type into the shipping address as a browser would: this harness does not
+ *  compile inline handler attributes, so the field's OWN `oninput` / `onchange`
+ *  text is run with the field as `this` — the wiring under test is the
+ *  attribute, not a function this helper happens to name. */
+function c28TypeAddr_(h, value, commit) {
+  const a = h.$('#cnS-addr');
+  a.value = value;
+  const fire = (attr) => {
+    const code = a.getAttribute(attr);
+    if (!code) throw new Error('#cnS-addr has no ' + attr + ' handler');
+    h.read('(function () { ' + code + ' }).call(document.getElementById("cnS-addr"))');
+  };
+  fire('oninput');
+  if (commit) fire('onchange');
+}
+
+test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was checked for — editing the shipping address takes it away (it stayed "Inside the delivery area" and the email printed it), the field being typed in is never rebuilt, Preview sends no answer for the new address, and leaving the field checks the new address (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  const asked = [];
+  h.run.respond('checkOopEligibility', (addr) => { asked.push(addr); return /75201/.test(addr) ? C28_ELIG('yes', 'Inside Texas.') : C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'); });
+  h.window.cnOopChoose_(0);
+  await tick();
+  assert.ok(/Inside the delivery area — Inside Texas/.test(h.$('#cnO-elig').textContent), 'checked when the item was chosen: ' + h.$('#cnO-elig').textContent);
+  const field = h.$('#cnS-addr');
+  // THE FINDING: the rep now changes where the order ships.
+  c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 9681', false);
+  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the answer for Dallas is gone — it stayed under the Honolulu address');
+  assert.ok(/The shipping address changed — the delivery area has to be checked again/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig .cn-oopo-check'), 'and the line says why, with the way to check');
+  assert.strictEqual(h.$('#cnS-addr'), field, 'the field the rep is typing in is the same node (g141)');
+  assert.strictEqual(asked.length, 1, 'a keystroke checks nothing');
+  // Preview now: no answer is sent for an address nobody checked.
+  h.window.cnOopPickMethod_(0);
+  h.window.cnGatherComposerSelections_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig'))), { verdict: 'unchecked', changed: true }, 'no answer is sent for the new address — never Dallas\'s "Inside" (and the server refuses an unchecked order, FO-28-1)');
+  h.window.cnOopPaintElig_();
+  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
+  // The edit ends: the new address is checked.
+  c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', true);
+  await tick();
+  assert.deepStrictEqual(asked, ['Dallas, TX 75201', '1 Aloha Way, Honolulu, HI 96813'], 'leaving the field asks again, for the address now in it');
+  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig-ok'), h.$('#cnO-elig').textContent);
+  // An OUTSIDE answer the rep confirmed does not survive an edit either.
+  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  c28TypeAddr_(h, 'Dallas, TX 75201 ', false);
+  assert.ok(!h.$('#cnO-elig-ok') && /checked again/.test(h.$('#cnO-elig').textContent), 'the confirmation was for Honolulu');
+  // Case and spacing are not an edit of the address.
+  c28TypeAddr_(h, 'Dallas, TX 75201', true);
+  await tick();
+  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  c28TypeAddr_(h, '  dallas,  tx 75201', false);
+  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the same address, respaced: the answer stays');
+  h.window.cnGatherComposerSelections_();
+  const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig')));
+  assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201'], 'and it is sent with the address it was checked for — the server compares');
+});
+
+test('FO-28-1 DOM: Preview on an OOP Order from the sheet with no delivery-area answer builds NO preview — it runs the check for the address in the field and says so; a check on its way waits; no address asks for one; once the answer is in, the same press previews (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  const toasts = [];
+  const realToast = h.window.showToast;
+  h.window.showToast = function (m, t) { toasts.push(String(m)); return realToast.apply(this, arguments); };
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.window.cnOopChoose_(0);          // no address yet: chosen, never checked
+  h.window.cnOopPickMethod_(0);
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 0);
+  // No address: nothing to check against — the rep is sent to the field, no preview.
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0, 'no preview is asked for');
+  assert.ok(/Enter the shipping address/.test(toasts.join('|')) && h.document.activeElement === h.$('#cnS-addr'), 'told why, and put on the address field: ' + toasts.join('|'));
+  // An address, still no answer: Preview makes the check instead of the preview.
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is made now, for the address in the field');
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0, 'and no preview exists before its answer');
+  assert.ok(/Checking the delivery area for this address first/.test(toasts.join('|')) && /Checking/.test(h.$('#cnO-elig').textContent));
+  // A second press while it is out: waits, asks nothing twice.
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'one check, not two');
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  assert.ok(/still being checked/.test(toasts.join('|')));
+  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent), 'the line still says a check is on its way (the collector kept it)');
+  // The answer lands; the same press now previews, carrying the answer and its address.
+  h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
+  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  h.window.cnComposerGoToPreview_();
+  const sent = h.run.pending('previewCallNoteEmail');
+  assert.strictEqual(sent.length, 1, 'with an answer, Preview previews');
+  const el = JSON.parse(JSON.stringify(sent[0].args[1].oopDetails.elig));
+  assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201']);
+});
+
+test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is dropped — it was painted under the new address; and an address edit on a composer with no order (Verified Shipping) makes none (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopChoose_(0);
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is in flight');
+  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent));
+  c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', false);
+  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'no longer "Checking…" — that check is for another address');
+  h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
+  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'Dallas\'s answer never lands under Honolulu: ' + h.$('#cnO-elig').textContent);
+  // The field changed any OTHER way while a check was out (no edit event — a
+  // browser fill, a script): the answer is still for another address.
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopCheckElig_();
+  assert.strictEqual(h.run.pending('checkOopEligibility').length, 1);
+  h.$('#cnS-addr').value = 'Austin, TX 78701';
+  h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
+  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('#cnO-elig').textContent);
+  // A check that FAILS after the address was edited is that check's failure,
+  // not this address's: the line keeps asking for a new check (and leaving the
+  // field still makes one), never "could not be checked".
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopCheckElig_();
+  c28TypeAddr_(h, 'El Paso, TX 79901', false);
+  h.run.flushFailure('quota', 'checkOopEligibility');
+  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent) && !/could not be checked/.test(h.$('#cnO-elig').textContent), 'a dropped check\'s failure is dropped with it: ' + h.$('#cnO-elig').textContent);
+  // Verified Shipping: the same field, no order — nothing is created, nothing asked.
+  const h2 = boot();
+  const NOTE = { noteId: 'n-vs', callback: '', caller: 'A', relationship: 'Patient', patientAndTrx: 'TRX-1 · P', issue: 'i', transferredTo: '', resolution: 'r', flagType: '', resolved: false,
+    subformData: { departments: [], flags: [], tags: [] } };
+  h2.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  h2.window.cnOpenEmailComposer_('n-vs');
+  h2.$('#cnC-update-info').value = 'Verified Shipping';
+  h2.window.cnComposerUpdateInfoChanged_();
+  assert.ok(h2.$('#cnS-addr') && !h2.$('#cnO-q'), 'the shipping section without the order');
+  c28TypeAddr_(h2, '123 Main St, Austin, TX 78701', true);
+  assert.ok(!h2.read('CN_STATE.composer.selections.oopDetails'), 'an address edit makes no order state');
+  assert.strictEqual(h2.run.calls.filter((x) => x.method === 'checkOopEligibility').length, 0);
+});
+
 test('Cycle 27 A5 DOM: a pay statement whose company holidays could not be read says so beside the totals — never a period that reads as having no holiday', () => {
   const h = boot();
   const d = payStmtFixture({ viewingOther: null, holidayError: 'The company holidays could not be read: quota' });
@@ -18958,4 +19203,496 @@ test('Cycle 27 A5 DOM: a pay statement whose company holidays could not be read 
   h2.window.openPayStatement_(0, '', '');
   h2.run.flushSuccess(payStmtFixture({ viewingOther: null }), 'getMyPayStatement');
   assert.ok(!/company holidays could not be read/.test(h2.$('#pay-stmt-body').textContent), 'a clean read says nothing');
+});
+
+// ── Cycle 28 Batch 2 ────────────────────────────────────────────────────────
+test('Cycle 28 F53 DOM: an amendment in progress is still an amendment after a reload — the working draft keeps amendOf, the bar is back and the send names the original; a detach is written too', () => {
+  const { h, f } = c26IntakeBoot_();
+  const draft = () => JSON.parse(h.window.localStorage.getItem('umsIntakeDrafts') || '{}').pmd || null;
+  const payload = () => h.read('intakeCollectAcct_')('pmd');
+  // An amendment of a sent PMD, then the rep types.
+  h.window.INTAKE_AMEND_PREFILL = { form: 'pmd', submissionId: 'SUB-A', timestamp: '2026-12-10 10:00', patientInfo: 'Ana Ruiz', dob: '', answers: { 1: 'Ana Ruiz' }, language: 'EN' };
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(h.$('.intk-amend-bar') && payload().amendsSubmissionId === 'SUB-A', 'non-vacuous: the form is an amendment');
+  f(3).value = '214-555-0101';
+  h.read('intakeDraftSaveNow_')('pmd');
+  assert.deepStrictEqual(draft().amendOf, { submissionId: 'SUB-A', timestamp: '2026-12-10 10:00' }, 'THE REGRESSION: the working draft kept the answers and not the amendment');
+  // A reload: memory is gone, the working draft is not.
+  h.read('INTAKE_STATE.pmd.amendOf = null');
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(f(1).value === 'Ana Ruiz' && f(3).value === '214-555-0101', 'the answers are back');
+  assert.strictEqual(payload().amendsSubmissionId, 'SUB-A', 'THE REGRESSION: after a reload the send went out as a NEW submission');
+  assert.ok(h.$('.intk-amend-bar') && /2026-12-10 10:00/.test(h.$('.intk-amend-bar').textContent), 'and the amend bar says so');
+  assert.ok(b10Toasts(h).some((t) => /Draft restored — still an amendment of the submission sent 2026-12-10 10:00/.test(t)), 'the restore says it: ' + JSON.stringify(b10Toasts(h)));
+  // A tool switch and back in the same session: memory wins, nothing is said twice about a restore of the amendment.
+  h.read('INTAKE_STATE.pmd.amendOf = { submissionId: "SUB-B", timestamp: "t2" }');
+  h.read('intakeReenterForm_')('pmd');
+  assert.strictEqual(payload().amendsSubmissionId, 'SUB-B', 'what the session knows is not replaced by the stored copy');
+  h.read('INTAKE_STATE.pmd.amendOf = { submissionId: "SUB-A", timestamp: "2026-12-10 10:00" }');
+  // Detach: written at once, so a reload does not attach it again.
+  h.read('intakeDetachAmend_')('pmd');
+  assert.ok(draft() && !('amendOf' in draft()), 'a detach reaches the working draft');
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(!h.$('.intk-amend-bar') && payload().amendsSubmissionId === '', 'after a detach and a reload it is a new submission, as the rep chose');
+  // A stored amendOf with no submission id is no amendment; a hostile shape is rebuilt as two strings.
+  const A = h.read('intakeDraftAmendOf_');
+  assert.deepStrictEqual([A(null), A({}), A({ submissionId: '  ' }), A({ timestamp: 'x' })], [null, null, null, null]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(A({ submissionId: 7, timestamp: null, extra: { a: 1 } }))), { submissionId: '7', timestamp: '' });
+  // An ordinary draft (never an amendment) restores as before.
+  h.read('intakeClearForm_')('pmd');
+  f(1).value = 'Ben Ode';
+  h.read('intakeDraftSaveNow_')('pmd');
+  assert.ok(!('amendOf' in draft()));
+  h.read('intakeReenterForm_')('pmd');
+  assert.ok(!h.$('.intk-amend-bar') && b10Toasts(h).some((t) => /^Draft restored$/.test(t.trim())), 'an ordinary draft says only "Draft restored"');
+});
+
+test('Cycle 28 F54 DOM: a PDF document cannot be signed until every page is drawn — Sign is built disabled and says why, a press before then sends nothing, a failed load keeps it shut, "Try again" does not open it before the reload draws, and the sign call carries what was seen', async () => {
+  const h = boot();
+  ed1Canvas_(h);
+  // A fake viewer whose LAST page waits to be released.
+  let release = null, mode = 'hold';
+  h.window.pdfjsWorker = {};
+  h.window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => {
+    if (mode === 'fail') return { promise: Promise.reject(new Error('bad pdf')) };
+    return { promise: Promise.resolve({ numPages: 2, getPage: (pn) => Promise.resolve({
+      getViewport: ({ scale }) => ({ width: 612 * scale, height: 792 * scale }),
+      render: () => ({ promise: (pn === 2 && mode === 'hold') ? new Promise((r) => { release = r; }) : Promise.resolve() }) }) }) };
+  } };
+  h.window.HTMLCanvasElement.prototype.getContext = () => ({ scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, clearRect() {}, fillText() {}, measureText: () => ({ width: 60 }) });
+  const acks = [];
+  const SHA = 'f'.repeat(64);
+  h.run.respond('getMyDoc', () => hPdfDoc_({ fields: [] }));
+  h.run.respond('getEmpDocPdf', () => ({ success: true, dataUri: hPdfUri_, sha: SHA, name: 'PIP.pdf' }));
+  h.run.respond('acknowledgeDoc', (id, sig, resp, ini, seen) => { acks.push([id, seen]); return { success: true, signedAt: '2026-12-11 10:00:00' }; });
+  h.read('edOpenDoc_')('dp');
+  await hSettle_();
+  const btn = () => h.$('#ed-sign-btn'), wait = () => h.$('#ed-sign-wait');
+  assert.ok(typeof release === 'function', 'non-vacuous: page 2 is still being drawn');
+  assert.strictEqual(h.$$('#ed-pdf-pages .ed-pdf-page').length, 2, 'both page frames are there — and the last is not drawn yet');
+  assert.strictEqual(btn().disabled, true, 'THE REGRESSION: Sign was built enabled while the PDF was still loading');
+  assert.ok(!wait().hidden && /once every page of the PDF has appeared/.test(wait().textContent), 'and the line under it says why');
+  // The rep ticks, signs the pad and presses anyway (a disabled button cannot be clicked — the handler is asked directly).
+  h.click('#ed-ack-check');
+  const typed = h.$('#ed-sig-typed-input');
+  typed.value = 'Nina Patel'; typed.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  h.read('edSubmitSignature_')('dp', btn(), true);
+  await hSettle_();
+  assert.strictEqual(acks.length, 0, 'THE REGRESSION: a signature was sent for a document the page had not shown');
+  assert.ok(b10Toasts(h).some((t) => /The PDF has not finished appearing — wait for every page, then sign\./.test(t)), JSON.stringify(b10Toasts(h)));
+  assert.strictEqual(btn().textContent.trim(), 'Sign document', 'and the button is not left reading "Signing…"');
+  // The last page arrives.
+  mode = 'go'; release(); await hSettle_();
+  assert.strictEqual(btn().disabled, false, 'every page drawn — Sign opens');
+  assert.ok(wait().hidden && wait().textContent === '');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('ED_STATE.pdfSeen'))), { docId: 'dp', sha: SHA, pages: 2 });
+  h.click('#ed-sign-btn');
+  await hSettle_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acks)), [['dp', { sha: SHA, pages: 2 }]], 'the sign call says what the page drew');
+
+  // A load that FAILS keeps Sign shut, and Try again does not open it until the reload has drawn.
+  const h2 = boot();
+  ed1Canvas_(h2);
+  let rel2 = null, mode2 = 'fail';
+  h2.window.pdfjsWorker = {};
+  h2.window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => {
+    if (mode2 === 'fail') return { promise: Promise.reject(new Error('bad pdf')) };
+    return { promise: Promise.resolve({ numPages: 1, getPage: () => Promise.resolve({
+      getViewport: ({ scale }) => ({ width: 612 * scale, height: 792 * scale }),
+      render: () => ({ promise: mode2 === 'hold' ? new Promise((r) => { rel2 = r; }) : Promise.resolve() }) }) }) };
+  } };
+  h2.window.HTMLCanvasElement.prototype.getContext = () => ({});
+  const acks2 = [];
+  h2.run.respond('getMyDoc', () => hPdfDoc_({ fields: [] }));
+  h2.run.respond('getEmpDocPdf', () => ({ success: true, dataUri: hPdfUri_, sha: SHA, name: 'PIP.pdf' }));
+  h2.run.respond('acknowledgeDoc', (id, sig, resp, ini, seen) => { acks2.push(seen); return { success: true, signedAt: 'x' }; });
+  h2.read('edOpenDoc_')('dp');
+  await hSettle_();
+  const b2 = () => h2.$('#ed-sign-btn');
+  assert.ok(h2.$('[data-ed-pdf-retry]') && b2().disabled === true, 'a PDF that could not be shown cannot be signed');
+  assert.ok(/is not showing, so it cannot be signed yet/.test(h2.$('#ed-sign-wait').textContent), 'and the line names that');
+  mode2 = 'hold';
+  h2.$('[data-ed-pdf-retry]').click();
+  await hSettle_();
+  assert.ok(typeof rel2 === 'function', 'the reload is drawing');
+  assert.strictEqual(b2().disabled, true, 'THE REGRESSION: "Try again" enabled Sign before the reload had drawn a page');
+  assert.strictEqual(h2.read('ED_STATE.pdfSeen'), null);
+  mode2 = 'go'; rel2(); await hSettle_();
+  assert.strictEqual(b2().disabled, false, 'and it opens when the reload has drawn');
+
+  // A WRITTEN document is not held back by any of this.
+  const h3 = boot();
+  ed1Canvas_(h3);
+  h3.run.respond('getMyDoc', () => ({ docId: 'dw', title: 'Policy', status: 'issued', isOwner: true, canComplete: true, requiresSignature: true, bodyMd: 'Read and sign.', fields: [], responses: {}, ackText: 'I have read this document.' }));
+  const acks3 = [];
+  h3.run.respond('acknowledgeDoc', (id, sig, resp, ini, seen) => { acks3.push([id, seen]); return { success: true, signedAt: 'x' }; });
+  h3.read('edOpenDoc_')('dw');
+  await hSettle_();
+  assert.ok(h3.$('#ed-sign-btn').disabled === false && !h3.$('#ed-sign-wait'), 'a written document signs as before');
+  h3.click('#ed-ack-check');
+  const t3 = h3.$('#ed-sig-typed-input');
+  t3.value = 'Nina'; t3.dispatchEvent(new h3.window.Event('input', { bubbles: true }));
+  h3.click('#ed-sign-btn');
+  await hSettle_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acks3)), [['dw', null]], 'and sends no "seen"');
+  // BUILT disabled, not only shut by the loader. The loader's first act is to
+  // disable the button, so every assertion above held with the markup's own
+  // `disabled` removed (the bite-check said so). It matters when the loader
+  // never reaches that line — it returns at once when its host is missing — so
+  // the markup is read with the loader out of the way.
+  const h4 = boot();
+  ed1Canvas_(h4);
+  h4.run.respond('getMyDoc', () => hPdfDoc_({ fields: [] }));
+  let loads = 0;
+  h4.window.edLoadDocPdf_ = () => { loads++; };
+  h4.read('edOpenDoc_')('dp');
+  await hSettle_();
+  assert.strictEqual(loads, 1, 'non-vacuous: the page really called the stand-in loader');
+  assert.strictEqual(h4.$('#ed-sign-btn').disabled, true, 'the button is BUILT disabled for a PDF — nothing else has shut it here');
+  assert.ok(!h4.$('#ed-sign-wait').hidden && /once every page of the PDF has appeared/.test(h4.$('#ed-sign-wait').textContent), 'with its reason');
+});
+
+test('Cycle 28 F76 DOM: Day Edit range mode offers "Also write on weekends and company holidays" (range mode only, unticked each time), the confirm says which days in numbers, the call carries the choice, and the toast names what the server skipped', async () => {
+  const h = boot();
+  h.window.SERVER_COMPANY_HOLIDAYS = ['2098-12-25'];
+  h.read('openDayEditModal')('E-1077', 'Nina Patel');
+  h.run.flushSuccess({ days: [] }, 'getEmployeeTimesheetForManager');
+  const row = () => h.document.getElementById('de-range-closed-row'), box = () => h.document.getElementById('de-range-closed');
+  const to = h.document.getElementById('de-date-to');
+  const setTo = (v) => { to.value = v; to.dispatchEvent(new h.window.Event('change')); };
+  assert.ok(row() && row().hidden === true, 'a single-day edit shows no such box');
+  // The harness's own date is the From day; the range end is computed from it so the count is known.
+  const from = h.read('_deDate');
+  const add = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  const end = add(from, 13);   // fourteen days: exactly four of them are a Saturday or a Sunday
+  setTo(end);
+  assert.ok(row().hidden === false && box().checked === false, 'range mode shows it, unticked');
+  const co = h.document.getElementById('de-clockout');
+  co.value = '17:30'; co.dispatchEvent(new h.window.Event('input'));
+  h.document.getElementById('de-save').click();
+  await tick();
+  let dlg = h.$('.ui-dialog');
+  assert.ok(dlg && /Apply to the workdays in the range\?/.test(dlg.textContent), 'the question is about workdays');
+  assert.ok(new RegExp('On every WORKDAY from ' + from + ' to ' + end + ' \\(10 of 14 days — 4 on a weekend or a company holiday are skipped\\)').test(dlg.textContent), 'THE REGRESSION: the confirm said "every day (14 days)": ' + dlg.textContent.slice(0, 200));
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  let call = h.run.pending('managerSaveDayRange');
+  assert.strictEqual(call.length, 1);
+  assert.strictEqual(call[0].args[5], false, 'the call says: skip closed days');
+  h.run.flushSuccess({ success: true, daysTouched: 10, punchesWritten: 10, daysInRange: 14, skippedClosed: 4,
+    skipped: [{ date: '2098-01-04', why: 'a weekend' }, { date: '2098-01-05', why: 'a weekend' }, { date: '2098-01-11', why: 'a weekend' }, { date: '2098-01-12', why: 'a weekend' }],
+    holidayError: 'The company holidays could not be read (quota), so only weekends were skipped — check any holiday in this range by hand.' }, 'managerSaveDayRange');
+  assert.ok(b10Toasts(h).some((t) => /Applied 10 punch\(es\) across 10 day\(s\) — skipped 4 closed days: 2098-01-04 \(a weekend\), 2098-01-05 \(a weekend\), 2098-01-11 \(a weekend\) and 1 more/.test(t)), JSON.stringify(b10Toasts(h)));
+  assert.ok(b10Toasts(h).some((t) => /company holidays could not be read \(quota\), so only weekends were skipped/.test(t)), 'and a calendar the server could not read is said');
+  // Ticked: the confirm warns what a punch on those days means, and the call says so.
+  h.read('openDayEditModal')('E-1077', 'Nina Patel');
+  h.run.flushSuccess({ days: [] }, 'getEmployeeTimesheetForManager');
+  assert.ok(row().hidden === true && box().checked === false, 'a fresh open starts unticked and hidden');
+  setTo(end);
+  box().checked = true; box().dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  const co2 = h.document.getElementById('de-clockout');
+  co2.value = '17:30'; co2.dispatchEvent(new h.window.Event('input'));
+  h.document.getElementById('de-save').click();
+  await tick();
+  dlg = h.$('.ui-dialog');
+  assert.ok(/Apply to every day in the range\?/.test(dlg.textContent) && /On EVERY day from [\s\S]*\(14 days, INCLUDING 4 on a weekend or a company holiday — a punch there can count as overtime or as a holiday worked\)/.test(dlg.textContent), dlg.textContent.slice(0, 260));
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  call = h.run.pending('managerSaveDayRange');
+  assert.strictEqual(call[call.length - 1].args[5], true, 'ticked rides the call');
+  h.run.flushSuccess({ success: true, daysTouched: 14, punchesWritten: 14, daysInRange: 14, skippedClosed: 0, skipped: [] }, 'managerSaveDayRange');
+  // Leaving range mode unticks the box, so the next range starts from "skip".
+  h.read('openDayEditModal')('E-1077', 'Nina Patel');
+  h.run.flushSuccess({ days: [] }, 'getEmployeeTimesheetForManager');
+  setTo(end); box().checked = true; setTo('');
+  assert.ok(row().hidden === true && box().checked === false, 'clearing "To" unticks it');
+});
+test('FO-28-7 DOM: a manual export that covers a period whose automated export had failed says so in the dialog, under the link — escaped; an export that covers none, or an answer with no such list, says nothing', () => {
+  const h = boot();
+  h.window.open = () => ({});   // the convenience tab; the link in the dialog is what is read here
+  const answer = (cleared) => {
+    const a = { success: true, url: 'https://sheets.example/s', fileName: 'n', rowCount: 9, archivedRowCount: 0, inferredCount: 0, inferred: [],
+      holidayCredits: [], holidayError: '', holidayLater: [], inferredConfirmedCount: 0 };
+    if (cleared !== undefined) a.clearedFailedExports = cleared;
+    return a;
+  };
+  const go = (cleared) => {
+    h.$('#exp-start').value = '2026-11-01'; h.$('#exp-end').value = '2026-11-30';
+    h.$('#exp-submit').click();
+    const call = h.run.calls.filter((x) => x.method === 'exportAdpRange').pop();
+    assert.deepStrictEqual(Array.from(call.args), ['2026-11-01', '2026-11-30']);
+    h.run.flushSuccess(answer(cleared), 'exportAdpRange');
+    return h.$('#exp-result');
+  };
+  let res = go(['Monthly 2026-11-01 to 2026-11-30', 'Biweekly <i>x</i>']);
+  assert.ok(res.querySelector('a.exp-result-link'), 'the export\'s link is drawn');
+  assert.ok(/This export covers the automated export that failed for Monthly 2026-11-01 to 2026-11-30; Biweekly <i>x<\/i>\. The failed Daily export check clears the next time it runs\./.test(res.textContent), res.textContent);
+  assert.ok(!res.querySelector('i'), 'escaped');
+  res = go([]);
+  assert.ok(res.querySelector('a.exp-result-link') && !/covers the automated export/.test(res.textContent), 'nothing covered, nothing said — and the earlier line is gone');
+  res = go(undefined);
+  assert.ok(res.querySelector('a.exp-result-link') && !/covers the automated export/.test(res.textContent), 'an answer from before this deploy draws as it did');
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+section('Cycle 28 Batch 3 — Spanish Inbox and Dept Requests: act on what the card showed (F22, F24, F25)');
+
+// A Spanish inbox whose list read is COUNTED and answers from `state.pending`
+// as it stands at that moment — so a reload after a refused resolve can bring
+// the request that was not there before.
+const spC28_ = (state, over) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell(Object.assign({ isManager: true, canSeeSpanish: true }, over || {}));
+  state.reads = 0;
+  h.run.respond('getSpanishInboxStats', () => ({ address: 'sp@x.com', days: 30, pending: state.pending.length, resolved: 0, avgMinutes: null, medianMinutes: null,
+    avgBusinessMinutes: null, medianBusinessMinutes: null, businessCount: 0, businessHours: { startMin: 480, endMin: 1020, weekdaysOnly: true }, membersConfigured: true, threadsScanned: 2, truncated: false }));
+  h.run.respond('getSpanishInboxPending', () => { state.reads++; return { escalateDays: 7, pending: JSON.parse(JSON.stringify(state.pending)), members: ['me@x.com', 'sam@x.com'], self: 'me@x.com',
+    truncated: false, deptUnavailable: '', resolveOutcomes: { reached: 'Reached the patient' }, resolveNoteMax: 500 }; });
+  h.run.respond('getSpanishInboxResolved', () => ({ resolved: [], members: ['me@x.com', 'sam@x.com'], truncated: false, deptUnavailable: '' }));
+  h.window.enterTool('timeClock', 'metricsSpanish');
+  h.flushTimers();
+  return h;
+};
+const SP_STALE_MSG = 'A newer request arrived on this conversation after the list was loaded, so nothing was resolved. The list is refreshing — read the new request, then resolve.';
+
+test('Cycle 28 F22 DOM: Mark resolved sends what the card SHOWED (its shownMs); a "newer request" answer resolves nothing on the page — the card stays, the list is read again, the typed note is given back — and the next press sends the reloaded card\'s time; a payload with no shownMs sends none', async () => {
+  const state = { pending: [spItem_('a', 30, { shownMs: 1111 }), spItem_('b', 20, { shownMs: 2222 }), spItem_('old', 10, { shownMs: undefined })] };
+  const h = spC28_(state);
+  const toasts = () => h.$$('#toast-stack .toast').map((t) => t.className + '::' + t.textContent).join(' | ');
+  const press = async (tid, note) => {
+    h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="' + tid + '"]'));
+    await tick();
+    h.$('input[name="sp-res-outcome"][value="reached"]').checked = true; h.window.spanishResolveSync_();
+    if (note != null) h.$('#sp-res-note').value = note;
+    h.window.spanishResolveConfirm_();
+    await tick();
+    return h.run.pending('resolveSpanishThread')[0];
+  };
+  let call = await press('a', 'Called twice');
+  assert.deepStrictEqual(Array.from(call.args), ['a', 'reached', 'Called twice', '', 1111], 'THE REGRESSION: the page sent the thread id alone — the server could not tell which request the card had shown');
+  // Meanwhile a second request arrived on the thread: the server refuses.
+  state.pending[0].shownMs = 5555; state.pending[0].snippet = 'la segunda';
+  const readsBefore = state.reads;
+  h.run.flushSuccess({ error: SP_STALE_MSG, stale: true }, 'resolveSpanishThread');
+  h.flushTimers();
+  assert.ok(/warn/.test(toasts()) && /newer request arrived/.test(toasts()), 'said as a caution, in the server\'s words: ' + toasts());
+  assert.ok(h.$('.sp-resolve[data-thread="a"]') && !h.$('.sp-resolve[data-thread="a"]').disabled, 'nothing was resolved: the card is still there, its button usable');
+  assert.ok(!h.$('.sp-resolve[data-thread="a"]').closest('.sp-task').classList.contains('is-busy'), 'and no longer busy');
+  assert.strictEqual(state.reads, readsBefore + 1, 'the list is read again — so the card shows the request that was not there');
+  assert.ok(/la segunda/.test(h.$('.sp-resolve[data-thread="a"]').closest('.sp-task').textContent), 'the reloaded card');
+  // The next press: what was typed is given back (F41), and the NEW time rides.
+  h.read('spanishResolve_')(h.$('.sp-resolve[data-thread="a"]'));
+  await tick();
+  assert.strictEqual(h.$('#sp-res-note').value, 'Called twice', 'a refused resolve keeps the note');
+  h.window.spanishResolveConfirm_();
+  await tick();
+  call = h.run.pending('resolveSpanishThread')[0];
+  assert.strictEqual(call.args[4], 5555, 'the reloaded card\'s own time');
+  h.run.flushSuccess({ success: true, reply: { sent: true }, replyNote: '' }, 'resolveSpanishThread');
+  h.flushTimers();
+  // An older server's payload carries no shownMs: none is sent, and the server resolves as before.
+  call = await press('old');
+  assert.strictEqual(call.args[4], 0, 'no shownMs on the card: none sent');
+});
+
+test('Cycle 28 F22 DOM: Resolve selected sends each ticked card\'s shownMs; a request held back as stale stays selected, is counted in the toast, and the list is read again', async () => {
+  const state = { pending: [spItem_('a', 30, { shownMs: 1111 }), spItem_('b', 20, { shownMs: 2222 }), spItem_('c', 10, { shownMs: undefined })] };
+  const h = spC28_(state);
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  ['a', 'b', 'c'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  h.window.spanishResolveSelected_();
+  await tick();
+  h.$('input[name="sp-res-outcome"][value="reached"]').checked = true; h.window.spanishResolveSync_();
+  h.window.spanishResolveConfirm_();
+  await tick();
+  const call = h.run.pending('resolveSpanishThreads')[0];
+  assert.deepStrictEqual([Array.from(call.args[0]), JSON.parse(JSON.stringify(call.args[4]))], [['a', 'b', 'c'], { a: 1111, b: 2222 }], 'each card\'s own time — a card that carries none is left out of the map');
+  const readsBefore = state.reads;
+  h.run.flushSuccess({ success: true, resolved: ['a', 'c'], already: [], failed: [{ threadId: 'b', error: SP_STALE_MSG, stale: true }], replies: { sent: 2, voicemail: 0, outside: 0, failed: [], off: false } }, 'resolveSpanishThreads');
+  h.flushTimers();
+  const toast = h.$$('#toast-stack .toast-msg').map((t) => t.textContent).join(' | ');
+  assert.ok(/Marked 2 resolved · 1 could not be resolved — still selected/.test(toast) && /newer request arrived/.test(toast), 'named with its reason: ' + toast);
+  assert.ok(state.reads > readsBefore, 'the list is read again for the request that was held back');
+  // (The reload answers from state.pending, which still lists all three — the
+  // local removals of a and c are newer than what that read asked for, F41.)
+  assert.ok(box('b') && box('b').checked, 'the held-back request stays, still selected');
+});
+
+test('Cycle 28 F24 DOM: a claim the server answers "already resolved" removes the card it was stale on and says so as a caution; a bulk assign removes its `gone` requests from the list and the selection and counts them', async () => {
+  const state = { pending: [spItem_('a', 30), spItem_('b', 20), spItem_('c', 10)] };
+  const h = spC28_(state);
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  const toasts = () => h.$$('#toast-stack .toast').map((t) => t.className + '::' + t.textContent).join(' | ');
+  box('a').checked = true; h.window.spanishSelToggle_(box('a'));
+  const btn = h.window.document.createElement('button');
+  h.window.spanishClaimRpc_(btn, 'a', '');
+  h.run.flushSuccess({ error: 'This request is already resolved — nothing was claimed.', gone: true }, 'claimSpanishThread');
+  assert.ok(!box('a') && box('b') && box('c'), 'THE REGRESSION: the stale card stayed, painted as claimed — it leaves the list');
+  assert.ok(/warn/.test(toasts()) && /already resolved — nothing was claimed/.test(toasts()), toasts());
+  assert.ok(/None selected/.test(h.$('#sp-bulk-n').textContent), 'and the selection');
+  h.flushTimers();
+  // Non-vacuous: an ordinary refusal keeps the card.
+  h.window.spanishClaimRpc_(btn, 'b', '');
+  h.run.flushSuccess({ error: 'Already claimed by sam@x.com — ask them (or a manager) to release it first.' }, 'claimSpanishThread');
+  assert.ok(box('b'), 'a refusal that is not "gone" removes nothing');
+  h.flushTimers();
+  // Bulk assign.
+  ['b', 'c'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  h.$('#sp-bulk-assign').value = 'sam@x.com';
+  h.window.spanishAssignSelected_();
+  h.run.flushSuccess({ success: true, notified: 1, onThread: 0, already: [], failed: [], gone: ['c'],
+    assigned: [{ threadId: 'b', claim: { by: 'sam@x.com', assignedBy: 'me@x.com', atMs: Date.now() } }] }, 'assignSpanishThreads');
+  assert.ok(box('b') && !box('c'), 'the resolved one leaves; the assigned one stays with its claim');
+  assert.ok(/warn/.test(toasts()) && /Assigned 1 to sam/.test(toasts()) && /1 already resolved — removed from the list/.test(toasts()), toasts());
+  assert.ok(/None selected/.test(h.$('#sp-bulk-n').textContent));
+});
+
+test('Cycle 28 F25 DOM (Spanish): the bar counts and acts on the ticked requests a reader can SEE — a request ticked inside a group that is then closed is neither counted nor sent; opening the group counts it again', async () => {
+  const MIN = 15;
+  const depts = ['Billing', 'Intake', 'Billing', '', 'Billing'];
+  const many = [];
+  for (let i = 0; i < MIN + 3; i++) many.push(spItem_('g' + i, 200 - i * 10, { senderDept: depts[i % depts.length], shownMs: 1000 + i }));
+  const h = spBatchC_(many, []);
+  h.window.spanishSetGroupBy_('dept');
+  const box = (tid) => h.$('input.sp-sel[data-thread="' + tid + '"]');
+  const groupOf = (tid) => box(tid).closest('.sp-group');
+  // g0 is Billing, g1 is Intake.
+  ['g0', 'g1'].forEach((t) => { box(t).checked = true; h.window.spanishSelToggle_(box(t)); });
+  assert.ok(/2 selected/.test(h.$('#sp-bulk-n').textContent));
+  const billing = groupOf('g0');
+  assert.notStrictEqual(billing, groupOf('g1'), 'non-vacuous: the two are in different groups');
+  billing.open = false; h.window.spanishGroupToggled_(billing);
+  assert.ok(/1 selected/.test(h.$('#sp-bulk-n').textContent), 'THE REGRESSION: the bar still counted — and would act on — the request inside the closed group: ' + h.$('#sp-bulk-n').textContent);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('spanishSelIds_()'))), ['g1']);
+  h.window.spanishResolveSelected_();
+  h.window.spanishResolveConfirm_();
+  await tick();
+  const call = h.run.pending('resolveSpanishThreads')[0];
+  assert.deepStrictEqual(Array.from(call.args[0]), ['g1'], 'only the visible one is sent — never a request resolved unseen');
+  h.run.flushSuccess({ error: 'Spanish Inbox access required.' }, 'resolveSpanishThreads');
+  h.flushTimers();
+  // The tick is kept as state: opening the group counts it again.
+  const reopened = groupOf('g0');
+  reopened.open = true; h.window.spanishGroupToggled_(reopened);
+  assert.ok(box('g0').checked && /2 selected/.test(h.$('#sp-bulk-n').textContent), 'the tick was kept, and is counted once it is on show');
+});
+
+test('Cycle 28 F25 DOM (Dept Requests): a request ticked inside a fold that is then closed is neither counted nor sent; a request the server answers "already" is painted resolved — never "marked in app" — and the list is read again for who resolved it, for a rep too', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  const it = (id, ms, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P' + id + ' · TRX ' + ms, createdAt: 'd' + id, createdMs: ms,
+    byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
+    mine: [it('a', 3000, { patientTrx: 'Same · TRX 47790' }), it('b', 2000, { patientTrx: 'Same · TRX 47790' }), it('c', 1000), it('d', 900)], mineTotal: 4, incomingTotal: 0 };
+  let reads = 0;
+  h.run.respond('getDeptRequests', () => { reads++; return JSON.parse(JSON.stringify(data)); });
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  h.window.drSetView_('mine');
+  const box = (id) => h.$$('input.dr-sel').filter((b) => b.getAttribute('data-req') === id)[0];
+  const card = (id) => h.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  const foldBtn = () => h.$('.dr-fold [aria-expanded]');
+  assert.ok(box('b').closest('.dr-fold-more'), '"b" is the earlier request inside the fold');
+  h.window.drFoldToggle_(foldBtn());   // open it
+  ['a', 'b', 'c'].forEach((id) => { box(id).checked = true; h.window.drSelToggle_(box(id)); });
+  assert.ok(/3 selected/.test(h.$('#dr-bulk-n').textContent), 'with the fold open, all three count');
+  // In a browser the closing fold ANIMATES and is not `hidden` until the
+  // animation ends; jsdom has no animation and hides it at once, so the fold's
+  // own state was never what decided (a NO BITE said so). Give the element a
+  // height and an animation, as a browser does, and hold the animation open.
+  const more = box('b').closest('.dr-fold-more');
+  Object.defineProperty(more, 'offsetHeight', { configurable: true, get: () => 40 });
+  let closing = null;
+  more.animate = () => { closing = { cancel() {} }; return closing; };
+  h.window.drFoldToggle_(foldBtn());   // close it again
+  assert.ok(closing && more.hidden === false, 'non-vacuous: mid-animation the fold is closed in state and not hidden yet');
+  assert.ok(/2 selected/.test(h.$('#dr-bulk-n').textContent), 'THE REGRESSION: the bar still counted the request folded away: ' + h.$('#dr-bulk-n').textContent);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))), ['a', 'c'], 'the fold\'s state decides, never the animation');
+  closing.onfinish();
+  assert.strictEqual(more.hidden, true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('drSelIds_()'))), ['a', 'c']);
+  h.window.drResolveSelected_();
+  await tick();
+  assert.ok(/Mark 2 requests resolved\?/.test(h.$('.ui-dialog-modal').textContent), 'the question counts what is on show');
+  h.click(h.$('.ui-dialog-ok'));
+  await tick();
+  const call = h.run.pending('resolveDeptRequests')[0];
+  assert.deepStrictEqual(Array.from(call.args[0]), ['a', 'c'], 'only what the reader could see is sent');
+  // The server: "a" resolved by this press, "c" had already been resolved by someone else.
+  data.mine = data.mine.map((r) => (r.requestId === 'a' ? Object.assign({}, r, { status: 'resolved', resolvedVia: 'app', elapsedMin: null })
+    : r.requestId === 'c' ? Object.assign({}, r, { status: 'resolved', resolvedVia: 'reply', elapsedMin: 12, resolvedBy: 'dana@x.com' }) : r));
+  h.run.clearResponder('getDeptRequests');
+  h.run.pending('getDeptRequests').forEach((c) => { c.resolved = true; });   // the Dashboard's own read, asked at boot — not this page's
+  const readsBefore = h.run.pending('getDeptRequests').length;
+  h.run.flushSuccess({ success: true, resolved: ['a'], already: ['c'], failed: [], replies: { sent: 1, off: false, notSent: {} } }, 'resolveDeptRequests');
+  h.flushTimers();
+  await tick();
+  assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: the one this press resolved says so');
+  assert.ok(/resolved/.test(card('c').textContent) && !/marked in app/.test(card('c').textContent) && !box('c'),
+    'THE REGRESSION: a request someone else had resolved was painted "marked in app" by this press: ' + card('c').textContent);
+  assert.strictEqual(h.run.pending('getDeptRequests').length, readsBefore + 1, 'the list is read again — how "c" was resolved is the server\'s to say, for a rep too');
+  h.run.flushSuccess(JSON.parse(JSON.stringify(data)), 'getDeptRequests');
+  h.flushTimers();
+  assert.ok(/replied/.test(card('c').textContent), 'and the card then says how it really was resolved: ' + card('c').textContent);
+  // The ticked request in the closed fold was neither resolved nor forgotten.
+  assert.ok(!/resolved/.test(card('b').querySelector('.sp-task-age').textContent), '"b" was not touched');
+  h.window.drFoldToggle_(foldBtn());
+  assert.ok(box('b').checked && /1 selected/.test(h.$('#dr-bulk-n').textContent), 'its tick was kept, and counts again once it is on show');
+});
+
+test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answers "already" paints the row resolved, not "marked in app", and reads the list again', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  const it = (id, ms) => ({ requestId: id, toDept: 'Billing', label: 'Close Order', patientTrx: 'P' + id + ' · TRX ' + ms, createdAt: 'd' + id, createdMs: ms,
+    byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 });
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7, truncated: false, listCap: 100,
+    mine: [it('a', 3000), it('c', 1000)], mineTotal: 2, incomingTotal: 0 };
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(data)));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  h.window.drSetView_('mine');
+  const card = (id) => h.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  const btn = (id) => Array.from(card(id).querySelectorAll('button[data-req]')).filter((b) => /resolved/i.test(b.textContent))[0];
+  h.run.clearResponder('getDeptRequests');
+  h.run.pending('getDeptRequests').forEach((c) => { c.resolved = true; });   // the Dashboard's own read, asked at boot — not this page's
+  h.window.drResolveClick_(btn('c'));
+  h.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
+  assert.ok(!/marked in app/.test(card('c').textContent) && /resolved/.test(card('c').querySelector('.sp-task-age').textContent), 'resolved — by someone else, earlier: ' + card('c').textContent);
+  assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'a rep\'s page reads the list again after "already"');
+  // The figures: an "already" row is neither a hand-marked resolve nor a timed one — its open age (30 min) is not a resolution time (g54).
+  let k = JSON.parse(JSON.stringify(h.read('drKpiCounts_(DR_LAST_DATA)')));
+  assert.deepStrictEqual([k.resolved, k.manualCount, k.medianMin], [1, 0, null], 'THE REGRESSION: the open age became a "median to resolve", or the row a manual clear: ' + JSON.stringify(k));
+  h.window.drResolveClick_(btn('a'));
+  h.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
+  assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: this press\'s own resolve says so');
+  assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'and a rep\'s own resolve still needs no reconcile');
+  k = JSON.parse(JSON.stringify(h.read('drKpiCounts_(DR_LAST_DATA)')));
+  assert.deepStrictEqual([k.resolved, k.manualCount, k.medianMin], [2, 1, null], 'non-vacuous: this press\'s own resolve IS a hand-marked one');
+  // A manager's strip is the server's team-wide counts, patched until the reconcile lands: "already" moves open → resolved and is not a hand-marked one.
+  const m = boot();
+  m.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: m.read('TOUR_VERSION') }));
+  m.bootShell({ isManager: true });
+  m.read("DR_RANGE.preset = 'all'");
+  const mdata = Object.assign({}, data, { isManager: true, allOpen: [], allOpenTotal: 0, deptStats: [], mine: [it('a', 3000), it('c', 1000)],
+    teamKpis: { open: 2, overdue: 0, resolved: 0, total: 2, medianMin: null, manualCount: 0 } });
+  m.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(mdata)));
+  m.window.enterTool('callNotes', 'metricsDeptReq');
+  m.flushTimers();
+  m.window.drSetView_('mine');
+  m.run.clearResponder('getDeptRequests');
+  const mcard = (id) => m.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
+  const mbtn = (id) => Array.from(mcard(id).querySelectorAll('button[data-req]')).filter((x) => /resolved/i.test(x.textContent))[0];
+  m.window.drResolveClick_(mbtn('c'));
+  m.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
+  let tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
+  assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [1, 1, 0], 'THE REGRESSION: someone else\'s resolve was counted "marked by hand" for the team: ' + JSON.stringify(tk));
+  m.window.drResolveClick_(mbtn('a'));
+  m.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
+  tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
+  assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [0, 2, 1], 'non-vacuous: this press\'s own resolve is');
 });

@@ -4312,10 +4312,27 @@ function intakeDraftSaveNow_(form) {
   // memory only, so after a reload the send no longer removed that draft and
   // it sat in Drafts to be opened and sent a second time.
   if (INTAKE_STATE[form] && INTAKE_STATE[form].savedId) draft.savedId = INTAKE_STATE[form].savedId;
+  // Cycle 28 F53: and the amendment it is. F19 stopped one field short — the
+  // working copy kept its answers and forgot it was an amendment, so after a
+  // reload (a deploy prompt, a tab crash, the New day card) the send went out
+  // as a NEW submission: the original was not superseded and the departments
+  // got a second form for the same patient.
+  var amend = intakeDraftAmendOf_(INTAKE_STATE[form] && INTAKE_STATE[form].amendOf);
+  if (amend) draft.amendOf = amend;
   if (form === 'ppd') draft.patientInfo = snap.patientInfo || '';
   var all = intakeReadDrafts_();
   all[form] = draft;
   intakeWriteDrafts_(all);
+}
+
+/** PURE (Node-pinned) — Cycle 28 F53: the amendment a draft keeps, or null.
+ *  Two strings and nothing else: what is stored is read back from this
+ *  browser's storage, so it is rebuilt here on the way out too, never trusted
+ *  as an object. No submission id is no amendment. */
+function intakeDraftAmendOf_(a) {
+  var id = String((a && a.submissionId) || '').trim();
+  if (!id) return null;
+  return { submissionId: id, timestamp: String((a && a.timestamp) || '') };
 }
 
 function intakeSaveDraft_(form) {
@@ -4353,6 +4370,14 @@ function intakeRestoreDraft_(form) {
   // F19: the saved draft it came from, while that draft still exists.
   if (d.savedId && !INTAKE_STATE[form].savedId &&
       intakeSavedMine_().some(function (x) { return x.id === d.savedId && x.form === form; })) INTAKE_STATE[form].savedId = d.savedId;
+  // F53: the amendment it is. What this session already knows wins (a tool
+  // switch and back); after a reload there is nothing in memory, and the draft
+  // answers for it. The enter draws the amend bar after this restore.
+  var amendBack = null;
+  if (!INTAKE_STATE[form].amendOf) {
+    amendBack = intakeDraftAmendOf_(d.amendOf);
+    if (amendBack) INTAKE_STATE[form].amendOf = amendBack;
+  }
   // F72: a draft stored before the SSN rule is read without it (the sweep rewrites it).
   var hadOmitted = !!d.omitted || intakeDraftScrub_(form, d);
   var held = INTAKE_STATE[form].held;
@@ -4372,7 +4397,8 @@ function intakeRestoreDraft_(form) {
     // reload there is none, and the toast says the SSN has to be typed again.
     if (held) { intakeApplyAcctAnswers_(form, held); restored = true; }
   }
-  if (restored) showToast('Draft restored' + (hadOmitted && !held ? ' — ' + INTAKE_DRAFT_SSN_NOTE : ''), '');
+  if (restored) showToast('Draft restored' + (amendBack ? ' — still an amendment of the submission sent ' + (amendBack.timestamp || 'earlier') : '') +
+    (hadOmitted && !held ? ' — ' + INTAKE_DRAFT_SSN_NOTE : ''), '');
 }
 
 function intakeClearDraft_(form) {
@@ -5128,6 +5154,9 @@ function intakeRenderAmendBar_(form) {
 function intakeDetachAmend_(form) {
   INTAKE_STATE[form].amendOf = null;
   intakeRenderAmendBar_(form);
+  // F53: the working draft keeps the amendment now, so a detach is written to
+  // it at once — or the next reload would attach it again.
+  try { intakeDraftSaveNow_(form); } catch (e) {}
   showToast('Detached — this will send as a new submission, not an amendment.', '');
 }
 

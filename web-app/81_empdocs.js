@@ -219,7 +219,7 @@ function empDocDrawnPng_(v) {
  *  to sign), bounds the signature payload (INV-96), writes the append-only
  *  DocSignatures row + flips the EmpDocs status in the same lock. Audit:
  *  EmpDocSigned (docId + hash + signedAt — the independent witness). */
-function acknowledgeDoc(docId, signatureDataUrl, responses, initialsDataUrl) {
+function acknowledgeDoc(docId, signatureDataUrl, responses, initialsDataUrl, pdfSeen) {
   const emp = getEmployeeInfo_();
   if (!emp) return { success: false, error: 'Not authorized.' };
   const lock = LockService.getScriptLock();
@@ -266,6 +266,11 @@ function acknowledgeDoc(docId, signatureDataUrl, responses, initialsDataUrl) {
     // re-hashed against the SHA-256 its frozen body names, and a file that is
     // missing, unreadable or changed is never signed.
     if (d.pdfKey) {
+      // Cycle 28 F54: the page says what it drew — the file's SHA-256 as the
+      // server gave it and how many pages appeared — and a PDF is not signed
+      // without it. Asked BEFORE the stored file is decoded and re-hashed.
+      const unseen = empDocPdfSeenError_(d.bodyMd, d.fields, pdfSeen);
+      if (unseen) return { success: false, error: unseen };
       const pc = empDocPdfCheck_(d);
       if (!pc.ok) return { success: false, error: pc.error + ' It cannot be signed — ask your manager to re-issue it.' };
     }
@@ -601,13 +606,39 @@ function empDocAckTextFor_(version) {
   return v ? 'v' + v + ' — the text of this version is not on file.' : 'No acknowledgement version is on record.';
 }
 // ── Batch H (operator 2026-11-02): a document issued AS A PDF ───────────────
+/** PURE (Node-pinned) — Cycle 28 F64: the base64 of a PDF data URL, whitespace
+ *  taken out, or null when it is not one. The check was ONE regex with a
+ *  repeated group over the whole payload — `^data:…;base64,([A-Za-z0-9+/=\s]+)$`
+ *  — which V8 can run recursively, a frame a character: at about 4 million
+ *  characters it threw "Maximum call stack size exceeded" (reproduced in Node
+ *  without regexp optimisation; the pin that fed it 5.6 M flaked), and a 4 MB
+ *  PDF is 5.6 M characters. So: the prefix is compared as text, and the payload
+ *  is walked one character code at a time — no regex ever sees it whole.
+ *  What is accepted is what the regex accepted: the prefix in any letter case,
+ *  then one or more of A–Z a–z 0–9 + / = and whitespace. */
+function empDocPdfBase64Of_(dataUrl) {
+  const s = String(dataUrl || '');
+  const PREFIX = 'data:application/pdf;base64,';
+  if (s.length <= PREFIX.length || s.slice(0, PREFIX.length).toLowerCase() !== PREFIX) return null;
+  let spaced = false;
+  for (let i = PREFIX.length; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47 || c === 61) continue;
+    // Whitespace (a wrapped base64 body): the ASCII ones by code, any other by
+    // the one-character class — never a pattern over the payload.
+    if (c === 32 || (c >= 9 && c <= 13) || (c > 127 && /\s/.test(s.charAt(i)))) { spaced = true; continue; }
+    return null;
+  }
+  if (!spaced) return s.slice(PREFIX.length);
+  // Taken out piece by piece (split on a single-character class is a scan, not a backtrack).
+  return s.slice(PREFIX.length).split(/\s/).join('');
+}
 /** A chosen PDF as an EmpDocFiles item — {key, sha, contentType, kind, base64,
  *  bytes, name} — or { error }. The SHA-256 is over the file's BYTES, so anyone
  *  can check it against the file with a standard tool. */
 function empDocPdfItem_(dataUrl, name) {
-  const m = /^data:application\/pdf;base64,([A-Za-z0-9+\/=\s]+)$/i.exec(String(dataUrl || ''));
-  if (!m) return { error: 'The document must be a PDF file.' };
-  const b64 = m[1].replace(/\s+/g, '');
+  const b64 = empDocPdfBase64Of_(dataUrl);
+  if (b64 === null) return { error: 'The document must be a PDF file.' };
   if (b64.indexOf('JVBERi0') !== 0) return { error: 'That file is not a PDF (it does not start like one).' };
   const bytes = Math.floor(b64.length * 3 / 4);
   if (bytes > EMPDOC_PDF_MAX_BYTES) return { error: 'The PDF is ' + (Math.round(bytes / 104857.6) / 10) + ' MB — over the ' + (EMPDOC_PDF_MAX_BYTES / 1048576) + ' MB limit.' };
@@ -659,6 +690,34 @@ function empDocPdfCheck_(d) {
   const sha = empDocSha256Hex_(Utilities.base64Decode(b64));
   if (sha !== named.sha) return { ok: false, why: 'altered', error: 'The PDF on file is not the one that was issued (its SHA-256 differs).' };
   return { ok: true, base64: b64, sha: sha, name: named.name };
+}
+/** PURE (Node-pinned) — Cycle 28 F54: may a PDF document be signed on what
+ *  the page says it showed? '' when it may, else the refusal. `seen` is
+ *  {sha, pages} from the page: the SHA-256 getEmpDocPdf answered with (it
+ *  answers only for the issued bytes) and the number of pages drawn. The page
+ *  must have drawn the issued file, at least one page of it, and every page a
+ *  field box sits on. A document whose body names no PDF is left to
+ *  empDocPdfCheck_, which refuses it by name. The server cannot see a screen:
+ *  this holds the app's own page to "all pages drawn before Sign", and a page
+ *  from before this rule (which sends nothing) is told to reload. */
+function empDocPdfSeenError_(bodyMd, fields, seen) {
+  const named = empDocPdfFromBody_(bodyMd);
+  if (!named) return '';
+  const sha = String((seen && seen.sha) || '').toLowerCase();
+  const n = Number(seen && seen.pages);
+  const whole = n >= 1 && n <= EMPDOC_PDF_MAX_PAGES && n === Math.floor(n);
+  if (!sha || !whole) {
+    return 'The PDF had not finished appearing on your page, so nothing was recorded. Wait until every page shows (reload the app if they do not), then try again.';
+  }
+  if (sha !== named.sha) {
+    return 'The PDF your page showed is not the one on record for this document, so nothing was recorded. Close the document, open it again, and try once every page shows.';
+  }
+  let last = 0;
+  (Array.isArray(fields) ? fields : []).forEach(function (f) { if (f && f.box && Number(f.box.page) > last) last = Number(f.box.page); });
+  if (n < last) {
+    return 'Your page showed ' + n + ' page' + (n === 1 ? '' : 's') + ' of this PDF, but it has a box to fill on page ' + last + ', so nothing was recorded. Reload the app and open the document again.';
+  }
+  return '';
 }
 /** Employee-callable, read-only — a document's PDF for exactly who may read
  *  the document (getMyDoc's rule: the owner once released, or a manager

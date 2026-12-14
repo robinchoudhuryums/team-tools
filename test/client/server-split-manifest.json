@@ -6048,6 +6048,179 @@
     "offboardEmployee"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 Batch 1 (F2, F1, F3, F11): the payor lookup's near-spelling step (insTypoDistance_, insPayorNearWords_, insPayorNearQuery_ and its four bounds), a detail's role in insPayorRowObj_, the OOP order's address key (oopAddrKey_) and the address check in oopOrderFromRows_ / oopOrderVerify_",
+   "added": [
+    "INS_PAYOR_NEAR_LONG",
+    "INS_PAYOR_NEAR_MAX_READS",
+    "INS_PAYOR_NEAR_MAX_WORDS",
+    "INS_PAYOR_NEAR_MIN_LEN",
+    "insPayorNearQuery_",
+    "insPayorNearWords_",
+    "insTypoDistance_",
+    "oopAddrKey_"
+   ],
+   "removed": [],
+   "changed": [
+    "insPayorRowObj_",
+    "oopOrderFromRows_",
+    "oopOrderVerify_",
+    "searchInsurancePayors"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "FO-28-1: oopOrderFromRows_ refuses a sheet-picked OOP order whose delivery area was not checked",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "oopOrderFromRows_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F68: automatedExportFailure_ — a failed export in words for the run outcome",
+   "added": [
+    "automatedExportFailure_"
+   ],
+   "removed": [],
+   "changed": [
+    "runDailyExportCheck",
+    "sendAutomatedExport_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F54: empDocPdfSeenError_ — a PDF is signed only on what the page says it drew; acknowledgeDoc takes it",
+   "added": [
+    "empDocPdfSeenError_"
+   ],
+   "removed": [],
+   "changed": [
+    "acknowledgeDoc"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F64: empDocPdfBase64Of_ — the PDF data-URL check as a prefix compare and a character walk, no regex over the payload",
+   "added": [
+    "empDocPdfBase64Of_"
+   ],
+   "removed": [],
+   "changed": [
+    "empDocPdfItem_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F76: rangeApplyPlan_ — a range apply writes workdays unless asked; managerSaveDayRange takes includeClosedDays",
+   "added": [
+    "rangeApplyPlan_"
+   ],
+   "removed": [],
+   "changed": [
+    "managerSaveDayRange"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F39: exportHolidaySplit_ — the export's holiday credits bounded at today; exportHolidayCredits_ returns {credits, later}",
+   "added": [
+    "exportHolidaySplit_"
+   ],
+   "removed": [],
+   "changed": [
+    "exportAdpRange",
+    "exportHolidayCredits_",
+    "generateExportSheet_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F38: the punch-adjust queue's reason is appended as text (PAR_TEXT_IDX) and the Timesheet archive mover is given the reason column (ADP_TEXT_IDX, timesheetArchiveTextIdx_)",
+   "added": [
+    "ADP_TEXT_IDX",
+    "PAR_TEXT_IDX",
+    "timesheetArchiveTextIdx_"
+   ],
+   "removed": [],
+   "changed": [
+    "archiveOldTimesheetRows",
+    "submitPunchAdjustRequests"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 F38: the punch-adjust queue's reason is appended as text (PAR_TEXT_IDX) and the Timesheet archive mover is given the reason column (ADP_TEXT_IDX, timesheetArchiveTextIdx_)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "archiveSheetRowsOlderThan_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "FO-28-7: the failed-export list (EXPORT_OWED_PROP and its helpers) — a failed period export stays failed until that period is exported",
+   "added": [
+    "EXPORT_OWED_MAX",
+    "EXPORT_OWED_PROP",
+    "exportOwedClear_",
+    "exportOwedCovered_",
+    "exportOwedEarlier_",
+    "exportOwedFold_",
+    "exportOwedKey_",
+    "exportOwedLabel_",
+    "exportOwedParse_",
+    "exportOwedRecord_"
+   ],
+   "removed": [],
+   "changed": [
+    "exportAdpRange",
+    "runDailyExportCheck"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-11",
+   "why": "Cycle 28 Batch 3: spanishAnswerNeutral_, the F22 stale-card helpers and message constants, drResolveCells_/drResolveAuditNote_/drResolveInfo_/drRunWrites_",
+   "added": [
+    "SPANISH_GONE_CARD_MSG",
+    "SPANISH_STALE_CARD_MSG",
+    "drResolveAuditNote_",
+    "drResolveCells_",
+    "drResolveInfo_",
+    "drRunWrites_",
+    "spanishAnswerNeutral_",
+    "spanishCardStale_",
+    "spanishNewestByWalk_",
+    "spanishNewestRequestMs_",
+    "spanishSeenOf_",
+    "spanishVmNewestShownMs_"
+   ],
+   "removed": [],
+   "changed": [
+    "assignSpanishThreads",
+    "claimSpanishThread",
+    "drResolveRowLocked_",
+    "resolveDeptRequests",
+    "resolveSpanishThread",
+    "resolveSpanishThreads",
+    "spanishPendingCore_",
+    "spanishThreadRoles_",
+    "spanishVmFold_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6211,6 +6384,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "5d1778f9eacc77e8"
+  },
+  "ADP_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "815d636e122c5f1f"
   },
   "AUDIT": {
    "file": "00_config.js",
@@ -7357,6 +7535,16 @@
    "kind": "const",
    "sha": "e9709e064da01c77"
   },
+  "EXPORT_OWED_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "0cc6579120398dc6"
+  },
+  "EXPORT_OWED_PROP": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "7d570868562634c7"
+  },
   "FEATURE_FLAGS": {
    "file": "00_config.js",
    "kind": "const",
@@ -7431,6 +7619,26 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "cf86da545f2aca2d"
+  },
+  "INS_PAYOR_NEAR_LONG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "028ff5ba6634ab2f"
+  },
+  "INS_PAYOR_NEAR_MAX_READS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e55229a28bec6864"
+  },
+  "INS_PAYOR_NEAR_MAX_WORDS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "efc62d8fcd03bfa8"
+  },
+  "INS_PAYOR_NEAR_MIN_LEN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "32ed0ee26f5c7a0c"
   },
   "INS_PAYOR_NOTE_MAX": {
    "file": "00_config.js",
@@ -8682,6 +8890,11 @@
    "kind": "const",
    "sha": "34002a38529dc907"
   },
+  "PAR_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "13b1aa4e05bdd97e"
+  },
   "PAY_CLOSE_FLAGGED_LIST_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -9377,6 +9590,11 @@
    "kind": "const",
    "sha": "62eb6eef421c9f69"
   },
+  "SPANISH_GONE_CARD_MSG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e6b909ffc2306ac4"
+  },
   "SPANISH_PENDING_IDS_PREFIX": {
    "file": "00_config.js",
    "kind": "const",
@@ -9406,6 +9624,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "d75f1a266537fd70"
+  },
+  "SPANISH_STALE_CARD_MSG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "aff2879f4260e414"
   },
   "SPANISH_STATE_SPAN_DAYS": {
    "file": "00_config.js",
@@ -9995,7 +10218,7 @@
   "acknowledgeDoc": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "b16ab7637211bdf5"
+   "sha": "572b975ca5af4782"
   },
   "activityActByDate_": {
    "file": "20_timeclock.js",
@@ -10320,12 +10543,12 @@
   "archiveOldTimesheetRows": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "a5682e6dbea82e25"
+   "sha": "ae8ecd788216ee2e"
   },
   "archiveSheetRowsOlderThan_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "bdb83892d2d38a6b"
+   "sha": "7d69a5a4cc5394f8"
   },
   "arraysEqual_": {
    "file": "10_core.js",
@@ -10350,7 +10573,7 @@
   "assignSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "29fa87f42d990fa8"
+   "sha": "877972a9530791bb"
   },
   "auditRowObj_": {
    "file": "10_core.js",
@@ -10386,6 +10609,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "41bacfd3111efba3"
+  },
+  "automatedExportFailure_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "3721506a8de6520a"
   },
   "automationDetectorChecks_": {
    "file": "10_core.js",
@@ -10950,7 +11178,7 @@
   "claimSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "b1c556cbab745909"
+   "sha": "bcfb99d0a52f1f19"
   },
   "clearAutomationErrorUnlocked_": {
    "file": "10_core.js",
@@ -11877,15 +12105,30 @@
    "kind": "function",
    "sha": "e4e710ac561b018f"
   },
+  "drResolveAuditNote_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "948e745b066739f8"
+  },
+  "drResolveCells_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "8c81da53e14bccee"
+  },
   "drResolveCtaHtml_": {
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "ae76c94ddde876a3"
   },
+  "drResolveInfo_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "0d377c2e530e6381"
+  },
   "drResolveRowLocked_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "338a02e07c34ce77"
+   "sha": "b21bae1381876e1c"
   },
   "drResolvedReplyNote_": {
    "file": "50_deptrequests.js",
@@ -11906,6 +12149,11 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "679c9dde5dda0fd9"
+  },
+  "drRunWrites_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "d6323cdc6ccc65fe"
   },
   "drSendResolvedReply_": {
    "file": "50_deptrequests.js",
@@ -12157,6 +12405,11 @@
    "kind": "function",
    "sha": "a5b30e8e33172812"
   },
+  "empDocPdfBase64Of_": {
+   "file": "81_empdocs.js",
+   "kind": "function",
+   "sha": "ff2b9e96abd7cf71"
+  },
   "empDocPdfCheck_": {
    "file": "81_empdocs.js",
    "kind": "function",
@@ -12170,7 +12423,7 @@
   "empDocPdfItem_": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "891083727fa44b78"
+   "sha": "79bfcc356c1cf765"
   },
   "empDocPdfLine_": {
    "file": "20_timeclock.js",
@@ -12186,6 +12439,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "9d7e3e772c610f66"
+  },
+  "empDocPdfSeenError_": {
+   "file": "81_empdocs.js",
+   "kind": "function",
+   "sha": "a00044bd44828293"
   },
   "empDocPdfStoreCallerLocked_": {
    "file": "81_empdocs.js",
@@ -12335,7 +12593,7 @@
   "exportAdpRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "41481fe55303021c"
+   "sha": "4d7a4d037c3a5e83"
   },
   "exportCallNotesRange": {
    "file": "30_callnotes.js",
@@ -12360,17 +12618,62 @@
   "exportHolidayCredits_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "92fdf612ba3863d8"
+   "sha": "811765d314889593"
   },
   "exportHolidayLines_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "c9d32fdb2b6c7d1e"
   },
+  "exportHolidaySplit_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "246a61e10893c7d4"
+  },
   "exportInferredLines_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "b95f21d3f52e692d"
+  },
+  "exportOwedClear_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f6bd94f4bcf3aafb"
+  },
+  "exportOwedCovered_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8952d1a0c8fdbf0a"
+  },
+  "exportOwedEarlier_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "57ac42b98e0a7846"
+  },
+  "exportOwedFold_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "f65b8327978abbe1"
+  },
+  "exportOwedKey_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "12951ef181909cb0"
+  },
+  "exportOwedLabel_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "15b48dcbff41c801"
+  },
+  "exportOwedParse_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "dbfed2238a4d80c8"
+  },
+  "exportOwedRecord_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "698efadfa4876c05"
   },
   "featureFlagDef_": {
    "file": "10_core.js",
@@ -12545,7 +12848,7 @@
   "generateExportSheet_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "6c3b49920555c1dc"
+   "sha": "14a9a42c41b0a233"
   },
   "generateFormToken_": {
    "file": "61_forms.js",
@@ -13772,6 +14075,16 @@
    "kind": "function",
    "sha": "acd180d17b585a7d"
   },
+  "insPayorNearQuery_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "7e9da636a232ca48"
+  },
+  "insPayorNearWords_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "4140e4f33794fa18"
+  },
   "insPayorNoteTidy_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -13790,7 +14103,7 @@
   "insPayorRowObj_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1416f4d80126ee0d"
+   "sha": "87409cf075dee29d"
   },
   "insPayorScore_": {
    "file": "70_kb.js",
@@ -13826,6 +14139,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "462665ffe44799b5"
+  },
+  "insTypoDistance_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "cfa1ddda14744e5b"
   },
   "installAutomationTriggers": {
    "file": "10_core.js",
@@ -15255,7 +15573,7 @@
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "ab80fd4816faf8b0"
+   "sha": "62833149d3852262"
   },
   "managerSearchCallNotes": {
    "file": "30_callnotes.js",
@@ -15552,6 +15870,11 @@
    "kind": "function",
    "sha": "a45b4c990befc84d"
   },
+  "oopAddrKey_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "57a474628ecb91f1"
+  },
   "oopAttachImageKeys_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -15690,7 +16013,7 @@
   "oopOrderFromRows_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "fd87932f3038262e"
+   "sha": "7f6a1aae4193912c"
   },
   "oopOrderTotals_": {
    "file": "70_kb.js",
@@ -15700,7 +16023,7 @@
   "oopOrderVerify_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1a4619182ebfc415"
+   "sha": "d24af0ab1f2dcce7"
   },
   "oopPolylineOk_": {
    "file": "70_kb.js",
@@ -16752,6 +17075,11 @@
    "kind": "function",
    "sha": "5c42df3d183482c5"
   },
+  "rangeApplyPlan_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8cc334bcdda247fa"
+  },
   "readAccrualLedger_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -16955,7 +17283,7 @@
   "resolveDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "6646e7617b30bf31"
+   "sha": "e04e729905d6919d"
   },
   "resolveEmailRecipients_": {
    "file": "30_callnotes.js",
@@ -16970,12 +17298,12 @@
   "resolveSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "1378190385903be8"
+   "sha": "5cf4f8a94d03c302"
   },
   "resolveSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "8a4396df337959b0"
+   "sha": "c711ee7524017bb2"
   },
   "resumeShiftForEmployee_": {
    "file": "20_timeclock.js",
@@ -17050,7 +17378,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "022717238828a6e8"
+   "sha": "6b792a3f709b0251"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -17295,7 +17623,7 @@
   "searchInsurancePayors": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "5171e18436c05450"
+   "sha": "c5955bbf3677ee39"
   },
   "searchMyCallNotes": {
    "file": "30_callnotes.js",
@@ -17330,7 +17658,7 @@
   "sendAutomatedExport_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "02400d5e4621b6ea"
+   "sha": "c633edd9130bd75a"
   },
   "sendAutomationHealthDigest": {
    "file": "10_core.js",
@@ -17542,6 +17870,11 @@
    "kind": "function",
    "sha": "894c9ad3979e3cc2"
   },
+  "spanishAnswerNeutral_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "071ba0ab89525775"
+  },
   "spanishAssignEmail_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -17581,6 +17914,11 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "fec60cd31ee0e935"
+  },
+  "spanishCardStale_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "bd71f5ee92ae60da"
   },
   "spanishClaimEventsMap_": {
    "file": "51_spanish.js",
@@ -17707,6 +18045,16 @@
    "kind": "function",
    "sha": "2bb463c7796738e1"
   },
+  "spanishNewestByWalk_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "3ceb6c172f8eeb16"
+  },
+  "spanishNewestRequestMs_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "b461a8293a4e9644"
+  },
   "spanishNotifyAll_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -17725,7 +18073,7 @@
   "spanishPendingCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "687c1ee25e72cba9"
+   "sha": "20b464bc3bf75916"
   },
   "spanishPendingEscalatedGet_": {
    "file": "51_spanish.js",
@@ -17822,6 +18170,11 @@
    "kind": "function",
    "sha": "7f80063af231a396"
   },
+  "spanishSeenOf_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "fd073d7a68652358"
+  },
   "spanishSelfAddrs_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -17900,7 +18253,7 @@
   "spanishThreadRoles_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "be430d406ba2da3e"
+   "sha": "d9179c44ca2fc2c3"
   },
   "spanishThreadWalks_": {
    "file": "51_spanish.js",
@@ -17920,12 +18273,17 @@
   "spanishVmFold_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "84a27e945a5dcf38"
+   "sha": "ff590cd6d16996f6"
   },
   "spanishVmMatch_": {
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "fd25a96fa6a5a67d"
+  },
+  "spanishVmNewestShownMs_": {
+   "file": "51_spanish.js",
+   "kind": "function",
+   "sha": "2063c74eb5fdbf9a"
   },
   "spanishVmQuery_": {
    "file": "51_spanish.js",
@@ -18025,7 +18383,7 @@
   "submitPunchAdjustRequests": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "d5e8f90b97397871"
+   "sha": "bb8b2bf558864b5d"
   },
   "submitQuizAttempt": {
    "file": "80_training.js",
@@ -18126,6 +18484,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "76c3c074c03e5c6f"
+  },
+  "timesheetArchiveTextIdx_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "4f37b3f71c3cd7d6"
   },
   "timesheetInferredByEmp_": {
    "file": "20_timeclock.js",

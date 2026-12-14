@@ -23,6 +23,8 @@
   }
   .ed-sig-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #5b6470; font-size: .82rem; pointer-events: none; }
   .ed-sig-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+  /* Cycle 28 F54: why Sign / Submit is not available yet (a PDF still appearing, or one that failed). */
+  .ed-sign-wait { margin: 6px 0 0; font-size: .8rem; color: var(--muted); text-align: right; }
   .ed-integrity-note { border-left: 3px solid var(--warning-deep); background: var(--warn-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; font-size: .84rem; margin-bottom: 12px; }
   .ed-integrity-note[data-integrity="unverifiable"] { border-left-color: var(--muted-3); background: var(--paper-3); color: var(--muted); }
   .ed-void-note { border-left: 3px solid var(--danger-deep); background: var(--destructive-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; font-size: .84rem; margin-bottom: 12px; }
@@ -423,6 +425,7 @@ function edOpenDoc_(docId) {
   ED_STATE.readerDocId = docId;
   ED_STATE.sigPad = null;
   ED_STATE.iniPad = null;
+  ED_STATE.pdfSeen = null;   // Cycle 28 F54: nothing of this document has been drawn yet
   // UI-ESC (cycle 23): guarded — a filled field or a drawn signature is asked
   // about before Escape or the backdrop discards it; a submit in flight is not.
   var overlay = ensureOverlay('ed-reader-overlay', { label: 'Employee document', onClose: edCloseDoc_,
@@ -543,14 +546,14 @@ function edRenderDoc_(doc) {
         '<div class="ed-sig-row">' +
           '<button class="kb-btn" id="ed-sig-clear">Clear</button>' +
           '<div class="tr-spacer" style="flex:1"></div>' +
-          '<button class="tr-complete-btn" id="ed-sign-btn">' + icon('check', 13) + ' Sign document</button>' +
-        '</div>' +
+          '<button class="tr-complete-btn" id="ed-sign-btn"' + (doc.pdf ? ' disabled' : '') + '>' + icon('check', 13) + ' Sign document</button>' +
+        '</div>' + edPdfWaitHtml_(doc) +
       '</div></div>';
   }
   // Fields-only doc (no signature required): a standalone Submit button.
   if (editable && !canSign) {
     body += '<div class="ed-sig-row" style="margin-top:14px;"><div class="tr-spacer" style="flex:1"></div>' +
-      '<button class="tr-complete-btn" id="ed-sign-btn">' + icon('check', 13) + ' Submit</button></div>';
+      '<button class="tr-complete-btn" id="ed-sign-btn"' + (doc.pdf ? ' disabled' : '') + '>' + icon('check', 13) + ' Submit</button></div>' + edPdfWaitHtml_(doc);
   }
   if (doc.status === 'signed' || doc.status === 'completed') {
     body += '<p class="tr-meta" style="margin-top:14px;">' + icon('checkCircle', 13) + ' ' +
@@ -627,7 +630,40 @@ function edGatherResponses_() {
   return out;
 }
 
+/** Cycle 28 F54 — a PDF document is signed (or completed) only once EVERY page
+ *  has been drawn on this page. The button used to be built enabled while the
+ *  PDF was still loading, only a failed load disabled it, and "Try again"
+ *  enabled it before the reload finished — so the record could say a document
+ *  was signed that the page never showed. The button is built disabled, the
+ *  line under it says why, and only edLoadDocPdf_'s "all pages drawn" answer
+ *  for THIS document opens it; the sign call carries what was seen, and the
+ *  server refuses a PDF signature without it. */
+var ED_PDF_WAIT_TEXT = 'You can sign once every page of the PDF has appeared above.';
+function edPdfWaitHtml_(doc) {
+  return doc && doc.pdf ? '<p class="ed-sign-wait" id="ed-sign-wait" role="status">' + esc(ED_PDF_WAIT_TEXT) + '</p>' : '';
+}
+/** PURE (Node-pinned) — what this page has drawn of `docId`'s PDF: {sha, pages}
+ *  when every page of it was drawn, else null. */
+function edPdfSeenFor_(seen, docId) {
+  if (!seen || seen.docId !== docId || !(seen.pages >= 1)) return null;
+  return { sha: String(seen.sha || ''), pages: seen.pages };
+}
+/** Opens or closes the Sign / Submit button of the PDF document on screen. */
+function edPdfSignReady_(ready, why) {
+  var b = document.getElementById('ed-sign-btn');
+  if (b && !ED_STATE.submitting) b.disabled = !ready;
+  var w = document.getElementById('ed-sign-wait');
+  if (w) { w.hidden = !!ready; w.textContent = ready ? '' : (why || ED_PDF_WAIT_TEXT); }
+}
+
 function edSubmitSignature_(docId, btn, needsSig) {
+  // F54: a PDF whose pages are not all drawn is not signed, however the press arrived.
+  var isPdf = !!(ED_STATE.readerDoc && ED_STATE.readerDoc.docId === docId && ED_STATE.readerDoc.pdf);
+  var seen = isPdf ? edPdfSeenFor_(ED_STATE.pdfSeen, docId) : null;
+  if (isPdf && !seen) {
+    showToast('The PDF has not finished appearing \u2014 wait for every page, then ' + (needsSig ? 'sign' : 'submit') + '.', 'error');
+    return;
+  }
   if (needsSig && (!ED_STATE.sigPad || ED_STATE.sigPad.isEmpty())) {
     showToast('Draw your signature first.', 'error');
     return;
@@ -664,7 +700,7 @@ function edSubmitSignature_(docId, btn, needsSig) {
       showToast('Could not submit: ' + ((err && err.message) || err), 'error');
     })
     .acknowledgeDoc(docId, needsSig && ED_STATE.sigPad ? ED_STATE.sigPad.toDataURL() : '', edGatherResponses_(),
-      needsSig && ED_STATE.iniPad ? ED_STATE.iniPad.toDataURL() : '');
+      needsSig && ED_STATE.iniPad ? ED_STATE.iniPad.toDataURL() : '', seen);
 }
 
 /** Idempotent (ensureOverlay contract). */
@@ -1328,6 +1364,9 @@ function edLoadDocPdf_(doc) {
   if (!host) return;
   var docId = doc.docId;
   var alive = function () { return ED_STATE.readerDocId === docId && !!document.getElementById('ed-pdf-pages'); };
+  // F54: a load that starts has drawn nothing — the first open and every retry.
+  ED_STATE.pdfSeen = null;
+  edPdfSignReady_(false);
   // F56 (cycle 26): a PDF that cannot be shown offers Retry (a failed viewer
   // load is no longer kept), and — once its bytes are here — the original to
   // download and read; it still cannot be completed until it shows here.
@@ -1340,14 +1379,15 @@ function edLoadDocPdf_(doc) {
       (got ? '<button type="button" class="kb-btn" data-ed-pdf-dl="1">' + icon('download', 13) + ' Download the PDF</button><span class="ed-cert-msg" id="ed-pdf-dl-msg" role="status"></span>' : '') + '</div>';
     var rb = h.querySelector('[data-ed-pdf-retry]');
     if (rb) rb.addEventListener('click', function () {
-      var sb = document.getElementById('ed-sign-btn'); if (sb) sb.disabled = false;
+      // F54: "Try again" used to ENABLE Sign here, before the reload had drawn a page.
       h.setAttribute('aria-busy', 'true');
       h.innerHTML = '<div class="m-loading" role="status">Loading the PDF\u2026</div>';
       edLoadDocPdf_(doc);
     });
     var db = h.querySelector('[data-ed-pdf-dl]');
     if (db) db.addEventListener('click', function () { edDownloadPdf_(got.bytes, got.name, 'ed-pdf-dl-msg'); });
-    var b = document.getElementById('ed-sign-btn'); if (b) b.disabled = true;
+    ED_STATE.pdfSeen = null;
+    edPdfSignReady_(false, 'The PDF is not showing, so it cannot be ' + (doc.ackText ? 'signed' : 'submitted') + ' yet.');
   };
   google.script.run
     .withSuccessHandler(function (res) {
@@ -1361,6 +1401,10 @@ function edLoadDocPdf_(doc) {
           { pagePts: pagePts, signature: doc.signatureImage, initials: doc.initialsImage }); } }, function (err) {
         if (err) { fail(err + (err.slice(-1) === '.' ? '' : '.')); return; }
         host.removeAttribute('aria-busy');
+        // F54: every page is drawn (the renderer answers only after its last
+        // page) — now, and only now, the document can be signed.
+        ED_STATE.pdfSeen = { docId: docId, sha: String(res.sha || ''), pages: (host._edPdf && host._edPdf.n) || 0 };
+        if (doc.canComplete) edPdfSignReady_(!!edPdfSeenFor_(ED_STATE.pdfSeen, docId));
         edZoomBarShow_('ed-pdf-pages');   // ED2
         // ED1: fit every box's text; in the read-only view an answer the box
         // cannot show is listed in full beneath the pages.

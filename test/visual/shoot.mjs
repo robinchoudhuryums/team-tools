@@ -65,6 +65,19 @@ const KBL_NOTFOUND_GAP = "var a=document.getElementById('kb-ins-input'); if(a){a
   " (function tick(n){ var g=document.querySelector('#kb-ins-results .kb-ins-guide');" +
   " if(g){ g.scrollIntoView({ block: 'end' }); return; } if(n>0) setTimeout(function(){tick(n-1);}, 50); })(18)";
 
+// Cycle 28 F2 + F1: a plan spelled nearly as typed — the notice that names it,
+// the card's "near spelling" mark — with its details opened, so the sheet's
+// non-code columns are on camera under their own heading, untoned.
+// The results panel scrolls, so one frame cannot hold both: the wide shot ends
+// on the opened card (the mark, the answers, the other columns), the phone
+// shot starts at the notice.
+const KBL_NEAR_ = (sel, block) => "var a=document.getElementById('kb-ins-input'); if(a){a.value='humanna gold'; insLookupInput_(a);}" +
+  " (function tick(n){ var b=document.querySelector('#kb-ins-results .kb-ins-det-btn');" +
+  " if(b){ insToggleLegend_(b); var g=document.querySelector('#kb-ins-results " + sel + "'); if(g) g.scrollIntoView({ block: '" + block + "' }); return; }" +
+  " if(n>0) setTimeout(function(){tick(n-1);}, 50); })(18)";
+const KBL_NEAR_CARD = KBL_NEAR_('.kb-ins-card', 'end');
+const KBL_NEAR_NOTICE = KBL_NEAR_('.kb-ins-guide', 'start');
+
 // The acceptance-by-code grid is behind a disclosure, so the codes T3 NAMES
 // were never in a shot. This polls for the button rather than guessing a delay:
 // the results arrive on a 350ms debounce and the shooter waits 1000ms, so a
@@ -85,6 +98,8 @@ const KBL_ELIG_CARDS = KBL_SEARCH +
 // mock answers "not imported" for these keys, then one chip is put back to
 // loading and one to failed, so all three (and an article image's "not
 // stored") are in one shot.
+const DAYEDIT_RANGE = "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var f = document.getElementById('de-date'), t = document.getElementById('de-date-to'); if (!f || !t) return; var today = f.value; var d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 4); f.value = d.toISOString().slice(0, 10); f.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(function () { t.value = today; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); var r = document.getElementById('de-range-closed-row'); if (r) r.scrollIntoView({ block: 'center' }); }, 500); }, 600)";
+
 const DAYEDIT_ACTIVITY = "openDayEditModal('E-1077', 'Nina Patel', new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10));" +
   " setTimeout(function(){ ['de-clockin','de-clockout'].forEach(function(id){ var e=document.getElementById(id); e.value=''; e.dispatchEvent(new Event('input')); });" +
   " deApplySuggestion_('ClockIn'); }, 500)";
@@ -755,6 +770,8 @@ const SCENARIOS = [
   ['reference-drawer-xref-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '',            KBD_XREF],
   ['reference-notfound-gap-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '', KBL_NOTFOUND_GAP],
   ['reference-notfound-gap-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '', KBL_NOTFOUND_GAP],
+  ['reference-near-spelling-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '', KBL_NEAR_CARD],
+  ['reference-near-spelling-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '', KBL_NEAR_NOTICE],
   ['manual-copy-light-wide',        { tool: 'reference', tab: null }, WIDE,    'light', '',           MANUAL_COPY],
   ['manual-copy-dark-wide',         { tool: 'reference', tab: null }, WIDE,    'dark',  '',           MANUAL_COPY],
 
@@ -783,6 +800,11 @@ const SCENARIOS = [
     "openDayEditModal('E-1077', 'Nina Patel'); setTimeout(function () { var b = document.getElementById('de-ot-wrap'); if (b) b.scrollIntoView({ block: 'center' }); }, 600)"],
   ['dayedit-dark-wide',     { tool: 'manage', tab: 'manage' }, WIDE,    'dark',  '',
     "openDayEditModal('E-1077', 'Nina Patel')"],
+  // Cycle 28 F76: range mode — the "Also write on weekends and company holidays"
+  // box under the dates (range mode only, unticked). The From date is moved four
+  // days back so a To date of today makes a range; on a phone the label wraps.
+  ['dayedit-range-light-wide',  { tool: 'manage', tab: 'manage' }, WIDE,   'light', '', DAYEDIT_RANGE, { wait: 1600 }],
+  ['dayedit-range-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark',  '', DAYEDIT_RANGE, { wait: 1600 }],
   ['dayedit-light-compact', { tool: 'manage', tab: 'manage' }, COMPACT, 'light', '?compact=1',
     "openDayEditModal('E-1077', 'Nina Patel')"],
   // Round 12 E2 (operator 2026-10-28): the app-activity strip with both

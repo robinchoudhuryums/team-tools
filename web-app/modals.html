@@ -86,10 +86,19 @@
       to apply the times across a date range — range mode is additive: a blank punch is left
       unchanged (not removed), and it accepts <b>one</b> break pair only. Filling <b>To</b> clears
       the times loaded for this day, so type only what every day should get; you confirm before it saves.
+      A range skips weekends and company holidays unless you tick the box under the dates.
     </div>
     <div class="field-row">
       <div class="field"><label for="de-date">Date</label><input type="date" id="de-date"></div>
       <div class="field"><label for="de-date-to">To <span class="opt-marker">(optional — range)</span></label><input type="date" id="de-date-to"></div>
+    </div>
+    <!-- Cycle 28 F76: range mode writes the range's WORKDAYS. A punch on a Saturday
+         counts toward the week's overtime and one on a company holiday is a
+         holiday worked (26post P2), so those days are written only when asked.
+         `hidden` sits on the class-less wrapper (g73). -->
+    <div id="de-range-closed-row" hidden>
+      <label class="de-range-closed"><input type="checkbox" id="de-range-closed"> Also write on weekends and company holidays
+        <span class="opt-marker">(skipped unless ticked)</span></label>
     </div>
     <div class="field-row">
       <div class="field"><label for="de-clockin">Clock In</label><input type="time" id="de-clockin" aria-describedby="de-clockin-inf">

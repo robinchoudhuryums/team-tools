@@ -4920,3 +4920,178 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   button is one more in the detail header's row).
 - **Not verified:** nothing ran in a deployed project.
 
+
+## Cycle 28 Batch 1 + FO-28-1 — near spellings, column roles, the OOP Order's address
+
+- **Pure ("Cycle 28 F1/F2/F3", "FO-28-1"):** thirteen tests. F1 drives
+  `insPayorRowObj_` over the real Medicare / MA export's shape and ties the
+  filled code cells to `insPayorBlankCodes_`'s count (one rule); the page's
+  `insDetailIsCode_`. F2: `insTypoDistance_`, `insPayorNearWords_` and
+  `insPayorNearQuery_` each driven on their own (`c28NearCtx_`), then
+  `searchInsurancePayors` through the real matcher (`C28_MA`), then
+  `insNearSaid_`. F3 / F11 / FO-28-1: the two address keys over one grid, the
+  server's refusals, `oopOrderVerify_` through the real checker,
+  `cnOopPreviewGate_`'s grid and the guard chain's order.
+- **DOM:** five drives — the card's two kinds of cell, the near-spelling
+  notice and chip, the address edit (the field's OWN `oninput` / `onchange`
+  text is run with the field as `this`: this harness does not compile inline
+  handler attributes — `c28TypeAddr_`), a check in flight, and the Preview
+  gate.
+- **Older pins that followed:** payor fixtures carry `role` (built in the
+  shape `insPayorRowObj_` emits — g116's twenty-third); the Payor 2 sort pin
+  names `nearAll`; `insMatchKind_` gains `nearShown`; the O1 pins carry the
+  checked address and expect an unchecked order refused; the A-1 guard-chain
+  context loads the gate.
+- **Bite-checked (48):** 46 bite. FIVE did not on the first pass, and each was
+  a real gap in a new pin, not an equivalent mutant: the distance's "bound + 1"
+  contract (only a case whose length gap and prefix are both inside the bound
+  reaches the last line); two slips allowed for any word (no case of a
+  7-letter word two off); a state's name taken out (the fixture's state word
+  was in a row, so the "known word" rule hid it); `nearAll` set always (no
+  near row that still lacked a word); the edit's seq bump (the success path's
+  own address check covers it — the FAILURE path does not, and is driven now).
+  Two are equivalent and recorded: `if (!full)` (a typed word no row carries
+  cannot coexist with an every-word match — the guard saves the pass's cost)
+  and the near row's `score > 0` guard.
+- **Visual:** two scenarios, `reference-near-spelling-*`; the mock answers a
+  `humanna` query and its payor details carry `role`. The CI subset passed.
+- **Flaky, not touched:** "Batch H: a PDF is checked…" overflowed the stack
+  once and passed on the rerun (FO-26-111 / FO-26-43, the scan's F64).
+- **Not verified:** nothing ran in a deployed project; the near pass was not
+  run on the five real payor tables.
+
+
+## Cycle 28 Batch 2 — payroll, signatures and submissions
+
+- **Pure ("Cycle 28 F68 / F54 / F64 / F76 / F39 / F38"):** six tests. F68
+  drives `runDailyExportCheck` to `failed` and `automatedExportFailure_`'s
+  wording. F54: `empDocPdfSeenError_`'s grid and the page's `edPdfSeenFor_`.
+  F64: `empDocPdfBase64Of_` against the old regex's accept set, and the large
+  case in a CHILD process with the regexp optimiser off (the old code throws
+  there). F76: `rangeApplyPlan_` and `managerSaveDayRange` with and without the
+  sixth argument. F39: `exportHolidaySplit_`, then `generateExportSheet_`
+  DRIVEN (`b14Ctx_`) — the managers' timezone asked for, `holidayLater` in the
+  answer. F38: the real `appendRowsTextSafe_`, `timesheetArchiveTextIdx_` and
+  the real archive mover.
+- **DOM:** three drives — F53 (reload mid-amendment, detach), F54 (the button
+  through load, failure and "Try again"; a fourth boot reads the markup with
+  `edLoadDocPdf_` stubbed out), F76 (the box, the confirm, the sixth
+  argument). The P2 export drive gained the F39 lines.
+- **Older doubles that followed:** four `submitPunchAdjustRequests` sandboxes
+  capture the row through an `appendRowsTextSafe_` stub; the TC-07 and ST2
+  archive sandboxes load `timesheetArchiveTextIdx_`; the B3 and S2 source pins
+  expect the text append (S2's list of plain-text appenders gains the submit);
+  two intake sandboxes load `intakeDraftAmendOf_`; the TC-02 range drive loads
+  `rangeApplyPlan_`; the P2 pins expect the new call shapes.
+- **F63 — dates computed:** the FO-26-61 and FO-26-62 Day Edit drives use
+  `deRecentWeekday_()` and `deDayAfter_`. Both harnesses were then run with
+  every clock moved 60 days on (a preload that shifts Node's `Date` and each
+  jsdom window's): all green, and the same run over the previous commit fails
+  those two drives. The preload was a scratch file — it is not in the
+  repository, so nothing repeats the sweep (FO-28-11).
+- **Bite-checked (40):** all bite. Two did not on the first pass, and each was
+  a gap in a new pin (g116): the export dropping the "still to come" list (the
+  F39 pin never drove the export) and the Sign button built enabled (the
+  loader's first act disables it too, so the markup was never read alone).
+- **Visual:** two scenarios, `dayedit-range-*`; the CI subset passed. The PDF
+  sign screen was also driven in real Chromium with the real pdf.js, outside
+  the matrix: shut at once, open when drawn, shut with its message when pdf.js
+  is blocked.
+- **Editor suite:** the three `managerSaveDayRange` calls pass `true` (their
+  fixture ranges may span a weekend); the suite has no test of the default
+  (FO-28-10). Not run.
+- **Not verified:** nothing ran in a deployed project.
+
+
+## Cycle 28 FO-28-7 — a failed period export stays failed
+
+- **Pure ("FO-28-7"):** four tests. The list's helpers on their own
+  (`exportOwedParse_`, `exportOwedFold_`, `exportOwedCovered_`,
+  `exportOwedEarlier_`); then `runDailyExportCheck` and `exportAdpRange` DRIVEN
+  over one in-memory Script Property across several mornings — the failure,
+  the morning after (the defect: it ended ok), a weekend, a partial manual
+  export, a failed one, a refused caller, the covering one, the clean check
+  after it, two periods at once, a re-run that sends; an unreadable list
+  (`idle`, and a failure of the run's own still said); the dialog's line.
+- **`c28OwedLoad_`:** the shared loader — the list's REAL helpers and constants
+  (read from the source by `extractConstDecl_`) over a store the caller owns.
+  Every sandbox that runs the check or the manual export loads it; the R1 and
+  F68 drives do now.
+- **DOM:** one drive — Generate Export pressed in the real dialog, the answer
+  flushed with, without and with no `clearedFailedExports`.
+- **Bite-checked (24):** all bite — 22 pure, 2 DOM.
+- **A pin that followed late:** the DOM drive selects on `a.exp-result-link`,
+  which makes that class a harness hook, so T6 asked for it to leave the
+  bare-class list. The pure harness was last run BEFORE the DOM drive was
+  written, so the code commit went out with T6 red; the next commit removes
+  the entry. Run both harnesses after the last test is written, not before.
+- **Not covered:** which timezone dates the list's "failed on" day (the stub
+  formatter ignores it); the editor suite has no test of the list. Nothing ran
+  in a deployed project.
+
+## Cycle 28 Batch 3 — Spanish Inbox and Dept Requests act on what the card showed
+
+- **Pure ("Cycle 28 F20 / F21 / F22 / F23 / F24"):** ten tests. F20 and F21
+  drive `spanishThreadRoles_` and `spanishVmFold_` over the same threads — the
+  app's note on a voicemail thread, a member's out-of-office by header and by
+  subject, no member list, an unreadable header. F22: `spanishCardStale_` /
+  `spanishNewestByWalk_` as a grid; `resolveSpanishThread` DRIVEN (refused,
+  nothing written, no reply; the card's own request; no token); the bulk with
+  two cards that showed DIFFERENT times, in both orders; the pending payload's
+  `shownMs`. F24: `claimSpanishThread` and `assignSpanishThreads` driven —
+  `gone`, no row, no email, the audit count. F23: `drRunWrites_`'s plan, then
+  `resolveDeptRequests` driven with its read and write COUNTS, a run whose
+  write throws, and a row that moved between the scan and the read (g164).
+- **DOM:** six drives — F22 single and bulk (the fifth argument, the card and
+  the note kept, the list read again), F24 (the claim and the bulk assign),
+  F25 Spanish (a tick in a group that is then closed), F25 Dept Requests bulk
+  and single (a closed fold; an `already` row).
+- **Older doubles that followed:** the Spanish and Dept Request sandboxes load
+  the new helpers; four exact-argument assertions read the first four
+  arguments; the DR resolve source pins expect `drResolveCells_` and the
+  `already` rule; the DOM fixture's and the visual mock's pending items carry
+  `shownMs`, the mock's assign answer `gone`; `server-split-manifest.json`
+  regenerated.
+- **Bite-checked (43):** 26 pure, 17 DOM. Four did not bite on the first pass,
+  and each was a gap in its pin, since closed: (1) the bulk resolve judging
+  every request by the FIRST card's time — every card in the drive had shown
+  the same time; (2) the Dept Request fold's own state deciding what is on
+  screen — jsdom has no animation, so a closing fold was hidden at once and the
+  state was never asked; the drive now gives the fold a height and an `animate`
+  stub and asserts MID-animation; (3) and (4) an `already` row's two figures —
+  its open age as a resolution time, and its count as a hand-marked resolve —
+  now read through `drKpiCounts_` for a rep's strip and a manager's team strip.
+  One equivalent mutant is recorded, not bitten: `spanishSeenOf_`'s own-key
+  test sits behind its number test.
+- **Visual:** the Spanish Inbox and Dept Requests scenarios re-shot clean; no
+  new scenario — a toast, a count, which rows a press takes (FO-28-16, won't
+  do).
+- **Not verified:** nothing ran in a deployed project; every Gmail read is a
+  double, so F20 + F21's extra reads and F23's lock time are untimed.
+
+
+## Cycle 28 FO-28-13 — the reminder pins on a workday
+
+- **What was red:** "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" drive
+  `hbSendTrainingReminders()` on the real clock; since 26post R8 a weekend run
+  sends nothing. Red every Saturday and Sunday (UTC), and `counts.mjs --check`
+  and CI's client-tests job with them. The R8, HB3.4-d and FO-26-49 pins
+  already named a clock.
+- **The fix:** `hbWorkdayMs_()` beside `hb34Clock_` — now on a weekday, the
+  same time on Monday after a weekend — handed to every world in the three
+  tests; their outer `Date.now()` arithmetic uses the same instant; F47's
+  changelog dates are counted from it. One outer read was easy to miss:
+  F54's `big.hbDay_(new Date())` compared the real day with the world's.
+- **`Date.now` is frozen in this realm** by an earlier pin (g116's
+  seventeenth): the helper's first draft read it and took 2026-09-28 for
+  today. It reads `new Date()`.
+- **Pure ("FO-28-13 (Cycle 28)"):** one test — the helper over fourteen days,
+  the run driven idle on a Saturday and a Sunday and ok on the helper's
+  instant for each, and a net DERIVED from `run.js` itself: every test that
+  calls the run names `hb34Clock_`, non-vacuous by a floor on how many do.
+- **Bite-checked (4):** all bite — a pin stripped of its clock, and the helper
+  moving nothing, Sunday two days, Saturday one.
+- **Swept:** the pure harness on each of the seven days of the week and the
+  DOM harness on a Saturday and a Sunday, by the clock-shift preload that is
+  not in the repository (FO-28-11). A weekday-only CI run cannot see this
+  class; nothing in CI moves the clock.

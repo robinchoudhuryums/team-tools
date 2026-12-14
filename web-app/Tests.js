@@ -2961,7 +2961,10 @@ function test_managerSaveDayRange_appliesAcrossDays() {
   const from = isoCt(-3), to = isoCt(-1);
   let res;
   _asUser(_TEST_MGR_EMAIL, () => {
-    res = managerSaveDayRange(_TEST_PH_ID, from, to, { ClockIn: '09:00', LunchOut: '', LunchIn: '', ClockOut: '' }, 'range test');
+    // Cycle 28 F76: `true` = also write on weekends and company holidays. This
+    // test is about the additive apply across days (INV-108), and its three
+    // days are whatever the calendar gives the day the suite runs.
+    res = managerSaveDayRange(_TEST_PH_ID, from, to, { ClockIn: '09:00', LunchOut: '', LunchIn: '', ClockOut: '' }, 'range test', true);
   });
   _assertSuccess(res);
   _assertEq(res.daysTouched, 3, 'three days in the inclusive range');
@@ -2988,7 +2991,7 @@ function test_managerSaveDayRange_rejectsFutureTimeToday() {
   const futureHH = String(nowHour + 2).padStart(2, '0') + ':00';
   _asUser(_TEST_MGR_EMAIL, () => {
     const r = managerSaveDayRange(_TEST_PH_ID, todayThere, todayThere,
-      { ClockIn: futureHH, LunchOut: '', LunchIn: '', ClockOut: '' }, 'future guard test');
+      { ClockIn: futureHH, LunchOut: '', LunchIn: '', ClockOut: '' }, 'future guard test', true);   // F76: today may be a Saturday
     _assertEq(r.success, false, 'a future same-day slot time is rejected');
     _assertContains(r.error, 'future time today');
   });
@@ -2997,7 +3000,7 @@ function test_managerSaveDayRange_rejectsFutureTimeToday() {
   const pastHH = String(Math.max(0, nowHour - 1)).padStart(2, '0') + ':00';
   _asUser(_TEST_MGR_EMAIL, () => {
     const ok = managerSaveDayRange(_TEST_PH_ID, todayThere, todayThere,
-      { ClockIn: pastHH, LunchOut: '', LunchIn: '', ClockOut: '' }, 'past time control');
+      { ClockIn: pastHH, LunchOut: '', LunchIn: '', ClockOut: '' }, 'past time control', true);
     _assertSuccess(ok);
   });
 }

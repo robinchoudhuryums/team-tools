@@ -504,6 +504,10 @@ const ADP = { EMP_ID:0, EMP_NAME:1, DATE:2, TIME:3, DIR:4, LOCATION:5, REASON:6,
   // a day changed. Past the nine the upload carries; a plain-text cell.
   ADJ_REASON:10 };
 const ADP_ADJ_REASON_HEADER = 'AdjReason';
+// Cycle 28 F38 — the Timesheet's plain-text ('@') columns, for every writer that
+// COPIES whole rows (the cold-archive mover): the reason is free text a person
+// typed, and "12/5" or "8:05" must leave the live tab as text and arrive as text.
+const ADP_TEXT_IDX = [ADP.ADJ_REASON];
 const ADP_ADJ_REASON_MAX = 500;   // the PunchAdjustRequests reason the statement shows is cut the same
 const ADP_INFERRED_MARK = 'Inferred (app activity)';
 // Cycle 26 DQ3 (operator 2026-11-19): the same column once a manager has
@@ -1385,6 +1389,13 @@ const AUTOMATION_JOB_CHECKS = [
 // object (F4). Each such job stamps its last error here and clears it on a
 // clean run, so the panel and the daily digest can see it.
 const AUTOMATION_ERROR_PROP = 'AUTOMATION_LAST_ERRORS';
+// FO-28-7 (operator 2026-12-11): the periods whose AUTOMATED payroll export
+// failed and has not been exported since — {"<cycle>|<start>..<end>": {at,
+// message}}. The daily export check keeps ending `failed` while one is here; a
+// manual export that covers the period (or a later automated success) takes
+// it out. Auto-managed; capped, so it never nears a property's size limit.
+const EXPORT_OWED_PROP = 'EXPORT_FAILED_PERIODS';
+const EXPORT_OWED_MAX = 12;
 // Cycle 23 (4a follow-ons) — the AUTOMATION_LAST_ERRORS key each digest
 // heartbeat's job stamps its failure under. A job that FAILED withholds or
 // ages its heartbeat, and the stale line used to blame the trigger ("may be
@@ -2008,6 +2019,13 @@ const SPANISH_PENDING_IDS_TTL = 900;   // 15 min — a reply-resolved request le
 // requests one Resolve-selected call may act on. A bigger selection is refused
 // whole (never a silent prefix); every thread is a Gmail read before the lock.
 const SPANISH_BULK_RESOLVE_MAX = 50;
+// Cycle 28 F22 + F24 — what a card that is no longer true is told. F22: a
+// resolve says which request the card showed (`shownMs`, the newest request on
+// the card), and is refused while the thread holds a newer one — it closed a
+// voicemail or follow-up nobody had read. F24: a claim or an assignment of a
+// request that has since been resolved is refused the same way.
+const SPANISH_STALE_CARD_MSG = 'A newer request arrived on this conversation after the list was loaded, so nothing was resolved. The list is refreshing — read the new request, then resolve.';
+const SPANISH_GONE_CARD_MSG = 'This request is already resolved — nothing was claimed.';
 // 26post R2 (operator 2026-12-01): an assignment email now carries each
 // request's details — who it is from, when it came, its subject, the start of
 // its text and its Gmail link (the 22post C-8 email carried a count only). One
@@ -2143,6 +2161,11 @@ let _personalSsCache = Object.create(null);
 // prefix so the cell is never coerced to a time (g10); read via
 // breakIntentNorm_.
 const PAR = { REQ_ID:0, EMP_ID:1, EMP_NAME:2, DATE:3, PUNCH_TYPE:4, REQ_TIME:5, REASON:6, STATUS:7, SUBMITTED_AT:8, ACTION:9, END_TIME:10, BREAK_TARGET:11 };
+// Cycle 28 F38 — PunchAdjustRequests' plain-text ('@') column: the rep's reason.
+// It was appended sheet-safe into an ordinary cell, so "12/5" or "8:05" became
+// a Date there — and came back as one in Timesheet column K, the audit row, the
+// decision email and the pay statement's "why this day changed".
+const PAR_TEXT_IDX = [PAR.REASON];
 const PAR_HEADERS = ['ReqId','EmpId','EmpName','Date','PunchType','RequestedTime','Reason','Status','SubmittedAt','Action','EndTime','BreakTarget'];
 /** TC-02 — the punch types a day can carry more than one of (multi-break days
  *  are legal: getNextActions_ offers LunchOut again after LunchIn). */
@@ -2894,6 +2917,15 @@ const INS_PAYOR_TOP = 8;
 // reads to compare answers ("Also on … — answer differs") — bounded, like the
 // search's own reads (INV-46).
 const INS_PAYOR_ALSO_MAX = 12;
+// Cycle 28 F2: the near-spelling step before "not listed". A typed word is
+// compared with the sheets' words only when it has at least MIN_LEN letters
+// (a short word is one slip from too many others); a word of LONG letters or
+// more may be two slips off, a shorter one only one. At most MAX_WORDS typed
+// words are read this way, each as at most MAX_READS sheet words.
+const INS_PAYOR_NEAR_MIN_LEN = 5;
+const INS_PAYOR_NEAR_LONG = 8;
+const INS_PAYOR_NEAR_MAX_WORDS = 3;
+const INS_PAYOR_NEAR_MAX_READS = 3;
 // PT4: a code the source sheet mistyped in a column header, corrected at import
 // (and listed in the preview) — only as the operator confirmed it.
 const INS_CODE_HEADER_FIXES = {
