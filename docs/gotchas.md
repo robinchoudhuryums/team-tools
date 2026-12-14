@@ -735,6 +735,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (26post QA-R2, 2026-12-01): a write to many rows is planned before the lock and made in runs under it.** `qaSetRecordingsAgent` sets one agent on a group of recordings. Its first draft looked each recording up, read its row and wrote two cells, in a loop under the ScriptLock: about a third of a second a recording, so a group of sixty held the one project lock for some twenty seconds — longer than a punch waits for it. It now resolves the roster id and finds the rows before the lock, covers them with ONE read under it (each row re-checked by its id, g164), and writes each column as one range per run of neighbouring rows — recordings dropped in together are neighbours, so sixty are two writes. `qaTakeNext` reads the whole tab before the lock and re-reads only the chosen row under it. `removeExpiredQaAudio` removes a recording's mailbox messages outside the lock and changes the sheet under it, one recording at a time. Pinned by the write log of the "QA-R2 (driven)" tests: which calls fall between `lock` and `unlock`, and how many.
 
+**AMENDED (Cycle 28 F23, 2026-12-12): the bulk resolve was the single resolve in a loop, under the lock.** `resolveDeptRequests` looked each selected request up, read its row and wrote its cells one request at a time — fifty requests were fifty reads and about two hundred single-cell writes while every punch and note save in the project waited. It now reads the RequestId column once and the selected rows in ONE covering read, judges each request from that block (the row must still carry its id — g164), and writes the resolve cells as blocks of neighbouring rows × neighbouring columns (`drRunWrites_`, built on QA-R2's `qaRowRuns_`): fifty requests sent one after another are two writes. The block that holds Status is written LAST in each run, so a row never reads resolved before the rest of its cells are in; a run whose write throws is named in `failed`, request by request, and its Status is left open. The audit rows are appended after the lock is released — they change nothing a lock holder reads — and the list cache is bumped once. Two windows this opens are known and left (FO-28-15): a run whose first block went in and whose Status block failed keeps resolved-at / by / via on rows still open, and an execution that dies between the write and the append leaves resolved rows with no audit row. How long the lock is now held was not timed. RULE: under the lock, plan the reads and writes for the SELECTION, not for each member of it. Verify: the two "Cycle 28 F23" pure pins — the plan, and the endpoint driven with its read and write counts (INV-549).
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -3418,6 +3420,28 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   for the same request(s) — keyed, so a note written about one request is
   never offered on another.
 
+  **AMENDED (Cycle 28 F25, 2026-12-12): what a bulk press takes, and what an
+  answer is painted as.** Two more of the same shape on the two shared lists.
+  (1) *A tick out of sight.* Select all shown had always skipped a closed
+  group, but a card ticked and THEN hidden — its group closed, its TRX fold
+  folded, pushed behind the display cap — stayed in the selection: the bar
+  counted it and Resolve selected or Assign selected acted on a request the
+  person could no longer see. `spanishSelIds_` and `drSelIds_` are now the
+  ticked boxes on screen (`spanishSelVisibleBoxes_`, `drSelVisibleBoxes_` —
+  for a Dept Request fold its own state decides, so one still animating shut
+  does not count). The tick itself is kept and counts again when its group
+  opens; the bar is re-synced after a fold toggle and each repaint. (2) *An
+  "already" answer.* A Dept Request someone else had just resolved came back
+  `already`, and the page painted it as this press's: "marked in app", a
+  resolution time taken from its open age, one more hand-marked resolve in the
+  strip. `drApplyResolved_(id, true)` paints plain "resolved" with none of the
+  three, and the list is read again for how it really ended — for a rep as
+  well as a manager, from the single button and the bulk alike. RULE: an
+  optimistic paint claims only what this press did, on only what this press
+  could see. Verify: the three "Cycle 28 F25 DOM" drives — the Dept Requests
+  one holds a closing animation open, since jsdom hides a closing fold at once
+  and the fold's own state was never asked (INV-392, INV-512).
+
 <a id="g85-form-completion-timer-is-persisted-to-localstorage"></a>
 
 - **Form-completion timer is persisted to localStorage.**
@@ -4864,6 +4888,8 @@ asserts it stays; the mutation bites.
 **A thirtieth instance — a fixed date in a today-relative window (Cycle 27, FO-27-1, 2026-12-11).** The 26post R18 DOM drive opened Day Edit on a hand-typed `2026-11-10`. Day Edit accepts a day only inside the manager window (the last 30 days), so on 2026-12-11 the fixture's day left the window: the lunch suggestion was never offered, the drive failed, `counts.mjs --write` refused to write while a DOM test failed, and CI's counts check could not pass on any branch — with no code change at all. The drive now takes a weekday a few days back. A date that a today-relative rule judges (an edit window, an adjust window, a pay period, "today") is computed from today in the fixture; a fixed date belongs only where the code compares dates with each other. FO-27-3 sweeps the rest; INV-541 is the held candidate.
 
 **Three more from Cycle 28 Batch 2 (2026-12-11).** *A fixed date, again (F63, FO-27-3).* Two more Day Edit drives (FO-26-61, FO-26-62) held hand-typed December dates that leave the 30-day window in early January; they now take a weekday three or more days back (`deRecentWeekday_`). To find any others, both harnesses were run with every clock moved 60 days on — Node's Date and each jsdom window's, by a preload — and passed in full; the same run over the previous commit failed exactly those two drives, so the sweep was not vacuous. The preload is not in the repository (FO-28-11). *A flaky pin that was telling the truth (F64).* "Batch H: a PDF is checked…" overflowed the stack about one run in many and passed on the rerun, so it had been filed as a harness quirk (FO-26-111, FO-26-43). It was the code: `empDocPdfItem_` matched the whole data URL with one regex, and the engine's backtracking matcher recurses per character when its optimiser has not run — "Maximum call stack size exceeded" at a few million characters, a PDF of about 3 MB. The payload is walked a character at a time now (`empDocPdfBase64Of_`), and the pin runs the large case in a child process with the optimiser off. *Two NO BITEs that were about the pin's reach.* The F39 pin drove the pure split and read the endpoint's source, and a mutation that dropped the "still to come" list from the export survived — nothing drove the export; it does now. The F54 DOM pin asserted the Sign button was disabled, and a mutation that built it ENABLED survived — the loader's first act disables it too, so the markup was never seen alone; the pin now reads it with the loader stubbed out. RULES: before calling a pin flaky, find the input at which it fails; a helper pinned beside its caller's source is not the caller driven; when two pieces of code set the same state, observe each with the other out of the way.
+
+**A thirty-third instance — a pin on the real clock inherits the job's calendar (Cycle 28 FO-28-13, 2026-12-14).** Since 26post R8 the handbook's reminder run sends nothing on a Saturday or Sunday. Three pins written before that — "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" — drive `hbSendTrainingReminders()` for other reasons (its outcome record, the unreadable changelog, a cut-off run) and ran it on the real clock, so each expected emails on a day the run sends none. They were red every weekend (UTC), on every branch, and with them `counts.mjs --check` and CI's client-tests job: found on Saturday 2026-12-12, when the Batch 3 push went red on tests it had not touched. The same commit before the batch failed the same three on the same clock, which is how it was told apart from the batch. Each world now takes a clock (`hb34Clock_`) set to a workday computed from TODAY — now on a weekday, the same time on Monday after a weekend (`hbWorkdayMs_`) — and the one outer read of "today" in F54 uses the same instant. The first draft of the helper read `Date.now()` and got 2026-09-28: an earlier pin leaves this realm's `Date.now` frozen while `new Date()` runs on (the seventeenth instance, met again), so the helper reads `new Date()`. A new pin drives the helper and holds a DERIVED net over the test file itself: every test that calls the run hands its world a clock. Checked by running the pure harness on each of the seven days of the week, and the DOM harness on a Saturday and a Sunday, with every clock moved by a preload that is not in the repository (FO-28-11). RULE: a pin that drives a scheduled job names its clock; "today" is an input like any other. Verify: the pure pin "FO-28-13 (Cycle 28)".
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
@@ -7414,6 +7440,31 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   Verify: the DR1 reply pin + the F9 grid; the F11 drive through both
   endpoints.
 
+  **AMENDED (Cycle 28 F22 + F24, 2026-12-12): the card is not the thread
+  either.** The page sent a thread id and the resolve stamped "now" over
+  everything open on it. A card painted at 9:00 and pressed at 9:40 closed the
+  second voicemail — or the requester's follow-up — that arrived at 9:20,
+  which nobody had read. Each pending card now carries `shownMs`, the time of
+  the newest request it shows; Mark resolved sends it back, Resolve selected a
+  map of them, and the server refuses (`SPANISH_STALE_CARD_MSG`, `stale:
+  true`) when EVERY walk the list could have shown the thread by holds a
+  request newer than that — every, not any, for F11's reason: the rule
+  refuses, so it errs toward allowing. The token is a TIME, not a message id:
+  a voicemail card and an email card are built by different walks and a time
+  compares across both. A hang-up the duration gate hides is not "newer" — no
+  refresh would ever show it, and the card could never be cleared. Nothing is
+  written and no reply goes out; the page keeps the card and the typed note
+  and reads the list again — the pending list is a live read, never cached, so
+  the re-read shows the new request. A tab from before the deploy sends no
+  token and resolves as before. The mirror case (F24): a claim, or a manager's
+  assignment, of a request already resolved wrote a claim row and sent an
+  assignment email for work that no longer existed. Both now ask the resolve's
+  own open-request rule before the lock and answer `gone` — which is not
+  `failed`: nothing went wrong, the card was stale, so the page removes it and
+  says so as a caution. Fires when an action from a card names a thread.
+  Verify: the four "Cycle 28 F22" and two "Cycle 28 F24" pure pins and their
+  DOM drives (INV-548, INV-370, INV-463).
+
 <a id="g156-read-a-word-or-a-number-by-token"></a>
 
 - **Read an operator's word or a rep's number by TOKEN, never by character
@@ -7627,6 +7678,28 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (`spanishThreadLatestMs_`) and the Expand body skip it too. Pinned by the R2b
   walk drive, with the deploying account a member, no member list, a thread
   the deploying account opened, and a voicemail thread.
+
+  **AMENDED (Cycle 28 F20 + F21, 2026-12-12): one neutral rule, and both
+  readers ask it.** R2b made the app's own assignment note neutral in the
+  roles walk; the voicemail fold — the other reader of the same threads — had
+  no such test. So with `spanishAssignOnThread` on, assigning a voicemail took
+  it off the list (the note counted as a member's reply) while the resolve
+  walk still called it open: the list and the resolve disagreed about one
+  thread. And the automatic-message rule (F10) was asked of the requester's
+  messages only, so a MEMBER's out-of-office answering a reply-all — or, with
+  no member list, where any other sender answers, a bounce — closed the
+  request it answered (F21, suspected: no instance was looked for in the live
+  mailbox; this closes FO-26-75). `spanishAnswerNeutral_(m)` is the one rule
+  now — the app's note by how it opens, or an automatic message by header or
+  subject — asked of any message that would otherwise ANSWER, by
+  `spanishThreadRoles_` and `spanishVmFold_` alike. The direction is the
+  heuristic's own: a member's real reply that happens to carry an automatic
+  header no longer closes its request, and stays for a person. The cost is a
+  body and two headers read for each such message, in the list walk and the
+  stats fold; it was not timed on the real inbox (FO-28-14). RULE: two readers
+  of one thread ask ONE rule for what answers it (g126's shape, on mail).
+  Verify: the pure pins "Cycle 28 F20" and "Cycle 28 F21" (INV-550). Deploy
+  this before turning `spanishAssignOnThread` on.
 
 <a id="g160-an-escape-first-renderer-must-match-escaped-markers"></a>
 

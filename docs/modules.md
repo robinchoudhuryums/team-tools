@@ -761,6 +761,20 @@ queue and the archive. Training & Employee Docs — a PDF document's Sign opens
 only when every page is drawn (INV-546). Intake — an amendment in progress
 survives a reload — see [c28-batch-2](design-decisions.md#c28-batch-2).
 
+**Cycle 28 Batch 3 (2026-12-12):** Spanish Inbox — Mark resolved and Resolve
+selected act on the request the card showed: when a newer voicemail or
+follow-up has arrived since the list was loaded the resolve is refused, the
+list reloads and the typed note is kept (INV-548); the app's own on-thread
+assignment note and an automatic message — a member's out-of-office too — never
+count as an answer, in the list, the stats card or the resolve (INV-550); a
+claim or an assignment of a request already resolved removes the card with a
+caution instead of claiming it (INV-370, INV-463). Both lists — a bulk press
+takes only the ticked requests on screen; a tick inside a closed group or fold
+is kept and counts again when it opens (INV-392, INV-512). Dept Requests —
+Resolve selected reads and writes once for the selection (INV-549), and a
+request someone else had already resolved reads plain "resolved", never
+"marked in app" — see [c28-batch-3](design-decisions.md#c28-batch-3).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

@@ -5028,3 +5028,70 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Not covered:** which timezone dates the list's "failed on" day (the stub
   formatter ignores it); the editor suite has no test of the list. Nothing ran
   in a deployed project.
+
+## Cycle 28 Batch 3 — Spanish Inbox and Dept Requests act on what the card showed
+
+- **Pure ("Cycle 28 F20 / F21 / F22 / F23 / F24"):** ten tests. F20 and F21
+  drive `spanishThreadRoles_` and `spanishVmFold_` over the same threads — the
+  app's note on a voicemail thread, a member's out-of-office by header and by
+  subject, no member list, an unreadable header. F22: `spanishCardStale_` /
+  `spanishNewestByWalk_` as a grid; `resolveSpanishThread` DRIVEN (refused,
+  nothing written, no reply; the card's own request; no token); the bulk with
+  two cards that showed DIFFERENT times, in both orders; the pending payload's
+  `shownMs`. F24: `claimSpanishThread` and `assignSpanishThreads` driven —
+  `gone`, no row, no email, the audit count. F23: `drRunWrites_`'s plan, then
+  `resolveDeptRequests` driven with its read and write COUNTS, a run whose
+  write throws, and a row that moved between the scan and the read (g164).
+- **DOM:** six drives — F22 single and bulk (the fifth argument, the card and
+  the note kept, the list read again), F24 (the claim and the bulk assign),
+  F25 Spanish (a tick in a group that is then closed), F25 Dept Requests bulk
+  and single (a closed fold; an `already` row).
+- **Older doubles that followed:** the Spanish and Dept Request sandboxes load
+  the new helpers; four exact-argument assertions read the first four
+  arguments; the DR resolve source pins expect `drResolveCells_` and the
+  `already` rule; the DOM fixture's and the visual mock's pending items carry
+  `shownMs`, the mock's assign answer `gone`; `server-split-manifest.json`
+  regenerated.
+- **Bite-checked (43):** 26 pure, 17 DOM. Four did not bite on the first pass,
+  and each was a gap in its pin, since closed: (1) the bulk resolve judging
+  every request by the FIRST card's time — every card in the drive had shown
+  the same time; (2) the Dept Request fold's own state deciding what is on
+  screen — jsdom has no animation, so a closing fold was hidden at once and the
+  state was never asked; the drive now gives the fold a height and an `animate`
+  stub and asserts MID-animation; (3) and (4) an `already` row's two figures —
+  its open age as a resolution time, and its count as a hand-marked resolve —
+  now read through `drKpiCounts_` for a rep's strip and a manager's team strip.
+  One equivalent mutant is recorded, not bitten: `spanishSeenOf_`'s own-key
+  test sits behind its number test.
+- **Visual:** the Spanish Inbox and Dept Requests scenarios re-shot clean; no
+  new scenario — a toast, a count, which rows a press takes (FO-28-16, won't
+  do).
+- **Not verified:** nothing ran in a deployed project; every Gmail read is a
+  double, so F20 + F21's extra reads and F23's lock time are untimed.
+
+
+## Cycle 28 FO-28-13 — the reminder pins on a workday
+
+- **What was red:** "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" drive
+  `hbSendTrainingReminders()` on the real clock; since 26post R8 a weekend run
+  sends nothing. Red every Saturday and Sunday (UTC), and `counts.mjs --check`
+  and CI's client-tests job with them. The R8, HB3.4-d and FO-26-49 pins
+  already named a clock.
+- **The fix:** `hbWorkdayMs_()` beside `hb34Clock_` — now on a weekday, the
+  same time on Monday after a weekend — handed to every world in the three
+  tests; their outer `Date.now()` arithmetic uses the same instant; F47's
+  changelog dates are counted from it. One outer read was easy to miss:
+  F54's `big.hbDay_(new Date())` compared the real day with the world's.
+- **`Date.now` is frozen in this realm** by an earlier pin (g116's
+  seventeenth): the helper's first draft read it and took 2026-09-28 for
+  today. It reads `new Date()`.
+- **Pure ("FO-28-13 (Cycle 28)"):** one test — the helper over fourteen days,
+  the run driven idle on a Saturday and a Sunday and ok on the helper's
+  instant for each, and a net DERIVED from `run.js` itself: every test that
+  calls the run names `hb34Clock_`, non-vacuous by a floor on how many do.
+- **Bite-checked (4):** all bite — a pin stripped of its clock, and the helper
+  moving nothing, Sunday two days, Saturday one.
+- **Swept:** the pure harness on each of the seven days of the week and the
+  DOM harness on a Saturday and a Sunday, by the clock-shift preload that is
+  not in the repository (FO-28-11). A weekday-only CI run cannot see this
+  class; nothing in CI moves the clock.
