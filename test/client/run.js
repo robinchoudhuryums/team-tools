@@ -59416,8 +59416,11 @@ test('Cycle 28 F32: the digests stand down on the brief\'s DELIVERY, which a wee
     const at = new Date(nowIso).getTime();
     class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }
     const log = c23Log_();
+    const stampNow = nowIso.slice(0, 19).replace('T', ' ');
     const ctx = c23AutoCtx_(log, { Date: Clock, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC' }, DIGEST_LAST_RUN_PROP: 'P',
       getFlag_: () => true, getManagerEmails_: () => ['m@x'],
+      // As production: a stamp is in the map the next read sees.
+      stampDigestLastRun_: (k) => { log.hb.push(k); if (map && typeof map === 'object') map[k] = stampNow; },
       mailRunToday_: () => ({ today: nowIso.slice(0, 10), send: false, why: 'weekend', since: '', daysBack: 1 }),
       PropertiesService: { getScriptProperties: () => ({ getProperty: () => { if (map === 'THROW') throw new Error('props down'); return JSON.stringify(map); } }) },
       Utilities: { parseDate: (s) => new Date(s.replace(' ', 'T') + 'Z'), formatDate: (d) => d.toISOString().slice(0, 10) },
@@ -59436,7 +59439,10 @@ test('Cycle 28 F32: the digests stand down on the brief\'s DELIVERY, which a wee
   assert.deepStrictEqual(skip({ managerBrief: '2026-12-12 14:00:00', managerBriefSent: '2026-12-10 14:00:05' }, '2026-12-13T14:00:00Z'), ['managerBrief'], 'and cannot mend a chain Saturday did not carry');
   assert.deepStrictEqual(skip({ managerBrief: '2026-12-11 14:00:05' }, '2026-12-12T14:00:00Z'), ['managerBrief', 'managerBriefSent'],
     'the first weekend after this ships: no delivery beat yet, so the heartbeat is read as it was before — and it is read BEFORE this run stamps it');
+  assert.deepStrictEqual(skip({ managerBrief: '2026-12-10 14:00:05' }, '2026-12-12T14:00:00Z'), ['managerBrief'],
+    'the same weekend behind a brief that last ran on Thursday: nothing to carry — read after this run\'s own stamp, every skip day would carry itself');
   assert.deepStrictEqual(skip({}, '2026-12-12T14:00:00Z'), ['managerBrief'], 'nothing on record: nothing to carry');
+  assert.deepStrictEqual(skip({ managerBriefSent: 'not a stamp' }, '2026-12-12T14:00:00Z'), ['managerBrief'], 'a beat that cannot be read as a time carries nothing');
   assert.deepStrictEqual(skip('THROW', '2026-12-12T14:00:00Z'), ['managerBrief'], 'a map that could not be read carries nothing — the digests send (M-11\'s direction)');
   // The gate on Monday at 07:00, before the brief's hour.
   const gate = (map, nowIso) => {
@@ -59498,6 +59504,12 @@ test('Cycle 28 F60: a reminder run that sends nothing does not write over a run 
   sb = world(mon, Object.assign({}, left, { HANDBOOK_REMINDERS: 'off' }));
   r = hbPlainV_(sb.hbSendTrainingReminders());
   assert.deepStrictEqual([r.status, outcome(sb).status, outcome(sb).cutOffPending], ['off', 'off', fri]);
+  // A company holiday on a weekday is the third quiet return.
+  const tue = Date.UTC(2026, 11, 15, 14, 0, 0);
+  sb = world(tue, { HANDBOOK_REMINDERS_OUTCOME: JSON.stringify({ status: 'running', at: tue - 86400000 }), HANDBOOK_REMINDERS_RUNNING: String(tue - 86400000 + 900000) });
+  sb.hbSearchConfig_ = () => ({ holidays: { dates: ['2026-12-15'], source: 'company', checked: '2026-12-14' } });
+  r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.holiday, outcome(sb).cutOffPending], ['idle', true, tue - 86400000], 'a holiday carries it like a weekend');
   // A run IN PROGRESS (started a minute ago) is never written over by a quiet run.
   const live = { HANDBOOK_REMINDERS_OUTCOME: JSON.stringify({ status: 'running', at: sat - 60000 }), HANDBOOK_REMINDERS_RUNNING: String(sat + 840000) };
   sb = world(sat, live);
@@ -59543,7 +59555,7 @@ test('Cycle 28 F14: the jobs table reads a stamped failure before "OK" — a hea
   assert.ok(/title="The Daily brief job FAILED on 2026-12-14 08:00: quota"/.test(rowOf(h, 'digest:managerBrief')), 'the finding\'s own text rides the pill — no second verdict (g151)');
   assert.ok(/2026-12-14 08:00:04 CST[\s\S]*its trigger is running; the last run failed — see the failure above/.test(rowOf(h, 'digest:managerBrief')), 'the time stays, and the row says which of the two things is wrong (g142)');
   assert.strictEqual(statusOf(h, 'digest:urgent'), 'warn:Ran in part', 'a partial run is said as that, not as a failure');
-  assert.ok(/the last run finished only in part/.test(rowOf(h, 'digest:urgent')));
+  assert.ok(/the last run finished only in part/.test(rowOf(h, 'digest:urgent')) && /title="The urgent digest job ran only in part/.test(rowOf(h, 'digest:urgent')), 'each row carries its OWN finding, matched by the key its failures are stamped under');
   assert.strictEqual(statusOf(h, 'digest:weekly'), 'warn:Failed', 'a job with no heartbeat yet whose run failed is not a muted "No heartbeat yet"');
   assert.strictEqual(statusOf(h, 'digest:cdrWarm'), 'ok:OK', 'a row with no error key is never matched by a finding with none');
   const order = (h.match(/data-job="([^"]+)"/g) || []).map((m) => m.slice(10, -1));
