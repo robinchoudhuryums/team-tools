@@ -20417,3 +20417,42 @@ test('F55 DOM (Cycle 28): the reader draws a stored document without an image li
   await hSettle_();
   assert.ok(ov.innerHTML.indexOf('elsewhere.test') < 0 && ov.querySelector('[data-integrity="image"]'));
 });
+
+// ── Cycle 28 Batch 8 ────────────────────────────────────────────────────────
+test('Cycle 28 FO-28-32 (DOM): a deleted recording\'s detail draws its review and no form to add to it — no scorecard form, no comment box; what was scored and said is listed, and a comment can still be removed; a live recording has both forms', () => {
+  const open = (rec, isManager) => {
+    const h = qa1dBoot_(qa1dQueue_({ isManager: isManager !== false, recordings: [], total: 0 }));
+    qa2dDetailRpcs_(h);
+    h.run.respond('qaListComments', () => ({ comments: [{ commentId: 'c1', empId: 'E-1', name: 'Ana Reyes', atSec: 65, text: 'Good <greeting>', createdMs: 5, mine: true }], canModerate: false }));
+    h.run.respond('qaListScorecards', () => ({ criteria: [{ key: 'greeting', label: 'Greeting' }], selfEmpId: 'E-1',
+      scorecards: [{ scorecardId: 's1', empId: 'E-1', name: 'Ana Reyes', ratings: { greeting: 4 }, notes: 'Kept note', createdMs: 5 }] }));
+    h.read('qaOpenDetail_')(rec.fileId);
+    h.run.flushSuccess({ success: true, recording: rec }, 'qaGetRecording');
+    h.flushTimers();
+    return h;
+  };
+  const h = open(qa2dItem_('deletedCall01', { status: 'done', agent: 'Ana Reyes', deletedMs: 1795000000000 }));
+  assert.ok(!h.$('#qa-comment-text') && !h.$('#qa-pin-row') && !h.$('#qa-add-actions'), 'THE REGRESSION: the comment box was live on a deleted recording');
+  assert.ok(!h.$('#qa-score-save') && !h.$('#qa-score-notes') && h.$$('#qa-score-form [data-qa-crit]').length === 0, 'THE REGRESSION: so was the scorecard form, seeded with the reviewer\'s kept score');
+  assert.ok(/its review is closed . no score can be added or changed\./.test(h.$('#qa-score-form').textContent), h.$('#qa-score-form').textContent);
+  assert.ok(/its review is closed . no comment can be added\. A comment already here can still be removed\./.test(h.$('#qa-add-frozen').textContent));
+  // What was recorded is still drawn.
+  assert.ok(/Kept note/.test(h.$('#qa-scorecards').textContent), 'the kept scorecard is listed');
+  assert.ok(/Good <greeting>/.test(h.$('#qa-comments').textContent) && h.$('#qa-comments').innerHTML.indexOf('<greeting>') < 0, 'the kept comment is listed, escaped');
+  assert.ok(h.$('#qa-comments .qa-del-btn'), 'its author can still take it out');
+  assert.ok(!/Typing pauses playback/.test(h.$('#view-area').textContent), 'no instruction for a box that is not there');
+  // A rating pressed by a stale handler changes nothing on the page.
+  h.read('qaSetRating_')('greeting', 1);
+  assert.ok(!h.$('#qa-score-save'), 'a re-render keeps the form closed');
+  // No comments at all: the empty line does not ask for one.
+  const h0 = qa1dBoot_(qa1dQueue_({ recordings: [], total: 0 }));
+  qa2dDetailRpcs_(h0);
+  h0.read('qaOpenDetail_')('deletedCall02');
+  h0.run.flushSuccess({ success: true, recording: qa2dItem_('deletedCall02', { status: 'done', deletedMs: 1795000000000 }) }, 'qaGetRecording');
+  h0.flushTimers();
+  assert.strictEqual(h0.$('#qa-comments').textContent, 'No comments were made on this recording.');
+  // Control: the same recording, not deleted.
+  const live = open(qa2dItem_('liveCall00001', { status: 'done', agent: 'Ana Reyes' }));
+  assert.ok(live.$('#qa-comment-text') && live.$('#qa-score-save') && live.$$('#qa-score-form [data-qa-crit]').length === 1 && !live.$('#qa-add-frozen'));
+  assert.ok(/Typing pauses playback/.test(live.$('#view-area').textContent));
+});

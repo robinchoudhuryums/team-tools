@@ -60006,7 +60006,7 @@ test('Cycle 28 F47 (driven): "Sample the gaps" says when its tail left this peri
   assert.ok(/var cutNote = String\(r\.cutNote \|\| ''\);/.test(page) && /shortest-covered agents first\.' \+ cutNote, cutNote \? 'toast-warn' : 'toast-success'\)/.test(page), 'the page shows the server\'s sentence, as a warning');
 });
 
-test('Cycle 28 F48 (driven): a deleted recording is not frozen — the share made before the delete can be withdrawn and its reviewer released; it is still never shared or assigned again; its agent is no longer played it, and is told why only if it is theirs', () => {
+test('Cycle 28 F48 (driven): a deleted recording allows what withdraws — the share made before the delete can be withdrawn and its reviewer released; it is still never shared or assigned again; its agent is no longer played it, and is told why only if it is theirs', () => {
   const c = qa6Ctx_({ me: { email: 'mgr@x.test', isManager: true, id: 'E-9', name: 'Mgr Person' } });
   c.rec._rows.push(qa2Rec_('deletedShared', { status: 'done', agent: 'Jane Doe', agentId: 'E-1', assignee: 'rev@x.test', sharedMs: 7, deletedMs: 42 }),
     qa2Rec_('liveShared001', { status: 'done', agent: 'Jane Doe', agentId: 'E-1', sharedMs: 7 }));
@@ -60072,7 +60072,7 @@ test('Cycle 28 F48: My Reviews and the Log mark a deleted recording, and it is n
   assert.ok(/\(e\.deleted \? '<span class="qa-gone-pill">deleted<\/span>' : ''\)/.test(cardHtml));
   assert.ok(/e\.indexed\s*\? '<button type="button" class="qa-log-name" onclick="qaLogOpen_/.test(cardHtml), 'and it still opens — through the get-one read (F46), in the detail\'s deleted state');
   const p = qa6Page_(['qaDeletedText_']);
-  assert.strictEqual(p.qaDeletedText_({ deletedMs: 42 }), 'A manager deleted this recording from the queue on D42. Its review — scores, comments, the Log and Stats — is kept; its status, agent and reviewer can no longer be changed.');
+  assert.strictEqual(p.qaDeletedText_({ deletedMs: 42 }), 'A manager deleted this recording from the queue on D42. Its review — scores, comments, the Log and Stats — is kept as it stood: no score or comment can be added, and its status, agent and reviewer can no longer be changed.');
 });
 
 test('Cycle 28 F51 (driven): the done time outlives a reopen — Mark done stamps DoneMs, a reopen keeps it (and copies a legacy row\'s StatusMs across first); the clean-up measures a once-done review as reviewed, from its latest done time, and never relabels it', () => {
@@ -60541,6 +60541,117 @@ test('F55 (Cycle 28): the employee-document reader draws no image the integrity 
   assert.ok(rd.indexOf('edDocRefuseImages_(') < rd.indexOf('kbMd_(shownMd)') && rd.indexOf('edDocRefuseImages_(') < rd.indexOf('edDocPaperHtml_('), 'before either draw');
   assert.ok(!/kbMd_\(doc\.bodyMd|edDocPaperHtml_\(doc\.title, doc\.bodyMd/.test(rd), 'the stored body is never drawn as stored');
   assert.strictEqual((rd.match(/doc\.bodyMd/g) || []).length, 2, 'both reads of the stored body feed shownMd');
+});
+
+// ── Cycle 28 Batch 8 ────────────────────────────────────────────────────────
+test('Cycle 28 FO-28-39 (driven): the usage beacon\'s limit is of the clock hour — a count renewed by its own write counted the whole working day for a rep who changed tabs at least once an hour; the count is written after the row, outside the lock, and an unreadable cache lets the row through', () => {
+  const H = 3600000, max = 3;
+  const mk = (o) => {
+    o = o || {};
+    const st = { rows: [], log: [], store: new Map(), emp: { id: 'E1' }, now: 500 * H + 5, held: false, appendFail: false, ttl: new Map() };
+    class D extends Date { static now() { return st.now; } }
+    const ctx = vm.createContext({ String, Number, Math, parseInt, Date: D, VIEW_USAGE_RATE_MAX_PER_HOUR: max, Logger: { log: () => {} },
+      getEmployeeInfo_: () => { st.log.push('caller'); return st.emp; },
+      // A cache that FORGETS: an entry is gone once its own lifetime has passed.
+      CacheService: { getScriptCache: () => ({
+        get: (k) => { if (o.getFail) throw new Error('Service error: Cache'); const e = st.store.get(k); return e && e.until > st.now ? e.v : null; },
+        put: (k, v, ttl) => { if (o.putFail) throw new Error('Service error: Cache'); assert.ok(!st.held, 'the count is written outside the lock'); st.store.set(k, { v, until: st.now + ttl * 1000 }); st.ttl.set(k, ttl); } }) },
+      LockService: { getUserLock: () => ({ waitLock: () => { st.log.push('lock'); st.held = true; }, releaseLock: () => { st.held = false; st.log.push('unlock'); } }),
+        getScriptLock: () => { throw new Error('the project lock is never taken for a usage row'); } },
+      getOrCreateViewUsageSheet_: () => ({ appendRow: (r) => { assert.ok(st.held, 'the append is inside the lock'); if (st.appendFail) throw new Error('sheet down'); st.rows.push(r); } }),
+      sheetSafeRow_: (r) => r, fmtDate_: () => 'D', fmtTime_: () => 'T', viewUsageTimingCell_: () => '' });
+    vm.runInContext(extractRawFunction('Code.js', 'recordViewEnter'), ctx);
+    return { st, call: (a, b) => JSON.parse(JSON.stringify(ctx.recordViewEnter(a, b))) };
+  };
+  let w = mk();
+  // One tab: one row, one lock, counted under this clock hour.
+  assert.deepStrictEqual(w.call('cnLog', 'compact'), { success: true });
+  assert.deepStrictEqual([JSON.parse(JSON.stringify(w.st.rows)), w.st.log, Array.from(w.st.store.keys()), w.st.store.get('view_usage_rate:E1:500').v],
+    [[['D T', 'E1', 'cnLog', 'compact', '']], ['caller', 'lock', 'unlock'], ['view_usage_rate:E1:500'], '1']);
+  assert.ok(w.st.ttl.get('view_usage_rate:E1:500') >= 3600, 'the key outlives the hour it names');
+  // THE REGRESSION: a tab every forty minutes — never more than two in any hour — and the limit is three.
+  w = mk();
+  const seen = [];
+  for (let i = 0; i < 8; i++) { w.st.now = 500 * H + 5 + i * 40 * 60000; seen.push(w.call('clock', 'full').success); }
+  assert.deepStrictEqual([seen, w.st.rows.length], [[true, true, true, true, true, true, true, true], 8],
+    'the count was written back for a fresh hour by every row, so the fourth tab of the DAY was refused, and every one after it until an hour passed with none');
+  // Within one clock hour the limit holds — refused with no lock and no row — and the next hour starts at one.
+  w = mk();
+  for (let i = 0; i < max; i++) assert.strictEqual(w.call('clock', 'full').success, true);
+  w.st.log.length = 0;
+  assert.deepStrictEqual([w.call('clock', 'full'), w.st.rows.length, w.st.log], [{ success: false }, max, ['caller']]);
+  w.st.emp = { id: 'E2' };
+  assert.strictEqual(w.call('clock', 'full').success, true, 'another person, at that moment');
+  w.st.emp = { id: 'E1' };
+  w.st.now = 500 * H + 59 * 60000;
+  assert.strictEqual(w.call('clock', 'full').success, false, 'still the same hour');
+  w.st.now = 501 * H + 1;
+  assert.deepStrictEqual([w.call('clock', 'full'), w.st.store.get('view_usage_rate:E1:501').v], [{ success: true }, '1']);
+  // A row that could not be written is not counted, and the lock is released.
+  w = mk();
+  w.st.appendFail = true;
+  assert.deepStrictEqual([w.call('clock', 'full'), w.st.store.size, w.st.held], [{ success: false }, 0, false]);
+  // A cache that cannot be read or written never costs the row.
+  w = mk({ getFail: true });
+  assert.deepStrictEqual([w.call('clock', 'full'), w.st.rows.length, w.st.store.size], [{ success: true }, 1, 0], 'read failed: the row is written, and no count is started from a guess');
+  w = mk({ putFail: true });
+  assert.deepStrictEqual([w.call('clock', 'full'), w.st.rows.length], [{ success: true }, 1]);
+  // Nobody on the roster, and a key that is not a tab key: no lock.
+  w = mk();
+  w.st.emp = null;
+  assert.deepStrictEqual([w.call('clock', 'full'), w.st.log], [{ success: false }, ['caller']]);
+  w.st.emp = { id: 'E1' }; w.st.log.length = 0;
+  assert.deepStrictEqual([w.call('not a key!', 'full'), w.st.log, w.st.rows.length], [{ success: false }, ['caller'], 0]);
+});
+
+/** The QA writers a review is made of, over the Batch 6 context: one sheet each for comments and scorecards. */
+function qa8Ctx_(o) {
+  const c = qa6Ctx_(o);
+  const names = ['QA_DELETED_FROZEN', 'QA_COMMENT_MAX_AT_SEC', 'QA_COMMENT_MAX_CHARS', 'QA_SCORECARD_NOTES_MAX', 'QA_CRITERION_TYPES', 'QA_CHECK_YES', 'QA_CHECK_NO'];
+  const add = c23ConstCtx_(names, {});
+  names.forEach((k) => { c[k] = vm.runInContext(k, add); });
+  c.comments = []; c.cards = [];
+  const cm = { _rows: c.comments }, sc = { _rows: c.cards };
+  Object.assign(c, { QA_COMMENTS_TEXT_IDX: [5], QA_SCORECARDS_TEXT_IDX: [5], JSON, Object,
+    getOrCreateQaCommentsSheet_: () => cm, getOrCreateQaScorecardsSheet_: () => sc,
+    appendRowsTextSafe_: (sheet, rows) => { c.log.push('append:' + (sheet === cm ? 'QaComments' : sheet === sc ? 'QaScorecards' : 'other')); rows.forEach((r) => sheet._rows.push(r.slice())); },
+    getQaScorecardCriteria_: () => [{ key: 'greeting', label: 'Greeting' }], qaSelfReviewRefusal_: () => '' });
+  ['qaCritType_', 'qaRatingNormalize_', 'qaAddComment', 'qaSaveScorecard'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c, { filename: 'QA8#' + n }));
+  return c;
+}
+
+test('Cycle 28 FO-28-32 (driven): a deleted recording\'s review is frozen — a scorecard or a comment on it is refused by name, with nothing appended and no audit row; a recording still in the queue takes both as before', () => {
+  const c = qa8Ctx_({ me: { email: 'mgr@x.test', isManager: true, id: 'E-9', name: 'Mgr Person' } });
+  c.rec._rows.push(qa2Rec_('deletedCall01', { status: 'done', agent: 'Jane Doe', agentId: 'E-1', deletedMs: 42 }), qa2Rec_('liveCall00001', { status: 'done', agent: 'Jane Doe', agentId: 'E-1' }));
+  const frozen = { success: false, deleted: true,
+    error: 'This recording was deleted from the QA queue, so its review is closed — no score or comment can be added. What was recorded is kept.' };
+  const wrote = () => c.log.filter((l) => /^(append|audit|write)/.test(l));
+  // Control first: the live recording takes a comment and a scorecard.
+  assert.deepStrictEqual(Object.keys(hJ(c.qaAddComment('liveCall00001', 12, 'a note'))), ['success', 'commentId', 'atSec']);
+  assert.deepStrictEqual(Object.keys(hJ(c.qaSaveScorecard('liveCall00001', { greeting: 4 }, 'fine'))), ['success', 'scorecardId']);
+  assert.deepStrictEqual([c.comments.length, c.cards.length, wrote().length], [1, 1, 4]);
+  // The deleted one takes neither.
+  c.log.length = 0;
+  assert.deepStrictEqual(hJ(c.qaAddComment('deletedCall01', 12, 'a late note')), frozen,
+    'THE REGRESSION: its detail is reachable from the Log, and a comment posted there was added to a review of a call nobody can play');
+  assert.deepStrictEqual(hJ(c.qaSaveScorecard('deletedCall01', { greeting: 1 }, 'changed my mind')), frozen,
+    'THE REGRESSION: a re-score replaced the reviewer\'s kept score — latest per reviewer wins everywhere it is read');
+  assert.deepStrictEqual([c.comments.length, c.cards.length, wrote()], [1, 1, []], 'nothing appended, nothing audited');
+  assert.ok(c.log.indexOf('unlock') >= 0 && c.log.filter((l) => l === 'lock').length === c.log.filter((l) => l === 'unlock').length, 'the lock is given back on the refusal');
+  // The refusals that come before it are unchanged: a junk id is still "not found", an empty comment still its own message.
+  assert.strictEqual(hJ(c.qaAddComment('nobodyHere01', 1, 'x')).error, 'Recording not found.');
+  assert.strictEqual(hJ(c.qaAddComment('deletedCall01', 1, '   ')).error, 'Write a comment first.');
+  assert.strictEqual(hJ(c.qaSaveScorecard('deletedCall01', {}, '')).error, 'Rate at least one criterion.');
+  // Removing a comment is not frozen (INV-468: what only withdraws) — the delete endpoint reads no recording row.
+  const del = stripJsComments_(extractRawFunction('Code.js', 'qaDeleteComment'));
+  assert.ok(!/DELETED_MS|QA_DELETED_/.test(del), 'a comment on a deleted recording can still be taken out');
+});
+
+test('Cycle 28 FO-28-32: the detail\'s sentence for a deleted recording says the review is closed, and the frozen test is the recording\'s own stamp', () => {
+  const p = qa6Page_(['qaDeletedText_', 'qaReviewFrozen_']);
+  assert.ok(/no score or comment can be added/.test(p.qaDeletedText_({ deletedMs: 42 })) && /D42/.test(p.qaDeletedText_({ deletedMs: 42 })));
+  assert.deepStrictEqual([p.qaReviewFrozen_({ deletedMs: 42 }), p.qaReviewFrozen_({ deletedMs: 0 }), p.qaReviewFrozen_({}), p.qaReviewFrozen_(null), p.qaReviewFrozen_({ audioRemovedMs: 9 })],
+    [true, false, false, false, false], 'audio the clean-up removed does not close a review — only a delete does');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

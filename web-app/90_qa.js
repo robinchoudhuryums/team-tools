@@ -819,6 +819,7 @@ function qaAddComment(fileId, atSec, text) {
     const recSheet = getOrCreateQaRecordingsSheet_();
     const rec = qaFindRecordingRow_(recSheet, fid);
     if (!rec) return { success: false, error: 'Recording not found.' };
+    if (Number(rec.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_FROZEN, deleted: true };   // FO-28-32 — frozen
     const selfNo = qaSelfReviewRefusal_(emp, [{ name: rec.row[QAR.AGENT], id: rec.row[QAR.AGENT_ID] }]);   // QA-2 (cycle 23)
     if (selfNo) return { success: false, error: selfNo };
     const commentId = Utilities.getUuid();
@@ -1198,6 +1199,10 @@ function qaSaveScorecard(fileId, ratings, notes) {
     const recSheet = getOrCreateQaRecordingsSheet_();
     const rec = qaFindRecordingRow_(recSheet, fid);
     if (!rec) return { success: false, error: 'Recording not found.' };
+    // FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review
+    // is frozen. Its detail is reachable from the Log (F46/F48), and a score
+    // saved there changed a review of a call nobody can play any more.
+    if (Number(rec.row[QAR.DELETED_MS]) > 0) return { success: false, error: QA_DELETED_FROZEN, deleted: true };
     const selfNo = qaSelfReviewRefusal_(emp, [{ name: rec.row[QAR.AGENT], id: rec.row[QAR.AGENT_ID] }]);   // S6
     if (selfNo) return { success: false, error: selfNo };
     const scorecardId = Utilities.getUuid();

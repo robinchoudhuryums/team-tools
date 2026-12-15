@@ -959,10 +959,17 @@ function recordViewEnter(viewKey, mode, timing) {
     if (!/^[A-Za-z][A-Za-z0-9]{1,39}$/.test(v)) return { success: false };
     const m = mode === 'compact' ? 'compact' : 'full';
     const cache = CacheService.getScriptCache();
-    const rateKey = 'view_usage_rate:' + emp.id;
-    const n = parseInt(cache.get(rateKey), 10) || 0;
+    // The key names its clock hour (the Reference view recorder's shape,
+    // Cycle 28 F12): the count was written back with a fresh hour on every
+    // row, so for a rep who changed tabs at least once an hour it never
+    // ended — it counted the working day, and past the limit their tabs went
+    // unrecorded until an hour passed with none (FO-28-39). A cache that
+    // cannot be read lets the row through uncounted, and a row that could not
+    // be written is not counted.
+    const rateKey = 'view_usage_rate:' + emp.id + ':' + Math.floor(Date.now() / 3600000);
+    let n = 0, counted = true;
+    try { n = parseInt(cache.get(rateKey), 10) || 0; } catch (_) { counted = false; }
     if (n >= VIEW_USAGE_RATE_MAX_PER_HOUR) return { success: false };
-    cache.put(rateKey, String(n + 1), 3600);
     const lock = LockService.getUserLock();
     lock.waitLock(15000);
     try {
@@ -971,6 +978,7 @@ function recordViewEnter(viewKey, mode, timing) {
         emp.id, v, m, viewUsageTimingCell_(timing),
       ]));
     } finally { lock.releaseLock(); }
+    if (counted) { try { cache.put(rateKey, String(n + 1), 7200); } catch (_) {} }
     return { success: true };
   } catch (e) {
     Logger.log('recordViewEnter failed: ' + e.message);

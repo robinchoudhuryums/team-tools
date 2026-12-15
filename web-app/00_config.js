@@ -3567,6 +3567,10 @@ const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5,
 const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
 // F48 (Cycle 28) — what the AGENT is told when they press Play on a shared
 // review whose recording a manager has since deleted.
+// FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review is
+// FROZEN: nothing is added to it. Removing a comment still goes through, as an
+// unshare and a release do (INV-468: what only withdraws).
+const QA_DELETED_FROZEN = 'This recording was deleted from the QA queue, so its review is closed \u2014 no score or comment can be added. What was recorded is kept.';
 const QA_DELETED_AGENT_NOTE = 'This recording was deleted from the QA queue, so it is no longer played here. The review itself is kept.';
 // F50 (Cycle 28) — what can actually be done about stored audio that cannot be
 // played. "A manager can drop the file again" was not true: qaUploadBegin

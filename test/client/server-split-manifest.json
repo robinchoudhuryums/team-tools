@@ -6355,6 +6355,20 @@
     "kbRecordView"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 FO-28-32: QA_DELETED_FROZEN, what a scorecard or comment on a deleted recording is told",
+   "added": [
+    "QA_DELETED_FROZEN"
+   ],
+   "removed": [],
+   "changed": [
+    "qaAddComment",
+    "qaSaveScorecard",
+    "recordViewEnter"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9343,6 +9357,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "a65f9c3ef81cbdae"
+  },
+  "QA_DELETED_FROZEN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "b8da4d68e440d959"
   },
   "QA_DELETED_REFUSAL": {
    "file": "00_config.js",
@@ -16692,7 +16711,7 @@
   "qaAddComment": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "81368ce61256540a"
+   "sha": "8e209931740aee00"
   },
   "qaAgentChangeUnshares_": {
    "file": "90_qa.js",
@@ -17087,7 +17106,7 @@
   "qaSaveScorecard": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "bee8fa959490b5c1"
+   "sha": "d6689cd312d61d97"
   },
   "qaSelfReviewRefusalFor_": {
    "file": "90_qa.js",
@@ -17407,7 +17426,7 @@
   "recordViewEnter": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "9d1760c5a3036663"
+   "sha": "2f813d71655bb0f4"
   },
   "releaseDoc": {
    "file": "81_empdocs.js",

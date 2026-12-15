@@ -1110,7 +1110,16 @@ function qaFetchDetail_(fileId) {
  *  manager deleted from the queue. */
 function qaDeletedText_(rec) {
   return 'A manager deleted this recording from the queue on ' + qaFmtDate_(rec && rec.deletedMs) +
-    '. Its review \u2014 scores, comments, the Log and Stats \u2014 is kept; its status, agent and reviewer can no longer be changed.';
+    '. Its review \u2014 scores, comments, the Log and Stats \u2014 is kept as it stood: no score or comment can be added, and its status, agent and reviewer can no longer be changed.';
+}
+/** FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review is
+ *  frozen: the detail draws what was recorded and no form to add to it. The
+ *  server refuses the write too (QA_DELETED_FROZEN). */
+function qaReviewFrozen_(rec) {
+  return !!(rec && Number(rec.deletedMs) > 0);
+}
+function qaFrozenNoteHtml_(what) {
+  return '<div class="qa-note" style="margin:0">This recording was deleted, so its review is closed \u2014 ' + esc(what) + '</div>';
 }
 function qaShowDetail_(rec) {
   QA_STATE.det = rec;
@@ -1190,12 +1199,14 @@ function qaRenderDetail_() {
     '<div class="qa-comments-card">' +
       '<h2 class="card-label">Comments</h2>' +
       '<div id="qa-comments"><div class="qa-note">Loading…</div></div>' +
-      '<div class="qa-add-row">' +
+      (qaReviewFrozen_(QA_STATE.det)
+        ? '<div class="qa-add-row" id="qa-add-frozen">' + qaFrozenNoteHtml_('no comment can be added. A comment already here can still be removed.') + '</div>'
+        : '<div class="qa-add-row">' +
         '<textarea id="qa-comment-text" aria-label="Comment text" placeholder="Write a comment…"></textarea>' +
         '<div class="qa-pin-row" id="qa-pin-row" aria-live="polite"></div>' +
         '<div class="qa-add-actions" id="qa-add-actions"></div>' +
       '</div>' +
-      '<div class="qa-note">Typing pauses playback and pins the moment (edit the time if needed). Click a timestamp to jump there. Space plays/pauses, ←/→ seek 5s.</div>' +
+      '<div class="qa-note">Typing pauses playback and pins the moment (edit the time if needed). Click a timestamp to jump there. Space plays/pauses, ←/→ seek 5s.</div>') +
     '</div>' +
     '<div class="qa-coach-card" id="qa-coach-panel" hidden></div>' +
     '</div>' +
@@ -1754,7 +1765,9 @@ function qaRenderComments_() {
   const host = document.getElementById('qa-comments');
   if (!host) return;
   if (!QA_STATE.comments.length) {
-    host.innerHTML = '<div class="qa-empty">No comments yet — play the recording and comment at the moments worth flagging.</div>';
+    host.innerHTML = qaReviewFrozen_(QA_STATE.det)
+      ? '<div class="qa-empty">No comments were made on this recording.</div>'
+      : '<div class="qa-empty">No comments yet — play the recording and comment at the moments worth flagging.</div>';
     return;
   }
   host.innerHTML = QA_STATE.comments.map(function (c) {
@@ -1946,6 +1959,8 @@ function qaRenderScoreForm_() {
   const host = document.getElementById('qa-score-form');
   if (!host) return;
   const crit = QA_STATE.criteria || [];
+  // FO-28-32 — frozen: what was scored is listed below; no form to score again.
+  if (qaReviewFrozen_(QA_STATE.det)) { host.innerHTML = qaFrozenNoteHtml_('no score can be added or changed.'); return; }
   if (!crit.length) { host.innerHTML = ''; return; }
   host.innerHTML =
   '<div class="qa-score-anchors" aria-hidden="true"><span>1 · missed</span><span>3 · met</span><span>5 · exemplary</span></div>' +
