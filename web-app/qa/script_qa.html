@@ -85,6 +85,9 @@
   .qa-yn-btn[aria-pressed="true"][data-v="no"]  { background: var(--destructive-soft); border-color: var(--destructive); }
   .qa-choice-sel { font: inherit; font-size: var(--text-sm); padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-card); color: var(--ink); max-width: 100%; }
   .qa-sc-chip[data-tone="yes"] { background: var(--accent-soft); border-color: var(--accent); }
+  /* Cycle 28 F90 (the same pair, first shot in dark by Batch 8's deleted-
+     recording scenario): --muted-2 on the accent tint read 3.74:1. */
+  :root[data-mode="dark"] .qa-sc-chip[data-tone="yes"], body[data-mode="dark"] .qa-sc-chip[data-tone="yes"] { color: var(--muted); }
   .qa-sc-chip[data-tone="no"]  { background: var(--destructive-soft); border-color: var(--destructive); }
   .qa-log-dialog h3 { margin: 0 0 14px; }
   .qa-log-dialog .field { margin-bottom: 12px; }

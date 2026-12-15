@@ -6815,7 +6815,8 @@ test('V-9: the Reference panels cap on the ITEMS so a short landing hugs content
   assert.ok(/align-items: start/.test(wrap[1]), 'the shorter column does not stretch');
   // Load-bearing: the cap MUST be on the items, or the row overflows the
   // container and the whole PAGE scrolls instead of the reader panel.
-  assert.ok(/\.kb-wrap > \* \{[^}]*max-height: calc\(100vh - 150px\)/.test(kb),
+  // (Cycle 28 F96(e): the budget is counted — the strip's token plus 118px.)
+  assert.ok(/\.kb-wrap > \* \{[^}]*max-height: calc\(100vh - var\(--tool-tabs-h\) - 118px\)/.test(kb),
     'the viewport cap sits on the grid ITEMS (max-height on a grid CONTAINER does ' +
     'not constrain its row — measured: the article grew the page to 13.7k px)');
 });
@@ -9742,6 +9743,14 @@ test('separators survive kbMd_ escaping — the sub-team and flow arrow', () => 
   // And nothing was unescaped along the way.
   assert.strictEqual(kbRosCtx.kbRosterParse_(rosEsc('team| T: <script>')).depts[0].teams[0].people[0].name,
     '&lt;script&gt;', 'values stay escaped');
+});
+
+test('Cycle 28 F72: an open Flow node shows its people — the rule exists for the shape the toggle opens', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/shared/script_manual_render.html'), 'utf8');
+  assert.ok(/\.kb-ros-fnode\.open > \.kb-ros-children\.is-leaves \{ display: block;/.test(src),
+    'an open stage box displays its people list (it is display:none until then)');
+  const fn = src.slice(src.indexOf('function kbRosterToggleNode_('), src.indexOf('function kbRosterChartOverflow_('));
+  assert.ok(/closest\('\.kb-ros-node, \.kb-ros-fnode'\)/.test(fn), 'the toggle finds either node shape');
 });
 
 test('the Flow view exists only when a flow is recorded, and is never guessed', () => {
@@ -26951,6 +26960,147 @@ test('D1: CLAUDE.md keeps a Cycle Workflow Config stub that redirects to .cycle/
   }
 });
 
+test('Cycle 28 F83: a class the SHARED reader emits that Team Tools styles is styled in the handbook app too (derived)', () => {
+  // The T6 ratchet reads web-app/ only, so a rule kept in a Team-Tools-only
+  // partial (kb/script_kb.html) satisfied it while the handbook app — which
+  // carries the shared reader but not that partial — drew the class bare:
+  // "Draft" as plain text. The shape is exact: DEFINED in web-app, emitted by
+  // the shared reader, NOT defined anywhere the handbook app loads.
+  const ROOT = path.join(__dirname, '../..');
+  const cssClasses = (files) => {
+    const out = new Set();
+    files.forEach((f) => {
+      const src = fs.readFileSync(f, 'utf8');
+      for (const block of src.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []) {
+        const css = block.replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const sel of css.match(/[^{}]+(?=\{)/g) || [])
+          for (const c of sel.match(/\.[A-Za-z_][A-Za-z0-9_-]*/g) || []) out.add(c.slice(1));
+      }
+    });
+    return out;
+  };
+  const walk = (d, out) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p, out); else if (e.name.endsWith('.html')) out.push(p);
+    }
+    return out;
+  };
+  const hbFiles = walk(path.join(ROOT, 'handbook-app'), []);
+  const ttDefined = cssClasses(walk(path.join(ROOT, 'web-app'), []));
+  const hbDefined = cssClasses(hbFiles);
+  // The shared reader as Team Tools holds it — the handbook's copy is checked
+  // byte-identical by handbook-sync's own pin.
+  const shared = fs.readFileSync(path.join(ROOT, 'web-app/shared/script_manual_render.html'), 'utf8')
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
+  const emitted = new Set();
+  for (const m of shared.matchAll(/class="([^"]*)"/g)) {
+    if (/'\s*\+|\+\s*'/.test(m[1])) continue;
+    for (const t of m[1].split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(t)) emitted.add(t);
+  }
+  assert.ok(hbFiles.length >= 5 && hbDefined.size >= 500 && emitted.size >= 100,
+    'the extractors work — ' + hbFiles.length + ' files, ' + hbDefined.size + ' defined, ' + emitted.size + ' emitted');
+  assert.ok(emitted.has('kb-draft-pill'), 'the Draft pill is among what the shared reader emits');
+  const bare = [...emitted].filter((c) => ttDefined.has(c) && !hbDefined.has(c));
+  assert.deepStrictEqual(bare, [],
+    'styled in Team Tools but bare in the handbook app — move the rule into the shared partial: ' + bare.join(', '));
+});
+
+test('Cycle 28 F89: an icon-only button carries a name — aria-label or title (derived; the known set only shrinks)', () => {
+  // A button whose whole content is an icon() call, or a bare × / ✕, is
+  // announced as "button" (an icon's svg is aria-hidden) or as "times". The
+  // two the scan named — the Issue Docs field remover and the quiz editor's
+  // option remover — now name what they remove.
+  const WEB = path.join(__dirname, '../../web-app');
+  const files = (function walk(d, out) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p, out); else if (e.name.endsWith('.html')) out.push(p);
+    }
+    return out;
+  })(WEB, []);
+  const bare = [];
+  let seen = 0;
+  files.forEach((f) => {
+    fs.readFileSync(f, 'utf8').split('\n').forEach((line) => {
+      const re = /<button([^>]*)>(?:' \+ icon\('[a-z-]+', ?\d+\) \+ '|×|✕|&times;|<span aria-hidden="true">×<\/span>)<\/button>/g;
+      for (const m of line.matchAll(re)) {
+        seen++;
+        if (!/aria-label=|title=/.test(m[1])) bare.push(path.relative(WEB, f) + ': ' + (m[1].match(/data-[a-z-]+/) || [m[1].trim()])[0]);
+      }
+    });
+  });
+  assert.ok(seen >= 10, 'the extractor finds icon-only buttons — ' + seen);
+  // FO-28-50: three Reference dialogs' close buttons, found by this net and
+  // outside F89's scope. Remove a name when its button is named.
+  const KNOWN = ['kb/script_kb.html: data-kb-synclose', 'kb/script_kb.html: data-kb-revclose', 'kb/script_kb.html: data-kb-close'];
+  assert.deepStrictEqual(bare.filter((b) => KNOWN.indexOf(b) < 0), [], 'an icon-only button with no name');
+  KNOWN.forEach((k) => assert.ok(bare.indexOf(k) >= 0, k + ' is named now — take it off the known list'));
+  const ed = fs.readFileSync(path.join(WEB, 'train/script_empdocs.html'), 'utf8');
+  assert.ok(/data-ed-field-del="' \+ i \+ '" aria-label="Remove field ' \+ \(i \+ 1\) \+ \(f\.label \? ': ' \+ esc\(f\.label\)/.test(ed),
+    'the field remover names the field, escaped');
+});
+
+test('Cycle 28 F90: five dark-mode text pairs take a token that reads on their tinted surface (the matrix measured each)', () => {
+  // Measured by the visual matrix's contrast sweep (contrast.cjs): each pair
+  // read 2.6–4.07:1 in dark mode and 0 lows after. --muted-2 is AA on the dark
+  // PAPER, not on a tint; a chapter colour on the selected row's tint mixes
+  // toward the ink; the email preview paints the email's own white surface,
+  // because its colours are fixed by the server (g58).
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '../../web-app/' + f), 'utf8');
+  const dark = (sel) => new RegExp(':root\\[data-mode="dark"\\] ' + sel + ', body\\[data-mode="dark"\\] ' + sel + '\\s*\\{ ?color: ?var\\(--muted\\); ?\\}');
+  assert.ok(dark('\\.coach-meta').test(rd('train/script_coaching.html')), '.coach-meta: --muted in dark');
+  assert.ok(dark('\\.cn-store-sub').test(rd('cn/script_callnotes.html')), '.cn-store-sub: --muted in dark');
+  assert.ok(dark('\\.qa-sc-chip\\[data-tone="yes"\\]').test(rd('qa/script_qa.html')), 'the yes chip: --muted in dark');
+  assert.ok(/body\[data-mode="dark"\] \.kb-dept\[data-chap\] \.kb-item\.on \.kb-item-num \{ color: color-mix\(in oklab, var\(--man-c\), var\(--ink\) 40%\); \}/.test(rd('kb/script_kb.html')),
+    'the selected row\'s chapter number mixes toward the ink in oklab (g56)');
+  assert.ok(/\.ed-mail-body \{[^}]*background: #ffffff; color: #1a1a1a; \}/.test(rd('train/script_empdocs.html')),
+    'the email preview is a fixed white surface with fixed ink');
+});
+
+test('Cycle 28 F94: native controls draw for the app\'s mode — color-scheme per mode on the root, light on paper; the two bare Spanish selects take the inbox\'s select class', () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '../../web-app/' + f), 'utf8');
+  const st = rd('styles.html');
+  assert.ok(/:root\[data-mode="dark"\] \{ color-scheme: dark; \}/.test(st), 'dark mode: every browser-drawn control, not four input types');
+  assert.ok(/:root\[data-mode="light"\] \{ color-scheme: light; \}/.test(st), 'light mode says so, so a dark OS does not reach it');
+  assert.ok(!/:root\[data-mode="dark"\] input\[type="month"\] \{ color-scheme: dark; \}/.test(st), 'the four-type rule is folded into the root one');
+  const pr = st.slice(st.indexOf('@media print {'));
+  assert.ok(/:root, body \{\s*color-scheme: light !important;/.test(pr), 'a printout is light whatever the screen\'s mode (inside the ONE print block, g64)');
+  assert.strictEqual((st.match(/@media print \{/g) || []).length, 1, 'still one print block');
+  const sp = rd('metrics/script_metrics.html');
+  assert.ok(/<select id="spanish-days" class="sp-assign">/.test(sp), 'the Window select is themed');
+  assert.ok(/<select id="sp-res-for" class="sp-assign sp-res-for">/.test(sp), 'Resolved by is themed');
+  assert.ok(/\.sp-assign\.sp-res-for \{[^}]*max-width: 280px/.test(st), 'and keeps its own width over .sp-assign\'s 140px');
+});
+
+test('Cycle 28 F96(b) (driven): a document the reader calls altered — text or signature record — draws no Print or Email, and both notes say no copy can be made', () => {
+  const ed = fs.readFileSync(path.join(__dirname, '../../web-app/train/script_empdocs.html'), 'utf8');
+  const cl = vm.createContext({ String, icon: () => '' });
+  ['edCopyRefused_', 'edRecordNoteHtml_', 'edIntegrityNoteHtml_'].forEach((n) => vm.runInContext(extractFnFrom(ed, n), cl));
+  assert.deepStrictEqual([{ record: 'altered' }, { integrity: 'altered' }, { integrity: 'ok', record: 'ok' }, { record: 'unverifiable' }, { integrity: 'unverifiable' }, {}, null].map(cl.edCopyRefused_),
+    [true, true, false, false, false, false, false], 'only an ALTERED verdict — the server\'s `tampered` — takes the copy away; unverifiable still copies, labelled');
+  [true, false].forEach((own) => {
+    assert.ok(/No copy can be made from it/.test(cl.edRecordNoteHtml_({ record: 'altered', status: 'signed', isOwner: own })), 'record altered, owner ' + own);
+    assert.ok(/No copy can be made from it/.test(cl.edIntegrityNoteHtml_({ integrity: 'altered', isOwner: own })), 'text altered, owner ' + own);
+  });
+  const rd = stripJsComments_(extractFnFrom(ed, 'edRenderDoc_'));
+  assert.ok(/\(edCopyRefused_\(doc\) \? '' :\s*'<button type="button" class="kb-btn" data-ed-copy="print">/.test(rd), 'the reader asks it before drawing the copy buttons');
+});
+
+test('Cycle 28 F96(a)+(e): the Spanish Inbox no longer calls itself read-only, and the Reference panels\' height cap counts what sits above them', () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '../../web-app/' + f), 'utf8');
+  const m = rd('metrics/script_metrics.html');
+  const head = m.slice(m.indexOf('<h1 class="view-title">Spanish Inbox</h1>'), m.indexOf('<h1 class="view-title">Spanish Inbox</h1>') + 300);
+  assert.ok(head.length > 100 && !/Read-only/.test(head) && /claim, assign and resolve/.test(head), 'the subtitle says what the page does');
+  // (e) MEASURED in Chromium at 1440 × 900: the page was 918px tall — the grid
+  // starts 136px down (the 50px tab strip + 32px padding + the 30px title row
+  // + its 24px margin) and the 32px bottom padding follows it: 168px, not 150.
+  const kb = rd('kb/script_kb.html');
+  assert.ok(/\.kb-wrap > \* \{ min-height: 0; max-height: calc\(100vh - var\(--tool-tabs-h\) - 118px\); \}/.test(kb), 'the cap is the strip\'s own height plus 118px');
+  assert.ok(!/calc\(100vh - 150px\)/.test(kb.replace(/\/\*[\s\S]*?\*\//g, '')), 'the flat 150px is gone');
+  assert.ok(/:root \{ --tool-tabs-h: 50px; \}/.test(rd('styles.html')), 'the strip\'s height is the token it reads');
+});
+
 test('T6: every class in the markup has a CSS RULE — the grandfathered set only shrinks', () => {
   // THE DEFECT, three times in one file before anyone counted:
   //   .kb-ins-row    — no rule at all, for its whole life
@@ -38225,7 +38375,7 @@ test('MRD-8 (manual reader design Phase 8): a diagram drawn twice keeps its mark
   const styles = fs.readFileSync(path.join(PA_WEB, 'styles.html'), 'utf8');
   assert.strictEqual((styles.match(/@media print\s*\{/g) || []).length, 1, 'ONE print block (g64)');
   const pr = styles.slice(styles.indexOf('@media print {'));
-  assert.ok(/@media print \{[\s\S]*?:root, body \{\s*--paper: #fff !important;/.test(styles), 'the neutrals are forced on body too — index.html sets data-mode on <body>');
+  assert.ok(/@media print \{[\s\S]*?:root, body \{\s*(?:color-scheme: light !important;[^\n]*\s*)?--paper: #fff !important;/.test(styles), 'the neutrals are forced on body too — index.html sets data-mode on <body>');   // Cycle 28 F94: and the controls' scheme
   // (3) the card in the masthead — driven
   const ctx = vm.createContext({ String, Object, Number, Array, KB_STATE: {}, icon: (n) => '<i data-icon="' + n + '"></i>',
     esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
@@ -55783,6 +55933,25 @@ test('26post R11 (operator 2026-12-08): a time the app writes into an email on a
   assert.ok((src.match(/formatDate\([^;]*?MANAGER_TIMEZONE[^;]*? z'\)/g) || []).length >= 2, 'non-vacuous: the zone-labelled stamps were found');
 });
 
+test('Cycle 28 F96(d) (driven): the department chips count what the lists can show — each request once, inside the date range — while every loaded department keeps its chip', () => {
+  const F = 'metrics/script_deptrequests.html';
+  const ctx = vm.createContext({ Date, Number, isFinite, String, Object });
+  ['drInRange_', 'drDeptsOf_', 'drDeptCounts_'].forEach((f) => vm.runInContext(extractFunction(F, f), ctx, { filename: 'dr#' + f }));
+  const now = Date.UTC(2026, 11, 15, 12);
+  const day = 86400000;
+  const r = (id, dept, ageDays, extra) => Object.assign({ requestId: id, toDept: dept, status: 'open', createdMs: now - ageDays * day }, extra || {});
+  const shared = r('s', 'Billing', 2);
+  const data = { mine: [shared, r('m1', 'Billing, Intake', 5)], incoming: [shared], allOpen: [shared, r('old', 'Intake', 45), r('t1', 'Warehouse', 100)],
+    recentResolved: [r('x1', 'Billing', 10, { status: 'resolved' })] };
+  const got = JSON.parse(JSON.stringify(ctx.drDeptCounts_(data, { preset: '30' }, now)));
+  assert.deepStrictEqual(got.names, ['Billing', 'Intake', 'Warehouse'], 'every loaded department keeps its chip, in order');
+  assert.deepStrictEqual(got.counts, { Billing: 3, Intake: 1, Warehouse: 0 },
+    'THE CASE: s sat in three lists and counted 3, old and t1 were outside the 30 days — Billing 3 (s, m1, x1), Intake 1 (m1), Warehouse 0');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.drDeptCounts_(data, { preset: 'all' }, now))).counts, { Billing: 3, Intake: 2, Warehouse: 1 }, 'All time counts every request once');
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
+  assert.ok(/const dc = drDeptCounts_\(data, DR_RANGE, Date\.now\(\)\);/.test(src), 'the chip bar reads it with the range in force');
+});
+
 test('26post R13: Dept Requests is ONE list read by view — each request once, Needs attention is overdue or at risk (a held reply already leads the page), a manager lands on it and a rep on All open, and the figures have one reader for the strip and the summary line (driven)', () => {
   const F = 'metrics/script_deptrequests.html';
   const ctx = vm.createContext({});
@@ -60673,6 +60842,18 @@ test('Cycle 28 F93 (driven): ONE scroll cue — a table wider than its card says
   // The card fold reads each cell's label from the cell: the name has one, the action column's is EMPTY (so it draws none).
   assert.ok(/<td class="m-name" data-label="Rep">/.test(t('mt-cards')) && /<td class="m-num" data-label="Hours">/.test(t('mt-cards')) && /<td data-label="">/.test(t('mt-cards')));
   assert.ok(!/data-label/.test(sb.mtRenderTable_({ columns: [{ key: 'n', label: 'Rep' }], rows: [{}] })), 'a caller that did not ask is rendered as before');
+});
+
+test('Cycle 28 F88 (driven): the Team table keeps its Rep column in place as its figures scroll — the shared table\'s mt-stick, said on the wrapper so the left cue is a rule, not a fade over the name', () => {
+  const t = (cls) => sb.mtRenderTable_({ columns: [{ key: 'n', label: 'Rep', name: true }, { key: 'h', label: 'Hours', numeric: true }], rows: [{}], tableClass: cls });
+  assert.ok(/^<div class="m-table-wrap" data-stick="1"><table class="m-table mt-stick">/.test(t('mt-stick')), t('mt-stick').slice(0, 80));
+  assert.ok(/^<div class="m-table-wrap" data-pin="1" data-stick="1"><table class="m-table mt-pin mt-stick">/.test(t('mt-pin mt-stick')), 'both ends can be held');
+  assert.ok(/^<div class="m-table-wrap"><table class="m-table mt-sticky">/.test(t('mt-sticky')), 'the class is matched whole');
+  const m = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  const call = m.slice(m.indexOf("onSort: 'mTeamSort_'"), m.indexOf("onSort: 'mTeamSort_'") + 9000);
+  assert.ok(/tableClass: 'mt-stick'/.test(call.slice(0, call.indexOf('\n    });'))), 'the Team table opts in');
+  assert.ok(/\.m-table\.mt-stick tr:not\(\.mt-detail\) > td:first-child \{\s*position: sticky; left: 0;/.test(m), 'the first cell sticks (a detail row spans the table and does not)');
+  assert.ok(/\.m-table-wrap\[data-stick\]\[data-more="left"\] \{ -webkit-mask-image: none; mask-image: none; \}/.test(m), 'no fade over the stuck name');
 });
 
 test('Cycle 28 F93: the cue is wired once at boot, the fold and the pin are the shared table\'s, and the three tables whose cut columns held the actions opt in', () => {

@@ -187,7 +187,10 @@
   .ed-mail-preview { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: .84rem; color: var(--ink); overflow-wrap: anywhere; }
   .ed-mail-kv { margin: 2px 0; }
   .ed-mail-kv b { display: inline-block; min-width: 4.5em; color: var(--muted); font-weight: 600; }
-  .ed-mail-body { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--line); }
+  /* Cycle 28 F90: the body is the EMAIL as its recipient sees it — fixed
+     colours from the server, on white. On the dark panel its #555 line read
+     2.6:1, so the preview paints the email's own white surface (g58). */
+  .ed-mail-body { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--line); background: #ffffff; color: #1a1a1a; }
   .ed-mail-out { margin: 4px 0; color: var(--warning-deep); display: flex; align-items: center; gap: 4px; }
   .ed-mail-err { margin: 0; color: var(--danger-deep); }
   .ed-mail-acts { display: flex; align-items: center; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
@@ -454,7 +457,8 @@ function edIntegrityNoteHtml_(doc) {
   if (doc.integrity === 'altered') {
     return '<div class="ed-integrity-note" data-integrity="altered">' + icon('warning', 12) +
       ' This document\'s text no longer matches what was issued — it was changed outside the app. ' +
-      (doc.isOwner ? 'Do not rely on it; ask your manager to re-issue it.' : 'Use Verify for the detail, and re-issue it if the change was not intended.') + '</div>';
+      (doc.isOwner ? 'Do not rely on it; ask your manager to re-issue it.' : 'Use Verify for the detail, and re-issue it if the change was not intended.') +
+      ' No copy can be made from it.</div>';
   }
   return doc.isOwner ? '' : '<div class="ed-integrity-note" data-integrity="unverifiable">No content hash on record — this document\'s integrity cannot be checked (a legacy or hand-entered row).</div>';
 }
@@ -496,13 +500,21 @@ function edImageNoteHtml_(n) {
  *  and the initials, which `integrity` does not. An altered record is said to
  *  whoever reads it; one with no hash on file to a manager only. Nothing when
  *  the text itself is already reported as altered (one note, not two). */
+/** PURE (Node-pinned) — Cycle 28 F96(b): a document the reader's notes call
+ *  altered — its text or its signature record — is one the server refuses to
+ *  copy (`tampered`, the one verdict), so Print… and Email… are not drawn for
+ *  it: the note says "No copy can be made from it", and the buttons said
+ *  otherwise until a press failed. */
+function edCopyRefused_(doc) {
+  return !!doc && (doc.integrity === 'altered' || doc.record === 'altered');
+}
 function edRecordNoteHtml_(doc) {
   if (!doc || doc.integrity === 'altered' || !doc.record || doc.record === 'ok') return '';
   if (doc.record === 'altered') {
     return '<div class="ed-integrity-note" data-integrity="altered" data-record="altered">' + icon('warning', 12) +
       ' This document\'s signature record no longer matches what was ' + (doc.status === 'completed' ? 'completed' : 'signed') +
       ' — an answer, the signature or the initials were changed outside the app. ' +
-      (doc.isOwner ? 'Do not rely on it; tell your manager.' : 'Use Verify for the detail. No copy can be made from it.') + '</div>';
+      (doc.isOwner ? 'Do not rely on it; tell your manager.' : 'Use Verify for the detail.') + ' No copy can be made from it.</div>';
   }
   return doc.isOwner || doc.integrity === 'unverifiable' ? ''
     : '<div class="ed-integrity-note" data-integrity="unverifiable" data-record="unverifiable">No signature hash on record — this document\'s signature cannot be checked (a legacy row).</div>';
@@ -602,9 +614,11 @@ function edRenderDoc_(doc) {
       '<div class="body">' + body + '</div>' +
       '<div class="foot">' +
         ((doc.status === 'signed' || doc.status === 'completed') ? '<button type="button" class="kb-btn" data-ed-cert="' + esc(doc.docId) + '">' + icon('fileText', 13) + ' Certificate</button>' +
-          // ED3: the finished document — a filled copy to print or email.
+          // ED3: the finished document — a filled copy to print or email;
+          // none for one the notes above call altered (Cycle 28 F96(b)).
+          (edCopyRefused_(doc) ? '' :
           '<button type="button" class="kb-btn" data-ed-copy="print">' + icon('fileText', 13) + ' Print\u2026</button>' +
-          '<button type="button" class="kb-btn" data-ed-copy="email">' + icon('send', 13) + ' Email\u2026</button>' : '') +
+          '<button type="button" class="kb-btn" data-ed-copy="email">' + icon('send', 13) + ' Email\u2026</button>') : '') +
         '<button class="kb-btn" onclick="closeOverlay(document.getElementById(\'ed-reader-overlay\'))">Close</button></div>' +
     '</div>';
   ED_STATE.readerDoc = doc;   // ED3
@@ -3030,7 +3044,8 @@ function edRenderIssueFields_() {
       '</select>' +
       '<label class="ed-field-req"><input type="checkbox" data-ed-fi="' + i + '"' + (f.required !== false ? ' checked' : '') + '> Required</label>' +
       (f.box ? edBoxChipHtml_(f) : '') +
-      '<button class="tr-revoke-btn" data-ed-field-del="' + i + '">' + icon('x', 12) + '</button>' +
+      // Cycle 28 F89: an icon alone is announced as "button" — it names what it removes.
+      '<button type="button" class="tr-revoke-btn" data-ed-field-del="' + i + '" aria-label="Remove field ' + (i + 1) + (f.label ? ': ' + esc(f.label) : '') + '" title="Remove field">' + icon('x', 12) + '</button>' +
     '</div>';
   });
   host.innerHTML = h;

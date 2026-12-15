@@ -2501,6 +2501,9 @@ function mtRenderTable_(opts) {
   // F93 (Cycle 28): a table that pins its action column says so on the WRAP,
   // where the scroll cue is drawn — a pinned table's cue is not the edge fade.
   var pinAttr = /(^| )mt-pin( |$)/.test(tcls) ? ' data-pin="1"' : '';
+  // F88 (Cycle 28): likewise a table whose FIRST (name) column sticks — its
+  // left-edge cue is a rule on that cell, never the fade, which would cover it.
+  if (/(^| )mt-stick( |$)/.test(tcls)) pinAttr += ' data-stick="1"';
   return '<div class="m-table-wrap"' + pinAttr + '><table class="m-table' + tcls + '"><thead><tr>' + thead +
     '</tr></thead><tbody>' + body + '</tbody></table></div>';
 }

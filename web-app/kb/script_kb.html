@@ -14,7 +14,12 @@
      the whole page scrolls instead (measured while fixing this). */
   .kb-wrap { display: grid; grid-template-columns: 280px 1fr; gap: 16px;
     align-items: start; min-height: 420px; }
-  .kb-wrap > * { min-height: 0; max-height: calc(100vh - 150px); }
+  /* Cycle 28 F96(e): the cap is what sits above and below the grid, counted
+     — the tool tab strip (--tool-tabs-h), the view's 32px padding twice, the
+     30px title row and its 24px margin: 118px beside the strip. A flat 150px
+     left the page 18px taller than the window (measured: 918px at 1440 × 900),
+     so a page that scrolls inside its panels also scrolled as a whole. */
+  .kb-wrap > * { min-height: 0; max-height: calc(100vh - var(--tool-tabs-h) - 118px); }
   .kb-side { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-card); padding: 12px; overflow: hidden; }
   .kb-side input#kb-search { padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--paper); color: var(--ink); }
   #kb-tree { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 4px; }
@@ -139,6 +144,10 @@
   .kb-item-t { min-width: 0; }
   .kb-item.on .kb-item-num { color: inherit; }
   .kb-dept[data-chap] .kb-item.on .kb-item-num { color: var(--man-c); }
+  /* Cycle 28 F90: in dark mode a chapter colour on the selected row's tint
+     measured 4.05:1 — mixed toward the ink, it keeps its hue and reads. */
+  :root[data-mode="dark"] .kb-dept[data-chap] .kb-item.on .kb-item-num,
+  body[data-mode="dark"] .kb-dept[data-chap] .kb-item.on .kb-item-num { color: color-mix(in oklab, var(--man-c), var(--ink) 40%); }
   .kb-item-upd .kb-item-line::after { content: ""; flex: none; width: 6px; height: 6px; margin: 6px 0 0 auto; border-radius: 50%; background: var(--info); }
   .kb-chevron { display: inline-flex; color: var(--muted-3); transition: transform .2s var(--ease); }
   /* §8 — animate the department collapse via the body's max-height + chevron rotate */
@@ -564,8 +573,9 @@
   .kb-ed-foot { display: flex; gap: 10px; justify-content: flex-end; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); margin-top: 8px; }
   /* #4 — draft→publish + revision history */
   .kb-ed-draft { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); cursor: pointer; }
-  .kb-draft-pill { font-family: var(--mono); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: var(--warn-soft); color: var(--warning-deep); border-radius: 999px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
-  .kb-draft-banner { font-size: .8rem; color: var(--warning-deep); background: var(--warn-soft); border: 1px solid var(--warn-soft); border-radius: 8px; padding: 7px 11px; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+  /* .kb-draft-pill's and .kb-draft-banner's rules live in
+     shared/script_manual_render.html (Cycle 28 F83) — the shared reader emits
+     both, and the handbook app has no copy of this partial. */
   .kb-rev-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
   .kb-rev-main { flex: 1; min-width: 0; }
   .kb-rev-meta { font-size: .78rem; color: var(--muted); font-family: var(--mono); }

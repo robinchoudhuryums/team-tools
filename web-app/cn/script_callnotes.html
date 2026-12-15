@@ -504,6 +504,8 @@
      The hand-rolled .cn-storage-row/-main/-role/-meta flex rows are retired
      (INV-184 — pinned not to return). */
   .cn-store-sub { font-family: var(--mono); font-size: 10px; color: var(--muted-2); margin-top: 2px; white-space: nowrap; }
+  /* Cycle 28 F90: on the tinted rows --muted-2 read 3.7:1 at 10px in dark mode. */
+  :root[data-mode="dark"] .cn-store-sub, body[data-mode="dark"] .cn-store-sub { color: var(--muted); }
   /* The retention text can run to a sentence (the QA row names its window);
      .m-table td is nowrap, so it wraps inside its own span or the Link column
      leaves the canvas — measured at 1440px. */
@@ -7889,9 +7891,13 @@ function cnRenderFilterBar_() {
   const labelFor = { all: 'All', action: 'Action', training: 'Training',
                      review: 'Review', unresolved: 'Unresolved', answered: 'Q&A',
                      outbound: 'Outbound' };   // Round-1 #2
+  // Cycle 28 F96(c): a failed read with nothing kept has no counts — each
+  // chip read 0 beside the stat tiles' real figures and the failure notice
+  // under it (g48: a failed count is said, never drawn as 0).
+  const unread = !!CN_STATE.rollingLoadFailed && (CN_STATE.rollingNotes || []).length === 0;
   bar.innerHTML = '<span class="cn-filter-label">Filter</span>' +
     CN_DEFAULT_FILTERS.map(function (f) {
-      const count = CN_STATE.filterCounts[f] || 0;
+      const count = unread ? '<span title="Today\'s notes could not be loaded" aria-label="not loaded">—</span>' : (CN_STATE.filterCounts[f] || 0);
       const pressed = CN_STATE.filter === f;
       // Color class per filter — chip picks up the right hue from styles.html
       const tone = (f === 'action' || f === 'unresolved') ? ' cn-fc-action'

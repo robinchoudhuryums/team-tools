@@ -169,6 +169,25 @@ function drListView_(list, listKey) {
     .slice().sort(drSortCmp_(drSortFor_(listKey)));
 }
 function drRangeActive_() { return DR_RANGE.preset !== 'all'; }
+/** PURE (Node-pinned) — Cycle 28 F96(d): the department chips' names and
+ *  counts. Names: every department on any loaded request (a selection is kept
+ *  while its department is loaded). Counts: each request ONCE (it can sit in
+ *  Mine, Incoming and the team list at once — drViewItems_'s rule), and only
+ *  inside the date range, which is what the lists below show. */
+function drDeptCounts_(data, range, nowMs) {
+  const seen = {}, counts = {};
+  ['mine', 'incoming', 'allOpen', 'recentResolved'].forEach(function (k) {
+    ((data && data[k]) || []).forEach(function (r) {
+      if (!r) return;
+      const id = String(r.requestId || '');
+      if (id && seen[id]) return;
+      if (id) seen[id] = 1;
+      const inRange = drInRange_(r.createdMs, range, nowMs);
+      drDeptsOf_(r).forEach(function (dn) { counts[dn] = (counts[dn] || 0) + (inRange ? 1 : 0); });
+    });
+  });
+  return { names: Object.keys(counts).sort(), counts: counts };
+}
 /** PURE (26post R3) — the loaded requests the date range alone keeps out of
  *  view: every list's rows, each request once, that the department chips would
  *  show but the range does not. { total, open }. */
@@ -557,18 +576,18 @@ function drRender_(area, data, errorMsg) {
       (oldestMs ? 'nothing sent before ' + esc(new Date(oldestMs).toLocaleDateString()) + ' is loaded, whatever the date range.' : 'older entries aren’t listed.') + '</div>'
     : '';
 
-  const mineAll = (data && data.mine) || [];
   const strip = drKpiStripHtml_(data);
   // Round 3 — the department chip bar. Universe + counts from EVERY list in
   // the payload (a chip renders even for a dept only present in the manager
   // team-wide list). Prune selections for departments that left the payload
   // so a stale selection can't silently filter everything out.
-  const allItems = mineAll.concat((data && data.incoming) || [], (data && data.allOpen) || [], (data && data.recentResolved) || []);
-  const deptCounts = {};
-  allItems.forEach(function (r) {
-    drDeptsOf_(r).forEach(function (dn) { deptCounts[dn] = (deptCounts[dn] || 0) + 1; });
-  });
-  const deptNames = Object.keys(deptCounts).sort();
+  // Cycle 28 F96(d): the COUNT beside each name is what the lists can show —
+  // each request once, inside the date range — as the view chips count; it
+  // counted every loaded row, a request once per list it sat in, past the
+  // 30 days the lists open on. The names still come from every loaded row.
+  const dc = drDeptCounts_(data, DR_RANGE, Date.now());
+  const deptCounts = dc.counts;
+  const deptNames = dc.names;
   DR_DEPT_FILTER = DR_DEPT_FILTER.filter(function (dn) { return deptNames.indexOf(dn) >= 0; });
   const mkDeptChip = function (key, label) {
     const on = (key === '*') ? !DR_DEPT_FILTER.length : DR_DEPT_FILTER.indexOf(key) >= 0;

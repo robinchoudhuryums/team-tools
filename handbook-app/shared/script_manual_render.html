@@ -422,6 +422,8 @@
   .kb-ros-fnode.is-team { border-color: var(--border-strong); background: var(--paper-card); }
   .kb-ros-fnode.is-decision { border-style: dashed; border-color: var(--warning-deep); background: var(--warn-soft); }
   .kb-ros-fnode-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .kb-ros-fnode.open > .kb-ros-fnode-head > .kb-ros-toggle::before { content: '▾ '; }
+  .kb-ros-fnode.open > .kb-ros-children.is-leaves { display: block; padding-top: 8px; }
   .kb-ros-flag.is-decision { background: var(--paper-2); color: var(--warning-deep); }
   .kb-ros-flag.is-join { background: var(--accent-soft); color: var(--success-deep); }
   .kb-ros-joinnote { display: block; margin-top: 4px; font-size: .68rem; color: var(--success-deep); }
@@ -497,6 +499,11 @@
   .kb-man-ix:hover, .kb-man-ix:focus-visible { background: var(--paper-2); }
   .kb-man-ix-n { font-family: var(--mono); font-size: .75rem; font-weight: 700; color: var(--man-c); font-variant-numeric: tabular-nums; }
   .kb-man-ix-t { font-size: .88rem; min-width: 0; }
+  /* The Draft pill and banner are emitted by this partial (the manual index
+     and its sections), so their rules live here: in Team Tools' Reference partial only,
+     the handbook app drew "Draft" as plain text (Cycle 28 F83). */
+  .kb-draft-pill { font-family: var(--mono); font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: var(--warn-soft); color: var(--warning-deep); border-radius: 999px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+  .kb-draft-banner { font-size: .8rem; color: var(--warning-deep); background: var(--warn-soft); border: 1px solid var(--warn-soft); border-radius: 8px; padding: 7px 11px; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
   .kb-man-ix .kb-draft-pill { grid-column: 3; }
   .kb-man-ix-upd:empty { display: none; }
   /* One column when the reader is narrow — the pop-out, a phone (A2: by container). */
@@ -1096,7 +1103,8 @@ function kbGlossaryAnnotate_(rootEl) {
         var mark = document.createElement('span');
         mark.className = 'kb-gloss-mark';
         mark.setAttribute('tabindex', '0');
-        mark.setAttribute('role', 'button');   // M17: it opens the shared card (click, hover, focus)
+        mark.setAttribute('role', 'button');   // M17: it opens the shared card (click, hover, focus, Enter or Space — Cycle 28 F80)
+        mark.setAttribute('aria-haspopup', 'dialog');
         mark.setAttribute('data-term', info.term);
         mark.setAttribute('data-def', info.def);
         mark.setAttribute('aria-label', info.term + ': ' + info.def);
@@ -1689,11 +1697,16 @@ function kbRosterChartHtml_(data) {
  *  (INV-174), and these are the disclosure controls the whole view is built
  *  around. */
 function kbRosterToggleNode_(btn) {
-  var li = btn.closest ? btn.closest('.kb-ros-node') : null;
+  // Two node shapes share this toggle: the org chart's treeitem (.kb-ros-node)
+  // and the Flow view's stage box (.kb-ros-fnode). Looking for the first only
+  // left every Flow team node inert under a note that says it opens (Cycle 28
+  // F72). A stage box is not a treeitem, so only its button carries
+  // aria-expanded.
+  var li = btn.closest ? btn.closest('.kb-ros-node, .kb-ros-fnode') : null;
   if (!li) return;
   var open = !li.classList.contains('open');
   li.classList.toggle('open', open);
-  li.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (li.classList.contains('kb-ros-node')) li.setAttribute('aria-expanded', open ? 'true' : 'false');
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   kbRosterChartOverflow_(btn);
   // Opening a node moves every box below it, so the measured edges must be
@@ -3913,6 +3926,8 @@ function kbPopTake_(origin, key) {
   if (KB_XREF.origin && KB_XREF.origin !== origin && KB_XREF.origin.removeAttribute) KB_XREF.origin.removeAttribute('aria-describedby');
   KB_XREF.key = key; KB_XREF.origin = origin;
   origin.setAttribute('aria-describedby', 'kb-xrefcard');
+  // Cycle 28 F80: the dialog is named for what it previews.
+  kbXrefEl_().setAttribute('aria-label', key.indexOf('gl:') === 0 ? 'Glossary: ' + key.slice(3) : 'Note');
 }
 /** F52 (cycle 25) — the card's keyboard stops, in order: its links and buttons
  *  (a footnote or glossary mark inside the card is inert, so it is not one). */
@@ -4525,7 +4540,12 @@ function kbXrefEl_() {
   if (KB_XREF.el) return KB_XREF.el;
   var el = document.createElement('div');
   el.id = 'kb-xrefcard';
-  el.setAttribute('role', 'tooltip');
+  // Cycle 28 F80: the card holds an Open link and Go-to buttons, so it is a
+  // NON-MODAL dialog, never a tooltip — a tooltip may hold no controls, and a
+  // screen reader that believed the role skipped them. No aria-modal: the page
+  // stays live behind it. Its name is set by whichever mark opened it.
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Preview');
   document.body.appendChild(el);
   el.addEventListener('mouseenter', function () { clearTimeout(KB_XREF.hideTimer); });
   el.addEventListener('mouseleave', function () { kbXrefHide_(); });
@@ -4552,6 +4572,7 @@ function kbXrefShow_(a) {
   KB_XREF.key = key; KB_XREF.origin = a;
   var el = kbXrefEl_();
   a.setAttribute('aria-describedby', 'kb-xrefcard');
+  el.setAttribute('aria-label', 'Preview: ' + (a.textContent || id));   // Cycle 28 F80
   var paint = function (res) {
     if (KB_XREF.key !== key) return;
     if (!res || res.error || res.type === 'embed') {
@@ -4647,6 +4668,18 @@ function kbXrefShow_(a) {
     var to = e.relatedTarget;
     if (to && to.closest && to.closest('#kb-xrefcard')) return;
     if (KB_XREF.origin === a || !(KB_XREF.el && KB_XREF.el.classList.contains('show'))) kbXrefHide_();
+  });
+  // Cycle 28 F80: a glossary mark is a span with role="button", so the browser
+  // gives it no Enter or Space — a keyboard reader could focus it and nothing
+  // more. It answers both as a button does (a footnote ref is a real button).
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var mk = e.target.closest && e.target.closest('.kb-gloss-mark');
+    if (!mk || mk.closest('#kb-xrefcard')) return;
+    e.preventDefault();   // Space would scroll the page
+    clearTimeout(KB_XREF.timer); clearTimeout(KB_XREF.hideTimer);
+    kbPopShow_(mk);
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !(KB_XREF.el && KB_XREF.el.classList.contains('show'))) return;

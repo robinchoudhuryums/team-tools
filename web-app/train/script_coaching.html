@@ -1212,6 +1212,9 @@ function coachRenderMgrKeepFocus_() {
 .coach-chip-link { cursor:pointer; color:var(--success-deep); background:var(--accent-soft); border-color:transparent; }
 .coach-chip-link:hover { text-decoration:underline; }
 .coach-meta { margin-left:auto; font:500 11px/1 var(--mono); color:var(--muted-2); }
+/* Cycle 28 F90: --muted-2 is AA on the dark PAPER, not on the Recognition
+   card's tint (4.05:1) — dark mode takes --muted. */
+:root[data-mode="dark"] .coach-meta, body[data-mode="dark"] .coach-meta { color:var(--muted); }
 .coach-nar { margin-top:8px; }
 .coach-nar-lbl { font:600 10px/1 var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:3px; }
 .coach-nar-body { white-space:pre-wrap; font-size:14px; line-height:1.55; text-wrap:pretty; }

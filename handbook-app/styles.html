@@ -502,13 +502,15 @@
   .tt-btn.tt-mgr { background: linear-gradient(to top, var(--accent-soft), transparent 68%); border-top-left-radius: 7px; border-top-right-radius: 7px; }
   .tt-btn.tt-mgr.active { background: linear-gradient(to top, var(--accent-soft), transparent 52%); }
   .tt-mgr-mark { display: inline-flex; align-items: center; color: var(--accent-ink); opacity: .6; margin-left: -1px; }
-  /* Dark mode: native date/time pickers (incl. the calendar-picker indicator)
-     render black-on-dark and become invisible. color-scheme:dark tells the
-     browser to draw the control + its icon for a dark surface. App-wide. */
-  :root[data-mode="dark"] input[type="date"],
-  :root[data-mode="dark"] input[type="time"],
-  :root[data-mode="dark"] input[type="datetime-local"],
-  :root[data-mode="dark"] input[type="month"] { color-scheme: dark; }
+  /* Native controls draw for the MODE, not the operating system: color-scheme
+     on the root reaches every control the browser draws itself — the date and
+     time pickers and their icons (this rule's first form, for those four input
+     types only), and since Cycle 28 F94 an unstyled select's list, an
+     unchecked checkbox or radio, the file chooser's button and the scrollbars,
+     which stayed bright white on a dark panel. Light is said too, so a dark
+     operating system does not reach a light-mode page. */
+  :root[data-mode="dark"] { color-scheme: dark; }
+  :root[data-mode="light"] { color-scheme: light; }
   /* Native checkboxes/radios rendered system-blue, clashing with the green
      theme — tint them with the app accent everywhere for consistency. */
   input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
@@ -1528,7 +1530,9 @@
   .sp-more.sp-toggle.sp-expand { gap: 4px; font-weight: 600; }
   .sp-expand-lbl { line-height: 1.2; }
   .sp-share-time { white-space: nowrap; }
-  .sp-res-for { display: block; width: 100%; max-width: 280px; margin: 4px 0 6px; }
+  /* Cycle 28 F94: it takes .sp-assign's themed paint (it was a bare select,
+     white on a dark dialog); the doubled class keeps its own width. */
+  .sp-assign.sp-res-for { display: block; width: 100%; max-width: 280px; margin: 4px 0 6px; font-size: 13px; color: var(--ink); padding: 4px 8px; }
   .dash-sp-share { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
   /* Pilot round 2 — advisory claim pill ("who is on this request") + the
      manager assign select. The pill sits in the flexed card head between the
@@ -3051,6 +3055,7 @@
        down — an inherited !important loses to a declaration on the element
        itself, so a dark-mode printout kept its near-white ink until now. */
     :root, body {
+      color-scheme: light !important;   /* Cycle 28 F94: paper is light whatever the screen's mode */
       --paper: #fff !important; --paper-2: #fff !important; --paper-card: #fff !important;
       --ink: #111 !important;
       --muted: #444 !important; --muted-2: #555 !important; --muted-3: #888 !important;

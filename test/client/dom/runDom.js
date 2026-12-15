@@ -413,6 +413,22 @@ function bootLog(notes) {
   h.run.flushSuccess({ notes: notes || [], autoCopyFormat: '', timezone: 'Asia/Kolkata' }, 'getMyCallNotes');
   return h;
 }
+test('Cycle 28 F96(c): a failed Log read with nothing kept says its chip counts are unknown — a dash, never 0 — and a good read counts again', () => {
+  const h = boot();
+  h.bootShell();
+  h.window.enterTool('callNotes');
+  h.run.flushSuccess({ departments: [], suggestionsByDept: {}, defaultSuggestions: [], flags: {}, emailTemplates: [], externalLinks: [] }, 'getCallNotesDepartments');
+  h.run.flushFailure(new Error('Sheets timed out'), 'getMyCallNotes');
+  const counts = () => [...h.$$('#cn-filter-bar .cn-filter-chip .chip-count')].map((c) => c.textContent.trim());
+  assert.ok(counts().length >= 5 && counts().every((t) => t === '—'), 'every chip says it was not loaded: ' + counts().join(','));
+  assert.ok(/could not be loaded/.test(h.$('#cn-stack').textContent), 'beside the failure notice');
+  const st = h.read('CN_STATE');
+  st.rollingLoadFailed = false;
+  st.rollingNotes = [noteFixture({ noteId: 'n9', flagType: 'action' })];
+  h.read('cnRenderFilterBar_')();
+  assert.ok(counts().every((t) => /^\d+$/.test(t)) && counts()[0] === '1', 'a good read counts: ' + counts().join(','));
+});
+
 function noteFixture(over) {
   return Object.assign({
     noteId: 'n1', timestamp: '2026-06-16 10:00:00', dateLocal: '2026-06-16',
@@ -1777,6 +1793,27 @@ test('a roster fence cannot inject a live element on ANY view switch', () => {
     assert.strictEqual(ov.querySelectorAll('img').length, 0, 'and it is inert too');
   }
   assert.strictEqual(h.window.__PWNED__, undefined, 'nothing executed');
+});
+
+test('Cycle 28 F72: a Flow view team node opens to its people, and closes again', () => {
+  const h = boot();
+  const host = mountArticle(h, [
+    '```roster', 'dept| Ops — Owner', 'team| Intake: Ann, Bob', 'flow| Intake -> Ship', '```',
+  ].join('\n'));
+  const root = host.querySelector('.kb-roster');
+  h.window.kbRosterSetMode_(root.querySelector('.kb-ros-mode[data-mode="flow"]'));
+  const node = root.querySelector('.kb-ros-fnode.is-team');
+  assert.ok(node, 'the team stage is drawn as a team node');
+  const btn = node.querySelector('button.kb-ros-toggle');
+  assert.ok(btn, 'and has its toggle');
+  assert.strictEqual(btn.getAttribute('aria-expanded'), 'false', 'it starts closed');
+  h.window.kbRosterToggleNode_(btn);
+  assert.ok(node.classList.contains('open'), 'the press opens the node it sits in');
+  assert.strictEqual(btn.getAttribute('aria-expanded'), 'true', 'and says so');
+  assert.ok(node.querySelector('#' + btn.getAttribute('aria-controls') + ' .kb-ros-people'), 'the people it opens are its own');
+  h.window.kbRosterToggleNode_(btn);
+  assert.strictEqual(node.classList.contains('open'), false, 'a second press closes it');
+  assert.strictEqual(btn.getAttribute('aria-expanded'), 'false', 'and says so');
 });
 
 test('the person panel renders parsed source, not decoded source', () => {
@@ -8904,6 +8941,23 @@ test('MRD-4 DOM (manual reader design Phase 4): a footnote number becomes a butt
   assert.ok(card.classList.contains('show') && card.querySelector('.xc-k').textContent === 'Glossary' && card.querySelector('.xc-h').textContent === 'PAR' && /Prior authorization request/.test(card.textContent), 'term and definition in the card');
   h.click(card.querySelector('[data-gloss-go]'));
   assert.ok(host.querySelector('.kb-gloss-row').classList.contains('kb-h-flash'), 'Go to glossary flashes its row');
+  // Cycle 28 F80: the card holds controls, so it is a named non-modal dialog,
+  // and the mark (a span with role="button") answers Enter and Space.
+  assert.strictEqual(card.getAttribute('role'), 'dialog', 'the card is a dialog, not a tooltip');
+  assert.ok(!card.hasAttribute('aria-modal'), 'a NON-modal one');
+  assert.strictEqual(mark.getAttribute('aria-haspopup'), 'dialog', 'the mark says it opens one');
+  ['Enter', ' '].forEach((key) => {
+    assert.ok(!card.classList.contains('show'), 'closed before ' + JSON.stringify(key));
+    const ev = new w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    mark.dispatchEvent(ev);
+    assert.ok(card.classList.contains('show') && card.querySelector('.xc-h').textContent === 'PAR', JSON.stringify(key) + ' on the mark opens its card at once');
+    assert.ok(ev.defaultPrevented, JSON.stringify(key) + ' does not also scroll the page');
+    assert.strictEqual(card.getAttribute('aria-label'), 'Glossary: PAR', 'the dialog is named for its term');
+    doc.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  const otherKey = new w.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+  mark.dispatchEvent(otherKey);
+  assert.ok(!card.classList.contains('show') && !otherKey.defaultPrevented, 'another key does nothing');
   // M18 — search hits
   const st = h.read('KB_STATE');
   st.searchResults = [
@@ -11690,7 +11744,11 @@ test('F14 + F44 DOM (cycle 26): the reader notes a signature record that no long
   await hSettle_();
   const note = h.$('#ed-reader-overlay [data-record="altered"]');
   assert.ok(note && /signature record no longer matches what was signed/.test(note.textContent) && /No copy can be made from it/.test(note.textContent), 'the reader says so');
-  h.$('[data-ed-copy="print"]').click();
+  // Cycle 28 F96(b): the note says no copy can be made, so Print… and Email…
+  // are not drawn; the copy path's own refusal (cycle 26 F14) still holds
+  // behind them, driven directly.
+  assert.ok(!h.$('#ed-reader-overlay [data-ed-copy]') && h.$('#ed-reader-overlay [data-ed-cert]'), 'no Print or Email beside the note — the Certificate stays');
+  h.read('edOpenCopy_')('print');
   await hSettle_();
   assert.ok(/No copy was made: this document’s record no longer matches what was signed/.test(h.$('#ed-copy-pages').textContent), h.$('#ed-copy-pages').textContent);
   assert.deepStrictEqual([h.run.calls.filter((c) => c.method === 'getEmpDocCertificate' || c.method === 'getEmpDocPdf').length, [...h.$$('#ed-copy-overlay [data-ed-copy-act]')].filter((b) => b.disabled).length], [0, 3],

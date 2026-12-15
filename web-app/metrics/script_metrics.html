@@ -181,6 +181,27 @@
   .m-table-wrap[data-pin][data-more="both"] .m-table.mt-pin tr > th:last-child,
   .m-table-wrap[data-pin][data-more="both"] .m-table.mt-pin tr:not(.mt-detail) > td:last-child { box-shadow: inset 1px 0 0 var(--line); }
 }
+/* F88 (Cycle 28) — a table whose rows are read ACROSS (the Team table: a
+   rep, then a dozen figures) keeps its first column in place
+   (`tableClass: 'mt-stick'`): MEASURED, the Team table is 1474px in a 568px
+   scroller, and scrolling to a figure lost whose row it was. At every width —
+   the Team table never folds to cards, its figures are the point. The stuck
+   cell paints the row's surface as the pinned one does (--mt-stick-tint OVER
+   --mt-stick-bg); the left cue is a rule on its right edge, not the fade. */
+.m-table.mt-stick { --mt-stick-bg: var(--paper-card); --mt-stick-tint: transparent; }
+.m-table.mt-stick tr:hover { --mt-stick-tint: var(--paper-2); }
+.m-table.mt-stick tr > th:first-child,
+.m-table.mt-stick tr:not(.mt-detail) > td:first-child {
+  position: sticky; left: 0; z-index: 1;
+  background: linear-gradient(var(--mt-stick-tint), var(--mt-stick-tint)), var(--mt-stick-bg);
+}
+.m-table.mt-stick thead tr > th:first-child { z-index: 3; background: var(--paper-card); }
+.m-table-wrap[data-stick][data-more="left"] { -webkit-mask-image: none; mask-image: none; }
+.m-table-wrap[data-stick][data-more="both"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.m-table-wrap[data-stick][data-more="left"] .m-table.mt-stick tr > th:first-child,
+.m-table-wrap[data-stick][data-more="left"] .m-table.mt-stick tr:not(.mt-detail) > td:first-child,
+.m-table-wrap[data-stick][data-more="both"] .m-table.mt-stick tr > th:first-child,
+.m-table-wrap[data-stick][data-more="both"] .m-table.mt-stick tr:not(.mt-detail) > td:first-child { box-shadow: inset -1px 0 0 var(--line); }
 .m-table {
   width: 100%;
   border-collapse: collapse;
@@ -2400,6 +2421,7 @@ function mRenderTeamMetrics_(data) {
       ] : []),
       rowId: hasQueues ? function (r) { return 'm-q-' + String(r.repId); } : null,
       detailRow: hasQueues ? function (r) { return mQueueDetailHtml_(r); } : null,
+      tableClass: 'mt-stick',   // F88 (Cycle 28): the Rep column stays as the figures scroll
     });
     }
   }
@@ -2840,10 +2862,11 @@ function enterSpanishInboxView(area) {
   area.innerHTML =
     (COMPACT_MODE
       ? ''   /* pop-out: the tool tab bar names the active tab (2026-08-11) */
-      : '<div class="view-title-row"><div><h1 class="view-title">Spanish Inbox</h1><p>Bilingual-assistance request resolution time — first reply from a group member. Read-only.</p></div></div>') +
+      // Cycle 28 F96(a): it said "Read-only." above Mark resolved, Claim, Assign and Auto-assign.
+      : '<div class="view-title-row"><div><h1 class="view-title">Spanish Inbox</h1><p>Bilingual-assistance requests — claim, assign and resolve them here; resolution time is the first reply from a group member.</p></div></div>') +
     '<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px">' +
       '<label style="font-size:12px;color:var(--muted)" for="spanish-days">Window</label>' +
-      '<select id="spanish-days">' + [7, 30, 60, 90].map(function (n) {
+      '<select id="spanish-days" class="sp-assign">' + [7, 30, 60, 90].map(function (n) {
         return '<option value="' + n + '"' + (n === SPANISH_STATE.days ? ' selected' : '') + '>Last ' + n + ' days</option>';
       }).join('') + '</select>' +
     '</div>' +
@@ -3969,7 +3992,7 @@ function spanishResolveAsk_(count, key) {
           : '') +
         (forOpts.length
           ? '<label class="sp-res-note-lbl" for="sp-res-for">Resolved by</label>' +
-            '<select id="sp-res-for" class="sp-res-for">' + forOpts.map(function (o) {
+            '<select id="sp-res-for" class="sp-assign sp-res-for">' + forOpts.map(function (o) {
               return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
             }).join('') + '</select>' +
             '<p class="sp-res-hint">Choose a teammate when you are marking ' + (many ? 'them' : 'it') + ' resolved for them — ' +

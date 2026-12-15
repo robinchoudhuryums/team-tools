@@ -1103,7 +1103,8 @@ function trainQedQuestionHtml_(q, qi, total) {
     h += '<div class="opt-row">' +
       '<input type="radio" name="tr-qed-correct-' + qi + '" value="' + oi + '"' + (q.correct === oi ? ' checked' : '') + ' title="Correct answer">' +
       '<input type="text" data-qed-opt="' + qi + ':' + oi + '" maxlength="200" aria-label="Answer option ' + (oi + 1) + '" placeholder="Option ' + (oi + 1) + '" value="' + esc(opt) + '">' +
-      (q.options.length > 2 ? '<button class="tr-revoke-btn" data-qed-delopt="' + qi + ':' + oi + '">×</button>' : '') +
+      // Cycle 28 F89: "×" alone is read as "times" — the button names what it removes.
+      (q.options.length > 2 ? '<button type="button" class="tr-revoke-btn" data-qed-delopt="' + qi + ':' + oi + '" aria-label="Remove option ' + (oi + 1) + ' of question ' + (qi + 1) + '" title="Remove option"><span aria-hidden="true">×</span></button>' : '') +
       '</div>';
   });
   if (q.options.length < 6) h += '<button class="kb-btn" data-qed-addopt="' + qi + '">+ Option</button>';
