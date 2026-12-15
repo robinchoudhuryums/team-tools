@@ -806,17 +806,21 @@ const SCENARIOS = [
   // Cycle 28 F92: scrolled, the jump bar sticks BELOW the tool tab strip — it stuck under it (`covered`).
   ['admin-config-scrolled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar', '.tool-tab-bar'] }],
   ['admin-config-scrolled-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar'] }],
+  // Each hook moves the PAGE only (window.scrollTo): `scrollIntoView` also
+  // scrolls the table's own wrapper sideways — and a box with overflow:hidden —
+  // so it REACHED the cut buttons, and all six scenarios passed with the fix
+  // taken out.
   // F93 (Cycle 28): a row's ACTIONS must be in reach — pinned on a laptop, on
   // the card below 1024px. MEASURED before the fix: the QA queue 1155px in
   // 852px at 1100px (Open / Release / Assign off the edge), Team Punches' day
   // table 1040px in 806px (the edit pencil off the edge), Team Members clipped
   // with no scroll from 901px to 1123px (Dates and Offboard cut).
-  ['qa-queue-actions-light-laptop', { tool: 'qa', tab: 'qaQueue' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) e.scrollIntoView({ block: 'center' }); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
-  ['qa-queue-actions-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) e.scrollIntoView({ block: 'center' }); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
-  ['manage-punches-light-laptop', { tool: 'manage', tab: 'manage' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) e.scrollIntoView({ block: 'center' }); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
-  ['manage-punches-light-half',   { tool: 'manage', tab: 'manage' }, HALF,   'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) e.scrollIntoView({ block: 'center' }); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
-  ['admin-team-light-laptop', { tool: 'manage', tab: 'callNotesAdmin' }, LAPTOP, 'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) e.scrollIntoView({ block: 'center' }); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
-  ['admin-team-light-half',   { tool: 'manage', tab: 'callNotesAdmin' }, HALF,   'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) e.scrollIntoView({ block: 'center' }); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
+  ['qa-queue-actions-light-laptop', { tool: 'qa', tab: 'qaQueue' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
+  ['qa-queue-actions-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
+  ['manage-punches-light-laptop', { tool: 'manage', tab: 'manage' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  ['manage-punches-light-half',   { tool: 'manage', tab: 'manage' }, HALF,   'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  ['admin-team-light-laptop', { tool: 'manage', tab: 'callNotesAdmin' }, LAPTOP, 'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
+  ['admin-team-light-half',   { tool: 'manage', tab: 'callNotesAdmin' }, HALF,   'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
   ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
 
@@ -947,7 +951,7 @@ const SCENARIOS = [
   ['training-light-tablet', { tool: 'develop', tab: null }, TABLET, 'light', ''],
   // Cycle 28 F87: at 800px the board's last column — Next 1-on-1 and its Log button — is inside the card (`covered`).
   ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', '', '', { uncovered: ['.coach-board [data-coach-1on1]'] }],
-  ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-qa-exempt]'); if (e) e.scrollIntoView({ block: 'center' }); }, 400)", { wait: 1200, uncovered: ['[data-qa-exempt]'] }],   // F93: the coverage table's Exempt / Revoke, off the edge at 800px before the card fold
+  ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-qa-exempt]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['[data-qa-exempt]'] }],   // F93: the coverage table's Exempt / Revoke, off the edge at 800px before the card fold
   ['admin-system-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   ['admin-config-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('config')"],
   ['manage-light-half', { tool: 'manage', tab: 'manage' }, HALF, 'light', ''],
