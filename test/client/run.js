@@ -27061,7 +27061,6 @@ test('T6: every class in the markup has a CSS RULE — the grandfathered set onl
     'cn-partial-note': 'fully inline-styled',
     'cn-admin-sla-row': 'inline gap/align/margin',
     'cn-card-rel': 'inline colour + weight',
-    'qa-myrev-audio': 'inline margin',
     'sp-toolbar-row': 'inline flex layout',
     // THE HOOK IS AN ID OR DATA-ATTRIBUTE — the class is a dead marker.
     'cn-oop-ins': 'selected by [data-oop-insert]',
@@ -60094,19 +60093,23 @@ test('Cycle 28 F51 (driven): the done time outlives a reopen — Mark done stamp
   assert.ok(/const sheet = getOrCreateQaRecordingsSheet_\(\);/.test(extractRawFunction('Code.js', 'qaSetRecordingStatus')), 'written through the self-healing getter, so an older tab gains the header');
   // The plan.
   const keep = { reviewed: 30, unreviewed: 90 };
-  const ids = { reopened: qa2Id_(1), reopenedOld: qa2Id_(2), neverDone: qa2Id_(3), doneBoth: qa2Id_(4) };
+  const ids = { reopened: qa2Id_(1), reopenedOld: qa2Id_(2), neverDone: qa2Id_(3), doneBoth: qa2Id_(4), reopenedYoung: qa2Id_(5) };
   const recs = [
     qa2Rec_(ids.reopened, { status: 'in_review', statusMs: QA2_NOW - QA2_DAY, addedMs: QA2_NOW - 200 * QA2_DAY, doneMs: QA2_NOW - 5 * QA2_DAY }),
-    qa2Rec_(ids.reopenedOld, { status: 'in_review', statusMs: QA2_NOW - QA2_DAY, addedMs: QA2_NOW - 20 * QA2_DAY, doneMs: QA2_NOW - 31 * QA2_DAY }),
+    qa2Rec_(ids.reopenedOld, { status: 'in_review', statusMs: QA2_NOW - QA2_DAY, addedMs: QA2_NOW - 200 * QA2_DAY, doneMs: QA2_NOW - 31 * QA2_DAY }),
     qa2Rec_(ids.neverDone, { status: 'in_review', statusMs: QA2_NOW - QA2_DAY, addedMs: QA2_NOW - 200 * QA2_DAY }),
-    qa2Rec_(ids.doneBoth, { status: 'done', statusMs: QA2_NOW - 2 * QA2_DAY, addedMs: QA2_NOW - 200 * QA2_DAY, doneMs: QA2_NOW - 60 * QA2_DAY })];
+    qa2Rec_(ids.doneBoth, { status: 'done', statusMs: QA2_NOW - 2 * QA2_DAY, addedMs: QA2_NOW - 200 * QA2_DAY, doneMs: QA2_NOW - 60 * QA2_DAY }),
+    qa2Rec_(ids.reopenedYoung, { status: 'in_review', statusMs: QA2_NOW - QA2_DAY, addedMs: QA2_NOW - 40 * QA2_DAY, doneMs: QA2_NOW - 31 * QA2_DAY })];
   const parts = Object.keys(ids).map((k) => [ids[k], 0, 1, 'm-' + k, 6, 'audio/mpeg', QA2_NOW - 200 * QA2_DAY, 'n', 16, 'by']);
   const plan = hJ(c.qaAudioCleanupPlan_(recs, parts, QA2_NOW, keep, 2));
   assert.deepStrictEqual(plan.expire, [{ fileId: ids.neverDone, reviewed: false }, { fileId: ids.reopenedOld, reviewed: true }],
-    'THE REGRESSION: a review reopened yesterday, done five days ago, added 200 days ago, lost its audio tonight as "never reviewed". It keeps the reviewed window from its done time; ' +
-    'one done 31 days ago goes as a REVIEWED recording; one never done is unchanged; a done row uses the later of its two stamps');
+    'THE REGRESSION: a review reopened yesterday, done five days ago, added 200 days ago, lost its audio tonight as "never reviewed". It is kept — its reviewed window runs from its done time; ' +
+    'one past BOTH windows goes, as a REVIEWED recording; one never done is unchanged; a done row uses the later of its two stamps; ' +
+    'and a reopened one added 40 days ago is kept though its done time is 31 days back — a reopen never loses audio sooner than the unreviewed window alone would');
   assert.deepStrictEqual(hJ(c.qaAudioCleanupPlan_(recs, parts, QA2_NOW, { reviewed: 0, unreviewed: 90 }, 2)).expire, [{ fileId: ids.neverDone, reviewed: false }],
-    'with the reviewed window at 0 a once-done review is KEPT — it is not handed to the unreviewed window');
+    'with the reviewed window at 0 a once-done review is KEPT, reopened or not');
+  assert.deepStrictEqual(hJ(c.qaAudioCleanupPlan_(recs, parts, QA2_NOW, { reviewed: 30, unreviewed: 0 }, 2)).expire, [],
+    'with the unreviewed window at 0 a reopened review is kept too — it is open, and open reviews keep their audio (the done row\'s later stamp is two days old)');
   // The forget: a row the plan called unreviewed is read again under the lock.
   const f = qa6Ctx_();
   f.rec._rows.push(qa2Rec_(ids.reopened, { status: 'in_review', doneMs: 77 }), qa2Rec_(ids.neverDone, { status: 'in_review' }));

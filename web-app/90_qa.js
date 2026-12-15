@@ -3138,17 +3138,30 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
     // F51 (Cycle 28): a review that was EVER marked done is a reviewed one,
     // whatever its status tonight — a reopened review used to be measured as
     // never reviewed, from the day it was added, and lost its audio the night
-    // after the reopen. Its window runs from the latest done time on the row:
-    // DoneMs, or StatusMs while the status is done.
+    // after the reopen. The latest done time on the row is DoneMs, or StatusMs
+    // while the status is done.
     const isDone = qaStatus_(r[QAR.STATUS]) === 'done';
     const doneAt = Math.max(qaPurgeMs_(r[QAR.DONE_MS]) || 0, (isDone && qaPurgeMs_(r[QAR.STATUS_MS])) || 0);
-    const done = isDone || doneAt > 0;
-    const days = Number(done ? (keep || {}).reviewed : (keep || {}).unreviewed) || 0;
+    const day = 86400000;
+    if (!isDone && doneAt > 0) {
+      // REOPENED: done once, open again. Both windows are running — the
+      // reviewed one from its done time, the unreviewed one from the day it
+      // was added — and the audio is kept until the LATER of the two ends, so
+      // a reopen never loses audio sooner than either rule alone would take
+      // it. A 0 in either keeps it, as 0 does everywhere.
+      const rDays = Number((keep || {}).reviewed) || 0, uDays = Number((keep || {}).unreviewed) || 0;
+      if (!(rDays > 0) || !(uDays > 0)) return;
+      const added = qaPurgeMs_(r[QAR.ADDED_MS]);
+      if (added === null) { unreadable++; return; }
+      if (Math.max(doneAt + rDays * day, added + uDays * day) < nowMs) expire.push({ fileId: fid, reviewed: true, fromMs: doneAt });
+      return;
+    }
+    const days = Number(isDone ? (keep || {}).reviewed : (keep || {}).unreviewed) || 0;
     if (!(days > 0)) return;
     let from = doneAt > 0 ? doneAt : null;
     if (from === null) from = qaPurgeMs_(r[QAR.ADDED_MS]);
     if (from === null) { unreadable++; return; }
-    if (from < nowMs - days * 86400000) expire.push({ fileId: fid, reviewed: done, fromMs: from });
+    if (from < nowMs - days * day) expire.push({ fileId: fid, reviewed: isDone, fromMs: from });
   });
   expire.sort(function (a, b) { return a.fromMs - b.fromMs; });
   const cut = nowMs - (Number(abandonDays) || 0) * 86400000;

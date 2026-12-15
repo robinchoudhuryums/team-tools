@@ -6306,6 +6306,16 @@
     "qaUploadChunkFor_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 F51: a reopened review keeps its audio until the later of the reviewed window (from its done time) and the unreviewed window (from the day it was added)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaAudioCleanupPlan_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -16673,7 +16683,7 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "3cb0132e05abecda"
+   "sha": "845c9075b4f38220"
   },
   "qaAudioForget_": {
    "file": "90_qa.js",
