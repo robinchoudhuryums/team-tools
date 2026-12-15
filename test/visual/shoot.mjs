@@ -345,6 +345,13 @@ const SCENARIOS = [
   ['metrics-range-split-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '', "mMyPreset_('7d')"],
   ['metrics-range-split-dark-mobile', { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '', "mMyPreset_('7d')"],
   ['metrics-team-spanish-dark-tablet', { tool: 'timeClock', tab: 'metricsTeam' }, TABLET, 'dark', '?teamrange=7d'],
+  // Cycle 28 F29: Team Metrics AS A REP — the allow-list view (no per-rep
+  // table), one trend day withheld and said; and a window two colleagues
+  // filled, where every figure is a dash with its reason. The phone shot is
+  // the one that shows whether the reason wraps inside its cell.
+  ['metrics-team-rep-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d&role=rep'],
+  ['metrics-team-rep-held-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d&role=rep&teamcohort=2'],
+  ['metrics-team-rep-held-dark-mobile', { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=7d&role=rep&teamcohort=2'],
   ['intake-light-wide',     { tool: 'intake',    tab: null },         WIDE, 'light', ''],
   ['intake-catalog-light-wide', { tool: 'intake', tab: 'intakeCatalog' }, WIDE, 'light', ''],
   // 2026-08-31 coverage pass — the matrix covered 18 of 29 registry tabs.

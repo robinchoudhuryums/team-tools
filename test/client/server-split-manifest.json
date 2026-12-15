@@ -6316,6 +6316,45 @@
     "qaAudioCleanupPlan_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 Batch 7 F29: the rep view of Team Metrics is built field by field behind a minimum-cohort floor (TEAM_REP_COHORT_MIN, teamCohortOk_, teamTrendForRep_, teamTrendDayReps_; teamTotalsForRep_, teamMetricsRepView_ and getTeamMetrics changed)",
+   "added": [
+    "TEAM_REP_COHORT_MIN",
+    "teamCohortOk_",
+    "teamTrendDayReps_",
+    "teamTrendForRep_"
+   ],
+   "removed": [],
+   "changed": [
+    "getTeamMetrics",
+    "teamMetricsRepView_",
+    "teamTotalsForRep_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 Batch 7: F29 the rep view of Team Metrics built field by field behind a minimum-cohort floor (TEAM_REP_COHORT_MIN, teamCohortOk_, teamTrendForRep_, teamTrendDayReps_); F12 kbRecordView checks its caller before the lock and limits rows per person (KB_VIEW_RATE_MAX_PER_HOUR)",
+   "added": [
+    "KB_VIEW_RATE_MAX_PER_HOUR"
+   ],
+   "removed": [],
+   "changed": [
+    "kbRecordView"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 Batch 7: F29 (teamCohortOk_, teamTrendForRep_, teamTrendDayReps_; the rep view built field by field) and F12 (kbRecordView checks its caller before the lock and counts per clock hour)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "kbRecordView"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -8750,6 +8789,11 @@
    "kind": "const",
    "sha": "f8cbf630ec1709fd"
   },
+  "KB_VIEW_RATE_MAX_PER_HOUR": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "db11e3f1fe754dcd"
+  },
   "LOCATION_ACCEPTANCE_TAB": {
    "file": "00_config.js",
    "kind": "const",
@@ -9784,6 +9828,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "12c1a2380a3aa274"
+  },
+  "TEAM_REP_COHORT_MIN": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "38d2470d0664add1"
   },
   "TIMEOFF_MAX_DAYS_AHEAD": {
    "file": "00_config.js",
@@ -14003,7 +14052,7 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "fe12610210633f4b"
+   "sha": "171a7ef4ee599124"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -15268,7 +15317,7 @@
   "kbRecordView": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "2170779592912cbc"
+   "sha": "094987b02ae0243d"
   },
   "kbRemoveUnusedImages": {
    "file": "70_kb.js",
@@ -18610,20 +18659,35 @@
    "kind": "function",
    "sha": "ea6622831afe1a27"
   },
+  "teamCohortOk_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "b884f1263d11c98e"
+  },
   "teamMetricsRepView_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "4c8883788c8eca69"
+   "sha": "b393f58c89947c0f"
   },
   "teamTotalsForRep_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "3f1e513bad4f8b01"
+   "sha": "2b472441b591349b"
   },
   "teamTrainingQuestionOpen_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "6a901445f97a7849"
+  },
+  "teamTrendDayReps_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "72215fce5f851d50"
+  },
+  "teamTrendForRep_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "56b53e4671399d3b"
   },
   "teammateActiveNotIn_": {
    "file": "20_timeclock.js",

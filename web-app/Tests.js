@@ -9337,6 +9337,21 @@ function test_metrics_getTeamMetrics_nonManagerRejected() {
     return _asUser(_TEST_MGR_EMAIL, function () { return getTeamMetrics(_TEST_CDR_DATE); });
   });
   _assertTrue(!m.error && Array.isArray(m.reps), "manager keeps the per-rep rows");
+  // Cycle 28 F29: the minimum-cohort floor. Whichever side of it the fixture
+  // day falls on, the rep payload must agree with the manager's own counts —
+  // a call group withheld exactly when fewer than the floor took calls, and
+  // then carrying no call figure at all.
+  const tt = r.teamTotals;
+  _assertTrue(tt.withheld && typeof tt.withheld.calls === 'boolean' && typeof tt.withheld.transfers === 'boolean' && typeof tt.withheld.notes === 'boolean',
+    "the rep payload says which groups it withheld");
+  _assertEq(tt.cohortMin, TEAM_REP_COHORT_MIN, "and the floor it used");
+  _assertTrue(typeof m.teamTotals.callReps === 'number', "the manager payload counts the reps behind the call totals");
+  _assertEq(tt.withheld.calls, !teamCohortOk_(m.teamTotals.callReps), "calls are withheld exactly when the cohort is under the floor");
+  _assertEq(tt.withheld.transfers, !teamCohortOk_(m.teamTotals.transferReps), "transfers likewise");
+  _assertEq(tt.withheld.notes, !teamCohortOk_(m.teamTotals.noteReps), "notes likewise");
+  _assertTrue(tt.withheld.calls === !('rung' in tt) && tt.withheld.calls === !('pctAnswered' in tt), "a withheld call group carries no call figure");
+  _assertTrue(!('callReps' in tt) && !('transferReps' in tt) && !('noteReps' in tt) && !('spanish' in tt), "the counts themselves, and the Spanish part, never reach a rep");
+  _assertTrue(!('queueRows' in r) && !('groupRows' in r), "no queue or department rows reach a rep");
 }
 
 function test_metrics_getMyMetrics_cdrUnavailableErrors() {

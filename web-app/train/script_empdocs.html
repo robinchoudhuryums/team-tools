@@ -458,6 +458,39 @@ function edIntegrityNoteHtml_(doc) {
   }
   return doc.isOwner ? '' : '<div class="ed-integrity-note" data-integrity="unverifiable">No content hash on record — this document\'s integrity cannot be checked (a legacy or hand-entered row).</div>';
 }
+/** PURE (Node-pinned) — Cycle 28 F55: a stored document's body with every
+ *  image the integrity hash cannot vouch for taken out → { md, refused }.
+ *  Since cycle 26 F44 the SERVER refuses to issue such a body
+ *  (`empDocBodyLinkedImage_`), but that check has one caller — the issue
+ *  validator — and a document issued before it is still on file: the reader
+ *  drew its image from whatever the web address serves today, under a hash
+ *  that covers the address and not the picture, and asked that outside host
+ *  for it each time the document was opened. The pattern's opening and the
+ *  one address kept are the server's, token for token (the F55 pin drives the
+ *  two over one set of bodies and requires them to agree): a `kbimg:` key is
+ *  the picture itself and stays; anything else — a web address, a converted
+ *  Doc's `kbdoc:` placeholder, a handbook key — is replaced by a plain
+ *  sentence, so no element and no address reaches the page. */
+var ED_IMAGE_REFUSED_TEXT = '[Image not shown]';
+function edDocRefuseImages_(md) {
+  var refused = 0;
+  var out = String(md || '').replace(/!\[[^\]]*\]\(\s*([^)\s]*)[^)\n]*\)?/g, function (m, url) {
+    if (/^kbimg:kbimg-[a-f0-9]{24}$/.test(url)) return m;
+    refused++;
+    return ED_IMAGE_REFUSED_TEXT;
+  });
+  return { md: out, refused: refused };
+}
+/** PURE (Node-pinned) — F55: the sentence above a document whose images were
+ *  left out; '' when none was. */
+function edImageNoteHtml_(n) {
+  n = Number(n) || 0;
+  if (n < 1) return '';
+  return '<div class="ed-integrity-note" data-integrity="image">' + icon('warning', 12) + ' ' +
+    (n === 1 ? 'An image in this document is not shown. It was' : n + ' images in this document are not shown. They were') +
+    ' linked by a web address, and the document\'s integrity check covers that address, not the picture — what it shows could have changed since the document was issued. ' +
+    'The text is as issued.</div>';
+}
 /** Cycle 26 F14 — the SIGNATURE record's verdict on a finished document (the
  *  server's `record`): the signature hash covers the responses, the signature
  *  and the initials, which `integrity` does not. An altered record is said to
@@ -489,10 +522,15 @@ function edRenderDoc_(doc) {
   // Batch H: a PDF document's frozen body ends with the line naming its file's
   // SHA-256; it is drawn as a wrapped fingerprint under the note, not as prose.
   var shownMd = doc.pdf ? edPdfNoteOf_(doc.bodyMd) : (doc.bodyMd || '');
+  // Cycle 28 F55: a STORED document is drawn without any image its hash cannot
+  // vouch for, and says how many it left out.
+  var held = edDocRefuseImages_(shownMd);
+  shownMd = held.md;
+  body += edImageNoteHtml_(held.refused);
   // ED4: a written document is read on its paper — its letterhead, and its
   // alignment, page breaks and signature block; a PDF document's note as before.
   body += doc.pdf ? '<div class="kb-article"><h1>' + esc(doc.title) + '</h1>' + kbMd_(shownMd) + '</div>'
-    : edDocPaperHtml_(doc.title, doc.bodyMd, { letterhead: doc.letterhead, empName: doc.empName, signature: doc.signatureImage, signedAt: doc.status === 'signed' ? doc.signedAt : '' });
+    : edDocPaperHtml_(doc.title, shownMd, { letterhead: doc.letterhead, empName: doc.empName, signature: doc.signatureImage, signedAt: doc.status === 'signed' ? doc.signedAt : '' });
   // Its pages, drawn once getEmpDocPdf answers; its boxed fields live on the
   // pages, so the list below holds only the rest.
   if (doc.pdf) {

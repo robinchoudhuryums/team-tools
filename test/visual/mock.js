@@ -304,6 +304,70 @@ function spanishAutoAssignPick_(unclaimed, members, load) {
   });
   return out;
 }
+// Cycle 28 F29: the REP view of Team Metrics, verbatim — `?role=rep` serves the
+// fixture through it, so the rep's page is photographed in the shape the
+// server builds (the floor included), never a hand-made one. The floor is the
+// server's own number, pinned equal by the F29 pin.
+var TEAM_REP_COHORT_MIN = 3;
+function teamCohortOk_(n) {
+  if (n == null || n === '' || !isFinite(Number(n))) return false;
+  var k = Number(n);
+  return k === 0 || k >= TEAM_REP_COHORT_MIN;
+}
+function teamTotalsForRep_(tt) {
+  if (!tt) return tt;
+  var calls = teamCohortOk_(tt.callReps);
+  var transfers = teamCohortOk_(tt.transferReps);
+  var notes = teamCohortOk_(tt.noteReps);
+  var out = {
+    hasCallData: tt.hasCallData, callDataPending: tt.callDataPending, hasTransferData: tt.hasTransferData,
+    cohortMin: TEAM_REP_COHORT_MIN,
+    withheld: { calls: !calls, transfers: !transfers, notes: !notes },
+    adjusted: null,
+  };
+  if (calls) {
+    out.rung = tt.rung; out.answered = tt.answered; out.missed = tt.missed; out.pctAnswered = tt.pctAnswered;
+    out.attFormatted = tt.attFormatted; out.tttFormatted = tt.tttFormatted;
+    out.activeReps = tt.activeReps; out.recentReps = tt.recentReps;
+    var a = tt.adjusted;
+    if (a && a.attExIntakeSec != null && teamCohortOk_(tt.intakeReps)) {
+      out.adjusted = { outbound: null, intakeTimed: a.intakeTimed, intakeAvgSec: a.intakeAvgSec, attSec: a.attSec, attFormatted: a.attFormatted,
+        attExIntakeSec: a.attExIntakeSec, attExIntakeFormatted: a.attExIntakeFormatted };
+    }
+  }
+  if (transfers) { out.transferred = tt.transferred; out.transferPct = tt.transferPct; }
+  if (notes) {
+    out.noteCount = tt.noteCount; out.noteCountPartial = tt.noteCountPartial;
+    // Coverage is notes over answered: beside the note count it gives the
+    // answered figure back, so it needs the call floor too.
+    out.noteCoverage = calls ? tt.noteCoverage : null;
+  }
+  return out;
+}
+function teamTrendForRep_(trend) {
+  if (!trend) return trend;
+  return trend.map(function (p) {
+    p = p || {};
+    if (teamCohortOk_(p.reps)) return { date: p.date, pctAnswered: p.pctAnswered, rung: p.rung, answered: p.answered, missed: p.missed };
+    return { date: p.date, pctAnswered: null, rung: null, answered: null, missed: null, withheld: true };
+  });
+}
+function teamMetricsRepView_(full) {
+  var tm = full.transferMeta;
+  return {
+    repView: true,
+    from: full.from, to: full.to, date: full.date,
+    teamTotals: teamTotalsForRep_(full.teamTotals),
+    trend: teamTrendForRep_(full.trend),
+    queueSplit: full.queueSplit ? { column: !!full.queueSplit.column, days: full.queueSplit.days, splitDays: full.queueSplit.splitDays, from: full.queueSplit.from } : null,
+    transferMeta: tm ? { available: !!tm.available } : tm,
+    // 26post (F36): no `outboundMeta` — a rep is sent nothing about the team's
+    // outbound calls, so the tab's state has nothing to explain either.
+    alertThreshold: full.alertThreshold,
+    alertBand: full.alertBand,             // H2: the amber band rides with the target
+    standardSource: full.standardSource,
+  };
+}
 // ── end verbatim copies ─────────────────────────────────────────────────────
 
 // google.script.run mock + fixtures for the visual audit. Unknown endpoints
@@ -390,6 +454,11 @@ function runRecAgo(msAgo, notes) {
     // photographed skipping it rather than diving to 0 (g136).
     var gap = out[out.length - 8];
     if (gap) { gap.pctAnswered = null; gap.answered = null; gap.missed = null; gap.own = null; }
+    // Cycle 28 F29: how many reps took calls each day (the Team trend's own
+    // field) — four, none on the no-data day, and ONE on a day a single
+    // colleague worked, which the rep view withholds.
+    out.forEach(function (p) { p.reps = p === gap ? 0 : 4; });
+    if (out[out.length - 4]) out[out.length - 4].reps = 1;
     return out;
   }
   function kpiSeries() {
@@ -920,7 +989,17 @@ function runRecAgo(msAgo, notes) {
     // roster rep with no call data (Jo Tran, already in rosterWithNoCdr).
     getTeamMetrics: function (from, to) {
       var populated = TEAM_METRICS_POPULATED_();
-      if (String(to || '') < todayIso) return Object.assign({}, populated, { from: from || populated.from, to: to || populated.to, date: to || populated.date });
+      // Cycle 28 F29: `?role=rep` is sent the REP view — the server's own
+      // builder over the same payload; `?teamcohort=2` makes the window one
+      // that two colleagues' calls, transfers and notes fill.
+      var asRep = /[?&]role=rep\b/.test(window.location.search);
+      var out_ = function (full) { return asRep ? teamMetricsRepView_(full) : full; };
+      if (/[?&]teamcohort=2\b/.test(window.location.search)) {
+        populated.teamTotals.callReps = 2; populated.teamTotals.transferReps = 2; populated.teamTotals.noteReps = 2; populated.teamTotals.activeReps = 2;
+        // The window's own days are two-rep days too (a day's reps are a subset of the window's).
+        if (populated.trend) populated.trend = populated.trend.map(function (p, i, all) { return i >= all.length - 7 ? Object.assign({}, p, { reps: Math.min(2, p.reps || 0) }) : p; });
+      }
+      if (String(to || '') < todayIso) return out_(Object.assign({}, populated, { from: from || populated.from, to: to || populated.to, date: to || populated.date }));
       var noCdr = function (r) {
         return Object.assign({}, r, { totalRung: 0, totalAnswered: 0, totalMissed: 0, pctAnswered: null,
           tttFormatted: '0:00:00', attFormatted: '0:00:00', tttSeconds: 0, attSeconds: 0,
@@ -929,11 +1008,12 @@ function runRecAgo(msAgo, notes) {
           outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null, spanish: null, split: null });   // M1: today's outbound is not exported yet; 26post S3: no call data, no split
       };
       var reps = populated.reps.map(noCdr);
-      return Object.assign({}, populated, {
+      return out_(Object.assign({}, populated, {
         from: todayIso, to: todayIso, date: todayIso, reps: reps,
         teamTotals: { rung: 0, answered: 0, missed: 0, tttSeconds: 0, noteCount: populated.teamTotals.noteCount,
           transferred: 0, queueTotal: 0, transferCalls: 0, pctAnswered: null, attFormatted: null, attSeconds: null,
           activeReps: 0, recentReps: 4,   // 26post S1: nobody's call data is in for today; four took calls in the 30 days
+          callReps: 0, transferReps: 0, noteReps: populated.teamTotals.noteReps, intakeReps: 0,   // Cycle 28 F29
           tttFormatted: '0:00:00', noteCoverage: null, transferPct: null,
           outboundPlaced: 0, outboundConnected: 0, outboundTalkSec: 0, adjusted: null,
           hasCallData: false, callDataPending: true, hasTransferData: false },   // F35: today's call data is not in yet; FQ3
@@ -941,7 +1021,7 @@ function runRecAgo(msAgo, notes) {
         unmatchedAgents: [], rosterWithNoCdr: reps.map(function (r) { return r.repName; }), likelyMismatches: [],
         queueRows: [], groupRows: [],
         transferMeta: { available: true, error: null, queueColumns: [] },
-      });
+      }));
     },
     // (the populated payload the function above serves for a past range)
     _teamMetricsPopulated: (function () {
@@ -1012,6 +1092,11 @@ function runRecAgo(msAgo, notes) {
       totals.attFormatted = '0:04:30'; totals.attSeconds = 270; totals.tttFormatted = '12:50:56';
       // 26post S1 + S3: reps with call data (no 30-day denominator for a range), and the team's Spanish part
       totals.activeReps = reps.filter(function (r) { return r.hasCdrData; }).length; totals.recentReps = null;
+      // Cycle 28 F29: who made each figure, as the server counts them.
+      totals.callReps = reps.filter(function (r) { return r.totalRung > 0; }).length;
+      totals.transferReps = reps.filter(function (r) { return r.hasTransferData && r.totalAnswered > 0; }).length;
+      totals.noteReps = reps.filter(function (r) { return r.noteCount > 0; }).length;
+      totals.intakeReps = reps.filter(function (r) { return r.intakeTimed && r.intakeTimed.timed > 0; }).length;
       totals.spanish = { rung: 0, answered: 0, missed: 0, talkSec: 0, reps: 0 };
       reps.forEach(function (r) { if (!r.spanish) return; ['rung', 'answered', 'missed', 'talkSec'].forEach(function (k) { totals.spanish[k] += r.spanish[k]; }); if (r.spanish.rung > 0) totals.spanish.reps++; });
       totals.spanish.pctAnswered = Math.round((totals.spanish.answered / (totals.spanish.answered + totals.spanish.missed)) * 100);   // cdrAnswerPct_: a whole percent

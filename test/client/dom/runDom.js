@@ -20184,3 +20184,236 @@ test('Cycle 28 F49 (DOM): Assign sends a manager who is not a listed reviewer to
   h.flushTimers();
   assert.ok(qa2dToasts_(h).some((t) => /is not a manager or a listed QA reviewer/.test(t)), qa2dToasts_(h).join(' | '));
 });
+
+section('DOM harness — Cycle 28 Batch 7: access, PHI edges and intake state (F29, F70, F73, F55)');
+
+/** The rep view of a full Team Metrics payload, built by the SERVER's own
+ *  functions (g116, the twenty-third: a rep payload typed by hand would pass
+ *  on a shape production never sends). */
+const b7RepView_ = (full) => {
+  const vm = require('vm'), hz = require('../harness');
+  const ctx = vm.createContext({ Number, isFinite, Object, Array, JSON, Math, String });
+  vm.runInContext(/var TEAM_REP_COHORT_MIN = \d+;/.exec(hz.serverSource())[0], ctx);
+  ['teamCohortOk_', 'teamTotalsForRep_', 'teamTrendForRep_', 'teamMetricsRepView_'].forEach((n) => vm.runInContext(hz.extractRawFunction('Code.js', n), ctx));
+  return JSON.parse(JSON.stringify(ctx.teamMetricsRepView_(full)));
+};
+const b7Full_ = (n, over) => fullTeamData_(Object.assign({
+  from: '2026-06-15', to: '2026-06-15', date: '2026-06-15',
+  transferMeta: { available: true, error: null, through: '2026-06-15', maxDate: '2026-06-15' },
+  teamTotals: { hasCallData: true, hasTransferData: true, rung: 137, answered: 119, missed: 18, pctAnswered: 87, attFormatted: '0:04:31', tttFormatted: '8:57:49',
+    attSeconds: 271, tttSeconds: 32269, activeReps: n, recentReps: 6, transferred: 23, transferPct: 19.3, noteCount: 101, noteCoverage: 85,
+    callReps: n, transferReps: n, noteReps: n, intakeReps: 0, outboundPlaced: 41, outboundConnected: 29, outboundTalkSec: 5000, adjusted: null },
+  reps: [{ repName: 'Jo Tran', empId: 'E1', totalRung: 80 }, { repName: 'Ana Lopez', empId: 'E2', totalRung: 57 }],
+  trend: null,
+}, over || {}));
+
+test('F29 DOM (Cycle 28): a rep is drawn no team figure that one or two people made — the page built from the SERVER\'s rep view of a two-rep day shows a dash and the reason for calls, transfers and notes, and none of their numbers; a four-rep day draws its figures; a manager\'s view of the same two-rep day is unchanged; a withheld trend day is said (driven)', () => {
+  const h = boot(); h.bootShell();
+  const host = mount_(h, 'm-team-content');
+  const text = () => host.textContent.replace(/\s+/g, ' ');
+  // Two reps took calls: every figure on the page would be the two of them.
+  const two = b7RepView_(b7Full_(2));
+  assert.ok(!('reps' in two) && two.teamTotals.rung === undefined, 'the server sent no figure (the fixture is its own output)');
+  h.window.mRenderTeamMetrics_(two);
+  ['137', '119', '87%', '0:04:31', '8:57:49', '19.3', '101', '85%', 'Jo Tran', 'Ana Lopez', '41', '29'].forEach((v) =>
+    assert.ok(text().indexOf(v) < 0, 'THE REGRESSION: "' + v + '" — one or two colleagues\' own figure — on a rep\'s page: ' + text()));
+  assert.ok(/Calls\s*—\s*Fewer than 3 reps took calls in this day, so the team figure is not shown/.test(text()), text());
+  assert.ok(/Transfers\s*—\s*Fewer than 3 reps had calls on the transfer report in this day/.test(text()), text());
+  assert.ok(/Notes filed\s*—\s*Fewer than 3 reps filed notes in this day/.test(text()), text());
+  assert.ok(!/undefined|NaN|null/.test(text()), 'no hole where a figure was: ' + text());
+  assert.ok(/Team-level metrics only/.test(h.$('#m-team-repnote').textContent));
+  // Four reps: the aggregate, as before.
+  h.window.mRenderTeamMetrics_(b7RepView_(b7Full_(4)));
+  ['137', '119', '0:04:31', '8:57:49', '101'].forEach((v) => assert.ok(text().indexOf(v) >= 0, 'a team of four draws "' + v + '": ' + text()));
+  assert.ok(/Transfers\s*23/.test(text()) && !/Fewer than/.test(text()) && !/Jo Tran|Ana Lopez/.test(text()) && text().indexOf('41') < 0, 'and still no names and no outbound');
+  // Groups are judged apart: four took calls, two filed notes.
+  const mixed = b7Full_(4); mixed.teamTotals.noteReps = 2;
+  h.window.mRenderTeamMetrics_(b7RepView_(mixed));
+  assert.ok(text().indexOf('137') >= 0 && /Notes filed\s*—\s*Fewer than 3 reps filed notes/.test(text()) && text().indexOf('101') < 0 && text().indexOf('85%') < 0, text());
+  // A manager, the same two-rep day: nothing is withheld from the people who see the per-rep rows anyway.
+  h.window.mRenderTeamMetrics_(b7Full_(2));
+  assert.ok(text().indexOf('137') >= 0 && !/Fewer than/.test(text()) && /Jo Tran/.test(text()), 'the manager view is not floored');
+  // The trend over a range: a day two people worked is a gap, and the page says why.
+  const days = ['2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14', '2026-06-15'];
+  const range = b7Full_(4, { from: days[0], to: days[6], date: days[0],
+    trend: days.map((d, i) => ({ date: d, pctAnswered: i === 4 ? 61 : 90, rung: i === 4 ? 13 : 100, answered: i === 4 ? 8 : 90, missed: i === 4 ? 5 : 10, reps: i === 4 ? 2 : 4 })) });
+  const rv = b7RepView_(range);
+  assert.deepStrictEqual(rv.trend[4], { date: '2026-06-13', pctAnswered: null, rung: null, answered: null, missed: null, withheld: true });
+  h.window.mRenderTeamMetrics_(rv);
+  assert.ok(/1 day in the trend is left out: fewer than 3 reps took calls on it/.test(h.$('#m-team-repnote').textContent), h.$('#m-team-repnote').textContent);
+  assert.ok(text().indexOf('61%') < 0, 'the Saturday two people worked is not drawn');
+  h.window.mRenderTeamMetrics_(b7RepView_(b7Full_(4, { from: days[0], to: days[6], date: days[0], trend: range.trend.map((p) => Object.assign({}, p, { reps: 4 })) })));
+  assert.ok(!/left out/.test(h.$('#m-team-repnote').textContent), 'no withheld day, no sentence (g02)');
+});
+
+/** A PMD form with n images attached and an open card suggestion, as a read leaves it. */
+const b7Attach_ = (h, names) => {
+  h.window.__imgs = names.map((n) => 'data:image/png;base64,' + n);
+  h.read('INTAKE_STATE.pmd.images = window.__imgs.slice()');
+  h.read('intakeRenderGallery_')('pmd');
+};
+
+test('F70 DOM (Cycle 28): adding or removing an image drops the card suggestion read from the OLD set and says so beside the read button — a plain re-draw keeps it; a new read, and a new patient, clear the note (driven)', async () => {
+  const { h } = bootAcct('pmd');
+  const host = () => h.$('#intk-card-read');
+  const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
+  // The reader's real output for two card photos (the I3 spike's fixture), by which image was attached.
+  const lines = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'i3-card-lines.json'), 'utf8'));
+  h.window.INTAKE_OCR_ENGINE = { read: (img) => Promise.resolve(lines[/HUM/.test(img.src) ? 'c-humana/clean' : 'c-uhc/clean'] || []) };
+  h.read('intakeCardImage_ = function (src) { return Promise.resolve({ src: src }); }');
+  // Fit-on-attach is skipped here: the image is kept as it was read.
+  h.read('kbImgPrepare_ = function (dataUrl, done) { done(null, dataUrl); }');
+  const read = async () => { host().querySelector('[data-card-read]').click(); await settle(); };
+  // jsdom runs no inline onclick: check what the remove button names, then call it.
+  const takeOut = (i) => {
+    assert.strictEqual(h.$$('#intk-gallery .rm')[i].getAttribute('onclick'), "intakeRemoveImage_('pmd'," + i + ")");
+    h.read('intakeRemoveImage_')('pmd', i);
+  };
+  b7Attach_(h, ['HUM1', 'UHC1']);
+  await read();
+  assert.ok(host().querySelector('.intk-card-panel') && h.read('INTAKE_CARD.pmd'), 'a suggestion is open: ' + host().textContent);
+  const cards = host().querySelectorAll('.intk-card-one').length;
+  assert.ok(cards >= 1);
+  // A plain re-draw (the view re-entered, a preview closed): no image changed, so the suggestion stays.
+  h.read('intakeRenderGallery_')('pmd');
+  assert.ok(host().querySelector('.intk-card-panel') && !h.$('#intk-card-stale'), 'a re-draw is not a change');
+  // The rep removes the wrong card's photo (image 1).
+  takeOut(0);
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 1);
+  assert.strictEqual(h.read('INTAKE_CARD.pmd'), undefined, 'THE REGRESSION: the removed card\'s payer and member ID were still offered as "Use as primary"');
+  assert.ok(!host().querySelector('.intk-card-panel') && !host().querySelector('[data-card-use]'), host().textContent);
+  const stale = h.$('#intk-card-stale');
+  assert.ok(stale && stale.getAttribute('role') === 'status' && /The images changed, so the earlier card reading was cleared\. Read again for the images attached now\./.test(stale.textContent), stale && stale.textContent);
+  assert.ok(host().querySelector('[data-card-read]'), 'the read button is back, for the images attached now');
+  // A re-draw keeps the sentence until something answers it.
+  h.read('intakeRenderGallery_')('pmd');
+  assert.ok(h.$('#intk-card-stale'));
+  // Reading again answers it.
+  await read();
+  assert.ok(host().querySelector('.intk-card-panel') && !h.$('#intk-card-stale') && h.read('INTAKE_CARD_STALE.pmd') === undefined, 'a new read clears the note');
+  assert.strictEqual(host().querySelectorAll('.intk-card-one').length, 1, 'read from the one image left');
+  // An image is ADDED while a suggestion is open (the paste and the picker both end in intakeProcessImage_).
+  const FR = h.window.FileReader;
+  h.window.FileReader = function () { const me = this; this.readAsDataURL = function () { me.onload({ target: { result: 'data:image/png;base64,HUM2' } }); }; };
+  h.read('FileReader = window.FileReader');
+  h.read('intakeProcessImage_')('pmd', { type: 'image/png' });
+  h.window.FileReader = FR;
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 2, 'the image was attached');
+  assert.strictEqual(h.read('INTAKE_CARD.pmd'), undefined, 'THE REGRESSION: the new image was not read until Dismiss — the panel still described the old set');
+  assert.ok(h.$('#intk-card-stale') && host().querySelector('[data-card-read]') && !host().querySelector('.intk-card-panel'));
+  // Removing the last image: nothing left to read, and the sentence does not ask for a read.
+  takeOut(0);
+  await read();
+  takeOut(0);
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 0);
+  assert.ok(/^\s*The images changed, so the earlier card reading was cleared\.\s*$/.test(h.$('#intk-card-stale').textContent) && !host().querySelector('[data-card-read]'), host().textContent);
+  // No suggestion open: a change says nothing (g02 — there was no reading to clear).
+  h.read('delete INTAKE_CARD_STALE.pmd');
+  b7Attach_(h, ['UHC1', 'HUM1']);
+  takeOut(0);
+  assert.ok(!h.$('#intk-card-stale') && host().querySelector('[data-card-read]'));
+  // A new patient: the note goes with the form's subject (g173).
+  await read();
+  takeOut(0);
+  assert.strictEqual(h.read('INTAKE_CARD_STALE.pmd'), true);
+  h.read('intakeResetFormSubject_')('pmd');
+  assert.strictEqual(h.read('INTAKE_CARD_STALE.pmd'), undefined, 'the next patient\'s form opens with no word about the last one\'s cards');
+  // Spanish.
+  assert.ok(/Las imágenes cambiaron/.test(h.read('intakeCardStaleText_')(1, true)) && /Léala de nuevo/.test(h.read('intakeCardStaleText_')(2, true)) && !/Léala/.test(h.read('intakeCardStaleText_')(0, true)));
+});
+
+test('F73 DOM (Cycle 28): an image pasted into ANOTHER panel is not attached to the open PMD form — the Scratchpad, the Reference drawer, a dialog, a field elsewhere in the shell; a paste in the form, or with nothing focused, still attaches; text pasted into a field is still text (driven through the document listener)', () => {
+  const { h, field } = bootAcct('pmd');
+  const got = [];
+  h.window.__got = got;
+  h.read('intakeProcessImage_ = function (form, file) { window.__got.push(form + ":" + (file && file.name)); }');
+  const paste = (target, items) => {
+    const ev = new h.window.Event('paste', { bubbles: true, cancelable: true });
+    ev.clipboardData = { items: items };
+    target.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+  const img = (name) => ({ kind: 'file', type: 'image/png', getAsFile: () => ({ name: name, type: 'image/png' }) });
+  const txt = { kind: 'string', type: 'text/plain' };
+  const drop = h.$('#intk-drop');
+  assert.ok(drop && drop.getAttribute('data-form') === 'pmd' && drop.closest('.intk-ppd-layout'), 'the PMD form is on screen');
+  // The Scratchpad: a floating panel on <body>, its editor contenteditable.
+  const pad = h.document.createElement('div');
+  pad.id = 'cn-scratch-panel'; pad.className = 'cn-float-panel';
+  pad.innerHTML = '<div id="cn-scratch-text" class="cn-scratch-editor" contenteditable="true"><p id="pad-p">notes</p></div><button id="pad-btn">Bold</button>';
+  h.document.body.appendChild(pad);
+  assert.strictEqual(paste(h.$('#cn-scratch-text'), [img('shot.png')]), false);
+  assert.deepStrictEqual(got, [], 'THE REGRESSION: a screenshot pasted into the Scratchpad was attached to the open PMD form, and emailed with it as an insurance card');
+  paste(h.$('#pad-p'), [img('shot.png')]);
+  paste(h.$('#pad-btn'), [img('shot.png')]);
+  assert.deepStrictEqual(got, [], 'anywhere in that panel');
+  // The Reference drawer and a dialog: on <body> too.
+  const drawer = h.document.createElement('div');
+  drawer.id = 'kb-drawer'; drawer.innerHTML = '<input id="kbd-q" type="text"><div id="kbd-body">Article</div>';
+  h.document.body.appendChild(drawer);
+  paste(h.$('#kbd-q'), [img('a.png')]); paste(h.$('#kbd-body'), [img('a.png')]);
+  const dlg = h.document.createElement('div');
+  dlg.className = 'overlay open'; dlg.innerHTML = '<div class="modal"><textarea id="dlg-ta"></textarea></div>';
+  h.document.body.appendChild(dlg);
+  paste(h.$('#dlg-ta'), [img('a.png')]);
+  assert.deepStrictEqual(got, [], 'the drawer and a dialog');
+  // Another field of the shell itself (inside #app, outside the form's view).
+  const app = h.$('#app');
+  const side = h.document.createElement('div');
+  side.innerHTML = '<input id="shell-q" type="text"><div id="shell-ce" contenteditable="true"><span id="shell-ce-in">x</span></div><a id="shell-link" href="#">Intake</a>';
+  app.appendChild(side);
+  paste(h.$('#shell-q'), [img('a.png')]); paste(h.$('#shell-ce'), [img('a.png')]); paste(h.$('#shell-ce-in'), [img('a.png')]);
+  assert.deepStrictEqual(got, [], 'a field elsewhere is that field\'s paste');
+  // Inside the form: attached, and the browser's own paste is stopped.
+  assert.strictEqual(paste(drop, [img('card-front.png')]), true);
+  assert.deepStrictEqual(got, ['pmd:card-front.png']);
+  paste(field(8), [img('card-back.png')]);
+  assert.deepStrictEqual(got, ['pmd:card-front.png', 'pmd:card-back.png'], 'an image pasted with a form field focused is the form\'s');
+  // Nothing focused (the rep opened the tab and pressed Ctrl+V), or a link of the shell around the view: still the form's.
+  paste(h.document.body, [img('nofocus.png')]);
+  paste(h.$('#shell-link'), [img('chrome.png')]);
+  assert.deepStrictEqual(got.slice(2), ['pmd:nofocus.png', 'pmd:chrome.png'], 'the open-the-tab-and-paste habit is kept');
+  // Text copied from Word carries an image beside it: into a form field it is the text (unchanged).
+  got.length = 0;
+  assert.strictEqual(paste(field(8), [txt, img('word-render.png')]), false);
+  assert.deepStrictEqual(got, []);
+  // The rule itself, with no form on screen: nothing to attach to.
+  assert.strictEqual(h.read('intakePasteWhere_')(h.document.body, null), 'elsewhere');
+  assert.deepStrictEqual([h.read('intakePasteWhere_')(field(8), drop), h.read('intakePasteWhere_')(null, drop), h.read('intakePasteWhere_')(h.$('#pad-btn'), drop), h.read('intakePasteWhere_')(h.$('#shell-link'), drop), h.read('intakePasteWhere_')(h.$('#shell-ce-in'), drop)],
+    ['form', 'page', 'elsewhere', 'page', 'elsewhere']);
+});
+
+test('F55 DOM (Cycle 28): the reader draws a stored document without an image linked by a web address — no <img> for it is ever put on the page, the text around it is kept, a note says an image was left out; a content-addressed image and a document with none are drawn as before (driven through edOpenDoc_)', async () => {
+  const h = boot();
+  const key = 'kbimg:kbimg-' + 'a1b2c3'.repeat(4);
+  // Every <img> the reader holds, and what it would fetch — a request is made the moment the node exists.
+  const seen = () => Array.from(h.$$('#ed-reader-overlay img')).map((i) => i.getAttribute('src') || '');
+  let doc = ed4WrittenDoc_({ status: 'issued', canComplete: true, ackText: 'I have read it.', signatureImage: '', letterhead: null,
+    bodyMd: 'Read this policy.\n\n![logo](https://tracker.example.com/pixel.png?doc=dw)\n\nThen sign below.\n\n[signature]' });
+  h.run.respond('getMyDoc', () => doc);
+  h.read('edOpenDoc_')('dw');
+  await hSettle_();
+  const ov = h.$('#ed-reader-overlay');
+  assert.ok(ov.classList.contains('open'));
+  assert.deepStrictEqual(seen().filter((s) => /tracker\.example/.test(s)), [], 'THE REGRESSION: a document issued before cycle 26 F44 still drew its linked image — the hash covers the address, not the picture');
+  assert.ok(ov.innerHTML.indexOf('tracker.example.com') < 0, 'the address is not on the page at all');
+  const paper = ov.querySelector('.ed-paper');
+  assert.ok(/Read this policy\./.test(paper.textContent) && /\[Image not shown\]/.test(paper.textContent) && /Then sign below\./.test(paper.textContent), paper.textContent);
+  const note = ov.querySelector('.ed-integrity-note[data-integrity="image"]');
+  assert.ok(note && /An image in this document is not shown/.test(note.textContent) && /The text is as issued\./.test(note.textContent), note && note.textContent);
+  assert.ok(note.compareDocumentPosition(paper) & 4, 'the note is above the document');
+  h.read('edCloseDoc_')();
+  // Our own image, by content: drawn, and no note.
+  doc = ed4WrittenDoc_({ status: 'issued', canComplete: true, ackText: 'I have read it.', signatureImage: '', letterhead: null, bodyMd: 'See the chart.\n\n![chart](' + key + ')\n\nDone.' });
+  h.read('edOpenDoc_')('dw');
+  await hSettle_();
+  assert.ok(!ov.querySelector('[data-integrity="image"]') && !/Image not shown/.test(ov.textContent), 'a content-addressed image is not refused');
+  assert.ok(ov.innerHTML.indexOf('a1b2c3a1b2c3') >= 0, 'and is still drawn through the app\'s own image path');
+  h.read('edCloseDoc_')();
+  // A PDF document's note goes through the same refusal.
+  doc = ed4WrittenDoc_({ status: 'issued', signatureImage: '', letterhead: null, requiresSignature: false,
+    bodyMd: 'Cover note ![x](http://elsewhere.test/y.gif) end.' });
+  h.read('edOpenDoc_')('dw');
+  await hSettle_();
+  assert.ok(ov.innerHTML.indexOf('elsewhere.test') < 0 && ov.querySelector('[data-integrity="image"]'));
+});

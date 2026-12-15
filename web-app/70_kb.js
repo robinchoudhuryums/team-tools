@@ -728,26 +728,41 @@ function getOrCreateKbViewsSheet_() {
 }
 /** Rep-callable, append-only, locked (INV-01). Records one view event —
  *  PHI-free by construction (itemId + repId + a sanitized context token).
- *  The client fires it best-effort; an error here never surfaces. */
+ *  The client fires it best-effort; an error here never surfaces.
+ *  Cycle 28 F12: the caller and the arguments are checked BEFORE the lock
+ *  (g17 — a refused caller waited on it, then held it: the "user" lock is one
+ *  lock for every rep, cycle 26 F42), and a person adds at most
+ *  KB_VIEW_RATE_MAX_PER_HOUR rows an hour — counted in the cache, after the
+ *  row is written, and an unreadable cache lets the row through. */
 function kbRecordView(itemId, context) {
-  // Batch K (B) — USER lock, not the global script lock: an append-only
-  // fire-and-forget usage log (KbViews) must never make punch/note writes
-  // wait. Same rationale as recordClientError; appendRow is atomic, and the
-  // "user" lock is one lock for every rep (cycle 26 F42), held for one append.
-  const lock = LockService.getUserLock();
-  lock.waitLock(15000);
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { success: false, error: 'Not authorized.' };
     const id = String(itemId || '').trim().substring(0, 100);
     if (!id) return { success: false, error: 'Missing item id.' };
     const ctx = String(context || '').replace(/[^a-zA-Z0-9:_-]/g, '').substring(0, 40);
-    getOrCreateKbViewsSheet_().appendRow(sheetSafeRow_([
-      fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), id, emp.id, ctx,
-    ]));
+    const cache = CacheService.getScriptCache();
+    // The key names its clock hour (the intake feedback limit's shape, FV2): a
+    // count whose own write renewed its expiry would never end for a rep who
+    // opens an article at least once an hour, and would stop a busy day.
+    const rateKey = 'kb_view_rate:' + emp.id + ':' + Math.floor(Date.now() / 3600000);
+    let n = 0, counted = true;
+    try { n = parseInt(cache.get(rateKey), 10) || 0; } catch (_) { counted = false; }
+    if (n >= KB_VIEW_RATE_MAX_PER_HOUR) return { success: false, limited: true };
+    // Batch K (B) — USER lock, not the global script lock: an append-only
+    // fire-and-forget usage log (KbViews) must never make punch/note writes
+    // wait. Same rationale as recordClientError; appendRow is atomic, and the
+    // lock is held for one append.
+    const lock = LockService.getUserLock();
+    lock.waitLock(15000);
+    try {
+      getOrCreateKbViewsSheet_().appendRow(sheetSafeRow_([
+        fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), id, emp.id, ctx,
+      ]));
+    } finally { lock.releaseLock(); }
+    if (counted) { try { cache.put(rateKey, String(n + 1), 7200); } catch (_) {} }
     return { success: true };
   } catch (err) { return { success: false, error: err.message }; }
-  finally { lock.releaseLock(); }
 }
 /** Manager-gated, read-only. Top KB_USAGE_TOP_N items by opens in the last
  *  KB_USAGE_WINDOW_DAYS, with the in-call (drawer) share broken out. Bounded

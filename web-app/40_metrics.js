@@ -2645,49 +2645,96 @@ function getMyMetricsRange(from, to) {
  * Accepts either a single date or from/to. Also returns a 30-day team
  * % Answered trend when viewing a single date.
  */
-/** PURE (Node-pinned) — 26post (F36, operator 2026-11-24): the team totals a
- *  REP is sent. One or two people make the team's outbound calls, so a "team"
- *  outbound figure is theirs — reps do not get it: not the three totals (any
- *  key that begins `outbound`), and not the adjusted figures built from them
- *  (Handled calls and Talk incl. outbound give the outbound figure back by
- *  subtraction). The intake half of the adjustment is every answering rep's,
- *  and stays. Managers get the whole object. */
+/** PURE (Node-pinned) — Cycle 28 F29: whether a figure `n` reps made may be
+ *  sent to a REP. A figure nobody made (0) is nobody's; one or two people's is
+ *  theirs, and so is a figure whose count is not known — an older payload, a
+ *  field a later change forgets to count — which is withheld, never assumed. */
+function teamCohortOk_(n) {
+  if (n == null || n === '' || !isFinite(Number(n))) return false;
+  var k = Number(n);
+  return k === 0 || k >= TEAM_REP_COHORT_MIN;
+}
+/** PURE (Node-pinned) — the team totals a REP is sent: built FIELD BY FIELD
+ *  (Cycle 28 F29 — it was a copy of every key not named `outbound*`,
+ *  `adjusted` or `spanish`, so each new total reached reps by default), and
+ *  only the fields the rep page draws. Three groups, each behind the count of
+ *  reps that made it (`teamCohortOk_`): the CALL figures (`callReps`), the
+ *  TRANSFER figures (`transferReps`) and the NOTE figures (`noteReps`); a
+ *  group one or two people made is absent and `withheld` says which, so the
+ *  page says why instead of drawing a blank.
+ *  Never sent, whatever the counts: the outbound totals and the adjusted
+ *  figures built from them (26post F36, operator 2026-11-24 — Handled calls
+ *  and Talk incl. outbound give the outbound figure back by subtraction) and
+ *  the Spanish figures (26post S3). The intake half of the adjustment stays,
+ *  behind the call floor and its own (`intakeReps`). Managers get the whole
+ *  object. */
 function teamTotalsForRep_(tt) {
   if (!tt) return tt;
-  var out = {};
-  // 26post S3: nor the team's Spanish figures — the bilingual reps are one or
-  // two people, so the "team" Spanish total is theirs (g33, the F36 rule).
-  Object.keys(tt).forEach(function (k) { if (!/^outbound/i.test(k) && k !== 'adjusted' && k !== 'spanish') out[k] = tt[k]; });
-  var a = tt.adjusted;
-  out.adjusted = (a && a.attExIntakeSec != null)
-    ? { outbound: null, intakeTimed: a.intakeTimed, intakeAvgSec: a.intakeAvgSec, attSec: a.attSec, attFormatted: a.attFormatted,
-        attExIntakeSec: a.attExIntakeSec, attExIntakeFormatted: a.attExIntakeFormatted }
-    : null;
+  var calls = teamCohortOk_(tt.callReps);
+  var transfers = teamCohortOk_(tt.transferReps);
+  var notes = teamCohortOk_(tt.noteReps);
+  var out = {
+    hasCallData: tt.hasCallData, callDataPending: tt.callDataPending, hasTransferData: tt.hasTransferData,
+    cohortMin: TEAM_REP_COHORT_MIN,
+    withheld: { calls: !calls, transfers: !transfers, notes: !notes },
+    adjusted: null,
+  };
+  if (calls) {
+    out.rung = tt.rung; out.answered = tt.answered; out.missed = tt.missed; out.pctAnswered = tt.pctAnswered;
+    out.attFormatted = tt.attFormatted; out.tttFormatted = tt.tttFormatted;
+    out.activeReps = tt.activeReps; out.recentReps = tt.recentReps;
+    var a = tt.adjusted;
+    if (a && a.attExIntakeSec != null && teamCohortOk_(tt.intakeReps)) {
+      out.adjusted = { outbound: null, intakeTimed: a.intakeTimed, intakeAvgSec: a.intakeAvgSec, attSec: a.attSec, attFormatted: a.attFormatted,
+        attExIntakeSec: a.attExIntakeSec, attExIntakeFormatted: a.attExIntakeFormatted };
+    }
+  }
+  if (transfers) { out.transferred = tt.transferred; out.transferPct = tt.transferPct; }
+  if (notes) {
+    out.noteCount = tt.noteCount; out.noteCountPartial = tt.noteCountPartial;
+    // Coverage is notes over answered: beside the note count it gives the
+    // answered figure back, so it needs the call floor too.
+    out.noteCoverage = calls ? tt.noteCoverage : null;
+  }
   return out;
+}
+/** PURE (Node-pinned) — Cycle 28 F29: the trend a REP is sent. Each point
+ *  carries the count of reps who took a call that day (`reps`); a day one or
+ *  two people worked — a holiday, a weekend shift — is theirs, so its figures
+ *  are nulled and the point marked `withheld` (the sparkline draws a null day
+ *  as a gap, and the page counts the marked ones). `reps` itself is not sent. */
+function teamTrendForRep_(trend) {
+  if (!trend) return trend;
+  return trend.map(function (p) {
+    p = p || {};
+    if (teamCohortOk_(p.reps)) return { date: p.date, pctAnswered: p.pctAnswered, rung: p.rung, answered: p.answered, missed: p.missed };
+    return { date: p.date, pctAnswered: null, rung: null, answered: null, missed: null, withheld: true };
+  });
 }
 /** The REP view of the team aggregate (operator 2026-08-18: "users should
  *  have the team metrics available as well") — whitelist-BUILT, the
  *  trainStripQuizForRep_ discipline: a field missed by a delete-key copy
- *  can't leak here because nothing rides unless named. Reps get the
- *  TEAM-LEVEL aggregate the Dashboard Team card already summarizes (totals,
- *  trend, the queue/department transfer folds — queue rows carry counts,
- *  never names) and NEVER the per-rep `reps[]` rows or the roster↔CDR name
- *  diagnostics: INV-124's posture is that individual peers' numbers stay
- *  manager-only (My Stats anonymizes the team line for the same reason), and
- *  the reps table names every colleague. `repView: true` tells the client
- *  which shape it holds. */
+ *  can't leak here because nothing rides unless named — and since Cycle 28
+ *  F29 that holds one level down too (`teamTotalsForRep_`, `teamTrendForRep_`).
+ *  Reps get the TEAM-LEVEL aggregate (totals and trend, each behind the
+ *  minimum-cohort floor) and NEVER the per-rep `reps[]` rows or the
+ *  roster↔CDR name diagnostics: INV-124's posture is that individual peers'
+ *  numbers stay manager-only (My Stats anonymizes the team line for the same
+ *  reason), and the reps table names every colleague. The queue and
+ *  department transfer rows are not sent either (F29): the rep page never
+ *  drew them, and a queue one rep transferred to is that rep's count.
+ *  `repView: true` tells the client which shape it holds. */
 function teamMetricsRepView_(full) {
+  var tm = full.transferMeta;
   return {
     repView: true,
     from: full.from, to: full.to, date: full.date,
     teamTotals: teamTotalsForRep_(full.teamTotals),
-    trend: full.trend,
+    trend: teamTrendForRep_(full.trend),
     queueSplit: full.queueSplit ? { column: !!full.queueSplit.column, days: full.queueSplit.days, splitDays: full.queueSplit.splitDays, from: full.queueSplit.from } : null,
-    transferMeta: full.transferMeta,
+    transferMeta: tm ? { available: !!tm.available } : tm,
     // 26post (F36): no `outboundMeta` — a rep is sent nothing about the team's
     // outbound calls, so the tab's state has nothing to explain either.
-    queueRows: full.queueRows,
-    groupRows: full.groupRows,
     alertThreshold: full.alertThreshold,
     alertBand: full.alertBand,             // H2: the amber band rides with the target
     standardSource: full.standardSource,
@@ -2701,6 +2748,14 @@ function teamMetricsRepView_(full) {
 function teamCallDataState_(anyRepHasCdr, toDate, prevWorkday) {
   var has = !!anyRepHasCdr;
   return { hasCallData: has, callDataPending: !has && !!prevWorkday && String(toDate || '') >= String(prevWorkday) };
+}
+/** PURE (Node-pinned) — Cycle 28 F29: how many reps took a call on one day
+ *  of a daily breakdown (a rung call — the Dashboard cohort's rule,
+ *  `dashboardTeamAggregate_`); 0 for a day with no row. */
+function teamTrendDayReps_(breakdown, iso) {
+  var day = breakdown && breakdown.perRepDaily && breakdown.perRepDaily[iso];
+  if (!day) return 0;
+  return Object.keys(day).filter(function (ag) { return day[ag] && day[ag].rung > 0; }).length;
 }
 function getTeamMetrics(dateOrFrom, to) {
   try {
@@ -2744,7 +2799,7 @@ function getTeamMetrics(dateOrFrom, to) {
     // test-override bypass as the getMyMetrics/getMyMetricsRange siblings
     // (L-1/INV-129); the WRITE below skips any degraded round, so a partial
     // aggregate is never pinned for the TTL.
-    var teamCacheKey = 'team_metrics_v10:' + from + ':' + toDate;   // v10 (26post S3): Spanish per rep and for the team, team ATT, active reps   // v9 (cycle 26 DT1): Handled (adj.) per credited day on each manager row; v8 was DS2's answered per credited day
+    var teamCacheKey = 'team_metrics_v11:' + from + ':' + toDate;   // v11 (Cycle 28 F29): the counts of reps behind each figure, which the rep view's floor reads; v10 (26post S3): Spanish per rep and for the team, team ATT, active reps   // v9 (cycle 26 DT1): Handled (adj.) per credited day on each manager row; v8 was DS2's answered per credited day
     var teamMetricsCache = CacheService.getScriptCache();
     var useTeamCache = !(typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID);
     if (useTeamCache) {
@@ -2803,6 +2858,7 @@ function getTeamMetrics(dateOrFrom, to) {
           rung: day ? day.rung : null,            // M9: no row is no data
           answered: day ? day.answered : null,
           missed: day ? day.missed : null,
+          reps: teamTrendDayReps_(trendBreakdown, iso),   // F29: who made the day's figure — the rep view asks
         });
       });
     } else {
@@ -2828,6 +2884,7 @@ function getTeamMetrics(dateOrFrom, to) {
               rung: rDay ? rDay.rung : null,      // M9: no row is no data
               answered: rDay ? rDay.answered : null,
               missed: rDay ? rDay.missed : null,
+              reps: teamTrendDayReps_(rangeBreakdown, rIso),   // F29
             });
           });
         } catch (eRt) { trendData = null; trendFailed = true; }
@@ -2875,7 +2932,12 @@ function getTeamMetrics(dateOrFrom, to) {
       activeReps: 0,   // 26post S1: "Active N of M" — N reps with call data in the window,
       // M those with call data in the 30 days the single-day trend read (the
       // partner dashboard's denominator: the roster holds people who take no calls).
-      recentReps: trendRecentReps };
+      recentReps: trendRecentReps,
+      // Cycle 28 F29: who MADE each figure — reps with a rung call, with calls
+      // on the Transfer tab, with a note, with a timed intake form. The rep
+      // view sends a figure only when at least TEAM_REP_COHORT_MIN reps made
+      // it (`activeReps` counts call-data ROWS, which a row of zeros has too).
+      callReps: 0, transferReps: 0, noteReps: 0, intakeReps: 0 };
     var teamAtt = { sum: 0, count: 0 };
     if (outboundMeta.available) { teamTotals.outboundPlaced = 0; teamTotals.outboundConnected = 0; teamTotals.outboundTalkSec = 0; }
     var teamIntake = { timed: 0, seconds: 0 };
@@ -2961,6 +3023,10 @@ function getTeamMetrics(dateOrFrom, to) {
           teamTotals.outboundTalkSec += rep.outbound.talkSec;
         }
         if (rep.intakeTimed) { teamIntake.timed += rep.intakeTimed.timed; teamIntake.seconds += rep.intakeTimed.seconds; }
+        if (rep.intakeTimed && rep.intakeTimed.timed > 0) teamTotals.intakeReps++;   // F29
+        if (rep.totalRung > 0) teamTotals.callReps++;
+        if (tr && tr.totalCalls > 0) teamTotals.transferReps++;
+        if (noteCount > 0) teamTotals.noteReps++;
         teamTotals.rung += rep.totalRung;
         teamTotals.answered += rep.totalAnswered;
         teamTotals.missed += rep.totalMissed;
@@ -3017,7 +3083,7 @@ function getTeamMetrics(dateOrFrom, to) {
     // F35 (cycle 26): the call side of these totals starts at zero, and stays
     // there when no rep has a call-data row — the page drew "Answered 0,
     // Missed 0" in green for a today the import never holds. The state rides
-    // the totals (no names, no count — the rep view ships them whole).
+    // the totals (no names, no count — the rep view sends both flags, F29).
     var callState = teamCallDataState_(reps.some(function (rp) { return rp.hasCdrData; }), toDate,
       prevWorkdayIso_(Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd')));
     teamTotals.hasCallData = callState.hasCallData;

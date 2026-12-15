@@ -2252,6 +2252,11 @@ var _cdrPartialFailed = false;
 var CDR_PARTIAL_COLS = 3;
 // FQ9 / FQ7 (cycle 26): how many likely name mismatches a diagnostic lists.
 var CDR_PARTIAL_LIKELY_MAX = 12;
+/** Cycle 28 F29: the fewest reps a team figure must combine before a REP is
+ *  sent it. A "team" total one or two people make is theirs (g33) — the rule
+ *  F36 applied to outbound and S3 to Spanish, now asked of every figure the
+ *  rep view of Team Metrics carries. Managers get every figure. */
+var TEAM_REP_COHORT_MIN = 3;
 var CDR_OUTBOUND_OFFROSTER_MAX = 200;   // off-roster outbound agent names kept beside a window (names only)
 // H1: the Company Holidays tab, memoized per execution (the CacheService tier
 // is inside getCdrCompanyHolidayRanges_); _resetCdrCaches_ clears it.
@@ -2632,6 +2637,10 @@ const KB_RELATED_TOP = 5;
 // fire-and-forget from the client; aggregated on demand for managers so the
 // "most referenced during calls" signal drives conversion/curation priority.
 const KB_VIEWS_TAB = 'KbViews';
+// Cycle 28 F12: KbViews rows one person may add in an hour. An article open
+// is a row; a busy hour on calls is a few dozen. The ActivityLog and ViewUsage
+// beacons were limited (FS3, `VIEW_USAGE_RATE_MAX_PER_HOUR`); this one was not.
+const KB_VIEW_RATE_MAX_PER_HOUR = 240;
 const KB_VIEWS_HEADERS = ['Timestamp', 'ItemId', 'RepId', 'Context'];
 const KB_VIEWS_MAX_SCAN = 4000;   // bounded tail scan, INV-13 spirit
 // F18: review-due payload cap, reported with the pre-slice total so a long

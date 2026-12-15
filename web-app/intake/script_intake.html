@@ -3361,6 +3361,26 @@ function intakeSetupImageUpload_(form) {
   }
 }
 
+/** Cycle 28 F73 — WHERE a paste landed, for the form whose drop zone is
+ *  `drop`: `form` (inside the view that holds it), `page` (nothing focused, or
+ *  a button or link of the shell around the view — a rep who opens the tab and
+ *  presses Ctrl+V) or `elsewhere`. The listener is on the document, so it
+ *  hears every paste in the app: a screenshot pasted into the Scratchpad, the
+ *  Reference drawer or a dialog — all mounted on <body>, outside the shell —
+ *  or into another field of the shell was attached to the open PMD/PAP form
+ *  and emailed with it as an insurance card. Only `form` and `page` attach. */
+function intakePasteWhere_(target, drop) {
+  var layout = drop && drop.closest ? drop.closest('.intk-ppd-layout') : null;
+  var view = layout ? (layout.parentNode || layout) : null;
+  if (!view) return 'elsewhere';
+  if (!target || target === document || target === document.body || target === document.documentElement) return 'page';
+  if (view.contains(target)) return 'form';
+  var app = document.getElementById('app');
+  var editable = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || !!target.isContentEditable ||
+    !!(target.closest && target.closest('[contenteditable]:not([contenteditable="false"])'));
+  return (app && app.contains(target) && !editable) ? 'page' : 'elsewhere';
+}
+
 /** The paste handler. An image on the clipboard joins the on-screen form's
  *  images — unless the rep is pasting TEXT into a field: copying from Word or
  *  a web page puts an image rendering on the clipboard beside the text, and
@@ -3371,6 +3391,7 @@ function intakePasteImage_(e) {
   if (!form || !INTAKE_STATE[form]) return;
   var items = (e.clipboardData || {}).items || [];
   var t = e.target;
+  if (intakePasteWhere_(t, drop) === 'elsewhere') return;   // F73: another panel's paste is not this form's
   var inField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
   var hasText = false;
   for (var j = 0; j < items.length; j++) { if (items[j].kind === 'string' && items[j].type === 'text/plain') hasText = true; }
@@ -3404,7 +3425,7 @@ function intakeProcessImage_(form, file) {
       // gallery the server then silently sliced to 12 at send.
       if ((INTAKE_STATE[form].images || []).length >= max) { showToast('Up to ' + max + ' images — extra file skipped.', 'toast-warn'); return; }
       INTAKE_STATE[form].images.push(dataUrl);
-      intakeRenderGallery_(form);
+      intakeImagesChanged_(form);   // F70
     };
     if (typeof kbImgPrepare_ === 'function') kbImgPrepare_(e.target.result, keep);
     else keep(null, e.target.result);
@@ -3429,15 +3450,37 @@ function intakeRenderGallery_(form) {
   if (INTAKE_CARD[form]) { intakeCardPanel_(form); return; }
   INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // a read in flight for the old set of images is dropped
   var n = (INTAKE_STATE[form].images || []).length;
-  host.innerHTML = n ? '<button type="button" class="intk-btn" data-card-read="1">' + icon('fileText', 14) + ' ' +
-    esc(INTAKE_STATE[form].lang === 'ES' ? 'Leer los datos del seguro de la tarjeta' : 'Read the insurance details from the card') + '</button>' : '';
+  var esG = INTAKE_STATE[form].lang === 'ES';
+  host.innerHTML = (INTAKE_CARD_STALE[form] ? '<p class="intk-card-status" id="intk-card-stale" role="status">' + icon('info', 13) + '<span>' + esc(intakeCardStaleText_(n, esG)) + '</span></p>' : '') +
+    (n ? '<button type="button" class="intk-btn" data-card-read="1">' + icon('fileText', 14) + ' ' +
+    esc(esG ? 'Leer los datos del seguro de la tarjeta' : 'Read the insurance details from the card') + '</button>' : '');
   var rb = host.querySelector('[data-card-read]');
   if (rb) rb.addEventListener('click', function () { intakeCardRead_(form); });
 }
 
 function intakeRemoveImage_(form, idx) {
   INTAKE_STATE[form].images.splice(idx, 1);
+  intakeImagesChanged_(form);   // F70
+}
+/** Cycle 28 F70 — the SET of attached images changed: one was added or one
+ *  removed. An open card suggestion was read from the old set (g147 — an
+ *  answer belongs to the input it was computed for), and the gallery kept it:
+ *  remove the wrong card's photo and its payer and member ID were still
+ *  offered as "Use as primary", "Card 2 · images 3, 4" named images that had
+ *  been renumbered, and a newly added image was not read until Dismiss. The
+ *  suggestion is dropped — with any correction typed into its boxes — and the
+ *  gallery says so beside the read button. A plain re-draw of the gallery (a
+ *  view re-entered, a preview closed) changes no image and keeps it. */
+function intakeImagesChanged_(form) {
+  if (INTAKE_CARD[form]) { delete INTAKE_CARD[form]; INTAKE_CARD_STALE[form] = true; }
   intakeRenderGallery_(form);
+}
+/** PURE (Node-pinned) — what the gallery says after F70 dropped a suggestion. */
+function intakeCardStaleText_(n, es) {
+  if (es) return n ? 'Las imágenes cambiaron, así que la lectura anterior de la tarjeta se quitó. Léala de nuevo con las imágenes de ahora.'
+    : 'Las imágenes cambiaron, así que la lectura anterior de la tarjeta se quitó.';
+  return n ? 'The images changed, so the earlier card reading was cleared. Read again for the images attached now.'
+    : 'The images changed, so the earlier card reading was cleared.';
 }
 
 // ── I3 (operator 2026-11-06): reading an insurance card IN THE BROWSER ─────
@@ -3470,6 +3513,7 @@ var INTAKE_CARD = {};   // per form: { fields, read, of } — the open suggestio
 // member ID on the next patient's blank form. Bumped by a new read, a change
 // to the images, and every subject change (intakeResetFormSubject_).
 var INTAKE_CARD_SEQ = {};
+var INTAKE_CARD_STALE = {};   // F70 — per form: a suggestion was dropped because the images changed, said until the next read
 /** F20 — the card reader's host, only while THIS form is the one on screen.
  *  PMD and PAP share the ids `intk-card-read` and `intk-gallery`, so a lookup
  *  by id alone painted a PMD patient's details into the PAP view. */
@@ -3986,6 +4030,7 @@ function intakeCardRead_(form) {
   if (!imgs.length || !intakeCardHost_(form)) return;
   var es = INTAKE_STATE[form].lang === 'ES';
   var seq = INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;
+  delete INTAKE_CARD_STALE[form];   // F70: this read is of the images attached now
   // F20: every paint looks the host up AGAIN and only while this read is still
   // the form's current one — never a node captured before the wait (g147).
   var live = function () { return INTAKE_CARD_SEQ[form] === seq ? intakeCardHost_(form) : null; };
@@ -5288,6 +5333,7 @@ function intakeResetFormSubject_(form) {
   st.held = null;
   st.dxDismissed = {};   // R4: a "Not this" was about the previous patient's answers
   delete INTAKE_CARD[form];
+  delete INTAKE_CARD_STALE[form];   // F70: the note was about the previous patient's images
   INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // F20: a read in flight was for the previous patient
 }
 /** What a form holds right now — its answers if it is the one on screen,

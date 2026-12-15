@@ -183,6 +183,11 @@ function hbSubmitQuiz(quizId, answers) {
   try { quiz = hbQuizFor_(st.ss, emp.email, id); } catch (err) { return { success: false, error: err.message }; }
   if (!quiz) return { success: false, error: 'That quiz is not in the handbook.' };
   if (answers.length !== quiz.questions.length) return { success: false, error: 'Those are not answers to this quiz — reload it and try again.' };
+  // Cycle 28 F61: failed attempts end in the lock-out below; a PASSING submit
+  // had no limit at all, and each one is a row. Asked before the lock (g17),
+  // counted only for an attempt that was recorded.
+  const take = hbWindowCount_('quiz', emp.email, HB_QUIZ_WINDOW_MAX);
+  if (!take.ok) return { success: false, limited: true, error: 'You have submitted a lot of quizzes in the last few hours — try again later.' };
   return hbWithLock_(function () {
     try {
       const now = Date.now();
@@ -193,6 +198,7 @@ function hbSubmitQuiz(quizId, answers) {
       const passed = g.scorePct >= quiz.passPct;
       hbQuizAppend_(st.ss, HB_QUIZ_ATTEMPTS_TAB, HB_QUIZ_ATTEMPTS_HEADERS,
         [now, emp.email, id, g.scorePct, passed ? 'yes' : 'no', JSON.stringify(g.perQuestion)]);
+      take.commit();
       attempts.push({ ms: now, email: emp.email, quizId: id, scorePct: g.scorePct, passed: passed });
       return { success: true, scorePct: g.scorePct, right: g.right, total: g.total, passed: passed, passPct: quiz.passPct,
         perQuestion: g.perQuestion, review: quizReview_(quiz.questions, g.perQuestion),

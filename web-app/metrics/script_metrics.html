@@ -2024,6 +2024,8 @@ function mTeamStatCells_(t, multiDay, isManager) {
     var span = multiDay ? 'this range' : 'this day';
     return [mStatCell_('Calls', '—', null, t.callDataPending ? 'Call data for ' + span + ' is not in yet — it is imported the next morning.' : 'No call data for ' + span + '.')];
   }
+  // Cycle 28 F29: a rep is sent no call figure one or two people made.
+  if (mTeamWithheld_(t, 'calls')) return [mStatCell_('Calls', '—', null, mTeamWithheldText_(t, 'took calls', multiDay))];
   var cells = [
     mStatCell_('Rung', t.rung),
     mStatCell_('Answered', t.answered, 'good'),
@@ -2038,6 +2040,34 @@ function mTeamStatCells_(t, multiDay, isManager) {
       (ofM ? '; ' + t.recentReps + ' took calls in the last 30 days (the denominator)' : '') + '.'));
   }
   return isManager ? cells.concat(mSpanishStatCells_(t.spanish, t.answered, 'team')) : cells;
+}
+/** PURE (Node-pinned) — Cycle 28 F29: whether the rep view withheld a group
+ *  of team figures (`calls`, `transfers`, `notes`) because fewer reps made
+ *  them than the server's floor. A manager's payload carries no `withheld`. */
+function mTeamWithheld_(t, group) {
+  return !!(t && t.withheld && t.withheld[group] === true);
+}
+/** PURE (Node-pinned) — why a withheld group shows no figure. The number is
+ *  the payload's (`cohortMin`), never a literal here (g131). */
+function mTeamWithheldText_(t, did, multiDay) {
+  var n = t && Number(t.cohortMin) > 0 ? Number(t.cohortMin) : null;
+  return (n ? 'Fewer than ' + n + ' reps ' : 'Too few reps ') + did + ' in this ' + (multiDay ? 'range' : 'day') +
+    ', so the team figure is not shown — it would be one or two people’s own.';
+}
+/** PURE (Node-pinned) — how many days of a trend the rep view withheld. */
+function mTrendWithheldCount_(trend) {
+  var n = 0;
+  (trend || []).forEach(function (p) { if (p && p.withheld === true) n++; });
+  return n;
+}
+/** PURE (Node-pinned) — the sentence for them; '' when none was withheld. */
+function mTrendWithheldNote_(trend, cohortMin) {
+  var n = mTrendWithheldCount_(trend);
+  if (!n) return '';
+  var k = Number(cohortMin) > 0 ? Number(cohortMin) : null;
+  return n + ' day' + (n === 1 ? '' : 's') + ' in the trend ' + (n === 1 ? 'is' : 'are') + ' left out: ' +
+    (k ? 'fewer than ' + k + ' reps' : 'too few reps') + ' took calls on ' + (n === 1 ? 'it' : 'each') +
+    ', so ' + (n === 1 ? 'its figure' : 'their figures') + ' would be one or two people’s own.';
 }
 function mTeamCallRowsHtml_(t, multiDay) {
   if (t && t.hasCallData === false) {
@@ -2055,6 +2085,7 @@ function mTeamCallRowsHtml_(t, multiDay) {
  *  reason when the calls are in and the transfers are not. It drew
  *  "Transfers 0". `hasTransferData` absent (an older payload) draws as before. */
 function mTeamTransferRowHtml_(t, multiDay) {
+  if (mTeamWithheld_(t, 'transfers')) return mRailRow_('Transfers', '—', mTeamWithheldText_(t, 'had calls on the transfer report', multiDay));   // F29
   if (t.hasTransferData === false) {
     if (t.hasCallData === false) return '';
     return mRailRow_('Transfers', '—', 'no transfer data for this ' + (multiDay ? 'range' : 'day'));
@@ -2134,14 +2165,16 @@ function mRenderTeamMetrics_(data) {
   // F5: flag a team total assembled from at least one unreadable rep Sheet.
   // NOTE mRailRow_'s 3rd arg is polymorphic (tone OR sub-line) and `sub` is
   // only rendered on the TONE branch — so the two cases need distinct calls.
-  html += t.noteCountPartial
+  html += mTeamWithheld_(t, 'notes')
+    ? mRailRow_('Notes filed', '—', mTeamWithheldText_(t, 'filed notes', multiDay))   // F29
+    : t.noteCountPartial
     ? mRailRow_('Notes filed', t.noteCount, 'warn', 'partial — at least one rep Sheet was unreadable')
     : mRailRow_('Notes filed', t.noteCount,
         t.noteCoverage != null ? t.noteCoverage + '% coverage' : null);
   // #5 — team transfer volume. Only when the Transfer read succeeded
   // (INV-175: a failed auxiliary read must not render as "0 transfers");
   // transferPct is null without its own-sheet denominator (INV-129).
-  if (data.transferMeta && data.transferMeta.available && t.transferred != null) {
+  if (data.transferMeta && data.transferMeta.available && (t.transferred != null || mTeamWithheld_(t, 'transfers'))) {
     html += mTeamTransferRowHtml_(t, multiDay);
   }
   // M1 — the team's outbound calls (named when the tab could not be read).
@@ -2160,8 +2193,11 @@ function mRenderTeamMetrics_(data) {
   // the aggregate above; the note names the boundary so the shorter page
   // reads as designed, not as data that failed to load (INV-187's cousin).
   if (data.repView) {
-    html += '<div class="m-hint" style="margin-top:var(--space-md)">' + icon('info', 14) +
-      ' Team-level metrics only — the per-rep breakdown is visible to managers.</div>';
+    // F29: a gap in the trend is said — a day the server withheld, not a day
+    // with no calls.
+    var heldNote = mTrendWithheldNote_(data.trend, t.cohortMin);
+    html += '<div class="m-hint" id="m-team-repnote" style="margin-top:var(--space-md)">' + icon('info', 14) +
+      ' Team-level metrics only — the per-rep breakdown is visible to managers.' + (heldNote ? ' ' + esc(heldNote) : '') + '</div>';
   } else if (data.reps.length === 0) {
     html += '<div class="m-empty">No activity data for ' + esc(data.date) + '.</div>';
   } else {

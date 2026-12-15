@@ -391,6 +391,14 @@ function searchReference(query, opts) {
 const HB_WINDOW_SECS = 21600;        // six hours
 const HB_FEEDBACK_WINDOW_MAX = 30;   // feedback rows one reader may add in a window
 const HB_REQUEST_WINDOW_MAX = 5;     // topic requests one reader may add in a window
+// Cycle 28 F61: the handbook's OWN two append-only tabs had no limit — a
+// sign-off or its withdrawal (ReadMarks) and a quiz submission that is not
+// locked out (QuizAttempts) each added a row per call, and both tabs are read
+// whole on every page load. Generous for a person — a new hire signing a
+// chapter's sections in one sitting — and a ceiling for a page that keeps
+// calling.
+const HB_READS_WINDOW_MAX = 300;     // sign-offs and withdrawals one reader may make in a window
+const HB_QUIZ_WINDOW_MAX = 40;       // quiz submissions one reader may make in a window
 
 /** PURE — one more use against a window's count. `raw` is the stored
  *  `{n, until}` (or nothing); a window that has ended starts again. Returns
@@ -420,6 +428,24 @@ function hbWindowTake_(bucket, email, max, what) {
       cache.put(base, JSON.stringify(step.next), Math.max(1, Math.ceil((step.next.until - now) / 1000)));
       cache.put(seenKey, '1', HB_WINDOW_SECS);
     } catch (e) {}
+  } };
+}
+/** Cycle 28 F61 — the same count with NO memory of "the same thing twice": a
+ *  sign-off withdrawn and signed again is two real changes, and a quiz taken
+ *  again is a second attempt. { ok: false } at the limit; else { ok: true,
+ *  commit } — call commit() once the row is written, so a write that failed is
+ *  not counted. An unreadable cache lets the write through (a guard against a
+ *  flood, not an accounting). */
+function hbWindowCount_(bucket, email, max) {
+  const key = 'hb_win:' + bucket + ':' + hbStamp_(email);
+  const cache = CacheService.getScriptCache();
+  let raw = null;
+  try { raw = cache.get(key); } catch (e) { return { ok: true, commit: function () {} }; }
+  const now = Date.now();
+  const step = hbWindowStep_(raw, now, max, HB_WINDOW_SECS * 1000);
+  if (!step.ok) return { ok: false };
+  return { ok: true, commit: function () {
+    try { cache.put(key, JSON.stringify(step.next), Math.max(1, Math.ceil((step.next.until - now) / 1000))); } catch (e) {}
   } };
 }
 /** HB1.4 — a reader's section feedback (helpful, not helpful, out of date, a

@@ -2982,6 +2982,16 @@ function extractConstDecl_(name) {
   return src.slice(start, i);
 }
 
+/** Cycle 28 F29: the rep view of Team Metrics with everything it calls — the
+ *  floor read from the server source (never typed here), the cohort rule and
+ *  the totals and trend builders. Every pin that drives the rep view loads it
+ *  through this, so none of them can run an older half of it. */
+function loadTeamRepView_(ctx) {
+  const m = serverSource().match(/\nvar TEAM_REP_COHORT_MIN = \d+;/);
+  assert.ok(m, 'TEAM_REP_COHORT_MIN is a top-level number in the server source');
+  vm.runInContext(m[0], ctx);
+  ['teamCohortOk_', 'teamTotalsForRep_', 'teamTrendForRep_', 'teamMetricsRepView_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+}
 function extractConstObject(file, name) {
   // Server files resolve through serverSource() for the same reason
   // extractRawFunction does: "Code.js" is shorthand for "the server" (F1).
@@ -8804,7 +8814,7 @@ test('#4: the alert threshold is server-shipped (never client-mirrored) and driv
 
 test('#5: transfer rail rows are null-guarded — absence is not zero (INV-180)', () => {
   assert.ok(/if \(data\.transfer != null\)/.test(mopPartial), 'My Stats renders the row only when the scalar exists');
-  assert.ok(/data\.transferMeta && data\.transferMeta\.available && t\.transferred != null/.test(mopPartial),
+  assert.ok(/data\.transferMeta && data\.transferMeta\.available && \(t\.transferred != null \|\| mTeamWithheld_\(t, 'transfers'\)\)/.test(mopPartial),
     'Team renders it only when the Transfer read SUCCEEDED (INV-175 — a failed read is not "0 transfers")');
   // Server side: the team pct carries its own denominator or is null (INV-129).
   assert.ok(/transferMeta\.available && teamTotals\.transferCalls > 0/.test(mopCode),
@@ -11201,7 +11211,7 @@ test('getTeamMetrics endpoint cache: org-wide key, degraded rounds never cached'
   assert.ok(/if \(useTeamCache && !teamTotals\.noteCountPartial && !transferMeta\.error && !trendFailed && !\(obRes\.error && !obRes\.steady\) && !cdrPartialDaysDegraded_\(\)\) \{/.test(f),   // DQ1: nor a round read without the partial-day marks; MET-4: a failed trend read is degraded too; M1: a failed outbound read
     'the put is gated on the round being clean');
   assert.ok(/_TEST_OVERRIDE_CDR_SS_ID/.test(f), 'bypassed under the CDR test override (the getMyMetrics pattern)');
-  assert.ok(/team_metrics_v10:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v10: 26post S3; v9: cycle 26 DT1; v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
+  assert.ok(/team_metrics_v11:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v11: Cycle 28 F29, the counts of reps behind each figure; v10: 26post S3; v9: cycle 26 DT1; v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
 });
 
 test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card click-throughs', () => {
@@ -11212,8 +11222,7 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   // never ride to reps by default.
   const ctx = {};
   vm.createContext(ctx);
-  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);   // 26post F36
-  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
+  loadTeamRepView_(ctx);   // Cycle 28 F29: the floor and the two builders ride with it
   const full = {
     from: 'a', to: 'b', date: 'a', reps: [{ repName: 'X' }], teamTotals: { rung: 1 },
     unmatchedAgents: ['Z'], rosterWithNoCdr: ['Y'], likelyMismatches: [{}],
@@ -11222,11 +11231,11 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   };
   const rep = ctx.teamMetricsRepView_(full);
   assert.deepStrictEqual(Object.keys(rep).sort().join('|'),
-    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'queueSplit', 'transferMeta', 'queueRows', 'groupRows', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names; 26post S3: the window's split dates
+    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'queueSplit', 'transferMeta', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names; 26post S3: the window's split dates; Cycle 28 F29: no queue or department rows — the rep page never drew them, and a queue one rep transferred to is that rep's count
     'the rep payload is EXACTLY the aggregate whitelist — reps[]/diagnostics/meta/unknown fields never ride');
   assert.strictEqual(rep.repView, true);
   // 26post S3: the team's Spanish part is the bilingual reps' own — one or two people (g33, F36).
-  const sp = ctx.teamMetricsRepView_(Object.assign({}, full, { teamTotals: { rung: 9, spanish: { rung: 4, answered: 3 } } }));
+  const sp = ctx.teamMetricsRepView_(Object.assign({}, full, { teamTotals: { rung: 9, callReps: 3, spanish: { rung: 4, answered: 3 } } }));
   assert.ok(sp.teamTotals.rung === 9 && !('spanish' in sp.teamTotals), 'THE REGRESSION GUARD: a rep is never sent the team\'s Spanish figures');
   // Registry: the tab is visible to everyone now (the server shape is the
   // boundary); the client render treats a reps-less repView payload as the
@@ -22613,7 +22622,7 @@ test('MW-1: Metrics trends walk WORKDAYS — metricsWorkdayIsos_ behavioural, al
   assert.ok(/metricsWorkdayIsos_\(from, to\)\.forEach/.test(rng), 'getMyMetricsRange: the per-day trend walks workdays');
   assert.strictEqual((team.match(/metricsWorkdayIsos_\(/g) || []).length, 2, 'getTeamMetrics: BOTH trends (single-day 30-day + multi-day range) walk workdays');
   assert.ok(!/setUTCDate\(/.test(rng.slice(rng.indexOf('var trend = []'))) && !/setUTCDate\(rd\.getUTCDate/.test(team), 'no calendar walk survives in either');
-  assert.ok(/metrics_my_v7:/.test(my) && /metrics_range_v7:/.test(rng) && /team_metrics_v10:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
+  assert.ok(/metrics_my_v7:/.test(my) && /metrics_range_v7:/.test(rng) && /team_metrics_v11:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
   assert.ok(!/metrics_my_v[12]:|metrics_range_v[12]:|team_metrics_v[12]:/.test(my + rng + team), 'no v1/v2 key survives');
   const mock = fs.readFileSync(path.join(__dirname, '../../test/visual/mock.js'), 'utf8');
   const t30 = mock.slice(mock.indexOf('function trend30('), mock.indexOf('var FIXTURES = {'));
@@ -45213,7 +45222,7 @@ test('ED4: a written body\'s formatting — :::center / :::right … ::: aligns 
   r = hJ(ctx.edInsertDirective_('x', 1, 1, 'right'));
   assert.ok(r.text === 'x\n:::right\n\n:::' && r.text.slice(0, r.caret) === 'x\n:::right\n', 'an empty pair, the caret between');
   assert.strictEqual(ctx.ED_LOGO_MAX_BYTES, Number(/const EMPDOC_LOGO_MAX_BYTES = (\d+);/.exec(serverSource())[1]));
-  assert.ok(/edDocPaperHtml_\(doc\.title, doc\.bodyMd, \{ letterhead: doc\.letterhead/.test(extractFnFrom(ed, 'edRenderDoc_')), 'the reader reads a written document on its paper');
+  assert.ok(/edDocPaperHtml_\(doc\.title, shownMd, \{ letterhead: doc\.letterhead/.test(extractFnFrom(ed, 'edRenderDoc_')), 'the reader reads a written document on its paper (Cycle 28 F55: the body with its linked images refused)');
 });
 
 console.log('\nOperator round 2026-11-09 — DR1 (Dept Request audit list + the resolved reply)');
@@ -50925,7 +50934,7 @@ test('FQ2: the diagnostics purge note names the tab that hit its per-run cap and
 
 test('FQ3: a Team window in which no listed rep has a transfer row has no transfer figure — nothing beside "Calls —", a dash with the reason when the calls are in; never "Transfers 0" (driven + source)', () => {
   const c = vm.createContext({ String, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mTeamTransferRowHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+  ['mRailRow_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamTransferRowHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
   assert.strictEqual(c.mTeamTransferRowHtml_({ transferred: 0, transferPct: null, hasTransferData: false, hasCallData: false }, false), '', 'THE REGRESSION: "Transfers 0" under "Calls — not in yet"');
   const late = c.mTeamTransferRowHtml_({ transferred: 0, transferPct: null, hasTransferData: false, hasCallData: true }, false);
   assert.ok(/Transfers<\/span><span class="m-row-value">—<\/span><div class="m-row-sub">no transfer data for this day</.test(late), late);
@@ -50990,8 +50999,7 @@ test('FQ7: an outbound agent not on the roster is remembered by name, and Team M
   assert.ok(/out\.offRoster = agg\.offRoster\.slice\(0, CDR_OUTBOUND_OFFROSTER_MAX\);/.test(reader), 'kept beside the window, bounded');
   // The rep view: driven over a manager payload that carries a pair.
   const rv = vm.createContext({});
-  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
-  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), rv);
+  loadTeamRepView_(rv);   // Cycle 28 F29: the floor and the two builders ride with it
   const full = { from: 'a', to: 'b', date: 'a', teamTotals: {}, trend: [], transferMeta: {}, queueRows: [], groupRows: [], alertThreshold: 1, alertBand: 1, standardSource: 's',
     reps: [{ repName: 'Jo Tran' }], likelyMismatches: [{ roster: 'x', cdr: 'y' }],
     outboundMeta: { available: true, error: null, through: '2026-11-09', likelyMismatches: [{ roster: 'Jo Tran', cdr: 'Tran, Jo' }] } };
@@ -51301,8 +51309,7 @@ test('DQ1: a manager\'s Team Metrics row names the rep\'s partial days — dates
     'the marks are shown, and only the per-day figure is computed from them');
   // The rep view, driven over a manager payload with marked rows.
   const rv = vm.createContext({});
-  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
-  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), rv);
+  loadTeamRepView_(rv);   // Cycle 28 F29: the floor and the two builders ride with it
   const full = { from: '2026-11-03', to: '2026-11-10', date: '2026-11-03', teamTotals: { answered: 5 }, trend: [], transferMeta: {}, queueRows: [], groupRows: [], alertThreshold: 1, alertBand: 1, standardSource: 's',
     partialDaysUnavailable: true, reps: [{ repName: 'Jo Tran', partialDays: [{ date: '2026-11-05', credit: 0.5 }] }], outboundMeta: { available: true } };
   const view = JSON.stringify(rv.teamMetricsRepView_(full));
@@ -51687,7 +51694,7 @@ test('DS2: answered per CREDITED day — the days a rep took calls, a marked day
   assert.ok(/rep\.daysActive = cdr \? \(cdr\.daysActive \|\| 0\) : 0;\s*rep\.creditedDays = metricsCreditedDays_\(rep\.daysActive, rep\.partialDays\);\s*rep\.answeredPerDay = metricsPerCreditedDay_\(cdr \? cdr\.totalAnswered : null, rep\.creditedDays\);/.test(team),
     'each manager row: the days with calls, the credited days, and answered over them — null with no call data');
   assert.ok(!/creditedDays|answeredPerDay|handledPerDay/.test(team.replace(/rep\.(daysActive|creditedDays|answeredPerDay|handledPerDay) = [^\n]*\n/g, '')), 'nothing else on the row or in the totals reads it — no count, rate or total moves (DT1: the Handled twin is the one other reader of the credited days)');
-  assert.ok(/team_metrics_v(9|10):/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10|11):/.test(team), 'a cached row without the figure is never served (INV-85)');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   assert.ok(/answeredPerDay: /.test(mock) && /creditedDays: /.test(mock) && /daysActive: /.test(mock), 'the fixture rows mirror the three fields (INV-185)');
 });
@@ -51906,11 +51913,10 @@ test('DT1: Handled (adj.) per CREDITED day — the adjusted handled count over t
   // Where it sits: after the adjusted figures exist and the credited days are known — and it is the only new reader of them.
   assert.ok(team.indexOf('rep.creditedDays = metricsCreditedDays_(') < team.indexOf('rep.handledPerDay = ') && team.indexOf('rep.adjusted = metricsAdjusted_(') < team.indexOf('rep.handledPerDay = '));
   assert.ok(!/handledPerDay/.test(team.replace(/rep\.handledPerDay = [^\n]*\n/, '')), 'no total, count or rate reads it');
-  assert.ok(/team_metrics_v(9|10):/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10|11):/.test(team), 'a cached row without the figure is never served (INV-85)');
   // The rep view never carries a manager row.
   const rv = vm.createContext({});
-  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), rv);   // 26post F36
-  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), rv);
+  loadTeamRepView_(rv);   // Cycle 28 F29: the floor and the two builders ride with it
   const view = JSON.stringify(rv.teamMetricsRepView_({ from: 'a', to: 'b', date: 'a', teamTotals: {}, trend: [], transferMeta: {}, queueRows: [], groupRows: [], reps: [{ repName: 'Jo', handledPerDay: 11.6 }], outboundMeta: { available: true } }));
   assert.ok(!/handledPerDay|11\.6/.test(view), 'INV-124: the figure rides `reps`, which a rep is never sent');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
@@ -53294,27 +53300,27 @@ test('26post R7 (operator 2026-12-03, FO-26-9): a lower-case in / or / me is a s
 
 test('26post F36: a rep is sent nothing about the team\'s outbound calls — not the totals, not the adjusted figures built from them, not the tab\'s state; the intake half of the adjustment stays; a manager\'s payload is untouched (driven)', () => {
   const ctx = vm.createContext({ Object, JSON });
-  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);
-  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
+  loadTeamRepView_(ctx);   // Cycle 28 F29: the floor and the two builders ride with it
   const adj = { handled: 130, talkSec: 9000, talkFormatted: '2:30:00', outbound: { placed: 40, connected: 30, talkSec: 1800, talkFormatted: '0:30:00' },
     intakeTimed: 4, intakeAvgSec: 600, attSec: 72, attFormatted: '0:01:12', attExIntakeSec: 50, attExIntakeFormatted: '0:00:50' };
-  const tt = { answered: 100, missed: 5, tttSeconds: 7200, hasCallData: true, outboundPlaced: 40, outboundConnected: 30, outboundTalkSec: 1800, adjusted: adj };
+  const tt = { answered: 100, missed: 5, tttSeconds: 7200, hasCallData: true, callReps: 4, intakeReps: 3, outboundPlaced: 40, outboundConnected: 30, outboundTalkSec: 1800, adjusted: adj };
   const full = { from: 'a', to: 'b', date: 'a', teamTotals: tt, trend: [], transferMeta: {}, queueRows: [], groupRows: [], alertThreshold: 1, alertBand: 1, standardSource: 's',
     outboundMeta: { available: true, error: null, through: '2026-11-20' } };
   const rep = hJ(ctx.teamMetricsRepView_(full));
   assert.ok(!('outboundMeta' in rep), 'no outbound state');
-  assert.deepStrictEqual(Object.keys(rep.teamTotals).sort(), ['adjusted', 'answered', 'hasCallData', 'missed', 'tttSeconds'], 'THE REGRESSION: the three outbound totals rode the team totals to every rep');
+  assert.deepStrictEqual(Object.keys(rep.teamTotals).sort(), ['adjusted', 'answered', 'cohortMin', 'hasCallData', 'missed', 'withheld'], 'THE REGRESSION: the three outbound totals rode the team totals to every rep (Cycle 28 F29: the totals are built field by field — the call figures here, nothing about transfers or notes, whose counts this payload does not carry)');
   assert.deepStrictEqual(rep.teamTotals.adjusted, { outbound: null, intakeTimed: 4, intakeAvgSec: 600, attSec: 72, attFormatted: '0:01:12', attExIntakeSec: 50, attExIntakeFormatted: '0:00:50' },
     'the intake half stays; Handled calls and Talk incl. outbound — which give the outbound figure back by subtraction — do not');
   assert.ok(JSON.stringify(rep).indexOf('130') < 0 && JSON.stringify(rep).indexOf('1800') < 0 && JSON.stringify(rep).indexOf('"placed"') < 0, 'no outbound-derived number anywhere in the rep payload');
   assert.strictEqual(hJ(ctx.teamTotalsForRep_(Object.assign({}, tt, { adjusted: Object.assign({}, adj, { attExIntakeSec: null, attExIntakeFormatted: null }) }))).adjusted, null,
     'an adjustment that was only outbound leaves nothing to show');
   assert.strictEqual(tt.outboundPlaced, 40, 'the manager\'s object is not mutated (the cached payload is every caller\'s)');
-  // Every outbound key the team totals carry begins `outbound` — the copy drops by that prefix.
+  // Cycle 28 F29: the totals are an allow-list now, so the rule is that the builder NAMES no outbound key.
   const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
   const keys = (team.match(/teamTotals\.(\w+) = /g) || []).map((x) => x.replace(/teamTotals\.| = /g, ''));
   const ob = keys.filter((k) => /outbound/i.test(k));
-  assert.ok(ob.length >= 3 && ob.every((k) => /^outbound/.test(k)), 'non-vacuous, and every one is caught by the prefix: ' + ob.join(', '));
+  const builder = stripJsComments_(extractRawFunction('Code.js', 'teamTotalsForRep_'));
+  assert.ok(ob.length >= 3 && ob.every((k) => builder.indexOf(k) < 0) && !/tt\.spanish/.test(builder), 'non-vacuous, and the rep builder names none of them: ' + ob.join(', '));
   // The rail: a rep payload draws no outbound row and no outbound-derived adjusted row.
   const m = vm.createContext({ String, Math, M_ADJ_SEQ: 0, icon: () => '', mFmtTalk_: (x) => String(x),
     mRailRow_: (label, value, sub) => '<row>' + label + '=' + value + '|' + (sub || '') + '</row>' });
@@ -57180,15 +57186,14 @@ test('26post S3: the team payload — each rep\'s Spanish part rides the manager
   const src = stripJsComments_(serverSource());
   const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
   assert.ok(/spanish: cdr && cdr\.spanish \? cdr\.spanish : null,/.test(team) && /if \(rep\.spanish\) \{/.test(team), 'a manager row carries the rep\'s Spanish part; the team total sums them');
-  assert.ok(/team_metrics_v10:/.test(team) && /metrics_my_v7:/.test(src) && /metrics_range_v7:/.test(src) && /'cdr_metrics_v6'/.test(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8')), 'every cache that holds the new shape is bumped');
+  assert.ok(/team_metrics_v11:/.test(team) && /metrics_my_v7:/.test(src) && /metrics_range_v7:/.test(src) && /'cdr_metrics_v6'/.test(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8')), 'every cache that holds the new shape is bumped');
   const ctx = vm.createContext({});
-  vm.runInContext(extractRawFunction('Code.js', 'teamTotalsForRep_'), ctx);
-  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), ctx);
-  const v = JSON.parse(JSON.stringify(ctx.teamMetricsRepView_({ teamTotals: { rung: 5, activeReps: 3, recentReps: 4, attSeconds: 280, spanish: { rung: 2, answered: 2 } },
+  loadTeamRepView_(ctx);   // Cycle 28 F29: the floor and the two builders ride with it
+  const v = JSON.parse(JSON.stringify(ctx.teamMetricsRepView_({ teamTotals: { rung: 5, callReps: 3, activeReps: 3, recentReps: 4, attSeconds: 280, attFormatted: '0:04:40', spanish: { rung: 2, answered: 2 } },
     reps: [{ spanish: { rung: 2 } }], queueSplit: { column: true, days: 3, splitDays: 1, from: '2026-12-07', extra: 'x' } })));
   assert.ok(!('spanish' in v.teamTotals) && !('reps' in v), 'a rep is never sent a Spanish figure');
   assert.deepStrictEqual(v.queueSplit, { column: true, days: 3, splitDays: 1, from: '2026-12-07' }, 'the window\'s split dates ride, field by field (FQ7)');
-  assert.deepStrictEqual([v.teamTotals.activeReps, v.teamTotals.recentReps, v.teamTotals.attSeconds], [3, 4, 280], 'the card\'s team figures ride');
+  assert.deepStrictEqual([v.teamTotals.activeReps, v.teamTotals.recentReps, v.teamTotals.attFormatted], [3, 4, '0:04:40'], 'the card\'s team figures ride (Cycle 28 F29: the ones it draws — the formatted talk time, not the seconds beside it)');
 });
 
 test('26post S1: the headline card — the partner\'s goal sparkline (green above the target, amber below, a no-data day skipped), the figures grid, the Spanish cell beside whole totals, the split chip and the per-rep Spanish cell (driven)', () => {
@@ -57196,7 +57201,7 @@ test('26post S1: the headline card — the partner\'s goal sparkline (green abov
   const c = vm.createContext({ String, Number, Math, isFinite, Array, Object });
   c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   c.icon = () => '<i></i>';
-  ['mStatCell_', 'mHeroCardHtml_', 'mPctValueHtml_', 'mGoalSparkSvg_', 'mSpanishStatCells_', 'mSplitChipHtml_', 'mTeamStatCells_', 'mFmtTalk_', 'mNoCallData_', 'mNoCallCell_', 'mTeamSpanishCell_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  ['mStatCell_', 'mHeroCardHtml_', 'mPctValueHtml_', 'mGoalSparkSvg_', 'mSpanishStatCells_', 'mSplitChipHtml_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamStatCells_', 'mFmtTalk_', 'mNoCallData_', 'mNoCallCell_', 'mTeamSpanishCell_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
   // The goal sparkline.
   const tr = [{ pctAnswered: 90 }, { pctAnswered: null }, { pctAnswered: 80 }, { pctAnswered: 88 }];
   const svg = c.mGoalSparkSvg_(tr, 'pctAnswered', 85);
@@ -60173,6 +60178,369 @@ test('Cycle 28 F50 (driven): audio that cannot be played names the route that wo
   assert.ok(again.success && !again.duplicate && again.fileId !== fid && again.parts === 3 && again.have.length === 0, JSON.stringify(again));
   // The upload's own "drop the file again to finish it" is about an UNFINISHED upload, which does resume — it is left as it was.
   assert.ok(/did not arrive — drop the file again to finish it\./.test(extractRawFunction('Code.js', 'qaUploadFinish')));
+});
+
+console.log('\nCycle 28 Batch 7 — Access, PHI edges and intake state');
+
+const b7Rep_ = () => { const c = vm.createContext({}); loadTeamRepView_(c); return c; };
+const b7Floor_ = () => Number(serverSource().match(/\nvar TEAM_REP_COHORT_MIN = (\d+);/)[1]);
+// A manager's team totals with every figure the endpoint builds, each a number found nowhere else.
+const b7Totals_ = (over) => Object.assign({
+  rung: 4101, answered: 3907, missed: 194, pctAnswered: 95.3, tttSeconds: 71717, tttFormatted: '19:55:17', attSeconds: 263, attFormatted: '0:04:23',
+  activeReps: 6, recentReps: 9, callReps: 6, transferReps: 5, noteReps: 7, intakeReps: 3,
+  noteCount: 3344, noteFiller: 12, noteCoverage: 86, noteCountPartial: false, intakeNotes: 58, intakeNotesPartial: false,
+  transferred: 611, queueTotal: 598, transferCalls: 3955, transferPct: 15.4, hasTransferData: true, hasCallData: true, callDataPending: false,
+  outboundPlaced: 222, outboundConnected: 188, outboundTalkSec: 55555, spanish: { rung: 77, answered: 66, missed: 11, talkSec: 4242, reps: 2 },
+  adjusted: { handled: 4095, talkSec: 127272, talkFormatted: '35:21:12', outbound: { placed: 222, connected: 188, talkSec: 55555 },
+    intakeTimed: 41, intakeAvgSec: 780, attSec: 263, attFormatted: '0:04:23', attExIntakeSec: 251, attExIntakeFormatted: '0:04:11' },
+}, over || {});
+
+test('Cycle 28 F29 (driven): a figure may be sent to a rep when nobody made it or at least the floor did — one or two people\'s is theirs, and an UNKNOWN count is withheld, never assumed', () => {
+  const c = b7Rep_();
+  const n = b7Floor_();
+  assert.ok(n >= 3, 'the floor is the privacy boundary My Stats\' team line already keeps (INV-124) — at least 3, read from the source: ' + n);
+  assert.strictEqual(c.teamCohortOk_(0), true, 'a figure nobody made is nobody\'s');
+  for (let k = 1; k < n; k++) assert.strictEqual(c.teamCohortOk_(k), false, 'THE REGRESSION: a "team" figure ' + k + ' rep(s) made reached every rep');
+  [n, n + 1, 40].forEach((k) => assert.strictEqual(c.teamCohortOk_(k), true, String(k)));
+  [undefined, null, '', 'x', NaN, {}].forEach((k) => assert.strictEqual(c.teamCohortOk_(k), false, 'an unknown count (an older payload, a figure a later change forgets to count) is withheld: ' + String(k)));
+  assert.strictEqual(c.teamCohortOk_(String(n)), true, 'a count that came back from JSON as text still counts');
+});
+
+test('Cycle 28 F29 (driven): the team totals a rep is sent are BUILT field by field — the fields the rep page draws, nothing a later change adds, and never outbound or Spanish', () => {
+  const c = b7Rep_();
+  const tt = b7Totals_({ futureManagerTotal: 987654, overtimeHours: 31313 });
+  const before = JSON.stringify(tt);
+  const out = hJ(c.teamTotalsForRep_(tt));
+  assert.deepStrictEqual(Object.keys(out).sort(), ['activeReps', 'adjusted', 'answered', 'attFormatted', 'callDataPending', 'cohortMin', 'hasCallData', 'hasTransferData', 'missed',
+    'noteCount', 'noteCountPartial', 'noteCoverage', 'pctAnswered', 'recentReps', 'rung', 'transferPct', 'transferred', 'tttFormatted', 'withheld'],
+    'EXACTLY these — THE REGRESSION: it copied every key not named outbound*, adjusted or spanish, so each new total reached reps by default');
+  const flat = JSON.stringify(out);
+  ['987654', '31313', '222', '188', '55555', '4095', '127272', '4242', '"spanish"', '71717', '598', '3955', '"intakeNotes"', '"noteFiller"', 'callReps', 'transferReps', 'noteReps', 'intakeReps']
+    .forEach((x) => assert.ok(flat.indexOf(x) < 0, 'not sent: ' + x));
+  assert.deepStrictEqual(out.withheld, { calls: false, transfers: false, notes: false });
+  assert.strictEqual(out.cohortMin, b7Floor_(), 'the page is told the floor, so its sentence never carries a literal (g131)');
+  assert.deepStrictEqual(out.adjusted, { outbound: null, intakeTimed: 41, intakeAvgSec: 780, attSec: 263, attFormatted: '0:04:23', attExIntakeSec: 251, attExIntakeFormatted: '0:04:11' }, 'the intake half of the adjustment, as before (26post F36)');
+  assert.deepStrictEqual([out.rung, out.answered, out.missed, out.pctAnswered, out.attFormatted, out.tttFormatted, out.activeReps, out.recentReps, out.transferred, out.transferPct, out.noteCount, out.noteCoverage],
+    [4101, 3907, 194, 95.3, '0:04:23', '19:55:17', 6, 9, 611, 15.4, 3344, 86]);
+  assert.strictEqual(JSON.stringify(tt), before, 'the manager\'s object is not changed — the cached payload is every caller\'s');
+  assert.strictEqual(c.teamTotalsForRep_(null), null);
+});
+
+test('Cycle 28 F29 (driven): each group of figures rides behind the count of reps that made it — calls, transfers, notes and the intake line each withheld on their own, and coverage needs both of its halves', () => {
+  const c = b7Rep_();
+  const n = b7Floor_();
+  const callKeys = ['rung', 'answered', 'missed', 'pctAnswered', 'attFormatted', 'tttFormatted', 'activeReps', 'recentReps'];
+  // One colleague took calls that day.
+  for (let k = 1; k < n; k++) {
+    const one = hJ(c.teamTotalsForRep_(b7Totals_({ callReps: k, activeReps: k })));
+    callKeys.forEach((key) => assert.ok(!(key in one), 'THE REGRESSION ("Active 1 of 9" beside that person\'s rung, answered, missed and talk time): ' + key + ' at ' + k));
+    assert.strictEqual(one.adjusted, null, 'nor the adjusted line built from the same calls');
+    assert.deepStrictEqual(one.withheld, { calls: true, transfers: false, notes: false });
+    assert.ok(one.noteCount === 3344 && one.noteCoverage === null, 'the notes seven reps filed are shown; the COVERAGE is notes over answered, and would give the answered figure back');
+    assert.ok(one.transferred === 611, 'the transfers five reps made are shown');
+    ['4101', '3907', '95.3', '19:55:17', '0:04:23'].forEach((x) => assert.ok(JSON.stringify(one).indexOf(x) < 0, x));
+    assert.ok(one.hasCallData === true, 'that the day HAS call data is still said — the page draws a reason, not "no data"');
+  }
+  assert.ok('rung' in hJ(c.teamTotalsForRep_(b7Totals_({ callReps: n }))), 'at the floor the figures are sent');
+  // Transfers and notes, each on its own count.
+  const tr = hJ(c.teamTotalsForRep_(b7Totals_({ transferReps: n - 1 })));
+  assert.ok(!('transferred' in tr) && !('transferPct' in tr) && tr.withheld.transfers === true && tr.rung === 4101 && tr.hasTransferData === true);
+  const nt = hJ(c.teamTotalsForRep_(b7Totals_({ noteReps: 1 })));
+  assert.ok(!('noteCount' in nt) && !('noteCoverage' in nt) && !('noteCountPartial' in nt) && nt.withheld.notes === true && nt.rung === 4101);
+  // The intake line is two reps' timed forms.
+  const it = hJ(c.teamTotalsForRep_(b7Totals_({ intakeReps: n - 1 })));
+  assert.ok(it.adjusted === null && it.rung === 4101, 'the average the intake calls of one or two reps make is theirs; the call figures stand');
+  // A day nobody has call data for: zeros nobody made.
+  const none = hJ(c.teamTotalsForRep_(b7Totals_({ callReps: 0, activeReps: 0, rung: 0, answered: 0, missed: 0, pctAnswered: null, hasCallData: false, callDataPending: true, adjusted: null })));
+  assert.ok(none.withheld.calls === false && none.rung === 0 && none.hasCallData === false && none.callDataPending === true, JSON.stringify(none));
+  // An older payload — no counts at all — sends no figure.
+  const old = b7Totals_(); ['callReps', 'transferReps', 'noteReps', 'intakeReps'].forEach((k) => { delete old[k]; });
+  const o = hJ(c.teamTotalsForRep_(old));
+  assert.deepStrictEqual(Object.keys(o).sort(), ['adjusted', 'callDataPending', 'cohortMin', 'hasCallData', 'hasTransferData', 'withheld'], 'fail closed: ' + JSON.stringify(o));
+  assert.deepStrictEqual(o.withheld, { calls: true, transfers: true, notes: true });
+});
+
+test('Cycle 28 F29 (driven): the trend a rep is sent leaves out a day one or two colleagues worked — its figures nulled and the point marked, the count itself never sent; and the view carries no queue or department rows', () => {
+  const c = b7Rep_();
+  const n = b7Floor_();
+  const trend = [
+    { date: '2026-12-01', pctAnswered: 91, rung: 120, answered: 109, missed: 11, reps: n + 2 },
+    { date: '2026-12-02', pctAnswered: 77, rung: 3131, answered: 2424, missed: 707, reps: 1 },
+    { date: '2026-12-03', pctAnswered: 66, rung: 4141, answered: 2727, missed: 1414, reps: n - 1 },
+    { date: '2026-12-04', pctAnswered: null, rung: null, answered: null, missed: null, reps: 0 },
+    { date: '2026-12-07', pctAnswered: 88, rung: 50, answered: 44, missed: 6, reps: n },
+    { date: '2026-12-08', pctAnswered: 55, rung: 5151, answered: 2828, missed: 2323 },
+  ];
+  const before = JSON.stringify(trend);
+  const out = hJ(c.teamTrendForRep_(trend));
+  assert.deepStrictEqual(out[0], { date: '2026-12-01', pctAnswered: 91, rung: 120, answered: 109, missed: 11 });
+  [1, 2, 5].forEach((i) => assert.deepStrictEqual(out[i], { date: trend[i].date, pctAnswered: null, rung: null, answered: null, missed: null, withheld: true },
+    'THE REGRESSION: the holiday one colleague worked sat in the 30-day trend with their rung, answered and missed (an uncounted day is withheld too) — ' + trend[i].date));
+  assert.deepStrictEqual(out[3], { date: '2026-12-04', pctAnswered: null, rung: null, answered: null, missed: null }, 'a day with no call data is a gap, not a withheld day');
+  assert.deepStrictEqual(out[4], { date: '2026-12-07', pctAnswered: 88, rung: 50, answered: 44, missed: 6 }, 'at the floor');
+  ['3131', '2424', '707', '4141', '2727', '1414', '5151', '2828', '2323', '"reps"'].forEach((x) => assert.ok(JSON.stringify(out).indexOf(x) < 0, x));
+  assert.strictEqual(JSON.stringify(trend), before, 'the manager\'s trend is not changed');
+  assert.strictEqual(c.teamTrendForRep_(null), null, 'no trend stays no trend');
+  // The view.
+  const full = { from: '2026-12-01', to: '2026-12-08', date: '2026-12-01', teamTotals: b7Totals_(), trend: trend, reps: [{ repName: 'Jo Tran' }],
+    transferMeta: { available: true, error: null, queueColumns: ['A_Q_Sales'], queueWarning: 'w' }, queueRows: [{ queue: 'A_Q_Sales', transferred: 9191, reps: 1 }],
+    groupRows: [{ group: 'Sales', transferred: 9191, reps: 1, queues: [{ queue: 'A_Q_Sales', transferred: 9191, reps: 1 }] }], alertThreshold: 85, alertBand: 5, standardSource: 'sheet' };
+  const view = hJ(c.teamMetricsRepView_(full));
+  assert.ok(!('queueRows' in view) && !('groupRows' in view) && JSON.stringify(view).indexOf('9191') < 0, 'THE REGRESSION: a queue one rep transferred to rode to every rep with that rep\'s count, in rows the rep page never drew');
+  assert.deepStrictEqual(view.transferMeta, { available: true }, 'whether the transfer report was read, and nothing else about it');
+  assert.deepStrictEqual(view.trend, out, 'the view\'s trend is the withheld one');
+  assert.strictEqual(hJ(c.teamMetricsRepView_(Object.assign({}, full, { transferMeta: null }))).transferMeta, null);
+});
+
+test('Cycle 28 F29 (driven + source): the endpoint counts who MADE each figure — a rung call, calls on the transfer report, a note, a timed intake form — and each trend day; the key is bumped so no payload without the counts is served', () => {
+  const c = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'teamTrendDayReps_'), c);
+  const bd = { perRepDaily: { '2026-12-02': { Ann: { rung: 12 }, Ben: { rung: 0 }, Cy: { rung: 3 }, Di: null }, '2026-12-03': {} } };
+  assert.strictEqual(c.teamTrendDayReps_(bd, '2026-12-02'), 2, 'a row of zeros made no figure (the Dashboard cohort\'s rule — rung > 0)');
+  assert.strictEqual(c.teamTrendDayReps_(bd, '2026-12-03'), 0);
+  assert.strictEqual(c.teamTrendDayReps_(bd, '2026-12-09'), 0, 'no row that day');
+  assert.strictEqual(c.teamTrendDayReps_(null, '2026-12-02'), 0);
+  assert.strictEqual(c.teamTrendDayReps_({}, '2026-12-02'), 0);
+  const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
+  assert.ok(/callReps: 0, transferReps: 0, noteReps: 0, intakeReps: 0 \};/.test(team), 'the four counts start at zero on the totals');
+  assert.ok(/if \(rep\.totalRung > 0\) teamTotals\.callReps\+\+;/.test(team), 'calls: a rung call');
+  assert.ok(/if \(tr && tr\.totalCalls > 0\) teamTotals\.transferReps\+\+;/.test(team), 'transfers: calls on the Transfer tab (the figure\'s own denominator)');
+  assert.ok(/if \(noteCount > 0\) teamTotals\.noteReps\+\+;/.test(team), 'notes');
+  assert.ok(/if \(rep\.intakeTimed && rep\.intakeTimed\.timed > 0\) teamTotals\.intakeReps\+\+;/.test(team), 'the intake line');
+  // Counted in the same branch that sums the totals — a rep left out of the table is in neither.
+  const pushAt = team.indexOf('reps.push(rep);');
+  const sumAt = team.indexOf('teamTotals.rung += rep.totalRung;');
+  ['teamTotals.callReps++', 'teamTotals.transferReps++', 'teamTotals.noteReps++', 'teamTotals.intakeReps++'].forEach((x) => {
+    const at = team.indexOf(x);
+    assert.ok(pushAt > 0 && at > pushAt && Math.abs(at - sumAt) < 1500, x + ' sits with the sums');
+  });
+  assert.strictEqual((team.match(/reps: teamTrendDayReps_\((trendBreakdown, iso|rangeBreakdown, rIso)\),/g) || []).length, 2, 'both trends — the single day\'s 30 days and a range\'s own days');
+  assert.ok(/'team_metrics_v11:' \+ from \+ ':' \+ toDate/.test(team), 'INV-85');
+  // The fixture's verbatim copies run on the server's floor (the copies themselves are held by the F4 mirror pin).
+  const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
+  assert.strictEqual(Number(mock.match(/\nvar TEAM_REP_COHORT_MIN = (\d+);/)[1]), b7Floor_(), 'the fixture\'s floor is the server\'s');
+  ['teamCohortOk_', 'teamTotalsForRep_', 'teamTrendForRep_', 'teamMetricsRepView_'].forEach((f) => assert.ok(new RegExp('\\nfunction ' + f + '\\(').test(mock.slice(0, mock.indexOf('── end verbatim copies'))), f + ' is in the verbatim region'));
+  assert.ok(/var asRep = \/\[\?&\]role=rep\\b\/\.test\(window\.location\.search\);/.test(mock) && /return asRep \? teamMetricsRepView_\(full\) : full;/.test(mock), 'a rep persona is served the server\'s own builder');
+});
+
+test('Cycle 28 F29 (driven): the rep page says WHY a figure is not shown — the floor from the payload, never a literal — for the call cells, the transfer row and the trend; a manager\'s payload draws as before', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Math, isFinite, Array, Object });
+  c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => '<i></i>'; c.mMiniSparkSvg_ = () => '';
+  ['mStatCell_', 'mRailRow_', 'mSpanishStatCells_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTrendWithheldCount_', 'mTrendWithheldNote_', 'mTeamStatCells_', 'mTeamTransferRowHtml_', 'mFmtTalk_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  assert.strictEqual(c.mTeamWithheld_({ withheld: { calls: true } }, 'calls'), true);
+  [[{ withheld: { calls: false } }, 'calls'], [{ withheld: { calls: true } }, 'notes'], [{}, 'calls'], [null, 'calls'], [{ withheld: { calls: 'yes' } }, 'calls']]
+    .forEach((x) => assert.strictEqual(c.mTeamWithheld_(x[0], x[1]), false, JSON.stringify(x)));
+  assert.strictEqual(c.mTeamWithheldText_({ cohortMin: 5 }, 'took calls', false), 'Fewer than 5 reps took calls in this day, so the team figure is not shown — it would be one or two people’s own.', 'the payload\'s number');
+  assert.strictEqual(c.mTeamWithheldText_({}, 'filed notes', true), 'Too few reps filed notes in this range, so the team figure is not shown — it would be one or two people’s own.', 'no number sent, no number said (g131)');
+  assert.ok(!/Fewer than \d/.test(stripJsComments_(src)), 'no floor literal anywhere in the partial');
+  // The call cells.
+  const held = { hasCallData: true, cohortMin: 3, withheld: { calls: true, transfers: true, notes: false } };
+  const cells = c.mTeamStatCells_(held, false, false);
+  assert.strictEqual(cells.length, 1, 'one cell, as the no-data state draws');
+  assert.ok(/Calls/.test(cells[0]) && /—/.test(cells[0]) && /Fewer than 3 reps took calls in this day/.test(cells[0]) && !/undefined|NaN/.test(cells[0]), cells[0]);
+  assert.ok(/No call data for this day/.test(c.mTeamStatCells_({ hasCallData: false, withheld: { calls: false } }, false, false)[0]), 'no data is still "no data" — a different sentence');
+  const shown = c.mTeamStatCells_({ hasCallData: true, rung: 9, answered: 8, missed: 1, attFormatted: '0:04:00', tttFormatted: '0:32:00', activeReps: 4, recentReps: 6, withheld: { calls: false } }, false, false);
+  assert.ok(shown.length === 6 && /4 of 6/.test(shown[5]), 'at or above the floor: the six cells');
+  assert.strictEqual(c.mTeamStatCells_({ hasCallData: true, rung: 9, answered: 8, missed: 1, attFormatted: 'a', tttFormatted: 'b', activeReps: 1, recentReps: 6 }, false, true).length, 6, 'a manager (no `withheld` on the payload) sees a one-rep day whole');
+  // The transfer row.
+  const trRow = c.mTeamTransferRowHtml_(held, true);
+  assert.ok(/Transfers<\/span><span class="m-row-value">—<\/span><div class="m-row-sub">Fewer than 3 reps had calls on the transfer report in this range/.test(trRow), trRow);
+  assert.ok(/m-row-value">7</.test(c.mTeamTransferRowHtml_({ transferred: 7, transferPct: 3.5, withheld: { transfers: false } }, false)));
+  // The trend.
+  const tr = [{ date: 'a', pctAnswered: 90 }, { date: 'b', pctAnswered: null, withheld: true }, { date: 'c', pctAnswered: null }, null, { date: 'd', withheld: 'true' }];
+  assert.strictEqual(c.mTrendWithheldCount_(tr), 1, 'only a point the server marked — a no-data day is not one');
+  assert.strictEqual(c.mTrendWithheldNote_(tr, 3), '1 day in the trend is left out: fewer than 3 reps took calls on it, so its figure would be one or two people’s own.');
+  assert.strictEqual(c.mTrendWithheldNote_(tr.concat([{ withheld: true }]), null), '2 days in the trend are left out: too few reps took calls on each, so their figures would be one or two people’s own.');
+  assert.strictEqual(c.mTrendWithheldNote_([{ pctAnswered: 1 }], 3), '', 'nothing withheld, nothing said (g02 — a note that is always there is not read)');
+  assert.strictEqual(c.mTrendWithheldNote_(null, 3), '');
+});
+
+test('F61 (Cycle 28): the two handbook writers that had no limit — a reader\'s sign-off changes and quiz submissions are counted per reader in a window, asked BEFORE the lock, counted only for a row that was written; a sign-off withdrawn and signed again is three real rows; an unreadable cache lets the write through (driven)', () => {
+  // The counter, alone: no memory of "the same thing twice" (hbWindowTake_ has one; a second attempt at a quiz is not a repeat).
+  const p = hbServer_(Object.assign({ tabs: hbTabs_() }, HB_ENV));
+  const t1 = p.hbWindowCount_('x', 'a@x.org', 2); t1.commit();
+  const t2 = p.hbWindowCount_('x', 'a@x.org', 2);
+  assert.deepStrictEqual([t1.ok, t2.ok, 'already' in t2], [true, true, false]);
+  t2.commit();
+  assert.deepStrictEqual(hbPlain_(p.hbWindowCount_('x', 'a@x.org', 2)), { ok: false }, 'at the limit');
+  assert.strictEqual(p.hbWindowCount_('x', 'b@x.org', 2).ok, true, 'another reader');
+  assert.strictEqual(p.hbWindowCount_('y', 'a@x.org', 2).ok, true, 'another bucket');
+  const un = p.hbWindowCount_('z', 'a@x.org', 1);
+  assert.strictEqual(p.hbWindowCount_('z', 'a@x.org', 1).ok, true, 'a take that was never committed is not counted');
+  un.commit();
+  assert.strictEqual(p.hbWindowCount_('z', 'a@x.org', 1).ok, false);
+  // Sign-offs.
+  const sb = hb34World_(null, false);
+  hbAs_(sb, 'rep@ex.org');
+  const marks = () => (sb.__hbTabs.ReadMarks || [null]).length - 1;
+  const max = c26Const_(sb, 'HB_READS_WINDOW_MAX');
+  assert.ok(max >= 100 && max <= 1000, 'generous for a person signing a chapter\'s sections in one sitting (' + max + ')');
+  const ver = hbShown_(sb, 'section', 'man-1-1');
+  assert.strictEqual(sb.hbMarkRead('section', 'man-1-1', true, ver).success, true);
+  assert.strictEqual(sb.hbMarkRead('section', 'man-1-1', false).success, true);
+  assert.strictEqual(sb.hbMarkRead('section', 'man-1-1', true, ver).success, true);
+  assert.strictEqual(marks(), 3, 'signed, withdrawn, signed again: three rows — none is "a repeat"');
+  // A refusal for another reason is not counted: a sign-off of text that is not the handbook's.
+  const refused = hbPlainV_(sb.hbMarkRead('section', 'man-1-1', true, 'not-the-version'));
+  assert.deepStrictEqual([refused.success, !!refused.limited, marks()], [false, false, 3]);
+  let last = null;
+  for (let i = marks(); i < max; i++) last = sb.hbMarkRead('section', 'man-1-1', i % 2 === 0, ver);
+  assert.deepStrictEqual([last.success, marks()], [true, max], 'the refused sign-off above took nothing from the allowance');
+  const locksBefore = sb.__locks.n;
+  const over = hbPlainV_(sb.hbMarkRead('section', 'man-1-1', true, ver));
+  assert.deepStrictEqual([over.success, over.limited, /a lot of sign-offs in the last few hours/.test(over.error), marks()], [false, true, true, max], 'THE REGRESSION: a row per call, without end, into a tab every page load reads whole');
+  assert.strictEqual(sb.__locks.n, locksBefore, 'refused before the lock (g17)');
+  // Per reader, and per writer: the manager's sign-offs and the rep's quiz are not behind the rep's sign-off count.
+  assert.strictEqual(hbAs_(sb, 'boss@ex.org').hbMarkRead('section', 'man-1-1', true, ver).success, true, 'the limit is per reader');
+  assert.strictEqual(hbAs_(sb, 'rep@ex.org').hbSubmitQuiz('q-intro', HB32_RIGHT).success, true, 'a different allowance');
+  // Quiz submissions.
+  const q = hb32Sb_();
+  hbAs_(q, 'rep@ex.org');
+  const atts = () => (q.__hbTabs.QuizAttempts || [null]).length - 1;
+  const qMax = c26Const_(q, 'HB_QUIZ_WINDOW_MAX');
+  assert.ok(qMax >= 10 && qMax <= 200, String(qMax));
+  // A refusal that writes nothing is not counted.
+  assert.strictEqual(q.hbSubmitQuiz('q-intro', [1]).success, false);
+  assert.strictEqual(q.hbSubmitQuiz('nope', []).success, false);
+  let lastQ = null;
+  for (let i = 0; i < qMax; i++) lastQ = q.hbSubmitQuiz('q-intro', HB32_RIGHT);   // a PASS never locks: the path that had no limit at all
+  assert.deepStrictEqual([lastQ.success, atts()], [true, qMax]);
+  const qLocks = q.__locks.n;
+  const qOver = hbPlainV_(q.hbSubmitQuiz('q-intro', HB32_RIGHT));
+  assert.deepStrictEqual([qOver.success, qOver.limited, /a lot of quizzes in the last few hours/.test(qOver.error), atts(), q.__locks.n], [false, true, true, qMax, qLocks], 'THE REGRESSION: every passing submit was a row');
+  assert.strictEqual(hbAs_(q, 'ann@ex.org').hbSubmitQuiz('q-intro', HB32_RIGHT).success, true, 'another reader');
+  // A reader locked out of a quiz (three fails) is told THAT, and a refused attempt is not counted.
+  const lk = hb32Sb_();
+  hbAs_(lk, 'rep@ex.org');
+  for (let i = 0; i < 3; i++) lk.hbSubmitQuiz('q-intro', HB32_WRONG);
+  const refusedQ = hbPlainV_(lk.hbSubmitQuiz('q-intro', HB32_RIGHT));
+  assert.deepStrictEqual([refusedQ.locked, !!refusedQ.limited], [true, false]);
+  const store = hbPlainV_(lk.hbWindowStep_(null, 0, 1, 1));   // (the pure step still answers — the counter is its only new caller)
+  assert.strictEqual(store.ok, true);
+  // An unreadable cache: a guard against a flood, never a reason to lose a sign-off or an attempt.
+  const nc = hb34World_(null, false, { cacheFail: (k) => /^hb_win:/.test(k) });
+  hbAs_(nc, 'rep@ex.org');
+  const v2 = hbShown_(nc, 'section', 'man-1-1');
+  for (let i = 0; i < 4; i++) assert.strictEqual(nc.hbMarkRead('section', 'man-1-1', i % 2 === 0, v2).success, true);
+  assert.strictEqual(nc.hbSubmitQuiz('q-intro', HB32_RIGHT).success, true);
+  // The count follows the row in both writers.
+  [['Training.js', 'hbMarkRead'], ['Quiz.js', 'hbSubmitQuiz']].forEach((x) => {
+    const b = stripJsComments_(extractFnFrom(c26HbSrc_(x[0]), x[1]));
+    assert.ok(b.indexOf('hbWindowCount_(') > 0 && b.indexOf('hbWindowCount_(') < b.indexOf('hbWithLock_('), x[1] + ': asked before the lock');
+    assert.ok(b.indexOf('hbQuizAppend_(') > 0 && b.indexOf('hbQuizAppend_(') < b.indexOf('take.commit()'), x[1] + ': append, then count');
+  });
+});
+
+test('F12 (Cycle 28): kbRecordView reads its caller and its arguments BEFORE the lock, and one person adds at most KB_VIEW_RATE_MAX_PER_HOUR rows in a clock hour — counted after the row is written, never renewed past its hour; an unreadable cache lets the row through (driven)', () => {
+  const max = Number((/const KB_VIEW_RATE_MAX_PER_HOUR = (\d+);/.exec(serverSource()) || [])[1]);
+  assert.ok(max >= 60 && max <= 1000, 'far above a person reading, far below a page that keeps calling (' + max + ')');
+  const H = 3600000;
+  const mk = (o) => {
+    o = o || {};
+    const st = { rows: [], log: [], store: new Map(), ttl: new Map(), emp: { id: 'E1' }, now: 500 * H + 5, held: false, appendFail: false };
+    class D extends Date { static now() { return st.now; } }
+    const ctx = vm.createContext({ String, Number, Math, parseInt, Date: D, KB_VIEW_RATE_MAX_PER_HOUR: max,
+      getEmployeeInfo_: () => { st.log.push('caller'); return st.emp; },
+      CacheService: { getScriptCache: () => ({
+        get: (k) => { if (o.getFail) throw new Error('Service error: Cache'); return st.store.has(k) ? st.store.get(k) : null; },
+        put: (k, v, ttl) => { if (o.putFail) throw new Error('Service error: Cache'); assert.ok(!st.held, 'the count is written outside the lock'); st.store.set(k, v); st.ttl.set(k, ttl); } }) },
+      LockService: { getUserLock: () => ({ waitLock: () => { st.log.push('lock'); st.held = true; }, releaseLock: () => { st.held = false; st.log.push('unlock'); } }),
+        getScriptLock: () => { throw new Error('the project lock is never taken for a view row'); } },
+      getOrCreateKbViewsSheet_: () => ({ appendRow: (r) => { assert.ok(st.held, 'the append is inside the lock'); if (st.appendFail) throw new Error('sheet down'); st.rows.push(r); } }),
+      sheetSafeRow_: (r) => r, fmtDate_: () => 'D', fmtTime_: () => 'T' });
+    vm.runInContext(extractRawFunction('Code.js', 'kbRecordView'), ctx);
+    return { st, call: (a, b) => JSON.parse(JSON.stringify(ctx.kbRecordView(a, b))) };
+  };
+  let w = mk();
+  // Nobody signed in to the roster, and a call with no item: refused with no lock taken.
+  w.st.emp = null;
+  assert.deepStrictEqual([w.call('kb-1', 'drawer'), w.st.log], [{ success: false, error: 'Not authorized.' }, ['caller']], 'THE REGRESSION: a refused caller waited on the lock every rep shares, then held it');
+  w.st.emp = { id: 'E1' }; w.st.log.length = 0;
+  assert.deepStrictEqual([w.call('   ', 'drawer'), w.st.log], [{ success: false, error: 'Missing item id.' }, ['caller']]);
+  // One view: one row, one lock, counted under this clock hour.
+  w.st.log.length = 0;
+  assert.deepStrictEqual(w.call('kb-1', 'drawer:call notes!'), { success: true });
+  assert.deepStrictEqual([JSON.parse(JSON.stringify(w.st.rows)), w.st.log, Array.from(w.st.store)], [[['D T', 'kb-1', 'E1', 'drawer:callnotes']], ['caller', 'lock', 'unlock'], [['kb_view_rate:E1:500', '1']]]);
+  // To the limit, then refused — silently (the page fires this and reads no answer), with no lock and no row.
+  let r = null;
+  for (let i = 1; i < max; i++) r = w.call('kb-' + i, 'browse');
+  assert.deepStrictEqual([r, w.st.rows.length], [{ success: true }, max]);
+  w.st.log.length = 0;
+  assert.deepStrictEqual([w.call('kb-x', 'browse'), w.st.rows.length, w.st.log], [{ success: false, limited: true }, max, ['caller']], 'THE REGRESSION: a row a call, without end, into KbViews');
+  // Another person, at that moment.
+  w.st.emp = { id: 'E2' };
+  assert.deepStrictEqual(w.call('kb-1', 'browse'), { success: true });
+  w.st.emp = { id: 'E1' };
+  // The window is the clock hour: 59 minutes on, still refused; the next hour, open — and a count that is used every few minutes all day is never carried over.
+  w.st.now = 500 * H + 59 * 60000;
+  assert.strictEqual(w.call('kb-1', 'browse').limited, true);
+  w.st.now = 501 * H + 1;
+  assert.deepStrictEqual([w.call('kb-1', 'browse'), w.st.store.get('kb_view_rate:E1:501')], [{ success: true }, '1'], 'a new hour starts at one');
+  assert.ok(w.st.ttl.get('kb_view_rate:E1:501') >= 3600, 'the key outlives the hour it names');
+  // A row that could not be written is not counted, and the lock is released.
+  w = mk();
+  w.st.appendFail = true;
+  assert.deepStrictEqual([w.call('kb-1', 'b'), w.st.store.size, w.st.held, w.st.log], [{ success: false, error: 'sheet down' }, 0, false, ['caller', 'lock', 'unlock']]);
+  // An unreadable cache: every row is written, and nothing is counted from a guess.
+  w = mk({ getFail: true });
+  for (let i = 0; i < max + 5; i++) assert.strictEqual(w.call('kb-1', 'b').success, true);
+  assert.deepStrictEqual([w.st.rows.length, w.st.store.size], [max + 5, 0]);
+  w = mk({ putFail: true });
+  assert.deepStrictEqual([w.call('kb-1', 'b'), w.st.rows.length], [{ success: true }, 1], 'a count that could not be kept does not fail the row');
+});
+
+test('F55 (Cycle 28): the employee-document reader draws no image the integrity hash cannot vouch for — it agrees with the server\'s rule over a corpus, the rewritten body renders with no <img> but a content-addressed one, and the reader says how many it left out (driven)', () => {
+  const sb = buildSandbox([], {});
+  sb.icon = () => '<i></i>';
+  ['kbMd_'].forEach((n) => loadFunction(sb, 'kb/script_kb.html', n));
+  const ed = c26EdSrc_();
+  vm.runInContext(/var ED_IMAGE_REFUSED_TEXT = [^\n]+/.exec(ed)[0] + '\n' + extractFnFrom(ed, 'edDocRefuseImages_') + '\n' + extractFnFrom(ed, 'edImageNoteHtml_'), sb);
+  const c = hCtx_();
+  const key = 'kbimg:kbimg-' + 'a1b2c3'.repeat(4);
+  const corpus = [
+    ['Plain text, no image.', 0],
+    ['A [link](https://example.com/a.png) is not an image.', 0],
+    ['Ours: ![chart](' + key + ') only.', 0],
+    ['![logo](https://example.com/a.png)', 1],
+    ['Before ![logo](https://example.com/a.png "A title") after.', 1],
+    ['![x]( http://a.test/b.png )', 1],
+    ['![x](kbimg:not-a-key)', 1],
+    ['![x](KBIMG:kbimg-' + 'a'.repeat(24) + ')', 1],
+    ['![Doc image 1](kbdoc:1AbC:1)', 1],
+    ['![x](data:image/png;base64,AAAA)', 1],
+    ['![x](//cdn.test/p.png)', 1],
+    ['![](https://t.test/pixel.gif?who=rep)', 1],
+    ['Two: ![a](https://a.test/1.png) and ![b](https://b.test/2.png), one ours ![c](' + key + ').', 2],
+    ['Unclosed ![a](https://a.test/1.png', 1],
+    ['![a](https://a.test/1.png)\n\nNext paragraph stays.', 1],
+  ];
+  corpus.forEach((row) => {
+    const md = row[0], got = JSON.parse(JSON.stringify(sb.edDocRefuseImages_(md)));
+    assert.strictEqual(got.refused, row[1], md);
+    assert.strictEqual(!!c.empDocBodyLinkedImage_(md), row[1] > 0, 'the reader refuses exactly what the server would not issue: ' + md);
+    assert.strictEqual(c.empDocBodyLinkedImage_(got.md), null, 'and what is left is a body the server would issue: ' + got.md);
+    const html = String(sb.kbMd_(got.md));
+    const imgs = html.match(/<img\b[^>]*>/g) || [];
+    assert.ok(imgs.every((t) => /kbimg-[a-f0-9]{24}/.test(t)) && !/https?:\/\/(a|b|t|example|cdn)\./.test(html.replace(/<a\b[^>]*>/g, '')), 'no remote address is fetched by what is drawn: ' + html);
+    if (!row[1]) assert.strictEqual(got.md, md, 'nothing refused, nothing changed');
+  });
+  // THE REGRESSION, in the renderer's own terms: before the rewrite this body draws a remote <img>.
+  assert.ok(/<img\b[^>]*https:\/\/example\.com\/a\.png/.test(String(sb.kbMd_('![logo](https://example.com/a.png)'))), 'non-vacuity: the renderer DOES draw a linked image');
+  const out = sb.edDocRefuseImages_('Read this.\n\n![logo](https://example.com/a.png)\n\nThen sign.');
+  assert.strictEqual(out.md, 'Read this.\n\n[Image not shown]\n\nThen sign.', 'the text around it is as issued');
+  assert.strictEqual(sb.edDocRefuseImages_(null).md, '');
+  // The note.
+  assert.strictEqual(sb.edImageNoteHtml_(0), '');
+  assert.ok(/data-integrity="image"/.test(sb.edImageNoteHtml_(1)) && /An image in this document is not shown\. It was linked by a web address/.test(sb.edImageNoteHtml_(1)) && /The text is as issued\./.test(sb.edImageNoteHtml_(1)));
+  assert.ok(/3 images in this document are not shown\. They were/.test(sb.edImageNoteHtml_(3)));
+  // The reader: every body it draws went through the refusal, PDF note and written body alike.
+  const rd = stripJsComments_(extractFnFrom(ed, 'edRenderDoc_'));
+  assert.ok(/var held = edDocRefuseImages_\(shownMd\);\s*shownMd = held\.md;\s*body \+= edImageNoteHtml_\(held\.refused\);/.test(rd));
+  assert.ok(rd.indexOf('edDocRefuseImages_(') < rd.indexOf('kbMd_(shownMd)') && rd.indexOf('edDocRefuseImages_(') < rd.indexOf('edDocPaperHtml_('), 'before either draw');
+  assert.ok(!/kbMd_\(doc\.bodyMd|edDocPaperHtml_\(doc\.title, doc\.bodyMd/.test(rd), 'the stored body is never drawn as stored');
+  assert.strictEqual((rd.match(/doc\.bodyMd/g) || []).length, 2, 'both reads of the stored body feed shownMd');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
