@@ -182,7 +182,9 @@ ONE project (`web-app/`); the second project is the handbook app
     recording's audio is removed nightly, 30 days after its review is done
     or 90 when none is finished (Script Properties change the windows),
     and a manager can delete a recording from the queue — its audio goes
-    at once, its review stays (26post R6). Reviewers get chunked in-app playback with a
+    at once, its review stays (26post R6). A review that is reopened keeps
+    its done time, so its audio is not removed as never reviewed, and a
+    recording older than the list shows still opens from the Log (Cycle 28). Reviewers get chunked in-app playback with a
     waveform and click-to-seek, timestamped comments rendered as
     seek markers, structured scorecards (criteria editable in Admin →
     Config), per-agent stats, and a reviewer-calibration table. The

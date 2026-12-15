@@ -289,7 +289,10 @@ entry says which it is.
   first upload; the messages are not in the inbox or in Drafts — find them by
   the label or in All Mail). Do not delete or move those messages: the QA
   module plays a recording from them, and a deleted piece shows as "could not
-  be read from the mailbox (piece N of M)" — a manager drops the file again.
+  be read from the mailbox (piece N of M)". Dropping the same file in again
+  does NOT bring it back (it is answered "already in the queue"): a manager
+  deletes the recording and then drops the file in, which arrives as a new
+  recording while the old one keeps its review (Cycle 28 F50).
   The QA spreadsheet's **`QaUploadParts`** tab (auto-created) says which
   message holds which piece; do not edit it. **Limits:** 40 MB per recording
   (the playback cap); MP3, WAV, M4A or OGG, known by the file's first bytes,
@@ -336,6 +339,17 @@ entry says which it is.
   mailbox would not give up is removed by the nightly clean-up. The review
   (scores, comments, the Log, Stats, My Reviews) is kept. Audit action
   `QaRecordingDelete` (id and outcome only). Nothing to set.
+  **Since Cycle 28 Batch 6 (2026-12-15):** the `QaRecordings` row gains a
+  trailing **`DoneMs`** column (the header appears on its own, at the first
+  status change after the deploy) — when the review was last marked done. A
+  review that is reopened keeps it, so the clean-up no longer treats a
+  reopened review as never reviewed: its audio stays until the LATER of 30
+  days from that done time and 90 days from the day it was added (a `0` in
+  either property keeps it), and its row is never changed to "skipped — not
+  reviewed in time". A review reopened BEFORE this deploy has no done time
+  (the reopen overwrote it); mark it done again to stamp one. A deleted
+  recording can still be unshared and its reviewer released, from its detail
+  (open it from the Log). Do not edit `DoneMs` by hand. Nothing to set.
 
 <a id="operator-set-script-property-adp-ss-id"></a>
 - **Set Script Property `ADP_SS_ID`** to the real spreadsheet ID in

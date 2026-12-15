@@ -802,6 +802,20 @@ drawn (INV-557); Team Training's Assign form and the letterhead cards keep
 typed work across another action's reload (INV-556) — see
 [c28-batch-5](design-decisions.md#c28-batch-5).
 
+**Cycle 28 Batch 6 (2026-12-15):** QA — a recording the Recordings list does
+not show opens from the Log, Coaching or "Log an audit" (the page asks for the
+one row, INV-558); the list says how many recordings it shows of how many, and
+past 2,000 rows the coverage table and "Sample the gaps" say when finished
+reviews of the viewed periods were not read (INV-559). A deleted recording's
+detail is marked deleted and lets a manager unshare it or release its
+reviewer; its agent sees "recording deleted" in My Reviews and is not played
+it (INV-468). The nightly audio clean-up measures a reviewed recording from
+its done time, kept in the `DoneMs` column across a reopen, and a reopened
+review's audio stays until the later of the two windows (INV-560). Assign…
+lists the reviewers and every manager (INV-196). Audio that cannot be played
+names delete-then-drop as the way to bring it back — see
+[c28-batch-6](design-decisions.md#c28-batch-6).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

@@ -5952,6 +5952,19 @@ asserts it stays; the mutation bites.
   (2026-12-14): each email's own switch decides. Verify: the six "Cycle 28
   F30" pins (INV-551, INV-528).
 
+  **AMENDED (Cycle 28 F49, 2026-12-15): who can be assigned a recording.**
+  The server admits a `QA_MEMBERS` entry or any roster manager
+  (`qaCanReviewEmail_`, since operator note 8). The Assign prompt carried its
+  own test — the address had to be in the members list the payload shipped —
+  so it refused the managers the server would have taken, and refused
+  everyone while the list was empty, with a message that pointed at a Script
+  Property. A second copy of an admit rule, one side behind. `getQaQueue` now
+  ships `assignable` to managers, built by the same row test, and
+  `assignableUnread` when the roster could not be read; the prompt lists it,
+  checks only that an address was typed, and leaves the refusal to the
+  server, whose sentence is the toast. Verify: the pure pin "Cycle 28 F49
+  (driven)" and the "Cycle 28 F49 (DOM)" drive (INV-196).
+
 <a id="g132-a-test-that-appends-to-a-gate"></a>
 
 - **A test that APPENDS to a gate property or a LIVE tab owes
@@ -6690,6 +6703,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
 
 **AMENDED (26post QA-R1, 2026-11-30): a service that is switched off for the PROJECT is named as that.** The operator's proof met it first: Gmail's web API answered 403 "Gmail API has not been used in project … before or it is disabled" until "Gmail API" was added under Services in the editor. Left as it came, that refusal reads like a permissions problem with the mailbox, and the natural response is to look at the account. `qaUploadGmailRefusal_` gives it its own sentence — the API is not switched on for this Apps Script project, add "Gmail API" under Services — and `qaUploadStorePart_` marks a 401 or 403 `fatal`, so the page ends its run on the first one instead of reading and sending every remaining recording into the same answer; the rows it never reached say why. Pin: "a mailbox that refuses says what to fix" + the DOM drive of a fatal refusal.
 
+**AMENDED (Cycle 28 F50, 2026-12-15): a remedy that does not work is a wrong source with a to-do attached.** When a dropped-in recording's mailbox piece is missing, playback said the piece "could not be read from the mailbox — a manager can drop the file again", and the operator notes said the same. Dropping the same file in again is answered "already in the queue": `qaUploadBegin`'s duplicate check keys on the file's name and size, and the row is still there. The message was acted on, did nothing, and left the manager with a second message that contradicted the first. Both "cannot be played" answers now end with one sentence, `QA_AUDIO_REPLACE_NOTE`: the re-drop does not replace it; a manager deletes the recording and then drops the file in, which arrives as a new recording while the old one keeps its review. The upload's own "drop the file again to finish it" messages are about an UNFINISHED upload, which does resume, and were left. Before writing "do X" into an error, do X. Verify: the pure pin "Cycle 28 F50 (driven)", which drives the named route — the same file refused on a live row, accepted after the delete (INV-461).
+
 <a id="g143-a-leading-underscore-is-not-private"></a>
 
 - **A LEADING underscore is not private — `google.script.run` reaches every
@@ -7352,6 +7367,32 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   visible to the call router, or cuts; the handbook's wrapper always passes
   it and keeps its filter as a second check. Verify: the F48 pin, driven
   through the handbook's copy with twenty-five better-scoring articles.
+
+  **AMENDED (Cycle 28 F46 + F47, 2026-12-15 — FO-26-90): the QA queue's two
+  cuts.** (1) *A cap is a blind spot for a lookup by id.* `getQaQueue` ships
+  the newest 200 recordings. A Log card's title, a Coaching chip and a pending
+  pick in "Log an audit" each open a recording by its id, and the opener
+  looked the id up in the page's copy of that list and returned when it was
+  not there — no detail, no toast, no error. The list had no way to say it
+  was partial either: "(list capped)" beside a count. The opener now asks the
+  server for the one row (`qaGetRecording`: QA-gated, read-only, the queue's
+  own item shape) and tells "no such recording" from "could not look it up"
+  (g128); an answer that arrives after the reader moved on is dropped (g81).
+  The line under the table says which recordings are shown, from the
+  payload's numbers. (2) *A row-count tail, unsaid.* The queue, the coverage
+  join and "Sample the gaps" read the last 2,000 rows of the tab. Past that,
+  a finished review of the current period could be missing from coverage and
+  an agent read under target — and the sampler could assign more of that
+  agent's calls. The obvious flag, "the tab is longer than the tail", is the
+  permanent caution g02 warns about: once a team has 2,000 recordings it is
+  true for ever. So the server counts what the cut HID — one narrow read of
+  the unread rows, counted for the viewed period and the one before — and the
+  coverage table and the sampler speak only when finished reviews (or, for
+  the sampler, recordings) of those periods are behind the cut, or the count
+  could not be made. Still tails without a word: the Log's join to the
+  recordings (FO-28-30), Stats' and the Log's own truncation flags and the
+  exemptions ledger (FO-28-31). Verify: the "Cycle 28 F46" and "Cycle 28 F47"
+  pure pins and DOM drives (INV-558, INV-559).
 
 <a id="g153-clearing-the-roster-email-does-not-reach-the-gate-lists"></a>
 
@@ -8238,6 +8279,28 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   it with. Fires when you build a "for how long" check on a cache entry, a
   heartbeat or any expiring stamp. Verify: the B8 pins (the driven
   `liveIdleMin_` grid, and `recordPresence` writing both stamps).
+
+  **AMENDED (Cycle 28 F51, 2026-12-15): a stamp that a later action
+  OVERWRITES cannot date the earlier one.** The nightly QA audio clean-up
+  keeps a reviewed recording's audio 30 days from the day its review was
+  finished, and an unreviewed one 90 days from the day it was added. "The day
+  its review was finished" was read from StatusMs — the one stamp on the row,
+  rewritten by every status change. Reopen a finished review and the row is
+  not done, so the job measured it from the day it was added, removed its
+  audio as never reviewed and set the row to skipped with "Audio removed —
+  not reviewed in time": a false label on work a person had done. Same shape
+  as the presence stamp, from the other side: the record did not expire, it
+  was written over. The done time now has a trailing cell of its own,
+  `DoneMs`: Mark done stamps it, and leaving done keeps it (copying a legacy
+  row's StatusMs across first, while that still holds the done time —
+  `qaDoneStampFor_`). The plan reads the later of DoneMs and a done row's
+  StatusMs; a reopened review is kept until the LATER of the two windows —
+  the reviewed window alone would have removed some audio sooner than the
+  code it replaced — and is never relabelled. A review reopened before the
+  column existed has no done time left to copy; marking it done again stamps
+  it. RULE, extended: before a job measures "since X happened", check that
+  the cell it reads is written by X alone. Verify: the pure pin "Cycle 28 F51
+  (driven)" (INV-560, INV-461).
 
 <a id="g173-what-belongs-to-the-patient-on-a-form"></a>
 

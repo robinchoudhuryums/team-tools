@@ -5191,3 +5191,56 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   and is not on F90's list (FO-28-27).
 - **NOT verified:** nothing ran in a deployed project; the editor suite holds
   no test of these paths; every sheet, roster and RPC is a double.
+
+## Cycle 28 Batch 6 — QA: reach and recordings
+
+- **Pure ("Cycle 28 F46 … F51"):** nine tests on a new wrapper, `qa6Ctx_`,
+  over the QA-R1 sandbox (`qa1Ctx_`). F46 drives `qaGetRecording` — a row
+  older than the list's read, a deleted row, a string not shaped like an id
+  (no read made), no tab, the gate — and a second pin holds every open-by-id
+  path to the one opener and drives `qaListScopeText_`. F47 is two: the tail
+  count (`qaTailCut_`, `qaTailCutCount_`, `qaCoverageCutText_` — a tab past
+  the tail with nothing of the period behind the cut is NOT a caution; a
+  failed count is "could not be counted") and the sampler (the sentence on a
+  pick and on both refusals; the count taken before the lock, read off the
+  lock log). F48 drives unshare and release on a deleted row, the share and
+  the assign still refused, and the agent's playback answer after the scope
+  checks; a second pin is source-shape for My Reviews, the Log and the
+  pending picker. F51 drives `qaDoneStampFor_` as a grid, the status write,
+  the forget, and the plan over done, reopened, reopened-young and legacy
+  rows and a `{reviewed: 30, unreviewed: 0}` setting. F49 drives
+  `qaAssignableEmails_` and the prompt text. F50 drives the route the message
+  names: the same file refused on a live row, accepted after the delete.
+- **DOM ("Cycle 28 F46 / F47 / F48 / F49 (DOM)"):** seven drives — the
+  off-list open with three late answers (the view changed, a newer open, the
+  tab entered again), the Log card's hint, the deleted detail, My Reviews'
+  deleted card, the list and coverage lines (and their absence on a whole
+  list), the sample's warning toast, the Assign prompt.
+- **Older pins that followed the change:** the QaRecordings header literal in
+  QA-10 and QA-R2, the row builder `qa2Rec_` (18 wide), the R6 pin (share and
+  assign refuse a deleted row conditionally), Seams F1, the QA-R1 playback
+  message, the QA gate enumeration, the mock's Log entries. `qa-myrev-audio`
+  left the T6 grandfathered list — a DOM drive selects on it now, so it is a
+  hook and no longer bare.
+- **Bite-checks: 38 mutations, all bite** — 34 over the first commit (20
+  pure, 14 DOM), then 4 over the refined clean-up plan. No NO BITE.
+- **Not mutated, and said so:** the Log's pending-picker skip and
+  `getMyQaReviews`' deleted mark (source-shape pins), `getQaQueue`'s wiring of
+  `tailCut` and `assignable`, and the sampler's "before the lock" ordering
+  beyond the one driven order check.
+- **Mistakes of mine worth keeping:** `qa1Ctx_` already declares
+  `QA_STATUSES` — a second `var` in the sandbox is a redeclaration error, not
+  a shadow. A call the DOM harness auto-answers through `h.run.respond` is
+  NOT recorded in `h.run.calls`; record the arguments inside the responder.
+  `counts.mjs --write` killed part-way leaves the block half-written — run it
+  under `nohup` and check the block before committing.
+- **Visual:** the 17 QA scenarios shot; three are new —
+  `qa-detail-deleted-light-wide`, `qa-detail-deleted-dark-mobile`,
+  `qa-queue-cut-light-wide` — none in CI's gated subset. No overflow, page
+  error or missing fixture. One low-contrast pair, older than the batch and
+  first measured by the new dark scenario: a toned scorecard chip at 3.74:1
+  (FO-28-29).
+- **NOT verified:** nothing ran in a deployed project; the editor suite
+  gained one gate-list entry and was not run; every sheet, mailbox, roster
+  and RPC is a double; the `DoneMs` header's self-heal on a real, older tab
+  was not exercised.
