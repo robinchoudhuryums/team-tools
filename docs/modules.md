@@ -833,6 +833,23 @@ is limited to 240 rows a person per clock hour (INV-117). The handbook app —
 300 sign-off changes and 40 quiz submissions a reader per six hours
 (INV-424) — see [c28-batch-7](design-decisions.md#c28-batch-7).
 
+**Cycle 28 Batch 8 (2026-12-15):** the shared table — every table that is
+wider than its card fades the side that holds more; the QA queue and Team
+Punches' day table fold to a card per row below 1024px and keep their action
+column pinned at the right edge above it, and the QA coverage table folds
+(INV-564); Team Members folds by its grid's own width. QA — a deleted
+recording's review is closed: its detail lists what was scored and said with
+a line in place of the comment box and the score form, and the server refuses
+a new scorecard or comment; removing a comment still works (INV-468).
+Reference — a tree that could not be loaded says so in the main panel with
+Try again (it had been written into the tree, which a phone and the pop-out
+hide). Coaching — the board drops its two columns below 1024px. Admin →
+Config — the jump bar sticks below the tool tab strip (INV-565). The usage
+beacon's limit is of the clock hour (INV-567). The handbook app — the form
+viewer keeps Download and Close on screen, and on a phone the reader bar's
+"could not be loaded" sentence wraps — see
+[c28-batch-8](design-decisions.md#c28-batch-8).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

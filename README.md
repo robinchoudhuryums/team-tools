@@ -185,7 +185,8 @@ ONE project (`web-app/`); the second project is the handbook app
     and a manager can delete a recording from the queue — its audio goes
     at once, its review stays (26post R6). A review that is reopened keeps
     its done time, so its audio is not removed as never reviewed, and a
-    recording older than the list shows still opens from the Log (Cycle 28). Reviewers get chunked in-app playback with a
+    recording older than the list shows still opens from the Log; a deleted
+    recording's review is closed to new scores and comments (Cycle 28). Reviewers get chunked in-app playback with a
     waveform and click-to-seek, timestamped comments rendered as
     seek markers, structured scorecards (criteria editable in Admin →
     Config), per-agent stats, and a reviewer-calibration table. The

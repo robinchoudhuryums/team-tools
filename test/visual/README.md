@@ -16,7 +16,8 @@ lived) and exits non-zero on what a screenshot cannot show: sideways overflow,
 a page taller than its content (`verticalRunawayPx` past 200px), a text column
 narrower than a word (`narrowText`), a box its scenario says must be usable
 narrower than it needs (`tooNarrow`), a box it says sits centred that does not
-(`offCentre`), an RPC with no fixture, or an uncaught page
+(`offCentre`), a box it says must be in reach that is covered, cut off or
+missing (`covered`, Cycle 28 Batch 8), an RPC with no fixture, or an uncaught page
 error. The workflow's `visual-layout` job installs Playwright's Chromium and keeps
 the shots as an artifact when it fails. A finding owned elsewhere goes in
 `ci-gate.cjs`'s `KNOWN` list with its reason and a `match` — a piece of the
@@ -167,13 +168,30 @@ Playwright's own managed download.
     `HB_CENTRED([...])`); one more than 2px off — or not found — is listed
     with its offset. The handbook's reading column was 230px left of centre
     at 1920px and passed every width check. Printed under OFF CENTRE.
+  - `covered` (Cycle 28 Batch 8) — a scenario may name boxes a person must be
+    able to reach (`uncovered: [selector]`). Each is hit-tested 4px inside its
+    four corners: something else on top, a clipping ancestor or the window's
+    edge cutting it off, or not found, is listed with what was on top. It is
+    measured right after the post-hook wait, BEFORE the screenshots — the
+    matrix scrolls a clipped view to its bottom for the `-bottom` frame, and a
+    check after that measures the matrix's own scroll. A hook brings its
+    target into view with `window.scrollTo`; `scrollIntoView` also scrolls the
+    table's own wrapper and an `overflow: hidden` box, which is the fix's job.
+    Wide tables held their rows' buttons in cut columns with no page overflow
+    and no squeezed text. Printed under COVERED.
 - **Widths.** Most scenarios are a phone (390), the pop-out (360 / 480) or a
   desk (1440). Since cycle 26 there are also `TABLET` (800) and `HALF` (960)
   — a window beside another app, half a 1920px screen: the handbook's home,
   search and Profile, and one landing view per Team Tools tool. Nothing had
   looked there before; the handbook's hero column was 48px at 800. Since
   26post R5, `DESKTOP` (1920×1000): the handbook's reading column, measured
-  centred (`offCentre`).
+  centred (`offCentre`). Since Cycle 28 Batch 8, `LAPTOP` (1100×900): a
+  table is cut between 1024px and about 1400px too, and nothing had been shot
+  between `HALF` and the desk.
+- **`probe.mjs`** (Cycle 28 Batch 8) — measures ONE screen: `node probe.mjs
+  '<json>'` with the page, size, mode, tool, tab, a hook and an expression to
+  evaluate (the header comment lists the keys). For a before-and-after of a
+  layout fix; it gates nothing. Run `node build.mjs` first.
 - `shots/*.png` — the renders. Wide scenarios are fullPage; compact/mobile are
   viewport-clipped frames + a `-bottom` frame, because fullPage stitching
   PAINTS off-viewport fixed elements (the closed KB drawer, the mobile nav)

@@ -2503,7 +2503,9 @@ entry says which it is.
   plus a trailing `BootTiming` JSON cell on the landing-view row since
   2026-09-04 (`{shell,state,view}` ms — see the boot-timing note in the
   observability KDD), never content. Written by `recordViewEnter` (rep-gated, USER lock,
-  rate-capped 120/hr/rep; the client throttles to one send per view per
+  rate-capped 120 rows a rep per CLOCK hour since Cycle 28 FO-28-39 — the
+  key names its hour; before, a write renewed the count and it ran for the
+  day; the client throttles to one send per view per
   5 min and skips View-as previews); read by the admin-gated
   `getViewUsageStats` behind the Admin → Overview "Feature usage" panel
   (bounded 8000-row tail, 7d/30d windows). Grows slowly. **Retention since

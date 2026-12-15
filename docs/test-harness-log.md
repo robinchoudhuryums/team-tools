@@ -5308,3 +5308,59 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   not run; every cache, lock, sheet and RPC is a double; no scenario was
   walked in a browser; a real pre-F44 document with a linked image was not
   to hand.
+
+## Cycle 28 Batch 8 — Failures and controls that were out of sight
+
+- **Pure:** seven tests. "Cycle 28 F93 (driven)" drives the cue's pure rule
+  (`mtScrollCueState_`) over a grid of widths and scroll positions and the
+  wrapper mark `mtRenderTable_` writes for a pinned table; "Cycle 28 F93: the
+  cue is wired once…" holds the boot wiring, the fold and the pin in the
+  shared table's CSS (the pin's surface and tint read without a fallback,
+  `tr[hidden]` restated) and the three tables that opt in. "Cycle 28 F92 + F85
+  + F86" holds `--tool-tabs-h` and the jump bar's `top`, the form viewer's
+  flex column with no window-height guess, and the phone rule that lets the
+  bar's sentence wrap. "Cycle 28 FO-28-39 (driven)" drives `recordViewEnter`:
+  the cap at the constant, a failed append not counted, an unreadable count
+  let through, the count gone at the next clock hour. "Cycle 28 FO-28-32
+  (driven)" drives `qaAddComment` and `qaSaveScorecard` on a deleted and a
+  live row (nothing appended, no audit row, the sentence by name) and
+  reads `qaDeleteComment`'s source for no deleted test; its partner holds the page's sentence and
+  the frozen test. "Cycle 28 Batch 8: the matrix measures…" holds the
+  `covered` measurement's order (before the screenshots), CI's findings, the
+  new scenarios in the subset, and that each names the box it holds. No pin
+  forbids `scrollIntoView` in a hook — the rule is held by the visual bites
+  and INV-566.
+- **DOM:** three drives. "Cycle 28 F93 DOM" draws a table wider than its
+  card, scrolls it, resizes it, and draws one that fits (no mark). "Cycle 28
+  F91 DOM" fails the tree read by `{error}` and by transport and reads the
+  main panel, then presses Try again. "Cycle 28 FO-28-32 (DOM)" opens a
+  deleted recording's detail with a scorecard and a comment and a live one.
+- **The visual matrix:** a `LAPTOP` width (1100×900); a new measurement,
+  `covered` (scenario option `uncovered: [selector]` — each box hit-tested 4px
+  inside its four corners; something on top, a clipping ancestor, the
+  window's edge, or not found, is a finding); six new scenarios
+  (`qa-queue-actions-light-laptop` / `-tablet`, `manage-punches-light-laptop`
+  / `-half`, `admin-team-light-laptop` / `-half`) and `uncovered` on five
+  existing ones. CI's subset gained the three laptop scenarios and passed. A
+  wider re-shoot (the metrics, manage, QA, coaching, admin, training,
+  employee-doc, Spanish and Dept Request scenarios) found no layout finding —
+  its contrast findings were not read. `probe.mjs` (new) measures one screen
+  from a JSON description — a before/after tool, not a gate.
+- **Older pins that followed the change:** the F48 pin (a deleted
+  recording's sentence), PR4-5 (the coaching fold), the Team Members fold pin
+  (900px → the container query and 1023px), and the T6 ratchet's
+  grandfathered list (`mt-detail` has a rule now; the list shrank by one).
+- **Bite-checks:** 17 source mutations — 16 bite (6 DOM, 10 pure); `max > 1`
+  in `mtScrollCueState_` is an equivalent mutant (the two comparisons after it
+  imply it), recorded, and `x < max - 1` bites in its place. 7 visual
+  mutations, each a fix undone, rebuilt and shot: 6 fire `covered` across ten
+  scenarios; F86's cannot — the scenario holds Try again, not the cut
+  sentence (FO-28-44). The first visual bites found two faults in the new
+  check (g116's thirty-fourth and thirty-fifth): measured after the matrix's
+  own scroll, and hooks whose `scrollIntoView` scrolled the wrapper too.
+- **A mistake of mine worth keeping:** an unescaped apostrophe in a pin title
+  left `run.js` unparseable in a local commit; caught before the push.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run (no editor test was added for the two refusals — the pure pins
+  drive the real server functions); no scenario was walked by a person;
+  Safari and Firefox were not measured.

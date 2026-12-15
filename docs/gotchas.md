@@ -2983,6 +2983,29 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   shot. The button now sits on its own line under the day
   (`.pay-stmt-confirm-row`), where the adjustment lines already are.
 
+  **AMENDED (Cycle 28 F93 + F87, 2026-12-15): a seventh — a table cut in two
+  ranges, its buttons in the part that is cut.** The QA queue, QA coverage,
+  Team Punches' day table and Team Members were wider than their cards, and
+  each scrolled (or clipped) inside it with nothing to say so. Measured, a
+  table is cut in TWO ranges that need different answers: below the shell's
+  1024px a card is about 568px (the QA queue's 1456px of table in it), and
+  from 1024px to about 1400px — a laptop, half a 1920px screen — it is
+  700–850px (1155px of queue in 852 at 1100px). The matrix shot nothing
+  between 960 and 1440px, and no measurement it had fired: no page overflow,
+  no squeezed text. So the shared table answers each range: below 1024px a
+  row folds into a card of label/value pairs with its actions last
+  (`mt-cards`); from 1024px the action column is pinned at the right edge
+  (`mt-pin`), painting the row's surface under its tint; and every
+  `.m-table-wrap` fades the side that holds more. Team Members was a grid
+  that CLIPS, cut from 901px to 1123px — wider than any media fold could
+  name — so it folds by its own width, a container query. The Coaching board
+  dropped its two columns below 720px and was cut from 721 to 1023px; its
+  folds are the shell's breakpoint now. RULE: a table whose columns can hold
+  buttons says which range it is cut in, and answers that range — a fold
+  where the container runs out of room (the fifth lesson, again), a pinned
+  column where only the columns do. Verify: INV-564 + the `covered`
+  scenarios (INV-566).
+
 <a id="g73-the-hidden-attribute-loses-to-any-class"></a>
 
 - **The `hidden` attribute LOSES to any class rule that sets `display`
@@ -4963,6 +4986,8 @@ asserts it stays; the mutation bites.
 **Three more from Cycle 28 Batch 2 (2026-12-11).** *A fixed date, again (F63, FO-27-3).* Two more Day Edit drives (FO-26-61, FO-26-62) held hand-typed December dates that leave the 30-day window in early January; they now take a weekday three or more days back (`deRecentWeekday_`). To find any others, both harnesses were run with every clock moved 60 days on — Node's Date and each jsdom window's, by a preload — and passed in full; the same run over the previous commit failed exactly those two drives, so the sweep was not vacuous. The preload is not in the repository (FO-28-11). *A flaky pin that was telling the truth (F64).* "Batch H: a PDF is checked…" overflowed the stack about one run in many and passed on the rerun, so it had been filed as a harness quirk (FO-26-111, FO-26-43). It was the code: `empDocPdfItem_` matched the whole data URL with one regex, and the engine's backtracking matcher recurses per character when its optimiser has not run — "Maximum call stack size exceeded" at a few million characters, a PDF of about 3 MB. The payload is walked a character at a time now (`empDocPdfBase64Of_`), and the pin runs the large case in a child process with the optimiser off. *Two NO BITEs that were about the pin's reach.* The F39 pin drove the pure split and read the endpoint's source, and a mutation that dropped the "still to come" list from the export survived — nothing drove the export; it does now. The F54 DOM pin asserted the Sign button was disabled, and a mutation that built it ENABLED survived — the loader's first act disables it too, so the markup was never seen alone; the pin now reads it with the loader stubbed out. RULES: before calling a pin flaky, find the input at which it fails; a helper pinned beside its caller's source is not the caller driven; when two pieces of code set the same state, observe each with the other out of the way.
 
 **A thirty-third instance — a pin on the real clock inherits the job's calendar (Cycle 28 FO-28-13, 2026-12-14).** Since 26post R8 the handbook's reminder run sends nothing on a Saturday or Sunday. Three pins written before that — "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" — drive `hbSendTrainingReminders()` for other reasons (its outcome record, the unreadable changelog, a cut-off run) and ran it on the real clock, so each expected emails on a day the run sends none. They were red every weekend (UTC), on every branch, and with them `counts.mjs --check` and CI's client-tests job: found on Saturday 2026-12-12, when the Batch 3 push went red on tests it had not touched. The same commit before the batch failed the same three on the same clock, which is how it was told apart from the batch. Each world now takes a clock (`hb34Clock_`) set to a workday computed from TODAY — now on a weekday, the same time on Monday after a weekend (`hbWorkdayMs_`) — and the one outer read of "today" in F54 uses the same instant. The first draft of the helper read `Date.now()` and got 2026-09-28: an earlier pin leaves this realm's `Date.now` frozen while `new Date()` runs on (the seventeenth instance, met again), so the helper reads `new Date()`. A new pin drives the helper and holds a DERIVED net over the test file itself: every test that calls the run hands its world a clock. Checked by running the pure harness on each of the seven days of the week, and the DOM harness on a Saturday and a Sunday, with every clock moved by a preload that is not in the repository (FO-28-11). RULE: a pin that drives a scheduled job names its clock; "today" is an input like any other. Verify: the pure pin "FO-28-13 (Cycle 28)".
+
+**A thirty-fourth and thirty-fifth — a layout check that measured the wrong moment, and a hook that did the fix's work (Cycle 28 Batch 8, 2026-12-15).** The matrix gained a measurement, `covered` (INV-566): a box a scenario names must be in reach. Its first bite-checks — a fix undone, the page rebuilt, its scenario shot — gave two answers that were about the tool. *The moment.* The check ran after the matrix scrolls a clipped (mobile, compact) view to its bottom for the `-bottom` frame, so a button in plain reach when the page settled read as "under the edge of the window", and the finding was the matrix's own scroll. It runs right after the post-hook wait now, before either screenshot. *The hook.* The new scenarios brought their target into view with `scrollIntoView`, which scrolls EVERY scrollable ancestor — the table's own wrapper sideways included, and an `overflow: hidden` box — so with the fix undone the hook itself brought the cut button into reach, and six scenarios still passed. The hooks move the window only (`window.scrollTo`); then six of seven visual bites fired, across ten scenarios. RULES: a measurement taken after the harness acts on the page measures the harness; a scenario's set-up must not do what the code under test is supposed to do. Verify: the pure pin "Cycle 28 Batch 8: the matrix measures a box that must be in reach…".
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
@@ -7926,6 +7951,17 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   scroller. Verify: M5a-FU2 (derived from the scrollers' own padding rules) +
   the `reference-manual-backchip-*` and `reference-drawer-backto-*` shots.
 
+  **AMENDED (Cycle 28 F92, 2026-12-15): the strip above is sticky too.** The
+  tool tab strip sticks at the top of the page, so a bar inside a view that
+  sticks at `top: 0` sticks UNDER it: Admin → Config's jump bar lost its top
+  50px (41px in the pop-out) to the strip on every scroll, at every width —
+  covered, not overflowing, so nothing measured it. The strip's height is a
+  token, `--tool-tabs-h` (50px; 41px under `:root[data-compact="1"]`), and
+  the bar sticks at `top: var(--tool-tabs-h)`. RULE, extended: a sticky
+  bar's `top` is every sticky thing above it, not only its scroller's
+  padding. `.qa-det-left` sticks at 12px and was not measured (FO-28-42).
+  Verify: INV-565 + `admin-config-scrolled-light-*` (`covered`).
+
 <a id="g163-an-adjustment-that-names-a-type-must-say-which"></a>
 
 - **An adjustment that names a punch TYPE on a day that may hold several of
@@ -8203,6 +8239,17 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   window is "since the last quiet spell", not the one in the constant's name.
   Verify: the pure pins "F61 (Cycle 28)" and "F12 (Cycle 28)" (INV-424,
   INV-117).
+
+  **AMENDED (Cycle 28 FO-28-39, 2026-12-15): the usage beacon takes the
+  hour's key.** `recordViewEnter` was the self-renewing shape the paragraph
+  above names: its count's expiry was renewed by every row, so for a rep
+  who changed tab at least once an hour the count never lapsed and the
+  per-hour limit became a limit on the working day — past it, their tab
+  changes went unrecorded, so ViewUsage under-counted the people who use the
+  app most. Its key names its clock hour now, the count is read before the
+  user lock and written after the row only when the row was written, and an
+  unreadable count lets the row through. Verify: the pure pin "Cycle 28
+  FO-28-39 (driven)" (INV-567).
 
 <a id="g168-an-important-on-root-loses-to-a-declaration-on-body"></a>
 

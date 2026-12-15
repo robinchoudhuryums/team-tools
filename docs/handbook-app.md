@@ -317,6 +317,11 @@ plans and quizzes are cards ("Reaches N people", or nobody while archived).
   drawn, how many pages; a form of two pages or more gets **Page k of n** with
   previous and next, following the reader's scroll (`hbFormPageIndex_`). The
   pages are a focusable, labelled region, so a keyboard can scroll them.
+- **Cycle 28 F85.** The viewer is a flex column whose pages take the room
+  the header and footer leave, so Download and Close are on screen at every
+  size (at 1440×900 the dialog had been 54px taller than its box). On a
+  phone the reader bar's "could not be loaded" sentence wraps to two lines
+  rather than ending in an ellipsis (F86).
 
 ## Keyboard and screen readers (HB2.4)
 
