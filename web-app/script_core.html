@@ -321,6 +321,7 @@ window.addEventListener('unhandledrejection', function (e) {
 //  INIT
 // ════════════════════════════════════════════════════════════════════════════
 window.addEventListener('load', () => {
+  try { mtScrollCueInit_(); } catch (e) {}   // F93 (Cycle 28): the one scroll cue for every table
   BOOT_T.stateStart = bootNow_();   // stamped BEFORE the call — a synchronously-answered RPC (the DOM harness) must still measure
   google.script.run
     .withSuccessHandler(state => {
@@ -2391,7 +2392,53 @@ function mtDateRangeToggle_(scope, rowId) {
 //   empty:   html shown when rows is empty
 //   tableClass: an extra class on the <table> (charset-restricted) — optional
 //   dataLabels: true → every <td> carries data-label="<column label>", so a
-//            caller's narrow-screen rule can lay a row out as a card — optional
+//            caller's narrow-screen rule can lay a row out as a card — optional.
+//            With tableClass 'mt-cards' the shared fold does it (F93, Cycle 28).
+/** PURE (Node-pinned) — F93 (Cycle 28): which side(s) of a sideways scroller
+ *  hold more than is showing: '', 'right', 'left' or 'both'. A pixel of
+ *  rounding is not "more". */
+function mtScrollCueState_(scrollLeft, scrollWidth, clientWidth) {
+  var max = Number(scrollWidth) - Number(clientWidth);
+  if (!(max > 1)) return '';
+  var x = Number(scrollLeft) || 0;
+  var left = x > 1, right = x < max - 1;
+  return left && right ? 'both' : right ? 'right' : left ? 'left' : '';
+}
+/** F93 — ONE scroll cue for every table: each `.m-table-wrap` says which way
+ *  it holds more (`data-more`), and the stylesheet fades that edge. Written
+ *  only when it changed, so the observer below never feeds itself. */
+function mtScrollCueSync_() {
+  MT_CUE_QUEUED = false;
+  var els = document.querySelectorAll('.m-table-wrap');
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i], want = mtScrollCueState_(el.scrollLeft, el.scrollWidth, el.clientWidth);
+    if ((el.getAttribute('data-more') || '') === want) continue;
+    if (want) el.setAttribute('data-more', want); else el.removeAttribute('data-more');
+  }
+}
+var MT_CUE_QUEUED = false;
+function mtScrollCueQueue_() {
+  if (MT_CUE_QUEUED) return;
+  MT_CUE_QUEUED = true;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(mtScrollCueSync_); else setTimeout(mtScrollCueSync_, 16);
+}
+/** Wired ONCE at boot: a table is drawn (any change under <body>), scrolled
+ *  sideways (scroll does not bubble — the listener captures), or its room
+ *  changes (a resize). No table registers itself, so none can be missed. */
+function mtScrollCueInit_() {
+  if (mtScrollCueInit_.done) return;
+  mtScrollCueInit_.done = true;
+  document.addEventListener('scroll', function (e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains('m-table-wrap')) mtScrollCueQueue_();
+  }, true);
+  window.addEventListener('resize', mtScrollCueQueue_);
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver(mtScrollCueQueue_).observe(document.body, { childList: true, subtree: true });
+  }
+  mtScrollCueQueue_();
+}
+
 function mtRenderTable_(opts) {
   opts = opts || {};
   var cols = opts.columns || [];
@@ -2451,7 +2498,10 @@ function mtRenderTable_(opts) {
     return tr;
   }).join('');
   var tcls = opts.tableClass ? ' ' + String(opts.tableClass).replace(/[^\w -]/g, '') : '';
-  return '<div class="m-table-wrap"><table class="m-table' + tcls + '"><thead><tr>' + thead +
+  // F93 (Cycle 28): a table that pins its action column says so on the WRAP,
+  // where the scroll cue is drawn — a pinned table's cue is not the edge fade.
+  var pinAttr = /(^| )mt-pin( |$)/.test(tcls) ? ' data-pin="1"' : '';
+  return '<div class="m-table-wrap"' + pinAttr + '><table class="m-table' + tcls + '"><thead><tr>' + thead +
     '</tr></thead><tbody>' + body + '</tbody></table></div>';
 }
 

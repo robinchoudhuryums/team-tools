@@ -43,6 +43,11 @@ const MOBILE = { width: 390, height: 844 };
 // another app, half a 1920 screen. The handbook's rail is still on screen there.
 const TABLET = { width: 800, height: 900 };
 const HALF = { width: 960, height: 900 };
+// Cycle 28 F93: a laptop, or a window beside another — ABOVE the shell's 1024px
+// fold, where the sidebar is on screen and a view has ~850px. The matrix shot
+// nothing between 960px and 1440px, which is where a seven-column table is
+// wider than its card and nothing folds.
+const LAPTOP = { width: 1100, height: 900 };
 // 26post R5: a desktop monitor — where the handbook's reading column had left ~480px blank before its rail.
 const DESKTOP = { width: 1920, height: 1000 };
 
@@ -801,6 +806,17 @@ const SCENARIOS = [
   // Cycle 28 F92: scrolled, the jump bar sticks BELOW the tool tab strip — it stuck under it (`covered`).
   ['admin-config-scrolled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar', '.tool-tab-bar'] }],
   ['admin-config-scrolled-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar'] }],
+  // F93 (Cycle 28): a row's ACTIONS must be in reach — pinned on a laptop, on
+  // the card below 1024px. MEASURED before the fix: the QA queue 1155px in
+  // 852px at 1100px (Open / Release / Assign off the edge), Team Punches' day
+  // table 1040px in 806px (the edit pencil off the edge), Team Members clipped
+  // with no scroll from 901px to 1123px (Dates and Offboard cut).
+  ['qa-queue-actions-light-laptop', { tool: 'qa', tab: 'qaQueue' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) e.scrollIntoView({ block: 'center' }); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
+  ['qa-queue-actions-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) e.scrollIntoView({ block: 'center' }); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
+  ['manage-punches-light-laptop', { tool: 'manage', tab: 'manage' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) e.scrollIntoView({ block: 'center' }); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  ['manage-punches-light-half',   { tool: 'manage', tab: 'manage' }, HALF,   'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) e.scrollIntoView({ block: 'center' }); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  ['admin-team-light-laptop', { tool: 'manage', tab: 'callNotesAdmin' }, LAPTOP, 'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) e.scrollIntoView({ block: 'center' }); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
+  ['admin-team-light-half',   { tool: 'manage', tab: 'callNotesAdmin' }, HALF,   'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) e.scrollIntoView({ block: 'center' }); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
   ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
 
@@ -931,7 +947,7 @@ const SCENARIOS = [
   ['training-light-tablet', { tool: 'develop', tab: null }, TABLET, 'light', ''],
   // Cycle 28 F87: at 800px the board's last column — Next 1-on-1 and its Log button — is inside the card (`covered`).
   ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', '', '', { uncovered: ['.coach-board [data-coach-1on1]'] }],
-  ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', ''],
+  ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-qa-exempt]'); if (e) e.scrollIntoView({ block: 'center' }); }, 400)", { wait: 1200, uncovered: ['[data-qa-exempt]'] }],   // F93: the coverage table's Exempt / Revoke, off the edge at 800px before the card fold
   ['admin-system-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   ['admin-config-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('config')"],
   ['manage-light-half', { tool: 'manage', tab: 'manage' }, HALF, 'light', ''],
@@ -1008,6 +1024,34 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     await page.evaluate((code) => { try { (0, eval)(code); } catch (e) { console.error('post hook threw: ' + e.message); } }, post);
     await page.waitForTimeout(1000 + ((opts && opts.wait) || 0));   // Batch H: a post hook that draws PDF pages needs longer
   }
+  // Cycle 28 Batch 8 — (3c) A BOX SOMETHING ELSE COVERS, OR THAT IS CUT OFF. A
+  // scenario may name boxes that must be in reach as it leaves the screen
+  // (opts.uncovered: [selector]). Each is hit-tested 4px inside its four
+  // corners: a corner where something else is on top, or that is outside the
+  // window or clipped by a scroller, is reported with what was found there — and
+  // so is a selector that matches nothing. Admin → Config's jump bar stuck
+  // UNDER the tool tab strip, and the handbook's form viewer cut its own
+  // Download / Close row: 0px of overflow, no squeezed text, every check passed.
+  // Measured HERE, before the screenshots: a clipped-view scenario is scrolled
+  // to the bottom for its second shot, and the scroll position is the
+  // scenario's own (its hook's) — measured after, a button in plain reach read
+  // as "under the edge of the window".
+  const covered = opts && opts.uncovered ? await page.evaluate((sels) => sels.map((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { sel, by: null };
+    const r = el.getBoundingClientRect();
+    const pts = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]];
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts[i][0], y = pts[i][1];
+      const hit = (x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight) ? document.elementFromPoint(x, y) : null;
+      if (!hit) return { sel, by: 'the edge of the window' };
+      if (hit !== el && !el.contains(hit)) {
+        const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/)[0] : '';
+        return { sel, by: hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : (cls ? '.' + cls : '')) };
+      }
+    }
+    return null;
+  }).filter(Boolean), opts.uncovered) : [];
   if (AXE) {
     await page.addScriptTag({ content: AXE_SRC });
     const swept = await page.evaluate(contrast.SWEEP);
@@ -1103,30 +1147,6 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     const off = Math.round((r.left + r.right) / 2 - (left + right) / 2);
     return Math.abs(off) > 2 ? { sel, off } : null;
   }).filter(Boolean), opts.centred) : [];
-  // Cycle 28 Batch 8 — (3c) A BOX SOMETHING ELSE COVERS, OR THAT IS CUT OFF. A
-  // scenario may name boxes that must be in reach as it leaves the screen
-  // (opts.uncovered: [selector]). Each is hit-tested 4px inside its four
-  // corners: a corner where something else is on top, or that is outside the
-  // window or clipped by a scroller, is reported with what was found there — and
-  // so is a selector that matches nothing. Admin → Config's jump bar stuck
-  // UNDER the tool tab strip, and the handbook's form viewer cut its own
-  // Download / Close row: 0px of overflow, no squeezed text, every check passed.
-  const covered = opts && opts.uncovered ? await page.evaluate((sels) => sels.map((sel) => {
-    const el = document.querySelector(sel);
-    if (!el) return { sel, by: null };
-    const r = el.getBoundingClientRect();
-    const pts = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]];
-    for (let i = 0; i < pts.length; i++) {
-      const x = pts[i][0], y = pts[i][1];
-      const hit = (x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight) ? document.elementFromPoint(x, y) : null;
-      if (!hit) return { sel, by: 'the edge of the window' };
-      if (hit !== el && !el.contains(hit)) {
-        const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/)[0] : '';
-        return { sel, by: hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : (cls ? '.' + cls : '')) };
-      }
-    }
-    return null;
-  }).filter(Boolean), opts.uncovered) : [];
   // Cycle 26 — (4) TEXT TOO FAINT TO READ. Every text element's colour against
   // what is painted behind it, composited and measured here rather than asked of
   // axe (contrast.cjs says why). Measured after the scroll above, which moves

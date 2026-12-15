@@ -123,7 +123,25 @@
   .m-table tr.qa-row-exempt td   { color: var(--muted-2); }
   .qa-delta-up   { color: var(--success-deep); }
   .qa-delta-down { color: var(--danger-deep); }
-  .qa-skip-why { display: block; color: var(--muted-2); font-size: 11px; max-width: 260px; overflow-wrap: anywhere; }
+  /* F93 (Cycle 28): the reason WRAPS inside its 260px. A td is nowrap, so the
+     max-width only let one long line overflow it — and with the recording's
+     name on one line too, the queue was 1456px wide in a 1192px card at 1440px:
+     the Reviewer column cut and every row's Open / Assign off the right edge. */
+  .qa-skip-why { display: block; color: var(--muted-2); font-size: 11px; width: max-content; max-width: 260px; white-space: normal; overflow-wrap: anywhere; }
+  .qa-rec-table .m-table td.m-name { white-space: normal; min-width: 200px; }
+  .qa-rec-table .m-table.mt-pin { --mt-pin-bg: var(--paper); }   /* the queue sits on the page, not on a card */
+  /* QA Stats: a criterion's label is a phrase ("Compliance (verification,
+     disclosures)") — the header wraps rather than set the column's width. */
+  .qa-stats-table .m-table th { white-space: normal; vertical-align: bottom; }
+  @media (max-width: 1023px) {
+    /* A card's tint is the row's, not a patch behind each cell. */
+    .m-table.mt-cards tr.qa-row-shortlow { background: var(--destructive-soft); }
+    .m-table.mt-cards tr.qa-row-short    { background: var(--warn-soft); }
+    .m-table.mt-cards tr.qa-row-shortlow td, .m-table.mt-cards tr.qa-row-short td { background: transparent; }
+    .m-table.mt-cards .qa-skip-why { max-width: none; }
+    .qa-rec-table .m-table.mt-cards td.m-name { min-width: 0; }
+    .m-table.mt-cards .qa-row-actions { flex-wrap: wrap; }
+  }
   .qa-unattributed { color: var(--warning-deep); }
   /* Row actions stay on ONE line — the table scrolls inside .m-table-wrap,
      so a wrapped action stack would only make every row three lines tall. */
@@ -647,6 +665,7 @@ function qaCoverageSectionHtml_(d) {
   }
   html += mtRenderTable_({
     columns: cols, rows: rows,
+    tableClass: 'mt-cards', dataLabels: true,   // F93 (Cycle 28): a card a row below 1024px — Status and Exempt / Revoke were off the edge
     rowClass: function (r) {
       const k = qaCoverageTier_(r).key;
       return (k === 'shortlow' || k === 'short' || k === 'exempt') ? 'qa-row-' + k : '';
@@ -735,6 +754,7 @@ function qaRecordingsSectionHtml_(d) {
       ],
       rows: items,
       sort: QA_STATE.sort, onSort: 'qaSortQueue_',
+      tableClass: 'mt-cards mt-pin', dataLabels: true,   // F93 (Cycle 28): a card a row below 1024px, the actions pinned above it
     }) + '</div>';
   }
   // F46 + F47 (Cycle 28): what this list is a part of, said in the payload's own numbers.
@@ -2180,7 +2200,7 @@ function qaRenderStats_(d) {
     } };
   }));
   html += agents.length
-    ? '<div class="m-table-wrap">' + mtRenderTable_({ columns: cols, rows: agents }) + '</div>'
+    ? '<div class="qa-stats-table">' + mtRenderTable_({ columns: cols, rows: agents }) + '</div>'   // F93: one wrapper (it was nested in a second .m-table-wrap); the criteria headers wrap
     : '<div class="qa-empty">No recordings indexed yet — stats appear once recordings are synced and attributed to agents.</div>';
   // Phase 3 — calibration: recordings scored by 2+ reviewers, widest spread
   // first. FACTS ONLY (the Coverage rule): the table reports the disagreement,

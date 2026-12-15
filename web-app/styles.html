@@ -1584,9 +1584,14 @@
      A COLUMN grid, not a wrapping chip row: each readiness dimension owns a
      cell so a gap on one rep sits directly under a pass on another (operator
      2026-08-11 — the prior flex row put every rep's chips at a different x).
-     Stacks to a label-per-line card below 900px, where six columns cannot
-     hold their content. */
-  .cn-ob-grid { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--paper-card); }
+     Stacks to a label-per-line card wherever the GRID itself is narrower than
+     its seven columns need (844px: the tracks' minimums, the gaps, the
+     padding) — a container query, because the room is the card's, not the
+     window's (g72). (F93, Cycle 28: it stacked below a 900px WINDOW, and the
+     box clips — MEASURED, the grid 832px in 732px at a 1024px window and in
+     524px at 960px, the Dates and Offboard buttons cut with no way to scroll
+     to them. The media rule stays for a browser without container queries.) */
+  .cn-ob-grid { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--paper-card); container-type: inline-size; }
   .cn-ob-row {
     display: grid;
     /* The action column is minmax'd, not bare `auto`: the caller's own row
@@ -1618,7 +1623,12 @@
   }
   .cn-ob-chip.is-ok { color: var(--success-deep); }
   .cn-ob-chip.is-warn { color: var(--warning-deep); }
-  @media (max-width: 900px) {
+  @media (max-width: 1023px) {
+    .cn-ob-row { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
+    .cn-ob-head { display: none; }
+    .cn-ob-act { justify-content: flex-start; margin-top: 4px; }
+  }
+  @container (max-width: 860px) {
     .cn-ob-row { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
     .cn-ob-head { display: none; }
     .cn-ob-act { justify-content: flex-start; margin-top: 4px; }

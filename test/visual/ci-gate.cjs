@@ -58,6 +58,9 @@ const CI_SCENARIOS = [
   'admin-system-light-mobile',
   'admin-config-light-mobile',
   'admin-config-scrolled-light-wide',   // Cycle 28 F92: the jump bar clear of the tool tab strip (`covered`)
+  'qa-queue-actions-light-laptop', // F93 (Cycle 28): 1100px — the queue's row actions pinned, in reach
+  'manage-punches-light-laptop',   // F93: Team Punches' edit pencil pinned
+  'admin-team-light-laptop',       // F93: Team Members folds by its own width
 ];
 
 // Findings that are KNOWN and owned elsewhere, each with its reason. The list

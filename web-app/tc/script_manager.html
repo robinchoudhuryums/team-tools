@@ -135,6 +135,14 @@
   .cal-cell.tcal-sel { box-shadow: inset 0 0 0 2px var(--info); }
   .cal-cell.today.tcal-sel { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--info); }
   .tcal-row-warn td { background: var(--warn-soft); }
+  /* F93 (Cycle 28): the pinned edit cell lays the row's tint over the card —
+     the tint alone is translucent in dark mode. And as a card (below 1024px)
+     the tint is the ROW's, or it shows as a patch behind each value. */
+  .m-table.mt-pin tr.tcal-row-warn { --mt-pin-tint: var(--warn-soft); }
+  @media (max-width: 1023px) {
+    .m-table.mt-cards tr.tcal-row-warn { background: var(--warn-soft); }
+    .m-table.mt-cards tr.tcal-row-warn td { background: transparent; }
+  }
   .tcal-row-mute td { color: var(--muted); }
   .tcal-day-title { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
   .tcal-off { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -2339,6 +2347,10 @@ function tcalDayTableHtml_(data) {
         } },
     ],
     rows: rows,
+    // F93 (Cycle 28): a card a row below 1024px. MEASURED at 960px: the table
+    // 1040px wide in 522px — Clock Out, App activity, Hours and the edit
+    // pencil all off the edge.
+    tableClass: 'mt-cards mt-pin', dataLabels: true,
     rowClass: function (r) { return r.noPunches ? 'tcal-row-mute' : (r.incomplete ? 'tcal-row-warn' : ''); },
     empty: '<div class="m-empty">' + (dateIso > todayIso ? 'Future date — no punches yet.' : 'No punches on this day.') + '</div>',
   });

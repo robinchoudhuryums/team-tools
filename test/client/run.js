@@ -9181,8 +9181,15 @@ test('onboarding panel — the readiness list is a column grid, not a wrapping c
     '.cn-ob-row declares its columns');
   // A2/F3: a fixed multi-column grid owes a real viewport breakpoint — six
   // columns cannot hold their content on a phone.
-  assert.ok(/@media \(max-width: 900px\)[\s\S]{0,400}\.cn-ob-row \{ grid-template-columns: 1fr/.test(css),
+  // F93 (Cycle 28): the fold is the GRID's own width (a container query — the
+  // room is the card's, not the window's), with the shell's 1023px behind it
+  // for a browser without container queries. It was a 900px WINDOW, and the
+  // box clips: Dates and Offboard were cut from 901px to 1123px.
+  assert.ok(/@media \(max-width: 1023px\) \{\s*\.cn-ob-row \{ grid-template-columns: 1fr/.test(css),
     '.cn-ob-row stacks at a real viewport breakpoint (the A2 rule)');
+  assert.ok(/\.cn-ob-grid \{[^}]*container-type: inline-size;/.test(css) && /@container \(max-width: 860px\) \{\s*\.cn-ob-row \{ grid-template-columns: 1fr/.test(css),
+    '…and wherever the grid itself is narrower than its seven columns need');
+  assert.ok(!/@media \(max-width: 900px\)[\s\S]{0,200}\.cn-ob-row/.test(css), 'the 900px window fold is gone');
   assert.ok(/\.cn-ob-chip\.is-ok \{ color: var\(--success-deep\)/.test(css) &&
             /\.cn-ob-chip\.is-warn \{ color: var\(--warning-deep\)/.test(css),
     'chip tones come from the semantic tokens, not inline hex');
@@ -21352,7 +21359,7 @@ test('PR4-4: K8 — critical-only immediate mail (operator decision 1) that carr
   assert.strictEqual(buckets.B.map((c) => c.coachId).join('|'), '6', 'B: only the in-window live item');
 });
 
-test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks steady/clear), the retired toggle/tint/helper stay retired, the filter key is validated, voided leave All, praise has no Acknowledge, the board drops two columns at the shell's fold (≤1023px — Cycle 28 F87), ack sends the reply', () => {
+test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks steady/clear), the retired toggle/tint/helper stay retired, the filter key is validated, voided leave All, praise has no Acknowledge, the board drops two columns at the shell\'s fold (≤1023px — Cycle 28 F87), ack sends the reply', () => {
   const co = fs.readFileSync(path.join(__dirname, '../../web-app/train/script_coaching.html'), 'utf8');
   const cs = stripJsComments_(co);
   const ctx = vm.createContext({});
@@ -27088,7 +27095,6 @@ test('T6: every class in the markup has a CSS RULE — the grandfathered set onl
     'pt-week': 'wrapper',
     // g73 LIVES HERE: <tr class="mt-detail" hidden>. It works BECAUSE there is
     // no rule — give .mt-detail a `display` and `hidden` loses to it.
-    'mt-detail': 'hidden-attribute row; a display rule here would BREAK it (g73)',
     // VARIANT MARKER, renders as the base component. Stated honestly: these
     // may be exactly right, or an intended variant nobody wrote. The code
     // cannot say which, and neither can this pin.
@@ -60653,6 +60659,101 @@ test('Cycle 28 FO-28-32: the detail\'s sentence for a deleted recording says the
   assert.deepStrictEqual([p.qaReviewFrozen_({ deletedMs: 42 }), p.qaReviewFrozen_({ deletedMs: 0 }), p.qaReviewFrozen_({}), p.qaReviewFrozen_(null), p.qaReviewFrozen_({ audioRemovedMs: 9 })],
     [true, false, false, false, false], 'audio the clean-up removed does not close a review — only a delete does');
 });
+
+test('Cycle 28 F93 (driven): ONE scroll cue — a table wider than its card says which side holds more, a pixel of rounding is not a cue, and a table that pins its action column says so on the wrapper', () => {
+  const f = sb.mtScrollCueState_;
+  // The QA queue's own measurement at an 1100px window: 1155px of table in 852px.
+  assert.deepStrictEqual([f(0, 1155, 852), f(303, 1155, 852), f(120, 1155, 852)], ['right', 'left', 'both']);
+  assert.deepStrictEqual([f(0, 852, 852), f(0, 853, 852), f(0, 0, 0), f(undefined, undefined, undefined), f(1, 1155, 852), f(302, 1155, 852)],
+    ['', '', '', '', 'right', 'left'], 'nothing to scroll, sub-pixel rounding, a wrapper not laid out yet — no cue; and within a pixel of an end is that end');
+  const t = (cls) => sb.mtRenderTable_({ columns: [{ key: 'n', label: 'Rep', name: true }, { key: 'h', label: 'Hours', numeric: true }, { key: 'x', label: '' }], rows: [{}], tableClass: cls, dataLabels: true });
+  assert.ok(/^<div class="m-table-wrap" data-pin="1"><table class="m-table mt-cards mt-pin">/.test(t('mt-cards mt-pin')), t('mt-cards mt-pin').slice(0, 90));
+  assert.ok(/^<div class="m-table-wrap"><table class="m-table mt-cards">/.test(t('mt-cards')), 'a table that only folds is not pinned');
+  assert.ok(/^<div class="m-table-wrap"><table class="m-table mt-pinned">/.test(t('mt-pinned')), 'the class is matched whole');
+  // The card fold reads each cell's label from the cell: the name has one, the action column's is EMPTY (so it draws none).
+  assert.ok(/<td class="m-name" data-label="Rep">/.test(t('mt-cards')) && /<td class="m-num" data-label="Hours">/.test(t('mt-cards')) && /<td data-label="">/.test(t('mt-cards')));
+  assert.ok(!/data-label/.test(sb.mtRenderTable_({ columns: [{ key: 'n', label: 'Rep' }], rows: [{}] })), 'a caller that did not ask is rendered as before');
+});
+
+test('Cycle 28 F93: the cue is wired once at boot, the fold and the pin are the shared table\'s, and the three tables whose cut columns held the actions opt in', () => {
+  const core = fs.readFileSync(path.join(PA_WEB, 'script_core.html'), 'utf8');
+  assert.ok(/window\.addEventListener\('load', \(\) => \{\s*try \{ mtScrollCueInit_\(\); \} catch \(e\) \{\}/.test(core), 'wired at load, and a failure there does not stop the boot');
+  const init = core.slice(core.indexOf('function mtScrollCueInit_'), core.indexOf('function mtRenderTable_'));
+  assert.ok(/if \(mtScrollCueInit_\.done\) return;/.test(init) && /addEventListener\('scroll', [\s\S]*?, true\)/.test(init) && /addEventListener\('resize', mtScrollCueQueue_\)/.test(init) &&
+    /new MutationObserver\(mtScrollCueQueue_\)\.observe\(document\.body, \{ childList: true, subtree: true \}\)/.test(init),
+    'once; a sideways scroll (captured — scroll does not bubble), a resize, and any table drawn later');
+  assert.ok(!/attributes: true/.test(init), 'the observer does not watch attributes — the cue writes one');
+  const sync = core.slice(core.indexOf('function mtScrollCueSync_'), core.indexOf('var MT_CUE_QUEUED'));
+  assert.ok(/=== want\) continue;/.test(sync), 'written only when it changed');
+  const met = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  ['right', 'left', 'both'].forEach((side) => assert.ok(new RegExp('\\.m-table-wrap\\[data-more="' + side + '"\\] +\\{ -webkit-mask-image: linear-gradient\\(').test(met), side));
+  const fold = /@media \(max-width: 1023px\) \{\n  \.m-table\.mt-cards, \.m-table\.mt-cards tbody \{ display: block; width: 100%; \}[\s\S]*?\n\}/.exec(met);
+  assert.ok(fold, 'the card fold is at the shell\'s breakpoint (g72)');
+  assert.ok(/\.m-table\.mt-cards tr\[hidden\] \{ display: none; \}/.test(fold[0]), 'a hidden row stays hidden (g73: `hidden` loses to a display rule)');
+  assert.ok(/\.m-table\.mt-cards td::before \{ content: attr\(data-label\);/.test(fold[0]) && /td\[data-label=""\]::before \{ content: none; \}/.test(fold[0]));
+  const pin = /@media \(min-width: 1024px\) \{\n  \.m-table\.mt-pin tr > th:last-child,[\s\S]*?\n\}/.exec(met);
+  assert.ok(pin && /position: sticky; right: 0;/.test(pin[0]), 'above the fold the last column is pinned');
+  assert.ok(/background: linear-gradient\(var\(--mt-pin-tint\), var\(--mt-pin-tint\)\), var\(--mt-pin-bg\);/.test(pin[0]), 'a tint is laid OVER the surface — it is translucent in dark mode');
+  assert.ok(/tr:not\(\.mt-detail\) > td:last-child/.test(pin[0]), 'a detail row\'s one full-width cell is not pinned');
+  assert.ok(/\.m-table-wrap\[data-pin\]\[data-more="right"\] \{ -webkit-mask-image: none; mask-image: none; \}/.test(pin[0]), 'the edge fade would fade the pinned buttons');
+  assert.ok(!/var\(--mt-pin-(bg|tint),/.test(met), 'no fallback on the two properties (g57) — the table declares both');
+  assert.ok(/\.m-table\.mt-pin \{ --mt-pin-bg: var\(--paper-card\); --mt-pin-tint: transparent; \}/.test(met));
+  const qa = fs.readFileSync(path.join(PA_WEB, 'qa/script_qa.html'), 'utf8');
+  assert.strictEqual((qa.match(/tableClass: 'mt-cards mt-pin', dataLabels: true/g) || []).length, 1, 'the recordings queue: cards below, pinned above');
+  assert.strictEqual((qa.match(/tableClass: 'mt-cards', dataLabels: true/g) || []).length, 1, 'the coverage table: cards below (it fits above)');
+  assert.ok(/\.qa-rec-table \.m-table\.mt-pin \{ --mt-pin-bg: var\(--paper\); \}/.test(qa), 'the queue sits on the page, not a card');
+  assert.ok(/\.m-table\.mt-cards tr\.qa-row-shortlow \{ background: var\(--destructive-soft\); \}/.test(qa), 'a card\'s tint is the row\'s');
+  assert.ok(!/'<div class="m-table-wrap">' \+ mtRenderTable_\(\{ columns: cols, rows: agents \}\)/.test(qa), 'the Stats table is not wrapped twice');
+  const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
+  assert.ok(/tableClass: 'mt-cards mt-pin', dataLabels: true,\n    rowClass: function \(r\) \{ return r\.noPunches/.test(mgr), 'Team Punches\' day table');
+  assert.ok(/\.m-table\.mt-pin tr\.tcal-row-warn \{ --mt-pin-tint: var\(--warn-soft\); \}/.test(mgr));
+});
+
+test('Cycle 28 F92 + F85 + F86: a sticky bar stops under the tab strip, the form viewer keeps its buttons inside the dialog, and the reader bar\'s failure sentence wraps', () => {
+  const css = fs.readFileSync(path.join(PA_WEB, 'styles.html'), 'utf8');
+  assert.ok(/:root \{ --tool-tabs-h: 50px; \}/.test(css) && /:root\[data-compact="1"\] \{ --tool-tabs-h: 41px; \}/.test(css), 'the tab strip\'s height is a token, in the shell and in the pop-out');
+  const cn = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const bar = /\.cn-cfg-bar \{[^}]*\}/.exec(cn);
+  assert.ok(bar && /position: sticky; top: var\(--tool-tabs-h\);/.test(bar[0]), bar && bar[0]);
+  assert.ok(!/var\(--tool-tabs-h,/.test(cn + css), 'no fallback on a defined token (g57)');
+  const hb = fs.readFileSync(path.join(HB_ROOT, 'handbook-app/styles_handbook.html'), 'utf8');
+  const fv = /\.hb-fv \{[^}]*\}/.exec(hb), body = /\.hb-fv-body \{[^}]*\}/.exec(hb);
+  assert.ok(fv && /display: flex; flex-direction: column;/.test(fv[0]), 'the dialog is a column…');
+  assert.ok(body && /flex: 1 1 auto; overflow: auto;/.test(body[0]) && !/max-height: calc\(100vh/.test(body[0]), '…whose pages take the room that is left: a height guessed from the window cut Download and Close');
+  assert.ok(/\.hb-fv > \.hb-fv-head, \.hb-fv > \.modal-footer \{ flex: none; \}/.test(hb));
+  const so = /\n    \.hb-quizbar \.hb-so-t \{[^}]*\}/.exec(hb);
+  assert.ok(so && /white-space: normal;/.test(so[0]) && !/text-overflow: ellipsis/.test(so[0]), 'the sentence wraps — an ellipsis cut "could not be loaded"');
+});
+
+test('Cycle 28 Batch 8: the matrix measures a box that must be in reach — covered, cut off or missing — before it scrolls for its screenshots, and CI gates on it', () => {
+  const shoot = fs.readFileSync(path.join(HB_ROOT, 'test/visual/shoot.mjs'), 'utf8');
+  assert.ok(/const covered = opts && opts\.uncovered \? await page\.evaluate\(/.test(shoot) && /if \(!el\) return \{ sel, by: null \};/.test(shoot), 'a selector that matches nothing is a finding');
+  assert.ok(/if \(!hit\) return \{ sel, by: 'the edge of the window' \};/.test(shoot) && /hit !== el && !el\.contains\(hit\)/.test(shoot));
+  assert.ok(shoot.indexOf('const covered = ') < shoot.indexOf("await page.screenshot({ path: path.join(OUT, name + '.png')"),
+    'measured at the scenario\'s own scroll position: a clipped view is scrolled to the bottom for its second shot');
+  assert.ok(/offCentre,\n    covered,/.test(shoot), 'the report carries it');
+  assert.ok(/const LAPTOP = \{ width: 1100, height: 900 \};/.test(shoot), 'a width between the fold and the wide shot — where a table is wider than its card and nothing folds');
+  const row = (n) => shoot.split('\n').filter((l) => l.indexOf("['" + n + "',") >= 0);
+  [['admin-config-scrolled-light-wide', '.cn-cfg-bar'], ['coaching-light-tablet', '[data-coach-1on1]'], ['handbook-form-view-light-wide', '.hb-fv .modal-footer'],
+    ['handbook-stale-dark-mobile', '[data-hb-bar="retry"]'], ['qa-queue-actions-light-laptop', '.qa-rec-table .qa-row-actions'], ['qa-queue-light-tablet', '[data-qa-exempt]'],
+    ['manage-punches-light-laptop', '[data-tcal-edit]'], ['admin-team-light-laptop', '.cn-ob-act button']].forEach((p) => {
+    const r = row(p[0]);
+    assert.strictEqual(r.length, 1, p[0]);
+    assert.ok(r[0].indexOf('uncovered: [') > 0 && r[0].lastIndexOf(p[1]) > r[0].indexOf('uncovered: ['), p[0] + ' names ' + p[1]);
+  });
+  const gate = require(path.join(HB_ROOT, 'test/visual/ci-gate.cjs'));
+  ['admin-config-scrolled-light-wide', 'qa-queue-actions-light-laptop', 'manage-punches-light-laptop', 'admin-team-light-laptop'].forEach((n) => assert.ok(gate.CI_SCENARIOS.indexOf(n) >= 0, n));
+  const sub = ['admin-config-scrolled-light-wide'];
+  const clean = (name) => ({ name, missing: [], overflowPx: 0, verticalRunawayPx: 0, narrowText: [], tooNarrow: [], offCentre: [], covered: [], errors: [] });
+  assert.strictEqual(gate.ciVerdict([clean(sub[0])], sub, []).ok, true);
+  // The old layout's own measurement: the jump bar under the tab strip.
+  const old = gate.ciVerdict([Object.assign(clean(sub[0]), { covered: [{ sel: '.cn-cfg-bar', by: 'div#tool-tab-bar' }] })], sub, []);
+  assert.deepStrictEqual([old.ok, old.failures], [false, [{ scenario: sub[0], kind: 'covered', detail: '.cn-cfg-bar under div#tool-tab-bar' }]]);
+  const gone = gate.ciVerdict([Object.assign(clean(sub[0]), { covered: [{ sel: '.cn-cfg-bar', by: null }] })], sub, []);
+  assert.deepStrictEqual([gone.ok, gone.failures[0].detail], [false, '.cn-cfg-bar not found']);
+  assert.strictEqual(gate.ciVerdict([Object.assign(clean(sub[0]), { covered: undefined })], sub, []).ok, true, 'a report from before the field existed is not a finding');
+});
+
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
 

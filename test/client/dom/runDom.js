@@ -20457,6 +20457,46 @@ test('Cycle 28 FO-28-32 (DOM): a deleted recording\'s detail draws its review an
   assert.ok(/Typing pauses playback/.test(live.$('#view-area').textContent));
 });
 
+test('Cycle 28 F93 DOM: a table wider than its card is marked with the side that holds more, the mark follows a sideways scroll and a resize, and a table that fits carries none — the cut columns, often the row\'s buttons, were simply not there', () => {
+  const h = boot();
+  h.bootShell({});
+  h.flushTimers();
+  const doc = h.window.document;
+  const host = doc.createElement('div');
+  const table = h.read('mtRenderTable_');
+  host.innerHTML = table({ columns: [{ key: 'n', label: 'Rep', name: true }, { key: 'x', label: '' }], rows: [{}], tableClass: 'mt-cards mt-pin', dataLabels: true }) +
+    table({ columns: [{ key: 'n', label: 'Rep' }], rows: [{}] });
+  doc.body.appendChild(host);
+  const wraps = host.querySelectorAll('.m-table-wrap');
+  // jsdom lays nothing out: the three numbers the browser would report are set here.
+  const geo = (el, sl, sw, cw) => ['scrollLeft', 'scrollWidth', 'clientWidth'].forEach((k, i) => Object.defineProperty(el, k, { value: [sl, sw, cw][i], configurable: true, writable: true }));
+  const more = (el) => el.getAttribute('data-more');
+  geo(wraps[0], 0, 1155, 852); geo(wraps[1], 0, 500, 500);
+  const sync = h.read('mtScrollCueSync_');
+  sync();
+  assert.deepStrictEqual([more(wraps[0]), wraps[0].getAttribute('data-pin'), more(wraps[1]), wraps[1].getAttribute('data-pin')], ['right', '1', null, null],
+    'THE REGRESSION: the queue\'s Open / Assign buttons were 303px off the right edge, and nothing said the table scrolled');
+  geo(wraps[0], 120, 1155, 852); sync();
+  assert.strictEqual(more(wraps[0]), 'both');
+  geo(wraps[0], 303, 1155, 852); sync();
+  assert.strictEqual(more(wraps[0]), 'left', 'scrolled to its end: more to the left only');
+  geo(wraps[0], 0, 852, 852); sync();
+  assert.strictEqual(wraps[0].hasAttribute('data-more'), false, 'the card grew: the mark goes, it is not left as an empty attribute');
+  // The wiring (once, at boot): a sideways scroll of a table — which does not bubble — and a resize each ask again.
+  geo(wraps[0], 0, 1155, 852);
+  h.flushTimers();
+  wraps[0].dispatchEvent(new h.window.Event('scroll'));
+  h.flushTimers();
+  assert.strictEqual(more(wraps[0]), 'right', 'a scroll of the wrapper re-reads it');
+  geo(wraps[0], 303, 1155, 852);
+  doc.body.dispatchEvent(new h.window.Event('scroll'));
+  h.flushTimers();
+  assert.strictEqual(more(wraps[0]), 'right', 'control: a scroll of anything else is not a table\'s');
+  h.window.dispatchEvent(new h.window.Event('resize'));
+  h.flushTimers();
+  assert.strictEqual(more(wraps[0]), 'left', 'a resize re-reads every table');
+});
+
 test('Cycle 28 F91 DOM: a Reference tree that could not be loaded says so in the MAIN panel — the error was written into the tree, which a phone and the pop-out hide, under a loader that never ended; both loaders end, and Try again asks for the tree again', () => {
   const start = () => {
     const h = boot();

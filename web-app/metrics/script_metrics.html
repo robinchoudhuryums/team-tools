@@ -126,6 +126,61 @@
   overflow-x: auto;
   margin-top: var(--space-sm);
 }
+/* F93 (Cycle 28) — ONE scroll cue for every table. A table wider than its
+   card scrolls inside this wrapper, and nothing said so: the cut columns —
+   often the ones holding the row's buttons — simply were not there (MEASURED
+   in Chromium: the QA queue 1456px in a 1192px card at 1440px, its Open and
+   Assign buttons off the right edge). `data-more` is set by mtScrollCueSync_
+   (script_core) to the side(s) that hold more, and that edge fades out. A mask,
+   not a shadow under the cells: a sticky header and a tinted row are opaque. */
+.m-table-wrap[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.m-table-wrap[data-more="left"]  { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.m-table-wrap[data-more="both"]  { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+/* F93 — ONE fold for a table whose rows carry ACTIONS (`tableClass: 'mt-cards',
+   dataLabels: true`): below the shell's 1024px the view is capped at 600px, a
+   phone layout, and a seven-column table has ~520px. Each row becomes a card —
+   the name on its own line, then every other cell as a "LABEL value" pair
+   that wraps, the unlabelled (action) cell last and to the right — so nothing
+   is reached by scrolling sideways. The header row goes with the columns, so a
+   sortable table is not re-sortable here; its order is the one it was given.
+   The fold is the SHELL's (g72): where the container runs out of room. */
+@media (max-width: 1023px) {
+  .m-table.mt-cards, .m-table.mt-cards tbody { display: block; width: 100%; }
+  .m-table.mt-cards thead { display: none; }
+  .m-table.mt-cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .m-table.mt-cards tr[hidden] { display: none; }   /* `hidden` loses to a display rule (g73) */
+  .m-table.mt-cards td { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 0; border-bottom: 0; white-space: normal; min-width: 0; text-align: left; }
+  .m-table.mt-cards td.m-name { flex: 1 0 100%; font-weight: 600; }
+  .m-table.mt-cards td::before { content: attr(data-label); font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .m-table.mt-cards td.m-name::before, .m-table.mt-cards td[data-label=""]::before { content: none; }
+  .m-table.mt-cards td:empty { display: none; }
+  .m-table.mt-cards td[data-label=""] { margin-left: auto; }
+}
+/* F93 — and from 1024px up, where a card would waste a wide row, a table that
+   is still wider than its card PINS its last (action) column (`tableClass:
+   'mt-pin'`): MEASURED, the QA queue is 1155px in 852px at an 1100px window and
+   Team Punches' day table 1040px in 730px at 1024px — the Open / Assign
+   buttons and the edit pencil off the edge on every laptop. The pinned cell
+   paints the row's own surface (--mt-pin-bg, the surface the table sits on;
+   --mt-pin-tint, a row's tint, which is translucent in dark mode and so is
+   laid OVER the surface, never used alone). The scroll cue for a pinned table
+   is a rule on the pinned cell's left edge: the mask would fade the buttons. */
+.m-table.mt-pin { --mt-pin-bg: var(--paper-card); --mt-pin-tint: transparent; }
+.m-table.mt-pin tr:hover { --mt-pin-tint: var(--paper-2); }
+@media (min-width: 1024px) {
+  .m-table.mt-pin tr > th:last-child,
+  .m-table.mt-pin tr:not(.mt-detail) > td:last-child {
+    position: sticky; right: 0;
+    background: linear-gradient(var(--mt-pin-tint), var(--mt-pin-tint)), var(--mt-pin-bg);
+  }
+  .m-table.mt-pin thead tr > th:last-child { z-index: 2; background: var(--paper-card); }
+  .m-table-wrap[data-pin][data-more="right"] { -webkit-mask-image: none; mask-image: none; }
+  .m-table-wrap[data-pin][data-more="both"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+  .m-table-wrap[data-pin][data-more="right"] .m-table.mt-pin tr > th:last-child,
+  .m-table-wrap[data-pin][data-more="right"] .m-table.mt-pin tr:not(.mt-detail) > td:last-child,
+  .m-table-wrap[data-pin][data-more="both"] .m-table.mt-pin tr > th:last-child,
+  .m-table-wrap[data-pin][data-more="both"] .m-table.mt-pin tr:not(.mt-detail) > td:last-child { box-shadow: inset 1px 0 0 var(--line); }
+}
 .m-table {
   width: 100%;
   border-collapse: collapse;
