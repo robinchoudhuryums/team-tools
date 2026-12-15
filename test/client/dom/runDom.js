@@ -20456,3 +20456,43 @@ test('Cycle 28 FO-28-32 (DOM): a deleted recording\'s detail draws its review an
   assert.ok(live.$('#qa-comment-text') && live.$('#qa-score-save') && live.$$('#qa-score-form [data-qa-crit]').length === 1 && !live.$('#qa-add-frozen'));
   assert.ok(/Typing pauses playback/.test(live.$('#view-area').textContent));
 });
+
+test('Cycle 28 F91 DOM: a Reference tree that could not be loaded says so in the MAIN panel — the error was written into the tree, which a phone and the pop-out hide, under a loader that never ended; both loaders end, and Try again asks for the tree again', () => {
+  const start = () => {
+    const h = boot();
+    h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+    h.bootShell({});
+    h.window.enterTool('reference', 'reference');
+    return h;
+  };
+  // The request fails outright.
+  let h = start();
+  assert.ok(h.$('#kb-main').children.length > 0 && !h.$('#kb-main .error-state'), 'control: the main panel opens on its loader');
+  const before = h.$('#kb-main').innerHTML;
+  h.run.flushFailure(new Error('the server did not answer'), 'getReferenceTree');
+  h.flushTimers();
+  const main = () => h.$('#kb-main');
+  assert.ok(main().querySelector('.error-state') && /the server did not answer/.test(main().textContent),
+    'THE REGRESSION: the main panel — the only one a phone shows — kept its loader for ever');
+  assert.notStrictEqual(main().innerHTML, before);
+  assert.strictEqual(h.$('#kb-tree').innerHTML, '', 'the tree\'s loader ends too, and the failure is said once');
+  assert.strictEqual(h.$$('.error-state').length, 1);
+  // Try again asks for the tree again, and a good answer draws it.
+  const retry = h.$('#kb-tree-retry');
+  assert.ok(retry && retry.getAttribute('onclick') === 'enterReferenceView()' && retry.textContent === 'Try again');
+  h.run.respond('getReferenceTree', () => ({ items: [], isAdmin: false, isManager: false, departments: [] }));
+  h.read('enterReferenceView')();
+  h.flushTimers();
+  assert.ok(!h.$('#kb-main .error-state') && !h.$('#kb-tree-retry'), 'the failure is gone once the tree loads');
+  // A refusal the server answers with is drawn the same way, escaped.
+  h = start();
+  h.run.flushSuccess({ error: 'Not <authorized>.' }, 'getReferenceTree');
+  h.flushTimers();
+  assert.ok(/Not <authorized>\./.test(h.$('#kb-main .error-state').textContent) && h.$('#kb-main').innerHTML.indexOf('<authorized>') < 0 && h.$('#kb-tree').innerHTML === '');
+  // An answer for a view the reader has left paints nothing.
+  h = start();
+  h.window.enterTool('timeClock', 'clock');
+  h.run.flushFailure(new Error('late'), 'getReferenceTree');
+  h.flushTimers();
+  assert.ok(!/late/.test(h.$('#view-area').textContent));
+});

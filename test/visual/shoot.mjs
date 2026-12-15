@@ -187,7 +187,7 @@ const SCENARIOS = [
   ['handbook-saved-failed-light-mobile', {}, MOBILE, 'light', '', "hbGoSaved_(); setTimeout(function(){ HB_SV.error = 'The Handbook spreadsheet could not be opened.'; HB_SV.bookmarks = []; hbPaintSaved_(); }, 300)", HB_PAGE],
   // (Section 0.11: it holds a CRITICAL callout, whose kicker failed axe's contrast in dark mode until
   // the Batch 8 follow-ons — FO1. No other dark scenario shot one without high contrast.)
-  ['handbook-stale-dark-mobile',   {}, MOBILE, 'dark',  '?s=0.11', "setTimeout(function(){ HB_STALE.on = true; hbPaintStale_(); HB_SO.setUp = undefined; HB_SO.error = 'offline'; hbRepaintBar_(); }, 300)", HB_PAGE],
+  ['handbook-stale-dark-mobile',   {}, MOBILE, 'dark',  '?s=0.11', "setTimeout(function(){ HB_STALE.on = true; hbPaintStale_(); HB_SO.setUp = undefined; HB_SO.error = 'offline'; hbRepaintBar_(); }, 300)", { page: 'handbook', uncovered: ['#hb-quizbar [data-hb-bar="retry"]'] }],   // Cycle 28 F86: Try again stays on screen beside the wrapped line
   // HBR2 — a chapter opened at its top (the masthead as a banner, the side column), and Suggest a topic.
   ['handbook-chapter-light-wide',  {}, WIDE,   'light', '', "setTimeout(function(){ MANUAL_HOST.openItem('man-0-2', '', { chapter: true }); setTimeout(function(){ document.getElementById('kb-main').scrollTop = 0; }, 900); }, 300)", HB_PAGE],
   ['handbook-suggest-topic-light-mobile', {}, MOBILE, 'light', '', HB_SEARCH + "; setTimeout(function(){ hbSuggestTopic_(); }, 600)", HB_PAGE],
@@ -232,7 +232,8 @@ const SCENARIOS = [
   // HBR4 — a manager's Mine view, the Display panel in dark, the form viewer's frame on a wide screen.
   ['handbook-training-mine-light-wide', {}, WIDE, 'light', '', "hbGoTraining_(); setTimeout(function(){ hbTrTab_('mine'); }, 400)", HB_PAGE],
   ['handbook-display-dark-mobile', {}, MOBILE, 'dark', '', "setTimeout(function(){ hbOpenDisplay_(); }, 300)", HB_PAGE],
-  ['handbook-form-view-light-wide', {}, WIDE, 'light', '', "hbOpenForm_('form-eaa')", HB_PAGE, { wait: 1500 }],
+  // Cycle 28 F85: the viewer's Download / Close row is inside the dialog (`covered`). (The wait was an EIGHTH entry, which nothing read.)
+  ['handbook-form-view-light-wide', {}, WIDE, 'light', '', "hbOpenForm_('form-eaa')", { page: 'handbook', wait: 1500, uncovered: ['.hb-fv .modal-footer'] }],
   ['handbook-quiz-editor-light-wide', {}, WIDE, 'light', '', "hbGoTraining_(); setTimeout(function(){ hbEditTeamQuiz_('tq-00000000000a'); }, 400)", HB_PAGE],
   ['handbook-plan-editor-light-mobile', {}, MOBILE, 'light', '', "hbGoTraining_(); setTimeout(function(){ hbEditPlan_('pl-000000000001'); }, 400)", HB_PAGE],
   // HB2.3 — the Display panel; the largest text with wide spacing, high
@@ -797,6 +798,9 @@ const SCENARIOS = [
   // 26post L: the folded Config cards two to a row in People, Email and Data — an open card spans its row; one column at 960px.
   ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
   ['admin-config-light-half',       { tool: 'manage', tab: 'callNotesAdmin' }, HALF, 'light', '', "cnAdminTab_('config')"],
+  // Cycle 28 F92: scrolled, the jump bar sticks BELOW the tool tab strip — it stuck under it (`covered`).
+  ['admin-config-scrolled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar', '.tool-tab-bar'] }],
+  ['admin-config-scrolled-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar'] }],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
   ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
 
@@ -925,7 +929,8 @@ const SCENARIOS = [
   ['reference-manual-chapend-light-tablet', { tool: 'reference', tab: null }, TABLET, 'light', '', "kbOpenItem_('man-3-8'); setTimeout(function(){ var n=document.querySelector('.kb-man-chapnav'); if(n) n.scrollIntoView({ block: 'center' }); }, 500)", { minWidth: { '.kb-main': 480, '.kb-man-cn': 200 } }],
   ['reference-manual-chapend-light-mobile', { tool: 'reference', tab: null }, MOBILE, 'light', '', "kbOpenItem_('man-3-8'); setTimeout(function(){ var n=document.querySelector('.kb-man-chapnav'); if(n) n.scrollIntoView({ block: 'center' }); }, 500)", { minWidth: { '.kb-man-cn': 280 } }],
   ['training-light-tablet', { tool: 'develop', tab: null }, TABLET, 'light', ''],
-  ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', ''],
+  // Cycle 28 F87: at 800px the board's last column — Next 1-on-1 and its Log button — is inside the card (`covered`).
+  ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', '', '', { uncovered: ['.coach-board [data-coach-1on1]'] }],
   ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', ''],
   ['admin-system-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   ['admin-config-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('config')"],
@@ -1098,6 +1103,30 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     const off = Math.round((r.left + r.right) / 2 - (left + right) / 2);
     return Math.abs(off) > 2 ? { sel, off } : null;
   }).filter(Boolean), opts.centred) : [];
+  // Cycle 28 Batch 8 — (3c) A BOX SOMETHING ELSE COVERS, OR THAT IS CUT OFF. A
+  // scenario may name boxes that must be in reach as it leaves the screen
+  // (opts.uncovered: [selector]). Each is hit-tested 4px inside its four
+  // corners: a corner where something else is on top, or that is outside the
+  // window or clipped by a scroller, is reported with what was found there — and
+  // so is a selector that matches nothing. Admin → Config's jump bar stuck
+  // UNDER the tool tab strip, and the handbook's form viewer cut its own
+  // Download / Close row: 0px of overflow, no squeezed text, every check passed.
+  const covered = opts && opts.uncovered ? await page.evaluate((sels) => sels.map((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { sel, by: null };
+    const r = el.getBoundingClientRect();
+    const pts = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]];
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts[i][0], y = pts[i][1];
+      const hit = (x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight) ? document.elementFromPoint(x, y) : null;
+      if (!hit) return { sel, by: 'the edge of the window' };
+      if (hit !== el && !el.contains(hit)) {
+        const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/)[0] : '';
+        return { sel, by: hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : (cls ? '.' + cls : '')) };
+      }
+    }
+    return null;
+  }).filter(Boolean), opts.uncovered) : [];
   // Cycle 26 — (4) TEXT TOO FAINT TO READ. Every text element's colour against
   // what is painted behind it, composited and measured here rather than asked of
   // axe (contrast.cjs says why). Measured after the scroll above, which moves
@@ -1111,6 +1140,7 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     narrowText: shape.narrow,
     tooNarrow,
     offCentre,
+    covered,
     mode,
     contrast: swept,
     errors: gate.keepErrors(errors, 8),   // F69: the broken-page lines are never the ones cut
@@ -1163,6 +1193,11 @@ const lopsided = report.filter((r) => (r.offCentre || []).length);
 if (lopsided.length) {
   console.log('\nOFF CENTRE (a box its scenario says sits centred is off its parent\'s centre):');
   lopsided.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.offCentre.map((n) => n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px')).join(' · ')));
+}
+const hiddenUnder = report.filter((r) => (r.covered || []).length);
+if (hiddenUnder.length) {
+  console.log('\nCOVERED (a box its scenario says must be in reach is under something else, or cut off):');
+  hiddenUnder.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.covered.map((n) => n.sel + ' ' + (n.by === null ? 'not found' : 'under ' + n.by)).join(' · ')));
 }
 const squeezed = report.filter((r) => r.narrowText.length);
 if (squeezed.length) {

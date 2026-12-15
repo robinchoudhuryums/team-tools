@@ -1032,6 +1032,20 @@ function kbDrawerOpenRouter_() {
 /** The Reference tab's entry to the router (it lives in the drawer). */
 function kbOpenRouterFromTab_() { kbDrawerOpen_(); kbDrawerOpenRouter_(); }
 
+/** F91 (Cycle 28) — the Reference tree could not be loaded. The failure is
+ *  drawn in the MAIN panel, which every width shows: it was written into
+ *  `#kb-tree`, which is hidden below 1024px and in the pop-out, and nothing
+ *  cleared the main panel's loader — so a phone showed a loader for ever, and
+ *  a wide window an error beside one. Both loaders end here, and the load can
+ *  be asked for again. (No outer esc() — errorStateHtml_ escapes; A12/INV-175.) */
+function kbTreeLoadFailed_(msg) {
+  var tree = document.getElementById('kb-tree'), main = document.getElementById('kb-main');
+  var html = errorStateHtml_(msg || 'Failed to load') +
+    '<p style="margin:12px 0 0"><button type="button" class="kb-btn" id="kb-tree-retry" onclick="enterReferenceView()">Try again</button></p>';
+  if (tree) tree.innerHTML = '';
+  if (main) main.innerHTML = html; else if (tree) tree.innerHTML = html;
+}
+
 function enterReferenceView(area) {
   if (typeof stopClock === 'function') stopClock();
   area = area || document.getElementById('view-area');
@@ -1057,7 +1071,7 @@ function enterReferenceView(area) {
       // A12/INV-175: `.kb-empty` is the designed EMPTY card (used for "No
       // prior versions yet", "This item is an embedded Drive doc"), so a failed
       // load rendered as ordinary emptiness. No outer esc() — the helper escapes.
-      if (!res || res.error) { el.innerHTML = errorStateHtml_((res && res.error) || 'Failed to load'); return; }
+      if (!res || res.error) { kbTreeLoadFailed_((res && res.error) || 'Failed to load'); return; }
       KB_STATE.tree = res.items || []; KB_STATE.isManager = !!res.isManager; KB_STATE.isAdmin = !!res.isAdmin;
       kbRenderTree_();
       if (KB_STATE.tree.some(function (it) { return kbIsManualId_(it.id); })) kbPrefetchManualParts_();
@@ -1070,7 +1084,7 @@ function enterReferenceView(area) {
       if (KB_STATE.isManager) { kbLoadUsageBlock_(); kbLoadReviewDueBlock_(); kbLoadContentRequestsBlock_(); }
       if (KB_STATE.isAdmin) kbLoadSearchSignalBlock_();   // E6 (cycle 25, G4): admin-only
     })
-    .withFailureHandler(function (err) { if (currentView === requested) { var el = document.getElementById('kb-tree'); if (el) el.innerHTML = errorStateHtml_(err.message || err); } })   // A12
+    .withFailureHandler(function (err) { if (currentView === requested) kbTreeLoadFailed_((err && err.message) || err); })   // A12
     .getReferenceTree();
 
   var si = document.getElementById('kb-search');

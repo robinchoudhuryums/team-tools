@@ -296,9 +296,17 @@
   .hb-fm .hb-fm-row .hb-pp-row-a { display: flex; flex-wrap: wrap; gap: 6px; }
   .hb-fm-row .hb-pp-row-n { display: inline-flex; align-items: center; gap: 6px; }
   .hb-fm-sum { font-size: .86rem; color: var(--ink); overflow-wrap: anywhere; }
-  .hb-fv { width: min(860px, calc(100vw - 32px)); max-width: none; }
+  /* Cycle 28 F85 — the viewer is a COLUMN whose pages take the room that is
+     left. The pages had a height of their own, `100vh - 200px`, beside a
+     dialog capped at 90vh: MEASURED in Chromium at 1440 × 900, the heading,
+     700px of pages and the footer came to 862px in an 808px dialog, so the
+     dialog scrolled and its Download / Close row was 54px below its own edge.
+     Now only the pages scroll; the 120px floor is for a very short window,
+     where the dialog's own scroll takes over as before. */
+  .hb-fv { width: min(860px, calc(100vw - 32px)); max-width: none; display: flex; flex-direction: column; }
+  .hb-fv > .hb-fv-head, .hb-fv > .modal-footer { flex: none; }
   .hb-fv .modal-title { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-  .hb-fv-body { max-height: calc(100vh - 200px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 2px; background: var(--paper-2); border-radius: 8px; min-height: 120px; }
+  .hb-fv-body { flex: 1 1 auto; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 2px; background: var(--paper-2); border-radius: 8px; min-height: 120px; }
   .hb-fv-page { display: block; max-width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
   .hb-fv .modal-footer { flex-wrap: wrap; }
   .hb-fv-msg { flex: 1 1 220px; min-width: 0; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
@@ -593,7 +601,14 @@
     .kb-main .kb-man-mast { padding: 16px 16px 14px; }
     .hb-quizbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 8px 12px; }
     .hb-quizbar > *, .hb-quizbar .hb-so, .hb-quizbar .hb-so-t { flex: none; white-space: nowrap; }
-    .hb-quizbar .hb-so-t { display: inline-block; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }   /* the button beside it stays on screen */
+    /* Cycle 28 F86 — the sign-off line WRAPS inside its 52vw; it was cut with an
+       ellipsis. MEASURED in Chromium at 390px: "Your sign-offs could not be
+       loaded." needs 220px and had 203px, so the one sentence that says the
+       bar is incomplete read "…could not be lo…" — and "Changed since you read
+       it — please read it again." lost its second half the same way. The
+       button beside it stays on screen, as before. */
+    .hb-quizbar .hb-so-t { white-space: normal; max-width: 52vw; align-items: flex-start; line-height: 1.3; }
+    .hb-quizbar .hb-so-t > svg { flex: none; margin-top: 2px; }
     .hb-hero { grid-template-columns: minmax(0, 1fr); padding: 20px 18px; gap: 0; }
     .hb-shelf { display: none; }
     .hb-hero h1 { font-size: 1.6rem; }

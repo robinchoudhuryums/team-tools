@@ -473,6 +473,14 @@
     position: sticky; top: 0; z-index: 30;  /* stays pinned while the view scrolls */
   }
   .tool-tab-bar:empty { display: none; }
+  /* F92 (Cycle 28) — the strip's own height, for whatever sticks BELOW it.
+     Admin → Config's jump bar was `top: 0` like the strip and painted under
+     it (z-index 2 under 30): MEASURED in Chromium, scrolled, the bar at 0–61px
+     and the strip at 0–50px at 1440, 960, 800 and 390px — the search box and
+     the first row of group links behind the tabs. The strip is 50px tall at
+     every width (12px padding, a 38px tab, 1px overlap) and 41px in the
+     pop-out; the matrix's `covered` measurement holds a sticky bar clear of it. */
+  :root { --tool-tabs-h: 50px; }
   .tt-btn {
     appearance: none; border: none; background: transparent;
     display: inline-flex; align-items: center; gap: 6px;
@@ -2798,6 +2806,7 @@
   /* Tool tab bar stays visible in compact mode (only sub-nav available) but
      trims padding to match the compact view-area. */
   :root[data-compact="1"] .tool-tab-bar { padding: 8px 14px 0; }
+  :root[data-compact="1"] { --tool-tabs-h: 41px; }   /* F92 — measured: 8px padding, a 33px tab */
   :root[data-compact="1"] .tt-btn { padding: 8px 10px; font-size: 12px; }
   :root[data-compact="1"] .toast-stack {
     top: 8px; right: 8px;

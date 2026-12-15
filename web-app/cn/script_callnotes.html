@@ -568,8 +568,10 @@
   /* 26post R14 — Admin → Config grouped and folded. The jump bar sticks to the
      top of the scroll; each card is a heading button (chevron · title ·
      summary · Unsaved) over a body that only shows or hides. Saves sit at the
-     card's own size, not stretched across the row. */
-  .cn-cfg-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+     card's own size, not stretched across the row.
+     F92 (Cycle 28): "the top of the scroll" is BELOW the tool tab strip, which
+     is sticky at 0 itself and painted over this bar — `--tool-tabs-h`. */
+  .cn-cfg-bar { position: sticky; top: var(--tool-tabs-h); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
     padding: 10px 12px; margin: 0 0 16px; background: var(--paper-card); border: 1px solid var(--line);
     border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
   .cn-cfg-find { margin: 0; flex: 1 1 200px; max-width: 280px; }

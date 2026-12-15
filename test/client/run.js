@@ -21352,7 +21352,7 @@ test('PR4-4: K8 — critical-only immediate mail (operator decision 1) that carr
   assert.strictEqual(buckets.B.map((c) => c.coachId).join('|'), '6', 'B: only the in-window live item');
 });
 
-test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks steady/clear), the retired toggle/tint/helper stay retired, the filter key is validated, voided leave All, praise has no Acknowledge, the board drops two columns at ≤720px, ack sends the reply', () => {
+test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks steady/clear), the retired toggle/tint/helper stay retired, the filter key is validated, voided leave All, praise has no Acknowledge, the board drops two columns at the shell's fold (≤1023px — Cycle 28 F87), ack sends the reply', () => {
   const co = fs.readFileSync(path.join(__dirname, '../../web-app/train/script_coaching.html'), 'utf8');
   const cs = stripJsComments_(co);
   const ctx = vm.createContext({});
@@ -21395,7 +21395,7 @@ test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks st
   const ack = extractFnFrom(cs, 'coachAck_');
   assert.ok(/\.acknowledgeCoaching\(coachId, reply\)/.test(ack) && /_coachAckInFlight\[coachId\]/.test(ack), 'the reply rides the ack RPC behind the in-flight guard');
   // CSS: the board drops the Mix + Last columns at ≤720px (A2), the reveal-able rows carry their [hidden] companions, acked cards dim.
-  assert.ok(/@media \(max-width: 720px\) \{\s*\.coach-board \.m-table th:nth-child\(2\), \.coach-board \.m-table td:nth-child\(2\),\s*\.coach-board \.m-table th:nth-child\(4\), \.coach-board \.m-table td:nth-child\(4\) \{ display:none; \}/.test(co), 'two board columns drop at ≤720px');
+  assert.ok(/@media \(max-width: 1023px\) \{\s*\.coach-board \.m-table th:nth-child\(2\), \.coach-board \.m-table td:nth-child\(2\),\s*\.coach-board \.m-table th:nth-child\(4\), \.coach-board \.m-table td:nth-child\(4\) \{ display:none; \}/.test(co), 'two board columns drop at ≤720px');
   assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
   assert.ok(/\.coach-card\.is-acked \{ background: var\(--paper-2\); \}/.test(co), 'acked cards recede without disappearing — shaded, not faded, since FO-26-63 (the fade took their meta below AA)');
   assert.ok(/@media \(max-width: 540px\) \{ \.coach-kpis \{ grid-template-columns:repeat\(2, 1fr\); \} \}/.test(co), 'the KPI strip goes 2×2 on a phone');

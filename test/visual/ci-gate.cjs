@@ -57,6 +57,7 @@ const CI_SCENARIOS = [
   'qa-queue-light-mobile',
   'admin-system-light-mobile',
   'admin-config-light-mobile',
+  'admin-config-scrolled-light-wide',   // Cycle 28 F92: the jump bar clear of the tool tab strip (`covered`)
 ];
 
 // Findings that are KNOWN and owned elsewhere, each with its reason. The list
@@ -97,6 +98,8 @@ function findingsOf(r) {
   (r.tooNarrow || []).forEach((n) => out.push({ kind: 'tooNarrow', detail: n.sel + ' ' + (n.w === null ? 'not found' : n.w + 'px') + ' (needs ' + n.min + 'px)' }));
   // 26post R5: a box its scenario says sits centred (shoot.mjs `centred`) is off its parent's centre, or gone.
   (r.offCentre || []).forEach((n) => out.push({ kind: 'offCentre', detail: n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px off centre') }));
+  // Cycle 28 Batch 8: a box its scenario says must be in reach (shoot.mjs `uncovered`) is under something else, cut off, or gone.
+  (r.covered || []).forEach((n) => out.push({ kind: 'covered', detail: n.sel + ' ' + (n.by === null ? 'not found' : 'under ' + n.by) }));
   (r.missing || []).forEach((m) => out.push({ kind: 'missingFixture', detail: m }));
   pageErrorsOf(r.errors).forEach((e) => out.push({ kind: 'pageError', detail: e.slice(0, 160) }));
   return out;

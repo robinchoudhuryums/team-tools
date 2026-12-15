@@ -1266,7 +1266,12 @@ function coachRenderMgrKeepFocus_() {
 .coach-mix span { display:block; min-width:2px; }
 .coach-row-priority td:first-child { box-shadow:inset 3px 0 0 var(--destructive); }
 .coach-row-watch td:first-child    { box-shadow:inset 3px 0 0 var(--warn); }
-@media (max-width: 720px) {
+/* F87 (Cycle 28, FO-26-68) — the fold is the SHELL's, 1023px, not 720px.
+   Below 1024px the shell caps the view at 600px, so from 721 to 1023px the
+   board had a 526px box for all eight columns: MEASURED in Chromium at 800px,
+   the table 746px wide in it, Next 1-on-1 and its Log button 199px past the
+   card's edge. A breakpoint is where the CONTAINER runs out of room (g72). */
+@media (max-width: 1023px) {
   .coach-board .m-table th:nth-child(2), .coach-board .m-table td:nth-child(2),
   .coach-board .m-table th:nth-child(4), .coach-board .m-table td:nth-child(4) { display:none; }
   .coach-legend { margin-left:0; }
@@ -1314,10 +1319,15 @@ function coachRenderMgrKeepFocus_() {
 .coach-img-modal { width:min(960px, calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow:auto; }
 .coach-img-body { min-height:80px; }
 .coach-img-full { display:block; max-width:100%; height:auto; margin:0 auto; border:1px solid var(--line); border-radius:6px; }
-@media (max-width: 720px) {
-  /* With the two 1-on-1 columns a phone keeps Employee, Signal and Next 1-on-1. */
+@media (max-width: 1023px) {
+  /* With the two 1-on-1 columns a phone keeps Employee, Signal and Next 1-on-1
+     — and so does every window the shell caps at 600px (F87, Cycle 28). */
   .coach-board.has-1on1 .m-table th:nth-child(3), .coach-board.has-1on1 .m-table td:nth-child(3),
   .coach-board.has-1on1 .m-table th:nth-child(5), .coach-board.has-1on1 .m-table td:nth-child(5),
   .coach-board.has-1on1 .m-table th:nth-child(7), .coach-board.has-1on1 .m-table td:nth-child(7) { display:none; }
+  /* The date and its Log button may take two lines: on one, a phone's last
+     20px — half of Log — was past the card (measured at 390px). */
+  .coach-board.has-1on1 .m-table td:nth-child(8) { white-space:normal; }
+  .coach-board.has-1on1 .coach-1on1-cell { flex-wrap:wrap; white-space:normal; gap:4px 8px; }
 }
 </style>
