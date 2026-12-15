@@ -5244,3 +5244,67 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   gained one gate-list entry and was not run; every sheet, mailbox, roster
   and RPC is a double; the `DoneMs` header's self-heal on a real, older tab
   was not exercised.
+
+## Cycle 28 Batch 7 — Access, PHI edges and intake state
+
+- **Pure:** nine tests. Six are named "Cycle 28 F29 (driven…)" over a shared
+  loader, `loadTeamRepView_`, that puts the floor and the two builders in the
+  sandbox: the floor as a grid (nobody, one, two, three, and an unknown
+  count); the totals as an allow-list (the exact key set, and that the
+  builder names no outbound and no Spanish key); each group withheld on its
+  own count, coverage needing both halves; the trend (a thin day nulled and
+  marked, the count never sent) and the view without queue or department
+  rows; the endpoint's four counts and the bumped key; the page's sentences
+  with the floor read from the payload. "F61 (Cycle 28)" drives both handbook
+  writers through the limit — refused with no lock taken (a lock counter,
+  and the source order of the count and the lock), counted only for a
+  written row, an unreadable cache let through. "F12
+  (Cycle 28)" drives `kbRecordView`: caller and arguments before the lock,
+  the cap at the constant, and the count gone at the next clock hour. "F55
+  (Cycle 28)" holds the reader's rule beside the server's over a corpus and
+  renders the rewritten body.
+- **DOM:** four drives. "F29 DOM (Cycle 28)" builds the rep payload through
+  the SERVER's own functions (`b7RepView_` extracts them from the server
+  source with the pure harness's `extractRawFunction`) and draws it with the
+  real page — a two-rep day, a four-rep day,
+  and the manager's view of the same numbers. "F70 DOM (Cycle 28)" reads the
+  real card fixture (`i3-card-lines.json`), then removes and adds an image.
+  "F73 DOM (Cycle 28)" dispatches paste events at the Scratchpad, the
+  drawer, a dialog, a field in the shell, the form, and the body. "F55 DOM
+  (Cycle 28)" opens a stored document and asserts no `<img>` for the linked
+  address is ever put on the page.
+- **Older pins that followed the change:** six rep-view pins (the shared
+  loader; the exact key set without queue and department rows; fixtures given
+  cohort counts), three cache-key pins (v11), the transfer-row condition pin,
+  the ED4 reader source pin, and the editor test
+  `test_metrics_getTeamMetrics_nonManagerRejected` (the floor's assertions —
+  not run). Five invariant rows' cache-key literal moved with the code, as
+  the INV-472 pin requires.
+- **The visual mock:** the server's rep-view builders are verbatim copies in
+  `mock.js` (the F4 mirror pin holds them byte-identical), its fixtures carry
+  cohort counts, `?role=rep` serves the rep view and `?teamcohort=2` a
+  two-rep window whose last seven trend days are thin too. Three scenarios —
+  `metrics-team-rep-light-wide`, `metrics-team-rep-held-light-wide`,
+  `metrics-team-rep-held-dark-mobile` — shot and read: no overflow, narrow
+  text, low-contrast pair or page error. None is in CI's gated subset; the
+  rest of the matrix was not re-shot.
+- **Bite-checks: 27 mutations, all bite** (14 DOM, 13 pure). Six needed a
+  second run, for two reasons that are the tool's and mine, not the pins':
+  three read NO BITE because the needle did not name the pin (the pins are
+  "Cycle 28 F29 …"; the needle was "F29 (Cycle 28)" — tests failed, the tool
+  looked for a name that was not there), and three were refused for a double
+  quote in the mutation. **A NO BITE is first a question about the needle.**
+- **Mistakes of mine worth keeping:** jsdom runs no inline `onclick` — a
+  `.click()` on the gallery's remove button did nothing, so the drive asserts
+  the attribute and calls the named function. jsdom has no
+  `isContentEditable`; the paste rule also asks `closest('[contenteditable]')`,
+  which is right in a browser too. Rows returned from the `vm` sandbox fail
+  `deepStrictEqual` across realms — round-trip them through JSON first. A
+  hand-made list of OCR lines produced no card; the real fixture did. F12's
+  first draft renewed its count's expiry with every write, and a pin that
+  only filled the cap would not have seen it — the pin moves the clock an
+  hour.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; every cache, lock, sheet and RPC is a double; no scenario was
+  walked in a browser; a real pre-F44 document with a linked image was not
+  to hand.

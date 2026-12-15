@@ -816,6 +816,23 @@ lists the reviewers and every manager (INV-196). Audio that cannot be played
 names delete-then-drop as the way to bring it back — see
 [c28-batch-6](design-decisions.md#c28-batch-6).
 
+**Cycle 28 Batch 7 (2026-12-15):** Stats — a rep's Team tab is sent only the
+fields it draws, and a team figure only when nobody made it or at least three
+reps did: on a thin day calls, transfers and notes read a dash with "Fewer
+than 3 reps…", and trend days under the floor are left out and counted in a
+line under the page; reps are no longer sent queue or department rows; the
+manager's view is unchanged (INV-561). Intake — adding or removing an image
+clears the card reading taken from the old set and says so beside the read
+button (INV-562); an image pasted into the Scratchpad, the Reference drawer,
+a dialog or a field outside the form is not attached to the open PMD/PAP
+form (INV-563). Training & Employee Docs — the reader shows "[Image not
+shown]" for an image a stored document links by web address, with a note
+above the document; Verify and the certificate are unchanged (INV-423).
+Reference — recording an article open checks the caller before the lock and
+is limited to 240 rows a person per clock hour (INV-117). The handbook app —
+300 sign-off changes and 40 quiz submissions a reader per six hours
+(INV-424) — see [c28-batch-7](design-decisions.md#c28-batch-7).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
@@ -1037,9 +1054,11 @@ longer sent to reps.
      where the team line is **anonymized**: hidden on any day with fewer
      than 3 reporting reps, so peers can benchmark without singling
      anyone out, INV-124) and "Team Metrics" (visible to EVERYONE since
-     2026-08-18: reps get the whitelist-built team AGGREGATE — totals, trend,
-     queue/department transfer folds — while the per-rep table + name
-     diagnostics stay manager-only, INV-66; date-range support and preset
+     2026-08-18: reps get the team AGGREGATE, built field by field — totals
+     and trend, each figure only when nobody or at least three reps made it,
+     and no queue or department folds since Cycle 28 F29 (INV-561) — while
+     the per-rep table + name diagnostics stay manager-only, INV-66;
+     date-range support and preset
      chips; the Dashboard metric cards click through here). The CDR data layer
      (`getCdrSS_()`, `getCdrAgentMetrics_()`, `getCdrDailyBreakdown_()`,
      plus `getCsrTransferPerRepDaily_()` reading the separate

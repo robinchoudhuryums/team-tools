@@ -762,6 +762,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (Cycle 28 F23, 2026-12-12): the bulk resolve was the single resolve in a loop, under the lock.** `resolveDeptRequests` looked each selected request up, read its row and wrote its cells one request at a time — fifty requests were fifty reads and about two hundred single-cell writes while every punch and note save in the project waited. It now reads the RequestId column once and the selected rows in ONE covering read, judges each request from that block (the row must still carry its id — g164), and writes the resolve cells as blocks of neighbouring rows × neighbouring columns (`drRunWrites_`, built on QA-R2's `qaRowRuns_`): fifty requests sent one after another are two writes. The block that holds Status is written LAST in each run, so a row never reads resolved before the rest of its cells are in; a run whose write throws is named in `failed`, request by request, and its Status is left open. The audit rows are appended after the lock is released — they change nothing a lock holder reads — and the list cache is bumped once. Two windows this opens are known and left (FO-28-15): a run whose first block went in and whose Status block failed keeps resolved-at / by / via on rows still open, and an execution that dies between the write and the append leaves resolved rows with no audit row. How long the lock is now held was not timed. RULE: under the lock, plan the reads and writes for the SELECTION, not for each member of it. Verify: the two "Cycle 28 F23" pure pins — the plan, and the endpoint driven with its read and write counts (INV-549).
 
+**AMENDED (Cycle 28 F12 + F61, 2026-12-15): the caller before the lock, and the allowance before it too.** `kbRecordView` took the user lock and only then read who was calling — F58's rule (a refused caller must not wait on a lock, then hold it), on the user lock. That lock is a single lock for everyone (F42), so a caller who would be refused anyway waited behind, and then held up, every rep's view rows and Scratchpad lease checks. The caller and the arguments are read first now, then the hourly allowance (g167), and the lock is taken for the one append. The handbook's two writers that gained a limit — `hbMarkRead` and `hbSubmitQuiz` — ask it before `hbWithLock_` for the same reason: a refusal that needs no sheet must not cost a lock. Both COUNT only after the row is written, outside the lock: a write that failed has spent nothing. RULE, extended: everything that can refuse without the store — who, what, and how often — is asked before the lock. Verify: the pure pins "F12 (Cycle 28)" (the order read off a call log) and "F61 (Cycle 28)" (a refusal takes no lock) (INV-117, INV-424).
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -1214,6 +1216,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   Team Metrics** — the line under the table says so.
 
 **AMENDED (26post Payor 1, F36 — operator 2026-11-24): a team total that one or two people make is theirs.** The rep view of Team Metrics shipped `teamTotals` whole, and since M1 that object carried the team's outbound calls — placed, connected, talk — which on this team are made by one or two bilingual reps. A "team" figure with one contributor is that person's figure. The operator's ruling: reps do not need it. `teamTotalsForRep_` copies the totals without any key that begins `outbound`, and rebuilds `adjusted` with only its intake half — Handled calls and Talk incl. outbound give the outbound figure back by subtraction, so they go too. The rep view carries no `outboundMeta` at all (the field-by-field copy FQ7 added went with it). Managers get the whole object, and a rep's OWN outbound calls on My Stats are untouched.
+
+**AMENDED (Cycle 28 F29, 2026-12-15 — SF-8 of FO-27-4): a team total is theirs on ANY day one or two people made it — and a deny-list is not a whitelist.** F36 took the outbound totals out of the rep view by name, because one or two bilingual reps make them. Two things were left. (1) *The builder was still a copy.* `teamTotalsForRep_` copied every key that was not on its deny-list, so the next total added for managers would have reached every rep with no line of the rep view changing — the FQ7 lesson above, one level up. It is an allow-list now: the fields the rep page draws are named, and nothing else is sent. (2) *Every figure is one or two people's on a thin day.* On a weekend shift, a holiday, or any day two reps took calls, "Team: answered 41, missed 6" is those two colleagues' day, read by everyone. The My Stats team line has had a floor of three since it shipped (INV-124); the Team tab had none. Each group of figures now rides behind the count of reps who MADE it — a rung call, a call on the transfer report, a note, a timed intake form — and is sent only when nobody made it or at least three did. An unknown count is withheld, never assumed. The count is of contributors, not roster rows: a team of nine with two people on shift is a cohort of two. The payload says what it withheld and the floor it used, so the page draws a dash with the reason ("Fewer than 3 reps took calls in this day, so the team figure is not shown — it would be one or two people's own") rather than an empty cell that reads as missing data, and carries no floor literal of its own (g131). A trend day under the floor is nulled and marked; the per-day count is not sent, since "2" beside a date is itself the disclosure. The queue and department rows are no longer sent to a rep at all — the rep page never drew them, and a queue one rep transfers to is that rep's count. *Not changed:* the Dashboard's Team / Department card shows a period aggregate with no floor by the operator's decision of 2026-08-06, so the two surfaces now differ (FO-28-36, the operator's). **The check when a figure is labelled "team":** ask how many people it can be on the quietest day it will be shown for. Verify: the six "Cycle 28 F29" pure pins and the "F29 DOM (Cycle 28)" drive (INV-561).
 
 <a id="g34-fire-and-forget-email"></a>
 
@@ -4091,6 +4095,25 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   signature covers what was shown; record enough of what was shown to refuse
   when it was not. Verify: the pure pin "Cycle 28 F54" and the "Cycle 28 F54
   DOM" drive (INV-546).
+
+  **AMENDED (Cycle 28 F55, 2026-12-15 — FO-26-70): the reader drew what the
+  hash could not vouch for.** F44 stopped a written document from being
+  ISSUED with an image linked by web address: the hash covers the address,
+  and what the address serves can change after the signature. Nothing was
+  done for a document already stored. The reader drew its image — fetching
+  today's picture into a record the employee is asked to sign or has signed.
+  The reader now applies the issue rule to what it draws: every image that is
+  not a content-addressed stored image is replaced by "[Image not shown]"
+  before the body is rendered, so no request for the address ever leaves the
+  page, and a line above the document says an image was left out and why.
+  Reader only — the stored body, its hash, Verify and the certificate are
+  untouched; the text is as issued and still verifies. Still open: Verify and
+  the template validator do not look for a linked image (FO-28-37), and the
+  Issue Docs preview draws one before the server refuses the issue
+  (FO-28-38). RULE: a rule enforced where a record is MADE is also owed where
+  an older record is SHOWN. Verify: the pure pin "F55 (Cycle 28)" — the
+  reader's rule beside the server's over a corpus — and the "F55 DOM (Cycle
+  28)" drive (INV-423).
 
 <a id="g103-leave-deduction-client-mirrors-the-server-s"></a>
 
@@ -8159,6 +8182,28 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   allows the call — the limit must never be why a recipient's feedback is
   lost. Verify: the `FV2` pin (driven).
 
+  **AMENDED (Cycle 28 F61 + F12, 2026-12-15): three more writers with no
+  limit.** The handbook's sign-off writer and quiz writer, open to the whole
+  domain, and Team Tools' Reference view recorder each added a row a call,
+  as often as called. The handbook's take the window its feedback writers
+  already use, without the "same thing twice" memory — a sign-off withdrawn
+  and signed again is three real rows, and each is a row: 300 sign-off
+  changes and 40 quiz submissions a reader per six hours. The view recorder
+  takes 240 rows a person per CLOCK hour. Its first draft kept the count
+  under one key whose expiry every write renewed, which is a different
+  limit from the one written down: a rep who opens an article at least once
+  an hour all day never lets the count lapse, and is stopped after 240 in a
+  DAY. The key names its hour instead (the intake feedback limit's shape),
+  so the allowance ends with the hour whatever is written in it. The usage
+  beacon `recordViewEnter` has the self-renewing shape today, and
+  under-counts its heaviest users (FO-28-39). All three count after the row
+  is written and let a write through when the cache cannot be read — a limit
+  must never be why real use is lost. RULE, extended: a count kept in a cache
+  entry has the window its EXPIRY gives it; if a write renews the expiry, the
+  window is "since the last quiet spell", not the one in the constant's name.
+  Verify: the pure pins "F61 (Cycle 28)" and "F12 (Cycle 28)" (INV-424,
+  INV-117).
+
 <a id="g168-an-important-on-root-loses-to-a-declaration-on-body"></a>
 
 - **An `!important` custom property on `:root` LOSES to a plain declaration on
@@ -8399,3 +8444,28 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   what sits beside a form's inputs is reset in ONE helper, and a new piece of
   such state is added there. Verify: the pure pin "Cycle 28 F69 + F77" and the
   "Cycle 28 F69 DOM" drive (INV-555).
+
+  **AMENDED (Cycle 28 F70 + F73, 2026-12-15): what the form holds must be
+  the patient's — the reading, and the images themselves.** (1) *A reading of
+  images that are no longer the form's.* The card suggestion is computed from
+  every attached image. A rep who read a card, then removed the wrong image
+  or attached the right one, still had the suggestion from the OLD set under
+  the gallery, one press from the insurance field. It is g147's rule — an
+  answer belongs to the input it was computed for — where the input is a set
+  of images: one helper, `intakeImagesChanged_`, is called where an image is
+  kept and where one is removed, drops the suggestion (with anything typed
+  into its boxes — the note says the reading was cleared), stops a read in
+  flight from painting, and leaves a line beside the read button saying to
+  read again. A plain re-draw changes no image and keeps the suggestion. A
+  read in flight when the images change is dropped without a word
+  (FO-28-40). (2) *An image that was never the patient's.* The paste listener
+  is on the document, so it heard every paste in the app: a screenshot pasted
+  into the Scratchpad, the Reference drawer or a dialog while a PMD/PAP form
+  was open joined that form's images and would have gone to the department
+  as an insurance card. `intakePasteWhere_` attaches only a paste inside the
+  form's view, or one with nothing in particular focused (a rep who opens the
+  tab and presses Ctrl+V has no focus in the form); a paste into anything
+  mounted outside the shell, or into a field elsewhere, is that panel's.
+  RULE, extended: a listener wider than its view must ask where the event
+  landed before it writes to the view's subject. Verify: the "F70 DOM (Cycle
+  28)" and "F73 DOM (Cycle 28)" drives (INV-562, INV-563).

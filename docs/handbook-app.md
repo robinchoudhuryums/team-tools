@@ -214,6 +214,11 @@ to the Handbook spreadsheet's `QuizAttempts` and `QuizResets` tabs (created by
 the first one; never edit their headers); without the Handbook spreadsheet the
 quizzes can be read about but not taken.
 
+One reader may submit at most 40 quizzes in six hours (Cycle 28 F61) — far more
+than a person sits. Past it the answer is "You have submitted a lot of quizzes
+in the last few hours — try again later.", nothing is recorded, and the count
+is only of attempts that were recorded.
+
 ## Training (HB3.3)
 
 **Training** in the contents opens **My training**: every plan assigned to the
@@ -396,6 +401,10 @@ sync switch and Export / Copy / Import below.
   with that section's number ("0.10 ✓ You read this on …") and each button's
   accessible name ends with the section's title — at a section boundary "this"
   was otherwise only where the bar happened to sit (cycle 26).
+  One reader may change at most 300 sign-offs in six hours — each "I've read
+  this" and each Undo is one (Cycle 28 F61). Past it a toast says "You have
+  changed a lot of sign-offs in the last few hours — try again later." and
+  nothing is recorded.
 - **Retraining.** When a section changes and the handbook's changelog flags the
   change for retraining, a reader whose sign-off has not seen that change is
   asked again — "Changed since you read it — please read it again" — and the
@@ -472,6 +481,7 @@ reader or its server readers ships in **both** projects — Team Tools with
 | "The handbook's list of changes could not be read, so it cannot be told what needs reading again." | The KB spreadsheet's `ManualMeta` tab cannot be read — nobody is shown as "signed" on a guess; re-import the handbook if it persists |
 | "Keeping your notes in your account was turned off on another computer, so it is off here too." | The account's note sync is off; the notes stay in this browser. Saved turns it on again |
 | "“<quiz>” was submitted: N% — passed." (a toast that stays) | The reader left the quiz while the answers were being checked; the attempt is recorded |
+| "You have changed a lot of sign-offs in the last few hours — try again later." · "You have submitted a lot of quizzes in the last few hours — try again later." (a toast) | One reader passed 300 sign-off changes or 40 quiz submissions in six hours (Cycle 28 F61); nothing was recorded for that press, and it works again later |
 | "Section 9.9 is not in the handbook — here is the home page." | A link to a section that does not exist (or is still a draft) |
 | "That section is not in the handbook." (a toast) | A cross-reference, bookmark or search hit names a section this app does not serve; the page being read stays as it was (cycle 26 FO3) |
 | "Could not tell whether you manage a team, so team training is not shown: …" | The profile could not be read — not the same as "not a manager"; **Try again** beside it (cycle 26 FO2) |
