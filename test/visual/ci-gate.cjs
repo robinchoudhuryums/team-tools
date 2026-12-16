@@ -103,6 +103,8 @@ function findingsOf(r) {
   (r.offCentre || []).forEach((n) => out.push({ kind: 'offCentre', detail: n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px off centre') }));
   // Cycle 28 Batch 8: a box its scenario says must be in reach (shoot.mjs `uncovered`) is under something else, cut off, or gone.
   (r.covered || []).forEach((n) => out.push({ kind: 'covered', detail: n.sel + ' ' + (n.by === null ? 'not found' : 'under ' + n.by) }));
+  // F84 (Cycle 28): the second shot scrolled something and still came out as the first — half the screen unphotographed.
+  if (r.bottom && r.bottom.same) out.push({ kind: 'bottomSame', detail: 'the -bottom shot is the main shot (' + r.bottom.what + ' moved ' + r.bottom.moved + 'px)' });
   (r.missing || []).forEach((m) => out.push({ kind: 'missingFixture', detail: m }));
   pageErrorsOf(r.errors).forEach((e) => out.push({ kind: 'pageError', detail: e.slice(0, 160) }));
   return out;
@@ -148,4 +150,61 @@ function axeFailures(r) {
   return out.concat(contrastFindings(r));
 }
 
-module.exports = { RUNAWAY_PX, CI_SCENARIOS, KNOWN, findingsOf, ciVerdict, contrastFindings, pageErrorsOf, keepErrors, axeFailures };
+// F84 (Cycle 28) — run IN THE PAGE (page.evaluate), so it is self-contained:
+// scroll the box a reader would scroll to its end, for the matrix's second
+// ("-bottom") shot. The box is a scroller inside the topmost open dialog when
+// one is open (the dialog is what the reader is looking at), else the largest
+// scroller on screen, the page itself counted at the window's size. A box
+// scrolls when its content runs more than 8px past its height and its
+// overflow-y lets it; it counts only while it is on screen. Returns
+// { what, moved } — what was scrolled and by how many pixels — or null when
+// nothing on the screen scrolls (no second shot is worth taking).
+function scrollToBottom() {
+  var W = window.innerWidth, H = window.innerHeight;
+  var seen = function (r) { return Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0)); };
+  var shown = function (el) { var cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden'; };
+  var name = function (el) {
+    var cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/)[0] : '';
+    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : (cls ? '.' + cls : ''));
+  };
+  // A candidate is a scroller with room LEFT below what is shown: one a hook has
+  // already scrolled to its end has nothing more to show, and a second shot of it
+  // would only repeat the first (it is still counted as a scroller, so the page
+  // behind an open dialog is never scrolled in its place).
+  var cands = [], scrollers = [];
+  var page = document.scrollingElement || document.documentElement;
+  if (page.scrollHeight - H > 8) {
+    scrollers.push(page);
+    if (page.scrollHeight - H - window.scrollY > 8) cands.push({ el: page, area: W * H, page: true });
+  }
+  var all = document.body ? document.body.getElementsByTagName('*') : [];
+  for (var i = 0; i < all.length; i++) {
+    var el = all[i];
+    if (el.scrollHeight - el.clientHeight <= 8) continue;
+    var cs = getComputedStyle(el);
+    if (!/^(auto|scroll|overlay)$/.test(cs.overflowY) || !shown(el)) continue;
+    var a = seen(el.getBoundingClientRect());
+    if (a <= 1600) continue;
+    scrollers.push(el);
+    if (el.scrollHeight - el.clientHeight - el.scrollTop > 8) cands.push({ el: el, area: a });
+  }
+  var dialogs = Array.prototype.filter.call(document.querySelectorAll('.overlay, [role="dialog"], dialog[open]'), function (d) {
+    return !d.hidden && shown(d) && seen(d.getBoundingClientRect()) > 1600;
+  });
+  // The LAST in the document paints on top: a reopened overlay moves to the end of <body> (g100, SH-01).
+  var top = dialogs.length ? dialogs[dialogs.length - 1] : null;
+  var pool = top ? cands.filter(function (c) { return !c.page && top.contains(c.el); }) : [];
+  // A dialog whose own scroller is at its end shows its bottom already; a dialog
+  // with no scroller of its own leaves the shot to the largest scroller.
+  if (!pool.length && top && scrollers.some(function (el) { return el !== page && top.contains(el); })) return null;
+  if (!pool.length) pool = cands;
+  if (!pool.length) return null;
+  pool.sort(function (x, y) { return y.area - x.area; });
+  var t = pool[0];
+  var before = t.page ? window.scrollY : t.el.scrollTop;
+  if (t.page) window.scrollTo(0, page.scrollHeight); else t.el.scrollTop = t.el.scrollHeight;
+  var after = t.page ? window.scrollY : t.el.scrollTop;
+  return { what: t.page ? 'the page' : name(t.el), moved: Math.round(after - before) };
+}
+
+module.exports = { RUNAWAY_PX, CI_SCENARIOS, KNOWN, findingsOf, ciVerdict, contrastFindings, pageErrorsOf, keepErrors, axeFailures, scrollToBottom };

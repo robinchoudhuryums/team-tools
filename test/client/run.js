@@ -61514,6 +61514,470 @@ test('Cycle 28 F95: ten texts that were cut or covered — the fixes the visual 
   assert.ok(/table\.kb-man-3col td\[data-kb-col\]::before \{[^}]*content: attr\(data-kb-col\)/.test(man), 'and the narrow fold draws each cell\'s heading beside it');
 });
 
+console.log('\nCycle 28 Batch 13 — tests and tooling (F65, F66, F82, F84)');
+
+// A throwaway git repository for the tooling drives below.
+function b13Repo_(prefix) {
+  const cp = require('child_process');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), prefix));
+  const git = (...a) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', '-c', 'commit.gpgsign=false'].concat(a), { cwd: dir, stdio: 'pipe' }).toString();
+  return { dir, git, cp, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('F65: bite.sh restores its file however it ends — a signal while the harness runs exited with the MUTATION still in the file (driven: the real script, a stand-in harness that signals it)', () => {
+  const R = b13Repo_('b13-bite-');
+  try {
+    fs.mkdirSync(path.join(R.dir, 'scripts')); fs.mkdirSync(path.join(R.dir, 'test/client'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, '../../scripts/bite.sh'), path.join(R.dir, 'scripts/bite.sh'));
+    const target = path.join(R.dir, 'target.js');
+    fs.writeFileSync(target, 'const answer = 42;\n');
+    // The stand-in harness: by default a red run that names the needle; with
+    // B13_SIG it signals its whole process group — what a Ctrl-C at the terminal
+    // does: the script, the command-substitution subshell and the harness all get
+    // it. The script runs under `setsid -w`, so the group is its own, not ours.
+    fs.writeFileSync(path.join(R.dir, 'test/client/run.js'),
+      'if (process.env.B13_SIG) { const pg = Number(require("child_process").execSync("ps -o pgid= -p " + process.pid).toString().trim()); process.kill(-pg, process.env.B13_SIG); const t = Date.now(); while (Date.now() - t < 300) {} }\n' +
+      'console.log("  ✗ the needle test"); console.log("0 passed, 1 failed");\n');
+    R.git('init', '-q'); R.git('add', '-A'); R.git('commit', '-q', '-m', 'init');
+    const run = (env) => R.cp.spawnSync('setsid', ['-w', 'bash', 'scripts/bite.sh', 'label', 'target.js', "s=s.replace('42','43')", 'needle'], { cwd: R.dir, encoding: 'utf8', env: Object.assign({}, process.env, env || {}) });
+    let r = run();
+    assert.ok(r.status === 0 && /BITES \[pure\]: label/.test(r.stdout), 'an uninterrupted run: ' + r.stdout + r.stderr);
+    assert.strictEqual(fs.readFileSync(target, 'utf8'), 'const answer = 42;\n', 'and the file is back');
+    ['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((sig) => {
+      r = run({ B13_SIG: sig });
+      assert.strictEqual(fs.readFileSync(target, 'utf8'), 'const answer = 42;\n', 'THE REGRESSION (' + sig + '): the script died with the mutation in the file — ' + r.stderr);
+      assert.ok(r.status === 130 && /INTERRUPTED: target\.js restored/.test(r.stderr), sig + ': it says so, and exits 130 — ' + r.status + ' ' + r.stderr);
+      assert.strictEqual(R.git('status', '--porcelain'), '', sig + ': the tree is clean');
+    });
+    // The trap is set only AFTER the dirty-file guard: a refused run never checks the file out.
+    fs.writeFileSync(target, 'const answer = 44; // unsaved work\n');
+    r = run();
+    assert.ok(r.status === 2 && /REFUSING: target\.js has uncommitted changes/.test(r.stderr), r.stderr);
+    assert.strictEqual(fs.readFileSync(target, 'utf8'), 'const answer = 44; // unsaved work\n', 'the refusal leaves the uncommitted work alone — an EXIT trap set before it would have discarded it');
+    const src = fs.readFileSync(path.join(__dirname, '../../scripts/bite.sh'), 'utf8');
+    assert.ok(src.indexOf("trap 'git checkout") > src.indexOf('has uncommitted changes'), 'the trap follows the guard in the source too');
+  } finally { R.done(); }
+});
+
+test('F65: push-env.sh refuses uncommitted work under web-app/ — clasp pushes the working tree, so it went live in no commit; a DEV push may opt in, a PROD push never; a signal mid-push still puts the prod .clasp.json back (driven in a throwaway repository)', () => {
+  const R = b13Repo_('b13-pushenv-');
+  try {
+    fs.mkdirSync(path.join(R.dir, 'scripts')); fs.mkdirSync(path.join(R.dir, 'web-app'));
+    fs.copyFileSync(path.join(__dirname, '../../scripts/push-env.sh'), path.join(R.dir, 'scripts/push-env.sh'));
+    fs.writeFileSync(path.join(R.dir, '.gitignore'), 'web-app/.clasp.dev.json\npushed.json\n');
+    const clasp = path.join(R.dir, 'web-app/.clasp.json');
+    fs.writeFileSync(clasp, '{"scriptId":"PROD"}\n');
+    fs.writeFileSync(path.join(R.dir, 'web-app/a.js'), 'var a = 1;\n');
+    fs.writeFileSync(path.join(R.dir, 'web-app/.clasp.dev.json'), '{"scriptId":"DEV"}\n');
+    // The stand-in clasp records the project it was pointed at; with B13_SIG it signals the push script first.
+    fs.writeFileSync(path.join(R.dir, 'fakeclasp.sh'), '#!/usr/bin/env bash\ncp .clasp.json ../pushed.json\nif [ -n "${B13_SIG:-}" ]; then kill -"$B13_SIG" "$PPID"; sleep 0.3; fi\n');
+    R.git('init', '-q'); R.git('add', '-A'); R.git('commit', '-q', '-m', 'init');
+    const run = (env, extra) => R.cp.spawnSync('bash', ['scripts/push-env.sh', env], { cwd: R.dir, encoding: 'utf8', env: Object.assign({}, process.env, { CLASP: 'bash ../fakeclasp.sh', PUSH_ALLOW_DIRTY: '' }, extra || {}) });
+    const pushed = () => { const f = path.join(R.dir, 'pushed.json'); const v = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).scriptId : null; if (v) fs.unlinkSync(f); return v; };
+    assert.deepStrictEqual([run('prod').status, pushed()], [0, 'PROD'], 'a clean tree pushes as before');
+    // An uncommitted edit, then an untracked file.
+    [() => fs.writeFileSync(path.join(R.dir, 'web-app/a.js'), 'var a = 2;\n'), () => { R.git('checkout', '--', 'web-app/a.js'); fs.writeFileSync(path.join(R.dir, 'web-app/b.js'), 'var b;\n'); }].forEach((dirty, i) => {
+      dirty();
+      ['prod', 'dev'].forEach((env) => {
+        const r = run(env);
+        assert.ok(r.status === 1 && /uncommitted changes under web-app\//.test(r.stderr) && /Nothing was pushed/.test(r.stderr) && /web-app\/[ab]\.js/.test(r.stderr), 'THE REGRESSION (' + env + ', case ' + i + '): it pushed work that is in no commit — ' + r.stderr);
+        assert.strictEqual(pushed(), null, env + ': nothing reached clasp');
+      });
+      assert.ok(/A PROD push is always of a commit/.test(run('prod', { PUSH_ALLOW_DIRTY: '1' }).stderr) && pushed() === null, 'the override is not a prod one');
+      const d = run('dev', { PUSH_ALLOW_DIRTY: '1' });
+      assert.deepStrictEqual([d.status, pushed(), /PUSH_ALLOW_DIRTY=1: pushing uncommitted changes to DEV/.test(d.stderr)], [0, 'DEV', true], 'a dev push may opt in, and says what it sent — ' + d.stderr);
+    });
+    fs.unlinkSync(path.join(R.dir, 'web-app/b.js'));
+    // A signal mid-dev-push: the committed (prod) file is put back.
+    ['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((sig) => {
+      const r = run('dev', { B13_SIG: sig.replace('SIG', '') });
+      assert.strictEqual(pushed(), 'DEV');
+      assert.deepStrictEqual([r.status, JSON.parse(fs.readFileSync(clasp, 'utf8')).scriptId, R.git('status', '--porcelain')], [130, 'PROD', ''], sig + ': the dev id was left in the tracked file — ' + r.stderr);
+    });
+  } finally { R.done(); }
+});
+
+testNeedsDeps(['acorn'], 'F65: the handbook push puts the committed .clasp.json back when it is signalled mid-push — the real script id was left in a tracked file of a public repository — and refuses a dirty app tree, a leftover id ALWAYS (driven: the script itself in a throwaway repository)', () => {
+  const R = b13Repo_('b13-hbpush-');
+  const script = path.join(HB_ROOT, 'scripts/handbook-push.mjs');
+  try {
+    const app = path.join(R.dir, 'app'); fs.mkdirSync(app);
+    const committed = JSON.stringify({ scriptId: 'SET-ME-see-docs', rootDir: '.' }, null, 2) + '\n';
+    fs.writeFileSync(path.join(app, '.clasp.json'), committed);
+    fs.writeFileSync(path.join(app, 'Handbook.js'), 'var h = 1;\n');
+    fs.writeFileSync(path.join(R.dir, '.gitignore'), 'seen.json\nfakeclasp.cjs\n');
+    R.git('init', '-q'); R.git('add', '-A'); R.git('commit', '-q', '-m', 'init');
+    const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+    // The stand-in clasp records the id it saw; with B13_SIG it signals the push (its nearest node ancestor) first.
+    const fake = path.join(R.dir, 'fakeclasp.cjs');
+    fs.writeFileSync(fake, [
+      'const fs = require("fs"), cp = require("child_process");',
+      'fs.writeFileSync(' + JSON.stringify(path.join(R.dir, 'seen.json')) + ', JSON.parse(fs.readFileSync(".clasp.json", "utf8")).scriptId);',
+      'if (process.env.B13_SIG) {',
+      '  let pid = process.ppid;',
+      '  for (let i = 0; i < 4; i++) { const a = cp.execSync("ps -o args= -p " + pid).toString(); if (/handbook-push\\.mjs/.test(a)) break; pid = Number(cp.execSync("ps -o ppid= -p " + pid).toString().trim()); }',
+      '  process.kill(pid, process.env.B13_SIG); const t = Date.now(); while (Date.now() - t < 300) {}',
+      '}',
+      'process.exit(0);'].join('\n'));
+    const run = (args, env) => R.cp.spawnSync(process.execPath, [script, '--app', app].concat(args || []), { encoding: 'utf8', cwd: R.dir,
+      env: Object.assign({}, process.env, { HANDBOOK_SCRIPT_ID: ID, CLASP: JSON.stringify(process.execPath) + ' ' + JSON.stringify(fake), PUSH_ALLOW_DIRTY: '' }, env || {}) });
+    const clean = () => R.git('status', '--porcelain', '--', 'app');
+    // The derived-copy check runs against the real repository; a stand-in app is checked at its own tree only, so drive the swap through --dry-run's refusals and a real push.
+    let r = run();
+    assert.strictEqual(r.status, 0, 'a clean tree pushes: ' + r.stdout + r.stderr);
+    assert.deepStrictEqual([fs.readFileSync(path.join(R.dir, 'seen.json'), 'utf8'), fs.readFileSync(path.join(app, '.clasp.json'), 'utf8'), clean()], [ID, committed, ''], 'with the real id, and the committed file is back');
+    ['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((sig) => {
+      r = run([], { B13_SIG: sig });
+      assert.strictEqual(fs.readFileSync(path.join(app, '.clasp.json'), 'utf8'), committed, 'THE REGRESSION (' + sig + '): the push died between the swap and the restore, and the real id stayed in the tracked file — ' + r.stderr);
+      assert.strictEqual(clean(), '', sig + ': nothing left in the tree');
+    });
+    // A dirty app tree is refused; the override lets it through.
+    fs.writeFileSync(path.join(app, 'Handbook.js'), 'var h = 2;\n');
+    r = run(['--dry-run']);
+    assert.ok(r.status === 1 && /uncommitted changes under the handbook app/.test(r.stderr) && /app\/Handbook\.js/.test(r.stderr) && /PUSH_ALLOW_DIRTY=1/.test(r.stderr), r.stderr);
+    assert.strictEqual(run(['--dry-run'], { PUSH_ALLOW_DIRTY: '1' }).status, 0, 'the override');
+    R.git('checkout', '--', 'app/Handbook.js');
+    // The leftover a SIGKILL would leave: refused whatever the override says.
+    fs.writeFileSync(path.join(app, '.clasp.json'), JSON.stringify({ scriptId: ID, rootDir: '.' }, null, 2) + '\n');
+    ['', '1'].forEach((allow) => {
+      r = run(['--dry-run'], { PUSH_ALLOW_DIRTY: allow });
+      assert.ok(r.status === 1 && /app\/\.clasp\.json differs from the committed file/.test(r.stderr) && /git checkout -- app\/\.clasp\.json/.test(r.stderr), 'allow=' + allow + ': ' + r.stderr);
+    });
+  } finally { R.done(); }
+});
+
+test('F66(a): the stash net sees ENDPOINT writes — the gate test called real save endpoints with payloads that wipe an operator setting (an empty reviewer list, no SLA targets) and stashed nothing; every operator setting a called endpoint can write is stashed before the call (derived from what each endpoint writes)', () => {
+  const tests = fs.readFileSync(path.join(webAppDir, 'Tests.js'), 'utf8');
+  const src = serverSource();
+  // What an endpoint writes: a property named by its literal, or by a constant
+  // that holds one, through setProperty / deleteProperty / propSetBounded_, or a
+  // card of adminCfgSave_ — in its own body and in the private helpers it calls.
+  const consts = {};
+  src.replace(/\bconst ([A-Z][A-Z0-9_]+)\s*=\s*'([A-Z][A-Z0-9_]+)'\s*;/g, (m, a, b) => { consts[a] = b; return m; });
+  const cfgAt = src.indexOf('const ADMIN_CFG_PROPS = {');
+  const cfg = {};
+  src.slice(cfgAt, src.indexOf('};', cfgAt)).replace(/(\w+):\s*\[([^\]]*)\]/g, (m, k, v) => { cfg[k] = (v.match(/'([A-Z0-9_]+)'/g) || []).map((x) => x.slice(1, -1)); return m; });
+  assert.ok(Object.keys(cfg).length >= 12, 'the Config cards were read');
+  const body = (n) => { try { return stripJsComments_(extractRawFunction('Code.js', n)); } catch (e) { return null; } };
+  const direct = (b) => {
+    const ks = new Set();
+    for (const m of b.matchAll(/(?:\.setProperty|\.deleteProperty|\bpropSetBounded_)\(\s*(?:'([A-Z][A-Z0-9_]*)'|([A-Z][A-Z0-9_]+))\s*[,)]/g)) { const k = m[1] || consts[m[2]]; if (k) ks.add(k); }
+    for (const m of b.matchAll(/adminCfgSave_\(\s*'(\w+)'/g)) (cfg[m[1]] || []).forEach((k) => ks.add(k));
+    return ks;
+  };
+  const memo = {};
+  const writesOf = (n) => {
+    if (memo[n]) return memo[n];
+    const b = body(n), ks = new Set();
+    if (b) {
+      direct(b).forEach((k) => ks.add(k));
+      new Set([...b.matchAll(/\b([a-zA-Z]\w*_)\s*\(/g)].map((x) => x[1])).forEach((c) => { if (c !== n) { const cb = body(c); if (cb) direct(cb).forEach((k) => ks.add(k)); } });
+    }
+    return (memo[n] = ks);
+  };
+  // State the app keeps for itself — counters, ledgers, caches, run records. A
+  // test that bumps one changes nothing an operator chose; each says why.
+  const AUTO_MANAGED = {
+    KB_AI_GENERATION: 'a cache generation — a bump only invalidates', KB_AI_SPEND: 'the day\'s AI spend counter',
+    KB_MAP_GEOCODE_CACHE: 'a geocode cache', AUTOMATION_DIGEST_LAST_RUNS: 'the digests\' heartbeats',
+    SELF_TEST_LAST_RESULT: 'the nightly self-test record', WITNESS_AUDIT_FAILS: 'a lost-row counter',
+    PTO_ACCRUAL_LEDGER_SINCE: 'the ledger\'s start month, written once', PTO_ACCRUAL_RECONCILE: 'the last reconcile pass',
+    OPEN_PUNCH_CHECK: 'the last open-punch scan', COACHING_RECAP_OWED: 'recaps owed after a failed run',
+    EXPORT_FAILED_PERIODS: 'export failures not yet made good', QA_SYNC_CONTINUATION: 'a capped sync\'s resume point',
+    OFFBOARDED_EMAILS: 'the offboarding record', KB_IMAGES_FOLDER_ID: 'a folder the app creates when absent',
+    AUTOMATION_TRIGGER_OWNER: 'who installed the triggers, recorded by the install',
+  };
+  Object.keys(AUTO_MANAGED).forEach((k) => assert.ok(!Object.values(cfg).some((ks) => ks.indexOf(k) >= 0), k + ' is a Config card\'s setting, not the app\'s own state'));
+  const testsDecl = new Set([...tests.matchAll(/^function (\w+)\s*\(/gm)].map((x) => x[1]));
+  const endpoints = new Set([...src.matchAll(/^function ([a-zA-Z]\w*[A-Za-z0-9])\s*\(/gm)].map((x) => x[1]).filter((n) => !testsDecl.has(n)));
+  const starts = [...tests.matchAll(/^function ([A-Za-z0-9_]+)\s*\(/gm)].map((x) => [x[1], x.index]);
+  const missing = [], seen = new Set();
+  starts.forEach(([name, at], i) => {
+    const b = stripJsComments_(tests.slice(at, i + 1 < starts.length ? starts[i + 1][1] : tests.length));
+    // Stashed here: a literal `_stashProp_('K')`, or every literal of a `const L = [...]` this function iterates into `_stashProp_`.
+    const stashAt = {};
+    for (const m of b.matchAll(/_stashProp_\('([A-Z][A-Z0-9_]*)'\)/g)) if (!(m[1] in stashAt)) stashAt[m[1]] = m.index;
+    for (const m of b.matchAll(/const ([A-Z][A-Z0-9_]*) = \[([^\]]*)\];/g)) {
+      const it = b.indexOf(m[1] + '.forEach(function (k) { _stashProp_(k); })');
+      if (it > 0) (m[2].match(/'([A-Z][A-Z0-9_]*)'/g) || []).forEach((q) => { const k = q.slice(1, -1); if (!(k in stashAt)) stashAt[k] = it; });
+    }
+    for (const m of b.matchAll(/\b([a-zA-Z]\w*)\s*\(/g)) {
+      const ep = m[1];
+      if (!endpoints.has(ep)) continue;
+      writesOf(ep).forEach((k) => {
+        if (/^TEST_/.test(k) || AUTO_MANAGED[k]) return;
+        seen.add(k);
+        if (!(k in stashAt) || stashAt[k] > m.index) missing.push(name + ' calls ' + ep + ', which can write ' + k + ', with no stash before it');
+      });
+    }
+  });
+  assert.deepStrictEqual([...new Set(missing)], [], 'THE REGRESSION: a test calls an endpoint that can overwrite an operator setting, with nothing to put it back after a killed run');
+  ['SPANISH_INBOX_MEMBERS', 'QA_MEMBERS', 'DR_SLA_TARGETS', 'CN_FEATURE_FLAGS', 'KB_SEARCH_SYNONYMS', 'CN_ARCHIVED_TAGS', 'KB_AI_MODEL'].forEach((k) => assert.ok(seen.has(k), 'the net derived a write of ' + k + ' — it is not vacuous'));
+  // The gate test puts its list back in a finally.
+  const gate = stripJsComments_(extractRawFunction('Tests.js', 'test_managerGates_rejectNonManager'));
+  const f = gate.indexOf('finally');
+  assert.ok(f > gate.indexOf('cases.forEach') && gate.indexOf('GATE_TEST_LIVE_PROPS.forEach(function (k) { _unstashProp_(k); })') > f, 'unstashed in the finally');
+});
+
+test('F66(b): the caller-before-lock net covers EVERY public lock-taker — the F58 set was only those gated by getEmployeeInfo_, so the ten jobs and two repairs behind assertManagerCaller_ and the token-gated form submit were outside it — and a signed-in NON-manager is driven too, not only "nobody signed in" (derived + driven)', () => {
+  const fnDecls = serverDecls().decls;
+  const locked = serverCallersOf('waitLock').filter((n) => !/_$/.test(n) && (fnDecls.get(n) || {}).kind === 'function' &&
+    /getScriptLock\(/.test(extractRawFunction('Code.js', n)));
+  const byEmp = new Set(serverCallersOf('getEmployeeInfo_'));
+  const byMgr = new Set(serverCallersOf('assertManagerCaller_'));
+  const TOKEN = { submitFormByToken: 'the form token is the credential (g101): its shape, then the unlocked token read, before the lock' };
+  const uncovered = locked.filter((n) => !byEmp.has(n) && !byMgr.has(n) && !TOKEN[n]);
+  assert.deepStrictEqual(uncovered, [], 'THE REGRESSION: a public lock-taker no net reads — its caller check could move under the lock unseen');
+  const mgr = locked.filter((n) => !byEmp.has(n) && byMgr.has(n));
+  assert.ok(mgr.length >= 12 && mgr.indexOf('purgeExpiredFormData') >= 0 && mgr.indexOf('repairTimesheetTimezone') >= 0, 'the assertManagerCaller_ set: ' + mgr.join(', '));
+  // Order: the assertion is the first thing, before any lock.
+  const late = mgr.filter((n) => { const b = stripJsComments_(extractRawFunction('Code.js', n)); return b.indexOf('assertManagerCaller_(') > b.indexOf('waitLock('); });
+  assert.deepStrictEqual(late, [], 'these took the lock before asserting the caller');
+  // Driven: nobody signed in, and a signed-in rep — each throws the manager refusal, never reaching the lock or the job.
+  const drive = (n, email) => {
+    const ctx = vm.createContext({ String, Object, Array, Math, Number, JSON, Date,
+      getActiveUserEmail_: () => email, getManagerEmails_: () => ['boss@ums.test'],
+      runAutomationJob_: () => { throw new Error('JOB RAN'); },
+      LockService: { getScriptLock: () => { throw new Error('LOCK TAKEN'); }, getUserLock: () => { throw new Error('LOCK TAKEN'); } },
+      SpreadsheetApp: { openById: () => { throw new Error('STORE OPENED'); } }, getAdpSS_: () => { throw new Error('STORE OPENED'); } });
+    vm.runInContext(extractRawFunction('Code.js', 'assertManagerCaller_'), ctx);
+    vm.runInContext(extractRawFunction('Code.js', n), ctx);
+    try { ctx[n]({ dryRun: false, from: '2026-01-01', to: '2026-01-02' }); return n + ' (' + (email || 'nobody') + '): no refusal'; }
+    catch (e) { return /manager access required/.test(e.message) ? null : n + ' (' + (email || 'nobody') + '): ' + e.message; }
+  };
+  const bad = [];
+  mgr.forEach((n) => ['', 'rep@ums.test'].forEach((em) => { const x = drive(n, em); if (x) bad.push(x); }));
+  assert.deepStrictEqual(bad, [], 'a refused caller reaches nothing');
+  // The token endpoint: a malformed token is refused before any read or the lock.
+  const ctx = vm.createContext({ String, Object, Array, Math, Number, JSON, Date,
+    LockService: { getScriptLock: () => { throw new Error('LOCK TAKEN'); } },
+    getOrCreateFormTokensSheet_: () => { throw new Error('STORE OPENED'); }, findFormTokenRow_: () => { throw new Error('STORE OPENED'); } });
+  vm.runInContext(extractRawFunction('Code.js', 'formTokenShapeOk_'), ctx);
+  vm.runInContext(extractRawFunction('Code.js', 'submitFormByToken'), ctx);
+  ['', 'not-a-token', '../../etc'].forEach((tok) => {
+    const r = JSON.parse(JSON.stringify(ctx.submitFormByToken(tok, {})));
+    assert.ok(r.success === false && /No form token provided|Form not found/.test(r.error), tok + ': ' + JSON.stringify(r));
+  });
+  const sub = stripJsComments_(extractRawFunction('Code.js', 'submitFormByToken'));
+  assert.ok(sub.indexOf('formTokenShapeOk_(token)') < sub.indexOf('waitLock(') && sub.indexOf('findFormTokenRow_(') < sub.indexOf('waitLock('), 'the shape and the unlocked lookup both come before the lock');
+  // And the F58 set, driven with a SIGNED-IN rep: every manager- or admin-gated one refuses that rep before the lock.
+  const roleGated = locked.filter((n) => byEmp.has(n) && /'(?:Manager|Admin) access required\.'|assertManagerCaller_\(/.test(extractRawFunction('Code.js', n)));
+  assert.ok(roleGated.length >= 30, roleGated.length + ' role-gated lock-takers');
+  const leaks = [];
+  roleGated.forEach((n) => {
+    const ctx2 = vm.createContext({ String, Object, Array, Math, Number, JSON, Date,
+      getEmployeeInfo_: () => ({ id: 'E-REP', name: 'Rep', email: 'rep@ums.test', isManager: false, isAdmin: false }),
+      canSeeQa_: () => false, canSeeSpanishInbox_: () => false, getActiveUserEmail_: () => 'rep@ums.test', getManagerEmails_: () => ['boss@ums.test'],
+      LockService: { getScriptLock: () => { throw new Error('LOCK TAKEN'); }, getUserLock: () => { throw new Error('LOCK TAKEN'); } } });
+    vm.runInContext(extractRawFunction('Code.js', 'assertManagerCaller_'), ctx2);
+    vm.runInContext(extractRawFunction('Code.js', n), ctx2);
+    let r;
+    try { r = ctx2[n](); } catch (e) { leaks.push(n + ': ' + e.message); return; }
+    if (!r || !(r.error || r.success === false)) leaks.push(n + ': no refusal for a signed-in rep');
+  });
+  assert.deepStrictEqual(leaks, [], 'a signed-in rep is refused before the lock by every manager- and admin-gated lock-taker');
+});
+
+test('F66(c): the DOM runner fails a run whose test never settles — it exited 0 with no summary line, so CI went green on part of the suite; a hung test times out by name and the run goes on (driven: the runner module in a subprocess)', () => {
+  const cp = require('child_process'), os = require('os');
+  const runner = path.join(__dirname, 'dom/runner.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b13-runner-'));
+  try {
+    const drive = (body) => {
+      const f = path.join(dir, 'drive.js');
+      fs.writeFileSync(f, 'const { createRunner } = require(' + JSON.stringify(runner) + ');\nconst R = createRunner({ timeoutMs: 300 });\n' + body + '\nsetImmediate(R.runAll);\n');
+      return cp.spawnSync(process.execPath, [f], { encoding: 'utf8', timeout: 20000, env: Object.assign({}, process.env, { DOM_ONLY: '', DOM_TEST_TIMEOUT_MS: '' }) });
+    };
+    // As before: a clean run, a red run.
+    let r = drive("R.section('S'); R.test('a', () => {}); R.test('b', async () => { await new Promise((ok) => setTimeout(ok, 5)); });");
+    assert.deepStrictEqual([r.status, /\n2 passed, 0 failed\n/.test(r.stdout)], [0, true], r.stdout + r.stderr);
+    r = drive("R.test('a', () => { throw new Error('boom'); }); R.test('b', () => {});");
+    assert.deepStrictEqual([r.status, /✗ a\n\s+Error: boom/.test(r.stdout), /1 passed, 1 failed/.test(r.stdout)], [1, true, true], r.stdout);
+    // THE REGRESSION: a promise that never settles, nothing else alive.
+    r = drive("R.test('a', () => {}); R.test('never settles', () => new Promise(() => {})); R.test('c', () => {});");
+    assert.strictEqual(r.status, 1, 'THE REGRESSION: the runner exited 0 — ' + r.status + '\n' + r.stdout);
+    assert.ok(/✗ never settles\n\s+the DOM harness STOPPED/.test(r.stdout) && /1 passed and 0 failed before it/.test(r.stdout), 'it names the test — ' + r.stdout);
+    assert.ok(!/\d+ passed, \d+ failed/.test(r.stdout), 'and prints no summary line counts.mjs could read as a result');
+    // A test that hangs while something keeps node alive: the timeout fails it, and the rest run.
+    r = drive("R.test('hangs', () => new Promise(() => { setInterval(() => {}, 20); })); R.test('after', () => {});");
+    assert.ok(r.status === 1 && /✗ hangs\n\s+Error: timed out after 300 ms/.test(r.stdout) && /✓ after/.test(r.stdout) && /1 passed, 1 failed/.test(r.stdout), r.stdout);
+    // A slow test inside its limit passes; a test that swaps the global timers does not disarm the limit.
+    r = drive("R.test('slow', async () => { await new Promise((ok) => setTimeout(ok, 100)); }); R.test('fake clock', () => { global.setTimeout = () => 0; return new Promise(() => { setInterval(() => {}, 20); }); });");
+    assert.ok(/✓ slow/.test(r.stdout) && /✗ fake clock\n\s+Error: timed out/.test(r.stdout), r.stdout);
+    // The DOM_ONLY refusals still finish the run (no STOPPED line on a refusal).
+    r = cp.spawnSync(process.execPath, [path.join(dir, 'drive.js')], { encoding: 'utf8', env: Object.assign({}, process.env, { DOM_ONLY: 'zzz' }) });
+    assert.deepStrictEqual([r.status, /DOM_ONLY matched no test/.test(r.stdout), /STOPPED/.test(r.stdout)], [2, true, false], r.stdout);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // runDom.js runs its tests through it.
+  const dom = fs.readFileSync(path.join(__dirname, 'dom/runDom.js'), 'utf8');
+  assert.ok(/require\('\.\/runner'\)/.test(dom) && /setImmediate\(RUNNER\.runAll\)/.test(dom) && !/async function runAll/.test(dom), 'the DOM harness uses the guarded runner');
+});
+
+test('F82: a test, or a test helper, run ON ITS OWN from the editor refuses the production instance — only the runners checked where they ran, so a single test_* or cleanupTestData wrote to (or deleted from) the live stores; smoke, which is the pure subset, still runs on production (driven + derived)', () => {
+  const tests = fs.readFileSync(path.join(webAppDir, 'Tests.js'), 'utf8');
+  const world = { prod: false, dev: false, override: false };
+  const log = [];
+  const ctx = vm.createContext({ String, Object, Array, JSON, Date, Number, isFinite,
+    Session: { getActiveUser: () => ({ getEmail: () => 'owner@ums.test' }), getEffectiveUser: () => ({ getEmail: () => 'owner@ums.test' }) },
+    isProdInstance_: () => world.prod, isDevInstance_: () => world.dev, suiteUnmarkedOverrideLive_: () => world.override,
+    SUITE_UNMARKED_OVERRIDE_HOURS: 4,
+    _restoreStashedProps_: () => log.push('restore'), getAdpSS_: () => { log.push('opened the ADP sheet'); throw new Error('STOP'); },
+    _resetState: () => {}, _runAllTests: () => log.push('ran'), _printSummary: () => {}, _expectedTestCount_: () => 0, Logger: { log() {} } });
+  vm.runInContext('var _SUITE_CALLER_OK = false; var _SUITE_RUNNER_ = ""; var _SMOKE_ONLY = false;', ctx);
+  ['assertNotProdInstance_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
+  ['_suiteCallerAllowed_', '_assertSuiteCaller_', 'cleanupTestData', 'runSmokeTests'].forEach((n) => vm.runInContext(extractRawFunction('Tests.js', n), ctx));
+  const reset = () => { vm.runInContext('_SUITE_CALLER_OK = false; _SUITE_RUNNER_ = "";', ctx); log.length = 0; };
+  // A test run on its own: production and an unmarked instance refuse it, the DEV instance runs it.
+  world.prod = true; reset();
+  assert.throws(() => ctx._assertSuiteCaller_(), /A test run on its own .* is blocked on the PRODUCTION instance/, 'THE REGRESSION: the owner could run any test_* from the production editor');
+  world.prod = false; reset();
+  assert.throws(() => ctx._assertSuiteCaller_(), /refuses to run: this instance is not marked as DEV/, 'an unmarked instance is production by default');
+  world.override = true; reset(); ctx._assertSuiteCaller_();   // allowFullSuiteHere() opened its window
+  world.override = false; world.dev = true; reset(); ctx._assertSuiteCaller_();
+  // The WHO check still comes first, and a labelled entry point keeps its own WHERE.
+  world.dev = false; world.prod = true; reset();
+  ctx._assertSuiteCaller_('runSmokeTests');
+  // Smoke on production: the runner sets the flag, so its tests (and their helpers) pass the guard.
+  reset(); ctx.runSmokeTests();
+  assert.deepStrictEqual([log.slice(), vm.runInContext('_SUITE_RUNNER_', ctx)], [['ran'], 'smoke'], 'smoke still runs on production');
+  ctx._assertSuiteCaller_();
+  // cleanupTestData on its own: refused on production before anything is restored or deleted.
+  reset();
+  assert.throws(() => ctx.cleanupTestData(), /cleanupTestData is blocked on the PRODUCTION instance/);
+  assert.deepStrictEqual(log, [], 'nothing was restored, nothing opened');
+  // …and called by a runner that checked, it runs.
+  world.prod = false; world.dev = true; reset(); vm.runInContext('_SUITE_RUNNER_ = "full";', ctx);
+  assert.throws(() => ctx.cleanupTestData(), /STOP/);
+  assert.deepStrictEqual(log, ['restore', 'opened the ADP sheet']);
+  // Derived: every runner sets the flag only AFTER its check, and every test function opens with the unlabelled guard.
+  const sets = [...tests.matchAll(/^function (\w+)\s*\([^)]*\)\s*\{[\s\S]*?^\}/gm)].filter((m) => /_SUITE_RUNNER_ = '/.test(m[0]));
+  assert.deepStrictEqual(sets.map((m) => m[1]).sort(), ['_runSuitePart_', 'runAllTests', 'runSingleTest', 'runSmokeTests'], 'the four runners, and nothing else, open the guard');
+  sets.forEach((m) => {
+    const b = stripJsComments_(m[0]), at = b.indexOf("_SUITE_RUNNER_ = '");
+    const checked = m[1] === 'runSmokeTests' ? b.indexOf("_assertSuiteCaller_('runSmokeTests')") : m[1] === 'runSingleTest' ? b.indexOf('setupTestEnvironment();') : b.indexOf('assertNotProdInstance_(');
+    assert.ok(checked >= 0 && checked < at, m[1] + ' sets the flag after its check');
+  });
+  const setup = stripJsComments_(extractRawFunction('Tests.js', 'setupTestEnvironment'));
+  assert.ok(setup.indexOf('assertNotProdInstance_(') > 0 && setup.indexOf('assertNotProdInstance_(') < setup.indexOf('_restoreStashedProps_();'), 'runSingleTest leans on setup\'s check, which comes before any write');
+  const smokeReg = stripJsComments_(extractRawFunction('Tests.js', '_integrationTest'));
+  assert.ok(/if \(_SMOKE_ONLY\) \{[\s\S]*?return;/.test(smokeReg), 'smoke never runs an integration body');
+  const testFns = [...tests.matchAll(/^function (test_\w+)\s*\(\)\s*\{\n\s*([^\n]*)/gm)];
+  assert.ok(testFns.length > 300, testFns.length + ' test functions');
+  const unguarded = testFns.filter((m) => !/^_assertSuiteCaller_\(\);/.test(m[2])).map((m) => m[1]);
+  assert.deepStrictEqual(unguarded, [], 'every test opens with the unlabelled guard');
+});
+
+// A fake page for the matrix's in-page scroller pick (ci-gate.cjs scrollToBottom).
+function b13Page_(spec) {
+  const els = [];
+  const mk = (o) => {
+    const el = Object.assign({ tagName: 'DIV', id: '', className: '', hidden: false, scrollHeight: 0, clientHeight: 0,
+      rect: { left: 0, top: 0, right: 0, bottom: 0 }, cs: { overflowY: 'auto', display: 'block', visibility: 'visible' }, kids: [] }, o);
+    el.getBoundingClientRect = () => el.rect;
+    let top = 0;   // a browser clamps scrollTop to scrollHeight - clientHeight
+    Object.defineProperty(el, 'scrollTop', { get: () => top, set: (v) => { top = Math.max(0, Math.min(v, el.scrollHeight - el.clientHeight)); } });
+    el.contains = (x) => x === el || el.kids.some((k) => k.contains(x));
+    return el;
+  };
+  const page = { scrollHeight: spec.pageH || 844 };
+  const win = { innerWidth: 390, innerHeight: 844, scrollY: 0, scrollTo: (x, y) => { win.scrollY = Math.max(0, Math.min(y, page.scrollHeight - 844)); } };
+  (spec.els || []).forEach((o) => { const el = mk(o); els.push(el); if (o.parent) els.find((p) => p.id === o.parent).kids.push(el); });
+  const ctx = vm.createContext({ window: win, Math, Array, Object,
+    getComputedStyle: (el) => el.cs,
+    document: { scrollingElement: page, documentElement: page, body: { getElementsByTagName: () => els },
+      querySelectorAll: () => els.filter((e) => e.dialog) } });
+  vm.runInContext(require('fs').readFileSync(path.join(__dirname, '../visual/ci-gate.cjs'), 'utf8').replace("'use strict';", '').replace(/module\.exports = [^;]+;/, ''), ctx);
+  return { run: () => JSON.parse(JSON.stringify(vm.runInContext('scrollToBottom()', ctx))), win, els };
+}
+
+test('F84: the matrix\'s second shot scrolls the box that SCROLLS — it scrolled the window, so every handbook bottom and twelve Team Tools ones (an inner panel, a dialog\'s own body) were the main shot again; an open dialog\'s scroller first, else the largest on screen, nothing when nothing scrolls (driven over a fake page)', () => {
+  const R = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b });
+  // The page itself scrolls and nothing else does.
+  let p = b13Page_({ pageH: 2000 });
+  assert.deepStrictEqual(p.run(), { what: 'the page', moved: 1156 });
+  // THE REGRESSION: the handbook — the page fits the window, an inner panel scrolls.
+  p = b13Page_({ els: [{ id: 'hb-main', tagName: 'MAIN', scrollHeight: 3000, clientHeight: 780, rect: R(0, 64, 390, 844) }] });
+  assert.deepStrictEqual(p.run(), { what: 'main#hb-main', moved: 2220 }, 'the panel, not the window — scrolling the window moved nothing');
+  assert.strictEqual(p.els[0].scrollTop, 2220);
+  // An open dialog with its own body: its scroller wins over a bigger one behind it, and over the page.
+  p = b13Page_({ pageH: 2400, els: [
+    { id: 'view', scrollHeight: 4000, clientHeight: 800, rect: R(0, 0, 390, 844) },
+    { id: 'dlg', className: 'overlay open', dialog: true, cs: { overflowY: 'visible', display: 'flex', visibility: 'visible' }, rect: R(0, 0, 390, 844) },
+    { id: 'body', className: 'modal-body', parent: 'dlg', scrollHeight: 1400, clientHeight: 500, rect: R(20, 120, 370, 620) }] });
+  assert.deepStrictEqual(p.run(), { what: 'div#body', moved: 900 }, 'Day Edit\'s lower half: the dialog\'s body');
+  // A scroller that is hidden, off screen, or unscrollable by its style does not count; nothing left is no second shot.
+  p = b13Page_({ els: [
+    { id: 'drawer', scrollHeight: 3000, clientHeight: 800, rect: R(400, 0, 790, 844) },
+    { id: 'gone', scrollHeight: 3000, clientHeight: 800, rect: R(0, 0, 390, 844), cs: { overflowY: 'auto', display: 'none', visibility: 'visible' } },
+    { id: 'clip', scrollHeight: 3000, clientHeight: 800, rect: R(0, 0, 390, 844), cs: { overflowY: 'hidden', display: 'block', visibility: 'visible' } },
+    { id: 'tiny', scrollHeight: 805, clientHeight: 800, rect: R(0, 0, 390, 844) }] });
+  assert.strictEqual(p.run(), null, 'no bottom shot when nothing on screen scrolls');
+  // A scroller a hook already scrolled to its end shows its bottom in the main shot: the
+  // second shot goes to one with room left, and none left is no second shot (the matrix's
+  // first run flagged eleven such scenarios "moved 0px" as repeats).
+  p = b13Page_({ pageH: 2000, els: [{ id: 'chap', scrollHeight: 3000, clientHeight: 800, rect: R(0, 0, 390, 844) }] });
+  p.els[0].scrollTop = 9999;
+  assert.deepStrictEqual(p.run(), { what: 'the page', moved: 1156 }, 'the panel at its end gives way to the page');
+  p.els[0].scrollTop = 9999;
+  assert.strictEqual(p.run(), null, 'both at their end: the main shot is the bottom');
+  // An open dialog whose own body is at its end: the page behind it is NOT scrolled instead.
+  p = b13Page_({ pageH: 2400, els: [
+    { id: 'dlg', className: 'overlay open', dialog: true, cs: { overflowY: 'visible', display: 'flex', visibility: 'visible' }, rect: R(0, 0, 390, 844) },
+    { id: 'body', parent: 'dlg', scrollHeight: 1400, clientHeight: 500, rect: R(20, 120, 370, 620) }] });
+  p.els[1].scrollTop = 900;
+  assert.strictEqual(p.run(), null, 'a dialog at its end is its own bottom');
+  assert.strictEqual(p.win.scrollY, 0, 'the page behind the dialog did not move');
+  // A dialog with no scroller of its own leaves the shot to the largest scroller.
+  p = b13Page_({ pageH: 2000, els: [
+    { id: 'pop', className: 'overlay open', dialog: true, cs: { overflowY: 'visible', display: 'flex', visibility: 'visible' }, rect: R(0, 0, 390, 400) }] });
+  assert.deepStrictEqual(p.run(), { what: 'the page', moved: 1156 });
+  // The CI gate reports a second shot that is still the first.
+  const gate = require(path.join(__dirname, '../visual/ci-gate.cjs'));
+  assert.deepStrictEqual(gate.findingsOf({ bottom: { what: 'main#hb-main', moved: 0, same: true } }).map((f) => f.kind), ['bottomSame']);
+  assert.deepStrictEqual(gate.findingsOf({ bottom: { what: 'the page', moved: 300, same: false } }), []);
+  assert.deepStrictEqual(gate.findingsOf({ bottom: null }), []);
+  // shoot.mjs: it asks this function, compares the two files byte for byte, reports it, and never leaves a stale -bottom behind.
+  const shoot = fs.readFileSync(path.join(__dirname, '../visual/shoot.mjs'), 'utf8');
+  assert.ok(/bottom = await page\.evaluate\(gate\.scrollToBottom\);/.test(shoot) && /bottom\.same = fs\.readFileSync\(bottomPath\)\.equals\(fs\.readFileSync\(path\.join\(OUT, name \+ '\.png'\)\)\)/.test(shoot), 'the pick and the byte compare');
+  assert.ok(!/window\.scrollTo\(0, document\.body\.scrollHeight\)/.test(shoot), 'the window scroll is gone');
+  assert.ok(/fs\.unlinkSync\(path\.join\(OUT, name \+ '-bottom\.png'\)\)/.test(shoot) && /^\s+bottom,$/m.test(shoot), 'no stale file; the report carries it');
+});
+
+test('F84: four scenarios show their subject — the pay statement\'s inferred times fell on four Saturdays, two Config cards were shot folded, and the coaching screenshot was one pixel (driven: the visual mock)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
+  const ctx = vm.createContext({});
+  vm.runInContext(src.slice(src.indexOf('function infWeekdays_'), src.indexOf('\n}\n', src.indexOf('function infWeekdays_')) + 3), ctx);
+  const dow = (d) => new Date(d + 'T00:00:00Z').getUTCDay();
+  // Every month for two years: four weekdays, in the month, never the adjusted 10th or the PTO 12th.
+  for (let i = 0; i < 24; i++) {
+    const t = new Date(Date.UTC(2026, i, 1)), ym = t.toISOString().slice(0, 7);
+    const got = JSON.parse(JSON.stringify(ctx.infWeekdays_(ym)));
+    assert.strictEqual(got.list.length, 4, ym);
+    got.list.forEach((d) => {
+      assert.ok(d.slice(0, 7) === ym && dow(d) !== 0 && dow(d) !== 6 && !/-(10|12)$/.test(d) && got[d] === true, ym + ': ' + d);
+    });
+  }
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.infWeekdays_('2026-11'))).list, ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'],
+    'THE REGRESSION: November 2026\'s 7th, 14th, 21st and 28th are all Saturdays — the shot had no inferred time and no Confirm button');
+  // Through the fixture: last period's statement marks inferred Clock Ins on worked weekdays only, and its pending confirm sits on one.
+  const win = x1MockWindow_();
+  let st = null;
+  win.google.script.run.withSuccessHandler((r) => { st = JSON.parse(JSON.stringify(r)); }).getMyPayStatement(1, '');
+  const inf = st.days.filter((d) => d.infClockIn);
+  assert.ok(inf.length >= 3 && inf.every((d) => d.hasData && dow(d.date) !== 0 && dow(d.date) !== 6 && d.clockIn), inf.map((d) => d.date).join(', '));
+  const pending = Object.keys(st.adjustments).filter((k) => st.adjustments[k].some((a) => a.action === 'confirm'));
+  assert.ok(pending.length === 1 && inf.some((d) => d.date === pending[0]), 'the pending confirm request is on an inferred day: ' + pending);
+  // The two Config scenarios open their card; the coaching screenshot is a real size.
+  const shoot = fs.readFileSync(path.join(__dirname, '../visual/shoot.mjs'), 'utf8');
+  const row = (n) => shoot.split('\n').findIndex((l) => l.indexOf("['" + n + "'") >= 0);
+  const hook = (n) => { const i = row(n); return shoot.split('\n').slice(i, i + 4).join('\n'); };
+  assert.ok(/cnCfgToggle_\('breaks', true\)/.test(hook('admin-config-covfail-light-wide')), 'the break-coverage failure is drawn in the Break schedules card — opened');
+  assert.ok(/cnCfgToggle_\('letterheads', true\)/.test(hook('empdocs-letterheads-admin-light-wide')), 'the letterheads editor — opened');
+  const m = /getCoachingImage: \{ success: true, dataUrl: 'data:image\/png;base64,([A-Za-z0-9+/=]+)' \}/.exec(src);
+  const png = Buffer.from(m[1], 'base64');
+  assert.ok(png.readUInt32BE(16) >= 200 && png.readUInt32BE(20) >= 100, 'a ' + png.readUInt32BE(16) + '×' + png.readUInt32BE(20) + ' screenshot, not one pixel');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

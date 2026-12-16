@@ -499,7 +499,9 @@ const SCENARIOS = [
   ['empdocs-issue-preview-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '',
     "setTimeout(function () { var e = document.getElementById('ed-is-emp'); if (e) { e.value = e.options[1] ? e.options[1].value : ''; e.dispatchEvent(new Event('change')); } var t = document.getElementById('ed-is-title'); if (t) t.value = 'Remote work policy'; var b = document.getElementById('ed-is-body'); if (b) b.value = ':::center\\n**Remote work policy**\\n:::\\n\\nYou may work from home on Fridays with your manager\u2019s approval.\\n\\n[signature]'; var p = document.querySelector('[data-ed-wp=\\\"preview\\\"]'); if (p) p.click(); var w = document.getElementById('ed-is-wp'); if (w) w.scrollIntoView(); }, 800);", { wait: 1800 }],
   ['empdocs-letterheads-admin-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '',
-    "cnAdminTab_('config'); setTimeout(function () { var h = document.getElementById('ed-admin-lh'); if (h) h.scrollIntoView(); }, 1000);", { wait: 2000 }],
+    // F84 (Cycle 28): the card is folded since 26post R14 — open it, or the editor is never drawn. No scroll: a
+    // wide shot is the whole page, and a scrolled one has the sticky tab strip and jump bar painted over the card.
+    "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('letterheads', true); }, 1000);", { wait: 2000 }],
   ['empdocs-copy-letterhead-light-wide', { tool: 'develop', tab: 'myDocs' }, WIDE, 'light', '',
     "edOpenDoc_('d-signed'); setTimeout(function () { var b = document.querySelector('[data-ed-copy=\\\"print\\\"]'); if (b) b.click(); }, 1300);", { wait: 3200 }],
   ['admin-light-wide',        { tool: 'manage',    tab: 'callNotesAdmin' },  WIDE, 'light', ''],
@@ -822,7 +824,8 @@ const SCENARIOS = [
   ['admin-team-light-laptop', { tool: 'manage', tab: 'callNotesAdmin' }, LAPTOP, 'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   ['admin-team-light-half',   { tool: 'manage', tab: 'callNotesAdmin' }, HALF,   'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
-  ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
+  // F84 (Cycle 28): the strip lives in the Break schedules card, folded since 26post R14 — the failure was drawn, and never shot.
+  ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('breaks', true); }, 1000);", { wait: 1500 }],
 
   // A4 (2026-09-01): the Day Edit modal, rebuilt from four fixed slots to an
   // N-row break list. It had never been shot at all, which is how a modal that
@@ -1071,8 +1074,26 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
   // the stitched image — artifacts that read as bugs. Wide uses fullPage.
   const clipView = vp.width < 900;
   await page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: !clipView });
-  if (clipView) { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(OUT, name + '-bottom.png') }); }
+  // F84 (Cycle 28) — the bottom shot scrolls the box that SCROLLS. It scrolled
+  // `window`, but the handbook scrolls an inner panel and an open dialog its own
+  // body, so every handbook bottom — and twelve Team Tools ones (Dashboard
+  // Customize's Save, a PDF document's phone sign panel, Day Edit's lower half)
+  // — was byte for byte the main shot: half of each screen never photographed.
+  // The scroller is the one inside the topmost open dialog if there is one, else
+  // the largest on screen (the page included); none at all is no bottom shot.
+  // A bottom that is still the main shot is reported (`bottomSame`).
+  let bottom = null;
+  if (clipView) {
+    bottom = await page.evaluate(gate.scrollToBottom);
+    if (bottom) {
+      await page.waitForTimeout(300);
+      const bottomPath = path.join(OUT, name + '-bottom.png');
+      await page.screenshot({ path: bottomPath });
+      bottom.same = fs.readFileSync(bottomPath).equals(fs.readFileSync(path.join(OUT, name + '.png')));
+    } else {
+      try { fs.unlinkSync(path.join(OUT, name + '-bottom.png')); } catch (e) { /* none from an earlier run */ }
+    }
+  }
   const missing = await page.evaluate(() => Array.from(new Set(window.__MISSING__ || [])));
   const view = await page.evaluate(() => (typeof currentView !== 'undefined' ? currentView : '?'));
   // Cycle-16 Batch 4 — the one thing a SCREENSHOT cannot tell you. CLAUDE.md's
@@ -1165,6 +1186,7 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     tooNarrow,
     offCentre,
     covered,
+    bottom,
     mode,
     contrast: swept,
     errors: gate.keepErrors(errors, 8),   // F69: the broken-page lines are never the ones cut
@@ -1217,6 +1239,11 @@ const lopsided = report.filter((r) => (r.offCentre || []).length);
 if (lopsided.length) {
   console.log('\nOFF CENTRE (a box its scenario says sits centred is off its parent\'s centre):');
   lopsided.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.offCentre.map((n) => n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px')).join(' · ')));
+}
+const sameBottom = report.filter((r) => r.bottom && r.bottom.same);
+if (sameBottom.length) {
+  console.log('\nBOTTOM SAME AS MAIN (the second shot scrolled and still shows the first screen — F84):');
+  sameBottom.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.bottom.what + ' moved ' + r.bottom.moved + 'px'));
 }
 const hiddenUnder = report.filter((r) => (r.covered || []).length);
 if (hiddenUnder.length) {

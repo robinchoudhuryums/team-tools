@@ -151,16 +151,29 @@ function _suiteCallerAllowed_(activeEmail, effectiveEmail) {
   return !!a && !!e && a === e;
 }
 var _SUITE_CALLER_OK = false;   // per-execution memo: google.script.run starts a fresh one
+// F82 (Cycle 28): which RUNNER opened this execution — '' when a test, or a test
+// helper, was picked from the editor's function list and run on its own. The
+// runners check WHERE they run (assertNotProdInstance_, or smoke's pure subset)
+// before they set it; a test run on its own never passed through one, so the
+// owner could write TEST_ rows into the production stores — or delete them,
+// through cleanupTestData — from the production editor.
+var _SUITE_RUNNER_ = '';
 function _assertSuiteCaller_(label) {
-  if (_SUITE_CALLER_OK) return;
-  let active = '', effective = '';
-  try { active = Session.getActiveUser().getEmail(); } catch (e) { active = ''; }
-  try { effective = Session.getEffectiveUser().getEmail(); } catch (e) { effective = ''; }
-  if (!_suiteCallerAllowed_(active, effective)) {
-    throw new Error((label || 'The test suite') + ' can only be run by the script owner, from the ' +
-      'Apps Script editor or an owner-installed trigger.');
+  if (!_SUITE_CALLER_OK) {
+    let active = '', effective = '';
+    try { active = Session.getActiveUser().getEmail(); } catch (e) { active = ''; }
+    try { effective = Session.getEffectiveUser().getEmail(); } catch (e) { effective = ''; }
+    if (!_suiteCallerAllowed_(active, effective)) {
+      throw new Error((label || 'The test suite') + ' can only be run by the script owner, from the ' +
+        'Apps Script editor or an owner-installed trigger.');
+    }
+    _SUITE_CALLER_OK = true;
   }
-  _SUITE_CALLER_OK = true;
+  // F82: WHERE, for a test or helper with no runner above it. A labelled entry
+  // point (a runner, setup, allowFullSuiteHere, the dev tools) makes its own check.
+  if (!label && !_SUITE_RUNNER_) {
+    assertNotProdInstance_('A test run on its own (outside runSmokeTests / runAllTests / runSingleTest)');
+  }
 }
 
 function _test(name, fn) {
@@ -924,6 +937,10 @@ function _setupTestIntakeFixture_() {
 
 function cleanupTestData() {
   _assertSuiteCaller_('cleanupTestData');
+  // F82 (Cycle 28): run on its own it deletes rows from the live tabs and puts
+  // stashed settings back — the full suite's own guard, unless a runner that
+  // already checked is calling it.
+  if (!_SUITE_RUNNER_) assertNotProdInstance_('cleanupTestData');
   // F73: FIRST — the stash holds the real values; the by-key backstops below
   // then strip test addresses out of what was put back.
   _restoreStashedProps_();
@@ -1291,6 +1308,7 @@ function runAllTests() {
   // traffic) and for the day the suite outgrows one execution.
   _assertSuiteCaller_('runAllTests');
   assertNotProdInstance_('runAllTests');
+  _SUITE_RUNNER_ = 'full';   // F82 — checked above
   _resetState();
   _SMOKE_ONLY = false;
   Logger.log('═══ UMS TIME CLOCK TEST SUITE ═══');
@@ -1325,6 +1343,7 @@ function runAllTestsPartB() {
 
 function _runSuitePart_(label, parts, registerFn) {
   assertNotProdInstance_('runAllTestsPart' + label);
+  _SUITE_RUNNER_ = 'part' + label;   // F82 — checked above
   _resetState();
   _SMOKE_ONLY = false;
   Logger.log('═══ UMS TIME CLOCK TEST SUITE — PART ' + label + ' ═══');
@@ -1341,6 +1360,7 @@ function _runSuitePart_(label, parts, registerFn) {
 
 function runSmokeTests() {
   _assertSuiteCaller_('runSmokeTests');
+  _SUITE_RUNNER_ = 'smoke';   // F82 — smoke is the pure subset: integration registrations SKIP (_integrationTest)
   _resetState();
   _SMOKE_ONLY = true;
   Logger.log('═══ UMS TIME CLOCK SMOKE TESTS ═══');
@@ -1359,7 +1379,8 @@ function runSingleTest(name) {
   if (!/^test_[A-Za-z0-9_]+$/.test(String(name || ''))) throw new Error('Not a test name: ' + name);
   _resetState();
   _SMOKE_ONLY = false;
-  setupTestEnvironment();
+  setupTestEnvironment();   // asserts not-production first
+  _SUITE_RUNNER_ = 'single';   // F82 — checked by the setup above
   try {
     const fn = globalThis[name] || this[name];
     if (typeof fn !== 'function') throw new Error('Test not found: ' + name);
@@ -6883,8 +6904,12 @@ function test_cn_tagAdmin_nonManagerRejected() {
   _assertFailure(rn, 'Admin access', 'renameCallNoteTag is admin-gated');
   const mg = _asUser(_TEST_INDIA_EMAIL, function () { return mergeCallNoteTags('src-tag', 'dst-tag'); });
   _assertFailure(mg, 'Admin access', 'mergeCallNoteTags is admin-gated');
-  const ar = _asUser(_TEST_INDIA_EMAIL, function () { return archiveCallNoteTag('src-tag', true); });
-  _assertFailure(ar, 'Admin access', 'archiveCallNoteTag is admin-gated');
+  // F66(a) (Cycle 28): a gate that failed open would archive a tag in the live list.
+  _stashProp_('CN_ARCHIVED_TAGS');
+  try {
+    const ar = _asUser(_TEST_INDIA_EMAIL, function () { return archiveCallNoteTag('src-tag', true); });
+    _assertFailure(ar, 'Admin access', 'archiveCallNoteTag is admin-gated');
+  } finally { _unstashProp_('CN_ARCHIVED_TAGS'); }
 }
 
 function test_cn_renameCallNoteTag_managerRewritesTag() {
@@ -6923,6 +6948,9 @@ function test_cn_archiveCallNoteTag_roundTrip() {
   // try/finally (T4): a mid-test assertion failure used to leave the test tag
   // archived in the production CN_ARCHIVED_TAGS property (cosmetic — it showed
   // in the Admin archivedOnlyTags list — but production state nonetheless).
+  // F66(a) (Cycle 28): and a KILLED run skipped the finally — the list is stashed
+  // first, so setup/cleanup put it back (F73), and restored whole in the finally.
+  _stashProp_('CN_ARCHIVED_TAGS');
   try {
     const r1 = _asUser(_TEST_MGR_EMAIL, function () { return archiveCallNoteTag(tag, true); });
     _assertSuccess(r1, 'archive should succeed');
@@ -6932,10 +6960,7 @@ function test_cn_archiveCallNoteTag_roundTrip() {
     _assertSuccess(r2, 'unarchive should succeed');
     _assertFalse(!!getArchivedTagsSet_()[tag], 'tag no longer archived after unarchive (cleanup)');
   } finally {
-    try {
-      const set = getArchivedTagsSet_();
-      if (set[tag]) { delete set[tag]; setArchivedTagsSet_(set); }
-    } catch (e) {}
+    _unstashProp_('CN_ARCHIVED_TAGS');
   }
 }
 
@@ -6946,6 +6971,23 @@ function test_cn_archiveCallNoteTag_roundTrip() {
 // run on prod. Parameterized so a newly-added manager endpoint is cheap to pin.
 function test_managerGates_rejectNonManager() {
   _assertSuiteCaller_();
+  // F66(a) (Cycle 28, FO-26-64): the cases below are REAL write endpoints, several
+  // called with payloads that would wipe an operator setting — an empty QA
+  // reviewer list, no SLA targets, no synonyms. The test only works while every
+  // gate holds, and a gate that fails open is exactly what it exists to catch:
+  // the failure it reports would arrive with the setting already gone, and a
+  // killed run would leave it so. Every operator setting a case could write is
+  // stashed first (the stash survives a killed run, and setup/cleanup put it
+  // back — F73), and put back in `finally`. The list is DERIVED in the Node
+  // net (run.js, F66a) from what each called endpoint writes.
+  const GATE_TEST_LIVE_PROPS = [
+    'KB_SEARCH_SYNONYMS', 'CN_NOTE_ARCHIVE_DAYS', 'CN_NOTE_RETENTION_DAYS', 'CN_ARCHIVE_RETENTION_DAYS',
+    'VIEW_USAGE_RETENTION_DAYS', 'CLIENT_ERR_RETENTION_DAYS', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS', 'QA_MEMBERS',
+    'SHIFT_BREAK_SCHEDULES', 'QA_SCORECARD_CRITERIA', 'CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'CN_UPDATE_SUGGESTIONS',
+    'CN_EMAIL_TEMPLATES', 'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'CN_FEATURE_FLAGS', 'INS_PAYOR_NOTE',
+    'KB_AI_DAILY_CAP', 'KB_AI_MODEL', 'EMPDOC_LETTERHEADS', 'DASH_TEAM_LAYOUTS',
+  ];
+  GATE_TEST_LIVE_PROPS.forEach(function (k) { _stashProp_(k); });
   const D = _TEST_CDR_DATE; // a valid yyyy-MM-dd for the date-validating endpoints
   const cases = [
     ['managerSearchCallNotes',         function () { return managerSearchCallNotes('x', 'all', null, null); }],
@@ -7158,12 +7200,16 @@ function test_managerGates_rejectNonManager() {
     // write/read KB store content, so they sit in the authoring tier.
     getKbDataTables: 1, kbImportDataTable: 1, kbIngestFile: 1,
   };
-  cases.forEach(function (c) {
-    const r = _asUser(_TEST_INDIA_EMAIL, c[1]);
-    _assertNotNull(r && r.error, c[0] + ' must return an error for a non-manager caller');
-    const expect = ADMIN_GATED[c[0]] ? 'Admin access' : 'Manager access';
-    _assertContains(r.error, expect, c[0] + (ADMIN_GATED[c[0]] ? ' must be admin-gated' : ' must be manager-gated (INV-02)'));
-  });
+  try {
+    cases.forEach(function (c) {
+      const r = _asUser(_TEST_INDIA_EMAIL, c[1]);
+      _assertNotNull(r && r.error, c[0] + ' must return an error for a non-manager caller');
+      const expect = ADMIN_GATED[c[0]] ? 'Admin access' : 'Manager access';
+      _assertContains(r.error, expect, c[0] + (ADMIN_GATED[c[0]] ? ' must be admin-gated' : ' must be manager-gated (INV-02)'));
+    });
+  } finally {
+    GATE_TEST_LIVE_PROPS.forEach(function (k) { _unstashProp_(k); });
+  }
   // getMetricsAmbient gates by silently returning no badge (not an {error}) —
   // assert it never leaks a badge / data to a non-manager.
   const amb = _asUser(_TEST_INDIA_EMAIL, function () { return getMetricsAmbient(); });
@@ -8136,15 +8182,20 @@ function test_kbAi_gatesAndSettingsValidation() {
   });
 
   // saveKbAiSettings validation (as manager): cap range + model whitelist.
-  _asUser(_TEST_MGR_EMAIL, function () {
-    const bad1 = saveKbAiSettings({ dailyCap: 'lots', model: 'claude-haiku-4-5' });
-    _assertEq(bad1.success, false, 'non-numeric cap rejected');
-    const bad2 = saveKbAiSettings({ dailyCap: 500, model: 'claude-haiku-4-5' });
-    _assertEq(bad2.success, false, 'cap above 100 rejected');
-    const bad3 = saveKbAiSettings({ dailyCap: 3, model: 'gpt-totally-unknown' });
-    _assertEq(bad3.success, false, 'unknown model rejected');
-    _assertContains(bad3.error, 'Unknown model');
-  });
+  // F66(a) (Cycle 28): each payload must be REFUSED — a validation that let one
+  // through would write the operator's cap or model, so both are stashed.
+  _stashProp_('KB_AI_DAILY_CAP'); _stashProp_('KB_AI_MODEL');
+  try {
+    _asUser(_TEST_MGR_EMAIL, function () {
+      const bad1 = saveKbAiSettings({ dailyCap: 'lots', model: 'claude-haiku-4-5' });
+      _assertEq(bad1.success, false, 'non-numeric cap rejected');
+      const bad2 = saveKbAiSettings({ dailyCap: 500, model: 'claude-haiku-4-5' });
+      _assertEq(bad2.success, false, 'cap above 100 rejected');
+      const bad3 = saveKbAiSettings({ dailyCap: 3, model: 'gpt-totally-unknown' });
+      _assertEq(bad3.success, false, 'unknown model rejected');
+      _assertContains(bad3.error, 'Unknown model');
+    });
+  } finally { _unstashProp_('KB_AI_DAILY_CAP'); _unstashProp_('KB_AI_MODEL'); }
   // NOTE: the success path writes Script Properties KB_AI_DAILY_CAP /
   // KB_AI_MODEL — exercised manually (S66) to avoid mutating operator
   // settings from a test run.

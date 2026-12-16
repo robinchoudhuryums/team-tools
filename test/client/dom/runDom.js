@@ -16,41 +16,18 @@ const assert = require('assert');
 const { boot, makeRun } = require('./boot');
 
 // ── Tiny async-capable sectioned runner ─────────────────────────────────────
-let pass = 0, fail = 0, curSection = null;
-const tests = [];
-function section(name) { tests.push({ section: name }); }
-function test(name, fn) { tests.push({ name, fn }); }
+// It lives in ./runner.js since F66(c) (Cycle 28): a per-test timeout, and a
+// guard that fails the run when a test's promise never settles — the runner
+// used to exit 0 with no summary line then.
+const { createRunner } = require('./runner');
+const RUNNER = createRunner();
+const section = RUNNER.section, test = RUNNER.test;
 /** Resolve the microtask + immediate queue so a Promise.then has run. */
 const tick = () => new Promise((r) => setImmediate(r));
 /** Track a promise's settled state without awaiting it inline. */
 function settle(p) { const s = { done: false, value: undefined }; p.then((v) => { s.done = true; s.value = v; }); return s; }
-
-async function runAll() {
-  // Cycle 26 (Batch 8 follow-on 10): DOM_ONLY=<regex> runs only the tests whose
-  // NAME matches. It exists for bite-checks (`scripts/bite.sh --dom --only`):
-  // a mutation is checked against the drive that should catch it, and a full
-  // run per mutation is minutes. It is NEVER a harness result — the summary
-  // line says SUBSET, `counts.mjs` clears the variable for its own run, and a
-  // pattern that is not a regex, or matches no test, is refused: an empty
-  // subset would otherwise be "0 failed".
-  let only = null;
-  if (process.env.DOM_ONLY) {
-    try { only = new RegExp(process.env.DOM_ONLY); }
-    catch (e) { console.log('DOM_ONLY is not a regular expression (' + e.message + ') — nothing was run'); process.exit(2); }
-    if (!tests.some((t) => t.name && only.test(t.name))) { console.log('DOM_ONLY matched no test — nothing was run'); process.exit(2); }
-  }
-  const total = tests.filter((t) => t.name).length;
-  for (const t of tests) {
-    if (t.section) { curSection = t.section; if (!only) console.log('\n' + curSection); continue; }
-    if (only && !only.test(t.name)) continue;
-    try { await t.fn(); pass++; console.log('  ✓ ' + t.name); }
-    catch (e) { fail++; console.log('  ✗ ' + t.name + '\n      ' + (e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n      ') : e)); }
-  }
-  console.log('\n' + pass + ' passed, ' + fail + ' failed' + (only ? ' — SUBSET: ' + (pass + fail) + ' of ' + total + ' tests (DOM_ONLY), not a harness result' : ''));
-  if (fail > 0) process.exit(1);
-}
 // Run after the synchronous section()/test() registrations below have all run.
-setImmediate(runAll);
+setImmediate(RUNNER.runAll);
 
 // ═════════════════════════════════════════════════════════════════════════════
 // PHASE 1 — controllable run + boot

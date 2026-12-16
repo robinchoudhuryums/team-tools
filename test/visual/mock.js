@@ -370,6 +370,24 @@ function teamMetricsRepView_(full) {
 }
 // ── end verbatim copies ─────────────────────────────────────────────────────
 
+/** F84 (Cycle 28): the four days of a month that carry an inferred Clock In —
+ *  the 7th, 14th, 21st and 28th, each moved forward to a weekday (or back, when
+ *  forward leaves the month) and never onto the 10th or 12th, which carry the
+ *  adjusted and PTO days. Returns { 'YYYY-MM-DD': true, list: [four dates] }. */
+function infWeekdays_(ym) {
+  var y = Number(ym.substring(0, 4)), m = Number(ym.substring(5, 7)) - 1;
+  var out = { list: [] };
+  [7, 14, 21, 28].forEach(function (d0) {
+    var ok = function (d) { var t = new Date(Date.UTC(y, m, d)); var w = t.getUTCDay(); return t.getUTCMonth() === m && w !== 0 && w !== 6 && d !== 10 && d !== 12; };
+    var d = d0;
+    while (!ok(d) && d < d0 + 4) d++;
+    if (!ok(d)) { d = d0; while (!ok(d)) d--; }
+    var iso = ym + '-' + (d < 10 ? '0' : '') + d;
+    out[iso] = true; out.list.push(iso);
+  });
+  return out;
+}
+
 // google.script.run mock + fixtures for the visual audit. Unknown endpoints
 // resolve through the failure handler and are logged to window.__MISSING__.
 (function () {
@@ -2026,6 +2044,7 @@ function runRecAgo(msAgo, notes) {
     // totalHours, daysWorked, incompleteCount, payCycle, payAnchor, timezone}.
     getTimesheetData: function (startDate, endDate) {
       var days = []; var total = 0; var worked = 0; var incomplete = 0;
+      var infDays = {};   // F84 (Cycle 28): the inferred Clock Ins, on weekdays whatever the month (infWeekdays_)
       var DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       var MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       var cur = new Date(startDate + 'T00:00:00Z');
@@ -2042,7 +2061,10 @@ function runRecAgo(msAgo, notes) {
         days.push({ date: ds, dayLabel: DAY_ABBR[dow] + ', ' + MN[cur.getUTCMonth()] + ' ' + cur.getUTCDate(),
           isWeekend: wk, isToday: isToday, isFuture: future, hasData: has,
           clockIn: has ? '08:02:00' : null, adjClockIn: false,
-          infClockIn: has && cur.getUTCDate() % 7 === 0,   // E2: an inferred Clock In on camera
+          // E2: an inferred Clock In on camera. F84 (Cycle 28): it was `date % 7 === 0` — the 7th, 14th, 21st
+          // and 28th, every one a SATURDAY in November 2026, so the pay statement shot for that month showed no
+          // inferred time and no Confirm button. Each is moved to the nearest weekday of its month.
+          infClockIn: has && !!(infDays[ds.substring(0, 7)] || (infDays[ds.substring(0, 7)] = infWeekdays_(ds.substring(0, 7))))[ds],
           lunchOut: has ? '12:00:00' : null, adjLunchOut: false,
           lunchIn: has ? '12:30:00' : null, adjLunchIn: false,
           clockOut: (has && !inc) ? '17:02:00' : null, adjClockOut: false, infClockOut: false,
@@ -2104,7 +2126,8 @@ function runRecAgo(msAgo, notes) {
           { punchType: 'ClockOut', time: '17:05', endTime: '', action: 'set', reason: 'Forgot to clock out after the last call', status: 'Approved', submittedAt: '' },
           { punchType: 'LunchIn', time: '13:00', endTime: '', action: 'set', reason: 'Break ran over — callback', status: 'Pending', submittedAt: '' }];
           // DS1 (cycle 26): the 28th's inferred Clock In has a confirm request waiting — no button there, its line under the day.
-          o[range.start.substring(0, 8) + '28'] = [{ punchType: 'ClockIn', time: '08:02', endTime: '', action: 'confirm', reason: '', status: 'Pending', submittedAt: '' }];
+          // F84: the fourth inferred day, wherever infWeekdays_ put it (it was the 28th — a Saturday in the month shot).
+          o[infWeekdays_(range.start.substring(0, 7)).list[3]] = [{ punchType: 'ClockIn', time: '08:02', endTime: '', action: 'confirm', reason: '', status: 'Pending', submittedAt: '' }];
           return o; })(),
         adjError: '',
         maxOffset: 6,
@@ -3367,7 +3390,9 @@ function runRecAgo(msAgo, notes) {
       return { status: 'area', formatted: 'Dallas, TX' };
     },
     // Batch F: the screenshot reader and the three 1-on-1 writes.
-    getCoachingImage: { success: true, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' },
+    // F84 (Cycle 28): a screenshot the viewer can be judged on — 480×270, a page with a field boxed in red.
+    // It was a 1×1 PNG, so coaching-shot drew an empty frame and the viewer's sizing was never on camera.
+    getCoachingImage: { success: true, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOCAMAAABmRDRVAAAAElBMVEX09fcuQFf////L0NgfilzWRUFsmKsCAAACGElEQVR42u3c2w2AMAwEQZ79t4wogSQysTNbAvODzohtV+k2jwCwAAuwAAuwAAswYBUFPgbm4QIWYAEWYMCAAQMGDBiwAAuwAAswYMDVgAVYgAVYgAVYgAELsABrVmBJkiRJkiRJkiRJ0jodShlgwIABC7AAC7AACzBgwIAFWIAFWIAFGDBgwAIswMoDfCokwIABAwYMGDBgARZgzQEsS5YAC7AACzBgwIAFWIAFWIAFWIABOxf+ffIDDBgwYMCAAQMWYMCAARs6BFiAAQMGLMDKBXyrK8CAAQMGDLgH2OtLW4ABAwYMGPAIYEfA773PLvL8CBgwYMACLMCAAQMGDNjQYegADBgVYAEGDBjwP8DyTZYAAwYMOB5YeQIMGDBg1QT2SxXAgAEDBgwYMGDAgAEDBrwSsAALsAALsAADBgxYgAVYgAVYgAUYsHNh5vMjYMCAAQuwAAMGDBgwYEOHoQMwYAEWYAEWYAEGDBiwAAuwAAuwIoCd+eb/RQtgwIABCzBgwIABAwYM2NBh6AAMWIAFWIAFWIABAwYswAIswAKsCOArIMfHvvMjYMCAAQMGDBgwYMCAAQPOBWyqKD50IAIswIABAwYMGDBgwIABAxZgAQbsozvAKgzsRAcYMGDAgAEDBgwYMGDAgA0dAizAAizAAgwYMGABFmABFmABBgwYsAALsAArBliSJEmSJEmSJEmSJEmS1NQDzj5tJvcDmpUAAAAASUVORK5CYII=' },
     logOneOnOne: { success: true, id: 'oo-new', date: todayIso },
     voidOneOnOne: { success: true },
     setOneOnOneCadence: { success: true, cadenceDays: 14 },
