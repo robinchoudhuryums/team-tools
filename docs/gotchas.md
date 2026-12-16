@@ -553,6 +553,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   punches only when that signature is unchanged. A failed ask judges on what
   the window has.
 
+**AMENDED (Cycle 28 F41, 2026-12-16): a column-J mark describes the row it was written for.** 26post R18 writes "Suggested lunch (none punched)" in column J on the two Lunch rows a manager saves from the offered suggestion, and only while the day still qualifies. Two later edits left the mark on rows it no longer described. (1) *A moved suggested lunch.* A manager who opened the day again and changed the lunch's time saved the manager's own lunch — but the update rewrote the time and type and left J, so the export's suggested-lunch list still named it. `managerSaveDay` now reads each lunch row's mark into its snapshot, and an update that rewrites a marked lunch row (`managerSugLunchRow_`, pure) clears the mark on BOTH lunch rows: one moved half is enough, the pair is no longer the suggestion. (2) *A resumed shift.* `resumeShiftForEmployee_` converts the Clock Out into a Lunch Out and rewrote its column K (Cycle 27 A2) but not J, so an Inferred or Confirmed mark that described the Clock Out stayed on a break — and an Inferred one put that break on the export's inferred list. It clears J beside K. A save that leaves the lunch alone keeps the mark. Verify: "Cycle 28 F41" (driven over a fake Timesheet; bitten) and the T3 resume pin's column-J record (bitten) (INV-587).
+
 <a id="g16-cn-date-local-is-a-sheets-coerced"></a>
 
 - **`CN.DATE_LOCAL` is a Sheets-coerced Date on read.** The
@@ -3055,6 +3057,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   table is scrolled. Measured at 390 and 1440px: scrolled 400px, the Rep cell
   sits at the wrapper's left edge, on top. Verify: INV-568.
 
+**AMENDED (Cycle 28 F95, 2026-12-16): ten cut or covered texts, measured before and after.** The scan's visual pass named ten places where text was cut or covered; each was measured with `probe.mjs` and fixed at the rule that cut it. (1) The sidebar user card's id read "E-10…" and the Settings label "Se…" when the What's-new star took its row: the row wraps (`.sb-theme`, `.sb-user-meta`) and the label and id do not shrink. (2) The Time / PTO Recent activity rail ellipsized its detail at laptop width: the detail takes its own grid row at every width, and the two pop-out overrides went (the A2 allowlist entry with them). (3) The Manage Time stat-tile captions were cut at 800–960 px: they wrap, and the pending caption's date is "Dec 20", since "12-20" broke at its hyphen once it could wrap. (4) The Log's handbook popover opened at a fixed 36 px and lay over the Issue field on a phone, where the label sits above it: it opens under the row (`top: calc(100% + 4px)`). (5) In the pop-out the Scratchpad's held-text banner squeezed a `flex: 1; min-height: 0` editor to one line: the editor keeps 7.5 em and the body scrolls. (6) The intake card placeholder was cut to "Not found on the card — ty": it is "Not on the card". (7) On a phone a small PDF box was hidden under its own handles: the box is a size container and one under 64 × 24 px draws its handles above it. (8) The Dept Requests audit list broke an address mid-word (`anywhere`): `break-word` breaks at its parts. (9, 10) At large text on a phone a handbook table overflowed, and a plain three-column one did not fold at 390 px: `kbManualDecorate_` marks such a table `kb-man-3col` and labels its body cells, and the reader's narrow container rule folds it to labelled rows. RULE, again: a cut text and a fitting one look the same in the source — measure. Verify: the "Cycle 28 F95" source pins (the popover's rule bitten) (INV-591 for the fold).
+
 <a id="g73-the-hidden-attribute-loses-to-any-class"></a>
 
 - **The `hidden` attribute LOSES to any class rule that sets `display`
@@ -3179,6 +3183,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   reliably, the clipboard. It now opens in the copy dialog (the CNUI-01 branch's
   `cnShowUnsavedNote_`), and the toast says so. Verify: the F21 (cycle 25) DOM
   drive.
+
+**AMENDED (Cycle 28 F16, 2026-12-16 — FO-26-85): the last clipboard claim.** Cycle 25 F21 stopped the failed-save toast from saying the note was on the clipboard when the rep had typed the next note. The third branch of `cnRevertPendingSubmit_` — the form is gone, so the note is parked in the sticky-draft slot — still ended "…and is on your clipboard". The save-time copy may have been refused (g76's own rule) or copied over since; the draft slot is the one place the note is known to be. The toast now says "kept as a draft (it restores on the Log view)". Verify: "Cycle 28 F16 DOM: a save that fails after the rep has LEFT the Log view" (bitten) (INV-584).
 
 <a id="g77-showtoast-msg-type-normalizes-the-variant-pass"></a>
 
@@ -3456,6 +3462,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   Skeleton blocks are deliberately not a signal: a Dashboard widget may keep
   one for as long as its data is absent, and a step would wait out the cap.
 
+**AMENDED (Cycle 28 F81 + F43, 2026-12-16): an answer is to the request it was made for.** Three more late answers painted over newer state. (1) *The clock.* `clkRefreshState_` (focus, the periodic reconcile, a day rollover) could be answered after a punch the rep pressed meanwhile; the punch's own response carries the new state, and the older answer painted the pre-punch buttons back. `CLK_PUNCH` counts punches in flight and settled: a refresh answered while one is in flight, or after one settled since it asked, is dropped — the next reconcile asks again. (2) *The Adjust dialog's "Awaiting approval" list* kept the previous open's content until its read answered, and drew nothing at all when the read failed: it empties on open, numbers its reads (`ADJ_PENDING_SEQ`) so an earlier open's late answer is dropped, and says "Couldn't check for requests already awaiting approval — one you filed earlier may still be waiting." on a failure or an `{error}`. (3) *A Google Forms import* wrote into `TRAIN_STATE.qed` when it answered — whichever editor was open then, or a new blank one: it keeps the editor it was asked for, and one closed meanwhile is told "The quiz editor was closed — the import was not used." Verify: "Cycle 28 Batch 12 DOM" (three bites) and the UI-ESC drive's import case (bitten) (INV-585, INV-588, INV-589).
+
 <a id="g82-cnrendersubforms-is-shape-keyed-via-host-dataset"></a>
 
 - **`cnRenderSubforms_` is shape-keyed via `host.dataset.shapeKey`.**
@@ -3567,6 +3575,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   could see. Verify: the three "Cycle 28 F25 DOM" drives — the Dept Requests
   one holds a closing animation open, since jsdom hides a closing fold at once
   and the fold's own state was never asked (INV-392, INV-512).
+
+**AMENDED (Cycle 28 F16, 2026-12-16 — FO-26-85): the two loaders F22 missed.** Cycle 25 F22 numbered the note actions (`_mutSeq`) so the live refresh drops a list asked for before one. The pinned tray (`cnReloadPinnedTray_`) and History (`cnLoadDateRange_`) did not ask: a tray read overtaken by an unpin put the note back, and a History list overtaken by a delete brought the deleted note back, until the next load. Dropping the answer would leave them empty, so each asks the same read again when `_mutSeq` moved — at most twice, so a page whose actions never settle still gets a list — and History's `then` / `always` ride the answer that is painted. Verify: "Cycle 28 F16 DOM: a pinned-tray or History read" (two bites) (INV-584).
 
 <a id="g85-form-completion-timer-is-persisted-to-localstorage"></a>
 
@@ -3913,6 +3923,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   — keyed by nav form and tool, so a badge whose tool the previewed role
   cannot see goes nowhere — and re-renders the star.
 
+**AMENDED (Cycle 28 F44, 2026-12-16): a view asks the role it is drawn for now.** View-as "CSR" replaces `empState`'s role flags (`viewAsReapply_`) and redraws, but `clkNeedsYouHtml_` drew the manager's Team half whenever `CLK_TEAM_NEEDS` held an answer — read before the switch — so the CSR preview showed the team's queues under the rep's list. It asks `empState.isManager` at draw time. Verify: "Cycle 28 F44 (driven)" (bitten) (INV-590).
+
 <a id="g100-modals-close-on-escape-through-their-close"></a>
 
 - **Modals close on Escape THROUGH their close hook — dynamic overlays
@@ -4048,6 +4060,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   every caller; the option is gone. A dialog that says a copy failed is never
   the thing to hide. Verify: `FX4 DOM` and the `FX4 + FX6` pin, which reads
   the four z-indexes from the rules.
+
+**AMENDED (Cycle 28 F81 + F45, 2026-12-16): a save closes through `closeOverlay`, and a card raised by a key does not focus its accept button.** `coachCreate_` and the quiz editor's save closed by calling their hooks, so the focus stashed at open was never returned — it fell to the page after every coaching item a manager logged. Both close through `closeOverlay(…, {saved: true})`. The quiz editor could also be closed mid-save (Escape, Cancel): `TRAIN_QED_SAVING` makes its hook refuse ("Saving — one moment…") and its `unsaved.busy` skip the discard question. The New day card is raised by the first gesture of the day — often a keypress — and focused "Start my day", so the next Enter or Space accepted it unread: the card's own box (`tabindex="-1"`) takes the focus, and a status repaint keeps it where it was. Verify: the UI-ESC drive (three bites) and the 26post G drive's focus case (bitten) (INV-589, INV-586).
 
 <a id="g101-public-form-endpoints-have-no-employee-auth"></a>
 
@@ -4630,6 +4644,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   through `coachMedianAckText_`. The server fix alone was not enough: the card
   rendered through `coachNum_`, which maps null to 0. Verify: the
   `coachMedian_` pin (empty is null) and the D2 client pin.
+
+**AMENDED (Cycle 28 F43, 2026-12-16): a period that could not be counted is not zero.** `payCloseSummary_` counted open items across the periods, and a period whose check failed contributed none — so a failed previous period read "0 items · a period that has ended" in red. A failed period is now named ("a period could not be checked", "N periods could not be checked") beside any count the others gave, and "0 items" is never written. Verify: "Cycle 28 F43: the Pay Period Close summary" (bitten) (INV-588).
 
 <a id="g115-a-job-that-closes-a-period-must"></a>
 - **A job that CLOSES a period must RECONCILE it afterwards — the data it read
@@ -5890,6 +5906,8 @@ asserts it stays; the mutation bites.
 **AMENDED (26post QA-R2, 2026-12-01): "not found" in the WRONG place is not "gone".** The nightly audio clean-up removes a recording's mailbox messages and treats a message that answers "not found" as already removed — correct for a message a person deleted by hand. But the job runs as the account that installed the triggers, and the messages are in the mailbox of the account the web app runs as. Where those differ, EVERY message is "not found", and the first draft would have stamped every expired recording as having lost its audio and deleted its piece rows, while the audio stayed in the other mailbox with nothing left pointing at it. Each piece row now records its mailbox, and `qaMailboxMismatch_` refuses a recording whose pieces are not all in the running account's (a legacy piece: only when this mailbox has the QA label). Found by reading the job against how triggers run — no test could have shown it, because the harness has one mailbox.
 
 **AMENDED (FO-26-98, 26post, 2026-12-09): an unread reference is not a missing one.** Removing the article images nothing names rests on a search of the KB and HR spreadsheets for their keys. A spreadsheet that could not be searched would make every image it cites look unused — and the removal cannot be undone. `kbImageReferences_` returns an ERROR for an unsearchable spreadsheet (an HR store that is simply not set up is the only "nothing to name"), and both the report and the removal stop on it. Pin: "FO-26-98", which throws from the HR read and asserts nothing is removed.
+
+**AMENDED (Cycle 28 F43, 2026-12-16): unread dates are not absent dates.** The pay statement reads the roster for a rep's start and end dates, which bound the holidays it credits (FO-26-109). A read that threw left `ownBounds` null — the answer for a rep with no dates — so every holiday was credited and nothing said why. `getMyPayStatement` ships `boundsError`, and the statement says "The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date." Verify: the "Cycle 28 F43" pay-statement pin (bitten) and DOM drive (INV-588).
 
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
@@ -8308,6 +8326,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   now: a view registers what it would lose (`registerLeaveGuard_`), and
   `enterTool` / `showView` ask before anything moves; closing the tab gets the
   browser's prompt. Verify: INV-491's pin + DOM drive.
+
+**AMENDED (Cycle 28 F81 + F45 + F19, 2026-12-16): an action that is not a close must not close, and an answer that keeps the work must lead to it.** (1) Voiding a past 1-on-1 closed the dialog with `discard` — the flag that skips the question — and took a note typed for the next 1-on-1 with it. The void now marks its row "voided" in place (`coachMarkOneOnOneVoided_`) and the dialog stays. (2) The New day card asks before a reload loses unsaved work; "Keep this window" led back to the card, whose hook refused every close, so the work it kept could not be reached. It now puts the card away (`newDayKeep_`) and shows a bar with Start my day; gestures stay held until then. (3) The Config page's leave guard counted typing in the tax-rate filter as an unsaved change: a control that only narrows what a card shows carries `data-cfg-notwork` and is not work. Verify: the Batch F 1-on-1 drive (bitten), the 26post G drive (bitten), the R14 drive's filter case (bitten) (INV-589, INV-586, INV-592).
 
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 

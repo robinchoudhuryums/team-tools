@@ -894,6 +894,22 @@ is filled in late (INV-583). Coaching — a weekly recap that failed is sent
 the next week with the week it missed (INV-580) — see
 [c28-batch-11](design-decisions.md#c28-batch-11).
 
+**Cycle 28 Batch 12 (2026-12-16):** small client items across the app. The
+shell — "Keep this window" on the New day card puts it away behind a bar, and
+the card focuses itself rather than Start my day (INV-586); ten cut or covered
+texts fixed, among them the sidebar, the Recent rail, the Log's handbook
+popover, the Scratchpad in the pop-out and a three-column handbook table at
+phone width (INV-591). Time Clock — a refresh answered after a punch no longer
+paints the old buttons (INV-585); the Adjust dialog, the Pay Period Close
+summary and the pay statement say when a read failed (INV-588); a moved
+suggested lunch and a resumed Clock Out lose their column-J mark (INV-587);
+Needs you's Team half follows a view-as preview (INV-590). Call Notes — the
+pinned tray and History ask again when a note action overtook their read, and a
+failed save names the draft, not the clipboard (INV-584); the tax-rate filter
+is not an unsaved change (INV-592). Training — a 1-on-1 void keeps the dialog,
+a Forms import fills only its own editor, and saves return the focus
+(INV-589) — see [c28-batch-12](design-decisions.md#c28-batch-12).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

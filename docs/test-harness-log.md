@@ -5480,3 +5480,42 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **NOT verified:** nothing ran in a deployed project; the editor suite was
   not run; S267 was not walked; the merged value is not repainted until a
   reload (FO-28-56).
+
+## Cycle 28 Batch 12 — Small client items
+
+- **Pure:** five tests. "Cycle 28 F41" — a driven Day Edit save over a fake
+  Timesheet: a moved suggested lunch (or only its Lunch In) clears column J on
+  both lunch rows, a save that moves only the Clock In keeps the mark, and the
+  pure `managerSugLunchRow_` grid; "Cycle 28 F43" ×2 — `payCloseSummary_` with
+  failed periods beside counted ones, and the pay statement's `boundsError`
+  (source, with the DOM drive reading the words); "Cycle 28 F44 (driven)" —
+  `clkNeedsYouHtml_` for a manager, a CSR preview and no state; "Cycle 28 F95"
+  — the ten fixes held in the source. The T3 resume pin now records column J.
+- **DOM:** four new drives — "Cycle 28 Batch 12 DOM" (a clock refresh answered
+  before and after a punch, then one with none in between; the Adjust list's
+  failure, `{error}` and stale-open cases), "Cycle 28 F16 DOM" ×2 (the pinned
+  tray and History re-asks, capped at two; the form-gone toast), "Cycle 28 F43
+  DOM" (the pay statement's unread dates). Four drives extended: 26post G
+  (focus on the card; Keep puts it away behind the bar, gestures held, Start my
+  day from the bar — the bar's button is called directly, since inline
+  handlers do not run under `runScripts: 'outside-only'`), R14 (the filter box
+  marks nothing Unsaved, with a non-vacuity check that a real edit arms the
+  guard), Batch F 1-on-1 (a void keeps the dialog and the typed note), UI-ESC
+  (the quiz editor mid-save, its focus return, an import for a closed editor,
+  the coaching drawer's focus return).
+- **Older pins that followed the change:** the New day drive's "Keep keeps the
+  card" became "puts it away"; the intake placeholder assertion; the
+  pay-statement mock's `boundsError`; `managerSugLunchRow_` in the two
+  `managerSaveDay` sandboxes; `adpSetSource_` in the resume sandboxes;
+  `empState` in the Needs-you ctx; `ts-recent-row` left `A2_INVERSE_OK`.
+- **Bite-checks:** twenty source mutations, all bite — six pure, fourteen DOM
+  through `bite.sh --dom --only --fn`. The quiz-editor focus mutation first
+  said NO BITE: the drive never moved the focus into the editor, so it never
+  left the opener (g116 — the state the defect needs was not set up). The
+  drive focuses the title field before saving, and it bites.
+- **Visual:** measured with `probe.mjs` before the code commit (the sidebar
+  label and id, the Recent rail, the audit address at 800–1440 px, six
+  handbook tables at 390 px with large text); CI's visual gate passed on the
+  push.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S268 was not walked; Safari and Firefox were not measured.
