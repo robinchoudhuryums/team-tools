@@ -5519,3 +5519,32 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   push.
 - **NOT verified:** nothing ran in a deployed project; the editor suite was
   not run; S268 was not walked; Safari and Firefox were not measured.
+
+## Cycle 28 Batch 13 — Tests and tooling
+
+- **Pure:** nine tests. "F65:" ×3 — `bite.sh`, `push-env.sh` and
+  `handbook-push.mjs` each driven as the real script in a throwaway repository
+  with a fake clasp or harness that sends a real signal (`setsid -w` and the
+  process group for `bite.sh`, whose harness runs in a command substitution);
+  the push scripts' dirty-tree refusals and the `PUSH_ALLOW_DIRTY` override.
+  "F66(a)" — the derived stash net over every endpoint's property writes.
+  "F66(b)" — every public lock-taker gated first, driven. "F66(c)" — the new
+  DOM runner driven in subprocesses: a clean run, a red run, a test that never
+  settles, a hung test with a live interval, a slow pass, a fake clock, the
+  DOM_ONLY refusal. "F82" — the guard driven in a vm, and the runner set
+  derived. "F84:" ×2 — `scrollToBottom` over a fake page (a clamping
+  `scrollTop`; a panel, a dialog, a scroller at its end, a dialog at its end,
+  nothing) and the mock's inferred weekdays, Config hooks and coaching picture.
+- **DOM:** no new test; `runDom.js` runs through `dom/runner.js`, 604 passed.
+- **Editor suite:** `test_managerGates_rejectNonManager`, the two tag tests and
+  the KB AI settings test stash what their endpoints write; every `test_*`
+  refuses prod on its own. Not run (needs the DEV instance).
+- **Bite-checks:** thirteen, all bite. The first handbook-signal run said NO
+  BITE with one test red — its needle was wrong (g116's thirty-ninth). The
+  `bite.sh` trap was checked by hand: the old script left its mutation on a
+  signal.
+- **Visual:** every mobile, compact and tablet scenario shot; the first run
+  flagged eleven repeats of scrollers already at their end, which led to the
+  room-left rule, and the eleven re-shot clean. CI's visual gate passed.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S1, S2, S205, S209 and S269 were not walked.

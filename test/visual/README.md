@@ -195,7 +195,14 @@ Playwright's own managed download.
 - `shots/*.png` — the renders. Wide scenarios are fullPage; compact/mobile are
   viewport-clipped frames + a `-bottom` frame, because fullPage stitching
   PAINTS off-viewport fixed elements (the closed KB drawer, the mobile nav)
-  into the image — those read as bugs but are capture artifacts.
+  into the image — those read as bugs but are capture artifacts. Since Cycle 28 F84 the `-bottom` frame scrolls the box
+  that actually scrolls and has room left below (`ci-gate.cjs`'s
+  `scrollToBottom`): an open dialog's own scroller first, else the largest
+  scroller on screen, the page counted at window size. A scroller already at
+  its end gets no second frame, and a stale `-bottom.png` is removed. The
+  report's `bottom` says what moved and by how much; a frame byte-identical to
+  the main one is printed under BOTTOM SAME AS MAIN and is a CI finding,
+  `bottomSame`.
 - **Error-state scenarios** (cycle-17 batch ⑦): a scenario whose query is
   `?failrpc=name1,name2` makes the mock invoke the FAILURE handler for those
   RPCs instead of resolving, so the `errorStateHtml_` paths (A12/INV-175 —

@@ -473,7 +473,11 @@ with the same pinned clasp Team Tools uses; `-- --dry-run` says which project
 it would push to). The script id comes from the `HANDBOOK_SCRIPT_ID`
 environment variable, else `handbook-app/.clasp.local.json`
 (`{"scriptId": "…"}`, gitignored), else the committed `.clasp.json`; while none
-holds a real id the push stops and says so. Then
+holds a real id the push stops and says so. Since Cycle 28 F65 it refuses uncommitted work
+under `handbook-app/` unless run as `PUSH_ALLOW_DIRTY=1 npm run handbook:push`,
+refuses a `.clasp.json` that differs from its commit whatever is set (an
+interrupted push may have left the real id in it), and puts the committed file
+back on Ctrl-C. Then
 Deploy → Manage deployments → Edit → New version. A change to the handbook
 reader or its server readers ships in **both** projects — Team Tools with
 `clasp push -f` and a New version as usual.

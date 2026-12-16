@@ -2993,7 +2993,9 @@ entry says which it is.
   the restore's log line says how long ago the run stopped and, when the
   value it replaced was not the original, WHAT it replaced — if you had set
   that property by hand after the run stopped, that is your value: set it
-  again.)* Every runner
+  again. Since Cycle 28 F82 a single `test_*` or `cleanupTestData` run on
+  its own refuses a project marked prod, so a stash can only be left on DEV,
+  and that is where `cleanupTestData` restores it.)* Every runner
   (`runAllTests`, `runAllTestsPartA`/`PartB`, `runSmokeTests`,
   `runSingleTest`), `setupTestEnvironment`, `cleanupTestData` and every
   `test_*` refuses unless the caller IS the script owner:

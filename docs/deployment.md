@@ -110,7 +110,11 @@ The first push in a fresh shell downloads clasp once, then it is cached.
 committed file back with a `git checkout` (before a prod push, after a dev
 push). Since cycle 26 the script refuses to run while that file has
 uncommitted changes — an edit to `filePushOrder` used to be discarded without
-a word, and the push went out with the old order.
+a word, and the push went out with the old order. Since Cycle 28 F65 it also refuses
+uncommitted work anywhere under `web-app/` — clasp pushes the working tree, so
+that work went live in no commit: a **prod** push always refuses, and a **dev**
+push refuses unless run as `PUSH_ALLOW_DIRTY=1 npm run push:dev`, which then
+lists what it pushes. A push stopped with Ctrl-C puts `.clasp.json` back.
 
 **Cloud Shell fallback (only if you must push from Cloud Shell):** since the OOB
 flow is dead, you can't `clasp login` there directly. Log in on your **laptop

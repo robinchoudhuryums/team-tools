@@ -770,6 +770,9 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (Cycle 28 F15, 2026-12-16 — FO-26-59): the F18 rule reaches every Config card.** Cycle 26 F18 made the feature toggles and the retention windows send what the page had loaded, so the server wrote only the difference. The other twelve Admin → Config saves — department emails, state tax rates, update suggestions, email templates, quick links, auto-tag rules, Spanish and QA members, break schedules, QA scorecard criteria, Dept Request SLA targets and the AI guidance settings — still sent the page's whole copy, so a tab left open wrote back over anything another admin had saved since. `ADMIN_CFG_PROPS` now names each card's Script Properties, `adminCfgStamp_` is the MD5 of their raw values, and `getAdminConfig` ships `cfgStamps`. Every save sends `{stamp, value}` and goes through `adminCfgSave_`: no stamp is a stale page, refused before the lock; under the lock a stamp that has moved is MERGED for a keyed map (`adminCfgMergeMap_` — what this page changed is applied onto the stored map, and a key somebody else moved differently is a conflict, refused naming "Card — key") or a member set (`adminCfgMergeSet_` — adds and removes, never a conflict), and REFUSED by name for a whole-value card (templates, break schedules, scorecard criteria), whose entries a merge could not line up. The caller gate and validation stay before the lock. Verify: the four "Cycle 28 F15" pins — the merge grid, the stale-tab drive of `saveDepartmentEmails` (bitten), the member set and the templates refusal, and the derived net that holds every save to `adminCfgSave_('<card>'` and the page to `cnCfgBaseline_` (INV-578).
 
+**AMENDED (Cycle 28 F66b, 2026-12-16 — FO-26-83): the caller-before-lock net covers every gate.** F58's pin derived its set from the endpoints gated by `getEmployeeInfo_` — the trigger-handler endpoints gated by `assertManagerCaller_` (the purges, the digests, the hourly dispatcher) were outside it, so moving one of their gates after `waitLock` would have passed. The net now requires every public `getScriptLock` waiter to be gated by `getEmployeeInfo_`, `assertManagerCaller_` or to be the named token exception `submitFormByToken`; it checks the order for the `assertManagerCaller_` set and DRIVES it with nobody and with a signed-in rep (each refused, no lock asked for), drives the token endpoint with malformed tokens, and drives the role-gated F58 set with a signed-in rep. Verify: "F66(b)" (bitten by moving `purgeOldDiagnostics`'s gate after its lock) (INV-594).
+
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -1041,6 +1044,9 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   opened the expiring override, `allowFullSuiteHere()` (two hours,
   `SUITE_UNMARKED_OK_UNTIL`, never on a project marked prod). Verify: the
   instance-guard pins.
+
+**AMENDED (Cycle 28 F82, 2026-12-16): the production guard reaches a test run on its own.** `runAllTests` and its parts refuse a project marked prod, but a single `test_*` function picked in the editor's function menu, or `cleanupTestData` run by hand, checked only WHO was calling — so one integration test run alone on production wrote its TEST rows to the live stores. The four runners now set `_SUITE_RUNNER_` after their own checks; `_assertSuiteCaller_()` with no label, which every `test_*` calls first, refuses prod outside a runner, and so does `cleanupTestData`. The WHO check still runs first (cycle 22 S1). `runSmokeTests` is unchanged — it is the prod check, and its integration cases SKIP. No stashing test can now run on prod, so restoring a killed run's stash is a DEV step. Verify: "F82" (driven over the real guard; both checks bitten) (INV-596).
+
 
 <a id="g27-pto-balance-transitions"></a>
 
@@ -2737,6 +2743,9 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   before committing lost the edit without a word, and the push went out with
   the old order. The script now refuses while that file differs from HEAD
   (staged or not) and says why; nothing is pushed.
+
+**AMENDED (Cycle 28 F65, 2026-12-16): the restore runs on EVERY exit, and a push is of a commit.** `bite.sh`'s `git checkout` was the last line of the script, so a Ctrl-C (or a killed CI step, or a closed terminal) while the harness ran left the MUTATION in the file — a broken file, committed by the next `git add -A`. The script now sets `trap 'git checkout -- "$file"' EXIT` and an INT/TERM/HUP trap that says `INTERRUPTED: <file> restored` and exits 130 — both set AFTER the dirty-file guard, so a refused run never checks out the work it refused to touch. The push scripts had the other half: `push-env.sh` and `handbook-push.mjs` swap `.clasp.json` and push the WORKING TREE, so uncommitted work went live in no commit, and a signal mid-push left the swapped file (for the handbook, the real script id in a tracked file of a public repository). Both now refuse uncommitted work under their app folder — a prod push always, a dev or handbook push unless `PUSH_ALLOW_DIRTY=1` (a dev push then lists what it pushes) — and put the committed `.clasp.json` back on a signal; a handbook `.clasp.json` that differs from its commit is refused whatever is set. Verify: the three "F65:" pins, each driven through the real script with a real signal (all bitten; the `bite.sh` trap by hand, since the tool cannot mutate the script it is running).
+
 
 <a id="g66-an-outerhtml-patch-replaces-one-element-so"></a>
 
@@ -5081,6 +5090,9 @@ asserts it stays; the mutation bites.
 
 **A thirty-sixth — a net whose question a partial defect answers (Cycle 28 Batch 9, 2026-12-16).** The F83 net asks whether a class the shared reader emits has a rule in the handbook app. Its bite-check renamed the base `.kb-draft-pill` rule in the handbook copy and the net stayed green: `.kb-man-ix .kb-draft-pill` still named the class, and the net — like the T6 ratchet it copies — counts ANY rule that names a class, though a rule for one context leaves the class unstyled everywhere else. Taking every rule away bites. Recorded rather than "fixed", because asking for a context-free rule would fail classes that are only ever styled in context. Separately, `bite.sh` refuses a mutation holding a double quote (it would close the `python -c` string); ten of the batch's mutations were re-run from mutation files, each checked to apply before it ran.
 
+**A thirty-seventh, thirty-eighth and thirty-ninth — a runner that stopped short and said nothing, a second frame that repeated the first, and a NO BITE about the needle (Cycle 28 Batch 13, 2026-12-16).** (1) The DOM runner awaited each test; a test whose promise could never settle emptied node's event loop, node exited 0, and no summary line was printed — CI's step read the exit code, so a run that stopped at test 300 of 604 was green. `test/client/dom/runner.js` now gives each test a timeout (`DOM_TEST_TIMEOUT_MS`, 60 s, on the real `setTimeout` captured at load, so a test's fake clock cannot disarm it) and, on `beforeExit` before the run has finished, names the test that stopped it and exits 1 with no summary (F66c, INV-595). (2) The matrix's `-bottom` frame scrolled the WINDOW; where the page fits the window and an inner panel scrolls — the handbook, a dialog's body — the second frame was the first one again, and a person reading the pair saw "nothing below". The frame now scrolls the box that scrolls and has room left, an open dialog's first, and a frame byte-identical to the main one is a CI finding, `bottomSame` (F84, INV-598). Its first run flagged eleven scenarios "moved 0px": a hook had already scrolled their panel to its end, so the main frame WAS the bottom — the picker now takes only a scroller with room left, and none is no second frame. (3) A bite-check of the handbook push's signal handlers said NO BITE with the harness at 2119 / 1 failed: the needle named "F65: handbook" and the test is "F65: the handbook push puts…". A NO BITE beside a red run is about the needle first — read which test failed before reading the verdict.
+
+
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
   done (operator 2026-09-15).** The reconcile pass (g115) makes late punch data
@@ -6190,6 +6202,9 @@ asserts it stays; the mutation bites.
   change may be what was lost. Nothing is refused: leaving a test's value in
   `ADMIN_EMAILS` would be worse than replacing an edit that can be read back
   from the log. Verify: the `FX1` pin (driven on a moved clock).
+
+**AMENDED (Cycle 28 F66a, 2026-12-16 — FO-26-64): a property an ENDPOINT writes is a replaced value too.** F73's stash saw a test that wrote a live property itself. The manager-gate test called the real save endpoints (`saveFeatureFlags`, `saveDeptEmails`, the retention windows, the templates — 23 properties) as a refused caller, so nothing should have been written; but a gate that regressed would have written the test's payload over the operator's setting, and a killed run kept it. Every live property those endpoints can write is stashed before the cases are built and unstashed in a `finally` (`GATE_TEST_LIVE_PROPS`); the two tag tests stash `CN_ARCHIVED_TAGS` and the KB AI settings test its two keys. A derived net reads each public endpoint's property writes — a literal or const key, `propSetBounded_`, a Config card through `ADMIN_CFG_PROPS`, one hop into a `_` helper — and requires every Tests.js call to that endpoint to follow a stash of each; the app's own bookkeeping keys (`AUTOMATION_RUNS`, `KB_AI_SPEND`, …) are exempt by name, each with its reason. Verify: the "F66(a)" net (bitten by dropping one key) (INV-593).
+
 
 <a id="g133-an-onclick-literal-cannot-carry-a-name"></a>
 
