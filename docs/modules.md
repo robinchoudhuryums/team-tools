@@ -880,6 +880,20 @@ one step, so a failure leaves it in place (INV-574). OOP item pictures — a
 changed picture whose read failed is tried again on the next press (INV-573) —
 see [c28-batch-10](design-decisions.md#c28-batch-10).
 
+**Cycle 28 Batch 11 (2026-12-16):** Manage → Admin → Config — every card's
+Save sends what the page loaded: a change another admin saved meanwhile is
+kept (department emails, tax rates, suggestions, links, auto-tag rules,
+members, SLA targets, AI settings merge; a key both moved is refused by
+name), and email templates, break schedules and QA scorecard criteria refuse
+and ask for a reload (INV-578). Dashboard → Stats → Team — Copy table pastes
+the table's own columns in its order (INV-579). Spanish Inbox — auto-assign
+gives requests to a member present by app activity, as the live views count
+them (INV-581), and the pending list no longer counts a voicemail on a thread
+already resolved (INV-582); the Spanish share refreshes when the Queue Split
+is filled in late (INV-583). Coaching — a weekly recap that failed is sent
+the next week with the week it missed (INV-580) — see
+[c28-batch-11](design-decisions.md#c28-batch-11).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

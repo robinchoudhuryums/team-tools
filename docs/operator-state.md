@@ -1327,6 +1327,11 @@ entry says which it is.
     where the coaching recap's window last ended, kept apart from its
     heartbeat so a skipped Friday does not shorten the next recap.
     Auto-managed.
+  - **`COACHING_RECAP_OWED` (Cycle 28 F56)** — `{empId: cutoff}`, each rep
+    whose weekly coaching recap failed to send, and where their owed window
+    starts. The next run sends that rep the longer span and clears them; the
+    property is absent when nothing is owed. Auto-managed — deleting it drops
+    what is owed.
 
 <a id="operator-daily-automation-triggers"></a>
 - **Daily automation triggers** must be installed by a manager
@@ -2413,6 +2418,7 @@ entry says which it is.
   it under the BAA before turning it on. Its auto-managed counter
   `INTAKE_ADDR_CHECKS_24H` (24 hourly counts, the route-lookup counter's shape) caps the checks at 1,000 a day;
   delete it to reset.
+  **Since Cycle 28 F15** every other Config card works the same way: the page sends what it loaded (`getAdminConfig`'s `cfgStamps`), a card of keyed entries or members merges another admin's save, and email templates, break schedules and QA scorecard criteria refuse it by name and ask for a reload — a page open from before the deploy is refused once as stale.
   **Since cycle 26 F18** the toggle save writes only the toggles YOU changed:
   a page left open no longer puts back a toggle another admin changed since.
   A page that was open across a deploy is asked to reload before it can save.

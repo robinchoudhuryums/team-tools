@@ -766,6 +766,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (Cycle 28 F6, 2026-12-16 — FO-26-73): the confirm must cover what the write REPLACES.** `kbImportDataTable` is two presses: Preview parses the file and returns a fingerprint, Import sends it back and the server writes only when the file still hashes to it (cycle 26 F37). The fingerprint was the FILE's alone. Two admins previewing the same table — or one admin whose page sat open while a colleague imported a newer file, or edited a row on the sheet — could each confirm, and the later press wrote its older file over the newer table, with every check passing. The tab is now read before the fingerprint is computed, and the fingerprint is `<file sha256>:<table sha256, first 16>`; the write repeats that read under the lock, and a press whose file part matches but whose table part does not is refused: "The <label> table was changed after your preview — another import, or an edit on the sheet. Nothing was changed. Pick the file again and check the new preview against the table as it is now." Reading the table in the write costs a full-tab read under the lock, which the write already made (it needed the old width); the preview's extra read was not timed (FO-28-54). RULE: a confirmation is of a CHANGE, and a change is a before and an after — fingerprint both. Verify: "Cycle 28 F6 (driven)" (bitten) and the F37 pin (INV-574).
 
+**AMENDED (Cycle 28 F15, 2026-12-16 — FO-26-59): the F18 rule reaches every Config card.** Cycle 26 F18 made the feature toggles and the retention windows send what the page had loaded, so the server wrote only the difference. The other twelve Admin → Config saves — department emails, state tax rates, update suggestions, email templates, quick links, auto-tag rules, Spanish and QA members, break schedules, QA scorecard criteria, Dept Request SLA targets and the AI guidance settings — still sent the page's whole copy, so a tab left open wrote back over anything another admin had saved since. `ADMIN_CFG_PROPS` now names each card's Script Properties, `adminCfgStamp_` is the MD5 of their raw values, and `getAdminConfig` ships `cfgStamps`. Every save sends `{stamp, value}` and goes through `adminCfgSave_`: no stamp is a stale page, refused before the lock; under the lock a stamp that has moved is MERGED for a keyed map (`adminCfgMergeMap_` — what this page changed is applied onto the stored map, and a key somebody else moved differently is a conflict, refused naming "Card — key") or a member set (`adminCfgMergeSet_` — adds and removes, never a conflict), and REFUSED by name for a whole-value card (templates, break schedules, scorecard criteria), whose entries a merge could not line up. The caller gate and validation stay before the lock. Verify: the four "Cycle 28 F15" pins — the merge grid, the stale-tab drive of `saveDepartmentEmails` (bitten), the member set and the templates refusal, and the derived net that holds every save to `adminCfgSave_('<card>'` and the page to `cnCfgBaseline_` (INV-578).
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -1220,6 +1222,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 **AMENDED (26post Payor 1, F36 — operator 2026-11-24): a team total that one or two people make is theirs.** The rep view of Team Metrics shipped `teamTotals` whole, and since M1 that object carried the team's outbound calls — placed, connected, talk — which on this team are made by one or two bilingual reps. A "team" figure with one contributor is that person's figure. The operator's ruling: reps do not need it. `teamTotalsForRep_` copies the totals without any key that begins `outbound`, and rebuilds `adjusted` with only its intake half — Handled calls and Talk incl. outbound give the outbound figure back by subtraction, so they go too. The rep view carries no `outboundMeta` at all (the field-by-field copy FQ7 added went with it). Managers get the whole object, and a rep's OWN outbound calls on My Stats are untouched.
 
 **AMENDED (Cycle 28 F29, 2026-12-15 — SF-8 of FO-27-4): a team total is theirs on ANY day one or two people made it — and a deny-list is not a whitelist.** F36 took the outbound totals out of the rep view by name, because one or two bilingual reps make them. Two things were left. (1) *The builder was still a copy.* `teamTotalsForRep_` copied every key that was not on its deny-list, so the next total added for managers would have reached every rep with no line of the rep view changing — the FQ7 lesson above, one level up. It is an allow-list now: the fields the rep page draws are named, and nothing else is sent. (2) *Every figure is one or two people's on a thin day.* On a weekend shift, a holiday, or any day two reps took calls, "Team: answered 41, missed 6" is those two colleagues' day, read by everyone. The My Stats team line has had a floor of three since it shipped (INV-124); the Team tab had none. Each group of figures now rides behind the count of reps who MADE it — a rung call, a call on the transfer report, a note, a timed intake form — and is sent only when nobody made it or at least three did. An unknown count is withheld, never assumed. The count is of contributors, not roster rows: a team of nine with two people on shift is a cohort of two. The payload says what it withheld and the floor it used, so the page draws a dash with the reason ("Fewer than 3 reps took calls in this day, so the team figure is not shown — it would be one or two people's own") rather than an empty cell that reads as missing data, and carries no floor literal of its own (g131). A trend day under the floor is nulled and marked; the per-day count is not sent, since "2" beside a date is itself the disclosure. The queue and department rows are no longer sent to a rep at all — the rep page never drew them, and a queue one rep transfers to is that rep's count. *Not changed:* the Dashboard's Team / Department card shows a period aggregate with no floor by the operator's decision of 2026-08-06, so the two surfaces now differ (FO-28-36, the operator's). **The check when a figure is labelled "team":** ask how many people it can be on the quietest day it will be shown for. Verify: the six "Cycle 28 F29" pure pins and the "F29 DOM (Cycle 28)" drive (INV-561).
+
+**AMENDED (Cycle 28 F27, 2026-12-16 — FO-26-81): who is working is one rule.** Since 22post C-3 a member outside the Philippines team who is using the app counts as in on every live view (`presenceDisplay_`). Spanish auto-assign (SP1) asked its own question — an open punch on today's Timesheet — so a member present by activity was never given a request, and the two surfaces disagreed about the same person. `spanishWorkingMembers_` now asks `presenceDisplay_` with the member's Philippines flag and the presence map `spanishMembersOnShift_` reads once; on lunch or clocked out is never working, the Philippines team is by punches, and an unread presence map falls back to punches. Verify: "Cycle 28 F27 (driven)" (bitten) (INV-581).
 
 <a id="g34-fire-and-forget-email"></a>
 
@@ -4678,6 +4682,19 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   recap" when that is the window. Verify: the F44 "heavy checks" pin (the
   cutoff grid and the digest's wiring).
 
+  **AMENDED (Cycle 28 F56, 2026-12-16): a failed send must not move ITS
+  reader's window.** `sendCoachingRecapDigest` advances one team window per
+  run (cycle 26 F44). A rep whose recap failed — the send threw — had that
+  week's items behind the new window, so the next week's recap started past
+  them and they were never sent. The team window still advances; each rep
+  whose recap failed is recorded in `COACHING_RECAP_OWED` with the cutoff
+  their window started at (`propSetBounded_`). The next run buckets items
+  from the earliest owed cutoff, gives each rep their own start
+  (`coachRecapRepCutoff_`), says "in the last N days" in an owed rep's email,
+  and clears a rep whose recap went out (`coachRecapOwedNext_`); the
+  property is deleted when nothing is owed. Verify: the "Cycle 28 F56" pure
+  grid and drive (two bites) (INV-580).
+
 <a id="g116-your-test-tooling-lies-in-both"></a>
 - **Your test TOOLING lies in both directions, and a green pin is not the same
   as a checked one (operator 2026-09-15).** Four separate times in one session
@@ -6071,6 +6088,16 @@ asserts it stays; the mutation bites.
   checks only that an address was typed, and leaves the refusal to the
   server, whose sentence is the toast. Verify: the pure pin "Cycle 28 F49
   (driven)" and the "Cycle 28 F49 (DOM)" drive (INV-196).
+
+  **AMENDED (Cycle 28 F36, 2026-12-16): a table's copy is the table.** Team
+  Metrics' Copy table built the TSV from a column list of its own, written
+  beside the table's. As the table gained columns — Partial days, Ans / day
+  and Credited days, the adjusted figures — the copy followed some, in
+  another order, and gave Handled by a rule of its own. `mTeamRepColumns_`
+  is now the ONE list: each column carries its cell and its `tsv` (head and
+  values); the table draws the columns that have a cell and the copy
+  flattens the same columns' `tsv`. Verify: "Cycle 28 F36 (driven)" (bitten)
+  and the four DOM drives that read the copy (INV-579).
 
 <a id="g132-a-test-that-appends-to-a-gate"></a>
 
@@ -7769,6 +7796,15 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   Verify: the four "Cycle 28 F22" and two "Cycle 28 F24" pure pins and their
   DOM drives (INV-548, INV-370, INV-463).
 
+  **AMENDED (Cycle 28 F28, 2026-12-16 — FO-26-89): the fold's `seen` set is
+  what the walk read.** The voicemail fold skips a voicemail whose thread the
+  email walk has already accounted for. The stats card handed it every thread
+  the walk read; the pending list handed it the PENDING threads only, so a
+  voicemail on a thread the walk had read and found resolved was counted
+  again as pending. `spanishPendingCore_` builds `seen` from every thread.
+  Verify: the derived "Cycle 28 F28" net — every call to `spanishVmFold_`
+  gets a `seen` built from the walked threads (bitten) (INV-582).
+
 <a id="g156-read-a-word-or-a-number-by-token"></a>
 
 - **Read an operator's word or a rep's number by TOKEN, never by character
@@ -7878,6 +7914,16 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (`CDR_CACHE_VALUE_MAX`), skips an oversize one ON PURPOSE and notes it
   (`cdrCacheOversizeNote_`), and the read-ahead reports what it could not
   keep. Verify: the F25 pin.
+
+  **AMENDED (Cycle 28 F33, 2026-12-16): a stamp sees only what it reads.**
+  The CDR windows are cached against `cdrDataStamp_`, a probe of each tab's
+  tail (PF1). The DQE probe read the columns up to ATT; the Spanish share
+  reads the Queue Split column further right (26post S3), and the import can
+  fill it after the rest of the row, so a share went on being served from
+  the cache with the old split. The probe reads the header row when the tab
+  is wider, and when the Queue Split column lies outside the probe it reads
+  that column beside the tail rows; a tab without the header reads no more.
+  Verify: "Cycle 28 F33 (driven)" (bitten) and the FQ10 read list (INV-583).
 
 <a id="g158-a-threshold-changes-meaning-with-its-basis"></a>
 

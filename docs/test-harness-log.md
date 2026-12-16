@@ -5441,3 +5441,42 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   S252) were not walked; the preview's added full-table read was not timed
   (FO-28-54); the Accepts vocabulary was not read against the real sheet
   (FO-28-53).
+
+## Cycle 28 Batch 11 — Config saves and server lows
+
+- **Pure:** eleven tests. "Cycle 28 F15 (driven)" ×3 — the keyed-map merge
+  grid (added, edited and removed keys; a key moved differently is a
+  conflict, the same value is not), `saveDepartmentEmails` from a page left
+  open (THE REGRESSION: another admin's department survives, a stale stamp
+  merges, no stamp is refused), and a member set that merges beside a
+  templates save that is refused by name with its stored value untouched;
+  "Cycle 28 F15" ×2 — a derived net holding every Config save to
+  `adminCfgSave_('<card>'`, `getAdminConfig` to `cfgStamps`, the mock to a
+  stamp per card, and the page to `cnCfgBaseline_` / `cnCfgRebase_`;
+  "Cycle 28 F36 (driven)" — the copy's columns and order are the table's;
+  "Cycle 28 F27 (driven)" — present by activity, lunch, clocked out, the
+  Philippines team and an unread presence map; "Cycle 28 F28" — a derived net
+  over every `spanishVmFold_` call's `seen`; "Cycle 28 F33 (driven)" — a late
+  Queue Split moves the stamp, another column does not, a tab without the
+  header reads no more; "Cycle 28 F56" — the pure cutoff and owed grid, and a
+  driven recap that fails one week and sends both the next.
+- **Older pins that followed the change:** ten legacy Config save pins run in
+  sandboxes with no `adminCfgSave_` — a stand-in, `loadAdminCfgFastPath_`,
+  runs the save's write callback, and the client call regexes expect the
+  baseline argument; batch-5, A7, A9, M6, the Spanish-members pin, QA-15,
+  QA-24, BCV-4, BRK-4 and C-N8 (the saves' new signatures); the R1 recap pin
+  and the cycle 26 F44 window regex (the earliest owed cutoff); the FQ10 read
+  list (one more header read); the M1, DQ1 and DS2 source pins and the F35,
+  DQ1, DT1 and S1+S3 DOM drives (the copy's new order). `Tests.js`'s
+  property-size guard test sends a stamp.
+- **Bite-checks:** eight source mutations, all bite (pure), each through
+  `bite.sh --fn` from a mutation file — the stamp check, the merge's conflict
+  line, the Rep column's copy, the presence rule, the `seen` set, the Queue
+  Split read, and two in the recap (the owed map never written; the owed rep
+  given the team cutoff).
+- **Visual:** `admin-config-light-wide`, `metrics-team-light-half` and
+  `metrics-team-dark-wide` re-shot — no page errors, no missing elements,
+  overflow 0; the mock's `getAdminConfig` gained `cfgStamps`.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S267 was not walked; the merged value is not repainted until a
+  reload (FO-28-56).
