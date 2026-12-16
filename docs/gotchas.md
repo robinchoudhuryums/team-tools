@@ -1798,6 +1798,14 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   never touches the helper.** Ask what a function DERIVES from a best-effort
   read, not which helper it calls.
 
+  **AMENDED (Cycle 28 F96c, 2026-12-16): the Log's filter chips.** After a
+  read of today's notes failed with none held, the chips under the stack
+  each read 0 — beside tiles that still showed the day's counts, which a
+  reviewer saw in `cn-log-error-light-wide.png`. A chip whose population
+  could not be read now shows a dash titled "Today's notes could not be
+  loaded" (`aria-label` "not loaded"), and a good read counts again. Verify:
+  the DOM drive "Cycle 28 F96(c)…" (bite-checked).
+
 <a id="g49-a-value-written-to-a-data-attribute"></a>
 
 - **A value written to a `data-*` attribute comes back DECODED — never re-render it
@@ -2468,6 +2476,20 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   TRUI-2 Node pin + the DOM drive (dark mode, `--ink` near-white, stroke and
   fill both read `#101418`).
 
+  **AMENDED (Cycle 28 F90 + F94, 2026-12-16): two more surfaces that do not
+  flip.** The finished-copy email preview in Issue Docs is a picture of an
+  email, which is white wherever it is read, yet it drew on the theme's card
+  with the email's own `#555555` paragraph — 2.6:1 in dark mode. It is drawn
+  on the email's white with dark text now. And a NATIVE control is drawn by
+  the browser from `color-scheme`, which no token reaches: it was set for four
+  input types only, so in dark mode a bare select, every checkbox and radio,
+  the file chooser and the scrollbars were light on dark panels. It is set
+  per mode on the root, and the print block forces `light` (INV-569). Four
+  more dark-mode text pairs F90 fixed were the `-2` grey on a tinted surface
+  (`--muted-2` is AA on the paper only) and the chapter colour on a selected
+  row — measured by the matrix's contrast sweep, six pairs before and none
+  after. Verify: the pure pins "Cycle 28 F90…" and "Cycle 28 F94…".
+
 <a id="g59-the-coverage-planner-counted-a-rep-on"></a>
 
 - **The Coverage planner counted a rep on lunch as PRESENT until 2026-09-03 —
@@ -2567,6 +2589,15 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   underline on hover, and a label naming the destination); the filter row keeps
   the pill because it genuinely carries toggle state. Rule: reserve the pill for
   stateful toggles, use link treatment for navigation.
+
+  **AMENDED (Cycle 28 F96d, 2026-12-16): two chip rows must count the same
+  population.** Dept Requests' view chips counted what the 30-day range
+  shows; the department chips beside them counted every request loaded, in
+  every list, a request in two lists twice — so a department could read 12
+  and show 4. `drDeptCounts_` counts each request once, inside the range
+  shown; the chip names still come from every loaded department, so a filter
+  in use never vanishes (it may read 0, which is true for the range). Verify:
+  the pure pin "Cycle 28 F96(d) (driven)" (two mutations, both bite).
 
 <a id="g64-the-app-prints-through-one-media-print"></a>
 
@@ -3005,6 +3036,16 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   where the container runs out of room (the fifth lesson, again), a pinned
   column where only the columns do. Verify: INV-564 + the `covered`
   scenarios (INV-566).
+
+  **AMENDED (Cycle 28 F88, 2026-12-16 — FO-26-66): a table whose first
+  column names the row.** Team Metrics' Team table is 1474px of figures in a
+  366px wrapper on a phone and a 1192px one on a desk; scrolled to a figure,
+  the names were gone. It is not a table whose cut columns hold buttons, so
+  neither of the seventh lesson's answers fits: its FIRST column is kept in
+  place (`mt-stick` on the shared table) on the row's own surface, the left
+  fade is dropped so the names are not faded, and a rule on its edge says the
+  table is scrolled. Measured at 390 and 1440px: scrolled 400px, the Rep cell
+  sits at the wrapper's left edge, on top. Verify: INV-568.
 
 <a id="g73-the-hidden-attribute-loses-to-any-class"></a>
 
@@ -3720,6 +3761,18 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   the box type places one of that type in the middle of the page typed next
   to it and selects it, and the arrow keys ED2 already gave a selected box
   take it from there. Verify: the F64 pure pin and the two F64 DOM drives.
+
+  **AMENDED (Cycle 28 F80 + F89, 2026-12-16): a keyboard path, and a name.**
+  A glossary mark in the shared reader was `role="button" tabindex="0"` and
+  answered only a pointer — Enter and Space did nothing — and the card it
+  opens, which holds an Open link and Go-to buttons, was `role="tooltip"`, so
+  a screen reader was told it held nothing to press. The card is a non-modal
+  dialog named for what it shows, and one document listener opens a mark's
+  card on Enter or Space (INV-572), in both apps. And two icon-only remove
+  buttons were announced as "button"; they are named for what they remove,
+  and a derived net fails on any other icon-only button with no name — three
+  Reference close buttons are its known list, which only shrinks (INV-571,
+  FO-28-50). Verify: the MRD-4 DOM drive and the pure pin "Cycle 28 F89…".
 
 <a id="g92-training-questions-email-managers-immediately"></a>
 
@@ -4988,6 +5041,8 @@ asserts it stays; the mutation bites.
 **A thirty-third instance — a pin on the real clock inherits the job's calendar (Cycle 28 FO-28-13, 2026-12-14).** Since 26post R8 the handbook's reminder run sends nothing on a Saturday or Sunday. Three pins written before that — "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" — drive `hbSendTrainingReminders()` for other reasons (its outcome record, the unreadable changelog, a cut-off run) and ran it on the real clock, so each expected emails on a day the run sends none. They were red every weekend (UTC), on every branch, and with them `counts.mjs --check` and CI's client-tests job: found on Saturday 2026-12-12, when the Batch 3 push went red on tests it had not touched. The same commit before the batch failed the same three on the same clock, which is how it was told apart from the batch. Each world now takes a clock (`hb34Clock_`) set to a workday computed from TODAY — now on a weekday, the same time on Monday after a weekend (`hbWorkdayMs_`) — and the one outer read of "today" in F54 uses the same instant. The first draft of the helper read `Date.now()` and got 2026-09-28: an earlier pin leaves this realm's `Date.now` frozen while `new Date()` runs on (the seventeenth instance, met again), so the helper reads `new Date()`. A new pin drives the helper and holds a DERIVED net over the test file itself: every test that calls the run hands its world a clock. Checked by running the pure harness on each of the seven days of the week, and the DOM harness on a Saturday and a Sunday, with every clock moved by a preload that is not in the repository (FO-28-11). RULE: a pin that drives a scheduled job names its clock; "today" is an input like any other. Verify: the pure pin "FO-28-13 (Cycle 28)".
 
 **A thirty-fourth and thirty-fifth — a layout check that measured the wrong moment, and a hook that did the fix's work (Cycle 28 Batch 8, 2026-12-15).** The matrix gained a measurement, `covered` (INV-566): a box a scenario names must be in reach. Its first bite-checks — a fix undone, the page rebuilt, its scenario shot — gave two answers that were about the tool. *The moment.* The check ran after the matrix scrolls a clipped (mobile, compact) view to its bottom for the `-bottom` frame, so a button in plain reach when the page settled read as "under the edge of the window", and the finding was the matrix's own scroll. It runs right after the post-hook wait now, before either screenshot. *The hook.* The new scenarios brought their target into view with `scrollIntoView`, which scrolls EVERY scrollable ancestor — the table's own wrapper sideways included, and an `overflow: hidden` box — so with the fix undone the hook itself brought the cut button into reach, and six scenarios still passed. The hooks move the window only (`window.scrollTo`); then six of seven visual bites fired, across ten scenarios. RULES: a measurement taken after the harness acts on the page measures the harness; a scenario's set-up must not do what the code under test is supposed to do. Verify: the pure pin "Cycle 28 Batch 8: the matrix measures a box that must be in reach…".
+
+**A thirty-sixth — a net whose question a partial defect answers (Cycle 28 Batch 9, 2026-12-16).** The F83 net asks whether a class the shared reader emits has a rule in the handbook app. Its bite-check renamed the base `.kb-draft-pill` rule in the handbook copy and the net stayed green: `.kb-man-ix .kb-draft-pill` still named the class, and the net — like the T6 ratchet it copies — counts ANY rule that names a class, though a rule for one context leaves the class unstyled everywhere else. Taking every rule away bites. Recorded rather than "fixed", because asking for a context-free rule would fail classes that are only ever styled in context. Separately, `bite.sh` refuses a mutation holding a double quote (it would close the `python -c` string); ten of the batch's mutations were re-run from mutation files, each checked to apply before it ran.
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
@@ -6435,6 +6490,17 @@ asserts it stays; the mutation bites.
   five `reference-drawer-*` scenarios; and the `manual-copy-*` pair. The net
   that catches the SECOND kind — a rule that means something else — is still a
   shot of the surface, because no derivation can read intent.
+
+  **AMENDED (Cycle 28 F83, 2026-12-16): a rule the other app never loads.**
+  The shared reader writes `kb-draft-pill` and `kb-draft-banner` into its
+  markup in both apps, and their rules lived in `kb/script_kb.html`, which
+  only Team Tools loads — so the handbook app's "Draft" was plain text. The
+  rules are in the shared partial now, and a derived net asks of every class
+  the shared reader emits: if Team Tools' CSS has a rule for it, does the
+  handbook app's? It bit on its first run, on `kb-draft-banner`, before the
+  copy was re-synced. Its limit is the T6 ratchet's: any rule that names the
+  class counts, so a rule for one context satisfies it (g116's thirty-sixth).
+  Verify: INV-570.
 
 <a id="g141-an-async-loader-that-re-renders-a-view"></a>
 

@@ -322,6 +322,11 @@ plans and quizzes are cards ("Reaches N people", or nobody while archived).
   size (at 1440×900 the dialog had been 54px taller than its box). On a
   phone the reader bar's "could not be loaded" sentence wraps to two lines
   rather than ending in an ellipsis (F86).
+- **Cycle 28 Batch 9.** "Draft" is a styled pill — its rule moved into the
+  shared reader, which a derived net now holds for every class the reader
+  emits (F83). A glossary mark opens its card on Enter or Space, and the card
+  is a non-modal dialog labelled for what it shows (F80). Every native control
+  draws for the reader's mode through the synced `styles.html` (F94).
 
 ## Keyboard and screen readers (HB2.4)
 

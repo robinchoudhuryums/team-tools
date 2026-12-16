@@ -5364,3 +5364,41 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   not run (no editor test was added for the two refusals — the pure pins
   drive the real server functions); no scenario was walked by a person;
   Safari and Firefox were not measured.
+
+## Cycle 28 Batch 9 — Keyboard, dark mode, small things
+
+- **Pure:** nine tests. "Cycle 28 F90" holds the five dark-mode pairs the
+  matrix measured; "Cycle 28 F94" the root `color-scheme` per mode, the print
+  block's light one and the Spanish selects' class; "Cycle 28 F88 (driven)"
+  the `data-stick` mark `mtRenderTable_` writes and the Team table's opt-in;
+  "Cycle 28 F96(a)+(e)" the Spanish subtitle and the Reference cap read from
+  `--tool-tabs-h`; "Cycle 28 F96(b) (driven)" `edCopyRefused_` over an
+  altered text, an altered signature record and a clean one; "Cycle 28
+  F96(d) (driven)" `drDeptCounts_` over requests in and out of the range;
+  "Cycle 28 F72" the open Flow node's rule; and two derived nets — "Cycle 28
+  F83" (a class the shared reader emits that `web-app/` styles is styled in
+  `handbook-app/` too; it bit on its first run, on `kb-draft-banner`, before
+  the re-sync) and "Cycle 28 F89" (an icon-only `<button>` carries a name;
+  its known list only shrinks — FO-28-50).
+- **DOM:** two drives. "Cycle 28 F96(c)" fails the Log read with nothing
+  kept and reads a dash on every chip, then reads again and counts; "Cycle 28
+  F72" opens and closes a Flow view team node. MRD-4's drive gained the
+  card's dialog role, its label and Enter / Space on a mark; "F14 + F44 DOM"
+  draws an altered document with no copy buttons and still drives the refusal
+  inside `edOpenCopy_`.
+- **Older pins that followed the change:** V-9 (the Reference cap's
+  literal) and MRD-8 (the print block's first line).
+- **Bite-checks:** 21 source mutations — 20 bite (5 DOM, 15 pure). Renaming
+  only the handbook copy's base `.kb-draft-pill` rule did not bite: the net,
+  like the T6 ratchet, counts any rule naming the class, and
+  `.kb-man-ix .kb-draft-pill` remained — recorded in g116 as the
+  thirty-sixth lesson; taking every rule away bites. Ten mutations were first
+  refused by `bite.sh` for a double quote and were re-run from mutation files,
+  each checked to apply before it ran.
+- **The visual matrix:** no new scenario. The dark contrast sweep over 104
+  dark scenarios went from six low pairs to none; CI's subset and the axe run
+  passed; a re-shoot of the scenarios over the areas touched found no
+  overflow, low-contrast pair or page error.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run (no server code changed); no scenario was walked by a person;
+  Safari and Firefox were not measured.

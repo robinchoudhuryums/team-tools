@@ -850,6 +850,21 @@ viewer keeps Download and Close on screen, and on a phone the reader bar's
 "could not be loaded" sentence wraps — see
 [c28-batch-8](design-decisions.md#c28-batch-8).
 
+**Cycle 28 Batch 9 (2026-12-16):** Stats — the Team table keeps its Rep column
+in view while the figures scroll sideways. Spanish Inbox — the subtitle says
+what the inbox does (it had said "Read-only." above its own actions), and its
+Window and Resolved-by selects are styled; every native control — selects,
+checkboxes, radios — draws dark in dark mode (INV-569). Employee Docs — an
+altered document draws no Print… or Email…, only its Certificate (INV-423);
+the copy-email preview is drawn as the email, white. Call Notes — after a
+failed Log read with nothing kept, the filter chips show a dash, never 0.
+Dept Requests — the department chips count the range the view chips count.
+Reference — the page fits the window; a glossary mark opens its card on Enter
+or Space, and the card is a dialog (INV-572); a roster's Flow view opens a
+team node to its people. The handbook app — "Draft" is styled (INV-570). Two
+icon-only remove buttons are named (INV-571) — see
+[c28-batch-9](design-decisions.md#c28-batch-9).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
