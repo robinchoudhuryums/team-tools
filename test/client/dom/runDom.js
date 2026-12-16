@@ -10643,6 +10643,7 @@ test('UI-ESC: the quiz editor asks after a STRUCTURAL edit; the coaching compose
   opener.focus();
   h.read('trainOpenQuizEditor_')(null);
   h.setField('tr-qed-title', 'Hold times');
+  h.$('#tr-qed-title').focus();   // the focus is IN the editor when it saves (a NO BITE without this: it never left the opener)
   h.read('trainSaveQuizFromEditor_')();
   assert.strictEqual(h.run.pending('saveQuiz').length, 1, 'the save is in flight');
   h.dispatchKey('Escape');
