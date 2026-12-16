@@ -5402,3 +5402,42 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **NOT verified:** nothing ran in a deployed project; the editor suite was
   not run (no server code changed); no scenario was walked by a person;
   Safari and Firefox were not measured.
+
+## Cycle 28 Batch 10 — Reference tables and imports
+
+- **Pure:** seven tests and one case. "Cycle 28 F4 (driven)" fails a changed
+  picture's fetch and reads the kept key with its OLD signature (none when
+  nothing was stored), then that the next plan fetches again; "Cycle 28 F5
+  (driven)" reads a grid of Accepts cells through `locCityAccepts_` (refusals,
+  no-limit phrases, part and unsure words, single letters) and the check's yes
+  / cannot tell / no order; "Cycle 28 F6 (driven)" previews, changes the fake
+  tab, and reads the refusal with nothing written; "Cycle 28 F7" holds the
+  import to `sheetReplaceBody_` with its header and no `clearContents`
+  (wiring); "Cycle 28 F8 (driven)" reads names and State cells through
+  `insStatesIn_`; "Cycle 28 F9 (driven)" cuts both KbFeedback readers and the
+  request list and reads `cutFrom` and the page's note, an empty list
+  included; "Cycle 28 F10(a) (driven)" files a late misspelled plan and reads
+  it listed. The OOP-B block gained "Cycle 28 F10(b)", a quote keyed by one
+  code of a multi-code cell.
+- **Older pins that followed the change:** the ADM-05 driven pin (now "ADM-05
+  (cycle 23) + Cycle 28 F7" — a 1,200-row import over a 1000-row grid, and a
+  failing write that leaves the old rows; the old ADM-05 wiring pin was
+  replaced), DT-3, the cycle 26 F37 fingerprint pin (two parts; "put back
+  unchanged" is "still in place"), the 26post O2 plan pin, the Payor 2
+  certain-state pin ("BCBS of Ohio and IL plans" is certain of OH only), the
+  S2 raw-writer list (`kbImportDataTable` left it), and the loader for
+  `locCityAccepts_`. The `adm05Sheet_` fake drops trailing blank rows and
+  cells, as `getDataRange` does, so a write over a longer table can be read
+  back; the import contexts load `sheetReplaceBody_` in place of
+  `kbEnsureGrid_`. The split manifest was regenerated (`oopImageFailRow_` in,
+  `kbEnsureGrid_` out).
+- **Bite-checks:** 13 source mutations, all bite — F4, four for F5, F6, two
+  for F7, F8, two for F9 and one each for F10(a) and (b). Every mutation ran
+  from a mutation file with `--fn`.
+- **DOM:** no change. **The visual matrix:** not re-shot — no mock draws the
+  new city line, the tail notes or the import refusal (FO-28-55).
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S266 and the scenarios Batch 10 extended (S71, S130, S181, S238,
+  S252) were not walked; the preview's added full-table read was not timed
+  (FO-28-54); the Accepts vocabulary was not read against the real sheet
+  (FO-28-53).

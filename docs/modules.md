@@ -865,6 +865,21 @@ team node to its people. The handbook app — "Draft" is styled (INV-570). Two
 icon-only remove buttons are named (INV-571) — see
 [c28-batch-9](design-decisions.md#c28-batch-9).
 
+**Cycle 28 Batch 10 (2026-12-16):** Intake → OOP Order — a listed delivery
+city whose Accepts cell limits the city to a part of it, excludes items or is
+unsure ("N. Dallas only", "Excludes PMD", "Call to confirm") answers "cannot
+tell — confirm" and quotes the cell, rather than serving the whole city
+(INV-575). Reference → the insurance lookup — a plan name's two capitals
+("Champus VA") no longer send it behind the searched state's plans; only a
+code in parentheses, alone, or the District counts as certain (INV-576).
+Reference landing — Review due, Most used and Content requests say from when
+their rows were read, an empty one included (INV-577). Admin → Config →
+Reference data tables — an Import whose preview another import (or a sheet
+edit) has overtaken is refused, and the import writes over the old table in
+one step, so a failure leaves it in place (INV-574). OOP item pictures — a
+changed picture whose read failed is tried again on the next press (INV-573) —
+see [c28-batch-10](design-decisions.md#c28-batch-10).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

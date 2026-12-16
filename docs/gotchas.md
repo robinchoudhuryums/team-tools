@@ -764,6 +764,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (Cycle 28 F12 + F61, 2026-12-15): the caller before the lock, and the allowance before it too.** `kbRecordView` took the user lock and only then read who was calling — F58's rule (a refused caller must not wait on a lock, then hold it), on the user lock. That lock is a single lock for everyone (F42), so a caller who would be refused anyway waited behind, and then held up, every rep's view rows and Scratchpad lease checks. The caller and the arguments are read first now, then the hourly allowance (g167), and the lock is taken for the one append. The handbook's two writers that gained a limit — `hbMarkRead` and `hbSubmitQuiz` — ask it before `hbWithLock_` for the same reason: a refusal that needs no sheet must not cost a lock. Both COUNT only after the row is written, outside the lock: a write that failed has spent nothing. RULE, extended: everything that can refuse without the store — who, what, and how often — is asked before the lock. Verify: the pure pins "F12 (Cycle 28)" (the order read off a call log) and "F61 (Cycle 28)" (a refusal takes no lock) (INV-117, INV-424).
 
+**AMENDED (Cycle 28 F6, 2026-12-16 — FO-26-73): the confirm must cover what the write REPLACES.** `kbImportDataTable` is two presses: Preview parses the file and returns a fingerprint, Import sends it back and the server writes only when the file still hashes to it (cycle 26 F37). The fingerprint was the FILE's alone. Two admins previewing the same table — or one admin whose page sat open while a colleague imported a newer file, or edited a row on the sheet — could each confirm, and the later press wrote its older file over the newer table, with every check passing. The tab is now read before the fingerprint is computed, and the fingerprint is `<file sha256>:<table sha256, first 16>`; the write repeats that read under the lock, and a press whose file part matches but whose table part does not is refused: "The <label> table was changed after your preview — another import, or an edit on the sheet. Nothing was changed. Pick the file again and check the new preview against the table as it is now." Reading the table in the write costs a full-tab read under the lock, which the write already made (it needed the old width); the preview's extra read was not timed (FO-28-54). RULE: a confirmation is of a CHANGE, and a change is a before and an after — fingerprint both. Verify: "Cycle 28 F6 (driven)" (bitten) and the F37 pin (INV-574).
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -1555,6 +1557,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 What changed: after the last section start, a plan whose name BEGINS with another state starts that state (as a section's own first row does), an "all other states" row is filed as "Not state specific" wherever it sits and does not split the group around it, and an explicit "Not state specific" section at the bottom keeps what the sheet put in it. Mid-sheet a plan naming another state is still said and never moved (PT3). The preview now says each thing the section reading decides without being told: the sections that begin above their "not listed" row, the rows filed by their own name, the "all other states" rows, a state the sheet lists in two places (District of Columbia, twice, on that tab), the open end of the last group, and a sheet with only one or two sections. A payor file that was not converted at all says so even when no note is stored.
 
 **THE LESSON: a finding that says "needs the real data" is a request, not a deferral.** F39 sat deferred for a cycle. One xlsx settled it in an hour, and turned up four things no reading of the code could: an untitled column of 567 acceptance cells, a state listed twice, a date in a code column, and ten spilled columns that made fifteen lines of preview noise.
+
+**AMENDED (Cycle 28 F5, 2026-12-16): a third answer for a listed city — "cannot tell".** The operator's decision of 26post R7 made a listed city's Accepts cell serve unless it held a word of refusal, and the refusal list was the warehouse note's (`LOC_ACCEPTS_NO_`). That list knew "no", "not", "never", "except" — not the words a person writes when a city is only partly served: "N. Dallas only", "Downtown", "Excludes PMD", "Call to confirm". Each read as served, and the rep was told yes for every address in the city. The fail direction had been chosen for the whole cell (serve unless refused); it had not been chosen for a cell the reader does not understand, and the default answered for it. `locCityAccepts_` now reads three ways by token: a refusal (`LOC_CITY_REFUSE_` — the warehouse list plus won't, unable, closed, declines, discontinued, suspended, nobody …) is no, except no/not/none before a no-limit word ("No restrictions", "No minimum"); a part-of-city, exclusion or unsure word (`LOC_CITY_PART_`, `LOC_CITY_UNSURE_`) is "cannot tell"; a single letter counts only as the whole cell ("N" is no, so the "N." in "N. Dallas" is not); anything else serves, as the operator decided. The check answers yes when any row for the city serves, then "cannot tell" naming the cell and asking to confirm, then no; the city line says "cannot tell — confirm" under the warning. The vocabulary is the scan's guess at the real sheet's words, not a reading of it (FO-28-53 — the operator's: these lists, or ST4's typed column). Verify: "Cycle 28 F5 (driven)" (four mutations, all bit) and the 26post Accepts pin (INV-575).
 
 <a id="g42-intake-ppd-controls-are-engine-safe-via"></a>
 
@@ -7044,6 +7048,24 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (the helper driven, and an import whose image write fails over an existing
   tab) and the F37 pin.
 
+  **AMENDED (Cycle 28 F7, 2026-12-16 — FO-26-72): the data-table import
+  cleared first, and put back by hand.** `kbImportDataTable` cleared the
+  tab, then wrote the new header and rows, and on a throw wrote back a copy
+  of the old table it had captured — two more writes that fail for the same
+  reasons the first did (quota, a killed execution, the 1000-row grid before
+  `kbEnsureGrid_`). A killed run left an empty tab and no copy anywhere. It
+  now writes through `sheetReplaceBody_`, which gained a `header` argument:
+  the header and rows go in ONE setValues over the old ones, with the rows
+  and columns past the new table blanked in the same call, and `textIdx`
+  null formats every column '@' in one `setNumberFormat` first. Nothing is
+  cleared, so a write that throws leaves the previous table in place, and
+  the error says so — only when there was a previous table. The frozen
+  header row is set after, in a catch of its own, and is not reported as a
+  failed import (cycle 26 F37's rule). `kbEnsureGrid_` went with the clear.
+  Verify: the ADM-05 + F7 driven pin (a 1,200-row import over a 1000-row
+  grid, and a failing write that leaves the old rows), the "Cycle 28 F7"
+  wiring pin and DT-3 (INV-574).
+
 <a id="g146-a-failure-message-that-echoes-typed-input"></a>
 
 - **A failure message that echoes what the rep TYPED must not ride the error
@@ -7154,6 +7176,19 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   checked" over the new address; that is driven now. Fires when a computed
   answer sits beside an input a person can still edit. Verify: the "Cycle 28
   F3" and "FO-28-1" pins and DOM drives (INV-544).
+
+  **AMENDED (Cycle 28 F4, 2026-12-16): a signature belongs to the picture
+  that was read from it.** `syncOopItemImages` keeps each item picture under
+  a content key and records the source cell's signature beside it, so the
+  next press skips an item whose signature is unchanged. When the source
+  changed and the new picture failed to download, the run kept the OLD key —
+  right — beside the NEW signature — wrong: every later press saw an
+  unchanged signature and said "kept (unchanged)", and the new picture was
+  never read. The plan now carries `prevSig`, and `oopImageFailRow_` keeps
+  the stored key with the signature it was read from (none, when nothing was
+  stored), so the next press fetches again; the row says the earlier picture
+  is kept. Verify: "Cycle 28 F4 (driven)" (bitten) and the 26post O2 plan
+  pin (INV-573).
 
 <a id="g148-a-lagged-source-s-windows-count-days"></a>
 
@@ -7508,6 +7543,20 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   exemptions ledger (FO-28-31). Verify: the "Cycle 28 F46" and "Cycle 28 F47"
   pure pins and DOM drives (INV-558, INV-559).
 
+  **AMENDED (Cycle 28 F9, 2026-12-16 — FO-26-69): Reference's three tails,
+  said.** The review queue reads the KbFeedback tab's newest rows for its
+  out-of-date flags and suggested edits, the most-used block counts helpful
+  votes over the same tail, and the content-request list reads the newest
+  rows of KbContentRequests. None said so: an older flag or vote past the
+  tail did not exist, and an empty queue read "nothing to review".
+  `kbStaleFlags_` and `kbFeedbackCounts_` return `cutFrom` — the first row
+  read, when rows sat above it — and the endpoints ship it (`feedbackFrom`,
+  `cutFrom`). The page's `kbTailCutNote_` says "… from <when> — the newest
+  rows of their tab; anything older is not shown." in each section, and
+  draws an empty queue or request list as a section with that line rather
+  than hide the section. Verify: "Cycle 28 F9 (driven)" (both halves bitten)
+  (INV-577).
+
 <a id="g153-clearing-the-roster-email-does-not-reach-the-gate-lists"></a>
 
 - **Clearing the roster email revokes every IN-APP gate, but not the Script
@@ -7784,6 +7833,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
 **AMENDED (26post QA-R2, 2026-12-01): the field beside the one you want is a token too.** A recording's file name ends "…-<13-digit stamp>-<the other party's number>-x359u1". The display name reads the number as the run of digits directly before "-x359u1". A name with NO number has the phone system's own 13-digit stamp in that place, and the first draft showed it as a phone number. The stamp is a time in milliseconds, so a 13-digit run inside the range a call time may have is not a number (`qaUploadNameParse_`). Found by the pin written for the no-number case, before any real file showed it.
 
 **AMENDED (Cycle 28 F2, 2026-12-11 — FO-26-12): a word one slip from the sheet's word is a token too.** The matcher reads exact words, so "humanna gold" shared only "gold" with any row: the lookup led with another insurer's Gold plan, and "humanna" alone was answered "isn't in the payor sheet — follow the TRY rules" about a plan the sheet lists as Not Accepted. The step before "not listed" is now a near-spelling pass (`insPayorNearWords_`), and it is narrow on purpose, because what it finds is offered as a plan to check: a typed word is read as a sheet word only when it is letters (a plan code or a number is never corrected), five letters or more, not a state, not a synonym term, and found in NO searched row — a word the sheets know is never a typo; the sheet word is one slip away (a letter added, dropped, changed, or two neighbours swapped), two for a word of eight letters or more. The rewritten query is scored by the one matcher, the plan is ranked first when it then holds every word and is marked "near spelling" with the word that was read, and `full` stays 0 — so the not-listed rule still follows it: a near spelling is something to check, never the answer. Stated limit, pinned: where no searched row carries a long word at all, it can be read as a different real word two slips away ("medicare" as "medicaid") — marked, with the rule beside it; not measured on the five real tables (FO-28-2). Verify: the five "Cycle 28 F2" pure pins and the DOM drive (INV-542).
+
+**AMENDED (Cycle 28 F8, 2026-12-16 — FO-26-13): two capitals in a plan's NAME.** Payor 2 made a plan that names another state FOR CERTAIN rank after the searched state's plans, and the import's list of loose codes kept PA, MA, ID and the like from doing it. Every other two-letter code in capitals was still certain — so "Champus VA" (Veterans Affairs) was Virginia's, a San Diego plan's "SD" South Dakota's, and a search in any other state sent them to the back. In a plan NAME a code is now certain only in parentheses of its own ("(TX)", never "(MA)" or "(PR)"), as the whole text, or as the District's written-out name — `insDcPad_` writes it as DC, so that one is marked by the text having changed. A full state name stays certain, and so does a State cell (its whole text is the code); a query is read as before. This ranks only: the code is still read as its state for finding the row. Verify: "Cycle 28 F8 (driven)" (bitten) and the Payor 2 certain-state pin (INV-576).
 
 <a id="g157-scriptcache-is-shared-by-every-deployment"></a>
 
