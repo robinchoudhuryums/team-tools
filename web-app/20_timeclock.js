@@ -9241,7 +9241,7 @@ function breakListValidate_(arr, label) {
  *  keys at the CONFIG reminder DELETES the property (the umsTheme posture: an
  *  untouched deployment and a deliberately-reset one look identical). Writes
  *  an AdminConfigChange audit row; resets the per-execution memo. */
-function saveBreakSchedules(payload) {
+function saveBreakSchedules(payload, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -9299,18 +9299,22 @@ function saveBreakSchedules(payload) {
     const props = PropertiesService.getScriptProperties();
     const configReminder = parseInt((CONFIG.SHIFT_SCHEDULE || {}).BREAK_REMINDER_MINUTES, 10) || 10;
     const empCount = Object.keys(employees).length;
-    if (Object.keys(schedules).length === 0 && empCount === 0 && rm === configReminder) {
-      props.deleteProperty('SHIFT_BREAK_SCHEDULES');
-    } else {
-      const blob = { schedules: schedules };
-      if (empCount > 0) blob.employees = employees;   // absent when empty — a pre-existing blob stays byte-identical
-      blob.reminderMin = rm;                          // key order mirrors breakSchedSanitize_ so read ≡ write byte-for-byte
-      propSetBounded_('SHIFT_BREAK_SCHEDULES', JSON.stringify(blob), { hint: 'remove a customized section or per-agent schedule' });
-    }
+    // F15 (Cycle 28): written only when the stored schedules are the ones this page loaded.
+    const w = adminCfgSave_('breakSchedules', null, baseline, { write: function () {
+      if (Object.keys(schedules).length === 0 && empCount === 0 && rm === configReminder) {
+        props.deleteProperty('SHIFT_BREAK_SCHEDULES');
+      } else {
+        const blob = { schedules: schedules };
+        if (empCount > 0) blob.employees = employees;   // absent when empty — a pre-existing blob stays byte-identical
+        blob.reminderMin = rm;                          // key order mirrors breakSchedSanitize_ so read ≡ write byte-for-byte
+        propSetBounded_('SHIFT_BREAK_SCHEDULES', JSON.stringify(blob), { hint: 'remove a customized section or per-agent schedule' });
+      }
+    } });
+    if (w.refusal) return w.refusal;
     _breakSchedulesCache = undefined;   // re-read within this execution
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
       'Updated break schedules (' + Object.keys(schedules).length + ' schedule(s), ' + empCount + ' per-agent, reminder ' + rm + 'm)', emp.email);
-    return { success: true, breakSchedules: breakSchedulesAdminView_() };
+    return { success: true, stamp: w.stamp, breakSchedules: breakSchedulesAdminView_() };
   } catch (err) { return { success: false, error: err.message }; }
 }
 // M-1 (cycle 10): returns the LAST matching row, not the first. When duplicate

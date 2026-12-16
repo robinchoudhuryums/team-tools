@@ -6400,6 +6400,66 @@
     "syncOopItemImages"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 F56: the owed coaching recaps",
+   "added": [
+    "coachRecapOwedNext_",
+    "coachRecapRepCutoff_"
+   ],
+   "removed": [],
+   "changed": [
+    "cdrDataStamp_",
+    "sendCoachingRecapDigest",
+    "spanishAutoAssignCore_",
+    "spanishMembersOnShift_",
+    "spanishPendingCore_",
+    "spanishWorkingMembers_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 F15 + F36: the Config saves' one write path, the Team table's one column list",
+   "added": [
+    "ADMIN_CFG_LABELS",
+    "ADMIN_CFG_PROPS",
+    "adminCfgMergeMap_",
+    "adminCfgMergeSet_",
+    "adminCfgSave_",
+    "adminCfgStamp_",
+    "adminCfgStamps_"
+   ],
+   "removed": [],
+   "changed": [
+    "getAdminConfig",
+    "saveAutoTagRules",
+    "saveBreakSchedules",
+    "saveDepartmentEmails",
+    "saveDeptRequestSla",
+    "saveEmailTemplates",
+    "saveExternalLinks",
+    "saveKbAiSettings",
+    "saveQaMembers",
+    "saveQaScorecardCriteria",
+    "saveSpanishInboxMembers",
+    "saveStateTaxRates",
+    "saveUpdateSuggestions"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 F15: the Config saves' getters asked lazily",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "saveDepartmentEmails",
+    "saveStateTaxRates",
+    "saveUpdateSuggestions"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6518,6 +6578,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "a193e9630581cb51"
+  },
+  "ADMIN_CFG_LABELS": {
+   "file": "10_core.js",
+   "kind": "const",
+   "sha": "3fe2f7a6e25520aa"
+  },
+  "ADMIN_CFG_PROPS": {
+   "file": "10_core.js",
+   "kind": "const",
+   "sha": "b2e4b84394afdf11"
   },
   "ADMIN_PROP_KEYS_": {
    "file": "00_config.js",
@@ -10634,6 +10704,31 @@
    "kind": "function",
    "sha": "5e5283ef996d7872"
   },
+  "adminCfgMergeMap_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "c05f71412d18ba99"
+  },
+  "adminCfgMergeSet_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "9fe8b64e064dfa61"
+  },
+  "adminCfgSave_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "b2c2e766f2c9f710"
+  },
+  "adminCfgStamp_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "2ccd12ead630a70f"
+  },
+  "adminCfgStamps_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "78cab2af2bac7ca5"
+  },
   "adminDriftRoster_": {
    "file": "10_core.js",
    "kind": "function",
@@ -11242,7 +11337,7 @@
   "cdrDataStamp_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "842ba3980db57089"
+   "sha": "be0f3281eb6144e8"
   },
   "cdrDateColIsos_": {
    "file": "40_metrics.js",
@@ -11838,6 +11933,16 @@
    "file": "82_coaching.js",
    "kind": "function",
    "sha": "0e2eceb1ee0f5c5f"
+  },
+  "coachRecapOwedNext_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "2f59f22c82c6059e"
+  },
+  "coachRecapRepCutoff_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "4eb1f3c84563c5c3"
   },
   "coachRetractionMailHtml_": {
    "file": "82_coaching.js",
@@ -13127,7 +13232,7 @@
   "getAdminConfig": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "f2ba9bf5605f1a48"
+   "sha": "6513c729c7fddedd"
   },
   "getAdminSheetView": {
    "file": "10_core.js",
@@ -17742,27 +17847,27 @@
   "saveAutoTagRules": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "bd09a6c1b439dd96"
+   "sha": "9815f3eb9891b128"
   },
   "saveBreakSchedules": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "137e1ad3501f629a"
+   "sha": "0533052da498c5e0"
   },
   "saveDepartmentEmails": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "fe74e6ad0c8b8f3b"
+   "sha": "f1137191002368ae"
   },
   "saveDeptRequestSla": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "20d2f0acd1553cc8"
+   "sha": "8321852a5f6d93a8"
   },
   "saveEmailTemplates": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "d67e37af1a0fa42b"
+   "sha": "829703c8d9771f01"
   },
   "saveEmpDocLetterhead": {
    "file": "81_empdocs.js",
@@ -17777,7 +17882,7 @@
   "saveExternalLinks": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "6e7048893bdaac90"
+   "sha": "2cfec7a4a7513f89"
   },
   "saveFeatureFlags": {
    "file": "10_core.js",
@@ -17787,7 +17892,7 @@
   "saveKbAiSettings": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "b582e199c7a008f9"
+   "sha": "59e6a9a709013f4e"
   },
   "saveMyNotifyPrefs": {
    "file": "10_core.js",
@@ -17802,12 +17907,12 @@
   "saveQaMembers": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "2d659e5cfdce5383"
+   "sha": "ee69628ee0152ee8"
   },
   "saveQaScorecardCriteria": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "802cb400a868c8e3"
+   "sha": "b92a54b1a70ff769"
   },
   "saveQuiz": {
    "file": "80_training.js",
@@ -17822,12 +17927,12 @@
   "saveSpanishInboxMembers": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "f3a9da860be7ae70"
+   "sha": "3fc6fa0363af0508"
   },
   "saveStateTaxRates": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "3daceb0ac861ed5b"
+   "sha": "b1e875c72cf973f3"
   },
   "saveTeamDashboardLayout": {
    "file": "20_timeclock.js",
@@ -17842,7 +17947,7 @@
   "saveUpdateSuggestions": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "a4e68a1bbaf9a166"
+   "sha": "b79f210b405d2b76"
   },
   "scanDeptRequestReplies": {
    "file": "50_deptrequests.js",
@@ -17982,7 +18087,7 @@
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "e4f1a2e10f68e085"
+   "sha": "054eab6eb45cb6db"
   },
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
@@ -18192,7 +18297,7 @@
   "spanishAutoAssignCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "6ff58250a0696f2a"
+   "sha": "3ce55ff8a8745151"
   },
   "spanishAutoAssignPick_": {
    "file": "51_spanish.js",
@@ -18322,7 +18427,7 @@
   "spanishMembersOnShift_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "4aecb446c7b5938e"
+   "sha": "fda332b72040ec28"
   },
   "spanishMimeWord_": {
    "file": "51_spanish.js",
@@ -18372,7 +18477,7 @@
   "spanishPendingCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "20b464bc3bf75916"
+   "sha": "200d04d26eb4e7de"
   },
   "spanishPendingEscalatedGet_": {
    "file": "51_spanish.js",
@@ -18612,7 +18717,7 @@
   "spanishWorkingMembers_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "218fe8e4e4e22f04"
+   "sha": "db6a05d8b6e87f1d"
   },
   "splitDayRepairPlan_": {
    "file": "20_timeclock.js",

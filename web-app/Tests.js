@@ -7973,14 +7973,16 @@ function test_adminConfig_propertySizeGuardRefusesOversize() {
     for (let i = 0; i < 5; i++) {
       fat.push({ name: 'T' + i, recipientType: 'any', body: _repeatStr_('x', CN_EMAIL_TEMPLATE_BODY_MAX) });
     }
-    const refused = _asUser(_TEST_MGR_EMAIL, function () { return saveEmailTemplates(fat); });
+    // F15 (Cycle 28): a save sends the stamp of what its page loaded.
+    const base = function () { return { stamp: _asUser(_TEST_MGR_EMAIL, function () { return getAdminConfig(); }).cfgStamps.emailTemplates }; };
+    const refused = _asUser(_TEST_MGR_EMAIL, function () { return saveEmailTemplates(fat, base()); });
     _assertFalse(refused && refused.success === true, 'an over-cap blob is REFUSED, not written');
     _assertContains(String(refused && refused.error), 'CN_EMAIL_TEMPLATES', 'the refusal names the key');
     _assertContains(String(refused && refused.error), 'Nothing was saved', 'and says nothing was written');
     _assertEq(props.getProperty('CN_EMAIL_TEMPLATES'), prev, 'the stored value is untouched by the refusal');
     // A small payload still saves, and the budget rides getAdminConfig.
     const ok = _asUser(_TEST_MGR_EMAIL, function () {
-      return saveEmailTemplates([{ name: 'TEST_Q_TEMPLATE', recipientType: 'any', body: 'Hello {name}' }]);
+      return saveEmailTemplates([{ name: 'TEST_Q_TEMPLATE', recipientType: 'any', body: 'Hello {name}' }], base());
     });
     _assertTrue(ok && ok.success, 'a payload under the cap saves: ' + JSON.stringify(ok).slice(0, 160));
     const cfg = _asUser(_TEST_MGR_EMAIL, function () { return getAdminConfig(); });

@@ -15535,7 +15535,8 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
   const ana = b10Cells_(h, 'Ana');
   assert.deepStrictEqual([ana.Rung, ana.Answered, ana.Missed, ana['% Ans'], ana.ATT, ana.Outbound, ana.Notes], ['—', '—', '—', '—', '—', '—', '8'], 'no call-data row: dashes, and her notes still counted — ' + JSON.stringify(ana));
   const tsv = h.read('mTeamTableTsv_')(data, 'combined', { key: 'repName', dir: 'asc' }).split('\n');
-  assert.ok(/^Ana\t\t\t\t\t\t8\t1\t\t\t\t\t$/.test(tsv[1]), 'exported blank, never 0: ' + JSON.stringify(tsv[1]));
+  // F36 (Cycle 28): the copy has the table's columns — no Handled (adj.) where no rep placed an outbound call.
+  assert.ok(/^Ana\t\t\t\t\t\t8\t1\t\t\t\t$/.test(tsv[1]), 'exported blank, never 0: ' + JSON.stringify(tsv[1]));
   // An older window with no row: no calls — and nothing promised.
   h.window.mRenderTeamMetrics_(Object.assign({}, data, { teamTotals: Object.assign({}, data.teamTotals, { callDataPending: false }), outboundMeta: { available: true, error: null, through: '2026-06-15' } }));
   assert.ok(/Calls\s*—\s*No call data for this day\./.test(h.$('#m-team-content .m-h2-stats').textContent) && !/not in yet/.test(h.$('#m-team-content .m-rail').textContent));
@@ -15843,7 +15844,8 @@ test('DQ1 DOM: a manager\'s Team table marks a rep with partial days beside the 
   assert.ok(hints().some((t) => /1 rep with partial days in this window — Jo Tran: Jun 12 \(0\.5 day\), Jun 9 \(not counted\)\. Ans \/ day counts each as its share; no count, rate or talk time is changed\./.test(t)),
     'THE CAPABILITY: the days are text on the page, not only a hover (DS2: on a range the line names the one figure that counts them) — ' + hints().join(' | '));
   const tsv = h.read('mTeamTableTsv_')(data, 'reps', { key: 'repName', dir: 'asc' }).split('\n');
-  assert.ok(/\tPartial days$/.test(tsv[0]) && /^Jo Tran\t.*\tJun 12 \(0\.5 day\), Jun 9 \(not counted\)$/.test(tsv.find((l) => /^Jo Tran/.test(l))) && /\t$/.test(tsv.find((l) => /^Ana Lopez/.test(l))), tsv.join(' / '));
+  // F36 (Cycle 28): beside the name its chip sits by, as on the table.
+  assert.ok(/^Rep\tPartial days\t/.test(tsv[0]) && /^Jo Tran\tJun 12 \(0\.5 day\), Jun 9 \(not counted\)\t/.test(tsv.find((l) => /^Jo Tran/.test(l))) && /^Ana Lopez\t\t/.test(tsv.find((l) => /^Ana Lopez/.test(l))), tsv.join(' / '));
   // No partial day in the window: no chip, no line, no column.
   const none = fullTeamData_({ teamTotals: totals, reps: [rep('E1', 'Jo Tran', []), rep('E2', 'Ana Lopez', [])] });
   h.window.mRenderTeamMetrics_(none);
@@ -16264,7 +16266,8 @@ test('DT1 DOM: a manager\'s Team table on a range has "Handled / day" beside Han
   const tsv = h.read('mTeamTableTsv_')(range, 'reps', { key: 'repName', dir: 'asc' }).split('\n');
   const cols = tsv[0].split('\t');
   const jo = tsv.find((l) => /^Jo Tran/.test(l)).split('\t');
-  assert.ok(cols.indexOf('Handled (adj.) / day') === cols.indexOf('Ans / day') + 1 && cols.indexOf('Credited days') === cols.indexOf('Ans / day') + 2, cols.join(' | '));
+  // F36 (Cycle 28): each copied figure beside the column it belongs to, in the table's order.
+  assert.ok(cols.indexOf('Handled (adj.) / day') === cols.indexOf('Handled (adj.)') + 1 && cols.indexOf('Credited days') === cols.indexOf('Ans / day') + 1, cols.join(' | '));
   assert.deepStrictEqual([jo[cols.indexOf('Handled (adj.)')], jo[cols.indexOf('Handled (adj.) / day')], jo[cols.indexOf('Ans / day')], jo[cols.indexOf('Credited days')]], ['52', '11.6', '9.8', '4.5']);
   assert.strictEqual(jo.length, cols.length, 'every row is as wide as the header');
   // A rep with no figure exports blank, never 0.
@@ -18781,7 +18784,8 @@ test('26post S1 + S3 DOM: My Stats is ONE card — the % and target, the call fi
   assert.ok(/^8\s*20%/.test(cells.Spanish), 'a Spanish column for a manager: ' + JSON.stringify(cells));
   assert.strictEqual(b10Cells_(h, 'Ben').Spanish, '—', 'no split day for him: a dash, never a 0');
   const tsv = h.read('mTeamTableTsv_')(fullTeamData_({ teamTotals: totals, reps: [ana, ben] }), 'combined', { key: 'repName', dir: 'asc' }).split('\n');
-  assert.ok(/\tSpanish answered$/.test(tsv[0]) && /\t8$/.test(tsv[1]) && /\t$/.test(tsv[2]), 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
+  const spAt = tsv[0].split('\t').indexOf('Spanish answered');   // F36 (Cycle 28): where the table draws it, after ATT
+  assert.ok(spAt === tsv[0].split('\t').indexOf('ATT') + 1 && tsv[1].split('\t')[spAt] === '8' && tsv[2].split('\t')[spAt] === '', 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
   // The same team for a rep: no Spanish figure anywhere.
   // The server never sends a rep the team's Spanish part (INV-514); the client's own gate is checked by sending it anyway.
   h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: totals, trend: null, transferMeta: null, queueSplit: { column: true, days: 2, splitDays: 1, from: '2026-06-15' } });

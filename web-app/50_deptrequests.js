@@ -1482,7 +1482,7 @@ function drSlaAdminView_() {
  *  days (M6); unknown depts and entries equal to the default are dropped (keeps
  *  the map lean). Stored with `_unit: 'days'`, which retires a legacy hours map.
  *  Writes an AdminConfigChange audit row. */
-function saveDeptRequestSla(map) {
+function saveDeptRequestSla(map, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -1500,10 +1500,13 @@ function saveDeptRequestSla(map) {
       if (d === def) continue;                        // equals default → omit (lean map)
       clean[canon] = d;
     }
-    propSetBounded_('DR_SLA_TARGETS', JSON.stringify(Object.assign({ _unit: 'days' }, clean)), { hint: 'remove an override' });
+    // F15 (Cycle 28): a department's target is merged by name onto the stored map.
+    const w = adminCfgSave_('deptSla', clean, baseline, { merge: 'map', current: function () { return getDeptRequestSlaConfigFull_().map; },
+      write: function (v) { propSetBounded_('DR_SLA_TARGETS', JSON.stringify(Object.assign({ _unit: 'days' }, v)), { hint: 'remove an override' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
-      'Updated Dept-Request SLA targets (' + Object.keys(clean).length + ' override(s))', emp.email);
-    return { success: true, targets: clean };
+      'Updated Dept-Request SLA targets (' + Object.keys(w.value).length + ' override(s)' + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', emp.email);
+    return { success: true, targets: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Daily manager-tz reminder of OPEN department requests past their SLA — a

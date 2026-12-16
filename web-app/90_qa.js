@@ -15,7 +15,7 @@
  *  30, writes Script Property QA_MEMBERS, AdminConfigChange audit. Managers
  *  never need a listing (canSeeQa_ admits every manager); this list is for
  *  NON-manager reviewers. An EMPTY list is valid = managers only. */
-function saveQaMembers(emails) {
+function saveQaMembers(emails, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -31,10 +31,12 @@ function saveQaMembers(emails) {
       }
       if (!seen[e]) { seen[e] = true; clean.push(e); }
     }
-    propSetBounded_('QA_MEMBERS', clean.join(','), { hint: 'remove a reviewer' });
+    const w = adminCfgSave_('qaMembers', clean, baseline, { merge: 'set', current: function () { return Object.keys(getQaMembers_()).sort(); },
+      write: function (v) { propSetBounded_('QA_MEMBERS', v.join(','), { hint: 'remove a reviewer' }); } });   // F15 (Cycle 28)
+    if (w.refusal) return w.refusal;
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
-      'Updated QA reviewers (' + clean.length + ')', emp.email);
-    return { success: true, members: clean };
+      'Updated QA reviewers (' + w.value.length + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', emp.email);
+    return { success: true, members: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 
@@ -977,7 +979,7 @@ function getQaScorecardCriteria_() {
  *  RENAMING a key orphans old ratings from that column (the stats fold and
  *  scorecards read by key), so the client warns and add/remove is the
  *  recommended edit. Admin tier (INV-136). */
-function saveQaScorecardCriteria(list) {
+function saveQaScorecardCriteria(list, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -1023,15 +1025,17 @@ function saveQaScorecardCriteria(list) {
       seen[key] = true;
       clean.push(entry);
     }
-    const props = PropertiesService.getScriptProperties();
-    if (JSON.stringify(clean) === JSON.stringify(QA_SCORECARD_CRITERIA)) {
-      props.deleteProperty('QA_SCORECARD_CRITERIA');   // back to the CONFIG seed entirely
-    } else {
-      propSetBounded_('QA_SCORECARD_CRITERIA', JSON.stringify(clean), { hint: 'remove a criterion or shorten its options' });
-    }
+    const w = adminCfgSave_('qaCriteria', clean, baseline, { write: function (v) {   // F15 (Cycle 28)
+      if (JSON.stringify(v) === JSON.stringify(QA_SCORECARD_CRITERIA)) {
+        PropertiesService.getScriptProperties().deleteProperty('QA_SCORECARD_CRITERIA');   // back to the CONFIG seed entirely
+      } else {
+        propSetBounded_('QA_SCORECARD_CRITERIA', JSON.stringify(v), { hint: 'remove a criterion or shorten its options' });
+      }
+    } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
       'qaScorecardCriteria; count=' + clean.length, emp.email);
-    return { success: true, qaCriteria: { live: getQaScorecardCriteria_(), seed: QA_SCORECARD_CRITERIA } };
+    return { success: true, stamp: w.stamp, qaCriteria: { live: getQaScorecardCriteria_(), seed: QA_SCORECARD_CRITERIA } };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Is the QA store configured? (Script Property QA_SS_ID, or the test

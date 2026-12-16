@@ -754,8 +754,13 @@ function spanishPendingCore_(days, emp) {
       });
     });
     // ONE voicemail fold, shared with getSpanishInboxStats since F-34.
+    // Cycle 28 F28: `seen` is EVERY thread the group-address walk read, as the
+    // stats card's and the resolved list's are — not only the ones it found
+    // pending. A voicemail thread that also reached the group address and was
+    // answered there was left out of `seen`, so the fold read it again by the
+    // voicemail rule and drew a card for a request the walk had closed.
     const seen = {};
-    out.forEach(function (x) { seen[x.threadId] = true; });
+    threads.forEach(function (th) { seen[th.getId()] = true; });
     const vmFold = spanishVmFold_(d, manual, members, haveMembers, seen);
     const vmTruncated = vmFold.truncated;
     const vmSuppressed = vmFold.suppressed, vmUnparsed = vmFold.unparsed;
@@ -2264,14 +2269,21 @@ function spanishOpenLoad_(liveMap, pendingIds, floors) {
  *  Lunch In. Not on the roster, no punch today, on lunch or clocked out → not
  *  working. `roster` and `tsRows` are the Employees and Timesheet values (the
  *  Timesheet's data starts at its third row, as getTeammateStatus reads it);
- *  rows are in append order, so the latest TIME wins, never the last row. */
-function spanishWorkingMembers_(members, roster, tsRows, todayFor) {
+ *  rows are in append order, so the latest TIME wins, never the last row.
+ *  Cycle 28 F27: and the live views' presence rule (22post C-3,
+ *  `presenceDisplay_`) — a member who is NOT on the Philippines team and is
+ *  active in the app with no punch today counts as working, as the live
+ *  views show them IN; the India team punches in ADP, not here, so by punches
+ *  alone they were never given a request. `presentById` ({empId: true}, the
+ *  presence stamps) is optional — without it the rule is punches alone.
+ *  Activity never overrides lunch or a clock-out. */
+function spanishWorkingMembers_(members, roster, tsRows, todayFor, presentById) {
   const byEmail = {};
   for (let i = 1; i < (roster || []).length; i++) {
     const em = empRosterEmail_(roster[i]).toLowerCase();
     if (!em) continue;
     const tz = String(roster[i][EMP.TIMEZONE] == null ? '' : roster[i][EMP.TIMEZONE]).trim() || CONFIG.TIMEZONE;
-    byEmail[em] = { id: String(roster[i][EMP.ID]).trim(), tz: tz };
+    byEmail[em] = { id: String(roster[i][EMP.ID]).trim(), tz: tz, isPh: empIsPhTeam_(roster[i]) };
   }
   const slots = {};
   (members || []).forEach(function (m) {
@@ -2287,15 +2299,26 @@ function spanishWorkingMembers_(members, roster, tsRows, todayFor) {
   return (members || []).filter(function (m) {
     const r = byEmail[String(m).toLowerCase()];
     const slot = r && slots[r.id];
-    return !!(slot && slot.last && (slot.last.type === 'ClockIn' || slot.last.type === 'LunchIn'));
+    if (!slot) return false;
+    const t = slot.last && slot.last.type;
+    const status = !t ? 'not_in' : (t === 'ClockIn' || t === 'LunchIn') ? 'clocked_in' : t === 'LunchOut' ? 'on_lunch' : 'clocked_out';
+    return presenceDisplay_(status, !!(presentById && presentById[r.id]), r.isPh, false).status === 'clocked_in';
   });
 }
 /** SP1 — the Spanish members clocked in now (one roster read, one Timesheet
- *  read). Throws when either cannot be read — the caller refuses by name. */
+ *  read). Throws when either cannot be read — the caller refuses by name.
+ *  Cycle 28 F27: the presence stamps too, best-effort as on the live views —
+ *  an unreadable cache is no one active, so the rule falls back to punches. */
 function spanishMembersOnShift_(members) {
   const roster = getEmployeeRosterRows_();
   const ts = getAdpSS_().getSheetByName(CONFIG.ADP_TAB).getDataRange().getValues();
-  return spanishWorkingMembers_(members, roster, ts, function (tz) { return fmtDateTz_(new Date(), tz); });
+  const want = {};
+  (members || []).forEach(function (m) { want[String(m).toLowerCase()] = true; });
+  const ids = [];
+  for (let i = 1; i < roster.length; i++) {
+    if (want[empRosterEmail_(roster[i]).toLowerCase()]) ids.push(String(roster[i][EMP.ID]).trim());
+  }
+  return spanishWorkingMembers_(members, roster, ts, function (tz) { return fmtDateTz_(new Date(), tz); }, presenceMap_(ids));
 }
 /** The reusable body — takes the ALREADY-GATED caller so a scheduled trigger
  *  (INV-44 gate) and the button (manager gate) share one implementation.
@@ -2305,7 +2328,8 @@ function spanishAutoAssignCore_(emp, days) {
   if (!allMembers.length) return { success: false, error: 'No Spanish Inbox members are configured (Manage → Admin → Config → Spanish bilingual members).' };
   // SP1 (operator 2026-11-09): only members who are clocked in now (their last
   // punch today a Clock In or Lunch In — not on lunch, not out) are given
-  // requests. A Timesheet that cannot be read assigns nothing, by name: a
+  // requests; since Cycle 28 F27 also a member outside the Philippines team who
+  // is active in the app with no punch today, as the live views show them IN. A Timesheet that cannot be read assigns nothing, by name: a
   // request handed to someone who is not working waits unseen.
   let members;
   try { members = spanishMembersOnShift_(allMembers); }
@@ -2493,7 +2517,7 @@ function autoAssignSpanishThreadsScheduled() {
  *  lowercased + deduped, cap 30. No cache flush needed — the stats cache key
  *  already hashes the member set (spanishCacheHash_), so a save naturally
  *  misses the stale entry. Writes an AdminConfigChange audit row. */
-function saveSpanishInboxMembers(emails) {
+function saveSpanishInboxMembers(emails, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -2509,9 +2533,11 @@ function saveSpanishInboxMembers(emails) {
       }
       if (!seen[e]) { seen[e] = true; clean.push(e); }
     }
-    propSetBounded_('SPANISH_INBOX_MEMBERS', clean.join(','), { hint: 'remove a member' });
+    const w = adminCfgSave_('spanishMembers', clean, baseline, { merge: 'set', current: function () { return Object.keys(getSpanishInboxMembers_()).sort(); },
+      write: function (v) { propSetBounded_('SPANISH_INBOX_MEMBERS', v.join(','), { hint: 'remove a member' }); } });   // F15 (Cycle 28)
+    if (w.refusal) return w.refusal;
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
-      'Updated Spanish inbox members (' + clean.length + ')', emp.email);
-    return { success: true, members: clean };
+      'Updated Spanish inbox members (' + w.value.length + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', emp.email);
+    return { success: true, members: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }

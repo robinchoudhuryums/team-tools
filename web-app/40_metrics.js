@@ -389,7 +389,11 @@ function cdrStampFromProbes_(probes, digest) {
  *  stamp like the rest. Since Batch PD the Partial Days tab too — columns A–C
  *  only (CDR_PARTIAL_COLS), whole like the aliases: a mark changes what a
  *  day counts for. Never under the CDR test override (the callers bypass
- *  every cache there). */
+ *  every cache there). Cycle 28 F33: the DQE probe also reads the Queue Split
+ *  column of the same rows, found by its header as the readers find it (26post
+ *  S3) — the column sits far past ATT, so a split written into rows already
+ *  imported changed nothing the stamp could see, and the Spanish share was
+ *  served from the kept window for up to six hours. */
 function cdrDataStamp_() {
   if (_cdrStampMemo !== null) return _cdrStampMemo;
   var cache = CacheService.getScriptCache();
@@ -397,8 +401,8 @@ function cdrDataStamp_() {
   var stamp = '';
   try {
     var ss = getCdrSS_();
-    // [tab, width (0 = every column the tab has), whole tab rather than its newest rows]
-    var probes = [['DQE Historical Data', CDR.ATT], [CSR_TRANSFER_TAB, CSRT.TRANSFERRED + 1], ['Agent Alias Overrides', 3, true], [CONFIG.CDR_OUTBOUND_TAB, 0],
+    // [tab, width (0 = every column the tab has), whole tab rather than its newest rows, also its Queue Split column]
+    var probes = [['DQE Historical Data', CDR.ATT, false, true], [CSR_TRANSFER_TAB, CSRT.TRANSFERRED + 1], ['Agent Alias Overrides', 3, true], [CONFIG.CDR_OUTBOUND_TAB, 0],
       [CONFIG.CDR_PARTIAL_DAYS_TAB, CDR_PARTIAL_COLS, true]].map(function (t) {
       var sh = ss.getSheetByName(t[0]);
       if (!sh) return { name: t[0], missing: true };
@@ -412,7 +416,16 @@ function cdrDataStamp_() {
       // Partial Days probe stays inside column C).
       var lastCol = sh.getLastColumn();
       var width = Math.min(t[1] || lastCol, lastCol);   // F24: 0 = every column the tab has (a tab read by header)
-      return { name: t[0], lastRow: last, tail: n > 0 && width > 0 ? sh.getRange(first, 1, n, width).getDisplayValues() : [] };
+      var tail = n > 0 && width > 0 ? sh.getRange(first, 1, n, width).getDisplayValues() : [];
+      if (t[3] && n > 0 && lastCol > width) {
+        // F33: the split column beside the rows, never the columns between.
+        var splitCol = cdrQueueSplitColFrom_(sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0]);
+        if (splitCol > width) {
+          var split = sh.getRange(first, splitCol, n, 1).getDisplayValues();
+          tail = tail.map(function (row, i) { return row.concat(split[i] || ['']); });
+        }
+      }
+      return { name: t[0], lastRow: last, tail: tail };
     });
     stamp = cdrStampFromProbes_(probes, cdrDigestHex_);
   } catch (e) {

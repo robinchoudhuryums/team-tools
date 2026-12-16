@@ -16140,6 +16140,34 @@ function cnCfgArrange_(body, cfg) {
   wrap.addEventListener('change', onEdit);
 }
 
+/** F15 (Cycle 28) — PURE (Node-pinned): what a Config card's save sends back
+ *  as its baseline — the stamp of what this page LOADED and, for a keyed map or
+ *  a member list, that value, so the server can merge this page's own changes
+ *  onto one another admin saved meanwhile rather than put theirs back. */
+function cnCfgBaseline_(cfg, card, value) {
+  var b = { stamp: (cfg && cfg.cfgStamps && cfg.cfgStamps[card]) || '' };
+  if (value !== undefined) b.value = value;
+  return b;
+}
+/** F15 — after a save, what the server stored is this page's baseline: a
+ *  second save from the same page is not refused as somebody else's change. */
+function cnCfgRebase_(cfg, card, res, slice, value) {
+  if (!cfg || !res) return;
+  if (res.stamp) { cfg.cfgStamps = cfg.cfgStamps || {}; cfg.cfgStamps[card] = res.stamp; }
+  if (slice && value !== undefined) cfg[slice] = value;
+}
+/** F15 — a save's toast: a refusal (somebody else's change, a stale page)
+ *  stays on screen, since it says what to do next; a merged save says the
+ *  page does not show the change it was merged with. */
+function cnCfgSaveToast_(res, okText) {
+  if (!res || !res.success) {
+    showToast((res && res.error) || 'Save failed', 'toast-error', (res && (res.conflict || res.stale)) ? { sticky: true } : undefined);
+    return false;
+  }
+  if (res.merged) showToast(okText + ' — together with a change another admin saved meanwhile; reload to see both', 'toast-success', { sticky: true });
+  else showToast(okText, 'toast-success');
+  return true;
+}
 function cnRenderAdminBody_(cfg) {
   var body = document.getElementById('cn-admin-body');
   if (!body) return;
@@ -16415,14 +16443,16 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('AI settings saved', 'toast-success'); cnCfgSaved_('ai');
+        if (!cnCfgSaveToast_(res, 'AI settings saved')) return;
+        cnCfgSaved_('ai');
+        cnCfgRebase_(cfg, 'kbAi', res);
+        if (kbAi && res.value) { kbAi.dailyCap = res.value.dailyCap; kbAi.model = res.value.model; }
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveKbAiSettings({ dailyCap: cap, model: model });
+      .saveKbAiSettings({ dailyCap: cap, model: model }, cnCfgBaseline_(cfg, 'kbAi', kbAi ? { dailyCap: kbAi.dailyCap, model: kbAi.model } : undefined));   // F15
   });
 
   document.getElementById('cn-admin-save-flags').addEventListener('click', function () {
@@ -16504,14 +16534,15 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Departments';
-        if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Departments saved', 'toast-success'); cnCfgSaved_('depts');
+        if (!cnCfgSaveToast_(res, 'Departments saved')) return;
+        cnCfgSaved_('depts');
+        cnCfgRebase_(cfg, 'departmentEmails', res, 'departmentEmails', res.value);
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Departments';
         showToast(err.message || 'Save failed', 'toast-error');
       })
-      .saveDepartmentEmails(map);
+      .saveDepartmentEmails(map, cnCfgBaseline_(cfg, 'departmentEmails', cfg.departmentEmails));   // F15
   });
 
   document.getElementById('cn-admin-save-rates').addEventListener('click', function () {
@@ -16527,14 +16558,15 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
-        if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Tax rates saved', 'toast-success'); cnCfgSaved_('taxrates');
+        if (!cnCfgSaveToast_(res, 'Tax rates saved')) return;
+        cnCfgSaved_('taxrates');
+        cnCfgRebase_(cfg, 'stateTaxRates', res, 'stateTaxRates', res.value);
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
         showToast(err.message || 'Save failed', 'toast-error');
       })
-      .saveStateTaxRates(map);
+      .saveStateTaxRates(map, cnCfgBaseline_(cfg, 'stateTaxRates', cfg.stateTaxRates));   // F15
   });
 
   document.getElementById('cn-admin-save-sugs').addEventListener('click', function () {
@@ -16551,14 +16583,15 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
-        if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Suggestions saved', 'toast-success'); cnCfgSaved_('suggestions');
+        if (!cnCfgSaveToast_(res, 'Suggestions saved')) return;
+        cnCfgSaved_('suggestions');
+        cnCfgRebase_(cfg, 'updateSuggestions', res, 'updateSuggestions', res.value);
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
         showToast(err.message || 'Save failed', 'toast-error');
       })
-      .saveUpdateSuggestions(map);
+      .saveUpdateSuggestions(map, cnCfgBaseline_(cfg, 'updateSuggestions', cfg.updateSuggestions));   // F15
   });
 
   // #2 — email template editor wiring (add row + save)
@@ -16585,8 +16618,9 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Templates';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Templates saved', 'toast-success'); cnCfgSaved_('templates');
+        if (!cnCfgSaveToast_(res, 'Templates saved')) return;
+        cnCfgSaved_('templates');
+        cnCfgRebase_(cfg, 'emailTemplates', res, 'emailTemplates', res.value);
         // Refresh the rep-facing cache so the composer picker reflects the change.
         if (CN_STATE.deptConfig) CN_STATE.deptConfig.emailTemplates = out;
       })
@@ -16594,7 +16628,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save Templates';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveEmailTemplates(out);
+      .saveEmailTemplates(out, cnCfgBaseline_(cfg, 'emailTemplates'));   // F15: a list — refused, never merged, when another admin saved since
   });
 
   // Quick-link editor wiring (add row + save)
@@ -16620,15 +16654,16 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Links';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Quick links saved', 'toast-success'); cnCfgSaved_('links');
+        if (!cnCfgSaveToast_(res, 'Quick links saved')) return;
+        cnCfgSaved_('links');
+        cnCfgRebase_(cfg, 'externalLinks', res, 'externalLinks', res.value);
         if (CN_STATE.deptConfig) CN_STATE.deptConfig.externalLinks = out;
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Links';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveExternalLinks(out);
+      .saveExternalLinks(out, cnCfgBaseline_(cfg, 'externalLinks'));   // F15
   });
 
   document.getElementById('cn-admin-add-atag').addEventListener('click', function () {
@@ -16662,8 +16697,9 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Rules';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Auto-tag rules saved', 'toast-success'); cnCfgSaved_('autotags');
+        if (!cnCfgSaveToast_(res, 'Auto-tag rules saved')) return;
+        cnCfgSaved_('autotags');
+        cnCfgRebase_(cfg, 'autoTagRules', res, 'autoTagRules', res.rules);
         // HB1.4: the handbook app reads a copy of the rules (its search vocabulary).
         if (res.handbookMirrored === false) showToast('Saved here, but the handbook app could not be given the change — save again to retry.', 'toast-warn');
         // Reps pick the change up on their next config fetch; THIS browser's
@@ -16677,7 +16713,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save Rules';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveAutoTagRules(out);
+      .saveAutoTagRules(out, cnCfgBaseline_(cfg, 'autoTagRules'));   // F15
   });
 
   // Spanish bilingual members (operator 2026-08-18): chips are the working
@@ -16719,8 +16755,9 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save Members';
-          if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('Spanish members saved (' + res.members.length + ')', 'toast-success'); cnCfgSaved_('spanish');
+          if (!cnCfgSaveToast_(res, 'Spanish members saved (' + ((res && res.members) || []).length + ')')) return;
+          cnCfgSaved_('spanish');
+          cnCfgRebase_(cfg, 'spanishMembers', res, 'spanishMembers', res.members);   // the list drawn below is the stored one, merge included
           var list = document.getElementById('cn-admin-spm-list');
           if (list) list.innerHTML = cnRenderSpanishMemberChips_(res.members);
         })
@@ -16728,7 +16765,7 @@ function cnRenderAdminBody_(cfg) {
           btn.disabled = false; btn.textContent = 'Save Members';
           showToast((err && err.message) || 'Save failed', 'toast-error');
         })
-        .saveSpanishInboxMembers(out);
+        .saveSpanishInboxMembers(out, cnCfgBaseline_(cfg, 'spanishMembers', cfg.spanishMembers || []));   // F15
     };
     if (!out.length) {
       uiConfirm({ title: 'Clear all Spanish members?',
@@ -16776,8 +16813,9 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save reviewers';
-          if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('QA reviewers saved (' + res.members.length + ')', 'toast-success'); cnCfgSaved_('qamembers');
+          if (!cnCfgSaveToast_(res, 'QA reviewers saved (' + ((res && res.members) || []).length + ')')) return;
+          cnCfgSaved_('qamembers');
+          cnCfgRebase_(cfg, 'qaMembers', res, 'qaMembers', res.members);
           var list = document.getElementById('cn-admin-qam-list');
           if (list) list.innerHTML = cnRenderQaMemberChips_(res.members);
         })
@@ -16785,7 +16823,7 @@ function cnRenderAdminBody_(cfg) {
           btn.disabled = false; btn.textContent = 'Save reviewers';
           showToast((err && err.message) || 'Save failed', 'toast-error');
         })
-        .saveQaMembers(out);
+        .saveQaMembers(out, cnCfgBaseline_(cfg, 'qaMembers', cfg.qaMembers || []));   // F15
     };
     if (!out.length) {
       uiConfirm({ title: 'Clear all QA reviewers?',
@@ -16876,8 +16914,9 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save break schedules';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Break schedules saved — reps pick them up on their next state refresh', 'toast-success'); cnCfgSaved_('breaks');
+        if (!cnCfgSaveToast_(res, 'Break schedules saved — reps pick them up on their next state refresh')) return;
+        cnCfgSaved_('breaks');
+        cnCfgRebase_(cfg, 'breakSchedules', res, 'breakSchedules', res.breakSchedules);
         var ed = document.getElementById('cn-admin-brk-editor');
         if (ed) ed.innerHTML = cnRenderBreakSchedEditor_(res.breakSchedules || {});
         cnBreakCovRefresh_(false);   // the re-render replaced the strip's host
@@ -16886,7 +16925,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save break schedules';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveBreakSchedules({ reminderMin: rm, schedules: schedules, employees: employees });
+      .saveBreakSchedules({ reminderMin: rm, schedules: schedules, employees: employees }, cnCfgBaseline_(cfg, 'breakSchedules'));   // F15
   });
 
   // QA scorecard criteria (Phase-3 follow-on) — add/remove rows client-side;
@@ -16926,8 +16965,9 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save criteria';
-          if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('Scorecard criteria saved', 'toast-success'); cnCfgSaved_('qacrit');
+          if (!cnCfgSaveToast_(res, 'Scorecard criteria saved')) return;
+          cnCfgSaved_('qacrit');
+          cnCfgRebase_(cfg, 'qaCriteria', res, 'qaCriteria', res.qaCriteria);
           CN_STATE.qaCritSeed = (res.qaCriteria || {}).seed || CN_STATE.qaCritSeed;
           CN_STATE.qaCritLive = (res.qaCriteria || {}).live || CN_STATE.qaCritLive;
           var listEl = document.getElementById('cn-admin-qacrit-list');
@@ -16938,7 +16978,7 @@ function cnRenderAdminBody_(cfg) {
           btn.disabled = false; btn.textContent = 'Save criteria';
           showToast((err && err.message) || 'Save failed', 'toast-error');
         })
-        .saveQaScorecardCriteria(list);
+        .saveQaScorecardCriteria(list, cnCfgBaseline_(cfg, 'qaCriteria'));   // F15
     };
     // 2026-09-04 follow-on: a criterion whose TYPE changes under the same key
     // leaves every rating already saved under the OLD type rendering as-is (a
@@ -16969,8 +17009,10 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save SLA targets';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('SLA targets saved (working days)', 'toast-success'); cnCfgSaved_('sla');
+        if (!cnCfgSaveToast_(res, 'SLA targets saved (working days)')) return;
+        cnCfgSaved_('sla');
+        cnCfgRebase_(cfg, 'deptSla', res);
+        if (cfg.deptSla && res.targets) cfg.deptSla.targets = res.targets;
         var legacyNote = document.querySelector('[data-sla-legacy]');
         if (legacyNote) legacyNote.remove();   // the save stored the days shape
       })
@@ -16978,7 +17020,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save SLA targets';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveDeptRequestSla(map);
+      .saveDeptRequestSla(map, cnCfgBaseline_(cfg, 'deptSla', (cfg.deptSla && cfg.deptSla.targets) || {}));   // F15
   });
 }
 

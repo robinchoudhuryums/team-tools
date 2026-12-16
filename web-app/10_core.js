@@ -353,6 +353,7 @@ function getAdminConfig() {
       qaCriteria: { live: getQaScorecardCriteria_(), seed: QA_SCORECARD_CRITERIA },
       deptSla: drSlaAdminView_(),   // M6: working days, one builder
       featureFlags: { registry: FEATURE_FLAGS, values: getFeatureFlagsResolved_() },
+      cfgStamps: adminCfgStamps_(),   // F15 (Cycle 28): what each card's save sends back
       propBudget: propBudgetsFor_(ADMIN_PROP_KEYS_),   // Q2 — "N of 9,000 bytes" per editor, from the STORED value
       propValueMax: PROP_VALUE_MAX,
       kbAi: (function () {
@@ -528,6 +529,108 @@ function adminSaveConflictText_(names) {
   return 'Changed by someone else since you opened this page: ' + (names || []).join('; ') +
     '. Nothing was saved — reload to see the current settings, then make your change again.';
 }
+/** F15 (Cycle 28) — the Script Properties behind each Admin → Config card
+ *  whose save used to replace the whole stored value from the page's copy. The
+ *  card's STAMP is a digest of these, as stored; getAdminConfig ships every
+ *  stamp, and a save sends back the one its page loaded. */
+const ADMIN_CFG_PROPS = {
+  departmentEmails: ['CN_DEPARTMENT_EMAILS'], stateTaxRates: ['CN_STATE_TAX_RATES'], updateSuggestions: ['CN_UPDATE_SUGGESTIONS'],
+  emailTemplates: ['CN_EMAIL_TEMPLATES'], externalLinks: ['CN_EXTERNAL_LINKS'], autoTagRules: ['CN_AUTO_TAG_RULES'],
+  spanishMembers: ['SPANISH_INBOX_MEMBERS'], qaMembers: ['QA_MEMBERS'], breakSchedules: ['SHIFT_BREAK_SCHEDULES'],
+  qaCriteria: ['QA_SCORECARD_CRITERIA'], deptSla: ['DR_SLA_TARGETS'], kbAi: ['KB_AI_DAILY_CAP', 'KB_AI_MODEL'],
+};
+/** F15 — what a conflict names: the card, as the page titles it. */
+const ADMIN_CFG_LABELS = {
+  departmentEmails: 'Department emails', stateTaxRates: 'State tax rates', updateSuggestions: 'Update suggestions',
+  emailTemplates: 'Email templates', externalLinks: 'Quick links', autoTagRules: 'Auto-tag rules',
+  spanishMembers: 'Spanish inbox members', qaMembers: 'QA reviewers', breakSchedules: 'Break schedules',
+  qaCriteria: 'QA scorecard criteria', deptSla: 'Dept Request SLA targets', kbAi: 'Reference AI settings',
+};
+/** F15 — a card's stamp: an MD5 of its properties as stored ('' for none
+ *  set). A digest, so the page carries a few bytes rather than the value. */
+function adminCfgStamp_(card) {
+  const props = PropertiesService.getScriptProperties();
+  const raw = (ADMIN_CFG_PROPS[card] || []).map(function (k) { const v = props.getProperty(k); return v == null ? null : String(v); });
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(raw), Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function adminCfgStamps_() {
+  const out = {};
+  Object.keys(ADMIN_CFG_PROPS).forEach(function (k) { try { out[k] = adminCfgStamp_(k); } catch (e) { out[k] = ''; } });
+  return out;
+}
+/** PURE (Node-pinned; F15) — a keyed-map save as a MERGE: the keys this page
+ *  CHANGED — added, edited or removed, next against base — applied to the map
+ *  as stored now. A key somebody else moved meanwhile to a different value is a
+ *  conflict; one moved to the very value asked for is not. Values compare as
+ *  JSON. Returns { merged, changes: [key], conflicts: [key] }. */
+function adminCfgMergeMap_(next, base, current) {
+  const has = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
+  const val = function (o, k) { return has(o, k) ? JSON.stringify(o[k]) : '\u0000absent'; };
+  const merged = {};
+  Object.keys(current || {}).forEach(function (k) { merged[k] = current[k]; });
+  const changes = [], conflicts = [], seen = {};
+  Object.keys(next || {}).concat(Object.keys(base || {})).forEach(function (k) {
+    if (seen[k]) return;
+    seen[k] = true;
+    const n = val(next, k), b = val(base, k), c = val(current, k);
+    if (n === b || c === n) return;
+    if (c !== b) { conflicts.push(k); return; }
+    changes.push(k);
+    if (has(next, k)) merged[k] = next[k]; else delete merged[k];
+  });
+  return { merged: merged, changes: changes, conflicts: conflicts };
+}
+/** PURE (Node-pinned; F15) — a member-list save as a MERGE: the addresses
+ *  this page added or removed, applied to the list as stored now. Two admins
+ *  cannot disagree about one address, so there is no conflict. */
+function adminCfgMergeSet_(next, base, current) {
+  const inList = function (list) { const m = {}; (list || []).forEach(function (x) { m[x] = true; }); return m; };
+  const n = inList(next), b = inList(base);
+  const adds = (next || []).filter(function (x) { return !b[x]; });
+  const removes = (base || []).filter(function (x) { return !n[x]; });
+  const gone = inList(removes);
+  const merged = (current || []).filter(function (x) { return !gone[x]; });
+  const have = inList(merged);
+  adds.forEach(function (x) { if (!have[x]) { have[x] = true; merged.push(x); } });
+  return { merged: merged, changes: adds.concat(removes), conflicts: [] };
+}
+/** F15 (Cycle 28) — the one write path of the twelve Admin → Config saves.
+ *  They replaced the whole stored value with the page's copy, so a tab left
+ *  open put back a department address, a member or a rule another admin had
+ *  changed since (FO-26-59; the toggles and retention windows had F18's
+ *  baseline). `baseline` is what the page LOADED: `stamp` always, and for a
+ *  keyed map or a member list its `value` as getAdminConfig shipped it. Under
+ *  the lock: an unchanged stamp writes the page's value as before; a moved one
+ *  merges this page's own changes onto the stored value (`opts.merge` 'map' or
+ *  'set', with `opts.current()` in the page's shape), and refuses by name a
+ *  list-shaped card, which has no keys to merge by. No stamp is a stale page.
+ *  Returns { value, stamp } on a write, { refusal } otherwise. The caller is
+ *  checked and the payload validated BEFORE this (g17: before the lock). */
+function adminCfgSave_(card, next, baseline, opts) {
+  const stamp = (baseline && typeof baseline === 'object') ? baseline.stamp : null;
+  if (typeof stamp !== 'string' || !stamp) return { refusal: { success: false, stale: true, error: ADMIN_SAVE_STALE_PAGE } };
+  const label = ADMIN_CFG_LABELS[card] || card;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    let value = next;
+    let merged = false;
+    if (adminCfgStamp_(card) !== stamp) {
+      if (!opts.merge || !Object.prototype.hasOwnProperty.call(baseline, 'value')) {
+        return { refusal: { success: false, conflict: [card], error: adminSaveConflictText_([label]) } };
+      }
+      const m = (opts.merge === 'set' ? adminCfgMergeSet_ : adminCfgMergeMap_)(next, baseline.value, opts.current());
+      if (m.conflicts.length) {
+        return { refusal: { success: false, conflict: m.conflicts, error: adminSaveConflictText_(m.conflicts.map(function (k) { return label + ' — ' + k; })) } };
+      }
+      value = m.merged;
+      merged = true;
+    }
+    opts.write(value);
+    return { value: value, merged: merged, stamp: adminCfgStamp_(card) };
+  } finally { lock.releaseLock(); }
+}
 /** Manager-gated read of the feature-toggle registry + resolved values
  *  (also embedded in getAdminConfig; kept standalone for testability). */
 // NOTE (cycle-11 L-18, kept by decision): no client calls this today — the
@@ -602,7 +705,7 @@ function saveFeatureFlags(flagMap, baseline) {
     return { success: true, changed: changed, values: getFeatureFlagsResolved_() };
   } catch (err) { return { success: false, error: err.message }; }
 }
-function saveUpdateSuggestions(suggestionsJson) {
+function saveUpdateSuggestions(suggestionsJson, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -611,20 +714,23 @@ function saveUpdateSuggestions(suggestionsJson) {
     for (var i = 0; i < keys.length; i++) {
       if (!Array.isArray(suggestionsJson[keys[i]])) return { success: false, error: 'Each department must map to an array of suggestions.' };
     }
-    propSetBounded_('CN_UPDATE_SUGGESTIONS', JSON.stringify(suggestionsJson), { hint: 'remove some suggestions' });
+    const w = adminCfgSave_('updateSuggestions', suggestionsJson, baseline, { merge: 'map', current: function () { return getUpdateSuggestions_(); },
+      write: function (v) { propSetBounded_('CN_UPDATE_SUGGESTIONS', JSON.stringify(v), { hint: 'remove some suggestions' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated update-type suggestions', callerEmp.email);
-    return { success: true };
+      'Updated update-type suggestions' + (w.merged ? ' (merged with a change saved meanwhile)' : ''), callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** ADMIN-gated (`callerEmp.isAdmin` — F-26). Persists the external-email
  *  template library to Script
  *  Property CN_EMAIL_TEMPLATES (JSON array). Validates each entry's name,
  *  recipientType, and body; caps count + body length. Writes an
- *  AdminConfigChange audit row (INV-57). Matches the sibling admin-save
- *  pattern (no ScriptLock — single Script Property write, same as
- *  saveDepartmentEmails / saveStateTaxRates / saveUpdateSuggestions). */
-function saveEmailTemplates(templates) {
+ *  AdminConfigChange audit row (INV-57). Written through adminCfgSave_ (F15,
+ *  Cycle 28): under the lock, and only when the stored list is the one the
+ *  page loaded — a list has no keys to merge by, so a change saved meanwhile
+ *  refuses the save by name. */
+function saveEmailTemplates(templates, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -648,10 +754,12 @@ function saveEmailTemplates(templates) {
     }
     // Q2: the count cap x the body cap advertises ~200KB, but the platform
     // enforces the SERIALIZED size (~9KB), so that is what is checked here.
-    propSetBounded_('CN_EMAIL_TEMPLATES', JSON.stringify(clean), { hint: 'shorten or remove a template' });
+    const w = adminCfgSave_('emailTemplates', clean, baseline, {
+      write: function (v) { propSetBounded_('CN_EMAIL_TEMPLATES', JSON.stringify(v), { hint: 'shorten or remove a template' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
       'Updated email templates (' + clean.length + ')', callerEmp.email);
-    return { success: true };
+    return { success: true, value: w.value, stamp: w.stamp };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** ADMIN-gated (`callerEmp.isAdmin` — F-26). Persists the external-email
@@ -659,7 +767,7 @@ function saveEmailTemplates(templates) {
  *  Property CN_EXTERNAL_LINKS (JSON array of {label, url}). Validates each
  *  entry's label + http(s) url; caps count. Writes an AdminConfigChange audit
  *  row (INV-57 family). Same single-property-write pattern as saveEmailTemplates. */
-function saveExternalLinks(links) {
+function saveExternalLinks(links, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -680,10 +788,12 @@ function saveExternalLinks(links) {
         category: CN_EXTERNAL_LINK_CATEGORIES.indexOf(cat) >= 0 ? cat : 'other',
       });
     }
-    propSetBounded_('CN_EXTERNAL_LINKS', JSON.stringify(clean), { hint: 'remove a link' });
+    const w = adminCfgSave_('externalLinks', clean, baseline, {
+      write: function (v) { propSetBounded_('CN_EXTERNAL_LINKS', JSON.stringify(v), { hint: 'remove a link' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
       'Updated external quick links (' + clean.length + ')', callerEmp.email);
-    return { success: true };
+    return { success: true, value: w.value, stamp: w.stamp };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Admin-gated (INV-136 tier — CN config, the saveExternalLinks family).
@@ -691,7 +801,7 @@ function saveExternalLinks(links) {
  *  Resolution text. Validation mirrors getAutoTagRules_'s read-side rebuild
  *  so a rejected save and a sanitized read can never disagree about what a
  *  valid rule is; each error names its rule. */
-function saveAutoTagRules(rules) {
+function saveAutoTagRules(rules, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -721,17 +831,19 @@ function saveAutoTagRules(rules) {
       if (!kws.length) return { success: false, error: 'Tag "' + tag + '" needs at least one keyword.' };
       clean.push({ tag: tag, keywords: kws });
     }
-    propSetBounded_('CN_AUTO_TAG_RULES', JSON.stringify(clean), { hint: 'remove a rule or some keywords' });
+    const w = adminCfgSave_('autoTagRules', clean, baseline, {
+      write: function (v) { propSetBounded_('CN_AUTO_TAG_RULES', JSON.stringify(v), { hint: 'remove a rule or some keywords' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
       'Updated auto-tag rules (' + clean.length + ')', callerEmp.email);
     // A7 (cycle 22): ship back what was STORED — the normalised tags and the
     // lowercased keywords — so the saving browser runs the same rules every
     // rep will, not the raw text it sent. HB1.4: and mirror them for the
     // handbook app's search-signal vocabulary.
-    return { success: true, rules: clean, handbookMirrored: kbMirrorSearchConfig_() };
+    return { success: true, rules: clean, stamp: w.stamp, handbookMirrored: kbMirrorSearchConfig_() };
   } catch (err) { return { success: false, error: err.message }; }
 }
-function saveDepartmentEmails(deptJson) {
+function saveDepartmentEmails(deptJson, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -750,13 +862,15 @@ function saveDepartmentEmails(deptJson) {
       var email = String(deptJson[keys[i]] || '').trim();
       if (!email || email.indexOf('@') < 1) return { success: false, error: 'Invalid email for ' + keys[i] + ': ' + email };
     }
-    propSetBounded_('CN_DEPARTMENT_EMAILS', JSON.stringify(deptJson), { hint: 'remove a department' });
+    const w = adminCfgSave_('departmentEmails', deptJson, baseline, { merge: 'map', current: function () { return getDepartmentEmails_(); },
+      write: function (v) { propSetBounded_('CN_DEPARTMENT_EMAILS', JSON.stringify(v), { hint: 'remove a department' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated department emails (' + keys.length + ' depts)', callerEmp.email);
-    return { success: true };
+      'Updated department emails (' + Object.keys(w.value).length + ' depts' + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
-function saveStateTaxRates(ratesJson) {
+function saveStateTaxRates(ratesJson, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -766,10 +880,12 @@ function saveStateTaxRates(ratesJson) {
       var rate = parseFloat(ratesJson[keys[i]]);
       if (isNaN(rate) || rate < 0 || rate > 1) return { success: false, error: 'Invalid rate for ' + keys[i] + ': must be 0–1.' };
     }
-    propSetBounded_('CN_STATE_TAX_RATES', JSON.stringify(ratesJson), { hint: 'remove a state' });
+    const w = adminCfgSave_('stateTaxRates', ratesJson, baseline, { merge: 'map', current: function () { return getStateTaxRates_(); },
+      write: function (v) { propSetBounded_('CN_STATE_TAX_RATES', JSON.stringify(v), { hint: 'remove a state' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated state tax rates (' + keys.length + ' states)', callerEmp.email);
-    return { success: true };
+      'Updated state tax rates (' + Object.keys(w.value).length + ' states' + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 

@@ -18,7 +18,7 @@
  *  model must be a KB_AI_MODEL_PRICES key so the cap accounting always has
  *  real rates. The API key itself is NEVER set or returned through any
  *  endpoint — set Script Property KB_AI_API_KEY in the Apps Script editor. */
-function saveKbAiSettings(settings) {
+function saveKbAiSettings(settings, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -31,12 +31,19 @@ function saveKbAiSettings(settings) {
     if (!KB_AI_MODEL_PRICES[model]) {
       return { success: false, error: 'Unknown model: ' + (model || '(blank)') + '. Pick one of: ' + Object.keys(KB_AI_MODEL_PRICES).join(', ') };
     }
-    const props = PropertiesService.getScriptProperties();
-    props.setProperty('KB_AI_DAILY_CAP', String(cap));
-    props.setProperty('KB_AI_MODEL', model);
+    // F15 (Cycle 28): the cap and the model are merged by field, so one admin's
+    // cap change does not put back the model another admin chose meanwhile.
+    const w = adminCfgSave_('kbAi', { dailyCap: cap, model: model }, baseline, { merge: 'map',
+      current: function () { const c = getKbAiConfig_(); return { dailyCap: c.dailyCap, model: c.model }; },
+      write: function (v) {
+        const props = PropertiesService.getScriptProperties();
+        props.setProperty('KB_AI_DAILY_CAP', String(v.dailyCap));
+        props.setProperty('KB_AI_MODEL', String(v.model));
+      } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated KB AI settings: dailyCap=$' + cap + '; model=' + model, callerEmp.email);
-    return { success: true };
+      'Updated KB AI settings: dailyCap=$' + w.value.dailyCap + '; model=' + w.value.model, callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Pure (Node-pinned) — KB row tone: warn when the item is review-due (last
