@@ -15181,7 +15181,8 @@ vm.runInContext('var OOP_ELIG_NEAR_BAND = ' +
   (serverSource().match(/const OOP_ELIG_NEAR_BAND = ([\d.]+);/) || [, '0.8'])[1] + ';', _vmCtx);
 vm.runInContext(extractRawFunction('Code.js', 'oopEligibilityCheck_'), _vmCtx, { filename: 'oopEligibilityCheck_' });
 // 26post (operator 2026-12-08): the verdict reads a listed city's Accepts cell.
-vm.runInContext(serverSource().match(/var LOC_ACCEPTS_NO_ = [^\n]*\n/)[0] + extractRawFunction('Code.js', 'locCityAccepts_'), _vmCtx, { filename: 'locCityAccepts_' });
+// Cycle 28 F5: and its own vocabulary, every var from LOC_ACCEPTS_NO_ to the function.
+vm.runInContext(serverSource().match(/var LOC_ACCEPTS_NO_ = [\s\S]*?(?=function locCityAccepts_)/)[0] + extractRawFunction('Code.js', 'locCityAccepts_'), _vmCtx, { filename: 'locCityAccepts_' });
 
 test('ELIG: oopEligibilityParse_ reads the operator REAL values, tests RADIUS first, and calls everything else UNKNOWN rather than guessing', () => {
   const WH = ['Dallas', 'San Antonio'];
@@ -16409,6 +16410,22 @@ test('OOP-B: the client picker line is a CHARACTER-FOR-CHARACTER mirror of the s
     assert.deepStrictEqual(overtyped.quoted, [], 'and is audited as what it is: NOT a picker quote');
   });
 
+  test('Cycle 28 F10(b) (driven): a quote keyed by ONE code of a multi-code cell verifies — the verifier read hcpcsParse_\'s object as a code and refused it', () => {
+    const MULTI = [
+      ['HCPCS', 'Category', 'Item', 'Price', 'EffectiveDate'],
+      ['K0800, K0801', 'Scooters', 'Scooter', '$899.00', '2026-09-01'],
+    ];
+    install(MULTI, false);
+    const l = line('Scooter', '$899.00', '2026-09-01');
+    const one = JSON.parse(V([{ name: 'Scooter', code: 'K0801', price: '$899.00', effective: '2026-09-01' }], 'Hi\n' + l));
+    assert.ok(!one.error && one.quoted.length === 1, 'THE CASE: K0801 is on the row — ' + one.error);
+    const whole = JSON.parse(V([{ name: 'Scooter', code: 'K0800, K0801', price: '$899.00', effective: '2026-09-01' }], l));
+    assert.ok(!whole.error, 'the whole cell still verifies: ' + whole.error);
+    const none = JSON.parse(V([{ name: 'Scooter', code: 'K0802', price: '$899.00', effective: '2026-09-01' }], l));
+    assert.ok(/no longer lists "Scooter" \(K0802\)/.test(none.error), 'a code the cell does not hold is still refused: ' + none.error);
+    install(GRID, false);
+  });
+
   test('K7 (cycle 22): a quote from a DUPLICATE-name row verifies against its own row — by code, or by whichever row still produces the line', () => {
     const DUP = [
       ['HCPCS', 'Category', 'Item', 'Price', 'EffectiveDate'],
@@ -17263,9 +17280,12 @@ test('DT-3: the import is allowlisted, dry by default, admin-gated, plain-text-f
   assert.ok(/Unknown data table/.test(f), 'and an unlisted tab is refused by name');
   assert.ok(/dryRun = o\.dryRun !== false/.test(f), 'dryRun defaults TRUE — a bare call can never write');
   const gate = f.indexOf("'Admin access required.'");
-  const write = f.indexOf('range.setValues(sheetTextRows_(grid, null))');
+  const write = f.indexOf('sheetReplaceBody_(sh, grid[0].length, grid.slice(1), null, grid[0])');
   assert.ok(gate > -1 && write > -1 && gate < write, 'the admin gate fires before any write (INV-136)');
-  assert.ok(/setNumberFormat\('@'\)/.test(f) && f.indexOf("setNumberFormat('@')") < write,
+  // Cycle 28 F7: the write goes through sheetReplaceBody_ with textIdx null — every
+  // column formatted '@' in one call before the one setValues (driven in the ADM-05 pin).
+  const core = nc(extractRawFunction('Code.js', 'sheetReplaceBody_'));
+  assert.ok(/if \(all\) \{ if \(n \+ head\) sheet\.getRange\(top, 1, n \+ head, width\)\.setNumberFormat\('@'\); \}/.test(core) && core.indexOf("setNumberFormat('@')") < core.indexOf('.setValues('),
     'the range is pinned to plain text BEFORE the write — a payor named "Aetna 5-2024" must not coerce to a date');
   assert.ok(/waitLock\(15000\)/.test(f) && /releaseLock\(\)/.test(f), 'the write is locked (INV-01)');
   assert.ok(/writeAuditLog_\(emp, 'KbDataTableImport'/.test(f), 'and audited (PHI-free counts)');
@@ -28825,9 +28845,9 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   // added the handbook feedback export: section titles and reps' notes.
   // HB1.4 added the handbook app's search mirror (a JSON cell — "3/4" in a synonym must stay text).
   // HB3.1 added the handbook's quizzes on import (a title like "3/4" stays text).
-  assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbImportDataTable', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
+  assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
-    'the raw plain-text writers are exactly the known twenty-one (26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
+    'the raw plain-text writers are exactly the known twenty (Cycle 28 F7 moved the data-table import onto sheetReplaceBody_; 26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
     'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests'].sort(),
     'the plain-text appenders are exactly the five QA writers (26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
@@ -33368,6 +33388,10 @@ function adm05Sheet_(rows, maxRows, maxCols) {
         setValues: (v) => {
           if (sh.failWrites > 0) { sh.failWrites--; throw new Error('Service Spreadsheets failed while accessing document'); }
           v.forEach((row, i) => { sh.data[r - 1 + i] = row.slice(); });
+          // Like Sheets: trailing rows written blank are not rows (getLastRow ignores them),
+          // and trailing blank cells are not columns.
+          sh.data = sh.data.map((x) => { const y = x.slice(); while (y.length && y[y.length - 1] === '') y.pop(); return y; });
+          while (sh.data.length && !sh.data[sh.data.length - 1].length) sh.data.pop();
         },
       };
     } };
@@ -33394,11 +33418,11 @@ function adm05Ctx_(sheet) {
     getKbSS_: () => ({ getSheetByName: () => sheet.exists === false ? null : sheet,
       insertSheet: () => { book.inserted++; sheet.exists = true; return sheet; } }),
     writeAuditLog_: () => { book.audits++; } });
-  ['sheetSafe_', 'sheetTextRows_', 'kbParseCsv_', 'kbDataTableSummary_', 'kbEnsureGrid_', 'kbImportDataTable', 'kbDataTableFingerprint_', 'kbSha256Hex_']
+  ['sheetSafe_', 'sheetTextRows_', 'kbParseCsv_', 'kbDataTableSummary_', 'sheetReplaceBody_', 'kbImportDataTable', 'kbDataTableFingerprint_', 'kbSha256Hex_']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   return { ctx, book };
 }
-test('ADM-05 (cycle 23): a data-table import larger than the tab\'s grid GROWS it before anything is cleared, and a write that fails puts the previous table back (driven)', () => {
+test('ADM-05 (cycle 23) + Cycle 28 F7: a data-table import larger than the tab\'s grid GROWS it, writes header and rows IN PLACE in one call, and a write that fails leaves the previous table where it was — never cleared (driven)', () => {
   const prev = [['Insurance', 'Accepted', 'Notes'], ['Aetna', 'Yes', ''], ['Cigna', 'No', 'PPO only']];
   const csvOf = (n, w) => [Array.from({ length: w }, (_, j) => 'H' + j).join(',')]
     .concat(Array.from({ length: n }, (_, i) => Array.from({ length: w }, (_, j) => 'r' + i + 'c' + j).join(','))).join('\n');
@@ -33408,47 +33432,78 @@ test('ADM-05 (cycle 23): a data-table import larger than the tab\'s grid GROWS i
   let s = adm05Ctx_(sh);
   let res = JSON.parse(JSON.stringify(dtWrite_(s.ctx, 'T', csvOf(1200, 30))));
   assert.strictEqual(res.imported, true, 'imported: ' + JSON.stringify(res.error));
-  assert.strictEqual(sh.data.length, 1201, 'every row landed (it threw after the clear before)');
+  assert.strictEqual(sh.data.length, 1201, 'every row landed (it threw after the clear before ADM-05)');
+  assert.strictEqual(sh.data[0][29], 'H29', 'the header is part of the same write');
   assert.strictEqual(sh.data[1200][29], 'r1199c29', 'out to the last cell');
   assert.ok(sh.grownRows >= 201 && sh.grownCols >= 4, 'the grid grew in both directions');
+  assert.strictEqual(sh.cleared, 0, 'F7: the tab is never cleared');
   assert.strictEqual(s.book.audits, 1, 'and the import is audited');
 
-  // A write that fails AFTER the clear: the previous table is put back, verbatim.
+  // A SMALLER table over a larger one: the old rows past the new ones, and the old columns past its width, go in the same write.
   sh = adm05Sheet_(prev, 1000, 26);
-  sh.failWrites = 1;
   s = adm05Ctx_(sh);
-  res = dtWrite_(s.ctx, 'T', csvOf(5, 3));
-  assert.ok(/Import failed/.test(res.error) && /put back unchanged/.test(res.error), 'the failure says the table was restored: ' + res.error);
+  res = dtWrite_(s.ctx, 'T', 'Insurance,Accepted\nHumana,Yes');
+  assert.ok(res.imported, JSON.stringify(res.error));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sh.data)), [['Insurance', 'Accepted'], ['Humana', 'Yes']], 'the old Cigna row and the Notes column are gone, in one step');
+
+  // A write that fails: nothing was cleared, so the previous table is where it was — and the message says so.
+  sh = adm05Sheet_(prev, 1000, 26);
+  s = adm05Ctx_(sh);
+  const dry = s.ctx.kbImportDataTable('T', csvOf(5, 3), {});
+  sh.failWrites = 1;
+  res = s.ctx.kbImportDataTable('T', csvOf(5, 3), { dryRun: false, expect: dry.fingerprint });
+  assert.ok(/Import failed/.test(res.error) && /still in place/.test(res.error), 'the failure says the table is untouched: ' + res.error);
   assert.deepStrictEqual(sh.data, prev, 'the readers see exactly what they saw before');
+  assert.strictEqual(sh.cleared, 0, 'THE CASE (F7): a killed execution had left the tab EMPTY between the clear and the write — there is no clear');
   assert.strictEqual(s.book.audits, 0, 'no import row for an import that did not happen');
 
-  // Both writes fail: say so, and name the real recovery.
-  sh = adm05Sheet_(prev, 1000, 26);
-  sh.failWrites = 2;
-  res = dtWrite_(adm05Ctx_(sh).ctx, 'T', csvOf(5, 3));
-  assert.ok(/ALSO failed/.test(res.error) && /Version history/.test(res.error), 'an unrestorable failure names Version history: ' + res.error);
-
-  // A brand-new tab has nothing to restore — the message does not pretend it does.
+  // A brand-new tab had nothing to keep — the message does not pretend it did.
   sh = adm05Sheet_([], 1000, 26);
-  sh.exists = false; sh.failWrites = 1;
-  res = dtWrite_(adm05Ctx_(sh).ctx, 'T', csvOf(5, 3));
-  assert.ok(/Import failed/.test(res.error) && !/put back|Version history/.test(res.error), 'no restore claim for a first import: ' + res.error);
+  sh.exists = false;
+  s = adm05Ctx_(sh);
+  const dry2 = s.ctx.kbImportDataTable('T', csvOf(5, 3), {});
+  sh.failWrites = 1;
+  res = s.ctx.kbImportDataTable('T', csvOf(5, 3), { dryRun: false, expect: dry2.fingerprint });
+  assert.ok(/Import failed/.test(res.error) && !/still in place|Version history/.test(res.error), 'no keep claim for a first import: ' + res.error);
 
-  // An over-long cell is refused BEFORE the clear — in the preview AND the write.
+  // An over-long cell is refused before any write — in the preview AND the write.
   const long = 'Insurance,Notes\nAetna,' + 'x'.repeat(m5bConst_('KB_DATA_TABLE_MAX_CELL_CHARS') + 1);
   sh = adm05Sheet_(prev, 1000, 26);
   s = adm05Ctx_(sh);
   assert.ok(/at most \d+/.test(s.ctx.kbImportDataTable('T', long, {}).error), 'the dry run reports it');
   assert.ok(/Row 2, column 2/.test(dtWrite_(s.ctx, 'T', long).error), 'the write refuses it by cell');
-  assert.strictEqual(sh.cleared, 0, 'and never touched the live table');
   assert.deepStrictEqual(sh.data, prev);
 });
-test('ADM-05 (cycle 23): kbImportDataTable grows the grid and captures the previous table BEFORE its clear() (wiring)', () => {
+test('Cycle 28 F7: kbImportDataTable writes through sheetReplaceBody_ with the header, every column text, and never clears (wiring)', () => {
   const f = stripJsComments_(extractRawFunction('Code.js', 'kbImportDataTable'));
-  const prevAt = f.indexOf('getDisplayValues()'), growAt = f.indexOf('kbEnsureGrid_(sh,'), clearAt = f.indexOf('sh.clear()');
-  assert.ok(prevAt > 0 && growAt > prevAt && clearAt > growAt, 'capture → grow → clear, in that order');
+  assert.ok(/sheetReplaceBody_\(sh, grid\[0\]\.length, grid\.slice\(1\), null, grid\[0\]\)/.test(f), 'header and rows in one in-place write, every column plain text');
+  assert.ok(!/\.clear\(\)/.test(f), 'no clear() anywhere in the import');
   const cellAt = f.indexOf('KB_DATA_TABLE_MAX_CELL_CHARS'), dryAt = f.indexOf('if (dryRun)');
   assert.ok(cellAt > 0 && cellAt < dryAt, 'the per-cell ceiling is checked before the dry-run return, so the preview reports it');
+  const core = stripJsComments_(extractRawFunction('Code.js', 'sheetReplaceBody_'));
+  assert.ok(/const top = 2 - head;/.test(core) && /setValues\(sheetTextRows_\(block, idx\)\)/.test(core), 'the header rides the one setValues');
+});
+
+test('Cycle 28 F6 (driven): an import\'s confirm covers the table it REPLACES — another admin\'s import between the preview and the press is refused by name, and nothing is changed', () => {
+  const prev = [['Insurance', 'Accepted'], ['Aetna', 'Yes']];
+  const sh = adm05Sheet_(prev, 1000, 26);
+  const s = adm05Ctx_(sh);
+  const older = 'Insurance,Accepted\nAetna,Yes\nCigna,No';
+  const dryA = s.ctx.kbImportDataTable('T', older, {});
+  assert.ok(/^[0-9a-f]{64}:[0-9a-f]{16}$/.test(dryA.fingerprint), 'the file\'s hash and the table\'s: ' + dryA.fingerprint);
+  // Admin B imports a newer export.
+  const newer = 'Insurance,Accepted\nAetna,Yes\nCigna,Yes\nHumana,Yes';
+  assert.ok(dtWrite_(s.ctx, 'T', newer).imported, 'B imports');
+  const afterB = JSON.parse(JSON.stringify(sh.data));
+  // Admin A presses Import on the preview from before B's.
+  const res = s.ctx.kbImportDataTable('T', older, { dryRun: false, expect: dryA.fingerprint });
+  assert.ok(/table was changed after your preview/.test(res.error) && /Nothing was changed/.test(res.error), 'THE CASE: refused by name — ' + res.error);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sh.data)), afterB, 'B\'s table stands');
+  assert.strictEqual(s.book.audits, 1, 'only B\'s import was audited');
+  // A fresh preview against the table as it is now writes.
+  assert.ok(dtWrite_(s.ctx, 'T', older).imported, 'a new preview, then the press');
+  // The same file previewed twice over an unchanged table reads the same.
+  assert.strictEqual(s.ctx.kbImportDataTable('T', older, {}).fingerprint, s.ctx.kbImportDataTable('T', older, {}).fingerprint);
 });
 
 
@@ -46302,7 +46357,7 @@ function pt1aImportCtx_(sheet, props) {
     propSetBounded_: (k, v) => { book.bounded.push(k); props[k] = v; return v.length; },
     getKbSS_: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet }),
     writeAuditLog_: (e, a, x, y, z, n, d) => { book.audits.push(d); } });
-  ['sheetSafe_', 'sheetTextRows_', 'kbParseCsv_', 'kbDataTableSummary_', 'kbEnsureGrid_', 'kbImportDataTable', 'kbDataTableFingerprint_', 'kbSha256Hex_',
+  ['sheetSafe_', 'sheetTextRows_', 'kbParseCsv_', 'kbDataTableSummary_', 'sheetReplaceBody_', 'kbImportDataTable', 'kbDataTableFingerprint_', 'kbSha256Hex_',
     'hcpcsParse_', 'insCodeHeaderClean_', 'insPayorFromSource_', 'insPayorSlotOf_', 'insPayorNotesParse_', 'insPayorNotes_',
     'insPayorNoteTidy_', 'insPayorCatchAll_', 'insStateLead_', 'insEditDistance_', 'insColLetter_',
     'insPlanStatesNamed_', 'insNetworkTidy_', 'insPayorBelowKey_', 'insPayorValueTidy_', 'insCodeGroupSplit_']
@@ -48365,7 +48420,7 @@ test('F37 (cycle 26): an import is bound to the preview that was approved, and o
   // The preview carries a fingerprint of what WOULD be written.
   let t = fresh();
   const dry = hJ(t.s.ctx.kbImportDataTable('InsurancePayors', SRC, {}));
-  assert.ok(/^[0-9a-f]{64}$/.test(dry.fingerprint), 'a SHA-256: ' + dry.fingerprint);
+  assert.ok(/^[0-9a-f]{64}:[0-9a-f]{16}$/.test(dry.fingerprint), 'a SHA-256 of the file, and one of the table it replaces (Cycle 28 F6): ' + dry.fingerprint);
   assert.strictEqual(hJ(t.s.ctx.kbImportDataTable('InsurancePayors', SRC, {})).fingerprint, dry.fingerprint, 'the same file reads the same');
   const other = PT1A_SRC.map((r) => r.slice()); other[2][4] = 'Out-of-Network';
   assert.notStrictEqual(hJ(t.s.ctx.kbImportDataTable('InsurancePayors', pt1aCsv_(other), {})).fingerprint, dry.fingerprint, 'one changed cell is a different file');
@@ -48398,10 +48453,10 @@ test('F37 (cycle 26): an import is bound to the preview that was approved, and o
   t = fresh();
   t.sh.failWrites = 1;
   res = hJ(dtWrite_(t.s.ctx, 'InsurancePayors', SRC));
-  assert.ok(/Import failed/.test(res.error) && /put back unchanged/.test(res.error) && !res.imported, res.error);
+  assert.ok(/Import failed/.test(res.error) && /still in place/.test(res.error) && !res.imported, res.error);
   // The order in the source: fingerprint check before any write; `done` set right after the write.
   const f = stripJsComments_(extractRawFunction('Code.js', 'kbImportDataTable'));
-  assert.ok(f.indexOf('o.expect') > 0 && f.indexOf('o.expect') < f.indexOf('sh.clear()'), 'the fingerprint is checked before the tab is cleared');
+  assert.ok(f.indexOf('o.expect') > 0 && f.indexOf('o.expect') < f.indexOf('sheetReplaceBody_('), 'the fingerprint is checked before the tab is written');
   assert.ok(f.indexOf('summary.imported = true') > f.lastIndexOf('SpreadsheetApp.flush()') && f.indexOf('summary.imported = true') < f.indexOf('propSetBounded_('), 'and the import is marked imported before the note step, never after it');
 });
 
@@ -53569,7 +53624,7 @@ test('Payor 2: a state is named for CERTAIN by its full name or an unambiguous c
   assert.deepStrictEqual(S('Anthem BCBS (NH) (MA) (Access Integra)').sure, ['NH'], '"(MA)" is loose even in parentheses');
   assert.deepStrictEqual(S('Anthem MediBlue Extra HMO H3447-024 (IN)').sure, ['IN'], 'in parentheses of its own, the code is the state');
   assert.deepStrictEqual(S('UHC Dual Complete IN-S3 PPO').sure, [], 'bare, it is not certain');
-  assert.deepStrictEqual(S('BCBS of Ohio and IL plans').sure, ['OH', 'IL']);
+  assert.deepStrictEqual(S('BCBS of Ohio and IL plans').sure, ['OH'], 'Cycle 28 F8: a bare code in a NAME is loose — the full name is certain');
   const M = (name, q, cells) => hJ(c.insPayorMatch_(name, q, [], cells));
   assert.strictEqual(M('Highmark Wholecare BCBS medicaid HMO', 'bcbs arkansas medicaid', ['Pennsylvania']).other, true, 'a State cell is certain');
   assert.strictEqual(M('Anthem BCBS Ohio medicaid', 'bcbs arkansas medicaid').other, true);
@@ -53577,6 +53632,34 @@ test('Payor 2: a state is named for CERTAIN by its full name or an unambiguous c
   assert.strictEqual(M('Aetna Silver 5: Aetna Network - oon (can not do PA)', 'aetna tx').score, M('Aetna', 'aetna tx').score - 20, 'it keeps the 20 it lost before, and no more');
   assert.ok(!M('BCBS Federal', 'bcbs arkansas').other, 'a plan that names no state is nobody else\'s');
   assert.ok(!M('BCBS of Arkansas and Ohio', 'bcbs arkansas').other, 'nor one that names the searched state among others');
+});
+
+test('Cycle 28 F10(a) (driven): a row filed after the last state section through a MISSPELLED state name is listed with the names read through a misspelling — "Indian Health Service" is filed as Indiana, and the preview now says how', () => {
+  const c = pt1aCtx_();
+  const src = PT2_UHC.concat([P1_ROW('AARP plan of Wisconsin'), P1_ROW('Indian Health Service')]);
+  const r = hJ(c.insPayorFromSource_(src));
+  assert.strictEqual(r.grid[r.grid.length - 1][1] + ' | ' + r.grid[r.grid.length - 1][0], 'Indiana | Indian Health Service', 'filed by its own name, as F39 files any late row');
+  const ch = r.changes.join('\n');
+  assert.ok(/State names read through a misspelling: [^\n]*"Indian" → Indiana/.test(ch), 'THE CASE: the misspelling it was filed through is said — ' + ch);
+  const f = stripJsComments_(extractRawFunction('Code.js', 'insPayorFromSource_'));
+  assert.ok(/const st = leadOf\(body\[live\[i\]\]\[nameCol\]\);/.test(f.slice(f.indexOf('const lastStart'))), 'through the one reader the section starts use');
+});
+
+test('Cycle 28 F8 (driven): two capitals in a plan NAME are a state only loosely — "Champus VA" and San Diego\'s "SD" no longer send a plan behind every other in a state search; "(TX)", a State cell of "TX", a full name and the District\'s name stay certain', () => {
+  const c = c26StateCtx_();
+  const S = (t) => hJ(c.insStatesIn_(t, false));
+  assert.deepStrictEqual([S('Tricare / Champus VA').states, S('Tricare / Champus VA').sure], [['VA'], []], 'THE CASE: Veterans Affairs, read as Virginia for certain');
+  assert.deepStrictEqual(S('Sharp Health Plan SD').sure, [], 'San Diego is not South Dakota for certain');
+  assert.deepStrictEqual(S('Molina Healthcare (TX)').sure, ['TX'], 'a code in parentheses of its own is the state');
+  assert.deepStrictEqual(S('TX').sure, ['TX'], 'a cell that is only a code is the state (a by-state table\'s State cell)');
+  assert.deepStrictEqual(S('Superior HealthPlan Texas').sure, ['TX'], 'a full name is certain');
+  assert.deepStrictEqual(S('AmeriHealth Caritas District of Columbia').sure, ['DC'], 'the District\'s name is certain');
+  assert.deepStrictEqual(hJ(c.insStatesIn_('va medicaid', true)).states, ['VA'], 'a QUERY still reads a code in any case — a search for it finds the row');
+  const M = (name, q, cells) => hJ(c.insPayorMatch_(name, q, [], cells));
+  assert.ok(!M('Tricare / Champus VA', 'tricare tx').other, 'THE CASE: a search for Tricare in Texas no longer puts Champus VA last');
+  assert.ok(M('Tricare / Champus VA', 'tricare tx').score > 0, 'it still matches');
+  assert.strictEqual(M('UHC Community Plan', 'uhc tx', ['OK']).other, true, 'a State cell of "OK" is certain');
+  assert.strictEqual(M('Molina Healthcare (OH)', 'molina tx').other, true, 'and so is "(OH)"');
 });
 
 const P2_MA = [['Insurance', 'Network Status', 'K0800', 'K0801', 'K0802', 'Payor ID'],
@@ -56590,6 +56673,69 @@ test('26post (operator 2026-12-08): a listed delivery city\'s Accepts cell decid
   assert.ok(/icon\(anyNot \? 'warning' : 'checkCircle', 12\)/.test(kb) && /listed, but its Accepts cell says "' \+ esc\(acc\) \+ '": not served/.test(kb), 'a not-served city is said, under a warning');
 });
 
+test('Cycle 28 F5 (driven): a city\'s Accepts cell is yes, no or CANNOT TELL — the refusals a person writes are no, a word that limits the city to a part of it, takes something out or is unsure is cannot tell and is named, "No restrictions" serves, and a letter is read alone only', () => {
+  const A = (raw) => vm.runInContext('locCityAccepts_(' + JSON.stringify(raw) + ')', _vmCtx);
+  [["Won't deliver scooters", 'no'], ['Unable to service', 'no'], ['Closed', 'no'], ['FALSE', 'no'], ['Declines', 'no'], ['Discontinued', 'no'],
+   ['No restrictions', 'yes'], ['No limits', 'yes'], ['no exceptions', 'yes'],
+   ['N. Dallas only', 'unknown'], ['Downtown only', 'unknown'], ['Some zips', 'unknown'], ['Excludes PMD', 'unknown'], ['All except Plano', 'unknown'],
+   ['TBD', 'unknown'], ['Call to confirm', 'unknown'],
+   // The operator's decision stands: a description serves.
+   ['Exact City We Can Take Scooter', 'yes'], ['Scooters only', 'yes'], ['Tuesdays', 'yes'], ['Noted', 'yes'], ['', 'yes'], ['X', 'yes'], ['Y', 'yes'],
+   ['N', 'no'], ['No', 'no'], ['No scooters', 'no'], ['Not accepted', 'no'], ['None', 'no'],
+   // A refusal outranks a limit — "No scooters downtown" is a no for the column's subject.
+   ['No scooters downtown', 'no']]
+    .forEach(([raw, want]) => assert.strictEqual(A(raw), want, JSON.stringify(raw)));
+  const V = (matches) => JSON.parse(vm.runInContext('JSON.stringify(oopEligibilityCheck_({ kind: "cities" }, ' +
+    JSON.stringify({ hasCityRows: true, city: 'Dallas', cityMatches: matches }) + '))', _vmCtx));
+  const u = V([{ name: 'Dallas', state: 'TX', accepts: 'N. Dallas only' }]);
+  assert.strictEqual(u.verdict, 'unknown', 'THE CASE: "N. Dallas only" was a NO — the city was refused for every address in it');
+  assert.ok(/its Accepts cell says "N\. Dallas only" — this check cannot tell/.test(u.why) && /Confirm before answering/.test(u.why), 'the cell is named: ' + u.why);
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'Excludes PMD' }, { name: 'Dallas', state: 'TX', accepts: 'No' }]).verdict, 'unknown', 'cannot tell outranks a no on another row');
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'Excludes PMD' }, { name: 'Dallas', state: 'TX', accepts: '' }]).verdict, 'yes', 'any row that serves still answers yes');
+  assert.strictEqual(V([{ name: 'Dallas', state: 'TX', accepts: 'Unable to service' }]).verdict, 'no', 'THE CASE: "Unable to service" was a YES');
+  const kb = fs.readFileSync(path.join(__dirname, '../../web-app/kb/script_kb.html'), 'utf8');
+  assert.ok(/c\.served === 'no' \|\| c\.served === 'unknown'/.test(kb) && /its Accepts cell says "' \+ esc\(acc\) \+ '": cannot tell — confirm/.test(kb), 'the city line says cannot tell, under the warning');
+  // The warehouse note parser keeps its own list — F5 changes the city reader only.
+  assert.ok(/if \(!toks\.some\(function \(t\) \{ return LOC_ACCEPTS_NO_\[t\]; \}\)\) return null;/.test(stripJsComments_(extractRawFunction('Code.js', 'locWarehouseExcludes_'))), 'locWarehouseExcludes_ still reads LOC_ACCEPTS_NO_');
+});
+
+test('Cycle 28 F9 (driven): the out-of-date flags, the helpful votes and the content requests are read over a row tail, and a tail that was cut names where it began — on the review queue, the most-used block and the request list, an empty one included', () => {
+  const mk = (n) => {
+    // n feedback rows, the oldest first: an "out of date" flag on row 2, votes after it.
+    const rows = Array.from({ length: n }, (_, i) => ['2026-10-' + String(1 + Math.floor(i / 50)).padStart(2, '0') + ' 09:00:00', i === 0 ? 'old-item' : 'kb-' + (i % 5), 'E1', 'Rep', i === 0 ? 'stale' : 'helpful', i === 0 ? 'wrong address' : '']);
+    return { getLastRow: () => n + 1, getRange: (r, c, k, w) => ({ getValues: () => rows.slice(r - 2, r - 2 + k) }) };
+  };
+  const ctxFor = (sheet, max) => {
+    const c = vm.createContext({ String, Object, Math, Utilities: { formatDate: () => 'x' },
+      KB_FEEDBACK_TAB: 'KbFeedback', KB_FEEDBACK_MAX_SCAN: max, KB_FEEDBACK_HEADERS: ['Timestamp', 'ItemId', 'RepId', 'RepName', 'Kind', 'Note'],
+      KBF: { TS: 0, ITEM_ID: 1, REP_ID: 2, REP_NAME: 3, KIND: 4, NOTE: 5 }, KB_FEEDBACK_NOTED: { stale: 1, suggest: 1 },
+      getKbSS_: () => ({ getSheetByName: () => sheet, getSpreadsheetTimeZone: () => 'America/Chicago' }) });
+    ['kbCellTs_', 'kbStaleFlags_', 'kbFeedbackCounts_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    return c;
+  };
+  let c = ctxFor(mk(120), 4000);
+  let st = JSON.parse(JSON.stringify(c.kbStaleFlags_({})));
+  assert.strictEqual(st.cutFrom, '', 'a tail that read every row says nothing');
+  assert.strictEqual(st.map['old-item'].count, 1, 'and the old flag is seen');
+  c = ctxFor(mk(120), 60);
+  st = JSON.parse(JSON.stringify(c.kbStaleFlags_({})));
+  assert.ok(!st.map['old-item'], 'THE CASE: helpful votes pushed the open flag out of the tail');
+  assert.strictEqual(st.cutFrom, '2026-10-02 09:00:00', 'and the read now says where its rows began');
+  assert.strictEqual(JSON.parse(JSON.stringify(c.kbFeedbackCounts_())).cutFrom, '2026-10-02 09:00:00', 'the votes say the same');
+  // The endpoints carry it; the landing draws it inside each section, an empty queue included.
+  const src = serverSource();
+  assert.ok(/feedbackFrom: staleRes\.cutFrom \|\| fbRes\.cutFrom \|\| ''/.test(src) && /feedbackFrom: fbRes\.cutFrom \|\| ''/.test(src), 'review due and most used carry where the tail began');
+  assert.ok(/if \(startRow > 2 && rows\.length\) out\.cutFrom = kbCellDateIso_\(rows\[0\]\[KBR\.TS\], ssTz\)/.test(stripJsComments_(extractRawFunction('Code.js', 'kbGetContentRequests'))), 'and so do the content requests');
+  const kb = fs.readFileSync(path.join(__dirname, '../../web-app/kb/script_kb.html'), 'utf8');
+  const cx = vm.createContext({ String, icon: () => '!', esc: (x) => String(x).replace(/</g, '&lt;') });
+  vm.runInContext(extractFunction('kb/script_kb.html', 'kbTailCutNote_'), cx);
+  assert.strictEqual(cx.kbTailCutNote_('Requests are read', ''), '', 'nothing when not cut');
+  assert.ok(/Requests are read from 2026-09-30 — the newest rows of their tab; anything older is not shown\./.test(cx.kbTailCutNote_('Requests are read', '2026-09-30')));
+  assert.ok(/kbTailCutNote_\('Out-of-date flags and suggested edits are read', KB_STATE\.reviewDue\.feedbackFrom\) \+ '<\/div>'/.test(kb), 'an EMPTY review queue whose tail was cut still says so — nothing due in the rows read is not nothing due');
+  assert.ok(/kbTailCutNote_\('Requests are read', KB_STATE\.contentRequests\.cutFrom\) \+ '<\/div>'/.test(kb), 'and so does an empty request list');
+  assert.ok(/kbTailCutNote_\('Helpful votes are counted', KB_STATE\.usage && KB_STATE\.usage\.feedbackFrom\)/.test(kb), 'and the most-used block');
+});
+
 test('FO-26-99 (operator 2026-12-08): the brand green as TEXT, and a green fill under text, are --accent-ink app-wide — and the success green --good-ink — so light mode is 5.9:1, not 4.39:1; a hover takes the step darker so it still moves; dark mode is unchanged (derived over every partial)', () => {
   const files = [];
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => {
@@ -57584,6 +57730,31 @@ test('26post O2: a fetch sends the script\'s token ONLY to a Google host, asks a
   assert.ok(r.error && !/SECRET|googleusercontent|https/.test(r.error), 'a failure says why without the address: ' + r.error);
 });
 
+test('Cycle 28 F4 (driven): a failed re-read keeps the stored picture under the signature it was READ from — so the next press, seeing a changed source, reads again; with nothing stored there is no signature', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'oopImagePlan_'), c);
+  vm.runInContext(extractRawFunction('Code.js', 'oopImageFailRow_'), c);
+  const h = (x) => 'h:' + x;
+  const items = [{ name: 'B', code: '2', src: { sig: 'sb-new' } }, { name: 'N', code: '9', src: { sig: 'sn' } }];
+  const prior = { 'B\u00012': { key: 'oopimg-b', sig: 'h:sb-old' } };
+  const stored = { 'oopimg-b': 1 };
+  const plan = c.oopImagePlan_(items, prior, stored, 5, h);
+  assert.strictEqual(plan.rows[0].prevSig, 'h:sb-old', 'the plan carries the signature the stored picture was read from');
+  const b = JSON.parse(JSON.stringify(c.oopImageFailRow_(plan.rows[0], 'could not be read')));
+  assert.strictEqual(b.status, 'failed');
+  assert.strictEqual(b.key, 'oopimg-b', 'the picture read before is kept');
+  assert.ok(/the image read before is kept$/.test(b.detail), 'and said to be: ' + b.detail);
+  assert.strictEqual(b.sig, 'h:sb-old', 'under its OWN signature, not the new source\'s');
+  const n = JSON.parse(JSON.stringify(c.oopImageFailRow_(plan.rows[1], 'could not be read')));
+  assert.strictEqual(n.key, '', 'nothing stored, nothing kept');
+  assert.strictEqual(n.sig, '', 'and no signature');
+  // The next press, against the index this one wrote: the source changed, so it is read again.
+  const next = c.oopImagePlan_([items[0]], { 'B\u00012': { key: b.key, sig: b.sig } }, stored, 5, h);
+  assert.strictEqual(next.rows[0].status, 'fetch', 'the next press reads the new picture — before F4 it read "kept (unchanged)" for ever');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'syncOopItemImages'));
+  assert.ok(/delete r\.prevKey; delete r\.prevSig;/.test(src), 'neither working field reaches the index');
+});
+
 test('26post O2: each press plans its work — a picture whose source is unchanged and whose bytes are stored is KEPT without a fetch; at most N are fetched and the rest are "later"; no picture is said; a picture read before is kept beside a failure (driven + source)', () => {
   const c = vm.createContext({ String });
   vm.runInContext(extractRawFunction('Code.js', 'oopImagePlan_'), c);
@@ -57605,7 +57776,7 @@ test('26post O2: each press plans its work — a picture whose source is unchang
   const src = stripJsComments_(extractRawFunction('Code.js', 'syncOopItemImages'));
   assert.ok(src.indexOf("emp.isAdmin") < src.indexOf('oopSheet_()'), 'the caller is checked before any read (F58)');
   assert.ok(src.indexOf('oopImageFetch_(') < src.indexOf('lock.waitLock('), 'every fetch runs BEFORE the lock (g17)');
-  assert.ok(/r\.detail = why \+ \(r\.prevKey \? ' — the image read before is kept' : ''\);/.test(src), 'a failure keeps the earlier picture, and says so');
+  assert.ok(/if \(why\) \{\s*oopImageFailRow_\(r, why\);/.test(src), 'a failure goes through the one helper, which keeps the earlier picture and says so (Cycle 28 F4)');
   const cfg = fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8');
   assert.ok(/KB_IMAGE_REF_SKIP_TABS = \[[^\]]*'OopImages', 'OopImageIndex'\]/.test(cfg), 'the article-image clean-up never reads the item pictures (FO-26-98 removes unused ARTICLE images)');
   const search = stripJsComments_(extractRawFunction('Code.js', 'searchOopPricing'));

@@ -5843,24 +5843,33 @@ function appendRowsSafe_(sheet, rows) {
  *  copy to put back. `textIdx` are the plain-text columns ('@' formatted on
  *  the new rows before the write, their cells written raw — g144); every other
  *  cell is sheet-safe. The grid is grown first (g145). The caller holds the
- *  ScriptLock and writes the header row itself. Returns the rows written. */
-function sheetReplaceBody_(sheet, width, rows, textIdx) {
+ *  ScriptLock and writes the header row itself — unless it passes `header`
+ *  (Cycle 28 F7), which is then written in the SAME call, as row 1: a table
+ *  whose header is part of what is imported changes header and rows together.
+ *  `textIdx` null (Cycle 28 F7) means every column is plain text, formatted in
+ *  one call. Returns the rows written. */
+function sheetReplaceBody_(sheet, width, rows, textIdx, header) {
   const n = rows ? rows.length : 0;
+  const head = Array.isArray(header) ? 1 : 0;
   const before = Math.max(0, sheet.getLastRow() - 1);
   const span = Math.max(n, before);
-  if (!span) return 0;
+  if (!span && !head) return 0;
   const wide = Math.max(sheet.getLastColumn(), width);
   if (span + 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), span + 1 - sheet.getMaxRows());
   if (wide > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), wide - sheet.getMaxColumns());
-  const idx = textIdx || [];
-  if (n) idx.forEach(function (i) { sheet.getRange(2, i + 1, n, 1).setNumberFormat('@'); });
+  const all = textIdx === null;
+  const idx = all ? null : (textIdx || []);
+  const top = 2 - head;
+  if (all) { if (n + head) sheet.getRange(top, 1, n + head, width).setNumberFormat('@'); }
+  else if (n) idx.forEach(function (i) { sheet.getRange(2, i + 1, n, 1).setNumberFormat('@'); });
   const block = [];
+  if (head) { const h = header.slice(0, wide); while (h.length < wide) h.push(''); block.push(h); }
   for (let r = 0; r < span; r++) {
     const row = r < n ? rows[r].slice(0, wide) : [];
     while (row.length < wide) row.push('');
     block.push(row);
   }
-  sheet.getRange(2, 1, span, wide).setValues(sheetTextRows_(block, idx));
+  sheet.getRange(top, 1, span + head, wide).setValues(sheetTextRows_(block, idx));
   return n;
 }
 /** Column LETTER for a 0-based index (A..Z — every '@' column in this app is
