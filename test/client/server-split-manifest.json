@@ -6460,6 +6460,20 @@
     "saveUpdateSuggestions"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 Batch 12: F43 pay statement says unreadable start/end dates; F41 column J cleared on a moved suggested lunch and a resumed Clock Out (new pure helper managerSugLunchRow_)",
+   "added": [
+    "managerSugLunchRow_"
+   ],
+   "removed": [],
+   "changed": [
+    "getMyPayStatement",
+    "managerSaveDay",
+    "resumeShiftForEmployee_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -13792,7 +13806,7 @@
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c60ec5f591d07f05"
+   "sha": "ec3c303339b903a3"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",
@@ -15937,7 +15951,7 @@
   "managerSaveDay": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "a3b100a695c5d187"
+   "sha": "f6d594c3f58d0a07"
   },
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
@@ -15958,6 +15972,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "e10a0efa5d779c87"
+  },
+  "managerSugLunchRow_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8473f9aa5ff168eb"
   },
   "managerSuggestedLunchOk_": {
    "file": "20_timeclock.js",
@@ -17712,7 +17731,7 @@
   "resumeShiftForEmployee_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "a4b766f1c0aec164"
+   "sha": "cace288397cc525a"
   },
   "retentionStampPattern_": {
    "file": "61_forms.js",

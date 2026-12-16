@@ -1247,7 +1247,10 @@
   }
   .cn-float-grip { color: var(--muted); line-height: 0; }
   .cn-float-title { flex: 1; margin: 0; font-size: 13px; font-weight: 700; }
-  .cn-scratch-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; }
+  /* F95 (Cycle 28): the editor keeps at least five lines, and the body scrolls
+     when the panel is shorter than what it holds — in the pop-out the held-text
+     banner squeezed the editor (flex: 1; min-height: 0) to a single line. */
+  .cn-scratch-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; overflow-y: auto; }
   .cn-sp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 0 6px; }
   .cn-sp-tool, .cn-sp-swatch {
     font: inherit; font-size: 12px; min-width: 26px; height: 26px; padding: 0 6px;
@@ -1258,7 +1261,7 @@
   .cn-sp-swatch-plain { color: var(--ink); text-decoration: underline; }
   .cn-sp-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
   .cn-scratch-editor {
-    flex: 1; min-height: 0; overflow: auto; box-sizing: border-box;
+    flex: 1 1 0; min-height: 7.5em; overflow: auto; box-sizing: border-box;
     padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
     background: var(--paper); color: var(--ink); font-size: 13px; line-height: 1.5; outline: none;
     white-space: pre-wrap; overflow-wrap: anywhere;
@@ -2304,7 +2307,10 @@
     border: 1px solid transparent; border-radius: 999px; cursor: pointer; }
   .cn-hb-toggle:hover, .cn-hb-toggle:focus-visible, .cn-hb-toggle[aria-expanded="true"] { border-color: var(--accent); }
   .cn-hb-count { font-variant-numeric: tabular-nums; }
-  .cn-hb-pop { position: absolute; top: 36px; left: 0; z-index: 25; width: max-content; max-width: min(420px, 100%);
+  /* F95 (Cycle 28): opened UNDER the row, so the Issue text it was opened from
+     stays in view — at 36px it lay over the field on a phone, where the label
+     sits above it. */
+  .cn-hb-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 25; width: max-content; max-width: min(420px, 100%);
     display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px;
     background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
     font-family: var(--ui); font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink); }
@@ -3104,6 +3110,7 @@ function cnHistorySpanDays_(startDate, endDate) {
 
 function cnLoadDateRange_(startDate, endDate, then, opts) {
   const requestedView = currentView;
+  const requestedMut = CN_STATE._mutSeq || 0;   // F16 (Cycle 28): F22's sequence
   const isSingleDate = startDate === endDate;
   // F39 (cycle 25): `opts.always` runs however the load settles — success, a
   // failure, a response dropped because the rep has since picked another range
@@ -3133,6 +3140,16 @@ function cnLoadDateRange_(startDate, endDate, then, opts) {
   }
   rpc(
     function (res) {
+      // F16 (Cycle 28): a History list requested before a delete, edit or
+      // toggle on one of its cards cannot reflect it — painted, it brought a
+      // deleted note back or reverted a flag. The same range is asked again
+      // (at most twice); `always` and `then` ride the answer that is painted.
+      const reasked = (opts && opts._reasked) || 0;
+      if (res && !res.error && (CN_STATE._mutSeq || 0) !== requestedMut && reasked < 2 &&
+          CN_STATE.historyDate === startDate && (CN_STATE.historyEndDate || CN_STATE.historyDate) === endDate) {
+        cnLoadDateRange_(startDate, endDate, then, Object.assign({}, opts || {}, { _reasked: reasked + 1 }));
+        return;
+      }
       always();
       // F(cycle-8 M-8): drop a response whose RANGE the rep has since moved
       // off (the preset buttons make rapid changes realistic — a slow
@@ -4812,8 +4829,8 @@ function cnSubmitActiveForm_(opts) {
  *  newer work (the rep may have started the next note during the in-flight
  *  save, or navigated away):
  *    - form present and still empty → restore the snapshot in place;
- *    - form has new typing → leave it alone; the failed note stays on the
- *      clipboard (set by the optimistic copy);
+ *    - form has new typing → leave it alone, and show the failed note in
+ *      the copy dialog (F21, cycle 25 — the save-time copy is no record);
  *    - form gone (navigated away) → park the snapshot in the sticky-draft
  *      slot so the next Log view restores it ("Draft restored"). */
 function cnRevertPendingSubmit_(pendingId, snapshot, message) {
@@ -4851,7 +4868,10 @@ function cnRevertPendingSubmit_(pendingId, snapshot, message) {
       outcome = ' — your newer draft was kept; the note that did not save is shown so you can copy it';
     } else {
       cnSaveSnapshotAsStickyDraft_(snapshot);
-      outcome = ' — the unsaved note was kept as a draft (restores on the Log view) and is on your clipboard';
+      // F16 (Cycle 28): no clipboard claim here either — the save-time copy
+      // may have failed (g76) or been copied over since; the draft is the
+      // one place this note is known to be.
+      outcome = ' — the unsaved note was kept as a draft (it restores on the Log view)';
     }
   }
   showToast(message + outcome, 'toast-error');
@@ -7697,10 +7717,18 @@ function cnTogglePinned_(noteId) {
 /** Re-fetch the pinned tray from the server. Called on view enter and
  *  after pin/unpin to keep the tray authoritative (pinned notes can come
  *  from any past date, so they're not in the today-only rolling stack). */
-function cnReloadPinnedTray_() {
+function cnReloadPinnedTray_(reasked) {
   var requestedView = currentView;
+  var requestedMut = CN_STATE._mutSeq || 0;   // F16 (Cycle 28): F22's sequence
   google.script.run
     .withSuccessHandler(function (res) {
+      // F16 (Cycle 28): a tray read that predates a pin, delete or edit cannot
+      // reflect it — painted, it put an unpinned note back, or dropped a new
+      // pin, until the next reload. It is asked again (at most twice) instead.
+      if (res && !res.error && (CN_STATE._mutSeq || 0) !== requestedMut && (reasked || 0) < 2) {
+        cnReloadPinnedTray_((reasked || 0) + 1);
+        return;
+      }
       // State update is unconditional (cache stays warm for next visit)
       if (res && !res.error) {
         CN_STATE.pinnedNotes = res.notes || [];
@@ -16134,6 +16162,10 @@ function cnCfgArrange_(body, cfg) {
   });
   var onEdit = function (ev) {
     var card = ev.target.closest && ev.target.closest('.cn-cfg-card[data-cfg]');
+    // F19 (Cycle 28): a control that only narrows what the card SHOWS — the
+    // tax-rate filter — is not work: it marks nothing Unsaved and arms no
+    // leave guard. Such a control carries data-cfg-notwork.
+    if (ev.target.closest('[data-cfg-notwork]')) return;
     if (card && ev.target.closest('.cn-cfg-body')) cnCfgMarkDirty_(card);
   };
   wrap.addEventListener('input', onEdit);
@@ -16210,7 +16242,7 @@ function cnRenderAdminBody_(cfg) {
     '<div class="cn-cfg-card" data-cfg="taxrates">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('settings', 14) + ' State Tax Rates</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Decimal rates used for OOP tax calculations (e.g. 0.05 = 5%). Changes take effect immediately.</div>' +
-      '<div class="field" style="margin:0 0 8px"><input type="text" id="cn-admin-rate-filter" placeholder="Filter states…" oninput="cnFilterRateRows_(this.value)" aria-label="Filter states"></div>' +
+      '<div class="field" style="margin:0 0 8px"><input type="text" id="cn-admin-rate-filter" data-cfg-notwork placeholder="Filter states…" oninput="cnFilterRateRows_(this.value)" aria-label="Filter states"></div>' +
       '<div id="cn-admin-rate-list" style="max-height:320px;overflow-y:auto;margin-bottom:10px">' +
         cnRenderRateRows_(cfg.stateTaxRates) +
       '</div>' +

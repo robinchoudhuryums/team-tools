@@ -1009,7 +1009,9 @@ function trainOpenQuizEditor_(quizId) {
     ? { quizId: quizId, title: existing.title, kbItemId: existing.kbItemId, passPct: existing.passPct,
         questions: existing.questions.map(function (q) { return { q: q.q, options: q.options.slice(), correct: q.correct }; }) }
     : { quizId: '', title: '', kbItemId: '', passPct: 80, questions: [{ q: '', options: ['', ''], correct: 0 }] };
-  var overlay = ensureOverlay('train-qed-overlay', { label: 'Quiz editor', onClose: trainCloseQuizEditor_, unsaved: { what: 'this quiz' } });   // UI-ESC
+  // F81 (Cycle 28): `busy` — a save in flight is not discarded (the hook refuses).
+  var overlay = ensureOverlay('train-qed-overlay', { label: 'Quiz editor', onClose: trainCloseQuizEditor_,
+    unsaved: { what: 'this quiz', busy: function () { return TRAIN_QED_SAVING; } } });   // UI-ESC
   trainRenderQuizEditor_(overlay);
 }
 
@@ -1157,6 +1159,10 @@ function trainQedSnapshot_() {
  *  when editing an existing one). */
 function trainImportQuizFromForm_() {
   trainQedSnapshot_();   // preserve anything already typed (title/pass/kb link)
+  // F81 (Cycle 28): the import belongs to THIS editor — one closed, or another
+  // opened, while it ran is not filled with it.
+  var forEditor = TRAIN_STATE.qed;
+  if (!forEditor) return;
   uiPrompt({
     title: 'Import from Google Forms',
     message: 'Paste the EDIT url of a Google Forms quiz (it contains /forms/d/<id>/edit). Multiple-choice questions and their marked correct answers are imported for your review — nothing is saved until you click Save quiz.',
@@ -1166,8 +1172,9 @@ function trainImportQuizFromForm_() {
     showToast('Importing…', 'info');
     google.script.run
       .withSuccessHandler(function (res) {
+        if (TRAIN_STATE.qed !== forEditor) { showToast('The quiz editor was closed — the import was not used.', 'warn'); return; }
         if (!res || res.error) { showToast((res && res.error) || 'Import failed.', 'error'); return; }
-        var st = TRAIN_STATE.qed || (TRAIN_STATE.qed = { quizId: '', kbItemId: '', passPct: 80, questions: [] });
+        var st = forEditor;
         if (res.title) st.title = res.title;
         if (typeof res.passPct === 'number') st.passPct = res.passPct;
         if (res.questions && res.questions.length) st.questions = res.questions;
@@ -1183,32 +1190,41 @@ function trainImportQuizFromForm_() {
   });
 }
 
+var TRAIN_QED_SAVING = false;
 function trainSaveQuizFromEditor_() {
   trainQedSnapshot_();
   var st = TRAIN_STATE.qed;
-  if (!st) return;
+  if (!st || TRAIN_QED_SAVING) return;
   var btn = document.getElementById('tr-qed-save');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="tr-spin"></span> Saving…'; }
+  TRAIN_QED_SAVING = true;
   google.script.run
     .withSuccessHandler(function (res) {
+      TRAIN_QED_SAVING = false;
       if (!res || !res.success) {
         if (btn) { btn.disabled = false; btn.innerHTML = icon('check', 13) + ' Save quiz'; }
         showToast((res && res.error) || 'Save failed.', 'error');
         return;
       }
       showToast('Quiz saved.', 'success');
-      trainCloseQuizEditor_();
+      // F81 (Cycle 28): through closeOverlay, so the focus goes back to what
+      // opened the editor (the hook alone dropped it on the page).
+      var o = document.getElementById('train-qed-overlay');
+      if (o && typeof closeOverlay === 'function') closeOverlay(o, { saved: true }); else trainCloseQuizEditor_();
       if (currentView === 'trainingManage') trainLoadMgr_(false, { keepAssign: true });
     })
     .withFailureHandler(function (err) {
+      TRAIN_QED_SAVING = false;
       if (btn) { btn.disabled = false; btn.innerHTML = icon('check', 13) + ' Save quiz'; }
       showToast('Save failed: ' + ((err && err.message) || err), 'error');
     })
     .saveQuiz({ quizId: st.quizId, title: st.title, kbItemId: st.kbItemId, passPct: st.passPct, questions: st.questions });
 }
 
-/** Idempotent (ensureOverlay contract). */
+/** Idempotent (ensureOverlay contract). Refuses while a save is in flight
+ *  (F81, Cycle 28 — the editor could be discarded mid-save). */
 function trainCloseQuizEditor_() {
+  if (TRAIN_QED_SAVING) { if (typeof showToast === 'function') showToast('Saving — one moment…', 'info'); return; }
   TRAIN_STATE.qed = null;
   var o = document.getElementById('train-qed-overlay');
   if (o) { o.classList.remove('open'); o.innerHTML = ''; }

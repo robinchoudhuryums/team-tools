@@ -612,6 +612,17 @@
     .kb-man-part .kb-article table.kb-man-2col tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
     .kb-man-part .kb-article table.kb-man-2col td { padding: 0; border: none; }
     .kb-man-part .kb-article table.kb-man-2col tr > :first-child { width: auto; }   /* outranks the 34% label column */
+    /* F95 (Cycle 28): three columns stack the same way, each later cell under
+       its column's heading (data-kb-col, set by kbManualDecorate_). */
+    .kb-man-part .kb-article table.kb-man-3col thead { display: none; }
+    .kb-man-part .kb-article table.kb-man-3col, .kb-man-part .kb-article table.kb-man-3col tbody,
+    .kb-man-part .kb-article table.kb-man-3col tr, .kb-man-part .kb-article table.kb-man-3col td { display: block; width: auto; }
+    .kb-man-part .kb-article table.kb-man-3col tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
+    .kb-man-part .kb-article table.kb-man-3col td { padding: 0; border: none; }
+    .kb-man-part .kb-article table.kb-man-3col td + td { margin-top: 4px; }
+    .kb-man-part .kb-article table.kb-man-3col tr > :first-child { width: auto; }
+    .kb-man-part .kb-article table.kb-man-3col td[data-kb-col]::before { content: attr(data-kb-col); display: block;
+      font-family: var(--mono); font-size: .72em; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   }
   /* M4b — a step's number sits in a circle in the chapter colour; the arrow to the
      next step stays (the operator's pick over a plain rail). Still a <table>. */
@@ -3806,6 +3817,17 @@ function kbManualDecorate_(root) {
     var matrix = !own && (cols >= 4 || rows >= 12);
     if (!own) t.classList.add(matrix ? 'kb-man-matrix' : 'kb-man-compact');
     if (!own && !matrix && cols === 2) t.classList.add('kb-man-2col');   // M3: stacks when the reader is narrow
+    // F95 (Cycle 28): a THREE-column table stacks too — at 390px, and at large
+    // text, it scrolled sideways. Stacked, a row loses the header above it, so
+    // each cell after the first carries its column's heading as data, drawn
+    // before it in the narrow layout (the text itself is not changed).
+    if (!own && !matrix && cols === 3 && head && head.querySelector('th')) {
+      t.classList.add('kb-man-3col');
+      var names = [].map.call(head.children, function (c) { return String(c.textContent || '').trim(); });
+      t.querySelectorAll('tbody tr').forEach(function (tr) {
+        [].forEach.call(tr.children, function (c, i) { if (i > 0 && names[i]) c.setAttribute('data-kb-col', names[i]); });
+      });
+    }
     var w = document.createElement('div');
     w.className = 'kb-man-tw' + (matrix ? ' kb-man-tw-m' : '');
     t.parentNode.insertBefore(w, t);

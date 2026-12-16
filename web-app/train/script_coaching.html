@@ -837,7 +837,10 @@ function coachCreate_() {
           if (severity === 'critical' && r.mailed === false) showToast('Coaching logged — the email didn’t send', 'toast-warn');
           else showToast(severity === 'praise' ? 'Praise logged' : 'Coaching logged', 'toast-success');
         }
-        coachCloseDrawer_();
+        // F81 (Cycle 28): through closeOverlay (`saved` — nothing to ask about),
+        // so the focus goes back to what opened the drawer.
+        var cov = document.getElementById('coach-compose-overlay');
+        if (cov && typeof closeOverlay === 'function') closeOverlay(cov, { saved: true }); else coachCloseDrawer_();
         // F71 (Cycle 28): only Team mode shows what was just logged. From Mine
         // this wrote the Team loader over the manager's own list, and the
         // answer — refused unless the mode is Team — never replaced it:
@@ -1028,6 +1031,21 @@ function coachLogOneOnOne_() {
     .withFailureHandler(function (err) { COACH_MEET_SENDING = false; restore(); if (typeof showToast === 'function') showToast((err && err.message) || err, 'toast-error'); })
     .logOneOnOne(empId, date, note);
 }
+/** F81 (Cycle 28) — the dialog's history row for a voided 1-on-1: marked, its
+ *  Void button removed; nothing else in the dialog is touched. */
+function coachMarkOneOnOneVoided_(id) {
+  var ov = document.getElementById('coach-1on1-overlay');
+  if (!ov) return;
+  Array.prototype.forEach.call(ov.querySelectorAll('[data-coach-1on1-void]'), function (b) {
+    if (b.getAttribute('data-coach-1on1-void') !== String(id)) return;
+    var li = b.closest('li');
+    var tag = document.createElement('span');
+    tag.className = 'coach-muted2';
+    tag.textContent = 'voided';
+    b.parentNode.replaceChild(tag, b);
+    if (li) li.classList.add('is-void');
+  });
+}
 function coachVoidOneOnOne_(id) {
   if (typeof uiConfirm !== 'function') return;
   uiConfirm({ title: 'Void this 1-on-1?', message: 'It stays in the HR record, marked void, and no longer counts toward the cadence.', confirmLabel: 'Void', cancelLabel: 'Keep' })
@@ -1037,8 +1055,10 @@ function coachVoidOneOnOne_(id) {
         .withSuccessHandler(function (r) {
           if (r && r.success) {
             if (typeof showToast === 'function') showToast(r.alreadyVoid ? 'Already voided' : '1-on-1 voided', 'toast-success');
-            var ov = document.getElementById('coach-1on1-overlay');
-            if (ov && typeof closeOverlay === 'function') closeOverlay(ov, { discard: true }); else coachCloseOneOnOne_();
+            // F81 (Cycle 28): the dialog stays open — it closed with `discard`,
+            // taking a note typed for the NEXT 1-on-1 with it. The voided entry
+            // says so in place, and its button goes.
+            coachMarkOneOnOneVoided_(id);
             coachLoadMgr_();
           } else if (typeof showToast === 'function') showToast((r && r.error) || 'Could not void', 'toast-error');
         })
@@ -1315,6 +1335,8 @@ function coachRenderMgrKeepFocus_() {
 .coach-1on1-list { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:8px; }
 .coach-1on1-list li { border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; font-size:13px; }
 .coach-1on1-list .coach-void { margin-left:auto; }
+.coach-1on1-list li.is-void .coach-1on1-date, .coach-1on1-list li.is-void .coach-1on1-note { text-decoration:line-through; }
+.coach-1on1-list li.is-void > .coach-muted2:last-child { margin-left:auto; }
 .coach-1on1-date { font:600 12px/1.3 var(--mono); color:var(--ink); }
 .coach-1on1-note { flex-basis:100%; white-space:pre-wrap; font-size:13px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere; }
 .coach-img-slot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:34px; font-size:12px; }

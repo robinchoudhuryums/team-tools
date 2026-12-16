@@ -413,8 +413,14 @@ function payCloseSummary_(res) {
   const flg = periods.reduce(function (t, p) { return t + ((p.counts && p.counts.flagged) || 0); }, 0);
   const tail = (inf ? ' · ' + inf + ' inferred to check' : '') + (res.flagsError ? ' · flags not checked' : (flg ? ' · ' + flg + ' flagged' : ''));
   if (!n && !ended.length && !cur.length) return { text: 'ready' + tail, tone: 'ok' };
-  if (ended.length) return { text: n + ' item' + (n === 1 ? '' : 's') + ' · a period that has ended' + tail, tone: 'crit' };
-  return { text: n + ' item' + (n === 1 ? '' : 's') + ' in the current period' + tail, tone: 'warn' };
+  // F43 (Cycle 28): a period whose check FAILED has no count — it was never
+  // "0 items". Its state is said as that, beside any count the others gave.
+  const failedN = periods.filter(function (p) { return p.error; }).length;
+  const failed = failedN ? (failedN === 1 ? 'a period could not be checked' : failedN + ' periods could not be checked') : '';
+  const items = n ? n + ' item' + (n === 1 ? '' : 's') : '';
+  const join = function (a) { return a.filter(Boolean).join(' · ') + tail; };
+  if (ended.length) return { text: join([items, ended.some(function (p) { return left(p) > 0; }) ? 'a period that has ended' : '', failed]), tone: 'crit' };
+  return { text: join([items ? items + ' in the current period' : '', failed]), tone: 'warn' };
 }
 /** PURE (Node + DOM pinned) — FR1: one period's clock times set from app
  *  activity that nobody has confirmed. Each inside the Day Edit window is a
@@ -1120,7 +1126,11 @@ function renderManagerView(area, data) {
   const pendingSub = data.pending.length > 0
     ? (() => {
         const p = data.pending[0];
-        return `oldest: ${esc(p.empName.split(' ')[0])} ${p.date.slice(5)}`;
+        // F95 (Cycle 28): the day as the Missed tile writes it ("Dec 20") — "12-20"
+        // broke at its hyphen once the caption could wrap.
+        const pp = String(p.date || '').split('-');
+        const pday = pp.length === 3 ? `${MONTH_NAMES[parseInt(pp[1],10)-1].slice(0,3)} ${parseInt(pp[2],10)}` : esc(String(p.date || ''));
+        return `oldest: ${esc(p.empName.split(' ')[0])} ${pday}`;
       })()
     : 'queue empty';
 

@@ -2149,7 +2149,11 @@ function drFmtMin_(min) {
   .dr-crm { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; cursor: pointer; min-width: 0; }
   .dr-crm.is-busy { opacity: .6; }
   .dr-crm-box { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-  .dr-crm-who { display: block; max-width: 150px; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+  /* F95 (Cycle 28): `break-word`, not `anywhere` — `anywhere` lets the table
+     size the column as if the address could break between any two letters,
+     and it did ("avery@umsup|ply.com"). Now a break falls between the address
+     and its date, and inside an address only when one alone is wider than 150px. */
+  .dr-crm-who { display: block; max-width: 150px; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; overflow-wrap: break-word; }
   .dr-crm-who:empty { display: none; }
   /* On a phone each request is a card (label · value), never a table that
      scrolls sideways inside its wrapper — the E1 delivery-table shape. */

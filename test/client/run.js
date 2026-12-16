@@ -7616,9 +7616,9 @@ test('A13: section-heading classes render as <h2>, not div/span', () => {
 const A2_INVERSE_OK = {
   // selector → why a viewport breakpoint is not required
   'rail-flags': 'compact widens 2-up → 4-up (icon-only rail); the inverse of stacking',
-  // C17-1 (cycle 17) — surfaced when the fixed regex reached styles.html:
-  'ts-recent-row': 'base is auto 1fr auto (content-sized tracks, one flexible middle) — ' +
-    'nothing fixed-width to overflow; the compact override only drops the leading icon column for density',
+  // C17-1 (cycle 17) — surfaced when the fixed regex reached styles.html.
+  // (`ts-recent-row` was allowlisted here until Cycle 28 F95 made the compact
+  // layout the only one — there is no override left to excuse.)
   'hero': 'the only live consumer is the Clock dashboard, whose .dash-hero (tc/script_clock.html) ' +
     'sets display:block — the base 2-col grid never applies; verified by the 390px clock scenario in the visual matrix',
 };
@@ -20023,6 +20023,7 @@ test('T2 (cycle 22): both Timesheet repair tools re-verify their planned rows IN
 test('T3 (cycle 22): a resume approved after its day has ended needs the filed finish, writes it as the Clock Out, and refuses before any write (driven)', () => {
   const writes = [];
   const reasons = [];   // Cycle 27 A2 — column K writes
+  const sources = [];   // Cycle 28 F41 — column J writes
   let co = null;
   const ctx = vm.createContext({ String, Math, Date, Array,
     PAR: { END_TIME: 10 }, ADP: { COMMENTS: 4 },
@@ -20032,6 +20033,7 @@ test('T3 (cycle 22): a resume approved after its day has ended needs the filed f
       all: { [d + '|ClockOut']: [{ rowIndex: co.rowIndex, time: co.time.substring(0, 5) }] } }; },
     appendToAdpSheet_: (e, d, t, dir, c) => writes.push('append:' + c + '@' + t),
     adpSetAdjReason_: (sh, row, r) => reasons.push(row + '=' + (r || '')),   // Cycle 27 A2
+    adpSetSource_: (sh, row, v) => sources.push(row + '=' + v),   // Cycle 28 F41 — column J
     writeAdjustPunchForEmployee_: (e, d, type, t) => writes.push('adjust:' + type + '@' + t),
     clearFromEmployeeSheet_: () => {}, writeToEmployeeSheet_: () => {},
     writeAuditLog_: () => {}, sheetSafe_: (v) => v,
@@ -20061,6 +20063,10 @@ test('T3 (cycle 22): a resume approved after its day has ended needs the filed f
   // request gave no reason), so the Clock Out's old words never label the Lunch Out.
   reasons.length = 0; run('2026-09-23', '19:00', '');
   assert.deepStrictEqual(reasons, ['7='], 'the converted row\'s reason is rewritten even with none given; no reason, no Lunch In write');
+  // Cycle 28 F41: and its column J — an Inferred or Confirmed mark described
+  // the Clock Out; kept, it put a break on the export's inferred list.
+  sources.length = 0; run('2026-09-23', '19:00', '');
+  assert.deepStrictEqual(sources, ['7='], 'the converted row\'s source mark is cleared');
 
   // The filed finish reads '' for absent, blank, a short legacy row, or junk —
   // normalizeTime_(undefined) is the STRING "undefined", which must not read as a time.
@@ -22012,7 +22018,8 @@ test('PR6-2: "Needs you" client — compact gate, leads the main column, pending
   assert.ok(/width: \(w\.id === 'requests' && !canSp\) \? 'full' : w\.width/.test(bl) && /\.dash-w-full \{ grid-column: 1 \/ -1; \}/.test(raw), 'a lone Requests card spans the row, not an empty second track');
   // Behavioural render through the real function.
   const ctx = { String, Number, Array, esc: (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-    icon: (n) => '<svg data-i="' + n + '"></svg>', errorStateHtml_: (m) => '<div role="alert">' + m + '</div>' };
+    icon: (n) => '<svg data-i="' + n + '"></svg>', errorStateHtml_: (m) => '<div role="alert">' + m + '</div>',
+    empState: null };   // Cycle 28 F44: the Team half is asked of the role drawn now — a rep here
   vm.createContext(ctx);
   const consts = raw.match(/var CLK_NEEDS_ICON = \{[^\n]*\n/)[0] + raw.match(/var CLK_NEEDS_LABEL = \{[^\n]*\n/)[0];
   vm.runInContext(consts + 'var CLK_PAYWEEK_DONE_KEY = "umsPayWeekDone"; var localStorage = { getItem: function () { return null; } };\n' +
@@ -35126,7 +35133,7 @@ test('F62 (cycle 25): a bulk approval keeps ONE Timesheet index per employee thr
   const writes = [];
   const sheet = { getRange: (r) => ({ setValue: (v) => writes.push(r + ':' + v) }), getLastRow: () => 14 };
   const rctx = vm.createContext({ String, Math, Date, Array, ADP: { COMMENTS: 8 },
-    buildAdjustPunchIndex_: () => { builds++; return null; }, appendToAdpSheet_: () => writes.push('append'), adpSetAdjReason_() {},   // Cycle 27 A2
+    buildAdjustPunchIndex_: () => { builds++; return null; }, appendToAdpSheet_: () => writes.push('append'), adpSetAdjReason_() {}, adpSetSource_() {},   // Cycle 27 A2, Cycle 28 F41
     writeAdjustPunchForEmployee_: (e, d, type, t, a, r, c) => writes.push('finish:' + type + '@' + t + (c === bix ? ' (same index)' : '')),
     clearFromEmployeeSheet_() {}, writeToEmployeeSheet_() {}, writeAuditLog_() {}, sheetSafe_: (v) => v,
     fmtDateTz_: () => '2026-10-14', empTz_: () => 'UTC', daysBetween_: () => 1 });
@@ -51384,7 +51391,7 @@ test('DQ3: a Day Edit save that confirms — the time cell is not written, colum
       "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']   // 26post R18
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSugLunchRow_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'DQ3#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, reason || ''))), cells, audit, deleted };
   };
@@ -56296,7 +56303,7 @@ test('26post R18: a Day Edit save of the suggested lunch writes two real ADJ Lun
       "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
     ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
-      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSaveDay']
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSugLunchRow_', 'managerSaveDay']
       .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'R18#' + f }));
     return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, ''))), cells, audit, appended };
   };
@@ -61383,6 +61390,128 @@ test('Cycle 28 F56 (driven): a weekly coaching recap that failed is sent the nex
   assert.ok(/in the last 14 days/.test(r.sent.find((s) => s.to === 'bo@x').body), 'and his recap says how far it reaches');
   assert.ok(!('COACHING_RECAP_OWED' in props), 'sent: nothing is owed any more');
   assert.deepStrictEqual(r.log.hb, ['coachingRecap', 'coachingRecapThrough'], 'the window stamps move as before');
+});
+
+console.log('\nCycle 28 Batch 12 — small client items (F95, F81, F45, F16, F43, F41, F44, F19)');
+const webAppDir = path.join(__dirname, '../../web-app');   // Cycle 28 Batch 12
+
+test('Cycle 28 F41: a suggested lunch whose time a manager CHANGES in Day Edit loses its column-J mark on both rows — the pair is the manager\'s entry now, not the lunch it was offered as; a save that leaves it alone keeps the mark (driven over a fake Timesheet)', () => {
+  const run = (rows, slots) => {
+    const cells = {};
+    const sheet = {
+      getDataRange: () => ({ getValues: () => rows }),
+      getMaxColumns: () => 10, insertColumnsAfter() {}, getLastRow: () => rows.length, deleteRow() {},
+      getRange: (r, col) => ({ getValue: () => (r === 1 && col === 10 ? 'Source' : ''), setValue: (v) => { cells[r + ':' + col] = v; }, setNumberFormat() {} }),
+    };
+    const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, isFinite, parseInt, Error, console: { warn() {} },
+      getEmployeeInfo_: () => ({ isManager: true, email: 'mgr@example.test' }),
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+      lookupEmployeeById_: () => ({ id: 'E1', name: 'Sam Ortiz', sheetId: '' }),
+      empTz_: () => 'UTC', fmtDateTz_: () => '2026-11-12', fmtTimeTz_: () => '23:59:59', daysBetween_: () => 2,
+      CONFIG: { ADJUST_WINDOW_DAYS: 30, OLD_ADJUST_ALERT_DAYS: 7, ADP_TAB: 'Timesheet' },
+      normalizeDate_: (v) => String(v || ''), normalizeTime_: (v) => String(v || ''), sheetSafe_: (v) => v, sheetText_: (v) => v,
+      getAdpSS_: () => ({ getSheetByName: () => sheet }),
+      writeAuditLog_() {}, appendToAdpSheet_() {}, writeToEmployeeSheet_() {}, clearFromEmployeeSheet_() {} });
+    ['const ADP = \\{[\\s\\S]*?\\};', 'const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const MANAGER_DAY_MAX_BREAKS = \\d+;',
+      "const ADP_SUGGESTED_LUNCH_MARK = '[^']*';", 'const PUNCH_FLAG_RULES = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
+      .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
+    ['normalizeType_', 'timeToMins_', 'breakSortKey_', 'managerClockOrderError_', 'managerParseBreakSlots_', 'managerPlanDay_', 'managerConfirmPlan_',
+      'adpRowInferred_', 'adpSetInferred_', 'adpSetSource_', 'adpSetAdjReason_', 'managerSuggestedLunchOk_', 'managerSugLunchRow_', 'managerSaveDay']
+      .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx, { filename: 'F41#' + f }));
+    return { res: JSON.parse(JSON.stringify(ctx.managerSaveDay('E1', '2026-11-10', slots, ''))), cells, mark: ctx.ADP_SUGGESTED_LUNCH_MARK };
+  };
+  const MARK = /const ADP_SUGGESTED_LUNCH_MARK = '([^']*)';/.exec(serverSource())[1];
+  const row = (time, type, j) => ['E1', 'Sam Ortiz', '2026-11-10', time, 'IN', 'None', '', 'SUBMIT', type, j || ''];
+  const day = () => [['h1'], ['h2'], row('08:30:00', 'ClockIn'), row('17:05:00', 'ClockOut'), row('12:00:00', 'LunchOut', MARK), row('12:30:00', 'LunchIn', MARK)];
+  const base = { ClockIn: '08:30', ClockOut: '17:05', inferred: {}, confirmed: {} };
+  // The manager moves the suggested lunch ten minutes.
+  let r = run(day(), Object.assign({}, base, { breaks: [{ out: '12:10', in: '12:40' }] }));
+  assert.ok(r.res.success, JSON.stringify(r.res));
+  assert.strictEqual(r.cells['5:4'], '12:10:00', 'sanity: the Lunch Out row is rewritten in place');
+  assert.deepStrictEqual([r.cells['5:10'], r.cells['6:10']], ['', ''], 'THE CASE: column J comes off BOTH lunch rows — it said "Suggested lunch (none punched)" of a lunch the manager typed');
+  // Only the Lunch In moved: still the manager's entry, both marks cleared.
+  r = run(day(), Object.assign({}, base, { breaks: [{ out: '12:00', in: '12:45' }] }));
+  assert.deepStrictEqual([r.cells['5:10'], r.cells['6:10']], ['', ''], 'one row moved is enough — the pair is no longer the suggestion');
+  // Non-vacuity: a save that moves only the Clock In leaves the lunch and its mark alone.
+  r = run(day(), Object.assign({}, base, { ClockIn: '08:35', breaks: [{ out: '12:00', in: '12:30' }] }));
+  assert.ok(r.res.success, JSON.stringify(r.res));
+  assert.ok(!('5:10' in r.cells) && !('6:10' in r.cells), 'an untouched suggested lunch keeps its mark');
+  // The helper on its own.
+  const ctx = vm.createContext({});
+  vm.runInContext(extractRawFunction('Code.js', 'managerSugLunchRow_'), ctx);
+  const rbt = { LunchOut: [{ rowIndex: 5, sugLunch: true }, { rowIndex: 7, sugLunch: false }], LunchIn: [{ rowIndex: 6, sugLunch: true }], ClockIn: [{ rowIndex: 3, sugLunch: true }] };
+  assert.deepStrictEqual([ctx.managerSugLunchRow_(rbt, 'LunchOut', 5), ctx.managerSugLunchRow_(rbt, 'LunchIn', 6), ctx.managerSugLunchRow_(rbt, 'LunchOut', 7),
+    ctx.managerSugLunchRow_(rbt, 'ClockIn', 3), ctx.managerSugLunchRow_(null, 'LunchOut', 5)], [true, true, false, false, false], 'only a marked lunch row');
+});
+
+test('Cycle 28 F43: the Pay Period Close summary names a period whose check FAILED — never "0 items · a period that has ended" for one that could not be counted; a counted period reads as before (driven)', () => {
+  const summary = loadFunction(sb, 'tc/script_manager.html', 'payCloseSummary_');
+  const S = (res) => JSON.parse(JSON.stringify(summary(res)));
+  const c = (o, t, a) => ({ openDays: o, pendingTimeOff: t, pendingAdjust: a });
+  assert.deepStrictEqual(S({ periods: [{ which: 'previous', error: 'archive unreadable' }, { which: 'current', counts: c(0, 0, 0) }] }),
+    { text: 'a period could not be checked', tone: 'crit' }, 'THE CASE: was "0 items · a period that has ended"');
+  assert.deepStrictEqual(S({ periods: [{ which: 'previous', counts: c(1, 0, 0) }, { which: 'current', error: 'x' }] }),
+    { text: '1 item · a period that has ended · a period could not be checked', tone: 'crit' }, 'a count and a failure side by side');
+  assert.deepStrictEqual(S({ periods: [{ which: 'previous', error: 'x' }, { which: 'current', error: 'y' }] }),
+    { text: '2 periods could not be checked', tone: 'crit' });
+  assert.deepStrictEqual(S({ periods: [{ which: 'current', error: 'x' }] }), { text: 'a period could not be checked', tone: 'warn' }, 'a current period that could not be checked: warn, not "0 items in the current period"');
+  // Unchanged where every period was counted.
+  assert.deepStrictEqual(S({ periods: [{ which: 'previous', counts: c(2, 0, 1) }] }), { text: '3 items · a period that has ended', tone: 'crit' });
+  assert.deepStrictEqual(S({ periods: [{ which: 'current', counts: c(0, 1, 0) }] }), { text: '1 item in the current period', tone: 'warn' });
+  assert.deepStrictEqual(S({ periods: [{ which: 'current', counts: c(0, 0, 0) }] }), { text: 'ready', tone: 'ok' });
+});
+
+test('Cycle 28 F43: the pay statement reads the roster for its start and end dates and, when that read fails, says so in its payload — a failed read was "no dates" and credited every holiday unsaid', () => {
+  const src = stripJsComments_(extractRawFunction('Code.js', 'getMyPayStatement'));
+  assert.ok(/catch \(e\) \{ ownBounds = null; boundsError = 'Start and end dates could not be read: ' \+ e\.message; \}/.test(src), 'the catch names the failure');
+  assert.ok(/boundsError: boundsError/.test(src), 'and the payload carries it');
+  assert.ok(/boundsErr/.test(extractFunction('tc/script_timeoff.html', 'payStmtHtml_')), 'drawn (the DOM drive reads the words)');
+});
+
+test('Cycle 28 F44: the Dashboard\'s Needs-you draws the manager\'s Team half only for the role drawn NOW — a view-as preview of a CSR kept it (driven)', () => {
+  const raw = fs.readFileSync(path.join(webAppDir, 'tc/script_clock.html'), 'utf8');
+  const ctx = vm.createContext({ String, Number, Array, esc: (v) => String(v), icon: () => '', errorStateHtml_: (m) => m,
+    clkTeamNeedsHtml_: () => '<div class="team-half">Team</div>', CLK_TEAM_NEEDS: { items: [] }, empState: { isManager: true } });
+  vm.runInContext(raw.match(/var CLK_NEEDS_ICON = \{[^\n]*\n/)[0] + raw.match(/var CLK_NEEDS_LABEL = \{[^\n]*\n/)[0] +
+    'var CLK_PAYWEEK_DONE_KEY = "umsPayWeekDone"; var localStorage = { getItem: function () { return null; } };\n' +
+    ['clkPayWeekDoneKey_', 'clkNeedsYouSkel_', 'clkNeedsYouHtml_'].map((n) => extractFunction('tc/script_clock.html', n)).join('\n'), ctx);
+  const res = { items: [], unavailable: [], total: 0 };
+  assert.ok(/team-half/.test(ctx.clkNeedsYouHtml_(res)), 'a manager: the Team half');
+  ctx.empState = { isManager: false };   // what viewAsReapply_ leaves for a CSR preview
+  assert.strictEqual(ctx.clkNeedsYouHtml_(res), '', 'THE CASE: a CSR view draws no Team half — and with nothing of its own, no card');
+  ctx.empState = null;
+  assert.strictEqual(ctx.clkNeedsYouHtml_(res), '', 'no state yet: no Team half');
+});
+
+test('Cycle 28 F95: ten texts that were cut or covered — the fixes the visual matrix measured, held in the source (sidebar, Recent rail, Log popover, Scratchpad, intake placeholder, PDF box handles, audit address, handbook tables, Manage Time captions)', () => {
+  const styles = fs.readFileSync(path.join(webAppDir, 'styles.html'), 'utf8');
+  const cn = fs.readFileSync(path.join(webAppDir, 'cn/script_callnotes.html'), 'utf8');
+  const rule = (src, sel) => { const m = new RegExp('(^|\\n)\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src); return m ? m[2] : ''; };
+  // Sidebar: the user id and the Settings label wrap rather than cut.
+  assert.ok(/flex-wrap:\s*wrap/.test(rule(styles, '.sb-user-meta')) && /flex-shrink:\s*0/.test(rule(styles, '.sb-user-id')), 'the user card\'s id is never squeezed to "E-10…"');
+  assert.ok(/flex-wrap:\s*wrap/.test(rule(styles, '.sb-theme')) && /flex-shrink:\s*0/.test(rule(styles, '.sb-settings-btn')), 'nor the Settings label to "Se…" beside the What\'s-new star');
+  // Time / PTO Recent rail: the detail takes its own line at every width.
+  assert.ok(/grid-template-columns:\s*1fr auto/.test(rule(styles, '.ts-recent-row')) && /grid-row:\s*2/.test(rule(styles, '.ts-recent-mid')), 'the Recent row puts its detail on a line of its own');
+  assert.ok(!/:root\[data-compact="1"\] \.ts-recent-/.test(styles), 'and needs no pop-out override');
+  // Manage Time captions wrap; the pending caption's date has no hyphen to break at.
+  assert.ok(/white-space:\s*normal/.test(rule(styles, '.tel-sub')), 'the stat-tile captions wrap');
+  assert.ok(/MONTH_NAMES\[parseInt\(pp\[1\],10\)-1\]\.slice\(0,3\)/.test(extractFunction('tc/script_manager.html', 'renderManagerView')), '"oldest: Sam Dec 20", not "12-20"');
+  // The Log's handbook popover opens under the Issue row, never over it.
+  assert.ok(/top:\s*calc\(100% \+ 4px\)/.test(rule(cn, '.cn-hb-pop')), 'the popover sits under the row it was opened from');
+  // The Scratchpad editor keeps five lines; its body scrolls.
+  assert.ok(/min-height:\s*7\.5em/.test(rule(cn, '.cn-scratch-editor')) && /overflow-y:\s*auto/.test(rule(cn, '.cn-scratch-body')), 'the held-text banner no longer squeezes the editor to a line');
+  // Intake: a placeholder that fits.
+  assert.ok(/'Not on the card'/.test(fs.readFileSync(path.join(webAppDir, 'intake/script_intake.html'), 'utf8')), 'the card placeholder is short enough to read');
+  // PDF box editor: a small box's handles move outside it.
+  const ed = fs.readFileSync(path.join(webAppDir, 'train/script_empdocs.html'), 'utf8');
+  assert.ok(/\.ed-pdf-box\.is-edit \{ container-type: size; \}/.test(ed) && /@container \(max-width: 64px\) or \(max-height: 24px\) \{\s*\.ed-pdf-box-x \{ top: auto; bottom: calc\(100% \+ 4px\)/.test(ed), 'a box too small for its handles has them above it');
+  // Dept Requests: an address breaks at its parts, not mid-word.
+  assert.ok(/overflow-wrap:\s*break-word/.test(rule(fs.readFileSync(path.join(webAppDir, 'metrics/script_deptrequests.html'), 'utf8'), '.dr-crm-who')), 'the audit list\'s address');
+  // Handbook: a three-column table folds to labelled rows in a narrow reader.
+  const man = fs.readFileSync(path.join(webAppDir, 'shared/script_manual_render.html'), 'utf8');
+  const deco = extractFunction('shared/script_manual_render.html', 'kbManualDecorate_');
+  assert.ok(/kb-man-3col/.test(deco) && /data-kb-col/.test(deco), 'the decorator marks a plain three-column table and labels its cells');
+  assert.ok(/table\.kb-man-3col td\[data-kb-col\]::before \{[^}]*content: attr\(data-kb-col\)/.test(man), 'and the narrow fold draws each cell\'s heading beside it');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

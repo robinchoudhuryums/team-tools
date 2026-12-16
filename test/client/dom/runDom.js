@@ -6781,9 +6781,19 @@ test('Batch F DOM: Log opens a named dialog for that rep — today by default an
   let asked = null;
   h.window.uiConfirm = (o) => { asked = o; return Promise.resolve(true); };
   h.click('[data-coach-1on1="E1"]');
+  h.$('#coach-1on1-note').value = 'next: follow up on the Q4 goals';   // Cycle 28 F81: typed before the void
+  h.$('#coach-1on1-note').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.click('[data-coach-1on1-void="oo-1"]');
   await tick(); await tick(); h.flushTimers();
   assert.ok(asked && /Void this 1-on-1/.test(asked.title) && calls.some((c) => c[0] === 'void' && c[1] === 'oo-1'), 'confirmed, then voided');
+  // Cycle 28 F81: the void closed the dialog with `discard` — the note typed for
+  // the NEXT 1-on-1 went with it. The dialog stays, the entry says it is void.
+  assert.ok(h.$('#coach-1on1-overlay').classList.contains('open'), 'THE CASE: the dialog stays open after a void');
+  assert.strictEqual(h.$('#coach-1on1-note').value, 'next: follow up on the Q4 goals', 'with the typed note in it');
+  assert.ok(!h.$('[data-coach-1on1-void="oo-1"]'), 'the voided entry\'s Void button is gone');
+  const voidedLi = Array.from(h.$$('#coach-1on1-overlay .coach-1on1-list li')).find((li) => li.classList.contains('is-void'));
+  assert.ok(voidedLi && /voided/.test(voidedLi.textContent), 'and the entry says it was voided');
+  h.window.closeOverlay(h.$('#coach-1on1-overlay'), { discard: true });
   // Cadence: the prompt's validator refuses 91 and "x", the saved value is a number.
   let prompt = null;
   h.window.uiPrompt = (o) => { prompt = o; return Promise.resolve('21'); };
@@ -10624,6 +10634,37 @@ test('UI-ESC: the quiz editor asks after a STRUCTURAL edit; the coaching compose
   assert.ok(h.$('#train-qed-overlay.open') && b9Ask(h), 'the quiz editor asks after "+ Option"');
   h.click('.ui-dialog-ok'); await tick();
   assert.ok(!h.$('#train-qed-overlay.open'), 'Discard closes it');
+  // Cycle 28 F81: mid-save the editor refuses every close (it could be
+  // discarded while its save was in flight), and the save closes it through
+  // closeOverlay, so the focus goes back to what opened it.
+  const opener = h.document.createElement('button');
+  opener.id = 'f81-qed-opener';
+  h.document.body.appendChild(opener);
+  opener.focus();
+  h.read('trainOpenQuizEditor_')(null);
+  h.setField('tr-qed-title', 'Hold times');
+  h.read('trainSaveQuizFromEditor_')();
+  assert.strictEqual(h.run.pending('saveQuiz').length, 1, 'the save is in flight');
+  h.dispatchKey('Escape');
+  h.read('trainCloseQuizEditor_')();
+  assert.ok(h.$('#train-qed-overlay.open') && !b9Ask(h), 'THE CASE: mid-save, Escape and the close hook leave it open, with no discard question');
+  assert.ok(b9Toasts(h).some((t) => /Saving — one moment/.test(t)), 'the refusal is said');
+  h.run.flushSuccess({ success: true }, 'saveQuiz');
+  assert.ok(!h.$('#train-qed-overlay.open') && !b9Ask(h), 'the save closes it — without a question');
+  assert.strictEqual(h.document.activeElement, opener, 'and the focus is back on what opened it');
+  // Cycle 28 F81: a Forms import answers the editor it was asked FOR — closed
+  // and another opened meanwhile, the new one is not filled.
+  h.window.uiPrompt = () => Promise.resolve('https://docs.google.com/forms/d/abc/edit');
+  h.read('trainOpenQuizEditor_')(null);
+  h.read('trainImportQuizFromForm_')();
+  await tick(); await tick();
+  assert.strictEqual(h.run.pending('importQuizFromForm').length, 1, 'the import is in flight');
+  h.window.closeOverlay(h.$('#train-qed-overlay'), { discard: true });
+  h.read('trainOpenQuizEditor_')(null);
+  h.run.flushSuccess({ title: 'Imported quiz', passPct: 70, questions: [{ q: 'Q?', options: ['a', 'b'], correct: 1 }] }, 'importQuizFromForm');
+  assert.notStrictEqual(h.read('TRAIN_STATE.qed.title'), 'Imported quiz', 'THE CASE: the editor open now is not filled with another\'s import');
+  assert.ok(b9Toasts(h).some((t) => /quiz editor was closed — the import was not used/.test(t)), 'and that is said');
+  h.dispatchKey('Escape');
   // Coaching.
   h = boot();
   b9TourSeen(h);
@@ -10654,6 +10695,17 @@ test('UI-ESC: the quiz editor asks after a STRUCTURAL edit; the coaching compose
   h.read('coachOpenDrawer_')({ empId: 'E-1' });
   h.dispatchKey('Escape');
   assert.ok(!h.$('#coach-compose-overlay.open') && !h.$('.ui-dialog'), 'a reopened, untouched drawer closes at once');
+  // Cycle 28 F81: a logged item closes the drawer through closeOverlay, so the
+  // focus goes back to what opened it (the hook alone left it on the page).
+  const cOpener = h.document.createElement('button');
+  h.document.body.appendChild(cOpener);
+  cOpener.focus();
+  h.read('coachOpenDrawer_')({ empId: 'E-1' });
+  h.setField('coach-what', 'Second item');
+  h.read('coachCreate_')();
+  h.run.flushSuccess({ success: true }, 'createCoaching');
+  assert.ok(!h.$('#coach-compose-overlay.open'), 'logged: closed');
+  assert.strictEqual(h.document.activeElement, cOpener, 'and the focus is back on what opened the drawer');
 });
 
 test('UI-ESC + TRUI-2: a filled HR document or a drawn signature is asked about before it is discarded — and the signature ink is a FIXED dark in dark mode', async () => {
@@ -11669,7 +11721,7 @@ test('I3a DOM: each image is read on its own — a broken one is NAMED and the o
   assert.ok(lab.classList.contains('intk-card-unsure') && /Check this one/.test(lab.textContent) && box('memberId').getAttribute('aria-describedby'), 'unsure: marked, with no percentage');
   assert.ok(!/%/.test(host().textContent), 'never a percentage');
   assert.ok(!box('payer').closest('.intk-card-f').classList.contains('intk-card-unsure'), 'a sure value is not marked');
-  assert.ok(box('group').value === '' && box('group').getAttribute('placeholder') === 'Not found on the card — type it', 'an empty box says it was not found');
+  assert.ok(box('group').value === '' && box('group').getAttribute('placeholder') === 'Not on the card', 'an empty box says it was not found (Cycle 28 F95: short enough for the box)');
   box('memberId').value = 'H71938642';
   box('memberId').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   assert.ok(!lab.classList.contains('intk-card-unsure') && !/Check this one/.test(lab.textContent), 'touched: the flag goes');
@@ -18141,6 +18193,7 @@ test('26post R14 DOM: Admin → Config is grouped and folded — every card land
   input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
   assert.ok(!card('depts').querySelector('.cn-cfg-dirty').hidden, 'typing marks the card Unsaved');
   assert.strictEqual(doc.getElementById('cn-cfg-unsaved').textContent, '1 unsaved', 'and the jump bar counts it');
+  assert.ok(h.read('leaveGuardText_')(h.read('currentView')), 'and leaving the page would ask (Cycle 28 F19\'s non-vacuity: the guard does read a real edit)');
   head.click(); head.click();
   assert.strictEqual(card('depts').querySelector('.cn-admin-dept-email'), input, 'closing and opening keeps the same field');
   assert.strictEqual(input.value, 'billing-new@x.test', 'with what was typed in it');
@@ -18148,6 +18201,16 @@ test('26post R14 DOM: Admin → Config is grouped and folded — every card land
   doc.getElementById('cn-admin-save-depts').click();
   h.run.flushSuccess({ success: true }, 'saveDepartmentEmails');
   assert.ok(card('depts').querySelector('.cn-cfg-dirty').hidden && doc.getElementById('cn-cfg-unsaved').hidden, 'a saved card is no longer Unsaved');
+  // Cycle 28 F19: the tax-rate filter only narrows what the card SHOWS — typing
+  // in it marks nothing Unsaved and arms no leave guard.
+  const rateFilter = doc.getElementById('cn-admin-rate-filter');
+  assert.ok(rateFilter && rateFilter.hasAttribute('data-cfg-notwork'), 'sanity: the filter box is on the page');
+  rateFilter.value = 'T';
+  rateFilter.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(card('taxrates').querySelector('.cn-cfg-dirty').hidden && doc.getElementById('cn-cfg-unsaved').hidden, 'THE CASE: filtering the rates is not an unsaved change');
+  assert.strictEqual(h.read('leaveGuardText_')(h.read('currentView')), '', 'and leaving the page asks nothing');
+  rateFilter.value = '';
+  rateFilter.dispatchEvent(new h.window.Event('input', { bubbles: true }));
   // The search narrows the cards and empties a group.
   h.read('cnCfgFilter_')('tax rates');
   assert.ok(!card('taxrates').hidden && card('depts').hidden && doc.getElementById('cn-cfg-g-people').hidden, 'the search narrows the cards and hides an empty group');
@@ -18964,6 +19027,10 @@ test('26post G DOM: a window last used yesterday — its first gesture opens the
   assert.ok(/last used on Saturday, Jan 1\./.test(ov.textContent), 'it says when the window was last used, as a day');
   h.run.flushSuccess({ punches: [{ type: 'ClockIn', time: '08:04:00' }], timezoneAbbr: 'CST', nextActions: ['LunchOut', 'ClockOut', 'Adjust'] }, 'getEmployeeState');
   assert.ok(/clocked in since 8:04 AM CST/.test(ov.textContent), 'the clock, fetched fresh');
+  // Cycle 28 F45: the card was raised BY a keystroke or press — focus is on the
+  // card itself, so the next Enter or Space cannot accept it unread; the
+  // status repaint keeps it there.
+  assert.ok(h.document.activeElement && h.document.activeElement.classList.contains('nd-modal'), 'focus on the card, not on Start my day — and still there after the repaint');
   gesture();
   assert.strictEqual(pings(), 0, 'more gestures on the card: still none');
   h.window.closeOverlay(ov);
@@ -18978,12 +19045,21 @@ test('26post G DOM: a window last used yesterday — its first gesture opens the
   const dlg = Array.from(h.document.querySelectorAll('.overlay.ui-dialog.open')).pop();
   dlg.querySelector('.ui-dialog-cancel').click();
   await tick(); await tick();
-  assert.ok(ov.classList.contains('open') && h.run.pending('recordPresence').length === 0 && reloaded === 0, '"Keep this window" keeps the card and sends nothing');
+  // Cycle 28 F45: "Keep this window" puts the card away so the work can be
+  // reached — it had led back to a card that refused every close — and a bar
+  // keeps Start my day one press away. Nothing is sent; gestures stay held.
+  assert.ok(!ov.classList.contains('open') && h.run.pending('recordPresence').length === 0 && reloaded === 0, '"Keep this window" puts the card away and sends nothing');
+  const bar = h.$('#newday-bar');
+  assert.ok(bar && /save what you were working on/.test(bar.textContent) && h.$('#newday-bar-go'), 'a bar names the new day, with Start my day on it');
+  gesture();
+  assert.strictEqual(pings(), 0, 'the work it is kept for is not counted as today\'s activity either');
+  assert.ok(!h.$('#newday-overlay.open'), 'and a gesture does not raise the card again');
   h.read('registerLeaveGuard_')(h.read('currentView'), () => '');
   // Start my day: today's first ping, from this click, then the reload.
+  const go = h.$('#newday-bar-go');
+  assert.strictEqual(go.getAttribute('onclick'), 'newDayStart_()', 'the bar\'s button is Start my day (inline handlers do not run here — called directly)');
   h.window.newDayStart_();
-  const go = h.$('#newday-go');
-  assert.ok(go.disabled && /Starting/.test(go.textContent), 'the button waits');
+  assert.ok(go.disabled && /Starting/.test(go.textContent), 'the bar\'s button waits');
   assert.strictEqual(h.run.pending('recordPresence').length, 1, 'ONE ping — today\'s activity starts here');
   h.window.newDayStart_();
   assert.strictEqual(h.run.pending('recordPresence').length, 1, 'a second press sends nothing more');
@@ -20597,4 +20673,109 @@ test('Cycle 28 F91 DOM: a Reference tree that could not be loaded says so in the
   h.run.flushFailure(new Error('late'), 'getReferenceTree');
   h.flushTimers();
   assert.ok(!/late/.test(h.$('#view-area').textContent));
+});
+
+test('Cycle 28 Batch 12 DOM: a clock-state answer asked for before a punch settled is dropped — the punch\'s own state stands (F81a); the Adjust dialog says when its awaiting-approval read failed, and drops an earlier open\'s late answer (F43b)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.run.drain();
+  const base = JSON.parse(JSON.stringify(h.read('empState')));
+  const st = (mark) => Object.assign({}, base, { _mark: mark });
+  // F81a: a periodic refresh is in flight when the rep punches.
+  h.window.clkRefreshState_();
+  h.window.submitPunch('ClockIn');
+  assert.strictEqual(h.run.pending('recordPunch').length, 1, 'sanity: the punch is in flight');
+  h.run.flushSuccess(st('before-punch'), 'getEmployeeState');
+  assert.notStrictEqual(h.read('empState')._mark, 'before-punch', 'THE CASE: the state read before the punch does not paint over it mid-flight');
+  h.run.flushSuccess({ success: true, displayTime: '9:00 AM', state: st('punch') }, 'recordPunch');
+  assert.strictEqual(h.read('empState')._mark, 'punch', 'the punch\'s own answer stands');
+  // A refresh asked for while the punch was in flight, answered after it: dropped too.
+  h.window.clkRefreshState_();
+  h.window.submitPunch('LunchOut');
+  h.run.flushSuccess({ success: true, displayTime: '12:00 PM', state: st('punch-2') }, 'recordPunch');
+  h.run.flushSuccess(st('stale'), 'getEmployeeState');
+  assert.strictEqual(h.read('empState')._mark, 'punch-2', 'an answer to a read made before the punch settled is dropped even when it lands after');
+  // Non-vacuity: a refresh asked for after the punch settled applies as always.
+  h.window.clkRefreshState_();
+  h.run.flushSuccess(st('fresh'), 'getEmployeeState');
+  assert.strictEqual(h.read('empState')._mark, 'fresh', 'a refresh with no punch in between applies');
+  // F43b: the Adjust dialog's awaiting-approval list.
+  const list = () => h.$('#adj-pending-list');
+  h.window.adjLoadPending_();
+  h.run.flushFailure(new Error('timeout'), 'getMyPunchAdjustRequests');
+  assert.ok(/Couldn't check for requests already awaiting approval/.test(list().textContent), 'THE CASE: a failed read is said, never an empty list');
+  h.window.adjLoadPending_();
+  assert.strictEqual(list().textContent, '', 'a new open empties the list first — the last open\'s content is not shown as this one\'s');
+  h.run.flushSuccess({ error: 'Not authorized.' }, 'getMyPunchAdjustRequests');
+  assert.ok(/Couldn't check/.test(list().textContent), 'an {error} answer is a failed read too');
+  // Two opens: the first open's late answer is dropped.
+  h.window.adjLoadPending_();
+  h.window.adjLoadPending_();
+  h.run.flushSuccess({ requests: [{ status: 'Pending', date: '2026-12-01', punchType: 'ClockIn', time: '09:00' }] }, 'getMyPunchAdjustRequests');
+  assert.strictEqual(list().textContent, '', 'the earlier open\'s answer is not painted');
+  h.run.flushSuccess({ requests: [{ status: 'Pending', date: '2026-12-02', punchType: 'ClockOut', time: '17:00' }] }, 'getMyPunchAdjustRequests');
+  assert.ok(/Awaiting approval \(1\)/.test(list().textContent) && /2026-12-02/.test(list().textContent) && !/2026-12-01/.test(list().textContent), 'the current open\'s answer is');
+});
+
+test('Cycle 28 F16 DOM: a pinned-tray or History read asked for before a note action on the page was answered after it — it cannot reflect the action, so the same read is asked again (twice at most) and only its answer is kept; with no action in between the answer is kept at once', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.run.drain();
+  const mut = () => h.read('cnMutBegin_')();
+  const pinned = () => JSON.stringify(h.read('CN_STATE.pinnedNotes'));
+  // The pinned tray.
+  h.read('cnReloadPinnedTray_')();
+  mut();   // an unpin starts while the read is out
+  h.run.flushSuccess({ notes: [{ id: 'n-unpinned' }], limit: 3 }, 'getMyPinnedCallNotes');
+  assert.strictEqual(h.run.pending('getMyPinnedCallNotes').length, 1, 'THE CASE: the tray is asked again');
+  assert.ok(!/n-unpinned/.test(pinned()), 'and the stale answer is not kept — it put the unpinned note back');
+  h.run.flushSuccess({ notes: [{ id: 'n-kept' }], limit: 3 }, 'getMyPinnedCallNotes');
+  assert.ok(/n-kept/.test(pinned()) && h.run.pending('getMyPinnedCallNotes').length === 0, 'the read asked after it is kept');
+  // At most twice: a page whose actions never settle still gets a tray.
+  h.read('cnReloadPinnedTray_')();
+  mut(); h.run.flushSuccess({ notes: [{ id: 'a1' }] }, 'getMyPinnedCallNotes');
+  mut(); h.run.flushSuccess({ notes: [{ id: 'a2' }] }, 'getMyPinnedCallNotes');
+  mut(); h.run.flushSuccess({ notes: [{ id: 'a3' }] }, 'getMyPinnedCallNotes');
+  assert.ok(/a3/.test(pinned()) && h.run.pending('getMyPinnedCallNotes').length === 0, 'the third answer is kept — two re-asks, never a loop');
+  // History.
+  h.read('CN_STATE.historyDate = "2026-12-01"; CN_STATE.historyEndDate = "2026-12-03";');
+  let thens = 0, alwayses = 0;
+  h.read('cnLoadDateRange_')('2026-12-01', '2026-12-03', () => { thens++; }, { always: () => { alwayses++; } });
+  mut();   // a delete on one of its cards
+  h.run.flushSuccess({ notes: [{ id: 'deleted-note' }] }, 'getMyCallNotesRange');
+  assert.strictEqual(h.run.pending('getMyCallNotesRange').length, 1, 'THE CASE: History asks for the same range again');
+  assert.ok(!/deleted-note/.test(JSON.stringify(h.read('CN_STATE.historyNotes') || [])) && thens === 0 && alwayses === 0, 'the stale list is not painted — the deleted note does not come back — and its callbacks wait');
+  h.run.flushSuccess({ notes: [{ id: 'still-there' }] }, 'getMyCallNotesRange');
+  assert.ok(/still-there/.test(JSON.stringify(h.read('CN_STATE.historyNotes'))) && thens === 1 && alwayses === 1, 'the answer asked after it is painted, and then/always run once');
+  // Non-vacuity: no action in between — kept at once.
+  h.read('cnLoadDateRange_')('2026-12-01', '2026-12-03', () => { thens++; }, {});
+  h.run.flushSuccess({ notes: [{ id: 'plain' }] }, 'getMyCallNotesRange');
+  assert.ok(/plain/.test(JSON.stringify(h.read('CN_STATE.historyNotes'))) && h.run.pending('getMyCallNotesRange').length === 0, 'with nothing in between there is no second read');
+});
+
+test('Cycle 28 F43 DOM: a pay statement whose roster start and end dates could not be read says so — never a statement that reads as crediting every holiday with no dates to bound it', () => {
+  const h = boot();
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(payStmtFixture({ viewingOther: null, boundsError: 'Start and end dates could not be read: quota' }), 'getMyPayStatement');
+  assert.ok(/The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date\./.test(h.$('#pay-stmt-body').textContent), 'THE HONEST FAILURE');
+  const h2 = boot();
+  h2.window.openPayStatement_(0, '', '');
+  h2.run.flushSuccess(payStmtFixture({ viewingOther: null }), 'getMyPayStatement');
+  assert.ok(!/start and end dates on the roster could not be read/.test(h2.$('#pay-stmt-body').textContent), 'a clean read says nothing');
+});
+
+test('Cycle 28 F16 DOM: a save that fails after the rep has LEFT the Log view parks the note as a draft and says so — and claims no clipboard, which may never have held it (g76) or been copied over since', async () => {
+  const h = bootLog();
+  c23Clipboard_(h, true);
+  h.setField('cn-fld-issue', 'Note A — will fail');
+  h.window.cnSubmitActiveForm_();
+  await tick(); await tick();
+  h.window.enterTool('timeClock', 'clock');   // the form is gone
+  h.flushTimers();
+  h.run.flushFailure(new Error('Lock timeout'), 'submitCallNote');
+  const t = c23Toasts_(h).filter((x) => /Lock timeout/.test(x));
+  assert.ok(t.length && /kept as a draft \(it restores on the Log view\)/.test(t.join()), 'the toast says where the note is: ' + JSON.stringify(t));
+  assert.ok(!/clipboard/.test(t.join()), 'THE CASE: no clipboard claim on this path either');
 });

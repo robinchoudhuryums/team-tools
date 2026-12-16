@@ -196,9 +196,12 @@
      moved into the .settings-panel flyout below, which is why the old
      multi-row adjacency rules (.sb-theme + .sb-theme etc.) are gone — with a
      single row, `margin-top: auto` is exactly what pins it to the bottom. */
+  /* F95 (Cycle 28): the row WRAPS, and the Settings button keeps its label —
+     with the What's-new star beside the pop-out button the label was squeezed
+     to "Se…" at the 168px default sidebar (measured: 23px for 42). */
   .sb-theme {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 14px 6px 12px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px 10px; padding: 14px 6px 12px;
     margin-top: auto;
     border-top: 1px solid var(--line);
   }
@@ -263,7 +266,7 @@
        + gap); 10px side padding left the label 3px short and it ellipsised to
        "Setti…" — the exact INV-170 class. 8px fits it with room. */
     border-radius: var(--radius-pill); padding: 4px 8px; cursor: pointer;
-    font: inherit; font-size: 12px; min-width: 0;
+    font: inherit; font-size: 12px; min-width: 0; flex-shrink: 0; max-width: 100%;
     transition: color var(--t) var(--ease), border-color var(--t) var(--ease);
   }
   .sb-settings-btn:hover { color: var(--ink); border-color: var(--border-strong); }
@@ -350,6 +353,13 @@
     padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-2); }
   .nd-status.is-good { border-color: var(--good); background: var(--good-soft); }
   .nd-status.is-warn { border-color: var(--warn); background: var(--warn-soft); }
+  /* F45 (Cycle 28) — the card put away for unsaved work: Start my day stays one
+     press away, above the page and below every overlay (the unsaved work may
+     be in one). */
+  .nd-bar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 46;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: calc(100vw - 16px);
+    padding: 8px 12px; font-size: 13px; color: var(--ink); background: var(--paper-card);
+    border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-md); }
   .np-lock { flex: 0 0 auto; display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
   /* View-as banner — the instance-banner shape in a distinct fixed blue
      (INV-166: a banner that must be unmistakable takes fixed colors), so an
@@ -400,13 +410,14 @@
   .sb-user-meta {
     font-family: var(--mono); font-size: 10px; color: var(--muted);
     margin-top: 3px;
-    display: flex; align-items: center; gap: 6px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px;
     letter-spacing: .04em;
   }
   /* V-7 (cycle-11 visual audit) — the employee id wrapped mid-token at its
      hyphen ("E-" / "1042") at the default 168px sidebar; ellipsize instead. */
   .sb-user-id {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+    flex-shrink: 0; max-width: 100%;   /* F95 (Cycle 28): whole — the tz tag wraps under it ("E-10…" at 168px) */
   }
   .sb-user-tz {
     font-family: var(--mono);
@@ -1000,8 +1011,12 @@
     display: flex; flex-direction: column; gap: 6px;
     margin-top: 4px;
   }
+  /* F95 (Cycle 28): the in–out times take their own line under the date and the
+     hours — the rail is ~240px at every window width, and in one row the times
+     were cut in every row at 1440px ("8:02 AM – 5:0…", measured 71px for 109).
+     This was the pop-out's layout; it is now the only one. */
   .ts-recent-row {
-    display: grid; grid-template-columns: auto 1fr auto; gap: 10px;
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
     align-items: center;
     padding: 8px 10px;
     background: var(--paper-2);
@@ -1015,6 +1030,7 @@
     letter-spacing: .04em;
   }
   .ts-recent-mid {
+    grid-column: 1 / -1; grid-row: 2;
     color: var(--muted);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
@@ -1026,8 +1042,6 @@
     color: var(--warning-deep); margin-left: 6px;
     text-transform: uppercase; letter-spacing: .08em;
   }
-  :root[data-compact="1"] .ts-recent-row { grid-template-columns: 1fr auto; }
-  :root[data-compact="1"] .ts-recent-mid { grid-column: 1 / -1; }
 
   /* ─── PTO TILE (Round 2 · 8d) ───────────────────────────────────
      Rectangular leave-balance tile in the Time Off side rail. Replaces
@@ -1179,10 +1193,13 @@
   .tel-spark .bar.zero { background: var(--paper-2); min-height: 1px; }
   .tel-spark .bar.warn { background: var(--warn); }
   .tel-spark .bar.crit { background: var(--destructive); }
+  /* F95 (Cycle 28): the caption WRAPS — it names the rep and the day, and at
+     800–960px a four-up tile is ~105px, so "of 5 team members · 1 by app
+     activity" read "of 5 team me…". */
   .tel-sub {
     font-family: var(--mono); font-size: 10px; color: var(--muted);
-    margin-top: 6px; letter-spacing: .04em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin-top: 6px; letter-spacing: .04em; line-height: 1.35;
+    white-space: normal; overflow-wrap: break-word;
   }
 
   /* ─── EMPLOYEE GRID ──────────────────────────────────────────── */

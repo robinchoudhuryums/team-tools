@@ -2097,7 +2097,7 @@ function runRecAgo(msAgo, notes) {
         incompleteCount: ts.incompleteCount, timezone: ts.timezone,
         pto: [{ date: range.start.substring(0, 8) + '12', type: 'Full Day', days: 1 }],
         rate: rate, estGross: Math.round((ts.totalHours + 8) * rate * 100) / 100,
-        holidayHours: 8, overtimeHours: otTotal, otError: '', holidayError: '',   // 26post P2 / Cycle 27 A5
+        holidayHours: 8, overtimeHours: otTotal, otError: '', holidayError: '', boundsError: '',   // 26post P2 / Cycle 27 A5 / Cycle 28 F43
         archiveNote: false,
         // 25post B4 — a day's adjustment requests with the rep's reason and status.
         adjustments: (function () { var o = {}; o[range.start.substring(0, 8) + '05'] = [

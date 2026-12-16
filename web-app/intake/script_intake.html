@@ -4121,7 +4121,9 @@ function intakeCardPanel_(form) {
         // scores are not odds, and a number invites trust).
         return '<label class="intk-card-f' + (check ? ' intk-card-unsure' : '') + '"><span>' + esc(p[1]) + '</span>' +
           '<input type="text" autocomplete="off" aria-label="' + esc(p[1] + (several ? ', ' + name : '')) + '" data-card-key="' + k + '" value="' + esc(f[k] || '') + '"' +
-            ' placeholder="' + esc(es ? 'No está en la tarjeta — escríbalo' : 'Not found on the card — type it') + '"' + (check ? ' aria-describedby="' + chkId + '"' : '') + '>' +
+            // F95 (Cycle 28): short enough for the box — the 150px column cut
+            // the old one to "Not found on the card — ty"; an empty box is typed into.
+            ' placeholder="' + esc(es ? 'No aparece' : 'Not on the card') + '"' + (check ? ' aria-describedby="' + chkId + '"' : '') + '>' +
           (check ? '<span class="intk-card-chk" id="' + chkId + '">' + icon('warning', 11) + ' ' + esc(es ? 'Revise este' : 'Check this one') + '</span>' : '') + '</label>';
       }).join('') + '</div>' +
       '<p class="intk-card-line"><span>' + esc(es ? 'Se escribirá:' : 'Will be written as:') + '</span> <b data-card-line>' + esc(intakeCardLine_(f)) + '</b></p>' +

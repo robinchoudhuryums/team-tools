@@ -119,6 +119,14 @@
   .ed-pdf-box-x.ed-pdf-box-dup { right: 12px; }
   .ed-pdf-box.is-edit .ed-pdf-box-lbl { padding-right: 40px; }
   .ed-pdf-box-rs { position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--ed-c); border-radius: 2px; background: #ffffff; cursor: nwse-resize; }
+  /* F95 (Cycle 28): a SMALL box — an initials box on a phone's page — was hidden
+     under its own Duplicate and Remove buttons. A box too narrow or too short
+     for them carries them ABOVE its top edge, so what it marks stays in view. */
+  .ed-pdf-box.is-edit { container-type: size; }
+  @container (max-width: 64px) or (max-height: 24px) {
+    .ed-pdf-box-x { top: auto; bottom: calc(100% + 4px); right: -2px; }
+    .ed-pdf-box-x.ed-pdf-box-dup { right: 20px; }
+  }
   .ed-zoom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
   .ed-zoom[hidden] { display: none; }
   .ed-zoom .kb-btn[aria-pressed="true"] { border-color: var(--accent-ink); color: var(--accent-ink); }

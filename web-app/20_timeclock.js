@@ -2115,7 +2115,12 @@ function getMyPayStatement(offset, repEmpId) {
     catch (e) { otError = 'Overtime marks could not be read: ' + e.message; }
     const split = payOvertimeSplit_(wide.days.map(function (d) { return { date: d.date, hours: d.hoursWorked }; }), holidaysWide, marks);
     let ownBounds = null;   // FO-26-109: credited only inside their start and end dates
-    try { ownBounds = empDateBoundsFrom_(getEmployeeRosterRows_())[target.id] || null; } catch (e) { ownBounds = null; }
+    // F43 (Cycle 28): a roster that could not be read is not "no start or end
+    // date" — the credits below are drawn without them, and the statement SAYS
+    // so (g128), rather than crediting every holiday unsaid.
+    let boundsError = '';
+    try { ownBounds = empDateBoundsFrom_(getEmployeeRosterRows_())[target.id] || null; }
+    catch (e) { ownBounds = null; boundsError = 'Start and end dates could not be read: ' + e.message; }
     const credits = payHolidayCredits_(holidays, ts.startDate, ts.endDate <= todayStr ? ts.endDate : todayStr, HOLIDAY_CREDIT_HOURS)
       .filter(function (c) { return payHolidayCovers_(ownBounds, !String(target.email || '').trim(), c.date); });   // Cycle 27 A1: the one rule
     const creditByDate = {};
@@ -2145,7 +2150,7 @@ function getMyPayStatement(offset, repEmpId) {
       rate: rate,
       // P2: worked hours and credited holiday hours at the rate; overtime at 1× (the operator's choice — no premium).
       estGross: rate != null ? Math.round((ts.totalHours + holidayHours) * rate * 100) / 100 : null,
-      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError, holidayError: holidayError,
+      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError, holidayError: holidayError, boundsError: boundsError,
       archiveNote: archiveNote,
       adjustments: adjustments,
       adjError: adjError,
@@ -5581,6 +5586,12 @@ function managerClockOrderError_(cleanSlots) {
   if (a === b) return 'Clock Out must differ from Clock In (' + ci + ') — an equal pair is not a shift.';
   return null;
 }
+/** F41 (Cycle 28) — PURE (Node-pinned): is the snapshot row a Day Edit
+ *  update is about to rewrite one of the day's suggested-lunch rows? */
+function managerSugLunchRow_(rowsByType, type, rowIndex) {
+  if (type !== 'LunchOut' && type !== 'LunchIn') return false;
+  return ((rowsByType && rowsByType[type]) || []).some(r => r.rowIndex === rowIndex && r.sugLunch);
+}
 /** 26post R18 — PURE (Node-pinned). The suggested lunch a Day Edit save
  *  carries, when the day still qualifies: `{out, in}` ('HH:mm'), or null.
  *  `rowsByType` is the day BEFORE the save; `cleanSlots`/`cleanBreaks` what
@@ -5706,6 +5717,7 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
         rowIndex: i + 1,
         time: normalizeTime_(allRows[i][ADP.TIME]).trim(),
         inferred: adpRowInferred_(allRows[i]),   // DQ3: only a marked row can be confirmed
+        sugLunch: String(allRows[i][ADP.INFERRED] || '').trim() === ADP_SUGGESTED_LUNCH_MARK,   // F41
       });
     }
     const changes = [];
@@ -5730,6 +5742,15 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       sheet.getRange(u.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(timeFull));
       sheet.getRange(u.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(`ADJ-${u.type}`));
       if (u.type === 'ClockIn' || u.type === 'ClockOut') adpSetInferred_(sheet, u.rowIndex, inferredIn[u.type]);   // E2
+      // F41 (Cycle 28): a suggested lunch whose time the manager CHANGES is the
+      // manager's own entry — the pair no longer is the lunch it was offered as,
+      // so column J's "Suggested lunch (none punched)" comes off BOTH its rows.
+      // Row indexes are still the snapshot's here (no delete has run).
+      if (managerSugLunchRow_(rowsByType, u.type, u.rowIndex)) {
+        ['LunchOut', 'LunchIn'].forEach(t => (rowsByType[t] || []).forEach(r => {
+          if (r.sugLunch) { adpSetSource_(sheet, r.rowIndex, ''); r.sugLunch = false; }
+        }));
+      }
       adpSetAdjReason_(sheet, u.rowIndex, trimmedReason);   // 26post P1 — the manager's reason (or none) for THIS edit
       if (targetEmp.sheetId) {
         try {
@@ -10421,6 +10442,10 @@ function resumeShiftForEmployee_(targetEmp, date, resumeTime, actorEmail, reason
   // explained the Clock Out (an earlier fix's words) no longer explains it — and
   // the Lunch In carries the request's reason, both through the one writer.
   adpSetAdjReason_(co.sheet, co.rowIndex, reason);
+  // F41 (Cycle 28): and column J — a mark that described the Clock Out
+  // (Inferred, Confirmed) says nothing true of a break; an Inferred one kept
+  // the row on the export's inferred list, a break named as an inferred time.
+  adpSetSource_(co.sheet, co.rowIndex, '');
   appendToAdpSheet_(targetEmp, date, inFull, 'IN', 'ADJ-LunchIn');
   if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // inside the caller's lock: the last row is this one
   // F62: the index says what the sheet now says — the Clock Out row is a Lunch

@@ -2943,7 +2943,7 @@ function presenceBind_() {
 // never stops long enough, so the card never lands on a call in progress.
 var NEWDAY_IDLE_MS = 4 * 60 * 60 * 1000;
 var NEWDAY_PING_WAIT_MS = 4000;    // the reload waits this long at most for the ping's answer
-var NEWDAY = { lastUseMs: 0, lastUseDay: '', open: false, starting: false, state: null, err: '', bound: false };
+var NEWDAY = { lastUseMs: 0, lastUseDay: '', open: false, starting: false, state: null, err: '', bound: false, kept: false };
 /** PURE (Node-pinned) — is this use the first of a new day? */
 function newDayDue_(lastUseDay, lastUseMs, today, nowMs, idleMs) {
   if (!lastUseDay || !today || lastUseDay === today) return false;
@@ -2964,6 +2964,10 @@ function newDayInit_() {
 /** true = the card is (now) open: it is shown when due. */
 function newDayCheck_() {
   if (NEWDAY.open) return true;
+  // F45 (Cycle 28): "Keep this window" put the card away so unsaved work can be
+  // reached and saved. Until Start my day (on the bar) the day has still not
+  // started: gestures are held as before, and the card is not raised again.
+  if (NEWDAY.kept) return true;
   var today = newDayToday_();
   if (!newDayDue_(NEWDAY.lastUseDay, NEWDAY.lastUseMs, today, Date.now(), NEWDAY_IDLE_MS)) return false;
   newDayOpen_();
@@ -3005,8 +3009,18 @@ function newDayOpen_() {
   NEWDAY.open = true; NEWDAY.starting = false; NEWDAY.state = null;
   // The one way out is Start my day: the hook keeps the card open for Escape,
   // the backdrop and any close path (a hook may refuse — INV-145).
-  ensureOverlay('newday-overlay', { labelledBy: 'newday-h', extraClass: 'overlay-above-panels', onClose: function () {} });
+  // F45 (Cycle 28): the one exception is "Keep this window" — newDayKeep_.
+  ensureOverlay('newday-overlay', { labelledBy: 'newday-h', extraClass: 'overlay-above-panels', onClose: function () {
+    if (!NEWDAY.kept) return;
+    var ov = document.getElementById('newday-overlay');
+    if (ov) ov.classList.remove('open');
+  } });
   newDayPaint_();
+  // F45 (Cycle 28): focus lands on the card itself, never on Start my day — the
+  // card is raised BY a keystroke, and the next one (Enter, Space) would have
+  // accepted it unread. Tab reaches the button.
+  var box = document.querySelector('#newday-overlay .nd-modal');
+  if (box) { try { box.focus(); } catch (e) {} }
   try {
     google.script.run
       .withSuccessHandler(function (s) { if (!NEWDAY.open) return; NEWDAY.state = s || { error: 'No answer.' }; newDayPaint_(); })
@@ -3026,7 +3040,7 @@ function newDayDayText_(iso) {
 /** PURE-ish (Node-pinned) — the card's markup for the state. */
 function newDayHtml_(st, since, starting) {
   var line = newDayStatus_(st);
-  return '<div class="modal nd-modal" onclick="event.stopPropagation()">' +
+  return '<div class="modal nd-modal" tabindex="-1" onclick="event.stopPropagation()">' +
     '<div class="nd-kicker">New day</div>' +
     '<div class="modal-title" id="newday-h">Start your day in Team Tools</div>' +
     '<p class="nd-lead">This window was last used ' + (newDayDayText_(since) ? 'on ' + esc(newDayDayText_(since)) : 'on an earlier day') +
@@ -3039,7 +3053,35 @@ function newDayHtml_(st, since, starting) {
 function newDayPaint_() {
   var ov = document.getElementById('newday-overlay');
   if (!ov) return;
+  // F45 (Cycle 28): the status answer repaints the card; the focus stays where
+  // it was (the card, or the button) rather than falling to the page (g141).
+  var ae = document.activeElement, onBtn = !!(ae && ae.id === 'newday-go'), inside = !!(ae && ov.contains(ae));
   ov.innerHTML = newDayHtml_(NEWDAY.state, NEWDAY.lastUseDay, NEWDAY.starting);
+  if (inside) {
+    var back = (onBtn && document.getElementById('newday-go')) || ov.querySelector('.nd-modal');
+    if (back) { try { back.focus(); } catch (e) {} }
+  }
+}
+/** F45 (Cycle 28) — "Keep this window" on the unsaved-work question: the card
+ *  goes away so the work can be reached and saved (its hook had refused every
+ *  close, so the answer led back to a card in front of the work), and a bar at
+ *  the top keeps Start my day one press away. Gestures stay held (newDayCheck_). */
+function newDayKeep_() {
+  NEWDAY.kept = true;
+  NEWDAY.open = false;
+  var ov = document.getElementById('newday-overlay');
+  if (ov) closeOverlay(ov, { discard: true });
+  var bar = document.getElementById('newday-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'newday-bar';
+    bar.className = 'nd-bar';
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'New day');
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = '<span>A new day — save what you were working on, then start the day.</span>' +
+    '<button type="button" class="btn-modal-ok" id="newday-bar-go" onclick="newDayStart_()">Start my day</button>';
 }
 /** What a reload would lose in this window: the page's leave guard and any
  *  open editor overlay with typed work (the g166 rule), else ''. */
@@ -3062,6 +3104,8 @@ function newDayStart_() {
   var go = function () {
     NEWDAY.starting = true;
     newDayPaint_();
+    var barGo = document.getElementById('newday-bar-go');   // F45: started from the bar
+    if (barGo) { barGo.disabled = true; barGo.setAttribute('aria-busy', 'true'); barGo.textContent = 'Starting…'; }
     var done = false;
     var finish = function () { if (done) return; done = true; _newDayLeaving = true; reloadApp_(); };
     // Today's first activity, from this click: the server-timed ping the
@@ -3076,7 +3120,7 @@ function newDayStart_() {
   var lose = newDayUnsaved_();
   if (!lose) { go(); return; }
   uiConfirm({ title: 'Start the day with unsaved work?', message: lose + '\nStarting the day reloads this window, and that is lost.',
-    confirmLabel: 'Start my day', cancelLabel: 'Keep this window', tone: 'danger' }).then(function (ok) { if (ok) go(); });
+    confirmLabel: 'Start my day', cancelLabel: 'Keep this window', tone: 'danger' }).then(function (ok) { if (ok) go(); else newDayKeep_(); });
 }
 
 function remindersStart_() {
