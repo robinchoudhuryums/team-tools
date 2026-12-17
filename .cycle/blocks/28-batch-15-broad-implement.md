@@ -94,7 +94,19 @@ TEST RESULTS: The Test Command is `manual`.
   - The R6 begin pin and the qa1 fixtures moved to the v2 cache key, with an Outbound tab in the CDR mock.
   - The `qa2dWho_` DOM drive now carries `why` and expects the named reason.
 - New tests: eight pure tests in the section "Cycle 28 Batch 15", and two DOM drives — F57 DOM (a late image after a reset is dropped, and the next patient's is kept) and F58 DOM (the dialog's line reads "Not copied" on a refused copy and "Copied" on one that worked).
-- Bite-checks: BITE_RESULTS
+- Bite-checks: 12 mutations, ALL BITE, each scoped with `--fn`:
+  - m1: the finish's duplicate branch off (`qaUploadFinish`).
+  - m2: the `notYet` reason removed (`qaNoSuggestWhy_`).
+  - m3: `outbound` never set true (`qaActiveDaysFor_`).
+  - m4: the end toast always green (`qaUploadEndToast_`).
+  - m5: the timeline never hidden (`qaRenderTimeline_`).
+  - m6: the Team Tools refusal off (`submitQuizAttempt`).
+  - m7: the handbook refusal off (`hbSubmitQuiz`).
+  - m10: the send's preview-images check off (`intakeAcctSend_`).
+  - m8 (DOM): the late-image guard removed (`intakeProcessImage_`).
+  - m9 (DOM): the copy line always "copied" (`intakeAutoLogNote_`).
+  - m11: the sort by the raw file name (`qaSortedItems_`).
+  - m12: the page's reason text off (`qaWhoNoneText_`).
 - Regression scenarios were walked by reading them against the change (editor scenarios; nothing deployed):
   - S213 recordings dropped into the app: PASS. A second drop of the same ZIP still answers at begin. Only two uploads racing past begin are now caught, at finish, as "already in the queue". The scenario's "already in the queue — not added again" text is unchanged.
   - S214 who took these calls: PASS. A suggested group reads as before. An unsuggested group now names why instead of only "nobody is suggested". The Expected should name the new line (a doc update).
@@ -108,7 +120,10 @@ TEST RESULTS: The Test Command is `manual`.
   - S131 and S210 blocked clipboard: PASS. `copyWithFeedback_` still opens the manual-copy dialog and shows its toast. `done` is called first and its errors are swallowed.
   - S69, S156 and S164 Employee Docs and templates: NOT APPLICABLE. No behaviour changed (FO-28-62 is wording).
   - S1/S2 editor suite: NOT APPLICABLE. It was not run (no Apps Script access from this container).
-- Visual: VISUAL_RESULTS
+- Visual: `build.mjs`, then `shoot.mjs` on qa-queue-light-wide, -light-mobile, -dark-wide and -light-tablet, qa-detail-light-wide and -light-mobile, intake-pmd-light-wide and intake-pap-light-wide.
+  - Every one read missing 0, overflow 0, runaway 0, narrowText 0, tooNarrow 0, covered 0, low contrast 0 and errors `[]`.
+  - The queue's "Who took these calls?" panel reads "Nobody is suggested: more than one of them took calls then." under the unsuggested group (the fixture now carries `why`).
+  - Chromium only.
 
 REGRESSION RISKS:
 - (1) A quiz edited while a rep is mid-sitting now costs that rep their typed answers. The page reopens the new questions. That is the chosen direction: the old behaviour graded the answers against questions the rep never saw.

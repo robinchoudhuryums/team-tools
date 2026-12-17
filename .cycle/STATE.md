@@ -155,7 +155,7 @@ Updated: 2026-12-17 (Cycle 28 Batches 1–15, FO-28-1, FO-28-7, FO-28-13, FO-28-
 - F57 | web-app/intake/script_intake.html, web-app/60_intake.js | (a) `subjectSeq`, moved by `intakeResetFormSubject_`, drops an image still being read for the previous patient; (b) a paste is refused while the preview is open, and the send refuses when the images differ from the preview's copy (`intakeSameImages_`); (c) the store row and audit count the images INLINED (`intakeDecodeImages_().count`), and a send that inlined fewer than were offered says so (`intakeImagesMissedText_`)
 - F58 | web-app/intake/script_intake.html, web-app/script_core.html (+ handbook-app/shell_shared.html, derived) | the note-draft dialog says "A note was drafted…" and its copy line is written by the copy's answer (`copyWithFeedback_`'s new `done(ok)`)
 - FO-28-62 (operator 2026-12-17) | CLAUDE.md, docs/operator-state.md, .cycle/config.md (INV-122), web-app/81_empdocs.js | the HR store's "never purged" says a template is not a document: a manager may delete one, and every issued document keeps its own copy
-- Batch 15's block: `.cycle/blocks/28-batch-15-broad-implement.md` (8 pure tests and 2 DOM tests; 10 bite-checks)
+- Batch 15's block: `.cycle/blocks/28-batch-15-broad-implement.md` (8 pure tests and 2 DOM tests; 12 bite-checks, all bite)
 
 ## Pending / not yet done
 - **The operator's plan of 2026-12-09 (answers the same day) — remaining batches, in order (S2, L, P1, P2, DR, S1 + S3, O1, O2, N and G are built):** **26post FO round 3 is BUILT (2026-12-10). Next: the Seams audit.** Batch C (FO-26-104) skipped for now; F (FO-26-96) not approved.
