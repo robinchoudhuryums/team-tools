@@ -56661,7 +56661,7 @@ test('FO-26-62: the activity flags reach the close card and Day Edit — the ser
 test('FO-26-49: the handbook\'s reminders skip a company holiday from the copy Team Tools keeps in KbSearchConfig — refreshed nightly; a copy missing or a week old is not trusted and the run SAYS the holidays were not known; the federal fallback is said (driven)', () => {
   // Team Tools: the copy's shape and its source.
   const tt = (src) => {
-    const c = vm.createContext({ getCdrCompanyHolidayRanges_: () => src,
+    const c = vm.createContext({ getCdrCompanyHolidayRanges_: () => src, holidayCalendarUnreadable_: () => '',   // FO-28-67: readable here
       getCompanyHolidays_: (y) => (y === 2026 ? [{ date: '2026-12-25' }, { date: '2026-12-24' }] : [{ date: '2027-01-01' }, { date: '2026-12-25' }]) });
     vm.runInContext(extractRawFunction('Code.js', 'kbHolidayMirror_'), c);
     return JSON.parse(JSON.stringify(c.kbHolidayMirror_('2026-12-08')));
@@ -62622,6 +62622,44 @@ test('FO-28-45 (Cycle 28 Batch 17): a sortable table folded to cards carries a "
   assert.ok(/\n\.mt-cardsort \{ display: none; \}/.test(met), 'hidden above the fold');
   const fold = /@media \(max-width: 1023px\) \{[\s\S]*?\n\}/.exec(met.slice(met.indexOf('.mt-cardsort { display: none; }')))[0];
   assert.ok(/\.mt-cardsort \{ display: flex;/.test(fold), 'shown by the fold\'s own rule — the shell\'s breakpoint (g72)');
+});
+
+// ── Cycle 28 FO-28-67 (operator 2026-12-17) ──
+test('FO-28-67 (Cycle 28): the handbook\'s holiday copy says when Team Tools could not READ the calendar, and the handbook then sends on weekdays and says why — as Team Tools\' routine mail does (F31); an absent or empty tab is still the federal list (driven)', () => {
+  // Team Tools: the copy, through F31's ONE test.
+  const mk = (cdr, src) => {
+    const c = vm.createContext({ CONFIG: { CDR_SS_ID: cdr ? 'x' : '' }, _TEST_OVERRIDE_CDR_SS_ID: '', String,
+      storeConfigured_: (k, v) => !!v, getCdrCompanyHolidayRanges_: () => { if (src instanceof Error) throw src; return src; },
+      getCompanyHolidays_: () => [{ date: '2026-11-11' }] });
+    ['holidayCalendarUnreadable_', 'kbHolidayMirror_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    return JSON.parse(JSON.stringify(c.kbHolidayMirror_('2026-12-08')));
+  };
+  assert.deepStrictEqual(mk(true, { source: 'unavailable', ranges: [], error: 'Service Spreadsheets timed out' }),
+    { dates: [], source: 'unreadable', why: 'Service Spreadsheets timed out', checked: '2026-12-08' }, 'THE FIX: no federal dates, and the reason');
+  assert.strictEqual(mk(true, new Error('boom')).source, 'unreadable', 'a probe that throws is unreadable too');
+  assert.deepStrictEqual([mk(true, { source: 'no-tab', ranges: [] }).source, mk(true, { source: 'empty', ranges: [] }).source, mk(false, { source: 'unavailable' }).source],
+    ['federal', 'federal', 'federal'], 'an absent or empty tab, or no CDR store, keeps the federal list (F-09)');
+  assert.ok(/const unreadable = holidayCalendarUnreadable_\(\);/.test(stripJsComments_(extractRawFunction('Code.js', 'kbHolidayMirror_'))), 'one test of "unreadable" for mail and the copy');
+  // The handbook: such a copy is not known, the run sends on a weekday and says why.
+  const hb = hb34World_(null, false);
+  const K = (h, d) => JSON.parse(JSON.stringify(hb.hbHolidaysKnown_(h, d)));
+  const un = { dates: [], source: 'unreadable', why: 'Service Spreadsheets timed out', checked: '2026-12-08' };
+  assert.deepStrictEqual([K(un, '2026-12-08').known, K(un, '2026-12-08').dates], [false, {}]);
+  assert.ok(/Team Tools could not read the company holiday calendar: Service Spreadsheets timed out/.test(K(un, '2026-12-08').why), K(un, '2026-12-08').why);
+  assert.ok(/last refreshed/.test(K(un, '2026-12-28').why), 'a stale copy is named as stale first');
+  const sb = hb34World_(null, false, { Date: hb34Clock_(Date.UTC(2026, 10, 11, 15)) });   // Veterans Day, a Wednesday
+  hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { people: ['rep@ex.org'] } });
+  hbAs_(sb, 'owner@example.org');
+  sb.__props().HANDBOOK_REMINDERS = 'on';
+  sb.hbSearchConfig_ = () => ({ holidays: Object.assign({}, un, { checked: '2026-11-11' }) });
+  const r = hbPlainV_(sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, r.sent], ['ok', 1], 'THE CASE: a federal-only holiday no longer keeps the handbook quiet while Team Tools mails');
+  assert.ok(/could not read the company holiday calendar/.test(r.holidaysUnknown), 'and the run records why');
+  // The page's federal line names what "federal" now means.
+  const page = vm.createContext({ String, Number, Date });
+  vm.runInContext(extractFnFrom(HB_PAGE_SRC(), 'hbReminderRunText_'), page);
+  const now = Date.UTC(2026, 11, 25, 16);
+  assert.ok(/no company holiday calendar \(no Company Holidays tab, or an empty one\)/.test(page.hbReminderRunText_({ at: now - 1000, status: 'ok', sent: 1, overdue: 1, holidaysFederal: true }, now)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

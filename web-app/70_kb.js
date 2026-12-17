@@ -710,8 +710,16 @@ function kbMirrorSearchConfig_() {
  *  `source` 'company' = the CDR Report's Company Holidays tab; 'federal' = its
  *  fallback (the tab is absent, empty or could not be read) — said, never
  *  passed off as the company's. `checked` lets the handbook tell a copy that
- *  stopped being refreshed (the nightly job, purgeOldDiagnostics). */
+ *  stopped being refreshed (the nightly job, purgeOldDiagnostics).
+ *  FO-28-67 (Cycle 28, operator 2026-12-17): 'unreadable' = the tab could not
+ *  be read — F31's ONE test, `holidayCalendarUnreadable_`. Team Tools' routine
+ *  mail reads that state as weekends only, so the copy carries no dates and the
+ *  reason; the handbook reads it as "not known" and sends on weekdays, saying
+ *  why. Copying the federal list there kept a federal-only holiday quiet in the
+ *  handbook alone. */
 function kbHolidayMirror_(todayIso) {
+  const unreadable = holidayCalendarUnreadable_();
+  if (unreadable) return { dates: [], source: 'unreadable', why: String(unreadable).slice(0, 200), checked: String(todayIso) };
   const y = parseInt(String(todayIso).slice(0, 4), 10);
   let src = null;
   try { src = getCdrCompanyHolidayRanges_(); } catch (e) { src = null; }

@@ -6556,6 +6556,16 @@
     "sendCallNotesWeeklyDigests"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "FO-28-67 (Cycle 28): the handbook's holiday copy carries 'unreadable' through holidayCalendarUnreadable_",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "kbHolidayMirror_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -15338,7 +15348,7 @@
   "kbHolidayMirror_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "fbfb920cf3496f55"
+   "sha": "4450b9cd9f19394b"
   },
   "kbImageItem_": {
    "file": "70_kb.js",

@@ -1993,7 +1993,7 @@ function hbReminderRunText_(o, nowMs, runMaxMs) {
   if (o.status === 'idle') return ' Last run ' + when + ': not sent — ' + (o.holiday ? 'a company holiday.' : 'a weekend.') + pend;   // 26post R8: workdays only; FO-26-49: holidays
   // FO-26-49: a run that could not see the company holidays says so.
   var hol = o.holidaysUnknown ? ' Company holidays were not known (' + String(o.holidaysUnknown).replace(/\.$/, '') + '), so a holiday on a weekday is emailed like any day.'
-    : (o.holidaysFederal ? ' The company holiday calendar could not be read in Team Tools, so the federal holidays were used.' : '');
+    : (o.holidaysFederal ? ' Team Tools has no company holiday calendar (no Company Holidays tab, or an empty one), so the federal holidays were used.' : '');
   if (o.status === 'running') {
     // FO-26-95: past any execution's length (the server's number) it was cut
     // off; the next run takes over and emails the admins.

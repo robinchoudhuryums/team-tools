@@ -151,7 +151,10 @@ function hbReminderWorkday_(iso) {
  *  for `todayIso`. {known, dates: {iso: true}, source, why}: not known when the
  *  copy is missing, malformed, from the future or older than
  *  HB_HOLIDAY_MIRROR_MAX_DAYS — then the run sends on a weekday as before and
- *  SAYS the holidays were not known (never read as "no holiday", INV-187). */
+ *  SAYS the holidays were not known (never read as "no holiday", INV-187).
+ *  FO-28-67: a copy whose source is 'unreadable' (Team Tools could not read
+ *  the Company Holidays tab) is not known either — Team Tools' own routine mail
+ *  goes out on weekdays then (F31), and so do these, with the reason. */
 function hbHolidaysKnown_(h, todayIso) {
   const out = { known: false, dates: {}, source: '', why: '' };
   if (!h || !Array.isArray(h.dates) || !/^\d{4}-\d{2}-\d{2}$/.test(String(h.checked || ''))) {
@@ -161,6 +164,10 @@ function hbHolidaysKnown_(h, todayIso) {
   const age = Math.round((Date.parse(String(todayIso) + 'T12:00:00Z') - Date.parse(h.checked + 'T12:00:00Z')) / 86400000);
   if (!(age >= 0) || age > HB_HOLIDAY_MIRROR_MAX_DAYS) {
     out.why = 'Team Tools\' copy was last refreshed ' + h.checked;
+    return out;
+  }
+  if (h.source === 'unreadable') {
+    out.why = 'Team Tools could not read the company holiday calendar' + (h.why ? ': ' + String(h.why).slice(0, 160) : '');
     return out;
   }
   h.dates.forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) out.dates[d] = true; });
