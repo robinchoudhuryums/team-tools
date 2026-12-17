@@ -1482,7 +1482,7 @@ function drSlaAdminView_() {
  *  days (M6); unknown depts and entries equal to the default are dropped (keeps
  *  the map lean). Stored with `_unit: 'days'`, which retires a legacy hours map.
  *  Writes an AdminConfigChange audit row. */
-function saveDeptRequestSla(map) {
+function saveDeptRequestSla(map, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -1500,10 +1500,13 @@ function saveDeptRequestSla(map) {
       if (d === def) continue;                        // equals default → omit (lean map)
       clean[canon] = d;
     }
-    propSetBounded_('DR_SLA_TARGETS', JSON.stringify(Object.assign({ _unit: 'days' }, clean)), { hint: 'remove an override' });
+    // F15 (Cycle 28): a department's target is merged by name onto the stored map.
+    const w = adminCfgSave_('deptSla', clean, baseline, { merge: 'map', current: function () { return getDeptRequestSlaConfigFull_().map; },
+      write: function (v) { propSetBounded_('DR_SLA_TARGETS', JSON.stringify(Object.assign({ _unit: 'days' }, v)), { hint: 'remove an override' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
-      'Updated Dept-Request SLA targets (' + Object.keys(clean).length + ' override(s))', emp.email);
-    return { success: true, targets: clean };
+      'Updated Dept-Request SLA targets (' + Object.keys(w.value).length + ' override(s)' + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', emp.email);
+    return { success: true, targets: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Daily manager-tz reminder of OPEN department requests past their SLA — a
@@ -1562,18 +1565,21 @@ function sendDeptRequestReminderDigest() {
     // 26post R1: not on a weekend or a company holiday. What is overdue then
     // is still overdue on the next workday, so nothing is lost.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('deptReqReminder'); return mailSkippedOutcome_('sendDeptRequestReminderDigest', day); }
+    if (!day.send) { stampDigestLastRun_('deptReqReminder', null, day.why); return mailSkippedOutcome_('sendDeptRequestReminderDigest', day); }
     // #2 (INV-151): while the consolidated daily brief is on, the SLA overdue
     // list rides the 8am brief instead. Stamp the heartbeat first — the
     // trigger ran; a dead trigger stays detectable.
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
+    // F30 (Cycle 28): …for the managers the brief REACHES. One who turned the
+    // brief's email off is sent this reminder as before the brief, so the run
+    // goes on for them (briefStandDown_ records the rest: 'suppressed' / 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'deptReqReminder', 'deptReqReminder', null);   // G3
+    if (stand.covered.length && !stand.apart.length) {
       stampDigestLastRun_('deptReqReminder');
-      logDigestDelivery_('deptReqReminder', getManagerEmails_(), 'suppressed', null, 'rode the daily brief');   // G3
       Logger.log('Dept-request reminder: consolidated into the daily brief.');
       return { outcome: automationOutcome_('ok') };   // ST2: the decision ran clean
     }
-    const mgrEmails = getManagerEmails_();
+    const mgrEmails = stand.apart;
     if (!mgrEmails.length) { Logger.log('No manager emails — skipping dept-request reminder.'); return { outcome: automationOutcome_('idle') }; }
     const overdue = deptRequestsOverdueOpen_();
     stampDigestLastRun_('deptReqReminder');

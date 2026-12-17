@@ -117,6 +117,19 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   with the live plans that still list it, and the author's plan card says
   how many items are gone. Verify: the F50 pin and DOM drive.
 
+  **A SIXTH instance (Cycle 28 F35, 2026-12-14): work deferred, reported as
+  work failed.** Since S2 the call-data read-ahead stops at
+  `CDR_WARM_BUDGET_MS` and leaves the remaining Stats windows for the next
+  hour's run. It pushed the windows it left onto the same list as the reads
+  that failed, so any run that hit its budget ended `partial`, stamped
+  `AUTOMATION_LAST_ERRORS` and sat on the health dot — every hour of a busy
+  morning, for a job doing exactly what it was built to do. Windows left are
+  counted apart; a run where nothing failed ends `idle` (an earlier failure
+  is neither cleared nor repeated) and does not keep its marker, so the next
+  run reads the rest. A read that did fail is still `partial`, with the
+  count of windows left beside it. What this gives up: a read-ahead that
+  never finishes is now quiet (FO-28-17). Verify: "Cycle 28 F35" (INV-502).
+
 <a id="g03-roster-inclusion-goes-through-emprosteremail-row-the"></a>
 
 - **Roster INCLUSION goes through `empRosterEmail_(row)` — the one predicate
@@ -150,6 +163,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 **Who a holiday credits is one rule (Cycle 27 A1, 2026-12-11).** The payroll walks see offboarded reps by id (`payrollSubjectId_`), so each surface that credits a company holiday also had to decide whether a leaver is credited. The export's holiday list left out a leaver with no EndDate ("when they left is not known"); the pay-period close card credited every one of them — every rep offboarded before EndDate existed carried Thanksgiving hours on November's card. `payHolidayCovers_(bounds, offboarded, date)` is now the one rule (inside the roster dates; off the roster only up to an EndDate), asked by the export list, the close card, the pay statement and Team Punches; `empDatesCover_` is asked only through it (a derived pin), and the close card names a leaver with no date who worked in a crediting period rather than crediting or hiding them (INV-530).
 
 **When a holiday credits is one rule too (Cycle 28 F39, 2026-12-11).** The pay statement and the close card credit a company holiday only once the day has come ("up to today"); the export's holiday list credited every holiday inside its range. A manual export of a period that holds Christmas, run before it, listed eight hours a rep to enter in ADP for a day that had not happened — and, for anyone who then left before it, hours never owed. `exportHolidayCredits_` now takes the managers' today and returns `{credits, later}` (`exportHolidaySplit_`); `generateExportSheet_` and `exportAdpRange` pass the later ones on, and the dialog says "Not credited yet — the day has not come: …. Export again after it for its hours." "Today" is the managers' day (`CONFIG.MANAGER_TIMEZONE`), the pay statement's rule. RULE: when two surfaces show one credit, WHO and WHEN are both asked of one rule. Verify: the pure pin "Cycle 28 F39" (the export itself driven, the managers' timezone asked for) + the P2 export DOM drive (INV-524, INV-530).
+
+**One more walk that did not ask (Cycle 28 F13, 2026-12-14).** `managerGetUnresolvedActionCount` skipped a roster row only when it had no Sheet id. Offboarding clears the email and KEEPS the Sheet id, so a leaver's open action flags were counted on the Team Notes badge and the Admin KPI for ever — beside a list that left them out (FO-26-44), so the badge could say more than the list held. The walk asks `empRosterEmail_` now, and an offboarded rep's Sheet is not opened. Verify: the pure pin "Cycle 28 F13" (INV-183).
 
 <a id="g04-a-declared-but-unread-config-key-enum"></a>
 
@@ -188,6 +203,16 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   as the sorted one. The three M1 columns got cases two months later; this
   one was never noticed because nothing fails. The pin derives the sortable
   keys from the column definitions and requires a case for each.
+
+  **AMENDED (Cycle 28 F30, 2026-12-14): a flag key nothing declares.** The
+  mirror image of a declared key nobody reads: `getFlag_('managerBrief')` in
+  `getMyNotifyPrefs`. The registry's key is `managerDailyBrief`;
+  `managerBrief` is the brief's EMAIL TYPE and its heartbeat key, so the
+  literal looked right in review. `getFlag_` answers falsy for an unknown
+  key, so the settings note it gated was simply never drawn — no error, no
+  failing test, for the life of the feature. The seams audit of 2026-12-11
+  named it (SF-2); the pin now derives every `getFlag_('…')` literal in the
+  server source and requires each to be a `FEATURE_FLAGS` key (INV-528).
 
 <a id="g05-cdr-enrichment-in-managergetshiftstats-is-best-effort"></a>
 
@@ -528,6 +553,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   punches only when that signature is unchanged. A failed ask judges on what
   the window has.
 
+**AMENDED (Cycle 28 F41, 2026-12-16): a column-J mark describes the row it was written for.** 26post R18 writes "Suggested lunch (none punched)" in column J on the two Lunch rows a manager saves from the offered suggestion, and only while the day still qualifies. Two later edits left the mark on rows it no longer described. (1) *A moved suggested lunch.* A manager who opened the day again and changed the lunch's time saved the manager's own lunch — but the update rewrote the time and type and left J, so the export's suggested-lunch list still named it. `managerSaveDay` now reads each lunch row's mark into its snapshot, and an update that rewrites a marked lunch row (`managerSugLunchRow_`, pure) clears the mark on BOTH lunch rows: one moved half is enough, the pair is no longer the suggestion. (2) *A resumed shift.* `resumeShiftForEmployee_` converts the Clock Out into a Lunch Out and rewrote its column K (Cycle 27 A2) but not J, so an Inferred or Confirmed mark that described the Clock Out stayed on a break — and an Inferred one put that break on the export's inferred list. It clears J beside K. A save that leaves the lunch alone keeps the mark. Verify: "Cycle 28 F41" (driven over a fake Timesheet; bitten) and the T3 resume pin's column-J record (bitten) (INV-587).
+
 <a id="g16-cn-date-local-is-a-sheets-coerced"></a>
 
 - **`CN.DATE_LOCAL` is a Sheets-coerced Date on read.** The
@@ -736,6 +763,19 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 **AMENDED (26post QA-R2, 2026-12-01): a write to many rows is planned before the lock and made in runs under it.** `qaSetRecordingsAgent` sets one agent on a group of recordings. Its first draft looked each recording up, read its row and wrote two cells, in a loop under the ScriptLock: about a third of a second a recording, so a group of sixty held the one project lock for some twenty seconds — longer than a punch waits for it. It now resolves the roster id and finds the rows before the lock, covers them with ONE read under it (each row re-checked by its id, g164), and writes each column as one range per run of neighbouring rows — recordings dropped in together are neighbours, so sixty are two writes. `qaTakeNext` reads the whole tab before the lock and re-reads only the chosen row under it. `removeExpiredQaAudio` removes a recording's mailbox messages outside the lock and changes the sheet under it, one recording at a time. Pinned by the write log of the "QA-R2 (driven)" tests: which calls fall between `lock` and `unlock`, and how many.
 
 **AMENDED (Cycle 28 F23, 2026-12-12): the bulk resolve was the single resolve in a loop, under the lock.** `resolveDeptRequests` looked each selected request up, read its row and wrote its cells one request at a time — fifty requests were fifty reads and about two hundred single-cell writes while every punch and note save in the project waited. It now reads the RequestId column once and the selected rows in ONE covering read, judges each request from that block (the row must still carry its id — g164), and writes the resolve cells as blocks of neighbouring rows × neighbouring columns (`drRunWrites_`, built on QA-R2's `qaRowRuns_`): fifty requests sent one after another are two writes. The block that holds Status is written LAST in each run, so a row never reads resolved before the rest of its cells are in; a run whose write throws is named in `failed`, request by request, and its Status is left open. The audit rows are appended after the lock is released — they change nothing a lock holder reads — and the list cache is bumped once. Two windows this opens are known and left (FO-28-15): a run whose first block went in and whose Status block failed keeps resolved-at / by / via on rows still open, and an execution that dies between the write and the append leaves resolved rows with no audit row. How long the lock is now held was not timed. RULE: under the lock, plan the reads and writes for the SELECTION, not for each member of it. Verify: the two "Cycle 28 F23" pure pins — the plan, and the endpoint driven with its read and write counts (INV-549).
+
+**AMENDED (Cycle 28 F12 + F61, 2026-12-15): the caller before the lock, and the allowance before it too.** `kbRecordView` took the user lock and only then read who was calling — F58's rule (a refused caller must not wait on a lock, then hold it), on the user lock. That lock is a single lock for everyone (F42), so a caller who would be refused anyway waited behind, and then held up, every rep's view rows and Scratchpad lease checks. The caller and the arguments are read first now, then the hourly allowance (g167), and the lock is taken for the one append. The handbook's two writers that gained a limit — `hbMarkRead` and `hbSubmitQuiz` — ask it before `hbWithLock_` for the same reason: a refusal that needs no sheet must not cost a lock. Both COUNT only after the row is written, outside the lock: a write that failed has spent nothing. RULE, extended: everything that can refuse without the store — who, what, and how often — is asked before the lock. Verify: the pure pins "F12 (Cycle 28)" (the order read off a call log) and "F61 (Cycle 28)" (a refusal takes no lock) (INV-117, INV-424).
+
+**AMENDED (Cycle 28 F6, 2026-12-16 — FO-26-73): the confirm must cover what the write REPLACES.** `kbImportDataTable` is two presses: Preview parses the file and returns a fingerprint, Import sends it back and the server writes only when the file still hashes to it (cycle 26 F37). The fingerprint was the FILE's alone. Two admins previewing the same table — or one admin whose page sat open while a colleague imported a newer file, or edited a row on the sheet — could each confirm, and the later press wrote its older file over the newer table, with every check passing. The tab is now read before the fingerprint is computed, and the fingerprint is `<file sha256>:<table sha256, first 16>`; the write repeats that read under the lock, and a press whose file part matches but whose table part does not is refused: "The <label> table was changed after your preview — another import, or an edit on the sheet. Nothing was changed. Pick the file again and check the new preview against the table as it is now." Reading the table in the write costs a full-tab read under the lock, which the write already made (it needed the old width); the preview's extra read was not timed (FO-28-54). RULE: a confirmation is of a CHANGE, and a change is a before and an after — fingerprint both. Verify: "Cycle 28 F6 (driven)" (bitten) and the F37 pin (INV-574).
+
+**AMENDED (Cycle 28 F15, 2026-12-16 — FO-26-59): the F18 rule reaches every Config card.** Cycle 26 F18 made the feature toggles and the retention windows send what the page had loaded, so the server wrote only the difference. The other twelve Admin → Config saves — department emails, state tax rates, update suggestions, email templates, quick links, auto-tag rules, Spanish and QA members, break schedules, QA scorecard criteria, Dept Request SLA targets and the AI guidance settings — still sent the page's whole copy, so a tab left open wrote back over anything another admin had saved since. `ADMIN_CFG_PROPS` now names each card's Script Properties, `adminCfgStamp_` is the MD5 of their raw values, and `getAdminConfig` ships `cfgStamps`. Every save sends `{stamp, value}` and goes through `adminCfgSave_`: no stamp is a stale page, refused before the lock; under the lock a stamp that has moved is MERGED for a keyed map (`adminCfgMergeMap_` — what this page changed is applied onto the stored map, and a key somebody else moved differently is a conflict, refused naming "Card — key") or a member set (`adminCfgMergeSet_` — adds and removes, never a conflict), and REFUSED by name for a whole-value card (templates, break schedules, scorecard criteria), whose entries a merge could not line up. The caller gate and validation stay before the lock. Verify: the four "Cycle 28 F15" pins — the merge grid, the stale-tab drive of `saveDepartmentEmails` (bitten), the member set and the templates refusal, and the derived net that holds every save to `adminCfgSave_('<card>'` and the page to `cnCfgBaseline_` (INV-578).
+
+**AMENDED (Cycle 28 F66b, 2026-12-16 — FO-26-83): the caller-before-lock net covers every gate.** F58's pin derived its set from the endpoints gated by `getEmployeeInfo_` — the trigger-handler endpoints gated by `assertManagerCaller_` (the purges, the digests, the hourly dispatcher) were outside it, so moving one of their gates after `waitLock` would have passed. The net now requires every public `getScriptLock` waiter to be gated by `getEmployeeInfo_`, `assertManagerCaller_` or to be the named token exception `submitFormByToken`; it checks the order for the `assertManagerCaller_` set and DRIVES it with nobody and with a signed-in rep (each refused, no lock asked for), drives the token endpoint with malformed tokens, and drives the role-gated F58 set with a signed-in rep. Verify: "F66(b)" (bitten by moving `purgeOldDiagnostics`'s gate after its lock) (INV-594).
+
+
+**AMENDED (Cycle 28 F62b, 2026-12-17): a limit's count is a read-then-write too.** The handbook app's per-reader windows (`hbWindowTake_`, `hbWindowCount_`) read the count from the script cache, let the request through, and on commit wrote the count they had READ plus one. A burst of parallel requests each read the same count and each wrote the same number, so ten requests counted as one and the limit never held. `hbWindowBump_(key, windowMs)` re-reads the count and adds one under the user lock, as it stands when the row is written. The lock is best-effort — `tryLock(2000)`, and a refused lock still writes — because a limit must never be the thing that blocks a reader (F52's fail-open direction). RULE: a counter's write adds to the value it finds, never to the value its caller read. Verify: "F62(b)" (a driven burst; INV-603).
+
+**AMENDED (Cycle 28 F52a, 2026-12-17): a duplicate is decided where the row is written.** A recording dropped into QA is refused as a duplicate at `qaUploadBegin` when a live row has the same name and size. Two managers dropping the same file within seconds both passed that check — neither row existed yet — and both finished, so the queue held the recording twice. `qaUploadFinish` now asks the same question again (`qaUploadDuplicateOf_`, pure) over the whole index UNDER the lock that writes the row, and on a match answers `{success, duplicate: true, fileId}` and writes nothing; the page counts it "already in the queue". The check at begin stays, because it saves a whole upload in the common case. The losing upload's stored pieces are left to the abandoned-upload sweep rather than removed inside the lock (FO-28-64, won't do). RULE: a uniqueness check made before the lock is advice; the one that counts is made where the write is. Verify: "F52(a) (driven)" (bitten) (INV-606).
 
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
@@ -1009,6 +1049,9 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   `SUITE_UNMARKED_OK_UNTIL`, never on a project marked prod). Verify: the
   instance-guard pins.
 
+**AMENDED (Cycle 28 F82, 2026-12-16): the production guard reaches a test run on its own.** `runAllTests` and its parts refuse a project marked prod, but a single `test_*` function picked in the editor's function menu, or `cleanupTestData` run by hand, checked only WHO was calling — so one integration test run alone on production wrote its TEST rows to the live stores. The four runners now set `_SUITE_RUNNER_` after their own checks; `_assertSuiteCaller_()` with no label, which every `test_*` calls first, refuses prod outside a runner, and so does `cleanupTestData`. The WHO check still runs first (cycle 22 S1). `runSmokeTests` is unchanged — it is the prod check, and its integration cases SKIP. No stashing test can now run on prod, so restoring a killed run's stash is a DEV step. Verify: "F82" (driven over the real guard; both checks bitten) (INV-596).
+
+
 <a id="g27-pto-balance-transitions"></a>
 
 - **PTO balance transitions.** `updateTimeOffStatus` only changes
@@ -1189,6 +1232,10 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   Team Metrics** — the line under the table says so.
 
 **AMENDED (26post Payor 1, F36 — operator 2026-11-24): a team total that one or two people make is theirs.** The rep view of Team Metrics shipped `teamTotals` whole, and since M1 that object carried the team's outbound calls — placed, connected, talk — which on this team are made by one or two bilingual reps. A "team" figure with one contributor is that person's figure. The operator's ruling: reps do not need it. `teamTotalsForRep_` copies the totals without any key that begins `outbound`, and rebuilds `adjusted` with only its intake half — Handled calls and Talk incl. outbound give the outbound figure back by subtraction, so they go too. The rep view carries no `outboundMeta` at all (the field-by-field copy FQ7 added went with it). Managers get the whole object, and a rep's OWN outbound calls on My Stats are untouched.
+
+**AMENDED (Cycle 28 F29, 2026-12-15 — SF-8 of FO-27-4): a team total is theirs on ANY day one or two people made it — and a deny-list is not a whitelist.** F36 took the outbound totals out of the rep view by name, because one or two bilingual reps make them. Two things were left. (1) *The builder was still a copy.* `teamTotalsForRep_` copied every key that was not on its deny-list, so the next total added for managers would have reached every rep with no line of the rep view changing — the FQ7 lesson above, one level up. It is an allow-list now: the fields the rep page draws are named, and nothing else is sent. (2) *Every figure is one or two people's on a thin day.* On a weekend shift, a holiday, or any day two reps took calls, "Team: answered 41, missed 6" is those two colleagues' day, read by everyone. The My Stats team line has had a floor of three since it shipped (INV-124); the Team tab had none. Each group of figures now rides behind the count of reps who MADE it — a rung call, a call on the transfer report, a note, a timed intake form — and is sent only when nobody made it or at least three did. An unknown count is withheld, never assumed. The count is of contributors, not roster rows: a team of nine with two people on shift is a cohort of two. The payload says what it withheld and the floor it used, so the page draws a dash with the reason ("Fewer than 3 reps took calls in this day, so the team figure is not shown — it would be one or two people's own") rather than an empty cell that reads as missing data, and carries no floor literal of its own (g131). A trend day under the floor is nulled and marked; the per-day count is not sent, since "2" beside a date is itself the disclosure. The queue and department rows are no longer sent to a rep at all — the rep page never drew them, and a queue one rep transfers to is that rep's count. *Not changed:* the Dashboard's Team / Department card shows a period aggregate with no floor by the operator's decision of 2026-08-06, so the two surfaces now differ (FO-28-36, the operator's). **The check when a figure is labelled "team":** ask how many people it can be on the quietest day it will be shown for. Verify: the six "Cycle 28 F29" pure pins and the "F29 DOM (Cycle 28)" drive (INV-561).
+
+**AMENDED (Cycle 28 F27, 2026-12-16 — FO-26-81): who is working is one rule.** Since 22post C-3 a member outside the Philippines team who is using the app counts as in on every live view (`presenceDisplay_`). Spanish auto-assign (SP1) asked its own question — an open punch on today's Timesheet — so a member present by activity was never given a request, and the two surfaces disagreed about the same person. `spanishWorkingMembers_` now asks `presenceDisplay_` with the member's Philippines flag and the presence map `spanishMembersOnShift_` reads once; on lunch or clocked out is never working, the Philippines team is by punches, and an unread presence map falls back to punches. Verify: "Cycle 28 F27 (driven)" (bitten) (INV-581).
 
 <a id="g34-fire-and-forget-email"></a>
 
@@ -1527,6 +1574,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **THE LESSON: a finding that says "needs the real data" is a request, not a deferral.** F39 sat deferred for a cycle. One xlsx settled it in an hour, and turned up four things no reading of the code could: an untitled column of 567 acceptance cells, a state listed twice, a date in a code column, and ten spilled columns that made fifteen lines of preview noise.
 
+**AMENDED (Cycle 28 F5, 2026-12-16): a third answer for a listed city — "cannot tell".** The operator's decision of 26post R7 made a listed city's Accepts cell serve unless it held a word of refusal, and the refusal list was the warehouse note's (`LOC_ACCEPTS_NO_`). That list knew "no", "not", "never", "except" — not the words a person writes when a city is only partly served: "N. Dallas only", "Downtown", "Excludes PMD", "Call to confirm". Each read as served, and the rep was told yes for every address in the city. The fail direction had been chosen for the whole cell (serve unless refused); it had not been chosen for a cell the reader does not understand, and the default answered for it. `locCityAccepts_` now reads three ways by token: a refusal (`LOC_CITY_REFUSE_` — the warehouse list plus won't, unable, closed, declines, discontinued, suspended, nobody …) is no, except no/not/none before a no-limit word ("No restrictions", "No minimum"); a part-of-city, exclusion or unsure word (`LOC_CITY_PART_`, `LOC_CITY_UNSURE_`) is "cannot tell"; a single letter counts only as the whole cell ("N" is no, so the "N." in "N. Dallas" is not); anything else serves, as the operator decided. The check answers yes when any row for the city serves, then "cannot tell" naming the cell and asking to confirm, then no; the city line says "cannot tell — confirm" under the warning. The vocabulary is the scan's guess at the real sheet's words, not a reading of it (FO-28-53 — the operator's: these lists, or ST4's typed column). Verify: "Cycle 28 F5 (driven)" (four mutations, all bit) and the 26post Accepts pin (INV-575).
+
 <a id="g42-intake-ppd-controls-are-engine-safe-via"></a>
 
 - **Intake PPD controls are engine-safe via CANONICAL-ENGLISH VALUES, not
@@ -1768,6 +1817,14 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   **The generalizable rule: an aggregate is a coverage surface even when it
   never touches the helper.** Ask what a function DERIVES from a best-effort
   read, not which helper it calls.
+
+  **AMENDED (Cycle 28 F96c, 2026-12-16): the Log's filter chips.** After a
+  read of today's notes failed with none held, the chips under the stack
+  each read 0 — beside tiles that still showed the day's counts, which a
+  reviewer saw in `cn-log-error-light-wide.png`. A chip whose population
+  could not be read now shows a dash titled "Today's notes could not be
+  loaded" (`aria-label` "not loaded"), and a good read counts again. Verify:
+  the DOM drive "Cycle 28 F96(c)…" (bite-checked).
 
 <a id="g49-a-value-written-to-a-data-attribute"></a>
 
@@ -2228,6 +2285,16 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **AMENDED (Cycle 28 F68, 2026-12-11): the job that sends payroll said ok when it had not.** `sendAutomatedExport_` caught every failure — no manager address, a Sheet that would not generate, an attachment or a send that threw — emailed a failure notice, and returned nothing; `runDailyExportCheck` then ended `ok`. So the one sign that a period's export never arrived was an email, and where the cause was the mail itself (no recipients, the day's quota) there was no sign at all. The function now returns how it ended, and the check ends `failed` through the run-outcome contract with each failure named by `automatedExportFailure_`: the period, the cause, whether the export Sheet exists all the same (so nobody re-runs it and makes a second), and whether the failure email itself could not be sent. The heartbeat is still stamped — the check ran; the stamp says the export did not. Left as they are: an export that was not generated at all still ends `ok` ("no punches" is fine; FO-28-6 asks about the unreadable-archive case). **And it stays said (FO-28-7, operator 2026-12-11):** the export is attempted only on the morning after its period ends, so the NEXT morning's check had nothing to do, ended `ok`, and cleared the stamp — the failure was on the health dot for about a day. Each failure is now recorded by period (`EXPORT_FAILED_PERIODS`) and the check keeps ending `failed`, naming it, until a manual export covers the whole period (or the same period is sent on a re-run); a list that cannot be read ends the run `idle`, so the stamp stands rather than being cleared on a guess. RULE: a helper that catches its own failure RETURNS it, and a job that runs daily over a once-a-period task must remember the task's failure itself — its next run is not evidence the task was done — a `catch` that only emails has told nothing the job can count. Verify: the pure pin "Cycle 28 F68" (INV-547).
 
+**AMENDED (Cycle 28 Batch 4 — F14, F34, F60 — 2026-12-14): three places a run that went wrong read as one that went well.** (1) *The jobs table.* A heartbeat row's Status came from its own `stale` / `neverRan` flags, so a job that ran this morning and stamped a failure — or a partial run — read "OK" in the table, directly under the finding that named it. A fresh heartbeat says the trigger ran; the row now also reads the problem list by its `errorKey` and says "Failed", or "Ran in part", with the finding's own text (INV-489). (2) *The delivery log.* `DIGEST_DELIVERY_LOG_FAILS` counted rows the log could not write, and the Email deliveries fold was its only reader — an admin who did not open that fold saw a clean dot over a log with holes in it. It is one `deliveryLog` line on the problem list for 48 hours after the latest failure (INV-265). (3) *The handbook's reminder run.* A run the platform cut off on a Friday left a `running` record for the next run to find and report (FO-26-95); Saturday's run, which sends nothing on a weekend, wrote "not sent" over it, and Monday's run found nothing to report. A run that sends nothing now leaves a run in progress alone and carries a cut-off one as `cutOffPending` until a run that sends reports it (INV-553). Verify: the "Cycle 28 F14", "F34" and "F60" pins.
+
+**AMENDED (Cycle 28 Batch 5 — F77, F37 — 2026-12-14): an empty picker, and a flag drawn from a day nobody holds.** (1) *The employee list.* `getEmployeesList` answering `{error}`, or failing, drew "Pick an employee…" over nobody in Issue Docs and an empty board with an empty filter in Coaching — a manager read it as "no employees". Both now say "Could not load the employee list" with the reason, and what that leaves incomplete; the next good read clears the sentence without touching the form (INV-557). (2) *Team Punches' activity flags.* The activity store keeps 14 days; Team Punches reaches 30. For a day older than the kept activity the read ANSWERS — with no rows — and the flag rule read that as "no app activity while clocked in" for every clocked-in Philippines-team row. Day Edit already asked whether the day is held; Team Punches did not. One guard, `actDayHeld_(read, dateIso)` (not `noLog`, and not before `keptFrom`), is asked by both, and `managerGetTeamActivity` ships `noLog` so the page can tell "no log exists" from "nobody was active" (INV-187). RULE: before drawing a judgement from a read, ask whether the read COVERS the thing judged — an answer with no rows is not coverage. Verify: the two "Cycle 28 F37" pure pins and the "Cycle 28 F77 DOM" drive.
+
+**AMENDED (Cycle 28 F62a, 2026-12-17): a busy lock at a run's start is not a failed run.** The handbook app's reminder run claims its run under the handbook lock. It waited the page's 10 s and, refused, stamped the outcome `failed` — over a record that said another run was IN PROGRESS — and emailed the admins. A slow 8 am (a long run the day before still writing, a busy reader burst) produced a failure alert about nothing and erased the evidence of the run that was working. The claim now waits `HB_REMINDERS_CLAIM_WAIT_MS` (60 s; a trigger, not a page, is waiting), and `hbWithLock_` says `busy` when refused. Busy while the outcome reads `running` and `hbRunCutOff_` says it is not cut off → the run returns skipped and writes nothing. Busy with no run in progress, or with a cut-off one, still fails: then whatever holds the lock is what a person should look at. RULE: an outcome a run writes about itself must not overwrite one that describes another run. Verify: "F62(a)" (driven with a busy lock that records its wait; INV-602).
+
+**AMENDED (Cycle 28 F52b, 2026-12-17): an added source that cannot be read must not shrink the answer.** "Who took these calls?" counted only the DQE rows — inbound calls — so a rep who only placed calls that day was never suggested. `qaActiveDaysFor_` now also reads the CDR Report's Outbound Calls tab, by header and over a date span, into the same per-day map. The read is best-effort in ONE direction: an absent or unreadable tab sets `outbound: false` and leaves the DQE answer exactly as it was — it never fails the read and never empties a suggestion — and the page says so ("the Outbound Calls tab could not be read, so only inbound calls were counted"), so the narrower answer is not taken for the whole one. RULE: when a second source WIDENS an answer, its failure returns the narrower answer, labelled — never no answer. Verify: "F52(b) (driven)" (bitten) (INV-607).
+
+**AMENDED (Cycle 28 Batch 18 — SF-10, 2026-12-17): a warning the server sends must have a reader.** The payor import built `importDateWarning` ("the table was replaced, but its import date could not be saved") and sent it, and the page never showed it; the preview's `currentNoteError` was the same. The toast now includes the import-date warning and the preview says it cannot tell whether the standing note changes. A derived net checks that every server property named …Warning(s) is read by some page; …Error properties are FO-28-71. Verify: the SF-10 drive and net (INV-535).
+
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
 - **An UNKNOWN duration is not the same as an elapsed one — never substitute
@@ -2435,6 +2502,31 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   TRUI-2 Node pin + the DOM drive (dark mode, `--ink` near-white, stroke and
   fill both read `#101418`).
 
+  **AMENDED (Cycle 28 F90 + F94, 2026-12-16): two more surfaces that do not
+  flip.** The finished-copy email preview in Issue Docs is a picture of an
+  email, which is white wherever it is read, yet it drew on the theme's card
+  with the email's own `#555555` paragraph — 2.6:1 in dark mode. It is drawn
+  on the email's white with dark text now. And a NATIVE control is drawn by
+  the browser from `color-scheme`, which no token reaches: it was set for four
+  input types only, so in dark mode a bare select, every checkbox and radio,
+  the file chooser and the scrollbars were light on dark panels. It is set
+  per mode on the root, and the print block forces `light` (INV-569). Four
+  more dark-mode text pairs F90 fixed were the `-2` grey on a tinted surface
+  (`--muted-2` is AA on the paper only) and the chapter colour on a selected
+  row — measured by the matrix's contrast sweep, six pairs before and none
+  after. Verify: the pure pins "Cycle 28 F90…" and "Cycle 28 F94…".
+
+  **AMENDED (Cycle 28 Batch 16, FO-28-29 + FO-28-27, 2026-12-17): the `-2`
+  grey on a tint, twice more — and an inline colour no dark rule can reach.**
+  QA → Log's "No" check chip drew `--muted-2` on its tint, 4.08:1 in dark mode
+  (the "Yes" chip was one of F90's six). Team Punches' "—" placeholder on a
+  flagged (amber) row read 3.7:1 in dark mode; it was written as an inline
+  `style="color:var(--muted-2)"`, which a `[data-mode="dark"]` rule cannot
+  override, so the three dashes now carry `.tcal-dash` and take `--muted`
+  inside a dark `.tcal-row-warn`. RULE: a colour that must change by mode or by
+  row lives in a class, never inline. Verify: the pure pins "Cycle 28 F90 +
+  FO-28-29…" and "FO-28-27 (Cycle 28 Batch 16)…".
+
 <a id="g59-the-coverage-planner-counted-a-rep-on"></a>
 
 - **The Coverage planner counted a rep on lunch as PRESENT until 2026-09-03 —
@@ -2534,6 +2626,15 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   underline on hover, and a label naming the destination); the filter row keeps
   the pill because it genuinely carries toggle state. Rule: reserve the pill for
   stateful toggles, use link treatment for navigation.
+
+  **AMENDED (Cycle 28 F96d, 2026-12-16): two chip rows must count the same
+  population.** Dept Requests' view chips counted what the 30-day range
+  shows; the department chips beside them counted every request loaded, in
+  every list, a request in two lists twice — so a department could read 12
+  and show 4. `drDeptCounts_` counts each request once, inside the range
+  shown; the chip names still come from every loaded department, so a filter
+  in use never vanishes (it may read 0, which is true for the range). Verify:
+  the pure pin "Cycle 28 F96(d) (driven)" (two mutations, both bite).
 
 <a id="g64-the-app-prints-through-one-media-print"></a>
 
@@ -2664,6 +2765,9 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   the old order. The script now refuses while that file differs from HEAD
   (staged or not) and says why; nothing is pushed.
 
+**AMENDED (Cycle 28 F65, 2026-12-16): the restore runs on EVERY exit, and a push is of a commit.** `bite.sh`'s `git checkout` was the last line of the script, so a Ctrl-C (or a killed CI step, or a closed terminal) while the harness ran left the MUTATION in the file — a broken file, committed by the next `git add -A`. The script now sets `trap 'git checkout -- "$file"' EXIT` and an INT/TERM/HUP trap that says `INTERRUPTED: <file> restored` and exits 130 — both set AFTER the dirty-file guard, so a refused run never checks out the work it refused to touch. The push scripts had the other half: `push-env.sh` and `handbook-push.mjs` swap `.clasp.json` and push the WORKING TREE, so uncommitted work went live in no commit, and a signal mid-push left the swapped file (for the handbook, the real script id in a tracked file of a public repository). Both now refuse uncommitted work under their app folder — a prod push always, a dev or handbook push unless `PUSH_ALLOW_DIRTY=1` (a dev push then lists what it pushes) — and put the committed `.clasp.json` back on a signal; a handbook `.clasp.json` that differs from its commit is refused whatever is set. Verify: the three "F65:" pins, each driven through the real script with a real signal (all bitten; the `bite.sh` trap by hand, since the tool cannot mutate the script it is running).
+
+
 <a id="g66-an-outerhtml-patch-replaces-one-element-so"></a>
 
 - **An `outerHTML` patch replaces ONE element, so that element must contain
@@ -2744,6 +2848,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   creating a scheduled call did neither, so the new task appeared only after a
   reload. `createScheduledCall` busts the server cache and `cnSchedCreate_`
   broadcasts the client invalidation. Verify: the CNUI-08 pins.
+
+**AMENDED (Cycle 28 Batch 18 — SF-7, 2026-12-17): a kept COUNT owes the same as a kept list.** A finished day's note counts are kept six hours (`cnwin:v2`), and only a manager's delete cleared them. A rep's text edit (which can make a note filler, or stop it being one) and the reconcile pass (which dates a hand-entered row onto a day) left the count stale for six hours. `updateCallNote` and `reconcileCallNotesCore_` now call `cnWinCountBust_` for the day they changed. A row typed straight into the Sheet with its own date has no app code to clear it (FO-28-70, carried by roadmap RM-3). RULE, extended: every writer of the store a count is kept from is classified — clears the day, touches only today (never kept), or writes nothing counted. Verify: the SF-7 drive and the SF-7 derived net over every Notes-sheet writer (INV-533).
 
 <a id="g68-an-async-prefill-must-fill-only-the"></a>
 
@@ -2950,6 +3056,41 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   shot. The button now sits on its own line under the day
   (`.pay-stmt-confirm-row`), where the adjustment lines already are.
 
+  **AMENDED (Cycle 28 F93 + F87, 2026-12-15): a seventh — a table cut in two
+  ranges, its buttons in the part that is cut.** The QA queue, QA coverage,
+  Team Punches' day table and Team Members were wider than their cards, and
+  each scrolled (or clipped) inside it with nothing to say so. Measured, a
+  table is cut in TWO ranges that need different answers: below the shell's
+  1024px a card is about 568px (the QA queue's 1456px of table in it), and
+  from 1024px to about 1400px — a laptop, half a 1920px screen — it is
+  700–850px (1155px of queue in 852 at 1100px). The matrix shot nothing
+  between 960 and 1440px, and no measurement it had fired: no page overflow,
+  no squeezed text. So the shared table answers each range: below 1024px a
+  row folds into a card of label/value pairs with its actions last
+  (`mt-cards`); from 1024px the action column is pinned at the right edge
+  (`mt-pin`), painting the row's surface under its tint; and every
+  `.m-table-wrap` fades the side that holds more. Team Members was a grid
+  that CLIPS, cut from 901px to 1123px — wider than any media fold could
+  name — so it folds by its own width, a container query. The Coaching board
+  dropped its two columns below 720px and was cut from 721 to 1023px; its
+  folds are the shell's breakpoint now. RULE: a table whose columns can hold
+  buttons says which range it is cut in, and answers that range — a fold
+  where the container runs out of room (the fifth lesson, again), a pinned
+  column where only the columns do. Verify: INV-564 + the `covered`
+  scenarios (INV-566).
+
+  **AMENDED (Cycle 28 F88, 2026-12-16 — FO-26-66): a table whose first
+  column names the row.** Team Metrics' Team table is 1474px of figures in a
+  366px wrapper on a phone and a 1192px one on a desk; scrolled to a figure,
+  the names were gone. It is not a table whose cut columns hold buttons, so
+  neither of the seventh lesson's answers fits: its FIRST column is kept in
+  place (`mt-stick` on the shared table) on the row's own surface, the left
+  fade is dropped so the names are not faded, and a rule on its edge says the
+  table is scrolled. Measured at 390 and 1440px: scrolled 400px, the Rep cell
+  sits at the wrapper's left edge, on top. Verify: INV-568.
+
+**AMENDED (Cycle 28 F95, 2026-12-16): ten cut or covered texts, measured before and after.** The scan's visual pass named ten places where text was cut or covered; each was measured with `probe.mjs` and fixed at the rule that cut it. (1) The sidebar user card's id read "E-10…" and the Settings label "Se…" when the What's-new star took its row: the row wraps (`.sb-theme`, `.sb-user-meta`) and the label and id do not shrink. (2) The Time / PTO Recent activity rail ellipsized its detail at laptop width: the detail takes its own grid row at every width, and the two pop-out overrides went (the A2 allowlist entry with them). (3) The Manage Time stat-tile captions were cut at 800–960 px: they wrap, and the pending caption's date is "Dec 20", since "12-20" broke at its hyphen once it could wrap. (4) The Log's handbook popover opened at a fixed 36 px and lay over the Issue field on a phone, where the label sits above it: it opens under the row (`top: calc(100% + 4px)`). (5) In the pop-out the Scratchpad's held-text banner squeezed a `flex: 1; min-height: 0` editor to one line: the editor keeps 7.5 em and the body scrolls. (6) The intake card placeholder was cut to "Not found on the card — ty": it is "Not on the card". (7) On a phone a small PDF box was hidden under its own handles: the box is a size container and one under 64 × 24 px draws its handles above it. (8) The Dept Requests audit list broke an address mid-word (`anywhere`): `break-word` breaks at its parts. (9, 10) At large text on a phone a handbook table overflowed, and a plain three-column one did not fold at 390 px: `kbManualDecorate_` marks such a table `kb-man-3col` and labels its body cells, and the reader's narrow container rule folds it to labelled rows. RULE, again: a cut text and a fitting one look the same in the source — measure. Verify: the "Cycle 28 F95" source pins (the popover's rule bitten) (INV-591 for the fold).
+
 <a id="g73-the-hidden-attribute-loses-to-any-class"></a>
 
 - **The `hidden` attribute LOSES to any class rule that sets `display`
@@ -2964,6 +3105,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   The alternative idiom — toggling a `.collapsed`/`.open` class — avoids the
   trap but then owes the A11 tripwire its aria-expanded bookkeeping; either
   is fine, half-and-half is not.
+
+**AMENDED (Cycle 28 F52d, 2026-12-17): `hidden` used where it wins.** The QA detail's timeline was drawn before the audio gave a length, as an empty bar. Its host is now drawn `hidden` and `qaRenderTimeline_` sets `host.hidden = !(dur > 0)`. That is safe only because `.qa-timeline` sets no `display`; give it one and the timeline shows empty again unless a `.qa-timeline[hidden]` rule comes with it. Verify: "F52(d)/(e)" (bitten).
 
 <a id="g74-notes-tab-provisions-on-first-touch"></a>
 
@@ -3075,6 +3218,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   `cnShowUnsavedNote_`), and the toast says so. Verify: the F21 (cycle 25) DOM
   drive.
 
+**AMENDED (Cycle 28 F16, 2026-12-16 — FO-26-85): the last clipboard claim.** Cycle 25 F21 stopped the failed-save toast from saying the note was on the clipboard when the rep had typed the next note. The third branch of `cnRevertPendingSubmit_` — the form is gone, so the note is parked in the sticky-draft slot — still ended "…and is on your clipboard". The save-time copy may have been refused (g76's own rule) or copied over since; the draft slot is the one place the note is known to be. The toast now says "kept as a draft (it restores on the Log view)". Verify: "Cycle 28 F16 DOM: a save that fails after the rep has LEFT the Log view" (bitten) (INV-584).
+
+**AMENDED (Cycle 28 F58, 2026-12-17): a dialog's sentence about the copy is a claim too.** The intake note-draft dialog said the note had been "copied to your clipboard, and added to your Call Notes history" as fixed text, whatever the clipboard did. `copyWithFeedback_` now takes an optional `done(ok)` and calls it with the copy's real outcome; `intakeAutoLogNote_` shows the dialog FIRST and then copies, so the dialog's own status line (`#intk-note-copy`, role=status) can say "Copied to your clipboard" or "Not copied — the browser refused the clipboard; copy it from the box above". The title is "Note drafted for the CRM"; the Call Notes save keeps its own line. RULE, extended: open the surface that will report the outcome before starting the action it reports. Verify: "F58 DOM" (bitten) and the "F58 + FO-28-62:" pure pin.
+
 <a id="g77-showtoast-msg-type-normalizes-the-variant-pass"></a>
 
 - **`showToast(msg, type)` normalizes the variant — pass either form.**
@@ -3168,6 +3315,33 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   the job list from the installer and `TRIGGER_GROUPS`: a scheduled job that
   sends mail asks the rule or is named in the pin's exemption list with its
   reason.
+
+  **AMENDED (Cycle 28 F32, 2026-12-14): the heartbeat a skip day stamps is
+  not a delivery.** R1 has every job stamp its heartbeat on a day it does not
+  send, so a quiet weekend never reads as a dead trigger. But the daily
+  brief's heartbeat was ALSO what the four digests stood down on (INV-151),
+  and CORE-01's rule — a failed brief withholds the stamp, so the digests
+  resume — was undone by the next skip day: Friday's brief fails, Saturday's
+  and Sunday's runs stamp, and on Monday at 7 am the digests read Sunday's
+  stamp as "the brief delivered yesterday" and stand down. Two keys now. The
+  heartbeat `managerBrief` is stamped on every run and is what the liveness
+  row and the trigger detector read. The delivery beat `managerBriefSent` is
+  stamped when a brief run ends with no failed send, and a skip day stamps it
+  only to CARRY an unbroken one — yesterday's or today's — read before the
+  heartbeat is stamped. Nothing to carry after a failed Friday, so Monday's
+  digests send. Not done as the scan's line put it ("a skip day does not
+  stamp the heartbeat"): with no stamp at all every Monday would bring the
+  digests and the brief together, and a quiet weekend would read as a dead
+  trigger. Left: a trigger that does not run on a Saturday breaks the chain
+  and Monday doubles once. RULE: one stamp cannot say both "the trigger ran"
+  and "the mail went out" — when a second reader needs the second meaning,
+  give it its own key. Verify: "Cycle 28 F32" (INV-552).
+
+**AMENDED (Cycle 28 Batch 14 — F17, F79 — 2026-12-17): a skipped run that read as a sent one, another timezone's clean hour, and a notice rerouted past the person who chose.** (1) *The skip.* A skipped run stamps its heartbeat (above) and so read on Admin → System exactly like one that had sent — only the execution log said otherwise. `stampDigestLastRun_(key, null, day.why)` now also writes `skipped:<key>` = `{at, why}` with the heartbeat's own stamp; `digestSkipOf_` returns the reason only while that stamp is still the heartbeat, so the next run that sends ends the mark; the jobs table reads "Skipped — skipped: <why>; routine mail goes out on workdays". Every `mailRunToday_` skip passes its reason. (2) *The clearing.* The end-of-day job's clean pass cleared `CallNotesEodDigest` — but a clean 17:00 in India proves nothing about a US send that failed at its own 17:00 an hour earlier, and the failure left the dot before anyone saw it. A clean pass now leaves a stamp younger than `EOD_CLEAR_AFTER_HOURS` (23) in place and ends `idle` (`eodCleanHourClears_`). (3) *The choice.* `notifyKeep_` asks each recipient's choice — but a filled-in-form notice whose sender has left goes to the managers, whose "a form you sent was filled in" switch is about forms THEY sent; filtering by it could leave the notice with nobody and wrote no delivery row. A rerouted notice skips that filter, and every notice writes a `formSubmission` row (`sent`, or `failed` before the error is rethrown). RULE: a stamp a later run can move must carry what that run proved and no more, and a recipient's choice governs only mail that is theirs. Verify: the pure pins "F17: a run skipped", "F79(a)" and "F79(b)" (INV-599..601).
+
+**AMENDED (Cycle 28 Batch 17 — F18, F31 — operator 2026-12-17): the weekend rule skipped a rep who worked, and "weekends only" was not true.** (1) *Who worked.* `mailRunToday_`'s rule kept a weekend or company holiday quiet for every rep — so a rep on a Saturday shift got no end-of-day reminder for the notes they took that day. The reminder now asks `eodReminderDue_`: a workday as before; any other day, only a rep with a ClockIn row for that day. The Timesheet is read once a run, and only when some rep's hour falls on a non-workday (`eodClockedInDays_`, yesterday to tomorrow in `CONFIG.TIMEZONE`). A failed read sends those reps nothing and is named in the run's problems — never read as "nobody clocked in". (2) *The promise.* The paragraph above said "a holiday calendar that cannot be read is weekends only". It was not: `companyHolidayMap_` serves the US federal list while the tab is unreadable, so Veterans Day silenced routine mail with nothing said. Routine mail now reads `mailHolidayMap_`, which is `{}` while `holidayCalendarUnreadable_()` names a reason, and the health dot raises `holidays` / `unreadable`. An ABSENT or EMPTY tab is not "unreadable": the federal fallback stays there, as the operator kept it (F-09). RULE: a mail rule that errs toward sending must say what it could not read, and "no day off" for the team is not "no day off" for a rep who worked. Verify: the pure pins "F18 (Cycle 28 Batch 17)" and "F31 (Cycle 28 Batch 17)" (INV-612, INV-613).
+
+**AMENDED (Cycle 28 Batch 18 — SF-1, 2026-12-17): a second send for the same event asks too.** A Spanish assignment with on-thread notes on (R2b) is told in a note on the request's own thread, sent through the Gmail REST API, not `appSendMail_`, so the preference net derived from `appSendMail_` calls never saw it. An assignee who had turned assignment mail off still got the note. `spanishNotifyAll_` now asks `notifyEmailWanted_(to, 'spanishAssigned')` before the note and hands an off assignee to the summary path, which asks the same and sends nothing. THE NET now also derives every function that posts to the Gmail send endpoint, with the on-thread sender's preference delegated to its one caller. RULE, extended: every automated email asks its recipient's choice, whatever sends it. Verify: "SF-1 (Cycle 28 Batch 18)" and THE NET (INV-527, INV-519).
 
 <a id="g80-subformdata-column-p-is-a-generic-per"></a>
 
@@ -3330,6 +3504,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   Skeleton blocks are deliberately not a signal: a Dashboard widget may keep
   one for as long as its data is absent, and a step would wait out the cap.
 
+**AMENDED (Cycle 28 F81 + F43, 2026-12-16): an answer is to the request it was made for.** Three more late answers painted over newer state. (1) *The clock.* `clkRefreshState_` (focus, the periodic reconcile, a day rollover) could be answered after a punch the rep pressed meanwhile; the punch's own response carries the new state, and the older answer painted the pre-punch buttons back. `CLK_PUNCH` counts punches in flight and settled: a refresh answered while one is in flight, or after one settled since it asked, is dropped — the next reconcile asks again. (2) *The Adjust dialog's "Awaiting approval" list* kept the previous open's content until its read answered, and drew nothing at all when the read failed: it empties on open, numbers its reads (`ADJ_PENDING_SEQ`) so an earlier open's late answer is dropped, and says "Couldn't check for requests already awaiting approval — one you filed earlier may still be waiting." on a failure or an `{error}`. (3) *A Google Forms import* wrote into `TRAIN_STATE.qed` when it answered — whichever editor was open then, or a new blank one: it keeps the editor it was asked for, and one closed meanwhile is told "The quiz editor was closed — the import was not used." Verify: "Cycle 28 Batch 12 DOM" (three bites) and the UI-ESC drive's import case (bitten) (INV-585, INV-588, INV-589).
+
 <a id="g82-cnrendersubforms-is-shape-keyed-via-host-dataset"></a>
 
 - **`cnRenderSubforms_` is shape-keyed via `host.dataset.shapeKey`.**
@@ -3441,6 +3617,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   could see. Verify: the three "Cycle 28 F25 DOM" drives — the Dept Requests
   one holds a closing animation open, since jsdom hides a closing fold at once
   and the fold's own state was never asked (INV-392, INV-512).
+
+**AMENDED (Cycle 28 F16, 2026-12-16 — FO-26-85): the two loaders F22 missed.** Cycle 25 F22 numbered the note actions (`_mutSeq`) so the live refresh drops a list asked for before one. The pinned tray (`cnReloadPinnedTray_`) and History (`cnLoadDateRange_`) did not ask: a tray read overtaken by an unpin put the note back, and a History list overtaken by a delete brought the deleted note back, until the next load. Dropping the answer would leave them empty, so each asks the same read again when `_mutSeq` moved — at most twice, so a page whose actions never settle still gets a list — and History's `then` / `always` ride the answer that is painted. Verify: "Cycle 28 F16 DOM: a pinned-tray or History read" (two bites) (INV-584).
 
 <a id="g85-form-completion-timer-is-persisted-to-localstorage"></a>
 
@@ -3644,6 +3822,22 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   to it and selects it, and the arrow keys ED2 already gave a selected box
   take it from there. Verify: the F64 pure pin and the two F64 DOM drives.
 
+  **AMENDED (Cycle 28 F80 + F89, 2026-12-16): a keyboard path, and a name.**
+  A glossary mark in the shared reader was `role="button" tabindex="0"` and
+  answered only a pointer — Enter and Space did nothing — and the card it
+  opens, which holds an Open link and Go-to buttons, was `role="tooltip"`, so
+  a screen reader was told it held nothing to press. The card is a non-modal
+  dialog named for what it shows, and one document listener opens a mark's
+  card on Enter or Space (INV-572), in both apps. And two icon-only remove
+  buttons were announced as "button"; they are named for what they remove,
+  and a derived net fails on any other icon-only button with no name — three
+  Reference close buttons are its known list, which only shrinks (INV-571,
+  FO-28-50). Verify: the MRD-4 DOM drive and the pure pin "Cycle 28 F89…".
+
+  **AMENDED (Cycle 28 Batch 16, FO-28-50, 2026-12-17): the net excuses
+  nothing.** The three Reference close buttons are named, the known list is
+  gone, and the pin asserts that no icon-only button lacks a name (INV-571).
+
 <a id="g92-training-questions-email-managers-immediately"></a>
 
 - **Training questions email managers immediately.**
@@ -3774,6 +3968,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   across every child of a nav button the shell's own template does not write
   — keyed by nav form and tool, so a badge whose tool the previewed role
   cannot see goes nowhere — and re-renders the star.
+
+**AMENDED (Cycle 28 F44, 2026-12-16): a view asks the role it is drawn for now.** View-as "CSR" replaces `empState`'s role flags (`viewAsReapply_`) and redraws, but `clkNeedsYouHtml_` drew the manager's Team half whenever `CLK_TEAM_NEEDS` held an answer — read before the switch — so the CSR preview showed the team's queues under the rep's list. It asks `empState.isManager` at draw time. Verify: "Cycle 28 F44 (driven)" (bitten) (INV-590).
 
 <a id="g100-modals-close-on-escape-through-their-close"></a>
 
@@ -3911,6 +4107,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   the thing to hide. Verify: `FX4 DOM` and the `FX4 + FX6` pin, which reads
   the four z-indexes from the rules.
 
+**AMENDED (Cycle 28 F81 + F45, 2026-12-16): a save closes through `closeOverlay`, and a card raised by a key does not focus its accept button.** `coachCreate_` and the quiz editor's save closed by calling their hooks, so the focus stashed at open was never returned — it fell to the page after every coaching item a manager logged. Both close through `closeOverlay(…, {saved: true})`. The quiz editor could also be closed mid-save (Escape, Cancel): `TRAIN_QED_SAVING` makes its hook refuse ("Saving — one moment…") and its `unsaved.busy` skip the discard question. The New day card is raised by the first gesture of the day — often a keypress — and focused "Start my day", so the next Enter or Space accepted it unread: the card's own box (`tabindex="-1"`) takes the focus, and a status repaint keeps it where it was. Verify: the UI-ESC drive (three bites) and the 26post G drive's focus case (bitten) (INV-589, INV-586).
+
 <a id="g101-public-form-endpoints-have-no-employee-auth"></a>
 
 - **Public form endpoints have no employee auth — token is the
@@ -4041,6 +4239,25 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   signature covers what was shown; record enough of what was shown to refuse
   when it was not. Verify: the pure pin "Cycle 28 F54" and the "Cycle 28 F54
   DOM" drive (INV-546).
+
+  **AMENDED (Cycle 28 F55, 2026-12-15 — FO-26-70): the reader drew what the
+  hash could not vouch for.** F44 stopped a written document from being
+  ISSUED with an image linked by web address: the hash covers the address,
+  and what the address serves can change after the signature. Nothing was
+  done for a document already stored. The reader drew its image — fetching
+  today's picture into a record the employee is asked to sign or has signed.
+  The reader now applies the issue rule to what it draws: every image that is
+  not a content-addressed stored image is replaced by "[Image not shown]"
+  before the body is rendered, so no request for the address ever leaves the
+  page, and a line above the document says an image was left out and why.
+  Reader only — the stored body, its hash, Verify and the certificate are
+  untouched; the text is as issued and still verifies. Still open: Verify and
+  the template validator do not look for a linked image (FO-28-37), and the
+  Issue Docs preview draws one before the server refuses the issue
+  (FO-28-38). RULE: a rule enforced where a record is MADE is also owed where
+  an older record is SHOWN. Verify: the pure pin "F55 (Cycle 28)" — the
+  reader's rule beside the server's over a corpus — and the "F55 DOM (Cycle
+  28)" drive (INV-423).
 
 <a id="g103-leave-deduction-client-mirrors-the-server-s"></a>
 
@@ -4474,6 +4691,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   rendered through `coachNum_`, which maps null to 0. Verify: the
   `coachMedian_` pin (empty is null) and the D2 client pin.
 
+**AMENDED (Cycle 28 F43, 2026-12-16): a period that could not be counted is not zero.** `payCloseSummary_` counted open items across the periods, and a period whose check failed contributed none — so a failed previous period read "0 items · a period that has ended" in red. A failed period is now named ("a period could not be checked", "N periods could not be checked") beside any count the others gave, and "0 items" is never written. Verify: "Cycle 28 F43: the Pay Period Close summary" (bitten) (INV-588).
+
+**AMENDED (Cycle 28 F52c, 2026-12-17): a run's summary counts the run.** The QA upload's end-of-run toast tallied the whole upload list, which keeps the items of earlier runs; dropping a folder whose recordings were all already in the queue ended on a green "N recordings added" — the earlier run's N. `qaUploadRun_` marks the items already listed as `prior` and the pure `qaUploadEndToast_` tallies only this run's: "No recordings added" (info) when nothing was added, a count each for already in the queue, skipped and not added, and a warn tone with "— see the list" when anything was skipped or failed. Verify: "F52(b)/(c)" (bitten).
+
 <a id="g115-a-job-that-closes-a-period-must"></a>
 - **A job that CLOSES a period must RECONCILE it afterwards — the data it read
   was not final (operator 2026-09-15).** `creditMonthlyPtoAccruals` ran on the
@@ -4524,6 +4745,19 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   least once, chosen over at most once. The email says "since your last
   recap" when that is the window. Verify: the F44 "heavy checks" pin (the
   cutoff grid and the digest's wiring).
+
+  **AMENDED (Cycle 28 F56, 2026-12-16): a failed send must not move ITS
+  reader's window.** `sendCoachingRecapDigest` advances one team window per
+  run (cycle 26 F44). A rep whose recap failed — the send threw — had that
+  week's items behind the new window, so the next week's recap started past
+  them and they were never sent. The team window still advances; each rep
+  whose recap failed is recorded in `COACHING_RECAP_OWED` with the cutoff
+  their window started at (`propSetBounded_`). The next run buckets items
+  from the earliest owed cutoff, gives each rep their own start
+  (`coachRecapRepCutoff_`), says "in the last N days" in an owed rep's email,
+  and clears a rep whose recap went out (`coachRecapOwedNext_`); the
+  property is deleted when nothing is owed. Verify: the "Cycle 28 F56" pure
+  grid and drive (two bites) (INV-580).
 
 <a id="g116-your-test-tooling-lies-in-both"></a>
 - **Your test TOOLING lies in both directions, and a green pin is not the same
@@ -4890,6 +5124,17 @@ asserts it stays; the mutation bites.
 **Three more from Cycle 28 Batch 2 (2026-12-11).** *A fixed date, again (F63, FO-27-3).* Two more Day Edit drives (FO-26-61, FO-26-62) held hand-typed December dates that leave the 30-day window in early January; they now take a weekday three or more days back (`deRecentWeekday_`). To find any others, both harnesses were run with every clock moved 60 days on — Node's Date and each jsdom window's, by a preload — and passed in full; the same run over the previous commit failed exactly those two drives, so the sweep was not vacuous. The preload is not in the repository (FO-28-11). *A flaky pin that was telling the truth (F64).* "Batch H: a PDF is checked…" overflowed the stack about one run in many and passed on the rerun, so it had been filed as a harness quirk (FO-26-111, FO-26-43). It was the code: `empDocPdfItem_` matched the whole data URL with one regex, and the engine's backtracking matcher recurses per character when its optimiser has not run — "Maximum call stack size exceeded" at a few million characters, a PDF of about 3 MB. The payload is walked a character at a time now (`empDocPdfBase64Of_`), and the pin runs the large case in a child process with the optimiser off. *Two NO BITEs that were about the pin's reach.* The F39 pin drove the pure split and read the endpoint's source, and a mutation that dropped the "still to come" list from the export survived — nothing drove the export; it does now. The F54 DOM pin asserted the Sign button was disabled, and a mutation that built it ENABLED survived — the loader's first act disables it too, so the markup was never seen alone; the pin now reads it with the loader stubbed out. RULES: before calling a pin flaky, find the input at which it fails; a helper pinned beside its caller's source is not the caller driven; when two pieces of code set the same state, observe each with the other out of the way.
 
 **A thirty-third instance — a pin on the real clock inherits the job's calendar (Cycle 28 FO-28-13, 2026-12-14).** Since 26post R8 the handbook's reminder run sends nothing on a Saturday or Sunday. Three pins written before that — "F54 (cycle 26)", "F47 (cycle 26)" and "FO-26-95" — drive `hbSendTrainingReminders()` for other reasons (its outcome record, the unreadable changelog, a cut-off run) and ran it on the real clock, so each expected emails on a day the run sends none. They were red every weekend (UTC), on every branch, and with them `counts.mjs --check` and CI's client-tests job: found on Saturday 2026-12-12, when the Batch 3 push went red on tests it had not touched. The same commit before the batch failed the same three on the same clock, which is how it was told apart from the batch. Each world now takes a clock (`hb34Clock_`) set to a workday computed from TODAY — now on a weekday, the same time on Monday after a weekend (`hbWorkdayMs_`) — and the one outer read of "today" in F54 uses the same instant. The first draft of the helper read `Date.now()` and got 2026-09-28: an earlier pin leaves this realm's `Date.now` frozen while `new Date()` runs on (the seventeenth instance, met again), so the helper reads `new Date()`. A new pin drives the helper and holds a DERIVED net over the test file itself: every test that calls the run hands its world a clock. Checked by running the pure harness on each of the seven days of the week, and the DOM harness on a Saturday and a Sunday, with every clock moved by a preload that is not in the repository (FO-28-11). RULE: a pin that drives a scheduled job names its clock; "today" is an input like any other. Verify: the pure pin "FO-28-13 (Cycle 28)".
+
+**A thirty-fourth and thirty-fifth — a layout check that measured the wrong moment, and a hook that did the fix's work (Cycle 28 Batch 8, 2026-12-15).** The matrix gained a measurement, `covered` (INV-566): a box a scenario names must be in reach. Its first bite-checks — a fix undone, the page rebuilt, its scenario shot — gave two answers that were about the tool. *The moment.* The check ran after the matrix scrolls a clipped (mobile, compact) view to its bottom for the `-bottom` frame, so a button in plain reach when the page settled read as "under the edge of the window", and the finding was the matrix's own scroll. It runs right after the post-hook wait now, before either screenshot. *The hook.* The new scenarios brought their target into view with `scrollIntoView`, which scrolls EVERY scrollable ancestor — the table's own wrapper sideways included, and an `overflow: hidden` box — so with the fix undone the hook itself brought the cut button into reach, and six scenarios still passed. The hooks move the window only (`window.scrollTo`); then six of seven visual bites fired, across ten scenarios. RULES: a measurement taken after the harness acts on the page measures the harness; a scenario's set-up must not do what the code under test is supposed to do. Verify: the pure pin "Cycle 28 Batch 8: the matrix measures a box that must be in reach…".
+
+**A thirty-sixth — a net whose question a partial defect answers (Cycle 28 Batch 9, 2026-12-16).** The F83 net asks whether a class the shared reader emits has a rule in the handbook app. Its bite-check renamed the base `.kb-draft-pill` rule in the handbook copy and the net stayed green: `.kb-man-ix .kb-draft-pill` still named the class, and the net — like the T6 ratchet it copies — counts ANY rule that names a class, though a rule for one context leaves the class unstyled everywhere else. Taking every rule away bites. Recorded rather than "fixed", because asking for a context-free rule would fail classes that are only ever styled in context. Separately, `bite.sh` refuses a mutation holding a double quote (it would close the `python -c` string); ten of the batch's mutations were re-run from mutation files, each checked to apply before it ran.
+
+**A thirty-seventh, thirty-eighth and thirty-ninth — a runner that stopped short and said nothing, a second frame that repeated the first, and a NO BITE about the needle (Cycle 28 Batch 13, 2026-12-16).** (1) The DOM runner awaited each test; a test whose promise could never settle emptied node's event loop, node exited 0, and no summary line was printed — CI's step read the exit code, so a run that stopped at test 300 of 604 was green. `test/client/dom/runner.js` now gives each test a timeout (`DOM_TEST_TIMEOUT_MS`, 60 s, on the real `setTimeout` captured at load, so a test's fake clock cannot disarm it) and, on `beforeExit` before the run has finished, names the test that stopped it and exits 1 with no summary (F66c, INV-595). (2) The matrix's `-bottom` frame scrolled the WINDOW; where the page fits the window and an inner panel scrolls — the handbook, a dialog's body — the second frame was the first one again, and a person reading the pair saw "nothing below". The frame now scrolls the box that scrolls and has room left, an open dialog's first, and a frame byte-identical to the main one is a CI finding, `bottomSame` (F84, INV-598). Its first run flagged eleven scenarios "moved 0px": a hook had already scrolled their panel to its end, so the main frame WAS the bottom — the picker now takes only a scroller with room left, and none is no second frame. (3) A bite-check of the handbook push's signal handlers said NO BITE with the harness at 2119 / 1 failed: the needle named "F65: handbook" and the test is "F65: the handbook push puts…". A NO BITE beside a red run is about the needle first — read which test failed before reading the verdict.
+
+
+**A fortieth — a ceiling met by making lines longer (Cycle 28 F75, 2026-12-17).** The D2d pin held CLAUDE.md under 1,000 lines, and the file obeyed it: 999 lines, 246 KB, one index line about 20,000 characters long. Each `/sync-docs` that could not add a line added a clause to an existing one, so the pin was green over exactly the growth it existed to stop. It now measures what a reader pays for — `Buffer.byteLength` under 180,000 — and caps every line of the two index sections at 600 characters, and it fails if either section heading is missing (a renamed heading would otherwise leave the line cap checking nothing). The index was rewritten to rule · trigger · pointer, with the incidents moved behind their Detail links after a coverage check confirmed this file already held them. RULE: a size limit must measure the quantity that grows, not the one that is easiest to count. Verify: D2d and "F75:" (the m9 bite appends clauses to one gotcha line; INV-604).
+
+**A forty-first — a finding that depends on the day it is shot (Cycle 28 Batch 16, FO-28-27, 2026-12-17).** The scan measured Team Punches' "—" on a flagged row at 3.7:1 in dark mode. In this batch it measured clean: on today's date, at Batch 5's own commit, and within three days either side. Sweeping the shot's date fourteen days either way, in a scratch worktree with every clock moved by a preload not in the repository (FO-28-11), found it on two of 29 days (today +4 and +11, both Mondays): only then does the fixture's flagged row fall inside the week the table shows. The fix was re-shot on those two dates. And shooting a dimmed "deciding" row for FO-28-26 reported two low pairs that were the row's faded text — the row was not marked inactive, which was the defect (INV-611). RULES: a matrix finding that will not reproduce is a question about the date before it is a fixed bug; a contrast finding on a faded element asks first whether the element says it is inactive. Verify: the FO-28-27 pin, re-shot on the two failing dates (FO-28-65).
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel
@@ -5305,6 +5550,8 @@ asserts it stays; the mutation bites.
   post-holiday morning showed an empty team table. It now reads `mPrevWorkdayIso_`.
   Verify: the F15 (cycle 25) drive.
 
+  **AMENDED (Cycle 28 Batch 17 — F31, F-09 — operator 2026-12-17): the fallback stays, and the places that pay or send on it say so.** The operator kept the federal fail-open for working-day maths (F-09), so `getCompanyHolidays_` and `companyHolidayMap_` are unchanged. Two readers now treat it differently. *Routine mail* reads `mailHolidayMap_`: an UNREADABLE tab (`source: 'unavailable'`, or a probe that throws) is weekends only there, and Admin → System's health dot says the calendar could not be read (g79, INV-612). An absent or empty tab is still the federal list for mail too. *Payroll* — the ADP export dialog, the automated export email and the pay-period close card — carries `holidayFallbackNotice_`'s sentence whenever the company tab did not supply the holidays, naming the cause and asking that each holiday be checked before it is paid (INV-614). The handbook app's copy followed the same day (FO-28-67, operator 2026-12-17): `kbHolidayMirror_` asks `holidayCalendarUnreadable_` and, when the tab cannot be read, carries `source: 'unreadable'` with no dates, so the handbook's reminders also go out on weekdays and say why. One reader has NOT moved: `payWeekForEmp_`, whose comment still says an unreadable calendar is no holidays (FO-28-68). Verify: the F31 and F-09 (Cycle 28 Batch 17) pins.
+
 <a id="g124-answer-is-the-dashboard-s-formula-and"></a>
 
 - **Answer % is the Department Dashboard's formula (`answered / (answered +
@@ -5717,6 +5964,10 @@ asserts it stays; the mutation bites.
 
 **AMENDED (FO-26-98, 26post, 2026-12-09): an unread reference is not a missing one.** Removing the article images nothing names rests on a search of the KB and HR spreadsheets for their keys. A spreadsheet that could not be searched would make every image it cites look unused — and the removal cannot be undone. `kbImageReferences_` returns an ERROR for an unsearchable spreadsheet (an HR store that is simply not set up is the only "nothing to name"), and both the report and the removal stop on it. Pin: "FO-26-98", which throws from the HR read and asserts nothing is removed.
 
+**AMENDED (Cycle 28 F43, 2026-12-16): unread dates are not absent dates.** The pay statement reads the roster for a rep's start and end dates, which bound the holidays it credits (FO-26-109). A read that threw left `ownBounds` null — the answer for a rep with no dates — so every holiday was credited and nothing said why. `getMyPayStatement` ships `boundsError`, and the statement says "The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date." Verify: the "Cycle 28 F43" pay-statement pin (bitten) and DOM drive (INV-588).
+
+**AMENDED (Cycle 28 F52b, 2026-12-17): "not read in yet" is not "nobody".** A recording whose extension two people had held was not suggested for anyone when the call report had no row for that day — and the page said only "nobody is suggested", exactly as it did for a genuine tie. Most mornings' recordings are of yesterday's calls, which the report reads in that morning, so the common case read as the rare one. `qaReportDays_` keeps the days the DQE rows hold at all, and `qaNoSuggestWhy_` names one of five reasons — the file name gives no call time; the call is too long ago to check; the report holds nothing for that day yet; none of them took calls then; more than one did — counted per group and written by the page. Verify: "F52(b)" and "F52(b)/(c)" (the reason and the page text each bitten) (INV-607).
+
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
 - **Never cache a FAILURE as a value (Batch 2 of the 2026-09-17 /broad-scan,
@@ -5801,6 +6052,16 @@ asserts it stays; the mutation bites.
   rather than `ok`. A MISSING tab is not this — it is the steady state
   before anyone marks a day, and it is cached like any other answer.
 
+  **AMENDED (Cycle 28 F71, 2026-12-14): a failed roster read is not a held
+  copy.** The Log-coaching drawer reads the employee list itself when it has
+  none. Its "do I already hold one" test asks three things — a copy exists, it
+  carries no error, it has a list — because an `{error}` answer stored as the
+  copy would otherwise be "the roster: nobody" for the rest of the session. A
+  failed read is named under the picker and asked again on the next open. The
+  first drive of this could not tell the last two clauses apart (a failed read
+  fails both — g116's twelfth direction); it now asks each on its own.
+  Verify: the "Cycle 28 F71 DOM" drive (INV-557).
+
 <a id="g130-a-registered-onclose-hook-owns-the-close"></a>
 
 - **A registered `onClose` hook OWNS the close, removal included (Batch 1 of
@@ -5872,6 +6133,50 @@ asserts it stays; the mutation bites.
   because the constant is 30. `getManagerDashboard` now ships `idleAlertMin`
   and the line names it; a payload without it names no number ("have been
   idle while clocked in") rather than a guess.
+
+  **AMENDED (Cycle 28 F30, 2026-12-14): which emails ride the daily brief.**
+  26post N gave the settings panel a note — "while the daily brief is on,
+  these arrive inside it" — and three places each held their own idea of what
+  "these" were: the sentence on the page, the brief's section list, and the
+  four digests' stand-down. The page asked for the flag as `managerBrief` (an
+  email type; the flag is `managerDailyBrief`), so the note never showed. The
+  brief asked only its own switch, so turning "Overdue training" off changed
+  nothing inside it. And the four digests stood down for EVERY manager on the
+  brief's heartbeat, so a manager who turned the brief off got no daily
+  manager email at all. One rule now, `BRIEF_STREAMS` — per stream its email
+  type, its digest's delivery key, the brief sections that carry it — read by
+  the brief (`briefForManager_`), by the digests (`briefStandDown_`: only the
+  managers the brief reaches are stood down for) and by the payload
+  (`viaBrief` on each stream row, `briefKey`); the page builds its note and
+  each row's "inside your daily brief" / "on its own" line from those and
+  names no email itself. The operator kept the brief-off behaviour
+  (2026-12-14): each email's own switch decides. Verify: the six "Cycle 28
+  F30" pins (INV-551, INV-528).
+
+  **AMENDED (Cycle 28 F49, 2026-12-15): who can be assigned a recording.**
+  The server admits a `QA_MEMBERS` entry or any roster manager
+  (`qaCanReviewEmail_`, since operator note 8). The Assign prompt carried its
+  own test — the address had to be in the members list the payload shipped —
+  so it refused the managers the server would have taken, and refused
+  everyone while the list was empty, with a message that pointed at a Script
+  Property. A second copy of an admit rule, one side behind. `getQaQueue` now
+  ships `assignable` to managers, built by the same row test, and
+  `assignableUnread` when the roster could not be read; the prompt lists it,
+  checks only that an address was typed, and leaves the refusal to the
+  server, whose sentence is the toast. Verify: the pure pin "Cycle 28 F49
+  (driven)" and the "Cycle 28 F49 (DOM)" drive (INV-196).
+
+  **AMENDED (Cycle 28 F36, 2026-12-16): a table's copy is the table.** Team
+  Metrics' Copy table built the TSV from a column list of its own, written
+  beside the table's. As the table gained columns — Partial days, Ans / day
+  and Credited days, the adjusted figures — the copy followed some, in
+  another order, and gave Handled by a rule of its own. `mTeamRepColumns_`
+  is now the ONE list: each column carries its cell and its `tsv` (head and
+  values); the table draws the columns that have a cell and the copy
+  flattens the same columns' `tsv`. Verify: "Cycle 28 F36 (driven)" (bitten)
+  and the four DOM drives that read the copy (INV-579).
+
+**AMENDED (Cycle 28 Batch 18 — SF-6, 2026-12-17): a count beside a rate is on the rate's basis.** The Clock strip's coverage percentage counts filler notes out (FO-26-107), but its "File N missing" and the Needs-you "N calls without a note" each subtracted the raw note count in the browser — ten notes for ten calls, four of them filler, read "60% logged · ✓ covered". `cnNoteMissing_` now decides it once on the server and `getMyMetrics` ships it as `noteMissing` (null when the notes were unread or no calls were answered); both consumers read it and fall back to the old difference only for a payload without the field. RULE, extended: two figures drawn side by side come from one basis, decided where the payload is built. Verify: the SF-6 drive and the SF-6 DOM drive (INV-532).
 
 <a id="g132-a-test-that-appends-to-a-gate"></a>
 
@@ -5946,6 +6251,9 @@ asserts it stays; the mutation bites.
   change may be what was lost. Nothing is refused: leaving a test's value in
   `ADMIN_EMAILS` would be worse than replacing an edit that can be read back
   from the log. Verify: the `FX1` pin (driven on a moved clock).
+
+**AMENDED (Cycle 28 F66a, 2026-12-16 — FO-26-64): a property an ENDPOINT writes is a replaced value too.** F73's stash saw a test that wrote a live property itself. The manager-gate test called the real save endpoints (`saveFeatureFlags`, `saveDeptEmails`, the retention windows, the templates — 23 properties) as a refused caller, so nothing should have been written; but a gate that regressed would have written the test's payload over the operator's setting, and a killed run kept it. Every live property those endpoints can write is stashed before the cases are built and unstashed in a `finally` (`GATE_TEST_LIVE_PROPS`); the two tag tests stash `CN_ARCHIVED_TAGS` and the KB AI settings test its two keys. A derived net reads each public endpoint's property writes — a literal or const key, `propSetBounded_`, a Config card through `ADMIN_CFG_PROPS`, one hop into a `_` helper — and requires every Tests.js call to that endpoint to follow a stash of each; the app's own bookkeeping keys (`AUTOMATION_RUNS`, `KB_AI_SPEND`, …) are exempt by name, each with its reason. Verify: the "F66(a)" net (bitten by dropping one key) (INV-593).
+
 
 <a id="g133-an-onclick-literal-cannot-carry-a-name"></a>
 
@@ -6296,6 +6604,17 @@ asserts it stays; the mutation bites.
   that catches the SECOND kind — a rule that means something else — is still a
   shot of the surface, because no derivation can read intent.
 
+  **AMENDED (Cycle 28 F83, 2026-12-16): a rule the other app never loads.**
+  The shared reader writes `kb-draft-pill` and `kb-draft-banner` into its
+  markup in both apps, and their rules lived in `kb/script_kb.html`, which
+  only Team Tools loads — so the handbook app's "Draft" was plain text. The
+  rules are in the shared partial now, and a derived net asks of every class
+  the shared reader emits: if Team Tools' CSS has a rule for it, does the
+  handbook app's? It bit on its first run, on `kb-draft-banner`, before the
+  copy was re-synced. Its limit is the T6 ratchet's: any rule that names the
+  class counts, so a rule for one context satisfies it (g116's thirty-sixth).
+  Verify: INV-570.
+
 <a id="g141-an-async-loader-that-re-renders-a-view"></a>
 
 - **An ASYNC loader that re-renders a view DESTROYS what the user has typed
@@ -6397,6 +6716,27 @@ asserts it stays; the mutation bites.
   F66 DOM drive, and the pure pin that every button the bar draws carries
   `data-hb-bar`. (jsdom will not blur a disabled button — the drive moves the
   focus to `<body>` through another element; g116's fifteenth direction.)
+
+  **AMENDED (Cycle 28 F78 + F42, 2026-12-14): three reloads after the
+  manager's own action.** (1) Team Training reloaded its whole view after a
+  quiz save, a quiz delete, an attempts reset or a revoke, and a half-filled
+  Assign form — the item, the ticked employees, the due date — was rebuilt
+  empty. (2) Saving, deleting or changing the logo of one letterhead card
+  re-read the list and rebuilt every card, so a footer typed and not yet saved
+  on another card was gone. (3) The adjustment queue's reload after one
+  decision un-ticked the requests selected for a bulk decision, and drew a
+  fresh, pressable copy of a row whose own decision was still on its way.
+  None of these can skip the reload — it carries the action's result — so
+  each captures what the action did not touch and puts it back over the fresh
+  render: `trainLoadMgr_(painted, {keepAssign: true})`, `edLetterheadsMount_`
+  with `edLhTypedCapture_` / `edLhTypedRestore_` (a field is typed-in when
+  `value !== defaultValue`), and `adjPaintQueue_` over `ADJ_DECIDING`, by
+  request id. Two reloads reset on purpose and must stay bare: the assign's
+  own success, and the saved letterhead card, which shows what was saved.
+  RULE: a reload after an action is asked "what did this action NOT do?" —
+  that part of the screen is the user's and comes back as it was. Verify: the
+  pure pin "Cycle 28 F78", the two "Cycle 28 F78 DOM" drives and "Cycle 28 F42
+  DOM" (INV-556).
 
 <a id="g142-a-diagnostic-that-names-the-wrong-source"></a>
 ### g142 — A diagnostic that names the WRONG source is worse than a vague one, because it is actionable and the action is destructive
@@ -6589,6 +6929,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   pin.
 
 **AMENDED (26post QA-R1, 2026-11-30): a service that is switched off for the PROJECT is named as that.** The operator's proof met it first: Gmail's web API answered 403 "Gmail API has not been used in project … before or it is disabled" until "Gmail API" was added under Services in the editor. Left as it came, that refusal reads like a permissions problem with the mailbox, and the natural response is to look at the account. `qaUploadGmailRefusal_` gives it its own sentence — the API is not switched on for this Apps Script project, add "Gmail API" under Services — and `qaUploadStorePart_` marks a 401 or 403 `fatal`, so the page ends its run on the first one instead of reading and sending every remaining recording into the same answer; the rows it never reached say why. Pin: "a mailbox that refuses says what to fix" + the DOM drive of a fatal refusal.
+
+**AMENDED (Cycle 28 F50, 2026-12-15): a remedy that does not work is a wrong source with a to-do attached.** When a dropped-in recording's mailbox piece is missing, playback said the piece "could not be read from the mailbox — a manager can drop the file again", and the operator notes said the same. Dropping the same file in again is answered "already in the queue": `qaUploadBegin`'s duplicate check keys on the file's name and size, and the row is still there. The message was acted on, did nothing, and left the manager with a second message that contradicted the first. Both "cannot be played" answers now end with one sentence, `QA_AUDIO_REPLACE_NOTE`: the re-drop does not replace it; a manager deletes the recording and then drops the file in, which arrives as a new recording while the old one keeps its review. The upload's own "drop the file again to finish it" messages are about an UNFINISHED upload, which does resume, and were left. Before writing "do X" into an error, do X. Verify: the pure pin "Cycle 28 F50 (driven)", which drives the named route — the same file refused on a live row, accepted after the delete (INV-461).
 
 <a id="g143-a-leading-underscore-is-not-private"></a>
 
@@ -6815,6 +7157,24 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (the helper driven, and an import whose image write fails over an existing
   tab) and the F37 pin.
 
+  **AMENDED (Cycle 28 F7, 2026-12-16 — FO-26-72): the data-table import
+  cleared first, and put back by hand.** `kbImportDataTable` cleared the
+  tab, then wrote the new header and rows, and on a throw wrote back a copy
+  of the old table it had captured — two more writes that fail for the same
+  reasons the first did (quota, a killed execution, the 1000-row grid before
+  `kbEnsureGrid_`). A killed run left an empty tab and no copy anywhere. It
+  now writes through `sheetReplaceBody_`, which gained a `header` argument:
+  the header and rows go in ONE setValues over the old ones, with the rows
+  and columns past the new table blanked in the same call, and `textIdx`
+  null formats every column '@' in one `setNumberFormat` first. Nothing is
+  cleared, so a write that throws leaves the previous table in place, and
+  the error says so — only when there was a previous table. The frozen
+  header row is set after, in a catch of its own, and is not reported as a
+  failed import (cycle 26 F37's rule). `kbEnsureGrid_` went with the clear.
+  Verify: the ADM-05 + F7 driven pin (a 1,200-row import over a 1000-row
+  grid, and a failing write that leaves the old rows), the "Cycle 28 F7"
+  wiring pin and DT-3 (INV-574).
+
 <a id="g146-a-failure-message-that-echoes-typed-input"></a>
 
 - **A failure message that echoes what the rep TYPED must not ride the error
@@ -6925,6 +7285,21 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   checked" over the new address; that is driven now. Fires when a computed
   answer sits beside an input a person can still edit. Verify: the "Cycle 28
   F3" and "FO-28-1" pins and DOM drives (INV-544).
+
+  **AMENDED (Cycle 28 F4, 2026-12-16): a signature belongs to the picture
+  that was read from it.** `syncOopItemImages` keeps each item picture under
+  a content key and records the source cell's signature beside it, so the
+  next press skips an item whose signature is unchanged. When the source
+  changed and the new picture failed to download, the run kept the OLD key —
+  right — beside the NEW signature — wrong: every later press saw an
+  unchanged signature and said "kept (unchanged)", and the new picture was
+  never read. The plan now carries `prevSig`, and `oopImageFailRow_` keeps
+  the stored key with the signature it was read from (none, when nothing was
+  stored), so the next press fetches again; the row says the earlier picture
+  is kept. Verify: "Cycle 28 F4 (driven)" (bitten) and the 26post O2 plan
+  pin (INV-573).
+
+**AMENDED (Cycle 28 Batch 15 — F59, F57b — 2026-12-17): a submission belongs to the version its page showed.** (1) *A quiz.* A quiz changed while a rep or reader was mid-sitting — an edit, or a re-import in the handbook app — was graded against the NEW questions and answer key, which the person never saw, and the attempt counted toward the three-fail lock. Every rep-facing quiz now ships `version` (`quizVersion_`, a 16-character hash of the questions, options, key and pass mark) and the page sends it back; `submitQuizAttempt` and `hbSubmitQuiz` refuse a mismatch with `QUIZ_CHANGED_REFUSAL` BEFORE the lock, the count check and the per-reader window, record nothing, and the page reopens the current quiz. Past versions are not stored, so refusing is the only honest answer. A page opened before the deploy sends no version and is graded as before. (2) *An intake send.* The email carried the images in the form at the moment of Send, which could differ from those the preview had shown. The preview keeps a copy; `intakeAcctSend_` refuses a send whose images differ (`intakeSameImages_`), and a paste while the preview is open is refused. RULE, extended: a submission carries the version of what was SHOWN, and the server refuses rather than re-interprets one that no longer matches. Verify: "F59 (driven)" (both refusals bitten) and the "F57:" pure test (bitten) (INV-605, INV-608).
 
 <a id="g148-a-lagged-source-s-windows-count-days"></a>
 
@@ -7253,6 +7628,46 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   it and keeps its filter as a second check. Verify: the F48 pin, driven
   through the handbook's copy with twenty-five better-scoring articles.
 
+  **AMENDED (Cycle 28 F46 + F47, 2026-12-15 — FO-26-90): the QA queue's two
+  cuts.** (1) *A cap is a blind spot for a lookup by id.* `getQaQueue` ships
+  the newest 200 recordings. A Log card's title, a Coaching chip and a pending
+  pick in "Log an audit" each open a recording by its id, and the opener
+  looked the id up in the page's copy of that list and returned when it was
+  not there — no detail, no toast, no error. The list had no way to say it
+  was partial either: "(list capped)" beside a count. The opener now asks the
+  server for the one row (`qaGetRecording`: QA-gated, read-only, the queue's
+  own item shape) and tells "no such recording" from "could not look it up"
+  (g128); an answer that arrives after the reader moved on is dropped (g81).
+  The line under the table says which recordings are shown, from the
+  payload's numbers. (2) *A row-count tail, unsaid.* The queue, the coverage
+  join and "Sample the gaps" read the last 2,000 rows of the tab. Past that,
+  a finished review of the current period could be missing from coverage and
+  an agent read under target — and the sampler could assign more of that
+  agent's calls. The obvious flag, "the tab is longer than the tail", is the
+  permanent caution g02 warns about: once a team has 2,000 recordings it is
+  true for ever. So the server counts what the cut HID — one narrow read of
+  the unread rows, counted for the viewed period and the one before — and the
+  coverage table and the sampler speak only when finished reviews (or, for
+  the sampler, recordings) of those periods are behind the cut, or the count
+  could not be made. Still tails without a word: the Log's join to the
+  recordings (FO-28-30), Stats' and the Log's own truncation flags and the
+  exemptions ledger (FO-28-31). Verify: the "Cycle 28 F46" and "Cycle 28 F47"
+  pure pins and DOM drives (INV-558, INV-559).
+
+  **AMENDED (Cycle 28 F9, 2026-12-16 — FO-26-69): Reference's three tails,
+  said.** The review queue reads the KbFeedback tab's newest rows for its
+  out-of-date flags and suggested edits, the most-used block counts helpful
+  votes over the same tail, and the content-request list reads the newest
+  rows of KbContentRequests. None said so: an older flag or vote past the
+  tail did not exist, and an empty queue read "nothing to review".
+  `kbStaleFlags_` and `kbFeedbackCounts_` return `cutFrom` — the first row
+  read, when rows sat above it — and the endpoints ship it (`feedbackFrom`,
+  `cutFrom`). The page's `kbTailCutNote_` says "… from <when> — the newest
+  rows of their tab; anything older is not shown." in each section, and
+  draws an empty queue or request list as a section with that line rather
+  than hide the section. Verify: "Cycle 28 F9 (driven)" (both halves bitten)
+  (INV-577).
+
 <a id="g153-clearing-the-roster-email-does-not-reach-the-gate-lists"></a>
 
 - **Clearing the roster email revokes every IN-APP gate, but not the Script
@@ -7465,6 +7880,15 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   Verify: the four "Cycle 28 F22" and two "Cycle 28 F24" pure pins and their
   DOM drives (INV-548, INV-370, INV-463).
 
+  **AMENDED (Cycle 28 F28, 2026-12-16 — FO-26-89): the fold's `seen` set is
+  what the walk read.** The voicemail fold skips a voicemail whose thread the
+  email walk has already accounted for. The stats card handed it every thread
+  the walk read; the pending list handed it the PENDING threads only, so a
+  voicemail on a thread the walk had read and found resolved was counted
+  again as pending. `spanishPendingCore_` builds `seen` from every thread.
+  Verify: the derived "Cycle 28 F28" net — every call to `spanishVmFold_`
+  gets a `seen` built from the walked threads (bitten) (INV-582).
+
 <a id="g156-read-a-word-or-a-number-by-token"></a>
 
 - **Read an operator's word or a rep's number by TOKEN, never by character
@@ -7530,6 +7954,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
 
 **AMENDED (Cycle 28 F2, 2026-12-11 — FO-26-12): a word one slip from the sheet's word is a token too.** The matcher reads exact words, so "humanna gold" shared only "gold" with any row: the lookup led with another insurer's Gold plan, and "humanna" alone was answered "isn't in the payor sheet — follow the TRY rules" about a plan the sheet lists as Not Accepted. The step before "not listed" is now a near-spelling pass (`insPayorNearWords_`), and it is narrow on purpose, because what it finds is offered as a plan to check: a typed word is read as a sheet word only when it is letters (a plan code or a number is never corrected), five letters or more, not a state, not a synonym term, and found in NO searched row — a word the sheets know is never a typo; the sheet word is one slip away (a letter added, dropped, changed, or two neighbours swapped), two for a word of eight letters or more. The rewritten query is scored by the one matcher, the plan is ranked first when it then holds every word and is marked "near spelling" with the word that was read, and `full` stays 0 — so the not-listed rule still follows it: a near spelling is something to check, never the answer. Stated limit, pinned: where no searched row carries a long word at all, it can be read as a different real word two slips away ("medicare" as "medicaid") — marked, with the rule beside it; not measured on the five real tables (FO-28-2). Verify: the five "Cycle 28 F2" pure pins and the DOM drive (INV-542).
 
+**AMENDED (Cycle 28 F8, 2026-12-16 — FO-26-13): two capitals in a plan's NAME.** Payor 2 made a plan that names another state FOR CERTAIN rank after the searched state's plans, and the import's list of loose codes kept PA, MA, ID and the like from doing it. Every other two-letter code in capitals was still certain — so "Champus VA" (Veterans Affairs) was Virginia's, a San Diego plan's "SD" South Dakota's, and a search in any other state sent them to the back. In a plan NAME a code is now certain only in parentheses of its own ("(TX)", never "(MA)" or "(PR)"), as the whole text, or as the District's written-out name — `insDcPad_` writes it as DC, so that one is marked by the text having changed. A full state name stays certain, and so does a State cell (its whole text is the code); a query is read as before. This ranks only: the code is still read as its state for finding the row. Verify: "Cycle 28 F8 (driven)" (bitten) and the Payor 2 certain-state pin (INV-576).
+
 <a id="g157-scriptcache-is-shared-by-every-deployment"></a>
 
 - **A ScriptCache entry is shared by HEAD and every versioned deployment, so
@@ -7572,6 +7998,16 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   (`CDR_CACHE_VALUE_MAX`), skips an oversize one ON PURPOSE and notes it
   (`cdrCacheOversizeNote_`), and the read-ahead reports what it could not
   keep. Verify: the F25 pin.
+
+  **AMENDED (Cycle 28 F33, 2026-12-16): a stamp sees only what it reads.**
+  The CDR windows are cached against `cdrDataStamp_`, a probe of each tab's
+  tail (PF1). The DQE probe read the columns up to ATT; the Spanish share
+  reads the Queue Split column further right (26post S3), and the import can
+  fill it after the rest of the row, so a share went on being served from
+  the cache with the old split. The probe reads the header row when the tab
+  is wider, and when the Queue Split column lies outside the probe it reads
+  that column beside the tail rows; a tab without the header reads no more.
+  Verify: "Cycle 28 F33 (driven)" (bitten) and the FQ10 read list (INV-583).
 
 <a id="g158-a-threshold-changes-meaning-with-its-basis"></a>
 
@@ -7762,6 +8198,17 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   scroller. Verify: M5a-FU2 (derived from the scrollers' own padding rules) +
   the `reference-manual-backchip-*` and `reference-drawer-backto-*` shots.
 
+  **AMENDED (Cycle 28 F92, 2026-12-15): the strip above is sticky too.** The
+  tool tab strip sticks at the top of the page, so a bar inside a view that
+  sticks at `top: 0` sticks UNDER it: Admin → Config's jump bar lost its top
+  50px (41px in the pop-out) to the strip on every scroll, at every width —
+  covered, not overflowing, so nothing measured it. The strip's height is a
+  token, `--tool-tabs-h` (50px; 41px under `:root[data-compact="1"]`), and
+  the bar sticks at `top: var(--tool-tabs-h)`. RULE, extended: a sticky
+  bar's `top` is every sticky thing above it, not only its scroller's
+  padding. `.qa-det-left` sticks at 12px and was not measured (FO-28-42).
+  Verify: INV-565 + `admin-config-scrolled-light-*` (`covered`).
+
 <a id="g163-an-adjustment-that-names-a-type-must-say-which"></a>
 
 - **An adjustment that names a punch TYPE on a day that may hold several of
@@ -7946,6 +8393,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   `enterTool` / `showView` ask before anything moves; closing the tab gets the
   browser's prompt. Verify: INV-491's pin + DOM drive.
 
+**AMENDED (Cycle 28 F81 + F45 + F19, 2026-12-16): an action that is not a close must not close, and an answer that keeps the work must lead to it.** (1) Voiding a past 1-on-1 closed the dialog with `discard` — the flag that skips the question — and took a note typed for the next 1-on-1 with it. The void now marks its row "voided" in place (`coachMarkOneOnOneVoided_`) and the dialog stays. (2) The New day card asks before a reload loses unsaved work; "Keep this window" led back to the card, whose hook refused every close, so the work it kept could not be reached. It now puts the card away (`newDayKeep_`) and shows a bar with Start my day; gestures stay held until then. (3) The Config page's leave guard counted typing in the tax-rate filter as an unsaved change: a control that only narrows what a card shows carries `data-cfg-notwork` and is not work. Verify: the Batch F 1-on-1 drive (bitten), the 26post G drive (bitten), the R14 drive's filter case (bitten) (INV-589, INV-586, INV-592).
+
 <a id="g167-a-vocabulary-built-from-user-text-is-user-text"></a>
 
 - **A VOCABULARY built from user text is user text — "enum-only" holds only if
@@ -8017,6 +8466,39 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   the sender and the limit, nothing typed). A cache that cannot be read
   allows the call — the limit must never be why a recipient's feedback is
   lost. Verify: the `FV2` pin (driven).
+
+  **AMENDED (Cycle 28 F61 + F12, 2026-12-15): three more writers with no
+  limit.** The handbook's sign-off writer and quiz writer, open to the whole
+  domain, and Team Tools' Reference view recorder each added a row a call,
+  as often as called. The handbook's take the window its feedback writers
+  already use, without the "same thing twice" memory — a sign-off withdrawn
+  and signed again is three real rows, and each is a row: 300 sign-off
+  changes and 40 quiz submissions a reader per six hours. The view recorder
+  takes 240 rows a person per CLOCK hour. Its first draft kept the count
+  under one key whose expiry every write renewed, which is a different
+  limit from the one written down: a rep who opens an article at least once
+  an hour all day never lets the count lapse, and is stopped after 240 in a
+  DAY. The key names its hour instead (the intake feedback limit's shape),
+  so the allowance ends with the hour whatever is written in it. The usage
+  beacon `recordViewEnter` has the self-renewing shape today, and
+  under-counts its heaviest users (FO-28-39). All three count after the row
+  is written and let a write through when the cache cannot be read — a limit
+  must never be why real use is lost. RULE, extended: a count kept in a cache
+  entry has the window its EXPIRY gives it; if a write renews the expiry, the
+  window is "since the last quiet spell", not the one in the constant's name.
+  Verify: the pure pins "F61 (Cycle 28)" and "F12 (Cycle 28)" (INV-424,
+  INV-117).
+
+  **AMENDED (Cycle 28 FO-28-39, 2026-12-15): the usage beacon takes the
+  hour's key.** `recordViewEnter` was the self-renewing shape the paragraph
+  above names: its count's expiry was renewed by every row, so for a rep
+  who changed tab at least once an hour the count never lapsed and the
+  per-hour limit became a limit on the working day — past it, their tab
+  changes went unrecorded, so ViewUsage under-counted the people who use the
+  app most. Its key names its clock hour now, the count is read before the
+  user lock and written after the row only when the row was written, and an
+  unreadable count lets the row through. Verify: the pure pin "Cycle 28
+  FO-28-39 (driven)" (INV-567).
 
 <a id="g168-an-important-on-root-loses-to-a-declaration-on-body"></a>
 
@@ -8139,6 +8621,28 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   heartbeat or any expiring stamp. Verify: the B8 pins (the driven
   `liveIdleMin_` grid, and `recordPresence` writing both stamps).
 
+  **AMENDED (Cycle 28 F51, 2026-12-15): a stamp that a later action
+  OVERWRITES cannot date the earlier one.** The nightly QA audio clean-up
+  keeps a reviewed recording's audio 30 days from the day its review was
+  finished, and an unreviewed one 90 days from the day it was added. "The day
+  its review was finished" was read from StatusMs — the one stamp on the row,
+  rewritten by every status change. Reopen a finished review and the row is
+  not done, so the job measured it from the day it was added, removed its
+  audio as never reviewed and set the row to skipped with "Audio removed —
+  not reviewed in time": a false label on work a person had done. Same shape
+  as the presence stamp, from the other side: the record did not expire, it
+  was written over. The done time now has a trailing cell of its own,
+  `DoneMs`: Mark done stamps it, and leaving done keeps it (copying a legacy
+  row's StatusMs across first, while that still holds the done time —
+  `qaDoneStampFor_`). The plan reads the later of DoneMs and a done row's
+  StatusMs; a reopened review is kept until the LATER of the two windows —
+  the reviewed window alone would have removed some audio sooner than the
+  code it replaced — and is never relabelled. A review reopened before the
+  column existed has no done time left to copy; marking it done again stamps
+  it. RULE, extended: before a job measures "since X happened", check that
+  the cell it reads is written by X alone. Verify: the pure pin "Cycle 28 F51
+  (driven)" (INV-560, INV-461).
+
 <a id="g173-what-belongs-to-the-patient-on-a-form"></a>
 
 - **What belongs to the PATIENT on a form but lives outside its fields is
@@ -8223,3 +8727,65 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   fields is reset with the subject AND saved with the draft — one without the
   other loses it in the other direction. Verify: the "Cycle 28 F53 DOM" drive
   (INV-419).
+
+  **AMENDED (Cycle 28 F69, 2026-12-14): the same rule on a second form.** Issue
+  Docs keeps a draft's field list, its PDF, the mode, the page sizes and
+  widgets and the letterhead choice in `ED_STATE`, beside the form's inputs. A
+  manager who added fields and left the tab came back to a blank title and
+  body — the inputs are rebuilt — over the abandoned draft's fields, and those
+  went into the next document issued. Two paths each reset part of that state
+  by hand. `edIssueDraftReset_()` resets all of it wherever a blank form is
+  built and after an issue, and moves the file read's sequence so a PDF still
+  being read for the old form cannot land on the new one. RULE, unchanged:
+  what sits beside a form's inputs is reset in ONE helper, and a new piece of
+  such state is added there. Verify: the pure pin "Cycle 28 F69 + F77" and the
+  "Cycle 28 F69 DOM" drive (INV-555).
+
+  **AMENDED (Cycle 28 F70 + F73, 2026-12-15): what the form holds must be
+  the patient's — the reading, and the images themselves.** (1) *A reading of
+  images that are no longer the form's.* The card suggestion is computed from
+  every attached image. A rep who read a card, then removed the wrong image
+  or attached the right one, still had the suggestion from the OLD set under
+  the gallery, one press from the insurance field. It is g147's rule — an
+  answer belongs to the input it was computed for — where the input is a set
+  of images: one helper, `intakeImagesChanged_`, is called where an image is
+  kept and where one is removed, drops the suggestion (with anything typed
+  into its boxes — the note says the reading was cleared), stops a read in
+  flight from painting, and leaves a line beside the read button saying to
+  read again. A plain re-draw changes no image and keeps the suggestion. A
+  read in flight when the images change is dropped without a word
+  (FO-28-40). (2) *An image that was never the patient's.* The paste listener
+  is on the document, so it heard every paste in the app: a screenshot pasted
+  into the Scratchpad, the Reference drawer or a dialog while a PMD/PAP form
+  was open joined that form's images and would have gone to the department
+  as an insurance card. `intakePasteWhere_` attaches only a paste inside the
+  form's view, or one with nothing in particular focused (a rep who opens the
+  tab and presses Ctrl+V has no focus in the form); a paste into anything
+  mounted outside the shell, or into a field elsewhere, is that panel's.
+  RULE, extended: a listener wider than its view must ask where the event
+  landed before it writes to the view's subject. Verify: the "F70 DOM (Cycle
+  28)" and "F73 DOM (Cycle 28)" drives (INV-562, INV-563).
+
+**AMENDED (Cycle 28 F57a, 2026-12-17): state still on its way.** An image is read asynchronously before it joins the form. A rep who pressed Clear, or opened another patient, while a large card image was still being read had it land on the NEW form. `intakeResetFormSubject_`, the one reset helper, now also bumps `subjectSeq`; `intakeProcessImage_` captures the sequence before the read and its `keep` callback drops the image when it has moved. RULE, extended: what the helper resets includes work still in flight for the old subject — give it a sequence the helper bumps. Verify: "F57 DOM" (a late image dropped, the next patient's kept; bitten) (INV-609).
+
+<a id="g174-the-script-s-oauth-token-goes-only-to-a-google-host"></a>
+
+- **The script's OAuth token goes only to a Google host — a fetch that carries it follows no redirect by itself (Cycle 28 Batch 18 — SF-9, 2026-12-17).**
+  `ScriptApp.getOAuthToken()` is the deploying account's credential: whoever
+  receives it can act as that account against every scope the project holds,
+  Gmail and Drive included. The OOP item-picture fetch (26post O2) retried a
+  Google-hosted image's 401/403 with the token in an `Authorization` header and
+  `followRedirects: true`, so a redirect answered to that retry — to any host —
+  would have been fetched by `UrlFetchApp` with the same header. Nothing showed
+  a Google image host redirecting off Google; it is a hardening, scored as one.
+  `oopImageTokenFetch_` now fetches with `followRedirects: false`, reads a 3xx's
+  `Location` itself (`oopImageRedirectTarget_`, pure: any letter case, a path
+  made absolute against the host that answered, a scheme-relative or non-https
+  address refused), and follows it by hand — with the token while the next
+  address is a Google host, without it once it is not; four hops at most.
+  Every other fetch that carries the token targets a fixed Google API address.
+  RULE: a fetch that carries the token names a Google host, and a redirect is
+  followed only by code that asks the host again. Verify: the SF-9 drive (a
+  redirect off Google loses the token, one on Google keeps it, a loop stops)
+  and the SF-9 derived net (every function that holds the token fetches only
+  fixed Google addresses, the image retry excepted and shape-checked) (INV-538).

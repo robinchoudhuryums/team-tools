@@ -16,7 +16,8 @@ lived) and exits non-zero on what a screenshot cannot show: sideways overflow,
 a page taller than its content (`verticalRunawayPx` past 200px), a text column
 narrower than a word (`narrowText`), a box its scenario says must be usable
 narrower than it needs (`tooNarrow`), a box it says sits centred that does not
-(`offCentre`), an RPC with no fixture, or an uncaught page
+(`offCentre`), a box it says must be in reach that is covered, cut off or
+missing (`covered`, Cycle 28 Batch 8), an RPC with no fixture, or an uncaught page
 error. The workflow's `visual-layout` job installs Playwright's Chromium and keeps
 the shots as an artifact when it fails. A finding owned elsewhere goes in
 `ci-gate.cjs`'s `KNOWN` list with its reason and a `match` — a piece of the
@@ -167,17 +168,41 @@ Playwright's own managed download.
     `HB_CENTRED([...])`); one more than 2px off — or not found — is listed
     with its offset. The handbook's reading column was 230px left of centre
     at 1920px and passed every width check. Printed under OFF CENTRE.
+  - `covered` (Cycle 28 Batch 8) — a scenario may name boxes a person must be
+    able to reach (`uncovered: [selector]`). Each is hit-tested 4px inside its
+    four corners: something else on top, a clipping ancestor or the window's
+    edge cutting it off, or not found, is listed with what was on top. It is
+    measured right after the post-hook wait, BEFORE the screenshots — the
+    matrix scrolls a clipped view to its bottom for the `-bottom` frame, and a
+    check after that measures the matrix's own scroll. A hook brings its
+    target into view with `window.scrollTo`; `scrollIntoView` also scrolls the
+    table's own wrapper and an `overflow: hidden` box, which is the fix's job.
+    Wide tables held their rows' buttons in cut columns with no page overflow
+    and no squeezed text. Printed under COVERED.
 - **Widths.** Most scenarios are a phone (390), the pop-out (360 / 480) or a
   desk (1440). Since cycle 26 there are also `TABLET` (800) and `HALF` (960)
   — a window beside another app, half a 1920px screen: the handbook's home,
   search and Profile, and one landing view per Team Tools tool. Nothing had
   looked there before; the handbook's hero column was 48px at 800. Since
   26post R5, `DESKTOP` (1920×1000): the handbook's reading column, measured
-  centred (`offCentre`).
+  centred (`offCentre`). Since Cycle 28 Batch 8, `LAPTOP` (1100×900): a
+  table is cut between 1024px and about 1400px too, and nothing had been shot
+  between `HALF` and the desk.
+- **`probe.mjs`** (Cycle 28 Batch 8) — measures ONE screen: `node probe.mjs
+  '<json>'` with the page, size, mode, tool, tab, a hook and an expression to
+  evaluate (the header comment lists the keys). For a before-and-after of a
+  layout fix; it gates nothing. Run `node build.mjs` first.
 - `shots/*.png` — the renders. Wide scenarios are fullPage; compact/mobile are
   viewport-clipped frames + a `-bottom` frame, because fullPage stitching
   PAINTS off-viewport fixed elements (the closed KB drawer, the mobile nav)
-  into the image — those read as bugs but are capture artifacts.
+  into the image — those read as bugs but are capture artifacts. Since Cycle 28 F84 the `-bottom` frame scrolls the box
+  that actually scrolls and has room left below (`ci-gate.cjs`'s
+  `scrollToBottom`): an open dialog's own scroller first, else the largest
+  scroller on screen, the page counted at window size. A scroller already at
+  its end gets no second frame, and a stale `-bottom.png` is removed. The
+  report's `bottom` says what moved and by how much; a frame byte-identical to
+  the main one is printed under BOTTOM SAME AS MAIN and is a CI finding,
+  `bottomSame`.
 - **Error-state scenarios** (cycle-17 batch ⑦): a scenario whose query is
   `?failrpc=name1,name2` makes the mock invoke the FAILURE handler for those
   RPCs instead of resolving, so the `errorStateHtml_` paths (A12/INV-175 —
@@ -187,6 +212,15 @@ Playwright's own managed download.
   against the server's return site (run.js batch-7 pin — the INV-185 rule).
   Every scenario also reports the pre-existing Google-Fonts
   `ERR_CONNECTION_RESET` console line (no network in the sandbox) — ignore it.
+- **Variant fixtures and held reads** (Cycle 28 Batch 16): `?fixture=<name>`
+  selects a named variant in `mock.js`'s `VARIANT_FIXTURES` (`jobfail`,
+  `rosterfail`) as well as `empty`. A variant is a FUNCTION of a deep copy of
+  the populated fixture, so it changes only the shape it is about and its keys
+  stay the server's; the populated fixture is never edited for a failure.
+  `?hangrpc=a,b` leaves the named RPCs unanswered (the loading state on camera)
+  and does not count them in `__MISSING__`. What a scenario draws can depend
+  on the date it is shot (the Team Punches week): when a contrast finding will
+  not reproduce, move the shot's date before calling it fixed (FO-28-65).
 
 ## Anatomy
 

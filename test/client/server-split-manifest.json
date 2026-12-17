@@ -6221,6 +6221,380 @@
     "spanishVmFold_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 Batch 4: the daily brief's one stream rule (BRIEF_STREAMS, BRIEF_NOTIFY_TYPE), its stand-down and per-manager helpers, the delivery beat (F30, F32), and the delivery-log failure window (F34)",
+   "added": [
+    "BRIEF_NOTIFY_TYPE",
+    "BRIEF_STREAMS",
+    "DIGEST_DELIVERY_FAIL_RECENT_MS",
+    "briefForManager_",
+    "briefSkipDayCarries_",
+    "briefStandDown_",
+    "briefStandInSplit_",
+    "managerBriefCarriesNow_",
+    "managerBriefSentRaw_"
+   ],
+   "removed": [],
+   "changed": [
+    "automationProblems_",
+    "computeAutomationHealth_",
+    "getMyNotifyPrefs",
+    "managerBriefSuppressionActive_",
+    "sendCallNotesUrgentDigest",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendTrainingOverdueDigest",
+    "warmCdrMetricsCache"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 F32: the briefConfig detector reads the brief's liveness heartbeat (managerBriefSuppressionActive_'s liveness option); the digests read the delivery beat",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "automationDetectorChecks_",
+    "managerBriefSuppressionActive_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 Batch 5: computeMissedClockOuts_ takes {everyone} for Needs-you's Team half (F40); managerGetTeamActivity ships noLog (F37); managerGetUnresolvedActionCount walks the roster through empRosterEmail_ (F13)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "computeMissedClockOuts_",
+    "getTeamPendingTasks",
+    "managerGetTeamActivity",
+    "managerGetUnresolvedActionCount"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 Batch 6 (QA reach and recordings): F46 qaGetRecording — one recording by id for every open-by-id path; F47 qaTailCut_/qaTailCutCount_/qaSampleCutNote_ — the queue, coverage and sample say what their 2,000-row tail left out; F48 a deleted recording's share and reviewer can be withdrawn, My Reviews and the Log mark it, the agent's playback refuses it; F51 the DoneMs column and qaDoneStampFor_ — the clean-up keys on the latest done time and never relabels a reopened review; F49 qaAssignableEmails_; F50 the unplayable-audio messages name the delete-and-drop route",
+   "added": [
+    "QA_AUDIO_REPLACE_NOTE",
+    "QA_DELETED_AGENT_NOTE",
+    "qaAssignableEmails_",
+    "qaDoneStampFor_",
+    "qaGetRecording",
+    "qaSampleCutNote_",
+    "qaTailCutCount_",
+    "qaTailCut_"
+   ],
+   "removed": [],
+   "changed": [
+    "QAR",
+    "QA_RECORDINGS_HEADERS",
+    "getMyQaReviewAudioChunk",
+    "getMyQaReviews",
+    "getQaLog",
+    "getQaQueue",
+    "qaAssignRecording",
+    "qaAudioCleanupPlan_",
+    "qaAudioForget_",
+    "qaLogEntries_",
+    "qaSampleRecordings",
+    "qaSetRecordingShared",
+    "qaSetRecordingStatus",
+    "qaUploadChunkFor_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-14",
+   "why": "Cycle 28 F51: a reopened review keeps its audio until the later of the reviewed window (from its done time) and the unreviewed window (from the day it was added)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaAudioCleanupPlan_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 Batch 7 F29: the rep view of Team Metrics is built field by field behind a minimum-cohort floor (TEAM_REP_COHORT_MIN, teamCohortOk_, teamTrendForRep_, teamTrendDayReps_; teamTotalsForRep_, teamMetricsRepView_ and getTeamMetrics changed)",
+   "added": [
+    "TEAM_REP_COHORT_MIN",
+    "teamCohortOk_",
+    "teamTrendDayReps_",
+    "teamTrendForRep_"
+   ],
+   "removed": [],
+   "changed": [
+    "getTeamMetrics",
+    "teamMetricsRepView_",
+    "teamTotalsForRep_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 Batch 7: F29 the rep view of Team Metrics built field by field behind a minimum-cohort floor (TEAM_REP_COHORT_MIN, teamCohortOk_, teamTrendForRep_, teamTrendDayReps_); F12 kbRecordView checks its caller before the lock and limits rows per person (KB_VIEW_RATE_MAX_PER_HOUR)",
+   "added": [
+    "KB_VIEW_RATE_MAX_PER_HOUR"
+   ],
+   "removed": [],
+   "changed": [
+    "kbRecordView"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 Batch 7: F29 (teamCohortOk_, teamTrendForRep_, teamTrendDayReps_; the rep view built field by field) and F12 (kbRecordView checks its caller before the lock and counts per clock hour)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "kbRecordView"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-15",
+   "why": "Cycle 28 FO-28-32: QA_DELETED_FROZEN, what a scorecard or comment on a deleted recording is told",
+   "added": [
+    "QA_DELETED_FROZEN"
+   ],
+   "removed": [],
+   "changed": [
+    "qaAddComment",
+    "qaSaveScorecard",
+    "recordViewEnter"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 Batch 10: oopImageFailRow_ (F4 — a failed picture re-read keeps the old signature); kbEnsureGrid_ removed (F7 — the data-table import writes in place through sheetReplaceBody_)",
+   "added": [
+    "LOC_CITY_NO_LIMIT_",
+    "LOC_CITY_PART_",
+    "LOC_CITY_REFUSE_",
+    "LOC_CITY_UNSURE_",
+    "oopImageFailRow_"
+   ],
+   "removed": [
+    "kbEnsureGrid_"
+   ],
+   "changed": [
+    "insPayorFromSource_",
+    "insStatesIn_",
+    "kbFeedbackCounts_",
+    "kbGetContentRequests",
+    "kbGetReviewDue",
+    "kbGetUsageStats",
+    "kbImportDataTable",
+    "kbStaleFlags_",
+    "locCityAccepts_",
+    "oopEligibilityCheck_",
+    "oopImagePlan_",
+    "oopVerifyQuotes_",
+    "sheetReplaceBody_",
+    "syncOopItemImages"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 F56: the owed coaching recaps",
+   "added": [
+    "coachRecapOwedNext_",
+    "coachRecapRepCutoff_"
+   ],
+   "removed": [],
+   "changed": [
+    "cdrDataStamp_",
+    "sendCoachingRecapDigest",
+    "spanishAutoAssignCore_",
+    "spanishMembersOnShift_",
+    "spanishPendingCore_",
+    "spanishWorkingMembers_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 F15 + F36: the Config saves' one write path, the Team table's one column list",
+   "added": [
+    "ADMIN_CFG_LABELS",
+    "ADMIN_CFG_PROPS",
+    "adminCfgMergeMap_",
+    "adminCfgMergeSet_",
+    "adminCfgSave_",
+    "adminCfgStamp_",
+    "adminCfgStamps_"
+   ],
+   "removed": [],
+   "changed": [
+    "getAdminConfig",
+    "saveAutoTagRules",
+    "saveBreakSchedules",
+    "saveDepartmentEmails",
+    "saveDeptRequestSla",
+    "saveEmailTemplates",
+    "saveExternalLinks",
+    "saveKbAiSettings",
+    "saveQaMembers",
+    "saveQaScorecardCriteria",
+    "saveSpanishInboxMembers",
+    "saveStateTaxRates",
+    "saveUpdateSuggestions"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 F15: the Config saves' getters asked lazily",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "saveDepartmentEmails",
+    "saveStateTaxRates",
+    "saveUpdateSuggestions"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 Batch 12: F43 pay statement says unreadable start/end dates; F41 column J cleared on a moved suggested lunch and a resumed Clock Out (new pure helper managerSugLunchRow_)",
+   "added": [
+    "managerSugLunchRow_"
+   ],
+   "removed": [],
+   "changed": [
+    "getMyPayStatement",
+    "managerSaveDay",
+    "resumeShiftForEmployee_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 Batch 14: F17 digestSkipOf_ (a weekend/holiday skip marked beside its heartbeat), F79(a) eodCleanHourClears_ + EOD_CLEAR_AFTER_HOURS (a clean EOD hour clears another timezone's failure only a day later)",
+   "added": [
+    "EOD_CLEAR_AFTER_HOURS",
+    "digestSkipOf_",
+    "eodCleanHourClears_"
+   ],
+   "removed": [],
+   "changed": [
+    "DIGEST_DELIVERY_LABELS",
+    "FEATURE_FLAGS",
+    "computeAutomationHealth_",
+    "notifyRepOfFormSubmission_",
+    "runDailyExportCheck",
+    "sendCallNotesEodDigest",
+    "sendCallNotesUrgentDigest",
+    "sendCallNotesWeeklyDigests",
+    "sendCoachingRecapDigest",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendSpanishEscalationDigest",
+    "sendTrainingOverdueDigest",
+    "stampDigestLastRun_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "Cycle 28 Batch 15: F52 QA upload duplicate at finish, suggestion reasons and outbound calls; F59 quiz version; F57 intake images inlined count",
+   "added": [
+    "QUIZ_CHANGED_REFUSAL",
+    "qaActiveOutboundByDay_",
+    "qaAgentHits_",
+    "qaNoSuggestWhy_",
+    "qaReportDays_",
+    "qaUploadDuplicateOf_",
+    "quizVersionRefusal_",
+    "quizVersion_"
+   ],
+   "removed": [],
+   "changed": [
+    "intakeDecodeImages_",
+    "intakeSendAcct_",
+    "qaActiveDaysFor_",
+    "qaAttributionFor_",
+    "qaAttributionGroups_",
+    "qaSuggestAgent_",
+    "qaUploadBegin",
+    "qaUploadFinish",
+    "submitQuizAttempt",
+    "trainReadQuizzes_",
+    "trainStripQuizForRep_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "Cycle 28 Batch 17: F31's mail holiday map and notice helpers (10_core), F18's EOD clock-in helpers (30_callnotes)",
+   "added": [
+    "eodClockedInDays_",
+    "eodReminderDue_",
+    "holidayCalendarUnreadable_",
+    "holidayFallbackNotice_",
+    "mailHolidayMap_",
+    "payrollHolidayNotice_"
+   ],
+   "removed": [],
+   "changed": [
+    "automationProblems_",
+    "computeAutomationHealth_",
+    "exportAdpRange",
+    "generateExportSheet_",
+    "getPayPeriodClose",
+    "mailRunToday_",
+    "sendAutomatedExport_",
+    "sendCallNotesEodDigest",
+    "sendCallNotesWeeklyDigests"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "FO-28-67 (Cycle 28): the handbook's holiday copy carries 'unreadable' through holidayCalendarUnreadable_",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "kbHolidayMirror_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "Cycle 28 Batch 18 SF-9: the OOP image token retry follows redirects by hand (oopImageTokenFetch_, oopImageRedirectTarget_)",
+   "added": [
+    "oopImageRedirectTarget_",
+    "oopImageTokenFetch_"
+   ],
+   "removed": [],
+   "changed": [
+    "oopImageFetch_",
+    "spanishNotifyAll_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "Cycle 28 Batch 18 (FO-27-4): oopImageTokenFetch_/oopImageRedirectTarget_ (SF-9), cnNoteMissing_ (SF-6)",
+   "added": [
+    "cnNoteMissing_"
+   ],
+   "removed": [],
+   "changed": [
+    "getMyMetrics",
+    "getMyPendingTasks",
+    "reconcileCallNotesCore_",
+    "updateCallNote"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6339,6 +6713,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "a193e9630581cb51"
+  },
+  "ADMIN_CFG_LABELS": {
+   "file": "10_core.js",
+   "kind": "const",
+   "sha": "3fe2f7a6e25520aa"
+  },
+  "ADMIN_CFG_PROPS": {
+   "file": "10_core.js",
+   "kind": "const",
+   "sha": "b2e4b84394afdf11"
   },
   "ADMIN_PROP_KEYS_": {
    "file": "00_config.js",
@@ -6479,6 +6863,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "90f0107914b7822c"
+  },
+  "BRIEF_NOTIFY_TYPE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "70a238532300c6e2"
+  },
+  "BRIEF_STREAMS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d641d2a950f9d2b2"
   },
   "CDR": {
    "file": "00_config.js",
@@ -7095,6 +7489,11 @@
    "kind": "const",
    "sha": "ebb9718fc9304266"
   },
+  "DIGEST_DELIVERY_FAIL_RECENT_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "0e884d13929bdebe"
+  },
   "DIGEST_DELIVERY_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
@@ -7103,7 +7502,7 @@
   "DIGEST_DELIVERY_LABELS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "ff6536d2023eb212"
+   "sha": "1768e875dce78021"
   },
   "DIGEST_DELIVERY_REASON_MAX": {
    "file": "00_config.js",
@@ -7530,6 +7929,11 @@
    "kind": "const",
    "sha": "41ad9d2f188e970d"
   },
+  "EOD_CLEAR_AFTER_HOURS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "4e8c59b284f3c94d"
+  },
   "EXPORT_INFERRED_LIST_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -7548,7 +7952,7 @@
   "FEATURE_FLAGS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "cbec895f19958828"
+   "sha": "274ac5428dae2b3b"
   },
   "FORMULA_SCAN_BUDGET_MS": {
    "file": "10_core.js",
@@ -8640,6 +9044,11 @@
    "kind": "const",
    "sha": "f8cbf630ec1709fd"
   },
+  "KB_VIEW_RATE_MAX_PER_HOUR": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "db11e3f1fe754dcd"
+  },
   "LOCATION_ACCEPTANCE_TAB": {
    "file": "00_config.js",
    "kind": "const",
@@ -8649,6 +9058,26 @@
    "file": "70_kb.js",
    "kind": "var",
    "sha": "e2cbac09b0df72ff"
+  },
+  "LOC_CITY_NO_LIMIT_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "59b5ae0b60d81d0b"
+  },
+  "LOC_CITY_PART_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "c13c7311a1c2512a"
+  },
+  "LOC_CITY_REFUSE_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "e611c65782a111a2"
+  },
+  "LOC_CITY_UNSURE_": {
+   "file": "70_kb.js",
+   "kind": "var",
+   "sha": "8c74dd37e0611298"
   },
   "LOC_MAX_ROWS": {
    "file": "00_config.js",
@@ -9073,7 +9502,7 @@
   "QAR": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "4daf4feec60eb449"
+   "sha": "6e1fa22e7d8d1b99"
   },
   "QAU": {
    "file": "00_config.js",
@@ -9114,6 +9543,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "6f083620476dd3d6"
+  },
+  "QA_AUDIO_REPLACE_NOTE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "5aac5a729e7c7b87"
   },
   "QA_BULK_AGENT_MAX": {
    "file": "00_config.js",
@@ -9179,6 +9613,16 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "9bbfa4f475673625"
+  },
+  "QA_DELETED_AGENT_NOTE": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "a65f9c3ef81cbdae"
+  },
+  "QA_DELETED_FROZEN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "b8da4d68e440d959"
   },
   "QA_DELETED_REFUSAL": {
    "file": "00_config.js",
@@ -9273,7 +9717,7 @@
   "QA_RECORDINGS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "015988b5da161cd3"
+   "sha": "050807d75f9d9604"
   },
   "QA_RECORDINGS_TAB": {
    "file": "00_config.js",
@@ -9384,6 +9828,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "eebe6ba6e656e9f8"
+  },
+  "QUIZ_CHANGED_REFUSAL": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "315009c62129e83a"
   },
   "QUIZ_EXPLAIN_MAX": {
    "file": "00_config.js",
@@ -9664,6 +10113,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "12c1a2380a3aa274"
+  },
+  "TEAM_REP_COHORT_MIN": {
+   "file": "00_config.js",
+   "kind": "var",
+   "sha": "38d2470d0664add1"
   },
   "TIMEOFF_MAX_DAYS_AHEAD": {
    "file": "00_config.js",
@@ -10395,6 +10849,31 @@
    "kind": "function",
    "sha": "5e5283ef996d7872"
   },
+  "adminCfgMergeMap_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "c05f71412d18ba99"
+  },
+  "adminCfgMergeSet_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "9fe8b64e064dfa61"
+  },
+  "adminCfgSave_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "b2c2e766f2c9f710"
+  },
+  "adminCfgStamp_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "2ccd12ead630a70f"
+  },
+  "adminCfgStamps_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "78cab2af2bac7ca5"
+  },
   "adminDriftRoster_": {
    "file": "10_core.js",
    "kind": "function",
@@ -10618,7 +11097,7 @@
   "automationDetectorChecks_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "d492a270d0da9f97"
+   "sha": "eb249c155f058c70"
   },
   "automationErrorsLabelled_": {
    "file": "10_core.js",
@@ -10653,7 +11132,7 @@
   "automationProblems_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "62b51c0e89e3d4b6"
+   "sha": "1183eb04618e3da5"
   },
   "automationRunKey_": {
    "file": "10_core.js",
@@ -10794,6 +11273,26 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "a1417e34df884144"
+  },
+  "briefForManager_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "266033aa1826b97b"
+  },
+  "briefSkipDayCarries_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "091fc03fb934f2f4"
+  },
+  "briefStandDown_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "e6da03ff919b42db"
+  },
+  "briefStandInSplit_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "fc8612795f6054a1"
   },
   "buildAdjustPunchIndex_": {
    "file": "20_timeclock.js",
@@ -10983,7 +11482,7 @@
   "cdrDataStamp_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "842ba3980db57089"
+   "sha": "be0f3281eb6144e8"
   },
   "cdrDateColIsos_": {
    "file": "40_metrics.js",
@@ -11355,6 +11854,11 @@
    "kind": "function",
    "sha": "712376fbf4532f65"
   },
+  "cnNoteMissing_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "c195bc25dbbcbb35"
+  },
   "cnPing": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -11580,6 +12084,16 @@
    "kind": "function",
    "sha": "0e2eceb1ee0f5c5f"
   },
+  "coachRecapOwedNext_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "2f59f22c82c6059e"
+  },
+  "coachRecapRepCutoff_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "4eb1f3c84563c5c3"
+  },
   "coachRetractionMailHtml_": {
    "file": "82_coaching.js",
    "kind": "function",
@@ -11643,7 +12157,7 @@
   "computeAutomationHealth_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "2b856f9110dd6415"
+   "sha": "8e7dc3a244d6e79b"
   },
   "computeCnEmailHash_": {
    "file": "30_callnotes.js",
@@ -11658,7 +12172,7 @@
   "computeMissedClockOuts_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "1443aabf177ccce4"
+   "sha": "a35c5d5073d68d37"
   },
   "confirmDeptRequestResolve": {
    "file": "61_forms.js",
@@ -11894,6 +12408,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "50c77b389f46f7ad"
+  },
+  "digestSkipOf_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "068bfda61a36e1f1"
   },
   "doGet": {
    "file": "10_core.js",
@@ -12585,6 +13104,21 @@
    "kind": "function",
    "sha": "caabe179086ea142"
   },
+  "eodCleanHourClears_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "54d05846b6d53ab3"
+  },
+  "eodClockedInDays_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "6a1f6df7366c5996"
+  },
+  "eodReminderDue_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "e74053d37605cdf5"
+  },
   "esc_": {
    "file": "10_core.js",
    "kind": "function",
@@ -12593,7 +13127,7 @@
   "exportAdpRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "4d7a4d037c3a5e83"
+   "sha": "d1413f107ce97a3a"
   },
   "exportCallNotesRange": {
    "file": "30_callnotes.js",
@@ -12848,7 +13382,7 @@
   "generateExportSheet_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "14a9a42c41b0a233"
+   "sha": "7c1b0b8e814e0bc6"
   },
   "generateFormToken_": {
    "file": "61_forms.js",
@@ -12868,7 +13402,7 @@
   "getAdminConfig": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "f2ba9bf5605f1a48"
+   "sha": "6513c729c7fddedd"
   },
   "getAdminSheetView": {
    "file": "10_core.js",
@@ -13408,7 +13942,7 @@
   "getMyMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "5dc940ac3395e9ed"
+   "sha": "13071a293db56bbe"
   },
   "getMyMetricsRange": {
    "file": "40_metrics.js",
@@ -13423,17 +13957,17 @@
   "getMyNotifyPrefs": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "2022776242f7561f"
+   "sha": "5950e4e788711449"
   },
   "getMyPayStatement": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c60ec5f591d07f05"
+   "sha": "ec3c303339b903a3"
   },
   "getMyPendingTasks": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "023830d7f9b4f4ed"
+   "sha": "d3ef2882da843412"
   },
   "getMyPinnedCallNotes": {
    "file": "30_callnotes.js",
@@ -13448,12 +13982,12 @@
   "getMyQaReviewAudioChunk": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "733a41e951bb17bd"
+   "sha": "df036c9431607a91"
   },
   "getMyQaReviews": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "f8ef67f386987af4"
+   "sha": "ebf74e6583143bf4"
   },
   "getMyScheduledCalls": {
    "file": "30_callnotes.js",
@@ -13723,7 +14257,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "119acaa4408b247c"
+   "sha": "479d128105b2103c"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -13738,7 +14272,7 @@
   "getQaLog": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "a77917b9768dbdea"
+   "sha": "496552d44bd3b84e"
   },
   "getQaMembers_": {
    "file": "90_qa.js",
@@ -13748,7 +14282,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "1cc492f8f2eb3ce1"
+   "sha": "16226d61b5dafbb2"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -13863,12 +14397,12 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "fe12610210633f4b"
+   "sha": "171a7ef4ee599124"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "20e7b7f3c644bfe8"
+   "sha": "112411c47884f46e"
   },
   "getTeammateStatus": {
    "file": "20_timeclock.js",
@@ -13939,6 +14473,16 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "08431146738269d7"
+  },
+  "holidayCalendarUnreadable_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "f69a5aeb5263b9a7"
+  },
+  "holidayFallbackNotice_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "cb21195cd1177c2c"
   },
   "hrDepartedIssuerLine_": {
    "file": "81_empdocs.js",
@@ -14053,7 +14597,7 @@
   "insPayorFromSource_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "4334c2e4d1441a7d"
+   "sha": "90c10bfcf8b59a5e"
   },
   "insPayorHasAll_": {
    "file": "70_kb.js",
@@ -14138,7 +14682,7 @@
   "insStatesIn_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "462665ffe44799b5"
+   "sha": "72d401d82fca039c"
   },
   "insTypoDistance_": {
    "file": "70_kb.js",
@@ -14213,7 +14757,7 @@
   "intakeDecodeImages_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "40eccc4a2ed3fab2"
+   "sha": "9905ff3ec96e3e39"
   },
   "intakeDeriveClinicalFactors_": {
    "file": "60_intake.js",
@@ -14398,7 +14942,7 @@
   "intakeSendAcct_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "b2c340daf3f2c757"
+   "sha": "06976091a87c96a4"
   },
   "intakeSendPAP": {
    "file": "60_intake.js",
@@ -14700,11 +15244,6 @@
    "kind": "function",
    "sha": "7f799dae8bd11769"
   },
-  "kbEnsureGrid_": {
-   "file": "70_kb.js",
-   "kind": "function",
-   "sha": "45e9c6d4a0a70303"
-  },
   "kbExpandGlossaryTokens_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -14723,7 +15262,7 @@
   "kbFeedbackCounts_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1d9f009887a15c40"
+   "sha": "5408ac84d502de75"
   },
   "kbFeedbackEntry_": {
    "file": "70_kb.js",
@@ -14778,7 +15317,7 @@
   "kbGetContentRequests": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "44d72f8422cda1ec"
+   "sha": "f7c33c4ce3cce939"
   },
   "kbGetFacetGuidance": {
    "file": "70_kb.js",
@@ -14798,7 +15337,7 @@
   "kbGetReviewDue": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "41aa36fbc224c703"
+   "sha": "15aea0cd370d7bff"
   },
   "kbGetRevisions": {
    "file": "70_kb.js",
@@ -14818,7 +15357,7 @@
   "kbGetUsageStats": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "a3195057a272f5ec"
+   "sha": "39736420c0107f7a"
   },
   "kbHandbookFeedbackInputs_": {
    "file": "70_kb.js",
@@ -14843,7 +15382,7 @@
   "kbHolidayMirror_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "fbfb920cf3496f55"
+   "sha": "4450b9cd9f19394b"
   },
   "kbImageItem_": {
    "file": "70_kb.js",
@@ -14898,7 +15437,7 @@
   "kbImportDataTable": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "87327eaab9fc246e"
+   "sha": "df9c4f4d76138433"
   },
   "kbImportManual": {
    "file": "70_kb.js",
@@ -15128,7 +15667,7 @@
   "kbRecordView": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "2170779592912cbc"
+   "sha": "094987b02ae0243d"
   },
   "kbRemoveUnusedImages": {
    "file": "70_kb.js",
@@ -15298,7 +15837,7 @@
   "kbStaleFlags_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "942ca4dbd2026fce"
+   "sha": "d65cc967cc2ab59d"
   },
   "kbStem_": {
    "file": "70_kb.js",
@@ -15348,7 +15887,7 @@
   "locCityAccepts_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "12c4bdbee2efb73f"
+   "sha": "5c60ef4685fae582"
   },
   "locCityMatches_": {
    "file": "70_kb.js",
@@ -15420,6 +15959,11 @@
    "kind": "function",
    "sha": "e9d0e84cd90a5fe7"
   },
+  "mailHolidayMap_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "c9492ba8e0cf994d"
+  },
   "mailListHasAddress_": {
    "file": "10_core.js",
    "kind": "function",
@@ -15448,7 +15992,7 @@
   "mailRunToday_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "eca427ac9d00a776"
+   "sha": "dd55024270bd788d"
   },
   "mailSkippedOutcome_": {
    "file": "10_core.js",
@@ -15475,15 +16019,25 @@
    "kind": "function",
    "sha": "0ff5fe6898d371af"
   },
+  "managerBriefCarriesNow_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "9cf13c5345663ea3"
+  },
   "managerBriefSections_": {
    "file": "10_core.js",
    "kind": "function",
    "sha": "9ba2aecafa7106cc"
   },
+  "managerBriefSentRaw_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "8c75e92976ef4df6"
+  },
   "managerBriefSuppressionActive_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "2dff6411c3950a1f"
+   "sha": "6f40e4d568ebab0e"
   },
   "managerClockOrderError_": {
    "file": "20_timeclock.js",
@@ -15533,7 +16087,7 @@
   "managerGetTeamActivity": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c7c0749fe2f9d8b4"
+   "sha": "891d58ab0ed5c25c"
   },
   "managerGetTeamCallNotes": {
    "file": "30_callnotes.js",
@@ -15553,7 +16107,7 @@
   "managerGetUnresolvedActionCount": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "ba45117f7e3357c8"
+   "sha": "df3068d4395714ac"
   },
   "managerParseBreakSlots_": {
    "file": "20_timeclock.js",
@@ -15568,7 +16122,7 @@
   "managerSaveDay": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "a3b100a695c5d187"
+   "sha": "f6d594c3f58d0a07"
   },
   "managerSaveDayRange": {
    "file": "20_timeclock.js",
@@ -15589,6 +16143,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "e10a0efa5d779c87"
+  },
+  "managerSugLunchRow_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "8473f9aa5ff168eb"
   },
   "managerSuggestedLunchOk_": {
    "file": "20_timeclock.js",
@@ -15838,7 +16397,7 @@
   "notifyRepOfFormSubmission_": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "c213c9fc08918624"
+   "sha": "3ebcd2d8c95bfb8e"
   },
   "notifyTrainingAssigned_": {
    "file": "80_training.js",
@@ -15903,7 +16462,7 @@
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "ad636480fce8145c"
+   "sha": "79ae3ea5a274794e"
   },
   "oopEligibilityForPayment_": {
    "file": "70_kb.js",
@@ -15930,10 +16489,15 @@
    "kind": "function",
    "sha": "30065044fee2478e"
   },
+  "oopImageFailRow_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "44134325501efc1e"
+  },
   "oopImageFetch_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1daad8a456466fd4"
+   "sha": "05d93cec29de050e"
   },
   "oopImageGoogleHost_": {
    "file": "70_kb.js",
@@ -15958,12 +16522,22 @@
   "oopImagePlan_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "c192fc7bb7baf40c"
+   "sha": "4335c37667a0ebf6"
+  },
+  "oopImageRedirectTarget_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "62a3b4c68657db93"
   },
   "oopImageSource_": {
    "file": "70_kb.js",
    "kind": "function",
    "sha": "5c6eaf1c94a66b03"
+  },
+  "oopImageTokenFetch_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "c7e643682d3a02a8"
   },
   "oopImageTries_": {
    "file": "70_kb.js",
@@ -16083,7 +16657,7 @@
   "oopVerifyQuotes_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "0a61c7430386d94e"
+   "sha": "93de6fa5534cd84d"
   },
   "openPersonalSs_": {
    "file": "20_timeclock.js",
@@ -16254,6 +16828,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "939d6acbf8c6f907"
+  },
+  "payrollHolidayNotice_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "9efd7608c274e8a4"
   },
   "payrollSubjectId_": {
    "file": "20_timeclock.js",
@@ -16488,12 +17067,17 @@
   "qaActiveDaysFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "e0aee7e8cc9e06e7"
+   "sha": "cba3a8225b69f82f"
+  },
+  "qaActiveOutboundByDay_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "20ebe54013de07d5"
   },
   "qaAddComment": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "81368ce61256540a"
+   "sha": "8e209931740aee00"
   },
   "qaAgentChangeUnshares_": {
    "file": "90_qa.js",
@@ -16505,20 +17089,30 @@
    "kind": "function",
    "sha": "6454a6a5e0fb158e"
   },
+  "qaAgentHits_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d727d28d0e422c1b"
+  },
   "qaAssignRecording": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "12e72f6ca057127e"
+   "sha": "a7a084f0dffd2024"
+  },
+  "qaAssignableEmails_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "ee5289019f142659"
   },
   "qaAttributionFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "fd0a2d46b60bb5b5"
+   "sha": "63ee9563159a3600"
   },
   "qaAttributionGroups_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "6821dfb7dc99b4dc"
+   "sha": "b98f472f3447f0ed"
   },
   "qaAudioChunkFor_": {
    "file": "90_qa.js",
@@ -16528,12 +17122,12 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "d015c0c0570dfb70"
+   "sha": "845c9075b4f38220"
   },
   "qaAudioForget_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "782390e460f1eca1"
+   "sha": "9905ac220371444c"
   },
   "qaAudioKeepDays_": {
    "file": "90_qa.js",
@@ -16605,6 +17199,11 @@
    "kind": "function",
    "sha": "42c5a4860898fd47"
   },
+  "qaDoneStampFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d657309e6652be0d"
+  },
   "qaDriveSyncState_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16639,6 +17238,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "0b85fdaf1bc0c452"
+  },
+  "qaGetRecording": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "bfb15d3427423f0e"
   },
   "qaIsManualId_": {
    "file": "90_qa.js",
@@ -16683,7 +17287,7 @@
   "qaLogEntries_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "46b789ff4711871e"
+   "sha": "a701abed7b97d815"
   },
   "qaMailboxMismatch_": {
    "file": "90_qa.js",
@@ -16729,6 +17333,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "6f4026423e7c4762"
+  },
+  "qaNoSuggestWhy_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "dc16186dc92f54e9"
   },
   "qaOptionIsNumeric_": {
    "file": "90_qa.js",
@@ -16815,6 +17424,11 @@
    "kind": "function",
    "sha": "3f0b7ccfc271d0d4"
   },
+  "qaReportDays_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "1fca19fc28523d30"
+  },
   "qaReviewRetentionDays_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16855,6 +17469,11 @@
    "kind": "function",
    "sha": "697c79777dc41a4b"
   },
+  "qaSampleCutNote_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "a297c4ad2a5d2d08"
+  },
   "qaSamplePick_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16863,12 +17482,12 @@
   "qaSampleRecordings": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "422f25431cfc076f"
+   "sha": "e01c95e49ec34656"
   },
   "qaSaveScorecard": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "bee8fa959490b5c1"
+   "sha": "d6689cd312d61d97"
   },
   "qaSelfReviewRefusalFor_": {
    "file": "90_qa.js",
@@ -16898,12 +17517,12 @@
   "qaSetRecordingShared": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "d162655b848bc759"
+   "sha": "0684aa194a681a34"
   },
   "qaSetRecordingStatus": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "08aa44caf610e9ed"
+   "sha": "c27869d5e5b19d66"
   },
   "qaSetRecordingsAgent": {
    "file": "90_qa.js",
@@ -16928,7 +17547,7 @@
   "qaSuggestAgent_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "a3463e42afafa5bd"
+   "sha": "d084c88df58a2957"
   },
   "qaSyncRecordings": {
    "file": "90_qa.js",
@@ -16944,6 +17563,16 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "32c51bb108ef696a"
+  },
+  "qaTailCutCount_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "6db56c0729fe8676"
+  },
+  "qaTailCut_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "67c340cbf23de7de"
   },
   "qaTakeNext": {
    "file": "90_qa.js",
@@ -16963,17 +17592,22 @@
   "qaUploadBegin": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "313791aa2a6cc5a4"
+   "sha": "c5651663ad021a49"
   },
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "8c0f86315aea00e3"
+   "sha": "66170522d5fb6299"
   },
   "qaUploadDeleteMsg_": {
    "file": "90_qa.js",
    "kind": "function",
    "sha": "5d190ef91a278094"
+  },
+  "qaUploadDuplicateOf_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "0b9ee4a29e019dc6"
   },
   "qaUploadExtIndex_": {
    "file": "90_qa.js",
@@ -16988,7 +17622,7 @@
   "qaUploadFinish": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "fed3e57d0d846995"
+   "sha": "5e69a54bc84af44d"
   },
   "qaUploadFold_": {
    "file": "90_qa.js",
@@ -17075,6 +17709,16 @@
    "kind": "function",
    "sha": "5c42df3d183482c5"
   },
+  "quizVersionRefusal_": {
+   "file": "80_training.js",
+   "kind": "function",
+   "sha": "9c94485c6f006b3e"
+  },
+  "quizVersion_": {
+   "file": "80_training.js",
+   "kind": "function",
+   "sha": "fd65387b49e85566"
+  },
   "rangeApplyPlan_": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -17133,7 +17777,7 @@
   "reconcileCallNotesCore_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "12715a3835fda5f9"
+   "sha": "3dc968821c96a421"
   },
   "reconcileCallNotesNow": {
    "file": "30_callnotes.js",
@@ -17178,7 +17822,7 @@
   "recordViewEnter": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "9d1760c5a3036663"
+   "sha": "2f813d71655bb0f4"
   },
   "releaseDoc": {
    "file": "81_empdocs.js",
@@ -17308,7 +17952,7 @@
   "resumeShiftForEmployee_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "a4b766f1c0aec164"
+   "sha": "cace288397cc525a"
   },
   "retentionStampPattern_": {
    "file": "61_forms.js",
@@ -17378,7 +18022,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "6b792a3f709b0251"
+   "sha": "4b3aec5e5f6c9818"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -17443,27 +18087,27 @@
   "saveAutoTagRules": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "bd09a6c1b439dd96"
+   "sha": "9815f3eb9891b128"
   },
   "saveBreakSchedules": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "137e1ad3501f629a"
+   "sha": "0533052da498c5e0"
   },
   "saveDepartmentEmails": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "fe74e6ad0c8b8f3b"
+   "sha": "f1137191002368ae"
   },
   "saveDeptRequestSla": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "20d2f0acd1553cc8"
+   "sha": "8321852a5f6d93a8"
   },
   "saveEmailTemplates": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "d67e37af1a0fa42b"
+   "sha": "829703c8d9771f01"
   },
   "saveEmpDocLetterhead": {
    "file": "81_empdocs.js",
@@ -17478,7 +18122,7 @@
   "saveExternalLinks": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "6e7048893bdaac90"
+   "sha": "2cfec7a4a7513f89"
   },
   "saveFeatureFlags": {
    "file": "10_core.js",
@@ -17488,7 +18132,7 @@
   "saveKbAiSettings": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "b582e199c7a008f9"
+   "sha": "59e6a9a709013f4e"
   },
   "saveMyNotifyPrefs": {
    "file": "10_core.js",
@@ -17503,12 +18147,12 @@
   "saveQaMembers": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "2d659e5cfdce5383"
+   "sha": "ee69628ee0152ee8"
   },
   "saveQaScorecardCriteria": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "802cb400a868c8e3"
+   "sha": "b92a54b1a70ff769"
   },
   "saveQuiz": {
    "file": "80_training.js",
@@ -17523,12 +18167,12 @@
   "saveSpanishInboxMembers": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "f3a9da860be7ae70"
+   "sha": "3fc6fa0363af0508"
   },
   "saveStateTaxRates": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "3daceb0ac861ed5b"
+   "sha": "b1e875c72cf973f3"
   },
   "saveTeamDashboardLayout": {
    "file": "20_timeclock.js",
@@ -17543,7 +18187,7 @@
   "saveUpdateSuggestions": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "a4e68a1bbaf9a166"
+   "sha": "b79f210b405d2b76"
   },
   "scanDeptRequestReplies": {
    "file": "50_deptrequests.js",
@@ -17658,7 +18302,7 @@
   "sendAutomatedExport_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c633edd9130bd75a"
+   "sha": "854a066a6ab8d17c"
   },
   "sendAutomationHealthDigest": {
    "file": "10_core.js",
@@ -17668,32 +18312,32 @@
   "sendCallNotesEodDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "c2f492e6dc1a29f7"
+   "sha": "a1e2430a630fc145"
   },
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "26bc57fc9ebf226c"
+   "sha": "f28eb82519338813"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "e40555c32d3c13ea"
+   "sha": "5a8de99e9e382ee3"
   },
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "e4f1a2e10f68e085"
+   "sha": "9d73683f4e871603"
   },
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "cda6f62eb9fc637a"
+   "sha": "95db2028e7885397"
   },
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "3f21a1ba6975da9b"
+   "sha": "08317b7b867b83b3"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -17713,7 +18357,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "144e93bb1febd33f"
+   "sha": "b577cd9b9d61bf9e"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -17738,12 +18382,12 @@
   "sendSpanishEscalationDigest": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "e246a2969bd06d48"
+   "sha": "2c2a040238ab22f3"
   },
   "sendTrainingOverdueDigest": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "81700d057877bd3c"
+   "sha": "9b2f2ccc985ab27e"
   },
   "sendTrainingOverdueEmail_": {
    "file": "80_training.js",
@@ -17828,7 +18472,7 @@
   "sheetReplaceBody_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "926265f93f27b262"
+   "sha": "c186650b67da08e7"
   },
   "sheetSafeRow_": {
    "file": "10_core.js",
@@ -17893,7 +18537,7 @@
   "spanishAutoAssignCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "6ff58250a0696f2a"
+   "sha": "3ce55ff8a8745151"
   },
   "spanishAutoAssignPick_": {
    "file": "51_spanish.js",
@@ -18023,7 +18667,7 @@
   "spanishMembersOnShift_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "4aecb446c7b5938e"
+   "sha": "fda332b72040ec28"
   },
   "spanishMimeWord_": {
    "file": "51_spanish.js",
@@ -18058,7 +18702,7 @@
   "spanishNotifyAll_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "1530671a64a38842"
+   "sha": "f083a018339e0ef0"
   },
   "spanishNotifyAssignees_": {
    "file": "51_spanish.js",
@@ -18073,7 +18717,7 @@
   "spanishPendingCore_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "20b464bc3bf75916"
+   "sha": "200d04d26eb4e7de"
   },
   "spanishPendingEscalatedGet_": {
    "file": "51_spanish.js",
@@ -18313,7 +18957,7 @@
   "spanishWorkingMembers_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "218fe8e4e4e22f04"
+   "sha": "db6a05d8b6e87f1d"
   },
   "splitDayRepairPlan_": {
    "file": "20_timeclock.js",
@@ -18343,7 +18987,7 @@
   "stampDigestLastRun_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "917684299d01692a"
+   "sha": "9323daab8e4c217c"
   },
   "stampOpenPunchCheck_": {
    "file": "20_timeclock.js",
@@ -18388,7 +19032,7 @@
   "submitQuizAttempt": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "6d8c32497545cb68"
+   "sha": "476e9b2c25571c93"
   },
   "submitTimeOffRange": {
    "file": "20_timeclock.js",
@@ -18408,7 +19052,7 @@
   "syncOopItemImages": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "a42dae37bb3fa77e"
+   "sha": "25af42bc396ed02a"
   },
   "teamCalendarHolidayCredits_": {
    "file": "20_timeclock.js",
@@ -18430,20 +19074,35 @@
    "kind": "function",
    "sha": "ea6622831afe1a27"
   },
+  "teamCohortOk_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "b884f1263d11c98e"
+  },
   "teamMetricsRepView_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "4c8883788c8eca69"
+   "sha": "b393f58c89947c0f"
   },
   "teamTotalsForRep_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "3f1e513bad4f8b01"
+   "sha": "2b472441b591349b"
   },
   "teamTrainingQuestionOpen_": {
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "6a901445f97a7849"
+  },
+  "teamTrendDayReps_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "72215fce5f851d50"
+  },
+  "teamTrendForRep_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "56b53e4671399d3b"
   },
   "teammateActiveNotIn_": {
    "file": "20_timeclock.js",
@@ -18608,12 +19267,12 @@
   "trainReadQuizzes_": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "32895f775a3c8640"
+   "sha": "6d645993d8ca09cc"
   },
   "trainStripQuizForRep_": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "a5da4f1bbc476e87"
+   "sha": "fc214a15c236bc3a"
   },
   "trainTodayIso_": {
    "file": "80_training.js",
@@ -18693,7 +19352,7 @@
   "updateCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "7c9919108f1e660b"
+   "sha": "676923a9476cf662"
   },
   "updateInfoToSubformKey_": {
    "file": "30_callnotes.js",
@@ -18788,7 +19447,7 @@
   "warmCdrMetricsCache": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "9871f369f5486658"
+   "sha": "53bd95983b76b4f9"
   },
   "withAutomationErrorLock_": {
    "file": "10_core.js",

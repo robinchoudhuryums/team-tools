@@ -304,7 +304,89 @@ function spanishAutoAssignPick_(unclaimed, members, load) {
   });
   return out;
 }
+// Cycle 28 F29: the REP view of Team Metrics, verbatim — `?role=rep` serves the
+// fixture through it, so the rep's page is photographed in the shape the
+// server builds (the floor included), never a hand-made one. The floor is the
+// server's own number, pinned equal by the F29 pin.
+var TEAM_REP_COHORT_MIN = 3;
+function teamCohortOk_(n) {
+  if (n == null || n === '' || !isFinite(Number(n))) return false;
+  var k = Number(n);
+  return k === 0 || k >= TEAM_REP_COHORT_MIN;
+}
+function teamTotalsForRep_(tt) {
+  if (!tt) return tt;
+  var calls = teamCohortOk_(tt.callReps);
+  var transfers = teamCohortOk_(tt.transferReps);
+  var notes = teamCohortOk_(tt.noteReps);
+  var out = {
+    hasCallData: tt.hasCallData, callDataPending: tt.callDataPending, hasTransferData: tt.hasTransferData,
+    cohortMin: TEAM_REP_COHORT_MIN,
+    withheld: { calls: !calls, transfers: !transfers, notes: !notes },
+    adjusted: null,
+  };
+  if (calls) {
+    out.rung = tt.rung; out.answered = tt.answered; out.missed = tt.missed; out.pctAnswered = tt.pctAnswered;
+    out.attFormatted = tt.attFormatted; out.tttFormatted = tt.tttFormatted;
+    out.activeReps = tt.activeReps; out.recentReps = tt.recentReps;
+    var a = tt.adjusted;
+    if (a && a.attExIntakeSec != null && teamCohortOk_(tt.intakeReps)) {
+      out.adjusted = { outbound: null, intakeTimed: a.intakeTimed, intakeAvgSec: a.intakeAvgSec, attSec: a.attSec, attFormatted: a.attFormatted,
+        attExIntakeSec: a.attExIntakeSec, attExIntakeFormatted: a.attExIntakeFormatted };
+    }
+  }
+  if (transfers) { out.transferred = tt.transferred; out.transferPct = tt.transferPct; }
+  if (notes) {
+    out.noteCount = tt.noteCount; out.noteCountPartial = tt.noteCountPartial;
+    // Coverage is notes over answered: beside the note count it gives the
+    // answered figure back, so it needs the call floor too.
+    out.noteCoverage = calls ? tt.noteCoverage : null;
+  }
+  return out;
+}
+function teamTrendForRep_(trend) {
+  if (!trend) return trend;
+  return trend.map(function (p) {
+    p = p || {};
+    if (teamCohortOk_(p.reps)) return { date: p.date, pctAnswered: p.pctAnswered, rung: p.rung, answered: p.answered, missed: p.missed };
+    return { date: p.date, pctAnswered: null, rung: null, answered: null, missed: null, withheld: true };
+  });
+}
+function teamMetricsRepView_(full) {
+  var tm = full.transferMeta;
+  return {
+    repView: true,
+    from: full.from, to: full.to, date: full.date,
+    teamTotals: teamTotalsForRep_(full.teamTotals),
+    trend: teamTrendForRep_(full.trend),
+    queueSplit: full.queueSplit ? { column: !!full.queueSplit.column, days: full.queueSplit.days, splitDays: full.queueSplit.splitDays, from: full.queueSplit.from } : null,
+    transferMeta: tm ? { available: !!tm.available } : tm,
+    // 26post (F36): no `outboundMeta` — a rep is sent nothing about the team's
+    // outbound calls, so the tab's state has nothing to explain either.
+    alertThreshold: full.alertThreshold,
+    alertBand: full.alertBand,             // H2: the amber band rides with the target
+    standardSource: full.standardSource,
+  };
+}
 // ── end verbatim copies ─────────────────────────────────────────────────────
+
+/** F84 (Cycle 28): the four days of a month that carry an inferred Clock In —
+ *  the 7th, 14th, 21st and 28th, each moved forward to a weekday (or back, when
+ *  forward leaves the month) and never onto the 10th or 12th, which carry the
+ *  adjusted and PTO days. Returns { 'YYYY-MM-DD': true, list: [four dates] }. */
+function infWeekdays_(ym) {
+  var y = Number(ym.substring(0, 4)), m = Number(ym.substring(5, 7)) - 1;
+  var out = { list: [] };
+  [7, 14, 21, 28].forEach(function (d0) {
+    var ok = function (d) { var t = new Date(Date.UTC(y, m, d)); var w = t.getUTCDay(); return t.getUTCMonth() === m && w !== 0 && w !== 6 && d !== 10 && d !== 12; };
+    var d = d0;
+    while (!ok(d) && d < d0 + 4) d++;
+    if (!ok(d)) { d = d0; while (!ok(d)) d--; }
+    var iso = ym + '-' + (d < 10 ? '0' : '') + d;
+    out[iso] = true; out.list.push(iso);
+  });
+  return out;
+}
 
 // google.script.run mock + fixtures for the visual audit. Unknown endpoints
 // resolve through the failure handler and are logged to window.__MISSING__.
@@ -390,6 +472,11 @@ function runRecAgo(msAgo, notes) {
     // photographed skipping it rather than diving to 0 (g136).
     var gap = out[out.length - 8];
     if (gap) { gap.pctAnswered = null; gap.answered = null; gap.missed = null; gap.own = null; }
+    // Cycle 28 F29: how many reps took calls each day (the Team trend's own
+    // field) — four, none on the no-data day, and ONE on a day a single
+    // colleague worked, which the rep view withholds.
+    out.forEach(function (p) { p.reps = p === gap ? 0 : 4; });
+    if (out[out.length - 4]) out[out.length - 4].reps = 1;
     return out;
   }
   function kpiSeries() {
@@ -842,7 +929,8 @@ function runRecAgo(msAgo, notes) {
     getMyNoteHourBuckets: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 1, 0, 2, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0],
     // V-14 (cycle 12): these three MUST agree with the server's own arithmetic —
     // cnNoteCoverage_(noteCount, totalAnswered) = round(35/41*100) = 85, and the
-    // Clock strip derives `missing` as answered - noteCount = 6. The old fixture
+    // Clock strip's `missing` is answered - noteCount = 6 (the server's
+    // noteMissing since Cycle 28 Batch 18 SF-6; no filler here). The old fixture
     // said 7 notes / 41 answered / 85% (the real ratio is 17%) and missingCount
     // 3, so every screenshot rendered "85% logged · File 34 missing" — data the
     // server cannot produce. The harness README's first rule is that fixtures
@@ -861,7 +949,7 @@ function runRecAgo(msAgo, notes) {
     // Fifth instance of the INV-185 drift class, so: a fixture whose response
     // shape depends on its arguments must BE a function of them.
     getMyMetrics: function (date) {
-      return { date: date || todayIso, repName: 'Avery Blake', cdr: Object.assign({}, kpis, { split: { days: 1, splitDays: 1, from: date || todayIso } }), queueSplit: { column: true }, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, missingCount: 6, intakeNotes: 3,
+      return { date: date || todayIso, repName: 'Avery Blake', cdr: Object.assign({}, kpis, { split: { days: 1, splitDays: 1, from: date || todayIso } }), queueSplit: { column: true }, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, noteMissing: 6, intakeNotes: 3,
         outbound: myObOn(date), outboundThrough: daysAgo(1), outboundUnavailable: null, intakeTimed: myIt, adjusted: adjOf(kpis, myObOn(date), myIt),   // M1
         transfer: { transferred: 4, transferPct: 9.8 }, alertThreshold: 85, standardSource: 'sheet' };   // F-08: the source rides every Metrics payload
     },
@@ -920,7 +1008,17 @@ function runRecAgo(msAgo, notes) {
     // roster rep with no call data (Jo Tran, already in rosterWithNoCdr).
     getTeamMetrics: function (from, to) {
       var populated = TEAM_METRICS_POPULATED_();
-      if (String(to || '') < todayIso) return Object.assign({}, populated, { from: from || populated.from, to: to || populated.to, date: to || populated.date });
+      // Cycle 28 F29: `?role=rep` is sent the REP view — the server's own
+      // builder over the same payload; `?teamcohort=2` makes the window one
+      // that two colleagues' calls, transfers and notes fill.
+      var asRep = /[?&]role=rep\b/.test(window.location.search);
+      var out_ = function (full) { return asRep ? teamMetricsRepView_(full) : full; };
+      if (/[?&]teamcohort=2\b/.test(window.location.search)) {
+        populated.teamTotals.callReps = 2; populated.teamTotals.transferReps = 2; populated.teamTotals.noteReps = 2; populated.teamTotals.activeReps = 2;
+        // The window's own days are two-rep days too (a day's reps are a subset of the window's).
+        if (populated.trend) populated.trend = populated.trend.map(function (p, i, all) { return i >= all.length - 7 ? Object.assign({}, p, { reps: Math.min(2, p.reps || 0) }) : p; });
+      }
+      if (String(to || '') < todayIso) return out_(Object.assign({}, populated, { from: from || populated.from, to: to || populated.to, date: to || populated.date }));
       var noCdr = function (r) {
         return Object.assign({}, r, { totalRung: 0, totalAnswered: 0, totalMissed: 0, pctAnswered: null,
           tttFormatted: '0:00:00', attFormatted: '0:00:00', tttSeconds: 0, attSeconds: 0,
@@ -929,11 +1027,12 @@ function runRecAgo(msAgo, notes) {
           outbound: { placed: 0, connected: 0, talkSec: 0 }, intakeTimed: { timed: 0, seconds: 0 }, adjusted: null, spanish: null, split: null });   // M1: today's outbound is not exported yet; 26post S3: no call data, no split
       };
       var reps = populated.reps.map(noCdr);
-      return Object.assign({}, populated, {
+      return out_(Object.assign({}, populated, {
         from: todayIso, to: todayIso, date: todayIso, reps: reps,
         teamTotals: { rung: 0, answered: 0, missed: 0, tttSeconds: 0, noteCount: populated.teamTotals.noteCount,
           transferred: 0, queueTotal: 0, transferCalls: 0, pctAnswered: null, attFormatted: null, attSeconds: null,
           activeReps: 0, recentReps: 4,   // 26post S1: nobody's call data is in for today; four took calls in the 30 days
+          callReps: 0, transferReps: 0, noteReps: populated.teamTotals.noteReps, intakeReps: 0,   // Cycle 28 F29
           tttFormatted: '0:00:00', noteCoverage: null, transferPct: null,
           outboundPlaced: 0, outboundConnected: 0, outboundTalkSec: 0, adjusted: null,
           hasCallData: false, callDataPending: true, hasTransferData: false },   // F35: today's call data is not in yet; FQ3
@@ -941,7 +1040,7 @@ function runRecAgo(msAgo, notes) {
         unmatchedAgents: [], rosterWithNoCdr: reps.map(function (r) { return r.repName; }), likelyMismatches: [],
         queueRows: [], groupRows: [],
         transferMeta: { available: true, error: null, queueColumns: [] },
-      });
+      }));
     },
     // (the populated payload the function above serves for a past range)
     _teamMetricsPopulated: (function () {
@@ -1012,6 +1111,11 @@ function runRecAgo(msAgo, notes) {
       totals.attFormatted = '0:04:30'; totals.attSeconds = 270; totals.tttFormatted = '12:50:56';
       // 26post S1 + S3: reps with call data (no 30-day denominator for a range), and the team's Spanish part
       totals.activeReps = reps.filter(function (r) { return r.hasCdrData; }).length; totals.recentReps = null;
+      // Cycle 28 F29: who made each figure, as the server counts them.
+      totals.callReps = reps.filter(function (r) { return r.totalRung > 0; }).length;
+      totals.transferReps = reps.filter(function (r) { return r.hasTransferData && r.totalAnswered > 0; }).length;
+      totals.noteReps = reps.filter(function (r) { return r.noteCount > 0; }).length;
+      totals.intakeReps = reps.filter(function (r) { return r.intakeTimed && r.intakeTimed.timed > 0; }).length;
       totals.spanish = { rung: 0, answered: 0, missed: 0, talkSec: 0, reps: 0 };
       reps.forEach(function (r) { if (!r.spanish) return; ['rung', 'answered', 'missed', 'talkSec'].forEach(function (k) { totals.spanish[k] += r.spanish[k]; }); if (r.spanish.rung > 0) totals.spanish.reps++; });
       totals.spanish.pctAnswered = Math.round((totals.spanish.answered / (totals.spanish.answered + totals.spanish.missed)) * 100);   // cdrAnswerPct_: a whole percent
@@ -1369,7 +1473,7 @@ function runRecAgo(msAgo, notes) {
       var up1 = rec('upl-00000000000000000000000000000002', upName(2), todayIso, 'new', '', '', '', { uploaded: true, url: '', durationSec: 301,
         label: 'Nov 25, 2026 \u00b7 3:05 PM \u2014 extension 412 \u00b7 (555) 010-0122 \u00b7 5 min', choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
       var up2 = rec('upl-00000000000000000000000000000003', upName(3), prevYmd, 'new', '', '', '', { uploaded: true, url: '',
-        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', choices: { ext: '412', names: who, suggested: '', basis: '' } });
+        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', choices: { ext: '412', names: who, suggested: '', basis: '', why: 'several', outbound: true } });
       rec('upl-00000000000000000000000000000004', upName(4), prevYmd, 'done', 'qa.reviewer@umsupply.com', 'Ana Reyes', 'E-1041', { uploaded: true, url: '', durationSec: 512,
         label: 'Oct 2, 2026 \u00b7 9:12 AM \u2014 Ana Reyes (x412) \u00b7 (555) 010-0124 \u00b7 9 min', audioRemovedMs: Date.now() - 3 * 86400000 });
       return {
@@ -1378,8 +1482,9 @@ function runRecAgo(msAgo, notes) {
         upload: { partBytes: 3145728, maxBytes: 41943040 },   // 26post QA-R1
         keep: { reviewed: 30, unreviewed: 90 },               // 26post QA-R2
         attribution: { note: '', groups: [
-          { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls', fileIds: [up0.fileId, up1.fileId], total: 2, fromMs: up0.createdMs, toMs: up1.createdMs },
-          { ext: '412', names: who, suggested: '', basis: '', fileIds: [up2.fileId], total: 1, fromMs: up2.createdMs, toMs: up2.createdMs } ] },
+          { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls', fileIds: [up0.fileId, up1.fileId], total: 2, fromMs: up0.createdMs, toMs: up1.createdMs, why: {}, outbound: true },
+          // Cycle 28 F52: a group nobody is suggested for says why (here: both took calls that day).
+          { ext: '412', names: who, suggested: '', basis: '', fileIds: [up2.fileId], total: 1, fromMs: up2.createdMs, toMs: up2.createdMs, why: { several: 1 }, outbound: true } ] },
         agentOptions: agentOptions, criteria: criteria,
         period: period, periodOptions: opts, target: 3, todayYmd: todayIso,
         periodEnd: qaPeriodBounds_(period).end,
@@ -1454,7 +1559,7 @@ function runRecAgo(msAgo, notes) {
       ];
       var mk = function (o) {
         return Object.assign({ scorecardId: 'sc-' + o.fileId, agentEmpId: '', recordingLabel: '', recordingStatus: 'done', recordingCreatedMs: o.createdMs - 3600000,
-          manual: false, indexed: true, reviewerEmpId: 'E-100', reviewerName: 'Team Tools', notes: '', comments: 0 }, o);
+          manual: false, deleted: false, indexed: true, reviewerEmpId: 'E-100', reviewerName: 'Team Tools', notes: '', comments: 0 }, o);
       };
       var t = Date.now();
       return {
@@ -1462,7 +1567,7 @@ function runRecAgo(msAgo, notes) {
         criteria: C, agentOptions: ['Ana Reyes', 'Sam Ortiz', 'Jo Tran'],
         reviewers: [{ empId: 'E-201', name: 'QA Reviewer' }, { empId: 'E-100', name: 'Team Tools' }],
         pending: [{ fileId: 'qaFileAaaaaaaa1', name: '2026-09-01 resupply call.mp3', label: '', agent: 'Ana Reyes', status: 'in_review', manual: false }],
-        total: 4, cap: 300, truncated: false,
+        total: 5, cap: 300, truncated: false,
         entries: [
           mk({ fileId: 'qaFileBbbbbbbb2', recordingName: 'resupply follow-up.mp3', agent: 'Ana Reyes', agentEmpId: 'E-1088', createdMs: t - 3600000, day: todayIso,
                ratings: { greeting: 5, communication: 4, accuracy: 5, resolution: 4, compliance: 5, 'verified-id': 'yes', outcome: 'Resolved' }, avg: 4.6, comments: 2,
@@ -1472,6 +1577,9 @@ function runRecAgo(msAgo, notes) {
                notes: 'Skipped the second identifier; escalated correctly once the caller pushed back.' }),
           mk({ fileId: 'qaFileCccccccc3', recordingName: '2026-08-22 close order review.wav', agent: 'Jo Tran', createdMs: t - 90000000, day: daysAgo(1),
                reviewerEmpId: 'E-201', reviewerName: 'QA Reviewer', ratings: { greeting: 4, communication: 4, accuracy: 4, resolution: 5, compliance: 4, outcome: 'Callback scheduled' }, avg: 4.2, comments: 1 }),
+          // Cycle 28 F48 — an audit whose recording a manager has since deleted from the queue: marked, and still opens (F46).
+          mk({ fileId: 'qaFileOlderDel9', recordingName: '2026-06-03 wrong agent call.mp3', agent: 'Jordan Blake', deleted: true, createdMs: t - 95000000, day: daysAgo(1),
+               ratings: { greeting: 4, accuracy: 4 }, avg: 4 }),
           mk({ fileId: 'qaFileGone', recordingName: '', agent: '', indexed: false, recordingStatus: '', recordingCreatedMs: 0, createdMs: t - 100000000, day: daysAgo(1),
                ratings: { 'verified-id': 'no' }, avg: null, notes: 'Recording was removed from Drive after the audit.' }),
         ],
@@ -1515,6 +1623,10 @@ function runRecAgo(msAgo, notes) {
           ] },
         { fileId: 'qaFileDddddddd4', name: '2026-08-18 intake call.mp3',
           createdMs: Date.now() - 777600000, sharedMs: Date.now() - 604800000,
+          scorecards: [], comments: [] },
+        // Cycle 28 F48 — a shared review whose recording a manager has since deleted: marked, no playback.
+        { fileId: 'qaFileEeeeeeee5', name: '2026-08-02 warranty call.mp3', label: '', audioRemovedMs: 0, deletedMs: Date.now() - 20 * 86400000,
+          createdMs: Date.now() - 40 * 86400000, sharedMs: Date.now() - 30 * 86400000, manual: false,
           scorecards: [], comments: [] },
       ],
       criteria: [
@@ -1650,6 +1762,14 @@ function runRecAgo(msAgo, notes) {
     qaTakeNext: { success: false, empty: true, error: 'Nothing to take \u2014 3 recordings are waiting for an agent to be set.' },
     // 26post R6 — a manager deletes a recording; its stored audio went with it.
     qaDeleteRecording: { success: true, audio: 'removed' },
+    // Cycle 28 F46 + F48 — ONE recording by id, in qaQueueItem_'s shape: an
+    // older call the capped list does not hold, which a manager deleted after
+    // its review was shared (the detail's reduced, withdraw-only state).
+    qaGetRecording: { success: true, recording: {
+      fileId: 'qaFileOlderDel9', name: '2026-06-03 wrong agent call.mp3', label: '', sizeBytes: 2400000, mime: 'audio/mpeg',
+      createdMs: Date.now() - 190 * 86400000, createdYmd: daysAgo(190), status: 'done', statusMs: Date.now() - 185 * 86400000,
+      assignee: 'qa.reviewer@umsupply.com', url: '', agent: 'Jordan Blake', agentEmpId: 'E-1042', sharedMs: Date.now() - 184 * 86400000,
+      durationSec: 412, skipReason: '', comments: 0, manual: false, uploaded: false, audioRemovedMs: 0, deletedMs: Date.now() - 20 * 86400000 } },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the
@@ -1926,6 +2046,7 @@ function runRecAgo(msAgo, notes) {
     // totalHours, daysWorked, incompleteCount, payCycle, payAnchor, timezone}.
     getTimesheetData: function (startDate, endDate) {
       var days = []; var total = 0; var worked = 0; var incomplete = 0;
+      var infDays = {};   // F84 (Cycle 28): the inferred Clock Ins, on weekdays whatever the month (infWeekdays_)
       var DAY_ABBR = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       var MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       var cur = new Date(startDate + 'T00:00:00Z');
@@ -1942,7 +2063,10 @@ function runRecAgo(msAgo, notes) {
         days.push({ date: ds, dayLabel: DAY_ABBR[dow] + ', ' + MN[cur.getUTCMonth()] + ' ' + cur.getUTCDate(),
           isWeekend: wk, isToday: isToday, isFuture: future, hasData: has,
           clockIn: has ? '08:02:00' : null, adjClockIn: false,
-          infClockIn: has && cur.getUTCDate() % 7 === 0,   // E2: an inferred Clock In on camera
+          // E2: an inferred Clock In on camera. F84 (Cycle 28): it was `date % 7 === 0` — the 7th, 14th, 21st
+          // and 28th, every one a SATURDAY in November 2026, so the pay statement shot for that month showed no
+          // inferred time and no Confirm button. Each is moved to the nearest weekday of its month.
+          infClockIn: has && !!(infDays[ds.substring(0, 7)] || (infDays[ds.substring(0, 7)] = infWeekdays_(ds.substring(0, 7))))[ds],
           lunchOut: has ? '12:00:00' : null, adjLunchOut: false,
           lunchIn: has ? '12:30:00' : null, adjLunchIn: false,
           clockOut: (has && !inc) ? '17:02:00' : null, adjClockOut: false, infClockOut: false,
@@ -1997,14 +2121,15 @@ function runRecAgo(msAgo, notes) {
         incompleteCount: ts.incompleteCount, timezone: ts.timezone,
         pto: [{ date: range.start.substring(0, 8) + '12', type: 'Full Day', days: 1 }],
         rate: rate, estGross: Math.round((ts.totalHours + 8) * rate * 100) / 100,
-        holidayHours: 8, overtimeHours: otTotal, otError: '', holidayError: '',   // 26post P2 / Cycle 27 A5
+        holidayHours: 8, overtimeHours: otTotal, otError: '', holidayError: '', boundsError: '',   // 26post P2 / Cycle 27 A5 / Cycle 28 F43
         archiveNote: false,
         // 25post B4 — a day's adjustment requests with the rep's reason and status.
         adjustments: (function () { var o = {}; o[range.start.substring(0, 8) + '05'] = [
           { punchType: 'ClockOut', time: '17:05', endTime: '', action: 'set', reason: 'Forgot to clock out after the last call', status: 'Approved', submittedAt: '' },
           { punchType: 'LunchIn', time: '13:00', endTime: '', action: 'set', reason: 'Break ran over — callback', status: 'Pending', submittedAt: '' }];
           // DS1 (cycle 26): the 28th's inferred Clock In has a confirm request waiting — no button there, its line under the day.
-          o[range.start.substring(0, 8) + '28'] = [{ punchType: 'ClockIn', time: '08:02', endTime: '', action: 'confirm', reason: '', status: 'Pending', submittedAt: '' }];
+          // F84: the fourth inferred day, wherever infWeekdays_ put it (it was the 28th — a Saturday in the month shot).
+          o[infWeekdays_(range.start.substring(0, 7)).list[3]] = [{ punchType: 'ClockIn', time: '08:02', endTime: '', action: 'confirm', reason: '', status: 'Pending', submittedAt: '' }];
           return o; })(),
         adjError: '',
         maxOffset: 6,
@@ -2623,6 +2748,9 @@ function runRecAgo(msAgo, notes) {
       emailTemplates: [{ name: 'Win-Back Survey', recipientType: 'customer', body: 'Hi {name}, we would love your feedback.' }],
       externalLinks: [{ label: 'Google review', url: 'https://g.page/r/example', category: 'review' }],
       deptSla: { defaultDays: 2, targets: { Billing: 1 }, legacy: false, businessDayHours: 9, departments: ['Billing', 'Shipping', 'Resupply'] },   // M6: working days
+      // F15 (Cycle 28): adminCfgStamps_'s shape — a digest per card, sent back by its save.
+      cfgStamps: { departmentEmails: 'd1', stateTaxRates: 'd2', updateSuggestions: 'd3', emailTemplates: 'd4', externalLinks: 'd5', autoTagRules: 'd6',
+        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12' },
       // Batch Q — propBudgetsFor_(ADMIN_PROP_KEYS_)'s shape (INV-185): every
       // editor shows the STORED value's size. One key deliberately past 80%
       // so the warn tone is on camera, the rest comfortable.
@@ -2955,11 +3083,11 @@ function runRecAgo(msAgo, notes) {
         { key: 'eod', group: 'all', on: false, label: 'End of day: your action notes still open', inApp: 'Call Notes — Log and History' },
         { key: 'spanishAssigned', group: 'spanish', on: true, label: 'Spanish Inbox requests assigned to you', inApp: 'the Spanish Inbox and Needs you' },
         { key: 'adjustRequests', group: 'manager', on: true, label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
-        { key: 'missedPunch', group: 'manager', on: true, label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
+        { key: 'missedPunch', group: 'manager', on: true, viaBrief: true, label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
         { key: 'trainingQuestion', group: 'manager', on: true, label: 'A rep asked a training question', inApp: 'Team Notes' },
-        { key: 'flagDigests', group: 'manager', on: true, label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
-        { key: 'trainingOverdue', group: 'manager', on: true, label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
-        { key: 'deptReqReminder', group: 'manager', on: true, label: 'Department requests past their target', inApp: 'Dept Requests' },
+        { key: 'flagDigests', group: 'manager', on: true, viaBrief: true, label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
+        { key: 'trainingOverdue', group: 'manager', on: true, viaBrief: true, label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
+        { key: 'deptReqReminder', group: 'manager', on: true, viaBrief: true, label: 'Department requests past their target', inApp: 'Dept Requests' },
         { key: 'spanishEscalation', group: 'manager', on: true, label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
         { key: 'managerBrief', group: 'manager', on: true, label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
       ],
@@ -2970,6 +3098,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'system', label: 'The app\'s own alarms — automation health, the self-test, error spikes, the payroll export', why: 'Always emailed — they say the app itself needs a look.' },
       ],
       briefOn: true,
+      briefKey: 'managerBrief',   // F30 (Cycle 28): the four `viaBrief` rows above ride it
     },
     // 26post N: one switch pressed — the server's {success, on} answer.
     saveMyNotifyPrefs: function (changes) {
@@ -3004,7 +3133,7 @@ function runRecAgo(msAgo, notes) {
       digests: [
         { key: 'eod', last: daysAgo(0) + ' 17:00:04', stale: false },
         { key: 'urgent', last: daysAgo(0) + ' 08:00:11', stale: false },
-        { key: 'weekly', last: daysAgo(3) + ' 08:00:09', stale: false },
+        { key: 'weekly', last: daysAgo(3) + ' 08:00:09', stale: false, skipped: 'company holiday' },   // Cycle 28 F17: a run that sent nothing on purpose
         { key: 'trainingOverdue', last: daysAgo(0) + ' 07:00:08', stale: false },
         { key: 'deptReqReminder', last: daysAgo(0) + ' 10:00:14', stale: false },
         { key: 'managerBrief', last: null, stale: false },
@@ -3046,6 +3175,8 @@ function runRecAgo(msAgo, notes) {
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
       activityLogFails: null,   // F30 (cycle 26): no ActivityLog row failed to write lately
+      deliveryLogFails: null,   // F34 (Cycle 28): no delivery-log row failed to write lately
+      holidayCalendar: null,    // F31 (Cycle 28): the Company Holidays tab was read
       // The last PTO accrual reconcile pass (operator 2026-09-15). A CLEAN
       // pass: nothing topped up, and nothing the pass deliberately declined to
       // fix — but the shapes automationProblems_ reads must still be present,
@@ -3262,7 +3393,9 @@ function runRecAgo(msAgo, notes) {
       return { status: 'area', formatted: 'Dallas, TX' };
     },
     // Batch F: the screenshot reader and the three 1-on-1 writes.
-    getCoachingImage: { success: true, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' },
+    // F84 (Cycle 28): a screenshot the viewer can be judged on — 480×270, a page with a field boxed in red.
+    // It was a 1×1 PNG, so coaching-shot drew an empty frame and the viewer's sizing was never on camera.
+    getCoachingImage: { success: true, dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEOCAMAAABmRDRVAAAAElBMVEX09fcuQFf////L0NgfilzWRUFsmKsCAAACGElEQVR42u3c2w2AMAwEQZ79t4wogSQysTNbAvODzohtV+k2jwCwAAuwAAuwAAswYBUFPgbm4QIWYAEWYMCAAQMGDBiwAAuwAAswYMDVgAVYgAVYgAVYgAELsABrVmBJkiRJkiRJkiRJ0jodShlgwIABC7AAC7AACzBgwIAFWIAFWIAFGDBgwAIswMoDfCokwIABAwYMGDBgARZgzQEsS5YAC7AACzBgwIAFWIAFWIAFWIABOxf+ffIDDBgwYMCAAQMWYMCAARs6BFiAAQMGLMDKBXyrK8CAAQMGDLgH2OtLW4ABAwYMGPAIYEfA773PLvL8CBgwYMACLMCAAQMGDNjQYegADBgVYAEGDBjwP8DyTZYAAwYMOB5YeQIMGDBg1QT2SxXAgAEDBgwYMGDAgAEDBrwSsAALsAALsAADBgxYgAVYgAVYgAUYsHNh5vMjYMCAAQuwAAMGDBgwYEOHoQMwYAEWYAEWYAEGDBiwAAuwAAuwIoCd+eb/RQtgwIABCzBgwIABAwYM2NBh6AAMWIAFWIAFWIABAwYswAIswAKsCOArIMfHvvMjYMCAAQMGDBgwYMCAAQPOBWyqKD50IAIswIABAwYMGDBgwIABAxZgAQbsozvAKgzsRAcYMGDAgAEDBgwYMGDAgA0dAizAAizAAgwYMGABFmABFmABBgwYsAALsAArBliSJEmSJEmSJEmSJEmS1NQDzj5tJvcDmpUAAAAASUVORK5CYII=' },
     logOneOnOne: { success: true, id: 'oo-new', date: todayIso },
     voidOneOnOne: { success: true },
     setOneOnOneCadence: { success: true, cadenceDays: 14 },
@@ -3435,6 +3568,15 @@ function runRecAgo(msAgo, notes) {
       return m ? decodeURIComponent(m[1]).split(',') : [];
     } catch (e) { return []; }
   })();
+  // Cycle 28 FO-28-26 (Batch 16): `?hangrpc=name1,name2` makes those RPCs
+  // never answer, so a loading state that a 30 ms answer hides is shootable
+  // (Coaching's "Loading employees…" picker). A hung RPC is not a missing one.
+  var HANG_RPCS = (function () {
+    try {
+      var m = /[?&]hangrpc=([^&]+)/.exec(window.location.search);
+      return m ? decodeURIComponent(m[1]).split(',') : [];
+    } catch (e) { return []; }
+  })();
   // Design handoff C7 (2026-09-02) — the populated-AND-empty fixture rule:
   // `?fixture=empty` makes every RPC that has an entry in EMPTY_FIXTURES
   // return that (its genuinely-empty shape) instead of the populated fixture,
@@ -3506,6 +3648,8 @@ function runRecAgo(msAgo, notes) {
       clientErrors: { count: 0, last24h: 0, recent: [], windowDays: 7, url: '' },
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
       activityLogFails: null,   // F30 (cycle 26): no ActivityLog row failed to write lately
+      deliveryLogFails: null,   // F34 (Cycle 28): no delivery-log row failed to write lately
+      holidayCalendar: null,    // F31 (Cycle 28): the Company Holidays tab was read
       // The last PTO accrual reconcile pass (operator 2026-09-15). A CLEAN
       // pass: nothing topped up, and nothing the pass deliberately declined to
       // fix — but the shapes automationProblems_ reads must still be present,
@@ -3563,6 +3707,40 @@ function runRecAgo(msAgo, notes) {
       kbImages: { stored: 14, used: 11, recent: 1, undated: 0, orphanRows: 3, graceDays: 30, hr: 'read', generation: '42', orphans: [{ key: 'kbimg-0123456789abcdef01234567', rows: [5], storedMs: 1760000000000 }, { key: 'kbimg-89abcdef0123456789abcdef', rows: [9, 10], storedMs: 1758000000000 }] },
     },
   };
+  // Cycle 28 FO-28-21 + FO-28-26 (Batch 16): NAMED variants — `?fixture=<name>`
+  // swaps the listed RPCs' fixtures for the shape a failure ships, the way
+  // `empty` swaps in the empty shapes. Each variant is a FUNCTION of the
+  // populated fixture, so it differs from it only in what it is about.
+  var VARIANT_FIXTURES = {
+    // jobfail: a heartbeat whose last run FAILED, one that ran only IN PART,
+    // and delivery-log rows that could not be written — the three states the
+    // populated fixture is clean in. Keys are the server's own (INV-185):
+    // `errorKey` from computeAutomationHealth_'s digest rows, the stamp from
+    // AUTOMATION_LAST_ERRORS, the finding text automationProblems_ writes.
+    jobfail: {
+      getAutomationHealth: function (base) {
+        var keys = { eod: 'CallNotesEodDigest', urgent: 'CallNotesUrgentDigest', weekly: 'CallNotesWeeklyDigests', trainingOverdue: 'TrainingOverdueDigest',
+          deptReqReminder: 'DeptRequestReminderDigest', managerBrief: 'ManagerDailyBrief', coachingRecap: 'CoachingRecapDigest',
+          spanishAutoAssign: 'SpanishAutoAssign', missedPunch: 'MissedPunchAlerts', exportCheck: 'DailyExportCheck', automationHealth: 'AutomationHealthDigest' };
+        base.digests.forEach(function (d) { d.errorKey = keys[d.key] || ''; });
+        base.automationErrors = {
+          CallNotesEodDigest: { at: daysAgo(0) + ' 17:00:41', message: '2 of 9 rep Sheets could not be read — Ana Reyes, Jo Tran', status: 'partial',
+            skipped: ['Ana Reyes', 'Jo Tran'], label: 'End-of-day unresolved-flag reminders' },
+          CallNotesUrgentDigest: { at: daysAgo(0) + ' 08:00:13', message: 'Service invoked too many times for one day: email.', label: 'Urgent-flag digest' } };
+        base.deliveryLogFails = { count: 3, lastMs: Date.now() - 3600000, lastError: 'Service Spreadsheets timed out while accessing document', lastMgr: daysAgo(0) + ' 08:00' };
+        base.problems = base.problems.concat([
+          { kind: 'jobError', key: 'CallNotesEodDigest', text: 'The End-of-day unresolved-flag reminders (CallNotesEodDigest) job ran only in part on ' + daysAgo(0) + ' 17:00:41: 2 of 9 rep Sheets could not be read — Ana Reyes, Jo Tran' },
+          { kind: 'jobError', key: 'CallNotesUrgentDigest', text: 'The Urgent-flag digest (CallNotesUrgentDigest) job FAILED on ' + daysAgo(0) + ' 08:00:13: Service invoked too many times for one day: email.' },
+          { kind: 'deliveryLog', key: '', text: 'The email delivery log could not be written 3 time(s), most recently ' + daysAgo(0) + ' 08:00 (Service Spreadsheets timed out while accessing document) — Admin → System → Email deliveries may show no row for an email that was sent, refused or turned off.' }]);
+        return base;
+      },
+    },
+    // rosterfail: getEmployeesList answers `{error}` — the shape it ships when
+    // its read fails — so Issue Docs and Coaching draw their F77 warnings.
+    rosterfail: {
+      getEmployeesList: function () { return { error: 'Service Spreadsheets timed out while accessing document' }; },
+    },
+  };
   function makeChain(succ, fail) {
     return new Proxy(function () {}, {
       get: function (_t, prop) {
@@ -3578,8 +3756,14 @@ function runRecAgo(msAgo, notes) {
               if (fail) { try { fail(new Error('[visual-mock] forced failure: ' + name)); } catch (e) {} }
               return;
             }
+            if (HANG_RPCS.indexOf(name) >= 0) return;   // FO-28-26: never answers
+            var variant = VARIANT_FIXTURES[FIXTURE_MODE];
             var fx = (FIXTURE_MODE === 'empty' && Object.prototype.hasOwnProperty.call(EMPTY_FIXTURES, name))
               ? EMPTY_FIXTURES[name] : FIXTURES[name];
+            if (variant && Object.prototype.hasOwnProperty.call(variant, name)) {
+              var made = variant[name];
+              fx = (function (base) { return function () { return made(JSON.parse(JSON.stringify(base === undefined ? null : base))); }; })(fx);
+            }
             if (fx === undefined) {
               window.__MISSING__.push(name);
               if (fail) { try { fail(new Error('[visual-mock] no fixture: ' + name)); } catch (e) {} }

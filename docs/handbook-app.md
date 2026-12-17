@@ -151,7 +151,12 @@ projects' ScriptLocks do not exclude each other:
 Script Properties, which this project cannot read: the search synonyms and the
 auto-tag rules (the signal's vocabulary). Team Tools rewrites it when either is
 saved and on every handbook import — only when it changed — and says so if it
-could not.
+could not. Since FO-26-49 it also carries the company holidays the reminders
+skip, refreshed nightly, with where they came from: `company` (the CDR
+Report's Company Holidays tab), `federal` (no tab, or an empty one) or, since
+Cycle 28 FO-28-67, `unreadable` — the tab could not be read. Then the copy
+holds no dates, and the reminders go out on weekdays and say why, as Team
+Tools' own routine mail does (F31).
 
 ## People
 
@@ -213,6 +218,23 @@ admin, can reset them from **Profile → Quiz lock-outs**. Attempts and resets g
 to the Handbook spreadsheet's `QuizAttempts` and `QuizResets` tabs (created by
 the first one; never edit their headers); without the Handbook spreadsheet the
 quizzes can be read about but not taken.
+
+One reader may submit at most 40 quizzes in six hours (Cycle 28 F61) — far more
+than a person sits. Past it the answer is "You have submitted a lot of quizzes
+in the last few hours — try again later.", nothing is recorded, and the count
+is only of attempts that were recorded.
+
+A quiz carries a version (Cycle 28 F59): a short hash of its questions, options,
+answer key and pass mark, sent with the quiz and back with the answers. When the
+quiz was changed during a sitting — an import replaced it, or a manager edited a
+team quiz — the sitting is refused with "This quiz was changed while you were
+taking it, so your answers were not graded or counted — open it again to see the
+current questions.", and the page reopens the current questions. A refused
+sitting records nothing, does not count toward the three failed attempts, and
+uses none of the 40-in-six-hours limit — the version is asked before either.
+Past versions are not kept, so a changed sitting is never graded against the
+version it started. A page opened before the deploy sends no version and is
+graded as before until it reloads.
 
 ## Training (HB3.3)
 
@@ -312,6 +334,16 @@ plans and quizzes are cards ("Reaches N people", or nobody while archived).
   drawn, how many pages; a form of two pages or more gets **Page k of n** with
   previous and next, following the reader's scroll (`hbFormPageIndex_`). The
   pages are a focusable, labelled region, so a keyboard can scroll them.
+- **Cycle 28 F85.** The viewer is a flex column whose pages take the room
+  the header and footer leave, so Download and Close are on screen at every
+  size (at 1440×900 the dialog had been 54px taller than its box). On a
+  phone the reader bar's "could not be loaded" sentence wraps to two lines
+  rather than ending in an ellipsis (F86).
+- **Cycle 28 Batch 9.** "Draft" is a styled pill — its rule moved into the
+  shared reader, which a derived net now holds for every class the reader
+  emits (F83). A glossary mark opens its card on Enter or Space, and the card
+  is a non-modal dialog labelled for what it shows (F80). Every native control
+  draws for the reader's mode through the synced `styles.html` (F94).
 
 ## Keyboard and screen readers (HB2.4)
 
@@ -396,6 +428,11 @@ sync switch and Export / Copy / Import below.
   with that section's number ("0.10 ✓ You read this on …") and each button's
   accessible name ends with the section's title — at a section boundary "this"
   was otherwise only where the bar happened to sit (cycle 26).
+  One reader may change at most 300 sign-offs in six hours — each "I've read
+  this" and each Undo is one (Cycle 28 F61). Past it a toast says "You have
+  changed a lot of sign-offs in the last few hours — try again later." and
+  nothing is recorded. Since Cycle 28 F62 each request in a burst counts:
+  the count is added to under a lock as it stands when the row is written.
 - **Retraining.** When a section changes and the handbook's changelog flags the
   change for retraining, a reader whose sign-off has not seen that change is
   asked again — "Changed since you read it — please read it again" — and the
@@ -426,7 +463,15 @@ sync switch and Export / Copy / Import below.
   (Apps Script stops a run at six): the next run goes ahead instead of waiting
   for the 15-minute claim, and records it; a run that fails, has problems or
   finds the last one cut off emails the handbook admins (counts and the reason,
-  no reader's address), and Team progress says whether it did. Turning
+  no reader's address), and Team progress says whether it did. Since Cycle 28
+  F60 a run that sends nothing — reminders off, a weekend, a company holiday —
+  does not write over a run in progress, and carries a cut-off run it finds
+  (`cutOffPending`): Team progress says the run was cut off and that the next
+  run that sends will report it, and that run emails the admins. Since
+  Cycle 28 F62 the run waits up to a minute for the handbook's lock
+  (`HB_REMINDERS_CLAIM_WAIT_MS`); if it is still busy while another run is
+  recorded as in progress, it stands down and records nothing — no failure,
+  no admin email. Turning
   them on is in
   [`operator-state.md`](operator-state.md#operator-the-handbook-app-hb1-2).
 - **Days** — a plan's due day and the day a sign-off was made — are the
@@ -450,7 +495,11 @@ with the same pinned clasp Team Tools uses; `-- --dry-run` says which project
 it would push to). The script id comes from the `HANDBOOK_SCRIPT_ID`
 environment variable, else `handbook-app/.clasp.local.json`
 (`{"scriptId": "…"}`, gitignored), else the committed `.clasp.json`; while none
-holds a real id the push stops and says so. Then
+holds a real id the push stops and says so. Since Cycle 28 F65 it refuses uncommitted work
+under `handbook-app/` unless run as `PUSH_ALLOW_DIRTY=1 npm run handbook:push`,
+refuses a `.clasp.json` that differs from its commit whatever is set (an
+interrupted push may have left the real id in it), and puts the committed file
+back on Ctrl-C. Then
 Deploy → Manage deployments → Edit → New version. A change to the handbook
 reader or its server readers ships in **both** projects — Team Tools with
 `clasp push -f` and a New version as usual.
@@ -468,6 +517,7 @@ reader or its server readers ships in **both** projects — Team Tools with
 | "The handbook's list of changes could not be read, so it cannot be told what needs reading again." | The KB spreadsheet's `ManualMeta` tab cannot be read — nobody is shown as "signed" on a guess; re-import the handbook if it persists |
 | "Keeping your notes in your account was turned off on another computer, so it is off here too." | The account's note sync is off; the notes stay in this browser. Saved turns it on again |
 | "“<quiz>” was submitted: N% — passed." (a toast that stays) | The reader left the quiz while the answers were being checked; the attempt is recorded |
+| "You have changed a lot of sign-offs in the last few hours — try again later." · "You have submitted a lot of quizzes in the last few hours — try again later." (a toast) | One reader passed 300 sign-off changes or 40 quiz submissions in six hours (Cycle 28 F61); nothing was recorded for that press, and it works again later |
 | "Section 9.9 is not in the handbook — here is the home page." | A link to a section that does not exist (or is still a draft) |
 | "That section is not in the handbook." (a toast) | A cross-reference, bookmark or search hit names a section this app does not serve; the page being read stays as it was (cycle 26 FO3) |
 | "Could not tell whether you manage a team, so team training is not shown: …" | The profile could not be read — not the same as "not a manager"; **Try again** beside it (cycle 26 FO2) |

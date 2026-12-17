@@ -135,6 +135,19 @@
   .cal-cell.tcal-sel { box-shadow: inset 0 0 0 2px var(--info); }
   .cal-cell.today.tcal-sel { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--info); }
   .tcal-row-warn td { background: var(--warn-soft); }
+  /* Cycle 28 FO-28-27 (Batch 16): the day table's empty-cell dash. --muted-2 is AA
+     on the paper, not on a flagged row's amber tint in dark mode (3.7:1, measured
+     in manage-dark-wide on a day the fixture's flagged row is in the week shown). */
+  .tcal-dash { color: var(--muted-2); }
+  :root[data-mode="dark"] .tcal-row-warn .tcal-dash, body[data-mode="dark"] .tcal-row-warn .tcal-dash { color: var(--muted); }
+  /* F93 (Cycle 28): the pinned edit cell lays the row's tint over the card —
+     the tint alone is translucent in dark mode. And as a card (below 1024px)
+     the tint is the ROW's, or it shows as a patch behind each value. */
+  .m-table.mt-pin tr.tcal-row-warn { --mt-pin-tint: var(--warn-soft); }
+  @media (max-width: 1023px) {
+    .m-table.mt-cards tr.tcal-row-warn { background: var(--warn-soft); }
+    .m-table.mt-cards tr.tcal-row-warn td { background: transparent; }
+  }
   .tcal-row-mute td { color: var(--muted); }
   .tcal-day-title { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
   .tcal-off { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -315,6 +328,11 @@ function mgrOldestPendingDays_(pending) {
 // on the next enter/refresh.
 function mgrSwrRenderBlocked_() {
   if (document.querySelector('.mgr-pending-chk:checked')) return true;
+  // F42 (Cycle 28): the adjustment queue is the same kind of work — a ticked
+  // request, or one whose decide is on its way. The guard named only the
+  // time-off boxes, so a background refresh rebuilt the view under them.
+  if (document.querySelector('.mgr-adj-chk:checked')) return true;
+  if (Object.keys(ADJ_DECIDING).length) return true;
   if (document.querySelector('.overlay.open')) return true;
   return false;
 }
@@ -400,8 +418,14 @@ function payCloseSummary_(res) {
   const flg = periods.reduce(function (t, p) { return t + ((p.counts && p.counts.flagged) || 0); }, 0);
   const tail = (inf ? ' · ' + inf + ' inferred to check' : '') + (res.flagsError ? ' · flags not checked' : (flg ? ' · ' + flg + ' flagged' : ''));
   if (!n && !ended.length && !cur.length) return { text: 'ready' + tail, tone: 'ok' };
-  if (ended.length) return { text: n + ' item' + (n === 1 ? '' : 's') + ' · a period that has ended' + tail, tone: 'crit' };
-  return { text: n + ' item' + (n === 1 ? '' : 's') + ' in the current period' + tail, tone: 'warn' };
+  // F43 (Cycle 28): a period whose check FAILED has no count — it was never
+  // "0 items". Its state is said as that, beside any count the others gave.
+  const failedN = periods.filter(function (p) { return p.error; }).length;
+  const failed = failedN ? (failedN === 1 ? 'a period could not be checked' : failedN + ' periods could not be checked') : '';
+  const items = n ? n + ' item' + (n === 1 ? '' : 's') : '';
+  const join = function (a) { return a.filter(Boolean).join(' · ') + tail; };
+  if (ended.length) return { text: join([items, ended.some(function (p) { return left(p) > 0; }) ? 'a period that has ended' : '', failed]), tone: 'crit' };
+  return { text: join([items ? items + ' in the current period' : '', failed]), tone: 'warn' };
 }
 /** PURE (Node + DOM pinned) — FR1: one period's clock times set from app
  *  activity that nobody has confirmed. Each inside the Day Edit window is a
@@ -537,12 +561,15 @@ function renderPayCloseCard_(res) {
     ? '<div class="payclose-flags-head" style="margin-top:8px">' + icon('warning', 12) + ' App activity could not be read (' + esc(res.actError) + ') — the flagged days above are against the schedule only.</div>'
     : (res.actUncondensed ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">App activity for ' + esc(String(res.actUncondensed)) + ' recent workday' + (res.actUncondensed === 1 ? '' : 's') +
         ' is not condensed yet (it is each night), so ' + (res.actUncondensed === 1 ? 'that day is' : 'those days are') + ' checked against the schedule only.</div>' : '');
+  // F-09 (Cycle 28): the holiday hours above are the federal list's.
+  const holNote = res.holidayNotice
+    ? '<div class="payclose-flags-head" style="margin-top:8px">' + icon('warning', 12) + ' ' + esc(res.holidayNotice) + '</div>' : '';
   return '<div class="card">' + head +
     '<div class="mgr-card-sub">Everything that would change the export, per pay period — open or incomplete days and requests still pending, offboarded reps included. ' +
       'The last ' + esc(String(res.graceDays)) + ' days are not counted as open (a shift may still be in progress). ' +
       // F31: the dates are each person's Timesheet dates — their roster timezone, named when the roster has one.
       (res.tzMixed ? 'Each date is in that person\'s own timezone.' : (res.tzAbbr ? 'Dates in ' + esc(res.tzAbbr) + '.' : '')) + '</div>' +
-    blocks + orphans + actNote + '</div>';
+    blocks + orphans + actNote + holNote + '</div>';
 }
 function mgrPayCloseEdit_(btn) {
   openDayEditModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.date, btn.dataset.tz || null);
@@ -755,13 +782,46 @@ function fixSheetDoctorDups_(btn) {
 // Lazy, best-effort: fills #mgr-adjust-queue only when there are pending
 // employee adjustment requests. Approve → server writes the ADJ- punch for the
 // target rep; Deny → marks denied. Mirrors the PTO-recon lazy card.
+// F42 (Cycle 28): what the queue's own reload must not lose. ADJ_DECIDING is
+// the requests whose decide is on its way (by id — a row NODE does not survive
+// a repaint, and the old code held the node: after a reload the answer dimmed
+// or removed a row no longer in the document while its fresh twin stayed
+// pressable). ADJ_LOAD_SEQ numbers the reads so an answer asked for before a
+// later decide never paints that request back.
+var ADJ_DECIDING = {};
+var ADJ_LOAD_SEQ = 0;
+/** Marks requests as being decided (or done), on whatever rows show them NOW. */
+function adjMarkDeciding_(ids, on) {
+  (ids || []).forEach(function (id) {
+    if (on) ADJ_DECIDING[id] = true; else delete ADJ_DECIDING[id];
+    adjSetDeciding_(adjRowFor_(id), on);
+  });
+}
+/** F42: paints the queue and puts back what the manager was doing — the ticks
+ *  on requests still listed, and the dimmed state of ones still being decided.
+ *  A reload carries the result of the manager's OWN action (g141: patch, do
+ *  not make them tick again). */
+function adjPaintQueue_(slot, requests) {
+  const ticked = {};
+  slot.querySelectorAll('.mgr-adj-chk:checked').forEach(function (c) { ticked[c.getAttribute('data-req-id')] = true; });
+  slot.innerHTML = renderAdjustQueueCard_(requests);
+  const boxes = slot.querySelectorAll('.mgr-adj-chk');
+  boxes.forEach(function (c) { if (ticked[c.getAttribute('data-req-id')]) c.checked = true; });
+  Object.keys(ADJ_DECIDING).forEach(function (id) { adjSetDeciding_(adjRowFor_(id), true); });
+  const all = document.getElementById('mgr-adj-all');
+  if (all) all.checked = boxes.length > 0 && Array.prototype.every.call(boxes, function (c) { return c.checked || c.disabled; }) &&
+    Array.prototype.some.call(boxes, function (c) { return c.checked; });
+  adjBulkSync_();
+}
 function loadPendingAdjustments_() {
   const slot = document.getElementById('mgr-adjust-queue');
   if (!slot) return;
+  const seq = ++ADJ_LOAD_SEQ;
   google.script.run
     .withSuccessHandler(function (res) {
       const s = document.getElementById('mgr-adjust-queue');
       if (!s || currentView !== 'manage') return;
+      if (seq !== ADJ_LOAD_SEQ) return;   // F42: a later read is on its way — this one may predate a decide
       // C17-7 — this is an OPERATIONAL queue, not a diagnostic: a failed
       // read rendering '' was byte-identical to "no requests pending", so
       // employee-submitted adjustments silently never surfaced (INV-187 —
@@ -773,12 +833,13 @@ function loadPendingAdjustments_() {
       // rather than nothing — an empty cell beside a full-width neighbour read
       // as a layout gap, and "no requests" is a fact worth stating.
       if (!res || !res.requests || res.requests.length === 0) { s.innerHTML = renderAdjustQueueCard_([]); mgrNeedsCount_('adjust', 0); return; }
-      s.innerHTML = renderAdjustQueueCard_(res.requests);
+      adjPaintQueue_(s, res.requests);   // F42: the ticks and the in-flight rows survive
       mgrNeedsCount_('adjust', res.requests.length);   // 26post R16: the tab says how many
     })
     .withFailureHandler(function (err) {
       const s = document.getElementById('mgr-adjust-queue');
       if (!s || currentView !== 'manage') return;
+      if (seq !== ADJ_LOAD_SEQ) return;   // F42
       s.innerHTML = errorStateHtml_('Couldn\'t load pending punch-adjustment requests — the queue may NOT be empty. Refresh to retry. (' + ((err && err.message) || 'load failed') + ')');
       mgrNeedsCount_('adjust', '!');
     })
@@ -864,6 +925,12 @@ function adjSetDeciding_(row, on) {
   if (!row) return;
   row.classList.toggle('is-deciding', !!on);
   row.querySelectorAll('button, input').forEach(function (el) { el.disabled = !!on; });
+  // Cycle 28 FO-28-26 (Batch 16): the dimmed row is INACTIVE — every control
+  // disabled, the pointer ignored — and now says so: a screen reader hears it
+  // is being decided, and the contrast sweep treats its faded text as the
+  // inactive component it is (WCAG 1.4.3), which the first shot of it flagged.
+  if (on) { row.setAttribute('aria-busy', 'true'); row.setAttribute('aria-disabled', 'true'); }
+  else { row.removeAttribute('aria-busy'); row.removeAttribute('aria-disabled'); }
 }
 function adjRemoveRow_(row) {
   if (!row) return;
@@ -878,16 +945,18 @@ function adjRemoveRow_(row) {
 function adjDecide_(btn) {
   const reqId = btn.getAttribute('data-req-id');
   const action = btn.getAttribute('data-act');
-  const row = adjRowFor_(reqId);
-  adjSetDeciding_(row, true);
+  // F42 (Cycle 28): by id, and the row looked up when the answer comes — the
+  // card may have been repainted since the press.
+  adjMarkDeciding_([reqId], true);
   google.script.run
     .withSuccessHandler(function (res) {
-      if (!res || !res.success) { showToast((res && res.error) || 'Action failed', 'toast-error'); adjSetDeciding_(row, false); return; }
+      if (!res || !res.success) { showToast((res && res.error) || 'Action failed', 'toast-error'); adjMarkDeciding_([reqId], false); return; }
       showToast(action === 'Approved' ? 'Adjustment approved' : 'Request denied', 'toast-success');
-      adjRemoveRow_(row);
+      delete ADJ_DECIDING[reqId];
+      adjRemoveRow_(adjRowFor_(reqId));
       loadPendingAdjustments_();
     })
-    .withFailureHandler(function (err) { showToast((err && err.message) || 'Action failed', 'toast-error'); adjSetDeciding_(row, false); })
+    .withFailureHandler(function (err) { showToast((err && err.message) || 'Action failed', 'toast-error'); adjMarkDeciding_([reqId], false); })
     .updatePunchAdjustStatus(reqId, action);
 }
 function adjBulkSync_() {
@@ -940,17 +1009,19 @@ function mgrBulkFailDialog_(status, done, fails) {
   });
 }
 function adjBulkConfirmed_(status, ids) {
-  const rows = ids.map(adjRowFor_);
-  rows.forEach(function (r) { adjSetDeciding_(r, true); });
+  adjMarkDeciding_(ids, true);   // F42 (Cycle 28): by id — see ADJ_DECIDING
   ['mgr-adj-bulk-approve', 'mgr-adj-bulk-deny'].forEach(function (id) { const b = document.getElementById(id); if (b) b.disabled = true; });
-  const restore = function () { rows.forEach(function (r) { adjSetDeciding_(r, false); }); adjBulkSync_(); };
+  const restore = function () { adjMarkDeciding_(ids, false); adjBulkSync_(); };
   google.script.run
     .withSuccessHandler(function (res) {
       const results = (res && res.results) || [];
       if (!results.length) { showToast((res && res.error) || 'Action failed', 'toast-error'); restore(); return; }
       let done = 0;
       const fails = [];
+      const answered = {};
       results.forEach(function (r) {
+        answered[r.reqId] = true;
+        delete ADJ_DECIDING[r.reqId];
         const row = adjRowFor_(r.reqId);
         if (r.success) { done++; adjRemoveRow_(row); }
         else {
@@ -959,6 +1030,8 @@ function adjBulkConfirmed_(status, ids) {
           adjSetDeciding_(row, false);
         }
       });
+      // A request the answer does not mention is not left dimmed for good.
+      adjMarkDeciding_(ids.filter(function (id) { return !answered[id]; }), false);
       if (fails.length) mgrBulkFailDialog_(status, done, fails);   // FR2: each request's own reason
       else showToast(done + ' ' + status.toLowerCase(), 'toast-success');
       adjBulkSync_();
@@ -1067,7 +1140,11 @@ function renderManagerView(area, data) {
   const pendingSub = data.pending.length > 0
     ? (() => {
         const p = data.pending[0];
-        return `oldest: ${esc(p.empName.split(' ')[0])} ${p.date.slice(5)}`;
+        // F95 (Cycle 28): the day as the Missed tile writes it ("Dec 20") — "12-20"
+        // broke at its hyphen once the caption could wrap.
+        const pp = String(p.date || '').split('-');
+        const pday = pp.length === 3 ? `${MONTH_NAMES[parseInt(pp[1],10)-1].slice(0,3)} ${parseInt(pp[2],10)}` : esc(String(p.date || ''));
+        return `oldest: ${esc(p.empName.split(' ')[0])} ${pday}`;
       })()
     : 'queue empty';
 
@@ -1706,7 +1783,7 @@ document.getElementById('exp-submit').addEventListener('click', () => {
             : '')
           // DQ3 (cycle 26): inferred times a manager confirmed as is — counted, not listed.
           + expConfirmedHtml_(result.inferredConfirmedCount)
-          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater)   // 26post P2 (+ F39)
+          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater, result.holidayNotice)   // 26post P2 (+ F39, F-09)
           + expClearedHtml_(result.clearedFailedExports);   // FO-28-7
       }
       let exWin = null;
@@ -2141,6 +2218,17 @@ function tcalActFlags_(row, act, readOk, rules) {
   if (outM != null && last != null && outM > (inM || 0) && last - outM > gap) out.push({ kind: 'actAfterOut', text: 'App activity ' + (last - outM) + ' min after clock-out' });
   return out;
 }
+/** PURE (Node-pinned) — F37 (Cycle 28): does an activity read HOLD this day?
+ *  A read that answered is not one that holds the day: the store keeps
+ *  ACTIVITY_LOG_DAYS of pings (`keptFrom` is its first kept day) and a
+ *  deployment with no log yet answers `noLog`, and in both the server sends
+ *  every rep `first: ''` — which the flag rule reads as "no app activity while
+ *  clocked in". Team Punches drew that chip on every Philippines-team row of
+ *  an older day, beside its own "activity before X was not kept" note. ONE
+ *  guard for Team Punches and Day Edit, so they cannot drift again (INV-187). */
+function actDayHeld_(d, dateIso) {
+  return !!d && !d.noLog && !(d.keptFrom && String(dateIso) < String(d.keptFrom));
+}
 /** 26post R18 — the no-lunch flag's button: Day Edit on that rep and day. */
 function tcalAddLunch_(btn) {
   if (!btn) return;
@@ -2158,7 +2246,9 @@ function tcalFlagsHtml_(r, dateIso) {
   var cal = TEAMCAL.cache[TEAMCAL.month];
   var rules = (cal && cal.flagRules) || null;
   var act = TEAMACT.cache[dateIso];
-  var flags = (r.flags || []).concat(tcalActFlags_(r, act && act.reps ? act.reps[r.id] || null : null, !!(act && act.reps), rules));
+  // F37 (Cycle 28): only from a read that HOLDS the day (actDayHeld_).
+  var held = actDayHeld_(act && act.reps ? act : null, dateIso);
+  var flags = (r.flags || []).concat(tcalActFlags_(r, held ? act.reps[r.id] || null : null, held, rules));
   var today = isoDateTz(empTz()), adjWin = (cal && typeof cal.adjustWindowDays === 'number' && cal.adjustWindowDays) || 30;
   var canEdit = dateIso <= today && daysBetweenIso(dateIso, today) <= adjWin;
   return flags.map(function (f) {
@@ -2241,7 +2331,7 @@ function tcalDayTableHtml_(data) {
   var adjWin = (typeof data.adjustWindowDays === 'number' && data.adjustWindowDays) || 30;
   var editable = dateIso <= todayIso && daysBetweenIso(dateIso, todayIso) <= adjWin;
   var adjChip = ' <span style="font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 3px">ADJ</span>';
-  var dash = '<span style="color:var(--muted-2)">—</span>';   // FO-26-63: a dash is text — --muted-3 is decoration only
+  var dash = '<span class="tcal-dash">—</span>';   // FO-26-63: a dash is text — --muted-3 is decoration only; FO-28-27: its colour is the class's
   // Round 12 E2: a clock time set from app activity carries the Inferred chip.
   var infChip = ' <span class="punch-inf-chip" title="Inferred from app activity by a manager">Inferred</span>';
   function tCell(t, adj, inf) { return t ? esc(dispTime(t)) + (adj ? adjChip : '') + (inf ? infChip : '') : dash; }
@@ -2281,6 +2371,10 @@ function tcalDayTableHtml_(data) {
         } },
     ],
     rows: rows,
+    // F93 (Cycle 28): a card a row below 1024px. MEASURED at 960px: the table
+    // 1040px wide in 522px — Clock Out, App activity, Hours and the edit
+    // pencil all off the edge.
+    tableClass: 'mt-cards mt-pin', dataLabels: true,
     rowClass: function (r) { return r.noPunches ? 'tcal-row-mute' : (r.incomplete ? 'tcal-row-warn' : ''); },
     empty: '<div class="m-empty">' + (dateIso > todayIso ? 'Future date — no punches yet.' : 'No punches on this day.') + '</div>',
   });
@@ -2363,10 +2457,10 @@ function tcalActRange_(reps) {
  *  shared range and a short count, or a dash; "…" while the read is out. */
 function tcalActCellHtml_(id, dateIso) {
   var data = TEAMACT.cache[dateIso];
-  if (!data) return TEAMACT.failed[dateIso] ? '<span style="color:var(--muted-2)">—</span>' : '<span class="tcal-act-n">…</span>';
+  if (!data) return TEAMACT.failed[dateIso] ? '<span class="tcal-dash">—</span>' : '<span class="tcal-act-n">…</span>';
   var v = data.reps && data.reps[id];
   var range = tcalActRange_(data.reps);
-  if (!v || !range || !(v.hours || []).some(function (x) { return x > 0; })) return '<span style="color:var(--muted-2)" title="No app activity recorded">—</span>';
+  if (!v || !range || !(v.hours || []).some(function (x) { return x > 0; })) return '<span class="tcal-dash" title="No app activity recorded">—</span>';
   var vals = v.hours.slice(range.h0, range.h1);
   var total = (Number(v.clicks) || 0) + (Number(v.keys) || 0);
   var mins = Number(v.activeMin) || 0;
@@ -2676,8 +2770,11 @@ function expClearedHtml_(list) {
 /** PURE (Node + DOM pinned) — 26post P2: the holiday hours to type into ADP
  *  by hand, one line per holiday with the reps it credits; a calendar that
  *  could not be read is said. '' when the range holds no weekday holiday. */
-function expHolidayHtml_(list, error, later) {
-  if (error) return '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
+function expHolidayHtml_(list, error, later, notice) {
+  // F-09 (Cycle 28): the federal list stood in for the company calendar — said
+  // first, because every line below is then the federal list's.
+  var noticeHtml = notice ? '<div class="exp-inferred exp-holiday is-warn">' + esc(notice) + '</div>' : '';
+  if (error) return noticeHtml + '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
   const by = {};
   (list || []).forEach(function (c) {
     const k = c.date + '|' + c.holiday + '|' + c.hours;
@@ -2691,8 +2788,8 @@ function expHolidayHtml_(list, error, later) {
       later.map(function (h) { return esc(h.date) + (h.name ? ' · ' + esc(h.name) : ''); }).join('; ') +
       '. Export again after it for its hours.</div>'
     : '';
-  if (!keys.length) return laterHtml;
-  return '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
+  if (!keys.length) return noticeHtml + laterHtml;
+  return noticeHtml + '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
     keys.map(function (k) {
       const p = k.split('|');
       return '<li>' + esc(p[0]) + ' · ' + esc(p[1]) + ' — ' + esc(p[2]) + ' h each: ' + esc(by[k].join(', ')) + '</li>';
@@ -2821,7 +2918,7 @@ function deFlagsHtml_(info, dateIso, act) {
   // activity is not "no activity" (INV-187).
   var d = act && !act.failed ? act.data : null;
   var dow = new Date(String(dateIso) + 'T12:00:00Z').getUTCDay();
-  var held = d && !d.noLog && !(d.keptFrom && String(dateIso) < d.keptFrom);
+  var held = actDayHeld_(d, dateIso);   // F37 (Cycle 28): the one guard Team Punches asks too
   if (held && info.saved && dow !== 0 && dow !== 6 && !(info.skip && info.skip[dateIso] === 'holiday')) {
     f = f.concat(tcalActFlags_({ ph: true, clockIn: info.saved.clockIn, clockOut: info.saved.clockOut }, d, true, info.flagRules));
   }

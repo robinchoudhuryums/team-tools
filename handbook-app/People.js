@@ -189,9 +189,9 @@ function hbStore_() {
 }
 /** Run `fn` holding this project's lock; a busy lock is said, never waited out
  *  silently. Only this project writes the Handbook spreadsheet. */
-function hbWithLock_(fn) {
+function hbWithLock_(fn, waitMs) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(HB_LOCK_WAIT_MS)) return { success: false, error: 'The handbook is busy — try again in a moment.' };
+  if (!lock.tryLock(waitMs || HB_LOCK_WAIT_MS)) return { success: false, busy: true, error: 'The handbook is busy — try again in a moment.' };
   try { return fn(); } finally { lock.releaseLock(); }
 }
 

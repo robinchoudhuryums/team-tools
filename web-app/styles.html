@@ -195,9 +195,12 @@
      moved into the .settings-panel flyout below, which is why the old
      multi-row adjacency rules (.sb-theme + .sb-theme etc.) are gone — with a
      single row, `margin-top: auto` is exactly what pins it to the bottom. */
+  /* F95 (Cycle 28): the row WRAPS, and the Settings button keeps its label —
+     with the What's-new star beside the pop-out button the label was squeezed
+     to "Se…" at the 168px default sidebar (measured: 23px for 42). */
   .sb-theme {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 14px 6px 12px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 8px 10px; padding: 14px 6px 12px;
     margin-top: auto;
     border-top: 1px solid var(--line);
   }
@@ -262,7 +265,7 @@
        + gap); 10px side padding left the label 3px short and it ellipsised to
        "Setti…" — the exact INV-170 class. 8px fits it with room. */
     border-radius: var(--radius-pill); padding: 4px 8px; cursor: pointer;
-    font: inherit; font-size: 12px; min-width: 0;
+    font: inherit; font-size: 12px; min-width: 0; flex-shrink: 0; max-width: 100%;
     transition: color var(--t) var(--ease), border-color var(--t) var(--ease);
   }
   .sb-settings-btn:hover { color: var(--ink); border-color: var(--border-strong); }
@@ -349,6 +352,13 @@
     padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-2); }
   .nd-status.is-good { border-color: var(--good); background: var(--good-soft); }
   .nd-status.is-warn { border-color: var(--warn); background: var(--warn-soft); }
+  /* F45 (Cycle 28) — the card put away for unsaved work: Start my day stays one
+     press away, above the page and below every overlay (the unsaved work may
+     be in one). */
+  .nd-bar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 46;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: calc(100vw - 16px);
+    padding: 8px 12px; font-size: 13px; color: var(--ink); background: var(--paper-card);
+    border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: var(--shadow-md); }
   .np-lock { flex: 0 0 auto; display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
   /* View-as banner — the instance-banner shape in a distinct fixed blue
      (INV-166: a banner that must be unmistakable takes fixed colors), so an
@@ -399,13 +409,14 @@
   .sb-user-meta {
     font-family: var(--mono); font-size: 10px; color: var(--muted);
     margin-top: 3px;
-    display: flex; align-items: center; gap: 6px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px;
     letter-spacing: .04em;
   }
   /* V-7 (cycle-11 visual audit) — the employee id wrapped mid-token at its
      hyphen ("E-" / "1042") at the default 168px sidebar; ellipsize instead. */
   .sb-user-id {
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+    flex-shrink: 0; max-width: 100%;   /* F95 (Cycle 28): whole — the tz tag wraps under it ("E-10…" at 168px) */
   }
   .sb-user-tz {
     font-family: var(--mono);
@@ -473,6 +484,14 @@
     position: sticky; top: 0; z-index: 30;  /* stays pinned while the view scrolls */
   }
   .tool-tab-bar:empty { display: none; }
+  /* F92 (Cycle 28) — the strip's own height, for whatever sticks BELOW it.
+     Admin → Config's jump bar was `top: 0` like the strip and painted under
+     it (z-index 2 under 30): MEASURED in Chromium, scrolled, the bar at 0–61px
+     and the strip at 0–50px at 1440, 960, 800 and 390px — the search box and
+     the first row of group links behind the tabs. The strip is 50px tall at
+     every width (12px padding, a 38px tab, 1px overlap) and 41px in the
+     pop-out; the matrix's `covered` measurement holds a sticky bar clear of it. */
+  :root { --tool-tabs-h: 50px; }
   .tt-btn {
     appearance: none; border: none; background: transparent;
     display: inline-flex; align-items: center; gap: 6px;
@@ -493,13 +512,15 @@
   .tt-btn.tt-mgr { background: linear-gradient(to top, var(--accent-soft), transparent 68%); border-top-left-radius: 7px; border-top-right-radius: 7px; }
   .tt-btn.tt-mgr.active { background: linear-gradient(to top, var(--accent-soft), transparent 52%); }
   .tt-mgr-mark { display: inline-flex; align-items: center; color: var(--accent-ink); opacity: .6; margin-left: -1px; }
-  /* Dark mode: native date/time pickers (incl. the calendar-picker indicator)
-     render black-on-dark and become invisible. color-scheme:dark tells the
-     browser to draw the control + its icon for a dark surface. App-wide. */
-  :root[data-mode="dark"] input[type="date"],
-  :root[data-mode="dark"] input[type="time"],
-  :root[data-mode="dark"] input[type="datetime-local"],
-  :root[data-mode="dark"] input[type="month"] { color-scheme: dark; }
+  /* Native controls draw for the MODE, not the operating system: color-scheme
+     on the root reaches every control the browser draws itself — the date and
+     time pickers and their icons (this rule's first form, for those four input
+     types only), and since Cycle 28 F94 an unstyled select's list, an
+     unchecked checkbox or radio, the file chooser's button and the scrollbars,
+     which stayed bright white on a dark panel. Light is said too, so a dark
+     operating system does not reach a light-mode page. */
+  :root[data-mode="dark"] { color-scheme: dark; }
+  :root[data-mode="light"] { color-scheme: light; }
   /* Native checkboxes/radios rendered system-blue, clashing with the green
      theme — tint them with the app accent everywhere for consistency. */
   input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
@@ -989,8 +1010,12 @@
     display: flex; flex-direction: column; gap: 6px;
     margin-top: 4px;
   }
+  /* F95 (Cycle 28): the in–out times take their own line under the date and the
+     hours — the rail is ~240px at every window width, and in one row the times
+     were cut in every row at 1440px ("8:02 AM – 5:0…", measured 71px for 109).
+     This was the pop-out's layout; it is now the only one. */
   .ts-recent-row {
-    display: grid; grid-template-columns: auto 1fr auto; gap: 10px;
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 10px;
     align-items: center;
     padding: 8px 10px;
     background: var(--paper-2);
@@ -1004,6 +1029,7 @@
     letter-spacing: .04em;
   }
   .ts-recent-mid {
+    grid-column: 1 / -1; grid-row: 2;
     color: var(--muted);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
@@ -1015,8 +1041,6 @@
     color: var(--warning-deep); margin-left: 6px;
     text-transform: uppercase; letter-spacing: .08em;
   }
-  :root[data-compact="1"] .ts-recent-row { grid-template-columns: 1fr auto; }
-  :root[data-compact="1"] .ts-recent-mid { grid-column: 1 / -1; }
 
   /* ─── PTO TILE (Round 2 · 8d) ───────────────────────────────────
      Rectangular leave-balance tile in the Time Off side rail. Replaces
@@ -1168,10 +1192,13 @@
   .tel-spark .bar.zero { background: var(--paper-2); min-height: 1px; }
   .tel-spark .bar.warn { background: var(--warn); }
   .tel-spark .bar.crit { background: var(--destructive); }
+  /* F95 (Cycle 28): the caption WRAPS — it names the rep and the day, and at
+     800–960px a four-up tile is ~105px, so "of 5 team members · 1 by app
+     activity" read "of 5 team me…". */
   .tel-sub {
     font-family: var(--mono); font-size: 10px; color: var(--muted);
-    margin-top: 6px; letter-spacing: .04em;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin-top: 6px; letter-spacing: .04em; line-height: 1.35;
+    white-space: normal; overflow-wrap: break-word;
   }
 
   /* ─── EMPLOYEE GRID ──────────────────────────────────────────── */
@@ -1519,7 +1546,9 @@
   .sp-more.sp-toggle.sp-expand { gap: 4px; font-weight: 600; }
   .sp-expand-lbl { line-height: 1.2; }
   .sp-share-time { white-space: nowrap; }
-  .sp-res-for { display: block; width: 100%; max-width: 280px; margin: 4px 0 6px; }
+  /* Cycle 28 F94: it takes .sp-assign's themed paint (it was a bare select,
+     white on a dark dialog); the doubled class keeps its own width. */
+  .sp-assign.sp-res-for { display: block; width: 100%; max-width: 280px; margin: 4px 0 6px; font-size: 13px; color: var(--ink); padding: 4px 8px; }
   .dash-sp-share { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
   /* Pilot round 2 — advisory claim pill ("who is on this request") + the
      manager assign select. The pill sits in the flexed card head between the
@@ -1576,9 +1605,14 @@
      A COLUMN grid, not a wrapping chip row: each readiness dimension owns a
      cell so a gap on one rep sits directly under a pass on another (operator
      2026-08-11 — the prior flex row put every rep's chips at a different x).
-     Stacks to a label-per-line card below 900px, where six columns cannot
-     hold their content. */
-  .cn-ob-grid { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--paper-card); }
+     Stacks to a label-per-line card wherever the GRID itself is narrower than
+     its seven columns need (844px: the tracks' minimums, the gaps, the
+     padding) — a container query, because the room is the card's, not the
+     window's (g72). (F93, Cycle 28: it stacked below a 900px WINDOW, and the
+     box clips — MEASURED, the grid 832px in 732px at a 1024px window and in
+     524px at 960px, the Dates and Offboard buttons cut with no way to scroll
+     to them. The media rule stays for a browser without container queries.) */
+  .cn-ob-grid { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--paper-card); container-type: inline-size; }
   .cn-ob-row {
     display: grid;
     /* The action column is minmax'd, not bare `auto`: the caller's own row
@@ -1610,7 +1644,12 @@
   }
   .cn-ob-chip.is-ok { color: var(--success-deep); }
   .cn-ob-chip.is-warn { color: var(--warning-deep); }
-  @media (max-width: 900px) {
+  @media (max-width: 1023px) {
+    .cn-ob-row { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
+    .cn-ob-head { display: none; }
+    .cn-ob-act { justify-content: flex-start; margin-top: 4px; }
+  }
+  @container (max-width: 860px) {
     .cn-ob-row { grid-template-columns: 1fr; gap: 4px; padding: 10px 12px; }
     .cn-ob-head { display: none; }
     .cn-ob-act { justify-content: flex-start; margin-top: 4px; }
@@ -2798,6 +2837,7 @@
   /* Tool tab bar stays visible in compact mode (only sub-nav available) but
      trims padding to match the compact view-area. */
   :root[data-compact="1"] .tool-tab-bar { padding: 8px 14px 0; }
+  :root[data-compact="1"] { --tool-tabs-h: 41px; }   /* F92 — measured: 8px padding, a 33px tab */
   :root[data-compact="1"] .tt-btn { padding: 8px 10px; font-size: 12px; }
   :root[data-compact="1"] .toast-stack {
     top: 8px; right: 8px;
@@ -3031,6 +3071,7 @@
        down — an inherited !important loses to a declaration on the element
        itself, so a dark-mode printout kept its near-white ink until now. */
     :root, body {
+      color-scheme: light !important;   /* Cycle 28 F94: paper is light whatever the screen's mode */
       --paper: #fff !important; --paper-2: #fff !important; --paper-card: #fff !important;
       --ink: #111 !important;
       --muted: #444 !important; --muted-2: #555 !important; --muted-3: #888 !important;

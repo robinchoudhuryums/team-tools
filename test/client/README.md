@@ -105,6 +105,13 @@ before load (e.g. a `?tool=` deep-link for the tour gate).
 For a render-function test that targets a specific container, mount it first
 (`document.createElement` + append) — e.g. `m-team-content`, `view-area`.
 
+`dom/runner.js` runs the suites (Cycle 28 F66c). Each test has a timeout,
+`DOM_TEST_TIMEOUT_MS` (default 60 s), on the real `setTimeout` captured when
+the runner loads — a test that fakes the clock cannot disarm it. A test whose
+promise can never settle, with nothing left to wait on, used to end the
+process with exit 0 and no summary line; the runner now names that test, says
+the harness STOPPED, and exits 1. No summary line means no harness result.
+
 Out of scope even here: anything needing real layout/paint —
 `getBoundingClientRect` is 0 under jsdom, so position/canvas-resize cases (the
 signature-pad 0-width bug, drag/resize geometry, hover-grace timing) stay in the

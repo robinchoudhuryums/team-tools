@@ -40,7 +40,8 @@ ONE project (`web-app/`); the second project is the handbook app
     Me / Team switch, from the CDR Report's DQE Historical Data: the
     previous workday's KPIs, a 30-day workday % Answered trend and
     note-to-call coverage (CDR data is never same-day); the team aggregate
-    is for everyone, the per-rep table and diagnostics manager-only. Adjusted
+    is for everyone — a rep is shown a team figure only when at least three
+    reps made it (Cycle 28) — the per-rep table and diagnostics manager-only. Adjusted
     figures sit beside the actual ones (outbound calls from the CDR Report,
     intake calls by their timed form; % Answered is never adjusted), and a
     day the Department Dashboard marks as partly worked counts as its share
@@ -182,7 +183,10 @@ ONE project (`web-app/`); the second project is the handbook app
     recording's audio is removed nightly, 30 days after its review is done
     or 90 when none is finished (Script Properties change the windows),
     and a manager can delete a recording from the queue — its audio goes
-    at once, its review stays (26post R6). Reviewers get chunked in-app playback with a
+    at once, its review stays (26post R6). A review that is reopened keeps
+    its done time, so its audio is not removed as never reviewed, and a
+    recording older than the list shows still opens from the Log; a deleted
+    recording's review is closed to new scores and comments (Cycle 28). Reviewers get chunked in-app playback with a
     waveform and click-to-seek, timestamped comments rendered as
     seek markers, structured scorecards (criteria editable in Admin →
     Config), per-agent stats, and a reviewer-calibration table. The

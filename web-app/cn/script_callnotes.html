@@ -504,6 +504,8 @@
      The hand-rolled .cn-storage-row/-main/-role/-meta flex rows are retired
      (INV-184 — pinned not to return). */
   .cn-store-sub { font-family: var(--mono); font-size: 10px; color: var(--muted-2); margin-top: 2px; white-space: nowrap; }
+  /* Cycle 28 F90: on the tinted rows --muted-2 read 3.7:1 at 10px in dark mode. */
+  :root[data-mode="dark"] .cn-store-sub, body[data-mode="dark"] .cn-store-sub { color: var(--muted); }
   /* The retention text can run to a sentence (the QA row names its window);
      .m-table td is nowrap, so it wraps inside its own span or the Link column
      leaves the canvas — measured at 1440px. */
@@ -568,8 +570,10 @@
   /* 26post R14 — Admin → Config grouped and folded. The jump bar sticks to the
      top of the scroll; each card is a heading button (chevron · title ·
      summary · Unsaved) over a body that only shows or hides. Saves sit at the
-     card's own size, not stretched across the row. */
-  .cn-cfg-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+     card's own size, not stretched across the row.
+     F92 (Cycle 28): "the top of the scroll" is BELOW the tool tab strip, which
+     is sticky at 0 itself and painted over this bar — `--tool-tabs-h`. */
+  .cn-cfg-bar { position: sticky; top: var(--tool-tabs-h); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
     padding: 10px 12px; margin: 0 0 16px; background: var(--paper-card); border: 1px solid var(--line);
     border-radius: var(--radius-md); box-shadow: var(--shadow-sm); }
   .cn-cfg-find { margin: 0; flex: 1 1 200px; max-width: 280px; }
@@ -1243,7 +1247,10 @@
   }
   .cn-float-grip { color: var(--muted); line-height: 0; }
   .cn-float-title { flex: 1; margin: 0; font-size: 13px; font-weight: 700; }
-  .cn-scratch-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; }
+  /* F95 (Cycle 28): the editor keeps at least five lines, and the body scrolls
+     when the panel is shorter than what it holds — in the pop-out the held-text
+     banner squeezed the editor (flex: 1; min-height: 0) to a single line. */
+  .cn-scratch-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; overflow-y: auto; }
   .cn-sp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 0 6px; }
   .cn-sp-tool, .cn-sp-swatch {
     font: inherit; font-size: 12px; min-width: 26px; height: 26px; padding: 0 6px;
@@ -1254,7 +1261,7 @@
   .cn-sp-swatch-plain { color: var(--ink); text-decoration: underline; }
   .cn-sp-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
   .cn-scratch-editor {
-    flex: 1; min-height: 0; overflow: auto; box-sizing: border-box;
+    flex: 1 1 0; min-height: 7.5em; overflow: auto; box-sizing: border-box;
     padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
     background: var(--paper); color: var(--ink); font-size: 13px; line-height: 1.5; outline: none;
     white-space: pre-wrap; overflow-wrap: anywhere;
@@ -2300,7 +2307,10 @@
     border: 1px solid transparent; border-radius: 999px; cursor: pointer; }
   .cn-hb-toggle:hover, .cn-hb-toggle:focus-visible, .cn-hb-toggle[aria-expanded="true"] { border-color: var(--accent); }
   .cn-hb-count { font-variant-numeric: tabular-nums; }
-  .cn-hb-pop { position: absolute; top: 36px; left: 0; z-index: 25; width: max-content; max-width: min(420px, 100%);
+  /* F95 (Cycle 28): opened UNDER the row, so the Issue text it was opened from
+     stays in view — at 36px it lay over the field on a phone, where the label
+     sits above it. */
+  .cn-hb-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 25; width: max-content; max-width: min(420px, 100%);
     display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px;
     background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
     font-family: var(--ui); font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink); }
@@ -3100,6 +3110,7 @@ function cnHistorySpanDays_(startDate, endDate) {
 
 function cnLoadDateRange_(startDate, endDate, then, opts) {
   const requestedView = currentView;
+  const requestedMut = CN_STATE._mutSeq || 0;   // F16 (Cycle 28): F22's sequence
   const isSingleDate = startDate === endDate;
   // F39 (cycle 25): `opts.always` runs however the load settles — success, a
   // failure, a response dropped because the rep has since picked another range
@@ -3129,6 +3140,16 @@ function cnLoadDateRange_(startDate, endDate, then, opts) {
   }
   rpc(
     function (res) {
+      // F16 (Cycle 28): a History list requested before a delete, edit or
+      // toggle on one of its cards cannot reflect it — painted, it brought a
+      // deleted note back or reverted a flag. The same range is asked again
+      // (at most twice); `always` and `then` ride the answer that is painted.
+      const reasked = (opts && opts._reasked) || 0;
+      if (res && !res.error && (CN_STATE._mutSeq || 0) !== requestedMut && reasked < 2 &&
+          CN_STATE.historyDate === startDate && (CN_STATE.historyEndDate || CN_STATE.historyDate) === endDate) {
+        cnLoadDateRange_(startDate, endDate, then, Object.assign({}, opts || {}, { _reasked: reasked + 1 }));
+        return;
+      }
       always();
       // F(cycle-8 M-8): drop a response whose RANGE the rep has since moved
       // off (the preset buttons make rapid changes realistic — a slow
@@ -4808,8 +4829,8 @@ function cnSubmitActiveForm_(opts) {
  *  newer work (the rep may have started the next note during the in-flight
  *  save, or navigated away):
  *    - form present and still empty → restore the snapshot in place;
- *    - form has new typing → leave it alone; the failed note stays on the
- *      clipboard (set by the optimistic copy);
+ *    - form has new typing → leave it alone, and show the failed note in
+ *      the copy dialog (F21, cycle 25 — the save-time copy is no record);
  *    - form gone (navigated away) → park the snapshot in the sticky-draft
  *      slot so the next Log view restores it ("Draft restored"). */
 function cnRevertPendingSubmit_(pendingId, snapshot, message) {
@@ -4847,7 +4868,10 @@ function cnRevertPendingSubmit_(pendingId, snapshot, message) {
       outcome = ' — your newer draft was kept; the note that did not save is shown so you can copy it';
     } else {
       cnSaveSnapshotAsStickyDraft_(snapshot);
-      outcome = ' — the unsaved note was kept as a draft (restores on the Log view) and is on your clipboard';
+      // F16 (Cycle 28): no clipboard claim here either — the save-time copy
+      // may have failed (g76) or been copied over since; the draft is the
+      // one place this note is known to be.
+      outcome = ' — the unsaved note was kept as a draft (it restores on the Log view)';
     }
   }
   showToast(message + outcome, 'toast-error');
@@ -7693,10 +7717,18 @@ function cnTogglePinned_(noteId) {
 /** Re-fetch the pinned tray from the server. Called on view enter and
  *  after pin/unpin to keep the tray authoritative (pinned notes can come
  *  from any past date, so they're not in the today-only rolling stack). */
-function cnReloadPinnedTray_() {
+function cnReloadPinnedTray_(reasked) {
   var requestedView = currentView;
+  var requestedMut = CN_STATE._mutSeq || 0;   // F16 (Cycle 28): F22's sequence
   google.script.run
     .withSuccessHandler(function (res) {
+      // F16 (Cycle 28): a tray read that predates a pin, delete or edit cannot
+      // reflect it — painted, it put an unpinned note back, or dropped a new
+      // pin, until the next reload. It is asked again (at most twice) instead.
+      if (res && !res.error && (CN_STATE._mutSeq || 0) !== requestedMut && (reasked || 0) < 2) {
+        cnReloadPinnedTray_((reasked || 0) + 1);
+        return;
+      }
       // State update is unconditional (cache stays warm for next visit)
       if (res && !res.error) {
         CN_STATE.pinnedNotes = res.notes || [];
@@ -7887,9 +7919,13 @@ function cnRenderFilterBar_() {
   const labelFor = { all: 'All', action: 'Action', training: 'Training',
                      review: 'Review', unresolved: 'Unresolved', answered: 'Q&A',
                      outbound: 'Outbound' };   // Round-1 #2
+  // Cycle 28 F96(c): a failed read with nothing kept has no counts — each
+  // chip read 0 beside the stat tiles' real figures and the failure notice
+  // under it (g48: a failed count is said, never drawn as 0).
+  const unread = !!CN_STATE.rollingLoadFailed && (CN_STATE.rollingNotes || []).length === 0;
   bar.innerHTML = '<span class="cn-filter-label">Filter</span>' +
     CN_DEFAULT_FILTERS.map(function (f) {
-      const count = CN_STATE.filterCounts[f] || 0;
+      const count = unread ? '<span title="Today\'s notes could not be loaded" aria-label="not loaded">—</span>' : (CN_STATE.filterCounts[f] || 0);
       const pressed = CN_STATE.filter === f;
       // Color class per filter — chip picks up the right hue from styles.html
       const tone = (f === 'action' || f === 'unresolved') ? ' cn-fc-action'
@@ -14493,6 +14529,8 @@ var CN_SYS_PROBLEM_KINDS_ = {
   accrual: { fix: 'The balance was NOT changed automatically — compare the PtoAccrualCredit audit rows with the Timesheet.', auditLink: true },
   // F30 (cycle 26)
   activityLog: { fix: 'Check the ActivityLog tab on the ADP sheet is there, unprotected and has room (the workbook\'s cell limit). It ages out 48 hours after the last failure; delete ACTIVITY_LOG_FAILS to reset the count.' },
+  // F34 (Cycle 28)
+  deliveryLog: { fix: 'Check the DigestDeliveries tab on the ADP sheet is there, unprotected and has room (the workbook\'s cell limit). It ages out 48 hours after the last failure; delete DIGEST_DELIVERY_LOG_FAILS to reset the count.' },
 };
 var CN_SYS_AREAS_ = [['automation', 'Automation'], ['cdr', 'CDR'], ['storage', 'Storage']];
 
@@ -14964,11 +15002,30 @@ function cnJobsTableHtml_(res, digestLabels, tz) {
       tone = 'warn'; status = d.failedAt ? 'Failed' : 'Stale';
       when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> <span style="color:var(--warning-deep)">— past its expected cadence; ' +
         (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'the trigger may be dead') + '</span>';
+    } else if (d.skipped) {
+      // Cycle 28 F17: the trigger ran and sent nothing on purpose — routine
+      // mail goes out on workdays. It read "OK" like any run, so a weekend's
+      // silence and a delivery looked the same here.
+      tone = 'ok'; status = 'Skipped';
+      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> <span data-job-skip style="color:var(--muted)">— skipped: ' +
+        esc(d.skipped) + '; routine mail goes out on workdays</span>';
     } else {
       tone = 'ok'; status = 'OK';
       when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span>';
     }
-    rows.push({ key: 'digest:' + d.key, label: meta.label, kind: 'Heartbeat', when: when, tone: tone, status: pill(status, tone), expect: meta.expect, i: rows.length });
+    // F14 (Cycle 28): a heartbeat says the trigger RAN, not that the run went
+    // well. A job whose last run stamped a failure or a partial run is in the
+    // problem list under its error key (d.errorKey) — and a fresh heartbeat
+    // read "OK" here, directly under the finding that said it had failed. The
+    // stale and never-ran rows already name it (d.failedAt); this is the rest.
+    var prob = d.errorKey ? probs.filter(function (p) { return p && p.kind === 'jobError' && p.key === d.errorKey; })[0] : null;
+    if (prob && tone !== 'warn') {
+      var part = ((res.automationErrors || {})[d.errorKey] || {}).status === 'partial';
+      tone = 'warn'; status = part ? 'Ran in part' : 'Failed';
+      when = (d.last ? '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> ' : '') +
+        '<span style="color:var(--warning-deep)">— its trigger is running; the last run ' + (part ? 'finished only in part' : 'failed') + ' — see the failure above</span>';
+    }
+    rows.push({ key: 'digest:' + d.key, label: meta.label, kind: 'Heartbeat', when: when, tone: tone, status: pill(status, tone, prob && prob.text), expect: meta.expect, i: rows.length });
   });
   if (!rows.length) return '<div style="font-size:12px;color:var(--muted)">No automation jobs reported (the server pre-dates the run ledger and heartbeats).</div>';
   rows.sort(function (a, b) { return (RANK[a.tone] - RANK[b.tone]) || (a.i - b.i); });
@@ -15287,6 +15344,9 @@ function cnDTablePreviewHtml_(key, fileName, r) {
         ? '<div class="cn-dt-note">This file was not read as the source sheet’s export — that has its item codes on the second row — so nothing in it was converted: it is written exactly as it stands.' +
           (r.currentNote ? ' The note on insurance results stays as it is.' : '') + '</div>'
         : '');
+  // Cycle 28 Batch 18 (SF-10): the note insurance results show now could not be
+  // read, so the preview cannot say what changes — it says that instead.
+  if (r.currentNoteError) conv += '<div class="cn-dt-warn" role="alert">The note insurance results show now could not be read (' + esc(String(r.currentNoteError).slice(0, 200)) + '), so this preview cannot say whether it changes.</div>';
   return '<div class="cn-dt-prevbox">' +
     '<div class="cn-dt-prevhead">' + esc(fileName) + ' — <strong>' + esc(String(r.rows)) + '</strong> row(s) × ' +
       esc(String(r.cols)) + ' column(s)</div>' +
@@ -15298,9 +15358,11 @@ function cnDTablePreviewHtml_(key, fileName, r) {
 }
 
 /** PURE (Node-pinned) — F37: what an import that DID replace the table could
- *  not finish, as one sentence run ('' when it finished everything). */
+ *  not finish, as one sentence run ('' when it finished everything). Cycle 28
+ *  Batch 18 (SF-10): the import date the server could not save is one of them —
+ *  it was sent and never shown. */
 function cnDTableAfterWarnings_(res) {
-  return [res && res.noteWarning, res && res.auditWarning]
+  return [res && res.noteWarning, res && res.importDateWarning, res && res.auditWarning]
     .filter(function (w) { return !!w; }).join(' ');
 }
 function cnDTableImport_(key, btn) {
@@ -16112,12 +16174,44 @@ function cnCfgArrange_(body, cfg) {
   });
   var onEdit = function (ev) {
     var card = ev.target.closest && ev.target.closest('.cn-cfg-card[data-cfg]');
+    // F19 (Cycle 28): a control that only narrows what the card SHOWS — the
+    // tax-rate filter — is not work: it marks nothing Unsaved and arms no
+    // leave guard. Such a control carries data-cfg-notwork.
+    if (ev.target.closest('[data-cfg-notwork]')) return;
     if (card && ev.target.closest('.cn-cfg-body')) cnCfgMarkDirty_(card);
   };
   wrap.addEventListener('input', onEdit);
   wrap.addEventListener('change', onEdit);
 }
 
+/** F15 (Cycle 28) — PURE (Node-pinned): what a Config card's save sends back
+ *  as its baseline — the stamp of what this page LOADED and, for a keyed map or
+ *  a member list, that value, so the server can merge this page's own changes
+ *  onto one another admin saved meanwhile rather than put theirs back. */
+function cnCfgBaseline_(cfg, card, value) {
+  var b = { stamp: (cfg && cfg.cfgStamps && cfg.cfgStamps[card]) || '' };
+  if (value !== undefined) b.value = value;
+  return b;
+}
+/** F15 — after a save, what the server stored is this page's baseline: a
+ *  second save from the same page is not refused as somebody else's change. */
+function cnCfgRebase_(cfg, card, res, slice, value) {
+  if (!cfg || !res) return;
+  if (res.stamp) { cfg.cfgStamps = cfg.cfgStamps || {}; cfg.cfgStamps[card] = res.stamp; }
+  if (slice && value !== undefined) cfg[slice] = value;
+}
+/** F15 — a save's toast: a refusal (somebody else's change, a stale page)
+ *  stays on screen, since it says what to do next; a merged save says the
+ *  page does not show the change it was merged with. */
+function cnCfgSaveToast_(res, okText) {
+  if (!res || !res.success) {
+    showToast((res && res.error) || 'Save failed', 'toast-error', (res && (res.conflict || res.stale)) ? { sticky: true } : undefined);
+    return false;
+  }
+  if (res.merged) showToast(okText + ' — together with a change another admin saved meanwhile; reload to see both', 'toast-success', { sticky: true });
+  else showToast(okText, 'toast-success');
+  return true;
+}
 function cnRenderAdminBody_(cfg) {
   var body = document.getElementById('cn-admin-body');
   if (!body) return;
@@ -16160,7 +16254,7 @@ function cnRenderAdminBody_(cfg) {
     '<div class="cn-cfg-card" data-cfg="taxrates">' +
       '<div class="day-section-label" style="margin-bottom:10px">' + icon('settings', 14) + ' State Tax Rates</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Decimal rates used for OOP tax calculations (e.g. 0.05 = 5%). Changes take effect immediately.</div>' +
-      '<div class="field" style="margin:0 0 8px"><input type="text" id="cn-admin-rate-filter" placeholder="Filter states…" oninput="cnFilterRateRows_(this.value)" aria-label="Filter states"></div>' +
+      '<div class="field" style="margin:0 0 8px"><input type="text" id="cn-admin-rate-filter" data-cfg-notwork placeholder="Filter states…" oninput="cnFilterRateRows_(this.value)" aria-label="Filter states"></div>' +
       '<div id="cn-admin-rate-list" style="max-height:320px;overflow-y:auto;margin-bottom:10px">' +
         cnRenderRateRows_(cfg.stateTaxRates) +
       '</div>' +
@@ -16393,14 +16487,16 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('AI settings saved', 'toast-success'); cnCfgSaved_('ai');
+        if (!cnCfgSaveToast_(res, 'AI settings saved')) return;
+        cnCfgSaved_('ai');
+        cnCfgRebase_(cfg, 'kbAi', res);
+        if (kbAi && res.value) { kbAi.dailyCap = res.value.dailyCap; kbAi.model = res.value.model; }
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveKbAiSettings({ dailyCap: cap, model: model });
+      .saveKbAiSettings({ dailyCap: cap, model: model }, cnCfgBaseline_(cfg, 'kbAi', kbAi ? { dailyCap: kbAi.dailyCap, model: kbAi.model } : undefined));   // F15
   });
 
   document.getElementById('cn-admin-save-flags').addEventListener('click', function () {
@@ -16482,14 +16578,15 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Departments';
-        if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Departments saved', 'toast-success'); cnCfgSaved_('depts');
+        if (!cnCfgSaveToast_(res, 'Departments saved')) return;
+        cnCfgSaved_('depts');
+        cnCfgRebase_(cfg, 'departmentEmails', res, 'departmentEmails', res.value);
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Departments';
         showToast(err.message || 'Save failed', 'toast-error');
       })
-      .saveDepartmentEmails(map);
+      .saveDepartmentEmails(map, cnCfgBaseline_(cfg, 'departmentEmails', cfg.departmentEmails));   // F15
   });
 
   document.getElementById('cn-admin-save-rates').addEventListener('click', function () {
@@ -16505,14 +16602,15 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
-        if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Tax rates saved', 'toast-success'); cnCfgSaved_('taxrates');
+        if (!cnCfgSaveToast_(res, 'Tax rates saved')) return;
+        cnCfgSaved_('taxrates');
+        cnCfgRebase_(cfg, 'stateTaxRates', res, 'stateTaxRates', res.value);
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
         showToast(err.message || 'Save failed', 'toast-error');
       })
-      .saveStateTaxRates(map);
+      .saveStateTaxRates(map, cnCfgBaseline_(cfg, 'stateTaxRates', cfg.stateTaxRates));   // F15
   });
 
   document.getElementById('cn-admin-save-sugs').addEventListener('click', function () {
@@ -16529,14 +16627,15 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
-        if (!res.success) { showToast(res.error || 'Save failed', 'toast-error'); return; }
-        showToast('Suggestions saved', 'toast-success'); cnCfgSaved_('suggestions');
+        if (!cnCfgSaveToast_(res, 'Suggestions saved')) return;
+        cnCfgSaved_('suggestions');
+        cnCfgRebase_(cfg, 'updateSuggestions', res, 'updateSuggestions', res.value);
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
         showToast(err.message || 'Save failed', 'toast-error');
       })
-      .saveUpdateSuggestions(map);
+      .saveUpdateSuggestions(map, cnCfgBaseline_(cfg, 'updateSuggestions', cfg.updateSuggestions));   // F15
   });
 
   // #2 — email template editor wiring (add row + save)
@@ -16563,8 +16662,9 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Templates';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Templates saved', 'toast-success'); cnCfgSaved_('templates');
+        if (!cnCfgSaveToast_(res, 'Templates saved')) return;
+        cnCfgSaved_('templates');
+        cnCfgRebase_(cfg, 'emailTemplates', res, 'emailTemplates', res.value);
         // Refresh the rep-facing cache so the composer picker reflects the change.
         if (CN_STATE.deptConfig) CN_STATE.deptConfig.emailTemplates = out;
       })
@@ -16572,7 +16672,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save Templates';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveEmailTemplates(out);
+      .saveEmailTemplates(out, cnCfgBaseline_(cfg, 'emailTemplates'));   // F15: a list — refused, never merged, when another admin saved since
   });
 
   // Quick-link editor wiring (add row + save)
@@ -16598,15 +16698,16 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Links';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Quick links saved', 'toast-success'); cnCfgSaved_('links');
+        if (!cnCfgSaveToast_(res, 'Quick links saved')) return;
+        cnCfgSaved_('links');
+        cnCfgRebase_(cfg, 'externalLinks', res, 'externalLinks', res.value);
         if (CN_STATE.deptConfig) CN_STATE.deptConfig.externalLinks = out;
       })
       .withFailureHandler(function (err) {
         btn.disabled = false; btn.textContent = 'Save Links';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveExternalLinks(out);
+      .saveExternalLinks(out, cnCfgBaseline_(cfg, 'externalLinks'));   // F15
   });
 
   document.getElementById('cn-admin-add-atag').addEventListener('click', function () {
@@ -16640,8 +16741,9 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Rules';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Auto-tag rules saved', 'toast-success'); cnCfgSaved_('autotags');
+        if (!cnCfgSaveToast_(res, 'Auto-tag rules saved')) return;
+        cnCfgSaved_('autotags');
+        cnCfgRebase_(cfg, 'autoTagRules', res, 'autoTagRules', res.rules);
         // HB1.4: the handbook app reads a copy of the rules (its search vocabulary).
         if (res.handbookMirrored === false) showToast('Saved here, but the handbook app could not be given the change — save again to retry.', 'toast-warn');
         // Reps pick the change up on their next config fetch; THIS browser's
@@ -16655,7 +16757,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save Rules';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveAutoTagRules(out);
+      .saveAutoTagRules(out, cnCfgBaseline_(cfg, 'autoTagRules'));   // F15
   });
 
   // Spanish bilingual members (operator 2026-08-18): chips are the working
@@ -16697,8 +16799,9 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save Members';
-          if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('Spanish members saved (' + res.members.length + ')', 'toast-success'); cnCfgSaved_('spanish');
+          if (!cnCfgSaveToast_(res, 'Spanish members saved (' + ((res && res.members) || []).length + ')')) return;
+          cnCfgSaved_('spanish');
+          cnCfgRebase_(cfg, 'spanishMembers', res, 'spanishMembers', res.members);   // the list drawn below is the stored one, merge included
           var list = document.getElementById('cn-admin-spm-list');
           if (list) list.innerHTML = cnRenderSpanishMemberChips_(res.members);
         })
@@ -16706,7 +16809,7 @@ function cnRenderAdminBody_(cfg) {
           btn.disabled = false; btn.textContent = 'Save Members';
           showToast((err && err.message) || 'Save failed', 'toast-error');
         })
-        .saveSpanishInboxMembers(out);
+        .saveSpanishInboxMembers(out, cnCfgBaseline_(cfg, 'spanishMembers', cfg.spanishMembers || []));   // F15
     };
     if (!out.length) {
       uiConfirm({ title: 'Clear all Spanish members?',
@@ -16754,8 +16857,9 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save reviewers';
-          if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('QA reviewers saved (' + res.members.length + ')', 'toast-success'); cnCfgSaved_('qamembers');
+          if (!cnCfgSaveToast_(res, 'QA reviewers saved (' + ((res && res.members) || []).length + ')')) return;
+          cnCfgSaved_('qamembers');
+          cnCfgRebase_(cfg, 'qaMembers', res, 'qaMembers', res.members);
           var list = document.getElementById('cn-admin-qam-list');
           if (list) list.innerHTML = cnRenderQaMemberChips_(res.members);
         })
@@ -16763,7 +16867,7 @@ function cnRenderAdminBody_(cfg) {
           btn.disabled = false; btn.textContent = 'Save reviewers';
           showToast((err && err.message) || 'Save failed', 'toast-error');
         })
-        .saveQaMembers(out);
+        .saveQaMembers(out, cnCfgBaseline_(cfg, 'qaMembers', cfg.qaMembers || []));   // F15
     };
     if (!out.length) {
       uiConfirm({ title: 'Clear all QA reviewers?',
@@ -16854,8 +16958,9 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save break schedules';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('Break schedules saved — reps pick them up on their next state refresh', 'toast-success'); cnCfgSaved_('breaks');
+        if (!cnCfgSaveToast_(res, 'Break schedules saved — reps pick them up on their next state refresh')) return;
+        cnCfgSaved_('breaks');
+        cnCfgRebase_(cfg, 'breakSchedules', res, 'breakSchedules', res.breakSchedules);
         var ed = document.getElementById('cn-admin-brk-editor');
         if (ed) ed.innerHTML = cnRenderBreakSchedEditor_(res.breakSchedules || {});
         cnBreakCovRefresh_(false);   // the re-render replaced the strip's host
@@ -16864,7 +16969,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save break schedules';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveBreakSchedules({ reminderMin: rm, schedules: schedules, employees: employees });
+      .saveBreakSchedules({ reminderMin: rm, schedules: schedules, employees: employees }, cnCfgBaseline_(cfg, 'breakSchedules'));   // F15
   });
 
   // QA scorecard criteria (Phase-3 follow-on) — add/remove rows client-side;
@@ -16904,8 +17009,9 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save criteria';
-          if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-          showToast('Scorecard criteria saved', 'toast-success'); cnCfgSaved_('qacrit');
+          if (!cnCfgSaveToast_(res, 'Scorecard criteria saved')) return;
+          cnCfgSaved_('qacrit');
+          cnCfgRebase_(cfg, 'qaCriteria', res, 'qaCriteria', res.qaCriteria);
           CN_STATE.qaCritSeed = (res.qaCriteria || {}).seed || CN_STATE.qaCritSeed;
           CN_STATE.qaCritLive = (res.qaCriteria || {}).live || CN_STATE.qaCritLive;
           var listEl = document.getElementById('cn-admin-qacrit-list');
@@ -16916,7 +17022,7 @@ function cnRenderAdminBody_(cfg) {
           btn.disabled = false; btn.textContent = 'Save criteria';
           showToast((err && err.message) || 'Save failed', 'toast-error');
         })
-        .saveQaScorecardCriteria(list);
+        .saveQaScorecardCriteria(list, cnCfgBaseline_(cfg, 'qaCriteria'));   // F15
     };
     // 2026-09-04 follow-on: a criterion whose TYPE changes under the same key
     // leaves every rating already saved under the OLD type rendering as-is (a
@@ -16947,8 +17053,10 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save SLA targets';
-        if (!res || !res.success) { showToast((res && res.error) || 'Save failed', 'toast-error'); return; }
-        showToast('SLA targets saved (working days)', 'toast-success'); cnCfgSaved_('sla');
+        if (!cnCfgSaveToast_(res, 'SLA targets saved (working days)')) return;
+        cnCfgSaved_('sla');
+        cnCfgRebase_(cfg, 'deptSla', res);
+        if (cfg.deptSla && res.targets) cfg.deptSla.targets = res.targets;
         var legacyNote = document.querySelector('[data-sla-legacy]');
         if (legacyNote) legacyNote.remove();   // the save stored the days shape
       })
@@ -16956,7 +17064,7 @@ function cnRenderAdminBody_(cfg) {
         btn.disabled = false; btn.textContent = 'Save SLA targets';
         showToast((err && err.message) || 'Save failed', 'toast-error');
       })
-      .saveDeptRequestSla(map);
+      .saveDeptRequestSla(map, cnCfgBaseline_(cfg, 'deptSla', (cfg.deptSla && cfg.deptSla.targets) || {}));   // F15
   });
 }
 

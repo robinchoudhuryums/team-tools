@@ -171,6 +171,10 @@ function updateCallNote(noteId, payload) {
     });
 
     const dateLocal = cnDateLocalString_(oldRow[CN.DATE_LOCAL]);
+    // Cycle 28 Batch 18 (SF-7): an edit can turn a note into filler or out of it
+    // (the caller, patient, issue and resolution are what the filler rule reads),
+    // so a kept count for the note's day no longer holds.
+    cnWinCountBust_(emp.callNotesSheetId, dateLocal);
     writeAuditLog_(emp, 'CallNoteEdit', dateLocal, '', false, 0,
       `noteId=${noteId}; changed: ${diffs.join(', ') || '(no changes)'}`);
 
@@ -1736,7 +1740,12 @@ function managerGetUnresolvedActionCount() {
     let skippedCount = 0;
     for (let r = 1; r < roster.length; r++) {
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
-      if (!sheetId) continue;
+      // F13 (Cycle 28): offboarding clears the email and keeps column L, so an
+      // offboarded rep's open flags were counted here for ever — on the Team
+      // Notes badge and the Admin KPI — while the list beside the badge (which
+      // asks the roster predicate since FO-26-44) no longer showed them, so
+      // nobody could resolve the count away (g03).
+      if (!sheetId || !empRosterEmail_(roster[r])) continue;
       try {
         const sheet = getCallNotesSheet_({
           id: String(roster[r][EMP.ID]).trim(),
@@ -4186,7 +4195,12 @@ function reconcileCallNotesCore_(callerEmp, auditAction) {
           if (!timestamp) timestamp = dateLocal + 'T12:00:00';
           sheet.getRange(rowIndex, CN.NOTE_ID + 1).setValue(sheetSafe_(Utilities.getUuid()));
           if (!tsHadValue) sheet.getRange(rowIndex, CN.TIMESTAMP + 1).setValue(sheetSafe_(timestamp));
-          if (!cnDateLocalString_(row[CN.DATE_LOCAL])) sheet.getRange(rowIndex, CN.DATE_LOCAL + 1).setValue(sheetSafe_(dateLocal));
+          if (!cnDateLocalString_(row[CN.DATE_LOCAL])) {
+            sheet.getRange(rowIndex, CN.DATE_LOCAL + 1).setValue(sheetSafe_(dateLocal));
+            // Cycle 28 Batch 18 (SF-7): a row with no date was counted on no day;
+            // dated now, it joins one that may already be kept.
+            cnWinCountBust_(sheetId, dateLocal);
+          }
           repBackfilled++;
         }
         if (repBackfilled > 0) { rowsBackfilled += repBackfilled; repsTouched++; }
@@ -4220,7 +4234,13 @@ function sendCallNotesEodDigest() {
     let attempted = 0, unread = 0, sendFailed = 0, lastError = '';
     const unreadNames = [];   // ST2 (cycle 25 E1): a partial run names its skipped reps
     // 26post R1: read once — a rep's reminder goes out on THEIR workdays only.
-    const holidays = companyHolidayMap_(String(now.getFullYear() - 1) + '-01-01', String(now.getFullYear() + 1) + '-01-01');
+    // F31 (Cycle 28): the routine-mail map — an unreadable calendar is weekends only.
+    const holidays = mailHolidayMap_(String(now.getFullYear() - 1) + '-01-01', String(now.getFullYear() + 1) + '-01-01');
+    // F18 (Cycle 28, the operator 2026-12-17): …and on a weekend or a company
+    // holiday a rep who CLOCKED IN that day is sent it too — they worked, and
+    // their action flags are that day's. Read once, only when some rep's hour
+    // falls on a day off; an unreadable Timesheet is said, never "nobody worked".
+    let clockedIn = null, clockedInError = '', missedForClock = 0;
     for (let r = 1; r < roster.length; r++) {
       const emailAddr = String(roster[r][EMP.EMAIL] || '').trim();
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
@@ -4246,7 +4266,15 @@ function sendCallNotesEodDigest() {
         timezone: tz,
       };
       const today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-      if (!mailRunPlan_(today, holidays).send) continue;   // 26post R1: the rep's own weekend, or a company holiday
+      if (!mailRunPlan_(today, holidays).send) {   // 26post R1: the rep's own weekend, or a company holiday
+        if (!clockedIn && !clockedInError) {
+          try { clockedIn = eodClockedInDays_(now); } catch (e) { clockedInError = String((e && e.message) || e); }
+        }
+        if (!eodReminderDue_(false, clockedIn, empObj.id, today)) {
+          if (clockedInError) missedForClock++;
+          continue;
+        }
+      }
       attempted++;
       let unresolved;
       try {
@@ -4293,14 +4321,65 @@ function sendCallNotesEodDigest() {
     // (ST2: that hour is `idle`). Partial while any rep was served; a throw
     // is failed (seams F2: a throw is not a quiet hour).
     const problems = [];
+    if (missedForClock) problems.push('the Timesheet could not be read (' + clockedInError + '), so ' + missedForClock + ' rep(s) whose hour fell on a weekend or holiday were not checked for a clock-in — one who worked was sent no reminder');   // F18
     if (unread) problems.push('could not read ' + unread + ' rep Call Notes Sheet(s)' + (unreadNames.length ? ': ' + unreadNames.join(', ') : ''));
     if (sendFailed) problems.push(sendFailed + ' EOD reminder email(s) failed to send');
     if (problems.length) {
       return { sent: sentCount, outcome: automationOutcome_(attempted > unread + sendFailed ? 'partial' : 'failed',
         problems.join(' · ') + (lastError ? ' (' + lastError + ')' : ''), unreadNames) };
     }
+    // Cycle 28 F79(a): an hour serves only the reps whose EOD hour it is — one
+    // timezone. A clean hour for the Central team cleared a failure the India
+    // team's hour had stamped ten hours earlier, before anyone read it. A clean
+    // hour clears only once every rep's hour has come round again since the
+    // failure (eodCleanHourClears_); before that it is `idle` and leaves it.
+    if (attempted) {
+      const stamped = readAutomationErrors_().CallNotesEodDigest;
+      const stampMs = stamped && stamped.at ? parseTimestampMs_(String(stamped.at), CONFIG.TIMEZONE) : null;
+      if (!eodCleanHourClears_(stampMs, Date.now())) {
+        Logger.log('sendCallNotesEodDigest: a clean hour, but an earlier hour\'s failure (' + stamped.at + ') stands until every timezone has had its hour again.');
+        return { sent: sentCount, outcome: automationOutcome_('idle') };
+      }
+    }
     return { sent: sentCount, outcome: automationOutcome_(attempted ? 'ok' : 'idle') };
   });
+}
+/** PURE (Node-pinned; Cycle 28 F79(a)) — may a clean EOD hour clear a stamped
+ *  failure? Only once a day has nearly passed since it (EOD_CLEAR_AFTER_HOURS),
+ *  so the hour that clears it is the failed timezone's own next one, never
+ *  another timezone's the same day. No stamp, or one that cannot be read,
+ *  clears — a failure nobody can date must not stand for ever. */
+function eodCleanHourClears_(stampMs, nowMs) {
+  if (!(typeof stampMs === 'number' && isFinite(stampMs) && stampMs > 0)) return true;
+  return (nowMs - stampMs) >= EOD_CLEAR_AFTER_HOURS * 3600000;
+}
+
+/** PURE (Node-pinned) — F18 (Cycle 28): is a rep's end-of-day reminder due on
+ *  `todayIso`? A workday always; a weekend or company holiday only when they
+ *  clocked in that day (`clockedIn` = {"id|iso": true}, null when unread). */
+function eodReminderDue_(workday, clockedIn, empId, todayIso) {
+  if (workday) return true;
+  return !!(clockedIn && clockedIn[String(empId) + '|' + String(todayIso)]);
+}
+/** F18 — {"empId|iso": true} for every clock-in on the live Timesheet dated
+ *  yesterday, today or tomorrow by the script's clock (a rep's own today is
+ *  one of the three, whatever their timezone). Throws when the tab cannot be
+ *  read — the caller says so. */
+function eodClockedInDays_(now) {
+  const n = now || new Date();
+  const days = {};
+  [-1, 0, 1].forEach(function (k) { days[Utilities.formatDate(new Date(n.getTime() + k * 86400000), CONFIG.TIMEZONE, 'yyyy-MM-dd')] = true; });
+  const sheet = getAdpSS_().getSheetByName(CONFIG.ADP_TAB);
+  if (!sheet) throw new Error('the ' + CONFIG.ADP_TAB + ' tab is missing');
+  const rows = sheet.getDataRange().getValues();
+  const out = {};
+  for (let i = 2; i < rows.length; i++) {
+    const d = normalizeDate_(rows[i][ADP.DATE]);
+    if (!days[d]) continue;
+    if (normalizeType_(String(rows[i][ADP.COMMENTS])) !== 'ClockIn') continue;
+    out[String(rows[i][ADP.EMP_ID]).trim() + '|' + d] = true;
+  }
+  return out;
 }
 function sendOneRepEodDigest_(emp, unresolvedNotes) {
   const P = CN_EMAIL_PALETTE;
@@ -4358,9 +4437,9 @@ function sendCallNotesWeeklyDigests() {
     // heartbeat is stamped — the trigger ran — and the next Friday looks back
     // over the week this one did not report.
     const day = mailRunToday_(mgrTz, now);
-    if (!day.send) { stampDigestLastRun_('weekly'); return mailSkippedOutcome_('sendCallNotesWeeklyDigests', day); }
+    if (!day.send) { stampDigestLastRun_('weekly', null, day.why); return mailSkippedOutcome_('sendCallNotesWeeklyDigests', day); }
     // Look back 7 days — and 7 more for each Friday before this one that was skipped.
-    const back = new Date(now); back.setDate(back.getDate() - mailWeeklyLookbackDays_(day.today, companyHolidayMap_(String(Number(day.today.slice(0, 4)) - 1) + '-01-01', day.today)));
+    const back = new Date(now); back.setDate(back.getDate() - mailWeeklyLookbackDays_(day.today, mailHolidayMap_(String(Number(day.today.slice(0, 4)) - 1) + '-01-01', day.today)));
     const start = Utilities.formatDate(back, mgrTz, 'yyyy-MM-dd');
     const end = day.today;
     const dateRange = { start, end };
@@ -4431,18 +4510,21 @@ function sendCallNotesUrgentDigest() {
     // 26post R1: not on a weekend or a company holiday — decided FIRST, so a
     // skipped morning is the same whether or not the daily brief is on.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('urgent'); return mailSkippedOutcome_('sendCallNotesUrgentDigest', day); }
+    if (!day.send) { stampDigestLastRun_('urgent', null, day.why); return mailSkippedOutcome_('sendCallNotesUrgentDigest', day); }
     // #2 (INV-151): while the consolidated daily brief is on, urgent notes
     // ride the 8am brief instead. Still stamp the heartbeat — the trigger ran
     // and made its (suppressed) decision; a dead trigger stays detectable.
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
+    // F30 (Cycle 28): …for the managers the brief REACHES. One who turned the
+    // brief's email off is sent this digest as before the brief, so the run
+    // goes on for them (briefStandDown_ records the rest: 'suppressed' / 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'flagDigests', 'urgent', null);   // G3
+    if (stand.covered.length && !stand.apart.length) {
       stampDigestLastRun_('urgent');
-      logDigestDelivery_('urgent', getManagerEmails_(), 'suppressed', null, 'rode the daily brief');   // G3
       Logger.log('Urgent digest: consolidated into the daily brief.');
       return { outcome: automationOutcome_('ok') };   // ST2: the decision ran clean
     }
-    const mgrEmails = getManagerEmails_();
+    const mgrEmails = stand.apart;
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping urgent digest.'); return { outcome: automationOutcome_('idle') }; }
     const now = new Date();
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
@@ -5189,6 +5271,15 @@ function cnNoteCoverage_(noteCount, answeredCalls, filler) {
   const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
   return Math.min(100, Math.round((counted / answeredCalls) * 100));
 }
+/** PURE (Node-pinned) — Cycle 28 Batch 18 (SF-6): the answered calls the notes
+ *  do not cover, on cnNoteCoverage_'s basis (filler counted out), so a count
+ *  shown beside the percentage agrees with it. Null when the notes could not be
+ *  read (unknown, not zero — F5) or there were no answered calls. */
+function cnNoteMissing_(noteCount, answeredCalls, filler, unavailable) {
+  if (unavailable || !(answeredCalls && answeredCalls > 0)) return null;
+  const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
+  return Math.max(0, answeredCalls - counted);
+}
 /** PURE (Node-pinned) — FO-26-107: why a note looks like filler, or ''.
  *  'empty' — fewer than CN_FILLER_MIN_WORDS words (two letters or more) in
  *  Issue and Resolution together; 'placeholder' — every word a placeholder
@@ -5264,9 +5355,13 @@ function cnCountNotesResult_(emp, from, to) {
 // window's rows — never cut short on a guess, since a hand-entered or
 // reconciled row can sit out of date order (g152) — and SubformData only
 // across the rows the window holds. A FINISHED day's counts are kept
-// (CN_WIN_COUNT_TTL) so a window of past days reads no Sheet at all; a
-// manager's delete clears its day (the rep's own delete window is minutes,
-// so it only ever touches today, which is never kept). A failed read is never
+// (CN_WIN_COUNT_TTL) so a window of past days reads no Sheet at all; every app
+// writer that can change a counted field on a past day clears its day — a
+// manager's delete, a text edit (the filler rule reads the text) and the
+// reconcile pass dating a hand-entered row (Cycle 28 Batch 18, SF-7). The rep's
+// own delete window is minutes, so it only ever touches today, which is never
+// kept; a row typed straight into the Sheet with its own date waits out the TTL
+// (no app code runs to clear it). A failed read is never
 // kept (g129) and reports both counts unavailable, as before (F5).
 var CN_WIN_COUNT_PREFIX = 'cnwin:v2:';   // FO-26-107: v2 keeps the filler count too
 /** PURE (Node-pinned) — is this note day finished EVERYWHERE, so its counts

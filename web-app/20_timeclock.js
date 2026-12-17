@@ -2115,7 +2115,12 @@ function getMyPayStatement(offset, repEmpId) {
     catch (e) { otError = 'Overtime marks could not be read: ' + e.message; }
     const split = payOvertimeSplit_(wide.days.map(function (d) { return { date: d.date, hours: d.hoursWorked }; }), holidaysWide, marks);
     let ownBounds = null;   // FO-26-109: credited only inside their start and end dates
-    try { ownBounds = empDateBoundsFrom_(getEmployeeRosterRows_())[target.id] || null; } catch (e) { ownBounds = null; }
+    // F43 (Cycle 28): a roster that could not be read is not "no start or end
+    // date" — the credits below are drawn without them, and the statement SAYS
+    // so (g128), rather than crediting every holiday unsaid.
+    let boundsError = '';
+    try { ownBounds = empDateBoundsFrom_(getEmployeeRosterRows_())[target.id] || null; }
+    catch (e) { ownBounds = null; boundsError = 'Start and end dates could not be read: ' + e.message; }
     const credits = payHolidayCredits_(holidays, ts.startDate, ts.endDate <= todayStr ? ts.endDate : todayStr, HOLIDAY_CREDIT_HOURS)
       .filter(function (c) { return payHolidayCovers_(ownBounds, !String(target.email || '').trim(), c.date); });   // Cycle 27 A1: the one rule
     const creditByDate = {};
@@ -2145,7 +2150,7 @@ function getMyPayStatement(offset, repEmpId) {
       rate: rate,
       // P2: worked hours and credited holiday hours at the rate; overtime at 1× (the operator's choice — no premium).
       estGross: rate != null ? Math.round((ts.totalHours + holidayHours) * rate * 100) / 100 : null,
-      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError, holidayError: holidayError,
+      holidayHours: holidayHours, overtimeHours: overtimeHours, otError: otError, holidayError: holidayError, boundsError: boundsError,
       archiveNote: archiveNote,
       adjustments: adjustments,
       adjError: adjError,
@@ -5087,6 +5092,10 @@ function managerGetTeamActivity(date) {
     const dayStart = Utilities.parseDate(String(date) + ' 00:00:00', empTz_(caller), 'yyyy-MM-dd HH:mm:ss').getTime();
     out.logFails = activityLogFailsFor_(dayStart, dayStart + 86400000, empTz_(caller));   // F30
     targets.forEach(function (t) { out.reps[t.id] = activityHourly_(r.views[t.id]); });
+    // F37 (Cycle 28): a deployment with no activity log yet has no kept-from
+    // day to compare with, and activityHourly_ drops the day view's `noLog` —
+    // so the page read "nobody was active" where nothing had been recorded.
+    if (targets.some(function (t) { return !!(r.views[t.id] && r.views[t.id].noLog); })) out.noLog = true;
     return out;
   } catch (err) { return { error: 'Could not read app activity: ' + err.message }; }
 }
@@ -5577,6 +5586,12 @@ function managerClockOrderError_(cleanSlots) {
   if (a === b) return 'Clock Out must differ from Clock In (' + ci + ') — an equal pair is not a shift.';
   return null;
 }
+/** F41 (Cycle 28) — PURE (Node-pinned): is the snapshot row a Day Edit
+ *  update is about to rewrite one of the day's suggested-lunch rows? */
+function managerSugLunchRow_(rowsByType, type, rowIndex) {
+  if (type !== 'LunchOut' && type !== 'LunchIn') return false;
+  return ((rowsByType && rowsByType[type]) || []).some(r => r.rowIndex === rowIndex && r.sugLunch);
+}
 /** 26post R18 — PURE (Node-pinned). The suggested lunch a Day Edit save
  *  carries, when the day still qualifies: `{out, in}` ('HH:mm'), or null.
  *  `rowsByType` is the day BEFORE the save; `cleanSlots`/`cleanBreaks` what
@@ -5702,6 +5717,7 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
         rowIndex: i + 1,
         time: normalizeTime_(allRows[i][ADP.TIME]).trim(),
         inferred: adpRowInferred_(allRows[i]),   // DQ3: only a marked row can be confirmed
+        sugLunch: String(allRows[i][ADP.INFERRED] || '').trim() === ADP_SUGGESTED_LUNCH_MARK,   // F41
       });
     }
     const changes = [];
@@ -5726,6 +5742,15 @@ function managerSaveDay(targetEmpId, date, slots, reason) {
       sheet.getRange(u.rowIndex, ADP.TIME + 1).setValue(sheetSafe_(timeFull));
       sheet.getRange(u.rowIndex, ADP.COMMENTS + 1).setValue(sheetSafe_(`ADJ-${u.type}`));
       if (u.type === 'ClockIn' || u.type === 'ClockOut') adpSetInferred_(sheet, u.rowIndex, inferredIn[u.type]);   // E2
+      // F41 (Cycle 28): a suggested lunch whose time the manager CHANGES is the
+      // manager's own entry — the pair no longer is the lunch it was offered as,
+      // so column J's "Suggested lunch (none punched)" comes off BOTH its rows.
+      // Row indexes are still the snapshot's here (no delete has run).
+      if (managerSugLunchRow_(rowsByType, u.type, u.rowIndex)) {
+        ['LunchOut', 'LunchIn'].forEach(t => (rowsByType[t] || []).forEach(r => {
+          if (r.sugLunch) { adpSetSource_(sheet, r.rowIndex, ''); r.sugLunch = false; }
+        }));
+      }
       adpSetAdjReason_(sheet, u.rowIndex, trimmedReason);   // 26post P1 — the manager's reason (or none) for THIS edit
       if (targetEmp.sheetId) {
         try {
@@ -5832,6 +5857,7 @@ function exportAdpRange(startDate, endDate) {
       inferredCount: result.inferredCount || 0, inferred: result.inferred || [],   // E2
       holidayCredits: result.holidayCredits || [], holidayError: result.holidayError || '',   // 26post P2
       holidayLater: result.holidayLater || [],   // F39
+      holidayNotice: result.holidayNotice || '',   // F-09 (Cycle 28)
       inferredConfirmedCount: result.inferredConfirmedCount || 0 };   // DQ3
   } catch (err) { return { error: err.message }; }
 }
@@ -6439,9 +6465,10 @@ function timesheetArchiveTextIdx_(width) {
  *  Dates read from ADP.DATE (Sheets-coerced; parseRetentionDateMs_ handles
  *  Date cells + 'yyyy-MM-dd' strings; the Timesheet's APPEND order — NOT date
  *  order, back-fills land late — is fine because the helper scans every row).
- *  Archived rows leave the in-app surfaces (old-month calendar/timesheet views
- *  read the live tab only) but stay in the archive tab for payroll audit; the
- *  ≥120-day floor keeps every ACTIVE window (adjust/export/dashboard) live.
+ *  Archived rows leave the live tab but not the app: every Timesheet range
+ *  reader reads the archive back through `timesheetRowsInRange_` (cycle 23
+ *  TC2-9), and the archive tab is kept for payroll audit; the ≥120-day floor
+ *  keeps every ACTIVE window (adjust/export/dashboard) on the live tab.
  *  Writes a PHI-free TimesheetArchive audit row with counts. */
 function archiveOldTimesheetRows() {
   assertManagerCaller_('archiveOldTimesheetRows');
@@ -6497,7 +6524,15 @@ function archiveOldTimesheetRows() {
  *  factored from sendDailyMissedPunchAlerts so the consolidated daily brief
  *  (#2, INV-151) shares ONE computation with the standalone alert run.
  *  Read-only. Returns [{ id, name, email, timezone, yesterdayStr }]. */
-function computeMissedClockOuts_(daysBack) {
+function computeMissedClockOuts_(daysBack, opts) {
+  // F40 (Cycle 28): `opts.everyone` — the SCREEN's population, not the email's.
+  // The India team is left out of the missed clock-out EMAILS while
+  // `indiaClockReminders` is off (they punch in ADP), but Manage Time's own
+  // list shows anyone who clocked in here and never out. Needs-you's Team half
+  // asked this reader as the email job does, so such a rep was on Manage Time
+  // and absent from the count that sends a manager there — which read as
+  // clear. A count that routes to a screen counts what that screen lists.
+  const everyone = !!(opts && opts.everyone);
   // 26post R1: `daysBack` is how many days this run answers for — one on an
   // ordinary morning, three on a Monday (Friday, Saturday and Sunday), since
   // the alert is not sent on a weekend or a company holiday and a clock-out
@@ -6508,7 +6543,7 @@ function computeMissedClockOuts_(daysBack) {
   const employees = {};
   for (let i = 1; i < empRows.length; i++) {
     if (!empRosterEmail_(empRows[i])) continue;   // F3: one predicate
-    if (empClockNudgesOff_(empRows[i])) continue; // 26post R1: the India team punches in ADP
+    if (!everyone && empClockNudgesOff_(empRows[i])) continue; // 26post R1: the India team punches in ADP
     let tzRaw = empRows[i][EMP.TIMEZONE];
     if (tzRaw === null || tzRaw === undefined) tzRaw = '';
     const tz = safeTimezone_(String(tzRaw).trim());
@@ -6566,7 +6601,7 @@ function sendDailyMissedPunchAlerts() {
     // 26post R1: not on a weekend or a company holiday — and the next workday's
     // run answers for every day since (computeMissedClockOuts_'s daysBack).
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('missedPunch'); return mailSkippedOutcome_('sendDailyMissedPunchAlerts', day); }
+    if (!day.send) { stampDigestLastRun_('missedPunch', null, day.why); return mailSkippedOutcome_('sendDailyMissedPunchAlerts', day); }
     const missed = computeMissedClockOuts_(day.daysBack);
     // F-20 (2026-09-18): this job writes no audit row, so a dead trigger was
     // invisible — the heartbeat (stale > 26h) is the liveness signal, stamped
@@ -6622,12 +6657,12 @@ function sendDailyMissedPunchAlerts() {
     // summary rides the 8am brief instead — the EMPLOYEE reminders above are
     // never suppressed (the rep still needs the nudge to fix their punch).
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
-      Logger.log('Missed-punch manager summary: consolidated into the daily brief.');
-      logDigestDelivery_('missedPunch', getManagerEmails_(), 'suppressed', missed.length, 'rode the daily brief');   // G3
-      return settle();
-    }
-    const recipients = notifyKeep_(getManagerEmails_(), 'missedPunch', 'missedPunch', missed.length);   // 26post N
+    // F30 (Cycle 28): …and only for a manager the brief REACHES. One who
+    // turned the brief's email off is sent this summary as before the brief
+    // (briefStandDown_ records the rest: 'suppressed', or 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), getManagerEmails_(), 'missedPunch', 'missedPunch', missed.length);   // G3
+    if (stand.covered.length) Logger.log('Missed-punch manager summary: consolidated into the daily brief for ' + stand.covered.length + ' manager(s).');
+    const recipients = notifyKeep_(stand.apart, 'missedPunch', 'missedPunch', missed.length);   // 26post N
     if (recipients.length > 0) {
       mgrTried = true;
       const list = missed.map(e =>
@@ -6678,7 +6713,7 @@ function runDailyExportCheck() {
     // the check answers for every morning since mail last went out (three on a
     // Monday), oldest first; each morning is looked at exactly once.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('exportCheck'); return mailSkippedOutcome_('runDailyExportCheck', day); }
+    if (!day.send) { stampDigestLastRun_('exportCheck', null, day.why); return mailSkippedOutcome_('runDailyExportCheck', day); }
     const now = new Date();
     // Cycle 28 F68: sendAutomatedExport_ never throws — its own catch writes
     // the audit row and tries the "FAILED" email — so it SAYS how it ended and
@@ -7307,6 +7342,7 @@ function getPayPeriodClose() {
     return { periods: plan.periods, orphans: plan.orphans, todayIso: todayIso,
       flagsError: flagsError,   // FO-26-61 — '' when the flags were read
       payError: payError,       // FO-26-108 — '' when overtime and holidays were read
+      holidayNotice: wide ? payrollHolidayNotice_() : '',   // F-09 (Cycle 28) — the federal list stood in for the company calendar
       holidayCreditHours: HOLIDAY_CREDIT_HOURS,
       // FO-26-62: the activity half — '' when ActivitySummary was read; and the
       // span's days that have no condensed activity yet (their activity is not read).
@@ -7367,7 +7403,8 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
         (result.inferredConfirmedCount ? `Confirmed:  ${exportConfirmedLine_(result.inferredConfirmedCount)}\n` : '') +
         // 26post P2: holiday hours are entered in ADP by hand — listed here, never in the file.
         (result.holidayCredits && result.holidayCredits.length ? `Holidays:   enter in ADP by hand — ` + exportHolidayLines_(result.holidayCredits).join('; ') + '\n' : '') +
-        (result.holidayError ? `Holidays:   ${result.holidayError}\n` : '') + '\n' +
+        (result.holidayError ? `Holidays:   ${result.holidayError}\n` : '') +
+        (result.holidayNotice ? `Calendar:   ${result.holidayNotice}\n` : '') + '\n' +   // F-09 (Cycle 28)
         `Also accessible as a Google Sheet:\n${result.url}\n\n` +
         `— UMS Time Clock (automated)`,
       htmlBody: buildBrandedEmailHtml_('ADP export ready',
@@ -7379,7 +7416,8 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
           exportInferredLines_(result.inferred, result.inferredCount).join('; ')]] : [])
           .concat(result.inferredConfirmedCount ? [['Confirmed by a manager', exportConfirmedLine_(result.inferredConfirmedCount)]] : [])
           .concat(result.holidayCredits && result.holidayCredits.length ? [['Holiday hours — enter in ADP by hand', exportHolidayLines_(result.holidayCredits).join('; ')]] : [])
-          .concat(result.holidayError ? [['Holiday hours', result.holidayError]] : [])) +
+          .concat(result.holidayError ? [['Holiday hours', result.holidayError]] : [])
+          .concat(result.holidayNotice ? [['Holiday calendar', result.holidayNotice]] : [])) +   // F-09 (Cycle 28)
         '',
         { accent: CN_EMAIL_PALETTE.brand, subLabel: 'Payroll', statusLabel: 'Ready',
           ctaUrl: result.url, ctaLabel: 'Open as a Google Sheet' }),
@@ -7646,6 +7684,10 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
     inferredConfirmedCount: inferredConfirmed,   // DQ3
     holidayCredits: holidayCredits, holidayError: holidayError,   // 26post P2
     holidayLater: holidayLater,   // F39: weekday holidays in the range that have not happened yet
+    // F-09 (Cycle 28, the operator 2026-12-17): the credits above are the
+    // federal list's while the Company Holidays tab is absent, empty or
+    // unreadable — said beside them, in the link and in the automated email.
+    holidayNotice: payrollHolidayNotice_(),
     // F1: how many of rowCount came from the cold archive (0 in the normal
     // current-period case). Additive — existing callers ignore it.
     archivedRowCount: archivedRowCount };
@@ -9229,7 +9271,7 @@ function breakListValidate_(arr, label) {
  *  keys at the CONFIG reminder DELETES the property (the umsTheme posture: an
  *  untouched deployment and a deliberately-reset one look identical). Writes
  *  an AdminConfigChange audit row; resets the per-execution memo. */
-function saveBreakSchedules(payload) {
+function saveBreakSchedules(payload, baseline) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -9287,18 +9329,22 @@ function saveBreakSchedules(payload) {
     const props = PropertiesService.getScriptProperties();
     const configReminder = parseInt((CONFIG.SHIFT_SCHEDULE || {}).BREAK_REMINDER_MINUTES, 10) || 10;
     const empCount = Object.keys(employees).length;
-    if (Object.keys(schedules).length === 0 && empCount === 0 && rm === configReminder) {
-      props.deleteProperty('SHIFT_BREAK_SCHEDULES');
-    } else {
-      const blob = { schedules: schedules };
-      if (empCount > 0) blob.employees = employees;   // absent when empty — a pre-existing blob stays byte-identical
-      blob.reminderMin = rm;                          // key order mirrors breakSchedSanitize_ so read ≡ write byte-for-byte
-      propSetBounded_('SHIFT_BREAK_SCHEDULES', JSON.stringify(blob), { hint: 'remove a customized section or per-agent schedule' });
-    }
+    // F15 (Cycle 28): written only when the stored schedules are the ones this page loaded.
+    const w = adminCfgSave_('breakSchedules', null, baseline, { write: function () {
+      if (Object.keys(schedules).length === 0 && empCount === 0 && rm === configReminder) {
+        props.deleteProperty('SHIFT_BREAK_SCHEDULES');
+      } else {
+        const blob = { schedules: schedules };
+        if (empCount > 0) blob.employees = employees;   // absent when empty — a pre-existing blob stays byte-identical
+        blob.reminderMin = rm;                          // key order mirrors breakSchedSanitize_ so read ≡ write byte-for-byte
+        propSetBounded_('SHIFT_BREAK_SCHEDULES', JSON.stringify(blob), { hint: 'remove a customized section or per-agent schedule' });
+      }
+    } });
+    if (w.refusal) return w.refusal;
     _breakSchedulesCache = undefined;   // re-read within this execution
     writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
       'Updated break schedules (' + Object.keys(schedules).length + ' schedule(s), ' + empCount + ' per-agent, reminder ' + rm + 'm)', emp.email);
-    return { success: true, breakSchedules: breakSchedulesAdminView_() };
+    return { success: true, stamp: w.stamp, breakSchedules: breakSchedulesAdminView_() };
   } catch (err) { return { success: false, error: err.message }; }
 }
 // M-1 (cycle 10): returns the LAST matching row, not the first. When duplicate
@@ -10405,6 +10451,10 @@ function resumeShiftForEmployee_(targetEmp, date, resumeTime, actorEmail, reason
   // explained the Clock Out (an earlier fix's words) no longer explains it — and
   // the Lunch In carries the request's reason, both through the one writer.
   adpSetAdjReason_(co.sheet, co.rowIndex, reason);
+  // F41 (Cycle 28): and column J — a mark that described the Clock Out
+  // (Inferred, Confirmed) says nothing true of a break; an Inferred one kept
+  // the row on the export's inferred list, a break named as an inferred time.
+  adpSetSource_(co.sheet, co.rowIndex, '');
   appendToAdpSheet_(targetEmp, date, inFull, 'IN', 'ADJ-LunchIn');
   if (reason) adpSetAdjReason_(c.sheet, c.sheet.getLastRow(), reason);   // inside the caller's lock: the last row is this one
   // F62: the index says what the sheet now says — the Clock Out row is a Lunch
@@ -11342,7 +11392,10 @@ function getMyPendingTasks() {
       if (!m || m.error || m.noteCountUnavailable || m.cdrUnavailable) throw new Error('unreadable');
       var answered = (m.cdr && m.cdr.totalAnswered) ? Number(m.cdr.totalAnswered) : 0;
       var logged = Number(m.noteCount) || 0;
-      var missing = answered - logged;
+      // Cycle 28 Batch 18 (SF-6): counted on the coverage figure's own basis
+      // (noteMissing — filler notes counted out); the raw difference only for a
+      // cached result from before the field.
+      var missing = m.noteMissing != null ? Number(m.noteMissing) : answered - logged;
       if (missing > 0) {
         items.push({
           kind: 'notes', title: missing + ' call' + (missing === 1 ? '' : 's') + ' without a note',
@@ -11496,7 +11549,8 @@ function getTeamPendingTasks(part) {
         item('teamAdjust', nAdj, plural(nAdj, 'punch adjustment') + ' to decide', 'Manage Time → Adjustments', manageRoute, false);
       } catch (e) { unavailable.push('teamAdjust'); }
       try {
-        var missed = computeMissedClockOuts_(CONFIG.MISSED_PUNCH_LOOKBACK_DAYS);
+        // F40 (Cycle 28): Manage Time's population — everyone on the roster.
+        var missed = computeMissedClockOuts_(CONFIG.MISSED_PUNCH_LOOKBACK_DAYS, { everyone: true });
         item('teamMissed', missed.length, plural(missed.length, 'rep') + ' with a missed clock-out',
           'last ' + CONFIG.MISSED_PUNCH_LOOKBACK_DAYS + ' days · ' + missed.slice(0, 3).map(function (m) { return m.name; }).join(', ') +
           (missed.length > 3 ? ' …' : ''), manageRoute, true);

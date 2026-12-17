@@ -1476,12 +1476,21 @@ const DIGEST_DELIVERY_LABELS = {
   selfTest: 'Nightly self-test failure alert', clientErrSpike: 'Client-error spike alert',
   spanishEscalation: 'Spanish Inbox escalation digest',   // E4 (cycle 25, G5)
   payWeek: 'Pay-week timesheet reminder (to the rep)',   // P1
+  formSubmission: 'Filled-in form notice (to the sender)',   // Cycle 28 F79(b)
 };
 // A delivery row that could not be WRITTEN is counted here — {count, firstMs,
 // lastMs, lastError} — and the Admin panel says so for a failure inside its
 // window, so a missing row is never read as "nothing was sent". Auto-managed;
 // delete the property to reset the count.
 const DIGEST_DELIVERY_FAIL_PROP = 'DIGEST_DELIVERY_LOG_FAILS';
+// F34 (Cycle 28): the counter also reaches the health dot and the failure
+// digest while its latest failure is this recent — the panel was its only reader.
+const DIGEST_DELIVERY_FAIL_RECENT_MS = 48 * 3600000;
+// Cycle 28 F79(a): a clean EOD hour clears the EOD digest's stamped failure
+// only this long after it — the failed timezone's own next hour, a day later
+// (23, not 24, for the hourly trigger's jitter). The team's timezones are at
+// most about 14 hours apart, so no other timezone's hour gets this far.
+const EOD_CLEAR_AFTER_HOURS = 23;
 // 26post N (operator 2026-12-09) — each person chooses which automated emails
 // they are sent, by type. The in-app notice is always on, so turning an email
 // off never hides the thing it was about: each type names where it still shows.
@@ -1515,6 +1524,20 @@ const NOTIFY_EMAIL_TYPES = [
   { key: 'deptReqReminder', for: 'manager', label: 'Department requests past their target', inApp: 'Dept Requests' },
   { key: 'spanishEscalation', for: 'manager', label: 'Spanish Inbox requests past the escalation age', inApp: 'the Spanish Inbox' },
   { key: 'managerBrief', for: 'manager', label: 'The manager daily brief', inApp: 'the Dashboard — Needs you' },
+];
+// F30 (Cycle 28) — the ONE rule for what the manager daily brief stands in
+// for: each stream's email type, the delivery-log key its standalone email is
+// recorded under, and the brief sections that carry it. Three readers, no
+// second list: the brief leaves a section out for a manager who turned its
+// type off (briefForManager_); each standalone digest stands down only for a
+// manager the brief reaches (briefStandDown_); and the settings page names
+// these types from the payload (getMyNotifyPrefs), never a sentence of its own.
+const BRIEF_NOTIFY_TYPE = 'managerBrief';
+const BRIEF_STREAMS = [
+  { type: 'flagDigests',     digest: 'urgent',          sections: ['urgent'] },
+  { type: 'missedPunch',     digest: 'missedPunch',     sections: ['missed'] },
+  { type: 'trainingOverdue', digest: 'trainingOverdue', sections: ['training', 'docs', 'coaching', 'oneOnOnes'] },
+  { type: 'deptReqReminder', digest: 'deptReqReminder', sections: ['deptOverdue'] },
 ];
 // Always emailed: shown on the page as such, with the reason. `senders` names
 // the server functions that send them (the derived pin checks every automated
@@ -1911,7 +1934,7 @@ const FEATURE_FLAGS = [
     description: 'On the Monday of each pay period\'s final week (biweekly), or the last Monday with at least 4 days left in the month (monthly), email each employee at 9am Central (the same time for everyone, inside working hours) asking them to check their timesheet and request any edits before the period ends. The Needs-you item and the Time / PTO banner show either way. Rides the hourly dispatcher — no new trigger.',
     default: true, scope: 'server' },
   { key: 'indiaClockReminders', label: 'Clock reminders for the India team',
-    description: 'The India team (everyone not on the biweekly pay cycle) punches in ADP, not in this app, so their clock nudges are OFF by default: the in-app "you are not clocked in" and "you are still clocked in" reminders, and the missed clock-out email (they are also left out of the managers\' missed clock-out list). Turn this ON when they start punching here. The pay-week reminder email is not affected.',
+    description: 'The India team (everyone not on the biweekly pay cycle) punches in ADP, not in this app, so their clock nudges are OFF by default: the in-app "you are not clocked in" and "you are still clocked in" reminders, and the missed clock-out email (and the managers\' missed clock-out email leaves them out; Manage Time still lists anyone who clocked in here and never out). Turn this ON when they start punching here. The pay-week reminder email is not affected.',
     default: false, scope: 'server' },
   { key: 'deptReplyResolve', label: 'Dept Request reply resolves',
     description: 'Every hour, read each open department request\'s email thread (in the mailbox the app runs as). A reply from the department that arrived after the send (or the last reopen), is not automatic, and neither asks a question nor puts the request on hold RESOLVES it, credited to the replier; a reply that asks or holds marks it "Responded — needs a look". Only requests sent after this feature shipped carry a thread to read. Off = replies are never read; the resolve link and Mark resolved still work.',
@@ -2235,6 +2258,11 @@ var _cdrPartialFailed = false;
 var CDR_PARTIAL_COLS = 3;
 // FQ9 / FQ7 (cycle 26): how many likely name mismatches a diagnostic lists.
 var CDR_PARTIAL_LIKELY_MAX = 12;
+/** Cycle 28 F29: the fewest reps a team figure must combine before a REP is
+ *  sent it. A "team" total one or two people make is theirs (g33) — the rule
+ *  F36 applied to outbound and S3 to Spanish, now asked of every figure the
+ *  rep view of Team Metrics carries. Managers get every figure. */
+var TEAM_REP_COHORT_MIN = 3;
 var CDR_OUTBOUND_OFFROSTER_MAX = 200;   // off-roster outbound agent names kept beside a window (names only)
 // H1: the Company Holidays tab, memoized per execution (the CacheService tier
 // is inside getCdrCompanyHolidayRanges_); _resetCdrCaches_ clears it.
@@ -2615,6 +2643,10 @@ const KB_RELATED_TOP = 5;
 // fire-and-forget from the client; aggregated on demand for managers so the
 // "most referenced during calls" signal drives conversion/curation priority.
 const KB_VIEWS_TAB = 'KbViews';
+// Cycle 28 F12: KbViews rows one person may add in an hour. An article open
+// is a row; a busy hour on calls is a few dozen. The ActivityLog and ViewUsage
+// beacons were limited (FS3, `VIEW_USAGE_RATE_MAX_PER_HOUR`); this one was not.
+const KB_VIEW_RATE_MAX_PER_HOUR = 240;
 const KB_VIEWS_HEADERS = ['Timestamp', 'ItemId', 'RepId', 'Context'];
 const KB_VIEWS_MAX_SCAN = 4000;   // bounded tail scan, INV-13 spirit
 // F18: review-due payload cap, reported with the pre-slice total so a long
@@ -3322,6 +3354,12 @@ const QUIZ_EXPLAIN_MAX = 600;
 // reset, append-only, ids only). A pass, a re-assignment (§3a) or a reset
 // starts the count over.
 const TRAIN_QUIZ_MAX_ATTEMPTS = 3;
+// F59 (Cycle 28): a quiz carries a VERSION (quizVersion_ — a digest of its
+// questions and pass mark), sent with the questions and returned with the
+// answers. A quiz edited while someone was taking it used to be graded against
+// the NEW questions whenever the count was unchanged: answers to one question
+// were marked against another's key. Such a sitting is refused, not counted.
+const QUIZ_CHANGED_REFUSAL = 'This quiz was changed while you were taking it, so your answers were not graded or counted \u2014 open it again to see the current questions.';
 const TRAIN_QUIZ_LOCK_HOURS = 24;
 const TRAIN_QUIZ_RESET_TAB = 'QuizResets';
 const TRAIN_QUIZ_RESET_HEADERS = ['ResetAt','QuizId','EmpId','ResetBy','AtMs'];
@@ -3529,10 +3567,29 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // 26post QA-R2 (2026-12-01): the trailing AudioRemovedMs column — when the
 // nightly clean-up removed a dropped-in recording's audio from the mailbox
 // (0/blank = the audio is there). The row and its review stay. Self-heals.
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16 };
+// Cycle 28 F51 (2026-12-14): the trailing DoneMs column — when the review was
+// LAST marked done. StatusMs is rewritten by every status change, so a reopened
+// review had no done time left: the clean-up measured it as never reviewed,
+// from the day it was added. DoneMs is stamped by Mark done and is not cleared
+// by a reopen (a row marked done before the column existed gets its StatusMs
+// copied across when it is reopened). 0/blank = never marked done. Self-heals.
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17 };
 // 26post R6 — what every write says to a recording a manager deleted from the queue.
 const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
+// F48 (Cycle 28) — what the AGENT is told when they press Play on a shared
+// review whose recording a manager has since deleted.
+// FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review is
+// FROZEN: nothing is added to it. Removing a comment still goes through, as an
+// unshare and a release do (INV-468: what only withdraws).
+const QA_DELETED_FROZEN = 'This recording was deleted from the QA queue, so its review is closed \u2014 no score or comment can be added. What was recorded is kept.';
+const QA_DELETED_AGENT_NOTE = 'This recording was deleted from the QA queue, so it is no longer played here. The review itself is kept.';
+// F50 (Cycle 28) — what can actually be done about stored audio that cannot be
+// played. "A manager can drop the file again" was not true: qaUploadBegin
+// answers a file of the same name and size "already in the queue". The route
+// that works is the delete (26post R6), after which the same file is new.
+const QA_AUDIO_REPLACE_NOTE = 'Dropping the same file in again does not replace it — it is answered "already in the queue". ' +
+  'To bring the audio back, a manager deletes this recording and then drops the file in: it arrives as a new recording, and this one keeps its review.';
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip

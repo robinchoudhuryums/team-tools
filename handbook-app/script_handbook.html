@@ -1361,6 +1361,14 @@ function hbSubmitQuiz_(e) {
       t.sent = false;   // the answers are only on this page again
       if (btn && btn.isConnected) btn.disabled = false;
       if (res && res.locked) { hbPaintTake_({ quiz: t.quiz, me: res.me }); return; }
+      if (res && res.changed) {
+        // F59 (Cycle 28): the quiz was edited while it was being taken — the
+        // answers were not graded or counted; it opens again as it is now.
+        showToast(String(res.error || 'This quiz was changed while you were taking it.'), 'toast-warn', { sticky: true });
+        HB_QZ.taking = null;
+        hbTakeQuiz_(t.quiz.id, false, false);
+        return;
+      }
       showToast('Not submitted: ' + String((res && res.error) || 'the server did not answer').replace(/\.$/, '') + '.', 'toast-error');
       return;
     }
@@ -1368,7 +1376,7 @@ function hbSubmitQuiz_(e) {
     hbLoadQuizzes_();   // the list and the quiz bar learn the new standing
   };
   google.script.run.withSuccessHandler(done).withFailureHandler(function (err) { done({ error: err && err.message }); })
-    .hbSubmitQuiz(t.quiz.id, answers);
+    .hbSubmitQuiz(t.quiz.id, answers, t.quiz.version || '');   // F59: graded only against the questions shown
 }
 /** PURE (Node-pinned) — the result's rows, in the order the reader saw the
  *  questions: each question, what they chose (its words), right or missed;
@@ -1977,11 +1985,15 @@ function hbCsvCell_(v) {
 function hbReminderRunText_(o, nowMs, runMaxMs) {
   if (!o || !(Number(o.at) > 0)) return ' No run is on record yet — if this stays, the daily trigger is not installed.';
   var when = new Date(Number(o.at)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  if (o.status === 'off') return '';
-  if (o.status === 'idle') return ' Last run ' + when + ': not sent — ' + (o.holiday ? 'a company holiday.' : 'a weekend.');   // 26post R8: workdays only; FO-26-49: holidays
+  // F60 (Cycle 28): a run that sent nothing carries a cut-off run it found,
+  // until a run that sends can tell the admins — so the days between say so.
+  var pend = Number(o.cutOffPending) > 0 ? ' The run started ' + new Date(Number(o.cutOffPending)).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) +
+    ' was cut off before it finished — the next run that sends takes over, and emails the handbook admins.' : '';
+  if (o.status === 'off') return pend;
+  if (o.status === 'idle') return ' Last run ' + when + ': not sent — ' + (o.holiday ? 'a company holiday.' : 'a weekend.') + pend;   // 26post R8: workdays only; FO-26-49: holidays
   // FO-26-49: a run that could not see the company holidays says so.
   var hol = o.holidaysUnknown ? ' Company holidays were not known (' + String(o.holidaysUnknown).replace(/\.$/, '') + '), so a holiday on a weekday is emailed like any day.'
-    : (o.holidaysFederal ? ' The company holiday calendar could not be read in Team Tools, so the federal holidays were used.' : '');
+    : (o.holidaysFederal ? ' Team Tools has no company holiday calendar (no Company Holidays tab, or an empty one), so the federal holidays were used.' : '');
   if (o.status === 'running') {
     // FO-26-95: past any execution's length (the server's number) it was cut
     // off; the next run takes over and emails the admins.

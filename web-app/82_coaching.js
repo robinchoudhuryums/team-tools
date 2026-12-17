@@ -1044,6 +1044,27 @@ function coachRecapCutoff_(nowMs, windowDays, prevRunMs, overlapMs) {
   }
   return { cutoff: nowMs - win, since: 'window' };
 }
+/** Cycle 28 F56 — the recaps that could not be sent are OWED. The window
+ *  stamp is the team's, so a send that failed for one rep cannot hold it back
+ *  (everyone else's items would come again next week); the failed rep's own
+ *  window start is kept instead, in ONE small property `{empId: ms}`, and
+ *  their next recap reaches back to it. Pure (Node-pinned): where a rep's
+ *  window starts — the owed start when there is one and it is earlier. */
+function coachRecapRepCutoff_(owed, empId, cutoff) {
+  const o = owed ? Number(owed[empId]) : NaN;
+  return (isFinite(o) && o > 0 && o < cutoff) ? o : cutoff;
+}
+/** Pure (Node-pinned) — the owed map after a run: a rep whose recap FAILED
+ *  keeps the start that recap covered; a rep who was sent one, or had nothing
+ *  to send, or has no roster address (offboarded — nothing can be sent), owes
+ *  nothing. `results` is {empId: 'sent' | 'failed' | 'skipped'}. */
+function coachRecapOwedNext_(owed, cutoff, results) {
+  const next = {};
+  Object.keys(results || {}).forEach(function (empId) {
+    if (results[empId] === 'failed') next[empId] = coachRecapRepCutoff_(owed, empId, cutoff);
+  });
+  return next;
+}
 /** Pure (Node-pinned) — bucket the trailing-window NON-critical items by rep.
  *  Returns { empId: [items] }; critical items are excluded (they mailed at
  *  create), voided rows are excluded, older rows are excluded. `cutoffMs`
@@ -1082,7 +1103,7 @@ function sendCoachingRecapDigest() {
       let before = {};
       try { before = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (eB) { before = {}; }
       if (!before.coachingRecapThrough && before.coachingRecap) stampDigestLastRun_('coachingRecapThrough', before.coachingRecap);   // carry the old window end forward, as it stood
-      stampDigestLastRun_('coachingRecap');
+      stampDigestLastRun_('coachingRecap', null, day.why);   // F17
       return mailSkippedOutcome_('sendCoachingRecapDigest', day);
     }
     const windowDays = CONFIG.COACHING_RECAP_DAYS || 7;
@@ -1113,7 +1134,19 @@ function sendCoachingRecapDigest() {
     } catch (eRuns) { prevRunMs = NaN; }
     const from = coachRecapCutoff_(nowMs, windowDays, prevRunMs, (CONFIG.COACHING_RECAP_OVERLAP_MIN || 0) * 60000);
     const span = from.since === 'lastRecap' ? 'since your last recap' : 'in the last ' + windowDays + ' days';
-    const buckets = coachRecapBuckets_(items, nowMs, windowDays, from.cutoff);
+    // Cycle 28 F56: a rep whose last recap failed reaches back to that recap's start.
+    let owed = {};
+    try { owed = JSON.parse(PropertiesService.getScriptProperties().getProperty('COACHING_RECAP_OWED')) || {}; } catch (eOwed) { owed = {}; }
+    let earliest = from.cutoff;
+    Object.keys(owed).forEach(function (k) { earliest = coachRecapRepCutoff_(owed, k, earliest); });
+    const allBuckets = coachRecapBuckets_(items, nowMs, windowDays, earliest);
+    const buckets = {};
+    Object.keys(allBuckets).forEach(function (empId) {
+      const repCut = coachRecapRepCutoff_(owed, empId, from.cutoff);
+      const list = allBuckets[empId].filter(function (c) { const ms = coachParseTs_(c.createdAt); return !(ms < repCut); });
+      if (list.length) buckets[empId] = list;
+    });
+    const results = {};
     const roster = getEmployeeRosterRows_();
     const byId = {}, nameByEmail = {};
     for (let r = 1; r < roster.length; r++) {
@@ -1125,7 +1158,9 @@ function sendCoachingRecapDigest() {
     let sent = 0, skipped = 0, failed = 0;
     Object.keys(buckets).forEach(function (empId) {
       const who = byId[empId];
-      if (!who || !who.email) { skipped++; return; }
+      if (!who || !who.email) { skipped++; results[empId] = 'skipped'; return; }
+      const repCut = coachRecapRepCutoff_(owed, empId, from.cutoff);
+      const repSpan = repCut < from.cutoff ? 'in the last ' + Math.ceil((nowMs - repCut) / 86400000) + ' days' : span;   // F56: an owed recap says how far it reaches
       const list = buckets[empId].slice().sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
       const rowsHtml = list.map(function (c) {
         return [COACH_SEV_LABELS[c.severity] || c.severity,
@@ -1133,10 +1168,10 @@ function sendCoachingRecapDigest() {
           (c.severity === 'praise' ? '' : (c.status === 'acknowledged' ? ' · acknowledged' : ' · not yet acknowledged')) +
           (c.followUpAt ? ' · revisit ' + c.followUpAt : '')];
       });
-      const html = '<p style="margin:0 0 6px;">Hi ' + esc_(who.name || 'there') + ', here is the coaching logged for you ' + span + '. Open the app to read each item' +
+      const html = '<p style="margin:0 0 6px;">Hi ' + esc_(who.name || 'there') + ', here is the coaching logged for you ' + repSpan + '. Open the app to read each item' +
         (list.some(function (c) { return c.severity !== 'praise' && c.status !== 'acknowledged'; }) ? ' and acknowledge the ones still waiting on you' : '') + '.</p>' +
         brandedKvRows_(rowsHtml);
-      const text = 'Coaching logged for you ' + span + ':\n' +
+      const text = 'Coaching logged for you ' + repSpan + ':\n' +
         rowsHtml.map(function (r) { return '  ' + r[0] + ' — ' + r[1]; }).join('\n') +
         '\n\nOpen Team Tools → Training & Employee Docs → Coaching to read them.';
       // HR-3 / MAIL-3 (cycle 23): coachSendMail_ RETURNS false on a failed
@@ -1149,15 +1184,25 @@ function sendCoachingRecapDigest() {
             { tone: 'info', subLabel: 'Training · Coaching', statusLabel: 'Weekly recap', ctaUrl: safeWebAppUrl_('coaching'), ctaLabel: 'Open Coaching' }) });
       } catch (e) { console.warn('coaching recap to ' + who.email + ' failed: ' + e.message); }
       if (ok) sent++; else failed++;
+      results[empId] = ok ? 'sent' : 'failed';
       // E1 follow-ups: coachSendMail_ returns false and logs its own reason, so
       // the row names the failure without the error text.
       logDigestDelivery_('coachingRecap', who.email, ok ? 'sent' : 'failed', list.length, ok ? '' : 'the recap email could not be sent');
     });
     stampDigestLastRun_('coachingRecap');
     stampDigestLastRun_('coachingRecapThrough');   // 26post R1: this recap's window ended here
+    // Cycle 28 F56: what failed is owed to the next run; what was sent is not.
+    const owedNext = coachRecapOwedNext_(owed, from.cutoff, results);
+    if (JSON.stringify(owedNext) !== JSON.stringify(owed)) {
+      try {
+        const props = PropertiesService.getScriptProperties();
+        if (Object.keys(owedNext).length) propSetBounded_('COACHING_RECAP_OWED', JSON.stringify(owedNext), { hint: 'one entry per rep whose recap failed — this cannot grow past the team' });
+        else props.deleteProperty('COACHING_RECAP_OWED');
+      } catch (eW) { Logger.log('sendCoachingRecapDigest: the owed recaps could not be recorded — ' + eW.message); }
+    }
     Logger.log('sendCoachingRecapDigest: agents=' + Object.keys(buckets).length + ' sent=' + sent + ' failed=' + failed + ' noEmail=' + skipped);
     // ST2 (cycle 25 E1): partial while any recap went out, failed when none did.
-    if (failed) return { outcome: automationOutcome_(sent ? 'partial' : 'failed', failed + ' of ' + (sent + failed) + ' coaching recap email(s) failed to send') };
+    if (failed) return { outcome: automationOutcome_(sent ? 'partial' : 'failed', failed + ' of ' + (sent + failed) + ' coaching recap email(s) failed to send — each is tried again, with its items, next week') };
     return { outcome: automationOutcome_('ok') };
   });
 }

@@ -207,7 +207,7 @@ function sendTrainingOverdueDigest() {
     // the employees' own reminders. What is overdue is still overdue on the
     // next workday.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('trainingOverdue'); return mailSkippedOutcome_('sendTrainingOverdueDigest', day); }
+    if (!day.send) { stampDigestLastRun_('trainingOverdue', null, day.why); return mailSkippedOutcome_('sendTrainingOverdueDigest', day); }
     const mgrEmails = getManagerEmails_();
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping training overdue digest.'); return { outcome: automationOutcome_('idle') }; }
     const todayIso = trainTodayIso_();
@@ -231,33 +231,33 @@ function sendTrainingOverdueDigest() {
     // nudge rides the 8am brief instead — but the employee-side reminders
     // below always send (the deadline reminds both sides, INV-135).
     // F(cycle-8 M-11): suppression requires a LIVE brief heartbeat, not just the flag.
-    if (managerBriefSuppressionActive_({ checkTrigger: true })) {
-      Logger.log('Training-overdue manager nudge: consolidated into the daily brief.');
-      logDigestDelivery_('trainingOverdue', mgrEmails, 'suppressed', null, 'rode the daily brief');   // G3
-    } else {
-      mgrEmails.forEach(function (email) {
-        const mgr = { email: email, isManager: true };
-        const scopedDocs = overdueDocs.filter(function (od) {
-          return empDocCanManagerSee_(mgr, od.doc);
-        });
-        const scopedCoaching = overdueCoaching.filter(function (oc) {
-          return coachCanManagerSee_(mgr, oc.item);
-        });
-        const scopedOneOnOnes = dueOneOnOnes[String(email || '').toLowerCase().trim()] || [];
-        // Silent only on a genuine all-clear: an unreadable source is not one.
-        const items = overdueTraining.length + scopedDocs.length + scopedCoaching.length + scopedOneOnOnes.length;
-        if (!items && !unread.length) { logDigestDelivery_('trainingOverdue', email, 'empty', 0, 'nothing overdue'); return; }   // nothing for this manager (G3)
-        if (notifyOff_(email, 'trainingOverdue', 'trainingOverdue', items)) return;   // 26post N
-        try {
-          sendTrainingOverdueEmail_(email, overdueTraining, scopedDocs, scopedCoaching, todayIso, unread, scopedOneOnOnes);
-          sent++;
-          logDigestDelivery_('trainingOverdue', email, 'sent', items, unread.length ? 'incomplete — could not read ' + unread.join(' and ') : '');   // G3
-        } catch (e) {
-          sendFailed++; lastSendError = String((e && e.message) || e); console.warn('sendTrainingOverdueDigest to ' + email + ' failed: ' + lastSendError);
-          logDigestDelivery_('trainingOverdue', email, 'failed', items, lastSendError);   // G3
-        }
+    // F30 (Cycle 28): …for the managers the brief REACHES. One who turned the
+    // brief's email off is nudged here as before the brief
+    // (briefStandDown_ records the rest: 'suppressed' / 'off').
+    const stand = briefStandDown_(managerBriefSuppressionActive_({ checkTrigger: true }), mgrEmails, 'trainingOverdue', 'trainingOverdue', null);   // G3
+    if (stand.covered.length) Logger.log('Training-overdue manager nudge: consolidated into the daily brief for ' + stand.covered.length + ' manager(s).');
+    stand.apart.forEach(function (email) {
+      const mgr = { email: email, isManager: true };
+      const scopedDocs = overdueDocs.filter(function (od) {
+        return empDocCanManagerSee_(mgr, od.doc);
       });
-    }
+      const scopedCoaching = overdueCoaching.filter(function (oc) {
+        return coachCanManagerSee_(mgr, oc.item);
+      });
+      const scopedOneOnOnes = dueOneOnOnes[String(email || '').toLowerCase().trim()] || [];
+      // Silent only on a genuine all-clear: an unreadable source is not one.
+      const items = overdueTraining.length + scopedDocs.length + scopedCoaching.length + scopedOneOnOnes.length;
+      if (!items && !unread.length) { logDigestDelivery_('trainingOverdue', email, 'empty', 0, 'nothing overdue'); return; }   // nothing for this manager (G3)
+      if (notifyOff_(email, 'trainingOverdue', 'trainingOverdue', items)) return;   // 26post N
+      try {
+        sendTrainingOverdueEmail_(email, overdueTraining, scopedDocs, scopedCoaching, todayIso, unread, scopedOneOnOnes);
+        sent++;
+        logDigestDelivery_('trainingOverdue', email, 'sent', items, unread.length ? 'incomplete — could not read ' + unread.join(' and ') : '');   // G3
+      } catch (e) {
+        sendFailed++; lastSendError = String((e && e.message) || e); console.warn('sendTrainingOverdueDigest to ' + email + ' failed: ' + lastSendError);
+        logDigestDelivery_('trainingOverdue', email, 'failed', items, lastSendError);   // G3
+      }
+    });
     // v2 — also nudge the EMPLOYEE about their own overdue documents (one
     // email per employee). Best-effort per recipient.
     let empNudged = 0;
@@ -1004,9 +1004,24 @@ function trainGradeQuiz_(questions, answers) {
 /** Pure — the rep-facing shape. WHITELIST-constructed (never a delete-key
  *  copy), so `correct` cannot leak through a missed field (the privacy
  *  boundary — pinned by a Node test + a getQuiz source tripwire). */
+/** F59 (Cycle 28) — a quiz's VERSION: a digest of what grading reads (its
+ *  questions, keys included, and its pass mark). Shared by both apps. */
+function quizVersion_(questions, passPct) {
+  const text = JSON.stringify({ q: questions || [], p: Number(passPct) || 0 });
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text).map(function (b) {
+    return (b < 0 ? b + 256 : b).toString(16).padStart(2, '0');
+  }).join('').slice(0, 16);
+}
+/** PURE (Node-pinned) — F59: '' when a sitting may be graded, else the
+ *  refusal. `sat` is the version the page was sent; an EMPTY one is a page
+ *  opened before versions existed, graded as it always was. */
+function quizVersionRefusal_(sat, now) {
+  const v = String(sat == null ? '' : sat).trim();
+  return !v || v === String(now || '') ? '' : QUIZ_CHANGED_REFUSAL;
+}
 function trainStripQuizForRep_(quizId, quiz) {
   return {
-    quizId: quizId, title: quiz.title, passPct: quiz.passPct,
+    quizId: quizId, title: quiz.title, passPct: quiz.passPct, version: quiz.version || '',
     kbItemId: quiz.kbItemId || '',
     questions: (quiz.questions || []).map(quizStripQuestion_),
   };
@@ -1031,6 +1046,7 @@ function trainReadQuizzes_() {
       passPct: Math.round(Number(rows[i][TQ.PASS_PCT])) || 0,
       questions: questions,
       questionCount: questions.length,
+      version: quizVersion_(questions, Math.round(Number(rows[i][TQ.PASS_PCT])) || 0),   // F59
       rowIdx: i + 2,
     };
   }
@@ -1158,7 +1174,7 @@ function getQuiz(quizId) {
  *  (spec §9.4). Retries are capped (TRN-1: TRAIN_QUIZ_MAX_ATTEMPTS failed
  *  attempts, then a TRAIN_QUIZ_LOCK_HOURS wait or a manager reset); the
  *  attempt #, attempts left and any wait ride back for display. */
-function submitQuizAttempt(quizId, answers) {
+function submitQuizAttempt(quizId, answers, version) {
   // ── A10 (cycle 13): auth, assignment check and GRADING run BEFORE the lock ──
   // This is the F12 shape the project already ruled against: every one of these
   // reads sat inside the ONE project-wide ScriptLock that every punch write
@@ -1176,6 +1192,10 @@ function submitQuizAttempt(quizId, answers) {
   try {
     quiz = trainReadQuizzes_()[quizId];
     if (!quiz) return { success: false, error: 'Quiz not found.' };
+    // F59 (Cycle 28): graded only against the questions the page was sent —
+    // asked before the lock, and a refusal is no attempt (nothing appended).
+    const changed = quizVersionRefusal_(version, quiz.version);
+    if (changed) return { success: false, changed: true, error: changed };
     a = trainEffectiveForEmp_(trainReadAssignments_(), emp.id)['quiz:' + quizId];
     if (!a) return { success: false, error: 'That quiz is not assigned to you.' };
     resets = trainReadQuizResets_(emp.id);   // TRN-1 (a failed read refuses the attempt, never reads as "no reset")

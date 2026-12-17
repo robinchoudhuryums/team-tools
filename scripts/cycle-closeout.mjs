@@ -191,8 +191,13 @@ function planHealth(health, refl) {
   return { out, changes, error: null };
 }
 
+// A CLOSED cycle's block: a "# Cycle N (closed …" heading (every block from
+// cycle 19 on says "(closed"). Any other "## Cycle N — …" heading is a record
+// ABOUT the cycle — /broad-scan's FOLLOW-ON REVIEW (v1.56.0) files the items it
+// closed as already fixed under one while the cycle is still open, and reading
+// that as "closed" refused the cycle's own close-out (Cycle 28, 2026-12-17).
 function historyHas(history, cycle) {
-  return new RegExp('^#{1,2} Cycle ' + cycle + '(?![0-9a-z])', 'm').test(history);
+  return new RegExp('^#{1,2} Cycle ' + cycle + '(?![0-9a-z])[^\\n]*\\(closed', 'm').test(history);
 }
 
 function owedHistory(history, refl, stateCyc) {

@@ -119,6 +119,14 @@
   .ed-pdf-box-x.ed-pdf-box-dup { right: 12px; }
   .ed-pdf-box.is-edit .ed-pdf-box-lbl { padding-right: 40px; }
   .ed-pdf-box-rs { position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--ed-c); border-radius: 2px; background: #ffffff; cursor: nwse-resize; }
+  /* F95 (Cycle 28): a SMALL box — an initials box on a phone's page — was hidden
+     under its own Duplicate and Remove buttons. A box too narrow or too short
+     for them carries them ABOVE its top edge, so what it marks stays in view. */
+  .ed-pdf-box.is-edit { container-type: size; }
+  @container (max-width: 64px) or (max-height: 24px) {
+    .ed-pdf-box-x { top: auto; bottom: calc(100% + 4px); right: -2px; }
+    .ed-pdf-box-x.ed-pdf-box-dup { right: 20px; }
+  }
   .ed-zoom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
   .ed-zoom[hidden] { display: none; }
   .ed-zoom .kb-btn[aria-pressed="true"] { border-color: var(--accent-ink); color: var(--accent-ink); }
@@ -187,7 +195,10 @@
   .ed-mail-preview { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: .84rem; color: var(--ink); overflow-wrap: anywhere; }
   .ed-mail-kv { margin: 2px 0; }
   .ed-mail-kv b { display: inline-block; min-width: 4.5em; color: var(--muted); font-weight: 600; }
-  .ed-mail-body { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--line); }
+  /* Cycle 28 F90: the body is the EMAIL as its recipient sees it — fixed
+     colours from the server, on white. On the dark panel its #555 line read
+     2.6:1, so the preview paints the email's own white surface (g58). */
+  .ed-mail-body { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--line); background: #ffffff; color: #1a1a1a; }
   .ed-mail-out { margin: 4px 0; color: var(--warning-deep); display: flex; align-items: center; gap: 4px; }
   .ed-mail-err { margin: 0; color: var(--danger-deep); }
   .ed-mail-acts { display: flex; align-items: center; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
@@ -454,22 +465,64 @@ function edIntegrityNoteHtml_(doc) {
   if (doc.integrity === 'altered') {
     return '<div class="ed-integrity-note" data-integrity="altered">' + icon('warning', 12) +
       ' This document\'s text no longer matches what was issued — it was changed outside the app. ' +
-      (doc.isOwner ? 'Do not rely on it; ask your manager to re-issue it.' : 'Use Verify for the detail, and re-issue it if the change was not intended.') + '</div>';
+      (doc.isOwner ? 'Do not rely on it; ask your manager to re-issue it.' : 'Use Verify for the detail, and re-issue it if the change was not intended.') +
+      ' No copy can be made from it.</div>';
   }
   return doc.isOwner ? '' : '<div class="ed-integrity-note" data-integrity="unverifiable">No content hash on record — this document\'s integrity cannot be checked (a legacy or hand-entered row).</div>';
+}
+/** PURE (Node-pinned) — Cycle 28 F55: a stored document's body with every
+ *  image the integrity hash cannot vouch for taken out → { md, refused }.
+ *  Since cycle 26 F44 the SERVER refuses to issue such a body
+ *  (`empDocBodyLinkedImage_`), but that check has one caller — the issue
+ *  validator — and a document issued before it is still on file: the reader
+ *  drew its image from whatever the web address serves today, under a hash
+ *  that covers the address and not the picture, and asked that outside host
+ *  for it each time the document was opened. The pattern's opening and the
+ *  one address kept are the server's, token for token (the F55 pin drives the
+ *  two over one set of bodies and requires them to agree): a `kbimg:` key is
+ *  the picture itself and stays; anything else — a web address, a converted
+ *  Doc's `kbdoc:` placeholder, a handbook key — is replaced by a plain
+ *  sentence, so no element and no address reaches the page. */
+var ED_IMAGE_REFUSED_TEXT = '[Image not shown]';
+function edDocRefuseImages_(md) {
+  var refused = 0;
+  var out = String(md || '').replace(/!\[[^\]]*\]\(\s*([^)\s]*)[^)\n]*\)?/g, function (m, url) {
+    if (/^kbimg:kbimg-[a-f0-9]{24}$/.test(url)) return m;
+    refused++;
+    return ED_IMAGE_REFUSED_TEXT;
+  });
+  return { md: out, refused: refused };
+}
+/** PURE (Node-pinned) — F55: the sentence above a document whose images were
+ *  left out; '' when none was. */
+function edImageNoteHtml_(n) {
+  n = Number(n) || 0;
+  if (n < 1) return '';
+  return '<div class="ed-integrity-note" data-integrity="image">' + icon('warning', 12) + ' ' +
+    (n === 1 ? 'An image in this document is not shown. It was' : n + ' images in this document are not shown. They were') +
+    ' linked by a web address, and the document\'s integrity check covers that address, not the picture — what it shows could have changed since the document was issued. ' +
+    'The text is as issued.</div>';
 }
 /** Cycle 26 F14 — the SIGNATURE record's verdict on a finished document (the
  *  server's `record`): the signature hash covers the responses, the signature
  *  and the initials, which `integrity` does not. An altered record is said to
  *  whoever reads it; one with no hash on file to a manager only. Nothing when
  *  the text itself is already reported as altered (one note, not two). */
+/** PURE (Node-pinned) — Cycle 28 F96(b): a document the reader's notes call
+ *  altered — its text or its signature record — is one the server refuses to
+ *  copy (`tampered`, the one verdict), so Print… and Email… are not drawn for
+ *  it: the note says "No copy can be made from it", and the buttons said
+ *  otherwise until a press failed. */
+function edCopyRefused_(doc) {
+  return !!doc && (doc.integrity === 'altered' || doc.record === 'altered');
+}
 function edRecordNoteHtml_(doc) {
   if (!doc || doc.integrity === 'altered' || !doc.record || doc.record === 'ok') return '';
   if (doc.record === 'altered') {
     return '<div class="ed-integrity-note" data-integrity="altered" data-record="altered">' + icon('warning', 12) +
       ' This document\'s signature record no longer matches what was ' + (doc.status === 'completed' ? 'completed' : 'signed') +
       ' — an answer, the signature or the initials were changed outside the app. ' +
-      (doc.isOwner ? 'Do not rely on it; tell your manager.' : 'Use Verify for the detail. No copy can be made from it.') + '</div>';
+      (doc.isOwner ? 'Do not rely on it; tell your manager.' : 'Use Verify for the detail.') + ' No copy can be made from it.</div>';
   }
   return doc.isOwner || doc.integrity === 'unverifiable' ? ''
     : '<div class="ed-integrity-note" data-integrity="unverifiable" data-record="unverifiable">No signature hash on record — this document\'s signature cannot be checked (a legacy row).</div>';
@@ -489,10 +542,15 @@ function edRenderDoc_(doc) {
   // Batch H: a PDF document's frozen body ends with the line naming its file's
   // SHA-256; it is drawn as a wrapped fingerprint under the note, not as prose.
   var shownMd = doc.pdf ? edPdfNoteOf_(doc.bodyMd) : (doc.bodyMd || '');
+  // Cycle 28 F55: a STORED document is drawn without any image its hash cannot
+  // vouch for, and says how many it left out.
+  var held = edDocRefuseImages_(shownMd);
+  shownMd = held.md;
+  body += edImageNoteHtml_(held.refused);
   // ED4: a written document is read on its paper — its letterhead, and its
   // alignment, page breaks and signature block; a PDF document's note as before.
   body += doc.pdf ? '<div class="kb-article"><h1>' + esc(doc.title) + '</h1>' + kbMd_(shownMd) + '</div>'
-    : edDocPaperHtml_(doc.title, doc.bodyMd, { letterhead: doc.letterhead, empName: doc.empName, signature: doc.signatureImage, signedAt: doc.status === 'signed' ? doc.signedAt : '' });
+    : edDocPaperHtml_(doc.title, shownMd, { letterhead: doc.letterhead, empName: doc.empName, signature: doc.signatureImage, signedAt: doc.status === 'signed' ? doc.signedAt : '' });
   // Its pages, drawn once getEmpDocPdf answers; its boxed fields live on the
   // pages, so the list below holds only the rest.
   if (doc.pdf) {
@@ -564,9 +622,11 @@ function edRenderDoc_(doc) {
       '<div class="body">' + body + '</div>' +
       '<div class="foot">' +
         ((doc.status === 'signed' || doc.status === 'completed') ? '<button type="button" class="kb-btn" data-ed-cert="' + esc(doc.docId) + '">' + icon('fileText', 13) + ' Certificate</button>' +
-          // ED3: the finished document — a filled copy to print or email.
+          // ED3: the finished document — a filled copy to print or email;
+          // none for one the notes above call altered (Cycle 28 F96(b)).
+          (edCopyRefused_(doc) ? '' :
           '<button type="button" class="kb-btn" data-ed-copy="print">' + icon('fileText', 13) + ' Print\u2026</button>' +
-          '<button type="button" class="kb-btn" data-ed-copy="email">' + icon('send', 13) + ' Email\u2026</button>' : '') +
+          '<button type="button" class="kb-btn" data-ed-copy="email">' + icon('send', 13) + ' Email\u2026</button>') : '') +
         '<button class="kb-btn" onclick="closeOverlay(document.getElementById(\'ed-reader-overlay\'))">Close</button></div>' +
     '</div>';
   ED_STATE.readerDoc = doc;   // ED3
@@ -2280,23 +2340,74 @@ function edIssueInsert_(kind) {
 }
 // The admin's side: Manage → Admin → Config → Letterheads.
 /** Mount the letterhead editor into an Admin host (called by the Config tab). */
-function edLetterheadsMount_(host) {
+/** F78 (Cycle 28): `keep` marks the reload AFTER an action on one card
+ *  (`{skip: <that card's id>}` after a save — its typed values are now the
+ *  saved ones; `{}` after a delete or a logo change). Saving, deleting or
+ *  uploading a logo on one letterhead used to rebuild every card from the
+ *  server's copy — first as a loader, then as fresh cards — so a name or an
+ *  address half-typed on ANOTHER card, or on the new one, was gone (g141).
+ *  The cards now stay until the answer comes, and what was typed on the
+ *  others is put back over it. */
+function edLetterheadsMount_(host, keep) {
   if (!host) return;
-  host.innerHTML = '<div class="m-loading" role="status">Loading the letterheads…</div>';
+  var reload = !!keep && !!host.querySelector('.ed-lh-card');
+  if (!reload) host.innerHTML = '<div class="m-loading" role="status">Loading the letterheads…</div>';
   var seq = ED_STATE.lhAdminSeq = (ED_STATE.lhAdminSeq || 0) + 1;
+  var failed = function (text) {
+    // Over a set of cards someone may be typing in, a failed RE-read is said and the cards stay.
+    if (reload && host.querySelector('.ed-lh-card')) { showToast(text + ' The cards below may not show the latest saved state — reopen Config to re-read them.', 'error'); return; }
+    host.innerHTML = errorStateHtml_(text);
+  };
   google.script.run
     .withSuccessHandler(function (res) {
       if (seq !== ED_STATE.lhAdminSeq || !host.isConnected) return;
-      if (!res || res.error) { host.innerHTML = errorStateHtml_((res && res.error) || 'The letterheads could not be loaded.'); return; }
-      edLetterheadsRender_(host, res);
+      if (!res || res.error) { failed((res && res.error) || 'The letterheads could not be loaded.'); return; }
+      edLetterheadsRender_(host, res, reload ? keep : null);
     })
     .withFailureHandler(function (err) {
       if (seq !== ED_STATE.lhAdminSeq || !host.isConnected) return;
-      host.innerHTML = errorStateHtml_('The letterheads could not be loaded: ' + ((err && err.message) || err));
+      failed('The letterheads could not be loaded: ' + ((err && err.message) || err));
     })
     .getEmpDocLetterheads();
 }
-function edLetterheadsRender_(host, res) {
+var ED_LH_INPUTS = ['ed-lh-in-name', 'ed-lh-in-addr', 'ed-lh-in-foot'];
+/** F78: what is typed and not saved on each card — `{cardId: {class: value}}`
+ *  — judged against the value the card was DRAWN with (`defaultValue`), and
+ *  where the focus is. `skip` is the card whose save has just succeeded. */
+function edLhTypedCapture_(host, skip) {
+  var out = { typed: {}, focus: null };
+  host.querySelectorAll('.ed-lh-card').forEach(function (c) {
+    var id = c.getAttribute('data-ed-lh') || '';
+    if (skip !== undefined && skip !== null && id === skip) return;
+    ED_LH_INPUTS.forEach(function (cls) {
+      var el = c.querySelector('.' + cls);
+      if (el && el.value !== el.defaultValue) (out.typed[id] = out.typed[id] || {})[cls] = el.value;
+    });
+  });
+  var a = document.activeElement, ac = a && a.closest && host.contains(a) ? a.closest('.ed-lh-card') : null;
+  if (ac) {
+    var cls = ED_LH_INPUTS.filter(function (k) { return a.classList && a.classList.contains(k); })[0];
+    out.focus = { id: ac.getAttribute('data-ed-lh') || '', cls: cls || '', act: a.getAttribute('data-ed-lh-act') || '',
+      at: cls ? [a.selectionStart, a.selectionEnd] : null };
+  }
+  return out;
+}
+/** F78: puts it back on the cards that are still there — the focus and the caret too. */
+function edLhTypedRestore_(host, kept) {
+  if (!kept) return;
+  host.querySelectorAll('.ed-lh-card').forEach(function (c) {
+    var id = c.getAttribute('data-ed-lh') || '';
+    var t = kept.typed[id];
+    if (t) Object.keys(t).forEach(function (cls) { var el = c.querySelector('.' + cls); if (el) el.value = t[cls]; });
+    var f = kept.focus;
+    if (f && f.id === id) {
+      var el2 = f.cls ? c.querySelector('.' + f.cls) : (f.act ? c.querySelector('[data-ed-lh-act="' + f.act + '"]') : null);
+      if (el2) { try { el2.focus(); if (f.at && f.at[0] != null) el2.setSelectionRange(f.at[0], f.at[1]); } catch (e) {} }
+    }
+  });
+}
+function edLetterheadsRender_(host, res, keep) {
+  var kept = keep ? edLhTypedCapture_(host, keep.skip) : null;   // F78
   var list = res.letterheads || [];
   var card = function (l, i) {
     var id = l ? l.id : '';
@@ -2320,6 +2431,7 @@ function edLetterheadsRender_(host, res) {
   host.innerHTML = '<div class="ed-lh-hint">Each employee document can carry one of these at its top, with the footer at its foot — on the screen, the certificate and the printed copy. The roster’s Company column (S) picks an employee’s default; a blank or unknown company gets the first. PNG or JPEG logo, up to 300 KB (a larger one is shrunk).' +
       (res.stored ? '' : ' <b>Not saved yet</b> — the two companies are offered by name until you save.') + '</div>' +
     list.map(card).join('') + (list.length < 6 ? card(null) : '');
+  edLhTypedRestore_(host, kept);   // F78: the other cards' typed work, over the fresh copy
   if (host._edLhWired) return;
   host._edLhWired = true;
   host.addEventListener('click', function (e) {
@@ -2330,7 +2442,8 @@ function edLetterheadsRender_(host, res) {
     var after = function (res2, okText) {
       if (!res2 || res2.error) { if (msg) msg.textContent = (res2 && res2.error) || 'Not saved.'; b.disabled = false; return; }
       showToast(okText, 'success');
-      edLetterheadsMount_(host);
+      // F78 (Cycle 28): a save's own card shows what was saved; every other card keeps what is typed on it.
+      edLetterheadsMount_(host, act === 'save' ? { skip: id } : {});
     };
     var fail = function (err) { if (msg) msg.textContent = 'Not saved: ' + ((err && err.message) || err); b.disabled = false; };
     if (act === 'save') {
@@ -2356,7 +2469,7 @@ function edLetterheadsRender_(host, res) {
     edFitLogo_(input.files[0], function (dataUrl, err) {
       if (!dataUrl) { if (msg) msg.textContent = err; return; }
       google.script.run
-        .withSuccessHandler(function (r) { if (!r || r.error) { if (msg) msg.textContent = (r && r.error) || 'The logo was not saved.'; return; } showToast('Logo saved.', 'success'); edLetterheadsMount_(host); })
+        .withSuccessHandler(function (r) { if (!r || r.error) { if (msg) msg.textContent = (r && r.error) || 'The logo was not saved.'; return; } showToast('Logo saved.', 'success'); edLetterheadsMount_(host, {}); })
         .withFailureHandler(function (er) { if (msg) msg.textContent = 'The logo was not saved: ' + ((er && er.message) || er); })
         .setEmpDocLetterheadLogo(id, dataUrl);
     });
@@ -2710,6 +2823,32 @@ function edSyncSelect_(id, optionsHtml) {
   if (sel.value !== v) sel.value = '';
 }
 
+/** PURE (Node-pinned) — F77 (Cycle 28): the warning for an employee list
+ *  that could not be read. `getEmployeesList` answers `{error}` when its read
+ *  fails, and the picker took the missing array as an empty roster: "Pick an
+ *  employee…" over nothing, with no word why (g53). Training has said this
+ *  since cycle 22 D8; Issue Docs and Coaching had not. */
+function edEmpsWarnHtml_(emps) {
+  var err = !emps ? 'no answer' : (emps.error ? String(emps.error) : '');
+  return err
+    ? '<div class="tr-qed-warn" role="alert">' + icon('warning', 13) + ' Could not load the employee list (' + esc(err) +
+      ') — nobody can be picked. Reload Issue Docs to retry; what you have typed stays while this page is open.</div>'
+    : '';
+}
+/** F69 (Cycle 28): everything of an Issue Docs draft that lives OUTSIDE the
+ *  form's inputs, reset in ONE place (g173). A fresh form is built blank —
+ *  title, body, employee — but its field list lived on ED_STATE and was
+ *  cleared only after a successful issue: a manager who added fields, left the
+ *  tab and came back saw an empty form with the old fields still listed, and
+ *  they were frozen into the next HR document. The file read's sequence moves
+ *  too, so a PDF still being read for the old form never lands on this one. */
+function edIssueDraftReset_() {
+  ED_STATE.issueFields = [];
+  ED_STATE.issuePdf = null; ED_STATE.issueMode = 'text';
+  ED_STATE.issuePageSizes = {}; ED_STATE.issuePageInfo = {}; ED_STATE.issueWidgets = [];
+  ED_STATE.issuePdfSeq = (ED_STATE.issuePdfSeq || 0) + 1;
+  ED_STATE.lhTouched = false; ED_STATE.issueWp = 'write';   // ED4
+}
 function edRenderMgr_() {
   var el = document.getElementById('ed-mgr-content');
   if (!el) return;
@@ -2736,7 +2875,7 @@ function edRenderMgr_() {
       '<div class="hint">Pick a template to prefill the body + fields, or build from scratch.</div></div>' +
       '<div style="align-self:flex-end;"><button class="kb-btn" id="ed-tpl-save">' + icon('fileText', 13) + ' Save current as template</button></div></div>' +
     '<div class="row">' +
-      '<div><label>Employee</label>' + empSel + '</div>' +
+      '<div><label>Employee</label>' + empSel + '<div id="ed-is-emp-warn">' + edEmpsWarnHtml_(ED_STATE.emps) + '</div></div>' +
       '<div><label for="ed-is-type">Type</label><select id="ed-is-type">' +
         '<option value="review">Performance review</option>' +
         '<option value="pip">Performance improvement plan</option>' +
@@ -2842,6 +2981,8 @@ function edRenderMgr_() {
   if (live) {
     // D6: the form, and everything typed into it, is untouched.
     edSyncSelect_('ed-is-emp', empOpts);
+    var empWarn = document.getElementById('ed-is-emp-warn');   // F77: beside the live form too
+    if (empWarn) empWarn.innerHTML = edEmpsWarnHtml_(ED_STATE.emps);
     edSyncSelect_('ed-tpl-pick', tplOpts);
     document.getElementById('ed-mgr-rest').innerHTML = h;
     return;
@@ -2849,8 +2990,7 @@ function edRenderMgr_() {
   ED_STATE.mgrFresh = false;
   el.innerHTML = issueHtml + '<div id="ed-mgr-rest">' + h + '</div>';
 
-  ED_STATE.issuePdf = null; ED_STATE.issueMode = 'text';
-  ED_STATE.lhTouched = false; ED_STATE.issueWp = 'write';   // ED4
+  edIssueDraftReset_();   // F69 (Cycle 28): a blank form has no fields, PDF or mode left from the last one
   edRenderIssueFields_();
   // ED4 — the letterhead picker, Write / Preview and the insert buttons.
   edFillLetterheadPicker_();
@@ -2912,7 +3052,8 @@ function edRenderIssueFields_() {
       '</select>' +
       '<label class="ed-field-req"><input type="checkbox" data-ed-fi="' + i + '"' + (f.required !== false ? ' checked' : '') + '> Required</label>' +
       (f.box ? edBoxChipHtml_(f) : '') +
-      '<button class="tr-revoke-btn" data-ed-field-del="' + i + '">' + icon('x', 12) + '</button>' +
+      // Cycle 28 F89: an icon alone is announced as "button" — it names what it removes.
+      '<button type="button" class="tr-revoke-btn" data-ed-field-del="' + i + '" aria-label="Remove field ' + (i + 1) + (f.label ? ': ' + esc(f.label) : '') + '" title="Remove field">' + icon('x', 12) + '</button>' +
     '</div>';
   });
   host.innerHTML = h;
@@ -3116,8 +3257,7 @@ function edSubmitIssue_(release) {
         if (btn) btn.disabled = false;
         if (!res || !res.success) { showToast((res && res.error) || 'Save failed.', 'error'); return; }
         showToast(res.status === 'draft' ? 'Draft saved.' : 'Document issued.', 'success');
-        ED_STATE.issueFields = [];
-        ED_STATE.issuePdf = null;   // Batch H
+        edIssueDraftReset_();       // F69 (Cycle 28): the one reset
         ED_STATE.mgrFresh = true;   // D6 — the ONE action that resets the form: it has been used
         if (currentView === 'docsManage') edLoadMgr_();
       })

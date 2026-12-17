@@ -5095,3 +5095,593 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   DOM harness on a Saturday and a Sunday, by the clock-shift preload that is
   not in the repository (FO-28-11). A weekday-only CI run cannot see this
   class; nothing in CI moves the clock.
+
+
+## Cycle 28 Batch 4 — notifications and job honesty
+
+- **Pure ("Cycle 28 F30 / F32 / F60 / F14 / F34 / F35"):** eleven tests. F30
+  is six: a DERIVED net (every `BRIEF_STREAMS` type is a manager email type,
+  every brief section belongs to exactly one stream, the callers of
+  `briefStandDown_` are exactly the rule's four each under its own type and
+  key, the gate's only other reader is `automationDetectorChecks_`, and every
+  `getFlag_('…')` literal is a `FEATURE_FLAGS` key — the seams audit's SF-2);
+  `getMyNotifyPrefs` driven; `briefStandInSplit_` / `briefStandDown_` /
+  `briefForManager_` as grids; `sendManagerDailyBrief` driven with managers
+  whose switches differ; each of the four digests driven with one
+  manager who turned the brief off; `notifyPrefsHtml_` over the payload. F32:
+  `briefSkipDayCarries_` as a grid, seven skip-day runs, the Monday gate, the
+  detector's `liveness` read. F60: Friday cut off → Saturday → Sunday →
+  Monday's report; a holiday; reminders off; a run in progress; the page's
+  sentence. F14, F34: `cnJobsTableHtml_` and the problem list driven. F35:
+  `warmCdrMetricsCache` through the real `runAutomationJob_`.
+- **`briefKit_`** loads the real brief helpers into every sandbox that drives
+  the brief or one of its digests, so an older pin cannot keep a private copy
+  of the stand-down. CORE-01, G3, Batch F, R1's Saturday drive, the A2
+  fixture (`deliveryLogFails`) and the 26post N payload and panel pins
+  followed the new shape; the visual mock's `getMyNotifyPrefs` carries
+  `viaBrief` / `briefKey` and both `getAutomationHealth` fixtures
+  `deliveryLogFails: null`; `server-split-manifest.json` regenerated.
+- **Three pins tightened by the bite plan, before any mutation ran** — each
+  could not have failed for a mutation it was written to catch: (1) the F32
+  skip-day drive's `stampDigestLastRun_` double recorded the call and wrote
+  nothing, so reading the delivery beat AFTER the heartbeat stamp — which,
+  through the fallback, always finds something to carry — was not
+  observable; the double now writes the map. (2) The F14 pin asked whether a
+  failed row said "Failed"; with several failed jobs in the fixture, a row
+  carrying ANOTHER job's finding passed — each row is checked for its own
+  finding's text. (3) F60 drove the weekend and reminders-off returns and
+  never the holiday one.
+- **Bite-checked (67):** all bite — F30 ×30, F32 ×10 (CORE-01 among them),
+  F60 ×9, F14 ×6, F34 ×5, F35 ×4, and three on the detector's `liveness`
+  option. Run in parallel in scratch worktrees.
+- **Found by the regression check, not by a pin:** with the detector on the
+  delivery beat, a brief switched back on after days off raised "trigger
+  missing or last run did not deliver" until the next brief. The detector
+  reads the heartbeat; the tripwire that expected an argless call expects
+  `{ liveness: true }`.
+- **Visual:** the settings-panel and Admin → System scenarios re-shot clean.
+  No scenario draws a heartbeat row reading Failed or Ran in part, or the
+  delivery-log finding (FO-28-21).
+- **Not verified:** nothing ran in a deployed project; the editor suite holds
+  no test of these paths; every mailbox, property store and clock is a
+  double.
+
+## Cycle 28 Batch 5 — manager screens that mislead
+
+- **Pure ("Cycle 28 F13 / F37 / F40 / F69 + F77 / F78"):** six tests. F13
+  drives `managerGetUnresolvedActionCount` over a roster with an offboarded
+  row that still has a Sheet id, and asserts the Sheet is never opened. F37 is
+  two: `actDayHeld_` as a grid and `tcalFlagsHtml_` driven over a held day, a
+  day before `keptFrom`, a `noLog` read and no read at all; and
+  `managerGetTeamActivity` shipping `noLog`. F40 drives
+  `computeMissedClockOuts_` with and without `{everyone: true}`, drives
+  `getTeamPendingTasks`, and holds the email job's and the brief's call sites
+  to one argument. F69 + F77 drives `edIssueDraftReset_` over a full state
+  object and the three warning helpers. F78 is a source pin over the call
+  sites — which four reloads pass `keepAssign`, that the assign's own success
+  does not, and that every letterhead action re-reads with a keep.
+- **DOM ("Cycle 28 F42 / F69 / F77 / F71 / F78 DOM"):** six drives. F42 ticks
+  two of three requests, decides the third, and holds the server's answer
+  while the queue reloads. F78 is two — Team Training and the letterhead
+  cards.
+- **Older pins that followed the change:** PR3-3 (`mgrSwrRenderBlocked_` has
+  four conditions, not two), OPS-2 (a decide marks and finds its row by
+  request id), the PERF pin over Team Training's failed refresh, and the two
+  Day Edit flag drives (FO-26-61, FO-26-62), which load the shared guard.
+- **Bite-checks: 53 mutations, all bite** — after one pin was sharpened. The
+  NO BITE: removing `!COACH_STATE.emps.error` from the drawer's held-copy test
+  changed nothing, because a failed read also has no list, so the other clause
+  caught it (g116's twelfth direction — a case that fails two guards proves
+  neither). The drive now feeds a copy with an error BESIDE a list, and an
+  answer with no list, each on its own. Two assertions were sharpened before
+  the run because a planned mutation could not have bitten: a deleted quiz
+  leaves the picker on its first option (an empty `value` is also what a
+  missing option reads as), and the saved letterhead card is checked against
+  the server's trimmed text, not the text typed.
+- **Not mutated, and why:** `if (COACH_DRAWER !== d) return;` in
+  `coachDrawerLoadEmps_` — the fill's own checks stop the same answer, so the
+  line is redundant as the code stands and no pin claims it.
+- **Mistakes of mine worth keeping:** a value returned from the vm sandbox
+  needs `hJ(...)` before `deepStrictEqual` (cross-realm, again); `run.js` has
+  no `section()` — a heading there is a `console.log`.
+- **Visual:** Coaching, Issue Docs, the letterhead cards, Team Training and
+  Manage Time re-shot clean. No scenario draws the new warnings, the loading
+  picker or a ticked-and-dimmed queue (FO-28-26). A 3.7:1 muted span in
+  `manage-dark-wide` predates the batch — measured on the commit before it —
+  and is not on F90's list (FO-28-27).
+- **NOT verified:** nothing ran in a deployed project; the editor suite holds
+  no test of these paths; every sheet, roster and RPC is a double.
+
+## Cycle 28 Batch 6 — QA: reach and recordings
+
+- **Pure ("Cycle 28 F46 … F51"):** nine tests on a new wrapper, `qa6Ctx_`,
+  over the QA-R1 sandbox (`qa1Ctx_`). F46 drives `qaGetRecording` — a row
+  older than the list's read, a deleted row, a string not shaped like an id
+  (no read made), no tab, the gate — and a second pin holds every open-by-id
+  path to the one opener and drives `qaListScopeText_`. F47 is two: the tail
+  count (`qaTailCut_`, `qaTailCutCount_`, `qaCoverageCutText_` — a tab past
+  the tail with nothing of the period behind the cut is NOT a caution; a
+  failed count is "could not be counted") and the sampler (the sentence on a
+  pick and on both refusals; the count taken before the lock, read off the
+  lock log). F48 drives unshare and release on a deleted row, the share and
+  the assign still refused, and the agent's playback answer after the scope
+  checks; a second pin is source-shape for My Reviews, the Log and the
+  pending picker. F51 drives `qaDoneStampFor_` as a grid, the status write,
+  the forget, and the plan over done, reopened, reopened-young and legacy
+  rows and a `{reviewed: 30, unreviewed: 0}` setting. F49 drives
+  `qaAssignableEmails_` and the prompt text. F50 drives the route the message
+  names: the same file refused on a live row, accepted after the delete.
+- **DOM ("Cycle 28 F46 / F47 / F48 / F49 (DOM)"):** seven drives — the
+  off-list open with three late answers (the view changed, a newer open, the
+  tab entered again), the Log card's hint, the deleted detail, My Reviews'
+  deleted card, the list and coverage lines (and their absence on a whole
+  list), the sample's warning toast, the Assign prompt.
+- **Older pins that followed the change:** the QaRecordings header literal in
+  QA-10 and QA-R2, the row builder `qa2Rec_` (18 wide), the R6 pin (share and
+  assign refuse a deleted row conditionally), Seams F1, the QA-R1 playback
+  message, the QA gate enumeration, the mock's Log entries. `qa-myrev-audio`
+  left the T6 grandfathered list — a DOM drive selects on it now, so it is a
+  hook and no longer bare.
+- **Bite-checks: 38 mutations, all bite** — 34 over the first commit (20
+  pure, 14 DOM), then 4 over the refined clean-up plan. No NO BITE.
+- **Not mutated, and said so:** the Log's pending-picker skip and
+  `getMyQaReviews`' deleted mark (source-shape pins), `getQaQueue`'s wiring of
+  `tailCut` and `assignable`, and the sampler's "before the lock" ordering
+  beyond the one driven order check.
+- **Mistakes of mine worth keeping:** `qa1Ctx_` already declares
+  `QA_STATUSES` — a second `var` in the sandbox is a redeclaration error, not
+  a shadow. A call the DOM harness auto-answers through `h.run.respond` is
+  NOT recorded in `h.run.calls`; record the arguments inside the responder.
+  `counts.mjs --write` killed part-way leaves the block half-written — run it
+  under `nohup` and check the block before committing.
+- **Visual:** the 17 QA scenarios shot; three are new —
+  `qa-detail-deleted-light-wide`, `qa-detail-deleted-dark-mobile`,
+  `qa-queue-cut-light-wide` — none in CI's gated subset. No overflow, page
+  error or missing fixture. One low-contrast pair, older than the batch and
+  first measured by the new dark scenario: a toned scorecard chip at 3.74:1
+  (FO-28-29).
+- **NOT verified:** nothing ran in a deployed project; the editor suite
+  gained one gate-list entry and was not run; every sheet, mailbox, roster
+  and RPC is a double; the `DoneMs` header's self-heal on a real, older tab
+  was not exercised.
+
+## Cycle 28 Batch 7 — Access, PHI edges and intake state
+
+- **Pure:** nine tests. Six are named "Cycle 28 F29 (driven…)" over a shared
+  loader, `loadTeamRepView_`, that puts the floor and the two builders in the
+  sandbox: the floor as a grid (nobody, one, two, three, and an unknown
+  count); the totals as an allow-list (the exact key set, and that the
+  builder names no outbound and no Spanish key); each group withheld on its
+  own count, coverage needing both halves; the trend (a thin day nulled and
+  marked, the count never sent) and the view without queue or department
+  rows; the endpoint's four counts and the bumped key; the page's sentences
+  with the floor read from the payload. "F61 (Cycle 28)" drives both handbook
+  writers through the limit — refused with no lock taken (a lock counter,
+  and the source order of the count and the lock), counted only for a
+  written row, an unreadable cache let through. "F12
+  (Cycle 28)" drives `kbRecordView`: caller and arguments before the lock,
+  the cap at the constant, and the count gone at the next clock hour. "F55
+  (Cycle 28)" holds the reader's rule beside the server's over a corpus and
+  renders the rewritten body.
+- **DOM:** four drives. "F29 DOM (Cycle 28)" builds the rep payload through
+  the SERVER's own functions (`b7RepView_` extracts them from the server
+  source with the pure harness's `extractRawFunction`) and draws it with the
+  real page — a two-rep day, a four-rep day,
+  and the manager's view of the same numbers. "F70 DOM (Cycle 28)" reads the
+  real card fixture (`i3-card-lines.json`), then removes and adds an image.
+  "F73 DOM (Cycle 28)" dispatches paste events at the Scratchpad, the
+  drawer, a dialog, a field in the shell, the form, and the body. "F55 DOM
+  (Cycle 28)" opens a stored document and asserts no `<img>` for the linked
+  address is ever put on the page.
+- **Older pins that followed the change:** six rep-view pins (the shared
+  loader; the exact key set without queue and department rows; fixtures given
+  cohort counts), three cache-key pins (v11), the transfer-row condition pin,
+  the ED4 reader source pin, and the editor test
+  `test_metrics_getTeamMetrics_nonManagerRejected` (the floor's assertions —
+  not run). Five invariant rows' cache-key literal moved with the code, as
+  the INV-472 pin requires.
+- **The visual mock:** the server's rep-view builders are verbatim copies in
+  `mock.js` (the F4 mirror pin holds them byte-identical), its fixtures carry
+  cohort counts, `?role=rep` serves the rep view and `?teamcohort=2` a
+  two-rep window whose last seven trend days are thin too. Three scenarios —
+  `metrics-team-rep-light-wide`, `metrics-team-rep-held-light-wide`,
+  `metrics-team-rep-held-dark-mobile` — shot and read: no overflow, narrow
+  text, low-contrast pair or page error. None is in CI's gated subset; the
+  rest of the matrix was not re-shot.
+- **Bite-checks: 27 mutations, all bite** (14 DOM, 13 pure). Six needed a
+  second run, for two reasons that are the tool's and mine, not the pins':
+  three read NO BITE because the needle did not name the pin (the pins are
+  "Cycle 28 F29 …"; the needle was "F29 (Cycle 28)" — tests failed, the tool
+  looked for a name that was not there), and three were refused for a double
+  quote in the mutation. **A NO BITE is first a question about the needle.**
+- **Mistakes of mine worth keeping:** jsdom runs no inline `onclick` — a
+  `.click()` on the gallery's remove button did nothing, so the drive asserts
+  the attribute and calls the named function. jsdom has no
+  `isContentEditable`; the paste rule also asks `closest('[contenteditable]')`,
+  which is right in a browser too. Rows returned from the `vm` sandbox fail
+  `deepStrictEqual` across realms — round-trip them through JSON first. A
+  hand-made list of OCR lines produced no card; the real fixture did. F12's
+  first draft renewed its count's expiry with every write, and a pin that
+  only filled the cap would not have seen it — the pin moves the clock an
+  hour.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; every cache, lock, sheet and RPC is a double; no scenario was
+  walked in a browser; a real pre-F44 document with a linked image was not
+  to hand.
+
+## Cycle 28 Batch 8 — Failures and controls that were out of sight
+
+- **Pure:** seven tests. "Cycle 28 F93 (driven)" drives the cue's pure rule
+  (`mtScrollCueState_`) over a grid of widths and scroll positions and the
+  wrapper mark `mtRenderTable_` writes for a pinned table; "Cycle 28 F93: the
+  cue is wired once…" holds the boot wiring, the fold and the pin in the
+  shared table's CSS (the pin's surface and tint read without a fallback,
+  `tr[hidden]` restated) and the three tables that opt in. "Cycle 28 F92 + F85
+  + F86" holds `--tool-tabs-h` and the jump bar's `top`, the form viewer's
+  flex column with no window-height guess, and the phone rule that lets the
+  bar's sentence wrap. "Cycle 28 FO-28-39 (driven)" drives `recordViewEnter`:
+  the cap at the constant, a failed append not counted, an unreadable count
+  let through, the count gone at the next clock hour. "Cycle 28 FO-28-32
+  (driven)" drives `qaAddComment` and `qaSaveScorecard` on a deleted and a
+  live row (nothing appended, no audit row, the sentence by name) and
+  reads `qaDeleteComment`'s source for no deleted test; its partner holds the page's sentence and
+  the frozen test. "Cycle 28 Batch 8: the matrix measures…" holds the
+  `covered` measurement's order (before the screenshots), CI's findings, the
+  new scenarios in the subset, and that each names the box it holds. No pin
+  forbids `scrollIntoView` in a hook — the rule is held by the visual bites
+  and INV-566.
+- **DOM:** three drives. "Cycle 28 F93 DOM" draws a table wider than its
+  card, scrolls it, resizes it, and draws one that fits (no mark). "Cycle 28
+  F91 DOM" fails the tree read by `{error}` and by transport and reads the
+  main panel, then presses Try again. "Cycle 28 FO-28-32 (DOM)" opens a
+  deleted recording's detail with a scorecard and a comment and a live one.
+- **The visual matrix:** a `LAPTOP` width (1100×900); a new measurement,
+  `covered` (scenario option `uncovered: [selector]` — each box hit-tested 4px
+  inside its four corners; something on top, a clipping ancestor, the
+  window's edge, or not found, is a finding); six new scenarios
+  (`qa-queue-actions-light-laptop` / `-tablet`, `manage-punches-light-laptop`
+  / `-half`, `admin-team-light-laptop` / `-half`) and `uncovered` on five
+  existing ones. CI's subset gained the three laptop scenarios and passed. A
+  wider re-shoot (the metrics, manage, QA, coaching, admin, training,
+  employee-doc, Spanish and Dept Request scenarios) found no layout finding —
+  its contrast findings were not read. `probe.mjs` (new) measures one screen
+  from a JSON description — a before/after tool, not a gate.
+- **Older pins that followed the change:** the F48 pin (a deleted
+  recording's sentence), PR4-5 (the coaching fold), the Team Members fold pin
+  (900px → the container query and 1023px), and the T6 ratchet's
+  grandfathered list (`mt-detail` has a rule now; the list shrank by one).
+- **Bite-checks:** 17 source mutations — 16 bite (6 DOM, 10 pure); `max > 1`
+  in `mtScrollCueState_` is an equivalent mutant (the two comparisons after it
+  imply it), recorded, and `x < max - 1` bites in its place. 7 visual
+  mutations, each a fix undone, rebuilt and shot: 6 fire `covered` across ten
+  scenarios; F86's cannot — the scenario holds Try again, not the cut
+  sentence (FO-28-44). The first visual bites found two faults in the new
+  check (g116's thirty-fourth and thirty-fifth): measured after the matrix's
+  own scroll, and hooks whose `scrollIntoView` scrolled the wrapper too.
+- **A mistake of mine worth keeping:** an unescaped apostrophe in a pin title
+  left `run.js` unparseable in a local commit; caught before the push.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run (no editor test was added for the two refusals — the pure pins
+  drive the real server functions); no scenario was walked by a person;
+  Safari and Firefox were not measured.
+
+## Cycle 28 Batch 9 — Keyboard, dark mode, small things
+
+- **Pure:** nine tests. "Cycle 28 F90" holds the five dark-mode pairs the
+  matrix measured; "Cycle 28 F94" the root `color-scheme` per mode, the print
+  block's light one and the Spanish selects' class; "Cycle 28 F88 (driven)"
+  the `data-stick` mark `mtRenderTable_` writes and the Team table's opt-in;
+  "Cycle 28 F96(a)+(e)" the Spanish subtitle and the Reference cap read from
+  `--tool-tabs-h`; "Cycle 28 F96(b) (driven)" `edCopyRefused_` over an
+  altered text, an altered signature record and a clean one; "Cycle 28
+  F96(d) (driven)" `drDeptCounts_` over requests in and out of the range;
+  "Cycle 28 F72" the open Flow node's rule; and two derived nets — "Cycle 28
+  F83" (a class the shared reader emits that `web-app/` styles is styled in
+  `handbook-app/` too; it bit on its first run, on `kb-draft-banner`, before
+  the re-sync) and "Cycle 28 F89" (an icon-only `<button>` carries a name;
+  its known list only shrinks — FO-28-50).
+- **DOM:** two drives. "Cycle 28 F96(c)" fails the Log read with nothing
+  kept and reads a dash on every chip, then reads again and counts; "Cycle 28
+  F72" opens and closes a Flow view team node. MRD-4's drive gained the
+  card's dialog role, its label and Enter / Space on a mark; "F14 + F44 DOM"
+  draws an altered document with no copy buttons and still drives the refusal
+  inside `edOpenCopy_`.
+- **Older pins that followed the change:** V-9 (the Reference cap's
+  literal) and MRD-8 (the print block's first line).
+- **Bite-checks:** 21 source mutations — 20 bite (5 DOM, 15 pure). Renaming
+  only the handbook copy's base `.kb-draft-pill` rule did not bite: the net,
+  like the T6 ratchet, counts any rule naming the class, and
+  `.kb-man-ix .kb-draft-pill` remained — recorded in g116 as the
+  thirty-sixth lesson; taking every rule away bites. Ten mutations were first
+  refused by `bite.sh` for a double quote and were re-run from mutation files,
+  each checked to apply before it ran.
+- **The visual matrix:** no new scenario. The dark contrast sweep over 104
+  dark scenarios went from six low pairs to none; CI's subset and the axe run
+  passed; a re-shoot of the scenarios over the areas touched found no
+  overflow, low-contrast pair or page error.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run (no server code changed); no scenario was walked by a person;
+  Safari and Firefox were not measured.
+
+## Cycle 28 Batch 10 — Reference tables and imports
+
+- **Pure:** seven tests and one case. "Cycle 28 F4 (driven)" fails a changed
+  picture's fetch and reads the kept key with its OLD signature (none when
+  nothing was stored), then that the next plan fetches again; "Cycle 28 F5
+  (driven)" reads a grid of Accepts cells through `locCityAccepts_` (refusals,
+  no-limit phrases, part and unsure words, single letters) and the check's yes
+  / cannot tell / no order; "Cycle 28 F6 (driven)" previews, changes the fake
+  tab, and reads the refusal with nothing written; "Cycle 28 F7" holds the
+  import to `sheetReplaceBody_` with its header and no `clearContents`
+  (wiring); "Cycle 28 F8 (driven)" reads names and State cells through
+  `insStatesIn_`; "Cycle 28 F9 (driven)" cuts both KbFeedback readers and the
+  request list and reads `cutFrom` and the page's note, an empty list
+  included; "Cycle 28 F10(a) (driven)" files a late misspelled plan and reads
+  it listed. The OOP-B block gained "Cycle 28 F10(b)", a quote keyed by one
+  code of a multi-code cell.
+- **Older pins that followed the change:** the ADM-05 driven pin (now "ADM-05
+  (cycle 23) + Cycle 28 F7" — a 1,200-row import over a 1000-row grid, and a
+  failing write that leaves the old rows; the old ADM-05 wiring pin was
+  replaced), DT-3, the cycle 26 F37 fingerprint pin (two parts; "put back
+  unchanged" is "still in place"), the 26post O2 plan pin, the Payor 2
+  certain-state pin ("BCBS of Ohio and IL plans" is certain of OH only), the
+  S2 raw-writer list (`kbImportDataTable` left it), and the loader for
+  `locCityAccepts_`. The `adm05Sheet_` fake drops trailing blank rows and
+  cells, as `getDataRange` does, so a write over a longer table can be read
+  back; the import contexts load `sheetReplaceBody_` in place of
+  `kbEnsureGrid_`. The split manifest was regenerated (`oopImageFailRow_` in,
+  `kbEnsureGrid_` out).
+- **Bite-checks:** 13 source mutations, all bite — F4, four for F5, F6, two
+  for F7, F8, two for F9 and one each for F10(a) and (b). Every mutation ran
+  from a mutation file with `--fn`.
+- **DOM:** no change. **The visual matrix:** not re-shot — no mock draws the
+  new city line, the tail notes or the import refusal (FO-28-55).
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S266 and the scenarios Batch 10 extended (S71, S130, S181, S238,
+  S252) were not walked; the preview's added full-table read was not timed
+  (FO-28-54); the Accepts vocabulary was not read against the real sheet
+  (FO-28-53).
+
+## Cycle 28 Batch 11 — Config saves and server lows
+
+- **Pure:** eleven tests. "Cycle 28 F15 (driven)" ×3 — the keyed-map merge
+  grid (added, edited and removed keys; a key moved differently is a
+  conflict, the same value is not), `saveDepartmentEmails` from a page left
+  open (THE REGRESSION: another admin's department survives, a stale stamp
+  merges, no stamp is refused), and a member set that merges beside a
+  templates save that is refused by name with its stored value untouched;
+  "Cycle 28 F15" ×2 — a derived net holding every Config save to
+  `adminCfgSave_('<card>'`, `getAdminConfig` to `cfgStamps`, the mock to a
+  stamp per card, and the page to `cnCfgBaseline_` / `cnCfgRebase_`;
+  "Cycle 28 F36 (driven)" — the copy's columns and order are the table's;
+  "Cycle 28 F27 (driven)" — present by activity, lunch, clocked out, the
+  Philippines team and an unread presence map; "Cycle 28 F28" — a derived net
+  over every `spanishVmFold_` call's `seen`; "Cycle 28 F33 (driven)" — a late
+  Queue Split moves the stamp, another column does not, a tab without the
+  header reads no more; "Cycle 28 F56" — the pure cutoff and owed grid, and a
+  driven recap that fails one week and sends both the next.
+- **Older pins that followed the change:** ten legacy Config save pins run in
+  sandboxes with no `adminCfgSave_` — a stand-in, `loadAdminCfgFastPath_`,
+  runs the save's write callback, and the client call regexes expect the
+  baseline argument; batch-5, A7, A9, M6, the Spanish-members pin, QA-15,
+  QA-24, BCV-4, BRK-4 and C-N8 (the saves' new signatures); the R1 recap pin
+  and the cycle 26 F44 window regex (the earliest owed cutoff); the FQ10 read
+  list (one more header read); the M1, DQ1 and DS2 source pins and the F35,
+  DQ1, DT1 and S1+S3 DOM drives (the copy's new order). `Tests.js`'s
+  property-size guard test sends a stamp.
+- **Bite-checks:** eight source mutations, all bite (pure), each through
+  `bite.sh --fn` from a mutation file — the stamp check, the merge's conflict
+  line, the Rep column's copy, the presence rule, the `seen` set, the Queue
+  Split read, and two in the recap (the owed map never written; the owed rep
+  given the team cutoff).
+- **Visual:** `admin-config-light-wide`, `metrics-team-light-half` and
+  `metrics-team-dark-wide` re-shot — no page errors, no missing elements,
+  overflow 0; the mock's `getAdminConfig` gained `cfgStamps`.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S267 was not walked; the merged value is not repainted until a
+  reload (FO-28-56).
+
+## Cycle 28 Batch 12 — Small client items
+
+- **Pure:** five tests. "Cycle 28 F41" — a driven Day Edit save over a fake
+  Timesheet: a moved suggested lunch (or only its Lunch In) clears column J on
+  both lunch rows, a save that moves only the Clock In keeps the mark, and the
+  pure `managerSugLunchRow_` grid; "Cycle 28 F43" ×2 — `payCloseSummary_` with
+  failed periods beside counted ones, and the pay statement's `boundsError`
+  (source, with the DOM drive reading the words); "Cycle 28 F44 (driven)" —
+  `clkNeedsYouHtml_` for a manager, a CSR preview and no state; "Cycle 28 F95"
+  — the ten fixes held in the source. The T3 resume pin now records column J.
+- **DOM:** four new drives — "Cycle 28 Batch 12 DOM" (a clock refresh answered
+  before and after a punch, then one with none in between; the Adjust list's
+  failure, `{error}` and stale-open cases), "Cycle 28 F16 DOM" ×2 (the pinned
+  tray and History re-asks, capped at two; the form-gone toast), "Cycle 28 F43
+  DOM" (the pay statement's unread dates). Four drives extended: 26post G
+  (focus on the card; Keep puts it away behind the bar, gestures held, Start my
+  day from the bar — the bar's button is called directly, since inline
+  handlers do not run under `runScripts: 'outside-only'`), R14 (the filter box
+  marks nothing Unsaved, with a non-vacuity check that a real edit arms the
+  guard), Batch F 1-on-1 (a void keeps the dialog and the typed note), UI-ESC
+  (the quiz editor mid-save, its focus return, an import for a closed editor,
+  the coaching drawer's focus return).
+- **Older pins that followed the change:** the New day drive's "Keep keeps the
+  card" became "puts it away"; the intake placeholder assertion; the
+  pay-statement mock's `boundsError`; `managerSugLunchRow_` in the two
+  `managerSaveDay` sandboxes; `adpSetSource_` in the resume sandboxes;
+  `empState` in the Needs-you ctx; `ts-recent-row` left `A2_INVERSE_OK`.
+- **Bite-checks:** twenty source mutations, all bite — six pure, fourteen DOM
+  through `bite.sh --dom --only --fn`. The quiz-editor focus mutation first
+  said NO BITE: the drive never moved the focus into the editor, so it never
+  left the opener (g116 — the state the defect needs was not set up). The
+  drive focuses the title field before saving, and it bites.
+- **Visual:** measured with `probe.mjs` before the code commit (the sidebar
+  label and id, the Recent rail, the audit address at 800–1440 px, six
+  handbook tables at 390 px with large text); CI's visual gate passed on the
+  push.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S268 was not walked; Safari and Firefox were not measured.
+
+## Cycle 28 Batch 13 — Tests and tooling
+
+- **Pure:** nine tests. "F65:" ×3 — `bite.sh`, `push-env.sh` and
+  `handbook-push.mjs` each driven as the real script in a throwaway repository
+  with a fake clasp or harness that sends a real signal (`setsid -w` and the
+  process group for `bite.sh`, whose harness runs in a command substitution);
+  the push scripts' dirty-tree refusals and the `PUSH_ALLOW_DIRTY` override.
+  "F66(a)" — the derived stash net over every endpoint's property writes.
+  "F66(b)" — every public lock-taker gated first, driven. "F66(c)" — the new
+  DOM runner driven in subprocesses: a clean run, a red run, a test that never
+  settles, a hung test with a live interval, a slow pass, a fake clock, the
+  DOM_ONLY refusal. "F82" — the guard driven in a vm, and the runner set
+  derived. "F84:" ×2 — `scrollToBottom` over a fake page (a clamping
+  `scrollTop`; a panel, a dialog, a scroller at its end, a dialog at its end,
+  nothing) and the mock's inferred weekdays, Config hooks and coaching picture.
+- **DOM:** no new test; `runDom.js` runs through `dom/runner.js`, 604 passed.
+- **Editor suite:** `test_managerGates_rejectNonManager`, the two tag tests and
+  the KB AI settings test stash what their endpoints write; every `test_*`
+  refuses prod on its own. Not run (needs the DEV instance).
+- **Bite-checks:** thirteen, all bite. The first handbook-signal run said NO
+  BITE with one test red — its needle was wrong (g116's thirty-ninth). The
+  `bite.sh` trap was checked by hand: the old script left its mutation on a
+  signal.
+- **Visual:** every mobile, compact and tablet scenario shot; the first run
+  flagged eleven repeats of scrollers already at their end, which led to the
+  room-left rule, and the eleven re-shot clean. CI's visual gate passed.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S1, S2, S205, S209 and S269 were not walked.
+
+## Cycle 28 Batch 14 — Docs and job lows
+
+- **Pure:** seven tests. "F75:" — the gotcha index lines are rule · trigger ·
+  pointer (a Detail link each, a bounded Verify) and each decision one link on
+  its own line. "F67:" — the four statements. "F17: a run skipped" — the stamp,
+  `digestSkipOf_` (a mark under a moved heartbeat is not read) and the jobs-table
+  row driven, with a derived net over every `mailSkippedOutcome_` site. "F79(a)"
+  — through the shared `eodRun_` runner (lifted out of the Seams F2 test, with
+  `readAutomationErrors_` / `parseTimestampMs_` stubs and a moved clock).
+  "F79(b)" — `notifyRepOfFormSubmission_` driven for a departed and a present
+  sender. "F62(a)" — the reminder run driven with `LockService` replaced by a
+  busy lock that records its wait. "F62(b)" — a burst through the windows.
+- **Changed pins:** D2d now measures bytes (180,000) and caps each index line
+  (600); PR4-4 and the two R1 pins accept the skip stamp's third argument (and
+  the Spanish escalation's re-stamp); the Seams F2 end-of-day drive runs
+  through `eodRun_`.
+- **DOM:** no new test; 604 passed.
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** ten, all bite — the skip mark, the client's Skipped branch,
+  the weekly skip's reason, the end-of-day guard, the reroute filter, the
+  claim's busy branch and its wait, the old count commit, a gotcha line past
+  600 characters, and the old India wording.
+- **Visual:** `admin-system-*` shot clean; a scratch drive of the Automation
+  detail fold read the weekly row as Skipped with its reason. CI's visual gate
+  passed.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S270 was not walked.
+
+## Cycle 28 Batch 15 — QA, quiz and intake lows
+
+- **Pure:** eight tests in "Cycle 28 Batch 15 — remaining lows". "F52(a)
+  (driven)" — two uploads of one file racing past begin; the second finish
+  answers `duplicate` and writes nothing. "F52(b)" — `qaNoSuggestWhy_`'s five
+  reasons and the outbound-only rep suggested; "F52(b) (driven)" — the call
+  report read with an Outbound Calls tab by header and span, its `seen` days,
+  and an unreadable tab that leaves `outbound: false`. "F52(b)/(c)" — the
+  page's reason text and `qaUploadEndToast_`. "F52(d)/(e)" — the timeline's
+  `hidden` and the sort key, driven. "F59 (driven)" — `quizVersion_`, the
+  refusal in `submitQuizAttempt` (before the lock, nothing appended) and in
+  `hbSubmitQuiz` (before the count check and the per-reader window). "F57:" —
+  the preview's image snapshot, `intakeDecodeImages_`'s count, the subject
+  sequence. "F58 + FO-28-62:" — the copy line written by the copy's answer, and
+  the HR store's wording.
+- **Changed pins:** seven test doubles that encoded the old behaviour — the
+  TRN-1 drive's extract list (`quizVersionRefusal_`, the refusal constant);
+  `hbServer_`'s Utilities mock gained `computeDigest` (HB3.2-b/c, HB3.3-b,
+  HB3.4-c, F61); the QA-R2 shown-name pin (bound to the old inline duplicate
+  check); the R6 begin pin and the qa1 fixtures (the `qa_active_v2_` key, an
+  Outbound tab in the CDR mock); the `qa2dWho_` DOM drive (carries `why`).
+- **DOM:** two new drives — "F57 DOM" (a late image after a reset is dropped,
+  the next patient's kept) and "F58 DOM" (the dialog reads "Not copied" on a
+  refused copy and "Copied" on one that worked).
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** twelve, all bite, each scoped with `--fn` — the finish's
+  duplicate branch, the `notYet` reason, the outbound flag, the end toast's
+  tone, the timeline's `hidden`, the Team Tools refusal, the handbook refusal,
+  the send's preview-images check, the late-image guard (DOM), the copy line
+  (DOM), the sort key and the page's reason text.
+- **Visual:** the visual fixture's unsuggested QA group now carries
+  `why: {several: 1}` and `outbound: true`. `qa-queue-*` (light wide, mobile,
+  tablet; dark wide), `qa-detail-light-wide` / `-mobile`, `intake-pmd-light-wide`
+  and `intake-pap-light-wide` shot clean (no findings, no errors); the panel
+  read "Nobody is suggested: more than one of them took calls then.".
+  Chromium only.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S271 was not walked.
+
+## Cycle 28 Batch 16 — The this-cycle follow-ons
+
+- **Pure:** three new tests in "Cycle 28 Batch 16 — the this-cycle
+  follow-ons". "FO-28-21 + FO-28-26" — `VARIANT_FIXTURES` driven in a mock
+  window: `jobfail`'s keys against the server's return sites, its partial and
+  failed rows, the populated fixture unchanged, `rosterfail`'s `{error}`, and a
+  `?hangrpc=` read that never answers and is not counted missing (INV-610).
+  "FO-28-26: a request being decided…" — `adjSetDeciding_` sets and removes
+  `aria-busy` / `aria-disabled` (INV-611). "FO-28-27: the day table's dash…" —
+  no inline dash colour, the `.tcal-dash` class and its dark warn-row rule.
+- **Extended pins:** F89 (+ FO-28-50) lost its KNOWN list and asserts no
+  icon-only button lacks a name; F90 (+ FO-28-29) covers six pairs, the QA
+  "No" chip included; INV-472 (+ FO-27-6) refuses an elided `…_vN` key, with a
+  driven case.
+- **Visual:** seven new scenarios — `qa-log-dark-mobile`,
+  `admin-system-jobfail-light-wide`, `admin-system-jobfail-dark-mobile`,
+  `coaching-rosterfail-light-wide`, `coaching-drawer-loading-light-wide`
+  (`?hangrpc=getEmployeesList`), `empdocs-issue-rosterfail-light-wide`,
+  `manage-adjust-ticked-light-wide` — and two mock modes, `?fixture=<variant>`
+  and `?hangrpc=`. All shot clean after the fixes. FO-28-27 was found by
+  moving the shot's date ±14 days with a preload that is not in the repository
+  (FO-28-11), and re-shot on its two failing dates.
+- **DOM:** unchanged (606).
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** eight, all bite — the revision-history close name, the dark
+  "No" chip rule, the dark dash rule, an inline dash colour, `aria-disabled`
+  in `adjSetDeciding_` (`--fn`), the variant's partial status, the hang line,
+  and the elided-key check.
+- **NOT verified:** nothing ran in a deployed project; S272 was not walked.
+
+## Cycle 28 Batch 17 — The operator's decisions (F18, F31, F-09, FO-28-45)
+
+- **Pure:** four new tests in "Cycle 28 Batch 17 — F18, F31, FO-28-45, F-09",
+  with two helpers (`b17Adp_`, a Timesheet double; `b17Eod_`, the EOD job's
+  context):
+  - "F18" drives the end-of-day job on a Saturday: clocked in, `ADJ-` ClockIn, no clock-in, and an unreadable Timesheet named in the run's problems (INV-613).
+  - "F31" drives `holidayCalendarUnreadable_` / `mailHolidayMap_` over the CDR store unset, absent, empty, unreadable and throwing. It also checks the health report and the `holidays` finding, with a derived net: no routine-mail plan is handed `companyHolidayMap_` (INV-612).
+  - "F-09" drives the notice's states and both renderers (INV-614).
+  - "FO-28-45" drives `mtCardSortHtml_`'s emission rules and names (INV-615).
+- **Test doubles updated:** `autoContract_` (`mailHolidayMap_` delegates to the context's map, `eodClockedInDays_` answers `{}`, `eodReminderDue_` is loaded for real), `b14Ctx_` / `e2Ctx_` (`payrollHolidayNotice_`), the R1 pin, three jobs-table pins (`mtCardSortHtml_`), the A2 fixture (`holidayCalendar`), and the DQ3 regex (the fourth argument).
+- **DOM:** one new drive — the "Sort by" select and the direction button re-sort through the headers' handler and keep focus. jsdom's `outside-only` mode runs no inline handler, so the drive runs the attribute's own code with the element as `this`.
+- **Visual:** one new scenario, `qa-queue-dark-mobile`; both getAutomationHealth fixtures carry `holidayCalendar: null`. Eight QA, Admin and Manage scenarios were shot clean. No scenario draws the F31 finding or the F-09 notice (FO-28-69).
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** eleven, all bite — `eodReminderDue_` → true, the failed-read count, `'unavailable'`, `mailRunToday_` back on `companyHolidayMap_`, the holidays finding, the notice, the export dialog, the close card, `getPayPeriodClose`'s field, the sortable filter, and `el.focus()` (DOM).
+- **NOT verified:** nothing ran in a deployed project; S273 was not walked.
+- **FO-28-67 (same day):** one new pure test, "FO-28-67 (Cycle 28): the
+  handbook's holiday copy says when Team Tools could not READ the calendar…".
+  It drives `kbHolidayMirror_` through the real `holidayCalendarUnreadable_`
+  (unreadable, throwing, absent, empty, no CDR store), `hbHolidaysKnown_` on an
+  unreadable and a stale copy, a reminder run on Veterans Day, and Team
+  progress's federal line. The FO-26-49 pin's context stubs the new helper.
+  Three bite-checks, all bite: the mirror's early return, the handbook's
+  `unreadable` branch, and the page line.
+
+## Cycle 28 Batch 18 — The seams audit's open defects, rebuilt (FO-27-4)
+
+- **Pure:** eight new tests:
+  - "SF-9" drives `oopImageTokenFetch_` / `oopImageRedirectTarget_`: a redirect off Google loses the token, one on Google keeps it by hand, a loop stops at four hops. A derived net checks every function that holds the token fetches only fixed Google addresses (read from the RAW source — `stripJsComments_` cuts `https://`), the image retry excepted and shape-checked; at least eight holders (INV-538).
+  - "SF-1" drives `spanishNotifyAll_` with an off assignee: no note, handed to the summary path (INV-527).
+  - "SF-6" drives `cnNoteMissing_` and its three consumers (INV-532).
+  - "SF-7" drives `updateCallNote` clearing the day after its write, and a derived net classifies every server function that writes a rep's Notes sheet (INV-533).
+  - "SF-10" drives the import toast and the preview line, and a derived net checks every server …Warning(s) property has a page reader (INV-535).
+- **THE NET (26post N)** gains `restSenders`, derived from the Gmail send endpoint in the raw source, and `DELEGATED.spanishSendAssignOnThread_ = ['spanishNotifyAll_']`; its floor is now 26.
+- **Test doubles updated:** the O2 test loads the new image helpers; the R2b test stubs `notifyEmailWanted_`; V-14 and the visual `getMyMetrics` fixture read `noteMissing` (was the unused `missingCount`).
+- **DOM:** two new drives — SF-5 (a rep's All open and Needs attention name the cut list, both counts; nothing when neither; a second `boot()`, since the view cache holds the first payload) and SF-6 (the strip reads 60% and "File 4 missing"; an older payload falls back).
+- **Visual:** no new scenario; clock-light-wide, clock-dark-wide and clock-coverage-error-light-wide shot clean.
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** fourteen, all bite, each scoped with `--fn`.
+- **NOT verified:** nothing ran in a deployed project; S274 was not walked.

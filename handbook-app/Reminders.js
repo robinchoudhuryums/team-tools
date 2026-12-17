@@ -41,6 +41,10 @@ const HB_REMINDERS_LEASE_MS = 900000;  // a run's claim, fifteen minutes — lon
 // so a run whose record still says `running` past this was CUT OFF — its claim
 // is released early, the next run says so, and the admins are emailed.
 const HB_REMINDERS_RUN_MAX_MS = 420000;
+// Cycle 28 F62(a): how long the daily run waits for the lock before it calls the
+// handbook busy. A reader's sign-off or quiz holds it for a moment; the trigger
+// has the time to wait, where a page does not (HB_LOCK_WAIT_MS).
+const HB_REMINDERS_CLAIM_WAIT_MS = 60000;
 // FO-26-49 (26post): Team Tools refreshes its copy of the company holidays
 // nightly; one older than this is not trusted (the nightly job has stopped).
 const HB_HOLIDAY_MIRROR_MAX_DAYS = 7;
@@ -147,7 +151,10 @@ function hbReminderWorkday_(iso) {
  *  for `todayIso`. {known, dates: {iso: true}, source, why}: not known when the
  *  copy is missing, malformed, from the future or older than
  *  HB_HOLIDAY_MIRROR_MAX_DAYS — then the run sends on a weekday as before and
- *  SAYS the holidays were not known (never read as "no holiday", INV-187). */
+ *  SAYS the holidays were not known (never read as "no holiday", INV-187).
+ *  FO-28-67: a copy whose source is 'unreadable' (Team Tools could not read
+ *  the Company Holidays tab) is not known either — Team Tools' own routine mail
+ *  goes out on weekdays then (F31), and so do these, with the reason. */
 function hbHolidaysKnown_(h, todayIso) {
   const out = { known: false, dates: {}, source: '', why: '' };
   if (!h || !Array.isArray(h.dates) || !/^\d{4}-\d{2}-\d{2}$/.test(String(h.checked || ''))) {
@@ -157,6 +164,10 @@ function hbHolidaysKnown_(h, todayIso) {
   const age = Math.round((Date.parse(String(todayIso) + 'T12:00:00Z') - Date.parse(h.checked + 'T12:00:00Z')) / 86400000);
   if (!(age >= 0) || age > HB_HOLIDAY_MIRROR_MAX_DAYS) {
     out.why = 'Team Tools\' copy was last refreshed ' + h.checked;
+    return out;
+  }
+  if (h.source === 'unreadable') {
+    out.why = 'Team Tools could not read the company holiday calendar' + (h.why ? ': ' + String(h.why).slice(0, 160) : '');
     return out;
   }
   h.dates.forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(String(d))) out.dates[d] = true; });
@@ -176,6 +187,29 @@ function hbRemindersStamp_(props, out) {
   return out;
 }
 
+/** PURE (Node-pinned) — F60 (Cycle 28): what a run that SENDS NOTHING (off, a
+ *  weekend, a holiday) may write over the last record. Those early returns
+ *  stamped their own outcome first, so Friday's cut-off run — a record still
+ *  `running` — was replaced on Saturday by `idle`, and Monday's run found
+ *  nothing to report. Returns {write, pending}:
+ *   · the record is `running` and NOT yet past any execution's length → another
+ *     run is in progress: write nothing (it records its own outcome);
+ *   · the record is a cut-off run, or already carries one that has not been
+ *     reported (`cutOffPending`) → write, and carry its start time forward;
+ *   · anything else → write, nothing to carry. */
+function hbQuietRunKeeps_(prev, nowMs) {
+  const p = prev || {};
+  if (hbRunCutOff_(p, nowMs)) return { write: true, pending: Number(p.at) };
+  if (p.status === 'running') return { write: false, pending: 0 };
+  return { write: true, pending: Number(p.cutOffPending) > 0 ? Number(p.cutOffPending) : 0 };
+}
+/** F60 — record a quiet run (see hbQuietRunKeeps_) and hand its outcome back. */
+function hbRemindersQuietStamp_(props, out) {
+  const keep = hbQuietRunKeeps_(hbRemindersOutcome_(), Date.now());
+  if (!keep.write) return out;
+  if (keep.pending) out.cutOffPending = keep.pending;
+  return hbRemindersStamp_(props, out);
+}
 /** PURE (Node-pinned) — FO-26-95: was the run this record describes cut off?
  *  A record still `running` longer than any execution can last. */
 function hbRunCutOff_(o, nowMs) {
@@ -218,15 +252,18 @@ function hbRemindersAlert_(out, url) {
 function hbSendTrainingReminders() {
   if (!hbOwnerCall_()) return { error: 'Only the handbook\'s owner can run this.' };
   const props = PropertiesService.getScriptProperties();
-  if (!hbRemindersOn_()) return hbRemindersStamp_(props, { status: 'off', skipped: 'Reminders are off — set ' + HB_REMINDERS_PROP + ' to on.' });
+  // F60 (Cycle 28): the three returns below send nothing, and must not write
+  // over a run that was cut off — hbRemindersQuietStamp_ carries it forward
+  // (`cutOffPending`) until a run that sends can tell the admins.
+  if (!hbRemindersOn_()) return hbRemindersQuietStamp_(props, { status: 'off', skipped: 'Reminders are off — set ' + HB_REMINDERS_PROP + ' to on.' });
   // 26post R8 (FO-26-31): not on a weekend. Nothing is owed for the day: the
   // next workday's run emails everyone still overdue.
-  if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
+  if (!hbReminderWorkday_(hbDay_(new Date()))) return hbRemindersQuietStamp_(props, { status: 'idle', skipped: 'Not sent on a weekend — reminders go out Monday to Friday.' });
   // FO-26-49: nor on a company holiday, from Team Tools' copy of the calendar.
   let hol;
   try { hol = hbHolidaysKnown_(hbSearchConfig_().holidays, hbDay_(new Date())); }
   catch (e) { hol = { known: false, dates: {}, why: 'the copy could not be read: ' + String(e && e.message || e) }; }
-  if (hol.dates[hbDay_(new Date())]) return hbRemindersStamp_(props, { status: 'idle', holiday: true, skipped: 'Not sent on a company holiday.' });
+  if (hol.dates[hbDay_(new Date())]) return hbRemindersQuietStamp_(props, { status: 'idle', holiday: true, skipped: 'Not sent on a company holiday.' });
   const holNote = hol.known ? (hol.source === 'federal' ? { holidaysFederal: true } : {}) : { holidaysUnknown: hol.why };
   // One run at a time: a claim taken under the lock, held past it. Two runs at
   // once (the trigger and a press in the editor) each read the sent list
@@ -241,9 +278,10 @@ function hbSendTrainingReminders() {
       const cut = hbRunCutOff_(prev, Date.now());
       if (until > Date.now() && !cut) return { success: false, running: true };
       if (cut) previousCutOff = Number(prev.at);
+      else if (Number(prev.cutOffPending) > 0) previousCutOff = Number(prev.cutOffPending);   // F60: carried over the days nothing was sent
       props.setProperty(HB_REMINDERS_RUNNING_PROP, String(Date.now() + HB_REMINDERS_LEASE_MS));
       return { success: true };
-    });
+    }, HB_REMINDERS_CLAIM_WAIT_MS);   // Cycle 28 F62(a): a trigger can wait out a reader's sign-off
   } catch (err) { claim = { success: false, error: 'The run could not be started: ' + String(err && err.message || err) }; }
   let url = '';
   try { url = hbAppUrl_(props.getProperty(HB_URL_PROP), ScriptApp.getService().getUrl() || ''); } catch (e) { url = ''; }
@@ -254,7 +292,16 @@ function hbSendTrainingReminders() {
   };
   if (!claim.success) {
     // The other run records its own outcome; this one must not write over it.
-    return claim.running ? { skipped: 'Another reminder run is in progress.' } : finish({ status: 'failed', error: claim.error });
+    if (claim.running) return { skipped: 'Another reminder run is in progress.' };
+    // Cycle 28 F62(a): a BUSY lock is not proof of anything — the claim could
+    // not even look. Stamped `failed`, it emailed the admins and wrote over a
+    // record still `running` from a run in progress. While that record stands
+    // (not yet cut off), this run steps aside like a run that saw the claim.
+    if (claim.busy) {
+      const cur = hbRemindersOutcome_();
+      if (cur && cur.status === 'running' && !hbRunCutOff_(cur, Date.now())) return { skipped: 'The handbook was busy, and another reminder run is recorded as in progress.' };
+    }
+    return finish({ status: 'failed', error: claim.error });
   }
   claimed = true;
   // A run the platform cuts off records nothing more, so it says it started.

@@ -169,6 +169,25 @@ function drListView_(list, listKey) {
     .slice().sort(drSortCmp_(drSortFor_(listKey)));
 }
 function drRangeActive_() { return DR_RANGE.preset !== 'all'; }
+/** PURE (Node-pinned) — Cycle 28 F96(d): the department chips' names and
+ *  counts. Names: every department on any loaded request (a selection is kept
+ *  while its department is loaded). Counts: each request ONCE (it can sit in
+ *  Mine, Incoming and the team list at once — drViewItems_'s rule), and only
+ *  inside the date range, which is what the lists below show. */
+function drDeptCounts_(data, range, nowMs) {
+  const seen = {}, counts = {};
+  ['mine', 'incoming', 'allOpen', 'recentResolved'].forEach(function (k) {
+    ((data && data[k]) || []).forEach(function (r) {
+      if (!r) return;
+      const id = String(r.requestId || '');
+      if (id && seen[id]) return;
+      if (id) seen[id] = 1;
+      const inRange = drInRange_(r.createdMs, range, nowMs);
+      drDeptsOf_(r).forEach(function (dn) { counts[dn] = (counts[dn] || 0) + (inRange ? 1 : 0); });
+    });
+  });
+  return { names: Object.keys(counts).sort(), counts: counts };
+}
 /** PURE (26post R3) — the loaded requests the date range alone keeps out of
  *  view: every list's rows, each request once, that the department chips would
  *  show but the range does not. { total, open }. */
@@ -557,18 +576,18 @@ function drRender_(area, data, errorMsg) {
       (oldestMs ? 'nothing sent before ' + esc(new Date(oldestMs).toLocaleDateString()) + ' is loaded, whatever the date range.' : 'older entries aren’t listed.') + '</div>'
     : '';
 
-  const mineAll = (data && data.mine) || [];
   const strip = drKpiStripHtml_(data);
   // Round 3 — the department chip bar. Universe + counts from EVERY list in
   // the payload (a chip renders even for a dept only present in the manager
   // team-wide list). Prune selections for departments that left the payload
   // so a stale selection can't silently filter everything out.
-  const allItems = mineAll.concat((data && data.incoming) || [], (data && data.allOpen) || [], (data && data.recentResolved) || []);
-  const deptCounts = {};
-  allItems.forEach(function (r) {
-    drDeptsOf_(r).forEach(function (dn) { deptCounts[dn] = (deptCounts[dn] || 0) + 1; });
-  });
-  const deptNames = Object.keys(deptCounts).sort();
+  // Cycle 28 F96(d): the COUNT beside each name is what the lists can show —
+  // each request once, inside the date range — as the view chips count; it
+  // counted every loaded row, a request once per list it sat in, past the
+  // 30 days the lists open on. The names still come from every loaded row.
+  const dc = drDeptCounts_(data, DR_RANGE, Date.now());
+  const deptCounts = dc.counts;
+  const deptNames = dc.names;
   DR_DEPT_FILTER = DR_DEPT_FILTER.filter(function (dn) { return deptNames.indexOf(dn) >= 0; });
   const mkDeptChip = function (key, label) {
     const on = (key === '*') ? !DR_DEPT_FILTER.length : DR_DEPT_FILTER.indexOf(key) >= 0;
@@ -615,6 +634,19 @@ function drRender_(area, data, errorMsg) {
 // NOTHING when the list is complete (or when an older server omits the total),
 // so the common case is unchanged and a client on a not-yet-redeployed server
 // degrades to today's behaviour instead of showing "showing 12 of undefined".
+/** PURE (Node-pinned) — Cycle 28 Batch 18 (SF-5): the cap note of a rep's Needs
+ *  attention and All open views, which merge their own requests and the desk's
+ *  incoming — each capped on its own. Names each list that was cut short, with
+ *  both counts; nothing when neither was, or a total is absent (an older server). */
+function drRepOpenCapNoteHtml_(data) {
+  const d = data || {};
+  const parts = [];
+  [['mine', 'mineTotal', 'yours'], ['incoming', 'incomingTotal', 'incoming']].forEach(function (x) {
+    const shown = (d[x[0]] || []).length, t = Number(d[x[1]]);
+    if (d[x[1]] != null && isFinite(t) && t > shown) parts.push(x[2] + ' ' + shown + ' of ' + t);
+  });
+  return parts.length ? ' <span class="dr-cap-note">not every request is listed — showing ' + parts.join(', ') + '</span>' : '';
+}
 function drCapNoteHtml_(shown, total) {
   const t = Number(total);
   if (!isFinite(t) || t <= shown) return '';
@@ -1115,7 +1147,11 @@ function drListHtml_(data) {
   const all = drViewItems_(d, view);
   const list = drListView_(all, view);
   const cap = DR_VIEW_CAP[view] || [];
-  const capNote = (cap[0] && (d.isManager || cap[0] !== 'allOpen')) ? drCapNoteHtml_((d[cap[0]] || []).length, d[cap[1]]) : '';
+  // Cycle 28 Batch 18 (SF-5): a rep has no team list — their Needs attention and
+  // All open views are their own requests and the desk's incoming, two capped
+  // lists, so either cut short is said (INV-169).
+  const capNote = (!d.isManager && cap[0] === 'allOpen') ? drRepOpenCapNoteHtml_(d)
+    : cap[0] ? drCapNoteHtml_((d[cap[0]] || []).length, d[cap[1]]) : '';
   let head = DR_VIEW_HEADS[view] || 'Requests';
   if (view === 'incoming' && d.myDepts && d.myDepts.length) head += ' · ' + d.myDepts.join(', ');
   if (view === 'resolved') head += ' · yours, and others’ in the last ' + (d.reopenDays || 7) + ' days';
@@ -2130,7 +2166,11 @@ function drFmtMin_(min) {
   .dr-crm { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; cursor: pointer; min-width: 0; }
   .dr-crm.is-busy { opacity: .6; }
   .dr-crm-box { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-  .dr-crm-who { display: block; max-width: 150px; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+  /* F95 (Cycle 28): `break-word`, not `anywhere` — `anywhere` lets the table
+     size the column as if the address could break between any two letters,
+     and it did ("avery@umsup|ply.com"). Now a break falls between the address
+     and its date, and inside an address only when one alone is wider than 150px. */
+  .dr-crm-who { display: block; max-width: 150px; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; overflow-wrap: break-word; }
   .dr-crm-who:empty { display: none; }
   /* On a phone each request is a card (label · value), never a table that
      scrolls sideways inside its wrapper — the E1 delivery-table shape. */

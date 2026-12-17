@@ -775,6 +775,177 @@ Resolve selected reads and writes once for the selection (INV-549), and a
 request someone else had already resolved reads plain "resolved", never
 "marked in app" — see [c28-batch-3](design-decisions.md#c28-batch-3).
 
+**Cycle 28 Batch 4 (2026-12-14):** Email notifications and the daily brief —
+with the brief on, Settings → Email notifications says which emails arrive
+inside it, on a note and on each row; an email a manager turned off is left
+out of their brief; a manager who turned the brief off is sent the separate
+morning digests they left on (INV-551). After a brief that failed, the
+separate digests send on the next workday even across a weekend (INV-552).
+Admin → System — a job whose last run stamped a failure reads Failed, or Ran
+in part, in the Automation jobs table (INV-489); a delivery log that could not
+be written is a finding on the health dot for 48 hours (INV-265). Stats — the
+hourly read-ahead no longer reports the windows it left for the next hour as
+a failure (INV-502). Handbook app — a reminder run cut off before a weekend
+or a holiday is reported by the next run that sends (INV-553) — see
+[c28-batch-4](design-decisions.md#c28-batch-4).
+
+**Cycle 28 Batch 5 (2026-12-14):** Manage Time — Team Punches draws an
+activity flag only for a day the activity store still holds, by the guard Day
+Edit uses (INV-187); the adjustment queue keeps its ticks and its in-flight
+rows across its own reload (INV-556). Dashboard — Needs-you's Team half counts
+a missed clock-out for every rep, as Manage Time lists them (INV-554). Team
+Notes — the unresolved-action badge and the Admin KPI leave out offboarded
+reps (INV-183). Training & Employee Docs — Issue Docs comes back as a blank
+draft (INV-555) and says when the employee list could not be read; Coaching's
+Log-coaching drawer lists the team when opened from Mine and a save leaves Mine
+drawn (INV-557); Team Training's Assign form and the letterhead cards keep
+typed work across another action's reload (INV-556) — see
+[c28-batch-5](design-decisions.md#c28-batch-5).
+
+**Cycle 28 Batch 6 (2026-12-15):** QA — a recording the Recordings list does
+not show opens from the Log, Coaching or "Log an audit" (the page asks for the
+one row, INV-558); the list says how many recordings it shows of how many, and
+past 2,000 rows the coverage table and "Sample the gaps" say when finished
+reviews of the viewed periods were not read (INV-559). A deleted recording's
+detail is marked deleted and lets a manager unshare it or release its
+reviewer; its agent sees "recording deleted" in My Reviews and is not played
+it (INV-468). The nightly audio clean-up measures a reviewed recording from
+its done time, kept in the `DoneMs` column across a reopen, and a reopened
+review's audio stays until the later of the two windows (INV-560). Assign…
+lists the reviewers and every manager (INV-196). Audio that cannot be played
+names delete-then-drop as the way to bring it back — see
+[c28-batch-6](design-decisions.md#c28-batch-6).
+
+**Cycle 28 Batch 7 (2026-12-15):** Stats — a rep's Team tab is sent only the
+fields it draws, and a team figure only when nobody made it or at least three
+reps did: on a thin day calls, transfers and notes read a dash with "Fewer
+than 3 reps…", and trend days under the floor are left out and counted in a
+line under the page; reps are no longer sent queue or department rows; the
+manager's view is unchanged (INV-561). Intake — adding or removing an image
+clears the card reading taken from the old set and says so beside the read
+button (INV-562); an image pasted into the Scratchpad, the Reference drawer,
+a dialog or a field outside the form is not attached to the open PMD/PAP
+form (INV-563). Training & Employee Docs — the reader shows "[Image not
+shown]" for an image a stored document links by web address, with a note
+above the document; Verify and the certificate are unchanged (INV-423).
+Reference — recording an article open checks the caller before the lock and
+is limited to 240 rows a person per clock hour (INV-117). The handbook app —
+300 sign-off changes and 40 quiz submissions a reader per six hours
+(INV-424) — see [c28-batch-7](design-decisions.md#c28-batch-7).
+
+**Cycle 28 Batch 8 (2026-12-15):** the shared table — every table that is
+wider than its card fades the side that holds more; the QA queue and Team
+Punches' day table fold to a card per row below 1024px and keep their action
+column pinned at the right edge above it, and the QA coverage table folds
+(INV-564); Team Members folds by its grid's own width. QA — a deleted
+recording's review is closed: its detail lists what was scored and said with
+a line in place of the comment box and the score form, and the server refuses
+a new scorecard or comment; removing a comment still works (INV-468).
+Reference — a tree that could not be loaded says so in the main panel with
+Try again (it had been written into the tree, which a phone and the pop-out
+hide). Coaching — the board drops its two columns below 1024px. Admin →
+Config — the jump bar sticks below the tool tab strip (INV-565). The usage
+beacon's limit is of the clock hour (INV-567). The handbook app — the form
+viewer keeps Download and Close on screen, and on a phone the reader bar's
+"could not be loaded" sentence wraps — see
+[c28-batch-8](design-decisions.md#c28-batch-8).
+
+**Cycle 28 Batch 9 (2026-12-16):** Stats — the Team table keeps its Rep column
+in view while the figures scroll sideways. Spanish Inbox — the subtitle says
+what the inbox does (it had said "Read-only." above its own actions), and its
+Window and Resolved-by selects are styled; every native control — selects,
+checkboxes, radios — draws dark in dark mode (INV-569). Employee Docs — an
+altered document draws no Print… or Email…, only its Certificate (INV-423);
+the copy-email preview is drawn as the email, white. Call Notes — after a
+failed Log read with nothing kept, the filter chips show a dash, never 0.
+Dept Requests — the department chips count the range the view chips count.
+Reference — the page fits the window; a glossary mark opens its card on Enter
+or Space, and the card is a dialog (INV-572); a roster's Flow view opens a
+team node to its people. The handbook app — "Draft" is styled (INV-570). Two
+icon-only remove buttons are named (INV-571) — see
+[c28-batch-9](design-decisions.md#c28-batch-9).
+
+**Cycle 28 Batch 10 (2026-12-16):** Intake → OOP Order — a listed delivery
+city whose Accepts cell limits the city to a part of it, excludes items or is
+unsure ("N. Dallas only", "Excludes PMD", "Call to confirm") answers "cannot
+tell — confirm" and quotes the cell, rather than serving the whole city
+(INV-575). Reference → the insurance lookup — a plan name's two capitals
+("Champus VA") no longer send it behind the searched state's plans; only a
+code in parentheses, alone, or the District counts as certain (INV-576).
+Reference landing — Review due, Most used and Content requests say from when
+their rows were read, an empty one included (INV-577). Admin → Config →
+Reference data tables — an Import whose preview another import (or a sheet
+edit) has overtaken is refused, and the import writes over the old table in
+one step, so a failure leaves it in place (INV-574). OOP item pictures — a
+changed picture whose read failed is tried again on the next press (INV-573) —
+see [c28-batch-10](design-decisions.md#c28-batch-10).
+
+**Cycle 28 Batch 11 (2026-12-16):** Manage → Admin → Config — every card's
+Save sends what the page loaded: a change another admin saved meanwhile is
+kept (department emails, tax rates, suggestions, links, auto-tag rules,
+members, SLA targets, AI settings merge; a key both moved is refused by
+name), and email templates, break schedules and QA scorecard criteria refuse
+and ask for a reload (INV-578). Dashboard → Stats → Team — Copy table pastes
+the table's own columns in its order (INV-579). Spanish Inbox — auto-assign
+gives requests to a member present by app activity, as the live views count
+them (INV-581), and the pending list no longer counts a voicemail on a thread
+already resolved (INV-582); the Spanish share refreshes when the Queue Split
+is filled in late (INV-583). Coaching — a weekly recap that failed is sent
+the next week with the week it missed (INV-580) — see
+[c28-batch-11](design-decisions.md#c28-batch-11).
+
+**Cycle 28 Batch 12 (2026-12-16):** small client items across the app. The
+shell — "Keep this window" on the New day card puts it away behind a bar, and
+the card focuses itself rather than Start my day (INV-586); ten cut or covered
+texts fixed, among them the sidebar, the Recent rail, the Log's handbook
+popover, the Scratchpad in the pop-out and a three-column handbook table at
+phone width (INV-591). Time Clock — a refresh answered after a punch no longer
+paints the old buttons (INV-585); the Adjust dialog, the Pay Period Close
+summary and the pay statement say when a read failed (INV-588); a moved
+suggested lunch and a resumed Clock Out lose their column-J mark (INV-587);
+Needs you's Team half follows a view-as preview (INV-590). Call Notes — the
+pinned tray and History ask again when a note action overtook their read, and a
+failed save names the draft, not the clipboard (INV-584); the tax-rate filter
+is not an unsaved change (INV-592). Training — a 1-on-1 void keeps the dialog,
+a Forms import fills only its own editor, and saves return the focus
+(INV-589) — see [c28-batch-12](design-decisions.md#c28-batch-12).
+
+**Cycle 28 Batch 15 (2026-12-17):** the last lows of the scan. QA — the same
+recording dropped in two windows at once is one recording (INV-606); "Who took
+these calls?" counts outbound calls too and says why nobody is suggested
+(INV-607); an upload run ends on what that run did; the timeline waits for the
+audio's length; sorting by Recording follows the names shown. Training and the
+handbook app — a quiz changed during a sitting refuses it, counting nothing,
+and reopens the new questions (INV-605). Intake — an image read for one
+patient never lands on the next (INV-609), a send carries the images its
+preview showed and the store counts the ones attached (INV-608), and the
+note-draft dialog says whether the copy worked. Employee Docs — the HR store's
+"never purged" covers issued documents, not templates — see
+[c28-batch-15](design-decisions.md#c28-batch-15).
+
+**Cycle 28 Batch 17 (2026-12-17):** the operator's decisions. Call Notes — on
+a weekend or company holiday the end-of-day reminder goes to a rep who clocked
+in that day, and to nobody else (INV-613). Routine mail — a Company Holidays
+tab that cannot be read means weekends only, and Admin → System says the
+calendar could not be read (INV-612). Time Clock — the ADP export (its dialog
+and automated email) and the pay-period close card say when the holidays are
+the US federal list rather than the company calendar, and why (INV-614). QA,
+and any sortable table folded to cards — a "Sort by" select and a direction
+button above the cards (INV-615) — see
+[c28-batch-17](design-decisions.md#c28-batch-17).
+
+**Cycle 28 Batch 18 (2026-12-17):** the seams audit's open defects, rebuilt.
+Reference (OOP pictures) — a Google image's token retry follows a redirect only
+by hand, and only to Google (INV-538). Spanish Inbox — an assignee who turned
+assignment mail off gets no note on the request's thread either (INV-527). Dept
+Requests — a rep's Needs attention and All open say which of their two lists
+was cut short (INV-531). Dashboard — the Clock strip's "File N missing" and
+Needs you's "calls without a note" count filler notes out, like the percentage
+beside them (INV-532); a rep's note edit and the reconcile pass clear the
+day's kept note counts (INV-533). Call Notes (payor import) — a failure to save
+the import date is shown, and the preview says when the standing note could not
+be read (INV-535) — see [c28-batch-18](design-decisions.md#c28-batch-18).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
@@ -996,9 +1167,11 @@ longer sent to reps.
      where the team line is **anonymized**: hidden on any day with fewer
      than 3 reporting reps, so peers can benchmark without singling
      anyone out, INV-124) and "Team Metrics" (visible to EVERYONE since
-     2026-08-18: reps get the whitelist-built team AGGREGATE — totals, trend,
-     queue/department transfer folds — while the per-rep table + name
-     diagnostics stay manager-only, INV-66; date-range support and preset
+     2026-08-18: reps get the team AGGREGATE, built field by field — totals
+     and trend, each figure only when nobody or at least three reps made it,
+     and no queue or department folds since Cycle 28 F29 (INV-561) — while
+     the per-rep table + name diagnostics stay manager-only, INV-66;
+     date-range support and preset
      chips; the Dashboard metric cards click through here). The CDR data layer
      (`getCdrSS_()`, `getCdrAgentMetrics_()`, `getCdrDailyBreakdown_()`,
      plus `getCsrTransferPerRepDaily_()` reading the separate
@@ -1574,6 +1747,16 @@ says how many (and how many are open), with **Show all loaded**.
      hashed body (`INTAKE_PREVIEW_IMG_SLOT`, `intakePreviewFillImages_`), so the
      preview shows the card images where the email will; email card images are
      340px (`INTAKE_EMAIL_IMG_WIDTH`, with a width attribute for Outlook).
+     **Cycle 28 Batch 15 (2026-12-17):** the preview keeps a copy of its
+     images, and a send whose images changed behind it is refused with
+     "preview again"; an image cannot be pasted while the preview is open. The
+     submissions row and the `IntakeSent` audit count the images actually
+     attached, and the page names any that could not be ("1 of the 3
+     insurance card images could not be attached to the email — send it
+     separately"). An image still being read when the form is cleared or
+     moves to another patient is dropped. The note-draft dialog ("Note drafted
+     for the CRM") says "Copied to your clipboard" or "Not copied — …" by what
+     the clipboard did (INV-608, INV-609).
      **25post round 12 A (2026-10-27):** a Sent PPD lists each recommendation
      with the reason it was sent with, Complex then Standard, one reason per
      line, the ★ / status under the code (`intakeSentRecsHtml_`; the stored
@@ -2507,6 +2690,13 @@ says how many (and how many are open), with **Show all loaded**.
      and a submit in the wait is refused unrecorded. Team Training lists the reps
      who are waiting, with a Reset that lets one retry now (the `QuizResets` tab;
      attempts and scores are kept) (TRN-1).
+     **Cycle 28 F59 (2026-12-17):** each quiz carries a version (a short hash
+     of its questions, options, answer key and pass mark). A sitting whose quiz
+     was edited meanwhile is refused with "This quiz was changed while you were
+     taking it, so your answers were not graded or counted — open it again to
+     see the current questions."; nothing is recorded, the retry limit is not
+     touched, and the page reopens the current questions. The handbook app's
+     quizzes do the same (INV-605).
 
 <a id="qa"></a>
 ## QA
@@ -2758,3 +2948,15 @@ says how many (and how many are open), with **Show all loaded**.
      the mailbox at once (the nightly clean-up takes any piece left); a Drive
      file is left in its folder and is not synced back. Its review is kept
      everywhere a review is read.
+     **Cycle 28 Batch 15 (2026-12-17).** *Who took these calls?* also counts
+     the CDR Report's Outbound Calls tab, so a rep who only placed calls that
+     day can be suggested; while that tab cannot be read only inbound calls
+     count, and the panel says so. A group nobody is suggested for says why:
+     the report holds nothing for that day yet (it is read in each morning),
+     more than one of them took calls then, none did, the call is too long
+     ago to check, or the file name gives no call time. The same file dropped
+     in two windows at once becomes one recording, the second reading
+     "already in the queue". An upload run ends on a toast about that run —
+     "No recordings added" when it added none. The detail's timeline is
+     hidden until the audio gives a length, and sorting by Recording follows
+     the names shown (INV-606, INV-607).

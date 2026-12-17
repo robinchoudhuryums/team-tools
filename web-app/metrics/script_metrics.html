@@ -126,6 +126,88 @@
   overflow-x: auto;
   margin-top: var(--space-sm);
 }
+/* F93 (Cycle 28) — ONE scroll cue for every table. A table wider than its
+   card scrolls inside this wrapper, and nothing said so: the cut columns —
+   often the ones holding the row's buttons — simply were not there (MEASURED
+   in Chromium: the QA queue 1456px in a 1192px card at 1440px, its Open and
+   Assign buttons off the right edge). `data-more` is set by mtScrollCueSync_
+   (script_core) to the side(s) that hold more, and that edge fades out. A mask,
+   not a shadow under the cells: a sticky header and a tinted row are opaque. */
+.m-table-wrap[data-more="right"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.m-table-wrap[data-more="left"]  { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.m-table-wrap[data-more="both"]  { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+/* F93 — ONE fold for a table whose rows carry ACTIONS (`tableClass: 'mt-cards',
+   dataLabels: true`): below the shell's 1024px the view is capped at 600px, a
+   phone layout, and a seven-column table has ~520px. Each row becomes a card —
+   the name on its own line, then every other cell as a "LABEL value" pair
+   that wraps, the unlabelled (action) cell last and to the right — so nothing
+   is reached by scrolling sideways. The header row goes with the columns, so a
+   sortable table carries a "Sort by" select and a direction button above it
+   here (mtCardSortHtml_, FO-28-45) — hidden above the fold.
+   The fold is the SHELL's (g72): where the container runs out of room. */
+.mt-cardsort { display: none; }
+@media (max-width: 1023px) {
+  .m-table.mt-cards, .m-table.mt-cards tbody { display: block; width: 100%; }
+  .mt-cardsort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+  .mt-cardsort label { display: inline-flex; align-items: center; gap: 6px; }
+  .mt-cardsort select { font: inherit; color: var(--ink); background: var(--paper-card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 6px; }
+  .mt-cardsort-dir { white-space: nowrap; }
+  .m-table.mt-cards thead { display: none; }
+  .m-table.mt-cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .m-table.mt-cards tr[hidden] { display: none; }   /* `hidden` loses to a display rule (g73) */
+  .m-table.mt-cards td { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 0; border-bottom: 0; white-space: normal; min-width: 0; text-align: left; }
+  .m-table.mt-cards td.m-name { flex: 1 0 100%; font-weight: 600; }
+  .m-table.mt-cards td::before { content: attr(data-label); font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .m-table.mt-cards td.m-name::before, .m-table.mt-cards td[data-label=""]::before { content: none; }
+  .m-table.mt-cards td:empty { display: none; }
+  .m-table.mt-cards td[data-label=""] { margin-left: auto; }
+}
+/* F93 — and from 1024px up, where a card would waste a wide row, a table that
+   is still wider than its card PINS its last (action) column (`tableClass:
+   'mt-pin'`): MEASURED, the QA queue is 1155px in 852px at an 1100px window and
+   Team Punches' day table 1040px in 730px at 1024px — the Open / Assign
+   buttons and the edit pencil off the edge on every laptop. The pinned cell
+   paints the row's own surface (--mt-pin-bg, the surface the table sits on;
+   --mt-pin-tint, a row's tint, which is translucent in dark mode and so is
+   laid OVER the surface, never used alone). The scroll cue for a pinned table
+   is a rule on the pinned cell's left edge: the mask would fade the buttons. */
+.m-table.mt-pin { --mt-pin-bg: var(--paper-card); --mt-pin-tint: transparent; }
+.m-table.mt-pin tr:hover { --mt-pin-tint: var(--paper-2); }
+@media (min-width: 1024px) {
+  .m-table.mt-pin tr > th:last-child,
+  .m-table.mt-pin tr:not(.mt-detail) > td:last-child {
+    position: sticky; right: 0;
+    background: linear-gradient(var(--mt-pin-tint), var(--mt-pin-tint)), var(--mt-pin-bg);
+  }
+  .m-table.mt-pin thead tr > th:last-child { z-index: 2; background: var(--paper-card); }
+  .m-table-wrap[data-pin][data-more="right"] { -webkit-mask-image: none; mask-image: none; }
+  .m-table-wrap[data-pin][data-more="both"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+  .m-table-wrap[data-pin][data-more="right"] .m-table.mt-pin tr > th:last-child,
+  .m-table-wrap[data-pin][data-more="right"] .m-table.mt-pin tr:not(.mt-detail) > td:last-child,
+  .m-table-wrap[data-pin][data-more="both"] .m-table.mt-pin tr > th:last-child,
+  .m-table-wrap[data-pin][data-more="both"] .m-table.mt-pin tr:not(.mt-detail) > td:last-child { box-shadow: inset 1px 0 0 var(--line); }
+}
+/* F88 (Cycle 28) — a table whose rows are read ACROSS (the Team table: a
+   rep, then a dozen figures) keeps its first column in place
+   (`tableClass: 'mt-stick'`): MEASURED, the Team table is 1474px in a 568px
+   scroller, and scrolling to a figure lost whose row it was. At every width —
+   the Team table never folds to cards, its figures are the point. The stuck
+   cell paints the row's surface as the pinned one does (--mt-stick-tint OVER
+   --mt-stick-bg); the left cue is a rule on its right edge, not the fade. */
+.m-table.mt-stick { --mt-stick-bg: var(--paper-card); --mt-stick-tint: transparent; }
+.m-table.mt-stick tr:hover { --mt-stick-tint: var(--paper-2); }
+.m-table.mt-stick tr > th:first-child,
+.m-table.mt-stick tr:not(.mt-detail) > td:first-child {
+  position: sticky; left: 0; z-index: 1;
+  background: linear-gradient(var(--mt-stick-tint), var(--mt-stick-tint)), var(--mt-stick-bg);
+}
+.m-table.mt-stick thead tr > th:first-child { z-index: 3; background: var(--paper-card); }
+.m-table-wrap[data-stick][data-more="left"] { -webkit-mask-image: none; mask-image: none; }
+.m-table-wrap[data-stick][data-more="both"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.m-table-wrap[data-stick][data-more="left"] .m-table.mt-stick tr > th:first-child,
+.m-table-wrap[data-stick][data-more="left"] .m-table.mt-stick tr:not(.mt-detail) > td:first-child,
+.m-table-wrap[data-stick][data-more="both"] .m-table.mt-stick tr > th:first-child,
+.m-table-wrap[data-stick][data-more="both"] .m-table.mt-stick tr:not(.mt-detail) > td:first-child { box-shadow: inset -1px 0 0 var(--line); }
 .m-table {
   width: 100%;
   border-collapse: collapse;
@@ -1555,14 +1637,21 @@ function mTeamAdjColumns_(data) {
       if (!r.outbound) return dash;
       if (obLag.state === 'none') return '<span style="color:var(--muted)" title="' + esc(obLag.text) + '">—</span>';   // F35: not a zero
       if (!r.outbound.placed) return '<span style="color:var(--muted)">0</span>';
-      return '<span title="' + esc(r.outbound.connected + ' connected · ' + mFmtTalk_(r.outbound.talkSec) + ' talk') + '">' + esc(r.outbound.placed) + '</span>'; } });
+      return '<span title="' + esc(r.outbound.connected + ' connected · ' + mFmtTalk_(r.outbound.talkSec) + ' talk') + '">' + esc(r.outbound.placed) + '</span>'; },
+      // F36: the copy carries what the cell's title says. An outbound figure
+      // that was not read, or a window the export has not reached, is BLANK.
+      tsv: { head: ['Outbound placed', 'Outbound connected', 'Outbound talk'], val: function (r) {
+        var ob = (r.outbound && obLag.state !== 'none') ? r.outbound : null;
+        return [ob ? ob.placed : '', ob ? ob.connected : '', ob ? mFmtTalk_(ob.talkSec) : '']; } } });
   }
   if (mTeamHasAdjHandled_(data)) {
     cols.push({ key: 'adjHandled', label: 'Handled (adj.)', numeric: true, sortable: true, cell: function (r) {
-      return r.adjusted ? esc(r.adjusted.handled) : (mNoCallData_(r) ? mNoCallCell_() : esc(r.totalAnswered)); } });
+      return r.adjusted ? esc(r.adjusted.handled) : (mNoCallData_(r) ? mNoCallCell_() : esc(r.totalAnswered)); },
+      tsv: { head: ['Handled (adj.)'], val: function (r) { return [r.adjusted ? r.adjusted.handled : (mNoCallData_(r) ? '' : r.totalAnswered)]; } } });
     // DT1 (cycle 26): its per-day twin — a range only, like Ans / day.
     if (data.from && data.to && data.from !== data.to) {
-      cols.push({ key: 'handledPerDay', label: 'Handled / day', numeric: true, sortable: true, cell: mTeamHandledPerDayCell_ });
+      cols.push({ key: 'handledPerDay', label: 'Handled / day', numeric: true, sortable: true, cell: mTeamHandledPerDayCell_,
+        tsv: { head: ['Handled (adj.) / day'], val: function (r) { return [r.handledPerDay == null ? '' : Number(r.handledPerDay).toFixed(1)]; } } });   // no figure exports BLANK
     }
   }
   if (reps.some(function (r) { return r.adjusted && r.adjusted.attExIntakeFormatted; })) {
@@ -1570,8 +1659,87 @@ function mTeamAdjColumns_(data) {
       if (!(r.adjusted && r.adjusted.attExIntakeFormatted)) return dash;
       var a = r.adjusted;   // F34: the average it was taken from, on the same sum
       return a.attFormatted ? '<span title="' + esc(a.attFormatted + ' with the ' + a.intakeTimed + ' timed intake call' + (a.intakeTimed === 1 ? '' : 's')) + '">' + esc(a.attExIntakeFormatted) + '</span>'
-        : esc(a.attExIntakeFormatted); } });
+        : esc(a.attExIntakeFormatted); },
+      tsv: { head: ['ATT excl. intake'], val: function (r) { return [r.adjusted && r.adjusted.attExIntakeFormatted ? r.adjusted.attExIntakeFormatted : '']; } } });
   }
+  return cols;
+}
+/** PURE — F36 (Cycle 28): the manager's Team table columns, in order, ONE
+ *  list for the table and its Copy table. The two had been hand-listed apart
+ *  in different orders and under different rules — Handled (adj.) was copied
+ *  whenever outbound was read and drawn only when a rep placed a call — so a
+ *  column added to one was missing from the other. Each column carries its
+ *  copy: `tsv.head` (one or more headers) and `tsv.val(r)` (as many plain
+ *  values, never HTML; a figure not measured is BLANK, never 0 — INV-187). A
+ *  copy may say more than the cell shows when the cell keeps it in a title or
+ *  a chip: Partial days beside Rep, Credited days beside Ans / day, connected
+ *  and talk beside Outbound. `view` carries what only the drawn table needs
+ *  (the answer standard, the drill date); the copy passes nothing. */
+function mTeamRepColumns_(data, view) {
+  view = view || {};
+  var reps = (data && data.reps) || [];
+  var thr = view.thr, band = view.band, drillDate = view.drillDate || '';
+  var multiDay = !!(data && data.from && data.to && data.from !== data.to);
+  var hasQueues = !!(data && data.queueRows && data.queueRows.length);
+  var hasPd = reps.some(function (r) { return !!mTeamPartialText_(r, 1); });   // DQ1
+  var blankIf = function (cond, v) { return cond ? '' : v; };
+  var cols = [
+    // #9 — a real <button> (INV-173), link treatment (V-12: navigation,
+    // not a pill); ids/dates ride data-* attributes read from the handler
+    // (the cnStatsDrillDown_/audit-panel discipline — never inline JS).
+    { key: 'repName', label: 'Rep', name: true, sortable: true, cell: function (r) {
+        return '<button type="button" class="m-rep-link" data-rep="' + esc(r.repId) + '"' +
+          ' data-date="' + esc(drillDate) + '" onclick="mRepDrill_(this)"' +
+          ' title="Open this rep in Team Notes (Per-Rep View)">' + esc(r.repName) + '</button>' +
+          mTeamPartialChipHtml_(r); },   // DQ1
+      tsv: { head: hasPd ? ['Rep', 'Partial days'] : ['Rep'], val: function (r) { return hasPd ? [r.repName, mTeamPartialText_(r, 99)] : [r.repName]; } } },
+    // F35 (cycle 26): a rep with no call-data row in the window (the lagged
+    // Today, PTO, a non-phone day) has no call figures — "—", never a 0.
+    { key: 'totalRung', label: 'Rung', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalRung); },
+      tsv: { head: ['Rung'], val: function (r) { return [blankIf(mNoCallData_(r), r.totalRung)]; } } },
+    { key: 'totalAnswered', label: 'Answered', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalAnswered); },
+      tsv: { head: ['Answered'], val: function (r) { return [blankIf(mNoCallData_(r), r.totalAnswered)]; } } },
+  ];
+  // DS2 (cycle 26): answered per credited day — a range only (one day has no
+  // average); its basis, in the cell's title, is a copy column of its own.
+  if (multiDay) cols.push({ key: 'answeredPerDay', label: 'Ans / day', numeric: true, sortable: true, cell: mTeamPerDayCell_,
+    tsv: { head: ['Ans / day', 'Credited days'], val: function (r) {
+      return [r.answeredPerDay == null ? '' : Number(r.answeredPerDay).toFixed(1), (mNoCallData_(r) || r.creditedDays == null) ? '' : r.creditedDays]; } } });
+  cols.push(
+    { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : (r.totalMissed > 0 ? '<span style="color:var(--warning-deep)">' + esc(r.totalMissed) + '</span>' : '0'); },
+      tsv: { head: ['Missed'], val: function (r) { return [blankIf(mNoCallData_(r), r.totalMissed)]; } } },
+    { key: 'pctAnswered', label: '% Ans', numeric: true, sortable: true, cell: function (r) { return (r.pctAnswered == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + mPctClass_(r.pctAnswered, thr, band) + '">' + esc(r.pctAnswered) + '%</span>'; },
+      tsv: { head: ['% Ans'], val: function (r) { return [r.pctAnswered != null ? r.pctAnswered + '%' : '']; } } },
+    { key: 'attSeconds', label: 'ATT', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.attFormatted); },
+      tsv: { head: ['ATT'], val: function (r) { return [blankIf(mNoCallData_(r), r.attFormatted)]; } } });
+  // 26post S3 — no split day exports BLANK, never 0.
+  if (mTeamHasSpanish_(data)) cols.push({ key: 'spanish', label: 'Spanish', numeric: true, cell: mTeamSpanishCell_,
+    tsv: { head: ['Spanish answered'], val: function (r) { return [r.spanish && !mNoCallData_(r) ? r.spanish.answered : '']; } } });
+  cols.push(
+    // F5 (cycle 12): a rep whose notes Sheet could not be read shows "—",
+    // not "0" — a zero here reads as a rep who logged nothing.
+    { key: 'noteCount', label: 'Notes', numeric: true, sortable: true, cell: function (r) { return r.noteCountUnavailable ? '<span style="color:var(--warn)" title="notes Sheet unreadable — count unavailable">—</span>' : esc(r.noteCount); },
+      tsv: { head: ['Notes'], val: function (r) { return [r.noteCountUnavailable ? '' : r.noteCount]; } } },
+    // Batch 6 (operator 2026-08-25): intake-flagged notes — the visual
+    // correlation beside ATT (never a modeled "adjusted ATT"; per-call
+    // CDR attribution does not exist in this data). Null read → em dash.
+    { key: 'intakeNotes', label: 'Intake', numeric: true, sortable: true, cell: function (r) { return r.intakeNotes == null ? '<span style="color:var(--muted)" title="count unavailable">—</span>' : (r.intakeNotes > 0 ? esc(r.intakeNotes) : '<span style="color:var(--muted)">0</span>'); },
+      tsv: { head: ['Intake'], val: function (r) { return [r.intakeNotes == null ? '' : r.intakeNotes]; } } },
+    // FO-26-107: notes that look like filler are not counted, and a link lists them (managers only see rows).
+    { key: 'noteCoverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return (r.noteCoverage != null ? mCoverageBadge_(r.noteCoverage) : '<span style="color:var(--muted)">—</span>') + (typeof thinNotesLinkHtml_ === 'function' ? thinNotesLinkHtml_(r.noteFiller, r.repId, r.repName, data.from || data.date, data.to || data.date) : ''); },
+      tsv: { head: ['Coverage'], val: function (r) { return [r.noteCoverage != null ? r.noteCoverage + '%' : '']; } } });
+  cols = cols.concat(mTeamAdjColumns_(data));
+  // Phase 2 — the TRANSFERS column is the only one that can carry a
+  // per-queue split (Phase 0). Total + segmented bar + a real disclosure
+  // button (INV-173/174) whose aria-controls points at the detail row
+  // mtRenderTable_ emits.
+  if (hasQueues) cols.push({ key: 'transferred', label: 'Transfers', numeric: true, sortable: true, cell: function (r) {
+      if (!r.transferred) return '<span style="color:var(--muted)">0</span>';
+      var rid = 'm-q-' + String(r.repId).replace(/[^\w.$-]/g, '');
+      return '<button type="button" class="m-qtoggle" aria-expanded="false" aria-controls="' + rid + '"' +
+        ' onclick="mToggleQueueRow_(this)" title="Show the per-queue split">' +
+        esc(r.transferred) + ' ' + icon('chevronDown', 10) + '</button>' + mQueueBarHtml_(r); },
+    tsv: { head: ['Transfers'], val: function (r) { return [r.transferred]; } } });
   return cols;
 }
 /** F35 — a rep row with no call-data row in the window (the server says so;
@@ -2024,6 +2192,8 @@ function mTeamStatCells_(t, multiDay, isManager) {
     var span = multiDay ? 'this range' : 'this day';
     return [mStatCell_('Calls', '—', null, t.callDataPending ? 'Call data for ' + span + ' is not in yet — it is imported the next morning.' : 'No call data for ' + span + '.')];
   }
+  // Cycle 28 F29: a rep is sent no call figure one or two people made.
+  if (mTeamWithheld_(t, 'calls')) return [mStatCell_('Calls', '—', null, mTeamWithheldText_(t, 'took calls', multiDay))];
   var cells = [
     mStatCell_('Rung', t.rung),
     mStatCell_('Answered', t.answered, 'good'),
@@ -2038,6 +2208,34 @@ function mTeamStatCells_(t, multiDay, isManager) {
       (ofM ? '; ' + t.recentReps + ' took calls in the last 30 days (the denominator)' : '') + '.'));
   }
   return isManager ? cells.concat(mSpanishStatCells_(t.spanish, t.answered, 'team')) : cells;
+}
+/** PURE (Node-pinned) — Cycle 28 F29: whether the rep view withheld a group
+ *  of team figures (`calls`, `transfers`, `notes`) because fewer reps made
+ *  them than the server's floor. A manager's payload carries no `withheld`. */
+function mTeamWithheld_(t, group) {
+  return !!(t && t.withheld && t.withheld[group] === true);
+}
+/** PURE (Node-pinned) — why a withheld group shows no figure. The number is
+ *  the payload's (`cohortMin`), never a literal here (g131). */
+function mTeamWithheldText_(t, did, multiDay) {
+  var n = t && Number(t.cohortMin) > 0 ? Number(t.cohortMin) : null;
+  return (n ? 'Fewer than ' + n + ' reps ' : 'Too few reps ') + did + ' in this ' + (multiDay ? 'range' : 'day') +
+    ', so the team figure is not shown — it would be one or two people’s own.';
+}
+/** PURE (Node-pinned) — how many days of a trend the rep view withheld. */
+function mTrendWithheldCount_(trend) {
+  var n = 0;
+  (trend || []).forEach(function (p) { if (p && p.withheld === true) n++; });
+  return n;
+}
+/** PURE (Node-pinned) — the sentence for them; '' when none was withheld. */
+function mTrendWithheldNote_(trend, cohortMin) {
+  var n = mTrendWithheldCount_(trend);
+  if (!n) return '';
+  var k = Number(cohortMin) > 0 ? Number(cohortMin) : null;
+  return n + ' day' + (n === 1 ? '' : 's') + ' in the trend ' + (n === 1 ? 'is' : 'are') + ' left out: ' +
+    (k ? 'fewer than ' + k + ' reps' : 'too few reps') + ' took calls on ' + (n === 1 ? 'it' : 'each') +
+    ', so ' + (n === 1 ? 'its figure' : 'their figures') + ' would be one or two people’s own.';
 }
 function mTeamCallRowsHtml_(t, multiDay) {
   if (t && t.hasCallData === false) {
@@ -2055,6 +2253,7 @@ function mTeamCallRowsHtml_(t, multiDay) {
  *  reason when the calls are in and the transfers are not. It drew
  *  "Transfers 0". `hasTransferData` absent (an older payload) draws as before. */
 function mTeamTransferRowHtml_(t, multiDay) {
+  if (mTeamWithheld_(t, 'transfers')) return mRailRow_('Transfers', '—', mTeamWithheldText_(t, 'had calls on the transfer report', multiDay));   // F29
   if (t.hasTransferData === false) {
     if (t.hasCallData === false) return '';
     return mRailRow_('Transfers', '—', 'no transfer data for this ' + (multiDay ? 'range' : 'day'));
@@ -2134,14 +2333,16 @@ function mRenderTeamMetrics_(data) {
   // F5: flag a team total assembled from at least one unreadable rep Sheet.
   // NOTE mRailRow_'s 3rd arg is polymorphic (tone OR sub-line) and `sub` is
   // only rendered on the TONE branch — so the two cases need distinct calls.
-  html += t.noteCountPartial
+  html += mTeamWithheld_(t, 'notes')
+    ? mRailRow_('Notes filed', '—', mTeamWithheldText_(t, 'filed notes', multiDay))   // F29
+    : t.noteCountPartial
     ? mRailRow_('Notes filed', t.noteCount, 'warn', 'partial — at least one rep Sheet was unreadable')
     : mRailRow_('Notes filed', t.noteCount,
         t.noteCoverage != null ? t.noteCoverage + '% coverage' : null);
   // #5 — team transfer volume. Only when the Transfer read succeeded
   // (INV-175: a failed auxiliary read must not render as "0 transfers");
   // transferPct is null without its own-sheet denominator (INV-129).
-  if (data.transferMeta && data.transferMeta.available && t.transferred != null) {
+  if (data.transferMeta && data.transferMeta.available && (t.transferred != null || mTeamWithheld_(t, 'transfers'))) {
     html += mTeamTransferRowHtml_(t, multiDay);
   }
   // M1 — the team's outbound calls (named when the tab could not be read).
@@ -2160,8 +2361,11 @@ function mRenderTeamMetrics_(data) {
   // the aggregate above; the note names the boundary so the shorter page
   // reads as designed, not as data that failed to load (INV-187's cousin).
   if (data.repView) {
-    html += '<div class="m-hint" style="margin-top:var(--space-md)">' + icon('info', 14) +
-      ' Team-level metrics only — the per-rep breakdown is visible to managers.</div>';
+    // F29: a gap in the trend is said — a day the server withheld, not a day
+    // with no calls.
+    var heldNote = mTrendWithheldNote_(data.trend, t.cohortMin);
+    html += '<div class="m-hint" id="m-team-repnote" style="margin-top:var(--space-md)">' + icon('info', 14) +
+      ' Team-level metrics only — the per-rep breakdown is visible to managers.' + (heldNote ? ' ' + esc(heldNote) : '') + '</div>';
   } else if (data.reps.length === 0) {
     html += '<div class="m-empty">No activity data for ' + esc(data.date) + '.</div>';
   } else {
@@ -2267,48 +2471,13 @@ function mRenderTeamMetrics_(data) {
       rows: reps,
       sort: M_STATE.teamSort,
       onSort: 'mTeamSort_',
-      columns: [
-        // #9 — a real <button> (INV-173), link treatment (V-12: navigation,
-        // not a pill); ids/dates ride data-* attributes read from the handler
-        // (the cnStatsDrillDown_/audit-panel discipline — never inline JS).
-        { key: 'repName', label: 'Rep', name: true, sortable: true, cell: function (r) {
-            return '<button type="button" class="m-rep-link" data-rep="' + esc(r.repId) + '"' +
-              ' data-date="' + esc(drillDate) + '" onclick="mRepDrill_(this)"' +
-              ' title="Open this rep in Team Notes (Per-Rep View)">' + esc(r.repName) + '</button>' +
-              mTeamPartialChipHtml_(r); } },   // DQ1
-        // F35 (cycle 26): a rep with no call-data row in the window (the lagged
-        // Today, PTO, a non-phone day) has no call figures — "—", never a 0.
-        { key: 'totalRung', label: 'Rung', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalRung); } },
-        { key: 'totalAnswered', label: 'Answered', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalAnswered); } },
-        // DS2 (cycle 26): answered per credited day — a range only (one day has no average).
-        ].concat(multiDay ? [{ key: 'answeredPerDay', label: 'Ans / day', numeric: true, sortable: true, cell: mTeamPerDayCell_ }] : []).concat([
-        { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : (r.totalMissed > 0 ? '<span style="color:var(--warning-deep)">' + esc(r.totalMissed) + '</span>' : '0'); } },
-        { key: 'pctAnswered', label: '% Ans', numeric: true, sortable: true, cell: function (r) { return (r.pctAnswered == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + mPctClass_(r.pctAnswered, thr, band) + '">' + esc(r.pctAnswered) + '%</span>'; } },
-        { key: 'attSeconds', label: 'ATT', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.attFormatted); } },
-        ].concat(mTeamHasSpanish_(data) ? [{ key: 'spanish', label: 'Spanish', numeric: true, cell: mTeamSpanishCell_ }] : []).concat([
-        // F5 (cycle 12): a rep whose notes Sheet could not be read shows "—",
-        // not "0" — a zero here reads as a rep who logged nothing.
-        { key: 'noteCount', label: 'Notes', numeric: true, sortable: true, cell: function (r) { return r.noteCountUnavailable ? '<span style="color:var(--warn)" title="notes Sheet unreadable — count unavailable">—</span>' : esc(r.noteCount); } },
-        // Batch 6 (operator 2026-08-25): intake-flagged notes — the visual
-        // correlation beside ATT (never a modeled "adjusted ATT"; per-call
-        // CDR attribution does not exist in this data). Null read → em dash.
-        { key: 'intakeNotes', label: 'Intake', numeric: true, sortable: true, cell: function (r) { return r.intakeNotes == null ? '<span style="color:var(--muted)" title="count unavailable">—</span>' : (r.intakeNotes > 0 ? esc(r.intakeNotes) : '<span style="color:var(--muted)">0</span>'); } },
-        // FO-26-107: notes that look like filler are not counted, and a link lists them (managers only see rows).
-        { key: 'noteCoverage', label: 'Coverage', numeric: true, sortable: true, cell: function (r) { return (r.noteCoverage != null ? mCoverageBadge_(r.noteCoverage) : '<span style="color:var(--muted)">—</span>') + (typeof thinNotesLinkHtml_ === 'function' ? thinNotesLinkHtml_(r.noteFiller, r.repId, r.repName, data.from || data.date, data.to || data.date) : ''); } },
-      ])).concat(mTeamAdjColumns_(data)).concat(hasQueues ? [
-        // Phase 2 — the TRANSFERS column is the only one that can carry a
-        // per-queue split (Phase 0). Total + segmented bar + a real disclosure
-        // button (INV-173/174) whose aria-controls points at the detail row
-        // mtRenderTable_ emits.
-        { key: 'transferred', label: 'Transfers', numeric: true, sortable: true, cell: function (r) {
-            if (!r.transferred) return '<span style="color:var(--muted)">0</span>';
-            var rid = 'm-q-' + String(r.repId).replace(/[^\w.$-]/g, '');
-            return '<button type="button" class="m-qtoggle" aria-expanded="false" aria-controls="' + rid + '"' +
-              ' onclick="mToggleQueueRow_(this)" title="Show the per-queue split">' +
-              esc(r.transferred) + ' ' + icon('chevronDown', 10) + '</button>' + mQueueBarHtml_(r); } },
-      ] : []),
+      // F36 (Cycle 28): ONE column list for the table and Copy table — a column
+      // with no `cell` is a copy-only field (none today: the extra copy
+      // fields ride the column they explain, in its `tsv`).
+      columns: mTeamRepColumns_(data, { thr: thr, band: band, drillDate: drillDate }).filter(function (c) { return !!c.cell; }),
       rowId: hasQueues ? function (r) { return 'm-q-' + String(r.repId); } : null,
       detailRow: hasQueues ? function (r) { return mQueueDetailHtml_(r); } : null,
+      tableClass: 'mt-stick',   // F88 (Cycle 28): the Rep column stays as the figures scroll
     });
     }
   }
@@ -2489,43 +2658,15 @@ function mTeamTableTsv_(data, scope, sort) {
       out.push(tsvRow_([g.group, g.transferred, (g.queues || []).length, g.reps]));
     });
   } else {
-    var hasTr = !!(data.queueRows && data.queueRows.length);
-    var head = ['Rep', 'Rung', 'Answered', 'Missed', '% Ans', 'ATT', 'Notes', 'Intake', 'Coverage'];
-    var hasOb = !!(data.outboundMeta && data.outboundMeta.available);   // M1
-    var obPast = hasOb && mOutboundLag_(data.outboundMeta.through, data.from || data.date, data.to || data.date).state === 'none';
-    if (hasOb) head.push('Outbound placed', 'Outbound connected', 'Outbound talk', 'Handled (adj.)');
-    var hasAdjAtt = (data.reps || []).some(function (r) { return r.adjusted && r.adjusted.attExIntakeFormatted; });
-    if (hasAdjAtt) head.push('ATT excl. intake');
-    if (hasTr) head.push('Transfers');
-    var hasPd = (data.reps || []).some(function (r) { return !!mTeamPartialText_(r, 1); });   // DQ1
-    var hasPerDay = !!(data.from && data.to && data.from !== data.to);   // DS2 — a range only
-    if (hasPerDay) head.push.apply(head, ['Ans / day'].concat(hasOb ? ['Handled (adj.) / day'] : [], ['Credited days']));   // DT1
-    if (hasPd) head.push('Partial days');
-    var hasSp = mTeamHasSpanish_(data);   // 26post S3 — the Spanish column the table shows
-    if (hasSp) head.push('Spanish answered');
+    // F36 (Cycle 28): the table's own column list, in the table's order.
+    var cols = mTeamRepColumns_(data).filter(function (c) { return !!c.tsv; });
+    var head = [];
+    cols.forEach(function (c) { head.push.apply(head, c.tsv.head); });
     out.push(tsvRow_(head));
     var reps = mSortReps_(data.reps || [], sort || { key: 'pctAnswered', dir: 'desc' });
     reps.forEach(function (r) {
-      var noCalls = mNoCallData_(r);   // F35: no call-data row exports BLANK, never 0
-      var row = [r.repName, noCalls ? '' : r.totalRung, noCalls ? '' : r.totalAnswered, noCalls ? '' : r.totalMissed,
-        (r.pctAnswered != null ? r.pctAnswered + '%' : ''),
-        noCalls ? '' : r.attFormatted,
-        (r.noteCountUnavailable ? '' : r.noteCount),
-        (r.intakeNotes == null ? '' : r.intakeNotes),   // batch 6 — an unavailable count exports BLANK, never 0
-        (r.noteCoverage != null ? r.noteCoverage + '%' : '')];
-      // M1: an outbound figure that was not read exports BLANK, never 0.
-      var ob = (r.outbound && !obPast) ? r.outbound : null;   // F35: a window the export has not reached exports BLANK too
-      if (hasOb) row.push(ob ? ob.placed : '', ob ? ob.connected : '', ob ? mFmtTalk_(ob.talkSec) : '',
-        r.adjusted ? r.adjusted.handled : (noCalls ? '' : r.totalAnswered));
-      if (hasAdjAtt) row.push(r.adjusted && r.adjusted.attExIntakeFormatted ? r.adjusted.attExIntakeFormatted : '');
-      if (hasTr) row.push(r.transferred);
-      if (hasPerDay) {
-        row.push(r.answeredPerDay == null ? '' : Number(r.answeredPerDay).toFixed(1));
-        if (hasOb) row.push(r.handledPerDay == null ? '' : Number(r.handledPerDay).toFixed(1));   // DT1: no figure exports BLANK
-        row.push(noCalls || r.creditedDays == null ? '' : r.creditedDays);
-      }
-      if (hasPd) row.push(mTeamPartialText_(r, 99));
-      if (hasSp) row.push(r.spanish && !noCalls ? r.spanish.answered : '');   // no split day exports BLANK, never 0
+      var row = [];
+      cols.forEach(function (c) { row.push.apply(row, c.tsv.val(r)); });
       out.push(tsvRow_(row));
     });
   }
@@ -2749,10 +2890,11 @@ function enterSpanishInboxView(area) {
   area.innerHTML =
     (COMPACT_MODE
       ? ''   /* pop-out: the tool tab bar names the active tab (2026-08-11) */
-      : '<div class="view-title-row"><div><h1 class="view-title">Spanish Inbox</h1><p>Bilingual-assistance request resolution time — first reply from a group member. Read-only.</p></div></div>') +
+      // Cycle 28 F96(a): it said "Read-only." above Mark resolved, Claim, Assign and Auto-assign.
+      : '<div class="view-title-row"><div><h1 class="view-title">Spanish Inbox</h1><p>Bilingual-assistance requests — claim, assign and resolve them here; resolution time is the first reply from a group member.</p></div></div>') +
     '<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px">' +
       '<label style="font-size:12px;color:var(--muted)" for="spanish-days">Window</label>' +
-      '<select id="spanish-days">' + [7, 30, 60, 90].map(function (n) {
+      '<select id="spanish-days" class="sp-assign">' + [7, 30, 60, 90].map(function (n) {
         return '<option value="' + n + '"' + (n === SPANISH_STATE.days ? ' selected' : '') + '>Last ' + n + ' days</option>';
       }).join('') + '</select>' +
     '</div>' +
@@ -3878,7 +4020,7 @@ function spanishResolveAsk_(count, key) {
           : '') +
         (forOpts.length
           ? '<label class="sp-res-note-lbl" for="sp-res-for">Resolved by</label>' +
-            '<select id="sp-res-for" class="sp-res-for">' + forOpts.map(function (o) {
+            '<select id="sp-res-for" class="sp-assign sp-res-for">' + forOpts.map(function (o) {
               return '<option value="' + esc(o.value) + '">' + esc(o.label) + '</option>';
             }).join('') + '</select>' +
             '<p class="sp-res-hint">Choose a teammate when you are marking ' + (many ? 'them' : 'it') + ' resolved for them — ' +

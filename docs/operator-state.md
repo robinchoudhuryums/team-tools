@@ -289,7 +289,10 @@ entry says which it is.
   first upload; the messages are not in the inbox or in Drafts — find them by
   the label or in All Mail). Do not delete or move those messages: the QA
   module plays a recording from them, and a deleted piece shows as "could not
-  be read from the mailbox (piece N of M)" — a manager drops the file again.
+  be read from the mailbox (piece N of M)". Dropping the same file in again
+  does NOT bring it back (it is answered "already in the queue"): a manager
+  deletes the recording and then drops the file in, which arrives as a new
+  recording while the old one keeps its review (Cycle 28 F50).
   The QA spreadsheet's **`QaUploadParts`** tab (auto-created) says which
   message holds which piece; do not edit it. **Limits:** 40 MB per recording
   (the playback cap); MP3, WAV, M4A or OGG, known by the file's first bytes,
@@ -336,6 +339,17 @@ entry says which it is.
   mailbox would not give up is removed by the nightly clean-up. The review
   (scores, comments, the Log, Stats, My Reviews) is kept. Audit action
   `QaRecordingDelete` (id and outcome only). Nothing to set.
+  **Since Cycle 28 Batch 6 (2026-12-15):** the `QaRecordings` row gains a
+  trailing **`DoneMs`** column (the header appears on its own, at the first
+  status change after the deploy) — when the review was last marked done. A
+  review that is reopened keeps it, so the clean-up no longer treats a
+  reopened review as never reviewed: its audio stays until the LATER of 30
+  days from that done time and 90 days from the day it was added (a `0` in
+  either property keeps it), and its row is never changed to "skipped — not
+  reviewed in time". A review reopened BEFORE this deploy has no done time
+  (the reopen overwrote it); mark it done again to stamp one. A deleted
+  recording can still be unshared and its reviewer released, from its detail
+  (open it from the Log). Do not edit `DoneMs` by hand. Nothing to set.
 
 <a id="operator-set-script-property-adp-ss-id"></a>
 - **Set Script Property `ADP_SS_ID`** to the real spreadsheet ID in
@@ -457,7 +471,14 @@ entry says which it is.
   hour. (The dashboard's Health page has its own `company-holidays` row, which
   also warns when its old property is still set beside the tab.) Before renaming the
   tab or a header on the dashboard side, read its Operator State #68 — this
-  app is the external reader it names.
+  app is the external reader it names. **Since Cycle 28 Batch 17 (2026-12-17)
+  two readers say more:** while the tab is UNREADABLE (not absent or empty),
+  routine mail goes out on every weekday — a federal-only holiday included —
+  and the Admin health dot names the calendar as unreadable. The handbook app's
+  reminders do the same and say why on Team progress (FO-28-67). Whenever the
+  company tab did not supply the holidays, the ADP export dialog, the automated
+  export email and the pay-period close card say the holidays are the US
+  federal list and ask that each be checked before it is paid. Nothing to set.
 <a id="operator-script-property-test-cdr-ss-id"></a>
 - **Script Property `TEST_CDR_SS_ID`** (test-only, auto-managed). The
   CDR fixture spreadsheet `setupTestEnvironment` / `_setupTestCdrFixture_`
@@ -1298,21 +1319,28 @@ entry says which it is.
     on a Saturday or a holiday is sent on the next workday; the urgent digest
     and the brief cover the days since the last one; a weekly digest after a
     holiday Friday covers two weeks.
-  - **On Admin → System a skipped run reads as a run** (its heartbeat is
-    stamped), so a weekend does not make a digest look stale. The Apps
-    Script execution log says `not sent today (…) — weekend` or
-    `— company holiday`.
+  - **On Admin → System a skipped run reads "Skipped"** (its heartbeat is
+    stamped, so a weekend does not make a digest look stale, and since Cycle
+    28 F17 a mark beside it says why: "— skipped: weekend; routine mail goes
+    out on workdays"). The Apps Script execution log says
+    `not sent today (…) — weekend` or `— company holiday`.
   - **The toggle:** Manage → Admin → Config → Feature toggles → **Clock
     reminders for the India team**, OFF by default. While it is off, everyone
     whose roster `PayCycle` (Employees column E) is not `biweekly` gets no
     in-app clock-in / clock-out reminder and no missed clock-out email, and
-    is left out of the managers' missed-punch list. Turn it on when the India
+    is left out of the managers' missed clock-out email (Manage Time still
+    lists anyone who clocked in and never out — corrected Cycle 28 F67). Turn it on when the India
     team starts punching in Team Tools. A rep sees the change on their next
     page load. Break reminders and the pay-week reminder are not affected.
   - **`AUTOMATION_DIGEST_LAST_RUNS` gains one key**, `coachingRecapThrough` —
     where the coaching recap's window last ended, kept apart from its
     heartbeat so a skipped Friday does not shorten the next recap.
     Auto-managed.
+  - **`COACHING_RECAP_OWED` (Cycle 28 F56)** — `{empId: cutoff}`, each rep
+    whose weekly coaching recap failed to send, and where their owed window
+    starts. The next run sends that rep the longer span and clears them; the
+    property is absent when nothing is owed. Auto-managed — deleting it drops
+    what is owed.
 
 <a id="operator-daily-automation-triggers"></a>
 - **Daily automation triggers** must be installed by a manager
@@ -2152,7 +2180,11 @@ entry says which it is.
   "not configured" error. Keep it separate from the KB (broadly
   rep-readable), the ADP sheet (payroll), and the PHI sheets; the
   deployer needs edit access. NEVER point a retention purge at it —
-  HR records are keep-forever (INV-122). `TEST_HRDOCS_SS_ID` is the
+  HR records are keep-forever (INV-122). **A template is not a document**
+  (FO-28-62, operator 2026-12-17): a manager may delete an `EmpDocTemplates`
+  row (`deleteEmpDocTemplate`), and every document already issued from it
+  keeps its own copy — its body is frozen at issue and nothing reads the
+  template after. `TEST_HRDOCS_SS_ID` is the
   auto-managed test fixture twin (created on first `runAllTests`).
   **Set but unreachable (cycle 23 HR-3):** the overdue-documents and
   un-acknowledged-coaching sweeps no longer read as "nothing overdue". The
@@ -2399,6 +2431,7 @@ entry says which it is.
   it under the BAA before turning it on. Its auto-managed counter
   `INTAKE_ADDR_CHECKS_24H` (24 hourly counts, the route-lookup counter's shape) caps the checks at 1,000 a day;
   delete it to reset.
+  **Since Cycle 28 F15** every other Config card works the same way: the page sends what it loaded (`getAdminConfig`'s `cfgStamps`), a card of keyed entries or members merges another admin's save, and email templates, break schedules and QA scorecard criteria refuse it by name and ask for a reload — a page open from before the deploy is refused once as stale.
   **Since cycle 26 F18** the toggle save writes only the toggles YOU changed:
   a page left open no longer puts back a toggle another admin changed since.
   A page that was open across a deploy is asked to reload before it can save.
@@ -2433,6 +2466,20 @@ entry says which it is.
   are stale past 26h. Each also stamps its own failure (`MissedPunchAlerts`,
   `DailyExportCheck`, `AutomationHealthDigest`), and a stamp under a key the
   JOB_CHECKS table does not know still reaches the failure digest.
+  **Since Cycle 28 F32 (2026-12-14) the map also holds `managerBriefSent`** —
+  not a heartbeat row but the daily brief's DELIVERY beat: stamped when a
+  brief run ends with no failed send, and carried forward by a weekend or
+  holiday run only from the day before. It is what the four digests the brief
+  stands in for read before standing down; `managerBrief` stays the
+  trigger's liveness. Absent until the first brief delivers after the deploy
+  (the digests read `managerBrief` until then). Deleting it makes the next
+  morning's digests send beside the brief, once.
+  **Since Cycle 28 F17 (2026-12-17)** a run skipped for a weekend or a company
+  holiday also writes `skipped:<key>` — `{at, why}`, `at` the heartbeat's own
+  stamp. The Automation jobs table reads that row "Skipped" with the reason
+  while the two stamps match; the next run that sends moves the heartbeat and
+  the mark stops applying, so nothing clears it. Auto-managed — deleting one
+  only loses the label.
 <a id="operator-consolidated-manager-daily-brief-is-off-by-default-inv-151"></a>
 - **Consolidated manager daily brief is OFF by default (INV-151).** Flip the
   `managerDailyBrief` feature toggle (Manage → Admin → Feature Toggles; it
@@ -2451,6 +2498,16 @@ entry says which it is.
   the next morning EVERY manager also gets the four separate digests — a
   doubled email by design, never a silent one. A stale brief heartbeat names
   both possible causes: a missing trigger, or a last run that did not deliver.
+  **Since Cycle 28 Batch 4 (2026-12-14):** (1) the doubled morning also
+  follows a failure when a weekend or holiday falls between — the digests
+  read the brief's delivery (`managerBriefSent`), which a day without a brief
+  can only carry forward. (2) The brief is each manager's own: an email type
+  a manager turned off in Settings → Email notifications is left out of their
+  brief, and a brief with nothing left to say is not sent (a **Turned off**
+  row in Email deliveries). (3) "Those four streams suppress their separate
+  MANAGER emails" holds for a manager the brief reaches; one who turned the
+  brief off is sent the separate digests they left on (operator 2026-12-14).
+  (4) The settings panel names the four emails that arrive inside the brief.
 
 <a id="operator-clienterrors-sheet-tab"></a>
 - **`ClientErrors` sheet tab** (auto-provisioned in the ADP spreadsheet on the
@@ -2471,7 +2528,9 @@ entry says which it is.
   plus a trailing `BootTiming` JSON cell on the landing-view row since
   2026-09-04 (`{shell,state,view}` ms — see the boot-timing note in the
   observability KDD), never content. Written by `recordViewEnter` (rep-gated, USER lock,
-  rate-capped 120/hr/rep; the client throttles to one send per view per
+  rate-capped 120 rows a rep per CLOCK hour since Cycle 28 FO-28-39 — the
+  key names its hour; before, a write renewed the count and it ran for the
+  day; the client throttles to one send per view per
   5 min and skips View-as previews); read by the admin-gated
   `getViewUsageStats` behind the Admin → Overview "Feature usage" panel
   (bounded 8000-row tail, 7d/30d windows). Grows slowly. **Retention since
@@ -2685,7 +2744,15 @@ entry says which it is.
   email recreates it). A row that could not be WRITTEN is counted in the
   auto-managed Script Property `DIGEST_DELIVERY_LOG_FAILS` (`{count, firstMs,
   lastMs, lastError}`) and named on the panel while its latest failure is inside
-  the view window — delete the property to reset the count. Rep-initiated mail
+  the view window — delete the property to reset the count. **Since Cycle 28
+  F34 (2026-12-14)** the same counter is a finding on the health dot, the
+  System tab and the 9 am failure digest for 48 hours after its latest
+  failure: check that the `DigestDeliveries` tab exists, is not protected
+  against the deploying account and has its header row. **Since Cycle 28 F79
+  (2026-12-17)** the filled-in-form notice is logged too, under
+  `formSubmission` (`sent`, or `failed` with the send error); one rerouted to
+  the managers because its sender has left reads "the sender has left — sent
+  to the managers". Rep-initiated mail
   (call-note emails, intake sends, form links) is not logged; each has its own
   audit row.
 
@@ -2949,7 +3016,9 @@ entry says which it is.
   the restore's log line says how long ago the run stopped and, when the
   value it replaced was not the original, WHAT it replaced — if you had set
   that property by hand after the run stopped, that is your value: set it
-  again.)* Every runner
+  again. Since Cycle 28 F82 a single `test_*` or `cleanupTestData` run on
+  its own refuses a project marked prod, so a stash can only be left on DEV,
+  and that is where `cleanupTestData` restores it.)* Every runner
   (`runAllTests`, `runAllTestsPartA`/`PartB`, `runSmokeTests`,
   `runSingleTest`), `setupTestEnvironment`, `cleanupTestData` and every
   `test_*` refuses unless the caller IS the script owner:
@@ -3509,7 +3578,8 @@ entry says which it is.
     `HANDBOOK_REMINDERS_OUTCOME` (the last reminder run — `{at, status, sent,
     failed, overdue, error}`; shown on Training → My team; delete to forget
     it; since FO-26-95 also `alert` — whether the admins were emailed — and
-    `previousCutOff`), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when
+    `previousCutOff`; since Cycle 28 F60 `cutOffPending` on a run that sent
+    nothing — a cut-off run it found, which the next run that sends reports), `HANDBOOK_REMINDERS_RUNNING` (a run's claim, gone when
     it ends; since FO-26-95 a run the platform cut off gives it up once its
     record has said `running` for seven minutes, so nothing needs deleting), and `HANDBOOK_REMINDERS_LAST` with `…_LAST_1`,
     `…_LAST_2`… (who has been emailed today — deleting them during the day

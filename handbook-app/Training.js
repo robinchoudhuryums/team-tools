@@ -406,9 +406,14 @@ function hbMarkRead(kind, id, done, shown) {
       }
     }
   } catch (err) { return { success: false, error: err.message }; }
+  // Cycle 28 F61: a limit per reader, asked before the lock (g17) and counted
+  // only once the row is written.
+  const take = hbWindowCount_('reads', emp.email, HB_READS_WINDOW_MAX);
+  if (!take.ok) return { success: false, limited: true, error: 'You have changed a lot of sign-offs in the last few hours — try again later.' };
   return hbWithLock_(function () {
     try {
       hbQuizAppend_(st.ss, HB_READS_TAB, HB_READS_HEADERS, [Date.now(), emp.email, key, signing ? 'yes' : 'no', pub.version[key] || '', signing ? retrain : '']);
+      take.commit();
       return { success: true };
     } catch (err) { return { success: false, error: err.message }; }
   });

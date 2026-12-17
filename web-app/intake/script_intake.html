@@ -3203,7 +3203,8 @@ function intakeAcctPreviewGo_(form, payload) {
     .withSuccessHandler(function (res) {
       if (currentView !== requested) return;
       if (!res || res.error) { showToast((res && res.error) || 'Preview failed.', 'toast-error'); return; }
-      INTAKE_STATE.preview = { formType: form.toUpperCase(), form: form, bodyHash: res.bodyHash, subject: res.subject, payload: payload };
+      INTAKE_STATE.preview = { formType: form.toUpperCase(), form: form, bodyHash: res.bodyHash, subject: res.subject, payload: payload,
+        images: ((INTAKE_STATE[form] && INTAKE_STATE[form].images) || []).slice() };   // F57: the images this preview shows
       if (payload.amendsSubmissionId) showToast('Amending — the sent email will carry the AMENDED banner + subject prefix.', 'toast-info');
       intakeBuildAcctModal_(form, res.html);
       intakePreviewFillImages_(form, res);
@@ -3285,6 +3286,13 @@ function intakeAcctSend_(form, confirmedExternal) {
   if (typeof confirmedExternal === 'string' && confirmedExternal) spec.confirmedExternal = confirmedExternal;   // INT-3
 
   var images = INTAKE_STATE[form].images || [];
+  // F57 (Cycle 28): what is sent is what the preview showed. A set of images
+  // that changed since (an image dropped or removed on the form behind it) is
+  // refused here, never sent unseen.
+  if (st.images && !intakeSameImages_(st.images, images)) {
+    showToast('The insurance card images changed since this preview \u2014 preview again to see what will be sent.', 'toast-warn');
+    return;
+  }
   var fn = form === 'pap' ? 'intakeSendPAP' : 'intakeSendPMD';
   var btn = document.getElementById('intk-acct-send');
   if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
@@ -3304,6 +3312,8 @@ function intakeAcctSend_(form, confirmedExternal) {
       // M-5 (cycle 10): loud toast when the PHI submission record didn't persist.
       if (res.storeWarning) showToast(res.storeWarning, 'toast-warn');
       else showToast(form.toUpperCase() + ' emailed to ' + res.recipient, 'toast-success');
+      var imgMiss = intakeImagesMissedText_(res.imagesSent, res.imagesOffered);   // F57
+      if (imgMiss) showToast(imgMiss, 'toast-warn', { sticky: true });
       intakeAutoLogNote_(form, st.payload, res.recipient, null, currentView === requestedView, formSec);
     })
     .withFailureHandler(function (err) { INTAKE_STATE.sending = false; if (btn) { btn.disabled = false; btn.innerHTML = icon('send', 14) + ' Send Email'; } showToast('Send failed: ' + (err.message || err), 'toast-error'); })
@@ -3361,6 +3371,26 @@ function intakeSetupImageUpload_(form) {
   }
 }
 
+/** Cycle 28 F73 — WHERE a paste landed, for the form whose drop zone is
+ *  `drop`: `form` (inside the view that holds it), `page` (nothing focused, or
+ *  a button or link of the shell around the view — a rep who opens the tab and
+ *  presses Ctrl+V) or `elsewhere`. The listener is on the document, so it
+ *  hears every paste in the app: a screenshot pasted into the Scratchpad, the
+ *  Reference drawer or a dialog — all mounted on <body>, outside the shell —
+ *  or into another field of the shell was attached to the open PMD/PAP form
+ *  and emailed with it as an insurance card. Only `form` and `page` attach. */
+function intakePasteWhere_(target, drop) {
+  var layout = drop && drop.closest ? drop.closest('.intk-ppd-layout') : null;
+  var view = layout ? (layout.parentNode || layout) : null;
+  if (!view) return 'elsewhere';
+  if (!target || target === document || target === document.body || target === document.documentElement) return 'page';
+  if (view.contains(target)) return 'form';
+  var app = document.getElementById('app');
+  var editable = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || !!target.isContentEditable ||
+    !!(target.closest && target.closest('[contenteditable]:not([contenteditable="false"])'));
+  return (app && app.contains(target) && !editable) ? 'page' : 'elsewhere';
+}
+
 /** The paste handler. An image on the clipboard joins the on-screen form's
  *  images — unless the rep is pasting TEXT into a field: copying from Word or
  *  a web page puts an image rendering on the clipboard beside the text, and
@@ -3371,13 +3401,44 @@ function intakePasteImage_(e) {
   if (!form || !INTAKE_STATE[form]) return;
   var items = (e.clipboardData || {}).items || [];
   var t = e.target;
+  if (intakePasteWhere_(t, drop) === 'elsewhere') return;   // F73: another panel's paste is not this form's
   var inField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
   var hasText = false;
   for (var j = 0; j < items.length; j++) { if (items[j].kind === 'string' && items[j].type === 'text/plain') hasText = true; }
   if (inField && hasText) return;
+  // F57 (Cycle 28): while this form's PREVIEW is open, a pasted image is not
+  // attached — the preview is what the rep checks before Send, and an image
+  // added behind it went out without having been seen there.
+  var hasImage = false;
+  for (var k = 0; k < items.length; k++) { if (items[k].type.indexOf('image') !== -1) hasImage = true; }
+  if (hasImage && intakePreviewOpenFor_(form)) {
+    e.preventDefault();
+    showToast('Close the preview to add an image \u2014 the preview shows what will be sent.', 'toast-warn');
+    return;
+  }
   for (var i = 0; i < items.length; i++) {
     if (items[i].type.indexOf('image') !== -1) { intakeProcessImage_(form, items[i].getAsFile()); e.preventDefault(); }
   }
+}
+/** PURE (Node-pinned) — F57 (Cycle 28): '' when every image offered went
+ *  out, else what to tell the rep. An answer without the two counts (a server
+ *  from before them) says nothing. */
+function intakeImagesMissedText_(sent, offered) {
+  var s = Number(sent), o = Number(offered);
+  if (!isFinite(s) || !isFinite(o) || s >= o) return '';
+  var miss = o - s;
+  return miss + ' of the ' + o + ' insurance card image' + (o === 1 ? '' : 's') + ' could not be attached to the email \u2014 send ' + (miss === 1 ? 'it' : 'them') + ' separately.';
+}
+/** F57 (Cycle 28) — is `form`'s preview on screen? */
+function intakePreviewOpenFor_(form) {
+  return !!(document.getElementById('intk-modal-overlay') && INTAKE_STATE.preview && INTAKE_STATE.preview.form === form);
+}
+/** PURE (Node-pinned) — F57: the same images, in the same order? */
+function intakeSameImages_(a, b) {
+  a = a || []; b = b || [];
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 function intakeHandleFiles_(form, files) {
@@ -3389,6 +3450,12 @@ function intakeProcessImage_(form, file) {
   if (!file) return;
   var max = 12;
   if ((INTAKE_STATE[form].images || []).length >= max) { showToast('Up to ' + max + ' images.', 'toast-warn'); return; }
+  // F57 (Cycle 28): reading and fitting an image is asynchronous. A send, a
+  // Clear, a saved draft or a Sent amendment that replaces the form's subject
+  // meanwhile (intakeResetFormSubject_, g173) bumps subjectSeq — and the image,
+  // the previous patient's card, is then dropped rather than attached to the
+  // next patient's blank form.
+  var subject = INTAKE_STATE[form].subjectSeq || 0;
   var reader = new FileReader();
   reader.onload = function (e) {
     // 25post B9 (operator 2026-10-19): a phone photo of a card is often 3–8 MB,
@@ -3398,13 +3465,14 @@ function intakeProcessImage_(form, file) {
     // byte. ONE rule with the Reference editor's pasted images (kbImgPrepare_,
     // the same app page), so the two cannot drift.
     var keep = function (err, dataUrl) {
+      if ((INTAKE_STATE[form].subjectSeq || 0) !== subject) return;   // F57: the form moved on to another patient
       if (err) { showToast(err, 'toast-warn'); return; }
       // INT-3 — re-check inside the async callback: dropping >12 files at once
       // passed every synchronous check while length was still 0, rendering a
       // gallery the server then silently sliced to 12 at send.
       if ((INTAKE_STATE[form].images || []).length >= max) { showToast('Up to ' + max + ' images — extra file skipped.', 'toast-warn'); return; }
       INTAKE_STATE[form].images.push(dataUrl);
-      intakeRenderGallery_(form);
+      intakeImagesChanged_(form);   // F70
     };
     if (typeof kbImgPrepare_ === 'function') kbImgPrepare_(e.target.result, keep);
     else keep(null, e.target.result);
@@ -3429,15 +3497,37 @@ function intakeRenderGallery_(form) {
   if (INTAKE_CARD[form]) { intakeCardPanel_(form); return; }
   INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // a read in flight for the old set of images is dropped
   var n = (INTAKE_STATE[form].images || []).length;
-  host.innerHTML = n ? '<button type="button" class="intk-btn" data-card-read="1">' + icon('fileText', 14) + ' ' +
-    esc(INTAKE_STATE[form].lang === 'ES' ? 'Leer los datos del seguro de la tarjeta' : 'Read the insurance details from the card') + '</button>' : '';
+  var esG = INTAKE_STATE[form].lang === 'ES';
+  host.innerHTML = (INTAKE_CARD_STALE[form] ? '<p class="intk-card-status" id="intk-card-stale" role="status">' + icon('info', 13) + '<span>' + esc(intakeCardStaleText_(n, esG)) + '</span></p>' : '') +
+    (n ? '<button type="button" class="intk-btn" data-card-read="1">' + icon('fileText', 14) + ' ' +
+    esc(esG ? 'Leer los datos del seguro de la tarjeta' : 'Read the insurance details from the card') + '</button>' : '');
   var rb = host.querySelector('[data-card-read]');
   if (rb) rb.addEventListener('click', function () { intakeCardRead_(form); });
 }
 
 function intakeRemoveImage_(form, idx) {
   INTAKE_STATE[form].images.splice(idx, 1);
+  intakeImagesChanged_(form);   // F70
+}
+/** Cycle 28 F70 — the SET of attached images changed: one was added or one
+ *  removed. An open card suggestion was read from the old set (g147 — an
+ *  answer belongs to the input it was computed for), and the gallery kept it:
+ *  remove the wrong card's photo and its payer and member ID were still
+ *  offered as "Use as primary", "Card 2 · images 3, 4" named images that had
+ *  been renumbered, and a newly added image was not read until Dismiss. The
+ *  suggestion is dropped — with any correction typed into its boxes — and the
+ *  gallery says so beside the read button. A plain re-draw of the gallery (a
+ *  view re-entered, a preview closed) changes no image and keeps it. */
+function intakeImagesChanged_(form) {
+  if (INTAKE_CARD[form]) { delete INTAKE_CARD[form]; INTAKE_CARD_STALE[form] = true; }
   intakeRenderGallery_(form);
+}
+/** PURE (Node-pinned) — what the gallery says after F70 dropped a suggestion. */
+function intakeCardStaleText_(n, es) {
+  if (es) return n ? 'Las imágenes cambiaron, así que la lectura anterior de la tarjeta se quitó. Léala de nuevo con las imágenes de ahora.'
+    : 'Las imágenes cambiaron, así que la lectura anterior de la tarjeta se quitó.';
+  return n ? 'The images changed, so the earlier card reading was cleared. Read again for the images attached now.'
+    : 'The images changed, so the earlier card reading was cleared.';
 }
 
 // ── I3 (operator 2026-11-06): reading an insurance card IN THE BROWSER ─────
@@ -3470,6 +3560,7 @@ var INTAKE_CARD = {};   // per form: { fields, read, of } — the open suggestio
 // member ID on the next patient's blank form. Bumped by a new read, a change
 // to the images, and every subject change (intakeResetFormSubject_).
 var INTAKE_CARD_SEQ = {};
+var INTAKE_CARD_STALE = {};   // F70 — per form: a suggestion was dropped because the images changed, said until the next read
 /** F20 — the card reader's host, only while THIS form is the one on screen.
  *  PMD and PAP share the ids `intk-card-read` and `intk-gallery`, so a lookup
  *  by id alone painted a PMD patient's details into the PAP view. */
@@ -3986,6 +4077,7 @@ function intakeCardRead_(form) {
   if (!imgs.length || !intakeCardHost_(form)) return;
   var es = INTAKE_STATE[form].lang === 'ES';
   var seq = INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;
+  delete INTAKE_CARD_STALE[form];   // F70: this read is of the images attached now
   // F20: every paint looks the host up AGAIN and only while this read is still
   // the form's current one — never a node captured before the wait (g147).
   var live = function () { return INTAKE_CARD_SEQ[form] === seq ? intakeCardHost_(form) : null; };
@@ -4076,7 +4168,9 @@ function intakeCardPanel_(form) {
         // scores are not odds, and a number invites trust).
         return '<label class="intk-card-f' + (check ? ' intk-card-unsure' : '') + '"><span>' + esc(p[1]) + '</span>' +
           '<input type="text" autocomplete="off" aria-label="' + esc(p[1] + (several ? ', ' + name : '')) + '" data-card-key="' + k + '" value="' + esc(f[k] || '') + '"' +
-            ' placeholder="' + esc(es ? 'No está en la tarjeta — escríbalo' : 'Not found on the card — type it') + '"' + (check ? ' aria-describedby="' + chkId + '"' : '') + '>' +
+            // F95 (Cycle 28): short enough for the box — the 150px column cut
+            // the old one to "Not found on the card — ty"; an empty box is typed into.
+            ' placeholder="' + esc(es ? 'No aparece' : 'Not on the card') + '"' + (check ? ' aria-describedby="' + chkId + '"' : '') + '>' +
           (check ? '<span class="intk-card-chk" id="' + chkId + '">' + icon('warning', 11) + ' ' + esc(es ? 'Revise este' : 'Check this one') + '</span>' : '') + '</label>';
       }).join('') + '</div>' +
       '<p class="intk-card-line"><span>' + esc(es ? 'Se escribirá:' : 'Will be written as:') + '</span> <b data-card-line>' + esc(intakeCardLine_(f)) + '</b></p>' +
@@ -5287,7 +5381,9 @@ function intakeResetFormSubject_(form) {
   st.savedId = null;
   st.held = null;
   st.dxDismissed = {};   // R4: a "Not this" was about the previous patient's answers
+  st.subjectSeq = (st.subjectSeq || 0) + 1;   // F57 (Cycle 28): an image still being read was the previous patient's
   delete INTAKE_CARD[form];
+  delete INTAKE_CARD_STALE[form];   // F70: the note was about the previous patient's images
   INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // F20: a read in flight was for the previous patient
 }
 /** What a form holds right now — its answers if it is the one on screen,
@@ -5472,8 +5568,10 @@ function intakeAutoLogNote_(formType, payload, recipient, recs, onView, formSec)
     issue: f.issue, transferredTo: f.transferredTo, resolution: f.resolution,
   });
 
-  intakeCopyText_(text);
+  // F58 (Cycle 28): the dialog first, then the copy — so its status line can
+  // say what the copy DID (a clipboard the iframe refused is said, g76).
   if (onView) intakeShowNoteDraftModal_(label, text);
+  intakeCopyText_(text, function (ok) { intakeNoteCopyStatus_(ok); });
 
   // Best-effort history write — reuses the rep-callable submitCallNote (locked +
   // audited server-side). Marked via subformData.intakeType (chip) + a TOP-LEVEL
@@ -5511,17 +5609,20 @@ function intakeAutoLogNote_(formType, payload, recipient, recs, onView, formSec)
 
 function intakeShowNoteDraftModal_(label, text) {
   var body =
-    '<p style="margin:0 0 8px;font-size:.84rem;color:var(--muted);">A note was drafted from this ' + esc(label) +
-      ' submission, copied to your clipboard, and added to your Call Notes history.</p>' +
+    // F58 (Cycle 28): the dialog states only what it knows. It said "copied to
+    // your clipboard, and added to your Call Notes history" whatever happened;
+    // each outcome now has a status line written by its own answer.
+    '<p style="margin:0 0 8px;font-size:.84rem;color:var(--muted);">A note was drafted from this ' + esc(label) + ' submission.</p>' +
     '<textarea class="intk-note-box" id="intk-note-box" aria-label="Call note text, ready to copy" readonly rows="7">' + esc(text) + '</textarea>' +
-    '<div class="intk-note-status" id="intk-note-status">' + icon('clock', 12) + ' Saving to Call Notes…</div>' +
+    '<div class="intk-note-status" id="intk-note-copy" role="status">' + icon('clock', 12) + ' Copying to your clipboard…</div>' +
+    '<div class="intk-note-status" id="intk-note-status" role="status">' + icon('clock', 12) + ' Saving to Call Notes…</div>' +
     '<div class="intk-foot">' +
       '<button class="intk-btn" onclick="intakeCopyNoteBox_()">' + icon('copy', 14) + ' Copy again</button>' +
       '<button class="intk-btn" onclick="intakeOpenCallNotes_()">' + icon('mail', 14) + ' Open Call Notes</button>' +
       '<span class="grow"></span>' +
       '<button class="intk-btn primary" data-intk-close="1">Done</button>' +
     '</div>';
-  intakeOpenModal_('Note copied for the CRM', body);
+  intakeOpenModal_('Note drafted for the CRM', body);
 }
 
 // Cycle-9 L-23: close the modal BEFORE navigating — the intake modal is a
@@ -5533,20 +5634,25 @@ function intakeOpenCallNotes_() {
   enterTool('callNotes', 'callNotes');
 }
 
-function intakeNoteDraftStatus_(ok, msg) {
-  var el = document.getElementById('intk-note-status');
+function intakeNoteDraftStatus_(ok, msg, id) {
+  var el = document.getElementById(id || 'intk-note-status');
   if (!el) return;
   el.innerHTML = (ok ? icon('checkCircle', 12) : icon('warning', 12)) + ' ' + esc(msg);
   el.style.color = ok ? 'var(--success-deep)' : 'var(--warning-deep)';
 }
 
+/** F58 (Cycle 28) — the dialog's copy line, from the copy's own answer. */
+function intakeNoteCopyStatus_(ok) {
+  intakeNoteDraftStatus_(ok, ok ? 'Copied to your clipboard' : 'Not copied \u2014 the browser refused the clipboard; copy it from the box above', 'intk-note-copy');
+}
 function intakeCopyNoteBox_() {
   var el = document.getElementById('intk-note-box');
-  if (el) intakeCopyText_(el.value);
+  if (el) intakeCopyText_(el.value, function (ok) { intakeNoteCopyStatus_(ok); });
 }
 
 // Copy plain text to the clipboard, through the shell's ONE honest helper.
-function intakeCopyText_(txt) {
-  copyWithFeedback_(txt, { ok: 'Note copied', label: 'Note' });
+// `done(ok)` (F58) hears whether it worked.
+function intakeCopyText_(txt, done) {
+  copyWithFeedback_(txt, { ok: 'Note copied', label: 'Note', done: done });
 }
 </script>

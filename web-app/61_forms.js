@@ -1140,7 +1140,12 @@ function formDepartedSenderLine_(sender) {
 }
 function notifyRepOfFormSubmission_(createdBy, formType, recipientName, recipientEmail, submittedAt, sanitizedData, signatureData, departedSender) {
   // 26post N: `createdBy` may be a comma list (the sender and, when they left, a manager).
-  createdBy = notifyKeep_(createdBy, 'formSubmission').join(',');
+  // Cycle 28 F79(b): the switch is "a form YOU sent was filled in" — so it is
+  // the sender's alone. A notice REROUTED to the managers because the sender
+  // left (FORM-5) is about someone else's form and is the only copy there is:
+  // filtered by each manager's own switch it could reach nobody, unrecorded.
+  // A sender who turned it off gets an `off` row (the 26post N contract).
+  if (!departedSender) createdBy = notifyKeep_(createdBy, 'formSubmission', 'formSubmission', 1).join(',');
   if (!createdBy) return;
   const formCat = CONFIG.CALL_NOTES.FORM_CATALOG || [];
   let formName = formType;
@@ -1193,7 +1198,10 @@ function notifyRepOfFormSubmission_(createdBy, formType, recipientName, recipien
     htmlBody: htmlBody,
   };
   if (attachments.length > 0) opts.attachments = attachments;
-  appSendMail_(opts);
+  // F79(b): the notice is in the delivery log like every other automated email.
+  try { appSendMail_(opts); }
+  catch (e) { logDigestDelivery_('formSubmission', createdBy.split(','), 'failed', 1, e.message); throw e; }
+  logDigestDelivery_('formSubmission', createdBy.split(','), 'sent', 1, departedSender ? 'the sender has left — sent to the managers' : '');
 }
 
 

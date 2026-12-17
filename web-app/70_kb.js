@@ -18,7 +18,7 @@
  *  model must be a KB_AI_MODEL_PRICES key so the cap accounting always has
  *  real rates. The API key itself is NEVER set or returned through any
  *  endpoint — set Script Property KB_AI_API_KEY in the Apps Script editor. */
-function saveKbAiSettings(settings) {
+function saveKbAiSettings(settings, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -31,12 +31,19 @@ function saveKbAiSettings(settings) {
     if (!KB_AI_MODEL_PRICES[model]) {
       return { success: false, error: 'Unknown model: ' + (model || '(blank)') + '. Pick one of: ' + Object.keys(KB_AI_MODEL_PRICES).join(', ') };
     }
-    const props = PropertiesService.getScriptProperties();
-    props.setProperty('KB_AI_DAILY_CAP', String(cap));
-    props.setProperty('KB_AI_MODEL', model);
+    // F15 (Cycle 28): the cap and the model are merged by field, so one admin's
+    // cap change does not put back the model another admin chose meanwhile.
+    const w = adminCfgSave_('kbAi', { dailyCap: cap, model: model }, baseline, { merge: 'map',
+      current: function () { const c = getKbAiConfig_(); return { dailyCap: c.dailyCap, model: c.model }; },
+      write: function (v) {
+        const props = PropertiesService.getScriptProperties();
+        props.setProperty('KB_AI_DAILY_CAP', String(v.dailyCap));
+        props.setProperty('KB_AI_MODEL', String(v.model));
+      } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated KB AI settings: dailyCap=$' + cap + '; model=' + model, callerEmp.email);
-    return { success: true };
+      'Updated KB AI settings: dailyCap=$' + w.value.dailyCap + '; model=' + w.value.model, callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Pure (Node-pinned) — KB row tone: warn when the item is review-due (last
@@ -703,8 +710,16 @@ function kbMirrorSearchConfig_() {
  *  `source` 'company' = the CDR Report's Company Holidays tab; 'federal' = its
  *  fallback (the tab is absent, empty or could not be read) — said, never
  *  passed off as the company's. `checked` lets the handbook tell a copy that
- *  stopped being refreshed (the nightly job, purgeOldDiagnostics). */
+ *  stopped being refreshed (the nightly job, purgeOldDiagnostics).
+ *  FO-28-67 (Cycle 28, operator 2026-12-17): 'unreadable' = the tab could not
+ *  be read — F31's ONE test, `holidayCalendarUnreadable_`. Team Tools' routine
+ *  mail reads that state as weekends only, so the copy carries no dates and the
+ *  reason; the handbook reads it as "not known" and sends on weekdays, saying
+ *  why. Copying the federal list there kept a federal-only holiday quiet in the
+ *  handbook alone. */
 function kbHolidayMirror_(todayIso) {
+  const unreadable = holidayCalendarUnreadable_();
+  if (unreadable) return { dates: [], source: 'unreadable', why: String(unreadable).slice(0, 200), checked: String(todayIso) };
   const y = parseInt(String(todayIso).slice(0, 4), 10);
   let src = null;
   try { src = getCdrCompanyHolidayRanges_(); } catch (e) { src = null; }
@@ -728,26 +743,41 @@ function getOrCreateKbViewsSheet_() {
 }
 /** Rep-callable, append-only, locked (INV-01). Records one view event —
  *  PHI-free by construction (itemId + repId + a sanitized context token).
- *  The client fires it best-effort; an error here never surfaces. */
+ *  The client fires it best-effort; an error here never surfaces.
+ *  Cycle 28 F12: the caller and the arguments are checked BEFORE the lock
+ *  (g17 — a refused caller waited on it, then held it: the "user" lock is one
+ *  lock for every rep, cycle 26 F42), and a person adds at most
+ *  KB_VIEW_RATE_MAX_PER_HOUR rows an hour — counted in the cache, after the
+ *  row is written, and an unreadable cache lets the row through. */
 function kbRecordView(itemId, context) {
-  // Batch K (B) — USER lock, not the global script lock: an append-only
-  // fire-and-forget usage log (KbViews) must never make punch/note writes
-  // wait. Same rationale as recordClientError; appendRow is atomic, and the
-  // "user" lock is one lock for every rep (cycle 26 F42), held for one append.
-  const lock = LockService.getUserLock();
-  lock.waitLock(15000);
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { success: false, error: 'Not authorized.' };
     const id = String(itemId || '').trim().substring(0, 100);
     if (!id) return { success: false, error: 'Missing item id.' };
     const ctx = String(context || '').replace(/[^a-zA-Z0-9:_-]/g, '').substring(0, 40);
-    getOrCreateKbViewsSheet_().appendRow(sheetSafeRow_([
-      fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), id, emp.id, ctx,
-    ]));
+    const cache = CacheService.getScriptCache();
+    // The key names its clock hour (the intake feedback limit's shape, FV2): a
+    // count whose own write renewed its expiry would never end for a rep who
+    // opens an article at least once an hour, and would stop a busy day.
+    const rateKey = 'kb_view_rate:' + emp.id + ':' + Math.floor(Date.now() / 3600000);
+    let n = 0, counted = true;
+    try { n = parseInt(cache.get(rateKey), 10) || 0; } catch (_) { counted = false; }
+    if (n >= KB_VIEW_RATE_MAX_PER_HOUR) return { success: false, limited: true };
+    // Batch K (B) — USER lock, not the global script lock: an append-only
+    // fire-and-forget usage log (KbViews) must never make punch/note writes
+    // wait. Same rationale as recordClientError; appendRow is atomic, and the
+    // lock is held for one append.
+    const lock = LockService.getUserLock();
+    lock.waitLock(15000);
+    try {
+      getOrCreateKbViewsSheet_().appendRow(sheetSafeRow_([
+        fmtDate_(new Date()) + ' ' + fmtTime_(new Date()), id, emp.id, ctx,
+      ]));
+    } finally { lock.releaseLock(); }
+    if (counted) { try { cache.put(rateKey, String(n + 1), 7200); } catch (_) {} }
     return { success: true };
   } catch (err) { return { success: false, error: err.message }; }
-  finally { lock.releaseLock(); }
 }
 /** Manager-gated, read-only. Top KB_USAGE_TOP_N items by opens in the last
  *  KB_USAGE_WINDOW_DAYS, with the in-call (drawer) share broken out. Bounded
@@ -1046,7 +1076,8 @@ function insDcPad_(text) {
  *  state (a search for it finds the row), but is certain only in parentheses
  *  of its own — "(IN)" — and "(MA)" / "(PR)" not even there: the list is
  *  `insPlanStatesNamed_`'s. Only a certain state marks a plan as another
- *  state's (`insPayorMatch_`). */
+ *  state's (`insPayorMatch_`). Cycle 28 F8: in a NAME (not a query) a code of
+ *  any kind is certain only in parentheses of its own or as the whole text. */
 function insStatesIn_(text, isQuery) {
   const padded = insDcPad_(text);
   const words = padded.split(/[^A-Za-z0-9&]+/).filter(function (w) { return !!w; });
@@ -1056,9 +1087,18 @@ function insStatesIn_(text, isQuery) {
     if (states.indexOf(c) < 0) states.push(c);
     if (certain && sure.indexOf(c) < 0) sure.push(c);
   };
+  // Cycle 28 F8 (FO-26-13): in a plan NAME any two capitals are a state only
+  // loosely — "Champus VA" (Veterans Affairs), "SD" for San Diego, a plan
+  // code — and a certain state sends the plan behind every other in a state
+  // search. A code in a name is certain only standing in parentheses of its
+  // own, "(TX)", or as the whole cell (a State cell that reads "TX"). A full
+  // state name stays certain. A query is not read for `sure`.
+  const parened = function (c) { return new RegExp('\\(\\s*' + c + '\\s*\\)').test(padded); };
+  const dcNamed = padded !== String(text == null ? '' : text);   // insDcPad_ wrote the District's NAME as DC — a full name, so certain
   const codeSure = function (c) {
+    if (!isQuery) return words.length === 1 || (c === 'DC' && dcNamed) || (c !== 'MA' && c !== 'PR' && parened(c));
     if (!LOOSE[c]) return true;
-    return c !== 'MA' && c !== 'PR' && new RegExp('\\(\\s*' + c + '\\s*\\)').test(padded);
+    return c !== 'MA' && c !== 'PR' && parened(c);
   };
   for (let i = 0; i < words.length; i++) {
     const two = i + 1 < words.length ? (words[i] + ' ' + words[i + 1]).toLowerCase() : '';
@@ -1695,7 +1735,10 @@ function insPayorFromSource_(grid, opts) {
     for (let i = lastStart + 1; i < live.length; i++) {
       if (allOther[i]) continue;
       if (!US_STATE_NAMES[String(cur).toLowerCase()]) break;
-      const st = insStateLead_(body[live[i]][nameCol]);
+      // Cycle 28 F10(a): through leadOf, so a late row filed through a
+      // misspelling ("Indian Health Service" → Indiana) is listed under the
+      // names read through a misspelling, as a section's own start is.
+      const st = leadOf(body[live[i]][nameCol]);
       if (st && st.name !== cur) {
         starts[i] = st.name; lateIdx[i] = true; cur = st.name;
         lateStarts.push('"' + body[live[i]][nameCol].slice(0, 50) + '" (row ' + (live[i] + 3) + ') → ' + st.name);
@@ -2408,7 +2451,9 @@ function oopVerifyQuotes_(quotes, message) {
     const code = String(q.code == null ? '' : q.code).trim().toLowerCase();
     if (code && cands.length) {
       cands = cands.filter(function (o) {
-        const codes = [String(o.code || '')].concat(o.codes || []).map(function (c) { return String(c || '').trim().toLowerCase(); });
+        // Cycle 28 F10(b): `o.codes` is hcpcsParse_'s object — its TOKENS are the
+        // codes a multi-code cell holds ("[object Object]" was compared before).
+        const codes = [String(o.code || '')].concat((o.codes && o.codes.tokens) || []).map(function (c) { return String(c || '').trim().toLowerCase(); });
         return codes.indexOf(code) >= 0;
       });
     }
@@ -2826,9 +2871,36 @@ function locItemWarehouseSkips_(item, excludes) {
 }
 
 var LOC_ACCEPTS_NO_ = { no: 1, not: 1, none: 1, n: 1, nope: 1, never: 1, cannot: 1, cant: 1, dont: 1, doesnt: 1, excluded: 1, unavailable: 1, refused: 1, declined: 1 };
+/** Cycle 28 F5 — the CITY Accepts cell's own vocabulary (the warehouse note
+ *  parser keeps LOC_ACCEPTS_NO_ as it is). A refusal adds the words a person
+ *  writes for one that the list above missed ("Won't deliver", "Unable to
+ *  service", "Closed", "FALSE"). A word that limits the city to a PART of it
+ *  ("N. Dallas only", "Downtown", "Some zips"), takes something out ("Excludes
+ *  PMD", "All except…") or says the answer is not known ("TBD", "Call to
+ *  confirm") is neither yes nor no: 'unknown', which the answer NAMES. "No"
+ *  before a word that says there is no limit ("No restrictions") is not a
+ *  refusal. A single letter is read only as the whole cell: "N" is no, and
+ *  "N." before a city is north. */
+var LOC_CITY_REFUSE_ = Object.assign({}, LOC_ACCEPTS_NO_, { wont: 1, unable: 1, closed: 1, false: 1, refuse: 1,
+  refuses: 1, decline: 1, declines: 1, denied: 1, deny: 1, rejected: 1, stopped: 1, discontinued: 1, suspended: 1, nobody: 1 });
+var LOC_CITY_NO_LIMIT_ = { restriction: 1, restrictions: 1, limit: 1, limits: 1, limitation: 1, limitations: 1,
+  exception: 1, exceptions: 1, problem: 1, problems: 1, issue: 1, issues: 1, charge: 1, fee: 1, minimum: 1 };
+var LOC_CITY_PART_ = { north: 1, south: 1, east: 1, west: 1, northern: 1, southern: 1, eastern: 1, western: 1,
+  ne: 1, nw: 1, se: 1, sw: 1, n: 1, s: 1, e: 1, w: 1, downtown: 1, central: 1, part: 1, parts: 1, partial: 1,
+  partially: 1, portion: 1, portions: 1, some: 1, certain: 1, select: 1, selected: 1, limited: 1, side: 1,
+  zip: 1, zips: 1, zipcode: 1, zipcodes: 1, except: 1, excluding: 1, excludes: 1, exclude: 1, but: 1 };
+var LOC_CITY_UNSURE_ = { unsure: 1, unknown: 1, tbd: 1, maybe: 1, confirm: 1, verify: 1, pending: 1, ask: 1 };
 function locCityAccepts_(raw) {
   const toks = String(raw == null ? '' : raw).toLowerCase().replace(/['\u2019]/g, '').split(/[^a-z]+/).filter(Boolean);
-  return toks.some(function (t) { return LOC_ACCEPTS_NO_[t]; }) ? 'no' : 'yes';
+  if (toks.length === 1 && toks[0].length === 1) return toks[0] === 'n' ? 'no' : 'yes';
+  const refuses = toks.some(function (t, i) {
+    if (t.length === 1) return false;   // a letter inside a phrase is a direction or an initial, never "N" for no
+    if (!LOC_CITY_REFUSE_[t]) return false;
+    return !((t === 'no' || t === 'not' || t === 'none') && LOC_CITY_NO_LIMIT_[toks[i + 1]]);
+  });
+  if (refuses) return 'no';
+  if (toks.some(function (t) { return LOC_CITY_PART_[t] || LOC_CITY_UNSURE_[t]; })) return 'unknown';
+  return 'yes';
 }
 /** PURE (Node-pinned): the listed delivery cities that match a geocoded
  *  location. Returns the matching rows, which the caller SHOWS — it never
@@ -3626,6 +3698,13 @@ function oopEligibilityCheck_(rule, loc) {
       // rows for one city: any that serves answers yes.
       const reads = where.cityMatches.map(function (r) { return { r: r, a: locCityAccepts_(r.accepts) }; });
       if (reads.some(function (x) { return x.a === 'yes'; })) return { verdict: 'yes', near: false, why: city + ' is a listed service city.' };
+      // Cycle 28 F5: a cell that limits the city, takes something out or is
+      // unsure is not a "no" — it is named, and the rep confirms (g41).
+      const unsure = reads.filter(function (x) { return x.a === 'unknown'; });
+      if (unsure.length) {
+        return { verdict: 'unknown', near: false, acceptsUnread: true,
+          why: city + ' is listed, but its Accepts cell says "' + String(unsure[0].r.accepts) + '" — this check cannot tell whether that covers this address and item. Confirm before answering.' };
+      }
       return { verdict: 'no', near: false, why: city + ' is listed, but its Accepts cell says "' + String(reads[0].r.accepts) + '" — not served there.' };
     }
     // K4: listed, but under a State cell nobody can read — not a no.
@@ -4366,13 +4445,6 @@ function kbDataTableSummary_(grid, spec) {
     warnings: warnings,
   };
 }
-/** ADM-05 (cycle 23): grow a tab's grid to at least rows × cols BEFORE a block
- *  write — a tab is a fixed grid (1000×26 when new) and getRange past its edge
- *  throws (g145). Never shrinks. */
-function kbEnsureGrid_(sh, rows, cols) {
-  if (rows > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), rows - sh.getMaxRows());
-  if (cols > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), cols - sh.getMaxColumns());
-}
 /** PURE given the hash (Node-pinned) — cycle 26 F37: what an import WOULD
  *  write, as one fingerprint: the table, every cell of the grid after
  *  conversion, and the note and key a source upload sets. The preview returns
@@ -4442,14 +4514,29 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
       // note happened to be stored. It always says so now.
       summary.notConverted = true;
     }
-    summary.fingerprint = kbDataTableFingerprint_(tabKey, grid, conv);
+    // Cycle 28 F6: the fingerprint covers what is REPLACED as well as what is
+    // written. Admin A previews; admin B imports a newer export; A's press
+    // would have overwritten B's table with the older file under a fresh
+    // "imported" date. The table on the tab is read here (display values,
+    // what the readers see) — in the write, under the lock, so nothing can
+    // change it between this read and the write.
+    const ss = getKbSS_();
+    const existing = ss.getSheetByName(spec.tab);
+    const current = existing && existing.getLastRow() > 0 && existing.getLastColumn() > 0
+      ? existing.getRange(1, 1, existing.getLastRow(), existing.getLastColumn()).getDisplayValues() : null;
+    const fileFp = kbDataTableFingerprint_(tabKey, grid, conv);
+    const tableFp = kbSha256Hex_(JSON.stringify(current || [])).substring(0, 16);
+    summary.fingerprint = fileFp + ':' + tableFp;
     // F37: the write is bound to the preview that was approved. A page from
     // before this rule sends no fingerprint and is told to reload; a file that
     // no longer reads as it was previewed is refused before anything changes.
     if (!dryRun && String(o.expect || '') !== summary.fingerprint) {
-      return { error: o.expect
-        ? 'This file no longer reads the way the preview you approved did — the app was updated, or the file is not the same one. Nothing was changed. Pick the file again and check the new preview.'
-        : 'This page is from before an update and cannot confirm what it previewed. Nothing was changed. Reload the page, pick the file again and check the preview.' };
+      const want = String(o.expect || '');
+      return { error: !want
+        ? 'This page is from before an update and cannot confirm what it previewed. Nothing was changed. Reload the page, pick the file again and check the preview.'
+        : want.split(':')[0] === fileFp
+          ? 'The ' + spec.label + ' table was changed after your preview — another import, or an edit on the sheet. Nothing was changed. Pick the file again and check the new preview against the table as it is now.'
+          : 'This file no longer reads the way the preview you approved did — the app was updated, or the file is not the same one. Nothing was changed. Pick the file again and check the new preview.' };
     }
     if (spec.sourceFormat === 'payorAcceptance') {
       // The note the lookup shows NOW, so the preview can say what changes.
@@ -4457,56 +4544,32 @@ function kbImportDataTable(tabKey, csvBase64, opts) {
       catch (eN) { summary.currentNote = ''; summary.currentNoteError = String(eN.message || eN); }
     }
 
-    const ss = getKbSS_();
-    const existing = ss.getSheetByName(spec.tab);
     summary.tab = spec.tab;
     summary.label = spec.label;
     summary.replacingRows = existing ? Math.max(0, existing.getLastRow() - 1) : 0;
     if (dryRun) { summary.dryRun = true; return summary; }
 
     const sh = existing || ss.insertSheet(spec.tab);
-    // ADM-05 (cycle 23): this used to clear() and then write a block sized to
-    // the FILE — but a tab is a fixed grid (1000×26 when new, g145), the limits
-    // above allow 5000×60, and the write threw AFTER the clear, leaving the
-    // live lookup table empty under an "Import failed" toast. Every insurance
-    // or price lookup then read "not found" until someone restored the
-    // spreadsheet's version history. So: the grid is grown BEFORE anything is
-    // cleared, and what the readers saw (display values — the readers use
-    // getDisplayValues) is kept so a failed write puts it back.
-    const prevRows = sh.getLastRow() > 0 && sh.getLastColumn() > 0
-      ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues() : null;
-    kbEnsureGrid_(sh, grid.length, grid[0].length);
-    sh.clear();
+    // ADM-05 (cycle 23) then Cycle 28 F7: the tab is written IN PLACE, header
+    // and rows in ONE call (sheetReplaceBody_ — the old rows past the new ones,
+    // and the columns past its width, written blank in the same call), every
+    // cell formatted '@' first. It used to clear() and then write: a write
+    // that threw put the old table back from a copy, but an execution KILLED
+    // between the two left every payor or price lookup reading "not found"
+    // until someone restored the spreadsheet's version history. Now the tab
+    // holds the old table or the new one, never neither. The grid is grown
+    // first (g145). Plain text: a payor named "Aetna 5-2024" or a code like
+    // "1/2" is never coerced (INV-64), and the readers use getDisplayValues.
     try {
-      const range = sh.getRange(1, 1, grid.length, grid[0].length);
-      // Plain-text format BEFORE the write: a payor named "Aetna 5-2024" or a
-      // code like "1/2" would otherwise be coerced to a date/number and the
-      // getDisplayValues reader would hand reps a reformatted value that is not
-      // what the operator's file says (INV-64 — a foreign-authored sheet is
-      // never reinterpreted; here we are the one authoring it, so we pin it).
-      range.setNumberFormat('@');
-      range.setValues(sheetTextRows_(grid, null));   // S2: the whole block was just formatted '@' — raw, no apostrophe
-      sh.setFrozenRows(1);
+      sheetReplaceBody_(sh, grid[0].length, grid.slice(1), null, grid[0]);
       SpreadsheetApp.flush();
     } catch (writeErr) {
-      let restored = false;
-      if (prevRows) {
-        try {
-          sh.clear();
-          const back = sh.getRange(1, 1, prevRows.length, prevRows[0].length);
-          back.setNumberFormat('@');
-          back.setValues(sheetTextRows_(prevRows, null));   // S2: formatted '@' just above
-          sh.setFrozenRows(1);
-          SpreadsheetApp.flush();
-          restored = true;
-        } catch (restoreErr) { console.warn('kbImportDataTable restore failed: ' + restoreErr.message); }
-      }
-      return { error: 'Import failed: ' + writeErr.message + (prevRows
-        ? (restored ? ' — the previous ' + spec.label + ' table was put back unchanged.'
-                    : ' — and putting the previous table back ALSO failed: restore it from the spreadsheet\'s Version history.')
+      return { error: 'Import failed: ' + writeErr.message + (current
+        ? ' — the write is one step, so the previous ' + spec.label + ' table is still in place.'
         : '') };
     }
 
+    try { sh.setFrozenRows(1); } catch (eF) {}   // cosmetic, after the replace: never reported as a failed import (g145)
     // F37: the table IS replaced from here. The note and the audit row are
     // separate steps, each inside its OWN catch and reported on the answer — a
     // throw in either used to reach the catch below as "Import failed", over a
@@ -4641,7 +4704,7 @@ function kbGetUsageStats() {
       })
       .sort(function (a, b) { return b.count - a.count; })
       .slice(0, KB_USAGE_TOP_N);
-    return { items: items, windowDays: KB_USAGE_WINDOW_DAYS, unavailable: unavailable };
+    return { items: items, windowDays: KB_USAGE_WINDOW_DAYS, unavailable: unavailable, feedbackFrom: fbRes.cutFrom || '' };   // Cycle 28 F9
   } catch (err) { return { error: err.message }; }
 }
 /** Recovers a KB timestamp cell to a yyyy-MM-dd string. Sheets coerces the
@@ -4766,8 +4829,10 @@ function kbGetReviewDue() {
     });
     // F18: report the pre-slice total so the manager panel can say "showing
     // N of M" — a 50-item cap with no signal reads as "only 50 are due".
+    // Cycle 28 F9: the stale flags and the votes are read over one tail; when
+    // it was cut, the queue names the first row it read.
     return { items: items.slice(0, KB_REVIEW_DUE_CAP), dueDays: dueDays, unavailable: unavailable,
-             total: items.length, cap: KB_REVIEW_DUE_CAP };
+             total: items.length, cap: KB_REVIEW_DUE_CAP, feedbackFrom: staleRes.cutFrom || fbRes.cutFrom || '' };
   } catch (err) { return { error: err.message }; }
 }
 
@@ -4803,6 +4868,7 @@ function getOrCreateKbRequestsSheet_() {
 function kbStaleFlags_(reviewedTsByItem) {
   const out = {};
   let unavailable = false;   // F-25: a failed read is NOT an empty map
+  let cutFrom = '';
   try {
     const ss = getKbSS_();
     const sheet = ss.getSheetByName(KB_FEEDBACK_TAB);
@@ -4826,8 +4892,12 @@ function kbStaleFlags_(reviewedTsByItem) {
       if (kind === 'suggest') { out[id].suggest++; if (note) out[id].lastSuggest = note; }
       else { out[id].count++; if (note) out[id].lastNote = note; }
     }
+    // Cycle 28 F9: the tail is shared with every helpful vote from both apps —
+    // when it was cut, a flag older than its first row is not seen, and the
+    // queue says so (g152).
+    if (startRow > 2 && data.length) cutFrom = kbCellTs_(data[0][KBF.TS], ssTz);
   } catch (e) { unavailable = true; }   // F-25: carried, never rendered as "none"
-  return { map: out, unavailable: unavailable };
+  return { map: out, unavailable: unavailable, cutFrom: cutFrom };
 }
 /** #2 — cumulative helpful/notHelpful tallies per item id over the bounded
  *  feedback tail (KB_FEEDBACK_MAX_SCAN — KbFeedback is low-volume, so an
@@ -4837,6 +4907,7 @@ function kbStaleFlags_(reviewedTsByItem) {
 function kbFeedbackCounts_() {
   const out = {};
   let unavailable = false;   // F-25: a failed read is NOT an empty map
+  let cutFrom = '';
   try {
     const ss = getKbSS_();
     const sheet = ss.getSheetByName(KB_FEEDBACK_TAB);
@@ -4852,8 +4923,9 @@ function kbFeedbackCounts_() {
       if (!out[id]) out[id] = { helpful: 0, notHelpful: 0 };
       if (kind === 'helpful') out[id].helpful++; else out[id].notHelpful++;
     }
+    if (startRow > 2 && data.length) cutFrom = kbCellTs_(data[0][KBF.TS], ss.getSpreadsheetTimeZone());   // Cycle 28 F9
   } catch (e) { unavailable = true; }   // F-25: carried, never rendered as "none"
-  return { map: out, unavailable: unavailable };
+  return { map: out, unavailable: unavailable, cutFrom: cutFrom };
 }
 /** Round-3 FO — ACTIVE comment count per item over the bounded KbComments
  *  tail (the kbFeedbackCounts_ shape: best-effort, empty map on any failure).
@@ -5218,6 +5290,9 @@ function kbGetContentRequests() {
     }
     const out = { open: open, resolved: resolved, openCount: open.length };
     if (hintError) out.hintError = hintError;
+    // Cycle 28 F9: an open request older than the tail's first row is not
+    // read at all — the list says where it starts (g152).
+    if (startRow > 2 && rows.length) out.cutFrom = kbCellDateIso_(rows[0][KBR.TS], ssTz) || '';
     return out;
   } catch (err) { return { error: err.message }; }
 }
@@ -6389,6 +6464,42 @@ function oopImageTries_(src) {
   if (src.alt && out.indexOf(src.alt) < 0) out.push(src.alt);
   return out;
 }
+/** The retry WITH the script's token (Cycle 28 Batch 18, SF-9). The token goes
+ *  only to a Google host, and a fetch that follows redirects on its own may carry
+ *  the header wherever the redirect points — so this one follows none by itself:
+ *  each redirect is read and followed by hand, with the token only while the
+ *  next address is a Google host too, and without it once it is not (there is
+ *  then nothing left to give away). At most four hops; past them the redirect
+ *  itself is the answer. */
+function oopImageTokenFetch_(u) {
+  let url = String(u || '');
+  let resp = null;
+  for (let hop = 0; hop < 4; hop++) {
+    const opts = { muteHttpExceptions: true, followRedirects: false };
+    if (oopImageGoogleHost_(url)) opts.headers = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+    else return UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+    resp = UrlFetchApp.fetch(url, opts);
+    const code = resp.getResponseCode();
+    if (code < 300 || code >= 400) return resp;
+    const next = oopImageRedirectTarget_(url, resp.getHeaders ? resp.getHeaders() : {});
+    if (!next) return resp;
+    url = next;
+  }
+  return resp;
+}
+/** PURE (Node-pinned) — where a redirect points: its Location header, by any
+ *  letter case, made absolute against the address that answered; '' when there
+ *  is none or it is not https. */
+function oopImageRedirectTarget_(from, headers) {
+  let loc = '';
+  Object.keys(headers || {}).forEach(function (k) { if (String(k).toLowerCase() === 'location') loc = String(headers[k] || '').trim(); });
+  if (!loc) return '';
+  if (loc.charAt(0) === '/' && loc.charAt(1) !== '/') {
+    const m = /^(https:\/\/[^/?#]+)/i.exec(String(from || ''));
+    loc = m ? m[1] + loc : '';
+  }
+  return /^https:\/\/[^\s]+$/i.test(loc) ? loc : '';
+}
 /** Fetch one image's bytes. A failure says WHY in words that never quote the
  *  address — a cell image's content URL is the deployer's (the reason nothing
  *  of it leaves this function). {contentType, base64} or {error}. */
@@ -6403,7 +6514,7 @@ function oopImageFetch_(src) {
     let code = resp.getResponseCode();
     if ((code === 401 || code === 403) && oopImageGoogleHost_(u)) {
       try {
-        resp = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+        resp = oopImageTokenFetch_(u);
         code = resp.getResponseCode();
       } catch (e2) { why = 'could not be fetched (the address did not answer)'; continue; }
     }
@@ -6461,9 +6572,22 @@ function oopImagePlan_(items, prior, stored, max, sigHash) {
       out.push({ name: it.name, code: it.code, status: 'later', key: prev && (stored || {})[prev.key] ? prev.key : '', detail: 'not read on this press — press again', sig: prev ? prev.sig : '' }); return;
     }
     fetch++;
-    out.push({ name: it.name, code: it.code, status: 'fetch', key: '', detail: '', sig: sig, src: it.src, prevKey: prev && (stored || {})[prev.key] ? prev.key : '' });
+    out.push({ name: it.name, code: it.code, status: 'fetch', key: '', detail: '', sig: sig, src: it.src, prevKey: prev && (stored || {})[prev.key] ? prev.key : '', prevSig: prev ? prev.sig : '' });
   });
   return { rows: out, fetch: fetch };
+}
+/** PURE (Node-pinned) — a planned fetch that failed. An image already stored
+ *  for the item is kept, and said to be — but under the signature it was READ
+ *  from (Cycle 28 F4): the new source's signature beside the old key would
+ *  read "kept (unchanged)" on every later press, and the new picture would
+ *  never be read. With nothing stored, no signature, so the next press
+ *  fetches again. */
+function oopImageFailRow_(r, why) {
+  r.status = 'failed';
+  r.key = r.prevKey || '';
+  r.detail = why + (r.prevKey ? ' — the image read before is kept' : '');
+  r.sig = r.prevKey ? (r.prevSig || '') : '';
+  return r;
 }
 /** Admin — read the OopPricing image column into the OopImages tab and its
  *  index. The caller is checked first; every read and fetch runs BEFORE the
@@ -6506,15 +6630,13 @@ function syncOopItemImages() {
       const it = got.error ? null : kbImageItem_(got.contentType, got.base64, 'oop', kbSha256Hex_);
       const why = got.error || (it && it.error) || '';
       if (why) {
-        r.status = 'failed'; r.key = r.prevKey || '';
-        r.detail = why + (r.prevKey ? ' — the image read before is kept' : '');
-        if (!r.prevKey) r.sig = '';
+        oopImageFailRow_(r, why);
       } else {
         r.key = 'oopimg-' + it.sha.substring(0, 24);
         r.status = 'read';
         fresh.push(Object.assign({}, it, { key: r.key }));
       }
-      delete r.prevKey;
+      delete r.prevKey; delete r.prevSig;
     });
     const now = fmtDate_(new Date()) + ' ' + fmtTime_(new Date());
     let storedN = 0;

@@ -278,3 +278,25 @@ date,cycle,action,estimate,estimated_hours,actual_hours,calibration_note
 2026-11-20,26,Follow-ons FX1-FX8,M,7,4,0.57x.
 2026-12-11,27,Targeted-implement A1-A6 (Time Clock payroll seam),M,6,3,0.50x.
 2026-12-11,27,FO-27-2 + FO-27-5,S,2,1,0.50x.
+2026-12-17,28,Batch 1 (F2 F1 F3 F11),M,8.5,1.5,0.18x.
+2026-12-17,28,FO-28-1,S,1,0.5,0.50x.
+2026-12-17,28,Batch 2 (F68 F53 F54 F64 F76 F39 F38 F63),M,8.5,,not timed end to end (a context compaction); at least 1 h by the commit clock.
+2026-12-17,28,FO-28-7,S,2,0.75,0.38x.
+2026-12-17,28,Batch 3 (F22 F23 F20 F21 F24 F25),M,9,,"not timed (a context compaction); one session, under the estimate."
+2026-12-17,28,FO-28-13,S,0.5,1,"2.00x - estimate recorded after the first edit, so a memory not a measurement."
+2026-12-17,28,Batch 4 (F30 F60 F32 F14 F34 F35),M,8.5,,not timed (a context compaction); under the estimate.
+2026-12-17,28,Batch 5 (F37 F69 F71 F13 F40 F42 F77 F78),M,8.5,,not timed (a context compaction); under the estimate.
+2026-12-17,28,Batch 6 (F46 F47 F48 F51 F49 F50),M,8.5,,not timed (a compaction and a worker restart); under the estimate.
+2026-12-17,28,Batch 7 (F29 F70 F73 F55 F61 F12),M,9,,not timed (a context compaction); under the estimate.
+2026-12-17,28,Batch 8 (wide tables + FO-28-39 + FO-28-32),M,11,,not timed (two context compactions); F93 took more than its share.
+2026-12-17,28,Batch 9 (F88 F90 F94 F96 F80 F72 ...),M,9,,not timed (a context compaction); under the estimate.
+2026-12-17,28,Batch 10 (F4-F10),M,9.5,2.9,0.31x.
+2026-12-17,28,Batch 11 (F15 F36 F27 F28 F33 F56),M,9.5,1.4,0.15x - undercounts the reading before a compaction.
+2026-12-17,28,Batch 12 (F95 F81 F45 F16 F43 F41 F44 F19),M,10.5,,not timed (a context compaction); about 1.25 h after the resume.
+2026-12-17,28,Batch 13 (tooling guards),M,9,,not timed (a context compaction); under the estimate.
+2026-12-17,28,Batch 14 (F17 F79 F62 F75 F67),M,8,0.9,0.11x - approximate (a context compaction).
+2026-12-17,28,Batch 15 (F52 F59 F57 F58 FO-28-62),M,8.5,1.0,0.12x - approximate (a context compaction).
+2026-12-17,28,Batch 16 (FO-28-50 -29 -27 -21 -26 FO-27-6),M,4,2.5,0.63x - FO-28-27 would not reproduce until the shot date was swept.
+2026-12-17,28,Batch 17 (F18 F31 FO-28-45 F-09),M,7,0.8,0.11x - approximate (a context compaction).
+2026-12-17,28,FO-28-67,S,0.5,0.6,1.20x - estimate recorded after the first edit.
+2026-12-17,28,Batch 18 (FO-27-4: SF-1 -5 -6 -7 -9 -10),M,5,1.8,0.36x.

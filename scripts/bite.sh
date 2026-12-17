@@ -125,6 +125,15 @@ case "$mutation" in
     exit 2 ;;
 esac
 
+# F65 (Cycle 28): the restore was a plain line at the end, so a Ctrl-C while the
+# harness ran (minutes, for the DOM one) ended the script with the MUTATION still
+# in the file — committed by the next `git commit -a`, or bitten again as the new
+# baseline. Every way out now restores: an EXIT trap, and the signals exit
+# through it. Set only here, after the guards above, which refuse a dirty file —
+# so the checkout can never take uncommitted work with it.
+trap 'git checkout -- "$file" 2>/dev/null' EXIT
+trap 'echo "  INTERRUPTED: $file restored" >&2; exit 130' INT TERM HUP
+
 python3 -c "
 import io, sys
 p = '$file'

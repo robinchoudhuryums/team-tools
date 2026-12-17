@@ -353,6 +353,7 @@ function getAdminConfig() {
       qaCriteria: { live: getQaScorecardCriteria_(), seed: QA_SCORECARD_CRITERIA },
       deptSla: drSlaAdminView_(),   // M6: working days, one builder
       featureFlags: { registry: FEATURE_FLAGS, values: getFeatureFlagsResolved_() },
+      cfgStamps: adminCfgStamps_(),   // F15 (Cycle 28): what each card's save sends back
       propBudget: propBudgetsFor_(ADMIN_PROP_KEYS_),   // Q2 — "N of 9,000 bytes" per editor, from the STORED value
       propValueMax: PROP_VALUE_MAX,
       kbAi: (function () {
@@ -528,6 +529,108 @@ function adminSaveConflictText_(names) {
   return 'Changed by someone else since you opened this page: ' + (names || []).join('; ') +
     '. Nothing was saved — reload to see the current settings, then make your change again.';
 }
+/** F15 (Cycle 28) — the Script Properties behind each Admin → Config card
+ *  whose save used to replace the whole stored value from the page's copy. The
+ *  card's STAMP is a digest of these, as stored; getAdminConfig ships every
+ *  stamp, and a save sends back the one its page loaded. */
+const ADMIN_CFG_PROPS = {
+  departmentEmails: ['CN_DEPARTMENT_EMAILS'], stateTaxRates: ['CN_STATE_TAX_RATES'], updateSuggestions: ['CN_UPDATE_SUGGESTIONS'],
+  emailTemplates: ['CN_EMAIL_TEMPLATES'], externalLinks: ['CN_EXTERNAL_LINKS'], autoTagRules: ['CN_AUTO_TAG_RULES'],
+  spanishMembers: ['SPANISH_INBOX_MEMBERS'], qaMembers: ['QA_MEMBERS'], breakSchedules: ['SHIFT_BREAK_SCHEDULES'],
+  qaCriteria: ['QA_SCORECARD_CRITERIA'], deptSla: ['DR_SLA_TARGETS'], kbAi: ['KB_AI_DAILY_CAP', 'KB_AI_MODEL'],
+};
+/** F15 — what a conflict names: the card, as the page titles it. */
+const ADMIN_CFG_LABELS = {
+  departmentEmails: 'Department emails', stateTaxRates: 'State tax rates', updateSuggestions: 'Update suggestions',
+  emailTemplates: 'Email templates', externalLinks: 'Quick links', autoTagRules: 'Auto-tag rules',
+  spanishMembers: 'Spanish inbox members', qaMembers: 'QA reviewers', breakSchedules: 'Break schedules',
+  qaCriteria: 'QA scorecard criteria', deptSla: 'Dept Request SLA targets', kbAi: 'Reference AI settings',
+};
+/** F15 — a card's stamp: an MD5 of its properties as stored ('' for none
+ *  set). A digest, so the page carries a few bytes rather than the value. */
+function adminCfgStamp_(card) {
+  const props = PropertiesService.getScriptProperties();
+  const raw = (ADMIN_CFG_PROPS[card] || []).map(function (k) { const v = props.getProperty(k); return v == null ? null : String(v); });
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(raw), Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function adminCfgStamps_() {
+  const out = {};
+  Object.keys(ADMIN_CFG_PROPS).forEach(function (k) { try { out[k] = adminCfgStamp_(k); } catch (e) { out[k] = ''; } });
+  return out;
+}
+/** PURE (Node-pinned; F15) — a keyed-map save as a MERGE: the keys this page
+ *  CHANGED — added, edited or removed, next against base — applied to the map
+ *  as stored now. A key somebody else moved meanwhile to a different value is a
+ *  conflict; one moved to the very value asked for is not. Values compare as
+ *  JSON. Returns { merged, changes: [key], conflicts: [key] }. */
+function adminCfgMergeMap_(next, base, current) {
+  const has = function (o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
+  const val = function (o, k) { return has(o, k) ? JSON.stringify(o[k]) : '\u0000absent'; };
+  const merged = {};
+  Object.keys(current || {}).forEach(function (k) { merged[k] = current[k]; });
+  const changes = [], conflicts = [], seen = {};
+  Object.keys(next || {}).concat(Object.keys(base || {})).forEach(function (k) {
+    if (seen[k]) return;
+    seen[k] = true;
+    const n = val(next, k), b = val(base, k), c = val(current, k);
+    if (n === b || c === n) return;
+    if (c !== b) { conflicts.push(k); return; }
+    changes.push(k);
+    if (has(next, k)) merged[k] = next[k]; else delete merged[k];
+  });
+  return { merged: merged, changes: changes, conflicts: conflicts };
+}
+/** PURE (Node-pinned; F15) — a member-list save as a MERGE: the addresses
+ *  this page added or removed, applied to the list as stored now. Two admins
+ *  cannot disagree about one address, so there is no conflict. */
+function adminCfgMergeSet_(next, base, current) {
+  const inList = function (list) { const m = {}; (list || []).forEach(function (x) { m[x] = true; }); return m; };
+  const n = inList(next), b = inList(base);
+  const adds = (next || []).filter(function (x) { return !b[x]; });
+  const removes = (base || []).filter(function (x) { return !n[x]; });
+  const gone = inList(removes);
+  const merged = (current || []).filter(function (x) { return !gone[x]; });
+  const have = inList(merged);
+  adds.forEach(function (x) { if (!have[x]) { have[x] = true; merged.push(x); } });
+  return { merged: merged, changes: adds.concat(removes), conflicts: [] };
+}
+/** F15 (Cycle 28) — the one write path of the twelve Admin → Config saves.
+ *  They replaced the whole stored value with the page's copy, so a tab left
+ *  open put back a department address, a member or a rule another admin had
+ *  changed since (FO-26-59; the toggles and retention windows had F18's
+ *  baseline). `baseline` is what the page LOADED: `stamp` always, and for a
+ *  keyed map or a member list its `value` as getAdminConfig shipped it. Under
+ *  the lock: an unchanged stamp writes the page's value as before; a moved one
+ *  merges this page's own changes onto the stored value (`opts.merge` 'map' or
+ *  'set', with `opts.current()` in the page's shape), and refuses by name a
+ *  list-shaped card, which has no keys to merge by. No stamp is a stale page.
+ *  Returns { value, stamp } on a write, { refusal } otherwise. The caller is
+ *  checked and the payload validated BEFORE this (g17: before the lock). */
+function adminCfgSave_(card, next, baseline, opts) {
+  const stamp = (baseline && typeof baseline === 'object') ? baseline.stamp : null;
+  if (typeof stamp !== 'string' || !stamp) return { refusal: { success: false, stale: true, error: ADMIN_SAVE_STALE_PAGE } };
+  const label = ADMIN_CFG_LABELS[card] || card;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    let value = next;
+    let merged = false;
+    if (adminCfgStamp_(card) !== stamp) {
+      if (!opts.merge || !Object.prototype.hasOwnProperty.call(baseline, 'value')) {
+        return { refusal: { success: false, conflict: [card], error: adminSaveConflictText_([label]) } };
+      }
+      const m = (opts.merge === 'set' ? adminCfgMergeSet_ : adminCfgMergeMap_)(next, baseline.value, opts.current());
+      if (m.conflicts.length) {
+        return { refusal: { success: false, conflict: m.conflicts, error: adminSaveConflictText_(m.conflicts.map(function (k) { return label + ' — ' + k; })) } };
+      }
+      value = m.merged;
+      merged = true;
+    }
+    opts.write(value);
+    return { value: value, merged: merged, stamp: adminCfgStamp_(card) };
+  } finally { lock.releaseLock(); }
+}
 /** Manager-gated read of the feature-toggle registry + resolved values
  *  (also embedded in getAdminConfig; kept standalone for testability). */
 // NOTE (cycle-11 L-18, kept by decision): no client calls this today — the
@@ -602,7 +705,7 @@ function saveFeatureFlags(flagMap, baseline) {
     return { success: true, changed: changed, values: getFeatureFlagsResolved_() };
   } catch (err) { return { success: false, error: err.message }; }
 }
-function saveUpdateSuggestions(suggestionsJson) {
+function saveUpdateSuggestions(suggestionsJson, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -611,20 +714,23 @@ function saveUpdateSuggestions(suggestionsJson) {
     for (var i = 0; i < keys.length; i++) {
       if (!Array.isArray(suggestionsJson[keys[i]])) return { success: false, error: 'Each department must map to an array of suggestions.' };
     }
-    propSetBounded_('CN_UPDATE_SUGGESTIONS', JSON.stringify(suggestionsJson), { hint: 'remove some suggestions' });
+    const w = adminCfgSave_('updateSuggestions', suggestionsJson, baseline, { merge: 'map', current: function () { return getUpdateSuggestions_(); },
+      write: function (v) { propSetBounded_('CN_UPDATE_SUGGESTIONS', JSON.stringify(v), { hint: 'remove some suggestions' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated update-type suggestions', callerEmp.email);
-    return { success: true };
+      'Updated update-type suggestions' + (w.merged ? ' (merged with a change saved meanwhile)' : ''), callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** ADMIN-gated (`callerEmp.isAdmin` — F-26). Persists the external-email
  *  template library to Script
  *  Property CN_EMAIL_TEMPLATES (JSON array). Validates each entry's name,
  *  recipientType, and body; caps count + body length. Writes an
- *  AdminConfigChange audit row (INV-57). Matches the sibling admin-save
- *  pattern (no ScriptLock — single Script Property write, same as
- *  saveDepartmentEmails / saveStateTaxRates / saveUpdateSuggestions). */
-function saveEmailTemplates(templates) {
+ *  AdminConfigChange audit row (INV-57). Written through adminCfgSave_ (F15,
+ *  Cycle 28): under the lock, and only when the stored list is the one the
+ *  page loaded — a list has no keys to merge by, so a change saved meanwhile
+ *  refuses the save by name. */
+function saveEmailTemplates(templates, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -648,10 +754,12 @@ function saveEmailTemplates(templates) {
     }
     // Q2: the count cap x the body cap advertises ~200KB, but the platform
     // enforces the SERIALIZED size (~9KB), so that is what is checked here.
-    propSetBounded_('CN_EMAIL_TEMPLATES', JSON.stringify(clean), { hint: 'shorten or remove a template' });
+    const w = adminCfgSave_('emailTemplates', clean, baseline, {
+      write: function (v) { propSetBounded_('CN_EMAIL_TEMPLATES', JSON.stringify(v), { hint: 'shorten or remove a template' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
       'Updated email templates (' + clean.length + ')', callerEmp.email);
-    return { success: true };
+    return { success: true, value: w.value, stamp: w.stamp };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** ADMIN-gated (`callerEmp.isAdmin` — F-26). Persists the external-email
@@ -659,7 +767,7 @@ function saveEmailTemplates(templates) {
  *  Property CN_EXTERNAL_LINKS (JSON array of {label, url}). Validates each
  *  entry's label + http(s) url; caps count. Writes an AdminConfigChange audit
  *  row (INV-57 family). Same single-property-write pattern as saveEmailTemplates. */
-function saveExternalLinks(links) {
+function saveExternalLinks(links, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -680,10 +788,12 @@ function saveExternalLinks(links) {
         category: CN_EXTERNAL_LINK_CATEGORIES.indexOf(cat) >= 0 ? cat : 'other',
       });
     }
-    propSetBounded_('CN_EXTERNAL_LINKS', JSON.stringify(clean), { hint: 'remove a link' });
+    const w = adminCfgSave_('externalLinks', clean, baseline, {
+      write: function (v) { propSetBounded_('CN_EXTERNAL_LINKS', JSON.stringify(v), { hint: 'remove a link' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
       'Updated external quick links (' + clean.length + ')', callerEmp.email);
-    return { success: true };
+    return { success: true, value: w.value, stamp: w.stamp };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** Admin-gated (INV-136 tier — CN config, the saveExternalLinks family).
@@ -691,7 +801,7 @@ function saveExternalLinks(links) {
  *  Resolution text. Validation mirrors getAutoTagRules_'s read-side rebuild
  *  so a rejected save and a sanitized read can never disagree about what a
  *  valid rule is; each error names its rule. */
-function saveAutoTagRules(rules) {
+function saveAutoTagRules(rules, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -721,17 +831,19 @@ function saveAutoTagRules(rules) {
       if (!kws.length) return { success: false, error: 'Tag "' + tag + '" needs at least one keyword.' };
       clean.push({ tag: tag, keywords: kws });
     }
-    propSetBounded_('CN_AUTO_TAG_RULES', JSON.stringify(clean), { hint: 'remove a rule or some keywords' });
+    const w = adminCfgSave_('autoTagRules', clean, baseline, {
+      write: function (v) { propSetBounded_('CN_AUTO_TAG_RULES', JSON.stringify(v), { hint: 'remove a rule or some keywords' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
       'Updated auto-tag rules (' + clean.length + ')', callerEmp.email);
     // A7 (cycle 22): ship back what was STORED — the normalised tags and the
     // lowercased keywords — so the saving browser runs the same rules every
     // rep will, not the raw text it sent. HB1.4: and mirror them for the
     // handbook app's search-signal vocabulary.
-    return { success: true, rules: clean, handbookMirrored: kbMirrorSearchConfig_() };
+    return { success: true, rules: clean, stamp: w.stamp, handbookMirrored: kbMirrorSearchConfig_() };
   } catch (err) { return { success: false, error: err.message }; }
 }
-function saveDepartmentEmails(deptJson) {
+function saveDepartmentEmails(deptJson, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -750,13 +862,15 @@ function saveDepartmentEmails(deptJson) {
       var email = String(deptJson[keys[i]] || '').trim();
       if (!email || email.indexOf('@') < 1) return { success: false, error: 'Invalid email for ' + keys[i] + ': ' + email };
     }
-    propSetBounded_('CN_DEPARTMENT_EMAILS', JSON.stringify(deptJson), { hint: 'remove a department' });
+    const w = adminCfgSave_('departmentEmails', deptJson, baseline, { merge: 'map', current: function () { return getDepartmentEmails_(); },
+      write: function (v) { propSetBounded_('CN_DEPARTMENT_EMAILS', JSON.stringify(v), { hint: 'remove a department' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated department emails (' + keys.length + ' depts)', callerEmp.email);
-    return { success: true };
+      'Updated department emails (' + Object.keys(w.value).length + ' depts' + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
-function saveStateTaxRates(ratesJson) {
+function saveStateTaxRates(ratesJson, baseline) {
   try {
     const callerEmp = getEmployeeInfo_();
     if (!callerEmp || !callerEmp.isAdmin) return { success: false, error: 'Admin access required.' };
@@ -766,10 +880,12 @@ function saveStateTaxRates(ratesJson) {
       var rate = parseFloat(ratesJson[keys[i]]);
       if (isNaN(rate) || rate < 0 || rate > 1) return { success: false, error: 'Invalid rate for ' + keys[i] + ': must be 0–1.' };
     }
-    propSetBounded_('CN_STATE_TAX_RATES', JSON.stringify(ratesJson), { hint: 'remove a state' });
+    const w = adminCfgSave_('stateTaxRates', ratesJson, baseline, { merge: 'map', current: function () { return getStateTaxRates_(); },
+      write: function (v) { propSetBounded_('CN_STATE_TAX_RATES', JSON.stringify(v), { hint: 'remove a state' }); } });
+    if (w.refusal) return w.refusal;
     writeAuditLog_(callerEmp, 'AdminConfigChange', '', '', false, 0,
-      'Updated state tax rates (' + keys.length + ' states)', callerEmp.email);
-    return { success: true };
+      'Updated state tax rates (' + Object.keys(w.value).length + ' states' + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', callerEmp.email);
+    return { success: true, value: w.value, stamp: w.stamp, merged: w.merged };
   } catch (err) { return { success: false, error: err.message }; }
 }
 
@@ -959,10 +1075,17 @@ function recordViewEnter(viewKey, mode, timing) {
     if (!/^[A-Za-z][A-Za-z0-9]{1,39}$/.test(v)) return { success: false };
     const m = mode === 'compact' ? 'compact' : 'full';
     const cache = CacheService.getScriptCache();
-    const rateKey = 'view_usage_rate:' + emp.id;
-    const n = parseInt(cache.get(rateKey), 10) || 0;
+    // The key names its clock hour (the Reference view recorder's shape,
+    // Cycle 28 F12): the count was written back with a fresh hour on every
+    // row, so for a rep who changed tabs at least once an hour it never
+    // ended — it counted the working day, and past the limit their tabs went
+    // unrecorded until an hour passed with none (FO-28-39). A cache that
+    // cannot be read lets the row through uncounted, and a row that could not
+    // be written is not counted.
+    const rateKey = 'view_usage_rate:' + emp.id + ':' + Math.floor(Date.now() / 3600000);
+    let n = 0, counted = true;
+    try { n = parseInt(cache.get(rateKey), 10) || 0; } catch (_) { counted = false; }
     if (n >= VIEW_USAGE_RATE_MAX_PER_HOUR) return { success: false };
-    cache.put(rateKey, String(n + 1), 3600);
     const lock = LockService.getUserLock();
     lock.waitLock(15000);
     try {
@@ -971,6 +1094,7 @@ function recordViewEnter(viewKey, mode, timing) {
         emp.id, v, m, viewUsageTimingCell_(timing),
       ]));
     } finally { lock.releaseLock(); }
+    if (counted) { try { cache.put(rateKey, String(n + 1), 7200); } catch (_) {} }
     return { success: true };
   } catch (e) {
     Logger.log('recordViewEnter failed: ' + e.message);
@@ -1990,7 +2114,11 @@ function automationDetectorChecks_() {
   // sending meanwhile, so this surfaces the misconfiguration instead of an
   // outage: the panel shows DEAD and the failure digest emails it.
   add('briefConfig', 'managerDailyBrief flag has a live brief trigger behind it', function () {
-    if (getFlag_('managerDailyBrief') && !managerBriefSuppressionActive_()) {
+    // F32 (Cycle 28): this check is about the TRIGGER, so it reads the brief's
+    // liveness heartbeat (`liveness`), as it always has — the digests stand
+    // down on the delivery beat, which is also stale the day a brief is
+    // switched back on, and that is not a missing trigger.
+    if (getFlag_('managerDailyBrief') && !managerBriefSuppressionActive_({ liveness: true })) {
       // CORE-01 (cycle 23): the heartbeat is now withheld when a brief fails to
       // send, so a stale one has TWO causes — naming only the trigger sent the
       // operator to reinstall triggers that were fine (g142).
@@ -2343,6 +2471,7 @@ function computeAutomationHealth_(opts) {
       const errorKey = DIGEST_ERROR_KEYS[k] || '';
       return {
         key: k,
+        skipped: digestSkipOf_(digestMap, k),   // Cycle 28 F17
         last: raw ? convertAuditTs_(raw, CONFIG.TIMEZONE, mgrTz) : null,
         stale: stale,
         neverRan: neverRan,
@@ -2379,6 +2508,23 @@ function computeAutomationHealth_(opts) {
         nowMs - ACTIVITY_LOG_FAIL_RECENT_MS, nowMs);
       if (activityLogFails) activityLogFails.lastMgr = Utilities.formatDate(new Date(activityLogFails.lastMs), mgrTz, 'yyyy-MM-dd HH:mm');
     } catch (_) { activityLogFails = null; }
+
+    // F34 (Cycle 28) — delivery-log rows that could not be written
+    // (DIGEST_DELIVERY_FAIL_PROP, stamped by logDigestDelivery_'s catch). The
+    // Email deliveries panel was the counter's only reader, so a log that had
+    // stopped recording was known only to an admin who opened that fold.
+    let deliveryLogFails = null;
+    try {
+      deliveryLogFails = digestDeliveryWriteFailuresView_(
+        PropertiesService.getScriptProperties().getProperty(DIGEST_DELIVERY_FAIL_PROP), Date.now() - DIGEST_DELIVERY_FAIL_RECENT_MS);
+      if (deliveryLogFails) deliveryLogFails.lastMgr = Utilities.formatDate(new Date(deliveryLogFails.lastMs), mgrTz, 'yyyy-MM-dd HH:mm');
+    } catch (_) { deliveryLogFails = null; }
+
+    // F31 (Cycle 28): an unreadable Company Holidays tab sends routine mail
+    // on every weekday and the working-day counts fall back to the federal
+    // list — said on the dot, where an admin will see it.
+    let holidayCalendar = null;
+    try { const why = holidayCalendarUnreadable_(); if (why) holidayCalendar = { error: why }; } catch (_) { holidayCalendar = null; }
 
     // K-A alternative — last nightly self-test outcome (SELF_TEST_LAST_RESULT
     // Script Property; null = never ran, the fresh-deploy posture).
@@ -2424,6 +2570,8 @@ function computeAutomationHealth_(opts) {
       clientErrors: clientErrorsSummary_(mgrTz),   // #1 — client error beacon (INV-150)
       witnessFails: witnessFails,   // C4 — lost tamper-witness audit rows
       activityLogFails: activityLogFails,   // F30 — app-activity rows that could not be written (recent), or null
+      deliveryLogFails: deliveryLogFails,   // F34 (Cycle 28) — delivery-log rows that could not be written (recent), or null
+      holidayCalendar: holidayCalendar,   // F31 (Cycle 28) — {error} while the Company Holidays tab cannot be read, or null
       accrualReconcile: readAccrualReconcile_(),   // the last PTO accrual reconcile pass (operator 2026-09-15)
       openPunches: openPunches,                    // the last open-punch scan (operator 2026-09-15)
       selfTest: selfTest,     // K-A alternative — nightly self-test outcome
@@ -2572,6 +2720,18 @@ function automationProblems_(report, opts) {
     const af = report.activityLogFails;
     add('activityLog', '', 'The app-activity log could not be written ' + af.count + ' time(s), most recently ' + (af.lastMgr || 'recently') +
       (af.lastError ? ' (' + af.lastError + ')' : '') + ' — Day Edit and Team Punches may show no activity, or less, for work that happened.');
+  }
+  // F34 (Cycle 28): the delivery log is how "was that email sent?" is
+  // answered, and a row it could not write is an email with no record.
+  if (report.deliveryLogFails && report.deliveryLogFails.count > 0) {
+    const df = report.deliveryLogFails;
+    add('deliveryLog', '', 'The email delivery log could not be written ' + df.count + ' time(s), most recently ' + (df.lastMgr || 'recently') +
+      (df.lastError ? ' (' + df.lastError + ')' : '') + ' — Admin → System → Email deliveries may show no row for an email that was sent, refused or turned off.');
+  }
+  // F31 (Cycle 28): the holiday calendar could not be read.
+  if (report.holidayCalendar && report.holidayCalendar.error) {
+    add('holidays', 'unreadable', 'The Company Holidays calendar (the CDR Report) could not be read (' + String(report.holidayCalendar.error).slice(0, 160) +
+      ') — routine mail goes out on every weekday until it can, a company holiday included, and working-day counts use the US federal list.');
   }
   (report.detectors || []).forEach(function (c) {
     if (c && c.ok === false) add('detector', c.key, 'Detector dead: ' + c.label + ' — ' + c.detail);
@@ -4089,7 +4249,9 @@ function notifyTypesFor_(emp, spanish) {
   return { types: NOTIFY_EMAIL_TYPES.filter(fits), always: NOTIFY_ALWAYS.filter(fits) };
 }
 /** Any enrolled employee — their OWN email preferences: {types: [{key, label,
- *  inApp, on}], always: [{key, label, why}], briefOn} or {error}. An unreadable
+ *  inApp, on, viaBrief?}], always: [{key, label, why}], briefOn, briefKey} or
+ *  {error}. `viaBrief` marks a type the daily brief carries while it is on
+ *  (BRIEF_STREAMS — F30). An unreadable
  *  store is said, never drawn as "everything on". */
 function getMyNotifyPrefs() {
   try {
@@ -4103,12 +4265,22 @@ function getMyNotifyPrefs() {
     try { map = notifyPrefsAll_(); }
     catch (e) { return { error: 'Your email settings could not be read just now (' + e.message + '). Nothing has changed — try again shortly.' }; }
     const off = map[me] || {};
+    // F30 (Cycle 28): the flag's key is the REGISTRY's ('managerDailyBrief' —
+    // this read 'managerBrief', the email type, so the brief was never "on" for
+    // the page), and which emails ride the brief is BRIEF_STREAMS' to say.
     let briefOn = false;
-    try { briefOn = !!emp.isManager && !!getFlag_('managerBrief'); } catch (_) {}
+    try { briefOn = !!emp.isManager && !!getFlag_('managerDailyBrief'); } catch (_) {}
+    const inBrief = {};
+    if (briefOn) BRIEF_STREAMS.forEach(function (b) { inBrief[b.type] = true; });
     return {
-      types: offer.types.map(function (t) { return { key: t.key, label: t.label, inApp: t.inApp, on: !off[t.key], group: t.for }; }),
+      types: offer.types.map(function (t) {
+        const row = { key: t.key, label: t.label, inApp: t.inApp, on: !off[t.key], group: t.for };
+        if (inBrief[t.key]) row.viaBrief = true;
+        return row;
+      }),
       always: offer.always.map(function (t) { return { key: t.key, label: t.label, why: t.why }; }),
       briefOn: briefOn,
+      briefKey: BRIEF_NOTIFY_TYPE,
     };
   } catch (err) { return { error: err.message }; }
 }
@@ -4636,8 +4808,14 @@ function clearCaches_() {
   Logger.log('Caches cleared.');
 }
 /** Best-effort heartbeat stamp ({ key: "yyyy-MM-dd HH:mm:ss" in
- *  CONFIG.TIMEZONE }) — never blocks or fails the digest itself. */
-function stampDigestLastRun_(key, at) {
+ *  CONFIG.TIMEZONE }) — never blocks or fails the digest itself.
+ *  Cycle 28 F17: `skipWhy` ('weekend' / 'company holiday') marks a run that
+ *  sent nothing because routine mail goes out on workdays — `skipped:<key>`
+ *  = {at, why}, written with the SAME stamp as the heartbeat, so the jobs
+ *  table can tell a skip from an ordinary run: the mark describes the
+ *  heartbeat only while their stamps are equal (the next real run moves the
+ *  heartbeat past it). */
+function stampDigestLastRun_(key, at, skipWhy) {
   // Cycle-9 L-19: the read-modify-write of the shared heartbeat blob runs
   // under a brief tryLock (the kbAiTryReserveSpend_ pattern) — the urgent
   // digest and the brief both fire at manager-tz 8am, and two concurrent
@@ -4654,9 +4832,20 @@ function stampDigestLastRun_(key, at) {
     try { map = JSON.parse(props.getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
     if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
     map[key] = at ? String(at) : (fmtDate_(new Date()) + ' ' + fmtTime_(new Date()));   // `at` (26post R1): a stamp carried from another key, as it stood
+    if (skipWhy) map['skipped:' + key] = { at: map[key], why: String(skipWhy) };
     propSetBounded_(DIGEST_LAST_RUN_PROP, JSON.stringify(map), { mode: 'degrade', shrink: propShrinkDropOldest_ });   // Q1 — a fixed key set; the oldest heartbeat goes first
   } catch (e) { /* heartbeat is best-effort */ }
   finally { if (locked) { try { lock.releaseLock(); } catch (_) {} } }
+}
+/** PURE (Node-pinned; Cycle 28 F17) — why the digest's LAST heartbeat sent
+ *  nothing ('weekend' / 'company holiday'), or ''. The skip mark describes the
+ *  heartbeat only while it carries the heartbeat's own stamp: a later run
+ *  moves the heartbeat and the mark stops applying, never cleared by hand. */
+function digestSkipOf_(map, key) {
+  const m = map && map['skipped:' + key];
+  const last = map && map[key];
+  if (!m || typeof m !== 'object' || !last || String(m.at || '') !== String(last)) return '';
+  return String(m.why || '');
 }
 /** F(cycle-8 M-11): the four digest-suppression branches gate on THIS, never
  *  on the flag alone. Flipping `managerDailyBrief` ON without ALSO re-running
@@ -4679,12 +4868,95 @@ function briefBeatCoversNow_(beatDay, todayDay, yesterdayDay, nowHour, briefHour
   if (beatDay === todayDay) return true;
   return beatDay === yesterdayDay && Number(nowHour) < Number(briefHour) + 1;
 }
+/** PURE (Node-pinned) — F32 (Cycle 28): the stamp of the brief's last
+ *  DELIVERY in the heartbeat map. `managerBriefSent` once one exists; the
+ *  `managerBrief` heartbeat before then (what the gate read until this
+ *  shipped — the coachingRecapThrough precedent, 26post R1). */
+function managerBriefSentRaw_(map) {
+  const m = (map && typeof map === 'object') ? map : {};
+  return String(m.managerBriefSent || m.managerBrief || '');
+}
+/** PURE (Node-pinned) — F32: does a day the brief does not send (a weekend, a
+ *  company holiday) carry the delivery beat forward? Only an UNBROKEN one:
+ *  the beat is yesterday's or today's (manager-tz days). After a brief that
+ *  failed on Friday there is nothing to carry, so Monday's standalone digests
+ *  send — the weekend's stamps used to keep them standing down behind a brief
+ *  that had not delivered since Thursday. */
+function briefSkipDayCarries_(beatDay, todayDay, yesterdayDay) {
+  return !!beatDay && (beatDay === todayDay || beatDay === yesterdayDay);
+}
+/** F32 — does a skip-day run at `now` carry the delivery beat forward? Reads
+ *  the beat's manager-tz day. Best-effort, and false on any doubt: with no
+ *  carried beat the standalone digests send (a doubled email beats a silent
+ *  outage — the M-11 direction). */
+function managerBriefCarriesNow_(mgrTz, now) {
+  try {
+    let map = {};
+    try { map = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
+    const raw = managerBriefSentRaw_(map);
+    if (!raw) return false;
+    const beatDay = Utilities.formatDate(Utilities.parseDate(raw, CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'), mgrTz, 'yyyy-MM-dd');
+    const today = Utilities.formatDate(now, mgrTz, 'yyyy-MM-dd');
+    return briefSkipDayCarries_(beatDay, today, addDaysIso_(today, -1));
+  } catch (e) { return false; }
+}
+/** PURE (Node-pinned) — F30 (Cycle 28): of `emails`, who the daily brief
+ *  stands in for. `active` is managerBriefSuppressionActive_'s answer (nobody
+ *  while the brief is not demonstrably delivering — the M-11 fail-safe);
+ *  `wantsBrief(email)` is that manager's own switch for the brief's email. A
+ *  manager who turned the brief OFF is `apart`: the standalone digests they
+ *  left on reach them as they did before the brief — the heartbeat used to
+ *  stand all four down for every manager, so that switch removed every daily
+ *  manager email at once. */
+function briefStandInSplit_(emails, active, wantsBrief) {
+  const list = (Array.isArray(emails) ? emails : String(emails || '').split(','))
+    .map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  if (!active) return { covered: [], apart: list };
+  const covered = [], apart = [];
+  list.forEach(function (e) { (wantsBrief(e) ? covered : apart).push(e); });
+  return { covered: covered, apart: apart };
+}
+/** F30 — one question for the four standalone digests the brief replaces:
+ *  {covered, apart}. `apart` is who this digest still emails (then asked the
+ *  stream's own switch by the caller, as before); the covered are recorded —
+ *  'suppressed' (it rode the brief) for those with the stream on, 'off' for
+ *  those who turned the stream off, which the brief leaves out for them too. */
+function briefStandDown_(active, emails, type, digestKey, items) {
+  const split = briefStandInSplit_(emails, active, function (e) { return notifyEmailWanted_(e, BRIEF_NOTIFY_TYPE); });
+  if (split.covered.length) {
+    const via = notifyKeep_(split.covered, type, digestKey, items);
+    if (via.length) logDigestDelivery_(digestKey, via, 'suppressed', items, 'rode the daily brief');
+  }
+  return split;
+}
+/** PURE (Node-pinned) — F30: ONE manager's brief. Each BRIEF_STREAMS section
+ *  is emptied when `wanted(type)` is false, and an unreadable source is named
+ *  only when its stream is one they want — a manager who turned the urgent
+ *  digest off is not sent a brief to say the urgent notes could not be read.
+ *  `failed` is [{label, type}]. Returns {data, failed: [labels]}. */
+function briefForManager_(d, failed, wanted) {
+  const data = Object.assign({}, d || {});
+  const on = {};
+  BRIEF_STREAMS.forEach(function (b) {
+    on[b.type] = !!wanted(b.type);
+    if (!on[b.type]) b.sections.forEach(function (k) { data[k] = []; });
+  });
+  const labels = (failed || []).filter(function (f) { return !f.type || on[f.type] !== false; })
+    .map(function (f) { return f.label; });
+  data.failedSources = labels;
+  return { data: data, failed: labels };
+}
 function managerBriefSuppressionActive_(opts) {
   if (!getFlag_('managerDailyBrief')) return false;
   try {
     let map = {};
     try { map = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
-    const raw = String((map && map.managerBrief) || '');
+    // F32 (Cycle 28): the beat read here is the brief's DELIVERY
+    // (`managerBriefSent`), not its liveness heartbeat — a skip day stamps the
+    // heartbeat whatever happened on Friday. The heartbeat is read only until
+    // the first delivery under this code has written the new key.
+    // `liveness` (the briefConfig detector only): the heartbeat itself.
+    const raw = (opts && opts.liveness) ? String(map.managerBrief || '') : managerBriefSentRaw_(map);
     if (!raw) return false;
     // F8 (cycle 25): "a heartbeat under 26h old" let every digest that runs
     // AFTER the brief stand down on YESTERDAY's beat — the 10am dept reminder
@@ -4902,8 +5174,19 @@ function sendManagerDailyBrief() {
     // stamped all the same — it is what makes the standalone digests stand
     // down, and on Monday morning a Friday stamp is too old to: without this
     // stamp the 7 am training digest and the 8 am brief would both arrive.
+    // F32 (Cycle 28): that stamp is the LIVENESS heartbeat only. What makes
+    // the digests stand down is the delivery beat, and a skip day only CARRIES
+    // one forward — after a brief that failed on Friday there is none to
+    // carry, so Monday's standalone digests send (briefSkipDayCarries_).
     const day = mailRunToday_(mgrTz, now);
-    if (!day.send) { stampDigestLastRun_('managerBrief'); return mailSkippedOutcome_('sendManagerDailyBrief', day); }
+    if (!day.send) {
+      // Read BEFORE the heartbeat is stamped: until the first delivery under
+      // this code the beat falls back to the heartbeat itself.
+      const carry = managerBriefCarriesNow_(mgrTz, now);
+      stampDigestLastRun_('managerBrief', null, day.why);   // F17: the run is on record as a skip
+      if (carry) stampDigestLastRun_('managerBriefSent');
+      return mailSkippedOutcome_('sendManagerDailyBrief', day);
+    }
     const todayIso = day.today;
     // …and the first brief after one reaches back to the last day it went out.
     const dateRange = { start: day.since, end: todayIso };
@@ -4915,29 +5198,32 @@ function sendManagerDailyBrief() {
     // all-clear brief is indistinguishable from a brief that could not look
     // (INV-187). `failedSources` rides into the email, and the whole run stamps
     // an automation error so the health panel and failure digest see it too.
-    const failedSources = [];
-    const src = function (label, fn) {
+    // F30 (Cycle 28): each failed source carries the stream it belongs to
+    // (BRIEF_STREAMS), so a manager's brief names only the ones they want.
+    const failedSources = [], failedTyped = [];
+    const fail = function (label, type) { failedSources.push(label); failedTyped.push({ label: label, type: type }); };
+    const src = function (label, type, fn) {
       try { return fn() || []; }
       catch (e) {
         Logger.log('brief: ' + label + ' source failed: ' + e.message);
-        failedSources.push(label);
+        fail(label, type);
         return [];
       }
     };
-    const missed      = src('missed punches', function () { return computeMissedClockOuts_(day.daysBack); });
+    const missed      = src('missed punches', 'missedPunch', function () { return computeMissedClockOuts_(day.daysBack); });
     // Follow-up to C2 (cycle 22): the aggregate names the rep Sheets it could
     // not read, and reading only `.results` dropped them — a partly-read urgent
     // list rode the brief as if complete. Name the gap with the other sources.
-    const urgentAgg   = src('urgent notes', function () { return managerAggregateUrgent_(dateRange); });
+    const urgentAgg   = src('urgent notes', 'flagDigests', function () { return managerAggregateUrgent_(dateRange); });
     const urgent      = Array.isArray(urgentAgg) ? urgentAgg : (urgentAgg.results || []);
     if (!Array.isArray(urgentAgg) && (urgentAgg.skippedReps || []).length) {
-      failedSources.push('urgent notes (' + urgentAgg.skippedReps.length + ' rep Sheet(s) unreadable)');
+      fail('urgent notes (' + urgentAgg.skippedReps.length + ' rep Sheet(s) unreadable)', 'flagDigests');
     }
-    const training    = src('overdue training', function () { return trainOverdueForRoster_(todayIso); });
-    const docs        = src('unsigned documents', function () { return empDocsOverdueAll_(todayIso); });
-    const coaching    = src('un-acknowledged coaching', function () { return coachUnackedAll_(Date.now()); });
-    const oneOnOnes   = src('1-on-1s due', function () { return coachOneOnOnesDueByManager_(todayIso); });   // Batch F — {managerEmail: due[]}
-    const deptOverdue = src('overdue department requests', function () { return deptRequestsOverdueOpen_(); });
+    const training    = src('overdue training', 'trainingOverdue', function () { return trainOverdueForRoster_(todayIso); });
+    const docs        = src('unsigned documents', 'trainingOverdue', function () { return empDocsOverdueAll_(todayIso); });
+    const coaching    = src('un-acknowledged coaching', 'trainingOverdue', function () { return coachUnackedAll_(Date.now()); });
+    const oneOnOnes   = src('1-on-1s due', 'trainingOverdue', function () { return coachOneOnOnesDueByManager_(todayIso); });   // Batch F — {managerEmail: due[]}
+    const deptOverdue = src('overdue department requests', 'deptReqReminder', function () { return deptRequestsOverdueOpen_(); });
 
     let sent = 0, sendFailed = 0, lastSendError = '';
     mgrEmails.forEach(function (email) {
@@ -4952,13 +5238,20 @@ function sendManagerDailyBrief() {
         deptOverdue: deptOverdue,
       };
       d.failedSources = failedSources;
-      const sections = managerBriefSections_(d);
       // Silent ONLY on a genuine all-clear. If a source could not be read, the
       // absence of sections is not an all-clear and the brief says so.
+      const allItems = managerBriefSections_(d).reduce(function (n, x) { return n + x.count; }, 0);
+      if (!allItems && !failedSources.length) { logDigestDelivery_('managerBrief', email, 'empty', 0, 'all clear — nothing to report'); return; }   // G3
+      // 26post N: the brief's own switch. F30 (Cycle 28): a manager who turned
+      // it off is sent the standalone digests they left on (briefStandDown_).
+      if (notifyOff_(email, BRIEF_NOTIFY_TYPE, 'managerBrief', allItems)) return;
+      // F30: …and one who kept it is sent only the streams they kept — the
+      // brief asked its own type alone, so every other switch did nothing.
+      const mine = briefForManager_(d, failedTyped, function (type) { return notifyEmailWanted_(email, type); });
+      const sections = managerBriefSections_(mine.data);
       const items = sections.reduce(function (n, x) { return n + x.count; }, 0);
-      if (!sections.length && !failedSources.length) { logDigestDelivery_('managerBrief', email, 'empty', 0, 'all clear — nothing to report'); return; }   // G3
-      if (notifyOff_(email, 'managerBrief', 'managerBrief', items)) return;   // 26post N
-      try { sendManagerBriefEmail_(email, sections, d, todayIso); sent++; logDigestDelivery_('managerBrief', email, 'sent', items, failedSources.length ? 'incomplete — could not read ' + failedSources.join(', ') : ''); }
+      if (!sections.length && !mine.failed.length) { logDigestDelivery_('managerBrief', email, 'off', allItems, 'every part with something to report was ' + NOTIFY_OFF_REASON); return; }
+      try { sendManagerBriefEmail_(email, sections, mine.data, todayIso); sent++; logDigestDelivery_('managerBrief', email, 'sent', items, mine.failed.length ? 'incomplete — could not read ' + mine.failed.join(', ') : ''); }
       catch (e) { sendFailed++; lastSendError = String((e && e.message) || e); console.warn('daily brief to ' + email + ' failed: ' + lastSendError); logDigestDelivery_('managerBrief', email, 'failed', items, lastSendError); }
     });
     // One outcome names everything that went wrong this run — a source that
@@ -4969,7 +5262,9 @@ function sendManagerDailyBrief() {
     if (sendFailed) problems.push(sendFailed + ' of ' + (sent + sendFailed) + ' brief email(s) failed to send (' + lastSendError + ')');
     // A manager whose brief failed got none of the four suppressed digests
     // either — withholding the heartbeat lets them send again (fail-safe).
-    if (!sendFailed) stampDigestLastRun_('managerBrief');
+    // F32 (Cycle 28): two stamps — the heartbeat (the run is alive) and the
+    // delivery beat the digests stand down on, which a skip day cannot make.
+    if (!sendFailed) { stampDigestLastRun_('managerBrief'); stampDigestLastRun_('managerBriefSent'); }
     Logger.log('sendManagerDailyBrief: managersEmailed=' + sent +
       ' missed=' + missed.length + ' urgent=' + urgent.length +
       ' training=' + training.length + ' docs=' + docs.length +
@@ -5032,6 +5327,46 @@ function companyHolidayMap_(fromIso, toIso) {
     }
   } catch (e) { /* weekends-only is the honest degrade */ }
   return map;
+}
+/** F31 (Cycle 28, the operator 2026-12-17): why the Company Holidays tab
+ *  could not be READ — a configured CDR Report whose read failed — or '' (it
+ *  was read; it is absent or empty; or this deployment has no CDR store, which
+ *  is not a failure: g02). Absent and empty keep the federal fallback (F-09);
+ *  only a read that failed changes what routine mail does. */
+function holidayCalendarUnreadable_() {
+  try {
+    const override = (typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID) ? _TEST_OVERRIDE_CDR_SS_ID : '';
+    if (!storeConfigured_('CDR_SS_ID', CONFIG.CDR_SS_ID, override)) return '';
+    const src = getCdrCompanyHolidayRanges_() || {};
+    return src.source === 'unavailable' ? String(src.error || 'the tab could not be read') : '';
+  } catch (e) { return String((e && e.message) || e); }
+}
+/** F31 — the holiday map ROUTINE MAIL decides on (mailRunToday_, the EOD
+ *  reminder, the weekly look-back). With the calendar UNREADABLE it is no
+ *  holidays, so routine mail goes out every weekday — a company that works a
+ *  federal holiday still gets its mail — and the health dot names the read
+ *  (automationProblems_, kind 'holidays'). Otherwise companyHolidayMap_. */
+function mailHolidayMap_(fromIso, toIso) {
+  if (holidayCalendarUnreadable_()) return {};
+  return companyHolidayMap_(fromIso, toIso);
+}
+/** PURE (Node-pinned) — F-09 (the operator 2026-12-17): the federal list
+ *  stands in for the company calendar while the Company Holidays tab is
+ *  absent, empty or unreadable, and a PAYROLL surface says so, because the
+ *  holidays it credits and skips are then the federal ones. `src` is
+ *  getCdrCompanyHolidayRanges_'s answer; '' when the tab is the calendar. */
+function holidayFallbackNotice_(src) {
+  const s = src || {};
+  if (s.source === 'sheet' && s.ranges && s.ranges.length) return '';
+  const why = s.source === 'no-tab' ? 'the CDR Report has no Company Holidays tab'
+    : (s.source === 'empty' ? 'the CDR Report\'s Company Holidays tab lists no holidays'
+    : 'the CDR Report\'s Company Holidays tab could not be read' + (s.error ? ' (' + String(s.error).slice(0, 120) + ')' : ''));
+  return 'Holidays are the US federal list, not the company calendar — ' + why + '. Check each holiday against the company\'s own before it is paid.';
+}
+/** F-09 — the notice for the live calendar; never throws. */
+function payrollHolidayNotice_() {
+  try { return holidayFallbackNotice_(getCdrCompanyHolidayRanges_()); }
+  catch (e) { return holidayFallbackNotice_({ source: 'unavailable', error: String((e && e.message) || e) }); }
 }
 /** The flat ISO list the page ships to the client (index.html injects it as
  *  window.SERVER_COMPANY_HOLIDAYS) so the CLIENT's previous-workday walk
@@ -5694,24 +6029,33 @@ function appendRowsSafe_(sheet, rows) {
  *  copy to put back. `textIdx` are the plain-text columns ('@' formatted on
  *  the new rows before the write, their cells written raw — g144); every other
  *  cell is sheet-safe. The grid is grown first (g145). The caller holds the
- *  ScriptLock and writes the header row itself. Returns the rows written. */
-function sheetReplaceBody_(sheet, width, rows, textIdx) {
+ *  ScriptLock and writes the header row itself — unless it passes `header`
+ *  (Cycle 28 F7), which is then written in the SAME call, as row 1: a table
+ *  whose header is part of what is imported changes header and rows together.
+ *  `textIdx` null (Cycle 28 F7) means every column is plain text, formatted in
+ *  one call. Returns the rows written. */
+function sheetReplaceBody_(sheet, width, rows, textIdx, header) {
   const n = rows ? rows.length : 0;
+  const head = Array.isArray(header) ? 1 : 0;
   const before = Math.max(0, sheet.getLastRow() - 1);
   const span = Math.max(n, before);
-  if (!span) return 0;
+  if (!span && !head) return 0;
   const wide = Math.max(sheet.getLastColumn(), width);
   if (span + 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), span + 1 - sheet.getMaxRows());
   if (wide > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), wide - sheet.getMaxColumns());
-  const idx = textIdx || [];
-  if (n) idx.forEach(function (i) { sheet.getRange(2, i + 1, n, 1).setNumberFormat('@'); });
+  const all = textIdx === null;
+  const idx = all ? null : (textIdx || []);
+  const top = 2 - head;
+  if (all) { if (n + head) sheet.getRange(top, 1, n + head, width).setNumberFormat('@'); }
+  else if (n) idx.forEach(function (i) { sheet.getRange(2, i + 1, n, 1).setNumberFormat('@'); });
   const block = [];
+  if (head) { const h = header.slice(0, wide); while (h.length < wide) h.push(''); block.push(h); }
   for (let r = 0; r < span; r++) {
     const row = r < n ? rows[r].slice(0, wide) : [];
     while (row.length < wide) row.push('');
     block.push(row);
   }
-  sheet.getRange(2, 1, span, wide).setValues(sheetTextRows_(block, idx));
+  sheet.getRange(top, 1, span + head, wide).setValues(sheetTextRows_(block, idx));
   return n;
 }
 /** Column LETTER for a 0-based index (A..Z — every '@' column in this app is
@@ -5959,11 +6303,13 @@ function mailWeeklyLookbackDays_(todayIso, holidays) {
 }
 /** Today's routine-mail plan in `tz` (the managers' timezone unless a rep's is
  *  given). Never throws: a holiday calendar that cannot be read is weekends
- *  only (companyHolidayMap_'s own degrade), which errs toward SENDING. */
+ *  only, which errs toward SENDING — since Cycle 28 F31 through
+ *  mailHolidayMap_; before it, companyHolidayMap_ served the FEDERAL list for
+ *  an unreadable tab and this comment's promise was not kept. */
 function mailRunToday_(tz, now) {
   const zone = tz || CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
   const iso = Utilities.formatDate(now || new Date(), zone, 'yyyy-MM-dd');
-  return mailRunPlan_(iso, companyHolidayMap_(String(Number(iso.slice(0, 4)) - 1) + '-01-01', iso));
+  return mailRunPlan_(iso, mailHolidayMap_(String(Number(iso.slice(0, 4)) - 1) + '-01-01', iso));
 }
 /** The line a job logs when it does not send, and its outcome: `idle` — a run
  *  that proves nothing neither clears a stamped failure nor stamps one. */

@@ -16,41 +16,18 @@ const assert = require('assert');
 const { boot, makeRun } = require('./boot');
 
 // ── Tiny async-capable sectioned runner ─────────────────────────────────────
-let pass = 0, fail = 0, curSection = null;
-const tests = [];
-function section(name) { tests.push({ section: name }); }
-function test(name, fn) { tests.push({ name, fn }); }
+// It lives in ./runner.js since F66(c) (Cycle 28): a per-test timeout, and a
+// guard that fails the run when a test's promise never settles — the runner
+// used to exit 0 with no summary line then.
+const { createRunner } = require('./runner');
+const RUNNER = createRunner();
+const section = RUNNER.section, test = RUNNER.test;
 /** Resolve the microtask + immediate queue so a Promise.then has run. */
 const tick = () => new Promise((r) => setImmediate(r));
 /** Track a promise's settled state without awaiting it inline. */
 function settle(p) { const s = { done: false, value: undefined }; p.then((v) => { s.done = true; s.value = v; }); return s; }
-
-async function runAll() {
-  // Cycle 26 (Batch 8 follow-on 10): DOM_ONLY=<regex> runs only the tests whose
-  // NAME matches. It exists for bite-checks (`scripts/bite.sh --dom --only`):
-  // a mutation is checked against the drive that should catch it, and a full
-  // run per mutation is minutes. It is NEVER a harness result — the summary
-  // line says SUBSET, `counts.mjs` clears the variable for its own run, and a
-  // pattern that is not a regex, or matches no test, is refused: an empty
-  // subset would otherwise be "0 failed".
-  let only = null;
-  if (process.env.DOM_ONLY) {
-    try { only = new RegExp(process.env.DOM_ONLY); }
-    catch (e) { console.log('DOM_ONLY is not a regular expression (' + e.message + ') — nothing was run'); process.exit(2); }
-    if (!tests.some((t) => t.name && only.test(t.name))) { console.log('DOM_ONLY matched no test — nothing was run'); process.exit(2); }
-  }
-  const total = tests.filter((t) => t.name).length;
-  for (const t of tests) {
-    if (t.section) { curSection = t.section; if (!only) console.log('\n' + curSection); continue; }
-    if (only && !only.test(t.name)) continue;
-    try { await t.fn(); pass++; console.log('  ✓ ' + t.name); }
-    catch (e) { fail++; console.log('  ✗ ' + t.name + '\n      ' + (e && e.stack ? e.stack.split('\n').slice(0, 4).join('\n      ') : e)); }
-  }
-  console.log('\n' + pass + ' passed, ' + fail + ' failed' + (only ? ' — SUBSET: ' + (pass + fail) + ' of ' + total + ' tests (DOM_ONLY), not a harness result' : ''));
-  if (fail > 0) process.exit(1);
-}
 // Run after the synchronous section()/test() registrations below have all run.
-setImmediate(runAll);
+setImmediate(RUNNER.runAll);
 
 // ═════════════════════════════════════════════════════════════════════════════
 // PHASE 1 — controllable run + boot
@@ -413,6 +390,22 @@ function bootLog(notes) {
   h.run.flushSuccess({ notes: notes || [], autoCopyFormat: '', timezone: 'Asia/Kolkata' }, 'getMyCallNotes');
   return h;
 }
+test('Cycle 28 F96(c): a failed Log read with nothing kept says its chip counts are unknown — a dash, never 0 — and a good read counts again', () => {
+  const h = boot();
+  h.bootShell();
+  h.window.enterTool('callNotes');
+  h.run.flushSuccess({ departments: [], suggestionsByDept: {}, defaultSuggestions: [], flags: {}, emailTemplates: [], externalLinks: [] }, 'getCallNotesDepartments');
+  h.run.flushFailure(new Error('Sheets timed out'), 'getMyCallNotes');
+  const counts = () => [...h.$$('#cn-filter-bar .cn-filter-chip .chip-count')].map((c) => c.textContent.trim());
+  assert.ok(counts().length >= 5 && counts().every((t) => t === '—'), 'every chip says it was not loaded: ' + counts().join(','));
+  assert.ok(/could not be loaded/.test(h.$('#cn-stack').textContent), 'beside the failure notice');
+  const st = h.read('CN_STATE');
+  st.rollingLoadFailed = false;
+  st.rollingNotes = [noteFixture({ noteId: 'n9', flagType: 'action' })];
+  h.read('cnRenderFilterBar_')();
+  assert.ok(counts().every((t) => /^\d+$/.test(t)) && counts()[0] === '1', 'a good read counts: ' + counts().join(','));
+});
+
 function noteFixture(over) {
   return Object.assign({
     noteId: 'n1', timestamp: '2026-06-16 10:00:00', dateLocal: '2026-06-16',
@@ -1777,6 +1770,27 @@ test('a roster fence cannot inject a live element on ANY view switch', () => {
     assert.strictEqual(ov.querySelectorAll('img').length, 0, 'and it is inert too');
   }
   assert.strictEqual(h.window.__PWNED__, undefined, 'nothing executed');
+});
+
+test('Cycle 28 F72: a Flow view team node opens to its people, and closes again', () => {
+  const h = boot();
+  const host = mountArticle(h, [
+    '```roster', 'dept| Ops — Owner', 'team| Intake: Ann, Bob', 'flow| Intake -> Ship', '```',
+  ].join('\n'));
+  const root = host.querySelector('.kb-roster');
+  h.window.kbRosterSetMode_(root.querySelector('.kb-ros-mode[data-mode="flow"]'));
+  const node = root.querySelector('.kb-ros-fnode.is-team');
+  assert.ok(node, 'the team stage is drawn as a team node');
+  const btn = node.querySelector('button.kb-ros-toggle');
+  assert.ok(btn, 'and has its toggle');
+  assert.strictEqual(btn.getAttribute('aria-expanded'), 'false', 'it starts closed');
+  h.window.kbRosterToggleNode_(btn);
+  assert.ok(node.classList.contains('open'), 'the press opens the node it sits in');
+  assert.strictEqual(btn.getAttribute('aria-expanded'), 'true', 'and says so');
+  assert.ok(node.querySelector('#' + btn.getAttribute('aria-controls') + ' .kb-ros-people'), 'the people it opens are its own');
+  h.window.kbRosterToggleNode_(btn);
+  assert.strictEqual(node.classList.contains('open'), false, 'a second press closes it');
+  assert.strictEqual(btn.getAttribute('aria-expanded'), 'false', 'and says so');
 });
 
 test('the person panel renders parsed source, not decoded source', () => {
@@ -3798,6 +3812,36 @@ test('C-N6 DOM: Dept Requests — the subject carries patient & TRX (escaped; la
   assert.ok(/predates note linking/.test(p2.textContent), 'the reason is stated (INV-187)');
 });
 
+test('Cycle 28 Batch 18 SF-5 DOM: a rep\'s All open and Needs attention views say when either list behind them was cut short — their own requests and the desk\'s incoming, each named with both counts; nothing when neither was, or an older server sends no total', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  const req = (id, sla) => ({ requestId: id, toDept: 'Billing', label: 'Close Order', createdAt: 'Sep 1, 2026 9:00 AM', byName: 'Me', status: 'open', elapsedMin: 30, elapsedWallMin: 30, slaBusiness: true, slaStatus: sla || 'ontime', slaHours: 48 });
+  let payload = { isManager: false, myDepts: ['Billing'], departments: ['Billing'],
+    mine: [req('m1', 'overdue'), req('m2')], incoming: [req('i1')], truncated: false, listCap: 2, mineTotal: 140, incomingTotal: 1 };
+  h.run.respond('getDeptRequests', () => payload);
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const note = () => { const n = h.$('#dr-list .dr-cap-note'); return n ? n.textContent : ''; };
+  assert.ok(h.$$('#dr-list .sp-task[data-req]').length >= 3, 'the rep lands on All open, merged from both lists');
+  assert.ok(/not every request is listed — showing yours 2 of 140/.test(note()), 'THE REGRESSION GUARD: the cut list is named with both counts: ' + note());
+  assert.ok(!/incoming/.test(note()), 'a list that was not cut is not named');
+  h.window.drSetView_('attention');
+  assert.ok(/yours 2 of 140/.test(note()), 'Needs attention reads the same two lists and says the same');
+  const h2 = boot();
+  h2.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h2.read('TOUR_VERSION') }));
+  h2.bootShell({ isManager: false });
+  h2.run.respond('getDeptRequests', () => Object.assign({}, payload, { mineTotal: 2, incomingTotal: 5 }));
+  h2.window.enterTool('callNotes', 'metricsDeptReq');
+  h2.flushTimers();
+  const note2 = h2.$('#dr-list .dr-cap-note') ? h2.$('#dr-list .dr-cap-note').textContent : '';
+  assert.ok(/showing incoming 1 of 5/.test(note2) && !/yours/.test(note2), 'the desk\'s incoming list cut short is said on its own: ' + note2);
+  const fn = h.read('drRepOpenCapNoteHtml_');
+  assert.strictEqual(fn({ mine: [1, 2], incoming: [1], mineTotal: 2, incomingTotal: 1 }), '', 'nothing when neither list was cut');
+  assert.strictEqual(fn({ mine: [1, 2], incoming: [1] }), '', 'nothing from an older server that sends no totals');
+  assert.ok(/yours 2 of 3, incoming 1 of 4/.test(fn({ mine: [1, 2], incoming: [1], mineTotal: 3, incomingTotal: 4 })), 'both cut, both named');
+});
+
 test('DR-3/DR-4 DOM: Show reply — only on a request the department answered; ONE live read, drawn as the conversation (the reply, its quoted history folded, the footer hidden, escaped); Hide makes no RPC; the request card and its Replies-to-check card keep their own state; resolving from the card takes the request out of Replies to check rather than turning that card into a request card', () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -4054,6 +4098,20 @@ test('F-41 DOM (2026-09-17): the coverage strip renders a failed read as "covera
   slot.innerHTML = '';
   h.read('renderCoverageStrip_')(slot, { cdr: null, noteCount: 0 });
   assert.strictEqual(slot.innerHTML, '', 'a genuine no-activity day still hides the strip');
+  slot.remove();
+});
+
+test('Cycle 28 Batch 18 SF-6 DOM: the Clock strip\'s "File N missing" follows the server\'s count on the percentage\'s basis — ten notes for ten calls, four of them filler, reads 60% and File 4 missing, never "covered"; an older payload falls back to the raw difference', () => {
+  const h = boot();
+  const slot = h.document.createElement('div'); slot.id = 'clk-shift-cov'; h.document.body.appendChild(slot);
+  h.read('renderCoverageStrip_')(slot, { cdr: { totalAnswered: 10 }, noteCount: 10, noteCoverage: 60, noteMissing: 4 });
+  assert.match(slot.textContent, /60% logged/);
+  assert.match(slot.textContent, /File 4 missing/, 'THE REGRESSION GUARD: the count agrees with the rate');
+  assert.doesNotMatch(slot.textContent, /covered/, 'and "covered" is not drawn beside 60%');
+  h.read('renderCoverageStrip_')(slot, { cdr: { totalAnswered: 10 }, noteCount: 7, noteCoverage: 70 });
+  assert.match(slot.textContent, /File 3 missing/, 'an older server with no noteMissing: the raw difference, as before');
+  h.read('renderCoverageStrip_')(slot, { cdr: { totalAnswered: 10 }, noteCount: 10, noteCoverage: 100, noteMissing: 0 });
+  assert.match(slot.textContent, /covered/, 'all counted: covered');
   slot.remove();
 });
 
@@ -6744,9 +6802,19 @@ test('Batch F DOM: Log opens a named dialog for that rep — today by default an
   let asked = null;
   h.window.uiConfirm = (o) => { asked = o; return Promise.resolve(true); };
   h.click('[data-coach-1on1="E1"]');
+  h.$('#coach-1on1-note').value = 'next: follow up on the Q4 goals';   // Cycle 28 F81: typed before the void
+  h.$('#coach-1on1-note').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.click('[data-coach-1on1-void="oo-1"]');
   await tick(); await tick(); h.flushTimers();
   assert.ok(asked && /Void this 1-on-1/.test(asked.title) && calls.some((c) => c[0] === 'void' && c[1] === 'oo-1'), 'confirmed, then voided');
+  // Cycle 28 F81: the void closed the dialog with `discard` — the note typed for
+  // the NEXT 1-on-1 went with it. The dialog stays, the entry says it is void.
+  assert.ok(h.$('#coach-1on1-overlay').classList.contains('open'), 'THE CASE: the dialog stays open after a void');
+  assert.strictEqual(h.$('#coach-1on1-note').value, 'next: follow up on the Q4 goals', 'with the typed note in it');
+  assert.ok(!h.$('[data-coach-1on1-void="oo-1"]'), 'the voided entry\'s Void button is gone');
+  const voidedLi = Array.from(h.$$('#coach-1on1-overlay .coach-1on1-list li')).find((li) => li.classList.contains('is-void'));
+  assert.ok(voidedLi && /voided/.test(voidedLi.textContent), 'and the entry says it was voided');
+  h.window.closeOverlay(h.$('#coach-1on1-overlay'), { discard: true });
   // Cadence: the prompt's validator refuses 91 and "x", the saved value is a number.
   let prompt = null;
   h.window.uiPrompt = (o) => { prompt = o; return Promise.resolve('21'); };
@@ -8904,6 +8972,23 @@ test('MRD-4 DOM (manual reader design Phase 4): a footnote number becomes a butt
   assert.ok(card.classList.contains('show') && card.querySelector('.xc-k').textContent === 'Glossary' && card.querySelector('.xc-h').textContent === 'PAR' && /Prior authorization request/.test(card.textContent), 'term and definition in the card');
   h.click(card.querySelector('[data-gloss-go]'));
   assert.ok(host.querySelector('.kb-gloss-row').classList.contains('kb-h-flash'), 'Go to glossary flashes its row');
+  // Cycle 28 F80: the card holds controls, so it is a named non-modal dialog,
+  // and the mark (a span with role="button") answers Enter and Space.
+  assert.strictEqual(card.getAttribute('role'), 'dialog', 'the card is a dialog, not a tooltip');
+  assert.ok(!card.hasAttribute('aria-modal'), 'a NON-modal one');
+  assert.strictEqual(mark.getAttribute('aria-haspopup'), 'dialog', 'the mark says it opens one');
+  ['Enter', ' '].forEach((key) => {
+    assert.ok(!card.classList.contains('show'), 'closed before ' + JSON.stringify(key));
+    const ev = new w.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    mark.dispatchEvent(ev);
+    assert.ok(card.classList.contains('show') && card.querySelector('.xc-h').textContent === 'PAR', JSON.stringify(key) + ' on the mark opens its card at once');
+    assert.ok(ev.defaultPrevented, JSON.stringify(key) + ' does not also scroll the page');
+    assert.strictEqual(card.getAttribute('aria-label'), 'Glossary: PAR', 'the dialog is named for its term');
+    doc.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  const otherKey = new w.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+  mark.dispatchEvent(otherKey);
+  assert.ok(!card.classList.contains('show') && !otherKey.defaultPrevented, 'another key does nothing');
   // M18 — search hits
   const st = h.read('KB_STATE');
   st.searchResults = [
@@ -10570,6 +10655,38 @@ test('UI-ESC: the quiz editor asks after a STRUCTURAL edit; the coaching compose
   assert.ok(h.$('#train-qed-overlay.open') && b9Ask(h), 'the quiz editor asks after "+ Option"');
   h.click('.ui-dialog-ok'); await tick();
   assert.ok(!h.$('#train-qed-overlay.open'), 'Discard closes it');
+  // Cycle 28 F81: mid-save the editor refuses every close (it could be
+  // discarded while its save was in flight), and the save closes it through
+  // closeOverlay, so the focus goes back to what opened it.
+  const opener = h.document.createElement('button');
+  opener.id = 'f81-qed-opener';
+  h.document.body.appendChild(opener);
+  opener.focus();
+  h.read('trainOpenQuizEditor_')(null);
+  h.setField('tr-qed-title', 'Hold times');
+  h.$('#tr-qed-title').focus();   // the focus is IN the editor when it saves (a NO BITE without this: it never left the opener)
+  h.read('trainSaveQuizFromEditor_')();
+  assert.strictEqual(h.run.pending('saveQuiz').length, 1, 'the save is in flight');
+  h.dispatchKey('Escape');
+  h.read('trainCloseQuizEditor_')();
+  assert.ok(h.$('#train-qed-overlay.open') && !b9Ask(h), 'THE CASE: mid-save, Escape and the close hook leave it open, with no discard question');
+  assert.ok(b9Toasts(h).some((t) => /Saving — one moment/.test(t)), 'the refusal is said');
+  h.run.flushSuccess({ success: true }, 'saveQuiz');
+  assert.ok(!h.$('#train-qed-overlay.open') && !b9Ask(h), 'the save closes it — without a question');
+  assert.strictEqual(h.document.activeElement, opener, 'and the focus is back on what opened it');
+  // Cycle 28 F81: a Forms import answers the editor it was asked FOR — closed
+  // and another opened meanwhile, the new one is not filled.
+  h.window.uiPrompt = () => Promise.resolve('https://docs.google.com/forms/d/abc/edit');
+  h.read('trainOpenQuizEditor_')(null);
+  h.read('trainImportQuizFromForm_')();
+  await tick(); await tick();
+  assert.strictEqual(h.run.pending('importQuizFromForm').length, 1, 'the import is in flight');
+  h.window.closeOverlay(h.$('#train-qed-overlay'), { discard: true });
+  h.read('trainOpenQuizEditor_')(null);
+  h.run.flushSuccess({ title: 'Imported quiz', passPct: 70, questions: [{ q: 'Q?', options: ['a', 'b'], correct: 1 }] }, 'importQuizFromForm');
+  assert.notStrictEqual(h.read('TRAIN_STATE.qed.title'), 'Imported quiz', 'THE CASE: the editor open now is not filled with another\'s import');
+  assert.ok(b9Toasts(h).some((t) => /quiz editor was closed — the import was not used/.test(t)), 'and that is said');
+  h.dispatchKey('Escape');
   // Coaching.
   h = boot();
   b9TourSeen(h);
@@ -10600,6 +10717,17 @@ test('UI-ESC: the quiz editor asks after a STRUCTURAL edit; the coaching compose
   h.read('coachOpenDrawer_')({ empId: 'E-1' });
   h.dispatchKey('Escape');
   assert.ok(!h.$('#coach-compose-overlay.open') && !h.$('.ui-dialog'), 'a reopened, untouched drawer closes at once');
+  // Cycle 28 F81: a logged item closes the drawer through closeOverlay, so the
+  // focus goes back to what opened it (the hook alone left it on the page).
+  const cOpener = h.document.createElement('button');
+  h.document.body.appendChild(cOpener);
+  cOpener.focus();
+  h.read('coachOpenDrawer_')({ empId: 'E-1' });
+  h.setField('coach-what', 'Second item');
+  h.read('coachCreate_')();
+  h.run.flushSuccess({ success: true }, 'createCoaching');
+  assert.ok(!h.$('#coach-compose-overlay.open'), 'logged: closed');
+  assert.strictEqual(h.document.activeElement, cOpener, 'and the focus is back on what opened the drawer');
 });
 
 test('UI-ESC + TRUI-2: a filled HR document or a drawn signature is asked about before it is discarded — and the signature ink is a FIXED dark in dark mode', async () => {
@@ -11615,7 +11743,7 @@ test('I3a DOM: each image is read on its own — a broken one is NAMED and the o
   assert.ok(lab.classList.contains('intk-card-unsure') && /Check this one/.test(lab.textContent) && box('memberId').getAttribute('aria-describedby'), 'unsure: marked, with no percentage');
   assert.ok(!/%/.test(host().textContent), 'never a percentage');
   assert.ok(!box('payer').closest('.intk-card-f').classList.contains('intk-card-unsure'), 'a sure value is not marked');
-  assert.ok(box('group').value === '' && box('group').getAttribute('placeholder') === 'Not found on the card — type it', 'an empty box says it was not found');
+  assert.ok(box('group').value === '' && box('group').getAttribute('placeholder') === 'Not on the card', 'an empty box says it was not found (Cycle 28 F95: short enough for the box)');
   box('memberId').value = 'H71938642';
   box('memberId').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   assert.ok(!lab.classList.contains('intk-card-unsure') && !/Check this one/.test(lab.textContent), 'touched: the flag goes');
@@ -11690,7 +11818,11 @@ test('F14 + F44 DOM (cycle 26): the reader notes a signature record that no long
   await hSettle_();
   const note = h.$('#ed-reader-overlay [data-record="altered"]');
   assert.ok(note && /signature record no longer matches what was signed/.test(note.textContent) && /No copy can be made from it/.test(note.textContent), 'the reader says so');
-  h.$('[data-ed-copy="print"]').click();
+  // Cycle 28 F96(b): the note says no copy can be made, so Print… and Email…
+  // are not drawn; the copy path's own refusal (cycle 26 F14) still holds
+  // behind them, driven directly.
+  assert.ok(!h.$('#ed-reader-overlay [data-ed-copy]') && h.$('#ed-reader-overlay [data-ed-cert]'), 'no Print or Email beside the note — the Certificate stays');
+  h.read('edOpenCopy_')('print');
   await hSettle_();
   assert.ok(/No copy was made: this document’s record no longer matches what was signed/.test(h.$('#ed-copy-pages').textContent), h.$('#ed-copy-pages').textContent);
   assert.deepStrictEqual([h.run.calls.filter((c) => c.method === 'getEmpDocCertificate' || c.method === 'getEmpDocPdf').length, [...h.$$('#ed-copy-overlay [data-ed-copy-act]')].filter((b) => b.disabled).length], [0, 3],
@@ -12639,6 +12771,35 @@ test('B9 DOM: a card photo is fitted by the shared image fitter before it is kep
   assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 1, 'an image the fitter refuses is not attached');
   assert.ok(/too large even after shrinking/.test(h.document.body.textContent), 'and the rep is told why');
   assert.ok(/Large photos are shrunk before they are sent/.test(h.$('.intk-img-hint').textContent), 'the instruction says so');
+});
+
+test('F57 DOM: an image still being read when the form moves on to another patient is dropped, not attached to the new blank form', async () => {
+  const { h } = bootAcct('pmd');
+  h.read('window.__fit = null; kbImgPrepare_ = function (u, cb) { window.__fit = cb; }');
+  h.window.intakeProcessImage_('pmd', new h.window.Blob(['card-one'], { type: 'image/png' }));
+  for (let i = 0; i < 20 && !h.window.__fit; i++) await tick();
+  assert.ok(h.window.__fit, 'the read reached the fitter');
+  h.read('intakeResetFormSubject_')('pmd');       // a send, a Clear, a draft load or an amendment
+  h.window.__fit(null, 'data:image/jpeg;base64,PATIENT-ONE');
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 0, 'THE REGRESSION: the last patient\'s card on the next patient\'s form');
+  h.read('window.__fit = null');
+  h.window.intakeProcessImage_('pmd', new h.window.Blob(['card-two'], { type: 'image/png' }));
+  for (let i = 0; i < 20 && !h.window.__fit; i++) await tick();
+  h.window.__fit(null, 'data:image/jpeg;base64,PATIENT-TWO');
+  assert.deepStrictEqual(Array.from(h.read('INTAKE_STATE.pmd.images')), ['data:image/jpeg;base64,PATIENT-TWO'], 'an image read for THIS patient is kept');
+});
+
+test('F58 DOM: the note-draft dialog says the note was copied only when the copy answered yes', () => {
+  const h = boot();
+  const payload = { patientInfo: 'Jane Sample', answers: { 1: 'Jane Sample', 2: '555-555-0123' } };
+  h.read('copyText_ = function (t, cb) { cb(false); }; manualCopyModal_ = function () {}');
+  h.window.intakeAutoLogNote_('pmd', payload, 'sales@universalmedsupply.com', null, true);
+  const line = () => (h.$('#intk-note-copy') || { textContent: '' }).textContent;
+  assert.ok(/Not copied/.test(line()) && !/Copied to your clipboard/.test(line()), 'THE REGRESSION: "copied to your clipboard" after the browser refused — ' + line());
+  assert.ok(!/copied to your clipboard, and added/.test(h.document.body.textContent), 'no fixed claim anywhere in the dialog');
+  h.read('copyText_ = function (t, cb) { cb(true); }');
+  h.window.intakeAutoLogNote_('pmd', payload, 'sales@universalmedsupply.com', null, true);
+  assert.ok(/Copied to your clipboard/.test(line()), 'a copy that worked says so — ' + line());
 });
 
 section('Reference — slideshow slide details (operator 2026-10-28)');
@@ -15477,7 +15638,8 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
   const ana = b10Cells_(h, 'Ana');
   assert.deepStrictEqual([ana.Rung, ana.Answered, ana.Missed, ana['% Ans'], ana.ATT, ana.Outbound, ana.Notes], ['—', '—', '—', '—', '—', '—', '8'], 'no call-data row: dashes, and her notes still counted — ' + JSON.stringify(ana));
   const tsv = h.read('mTeamTableTsv_')(data, 'combined', { key: 'repName', dir: 'asc' }).split('\n');
-  assert.ok(/^Ana\t\t\t\t\t\t8\t1\t\t\t\t\t$/.test(tsv[1]), 'exported blank, never 0: ' + JSON.stringify(tsv[1]));
+  // F36 (Cycle 28): the copy has the table's columns — no Handled (adj.) where no rep placed an outbound call.
+  assert.ok(/^Ana\t\t\t\t\t\t8\t1\t\t\t\t$/.test(tsv[1]), 'exported blank, never 0: ' + JSON.stringify(tsv[1]));
   // An older window with no row: no calls — and nothing promised.
   h.window.mRenderTeamMetrics_(Object.assign({}, data, { teamTotals: Object.assign({}, data.teamTotals, { callDataPending: false }), outboundMeta: { available: true, error: null, through: '2026-06-15' } }));
   assert.ok(/Calls\s*—\s*No call data for this day\./.test(h.$('#m-team-content .m-h2-stats').textContent) && !/not in yet/.test(h.$('#m-team-content .m-rail').textContent));
@@ -15785,7 +15947,8 @@ test('DQ1 DOM: a manager\'s Team table marks a rep with partial days beside the 
   assert.ok(hints().some((t) => /1 rep with partial days in this window — Jo Tran: Jun 12 \(0\.5 day\), Jun 9 \(not counted\)\. Ans \/ day counts each as its share; no count, rate or talk time is changed\./.test(t)),
     'THE CAPABILITY: the days are text on the page, not only a hover (DS2: on a range the line names the one figure that counts them) — ' + hints().join(' | '));
   const tsv = h.read('mTeamTableTsv_')(data, 'reps', { key: 'repName', dir: 'asc' }).split('\n');
-  assert.ok(/\tPartial days$/.test(tsv[0]) && /^Jo Tran\t.*\tJun 12 \(0\.5 day\), Jun 9 \(not counted\)$/.test(tsv.find((l) => /^Jo Tran/.test(l))) && /\t$/.test(tsv.find((l) => /^Ana Lopez/.test(l))), tsv.join(' / '));
+  // F36 (Cycle 28): beside the name its chip sits by, as on the table.
+  assert.ok(/^Rep\tPartial days\t/.test(tsv[0]) && /^Jo Tran\tJun 12 \(0\.5 day\), Jun 9 \(not counted\)\t/.test(tsv.find((l) => /^Jo Tran/.test(l))) && /^Ana Lopez\t\t/.test(tsv.find((l) => /^Ana Lopez/.test(l))), tsv.join(' / '));
   // No partial day in the window: no chip, no line, no column.
   const none = fullTeamData_({ teamTotals: totals, reps: [rep('E1', 'Jo Tran', []), rep('E2', 'Ana Lopez', [])] });
   h.window.mRenderTeamMetrics_(none);
@@ -16206,7 +16369,8 @@ test('DT1 DOM: a manager\'s Team table on a range has "Handled / day" beside Han
   const tsv = h.read('mTeamTableTsv_')(range, 'reps', { key: 'repName', dir: 'asc' }).split('\n');
   const cols = tsv[0].split('\t');
   const jo = tsv.find((l) => /^Jo Tran/.test(l)).split('\t');
-  assert.ok(cols.indexOf('Handled (adj.) / day') === cols.indexOf('Ans / day') + 1 && cols.indexOf('Credited days') === cols.indexOf('Ans / day') + 2, cols.join(' | '));
+  // F36 (Cycle 28): each copied figure beside the column it belongs to, in the table's order.
+  assert.ok(cols.indexOf('Handled (adj.) / day') === cols.indexOf('Handled (adj.)') + 1 && cols.indexOf('Credited days') === cols.indexOf('Ans / day') + 1, cols.join(' | '));
   assert.deepStrictEqual([jo[cols.indexOf('Handled (adj.)')], jo[cols.indexOf('Handled (adj.) / day')], jo[cols.indexOf('Ans / day')], jo[cols.indexOf('Credited days')]], ['52', '11.6', '9.8', '4.5']);
   assert.strictEqual(jo.length, cols.length, 'every row is as wide as the header');
   // A rep with no figure exports blank, never 0.
@@ -17867,7 +18031,7 @@ const qa2dDetailRpcs_ = (h) => {
 };
 const qa2dWho_ = (over) => Object.assign({ note: '', groups: [
   { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: 'Ana Reyes', basis: 'calls', fileIds: ['u1', 'u2'], total: 2, fromMs: 1795551828234, toMs: 1795638228234 },
-  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: '', basis: '', fileIds: ['u3'], total: 1, fromMs: 1793000000000, toMs: 1793000000000 }] }, over || {});
+  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: '', basis: '', fileIds: ['u3'], total: 1, fromMs: 1793000000000, toMs: 1793000000000, why: { notYet: 1 }, outbound: true }] }, over || {});
 
 test('QA-R2 DOM: "Who took these calls?" lists each group with the people the roster tab has for the extension — the suggested one chosen, and saying why — and sets the whole group in one call (driven)', () => {
   let queue = qa1dQueue_({ agentOptions: ['Ana Reyes', 'Cy Two', 'Jordan Blake'], recordings: [qa2dItem_('u1'), qa2dItem_('u2'), qa2dItem_('u3')], total: 3, attribution: qa2dWho_() });
@@ -17888,7 +18052,8 @@ test('QA-R2 DOM: "Who took these calls?" lists each group with the people the ro
   assert.ok(/Extension 412/.test(rows()[0].textContent) && /2 recordings/.test(rows()[0].textContent) && /–/.test(rows()[0].querySelector('.qa-who-what').textContent), 'what the group is: its extension, how many, and the span of its calls');
   assert.strictEqual(rows()[0].querySelector('.qa-who-why').textContent, 'Suggested: the only one of them the call report shows taking calls on those days.');
   assert.strictEqual(sel(1).value, '', 'nobody suggested: nothing is chosen for the manager');
-  assert.strictEqual(rows()[1].querySelector('.qa-who-why').textContent, 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+  assert.strictEqual(rows()[1].querySelector('.qa-who-why').textContent, 'Nobody is suggested: the call report holds nothing for that day yet \u2014 it is read in each morning.',
+    'F52 (Cycle 28): a day the report has not taken in yet is SAID — it used to read like a tie');
   assert.ok(/1 recording\b/.test(rows()[1].textContent) && !/1 recordings/.test(rows()[1].textContent));
   const calls = [];
   h.run.respond('qaSetRecordingsAgent', (ids, name) => { calls.push([ids.slice(), name]); return { success: true, set: ids.length, own: 0, missing: 0, unshared: 0, agent: name, agentEmpId: 'E-1' }; });
@@ -18080,6 +18245,7 @@ test('26post R14 DOM: Admin → Config is grouped and folded — every card land
   input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
   assert.ok(!card('depts').querySelector('.cn-cfg-dirty').hidden, 'typing marks the card Unsaved');
   assert.strictEqual(doc.getElementById('cn-cfg-unsaved').textContent, '1 unsaved', 'and the jump bar counts it');
+  assert.ok(h.read('leaveGuardText_')(h.read('currentView')), 'and leaving the page would ask (Cycle 28 F19\'s non-vacuity: the guard does read a real edit)');
   head.click(); head.click();
   assert.strictEqual(card('depts').querySelector('.cn-admin-dept-email'), input, 'closing and opening keeps the same field');
   assert.strictEqual(input.value, 'billing-new@x.test', 'with what was typed in it');
@@ -18087,6 +18253,16 @@ test('26post R14 DOM: Admin → Config is grouped and folded — every card land
   doc.getElementById('cn-admin-save-depts').click();
   h.run.flushSuccess({ success: true }, 'saveDepartmentEmails');
   assert.ok(card('depts').querySelector('.cn-cfg-dirty').hidden && doc.getElementById('cn-cfg-unsaved').hidden, 'a saved card is no longer Unsaved');
+  // Cycle 28 F19: the tax-rate filter only narrows what the card SHOWS — typing
+  // in it marks nothing Unsaved and arms no leave guard.
+  const rateFilter = doc.getElementById('cn-admin-rate-filter');
+  assert.ok(rateFilter && rateFilter.hasAttribute('data-cfg-notwork'), 'sanity: the filter box is on the page');
+  rateFilter.value = 'T';
+  rateFilter.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(card('taxrates').querySelector('.cn-cfg-dirty').hidden && doc.getElementById('cn-cfg-unsaved').hidden, 'THE CASE: filtering the rates is not an unsaved change');
+  assert.strictEqual(h.read('leaveGuardText_')(h.read('currentView')), '', 'and leaving the page asks nothing');
+  rateFilter.value = '';
+  rateFilter.dispatchEvent(new h.window.Event('input', { bubbles: true }));
   // The search narrows the cards and empties a group.
   h.read('cnCfgFilter_')('tax rates');
   assert.ok(!card('taxrates').hidden && card('depts').hidden && doc.getElementById('cn-cfg-g-people').hidden, 'the search narrows the cards and hides an empty group');
@@ -18723,7 +18899,8 @@ test('26post S1 + S3 DOM: My Stats is ONE card — the % and target, the call fi
   assert.ok(/^8\s*20%/.test(cells.Spanish), 'a Spanish column for a manager: ' + JSON.stringify(cells));
   assert.strictEqual(b10Cells_(h, 'Ben').Spanish, '—', 'no split day for him: a dash, never a 0');
   const tsv = h.read('mTeamTableTsv_')(fullTeamData_({ teamTotals: totals, reps: [ana, ben] }), 'combined', { key: 'repName', dir: 'asc' }).split('\n');
-  assert.ok(/\tSpanish answered$/.test(tsv[0]) && /\t8$/.test(tsv[1]) && /\t$/.test(tsv[2]), 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
+  const spAt = tsv[0].split('\t').indexOf('Spanish answered');   // F36 (Cycle 28): where the table draws it, after ATT
+  assert.ok(spAt === tsv[0].split('\t').indexOf('ATT') + 1 && tsv[1].split('\t')[spAt] === '8' && tsv[2].split('\t')[spAt] === '', 'Copy table carries the column — blank where nothing was measured: ' + JSON.stringify(tsv));
   // The same team for a rep: no Spanish figure anywhere.
   // The server never sends a rep the team's Spanish part (INV-514); the client's own gate is checked by sending it anyway.
   h.window.mRenderTeamMetrics_({ repView: true, from: '2026-06-15', to: '2026-06-15', date: '2026-06-15', teamTotals: totals, trend: null, transferMeta: null, queueSplit: { column: true, days: 2, splitDays: 1, from: '2026-06-15' } });
@@ -18902,6 +19079,10 @@ test('26post G DOM: a window last used yesterday — its first gesture opens the
   assert.ok(/last used on Saturday, Jan 1\./.test(ov.textContent), 'it says when the window was last used, as a day');
   h.run.flushSuccess({ punches: [{ type: 'ClockIn', time: '08:04:00' }], timezoneAbbr: 'CST', nextActions: ['LunchOut', 'ClockOut', 'Adjust'] }, 'getEmployeeState');
   assert.ok(/clocked in since 8:04 AM CST/.test(ov.textContent), 'the clock, fetched fresh');
+  // Cycle 28 F45: the card was raised BY a keystroke or press — focus is on the
+  // card itself, so the next Enter or Space cannot accept it unread; the
+  // status repaint keeps it there.
+  assert.ok(h.document.activeElement && h.document.activeElement.classList.contains('nd-modal'), 'focus on the card, not on Start my day — and still there after the repaint');
   gesture();
   assert.strictEqual(pings(), 0, 'more gestures on the card: still none');
   h.window.closeOverlay(ov);
@@ -18916,12 +19097,21 @@ test('26post G DOM: a window last used yesterday — its first gesture opens the
   const dlg = Array.from(h.document.querySelectorAll('.overlay.ui-dialog.open')).pop();
   dlg.querySelector('.ui-dialog-cancel').click();
   await tick(); await tick();
-  assert.ok(ov.classList.contains('open') && h.run.pending('recordPresence').length === 0 && reloaded === 0, '"Keep this window" keeps the card and sends nothing');
+  // Cycle 28 F45: "Keep this window" puts the card away so the work can be
+  // reached — it had led back to a card that refused every close — and a bar
+  // keeps Start my day one press away. Nothing is sent; gestures stay held.
+  assert.ok(!ov.classList.contains('open') && h.run.pending('recordPresence').length === 0 && reloaded === 0, '"Keep this window" puts the card away and sends nothing');
+  const bar = h.$('#newday-bar');
+  assert.ok(bar && /save what you were working on/.test(bar.textContent) && h.$('#newday-bar-go'), 'a bar names the new day, with Start my day on it');
+  gesture();
+  assert.strictEqual(pings(), 0, 'the work it is kept for is not counted as today\'s activity either');
+  assert.ok(!h.$('#newday-overlay.open'), 'and a gesture does not raise the card again');
   h.read('registerLeaveGuard_')(h.read('currentView'), () => '');
   // Start my day: today's first ping, from this click, then the reload.
+  const go = h.$('#newday-bar-go');
+  assert.strictEqual(go.getAttribute('onclick'), 'newDayStart_()', 'the bar\'s button is Start my day (inline handlers do not run here — called directly)');
   h.window.newDayStart_();
-  const go = h.$('#newday-go');
-  assert.ok(go.disabled && /Starting/.test(go.textContent), 'the button waits');
+  assert.ok(go.disabled && /Starting/.test(go.textContent), 'the bar\'s button waits');
   assert.strictEqual(h.run.pending('recordPresence').length, 1, 'ONE ping — today\'s activity starts here');
   h.window.newDayStart_();
   assert.strictEqual(h.run.pending('recordPresence').length, 1, 'a second press sends nothing more');
@@ -19695,4 +19885,982 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   m.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
   tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
   assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [0, 2, 1], 'non-vacuous: this press\'s own resolve is');
+});
+
+// ═════════════════════════════════════════════════════════════════
+section('Cycle 28 Batch 5 — manager screens that mislead (F42, F69, F71, F77, F78)');
+
+test('Cycle 28 F42 DOM: the adjustment queue\'s own reload keeps the ticks and the row being decided — the reload after one decide un-ticked the rest and gave back a pressable twin of a row still on its way; an older read never paints a decided request back; the refresh guard counts both', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.run.drain();
+  mount_(h, 'mgr-adjust-queue');
+  h.read("currentView = 'manage'");
+  const req = (id, name) => ({ reqId: id, empName: name, punchType: 'ClockOut', date: '2026-12-08', time: '17:00', reason: 'forgot' });
+  const reqs = [req('r1', 'Ann Lee'), req('r2', 'Bo Ray'), req('r3', 'Cy Diaz')];
+  const slot = h.document.getElementById('mgr-adjust-queue');
+  slot.innerHTML = h.read('renderAdjustQueueCard_')(reqs);
+  const chk = (id) => h.read('adjRowFor_')(id).querySelector('.mgr-adj-chk');
+  const blocked = () => h.read('mgrSwrRenderBlocked_')();
+  assert.strictEqual(blocked(), false, 'non-vacuous: nothing ticked, nothing on its way, no overlay — a refresh may draw');
+  chk('r2').checked = true; chk('r3').checked = true; h.read('adjBulkSync_')();
+  assert.strictEqual(blocked(), true, 'a ticked adjustment holds the dashboard refresh off, as a ticked time-off request always did');
+  // Approve r1 on its own while r2 and r3 stay ticked.
+  h.read('adjDecide_')(h.read('adjRowFor_')('r1').querySelector('.pb-approve'));
+  assert.ok(h.read('adjRowFor_')('r1').classList.contains('is-deciding'), 'the row dims at once');
+  // A reload of the queue lands while that decide is still on its way.
+  h.read('loadPendingAdjustments_')();
+  h.run.flushSuccess({ requests: reqs }, 'managerGetPendingAdjustments');
+  assert.deepStrictEqual([chk('r2').checked, chk('r3').checked], [true, true], 'THE REGRESSION: the repaint un-ticked every request');
+  const fresh = h.read('adjRowFor_')('r1');
+  assert.ok(fresh.classList.contains('is-deciding') && fresh.querySelector('.pb-approve').disabled, 'THE REGRESSION: the repainted row was pressable again while its approval was still on its way');
+  assert.strictEqual(h.document.getElementById('mgr-adj-bulk-approve').disabled, false, 'the bulk bar follows the ticks that were put back');
+  assert.strictEqual(h.document.getElementById('mgr-adj-all').checked, true, 'Select all follows the rows that CAN be ticked — the one being decided is not one of them');
+  // The decide answers: the row on the page NOW leaves (the old code held the node it was pressed on).
+  h.run.flushSuccess({ success: true }, 'updatePunchAdjustStatus');
+  assert.strictEqual(h.read('adjRowFor_')('r1'), null, 'the approved request leaves the repainted card');
+  assert.deepStrictEqual([chk('r2').checked, chk('r3').checked, h.document.getElementById('mgr-adj-count').textContent], [true, true, '2'], 'and the ticks are still there');
+  assert.strictEqual(blocked(), true, 'still ticked, so still held');
+  // Two reads in flight: the one asked BEFORE the latest is dropped — it lists r1, decided since.
+  assert.strictEqual(h.run.pending('managerGetPendingAdjustments').length, 1, 'the decide asked for a fresh list');
+  h.read('loadPendingAdjustments_')();
+  h.run.flushSuccess({ requests: reqs }, 'managerGetPendingAdjustments');   // the OLDER read
+  assert.strictEqual(h.read('adjRowFor_')('r1'), null, 'an older read does not paint a decided request back');
+  h.run.flushSuccess({ requests: [reqs[1], reqs[2]] }, 'managerGetPendingAdjustments');
+  assert.deepStrictEqual([h.$$('.mgr-adj-row').length, chk('r2').checked, chk('r3').checked, h.document.getElementById('mgr-adj-all').checked], [2, true, true, true], 'the latest read paints, ticks kept — and now every listed row is ticked');
+  // A refused decide gives the row back, wherever it is drawn now.
+  chk('r2').checked = false; chk('r3').checked = false; h.read('adjBulkSync_')();
+  h.read('adjDecide_')(h.read('adjRowFor_')('r2').querySelector('.pb-deny'));
+  assert.strictEqual(blocked(), true, 'a decide on its way holds the refresh off even with nothing ticked');
+  h.read('loadPendingAdjustments_')();
+  h.run.flushSuccess({ requests: [reqs[1], reqs[2]] }, 'managerGetPendingAdjustments');
+  assert.strictEqual(h.document.getElementById('mgr-adj-all').checked, false, 'Select all is not claimed while a row that can be ticked is not');
+  h.run.flushSuccess({ success: false, error: 'Already decided.' }, 'updatePunchAdjustStatus');
+  const r2 = h.read('adjRowFor_')('r2');
+  assert.ok(r2 && !r2.classList.contains('is-deciding') && !r2.querySelector('.pb-deny').disabled, 'the refused row is back and pressable — on the node drawn since the press');
+  assert.strictEqual(blocked(), false, 'and nothing holds the refresh any more');
+  h.run.drain();
+});
+
+test('Cycle 28 F69 DOM: coming back to Issue Docs is a blank draft — the fields added to an abandoned one were still listed under an empty title and body, and went into the next document', async () => {
+  const { h, sent } = ed4Mgr_(ed4Lhs_());
+  await hSettle_();
+  h.window.edAddField_(); h.window.edAddField_();
+  h.$('#ed-is-title').value = 'Half-written review';
+  assert.deepStrictEqual([h.read('ED_STATE.issueFields').length, h.$$('#ed-fields-list .ed-field-row').length], [2, 2], 'non-vacuous: the draft has two fields');
+  ed4Pick_(h, 'ed-is-lh', '');
+  assert.strictEqual(h.read('ED_STATE.lhTouched'), true);
+  // Leave the tab and come back.
+  h.window.enterDocsManageView();
+  await hSettle_();
+  assert.strictEqual(h.$('#ed-is-title').value, '', 'the form is built blank, as before');
+  assert.deepStrictEqual([h.read('ED_STATE.issueFields').length, h.$$('#ed-fields-list .ed-field-row').length], [0, 0], 'THE REGRESSION: the two fields were still listed');
+  assert.ok(/No fields/.test(h.$('#ed-fields-list').textContent));
+  assert.strictEqual(h.read('ED_STATE.lhTouched'), false, 'and the letterhead follows the employee again');
+  // What is issued from the fresh form carries no field.
+  h.$('#ed-is-emp').value = 'e1'; h.$('#ed-is-title').value = 'New doc'; h.$('#ed-is-body').value = 'Body';
+  h.window.edSubmitIssue_(true);
+  await hSettle_();
+  assert.deepStrictEqual([sent.length, (sent[0].fields || []).length], [1, 0], 'the next document is issued without them');
+});
+
+test('Cycle 28 F77 DOM: an employee list that could not be read is SAID — Issue Docs drew "Pick an employee…" over nobody and Coaching an empty board, with no word why; a later good read clears it without touching what was typed', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  let emps = { error: 'The roster could not be read.' };
+  h.run.respond('getDocsDashboard', () => ({ docs: [] }));
+  h.run.respond('getEmployeesList', () => emps);
+  h.run.respond('getEmpDocTemplates', () => ({ templates: [] }));
+  h.run.respond('getEmpDocLetterheads', () => ed4Lhs_());
+  h.read("currentView = 'docsManage'");
+  h.window.enterDocsManageView();
+  await hSettle_();
+  const warn = h.$('#ed-is-emp-warn [role="alert"]');
+  assert.ok(warn && /Could not load the employee list \(The roster could not be read\.\) — nobody can be picked\./.test(warn.textContent), h.$('#ed-is-emp-warn').innerHTML);
+  assert.strictEqual(h.$('#ed-is-emp').options.length, 1, 'non-vacuous: the picker holds only its placeholder');
+  h.$('#ed-is-title').value = 'Typed while it was down';
+  emps = { employees: [{ id: 'e1', name: 'Ann Lee' }, { id: 'e2', name: 'Raj Patel' }] };
+  h.window.edLoadMgr_();
+  await hSettle_();
+  assert.deepStrictEqual([h.$('#ed-is-emp-warn').innerHTML, h.$('#ed-is-emp').options.length, h.$('#ed-is-title').value], ['', 3, 'Typed while it was down'], 'the next good read fills the picker and takes the warning away; the live form is untouched');
+  // Coaching, Team mode: the board and its filter are built from the same list.
+  const c = fBootCoach_(fOO_, [], { getEmployeesList: () => ({ error: 'Roster down' }) });
+  const cw = c.$('#coach-content [role="alert"]');
+  assert.ok(cw && /Could not load the employee list \(Roster down\) — the board and the employee filter below are incomplete, not empty\./.test(cw.textContent), c.$('#coach-content').textContent.slice(0, 300));
+  const ok = fBootCoach_(fOO_, []);
+  assert.ok(!/Could not load the employee list/.test(ok.$('#coach-content').textContent), 'a list that was read draws no warning');
+});
+
+test('Cycle 28 F71 DOM: "Log coaching" from Mine — the drawer reads the roster itself (the picker held nobody, since only Team mode loaded it), says so while it loads, names a failed read and asks again next time; a save from Mine leaves the manager\'s own list in place instead of a loader nothing replaced', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  const sent = [];
+  h.run.respond('getMyCoaching', () => ({ items: [] }));
+  h.run.respond('createCoaching', (p) => { sent.push(p); return { success: true, coachId: 'c9' }; });
+  h.window.localStorage.setItem('umsCoachingMode', 'mine');
+  h.window.enterTool('develop', 'coaching');
+  h.flushTimers();
+  await hSettle_();
+  h.run.drain();
+  assert.ok(/No coaching yet/.test(h.$('#coach-content').textContent), 'Mine mode is drawn');
+  assert.strictEqual(h.read('COACH_STATE.emps') || null, null, 'non-vacuous: Mine mode never loaded the roster');
+  h.click('#coach-open-drawer');
+  const sel = () => h.$('#coach-emp');
+  assert.ok(sel().disabled && /Loading employees/.test(sel().textContent), 'while the roster is on its way the picker says so');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'THE CAPABILITY: the drawer asks for the roster');
+  h.$('#coach-what').value = 'typed while it loads';
+  h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }, { id: 'E2', name: 'Bo Ray' }] }, 'getEmployeesList');
+  assert.deepStrictEqual([sel().disabled, sel().options.length, h.$('#coach-what').value, h.$('#coach-emp-note').innerHTML], [false, 3, 'typed while it loads', ''], 'THE REGRESSION: nobody to pick. The list fills the open drawer, and what was typed stays');
+  sel().value = 'E2';
+  h.click('#coach-go');
+  await tick(); h.flushTimers(); await hSettle_();
+  assert.deepStrictEqual([sent.length, sent[0].empId], [1, 'E2']);
+  assert.ok(/No coaching yet/.test(h.$('#coach-content').textContent) && !h.$('#coach-content .m-loading'), 'THE REGRESSION: the panel was left on "Loading…" for good — the Team reload wrote its loader and its answer was refused in Mine mode');
+  assert.strictEqual(h.run.pending('getCoachingDashboard').length, 0, 'no Team read is made from Mine');
+  // The roster is held now: the next open does not ask again.
+  h.click('#coach-open-drawer');
+  assert.deepStrictEqual([h.run.pending('getEmployeesList').length, sel().disabled, sel().options.length], [0, false, 3]);
+  h.read('coachCloseDrawer_')();
+  // A failed read: named in the drawer, never kept as "nobody", asked again on the next open.
+  h.read('COACH_STATE.emps = null');
+  h.click('#coach-open-drawer');
+  h.run.flushFailure(new Error('network down'), 'getEmployeesList');
+  assert.deepStrictEqual([sel().disabled, sel().options.length], [false, 1]);
+  assert.ok(/Could not load the employee list \(network down\) — nobody can be picked\./.test(h.$('#coach-emp-note [role="alert"]').textContent), h.$('#coach-emp-note').innerHTML);
+  h.read('coachCloseDrawer_')();
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'a failed read is not kept as the list (g129): the next open asks again');
+  // An answer for a drawer that has since closed fills nothing it should not.
+  h.read('coachCloseDrawer_')();
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 2);
+  h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }] }, 'getEmployeesList');   // the closed drawer's read
+  assert.ok(sel().disabled, 'this open still waits for its own read');
+  h.run.flushSuccess({ employees: [{ id: 'E1', name: 'Ann Lee' }] }, 'getEmployeesList');
+  assert.deepStrictEqual([sel().disabled, sel().options.length], [false, 2]);
+  h.read('coachCloseDrawer_')();
+  // "A good copy is held" has two halves, and each is asked on its own (a case that fails
+  // both at once proves neither): a copy that carries an error, and an answer with no list.
+  h.run.drain();
+  h.read("COACH_STATE.emps = { error: 'an earlier failure', employees: [] }");
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'a copy that carries an error is not a good copy, whatever else it carries');
+  h.read('coachCloseDrawer_')(); h.run.drain();
+  h.read('COACH_STATE.emps = {}');
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.run.pending('getEmployeesList').length, 1, 'nor is an answer with no list at all');
+  h.read('coachCloseDrawer_')(); h.run.drain();
+});
+
+test('Cycle 28 F78 DOM: Team Training\'s reload after the manager\'s own action draws the result and KEEPS a half-filled Assign form — a revoke or a quiz delete wiped the picked item, the ticked employees and the due date; a deleted quiz does not stay picked; a failed re-read is a toast over the view; the assign\'s own success still resets', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  const asg = (id, t) => ({ assignId: id, title: t, empLabel: 'Ann Lee', dueDate: '', assignedAt: '2026-12-01 10:00:00' });
+  let dash = { items: [], reps: [], assignments: [asg('a1', 'Phones'), asg('a2', 'Returns')] };
+  let quizzes = [{ quizId: 'q1', title: 'Quiz one', questionCount: 3, passPct: 80, kbItemId: '' }, { quizId: 'q2', title: 'Quiz two', questionCount: 2, passPct: 80, kbItemId: '' }];
+  const assigned = [];
+  h.run.respond('getTrainingDashboard', () => dash);
+  h.run.respond('getReferenceTree', () => ({ items: [{ id: 'k1', title: 'Phones', department: 'CSR' }] }));
+  h.run.respond('getEmployeesList', () => ({ employees: [{ id: 'E1', name: 'Ann Lee' }, { id: 'E2', name: 'Bo Ray' }, { id: 'E3', name: 'Cy Diaz' }] }));
+  h.run.respond('getQuizzes', () => ({ quizzes: quizzes }));
+  h.run.respond('getQuizAnalytics', () => ({ quizzes: [] }));
+  h.run.respond('revokeTrainingAssignment', (id) => { dash = Object.assign({}, dash, { assignments: dash.assignments.filter((a) => a.assignId !== id) }); return { success: true }; });
+  h.run.respond('deleteQuiz', (id) => { quizzes = quizzes.filter((q) => q.quizId !== id); return { success: true }; });
+  h.run.respond('saveTrainingAssignment', (p) => { assigned.push(JSON.parse(JSON.stringify(p))); return { success: true }; });
+  h.window.__stubConfirm = () => Promise.resolve(true);
+  h.read('uiConfirm = window.__stubConfirm');
+  h.read("currentView = 'trainingManage'");
+  h.window.enterTrainingManageView();
+  await hSettle_();
+  const emp = (id) => h.$('.tr-as-emp[value="' + id + '"]');
+  const fill = (item) => { h.$('#tr-as-item').value = item; emp('E1').checked = true; emp('E3').checked = true; h.$('#tr-as-due').value = '2026-12-31'; };
+  const form = () => [h.$('#tr-as-item').value, emp('E1').checked, emp('E2').checked, emp('E3').checked, h.$('#tr-as-all').checked, h.$('#tr-as-due').value];
+  fill('quiz:q1');
+  emp('E3').focus();
+  assert.strictEqual(h.$$('[data-tr-revoke]').length, 2, 'non-vacuous: two assignments listed');
+  // Revoke one while the form is half-filled.
+  h.click('[data-tr-revoke="a1"]');
+  await hSettle_();
+  assert.deepStrictEqual(h.$$('[data-tr-revoke]').map((b) => b.getAttribute('data-tr-revoke')), ['a2'], 'the reload DRAWS the action\'s result (a skip-while-dirty guard would have left a1 listed)');
+  assert.deepStrictEqual(form(), ['quiz:q1', true, false, true, false, '2026-12-31'], 'THE REGRESSION: the Assign form came back empty');
+  assert.strictEqual(h.document.activeElement, emp('E3'), 'and the focus is where it was, on the redrawn box');
+  // Delete the quiz that is picked: it must not stay picked, the rest of the form stays.
+  h.click('[data-tr-quiz-del="q1"]');
+  await hSettle_();
+  assert.strictEqual(h.$$('[data-tr-quiz-del]').length, 1, 'the quiz is gone from the list');
+  assert.deepStrictEqual(form(), ['', true, false, true, false, '2026-12-31'], 'a deleted quiz is not left picked; the employees and the date are kept');
+  assert.strictEqual(h.$('#tr-as-item').selectedIndex, 0, 'the picker is back on "Pick an item…", not a blank box');
+  // "All employees" ticked survives too.
+  h.$('#tr-as-item').value = 'kb:k1'; h.$('#tr-as-all').checked = true;
+  h.click('[data-tr-quiz-del="q2"]');
+  await hSettle_();
+  assert.deepStrictEqual(form(), ['kb:k1', true, false, true, true, '2026-12-31']);
+  // A re-read that fails after an action: a toast, and the view (the form with it) stays.
+  h.run.clearResponder('getTrainingDashboard');
+  h.click('[data-tr-revoke="a2"]');
+  await hSettle_();
+  h.run.flushFailure(new Error('timed out'), 'getTrainingDashboard');
+  assert.ok(h.$('#tr-as-item') && h.$('#tr-as-item').value === 'kb:k1', 'THE REGRESSION: an error card replaced the whole view, the typed form with it');
+  assert.ok(h.$$('#toast-stack .toast').some((t) => /Could not refresh Team Training: timed out/.test(t.textContent)), 'the failure is said');
+  // The assign's OWN success is the one reload that resets the form: it has been used.
+  h.run.respond('getTrainingDashboard', () => dash);
+  h.click('#tr-as-go');
+  await hSettle_();
+  assert.deepStrictEqual(assigned, [{ itemType: 'kb', itemId: 'k1', empIds: '*', dueDate: '2026-12-31' }]);
+  assert.deepStrictEqual(form(), ['', false, false, false, false, ''], 'after "Training assigned." the form is blank again');
+});
+
+test('Cycle 28 F78 DOM: an action on one letterhead card keeps what is typed on the others — saving, deleting or changing a logo rebuilt every card from the server\'s copy; the cards stay while the list is re-read, a failed re-read is a toast, and the saved card shows what was saved', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  let list = ed4Lhs_();
+  h.run.respond('getEmpDocLetterheads', () => list);
+  // The server trims what it stores, as the real endpoint does.
+  h.run.respond('saveEmpDocLetterhead', (lh) => { list = Object.assign({}, list, { letterheads: list.letterheads.map((l) => (l.id === lh.id ? Object.assign({}, l, lh, { footer: String(lh.footer).trim() }) : l)) }); return { success: true, id: lh.id }; });
+  h.run.respond('deleteEmpDocLetterhead', (id) => { list = Object.assign({}, list, { letterheads: list.letterheads.filter((l) => l.id !== id) }); return { success: true }; });
+  h.window.__stubConfirm = () => Promise.resolve(true);
+  h.read('uiConfirm = window.__stubConfirm');
+  const host = h.document.createElement('div'); host.id = 'ed-admin-lh'; h.$('#view-area').appendChild(host);
+  h.window.edLetterheadsMount_(host);
+  await hSettle_();
+  const card = (id) => h.$$('#ed-admin-lh .ed-lh-card').filter((c) => c.getAttribute('data-ed-lh') === id)[0];
+  assert.strictEqual(h.$$('#ed-admin-lh .ed-lh-card').length, 3, 'non-vacuous: two letterheads and the new card');
+  // Half-typed work on the first card and on the new one.
+  card('ums').querySelector('.ed-lh-in-addr').value = '9 Typed St\nPlano, TX';
+  card('').querySelector('.ed-lh-in-name').value = 'Half-typed Co';
+  const foot = card('ums').querySelector('.ed-lh-in-foot');
+  foot.value = 'UMS · Draft footer'; foot.focus(); foot.setSelectionRange(3, 3);
+  // Save the SECOND card.
+  card('infimed').querySelector('.ed-lh-in-foot').value = 'Infimed · Confidential   ';
+  h.run.clearResponder('getEmpDocLetterheads');
+  card('infimed').querySelector('[data-ed-lh-act="save"]').click();
+  await hSettle_();
+  assert.strictEqual(h.run.pending('getEmpDocLetterheads').length, 1, 'the list is being re-read');
+  assert.ok(!h.$('#ed-admin-lh .m-loading') && h.$$('#ed-admin-lh .ed-lh-card').length === 3, 'THE REGRESSION: the cards were replaced by a loader while it was');
+  h.run.flushSuccess(list, 'getEmpDocLetterheads');
+  assert.deepStrictEqual([card('ums').querySelector('.ed-lh-in-addr').value, card('ums').querySelector('.ed-lh-in-foot').value, card('').querySelector('.ed-lh-in-name').value],
+    ['9 Typed St\nPlano, TX', 'UMS · Draft footer', 'Half-typed Co'], 'THE REGRESSION: every other card came back as the server\'s copy');
+  assert.strictEqual(card('infimed').querySelector('.ed-lh-in-foot').value, 'Infimed · Confidential', 'the saved card shows what was SAVED (trimmed) — not what was typed on it');
+  const f2 = card('ums').querySelector('.ed-lh-in-foot');
+  assert.ok(h.document.activeElement === f2 && f2.selectionStart === 3, 'the focus and the caret are back on the redrawn field');
+  // A failed re-read after an action: said, and the cards — typed work included — stay.
+  card('infimed').querySelector('[data-ed-lh-act="delete"]').click();
+  await hSettle_();
+  h.run.flushFailure(new Error('timed out'), 'getEmpDocLetterheads');
+  assert.ok(h.$$('#ed-admin-lh .ed-lh-card').length === 3 && card('ums').querySelector('.ed-lh-in-addr').value === '9 Typed St\nPlano, TX', 'the cards are not replaced by an error state');
+  assert.ok(h.$$('#toast-stack .toast').some((t) => /The letterheads could not be loaded: timed out/.test(t.textContent)), 'and the failure is said');
+  // The next good read: the deleted card is gone, the typed work is still there.
+  h.run.respond('getEmpDocLetterheads', () => list);
+  h.window.edLetterheadsMount_(host, {});
+  await hSettle_();
+  assert.deepStrictEqual([h.$$('#ed-admin-lh .ed-lh-card').length, !!card('infimed'), card('ums').querySelector('.ed-lh-in-addr').value, card('').querySelector('.ed-lh-in-name').value],
+    [2, false, '9 Typed St\nPlano, TX', 'Half-typed Co']);
+  // A first mount (opening Config) is still a clean read: nothing typed is carried into it.
+  h.window.edLetterheadsMount_(host);
+  await hSettle_();
+  assert.deepStrictEqual([card('ums').querySelector('.ed-lh-in-addr').value, card('').querySelector('.ed-lh-in-name').value], ['1 Main St\nPlano, TX', ''], 'a fresh mount shows the stored values');
+});
+
+// ── Cycle 28 Batch 6 — QA: reach and recordings ─────────────────────────────
+section('DOM harness — Cycle 28 Batch 6: QA reach and recordings');
+
+const qa6dCalls_ = (h, m) => h.run.calls.filter((c) => c.method === m);
+
+test('Cycle 28 F46 (DOM): a recording the page\'s list does not hold is asked for and opened — it used to open nothing; "not in the list" and a failed read each put the queue back and say which; an answer for a visit that has moved on is dropped', () => {
+  const queue = qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 });
+  const h = qa1dBoot_(queue);
+  qa2dDetailRpcs_(h);
+  const older = qa2dItem_('olderCall0001', { status: 'done', agent: 'Ana Reyes', sharedMs: 0 });
+  // 1. In the list: opened at once, no read.
+  h.read('qaOpenDetail_')('u1');
+  assert.ok(h.$('#qa-det-head') && qa6dCalls_(h, 'qaGetRecording').length === 0, 'a listed recording opens from the list');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  // 2. Not in the list: the get-one read, a loader while it runs, the detail when it answers.
+  h.read('qaOpenDetail_')('olderCall0001');
+  assert.deepStrictEqual(qa6dCalls_(h, 'qaGetRecording').map((c) => c.args), [['olderCall0001']], 'THE REGRESSION: `if (!rec) return;` — nothing was asked and nothing was said');
+  assert.ok(/Opening the recording/.test(h.$('#view-area').textContent) && !h.$('#qa-det-head'), 'a loader, not a dead click');
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(h.$('#qa-det-head') && h.read('QA_STATE').det.fileId === 'olderCall0001', 'the detail opened on the fetched recording');
+  assert.ok(h.$('#qa-det-head').textContent.indexOf('extension 412') >= 0, 'drawn by the detail\'s own renderer');
+  assert.deepStrictEqual(h.audioAsked, ['u1', 'olderCall0001'], 'and its audio is asked for like any other');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  // 3. Not found: the queue is put back and the reason said — as a warning, not an error.
+  h.read('qaOpenDetail_')('nobodyHere001');
+  h.run.flushSuccess({ success: false, notFound: true, error: 'That recording is not in the recordings list.' }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(h.$('#qa-drop') && !h.$('#qa-det-head'), 'the queue is back');
+  assert.ok(qa2dToasts_(h).some((t) => /That recording is not in the recordings list — it cannot be opened\./.test(t)), qa2dToasts_(h).join(' | '));
+  // 4. A lookup that failed is a different sentence (g128) — both as an answer and as a transport failure.
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.run.flushSuccess({ success: false, error: 'the QA spreadsheet did not open' }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(qa2dToasts_(h).some((t) => /Could not open the recording: the QA spreadsheet did not open Try again\./.test(t)) && h.$('#qa-drop'), qa2dToasts_(h).join(' | '));
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.run.flushFailure(new Error('network down'), 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(qa2dToasts_(h).some((t) => /Could not open the recording: network down Try again\./.test(t)) && h.$('#qa-drop'));
+  // 5. A stale answer: the reviewer opened another recording meanwhile, or left the tab.
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.read('qaOpenDetail_')('u1');
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');
+  h.flushTimers();
+  assert.strictEqual(h.read('QA_STATE').det.fileId, 'u1', 'an answer that lands after another recording was opened does not replace it (g81)');
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.read('qaOpenDetail_')('olderCall0002');
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');   // the first request's answer
+  h.flushTimers();
+  assert.ok(!h.read('QA_STATE').det, 'the earlier of two opens is not the one drawn');
+  h.run.flushSuccess({ success: true, recording: qa2dItem_('olderCall0002') }, 'qaGetRecording');
+  h.flushTimers();
+  assert.strictEqual(h.read('QA_STATE').det.fileId, 'olderCall0002');
+  // 6. A fresh visit to the tab orphans an open still on its way — the view is the same one, so only the request number tells.
+  h.read('qaBackToQueue_')();
+  h.flushTimers();
+  h.read('qaOpenDetail_')('olderCall0001');
+  h.read('enterQaQueueView')();
+  h.flushTimers();
+  h.run.flushSuccess({ success: true, recording: older }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(!h.read('QA_STATE').det && h.$('#qa-drop'), 'the reviewer came back to the queue: the earlier open does not take it over');
+});
+
+test('Cycle 28 F46 (DOM): a Log card for a call older than the list opens it — the parked hint goes through the same opener', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const today = new Date().toISOString().slice(0, 10);
+  h.run.respond('getQaLog', () => ({ self: 'E-1', selfName: 'Me', isManager: true, reviewer: '', from: today, to: today, todayYmd: today, criteria: [], agentOptions: ['Ana Reyes'],
+    reviewers: [{ empId: 'E-1', name: 'Me' }], pending: [], total: 1, cap: 300, truncated: false,
+    entries: [{ scorecardId: 'sc1', fileId: 'olderCall0001', recordingName: 'An older call', agent: 'Ana Reyes', agentEmpId: 'E-1088', recordingStatus: 'done', recordingCreatedMs: 1,
+      manual: false, deleted: true, indexed: true, reviewerEmpId: 'E-1', reviewerName: 'Me', createdMs: Date.now(), day: today, ratings: {}, notes: 'n', avg: 4, comments: 0 }] }));
+  h.window.enterTool('qa', 'qaLog');
+  h.flushTimers();
+  const card = h.$('.qa-log-card');
+  assert.ok(card && card.querySelector('.qa-gone-pill') && card.querySelector('.qa-gone-pill').textContent === 'deleted', 'F48: the Log marks an entry whose recording was deleted');
+  assert.ok(card.querySelector('button.qa-log-name'), 'and it is still a button');
+  h.read('qaLogOpen_')('olderCall0001');
+  h.flushTimers();
+  assert.strictEqual(h.read('currentView'), 'qaQueue');
+  assert.deepStrictEqual(qa6dCalls_(h, 'qaGetRecording').map((c) => c.args), [['olderCall0001']], 'THE REGRESSION: the hint named a recording the queue did not hold, and the page sat on the queue');
+  h.run.flushSuccess({ success: true, recording: qa2dItem_('olderCall0001', { status: 'done', agent: 'Ana Reyes', sharedMs: 5, deletedMs: 1795000000000, assignee: 'rev@umsupply.com' }) }, 'qaGetRecording');
+  h.flushTimers();
+  assert.ok(h.$('#qa-det-head') && h.$('#qa-det-head .qa-gone-pill'), 'the detail opened, in its deleted state');
+});
+
+test('Cycle 28 F48 (DOM): a deleted recording\'s detail offers what the server still takes and nothing it refuses — no status button, no audio asked; Unshare withdraws the share and goes; Release lets its reviewer go', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const del = qa2dItem_('deletedCall01', { status: 'done', agent: 'Ana Reyes', sharedMs: 5, deletedMs: 1795000000000, assignee: 'rev@umsupply.com' });
+  h.read('qaOpenDetail_')('deletedCall01');
+  h.run.flushSuccess({ success: true, recording: del }, 'qaGetRecording');
+  h.flushTimers();
+  const actions = () => Array.from(h.$$('#qa-det-head .qa-det-actions button')).map((b) => b.textContent.trim());
+  assert.deepStrictEqual(actions(), ['Release'], 'THE REGRESSION SHAPE: Reopen, Take next and Delete would each be refused by the server — only Release is offered');
+  assert.deepStrictEqual(h.audioAsked, [], 'no audio is asked for a deleted recording');
+  assert.ok(/A manager deleted this recording from the queue on /.test(h.$('#qa-audio-slot').textContent) && /is kept/.test(h.$('#qa-audio-slot').textContent));
+  assert.ok(!h.$('#qa-agent-input') && !h.$('#qa-agent-save'), 'the agent is shown, not edited');
+  assert.ok(/Ana Reyes/.test(h.$('#qa-agent-row').textContent) && /still on the agent.s My Reviews tab, marked as deleted\. Unshare takes it off\./.test(h.$('#qa-agent-row').textContent));
+  const share = h.$('#qa-share-btn');
+  assert.ok(share && share.textContent === 'Unshare');
+  const sharedCalls = [], assignCalls = [];   // (an auto-answered call is not kept in run.calls — the responder records it)
+  h.run.respond('qaSetRecordingShared', (fid, on) => { sharedCalls.push([fid, on]); return { success: true, sharedMs: on ? 9 : 0 }; });
+  h.read('qaToggleShared_')();
+  h.flushTimers();
+  assert.deepStrictEqual(sharedCalls, [['deletedCall01', false]], 'the share is withdrawn — never set');
+  assert.ok(!h.$('#qa-share-btn') && !/shared with agent/.test(h.$('#qa-agent-row').textContent), 'once unshared, the button is gone: a deleted recording is not shared again');
+  // Release.
+  h.run.respond('qaAssignRecording', (fid, target) => { assignCalls.push([fid, target]); return { success: true, assignee: target }; });
+  h.read('qaAssign_')('deletedCall01', '');
+  h.flushTimers();
+  assert.deepStrictEqual(assignCalls, [['deletedCall01', '']]);
+  assert.deepStrictEqual(actions(), [], 'released: nothing more to do here');
+  // A reviewer who is neither the assignee nor a manager is offered no Release.
+  const h2 = qa1dBoot_(qa1dQueue_({ isManager: false, recordings: [], total: 0 }));
+  qa2dDetailRpcs_(h2);
+  h2.read('qaOpenDetail_')('deletedCall01');
+  h2.run.flushSuccess({ success: true, recording: del }, 'qaGetRecording');
+  h2.flushTimers();
+  assert.strictEqual(h2.$$('#qa-det-head .qa-det-actions button').length, 0);
+  // Control: the same recording, not deleted, has its usual buttons and asks for its audio.
+  h2.read('qaBackToQueue_')();
+  h2.flushTimers();
+  h2.read('qaOpenDetail_')('liveCall00001');
+  h2.run.flushSuccess({ success: true, recording: qa2dItem_('liveCall00001', { status: 'done', agent: 'Ana Reyes' }) }, 'qaGetRecording');
+  h2.flushTimers();
+  assert.ok(Array.from(h2.$$('#qa-det-head .qa-det-actions button')).some((b) => /Reopen/.test(b.textContent)) && h2.$('#qa-agent-input'));
+  assert.deepStrictEqual(h2.audioAsked, ['liveCall00001']);
+});
+
+test('Cycle 28 F48 (DOM): My Reviews marks a review whose recording was deleted, and draws no Play button for it', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false, canSeeQa: false });
+  const rev = (id, o) => Object.assign({ fileId: id, name: id, label: 'Call ' + id, createdMs: 1795638228234, sharedMs: 1795700000000, manual: false, audioRemovedMs: 0, deletedMs: 0, scorecards: [], comments: [] }, o || {});
+  h.run.respond('getMyQaReviews', () => ({ criteria: [], recordings: [rev('liveReview001'), rev('goneReview001', { deletedMs: 1795000000000 })] }));
+  h.read('enterQaMyReviewsView')();
+  h.flushTimers();
+  const cards = h.$$('.qa-myrev-card');
+  assert.strictEqual(cards.length, 2);
+  assert.ok(cards[0].querySelector('.qa-myrev-audio button') && !cards[0].querySelector('.qa-gone-pill'), 'control: a live shared review has its Play button');
+  assert.ok(!cards[1].querySelector('.qa-myrev-audio button'), 'THE REGRESSION: a deleted recording still offered Play');
+  assert.strictEqual(cards[1].querySelector('.qa-gone-pill').textContent, 'recording deleted');
+  assert.ok(/A manager deleted this recording from the QA queue\. The review is kept\./.test(cards[1].querySelector('.qa-myrev-audio').textContent));
+});
+
+test('Cycle 28 F46 + F47 (DOM): the queue says which recordings it shows, and the coverage table says when finished reviews were left out of it — and neither line is drawn when nothing was', () => {
+  const recs = [qa2dItem_('u1'), qa2dItem_('u2')];
+  const cov = [{ name: 'Ana Reyes', empId: 'E-1', sampled: 1, target: 3, exempt: false }];
+  // Whole: nothing said.
+  let h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 2, coverage: cov }));
+  assert.ok(!h.$('#qa-list-scope') && !h.$('#qa-cov-cut'), 'a list and a tail that left nothing out say nothing');
+  // The list is cut to its cap, the tail whole.
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 512, cap: 2, coverage: cov }));
+  assert.strictEqual(h.$('#qa-list-scope').textContent, 'Showing the newest 2 of 512 recordings. The counts above are of the 2 shown. Take next reaches every recording.');
+  assert.ok(!/list capped/.test(h.$('#view-area').textContent) && !h.$('#qa-cov-cut'));
+  // The tail left rows out, none a finished review of these periods: the list line says so, the coverage table says nothing (g02).
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 1850, cap: 2, coverage: cov, tailCut: { rows: 640, scanned: 2000, inPeriod: 9, doneInPeriod: 0 } }));
+  assert.ok(/in the latest 2000 rows of the recordings list \(640 older rows were not read\)/.test(h.$('#qa-list-scope').textContent));
+  assert.ok(!h.$('#qa-cov-cut'), 'a tab past its tail is not itself a caution on coverage');
+  // Finished reviews were left out: the coverage table says how many.
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 1850, cap: 2, coverage: cov, tailCut: { rows: 640, scanned: 2000, inPeriod: 9, doneInPeriod: 4 } }));
+  const cut = h.$('#qa-cov-cut');
+  assert.ok(cut && cut.getAttribute('role') === 'note' && /^4 finished reviews from Nov 2026 or the period before it are older than the latest 2000 rows read here and are not counted below/.test(cut.textContent), cut && cut.textContent);
+  // The count could not be taken: said as that.
+  h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 1850, cap: 2, coverage: cov, tailCut: { rows: 640, scanned: 2000, inPeriod: null, doneInPeriod: null } }));
+  assert.ok(/the 640 older rows could not be counted/.test(h.$('#qa-cov-cut').textContent));
+});
+
+test('Cycle 28 F47 (DOM): "Sample the gaps" shows the server\'s sentence about what its read left out, as a warning', () => {
+  const cov = [{ name: 'Ana Reyes', empId: 'E-1', sampled: 0, target: 3, exempt: false }];
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1, coverage: cov }));
+  const note = ' 2 recordings from Nov 2026 are older than the latest 2000 rows read here — none was sampled from.';
+  h.run.respond('qaSampleRecordings', () => ({ success: true, assigned: 1, fileIds: ['u1'], unread: [], cutNote: note }));
+  h.read('qaSample_')();
+  h.flushTimers();
+  const warn = h.$$('#toast-stack .toast').filter((t) => /recording\(s\) assigned to you/.test(t.textContent))[0];
+  assert.ok(warn && warn.textContent.indexOf(note.trim()) >= 0, 'the sentence is on the toast: ' + qa2dToasts_(h).join(' | '));
+  assert.ok(/warn/.test(warn.className) && !/success/.test(warn.className), 'and the toast is a warning: ' + warn.className);
+  // Control: nothing left out is a plain success.
+  const h2 = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1, coverage: cov }));
+  h2.run.respond('qaSampleRecordings', () => ({ success: true, assigned: 1, fileIds: ['u1'], unread: [], cutNote: '' }));
+  h2.read('qaSample_')();
+  h2.flushTimers();
+  const ok = h2.$$('#toast-stack .toast').filter((t) => /recording\(s\) assigned to you/.test(t.textContent))[0];
+  assert.ok(ok && /success/.test(ok.className) && !/older than/.test(ok.textContent));
+});
+
+test('Cycle 28 F49 (DOM): Assign sends a manager who is not a listed reviewer to the server — the prompt used to refuse them — and the server\'s refusal is what the manager reads', async () => {
+  const h = qa1dBoot_(qa1dQueue_({ members: ['listed@umsupply.com'], assignable: ['boss@umsupply.com', 'listed@umsupply.com'], recordings: [qa2dItem_('u1')], total: 1 }));
+  let asked = null;
+  h.window.uiPrompt = (o) => { asked = o; return Promise.resolve(' Boss@UMSupply.com '); };
+  const sent = [];   // (an auto-answered call is not kept in run.calls — the responder records it)
+  h.run.respond('qaAssignRecording', (fid, target) => { sent.push([fid, target]); return { success: true, assignee: target }; });
+  h.read('qaAssign_')('u1', 'other');
+  await hSettle_();
+  h.flushTimers();
+  assert.strictEqual(asked.message, 'A recording goes to a manager, or to a rep listed under Manage → Admin → Config → QA reviewers. Now: boss@umsupply.com, listed@umsupply.com.');
+  assert.strictEqual(asked.validator('boss@umsupply.com'), '', 'THE REGRESSION: a manager not in QA_MEMBERS was "Not a QA member"');
+  assert.strictEqual(asked.validator('stranger@elsewhere.test'), '', 'who may be given a recording is the server\'s rule — the prompt checks only that an address was typed');
+  assert.ok(asked.validator('') && asked.validator('not an address') && !/QA_MEMBERS|Script Propert/.test(asked.validator('') + asked.validator('nope') + asked.message));
+  assert.deepStrictEqual(sent, [['u1', 'boss@umsupply.com']], 'sent, trimmed and lower-cased');
+  // The server's refusal reaches the manager.
+  h.run.respond('qaAssignRecording', () => ({ success: false, error: 'stranger@elsewhere.test is not a manager or a listed QA reviewer.' }));
+  h.window.uiPrompt = () => Promise.resolve('stranger@elsewhere.test');
+  h.read('qaAssign_')('u1', 'other');
+  await hSettle_();
+  h.flushTimers();
+  assert.ok(qa2dToasts_(h).some((t) => /is not a manager or a listed QA reviewer/.test(t)), qa2dToasts_(h).join(' | '));
+});
+
+section('DOM harness — Cycle 28 Batch 7: access, PHI edges and intake state (F29, F70, F73, F55)');
+
+/** The rep view of a full Team Metrics payload, built by the SERVER's own
+ *  functions (g116, the twenty-third: a rep payload typed by hand would pass
+ *  on a shape production never sends). */
+const b7RepView_ = (full) => {
+  const vm = require('vm'), hz = require('../harness');
+  const ctx = vm.createContext({ Number, isFinite, Object, Array, JSON, Math, String });
+  vm.runInContext(/var TEAM_REP_COHORT_MIN = \d+;/.exec(hz.serverSource())[0], ctx);
+  ['teamCohortOk_', 'teamTotalsForRep_', 'teamTrendForRep_', 'teamMetricsRepView_'].forEach((n) => vm.runInContext(hz.extractRawFunction('Code.js', n), ctx));
+  return JSON.parse(JSON.stringify(ctx.teamMetricsRepView_(full)));
+};
+const b7Full_ = (n, over) => fullTeamData_(Object.assign({
+  from: '2026-06-15', to: '2026-06-15', date: '2026-06-15',
+  transferMeta: { available: true, error: null, through: '2026-06-15', maxDate: '2026-06-15' },
+  teamTotals: { hasCallData: true, hasTransferData: true, rung: 137, answered: 119, missed: 18, pctAnswered: 87, attFormatted: '0:04:31', tttFormatted: '8:57:49',
+    attSeconds: 271, tttSeconds: 32269, activeReps: n, recentReps: 6, transferred: 23, transferPct: 19.3, noteCount: 101, noteCoverage: 85,
+    callReps: n, transferReps: n, noteReps: n, intakeReps: 0, outboundPlaced: 41, outboundConnected: 29, outboundTalkSec: 5000, adjusted: null },
+  reps: [{ repName: 'Jo Tran', empId: 'E1', totalRung: 80 }, { repName: 'Ana Lopez', empId: 'E2', totalRung: 57 }],
+  trend: null,
+}, over || {}));
+
+test('F29 DOM (Cycle 28): a rep is drawn no team figure that one or two people made — the page built from the SERVER\'s rep view of a two-rep day shows a dash and the reason for calls, transfers and notes, and none of their numbers; a four-rep day draws its figures; a manager\'s view of the same two-rep day is unchanged; a withheld trend day is said (driven)', () => {
+  const h = boot(); h.bootShell();
+  const host = mount_(h, 'm-team-content');
+  const text = () => host.textContent.replace(/\s+/g, ' ');
+  // Two reps took calls: every figure on the page would be the two of them.
+  const two = b7RepView_(b7Full_(2));
+  assert.ok(!('reps' in two) && two.teamTotals.rung === undefined, 'the server sent no figure (the fixture is its own output)');
+  h.window.mRenderTeamMetrics_(two);
+  ['137', '119', '87%', '0:04:31', '8:57:49', '19.3', '101', '85%', 'Jo Tran', 'Ana Lopez', '41', '29'].forEach((v) =>
+    assert.ok(text().indexOf(v) < 0, 'THE REGRESSION: "' + v + '" — one or two colleagues\' own figure — on a rep\'s page: ' + text()));
+  assert.ok(/Calls\s*—\s*Fewer than 3 reps took calls in this day, so the team figure is not shown/.test(text()), text());
+  assert.ok(/Transfers\s*—\s*Fewer than 3 reps had calls on the transfer report in this day/.test(text()), text());
+  assert.ok(/Notes filed\s*—\s*Fewer than 3 reps filed notes in this day/.test(text()), text());
+  assert.ok(!/undefined|NaN|null/.test(text()), 'no hole where a figure was: ' + text());
+  assert.ok(/Team-level metrics only/.test(h.$('#m-team-repnote').textContent));
+  // Four reps: the aggregate, as before.
+  h.window.mRenderTeamMetrics_(b7RepView_(b7Full_(4)));
+  ['137', '119', '0:04:31', '8:57:49', '101'].forEach((v) => assert.ok(text().indexOf(v) >= 0, 'a team of four draws "' + v + '": ' + text()));
+  assert.ok(/Transfers\s*23/.test(text()) && !/Fewer than/.test(text()) && !/Jo Tran|Ana Lopez/.test(text()) && text().indexOf('41') < 0, 'and still no names and no outbound');
+  // Groups are judged apart: four took calls, two filed notes.
+  const mixed = b7Full_(4); mixed.teamTotals.noteReps = 2;
+  h.window.mRenderTeamMetrics_(b7RepView_(mixed));
+  assert.ok(text().indexOf('137') >= 0 && /Notes filed\s*—\s*Fewer than 3 reps filed notes/.test(text()) && text().indexOf('101') < 0 && text().indexOf('85%') < 0, text());
+  // A manager, the same two-rep day: nothing is withheld from the people who see the per-rep rows anyway.
+  h.window.mRenderTeamMetrics_(b7Full_(2));
+  assert.ok(text().indexOf('137') >= 0 && !/Fewer than/.test(text()) && /Jo Tran/.test(text()), 'the manager view is not floored');
+  // The trend over a range: a day two people worked is a gap, and the page says why.
+  const days = ['2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14', '2026-06-15'];
+  const range = b7Full_(4, { from: days[0], to: days[6], date: days[0],
+    trend: days.map((d, i) => ({ date: d, pctAnswered: i === 4 ? 61 : 90, rung: i === 4 ? 13 : 100, answered: i === 4 ? 8 : 90, missed: i === 4 ? 5 : 10, reps: i === 4 ? 2 : 4 })) });
+  const rv = b7RepView_(range);
+  assert.deepStrictEqual(rv.trend[4], { date: '2026-06-13', pctAnswered: null, rung: null, answered: null, missed: null, withheld: true });
+  h.window.mRenderTeamMetrics_(rv);
+  assert.ok(/1 day in the trend is left out: fewer than 3 reps took calls on it/.test(h.$('#m-team-repnote').textContent), h.$('#m-team-repnote').textContent);
+  assert.ok(text().indexOf('61%') < 0, 'the Saturday two people worked is not drawn');
+  h.window.mRenderTeamMetrics_(b7RepView_(b7Full_(4, { from: days[0], to: days[6], date: days[0], trend: range.trend.map((p) => Object.assign({}, p, { reps: 4 })) })));
+  assert.ok(!/left out/.test(h.$('#m-team-repnote').textContent), 'no withheld day, no sentence (g02)');
+});
+
+/** A PMD form with n images attached and an open card suggestion, as a read leaves it. */
+const b7Attach_ = (h, names) => {
+  h.window.__imgs = names.map((n) => 'data:image/png;base64,' + n);
+  h.read('INTAKE_STATE.pmd.images = window.__imgs.slice()');
+  h.read('intakeRenderGallery_')('pmd');
+};
+
+test('F70 DOM (Cycle 28): adding or removing an image drops the card suggestion read from the OLD set and says so beside the read button — a plain re-draw keeps it; a new read, and a new patient, clear the note (driven)', async () => {
+  const { h } = bootAcct('pmd');
+  const host = () => h.$('#intk-card-read');
+  const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
+  // The reader's real output for two card photos (the I3 spike's fixture), by which image was attached.
+  const lines = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'i3-card-lines.json'), 'utf8'));
+  h.window.INTAKE_OCR_ENGINE = { read: (img) => Promise.resolve(lines[/HUM/.test(img.src) ? 'c-humana/clean' : 'c-uhc/clean'] || []) };
+  h.read('intakeCardImage_ = function (src) { return Promise.resolve({ src: src }); }');
+  // Fit-on-attach is skipped here: the image is kept as it was read.
+  h.read('kbImgPrepare_ = function (dataUrl, done) { done(null, dataUrl); }');
+  const read = async () => { host().querySelector('[data-card-read]').click(); await settle(); };
+  // jsdom runs no inline onclick: check what the remove button names, then call it.
+  const takeOut = (i) => {
+    assert.strictEqual(h.$$('#intk-gallery .rm')[i].getAttribute('onclick'), "intakeRemoveImage_('pmd'," + i + ")");
+    h.read('intakeRemoveImage_')('pmd', i);
+  };
+  b7Attach_(h, ['HUM1', 'UHC1']);
+  await read();
+  assert.ok(host().querySelector('.intk-card-panel') && h.read('INTAKE_CARD.pmd'), 'a suggestion is open: ' + host().textContent);
+  const cards = host().querySelectorAll('.intk-card-one').length;
+  assert.ok(cards >= 1);
+  // A plain re-draw (the view re-entered, a preview closed): no image changed, so the suggestion stays.
+  h.read('intakeRenderGallery_')('pmd');
+  assert.ok(host().querySelector('.intk-card-panel') && !h.$('#intk-card-stale'), 'a re-draw is not a change');
+  // The rep removes the wrong card's photo (image 1).
+  takeOut(0);
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 1);
+  assert.strictEqual(h.read('INTAKE_CARD.pmd'), undefined, 'THE REGRESSION: the removed card\'s payer and member ID were still offered as "Use as primary"');
+  assert.ok(!host().querySelector('.intk-card-panel') && !host().querySelector('[data-card-use]'), host().textContent);
+  const stale = h.$('#intk-card-stale');
+  assert.ok(stale && stale.getAttribute('role') === 'status' && /The images changed, so the earlier card reading was cleared\. Read again for the images attached now\./.test(stale.textContent), stale && stale.textContent);
+  assert.ok(host().querySelector('[data-card-read]'), 'the read button is back, for the images attached now');
+  // A re-draw keeps the sentence until something answers it.
+  h.read('intakeRenderGallery_')('pmd');
+  assert.ok(h.$('#intk-card-stale'));
+  // Reading again answers it.
+  await read();
+  assert.ok(host().querySelector('.intk-card-panel') && !h.$('#intk-card-stale') && h.read('INTAKE_CARD_STALE.pmd') === undefined, 'a new read clears the note');
+  assert.strictEqual(host().querySelectorAll('.intk-card-one').length, 1, 'read from the one image left');
+  // An image is ADDED while a suggestion is open (the paste and the picker both end in intakeProcessImage_).
+  const FR = h.window.FileReader;
+  h.window.FileReader = function () { const me = this; this.readAsDataURL = function () { me.onload({ target: { result: 'data:image/png;base64,HUM2' } }); }; };
+  h.read('FileReader = window.FileReader');
+  h.read('intakeProcessImage_')('pmd', { type: 'image/png' });
+  h.window.FileReader = FR;
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 2, 'the image was attached');
+  assert.strictEqual(h.read('INTAKE_CARD.pmd'), undefined, 'THE REGRESSION: the new image was not read until Dismiss — the panel still described the old set');
+  assert.ok(h.$('#intk-card-stale') && host().querySelector('[data-card-read]') && !host().querySelector('.intk-card-panel'));
+  // Removing the last image: nothing left to read, and the sentence does not ask for a read.
+  takeOut(0);
+  await read();
+  takeOut(0);
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 0);
+  assert.ok(/^\s*The images changed, so the earlier card reading was cleared\.\s*$/.test(h.$('#intk-card-stale').textContent) && !host().querySelector('[data-card-read]'), host().textContent);
+  // No suggestion open: a change says nothing (g02 — there was no reading to clear).
+  h.read('delete INTAKE_CARD_STALE.pmd');
+  b7Attach_(h, ['UHC1', 'HUM1']);
+  takeOut(0);
+  assert.ok(!h.$('#intk-card-stale') && host().querySelector('[data-card-read]'));
+  // A new patient: the note goes with the form's subject (g173).
+  await read();
+  takeOut(0);
+  assert.strictEqual(h.read('INTAKE_CARD_STALE.pmd'), true);
+  h.read('intakeResetFormSubject_')('pmd');
+  assert.strictEqual(h.read('INTAKE_CARD_STALE.pmd'), undefined, 'the next patient\'s form opens with no word about the last one\'s cards');
+  // Spanish.
+  assert.ok(/Las imágenes cambiaron/.test(h.read('intakeCardStaleText_')(1, true)) && /Léala de nuevo/.test(h.read('intakeCardStaleText_')(2, true)) && !/Léala/.test(h.read('intakeCardStaleText_')(0, true)));
+});
+
+test('F73 DOM (Cycle 28): an image pasted into ANOTHER panel is not attached to the open PMD form — the Scratchpad, the Reference drawer, a dialog, a field elsewhere in the shell; a paste in the form, or with nothing focused, still attaches; text pasted into a field is still text (driven through the document listener)', () => {
+  const { h, field } = bootAcct('pmd');
+  const got = [];
+  h.window.__got = got;
+  h.read('intakeProcessImage_ = function (form, file) { window.__got.push(form + ":" + (file && file.name)); }');
+  const paste = (target, items) => {
+    const ev = new h.window.Event('paste', { bubbles: true, cancelable: true });
+    ev.clipboardData = { items: items };
+    target.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+  const img = (name) => ({ kind: 'file', type: 'image/png', getAsFile: () => ({ name: name, type: 'image/png' }) });
+  const txt = { kind: 'string', type: 'text/plain' };
+  const drop = h.$('#intk-drop');
+  assert.ok(drop && drop.getAttribute('data-form') === 'pmd' && drop.closest('.intk-ppd-layout'), 'the PMD form is on screen');
+  // The Scratchpad: a floating panel on <body>, its editor contenteditable.
+  const pad = h.document.createElement('div');
+  pad.id = 'cn-scratch-panel'; pad.className = 'cn-float-panel';
+  pad.innerHTML = '<div id="cn-scratch-text" class="cn-scratch-editor" contenteditable="true"><p id="pad-p">notes</p></div><button id="pad-btn">Bold</button>';
+  h.document.body.appendChild(pad);
+  assert.strictEqual(paste(h.$('#cn-scratch-text'), [img('shot.png')]), false);
+  assert.deepStrictEqual(got, [], 'THE REGRESSION: a screenshot pasted into the Scratchpad was attached to the open PMD form, and emailed with it as an insurance card');
+  paste(h.$('#pad-p'), [img('shot.png')]);
+  paste(h.$('#pad-btn'), [img('shot.png')]);
+  assert.deepStrictEqual(got, [], 'anywhere in that panel');
+  // The Reference drawer and a dialog: on <body> too.
+  const drawer = h.document.createElement('div');
+  drawer.id = 'kb-drawer'; drawer.innerHTML = '<input id="kbd-q" type="text"><div id="kbd-body">Article</div>';
+  h.document.body.appendChild(drawer);
+  paste(h.$('#kbd-q'), [img('a.png')]); paste(h.$('#kbd-body'), [img('a.png')]);
+  const dlg = h.document.createElement('div');
+  dlg.className = 'overlay open'; dlg.innerHTML = '<div class="modal"><textarea id="dlg-ta"></textarea></div>';
+  h.document.body.appendChild(dlg);
+  paste(h.$('#dlg-ta'), [img('a.png')]);
+  assert.deepStrictEqual(got, [], 'the drawer and a dialog');
+  // Another field of the shell itself (inside #app, outside the form's view).
+  const app = h.$('#app');
+  const side = h.document.createElement('div');
+  side.innerHTML = '<input id="shell-q" type="text"><div id="shell-ce" contenteditable="true"><span id="shell-ce-in">x</span></div><a id="shell-link" href="#">Intake</a>';
+  app.appendChild(side);
+  paste(h.$('#shell-q'), [img('a.png')]); paste(h.$('#shell-ce'), [img('a.png')]); paste(h.$('#shell-ce-in'), [img('a.png')]);
+  assert.deepStrictEqual(got, [], 'a field elsewhere is that field\'s paste');
+  // Inside the form: attached, and the browser's own paste is stopped.
+  assert.strictEqual(paste(drop, [img('card-front.png')]), true);
+  assert.deepStrictEqual(got, ['pmd:card-front.png']);
+  paste(field(8), [img('card-back.png')]);
+  assert.deepStrictEqual(got, ['pmd:card-front.png', 'pmd:card-back.png'], 'an image pasted with a form field focused is the form\'s');
+  // Nothing focused (the rep opened the tab and pressed Ctrl+V), or a link of the shell around the view: still the form's.
+  paste(h.document.body, [img('nofocus.png')]);
+  paste(h.$('#shell-link'), [img('chrome.png')]);
+  assert.deepStrictEqual(got.slice(2), ['pmd:nofocus.png', 'pmd:chrome.png'], 'the open-the-tab-and-paste habit is kept');
+  // Text copied from Word carries an image beside it: into a form field it is the text (unchanged).
+  got.length = 0;
+  assert.strictEqual(paste(field(8), [txt, img('word-render.png')]), false);
+  assert.deepStrictEqual(got, []);
+  // The rule itself, with no form on screen: nothing to attach to.
+  assert.strictEqual(h.read('intakePasteWhere_')(h.document.body, null), 'elsewhere');
+  assert.deepStrictEqual([h.read('intakePasteWhere_')(field(8), drop), h.read('intakePasteWhere_')(null, drop), h.read('intakePasteWhere_')(h.$('#pad-btn'), drop), h.read('intakePasteWhere_')(h.$('#shell-link'), drop), h.read('intakePasteWhere_')(h.$('#shell-ce-in'), drop)],
+    ['form', 'page', 'elsewhere', 'page', 'elsewhere']);
+});
+
+test('F55 DOM (Cycle 28): the reader draws a stored document without an image linked by a web address — no <img> for it is ever put on the page, the text around it is kept, a note says an image was left out; a content-addressed image and a document with none are drawn as before (driven through edOpenDoc_)', async () => {
+  const h = boot();
+  const key = 'kbimg:kbimg-' + 'a1b2c3'.repeat(4);
+  // Every <img> the reader holds, and what it would fetch — a request is made the moment the node exists.
+  const seen = () => Array.from(h.$$('#ed-reader-overlay img')).map((i) => i.getAttribute('src') || '');
+  let doc = ed4WrittenDoc_({ status: 'issued', canComplete: true, ackText: 'I have read it.', signatureImage: '', letterhead: null,
+    bodyMd: 'Read this policy.\n\n![logo](https://tracker.example.com/pixel.png?doc=dw)\n\nThen sign below.\n\n[signature]' });
+  h.run.respond('getMyDoc', () => doc);
+  h.read('edOpenDoc_')('dw');
+  await hSettle_();
+  const ov = h.$('#ed-reader-overlay');
+  assert.ok(ov.classList.contains('open'));
+  assert.deepStrictEqual(seen().filter((s) => /tracker\.example/.test(s)), [], 'THE REGRESSION: a document issued before cycle 26 F44 still drew its linked image — the hash covers the address, not the picture');
+  assert.ok(ov.innerHTML.indexOf('tracker.example.com') < 0, 'the address is not on the page at all');
+  const paper = ov.querySelector('.ed-paper');
+  assert.ok(/Read this policy\./.test(paper.textContent) && /\[Image not shown\]/.test(paper.textContent) && /Then sign below\./.test(paper.textContent), paper.textContent);
+  const note = ov.querySelector('.ed-integrity-note[data-integrity="image"]');
+  assert.ok(note && /An image in this document is not shown/.test(note.textContent) && /The text is as issued\./.test(note.textContent), note && note.textContent);
+  assert.ok(note.compareDocumentPosition(paper) & 4, 'the note is above the document');
+  h.read('edCloseDoc_')();
+  // Our own image, by content: drawn, and no note.
+  doc = ed4WrittenDoc_({ status: 'issued', canComplete: true, ackText: 'I have read it.', signatureImage: '', letterhead: null, bodyMd: 'See the chart.\n\n![chart](' + key + ')\n\nDone.' });
+  h.read('edOpenDoc_')('dw');
+  await hSettle_();
+  assert.ok(!ov.querySelector('[data-integrity="image"]') && !/Image not shown/.test(ov.textContent), 'a content-addressed image is not refused');
+  assert.ok(ov.innerHTML.indexOf('a1b2c3a1b2c3') >= 0, 'and is still drawn through the app\'s own image path');
+  h.read('edCloseDoc_')();
+  // A PDF document's note goes through the same refusal.
+  doc = ed4WrittenDoc_({ status: 'issued', signatureImage: '', letterhead: null, requiresSignature: false,
+    bodyMd: 'Cover note ![x](http://elsewhere.test/y.gif) end.' });
+  h.read('edOpenDoc_')('dw');
+  await hSettle_();
+  assert.ok(ov.innerHTML.indexOf('elsewhere.test') < 0 && ov.querySelector('[data-integrity="image"]'));
+});
+
+// ── Cycle 28 Batch 8 ────────────────────────────────────────────────────────
+test('Cycle 28 FO-28-32 (DOM): a deleted recording\'s detail draws its review and no form to add to it — no scorecard form, no comment box; what was scored and said is listed, and a comment can still be removed; a live recording has both forms', () => {
+  const open = (rec, isManager) => {
+    const h = qa1dBoot_(qa1dQueue_({ isManager: isManager !== false, recordings: [], total: 0 }));
+    qa2dDetailRpcs_(h);
+    h.run.respond('qaListComments', () => ({ comments: [{ commentId: 'c1', empId: 'E-1', name: 'Ana Reyes', atSec: 65, text: 'Good <greeting>', createdMs: 5, mine: true }], canModerate: false }));
+    h.run.respond('qaListScorecards', () => ({ criteria: [{ key: 'greeting', label: 'Greeting' }], selfEmpId: 'E-1',
+      scorecards: [{ scorecardId: 's1', empId: 'E-1', name: 'Ana Reyes', ratings: { greeting: 4 }, notes: 'Kept note', createdMs: 5 }] }));
+    h.read('qaOpenDetail_')(rec.fileId);
+    h.run.flushSuccess({ success: true, recording: rec }, 'qaGetRecording');
+    h.flushTimers();
+    return h;
+  };
+  const h = open(qa2dItem_('deletedCall01', { status: 'done', agent: 'Ana Reyes', deletedMs: 1795000000000 }));
+  assert.ok(!h.$('#qa-comment-text') && !h.$('#qa-pin-row') && !h.$('#qa-add-actions'), 'THE REGRESSION: the comment box was live on a deleted recording');
+  assert.ok(!h.$('#qa-score-save') && !h.$('#qa-score-notes') && h.$$('#qa-score-form [data-qa-crit]').length === 0, 'THE REGRESSION: so was the scorecard form, seeded with the reviewer\'s kept score');
+  assert.ok(/its review is closed . no score can be added or changed\./.test(h.$('#qa-score-form').textContent), h.$('#qa-score-form').textContent);
+  assert.ok(/its review is closed . no comment can be added\. A comment already here can still be removed\./.test(h.$('#qa-add-frozen').textContent));
+  // What was recorded is still drawn.
+  assert.ok(/Kept note/.test(h.$('#qa-scorecards').textContent), 'the kept scorecard is listed');
+  assert.ok(/Good <greeting>/.test(h.$('#qa-comments').textContent) && h.$('#qa-comments').innerHTML.indexOf('<greeting>') < 0, 'the kept comment is listed, escaped');
+  assert.ok(h.$('#qa-comments .qa-del-btn'), 'its author can still take it out');
+  assert.ok(!/Typing pauses playback/.test(h.$('#view-area').textContent), 'no instruction for a box that is not there');
+  // A rating pressed by a stale handler changes nothing on the page.
+  h.read('qaSetRating_')('greeting', 1);
+  assert.ok(!h.$('#qa-score-save'), 'a re-render keeps the form closed');
+  // No comments at all: the empty line does not ask for one.
+  const h0 = qa1dBoot_(qa1dQueue_({ recordings: [], total: 0 }));
+  qa2dDetailRpcs_(h0);
+  h0.read('qaOpenDetail_')('deletedCall02');
+  h0.run.flushSuccess({ success: true, recording: qa2dItem_('deletedCall02', { status: 'done', deletedMs: 1795000000000 }) }, 'qaGetRecording');
+  h0.flushTimers();
+  assert.strictEqual(h0.$('#qa-comments').textContent, 'No comments were made on this recording.');
+  // Control: the same recording, not deleted.
+  const live = open(qa2dItem_('liveCall00001', { status: 'done', agent: 'Ana Reyes' }));
+  assert.ok(live.$('#qa-comment-text') && live.$('#qa-score-save') && live.$$('#qa-score-form [data-qa-crit]').length === 1 && !live.$('#qa-add-frozen'));
+  assert.ok(/Typing pauses playback/.test(live.$('#view-area').textContent));
+});
+
+test('Cycle 28 F93 DOM: a table wider than its card is marked with the side that holds more, the mark follows a sideways scroll and a resize, and a table that fits carries none — the cut columns, often the row\'s buttons, were simply not there', () => {
+  const h = boot();
+  h.bootShell({});
+  h.flushTimers();
+  const doc = h.window.document;
+  const host = doc.createElement('div');
+  const table = h.read('mtRenderTable_');
+  host.innerHTML = table({ columns: [{ key: 'n', label: 'Rep', name: true }, { key: 'x', label: '' }], rows: [{}], tableClass: 'mt-cards mt-pin', dataLabels: true }) +
+    table({ columns: [{ key: 'n', label: 'Rep' }], rows: [{}] });
+  doc.body.appendChild(host);
+  const wraps = host.querySelectorAll('.m-table-wrap');
+  // jsdom lays nothing out: the three numbers the browser would report are set here.
+  const geo = (el, sl, sw, cw) => ['scrollLeft', 'scrollWidth', 'clientWidth'].forEach((k, i) => Object.defineProperty(el, k, { value: [sl, sw, cw][i], configurable: true, writable: true }));
+  const more = (el) => el.getAttribute('data-more');
+  geo(wraps[0], 0, 1155, 852); geo(wraps[1], 0, 500, 500);
+  const sync = h.read('mtScrollCueSync_');
+  sync();
+  assert.deepStrictEqual([more(wraps[0]), wraps[0].getAttribute('data-pin'), more(wraps[1]), wraps[1].getAttribute('data-pin')], ['right', '1', null, null],
+    'THE REGRESSION: the queue\'s Open / Assign buttons were 303px off the right edge, and nothing said the table scrolled');
+  geo(wraps[0], 120, 1155, 852); sync();
+  assert.strictEqual(more(wraps[0]), 'both');
+  geo(wraps[0], 303, 1155, 852); sync();
+  assert.strictEqual(more(wraps[0]), 'left', 'scrolled to its end: more to the left only');
+  geo(wraps[0], 0, 852, 852); sync();
+  assert.strictEqual(wraps[0].hasAttribute('data-more'), false, 'the card grew: the mark goes, it is not left as an empty attribute');
+  // The wiring (once, at boot): a sideways scroll of a table — which does not bubble — and a resize each ask again.
+  geo(wraps[0], 0, 1155, 852);
+  h.flushTimers();
+  wraps[0].dispatchEvent(new h.window.Event('scroll'));
+  h.flushTimers();
+  assert.strictEqual(more(wraps[0]), 'right', 'a scroll of the wrapper re-reads it');
+  geo(wraps[0], 303, 1155, 852);
+  doc.body.dispatchEvent(new h.window.Event('scroll'));
+  h.flushTimers();
+  assert.strictEqual(more(wraps[0]), 'right', 'control: a scroll of anything else is not a table\'s');
+  h.window.dispatchEvent(new h.window.Event('resize'));
+  h.flushTimers();
+  assert.strictEqual(more(wraps[0]), 'left', 'a resize re-reads every table');
+});
+
+test('Cycle 28 F91 DOM: a Reference tree that could not be loaded says so in the MAIN panel — the error was written into the tree, which a phone and the pop-out hide, under a loader that never ended; both loaders end, and Try again asks for the tree again', () => {
+  const start = () => {
+    const h = boot();
+    h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+    h.bootShell({});
+    h.window.enterTool('reference', 'reference');
+    return h;
+  };
+  // The request fails outright.
+  let h = start();
+  assert.ok(h.$('#kb-main').children.length > 0 && !h.$('#kb-main .error-state'), 'control: the main panel opens on its loader');
+  const before = h.$('#kb-main').innerHTML;
+  h.run.flushFailure(new Error('the server did not answer'), 'getReferenceTree');
+  h.flushTimers();
+  const main = () => h.$('#kb-main');
+  assert.ok(main().querySelector('.error-state') && /the server did not answer/.test(main().textContent),
+    'THE REGRESSION: the main panel — the only one a phone shows — kept its loader for ever');
+  assert.notStrictEqual(main().innerHTML, before);
+  assert.strictEqual(h.$('#kb-tree').innerHTML, '', 'the tree\'s loader ends too, and the failure is said once');
+  assert.strictEqual(h.$$('.error-state').length, 1);
+  // Try again asks for the tree again, and a good answer draws it.
+  const retry = h.$('#kb-tree-retry');
+  assert.ok(retry && retry.getAttribute('onclick') === 'enterReferenceView()' && retry.textContent === 'Try again');
+  h.run.respond('getReferenceTree', () => ({ items: [], isAdmin: false, isManager: false, departments: [] }));
+  h.read('enterReferenceView')();
+  h.flushTimers();
+  assert.ok(!h.$('#kb-main .error-state') && !h.$('#kb-tree-retry'), 'the failure is gone once the tree loads');
+  // A refusal the server answers with is drawn the same way, escaped.
+  h = start();
+  h.run.flushSuccess({ error: 'Not <authorized>.' }, 'getReferenceTree');
+  h.flushTimers();
+  assert.ok(/Not <authorized>\./.test(h.$('#kb-main .error-state').textContent) && h.$('#kb-main').innerHTML.indexOf('<authorized>') < 0 && h.$('#kb-tree').innerHTML === '');
+  // An answer for a view the reader has left paints nothing.
+  h = start();
+  h.window.enterTool('timeClock', 'clock');
+  h.run.flushFailure(new Error('late'), 'getReferenceTree');
+  h.flushTimers();
+  assert.ok(!/late/.test(h.$('#view-area').textContent));
+});
+
+test('Cycle 28 Batch 12 DOM: a clock-state answer asked for before a punch settled is dropped — the punch\'s own state stands (F81a); the Adjust dialog says when its awaiting-approval read failed, and drops an earlier open\'s late answer (F43b)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.run.drain();
+  const base = JSON.parse(JSON.stringify(h.read('empState')));
+  const st = (mark) => Object.assign({}, base, { _mark: mark });
+  // F81a: a periodic refresh is in flight when the rep punches.
+  h.window.clkRefreshState_();
+  h.window.submitPunch('ClockIn');
+  assert.strictEqual(h.run.pending('recordPunch').length, 1, 'sanity: the punch is in flight');
+  h.run.flushSuccess(st('before-punch'), 'getEmployeeState');
+  assert.notStrictEqual(h.read('empState')._mark, 'before-punch', 'THE CASE: the state read before the punch does not paint over it mid-flight');
+  h.run.flushSuccess({ success: true, displayTime: '9:00 AM', state: st('punch') }, 'recordPunch');
+  assert.strictEqual(h.read('empState')._mark, 'punch', 'the punch\'s own answer stands');
+  // A refresh asked for while the punch was in flight, answered after it: dropped too.
+  h.window.clkRefreshState_();
+  h.window.submitPunch('LunchOut');
+  h.run.flushSuccess({ success: true, displayTime: '12:00 PM', state: st('punch-2') }, 'recordPunch');
+  h.run.flushSuccess(st('stale'), 'getEmployeeState');
+  assert.strictEqual(h.read('empState')._mark, 'punch-2', 'an answer to a read made before the punch settled is dropped even when it lands after');
+  // Non-vacuity: a refresh asked for after the punch settled applies as always.
+  h.window.clkRefreshState_();
+  h.run.flushSuccess(st('fresh'), 'getEmployeeState');
+  assert.strictEqual(h.read('empState')._mark, 'fresh', 'a refresh with no punch in between applies');
+  // F43b: the Adjust dialog's awaiting-approval list.
+  const list = () => h.$('#adj-pending-list');
+  h.window.adjLoadPending_();
+  h.run.flushFailure(new Error('timeout'), 'getMyPunchAdjustRequests');
+  assert.ok(/Couldn't check for requests already awaiting approval/.test(list().textContent), 'THE CASE: a failed read is said, never an empty list');
+  h.window.adjLoadPending_();
+  assert.strictEqual(list().textContent, '', 'a new open empties the list first — the last open\'s content is not shown as this one\'s');
+  h.run.flushSuccess({ error: 'Not authorized.' }, 'getMyPunchAdjustRequests');
+  assert.ok(/Couldn't check/.test(list().textContent), 'an {error} answer is a failed read too');
+  // Two opens: the first open's late answer is dropped.
+  h.window.adjLoadPending_();
+  h.window.adjLoadPending_();
+  h.run.flushSuccess({ requests: [{ status: 'Pending', date: '2026-12-01', punchType: 'ClockIn', time: '09:00' }] }, 'getMyPunchAdjustRequests');
+  assert.strictEqual(list().textContent, '', 'the earlier open\'s answer is not painted');
+  h.run.flushSuccess({ requests: [{ status: 'Pending', date: '2026-12-02', punchType: 'ClockOut', time: '17:00' }] }, 'getMyPunchAdjustRequests');
+  assert.ok(/Awaiting approval \(1\)/.test(list().textContent) && /2026-12-02/.test(list().textContent) && !/2026-12-01/.test(list().textContent), 'the current open\'s answer is');
+});
+
+test('Cycle 28 F16 DOM: a pinned-tray or History read asked for before a note action on the page was answered after it — it cannot reflect the action, so the same read is asked again (twice at most) and only its answer is kept; with no action in between the answer is kept at once', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.run.drain();
+  const mut = () => h.read('cnMutBegin_')();
+  const pinned = () => JSON.stringify(h.read('CN_STATE.pinnedNotes'));
+  // The pinned tray.
+  h.read('cnReloadPinnedTray_')();
+  mut();   // an unpin starts while the read is out
+  h.run.flushSuccess({ notes: [{ id: 'n-unpinned' }], limit: 3 }, 'getMyPinnedCallNotes');
+  assert.strictEqual(h.run.pending('getMyPinnedCallNotes').length, 1, 'THE CASE: the tray is asked again');
+  assert.ok(!/n-unpinned/.test(pinned()), 'and the stale answer is not kept — it put the unpinned note back');
+  h.run.flushSuccess({ notes: [{ id: 'n-kept' }], limit: 3 }, 'getMyPinnedCallNotes');
+  assert.ok(/n-kept/.test(pinned()) && h.run.pending('getMyPinnedCallNotes').length === 0, 'the read asked after it is kept');
+  // At most twice: a page whose actions never settle still gets a tray.
+  h.read('cnReloadPinnedTray_')();
+  mut(); h.run.flushSuccess({ notes: [{ id: 'a1' }] }, 'getMyPinnedCallNotes');
+  mut(); h.run.flushSuccess({ notes: [{ id: 'a2' }] }, 'getMyPinnedCallNotes');
+  mut(); h.run.flushSuccess({ notes: [{ id: 'a3' }] }, 'getMyPinnedCallNotes');
+  assert.ok(/a3/.test(pinned()) && h.run.pending('getMyPinnedCallNotes').length === 0, 'the third answer is kept — two re-asks, never a loop');
+  // History.
+  h.read('CN_STATE.historyDate = "2026-12-01"; CN_STATE.historyEndDate = "2026-12-03";');
+  let thens = 0, alwayses = 0;
+  h.read('cnLoadDateRange_')('2026-12-01', '2026-12-03', () => { thens++; }, { always: () => { alwayses++; } });
+  mut();   // a delete on one of its cards
+  h.run.flushSuccess({ notes: [{ id: 'deleted-note' }] }, 'getMyCallNotesRange');
+  assert.strictEqual(h.run.pending('getMyCallNotesRange').length, 1, 'THE CASE: History asks for the same range again');
+  assert.ok(!/deleted-note/.test(JSON.stringify(h.read('CN_STATE.historyNotes') || [])) && thens === 0 && alwayses === 0, 'the stale list is not painted — the deleted note does not come back — and its callbacks wait');
+  h.run.flushSuccess({ notes: [{ id: 'still-there' }] }, 'getMyCallNotesRange');
+  assert.ok(/still-there/.test(JSON.stringify(h.read('CN_STATE.historyNotes'))) && thens === 1 && alwayses === 1, 'the answer asked after it is painted, and then/always run once');
+  // Non-vacuity: no action in between — kept at once.
+  h.read('cnLoadDateRange_')('2026-12-01', '2026-12-03', () => { thens++; }, {});
+  h.run.flushSuccess({ notes: [{ id: 'plain' }] }, 'getMyCallNotesRange');
+  assert.ok(/plain/.test(JSON.stringify(h.read('CN_STATE.historyNotes'))) && h.run.pending('getMyCallNotesRange').length === 0, 'with nothing in between there is no second read');
+});
+
+test('Cycle 28 F43 DOM: a pay statement whose roster start and end dates could not be read says so — never a statement that reads as crediting every holiday with no dates to bound it', () => {
+  const h = boot();
+  h.window.openPayStatement_(0, '', '');
+  h.run.flushSuccess(payStmtFixture({ viewingOther: null, boundsError: 'Start and end dates could not be read: quota' }), 'getMyPayStatement');
+  assert.ok(/The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date\./.test(h.$('#pay-stmt-body').textContent), 'THE HONEST FAILURE');
+  const h2 = boot();
+  h2.window.openPayStatement_(0, '', '');
+  h2.run.flushSuccess(payStmtFixture({ viewingOther: null }), 'getMyPayStatement');
+  assert.ok(!/start and end dates on the roster could not be read/.test(h2.$('#pay-stmt-body').textContent), 'a clean read says nothing');
+});
+
+test('Cycle 28 F16 DOM: a save that fails after the rep has LEFT the Log view parks the note as a draft and says so — and claims no clipboard, which may never have held it (g76) or been copied over since', async () => {
+  const h = bootLog();
+  c23Clipboard_(h, true);
+  h.setField('cn-fld-issue', 'Note A — will fail');
+  h.window.cnSubmitActiveForm_();
+  await tick(); await tick();
+  h.window.enterTool('timeClock', 'clock');   // the form is gone
+  h.flushTimers();
+  h.run.flushFailure(new Error('Lock timeout'), 'submitCallNote');
+  const t = c23Toasts_(h).filter((x) => /Lock timeout/.test(x));
+  assert.ok(t.length && /kept as a draft \(it restores on the Log view\)/.test(t.join()), 'the toast says where the note is: ' + JSON.stringify(t));
+  assert.ok(!/clipboard/.test(t.join()), 'THE CASE: no clipboard claim on this path either');
+});
+
+test('FO-28-45 DOM (Cycle 28 Batch 17): the card-mode "Sort by" re-sorts through the headers\' handler, and focus stays on the control that was used though the table is redrawn', () => {
+  const h = boot();
+  const w = h.window;
+  const host = w.document.createElement('div');
+  w.document.body.appendChild(host);
+  const calls = [];
+  w.b17Sort = { key: 'createdMs', dir: 'desc' };
+  const draw = () => {
+    host.innerHTML = w.mtRenderTable_({ columns: [{ key: 'name', label: 'Recording', sortable: true }, { key: 'createdMs', label: 'Added', sortable: true }, { key: 'a', label: '' }],
+      rows: [{}], sort: w.b17Sort, onSort: 'b17SortBy', tableClass: 'mt-cards', dataLabels: true });
+  };
+  // The handler a caller passes: same key flips, a new key takes its default — as qaSortQueue_ does.
+  w.b17SortBy = (key) => { calls.push(key); const s = w.b17Sort; w.b17Sort = s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }; draw(); };
+  // The harness runs no inline handlers (runScripts: 'outside-only'): run the
+  // attribute's own code in the window, with `this` the element, as a browser does.
+  const fire = (el, attr) => { w.__b17El = el; h.read('(function () { ' + el.getAttribute(attr) + ' }).call(window.__b17El)'); };
+  draw();
+  const sel = host.querySelector('.mt-cardsort select');
+  sel.focus();
+  sel.value = 'name';
+  fire(sel, 'onchange');
+  assert.deepStrictEqual(calls, ['name'], 'the select called the handler with the chosen key');
+  const sel2 = host.querySelector('.mt-cardsort select');
+  assert.ok(sel2 !== sel && w.document.activeElement === sel2, 'THE CASE: the table was redrawn and focus is on the new select, not lost to the page (g141)');
+  assert.strictEqual(sel2.value, 'name', 'which shows the new key');
+  const btn = host.querySelector('.mt-cardsort-dir');
+  assert.ok(/Ascending/.test(btn.textContent));
+  btn.focus();
+  fire(btn, 'onclick');
+  assert.deepStrictEqual(calls, ['name', 'name'], 'the button flips the current key');
+  assert.ok(w.document.activeElement === host.querySelector('.mt-cardsort-dir') && /Descending/.test(w.document.activeElement.textContent), 'and focus stays on the button, which names the new direction');
 });

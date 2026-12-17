@@ -419,15 +419,22 @@ var _clkLastReconcile = 0;
  *  clock-out shouldn't carry into the new day) or after a manager approves a
  *  punch-adjust for today — the open tab now reconciles instead of showing the
  *  prior day's "Clock Out" / pre-fix buttons. */
+// F81 (Cycle 28): a punch in flight, and a count of punches started or settled.
+// A state read asked before a punch settled cannot show it — painted, it drew
+// the pre-punch buttons (enabled, mid-punch) or put them back after the punch's
+// own answer. Such a read is dropped; the punch's answer carries the state.
+var CLK_PUNCH = { busy: 0, seq: 0 };
 function clkRefreshState_() {
   // Any refresh — enter, focus, day rollover, periodic — restarts the periodic
   // window. Stamped BEFORE the RPC so the 1Hz tick can't queue a second call
   // while this one is in flight, and so the first periodic reconcile lands a
   // full interval after the view-enter refresh rather than one second later.
   _clkLastReconcile = Date.now();
+  var punchSeq = CLK_PUNCH.seq;
   google.script.run
     .withSuccessHandler(function (state) {
       if (!state || state.error) return;
+      if (CLK_PUNCH.busy || CLK_PUNCH.seq !== punchSeq) return;   // F81: overtaken by a punch
       empState = state;
       if (typeof viewAsReapply_ === 'function') viewAsReapply_();   // preview flags survive refreshes
       adjustWindowDays = state.adjustWindowDays || 30;
@@ -1513,7 +1520,10 @@ function clkNeedsYouHtml_(res) {
   all.forEach(function (it, idx) { if (!(it && it.kind === 'payWeek' && doneKey && it.periodKey === doneKey)) shown.push({ it: it, idx: idx }); });
   var items = shown.map(function (x) { return x.it; });
   var unavailable = Array.isArray(res.unavailable) ? res.unavailable : [];
-  var team = (typeof clkTeamNeedsHtml_ === 'function' && typeof CLK_TEAM_NEEDS !== 'undefined') ? clkTeamNeedsHtml_(CLK_TEAM_NEEDS) : '';   // 26post R19 — '' for a rep
+  // 26post R19 — '' for a rep. F44 (Cycle 28): asked of the role the page is
+  // drawn for NOW — a view-as preview of a CSR kept the manager's Team half,
+  // read before the switch, under the rep's list.
+  var team = (empState && empState.isManager && typeof clkTeamNeedsHtml_ === 'function' && typeof CLK_TEAM_NEEDS !== 'undefined') ? clkTeamNeedsHtml_(CLK_TEAM_NEEDS) : '';
   if (!items.length && !unavailable.length && !team) return '';   // clean and empty — nothing to say
   var overdue = items.filter(function (i) { return i.overdue; }).length;
   var count = Math.max(items.length, (Number(res.total) || all.length) - (all.length - items.length));
@@ -2467,7 +2477,10 @@ function renderCoverageStrip_(slot, data) {
   // F(cycle-8): coerce the server values to numbers before they enter markup /
   // the inline onclick (esc() discipline for non-string slots).
   const covPct = data.noteCoverage != null ? Number(data.noteCoverage) : null;
-  const missing = answered - noteCount;
+  // Cycle 28 Batch 18 (SF-6): the count on the percentage's basis — the server's
+  // noteMissing counts filler notes out, as noteCoverage does; an older server
+  // that sends none falls back to the raw difference.
+  const missing = data.noteMissing != null ? Number(data.noteMissing) : answered - noteCount;
   const toneCls = covPct == null ? '' : (covPct >= 80 ? 'good' : (covPct >= 50 ? 'warn' : 'crit'));
   const title = answered > 0
     ? noteCount + ' notes logged for ' + answered + ' answered calls today'
@@ -2986,6 +2999,9 @@ function handlePunch(punchType) {
 
 function submitPunch(punchType, custom) {
   setClockBtnsDisabled(true);
+  CLK_PUNCH.busy++; CLK_PUNCH.seq++;   // F81 (Cycle 28)
+  var settled = false;
+  var settle = function () { if (settled) return; settled = true; CLK_PUNCH.busy = Math.max(0, CLK_PUNCH.busy - 1); CLK_PUNCH.seq++; };
   // #3 — immediate visual feedback: the primary action shows an inline loader
   // ("Working…") the instant it's clicked, instead of just going disabled until
   // the toast lands. Restored on failure; replaced by the re-render on success.
@@ -3003,6 +3019,7 @@ function submitPunch(punchType, custom) {
     : '<span class="lo-dots"><span></span><span></span><span></span></span>') + ' Working…';
   google.script.run
     .withSuccessHandler(result => {
+      settle();
       setClockBtnsDisabled(false);
       if (!result.success) {
         if (btn && btnHtml != null) btn.innerHTML = btnHtml;
@@ -3039,6 +3056,7 @@ function submitPunch(punchType, custom) {
         .getEmployeeState();
     })
     .withFailureHandler(err => {
+      settle();
       setClockBtnsDisabled(false);
       // F(M-1): these were the pre-F3 names (`prime`/`primeHtml`) — the
       // ReferenceError swallowed the toast and left the clicked button stuck
@@ -3165,12 +3183,24 @@ function adjRenderBreakTarget_() {
     opt('add', 'A missing break (add another ' + label + ')') +
     times.map(function (t) { return opt('correct@' + t, 'A fix to the ' + label + ' at ' + t); }).join('');
 }
+// F43 (Cycle 28): each open asks afresh — the list is emptied first, an answer
+// for an earlier open is dropped, and a failed read is SAID (a dialog that kept
+// the previous open's list, or showed nothing, read as "none awaiting").
+var ADJ_PENDING_SEQ = 0;
 function adjLoadPending_() {
   const host = document.getElementById('adj-pending-list');
   if (!host) return;
+  host.innerHTML = '';
+  const seq = ++ADJ_PENDING_SEQ;
+  const failed = function () {
+    const h = document.getElementById('adj-pending-list');
+    if (!h || seq !== ADJ_PENDING_SEQ) return;
+    h.innerHTML = '<div role="status" style="font-size:12px;color:var(--warning-deep)">Couldn\'t check for requests already awaiting approval — one you filed earlier may still be waiting.</div>';
+  };
   google.script.run.withSuccessHandler(function (res) {
     const h = document.getElementById('adj-pending-list');
-    if (!h || !res || res.error || !Array.isArray(res.requests)) return;
+    if (!h || seq !== ADJ_PENDING_SEQ) return;
+    if (!res || res.error || !Array.isArray(res.requests)) { failed(); return; }
     const pend = res.requests.filter(function (r) { return String(r.status).toLowerCase() === 'pending'; });
     if (pend.length === 0) { h.innerHTML = ''; return; }
     const label = function (t) { return (PUNCH_META[t] && PUNCH_META[t].label) || t; };
@@ -3179,7 +3209,7 @@ function adjLoadPending_() {
         return '<div style="padding:2px 0">' + esc(r.date) + ' · ' + esc((r.action === 'confirm' ? 'Confirm ' : '') + label(r.punchType)) + ' · ' + esc(r.time) +
           esc(r.action === 'confirm' ? ' as it is' : adjIntentText_(r.punchType, r.breakIntent)) + '</div>';   // DS1
       }).join('');
-  }).withFailureHandler(function () {}).getMyPunchAdjustRequests();
+  }).withFailureHandler(failed).getMyPunchAdjustRequests();
 }
 
 function openAdjustModal(prefillDate, prefillType) {

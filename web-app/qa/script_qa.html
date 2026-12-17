@@ -85,7 +85,13 @@
   .qa-yn-btn[aria-pressed="true"][data-v="no"]  { background: var(--destructive-soft); border-color: var(--destructive); }
   .qa-choice-sel { font: inherit; font-size: var(--text-sm); padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-card); color: var(--ink); max-width: 100%; }
   .qa-sc-chip[data-tone="yes"] { background: var(--accent-soft); border-color: var(--accent); }
+  /* Cycle 28 F90 (the same pair, first shot in dark by Batch 8's deleted-
+     recording scenario): --muted-2 on the accent tint read 3.74:1. */
+  :root[data-mode="dark"] .qa-sc-chip[data-tone="yes"], body[data-mode="dark"] .qa-sc-chip[data-tone="yes"] { color: var(--muted); }
   .qa-sc-chip[data-tone="no"]  { background: var(--destructive-soft); border-color: var(--destructive); }
+  /* Cycle 28 FO-28-29 (Batch 16): the "no" chip is the same pair on the red
+     tint — 4.08:1, first measured by qa-log-dark-mobile. */
+  :root[data-mode="dark"] .qa-sc-chip[data-tone="no"], body[data-mode="dark"] .qa-sc-chip[data-tone="no"] { color: var(--muted); }
   .qa-log-dialog h3 { margin: 0 0 14px; }
   .qa-log-dialog .field { margin-bottom: 12px; }
   .qa-log-dialog select, .qa-log-dialog input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--text-sm); padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
@@ -123,7 +129,25 @@
   .m-table tr.qa-row-exempt td   { color: var(--muted-2); }
   .qa-delta-up   { color: var(--success-deep); }
   .qa-delta-down { color: var(--danger-deep); }
-  .qa-skip-why { display: block; color: var(--muted-2); font-size: 11px; max-width: 260px; overflow-wrap: anywhere; }
+  /* F93 (Cycle 28): the reason WRAPS inside its 260px. A td is nowrap, so the
+     max-width only let one long line overflow it — and with the recording's
+     name on one line too, the queue was 1456px wide in a 1192px card at 1440px:
+     the Reviewer column cut and every row's Open / Assign off the right edge. */
+  .qa-skip-why { display: block; color: var(--muted-2); font-size: 11px; width: max-content; max-width: 260px; white-space: normal; overflow-wrap: anywhere; }
+  .qa-rec-table .m-table td.m-name { white-space: normal; min-width: 200px; }
+  .qa-rec-table .m-table.mt-pin { --mt-pin-bg: var(--paper); }   /* the queue sits on the page, not on a card */
+  /* QA Stats: a criterion's label is a phrase ("Compliance (verification,
+     disclosures)") — the header wraps rather than set the column's width. */
+  .qa-stats-table .m-table th { white-space: normal; vertical-align: bottom; }
+  @media (max-width: 1023px) {
+    /* A card's tint is the row's, not a patch behind each cell. */
+    .m-table.mt-cards tr.qa-row-shortlow { background: var(--destructive-soft); }
+    .m-table.mt-cards tr.qa-row-short    { background: var(--warn-soft); }
+    .m-table.mt-cards tr.qa-row-shortlow td, .m-table.mt-cards tr.qa-row-short td { background: transparent; }
+    .m-table.mt-cards .qa-skip-why { max-width: none; }
+    .qa-rec-table .m-table.mt-cards td.m-name { min-width: 0; }
+    .m-table.mt-cards .qa-row-actions { flex-wrap: wrap; }
+  }
   .qa-unattributed { color: var(--warning-deep); }
   /* Row actions stay on ONE line — the table scrolls inside .m-table-wrap,
      so a wrapped action stack would only make every row three lines tall. */
@@ -245,6 +269,7 @@ var QA_STATE = {
   sort: { key: 'createdMs', dir: 'desc' },   // recordings table sort
   period: '',           // the audit period key in force ('' = let the server pick)
   seq: 0,               // queue-load seq guard
+  openSeq: 0,           // F46 (Cycle 28) — get-one-recording seq guard (a recording the list does not hold)
   det: null,            // the open recording (queue item) or null
   audioSeq: 0,          // chunk-assembly seq guard
   objectUrl: null,      // current Blob URL (revoked on replace)
@@ -274,6 +299,7 @@ function enterQaQueueView() {
   if (typeof stopClock === 'function') stopClock();
   if (typeof cnStopAmbientPolling_ === 'function') cnStopAmbientPolling_();
   QA_STATE.det = null;
+  QA_STATE.openSeq++;   // F46 — an open still on its way belongs to the visit that asked for it
   qaReleaseAudio_();
   if (!QA_STATE.period) QA_STATE.period = qaReadPeriodPref_();
   const area = document.getElementById('view-area');
@@ -476,7 +502,12 @@ function qaSortedItems_(items) {
   const s = QA_STATE.sort || { key: 'createdMs', dir: 'desc' };
   const dir = s.dir === 'asc' ? 1 : -1;
   const val = function (r) {
-    if (s.key === 'name' || s.key === 'agent' || s.key === 'status' || s.key === 'assignee') return String(r[s.key] || '').toLowerCase();
+    // F52 (Cycle 28): the Recording column shows qaRecName_ (the call's label,
+    // the file name only when there is none), so it sorts by what it shows —
+    // the raw file name put "ipbx.universalmedsuppl…" rows in an order the
+    // labels on screen did not follow.
+    if (s.key === 'name') return qaRecName_(r).toLowerCase();
+    if (s.key === 'agent' || s.key === 'status' || s.key === 'assignee') return String(r[s.key] || '').toLowerCase();
     return Number(r[s.key]) || 0;
   };
   return items.slice().sort(function (a, b) {
@@ -571,6 +602,9 @@ function qaCoverageSectionHtml_(d) {
   }
   const sum = qaCoverageSummary_(rows, d.todayYmd, d.periodEnd);
   html += qaSummaryStripHtml_(sum, label);
+  // F47 (Cycle 28): the join read a tail of the list — said only when the cut hid a review it would have counted.
+  const cutText = qaCoverageCutText_(d.tailCut, label);
+  if (cutText) html += '<div class="qa-note" id="qa-cov-cut" role="note" style="margin:0 0 10px;color:var(--warning-deep)">' + esc(cutText) + '</div>';
   const gapBtn = sum.gaps > 0
     ? '<button type="button" class="qa-btn prime" id="qa-sample-btn" onclick="qaSample_()">' +
         (typeof icon === 'function' ? icon('check', 14) : '') + ' Sample the gaps for me (' + Math.min(10, sum.gaps) + ')</button>'
@@ -642,6 +676,7 @@ function qaCoverageSectionHtml_(d) {
   }
   html += mtRenderTable_({
     columns: cols, rows: rows,
+    tableClass: 'mt-cards', dataLabels: true,   // F93 (Cycle 28): a card a row below 1024px — Status and Exempt / Revoke were off the edge
     rowClass: function (r) {
       const k = qaCoverageTier_(r).key;
       return (k === 'shortlow' || k === 'short' || k === 'exempt') ? 'qa-row-' + k : '';
@@ -730,23 +765,84 @@ function qaRecordingsSectionHtml_(d) {
       ],
       rows: items,
       sort: QA_STATE.sort, onSort: 'qaSortQueue_',
+      tableClass: 'mt-cards mt-pin', dataLabels: true,   // F93 (Cycle 28): a card a row below 1024px, the actions pinned above it
     }) + '</div>';
   }
-  if (d.total > all.length) {
-    html += '<div class="qa-note">Showing ' + all.length + ' of ' + d.total + ' (list capped).</div>';
-  }
+  // F46 + F47 (Cycle 28): what this list is a part of, said in the payload's own numbers.
+  const scope = qaListScopeText_(d);
+  if (scope) html += '<div class="qa-note" id="qa-list-scope">' + esc(scope) + '</div>';
   html += '</section>';
   return html;
+}
+/** PURE (Node-pinned) — F46 + F47 (Cycle 28): the line under the recordings
+ *  table, '' while the table is the whole list. The server ships the newest
+ *  `cap` of the rows it read (`total` of them, deleted ones left out), and
+ *  since F47 says what its tail read left out (`tailCut`: rows above the tail,
+ *  and how many rows the tail is). "(list capped)" said neither which
+ *  recordings were shown nor how to reach the others. Every number is the
+ *  payload's (g131). */
+function qaListScopeText_(d) {
+  const shown = ((d && d.recordings) || []).length, total = Number(d && d.total) || 0;
+  const cut = (d && d.tailCut) || null;
+  if (!(total > shown) && !cut) return '';
+  let s = total > shown
+    ? 'Showing the newest ' + shown + ' of ' + total + ' recordings'
+    : 'Showing ' + shown + ' recording' + (shown === 1 ? '' : 's');
+  if (cut) {
+    s += ' in the latest ' + cut.scanned + ' rows of the recordings list (' + cut.rows + ' older row' + (cut.rows === 1 ? ' was' : 's were') + ' not read)';
+  }
+  s += '.';
+  if (total > shown) s += ' The counts above are of the ' + shown + ' shown.';
+  return s + ' Take next reaches every recording.';
+}
+/** PURE (Node-pinned) — F47 (Cycle 28): the caution over the coverage table,
+ *  '' when the tail read left no finished review of this period or the one
+ *  before out (the two the join counts). Counts the server could not take
+ *  (null) are said to be that — never read as none. */
+function qaCoverageCutText_(cut, label) {
+  if (!cut || cut.doneInPeriod === 0) return '';
+  if (cut.doneInPeriod == null) {
+    return 'Coverage counts the latest ' + cut.scanned + ' rows of the recordings list only, and the ' + cut.rows +
+      ' older rows could not be counted \u2014 finished reviews from ' + label + ' or the period before it may be missing below.';
+  }
+  const n = Number(cut.doneInPeriod);
+  return n + ' finished review' + (n === 1 ? '' : 's') + ' from ' + label + ' or the period before it ' + (n === 1 ? 'is' : 'are') +
+    ' older than the latest ' + cut.scanned + ' rows read here and ' + (n === 1 ? 'is' : 'are') +
+    ' not counted below \u2014 an agent may read under target who is not.';
 }
 
 // ── 26post QA-R2: who took these calls · Take next · removed audio ──────────
 
-/** PURE (Node-pinned) — why someone is suggested, in words. */
-function qaWhoBasisText_(basis, count) {
+/** PURE (Node-pinned) — why someone is suggested, in words. `outbound` is
+ *  false when the Outbound Calls tab could not be read (F52, Cycle 28): the
+ *  suggestion then rests on inbound calls alone, and says so. */
+function qaWhoBasisText_(basis, count, outbound) {
   if (basis === 'only') return 'Suggested: the only person the roster tab lists for this extension.';
-  if (basis === 'calls') return 'Suggested: the only one of them the call report shows taking calls ' + (count === 1 ? 'that day' : 'on those days') + '.';
+  if (basis === 'calls') return 'Suggested: the only one of them the call report shows taking ' + (outbound === false ? 'inbound ' : '') + 'calls ' + (count === 1 ? 'that day' : 'on those days') + '.';
   return '';
 }
+/** PURE (Node-pinned) — F52 (Cycle 28): why NOBODY is suggested, from the
+ *  server's count of each reason ({ notYet, several, none, old, noTime }).
+ *  A day the call report has not taken in yet is not a tie, and says so —
+ *  until now every case read "the call report does not show exactly one of
+ *  them taking calls then". '' when there is no reason to give. */
+function qaWhoNoneText_(why, outbound) {
+  var said = {
+    notYet: 'the call report holds nothing for that day yet — it is read in each morning',
+    several: 'more than one of them took calls then',
+    none: 'none of them took ' + (outbound === false ? 'inbound ' : '') + 'calls then',
+    old: 'the call is too long ago to check',
+    noTime: 'the file name gives no call time'
+  };
+  var keys = ['notYet', 'several', 'none', 'old', 'noTime'].filter(function (k) { return why && Number(why[k]) > 0; });
+  if (!keys.length) return '';
+  var many = keys.length > 1;
+  return 'Nobody is suggested: ' + keys.map(function (k) {
+    var n = Number(why[k]);
+    return (many ? n + ' recording' + (n === 1 ? '' : 's') + ': ' : '') + said[k];
+  }).join('; ') + (outbound === false && (why.none || why.several) ? ' (the Outbound Calls tab could not be read, so only inbound calls were counted)' : '') + '.';
+}
+function qaOneWhy_(k) { var o = {}; o[k] = 1; return o; }
 function qaWhoKey_(g) { return String(g.ext) + '|' + String(g.suggested || ''); }
 /** The recordings with no agent that their extension could settle, one row a
  *  group: what the group is, a select of the people the roster tab lists for
@@ -769,8 +865,8 @@ function qaWhoPanelHtml_(d) {
     var others = (d.agentOptions || []).filter(function (x) { return names.indexOf(x) < 0; });
     var opt = function (x) { return '<option value="' + esc(x) + '"' + (x === chosen ? ' selected' : '') + '>' + esc(x) + (x === g.suggested ? ' (suggested)' : '') + '</option>'; };
     var days = g.fromMs ? qaFmtDate_(g.fromMs) + (qaFmtDate_(g.toMs) !== qaFmtDate_(g.fromMs) ? ' \u2013 ' + qaFmtDate_(g.toMs) : '') : '';
-    var why = g.suggested ? qaWhoBasisText_(g.basis, n)
-      : (a.note ? '' : 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+    var why = g.suggested ? qaWhoBasisText_(g.basis, n, g.outbound)
+      : (a.note ? '' : (qaWhoNoneText_(g.why, g.outbound) || 'Nobody is suggested.'));
     return '<div class="qa-who-row">' +
       '<span class="qa-who-what"><strong>Extension ' + esc(g.ext) + '</strong> \u00b7 ' + n + ' recording' + (n === 1 ? '' : 's') +
         (total > n ? ' (the first ' + n + ' of ' + total + ')' : '') + (days ? ' \u00b7 ' + esc(days) : '') + '</span>' +
@@ -922,11 +1018,13 @@ function qaSample_() {
       if (!r || !r.success) { showToast((r && r.error) || 'Sampling failed.', 'toast-warn'); return; }
       // F47 (cycle 25): a pick made without the exemptions or the roster says so.
       var unread = Array.isArray(r.unread) ? r.unread : [];
+      // F47 (Cycle 28): and one made over a tail that left this period's rows out says that — the server's sentence.
+      var cutNote = String(r.cutNote || '');
       if (unread.length) {
         showToast(r.assigned + ' recording(s) assigned to you, but the ' + unread.join(' and ') +
-          ' could not be read — agents already at target or exempt this period may be in the pick.', 'toast-warn');
+          ' could not be read — agents already at target or exempt this period may be in the pick.' + cutNote, 'toast-warn');
       } else {
-        showToast(r.assigned + ' recording(s) assigned to you — shortest-covered agents first', 'toast-success');
+        showToast(r.assigned + ' recording(s) assigned to you — shortest-covered agents first.' + cutNote, cutNote ? 'toast-warn' : 'toast-success');
       }
       if (currentView === 'qaQueue' && !QA_STATE.det) {
         renderLoading(document.getElementById('view-area'), 'Refreshing…', 'waveform');
@@ -997,27 +1095,88 @@ function qaAssign_(fileId, who) {
   }
   if (who === 'self') return send(d.self || '');
   if (who === '') return send('');
-  // Manager assign-other: prompt, validated against the QA_MEMBERS list.
-  const members = d.members || [];
+  // Manager assign-other. F49 (Cycle 28): the SERVER decides who may be given
+  // a recording (qaAssignRecording: a manager, or a listed reviewer) and says
+  // why not. This prompt refused on QA_MEMBERS alone — a manager the server
+  // takes was "Not a QA member" — so it checks only that an address was typed.
   uiPrompt({
     title: 'Assign recording',
-    message: members.length ? 'QA members: ' + members.join(', ') : 'No QA_MEMBERS configured yet — add reviewer emails to that Script Property first.',
+    message: qaAssignPromptText_(d),
     placeholder: 'reviewer@umsupply.com',
     validator: function (v) {
       const e = String(v || '').trim().toLowerCase();
       if (!e) return 'Enter an email (or Cancel).';
-      if (members.indexOf(e) < 0 && e !== d.self) return 'Not a QA member — add them to QA_MEMBERS first.';
+      if (!/^[^\s@]+@[^\s@]+$/.test(e)) return 'Enter the reviewer\u2019s email address.';
       return '';
     },
   }).then(function (v) { if (v != null) send(String(v).trim().toLowerCase()); });
+}
+/** PURE (Node-pinned) — F49 (Cycle 28): who the Assign prompt says can be given
+ *  a recording. The list is the server's (`assignable`: the listed reviewers
+ *  and every roster manager); a payload from before the field reads `members`.
+ *  The setting is named where it is edited — the old text pointed at a Script
+ *  Property, though Admin has an editor for it. */
+function qaAssignPromptText_(d) {
+  const sent = (d && Array.isArray(d.assignable)) ? d.assignable : ((d && d.members) || []);
+  const rule = 'A recording goes to a manager, or to a rep listed under Manage \u2192 Admin \u2192 Config \u2192 QA reviewers.';
+  if (!sent.length) return rule;
+  return rule + ' Now: ' + sent.join(', ') + '.' +
+    (d && d.assignableUnread ? ' (The roster could not be read, so managers are not in this list \u2014 one can still be assigned.)' : '');
 }
 
 // ── Detail: player + scorecard + timestamped comments ──────────────────────
 
 function qaOpenDetail_(fileId) {
   const d = QA_STATE.queue;
-  const rec = d && (d.recordings || []).filter(function (r) { return r.fileId === fileId; })[0];
-  if (!rec) return;
+  if (!d) return;
+  const rec = (d.recordings || []).filter(function (r) { return r.fileId === fileId; })[0];
+  // F46 (Cycle 28): the list is the newest of a tail, so "not in it" is not
+  // "does not exist" — this used to return here, and a Log card, a pending
+  // pick or a Coaching chip for an older call opened nothing and said nothing.
+  if (!rec) { qaFetchDetail_(String(fileId)); return; }
+  qaShowDetail_(rec);
+}
+/** F46 (Cycle 28) — open a recording this page's list does not hold: ask the
+ *  server for the ONE row (qaGetRecording, the queue's own shape) and open
+ *  it; "no such recording" and "could not look it up" are told apart (g128),
+ *  and both put the queue back with the reason. Guarded on the view, on the
+ *  request and on a detail opened meanwhile (g81). */
+function qaFetchDetail_(fileId) {
+  const requestedView = currentView;
+  const mySeq = ++QA_STATE.openSeq;
+  const live = function () { return currentView === requestedView && QA_STATE.openSeq === mySeq && !QA_STATE.det; };
+  renderLoading(document.getElementById('view-area'), 'Opening the recording\u2026', 'waveform');
+  const back = function (msg, tone) {
+    if (!live()) return;
+    qaRenderQueue_();
+    showToast(msg, tone);
+  };
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!live()) return;
+      if (r && r.success && r.recording) { qaShowDetail_(r.recording); return; }
+      if (r && r.notFound) back('That recording is not in the recordings list \u2014 it cannot be opened.', 'toast-warn');
+      else back('Could not open the recording: ' + ((r && r.error) || 'the server gave no answer') + ' Try again.', 'toast-error');
+    })
+    .withFailureHandler(function (err) { back('Could not open the recording: ' + ((err && err.message) || 'the request failed') + ' Try again.', 'toast-error'); })
+    .qaGetRecording(fileId);
+}
+/** PURE (Node-pinned) — F48 (Cycle 28): what the detail says of a recording a
+ *  manager deleted from the queue. */
+function qaDeletedText_(rec) {
+  return 'A manager deleted this recording from the queue on ' + qaFmtDate_(rec && rec.deletedMs) +
+    '. Its review \u2014 scores, comments, the Log and Stats \u2014 is kept as it stood: no score or comment can be added, and its status, agent and reviewer can no longer be changed.';
+}
+/** FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review is
+ *  frozen: the detail draws what was recorded and no form to add to it. The
+ *  server refuses the write too (QA_DELETED_FROZEN). */
+function qaReviewFrozen_(rec) {
+  return !!(rec && Number(rec.deletedMs) > 0);
+}
+function qaFrozenNoteHtml_(what) {
+  return '<div class="qa-note" style="margin:0">This recording was deleted, so its review is closed \u2014 ' + esc(what) + '</div>';
+}
+function qaShowDetail_(rec) {
   QA_STATE.det = rec;
   QA_STATE.comments = [];
   QA_STATE.durationSec = 0;
@@ -1031,6 +1190,10 @@ function qaOpenDetail_(fileId) {
     // say so instead of asking the Drive boundary and rendering its refusal.
     const slot = document.getElementById('qa-audio-slot');
     if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-manual-pill">no recording</span> This audit was logged without a recording attached.</div>';
+  } else if (Number(rec.deletedMs) > 0) {
+    // F48 (Cycle 28) — reached through the Log: deleted, so nothing is played; the review below is the kept one.
+    const slot = document.getElementById('qa-audio-slot');
+    if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-gone-pill" style="margin-left:0">deleted</span> ' + esc(qaDeletedText_(rec)) + '</div>';
   } else if (Number(rec.audioRemovedMs) > 0) {
     // 26post QA-R2 — the clean-up removed this audio; say so rather than ask for it and draw an error.
     const slot = document.getElementById('qa-audio-slot');
@@ -1079,7 +1242,10 @@ function qaRenderDetail_() {
       // buttons + arrow keys are the accessible seek path.
       '<canvas id="qa-wave" class="qa-wave" height="64" hidden aria-hidden="true" onclick="qaWaveSeek_(event)"></canvas>' +
       '<div class="qa-transport" id="qa-transport"></div>' +
-      '<div class="qa-timeline" id="qa-timeline" aria-hidden="true"></div>' +
+      // F52 (Cycle 28): hidden until the audio says how long it is — a
+      // recording with no audio (none attached, removed, deleted, or one that
+      // would not load) drew an empty bar under the note that marked nothing.
+      '<div class="qa-timeline" id="qa-timeline" aria-hidden="true" hidden></div>' +
     '</div>' +
     '</div>' +
     '<div class="qa-det-right">' +
@@ -1091,12 +1257,14 @@ function qaRenderDetail_() {
     '<div class="qa-comments-card">' +
       '<h2 class="card-label">Comments</h2>' +
       '<div id="qa-comments"><div class="qa-note">Loading…</div></div>' +
-      '<div class="qa-add-row">' +
+      (qaReviewFrozen_(QA_STATE.det)
+        ? '<div class="qa-add-row" id="qa-add-frozen">' + qaFrozenNoteHtml_('no comment can be added. A comment already here can still be removed.') + '</div>'
+        : '<div class="qa-add-row">' +
         '<textarea id="qa-comment-text" aria-label="Comment text" placeholder="Write a comment…"></textarea>' +
         '<div class="qa-pin-row" id="qa-pin-row" aria-live="polite"></div>' +
         '<div class="qa-add-actions" id="qa-add-actions"></div>' +
       '</div>' +
-      '<div class="qa-note">Typing pauses playback and pins the moment (edit the time if needed). Click a timestamp to jump there. Space plays/pauses, ←/→ seek 5s.</div>' +
+      '<div class="qa-note">Typing pauses playback and pins the moment (edit the time if needed). Click a timestamp to jump there. Space plays/pauses, ←/→ seek 5s.</div>') +
     '</div>' +
     '<div class="qa-coach-card" id="qa-coach-panel" hidden></div>' +
     '</div>' +
@@ -1118,6 +1286,22 @@ function qaRenderAgentRow_() {
   if (!host || !r) return;
   const opts = (d.agentOptions || []).map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
   const shared = Number(r.sharedMs) > 0;
+  if (Number(r.deletedMs) > 0) {
+    // F48 (Cycle 28): a deleted recording's agent is not changed and it is not
+    // shared again — but a share made before the delete can be withdrawn here
+    // (the one thing the server still takes; it stayed on the agent's My Reviews).
+    host.innerHTML =
+      '<div class="qa-agent-row">' +
+      '<span style="font-size:12px;color:var(--muted-2)">Agent</span> ' +
+      (r.agent ? '<strong>' + esc(r.agent) + '</strong>' : '<span class="qa-unattributed">Unattributed</span>') +
+      (shared
+        ? '<span class="qa-shared-pill">shared with agent</span>' +
+          '<button type="button" class="qa-btn" id="qa-share-btn" onclick="qaToggleShared_()">Unshare</button>'
+        : '') +
+      '</div>' +
+      (shared ? '<div class="qa-match-line warn">This review is still on the agent\u2019s My Reviews tab, marked as deleted. Unshare takes it off.</div>' : '');
+    return;
+  }
   host.innerHTML =
     '<div class="qa-agent-row">' +
     '<label for="qa-agent-input" style="font-size:12px;color:var(--muted-2)">Agent</label>' +
@@ -1145,7 +1329,8 @@ function qaPickRowHtml_(r) {
       return '<button type="button" class="qa-btn' + (sug ? ' prime' : '') + '" data-qa-pick="' + i + '" onclick="qaPickAgent_(' + i + ')">' +
         esc(n) + (sug ? ' (suggested)' : '') + '</button>';
     }).join('') +
-    (c.suggested ? '<span class="qa-note" style="margin:0">' + esc(qaWhoBasisText_(c.basis, 1)) + '</span>' : '') + '</div>';
+    (c.suggested ? '<span class="qa-note" style="margin:0">' + esc(qaWhoBasisText_(c.basis, 1, c.outbound)) + '</span>'
+      : (c.why ? '<span class="qa-note" style="margin:0">' + esc(qaWhoNoneText_(qaOneWhy_(c.why), c.outbound)) + '</span>' : '')) + '</div>';
 }
 function qaPickAgent_(i) {
   const r = QA_STATE.det, inp = document.getElementById('qa-agent-input');
@@ -1241,11 +1426,19 @@ function qaRenderDetailHead_() {
   if (d.isManager) {
     statusBtns += '<button type="button" class="qa-btn danger" id="qa-delete-btn" onclick="qaDelete_()">Delete\u2026</button>';
   }
+  // F48 (Cycle 28) — a DELETED recording, opened from the Log: the server
+  // refuses every status change, so none is offered. Its reviewer can be let go.
+  const deleted = Number(r.deletedMs) > 0;
+  if (deleted) {
+    statusBtns = (r.assignee && (r.assignee === d.self || d.isManager))
+      ? '<button type="button" class="qa-btn" id="qa-release-btn" onclick="qaAssign_(\'' + esc(r.fileId) + '\', \'\')">Release</button>' : '';
+  }
   host.innerHTML =
     '<button type="button" class="qa-btn" onclick="qaBackToQueue_()">' +
       (typeof icon === 'function' ? icon('chevronLeft', 14) : '') + ' Queue</button>' +
     '<div class="qa-det-title">' + esc(qaRecName_(r)) + '</div>' +
     qaStatusPillHtml_(r.status) +
+    (deleted ? '<span class="qa-gone-pill">deleted</span>' : '') +
     (r.status === 'skipped' && r.skipReason ? '<span class="qa-note" style="margin:0">' + esc(r.skipReason) + '</span>' : '') +
     qaAssigneePillHtml_(r, d.self) +
     '<div class="qa-det-actions">' + statusBtns + '</div>' +
@@ -1595,6 +1788,7 @@ function qaRenderTimeline_() {
   const host = document.getElementById('qa-timeline');
   if (!host) return;
   const dur = QA_STATE.durationSec;
+  host.hidden = !(dur > 0);   // F52: no length, no timeline — never an empty bar
   let html = '<div class="qa-tl-cursor" id="qa-tl-cursor" style="left:0%"></div>';
   if (dur > 0) {
     html += QA_STATE.comments.map(function (c) {
@@ -1631,7 +1825,9 @@ function qaRenderComments_() {
   const host = document.getElementById('qa-comments');
   if (!host) return;
   if (!QA_STATE.comments.length) {
-    host.innerHTML = '<div class="qa-empty">No comments yet — play the recording and comment at the moments worth flagging.</div>';
+    host.innerHTML = qaReviewFrozen_(QA_STATE.det)
+      ? '<div class="qa-empty">No comments were made on this recording.</div>'
+      : '<div class="qa-empty">No comments yet — play the recording and comment at the moments worth flagging.</div>';
     return;
   }
   host.innerHTML = QA_STATE.comments.map(function (c) {
@@ -1823,6 +2019,8 @@ function qaRenderScoreForm_() {
   const host = document.getElementById('qa-score-form');
   if (!host) return;
   const crit = QA_STATE.criteria || [];
+  // FO-28-32 — frozen: what was scored is listed below; no form to score again.
+  if (qaReviewFrozen_(QA_STATE.det)) { host.innerHTML = qaFrozenNoteHtml_('no score can be added or changed.'); return; }
   if (!crit.length) { host.innerHTML = ''; return; }
   host.innerHTML =
   '<div class="qa-score-anchors" aria-hidden="true"><span>1 · missed</span><span>3 · met</span><span>5 · exemplary</span></div>' +
@@ -2042,7 +2240,7 @@ function qaRenderStats_(d) {
     } };
   }));
   html += agents.length
-    ? '<div class="m-table-wrap">' + mtRenderTable_({ columns: cols, rows: agents }) + '</div>'
+    ? '<div class="qa-stats-table">' + mtRenderTable_({ columns: cols, rows: agents }) + '</div>'   // F93: one wrapper (it was nested in a second .m-table-wrap); the criteria headers wrap
     : '<div class="qa-empty">No recordings indexed yet — stats appear once recordings are synced and attributed to agents.</div>';
   // Phase 3 — calibration: recordings scored by 2+ reviewers, widest spread
   // first. FACTS ONLY (the Coverage rule): the table reports the disagreement,
@@ -2140,8 +2338,11 @@ function qaRenderMyReviews_(d) {
       // defensive.
       '<div class="qa-myrev-audio" id="qa-mra-' + esc(r.fileId) + '" style="margin:4px 0 8px">' +
         (r.manual ? '<span class="qa-manual-pill">no recording</span>' :
+          // F48 (Cycle 28): a recording a manager deleted is marked, and offers no playback (the server refuses it too).
+          (Number(r.deletedMs) > 0 ? '<span class="qa-gone-pill" style="margin-left:0">recording deleted</span> ' +
+            '<span class="qa-note" style="margin:0">A manager deleted this recording from the QA queue. The review is kept.</span>' :
           (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill" style="margin-left:0">audio removed</span>' :
-          '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>')) +
+          '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>'))) +
       '</div>' +
       ((r.scorecards || []).length
         ? qaScorecardListHtml_(r.scorecards, d.criteria)
@@ -2539,6 +2740,7 @@ function qaLogCardHtml_(e, d) {
           ? '<button type="button" class="qa-log-name" onclick="qaLogOpen_(\'' + esc(e.fileId) + '\')">' + esc(title) + '</button>'
           : '<span class="qa-log-name" style="cursor:default">' + esc(title) + '</span>') +
         (e.manual ? '<span class="qa-manual-pill">no recording</span>' : '') +
+        (e.deleted ? '<span class="qa-gone-pill">deleted</span>' : '') +
         (e.recordingStatus ? qaStatusPillHtml_(e.recordingStatus) : '') +
       '</div>' +
       '<div class="qa-log-meta">' +
@@ -2815,6 +3017,22 @@ function qaUploadTally_(items) {
   });
   return t;
 }
+/** PURE (Node-pinned) — F52 (Cycle 28): the toast that ends a run, from the
+ *  tally of the rows THIS run settled. A run that added nothing is never a
+ *  success: "0 recordings added" in green read as done when every file had
+ *  been skipped (empty, over the cap, not audio). Already-in-the-queue files
+ *  are named, and a run where that is ALL that happened is plain information. */
+function qaUploadEndToast_(t) {
+  var added = Number(t && t.added) || 0, dup = Number(t && t.dup) || 0, skipped = Number(t && t.skipped) || 0, failed = Number(t && t.failed) || 0;
+  var bits = [];
+  if (dup) bits.push(dup + ' already in the queue');
+  if (skipped) bits.push(skipped + ' skipped');
+  if (failed) bits.push(failed + ' not added');
+  var head = added ? added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue' : 'No recordings added';
+  var msg = head + (bits.length ? ' \u00b7 ' + bits.join(' \u00b7 ') : '') + (skipped || failed ? ' \u2014 see the list' : '');
+  var tone = (skipped || failed) ? 'toast-warn' : (added ? 'toast-success' : 'toast-info');
+  return { msg: msg, tone: tone };
+}
 function qaUploadListHtml_() {
   var items = QA_UPLOAD.items;
   if (!items.length) return '';
@@ -2900,6 +3118,9 @@ function qaUploadRun_() {
   QA_UPLOAD.running = true;
   QA_UPLOAD.stop = false;
   var added = 0;
+  // F52 (Cycle 28): the rows THIS run settled — the list also holds earlier
+  // runs' rows until it is cleared, and the toast is about this one.
+  QA_UPLOAD.items.forEach(function (it) { if (it.status !== 'wait') it.prior = true; });
   var endAll = function (why) {
     QA_UPLOAD.items.forEach(function (it) { if (it.status === 'wait') { it.status = 'stop'; it.msg = why; } });
   };
@@ -2919,9 +3140,9 @@ function qaUploadRun_() {
     QA_UPLOAD.running = false;
     QA_UPLOAD.stop = false;
     qaUploadPaint_();
-    var t = qaUploadTally_(QA_UPLOAD.items);
-    showToast(added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue' + (t.failed ? ' · ' + t.failed + ' not added — see the list' : ''),
-      t.failed ? 'toast-warn' : 'toast-success');
+    var end = qaUploadEndToast_(qaUploadTally_(QA_UPLOAD.items.filter(function (it) { return !it.prior; })));
+    QA_UPLOAD.items.forEach(function (it) { it.prior = true; });
+    showToast(end.msg, end.tone);
     if (added && currentView === 'qaQueue' && !QA_STATE.det) qaLoadQueue_();
   });
 }
@@ -2971,6 +3192,7 @@ function qaUploadOne_(item) {
         return qaUploadRpc_('qaUploadFinish', [meta]);
       }).then(function (f) {
         if (!f.success) return fail(f.error || 'it could not be added to the queue', f.fatal);
+        if (f.duplicate) { item.status = 'dup'; return {}; }   // F52: the same file was finished first under another id
         item.status = 'done'; item.agent = f.agent || ''; item.agentMatched = !!f.agentMatched; item.msg = f.agentNote || '';
         return {};
       });

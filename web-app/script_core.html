@@ -321,6 +321,7 @@ window.addEventListener('unhandledrejection', function (e) {
 //  INIT
 // ════════════════════════════════════════════════════════════════════════════
 window.addEventListener('load', () => {
+  try { mtScrollCueInit_(); } catch (e) {}   // F93 (Cycle 28): the one scroll cue for every table
   BOOT_T.stateStart = bootNow_();   // stamped BEFORE the call — a synchronously-answered RPC (the DOM harness) must still measure
   google.script.run
     .withSuccessHandler(state => {
@@ -885,6 +886,11 @@ function notifyPrefsHtml_(st) {
   var res = st.res || {};
   if (res.error) return '<div class="np-err" role="alert">' + icon('warning', 13) + ' ' + esc(res.error) + '</div>';
   var html = '<p class="np-note">Turn off an email you do not need. What it tells you still shows in the app — each line says where.</p>';
+  // F30 (Cycle 28): which emails ride the daily brief is the SERVER's to say
+  // (`viaBrief`, from the one rule the brief and the digests read) — the note
+  // here was a sentence of its own, and it never showed (a wrong flag key).
+  var briefRow = res.briefOn ? (res.types || []).filter(function (t) { return t.key === res.briefKey; })[0] : null;
+  var viaBrief = res.briefOn ? (res.types || []).filter(function (t) { return t.viaBrief; }) : [];
   NOTIFY_PREFS_GROUPS_.forEach(function (g) {
     var rows = (res.types || []).filter(function (t) { return t.group === g[0]; });
     if (!rows.length) return;
@@ -892,15 +898,19 @@ function notifyPrefsHtml_(st) {
       var busy = !!(st.busy && st.busy[t.key]);
       return '<div class="np-row">' +
         '<div class="np-text"><div class="np-label" id="np-l-' + esc(t.key) + '">' + esc(t.label) + '</div>' +
-          '<div class="np-inapp">In the app: ' + esc(t.inApp) + '</div></div>' +
+          '<div class="np-inapp">In the app: ' + esc(t.inApp) + '</div>' +
+          (res.briefOn && t.viaBrief && t.on ? '<div class="np-inapp" data-np-via="' + esc(t.key) + '">By email: ' +
+            (briefRow && briefRow.on ? 'inside your daily brief' : 'on its own, while your daily brief is off') + '</div>' : '') + '</div>' +
         '<button type="button" class="np-switch' + (t.on ? ' is-on' : '') + '" role="switch" aria-checked="' + (t.on ? 'true' : 'false') + '"' +
           ' aria-labelledby="np-l-' + esc(t.key) + '" data-np-key="' + esc(t.key) + '"' + (busy ? ' disabled aria-busy="true"' : '') +
           ' onclick="notifyPrefsToggle_(this)"><span class="np-knob" aria-hidden="true"></span><span class="np-state">' + (t.on ? 'Email on' : 'Email off') + '</span></button>' +
       '</div>';
     }).join('') + '</div>';
   });
-  if (res.briefOn) {
-    html += '<p class="np-note">The manager daily brief is on, so the missed clock-out summary, the urgent-note digest, your team\'s overdue items and the department-request reminder arrive inside it. Turning the brief off here stops that email too — the app still shows each of them.</p>';
+  if (res.briefOn && viaBrief.length) {
+    html += '<p class="np-note" data-np-brief="1">The manager daily brief is on. It carries these in one morning email, in place of an email each: ' +
+      viaBrief.map(function (t) { return esc(t.label); }).join('; ') +
+      '. Turn one of them off and your brief leaves it out. Turn the brief off and each one you left on is sent on its own, as it was before the brief.</p>';
   }
   if ((res.always || []).length) {
     html += '<div class="np-group"><h3 class="np-gh">Always emailed</h3>' + res.always.map(function (a) {
@@ -2093,6 +2103,9 @@ function tsvRow_(cells) {
 function copyWithFeedback_(text, opts) {
   var o = opts || {};
   copyText_(text, function (ok) {
+    // F58 (Cycle 28): `done(ok)` — a caller whose page SAYS the outcome (the
+    // intake note-draft dialog's status line) reads it here, not by assuming.
+    if (typeof o.done === 'function') { try { o.done(!!ok); } catch (e) {} }
     if (ok) {
       if (o.el) flashCopied(o.el);
       if (!o.silent) showToast(o.ok || 'Copied', 'toast-success');
@@ -2382,7 +2395,53 @@ function mtDateRangeToggle_(scope, rowId) {
 //   empty:   html shown when rows is empty
 //   tableClass: an extra class on the <table> (charset-restricted) — optional
 //   dataLabels: true → every <td> carries data-label="<column label>", so a
-//            caller's narrow-screen rule can lay a row out as a card — optional
+//            caller's narrow-screen rule can lay a row out as a card — optional.
+//            With tableClass 'mt-cards' the shared fold does it (F93, Cycle 28).
+/** PURE (Node-pinned) — F93 (Cycle 28): which side(s) of a sideways scroller
+ *  hold more than is showing: '', 'right', 'left' or 'both'. A pixel of
+ *  rounding is not "more". */
+function mtScrollCueState_(scrollLeft, scrollWidth, clientWidth) {
+  var max = Number(scrollWidth) - Number(clientWidth);
+  if (!(max > 1)) return '';
+  var x = Number(scrollLeft) || 0;
+  var left = x > 1, right = x < max - 1;
+  return left && right ? 'both' : right ? 'right' : left ? 'left' : '';
+}
+/** F93 — ONE scroll cue for every table: each `.m-table-wrap` says which way
+ *  it holds more (`data-more`), and the stylesheet fades that edge. Written
+ *  only when it changed, so the observer below never feeds itself. */
+function mtScrollCueSync_() {
+  MT_CUE_QUEUED = false;
+  var els = document.querySelectorAll('.m-table-wrap');
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i], want = mtScrollCueState_(el.scrollLeft, el.scrollWidth, el.clientWidth);
+    if ((el.getAttribute('data-more') || '') === want) continue;
+    if (want) el.setAttribute('data-more', want); else el.removeAttribute('data-more');
+  }
+}
+var MT_CUE_QUEUED = false;
+function mtScrollCueQueue_() {
+  if (MT_CUE_QUEUED) return;
+  MT_CUE_QUEUED = true;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(mtScrollCueSync_); else setTimeout(mtScrollCueSync_, 16);
+}
+/** Wired ONCE at boot: a table is drawn (any change under <body>), scrolled
+ *  sideways (scroll does not bubble — the listener captures), or its room
+ *  changes (a resize). No table registers itself, so none can be missed. */
+function mtScrollCueInit_() {
+  if (mtScrollCueInit_.done) return;
+  mtScrollCueInit_.done = true;
+  document.addEventListener('scroll', function (e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains('m-table-wrap')) mtScrollCueQueue_();
+  }, true);
+  window.addEventListener('resize', mtScrollCueQueue_);
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver(mtScrollCueQueue_).observe(document.body, { childList: true, subtree: true });
+  }
+  mtScrollCueQueue_();
+}
+
 function mtRenderTable_(opts) {
   opts = opts || {};
   var cols = opts.columns || [];
@@ -2442,8 +2501,51 @@ function mtRenderTable_(opts) {
     return tr;
   }).join('');
   var tcls = opts.tableClass ? ' ' + String(opts.tableClass).replace(/[^\w -]/g, '') : '';
-  return '<div class="m-table-wrap"><table class="m-table' + tcls + '"><thead><tr>' + thead +
+  // F93 (Cycle 28): a table that pins its action column says so on the WRAP,
+  // where the scroll cue is drawn — a pinned table's cue is not the edge fade.
+  var pinAttr = /(^| )mt-pin( |$)/.test(tcls) ? ' data-pin="1"' : '';
+  // F88 (Cycle 28): likewise a table whose FIRST (name) column sticks — its
+  // left-edge cue is a rule on that cell, never the fade, which would cover it.
+  if (/(^| )mt-stick( |$)/.test(tcls)) pinAttr += ' data-stick="1"';
+  return mtCardSortHtml_(opts, tcls) + '<div class="m-table-wrap"' + pinAttr + '><table class="m-table' + tcls + '"><thead><tr>' + thead +
     '</tr></thead><tbody>' + body + '</tbody></table></div>';
+}
+/** FO-28-45 (Cycle 28, the operator 2026-12-17): a sortable table that folds
+ *  to cards below 1024px (`mt-cards`) loses its header row, and with it the
+ *  only way to re-sort — the QA queue kept the order it was last given. A
+ *  "Sort by" select and a direction button stand in for the header there
+ *  (shown by the fold's own media rule, hidden above it), calling the SAME
+ *  handler the headers call: a new key takes that key's default direction, the
+ *  button flips the current one. '' for any other table. */
+function mtCardSortHtml_(opts, tcls) {
+  if (!opts.onSort || !/(^| )mt-cards( |$)/.test(tcls || '')) return '';
+  var cols = (opts.columns || []).filter(function (c) { return c.sortable && c.label; });
+  if (!cols.length) return '';
+  var sort = opts.sort || {};
+  var safeFn = String(opts.onSort).replace(/[^\w.$]/g, '');   // cycle-11 L-15: a code identifier, not escaped text
+  var opt = cols.map(function (c) {
+    var k = String(c.key).replace(/[^\w.$-]/g, '');
+    return '<option value="' + k + '"' + (sort.key === c.key ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+  }).join('');
+  var known = cols.some(function (c) { return c.key === sort.key; });
+  var dirLabel = sort.dir === 'asc' ? 'Ascending' : 'Descending';
+  var curKey = known ? String(sort.key).replace(/[^\w.$-]/g, '') : '';
+  return '<div class="mt-cardsort" data-mt-sort="' + safeFn + '">' +
+    '<label>Sort by <select aria-label="Sort by" onchange="' + safeFn + '(this.value);mtCardSortRefocus_(\'' + safeFn + '\',\'select\')">' +
+      (known ? '' : '<option value="" selected disabled>Choose</option>') + opt + '</select></label>' +
+    (known ? '<button type="button" class="refresh-btn mt-cardsort-dir" aria-label="' + dirLabel + ' — reverse the order" title="Reverse the order"' +
+      ' onclick="' + safeFn + '(\'' + curKey + '\');mtCardSortRefocus_(\'' + safeFn + '\',\'button\')">' +
+      (sort.dir === 'asc' ? '▲' : '▼') + ' ' + dirLabel + '</button>' : '') +
+    '</div>';
+}
+/** FO-28-45 — the handler re-renders the table, and the control that was used
+ *  goes with it (g141); focus returns to its twin in the new markup. */
+function mtCardSortRefocus_(fn, which) {
+  try {
+    var bar = document.querySelector('.mt-cardsort[data-mt-sort="' + String(fn).replace(/[^\w.$]/g, '') + '"]');
+    var el = bar && bar.querySelector(which === 'button' ? 'button' : 'select');
+    if (el) el.focus();
+  } catch (_) {}
 }
 
 // ── Runtime feature toggles ────────────────────────────────────────────
@@ -2881,7 +2983,7 @@ function presenceBind_() {
 // never stops long enough, so the card never lands on a call in progress.
 var NEWDAY_IDLE_MS = 4 * 60 * 60 * 1000;
 var NEWDAY_PING_WAIT_MS = 4000;    // the reload waits this long at most for the ping's answer
-var NEWDAY = { lastUseMs: 0, lastUseDay: '', open: false, starting: false, state: null, err: '', bound: false };
+var NEWDAY = { lastUseMs: 0, lastUseDay: '', open: false, starting: false, state: null, err: '', bound: false, kept: false };
 /** PURE (Node-pinned) — is this use the first of a new day? */
 function newDayDue_(lastUseDay, lastUseMs, today, nowMs, idleMs) {
   if (!lastUseDay || !today || lastUseDay === today) return false;
@@ -2902,6 +3004,10 @@ function newDayInit_() {
 /** true = the card is (now) open: it is shown when due. */
 function newDayCheck_() {
   if (NEWDAY.open) return true;
+  // F45 (Cycle 28): "Keep this window" put the card away so unsaved work can be
+  // reached and saved. Until Start my day (on the bar) the day has still not
+  // started: gestures are held as before, and the card is not raised again.
+  if (NEWDAY.kept) return true;
   var today = newDayToday_();
   if (!newDayDue_(NEWDAY.lastUseDay, NEWDAY.lastUseMs, today, Date.now(), NEWDAY_IDLE_MS)) return false;
   newDayOpen_();
@@ -2943,8 +3049,18 @@ function newDayOpen_() {
   NEWDAY.open = true; NEWDAY.starting = false; NEWDAY.state = null;
   // The one way out is Start my day: the hook keeps the card open for Escape,
   // the backdrop and any close path (a hook may refuse — INV-145).
-  ensureOverlay('newday-overlay', { labelledBy: 'newday-h', extraClass: 'overlay-above-panels', onClose: function () {} });
+  // F45 (Cycle 28): the one exception is "Keep this window" — newDayKeep_.
+  ensureOverlay('newday-overlay', { labelledBy: 'newday-h', extraClass: 'overlay-above-panels', onClose: function () {
+    if (!NEWDAY.kept) return;
+    var ov = document.getElementById('newday-overlay');
+    if (ov) ov.classList.remove('open');
+  } });
   newDayPaint_();
+  // F45 (Cycle 28): focus lands on the card itself, never on Start my day — the
+  // card is raised BY a keystroke, and the next one (Enter, Space) would have
+  // accepted it unread. Tab reaches the button.
+  var box = document.querySelector('#newday-overlay .nd-modal');
+  if (box) { try { box.focus(); } catch (e) {} }
   try {
     google.script.run
       .withSuccessHandler(function (s) { if (!NEWDAY.open) return; NEWDAY.state = s || { error: 'No answer.' }; newDayPaint_(); })
@@ -2964,7 +3080,7 @@ function newDayDayText_(iso) {
 /** PURE-ish (Node-pinned) — the card's markup for the state. */
 function newDayHtml_(st, since, starting) {
   var line = newDayStatus_(st);
-  return '<div class="modal nd-modal" onclick="event.stopPropagation()">' +
+  return '<div class="modal nd-modal" tabindex="-1" onclick="event.stopPropagation()">' +
     '<div class="nd-kicker">New day</div>' +
     '<div class="modal-title" id="newday-h">Start your day in Team Tools</div>' +
     '<p class="nd-lead">This window was last used ' + (newDayDayText_(since) ? 'on ' + esc(newDayDayText_(since)) : 'on an earlier day') +
@@ -2977,7 +3093,35 @@ function newDayHtml_(st, since, starting) {
 function newDayPaint_() {
   var ov = document.getElementById('newday-overlay');
   if (!ov) return;
+  // F45 (Cycle 28): the status answer repaints the card; the focus stays where
+  // it was (the card, or the button) rather than falling to the page (g141).
+  var ae = document.activeElement, onBtn = !!(ae && ae.id === 'newday-go'), inside = !!(ae && ov.contains(ae));
   ov.innerHTML = newDayHtml_(NEWDAY.state, NEWDAY.lastUseDay, NEWDAY.starting);
+  if (inside) {
+    var back = (onBtn && document.getElementById('newday-go')) || ov.querySelector('.nd-modal');
+    if (back) { try { back.focus(); } catch (e) {} }
+  }
+}
+/** F45 (Cycle 28) — "Keep this window" on the unsaved-work question: the card
+ *  goes away so the work can be reached and saved (its hook had refused every
+ *  close, so the answer led back to a card in front of the work), and a bar at
+ *  the top keeps Start my day one press away. Gestures stay held (newDayCheck_). */
+function newDayKeep_() {
+  NEWDAY.kept = true;
+  NEWDAY.open = false;
+  var ov = document.getElementById('newday-overlay');
+  if (ov) closeOverlay(ov, { discard: true });
+  var bar = document.getElementById('newday-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'newday-bar';
+    bar.className = 'nd-bar';
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'New day');
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = '<span>A new day — save what you were working on, then start the day.</span>' +
+    '<button type="button" class="btn-modal-ok" id="newday-bar-go" onclick="newDayStart_()">Start my day</button>';
 }
 /** What a reload would lose in this window: the page's leave guard and any
  *  open editor overlay with typed work (the g166 rule), else ''. */
@@ -3000,6 +3144,8 @@ function newDayStart_() {
   var go = function () {
     NEWDAY.starting = true;
     newDayPaint_();
+    var barGo = document.getElementById('newday-bar-go');   // F45: started from the bar
+    if (barGo) { barGo.disabled = true; barGo.setAttribute('aria-busy', 'true'); barGo.textContent = 'Starting…'; }
     var done = false;
     var finish = function () { if (done) return; done = true; _newDayLeaving = true; reloadApp_(); };
     // Today's first activity, from this click: the server-timed ping the
@@ -3014,7 +3160,7 @@ function newDayStart_() {
   var lose = newDayUnsaved_();
   if (!lose) { go(); return; }
   uiConfirm({ title: 'Start the day with unsaved work?', message: lose + '\nStarting the day reloads this window, and that is lost.',
-    confirmLabel: 'Start my day', cancelLabel: 'Keep this window', tone: 'danger' }).then(function (ok) { if (ok) go(); });
+    confirmLabel: 'Start my day', cancelLabel: 'Keep this window', tone: 'danger' }).then(function (ok) { if (ok) go(); else newDayKeep_(); });
 }
 
 function remindersStart_() {

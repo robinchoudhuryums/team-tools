@@ -43,6 +43,11 @@ const MOBILE = { width: 390, height: 844 };
 // another app, half a 1920 screen. The handbook's rail is still on screen there.
 const TABLET = { width: 800, height: 900 };
 const HALF = { width: 960, height: 900 };
+// Cycle 28 F93: a laptop, or a window beside another — ABOVE the shell's 1024px
+// fold, where the sidebar is on screen and a view has ~850px. The matrix shot
+// nothing between 960px and 1440px, which is where a seven-column table is
+// wider than its card and nothing folds.
+const LAPTOP = { width: 1100, height: 900 };
 // 26post R5: a desktop monitor — where the handbook's reading column had left ~480px blank before its rail.
 const DESKTOP = { width: 1920, height: 1000 };
 
@@ -187,7 +192,7 @@ const SCENARIOS = [
   ['handbook-saved-failed-light-mobile', {}, MOBILE, 'light', '', "hbGoSaved_(); setTimeout(function(){ HB_SV.error = 'The Handbook spreadsheet could not be opened.'; HB_SV.bookmarks = []; hbPaintSaved_(); }, 300)", HB_PAGE],
   // (Section 0.11: it holds a CRITICAL callout, whose kicker failed axe's contrast in dark mode until
   // the Batch 8 follow-ons — FO1. No other dark scenario shot one without high contrast.)
-  ['handbook-stale-dark-mobile',   {}, MOBILE, 'dark',  '?s=0.11', "setTimeout(function(){ HB_STALE.on = true; hbPaintStale_(); HB_SO.setUp = undefined; HB_SO.error = 'offline'; hbRepaintBar_(); }, 300)", HB_PAGE],
+  ['handbook-stale-dark-mobile',   {}, MOBILE, 'dark',  '?s=0.11', "setTimeout(function(){ HB_STALE.on = true; hbPaintStale_(); HB_SO.setUp = undefined; HB_SO.error = 'offline'; hbRepaintBar_(); }, 300)", { page: 'handbook', uncovered: ['#hb-quizbar [data-hb-bar="retry"]'] }],   // Cycle 28 F86: Try again stays on screen beside the wrapped line
   // HBR2 — a chapter opened at its top (the masthead as a banner, the side column), and Suggest a topic.
   ['handbook-chapter-light-wide',  {}, WIDE,   'light', '', "setTimeout(function(){ MANUAL_HOST.openItem('man-0-2', '', { chapter: true }); setTimeout(function(){ document.getElementById('kb-main').scrollTop = 0; }, 900); }, 300)", HB_PAGE],
   ['handbook-suggest-topic-light-mobile', {}, MOBILE, 'light', '', HB_SEARCH + "; setTimeout(function(){ hbSuggestTopic_(); }, 600)", HB_PAGE],
@@ -232,7 +237,8 @@ const SCENARIOS = [
   // HBR4 — a manager's Mine view, the Display panel in dark, the form viewer's frame on a wide screen.
   ['handbook-training-mine-light-wide', {}, WIDE, 'light', '', "hbGoTraining_(); setTimeout(function(){ hbTrTab_('mine'); }, 400)", HB_PAGE],
   ['handbook-display-dark-mobile', {}, MOBILE, 'dark', '', "setTimeout(function(){ hbOpenDisplay_(); }, 300)", HB_PAGE],
-  ['handbook-form-view-light-wide', {}, WIDE, 'light', '', "hbOpenForm_('form-eaa')", HB_PAGE, { wait: 1500 }],
+  // Cycle 28 F85: the viewer's Download / Close row is inside the dialog (`covered`). (The wait was an EIGHTH entry, which nothing read.)
+  ['handbook-form-view-light-wide', {}, WIDE, 'light', '', "hbOpenForm_('form-eaa')", { page: 'handbook', wait: 1500, uncovered: ['.hb-fv .modal-footer'] }],
   ['handbook-quiz-editor-light-wide', {}, WIDE, 'light', '', "hbGoTraining_(); setTimeout(function(){ hbEditTeamQuiz_('tq-00000000000a'); }, 400)", HB_PAGE],
   ['handbook-plan-editor-light-mobile', {}, MOBILE, 'light', '', "hbGoTraining_(); setTimeout(function(){ hbEditPlan_('pl-000000000001'); }, 400)", HB_PAGE],
   // HB2.3 — the Display panel; the largest text with wide spacing, high
@@ -297,6 +303,11 @@ const SCENARIOS = [
   ['manage-needs-all-dark-half',  { tool: 'manage', tab: 'manage' }, HALF, 'dark',  '', "mgrNeedsTab_('all', true)"],
   ['manage-light-half',           { tool: 'manage', tab: 'manage' }, HALF, 'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   // FR2 (cycle 26): the notice a partly failed bulk approve shows — each request's own reason, one button; the phone is where a long reason wraps.
+  // Cycle 28 FO-28-26 (Batch 16): the adjustment queue with one request ticked and one being decided (dimmed,
+  // F42) — the bulk bar counts the tick. Every earlier Manage shot drew the queue untouched.
+  ['manage-adjust-ticked-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '',
+    "mgrNeedsTab_('adjust', true); setTimeout(function () { var b = document.querySelectorAll('.mgr-adj-chk'); if (b[0]) b[0].checked = true; if (b[1]) adjMarkDeciding_([b[1].getAttribute('data-req-id')], true); adjBulkSync_(); }, 900)",
+    { uncovered: ['#mgr-adjust-queue .mgr-adj-chk:checked'] }],
   ['manage-bulkfail-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '',
     "mgrBulkFailDialog_('Approved', 2, [{ who: 'Nina Patel', date: '2026-11-12', error: 'This request was already Approved by another manager.' }, { who: 'Sam Ortiz', date: '2026-11-13', error: 'Cannot edit dates more than 30 days back.' }])"],
   ['cn-log-light-wide',     { tool: 'callNotes', tab: 'callNotes' },  WIDE, 'light', ''],
@@ -345,6 +356,13 @@ const SCENARIOS = [
   ['metrics-range-split-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '', "mMyPreset_('7d')"],
   ['metrics-range-split-dark-mobile', { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '', "mMyPreset_('7d')"],
   ['metrics-team-spanish-dark-tablet', { tool: 'timeClock', tab: 'metricsTeam' }, TABLET, 'dark', '?teamrange=7d'],
+  // Cycle 28 F29: Team Metrics AS A REP — the allow-list view (no per-rep
+  // table), one trend day withheld and said; and a window two colleagues
+  // filled, where every figure is a dash with its reason. The phone shot is
+  // the one that shows whether the reason wraps inside its cell.
+  ['metrics-team-rep-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d&role=rep'],
+  ['metrics-team-rep-held-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d&role=rep&teamcohort=2'],
+  ['metrics-team-rep-held-dark-mobile', { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=7d&role=rep&teamcohort=2'],
   ['intake-light-wide',     { tool: 'intake',    tab: null },         WIDE, 'light', ''],
   ['intake-catalog-light-wide', { tool: 'intake', tab: 'intakeCatalog' }, WIDE, 'light', ''],
   // 2026-08-31 coverage pass — the matrix covered 18 of 29 registry tabs.
@@ -439,6 +457,11 @@ const SCENARIOS = [
   ['coaching-light-mobile',      { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', ''],
   ['coaching-mine-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '?role=rep'],
   ['coaching-error-light-wide',  { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '?failrpc=getCoachingDashboard'],
+  // Cycle 28 FO-28-26 (Batch 16): the roster read answered `{error}` — the board's warning (F77); and the drawer
+  // opened from Mine while its own roster read has not answered — the "Loading employees…" picker (F71).
+  ['coaching-rosterfail-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '?fixture=rosterfail'],
+  ['coaching-drawer-loading-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '?hangrpc=getEmployeesList',
+    "coachSwitchMode_('mine'); setTimeout(function () { coachOpenDrawer_(null); }, 600)", { uncovered: ['#coach-emp'] }],
   // Batch F (operator 2026-11-02): the 1-on-1 log dialog (wide and phone) and a coaching item's screenshot.
   ['coaching-1on1-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenOneOnOne_('E-1042')"],
   ['coaching-1on1-dark-mobile',  { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', "coachOpenOneOnOne_('E-1042')"],
@@ -485,8 +508,13 @@ const SCENARIOS = [
   ['empdocs-letterhead-dark-mobile', { tool: 'develop', tab: 'myDocs' }, MOBILE, 'dark', '', "edOpenDoc_('d-signed')", { wait: 1200 }],
   ['empdocs-issue-preview-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '',
     "setTimeout(function () { var e = document.getElementById('ed-is-emp'); if (e) { e.value = e.options[1] ? e.options[1].value : ''; e.dispatchEvent(new Event('change')); } var t = document.getElementById('ed-is-title'); if (t) t.value = 'Remote work policy'; var b = document.getElementById('ed-is-body'); if (b) b.value = ':::center\\n**Remote work policy**\\n:::\\n\\nYou may work from home on Fridays with your manager\u2019s approval.\\n\\n[signature]'; var p = document.querySelector('[data-ed-wp=\\\"preview\\\"]'); if (p) p.click(); var w = document.getElementById('ed-is-wp'); if (w) w.scrollIntoView(); }, 800);", { wait: 1800 }],
+  // Cycle 28 FO-28-26 (Batch 16): the employee list answered `{error}` — Issue Docs' warning under the picker (F77).
+  ['empdocs-issue-rosterfail-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '?fixture=rosterfail',
+    "setTimeout(function () { var w = document.getElementById('ed-is-emp-warn'); if (w) w.scrollIntoView({ block: 'center' }); }, 1200)", { uncovered: ['#ed-is-emp-warn .tr-qed-warn'] }],
   ['empdocs-letterheads-admin-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '',
-    "cnAdminTab_('config'); setTimeout(function () { var h = document.getElementById('ed-admin-lh'); if (h) h.scrollIntoView(); }, 1000);", { wait: 2000 }],
+    // F84 (Cycle 28): the card is folded since 26post R14 — open it, or the editor is never drawn. No scroll: a
+    // wide shot is the whole page, and a scrolled one has the sticky tab strip and jump bar painted over the card.
+    "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('letterheads', true); }, 1000);", { wait: 2000 }],
   ['empdocs-copy-letterhead-light-wide', { tool: 'develop', tab: 'myDocs' }, WIDE, 'light', '',
     "edOpenDoc_('d-signed'); setTimeout(function () { var b = document.querySelector('[data-ed-copy=\\\"print\\\"]'); if (b) b.click(); }, 1300);", { wait: 3200 }],
   ['admin-light-wide',        { tool: 'manage',    tab: 'callNotesAdmin' },  WIDE, 'light', ''],
@@ -577,6 +605,8 @@ const SCENARIOS = [
   // genuinely-empty store (`?fixture=empty` — coverage + recordings empty
   // states), and the two-pane detail at a phone width.
   ['qa-queue-dark-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'dark', ''],
+  // FO-28-45 (Cycle 28 Batch 17): the folded queue's "Sort by" select and direction button in dark mode.
+  ['qa-queue-dark-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'dark', ''],
   ['qa-queue-empty-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '?fixture=empty'],
   ['qa-detail-light-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'light', '', "qaOpenDetail_('qaFileBbbbbbbb2')"],
   // QA Phase 2 — the per-agent stats table (mtRenderTable_ with dynamic
@@ -587,6 +617,9 @@ const SCENARIOS = [
   // recording; the empty twin and the cold failure per the C7 rule.
   ['qa-log-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', ''],
   ['qa-log-light-mobile', { tool: 'qa', tab: 'qaLog' }, MOBILE, 'light', ''],
+  // Cycle 28 FO-28-29 (Batch 16): the Log draws Yes AND No check chips — the only
+  // dark scenario that measures the "no" chip (F90 fixed the "yes" one).
+  ['qa-log-dark-mobile', { tool: 'qa', tab: 'qaLog' }, MOBILE, 'dark', ''],
   ['qa-log-empty-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', '?fixture=empty'],
   ['qa-log-error-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', '?failrpc=getQaLog'],
   ['qa-log-new-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', '', "qaLogNew_()"],
@@ -600,6 +633,14 @@ const SCENARIOS = [
   // form + list, comment timeline. Opened via the post hook (the sched-modal
   // precedent).
   ['qa-detail-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '', "qaOpenDetail_('qaFileBbbbbbbb2')"],
+  // Cycle 28 F46 + F48: a recording the capped list does not hold opens through
+  // the get-one read — here one a manager deleted after its review was shared
+  // (no status actions, the agent read-only, Unshare the one thing offered);
+  // and F47: the queue whose tail read left rows of the period out.
+  ['qa-detail-deleted-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '', "qaOpenDetail_('qaFileOlderDel9')"],
+  ['qa-detail-deleted-dark-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'dark', '', "qaOpenDetail_('qaFileOlderDel9')"],
+  ['qa-queue-cut-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '',
+    "QA_STATE.queue.tailCut = { rows: 640, scanned: 2000, inPeriod: 9, doneInPeriod: 4 }; QA_STATE.queue.total = 1850; qaRenderQueue_();"],
   // F8 (cycle 18): Time / PTO is the most recently RESTRUCTURED rep-facing page
   // (consolidated to one page 2026-08-18 — quick-actions card + stacked rail)
   // and was shot only at 1440px, so the stacking of that new rail was never on
@@ -782,8 +823,27 @@ const SCENARIOS = [
   // 26post L: the folded Config cards two to a row in People, Email and Data — an open card spans its row; one column at 960px.
   ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
   ['admin-config-light-half',       { tool: 'manage', tab: 'callNotesAdmin' }, HALF, 'light', '', "cnAdminTab_('config')"],
+  // Cycle 28 F92: scrolled, the jump bar sticks BELOW the tool tab strip — it stuck under it (`covered`).
+  ['admin-config-scrolled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar', '.tool-tab-bar'] }],
+  ['admin-config-scrolled-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar'] }],
+  // Each hook moves the PAGE only (window.scrollTo): `scrollIntoView` also
+  // scrolls the table's own wrapper sideways — and a box with overflow:hidden —
+  // so it REACHED the cut buttons, and all six scenarios passed with the fix
+  // taken out.
+  // F93 (Cycle 28): a row's ACTIONS must be in reach — pinned on a laptop, on
+  // the card below 1024px. MEASURED before the fix: the QA queue 1155px in
+  // 852px at 1100px (Open / Release / Assign off the edge), Team Punches' day
+  // table 1040px in 806px (the edit pencil off the edge), Team Members clipped
+  // with no scroll from 901px to 1123px (Dates and Offboard cut).
+  ['qa-queue-actions-light-laptop', { tool: 'qa', tab: 'qaQueue' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
+  ['qa-queue-actions-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
+  ['manage-punches-light-laptop', { tool: 'manage', tab: 'manage' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  ['manage-punches-light-half',   { tool: 'manage', tab: 'manage' }, HALF,   'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  ['admin-team-light-laptop', { tool: 'manage', tab: 'callNotesAdmin' }, LAPTOP, 'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
+  ['admin-team-light-half',   { tool: 'manage', tab: 'callNotesAdmin' }, HALF,   'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
-  ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config')"],
+  // F84 (Cycle 28): the strip lives in the Break schedules card, folded since 26post R14 — the failure was drawn, and never shot.
+  ['admin-config-covfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getBreakCoverage', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('breaks', true); }, 1000);", { wait: 1500 }],
 
   // A4 (2026-09-01): the Day Edit modal, rebuilt from four fixed slots to an
   // N-row break list. It had never been shot at all, which is how a modal that
@@ -859,6 +919,10 @@ const SCENARIOS = [
   ['admin-system-replycheck-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '',
     "cnAdminTab_('system'); setTimeout(function(){ cnAdminTab_('system', 'cn-sys-sec-replyreviews'); }, 700)"],   // 26post R15: the anchor opens its fold
   ['admin-system-allclear-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?fixture=empty', "cnAdminTab_('system')"],
+  // Cycle 28 FO-28-21 (Batch 16): the jobs table's Failed and "Ran in part" heartbeat rows and the delivery-log
+  // finding — the populated fixture is clean in all three (`?fixture=jobfail`, mock.js VARIANT_FIXTURES).
+  ['admin-system-jobfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?fixture=jobfail', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],
+  ['admin-system-jobfail-dark-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'dark', '?fixture=jobfail', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],
   ['admin-system-error-light-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getAutomationHealth', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   // The Drive grant the operator was actually missing (2026-09-09) — the
   // failing state of the new capability line, at both widths.
@@ -910,8 +974,9 @@ const SCENARIOS = [
   ['reference-manual-chapend-light-tablet', { tool: 'reference', tab: null }, TABLET, 'light', '', "kbOpenItem_('man-3-8'); setTimeout(function(){ var n=document.querySelector('.kb-man-chapnav'); if(n) n.scrollIntoView({ block: 'center' }); }, 500)", { minWidth: { '.kb-main': 480, '.kb-man-cn': 200 } }],
   ['reference-manual-chapend-light-mobile', { tool: 'reference', tab: null }, MOBILE, 'light', '', "kbOpenItem_('man-3-8'); setTimeout(function(){ var n=document.querySelector('.kb-man-chapnav'); if(n) n.scrollIntoView({ block: 'center' }); }, 500)", { minWidth: { '.kb-man-cn': 280 } }],
   ['training-light-tablet', { tool: 'develop', tab: null }, TABLET, 'light', ''],
-  ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', ''],
-  ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', ''],
+  // Cycle 28 F87: at 800px the board's last column — Next 1-on-1 and its Log button — is inside the card (`covered`).
+  ['coaching-light-tablet', { tool: 'develop', tab: 'coaching' }, TABLET, 'light', '', '', { uncovered: ['.coach-board [data-coach-1on1]'] }],
+  ['qa-queue-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-qa-exempt]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['[data-qa-exempt]'] }],   // F93: the coverage table's Exempt / Revoke, off the edge at 800px before the card fold
   ['admin-system-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   ['admin-config-light-tablet', { tool: 'manage', tab: 'callNotesAdmin' }, TABLET, 'light', '', "cnAdminTab_('config')"],
   ['manage-light-half', { tool: 'manage', tab: 'manage' }, HALF, 'light', ''],
@@ -988,6 +1053,34 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     await page.evaluate((code) => { try { (0, eval)(code); } catch (e) { console.error('post hook threw: ' + e.message); } }, post);
     await page.waitForTimeout(1000 + ((opts && opts.wait) || 0));   // Batch H: a post hook that draws PDF pages needs longer
   }
+  // Cycle 28 Batch 8 — (3c) A BOX SOMETHING ELSE COVERS, OR THAT IS CUT OFF. A
+  // scenario may name boxes that must be in reach as it leaves the screen
+  // (opts.uncovered: [selector]). Each is hit-tested 4px inside its four
+  // corners: a corner where something else is on top, or that is outside the
+  // window or clipped by a scroller, is reported with what was found there — and
+  // so is a selector that matches nothing. Admin → Config's jump bar stuck
+  // UNDER the tool tab strip, and the handbook's form viewer cut its own
+  // Download / Close row: 0px of overflow, no squeezed text, every check passed.
+  // Measured HERE, before the screenshots: a clipped-view scenario is scrolled
+  // to the bottom for its second shot, and the scroll position is the
+  // scenario's own (its hook's) — measured after, a button in plain reach read
+  // as "under the edge of the window".
+  const covered = opts && opts.uncovered ? await page.evaluate((sels) => sels.map((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { sel, by: null };
+    const r = el.getBoundingClientRect();
+    const pts = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4], [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4]];
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts[i][0], y = pts[i][1];
+      const hit = (x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight) ? document.elementFromPoint(x, y) : null;
+      if (!hit) return { sel, by: 'the edge of the window' };
+      if (hit !== el && !el.contains(hit)) {
+        const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/)[0] : '';
+        return { sel, by: hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : (cls ? '.' + cls : '')) };
+      }
+    }
+    return null;
+  }).filter(Boolean), opts.uncovered) : [];
   if (AXE) {
     await page.addScriptTag({ content: AXE_SRC });
     const swept = await page.evaluate(contrast.SWEEP);
@@ -1003,8 +1096,26 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
   // the stitched image — artifacts that read as bugs. Wide uses fullPage.
   const clipView = vp.width < 900;
   await page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: !clipView });
-  if (clipView) { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(OUT, name + '-bottom.png') }); }
+  // F84 (Cycle 28) — the bottom shot scrolls the box that SCROLLS. It scrolled
+  // `window`, but the handbook scrolls an inner panel and an open dialog its own
+  // body, so every handbook bottom — and twelve Team Tools ones (Dashboard
+  // Customize's Save, a PDF document's phone sign panel, Day Edit's lower half)
+  // — was byte for byte the main shot: half of each screen never photographed.
+  // The scroller is the one inside the topmost open dialog if there is one, else
+  // the largest on screen (the page included); none at all is no bottom shot.
+  // A bottom that is still the main shot is reported (`bottomSame`).
+  let bottom = null;
+  if (clipView) {
+    bottom = await page.evaluate(gate.scrollToBottom);
+    if (bottom) {
+      await page.waitForTimeout(300);
+      const bottomPath = path.join(OUT, name + '-bottom.png');
+      await page.screenshot({ path: bottomPath });
+      bottom.same = fs.readFileSync(bottomPath).equals(fs.readFileSync(path.join(OUT, name + '.png')));
+    } else {
+      try { fs.unlinkSync(path.join(OUT, name + '-bottom.png')); } catch (e) { /* none from an earlier run */ }
+    }
+  }
   const missing = await page.evaluate(() => Array.from(new Set(window.__MISSING__ || [])));
   const view = await page.evaluate(() => (typeof currentView !== 'undefined' ? currentView : '?'));
   // Cycle-16 Batch 4 — the one thing a SCREENSHOT cannot tell you. CLAUDE.md's
@@ -1096,6 +1207,8 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
     narrowText: shape.narrow,
     tooNarrow,
     offCentre,
+    covered,
+    bottom,
     mode,
     contrast: swept,
     errors: gate.keepErrors(errors, 8),   // F69: the broken-page lines are never the ones cut
@@ -1148,6 +1261,16 @@ const lopsided = report.filter((r) => (r.offCentre || []).length);
 if (lopsided.length) {
   console.log('\nOFF CENTRE (a box its scenario says sits centred is off its parent\'s centre):');
   lopsided.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.offCentre.map((n) => n.sel + ' ' + (n.off === null ? 'not found' : (n.off > 0 ? '+' : '') + n.off + 'px')).join(' · ')));
+}
+const sameBottom = report.filter((r) => r.bottom && r.bottom.same);
+if (sameBottom.length) {
+  console.log('\nBOTTOM SAME AS MAIN (the second shot scrolled and still shows the first screen — F84):');
+  sameBottom.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.bottom.what + ' moved ' + r.bottom.moved + 'px'));
+}
+const hiddenUnder = report.filter((r) => (r.covered || []).length);
+if (hiddenUnder.length) {
+  console.log('\nCOVERED (a box its scenario says must be in reach is under something else, or cut off):');
+  hiddenUnder.forEach((r) => console.log('  ' + r.name + ' @ ' + r.viewport + '  ' + r.covered.map((n) => n.sel + ' ' + (n.by === null ? 'not found' : 'under ' + n.by)).join(' · ')));
 }
 const squeezed = report.filter((r) => r.narrowText.length);
 if (squeezed.length) {
