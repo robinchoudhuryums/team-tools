@@ -2514,6 +2514,17 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   row — measured by the matrix's contrast sweep, six pairs before and none
   after. Verify: the pure pins "Cycle 28 F90…" and "Cycle 28 F94…".
 
+  **AMENDED (Cycle 28 Batch 16, FO-28-29 + FO-28-27, 2026-12-17): the `-2`
+  grey on a tint, twice more — and an inline colour no dark rule can reach.**
+  QA → Log's "No" check chip drew `--muted-2` on its tint, 4.08:1 in dark mode
+  (the "Yes" chip was one of F90's six). Team Punches' "—" placeholder on a
+  flagged (amber) row read 3.7:1 in dark mode; it was written as an inline
+  `style="color:var(--muted-2)"`, which a `[data-mode="dark"]` rule cannot
+  override, so the three dashes now carry `.tcal-dash` and take `--muted`
+  inside a dark `.tcal-row-warn`. RULE: a colour that must change by mode or by
+  row lives in a class, never inline. Verify: the pure pins "Cycle 28 F90 +
+  FO-28-29…" and "FO-28-27 (Cycle 28 Batch 16)…".
+
 <a id="g59-the-coverage-planner-counted-a-rep-on"></a>
 
 - **The Coverage planner counted a rep on lunch as PRESENT until 2026-09-03 —
@@ -3815,6 +3826,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   Reference close buttons are its known list, which only shrinks (INV-571,
   FO-28-50). Verify: the MRD-4 DOM drive and the pure pin "Cycle 28 F89…".
 
+  **AMENDED (Cycle 28 Batch 16, FO-28-50, 2026-12-17): the net excuses
+  nothing.** The three Reference close buttons are named, the known list is
+  gone, and the pin asserts that no icon-only button lacks a name (INV-571).
+
 <a id="g92-training-questions-email-managers-immediately"></a>
 
 - **Training questions email managers immediately.**
@@ -5110,6 +5125,8 @@ asserts it stays; the mutation bites.
 
 
 **A fortieth — a ceiling met by making lines longer (Cycle 28 F75, 2026-12-17).** The D2d pin held CLAUDE.md under 1,000 lines, and the file obeyed it: 999 lines, 246 KB, one index line about 20,000 characters long. Each `/sync-docs` that could not add a line added a clause to an existing one, so the pin was green over exactly the growth it existed to stop. It now measures what a reader pays for — `Buffer.byteLength` under 180,000 — and caps every line of the two index sections at 600 characters, and it fails if either section heading is missing (a renamed heading would otherwise leave the line cap checking nothing). The index was rewritten to rule · trigger · pointer, with the incidents moved behind their Detail links after a coverage check confirmed this file already held them. RULE: a size limit must measure the quantity that grows, not the one that is easiest to count. Verify: D2d and "F75:" (the m9 bite appends clauses to one gotcha line; INV-604).
+
+**A forty-first — a finding that depends on the day it is shot (Cycle 28 Batch 16, FO-28-27, 2026-12-17).** The scan measured Team Punches' "—" on a flagged row at 3.7:1 in dark mode. In this batch it measured clean: on today's date, at Batch 5's own commit, and within three days either side. Sweeping the shot's date fourteen days either way, in a scratch worktree with every clock moved by a preload not in the repository (FO-28-11), found it on two of 29 days (today +4 and +11, both Mondays): only then does the fixture's flagged row fall inside the week the table shows. The fix was re-shot on those two dates. And shooting a dimmed "deciding" row for FO-28-26 reported two low pairs that were the row's faded text — the row was not marked inactive, which was the defect (INV-611). RULES: a matrix finding that will not reproduce is a question about the date before it is a fixed bug; a contrast finding on a faded element asks first whether the element says it is inactive. Verify: the FO-28-27 pin, re-shot on the two failing dates (FO-28-65).
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel

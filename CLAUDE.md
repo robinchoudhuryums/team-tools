@@ -396,7 +396,7 @@ Ways the suite can be green and wrong, and ways a tool can eat your work.
 - **A test that APPENDS to a gate property or a LIVE tab owes `cleanupTestData` a by-key backstop — and a value it replaces, an endpoint's write included, is stashed first.** Fires when a test writes outside the TEST_ rows' own tabs, or restores a Script Property in `finally`. Verify: the F-21/F-22 pin. [Detail](docs/gotchas.md#g132-a-test-that-appends-to-a-gate)
 - **Read the server through `serverSource()` — never by FILENAME, and never by POSITION.** Fires when a pin reaches for server source: `'Code.js'` is an ALIAS for the fourteen files, and two declarations that were adjacent in one file no longer are. Verify: the F1a filename ban + F2c/F2d. [Detail](docs/gotchas.md#g113-read-the-server-through-serversource-never-by)
 - **A bite-check ends in `git checkout`, so never run one against a file with uncommitted edits — `scripts/bite.sh` refuses one and puts the file back on every exit; SCOPE every mutation with `--fn <function>`; and a push is of a commit.** Fires when you bite-check a pin. Verify: the F1-followon guard-ordering pin, extended to the span guard. [Detail](docs/gotchas.md#g65-a-bite-check-ends-in-git-checkout)
-- **Your test TOOLING lies in both directions — a green pin is not a checked one: ask what is true ONLY if it works, and DRIVE that.** Fires when you write a structural assertion, compare a value returned from the vm sandbox, or read a bite-check's verdict. [Detail](docs/gotchas.md#g116-your-test-tooling-lies-in-both)
+- **Your test TOOLING lies in both directions — a green pin is not a checked one: ask what is true ONLY if it works, and DRIVE that.** Fires when you write a structural assertion, compare a value returned from the vm sandbox, or read a bite-check's verdict, or a matrix finding that will not reproduce. Verify: the FO-28-27 date sweep. [Detail](docs/gotchas.md#g116-your-test-tooling-lies-in-both)
 - **A structural pin cannot see a ReferenceError — `no-undef` over the ONE global scope is the only static net for it — nor a syntax the browser cannot parse: every client script is held to ES2015.** Fires when you rely on source-shape pins over a function, or move a declaration out of the scope that uses it. Verify: `npm run lint:server`, bite-checked against the live `perDay` defect. [Detail](docs/gotchas.md#g118-a-structural-pin-cannot-see-a)
 - **A static net that PRE-DECLARES names the runtime does not provide silences the class it exists to catch.** Fires when you add a name to an allowlist to make a linter quiet. Verify: the F-50 pin drives the derivation over manifests the repo does not have. [Detail](docs/gotchas.md#g137-a-static-net-that-pre-declares-names)
 - **A pin whose NAME promises a behaviour must DRIVE it, and an assertion that cannot be made to fail is DELETED rather than dressed up (Batch 7, 2026-09-18).** Fires when you write a pin over a drivable function, and every time you read a NO BITE. Verify: the three rewritten pins + the width pin that says why it cannot be driven. [Detail](docs/gotchas.md#g138-a-pin-whose-name-promises-a-behaviour)
@@ -1093,8 +1093,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 15 | `TRIGGER_GROUPS` |
 | localStorage keys | 29 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 583 | `.cycle/config.md` |
-| Regression scenarios (S*) | 266 | `.cycle/config.md` |
+| Invariant library entries | 585 | `.cycle/config.md` |
+| Regression scenarios (S*) | 267 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

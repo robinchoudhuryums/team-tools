@@ -212,6 +212,15 @@ Playwright's own managed download.
   against the server's return site (run.js batch-7 pin — the INV-185 rule).
   Every scenario also reports the pre-existing Google-Fonts
   `ERR_CONNECTION_RESET` console line (no network in the sandbox) — ignore it.
+- **Variant fixtures and held reads** (Cycle 28 Batch 16): `?fixture=<name>`
+  selects a named variant in `mock.js`'s `VARIANT_FIXTURES` (`jobfail`,
+  `rosterfail`) as well as `empty`. A variant is a FUNCTION of a deep copy of
+  the populated fixture, so it changes only the shape it is about and its keys
+  stay the server's; the populated fixture is never edited for a failure.
+  `?hangrpc=a,b` leaves the named RPCs unanswered (the loading state on camera)
+  and does not count them in `__MISSING__`. What a scenario draws can depend
+  on the date it is shot (the Team Punches week): when a contrast finding will
+  not reproduce, move the shot's date before calling it fixed (FO-28-65).
 
 ## Anatomy
 

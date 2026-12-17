@@ -5615,3 +5615,33 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   Chromium only.
 - **NOT verified:** nothing ran in a deployed project; the editor suite was
   not run; S271 was not walked.
+
+## Cycle 28 Batch 16 — The this-cycle follow-ons
+
+- **Pure:** three new tests in "Cycle 28 Batch 16 — the this-cycle
+  follow-ons". "FO-28-21 + FO-28-26" — `VARIANT_FIXTURES` driven in a mock
+  window: `jobfail`'s keys against the server's return sites, its partial and
+  failed rows, the populated fixture unchanged, `rosterfail`'s `{error}`, and a
+  `?hangrpc=` read that never answers and is not counted missing (INV-610).
+  "FO-28-26: a request being decided…" — `adjSetDeciding_` sets and removes
+  `aria-busy` / `aria-disabled` (INV-611). "FO-28-27: the day table's dash…" —
+  no inline dash colour, the `.tcal-dash` class and its dark warn-row rule.
+- **Extended pins:** F89 (+ FO-28-50) lost its KNOWN list and asserts no
+  icon-only button lacks a name; F90 (+ FO-28-29) covers six pairs, the QA
+  "No" chip included; INV-472 (+ FO-27-6) refuses an elided `…_vN` key, with a
+  driven case.
+- **Visual:** seven new scenarios — `qa-log-dark-mobile`,
+  `admin-system-jobfail-light-wide`, `admin-system-jobfail-dark-mobile`,
+  `coaching-rosterfail-light-wide`, `coaching-drawer-loading-light-wide`
+  (`?hangrpc=getEmployeesList`), `empdocs-issue-rosterfail-light-wide`,
+  `manage-adjust-ticked-light-wide` — and two mock modes, `?fixture=<variant>`
+  and `?hangrpc=`. All shot clean after the fixes. FO-28-27 was found by
+  moving the shot's date ±14 days with a preload that is not in the repository
+  (FO-28-11), and re-shot on its two failing dates.
+- **DOM:** unchanged (606).
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** eight, all bite — the revision-history close name, the dark
+  "No" chip rule, the dark dash rule, an inline dash colour, `aria-disabled`
+  in `adjSetDeciding_` (`--fn`), the variant's partial status, the hang line,
+  and the elided-key check.
+- **NOT verified:** nothing ran in a deployed project; S272 was not walked.
