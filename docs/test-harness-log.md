@@ -5548,3 +5548,31 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   room-left rule, and the eleven re-shot clean. CI's visual gate passed.
 - **NOT verified:** nothing ran in a deployed project; the editor suite was
   not run; S1, S2, S205, S209 and S269 were not walked.
+
+## Cycle 28 Batch 14 — Docs and job lows
+
+- **Pure:** seven tests. "F75:" — the gotcha index lines are rule · trigger ·
+  pointer (a Detail link each, a bounded Verify) and each decision one link on
+  its own line. "F67:" — the four statements. "F17: a run skipped" — the stamp,
+  `digestSkipOf_` (a mark under a moved heartbeat is not read) and the jobs-table
+  row driven, with a derived net over every `mailSkippedOutcome_` site. "F79(a)"
+  — through the shared `eodRun_` runner (lifted out of the Seams F2 test, with
+  `readAutomationErrors_` / `parseTimestampMs_` stubs and a moved clock).
+  "F79(b)" — `notifyRepOfFormSubmission_` driven for a departed and a present
+  sender. "F62(a)" — the reminder run driven with `LockService` replaced by a
+  busy lock that records its wait. "F62(b)" — a burst through the windows.
+- **Changed pins:** D2d now measures bytes (180,000) and caps each index line
+  (600); PR4-4 and the two R1 pins accept the skip stamp's third argument (and
+  the Spanish escalation's re-stamp); the Seams F2 end-of-day drive runs
+  through `eodRun_`.
+- **DOM:** no new test; 604 passed.
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** ten, all bite — the skip mark, the client's Skipped branch,
+  the weekly skip's reason, the end-of-day guard, the reroute filter, the
+  claim's busy branch and its wait, the old count commit, a gotcha line past
+  600 characters, and the old India wording.
+- **Visual:** `admin-system-*` shot clean; a scratch drive of the Automation
+  detail fold read the weekly row as Skipped with its reason. CI's visual gate
+  passed.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S270 was not walked.

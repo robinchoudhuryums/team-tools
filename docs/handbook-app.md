@@ -414,7 +414,8 @@ sync switch and Export / Copy / Import below.
   One reader may change at most 300 sign-offs in six hours — each "I've read
   this" and each Undo is one (Cycle 28 F61). Past it a toast says "You have
   changed a lot of sign-offs in the last few hours — try again later." and
-  nothing is recorded.
+  nothing is recorded. Since Cycle 28 F62 each request in a burst counts:
+  the count is added to under a lock as it stands when the row is written.
 - **Retraining.** When a section changes and the handbook's changelog flags the
   change for retraining, a reader whose sign-off has not seen that change is
   asked again — "Changed since you read it — please read it again" — and the
@@ -449,7 +450,11 @@ sync switch and Export / Copy / Import below.
   F60 a run that sends nothing — reminders off, a weekend, a company holiday —
   does not write over a run in progress, and carries a cut-off run it finds
   (`cutOffPending`): Team progress says the run was cut off and that the next
-  run that sends will report it, and that run emails the admins. Turning
+  run that sends will report it, and that run emails the admins. Since
+  Cycle 28 F62 the run waits up to a minute for the handbook's lock
+  (`HB_REMINDERS_CLAIM_WAIT_MS`); if it is still busy while another run is
+  recorded as in progress, it stands down and records nothing — no failure,
+  no admin email. Turning
   them on is in
   [`operator-state.md`](operator-state.md#operator-the-handbook-app-hb1-2).
 - **Days** — a plan's due day and the day a sign-off was made — are the

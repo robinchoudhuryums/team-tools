@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-17 — Cycle 28 Batch 14 (docs and job lows)
+
+Adds NO operator state to set — no Script Property, tab, column or trigger. Team Tools AND the handbook app carry changes (three of the handbook's own files, no copies): push Team Tools and cut a New version, then `npm run handbook:push` and cut a New version of the handbook app. **What the operator will notice:** on Admin → System a weekend or holiday run reads "Skipped" with its reason, not OK; an end-of-day digest failure stays on the health dot for up to 23 hours after another timezone's clean hour; a filled-in-form notice whose sender has left reaches the managers whatever their own "a form you sent" setting, and form notices appear in Email deliveries (`formSubmission`); a handbook reminder run that finds the handbook busy while another run is in progress no longer emails the admins. `AUTOMATION_DIGEST_LAST_RUNS` gains auto-managed `skipped:<key>` entries. One question is the operator's: FO-28-62 — are employee-document templates meant to be inside the HR store's "never purged" promise?
+
 ## 2026-12-16 — Cycle 28 Batch 13 (tests and tooling)
 
 Adds NO operator state to set — no Script Property, tab, column or trigger. Only `web-app/Tests.js` reaches a project, with the next push. **What the operator will notice:** `npm run push:prod` refuses while anything under `web-app/` is uncommitted (commit first); `npm run push:dev` and `npm run handbook:push` refuse too unless run as `PUSH_ALLOW_DIRTY=1 npm run …` (the dev push then lists what it pushes); a push stopped with Ctrl-C leaves `.clasp.json` as committed. On production a single `test_…` function or `cleanupTestData` run from the editor refuses — use `runSmokeTests` there, and the rest on DEV.

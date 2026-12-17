@@ -1312,15 +1312,17 @@ entry says which it is.
     on a Saturday or a holiday is sent on the next workday; the urgent digest
     and the brief cover the days since the last one; a weekly digest after a
     holiday Friday covers two weeks.
-  - **On Admin → System a skipped run reads as a run** (its heartbeat is
-    stamped), so a weekend does not make a digest look stale. The Apps
-    Script execution log says `not sent today (…) — weekend` or
-    `— company holiday`.
+  - **On Admin → System a skipped run reads "Skipped"** (its heartbeat is
+    stamped, so a weekend does not make a digest look stale, and since Cycle
+    28 F17 a mark beside it says why: "— skipped: weekend; routine mail goes
+    out on workdays"). The Apps Script execution log says
+    `not sent today (…) — weekend` or `— company holiday`.
   - **The toggle:** Manage → Admin → Config → Feature toggles → **Clock
     reminders for the India team**, OFF by default. While it is off, everyone
     whose roster `PayCycle` (Employees column E) is not `biweekly` gets no
     in-app clock-in / clock-out reminder and no missed clock-out email, and
-    is left out of the managers' missed-punch list. Turn it on when the India
+    is left out of the managers' missed clock-out email (Manage Time still
+    lists anyone who clocked in and never out — corrected Cycle 28 F67). Turn it on when the India
     team starts punching in Team Tools. A rep sees the change on their next
     page load. Break reminders and the pay-week reminder are not affected.
   - **`AUTOMATION_DIGEST_LAST_RUNS` gains one key**, `coachingRecapThrough` —
@@ -2461,6 +2463,12 @@ entry says which it is.
   trigger's liveness. Absent until the first brief delivers after the deploy
   (the digests read `managerBrief` until then). Deleting it makes the next
   morning's digests send beside the brief, once.
+  **Since Cycle 28 F17 (2026-12-17)** a run skipped for a weekend or a company
+  holiday also writes `skipped:<key>` — `{at, why}`, `at` the heartbeat's own
+  stamp. The Automation jobs table reads that row "Skipped" with the reason
+  while the two stamps match; the next run that sends moves the heartbeat and
+  the mark stops applying, so nothing clears it. Auto-managed — deleting one
+  only loses the label.
 <a id="operator-consolidated-manager-daily-brief-is-off-by-default-inv-151"></a>
 - **Consolidated manager daily brief is OFF by default (INV-151).** Flip the
   `managerDailyBrief` feature toggle (Manage → Admin → Feature Toggles; it
@@ -2729,7 +2737,11 @@ entry says which it is.
   F34 (2026-12-14)** the same counter is a finding on the health dot, the
   System tab and the 9 am failure digest for 48 hours after its latest
   failure: check that the `DigestDeliveries` tab exists, is not protected
-  against the deploying account and has its header row. Rep-initiated mail
+  against the deploying account and has its header row. **Since Cycle 28 F79
+  (2026-12-17)** the filled-in-form notice is logged too, under
+  `formSubmission` (`sent`, or `failed` with the send error); one rerouted to
+  the managers because its sender has left reads "the sender has left — sent
+  to the managers". Rep-initiated mail
   (call-note emails, intake sends, form links) is not logged; each has its own
   audit row.
 
