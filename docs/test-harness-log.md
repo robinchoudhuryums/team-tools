@@ -5661,3 +5661,11 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Editor suite:** unchanged; not run.
 - **Bite-checks:** eleven, all bite — `eodReminderDue_` → true, the failed-read count, `'unavailable'`, `mailRunToday_` back on `companyHolidayMap_`, the holidays finding, the notice, the export dialog, the close card, `getPayPeriodClose`'s field, the sortable filter, and `el.focus()` (DOM).
 - **NOT verified:** nothing ran in a deployed project; S273 was not walked.
+- **FO-28-67 (same day):** one new pure test, "FO-28-67 (Cycle 28): the
+  handbook's holiday copy says when Team Tools could not READ the calendar…".
+  It drives `kbHolidayMirror_` through the real `holidayCalendarUnreadable_`
+  (unreadable, throwing, absent, empty, no CDR store), `hbHolidaysKnown_` on an
+  unreadable and a stale copy, a reminder run on Veterans Day, and Team
+  progress's federal line. The FO-26-49 pin's context stubs the new helper.
+  Three bite-checks, all bite: the mirror's early return, the handbook's
+  `unreadable` branch, and the page line.

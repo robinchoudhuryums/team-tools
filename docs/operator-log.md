@@ -19,7 +19,7 @@ Adds NO operator state to set — no Script Property, tab, column or trigger. On
 - When the holidays came from the US federal list, the ADP export, its automated email and the pay-period close card say so.
 - On a phone, QA → Recordings has a "Sort by" control above the cards.
 
-**Open decision:** FO-28-67 — the handbook app's reminders still skip federal holidays while the tab cannot be read.
+**FO-28-67 (operator's word, same day):** the handbook app's reminders follow the same rule. While the tab cannot be read they go out on weekdays, and Team progress says why. This changes `handbook-app/` (`Reminders.js`, `script_handbook.html`), so the deploy includes `npm run handbook:push` and a New version of the handbook app.
 
 ## 2026-12-17 — Cycle 28 Batch 16 (the this-cycle follow-ons)
 

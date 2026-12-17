@@ -151,7 +151,12 @@ projects' ScriptLocks do not exclude each other:
 Script Properties, which this project cannot read: the search synonyms and the
 auto-tag rules (the signal's vocabulary). Team Tools rewrites it when either is
 saved and on every handbook import — only when it changed — and says so if it
-could not.
+could not. Since FO-26-49 it also carries the company holidays the reminders
+skip, refreshed nightly, with where they came from: `company` (the CDR
+Report's Company Holidays tab), `federal` (no tab, or an empty one) or, since
+Cycle 28 FO-28-67, `unreadable` — the tab could not be read. Then the copy
+holds no dates, and the reminders go out on weekdays and say why, as Team
+Tools' own routine mail does (F31).
 
 ## People
 

@@ -474,7 +474,8 @@ entry says which it is.
   app is the external reader it names. **Since Cycle 28 Batch 17 (2026-12-17)
   two readers say more:** while the tab is UNREADABLE (not absent or empty),
   routine mail goes out on every weekday — a federal-only holiday included —
-  and the Admin health dot names the calendar as unreadable. Whenever the
+  and the Admin health dot names the calendar as unreadable. The handbook app's
+  reminders do the same and say why on Team progress (FO-28-67). Whenever the
   company tab did not supply the holidays, the ADP export dialog, the automated
   export email and the pay-period close card say the holidays are the US
   federal list and ask that each be checked before it is paid. Nothing to set.
