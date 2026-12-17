@@ -303,6 +303,11 @@ const SCENARIOS = [
   ['manage-needs-all-dark-half',  { tool: 'manage', tab: 'manage' }, HALF, 'dark',  '', "mgrNeedsTab_('all', true)"],
   ['manage-light-half',           { tool: 'manage', tab: 'manage' }, HALF, 'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
   // FR2 (cycle 26): the notice a partly failed bulk approve shows — each request's own reason, one button; the phone is where a long reason wraps.
+  // Cycle 28 FO-28-26 (Batch 16): the adjustment queue with one request ticked and one being decided (dimmed,
+  // F42) — the bulk bar counts the tick. Every earlier Manage shot drew the queue untouched.
+  ['manage-adjust-ticked-light-wide', { tool: 'manage', tab: 'manage' }, WIDE, 'light', '',
+    "mgrNeedsTab_('adjust', true); setTimeout(function () { var b = document.querySelectorAll('.mgr-adj-chk'); if (b[0]) b[0].checked = true; if (b[1]) adjMarkDeciding_([b[1].getAttribute('data-req-id')], true); adjBulkSync_(); }, 900)",
+    { uncovered: ['#mgr-adjust-queue .mgr-adj-chk:checked'] }],
   ['manage-bulkfail-dark-mobile', { tool: 'manage', tab: 'manage' }, MOBILE, 'dark', '',
     "mgrBulkFailDialog_('Approved', 2, [{ who: 'Nina Patel', date: '2026-11-12', error: 'This request was already Approved by another manager.' }, { who: 'Sam Ortiz', date: '2026-11-13', error: 'Cannot edit dates more than 30 days back.' }])"],
   ['cn-log-light-wide',     { tool: 'callNotes', tab: 'callNotes' },  WIDE, 'light', ''],
@@ -452,6 +457,11 @@ const SCENARIOS = [
   ['coaching-light-mobile',      { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', ''],
   ['coaching-mine-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '?role=rep'],
   ['coaching-error-light-wide',  { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '?failrpc=getCoachingDashboard'],
+  // Cycle 28 FO-28-26 (Batch 16): the roster read answered `{error}` — the board's warning (F77); and the drawer
+  // opened from Mine while its own roster read has not answered — the "Loading employees…" picker (F71).
+  ['coaching-rosterfail-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '?fixture=rosterfail'],
+  ['coaching-drawer-loading-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '?hangrpc=getEmployeesList',
+    "coachSwitchMode_('mine'); setTimeout(function () { coachOpenDrawer_(null); }, 600)", { uncovered: ['#coach-emp'] }],
   // Batch F (operator 2026-11-02): the 1-on-1 log dialog (wide and phone) and a coaching item's screenshot.
   ['coaching-1on1-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenOneOnOne_('E-1042')"],
   ['coaching-1on1-dark-mobile',  { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', "coachOpenOneOnOne_('E-1042')"],
@@ -498,6 +508,9 @@ const SCENARIOS = [
   ['empdocs-letterhead-dark-mobile', { tool: 'develop', tab: 'myDocs' }, MOBILE, 'dark', '', "edOpenDoc_('d-signed')", { wait: 1200 }],
   ['empdocs-issue-preview-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '',
     "setTimeout(function () { var e = document.getElementById('ed-is-emp'); if (e) { e.value = e.options[1] ? e.options[1].value : ''; e.dispatchEvent(new Event('change')); } var t = document.getElementById('ed-is-title'); if (t) t.value = 'Remote work policy'; var b = document.getElementById('ed-is-body'); if (b) b.value = ':::center\\n**Remote work policy**\\n:::\\n\\nYou may work from home on Fridays with your manager\u2019s approval.\\n\\n[signature]'; var p = document.querySelector('[data-ed-wp=\\\"preview\\\"]'); if (p) p.click(); var w = document.getElementById('ed-is-wp'); if (w) w.scrollIntoView(); }, 800);", { wait: 1800 }],
+  // Cycle 28 FO-28-26 (Batch 16): the employee list answered `{error}` — Issue Docs' warning under the picker (F77).
+  ['empdocs-issue-rosterfail-light-wide', { tool: 'develop', tab: 'docsManage' }, WIDE, 'light', '?fixture=rosterfail',
+    "setTimeout(function () { var w = document.getElementById('ed-is-emp-warn'); if (w) w.scrollIntoView({ block: 'center' }); }, 1200)", { uncovered: ['#ed-is-emp-warn .tr-qed-warn'] }],
   ['empdocs-letterheads-admin-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '',
     // F84 (Cycle 28): the card is folded since 26post R14 — open it, or the editor is never drawn. No scroll: a
     // wide shot is the whole page, and a scrolled one has the sticky tab strip and jump bar painted over the card.
@@ -602,6 +615,9 @@ const SCENARIOS = [
   // recording; the empty twin and the cold failure per the C7 rule.
   ['qa-log-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', ''],
   ['qa-log-light-mobile', { tool: 'qa', tab: 'qaLog' }, MOBILE, 'light', ''],
+  // Cycle 28 FO-28-29 (Batch 16): the Log draws Yes AND No check chips — the only
+  // dark scenario that measures the "no" chip (F90 fixed the "yes" one).
+  ['qa-log-dark-mobile', { tool: 'qa', tab: 'qaLog' }, MOBILE, 'dark', ''],
   ['qa-log-empty-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', '?fixture=empty'],
   ['qa-log-error-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', '?failrpc=getQaLog'],
   ['qa-log-new-light-wide', { tool: 'qa', tab: 'qaLog' }, WIDE, 'light', '', "qaLogNew_()"],
@@ -901,6 +917,10 @@ const SCENARIOS = [
   ['admin-system-replycheck-light-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'light', '',
     "cnAdminTab_('system'); setTimeout(function(){ cnAdminTab_('system', 'cn-sys-sec-replyreviews'); }, 700)"],   // 26post R15: the anchor opens its fold
   ['admin-system-allclear-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?fixture=empty', "cnAdminTab_('system')"],
+  // Cycle 28 FO-28-21 (Batch 16): the jobs table's Failed and "Ran in part" heartbeat rows and the delivery-log
+  // finding — the populated fixture is clean in all three (`?fixture=jobfail`, mock.js VARIANT_FIXTURES).
+  ['admin-system-jobfail-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?fixture=jobfail', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],
+  ['admin-system-jobfail-dark-mobile', { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'dark', '?fixture=jobfail', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],
   ['admin-system-error-light-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '?failrpc=getAutomationHealth', "cnAdminTab_('system'); document.querySelectorAll('.cn-sys-fold').forEach(function(x){ cnSysFoldOpen_(x, true); })"],   // 26post R15: every section open, so the matrix still measures them
   // The Drive grant the operator was actually missing (2026-09-09) — the
   // failing state of the new capability line, at both widths.

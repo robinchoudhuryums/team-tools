@@ -27046,7 +27046,7 @@ test('Cycle 28 F83: a class the SHARED reader emits that Team Tools styles is st
     'styled in Team Tools but bare in the handbook app — move the rule into the shared partial: ' + bare.join(', '));
 });
 
-test('Cycle 28 F89: an icon-only button carries a name — aria-label or title (derived; the known set only shrinks)', () => {
+test('Cycle 28 F89 + FO-28-50: an icon-only button carries a name — aria-label or title (derived; none is excused)', () => {
   // A button whose whole content is an icon() call, or a bare × / ✕, is
   // announced as "button" (an icon's svg is aria-hidden) or as "times". The
   // two the scan named — the Issue Docs field remover and the quiz editor's
@@ -27071,17 +27071,16 @@ test('Cycle 28 F89: an icon-only button carries a name — aria-label or title (
     });
   });
   assert.ok(seen >= 10, 'the extractor finds icon-only buttons — ' + seen);
-  // FO-28-50: three Reference dialogs' close buttons, found by this net and
-  // outside F89's scope. Remove a name when its button is named.
-  const KNOWN = ['kb/script_kb.html: data-kb-synclose', 'kb/script_kb.html: data-kb-revclose', 'kb/script_kb.html: data-kb-close'];
-  assert.deepStrictEqual(bare.filter((b) => KNOWN.indexOf(b) < 0), [], 'an icon-only button with no name');
-  KNOWN.forEach((k) => assert.ok(bare.indexOf(k) >= 0, k + ' is named now — take it off the known list'));
+  // FO-28-50 (Batch 16): the three Reference dialogs' close buttons the known
+  // list held are named, so the list is gone — every icon-only button names
+  // what it does.
+  assert.deepStrictEqual(bare, [], 'an icon-only button with no name');
   const ed = fs.readFileSync(path.join(WEB, 'train/script_empdocs.html'), 'utf8');
   assert.ok(/data-ed-field-del="' \+ i \+ '" aria-label="Remove field ' \+ \(i \+ 1\) \+ \(f\.label \? ': ' \+ esc\(f\.label\)/.test(ed),
     'the field remover names the field, escaped');
 });
 
-test('Cycle 28 F90: five dark-mode text pairs take a token that reads on their tinted surface (the matrix measured each)', () => {
+test('Cycle 28 F90 + FO-28-29: six dark-mode text pairs take a token that reads on their tinted surface (the matrix measured each)', () => {
   // Measured by the visual matrix's contrast sweep (contrast.cjs): each pair
   // read 2.6–4.07:1 in dark mode and 0 lows after. --muted-2 is AA on the dark
   // PAPER, not on a tint; a chapter colour on the selected row's tint mixes
@@ -27092,6 +27091,7 @@ test('Cycle 28 F90: five dark-mode text pairs take a token that reads on their t
   assert.ok(dark('\\.coach-meta').test(rd('train/script_coaching.html')), '.coach-meta: --muted in dark');
   assert.ok(dark('\\.cn-store-sub').test(rd('cn/script_callnotes.html')), '.cn-store-sub: --muted in dark');
   assert.ok(dark('\\.qa-sc-chip\\[data-tone="yes"\\]').test(rd('qa/script_qa.html')), 'the yes chip: --muted in dark');
+  assert.ok(dark('\\.qa-sc-chip\\[data-tone="no"\\]').test(rd('qa/script_qa.html')), 'FO-28-29: the no chip, the same pair on the red tint: --muted in dark');
   assert.ok(/body\[data-mode="dark"\] \.kb-dept\[data-chap\] \.kb-item\.on \.kb-item-num \{ color: color-mix\(in oklab, var\(--man-c\), var\(--ink\) 40%\); \}/.test(rd('kb/script_kb.html')),
     'the selected row\'s chapter number mixes toward the ink in oklab (g56)');
   assert.ok(/\.ed-mail-body \{[^}]*background: #ffffff; color: #1a1a1a; \}/.test(rd('train/script_empdocs.html')),
@@ -55748,6 +55748,10 @@ function seamStaleKeys_(rows, current) {
       if (/\b(bump\w*|was|were|from|before|previous|old|replac\w*)\b[^.;]*$/i.test(before) || /→/.test(before.slice(-6)) || /^[`:]*\s*→/.test(after)) continue;
       out.push(id + ' ' + m[0] + ' (code: ' + m[1] + cur + ')');
     }
+    // FO-27-6 (Cycle 28 Batch 16): a key whose name is ELIDED ("`…_v6`") can
+    // be compared with nothing, so it passed the rule above for a cycle while
+    // stating an old version. A row names the key it means.
+    for (const m of r.matchAll(/(?:…|\.\.\.)_v\d+\b/g)) out.push(id + ' ' + m[0] + ' (an elided key — name it)');
   });
   return out;
 }
@@ -55769,7 +55773,7 @@ const SEAM_KNOWN_ABSENT_ = {
   test_triggerGate_hourlyJobs_: 'INV-44 abbreviates a test_triggerGate_… editor test name',
 };
 
-test('INV-472 (seams 2026-12-07): every code name the invariant library quotes exists in the tree, and a quoted cache key is the code\'s version, its history, or beside the current one — the audit found 73 rows describing code that had moved (driven)', () => {
+test('INV-472 (seams 2026-12-07; FO-27-6): every code name the invariant library quotes exists in the tree, and a quoted cache key is NAMED and is the code\'s version, its history, or beside the current one — the audit found 73 rows describing code that had moved (driven)', () => {
   const tree = seamTreeText_();
   const r = seamLibMisses_(SEAM_ROWS_, tree, SEAM_KNOWN_ABSENT_);
   assert.ok(r.checked > 1000, 'non-vacuous: the rows quote many names (' + r.checked + ')');
@@ -55791,6 +55795,8 @@ test('INV-472 (seams 2026-12-07): every code name the invariant library quotes e
     'INV-4 | `dash_metrics_v7` (now `dash_metrics_v9`)'];
   assert.deepStrictEqual(seamLibMisses_(fake, 'function kbMd_(){}', {}).miss, { noSuchHelper_: ['INV-1'] });
   assert.deepStrictEqual(seamStaleKeys_(fake, { dash_metrics_v: 9 }), ['INV-2 dash_metrics_v7 (code: dash_metrics_v9)'], 'history and an amended row pass; a current claim does not');
+  assert.deepStrictEqual(seamStaleKeys_(['INV-5 | the key is `…_v6`', 'INV-6 | the key is `..._v9`', 'INV-7 | `dash_metrics_v9`'], { dash_metrics_v: 9 }),
+    ['INV-5 …_v6 (an elided key — name it)', 'INV-6 ..._v9 (an elided key — name it)'], 'FO-27-6: an elided key is refused, current version or not');
 });
 
 /** The tier a server function's own refusal literal grants. */
@@ -62378,6 +62384,80 @@ test('F58 + FO-28-62: the note-draft dialog says only what happened — a copy l
   assert.ok(/if \(typeof o\.done === 'function'\)/.test(extractFunction('script_core.html', 'copyWithFeedback_')), 'the shared copy helper reports its outcome to a caller that asks');
   const claude = fs.readFileSync(path.join(__dirname, '../../CLAUDE.md'), 'utf8');
   assert.ok(/\*\*never purged\*\* \(INV-122\/INV-134\) — a template is not a document: a manager may delete one, and every issued document keeps its own copy/.test(claude));
+});
+
+console.log('\nCycle 28 Batch 16 — the this-cycle follow-ons (FO-28-50, FO-28-29, FO-28-27, FO-28-21, FO-28-26, FO-27-6)');
+// ── Cycle 28 Batch 16 — the this-cycle follow-ons (FO-28-21, FO-28-26, FO-28-29) ──
+function b16MockWindow_(search) {
+  const win = { __RPC_LOG__: [], __MISSING__: [], addEventListener() {}, location: { search: search || '' } };
+  const ctx = { window: win, setTimeout: (f) => f(), console, Proxy, JSON, Object, Array, String, Math, Date, Number, Error,
+    location: win.location, document: { addEventListener() {}, getElementById() { return null; } }, URLSearchParams };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8'), ctx, { filename: 'mock.js' });
+  return win;
+}
+function b16Call_(win, name) {
+  let got, failed = null;
+  win.google.script.run.withSuccessHandler((v) => { got = v; }).withFailureHandler((e) => { failed = e; })[name]();
+  return { got, failed };
+}
+test('FO-28-21 + FO-28-26 (Cycle 28 Batch 16): the failure states have fixtures and scenarios — ?fixture=<variant> and ?hangrpc= drive the mock (driven)', () => {
+  // jobfail: the shape a failed and a partial heartbeat, and a lost delivery-log row, ship.
+  const plain = b16Call_(b16MockWindow_(''), 'getAutomationHealth').got;
+  const jf = b16Call_(b16MockWindow_('?fixture=jobfail'), 'getAutomationHealth').got;
+  assert.ok(plain && jf, 'both answer');
+  assert.strictEqual(plain.deliveryLogFails, null, 'the populated fixture stays clean — the variant is opt-in');
+  assert.ok(!plain.problems.some((p) => p.kind === 'jobError'), 'and carries no job failure');
+  // errorKey is the server's DIGEST_ERROR_KEYS, read from the server (INV-185 — derived, not hand-copied).
+  const src = serverSource();
+  const lit = src.slice(src.indexOf('const DIGEST_ERROR_KEYS = {') + 'const DIGEST_ERROR_KEYS = '.length);
+  const KEYS = vm.runInNewContext('(' + lit.slice(0, lit.indexOf('};') + 1) + ')');
+  jf.digests.forEach((d) => assert.strictEqual(d.errorKey, KEYS[d.key] || '', d.key + ': errorKey is the server\'s'));
+  assert.strictEqual(jf.automationErrors[KEYS.eod].status, 'partial', 'one heartbeat ran in part');
+  assert.ok(jf.automationErrors[KEYS.urgent] && !jf.automationErrors[KEYS.urgent].status, 'one failed outright');
+  [KEYS.eod, KEYS.urgent].forEach((k) => assert.ok(jf.problems.some((p) => p.kind === 'jobError' && p.key === k), k + ' is in the problem list the jobs table reads'));
+  assert.ok(/ran only in part on /.test(jf.problems.find((p) => p.key === KEYS.eod).text) && / job FAILED on /.test(jf.problems.find((p) => p.key === KEYS.urgent).text),
+    'the finding text is automationProblems_\'s wording');
+  const view = extractFnFrom(src, 'digestDeliveryWriteFailuresView_');
+  ['count', 'lastMs', 'lastError'].forEach((k) => assert.ok(view.indexOf(k + ':') >= 0 && k in jf.deliveryLogFails, 'deliveryLogFails.' + k + ' is a key the server ships'));
+  assert.ok(jf.problems.some((p) => p.kind === 'deliveryLog'), 'the delivery-log finding is in the list');
+  // rosterfail: getEmployeesList answers {error}, as the server does when its read fails.
+  const rf = b16Call_(b16MockWindow_('?fixture=rosterfail'), 'getEmployeesList').got;
+  assert.ok(rf && rf.error && !rf.employees, 'the roster answers {error}');
+  assert.ok(Array.isArray(b16Call_(b16MockWindow_(''), 'getEmployeesList').got.employees), 'and only under the variant');
+  // hangrpc: never answers — neither handler, and it is not a missing fixture.
+  const hw = b16MockWindow_('?hangrpc=getEmployeesList');
+  const h = b16Call_(hw, 'getEmployeesList');
+  assert.ok(h.got === undefined && h.failed === null && hw.__MISSING__.length === 0, 'a hung read answers nothing and is not reported missing');
+  // The scenarios that photograph them.
+  const shoot = fs.readFileSync(path.join(__dirname, '../visual/shoot.mjs'), 'utf8');
+  [['admin-system-jobfail-light-wide', '?fixture=jobfail'], ['admin-system-jobfail-dark-mobile', '?fixture=jobfail'],
+   ['coaching-rosterfail-light-wide', '?fixture=rosterfail'], ['empdocs-issue-rosterfail-light-wide', '?fixture=rosterfail'],
+   ['coaching-drawer-loading-light-wide', '?hangrpc=getEmployeesList'], ['manage-adjust-ticked-light-wide', ''], ['qa-log-dark-mobile', '']].forEach(([n, q]) => {
+    const at = shoot.indexOf("['" + n + "'");
+    assert.ok(at >= 0, n + ' is a scenario');
+    assert.ok(shoot.slice(at, shoot.indexOf('\n', at) + 400).indexOf(q) >= 0, n + ' rides ' + (q || 'the populated fixture'));
+  });
+});
+test('FO-28-26 (Cycle 28 Batch 16): a request being decided is marked busy and disabled as a whole, and unmarked after (driven)', () => {
+  const fn = extractFnFrom(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8'), 'adjSetDeciding_');
+  const attrs = {}, cls = {}, ctl = [{ disabled: false }, { disabled: false }];
+  const row = { classList: { toggle(c, on) { cls[c] = on; } }, querySelectorAll: () => ctl,
+    setAttribute(k, v) { attrs[k] = v; }, removeAttribute(k) { delete attrs[k]; } };
+  const run = vm.runInNewContext(fn + '; adjSetDeciding_');
+  run(row, true);
+  assert.deepStrictEqual([cls['is-deciding'], attrs['aria-busy'], attrs['aria-disabled'], ctl.every((c) => c.disabled)], [true, 'true', 'true', true], 'deciding: dimmed, busy, inactive');
+  run(row, false);
+  assert.deepStrictEqual([cls['is-deciding'], 'aria-busy' in attrs, 'aria-disabled' in attrs, ctl.some((c) => c.disabled)], [false, false, false, false], 'done: all of it undone');
+  run(null, true);   // a row no longer drawn is skipped
+});
+
+test('FO-28-27 (Cycle 28 Batch 16): the day table\'s dash takes a colour that reads on a flagged row in dark mode — one class for its three dashes (measured on the two Mondays it appeared)', () => {
+  const m = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
+  assert.ok(/\.tcal-dash \{ color: var\(--muted-2\); \}/.test(m), 'the dash is --muted-2 on the paper (AA there)');
+  assert.ok(/:root\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash, body\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash \{ color: var\(--muted\); \}/.test(m), 'and --muted on a flagged row in dark mode');
+  assert.strictEqual((m.match(/class="tcal-dash"/g) || []).length, 3, 'the cell dash and the two activity dashes');
+  assert.ok(!/style="color:var\(--muted-2\)"[^>]*>—</.test(m), 'no dash keeps an inline colour the dark rule cannot reach');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

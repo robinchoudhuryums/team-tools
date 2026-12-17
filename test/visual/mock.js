@@ -3566,6 +3566,15 @@ function runRecAgo(msAgo, notes) {
       return m ? decodeURIComponent(m[1]).split(',') : [];
     } catch (e) { return []; }
   })();
+  // Cycle 28 FO-28-26 (Batch 16): `?hangrpc=name1,name2` makes those RPCs
+  // never answer, so a loading state that a 30 ms answer hides is shootable
+  // (Coaching's "Loading employees…" picker). A hung RPC is not a missing one.
+  var HANG_RPCS = (function () {
+    try {
+      var m = /[?&]hangrpc=([^&]+)/.exec(window.location.search);
+      return m ? decodeURIComponent(m[1]).split(',') : [];
+    } catch (e) { return []; }
+  })();
   // Design handoff C7 (2026-09-02) — the populated-AND-empty fixture rule:
   // `?fixture=empty` makes every RPC that has an entry in EMPTY_FIXTURES
   // return that (its genuinely-empty shape) instead of the populated fixture,
@@ -3695,6 +3704,40 @@ function runRecAgo(msAgo, notes) {
       kbImages: { stored: 14, used: 11, recent: 1, undated: 0, orphanRows: 3, graceDays: 30, hr: 'read', generation: '42', orphans: [{ key: 'kbimg-0123456789abcdef01234567', rows: [5], storedMs: 1760000000000 }, { key: 'kbimg-89abcdef0123456789abcdef', rows: [9, 10], storedMs: 1758000000000 }] },
     },
   };
+  // Cycle 28 FO-28-21 + FO-28-26 (Batch 16): NAMED variants — `?fixture=<name>`
+  // swaps the listed RPCs' fixtures for the shape a failure ships, the way
+  // `empty` swaps in the empty shapes. Each variant is a FUNCTION of the
+  // populated fixture, so it differs from it only in what it is about.
+  var VARIANT_FIXTURES = {
+    // jobfail: a heartbeat whose last run FAILED, one that ran only IN PART,
+    // and delivery-log rows that could not be written — the three states the
+    // populated fixture is clean in. Keys are the server's own (INV-185):
+    // `errorKey` from computeAutomationHealth_'s digest rows, the stamp from
+    // AUTOMATION_LAST_ERRORS, the finding text automationProblems_ writes.
+    jobfail: {
+      getAutomationHealth: function (base) {
+        var keys = { eod: 'CallNotesEodDigest', urgent: 'CallNotesUrgentDigest', weekly: 'CallNotesWeeklyDigests', trainingOverdue: 'TrainingOverdueDigest',
+          deptReqReminder: 'DeptRequestReminderDigest', managerBrief: 'ManagerDailyBrief', coachingRecap: 'CoachingRecapDigest',
+          spanishAutoAssign: 'SpanishAutoAssign', missedPunch: 'MissedPunchAlerts', exportCheck: 'DailyExportCheck', automationHealth: 'AutomationHealthDigest' };
+        base.digests.forEach(function (d) { d.errorKey = keys[d.key] || ''; });
+        base.automationErrors = {
+          CallNotesEodDigest: { at: daysAgo(0) + ' 17:00:41', message: '2 of 9 rep Sheets could not be read — Ana Reyes, Jo Tran', status: 'partial',
+            skipped: ['Ana Reyes', 'Jo Tran'], label: 'End-of-day unresolved-flag reminders' },
+          CallNotesUrgentDigest: { at: daysAgo(0) + ' 08:00:13', message: 'Service invoked too many times for one day: email.', label: 'Urgent-flag digest' } };
+        base.deliveryLogFails = { count: 3, lastMs: Date.now() - 3600000, lastError: 'Service Spreadsheets timed out while accessing document', lastMgr: daysAgo(0) + ' 08:00' };
+        base.problems = base.problems.concat([
+          { kind: 'jobError', key: 'CallNotesEodDigest', text: 'The End-of-day unresolved-flag reminders (CallNotesEodDigest) job ran only in part on ' + daysAgo(0) + ' 17:00:41: 2 of 9 rep Sheets could not be read — Ana Reyes, Jo Tran' },
+          { kind: 'jobError', key: 'CallNotesUrgentDigest', text: 'The Urgent-flag digest (CallNotesUrgentDigest) job FAILED on ' + daysAgo(0) + ' 08:00:13: Service invoked too many times for one day: email.' },
+          { kind: 'deliveryLog', key: '', text: 'The email delivery log could not be written 3 time(s), most recently ' + daysAgo(0) + ' 08:00 (Service Spreadsheets timed out while accessing document) — Admin → System → Email deliveries may show no row for an email that was sent, refused or turned off.' }]);
+        return base;
+      },
+    },
+    // rosterfail: getEmployeesList answers `{error}` — the shape it ships when
+    // its read fails — so Issue Docs and Coaching draw their F77 warnings.
+    rosterfail: {
+      getEmployeesList: function () { return { error: 'Service Spreadsheets timed out while accessing document' }; },
+    },
+  };
   function makeChain(succ, fail) {
     return new Proxy(function () {}, {
       get: function (_t, prop) {
@@ -3710,8 +3753,14 @@ function runRecAgo(msAgo, notes) {
               if (fail) { try { fail(new Error('[visual-mock] forced failure: ' + name)); } catch (e) {} }
               return;
             }
+            if (HANG_RPCS.indexOf(name) >= 0) return;   // FO-28-26: never answers
+            var variant = VARIANT_FIXTURES[FIXTURE_MODE];
             var fx = (FIXTURE_MODE === 'empty' && Object.prototype.hasOwnProperty.call(EMPTY_FIXTURES, name))
               ? EMPTY_FIXTURES[name] : FIXTURES[name];
+            if (variant && Object.prototype.hasOwnProperty.call(variant, name)) {
+              var made = variant[name];
+              fx = (function (base) { return function () { return made(JSON.parse(JSON.stringify(base === undefined ? null : base))); }; })(fx);
+            }
             if (fx === undefined) {
               window.__MISSING__.push(name);
               if (fail) { try { fail(new Error('[visual-mock] no fixture: ' + name)); } catch (e) {} }

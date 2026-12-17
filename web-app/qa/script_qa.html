@@ -89,6 +89,9 @@
      recording scenario): --muted-2 on the accent tint read 3.74:1. */
   :root[data-mode="dark"] .qa-sc-chip[data-tone="yes"], body[data-mode="dark"] .qa-sc-chip[data-tone="yes"] { color: var(--muted); }
   .qa-sc-chip[data-tone="no"]  { background: var(--destructive-soft); border-color: var(--destructive); }
+  /* Cycle 28 FO-28-29 (Batch 16): the "no" chip is the same pair on the red
+     tint — 4.08:1, first measured by qa-log-dark-mobile. */
+  :root[data-mode="dark"] .qa-sc-chip[data-tone="no"], body[data-mode="dark"] .qa-sc-chip[data-tone="no"] { color: var(--muted); }
   .qa-log-dialog h3 { margin: 0 0 14px; }
   .qa-log-dialog .field { margin-bottom: 12px; }
   .qa-log-dialog select, .qa-log-dialog input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--text-sm); padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
