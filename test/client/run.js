@@ -2888,7 +2888,11 @@ function autoContract_(ctx) {
   // it was. The rule itself is real (mailRunPlan_ and friends), and a pin about
   // it passes its own mailRunToday_.
   if (typeof ctx.companyHolidayMap_ !== 'function') ctx.companyHolidayMap_ = function () { return {}; };
-  vm.runInContext(['prevWorkdayIso_', 'mailRunPlan_', 'mailWeeklyLookbackDays_', 'mailSkippedOutcome_']
+  // Cycle 28 F31: routine mail asks mailHolidayMap_ — here the calendar a pin gave, read.
+  if (typeof ctx.mailHolidayMap_ !== 'function') ctx.mailHolidayMap_ = function (a, b) { return ctx.companyHolidayMap_(a, b); };
+  // Cycle 28 F18: on a day off the EOD reminder asks who clocked in — nobody, unless a pin says.
+  if (typeof ctx.eodClockedInDays_ !== 'function') ctx.eodClockedInDays_ = function () { return {}; };
+  vm.runInContext(['prevWorkdayIso_', 'mailRunPlan_', 'mailWeeklyLookbackDays_', 'mailSkippedOutcome_', 'eodReminderDue_']
     .filter((f) => typeof ctx[f] !== 'function').map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   if (typeof ctx.mailRunToday_ !== 'function') {
     ctx.mailRunToday_ = function (tz, now) {
@@ -29151,6 +29155,7 @@ test('A2: the System tab renders EVERY line the health dot counts — driven: th
     witnessFails: { count: 1, recent: true, lastAction: 'EmpDocSigned' },
     activityLogFails: { count: 4, lastMs: 1, lastMgr: '2026-11-18 09:00', lastError: 'quota' },   // F30 (cycle 26)
     deliveryLogFails: { count: 3, lastMs: 1, lastMgr: '2026-12-14 08:01', lastError: 'cell limit' },   // F34 (Cycle 28)
+    holidayCalendar: { error: 'Service Spreadsheets timed out' },   // F31 (Cycle 28)
     detectors: [{ key: 'coachOverdue', label: 'Coaching', ok: false, detail: 'dead' }],
     selfTest: { mode: 'smoke', fail: 2, pass: 70, skip: 0, date: 'd', stuck: false },
     clientErrors: { count: 30, last24h: 12, windowDays: 7 },
@@ -37279,7 +37284,8 @@ console.log('\ncycle 23 Batch 14 — TC2-9 archive-aware timesheet readers');
 // A sandbox with the REAL ADP enum, the reader, its gate and the helpers the
 // six readers lean on. `env` = { live, arch, archiveThrows, days, cache }.
 const b14Ctx_ = (fns, env, extra) => {
-  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Set, isFinite, parseInt, RegExp, Error, console: { warn() {} } }, extra || {}));
+  const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, Date, Set, isFinite, parseInt, RegExp, Error, console: { warn() {} },
+    payrollHolidayNotice_: () => '' }, extra || {}));   // Cycle 28 F-09: the company calendar is the live one unless a pin says
   ['const ADP = \\{[\\s\\S]*?\\};', "const PUNCH_LABELS_ = \\[[\\s\\S]*?\\];", "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';", 'const EXPORT_INFERRED_LIST_MAX = \\d+;'].forEach((re) => vm.runInContext(new RegExp(re).exec(codeSrc)[0].replace(/^const /, 'var '), ctx));
   vm.runInContext(extractRawFunction('Code.js', 'adpRowInferred_'), ctx);   // E2 — every reader asks it
   vm.runInContext(extractRawFunction('Code.js', 'adpRowConfirmed_'), ctx);   // DQ3 — the export counts a confirmed row
@@ -39868,7 +39874,8 @@ test('E1 follow-ups (cycle 25): on a phone the delivery table reads as cards —
 // ── cycle 25 E2 — G1 the pay-period close checklist + the F19 decision ──
 const e2Ctx_ = (extra) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Object, Array, Math, Date, JSON,
-    Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) } }, extra || {}));
+    Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) },
+    payrollHolidayNotice_: () => '' }, extra || {}));   // Cycle 28 F-09: the company calendar is the live one unless a pin says
   const code = serverSource();
   const dayConsts = /const TIMESHEET_DAY_INCOMPLETE = '([a-z]+)';\s*const TIMESHEET_DAY_ORPHAN = '([a-z]+)';/.exec(stripJsComments_(code));
   vm.runInContext(/const PAY_CLOSE_INFERRED_LIST_MAX = \d+;/.exec(code)[0].replace(/^const /, 'var '), ctx);   // FR1
@@ -51493,7 +51500,7 @@ test('DQ3: column J has three states and one writer; a confirmed row is not "inf
   assert.ok(/`Confirmed:  \$\{exportConfirmedLine_\(result\.inferredConfirmedCount\)\}\\n`/.test(all) && /\['Confirmed by a manager', exportConfirmedLine_\(result\.inferredConfirmedCount\)\]/.test(all), 'the automated email says it in both bodies');
   const mgr = fs.readFileSync(path.join(PA_WEB, 'tc/script_manager.html'), 'utf8');
   assert.ok(/a\.action === 'PunchEdit' \|\| a\.action === 'PunchAdd' \|\| a\.action === 'PunchConfirm'/.test(mgr), 'Recent activity reads a PunchConfirm row as its note');
-  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError, result\.holidayLater\)/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours)');
+  assert.ok(/\+ expConfirmedHtml_\(result\.inferredConfirmedCount\)\s*\n\s*\+ expHolidayHtml_\(result\.holidayCredits, result\.holidayError, result\.holidayLater, result\.holidayNotice\)/.test(mgr), 'and the export link shows the count (26post P2: then the holiday hours; Cycle 28 F-09: and the calendar they came from)');
 });
 
 test('DQ3: the Day Edit slot mark — a press confirms only a time the day was LOADED with as inferred, still unchanged, never in range mode; one applied in this open cannot be confirmed (driven)', () => {
@@ -54979,7 +54986,7 @@ test('R1 (driven): mailRunToday_ reads the day in the managers\' timezone and th
   const mk = (map) => r1Fns_(['prevWorkdayIso_', 'mailRunPlan_', 'mailRunToday_', 'mailSkippedOutcome_'], {
     CONFIG: { MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata' },
     Utilities: { formatDate: (d, tz, f) => { asked.push([tz, f]); return tz === 'America/Chicago' ? '2026-12-05' : (tz === 'Asia/Manila' ? '2026-12-07' : '2026-12-06'); } },
-    companyHolidayMap_: (from, to) => { asked.push([from, to]); return map; },
+    mailHolidayMap_: (from, to) => { asked.push([from, to]); return map; },   // Cycle 28 F31: the routine-mail map (an unreadable calendar is {} — its own pin)
     automationOutcome_: (s) => ({ status: s }) });
   let c = mk({});
   const day = hJ(c.mailRunToday_());
@@ -56437,6 +56444,7 @@ test('FO-26-60: Admin → System lists the automation jobs as ONE table — a St
   sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   sb.CN_HEALTH_RUN_LABELS = { CallNotesReconcile: { label: 'Nightly reconcile', expect: 'daily 3am' }, PtoAccrualCredit: { label: 'Monthly accrual', expect: 'the 1st' }, TimesheetArchive: { label: 'Timesheet archive', expect: 'nightly' } };
   loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'script_core.html', 'mtCardSortHtml_');   // FO-28-45: the table asks it for a card-mode sort bar
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
   const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
@@ -60004,6 +60012,7 @@ test('Cycle 28 F14: the jobs table reads a stamped failure before "OK" — a hea
   sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   sb.CN_HEALTH_RUN_LABELS = {};
   loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'script_core.html', 'mtCardSortHtml_');   // FO-28-45: the table asks it for a card-mode sort bar
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
   const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
@@ -62103,6 +62112,7 @@ test('F17: a run skipped for a weekend or a company holiday is marked beside its
   sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   sb.CN_HEALTH_RUN_LABELS = {};
   loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'script_core.html', 'mtCardSortHtml_');   // FO-28-45: the table asks it for a card-mode sort bar
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
   loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
   const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
@@ -62458,6 +62468,160 @@ test('FO-28-27 (Cycle 28 Batch 16): the day table\'s dash takes a colour that re
   assert.ok(/:root\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash, body\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash \{ color: var\(--muted\); \}/.test(m), 'and --muted on a flagged row in dark mode');
   assert.strictEqual((m.match(/class="tcal-dash"/g) || []).length, 3, 'the cell dash and the two activity dashes');
   assert.ok(!/style="color:var\(--muted-2\)"[^>]*>—</.test(m), 'no dash keeps an inline colour the dark rule cannot reach');
+});
+
+// ── Cycle 28 Batch 17 — the operator's decisions of 2026-12-17 ──────────────
+console.log('\nCycle 28 Batch 17 — F18, F31, FO-28-45, F-09 (the operator\'s decisions of 2026-12-17)');
+const b17Adp_ = () => /const ADP = \{[\s\S]*?\};/.exec(codeSrc)[0].replace(/^const /, 'var ');
+// One EOD hour: `day` is every rep's own today, `clocked` the clock-in index (or a thrower).
+const b17Eod_ = (day, clocked) => {
+  const log = [], sent = [], reads = [];
+  const ctx = vm.createContext({ String, Number, Date, JSON, Array, Object, Math, parseInt, console: { warn() {} }, Logger: { log() {} },
+    assertManagerCaller_() {}, stampDigestLastRun_() {}, readAutomationErrors_: () => ({}), parseTimestampMs_: () => null,
+    CONFIG: { CALL_NOTES: { EOD_WARNING_HOUR: 17 }, TIMEZONE: 'UTC' }, EMP: { EMAIL: 0, ID: 1, NAME: 2, TIMEZONE: 3 }, CN: { DATE_LOCAL: 0, FLAG_TYPE: 1, RESOLVED: 2 },
+    getEmployeeRosterRows_: () => [['h'], ['a@x', 'A', 'Ann', 'Z'], ['b@x', 'B', 'Bob', 'Z']],
+    cnEnrolledSheetId_: () => 's', safeTimezone_: (t) => t, Utilities: { formatDate: (d, tz, f) => (f === 'H' ? '17' : day) },
+    mailHolidayMap_: () => ({}),
+    eodClockedInDays_: () => { reads.push(day); if (clocked instanceof Error) throw clocked; return clocked; },
+    getCallNotesSheet_: (e) => ({ id: e.id }), readCallNoteRowsInRange_: () => [{ row: [day, 'action', ''] }],
+    cnDateLocalString_: (v) => v, callNoteRowToObject_: () => ({}), sendOneRepEodDigest_: (e) => sent.push(e.id),
+    stampAutomationError_: (k, m, x) => log.push(['stamp', k, x && x.status, m]), clearAutomationError_: (k) => log.push(['clear', k]) });
+  autoContract_(ctx);
+  vm.runInContext(extractConstDecl_('EOD_CLEAR_AFTER_HOURS').replace(/^const /, 'var ') + '\n' +
+    ['eodCleanHourClears_', 'sendCallNotesEodDigest'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  ctx.sendCallNotesEodDigest();
+  return { log: hJ(log), sent: hJ(sent), reads: reads.length };
+};
+
+test('F18 (Cycle 28 Batch 17): on a weekend or company holiday a rep who CLOCKED IN that day is sent the end-of-day reminder, one who did not is not, and an unreadable Timesheet is said (driven)', () => {
+  const c = vm.createContext({ String, Object, Number, Date, CONFIG: { TIMEZONE: 'UTC', ADP_TAB: 'Timesheet' },
+    Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) }, normalizeDate_: (v) => v });
+  vm.runInContext(b17Adp_(), c);
+  ['normalizeType_', 'eodReminderDue_', 'eodClockedInDays_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const A = vm.runInContext('ADP', c);
+  const row = (id, d, comment) => { const r = []; r[A.EMP_ID] = id; r[A.DATE] = d; r[A.COMMENTS] = comment; return r; };
+  // The pure rule.
+  assert.deepStrictEqual([c.eodReminderDue_(true, null, 'E1', 'd'), c.eodReminderDue_(false, null, 'E1', 'd'), c.eodReminderDue_(false, { 'E1|d': true }, 'E1', 'd'),
+    c.eodReminderDue_(false, { 'E1|d': true }, 'E2', 'd'), c.eodReminderDue_(false, { 'E1|e': true }, 'E1', 'd')], [true, false, true, false, false],
+    'a workday always; a day off only for a rep with a clock-in on THAT day');
+  // The read: clock-ins (an adjusted one too) on the three days around now, nothing else.
+  let rows = [['h'], ['h2'], row('E1', '2026-12-19', 'ClockIn'), row('E2', '2026-12-19', 'ADJ-ClockIn'), row('E3', '2026-12-19', 'LunchOut'),
+    row('E4', '2026-12-10', 'ClockIn'), row(' E5 ', '2026-12-20', 'ClockIn')];
+  c.getAdpSS_ = () => ({ getSheetByName: (n) => (n === 'Timesheet' && rows ? { getDataRange: () => ({ getValues: () => rows }) } : null) });
+  assert.deepStrictEqual(hJ(c.eodClockedInDays_(new Date('2026-12-19T12:00:00Z'))), { 'E1|2026-12-19': true, 'E2|2026-12-19': true, 'E5|2026-12-20': true },
+    'a clock-in (adjusted or not) yesterday, today or tomorrow by the script\'s clock — a rep\'s own today is one of them');
+  rows = null;
+  assert.throws(() => c.eodClockedInDays_(new Date('2026-12-19T12:00:00Z')), /Timesheet tab is missing/, 'a missing tab throws — the caller says so');
+  // The job, on a Saturday.
+  let r = b17Eod_('2026-12-19', { 'A|2026-12-19': true });
+  assert.deepStrictEqual(r.sent, ['A'], 'THE FIX: Ann clocked in on Saturday and is reminded; Bob did not and is not');
+  assert.strictEqual(r.reads, 1, 'the Timesheet is read once for the hour, not once a rep');
+  assert.deepStrictEqual(r.log, [['clear', 'CallNotesEodDigest']], 'a clean hour that reached a rep');
+  r = b17Eod_('2026-12-19', {});
+  assert.deepStrictEqual([r.sent, r.log], [[], []], 'nobody clocked in: nothing sent, an hour that proves nothing (idle)');
+  r = b17Eod_('2026-12-19', new Error('Service Spreadsheets timed out'));
+  assert.deepStrictEqual(r.sent, [], 'an unreadable Timesheet sends nobody on a day off…');
+  assert.strictEqual(r.log.length, 1);
+  assert.deepStrictEqual(r.log[0].slice(0, 3), ['stamp', 'CallNotesEodDigest', 'failed'], '…and is a failed run');
+  assert.ok(/the Timesheet could not be read \(Service Spreadsheets timed out\), so 2 rep\(s\)/.test(r.log[0][3]) && /one who worked was sent no reminder/.test(r.log[0][3]),
+    'said, never read as "nobody worked": ' + r.log[0][3]);
+  r = b17Eod_('2026-12-18', new Error('never asked'));
+  assert.deepStrictEqual([r.sent, r.reads], [['A', 'B'], 0], 'a workday reminds both, and never reads the Timesheet');
+});
+
+test('F31 (Cycle 28 Batch 17): routine mail reads an UNREADABLE Company Holidays tab as weekends only, and the health dot says so; an absent or empty tab, or no CDR store, keeps the calendar (driven)', () => {
+  const mk = (src, configured) => {
+    const c = vm.createContext({ String, Object, CONFIG: { CDR_SS_ID: 'YOUR_CDR_SPREADSHEET_ID' }, storeConfigured_: () => configured,
+      getCdrCompanyHolidayRanges_: () => { if (src instanceof Error) throw src; return src; }, companyHolidayMap_: () => ({ '2026-11-11': true }) });
+    ['holidayCalendarUnreadable_', 'mailHolidayMap_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    return c;
+  };
+  const un = mk({ source: 'unavailable', ranges: [], error: 'timed out' }, true);
+  assert.strictEqual(un.holidayCalendarUnreadable_(), 'timed out');
+  assert.deepStrictEqual(hJ(un.mailHolidayMap_('2025-01-01', '2026-11-11')), {}, 'THE FIX: weekends only — the federal Veterans Day no longer idles the mail');
+  ['no-tab', 'empty', 'sheet'].forEach((s) => {
+    const c = mk({ source: s, ranges: s === 'sheet' ? [{}] : [] }, true);
+    assert.deepStrictEqual([c.holidayCalendarUnreadable_(), hJ(c.mailHolidayMap_('a', 'b'))], ['', { '2026-11-11': true }],
+      s + ': the calendar stands (the federal list while absent or empty — F-09)');
+  });
+  assert.deepStrictEqual([mk({ source: 'unavailable', error: 'x' }, false).holidayCalendarUnreadable_(), hJ(mk({ source: 'unavailable' }, false).mailHolidayMap_('a', 'b'))],
+    ['', { '2026-11-11': true }], 'a deployment with no CDR store has nothing to read — not a failure (g02)');
+  assert.strictEqual(mk(new Error('boom'), true).holidayCalendarUnreadable_(), 'boom', 'a probe that throws is unreadable');
+  // Every routine-mail plan reads the mail map — derived over the server.
+  assert.ok(/mailRunPlan_\(iso, mailHolidayMap_\(/.test(extractRawFunction('Code.js', 'mailRunToday_')), 'mailRunToday_');
+  const src = stripJsComments_(serverSource());
+  const direct = (src.match(/(?:mailRunPlan_|mailWeeklyLookbackDays_)\([^;\n]*companyHolidayMap_\(/g) || []);
+  assert.deepStrictEqual(direct, [], 'no routine-mail plan is handed companyHolidayMap_ (the federal list for an unreadable tab)');
+  const eod = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesEodDigest'));
+  assert.ok(/const holidays = mailHolidayMap_\(/.test(eod) && !/companyHolidayMap_\(/.test(eod), 'the EOD reminder reads the map once, then plans each rep\'s day on it');
+  // The health dot.
+  const health = stripJsComments_(serverSource());
+  assert.ok(/const why = holidayCalendarUnreadable_\(\); if \(why\) holidayCalendar = \{ error: why \};/.test(health) && /holidayCalendar: holidayCalendar,/.test(health), 'the report ships it');
+  const p = vm.createContext({ String, Date, CONFIG: { TIMEZONE: 'UTC' }, Utilities: { formatDate: () => '1' }, AUTOMATION_JOB_CHECKS: [], automationJobProblems_: () => [], CLIENT_ERR_PROBLEM_MIN: 5 });
+  vm.runInContext(extractRawFunction('Code.js', 'automationProblems_'), p);
+  const items = hJ(p.automationProblems_({ holidayCalendar: { error: 'Service Spreadsheets timed out' } }, { items: true }));
+  assert.strictEqual(items.length, 1);
+  assert.deepStrictEqual([items[0].kind, items[0].key], ['holidays', 'unreadable']);
+  assert.ok(/Company Holidays calendar \(the CDR Report\) could not be read \(Service Spreadsheets timed out\)/.test(items[0].text) &&
+    /routine mail goes out on every weekday/.test(items[0].text) && /US federal list/.test(items[0].text), items[0].text);
+  assert.deepStrictEqual(hJ(p.automationProblems_({ holidayCalendar: null })), [], 'read: nothing said');
+});
+
+test('F-09 (Cycle 28 Batch 17): the payroll export and the pay-period close say when the federal list stood in for the company calendar (driven)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'holidayFallbackNotice_'), c);
+  const N = (s) => c.holidayFallbackNotice_(s);
+  assert.strictEqual(N({ source: 'sheet', ranges: [{ from: '2026-12-25', to: '2026-12-25' }] }), '', 'the tab is the calendar: nothing to say');
+  assert.ok(/US federal list, not the company calendar — the CDR Report has no Company Holidays tab\./.test(N({ source: 'no-tab', ranges: [] })), 'no tab');
+  assert.ok(/Company Holidays tab lists no holidays/.test(N({ source: 'empty', ranges: [] })), 'an empty tab');
+  assert.ok(/could not be read \(timed out\)/.test(N({ source: 'unavailable', ranges: [], error: 'timed out' })), 'an unreadable tab, its error named');
+  assert.ok(/could not be read\./.test(N(null)) && /Check each holiday against the company's own before it is paid/.test(N(null)), 'nothing known is the fallback too');
+  // Where it rides.
+  const gen = stripJsComments_(extractRawFunction('Code.js', 'generateExportSheet_'));
+  assert.ok(/holidayNotice: payrollHolidayNotice_\(\),/.test(gen), 'the export ships it');
+  assert.ok(/holidayNotice: result\.holidayNotice \|\| ''/.test(stripJsComments_(extractRawFunction('Code.js', 'exportAdpRange'))), 'the manual export passes it on');
+  const auto = stripJsComments_(extractRawFunction('Code.js', 'sendAutomatedExport_'));
+  assert.ok(/`Calendar:   \$\{result\.holidayNotice\}\\n`/.test(auto) && /\['Holiday calendar', result\.holidayNotice\]/.test(auto), 'the automated email says it in both bodies');
+  assert.ok(/holidayNotice: wide \? payrollHolidayNotice_\(\) : ''/.test(stripJsComments_(extractRawFunction('Code.js', 'getPayPeriodClose'))), 'the close ships it when it read holidays');
+  // The two client surfaces, escaped.
+  const sb = buildSandbox([]);
+  sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const exp = loadFunction(sb, 'tc/script_manager.html', 'expHolidayHtml_');
+  const bad = 'Holidays are the US federal list <b>';
+  assert.ok(/^<div class="exp-inferred exp-holiday is-warn">Holidays are the US federal list &lt;b&gt;<\/div><details/.test(exp([{ date: '2026-11-11', holiday: 'Veterans Day', hours: 8, name: 'Ann' }], '', [], bad)),
+    'the export dialog says it first, above the federal holidays it lists');
+  assert.ok(/is-warn">Holidays are the US federal list &lt;b&gt;<\/div><div class="exp-inferred exp-holiday is-warn">gone/.test(exp([], 'gone', [], bad)), 'and beside a failed list');
+  assert.strictEqual(exp([], '', [], ''), '', 'a company calendar and nothing to list: nothing');
+  sb.errorStateHtml_ = (t) => t;
+  const card = loadFunction(sb, 'tc/script_manager.html', 'renderPayCloseCard_');
+  ['payCloseInferredHtml_', 'payCloseFlagsHtml_', 'payClosePayHtml_'].forEach((f) => loadFunction(sb, 'tc/script_manager.html', f));
+  const res = { periods: [], orphans: [], graceDays: 2, adjustWindowDays: 30 };
+  assert.ok(/Holidays are the US federal list &lt;b&gt;<\/div><\/div>$/.test(card(Object.assign({ holidayNotice: bad }, res))), 'the close card says it, last');
+  assert.ok(!/federal/.test(card(res)), 'and only when it is so');
+});
+
+test('FO-28-45 (Cycle 28 Batch 17): a sortable table folded to cards carries a "Sort by" select and a direction button that call the headers\' own handler (driven)', () => {
+  const cols = [{ key: 'name', label: 'Recording', sortable: true }, { key: 'createdMs', label: 'Added', sortable: true }, { key: 'note', label: 'Note' }, { key: 'actions', label: '' }];
+  const t = (o) => sb.mtRenderTable_(Object.assign({ columns: cols, rows: [{}], sort: { key: 'createdMs', dir: 'desc' }, onSort: 'qaSortQueue_', tableClass: 'mt-cards mt-pin', dataLabels: true }, o));
+  const h = t({});
+  const bar = h.slice(0, h.indexOf('<div class="m-table-wrap"'));
+  assert.ok(/^<div class="mt-cardsort" data-mt-sort="qaSortQueue_">/.test(bar), 'the bar comes first, named for its handler');
+  assert.ok(/<select aria-label="Sort by" onchange="qaSortQueue_\(this\.value\);mtCardSortRefocus_\('qaSortQueue_','select'\)">/.test(bar), 'the select calls the headers\' handler, then puts focus back');
+  assert.deepStrictEqual((bar.match(/<option value="([^"]*)"/g) || []).map((x) => x.slice(15, -1)), ['name', 'createdMs'], 'one option per SORTABLE column, none for the rest');
+  assert.ok(/<option value="createdMs" selected>Added<\/option>/.test(bar), 'the current key is selected');
+  assert.ok(/onclick="qaSortQueue_\('createdMs'\);mtCardSortRefocus_\('qaSortQueue_','button'\)">▼ Descending<\/button>/.test(bar) && /aria-label="Descending — reverse the order"/.test(bar),
+    'the button flips the current key — the handler\'s same-key rule');
+  assert.ok(/▲ Ascending/.test(t({ sort: { key: 'name', dir: 'asc' } })), 'and names the direction it is');
+  const none = t({ sort: { key: 'other', dir: 'desc' } });
+  assert.ok(/<option value="" selected disabled>Choose<\/option>/.test(none) && !/mt-cardsort-dir/.test(none), 'a key no column sorts: "Choose", and no direction to flip');
+  assert.ok(!/mt-cardsort/.test(t({ tableClass: 'mt-pin' })), 'a table that does not fold to cards keeps its header');
+  assert.ok(!/mt-cardsort/.test(t({ onSort: '' })), 'nor does one nobody can sort');
+  assert.ok(!/mt-cardsort/.test(t({ columns: cols.map((c) => Object.assign({}, c, { sortable: false })) })), 'nor one with no sortable column');
+  assert.ok(/<select aria-label="Sort by" onchange="evilxalert1\(this/.test(t({ onSort: 'evil"x\';alert(1)' })), 'the handler name is a code identifier, charset-restricted (L-15)');
+  const met = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
+  assert.ok(/\n\.mt-cardsort \{ display: none; \}/.test(met), 'hidden above the fold');
+  const fold = /@media \(max-width: 1023px\) \{[\s\S]*?\n\}/.exec(met.slice(met.indexOf('.mt-cardsort { display: none; }')))[0];
+  assert.ok(/\.mt-cardsort \{ display: flex;/.test(fold), 'shown by the fold\'s own rule — the shell\'s breakpoint (g72)');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

@@ -6531,6 +6531,31 @@
     "trainStripQuizForRep_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "Cycle 28 Batch 17: F31's mail holiday map and notice helpers (10_core), F18's EOD clock-in helpers (30_callnotes)",
+   "added": [
+    "eodClockedInDays_",
+    "eodReminderDue_",
+    "holidayCalendarUnreadable_",
+    "holidayFallbackNotice_",
+    "mailHolidayMap_",
+    "payrollHolidayNotice_"
+   ],
+   "removed": [],
+   "changed": [
+    "automationProblems_",
+    "computeAutomationHealth_",
+    "exportAdpRange",
+    "generateExportSheet_",
+    "getPayPeriodClose",
+    "mailRunToday_",
+    "sendAutomatedExport_",
+    "sendCallNotesEodDigest",
+    "sendCallNotesWeeklyDigests"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -11068,7 +11093,7 @@
   "automationProblems_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "d094c47f640caa5c"
+   "sha": "1183eb04618e3da5"
   },
   "automationRunKey_": {
    "file": "10_core.js",
@@ -12088,7 +12113,7 @@
   "computeAutomationHealth_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "59736068b3902677"
+   "sha": "8e7dc3a244d6e79b"
   },
   "computeCnEmailHash_": {
    "file": "30_callnotes.js",
@@ -13040,6 +13065,16 @@
    "kind": "function",
    "sha": "54d05846b6d53ab3"
   },
+  "eodClockedInDays_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "6a1f6df7366c5996"
+  },
+  "eodReminderDue_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "e74053d37605cdf5"
+  },
   "esc_": {
    "file": "10_core.js",
    "kind": "function",
@@ -13048,7 +13083,7 @@
   "exportAdpRange": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "4d7a4d037c3a5e83"
+   "sha": "d1413f107ce97a3a"
   },
   "exportCallNotesRange": {
    "file": "30_callnotes.js",
@@ -13303,7 +13338,7 @@
   "generateExportSheet_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "14a9a42c41b0a233"
+   "sha": "7c1b0b8e814e0bc6"
   },
   "generateFormToken_": {
    "file": "61_forms.js",
@@ -14178,7 +14213,7 @@
   "getPayPeriodClose": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "119acaa4408b247c"
+   "sha": "479d128105b2103c"
   },
   "getPtoReconciliation": {
    "file": "20_timeclock.js",
@@ -14394,6 +14429,16 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "08431146738269d7"
+  },
+  "holidayCalendarUnreadable_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "f69a5aeb5263b9a7"
+  },
+  "holidayFallbackNotice_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "cb21195cd1177c2c"
   },
   "hrDepartedIssuerLine_": {
    "file": "81_empdocs.js",
@@ -15870,6 +15915,11 @@
    "kind": "function",
    "sha": "e9d0e84cd90a5fe7"
   },
+  "mailHolidayMap_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "c9492ba8e0cf994d"
+  },
   "mailListHasAddress_": {
    "file": "10_core.js",
    "kind": "function",
@@ -15898,7 +15948,7 @@
   "mailRunToday_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "eca427ac9d00a776"
+   "sha": "dd55024270bd788d"
   },
   "mailSkippedOutcome_": {
    "file": "10_core.js",
@@ -16724,6 +16774,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "939d6acbf8c6f907"
+  },
+  "payrollHolidayNotice_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "9efd7608c274e8a4"
   },
   "payrollSubjectId_": {
    "file": "20_timeclock.js",
@@ -18193,7 +18248,7 @@
   "sendAutomatedExport_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "c633edd9130bd75a"
+   "sha": "854a066a6ab8d17c"
   },
   "sendAutomationHealthDigest": {
    "file": "10_core.js",
@@ -18203,7 +18258,7 @@
   "sendCallNotesEodDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "9d7d7d0b65310261"
+   "sha": "a1e2430a630fc145"
   },
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
@@ -18213,7 +18268,7 @@
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "980ae6c5df258424"
+   "sha": "5a8de99e9e382ee3"
   },
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",

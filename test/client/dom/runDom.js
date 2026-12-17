@@ -20787,3 +20787,36 @@ test('Cycle 28 F16 DOM: a save that fails after the rep has LEFT the Log view pa
   assert.ok(t.length && /kept as a draft \(it restores on the Log view\)/.test(t.join()), 'the toast says where the note is: ' + JSON.stringify(t));
   assert.ok(!/clipboard/.test(t.join()), 'THE CASE: no clipboard claim on this path either');
 });
+
+test('FO-28-45 DOM (Cycle 28 Batch 17): the card-mode "Sort by" re-sorts through the headers\' handler, and focus stays on the control that was used though the table is redrawn', () => {
+  const h = boot();
+  const w = h.window;
+  const host = w.document.createElement('div');
+  w.document.body.appendChild(host);
+  const calls = [];
+  w.b17Sort = { key: 'createdMs', dir: 'desc' };
+  const draw = () => {
+    host.innerHTML = w.mtRenderTable_({ columns: [{ key: 'name', label: 'Recording', sortable: true }, { key: 'createdMs', label: 'Added', sortable: true }, { key: 'a', label: '' }],
+      rows: [{}], sort: w.b17Sort, onSort: 'b17SortBy', tableClass: 'mt-cards', dataLabels: true });
+  };
+  // The handler a caller passes: same key flips, a new key takes its default — as qaSortQueue_ does.
+  w.b17SortBy = (key) => { calls.push(key); const s = w.b17Sort; w.b17Sort = s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }; draw(); };
+  // The harness runs no inline handlers (runScripts: 'outside-only'): run the
+  // attribute's own code in the window, with `this` the element, as a browser does.
+  const fire = (el, attr) => { w.__b17El = el; h.read('(function () { ' + el.getAttribute(attr) + ' }).call(window.__b17El)'); };
+  draw();
+  const sel = host.querySelector('.mt-cardsort select');
+  sel.focus();
+  sel.value = 'name';
+  fire(sel, 'onchange');
+  assert.deepStrictEqual(calls, ['name'], 'the select called the handler with the chosen key');
+  const sel2 = host.querySelector('.mt-cardsort select');
+  assert.ok(sel2 !== sel && w.document.activeElement === sel2, 'THE CASE: the table was redrawn and focus is on the new select, not lost to the page (g141)');
+  assert.strictEqual(sel2.value, 'name', 'which shows the new key');
+  const btn = host.querySelector('.mt-cardsort-dir');
+  assert.ok(/Ascending/.test(btn.textContent));
+  btn.focus();
+  fire(btn, 'onclick');
+  assert.deepStrictEqual(calls, ['name', 'name'], 'the button flips the current key');
+  assert.ok(w.document.activeElement === host.querySelector('.mt-cardsort-dir') && /Descending/.test(w.document.activeElement.textContent), 'and focus stays on the button, which names the new direction');
+});

@@ -4225,7 +4225,13 @@ function sendCallNotesEodDigest() {
     let attempted = 0, unread = 0, sendFailed = 0, lastError = '';
     const unreadNames = [];   // ST2 (cycle 25 E1): a partial run names its skipped reps
     // 26post R1: read once — a rep's reminder goes out on THEIR workdays only.
-    const holidays = companyHolidayMap_(String(now.getFullYear() - 1) + '-01-01', String(now.getFullYear() + 1) + '-01-01');
+    // F31 (Cycle 28): the routine-mail map — an unreadable calendar is weekends only.
+    const holidays = mailHolidayMap_(String(now.getFullYear() - 1) + '-01-01', String(now.getFullYear() + 1) + '-01-01');
+    // F18 (Cycle 28, the operator 2026-12-17): …and on a weekend or a company
+    // holiday a rep who CLOCKED IN that day is sent it too — they worked, and
+    // their action flags are that day's. Read once, only when some rep's hour
+    // falls on a day off; an unreadable Timesheet is said, never "nobody worked".
+    let clockedIn = null, clockedInError = '', missedForClock = 0;
     for (let r = 1; r < roster.length; r++) {
       const emailAddr = String(roster[r][EMP.EMAIL] || '').trim();
       const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
@@ -4251,7 +4257,15 @@ function sendCallNotesEodDigest() {
         timezone: tz,
       };
       const today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-      if (!mailRunPlan_(today, holidays).send) continue;   // 26post R1: the rep's own weekend, or a company holiday
+      if (!mailRunPlan_(today, holidays).send) {   // 26post R1: the rep's own weekend, or a company holiday
+        if (!clockedIn && !clockedInError) {
+          try { clockedIn = eodClockedInDays_(now); } catch (e) { clockedInError = String((e && e.message) || e); }
+        }
+        if (!eodReminderDue_(false, clockedIn, empObj.id, today)) {
+          if (clockedInError) missedForClock++;
+          continue;
+        }
+      }
       attempted++;
       let unresolved;
       try {
@@ -4298,6 +4312,7 @@ function sendCallNotesEodDigest() {
     // (ST2: that hour is `idle`). Partial while any rep was served; a throw
     // is failed (seams F2: a throw is not a quiet hour).
     const problems = [];
+    if (missedForClock) problems.push('the Timesheet could not be read (' + clockedInError + '), so ' + missedForClock + ' rep(s) whose hour fell on a weekend or holiday were not checked for a clock-in — one who worked was sent no reminder');   // F18
     if (unread) problems.push('could not read ' + unread + ' rep Call Notes Sheet(s)' + (unreadNames.length ? ': ' + unreadNames.join(', ') : ''));
     if (sendFailed) problems.push(sendFailed + ' EOD reminder email(s) failed to send');
     if (problems.length) {
@@ -4328,6 +4343,34 @@ function sendCallNotesEodDigest() {
 function eodCleanHourClears_(stampMs, nowMs) {
   if (!(typeof stampMs === 'number' && isFinite(stampMs) && stampMs > 0)) return true;
   return (nowMs - stampMs) >= EOD_CLEAR_AFTER_HOURS * 3600000;
+}
+
+/** PURE (Node-pinned) — F18 (Cycle 28): is a rep's end-of-day reminder due on
+ *  `todayIso`? A workday always; a weekend or company holiday only when they
+ *  clocked in that day (`clockedIn` = {"id|iso": true}, null when unread). */
+function eodReminderDue_(workday, clockedIn, empId, todayIso) {
+  if (workday) return true;
+  return !!(clockedIn && clockedIn[String(empId) + '|' + String(todayIso)]);
+}
+/** F18 — {"empId|iso": true} for every clock-in on the live Timesheet dated
+ *  yesterday, today or tomorrow by the script's clock (a rep's own today is
+ *  one of the three, whatever their timezone). Throws when the tab cannot be
+ *  read — the caller says so. */
+function eodClockedInDays_(now) {
+  const n = now || new Date();
+  const days = {};
+  [-1, 0, 1].forEach(function (k) { days[Utilities.formatDate(new Date(n.getTime() + k * 86400000), CONFIG.TIMEZONE, 'yyyy-MM-dd')] = true; });
+  const sheet = getAdpSS_().getSheetByName(CONFIG.ADP_TAB);
+  if (!sheet) throw new Error('the ' + CONFIG.ADP_TAB + ' tab is missing');
+  const rows = sheet.getDataRange().getValues();
+  const out = {};
+  for (let i = 2; i < rows.length; i++) {
+    const d = normalizeDate_(rows[i][ADP.DATE]);
+    if (!days[d]) continue;
+    if (normalizeType_(String(rows[i][ADP.COMMENTS])) !== 'ClockIn') continue;
+    out[String(rows[i][ADP.EMP_ID]).trim() + '|' + d] = true;
+  }
+  return out;
 }
 function sendOneRepEodDigest_(emp, unresolvedNotes) {
   const P = CN_EMAIL_PALETTE;
@@ -4387,7 +4430,7 @@ function sendCallNotesWeeklyDigests() {
     const day = mailRunToday_(mgrTz, now);
     if (!day.send) { stampDigestLastRun_('weekly', null, day.why); return mailSkippedOutcome_('sendCallNotesWeeklyDigests', day); }
     // Look back 7 days — and 7 more for each Friday before this one that was skipped.
-    const back = new Date(now); back.setDate(back.getDate() - mailWeeklyLookbackDays_(day.today, companyHolidayMap_(String(Number(day.today.slice(0, 4)) - 1) + '-01-01', day.today)));
+    const back = new Date(now); back.setDate(back.getDate() - mailWeeklyLookbackDays_(day.today, mailHolidayMap_(String(Number(day.today.slice(0, 4)) - 1) + '-01-01', day.today)));
     const start = Utilities.formatDate(back, mgrTz, 'yyyy-MM-dd');
     const end = day.today;
     const dateRange = { start, end };

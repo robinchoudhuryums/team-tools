@@ -2507,8 +2507,45 @@ function mtRenderTable_(opts) {
   // F88 (Cycle 28): likewise a table whose FIRST (name) column sticks — its
   // left-edge cue is a rule on that cell, never the fade, which would cover it.
   if (/(^| )mt-stick( |$)/.test(tcls)) pinAttr += ' data-stick="1"';
-  return '<div class="m-table-wrap"' + pinAttr + '><table class="m-table' + tcls + '"><thead><tr>' + thead +
+  return mtCardSortHtml_(opts, tcls) + '<div class="m-table-wrap"' + pinAttr + '><table class="m-table' + tcls + '"><thead><tr>' + thead +
     '</tr></thead><tbody>' + body + '</tbody></table></div>';
+}
+/** FO-28-45 (Cycle 28, the operator 2026-12-17): a sortable table that folds
+ *  to cards below 1024px (`mt-cards`) loses its header row, and with it the
+ *  only way to re-sort — the QA queue kept the order it was last given. A
+ *  "Sort by" select and a direction button stand in for the header there
+ *  (shown by the fold's own media rule, hidden above it), calling the SAME
+ *  handler the headers call: a new key takes that key's default direction, the
+ *  button flips the current one. '' for any other table. */
+function mtCardSortHtml_(opts, tcls) {
+  if (!opts.onSort || !/(^| )mt-cards( |$)/.test(tcls || '')) return '';
+  var cols = (opts.columns || []).filter(function (c) { return c.sortable && c.label; });
+  if (!cols.length) return '';
+  var sort = opts.sort || {};
+  var safeFn = String(opts.onSort).replace(/[^\w.$]/g, '');   // cycle-11 L-15: a code identifier, not escaped text
+  var opt = cols.map(function (c) {
+    var k = String(c.key).replace(/[^\w.$-]/g, '');
+    return '<option value="' + k + '"' + (sort.key === c.key ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+  }).join('');
+  var known = cols.some(function (c) { return c.key === sort.key; });
+  var dirLabel = sort.dir === 'asc' ? 'Ascending' : 'Descending';
+  var curKey = known ? String(sort.key).replace(/[^\w.$-]/g, '') : '';
+  return '<div class="mt-cardsort" data-mt-sort="' + safeFn + '">' +
+    '<label>Sort by <select aria-label="Sort by" onchange="' + safeFn + '(this.value);mtCardSortRefocus_(\'' + safeFn + '\',\'select\')">' +
+      (known ? '' : '<option value="" selected disabled>Choose</option>') + opt + '</select></label>' +
+    (known ? '<button type="button" class="refresh-btn mt-cardsort-dir" aria-label="' + dirLabel + ' — reverse the order" title="Reverse the order"' +
+      ' onclick="' + safeFn + '(\'' + curKey + '\');mtCardSortRefocus_(\'' + safeFn + '\',\'button\')">' +
+      (sort.dir === 'asc' ? '▲' : '▼') + ' ' + dirLabel + '</button>' : '') +
+    '</div>';
+}
+/** FO-28-45 — the handler re-renders the table, and the control that was used
+ *  goes with it (g141); focus returns to its twin in the new markup. */
+function mtCardSortRefocus_(fn, which) {
+  try {
+    var bar = document.querySelector('.mt-cardsort[data-mt-sort="' + String(fn).replace(/[^\w.$]/g, '') + '"]');
+    var el = bar && bar.querySelector(which === 'button' ? 'button' : 'select');
+    if (el) el.focus();
+  } catch (_) {}
 }
 
 // ── Runtime feature toggles ────────────────────────────────────────────

@@ -3175,6 +3175,7 @@ function runRecAgo(msAgo, notes) {
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
       activityLogFails: null,   // F30 (cycle 26): no ActivityLog row failed to write lately
       deliveryLogFails: null,   // F34 (Cycle 28): no delivery-log row failed to write lately
+      holidayCalendar: null,    // F31 (Cycle 28): the Company Holidays tab was read
       // The last PTO accrual reconcile pass (operator 2026-09-15). A CLEAN
       // pass: nothing topped up, and nothing the pass deliberately declined to
       // fix — but the shapes automationProblems_ reads must still be present,
@@ -3647,6 +3648,7 @@ function runRecAgo(msAgo, notes) {
       witnessFails: { count: 0, lastAt: null, lastAction: '', recent: false },
       activityLogFails: null,   // F30 (cycle 26): no ActivityLog row failed to write lately
       deliveryLogFails: null,   // F34 (Cycle 28): no delivery-log row failed to write lately
+      holidayCalendar: null,    // F31 (Cycle 28): the Company Holidays tab was read
       // The last PTO accrual reconcile pass (operator 2026-09-15). A CLEAN
       // pass: nothing topped up, and nothing the pass deliberately declined to
       // fix — but the shapes automationProblems_ reads must still be present,

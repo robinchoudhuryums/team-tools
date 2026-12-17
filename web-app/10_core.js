@@ -2520,6 +2520,12 @@ function computeAutomationHealth_(opts) {
       if (deliveryLogFails) deliveryLogFails.lastMgr = Utilities.formatDate(new Date(deliveryLogFails.lastMs), mgrTz, 'yyyy-MM-dd HH:mm');
     } catch (_) { deliveryLogFails = null; }
 
+    // F31 (Cycle 28): an unreadable Company Holidays tab sends routine mail
+    // on every weekday and the working-day counts fall back to the federal
+    // list — said on the dot, where an admin will see it.
+    let holidayCalendar = null;
+    try { const why = holidayCalendarUnreadable_(); if (why) holidayCalendar = { error: why }; } catch (_) { holidayCalendar = null; }
+
     // K-A alternative — last nightly self-test outcome (SELF_TEST_LAST_RESULT
     // Script Property; null = never ran, the fresh-deploy posture).
     let selfTest = null;
@@ -2565,6 +2571,7 @@ function computeAutomationHealth_(opts) {
       witnessFails: witnessFails,   // C4 — lost tamper-witness audit rows
       activityLogFails: activityLogFails,   // F30 — app-activity rows that could not be written (recent), or null
       deliveryLogFails: deliveryLogFails,   // F34 (Cycle 28) — delivery-log rows that could not be written (recent), or null
+      holidayCalendar: holidayCalendar,   // F31 (Cycle 28) — {error} while the Company Holidays tab cannot be read, or null
       accrualReconcile: readAccrualReconcile_(),   // the last PTO accrual reconcile pass (operator 2026-09-15)
       openPunches: openPunches,                    // the last open-punch scan (operator 2026-09-15)
       selfTest: selfTest,     // K-A alternative — nightly self-test outcome
@@ -2720,6 +2727,11 @@ function automationProblems_(report, opts) {
     const df = report.deliveryLogFails;
     add('deliveryLog', '', 'The email delivery log could not be written ' + df.count + ' time(s), most recently ' + (df.lastMgr || 'recently') +
       (df.lastError ? ' (' + df.lastError + ')' : '') + ' — Admin → System → Email deliveries may show no row for an email that was sent, refused or turned off.');
+  }
+  // F31 (Cycle 28): the holiday calendar could not be read.
+  if (report.holidayCalendar && report.holidayCalendar.error) {
+    add('holidays', 'unreadable', 'The Company Holidays calendar (the CDR Report) could not be read (' + String(report.holidayCalendar.error).slice(0, 160) +
+      ') — routine mail goes out on every weekday until it can, a company holiday included, and working-day counts use the US federal list.');
   }
   (report.detectors || []).forEach(function (c) {
     if (c && c.ok === false) add('detector', c.key, 'Detector dead: ' + c.label + ' — ' + c.detail);
@@ -5316,6 +5328,46 @@ function companyHolidayMap_(fromIso, toIso) {
   } catch (e) { /* weekends-only is the honest degrade */ }
   return map;
 }
+/** F31 (Cycle 28, the operator 2026-12-17): why the Company Holidays tab
+ *  could not be READ — a configured CDR Report whose read failed — or '' (it
+ *  was read; it is absent or empty; or this deployment has no CDR store, which
+ *  is not a failure: g02). Absent and empty keep the federal fallback (F-09);
+ *  only a read that failed changes what routine mail does. */
+function holidayCalendarUnreadable_() {
+  try {
+    const override = (typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID) ? _TEST_OVERRIDE_CDR_SS_ID : '';
+    if (!storeConfigured_('CDR_SS_ID', CONFIG.CDR_SS_ID, override)) return '';
+    const src = getCdrCompanyHolidayRanges_() || {};
+    return src.source === 'unavailable' ? String(src.error || 'the tab could not be read') : '';
+  } catch (e) { return String((e && e.message) || e); }
+}
+/** F31 — the holiday map ROUTINE MAIL decides on (mailRunToday_, the EOD
+ *  reminder, the weekly look-back). With the calendar UNREADABLE it is no
+ *  holidays, so routine mail goes out every weekday — a company that works a
+ *  federal holiday still gets its mail — and the health dot names the read
+ *  (automationProblems_, kind 'holidays'). Otherwise companyHolidayMap_. */
+function mailHolidayMap_(fromIso, toIso) {
+  if (holidayCalendarUnreadable_()) return {};
+  return companyHolidayMap_(fromIso, toIso);
+}
+/** PURE (Node-pinned) — F-09 (the operator 2026-12-17): the federal list
+ *  stands in for the company calendar while the Company Holidays tab is
+ *  absent, empty or unreadable, and a PAYROLL surface says so, because the
+ *  holidays it credits and skips are then the federal ones. `src` is
+ *  getCdrCompanyHolidayRanges_'s answer; '' when the tab is the calendar. */
+function holidayFallbackNotice_(src) {
+  const s = src || {};
+  if (s.source === 'sheet' && s.ranges && s.ranges.length) return '';
+  const why = s.source === 'no-tab' ? 'the CDR Report has no Company Holidays tab'
+    : (s.source === 'empty' ? 'the CDR Report\'s Company Holidays tab lists no holidays'
+    : 'the CDR Report\'s Company Holidays tab could not be read' + (s.error ? ' (' + String(s.error).slice(0, 120) + ')' : ''));
+  return 'Holidays are the US federal list, not the company calendar — ' + why + '. Check each holiday against the company\'s own before it is paid.';
+}
+/** F-09 — the notice for the live calendar; never throws. */
+function payrollHolidayNotice_() {
+  try { return holidayFallbackNotice_(getCdrCompanyHolidayRanges_()); }
+  catch (e) { return holidayFallbackNotice_({ source: 'unavailable', error: String((e && e.message) || e) }); }
+}
 /** The flat ISO list the page ships to the client (index.html injects it as
  *  window.SERVER_COMPANY_HOLIDAYS) so the CLIENT's previous-workday walk
  *  (mPrevWorkdayIso_) agrees with the server's. Last year, this year, next. */
@@ -6251,11 +6303,13 @@ function mailWeeklyLookbackDays_(todayIso, holidays) {
 }
 /** Today's routine-mail plan in `tz` (the managers' timezone unless a rep's is
  *  given). Never throws: a holiday calendar that cannot be read is weekends
- *  only (companyHolidayMap_'s own degrade), which errs toward SENDING. */
+ *  only, which errs toward SENDING — since Cycle 28 F31 through
+ *  mailHolidayMap_; before it, companyHolidayMap_ served the FEDERAL list for
+ *  an unreadable tab and this comment's promise was not kept. */
 function mailRunToday_(tz, now) {
   const zone = tz || CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
   const iso = Utilities.formatDate(now || new Date(), zone, 'yyyy-MM-dd');
-  return mailRunPlan_(iso, companyHolidayMap_(String(Number(iso.slice(0, 4)) - 1) + '-01-01', iso));
+  return mailRunPlan_(iso, mailHolidayMap_(String(Number(iso.slice(0, 4)) - 1) + '-01-01', iso));
 }
 /** The line a job logs when it does not send, and its outcome: `idle` — a run
  *  that proves nothing neither clears a stamped failure nor stamps one. */

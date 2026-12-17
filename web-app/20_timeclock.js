@@ -5857,6 +5857,7 @@ function exportAdpRange(startDate, endDate) {
       inferredCount: result.inferredCount || 0, inferred: result.inferred || [],   // E2
       holidayCredits: result.holidayCredits || [], holidayError: result.holidayError || '',   // 26post P2
       holidayLater: result.holidayLater || [],   // F39
+      holidayNotice: result.holidayNotice || '',   // F-09 (Cycle 28)
       inferredConfirmedCount: result.inferredConfirmedCount || 0 };   // DQ3
   } catch (err) { return { error: err.message }; }
 }
@@ -7341,6 +7342,7 @@ function getPayPeriodClose() {
     return { periods: plan.periods, orphans: plan.orphans, todayIso: todayIso,
       flagsError: flagsError,   // FO-26-61 — '' when the flags were read
       payError: payError,       // FO-26-108 — '' when overtime and holidays were read
+      holidayNotice: wide ? payrollHolidayNotice_() : '',   // F-09 (Cycle 28) — the federal list stood in for the company calendar
       holidayCreditHours: HOLIDAY_CREDIT_HOURS,
       // FO-26-62: the activity half — '' when ActivitySummary was read; and the
       // span's days that have no condensed activity yet (their activity is not read).
@@ -7401,7 +7403,8 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
         (result.inferredConfirmedCount ? `Confirmed:  ${exportConfirmedLine_(result.inferredConfirmedCount)}\n` : '') +
         // 26post P2: holiday hours are entered in ADP by hand — listed here, never in the file.
         (result.holidayCredits && result.holidayCredits.length ? `Holidays:   enter in ADP by hand — ` + exportHolidayLines_(result.holidayCredits).join('; ') + '\n' : '') +
-        (result.holidayError ? `Holidays:   ${result.holidayError}\n` : '') + '\n' +
+        (result.holidayError ? `Holidays:   ${result.holidayError}\n` : '') +
+        (result.holidayNotice ? `Calendar:   ${result.holidayNotice}\n` : '') + '\n' +   // F-09 (Cycle 28)
         `Also accessible as a Google Sheet:\n${result.url}\n\n` +
         `— UMS Time Clock (automated)`,
       htmlBody: buildBrandedEmailHtml_('ADP export ready',
@@ -7413,7 +7416,8 @@ function sendAutomatedExport_(payCycleFilter, range, subjectPrefix) {
           exportInferredLines_(result.inferred, result.inferredCount).join('; ')]] : [])
           .concat(result.inferredConfirmedCount ? [['Confirmed by a manager', exportConfirmedLine_(result.inferredConfirmedCount)]] : [])
           .concat(result.holidayCredits && result.holidayCredits.length ? [['Holiday hours — enter in ADP by hand', exportHolidayLines_(result.holidayCredits).join('; ')]] : [])
-          .concat(result.holidayError ? [['Holiday hours', result.holidayError]] : [])) +
+          .concat(result.holidayError ? [['Holiday hours', result.holidayError]] : [])
+          .concat(result.holidayNotice ? [['Holiday calendar', result.holidayNotice]] : [])) +   // F-09 (Cycle 28)
         '',
         { accent: CN_EMAIL_PALETTE.brand, subLabel: 'Payroll', statusLabel: 'Ready',
           ctaUrl: result.url, ctaLabel: 'Open as a Google Sheet' }),
@@ -7680,6 +7684,10 @@ function generateExportSheet_(startDate, endDate, cycleFilter) {
     inferredConfirmedCount: inferredConfirmed,   // DQ3
     holidayCredits: holidayCredits, holidayError: holidayError,   // 26post P2
     holidayLater: holidayLater,   // F39: weekday holidays in the range that have not happened yet
+    // F-09 (Cycle 28, the operator 2026-12-17): the credits above are the
+    // federal list's while the Company Holidays tab is absent, empty or
+    // unreadable — said beside them, in the link and in the automated email.
+    holidayNotice: payrollHolidayNotice_(),
     // F1: how many of rowCount came from the cold archive (0 in the normal
     // current-period case). Additive — existing callers ignore it.
     archivedRowCount: archivedRowCount };

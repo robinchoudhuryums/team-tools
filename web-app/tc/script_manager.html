@@ -561,12 +561,15 @@ function renderPayCloseCard_(res) {
     ? '<div class="payclose-flags-head" style="margin-top:8px">' + icon('warning', 12) + ' App activity could not be read (' + esc(res.actError) + ') — the flagged days above are against the schedule only.</div>'
     : (res.actUncondensed ? '<div style="font-size:12px;color:var(--muted);margin-top:8px">App activity for ' + esc(String(res.actUncondensed)) + ' recent workday' + (res.actUncondensed === 1 ? '' : 's') +
         ' is not condensed yet (it is each night), so ' + (res.actUncondensed === 1 ? 'that day is' : 'those days are') + ' checked against the schedule only.</div>' : '');
+  // F-09 (Cycle 28): the holiday hours above are the federal list's.
+  const holNote = res.holidayNotice
+    ? '<div class="payclose-flags-head" style="margin-top:8px">' + icon('warning', 12) + ' ' + esc(res.holidayNotice) + '</div>' : '';
   return '<div class="card">' + head +
     '<div class="mgr-card-sub">Everything that would change the export, per pay period — open or incomplete days and requests still pending, offboarded reps included. ' +
       'The last ' + esc(String(res.graceDays)) + ' days are not counted as open (a shift may still be in progress). ' +
       // F31: the dates are each person's Timesheet dates — their roster timezone, named when the roster has one.
       (res.tzMixed ? 'Each date is in that person\'s own timezone.' : (res.tzAbbr ? 'Dates in ' + esc(res.tzAbbr) + '.' : '')) + '</div>' +
-    blocks + orphans + actNote + '</div>';
+    blocks + orphans + actNote + holNote + '</div>';
 }
 function mgrPayCloseEdit_(btn) {
   openDayEditModal(btn.dataset.empId, btn.dataset.empName, btn.dataset.date, btn.dataset.tz || null);
@@ -1780,7 +1783,7 @@ document.getElementById('exp-submit').addEventListener('click', () => {
             : '')
           // DQ3 (cycle 26): inferred times a manager confirmed as is — counted, not listed.
           + expConfirmedHtml_(result.inferredConfirmedCount)
-          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater)   // 26post P2 (+ F39)
+          + expHolidayHtml_(result.holidayCredits, result.holidayError, result.holidayLater, result.holidayNotice)   // 26post P2 (+ F39, F-09)
           + expClearedHtml_(result.clearedFailedExports);   // FO-28-7
       }
       let exWin = null;
@@ -2767,8 +2770,11 @@ function expClearedHtml_(list) {
 /** PURE (Node + DOM pinned) — 26post P2: the holiday hours to type into ADP
  *  by hand, one line per holiday with the reps it credits; a calendar that
  *  could not be read is said. '' when the range holds no weekday holiday. */
-function expHolidayHtml_(list, error, later) {
-  if (error) return '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
+function expHolidayHtml_(list, error, later, notice) {
+  // F-09 (Cycle 28): the federal list stood in for the company calendar — said
+  // first, because every line below is then the federal list's.
+  var noticeHtml = notice ? '<div class="exp-inferred exp-holiday is-warn">' + esc(notice) + '</div>' : '';
+  if (error) return noticeHtml + '<div class="exp-inferred exp-holiday is-warn">' + esc(error) + '</div>';
   const by = {};
   (list || []).forEach(function (c) {
     const k = c.date + '|' + c.holiday + '|' + c.hours;
@@ -2782,8 +2788,8 @@ function expHolidayHtml_(list, error, later) {
       later.map(function (h) { return esc(h.date) + (h.name ? ' · ' + esc(h.name) : ''); }).join('; ') +
       '. Export again after it for its hours.</div>'
     : '';
-  if (!keys.length) return laterHtml;
-  return '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
+  if (!keys.length) return noticeHtml + laterHtml;
+  return noticeHtml + '<details class="exp-inferred exp-holiday" open><summary>Holiday hours to enter in ADP by hand (not in the file)</summary><ul>' +
     keys.map(function (k) {
       const p = k.split('|');
       return '<li>' + esc(p[0]) + ' · ' + esc(p[1]) + ' — ' + esc(p[2]) + ' h each: ' + esc(by[k].join(', ')) + '</li>';
