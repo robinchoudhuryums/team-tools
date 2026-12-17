@@ -634,6 +634,19 @@ function drRender_(area, data, errorMsg) {
 // NOTHING when the list is complete (or when an older server omits the total),
 // so the common case is unchanged and a client on a not-yet-redeployed server
 // degrades to today's behaviour instead of showing "showing 12 of undefined".
+/** PURE (Node-pinned) — Cycle 28 Batch 18 (SF-5): the cap note of a rep's Needs
+ *  attention and All open views, which merge their own requests and the desk's
+ *  incoming — each capped on its own. Names each list that was cut short, with
+ *  both counts; nothing when neither was, or a total is absent (an older server). */
+function drRepOpenCapNoteHtml_(data) {
+  const d = data || {};
+  const parts = [];
+  [['mine', 'mineTotal', 'yours'], ['incoming', 'incomingTotal', 'incoming']].forEach(function (x) {
+    const shown = (d[x[0]] || []).length, t = Number(d[x[1]]);
+    if (d[x[1]] != null && isFinite(t) && t > shown) parts.push(x[2] + ' ' + shown + ' of ' + t);
+  });
+  return parts.length ? ' <span class="dr-cap-note">not every request is listed — showing ' + parts.join(', ') + '</span>' : '';
+}
 function drCapNoteHtml_(shown, total) {
   const t = Number(total);
   if (!isFinite(t) || t <= shown) return '';
@@ -1134,7 +1147,11 @@ function drListHtml_(data) {
   const all = drViewItems_(d, view);
   const list = drListView_(all, view);
   const cap = DR_VIEW_CAP[view] || [];
-  const capNote = (cap[0] && (d.isManager || cap[0] !== 'allOpen')) ? drCapNoteHtml_((d[cap[0]] || []).length, d[cap[1]]) : '';
+  // Cycle 28 Batch 18 (SF-5): a rep has no team list — their Needs attention and
+  // All open views are their own requests and the desk's incoming, two capped
+  // lists, so either cut short is said (INV-169).
+  const capNote = (!d.isManager && cap[0] === 'allOpen') ? drRepOpenCapNoteHtml_(d)
+    : cap[0] ? drCapNoteHtml_((d[cap[0]] || []).length, d[cap[1]]) : '';
   let head = DR_VIEW_HEADS[view] || 'Requests';
   if (view === 'incoming' && d.myDepts && d.myDepts.length) head += ' · ' + d.myDepts.join(', ');
   if (view === 'resolved') head += ' · yours, and others’ in the last ' + (d.reopenDays || 7) + ' days';

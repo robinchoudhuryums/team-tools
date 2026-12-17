@@ -3812,6 +3812,36 @@ test('C-N6 DOM: Dept Requests — the subject carries patient & TRX (escaped; la
   assert.ok(/predates note linking/.test(p2.textContent), 'the reason is stated (INV-187)');
 });
 
+test('Cycle 28 Batch 18 SF-5 DOM: a rep\'s All open and Needs attention views say when either list behind them was cut short — their own requests and the desk\'s incoming, each named with both counts; nothing when neither was, or an older server sends no total', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  const req = (id, sla) => ({ requestId: id, toDept: 'Billing', label: 'Close Order', createdAt: 'Sep 1, 2026 9:00 AM', byName: 'Me', status: 'open', elapsedMin: 30, elapsedWallMin: 30, slaBusiness: true, slaStatus: sla || 'ontime', slaHours: 48 });
+  let payload = { isManager: false, myDepts: ['Billing'], departments: ['Billing'],
+    mine: [req('m1', 'overdue'), req('m2')], incoming: [req('i1')], truncated: false, listCap: 2, mineTotal: 140, incomingTotal: 1 };
+  h.run.respond('getDeptRequests', () => payload);
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const note = () => { const n = h.$('#dr-list .dr-cap-note'); return n ? n.textContent : ''; };
+  assert.ok(h.$$('#dr-list .sp-task[data-req]').length >= 3, 'the rep lands on All open, merged from both lists');
+  assert.ok(/not every request is listed — showing yours 2 of 140/.test(note()), 'THE REGRESSION GUARD: the cut list is named with both counts: ' + note());
+  assert.ok(!/incoming/.test(note()), 'a list that was not cut is not named');
+  h.window.drSetView_('attention');
+  assert.ok(/yours 2 of 140/.test(note()), 'Needs attention reads the same two lists and says the same');
+  const h2 = boot();
+  h2.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h2.read('TOUR_VERSION') }));
+  h2.bootShell({ isManager: false });
+  h2.run.respond('getDeptRequests', () => Object.assign({}, payload, { mineTotal: 2, incomingTotal: 5 }));
+  h2.window.enterTool('callNotes', 'metricsDeptReq');
+  h2.flushTimers();
+  const note2 = h2.$('#dr-list .dr-cap-note') ? h2.$('#dr-list .dr-cap-note').textContent : '';
+  assert.ok(/showing incoming 1 of 5/.test(note2) && !/yours/.test(note2), 'the desk\'s incoming list cut short is said on its own: ' + note2);
+  const fn = h.read('drRepOpenCapNoteHtml_');
+  assert.strictEqual(fn({ mine: [1, 2], incoming: [1], mineTotal: 2, incomingTotal: 1 }), '', 'nothing when neither list was cut');
+  assert.strictEqual(fn({ mine: [1, 2], incoming: [1] }), '', 'nothing from an older server that sends no totals');
+  assert.ok(/yours 2 of 3, incoming 1 of 4/.test(fn({ mine: [1, 2], incoming: [1], mineTotal: 3, incomingTotal: 4 })), 'both cut, both named');
+});
+
 test('DR-3/DR-4 DOM: Show reply — only on a request the department answered; ONE live read, drawn as the conversation (the reply, its quoted history folded, the footer hidden, escaped); Hide makes no RPC; the request card and its Replies-to-check card keep their own state; resolving from the card takes the request out of Replies to check rather than turning that card into a request card', () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -4068,6 +4098,20 @@ test('F-41 DOM (2026-09-17): the coverage strip renders a failed read as "covera
   slot.innerHTML = '';
   h.read('renderCoverageStrip_')(slot, { cdr: null, noteCount: 0 });
   assert.strictEqual(slot.innerHTML, '', 'a genuine no-activity day still hides the strip');
+  slot.remove();
+});
+
+test('Cycle 28 Batch 18 SF-6 DOM: the Clock strip\'s "File N missing" follows the server\'s count on the percentage\'s basis — ten notes for ten calls, four of them filler, reads 60% and File 4 missing, never "covered"; an older payload falls back to the raw difference', () => {
+  const h = boot();
+  const slot = h.document.createElement('div'); slot.id = 'clk-shift-cov'; h.document.body.appendChild(slot);
+  h.read('renderCoverageStrip_')(slot, { cdr: { totalAnswered: 10 }, noteCount: 10, noteCoverage: 60, noteMissing: 4 });
+  assert.match(slot.textContent, /60% logged/);
+  assert.match(slot.textContent, /File 4 missing/, 'THE REGRESSION GUARD: the count agrees with the rate');
+  assert.doesNotMatch(slot.textContent, /covered/, 'and "covered" is not drawn beside 60%');
+  h.read('renderCoverageStrip_')(slot, { cdr: { totalAnswered: 10 }, noteCount: 7, noteCoverage: 70 });
+  assert.match(slot.textContent, /File 3 missing/, 'an older server with no noteMissing: the raw difference, as before');
+  h.read('renderCoverageStrip_')(slot, { cdr: { totalAnswered: 10 }, noteCount: 10, noteCoverage: 100, noteMissing: 0 });
+  assert.match(slot.textContent, /covered/, 'all counted: covered');
   slot.remove();
 });
 

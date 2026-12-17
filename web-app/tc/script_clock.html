@@ -2477,7 +2477,10 @@ function renderCoverageStrip_(slot, data) {
   // F(cycle-8): coerce the server values to numbers before they enter markup /
   // the inline onclick (esc() discipline for non-string slots).
   const covPct = data.noteCoverage != null ? Number(data.noteCoverage) : null;
-  const missing = answered - noteCount;
+  // Cycle 28 Batch 18 (SF-6): the count on the percentage's basis — the server's
+  // noteMissing counts filler notes out, as noteCoverage does; an older server
+  // that sends none falls back to the raw difference.
+  const missing = data.noteMissing != null ? Number(data.noteMissing) : answered - noteCount;
   const toneCls = covPct == null ? '' : (covPct >= 80 ? 'good' : (covPct >= 50 ? 'warn' : 'crit'));
   const title = answered > 0
     ? noteCount + ' notes logged for ' + answered + ' answered calls today'

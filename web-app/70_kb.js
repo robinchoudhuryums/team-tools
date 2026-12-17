@@ -6464,6 +6464,42 @@ function oopImageTries_(src) {
   if (src.alt && out.indexOf(src.alt) < 0) out.push(src.alt);
   return out;
 }
+/** The retry WITH the script's token (Cycle 28 Batch 18, SF-9). The token goes
+ *  only to a Google host, and a fetch that follows redirects on its own may carry
+ *  the header wherever the redirect points — so this one follows none by itself:
+ *  each redirect is read and followed by hand, with the token only while the
+ *  next address is a Google host too, and without it once it is not (there is
+ *  then nothing left to give away). At most four hops; past them the redirect
+ *  itself is the answer. */
+function oopImageTokenFetch_(u) {
+  let url = String(u || '');
+  let resp = null;
+  for (let hop = 0; hop < 4; hop++) {
+    const opts = { muteHttpExceptions: true, followRedirects: false };
+    if (oopImageGoogleHost_(url)) opts.headers = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+    else return UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+    resp = UrlFetchApp.fetch(url, opts);
+    const code = resp.getResponseCode();
+    if (code < 300 || code >= 400) return resp;
+    const next = oopImageRedirectTarget_(url, resp.getHeaders ? resp.getHeaders() : {});
+    if (!next) return resp;
+    url = next;
+  }
+  return resp;
+}
+/** PURE (Node-pinned) — where a redirect points: its Location header, by any
+ *  letter case, made absolute against the address that answered; '' when there
+ *  is none or it is not https. */
+function oopImageRedirectTarget_(from, headers) {
+  let loc = '';
+  Object.keys(headers || {}).forEach(function (k) { if (String(k).toLowerCase() === 'location') loc = String(headers[k] || '').trim(); });
+  if (!loc) return '';
+  if (loc.charAt(0) === '/' && loc.charAt(1) !== '/') {
+    const m = /^(https:\/\/[^/?#]+)/i.exec(String(from || ''));
+    loc = m ? m[1] + loc : '';
+  }
+  return /^https:\/\/[^\s]+$/i.test(loc) ? loc : '';
+}
 /** Fetch one image's bytes. A failure says WHY in words that never quote the
  *  address — a cell image's content URL is the deployer's (the reason nothing
  *  of it leaves this function). {contentType, base64} or {error}. */
@@ -6478,7 +6514,7 @@ function oopImageFetch_(src) {
     let code = resp.getResponseCode();
     if ((code === 401 || code === 403) && oopImageGoogleHost_(u)) {
       try {
-        resp = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+        resp = oopImageTokenFetch_(u);
         code = resp.getResponseCode();
       } catch (e2) { why = 'could not be fetched (the address did not answer)'; continue; }
     }

@@ -1237,6 +1237,10 @@ function spanishNotifyAll_(picks, actorEmp, detailsById, threadsById) {
       (picks || []).forEach(function (p) {
         const to = String((p && p.by) || '').trim().toLowerCase();
         if (!to || to === actor || !p.threadId || !isOrgEmail_(to) || per[to] !== 1) { rest.push(p); return; }
+        // Cycle 28 Batch 18 (SF-1): the note is an email to the assignee like the
+        // summary one, so it asks the same choice. One who turned assignment mail
+        // off is handed to the summary path, which asks again and sends nothing.
+        if (!notifyEmailWanted_(to, 'spanishAssigned')) { rest.push(p); return; }
         let t = threadsById && threadsById[p.threadId];
         if (!t) {
           try { const th = GmailApp.getThreadById(p.threadId); t = th ? { th: th, msgs: th.getMessages() } : null; } catch (e) { t = null; }

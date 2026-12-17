@@ -171,6 +171,10 @@ function updateCallNote(noteId, payload) {
     });
 
     const dateLocal = cnDateLocalString_(oldRow[CN.DATE_LOCAL]);
+    // Cycle 28 Batch 18 (SF-7): an edit can turn a note into filler or out of it
+    // (the caller, patient, issue and resolution are what the filler rule reads),
+    // so a kept count for the note's day no longer holds.
+    cnWinCountBust_(emp.callNotesSheetId, dateLocal);
     writeAuditLog_(emp, 'CallNoteEdit', dateLocal, '', false, 0,
       `noteId=${noteId}; changed: ${diffs.join(', ') || '(no changes)'}`);
 
@@ -4191,7 +4195,12 @@ function reconcileCallNotesCore_(callerEmp, auditAction) {
           if (!timestamp) timestamp = dateLocal + 'T12:00:00';
           sheet.getRange(rowIndex, CN.NOTE_ID + 1).setValue(sheetSafe_(Utilities.getUuid()));
           if (!tsHadValue) sheet.getRange(rowIndex, CN.TIMESTAMP + 1).setValue(sheetSafe_(timestamp));
-          if (!cnDateLocalString_(row[CN.DATE_LOCAL])) sheet.getRange(rowIndex, CN.DATE_LOCAL + 1).setValue(sheetSafe_(dateLocal));
+          if (!cnDateLocalString_(row[CN.DATE_LOCAL])) {
+            sheet.getRange(rowIndex, CN.DATE_LOCAL + 1).setValue(sheetSafe_(dateLocal));
+            // Cycle 28 Batch 18 (SF-7): a row with no date was counted on no day;
+            // dated now, it joins one that may already be kept.
+            cnWinCountBust_(sheetId, dateLocal);
+          }
           repBackfilled++;
         }
         if (repBackfilled > 0) { rowsBackfilled += repBackfilled; repsTouched++; }
@@ -5262,6 +5271,15 @@ function cnNoteCoverage_(noteCount, answeredCalls, filler) {
   const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
   return Math.min(100, Math.round((counted / answeredCalls) * 100));
 }
+/** PURE (Node-pinned) — Cycle 28 Batch 18 (SF-6): the answered calls the notes
+ *  do not cover, on cnNoteCoverage_'s basis (filler counted out), so a count
+ *  shown beside the percentage agrees with it. Null when the notes could not be
+ *  read (unknown, not zero — F5) or there were no answered calls. */
+function cnNoteMissing_(noteCount, answeredCalls, filler, unavailable) {
+  if (unavailable || !(answeredCalls && answeredCalls > 0)) return null;
+  const counted = Math.max(0, (Number(noteCount) || 0) - (Number(filler) || 0));
+  return Math.max(0, answeredCalls - counted);
+}
 /** PURE (Node-pinned) — FO-26-107: why a note looks like filler, or ''.
  *  'empty' — fewer than CN_FILLER_MIN_WORDS words (two letters or more) in
  *  Issue and Resolution together; 'placeholder' — every word a placeholder
@@ -5337,9 +5355,13 @@ function cnCountNotesResult_(emp, from, to) {
 // window's rows — never cut short on a guess, since a hand-entered or
 // reconciled row can sit out of date order (g152) — and SubformData only
 // across the rows the window holds. A FINISHED day's counts are kept
-// (CN_WIN_COUNT_TTL) so a window of past days reads no Sheet at all; a
-// manager's delete clears its day (the rep's own delete window is minutes,
-// so it only ever touches today, which is never kept). A failed read is never
+// (CN_WIN_COUNT_TTL) so a window of past days reads no Sheet at all; every app
+// writer that can change a counted field on a past day clears its day — a
+// manager's delete, a text edit (the filler rule reads the text) and the
+// reconcile pass dating a hand-entered row (Cycle 28 Batch 18, SF-7). The rep's
+// own delete window is minutes, so it only ever touches today, which is never
+// kept; a row typed straight into the Sheet with its own date waits out the TTL
+// (no app code runs to clear it). A failed read is never
 // kept (g129) and reports both counts unavailable, as before (F5).
 var CN_WIN_COUNT_PREFIX = 'cnwin:v2:';   // FO-26-107: v2 keeps the filler count too
 /** PURE (Node-pinned) — is this note day finished EVERYWHERE, so its counts

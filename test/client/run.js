@@ -6825,6 +6825,25 @@ test('V-9: the Reference panels cap on the ITEMS so a short landing hugs content
     'not constrain its row — measured: the article grew the page to 13.7k px)');
 });
 
+test('Cycle 28 Batch 18 SF-6 (driven): the count beside the coverage figure is on the figure\'s own basis — filler notes counted out of both — so the Clock strip never says "covered" under a 60% and the Needs-you task never says "0 calls without a note" beside one', () => {
+  const c = vm.createContext({ Math, Number });
+  ['cnNoteCoverage_', 'cnNoteMissing_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.strictEqual(c.cnNoteCoverage_(10, 10, 4), 60, 'ten notes, four of them filler: 60%');
+  assert.strictEqual(c.cnNoteMissing_(10, 10, 4, false), 4, 'THE REGRESSION GUARD: and four calls are not covered — the raw difference said none');
+  assert.strictEqual(c.cnNoteMissing_(12, 10, 0, false), 0, 'more notes than calls: none missing, never negative');
+  assert.strictEqual(c.cnNoteMissing_(3, 10, 5, false), 10, 'more filler than notes counts as no notes');
+  assert.strictEqual(c.cnNoteMissing_(3, 10, 0, true), null, 'an unread notes Sheet is unknown, not a count (F5)');
+  assert.strictEqual(c.cnNoteMissing_(3, 0, 0, false), null, 'no answered calls: nothing to be missing');
+  // Every consumer reads the field, so the two figures agree everywhere they are drawn together.
+  const mm = stripJsComments_(extractRawFunction('Code.js', 'getMyMetrics'));
+  assert.ok(/noteMissing: cnNoteMissing_\(noteCount, todayCdr \? todayCdr\.totalAnswered : 0, noteRes\.filler, noteRes\.unavailable\)/.test(mm), 'getMyMetrics ships the count from the same inputs as noteCoverage');
+  const tasks = stripJsComments_(serverSource());
+  assert.ok(/var missing = m\.noteMissing != null \? Number\(m\.noteMissing\) : answered - logged;/.test(tasks), 'the Needs-you notes task counts from it');
+  const clk = readWebFile('tc/script_clock.html');
+  const strip = stripJsComments_(clk.slice(clk.indexOf('function renderCoverageStrip_'), clk.indexOf('function', clk.indexOf('function renderCoverageStrip_') + 30)));
+  assert.ok(/const missing = data\.noteMissing != null \? Number\(data\.noteMissing\) : answered - noteCount;/.test(strip), 'and so does the Clock strip');
+});
+
 test('V-14: the visual fixture\'s coverage numbers satisfy the server formula', () => {
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   // cnNoteCoverage_(noteCount, totalAnswered) = round(n/a*100); the Clock strip
@@ -6834,13 +6853,13 @@ test('V-14: the visual fixture\'s coverage numbers satisfy the server formula', 
   // the date the client's hero kicker branches on), so the shape is now
   // `getMyMetrics: function (date) { return { … } }`. The PROPERTY this pin
   // guards — the coverage arithmetic — is unchanged; only the wrapper is.
-  const single = /getMyMetrics:[\s\S]{0,500}?noteCount: (\d+), noteCoverage: (\d+), missingCount: (\d+)/.exec(mock);   // 26post S3: the wrapper carries the split
+  const single = /getMyMetrics:[\s\S]{0,500}?noteCount: (\d+), noteCoverage: (\d+), noteMissing: (\d+)/.exec(mock);   // 26post S3: the wrapper carries the split
   assert.ok(single, 'getMyMetrics fixture found');
   const [, n, cov, missing] = single.map(Number);
   const answered = Number(/totalAnswered: (\d+)/.exec(mock)[1]);
   assert.strictEqual(Math.round((n / answered) * 100), cov,
     'noteCoverage must equal round(noteCount / totalAnswered * 100)');
-  assert.strictEqual(answered - n, missing, 'missingCount must equal answered - noteCount');
+  assert.strictEqual(answered - n, missing, 'noteMissing must equal answered - noteCount (the fixture has no filler) — Batch 18 SF-6 renamed it to the field the server ships');
   const rangeCount = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?noteCount: (\d+)/.exec(mock)[1]);
   const rangeCov = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?noteCoverage: (\d+)/.exec(mock)[1]);
   const rangeAns = Number(/getMyMetricsRange: \{[\s\S]{0,1000}?totalAnswered: (\d+)/.exec(mock)[1]);
@@ -48558,6 +48577,31 @@ test('F37 (cycle 26): the Admin client hands the write the fingerprint of the pr
   assert.ok(cn.indexOf('expect: pend.fingerprint') > 0);
 });
 
+test('Cycle 28 Batch 18 SF-10 (driven): a payor import that replaced the table but could not save its import date SAYS so, and a preview that could not read the current note says it cannot tell what changes — both were sent and never shown', () => {
+  const ctx = vm.createContext({ String, Array, esc: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), icon: () => '' });
+  ['cnDTableAfterWarnings_', 'cnDTablePreviewHtml_'].forEach((n) => vm.runInContext(extractFunction('cn/script_callnotes.html', n), ctx));
+  assert.strictEqual(ctx.cnDTableAfterWarnings_({ importDateWarning: 'The table was replaced, but its import date could not be saved (x).' }),
+    'The table was replaced, but its import date could not be saved (x).', 'THE REGRESSION GUARD: the import-date warning reaches the sticky toast');
+  assert.strictEqual(ctx.cnDTableAfterWarnings_({ noteWarning: 'a', importDateWarning: 'd', auditWarning: 'b' }), 'a d b', 'beside the other two, in the order the server met them');
+  const base = { rows: 3, cols: 17, headers: ['Insurance'], warnings: [], duplicateNames: [], blankNameCount: 0, replacingRows: 2, tab: 'InsurancePayors' };
+  const html = ctx.cnDTablePreviewHtml_('InsurancePayors', 'tab.csv', Object.assign({}, base, { currentNote: '', currentNoteError: 'Bad <JSON>' }));
+  assert.ok(/role="alert">The note insurance results show now could not be read \(Bad &lt;JSON&gt;\), so this preview cannot say whether it changes\./.test(html), 'the preview says it, escaped: ' + html);
+  assert.ok(!/could not be read/.test(ctx.cnDTablePreviewHtml_('InsurancePayors', 'tab.csv', Object.assign({}, base, { currentNote: 'old' }))), 'nothing when the note was read');
+});
+
+test('Cycle 28 Batch 18 SF-10 (derived net): every warning field the server sends — a property named …Warning or …Warnings — is read by a page', () => {
+  const src = stripJsComments_(serverSource());
+  const keys = {};
+  src.replace(/(?:\.([A-Za-z]+Warnings?)\s*=(?!=)|[{,\s]([A-Za-z]+Warnings?)\s*:(?!:))/g, (m, a, b) => { keys[a || b] = 1; return m; });
+  const pages = [];
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.html$/.test(e.name)) pages.push(fs.readFileSync(p, 'utf8')); });
+  walk(path.join(__dirname, '../../web-app')); walk(path.join(__dirname, '../../handbook-app'));
+  const client = pages.join('\n');
+  assert.ok(Object.keys(keys).length >= 10 && keys.importDateWarning && keys.noteWarning, 'the net sees the warning fields (' + Object.keys(keys).join(', ') + ')');
+  const unread = Object.keys(keys).filter((k) => !new RegExp('[.\'"]' + k + '\\b').test(client));
+  assert.deepStrictEqual(unread, [], 'a warning the server builds that no page reads is a warning nobody sees');
+});
+
 /** A tab with a FIXED grid whose last row is the last row WITH CONTENT, as Sheets reports it. */
 function c26Tab_(rows, maxRows, maxCols) {
   const sh = { data: rows.map((r) => r.slice()), maxRows: maxRows || 1000, maxCols: maxCols || 26, log: [], failWrites: 0,
@@ -55599,7 +55643,7 @@ test('R2b: spanishNotifyAll_ — the toggle off, everything is the summary email
   const run = (flag, picks, sendOk) => {
     const log = [];
     const c = vm.createContext({ String, Object, Array, Logger: { log() {} }, getFlag_: (k) => (k === 'spanishAssignOnThread' ? flag : false),
-      isOrgEmail_: (e) => /@ums\.com$/.test(e), spanishRosterNames_: () => ({}),
+      isOrgEmail_: (e) => /@ums\.com$/.test(e), spanishRosterNames_: () => ({}), notifyEmailWanted_: () => true,   // Batch 18 SF-1: everyone wants it here
       GmailApp: { getThreadById: (t) => { log.push('open:' + t); return t === 'gone' ? null : { getMessages: () => ['m'] }; } },
       spanishSendAssignOnThread_: (th, msgs, to) => { log.push('note:' + to); return sendOk(to) ? { sent: true } : { sent: false, reason: 'refused' }; },
       spanishNotifyAssignees_: (picks2) => { log.push('summary:' + picks2.map((p) => p.by + '>' + p.threadId).join(',')); return 1; } });
@@ -57175,6 +57219,59 @@ test('S2: every Stats endpoint takes both counts from the one read; a manager de
   assert.ok(/var CN_WIN_COUNT_TTL = 21600;/.test(serverSource()), 'kept six hours — a hand edit to a past day shows within that');
 });
 
+test('Cycle 28 Batch 18 SF-7 (driven): a rep\'s text edit to a past note clears that day\'s kept counts — the filler rule reads the text, so a kept count would say the old number for six hours', () => {
+  const c = vm.createContext({ String, Array, Object, JSON });
+  vm.runInContext(/^const CN = \{[\s\S]*?\n\};/m.exec(serverSource())[0].replace(/^const /, 'var ') + '\n' +
+    /^const CN_HEADERS = [\s\S]*?\];/m.exec(serverSource())[0].replace(/^const /, 'var ') + '\n' +
+    /^const CN_TEXT_IDX = [^\n]*/m.exec(serverSource())[0].replace(/^const /, 'var '), c);
+  vm.runInContext(extractRawFunction('Code.js', 'updateCallNote'), c);
+  const log = [];
+  const row = new Array(c.CN_HEADERS.length).fill('');
+  row[c.CN.DATE_LOCAL] = '2026-11-03'; row[c.CN.ISSUE] = 'ok'; row[c.CN.RESOLUTION] = 'ok';
+  const range = { setNumberFormat() { return range; }, setValues(v) { log.push('write'); return range; }, getValues: () => [row] };
+  Object.assign(c, {
+    getEmployeeInfo_: () => ({ id: 'E1', callNotesSheetId: 'SHEET1' }),
+    cnAcquireRepLease_: () => 'L', cnReleaseRepLease_: () => {}, cnAssertLeaseLive_: () => {},
+    sanitizeCallNotePayload_: (p) => p, validateCallNotePayload_: () => ({}),
+    getCallNotesSheet_: () => ({ getRange: () => range }),
+    findCallNoteRow_: () => ({ row: row.slice(), rowIndex: 7 }),
+    sheetTextRows_: (r) => r, cnDateLocalString_: (v) => String(v || ''),
+    writeAuditLog_: () => { log.push('audit'); }, callNoteRowToObject_: () => ({}),
+    cnWinCountBust_: (id, d) => { log.push('bust:' + id + ':' + d); },
+  });
+  const r = c.updateCallNote('n1', { issue: 'Billing question about the March invoice', resolution: 'Explained the charge' });
+  assert.ok(r.success, JSON.stringify(r));
+  assert.ok(log.indexOf('bust:SHEET1:2026-11-03') >= 0, 'THE REGRESSION GUARD: the note\'s own day is cleared: ' + log.join(','));
+  assert.ok(log.indexOf('write') < log.indexOf('bust:SHEET1:2026-11-03'), 'after the write, so a read between the two cannot keep the old count');
+});
+
+test('Cycle 28 Batch 18 SF-7 (derived net): every server function that writes a rep\'s Notes sheet is decided — it clears the kept day it can change, or it writes only today\'s row, or it writes no counted field (date, the four filler-rule texts, a row\'s existence, the intake keys)', () => {
+  const src = serverSource();
+  const names = [];
+  src.replace(/^function ([A-Za-z0-9_$]+)\(/gm, (m, n) => { names.push(n); return m; });
+  const writers = names.filter((n) => {
+    const b = extractRawFunction('Code.js', n);
+    return /getCallNotesSheet(ForWrite)?_\(/.test(b) && /\.setValues?\(|deleteRows?\(|appendRow|appendRowsSafe_|appendRowsTextSafe_|sheetReplaceBody_|clearContent/.test(b);
+  });
+  const BUSTS = ['managerDeleteCallNote', 'updateCallNote', 'reconcileCallNotesCore_'];
+  const TODAY = { submitCallNote: 'dated by the server, now', deleteCallNote: 'the rep\'s delete window is minutes' };
+  const METADATA = ['setCallNoteFlag', 'setCallNoteResolved', 'setCallNotePinned', 'applyTagTransformAcrossReps_', 'exportCallNotesRange',
+    'setCallNoteManagerComment', 'appendCallNoteFeedback', 'emailFromCallNote', 'sendExternalEmail', 'getCallNotesSheet_', 'submitFormByToken', 'setCallNoteTrainingReply'];
+  const decided = BUSTS.concat(Object.keys(TODAY), METADATA);
+  assert.deepStrictEqual(writers.filter((n) => decided.indexOf(n) < 0), [], 'a NEW writer of the Notes sheet must be decided here (clears the day, today only, or metadata only)');
+  assert.deepStrictEqual(decided.filter((n) => writers.indexOf(n) < 0), [], 'every decided name is still a writer');
+  BUSTS.forEach((n) => assert.ok(/cnWinCountBust_\(/.test(stripJsComments_(extractRawFunction('Code.js', n))), n + ' clears the day it changes'));
+  const rec = stripJsComments_(extractRawFunction('Code.js', 'reconcileCallNotesCore_'));
+  assert.ok(/setValue\(sheetSafe_\(dateLocal\)\);\s*cnWinCountBust_\(sheetId, dateLocal\);/.test(rec), 'reconcile clears the day it dates a row onto');
+  assert.ok(/const dateLocal = Utilities\.formatDate\(now, empTz, 'yyyy-MM-dd'\);/.test(extractRawFunction('Code.js', 'submitCallNote')), 'a new note is dated now by the server');
+  METADATA.forEach((n) => {
+    const b = stripJsComments_(extractRawFunction('Code.js', n));
+    assert.ok(!/getRange\([^;]*CN\.(DATE_LOCAL|CALLBACK|CALLER|PATIENT_TRX|ISSUE|RESOLUTION)\b[^;]*\.set/.test(b), n + ' writes no date or counted text');
+    assert.ok(!/deleteRows?\(/.test(b), n + ' removes no row');
+    assert.ok(!/\.(intakeType|intakeAmend|completionSeconds)\s*=/.test(b), n + ' sets no intake key');
+  });
+});
+
 test('S2: the read-ahead warms the Stats page\'s own windows — for each today: Today and the previous workday (each with its 30-day trend), 7D and 30D, every family once (driven)', () => {
   const c = vm.createContext({ String, Date, Object });
   ['isoFromUtc_', 'statsWarmWindows_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
@@ -57784,9 +57881,9 @@ test('26post O2: what an image cell holds — an in-cell image (its content URL,
 });
 
 test('26post O2: a fetch sends the script\'s token ONLY to a Google host, asks a Google-hosted cell image for a small size first, and a failure never quotes the address (the content URL is the deployer\'s) (driven)', () => {
-  const c = vm.createContext({ String });
+  const c = vm.createContext({ String, Object });
   vm.runInContext('var OOP_IMAGE_THUMB_PX = 600;', c);
-  ['oopImageGoogleHost_', 'oopImageTries_', 'oopImageFetch_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  ['oopImageGoogleHost_', 'oopImageTries_', 'oopImageRedirectTarget_', 'oopImageTokenFetch_', 'oopImageFetch_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   assert.deepStrictEqual([c.oopImageGoogleHost_('https://lh3.googleusercontent.com/a'), c.oopImageGoogleHost_('https://docs.google.com/x'),
     c.oopImageGoogleHost_('https://evilgoogle.com/x'), c.oopImageGoogleHost_('https://googleusercontent.com.evil.io/x'), c.oopImageGoogleHost_('http://lh3.googleusercontent.com/a')],
     [true, true, false, false, false], 'a Google host by its name, never by a look-alike');
@@ -57814,6 +57911,73 @@ test('26post O2: a fetch sends the script\'s token ONLY to a Google host, asks a
   c.UrlFetchApp = fetchStub(() => 'throw');
   r = c.oopImageFetch_({ kind: 'cell', url: 'https://lh3.googleusercontent.com/SECRET', alt: '' });
   assert.ok(r.error && !/SECRET|googleusercontent|https/.test(r.error), 'a failure says why without the address: ' + r.error);
+});
+
+test('Cycle 28 Batch 18 SF-9 (driven): the token retry follows no redirect by itself — a redirect is followed by hand, with the token only while it stays on a Google host, and once it leaves Google the token is never sent again', () => {
+  const c = vm.createContext({ String, Object });
+  vm.runInContext('var OOP_IMAGE_THUMB_PX = 600;', c);
+  ['oopImageGoogleHost_', 'oopImageTries_', 'oopImageRedirectTarget_', 'oopImageTokenFetch_', 'oopImageFetch_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  assert.strictEqual(c.oopImageRedirectTarget_('https://lh3.googleusercontent.com/a', { location: 'https://evil.example/x' }), 'https://evil.example/x', 'the Location header by any letter case');
+  assert.strictEqual(c.oopImageRedirectTarget_('https://lh3.googleusercontent.com/a?b=1', { Location: '/b/c' }), 'https://lh3.googleusercontent.com/b/c', 'a path is made absolute against the host that answered');
+  assert.strictEqual(c.oopImageRedirectTarget_('https://lh3.googleusercontent.com/a', { Location: '//evil.example/x' }), '', 'a scheme-relative address is not read as a path on the same host');
+  assert.strictEqual(c.oopImageRedirectTarget_('https://lh3.googleusercontent.com/a', { Location: 'http://lh3.googleusercontent.com/a' }), '', 'not https: not followed');
+  assert.strictEqual(c.oopImageRedirectTarget_('https://lh3.googleusercontent.com/a', {}), '', 'no Location, no redirect to follow');
+  const calls = [];
+  const resp = (code, headers) => ({ getResponseCode: () => code, getHeaders: () => headers || {}, getBlob: () => ({ getContentType: () => 'image/png', getBytes: () => [1] }) });
+  const stub = (answer) => ({ fetch: (u, o) => { calls.push({ u, auth: !!(o && o.headers && o.headers.Authorization), follow: !!(o && o.followRedirects) }); return answer(u, calls.length); } });
+  c.ScriptApp = { getOAuthToken: () => 'tok' };
+  c.Utilities = { base64Encode: () => 'AQ==' };
+  // 403 without the token, then the token retry is answered by a redirect OFF Google.
+  c.UrlFetchApp = stub((u, n) => (n === 1 ? resp(403) : n === 2 ? resp(302, { Location: 'https://evil.example/steal' }) : resp(200)));
+  let r = c.oopImageFetch_({ kind: 'url', url: 'https://lh3.googleusercontent.com/a', alt: '' });
+  assert.strictEqual(calls[1].auth, true, 'the retry carries the token to the Google host');
+  assert.strictEqual(calls[1].follow, false, 'THE REGRESSION GUARD: a fetch that carries the token follows no redirect by itself');
+  assert.ok(/evil\.example/.test(calls[2].u) && calls[2].auth === false, 'the redirect off Google is fetched WITHOUT the token: ' + JSON.stringify(calls[2]));
+  assert.ok(calls.filter((x) => x.auth).every((x) => /googleusercontent|google\.com/.test(x.u.split('/')[2])), 'every fetch that carried the token went to a Google host');
+  assert.strictEqual(r.base64, 'AQ==', 'and the picture it led to is kept');
+  // A redirect that stays on Google keeps the token, by hand.
+  calls.length = 0;
+  c.UrlFetchApp = stub((u, n) => (n === 1 ? resp(401) : n === 2 ? resp(302, { location: '/moved' }) : resp(200)));
+  r = c.oopImageFetch_({ kind: 'url', url: 'https://lh3.googleusercontent.com/a', alt: '' });
+  assert.ok(calls[2].u === 'https://lh3.googleusercontent.com/moved' && calls[2].auth === true && calls[2].follow === false, 'a redirect on the same Google host is followed with the token, by hand: ' + JSON.stringify(calls[2]));
+  // A loop of redirects stops, and the redirect is the answer.
+  calls.length = 0;
+  c.UrlFetchApp = stub((u, n) => (n === 1 ? resp(403) : resp(302, { Location: 'https://lh3.googleusercontent.com/loop' + n })));
+  r = c.oopImageFetch_({ kind: 'url', url: 'https://lh3.googleusercontent.com/a', alt: '' });
+  assert.ok(calls.length <= 6 && /answered 302/.test(r.error), 'a redirect loop stops after four hops and says so: ' + calls.length + ' ' + r.error);
+});
+
+test('Cycle 28 Batch 18 SF-9 (derived net): every server function that holds the script\'s token fetches only fixed Google addresses — the one exception is the image retry, which follows no redirect by itself and sends the token only to a Google host', () => {
+  const src = serverSource();
+  const names = [];
+  src.replace(/^function ([A-Za-z0-9_$]+)\(/gm, (m, n) => { names.push(n); return m; });
+  const GOOGLE = /^['"`]https:\/\/([a-z0-9-]+\.)*(googleapis\.com|google\.com)\//i;
+  const bad = [], holders = [];
+  names.forEach((n) => {
+    // RAW, not stripJsComments_: that strips from `//` to the line's end, which
+    // would cut every 'https://…' address this net reads.
+    const body = extractRawFunction('Code.js', n);
+    if (!/getOAuthToken\(\)/.test(body)) return;
+    holders.push(n);
+    if (n === 'oopImageTokenFetch_') {
+      assert.ok(/const opts = \{ muteHttpExceptions: true, followRedirects: false \};\s*if \(oopImageGoogleHost_\(url\)\) opts\.headers = \{ Authorization:/.test(body),
+        'the image retry: no redirect followed by the fetch itself, and the token only for a Google host');
+      assert.ok(/else return UrlFetchApp\.fetch\(url, \{ muteHttpExceptions: true, followRedirects: true \}\);/.test(body), 'off Google it fetches without the token');
+      return;
+    }
+    const re = /UrlFetchApp\.fetch\(\s*([^,]+),/g;
+    let m;
+    while ((m = re.exec(body))) {
+      const arg = m[1].trim();
+      if (GOOGLE.test(arg)) continue;
+      const bound = /^[A-Za-z_$][\w$]*$/.test(arg) && new RegExp('(?:const|let|var)\\s+' + arg.replace(/[$]/g, '\\$') + '\\s*=\\s*([^;]+);').exec(body);
+      if (bound && GOOGLE.test(bound[1].trim())) continue;
+      bad.push(n + ': ' + arg);
+    }
+  });
+  assert.ok(holders.length >= 8 && holders.indexOf('oopImageTokenFetch_') >= 0 && holders.indexOf('oopImageFetch_') < 0,
+    'the net found the token holders, and the image fetch itself holds none (' + holders.join(', ') + ')');
+  assert.deepStrictEqual(bad, [], 'a function that holds the token fetches an address that is not a fixed Google one: ' + bad.join('; '));
 });
 
 test('Cycle 28 F4 (driven): a failed re-read keeps the stored picture under the signature it was READ from — so the next press, seeing a changed source, reads again; with nothing stored there is no signature', () => {
@@ -58020,8 +58184,15 @@ test('26post N: THE NET — every automated sender asks the recipient\'s prefere
     sendTrainingOverdueEmail_: ['sendTrainingOverdueDigest'],
   };
   const asks = (body) => /\bnotify(Keep_|Off_|EmailWanted_)\(/.test(body);
-  const senders = Object.keys(fns).filter((f) => f !== 'appSendMail_' && /\bappSendMail_\(/.test(fns[f]));
-  assert.ok(senders.length >= 25, 'sanity: the net sees the senders (' + senders.length + ')');
+  // Cycle 28 Batch 18 (SF-1): a send through the Gmail REST API is an email too —
+  // the Spanish on-thread note went out with no preference asked because this
+  // net read only appSendMail_ callers. Read RAW (the address is cut by the
+  // comment stripper, which ends a line at `//`).
+  const restSenders = Object.keys(fns).filter((f) => /gmail\/v1\/users\/me\/messages\/send/.test(extractRawFunction('Code.js', f)));
+  assert.ok(restSenders.indexOf('spanishSendAssignOnThread_') >= 0, 'the net sees the Gmail REST send (' + restSenders.join(', ') + ')');
+  DELEGATED.spanishSendAssignOnThread_ = ['spanishNotifyAll_'];
+  const senders = Object.keys(fns).filter((f) => f !== 'appSendMail_' && (/\bappSendMail_\(/.test(fns[f]) || restSenders.indexOf(f) >= 0));
+  assert.ok(senders.length >= 26, 'sanity: the net sees the senders (' + senders.length + ')');
   const bad = [];
   senders.forEach((f) => {
     if (always[f]) { if (asks(fns[f])) bad.push(f + ' is always-emailed (' + always[f] + ') yet asks a preference'); return; }
@@ -58044,6 +58215,25 @@ test('26post N: THE NET — every automated sender asks the recipient\'s prefere
   known.forEach((k) => assert.ok(used[k], 'the registry offers a switch no sender reads (g04): ' + k));
   ['notifyEmpDocIssued_', 'notifyEmpDocSigned_', 'sendEmployeeOverdueDocsEmail_', 'coachSendMail_'].forEach((f) =>
     assert.ok(fns[f] && !asks(fns[f]), f + ' — documents to sign and coaching are always emailed (the operator\'s decision)'));
+});
+
+test('Cycle 28 Batch 18 SF-1 (driven): the Spanish on-thread assignment note asks the assignee\'s email choice — one who turned assignment mail off gets no note, and is handed to the summary path, which asks again', () => {
+  const c = vm.createContext({ String, Object, Logger: { log: () => {} } });
+  vm.runInContext(extractRawFunction('Code.js', 'spanishNotifyAll_'), c);
+  const onThread = [], summary = [];
+  c.getFlag_ = (k) => k === 'spanishAssignOnThread';
+  c.spanishRosterNames_ = () => ({});
+  c.isOrgEmail_ = () => true;
+  c.GmailApp = { getThreadById: (id) => ({ getId: () => id, getMessages: () => [{}] }) };
+  c.spanishSendAssignOnThread_ = (th, msgs, to) => { onThread.push(to); return { sent: true }; };
+  c.spanishNotifyAssignees_ = (rest) => { rest.forEach((p) => summary.push(p.by)); return 0; };
+  const off = { 'off@ums.example': true };
+  c.notifyEmailWanted_ = (email, type) => { assert.strictEqual(type, 'spanishAssigned', 'the assignment type is asked'); return !off[email]; };
+  const picks = [{ threadId: 't1', by: 'on@ums.example' }, { threadId: 't2', by: 'off@ums.example' }];
+  const r = c.spanishNotifyAll_(picks, { email: 'mgr@ums.example', name: 'Mgr' }, {}, {});
+  assert.deepStrictEqual(onThread, ['on@ums.example'], 'THE REGRESSION GUARD: no note on the thread for the assignee who turned it off');
+  assert.deepStrictEqual(summary, ['off@ums.example'], 'they go to the summary path, which asks the same choice and sends nothing');
+  assert.strictEqual(r.onThread, 1);
 });
 
 test('26post N: what a switch changes in each job — the off recipient is logged "off" and the rest are sent; a digest everyone turned off sends nothing and is not a failure (driven: the brief, the dept reminder, the pay-week make-up)', () => {

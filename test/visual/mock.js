@@ -929,7 +929,8 @@ function runRecAgo(msAgo, notes) {
     getMyNoteHourBuckets: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 1, 0, 2, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0],
     // V-14 (cycle 12): these three MUST agree with the server's own arithmetic —
     // cnNoteCoverage_(noteCount, totalAnswered) = round(35/41*100) = 85, and the
-    // Clock strip derives `missing` as answered - noteCount = 6. The old fixture
+    // Clock strip's `missing` is answered - noteCount = 6 (the server's
+    // noteMissing since Cycle 28 Batch 18 SF-6; no filler here). The old fixture
     // said 7 notes / 41 answered / 85% (the real ratio is 17%) and missingCount
     // 3, so every screenshot rendered "85% logged · File 34 missing" — data the
     // server cannot produce. The harness README's first rule is that fixtures
@@ -948,7 +949,7 @@ function runRecAgo(msAgo, notes) {
     // Fifth instance of the INV-185 drift class, so: a fixture whose response
     // shape depends on its arguments must BE a function of them.
     getMyMetrics: function (date) {
-      return { date: date || todayIso, repName: 'Avery Blake', cdr: Object.assign({}, kpis, { split: { days: 1, splitDays: 1, from: date || todayIso } }), queueSplit: { column: true }, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, missingCount: 6, intakeNotes: 3,
+      return { date: date || todayIso, repName: 'Avery Blake', cdr: Object.assign({}, kpis, { split: { days: 1, splitDays: 1, from: date || todayIso } }), queueSplit: { column: true }, trend: trend30(), series: kpiSeries(), kpiMinCohort: 3, noteCount: 35, noteCoverage: 85, noteMissing: 6, intakeNotes: 3,
         outbound: myObOn(date), outboundThrough: daysAgo(1), outboundUnavailable: null, intakeTimed: myIt, adjusted: adjOf(kpis, myObOn(date), myIt),   // M1
         transfer: { transferred: 4, transferPct: 9.8 }, alertThreshold: 85, standardSource: 'sheet' };   // F-08: the source rides every Metrics payload
     },

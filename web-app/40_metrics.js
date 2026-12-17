@@ -2483,6 +2483,10 @@ function getMyMetrics(date) {
       noteCount: noteCount,
       noteCoverage: noteRes.unavailable
         ? null : cnNoteCoverage_(noteCount, todayCdr ? todayCdr.totalAnswered : 0, noteRes.filler),
+      // Cycle 28 Batch 18 (SF-6): the Clock strip's "File N missing" on the
+      // percentage's own basis — filler notes counted out (FO-26-107) — so the
+      // count beside the rate can never say "covered" under a 60%.
+      noteMissing: cnNoteMissing_(noteCount, todayCdr ? todayCdr.totalAnswered : 0, noteRes.filler, noteRes.unavailable),
       noteCountUnavailable: !!noteRes.unavailable,   // F5
       cdrUnavailable: cdrUnavailable,                // F-47 — cdr:null by IGNORANCE, not by fact
       trend: trend,

@@ -15344,6 +15344,9 @@ function cnDTablePreviewHtml_(key, fileName, r) {
         ? '<div class="cn-dt-note">This file was not read as the source sheet’s export — that has its item codes on the second row — so nothing in it was converted: it is written exactly as it stands.' +
           (r.currentNote ? ' The note on insurance results stays as it is.' : '') + '</div>'
         : '');
+  // Cycle 28 Batch 18 (SF-10): the note insurance results show now could not be
+  // read, so the preview cannot say what changes — it says that instead.
+  if (r.currentNoteError) conv += '<div class="cn-dt-warn" role="alert">The note insurance results show now could not be read (' + esc(String(r.currentNoteError).slice(0, 200)) + '), so this preview cannot say whether it changes.</div>';
   return '<div class="cn-dt-prevbox">' +
     '<div class="cn-dt-prevhead">' + esc(fileName) + ' — <strong>' + esc(String(r.rows)) + '</strong> row(s) × ' +
       esc(String(r.cols)) + ' column(s)</div>' +
@@ -15355,9 +15358,11 @@ function cnDTablePreviewHtml_(key, fileName, r) {
 }
 
 /** PURE (Node-pinned) — F37: what an import that DID replace the table could
- *  not finish, as one sentence run ('' when it finished everything). */
+ *  not finish, as one sentence run ('' when it finished everything). Cycle 28
+ *  Batch 18 (SF-10): the import date the server could not save is one of them —
+ *  it was sent and never shown. */
 function cnDTableAfterWarnings_(res) {
-  return [res && res.noteWarning, res && res.auditWarning]
+  return [res && res.noteWarning, res && res.importDateWarning, res && res.auditWarning]
     .filter(function (w) { return !!w; }).join(' ');
 }
 function cnDTableImport_(key, btn) {

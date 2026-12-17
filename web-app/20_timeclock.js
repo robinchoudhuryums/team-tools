@@ -11392,7 +11392,10 @@ function getMyPendingTasks() {
       if (!m || m.error || m.noteCountUnavailable || m.cdrUnavailable) throw new Error('unreadable');
       var answered = (m.cdr && m.cdr.totalAnswered) ? Number(m.cdr.totalAnswered) : 0;
       var logged = Number(m.noteCount) || 0;
-      var missing = answered - logged;
+      // Cycle 28 Batch 18 (SF-6): counted on the coverage figure's own basis
+      // (noteMissing — filler notes counted out); the raw difference only for a
+      // cached result from before the field.
+      var missing = m.noteMissing != null ? Number(m.noteMissing) : answered - logged;
       if (missing > 0) {
         items.push({
           kind: 'notes', title: missing + ' call' + (missing === 1 ? '' : 's') + ' without a note',
