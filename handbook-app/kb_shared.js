@@ -2,7 +2,7 @@
  * CI fails while this file differs from what the sync would write.
  *
  * Team Tools' handbook readers, verbatim from 00_config.js, 10_core.js, 70_kb.js, 80_training.js,
- * with every declaration they reach (141 in all).
+ * with every declaration they reach (144 in all).
  * Copied under a private name: getKbImages → ttGetKbImages_, getManualImages → ttGetManualImages_, getManualMeta → ttGetManualMeta_, getManualPart → ttGetManualPart_, getManualParts → ttGetManualParts_, getReferenceItem → ttGetReferenceItem_, searchReference → ttSearchReference_.
  * Supplied by Handbook.js instead of copied: fmtDate_, getAutoTagRules_, getEmployeeInfo_, getKbSS_, getKbSearchSynonyms_, getOrCreateKbSheet_, kbRecordSearchSignal_. */
 
@@ -285,6 +285,13 @@ const QUIZ_EXPLAIN_MAX = 600;
 // reset, append-only, ids only). A pass, a re-assignment (§3a) or a reset
 // starts the count over.
 const TRAIN_QUIZ_MAX_ATTEMPTS = 3;
+
+// F59 (Cycle 28): a quiz carries a VERSION (quizVersion_ — a digest of its
+// questions and pass mark), sent with the questions and returned with the
+// answers. A quiz edited while someone was taking it used to be graded against
+// the NEW questions whenever the count was unchanged: answers to one question
+// were marked against another's key. Such a sitting is refused, not counted.
+const QUIZ_CHANGED_REFUSAL = 'This quiz was changed while you were taking it, so your answers were not graded or counted \u2014 open it again to see the current questions.';
 
 const TRAIN_QUIZ_LOCK_HOURS = 24;
 
@@ -1759,6 +1766,26 @@ function quizReview_(questions, perQuestion) {
     out.push({ i: i, explain: String(q.explain || ''), section: String(q.section || ''), anchor: String(q.anchor || '') });
   });
   return out;
+}
+
+/** Pure — the rep-facing shape. WHITELIST-constructed (never a delete-key
+ *  copy), so `correct` cannot leak through a missed field (the privacy
+ *  boundary — pinned by a Node test + a getQuiz source tripwire). */
+/** F59 (Cycle 28) — a quiz's VERSION: a digest of what grading reads (its
+ *  questions, keys included, and its pass mark). Shared by both apps. */
+function quizVersion_(questions, passPct) {
+  const text = JSON.stringify({ q: questions || [], p: Number(passPct) || 0 });
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text).map(function (b) {
+    return (b < 0 ? b + 256 : b).toString(16).padStart(2, '0');
+  }).join('').slice(0, 16);
+}
+
+/** PURE (Node-pinned) — F59: '' when a sitting may be graded, else the
+ *  refusal. `sat` is the version the page was sent; an EMPTY one is a page
+ *  opened before versions existed, graded as it always was. */
+function quizVersionRefusal_(sat, now) {
+  const v = String(sat == null ? '' : sat).trim();
+  return !v || v === String(now || '') ? '' : QUIZ_CHANGED_REFUSAL;
 }
 
 /** PURE (TRN-1, cycle 23 Batch 11; Node-pinned) — the retry limit over one

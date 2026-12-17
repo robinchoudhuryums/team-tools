@@ -1552,7 +1552,7 @@ const INTAKE_PREVIEW_IMG_SLOT = '<tr data-intk-img-slot="1"></tr>';
 function intakeDecodeImages_(images) {
   const inlineImagesObj = {};
   let sectionHtml = '';
-  if (!images || !images.length) return { inlineImagesObj: inlineImagesObj, sectionHtml: '' };
+  if (!images || !images.length) return { inlineImagesObj: inlineImagesObj, sectionHtml: '', count: 0 };
   const capped = images.slice(0, CONFIG.INTAKE.MAX_IMAGES);
   // 25post B7: a row INSIDE the body table, at the end of the Insurance
   // section — the cards beside the member IDs they show. Stacked full width
@@ -1584,7 +1584,10 @@ function intakeDecodeImages_(images) {
     sectionHtml = '<tr><td colspan="2" style="padding:10px 10px 12px;border-bottom:1px solid ' + CN_EMAIL_PALETTE.line + ';">' +   // mirrored by the preview's imgCellStyle
       '<div style="font-size:12px;color:' + CN_EMAIL_PALETTE.muted + ';">Insurance card images (' + n + ')</div>' + imgsHtml + '</td></tr>';
   }
-  return { inlineImagesObj: inlineImagesObj, sectionHtml: sectionHtml };
+  // F57 (Cycle 28): `count` is the images INLINED — the store and the audit
+  // row recorded the number offered, so one that was not a base64 picture
+  // (skipped above) still counted as sent.
+  return { inlineImagesObj: inlineImagesObj, sectionHtml: sectionHtml, count: n };
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1863,12 +1866,13 @@ function intakeSendAcct_(formType, payload, recipientSpec, images, expectedBodyH
 
   // Images ride at send only (not part of the preview hash). Append the image
   // section to the inner body, then wrap — no brittle string surgery.
-  let inlineImagesObj = {}, imagesHtml = '';
-  const imgCount = (images && images.length) ? Math.min(images.length, CONFIG.INTAKE.MAX_IMAGES) : 0;
-  if (imgCount > 0) {
+  let inlineImagesObj = {}, imagesHtml = '', imgCount = 0;
+  const imgOffered = (images && images.length) ? images.length : 0;
+  if (imgOffered > 0) {
     const decoded = intakeDecodeImages_(images);
     inlineImagesObj = decoded.inlineImagesObj;
     imagesHtml = decoded.sectionHtml;
+    imgCount = decoded.count;   // F57: what the email carries, never what was offered
   }
   // 25post B7: the images sit inside the Insurance section, so the final body
   // is rebuilt with them; the hash above was checked over the image-free body.
@@ -1908,7 +1912,8 @@ function intakeSendAcct_(formType, payload, recipientSpec, images, expectedBodyH
     'type=' + formType + '; submissionId=' + submissionId + '; recipientDomain=' + intakeEmailDomain_(recipient) + '; images=' + imgCount +
     (amendId ? '; amends=' + amendId : ''), emp.email);
 
-  return { success: true, recipient: recipient, submissionId: submissionId, storeWarning: storeWarning };
+  return { success: true, recipient: recipient, submissionId: submissionId, storeWarning: storeWarning,
+    imagesSent: imgCount, imagesOffered: imgOffered };   // F57: the page says when they differ
 }
 function intakePreviewPMD(payload) { try { return intakePreviewAcct_('PMD', payload); } catch (e) { return { error: e.message }; } }
 function intakeSendPMD(payload, recipientSpec, images, expectedBodyHash) { try { return intakeSendAcct_('PMD', payload, recipientSpec, images, expectedBodyHash); } catch (e) { return { success: false, error: e.message }; } }

@@ -191,6 +191,9 @@ function tsvRow_(cells) {
 function copyWithFeedback_(text, opts) {
   var o = opts || {};
   copyText_(text, function (ok) {
+    // F58 (Cycle 28): `done(ok)` — a caller whose page SAYS the outcome (the
+    // intake note-draft dialog's status line) reads it here, not by assuming.
+    if (typeof o.done === 'function') { try { o.done(!!ok); } catch (e) {} }
     if (ok) {
       if (o.el) flashCopied(o.el);
       if (!o.silent) showToast(o.ok || 'Copied', 'toast-success');

@@ -2626,6 +2626,24 @@ function qaUploadDeleteMsg_(msgId) {
     return (code >= 200 && code < 300) || code === 404;
   } catch (e) { return false; }
 }
+/** PURE (Node-pinned) — the queued recording that is this file (the same
+ *  NAME AND SIZE), other than `selfId`; '' when there is none. A recording a
+ *  manager deleted is not in the queue (26post R6), so the same file dropped
+ *  again is a new recording, not a duplicate of a hidden one. F52 (Cycle 28):
+ *  asked by qaUploadBegin AND again by qaUploadFinish under the lock — two
+ *  begins of one file before either stored a piece each got an id of their
+ *  own, and the finish checked the id only, so the file became two rows. */
+function qaUploadDuplicateOf_(rows, name, size, selfId) {
+  const self = String(selfId || '').trim();
+  for (let i = 0; i < (rows || []).length; i++) {
+    const r = rows[i];
+    const id = String(r[QAR.FILE_ID] || '').trim();
+    if (!id || id === self) continue;
+    if (Number(r[QAR.DELETED_MS]) > 0) continue;
+    if (String(r[QAR.NAME] || '') === String(name) && Number(r[QAR.SIZE]) === Number(size)) return id;
+  }
+  return '';
+}
 /** Start (or pick up) an upload. Manager-gated, read-only. A recording with
  *  this NAME AND SIZE already in the queue is not uploaded again; one whose
  *  pieces are partly stored is resumed — `have` lists the pieces held. */
@@ -2642,17 +2660,9 @@ function qaUploadBegin(meta) {
     const indexed = {};
     if (last >= 2) {
       const rows = rec.getRange(2, 1, last - 1, QA_RECORDINGS_HEADERS.length).getValues();
-      for (let i = 0; i < rows.length; i++) {
-        const id = String(rows[i][QAR.FILE_ID] || '').trim();
-        if (!id) continue;
-        indexed[id] = true;
-        // 26post R6: a deleted recording is no longer in the queue, so the same
-        // file dropped again is a new recording, not a duplicate of a hidden one.
-        if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;
-        if (String(rows[i][QAR.NAME] || '') === m.name && Number(rows[i][QAR.SIZE]) === m.size) {
-          return { success: true, duplicate: true, fileId: id };
-        }
-      }
+      rows.forEach(function (r) { const id = String(r[QAR.FILE_ID] || '').trim(); if (id) indexed[id] = true; });
+      const dup = qaUploadDuplicateOf_(rows, m.name, m.size, '');
+      if (dup) return { success: true, duplicate: true, fileId: dup };
     }
     const sheet = getOrCreateQaUploadPartsSheet_();
     const pLast = sheet.getLastRow();
@@ -2752,7 +2762,15 @@ function qaUploadFinish(meta) {
     lock.waitLock(15000);
     try {
       const rec = getOrCreateQaRecordingsSheet_();
-      if (qaKnownFileIds_(rec)[m.fileId]) return { success: true, fileId: m.fileId, already: true };
+      const rLast = rec.getLastRow();
+      const recRows = rLast >= 2 ? rec.getRange(2, 1, rLast - 1, QA_RECORDINGS_HEADERS.length).getValues() : [];
+      if (recRows.some(function (r) { return String(r[QAR.FILE_ID] || '').trim() === m.fileId; })) return { success: true, fileId: m.fileId, already: true };
+      // F52 (Cycle 28): the same file finished first under another id (two
+      // windows, or two drops, began it before either stored a piece). This
+      // upload's pieces are left for the nightly clean-up, which removes an
+      // upload that never became a recording after QA_UPLOAD_ABANDON_DAYS.
+      const dupId = qaUploadDuplicateOf_(recRows, m.name, m.size, m.fileId);
+      if (dupId) return { success: true, duplicate: true, fileId: dupId };
       const held = qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), m.fileId);
       const plan = qaChunkRange_(m.size, 0, QA_AUDIO_CHUNK_BYTES);
       const missing = [];
@@ -2832,21 +2850,75 @@ function qaActiveByDay_(values, tz, fromIso, toIso, aliasMap, only) {
   });
   return out;
 }
-/** PURE (Node-pinned) — the ONE candidate the call report shows taking calls
- *  that day, or '' when none or more than one did. Never a guess between two. */
-function qaSuggestAgent_(candidates, dayKeys) {
-  const hit = (candidates || []).filter(function (n) {
+/** PURE (Node-pinned) — F52 (Cycle 28): who PLACED calls on each day, from
+ *  the call report's Outbound Calls rows (`col` from cdrOutboundColumns_,
+ *  0-based), added INTO `into` (qaActiveByDay_'s shape). A rep who only placed
+ *  calls that day took calls that day: the inbound rows alone did not see them
+ *  (FO-26-27), and a suggestion between two people could name the wrong one. */
+function qaActiveOutboundByDay_(values, col, tz, fromIso, toIso, aliasMap, only, into) {
+  const out = into || {};
+  (values || []).forEach(function (row) {
+    const raw = String(row[col.agent] == null ? '' : row[col.agent]).trim();
+    if (!raw) return;
+    const iso = cdrRowDateIso_(row[col.date], tz);
+    if (!iso || iso < fromIso || iso > toIso) return;
+    [raw, aliasMap ? aliasMap[raw] : ''].forEach(function (n) {
+      const k = cdrNameTokens_(n).join(' ');
+      if (!k || (only && !only[k])) return;
+      (out[iso] || (out[iso] = {}))[k] = true;
+    });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — F52 (Cycle 28): the days the DQE rows read hold AT
+ *  ALL ({ 'yyyy-MM-dd': true }), whoever the row is for. A day the report has
+ *  no row for is not imported yet (or a day off) — never "none of them took
+ *  calls", which is what an empty day used to read as. */
+function qaReportDays_(values, tz, fromIso, toIso) {
+  const out = {};
+  (values || []).forEach(function (row) {
+    const iso = cdrRowDateIso_(row[CDR.DATE - 1], tz);
+    if (iso && iso >= fromIso && iso <= toIso) out[iso] = true;
+  });
+  return out;
+}
+/** PURE (Node-pinned) — the candidates the call report shows taking calls that day. */
+function qaAgentHits_(candidates, dayKeys) {
+  return (candidates || []).filter(function (n) {
     const k = cdrNameTokens_(n).join(' ');
     return !!(k && dayKeys && dayKeys[k]);
   });
+}
+/** PURE (Node-pinned) — the ONE candidate the call report shows taking calls
+ *  that day, or '' when none or more than one did. Never a guess between two. */
+function qaSuggestAgent_(candidates, dayKeys) {
+  const hit = qaAgentHits_(candidates, dayKeys);
   return hit.length === 1 ? hit[0] : '';
+}
+/** PURE (Node-pinned) — F52 (Cycle 28): WHY nobody is suggested for a call on
+ *  `day` among `names` (two or more), from qaActiveDaysFor_'s answer:
+ *  'noTime' (the file name gives no call time), 'old' (before the days asked
+ *  about), 'notYet' (the report holds no row for that day — not imported yet,
+ *  or nobody worked), 'none' (none of them took calls) or 'several' (more than
+ *  one did). One answer each — until now all five read "the call report does
+ *  not show exactly one of them taking calls", and a day not imported yet
+ *  looked like a tie. '' when one IS suggested. */
+function qaNoSuggestWhy_(names, active, callMs) {
+  if (!callMs) return 'noTime';
+  const day = active.dayOf(callMs);
+  if (!active.from || day < active.from) return 'old';
+  if (!(active.seen && active.seen[day])) return 'notYet';
+  const n = qaAgentHits_(names, active.byDay[day]).length;
+  return n === 1 ? '' : (n ? 'several' : 'none');
 }
 /** Which of `names` took calls on the days of the calls at `msList` — read
  *  from the call report's DQE tab through the span rule (g125), the days in
  *  the report's own timezone. THROWS when it cannot be read as it should be
  *  (no tab, drifted columns, the aliases unreadable): a suggestion built on
  *  half the data would favour whoever happened to be readable. A read that
- *  worked is kept for QA_ATTRIB_CACHE_SEC. Returns { dayOf(ms), from, byDay }. */
+ *  worked is kept for QA_ATTRIB_CACHE_SEC. Returns { dayOf(ms), from, byDay,
+ *  seen, outbound } — `seen` the days the DQE rows hold at all, `outbound`
+ *  whether the Outbound Calls tab was read into byDay too (F52, Cycle 28). */
 function qaActiveDaysFor_(msList, names) {
   const ss = getCdrSS_();
   const tz = ss.getSpreadsheetTimeZone();
@@ -2859,8 +2931,11 @@ function qaActiveDaysFor_(msList, names) {
   const only = {};
   (names || []).forEach(function (n) { const k = cdrNameTokens_(n).join(' '); if (k) only[k] = true; });
   const cache = CacheService.getScriptCache();
-  const ckey = 'qa_active_v1_' + from + '_' + to + '_' + cdrDigestHex_(Object.keys(only).sort().join('|'));
-  try { const hit = cache.get(ckey); if (hit) return { dayOf: dayOf, from: from, byDay: JSON.parse(hit) }; } catch (e) {}
+  const ckey = 'qa_active_v2_' + from + '_' + to + '_' + cdrDigestHex_(Object.keys(only).sort().join('|'));
+  try {
+    const hit = cache.get(ckey);
+    if (hit) { const k = JSON.parse(hit); return { dayOf: dayOf, from: from, byDay: k.byDay || {}, seen: k.seen || {}, outbound: !!k.outbound }; }
+  } catch (e) {}
   const sheet = ss.getSheetByName('DQE Historical Data');
   if (!sheet) throw new Error('the call report has no DQE Historical Data tab');
   const warn = validateCdrColumns_(sheet);
@@ -2868,11 +2943,31 @@ function qaActiveDaysFor_(msList, names) {
   const aliases = getCdrNameMap_();
   if (cdrNameMapDegraded_()) throw new Error('the call report\'s name aliases could not be read');
   const lastRow = sheet.getLastRow();
-  let byDay = {};
+  let byDay = {}, seen = {};
   const span = lastRow >= 2 ? cdrDqeWindowSpan_(sheet, lastRow, from, to, tz) : null;
-  if (span) byDay = qaActiveByDay_(sheet.getRange(span.startRow, 1, span.numRows, CDR.TOTAL_ANSWERED).getValues(), tz, from, to, aliases, only);
-  try { cache.put(ckey, JSON.stringify(byDay), QA_ATTRIB_CACHE_SEC); } catch (e) {}   // only a read that worked is kept (g129)
-  return { dayOf: dayOf, from: from, byDay: byDay };
+  if (span) {
+    const vals = sheet.getRange(span.startRow, 1, span.numRows, CDR.TOTAL_ANSWERED).getValues();
+    byDay = qaActiveByDay_(vals, tz, from, to, aliases, only);
+    seen = qaReportDays_(vals, tz, from, to);
+  }
+  // F52 (Cycle 28): the Outbound Calls tab too — someone who only PLACED calls
+  // that day took calls that day. Read by header (g121), span-bounded (g125).
+  // A tab that is absent or cannot be read leaves `outbound` false, and the
+  // page then says the suggestion is from inbound calls only — it is never a
+  // reason to suggest nobody, nor to refuse the inbound answer.
+  let outbound = false;
+  try {
+    const ob = ss.getSheetByName(CONFIG.CDR_OUTBOUND_TAB);
+    const oLast = ob ? ob.getLastRow() : 0, oCols = ob ? ob.getLastColumn() : 0;
+    const col = oCols > 0 ? cdrOutboundColumns_(ob.getRange(1, 1, 1, oCols).getValues()[0]) : null;
+    if (col && !col.missing.length) {
+      const oSpan = oLast >= 2 ? cdrDqeWindowSpan_(ob, oLast, from, to, tz, col.date + 1) : null;
+      if (oSpan) qaActiveOutboundByDay_(ob.getRange(oSpan.startRow, 1, oSpan.numRows, Math.max(col.date, col.agent) + 1).getValues(), col, tz, from, to, aliases, only, byDay);
+      outbound = true;
+    }
+  } catch (eO) { outbound = false; }
+  try { cache.put(ckey, JSON.stringify({ byDay: byDay, seen: seen, outbound: outbound }), QA_ATTRIB_CACHE_SEC); } catch (e) {}   // only a read that worked is kept (g129)
+  return { dayOf: dayOf, from: from, byDay: byDay, seen: seen, outbound: outbound };
 }
 /** PURE (Node-pinned) — the recordings with no agent that their EXTENSION
  *  could settle, grouped so one choice sets many: one group per extension and
@@ -2892,7 +2987,7 @@ function qaAttributionGroups_(recs, byExt, rosterNames, active, nowMs) {
     if (!said.ext) return;
     const names = qaUploadResolveAgent_(said.ext, byExt, rosterNames).candidates || [];
     if (!names.length) return;
-    let suggested = '', basis = '';
+    let suggested = '', basis = '', why = '';
     if (names.length === 1) { suggested = names[0]; basis = 'only'; }
     else {
       ambiguous++;
@@ -2901,19 +2996,23 @@ function qaAttributionGroups_(recs, byExt, rosterNames, active, nowMs) {
         if (active.from && day >= active.from) suggested = qaSuggestAgent_(names, active.byDay[day]);
         if (suggested) basis = 'calls';
       }
+      if (!suggested && active) why = qaNoSuggestWhy_(names, active, said.callMs);   // F52: nobody suggested, and why
     }
     byFile[r.fileId] = { ext: said.ext, names: names, suggested: suggested, basis: basis };
+    if (why) byFile[r.fileId].why = why;
+    if (active && names.length > 1) byFile[r.fileId].outbound = !!active.outbound;
     const key = said.ext + '|' + suggested;
-    if (!groups[key]) { groups[key] = { ext: said.ext, names: names, suggested: suggested, basis: basis, fileIds: [], fromMs: 0, toMs: 0 }; order.push(key); }
+    if (!groups[key]) { groups[key] = { ext: said.ext, names: names, suggested: suggested, basis: basis, fileIds: [], fromMs: 0, toMs: 0, why: {} }; order.push(key); }
     const g = groups[key];
     g.fileIds.push(r.fileId);
+    if (why) g.why[why] = (g.why[why] || 0) + 1;
     if (said.callMs) { g.fromMs = g.fromMs ? Math.min(g.fromMs, said.callMs) : said.callMs; g.toMs = Math.max(g.toMs, said.callMs); }
   });
   order.sort(function (a, b) {
     const x = groups[a], y = groups[b];
     return x.ext === y.ext ? ((y.suggested ? 1 : 0) - (x.suggested ? 1 : 0)) : (x.ext < y.ext ? -1 : 1);
   });
-  return { groups: order.map(function (k) { return groups[k]; }), byFile: byFile, ambiguous: ambiguous };
+  return { groups: order.map(function (k) { return groups[k]; }), byFile: byFile, ambiguous: ambiguous, outbound: !!(active && active.outbound) };
 }
 /** The queue's attribution block. Marks each unattributed item with its own
  *  `choices` and returns { groups, note } — `note` says what could not be
@@ -2946,7 +3045,7 @@ function qaAttributionFor_(items, rosterNames) {
     out.groups = res.groups.map(function (g) {
       const total = g.fileIds.length;
       return { ext: g.ext, names: g.names, suggested: g.suggested, basis: g.basis, fromMs: g.fromMs, toMs: g.toMs,
-        fileIds: g.fileIds.slice(0, QA_BULK_AGENT_MAX), total: total };
+        fileIds: g.fileIds.slice(0, QA_BULK_AGENT_MAX), total: total, why: g.why || {}, outbound: res.outbound };
     });
     open.forEach(function (it) { if (res.byFile[it.fileId]) it.choices = res.byFile[it.fileId]; });
   } catch (e) { out.note = 'The agent choices could not be worked out (' + (e && e.message) + ').'; }

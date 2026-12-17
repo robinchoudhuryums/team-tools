@@ -6502,6 +6502,35 @@
     "stampDigestLastRun_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-17",
+   "why": "Cycle 28 Batch 15: F52 QA upload duplicate at finish, suggestion reasons and outbound calls; F59 quiz version; F57 intake images inlined count",
+   "added": [
+    "QUIZ_CHANGED_REFUSAL",
+    "qaActiveOutboundByDay_",
+    "qaAgentHits_",
+    "qaNoSuggestWhy_",
+    "qaReportDays_",
+    "qaUploadDuplicateOf_",
+    "quizVersionRefusal_",
+    "quizVersion_"
+   ],
+   "removed": [],
+   "changed": [
+    "intakeDecodeImages_",
+    "intakeSendAcct_",
+    "qaActiveDaysFor_",
+    "qaAttributionFor_",
+    "qaAttributionGroups_",
+    "qaSuggestAgent_",
+    "qaUploadBegin",
+    "qaUploadFinish",
+    "submitQuizAttempt",
+    "trainReadQuizzes_",
+    "trainStripQuizForRep_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9735,6 +9764,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "eebe6ba6e656e9f8"
+  },
+  "QUIZ_CHANGED_REFUSAL": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "315009c62129e83a"
   },
   "QUIZ_EXPLAIN_MAX": {
    "file": "00_config.js",
@@ -14634,7 +14668,7 @@
   "intakeDecodeImages_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "40eccc4a2ed3fab2"
+   "sha": "9905ff3ec96e3e39"
   },
   "intakeDeriveClinicalFactors_": {
    "file": "60_intake.js",
@@ -14819,7 +14853,7 @@
   "intakeSendAcct_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "b2c340daf3f2c757"
+   "sha": "06976091a87c96a4"
   },
   "intakeSendPAP": {
    "file": "60_intake.js",
@@ -16924,7 +16958,12 @@
   "qaActiveDaysFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "e0aee7e8cc9e06e7"
+   "sha": "cba3a8225b69f82f"
+  },
+  "qaActiveOutboundByDay_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "20ebe54013de07d5"
   },
   "qaAddComment": {
    "file": "90_qa.js",
@@ -16941,6 +16980,11 @@
    "kind": "function",
    "sha": "6454a6a5e0fb158e"
   },
+  "qaAgentHits_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d727d28d0e422c1b"
+  },
   "qaAssignRecording": {
    "file": "90_qa.js",
    "kind": "function",
@@ -16954,12 +16998,12 @@
   "qaAttributionFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "fd0a2d46b60bb5b5"
+   "sha": "63ee9563159a3600"
   },
   "qaAttributionGroups_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "6821dfb7dc99b4dc"
+   "sha": "b98f472f3447f0ed"
   },
   "qaAudioChunkFor_": {
    "file": "90_qa.js",
@@ -17181,6 +17225,11 @@
    "kind": "function",
    "sha": "6f4026423e7c4762"
   },
+  "qaNoSuggestWhy_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "dc16186dc92f54e9"
+  },
   "qaOptionIsNumeric_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -17265,6 +17314,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "3f0b7ccfc271d0d4"
+  },
+  "qaReportDays_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "1fca19fc28523d30"
   },
   "qaReviewRetentionDays_": {
    "file": "90_qa.js",
@@ -17384,7 +17438,7 @@
   "qaSuggestAgent_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "a3463e42afafa5bd"
+   "sha": "d084c88df58a2957"
   },
   "qaSyncRecordings": {
    "file": "90_qa.js",
@@ -17429,7 +17483,7 @@
   "qaUploadBegin": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "313791aa2a6cc5a4"
+   "sha": "c5651663ad021a49"
   },
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
@@ -17440,6 +17494,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "5d190ef91a278094"
+  },
+  "qaUploadDuplicateOf_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "0b9ee4a29e019dc6"
   },
   "qaUploadExtIndex_": {
    "file": "90_qa.js",
@@ -17454,7 +17513,7 @@
   "qaUploadFinish": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "fed3e57d0d846995"
+   "sha": "5e69a54bc84af44d"
   },
   "qaUploadFold_": {
    "file": "90_qa.js",
@@ -17540,6 +17599,16 @@
    "file": "80_training.js",
    "kind": "function",
    "sha": "5c42df3d183482c5"
+  },
+  "quizVersionRefusal_": {
+   "file": "80_training.js",
+   "kind": "function",
+   "sha": "9c94485c6f006b3e"
+  },
+  "quizVersion_": {
+   "file": "80_training.js",
+   "kind": "function",
+   "sha": "fd65387b49e85566"
   },
   "rangeApplyPlan_": {
    "file": "20_timeclock.js",
@@ -18854,7 +18923,7 @@
   "submitQuizAttempt": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "6d8c32497545cb68"
+   "sha": "476e9b2c25571c93"
   },
   "submitTimeOffRange": {
    "file": "20_timeclock.js",
@@ -19089,12 +19158,12 @@
   "trainReadQuizzes_": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "32895f775a3c8640"
+   "sha": "6d645993d8ca09cc"
   },
   "trainStripQuizForRep_": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "a5da4f1bbc476e87"
+   "sha": "fc214a15c236bc3a"
   },
   "trainTodayIso_": {
    "file": "80_training.js",

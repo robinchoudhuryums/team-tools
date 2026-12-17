@@ -1248,7 +1248,9 @@ function saveEmpDocTemplate(payload) {
   finally { lock.releaseLock(); }
 }
 /** Manager-gated (INV-02), locked (INV-01). Removes a template row only —
- *  already-issued docs are independent (the body was frozen at issue). */
+ *  already-issued docs are independent (the body was frozen at issue). A
+ *  template is not an HR record: the store's "never purged" is about issued
+ *  documents and signatures (FO-28-62, operator 2026-12-17). */
 function deleteEmpDocTemplate(templateId) {
   const callerEmp = getEmployeeInfo_();
   if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };

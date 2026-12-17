@@ -499,7 +499,12 @@ function qaSortedItems_(items) {
   const s = QA_STATE.sort || { key: 'createdMs', dir: 'desc' };
   const dir = s.dir === 'asc' ? 1 : -1;
   const val = function (r) {
-    if (s.key === 'name' || s.key === 'agent' || s.key === 'status' || s.key === 'assignee') return String(r[s.key] || '').toLowerCase();
+    // F52 (Cycle 28): the Recording column shows qaRecName_ (the call's label,
+    // the file name only when there is none), so it sorts by what it shows —
+    // the raw file name put "ipbx.universalmedsuppl…" rows in an order the
+    // labels on screen did not follow.
+    if (s.key === 'name') return qaRecName_(r).toLowerCase();
+    if (s.key === 'agent' || s.key === 'status' || s.key === 'assignee') return String(r[s.key] || '').toLowerCase();
     return Number(r[s.key]) || 0;
   };
   return items.slice().sort(function (a, b) {
@@ -805,12 +810,36 @@ function qaCoverageCutText_(cut, label) {
 
 // ── 26post QA-R2: who took these calls · Take next · removed audio ──────────
 
-/** PURE (Node-pinned) — why someone is suggested, in words. */
-function qaWhoBasisText_(basis, count) {
+/** PURE (Node-pinned) — why someone is suggested, in words. `outbound` is
+ *  false when the Outbound Calls tab could not be read (F52, Cycle 28): the
+ *  suggestion then rests on inbound calls alone, and says so. */
+function qaWhoBasisText_(basis, count, outbound) {
   if (basis === 'only') return 'Suggested: the only person the roster tab lists for this extension.';
-  if (basis === 'calls') return 'Suggested: the only one of them the call report shows taking calls ' + (count === 1 ? 'that day' : 'on those days') + '.';
+  if (basis === 'calls') return 'Suggested: the only one of them the call report shows taking ' + (outbound === false ? 'inbound ' : '') + 'calls ' + (count === 1 ? 'that day' : 'on those days') + '.';
   return '';
 }
+/** PURE (Node-pinned) — F52 (Cycle 28): why NOBODY is suggested, from the
+ *  server's count of each reason ({ notYet, several, none, old, noTime }).
+ *  A day the call report has not taken in yet is not a tie, and says so —
+ *  until now every case read "the call report does not show exactly one of
+ *  them taking calls then". '' when there is no reason to give. */
+function qaWhoNoneText_(why, outbound) {
+  var said = {
+    notYet: 'the call report holds nothing for that day yet — it is read in each morning',
+    several: 'more than one of them took calls then',
+    none: 'none of them took ' + (outbound === false ? 'inbound ' : '') + 'calls then',
+    old: 'the call is too long ago to check',
+    noTime: 'the file name gives no call time'
+  };
+  var keys = ['notYet', 'several', 'none', 'old', 'noTime'].filter(function (k) { return why && Number(why[k]) > 0; });
+  if (!keys.length) return '';
+  var many = keys.length > 1;
+  return 'Nobody is suggested: ' + keys.map(function (k) {
+    var n = Number(why[k]);
+    return (many ? n + ' recording' + (n === 1 ? '' : 's') + ': ' : '') + said[k];
+  }).join('; ') + (outbound === false && (why.none || why.several) ? ' (the Outbound Calls tab could not be read, so only inbound calls were counted)' : '') + '.';
+}
+function qaOneWhy_(k) { var o = {}; o[k] = 1; return o; }
 function qaWhoKey_(g) { return String(g.ext) + '|' + String(g.suggested || ''); }
 /** The recordings with no agent that their extension could settle, one row a
  *  group: what the group is, a select of the people the roster tab lists for
@@ -833,8 +862,8 @@ function qaWhoPanelHtml_(d) {
     var others = (d.agentOptions || []).filter(function (x) { return names.indexOf(x) < 0; });
     var opt = function (x) { return '<option value="' + esc(x) + '"' + (x === chosen ? ' selected' : '') + '>' + esc(x) + (x === g.suggested ? ' (suggested)' : '') + '</option>'; };
     var days = g.fromMs ? qaFmtDate_(g.fromMs) + (qaFmtDate_(g.toMs) !== qaFmtDate_(g.fromMs) ? ' \u2013 ' + qaFmtDate_(g.toMs) : '') : '';
-    var why = g.suggested ? qaWhoBasisText_(g.basis, n)
-      : (a.note ? '' : 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+    var why = g.suggested ? qaWhoBasisText_(g.basis, n, g.outbound)
+      : (a.note ? '' : (qaWhoNoneText_(g.why, g.outbound) || 'Nobody is suggested.'));
     return '<div class="qa-who-row">' +
       '<span class="qa-who-what"><strong>Extension ' + esc(g.ext) + '</strong> \u00b7 ' + n + ' recording' + (n === 1 ? '' : 's') +
         (total > n ? ' (the first ' + n + ' of ' + total + ')' : '') + (days ? ' \u00b7 ' + esc(days) : '') + '</span>' +
@@ -1210,7 +1239,10 @@ function qaRenderDetail_() {
       // buttons + arrow keys are the accessible seek path.
       '<canvas id="qa-wave" class="qa-wave" height="64" hidden aria-hidden="true" onclick="qaWaveSeek_(event)"></canvas>' +
       '<div class="qa-transport" id="qa-transport"></div>' +
-      '<div class="qa-timeline" id="qa-timeline" aria-hidden="true"></div>' +
+      // F52 (Cycle 28): hidden until the audio says how long it is — a
+      // recording with no audio (none attached, removed, deleted, or one that
+      // would not load) drew an empty bar under the note that marked nothing.
+      '<div class="qa-timeline" id="qa-timeline" aria-hidden="true" hidden></div>' +
     '</div>' +
     '</div>' +
     '<div class="qa-det-right">' +
@@ -1294,7 +1326,8 @@ function qaPickRowHtml_(r) {
       return '<button type="button" class="qa-btn' + (sug ? ' prime' : '') + '" data-qa-pick="' + i + '" onclick="qaPickAgent_(' + i + ')">' +
         esc(n) + (sug ? ' (suggested)' : '') + '</button>';
     }).join('') +
-    (c.suggested ? '<span class="qa-note" style="margin:0">' + esc(qaWhoBasisText_(c.basis, 1)) + '</span>' : '') + '</div>';
+    (c.suggested ? '<span class="qa-note" style="margin:0">' + esc(qaWhoBasisText_(c.basis, 1, c.outbound)) + '</span>'
+      : (c.why ? '<span class="qa-note" style="margin:0">' + esc(qaWhoNoneText_(qaOneWhy_(c.why), c.outbound)) + '</span>' : '')) + '</div>';
 }
 function qaPickAgent_(i) {
   const r = QA_STATE.det, inp = document.getElementById('qa-agent-input');
@@ -1752,6 +1785,7 @@ function qaRenderTimeline_() {
   const host = document.getElementById('qa-timeline');
   if (!host) return;
   const dur = QA_STATE.durationSec;
+  host.hidden = !(dur > 0);   // F52: no length, no timeline — never an empty bar
   let html = '<div class="qa-tl-cursor" id="qa-tl-cursor" style="left:0%"></div>';
   if (dur > 0) {
     html += QA_STATE.comments.map(function (c) {
@@ -2980,6 +3014,22 @@ function qaUploadTally_(items) {
   });
   return t;
 }
+/** PURE (Node-pinned) — F52 (Cycle 28): the toast that ends a run, from the
+ *  tally of the rows THIS run settled. A run that added nothing is never a
+ *  success: "0 recordings added" in green read as done when every file had
+ *  been skipped (empty, over the cap, not audio). Already-in-the-queue files
+ *  are named, and a run where that is ALL that happened is plain information. */
+function qaUploadEndToast_(t) {
+  var added = Number(t && t.added) || 0, dup = Number(t && t.dup) || 0, skipped = Number(t && t.skipped) || 0, failed = Number(t && t.failed) || 0;
+  var bits = [];
+  if (dup) bits.push(dup + ' already in the queue');
+  if (skipped) bits.push(skipped + ' skipped');
+  if (failed) bits.push(failed + ' not added');
+  var head = added ? added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue' : 'No recordings added';
+  var msg = head + (bits.length ? ' \u00b7 ' + bits.join(' \u00b7 ') : '') + (skipped || failed ? ' \u2014 see the list' : '');
+  var tone = (skipped || failed) ? 'toast-warn' : (added ? 'toast-success' : 'toast-info');
+  return { msg: msg, tone: tone };
+}
 function qaUploadListHtml_() {
   var items = QA_UPLOAD.items;
   if (!items.length) return '';
@@ -3065,6 +3115,9 @@ function qaUploadRun_() {
   QA_UPLOAD.running = true;
   QA_UPLOAD.stop = false;
   var added = 0;
+  // F52 (Cycle 28): the rows THIS run settled — the list also holds earlier
+  // runs' rows until it is cleared, and the toast is about this one.
+  QA_UPLOAD.items.forEach(function (it) { if (it.status !== 'wait') it.prior = true; });
   var endAll = function (why) {
     QA_UPLOAD.items.forEach(function (it) { if (it.status === 'wait') { it.status = 'stop'; it.msg = why; } });
   };
@@ -3084,9 +3137,9 @@ function qaUploadRun_() {
     QA_UPLOAD.running = false;
     QA_UPLOAD.stop = false;
     qaUploadPaint_();
-    var t = qaUploadTally_(QA_UPLOAD.items);
-    showToast(added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue' + (t.failed ? ' · ' + t.failed + ' not added — see the list' : ''),
-      t.failed ? 'toast-warn' : 'toast-success');
+    var end = qaUploadEndToast_(qaUploadTally_(QA_UPLOAD.items.filter(function (it) { return !it.prior; })));
+    QA_UPLOAD.items.forEach(function (it) { it.prior = true; });
+    showToast(end.msg, end.tone);
     if (added && currentView === 'qaQueue' && !QA_STATE.det) qaLoadQueue_();
   });
 }
@@ -3136,6 +3189,7 @@ function qaUploadOne_(item) {
         return qaUploadRpc_('qaUploadFinish', [meta]);
       }).then(function (f) {
         if (!f.success) return fail(f.error || 'it could not be added to the queue', f.fatal);
+        if (f.duplicate) { item.status = 'dup'; return {}; }   // F52: the same file was finished first under another id
         item.status = 'done'; item.agent = f.agent || ''; item.agentMatched = !!f.agentMatched; item.msg = f.agentNote || '';
         return {};
       });

@@ -3354,6 +3354,12 @@ const QUIZ_EXPLAIN_MAX = 600;
 // reset, append-only, ids only). A pass, a re-assignment (§3a) or a reset
 // starts the count over.
 const TRAIN_QUIZ_MAX_ATTEMPTS = 3;
+// F59 (Cycle 28): a quiz carries a VERSION (quizVersion_ — a digest of its
+// questions and pass mark), sent with the questions and returned with the
+// answers. A quiz edited while someone was taking it used to be graded against
+// the NEW questions whenever the count was unchanged: answers to one question
+// were marked against another's key. Such a sitting is refused, not counted.
+const QUIZ_CHANGED_REFUSAL = 'This quiz was changed while you were taking it, so your answers were not graded or counted \u2014 open it again to see the current questions.';
 const TRAIN_QUIZ_LOCK_HOURS = 24;
 const TRAIN_QUIZ_RESET_TAB = 'QuizResets';
 const TRAIN_QUIZ_RESET_HEADERS = ['ResetAt','QuizId','EmpId','ResetBy','AtMs'];

@@ -528,6 +528,14 @@ function trainSubmitQuiz_() {
         }
         if (TRAIN_STATE.quizTaking !== quizId) return;
         if (res && res.locked && !res.success) { trainRenderQuizLocked_(res); return; }   // TRN-1: nothing was recorded
+        if (res && res.changed && !res.success) {
+          // F59 (Cycle 28): the quiz was edited while it was being taken —
+          // nothing was graded or counted; it opens again as it is now.
+          showToast(res.error || 'This quiz was changed while you were taking it.', 'warn', { sticky: true });
+          trainQuizSetClean_(document.getElementById('train-quiz-overlay'));
+          trainOpenQuiz_(quizId);
+          return;
+        }
         if (!res || !res.success) {
           if (btn) { btn.disabled = false; btn.innerHTML = icon('check', 13) + ' Submit answers'; }
           showToast((res && res.error) || 'Could not grade the quiz.', 'error');
@@ -541,7 +549,7 @@ function trainSubmitQuiz_() {
         if (btn) { btn.disabled = false; btn.innerHTML = icon('check', 13) + ' Submit answers'; }
         showToast('Could not grade the quiz: ' + ((err && err.message) || err), 'error');
       })
-      .submitQuizAttempt(quizId, answers);
+      .submitQuizAttempt(quizId, answers, quiz.version || '');   // F59: graded only against the questions shown
   };
   if (unanswered) {
     uiConfirm({

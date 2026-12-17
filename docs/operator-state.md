@@ -2173,7 +2173,11 @@ entry says which it is.
   "not configured" error. Keep it separate from the KB (broadly
   rep-readable), the ADP sheet (payroll), and the PHI sheets; the
   deployer needs edit access. NEVER point a retention purge at it —
-  HR records are keep-forever (INV-122). `TEST_HRDOCS_SS_ID` is the
+  HR records are keep-forever (INV-122). **A template is not a document**
+  (FO-28-62, operator 2026-12-17): a manager may delete an `EmpDocTemplates`
+  row (`deleteEmpDocTemplate`), and every document already issued from it
+  keeps its own copy — its body is frozen at issue and nothing reads the
+  template after. `TEST_HRDOCS_SS_ID` is the
   auto-managed test fixture twin (created on first `runAllTests`).
   **Set but unreachable (cycle 23 HR-3):** the overdue-documents and
   un-acknowledged-coaching sweeps no longer read as "nothing overdue". The

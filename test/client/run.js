@@ -36673,8 +36673,8 @@ test('Batch 11 TRN-1 (cycle 23): submitQuizAttempt refuses a fourth attempt insi
   const appended = [], audits = [], resetRows = [];
   let prior = [], resets = {};
   const quiz = { title: 'Safety', passPct: 100, questions: [{ q: 'A', options: ['x', 'y'], correct: 0 }, { q: 'B', options: ['x', 'y'], correct: 1 }] };
-  const ctx = b10Ctx_(['quizAnswerRight_', 'quizGrade_', 'trainGradeQuiz_', 'trainAttemptStats_', 'trainQuizLockout_', 'coachParseTs_', 'trainQuizAttemptList_', 'trainQuizLockState_', 'submitQuizAttempt', 'resetQuizAttempts'], {
-    CONFIG: { TIMEZONE: 'UTC' }, TRAIN_QUIZ_MAX_ATTEMPTS: 3, TRAIN_QUIZ_LOCK_HOURS: 24,
+  const ctx = b10Ctx_(['quizAnswerRight_', 'quizGrade_', 'trainGradeQuiz_', 'trainAttemptStats_', 'trainQuizLockout_', 'coachParseTs_', 'trainQuizAttemptList_', 'trainQuizLockState_', 'submitQuizAttempt', 'resetQuizAttempts', 'quizVersionRefusal_'], {
+    CONFIG: { TIMEZONE: 'UTC' }, TRAIN_QUIZ_MAX_ATTEMPTS: 3, TRAIN_QUIZ_LOCK_HOURS: 24, QUIZ_CHANGED_REFUSAL: 'changed',
     TRAIN_ATTEMPT_TAB: 'QuizAttempts', TRAIN_ATTEMPT_HEADERS: [], TRAIN_COMPLETE_TAB: 'C', TRAIN_COMPLETE_HEADERS: [],
     TRAIN_QUIZ_RESET_TAB: 'QuizResets', TRAIN_QUIZ_RESET_HEADERS: [], EMP: { ID: 0, NAME: 1 },
     Utilities: { getUuid: () => 'att-' + appended.length, formatDate: (d) => 'WHEN ' + d.toISOString() },
@@ -42270,7 +42270,9 @@ function hbServer_(opts) {
     // A day is UTC's unless a test asks for real timezones (opts.realTz — F53's pins): most fixtures build their dates from toISOString.
     Utilities: { formatDate: (d, tz, f) => (f === 'HH:mm:ss' ? d.toISOString().slice(11, 19)
       : (opts.realTz ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d) : d.toISOString().slice(0, 10))),
-      getUuid: () => 'u' + (++uuids.n).toString(16).padStart(11, '0') + '-0000' },   // HB3.3: new plan / team quiz ids
+      getUuid: () => 'u' + (++uuids.n).toString(16).padStart(11, '0') + '-0000',   // HB3.3: new plan / team quiz ids
+      // F59 (Cycle 28): a real MD5, signed bytes as Apps Script returns them — the quiz version is a digest
+      DigestAlgorithm: { MD5: 'MD5' }, computeDigest: (alg, t) => Array.from(require('crypto').createHash('md5').update(String(t)).digest(), (b) => (b > 127 ? b - 256 : b)) },
     HtmlService: opts.HtmlService,
   });
   sb.__email = opts.email || '';
@@ -53799,12 +53801,12 @@ console.log('\n26post QA-R1 — call recordings without Drive: dropped in, store
 const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWants_', 'qaKnownFileIds_', 'cdrNameTokens_', 'qaIsUploadId_', 'qaUploadMeta_',
   'qaUploadNameParse_', 'qaUploadAudioKind_', 'qaUploadB64Bytes_', 'qaUploadExtIndex_', 'qaUploadResolveAgent_', 'qaUploadExtRoster_', 'qaUploadFold_',
   'qaUploadPartsOf_', 'qaUploadRawMessage_', 'qaUploadGmailRefusal_', 'qaUploadStorePart_', 'qaUploadDeleteMsg_', 'qaUploadBegin', 'qaUploadPart',
-  'qaUploadFinish', 'qaUploadChunkFor_', 'qaAudioChunkFor_',
+  'qaUploadFinish', 'qaUploadChunkFor_', 'qaAudioChunkFor_', 'qaUploadDuplicateOf_',
   // 26post QA-R2
   'qaFindRecordingRow_', 'qaStatus_', 'qaPurgeMs_', 'qaPhoneFmt_', 'qaRecordingLabel_', 'qaNameList_', 'qaActiveByDay_', 'qaSuggestAgent_', 'qaAttributionGroups_',
   'qaNextPick_', 'qaNextNothing_', 'qaAudioKeepDays_', 'qaAudioCleanupPlan_', 'qaAudioForget_', 'qaAudioRemovedNote_', 'qaQueueItem_', 'qaIsManualId_',
   'qaSelfReviewRefusal_', 'qaIsOwnRecording_', 'qaAgentChangeUnshares_', 'qaSetRecordingsAgent', 'qaTakeNext', 'removeExpiredQaAudio', 'qaAgentEmpId_', 'qaMsToYmd_',
-  'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_',
+  'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_', 'qaActiveOutboundByDay_', 'qaReportDays_', 'qaAgentHits_', 'qaNoSuggestWhy_',
   // 26post R6
   'qaDeleteRecording'];
 /** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
@@ -53870,9 +53872,15 @@ function qa1Ctx_(o) {
     getEmployeeRosterRows_: () => { if (o.rosterThrows) throw new Error('roster down'); return [['Id', 'Name']].concat((o.names || [['E-1', 'Jane Doe'], ['E-2', 'Bob Smith']])); },
     empRosterEmail_: () => 'x@x.test',
     qaRosterIdByName_: (n) => { const hit = (o.names || [['E-1', 'Jane Doe'], ['E-2', 'Bob Smith']]).filter((r) => r[1].toLowerCase() === String(n).toLowerCase()); return hit.length === 1 ? hit[0][0] : ''; },
-    CONFIG: { INTAKE: { TEAM_ROSTER_TAB: 'DO NOT EDIT!', TEAM_ROSTER_FIRST_COL: 6 }, TIMEZONE: 'UTC', QA_AUDIO_KEEP_REVIEWED_DAYS: 30, QA_AUDIO_KEEP_UNREVIEWED_DAYS: 90 },
+    CONFIG: { INTAKE: { TEAM_ROSTER_TAB: 'DO NOT EDIT!', TEAM_ROSTER_FIRST_COL: 6 }, TIMEZONE: 'UTC', QA_AUDIO_KEEP_REVIEWED_DAYS: 30, QA_AUDIO_KEEP_UNREVIEWED_DAYS: 90, CDR_OUTBOUND_TAB: 'Outbound Calls' },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     getCdrSS_: () => ({ getSpreadsheetTimeZone: () => 'UTC', getSheetByName: (tab) => { if (o.cdrThrows) throw new Error('cdr down');
+      if (tab === 'Outbound Calls') {   // F52 (Cycle 28) — o.outbound: rows under the header row [Call Date, Agent Name, Connected, Talk Sec]
+        if (!o.outbound) return null;
+        if (o.outboundThrows) throw new Error('outbound down');
+        const og = [['Call Date', 'Agent Name', 'Connected', 'Talk Sec']].concat(o.outbound);
+        return { getLastRow: () => og.length, getLastColumn: () => 4, getRange: (r, c, nr, nc) => ({ getValues: () => { log.push('read:Outbound' + (r === 1 ? ':head' : '')); return og.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)); } }) };
+      }
       if (tab === 'DQE Historical Data') {   // 26post QA-R2 — rows: [id, date, agent, queue, unique, rung, missed, answered]
         if (!o.dqe) return null;
         return { getLastRow: () => o.dqe.length + 1, getRange: () => ({ getValues: () => { log.push('read:DQE'); return o.dqe; } }) };
@@ -53897,7 +53905,7 @@ function qa1Ctx_(o) {
       getMessageById: (id) => { if (!mailbox[id]) throw new Error('Invalid argument: ' + id); return { getThread: () => ({ addLabel: () => log.push('label:' + id) }),
         getAttachments: () => [{ getBytes: () => Array.from(mailbox[id].bytes, (x) => (x > 127 ? x - 256 : x)) }] }; } },
   });
-  QA1_SERVER_FNS.concat(['contiguousRowRunsDesc_', 'automationOutcome_', 'isCdrQueueSentinel_', 'cdrRowDateIso_']).forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx, { filename: 'QA1#' + n }));
+  QA1_SERVER_FNS.concat(['contiguousRowRunsDesc_', 'automationOutcome_', 'isCdrQueueSentinel_', 'cdrRowDateIso_', 'cdrOutboundColumns_']).forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx, { filename: 'QA1#' + n }));
   if (o.activeStub) ctx.qaActiveDaysFor_ = o.activeStub;   // 26post QA-R2: the call-report read, stubbed where a test is about what is done WITH it
   return ctx;
 }
@@ -54309,7 +54317,9 @@ test('QA-R2: the shown name rides every list a recording is drawn in, and the fi
   assert.ok(/label: qaRecordingLabel_\(found\.row\[QAR\.NAME\], name, found\.row\[QAR\.DURATION_SEC\], Date\.now\(\), qaLabelFmt_\(\)\)/.test(extractRawFunction('Code.js', 'qaSetRecordingAgent')),
     'setting the agent answers with the new shown name — it follows a corrected agent');
   const begin = stripJsComments_(extractRawFunction('Code.js', 'qaUploadBegin'));
-  assert.ok(/String\(rows\[i\]\[QAR\.NAME\] \|\| ''\) === m\.name && Number\(rows\[i\]\[QAR\.SIZE\]\) === m\.size/.test(begin), 'a duplicate is still told by the file\'s own name and size');
+  assert.ok(/qaUploadDuplicateOf_\(rows, m\.name, m\.size, ''\)/.test(begin) &&
+    /String\(r\[QAR\.NAME\] \|\| ''\) === String\(name\) && Number\(r\[QAR\.SIZE\]\) === Number\(size\)/.test(extractRawFunction('Code.js', 'qaUploadDuplicateOf_')),
+    'a duplicate is still told by the file\'s own name and size (F52: through the one helper begin and finish share)');
   // Driven: a finished upload's row keeps the file's name, and carries the length the browser read.
   const c = qa1Ctx_();
   const begun = hJ(c.qaUploadBegin({ name: QA1_NAME, size: 16 }));
@@ -54382,13 +54392,13 @@ test('QA-R2 (driven): the call-report read behind the suggestion uses the span r
   const far = qa1Ctx_({ dqe }).qaActiveDaysFor_([call, call - 300 * QA2_DAY], ['Jane Doe']);
   assert.strictEqual(far.from, new Date(call - 120 * QA2_DAY).toISOString().slice(0, 10), 'calls older than QA_ATTRIB_MAX_SPAN_DAYS before the newest are not asked about — the read stays bounded');
   assert.deepStrictEqual(hJ(qa1Ctx_({ dqe }).qaActiveDaysFor_([], ['Jane Doe']).byDay), {}, 'no call times: nothing is read');
-  assert.deepStrictEqual(Object.keys(c.cacheStore).filter((k) => /^qa_active_v1_/.test(k)).length, 1, 'one kept answer for the one question — the people sorted into its key');
+  assert.deepStrictEqual(Object.keys(c.cacheStore).filter((k) => /^qa_active_v2_/.test(k)).length, 1, 'one kept answer for the one question — the people sorted into its key');
   c.qaActiveDaysFor_([call, call - QA2_DAY], ['Jane Doe']);
-  assert.deepStrictEqual(Object.keys(c.cacheStore).filter((k) => /^qa_active_v1_/.test(k)).length, 2, 'a different set of people is a different question');
+  assert.deepStrictEqual(Object.keys(c.cacheStore).filter((k) => /^qa_active_v2_/.test(k)).length, 2, 'a different set of people is a different question');
   const refuses = (o, re) => { const cx = qa1Ctx_(Object.assign({ dqe }, o)); assert.throws(() => cx.qaActiveDaysFor_([call], ['Jane Doe']), re);
-    assert.deepStrictEqual(Object.keys(cx.cacheStore).filter((k) => /^qa_active_v1_/.test(k)), [], 'a failed read is not kept (g129)'); };
+    assert.deepStrictEqual(Object.keys(cx.cacheStore).filter((k) => /^qa_active_v2_/.test(k)), [], 'a failed read is not kept (g129)'); };
   const kept = qa1Ctx_({ dqe }); kept.qaActiveDaysFor_([call], ['Jane Doe']);
-  assert.strictEqual(Object.keys(kept.cacheStore).filter((k) => /^qa_active_v1_/.test(k)).length, 1, '(and the same call, when it works, IS kept — so the check above can fail)');
+  assert.strictEqual(Object.keys(kept.cacheStore).filter((k) => /^qa_active_v2_/.test(k)).length, 1, '(and the same call, when it works, IS kept — so the check above can fail)');
   refuses({ dqe: null }, /no DQE Historical Data tab/);
   refuses({ cdrWarn: 'col 3: expected "Agent"' }, /columns are not where they should be/);
   refuses({ aliasDown: true }, /name aliases could not be read/);
@@ -54418,7 +54428,7 @@ test('QA-R2: unattributed recordings are grouped for ONE choice each — by exte
     'extension 359 is three groups: the days only Jane took calls, the day only the former employee did, and the rest — a day both did, and a call from before the days asked about; ' +
     '412 has one person, so they are offered; 777 is not on the tab and the last has no extension, so neither is grouped');
   assert.deepStrictEqual([g.groups[0].fromMs, g.groups[0].toMs, g.ambiguous], [d('2026-11-24'), d('2026-11-25'), 5], 'a group knows the span of its calls; five recordings have an extension two people held');
-  assert.deepStrictEqual(g.byFile.c, { ext: '359', names: ['Jane Doe', 'Old Timer'], suggested: 'Old Timer', basis: 'calls' }, 'each recording carries its own choices, for its detail');
+  assert.deepStrictEqual(g.byFile.c, { ext: '359', names: ['Jane Doe', 'Old Timer'], suggested: 'Old Timer', basis: 'calls', outbound: false }, 'each recording carries its own choices, for its detail');
   assert.ok(!g.byFile.f && !g.byFile.g);
   const none = G(null);
   assert.deepStrictEqual(none.groups.map((x) => [x.ext, x.suggested, x.fileIds.length]), [['359', '', 5], ['412', 'Al Vee', 1]],
@@ -54900,9 +54910,10 @@ test('R6: every reader and writer knows the stamp — the list, the count and th
   const smp = extractRawFunction('Code.js', 'qaSampleRecordings');
   const cnt = smp.indexOf('reviewedByAgent[agent] = (reviewedByAgent[agent] || 0) + 1;'), skip = smp.indexOf('if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;');
   assert.ok(cnt > 0 && skip > cnt && skip < smp.indexOf("!== 'new') continue;"), 'a deleted recording\'s finished review still counts toward its agent\'s target; it is never picked');
-  const beg = extractRawFunction('Code.js', 'qaUploadBegin');
-  assert.ok(/rec\.getRange\(2, 1, last - 1, QA_RECORDINGS_HEADERS\.length\)/.test(beg) && beg.indexOf('if (Number(rows[i][QAR.DELETED_MS]) > 0) continue;') > beg.indexOf('indexed[id] = true;'),
-    'the duplicate check reads the stamp and passes a deleted row over — but its id stays "indexed", so its leftover pieces are never resumed into a new upload');
+  const beg = extractRawFunction('Code.js', 'qaUploadBegin'), dupOf = extractRawFunction('Code.js', 'qaUploadDuplicateOf_');
+  assert.ok(/rec\.getRange\(2, 1, last - 1, QA_RECORDINGS_HEADERS\.length\)/.test(beg) && beg.indexOf('qaUploadDuplicateOf_(rows') > beg.indexOf('indexed[id] = true;')
+    && /if \(Number\(r\[QAR\.DELETED_MS\]\) > 0\) continue;/.test(dupOf),
+    'the duplicate check reads the stamp and passes a deleted row over — but its id stays "indexed", so its leftover pieces are never resumed into a new upload (F52: the check is one helper, asked by begin and finish)');
   const code = serverSource();
   assert.ok(/const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue\.';/.test(code));
   const del = extractRawFunction('Code.js', 'qaDeleteRecording');
@@ -62193,6 +62204,180 @@ test('F62(b): the handbook\'s per-reader count is added to as it stands when the
   assert.strictEqual(sb.hbWindowCount_('quiz', 'rep@ex.org', 1).ok, true, 'no commit, no count');
   const src = stripJsComments_(extractFnFrom(c26HbSrc_('Handbook.js'), 'hbWindowBump_'));
   assert.ok(/getUserLock\(\)/.test(src) && /cache\.get\(key\)/.test(src) && src.indexOf('cache.get(key)') < src.indexOf('cache.put('), 're-read under a lock, then written');
+});
+
+console.log('\nCycle 28 Batch 15 — remaining lows (F52, F59, F57, F58, FO-28-62)');
+
+test('F52(a) (driven): the same file begun twice before a piece lands is ONE recording — the second finish answers "already in the queue" under the lock, and a deleted recording is still no duplicate', () => {
+  const c = qa1Ctx_();
+  const b1 = hJ(c.qaUploadBegin({ name: QA1_NAME, size: 16 })), b2 = hJ(c.qaUploadBegin({ name: QA1_NAME, size: 16 }));
+  assert.notStrictEqual(b1.fileId, b2.fileId, 'two windows, two ids: nothing was stored yet for either to find');
+  const send = (b) => { const meta = { name: QA1_NAME, size: 16, fileId: b.fileId }; for (let i = 0; i < b.parts; i++) c.qaUploadPart(meta, i, qa1Piece_(QA1_MP3, i)); return meta; };
+  const m1 = send(b1), m2 = send(b2);
+  assert.strictEqual(hJ(c.qaUploadFinish(m1)).success, true);
+  c.log.length = 0;
+  assert.deepStrictEqual(hJ(c.qaUploadFinish(m2)), { success: true, duplicate: true, fileId: b1.fileId }, 'THE REGRESSION: the second finish added a second row for the same file');
+  assert.strictEqual(c.rec._rows.length, 2, 'one queue row');
+  assert.ok(c.log.indexOf('lock') >= 0 && c.log.indexOf('lock') < c.log.lastIndexOf('read:QaRecordings') && c.log.indexOf('append:QaRecordings') < 0, 'asked under the lock, nothing appended: ' + c.log.join(' '));
+  assert.deepStrictEqual(hJ(c.qaUploadFinish(m1)), { success: true, fileId: b1.fileId, already: true }, 'the first one finished again is still "already"');
+  // The pieces of the second are left for the nightly sweep of uploads that never became a recording.
+  const plan = hJ(c.qaAudioCleanupPlan_(c.rec._rows.slice(1), c.parts._rows.slice(1), QA2_NOW + 3 * QA2_DAY, { reviewed: 30, unreviewed: 90 }, 2));
+  assert.deepStrictEqual(plan.abandoned, [b2.fileId], 'its audio does not stay in the mailbox');
+  // The helper: a deleted row is not the file in the queue; the caller's own id is never its own duplicate.
+  const Q = vm.runInContext('QAR', c);
+  const row = (id, name, size, del) => { const r = []; r[Q.FILE_ID] = id; r[Q.NAME] = name; r[Q.SIZE] = size; r[Q.DELETED_MS] = del || 0; return r; };
+  assert.deepStrictEqual([c.qaUploadDuplicateOf_([row('a', 'x.mp3', 5, 9)], 'x.mp3', 5, ''), c.qaUploadDuplicateOf_([row('a', 'x.mp3', 5)], 'x.mp3', 5, 'a'),
+    c.qaUploadDuplicateOf_([row('a', 'x.mp3', 5)], 'x.mp3', 6, ''), c.qaUploadDuplicateOf_([row('a', 'x.mp3', 5)], 'x.mp3', 5, 'b')], ['', '', '', 'a']);
+});
+
+test('F52(b): who took calls counts the OUTBOUND tab too, and a recording nobody is suggested for says WHY — a day the report has not taken in is not a tie', () => {
+  const c = qa1Ctx_();
+  const col = { date: 0, agent: 1, connected: 2, talk: 3 };
+  const into = { '2026-11-25': { 'doe jane': true } };
+  c.qaActiveOutboundByDay_([['2026-11-25', 'Old Timer', true, 30], ['2026-11-24', 'OT', false, 0], ['2026-11-20', 'Old Timer', true, 9], ['', 'Old Timer', true, 9], ['2026-11-25', '', true, 9]],
+    col, 'UTC', '2026-11-23', '2026-11-26', { OT: 'Old Timer' }, null, into);
+  assert.deepStrictEqual(hJ(into), { '2026-11-25': { 'doe jane': true, 'old timer': true }, '2026-11-24': { ot: true, 'old timer': true } },
+    'a placed call is a call taken — connected or not; an alias counts; a day outside the window, a blank date or agent are not read');
+  assert.deepStrictEqual(hJ(c.qaReportDays_([[1, '2026-11-25', 'A_Q_Sales'], [2, '2026-11-22', 'X'], [3, '', 'Y']], 'UTC', '2026-11-23', '2026-11-26')), { '2026-11-25': true }, 'any row marks the day as taken in');
+  const act = { from: '2026-11-01', dayOf: (ms) => new Date(ms).toISOString().slice(0, 10), seen: { '2026-11-24': true, '2026-11-25': true },
+    byDay: { '2026-11-25': { 'doe jane': true, 'old timer': true }, '2026-11-24': {} } };
+  const d = (iso) => Date.parse(iso + 'T15:00:00Z'), N = ['Jane Doe', 'Old Timer'];
+  assert.deepStrictEqual([c.qaNoSuggestWhy_(N, act, d('2026-11-25')), c.qaNoSuggestWhy_(N, act, d('2026-11-24')), c.qaNoSuggestWhy_(N, act, d('2026-11-26')),
+    c.qaNoSuggestWhy_(N, act, d('2026-10-01')), c.qaNoSuggestWhy_(N, act, 0), c.qaNoSuggestWhy_(['Jane Doe', 'Z Z'], act, d('2026-11-25'))],
+  ['several', 'none', 'notYet', 'old', 'noTime', ''], 'a tie, nobody, a day not in the report, too old, no time — and one hit is a suggestion, not a reason');
+  const recs = [{ fileId: 'a', name: qa2Name_('359', d('2026-11-25')) }, { fileId: 'b', name: qa2Name_('359', d('2026-11-26')) }, { fileId: 'c', name: qa2Name_('359', d('2026-11-27')) }];
+  const g = hJ(c.qaAttributionGroups_(recs, { '359': N }, N, Object.assign({ outbound: true }, act), QA2_NOW + 3 * QA2_DAY));
+  assert.deepStrictEqual([g.groups.length, g.groups[0].why, g.byFile.b.why, g.byFile.b.outbound, g.outbound], [1, { several: 1, notYet: 2 }, 'notYet', true, true],
+    'one group (one choice), its reasons counted; each recording carries its own');
+});
+
+test('F52(b) (driven): the call-report read adds the Outbound Calls tab by header and span, keeps the days it read, and an outbound tab that is missing or unreadable leaves the inbound answer standing — said, never refused', () => {
+  const dqe = [[1, '2026-11-24', 'Jane Doe', '', 0, 5, 0, 5], [2, '2026-11-25', 'A_Q_Sales', '', 0, 5, 0, 5]];
+  const call = QA2_NOW - QA2_DAY;   // 2026-11-25
+  const c = qa1Ctx_({ dqe, outbound: [['2026-11-25', 'Old Timer', true, 40], ['2026-11-25', 'Third One', false, 0]] });
+  const a = c.qaActiveDaysFor_([call, call - QA2_DAY], ['Jane Doe', 'Old Timer']);
+  assert.deepStrictEqual([hJ(a.byDay), hJ(a.seen), a.outbound], [{ '2026-11-24': { 'doe jane': true }, '2026-11-25': { 'old timer': true } }, { '2026-11-24': true, '2026-11-25': true }, true],
+    'Old Timer only placed calls on the 25th — and is seen; Third One was not asked about');
+  assert.ok(c.log.indexOf('read:Outbound:head') >= 0, 'the header row is read to find the columns (g121)');
+  const kept = c.qaActiveDaysFor_([call, call - QA2_DAY], ['Old Timer', 'Jane Doe']);
+  assert.deepStrictEqual([hJ(kept.seen), kept.outbound], [{ '2026-11-24': true, '2026-11-25': true }, true], 'the kept answer carries the days and the outbound flag');
+  const none = qa1Ctx_({ dqe }).qaActiveDaysFor_([call], ['Jane Doe']);
+  assert.deepStrictEqual([none.outbound, hJ(none.byDay)], [false, {}], 'no Outbound Calls tab: inbound only, and said');
+  const down = qa1Ctx_({ dqe, outbound: [['2026-11-25', 'Old Timer', true, 1]], outboundThrows: true }).qaActiveDaysFor_([call, call - QA2_DAY], ['Jane Doe']);
+  assert.deepStrictEqual([down.outbound, hJ(down.byDay)], [false, { '2026-11-24': { 'doe jane': true } }], 'an unreadable outbound tab does not throw away the inbound read');
+});
+
+test('F52(b)/(c): the page says why nobody is suggested and ends an upload run on what THIS run did — "No recordings added" is never a green success', () => {
+  const c = vm.createContext({ String, Number, Math, isFinite });
+  vm.runInContext(['qaWhoBasisText_', 'qaWhoNoneText_', 'qaOneWhy_', 'qaUploadEndToast_'].map((f) => extractFunction('qa/script_qa.html', f)).join('\n'), c);
+  assert.deepStrictEqual([c.qaWhoNoneText_({ notYet: 1 }, true), c.qaWhoNoneText_({ several: 2 }, true), c.qaWhoNoneText_({ none: 1 }, false), c.qaWhoNoneText_({}, true), c.qaWhoNoneText_(c.qaOneWhy_('old'), true)], [
+    'Nobody is suggested: the call report holds nothing for that day yet \u2014 it is read in each morning.',
+    'Nobody is suggested: more than one of them took calls then.',
+    'Nobody is suggested: none of them took inbound calls then (the Outbound Calls tab could not be read, so only inbound calls were counted).',
+    '', 'Nobody is suggested: the call is too long ago to check.']);
+  assert.strictEqual(c.qaWhoNoneText_({ notYet: 2, several: 1 }, true), 'Nobody is suggested: 2 recordings: the call report holds nothing for that day yet \u2014 it is read in each morning; 1 recording: more than one of them took calls then.');
+  assert.strictEqual(c.qaWhoBasisText_('calls', 1, false), 'Suggested: the only one of them the call report shows taking inbound calls that day.', 'a suggestion from inbound alone says so');
+  const T = (t) => JSON.parse(JSON.stringify(c.qaUploadEndToast_(t)));
+  assert.deepStrictEqual([T({ added: 0, skipped: 3 }), T({ added: 2 }), T({ added: 0, dup: 2 }), T({ added: 1, dup: 1, failed: 1 }), T({ added: 1 })], [
+    { msg: 'No recordings added \u00b7 3 skipped \u2014 see the list', tone: 'toast-warn' },
+    { msg: '2 recordings added to the queue', tone: 'toast-success' },
+    { msg: 'No recordings added \u00b7 2 already in the queue', tone: 'toast-info' },
+    { msg: '1 recording added to the queue \u00b7 1 already in the queue \u00b7 1 not added \u2014 see the list', tone: 'toast-warn' },
+    { msg: '1 recording added to the queue', tone: 'toast-success' }], 'THE REGRESSION: every file skipped ended on "0 recordings added to the queue" in green');
+  const run = stripJsComments_(extractFunction('qa/script_qa.html', 'qaUploadRun_'));
+  assert.ok(/it\.prior = true/.test(run) && /qaUploadTally_\(QA_UPLOAD\.items\.filter\(function \(it\) \{ return !it\.prior; \}\)\)/.test(run), 'the toast tallies only the rows this run settled');
+});
+
+test('F52(d)/(e): the timeline is hidden until the audio gives a length, and sorting by Recording sorts by the name shown (driven)', () => {
+  const c = vm.createContext({ String, Number, Math, QA_STATE: { sort: { key: 'name', dir: 'asc' } } });
+  vm.runInContext(['qaRecName_', 'qaSortedItems_'].map((f) => extractFunction('qa/script_qa.html', f)).join('\n'), c);
+  const items = [{ fileId: 1, name: 'ipbx.zzz.mp3', label: 'Ana \u00b7 Nov 3', createdMs: 1 }, { fileId: 2, name: 'aaa.mp3', label: 'Zed \u00b7 Nov 1', createdMs: 2 }, { fileId: 3, name: 'Bo.mp3', label: '', createdMs: 3 }];
+  assert.deepStrictEqual(c.qaSortedItems_(items).map((r) => r.fileId), [1, 3, 2], 'Ana, Bo.mp3 (no label: its file name, as shown), Zed — the raw names gave 2, 3, 1');
+  const det = extractFunction('qa/script_qa.html', 'qaRenderDetail_'), tl = extractFunction('qa/script_qa.html', 'qaRenderTimeline_');
+  assert.ok(/id="qa-timeline" aria-hidden="true" hidden>/.test(det) && /host\.hidden = !\(dur > 0\);/.test(tl), 'drawn hidden; shown only with a length');
+  assert.ok(!/\.qa-timeline \{[^}]*display:/.test(fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8')), 'no display rule on the class to beat the hidden attribute (g73)');
+});
+
+test('F59 (driven): a quiz carries a version; a sitting whose version is not the quiz\'s now is refused and NOT recorded — in Team Tools and in the handbook app', () => {
+  const vc = vm.createContext({ JSON, Number, String, QUIZ_CHANGED_REFUSAL: 'changed',
+    Utilities: { DigestAlgorithm: { MD5: 'MD5' }, computeDigest: (a, t) => Array.from(require('crypto').createHash('md5').update(String(t)).digest(), (b) => (b > 127 ? b - 256 : b)) } });
+  vm.runInContext(['quizVersion_', 'quizVersionRefusal_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), vc);
+  const Q = [{ q: 'A', options: ['x', 'y'], correct: 0 }];
+  const v = vc.quizVersion_(Q, 80);
+  assert.ok(/^[0-9a-f]{16}$/.test(v));
+  assert.deepStrictEqual([vc.quizVersion_(JSON.parse(JSON.stringify(Q)), 80) === v, vc.quizVersion_([{ q: 'A', options: ['x', 'y'], correct: 1 }], 80) === v, vc.quizVersion_(Q, 90) === v],
+    [true, false, false], 'the same quiz is the same version; a changed key or pass mark is another');
+  assert.deepStrictEqual([vc.quizVersionRefusal_(v, v), vc.quizVersionRefusal_('', v), vc.quizVersionRefusal_(null, v), vc.quizVersionRefusal_('old', v)], ['', '', '', 'changed'],
+    'an empty version is a page from before versions — graded as before');
+  // Team Tools: refused before the lock, nothing appended.
+  const appended = [];
+  let locked = 0;
+  const quiz = { title: 'S', passPct: 100, version: 'v-now', questions: [{ q: 'A', options: ['x', 'y'], correct: 0 }] };
+  const ctx = b10Ctx_(['quizAnswerRight_', 'quizGrade_', 'trainGradeQuiz_', 'trainAttemptStats_', 'trainQuizLockout_', 'coachParseTs_', 'trainQuizAttemptList_', 'trainQuizLockState_', 'submitQuizAttempt', 'quizVersionRefusal_'], {
+    CONFIG: { TIMEZONE: 'UTC' }, TRAIN_QUIZ_MAX_ATTEMPTS: 3, TRAIN_QUIZ_LOCK_HOURS: 24, QUIZ_CHANGED_REFUSAL: 'changed', TRAIN_ATTEMPT_TAB: 'A', TRAIN_ATTEMPT_HEADERS: [],
+    TRAIN_COMPLETE_TAB: 'C', TRAIN_COMPLETE_HEADERS: [], Utilities: { getUuid: () => 'att', formatDate: () => 'W' },
+    LockService: { getScriptLock: () => ({ waitLock() { locked++; }, releaseLock() {} }) }, getEmployeeInfo_: () => ({ id: 'E-1', email: 'r@x' }), empTz_: () => 'UTC',
+    trainReadQuizzes_: () => ({ q1: quiz }), trainReadAssignments_: () => [], trainEffectiveForEmp_: () => ({ 'quiz:q1': { assignedAt: '2000-01-01 00:00:00' } }),
+    trainReadQuizResets_: () => ({}), trainReadAttempts_: () => [], trainReadCompletions_: () => [],
+    fmtDate_: (d) => b11Stamp_(d.getTime()).slice(0, 10), fmtTime_: (d) => b11Stamp_(d.getTime()).slice(11), sheetSafeRow_: (r) => r, writeAuditLog_() {}, pendingTasksBust_() {},
+    getOrCreateTrainSheet_: () => ({ appendRow: (r) => appended.push(r) }) });
+  assert.deepStrictEqual(b10J(ctx.submitQuizAttempt('q1', [0], 'v-then')), { success: false, changed: true, error: 'changed' }, 'THE REGRESSION: graded against the edited questions');
+  assert.deepStrictEqual([appended.length, locked], [0, 0], 'not recorded, no lock taken');
+  assert.strictEqual(b10J(ctx.submitQuizAttempt('q1', [0], 'v-now')).success, true);
+  assert.deepStrictEqual([appended.length, appended[0][1], appended[1][1]], [2, 'q1', 'quiz'], 'the matching version is graded: the attempt row, then the completion a pass earns');
+  // The handbook app: the version rides hbGetQuiz and is checked by hbSubmitQuiz before the window counter.
+  const sb = hb32Sb_();
+  hbAs_(sb, 'owner@example.org').hbSetManager('boss@ex.org', true);
+  hbAs_(sb, 'rep@ex.org').hbSaveProfile('2 \u00b7 Mobility', 'boss@ex.org');
+  const g = hbPlain_(sb.hbGetQuiz('q-intro'));
+  assert.ok(/^[0-9a-f]{16}$/.test(g.quiz.version), 'the quiz is sent with its version');
+  const rows = () => (sb.__hbTabs.QuizAttempts || []).length;
+  const before = rows();
+  const r = hbPlain_(sb.hbSubmitQuiz('q-intro', HB32_RIGHT, 'not-this-one'));
+  assert.deepStrictEqual([r.success, r.changed, rows()], [false, true, before], 'refused, nothing appended');
+  assert.ok(/changed while you were taking it/.test(r.error));
+  assert.strictEqual(hbPlain_(sb.hbSubmitQuiz('q-intro', HB32_RIGHT, g.quiz.version)).success, true, 'the version it was sent passes');
+  const hb = stripJsComments_(extractFnFrom(c26HbSrc_('Quiz.js'), 'hbSubmitQuiz'));
+  assert.ok(hb.indexOf('quizVersionRefusal_') < hb.indexOf('hbWindowCount_') && hb.indexOf('quizVersionRefusal_') < hb.indexOf('answers.length !== quiz.questions.length'),
+    'asked before the per-reader count (a refusal uses none) and before the count check (whose "reload it" would hide the reason)');
+  // Both pages send the version back, and a refusal reopens the quiz.
+  const tt = extractFunction('train/script_training.html', 'trainSubmitQuiz_');
+  assert.ok(/\.submitQuizAttempt\(quizId, answers, quiz\.version \|\| ''\)/.test(tt) && /res\.changed && !res\.success/.test(tt) && /trainOpenQuiz_\(quizId\)/.test(tt));
+  const hp = fs.readFileSync(path.join(__dirname, '../../handbook-app/script_handbook.html'), 'utf8');
+  assert.ok(/\.hbSubmitQuiz\(t\.quiz\.id, answers, t\.quiz\.version \|\| ''\)/.test(hp) && /res && res\.changed/.test(hp));
+});
+
+test('F57: the images a send carries are the ones the preview showed, the store counts what was INLINED, and an image read for one patient is never kept for the next', () => {
+  const c = vm.createContext({ String, Number, isFinite });
+  vm.runInContext(['intakeSameImages_', 'intakeImagesMissedText_'].map((f) => extractFunction('intake/script_intake.html', f)).join('\n'), c);
+  assert.deepStrictEqual([c.intakeSameImages_(['a', 'b'], ['a', 'b']), c.intakeSameImages_(['a'], ['a', 'b']), c.intakeSameImages_(['a', 'b'], ['b', 'a']), c.intakeSameImages_([], null)], [true, false, false, true]);
+  assert.deepStrictEqual([c.intakeImagesMissedText_(2, 2), c.intakeImagesMissedText_(1, 3), c.intakeImagesMissedText_(0, 1), c.intakeImagesMissedText_(undefined, 2)], [
+    '', '2 of the 3 insurance card images could not be attached to the email \u2014 send them separately.',
+    '1 of the 1 insurance card image could not be attached to the email \u2014 send it separately.', '']);
+  const dctx = vm.createContext({ String, CONFIG: { INTAKE: { MAX_IMAGES: 12, MAX_IMAGE_CHARS: 1e6 } }, CN_EMAIL_PALETTE: { line: '#l', muted: '#m' }, Utilities: { newBlob: () => ({}), base64Decode: () => [] } });
+  vm.runInContext('var INTAKE_EMAIL_IMG_WIDTH = 340;' + extractRawFunction('Code.js', 'intakeEmailImgStyle_') + extractRawFunction('Code.js', 'intakeDecodeImages_'), dctx);
+  assert.deepStrictEqual([dctx.intakeDecodeImages_(['data:image/png;base64,AA', 'not an image', 'data:image/png,raw']).count, dctx.intakeDecodeImages_([]).count], [1, 0], 'one of three inlined');
+  const send = stripJsComments_(extractRawFunction('Code.js', 'intakeSendAcct_'));
+  assert.ok(/imgCount = decoded\.count;/.test(send) && /recipient, imgCount, amendId,/.test(send) && /'; images=' \+ imgCount/.test(send) && /imagesSent: imgCount, imagesOffered: imgOffered/.test(send),
+    'the store row and the audit row carry what the email carries');
+  const pg = (f) => stripJsComments_(extractFunction('intake/script_intake.html', f));
+  assert.ok(/images: \(\(INTAKE_STATE\[form\] && INTAKE_STATE\[form\]\.images\) \|\| \[\]\)\.slice\(\)/.test(pg('intakeAcctPreviewGo_')), 'the preview keeps the images it showed');
+  const s = pg('intakeAcctSend_');
+  assert.ok(s.indexOf('intakeSameImages_(st.images, images)') > 0 && s.indexOf('intakeSameImages_(st.images, images)') < s.indexOf('google.script.run'), 'checked before anything is sent');
+  assert.ok(/intakePreviewOpenFor_\(form\)/.test(pg('intakePasteImage_')), 'a paste behind the open preview is not attached');
+  const p = pg('intakeProcessImage_');
+  assert.ok(/var subject = INTAKE_STATE\[form\]\.subjectSeq \|\| 0;/.test(p) && p.indexOf('subjectSeq || 0) !== subject) return;') < p.indexOf('INTAKE_STATE[form].images.push'), 'the late image is dropped when the subject moved on');
+  assert.ok(/st\.subjectSeq = \(st\.subjectSeq \|\| 0\) \+ 1;/.test(pg('intakeResetFormSubject_')), 'the ONE reset helper moves it (g173)');
+});
+
+test('F58 + FO-28-62: the note-draft dialog says only what happened — a copy line written by the copy\'s answer; the HR store\'s "never purged" says a template is not a document', () => {
+  const show = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeShowNoteDraftModal_'));
+  assert.ok(!/copied to your clipboard, and added/.test(show) && /id="intk-note-copy"/.test(show) && /'Note drafted for the CRM'/.test(show), 'no fixed claim; a line per outcome');
+  const log = stripJsComments_(extractFunction('intake/script_intake.html', 'intakeAutoLogNote_'));
+  assert.ok(log.indexOf('intakeShowNoteDraftModal_') < log.indexOf('intakeCopyText_(text, function (ok) { intakeNoteCopyStatus_(ok); })'), 'the dialog first, so its line can hear the copy');
+  assert.ok(/if \(typeof o\.done === 'function'\)/.test(extractFunction('script_core.html', 'copyWithFeedback_')), 'the shared copy helper reports its outcome to a caller that asks');
+  const claude = fs.readFileSync(path.join(__dirname, '../../CLAUDE.md'), 'utf8');
+  assert.ok(/\*\*never purged\*\* \(INV-122\/INV-134\) — a template is not a document: a manager may delete one, and every issued document keeps its own copy/.test(claude));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

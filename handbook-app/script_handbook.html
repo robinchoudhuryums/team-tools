@@ -1361,6 +1361,14 @@ function hbSubmitQuiz_(e) {
       t.sent = false;   // the answers are only on this page again
       if (btn && btn.isConnected) btn.disabled = false;
       if (res && res.locked) { hbPaintTake_({ quiz: t.quiz, me: res.me }); return; }
+      if (res && res.changed) {
+        // F59 (Cycle 28): the quiz was edited while it was being taken — the
+        // answers were not graded or counted; it opens again as it is now.
+        showToast(String(res.error || 'This quiz was changed while you were taking it.'), 'toast-warn', { sticky: true });
+        HB_QZ.taking = null;
+        hbTakeQuiz_(t.quiz.id, false, false);
+        return;
+      }
       showToast('Not submitted: ' + String((res && res.error) || 'the server did not answer').replace(/\.$/, '') + '.', 'toast-error');
       return;
     }
@@ -1368,7 +1376,7 @@ function hbSubmitQuiz_(e) {
     hbLoadQuizzes_();   // the list and the quiz bar learn the new standing
   };
   google.script.run.withSuccessHandler(done).withFailureHandler(function (err) { done({ error: err && err.message }); })
-    .hbSubmitQuiz(t.quiz.id, answers);
+    .hbSubmitQuiz(t.quiz.id, answers, t.quiz.version || '');   // F59: graded only against the questions shown
 }
 /** PURE (Node-pinned) — the result's rows, in the order the reader saw the
  *  questions: each question, what they chose (its words), right or missed;

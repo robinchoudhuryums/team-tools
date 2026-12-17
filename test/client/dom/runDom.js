@@ -12729,6 +12729,35 @@ test('B9 DOM: a card photo is fitted by the shared image fitter before it is kep
   assert.ok(/Large photos are shrunk before they are sent/.test(h.$('.intk-img-hint').textContent), 'the instruction says so');
 });
 
+test('F57 DOM: an image still being read when the form moves on to another patient is dropped, not attached to the new blank form', async () => {
+  const { h } = bootAcct('pmd');
+  h.read('window.__fit = null; kbImgPrepare_ = function (u, cb) { window.__fit = cb; }');
+  h.window.intakeProcessImage_('pmd', new h.window.Blob(['card-one'], { type: 'image/png' }));
+  for (let i = 0; i < 20 && !h.window.__fit; i++) await tick();
+  assert.ok(h.window.__fit, 'the read reached the fitter');
+  h.read('intakeResetFormSubject_')('pmd');       // a send, a Clear, a draft load or an amendment
+  h.window.__fit(null, 'data:image/jpeg;base64,PATIENT-ONE');
+  assert.strictEqual(h.read('INTAKE_STATE.pmd.images.length'), 0, 'THE REGRESSION: the last patient\'s card on the next patient\'s form');
+  h.read('window.__fit = null');
+  h.window.intakeProcessImage_('pmd', new h.window.Blob(['card-two'], { type: 'image/png' }));
+  for (let i = 0; i < 20 && !h.window.__fit; i++) await tick();
+  h.window.__fit(null, 'data:image/jpeg;base64,PATIENT-TWO');
+  assert.deepStrictEqual(Array.from(h.read('INTAKE_STATE.pmd.images')), ['data:image/jpeg;base64,PATIENT-TWO'], 'an image read for THIS patient is kept');
+});
+
+test('F58 DOM: the note-draft dialog says the note was copied only when the copy answered yes', () => {
+  const h = boot();
+  const payload = { patientInfo: 'Jane Sample', answers: { 1: 'Jane Sample', 2: '555-555-0123' } };
+  h.read('copyText_ = function (t, cb) { cb(false); }; manualCopyModal_ = function () {}');
+  h.window.intakeAutoLogNote_('pmd', payload, 'sales@universalmedsupply.com', null, true);
+  const line = () => (h.$('#intk-note-copy') || { textContent: '' }).textContent;
+  assert.ok(/Not copied/.test(line()) && !/Copied to your clipboard/.test(line()), 'THE REGRESSION: "copied to your clipboard" after the browser refused — ' + line());
+  assert.ok(!/copied to your clipboard, and added/.test(h.document.body.textContent), 'no fixed claim anywhere in the dialog');
+  h.read('copyText_ = function (t, cb) { cb(true); }');
+  h.window.intakeAutoLogNote_('pmd', payload, 'sales@universalmedsupply.com', null, true);
+  assert.ok(/Copied to your clipboard/.test(line()), 'a copy that worked says so — ' + line());
+});
+
 section('Reference — slideshow slide details (operator 2026-10-28)');
 
 test('Slideshow details DOM: a slide\'s indented lines render shut under "Show details"; the button opens and shuts them and keeps aria-expanded in step', () => {
@@ -17958,7 +17987,7 @@ const qa2dDetailRpcs_ = (h) => {
 };
 const qa2dWho_ = (over) => Object.assign({ note: '', groups: [
   { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: 'Ana Reyes', basis: 'calls', fileIds: ['u1', 'u2'], total: 2, fromMs: 1795551828234, toMs: 1795638228234 },
-  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: '', basis: '', fileIds: ['u3'], total: 1, fromMs: 1793000000000, toMs: 1793000000000 }] }, over || {});
+  { ext: '412', names: ['Ana Reyes', 'Old <Timer>'], suggested: '', basis: '', fileIds: ['u3'], total: 1, fromMs: 1793000000000, toMs: 1793000000000, why: { notYet: 1 }, outbound: true }] }, over || {});
 
 test('QA-R2 DOM: "Who took these calls?" lists each group with the people the roster tab has for the extension — the suggested one chosen, and saying why — and sets the whole group in one call (driven)', () => {
   let queue = qa1dQueue_({ agentOptions: ['Ana Reyes', 'Cy Two', 'Jordan Blake'], recordings: [qa2dItem_('u1'), qa2dItem_('u2'), qa2dItem_('u3')], total: 3, attribution: qa2dWho_() });
@@ -17979,7 +18008,8 @@ test('QA-R2 DOM: "Who took these calls?" lists each group with the people the ro
   assert.ok(/Extension 412/.test(rows()[0].textContent) && /2 recordings/.test(rows()[0].textContent) && /–/.test(rows()[0].querySelector('.qa-who-what').textContent), 'what the group is: its extension, how many, and the span of its calls');
   assert.strictEqual(rows()[0].querySelector('.qa-who-why').textContent, 'Suggested: the only one of them the call report shows taking calls on those days.');
   assert.strictEqual(sel(1).value, '', 'nobody suggested: nothing is chosen for the manager');
-  assert.strictEqual(rows()[1].querySelector('.qa-who-why').textContent, 'Nobody is suggested: the call report does not show exactly one of them taking calls then.');
+  assert.strictEqual(rows()[1].querySelector('.qa-who-why').textContent, 'Nobody is suggested: the call report holds nothing for that day yet \u2014 it is read in each morning.',
+    'F52 (Cycle 28): a day the report has not taken in yet is SAID — it used to read like a tie');
   assert.ok(/1 recording\b/.test(rows()[1].textContent) && !/1 recordings/.test(rows()[1].textContent));
   const calls = [];
   h.run.respond('qaSetRecordingsAgent', (ids, name) => { calls.push([ids.slice(), name]); return { success: true, set: ids.length, own: 0, missing: 0, unshared: 0, agent: name, agentEmpId: 'E-1' }; });
