@@ -11,6 +11,15 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-17 — Cycle 28 Batch 18 (FO-27-4: the seams audit's open defects, rebuilt)
+
+Adds NO operator state to set — no Script Property, tab, column or trigger. Only Team Tools carries changes: push Team Tools and cut a New version (it deploys with Batches 4–17). **What the operator will notice:**
+- An assignee who turned off Spanish assignment emails no longer gets the note on the request's thread either.
+- A rep with more than 100 of their own or incoming Dept Requests sees which list was cut short.
+- A rep with filler notes sees "File N missing" and "N calls without a note" that agree with the coverage percentage.
+- After a rep edits an older note, Stats shows the new counts at once rather than up to six hours later.
+- When a payor import cannot save its import date, the toast says so.
+
 ## 2026-12-17 — Cycle 28 Batch 17 (the operator's decisions: F18, F31, F-09, FO-28-45)
 
 Adds NO operator state to set — no Script Property, tab, column or trigger. Only Team Tools carries changes: push Team Tools and cut a New version (it deploys with Batches 4–16). **What the operator will notice:**

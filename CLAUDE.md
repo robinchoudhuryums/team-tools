@@ -202,6 +202,7 @@ What a caller may reach, and what may be written where everyone can read it.
 - **`getCallNotesDepartments` requires an enrolled employee; a gate must admit everyone its link is SENT to.** Fires when an unregistered domain user calls it, or you put a link to a gated page in an email. [Detail](docs/gotchas.md#g96-getcallnotesdepartments-requires-an-enrolled-employee)
 - **Public form endpoints have no employee auth — the token is the credential, a fetched row is re-checked against it, and a string not shaped like a token is refused before any read.** Fires when you add logic to the public form endpoints. [Detail](docs/gotchas.md#g101-public-form-endpoints-have-no-employee-auth)
 - **Form submissions are PHI and segregated, hashed, and consent-stamped — and a hash vouches only for the bytes it covers.** Fires when you touch the form submission pipeline, or choose where its PHI lives. [Detail](docs/gotchas.md#g102-form-submissions-are-phi-and-segregated-hashed)
+- **The script's OAuth token goes only to a Google host — a fetch that carries it follows no redirect by itself.** Fires when you send `ScriptApp.getOAuthToken()` with a fetch. Verify: the SF-9 pins. [Detail](docs/gotchas.md#g174-the-script-s-oauth-token-goes-only-to-a-google-host)
 
 ### Escaping & injection
 
@@ -640,6 +641,7 @@ for the reasoning, which is usually the part that matters.
 - [Cycle 28 Batch 14: CLAUDE.md held to bytes, a skipped run marked skipped, an end-of-day failure cleared by its own hour …](docs/design-decisions.md#c28-batch-14)
 - [Cycle 28 Batch 15: a quiz sitting graded against its version or refused, a duplicate recording decided at finish …](docs/design-decisions.md#c28-batch-15)
 - [Cycle 28 Batch 17: a weekend reminder for the rep who worked, an unreadable calendar is weekends only for mail …](docs/design-decisions.md#c28-batch-17)
+- [Cycle 28 Batch 18: the seams defects rebuilt — the token kept on Google, a count beside a rate on its basis, kept counts cleared …](docs/design-decisions.md#c28-batch-18)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)
@@ -1094,8 +1096,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 15 | `TRIGGER_GROUPS` |
 | localStorage keys | 29 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 589 | `.cycle/config.md` |
-| Regression scenarios (S*) | 268 | `.cycle/config.md` |
+| Invariant library entries | 595 | `.cycle/config.md` |
+| Regression scenarios (S*) | 269 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

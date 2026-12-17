@@ -2293,6 +2293,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **AMENDED (Cycle 28 F52b, 2026-12-17): an added source that cannot be read must not shrink the answer.** "Who took these calls?" counted only the DQE rows — inbound calls — so a rep who only placed calls that day was never suggested. `qaActiveDaysFor_` now also reads the CDR Report's Outbound Calls tab, by header and over a date span, into the same per-day map. The read is best-effort in ONE direction: an absent or unreadable tab sets `outbound: false` and leaves the DQE answer exactly as it was — it never fails the read and never empties a suggestion — and the page says so ("the Outbound Calls tab could not be read, so only inbound calls were counted"), so the narrower answer is not taken for the whole one. RULE: when a second source WIDENS an answer, its failure returns the narrower answer, labelled — never no answer. Verify: "F52(b) (driven)" (bitten) (INV-607).
 
+**AMENDED (Cycle 28 Batch 18 — SF-10, 2026-12-17): a warning the server sends must have a reader.** The payor import built `importDateWarning` ("the table was replaced, but its import date could not be saved") and sent it, and the page never showed it; the preview's `currentNoteError` was the same. The toast now includes the import-date warning and the preview says it cannot tell whether the standing note changes. A derived net checks that every server property named …Warning(s) is read by some page; …Error properties are FO-28-71. Verify: the SF-10 drive and net (INV-535).
+
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
 - **An UNKNOWN duration is not the same as an elapsed one — never substitute
@@ -2847,6 +2849,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   reload. `createScheduledCall` busts the server cache and `cnSchedCreate_`
   broadcasts the client invalidation. Verify: the CNUI-08 pins.
 
+**AMENDED (Cycle 28 Batch 18 — SF-7, 2026-12-17): a kept COUNT owes the same as a kept list.** A finished day's note counts are kept six hours (`cnwin:v2`), and only a manager's delete cleared them. A rep's text edit (which can make a note filler, or stop it being one) and the reconcile pass (which dates a hand-entered row onto a day) left the count stale for six hours. `updateCallNote` and `reconcileCallNotesCore_` now call `cnWinCountBust_` for the day they changed. A row typed straight into the Sheet with its own date has no app code to clear it (FO-28-70, carried by roadmap RM-3). RULE, extended: every writer of the store a count is kept from is classified — clears the day, touches only today (never kept), or writes nothing counted. Verify: the SF-7 drive and the SF-7 derived net over every Notes-sheet writer (INV-533).
+
 <a id="g68-an-async-prefill-must-fill-only-the"></a>
 
 - **An ASYNC prefill must fill only the fields the user has not typed into,
@@ -3336,6 +3340,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
 **AMENDED (Cycle 28 Batch 14 — F17, F79 — 2026-12-17): a skipped run that read as a sent one, another timezone's clean hour, and a notice rerouted past the person who chose.** (1) *The skip.* A skipped run stamps its heartbeat (above) and so read on Admin → System exactly like one that had sent — only the execution log said otherwise. `stampDigestLastRun_(key, null, day.why)` now also writes `skipped:<key>` = `{at, why}` with the heartbeat's own stamp; `digestSkipOf_` returns the reason only while that stamp is still the heartbeat, so the next run that sends ends the mark; the jobs table reads "Skipped — skipped: <why>; routine mail goes out on workdays". Every `mailRunToday_` skip passes its reason. (2) *The clearing.* The end-of-day job's clean pass cleared `CallNotesEodDigest` — but a clean 17:00 in India proves nothing about a US send that failed at its own 17:00 an hour earlier, and the failure left the dot before anyone saw it. A clean pass now leaves a stamp younger than `EOD_CLEAR_AFTER_HOURS` (23) in place and ends `idle` (`eodCleanHourClears_`). (3) *The choice.* `notifyKeep_` asks each recipient's choice — but a filled-in-form notice whose sender has left goes to the managers, whose "a form you sent was filled in" switch is about forms THEY sent; filtering by it could leave the notice with nobody and wrote no delivery row. A rerouted notice skips that filter, and every notice writes a `formSubmission` row (`sent`, or `failed` before the error is rethrown). RULE: a stamp a later run can move must carry what that run proved and no more, and a recipient's choice governs only mail that is theirs. Verify: the pure pins "F17: a run skipped", "F79(a)" and "F79(b)" (INV-599..601).
 
 **AMENDED (Cycle 28 Batch 17 — F18, F31 — operator 2026-12-17): the weekend rule skipped a rep who worked, and "weekends only" was not true.** (1) *Who worked.* `mailRunToday_`'s rule kept a weekend or company holiday quiet for every rep — so a rep on a Saturday shift got no end-of-day reminder for the notes they took that day. The reminder now asks `eodReminderDue_`: a workday as before; any other day, only a rep with a ClockIn row for that day. The Timesheet is read once a run, and only when some rep's hour falls on a non-workday (`eodClockedInDays_`, yesterday to tomorrow in `CONFIG.TIMEZONE`). A failed read sends those reps nothing and is named in the run's problems — never read as "nobody clocked in". (2) *The promise.* The paragraph above said "a holiday calendar that cannot be read is weekends only". It was not: `companyHolidayMap_` serves the US federal list while the tab is unreadable, so Veterans Day silenced routine mail with nothing said. Routine mail now reads `mailHolidayMap_`, which is `{}` while `holidayCalendarUnreadable_()` names a reason, and the health dot raises `holidays` / `unreadable`. An ABSENT or EMPTY tab is not "unreadable": the federal fallback stays there, as the operator kept it (F-09). RULE: a mail rule that errs toward sending must say what it could not read, and "no day off" for the team is not "no day off" for a rep who worked. Verify: the pure pins "F18 (Cycle 28 Batch 17)" and "F31 (Cycle 28 Batch 17)" (INV-612, INV-613).
+
+**AMENDED (Cycle 28 Batch 18 — SF-1, 2026-12-17): a second send for the same event asks too.** A Spanish assignment with on-thread notes on (R2b) is told in a note on the request's own thread, sent through the Gmail REST API, not `appSendMail_`, so the preference net derived from `appSendMail_` calls never saw it. An assignee who had turned assignment mail off still got the note. `spanishNotifyAll_` now asks `notifyEmailWanted_(to, 'spanishAssigned')` before the note and hands an off assignee to the summary path, which asks the same and sends nothing. THE NET now also derives every function that posts to the Gmail send endpoint, with the on-thread sender's preference delegated to its one caller. RULE, extended: every automated email asks its recipient's choice, whatever sends it. Verify: "SF-1 (Cycle 28 Batch 18)" and THE NET (INV-527, INV-519).
 
 <a id="g80-subformdata-column-p-is-a-generic-per"></a>
 
@@ -6170,6 +6176,8 @@ asserts it stays; the mutation bites.
   flattens the same columns' `tsv`. Verify: "Cycle 28 F36 (driven)" (bitten)
   and the four DOM drives that read the copy (INV-579).
 
+**AMENDED (Cycle 28 Batch 18 — SF-6, 2026-12-17): a count beside a rate is on the rate's basis.** The Clock strip's coverage percentage counts filler notes out (FO-26-107), but its "File N missing" and the Needs-you "N calls without a note" each subtracted the raw note count in the browser — ten notes for ten calls, four of them filler, read "60% logged · ✓ covered". `cnNoteMissing_` now decides it once on the server and `getMyMetrics` ships it as `noteMissing` (null when the notes were unread or no calls were answered); both consumers read it and fall back to the old difference only for a payload without the field. RULE, extended: two figures drawn side by side come from one basis, decided where the payload is built. Verify: the SF-6 drive and the SF-6 DOM drive (INV-532).
+
 <a id="g132-a-test-that-appends-to-a-gate"></a>
 
 - **A test that APPENDS to a gate property or a LIVE tab owes
@@ -8759,3 +8767,25 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   28)" and "F73 DOM (Cycle 28)" drives (INV-562, INV-563).
 
 **AMENDED (Cycle 28 F57a, 2026-12-17): state still on its way.** An image is read asynchronously before it joins the form. A rep who pressed Clear, or opened another patient, while a large card image was still being read had it land on the NEW form. `intakeResetFormSubject_`, the one reset helper, now also bumps `subjectSeq`; `intakeProcessImage_` captures the sequence before the read and its `keep` callback drops the image when it has moved. RULE, extended: what the helper resets includes work still in flight for the old subject — give it a sequence the helper bumps. Verify: "F57 DOM" (a late image dropped, the next patient's kept; bitten) (INV-609).
+
+<a id="g174-the-script-s-oauth-token-goes-only-to-a-google-host"></a>
+
+- **The script's OAuth token goes only to a Google host — a fetch that carries it follows no redirect by itself (Cycle 28 Batch 18 — SF-9, 2026-12-17).**
+  `ScriptApp.getOAuthToken()` is the deploying account's credential: whoever
+  receives it can act as that account against every scope the project holds,
+  Gmail and Drive included. The OOP item-picture fetch (26post O2) retried a
+  Google-hosted image's 401/403 with the token in an `Authorization` header and
+  `followRedirects: true`, so a redirect answered to that retry — to any host —
+  would have been fetched by `UrlFetchApp` with the same header. Nothing showed
+  a Google image host redirecting off Google; it is a hardening, scored as one.
+  `oopImageTokenFetch_` now fetches with `followRedirects: false`, reads a 3xx's
+  `Location` itself (`oopImageRedirectTarget_`, pure: any letter case, a path
+  made absolute against the host that answered, a scheme-relative or non-https
+  address refused), and follows it by hand — with the token while the next
+  address is a Google host, without it once it is not; four hops at most.
+  Every other fetch that carries the token targets a fixed Google API address.
+  RULE: a fetch that carries the token names a Google host, and a redirect is
+  followed only by code that asks the host again. Verify: the SF-9 drive (a
+  redirect off Google loses the token, one on Google keeps it, a loop stops)
+  and the SF-9 derived net (every function that holds the token fetches only
+  fixed Google addresses, the image retry excepted and shape-checked) (INV-538).

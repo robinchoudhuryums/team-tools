@@ -5669,3 +5669,19 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   progress's federal line. The FO-26-49 pin's context stubs the new helper.
   Three bite-checks, all bite: the mirror's early return, the handbook's
   `unreadable` branch, and the page line.
+
+## Cycle 28 Batch 18 — The seams audit's open defects, rebuilt (FO-27-4)
+
+- **Pure:** eight new tests:
+  - "SF-9" drives `oopImageTokenFetch_` / `oopImageRedirectTarget_`: a redirect off Google loses the token, one on Google keeps it by hand, a loop stops at four hops. A derived net checks every function that holds the token fetches only fixed Google addresses (read from the RAW source — `stripJsComments_` cuts `https://`), the image retry excepted and shape-checked; at least eight holders (INV-538).
+  - "SF-1" drives `spanishNotifyAll_` with an off assignee: no note, handed to the summary path (INV-527).
+  - "SF-6" drives `cnNoteMissing_` and its three consumers (INV-532).
+  - "SF-7" drives `updateCallNote` clearing the day after its write, and a derived net classifies every server function that writes a rep's Notes sheet (INV-533).
+  - "SF-10" drives the import toast and the preview line, and a derived net checks every server …Warning(s) property has a page reader (INV-535).
+- **THE NET (26post N)** gains `restSenders`, derived from the Gmail send endpoint in the raw source, and `DELEGATED.spanishSendAssignOnThread_ = ['spanishNotifyAll_']`; its floor is now 26.
+- **Test doubles updated:** the O2 test loads the new image helpers; the R2b test stubs `notifyEmailWanted_`; V-14 and the visual `getMyMetrics` fixture read `noteMissing` (was the unused `missingCount`).
+- **DOM:** two new drives — SF-5 (a rep's All open and Needs attention name the cut list, both counts; nothing when neither; a second `boot()`, since the view cache holds the first payload) and SF-6 (the strip reads 60% and "File 4 missing"; an older payload falls back).
+- **Visual:** no new scenario; clock-light-wide, clock-dark-wide and clock-coverage-error-light-wide shot clean.
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** fourteen, all bite, each scoped with `--fn`.
+- **NOT verified:** nothing ran in a deployed project; S274 was not walked.

@@ -934,6 +934,18 @@ and any sortable table folded to cards — a "Sort by" select and a direction
 button above the cards (INV-615) — see
 [c28-batch-17](design-decisions.md#c28-batch-17).
 
+**Cycle 28 Batch 18 (2026-12-17):** the seams audit's open defects, rebuilt.
+Reference (OOP pictures) — a Google image's token retry follows a redirect only
+by hand, and only to Google (INV-538). Spanish Inbox — an assignee who turned
+assignment mail off gets no note on the request's thread either (INV-527). Dept
+Requests — a rep's Needs attention and All open say which of their two lists
+was cut short (INV-531). Dashboard — the Clock strip's "File N missing" and
+Needs you's "calls without a note" count filler notes out, like the percentage
+beside them (INV-532); a rep's note edit and the reconcile pass clear the
+day's kept note counts (INV-533). Call Notes (payor import) — a failure to save
+the import date is shown, and the preview says when the standing note could not
+be read (INV-535) — see [c28-batch-18](design-decisions.md#c28-batch-18).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
