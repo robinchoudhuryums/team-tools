@@ -638,6 +638,7 @@ for the reasoning, which is usually the part that matters.
 - [Cycle 28 Batch 12: a read asked before a punch or a note action answers nothing after it …](docs/design-decisions.md#c28-batch-12)
 - [Cycle 28 Batch 13: a push is of a commit and puts its config back on a signal, a test alone refuses prod …](docs/design-decisions.md#c28-batch-13)
 - [Cycle 28 Batch 14: CLAUDE.md held to bytes, a skipped run marked skipped, an end-of-day failure cleared by its own hour …](docs/design-decisions.md#c28-batch-14)
+- [Cycle 28 Batch 15: a quiz sitting graded against its version or refused, a duplicate recording decided at finish …](docs/design-decisions.md#c28-batch-15)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)
@@ -1092,8 +1093,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 15 | `TRIGGER_GROUPS` |
 | localStorage keys | 29 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 578 | `.cycle/config.md` |
-| Regression scenarios (S*) | 265 | `.cycle/config.md` |
+| Invariant library entries | 583 | `.cycle/config.md` |
+| Regression scenarios (S*) | 266 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

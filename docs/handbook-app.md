@@ -219,6 +219,18 @@ than a person sits. Past it the answer is "You have submitted a lot of quizzes
 in the last few hours — try again later.", nothing is recorded, and the count
 is only of attempts that were recorded.
 
+A quiz carries a version (Cycle 28 F59): a short hash of its questions, options,
+answer key and pass mark, sent with the quiz and back with the answers. When the
+quiz was changed during a sitting — an import replaced it, or a manager edited a
+team quiz — the sitting is refused with "This quiz was changed while you were
+taking it, so your answers were not graded or counted — open it again to see the
+current questions.", and the page reopens the current questions. A refused
+sitting records nothing, does not count toward the three failed attempts, and
+uses none of the 40-in-six-hours limit — the version is asked before either.
+Past versions are not kept, so a changed sitting is never graded against the
+version it started. A page opened before the deploy sends no version and is
+graded as before until it reloads.
+
 ## Training (HB3.3)
 
 **Training** in the contents opens **My training**: every plan assigned to the

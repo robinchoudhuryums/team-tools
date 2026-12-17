@@ -910,6 +910,19 @@ is not an unsaved change (INV-592). Training — a 1-on-1 void keeps the dialog,
 a Forms import fills only its own editor, and saves return the focus
 (INV-589) — see [c28-batch-12](design-decisions.md#c28-batch-12).
 
+**Cycle 28 Batch 15 (2026-12-17):** the last lows of the scan. QA — the same
+recording dropped in two windows at once is one recording (INV-606); "Who took
+these calls?" counts outbound calls too and says why nobody is suggested
+(INV-607); an upload run ends on what that run did; the timeline waits for the
+audio's length; sorting by Recording follows the names shown. Training and the
+handbook app — a quiz changed during a sitting refuses it, counting nothing,
+and reopens the new questions (INV-605). Intake — an image read for one
+patient never lands on the next (INV-609), a send carries the images its
+preview showed and the store counts the ones attached (INV-608), and the
+note-draft dialog says whether the copy worked. Employee Docs — the HR store's
+"never purged" covers issued documents, not templates — see
+[c28-batch-15](design-decisions.md#c28-batch-15).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
@@ -1711,6 +1724,16 @@ says how many (and how many are open), with **Show all loaded**.
      hashed body (`INTAKE_PREVIEW_IMG_SLOT`, `intakePreviewFillImages_`), so the
      preview shows the card images where the email will; email card images are
      340px (`INTAKE_EMAIL_IMG_WIDTH`, with a width attribute for Outlook).
+     **Cycle 28 Batch 15 (2026-12-17):** the preview keeps a copy of its
+     images, and a send whose images changed behind it is refused with
+     "preview again"; an image cannot be pasted while the preview is open. The
+     submissions row and the `IntakeSent` audit count the images actually
+     attached, and the page names any that could not be ("1 of the 3
+     insurance card images could not be attached to the email — send it
+     separately"). An image still being read when the form is cleared or
+     moves to another patient is dropped. The note-draft dialog ("Note drafted
+     for the CRM") says "Copied to your clipboard" or "Not copied — …" by what
+     the clipboard did (INV-608, INV-609).
      **25post round 12 A (2026-10-27):** a Sent PPD lists each recommendation
      with the reason it was sent with, Complex then Standard, one reason per
      line, the ★ / status under the code (`intakeSentRecsHtml_`; the stored
@@ -2644,6 +2667,13 @@ says how many (and how many are open), with **Show all loaded**.
      and a submit in the wait is refused unrecorded. Team Training lists the reps
      who are waiting, with a Reset that lets one retry now (the `QuizResets` tab;
      attempts and scores are kept) (TRN-1).
+     **Cycle 28 F59 (2026-12-17):** each quiz carries a version (a short hash
+     of its questions, options, answer key and pass mark). A sitting whose quiz
+     was edited meanwhile is refused with "This quiz was changed while you were
+     taking it, so your answers were not graded or counted — open it again to
+     see the current questions."; nothing is recorded, the retry limit is not
+     touched, and the page reopens the current questions. The handbook app's
+     quizzes do the same (INV-605).
 
 <a id="qa"></a>
 ## QA
@@ -2895,3 +2925,15 @@ says how many (and how many are open), with **Show all loaded**.
      the mailbox at once (the nightly clean-up takes any piece left); a Drive
      file is left in its folder and is not synced back. Its review is kept
      everywhere a review is read.
+     **Cycle 28 Batch 15 (2026-12-17).** *Who took these calls?* also counts
+     the CDR Report's Outbound Calls tab, so a rep who only placed calls that
+     day can be suggested; while that tab cannot be read only inbound calls
+     count, and the panel says so. A group nobody is suggested for says why:
+     the report holds nothing for that day yet (it is read in each morning),
+     more than one of them took calls then, none did, the call is too long
+     ago to check, or the file name gives no call time. The same file dropped
+     in two windows at once becomes one recording, the second reading
+     "already in the queue". An upload run ends on a toast about that run —
+     "No recordings added" when it added none. The detail's timeline is
+     hidden until the audio gives a length, and sorting by Recording follows
+     the names shown (INV-606, INV-607).

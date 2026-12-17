@@ -5576,3 +5576,42 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   passed.
 - **NOT verified:** nothing ran in a deployed project; the editor suite was
   not run; S270 was not walked.
+
+## Cycle 28 Batch 15 — QA, quiz and intake lows
+
+- **Pure:** eight tests in "Cycle 28 Batch 15 — remaining lows". "F52(a)
+  (driven)" — two uploads of one file racing past begin; the second finish
+  answers `duplicate` and writes nothing. "F52(b)" — `qaNoSuggestWhy_`'s five
+  reasons and the outbound-only rep suggested; "F52(b) (driven)" — the call
+  report read with an Outbound Calls tab by header and span, its `seen` days,
+  and an unreadable tab that leaves `outbound: false`. "F52(b)/(c)" — the
+  page's reason text and `qaUploadEndToast_`. "F52(d)/(e)" — the timeline's
+  `hidden` and the sort key, driven. "F59 (driven)" — `quizVersion_`, the
+  refusal in `submitQuizAttempt` (before the lock, nothing appended) and in
+  `hbSubmitQuiz` (before the count check and the per-reader window). "F57:" —
+  the preview's image snapshot, `intakeDecodeImages_`'s count, the subject
+  sequence. "F58 + FO-28-62:" — the copy line written by the copy's answer, and
+  the HR store's wording.
+- **Changed pins:** seven test doubles that encoded the old behaviour — the
+  TRN-1 drive's extract list (`quizVersionRefusal_`, the refusal constant);
+  `hbServer_`'s Utilities mock gained `computeDigest` (HB3.2-b/c, HB3.3-b,
+  HB3.4-c, F61); the QA-R2 shown-name pin (bound to the old inline duplicate
+  check); the R6 begin pin and the qa1 fixtures (the `qa_active_v2_` key, an
+  Outbound tab in the CDR mock); the `qa2dWho_` DOM drive (carries `why`).
+- **DOM:** two new drives — "F57 DOM" (a late image after a reset is dropped,
+  the next patient's kept) and "F58 DOM" (the dialog reads "Not copied" on a
+  refused copy and "Copied" on one that worked).
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** twelve, all bite, each scoped with `--fn` — the finish's
+  duplicate branch, the `notYet` reason, the outbound flag, the end toast's
+  tone, the timeline's `hidden`, the Team Tools refusal, the handbook refusal,
+  the send's preview-images check, the late-image guard (DOM), the copy line
+  (DOM), the sort key and the page's reason text.
+- **Visual:** the visual fixture's unsuggested QA group now carries
+  `why: {several: 1}` and `outbound: true`. `qa-queue-*` (light wide, mobile,
+  tablet; dark wide), `qa-detail-light-wide` / `-mobile`, `intake-pmd-light-wide`
+  and `intake-pap-light-wide` shot clean (no findings, no errors); the panel
+  read "Nobody is suggested: more than one of them took calls then.".
+  Chromium only.
+- **NOT verified:** nothing ran in a deployed project; the editor suite was
+  not run; S271 was not walked.

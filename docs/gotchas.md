@@ -775,6 +775,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
 
 **AMENDED (Cycle 28 F62b, 2026-12-17): a limit's count is a read-then-write too.** The handbook app's per-reader windows (`hbWindowTake_`, `hbWindowCount_`) read the count from the script cache, let the request through, and on commit wrote the count they had READ plus one. A burst of parallel requests each read the same count and each wrote the same number, so ten requests counted as one and the limit never held. `hbWindowBump_(key, windowMs)` re-reads the count and adds one under the user lock, as it stands when the row is written. The lock is best-effort — `tryLock(2000)`, and a refused lock still writes — because a limit must never be the thing that blocks a reader (F52's fail-open direction). RULE: a counter's write adds to the value it finds, never to the value its caller read. Verify: "F62(b)" (a driven burst; INV-603).
 
+**AMENDED (Cycle 28 F52a, 2026-12-17): a duplicate is decided where the row is written.** A recording dropped into QA is refused as a duplicate at `qaUploadBegin` when a live row has the same name and size. Two managers dropping the same file within seconds both passed that check — neither row existed yet — and both finished, so the queue held the recording twice. `qaUploadFinish` now asks the same question again (`qaUploadDuplicateOf_`, pure) over the whole index UNDER the lock that writes the row, and on a match answers `{success, duplicate: true, fileId}` and writes nothing; the page counts it "already in the queue". The check at begin stays, because it saves a whole upload in the common case. The losing upload's stored pieces are left to the abandoned-upload sweep rather than removed inside the lock (FO-28-64, won't do). RULE: a uniqueness check made before the lock is advice; the one that counts is made where the write is. Verify: "F52(a) (driven)" (bitten) (INV-606).
+
 <a id="g18-normalizetype-strips-the-adj-prefix"></a>
 
 - **`normalizeType_` strips the `ADJ-` prefix.** Adjustments are
@@ -2289,6 +2291,8 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
 
 **AMENDED (Cycle 28 F62a, 2026-12-17): a busy lock at a run's start is not a failed run.** The handbook app's reminder run claims its run under the handbook lock. It waited the page's 10 s and, refused, stamped the outcome `failed` — over a record that said another run was IN PROGRESS — and emailed the admins. A slow 8 am (a long run the day before still writing, a busy reader burst) produced a failure alert about nothing and erased the evidence of the run that was working. The claim now waits `HB_REMINDERS_CLAIM_WAIT_MS` (60 s; a trigger, not a page, is waiting), and `hbWithLock_` says `busy` when refused. Busy while the outcome reads `running` and `hbRunCutOff_` says it is not cut off → the run returns skipped and writes nothing. Busy with no run in progress, or with a cut-off one, still fails: then whatever holds the lock is what a person should look at. RULE: an outcome a run writes about itself must not overwrite one that describes another run. Verify: "F62(a)" (driven with a busy lock that records its wait; INV-602).
 
+**AMENDED (Cycle 28 F52b, 2026-12-17): an added source that cannot be read must not shrink the answer.** "Who took these calls?" counted only the DQE rows — inbound calls — so a rep who only placed calls that day was never suggested. `qaActiveDaysFor_` now also reads the CDR Report's Outbound Calls tab, by header and over a date span, into the same per-day map. The read is best-effort in ONE direction: an absent or unreadable tab sets `outbound: false` and leaves the DQE answer exactly as it was — it never fails the read and never empties a suggestion — and the page says so ("the Outbound Calls tab could not be read, so only inbound calls were counted"), so the narrower answer is not taken for the whole one. RULE: when a second source WIDENS an answer, its failure returns the narrower answer, labelled — never no answer. Verify: "F52(b) (driven)" (bitten) (INV-607).
+
 <a id="g54-an-unknown-duration-is-not-the-same"></a>
 
 - **An UNKNOWN duration is not the same as an elapsed one — never substitute
@@ -3087,6 +3091,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   trap but then owes the A11 tripwire its aria-expanded bookkeeping; either
   is fine, half-and-half is not.
 
+**AMENDED (Cycle 28 F52d, 2026-12-17): `hidden` used where it wins.** The QA detail's timeline was drawn before the audio gave a length, as an empty bar. Its host is now drawn `hidden` and `qaRenderTimeline_` sets `host.hidden = !(dur > 0)`. That is safe only because `.qa-timeline` sets no `display`; give it one and the timeline shows empty again unless a `.qa-timeline[hidden]` rule comes with it. Verify: "F52(d)/(e)" (bitten).
+
 <a id="g74-notes-tab-provisions-on-first-touch"></a>
 
 - **`Notes` tab provisions on first touch.** `getCallNotesSheet_`
@@ -3198,6 +3204,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   drive.
 
 **AMENDED (Cycle 28 F16, 2026-12-16 — FO-26-85): the last clipboard claim.** Cycle 25 F21 stopped the failed-save toast from saying the note was on the clipboard when the rep had typed the next note. The third branch of `cnRevertPendingSubmit_` — the form is gone, so the note is parked in the sticky-draft slot — still ended "…and is on your clipboard". The save-time copy may have been refused (g76's own rule) or copied over since; the draft slot is the one place the note is known to be. The toast now says "kept as a draft (it restores on the Log view)". Verify: "Cycle 28 F16 DOM: a save that fails after the rep has LEFT the Log view" (bitten) (INV-584).
+
+**AMENDED (Cycle 28 F58, 2026-12-17): a dialog's sentence about the copy is a claim too.** The intake note-draft dialog said the note had been "copied to your clipboard, and added to your Call Notes history" as fixed text, whatever the clipboard did. `copyWithFeedback_` now takes an optional `done(ok)` and calls it with the copy's real outcome; `intakeAutoLogNote_` shows the dialog FIRST and then copies, so the dialog's own status line (`#intk-note-copy`, role=status) can say "Copied to your clipboard" or "Not copied — the browser refused the clipboard; copy it from the box above". The title is "Note drafted for the CRM"; the Call Notes save keeps its own line. RULE, extended: open the surface that will report the outcome before starting the action it reports. Verify: "F58 DOM" (bitten) and the "F58 + FO-28-62:" pure pin.
 
 <a id="g77-showtoast-msg-type-normalizes-the-variant-pass"></a>
 
@@ -4662,6 +4670,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
 
 **AMENDED (Cycle 28 F43, 2026-12-16): a period that could not be counted is not zero.** `payCloseSummary_` counted open items across the periods, and a period whose check failed contributed none — so a failed previous period read "0 items · a period that has ended" in red. A failed period is now named ("a period could not be checked", "N periods could not be checked") beside any count the others gave, and "0 items" is never written. Verify: "Cycle 28 F43: the Pay Period Close summary" (bitten) (INV-588).
 
+**AMENDED (Cycle 28 F52c, 2026-12-17): a run's summary counts the run.** The QA upload's end-of-run toast tallied the whole upload list, which keeps the items of earlier runs; dropping a folder whose recordings were all already in the queue ended on a green "N recordings added" — the earlier run's N. `qaUploadRun_` marks the items already listed as `prior` and the pure `qaUploadEndToast_` tallies only this run's: "No recordings added" (info) when nothing was added, a count each for already in the queue, skipped and not added, and a warn tone with "— see the list" when anything was skipped or failed. Verify: "F52(b)/(c)" (bitten).
+
 <a id="g115-a-job-that-closes-a-period-must"></a>
 - **A job that CLOSES a period must RECONCILE it afterwards — the data it read
   was not final (operator 2026-09-15).** `creditMonthlyPtoAccruals` ran on the
@@ -5928,6 +5938,8 @@ asserts it stays; the mutation bites.
 **AMENDED (FO-26-98, 26post, 2026-12-09): an unread reference is not a missing one.** Removing the article images nothing names rests on a search of the KB and HR spreadsheets for their keys. A spreadsheet that could not be searched would make every image it cites look unused — and the removal cannot be undone. `kbImageReferences_` returns an ERROR for an unsearchable spreadsheet (an HR store that is simply not set up is the only "nothing to name"), and both the report and the removal stop on it. Pin: "FO-26-98", which throws from the HR read and asserts nothing is removed.
 
 **AMENDED (Cycle 28 F43, 2026-12-16): unread dates are not absent dates.** The pay statement reads the roster for a rep's start and end dates, which bound the holidays it credits (FO-26-109). A read that threw left `ownBounds` null — the answer for a rep with no dates — so every holiday was credited and nothing said why. `getMyPayStatement` ships `boundsError`, and the statement says "The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date." Verify: the "Cycle 28 F43" pay-statement pin (bitten) and DOM drive (INV-588).
+
+**AMENDED (Cycle 28 F52b, 2026-12-17): "not read in yet" is not "nobody".** A recording whose extension two people had held was not suggested for anyone when the call report had no row for that day — and the page said only "nobody is suggested", exactly as it did for a genuine tie. Most mornings' recordings are of yesterday's calls, which the report reads in that morning, so the common case read as the rare one. `qaReportDays_` keeps the days the DQE rows hold at all, and `qaNoSuggestWhy_` names one of five reasons — the file name gives no call time; the call is too long ago to check; the report holds nothing for that day yet; none of them took calls then; more than one did — counted per group and written by the page. Verify: "F52(b)" and "F52(b)/(c)" (the reason and the page text each bitten) (INV-607).
 
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
@@ -7257,6 +7269,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   stored), so the next press fetches again; the row says the earlier picture
   is kept. Verify: "Cycle 28 F4 (driven)" (bitten) and the 26post O2 plan
   pin (INV-573).
+
+**AMENDED (Cycle 28 Batch 15 — F59, F57b — 2026-12-17): a submission belongs to the version its page showed.** (1) *A quiz.* A quiz changed while a rep or reader was mid-sitting — an edit, or a re-import in the handbook app — was graded against the NEW questions and answer key, which the person never saw, and the attempt counted toward the three-fail lock. Every rep-facing quiz now ships `version` (`quizVersion_`, a 16-character hash of the questions, options, key and pass mark) and the page sends it back; `submitQuizAttempt` and `hbSubmitQuiz` refuse a mismatch with `QUIZ_CHANGED_REFUSAL` BEFORE the lock, the count check and the per-reader window, record nothing, and the page reopens the current quiz. Past versions are not stored, so refusing is the only honest answer. A page opened before the deploy sends no version and is graded as before. (2) *An intake send.* The email carried the images in the form at the moment of Send, which could differ from those the preview had shown. The preview keeps a copy; `intakeAcctSend_` refuses a send whose images differ (`intakeSameImages_`), and a paste while the preview is open is refused. RULE, extended: a submission carries the version of what was SHOWN, and the server refuses rather than re-interprets one that no longer matches. Verify: "F59 (driven)" (both refusals bitten) and the "F57:" pure test (bitten) (INV-605, INV-608).
 
 <a id="g148-a-lagged-source-s-windows-count-days"></a>
 
@@ -8722,3 +8736,5 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   RULE, extended: a listener wider than its view must ask where the event
   landed before it writes to the view's subject. Verify: the "F70 DOM (Cycle
   28)" and "F73 DOM (Cycle 28)" drives (INV-562, INV-563).
+
+**AMENDED (Cycle 28 F57a, 2026-12-17): state still on its way.** An image is read asynchronously before it joins the form. A rep who pressed Clear, or opened another patient, while a large card image was still being read had it land on the NEW form. `intakeResetFormSubject_`, the one reset helper, now also bumps `subjectSeq`; `intakeProcessImage_` captures the sequence before the read and its `keep` callback drops the image when it has moved. RULE, extended: what the helper resets includes work still in flight for the old subject — give it a sequence the helper bumps. Verify: "F57 DOM" (a late image dropped, the next patient's kept; bitten) (INV-609).
