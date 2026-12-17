@@ -1472,7 +1472,7 @@ function runRecAgo(msAgo, notes) {
       var up1 = rec('upl-00000000000000000000000000000002', upName(2), todayIso, 'new', '', '', '', { uploaded: true, url: '', durationSec: 301,
         label: 'Nov 25, 2026 \u00b7 3:05 PM \u2014 extension 412 \u00b7 (555) 010-0122 \u00b7 5 min', choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
       var up2 = rec('upl-00000000000000000000000000000003', upName(3), prevYmd, 'new', '', '', '', { uploaded: true, url: '',
-        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', choices: { ext: '412', names: who, suggested: '', basis: '' } });
+        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', choices: { ext: '412', names: who, suggested: '', basis: '', why: 'several', outbound: true } });
       rec('upl-00000000000000000000000000000004', upName(4), prevYmd, 'done', 'qa.reviewer@umsupply.com', 'Ana Reyes', 'E-1041', { uploaded: true, url: '', durationSec: 512,
         label: 'Oct 2, 2026 \u00b7 9:12 AM \u2014 Ana Reyes (x412) \u00b7 (555) 010-0124 \u00b7 9 min', audioRemovedMs: Date.now() - 3 * 86400000 });
       return {
@@ -1481,8 +1481,9 @@ function runRecAgo(msAgo, notes) {
         upload: { partBytes: 3145728, maxBytes: 41943040 },   // 26post QA-R1
         keep: { reviewed: 30, unreviewed: 90 },               // 26post QA-R2
         attribution: { note: '', groups: [
-          { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls', fileIds: [up0.fileId, up1.fileId], total: 2, fromMs: up0.createdMs, toMs: up1.createdMs },
-          { ext: '412', names: who, suggested: '', basis: '', fileIds: [up2.fileId], total: 1, fromMs: up2.createdMs, toMs: up2.createdMs } ] },
+          { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls', fileIds: [up0.fileId, up1.fileId], total: 2, fromMs: up0.createdMs, toMs: up1.createdMs, why: {}, outbound: true },
+          // Cycle 28 F52: a group nobody is suggested for says why (here: both took calls that day).
+          { ext: '412', names: who, suggested: '', basis: '', fileIds: [up2.fileId], total: 1, fromMs: up2.createdMs, toMs: up2.createdMs, why: { several: 1 }, outbound: true } ] },
         agentOptions: agentOptions, criteria: criteria,
         period: period, periodOptions: opts, target: 3, todayYmd: todayIso,
         periodEnd: qaPeriodBounds_(period).end,
