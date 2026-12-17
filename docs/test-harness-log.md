@@ -5645,3 +5645,19 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
   in `adjSetDeciding_` (`--fn`), the variant's partial status, the hang line,
   and the elided-key check.
 - **NOT verified:** nothing ran in a deployed project; S272 was not walked.
+
+## Cycle 28 Batch 17 — The operator's decisions (F18, F31, F-09, FO-28-45)
+
+- **Pure:** four new tests in "Cycle 28 Batch 17 — F18, F31, FO-28-45, F-09",
+  with two helpers (`b17Adp_`, a Timesheet double; `b17Eod_`, the EOD job's
+  context):
+  - "F18" drives the end-of-day job on a Saturday: clocked in, `ADJ-` ClockIn, no clock-in, and an unreadable Timesheet named in the run's problems (INV-613).
+  - "F31" drives `holidayCalendarUnreadable_` / `mailHolidayMap_` over the CDR store unset, absent, empty, unreadable and throwing. It also checks the health report and the `holidays` finding, with a derived net: no routine-mail plan is handed `companyHolidayMap_` (INV-612).
+  - "F-09" drives the notice's states and both renderers (INV-614).
+  - "FO-28-45" drives `mtCardSortHtml_`'s emission rules and names (INV-615).
+- **Test doubles updated:** `autoContract_` (`mailHolidayMap_` delegates to the context's map, `eodClockedInDays_` answers `{}`, `eodReminderDue_` is loaded for real), `b14Ctx_` / `e2Ctx_` (`payrollHolidayNotice_`), the R1 pin, three jobs-table pins (`mtCardSortHtml_`), the A2 fixture (`holidayCalendar`), and the DQ3 regex (the fourth argument).
+- **DOM:** one new drive — the "Sort by" select and the direction button re-sort through the headers' handler and keep focus. jsdom's `outside-only` mode runs no inline handler, so the drive runs the attribute's own code with the element as `this`.
+- **Visual:** one new scenario, `qa-queue-dark-mobile`; both getAutomationHealth fixtures carry `holidayCalendar: null`. Eight QA, Admin and Manage scenarios were shot clean. No scenario draws the F31 finding or the F-09 notice (FO-28-69).
+- **Editor suite:** unchanged; not run.
+- **Bite-checks:** eleven, all bite — `eodReminderDue_` → true, the failed-read count, `'unavailable'`, `mailRunToday_` back on `companyHolidayMap_`, the holidays finding, the notice, the export dialog, the close card, `getPayPeriodClose`'s field, the sortable filter, and `el.focus()` (DOM).
+- **NOT verified:** nothing ran in a deployed project; S273 was not walked.

@@ -923,6 +923,17 @@ note-draft dialog says whether the copy worked. Employee Docs — the HR store's
 "never purged" covers issued documents, not templates — see
 [c28-batch-15](design-decisions.md#c28-batch-15).
 
+**Cycle 28 Batch 17 (2026-12-17):** the operator's decisions. Call Notes — on
+a weekend or company holiday the end-of-day reminder goes to a rep who clocked
+in that day, and to nobody else (INV-613). Routine mail — a Company Holidays
+tab that cannot be read means weekends only, and Admin → System says the
+calendar could not be read (INV-612). Time Clock — the ADP export (its dialog
+and automated email) and the pay-period close card say when the holidays are
+the US federal list rather than the company calendar, and why (INV-614). QA,
+and any sortable table folded to cards — a "Sort by" select and a direction
+button above the cards (INV-615) — see
+[c28-batch-17](design-decisions.md#c28-batch-17).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

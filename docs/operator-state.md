@@ -471,7 +471,13 @@ entry says which it is.
   hour. (The dashboard's Health page has its own `company-holidays` row, which
   also warns when its old property is still set beside the tab.) Before renaming the
   tab or a header on the dashboard side, read its Operator State #68 — this
-  app is the external reader it names.
+  app is the external reader it names. **Since Cycle 28 Batch 17 (2026-12-17)
+  two readers say more:** while the tab is UNREADABLE (not absent or empty),
+  routine mail goes out on every weekday — a federal-only holiday included —
+  and the Admin health dot names the calendar as unreadable. Whenever the
+  company tab did not supply the holidays, the ADP export dialog, the automated
+  export email and the pay-period close card say the holidays are the US
+  federal list and ask that each be checked before it is paid. Nothing to set.
 <a id="operator-script-property-test-cdr-ss-id"></a>
 - **Script Property `TEST_CDR_SS_ID`** (test-only, auto-managed). The
   CDR fixture spreadsheet `setupTestEnvironment` / `_setupTestCdrFixture_`

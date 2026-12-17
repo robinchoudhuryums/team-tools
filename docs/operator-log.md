@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-17 — Cycle 28 Batch 17 (the operator's decisions: F18, F31, F-09, FO-28-45)
+
+Adds NO operator state to set — no Script Property, tab, column or trigger. Only Team Tools carries changes: push Team Tools and cut a New version (it deploys with Batches 4–16). **What the operator will notice:**
+- A rep who clocks in on a Saturday or a company holiday gets that day's end-of-day reminder; nobody else does.
+- While the CDR Report's `Company Holidays` tab cannot be read, routine mail goes out on every weekday, and Admin → System names the calendar as unreadable.
+- When the holidays came from the US federal list, the ADP export, its automated email and the pay-period close card say so.
+- On a phone, QA → Recordings has a "Sort by" control above the cards.
+
+**Open decision:** FO-28-67 — the handbook app's reminders still skip federal holidays while the tab cannot be read.
+
 ## 2026-12-17 — Cycle 28 Batch 16 (the this-cycle follow-ons)
 
 Adds NO operator state to set — no Script Property, tab, column or trigger. Only Team Tools carries changes: push Team Tools and cut a New version (it deploys with Batches 4–15). **What the operator will notice:** in dark mode, QA → Log's "No" check chip and the "—" on a flagged Team Punches row read clearly; the Reference search synonyms, revision history and item editor close buttons are named for a screen reader; a punch-adjustment request being approved or denied is announced as busy and dimmed until it answers. Everything else in the batch is the visual matrix's fixtures and the test pins.
