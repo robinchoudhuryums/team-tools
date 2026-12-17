@@ -40933,6 +40933,25 @@ test('E5 (cycle 25, ST5): --close --write moves STATE verbatim to the top of HIS
   assert.ok(/no reflect row for cycle 24/.test(e5Run_(unref, '--close', '--write').stderr));
 });
 
+test('Cycle 28 close-out: a "## Cycle N — …" record the scan\'s FOLLOW-ON REVIEW files in HISTORY while the cycle is OPEN neither closes it nor satisfies --check; only a "(closed" block does (driven)', () => {
+  const REVIEW = '## Cycle 24 — follow-on items closed as already fixed by the /broad-scan\'s FOLLOW-ON REVIEW (2026-10-06)\n\n- FO-23-1 | already fixed\n\n';
+  const dir = e5Tree_({ metrics: E5_M23 + E5_M24, state: E5_STATE('24', 'reflect'), blocks: ['24-a-reflect.md'],
+    history: '# Cycle History (append-only archive)\n\nNewest first.\n\n---\n\n' + REVIEW + '# Cycle 23 (closed)\nold\n' });
+  const w = e5Run_(dir, '--close', '--write', '--today', '2026-10-20');
+  assert.strictEqual(w.status, 0, 'THE REGRESSION: the review heading refused the close-out — ' + w.stdout + w.stderr);
+  const hist = e5Read_(dir, '.cycle/HISTORY.md');
+  assert.ok(hist.includes(REVIEW), 'the review record is kept as it was (HISTORY is append-only)');
+  assert.ok(/^# Cycle 24 \(closed 2026-10-06/m.test(hist), 'the close-out wrote the closed block');
+  assert.strictEqual(e5Run_(dir, '--check').status, 0, 'in step after it');
+  const again = e5Run_(dir, '--close', '--write');
+  assert.strictEqual(again.status, 2, 'a real closed block still refuses a second close-out');
+  // And the review heading alone does not satisfy --check for a cycle reflected and owed.
+  const owed = e5Tree_({ metrics: E5_M23 + E5_M24, state: E5_STATE('25', 'implement'), history: '# H\n\n---\n\n' + REVIEW + '# Cycle 23 (closed)\n' });
+  e5Run_(owed, '--write');
+  const c = e5Run_(owed, '--check');
+  assert.strictEqual(c.status, 1, c.stdout + c.stderr); assert.ok(/HISTORY\.md has no "Cycle 24" block/.test(c.stderr), c.stderr);
+});
+
 test('F4 (cycle 26): a STATE-only cycle open owes nothing — after a close-out, moving STATE to the next cycle (the one write an audit may make) leaves --check green and --write with nothing to change; a NEW reflect row is still owed', () => {
   const dir = e5Tree_({ metrics: E5_M23 + E5_M24, state: E5_STATE('24', 'reflect'), blocks: ['24-a-reflect.md'] });
   assert.strictEqual(e5Run_(dir, '--close', '--write', '--today', '2026-10-20').status, 0);
