@@ -15002,6 +15002,13 @@ function cnJobsTableHtml_(res, digestLabels, tz) {
       tone = 'warn'; status = d.failedAt ? 'Failed' : 'Stale';
       when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> <span style="color:var(--warning-deep)">— past its expected cadence; ' +
         (d.failedAt ? 'it ran and failed at ' + esc(d.failedAt) + ' — see the failure above' : 'the trigger may be dead') + '</span>';
+    } else if (d.skipped) {
+      // Cycle 28 F17: the trigger ran and sent nothing on purpose — routine
+      // mail goes out on workdays. It read "OK" like any run, so a weekend's
+      // silence and a delivery looked the same here.
+      tone = 'ok'; status = 'Skipped';
+      when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span> <span data-job-skip style="color:var(--muted)">— skipped: ' +
+        esc(d.skipped) + '; routine mail goes out on workdays</span>';
     } else {
       tone = 'ok'; status = 'OK';
       when = '<span class="tabular" style="font-family:var(--mono)">' + esc(d.last) + tzs + '</span>';

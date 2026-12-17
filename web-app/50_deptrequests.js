@@ -1565,7 +1565,7 @@ function sendDeptRequestReminderDigest() {
     // 26post R1: not on a weekend or a company holiday. What is overdue then
     // is still overdue on the next workday, so nothing is lost.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('deptReqReminder'); return mailSkippedOutcome_('sendDeptRequestReminderDigest', day); }
+    if (!day.send) { stampDigestLastRun_('deptReqReminder', null, day.why); return mailSkippedOutcome_('sendDeptRequestReminderDigest', day); }
     // #2 (INV-151): while the consolidated daily brief is on, the SLA overdue
     // list rides the 8am brief instead. Stamp the heartbeat first — the
     // trigger ran; a dead trigger stays detectable.

@@ -2442,7 +2442,7 @@ function sendSpanishEscalationDigest() {
     stampDigestLastRun_('spanishEscalation');   // the trigger ran — a dead one stays detectable
     // 26post R1: not on a weekend or a company holiday; a request waiting then is still waiting on the next workday.
     const day = mailRunToday_();
-    if (!day.send) return mailSkippedOutcome_('sendSpanishEscalationDigest', day);
+    if (!day.send) { stampDigestLastRun_('spanishEscalation', null, day.why); return mailSkippedOutcome_('sendSpanishEscalationDigest', day); }   // F17: re-stamped as a skip
     if (!getSpanishInboxAddress_()) { Logger.log('Spanish inbox not configured — no escalation digest.'); return { outcome: automationOutcome_('idle') }; }
     const mgrEmails = getManagerEmails_();
     if (!mgrEmails.length) { Logger.log('No manager emails — skipping the Spanish escalation digest.'); return { outcome: automationOutcome_('idle') }; }

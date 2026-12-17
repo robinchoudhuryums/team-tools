@@ -41,6 +41,10 @@ const HB_REMINDERS_LEASE_MS = 900000;  // a run's claim, fifteen minutes — lon
 // so a run whose record still says `running` past this was CUT OFF — its claim
 // is released early, the next run says so, and the admins are emailed.
 const HB_REMINDERS_RUN_MAX_MS = 420000;
+// Cycle 28 F62(a): how long the daily run waits for the lock before it calls the
+// handbook busy. A reader's sign-off or quiz holds it for a moment; the trigger
+// has the time to wait, where a page does not (HB_LOCK_WAIT_MS).
+const HB_REMINDERS_CLAIM_WAIT_MS = 60000;
 // FO-26-49 (26post): Team Tools refreshes its copy of the company holidays
 // nightly; one older than this is not trusted (the nightly job has stopped).
 const HB_HOLIDAY_MIRROR_MAX_DAYS = 7;
@@ -270,7 +274,7 @@ function hbSendTrainingReminders() {
       else if (Number(prev.cutOffPending) > 0) previousCutOff = Number(prev.cutOffPending);   // F60: carried over the days nothing was sent
       props.setProperty(HB_REMINDERS_RUNNING_PROP, String(Date.now() + HB_REMINDERS_LEASE_MS));
       return { success: true };
-    });
+    }, HB_REMINDERS_CLAIM_WAIT_MS);   // Cycle 28 F62(a): a trigger can wait out a reader's sign-off
   } catch (err) { claim = { success: false, error: 'The run could not be started: ' + String(err && err.message || err) }; }
   let url = '';
   try { url = hbAppUrl_(props.getProperty(HB_URL_PROP), ScriptApp.getService().getUrl() || ''); } catch (e) { url = ''; }
@@ -281,7 +285,16 @@ function hbSendTrainingReminders() {
   };
   if (!claim.success) {
     // The other run records its own outcome; this one must not write over it.
-    return claim.running ? { skipped: 'Another reminder run is in progress.' } : finish({ status: 'failed', error: claim.error });
+    if (claim.running) return { skipped: 'Another reminder run is in progress.' };
+    // Cycle 28 F62(a): a BUSY lock is not proof of anything — the claim could
+    // not even look. Stamped `failed`, it emailed the admins and wrote over a
+    // record still `running` from a run in progress. While that record stands
+    // (not yet cut off), this run steps aside like a run that saw the claim.
+    if (claim.busy) {
+      const cur = hbRemindersOutcome_();
+      if (cur && cur.status === 'running' && !hbRunCutOff_(cur, Date.now())) return { skipped: 'The handbook was busy, and another reminder run is recorded as in progress.' };
+    }
+    return finish({ status: 'failed', error: claim.error });
   }
   claimed = true;
   // A run the platform cuts off records nothing more, so it says it started.

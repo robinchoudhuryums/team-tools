@@ -207,7 +207,7 @@ function sendTrainingOverdueDigest() {
     // the employees' own reminders. What is overdue is still overdue on the
     // next workday.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('trainingOverdue'); return mailSkippedOutcome_('sendTrainingOverdueDigest', day); }
+    if (!day.send) { stampDigestLastRun_('trainingOverdue', null, day.why); return mailSkippedOutcome_('sendTrainingOverdueDigest', day); }
     const mgrEmails = getManagerEmails_();
     if (mgrEmails.length === 0) { Logger.log('No manager emails — skipping training overdue digest.'); return { outcome: automationOutcome_('idle') }; }
     const todayIso = trainTodayIso_();

@@ -410,6 +410,28 @@ function hbWindowStep_(raw, nowMs, max, windowMs) {
   if (Number(cur.n) >= max) return { ok: false, until: Number(cur.until) };
   return { ok: true, next: { n: Number(cur.n) + 1, until: Number(cur.until) } };
 }
+/** Cycle 28 F62(b) — count one use against the window AS IT IS NOW. The
+ *  take's check and its commit were a read and a later write with no lock
+ *  between them, so a burst of parallel calls each read the same count and
+ *  each wrote that count plus one: ten writes counted once. The commit
+ *  re-reads and adds under a brief lock, so every write is counted; the check
+ *  before it can still let a burst's width through once (a guard against a
+ *  flood, not an accounting). An unreadable cache or a lock that cannot be
+ *  had leaves the count as the best it can be — the write is never refused
+ *  here, it has already happened. */
+function hbWindowBump_(key, windowMs) {
+  const cache = CacheService.getScriptCache();
+  let lock = null, locked = false;
+  try { lock = LockService.getUserLock(); locked = lock.tryLock(2000); } catch (e) { locked = false; }
+  try {
+    const now = Date.now();
+    let raw = null;
+    try { raw = cache.get(key); } catch (e) { return; }
+    const step = hbWindowStep_(raw, now, Infinity, windowMs);
+    cache.put(key, JSON.stringify(step.next), Math.max(1, Math.ceil((step.next.until - now) / 1000)));
+  } catch (e) { /* best-effort */ }
+  finally { if (locked) { try { lock.releaseLock(); } catch (e) {} } }
+}
 /** May `email` add one more to `bucket`, and is `what` new? { ok: false } at
  *  the limit; { ok: true, already: true } for a repeat; else { ok: true,
  *  commit } — call commit() once the row is written. */
@@ -424,10 +446,8 @@ function hbWindowTake_(bucket, email, max, what) {
   const step = hbWindowStep_(raw, now, max, HB_WINDOW_SECS * 1000);
   if (!step.ok) return { ok: false };
   return { ok: true, commit: function () {
-    try {
-      cache.put(base, JSON.stringify(step.next), Math.max(1, Math.ceil((step.next.until - now) / 1000)));
-      cache.put(seenKey, '1', HB_WINDOW_SECS);
-    } catch (e) {}
+    hbWindowBump_(base, HB_WINDOW_SECS * 1000);   // F62(b): counted as it stands now
+    try { cache.put(seenKey, '1', HB_WINDOW_SECS); } catch (e) {}
   } };
 }
 /** Cycle 28 F61 — the same count with NO memory of "the same thing twice": a
@@ -444,9 +464,7 @@ function hbWindowCount_(bucket, email, max) {
   const now = Date.now();
   const step = hbWindowStep_(raw, now, max, HB_WINDOW_SECS * 1000);
   if (!step.ok) return { ok: false };
-  return { ok: true, commit: function () {
-    try { cache.put(key, JSON.stringify(step.next), Math.max(1, Math.ceil((step.next.until - now) / 1000))); } catch (e) {}
-  } };
+  return { ok: true, commit: function () { hbWindowBump_(key, HB_WINDOW_SECS * 1000); } };   // F62(b)
 }
 /** HB1.4 — a reader's section feedback (helpful, not helpful, out of date, a
  *  suggested edit), checked by Team Tools' own rule and appended to KbFeedback,

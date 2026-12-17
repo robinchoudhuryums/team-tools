@@ -3131,7 +3131,7 @@ function runRecAgo(msAgo, notes) {
       digests: [
         { key: 'eod', last: daysAgo(0) + ' 17:00:04', stale: false },
         { key: 'urgent', last: daysAgo(0) + ' 08:00:11', stale: false },
-        { key: 'weekly', last: daysAgo(3) + ' 08:00:09', stale: false },
+        { key: 'weekly', last: daysAgo(3) + ' 08:00:09', stale: false, skipped: 'company holiday' },   // Cycle 28 F17: a run that sent nothing on purpose
         { key: 'trainingOverdue', last: daysAgo(0) + ' 07:00:08', stale: false },
         { key: 'deptReqReminder', last: daysAgo(0) + ' 10:00:14', stale: false },
         { key: 'managerBrief', last: null, stale: false },

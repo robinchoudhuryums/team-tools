@@ -4304,8 +4304,30 @@ function sendCallNotesEodDigest() {
       return { sent: sentCount, outcome: automationOutcome_(attempted > unread + sendFailed ? 'partial' : 'failed',
         problems.join(' · ') + (lastError ? ' (' + lastError + ')' : ''), unreadNames) };
     }
+    // Cycle 28 F79(a): an hour serves only the reps whose EOD hour it is — one
+    // timezone. A clean hour for the Central team cleared a failure the India
+    // team's hour had stamped ten hours earlier, before anyone read it. A clean
+    // hour clears only once every rep's hour has come round again since the
+    // failure (eodCleanHourClears_); before that it is `idle` and leaves it.
+    if (attempted) {
+      const stamped = readAutomationErrors_().CallNotesEodDigest;
+      const stampMs = stamped && stamped.at ? parseTimestampMs_(String(stamped.at), CONFIG.TIMEZONE) : null;
+      if (!eodCleanHourClears_(stampMs, Date.now())) {
+        Logger.log('sendCallNotesEodDigest: a clean hour, but an earlier hour\'s failure (' + stamped.at + ') stands until every timezone has had its hour again.');
+        return { sent: sentCount, outcome: automationOutcome_('idle') };
+      }
+    }
     return { sent: sentCount, outcome: automationOutcome_(attempted ? 'ok' : 'idle') };
   });
+}
+/** PURE (Node-pinned; Cycle 28 F79(a)) — may a clean EOD hour clear a stamped
+ *  failure? Only once a day has nearly passed since it (EOD_CLEAR_AFTER_HOURS),
+ *  so the hour that clears it is the failed timezone's own next one, never
+ *  another timezone's the same day. No stamp, or one that cannot be read,
+ *  clears — a failure nobody can date must not stand for ever. */
+function eodCleanHourClears_(stampMs, nowMs) {
+  if (!(typeof stampMs === 'number' && isFinite(stampMs) && stampMs > 0)) return true;
+  return (nowMs - stampMs) >= EOD_CLEAR_AFTER_HOURS * 3600000;
 }
 function sendOneRepEodDigest_(emp, unresolvedNotes) {
   const P = CN_EMAIL_PALETTE;
@@ -4363,7 +4385,7 @@ function sendCallNotesWeeklyDigests() {
     // heartbeat is stamped — the trigger ran — and the next Friday looks back
     // over the week this one did not report.
     const day = mailRunToday_(mgrTz, now);
-    if (!day.send) { stampDigestLastRun_('weekly'); return mailSkippedOutcome_('sendCallNotesWeeklyDigests', day); }
+    if (!day.send) { stampDigestLastRun_('weekly', null, day.why); return mailSkippedOutcome_('sendCallNotesWeeklyDigests', day); }
     // Look back 7 days — and 7 more for each Friday before this one that was skipped.
     const back = new Date(now); back.setDate(back.getDate() - mailWeeklyLookbackDays_(day.today, companyHolidayMap_(String(Number(day.today.slice(0, 4)) - 1) + '-01-01', day.today)));
     const start = Utilities.formatDate(back, mgrTz, 'yyyy-MM-dd');
@@ -4436,7 +4458,7 @@ function sendCallNotesUrgentDigest() {
     // 26post R1: not on a weekend or a company holiday — decided FIRST, so a
     // skipped morning is the same whether or not the daily brief is on.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('urgent'); return mailSkippedOutcome_('sendCallNotesUrgentDigest', day); }
+    if (!day.send) { stampDigestLastRun_('urgent', null, day.why); return mailSkippedOutcome_('sendCallNotesUrgentDigest', day); }
     // #2 (INV-151): while the consolidated daily brief is on, urgent notes
     // ride the 8am brief instead. Still stamp the heartbeat — the trigger ran
     // and made its (suppressed) decision; a dead trigger stays detectable.

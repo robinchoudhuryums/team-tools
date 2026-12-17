@@ -1476,6 +1476,7 @@ const DIGEST_DELIVERY_LABELS = {
   selfTest: 'Nightly self-test failure alert', clientErrSpike: 'Client-error spike alert',
   spanishEscalation: 'Spanish Inbox escalation digest',   // E4 (cycle 25, G5)
   payWeek: 'Pay-week timesheet reminder (to the rep)',   // P1
+  formSubmission: 'Filled-in form notice (to the sender)',   // Cycle 28 F79(b)
 };
 // A delivery row that could not be WRITTEN is counted here — {count, firstMs,
 // lastMs, lastError} — and the Admin panel says so for a failure inside its
@@ -1485,6 +1486,11 @@ const DIGEST_DELIVERY_FAIL_PROP = 'DIGEST_DELIVERY_LOG_FAILS';
 // F34 (Cycle 28): the counter also reaches the health dot and the failure
 // digest while its latest failure is this recent — the panel was its only reader.
 const DIGEST_DELIVERY_FAIL_RECENT_MS = 48 * 3600000;
+// Cycle 28 F79(a): a clean EOD hour clears the EOD digest's stamped failure
+// only this long after it — the failed timezone's own next hour, a day later
+// (23, not 24, for the hourly trigger's jitter). The team's timezones are at
+// most about 14 hours apart, so no other timezone's hour gets this far.
+const EOD_CLEAR_AFTER_HOURS = 23;
 // 26post N (operator 2026-12-09) — each person chooses which automated emails
 // they are sent, by type. The in-app notice is always on, so turning an email
 // off never hides the thing it was about: each type names where it still shows.
@@ -1928,7 +1934,7 @@ const FEATURE_FLAGS = [
     description: 'On the Monday of each pay period\'s final week (biweekly), or the last Monday with at least 4 days left in the month (monthly), email each employee at 9am Central (the same time for everyone, inside working hours) asking them to check their timesheet and request any edits before the period ends. The Needs-you item and the Time / PTO banner show either way. Rides the hourly dispatcher — no new trigger.',
     default: true, scope: 'server' },
   { key: 'indiaClockReminders', label: 'Clock reminders for the India team',
-    description: 'The India team (everyone not on the biweekly pay cycle) punches in ADP, not in this app, so their clock nudges are OFF by default: the in-app "you are not clocked in" and "you are still clocked in" reminders, and the missed clock-out email (they are also left out of the managers\' missed clock-out list). Turn this ON when they start punching here. The pay-week reminder email is not affected.',
+    description: 'The India team (everyone not on the biweekly pay cycle) punches in ADP, not in this app, so their clock nudges are OFF by default: the in-app "you are not clocked in" and "you are still clocked in" reminders, and the missed clock-out email (and the managers\' missed clock-out email leaves them out; Manage Time still lists anyone who clocked in here and never out). Turn this ON when they start punching here. The pay-week reminder email is not affected.',
     default: false, scope: 'server' },
   { key: 'deptReplyResolve', label: 'Dept Request reply resolves',
     description: 'Every hour, read each open department request\'s email thread (in the mailbox the app runs as). A reply from the department that arrived after the send (or the last reopen), is not automatic, and neither asks a question nor puts the request on hold RESOLVES it, credited to the replier; a reply that asks or holds marks it "Responded — needs a look". Only requests sent after this feature shipped carry a thread to read. Off = replies are never read; the resolve link and Mark resolved still work.',

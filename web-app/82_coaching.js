@@ -1103,7 +1103,7 @@ function sendCoachingRecapDigest() {
       let before = {};
       try { before = JSON.parse(PropertiesService.getScriptProperties().getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (eB) { before = {}; }
       if (!before.coachingRecapThrough && before.coachingRecap) stampDigestLastRun_('coachingRecapThrough', before.coachingRecap);   // carry the old window end forward, as it stood
-      stampDigestLastRun_('coachingRecap');
+      stampDigestLastRun_('coachingRecap', null, day.why);   // F17
       return mailSkippedOutcome_('sendCoachingRecapDigest', day);
     }
     const windowDays = CONFIG.COACHING_RECAP_DAYS || 7;

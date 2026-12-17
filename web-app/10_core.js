@@ -2471,6 +2471,7 @@ function computeAutomationHealth_(opts) {
       const errorKey = DIGEST_ERROR_KEYS[k] || '';
       return {
         key: k,
+        skipped: digestSkipOf_(digestMap, k),   // Cycle 28 F17
         last: raw ? convertAuditTs_(raw, CONFIG.TIMEZONE, mgrTz) : null,
         stale: stale,
         neverRan: neverRan,
@@ -4795,8 +4796,14 @@ function clearCaches_() {
   Logger.log('Caches cleared.');
 }
 /** Best-effort heartbeat stamp ({ key: "yyyy-MM-dd HH:mm:ss" in
- *  CONFIG.TIMEZONE }) — never blocks or fails the digest itself. */
-function stampDigestLastRun_(key, at) {
+ *  CONFIG.TIMEZONE }) — never blocks or fails the digest itself.
+ *  Cycle 28 F17: `skipWhy` ('weekend' / 'company holiday') marks a run that
+ *  sent nothing because routine mail goes out on workdays — `skipped:<key>`
+ *  = {at, why}, written with the SAME stamp as the heartbeat, so the jobs
+ *  table can tell a skip from an ordinary run: the mark describes the
+ *  heartbeat only while their stamps are equal (the next real run moves the
+ *  heartbeat past it). */
+function stampDigestLastRun_(key, at, skipWhy) {
   // Cycle-9 L-19: the read-modify-write of the shared heartbeat blob runs
   // under a brief tryLock (the kbAiTryReserveSpend_ pattern) — the urgent
   // digest and the brief both fire at manager-tz 8am, and two concurrent
@@ -4813,9 +4820,20 @@ function stampDigestLastRun_(key, at) {
     try { map = JSON.parse(props.getProperty(DIGEST_LAST_RUN_PROP)) || {}; } catch (_) {}
     if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
     map[key] = at ? String(at) : (fmtDate_(new Date()) + ' ' + fmtTime_(new Date()));   // `at` (26post R1): a stamp carried from another key, as it stood
+    if (skipWhy) map['skipped:' + key] = { at: map[key], why: String(skipWhy) };
     propSetBounded_(DIGEST_LAST_RUN_PROP, JSON.stringify(map), { mode: 'degrade', shrink: propShrinkDropOldest_ });   // Q1 — a fixed key set; the oldest heartbeat goes first
   } catch (e) { /* heartbeat is best-effort */ }
   finally { if (locked) { try { lock.releaseLock(); } catch (_) {} } }
+}
+/** PURE (Node-pinned; Cycle 28 F17) — why the digest's LAST heartbeat sent
+ *  nothing ('weekend' / 'company holiday'), or ''. The skip mark describes the
+ *  heartbeat only while it carries the heartbeat's own stamp: a later run
+ *  moves the heartbeat and the mark stops applying, never cleared by hand. */
+function digestSkipOf_(map, key) {
+  const m = map && map['skipped:' + key];
+  const last = map && map[key];
+  if (!m || typeof m !== 'object' || !last || String(m.at || '') !== String(last)) return '';
+  return String(m.why || '');
 }
 /** F(cycle-8 M-11): the four digest-suppression branches gate on THIS, never
  *  on the flag alone. Flipping `managerDailyBrief` ON without ALSO re-running
@@ -5153,7 +5171,7 @@ function sendManagerDailyBrief() {
       // Read BEFORE the heartbeat is stamped: until the first delivery under
       // this code the beat falls back to the heartbeat itself.
       const carry = managerBriefCarriesNow_(mgrTz, now);
-      stampDigestLastRun_('managerBrief');
+      stampDigestLastRun_('managerBrief', null, day.why);   // F17: the run is on record as a skip
       if (carry) stampDigestLastRun_('managerBriefSent');
       return mailSkippedOutcome_('sendManagerDailyBrief', day);
     }

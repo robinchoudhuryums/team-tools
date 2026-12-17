@@ -21368,7 +21368,7 @@ test('PR4-4: K8 — critical-only immediate mail (operator decision 1) that carr
   // The weekly recap: trigger-gated, heartbeat on BOTH exits, brief-flag-free (INV-151), non-critical only, recap window read from CONFIG (F1).
   const recap = stripJsComments_(extractRawFunction('Code.js', 'sendCoachingRecapDigest'));
   assert.ok(/^function sendCoachingRecapDigest\(\) \{\s*assertManagerCaller_\('sendCoachingRecapDigest'\)/.test(recap), 'INV-44 gate first');
-  assert.strictEqual((recap.match(/stampDigestLastRun_\('coachingRecap'\)/g) || []).length, 3, 'heartbeat on the store-unavailable exit AND the normal exit — and, since 26post R1, on a day the recap is not sent');
+  assert.strictEqual((recap.match(/stampDigestLastRun_\('coachingRecap'(?:, null, day\.why)?\)/g) || []).length, 3, 'heartbeat on the store-unavailable exit AND the normal exit — and, since 26post R1, on a day the recap is not sent (marked as a skip since Cycle 28 F17)');
   assert.ok(!/managerDailyBrief|managerBriefSuppressionActive_|getFlag_/.test(recap), 'an AGENT-facing mail never consults the manager brief flag (INV-151)');
   assert.ok(/CONFIG\.COACHING_RECAP_DAYS/.test(recap) && /COACHING_RECAP_DAYS: 7/.test(codeSrc), 'the lookback is a read CONFIG key');
   // Since 2026-09-11 (the trigger quota) the recap rides the WEEKLY dispatcher,
@@ -27548,19 +27548,40 @@ test('D2d: CLAUDE.md stays a map — the size ceiling', () => {
   // paragraph at a time, every one of them a reasonable addition; nothing in
   // the tree ever said "this is now too long to read". D1+D2 took it to ~830.
   //
-  // The plan said "10% above the post-split size", which would be ~915 — close
-  // enough that ordinary growth (a gotcha rule is 1 line, a decision index
-  // entry is 1) trips it within a couple of batches, and a ceiling that trips
-  // on legitimate growth just teaches people to raise it. 1,000 is a round
-  // number with real headroom, so raising it is a DECISION someone makes on
-  // purpose rather than a reflex while their own batch is red.
-  const CEILING = 1000;
+  // Cycle 28 F75: the ceiling counted LINES, and the file then grew by line
+  // LENGTH instead — every later instance of a gotcha was appended to its index
+  // rule as one more clause, and the Decisions index chained links with " · ",
+  // until a file one line under its 1,000-line ceiling was 246 KB and one index
+  // line was 20,000 characters. A green pin that was not measuring the thing
+  // (g116). So it measures what a session pays for — BYTES — and the shape that
+  // silted: no line of the two indexes may grow past a rule's length. 180,000 is
+  // round, with headroom over the 168 KB the move left, so raising it is a
+  // DECISION someone makes on purpose rather than a reflex while their batch is red.
+  const CEILING_BYTES = 180000;
+  const INDEX_LINE_MAX = 600;
   const claude = fs.readFileSync(path.join(__dirname, '../../CLAUDE.md'), 'utf8');
-  const n = claude.split('\n').length;
-  assert.ok(n <= CEILING,
-    'CLAUDE.md is ' + n + ' lines, over the ' + CEILING + '-line ceiling — the narrative belongs in ' +
+  const bytes = Buffer.byteLength(claude, 'utf8');
+  assert.ok(bytes <= CEILING_BYTES,
+    'CLAUDE.md is ' + bytes + ' bytes, over the ' + CEILING_BYTES + '-byte ceiling — the narrative belongs in ' +
     'the file its index points at (docs/gotchas.md, docs/modules.md, docs/operator-state.md, ' +
     'docs/design-decisions.md, .cycle/config.md), not here');
+  const long = [];
+  let section = null;
+  claude.split('\n').forEach((ln, i) => {
+    const h = /^## (.+)$/.exec(ln);
+    if (h) section = h[1];
+    if ((section === 'Common Gotchas' || section === 'Key Design Decisions') && ln.length > INDEX_LINE_MAX) {
+      long.push(section + ' line ' + (i + 1) + ' (' + ln.length + ' chars)');
+    }
+  });
+  assert.deepStrictEqual(long, [],
+    'an index line is longer than ' + INDEX_LINE_MAX + ' characters — a later instance of a gotcha goes in its ' +
+    'docs/gotchas.md narrative, never as one more clause on the rule, and each decision is one link on its own line: ' +
+    long.join('; '));
+  // Non-vacuity: the sections the cap reads exist, so a renamed heading cannot
+  // turn the cap off without failing here.
+  assert.ok(/^## Common Gotchas$/m.test(claude) && /^## Key Design Decisions$/m.test(claude),
+    'the two index sections the line cap reads are still headed as the pin expects');
 });
 
 console.log('\nbatch F1 — the server-source shim');
@@ -37515,8 +37536,10 @@ test('Seams F1 (cycle 24): a revoke clears the KEY that granted the exemption �
   assert.deepStrictEqual(appended.map((r) => [r[0], r[1], r[4]]), [['Ann', '2026-Q4', 'FALSE'], ['Cy', '2026-11', 'TRUE']]);
 });
 
-test('Seams F2 (cycle 24): the EOD digest stamps a failed send or an unreadable Sheet, and only a run that reached a rep clears it (driven)', () => {
-  const runEod = (opts) => {
+// The EOD digest driven over a three-rep roster (Seams F2; Cycle 28 F79(a)
+// reuses it). `opts.stamped` is a failure already on record, `opts.nowMs` the clock.
+function eodRun_(opts) {
+  {   // (the body kept as the Seams F2 test wrote it)
     const calls = { stamp: [], clear: [], beat: 0 };
     const ctx = vm.createContext({ String, Number, Math, Object, Array, JSON, Date, parseInt,
       assertManagerCaller_: () => {}, Logger: { log: () => {} },
@@ -37530,11 +37553,20 @@ test('Seams F2 (cycle 24): the EOD digest stamps a failed send or an unreadable 
       cnDateLocalString_: (v) => v, callNoteRowToObject_: () => ({}),
       sendOneRepEodDigest_: (e) => { if (opts.sendFails && e.id === 'B') throw new Error('Service invoked too many times'); },
       stampDigestLastRun_: () => { calls.beat++; },
-      stampAutomationError_: (k, m) => calls.stamp.push([k, m]), clearAutomationError_: (k) => calls.clear.push(k) });
-    autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'sendCallNotesEodDigest'), ctx);
+      stampAutomationError_: (k, m) => calls.stamp.push([k, m]), clearAutomationError_: (k) => calls.clear.push(k),
+      // Cycle 28 F79(a): what is already on record, read as the job reads it.
+      readAutomationErrors_: () => (opts.stamped ? { CallNotesEodDigest: { at: opts.stamped, message: 'earlier' } } : {}),
+      parseTimestampMs_: (t) => Date.parse(String(t).replace(' ', 'T') + 'Z') });
+    if (opts.nowMs) ctx.Date = Object.assign(function (...a) { return a.length ? new Date(...a) : new Date(opts.nowMs); }, { now: () => opts.nowMs, parse: Date.parse, UTC: Date.UTC });
+    autoContract_(ctx);
+    vm.runInContext(extractConstDecl_('EOD_CLEAR_AFTER_HOURS').replace(/^const /, 'var ') + '\n' +
+      extractRawFunction('Code.js', 'eodCleanHourClears_') + '\n' + extractRawFunction('Code.js', 'sendCallNotesEodDigest'), ctx);
     ctx.sendCallNotesEodDigest();
     return calls;
-  };
+  }
+}
+test('Seams F2 (cycle 24): the EOD digest stamps a failed send or an unreadable Sheet, and only a run that reached a rep clears it (driven)', () => {
+  const runEod = eodRun_;
   const failed = runEod({ hourMatches: true, unreadable: true, sendFails: true });
   assert.strictEqual(failed.beat, 1, 'the heartbeat still says the trigger ran');
   assert.strictEqual(failed.stamp.length, 1, 'THE REGRESSION: a failed send and an unreadable Sheet reached only the log');
@@ -54989,7 +55021,7 @@ test('R1: every scheduled job that sends routine mail asks the rule before it re
     assert.ok(skip > 0 && skip < src.indexOf(x[2]), x[0] + ' decides before ' + x[2]);
     const exit = src.slice(skip, src.indexOf('mailSkippedOutcome_(', skip) + 60);
     assert.ok(new RegExp("mailSkippedOutcome_\\('" + x[0] + "', day\\)").test(exit), x[0] + ' leaves through the one skip outcome, under its own name');
-    assert.ok(src.slice(0, skip + exit.length).indexOf("stampDigestLastRun_('" + x[1] + "')") >= 0, x[0] + ' stamps its heartbeat on a day it does not send — a dead trigger and a Saturday must not look alike');
+    assert.ok(src.slice(0, skip + exit.length).indexOf("stampDigestLastRun_('" + x[1] + "'") >= 0, x[0] + ' stamps its heartbeat on a day it does not send — a dead trigger and a Saturday must not look alike');
   });
 });
 
@@ -55004,7 +55036,7 @@ test('R1 (driven): on a Saturday each daily job sends nothing, reads nothing it 
     const c = vm.createContext({ String, Object, JSON, Date, Array, Number, Math, Logger: { log() {} },
       CONFIG: { MANAGER_TIMEZONE: 'America/Chicago', TIMEZONE: 'Asia/Kolkata', CALL_NOTES: {} },
       assertManagerCaller_: () => log.push('gate'), mailRunToday_: () => sat,
-      stampDigestLastRun_: (k) => log.push('stamp:' + k), stampAutomationError_: (k, m) => log.push('err:' + k + ':' + m), clearAutomationError_: (k) => log.push('clear:' + k),
+      stampDigestLastRun_: (k, at, why) => log.push('stamp:' + k + (why ? ':' + why : '')), stampAutomationError_: (k, m) => log.push('err:' + k + ':' + m), clearAutomationError_: (k) => log.push('clear:' + k),
       getFlag_: () => true, getManagerEmails_: () => ['m@x'],
       computeMissedClockOuts_: boom('the timesheet'), sendAutomatedExport_: boom('the export'), managerAggregateUrgent_: boom('the notes'), managerAggregateFlagged_: boom('the notes'),
       managerBriefSuppressionActive_: boom('the brief check'), deptRequestsOverdueOpen_: boom('the requests'), spanishPendingCore_: boom('the inbox'), getSpanishInboxAddress_: boom('the inbox setting'),
@@ -55012,8 +55044,11 @@ test('R1 (driven): on a Saturday each daily job sends nothing, reads nothing it 
     autoContract_(c);
     vm.runInContext(extractRawFunction('Code.js', x[0]), c);
     const res = c[x[0]]();
-    assert.deepStrictEqual([log, res.outcome.status, res.skipped], [['gate', 'stamp:' + x[1]], 'idle', 'weekend'],
-      x[0] + ': gated, heartbeat stamped, nothing else touched — and idle, so Friday\'s stamped failure (if any) is neither cleared nor repeated');
+    // Cycle 28 F17: the heartbeat a skip stamps is marked as one, with its reason
+    // (the Spanish digest stamps its beat before it asks the day, then again as the skip).
+    const beats = (x[1] === 'spanishEscalation' ? ['stamp:' + x[1]] : []).concat(['stamp:' + x[1] + ':weekend']);
+    assert.deepStrictEqual([log, res.outcome.status, res.skipped], [['gate'].concat(beats), 'idle', 'weekend'],
+      x[0] + ': gated, heartbeat stamped (as a skip, with its reason), nothing else touched — and idle, so Friday\'s stamped failure (if any) is neither cleared nor repeated');
   });
 });
 
@@ -61976,6 +62011,188 @@ test('F84: four scenarios show their subject — the pay statement\'s inferred t
   const m = /getCoachingImage: \{ success: true, dataUrl: 'data:image\/png;base64,([A-Za-z0-9+/=]+)' \}/.exec(src);
   const png = Buffer.from(m[1], 'base64');
   assert.ok(png.readUInt32BE(16) >= 200 && png.readUInt32BE(20) >= 100, 'a ' + png.readUInt32BE(16) + '×' + png.readUInt32BE(20) + ' screenshot, not one pixel');
+});
+
+console.log('\nCycle 28 Batch 14 — docs and job lows (F75, F67, F17, F79, F62)');
+
+test('F75: CLAUDE.md is held to BYTES and its index lines to a rule\'s length — a file one line under its 1,000-line ceiling was 246 KB with a 20,000-character index line; every gotcha index line is still rule · trigger · pointer, and each decision one link on its own line', () => {
+  const claude = fs.readFileSync(path.join(__dirname, '../../CLAUDE.md'), 'utf8');
+  const lines = claude.split('\n');
+  const sec = (h) => { const a = lines.indexOf(h); const b = lines.findIndex((l, i) => i > a && /^## /.test(l)); return lines.slice(a + 1, b); };
+  const gotchas = sec('## Common Gotchas').filter((l) => /^- \*\*/.test(l));
+  assert.ok(gotchas.length >= 150, 'non-vacuous: ' + gotchas.length + ' gotcha rules');
+  gotchas.forEach((l) => {
+    assert.ok(/^- \*\*[^*]+\.\*\* /.test(l) || /^- \*\*.+?\.\*\* /.test(l), 'a bold rule ending in a full stop: ' + l.slice(0, 80));
+    assert.ok(/ Fires when /.test(l), 'a trigger: ' + l.slice(0, 80));
+    assert.ok(/\[Detail\]\(docs\/gotchas\.md#g\d+[^)]*\)$/.test(l), 'the pointer ends the line: ' + l.slice(0, 80));
+  });
+  const decisions = sec('## Key Design Decisions').filter((l) => /^- /.test(l));
+  assert.ok(decisions.length >= 300, 'non-vacuous: ' + decisions.length);
+  decisions.forEach((l) => {
+    assert.strictEqual((l.match(/\]\(docs\/design-decisions\.md#/g) || []).length, 1, 'one decision a line: ' + l.slice(0, 80));
+    const t = /^- \[((?:[^\[\]]|\[[^\]]*\])*)\]/.exec(l);
+    assert.ok(t && t[1].length <= 140, 'a title of at most 140 characters: ' + l.slice(0, 80));
+  });
+  // The instruction that made the silt is changed where a /sync-docs reads it.
+  assert.ok(/A later INSTANCE of a gotcha goes in its\s+narrative only/.test(claude) && /a new instance of an\s+existing one → its narrative only/.test(claude),
+    'the index and the "where an update belongs" line both say where a later instance goes');
+  const pin = stripJsComments_(fs.readFileSync(__filename, 'utf8').split("test('D2d: CLAUDE.md stays a map — the size ceiling'")[1].split('\ntest(')[0]);
+  assert.ok(/Buffer\.byteLength\(claude, 'utf8'\)/.test(pin) && !/split\('\\n'\)\.length/.test(pin), 'the ceiling measures bytes, not lines');
+});
+
+test('F67: four statements made true — the doc map names ROADMAP.md, the archive job\'s comment says the archive is read back, the India-team toggle no longer says Manage Time leaves them out; the template question is the operator\'s', () => {
+  const claude = fs.readFileSync(path.join(__dirname, '../../CLAUDE.md'), 'utf8');
+  assert.ok(/\| \[`ROADMAP\.md`\]\(ROADMAP\.md\) \|/.test(claude) && fs.existsSync(path.join(__dirname, '../../ROADMAP.md')), 'the doc map has a row for the file the cycle state calls the roadmap\'s home');
+  assert.ok(/A roadmap item → `ROADMAP\.md`/.test(claude), 'and "where an update belongs" names it');
+  const arch = extractRawFunction('Code.js', 'archiveOldTimesheetRows');
+  const doc = serverSource().slice(serverSource().lastIndexOf('/**', serverSource().indexOf('function archiveOldTimesheetRows(')), serverSource().indexOf('function archiveOldTimesheetRows('));
+  assert.ok(arch && !/read the live tab only/.test(doc) && /timesheetRowsInRange_/.test(doc), 'THE STALE CLAIM: "old-month views read the live tab only" — every range reader reads the archive back since TC2-9');
+  const flag = /\{ key: 'indiaClockReminders'[\s\S]*?\n\s*default: false/.exec(serverSource())[0];
+  assert.ok(!/left out of the managers\\' missed clock-out list/.test(flag) && /Manage Time still lists/.test(flag),
+    'THE STALE CLAIM: the toggle said the India team is left out of the managers\' list — Manage Time lists anyone who clocked in and never out (F40)');
+});
+
+test('F17: a run skipped for a weekend or a company holiday is marked beside its heartbeat with the same stamp, and Admin → System reads "Skipped — weekend" while that heartbeat is the latest; a later run moves past the mark (driven: the stamp, the reader, the row)', () => {
+  // The stamp and the reader, driven together.
+  let stored = null;
+  const at = { n: 0 };
+  const ctx = vm.createContext({ String, JSON, Object, Array, Date,
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => stored }) },
+    DIGEST_LAST_RUN_PROP: 'P', propShrinkDropOldest_: () => null,
+    propSetBounded_: (k, v) => { stored = v; },
+    fmtDate_: () => '2026-12-' + String(12 + at.n), fmtTime_: () => '08:00:0' + at.n });
+  vm.runInContext(extractRawFunction('Code.js', 'stampDigestLastRun_') + '\n' + extractRawFunction('Code.js', 'digestSkipOf_'), ctx);
+  const map = () => JSON.parse(stored);
+  ctx.stampDigestLastRun_('urgent', null, 'weekend');
+  assert.deepStrictEqual([map().urgent, map()['skipped:urgent']], ['2026-12-12 08:00:00', { at: '2026-12-12 08:00:00', why: 'weekend' }], 'one stamp for both');
+  assert.strictEqual(ctx.digestSkipOf_(map(), 'urgent'), 'weekend', 'the last run sent nothing on purpose');
+  at.n = 2; ctx.stampDigestLastRun_('urgent');
+  assert.strictEqual(ctx.digestSkipOf_(map(), 'urgent'), '', 'Monday\'s run moved the heartbeat past the mark — never cleared by hand');
+  at.n = 3; ctx.stampDigestLastRun_('weekly', null, 'company holiday');
+  assert.deepStrictEqual([ctx.digestSkipOf_(map(), 'weekly'), ctx.digestSkipOf_(map(), 'urgent'), ctx.digestSkipOf_({}, 'weekly'), ctx.digestSkipOf_({ weekly: 'x', 'skipped:weekly': 'junk' }, 'weekly')],
+    ['company holiday', '', '', ''], 'per job; a missing or unreadable mark is no skip');
+  // Every skip marks its heartbeat (a derived net over the server's skip sites; the R1 drive runs each on a Saturday).
+  const code = stripJsComments_(serverSource());
+  const sites = [];
+  let i = code.indexOf('mailSkippedOutcome_(');
+  while (i >= 0) { if (code.slice(i - 9, i) !== 'function ') sites.push(i); i = code.indexOf('mailSkippedOutcome_(', i + 1); }
+  assert.ok(sites.length >= 9, 'non-vacuous: ' + sites.length);
+  sites.forEach((p) => assert.ok(/stampDigestLastRun_\('\w+', null, day\.why\)/.test(code.slice(code.lastIndexOf('if (!day.send)', p), p)),
+    'THE REGRESSION: a skip stamped its heartbeat like any run — ' + code.slice(p, p + 60)));
+  assert.ok(/skipped: digestSkipOf_\(digestMap, k\)/.test(code), 'every heartbeat row ships it');
+  // The row.
+  const sb = buildSandbox([]);
+  sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  sb.CN_HEALTH_RUN_LABELS = {};
+  loadFunction(sb, 'script_core.html', 'mtRenderTable_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverText_');
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnRunNeverCaption_');
+  const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
+  const LBL = { urgent: { label: 'Urgent digest', expect: 'daily' }, weekly: { label: 'Weekly', expect: 'Friday' } };
+  const rowOf = (h, key) => h.split('<tr').filter((r) => r.indexOf('data-job="' + key + '"') >= 0)[0];
+  const h = fn({ digests: [{ key: 'urgent', last: '2026-12-12 08:00:00', skipped: 'weekend' }, { key: 'weekly', last: '2026-12-11 08:00:00' }], problems: [], auditWindow: { complete: true } }, LBL, 'CST');
+  assert.ok(/data-tone="ok"[^>]*>Skipped</.test(rowOf(h, 'digest:urgent')) && /skipped: weekend; routine mail goes out on workdays/.test(rowOf(h, 'digest:urgent')),
+    'THE REGRESSION: a weekend\'s silence read "OK" like a delivery');
+  assert.ok(/>OK</.test(rowOf(h, 'digest:weekly')) && !/data-job-skip/.test(rowOf(h, 'digest:weekly')), 'an ordinary run is unchanged');
+  const hf = fn({ digests: [{ key: 'urgent', last: '2026-12-12 08:00:00', skipped: 'weekend', errorKey: 'CallNotesUrgentDigest' }],
+    problems: [{ kind: 'jobError', key: 'CallNotesUrgentDigest', text: 'failed Friday' }], automationErrors: { CallNotesUrgentDigest: { at: 't', message: 'x' } } }, LBL, '');
+  assert.ok(/data-tone="warn"[^>]*>Failed</.test(rowOf(hf, 'digest:urgent')), 'a stamped failure still leads — a skip day neither clears it nor hides it (F14)');
+});
+
+test('F79(a): a clean EOD hour clears the digest\'s stamped failure only once that timezone\'s own hour has come round again — the Central team\'s clean hour wiped the India team\'s failure ten hours earlier, before the morning digest read it (driven)', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(extractConstDecl_('EOD_CLEAR_AFTER_HOURS').replace(/^const /, 'var ') + '\n' + extractRawFunction('Code.js', 'eodCleanHourClears_'), ctx);
+  const H = 3600000, T = Date.UTC(2026, 11, 15, 23, 0, 0);
+  assert.ok(ctx.EOD_CLEAR_AFTER_HOURS >= 15 && ctx.EOD_CLEAR_AFTER_HOURS < 24, 'past the teams\' widest gap, short of a day: ' + ctx.EOD_CLEAR_AFTER_HOURS);
+  assert.deepStrictEqual([ctx.eodCleanHourClears_(T - 10.5 * H, T), ctx.eodCleanHourClears_(T - 24 * H + 120000, T), ctx.eodCleanHourClears_(null, T), ctx.eodCleanHourClears_(NaN, T)],
+    [false, true, true, true], 'another timezone\'s hour the same day does not clear; the same hour a day later does, trigger jitter and all; no datable failure clears');
+  // Through the job: a failure on record ten hours ago stands; one from yesterday's same hour is cleared.
+  const now = Date.UTC(2026, 11, 15, 23, 0, 0);
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+  const kept = eodRun_({ hourMatches: true, nowMs: now, stamped: iso(now - 10.5 * H) });
+  assert.deepStrictEqual([kept.stamp.length, kept.clear], [0, []], 'THE REGRESSION: the clean hour cleared it (it is idle now)');
+  const cleared = eodRun_({ hourMatches: true, nowMs: now, stamped: iso(now - 24 * H) });
+  assert.deepStrictEqual(cleared.clear, ['CallNotesEodDigest'], 'the failed timezone\'s own next hour, clean, clears it');
+  const failedAgain = eodRun_({ hourMatches: true, nowMs: now, stamped: iso(now - 2 * H), sendFails: true });
+  assert.strictEqual(failedAgain.stamp.length, 1, 'a failing hour still stamps, whatever is on record');
+});
+
+test('F79(b): a filled-in-form notice rerouted to the managers because its sender left is not filtered by the managers\' own "a form YOU sent" switch — it could reach nobody, unrecorded; the sender\'s own switch writes an off row, and every notice is in the delivery log (driven)', () => {
+  const run = (to, departed, off, sendFails) => {
+    const log = { sent: [], rows: [] };
+    const c = vm.createContext({ String, Object, Array, JSON, console: { warn() {} }, NOTIFY_OFF_REASON: 'turned off by the recipient',
+      CONFIG: { CALL_NOTES: { FORM_CATALOG: [{ id: 'f', name: 'Consent' }] } },
+      notifyEmailWanted_: (x, type) => { assert.strictEqual(type, 'formSubmission'); return off.indexOf(x) < 0; },
+      logDigestDelivery_: (d, r, st, n, why) => log.rows.push([d, [].concat(r).join(','), st, why]),
+      buildFormSubmissionHtml_: () => '<p>', humanizeFormFieldKey_: (k) => k, formatFormFieldValue_: (v) => v,
+      signatureDataUrlToBlob_: () => null, Utilities: { newBlob: () => { throw new Error('no pdf here'); } },
+      appSendMail_: (o) => { if (sendFails) throw new Error('quota'); log.sent.push(o.to); } });
+    ['notifyKeep_', 'formDepartedSenderLine_', 'notifyRepOfFormSubmission_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    let threw = null;
+    try { c.notifyRepOfFormSubmission_(to, 'f', 'Pat', 'pat@ext.com', '2026-12-15', {}, '', departed); } catch (e) { threw = e.message; }
+    return Object.assign(log, { threw });
+  };
+  const rr = run('m1@x,m2@x', 'gone@x', ['m1@x', 'm2@x'], false);
+  assert.deepStrictEqual(rr.sent, ['m1@x,m2@x'], 'THE REGRESSION: both managers had switched off the notice for THEIR OWN forms, so the departed sender\'s reached nobody');
+  assert.deepStrictEqual(rr.rows, [['formSubmission', 'm1@x,m2@x', 'sent', 'the sender has left — sent to the managers']], 'and it is in the delivery log');
+  const own = run('rep@x', '', ['rep@x'], false);
+  assert.deepStrictEqual([own.sent, own.rows.map((r) => r.slice(0, 3))], [[], [['formSubmission', 'rep@x', 'off']]], 'the sender\'s own switch still decides — and now says so in the log');
+  const ok = run('rep@x', '', [], false);
+  assert.deepStrictEqual([ok.sent, ok.rows.map((r) => r[2])], [['rep@x'], ['sent']]);
+  const bad = run('rep@x', '', [], true);
+  assert.deepStrictEqual([bad.threw, bad.rows.map((r) => r[2])], ['quota', ['failed']], 'a failed send is a failed row, and still reaches the caller\'s catch');
+  const lab = vm.createContext({});
+  vm.runInContext(extractConstDecl_('DIGEST_DELIVERY_LABELS').replace(/^const /, 'var '), lab);
+  assert.ok(lab.DIGEST_DELIVERY_LABELS.formSubmission, 'labelled — the panel never shows a raw key');
+});
+
+test('F62(a): a busy lock at the reminder run\'s start is not a failed run — it waits the trigger\'s longer wait, and while another run is recorded as in progress it steps aside instead of stamping "failed" over it and emailing the admins (driven)', () => {
+  const mon = Date.UTC(2026, 11, 14, 14, 0, 0);
+  const outcome = (sb) => JSON.parse(sb.__props().HANDBOOK_REMINDERS_OUTCOME || 'null');
+  const world = (prev) => {
+    const sb = c26Team_(1, { props: Object.assign({}, HB_PPL_ENV.props, { HANDBOOK_REMINDERS: 'on' }), Date: hb34Clock_(mon) });
+    hbAs_(sb, 'boss@ex.org').hbSavePlan({ title: 'Late', due: '2000-01-01', items: [{ kind: 'section', id: 'man-1-1' }], assign: { departments: ['1 · Intro'] } });
+    hbAs_(sb, 'owner@example.org');
+    if (prev) sb.__props().HANDBOOK_REMINDERS_OUTCOME = JSON.stringify(prev);
+    const waits = [];
+    sb.LockService = { getScriptLock: () => ({ tryLock: (ms) => { waits.push(ms); return false; }, releaseLock() {} }) };
+    return { sb, waits };
+  };
+  const running = { status: 'running', at: mon - 60000 };
+  let w = world(running);
+  const mails = w.sb.__mails.length;
+  let r = hbPlainV_(w.sb.hbSendTrainingReminders());
+  assert.ok(/another reminder run is recorded as in progress/.test(r.skipped || ''), JSON.stringify(r));
+  assert.deepStrictEqual([outcome(w.sb), w.sb.__mails.length], [running, mails], 'THE REGRESSION: "failed" was written over the run in progress, and the admins were emailed');
+  assert.deepStrictEqual(w.waits, [c26Const_(w.sb, 'HB_REMINDERS_CLAIM_WAIT_MS')], 'the claim waits the trigger\'s wait, not a page\'s');
+  assert.ok(c26Const_(w.sb, 'HB_REMINDERS_CLAIM_WAIT_MS') > c26Const_(w.sb, 'HB_LOCK_WAIT_MS'), 'longer than a page waits');
+  // A record that is NOT a run in progress: a busy lock past the longer wait is still a failed run, said as one.
+  w = world({ status: 'ok', at: mon - 86400000 });
+  r = hbPlainV_(w.sb.hbSendTrainingReminders());
+  assert.deepStrictEqual([r.status, outcome(w.sb).status, /busy/.test(r.error)], ['failed', 'failed', true], 'nobody was reminded today — the admins hear of it');
+  // A run in progress that was CUT OFF is not protected.
+  const MAX = c26Const_(w.sb, 'HB_REMINDERS_RUN_MAX_MS');
+  w = world({ status: 'running', at: mon - MAX - 60000 });
+  r = hbPlainV_(w.sb.hbSendTrainingReminders());
+  assert.strictEqual(r.status, 'failed', 'a record cut off is not a run in progress');
+});
+
+test('F62(b): the handbook\'s per-reader count is added to as it stands when the row is written — a parallel burst each read the same count and each wrote it plus one, so ten writes counted once (driven)', () => {
+  const sb = hb32Sb_();
+  const burst = (fn) => { const takes = [0, 1, 2].map(fn); assert.ok(takes.every((t) => t.ok)); takes.forEach((t) => t.commit()); };
+  burst(() => sb.hbWindowCount_('reads', 'rep@ex.org', 3));
+  assert.strictEqual(sb.hbWindowCount_('reads', 'rep@ex.org', 3).ok, false, 'THE REGRESSION: three writes in flight together counted as one, and the fourth was let through');
+  assert.strictEqual(sb.hbWindowCount_('reads', 'ann@ex.org', 3).ok, true, 'per reader');
+  let n = 0;
+  burst(() => sb.hbWindowTake_('fb', 'rep@ex.org', 3, 'thing ' + (n++)));
+  assert.strictEqual(sb.hbWindowTake_('fb', 'rep@ex.org', 3, 'another').ok, false, 'the feedback and request limit counts each too');
+  assert.strictEqual(sb.hbWindowTake_('fb', 'rep@ex.org', 3, 'thing 1').already, true, 'and still knows a repeat');
+  // A take whose write failed is still not counted.
+  sb.hbWindowCount_('quiz', 'rep@ex.org', 1);
+  assert.strictEqual(sb.hbWindowCount_('quiz', 'rep@ex.org', 1).ok, true, 'no commit, no count');
+  const src = stripJsComments_(extractFnFrom(c26HbSrc_('Handbook.js'), 'hbWindowBump_'));
+  assert.ok(/getUserLock\(\)/.test(src) && /cache\.get\(key\)/.test(src) && src.indexOf('cache.get(key)') < src.indexOf('cache.put('), 're-read under a lock, then written');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

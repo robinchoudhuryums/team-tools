@@ -6474,6 +6474,34 @@
     "resumeShiftForEmployee_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-16",
+   "why": "Cycle 28 Batch 14: F17 digestSkipOf_ (a weekend/holiday skip marked beside its heartbeat), F79(a) eodCleanHourClears_ + EOD_CLEAR_AFTER_HOURS (a clean EOD hour clears another timezone's failure only a day later)",
+   "added": [
+    "EOD_CLEAR_AFTER_HOURS",
+    "digestSkipOf_",
+    "eodCleanHourClears_"
+   ],
+   "removed": [],
+   "changed": [
+    "DIGEST_DELIVERY_LABELS",
+    "FEATURE_FLAGS",
+    "computeAutomationHealth_",
+    "notifyRepOfFormSubmission_",
+    "runDailyExportCheck",
+    "sendCallNotesEodDigest",
+    "sendCallNotesUrgentDigest",
+    "sendCallNotesWeeklyDigests",
+    "sendCoachingRecapDigest",
+    "sendDailyMissedPunchAlerts",
+    "sendDeptRequestReminderDigest",
+    "sendManagerDailyBrief",
+    "sendSpanishEscalationDigest",
+    "sendTrainingOverdueDigest",
+    "stampDigestLastRun_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7381,7 +7409,7 @@
   "DIGEST_DELIVERY_LABELS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "ff6536d2023eb212"
+   "sha": "1768e875dce78021"
   },
   "DIGEST_DELIVERY_REASON_MAX": {
    "file": "00_config.js",
@@ -7808,6 +7836,11 @@
    "kind": "const",
    "sha": "41ad9d2f188e970d"
   },
+  "EOD_CLEAR_AFTER_HOURS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "4e8c59b284f3c94d"
+  },
   "EXPORT_INFERRED_LIST_MAX": {
    "file": "00_config.js",
    "kind": "const",
@@ -7826,7 +7859,7 @@
   "FEATURE_FLAGS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "cbec895f19958828"
+   "sha": "274ac5428dae2b3b"
   },
   "FORMULA_SCAN_BUDGET_MS": {
    "file": "10_core.js",
@@ -12021,7 +12054,7 @@
   "computeAutomationHealth_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "79ef049b093aefe7"
+   "sha": "59736068b3902677"
   },
   "computeCnEmailHash_": {
    "file": "30_callnotes.js",
@@ -12272,6 +12305,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "50c77b389f46f7ad"
+  },
+  "digestSkipOf_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "068bfda61a36e1f1"
   },
   "doGet": {
    "file": "10_core.js",
@@ -12962,6 +13000,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "caabe179086ea142"
+  },
+  "eodCleanHourClears_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "54d05846b6d53ab3"
   },
   "esc_": {
    "file": "10_core.js",
@@ -16226,7 +16269,7 @@
   "notifyRepOfFormSubmission_": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "c213c9fc08918624"
+   "sha": "3ebcd2d8c95bfb8e"
   },
   "notifyTrainingAssigned_": {
    "file": "80_training.js",
@@ -17801,7 +17844,7 @@
   "runDailyExportCheck": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "6b792a3f709b0251"
+   "sha": "4b3aec5e5f6c9818"
   },
   "runHourlyJobs": {
    "file": "10_core.js",
@@ -18091,32 +18134,32 @@
   "sendCallNotesEodDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "c2f492e6dc1a29f7"
+   "sha": "9d7d7d0b65310261"
   },
   "sendCallNotesUrgentDigest": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "03dbd683d8d1561c"
+   "sha": "f28eb82519338813"
   },
   "sendCallNotesWeeklyDigests": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "e40555c32d3c13ea"
+   "sha": "980ae6c5df258424"
   },
   "sendCoachingRecapDigest": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "054eab6eb45cb6db"
+   "sha": "9d73683f4e871603"
   },
   "sendDailyMissedPunchAlerts": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "2b218135d59f3804"
+   "sha": "95db2028e7885397"
   },
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "f611e1ed4b24168b"
+   "sha": "08317b7b867b83b3"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -18136,7 +18179,7 @@
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "c6af8729430c6fbb"
+   "sha": "b577cd9b9d61bf9e"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -18161,12 +18204,12 @@
   "sendSpanishEscalationDigest": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "e246a2969bd06d48"
+   "sha": "2c2a040238ab22f3"
   },
   "sendTrainingOverdueDigest": {
    "file": "80_training.js",
    "kind": "function",
-   "sha": "21f7b7bdcb501013"
+   "sha": "9b2f2ccc985ab27e"
   },
   "sendTrainingOverdueEmail_": {
    "file": "80_training.js",
@@ -18766,7 +18809,7 @@
   "stampDigestLastRun_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "917684299d01692a"
+   "sha": "9323daab8e4c217c"
   },
   "stampOpenPunchCheck_": {
    "file": "20_timeclock.js",

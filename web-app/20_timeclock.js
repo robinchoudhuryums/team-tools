@@ -6464,9 +6464,10 @@ function timesheetArchiveTextIdx_(width) {
  *  Dates read from ADP.DATE (Sheets-coerced; parseRetentionDateMs_ handles
  *  Date cells + 'yyyy-MM-dd' strings; the Timesheet's APPEND order — NOT date
  *  order, back-fills land late — is fine because the helper scans every row).
- *  Archived rows leave the in-app surfaces (old-month calendar/timesheet views
- *  read the live tab only) but stay in the archive tab for payroll audit; the
- *  ≥120-day floor keeps every ACTIVE window (adjust/export/dashboard) live.
+ *  Archived rows leave the live tab but not the app: every Timesheet range
+ *  reader reads the archive back through `timesheetRowsInRange_` (cycle 23
+ *  TC2-9), and the archive tab is kept for payroll audit; the ≥120-day floor
+ *  keeps every ACTIVE window (adjust/export/dashboard) on the live tab.
  *  Writes a PHI-free TimesheetArchive audit row with counts. */
 function archiveOldTimesheetRows() {
   assertManagerCaller_('archiveOldTimesheetRows');
@@ -6599,7 +6600,7 @@ function sendDailyMissedPunchAlerts() {
     // 26post R1: not on a weekend or a company holiday — and the next workday's
     // run answers for every day since (computeMissedClockOuts_'s daysBack).
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('missedPunch'); return mailSkippedOutcome_('sendDailyMissedPunchAlerts', day); }
+    if (!day.send) { stampDigestLastRun_('missedPunch', null, day.why); return mailSkippedOutcome_('sendDailyMissedPunchAlerts', day); }
     const missed = computeMissedClockOuts_(day.daysBack);
     // F-20 (2026-09-18): this job writes no audit row, so a dead trigger was
     // invisible — the heartbeat (stale > 26h) is the liveness signal, stamped
@@ -6711,7 +6712,7 @@ function runDailyExportCheck() {
     // the check answers for every morning since mail last went out (three on a
     // Monday), oldest first; each morning is looked at exactly once.
     const day = mailRunToday_();
-    if (!day.send) { stampDigestLastRun_('exportCheck'); return mailSkippedOutcome_('runDailyExportCheck', day); }
+    if (!day.send) { stampDigestLastRun_('exportCheck', null, day.why); return mailSkippedOutcome_('runDailyExportCheck', day); }
     const now = new Date();
     // Cycle 28 F68: sendAutomatedExport_ never throws — its own catch writes
     // the audit row and tries the "FAILED" email — so it SAYS how it ended and
