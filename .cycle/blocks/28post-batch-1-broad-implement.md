@@ -13,7 +13,7 @@ CHANGES:
 28post-1 | cn/script_callnotes.html | Admin → Config → KPI colours: four boxes a metric, "Fill in the defaults", the storage badge; the nineteenth card
 28post-1 | styles_design_tokens.html, styles.html | Five `--kpi-*` colours with tints, light and dark
 
-TEST RESULTS: @@RESULTS@@
+TEST RESULTS: passed — Node 2154, DOM 610, server lint, cycle close-out and handbook-copy checks clean; the visual CI gate passes (44 scenarios), and the Dashboard, Stats (Me, Team) and the new Admin card were looked at, light and dark, no text under its contrast minimum. Three pins bite-checked (a figure on a cut-off; an unreadable store; the Dashboard's Transfer % colour). The full visual matrix and the Apps Script editor suite were not run; S275 not walked in a deployed project
 REGRESSION RISKS: (1) A team at 24% Transfer was red-ish against the old 20% target and is green now — the operator's numbers, not a defect. (2) The coverage colours are stricter in the middle: 75–79% was amber in places and is light green now; 50–59% was amber and is light red. (3) The Punctuality page's percentage cells share the metrics colour classes, so their green, amber and red shift slightly in shade; their bands (90 / 75) did not change. (4) A page left open keeps the old cut-offs until its next state refresh.
 INVARIANTS AT RISK: None. INV-211 and INV-217 reworded (they named the deleted Clock-only tone); INV-136 names `saveKpiBands`; INV-616 and S275 added.
 NET SCORE: 0 production fixes − 0 new failure modes = 0 (operator-requested capability; the two pages disagreeing on colour was a design gap, not counted as a fix)
