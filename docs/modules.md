@@ -946,6 +946,17 @@ day's kept note counts (INV-533). Call Notes (payor import) — a failure to sav
 the import date is shown, and the preview says when the standing note could not
 be read (INV-535) — see [c28-batch-18](design-decisions.md#c28-batch-18).
 
+**28post Batch 1 (operator 2026-12-22):** KPI colours. Dashboard cards, coverage
+strip, Stats (Me and Team) and Call Notes statistics — Transfer % and note
+coverage are coloured in five steps, green to red, by one rule and one set of
+cut-offs; hovering a coloured figure states them. % Answered keeps its three
+colours against the Department Dashboard's target, now on the Stats page's large
+figure and trend card too. Answered and Missed counts have no colour. Stats →
+Team — the table has a Transfer % column beside Transfers: sortable, in the
+copied table, "—" for a rep with no transfer data. Admin → Config → KPI colours
+(Features & QA) — four cut-offs a metric, "Fill in the defaults", an emptied
+metric uncoloured (INV-616) — see [p28-b1](design-decisions.md#p28-b1).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's

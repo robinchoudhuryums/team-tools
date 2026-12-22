@@ -8924,7 +8924,7 @@ test('#10: TSV builder — plain values, scope-aware, unknown is not 0 (behavior
   // precedent): the Intake column joined between Notes and Coverage.
   const tsv = mTeamTableTsv_(data, 'combined', { key: 'pctAnswered', dir: 'desc' });
   const lines = tsv.split('\n');
-  assert.strictEqual(lines[0], ['Rep', 'Rung', 'Answered', 'Missed', '% Ans', 'ATT', 'Notes', 'Intake', 'Coverage', 'Transfers'].join('\t'));
+  assert.strictEqual(lines[0], ['Rep', 'Rung', 'Answered', 'Missed', '% Ans', 'ATT', 'Notes', 'Intake', 'Coverage', 'Transfers', 'Transfer %'].join('\t'));
   assert.ok(lines[1].indexOf('Leo Kim') === 0, 'rows follow the CURRENT sort (93.1 desc first)');
   assert.strictEqual(lines[1].split('\t')[6], '', 'an unreadable notes Sheet exports as BLANK, never 0 (INV-187)');
   assert.strictEqual(lines[1].split('\t')[7], '', 'a null intake count exports BLANK too (absence is not 0)');
@@ -8945,7 +8945,7 @@ test('#10: TSV builder — plain values, scope-aware, unknown is not 0 (behavior
     queueRows: [{ queue: 'A\tB', transferred: 1, reps: 1 }] }, 'combined', null);
   const hRow = hostile.split('\n')[1].split('\t');
   assert.strictEqual(hRow[0], '\'=HYPERLINK("x")', 'a formula-shaped rep name is neutralised');
-  assert.strictEqual(hRow.length, 10, 'the row keeps its column count');
+  assert.strictEqual(hRow.length, 11, 'the row keeps its column count');
   assert.strictEqual(mTeamTableTsv_({ queueRows: [{ queue: 'A\tB', transferred: 1, reps: 1 }] }, 'queue', null).split('\n')[1],
     'A B\t1\t1', 'a tab inside a value becomes a space, not a new column');
 });
@@ -61563,8 +61563,23 @@ test('28post Batch 1: the Stats page is coloured as the Dashboard cards — one 
   const row = c.mRailRow_('Notes filed', 12, '55% coverage', null, null, c.mSubTone_('coverage', 55));
   assert.ok(/m-row-value">12</.test(row) && /m-row-sub kpi-t kpi-t-poor" title="Green 90% or higher/.test(row), row);
   assert.ok(!/mStatCell_\('(Answered|Missed)',[^)]*'(good|warn)'/.test(mp) && !/kpi-t/.test(c.mStatCell_('Missed', 9)), 'a count is call load, not a verdict');
+  // FO-28-75: the Team table's own Transfer % column — the same tone, a dash (never 0%) with no transfer row, copied and sorted.
+  ['mSortReps_'].forEach((f) => vm.runInContext(extractFnFrom(mp, f), c));
+  Object.assign(c, { mTeamAdjColumns_: () => [], mTeamHasSpanish_: () => false, mTeamPartialText_: () => '', mQueueBarHtml_: () => '' });
+  vm.runInContext(extractFnFrom(mp, 'mTeamRepColumns_'), c);
+  const trCol = () => c.mTeamRepColumns_({ reps: [], queueRows: [{ queue: 'Q' }], teamTotals: {} }, {}).filter((x) => x.key === 'transferPct')[0];
+  const col = trCol();
+  assert.ok(col && col.sortable && !c.mTeamRepColumns_({ reps: [], queueRows: [], teamTotals: {} }, {}).some((x) => x.key === 'transferPct'), 'drawn beside Transfers, and only when it is');
+  [[9, 'good'], [27, 'okay'], [31, 'warn'], [34, 'poor'], [36, 'crit'], [0, 'good']].forEach(([v, tone]) => {
+    const cell = col.cell({ transferPct: v });
+    assert.ok(statTone(cell) === tone && cell.indexOf('>' + v + '%<') > 0 && /title="Green 25% or lower/.test(cell), cell);
+  });
+  assert.ok(/no transfer data/.test(col.cell({ transferPct: null })) && !/%<|kpi-t/.test(col.cell({ transferPct: null })), 'no transfer row is not 0%');
+  assert.deepStrictEqual([hJ(col.tsv.val({ transferPct: 9.8 })), hJ(col.tsv.val({ transferPct: null }))], [['9.8%'], ['']]);
+  assert.strictEqual(hJ(c.mSortReps_([{ repName: 'a', transferPct: 0 }, { repName: 'b', transferPct: null }, { repName: 'c', transferPct: 30 }], { key: 'transferPct', dir: 'desc' })).map((r) => r.repName).join(''), 'cab', 'no rate sorts below a real 0%');
   // No cut-offs: no colour and no claim, on any of them.
   c.empState = {};
+  assert.ok(!/kpi-t|title=/.test(trCol().cell({ transferPct: 60 })) && /60%/.test(trCol().cell({ transferPct: 60 })));
   assert.ok(!/kpi-t|title=/.test(c.mTeamTransferRowHtml_({ transferred: 7, transferPct: 60 }, false)) && !/m-coverage--/.test(c.mCoverageBadge_(10)) && c.clkDashTone_({}, 'transfer', 60) === '');
   // A class in the markup is a claim that a rule exists (g140) — five on each surface.
   const styles = read('styles.html'), tok = read('styles_design_tokens.html');
@@ -61583,6 +61598,13 @@ test('28post Batch 1: the Stats page is coloured as the Dashboard cards — one 
     const at = (from, k) => (new RegExp('--kpi-' + k + ':\\s+(#[0-9a-f]{6})').exec(tok.slice(from)) || [])[1];
     const l = at(lightAt, t), soft = at(lightAt, t + '-soft'), d = at(darkAt, t);
     ['#ffffff', '#f6f7f9', soft].forEach((bg) => assert.ok(W.ratio(hex(l), hex(bg)) >= 4.5, t + ' ' + l + ' on ' + bg + ' ' + W.ratio(hex(l), hex(bg)).toFixed(2)));
+    if (t === 'okay') {   // the two greens stay apart (operator 2026-12-22): OKLab distance, both modes
+      const lab = (h) => { const q = hex(h).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        const m = [[.4122214708, .5363325363, .0514459], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]].map((r) => Math.cbrt(r[0] * q[0] + r[1] * q[1] + r[2] * q[2]));
+        return [[.2104542553, .793617785, -.0040720468], [1.9779984951, -2.428592205, .4505937099], [.0259040371, .7827717662, -.808675766]].map((r) => r[0] * m[0] + r[1] * m[1] + r[2] * m[2]); };
+      const gap = (a, b) => { const x = lab(a), y = lab(b); return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+      assert.ok(gap(l, at(lightAt, 'good')) >= 12 && gap(d, at(darkAt, 'good')) >= 12, 'green and light green: ' + gap(l, at(lightAt, 'good')).toFixed(1) + ' / ' + gap(d, at(darkAt, 'good')).toFixed(1));
+    }
     assert.ok(W.ratio(hex(d), hex('#10141d')) >= 4.5 && W.ratio(hex(d), hex('#211a0f')) >= 4.5, 'dark ' + t);
   });
 });
@@ -61641,7 +61663,7 @@ test('Cycle 28 F36 (driven): Copy table carries the table\'s columns in the tabl
   drawn.forEach((c) => flat.push.apply(flat, c.tsv.head));
   assert.deepStrictEqual(head[0].split('\t'), flat, 'the copy is the table, column by column');
   assert.deepStrictEqual(head[0].split('\t'), ['Rep', 'Partial days', 'Rung', 'Answered', 'Ans / day', 'Credited days', 'Missed', '% Ans', 'ATT', 'Spanish answered', 'Notes', 'Intake', 'Coverage',
-    'Outbound placed', 'Outbound connected', 'Outbound talk', 'Handled (adj.)', 'Handled (adj.) / day', 'ATT excl. intake', 'Transfers'],
+    'Outbound placed', 'Outbound connected', 'Outbound talk', 'Handled (adj.)', 'Handled (adj.) / day', 'ATT excl. intake', 'Transfers', 'Transfer %'],
     'THE REGRESSION: Spanish, Partial days and Transfers sat at the end in an order of their own, and Handled was copied by another rule');
   head.slice(1).forEach((l) => assert.strictEqual(l.split('\t').length, flat.length, 'every row as wide as the header: ' + l));
   // The same rule for which columns exist: outbound read, nobody placed a call — no Handled in the table, so none in the copy.

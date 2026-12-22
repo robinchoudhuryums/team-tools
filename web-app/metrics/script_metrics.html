@@ -314,6 +314,7 @@
   display: inline-flex; align-items: center; gap: 3px;
 }
 .m-qtoggle:hover { color: var(--accent-ink); }
+.m-tr-pct.kpi-t { font-weight: 700; }
 .m-qtoggle svg { transition: transform .18s ease; }
 .m-qtoggle.open svg { transform: rotate(180deg); }
 .m-qbar { display: flex; height: 4px; border-radius: 2px; overflow: hidden; margin-top: 3px; min-width: 60px; }
@@ -1753,13 +1754,20 @@ function mTeamRepColumns_(data, view) {
   // per-queue split (Phase 0). Total + segmented bar + a real disclosure
   // button (INV-173/174) whose aria-controls points at the detail row
   // mtRenderTable_ emits.
+  // Its rate is a column of its own (FO-28-75, operator 2026-12-22): sortable,
+  // copied, and coloured as every other Transfer % is.
   if (hasQueues) cols.push({ key: 'transferred', label: 'Transfers', numeric: true, sortable: true, cell: function (r) {
       if (!r.transferred) return '<span style="color:var(--muted)">0</span>';
       var rid = 'm-q-' + String(r.repId).replace(/[^\w.$-]/g, '');
       return '<button type="button" class="m-qtoggle" aria-expanded="false" aria-controls="' + rid + '"' +
         ' onclick="mToggleQueueRow_(this)" title="Show the per-queue split">' +
         esc(r.transferred) + ' ' + icon('chevronDown', 10) + '</button>' + mQueueBarHtml_(r); },
-    tsv: { head: ['Transfers'], val: function (r) { return [r.transferred]; } } });
+    tsv: { head: ['Transfers'], val: function (r) { return [r.transferred]; } } },
+    { key: 'transferPct', label: 'Transfer %', numeric: true, sortable: true, cell: function (r) {
+        if (r.transferPct == null) return '<span style="color:var(--muted)" title="no transfer data for this rep in this window">—</span>';
+        var tone = kpiTone_('transfer', r.transferPct);
+        return '<span class="m-tr-pct' + kpiToneClass_(tone) + '"' + (tone ? ' title="' + esc(kpiBandTitle_('transfer')) + '"' : '') + '>' + esc(r.transferPct) + '%</span>'; },
+      tsv: { head: ['Transfer %'], val: function (r) { return [r.transferPct != null ? r.transferPct + '%' : '']; } } });
   return cols;
 }
 /** F35 — a rep row with no call-data row in the window (the server says so;
@@ -1798,6 +1806,7 @@ function mSortReps_(reps, sort) {
       case 'intakeNotes': return (r.intakeNotes == null ? -1 : r.intakeNotes);   // F35: the column was sortable and had no case; unread sorts lowest
       case 'noteCoverage': return (r.noteCoverage == null ? -1 : r.noteCoverage);
       case 'transferred': return r.transferred || 0;   // Phase 2
+      case 'transferPct': return (r.transferPct == null ? -1 : r.transferPct);   // FO-28-75: no rate sorts lowest, never as 0%
       case 'outboundPlaced': return r.outbound ? r.outbound.placed : -1;   // M1: unread sorts lowest
       case 'adjHandled': return r.adjusted ? r.adjusted.handled : (r.totalAnswered || 0);
       case 'handledPerDay': return (r.handledPerDay == null ? -1 : r.handledPerDay);   // DT1: no figure sorts lowest

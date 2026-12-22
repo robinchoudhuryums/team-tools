@@ -5629,6 +5629,14 @@ asserts it stays; the mutation bites.
   `metrics-team-today-light-wide`. Verify: the M1 pin (the server literal and
   the driven sort).
 
+  **AMENDED (28post Batch 1, 2026-12-22): `dashPctTone_` is gone.** Every
+  % Answered tone goes through `mtAnswerTone_` (script_core), still on
+  `mtAnswerBand_`'s one rule for a null band. Transfer % lost its local 5-point
+  slack with its 20% target: it and note coverage are judged by the KPI cut-offs
+  (INV-616), which are the operator's own, not a published standard — so "never
+  read `CONFIG` for a threshold" stands for the answer rate and does not cover
+  them. Verify: the 28post Batch 1 pins.
+
 <a id="g125-a-dqe-read-is-bounded-by-a-span"></a>
 
 - **A DQE read is bounded by a date-column SPAN, never a tail scan -- and a
@@ -6133,6 +6141,11 @@ asserts it stays; the mutation bites.
   because the constant is 30. `getManagerDashboard` now ships `idleAlertMin`
   and the line names it; a payload without it names no number ("have been
   idle while clocked in") rather than a guess.
+
+  **AMENDED (28post Batch 1, 2026-12-22):** the Clock card's and the table's
+  separate tone functions are one now, `mtAnswerTone_`, so rule (1) holds by
+  construction for % Answered. The same shape held for Transfer % and coverage:
+  no cut-offs shipped means no colour, decided in `kpiTone_` (INV-616).
 
   **AMENDED (Cycle 28 F30, 2026-12-14): which emails ride the daily brief.**
   26post N gave the settings panel a note — "while the daily brief is on,

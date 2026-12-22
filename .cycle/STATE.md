@@ -13,7 +13,7 @@ Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
 - (none — cycle 28 is closed; its record is the top block of `.cycle/HISTORY.md`)
 
 ## Completed this cycle
-- 28post Batch 1 | web-app (config, core, time clock, metrics, Call Notes admin), test/ | KPI colours: five bands for Transfer % and coverage, one rule on the Dashboard and Stats, cut-offs under Admin → Config (block `28post-batch-1-broad-implement.md`)
+- 28post Batch 1 | web-app (config, core, time clock, metrics, Call Notes admin), test/ | KPI colours: five bands for Transfer % and coverage, one rule on the Dashboard and Stats, cut-offs under Admin → Config; FO-28-75 — the Team table's Transfer % column — and a wider gap between the two greens, on the operator's word (block `28post-batch-1-broad-implement.md`)
 
 ## Pending / not yet done
 - **The operator's 28post plan (decisions of 2026-12-22) — order 1 → 2 → 3 → 5 → 4 → 6 → 7 → 8 → 9, doc sync after each batch.** Batch 0 (the handbook push with the installed clasp) is done per the operator.
@@ -55,7 +55,6 @@ Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
 - **F19 DECIDED + shipped in E2 (2026-10-15).** **F-09 and HR-2 DECIDED 2026-12-17:** F-09 — keep the federal fallback for working-day maths, and the payroll export and the pay-period close say when the federal list was used (Batch 17); HR-2 — dropped (its text is lost; ROADMAP.md marks it). DECIDED and built: a LocationAcceptance city row's Accepts cell decides for the items limited to listed cities (26post, operator 2026-12-08); members' first names are Spanish courtesy words (26post R8, 2026-12-03 — "Gracias Ana" no longer reopens).
 
 ## Open follow-on items
-- FO-28-75 | web-app/metrics/script_metrics.html: the Team table's Transfers column shows only a count, so a rep's Transfer % has no colour there — add the rate beside it? | → decision
 - FO-28-65 | test/visual (matrix fixtures): what a scenario draws depends on the date it is shot — FO-28-27's pair was measurable on 2 days of 29; pin the matrix's date, or run its dark scenarios at several (ST2 / FO-28-11) | → next audit
 - FO-28-66 | test/visual/contrast.cjs: the sweep skips `[aria-disabled="true"]` content without checking the element is inactive — right for FO-28-26's row, a hiding place if misused | → next audit
 - FO-28-42 | web-app/qa/script_qa.html: `.qa-det-left` is sticky at `top: 12px` — the same shape as F92, so it may sit under the tool tab strip when a recording's detail is scrolled. Not measured | → next audit
@@ -323,6 +322,6 @@ Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
-28post Batch 1 is built, committed and pushed on `claude/great-cray-sabpun`; no pull request (the operator has not asked), not deployed. Next: /sync-docs for Batch 1, then Batch 2 (the Dept Request resolve comment) when the operator starts it. FO-28-75 waits on their answer.
+28post Batch 1 is built with its follow-on FO-28-75 (the Team table's Transfer % column) and a wider gap between the two greens, and its docs are synced; pushed on `claude/great-cray-sabpun`, no pull request (the operator has not asked), not deployed. Next: Batch 2 (the Dept Request resolve comment) when the operator starts it.
 
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.

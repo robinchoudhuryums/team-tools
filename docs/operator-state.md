@@ -2170,6 +2170,20 @@ entry says which it is.
   converted value (a target set after 2026-08-31 by someone who meant BUSINESS
   hours, e.g. 9 for one business day, now reads as half a day) and Save, which
   stores the new unit. Nothing else to set up.
+<a id="operator-script-property-kpi-bands"></a>
+- **Script Property `KPI_BANDS`** (optional, app-managed — 28post Batch 1,
+  2026-12-22) — the cut-offs that colour Transfer % and note coverage:
+  `{"transfer": [25, 29, 32, 35], "coverage": [90, 75, 60, 50]}`, four a metric,
+  best first (rising for Transfer %, falling for coverage). Written by
+  Manage → Admin → Config → **KPI colours** (`saveKpiBands`, admin-gated); unset
+  → `CONFIG.KPI_BANDS`, the same numbers. An EMPTY list means that metric is not
+  coloured; it does not fall back to the default. A value that cannot be read
+  colours nothing, is said on the card, and refuses a save until the property is
+  fixed or deleted. A change applies at once on the page that saved it and to
+  other people at their next state refresh. % Answered is not here: its target
+  is the Department Dashboard's
+  ([`Dashboard Standards`](#operator-the-dashboard-standards-tab-cdr-report-workbook)).
+  Nothing to set up.
 <a id="operator-set-script-property-hr-docs-ss-id"></a>
 - **Set Script Property `HR_DOCS_SS_ID`** to a DEDICATED spreadsheet for
   Employee Docs (create an empty one; tabs `EmpDocs` + `DocSignatures`

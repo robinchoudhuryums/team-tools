@@ -2425,7 +2425,11 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   collapse every month and "recover" on the 31st. The day CLAMPS DOWN into a
   shorter month (Mar 31 → Feb 28/29), so the comparison can only under-report.
   **Volumes carry the arrow but no colour** — call load is not the rep's to be
-  judged on, and % Answered already carries that dimension's verdict. The card
+  judged on, and % Answered already carries that dimension's verdict.
+  **AMENDED (28post Batch 1, 2026-12-22):** the tone rule above is replaced —
+  Transfer % is judged in five steps by the KPI cut-offs and % Answered through
+  `mtAnswerTone_`; `dashPctTone_`, `CDR_TRANSFER_TARGET_PCT` and
+  `DASH_TONE_SLACK_PP` are deleted — see [p28-b1](#p28-b1). The card
   foot NAMES the window ("vs Jul 1–23"), and a failed comparison read says
   "comparison unavailable" rather than silently dropping the arrows (INV-187);
   that round is also never cached (INV-129). MEASURED detail: `.dash-kpis` is
@@ -4571,6 +4575,9 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   grid), and Punctuality passes its own 90/75 — the doc's "reuse the mechanism, not
   the numbers", which the old `mPctClass_` could not do because its lower band was a
   hardcoded 50. Pinned by PR1-2/PR1-3 + the rewritten `#2` metrics pin.
+  **AMENDED (28post Batch 1, 2026-12-22):** `mtPctTone_` still serves
+  Punctuality's three colours; % Answered goes through `mtAnswerTone_`, and
+  Transfer % and coverage through the five-step `mtBandTone_` — [p28-b1](#p28-b1).
 - <a id="admin-sheet-viewer-tier-2-getadminsheetview"></a>**Admin sheet viewer (Tier 2 — `getAdminSheetView`).** A manager-gated
   (INV-02/31), read-only, PHI-free in-app table view of a SAFE, **allowlisted**
   tab, surfaced as the Call Notes → Admin **"Sheets"** sub-tab
@@ -8545,6 +8552,15 @@ pick them up without re-deriving the context.
   - **The server decides the missing count (SF-6).** `noteMissing` ships beside the percentage on the same basis (filler out); the rep is still told no filler count — FO round 3's decision stands. A payload without the field falls back to the raw difference, for a five-minute cached result from before the deploy.
   - **Every writer is classified (SF-7).** Clears the kept day, touches only today, or writes nothing counted — a derived net holds the list. A hand-typed dated row waits out the six hours; RM-3 carries it (FO-28-70).
   - **A warning has a reader (SF-10).** The import-date warning joins the sticky toast, and the preview says when it could not read the standing note.
+
+- <a id="p28-b1"></a>**28post Batch 1: Transfer % and note coverage are coloured in five steps at the operator's cut-offs, by one rule on every surface, and the cut-offs are edited in the app (operator 2026-12-22).** The Dashboard's Transfer % was toned in three colours against a 20% target in CONFIG and Stats did not colour it at all, so one figure read differently on two pages. Coverage was three colours at 80 and 50, typed into two files.
+  - **The bands are the operator's.** Transfer % (lower is better): up to 25 green, to 29 light green, to 32 amber, to 35 light red, above that red. Coverage: 90 and up green, from 75 light green, from 60 amber, above 50 light red, 50 and below red. A figure ON a cut-off takes the better colour, except coverage at its last one, as the operator wrote it.
+  - **One rule, one way to ask it.** `mtBandTone_(value, cuts, lowerIsBetter)` and `kpiTone_('transfer' | 'coverage', value)` in the shell; no surface holds a number (INV-616). `mtAnswerTone_` is the same for % Answered, which keeps THREE colours: its target is the Department Dashboard's published one (H2), and two more steps would be cut-offs nobody published. `dashPctTone_`, `DASH_TONE_SLACK_PP` and `CDR_TRANSFER_TARGET_PCT` are gone.
+  - **Editable, and off by emptying.** `CONFIG.KPI_BANDS` holds the defaults; the `KPI_BANDS` Script Property, written by Admin → Config → KPI colours, replaces them. An emptied metric is EMPTY, never its default (g122), and a stored value that cannot be read colours nothing and is said on the card.
+  - **Shipped on the employee state, not on a metrics payload.** Metrics payloads are cached for hours, so a changed cut-off would have waited for them. A page left open keeps the old ones until its next state refresh.
+  - **Counts carry no colour.** Stats toned Answered green and Missed amber whatever they were. A colour is a verdict and a count has no target, so both now read as on the Dashboard cards.
+  - **The Team table has a Transfer % column (FO-28-75, operator's word).** Beside the Transfers count, as a column of its own rather than a suffix, so it sorts and copies like % Ans. A rep with no transfer row reads "—", never 0%, and sorts below a real 0%. It is drawn when the Transfers column is.
+  - **The two greens are held apart by measurement.** The first pair differed by 6.8 (OKLab distance ×100) in light mode. The operator asked for more, so green went deeper and light green yellower: 13.2 light, 16.2 dark. A pin keeps both modes at 12 or more, beside the 4.5:1 contrast each tone keeps on its own tint. A lighter light green was not possible: as text on white it would fail that contrast.
 
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`

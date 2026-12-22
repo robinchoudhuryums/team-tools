@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-22 — 28post Batch 1 (KPI colours)
+
+Adds ONE optional Script Property, `KPI_BANDS`, written by the app; nothing to set up. Only Team Tools needs a push and a New version. The handbook app's copied style files changed too, in colours it does not use, so its push can wait for the next one. **What the operator will notice:**
+- Transfer % and note coverage have five colours, the same on the Dashboard and Stats. Hover a coloured figure to read the cut-offs.
+- A team at 24% transfers was amber against the old 20% target and is green now.
+- Coverage: 80–89% was green and is light green, 75–79% was amber and is light green, 50–59% was amber and is light red. The "Coverage below …" line under the Stats figures now appears below 75%, not 80%.
+- On Stats, the Answered and Missed counts have no colour, and % Answered is coloured on the large figure.
+- Stats → Team has a Transfer % column beside Transfers, also in the copied table.
+- Manage → Admin → Config → KPI colours edits the cut-offs with no deploy.
+
 ## 2026-12-17 — Cycle 28 Batch 18 (FO-27-4: the seams audit's open defects, rebuilt)
 
 Adds NO operator state to set — no Script Property, tab, column or trigger. Only Team Tools carries changes: push Team Tools and cut a New version (it deploys with Batches 4–17). **What the operator will notice:**

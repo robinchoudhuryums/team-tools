@@ -14,7 +14,7 @@ CHANGES:
 28post-1 | styles_design_tokens.html, styles.html | Five `--kpi-*` colours with tints, light and dark
 
 TEST RESULTS: passed — Node 2154, DOM 610, server lint, cycle close-out and handbook-copy checks clean; the visual CI gate passes (44 scenarios), and the Dashboard, Stats (Me, Team) and the new Admin card were looked at, light and dark, no text under its contrast minimum. Three pins bite-checked (a figure on a cut-off; an unreadable store; the Dashboard's Transfer % colour). The full visual matrix and the Apps Script editor suite were not run; S275 not walked in a deployed project
-REGRESSION RISKS: (1) A team at 24% Transfer was red-ish against the old 20% target and is green now — the operator's numbers, not a defect. (2) The coverage colours are stricter in the middle: 75–79% was amber in places and is light green now; 50–59% was amber and is light red. (3) The Punctuality page's percentage cells share the metrics colour classes, so their green, amber and red shift slightly in shade; their bands (90 / 75) did not change. (4) A page left open keeps the old cut-offs until its next state refresh.
+REGRESSION RISKS: (1) A team at 24% Transfer was amber against the old 20% target and is green now — the operator's numbers, not a defect. (2) The coverage colours are stricter in the middle: 75–79% was amber in places and is light green now; 50–59% was amber and is light red. (3) The Punctuality page's percentage cells share the metrics colour classes, so their green, amber and red shift slightly in shade; their bands (90 / 75) did not change. (4) A page left open keeps the old cut-offs until its next state refresh.
 INVARIANTS AT RISK: None. INV-211 and INV-217 reworded (they named the deleted Clock-only tone); INV-136 names `saveKpiBands`; INV-616 and S275 added.
 NET SCORE: 0 production fixes − 0 new failure modes = 0 (operator-requested capability; the two pages disagreeing on colour was a design gap, not counted as a fix)
 
@@ -24,7 +24,7 @@ OPERATOR ACTIONS / DEPLOY:
 Deploy: `CLASP=clasp npm run push:prod`, then Deploy → Manage deployments → New version. The handbook app's two copied style files changed too (unused colours only) — its push can wait for the next one.
 
 FOLLOW-ON ITEMS:
-- FO-28-75 | web-app/metrics/script_metrics.html: Team table — the Transfers column shows only a count, so a rep's Transfer % has no colour there; adding the rate beside the count (it is already in the payload) would let it carry one | → decision
+- FO-28-75 | web-app/metrics/script_metrics.html: Team table — the Transfers column shows only a count, so a rep's Transfer % has no colour there; adding the rate beside the count (it is already in the payload) would let it carry one | → DONE 2026-12-22 on the operator's word: a Transfer % column of its own. The same change set the two greens further apart, also at their word
 
 DOCUMENTATION UPDATES NEEDED:
 - docs/design-decisions.md (the Dashboard cards' KPI banding still describes the 20% target and `dashPctTone_`; a 28post Batch 1 entry), docs/gotchas.md g124 / g131 (both name `dashPctTone_`), docs/modules.md (Stats, Admin → Config), docs/operator-state.md (Script Property `KPI_BANDS`), docs/operator-log.md, docs/test-harness-log.md; CLAUDE.md index lines for the decision and the property

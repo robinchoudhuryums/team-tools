@@ -5685,3 +5685,13 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Editor suite:** unchanged; not run.
 - **Bite-checks:** fourteen, all bite, each scoped with `--fn`.
 - **NOT verified:** nothing ran in a deployed project; S274 was not walked.
+
+## 28post Batch 1 — KPI colours (operator 2026-12-22)
+
+- **Pure:** the "28post Batch 1" pins drive the five-step rule at every boundary, `saveKpiBands` (its refusals, the merge, a conflict, an unreadable store), the tone of one figure on Stats and on the Dashboard, and measure each `--kpi-*` pair's contrast in both modes. FO-28-75 extends them to the Team table's Transfer % column (each tone, "—" with no transfer row, its copy, its sort) and to the OKLab distance between green and light green.
+- **`kpiCoreInto_(ctx)`** loads the shared tone functions into a vm context; a test that draws a Stats or Dashboard figure needs it.
+- **Rewritten, not relaxed:** the pins on `dashPctTone_` and its 5-point slack; the Team table's two copied-column lists, which name the new column.
+- **DOM:** one new drive, the Admin → Config card — fill in, save, refused order, emptied metric.
+- **Visual:** no new scenario. The Team table is wider by a column; its scroll cue and pinned Rep column (Cycle 28 F88) are unchanged.
+- **Editor suite:** `saveKpiBands` joined the admin-gate list and `KPI_BANDS` the stashed properties; not run.
+- **NOT verified:** nothing ran in a deployed project; S275 was not walked.
