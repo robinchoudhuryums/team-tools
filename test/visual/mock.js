@@ -781,6 +781,7 @@ function runRecAgo(msAgo, notes) {
       // field (INV-185); false = a normal working day, the scenario's intent.
       offToday: false,
       halfDayOff: null,   // T5 (cycle 22) — a half day is not a day off; the reminder plan changes instead
+      kpiBands: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] },   // 28post Batch 1 — CONFIG.KPI_BANDS
       halfDayMinHours: 4, // T5 rework — CONFIG.PTO_HOURS_PER_DAY / 2
       // Operator 2026-08-31 — today's PENDING punch-adjustment requests. EMPTY
       // is the common case (and what every existing scenario should show); the
@@ -1160,7 +1161,7 @@ function runRecAgo(msAgo, notes) {
       };
     })(),
     // The dashboard payload mirrors the server contract, INCLUDING the
-    // 2026-08-12 additions (prev / alertThreshold / transferTarget) — a fixture
+    // 2026-08-12 additions (prev / alertThreshold) — a fixture
     // that omits them makes the banded + delta render unshootable (INV-185).
     // Values are chosen to put a GOOD card beside a WARN/CRIT one in one shot.
     getDashboardMetrics: function (period) {
@@ -1172,7 +1173,7 @@ function runRecAgo(msAgo, notes) {
         prev: mtd ? { from: daysAgo(53), to: daysAgo(31), label: 'Jul 1–23',
           own: { answered: 36, missed: 8, pctAnswered: 81.8, attSeconds: 295, transferPct: 9.4 },
           team: { answered: 402, missed: 33, pctAnswered: 82.1, attSeconds: 248, transferPct: 21.7 } } : null,
-        prevUnavailable: false, alertThreshold: 85, transferTarget: 20,
+        prevUnavailable: false, alertThreshold: 85,
         cohort: 8, kpiMinCohort: 1, from: daysAgo(period === 'ytd' ? 200 : (mtd ? 23 : 1)),
         // M8 (cycle 22): MTD/YTD run to TODAY and carry dataThrough (the last
         // day the CDR holds) — the projection's denominator; yesterday is one day.
@@ -2750,14 +2751,15 @@ function runRecAgo(msAgo, notes) {
       deptSla: { defaultDays: 2, targets: { Billing: 1 }, legacy: false, businessDayHours: 9, departments: ['Billing', 'Shipping', 'Resupply'] },   // M6: working days
       // F15 (Cycle 28): adminCfgStamps_'s shape — a digest per card, sent back by its save.
       cfgStamps: { departmentEmails: 'd1', stateTaxRates: 'd2', updateSuggestions: 'd3', emailTemplates: 'd4', externalLinks: 'd5', autoTagRules: 'd6',
-        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12' },
+        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12', kpiBands: 'd13' },
+      kpiBands: { live: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] }, seed: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] }, unreadable: [] },   // 28post Batch 1
       // Batch Q — propBudgetsFor_(ADMIN_PROP_KEYS_)'s shape (INV-185): every
       // editor shows the STORED value's size. One key deliberately past 80%
       // so the warn tone is on camera, the rest comfortable.
       propValueMax: 9000,
       propBudget: (function () {
         var b = {}, sizes = { CN_DEPARTMENT_EMAILS: 180, CN_STATE_TAX_RATES: 64, CN_UPDATE_SUGGESTIONS: 120,
-          CN_EMAIL_TEMPLATES: 7620, CN_EXTERNAL_LINKS: 96, CN_AUTO_TAG_RULES: 310, DR_SLA_TARGETS: 28,
+          CN_EMAIL_TEMPLATES: 7620, CN_EXTERNAL_LINKS: 96, CN_AUTO_TAG_RULES: 310, DR_SLA_TARGETS: 28, KPI_BANDS: 56,
           SPANISH_INBOX_MEMBERS: 44, SHIFT_BREAK_SCHEDULES: 640, QA_SCORECARD_CRITERIA: 410,
           QA_MEMBERS: 22, CN_FEATURE_FLAGS: 58, CN_ARCHIVED_TAGS: 0 };
         Object.keys(sizes).forEach(function (k) {

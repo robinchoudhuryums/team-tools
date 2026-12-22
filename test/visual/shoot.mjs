@@ -822,6 +822,9 @@ const SCENARIOS = [
   ['admin-config-light-wide', { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'light', '', "cnAdminTab_('config')"],
   // 26post L: the folded Config cards two to a row in People, Email and Data — an open card spans its row; one column at 960px.
   ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
+  // 28post Batch 1 — the KPI colour editor, open.
+  ['admin-config-kpi-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('kpi', true); document.querySelector('[data-cfg=\"kpi\"]').scrollIntoView(); }, 400)"],
+  ['admin-config-kpi-dark-mobile',  { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('kpi', true); document.querySelector('[data-cfg=\"kpi\"]').scrollIntoView(); }, 400)"],
   ['admin-config-light-half',       { tool: 'manage', tab: 'callNotesAdmin' }, HALF, 'light', '', "cnAdminTab_('config')"],
   // Cycle 28 F92: scrolled, the jump bar sticks BELOW the tool tab strip — it stuck under it (`covered`).
   ['admin-config-scrolled-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { window.scrollTo(0, 700); }, 400)", { uncovered: ['.cn-cfg-bar', '.tool-tab-bar'] }],

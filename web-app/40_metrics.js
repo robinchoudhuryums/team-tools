@@ -714,6 +714,83 @@ function getCdrDashboardStandard_() {
   return out;
 }
 
+/** PURE (Node-pinned) — 28post Batch 1: one metric's KPI colour cut-offs as
+ *  stored or typed → { cuts: [4 numbers] | null, error }. null cuts with no
+ *  error is "no colours" (nothing given); an error says what is wrong. Four
+ *  numbers 0–100, in the metric's own direction — each worse than the last. */
+function kpiBandCuts_(key, list) {
+  const label = key === 'transfer' ? 'Transfer %' : 'Coverage';
+  if (list == null) return { cuts: null, error: null };
+  if (!Array.isArray(list)) return { cuts: null, error: label + ': not a list of cut-offs.' };
+  const given = list.filter(function (v) { return v != null && String(v).trim() !== ''; });
+  if (!given.length) return { cuts: null, error: null };
+  if (list.length !== 4 || given.length !== 4) return { cuts: null, error: label + ': fill in all four cut-offs, or leave all four empty for no colours.' };
+  const n = list.map(Number);
+  if (n.some(function (v) { return !isFinite(v) || v < 0 || v > 100; })) return { cuts: null, error: label + ': each cut-off is a percentage from 0 to 100.' };
+  const lower = key === 'transfer';
+  for (let i = 1; i < n.length; i++) {
+    if (lower ? n[i] <= n[i - 1] : n[i] >= n[i - 1]) {
+      return { cuts: null, error: label + ': the cut-offs must go ' + (lower ? 'up' : 'down') + ' from green to red (' + n.join(', ') + ').' };
+    }
+  }
+  return { cuts: n, error: null };
+}
+/** The KPI colour cut-offs in force: { transfer, coverage }, each four numbers
+ *  or null (no colours). Script Property KPI_BANDS over CONFIG.KPI_BANDS, per
+ *  metric. A stored value that cannot be read colours NOTHING — never the
+ *  defaults, which would be a verdict against numbers nobody set (g122); the
+ *  Admin card names it (`unreadable`). */
+function kpiBandsFull_() {
+  const out = { bands: {}, unreadable: [] };
+  let stored = null, bad = false;
+  const raw = PropertiesService.getScriptProperties().getProperty('KPI_BANDS');
+  if (raw) {
+    try { stored = JSON.parse(raw); } catch (e) { bad = true; }
+    if (!bad && (!stored || typeof stored !== 'object' || Array.isArray(stored))) bad = true;
+  }
+  Object.keys(CONFIG.KPI_BANDS).forEach(function (k) {
+    if (bad) { out.bands[k] = null; out.unreadable.push(k); return; }
+    const own = stored && Object.prototype.hasOwnProperty.call(stored, k);
+    const r = kpiBandCuts_(k, own ? stored[k] : CONFIG.KPI_BANDS[k]);
+    out.bands[k] = r.cuts;
+    if (r.error) out.unreadable.push(k);
+  });
+  return out;
+}
+function getKpiBands_() { return kpiBandsFull_().bands; }
+/** The Admin card's view: what is in force, the defaults, and any metric whose
+ *  stored cut-offs could not be read. */
+function kpiBandsAdminView_() {
+  const full = kpiBandsFull_();
+  return { live: full.bands, seed: CONFIG.KPI_BANDS, unreadable: full.unreadable };
+}
+/** Admin-gated (INV-136 / INV-57 family) — 28post Batch 1: save the KPI colour
+ *  cut-offs, `{ transfer: [4] | null, coverage: [4] | null }`. Both metrics are
+ *  stored whole; null (or four empty boxes) means no colours for that metric.
+ *  A metric another admin changed meanwhile is merged by name (F15). Reaches
+ *  each open page with its next state read. */
+function saveKpiBands(map, baseline) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
+    if (map == null || typeof map !== 'object' || Array.isArray(map)) return { success: false, error: 'Invalid KPI cut-offs.' };
+    const clean = {};
+    const keys = Object.keys(CONFIG.KPI_BANDS);
+    for (let i = 0; i < keys.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(map, keys[i])) return { success: false, error: 'Invalid KPI cut-offs.' };
+      const r = kpiBandCuts_(keys[i], map[keys[i]]);
+      if (r.error) return { success: false, error: r.error };
+      clean[keys[i]] = r.cuts;
+    }
+    const w = adminCfgSave_('kpiBands', clean, baseline, { merge: 'map', current: getKpiBands_,
+      write: function (v) { propSetBounded_('KPI_BANDS', JSON.stringify(v), { hint: 'shorten the cut-offs' }); } });
+    if (w.refusal) return w.refusal;
+    const said = keys.map(function (k) { return k + ' ' + (w.value[k] ? w.value[k].join('/') : 'no colours'); }).join('; ');
+    writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
+      'Updated KPI colours (' + said + (w.merged ? ', merged with a change saved meanwhile' : '') + ')', emp.email);
+    return { success: true, bands: w.value, stamp: w.stamp, merged: w.merged };
+  } catch (err) { return { success: false, error: err.message }; }
+}
 /** PURE (Node-pinned): the standard's fields as the endpoints ship them --
  *  null target/band when the standard is not available, so a client renders
  *  nothing rather than a number nobody set. */
@@ -2318,12 +2395,10 @@ function getDashboardMetrics(periodKey) {
       kpiMinCohort: MIN_COHORT,
       // Operator 2026-08-12: the KPI banding thresholds ride the payload so the
       // client never mirrors a number the operator can change (INV-186 shape).
-      // transferTarget is null when CONFIG leaves it unset → the client renders
-      // Transfer % with no tone at all rather than one nobody chose.
+      // (Transfer % is coloured by the KPI cut-offs, which ride getEmployeeState.)
       alertThreshold: ship.alertThreshold,   // H2: the published dashboard standard, null = none
       alertBand: ship.alertBand,
       standardSource: ship.standardSource,
-      transferTarget: (CONFIG.CDR_TRANSFER_TARGET_PCT == null) ? null : CONFIG.CDR_TRANSFER_TARGET_PCT,
       prev: prev,
       prevUnavailable: prevUnavailable,
     };

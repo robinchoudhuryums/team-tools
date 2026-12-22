@@ -1744,6 +1744,10 @@ function getEmployeeState() {
       // gates the qaQueue tab. Agents stay outside in v1 (operator decision:
       // they do not see their reviews yet).
       canSeeQa: canSeeQa_(emp),
+      // 28post Batch 1 — the KPI colour cut-offs, once for every page that shows
+      // Transfer % or coverage. Here, not in the metrics payloads: those are
+      // cached for hours, and a saved change must not wait for them.
+      kpiBands: getKpiBands_(),
       // 22post E — the Dashboard layout defaults that bear on this employee:
       // their manager's team default, and (for a manager) the one they saved.
       // The client resolves own → team → base, so null is always safe.

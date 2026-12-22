@@ -606,6 +606,14 @@
   .cn-cfg-dirty[hidden] { display: none; }
   .cn-cfg-body { padding: 0 20px 16px; }
   .cn-cfg-body[hidden] { display: none; }
+  /* 28post Batch 1 — the KPI colour editor's rows. */
+  .cn-kpi-row { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0 0 10px; min-width: 0; }
+  .cn-kpi-row legend { font-size: 13px; font-weight: 600; color: var(--ink); padding: 0 6px; }
+  .cn-kpi-row legend span { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .cn-kpi-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; align-items: end; }
+  .cn-kpi-cuts .field { margin: 0; min-width: 0; }
+  .cn-kpi-cuts .kpi-t { font-weight: 700; }
+  .cn-kpi-last { font-size: 12px; color: var(--muted); padding-bottom: 9px; }
   .cn-cfg-body .btn-modal-ok { flex: 0 0 auto; width: auto; min-width: 140px; margin-left: auto !important; }
   /* the retention panel brings its own card; inside the fold it drops that chrome and its first heading */
   .cn-cfg-card[data-cfg="retention"] #cn-admin-retention > div:first-child { border: 0; padding: 0; margin: 0; background: none; }
@@ -15921,7 +15929,7 @@ var CN_CFG_GROUPS = [
   { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'], pairs: true },
   { key: 'schedules', label: 'Schedules',           cards: ['breaks'] },
   { key: 'reference', label: 'Reference & AI',      cards: ['datatables', 'ai', 'taxrates', 'autotags'] },
-  { key: 'features',  label: 'Features & QA',       cards: ['flags', 'qacrit'] },
+  { key: 'features',  label: 'Features & QA',       cards: ['flags', 'kpi', 'qacrit'] },
   { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'], pairs: true },
 ];
 // 26post L (operator 2026-12-09): in the three groups marked `pairs`, folded
@@ -15932,10 +15940,10 @@ var CN_CFG_GROUPS = [
 var CN_CFG_OPEN_DEFAULT = { team: true };
 // The cards whose edits are settings a Save stores — they carry the Unsaved chip.
 var CN_CFG_SAVES = { flags: 1, depts: 1, taxrates: 1, suggestions: 1, templates: 1, links: 1, autotags: 1,
-  sla: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1 };
+  sla: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1, kpi: 1 };
 var CN_CFG_PROP = { depts: 'CN_DEPARTMENT_EMAILS', taxrates: 'CN_STATE_TAX_RATES', suggestions: 'CN_UPDATE_SUGGESTIONS',
   templates: 'CN_EMAIL_TEMPLATES', links: 'CN_EXTERNAL_LINKS', autotags: 'CN_AUTO_TAG_RULES', sla: 'DR_SLA_TARGETS',
-  spanish: 'SPANISH_INBOX_MEMBERS', breaks: 'SHIFT_BREAK_SCHEDULES', qacrit: 'QA_SCORECARD_CRITERIA', qamembers: 'QA_MEMBERS' };
+  spanish: 'SPANISH_INBOX_MEMBERS', breaks: 'SHIFT_BREAK_SCHEDULES', qacrit: 'QA_SCORECARD_CRITERIA', qamembers: 'QA_MEMBERS', kpi: 'KPI_BANDS' };
 
 /** PURE (Node-pinned) — a card's summary line from the config payload:
  *  {text, tone} — tone 'warn' when the folded card needs a look. */
@@ -15961,6 +15969,11 @@ function cnCfgSummary_(key, cfg) {
     text = sm ? pl(sm, 'member', 'members') : 'No members — any reply counts as resolved';
     if (!sm) tone = 'warn';
   } else if (key === 'qamembers') text = n(cfg.qaMembers) ? pl(n(cfg.qaMembers), 'reviewer', 'reviewers') + ' besides the managers' : 'Managers only';
+  else if (key === 'kpi' && cfg.kpiBands) {
+    var kb = cfg.kpiBands, kl = kb.live || {};
+    text = 'Transfer ' + (kl.transfer ? kl.transfer.join(' / ') : 'no colours') + ' · Coverage ' + (kl.coverage ? kl.coverage.join(' / ') : 'no colours');
+    if (n(kb.unreadable)) { text = 'Saved cut-offs could not be read — no colours are shown'; tone = 'warn'; }
+  }
   else if (key === 'qacrit') text = pl(n((cfg.qaCriteria || {}).live), 'criterion', 'criteria');
   else if (key === 'ai' && cfg.kbAi) {
     if (!cfg.kbAi.hasKey) { text = 'API key not set — the card stays off'; tone = 'warn'; }
@@ -16329,6 +16342,18 @@ function cnRenderAdminBody_(cfg) {
       '<div id="cn-admin-sla-list">' + cnRenderDeptSlaRows_(cfg.deptSla || {}) + '</div>' +
       cnPropBudgetHtml_(cfg, 'DR_SLA_TARGETS') +
       '<button class="btn-modal-ok" id="cn-admin-save-sla" style="margin:0;margin-top:10px">Save SLA targets</button>' +
+    '</div>' +
+
+    // 28post Batch 1 (operator 2026-12-22) — the KPI colour cut-offs.
+    '<div class="cn-cfg-card" data-cfg="kpi">' +
+      '<div class="day-section-label" style="margin-bottom:10px">' + icon('chart', 14) + ' KPI colours</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">The colours of Transfer % and note coverage on the Dashboard cards, the Stats page and the Call Notes statistics. A figure exactly on a cut-off takes the better colour; coverage at the last cut-off is red. Leave all four boxes of a row empty for no colours. % Answered is not set here: it follows the Department Dashboard\'s own standard.</div>' +
+      '<div id="cn-admin-kpi-rows">' + cnRenderKpiBandRows_(cfg.kpiBands || {}) + '</div>' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap">' +
+        '<button class="refresh-btn" type="button" id="cn-admin-kpi-seed">Fill in the defaults</button>' +
+        cnPropBudgetHtml_(cfg, 'KPI_BANDS') +
+        '<button class="btn-modal-ok" id="cn-admin-save-kpi" style="margin:0">Save KPI colours</button>' +
+      '</div>' +
     '</div>' +
 
     // Spanish bilingual members (operator 2026-08-18) — the in-app editor for
@@ -17039,6 +17064,37 @@ function cnRenderAdminBody_(cfg) {
     }).then(function (ok) { if (ok) go(); });
   });
 
+  var kpiSeedBtn = document.getElementById('cn-admin-kpi-seed');
+  if (kpiSeedBtn) kpiSeedBtn.addEventListener('click', function () {
+    var seed = (cfg.kpiBands && cfg.kpiBands.seed) || {};
+    document.querySelectorAll('#cn-admin-kpi-rows .cn-admin-kpi-cut').forEach(function (inp) {
+      var list = seed[inp.getAttribute('data-kpi')] || [];
+      inp.value = list[Number(inp.getAttribute('data-i'))] != null ? list[Number(inp.getAttribute('data-i'))] : '';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));   // the card's Unsaved chip
+    });
+  });
+  var kpiSaveBtn = document.getElementById('cn-admin-save-kpi');
+  if (kpiSaveBtn) kpiSaveBtn.addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true; btn.textContent = 'Saving…';
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false; btn.textContent = 'Save KPI colours';
+        if (!cnCfgSaveToast_(res, 'KPI colours saved — other open pages follow at their next refresh')) return;
+        cnCfgSaved_('kpi');
+        cnCfgRebase_(cfg, 'kpiBands', res);
+        if (cfg.kpiBands && res.bands) { cfg.kpiBands.live = res.bands; cfg.kpiBands.unreadable = []; }
+        if (empState && res.bands) empState.kpiBands = res.bands;   // this page's own figures
+        var unread = document.querySelector('[data-kpi-unreadable]');
+        if (unread) unread.remove();
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false; btn.textContent = 'Save KPI colours';
+        showToast((err && err.message) || 'Save failed', 'toast-error');
+      })
+      .saveKpiBands(cnCollectKpiBands_(), cnCfgBaseline_(cfg, 'kpiBands', (cfg.kpiBands && cfg.kpiBands.live) || {}));   // F15
+  });
+
   var slaSaveBtn = document.getElementById('cn-admin-save-sla');
   if (slaSaveBtn) slaSaveBtn.addEventListener('click', function () {
     var btn = this;
@@ -17068,6 +17124,41 @@ function cnRenderAdminBody_(cfg) {
   });
 }
 
+/** 28post Batch 1 — the KPI colour rows: four cut-offs per metric, each
+ *  labelled in the colour it ends, and the fifth colour in words. */
+var CN_KPI_ROWS = [
+  { key: 'transfer', label: 'Transfer %', lead: 'lower is better', rel: ['up to', 'up to', 'up to', 'up to'], last: 'above that' },
+  { key: 'coverage', label: 'Note coverage', lead: 'higher is better', rel: ['from', 'from', 'from', 'above'], last: 'at that or lower' },
+];
+var CN_KPI_COLOURS = [['good', 'Green'], ['okay', 'Light green'], ['warn', 'Amber'], ['poor', 'Light red'], ['crit', 'Red']];
+function cnRenderKpiBandRows_(kb) {
+  kb = kb || {};
+  var live = kb.live || {}, seed = kb.seed || {};
+  var bad = (kb.unreadable || []).length;
+  return (bad ? '<div data-kpi-unreadable="1" style="font-size:12px;color:var(--warning-deep);margin-bottom:10px">' + icon('warning', 11) +
+      ' The saved cut-offs could not be read, so these figures are shown with no colour. Fill in the cut-offs and save.</div>' : '') +
+    CN_KPI_ROWS.map(function (m) {
+      var cuts = live[m.key] || [], def = seed[m.key] || [];
+      return '<fieldset class="cn-kpi-row"><legend>' + esc(m.label) + ' <span>' + esc(m.lead) + '</span></legend>' +
+        '<div class="cn-kpi-cuts">' + m.rel.map(function (rel, i) {
+          var c = CN_KPI_COLOURS[i], id = 'cn-kpi-' + m.key + '-' + i;
+          return '<div class="field"><label for="' + id + '"><span class="kpi-t kpi-t-' + c[0] + '">' + c[1] + '</span> ' + rel + '</label>' +
+            '<input type="number" min="0" max="100" step="0.1" id="' + id + '" class="cn-admin-kpi-cut" data-kpi="' + m.key + '" data-i="' + i + '" value="' +
+            (cuts[i] != null ? esc(String(cuts[i])) : '') + '" placeholder="' + (def[i] != null ? esc(String(def[i])) : '') + '"></div>';
+        }).join('') + '<div class="cn-kpi-last"><span class="kpi-t kpi-t-crit">Red</span> ' + esc(m.last) + '</div></div></fieldset>';
+    }).join('');
+}
+/** The rows as saveKpiBands takes them: four values a metric, null where empty
+ *  (the server refuses a half-filled row by name). */
+function cnCollectKpiBands_() {
+  var map = {};
+  CN_KPI_ROWS.forEach(function (m) { map[m.key] = [null, null, null, null]; });
+  document.querySelectorAll('#cn-admin-kpi-rows .cn-admin-kpi-cut').forEach(function (inp) {
+    var v = String(inp.value || '').trim();
+    if (v !== '') map[inp.getAttribute('data-kpi')][Number(inp.getAttribute('data-i'))] = Number(v);
+  });
+  return map;
+}
 /** PURE (M6) — "2 working days" for the editor copy. */
 function drSlaDaysLabelAdmin_(days) {
   var d = Number(days);

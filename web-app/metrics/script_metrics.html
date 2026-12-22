@@ -68,9 +68,12 @@
   padding: 2px 8px;
   border-radius: var(--radius-sm);
 }
-.m-coverage--high { background: var(--accent-soft); color: var(--success-deep); }
-.m-coverage--mid  { background: var(--warn-soft); color: var(--warning-deep); }
-.m-coverage--low  { background: var(--destructive-soft); color: var(--danger-deep); }
+/* 28post Batch 1 — the coverage scale (kpiTone_), on its own tint; no cut-offs, no tint. */
+.m-coverage--good { background: var(--kpi-good-soft); color: var(--kpi-good); }
+.m-coverage--okay { background: var(--kpi-okay-soft); color: var(--kpi-okay); }
+.m-coverage--warn { background: var(--kpi-warn-soft); color: var(--kpi-warn); }
+.m-coverage--poor { background: var(--kpi-poor-soft); color: var(--kpi-poor); }
+.m-coverage--crit { background: var(--kpi-crit-soft); color: var(--kpi-crit); }
 
 /* ── Sidebar alert badge ────────────────────────────────────────── */
 .m-alert-badge {
@@ -481,7 +484,8 @@
 }
 .m-kpi-label { font-size: 12px; font-weight: 600; color: var(--ink); }
 .m-kpi-vals { font-family: var(--mono); font-size: 11px; }
-.m-kpi-vals .own  { color: var(--accent-ink); font-weight: 700; }
+.m-kpi-vals .own  { font-weight: 700; }
+.m-kpi-vals .own:not(.kpi-t) { color: var(--accent-ink); }   /* a toned rate keeps its tone (28post Batch 1) */
 .m-kpi-vals .team { color: var(--muted); margin-left: 6px; }
 .m-dual-spark { display: block; width: 100%; height: 46px; }
 .m-dual-spark .own-line {
@@ -542,6 +546,7 @@
   font-family: var(--ui); font-size: 11px; color: var(--muted);
   margin-top: 2px;
 }
+.m-row-sub.kpi-t { font-weight: 600; }
 
 /* ── 26post S1 (operator 2026-12-09) — the headline card, in the partner
    dashboard's Company-snapshot layout (call-data-reporting .ov-company-
@@ -559,8 +564,6 @@
 .m-stat-l { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
 .m-stat-v { font-family: var(--mono); font-size: 18px; font-weight: 500; color: var(--ink); line-height: 1.1;
   font-variant-numeric: tabular-nums; font-feature-settings: 'tnum', 'ss01'; overflow-wrap: anywhere; }
-.m-stat-v.good { color: var(--success-deep); }
-.m-stat-v.warn { color: var(--warning-deep); }
 .m-stat-s { font-size: 11px; color: var(--muted); }
 .m-h2-spark { min-width: 0; border-left: 1px dashed var(--line); padding-left: 16px; }
 .m-h2-spark .m-hero-spark { margin-top: 0; padding-top: 0; }
@@ -625,10 +628,10 @@
 .m-row-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .m-row-spark.warn polyline { stroke: var(--warn); }
 
-/* §6 — tri-tone % Answered cells (same thresholds as mCoverageBadge_) */
-.m-pct-high { color: var(--success-deep); font-weight: 700; }
-.m-pct-mid  { color: var(--warning-deep); font-weight: 700; }
-.m-pct-low  { color: var(--danger-deep); font-weight: 700; }
+/* §6 — tri-tone % Answered cells: the KPI scale's green, amber and red, as on the Dashboard cards */
+.m-pct-high { color: var(--kpi-good); font-weight: 700; }
+.m-pct-mid  { color: var(--kpi-warn); font-weight: 700; }
+.m-pct-low  { color: var(--kpi-crit); font-weight: 700; }
 
 /* §6 — sortable + sticky team table */
 .m-table-wrap { max-height: 62vh; overflow: auto; }
@@ -754,8 +757,14 @@ function mPrevWorkdayIso_(baseIso) {
 
 function mCoverageBadge_(pct) {
   if (pct == null) return '';
-  var cls = pct >= 80 ? 'm-coverage--high' : pct >= 50 ? 'm-coverage--mid' : 'm-coverage--low';
-  return '<span class="m-coverage ' + cls + '">' + pct + '% coverage</span>';
+  var tone = kpiTone_('coverage', pct), tip = kpiBandTitle_('coverage');   // 28post Batch 1: the operator's cut-offs
+  return '<span class="m-coverage' + (tone ? ' m-coverage--' + tone : '') + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(pct) + '% coverage</span>';
+}
+/** 28post Batch 1 — is this coverage below the light green? The line under the
+ *  tiles speaks from there down; with no cut-offs set nothing is "low". */
+function mCoverageLow_(pct) {
+  var c = kpiCuts_('coverage');
+  return pct != null && !!c && pct < c[1];
 }
 
 // ── My Stats view ─────────────────────────────────────────────────────
@@ -1048,15 +1057,15 @@ function mRenderMyStats_(data) {
   }
   var myStats = [
     mStatCell_('Rung', c.totalRung),
-    mStatCell_('Answered', c.totalAnswered, 'good'),
-    mStatCell_('Missed', c.totalMissed, c.totalMissed > 0 ? 'warn' : null),
+    mStatCell_('Answered', c.totalAnswered),
+    mStatCell_('Missed', c.totalMissed),
     mStatCell_('Avg talk', c.attFormatted),
     mStatCell_('Total talk', c.tttFormatted),
   ].concat(mSpanishStatCells_(c.spanish, c.totalAnswered, 'my'));
   html += '<div class="m-layout m-layout-h2">';
   html += mHeroCardHtml_({
     label: periodLabel + ' · % Answered',
-    pct: c.pctAnswered, delta: deltaHtml, bw: bwHtml, stats: myStats, spark: sparkHtml,
+    pct: c.pctAnswered, tone: mtAnswerTone_(c.pctAnswered, thr, data.alertBand), delta: deltaHtml, bw: bwHtml, stats: myStats, spark: sparkHtml,
     // 26post S3: days before the Queue Split column are named when the rep has a Spanish figure.
     // FQ8 (cycle 26): a range's figures are the rep's raw daily counts — a
     // partial day in it is named under them (their own days only; never a reason).
@@ -1071,7 +1080,7 @@ function mRenderMyStats_(data) {
   html += data.noteCountUnavailable
     ? mRailRow_('Notes filed', '—', 'warn', 'notes Sheet unreadable — count unavailable')
     : mRailRow_('Notes filed', data.noteCount,
-        data.noteCoverage != null ? data.noteCoverage + '% coverage' : null);
+        data.noteCoverage != null ? data.noteCoverage + '% coverage' : null, null, null, mSubTone_('coverage', data.noteCoverage));
   // Batch 6 (operator 2026-08-25): intake-call count — the explainer beside
   // ATT (intake/order-creation calls run long by nature). Absent field (old
   // cached payload) or null (failed read) → no row; a zero renders (a real
@@ -1087,13 +1096,13 @@ function mRenderMyStats_(data) {
     html += mRailRow_('Transfers', data.transfer.transferred,
       data.transfer.transferPct != null ? data.transfer.transferPct + '% of calls' : null,
       null,
-      isRange ? null : { values: seriesOwn('transferPct') });
+      isRange ? null : { values: seriesOwn('transferPct') }, mSubTone_('transfer', data.transfer.transferPct));
   }
   html += mOutboundRowHtml_(data.outbound, data.outboundUnavailable, data.outboundThrough, data.to || data.date, data.from || data.date);   // M1
   html += '</div>';
   html += '</div>';
 
-  if (data.noteCoverage != null && data.noteCoverage < 80) {
+  if (mCoverageLow_(data.noteCoverage)) {
     // #6 — the hint was a dead end; the Clock strip's "File N missing" CTA
     // already solves this via the CLK_NAV_HINT pattern. Only offered for
     // TODAY in single-day mode — the CN Log view is today-only, so a link
@@ -1102,7 +1111,7 @@ function mRenderMyStats_(data) {
       ? Math.max(0, c.totalAnswered - (data.noteCount || 0)) : 0;
     var showCta = !isRange && data.date === mTodayIso_() && missing > 0;
     html += '<div class="m-hint">' + mCoverageBadge_(data.noteCoverage) +
-      ' &nbsp; Coverage below 80% — some answered calls may not have a corresponding note.' +
+      ' &nbsp; Coverage below ' + esc(kpiCuts_('coverage')[1]) + '% — some answered calls may not have a corresponding note.' +
       (showCta ? ' <button type="button" class="m-cta-link" onclick="mCoverageCta_()">File them in Call Notes &rarr;</button>' : '') +
       '</div>';
   }
@@ -1192,11 +1201,11 @@ function mDowShort_(iso) {
 // cohort-guarded averages (#5); each chart overlays own (accent) + team
 // (muted dashed). transferPct comes from the separate CSR Transfer sheet.
 var MY_KPI_DEFS = [
-  { key: 'pctAnswered', label: '% Answered', fmt: 'pct' },
+  { key: 'pctAnswered', label: '% Answered', fmt: 'pct', tone: 'answered' },
   { key: 'answered',    label: 'Answered',   fmt: 'int' },
   { key: 'missed',      label: 'Missed',     fmt: 'int' },
   { key: 'attSeconds',  label: 'Avg Talk',   fmt: 'secs' },
-  { key: 'transferPct', label: 'Transfer %', fmt: 'pct' },
+  { key: 'transferPct', label: 'Transfer %', fmt: 'pct', tone: 'transfer' },
 ];
 function mRenderTrendSection_(data, opts) {
   var series = data.series;
@@ -1205,7 +1214,7 @@ function mRenderTrendSection_(data, opts) {
   for (var i = 0; i < MY_KPI_DEFS.length; i++) {
     var def = MY_KPI_DEFS[i];
     var s = series[def.key];
-    if (s && s.length > 1) cards += mKpiTrendCard_(def, s);
+    if (s && s.length > 1) cards += mKpiTrendCard_(def, s, data);
   }
   if (!cards) return '';
   var minN = data.kpiMinCohort || 3;
@@ -1239,13 +1248,20 @@ function mLastNonNull_(series, key) {
   }
   return null;
 }
-function mKpiTrendCard_(def, series) {
+/** 28post Batch 1 — the rep's own latest value takes the Dashboard card's
+ *  colour for the two rates that have one; a volume or a talk time has none. */
+function mKpiTrendTone_(def, v, data) {
+  if (def.tone === 'transfer') return kpiTone_('transfer', v);
+  return def.tone === 'answered' ? mtAnswerTone_(v, data && data.alertThreshold, data && data.alertBand) : '';
+}
+function mKpiTrendCard_(def, series, data) {
   var ownLatest = mLastNonNull_(series, 'own');
   var teamLatest = mLastNonNull_(series, 'team');
   return '<div class="m-kpi-card">' +
     '<div class="m-kpi-top">' +
       '<span class="m-kpi-label">' + esc(def.label) + '</span>' +
-      '<span class="m-kpi-vals"><b class="own">' + esc(mKpiFmt_(def, ownLatest)) + '</b>' +
+      '<span class="m-kpi-vals"><b class="own' + kpiToneClass_(mKpiTrendTone_(def, ownLatest, data)) + '"' +
+        (def.tone === 'transfer' && kpiCuts_('transfer') ? ' title="' + esc(kpiBandTitle_('transfer')) + '"' : '') + '>' + esc(mKpiFmt_(def, ownLatest)) + '</b>' +
         '<span class="team">team ' + esc(mKpiFmt_(def, teamLatest)) + '</span></span>' +
     '</div>' +
     mBuildDualSparkSvg_(series) +
@@ -1559,7 +1575,10 @@ function mAdjInfo_(btn) {
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   box.hidden = !open;
 }
-function mRailRow_(label, value, toneOrSub, sub, spark) {
+/** 28post Batch 1 — what mRailRow_ needs to colour a tile's sub-line: the tone
+ *  of the rate it states and what the colours mean. */
+function mSubTone_(key, v) { return { tone: kpiTone_(key, v), title: v == null ? '' : kpiBandTitle_(key) }; }
+function mRailRow_(label, value, toneOrSub, sub, spark, subTone) {
   var tone = '';
   var subLine = '';
   // Polymorphic 3rd arg: 'good'/'warn'/'crit' → tone class; anything else → sub line.
@@ -1567,7 +1586,8 @@ function mRailRow_(label, value, toneOrSub, sub, spark) {
     tone = toneOrSub;
     if (sub) subLine = '<div class="m-row-sub">' + esc(sub) + '</div>';
   } else if (toneOrSub) {
-    subLine = '<div class="m-row-sub">' + esc(toneOrSub) + '</div>';
+    var st = subTone || {};
+    subLine = '<div class="m-row-sub' + kpiToneClass_(st.tone) + '"' + (st.title ? ' title="' + esc(st.title) + '"' : '') + '>' + esc(toneOrSub) + '</div>';
   }
   var sparkHtml = '';
   if (spark && spark.values) {
@@ -1706,7 +1726,7 @@ function mTeamRepColumns_(data, view) {
     tsv: { head: ['Ans / day', 'Credited days'], val: function (r) {
       return [r.answeredPerDay == null ? '' : Number(r.answeredPerDay).toFixed(1), (mNoCallData_(r) || r.creditedDays == null) ? '' : r.creditedDays]; } } });
   cols.push(
-    { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : (r.totalMissed > 0 ? '<span style="color:var(--warning-deep)">' + esc(r.totalMissed) + '</span>' : '0'); },
+    { key: 'totalMissed', label: 'Missed', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalMissed); },
       tsv: { head: ['Missed'], val: function (r) { return [blankIf(mNoCallData_(r), r.totalMissed)]; } } },
     { key: 'pctAnswered', label: '% Ans', numeric: true, sortable: true, cell: function (r) { return (r.pctAnswered == null) ? '<span style="color:var(--muted)">—</span>' : '<span class="' + mPctClass_(r.pctAnswered, thr, band) + '">' + esc(r.pctAnswered) + '%</span>'; },
       tsv: { head: ['% Ans'], val: function (r) { return [r.pctAnswered != null ? r.pctAnswered + '%' : '']; } } },
@@ -2066,20 +2086,14 @@ function mLoadTeamMetrics_(opts) {
     .getTeamMetrics(from, to);
 }
 
-/** PURE — the Team rail's four call rows. F35 (cycle 26): a window in which
- *  no rep has a call-data row has no call figures — the rows drew "Answered 0"
- *  and "Missed 0" in green for a today the import never holds, which reads as
- *  a team that missed nothing. They are ONE row with no figure and the
- *  reason: not in yet (the report is imported the next morning) or no calls
- *  in the window.
- *  `hasCallData` absent (a payload from before this) draws as before. */
 // ── 26post S1 + S3 (operator 2026-12-09): the headline card ────────────────
 /** PURE — one figure in the card's grid: a label, the value (escaped), an
- *  optional tone ('good' | 'warn'), sub-line and tooltip. */
-function mStatCell_(label, value, tone, sub, title) {
+ *  optional sub-line and tooltip. A count carries no colour, as on the
+ *  Dashboard cards: it is call load, not performance (28post Batch 1). */
+function mStatCell_(label, value, sub, title) {
   return '<div class="m-stat"' + (title ? ' title="' + esc(title) + '"' : '') + '>' +
     '<span class="m-stat-l">' + esc(label) + '</span>' +
-    '<span class="m-stat-v' + (tone ? ' ' + tone : '') + '">' + esc(value == null ? '—' : value) + '</span>' +
+    '<span class="m-stat-v">' + esc(value == null ? '—' : value) + '</span>' +
     (sub ? '<span class="m-stat-s">' + esc(sub) + '</span>' : '') + '</div>';
 }
 /** PURE (Node-pinned) — the card: the kicker, then the % with its target line,
@@ -2089,7 +2103,7 @@ function mHeroCardHtml_(o) {
   return '<div class="m-hero m-hero2">' +
     '<div class="m-hero-label">' + o.label + '</div>' +
     '<div class="m-h2-row">' +
-      '<div class="m-h2-pct"><div class="m-hero-value">' + mPctValueHtml_(o.pct) + '</div>' + (o.delta || '') + (o.bw || '') + '</div>' +
+      '<div class="m-h2-pct"><div class="m-hero-value' + kpiToneClass_(o.tone) + '">' + mPctValueHtml_(o.pct) + '</div>' + (o.delta || '') + (o.bw || '') + '</div>' +
       '<div class="m-h2-stats">' + (o.stats || []).join('') + '</div>' +
       (o.spark ? '<div class="m-h2-spark">' + o.spark + '</div>' : '') +
     '</div>' +
@@ -2160,7 +2174,7 @@ function mSpanishStatCells_(sp, answered, scope) {
   var share = answered > 0 ? Math.round((sp.answered / answered) * 100) : null;
   var who = scope === 'team' ? 'the team’s' : 'your';
   return [mStatCell_('Spanish', sp.answered,
-    null, share != null ? share + '% of answered' : null,
+    share != null ? share + '% of answered' : null,
     sp.answered + ' of ' + who + ' answered calls came in on the Spanish queue (A_Q_Spanish) — ' + sp.missed + ' missed, ' +
       (sp.attSec != null ? 'avg talk ' + mFmtTalk_(sp.attSec) + '. ' : '') +
       'They are inside the totals beside this figure, never added to them.')];
@@ -2190,20 +2204,20 @@ function mSplitChipHtml_(info, qs) {
 function mTeamStatCells_(t, multiDay, isManager) {
   if (t && t.hasCallData === false) {
     var span = multiDay ? 'this range' : 'this day';
-    return [mStatCell_('Calls', '—', null, t.callDataPending ? 'Call data for ' + span + ' is not in yet — it is imported the next morning.' : 'No call data for ' + span + '.')];
+    return [mStatCell_('Calls', '—', t.callDataPending ? 'Call data for ' + span + ' is not in yet — it is imported the next morning.' : 'No call data for ' + span + '.')];
   }
   // Cycle 28 F29: a rep is sent no call figure one or two people made.
-  if (mTeamWithheld_(t, 'calls')) return [mStatCell_('Calls', '—', null, mTeamWithheldText_(t, 'took calls', multiDay))];
+  if (mTeamWithheld_(t, 'calls')) return [mStatCell_('Calls', '—', mTeamWithheldText_(t, 'took calls', multiDay))];
   var cells = [
     mStatCell_('Rung', t.rung),
-    mStatCell_('Answered', t.answered, 'good'),
-    mStatCell_('Missed', t.missed, t.missed > 0 ? 'warn' : null),
+    mStatCell_('Answered', t.answered),
+    mStatCell_('Missed', t.missed),
     mStatCell_('Avg talk', t.attFormatted != null ? t.attFormatted : '—'),
     mStatCell_('Total talk', t.tttFormatted),
   ];
   if (t.activeReps != null) {
     var ofM = (!multiDay && t.recentReps != null) ? ' of ' + t.recentReps : '';
-    cells.push(mStatCell_('Active', t.activeReps + ofM, null, null,
+    cells.push(mStatCell_('Active', t.activeReps + ofM, null,
       t.activeReps + ' rep' + (t.activeReps === 1 ? '' : 's') + ' took calls in this ' + (multiDay ? 'range' : 'day') +
       (ofM ? '; ' + t.recentReps + ' took calls in the last 30 days (the denominator)' : '') + '.'));
   }
@@ -2237,16 +2251,6 @@ function mTrendWithheldNote_(trend, cohortMin) {
     (k ? 'fewer than ' + k + ' reps' : 'too few reps') + ' took calls on ' + (n === 1 ? 'it' : 'each') +
     ', so ' + (n === 1 ? 'its figure' : 'their figures') + ' would be one or two people’s own.';
 }
-function mTeamCallRowsHtml_(t, multiDay) {
-  if (t && t.hasCallData === false) {
-    var span = multiDay ? 'this range' : 'this day';
-    var why = t.callDataPending ? 'Call data for ' + span + ' is not in yet — it is imported the next morning.'
-      : 'No call data for ' + span + '.';
-    return mRailRow_('Calls', '—', why);
-  }
-  return mRailRow_('Rung', t.rung) + mRailRow_('Answered', t.answered, 'good') +
-    mRailRow_('Missed', t.missed, t.missed > 0 ? 'warn' : 'good') + mRailRow_('Total talk', t.tttFormatted);
-}
 /** PURE — FQ3 (cycle 26): the Team rail's Transfers row. With no listed rep
  *  holding a transfer row there is no transfer figure: nothing at all beside
  *  "Calls —" (that row already says the day is not in), and "—" with the
@@ -2258,7 +2262,7 @@ function mTeamTransferRowHtml_(t, multiDay) {
     if (t.hasCallData === false) return '';
     return mRailRow_('Transfers', '—', 'no transfer data for this ' + (multiDay ? 'range' : 'day'));
   }
-  return mRailRow_('Transfers', t.transferred, t.transferPct != null ? t.transferPct + '% of calls' : null);
+  return mRailRow_('Transfers', t.transferred, t.transferPct != null ? t.transferPct + '% of calls' : null, null, null, mSubTone_('transfer', t.transferPct));
 }
 function mRenderTeamMetrics_(data) {
   var el = document.getElementById('m-team-content');
@@ -2322,7 +2326,7 @@ function mRenderTeamMetrics_(data) {
   // 26post S1: the Company-snapshot card (see My Stats), the team's figures.
   html += '<div class="m-layout m-layout-h2">';
   html += mHeroCardHtml_({
-    label: heroLabel, pct: t.pctAnswered, delta: deltaHtml, stats: mTeamStatCells_(t, multiDay, !data.repView),
+    label: heroLabel, pct: t.pctAnswered, tone: mtAnswerTone_(t.pctAnswered, thr, data.alertBand), delta: deltaHtml, stats: mTeamStatCells_(t, multiDay, !data.repView),
     spark: (data.trend && data.trend.length > 1) ? '<div class="m-hero-spark">' + mHeroTrendSvg_(data.trend, avg, thr) + '</div>' + mSparkLabelsHtml_(data.trend) : '',
     // 26post S3: the team Spanish figure is a manager's (the rep view carries none), and so is its split chip.
     foot: (!data.repView && t.spanish ? mSplitChipHtml_(data.queueSplit, data.queueSplit) : '') + mAdjustedHtml_(t.adjusted, 'team'),
@@ -2338,7 +2342,7 @@ function mRenderTeamMetrics_(data) {
     : t.noteCountPartial
     ? mRailRow_('Notes filed', t.noteCount, 'warn', 'partial — at least one rep Sheet was unreadable')
     : mRailRow_('Notes filed', t.noteCount,
-        t.noteCoverage != null ? t.noteCoverage + '% coverage' : null);
+        t.noteCoverage != null ? t.noteCoverage + '% coverage' : null, null, null, mSubTone_('coverage', t.noteCoverage));
   // #5 — team transfer volume. Only when the Transfer read succeeded
   // (INV-175: a failed auxiliary read must not render as "0 transfers");
   // transferPct is null without its own-sheet denominator (INV-129).
@@ -2352,9 +2356,9 @@ function mRenderTeamMetrics_(data) {
   html += '</div>';
   html += '</div>';
 
-  if (t.noteCoverage != null && t.noteCoverage < 80) {
+  if (mCoverageLow_(t.noteCoverage)) {
     html += '<div class="m-hint">' + mCoverageBadge_(t.noteCoverage) +
-      ' &nbsp; Team-wide coverage below 80%.</div>';
+      ' &nbsp; Team-wide coverage below ' + esc(kpiCuts_('coverage')[1]) + '%.</div>';
   }
 
   // Per-rep table — manager payloads only. A rep's repView payload stops at

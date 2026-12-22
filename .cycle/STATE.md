@@ -2,20 +2,30 @@
 
 ## Current
 Cycle: 28 — closed 2026-12-17 (reflected net +24 (26 prod fixes − 2 new failure modes; 89 defensive)). The next /broad-scan, /audit or /targeted-audit opens the next cycle.
-Phase: idle
-Scope: —
+Phase: implement
+Scope: 28post — between-cycles operator work after cycle 28: the operator's plan of 2026-12-22 (KPI colours, Dept Request comments, Urgent and Escalation flags, the OOP email tool, Coaching links, badges)
 Test Command: manual
-Estimates: (none yet — each batch's goes here before its first edit)
+Estimates: 28post Batch 1 (KPI colours — five bands for Transfer % and coverage, editable under Admin → Config; the Stats page coloured like the Dashboard cards): M (~4 h) — written before the first edit
 Subsystem cycles since last Seams audit: 2 — the Cycle 28 reflect (1 after the Cycle 27 reflect) (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-17 (close-out of cycle 28 by scripts/cycle-closeout.mjs)
+Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
 
 ## In progress (facts to carry forward — NOT judgments)
 - (none — cycle 28 is closed; its record is the top block of `.cycle/HISTORY.md`)
 
 ## Completed this cycle
-- (none yet)
+- 28post Batch 1 | web-app (config, core, time clock, metrics, Call Notes admin), test/ | KPI colours: five bands for Transfer % and coverage, one rule on the Dashboard and Stats, cut-offs under Admin → Config (block `28post-batch-1-broad-implement.md`)
 
 ## Pending / not yet done
+- **The operator's 28post plan (decisions of 2026-12-22) — order 1 → 2 → 3 → 5 → 4 → 6 → 7 → 8 → 9, doc sync after each batch.** Batch 0 (the handbook push with the installed clasp) is done per the operator.
+  - **Batch 1 — KPI colours (M) — DONE 2026-12-22.** Transfer %: ≤25 green, 25–29 light green, 29–32 amber, 32–35 light red, >35 red. Coverage: ≥90 green, 75–90 light green, 60–75 amber, 50–60 light red, ≤50 red. The Stats page is coloured the same as the Dashboard cards.
+  - **Batch 2 — Dept Request resolve comment (M ~5 h).** An optional comment on the email link's confirm page and on the in-app Mark resolved; it goes into the automated reply (escaped, HTML and plain text), is kept in its own append-only tab, never in an audit row.
+  - **Batch 3 — Urgent = an urgent Dept Request (L ~7 h, after 2).** URGENT banner and `[URGENT]` subject, marked, coloured and sorted first; set automatically when the Issue has the whole word "urgent". Resolving needs a comment: button clicked AND comment left = resolved, the comment in the automated reply; clicked and left without one = NOT resolved and no reply sent. The managers' daily urgent digest stays for unresolved urgent flags. To settle when building: what a department's own email reply and a bulk resolve do to an urgent request (my suggestion: held for a person).
+  - **Batch 5 — OOP email smaller fixes (M ~6 h).** Remove "price effective" (modal, email, plain text); the rep's resolution text first, then the template's details one per row; hover text for the delivery methods (wording drafted for the operator); concise delivery-area text; missing required/suggested fields highlighted; the Payment Processing Tutorial link (handbook 10.19.3) in the MODAL ONLY, not the email. The operator's delivery-area screenshot never arrived — ask for it.
+  - **Batch 4 — Escalation flag (L ~9 h).** With hover text saying what it is. Goes to the rep's OWN manager only (roster column M); a manager who escalates their own note sees it themselves, and so does their manager if they have one. The manager is emailed, with a guard against repeats when a rep flags and unflags (once per note, or a time window).
+  - **Batch 6 — OOP several items on one order (L ~8 h, after 5).** Per-item method and quantity, a grand total; old single-item drafts keep working.
+  - **Batch 7 — OOP item pictures larger in the modal and inline in the email (M ~4 h, after 6).**
+  - **Batch 8 — Coaching: handbook sections on a coaching item (M ~4 h).** A searchable picker, a trailing column, chips; not in the recap email at first.
+  - **Batch 9 — Badges (L ~10 h, last).** Monthly badges (most answered = the raw total) and the positive-review badge (a manager awards it) are visible to everyone; the daily 100%-answered badge (at least 30 calls, `missed === 0`, never the rounded rate) only to its holder and managers. The operator wants to see MOCKS of the badge designs when this batch starts. Naming the monthly winner amends INV-124.
 - **The operator's plan of 2026-12-09 (answers the same day) — remaining batches, in order (S2, L, P1, P2, DR, S1 + S3, O1, O2, N and G are built):** **26post FO round 3 is BUILT (2026-12-10). Next: the Seams audit.** Batch C (FO-26-104) skipped for now; F (FO-26-96) not approved.
 - **Deployed.** Team Tools was pushed with a New version after pull request 310 (2026-11-24) and again after 311 (2026-11-30); the handbook app was pushed with a New version on 2026-11-24 and a `manual.json` from this branch imported. So every batch through 26post QA-R1 is live. **Not live: 26post QA-R2, R1, R2, R2b, R3** — merged to `main` by pull request 312 (2026-12-02), not deployed — **and R4**, on the working branch only (a pull request needs the operator's ask); then `CLASP=clasp npm run push:prod` + New version (Team Tools only; the handbook copies did not change).
 - **Confirmed working on production by the operator (2026-12-01):** a PDF employee document and a handbook form open (S182 — the checksum-checked pdf.js load); the insurance card reader reads a specimen card (S161); a finished document's copy is made, printed and emailed (S163); the handbook form's Download button (reported with the rest as "confirmed working" — taken as: the PDF arrives, the answer HB4.2 was waiting for); an out-of-pocket eligibility check by address; and recordings part 1 end to end — a real ZIP uploaded, played, scored and shared (S213; this answers FO-26-17, and FO-26-22 for the operator's own ZIP tool). **Every "tell the team" note through cycle 26 has been sent** (reps, managers, admins, the Spanish inbox members, the departments, Sales and PAP, the call-data-reporting owner, handbook readers).
@@ -45,6 +55,7 @@ Updated: 2026-12-17 (close-out of cycle 28 by scripts/cycle-closeout.mjs)
 - **F19 DECIDED + shipped in E2 (2026-10-15).** **F-09 and HR-2 DECIDED 2026-12-17:** F-09 — keep the federal fallback for working-day maths, and the payroll export and the pay-period close say when the federal list was used (Batch 17); HR-2 — dropped (its text is lost; ROADMAP.md marks it). DECIDED and built: a LocationAcceptance city row's Accepts cell decides for the items limited to listed cities (26post, operator 2026-12-08); members' first names are Spanish courtesy words (26post R8, 2026-12-03 — "Gracias Ana" no longer reopens).
 
 ## Open follow-on items
+- FO-28-75 | web-app/metrics/script_metrics.html: the Team table's Transfers column shows only a count, so a rep's Transfer % has no colour there — add the rate beside it? | → decision
 - FO-28-65 | test/visual (matrix fixtures): what a scenario draws depends on the date it is shot — FO-28-27's pair was measurable on 2 days of 29; pin the matrix's date, or run its dark scenarios at several (ST2 / FO-28-11) | → next audit
 - FO-28-66 | test/visual/contrast.cjs: the sweep skips `[aria-disabled="true"]` content without checking the element is inactive — right for FO-28-26's row, a hiding place if misused | → next audit
 - FO-28-42 | web-app/qa/script_qa.html: `.qa-det-left` is sticky at `top: 12px` — the same shape as F92, so it may sit under the tool tab strip when a recording's detail is scrolled. Not measured | → next audit
@@ -312,4 +323,6 @@ Updated: 2026-12-17 (close-out of cycle 28 by scripts/cycle-closeout.mjs)
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
 
 ## Where I left off
+28post Batch 1 is built, committed and pushed on `claude/great-cray-sabpun`; no pull request (the operator has not asked), not deployed. Next: /sync-docs for Batch 1, then Batch 2 (the Dept Request resolve comment) when the operator starts it. FO-28-75 waits on their answer.
+
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.

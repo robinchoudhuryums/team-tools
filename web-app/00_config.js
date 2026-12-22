@@ -259,15 +259,16 @@ const CONFIG = {
   // was tinting the same rate against 92 with a 2-pt band).
   CDR_STANDARDS_TAB: 'Dashboard Standards',
   CDR_DASHBOARD_DEPT: 'CSR',
-  // Dashboard KPI banding (operator 2026-08-12). % Answered is judged against
-  // the published standard above; Transfer % had NO threshold anywhere in the app, so this one is a
-  // starting number the operator should confirm — set it to null to render
-  // Transfer % with NO tone rather than a tone nobody chose (a colour is a
-  // verdict, and a verdict on a number nobody set is worse than no colour).
-  // The band is: at/better than target = good, within the slack = warn, beyond
-  // = crit -- the slack is the published Amber Band for % Answered (H2) and
-  // DASH_TONE_SLACK_PP for Transfer %. LOWER Transfer % is treated as better.
-  CDR_TRANSFER_TARGET_PCT: 20,
+  // KPI colours (28post Batch 1, operator 2026-12-22) — the four cut-offs behind
+  // the five colours green · light green · amber · light red · red. Transfer %
+  // is better LOWER: green at or under the first, then each next colour at or
+  // under its own, red above the last. Coverage is better HIGHER: green at or
+  // over the first, amber at or over the third, light red ABOVE the last and red
+  // at it or under. These are the defaults: Script Property KPI_BANDS, edited in
+  // the app (Manage → Admin → Config → KPI colours), overrides them, and a
+  // metric saved with no cut-offs is shown with no colour (a colour is a
+  // verdict). % Answered is not here — its standard is the published one above.
+  KPI_BANDS: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] },
   // Cycle-14 Phase 4 — queue → department grouping for the Metrics
   // "By department" view. OPERATOR-SUPPLIED (2026-07-31), not inferred: Phase 1
   // deliberately shipped no grouping because guessing it from queue names would
@@ -1654,7 +1655,7 @@ const PROP_WARN_PCT = 80;            // Storage Health warns past this share of 
  *  every key here is written through propSetBounded_ in refuse mode. */
 const ADMIN_PROP_KEYS_ = ['CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'CN_UPDATE_SUGGESTIONS', 'CN_EMAIL_TEMPLATES',
   'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS', 'SHIFT_BREAK_SCHEDULES',
-  'QA_SCORECARD_CRITERIA', 'QA_MEMBERS', 'CN_FEATURE_FLAGS', 'CN_ARCHIVED_TAGS'];
+  'QA_SCORECARD_CRITERIA', 'QA_MEMBERS', 'CN_FEATURE_FLAGS', 'CN_ARCHIVED_TAGS', 'KPI_BANDS'];
 // FormTokens tab schema
 const FT = {
   TOKEN:0, FORM_TYPE:1, RECIPIENT_EMAIL:2, RECIPIENT_NAME:3,

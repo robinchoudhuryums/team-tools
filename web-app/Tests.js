@@ -6985,7 +6985,7 @@ function test_managerGates_rejectNonManager() {
     'VIEW_USAGE_RETENTION_DAYS', 'CLIENT_ERR_RETENTION_DAYS', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS', 'QA_MEMBERS',
     'SHIFT_BREAK_SCHEDULES', 'QA_SCORECARD_CRITERIA', 'CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'CN_UPDATE_SUGGESTIONS',
     'CN_EMAIL_TEMPLATES', 'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'CN_FEATURE_FLAGS', 'INS_PAYOR_NOTE',
-    'KB_AI_DAILY_CAP', 'KB_AI_MODEL', 'EMPDOC_LETTERHEADS', 'DASH_TEAM_LAYOUTS',
+    'KB_AI_DAILY_CAP', 'KB_AI_MODEL', 'EMPDOC_LETTERHEADS', 'DASH_TEAM_LAYOUTS', 'KPI_BANDS',
   ];
   GATE_TEST_LIVE_PROPS.forEach(function (k) { _stashProp_(k); });
   const D = _TEST_CDR_DATE; // a valid yyyy-MM-dd for the date-validating endpoints
@@ -7027,6 +7027,7 @@ function test_managerGates_rejectNonManager() {
     ['saveRetentionConfig',            function () { return saveRetentionConfig({ archiveDays: 30 }); }],
     ['getDeptRequestSla',              function () { return getDeptRequestSla(); }],
     ['saveDeptRequestSla',             function () { return saveDeptRequestSla({}); }],
+    ['saveKpiBands',                   function () { return saveKpiBands({}); }],   // 28post Batch 1
     ['saveSpanishInboxMembers',        function () { return saveSpanishInboxMembers([]); }],
     ['saveQaMembers',                  function () { return saveQaMembers([]); }],   // operator testing note 8
     // Break-schedule editor (operator 2026-08-27) — gate precedes any
@@ -7167,7 +7168,7 @@ function test_managerGates_rejectNonManager() {
   const ADMIN_GATED = {
     getCallNotesTagTaxonomy: 1, getCallNotesTagTrends: 1, getAdminConfig: 1,
     getRetentionConfig: 1, saveRetentionConfig: 1, saveDepartmentEmails: 1,
-    getDeptRequestSla: 1, saveDeptRequestSla: 1, saveSpanishInboxMembers: 1,
+    getDeptRequestSla: 1, saveDeptRequestSla: 1, saveKpiBands: 1, saveSpanishInboxMembers: 1,
     saveBreakSchedules: 1, getBreakCoverage: 1,
     saveQaScorecardCriteria: 1, saveQaMembers: 1,
     saveStateTaxRates: 1, saveUpdateSuggestions: 1, getAutomationHealth: 1,

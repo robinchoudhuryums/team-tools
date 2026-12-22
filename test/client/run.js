@@ -6252,8 +6252,13 @@ test('F5: the TEAM coverage total is null when any rep Sheet was unreadable', ()
   // The client's "below 80%" hint is gated on the value being non-null, so the
   // null is what actually suppresses the judgement — pin both halves.
   const m = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
-  assert.ok(/t\.noteCoverage != null && t\.noteCoverage < 80/.test(m),
-    'the team-wide coverage hint only renders for a real (non-null) coverage figure');
+  assert.ok(/if \(mCoverageLow_\(t\.noteCoverage\)\) \{/.test(m), 'the team-wide coverage hint asks the one rule');
+  const c = vm.createContext({ empState: { kpiBands: { coverage: [90, 75, 60, 50] } } });
+  vm.runInContext(extractFunction('script_core.html', 'kpiCuts_') + extractFunction('metrics/script_metrics.html', 'mCoverageLow_'), c);
+  assert.deepStrictEqual([null, undefined, 74, 75, 0].map(c.mCoverageLow_), [false, false, true, false, true],
+    'the team-wide coverage hint only renders for a real (non-null) coverage figure, below the light green');
+  c.empState.kpiBands.coverage = null;
+  assert.strictEqual(c.mCoverageLow_(10), false, 'no cut-offs set: nothing is called low');
 });
 
 // Cycle-16 F4 — the coverage planner's PTO overlay is best-effort by design,
@@ -10219,29 +10224,29 @@ test('the clock-card photo capability and the moon are fully gone (INV-184)', ()
     'the sky z-index rule dropped its dead :not() exclusions');
 });
 
-// The slack constant is module-level, so pull the REAL declaration into the
-// sandbox rather than mirroring its value here (a mirrored 5 would drift).
-vm.runInContext(
-  extractScript('tc/script_clock.html').match(/var DASH_TONE_SLACK_PP = [^;]+;/)[0], sb);
-const dashPctTone_ = loadFunction(sb, 'tc/script_clock.html', 'dashPctTone_');
 const dashDelta_ = loadFunction(sb, 'tc/script_clock.html', 'dashDelta_');
 
-test('dashPctTone_ — bands by direction, and renders NO verdict without a target', () => {
-  // % Answered: higher is better, target 85.
-  assert.strictEqual(dashPctTone_(88, 85, false), 'good');
-  assert.strictEqual(dashPctTone_(85, 85, false), 'good', 'AT target is good, not warn');
-  assert.strictEqual(dashPctTone_(81, 85, false), 'warn', 'within the 5pp slack');
-  assert.strictEqual(dashPctTone_(80, 85, false), 'warn', 'exactly 5pp off is still warn');
-  assert.strictEqual(dashPctTone_(79, 85, false), 'crit');
-  // Transfer %: LOWER is better — the direction is the whole point.
-  assert.strictEqual(dashPctTone_(12, 20, true), 'good');
-  assert.strictEqual(dashPctTone_(24, 20, true), 'warn');
-  assert.strictEqual(dashPctTone_(31, 20, true), 'crit');
-  assert.strictEqual(dashPctTone_(12, 20, false), 'crit', 'the direction flag actually flips the band');
-  // A colour is a verdict: with no target (operator nulled CDR_TRANSFER_TARGET_PCT,
-  // or an older server that ships neither) the value renders untoned.
-  assert.strictEqual(dashPctTone_(12, null, true), '', 'no target → no tone');
-  assert.strictEqual(dashPctTone_(null, 20, true), '', 'no value → no tone');
+test('28post Batch 1: mtBandTone_ — the operator\'s five colours for Transfer % and coverage, a figure on a cut-off takes the better one except coverage at the last, and no verdict without cut-offs', () => {
+  const T = (v) => sb.mtBandTone_(v, [25, 29, 32, 35], true), C = (v) => sb.mtBandTone_(v, [90, 75, 60, 50], false);
+  // "25% or lower green, 25-29% light green, 29-32% amber, 32-35% light red, above 35% red".
+  assert.deepStrictEqual([0, 24.9, 25, 25.1, 29, 29.1, 32, 32.1, 35, 35.1, 80].map(T),
+    ['good', 'good', 'good', 'okay', 'okay', 'warn', 'warn', 'poor', 'poor', 'crit', 'crit']);
+  // "green 90% or higher, light green 75-90%, amber 60-75%, light red 50-60%, red 50% or lower".
+  assert.deepStrictEqual([120, 90, 89, 75, 74, 60, 59, 51, 50, 49, 0].map(C),
+    ['good', 'good', 'okay', 'okay', 'warn', 'warn', 'poor', 'poor', 'crit', 'crit', 'crit'], 'exactly 50% is red');
+  [[null, [25, 29, 32, 35]], [undefined, [25, 29, 32, 35]], ['', [25, 29, 32, 35]], ['x', [25, 29, 32, 35]], [12, null], [12, undefined], [12, [25, 29, 32]]]
+    .forEach((x) => assert.strictEqual(sb.mtBandTone_(x[0], x[1], true), '', JSON.stringify(x)));
+  // The wrappers read the cut-offs the SERVER shipped on the employee state — the page has none of its own.
+  const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');
+  const c = vm.createContext({ isFinite, Number });
+  ['mtBandTone_', 'kpiCuts_', 'kpiTone_', 'kpiBandTitle_', 'kpiToneClass_'].forEach((f) => vm.runInContext(extractFnFrom(core, f), c));
+  assert.deepStrictEqual([c.kpiTone_('transfer', 12), c.kpiBandTitle_('transfer')], ['', ''], 'no state yet');
+  c.empState = { kpiBands: { transfer: [10, 20, 30, 40], coverage: null } };
+  assert.deepStrictEqual([c.kpiTone_('transfer', 12), c.kpiTone_('coverage', 12), c.kpiBandTitle_('coverage')], ['okay', '', ''], 'the shipped numbers decide; a metric with none has no colour');
+  assert.strictEqual(c.kpiBandTitle_('transfer'), 'Green 10% or lower, light green to 20%, amber to 30%, light red to 40%, red above 40%');
+  c.empState.kpiBands.coverage = [90, 75, 60, 50];
+  assert.strictEqual(c.kpiBandTitle_('coverage'), 'Green 90% or higher, light green from 75%, amber from 60%, light red above 50%, red 50% or lower');
+  assert.deepStrictEqual([c.kpiToneClass_('okay'), c.kpiToneClass_('')], [' kpi-t kpi-t-okay', '']);
 });
 
 test('dashDelta_ — an absent comparison is NOT "no change", and volumes get no verdict', () => {
@@ -10308,11 +10313,12 @@ test('getDashboardMetrics: one shaper for both windows, best-effort prev, degrad
     'the comparison read is best-effort — a failure drops the deltas, never the numbers');
   assert.ok(/!noteRes\.unavailable && !prevUnavailable/.test(fn),
     'a degraded round is never cached (INV-129) — otherwise the blip outlives itself');
-  assert.ok(/transferTarget: \(CONFIG\.CDR_TRANSFER_TARGET_PCT == null\) \? null/.test(fn),
-    'an unset transfer target ships null so the client renders NO tone (a verdict nobody set)');
+  // 28post Batch 1: this payload is cached for hours, so the KPI cut-offs must NOT ride it — a saved change would wait for it.
+  assert.ok(!/transferTarget|kpiBands|KPI_BANDS/.test(fn), 'the cut-offs ride getEmployeeState, never the cached metrics payload');
+  assert.ok(/kpiBands: getKpiBands_\(\)/.test(strip(extractRawFunction('Code.js', 'getEmployeeState'))));
   // The client must not mirror either threshold.
   const clk = strip(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_clock.html'), 'utf8'));
-  assert.ok(!/transferTarget\s*\|\|\s*\d/.test(clk) && !/alertThreshold\s*\|\|\s*\d/.test(clk),
+  assert.ok(!/kpiBands\s*\|\|\s*\[/.test(clk) && !/alertThreshold\s*\|\|\s*\d/.test(clk),
     'the Dashboard never invents its own threshold');
 });
 
@@ -15790,7 +15796,7 @@ const X1_NO_FIXTURE_WRITES = [  // writes: no scenario performs them, and a fixt
     'reconcileCallNotesNow', 'recordPunch', 'releaseDoc', 'releaseSpanishThread', 'renameCallNoteTag', 'resetQuizAttempts',
     'resolveSpanishThread', 'revokeTrainingAssignment', 'saveAutoTagRules', 'saveBreakSchedules',
     'saveDepartmentEmails', 'saveDeptRequestSla', 'saveEmailTemplates', 'saveEmpDocTemplate', 'saveExternalLinks',
-    'saveFeatureFlags', 'saveKbAiSettings', 'saveMyScratchpad', 'saveQaMembers', 'saveQaScorecardCriteria', 'saveQuiz',
+    'saveFeatureFlags', 'saveKbAiSettings', 'saveKpiBands', 'saveMyScratchpad', 'saveQaMembers', 'saveQaScorecardCriteria', 'saveQuiz',
     'saveRetentionConfig', 'saveSpanishInboxMembers', 'saveStateTaxRates', 'saveTrainingAssignment',
     'saveUpdateSuggestions', 'selfDeletePunch', 'sendExternalEmail', 'setCallNoteFlag', 'setCallNoteManagerComment',
     'setCallNotePinned', 'setCallNoteResolved', 'setCallNoteTrainingReply', 'setCoachingFollowUp',
@@ -20539,6 +20545,11 @@ function manualHostInto_(ctx) {
 }
 
 /** Slice a named function out of an already-read client partial. */
+/** 28post Batch 1 — the KPI tone rules a metrics tile needs, into a test's own
+ *  context (no empState there: no cut-offs, so no colour unless a test sets one). */
+function kpiCoreInto_(ctx) {
+  ['mtBandTone_', 'kpiCuts_', 'kpiTone_', 'kpiBandTitle_', 'kpiToneClass_'].forEach((f) => vm.runInContext(extractFunction('script_core.html', f), ctx));
+}
 function extractFnFrom(src, name) {
   const i = src.indexOf('function ' + name + '(');
   assert.ok(i >= 0, name + ' exists');
@@ -22968,12 +22979,12 @@ test('H2-4: the ambient badge and the Clock KPI tone judge against the published
     'no standard → no badge, and the response names why (never a hand-carried cutoff)');
   assert.ok(/metrics_ambient_v2:' \+ ambientThreshold/.test(amb) && !/metrics_ambient_v1/.test(amb), 'the ambient key bumped and still carries the cutoff (INV-88)');
   assert.ok(/cdrAnswerPct_\(totalAns, totalMissed\)/.test(amb), 'the badge rate is the dashboard formula');
-  const dashPctTone_ = loadFunction(sb, 'tc/script_clock.html', 'dashPctTone_');
-  assert.strictEqual(dashPctTone_(90.5, 92, false, 2), 'warn', 'CSR: 90.5 is within the 2-pt band');
-  assert.strictEqual(dashPctTone_(89.9, 92, false, 2), 'crit');
-  assert.strictEqual(dashPctTone_(81, 85, false), 'warn', 'no band passed → the local 5pp slack (Transfer % keeps it)');
+  const mtAnswerTone_ = sb.mtAnswerTone_;
+  assert.strictEqual(mtAnswerTone_(90.5, 92, 2), 'warn', 'CSR: 90.5 is within the 2-pt band');
+  assert.strictEqual(mtAnswerTone_(89.9, 92, 2), 'crit');
+  assert.strictEqual(mtAnswerTone_(99, null, 2), '', 'no standard → no colour');
   const clk = foNc(fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_clock.html'), 'utf8'));
-  assert.ok(/dashPctTone_\(value, res && res\.alertThreshold, false, mtAnswerBand_\(res && res\.alertBand\)\)/.test(clk), 'the Clock card passes the published band for % Answered through the ONE null-band rule (F-07)');
+  assert.ok(/mtAnswerTone_\(value, res && res\.alertThreshold, res && res\.alertBand\)/.test(clk), 'the Clock card passes the published target and band');
   const mp = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
   assert.ok(/mPctClass_\(r\.pctAnswered, thr, band\)/.test(mp) && /var band = data\.alertBand;/.test(mp), 'the team table bands with the shipped band');
   assert.ok(!/alertThreshold \|\| \d|thr \|\| \d|alertBand \|\| \d/.test(mp + clk), 'no client mirror of any standard');
@@ -23100,29 +23111,28 @@ test('H3-4: both DQE readers go through cdrDqeWindowSpan_ and KEEP their per-row
 // F-07 one null-band rule · F-08 the standard's SOURCE rendered + the residual
 // 85 · F-09 the holiday SOURCE surfaced · F-35 the ambient badge's previous
 // workday · F-32 no rate is null, not 0 · F-38 "Company holiday" copy.
-test('F-07: mtAnswerBand_ is the ONE null-band rule — no published band means NO amber tier on the Metrics table AND the Clock card, and Transfer % keeps its local slack', () => {
+test('F-07: mtAnswerBand_ is the ONE null-band rule — no published band means NO amber tier on the Metrics table AND the Clock card', () => {
   const band = sb.mtAnswerBand_;
   assert.strictEqual(typeof band, 'function', 'the rule lives in script_core, beside mtPctTone_');
   assert.strictEqual(band(null), 0); assert.strictEqual(band(undefined), 0); assert.strictEqual(band('x'), 0);
   assert.strictEqual(band(2), 2); assert.strictEqual(band('3'), 3, 'a numeric string is a band');
   const mPctClass_ = loadFunction(sb, 'metrics/script_metrics.html', 'mPctClass_');
-  const dashPctTone_ = loadFunction(sb, 'tc/script_clock.html', 'dashPctTone_');
+  const mtAnswerTone_ = sb.mtAnswerTone_;
   // The two surfaces vocabularies map 1:1; the same (value, target, band) must
   // land on the same tier on both — this is the disagreement F-07 closes
   // (84 vs 85 with no band read red on the table and amber on the card).
   const TIER = { 'm-pct-high': 'good', 'm-pct-mid': 'warn', 'm-pct-low': 'crit' };
   [[84, 85, null], [84, 85, undefined], [84, 85, 2], [82, 85, 2], [85, 85, null], [90.5, 92, 2], [89.9, 92, 2], [80, 85, 5], [79, 85, 5]].forEach(([v, t, b]) => {
-    assert.strictEqual(TIER[mPctClass_(v, t, b)], dashPctTone_(v, t, false, band(b)), 'the table and the card agree on ' + [v, t, b].join('/'));
+    assert.strictEqual(TIER[mPctClass_(v, t, b)], mtAnswerTone_(v, t, b), 'the table and the card agree on ' + [v, t, b].join('/'));
   });
   assert.strictEqual(mPctClass_(84, 85, null), 'm-pct-low', 'no band → one point below is red (no amber tier)');
-  assert.strictEqual(dashPctTone_(84, 85, false, band(null)), 'crit', '…and the card says the same');
-  assert.strictEqual(dashPctTone_(84, 85, false, band(2)), 'warn', 'a published band is the amber width');
-  assert.strictEqual(dashPctTone_(81, 85, false), 'warn', 'Transfer % (no band argument at all) keeps DASH_TONE_SLACK_PP');
+  assert.strictEqual(mtAnswerTone_(84, 85, null), 'crit', '…and the card says the same');
+  assert.strictEqual(mtAnswerTone_(84, 85, 2), 'warn', 'a published band is the amber width');
   const mp = foNc(extractFunction('metrics/script_metrics.html', 'mPctClass_'));
   assert.ok(/var b = mtAnswerBand_\(band\);/.test(mp) && !/band != null\) \? band : 0/.test(mp), 'mPctClass_ delegates the null-band decision');
   const clk = foNc(extractFunction('tc/script_clock.html', 'clkDashTone_'));
-  assert.ok(/dashPctTone_\(value, res && res\.alertThreshold, false, mtAnswerBand_\(res && res\.alertBand\)\)/.test(clk), 'clkDashTone_ delegates too');
-  assert.ok(/return dashPctTone_\(value, res && res\.transferTarget, true\);/.test(clk), 'the Transfer % branch passes no band');
+  assert.ok(/return mtAnswerTone_\(value, res && res\.alertThreshold, res && res\.alertBand\);/.test(clk), 'clkDashTone_ delegates too');
+  assert.ok(/return kpiTone_\('transfer', value\);/.test(clk), 'Transfer % is judged by the KPI cut-offs, not by this standard (28post Batch 1)');
 });
 
 test('F-08: the standard\'s SOURCE is rendered on both heroes, is-warn only when the tab could not be READ, and the badge tooltip no longer carries an 85', () => {
@@ -23252,7 +23262,7 @@ test('F-32: a window with nothing answered or missed has NO answer rate — null
   assert.ok(/—/.test(val(null)) && !/null/.test(val(null)), 'the hero renders a dash, never "null%"');
   const mp = fs.readFileSync(path.join(__dirname, '../../web-app/metrics/script_metrics.html'), 'utf8');
   // 26post S1: both heroes are the one card now — it routes its % through the helper, and each passes its own rate.
-  assert.ok(/<div class="m-hero-value">' \+ mPctValueHtml_\(o\.pct\) \+/.test(extractFnFrom(mp, 'mHeroCardHtml_')) &&
+  assert.ok(/<div class="m-hero-value' \+ kpiToneClass_\(o\.tone\) \+ '">' \+ mPctValueHtml_\(o\.pct\) \+/.test(extractFnFrom(mp, 'mHeroCardHtml_')) &&
     (mp.match(/pct: (c|t)\.pctAnswered,/g) || []).length === 2, 'both heroes route through it');
   assert.ok(/\(r\.pctAnswered == null\) \? '<span style="color:var\(--muted\)">—<\/span>' : '<span class="' \+ mPctClass_\(r\.pctAnswered, thr, band\)/.test(mp), 'the team table cell renders a dash for null');
   assert.ok(!/esc\((c|t|r)\.pctAnswered\) \+ '%'|esc\((c|t)\.pctAnswered\) \+ '<span class="unit">%/.test(mp), 'no hero or cell concatenates the raw value with a % any more');
@@ -26494,7 +26504,7 @@ test('Q-2: every Admin save endpoint routes its write through the guard and its 
    ['saveDepartmentEmails', 'CN_DEPARTMENT_EMAILS'], ['saveStateTaxRates', 'CN_STATE_TAX_RATES'],
    ['saveFeatureFlags', 'CN_FEATURE_FLAGS'], ['saveDeptRequestSla', 'DR_SLA_TARGETS'],
    ['saveSpanishInboxMembers', 'SPANISH_INBOX_MEMBERS'], ['saveQaMembers', 'QA_MEMBERS'],
-   ['saveQaScorecardCriteria', 'QA_SCORECARD_CRITERIA'], ['saveBreakSchedules', 'SHIFT_BREAK_SCHEDULES'],
+   ['saveQaScorecardCriteria', 'QA_SCORECARD_CRITERIA'], ['saveBreakSchedules', 'SHIFT_BREAK_SCHEDULES'], ['saveKpiBands', 'KPI_BANDS'],
    ['kbSaveSearchConfig', 'KB_SYNONYMS_PROP'], ['setArchivedTagsSet_', 'CN_ARCHIVED_TAGS_PROP'],
   ].forEach(([fn, key]) => {
     const body = stripJsComments_(extractRawFunction('Code.js', fn));
@@ -26515,7 +26525,7 @@ test('Q-2: every Admin save endpoint routes its write through the guard and its 
   const declared = (keysDecl[1].match(/'([^']+)'/g) || []).map((x) => x.replace(/'/g, ''));
   ['CN_EMAIL_TEMPLATES', 'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'CN_UPDATE_SUGGESTIONS',
    'CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS',
-   'QA_MEMBERS', 'QA_SCORECARD_CRITERIA', 'SHIFT_BREAK_SCHEDULES']
+   'QA_MEMBERS', 'QA_SCORECARD_CRITERIA', 'SHIFT_BREAK_SCHEDULES', 'KPI_BANDS']
     .forEach((k) => assert.ok(declared.indexOf(k) >= 0, k + ': in ADMIN_PROP_KEYS_, so its editor gets a budget'));
   // The client: one badge builder, used by every bounded editor, guarded on
   // the field's presence (deploy skew — never a fabricated 0%).
@@ -44616,7 +44626,7 @@ test('M1: the client — the intake form timer starts on the first input, is tak
   const cn = stripJsComments_(extractRawFunction('Code.js', 'sanitizeCallNotePayload_'));
   assert.ok(/subformData\.completionSeconds = Math\.round\(cs\)/.test(cn), 'the server keeps completionSeconds (the whitelist)');
   const c = vm.createContext({ String, Number, Math, Object, Array, JSON, isFinite, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), icon: () => '<svg></svg>', mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mOutboundRowHtml_', 'mAdjustedHtml_', 'mNoCallData_', 'mNoCallCell_', 'mTeamHasAdjHandled_', 'mTeamAdjColumns_', 'mSortReps_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+  ['mSubTone_', 'mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mOutboundRowHtml_', 'mAdjustedHtml_', 'mNoCallData_', 'mNoCallCell_', 'mTeamHasAdjHandled_', 'mTeamAdjColumns_', 'mSortReps_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c)); kpiCoreInto_(c);
   vm.runInContext('var M_ADJ_SEQ = 0;', c);
   assert.strictEqual(c.mAdjustedHtml_(null, 'my'), '', 'nothing to adjust, no panel');
   const adj = { handled: 44, talkSec: 12900, talkFormatted: '3:35:00', outbound: { placed: 6, connected: 4, talkSec: 900, talkFormatted: '0:15:00' }, intakeTimed: 3, intakeAvgSec: 1000, attExIntakeSec: 243, attExIntakeFormatted: '0:04:03' };
@@ -50790,7 +50800,7 @@ test('F34: "Avg talk excl. intake" is given only when the timed forms ran LONGER
 
 test('F34: the Adjusted line names the average it was taken from; the explanation says when the figure is given; the team column carries it on hover; an amendment\'s note carries no form time (driven)', () => {
   const c = vm.createContext({ String, Number, Math, Object, Array, JSON, isFinite, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), icon: () => '<svg></svg>', mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mOutboundRowHtml_', 'mAdjustedHtml_', 'mNoCallData_', 'mNoCallCell_', 'mTeamHasAdjHandled_', 'mTeamAdjColumns_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+  ['mSubTone_', 'mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mOutboundRowHtml_', 'mAdjustedHtml_', 'mNoCallData_', 'mNoCallCell_', 'mTeamHasAdjHandled_', 'mTeamAdjColumns_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c)); kpiCoreInto_(c);
   vm.runInContext('var M_ADJ_SEQ = 0;', c);
   const adj = { handled: 40, talkSec: 12000, talkFormatted: '3:20:00', outbound: null, intakeTimed: 3, intakeAvgSec: 1000, attSec: 300, attFormatted: '0:05:00', attExIntakeSec: 243, attExIntakeFormatted: '0:04:03' };
   const html = c.mAdjustedHtml_(adj, 'my');
@@ -50844,24 +50854,26 @@ test('F35: a Team window in which no rep has a call-data row has no call figures
   assert.ok(/hasCallData: false, callDataPending: true, hasTransferData: false \}/.test(mock) && /totals\.hasCallData = true; totals\.callDataPending = false;/.test(mock), 'both Team fixtures carry the state (INV-185)');
 });
 
-test('F35: the Team rail draws ONE row with no figure for a window with no call data — never "Answered 0 · Missed 0" in green; a window with data, and a payload from before this, draw the four rows (driven)', () => {
-  const c = vm.createContext({ String, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mTeamCallRowsHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+test('F35: the Team card draws ONE cell with no figure for a window with no call data — never "Answered 0 · Missed 0"; a window with data, and a payload from before this, draw the figures, uncoloured (driven)', () => {
+  const c = vm.createContext({ String, Number, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') });
+  ['mStatCell_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamStatCells_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+  const D = (t, multi) => c.mTeamStatCells_(t, multi, false).join('');
   const zero = { rung: 0, answered: 0, missed: 0, tttFormatted: '0:00:00' };
-  const pend = c.mTeamCallRowsHtml_(Object.assign({ hasCallData: false, callDataPending: true }, zero), false);
-  assert.ok(/m-row-label">Calls<\/span><span class="m-row-value">—<\/span><div class="m-row-sub">Call data for this day is not in yet — it is imported the next morning\./.test(pend), pend);
-  assert.ok(!/Answered|Missed|Rung|good|0:00:00/.test(pend), 'THE REGRESSION: "Answered 0" and "Missed 0" in green for a day the call report never holds');
-  assert.ok(/Call data for this range is not in yet/.test(c.mTeamCallRowsHtml_(Object.assign({ hasCallData: false, callDataPending: true }, zero), true)), 'a range says range');
-  const none = c.mTeamCallRowsHtml_(Object.assign({ hasCallData: false, callDataPending: false }, zero), false);
-  assert.ok(/m-row-sub">No call data for this day\.</.test(none) && !/not in yet/.test(none), 'an older window with no row: no calls, and no promise that some will arrive');
-  const real = c.mTeamCallRowsHtml_({ hasCallData: true, rung: 9, answered: 8, missed: 1, tttFormatted: '0:40:00' }, false);
-  assert.ok(/Rung<\/span><span class="m-row-value">9</.test(real) && /m-row-value good">8</.test(real) && /m-row-value warn">1</.test(real) && /0:40:00/.test(real), 'figures draw as figures: ' + real);
-  assert.ok(/m-row-value good">0</.test(c.mTeamCallRowsHtml_(zero, false)), 'a payload that does not say draws as before');
+  const pend = D(Object.assign({ hasCallData: false, callDataPending: true }, zero), false);
+  assert.ok(/m-stat-l">Calls<\/span><span class="m-stat-v">—<\/span><span class="m-stat-s">Call data for this day is not in yet — it is imported the next morning\./.test(pend), pend);
+  assert.ok(!/Answered|Missed|Rung|0:00:00/.test(pend), 'THE REGRESSION: "Answered 0" and "Missed 0" for a day the call report never holds');
+  assert.ok(/Call data for this range is not in yet/.test(D(Object.assign({ hasCallData: false, callDataPending: true }, zero), true)), 'a range says range');
+  const none = D(Object.assign({ hasCallData: false, callDataPending: false }, zero), false);
+  assert.ok(/m-stat-s">No call data for this day\.</.test(none) && !/not in yet/.test(none), 'an older window with no row: no calls, and no promise that some will arrive');
+  const real = D({ hasCallData: true, rung: 9, answered: 8, missed: 1, tttFormatted: '0:40:00' }, false);
+  assert.ok(/Rung<\/span><span class="m-stat-v">9</.test(real) && /Answered<\/span><span class="m-stat-v">8</.test(real) && /Missed<\/span><span class="m-stat-v">1</.test(real) && /0:40:00/.test(real),
+    'figures draw as figures, and a count carries no colour (28post Batch 1): ' + real);
+  assert.ok(/m-stat-v">0</.test(D(zero, false)), 'a payload that does not say draws as before');
 });
 
 test('F35: the outbound row says how far the export reaches WHATEVER was placed — a window wholly past it has no figure, one that reaches past it keeps its count, a covered window with no call draws nothing; the Team column and its export follow (driven)', () => {
   const c = vm.createContext({ String, Number, Math, Object, Array, JSON, isFinite, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), icon: () => '<svg></svg>', mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mOutboundRowHtml_', 'mNoCallData_', 'mNoCallCell_', 'mTeamHasAdjHandled_', 'mTeamAdjColumns_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+  ['mSubTone_', 'mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mOutboundRowHtml_', 'mNoCallData_', 'mNoCallCell_', 'mTeamHasAdjHandled_', 'mTeamAdjColumns_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c)); kpiCoreInto_(c);
   const L = (th, f, t) => m1J(c.mOutboundLag_(th, f, t));
   assert.deepStrictEqual(L('2026-11-10', '2026-11-10', '2026-11-10'), { state: 'in', text: '' });
   assert.deepStrictEqual(L('2026-11-10', '2026-11-11', '2026-11-11'), { state: 'none', text: 'not in yet — outbound data is in through 11-10' });
@@ -51120,7 +51132,7 @@ const pdDash_ = (o) => {
     Bo: { totalRung: 200, totalAnswered: 180, totalMissed: 20, pctAnswered: 90, attSeconds: 210, attFormatted: '0:03:30' } };
   const ctx = vm.createContext({ JSON, String, Number, Math, Object, Array, Date, isFinite, Error, console: { log() {}, warn() {} },
     getEmployeeInfo_: () => ({ id: 'e1', name: 'Ann' }), DASHBOARD_PERIOD_KEYS: ['yesterday', 'mtd', 'ytd'], DASHBOARD_CACHE_TTL: 21600, DASH_MONTH_ABBR: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-    CONFIG: { CDR_TRANSFER_TARGET_PCT: 20 }, CacheService: { getScriptCache: () => ({ get: () => null, put: (k) => puts.push(k) }) },
+    CONFIG: {}, CacheService: { getScriptCache: () => ({ get: () => null, put: (k) => puts.push(k) }) },
     empTz_: () => 'UTC', Utilities: { formatDate: () => '2026-11-20' },
     getCdrPartialDays_: () => ({ source: o.down ? 'unavailable' : 'sheet', marks: o.marks || {} }), cdrPartialDaysDegraded_: () => !!o.down,
     cdrDigestHex_: (x) => require('crypto').createHash('md5').update(String(x)).digest('hex'),
@@ -51276,7 +51288,7 @@ test('FQ2: the diagnostics purge note names the tab that hit its per-run cap and
 
 test('FQ3: a Team window in which no listed rep has a transfer row has no transfer figure — nothing beside "Calls —", a dash with the reason when the calls are in; never "Transfers 0" (driven + source)', () => {
   const c = vm.createContext({ String, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamTransferRowHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+  ['mSubTone_', 'mRailRow_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamTransferRowHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c)); kpiCoreInto_(c);
   assert.strictEqual(c.mTeamTransferRowHtml_({ transferred: 0, transferPct: null, hasTransferData: false, hasCallData: false }, false), '', 'THE REGRESSION: "Transfers 0" under "Calls — not in yet"');
   const late = c.mTeamTransferRowHtml_({ transferred: 0, transferPct: null, hasTransferData: false, hasCallData: true }, false);
   assert.ok(/Transfers<\/span><span class="m-row-value">—<\/span><div class="m-row-sub">no transfer data for this day</.test(late), late);
@@ -51379,7 +51391,7 @@ test('FQ8: the range view names the rep\'s own partial days — out of the break
   assert.deepStrictEqual(run({ perRepDaily: {} }).out.partialDays, [], 'no mark: an empty list, not a missing field');
   assert.strictEqual(run({ perRepDaily: {}, credits }, true).puts.length, 0, 'the marks could not be read: nothing is kept');
   const cc = vm.createContext({ String, Number, Math, Date, isFinite, isNaN, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), mMiniSparkSvg_: () => '' });
-  ['mRailRow_', 'mPartialDaysText_', 'mPartialDaysRowHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), cc));
+  ['mSubTone_', 'mRailRow_', 'mPartialDaysText_', 'mPartialDaysRowHtml_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), cc)); kpiCoreInto_(cc);
   const row = cc.mPartialDaysRowHtml_(marked.out.partialDays);
   assert.ok(/Partial days<\/span><span class="m-row-value">2<\/span><div class="m-row-sub">Nov 13 \(not counted\), Nov 10 \(0\.5 day\)</.test(row), row);
   assert.strictEqual(cc.mPartialDaysRowHtml_([]), '');
@@ -52267,7 +52279,7 @@ test('DT1: Handled (adj.) per CREDITED day — the adjusted handled count over t
 test('DT1: the Team table\'s "Handled / day" — beside Handled (adj.), a range only and only when that column shows; its hover says what was added and over which days; "—" with its reason; sortable; the line under the table names both per-day columns (driven)', () => {
   const c = vm.createContext({ String, Number, Math, Date, isFinite, isNaN, esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), icon: () => '<i></i>' });
   ['mPartialDaysText_', 'mTeamPartialText_', 'mTeamPartialHintHtml_', 'mTeamHasAdjHandled_', 'mTeamPerDayNames_', 'mTeamPerDayBasis_', 'mTeamPerDayNoneCell_', 'mTeamPerDayCell_', 'mTeamHandledPerDayCell_',
-    'mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mNoCallData_', 'mNoCallCell_', 'mTeamAdjColumns_', 'mSortReps_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c));
+    'mSubTone_', 'mRailRow_', 'mFmtTalk_', 'mOutboundLag_', 'mNoCallData_', 'mNoCallCell_', 'mTeamAdjColumns_', 'mSortReps_'].forEach((f) => vm.runInContext(extractFunction('metrics/script_metrics.html', f), c)); kpiCoreInto_(c);
   const adj = (handled, placed, connected) => ({ handled: handled, outbound: { placed: placed, connected: connected, talkSec: 600 } });
   const jo = { repName: 'Jo', totalAnswered: 44, daysActive: 5, creditedDays: 4.5, answeredPerDay: 9.8, handledPerDay: 11.6, hasCdrData: true, partialDays: [{ date: '2026-11-10', credit: 0.5 }],
     outbound: { placed: 11, connected: 8, talkSec: 600 }, adjusted: adj(52, 11, 8) };
@@ -56227,7 +56239,7 @@ test('26post R14: Admin → Config — every card the renderer writes carries a 
   const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
   const render = extractFunction(F, 'cnRenderAdminBody_');
   const written = (render.match(/data-cfg="([a-z]+)"/g) || []).map((m) => m.slice(10, -1));
-  assert.strictEqual(written.length, 18, 'the eighteen cards are keyed');
+  assert.strictEqual(written.length, 19, 'the nineteen cards are keyed');
   assert.ok(!/'<div style="background:var\(--paper-card\);border:1px solid var\(--line\);border-radius:10px;padding:18px 20px/.test(render), 'no card is written with the old inline chrome (it would miss the arranger)');
   const ctx = vm.createContext({ esc: (x) => String(x), icon: () => '' });
   vm.runInContext(src.slice(src.indexOf('var CN_CFG_GROUPS'), src.indexOf('// Open on arrival')), ctx);
@@ -57724,7 +57736,7 @@ test('26post S1: the headline card — the partner\'s goal sparkline (green abov
   const c = vm.createContext({ String, Number, Math, isFinite, Array, Object });
   c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   c.icon = () => '<i></i>';
-  ['mStatCell_', 'mHeroCardHtml_', 'mPctValueHtml_', 'mGoalSparkSvg_', 'mSpanishStatCells_', 'mSplitChipHtml_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamStatCells_', 'mFmtTalk_', 'mNoCallData_', 'mNoCallCell_', 'mTeamSpanishCell_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  ['mStatCell_', 'mHeroCardHtml_', 'mPctValueHtml_', 'mGoalSparkSvg_', 'mSpanishStatCells_', 'mSplitChipHtml_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTeamStatCells_', 'mFmtTalk_', 'mNoCallData_', 'mNoCallCell_', 'mTeamSpanishCell_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c)); kpiCoreInto_(c);
   // The goal sparkline.
   const tr = [{ pctAnswered: 90 }, { pctAnswered: null }, { pctAnswered: 80 }, { pctAnswered: 88 }];
   const svg = c.mGoalSparkSvg_(tr, 'pctAnswered', 85);
@@ -58500,7 +58512,8 @@ test('FO-26-110 + FO-26-63: light-mode text — no fade on text that must be rea
   assert.ok(!/\.clk-brk-chip\.taken \.clk-brk-txt \{[^}]*opacity/.test(rd('tc/script_clock.html')), 'a taken break is struck through, not faded');
   assert.ok(!/\.tr-row\.done \{[^}]*opacity/.test(rd('train/script_training.html')) && !/\.coach-card\.is-acked \{[^}]*opacity/.test(rd('train/script_coaching.html')) && !/\.cn-tax-row\.is-archived \{[^}]*opacity/.test(rd('cn/script_callnotes.html')), 'shaded, not faded');
   assert.ok(/\.cn-sp-c-amber  \{ color: var\(--warning-deep\); \}/.test(rd('cn/script_callnotes.html')));
-  assert.ok(/r\.totalMissed > 0 \? '<span style="color:var\(--warning-deep\)">'/.test(rd('metrics/script_metrics.html')), 'FO-26-110: the Team table\'s Missed figures');
+  // 28post Batch 1: a missed COUNT is call load, not a verdict — the Team table's Missed figures carry no colour now, amber or otherwise.
+  assert.ok(!/totalMissed > 0 \? '<span style=/.test(rd('metrics/script_metrics.html')), 'the Team table\'s Missed figures are uncoloured, as on the Dashboard cards');
   ['tc/script_manager.html', 'tc/script_timeoff.html'].forEach((f) => assert.ok(!/color:var\(--muted-3\)[^']{0,60}—/.test(rd(f)), f + ': no dash in --muted-3'));
 });
 
@@ -60970,7 +60983,7 @@ test('Cycle 28 F29 (driven): the rep page says WHY a figure is not shown — the
   const c = vm.createContext({ String, Number, Math, isFinite, Array, Object });
   c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   c.icon = () => '<i></i>'; c.mMiniSparkSvg_ = () => '';
-  ['mStatCell_', 'mRailRow_', 'mSpanishStatCells_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTrendWithheldCount_', 'mTrendWithheldNote_', 'mTeamStatCells_', 'mTeamTransferRowHtml_', 'mFmtTalk_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  ['mStatCell_', 'mSubTone_', 'mRailRow_', 'mSpanishStatCells_', 'mTeamWithheld_', 'mTeamWithheldText_', 'mTrendWithheldCount_', 'mTrendWithheldNote_', 'mTeamStatCells_', 'mTeamTransferRowHtml_', 'mFmtTalk_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c)); kpiCoreInto_(c);
   assert.strictEqual(c.mTeamWithheld_({ withheld: { calls: true } }, 'calls'), true);
   [[{ withheld: { calls: false } }, 'calls'], [{ withheld: { calls: true } }, 'notes'], [{}, 'calls'], [null, 'calls'], [{ withheld: { calls: 'yes' } }, 'calls']]
     .forEach((x) => assert.strictEqual(c.mTeamWithheld_(x[0], x[1]), false, JSON.stringify(x)));
@@ -61408,7 +61421,7 @@ console.log('\nCycle 28 Batch 11 — Config saves and server lows (F15, F36, F27
 // ── F15: the twelve Config saves send a baseline and write the difference ──
 const F15_SAVES_ = { saveDepartmentEmails: 'departmentEmails', saveStateTaxRates: 'stateTaxRates', saveUpdateSuggestions: 'updateSuggestions',
   saveEmailTemplates: 'emailTemplates', saveExternalLinks: 'externalLinks', saveAutoTagRules: 'autoTagRules', saveSpanishInboxMembers: 'spanishMembers',
-  saveQaMembers: 'qaMembers', saveBreakSchedules: 'breakSchedules', saveQaScorecardCriteria: 'qaCriteria', saveDeptRequestSla: 'deptSla', saveKbAiSettings: 'kbAi' };
+  saveQaMembers: 'qaMembers', saveBreakSchedules: 'breakSchedules', saveQaScorecardCriteria: 'qaCriteria', saveDeptRequestSla: 'deptSla', saveKbAiSettings: 'kbAi', saveKpiBands: 'kpiBands' };
 const f15Ctx_ = (props) => {
   const lock = { waits: 0, releases: 0 }, audits = [];
   const ctx = vm.createContext({ String, Object, JSON, Array, Number, Math, isFinite, Date, RegExp,
@@ -61484,6 +61497,94 @@ test('Cycle 28 F15 (driven): a member list merges adds and removes; a LIST card 
   assert.ok(!t.success && /Changed by someone else since you opened this page: Email templates\./.test(t.error), JSON.stringify(t));
   assert.strictEqual(props.CN_EMAIL_TEMPLATES, kept, 'a list has no keys to merge by: refused, never replaced');
   assert.ok(hJ(c.saveEmailTemplates([{ name: 'T2', recipientType: 'any', body: 'x' }], { stamp: c.adminCfgStamps_().emailTemplates })).success, 'after a reload it saves');
+});
+
+test('28post Batch 1: saveKpiBands — four cut-offs in the metric\'s own direction or none at all, refused by name before anything is written; a metric another admin changed is kept; a stored value that cannot be read colours NOTHING, never the defaults (driven)', () => {
+  const props = {};
+  const c = f15Ctx_(props);
+  vm.runInContext(['kpiBandCuts_', 'kpiBandsFull_', 'getKpiBands_', 'kpiBandsAdminView_', 'saveKpiBands'].map((f) => extractRawFunction('Code.js', f)).join('\n'), c);
+  c.CONFIG.KPI_BANDS = { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] };
+  const seed = { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] };
+  assert.deepStrictEqual(hJ(c.kpiBandsAdminView_()), { live: seed, seed, unreadable: [] }, 'nothing stored: the defaults');
+  const page = () => ({ stamp: c.adminCfgStamps_().kpiBands, value: hJ(c.getKpiBands_()) });
+  const p1 = page(), p2 = page();
+  // Refusals, each naming its metric, none writing.
+  [[{ transfer: [25, 29, 32], coverage: null }, /Transfer %: fill in all four/], [{ transfer: [25, null, 32, 35], coverage: null }, /Transfer %: fill in all four/],
+    [{ transfer: [25, 24, 32, 35], coverage: null }, /Transfer %: the cut-offs must go up/], [{ transfer: [25, 25, 32, 35], coverage: null }, /must go up/],
+    [{ transfer: null, coverage: [50, 60, 75, 90] }, /Coverage: the cut-offs must go down/], [{ transfer: null, coverage: [190, 75, 60, 50] }, /Coverage: each cut-off is a percentage/],
+    [{ transfer: ['x', 1, 2, 3], coverage: null }, /percentage/], [{ transfer: null }, /Invalid KPI/], [null, /Invalid KPI/], [[1], /Invalid KPI/]]
+    .forEach((x) => { const o = hJ(c.saveKpiBands(x[0], p1)); assert.ok(!o.success && x[1].test(o.error), JSON.stringify([x[0], o])); });
+  assert.ok(!('KPI_BANDS' in props), 'nothing written by a refusal');
+  assert.ok(hJ(c.saveKpiBands(seed, undefined)).stale, 'no baseline: a stale page');
+  // A save; the second page's untouched metric is merged, not put back.
+  assert.deepStrictEqual(hJ(c.saveKpiBands({ transfer: [20, 25, 30, 40], coverage: seed.coverage }, p1)).bands, { transfer: [20, 25, 30, 40], coverage: seed.coverage });
+  const m = hJ(c.saveKpiBands({ transfer: seed.transfer, coverage: [null, null, null, null] }, p2));
+  assert.deepStrictEqual([m.success, m.merged, m.bands], [true, true, { transfer: [20, 25, 30, 40], coverage: null }], 'the other admin\'s transfer cut-offs kept; four empty boxes = no colours');
+  assert.deepStrictEqual(hJ(c.getKpiBands_()), { transfer: [20, 25, 30, 40], coverage: null }, 'and an empty metric stays empty — never its default');
+  const clash = hJ(c.saveKpiBands({ transfer: [1, 2, 3, 4], coverage: seed.coverage }, p2));
+  assert.ok(!clash.success && /KPI colours — transfer/.test(clash.error), 'both changed one metric: refused by name');
+  // An unreadable store.
+  ['{', '[]', '"x"'].forEach((bad) => { props.KPI_BANDS = bad;
+    assert.deepStrictEqual(hJ(c.kpiBandsAdminView_()), { live: { transfer: null, coverage: null }, seed, unreadable: ['transfer', 'coverage'] }, bad); });
+  props.KPI_BANDS = JSON.stringify({ transfer: [9, 8, 7, 6] });
+  assert.deepStrictEqual(hJ(c.kpiBandsAdminView_()), { live: { transfer: null, coverage: seed.coverage }, seed, unreadable: ['transfer'] }, 'one bad metric does not take the other with it');
+  c.getEmployeeInfo_ = () => ({ isManager: true, isAdmin: false });
+  assert.strictEqual(hJ(c.saveKpiBands(seed, page())).error, 'Admin access required.');
+});
+
+test('28post Batch 1: the Stats page is coloured as the Dashboard cards — one figure, one tone on both; the counts carry none; and every tone a rule can answer has a colour on every surface, legible in both modes', () => {
+  const read = (f) => fs.readFileSync(path.join(PA_WEB, f), 'utf8');
+  const mp = read('metrics/script_metrics.html'), clk = read('tc/script_clock.html'), core = read('script_core.html');
+  const c = vm.createContext({ String, Number, Math, isFinite, Array, Object, isNaN });
+  c.esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  c.icon = () => ''; c.mMiniSparkSvg_ = () => ''; c.mBuildDualSparkSvg_ = () => ''; c.mPartialNoteHtml_ = () => '';
+  c.empState = { kpiBands: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] } };
+  ['mtPctTone_', 'mtAnswerBand_', 'mtAnswerTone_', 'mtBandTone_', 'kpiCuts_', 'kpiTone_', 'kpiBandTitle_', 'kpiToneClass_'].forEach((f) => vm.runInContext(extractFnFrom(core, f), c));
+  ['mSubTone_', 'mRailRow_', 'mTeamTransferRowHtml_', 'mTeamWithheld_', 'mCoverageBadge_', 'mPctValueHtml_', 'mHeroCardHtml_', 'mKpiTrendCard_', 'mKpiTrendTone_', 'mKpiFmt_', 'mFmtSecs_', 'mLastNonNull_', 'mStatCell_'].forEach((f) => vm.runInContext(extractFnFrom(mp, f), c));
+  ['clkDashTone_', 'clkDashKpi_'].forEach((f) => vm.runInContext(extractFnFrom(clk, f), c));
+  c.clkDashDeltaHtml_ = () => '';
+  const TONES = ['good', 'okay', 'warn', 'poor', 'crit'];
+  const statTone = (html) => (/kpi-t kpi-t-(\w+)/.exec(html) || [])[1] || '';
+  // Transfer %: the Dashboard card, the Stats tile, the team tile and the trend card.
+  [[9, 'good'], [27, 'okay'], [31, 'warn'], [34, 'poor'], [36, 'crit']].forEach(([v, tone]) => {
+    assert.ok(new RegExp('dash-v-' + tone + '"').test(c.clkDashKpi_('Transfer %', v + '%', { tone: c.clkDashTone_({}, 'transfer', v) })), v + ' on the Dashboard');
+    assert.strictEqual(statTone(c.mTeamTransferRowHtml_({ transferred: 7, transferPct: v }, false)), tone, v + ' on the Team tile');
+    assert.strictEqual(statTone(c.mKpiTrendCard_({ label: 'Transfer %', fmt: 'pct', tone: 'transfer' }, [{ own: 1, team: 1 }, { own: v, team: 3 }], {})), tone, v + ' on the trend card');
+  });
+  // % Answered: the hero and the card.
+  const res = { alertThreshold: 90, alertBand: 5 };
+  [[95, 'good'], [87, 'warn'], [70, 'crit'], [null, '']].forEach(([v, tone]) => {
+    assert.strictEqual(c.clkDashTone_(res, 'answered', v), tone);
+    assert.strictEqual(statTone(c.mHeroCardHtml_({ label: 'X', pct: v, tone: c.mtAnswerTone_(v, res.alertThreshold, res.alertBand) })), tone, 'hero ' + v);
+  });
+  assert.strictEqual((mp.match(/tone: mtAnswerTone_\((c|t)\.pctAnswered, thr, data\.alertBand\)/g) || []).length, 2, 'both heroes');
+  // Coverage: the badge, and the tile\'s line under an uncoloured count.
+  [[95, 'good'], [80, 'okay'], [61, 'warn'], [55, 'poor'], [50, 'crit']].forEach(([v, tone]) => assert.ok(new RegExp('m-coverage--' + tone + '"').test(c.mCoverageBadge_(v)), 'badge ' + v));
+  const row = c.mRailRow_('Notes filed', 12, '55% coverage', null, null, c.mSubTone_('coverage', 55));
+  assert.ok(/m-row-value">12</.test(row) && /m-row-sub kpi-t kpi-t-poor" title="Green 90% or higher/.test(row), row);
+  assert.ok(!/mStatCell_\('(Answered|Missed)',[^)]*'(good|warn)'/.test(mp) && !/kpi-t/.test(c.mStatCell_('Missed', 9)), 'a count is call load, not a verdict');
+  // No cut-offs: no colour and no claim, on any of them.
+  c.empState = {};
+  assert.ok(!/kpi-t|title=/.test(c.mTeamTransferRowHtml_({ transferred: 7, transferPct: 60 }, false)) && !/m-coverage--/.test(c.mCoverageBadge_(10)) && c.clkDashTone_({}, 'transfer', 60) === '');
+  // A class in the markup is a claim that a rule exists (g140) — five on each surface.
+  const styles = read('styles.html'), tok = read('styles_design_tokens.html');
+  TONES.forEach((t) => {
+    assert.ok(styles.indexOf('.kpi-t.kpi-t-' + t + ' { color: var(--kpi-' + t + '); }') > 0, 'styles.html: ' + t);
+    assert.ok(clk.indexOf('.dash-v-' + t + ' { color: var(--kpi-' + t + '); }') > 0, 'the Dashboard: ' + t);
+    assert.ok(mp.indexOf('.m-coverage--' + t + ' { background: var(--kpi-' + t + '-soft); color: var(--kpi-' + t + '); }') > 0, 'the badge: ' + t);
+  });
+  assert.ok(/\.m-kpi-vals \.own:not\(\.kpi-t\)/.test(mp), 'the trend card\'s own accent colour (as specific as the tone, and later) steps aside for it');
+  // Legible: 4.5:1 on a card, the page and the tint in light mode; on a card in dark mode.
+  const W = require(path.join(__dirname, '../visual/contrast.cjs'));
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
+  const lightAt = tok.indexOf('--kpi-good:'), darkAt = tok.indexOf('--kpi-good:', lightAt + 1);
+  assert.ok(lightAt > 0 && darkAt > lightAt && tok.lastIndexOf('@media screen', darkAt) > lightAt, 'a light set for screen and paper, a dark one for the screen only');
+  TONES.forEach((t) => {
+    const at = (from, k) => (new RegExp('--kpi-' + k + ':\\s+(#[0-9a-f]{6})').exec(tok.slice(from)) || [])[1];
+    const l = at(lightAt, t), soft = at(lightAt, t + '-soft'), d = at(darkAt, t);
+    ['#ffffff', '#f6f7f9', soft].forEach((bg) => assert.ok(W.ratio(hex(l), hex(bg)) >= 4.5, t + ' ' + l + ' on ' + bg + ' ' + W.ratio(hex(l), hex(bg)).toFixed(2)));
+    assert.ok(W.ratio(hex(d), hex('#10141d')) >= 4.5 && W.ratio(hex(d), hex('#211a0f')) >= 4.5, 'dark ' + t);
+  });
 });
 
 test('Cycle 28 F15: every Config card\'s save writes through adminCfgSave_ under its own card name, getAdminConfig ships the stamps, and the page sends each save its baseline (derived)', () => {

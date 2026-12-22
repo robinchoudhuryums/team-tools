@@ -15633,7 +15633,7 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
   assert.deepStrictEqual(statLabels, ['Calls'], 'THE REGRESSION: Rung 0 · Answered 0 · Missed 0 · Total talk 0:00:00 — ' + statLabels.join('|'));
   assert.strictEqual(rail.querySelector('.m-row-label').textContent, 'Notes filed');
   assert.ok(/Calls\s*—\s*Call data for this day is not in yet — it is imported the next morning\./.test(stats.textContent), stats.textContent);
-  assert.ok(!stats.querySelector('.m-stat-v.good') && !rail.querySelector('.m-row-value.good'), 'nothing green: a day with no data missed nothing and answered nothing');
+  assert.ok(!stats.querySelector('.kpi-t') && !h.$('#m-team-content .m-hero-value').classList.contains('kpi-t') && !rail.querySelector('.kpi-t'), 'nothing coloured: a day with no data missed nothing and answered nothing');
   assert.ok(/Outbound calls\s*—\s*not in yet — outbound data is in through 06-14/.test(rail.textContent), 'the outbound row: ' + rail.textContent);
   const ana = b10Cells_(h, 'Ana');
   assert.deepStrictEqual([ana.Rung, ana.Answered, ana.Missed, ana['% Ans'], ana.ATT, ana.Outbound, ana.Notes], ['—', '—', '—', '—', '—', '—', '8'], 'no call-data row: dashes, and her notes still counted — ' + JSON.stringify(ana));
@@ -15648,7 +15648,8 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
     reps: [b10Rep_('E1', 'Ana'), b10Rep_('E2', 'Ben', noCdr)] }));
   const stats2 = h.$('#m-team-content .m-h2-stats');
   assert.deepStrictEqual(Array.from(stats2.querySelectorAll('.m-stat-l')).map((l) => l.textContent).slice(0, 5), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk']);
-  assert.ok(stats2.querySelector('.m-stat-v.good') && stats2.querySelector('.m-stat-v.warn'));
+  // 28post Batch 1: the counts carry no colour — they track call load, as on the Dashboard cards.
+  assert.ok(Array.from(stats2.querySelectorAll('.m-stat-v')).every((v) => v.className === 'm-stat-v'), stats2.innerHTML);
   assert.deepStrictEqual([b10Cells_(h, 'Ana').Rung, b10Cells_(h, 'Ben').Rung, b10Cells_(h, 'Ben').ATT], ['12', '—', '—'], 'one rep with no row beside one with: only hers is a dash');
 });
 
@@ -15707,7 +15708,7 @@ const pdDashRes_ = (over) => Object.assign({ periodKey: 'mtd', label: 'Month to 
   workdays: { elapsed: 14, total: 21 }, partial: null,
   own: { rung: 300, answered: 280, missed: 20, pctAnswered: 93.3, attSeconds: 240, attFormatted: '0:04:00', transferPct: 9, calls: 300 },
   team: { rung: 500, answered: 470, missed: 30, pctAnswered: 94, attSeconds: 220, transferPct: 12 }, cohort: 2, noteCount: 100, noteCoverage: 36, kpiMinCohort: 1,
-  alertThreshold: 90, alertBand: 5, standardSource: 'sheet', transferTarget: 20,
+  alertThreshold: 90, alertBand: 5, standardSource: 'sheet',
   prev: { from: '2026-10-01', to: '2026-10-20', label: 'Oct 1–20', clamped: false,
     own: { rung: 310, answered: 290, missed: 20, pctAnswered: 93.5, attSeconds: 250, attFormatted: '0:04:10', transferPct: 10 },
     team: { rung: 510, answered: 470, missed: 40, pctAnswered: 92.2, attSeconds: 230, transferPct: 11 } }, prevUnavailable: false }, over || {});
@@ -18205,6 +18206,37 @@ test('QA-R2 DOM: an upload carries the recording\'s length when this browser can
   assert.strictEqual(read[0].durationSec, 734, 'whole seconds, read off the audio before the recording joins the queue');
   const bad = await run(fake((on) => on.error()));
   assert.strictEqual('durationSec' in bad[0], false, 'audio this browser cannot read: no length, and the upload is not held up');
+});
+test('28post Batch 1 DOM: Admin → Config → KPI colours — the saved cut-offs fill the boxes, "Fill in the defaults" marks the card Unsaved, the save sends four numbers a metric (null for an empty box) with the page\'s baseline, and this page\'s own figures recolour; an unreadable store says so', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true, kpiBands: { transfer: [20, 25, 30, 40], coverage: null } });
+  h.read('CN_STATE.cfgOpen = { kpi: true }; CN_STATE.adminTab = "config";');
+  const seed = { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] };
+  h.run.respond('getAdminConfig', () => ({ departmentEmails: {}, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [],
+    autoTagRules: [], spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} },
+    kpiBands: { live: { transfer: [20, 25, 30, 40], coverage: null }, seed, unreadable: ['coverage'] }, cfgStamps: { kpiBands: 's1' },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers(); await tick(); await tick();
+  const doc = h.window.document;
+  const card = doc.querySelector('.cn-cfg-card[data-cfg="kpi"]');
+  const vals = () => Array.from(card.querySelectorAll('.cn-admin-kpi-cut')).map((i) => i.value).join(',');
+  assert.strictEqual(vals(), '20,25,30,40,,,,', 'what is in force, and an empty metric is empty (the default is only its placeholder)');
+  assert.ok(Array.from(card.querySelectorAll('.cn-admin-kpi-cut')).every((i) => card.querySelector('label[for="' + i.id + '"]')), 'every box has its label');
+  assert.ok(card.querySelector('[data-kpi-unreadable]') && card.querySelector('.cn-cfg-sum').classList.contains('tone-warn'), 'an unreadable store is said in the card and folded');
+  assert.strictEqual(h.read('kpiTone_')('transfer', 27), 'warn', 'before: 27% against 20/25/30/40');
+  doc.getElementById('cn-admin-kpi-seed').click();
+  assert.strictEqual(vals(), '25,29,32,35,90,75,60,50');
+  assert.ok(!card.querySelector('.cn-cfg-dirty').hidden && !h.run.calls.some((c) => c.method === 'saveKpiBands'), 'filled in and marked Unsaved — nothing sent');
+  card.querySelectorAll('.cn-admin-kpi-cut')[7].value = '';
+  let sent = null;
+  h.run.respond('saveKpiBands', (map, base) => { sent = JSON.parse(JSON.stringify([map, base])); return { success: true, bands: { transfer: seed.transfer, coverage: seed.coverage }, stamp: 's2' }; });
+  doc.getElementById('cn-admin-save-kpi').click();
+  h.flushTimers(); await tick();
+  assert.deepStrictEqual(sent, [{ transfer: [25, 29, 32, 35], coverage: [90, 75, 60, null] }, { stamp: 's1', value: { transfer: [20, 25, 30, 40], coverage: null } }], 'a half-filled row is sent as it is — the server refuses it by name');
+  assert.ok(card.querySelector('.cn-cfg-dirty').hidden && !card.querySelector('[data-kpi-unreadable]'), 'saved: the chip and the warning clear');
+  assert.strictEqual(h.read('kpiTone_')('transfer', 27), 'okay', 'THE RULE: this page\'s figures follow at once');
 });
 test('26post R14 DOM: Admin → Config is grouped and folded — every card lands in a group under the jump bar, Team members opens on arrival, a fold only shows or hides (typed text survives), a card that needs a look says so folded, typing marks it Unsaved until its save succeeds, the search narrows the cards, and a link into a folded card opens it', async () => {
   const h = boot();

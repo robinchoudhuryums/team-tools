@@ -6595,6 +6595,28 @@
     "updateCallNote"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-22",
+   "why": "28post Batch 1: the KPI colour cut-offs — kpiBandCuts_, kpiBandsFull_, getKpiBands_, kpiBandsAdminView_, saveKpiBands",
+   "added": [
+    "getKpiBands_",
+    "kpiBandCuts_",
+    "kpiBandsAdminView_",
+    "kpiBandsFull_",
+    "saveKpiBands"
+   ],
+   "removed": [],
+   "changed": [
+    "ADMIN_CFG_LABELS",
+    "ADMIN_CFG_PROPS",
+    "ADMIN_PROP_KEYS_",
+    "CONFIG",
+    "getAdminConfig",
+    "getDashboardMetrics",
+    "getEmployeeState"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -6717,17 +6739,17 @@
   "ADMIN_CFG_LABELS": {
    "file": "10_core.js",
    "kind": "const",
-   "sha": "3fe2f7a6e25520aa"
+   "sha": "e4ddd6e3356e819d"
   },
   "ADMIN_CFG_PROPS": {
    "file": "10_core.js",
    "kind": "const",
-   "sha": "b2e4b84394afdf11"
+   "sha": "52759582ba5dfa66"
   },
   "ADMIN_PROP_KEYS_": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "086e9a08ffe3f17e"
+   "sha": "fc1aac098b9bd24f"
   },
   "ADMIN_SAVE_STALE_PAGE": {
    "file": "10_core.js",
@@ -7407,7 +7429,7 @@
   "CONFIG": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c4a06b738e67e54c"
+   "sha": "bd5522c45b3fdbda"
   },
   "CSRT": {
    "file": "00_config.js",
@@ -13402,7 +13424,7 @@
   "getAdminConfig": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "6513c729c7fddedd"
+   "sha": "b02546b9dd3d2b12"
   },
   "getAdminSheetView": {
    "file": "10_core.js",
@@ -13592,7 +13614,7 @@
   "getDashboardMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "50d2f28e3f9336e7"
+   "sha": "f0d216f850c2725d"
   },
   "getDepartmentEmails_": {
    "file": "10_core.js",
@@ -13707,7 +13729,7 @@
   "getEmployeeState": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "03a8a009552fd790"
+   "sha": "4d958c00e797603e"
   },
   "getEmployeeTimesheetForManager": {
    "file": "20_timeclock.js",
@@ -13858,6 +13880,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "413073d689737d15"
+  },
+  "getKpiBands_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "bc3aa8f891ee4197"
   },
   "getLeaveDeduction_": {
    "file": "20_timeclock.js",
@@ -15873,6 +15900,21 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "1125dce771b55d19"
+  },
+  "kpiBandCuts_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "d58948eeb3896cbb"
+  },
+  "kpiBandsAdminView_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "1dfd63aca72f93ee"
+  },
+  "kpiBandsFull_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "370f4638403c887a"
   },
   "lastWeekday_": {
    "file": "10_core.js",
@@ -18133,6 +18175,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "59e6a9a709013f4e"
+  },
+  "saveKpiBands": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "37b16cc69a5d6246"
   },
   "saveMyNotifyPrefs": {
    "file": "10_core.js",
