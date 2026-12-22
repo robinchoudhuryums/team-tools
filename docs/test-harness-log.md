@@ -5694,4 +5694,5 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **DOM:** one new drive, the Admin → Config card — fill in, save, refused order, emptied metric.
 - **Visual:** no new scenario. The Team table is wider by a column; its scroll cue and pinned Rep column (Cycle 28 F88) are unchanged.
 - **Editor suite:** `saveKpiBands` joined the admin-gate list and `KPI_BANDS` the stashed properties; not run.
+- **Bite-checks for the follow-on:** three, all bite. The sort pin did not at first: its reps were listed in an order a tie would also give, so the one with no rate goes first now.
 - **NOT verified:** nothing ran in a deployed project; S275 was not walked.

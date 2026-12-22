@@ -61576,7 +61576,7 @@ test('28post Batch 1: the Stats page is coloured as the Dashboard cards — one 
   });
   assert.ok(/no transfer data/.test(col.cell({ transferPct: null })) && !/%<|kpi-t/.test(col.cell({ transferPct: null })), 'no transfer row is not 0%');
   assert.deepStrictEqual([hJ(col.tsv.val({ transferPct: 9.8 })), hJ(col.tsv.val({ transferPct: null }))], [['9.8%'], ['']]);
-  assert.strictEqual(hJ(c.mSortReps_([{ repName: 'a', transferPct: 0 }, { repName: 'b', transferPct: null }, { repName: 'c', transferPct: 30 }], { key: 'transferPct', dir: 'desc' })).map((r) => r.repName).join(''), 'cab', 'no rate sorts below a real 0%');
+  assert.strictEqual(hJ(c.mSortReps_([{ repName: 'b', transferPct: null }, { repName: 'a', transferPct: 0 }, { repName: 'c', transferPct: 30 }], { key: 'transferPct', dir: 'desc' })).map((r) => r.repName).join(''), 'cab', 'no rate sorts below a real 0%');
   // No cut-offs: no colour and no claim, on any of them.
   c.empState = {};
   assert.ok(!/kpi-t|title=/.test(trCol().cell({ transferPct: 60 })) && /60%/.test(trCol().cell({ transferPct: 60 })));
