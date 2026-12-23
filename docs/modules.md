@@ -349,6 +349,11 @@ keeps the old fields, and the email says so — see [p26-o1](design-decisions.md
 for — editing the shipping address drops it and leaving the field checks again — and an order from the sheet is
 previewed only with an answer: the first Preview press makes the check when there is none, and the server refuses
 an unchecked order or an answer for another address (INV-544) — see [c28-batch-1](design-decisions.md#c28-batch-1).
+**28post Batch 5 (operator 2026-12-22):** the delivery-area answer is one bold line with its reasons under it, in
+the window and the email alike; an (i) explains each delivery method; Preview outlines every missing field at once;
+"Payment Processing Tutorial (handbook 10.19.3)" opens in the Reference drawer over the window. The email's Resolution
+is the rep's own words, then the order's details one to a row, and "price effective" is gone (INV-619) — see
+[p28-b5](design-decisions.md#p28-b5).
 **26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
 press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
 **26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
@@ -387,8 +392,8 @@ hours on Team Punches and the close card; roster StartDate / EndDate bound the h
      stack intact). Cards/search/mgr-card/prior-calls/composer-reference
      render through `cnFmtHtml_(esc(...))`; the CRM copy STRIPS markers
      (`cnStripFmt_`); the email applies the server twin `cnFmtEmailHtml_`
-     post-`esc_` (free-text Resolution branch only — the server-generated
-     OOP resolution is never marker-processed) — see the formatting gotcha.
+     post-`esc_` (the rep's own Resolution text only — the server-generated
+     OOP details under it are never marker-processed) — see the formatting gotcha.
 
      **Cycle 22 (2026-09-23):** a failed Search keeps showing the rep what they
      typed but reports only the shape of the failure to ClientErrors, since the
@@ -1947,6 +1952,8 @@ says how many (and how many are open), with **Show all loaded**.
      and takes payment on that call, so a copy that lags the sheet is a rep
      collecting a superseded price. The same number is re-verified against the
      live sheet when the Call Notes external composer SENDS it (INV-208).
+     Each out-of-pocket answer also carries a `short` form for the OOP Order window and
+     its email (28post Batch 5); the lookup here still shows the full `why`.
      `checkOopEligibility` takes an address or ZIP and answers TWICE per item —
      once through insurance, once paying out of pocket — because the
      `Area Eligibility` column states the INSURANCE rule, and paying OOP lifts a

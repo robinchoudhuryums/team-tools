@@ -1932,6 +1932,11 @@ entry says which it is.
     $1,070.00 (price effective 09/16/2026)`. A column that is a COMPONENT rather
     than a total (`Shipping` on its own) matches no price stem and stays a
     detail, which is right: it is not a number to quote.
+  - **A price column's header also picks the hint beside it in the OOP Order
+    window** (28post Batch 5): a word starting with "tech" is a technician's
+    visit, "ship" is shipping, "pick up" is a pick-up, tested in that order. A
+    header with none of them gets no hint. The words themselves are in the
+    code (`cnOopMethodHint_`).
   - **An `Image` column is dropped** rather than shown beside the price.
   - **The column header IS the customer-facing label.** It is rendered verbatim
     into the quote line, so name the column for the person who will read it:

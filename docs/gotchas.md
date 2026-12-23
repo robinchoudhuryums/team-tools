@@ -1398,7 +1398,9 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   unpaired marker is content, and the CRM copy strips them via
   `cnStripFmt_` (the paste is plain text). The server applies it on the
   FREE-TEXT Resolution branch + the three digest issue lines only — the
-  server-generated OOP resolution is never marker-processed. Adding a
+  server-generated OOP details are never marker-processed (since 28post
+  Batch 5 the rep's own words stand above them in the same Resolution, and
+  those are: two parts, each by its own rule). Adding a
   marker = one `CN_FMT_RULES` entry + its server twin + the mirror pin.
   **LINE BREAKS are a SERVER-SIDE step and the ORDER is load-bearing
   (operator 2026-09-02).** The `.ce` fields are `white-space: pre-wrap`, so
@@ -3089,6 +3091,16 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   table is scrolled. Measured at 390 and 1440px: scrolled 400px, the Rep cell
   sits at the wrapper's left edge, on top. Verify: INV-568.
 
+  **AMENDED (28post Batch 5, 2026-12-23): the shared `label` rule caught a
+  tick box.** `.field label` draws a field's caption: small capitals, and an
+  input inside it at full width. The OOP Order's "The customer was told" box
+  is a label INSIDE a field, so its box was a full-width line above words in
+  capitals, from the day it shipped (26post O1). No measurement fires on it:
+  nothing overflows and nothing is squeezed. It was seen only when a scenario
+  first drew an unconfirmed "outside" answer. RULE: a label that holds a
+  control sets its own case and its input's width, and each state of a form
+  that asks for something has a scenario.
+
 **AMENDED (Cycle 28 F95, 2026-12-16): ten cut or covered texts, measured before and after.** The scan's visual pass named ten places where text was cut or covered; each was measured with `probe.mjs` and fixed at the rule that cut it. (1) The sidebar user card's id read "E-10…" and the Settings label "Se…" when the What's-new star took its row: the row wraps (`.sb-theme`, `.sb-user-meta`) and the label and id do not shrink. (2) The Time / PTO Recent activity rail ellipsized its detail at laptop width: the detail takes its own grid row at every width, and the two pop-out overrides went (the A2 allowlist entry with them). (3) The Manage Time stat-tile captions were cut at 800–960 px: they wrap, and the pending caption's date is "Dec 20", since "12-20" broke at its hyphen once it could wrap. (4) The Log's handbook popover opened at a fixed 36 px and lay over the Issue field on a phone, where the label sits above it: it opens under the row (`top: calc(100% + 4px)`). (5) In the pop-out the Scratchpad's held-text banner squeezed a `flex: 1; min-height: 0` editor to one line: the editor keeps 7.5 em and the body scrolls. (6) The intake card placeholder was cut to "Not found on the card — ty": it is "Not on the card". (7) On a phone a small PDF box was hidden under its own handles: the box is a size container and one under 64 × 24 px draws its handles above it. (8) The Dept Requests audit list broke an address mid-word (`anywhere`): `break-word` breaks at its parts. (9, 10) At large text on a phone a handbook table overflowed, and a plain three-column one did not fold at 390 px: `kbManualDecorate_` marks such a table `kb-man-3col` and labels its body cells, and the reader's narrow container rule folds it to labelled rows. RULE, again: a cut text and a fitting one look the same in the source — measure. Verify: the "Cycle 28 F95" source pins (the popover's rule bitten) (INV-591 for the fold).
 
 <a id="g73-the-hidden-attribute-loses-to-any-class"></a>
@@ -4038,6 +4050,15 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   handles its own Escape (stopped at the panel, so it never closes a modal
   underneath), and the shell's focus trap and a dialog's Enter both exempt it.
   A future non-modal panel takes the same class rather than an overlay.
+
+  **AMENDED (28post Batch 5, 2026-12-23): a non-modal panel opened FROM a
+  dialog.** The OOP Order window opens the payment section in the Reference
+  drawer over itself. The shell's Escape closed the last open overlay, which
+  is the window underneath, while the rep was reading the drawer. Escape with
+  the focus inside `#kb-drawer` closes the drawer and nothing else; with the
+  focus back in the window it is the window's again. Such an open also bumps
+  the drawer's search sequence, or a remembered search answers late and
+  paints over the section (g81). Verify: the "28post B5 DOM" tutorial drive.
 
   **AMENDED (cycle 23 SH-01, 2026-10-01): a REOPENED overlay goes on top.**
   Every overlay shares one z-index, so DOM ORDER decides which paints above —

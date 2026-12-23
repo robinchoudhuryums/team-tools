@@ -8594,6 +8594,15 @@ pick them up without re-deriving the context.
   - **The managers' daily list holds what is unresolved.** A flagged note whose requests are all resolved drops out, and an open urgent request stays however old it is. If the requests cannot be read, every flagged note is listed and the email says so.
   - **Not done:** the audit list and the SLA reminder do not mark urgent requests (FO-28-77). INV-618, S277.
 
+- <a id="p28-b5"></a>**28post Batch 5: the OOP Order window and its email say less and lose nothing — a short delivery-area answer, the rep's own resolution kept, every missing field marked, the payment steps beside the order (operator 2026-12-22, with a screenshot on 2026-12-23).**
+  - **The short answer is a second field.** `short` ships beside `why`. The order needs the fact and what to act on; the Reference lookup is where a rep asks why, so its text is unchanged. Rejected: shortening `why`, which would take the reasoning out of the lookup.
+  - **What the short form keeps.** The distance and the limit, then one line for each thing the rep must act on: close to the limit, a delivery note the check cannot read, a warehouse with no usable address, and on an answer that is not yes the warehouse that excludes the item. On a yes, another warehouse's exclusion, the fastest route and "either rule qualifies" change nothing the rep does.
+  - **The rep's words come first and the details add to them.** The details used to replace the Resolution in the email, so what a rep wrote was silently missing from what the department read. A blank detail is left out rather than printed empty.
+  - **Preview marks; it stops nothing new.** `cnComposerProblems_` lists what the server or the page already refused. Marking a field that is allowed to be blank would teach people to ignore the outline. The one suggestion, a blank Patient & TRX, still asks, and "Go back" marks it in amber.
+  - **A hint only for a header it knows.** The delivery methods are the operator's own column headers, so an unknown one gets no hint rather than a guess.
+  - **The tutorial opens over the window, never in place of it.** The Reference drawer is not a dialog, so the order stays as it was. In the window only, on the operator's word: a department has no use for the link.
+  - **The effective date is gone from the order.** The price is read again from the sheet at the send (INV-515), so the date told nobody anything. The external composer's quote line, which goes to customers, keeps it until the operator says (FO-28-78). INV-619, S278.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

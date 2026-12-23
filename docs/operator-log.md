@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-23 — 28post Batch 5 (the OOP email tool's smaller fixes)
+
+Adds NO operator state — no Script Property, tab, column or trigger. Only Team Tools needs a push and a New version (it deploys with Batches 1–3). The tutorial link opens a handbook section, so the handbook must be imported and published for it to work. **What the operator will notice:**
+- The delivery-area answer is one bold line with one or two short lines under it. The email says the same.
+- The email's Resolution shows what the rep wrote, then the order's details one to a row. Before, the details replaced the rep's words.
+- An (i) beside each delivery method says what it means. The three texts are a draft until the operator confirms them.
+- Preview outlines every missing field at once and goes to the first. A blank Patient & TRX is marked when the rep chooses "Go back".
+- "Payment Processing Tutorial (handbook 10.19.3)" opens beside the order. It is not in the email.
+- "Price effective" is gone from the window and the department email. The external email's price line still has it (FO-28-78).
+- The "customer was told" tick box sits beside its words.
+
 ## 2026-12-23 — 28post Batches 2 and 3 (Dept Request comments; Urgent)
 
 Adds NO Script Property and no toggle. Two tabs appear by themselves in the Dept Requests spreadsheet: `DeptResolveComments` with the first comment and `DeptRequestUrgent` with the first urgent email. If `DEPT_REQUESTS_SS_ID` is still unset they are made in the payroll spreadsheet, so set it to the Intake spreadsheet first. Only Team Tools needs a push and a New version (it deploys with Batch 1). **What the operator will notice:**

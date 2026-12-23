@@ -330,6 +330,6 @@ Updated: 2026-12-23 (28post Batches 1, 2, 3 and 5 done)
 - **28post Batch 5 (2026-12-23):** the short answer is a second field (`short`) beside `why`, so the Reference lookup keeps its full text; Preview adds no new stop, it marks what already stopped it; a hover text exists only for a column header it knows; the tutorial opens in the drawer over the window, never in place of it.
 
 ## Where I left off
-28post Batches 1, 2, 3 and 5 are built and pushed on `claude/great-cray-sabpun` — no pull request (the operator has not asked), not deployed. The docs of 1 to 3 are synced; Batch 5's are not yet. Waiting on the operator: the three delivery-method hover texts, and FO-28-78. Next in their order: Batch 4 (with FO-28-77), when they start it.
+28post Batches 1, 2, 3 and 5 are built and pushed on `claude/great-cray-sabpun` — no pull request (the operator has not asked), not deployed. Their docs are synced (2026-12-23). Waiting on the operator: the three delivery-method hover texts, and FO-28-78. Next in their order: Batch 4 (with FO-28-77), when they start it.
 
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.

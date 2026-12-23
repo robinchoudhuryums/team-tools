@@ -65,7 +65,9 @@ ONE project (`web-app/`); the second project is the handbook app
     are a separate two-stage flow with preview gate. Three flag
     types (action / training / review) with EOD reminders for
     unresolved action flags and weekly manager digests. A department
-    email's send tags its note (a Close Order by reason). The
+    email's send tags its note (a Close Order by reason); an OOP Order takes
+    its price from the pricing sheet and says whether the address is in the
+    delivery area. The
     admin-only Admin tab (under Manage) adds tag taxonomy + a weekly
     tag-trend panel (which issue types are spiking), department/tax
     config, and compliance audit. The **Dept Requests** tab tracks inter-department requests

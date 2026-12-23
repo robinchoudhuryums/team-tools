@@ -645,6 +645,7 @@ for the reasoning, which is usually the part that matters.
 - [28post Batch 1: Transfer % and note coverage in five colours by one rule on every surface, the cut-offs edited in Admin → Config](docs/design-decisions.md#p28-b1)
 - [28post Batch 2: a comment with the Dept Request resolve goes on the automatic reply and into its own tab, never an audit row](docs/design-decisions.md#p28-b2)
 - [28post Batch 3: Urgent is an urgent Dept Request — marked on its email, listed first, resolved only with a comment](docs/design-decisions.md#p28-b3)
+- [28post Batch 5: the OOP Order's short delivery-area answer, the rep's resolution kept, missing fields marked, the payment steps beside it](docs/design-decisions.md#p28-b5)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)

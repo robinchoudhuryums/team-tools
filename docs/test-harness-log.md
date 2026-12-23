@@ -5707,3 +5707,13 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Editor suite:** `test_deptReq_incomingAndMemberResolve` leaves a comment and covers an urgent request; the clean-up removes both tabs' test rows by key; not run.
 - **Bite-checks:** ten for Batch 2 and sixteen for Batch 3, all bite, each in its own worktree.
 - **NOT verified:** nothing ran in a deployed project; S276 and S277 were not walked.
+
+## 28post Batch 5 — the OOP email tool (operator 2026-12-22)
+
+- **Pure:** the "28post B5" pins drive the short answer over a yes, a near yes, a no, an unreadable note and an excluded item; the Resolution in both formats (the rep's words, a row each, nothing blank, nothing unescaped); the list of missing fields; and that the tutorial link names a section and a heading the repo's handbook has.
+- **DOM:** the marks (all at once, each cleared by work on its own field, none left over from the last press), "Go back" on a blank Patient & TRX, the hints, and the tutorial with its Escape and a late search answer.
+- **Rewritten, not relaxed:** the pins on the old resolution text, the long delivery-area wording and the effective date (NLBR, CMP-4, A-1, the O1 pins, FO-28-1).
+- **Visual:** seven new scenarios (`cn-oop-near-*`, `cn-oop-missing-*`, `cn-oop-outside-marked-*`, `cn-oop-tutorial-*`). They found two layout faults: the tick box drawn above its words (there since 26post O1) and a doubled outline on a marked input. **`counts.mjs` counts the literal entries of `SCENARIOS`**, so entries made in a loop are miscounted: write each one out.
+- **Editor suite:** the two `generateOOPResolutionText_` tests expect the new rows; not run.
+- **Bite-checks:** twenty-four. Twenty-one bit at once; three showed that nothing checked "close to the limit" from the window to the email. Pins added, and all three bite.
+- **NOT verified:** nothing ran in a deployed project; S278 was not walked.
