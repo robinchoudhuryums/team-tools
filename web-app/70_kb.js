@@ -2339,18 +2339,20 @@ function searchOopPricing(query) {
  *  mean the number to read, and a price in front of a paying customer is the
  *  last place to improve on their formatting (the getDisplayValues discipline
  *  this whole reader is built on). */
-function oopQuoteLine_(name, price, effective, label) {
+function oopQuoteLine_(name, price, label) {
   const n = String(name == null ? '' : name).trim();
   const p = String(price == null ? '' : price).trim();
-  const e = String(effective == null ? '' : effective).trim();
   const l = String(label == null ? '' : label).trim();
   if (!n || !p) return '';
   // The LABEL is the operator's own column header, VERBATIM, for the same
   // reason the price is: inventing friendlier wording for "W/ Tech Delivery
   // Cost" means guessing at what they meant, in an email a customer pays
   // against. A single-price sheet passes no label and reads exactly as before.
-  return n + (l ? ' (' + l + ')' : '') + ' \u2014 ' + p +
-    (e ? ' (price effective ' + e + ')' : '');
+  // FO-28-78 (operator 2026-12-23): the sheet's effective date is not in the
+  // line — the price is read again at the send, so it told the customer nothing.
+  // A page opened before this still ends its line with the date; that line
+  // CONTAINS this one, so its send goes through (oopBodyHasLine_).
+  return n + (l ? ' (' + l + ')' : '') + ' \u2014 ' + p;
 }
 
 /** Re-verify every price line the composer says it inserted, against the sheet
@@ -2471,7 +2473,7 @@ function oopVerifyQuotes_(quotes, message) {
     const claimed = String(q.price == null ? '' : q.price).trim();
     const resolved = cands.map(function (o) {
       const e = oopPriceByLabel_(o.prices, label);
-      return { live: o, entry: e, line: (e && e.value) ? oopQuoteLine_(o.name, e.value, o.effective, label) : '' };
+      return { live: o, entry: e, line: (e && e.value) ? oopQuoteLine_(o.name, e.value, label) : '' };
     });
     const hit = resolved.filter(function (x) { return x.line && oopBodyHasLine_(body, x.line); })[0];
     if (hit) {
@@ -2561,22 +2563,51 @@ function oopOrderElig_(e) {
 function oopAddrKey_(a) {
   return String(a == null ? '' : a).toLowerCase().replace(/\s+/g, ' ').trim();
 }
+/** PURE (Node-pinned) — 28post Batch 6: the items of an order picked from the
+ *  sheet, whichever shape it has. An order made before one could hold several
+ *  carries its one item's fields itself; it reads as a list of one. */
+function oopOrderItems_(od) {
+  if (!od || typeof od !== 'object') return [];
+  if (Array.isArray(od.items)) return od.items.filter(function (it) { return it && typeof it === 'object' && !Array.isArray(it); });
+  return String(od.item == null ? '' : od.item).trim() ? [od] : [];
+}
 /** PURE (Node-pinned) — an order picked from the sheet, checked against the
- *  sheet's rows as they read NOW. `od` is what the page sent (item, code,
- *  method, unitPrice, qty, rxPresent, elig); `ctx` = {taxOn, rate, address} —
- *  `address` the order's shipping address as the email will carry it. Returns
- *  {error} or {details}: the item, code and method the sheet still carries,
- *  the unit price VERBATIM as the sheet displays it (the getDisplayValues
- *  rule), the quantity, and totals computed from that price. A row is the one
- *  with this name AND code (K7 — two rows can share a name). */
+ *  sheet's rows as they read NOW. `od` is what the page sent: `items` (each
+ *  item, code, method, unitPrice, qty, elig) and rxPresent; `ctx` = {taxOn,
+ *  rate, address} — `address` the order's shipping address as the email will
+ *  carry it. Returns {error} — the FIRST item that cannot be sent, by name — or
+ *  {details}: every item as oopOrderLine_ read it, and one set of figures over
+ *  them all. The tax is on the order's subtotal, rounded once. */
 function oopOrderFromRows_(od, headers, rows, ctx) {
+  const items = oopOrderItems_(od);
+  if (!items.length) return { error: 'Pick the item from the pricing sheet (or choose "Enter a price by hand") before previewing.' };
+  if (items.length > OOP_ORDER_ITEMS_MAX) {
+    return { error: 'One order can hold ' + OOP_ORDER_ITEMS_MAX + ' items (this one has ' + items.length + ') — send the rest as a second order.' };
+  }
+  const lines = [];
+  for (let i = 0; i < items.length; i++) {
+    const v = oopOrderLine_(items[i], headers, rows, ctx);
+    if (v.error) return v;
+    lines.push(v.line);
+  }
+  const rxYes = String(od.rxPresent || '') === 'Yes';
+  const sum = lines.reduce(function (n, l) { return n + Number(l.subtotal); }, 0);
+  const t = oopOrderTotals_(sum, 1, !!(ctx && ctx.taxOn), rxYes, ctx && ctx.rate);
+  return { details: { source: 'sheet', items: lines, subtotal: t.subtotal, taxAmt: t.taxAmt, totalCost: t.totalCost, rxPresent: rxYes ? 'Yes' : 'No' } };
+}
+/** PURE (Node-pinned) — ONE item of that order: {error} or {line}, the item,
+ *  code and method the sheet still carries, the unit price VERBATIM as the
+ *  sheet displays it (the getDisplayValues rule), the quantity, its subtotal
+ *  computed from that price, and its own delivery-area answer. A row is the
+ *  one with this name AND code (K7 — two rows can share a name). */
+function oopOrderLine_(od, headers, rows, ctx) {
   const item = String(od.item == null ? '' : od.item).trim();
   const code = String(od.code == null ? '' : od.code).trim();
   const method = String(od.method == null ? '' : od.method).trim();
   if (!item) return { error: 'Pick the item from the pricing sheet (or choose "Enter a price by hand") before previewing.' };
   const qty = Number(od.qty);
   if (!(qty === Math.floor(qty) && qty >= 1 && qty <= OOP_ORDER_QTY_MAX)) {
-    return { error: 'The quantity must be a whole number from 1 to ' + OOP_ORDER_QTY_MAX + '.' };
+    return { error: 'The quantity of ' + item + ' must be a whole number from 1 to ' + OOP_ORDER_QTY_MAX + '.' };
   }
   let row = null;
   for (let i = 0; i < (rows || []).length; i++) {
@@ -2593,8 +2624,6 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
   }
   const unit = oopMoney_(pr.value);
   if (unit == null) return { error: 'The OOP pricing sheet lists ' + item + (method ? ' (' + method + ')' : '') + ' at "' + pr.value + '", which is not one amount — enter this order by hand, or ask a manager.' };
-  const rxYes = String(od.rxPresent || '') === 'Yes';
-  const t = oopOrderTotals_(unit, qty, !!(ctx && ctx.taxOn), rxYes, ctx && ctx.rate);
   const elig = oopOrderElig_(od.elig);
   // Cycle 28 F3: a delivery-area answer belongs to the ADDRESS it was checked
   // for. The page kept its answer when the shipping address was edited, and
@@ -2603,7 +2632,7 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
   // one that may be inside. Any answer (inside, outside or undecided) for an
   // address other than the one the order ships to is refused, by name.
   if (elig.verdict !== 'unchecked' && oopAddrKey_(elig.address) !== oopAddrKey_(ctx && ctx.address)) {
-    return { error: 'The shipping address changed after the delivery area was checked' +
+    return { error: 'The shipping address changed after the delivery area was checked for ' + item +
       (elig.address ? ' (it was checked for "' + elig.address + '")' : '') +
       ' — press "Check the shipping address" under OOP Order again before previewing.' };
   }
@@ -2618,9 +2647,8 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
   if (elig.verdict === 'no' && !elig.confirmed) {
     return { error: 'This address is outside the delivery area for ' + item + '. Tick the confirmation under OOP Order (the customer was told), or change the order.' };
   }
-  return { details: { source: 'sheet', item: row.name, code: String(row.code || '').trim(), method: method, unitPrice: String(pr.value).trim(),
-    qty: qty, subtotal: t.subtotal, taxAmt: t.taxAmt, totalCost: t.totalCost,
-    rxPresent: rxYes ? 'Yes' : 'No', elig: elig } };
+  return { line: { item: row.name, code: String(row.code || '').trim(), method: method, unitPrice: String(pr.value).trim(),
+    qty: qty, subtotal: oopOrderTotals_(unit, qty, false, false, 0).subtotal, elig: elig } };
 }
 /** The OOP Order's details as the email may carry them. An OOP Order picked
  *  from the sheet is verified against the sheet as it reads now — the FAIL

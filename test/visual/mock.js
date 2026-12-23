@@ -808,9 +808,10 @@ function runRecAgo(msAgo, notes) {
       if (part === 'slow') return { part: 'slow', unavailable: ['teamAction'], items: [
         { kind: 'teamTrainingQ', count: 2, title: '2 training questions with no answer', detail: 'last 30 days · Team Notes → Training', action: 'Open', route: { tool: 'callNotes', tab: 'callNotesManage' }, overdue: false },
         { kind: 'teamInferred', count: 3, title: '3 times from app activity to confirm', detail: 'before the pay period closes · Manage Time → Periodic', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false }] };
-      return { part: 'fast', unavailable: [], items: [
+      var esc = new URLSearchParams(location.search).get('esc') === '1' ? [{ kind: 'teamEscalated', count: 4, title: '4 call notes escalated to you', detail: 'At the top of your Call Notes log until resolved', action: 'Open', route: { tool: 'callNotes', tab: 'callNotes' }, overdue: false }] : [];
+      return { part: 'fast', unavailable: [], items: esc.concat([
         { kind: 'teamTimeOff', count: 1, title: '1 time-off request to decide', detail: 'Manage Time → Time off', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false },
-        { kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days · Leo Kim, Sam Ortiz', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }] };
+        { kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days · Leo Kim, Sam Ortiz', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }]) };
     },
     getMyPendingTasks: {
       items: [
@@ -861,6 +862,9 @@ function runRecAgo(msAgo, notes) {
           note: esc(2, { dateLocal: daysAgo(1), timestamp: ts(daysAgo(1), '15:05:00'), flagType: 'action' }) },
         { noteId: 'esc-7', repId: 'UMS-004', repName: 'Sam Ortiz', mine: false, openedMs: Date.now() - 30 * h, dateLocal: daysAgo(1), state: 'unread', note: null },
         { noteId: 'esc-8', repId: 'UMS-002', repName: 'Nina Patel', mine: false, openedMs: Date.now() - 50 * h, dateLocal: daysAgo(2), state: 'missing', note: null }] };
+    },
+    getMyEscalationCount: function () {   // FO-28-79 — the same five
+      return new URLSearchParams(location.search).get('esc') === '1' ? { count: 5, team: 4 } : { count: 0, team: 0 };
     },
     setCallNoteEscalation: function (id, state) {
       return Object.assign({ success: true, note: note(0, { noteId: id, subformData: { flags: state === 'open' ? ['escalation'] : [], tags: [],

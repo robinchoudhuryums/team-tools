@@ -749,6 +749,7 @@ const CN_ESC_HEADERS = ['Timestamp', 'NoteId', 'EmpId', 'State', 'By', 'AtMs', '
 const CN_ESC_MAIL_GAP_MS = 24 * 3600 * 1000;
 const CN_ESC_CACHE_KEY = 'cn_esc_open_v1';   // the open rows, dropped by every append
 const CN_ESC_CACHE_SEC = 60;
+const CN_ESC_HEAL_MS = 5 * 60 * 1000;        // how old an open row is before a note that says "closed" puts it right
 const CN_ESC_SHOWN = 30;                     // the newest one log lists; past it the total is said
 // ── Compliance audit panel (Admin tab) ──────────────────────────────────
 // The call-note-related AuditLog action labels the compliance search covers.
@@ -2346,7 +2347,7 @@ var DASHBOARD_PERIOD_KEYS = ['yesterday', 'mtd', 'ytd'];
 // not change for the rest of the day once the daily import lands, and the
 // day-scoped key still rolls the cache at the rep-local midnight. Worst case
 // stays the documented trade: a load BEFORE the import pins the pre-import
-// aggregate for up to 6h (the Metrics tabs keep their 5-min caches).
+// aggregate for up to 6h (the Stats pages keep their 5-min caches).
 var DASHBOARD_CACHE_TTL = 21600;
 // PF1 (operator 2026-11-09 — "Your numbers", "Department" and Stats load
 // slowly). Every aggregate read from the CDR Report (a DQE window, a transfer
@@ -2414,7 +2415,7 @@ var PENDING_TASKS_CACHE_PREFIX = 'pending_tasks_v1:';
 // reads what Manage Time already reads; 'slow' walks the reps' note Sheets
 // and the pay-period close, and the page asks for it after.
 var PENDING_TEAM_CACHE_PREFIX = 'pending_team_v1:';
-var PENDING_TEAM_KINDS = ['teamTimeOff', 'teamAdjust', 'teamMissed', 'teamSpanish', 'teamAction', 'teamTrainingQ', 'teamInferred'];
+var PENDING_TEAM_KINDS = ['teamTimeOff', 'teamAdjust', 'teamMissed', 'teamSpanish', 'teamAction', 'teamTrainingQ', 'teamInferred', 'teamEscalated'];
 var PENDING_TEAM_TRAINING_DAYS = 30;   // how far back an unanswered training question is looked for
 var PENDING_TASKS_CAP = 30;                // items returned; `total` carries the pre-slice count (INV-169)
 var PENDING_TASKS_KINDS = ['training', 'coaching', 'notes', 'requests', 'sched', 'docs', 'spanish', 'oneOnOne', 'payWeek'];   // 22post C-8: Spanish Inbox requests claimed by / assigned to the rep; Batch F: a manager's 1-on-1s due; P1: the pay-week timesheet check
@@ -2896,6 +2897,7 @@ const OOP_QUOTE_MAX = 10;
 // 26post O1 (operator 2026-12-09) — the OOP Order tool: an item picked from the
 // pricing sheet, a delivery method that is one of its price columns, a quantity.
 const OOP_ORDER_QTY_MAX = 99;
+const OOP_ORDER_ITEMS_MAX = 10;   // 28post Batch 6: items on one order — the window's CN_OOP_ITEMS_MAX is its twin (pinned)
 const OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked'];   // the delivery-area answer the order carries
 const OOP_ORDER_WHY_MAX = 300;
 // 26post O2 (operator 2026-12-09) — item images. The operator puts a picture

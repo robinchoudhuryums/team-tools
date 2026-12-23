@@ -2427,7 +2427,7 @@ function spanishEscalationBody_(rows, opts) {
   opts = opts || {};
   const n = rows.length;
   const lead = n + ' Spanish Inbox request' + (n === 1 ? ' has' : 's have') + ' waited ' + SPANISH_ESCALATE_DAYS +
-    ' days or more without an answer. Open Metrics → Spanish Inbox to work or reassign ' + (n === 1 ? 'it' : 'them') + '.';
+    ' days or more without an answer. Open Dashboard → Spanish Inbox to work or reassign ' + (n === 1 ? 'it' : 'them') + '.';
   const tail = opts.truncated ? ' The inbox read stopped at its cap, so older requests may be missing from this list.' : '';
   let html = '<p style="margin:0 0 10px;">' + esc_(lead + tail) + '</p><ul style="margin:0;padding-left:18px;">';
   rows.slice(0, 50).forEach(function (r) {

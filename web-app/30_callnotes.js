@@ -611,19 +611,15 @@ function managerResolveEscalation(repEmpId, noteId) {
  *  `state`: 'ok'; 'missing' — the note is no longer in the rep's log (deleted or
  *  archived); 'unread' — their Sheet would not open just now. Both are LISTED,
  *  never dropped. A note whose own flag is off was closed a moment ago and is
- *  left out. Read-only; no lock. An unenrolled manager is served too. */
+ *  left out — and, when it has been closed for a while and the list still has
+ *  it, the list is put right (cnEscHeal_). An unenrolled manager is served too. */
 function getMyEscalations() {
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { error: 'Employee not found.' };
-    const me = String(emp.email || '').trim().toLowerCase();
     const byId = {};
     getEmployeeRosterRows_().forEach(function (r, i) { if (i) byId[String(r[EMP.ID] || '').trim()] = r; });
-    const mineOrTeam = cnEscOpenEntries_().filter(function (e) {
-      if (e.empId === emp.id) return true;
-      const r = byId[e.empId];
-      return !!(emp.isManager && me && r && String(r[EMP.MANAGER_EMAIL] || '').trim().toLowerCase() === me);
-    });
+    const mineOrTeam = cnEscVisible_(emp, cnEscOpenEntries_(), byId);
     const sheets = {};
     const items = [];
     mineOrTeam.slice(0, CN_ESC_SHOWN).forEach(function (e) {
@@ -639,7 +635,7 @@ function getMyEscalations() {
           if (!located) it.state = 'missing';
           else {
             it.note = callNoteRowToObject_(located);
-            if (!cnEscIsOpen_(it.note.subformData)) return;
+            if (!cnEscIsOpen_(it.note.subformData)) { cnEscHeal_({ id: e.empId, name: it.repName, email: empRosterEmail_(r), callNotesSheetId: sheetId }, e); return; }
           }
         } catch (err) {
           it.state = 'unread';
@@ -650,6 +646,54 @@ function getMyEscalations() {
     });
     return { items: items, total: items.length + Math.max(0, mineOrTeam.length - CN_ESC_SHOWN), cap: CN_ESC_SHOWN };
   } catch (err) { return { error: err.message }; }
+}
+/** PURE (Node-pinned) — the open entries on this person's log: their own notes',
+ *  and — for a manager — those of the reps whose roster column M is them. The
+ *  log, the count on its tab and the Needs-you line all ask THIS, so a count and
+ *  the list it opens are of the same notes. `byId` = {empId: roster row}. */
+function cnEscVisible_(emp, entries, byId) {
+  const me = String(emp.email || '').trim().toLowerCase();
+  return (entries || []).filter(function (e) {
+    if (e.empId === emp.id) return true;
+    const r = byId[e.empId];
+    return !!(emp.isManager && me && r && String(r[EMP.MANAGER_EMAIL] || '').trim().toLowerCase() === me);
+  });
+}
+/** FO-28-79 (operator 2026-12-23) — how many escalated notes are on the caller's
+ *  log: {count, team} (`team` = those of their reps). Every open window asks
+ *  every few minutes, so it reads the id list alone (cached a minute) and opens
+ *  no rep's Sheet. A failed read is an error, never a zero. */
+function getMyEscalationCount() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Employee not found.' };
+    return cnEscCount_(emp);
+  } catch (err) { return { error: err.message }; }
+}
+function cnEscCount_(emp) {
+  const byId = {};
+  getEmployeeRosterRows_().forEach(function (r, i) { if (i) byId[String(r[EMP.ID] || '').trim()] = r; });
+  const list = cnEscVisible_(emp, cnEscOpenEntries_(), byId);
+  return { count: list.length, team: list.filter(function (e) { return e.empId !== emp.id; }).length };
+}
+/** FO-28-79 — a note says its escalation is closed and the id list still has it
+ *  open (its closing row was never written): the log leaves the note out, but the
+ *  count reads the list and would stay up for good. Take it off. Both are read
+ *  again under the rep's lease — opening writes the list first and the note
+ *  second under that same lease, so neither can be caught half-way. Only an
+ *  entry a few minutes old is looked at. Best-effort. */
+function cnEscHeal_(rep, e) {
+  if (Date.now() - e.openedMs < CN_ESC_HEAL_MS) return;
+  let lease = null;
+  try {
+    lease = cnAcquireRepLease_(rep);
+    const now = cnEscEntries_()[e.noteId];
+    const located = findCallNoteRow_(getCallNotesSheet_(rep), e.noteId);
+    cnAssertLeaseLive_(lease);
+    if (now && now.state === 'open' && located && !cnEscIsOpen_(located.row[CN.SUBFORM_DATA])) cnEscCloseQuiet_(e.noteId, rep.id, '');
+    else CacheService.getScriptCache().remove(CN_ESC_CACHE_KEY);   // the list is right: only its cached copy was old
+  } catch (err) { console.warn('Escalation list not put right for ' + e.noteId + ': ' + err.message); }
+  finally { if (lease) cnReleaseRepLease_(lease); }
 }
 /** PURE (Node-pinned) — the self-delete window's verdict: null when the note
  *  may be deleted, else the message. CN-2 (cycle 23): a timestamp that cannot
@@ -3081,7 +3125,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     // A5: append a NEW open row ONLY when this isn't a re-send of an already-open
     // (note, dept) request — a re-send reuses the prior token (drExistingId), so
     // we skip the append and just audit the re-notification. Surfaced in
-    // Metrics → Dept Requests with elapsed/resolution-time tracking.
+    // Call Notes → Dept Requests with elapsed/resolution-time tracking.
     // 28post Batch 3: the request's urgency first — it decides how it can be
     // resolved. The email is out, so a mark that fails is a warning, said.
     let urgentUnmarked = false;
@@ -3279,10 +3323,18 @@ function generateOOPResolutionText_(selections) {
   // left out — the order and shipping blocks above show every field.
   const lines = ['OOP Order Processed', `${paymentStatus}: $${oop.totalCost}`];
   if (oop.source === 'sheet') {
-    // 26post O1: the item, its method and the sheet's price, as verified.
-    lines.push(`Item: ${oop.qty} × ${oop.item}${oop.code ? ' ' + oop.code : ''}`);
-    if (oop.method) lines.push(`Delivery method: ${oop.method}`);
-    lines.push(`Unit price: ${oop.unitPrice}`);
+    // 26post O1: the item, its method and the sheet's price, as verified —
+    // 28post Batch 6: several items, one to a row.
+    const items = oopOrderItems_(oop), it = items[0] || {};
+    if (items.length > 1) {
+      items.forEach(function (x, i) {
+        lines.push(`Item ${i + 1}: ${x.qty} × ${x.item}${x.code ? ' ' + x.code : ''}${x.method ? ', ' + x.method : ''}, ${x.unitPrice} each = $${x.subtotal}`);
+      });
+    } else {
+      lines.push(`Item: ${it.qty} × ${it.item}${it.code ? ' ' + it.code : ''}`);
+      if (it.method) lines.push(`Delivery method: ${it.method}`);
+      lines.push(`Unit price: ${it.unitPrice}`);
+    }
   } else {
     lines.push(`Base cost: $${oop.baseCost}`, `Shipping: $${oop.shippingCost}`);
   }
@@ -3575,30 +3627,39 @@ function renderOopDetailsHtml_(d, P) {
 /** 26post O1 — an OOP Order picked from the pricing sheet: the item and code,
  *  the delivery method (the sheet's own column name), the unit price as the
  *  sheet displays it, the quantity, the totals, and the delivery-area answer.
- *  Every value esc_'d (g37). */
+ *  28post Batch 6: several items are numbered, each with its own figures and
+ *  delivery area, and the order's figures follow the last. Every value esc_'d (g37). */
 function renderOopSheetOrderHtml_(d, P) {
   const row = (k, v, strong) => `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};width:38%;">${esc_(k)}</td>` +
     `<td style="padding:5px 8px;${strong ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${v}</td></tr>`;
   let taxDisplay = String(d.taxAmt || '');
   if (taxDisplay && taxDisplay.charAt(0) !== '$' && !isNaN(parseFloat(taxDisplay))) taxDisplay = '$' + taxDisplay;
-  const out = oopOrderElig_(d.elig).verdict === 'no', area = oopOrderEligText_(d.elig);
+  const items = oopOrderItems_(d), many = items.length > 1;
+  const areaRow = function (it) {
+    const out = oopOrderElig_(it.elig).verdict === 'no', area = oopOrderEligText_(it.elig);
+    return `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};vertical-align:top;">Delivery area</td><td style="padding:5px 8px;">` +
+      `<div style="font-weight:700;${out ? 'color:' + P.warnDeep + ';' : ''}">${esc_(area.head)}</div>` +
+      area.lines.map(function (t) { return `<div style="font-size:12px;margin-top:2px;">${esc_(t)}</div>`; }).join('') + `</td></tr>`;
+  };
+  const code = (it) => (it.code ? ` <span style="font-weight:400;color:${P.muted};">(${esc_(it.code)})</span>` : '');
+  const figures = (it) => (it.method ? row('Delivery method', esc_(it.method)) : '') + row('Unit price', esc_(it.unitPrice || '')) + row('Quantity', esc_(it.qty));
+  const tax = getFlag_('oopSalesTax') ? row('Est. Sales Tax', esc_(taxDisplay)) : '';
+  const total = `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>`;
+  const body = many
+    ? items.map(function (it, i) {
+        return `<tr><td colspan="2" style="padding:${i ? '9' : '5'}px 8px 3px;font-weight:700;${i ? 'border-top:1px solid #e7bda3;' : ''}">${i + 1}. ${esc_(it.item || '')}${code(it)}</td></tr>` +
+          figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + areaRow(it);
+      }).join('') +
+      (tax ? `<tr><td style="padding:9px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">All items</td><td style="padding:9px 8px 5px;border-top:1px solid #e7bda3;">$${esc_(d.subtotal || '')}</td></tr>` + tax : '') + total
+    : items.map(function (it) {
+        return row('Item', esc_(it.item || '') + code(it)) + figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + tax + total + areaRow(it);
+      }).join('');
   return (
     `<div style="background:${P.warnSoft};border:1px solid #e7bda3;` +
     `padding:14px;border-radius:8px;margin:14px 0;border-left:3px solid ${P.warn};">` +
-      `<h3 style="margin:0 0 8px;font-family:'Inter Tight','Inter',sans-serif;font-size:15px;color:${P.warnDeep};font-weight:600;">OOP Order</h3>` +
-      `<table style="width:100%;border-collapse:collapse;font-size:13px;color:${P.ink};">` +
-        row('Item', esc_(d.item || '') + (d.code ? ` <span style="color:${P.muted};">(${esc_(d.code)})</span>` : '')) +
-        (d.method ? row('Delivery method', esc_(d.method)) : '') +
-        row('Unit price', esc_(d.unitPrice || '')) +
-        row('Quantity', esc_(d.qty)) +
-        row('Subtotal', '$' + esc_(d.subtotal || '')) +
-        (getFlag_('oopSalesTax') ? row('Est. Sales Tax', esc_(taxDisplay)) : '') +
-        `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>` +
-        `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};vertical-align:top;">Delivery area</td><td style="padding:5px 8px;">` +
-          `<div style="font-weight:700;${out ? 'color:' + P.warnDeep + ';' : ''}">${esc_(area.head)}</div>` +
-          area.lines.map(function (t) { return `<div style="font-size:12px;margin-top:2px;">${esc_(t)}</div>`; }).join('') + `</td></tr>` +
-      `</table>` +
-      `<div style="margin-top:6px;font-size:11px;color:${P.muted};">Price read from the OOP pricing sheet when this email was sent.</div>` +
+      `<h3 style="margin:0 0 8px;font-family:'Inter Tight','Inter',sans-serif;font-size:15px;color:${P.warnDeep};font-weight:600;">OOP Order${many ? ' — ' + items.length + ' items' : ''}</h3>` +
+      `<table style="width:100%;border-collapse:collapse;font-size:13px;color:${P.ink};">` + body + `</table>` +
+      `<div style="margin-top:6px;font-size:11px;color:${P.muted};">${many ? 'Prices' : 'Price'} read from the OOP pricing sheet when this email was sent.</div>` +
     `</div>`
   );
 }
@@ -3624,19 +3685,27 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   }
   if (selections.oopDetails && selections.oopDetails.source === 'sheet') {
     // 26post O1: an order picked from the pricing sheet.
-    const d = selections.oopDetails;
+    const d = selections.oopDetails, items = oopOrderItems_(d), many = items.length > 1;
+    const area = function (it) {
+      const a = oopOrderEligText_(it.elig);
+      lines.push(`  Delivery area: ${a.head}`);
+      a.lines.forEach(function (t) { lines.push(`    ${t}`); });
+    };
     lines.push('');
-    lines.push('OOP Order:');
-    lines.push(`  Item:        ${d.item}${d.code ? ' (' + d.code + ')' : ''}`);
-    if (d.method) lines.push(`  Delivery:    ${d.method}`);
-    lines.push(`  Unit price:  ${d.unitPrice}`);
-    lines.push(`  Quantity:    ${d.qty}`);
-    lines.push(`  Subtotal:    $${d.subtotal}`);
+    lines.push(many ? `OOP Order (${items.length} items):` : 'OOP Order:');
+    items.forEach(function (it, i) {
+      if (i) lines.push('');
+      lines.push(`  ${many ? 'Item ' + (i + 1) + ':     ' : 'Item:       '} ${it.item}${it.code ? ' (' + it.code + ')' : ''}`);
+      if (it.method) lines.push(`  Delivery:    ${it.method}`);
+      lines.push(`  Unit price:  ${it.unitPrice}`);
+      lines.push(`  Quantity:    ${it.qty}`);
+      lines.push(`  Subtotal:    $${it.subtotal}`);
+      if (many) area(it);
+    });
+    if (many) lines.push('');
     if (getFlag_('oopSalesTax')) lines.push(`  Sales Tax:   ${String(d.taxAmt).charAt(0) === '$' ? d.taxAmt : '$' + d.taxAmt}`);
     lines.push(`  Total:       $${d.totalCost}`);
-    const area = oopOrderEligText_(d.elig);
-    lines.push(`  Delivery area: ${area.head}`);
-    area.lines.forEach(function (t) { lines.push(`    ${t}`); });
+    if (!many && items.length) area(items[0]);
   } else if (selections.oopDetails) {
     const d = selections.oopDetails;
     lines.push('');

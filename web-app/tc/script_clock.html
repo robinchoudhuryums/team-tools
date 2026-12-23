@@ -1467,9 +1467,9 @@ var CLK_NEEDS = { data: undefined, day: '', at: 0, busy: false };
 // 26post R19: a manager's TEAM half — two parts asked for after the rep's own list
 // (getTeamPendingTasks 'fast' then 'slow'), each kept per day; undefined while asked.
 var CLK_TEAM_NEEDS = { fast: undefined, slow: undefined, day: '', at: 0 };
-var CLK_TEAM_ICON = { teamTimeOff: 'timeoff', teamAdjust: 'adjust', teamMissed: 'warning', teamSpanish: 'mail', teamAction: 'flag', teamTrainingQ: 'info', teamInferred: 'clock' };
+var CLK_TEAM_ICON = { teamTimeOff: 'timeoff', teamAdjust: 'adjust', teamMissed: 'warning', teamSpanish: 'mail', teamAction: 'flag', teamTrainingQ: 'info', teamInferred: 'clock', teamEscalated: 'escalate' };
 var CLK_TEAM_LABEL = { teamTimeOff: 'time off', teamAdjust: 'punch adjustments', teamMissed: 'missed clock-outs', teamSpanish: 'the Spanish Inbox (not read yet today)',
-  teamAction: 'flagged notes', teamTrainingQ: 'training questions', teamInferred: 'times to confirm' };
+  teamAction: 'flagged notes', teamTrainingQ: 'training questions', teamInferred: 'times to confirm', teamEscalated: 'escalated call notes' };
 var CLK_NEEDS_ICON = { training: 'check', coaching: 'thumbsUp', notes: 'fileText', requests: 'outbox', sched: 'phone', docs: 'paperclip', spanish: 'mail', oneOnOne: 'user', payWeek: 'timesheet' };
 var CLK_NEEDS_LABEL = { training: 'training', coaching: 'coaching', notes: 'call notes', requests: 'department requests', sched: 'scheduled calls', docs: 'employee docs', spanish: 'Spanish Inbox', oneOnOne: '1-on-1s', payWeek: 'the pay-week check' };
 // P1 (operator 2026-11-05): the pay period whose "Check your timesheet" item

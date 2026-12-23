@@ -4163,7 +4163,8 @@ test('OOP-B DOM: the picker inserts the CANONICAL line, records the quote and sh
   assert.ok(/no price on file/.test(rows[1].textContent), 'and the other says why');
 
   insertBtns[0].dispatchEvent(new h.window.Event('click', { bubbles: true }));
-  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '2026-09-01');
+  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '');
+  assert.strictEqual(line, 'Widget — $129.00', 'FO-28-78: no effective date in a customer\'s email');
   const ta = h.$('#cnX-message');
   assert.strictEqual(ta.value, line, 'the canonical line lands in the message');
   assert.strictEqual(h.read('CN_STATE').extComposer.message, line, 'and state tracks it (a re-render must not lose it)');
@@ -4200,7 +4201,7 @@ test('OOP-B DOM: removing a chip removes the LINE too — a chip without its lin
   h.setField('cnX-oop-q', 'wid');
   h.flushTimers();
   h.document.querySelector('[data-oop-insert]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
-  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '2026-09-01');
+  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '');
   assert.strictEqual(h.$('#cnX-message').value, 'Hi there\n' + line, 'the line appends below the typed message');
 
   h.document.querySelector('[data-oop-remove]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
@@ -18974,22 +18975,24 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   h.window.cnOopChoose_(0);
   await tick();
   assert.ok(/Drive Scout 3 Wheel/.test(h.$('#cnO-order .cn-oopo-name').textContent), 'the chosen item');
-  const radios = h.$$('input[name="cnO-method"]');
+  const uid = h.read('cnOopState_().items[0].uid');
+  const radios = h.$$('#cnO-order input[type="radio"]');
   assert.strictEqual(radios.length, 3, 'one choice per price column');
   assert.ok(radios[2].disabled && /not one amount/.test(radios[2].closest('label').textContent), '"Call for price" cannot be ordered at a price');
   assert.ok(/Choose a delivery method/.test(h.$('#cnO-total-disp').textContent), 'no method yet: no total');
-  radios[1].checked = true; h.window.cnOopPickMethod_(1);
-  const qty = h.$('#cnO-qty'); qty.value = '2'; h.window.cnOopQty_('2');
+  radios[1].checked = true; h.window.cnOopPickMethod_(uid, 1);
+  const qty = h.$('#cnO-qty-' + uid); qty.value = '2'; h.window.cnOopQty_(uid, '2');
   assert.strictEqual(h.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)', 'the total follows the method and the quantity');
-  const elig = h.$('#cnO-elig');
-  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(elig.textContent) && h.$('#cnO-elig-ok'), 'the address was checked when the item was chosen: outside, with a confirmation box');
+  const elig = h.$('.cn-oopo-area');
+  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(elig.textContent) && h.$('.cn-oopo-confirm input'), 'the address was checked when the item was chosen: outside, with a confirmation box');
   assert.ok(JSON.parse(h.window.localStorage.getItem('umsOopRecent'))[0].name === 'Drive Scout 3 Wheel', 'the item joins the recent list');
   // Preview: what the page sends.
-  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.$('.cn-oopo-confirm input').checked = true; h.window.cnOopEligConfirm_(uid, true);
   h.window.cnGatherComposerSelections_();
   const od = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails')));
-  assert.deepStrictEqual([od.source, od.item, od.code, od.method, od.unitPrice, od.qty], ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2], 'the item, the method and the price the page showed');
-  assert.deepStrictEqual([od.elig.verdict, od.elig.confirmed, od.elig.address], ['no', true, '96813'], 'and the delivery-area answer, confirmed');
+  const li = od.items[0];
+  assert.deepStrictEqual([od.source, li.item, li.code, li.method, li.unitPrice, li.qty], ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2], 'the item, the method and the price the page showed');
+  assert.deepStrictEqual([li.elig.verdict, li.elig.confirmed, li.elig.address], ['no', true, '96813'], 'and the delivery-area answer, confirmed');
   // By hand.
   h.window.cnOopSetMode_('manual');
   assert.ok(h.$('#cnO-base') && /Entered by hand/.test(h.$('.sf-oop').textContent), 'the old fields, said to be by hand');
@@ -18997,7 +19000,7 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   h.window.cnGatherComposerSelections_();
   assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.source'), 'manual', 'marked by hand for the email');
   h.window.cnOopSetMode_('sheet');
-  assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent), 'back to the sheet — the recent item offered');
+  assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent) && h.$$('.cn-oopo-line').length === 1, 'back to the sheet — the recent item offered, the order as it was');
 });
 
 test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger; a picture the store no longer holds says so in its title, never a broken image', async () => {
@@ -19283,6 +19286,8 @@ function c28OpenOopOrder_(h) {
   h.window.cnComposerUpdateInfoChanged_();
   h.run.respond('searchOopPricing', () => ({ matches: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', effective: '09/16/2026', prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }] }], total: 1 }));
 }
+/** The first item's number on the open order. */
+const c28Uid_ = (h) => h.read('cnOopState_().items[0].uid');
 const C28_ELIG = (verdict, why) => ({ success: true, items: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', oop: { verdict: verdict, why: why } }] });
 /** Type into the shipping address as a browser would: this harness does not
  *  compile inline handler attributes, so the field's OWN `oninput` / `onchange`
@@ -19310,37 +19315,37 @@ test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was ch
   h.run.respond('checkOopEligibility', (addr) => { asked.push(addr); return /75201/.test(addr) ? C28_ELIG('yes', 'Inside Texas.') : C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'); });
   h.window.cnOopChoose_(0);
   await tick();
-  assert.ok(/Inside the delivery areaInside Texas/.test(h.$('#cnO-elig').textContent), 'checked when the item was chosen: ' + h.$('#cnO-elig').textContent);
+  assert.ok(/Inside the delivery areaInside Texas/.test(h.$('.cn-oopo-area').textContent), 'checked when the item was chosen: ' + h.$('.cn-oopo-area').textContent);
   const field = h.$('#cnS-addr');
   // THE FINDING: the rep now changes where the order ships.
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 9681', false);
-  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the answer for Dallas is gone — it stayed under the Honolulu address');
-  assert.ok(/The shipping address changed — the delivery area has to be checked again/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig .cn-oopo-check'), 'and the line says why, with the way to check');
+  assert.ok(!/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent), 'the answer for Dallas is gone — it stayed under the Honolulu address');
+  assert.ok(/The shipping address changed — the delivery area has to be checked again/.test(h.$('.cn-oopo-area').textContent) && h.$('.cn-oopo-area .cn-oopo-check'), 'and the line says why, with the way to check');
   assert.strictEqual(h.$('#cnS-addr'), field, 'the field the rep is typing in is the same node (g141)');
   assert.strictEqual(asked.length, 1, 'a keystroke checks nothing');
   // Preview now: no answer is sent for an address nobody checked.
-  h.window.cnOopPickMethod_(0);
+  h.window.cnOopPickMethod_(c28Uid_(h), 0);
   h.window.cnGatherComposerSelections_();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig'))), { verdict: 'unchecked', changed: true }, 'no answer is sent for the new address — never Dallas\'s "Inside" (and the server refuses an unchecked order, FO-28-1)');
-  h.window.cnOopPaintElig_();
-  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.items[0].elig'))), { verdict: 'unchecked', changed: true }, 'no answer is sent for the new address — never Dallas\'s "Inside" (and the server refuses an unchecked order, FO-28-1)');
+  h.window.cnOopPaintElig_(c28Uid_(h));
+  assert.ok(/checked again/.test(h.$('.cn-oopo-area').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
   // The edit ends: the new address is checked.
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', true);
   await tick();
   assert.deepStrictEqual(asked, ['Dallas, TX 75201', '1 Aloha Way, Honolulu, HI 96813'], 'leaving the field asks again, for the address now in it');
-  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig-ok'), h.$('#cnO-elig').textContent);
+  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(h.$('.cn-oopo-area').textContent) && h.$('.cn-oopo-confirm input'), h.$('.cn-oopo-area').textContent);
   // An OUTSIDE answer the rep confirmed does not survive an edit either.
-  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.$('.cn-oopo-confirm input').checked = true; h.window.cnOopEligConfirm_(c28Uid_(h), true);
   c28TypeAddr_(h, 'Dallas, TX 75201 ', false);
-  assert.ok(!h.$('#cnO-elig-ok') && /checked again/.test(h.$('#cnO-elig').textContent), 'the confirmation was for Honolulu');
+  assert.ok(!h.$('.cn-oopo-confirm input') && /checked again/.test(h.$('.cn-oopo-area').textContent), 'the confirmation was for Honolulu');
   // Case and spacing are not an edit of the address.
   c28TypeAddr_(h, 'Dallas, TX 75201', true);
   await tick();
-  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent));
   c28TypeAddr_(h, '  dallas,  tx 75201', false);
-  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the same address, respaced: the answer stays');
+  assert.ok(/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent), 'the same address, respaced: the answer stays');
   h.window.cnGatherComposerSelections_();
-  const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig')));
+  const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.items[0].elig')));
   assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201'], 'and it is sent with the address it was checked for — the server compares');
 });
 
@@ -19354,7 +19359,7 @@ test('FO-28-1 DOM: Preview on an OOP Order from the sheet with no delivery-area 
   h.window.cnOopOrderSearch_('scout');
   await tick();
   h.window.cnOopChoose_(0);          // no address yet: chosen, never checked
-  h.window.cnOopPickMethod_(0);
+  h.window.cnOopPickMethod_(c28Uid_(h), 0);
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 0);
   // No address: nothing to check against — the rep is sent to the field, no preview.
   h.window.cnComposerGoToPreview_();
@@ -19365,20 +19370,20 @@ test('FO-28-1 DOM: Preview on an OOP Order from the sheet with no delivery-area 
   h.window.cnComposerGoToPreview_();
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is made now, for the address in the field');
   assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0, 'and no preview exists before its answer');
-  assert.ok(/Checking the delivery area for this address first/.test(toasts.join('|')) && /Checking/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Checking the delivery area for this address first/.test(toasts.join('|')) && /Checking/.test(h.$('.cn-oopo-area').textContent));
   // A second press while it is out: waits, asks nothing twice.
   h.window.cnComposerGoToPreview_();
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'one check, not two');
   assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
   assert.ok(/still being checked/.test(toasts.join('|')));
-  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent), 'the line still says a check is on its way (the collector kept it)');
+  assert.ok(/Checking/.test(h.$('.cn-oopo-area').textContent), 'the line still says a check is on its way (the collector kept it)');
   // The answer lands; the same press now previews, carrying the answer and its address.
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
-  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent));
   h.window.cnComposerGoToPreview_();
   const sent = h.run.pending('previewCallNoteEmail');
   assert.strictEqual(sent.length, 1, 'with an answer, Preview previews');
-  const el = JSON.parse(JSON.stringify(sent[0].args[1].oopDetails.elig));
+  const el = JSON.parse(JSON.stringify(sent[0].args[1].oopDetails.items[0].elig));
   assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201']);
 });
 
@@ -19390,11 +19395,11 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   h.$('#cnS-addr').value = 'Dallas, TX 75201';
   h.window.cnOopChoose_(0);
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is in flight');
-  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Checking/.test(h.$('.cn-oopo-area').textContent));
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', false);
-  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'no longer "Checking…" — that check is for another address');
+  assert.ok(/checked again/.test(h.$('.cn-oopo-area').textContent), 'no longer "Checking…" — that check is for another address');
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
-  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'Dallas\'s answer never lands under Honolulu: ' + h.$('#cnO-elig').textContent);
+  assert.ok(!/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent) && /checked again/.test(h.$('.cn-oopo-area').textContent), 'Dallas\'s answer never lands under Honolulu: ' + h.$('.cn-oopo-area').textContent);
   // The field changed any OTHER way while a check was out (no edit event — a
   // browser fill, a script): the answer is still for another address.
   h.$('#cnS-addr').value = 'Dallas, TX 75201';
@@ -19402,7 +19407,7 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1);
   h.$('#cnS-addr').value = 'Austin, TX 78701';
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
-  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('#cnO-elig').textContent);
+  assert.ok(!/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent) && /checked again/.test(h.$('.cn-oopo-area').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('.cn-oopo-area').textContent);
   // A check that FAILS after the address was edited is that check's failure,
   // not this address's: the line keeps asking for a new check (and leaving the
   // field still makes one), never "could not be checked".
@@ -19410,7 +19415,7 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   h.window.cnOopCheckElig_();
   c28TypeAddr_(h, 'El Paso, TX 79901', false);
   h.run.flushFailure('quota', 'checkOopEligibility');
-  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent) && !/could not be checked/.test(h.$('#cnO-elig').textContent), 'a dropped check\'s failure is dropped with it: ' + h.$('#cnO-elig').textContent);
+  assert.ok(/checked again/.test(h.$('.cn-oopo-area').textContent) && !/could not be checked/.test(h.$('.cn-oopo-area').textContent), 'a dropped check\'s failure is dropped with it: ' + h.$('.cn-oopo-area').textContent);
   // Verified Shipping: the same field, no order — nothing is created, nothing asked.
   const h2 = boot();
   const NOTE = { noteId: 'n-vs', callback: '', caller: 'A', relationship: 'Patient', patientAndTrx: 'TRX-1 · P', issue: 'i', transferredTo: '', resolution: 'r', flagType: '', resolved: false,
@@ -21142,11 +21147,12 @@ test('28post B5 DOM: Preview marks EVERY missing field at once, with words besid
   h.window.cnOopOrderSearch_('scout');
   await tick();
   h.window.cnOopChoose_(0);          // one price: its method is chosen
-  h.$('#cnO-qty').value = ''; h.window.cnOopQty_('');
+  const uid = c28Uid_(h), Q = 'cnO-qty-' + uid;
+  h.$('#' + Q).value = ''; h.window.cnOopQty_(uid, '');
   h.window.cnComposerGoToPreview_();
   assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
   const marks = () => h.$$('#cnC-modal .is-missing').map((el) => el.id || el.className.split(' ')[0]);
-  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', 'cnS-addr', 'cnO-qty']);
+  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', 'cnS-addr', Q]);
   assert.strictEqual(h.$$('.cn-miss-note').length, 3, 'words, not the colour alone');
   assert.ok(h.document.activeElement.classList.contains('cn-dept-chip'), 'the first problem has the focus');
   assert.ok(/Pick at least one recipient first \(3 fields are marked\)/.test(h.$('#toast-stack').textContent));
@@ -21157,14 +21163,14 @@ test('28post B5 DOM: Preview marks EVERY missing field at once, with words besid
   fire(h.$('#cnS-addr'), 'click');
   assert.ok(marks().indexOf('cnS-addr') >= 0);
   h.$('#cnS-addr').value = 'Dallas'; fire(h.$('#cnS-addr'), 'input');
-  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', 'cnO-qty']);
+  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', Q]);
   assert.ok(!h.$('#cnS-addr').hasAttribute('aria-invalid') && !h.$('#cnS-addr').hasAttribute('aria-describedby') && h.$$('.cn-miss-note').length === 2);
   fire(h.$('.cn-dept-chip'), 'click');
-  assert.deepStrictEqual(marks(), ['cnO-qty'], 'a chip pressed answers the recipients');
+  assert.deepStrictEqual(marks(), [Q], 'a chip pressed answers the recipients');
   // Pressing again marks what is missing NOW, never a second set.
   h.read('CN_STATE.composer.selections.departments = ["Billing"]');
   h.window.cnComposerGoToPreview_();
-  assert.deepStrictEqual([marks(), h.$$('.cn-miss-note').length], [['cnO-qty'], 1]);
+  assert.deepStrictEqual([marks(), h.$$('.cn-miss-note').length], [[Q], 1]);
 });
 
 test('28post B5 DOM: an address outside the area that nobody confirmed is marked at its tick box; a blank Patient & TRX is a SUGGESTION — "Go back" marks it, "Continue anyway" previews (driven)', async () => {
@@ -21176,10 +21182,10 @@ test('28post B5 DOM: an address outside the area that nobody confirmed is marked
   h.window.cnOopOrderSearch_('scout'); await tick();
   h.window.cnOopChoose_(0); await tick();
   h.window.cnComposerGoToPreview_();
-  assert.ok(h.$('.cn-oopo-confirm').classList.contains('is-missing') && h.document.activeElement === h.$('#cnO-elig-ok'));
+  assert.ok(h.$('.cn-oopo-confirm').classList.contains('is-missing') && h.document.activeElement === h.$('.cn-oopo-confirm input'));
   assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
-  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
-  h.$('#cnO-elig-ok').dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  h.$('.cn-oopo-confirm input').checked = true; h.window.cnOopEligConfirm_(c28Uid_(h), true);
+  h.$('.cn-oopo-confirm input').dispatchEvent(new h.window.Event('change', { bubbles: true }));
   assert.strictEqual(h.$$('.is-missing').length, 0);
   const trx = h.$('#cnC-nr-patientAndTrx');
   trx.textContent = '';
@@ -21199,9 +21205,9 @@ test('28post B5 DOM: the payment tutorial opens in the drawer OVER the window �
   c28OpenOopOrder_(h);
   h.window.cnOopOrderSearch_('scout'); await tick();
   h.window.cnOopChoose_(0);
-  h.read('cnOopState_().elig = { verdict: "yes", near: true, why: "92 mi", address: "" }');
+  h.read('cnOopState_().items[0].elig = { verdict: "yes", near: true, why: "92 mi", address: "" }');
   h.window.cnGatherComposerSelections_();
-  assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.elig.near'), true, '"close to the limit" is sent with the answer');
+  assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.items[0].elig.near'), true, '"close to the limit" is sent with the answer');
   const tip = h.$('.cn-oopo-mrow .cn-tip');
   assert.ok(tip && !tip.closest('label') && /picks the item up/.test(tip.getAttribute('data-tip')) && tip.getAttribute('tabindex') === '0', 'hover and keyboard, outside the radio\'s label');
   assert.ok(!/price effective/.test(h.$('#cnC-modal').textContent));
@@ -21323,4 +21329,160 @@ test('28post Batch 4 DOM: a manager with no Call Notes log of their own still ge
   assert.ok(!h.$('.cn-esc-item') && /Escalation resolved/.test(h.$('#toast-stack').textContent));
   h = boot1(false);
   assert.ok(!h.$('#cn-esc-tray'));
+});
+
+section('28post Batch 6 (operator 2026-12-22) — several items on one OOP order');
+
+const B6_ITEMS = [
+  { name: 'Drive Scout 3 Wheel', code: 'K0800', prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }] },
+  { name: 'Transfer Bench', code: 'E0247', prices: [{ label: 'OOP Price - pick-up', value: '$90.50' }] },
+];
+const B6_ELIG = (verdict, code) => ({ success: true, items: [{ name: B6_ITEMS.filter((x) => x.code === code)[0].name, code: code, oop: { verdict: verdict, why: verdict + ' ' + code } }], drive: { miles: { Dallas: 12 }, fastest: {}, noRoute: [] } });
+async function b6Order_(h, addr) {
+  c28OpenOopOrder_(h);
+  h.run.respond('searchOopPricing', () => ({ matches: B6_ITEMS, total: 2 }));
+  if (addr) h.$('#cnS-addr').value = addr;
+  h.window.cnOopOrderSearch_('sc'); await tick();
+  h.window.cnOopChoose_(0);
+  h.window.cnOopOrderSearch_('tr'); await tick();
+  h.window.cnOopChoose_(1);
+  return h.read('cnOopState_().items.map(function (it) { return it.uid; })');
+}
+
+test('28post B6 DOM: two items on one order — each its own method, quantity and subtotal; one total; Remove takes one off and leaves the other as it was; the note opened later shows what was sent (driven)', async () => {
+  const h = boot();
+  h.read('CN_STATE.deptConfig = { departments: ["Billing"], suggestionsByDept: {}, defaultSuggestions: ["OOP Order"] }');
+  const u = Array.from(await b6Order_(h));
+  const line = (i) => h.$('.cn-oopo-line[data-uid="' + u[i] + '"]');
+  assert.deepStrictEqual(h.$$('.cn-oopo-name').map((e) => e.textContent), ['Drive Scout 3 Wheel K0800', 'Transfer Bench E0247']);
+  assert.ok(/Add another item/.test(h.$('label[for="cnO-q"]').textContent) && h.$('#cnO-q').value === '' && h.$('#cnO-order').compareDocumentPosition(h.$('#cnO-q')) & 4, 'the search follows the items, ready for the next');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, 'Choose a delivery method for every item', 'the first has two prices and none chosen');
+  h.window.cnOopPickMethod_(u[0], 1);
+  h.$('#cnO-qty-' + u[1]).value = '3'; h.window.cnOopQty_(u[1], '3');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, '$1,341.50 (2 items)');
+  assert.deepStrictEqual([0, 1].map((i) => line(i).querySelector('.cn-oopo-sub').textContent), ['Subtotal $1,070.00', 'Subtotal $271.50 (3 × $90.50)']);
+  assert.ok(line(0).querySelectorAll('input:checked').length === 1 && line(1).querySelectorAll('input:checked').length === 1, 'one method each: the radios are per item');
+  // Preview: marks the item that needs it.
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.read('cnOopState_().items.forEach(function (it, i) { it.elig = { verdict: i ? "no" : "yes", why: "w", address: "Dallas, TX 75201" }; cnOopPaintElig_(it.uid); })');
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  assert.ok(line(1).querySelector('.cn-oopo-confirm.is-missing') && !line(0).querySelector('.is-missing') && /outside the delivery area for Transfer Bench/.test(h.$('#toast-stack').textContent));
+  h.window.cnOopEligConfirm_(u[1], true);
+  h.window.cnComposerGoToPreview_();
+  const sent = JSON.parse(JSON.stringify(h.run.pending('previewCallNoteEmail')[0].args[1].oopDetails));
+  assert.deepStrictEqual(sent.items.map((it) => [it.item, it.method, it.unitPrice, it.qty, it.elig.verdict, it.elig.confirmed]),
+    [['Drive Scout 3 Wheel', 'W/ Shipping Cost', '$1,070.00', 1, 'yes', false], ['Transfer Bench', 'OOP Price - pick-up', '$90.50', 3, 'no', true]]);
+  assert.ok(!/uid|prices|imageKey/.test(JSON.stringify(sent)), 'none of the page\'s own keys');
+  // Remove the first: the second keeps its quantity and confirmation, and its number.
+  h.window.cnOopRemove_(u[0]);
+  assert.strictEqual(h.$$('.cn-oopo-line').length, 1);
+  assert.ok(h.$('#cnO-qty-' + u[1]).value === '3' && h.$('.cn-oopo-confirm input').checked && h.$('.cn-oopo-sub').textContent === '');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, '$271.50 (3 × $90.50)', 'one item: the total as it always read');
+  h.window.cnOopRemove_(u[1]);
+  assert.ok(/^Item \(from/.test(h.$('label[for="cnO-q"]').textContent) && h.document.activeElement === h.$('#cnO-q') && h.$('#cnO-total-disp').textContent === '$0.00');
+});
+
+test('28post B6 DOM: ten items at most; an order sent before Batch 6 opens as a list of one with the price it was sent at; closing the window changes nothing on the note (driven)', async () => {
+  const h = boot();
+  await b6Order_(h);
+  h.window.cnOopOrderSearch_('sc'); await tick();
+  h.read('for (var i = 0; i < 8; i++) cnOopState_().items.push(Object.assign({}, cnOopState_().items[1], { uid: 0 }))');
+  h.window.cnOopChoose_(0);
+  assert.strictEqual(h.read('cnOopState_().items.length'), 10);
+  assert.ok(/One order can hold 10 items/.test(h.$('#toast-stack').textContent));
+  const h2 = boot();
+  const NOTE = { noteId: 'n-old', callback: '', caller: 'M', relationship: 'Patient', patientAndTrx: 'TRX-1', issue: 'x', transferredTo: '', resolution: 'y', flagType: '', resolved: false,
+    subformData: { departments: ['Billing'], flags: [], tags: [], updateInfo: 'OOP Order', oopDetails: { source: 'sheet', item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'w', address: 'A' } } } };
+  h2.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  const before = h2.read('JSON.stringify(CN_STATE.rollingNotes[0].subformData)');
+  h2.window.cnOpenEmailComposer_('n-old');
+  assert.ok(/Drive Scout 3 Wheel/.test(h2.$('.cn-oopo-name').textContent) && h2.$('.cn-oopo-methods input').checked && h2.$('.cn-oopo-line input[type="number"]').value === '2' );
+  assert.strictEqual(h2.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)');
+  h2.window.cnOopRemove_(c28Uid_(h2));
+  assert.strictEqual(h2.read('JSON.stringify(CN_STATE.rollingNotes[0].subformData)'), before, 'the note still holds what was sent');
+});
+
+test('28post B6 DOM: the delivery area is asked for one item at a time, each with the drives already looked up; an address edit drops every answer and the one on its way; leaving the field asks for them all; a removed item\'s answer goes nowhere (driven)', async () => {
+  const h = boot();
+  h.read('KB_OOP_DRIVE = {}');
+  const u = Array.from(await b6Order_(h, 'Dallas, TX 75201'));
+  const area = (i) => h.$('.cn-oopo-line[data-uid="' + u[i] + '"] .cn-oopo-area').textContent;
+  const out = () => h.run.pending('checkOopEligibility');
+  assert.strictEqual(out().length, 1, 'two items, one question on its way');
+  assert.ok(/Checking/.test(area(0)) && /Checking/.test(area(1)));
+  assert.deepStrictEqual([out()[0].args[1], out()[0].args[2].drive], ['K0800', null]);
+  h.run.flushSuccess(B6_ELIG('yes', 'K0800'), 'checkOopEligibility');
+  assert.ok(/Inside/.test(area(0)) && /Checking/.test(area(1)));
+  assert.strictEqual(out()[0].args[1], 'E0247');
+  assert.strictEqual(out()[0].args[2].drive.miles.Dallas, 12, 'THE POINT: the first one\'s drives go with the second question');
+  // Edited while the second is out.
+  c28TypeAddr_(h, 'Austin, TX 78701', false);
+  assert.ok(/checked again/.test(area(0)) && /checked again/.test(area(1)));
+  h.run.flushSuccess(B6_ELIG('yes', 'E0247'), 'checkOopEligibility');
+  assert.ok(/checked again/.test(area(1)) && out().length === 0, 'the answer for Dallas is nobody\'s');
+  c28TypeAddr_(h, 'Austin, TX 78701', true);
+  assert.deepStrictEqual([out().length, out()[0].args[0]], [1, 'Austin, TX 78701']);
+  // A failed check is that item's; the other is still asked.
+  h.run.flushFailure('quota', 'checkOopEligibility');
+  assert.ok(/could not be checked: quota/.test(area(0)) && out().length === 1 && out()[0].args[1] === 'E0247');
+  // Remove the item being asked about: the other's own press is not held up, and the late answer lands nowhere.
+  h.window.cnOopRemove_(u[1]);
+  h.window.cnOopCheckElig_(u[0]);
+  assert.strictEqual(out().length, 2);
+  h.run.flushSuccess(B6_ELIG('no', 'E0247'), 'checkOopEligibility');
+  assert.ok(/Checking/.test(area(0)), area(0));
+  h.run.flushSuccess(B6_ELIG('yes', 'K0800'), 'checkOopEligibility');
+  assert.ok(/Inside/.test(area(0)));
+  // A window closed with a question out does not hold up the next window's.
+  h.window.cnOopCheckElig_(u[0]);
+  c28OpenOopOrder_(h);
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopOrderSearch_('sc'); await tick();
+  h.window.cnOopChoose_(0);
+  assert.strictEqual(out().length, 2);
+});
+
+section('FO-28-79 (operator 2026-12-23) — how many escalated notes wait, on the Call Notes tab and Needs you');
+
+test('FO-28-79 DOM: the count is on every nav form of Call Notes and on its Log tab; zero clears it, a failed read keeps it; the log\'s own read sets it at once; a read asked before a change answers nothing after it', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1' })]);
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, []);
+  const badges = () => h.$$('.cn-esc-badge').map((b) => (b.parentElement.classList.contains('tt-btn') ? 'tab' : b.parentElement.classList.contains('nav-btn') ? 'nav' : 'side') + ':' + b.textContent);
+  const count = (r) => { h.read('cnEscBadgePoll_()'); return r instanceof Error ? h.run.flushFailure(r, 'getMyEscalationCount') : h.run.flushSuccess(r, 'getMyEscalationCount'); };
+  while (h.run.pending('getMyEscalationCount').length) h.run.flushSuccess({ count: 0, team: 0 }, 'getMyEscalationCount');
+  assert.deepStrictEqual(badges(), []);
+  count({ count: 3, team: 2 });
+  assert.deepStrictEqual(badges().sort(), ['nav:3', 'side:3', 'tab:3']);
+  assert.ok(/3 escalated call notes are at the top of your log/.test(h.$('.cn-esc-badge').title));
+  assert.strictEqual(h.$$('.sb-link[data-tool="callNotes"]').length + h.$$('.nav-btn[data-tool="callNotes"]').length, 2, 'both nav forms');
+  count(new Error('down')); count({ error: 'quota' }); count(null);
+  assert.strictEqual(badges().length, 3, 'a failed read is not zero');
+  // The tray's own read.
+  h.read('cnReloadEscTray_')();
+  h.read('cnEscBadgePoll_()');
+  escAnswer_(h, [escItem_('t1')], { total: 41 });
+  assert.deepStrictEqual(badges().sort(), ['nav:41', 'side:41', 'tab:41'], 'the whole number, not the part listed');
+  h.run.flushSuccess({ count: 3, team: 2 }, 'getMyEscalationCount');
+  assert.strictEqual(badges()[0].split(':')[1], '41', 'the count asked before it is dropped');
+  h.window.renderToolTabBar();
+  assert.ok(badges().indexOf('tab:41') >= 0, 'a tab bar drawn again keeps it');
+  h.read('cnReloadEscTray_')(); escAnswer_(h, []);
+  assert.deepStrictEqual(badges(), [], 'none left: gone from all three');
+});
+
+test('FO-28-79 DOM: resolving a note drops the Needs-you answer kept on the page, and away from the Log the count is read again (driven)', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } })]);
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, [escItem_('t1')]);
+  h.read('CN_ESC_BADGE').started = true;
+  h.read('CLK_TEAM_NEEDS').at = 12345;
+  h.$('.cn-esc-item[data-note-id="t1"] [data-esc-state="resolved"]').click();
+  h.run.flushSuccess({ success: true }, 'managerResolveEscalation');
+  assert.ok(!h.read('CLK_TEAM_NEEDS').at, 'the Dashboard asks again');
+  while (h.run.pending('getMyEscalationCount').length) h.run.flushSuccess({ count: 1, team: 1 }, 'getMyEscalationCount');
+  h.$('#cn-esc-tray').remove();
+  h.read('cnReloadEscTray_')();
+  h.flushTimers();
+  assert.ok(h.run.pending('getMyEscalationCount').length >= 1);
 });

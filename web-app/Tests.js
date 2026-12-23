@@ -8677,7 +8677,7 @@ function test_oop_locationAcceptance_readsBothRowKinds() {
 function test_oop_verifyQuotes_currentStaleAndDeleted() {
   _assertSuiteCaller_();
   _withTestOop_(function () {
-    const line = oopQuoteLine_('TEST_OOP Widget', '$129.00', '2026-09-01');
+    const line = oopQuoteLine_('TEST_OOP Widget', '$129.00', '');
     _assertTrue(!!line, 'the canonical line was built');
 
     // CURRENT — the line the picker would have inserted still matches the sheet.
@@ -8690,7 +8690,7 @@ function test_oop_verifyQuotes_currentStaleAndDeleted() {
     // STALE — the price moved between the lookup and the send. This is the
     // failure the whole live-read design exists to catch.
     const stale = oopVerifyQuotes_([{ name: 'TEST_OOP Widget', price: '$99.00', effective: '2026-09-01' }],
-      oopQuoteLine_('TEST_OOP Widget', '$99.00', '2026-09-01'));
+      oopQuoteLine_('TEST_OOP Widget', '$99.00', ''));
     _assertTrue(!!stale.error, 'a superseded price must refuse the send');
     _assertContains(stale.error, '$129.00', 'and name the CURRENT price');
 

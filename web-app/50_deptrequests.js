@@ -564,7 +564,7 @@ function drRunWrites_(rowIndexes, cells, lastCol0) {
   return out;
 }
 /** In-app resolve (the manual path that complements the email link): the
- *  request's CREATOR or any manager can mark it resolved from the Metrics tab —
+ *  request's CREATOR or any manager can mark it resolved from the Dept Requests tab —
  *  e.g. when the recipient replied "done" without clicking the email link.
  *  Rep-callable; ownership/manager-checked before the resolve. */
 /** THE one ownership rule for a DeptRequests row (operator testing note 6,
@@ -1805,7 +1805,7 @@ function sendDeptRequestReminderDigest() {
     const depts = Object.keys(byDept).sort();
     const urgentN = overdue.filter(function (o) { return o.urgent; }).length;   // FO-28-77
     let bodyHtml = '<p style="margin:0 0 10px;">' + overdue.length +
-      ' open department request(s) are past their resolution SLA' + (urgentN ? ', ' + urgentN + ' of them urgent' : '') + '. Open Metrics → Dept Requests for the full list + to mark them resolved.</p>';
+      ' open department request(s) are past their resolution SLA' + (urgentN ? ', ' + urgentN + ' of them urgent' : '') + '. Open Call Notes → Dept Requests for the full list + to mark them resolved.</p>';
     depts.forEach(function (dept) {
       bodyHtml += '<div style="margin:10px 0 4px;font-weight:700;">' + esc_(dept) + ' (' + byDept[dept].length + ')</div><ul style="margin:0;padding-left:18px;">';
       byDept[dept].slice(0, 25).forEach(function (o) {
@@ -1817,7 +1817,7 @@ function sendDeptRequestReminderDigest() {
       return dept + ' (' + byDept[dept].length + '):\n' + byDept[dept].slice(0, 25).map(function (o) {
         return '  • ' + (o.urgent ? DR_URGENT_SUBJECT : '') + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
       }).join('\n');
-    }).join('\n\n') + '\n\nOpen Metrics → Dept Requests for the full list.';
+    }).join('\n\n') + '\n\nOpen Call Notes → Dept Requests for the full list.';
     try {
       appSendMail_({
         to: to.join(','),
