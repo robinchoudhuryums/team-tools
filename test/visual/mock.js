@@ -781,6 +781,7 @@ function runRecAgo(msAgo, notes) {
       // field (INV-185); false = a normal working day, the scenario's intent.
       offToday: false,
       halfDayOff: null,   // T5 (cycle 22) — a half day is not a day off; the reminder plan changes instead
+      kpiBands: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] },   // 28post Batch 1 — CONFIG.KPI_BANDS
       halfDayMinHours: 4, // T5 rework — CONFIG.PTO_HOURS_PER_DAY / 2
       // Operator 2026-08-31 — today's PENDING punch-adjustment requests. EMPTY
       // is the common case (and what every existing scenario should show); the
@@ -807,9 +808,10 @@ function runRecAgo(msAgo, notes) {
       if (part === 'slow') return { part: 'slow', unavailable: ['teamAction'], items: [
         { kind: 'teamTrainingQ', count: 2, title: '2 training questions with no answer', detail: 'last 30 days · Team Notes → Training', action: 'Open', route: { tool: 'callNotes', tab: 'callNotesManage' }, overdue: false },
         { kind: 'teamInferred', count: 3, title: '3 times from app activity to confirm', detail: 'before the pay period closes · Manage Time → Periodic', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false }] };
-      return { part: 'fast', unavailable: [], items: [
+      var esc = new URLSearchParams(location.search).get('esc') === '1' ? [{ kind: 'teamEscalated', count: 4, title: '4 call notes escalated to you', detail: 'At the top of your Call Notes log until resolved', action: 'Open', route: { tool: 'callNotes', tab: 'callNotes' }, overdue: false }] : [];
+      return { part: 'fast', unavailable: [], items: esc.concat([
         { kind: 'teamTimeOff', count: 1, title: '1 time-off request to decide', detail: 'Manage Time → Time off', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: false },
-        { kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days · Leo Kim, Sam Ortiz', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }] };
+        { kind: 'teamMissed', count: 2, title: '2 reps with a missed clock-out', detail: 'last 7 days · Leo Kim, Sam Ortiz', action: 'Open', route: { tool: 'manage', tab: 'manage' }, overdue: true }]) };
     },
     getMyPendingTasks: {
       items: [
@@ -844,6 +846,32 @@ function runRecAgo(msAgo, notes) {
       note(2, { dateLocal: daysAgo(3), timestamp: ts(daysAgo(3), '09:05:00'), flagType: 'action' })], archivedBefore: '' },
     getMyPinnedCallNotes: { notes: [note(9, { subformData: { pinned: true, pinnedAt: ts(daysAgo(2), '15:00:00'), flags: [], tags: ['complex-case'] }, dateLocal: daysAgo(2), timestamp: ts(daysAgo(2), '14:58:00'), flagType: '' })] },
     getMyTrainingQA: { items: [], notes: [] },
+    // 28post Batch 4 — escalated notes (getMyEscalations). None by default, the
+    // usual state; `?esc=1` seeds the caller's own, two from their team, one whose
+    // Sheet did not open and one deleted since (every state the server ships).
+    getMyEscalations: function () {
+      if (new URLSearchParams(location.search).get('esc') !== '1') return { items: [], total: 0, cap: 30 };
+      var esc = function (i, over) { return note(i, Object.assign({ noteId: 'esc-' + i, flagType: '',
+        subformData: { flags: ['escalation'], tags: [], escalation: { at: ts(todayIso, '09:12:00'), by: 'Rep' } } }, over || {})); };
+      var h = 3600000;
+      return { cap: 30, total: 5, items: [
+        { noteId: 'esc-1', repId: 'UMS-002', repName: 'Nina Patel', mine: false, openedMs: Date.now() - h, dateLocal: todayIso, state: 'ok',
+          note: esc(1, { issue: 'Patient says the replacement cushion has been promised **three times** and wants a manager to call back today.' }) },
+        { noteId: 'esc-0', repId: 'UMS-001', repName: 'Avery Blake', mine: true, openedMs: Date.now() - 2 * h, dateLocal: todayIso, state: 'ok', note: esc(0) },
+        { noteId: 'esc-2', repId: 'UMS-003', repName: 'Leo Kim', mine: false, openedMs: Date.now() - 26 * h, dateLocal: daysAgo(1), state: 'ok',
+          note: esc(2, { dateLocal: daysAgo(1), timestamp: ts(daysAgo(1), '15:05:00'), flagType: 'action' }) },
+        { noteId: 'esc-7', repId: 'UMS-004', repName: 'Sam Ortiz', mine: false, openedMs: Date.now() - 30 * h, dateLocal: daysAgo(1), state: 'unread', note: null },
+        { noteId: 'esc-8', repId: 'UMS-002', repName: 'Nina Patel', mine: false, openedMs: Date.now() - 50 * h, dateLocal: daysAgo(2), state: 'missing', note: null }] };
+    },
+    getMyEscalationCount: function () {   // FO-28-79 — the same five
+      return new URLSearchParams(location.search).get('esc') === '1' ? { count: 5, team: 4 } : { count: 0, team: 0 };
+    },
+    setCallNoteEscalation: function (id, state) {
+      return Object.assign({ success: true, note: note(0, { noteId: id, subformData: { flags: state === 'open' ? ['escalation'] : [], tags: [],
+        escalation: state === 'clear' ? undefined : Object.assign({ at: ts(todayIso, '09:12:00'), by: 'Rep' }, state === 'resolved' ? { resolvedAt: ts(todayIso, '10:02:00'), resolvedBy: 'Rep' } : {}) } }) },
+        state === 'open' ? { escalation: { text: 'Escalated — Avery Blake sees it at the top of their Call Notes log and was emailed.', warn: false } } : {});
+    },
+    managerResolveEscalation: { success: true },
     // The editor file-drop: a FUNCTION, because the response shape depends on
     // the file it was handed (text -> article, other -> embed) and the client
     // branches on `kind`.
@@ -914,9 +942,10 @@ function runRecAgo(msAgo, notes) {
         from: 'Avery Blake <teamtools@umsupply.com>',
         to: (s.departments || []).join(', ') || 'shipping@umsupply.com',
         cc: 'csr@umsupply.com',
-        subject: (s.updateInfo || 'Update') + ' — TRX-100 · P. Sample',
+        subject: (s.urgent ? '[URGENT] ' : '') + (s.updateInfo || 'Update') + ' — TRX-100 · P. Sample',   // 28post Batch 3
         bodyHash: 'a'.repeat(64),
         htmlBody: '<div style="font-family:Arial,sans-serif;font-size:13px">' +
+          (s.urgent ? '<div style="background:#c13030;color:#ffffff;padding:12px 16px;border-radius:6px;margin:0 0 16px;"><div style="font-size:16px;font-weight:700;letter-spacing:.06em;">URGENT</div><div style="font-size:13px;margin-top:2px;">Please handle this request first.</div></div>' : '') +
           '<div style="background:#223b5d;color:#fff;padding:8px 12px;font-weight:600">Call Details</div>' +
           '<table style="width:100%;border-collapse:collapse">' +
           '<tr style="background:#e6f2ff"><td style="padding:6px 10px;width:130px"><b>Update</b></td><td style="padding:6px 10px">' + (s.updateInfo || '') + '</td></tr>' +
@@ -1160,7 +1189,7 @@ function runRecAgo(msAgo, notes) {
       };
     })(),
     // The dashboard payload mirrors the server contract, INCLUDING the
-    // 2026-08-12 additions (prev / alertThreshold / transferTarget) — a fixture
+    // 2026-08-12 additions (prev / alertThreshold) — a fixture
     // that omits them makes the banded + delta render unshootable (INV-185).
     // Values are chosen to put a GOOD card beside a WARN/CRIT one in one shot.
     getDashboardMetrics: function (period) {
@@ -1172,7 +1201,7 @@ function runRecAgo(msAgo, notes) {
         prev: mtd ? { from: daysAgo(53), to: daysAgo(31), label: 'Jul 1–23',
           own: { answered: 36, missed: 8, pctAnswered: 81.8, attSeconds: 295, transferPct: 9.4 },
           team: { answered: 402, missed: 33, pctAnswered: 82.1, attSeconds: 248, transferPct: 21.7 } } : null,
-        prevUnavailable: false, alertThreshold: 85, transferTarget: 20,
+        prevUnavailable: false, alertThreshold: 85,
         cohort: 8, kpiMinCohort: 1, from: daysAgo(period === 'ytd' ? 200 : (mtd ? 23 : 1)),
         // M8 (cycle 22): MTD/YTD run to TODAY and carry dataThrough (the last
         // day the CDR holds) — the projection's denominator; yesterday is one day.
@@ -1200,24 +1229,38 @@ function runRecAgo(msAgo, notes) {
     // would hand the manager reconcile an OPEN row back and visibly revert the
     // card: a fixture artifact that reads exactly like a product bug (INV-185
     // — a fixture must mirror the server, not merely satisfy the caller).
-    resolveDeptRequest: function (id) {
+    // 28post Batch 3 — an urgent request without a comment is refused, as the
+    // server's drResolveRowLocked_ refuses it: nothing changes.
+    resolveDeptRequest: function (id, comment) {
       const dr = FIXTURES.getDeptRequests;
+      const urgent = [].concat(dr.mine || [], dr.incoming || [], dr.allOpen || []).some(function (r) { return String(r.requestId) === String(id) && r.urgent && r.status !== 'resolved'; });
+      if (urgent && !/[A-Za-z0-9]|[^\x00-\x7F]/.test(String(comment || ''))) {
+        return { success: false, needsComment: true, error: 'This request is urgent, so it needs a comment saying how it was resolved. It is still open — add the comment and mark it resolved again.' };
+      }
       (dr.mine || []).forEach(function (r) {
         if (String(r.requestId) === String(id)) { r.status = 'resolved'; r.resolvedBy = 'avery@umsupply.com'; }
       });
       ['incoming', 'allOpen'].forEach(function (k) {
         if (dr[k]) dr[k] = dr[k].filter(function (r) { return String(r.requestId) !== String(id); });
       });
-      return { success: true, already: false };
+      // 28post Batch 2 — the comment is kept, and the request's detail read shows it.
+      const said = String(comment || '').trim();
+      const row = said ? { text: said, by: 'avery@umsupply.com', at: 'Dec 22, 2026 10:05 AM CST' } : null;
+      if (row) { FIXTURES._drComments = FIXTURES._drComments || {}; FIXTURES._drComments[id] = [row].concat(FIXTURES._drComments[id] || []); }
+      return { success: true, already: false, reply: { sent: true }, comment: row, commentLost: false,
+        replyNote: 'A reply saying so was sent on the email thread.' + (row ? ' It includes your comment.' : '') };
     },
     // 26post DR — resolveDeptRequests's return ({success, resolved, already,
     // failed, replies}) AND its write: each id goes through the single
     // resolve's fixture, so the next getDeptRequests read says what the
     // server's would. The reply tally reads "sent" for each (the toggle on).
     resolveDeptRequests: function (ids) {
-      const resolved = [];
-      (ids || []).forEach(function (id) { FIXTURES.resolveDeptRequest(id); resolved.push(id); });
-      return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length, off: false, notSent: {} } };
+      const resolved = [], failed = [];
+      (ids || []).forEach(function (id) {
+        if (FIXTURES.resolveDeptRequest(id).success) resolved.push(id);
+        else failed.push({ requestId: id, error: 'It is urgent — resolve it on its own, with a comment saying how it was resolved.' });   // Batch 3
+      });
+      return { success: true, resolved: resolved, already: [], failed: failed, replies: { sent: resolved.length, off: false, notSent: {} } };
     },
     // 22post D — reopenDeptRequest's return AND its write: the row turns open,
     // leaves Recently resolved, and (addressed to a desk the fixture caller
@@ -1288,7 +1331,7 @@ function runRecAgo(msAgo, notes) {
       const rows = [].concat(FIXTURES.getDeptRequests.mine || [], FIXTURES.getDeptRequests.incoming || [], FIXTURES.getDeptRequests.allOpen || [], FIXTURES.getDeptRequests.recentResolved || []);
       const r = rows.filter(function (x) { return String(x.requestId) === String(id); })[0];
       if (!r) return { error: 'Request not found.' };
-      const base = { requestId: r.requestId, label: r.label, patientTrx: r.patientTrx || '', byName: r.byName, toDept: r.toDept, note: null, reason: '' };
+      const base = { requestId: r.requestId, label: r.label, patientTrx: r.patientTrx || '', byName: r.byName, toDept: r.toDept, note: null, reason: '', status: r.status, comments: (FIXTURES._drComments || {})[id] || [] };
       if (!r.patientTrx) { base.reason = 'This request predates note linking — open the sender\'s notes for the date instead.'; return base; }
       base.note = { callback: '(555) 201-4477', caller: 'Rosa Delgado', relationship: 'Daughter',
         patientAndTrx: r.patientTrx, issue: 'Patient has not received the replacement cushion ordered on the 2nd; tracking shows delivered.',
@@ -1308,7 +1351,7 @@ function runRecAgo(msAgo, notes) {
           const iso = daysAgo(d) + ' ' + hm;
           return Object.assign({ requestId: id, createdMs: new Date(daysAgo(d) + 'T' + hm + ':00').getTime(), createdIso: iso,
             createdAt: iso, type: type, toDept: dept, byName: by, patientTrx: trx, status: status, resolvedMs: null, resolvedAt: '', resolvedIso: '',
-            resolvedBy: '', resolvedVia: '', threadTracked: true, crmChecked: false, crmBy: '', crmAtMs: null }, extra || {});
+            resolvedBy: '', resolvedVia: '', threadTracked: true, crmChecked: false, crmBy: '', crmAtMs: null, urgent: id === 'a1' || id === 'a4' }, extra || {});
         };
         FIXTURES._drAuditRows = [
           mk('a1', 0, '09:12', 'Close Order', 'Eligibility MM&R', 'Maria Delgado · TRX 48211', 'Avery Blake', 'open'),
@@ -1335,7 +1378,7 @@ function runRecAgo(msAgo, notes) {
     },
     getDeptRequests: { isManager: true, myDepts: ['Billing'],
       mine: [
-        { requestId: 'r1', toDept: 'Shipping', label: 'Verified Shipping', patientTrx: 'Maria Delgado · TRX 48211', createdAt: daysAgo(0) + ' 09:12', createdMs: new Date(daysAgo(0) + 'T09:12:00').getTime(), byName: 'Avery Blake', status: 'open', elapsedMin: 72, elapsedWallMin: 190, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 },
+        { requestId: 'r1', toDept: 'Shipping', label: 'Verified Shipping', patientTrx: 'Maria Delgado · TRX 48211', createdAt: daysAgo(0) + ' 09:12', createdMs: new Date(daysAgo(0) + 'T09:12:00').getTime(), byName: 'Avery Blake', status: 'open', urgent: true, elapsedMin: 72, elapsedWallMin: 190, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 },
         { requestId: 'r2', toDept: 'Billing', label: 'Close Order', patientTrx: 'J. Rivera · TRX 47790', createdAt: daysAgo(2) + ' 10:40', createdMs: new Date(daysAgo(2) + 'T10:40:00').getTime(), byName: 'Avery Blake', status: 'open', elapsedMin: 1102, elapsedWallMin: 2900, slaBusiness: true, slaStatus: 'overdue', slaDays: 1 },
         { requestId: 'r3', toDept: 'Resupply', label: 'Repeat Resupply', patientTrx: 'K. Osei · TRX 48044', createdAt: daysAgo(1) + ' 14:05', createdMs: new Date(daysAgo(1) + 'T14:05:00').getTime(), byName: 'Avery Blake', status: 'open', elapsedMin: 551, elapsedWallMin: 1450, slaBusiness: true, slaStatus: 'atrisk', slaDays: 2 },
         { requestId: 'r4', toDept: 'Billing', label: 'OOP Order', patientTrx: 'L. Chen · TRX 47502', createdAt: daysAgo(3) + ' 11:20', createdMs: new Date(daysAgo(3) + 'T11:20:00').getTime(), byName: 'Avery Blake', status: 'resolved', elapsedMin: 84, elapsedWallMin: 220, slaBusiness: true, resolvedBy: 'sam@umsupply.com', resolvedVia: 'email' },
@@ -2612,7 +2655,7 @@ function runRecAgo(msAgo, notes) {
                    { label: 'W/ Tech Delivery Cost', value: '$1,220.00' }],
           details: [{ label: 'Category', value: 'POV/Scooter' }],
           insurance: { verdict: 'yes', near: false, why: 'Available anywhere in the US.' },
-          oop: { verdict: 'yes', near: false, why: 'Available anywhere in the US.' } },
+          oop: { verdict: 'yes', near: false, why: 'Available anywhere in the US.', short: 'Available anywhere in the US' } },
         { name: 'Portable Oxygen Concentrator', code: 'E1392', effective: '06/01/2026', eligibility: 'FL, GA, NC', rule: 'states',
           price: '$2,150.00', prices: [{ label: '', value: '$2,150.00' }], details: [],
           insurance: { verdict: 'no', near: false, why: 'TX is not a listed state.' },
@@ -2621,7 +2664,7 @@ function runRecAgo(msAgo, notes) {
         { name: 'Bariatric Power Chair', code: 'K0861', effective: '09/16/2026', eligibility: '100 miles of Dallas warehouse', rule: 'radius',
           price: '$3,980.00', prices: [{ label: '', value: '$3,980.00' }], details: [{ label: 'Category', value: 'Power chair' }],
           insurance: { verdict: 'yes', near: false, drive: true, why: '15.8 mi drive from Dallas (within 100 mi; the fastest route is 17.2 mi).' },
-          oop: { verdict: 'yes', near: false, drive: true, why: '15.8 mi drive from Dallas (within 100 mi; the fastest route is 17.2 mi).' } },
+          oop: { verdict: 'yes', near: false, drive: true, why: '15.8 mi drive from Dallas (within 100 mi; the fastest route is 17.2 mi).', short: '15.8 mi from Dallas · limit 100 mi' } },
         // 25post B3: a union that is neither a yes nor a no — one short line per rule.
         { name: 'Island Scooter Program', code: 'K0827', effective: '09/16/2026', eligibility: '100 miles of Honolulu warehouse, or listed cities', rule: 'any',
           price: '$1,480.00', prices: [{ label: '', value: '$1,480.00' }], details: [{ label: 'Category', value: 'POV/Scooter' }],
@@ -2750,14 +2793,15 @@ function runRecAgo(msAgo, notes) {
       deptSla: { defaultDays: 2, targets: { Billing: 1 }, legacy: false, businessDayHours: 9, departments: ['Billing', 'Shipping', 'Resupply'] },   // M6: working days
       // F15 (Cycle 28): adminCfgStamps_'s shape — a digest per card, sent back by its save.
       cfgStamps: { departmentEmails: 'd1', stateTaxRates: 'd2', updateSuggestions: 'd3', emailTemplates: 'd4', externalLinks: 'd5', autoTagRules: 'd6',
-        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12' },
+        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12', kpiBands: 'd13' },
+      kpiBands: { live: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] }, seed: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] }, unreadable: [] },   // 28post Batch 1
       // Batch Q — propBudgetsFor_(ADMIN_PROP_KEYS_)'s shape (INV-185): every
       // editor shows the STORED value's size. One key deliberately past 80%
       // so the warn tone is on camera, the rest comfortable.
       propValueMax: 9000,
       propBudget: (function () {
         var b = {}, sizes = { CN_DEPARTMENT_EMAILS: 180, CN_STATE_TAX_RATES: 64, CN_UPDATE_SUGGESTIONS: 120,
-          CN_EMAIL_TEMPLATES: 7620, CN_EXTERNAL_LINKS: 96, CN_AUTO_TAG_RULES: 310, DR_SLA_TARGETS: 28,
+          CN_EMAIL_TEMPLATES: 7620, CN_EXTERNAL_LINKS: 96, CN_AUTO_TAG_RULES: 310, DR_SLA_TARGETS: 28, KPI_BANDS: 56,
           SPANISH_INBOX_MEMBERS: 44, SHIFT_BREAK_SCHEDULES: 640, QA_SCORECARD_CRITERIA: 410,
           QA_MEMBERS: 22, CN_FEATURE_FLAGS: 58, CN_ARCHIVED_TAGS: 0 };
         Object.keys(sizes).forEach(function (k) {

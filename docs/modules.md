@@ -349,6 +349,15 @@ keeps the old fields, and the email says so — see [p26-o1](design-decisions.md
 for — editing the shipping address drops it and leaving the field checks again — and an order from the sheet is
 previewed only with an answer: the first Preview press makes the check when there is none, and the server refuses
 an unchecked order or an answer for another address (INV-544) — see [c28-batch-1](design-decisions.md#c28-batch-1).
+**28post Batch 5 (operator 2026-12-22):** the delivery-area answer is one bold line with its reasons under it, in
+the window and the email alike; an (i) explains each delivery method; Preview outlines every missing field at once;
+"Payment Processing Tutorial (handbook 10.19.3)" opens in the Reference drawer over the window. The email's Resolution
+is the rep's own words, then the order's details one to a row, and "price effective" is gone (INV-619) — see
+[p28-b5](design-decisions.md#p28-b5). Since 2026-12-23 it is gone from the external composer's price line too (FO-28-78).
+**28post Batch 6 (operator 2026-12-22):** an order holds up to ten items. Each has its own delivery method, quantity,
+delivery-area answer and subtotal, and its own Remove; the search stays under them as "Add another item". One tax, one
+total. The server checks every item at Preview and Send and names the first that cannot go. The email numbers several
+items; a one-item email reads as before, and an older order opens as one item (INV-621) — see [p28-b6](design-decisions.md#p28-b6).
 **26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
 press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
 **26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
@@ -366,9 +375,10 @@ hours on Team Punches and the close card; roster StartDate / EndDate bound the h
      spreadsheet whose ID is in `EMP.CALL_NOTES_SHEET_ID`, column L
      of the Employees roster). Ctrl/⌘+Shift+C saves + auto-copies a
      CRM-friendly serialization; email composer is a separate
-     two-stage flow with preview gate. Three flag types
-     (action / training / review) with EOD reminders for unresolved
-     action flags and weekly manager digests for training + review.
+     two-stage flow with preview gate. Five flags: action / training /
+     review, with EOD reminders for unresolved action flags and weekly
+     manager digests for training + review; Urgent (28post Batch 3) and
+     Escalate to manager (28post Batch 4), both below.
      Redesign: Search renders real read-only cards with a result count,
      search-term highlight, a date filter, and **Phone / TRX** field scopes
      (alongside All / Caller / Issue — INV-45); the manager Stats view is a
@@ -387,8 +397,8 @@ hours on Team Punches and the close card; roster StartDate / EndDate bound the h
      stack intact). Cards/search/mgr-card/prior-calls/composer-reference
      render through `cnFmtHtml_(esc(...))`; the CRM copy STRIPS markers
      (`cnStripFmt_`); the email applies the server twin `cnFmtEmailHtml_`
-     post-`esc_` (free-text Resolution branch only — the server-generated
-     OOP resolution is never marker-processed) — see the formatting gotcha.
+     post-`esc_` (the rep's own Resolution text only — the server-generated
+     OOP details under it are never marker-processed) — see the formatting gotcha.
 
      **Cycle 22 (2026-09-23):** a failed Search keeps showing the rep what they
      typed but reports only the shape of the failure to ClientErrors, since the
@@ -714,7 +724,9 @@ in app activity near it); a manager's save adds it as real Lunch punches marked
 Yours, then Team — time off and adjustments to decide, missed clock-outs,
 Spanish requests past 7 days, flagged action notes, unanswered training
 questions, app-activity times to confirm — from `getTeamPendingTasks` in a fast
-and a slow part; an unread source is named, never counted as none.
+and a slow part; an unread source is named, never counted as none. Since
+2026-12-23 (FO-28-79) its first line is "N call notes escalated to you"; Open
+goes to the Call Notes log.
 
 **26post FO round (operator 2026-12-08):** Admin → System's Automation detail
 is one jobs table with a Status column (FO-26-60); the Pay Period Close card
@@ -946,6 +958,17 @@ day's kept note counts (INV-533). Call Notes (payor import) — a failure to sav
 the import date is shown, and the preview says when the standing note could not
 be read (INV-535) — see [c28-batch-18](design-decisions.md#c28-batch-18).
 
+**28post Batch 1 (operator 2026-12-22):** KPI colours. Dashboard cards, coverage
+strip, Stats (Me and Team) and Call Notes statistics — Transfer % and note
+coverage are coloured in five steps, green to red, by one rule and one set of
+cut-offs; hovering a coloured figure states them. % Answered keeps its three
+colours against the Department Dashboard's target, now on the Stats page's large
+figure and trend card too. Answered and Missed counts have no colour. Stats →
+Team — the table has a Transfer % column beside Transfers: sortable, in the
+copied table, "—" for a rep with no transfer data. Admin → Config → KPI colours
+(Features & QA) — four cut-offs a metric, "Fill in the defaults", an emptied
+metric uncoloured (INV-616) — see [p28-b1](design-decisions.md#p28-b1).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
@@ -968,6 +991,16 @@ Inbox's bar). One call resolves each by the single resolve's rule under one lock
 thread after it, and names any it could not resolve. The top is shorter: the Tracker / Audit switch on
 the title row, the explanation behind "How tracking works", the department chips in the sort and date
 row; the page's folds animate through `foldAnimate_`.
+
+**28post Batches 2 and 3 (operator 2026-12-22):** Mark resolved opens a small dialog with a comment
+box, as does the email link's page and Resolved under "Replies to check"; the comment goes on the
+automatic reply and shows at the top of Expand. A request sent as **urgent** leads every open list
+and Replies to check with an Urgent pill and a red outline, counts under Needs attention, and is
+resolved only with a comment. The department's own reply to one waits under Replies to check, and
+Resolve selected leaves it open and names it. See [p28-b2](design-decisions.md#p28-b2) and
+[p28-b3](design-decisions.md#p28-b3). Since 28post Batch 4 (FO-28-77) the Audit list marks an urgent
+request too, with an Urgent column in its copy and CSV, and the overdue-request reminder and the
+managers' daily brief list urgent ones first, marked URGENT.
 
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or
@@ -1135,6 +1168,30 @@ the period may be missing — as the calendar beside it already did.
 
 The 8-tag cap and the archived set hold. An archived tag's keyword rule is no
 longer sent to reps.
+
+**28post Batch 3 (operator 2026-12-22):** the **Urgent** flag marks an urgent
+department email. It turns on by itself when the Issue says the whole word
+"urgent" (not "not urgent") and off again when the word goes; the rep's own
+press wins for that note. The composer has an Urgent box that starts from the
+flag; ticked, the email's subject starts with `[URGENT]`, a red banner leads
+its body, and the request is tracked as urgent. The managers' urgent digest and
+daily brief list only what is still unresolved. See
+[p28-b3](design-decisions.md#p28-b3).
+
+**28post Batch 4 (operator 2026-12-22):** a fifth flag, **Escalate to manager**,
+on the note form (hover it for what it does) and in a saved note's card menu. An
+escalated note shows in a purple **Escalated** box above the pinned notes, on
+the rep's Log and on their own manager's (roster column M), where it carries the
+rep's name and "Open in Team Notes". Either marks it resolved and it leaves both
+within about a minute; the card then says who resolved it. The save says who
+sees the note and whether they were emailed — at most once per note in 24 hours,
+never with the note's text, and a manager can turn that email off. A manager
+with no Call Notes log of their own still gets the box. The pill also shows in
+Search, History (with a count per day) and Team Notes. Since 2026-12-23
+(FO-28-79) a red count of the notes a person sees in that box is on Call Notes —
+the sidebar, the phone's bottom bar and the Log tab — read every three minutes,
+and a manager's Needs you has a line for their reps' (INV-622). See
+[p28-b4](design-decisions.md#p28-b4).
 
 ## Metrics
 
@@ -1919,6 +1976,8 @@ says how many (and how many are open), with **Show all loaded**.
      and takes payment on that call, so a copy that lags the sheet is a rep
      collecting a superseded price. The same number is re-verified against the
      live sheet when the Call Notes external composer SENDS it (INV-208).
+     Each out-of-pocket answer also carries a `short` form for the OOP Order window and
+     its email (28post Batch 5); the lookup here still shows the full `why`.
      `checkOopEligibility` takes an address or ZIP and answers TWICE per item —
      once through insurance, once paying out of pocket — because the
      `Area Eligibility` column states the INSURANCE rule, and paying OOP lifts a

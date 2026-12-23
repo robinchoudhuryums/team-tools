@@ -1298,7 +1298,7 @@ function purgeExpiredFormData() {
  *  department response. The page states the request and offers a button; the
  *  button calls `confirmDeptRequestResolve`, which writes. */
 function serveResolvePage_(token) {
-  let heading, msg, canConfirm = false;
+  let heading, msg, canConfirm = false, willReply = false, urgent = false;
   const tok = String(token || '').trim();
   try {
     const by = getActiveUserEmail_();
@@ -1313,35 +1313,56 @@ function serveResolvePage_(token) {
       heading = 'Sign in to confirm';
       msg = 'Open this link while signed in to your UniversalMed Supply work account so we can record who resolved the request.';
     } else {
-      heading = 'Mark the ' + (String(hit.row[DR.TO_DEPT] || '') || 'department') + ' request resolved?';
-      msg = 'Press the button once the request has been actioned. Nothing has been recorded yet.';
+      urgent = drIsUrgent_(tok);   // 28post Batch 3: its comment is required
+      heading = 'Mark the ' + (urgent ? 'urgent ' : '') + (String(hit.row[DR.TO_DEPT] || '') || 'department') + ' request resolved?';
+      msg = urgent ? 'Say how it was resolved, then press the button. It stays open until both are done.'
+        : 'Press the button once the request has been actioned. Nothing has been recorded yet.';
       canConfirm = true;
+      // 28post Batch 2: the comment box says where the comment goes.
+      willReply = getFlag_('deptResolvedReply') && !!drReplyThreadId_(hit.row[DR.THREAD_ID]);
     }
   } catch (e) { heading = 'Something went wrong'; msg = 'Could not read the request. Please try again.'; }
-  return HtmlService.createHtmlOutput(resolvePageHtml_(heading, msg, canConfirm ? tok : '')).setTitle('Mark resolved');
+  return HtmlService.createHtmlOutput(resolvePageHtml_(heading, msg, canConfirm ? tok : '', willReply, urgent)).setTitle('Mark resolved');
 }
 /** RES-1 — the resolve page's markup. With a token it carries the confirm
  *  button; the token is embedded as a JSON string with `<` escaped, so it
- *  cannot close the script block (it is also shape-checked by the caller). */
-function resolvePageHtml_(heading, msg, token) {
+ *  cannot close the script block (it is also shape-checked by the caller).
+ *  28post Batch 2: an optional comment box above the button; `willReply` says
+ *  whether the comment goes on the automatic reply or is only kept. The box
+ *  stays, with what was typed, when the server answers `retry`.
+ *  28post Batch 3: `urgent` makes the comment required — a press without one
+ *  says so and sends nothing (the server refuses it too). */
+function resolvePageHtml_(heading, msg, token, willReply, urgent) {
   const P = CN_EMAIL_PALETTE;
   const btn = token
-    ? '<button id="rp-go" type="button" style="margin-top:18px;background:' + P.accent + ';color:#ffffff;border:0;font-weight:600;' +
+    ? '<div id="rp-box" style="margin-top:20px;text-align:left;">' +
+        '<label for="rp-c" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">' + (urgent ? 'How was it resolved?' : 'Comment') + ' <span style="font-weight:400;color:' + P.muted + ';">' + (urgent ? '(required)' : '(optional)') + '</span></label>' +
+        '<textarea id="rp-c" rows="3" maxlength="' + DR_COMMENT_MAX + '" aria-describedby="rp-ch"' + (urgent ? ' aria-required="true"' : '') + ' style="width:100%;box-sizing:border-box;font:inherit;font-size:14px;' +
+          'padding:8px 10px;border:1px solid ' + P.muted + ';border-radius:8px;color:' + P.ink + ';background:#ffffff;resize:vertical;"></textarea>' +
+        '<p id="rp-ch" style="font-size:12px;color:' + P.muted + ';margin:6px 0 0;line-height:1.45;">' + (willReply
+          ? 'It goes on the automatic reply to everyone on this request’s email, and is kept with the request.'
+          : 'It is kept with the request in Team Tools.') + '</p></div>' +
+      '<button id="rp-go" type="button" style="margin-top:18px;background:' + P.accent + ';color:#ffffff;border:0;font-weight:600;' +
         'padding:10px 20px;border-radius:8px;font-size:14px;cursor:pointer;">&#10003; Mark resolved</button>' +
       '<script>(function () { var t = ' + JSON.stringify(String(token)).replace(/</g, '\\u003c') + ';' +
         'var b = document.getElementById("rp-go");' +
-        'b.addEventListener("click", function () { b.disabled = true; b.textContent = "Saving…";' +
+        'b.addEventListener("click", function () {' +
+          'var c = document.getElementById("rp-c"), box = document.getElementById("rp-box");' +
+          (urgent ? 'if (!/\\S/.test(c.value)) { document.getElementById("rp-m").textContent = "Add a comment first: this request is urgent, so it is not resolved without one."; c.setAttribute("aria-invalid", "true"); c.focus(); return; } c.removeAttribute("aria-invalid");' : '') +
+          'b.disabled = true; b.textContent = "Saving…"; c.readOnly = true;' +
+          'var again = function () { b.disabled = false; b.textContent = "Mark resolved"; c.readOnly = false; };' +
           'google.script.run.withSuccessHandler(function (r) {' +
             'document.getElementById("rp-h").textContent = (r && r.heading) || "Done";' +
-            'document.getElementById("rp-m").textContent = (r && r.message) || ""; b.style.display = "none"; })' +
-          '.withFailureHandler(function () { b.disabled = false; b.textContent = "Mark resolved";' +
+            'document.getElementById("rp-m").textContent = (r && r.message) || "";' +
+            'if (r && r.retry) { again(); return; } b.style.display = "none"; box.style.display = "none"; })' +
+          '.withFailureHandler(function () { again();' +
             'document.getElementById("rp-m").textContent = "Could not record the resolution. Please try again."; })' +
-          '.confirmDeptRequestResolve(t); }); })();</script>'
+          '.confirmDeptRequestResolve(t, c.value); }); })();</script>'
     : '';
   return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:48px auto;padding:28px;border:1px solid ' + P.line + ';border-radius:12px;text-align:center;color:' + P.ink + ';">' +
       '<div style="font-size:40px;color:' + P.accent + ';line-height:1;">&#10003;</div>' +
       '<h2 id="rp-h" style="font-size:20px;margin:12px 0 8px;color:' + P.brand + ';">' + esc_(heading) + '</h2>' +
-      '<p id="rp-m" style="font-size:14px;color:' + P.muted + ';margin:0;">' + esc_(msg) + '</p>' + btn +
+      '<p id="rp-m" role="status" style="font-size:14px;color:' + P.muted + ';margin:0;">' + esc_(msg) + '</p>' + btn +
       '<p style="font-size:11px;color:' + P.muted + ';margin-top:20px;">UMS Team Tools</p>' +
     '</div>';
 }
@@ -1351,13 +1372,17 @@ function resolvePageHtml_(heading, msg, token) {
  *  an unattributed resolve is refused, as before. The sender's own click is
  *  recorded as 'self' (untimed) by markDeptRequestResolved_, and since cycle 25
  *  F55 a copy recipient's — the CC mailbox, a MAIL_BCC_ALL address, a roster
- *  member outside the receiving department — as 'copy' (untimed). */
-function confirmDeptRequestResolve(token) {
+ *  member outside the receiving department — as 'copy' (untimed).
+ *  28post Batch 2: `comment` (optional; required for an urgent request) goes on the automatic reply and is kept
+ *  in DR_COMMENTS_TAB. `retry: true` keeps the page's box and button. */
+function confirmDeptRequestResolve(token, comment) {
   try {
     const tok = String(token || '').trim();
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(tok)) return { heading: 'Request not found', message: 'This link is invalid or the request was removed.' };
     const by = getActiveUserEmail_();
     if (!by) return { heading: 'Sign in to confirm', message: 'Open this link while signed in to your UniversalMed Supply work account so we can record who resolved the request.' };
+    const cm = drCommentInput_(comment);
+    if (cm.error) return { heading: 'That comment is too long', message: cm.error, retry: true };
     // F55: who the clicker is, read OUTSIDE the resolve's lock. A roster read
     // that fails leaves the clicker unplaced (the 'email' default) rather than
     // refusing the resolve — the click is real either way.
@@ -1369,16 +1394,20 @@ function confirmDeptRequestResolve(token) {
     // failed read leaves that rule out, as it was.
     let deptMap = null;
     try { deptMap = getDepartmentEmails_(); } catch (e) { deptMap = null; }
-    const res = markDeptRequestResolved_(tok, by, 'email', { copyAddrs: copyAddrs, clickerDepts: clickerDepts, deptMap: deptMap });
+    const res = markDeptRequestResolved_(tok, by, 'email', { copyAddrs: copyAddrs, clickerDepts: clickerDepts, deptMap: deptMap }, cm.comment);
     if (!res.found) return { heading: 'Request not found', message: 'This link is invalid or the request was removed.' };
-    if (res.already) return { heading: 'Already resolved', message: 'This was already marked resolved' + (res.resolvedBy ? ' by ' + res.resolvedBy : '') + (res.resolvedAt ? ' on ' + res.resolvedAt : '') + '.' };
+    // 28post Batch 3: an urgent request is not resolved without its comment —
+    // nothing was written and no reply goes out; the page keeps the box.
+    if (res.refusal) return { heading: res.needsComment ? 'Add a comment first' : 'Not marked resolved', message: res.refusal, retry: true };
+    if (res.already) return { heading: 'Already resolved', message: 'This was already marked resolved' + (res.resolvedBy ? ' by ' + res.resolvedBy : '') + (res.resolvedAt ? ' on ' + res.resolvedAt : '') + '.' + (cm.comment ? ' Your comment was not recorded or sent.' : '') };
     // DR1: the system reply on the request's thread — markDeptRequestResolved_
     // has released its lock, and a failed reply never undoes the resolve.
-    const replyNote = drResolvedReplyNote_(drSendResolvedReply_(res, drResolverLabel_(clickerName, by)));
+    const reply = drSendResolvedReply_(res, drResolverLabel_(clickerName, by));
+    const replyNote = [drResolvedReplyNote_(reply), drCommentNote_(res, reply)].filter(Boolean).join(' ');
     return { heading: 'Marked resolved — thank you!',
       message: 'The ' + (res.dept || 'department') + ' request is now recorded as resolved (' + by + ')' +
         (res.self ? ' — as your own clear, since you sent it: it is not counted as a department response time.'
           : res.copy ? ' — as a clear from a copy of the email, not the department: it is not counted as a department response time.' : '.') +
         (replyNote ? ' ' + replyNote : '') };
-  } catch (e) { return { heading: 'Something went wrong', message: 'Could not record the resolution. Please try again.' }; }
+  } catch (e) { return { heading: 'Something went wrong', message: 'Could not record the resolution. Please try again.', retry: true }; }
 }

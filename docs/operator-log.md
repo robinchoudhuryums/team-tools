@@ -11,6 +11,59 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-23 — 28post Batch 6 (several items on one OOP order; escalated notes counted)
+
+Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–5). **What the operator will notice:**
+- An OOP Order holds up to ten items, each with its own delivery method, quantity, delivery-area answer and subtotal. One tax and one total for the order.
+- If one item cannot be sent (its price changed, or it left the sheet), nothing is sent and the message names that item.
+- The department's email numbers the items. An order of one item reads as before.
+- A red count on Call Notes shows how many escalated notes are waiting, and a manager's Needs you starts its Team half with them (FO-28-79).
+- The price line in customer emails no longer says "price effective" (FO-28-78). The date is still in the audit log.
+- The overdue-request emails say "Open Call Notes → Dept Requests" and the Spanish waiting email says "Open Dashboard → Spanish Inbox"; both named a tool that is gone (FO-28-81).
+- A window left open from before the deploy that reopens a new order shows no item until it is reloaded.
+- The three delivery-method hover texts of Batch 5 are confirmed as drafted.
+
+## 2026-12-23 — 28post Batch 4 (Escalate to manager; urgent in more lists)
+
+Adds NO Script Property, trigger or toggle. One tab, `NoteEscalations`, appears by itself in the Time Clock spreadsheet with the first escalation. Only Team Tools needs a push and a New version (it deploys with Batches 1–3 and 5); the handbook app's copied icon file gained one icon it does not draw, so its push can wait. **Before the deploy:** check that column M of the Employees sheet names each rep's manager, because it decides who sees an escalation. Manage → Admin → Config → Team Members shows "manager: not set" or "manager: unknown" beside each rep it is missing for. **What the operator will notice:**
+- A fifth flag on the note form, "Escalate to manager", with hover text. A saved note is escalated from its card's menu.
+- An escalated note is in a purple box at the top of the rep's log and their own manager's until either marks it resolved.
+- The manager gets one email per note in 24 hours, without the note's text. Managers can turn it off under Settings → Email notifications.
+- A rep with no manager in column M is warned that only they can see the note.
+- The audit list marks urgent requests, and its copy and CSV have an Urgent column after Type.
+- The overdue-request reminder and the daily brief list urgent requests first. The reminder now stops, and Admin → System says so, if the urgent marks cannot be read.
+
+## 2026-12-23 — 28post Batch 5 (the OOP email tool's smaller fixes)
+
+Adds NO operator state — no Script Property, tab, column or trigger. Only Team Tools needs a push and a New version (it deploys with Batches 1–3). The tutorial link opens a handbook section, so the handbook must be imported and published for it to work. **What the operator will notice:**
+- The delivery-area answer is one bold line with one or two short lines under it. The email says the same.
+- The email's Resolution shows what the rep wrote, then the order's details one to a row. Before, the details replaced the rep's words.
+- An (i) beside each delivery method says what it means. The operator confirmed the three texts on 2026-12-23.
+- Preview outlines every missing field at once and goes to the first. A blank Patient & TRX is marked when the rep chooses "Go back".
+- "Payment Processing Tutorial (handbook 10.19.3)" opens beside the order. It is not in the email.
+- "Price effective" is gone from the window and the department email. The external email's price line lost it in Batch 6 (FO-28-78).
+- The "customer was told" tick box sits beside its words.
+
+## 2026-12-23 — 28post Batches 2 and 3 (Dept Request comments; Urgent)
+
+Adds NO Script Property and no toggle. Two tabs appear by themselves in the Dept Requests spreadsheet: `DeptResolveComments` with the first comment and `DeptRequestUrgent` with the first urgent email. If `DEPT_REQUESTS_SS_ID` is still unset they are made in the payroll spreadsheet, so set it to the Intake spreadsheet first. Only Team Tools needs a push and a New version (it deploys with Batch 1). **What the operator will notice:**
+- Mark resolved opens a small box asking how it was resolved: in the app, on the email link's page and under Replies to check. It is optional, and the words go on the automatic reply and at the top of Expand.
+- An Issue that says "urgent" turns the Urgent flag on; pressing the flag turns it off for that note.
+- An urgent department email starts its subject with `[URGENT]` and has a red banner. Its request is first in the lists, outlined in red.
+- An urgent request cannot be resolved without a comment. The button alone, Resolve selected and a department's "Done" all leave it open.
+- The managers' urgent email no longer lists notes whose requests are resolved, and keeps an open urgent request until it is.
+- Requests sent before the deploy are not marked urgent.
+
+## 2026-12-22 — 28post Batch 1 (KPI colours)
+
+Adds ONE optional Script Property, `KPI_BANDS`, written by the app; nothing to set up. Only Team Tools needs a push and a New version. The handbook app's copied style files changed too, in colours it does not use, so its push can wait for the next one. **What the operator will notice:**
+- Transfer % and note coverage have five colours, the same on the Dashboard and Stats. Hover a coloured figure to read the cut-offs.
+- A team at 24% transfers was amber against the old 20% target and is green now.
+- Coverage: 80–89% was green and is light green, 75–79% was amber and is light green, 50–59% was amber and is light red. The "Coverage below …" line under the Stats figures now appears below 75%, not 80%.
+- On Stats, the Answered and Missed counts have no colour, and % Answered is coloured on the large figure.
+- Stats → Team has a Transfer % column beside Transfers, also in the copied table.
+- Manage → Admin → Config → KPI colours edits the cut-offs with no deploy.
+
 ## 2026-12-17 — Cycle 28 Batch 18 (FO-27-4: the seams audit's open defects, rebuilt)
 
 Adds NO operator state to set — no Script Property, tab, column or trigger. Only Team Tools carries changes: push Team Tools and cut a New version (it deploys with Batches 4–17). **What the operator will notice:**

@@ -64,14 +64,20 @@ ONE project (`web-app/`); the second project is the handbook app
     and auto-copies a CRM-friendly serialization. Department emails
     are a separate two-stage flow with preview gate. Three flag
     types (action / training / review) with EOD reminders for
-    unresolved action flags and weekly manager digests. A department
-    email's send tags its note (a Close Order by reason). The
+    unresolved action flags and weekly manager digests; an Urgent flag
+    marks the department email urgent, and Escalate to manager puts the
+    note at the top of the rep's own manager's log until one of them
+    resolves it, with a count on Call Notes. A department
+    email's send tags its note (a Close Order by reason); an OOP Order takes
+    up to ten items, their prices from the pricing sheet, and says whether
+    the address is in each one's delivery area. The
     admin-only Admin tab (under Manage) adds tag taxonomy + a weekly
     tag-trend panel (which issue types are spiking), department/tax
     config, and compliance audit. The **Dept Requests** tab tracks inter-department requests
     with SLA status, a sort and a date range; a department's reply
-    resolves a request unless it asks a question, any request can be
-    reopened, and open requests for one TRX # to one department fold into
+    resolves a request unless it asks a question, resolving one by hand
+    takes a comment that goes on the reply, a request sent as urgent is
+    listed first and needs that comment, any request can be reopened, and open requests for one TRX # to one department fold into
     one card that counts the follow-ups with no response. The floating
     Scratchpad keeps up to ten named pages with checklists, highlights,
     links and a find. CDR metrics also enrich the Call Notes Stats tab

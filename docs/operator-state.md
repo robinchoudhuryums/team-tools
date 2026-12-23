@@ -1410,7 +1410,7 @@ entry says which it is.
     - `sendCallNotesEodDigest` (call-notes, hourly INSIDE `runHourlyJobs` since 2026-09-11 — emails each rep at their local EOD hour)
     - `runWeeklyDigests` (Friday manager-tz 8am — the dispatcher for the two weekly digests)
     - `sendCallNotesWeeklyDigests` (call-notes, Friday manager-tz 8am INSIDE `runWeeklyDigests` since 2026-09-11)
-    - `sendCallNotesUrgentDigest` (call-notes, daily manager-tz 8am — recent urgent-flagged notes; sends nothing when none)
+    - `sendCallNotesUrgentDigest` (call-notes, daily manager-tz 8am — recent urgent-flagged notes, since 28post Batch 3 only those still unresolved, and every urgent Dept Request still open however old; sends nothing when none)
     - `runNightlyPurges` (daily manager-tz 2am — the dispatcher for the four delete-only retention purges, in this order: `purgeOldDiagnostics`, `purgeOldQaReviews`, `purgeExpiredFormData`, `purgeArchivedCallNotes`; every window defaults to 0, so installing it changes nothing)
     - `purgeArchivedCallNotes` (call-notes, daily manager-tz 2am INSIDE `runNightlyPurges` — 3rd tier: irreversibly deletes `NotesArchive` rows older than `CN_ARCHIVE_RETENTION_DAYS`; the ONLY deleter of archived notes; read-only re tab existence; no-ops while archive retention is disabled)
     - `purgeExpiredFormData` (forms, daily manager-tz **2am INSIDE `runNightlyPurges`** since 2026-09-11 — was its own 3am trigger; the hour was never load-bearing — no-ops while retention is disabled)
@@ -1419,7 +1419,7 @@ entry says which it is.
     - `reconcileCallNotes` (call-notes, daily manager-tz 5am — two-way Sheets back-fill of NoteId/Timestamp/DateLocal on rows added directly in a rep's Sheet; non-destructive + idempotent, so it's harmless to run daily)
     - `sendTrainingOverdueDigest` (training, daily manager-tz 7am — per-manager nudge of overdue training (org-wide) + overdue unsigned employee docs (team-scoped per INV-122); sends nothing to a manager with nothing overdue in their scope)
     - `sendAutomationHealthDigest` (automation, daily manager-tz 9am — org-wide automation-FAILURE push to `MANAGER_EMAILS`: reuses `computeAutomationHealth_()` and emails ONLY when a check is failing (stale digest heartbeat / stale nightly reconcile = the F1 class / personal-sheet sync-fails); silent when healthy. The watcher itself writes no audit row + has no heartbeat, so verify it from the trigger list. INV-137)
-    - `sendDeptRequestReminderDigest` (DeptRequests v2, daily manager-tz 10am — PHI-free summary push to `MANAGER_EMAILS` of OPEN department requests past their SLA, grouped by dept; silent when none. Heartbeat-stamped `deptReqReminder`. INV-138)
+    - `sendDeptRequestReminderDigest` (DeptRequests v2, daily manager-tz 10am — PHI-free summary push to `MANAGER_EMAILS` of OPEN department requests past their SLA, grouped by dept, urgent ones first and marked since 28post Batch 4 — it fails, and Admin → System says so, when the urgent marks cannot be read; silent when none. Heartbeat-stamped `deptReqReminder`. INV-138)
     - `sendManagerDailyBrief` (daily manager-tz 8am — the consolidated manager morning brief behind the `managerDailyBrief` feature flag, default OFF. While off it only stamps its `managerBrief` heartbeat (installing it is harmless); while on it sends ONE per-manager branded email consolidating urgent notes / missed clock-outs / overdue training-docs-coaching / dept-SLA overdue, and those four handlers suppress their separate MANAGER emails (employee-facing reminders + weekly digests + the failure watchdog are untouched). Silent on an all-clear morning. INV-151)
     - `archiveOldTimesheetRows` (Timesheet cold-archive, daily manager-tz **6pm** — moved off 1am in cycle 8: 1am CT is mid-shift for IST/PHT and the move holds the global ScriptLock, so a large first run could starve offshore punches; 6pm CT is the all-team quiet window. MOVES Timesheet rows older than `TIMESHEET_ARCHIVE_DAYS` to a `TimesheetArchive` tab in the same ADP spreadsheet; NEVER deletes (payroll is keep-forever — no purge tier exists for it); sub-floor windows clamp UP to `TIMESHEET_ARCHIVE_MIN_DAYS` (120); no-ops while the window is 0 (the default). INV-153)
     - `runNightlySelfTest` (self-test, daily manager-tz 1am — the K-A alternative to editor-suite CI: runs `runSmokeTests` on any instance (pure logic, zero writes) and the FULL `runAllTests` suite ONLY on a confirmed dev instance (`isDevInstance_()` — BOTH `INSTANCE_LABEL` set and `INSTANCE_IS_PROD` explicitly not 'true'; unset = prod, A5). Heartbeat `selfTest`; outcome persists to Script Property `SELF_TEST_LAST_RESULT`, surfaces in Automation Health + the shell health dot + the failure digest, and a failing run also emails MANAGER_EMAILS the failed test names. INV-162)
@@ -1788,8 +1788,24 @@ entry says which it is.
   Employee Docs team scoping (INV-122): a manager sees a doc only if
   they issued it OR they are this column's value for that employee.
   Blank = only the issuer (and the employee) can see the doc — fill
-  the column for every employee who will receive docs. Header row 1;
-  no other module reads it yet.
+  the column for every employee who will receive docs. Header row 1.
+  **More reads it since:** Coaching (whose team a rep is on, 1-on-1s
+  included), the copies and notices of signed documents, a manager's
+  team-default Dashboard layout, and — 28post Batch 4 (2026-12-23) —
+  **escalated call notes**: the manager named here, and nobody else, sees
+  the note on their Call Notes log and is emailed. It is read each time, so
+  a changed cell moves a rep's open escalations to the new manager. The
+  address must be one the app counts as a manager (`MANAGER_EMAILS`). Blank,
+  the rep's own address, or an address that is not a manager means nobody
+  else sees an escalation, and the rep is told so when they save. **To
+  check everyone at once:** Manage → Admin → Config → Team Members shows
+  "manager: not set" or "manager: unknown" beside each rep it applies to. Add
+  team member asks for it; change it later in the sheet. The escalations are
+  listed in the
+  **`NoteEscalations`** tab of the same spreadsheet (Timestamp, NoteId,
+  EmpId, State, By, AtMs, Detail — ids, addresses and times, never a word of
+  the note), made by the first escalation, append-only: never edit or delete
+  a row.
 <a id="operator-employees-sheet-column-n-departments"></a>
 - **`Employees` sheet column N = `Departments`** (DeptRequests v2, INV-138) —
   a `;`/`,`-separated list of department names (matching the `DEPARTMENT_EMAILS`
@@ -1929,9 +1945,15 @@ entry says which it is.
     per column.** `OOP Price – pick-up`, `W/ Shipping Cost` and
     `W/ Tech Delivery Cost` are all correct — for different fulfilments — so the
     inserted line names which one: `Drive Scout 3 Wheel (W/ Shipping Cost) —
-    $1,070.00 (price effective 09/16/2026)`. A column that is a COMPONENT rather
+    $1,070.00`. The sheet's effective date is kept in the audit row and, since
+    2026-12-23 (FO-28-78), no longer shown to the customer. A column that is a COMPONENT rather
     than a total (`Shipping` on its own) matches no price stem and stays a
     detail, which is right: it is not a number to quote.
+  - **A price column's header also picks the hint beside it in the OOP Order
+    window** (28post Batch 5): a word starting with "tech" is a technician's
+    visit, "ship" is shipping, "pick up" is a pick-up, tested in that order. A
+    header with none of them gets no hint. The words themselves are in the
+    code (`cnOopMethodHint_`).
   - **An `Image` column is dropped** rather than shown beside the price.
   - **The column header IS the customer-facing label.** It is rendered verbatim
     into the quote line, so name the column for the person who will read it:
@@ -2170,6 +2192,20 @@ entry says which it is.
   converted value (a target set after 2026-08-31 by someone who meant BUSINESS
   hours, e.g. 9 for one business day, now reads as half a day) and Save, which
   stores the new unit. Nothing else to set up.
+<a id="operator-script-property-kpi-bands"></a>
+- **Script Property `KPI_BANDS`** (optional, app-managed — 28post Batch 1,
+  2026-12-22) — the cut-offs that colour Transfer % and note coverage:
+  `{"transfer": [25, 29, 32, 35], "coverage": [90, 75, 60, 50]}`, four a metric,
+  best first (rising for Transfer %, falling for coverage). Written by
+  Manage → Admin → Config → **KPI colours** (`saveKpiBands`, admin-gated); unset
+  → `CONFIG.KPI_BANDS`, the same numbers. An EMPTY list means that metric is not
+  coloured; it does not fall back to the default. A value that cannot be read
+  colours nothing, is said on the card, and refuses a save until the property is
+  fixed or deleted. A change applies at once on the page that saved it and to
+  other people at their next state refresh. % Answered is not here: its target
+  is the Department Dashboard's
+  ([`Dashboard Standards`](#operator-the-dashboard-standards-tab-cdr-report-workbook)).
+  Nothing to set up.
 <a id="operator-set-script-property-hr-docs-ss-id"></a>
 - **Set Script Property `HR_DOCS_SS_ID`** to a DEDICATED spreadsheet for
   Employee Docs (create an empty one; tabs `EmpDocs` + `DocSignatures`
@@ -3161,6 +3197,21 @@ entry says which it is.
   none) is an AuditLog `DeptRequestResolvedReply` row, by id. **Tell the
   departments** that a resolved request now gets an automatic reply on its
   thread.
+  **28post Batches 2 and 3 (2026-12-23) — two more tabs, nothing to set up.**
+  Both are made in the Dept Requests store by their first row and are
+  append-only; never edit or delete a row.
+  **`DeptResolveComments`** (Timestamp, RequestId, Comment, By, Via) holds what
+  a person wrote when marking a request resolved. It is free text and may name
+  a patient, so it is one more reason to set `DEPT_REQUESTS_SS_ID` to the
+  Intake spreadsheet: while that is unset the tab is made in the ADP / payroll
+  spreadsheet. **`DeptRequestUrgent`** (Timestamp, RequestId, Urgent, By — ids
+  only) says which requests are urgent; the latest row per request wins. While
+  it cannot be read the Dept Requests list shows an error, nothing can be
+  marked resolved and the hourly reply check fails its run (Admin → System says
+  so); with no tab at all, nothing is urgent. **Tell the team and the
+  departments:** a comment left when resolving goes on the reply to everyone on
+  that email; an email marked URGENT is resolved only with a comment saying
+  how, so pressing the button alone, or replying "Done", leaves it open.
 <a id="operator-spanish-resolve-with-reply-sp1"></a>
 - **Spanish resolve with a reply (SP1, operator 2026-11-09) — the
   `spanishResolveReply` toggle and the resolve tab's `Outcome` column.**
@@ -3318,6 +3369,10 @@ entry says which it is.
   rule, how often people overrode it over 90 days; the check never changes
   itself — a rule people mostly answer Resolved is one to ask to change.
   Requests held before the deploy show "reason not recorded".
+  **28post Batch 3 (2026-12-23):** a reply that would have resolved an URGENT
+  request is held too ("because the request is urgent"), and answering it
+  Resolved needs a comment. In the per-rule counts these overrides are expected
+  and are not a reason to change the check.
 
 <a id="operator-script-property-dash-team-layouts-22post-e"></a>
 - **Script Property `DASH_TEAM_LAYOUTS` (22post E, 2026-09-28; auto-managed).**

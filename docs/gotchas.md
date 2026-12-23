@@ -633,7 +633,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   different Sheets. Apps Script offers no lock per resource here — the web app
   runs as one user (so the user lock is one lock) and is bound to no document
   (so there is no document lock) — so the six note actions a rep makes all day
-  (submit, edit, flag, resolve, delete, pin) take a LEASE on their own Sheet:
+  (submit, edit, flag, resolve, delete, pin; since 28post Batch 4 a seventh,
+  escalate) take a LEASE on their own Sheet:
   `CN_REP_LEASE_<sheetId>` = {token, until}, checked and set under the
   ScriptLock for milliseconds, held for the save, released in `finally` by
   token. **The rule that keeps it correct:** every function that holds the
@@ -1308,6 +1309,17 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   already reaches), sends as "UMS Team Tools" from the alias when one is set,
   and the sweep now counts `replyAll` / `reply` / `forward` too. Verify: the
   F33 pin (driven + derived) and MAIL-SWEEP.
+  **AMENDED (28post Batch 4, 2026-12-23): an email CLAIMED before it is sent
+  must be given back by every failure after the claim, not only a failed
+  send.** The escalation email is limited to one per note a day by a row
+  written before the send, so that two windows cannot both send it. The first
+  draft gave the row back when the send failed and not when the NOTE could not
+  be written: the rep's retry then said "they were already emailed", and
+  nobody had been. Every exit between the claim and the send now gives it back
+  (`mailfail`). **And where one action writes two stores, choose the order by
+  what a failure between them leaves behind:** opening writes the list first
+  and closing writes the note first, so neither says something the other
+  cannot show. Verify: the "28post Batch 4" escalation pins (INV-620).
 
 <a id="g35-callnoteemail-audit-row-is-deliberately-phi-free"></a>
 
@@ -1398,7 +1410,9 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   unpaired marker is content, and the CRM copy strips them via
   `cnStripFmt_` (the paste is plain text). The server applies it on the
   FREE-TEXT Resolution branch + the three digest issue lines only — the
-  server-generated OOP resolution is never marker-processed. Adding a
+  server-generated OOP details are never marker-processed (since 28post
+  Batch 5 the rep's own words stand above them in the same Resolution, and
+  those are: two parts, each by its own rule). Adding a
   marker = one `CN_FMT_RULES` entry + its server twin + the mirror pin.
   **LINE BREAKS are a SERVER-SIDE step and the ORDER is load-bearing
   (operator 2026-09-02).** The `.ce` fields are `white-space: pre-wrap`, so
@@ -2851,6 +2865,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
 
 **AMENDED (Cycle 28 Batch 18 — SF-7, 2026-12-17): a kept COUNT owes the same as a kept list.** A finished day's note counts are kept six hours (`cnwin:v2`), and only a manager's delete cleared them. A rep's text edit (which can make a note filler, or stop it being one) and the reconcile pass (which dates a hand-entered row onto a day) left the count stale for six hours. `updateCallNote` and `reconcileCallNotesCore_` now call `cnWinCountBust_` for the day they changed. A row typed straight into the Sheet with its own date has no app code to clear it (FO-28-70, carried by roadmap RM-3). RULE, extended: every writer of the store a count is kept from is classified — clears the day, touches only today (never kept), or writes nothing counted. Verify: the SF-7 drive and the SF-7 derived net over every Notes-sheet writer (INV-533).
 
+**AMENDED (FO-28-79, 2026-12-23): a count read from an INDEX inherits the index's lost writes.** The Log reads each escalated note and leaves out one that says it is closed, so an id-list row that was never written cost nothing — until a badge counted the list alone, and would have shown one more than the Log for good. RULE: before counting an index that a list reader corrects as it reads, make that reader put the index right too — after a wait longer than the gap between the two writes, and under the lock its writers take. And what must go the moment it is done is added OUTSIDE a cached answer, not cached and cleared (the Needs-you line). Verify: the FO-28-79 Node pin (INV-622).
+
 <a id="g68-an-async-prefill-must-fill-only-the"></a>
 
 - **An ASYNC prefill must fill only the fields the user has not typed into,
@@ -3089,6 +3105,16 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   table is scrolled. Measured at 390 and 1440px: scrolled 400px, the Rep cell
   sits at the wrapper's left edge, on top. Verify: INV-568.
 
+  **AMENDED (28post Batch 5, 2026-12-23): the shared `label` rule caught a
+  tick box.** `.field label` draws a field's caption: small capitals, and an
+  input inside it at full width. The OOP Order's "The customer was told" box
+  is a label INSIDE a field, so its box was a full-width line above words in
+  capitals, from the day it shipped (26post O1). No measurement fires on it:
+  nothing overflows and nothing is squeezed. It was seen only when a scenario
+  first drew an unconfirmed "outside" answer. RULE: a label that holds a
+  control sets its own case and its input's width, and each state of a form
+  that asks for something has a scenario.
+
 **AMENDED (Cycle 28 F95, 2026-12-16): ten cut or covered texts, measured before and after.** The scan's visual pass named ten places where text was cut or covered; each was measured with `probe.mjs` and fixed at the rule that cut it. (1) The sidebar user card's id read "E-10…" and the Settings label "Se…" when the What's-new star took its row: the row wraps (`.sb-theme`, `.sb-user-meta`) and the label and id do not shrink. (2) The Time / PTO Recent activity rail ellipsized its detail at laptop width: the detail takes its own grid row at every width, and the two pop-out overrides went (the A2 allowlist entry with them). (3) The Manage Time stat-tile captions were cut at 800–960 px: they wrap, and the pending caption's date is "Dec 20", since "12-20" broke at its hyphen once it could wrap. (4) The Log's handbook popover opened at a fixed 36 px and lay over the Issue field on a phone, where the label sits above it: it opens under the row (`top: calc(100% + 4px)`). (5) In the pop-out the Scratchpad's held-text banner squeezed a `flex: 1; min-height: 0` editor to one line: the editor keeps 7.5 em and the body scrolls. (6) The intake card placeholder was cut to "Not found on the card — ty": it is "Not on the card". (7) On a phone a small PDF box was hidden under its own handles: the box is a size container and one under 64 × 24 px draws its handles above it. (8) The Dept Requests audit list broke an address mid-word (`anywhere`): `break-word` breaks at its parts. (9, 10) At large text on a phone a handbook table overflowed, and a plain three-column one did not fold at 390 px: `kbManualDecorate_` marks such a table `kb-man-3col` and labels its body cells, and the reader's narrow container rule folds it to labelled rows. RULE, again: a cut text and a fitting one look the same in the source — measure. Verify: the "Cycle 28 F95" source pins (the popover's rule bitten) (INV-591 for the fold).
 
 <a id="g73-the-hidden-attribute-loses-to-any-class"></a>
@@ -3247,6 +3273,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   (e.g. action → training) clears `Resolved` as a side-effect, so
   stale `resolved=TRUE` from a prior action cycle doesn't resurface
   if the rep flips back to action.
+  **Urgent and Escalate to manager are not in this column** (28post Batch 4
+  added the second): they live in `subformData.flags`, so a reader of
+  `FlagType` alone sees neither, and an escalation is resolved by its own
+  endpoint (`setCallNoteEscalation`), not the action-only resolve.
 
 <a id="g79-eod-digest-runs-hourly-and-matches-each"></a>
 
@@ -4038,6 +4068,15 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   handles its own Escape (stopped at the panel, so it never closes a modal
   underneath), and the shell's focus trap and a dialog's Enter both exempt it.
   A future non-modal panel takes the same class rather than an overlay.
+
+  **AMENDED (28post Batch 5, 2026-12-23): a non-modal panel opened FROM a
+  dialog.** The OOP Order window opens the payment section in the Reference
+  drawer over itself. The shell's Escape closed the last open overlay, which
+  is the window underneath, while the rep was reading the drawer. Escape with
+  the focus inside `#kb-drawer` closes the drawer and nothing else; with the
+  focus back in the window it is the window's again. Such an open also bumps
+  the drawer's search sequence, or a remembered search answers late and
+  paints over the section (g81). Verify: the "28post B5 DOM" tutorial drive.
 
   **AMENDED (cycle 23 SH-01, 2026-10-01): a REOPENED overlay goes on top.**
   Every overlay shares one z-index, so DOM ORDER decides which paints above —
@@ -5354,6 +5393,15 @@ asserts it stays; the mutation bites.
   mid-word; a run-on figure falls to the existing "was edited" refusal. Verify:
   the KB2-7 grid + wiring pin.
 
+  **AMENDED (FO-28-78, 2026-12-23): a mirrored line may be SHORTENED from its
+  end, and nothing else, without breaking open pages.** Dropping "(price
+  effective …)" from the end leaves the new line as the start of the old one, so
+  a page opened before the deploy still verifies. A change at the front or in the
+  middle would refuse every open page's send until it reloads. The cost: the
+  text that used to follow the price no longer guards it, so words typed
+  straight after the price pass. Verify: the FO-28-78 cases in the OOP-B
+  pins (Node and DOM).
+
 <a id="g121-a-positional-tab-read-is-correct"></a>
 - **A positional tab read (`getSheets()[0]`) is correct right up until the
   spreadsheet gains a second purpose — and then it fails SILENTLY (OOP-A → the
@@ -5628,6 +5676,14 @@ asserts it stays; the mutation bites.
   A range ending today now returns the no-call-data payload, photographed by
   `metrics-team-today-light-wide`. Verify: the M1 pin (the server literal and
   the driven sort).
+
+  **AMENDED (28post Batch 1, 2026-12-22): `dashPctTone_` is gone.** Every
+  % Answered tone goes through `mtAnswerTone_` (script_core), still on
+  `mtAnswerBand_`'s one rule for a null band. Transfer % lost its local 5-point
+  slack with its 20% target: it and note coverage are judged by the KPI cut-offs
+  (INV-616), which are the operator's own, not a published standard — so "never
+  read `CONFIG` for a threshold" stands for the answer rate and does not cover
+  them. Verify: the 28post Batch 1 pins.
 
 <a id="g125-a-dqe-read-is-bounded-by-a-span"></a>
 
@@ -5967,6 +6023,12 @@ asserts it stays; the mutation bites.
 **AMENDED (Cycle 28 F43, 2026-12-16): unread dates are not absent dates.** The pay statement reads the roster for a rep's start and end dates, which bound the holidays it credits (FO-26-109). A read that threw left `ownBounds` null — the answer for a rep with no dates — so every holiday was credited and nothing said why. `getMyPayStatement` ships `boundsError`, and the statement says "The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date." Verify: the "Cycle 28 F43" pay-statement pin (bitten) and DOM drive (INV-588).
 
 **AMENDED (Cycle 28 F52b, 2026-12-17): "not read in yet" is not "nobody".** A recording whose extension two people had held was not suggested for anyone when the call report had no row for that day — and the page said only "nobody is suggested", exactly as it did for a genuine tie. Most mornings' recordings are of yesterday's calls, which the report reads in that morning, so the common case read as the rare one. `qaReportDays_` keeps the days the DQE rows hold at all, and `qaNoSuggestWhy_` names one of five reasons — the file name gives no call time; the call is too long ago to check; the report holds nothing for that day yet; none of them took calls then; more than one did — counted per group and written by the page. Verify: "F52(b)" and "F52(b)/(c)" (the reason and the page text each bitten) (INV-607).
+  **Another instance, built in from the start (28post Batch 3, 2026-12-23):**
+  "is this request urgent?" is read from its own tab, where NO TAB means no
+  request has ever been urgent, and a tab that cannot be READ means nobody
+  knows. `drUrgentSet_` answers the first with an empty set and throws the
+  second; the resolve then refuses, and the managers' list shows every flagged
+  note and says so. Verify: the 28post Batch 3 mark pins (INV-618).
 
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
@@ -6133,6 +6195,11 @@ asserts it stays; the mutation bites.
   because the constant is 30. `getManagerDashboard` now ships `idleAlertMin`
   and the line names it; a payload without it names no number ("have been
   idle while clocked in") rather than a guess.
+
+  **AMENDED (28post Batch 1, 2026-12-22):** the Clock card's and the table's
+  separate tone functions are one now, `mtAnswerTone_`, so rule (1) holds by
+  construction for % Answered. The same shape held for Transfer % and coverage:
+  no cut-offs shipped means no colour, decided in `kpiTone_` (INV-616).
 
   **AMENDED (Cycle 28 F30, 2026-12-14): which emails ride the daily brief.**
   26post N gave the settings panel a note — "while the daily brief is on,
@@ -8136,6 +8203,12 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   of one thread ask ONE rule for what answers it (g126's shape, on mail).
   Verify: the pure pins "Cycle 28 F20" and "Cycle 28 F21" (INV-550). Deploy
   this before turning `spanishAssignOnThread` on.
+  **AMENDED (28post Batch 3, 2026-12-23): where the closing needs a REASON, a
+  rule cannot supply it.** An urgent Dept Request is resolved only with a
+  person's comment on how. The four rules can still read a department's "Done"
+  as finished, so that verdict becomes a look (`urgent`), and urgency is read
+  again under the lock because the email can be re-sent as urgent while the
+  scan runs. Verify: the 28post Batch 3 reply pins (INV-618).
 
 <a id="g160-an-escape-first-renderer-must-match-escaped-markers"></a>
 

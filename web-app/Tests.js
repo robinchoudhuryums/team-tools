@@ -1177,6 +1177,18 @@ function cleanupTestData() {
   try {
     _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName('DeptRequests'), 'TEST_', DR.REQ_ID, 2);
   } catch (e) { Logger.log('cleanupTestData: DeptRequests sweep skipped: ' + e.message); }
+  // 28post Batch 2 — a resolve comment is keyed by the same TEST_ request id.
+  try {
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB), 'TEST_', 1, 2);
+  } catch (e) { Logger.log('cleanupTestData: DeptResolveComments sweep skipped: ' + e.message); }
+  // 28post Batch 3 — an urgent mark, by the same key.
+  try {
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_URGENT_TAB), 'TEST_', 1, 2);
+  } catch (e) { Logger.log('cleanupTestData: DeptRequestUrgent sweep skipped: ' + e.message); }
+  // 28post Batch 4 — an escalation's index rows, by the TEST_ rep's id.
+  try {
+    _cleanupRowsByPrefix(getAdpSS_().getSheetByName(CN_ESC_TAB), 'TEST_', 2, 2);
+  } catch (e) { Logger.log('cleanupTestData: NoteEscalations sweep skipped: ' + e.message); }
   try {
     _cleanupRowsByPrefix(ss.getSheetByName(CLIENT_ERRORS_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: ClientErrors sweep skipped: ' + e.message); }
@@ -4663,7 +4675,8 @@ function test_cn_sanitizeFlagType_valid() {
 }
 function test_cn_sanitizeFlagType_invalidCoerces() {
   _assertSuiteCaller_();
-  _assertEq(sanitizeFlagType_('escalation'), '', 'unknown coerces to empty');
+  _assertEq(sanitizeFlagType_('no-such-flag'), '', 'unknown coerces to empty');
+  _assertEq(sanitizeFlagType_('escalation'), '', 'an escalation is never the FlagType column (28post Batch 4)');
   _assertEq(sanitizeFlagType_('foo'),        '');
   _assertEq(sanitizeFlagType_('action!'),    '', 'punctuation breaks match');
 }
@@ -4739,7 +4752,7 @@ function test_cn_validatePayload_rejectsBadFlag() {
   // Bypass sanitize so we can inject a deliberately bad flag into a
   // payload that otherwise looks valid.
   const cleaned = sanitizeCallNotePayload_({ caller: 'Jane' });
-  cleaned.flagType = 'escalation';
+  cleaned.flagType = 'no-such-flag';
   const result = validateCallNotePayload_(cleaned);
   _assertNotNull(result.error);
   _assertContains(result.error, 'Invalid flag type');
@@ -4887,10 +4900,10 @@ function test_cn_generateOOPResolutionText_collected() {
   };
   const text = generateOOPResolutionText_(sel);
   _assertContains(text, 'Collected Total: $121.24');
-  _assertContains(text, 'Base: $100.00');
-  _assertContains(text, 'Verified Addr: Yes');
-  _assertContains(text, 'Loc: Home');
-  _assertContains(text, 'Docs: Email (x@y.com)');
+  _assertContains(text, 'Base cost: $100.00');
+  _assertContains(text, 'Verified address: Yes (1 Main St)');
+  _assertContains(text, 'Patient location: Home');
+  _assertContains(text, 'Docs to: Email (x@y.com)');
 }
 function test_cn_generateOOPResolutionText_needCollect() {
   _assertSuiteCaller_();
@@ -4901,7 +4914,7 @@ function test_cn_generateOOPResolutionText_needCollect() {
   };
   const text = generateOOPResolutionText_(sel);
   _assertContains(text, 'Need to Collect Total: $52.50');
-  _assertContains(text, 'Verified Addr: No');
+  _assertContains(text, 'Verified address: No');
   _assertContains(text, 'Note: Call before delivery');
 }
 
@@ -6985,7 +6998,7 @@ function test_managerGates_rejectNonManager() {
     'VIEW_USAGE_RETENTION_DAYS', 'CLIENT_ERR_RETENTION_DAYS', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS', 'QA_MEMBERS',
     'SHIFT_BREAK_SCHEDULES', 'QA_SCORECARD_CRITERIA', 'CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'CN_UPDATE_SUGGESTIONS',
     'CN_EMAIL_TEMPLATES', 'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'CN_FEATURE_FLAGS', 'INS_PAYOR_NOTE',
-    'KB_AI_DAILY_CAP', 'KB_AI_MODEL', 'EMPDOC_LETTERHEADS', 'DASH_TEAM_LAYOUTS',
+    'KB_AI_DAILY_CAP', 'KB_AI_MODEL', 'EMPDOC_LETTERHEADS', 'DASH_TEAM_LAYOUTS', 'KPI_BANDS',
   ];
   GATE_TEST_LIVE_PROPS.forEach(function (k) { _stashProp_(k); });
   const D = _TEST_CDR_DATE; // a valid yyyy-MM-dd for the date-validating endpoints
@@ -7027,6 +7040,7 @@ function test_managerGates_rejectNonManager() {
     ['saveRetentionConfig',            function () { return saveRetentionConfig({ archiveDays: 30 }); }],
     ['getDeptRequestSla',              function () { return getDeptRequestSla(); }],
     ['saveDeptRequestSla',             function () { return saveDeptRequestSla({}); }],
+    ['saveKpiBands',                   function () { return saveKpiBands({}); }],   // 28post Batch 1
     ['saveSpanishInboxMembers',        function () { return saveSpanishInboxMembers([]); }],
     ['saveQaMembers',                  function () { return saveQaMembers([]); }],   // operator testing note 8
     // Break-schedule editor (operator 2026-08-27) — gate precedes any
@@ -7119,6 +7133,7 @@ function test_managerGates_rejectNonManager() {
     // ED4 — the letterheads (the read is manager-gated, the three writes admin-gated).
     ['getEmpDocLetterheads',           function () { return getEmpDocLetterheads(); }],
     ['getDeptRequestAudit',            function () { return getDeptRequestAudit({}); }],
+    ['managerResolveEscalation',       function () { return managerResolveEscalation('no-such-emp', 'no-such-note'); }],
     ['setDeptRequestCrmCheck',         function () { return setDeptRequestCrmCheck('no-such-req', true); }],
     ['saveEmpDocLetterhead',           function () { return saveEmpDocLetterhead({ name: 'gate' }); }],
     ['deleteEmpDocLetterhead',         function () { return deleteEmpDocLetterhead('no-such-lh'); }],
@@ -7167,7 +7182,7 @@ function test_managerGates_rejectNonManager() {
   const ADMIN_GATED = {
     getCallNotesTagTaxonomy: 1, getCallNotesTagTrends: 1, getAdminConfig: 1,
     getRetentionConfig: 1, saveRetentionConfig: 1, saveDepartmentEmails: 1,
-    getDeptRequestSla: 1, saveDeptRequestSla: 1, saveSpanishInboxMembers: 1,
+    getDeptRequestSla: 1, saveDeptRequestSla: 1, saveKpiBands: 1, saveSpanishInboxMembers: 1,
     saveBreakSchedules: 1, getBreakCoverage: 1,
     saveQaScorecardCriteria: 1, saveQaMembers: 1,
     saveStateTaxRates: 1, saveUpdateSuggestions: 1, getAutomationHealth: 1,
@@ -7438,8 +7453,19 @@ function test_deptReq_incomingAndMemberResolve() {
     _assertTrue(res && Array.isArray(res.incoming), 'incoming array present');
     _assertTrue(res.incoming.some(function (it) { return it.requestId === 'TEST_DR_INC'; }),
       'the open request to my dept appears in Incoming');
-    let rr; _asUser(_TEST_INDIA_EMAIL, function () { rr = resolveDeptRequest('TEST_DR_INC'); });
+    // 28post Batch 3 — marked urgent: listed as such, and refused without a comment.
+    drUrgentMark_('TEST_DR_INC', true, 'o@x.com');
+    drBumpCacheGen_();
+    _asUser(_TEST_INDIA_EMAIL, function () { res = getDeptRequests(); });
+    _assertTrue(res.incoming.some(function (it) { return it.requestId === 'TEST_DR_INC' && it.urgent === true; }), 'the urgent mark rides the list');
+    let nr; _asUser(_TEST_INDIA_EMAIL, function () { nr = resolveDeptRequest('TEST_DR_INC', '  '); });
+    _assertTrue(nr.success === false && nr.needsComment === true, 'an urgent request is not resolved without a comment');
+    _assertEq(drStatus_(drFindRowByReqId_(sh, 'TEST_DR_INC').row), 'open', 'and stays open');
+    let rr; _asUser(_TEST_INDIA_EMAIL, function () { rr = resolveDeptRequest('TEST_DR_INC', '=1+1 shipped\nTuesday'); });
     _assertEq(rr.success, true, 'a receiving-dept member can resolve an incoming request');
+    // 28post Batch 2 — the comment is kept as typed (never a formula) and read back for this request.
+    const said = drCommentsFor_('TEST_DR_INC');
+    _assertTrue(said.length === 1 && said[0].text === '=1+1 shipped\nTuesday' && !!said[0].by && !!said[0].at, 'the resolve comment is kept as typed, with who and when');
     // 22post D — and can mark it unresolved again (the same drCanAct_ rule):
     // the row turns open, its resolution clears, ReopenedAt is stamped.
     let ro; _asUser(_TEST_INDIA_EMAIL, function () { ro = reopenDeptRequest('TEST_DR_INC'); });
@@ -7452,6 +7478,8 @@ function test_deptReq_incomingAndMemberResolve() {
     ss.getRange(empRow, EMP.DEPARTMENTS + 1).setValue(prevDept);
     invalidateRosterCache_();
     _cleanupRowsByPrefix(sh, 'TEST_DR_', DR.REQ_ID, 2);   // F-22: by key, never by position
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB), 'TEST_DR_', 1, 2);
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_URGENT_TAB), 'TEST_DR_', 1, 2);
     drBumpCacheGen_();   // and again on the way out — no later read may see the deleted row
   }
 }
@@ -8649,7 +8677,7 @@ function test_oop_locationAcceptance_readsBothRowKinds() {
 function test_oop_verifyQuotes_currentStaleAndDeleted() {
   _assertSuiteCaller_();
   _withTestOop_(function () {
-    const line = oopQuoteLine_('TEST_OOP Widget', '$129.00', '2026-09-01');
+    const line = oopQuoteLine_('TEST_OOP Widget', '$129.00', '');
     _assertTrue(!!line, 'the canonical line was built');
 
     // CURRENT — the line the picker would have inserted still matches the sheet.
@@ -8662,7 +8690,7 @@ function test_oop_verifyQuotes_currentStaleAndDeleted() {
     // STALE — the price moved between the lookup and the send. This is the
     // failure the whole live-read design exists to catch.
     const stale = oopVerifyQuotes_([{ name: 'TEST_OOP Widget', price: '$99.00', effective: '2026-09-01' }],
-      oopQuoteLine_('TEST_OOP Widget', '$99.00', '2026-09-01'));
+      oopQuoteLine_('TEST_OOP Widget', '$99.00', ''));
     _assertTrue(!!stale.error, 'a superseded price must refuse the send');
     _assertContains(stale.error, '$129.00', 'and name the CURRENT price');
 

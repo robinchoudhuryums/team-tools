@@ -372,6 +372,7 @@ window.addEventListener('load', () => {
       // Start ambient pollers — badges update regardless of active tool
       if (typeof mStartAmbientPolling_ === 'function') mStartAmbientPolling_();
       if (typeof spAssignStart_ === 'function') spAssignStart_();   // Batch C — the Spanish assignee badge + toast
+      if (typeof cnEscBadgeStart_ === 'function') cnEscBadgeStart_();   // FO-28-79 — the count of escalated call notes
       startHealthBadgePolling_();
       // Break / clock-out reminders run at the SHELL level so they reach the
       // pinned Call Notes pop-out, not only the Clock tab (operator 2026-08-11).
@@ -1569,6 +1570,7 @@ function renderToolTabBar(toolKey) {
   }).join('');
   // Batch C — a rebuilt tab bar gets its counts back (the Spanish assignee badge).
   if (typeof spAssignPaint_ === 'function') spAssignPaint_();
+  if (typeof cnEscBadgePaint_ === 'function') cnEscBadgePaint_();   // FO-28-79
 }
 
 /** Dispatch to a specific tab's enter handler. The active tab's button gets
@@ -2304,12 +2306,48 @@ function mtPctTone_(p, hi, lo) {
 /** F-07 (2026-09-17) — the ONE null-band rule for % Answered. The amber width
  *  is the PUBLISHED `Amber Band` (H2); a standard that publishes no band has
  *  NO amber tier — below the target is red — and never a local slack. Shared
- *  by the Metrics table (mPctClass_) and the Clock KPI card (clkDashTone_),
+ *  by the Metrics table (mPctClass_) and the Clock KPI card (mtAnswerTone_),
  *  which read the same payload field and until this rule disagreed on it
  *  (0 pt here, 5 pt there) for the same number on the same morning. */
 function mtAnswerBand_(band) {
   return (band != null && isFinite(band)) ? Number(band) : 0;
 }
+/** PURE (Node-pinned; 28post Batch 1) — the tone of a % Answered against the
+ *  published target and band: 'good' | 'warn' | 'crit', '' with no value or no
+ *  target. The Dashboard cards and the Stats page read this one rule. */
+function mtAnswerTone_(p, target, band) {
+  if (p == null || target == null || !isFinite(p) || !isFinite(target)) return '';
+  return { 'm-pct-high': 'good', 'm-pct-mid': 'warn', 'm-pct-low': 'crit' }[mtPctTone_(p, target, target - mtAnswerBand_(band))];
+}
+/** PURE (Node-pinned; 28post Batch 1) — the five-step tone of a figure against
+ *  four cut-offs: 'good' | 'okay' | 'warn' | 'poor' | 'crit'. A figure ON a
+ *  cut-off takes the better colour, except the last one of a higher-is-better
+ *  figure: coverage of exactly 50% is red (the operator's "50% or lower"). ''
+ *  with no value or no cut-offs — a colour is a verdict. */
+function mtBandTone_(v, cuts, lowerIsBetter) {
+  if (v == null || v === '' || !isFinite(v) || !cuts || cuts.length !== 4) return '';
+  var n = Number(v);
+  if (lowerIsBetter) return n <= cuts[0] ? 'good' : n <= cuts[1] ? 'okay' : n <= cuts[2] ? 'warn' : n <= cuts[3] ? 'poor' : 'crit';
+  return n >= cuts[0] ? 'good' : n >= cuts[1] ? 'okay' : n >= cuts[2] ? 'warn' : n > cuts[3] ? 'poor' : 'crit';
+}
+/** The cut-offs for 'transfer' or 'coverage', as the server ships them on the
+ *  employee state (Admin → Config → KPI colours); null when none are set. */
+function kpiCuts_(key) {
+  var b = (typeof empState !== 'undefined' && empState && empState.kpiBands) || null;
+  return (b && b[key] && b[key].length === 4) ? b[key] : null;
+}
+/** A Transfer % or coverage figure's tone, everywhere one is shown. */
+function kpiTone_(key, v) { return mtBandTone_(v, kpiCuts_(key), key === 'transfer'); }
+/** What the colours mean, for a title: '' when none are set. */
+function kpiBandTitle_(key) {
+  var c = kpiCuts_(key);
+  if (!c) return '';
+  return key === 'transfer'
+    ? 'Green ' + c[0] + '% or lower, light green to ' + c[1] + '%, amber to ' + c[2] + '%, light red to ' + c[3] + '%, red above ' + c[3] + '%'
+    : 'Green ' + c[0] + '% or higher, light green from ' + c[1] + '%, amber from ' + c[2] + '%, light red above ' + c[3] + '%, red ' + c[3] + '% or lower';
+}
+/** The class for a toned figure outside the Dashboard cards (styles.html). */
+function kpiToneClass_(tone) { return tone ? ' kpi-t kpi-t-' + tone : ''; }
 
 // ── Shared date-range control (.mt-range) ─────────────────────────────────
 // The Metrics vocabulary — pressed-state preset chips + a "Custom…" disclosure
@@ -4060,6 +4098,11 @@ document.addEventListener('keydown', function (e) {
   // Escape closes the TOPMOST open overlay; with no overlay open it closes the
   // KB drawer instead (overlays stack above the drawer, so they win).
   if (e.key === 'Escape') {
+    // 28post Batch 5: a drawer opened FROM a window (the OOP Order's handbook
+    // link) sits above it — Escape inside the drawer closes the drawer, never
+    // the window the rep is filling.
+    var ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#kb-drawer') && typeof kbDrawerCloseIfOpen_ === 'function' && kbDrawerCloseIfOpen_()) { e.preventDefault(); return; }
     if (overlayEscapeClose_(e)) return;
     if (typeof kbDrawerCloseIfOpen_ === 'function' && kbDrawerCloseIfOpen_()) e.preventDefault();
     return;

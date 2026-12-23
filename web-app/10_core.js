@@ -352,6 +352,7 @@ function getAdminConfig() {
       breakSchedules: breakSchedulesAdminView_(),
       qaCriteria: { live: getQaScorecardCriteria_(), seed: QA_SCORECARD_CRITERIA },
       deptSla: drSlaAdminView_(),   // M6: working days, one builder
+      kpiBands: kpiBandsAdminView_(),   // 28post Batch 1: the KPI colour cut-offs
       featureFlags: { registry: FEATURE_FLAGS, values: getFeatureFlagsResolved_() },
       cfgStamps: adminCfgStamps_(),   // F15 (Cycle 28): what each card's save sends back
       propBudget: propBudgetsFor_(ADMIN_PROP_KEYS_),   // Q2 — "N of 9,000 bytes" per editor, from the STORED value
@@ -537,14 +538,14 @@ const ADMIN_CFG_PROPS = {
   departmentEmails: ['CN_DEPARTMENT_EMAILS'], stateTaxRates: ['CN_STATE_TAX_RATES'], updateSuggestions: ['CN_UPDATE_SUGGESTIONS'],
   emailTemplates: ['CN_EMAIL_TEMPLATES'], externalLinks: ['CN_EXTERNAL_LINKS'], autoTagRules: ['CN_AUTO_TAG_RULES'],
   spanishMembers: ['SPANISH_INBOX_MEMBERS'], qaMembers: ['QA_MEMBERS'], breakSchedules: ['SHIFT_BREAK_SCHEDULES'],
-  qaCriteria: ['QA_SCORECARD_CRITERIA'], deptSla: ['DR_SLA_TARGETS'], kbAi: ['KB_AI_DAILY_CAP', 'KB_AI_MODEL'],
+  qaCriteria: ['QA_SCORECARD_CRITERIA'], deptSla: ['DR_SLA_TARGETS'], kpiBands: ['KPI_BANDS'], kbAi: ['KB_AI_DAILY_CAP', 'KB_AI_MODEL'],
 };
 /** F15 — what a conflict names: the card, as the page titles it. */
 const ADMIN_CFG_LABELS = {
   departmentEmails: 'Department emails', stateTaxRates: 'State tax rates', updateSuggestions: 'Update suggestions',
   emailTemplates: 'Email templates', externalLinks: 'Quick links', autoTagRules: 'Auto-tag rules',
   spanishMembers: 'Spanish inbox members', qaMembers: 'QA reviewers', breakSchedules: 'Break schedules',
-  qaCriteria: 'QA scorecard criteria', deptSla: 'Dept Request SLA targets', kbAi: 'Reference AI settings',
+  qaCriteria: 'QA scorecard criteria', deptSla: 'Dept Request SLA targets', kpiBands: 'KPI colours', kbAi: 'Reference AI settings',
 };
 /** F15 — a card's stamp: an MD5 of its properties as stored ('' for none
  *  set). A digest, so the page carries a few bytes rather than the value. */
@@ -595,7 +596,7 @@ function adminCfgMergeSet_(next, base, current) {
   adds.forEach(function (x) { if (!have[x]) { have[x] = true; merged.push(x); } });
   return { merged: merged, changes: adds.concat(removes), conflicts: [] };
 }
-/** F15 (Cycle 28) — the one write path of the twelve Admin → Config saves.
+/** F15 (Cycle 28) — the one write path of the thirteen Admin → Config saves.
  *  They replaced the whole stored value with the page's copy, so a tab left
  *  open put back a department address, a member or a rule another admin had
  *  changed since (FO-26-59; the toggles and retention windows had F18's
@@ -5089,11 +5090,13 @@ function sendManagerBriefEmail_(toEmail, sections, d, todayIso) {
     if (s.key === 'urgent') {
       html += table(d.urgent.map(function (n) {
         return row2('<strong>' + esc_(n.repName) + '</strong> · ' + esc_(n.caller || n.patientAndTrx || '—') +
-          (n.issue ? '<br><span style="color:' + P.muted + ';font-size:12px;">' + cnFmtEmailHtml_(esc_(n.issue)) + '</span>' : ''),
+          (n.issue ? '<br><span style="color:' + P.muted + ';font-size:12px;">' + cnFmtEmailHtml_(esc_(n.issue)) + '</span>' : '') +
+          (n.urgentRequest ? '<br><span style="color:' + P.dangerDeep + ';font-size:12px;font-weight:600;">' + esc_(n.urgentRequest) + '</span>' : ''),   // 28post Batch 3
           n.dateLocal || '');
       }).join(''));
       text += d.urgent.map(function (n) {
-        return '  ' + (n.dateLocal || '') + '  ' + n.repName + ' · ' + (n.caller || n.patientAndTrx || '—') + (n.issue ? ' — ' + n.issue : '');
+        return '  ' + (n.dateLocal || '') + '  ' + n.repName + ' · ' + (n.caller || n.patientAndTrx || '—') + (n.issue ? ' — ' + n.issue : '') +
+          (n.urgentRequest ? ' (' + n.urgentRequest + ')' : '');
       }).join('\n');
     } else if (s.key === 'missed') {
       html += table(d.missed.map(function (e) {
@@ -5129,11 +5132,11 @@ function sendManagerBriefEmail_(toEmail, sections, d, todayIso) {
       text += d.oneOnOnes.map(function (o) { return '  ' + o.empName + ' \u00b7 ' + coachOneOnOneDueText_(o); }).join('\n');
     } else if (s.key === 'deptOverdue') {
       html += table(d.deptOverdue.map(function (o) {
-        return row2('<strong>' + esc_(o.dept) + '</strong> · ' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown'),
+        return row2(drUrgentWordHtml_(o) + '<strong>' + esc_(o.dept) + '</strong> · ' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown'),
           o.ageDaysLabel);
       }).join(''));
       text += d.deptOverdue.map(function (o) {
-        return '  ' + o.dept + ' · ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
+        return '  ' + (o.urgent ? DR_URGENT_SUBJECT : '') + o.dept + ' · ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
       }).join('\n');
     }
   });
@@ -5219,6 +5222,7 @@ function sendManagerDailyBrief() {
     if (!Array.isArray(urgentAgg) && (urgentAgg.skippedReps || []).length) {
       fail('urgent notes (' + urgentAgg.skippedReps.length + ' rep Sheet(s) unreadable)', 'flagDigests');
     }
+    if (!Array.isArray(urgentAgg) && urgentAgg.requestsUnread) fail('which urgent requests are still open', 'flagDigests');   // 28post Batch 3
     const training    = src('overdue training', 'trainingOverdue', function () { return trainOverdueForRoster_(todayIso); });
     const docs        = src('unsigned documents', 'trainingOverdue', function () { return empDocsOverdueAll_(todayIso); });
     const coaching    = src('un-acknowledged coaching', 'trainingOverdue', function () { return coachUnackedAll_(Date.now()); });

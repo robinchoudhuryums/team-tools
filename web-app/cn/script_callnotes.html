@@ -253,12 +253,17 @@
   .flag-btn.training svg { color: var(--info); }
   .flag-btn.review svg   { color: var(--accent-ink); }
   .flag-btn.urgent svg   { color: var(--destructive); }
+  /* 28post Batch 4: five flags in a two-column rail — the odd one spans it, so
+     its label says who it goes to. */
+  .flag-btn.escalation { grid-column: 1 / -1; justify-content: center; }
+  .flag-btn.escalation svg { color: var(--intake-pap); }
   .flag-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
   .flag-btn.on { border-color: transparent; }
   .flag-btn.action.on   { background: var(--warn-soft);        color: var(--warning-deep); }
   .flag-btn.training.on { background: var(--info-soft);        color: var(--info-deep); }
   .flag-btn.review.on   { background: var(--accent-soft);      color: var(--success-deep); }
   .flag-btn.urgent.on   { background: var(--destructive-soft); color: var(--danger-deep); }
+  .flag-btn.escalation.on { background: var(--intake-pap-soft); color: var(--intake-pap); }
 
   /* Tags */
   .rail-tags {
@@ -360,7 +365,8 @@
      are reachable without a manual resize. All gated to data-compact; normal
      (wide) mode is untouched. The collapse chevron only exists in compact. */
   .cn-save-collapse { display: none; }
-  :root[data-compact] .rail-flags { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  :root[data-compact] .rail-flags { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  :root[data-compact] .flag-btn.escalation { grid-column: auto; }
   :root[data-compact] .flag-btn { justify-content: center; padding: 8px 4px; }
   :root[data-compact] .flag-btn .flag-lbl { display: none; }   /* icon-only — title + aria-label carry the meaning */
   :root[data-compact] .flag-btn svg { width: 15px; height: 15px; }
@@ -606,6 +612,14 @@
   .cn-cfg-dirty[hidden] { display: none; }
   .cn-cfg-body { padding: 0 20px 16px; }
   .cn-cfg-body[hidden] { display: none; }
+  /* 28post Batch 1 — the KPI colour editor's rows. */
+  .cn-kpi-row { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin: 0 0 10px; min-width: 0; }
+  .cn-kpi-row legend { font-size: 13px; font-weight: 600; color: var(--ink); padding: 0 6px; }
+  .cn-kpi-row legend span { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .cn-kpi-cuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; align-items: end; }
+  .cn-kpi-cuts .field { margin: 0; min-width: 0; }
+  .cn-kpi-cuts .kpi-t { font-weight: 700; }
+  .cn-kpi-last { font-size: 12px; color: var(--muted); padding-bottom: 9px; }
   .cn-cfg-body .btn-modal-ok { flex: 0 0 auto; width: auto; min-width: 140px; margin-left: auto !important; }
   /* the retention panel brings its own card; inside the fold it drops that chrome and its first heading */
   .cn-cfg-card[data-cfg="retention"] #cn-admin-retention > div:first-child { border: 0; padding: 0; margin: 0; background: none; }
@@ -1591,6 +1605,19 @@
     background: var(--destructive-soft); color: var(--danger-deep);
     margin-left: 6px; vertical-align: middle;
   }
+  /* 28post Batch 4 — an escalated note: purple, the one flag colour the others
+     do not use. After is-urgent, so a note that is both wears this ring (its
+     urgent pill still says so). */
+  .cn-card.is-escalated { box-shadow: var(--shadow-sm), inset 3px 0 0 var(--intake-pap); }
+  .cn-esc-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-family: var(--mono); font-size: 9px; font-weight: 600;
+    letter-spacing: .04em; text-transform: uppercase;
+    padding: 1px 6px; border-radius: 999px;
+    background: var(--intake-pap-soft); color: var(--intake-pap);
+    margin-left: 6px; vertical-align: middle;
+  }
+  .cn-esc-pill.done { background: var(--paper-2); color: var(--muted); }
   /* Round-1 pilot #2 — info-toned "outbound" pill (callDirection metadata;
      absent = inbound, the overwhelming default, so inbound renders nothing). */
   .cn-outbound-pill {
@@ -1744,6 +1771,35 @@
     50%      { opacity: .4; }
   }
 
+  /* 28post Batch 4 — the Escalated tray: the caller's own escalated notes and,
+     for a manager, their team's. Above the pinned tray; empty, it is not there. */
+  #cn-esc-tray:empty { display: none; }
+  #cn-esc-tray {
+    background: var(--intake-pap-soft);
+    border: 1px solid color-mix(in srgb, var(--intake-pap), transparent 60%);
+    border-radius: var(--radius-md);
+    padding: 10px 12px; margin-bottom: 10px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .cn-esc-label {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    color: var(--ink); letter-spacing: .14em; text-transform: uppercase;
+  }
+  .cn-esc-item { display: flex; flex-direction: column; gap: 6px; }
+  .cn-esc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--ink); }
+  .cn-esc-who { flex: 1 1 190px; min-width: 0; }
+  .cn-esc-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .cn-esc-btn {
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    font-family: var(--ui); font-size: 12px; font-weight: 600;
+    padding: 5px 10px; border-radius: var(--radius-sm);
+    border: 1px solid var(--line); background: var(--paper-card); color: var(--ink);
+  }
+  .cn-esc-btn:hover:not(:disabled) { border-color: var(--intake-pap); }
+  .cn-esc-btn:disabled { opacity: .6; cursor: default; }
+  .cn-esc-gone { font-size: 12px; color: var(--ink); background: var(--paper-card); border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
+
   /* Pinned-notes tray — renders above the filter bar in the Log view.
      Visually distinguished from the rolling stack by a subtle background
      and a "Pinned" label. Empty state collapses to zero height. */
@@ -1806,6 +1862,21 @@
   /* CNUI-09 (cycle 23) — on the phone's bottom nav the button is a column
      (icon over label): the count sits on the icon's corner instead of
      becoming a third row. */
+  /* FO-28-79 — escalated call notes: on Call Notes in both nav forms and on its
+     Log tab. On the phone it takes the icon's LEFT corner; the stale-flag count
+     above has the right one, and a rep can have both. */
+  .cn-esc-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--danger); color: var(--paper-card);
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    min-width: 16px; height: 16px; padding: 0 4px;
+    border-radius: 999px;
+    margin-left: 6px;
+  }
+  .nav-btn .cn-esc-badge {
+    position: absolute; top: 4px; right: calc(50% + 4px);
+    margin-left: 0; min-width: 14px; height: 14px; font-size: 9px;
+  }
   .nav-btn .cn-stale-badge {
     position: absolute; top: 4px; left: calc(50% + 4px);
     margin-left: 0; min-width: 14px; height: 14px; font-size: 9px;
@@ -1830,6 +1901,14 @@
   .sf-close select[aria-invalid="true"], .sf-close input[aria-invalid="true"] {
     border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger-soft);
   }
+  /* 28post Batch 5: what Preview stopped for, marked where it is — a red edge
+     and a line of words (never the colour alone). */
+  #cnC-modal .is-missing { border-color: var(--danger); outline: 2px solid var(--danger); outline-offset: 2px; border-radius: var(--radius); }
+  #cnC-modal input.is-missing, #cnC-modal select.is-missing, #cnC-modal .ce.is-missing { outline-offset: -1px; }
+  #cnC-modal .is-missing.is-suggested { border-color: var(--warning-deep); outline-color: var(--warning-deep); }
+  .cn-miss-note { font-size: 11.5px; font-weight: 600; line-height: 1.4; color: var(--danger-deep); margin: 6px 0 4px; }
+  .cn-miss-note.is-suggested { color: var(--warning-deep); }
+  .cn-nr-row .cn-miss-note { grid-column: 2; margin-top: 2px; }
   .cn-compose-section.sf-resupply { border-left: 3px solid var(--success-deep); padding-left: 14px; }
   .cn-compose-section.sf-oop      { border-left: 3px solid var(--intake-pmd);   padding-left: 14px; }
   .cn-compose-note-ref {
@@ -1849,6 +1928,7 @@
     font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
     text-transform: uppercase; color: var(--muted);
   }
+  .cn-urgent-hint { margin: 4px 0 0 21px; font-size: 11.5px; line-height: 1.4; color: var(--danger-deep); }
   .cn-nr-dirty { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--warning-deep); }
   .cn-nr-save {
     appearance: none; border: 1px solid var(--accent-ink); background: var(--accent-ink);
@@ -1873,6 +1953,7 @@
      resizable and rides the 480px pop-out. */
   @media (max-width: 560px) {
     .cn-nr-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    .cn-nr-row .cn-miss-note { grid-column: 1; }
     .cn-nr-row .lbl { padding-top: 0; }
   }
   .cn-compose-dept-grid {
@@ -2361,6 +2442,7 @@
   .cn-hg-review   { color: var(--success-deep); border-color: var(--good-soft); }
   .cn-hg-outbound { color: var(--info-deep);    border-color: var(--info-soft); }
   .cn-hg-urgent   { color: var(--danger-deep);  border-color: var(--destructive-soft); }
+  .cn-hg-escalated { color: var(--intake-pap);  border-color: var(--intake-pap-soft); }
   .cn-hist-groupbody { overflow: hidden; }
   .cn-hist-group.collapsed .cn-hist-groupbody { display: none; }
 
@@ -2531,21 +2613,38 @@
     border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); }
   .cn-oopo-name { font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
   .cn-oopo-code { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); }
-  .cn-oopo-eff { font-size: 11px; color: var(--muted); }
   .cn-oopo-item-main { flex: 1 1 160px; min-width: 0; }
   .cn-oopo-item .sp-more { margin-left: auto; }
+  /* 28post Batch 6 — one item of the order; from the second on, a rule above it. */
+  .cn-oopo-line + .cn-oopo-line { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
+  .cn-oopo-sub { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--ink); margin: 0 0 12px; text-align: right; }
+  .cn-oopo-sub:empty { display: none; }
   .cn-oopo-methods { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .cn-oopo-methods legend { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; padding: 0; }
-  .cn-oopo-method { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+  /* 28post Batch 5: a method and what it means — the (i) sits at the row's right
+     edge, because the .cn-tip bubble opens leftwards from it. */
+  .cn-oopo-mrow { display: flex; align-items: center; gap: 8px; }
+  .cn-oopo-mrow .cn-tip { margin-left: auto; flex: 0 0 auto; }
+  .cn-oopo-method { min-width: 0; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
   .cn-oopo-method strong { font-family: var(--mono); font-size: 12px; }
   .cn-oopo-method.is-na { color: var(--muted); cursor: default; }
   .cn-oopo-mlabel { min-width: 0; overflow-wrap: anywhere; }
   .cn-oopo-na { font-size: 11px; color: var(--warning-deep); }
-  .cn-oopo-elig { font-size: 12px; display: flex; gap: 5px; align-items: flex-start; margin-bottom: 6px; }
+  /* 28post Batch 5: the answer in bold, then its reasons, one to a line. */
+  .cn-oopo-elig { font-size: 13px; display: flex; gap: 7px; align-items: flex-start; margin-bottom: 6px; }
+  .cn-oopo-elig svg { flex: 0 0 auto; margin-top: 2px; }
   .cn-oopo-elig.ok { color: var(--success-deep); }
   .cn-oopo-elig.unk { color: var(--ink); }
-  .cn-oopo-elig.no { color: var(--warning-deep); font-weight: 600; }
-  .cn-oopo-confirm { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--ink); margin-bottom: 6px; cursor: pointer; }
+  .cn-oopo-elig.no, .cn-oopo-elig.near { color: var(--warning-deep); }
+  .cn-oopo-elig-main { min-width: 0; overflow-wrap: anywhere; }
+  .cn-oopo-elig-line { font-size: 12px; color: var(--ink); line-height: 1.45; }
+  .cn-oopo-tut { font: inherit; font-size: 11.5px; padding: 0; border: 0; background: none; margin: -4px 0 10px; display: inline-flex; align-items: center; gap: 5px;
+    color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  /* The label sits inside a .field, whose rules draw a caption and a full-width
+     control: a sentence with a tick box beside it needs neither. */
+  .field .cn-oopo-confirm { display: flex; gap: 7px; align-items: flex-start; font-family: var(--ui); font-size: 12.5px; font-weight: 500; line-height: 1.45;
+    letter-spacing: 0; text-transform: none; color: var(--ink); margin: 0 0 6px; cursor: pointer; }
+  .field .cn-oopo-confirm input { width: auto; flex: 0 0 auto; margin: 2px 0 0; }
   .cn-oopo-check { font-size: 11.5px; }
   .cn-oopo-mode { font: inherit; font-size: 11.5px; margin-top: 8px; padding: 0; border: 0; background: none;
     color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -2786,6 +2885,8 @@ const CN_STATE = {
   mgrRepView: null,          // { repId, date } — current selection in manager Per-Rep view
   lastClearedSnapshot: null, // { values: {...}, flag, trainingQ, at: <ms> } — restored on Ctrl/⌘+Z within the undo window
   prewarmed: false,          // set true after the first cnPing() so we don't pre-warm twice per page load
+  escItems: [],              // 28post Batch 4 — the Escalated tray's items (getMyEscalations); null-safe, kept over a failed read
+  escTotal: 0, escError: '',
   pinnedNotes: [],           // pinned-tray cache; loaded by cnReloadPinnedTray_() on Log view enter
   mgrStatsDate: null,        // selected date in manager Stats tab (defaults to today in mgr tz)
   mgrSearchQuery: '',        // manager cross-rep search query
@@ -3205,7 +3306,11 @@ function cnLoadDateRange_(startDate, endDate, then, opts) {
 function cnRenderNotesView(area) {
   if (typeof bootFirstPaint_ === 'function') bootFirstPaint_();   // boot timing — the Log form is the other realistic landing view
   if (!CN_STATE.enrolled) {
-    area.innerHTML = cnEnrollmentMissingHtml_();
+    // 28post Batch 4: a manager with no log of their own still gets the notes
+    // their team escalated to them — the email sends them to this page.
+    const mgr = !!(typeof empState !== 'undefined' && empState && empState.isManager);
+    area.innerHTML = (mgr ? '<div class="cn-rolling"><div id="cn-esc-tray"></div></div>' : '') + cnEnrollmentMissingHtml_();
+    if (mgr) { cnInstallCardDelegation_(area); cnRenderEscTray_(); cnReloadEscTray_(); }
     return;
   }
   const mod = cnIsMac_() ? '⌘' : 'Ctrl';
@@ -3243,6 +3348,7 @@ function cnRenderNotesView(area) {
            button IDs (cn-form-submit, cn-form-submit-compose, cn-form-clear,
            cn-help-btn, cn-ext-email-btn) preserved so existing handlers
            wire to the same elements without modification. -->
+      <div id="cn-esc-tray"></div>
       <div id="cn-pinned-tray"></div>
       <div id="cn-training-qa-tray"></div>
       <div class="cn-filter-bar" id="cn-filter-bar"></div>
@@ -3290,6 +3396,7 @@ function cnRenderNotesView(area) {
   cnRenderFilterBar_();
   cnRenderStack_();
   cnPopoutFitToTemplate_();
+  cnReloadEscTray_();
   cnReloadPinnedTray_();
   cnLoadTrainingQA_();
   // V4 Phase 4 — populate stats-mini + quick-chip-row on first paint.
@@ -3430,7 +3537,8 @@ function cnRenderActiveForm_() {
             <button type="button" class="flag-btn action"   data-flag="action"   aria-pressed="false" aria-label="Flag for action" title="Flag for action (follow-up)">${icon('flag', 12)}<span class="flag-lbl">Action</span></button>
             <button type="button" class="flag-btn training" data-flag="training" aria-pressed="false" aria-label="Flag for training" title="Flag for training (need clarification)">${icon('bulb', 12)}<span class="flag-lbl">Training</span></button>
             <button type="button" class="flag-btn review"   data-flag="review"   aria-pressed="false" aria-label="Review candidate" title="Review candidate (great call — worth a 5-star ask)">${icon('thumbsUp', 12)}<span class="flag-lbl">Review</span></button>
-            <button type="button" class="flag-btn urgent"   data-flag="urgent"   aria-pressed="false" aria-label="Mark urgent" title="Mark urgent">${icon('warning', 12)}<span class="flag-lbl">Urgent</span></button>
+            <button type="button" class="flag-btn urgent"   data-flag="urgent"   aria-pressed="false" aria-label="Mark urgent" title="Mark urgent — an email sent from this note is marked URGENT, and its request needs a comment to resolve. Set by itself when the Issue says “urgent”.">${icon('warning', 12)}<span class="flag-lbl">Urgent</span></button>
+            <button type="button" class="flag-btn escalation" data-flag="escalation" aria-pressed="false" aria-label="Escalate to manager. ${esc(CN_ESC_HINT)}" title="${esc(CN_ESC_HINT)}">${icon('escalate', 12)}<span class="flag-lbl">Escalate to manager</span></button>
           </div>
           <!-- Round-1 pilot #2 — call-direction toggle. NOT a flag (identity is
                data-direction, never data-flag — the flag writer + server flags[]
@@ -3524,6 +3632,7 @@ function cnWireActiveForm_() {
       if (idx >= 0) cur.splice(idx, 1);
       else cur.push(flag);
       cnSetFormFlags_(form, cur);
+      if (flag === 'urgent') cnUrgentByHand_(form);   // 28post Batch 3
       // §7 pop — quick scale feedback when a flag is switched ON.
       if (cur.indexOf(flag) >= 0) { btn.classList.remove('popping'); void btn.offsetWidth; btn.classList.add('popping'); }
       // Persist immediately so a tab close right after a flag toggle doesn't
@@ -3735,6 +3844,7 @@ function cnWireActiveForm_() {
         clearTimeout(_cnTagSuggestTimer);
         _cnTagSuggestTimer = setTimeout(function () {
           cnApplyAutoTags_();      // rules ADD their tag (removable chip)
+          cnSyncUrgentFlag_();     // 28post Batch 3: the Issue says "urgent"
           cnRefreshTagSuggest_();  // vocabulary matches stay one-click offers
         }, 500);
       }
@@ -3906,6 +4016,7 @@ function cnRestoreFromSnapshot_(snap) {
     }
     if (Array.isArray(snap.tags)) cnSetFormTags_(form, snap.tags);
     cnSetFormDirection_(form, snap.direction || '');   // Round-1 #2
+    cnUrgentByHand_(form);   // 28post Batch 3: the snapshot's flags are the rep's answer
   }
   cnSetFieldValue_('cn-fld-training-q', snap.trainingQ || '');
   cnSetFieldValue_('cn-fld-review-c', snap.reviewC || '');   // Round-1 #1
@@ -3966,6 +4077,8 @@ function cnClearActiveForm_(opts) {
   // set and no dismissals (the dismissal was an answer about the old note).
   CN_STATE.autoTagApplied = [];
   CN_STATE.autoTagDismissed = [];
+  CN_STATE.urgentAuto = false;        // 28post Batch 3: the same, for the Urgent flag
+  CN_STATE.urgentDismissed = false;
   const cb = document.getElementById('cn-fld-callback');
   if (cb) cb.focus();
 }
@@ -3975,8 +4088,11 @@ function cnClearActiveForm_(opts) {
  *  sticky-draft persistence + restore. cnSetFormFlags_ also derives
  *  form.dataset.flag (the highest-priority single value) for any legacy
  *  consumer + updates button .on classes + training-q-row visibility. */
-const CN_FORM_FLAGS = ['action', 'training', 'review', 'urgent'];
-const CN_FLAG_PRIORITY_CLIENT = ['action', 'training', 'review', 'urgent'];
+const CN_FORM_FLAGS = ['action', 'training', 'review', 'urgent', 'escalation'];
+const CN_FLAG_PRIORITY_CLIENT = ['action', 'training', 'review', 'urgent', 'escalation'];
+/** 28post Batch 4 (operator 2026-12-22: "add hover-text explanation of what it
+ *  is") — one sentence for every place that offers it. */
+const CN_ESC_HINT = 'For a call your manager needs to look at. The note goes to the top of your own manager’s Call Notes log as well as yours, and they are emailed. It stays there until either of you marks it resolved.';
 
 function cnGetFormFlags_(form) {
   if (!form) return [];
@@ -4309,6 +4425,47 @@ function cnApplyAutoTags_() {
   cnPersistActiveFormDraft_();
 }
 
+// 28post Batch 3 (operator 2026-12-22) — the Urgent flag turns itself on when
+// the Issue says "urgent". The rep's own press wins for that note.
+/** PURE (Node-pinned) — does the text say the whole word "urgent", and not to
+ *  deny it ("not urgent", "non-urgent", "isn't that urgent", "no longer
+ *  urgent")? "urgently" and "insurgent" are other words. */
+function cnIssueSaysUrgent_(text) {
+  const t = String(text == null ? '' : text).toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  const re = /(^|[^a-z0-9])urgent(?![a-z0-9])/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const before = t.slice(0, m.index) + m[1];
+    if (!/(^|[^a-z])(not|non|no|never|nothing|[a-z]+n't|isnt|wasnt)([\s-]+(an?|at all|all that|that|very|so|too|really|super|longer|be|being|it|is|as|considered|marked))*[\s-]*$/.test(before)) return true;
+  }
+  return false;
+}
+/** Keep the active form's Urgent flag in step with its Issue: on when the Issue
+ *  gains the word (said in a toast), off again if the word goes and the flag
+ *  was set here. A flag the rep set or cleared by hand is left alone. */
+function cnSyncUrgentFlag_() {
+  const form = document.getElementById('cn-active-form');
+  if (!form) return;
+  const says = cnIssueSaysUrgent_(cnGetFieldValue_('cn-fld-issue'));
+  const cur = cnGetFormFlags_(form), has = cur.indexOf('urgent') >= 0;
+  if (!says) CN_STATE.urgentDismissed = false;
+  if (says && !has && !CN_STATE.urgentDismissed) {
+    CN_STATE.urgentAuto = true;
+    cnSetFormFlags_(form, cur.concat('urgent'));
+    showToast('Flagged Urgent — the Issue says “urgent”. Press the flag to turn it off.', 'toast-info');
+  } else if (!says && has && CN_STATE.urgentAuto) {
+    CN_STATE.urgentAuto = false;
+    cnSetFormFlags_(form, cur.filter(function (f) { return f !== 'urgent'; }));
+  } else return;
+  cnPersistActiveFormDraft_();
+}
+/** The flags as they stand are the rep's answer: an Issue that says "urgent"
+ *  without the flag stays unflagged, and a set flag is not taken back. */
+function cnUrgentByHand_(form) {
+  CN_STATE.urgentAuto = false;
+  CN_STATE.urgentDismissed = cnGetFormFlags_(form).indexOf('urgent') < 0 && cnIssueSaysUrgent_(cnGetFieldValue_('cn-fld-issue'));
+}
+
 let _cnTagSuggestTimer = null;
 function cnRefreshTagSuggest_() {
   const host = document.getElementById('cn-tag-suggest');
@@ -4380,6 +4537,7 @@ function cnApplyStickyDraft_(data) {
       cnSetFormTags_(form, data.tags);
     }
     if (data.direction) cnSetFormDirection_(form, data.direction);   // Round-1 #2
+    cnUrgentByHand_(form);   // 28post Batch 3: a restored draft keeps the flags it was left with
   }
   if (data.trainingQ) cnSetFieldValue_('cn-fld-training-q', data.trainingQ);
   if (data.reviewC) cnSetFieldValue_('cn-fld-review-c', data.reviewC);   // Round-1 #1
@@ -4679,6 +4837,7 @@ function cnSubmitActiveForm_(opts) {
     return;
   }
   const requestedView = currentView;
+  cnSyncUrgentFlag_();   // 28post Batch 3: a save inside the input debounce is not missed
   const payload = cnReadActiveForm_();
   if (!payload.callback && !payload.caller && !payload.patientAndTrx && !payload.issue && !payload.resolution) {
     showToast('Note is empty — fill at least one field', 'toast-warn');
@@ -4812,6 +4971,7 @@ function cnSubmitActiveForm_(opts) {
         cnDoDeleteNote_(res.note.noteId, cnRollbackDeleteOpts_(res.note));
         return;
       }
+      cnEscSaid_(res.escalation);   // 28post Batch 4: who sees it, or that nobody does
       if (opts && typeof opts.onConfirmed === 'function' && currentView === requestedView) {
         try { opts.onConfirmed(res.note); } catch (e) {}
       }
@@ -5124,6 +5284,7 @@ function cnEditRestore_(snap) {
 }
 
 function cnRenderStack_() {
+  cnRenderEscTray_();   // 28post Batch 4: every change that repaints the stack repaints the tray above it
   const stack = document.getElementById('cn-stack');
   if (!stack) return;
   const editSnap = cnEditSnapshot_();
@@ -5131,6 +5292,7 @@ function cnRenderStack_() {
   // rolling stack so they don't appear twice on the page.
   const pinnedIds = {};
   (CN_STATE.pinnedNotes || []).forEach(function (n) { pinnedIds[n.noteId] = true; });
+  Object.assign(pinnedIds, cnEscShownIds_());
   const filtered = CN_STATE.rollingNotes.filter(function (n) {
     if (pinnedIds[n.noteId]) return false;
     return cnNoteMatchesFilter_(n, CN_STATE.filter);
@@ -5187,6 +5349,7 @@ function cnInstallCardDelegation_(area) {
     switch (btn.dataset.cnAction) {
       case 'flag':        cnToggleFlag_(noteId, btn.dataset.flagKind); break;
       case 'flag-urgent': cnToggleUrgent_(noteId); break;
+      case 'esc':         cnSetEscalation_(noteId, btn.dataset.escState, btn.dataset.repId || ''); break;
       case 'resolve':     cnToggleResolved_(noteId); break;
       case 'pin':         cnTogglePinned_(noteId); break;
       case 'copy':        cnCopyNoteAgain_(noteId); break;
@@ -5364,7 +5527,7 @@ function cnRenderCardCore_(note, expandable) {
   const isStale = note.flagType === 'action' && !note.resolved && cnNoteIsStale_(note);
   const staleCls = isStale ? ' stale-action' : '';
   const isUrgent = cnIsUrgent_(note);
-  const urgentCls = isUrgent ? ' is-urgent' : '';
+  const urgentCls = (isUrgent ? ' is-urgent' : '') + (cnIsEscalated_(note) ? ' is-escalated' : '');
   const pendingCls = note._pending ? ' is-pending' : '';
 
   if (isEditing) {
@@ -5496,7 +5659,7 @@ function cnRenderCardCore_(note, expandable) {
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)}</span>
         <div class="cn-card-main">
-          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}${cnDeptEmailPillHtml_(note)}</div>
+          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnEscPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}${cnDeptEmailPillHtml_(note)}</div>
           ${detailLine}
           <div class="cn-card-issue">${issue}</div>
           ${resolutionLine}
@@ -5514,7 +5677,7 @@ function cnRenderCardCore_(note, expandable) {
                   '" title="' + (isUrgent ? 'Remove urgent flag' : 'Mark urgent') +
                   '" data-cn-action="flag-urgent">' + icon('warning', 14) + '</button>';
                 var schedBtn2 = '<button class="cn-act-btn" title="Schedule a call-back reminder for this call" data-cn-action="sched">' + icon('bell', 14) + '</button>';
-                var sec = urgentBtn + flagBtn('review', 'thumbsUp', note.flagType === 'review') + resolveBtn + editBtn + priorBtn + timelineBtn + schedBtn2;
+                var sec = urgentBtn + cnEscMenuHtml_(note) + flagBtn('review', 'thumbsUp', note.flagType === 'review') + resolveBtn + editBtn + priorBtn + timelineBtn + schedBtn2;
                 if (!sec) return '';
                 return '<button class="cn-act-btn" title="More actions" data-cn-action="more" aria-expanded="false" aria-haspopup="true">' + icon('chevronDown', 14) + '</button>' +
                   '<span class="cn-more-menu" style="display:none">' + sec + '</span>';
@@ -5541,6 +5704,33 @@ function cnWireCards_(_root) { /* no-op — using onclick attrs */ }
 function cnIsUrgent_(note) {
   return !!(note && note.subformData && Array.isArray(note.subformData.flags) &&
             note.subformData.flags.indexOf('urgent') >= 0);
+}
+
+// 28post Batch 4 — an escalated note. Open: the flag in subformData.flags (where
+// urgent lives). Resolved: the flag is off and subformData.escalation says who
+// closed it and when.
+function cnIsEscalated_(note) {
+  return !!(note && note.subformData && Array.isArray(note.subformData.flags) &&
+            note.subformData.flags.indexOf('escalation') >= 0);
+}
+/** PURE (Node-pinned) — the escalation's pill on every card: open, resolved (by
+ *  whom, on hover), or nothing. */
+function cnEscPillHtml_(note) {
+  const e = (note && note.subformData && note.subformData.escalation) || {};
+  if (cnIsEscalated_(note)) {
+    return '<span class="cn-esc-pill" title="Escalated to the rep’s manager' + (e.by ? ' by ' + esc(e.by) : '') + ' — open until either marks it resolved">' + icon('escalate', 10) + 'escalated</span>';
+  }
+  if (!e.resolvedAt) return '';
+  return '<span class="cn-esc-pill done" title="Resolved' + (e.resolvedBy ? ' by ' + esc(e.resolvedBy) : '') + ' at ' + esc(cnFormatTimestampForCopy_(e.resolvedAt)) + ' on ' + esc(String(e.resolvedAt).slice(0, 10)) + '">' + icon('check', 10) + 'escalation resolved</span>';
+}
+/** PURE (Node-pinned) — the card menu's escalation buttons: escalate, or (while
+ *  one is open) mark it resolved and take it back. */
+function cnEscMenuHtml_(note) {
+  const b = function (state, ic, title, on) {
+    return '<button class="cn-act-btn' + (on ? ' is-on' : '') + '" title="' + esc(title) + '" aria-label="' + esc(title) + '" data-cn-action="esc" data-esc-state="' + state + '">' + icon(ic, 14) + '</button>';
+  };
+  if (!cnIsEscalated_(note)) return b('open', 'escalate', 'Escalate to your manager. ' + CN_ESC_HINT);
+  return b('clear', 'escalate', 'Take the escalation back', true) + b('resolved', 'check', 'Mark the escalation resolved');
 }
 
 // Danger-toned "urgent" pill, shared by the rep card and the manager read-only
@@ -7457,6 +7647,9 @@ function cnSaveEdit_(noteId) {
   };
   var saveBtn = document.querySelector('[data-note-id="' + noteId + '"] [data-cn-action="save-edit"]');
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+  // 28post Batch 3: an edit that makes the Issue say "urgent" flags the note.
+  const was = cnFindNoteAnywhere_(noteId);
+  const nowUrgent = !!was && cnIssueSaysUrgent_(payload.issue) && !cnIssueSaysUrgent_(was.issue);
   cnMutBegin_();   // F22 (cycle 25): a live refresh in flight now predates this write
   google.script.run
     .withSuccessHandler(function (res) {
@@ -7469,7 +7662,9 @@ function cnSaveEdit_(noteId) {
       CN_STATE.editingNoteId = null;
       cnReRenderActiveView_();
       cnRenderFilterBar_();
-      showToast('Saved', 'toast-success');
+      const flagIt = nowUrgent && !cnIsUrgent_(res.note);
+      showToast(flagIt ? 'Saved · flagged Urgent — the Issue says “urgent”' : 'Saved', 'toast-success');
+      if (flagIt) cnToggleUrgent_(noteId);
     })
     .withFailureHandler(function (err) {
       cnMutEnd_();
@@ -7511,6 +7706,7 @@ function cnDoDeleteNote_(noteId, opts) {
       CN_STATE.rollingNotes = CN_STATE.rollingNotes.filter(function (n) { return n.noteId !== noteId; });
       CN_STATE.historyNotes = CN_STATE.historyNotes.filter(function (n) { return n.noteId !== noteId; });
       CN_STATE.pinnedNotes = (CN_STATE.pinnedNotes || []).filter(function (n) { return n.noteId !== noteId; });
+      CN_STATE.escItems = (CN_STATE.escItems || []).filter(function (it) { return it.noteId !== noteId; });
       CN_STATE.editingNoteId = null;
       cnReRenderActiveView_();
       cnRenderFilterBar_();
@@ -7650,6 +7846,191 @@ function cnToggleUrgent_(noteId) {
     .setCallNoteFlag(noteId, 'urgent', null);
 }
 
+/** 28post Batch 4 — what the server says about an escalation: who sees the note,
+ *  whether they were emailed, or that nobody can. The tray is read again. */
+function cnEscSaid_(said) {
+  if (!said || !said.text) return;
+  showToast(said.text, said.warn ? 'toast-warn' : 'toast-success');
+  cnReloadEscTray_();
+}
+// ── FO-28-79 (operator 2026-12-23) — how many escalated notes wait on the Log ──
+// Read shell-wide (a manager is rarely on Call Notes when a rep escalates), from
+// the id list alone. While the Log is open its tray's own reads set the count.
+var CN_ESC_BADGE = { started: false, timer: null, soon: null, count: null, seq: 0 };
+var CN_ESC_BADGE_MS = 3 * 60000;
+function cnEscBadgeStart_() {
+  if (CN_ESC_BADGE.started) return;
+  CN_ESC_BADGE.started = true;
+  setTimeout(cnEscBadgePoll_, 11000);   // off the boot critical path, after the Spanish count's
+  CN_ESC_BADGE.timer = setInterval(function () {
+    try { if (document.visibilityState === 'hidden') return; } catch (e) {}
+    if (document.getElementById('cn-esc-tray')) return;   // the tray reads the notes themselves each minute
+    cnEscBadgePoll_();
+  }, CN_ESC_BADGE_MS);
+}
+/** A read that a later read, a change or the tray overtook is dropped (seq); a
+ *  failed one leaves the last count standing — unknown is not zero (g53). */
+function cnEscBadgePoll_() {
+  var seq = ++CN_ESC_BADGE.seq;
+  try {
+    google.script.run
+      .withSuccessHandler(function (res) {
+        if (seq !== CN_ESC_BADGE.seq || !res || res.error || typeof res.count !== 'number') return;
+        CN_ESC_BADGE.count = res.count;
+        cnEscBadgePaint_();
+      })
+      .withFailureHandler(function (err) { console.warn('escalated count failed: ' + ((err && err.message) || err)); })
+      .getMyEscalationCount();
+  } catch (e) {}
+}
+function cnEscBadgePollSoon_() {
+  if (!CN_ESC_BADGE.started) return;
+  CN_ESC_BADGE.seq++;   // a read asked before this change must not answer after it
+  clearTimeout(CN_ESC_BADGE.soon);
+  CN_ESC_BADGE.soon = setTimeout(cnEscBadgePoll_, 1500);
+}
+function cnEscBadgeSet_(n) {
+  CN_ESC_BADGE.seq++;
+  CN_ESC_BADGE.count = n;
+  cnEscBadgePaint_();
+}
+/** On every nav form of Call Notes (g99) and on its Log tab. Zero clears it; a
+ *  count not read yet draws nothing. */
+function cnEscBadgePaint_() {
+  var n = CN_ESC_BADGE.count;
+  var said = n + ' escalated call note' + (n === 1 ? ' is' : 's are') + ' at the top of your log until resolved';
+  var hosts = document.querySelectorAll('.sb-link[data-tool="callNotes"], .nav-btn[data-tool="callNotes"], .tt-btn[data-tab="callNotes"]');
+  Array.prototype.forEach.call(hosts, function (host) {
+    var b = host.querySelector('.cn-esc-badge');
+    if (!(n > 0)) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'cn-esc-badge'; host.appendChild(b); }
+    b.textContent = String(n);
+    b.title = said;
+  });
+}
+var CN_ESC_BUSY = {};   // noteId → true while its change is being saved (INV-56)
+/** Escalate a note, take it back, or mark it resolved — from a card's menu or
+ *  the tray. `repId` is set for a note on a manager's team, which only its
+ *  manager can resolve and the server writes to the REP's Sheet. Not optimistic:
+ *  the answer says who was told, and until then nothing claims anyone was. */
+function cnSetEscalation_(noteId, state, repId) {
+  const note = repId ? null : cnFindNoteAnywhere_(noteId);
+  if (note && note._pending) { showToast('Just a moment — still saving', 'toast-warn'); return; }
+  if (CN_ESC_BUSY[noteId] || (note && note._flagInFlight)) return;
+  CN_ESC_BUSY[noteId] = true;
+  if (note) note._flagInFlight = true;   // another flag press would write over this one's note data
+  cnCloseMoreMenus_();
+  cnRenderEscTray_();
+  cnMutBegin_();
+  const settle = function () {
+    cnMutEnd_();
+    delete CN_ESC_BUSY[noteId];
+    if (note) note._flagInFlight = false;
+  };
+  const failed = function (msg) {
+    settle();
+    cnRenderEscTray_();
+    showToast(msg || 'The escalation was not changed', 'toast-error');
+    cnReloadEscTray_();
+  };
+  const call = google.script.run
+    .withSuccessHandler(function (res) {
+      if (!res || !res.success) { failed(res && res.error); return; }
+      settle();
+      if (state !== 'open') CN_STATE.escItems = (CN_STATE.escItems || []).filter(function (it) { return it.noteId !== noteId; });
+      if (typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();   // FO-28-79: the manager's line, on this page and the pop-out
+      if (res.note && !repId) cnReplaceNoteInState_(res.note);
+      cnReRenderActiveView_();
+      cnRenderEscTray_();   // an unenrolled manager's page has the tray and no stack
+      if (res.escalation) { cnEscSaid_(res.escalation); return; }
+      showToast(state === 'clear' ? 'Escalation taken back'
+        : (res.cardStale ? 'Resolved here — the rep’s Call Notes Sheet could not be opened, so their card still says Escalated' : 'Escalation resolved'),
+        res.cardStale ? 'toast-warn' : 'toast-success');
+      cnReloadEscTray_();
+    })
+    .withFailureHandler(function (err) { failed((err && err.message) || ''); });
+  if (repId) call.managerResolveEscalation(repId, noteId);
+  else call.setCallNoteEscalation(noteId, state);
+}
+/** Read the Escalated tray again: on the Log's enter, on every live refresh (a
+ *  minute, or the window's focus) and after a change. A read that predates a
+ *  change is asked again (F16, Cycle 28); a failed one keeps what is shown and
+ *  says so. */
+function cnReloadEscTray_(reasked) {
+  if (!document.getElementById('cn-esc-tray')) { cnEscBadgePollSoon_(); return; }   // only the Log has the tray; its enter reads it
+  const requestedMut = CN_STATE._mutSeq || 0;
+  const seq = CN_STATE._escSeq = (CN_STATE._escSeq || 0) + 1;
+  const done = function (res) {
+    if (CN_STATE._escSeq !== seq) return;   // a later read answers for this one
+    const ok = res && !res.error && Array.isArray(res.items);
+    if (ok && (CN_STATE._mutSeq || 0) !== requestedMut && (reasked || 0) < 2) { cnReloadEscTray_((reasked || 0) + 1); return; }
+    const before = cnRollingStackSignature_([CN_STATE.escItems, CN_STATE.escTotal, CN_STATE.escError]);
+    if (ok) { CN_STATE.escItems = res.items; CN_STATE.escTotal = res.total || res.items.length; CN_STATE.escError = ''; cnEscBadgeSet_(CN_STATE.escTotal); }
+    else CN_STATE.escError = (res && res.error) || 'no answer';
+    if (cnRollingStackSignature_([CN_STATE.escItems, CN_STATE.escTotal, CN_STATE.escError]) === before) return;
+    if (currentView !== 'callNotes') return;
+    cnRenderPinnedTray_();
+    if (document.getElementById('cn-stack')) cnRenderStack_(); else cnRenderEscTray_();
+  };
+  google.script.run.withSuccessHandler(done)
+    .withFailureHandler(function (err) { done({ error: (err && err.message) || 'no answer' }); })
+    .getMyEscalations();
+}
+/** The notes the tray draws as full cards of the caller's own — left out of the
+ *  stack and the pinned tray, so one note is never on the page twice. */
+function cnEscShownIds_() {
+  const out = {};
+  (CN_STATE.escItems || []).forEach(function (it) { if (it.mine && it.note) out[it.noteId] = true; });
+  return out;
+}
+/** PURE — "today, 9:12 AM" / "Dec 21, 9:12 AM", in the viewer's timezone. */
+function cnEscWhen_(ms) {
+  if (!ms) return '';
+  try {
+    const tz = empTz(), d = new Date(ms);
+    const day = function (x) { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(x); };
+    const time = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
+    return (day(d) === day(new Date()) ? 'today' : new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric' }).format(d)) + ', ' + time;
+  } catch (e) { return ''; }
+}
+function cnEscItemHtml_(it) {
+  const busy = !!CN_ESC_BUSY[it.noteId];
+  const when = cnEscWhen_(it.openedMs);
+  // The caller's own card is the same note the other lists hold, so a change
+  // made on it shows here at once.
+  const note = it.note && it.mine ? (cnFindNoteAnywhere_(it.noteId) || it.note) : it.note;
+  const attr = ' data-rep-id="' + (it.mine ? '' : esc(it.repId)) + '"';
+  const resolve = '<button type="button" class="cn-esc-btn" data-cn-action="esc" data-esc-state="resolved"' + attr + (busy ? ' disabled' : '') + '>' +
+    icon('check', 12) + (busy ? 'Saving…' : 'Mark resolved') + '</button>';
+  const open = it.mine || !note ? '' : '<button type="button" class="cn-esc-btn" data-rep-id="' + esc(it.repId) + '" data-date="' + esc(note.dateLocal || '') + '" data-note="' + esc(it.noteId) + '"' +
+    ' title="Open this rep’s notes for that day in Team Notes, where you can comment on it" onclick="cnAuditDrillToNote_(this.dataset.repId, this.dataset.date, this.dataset.note)">Open in Team Notes</button>';
+  const body = note ? (it.mine ? cnRenderCard_(note) : cnRenderResultCard_(note, ''))
+    : '<div class="cn-esc-gone">' + (it.state === 'unread'
+        ? 'This note could not be read just now: ' + (it.mine ? 'your' : 'the rep’s') + ' Call Notes Sheet did not open. It is asked for again within a minute.'
+        : 'This note is no longer in ' + (it.mine ? 'your' : 'the rep’s') + ' Call Notes log — it was deleted or archived. Mark it resolved to take this line away.') +
+      (it.dateLocal ? ' Call of ' + esc(it.dateLocal) + '.' : '') + '</div>';
+  return '<div class="cn-esc-item" data-note-id="' + esc(it.noteId) + '"><div class="cn-esc-head"><span class="cn-esc-who">' +
+    (it.mine ? 'You escalated this' : '<b>' + esc(it.repName) + '</b> escalated this to you') + (when ? ' · ' + esc(when) : '') +
+    '</span><span class="cn-esc-acts">' + resolve + open + '</span></div>' + body + '</div>';
+}
+/** The Escalated tray, at the top of the Log's notes. Nothing escalated draws
+ *  nothing; a read that failed says so (g53 — an empty tray would read as "your
+ *  team has escalated nothing"). */
+function cnRenderEscTray_() {
+  const host = document.getElementById('cn-esc-tray');
+  if (!host) return;
+  const items = CN_STATE.escItems || [];
+  const failed = CN_STATE.escError
+    ? errorStateHtml_('Escalated notes could not be loaded — ' + CN_STATE.escError + '. They are asked for again within a minute.') : '';
+  if (!items.length) { host.innerHTML = failed; return; }
+  const total = Math.max(CN_STATE.escTotal || 0, items.length);
+  const editSnap = cnEditSnapshot_();
+  host.innerHTML = '<div class="cn-esc-label" title="' + esc(CN_ESC_HINT) + '">' + icon('escalate', 12) + '<span>Escalated · ' + total + '</span></div>' + failed +
+    items.map(cnEscItemHtml_).join('') +
+    (total > items.length ? '<div class="cn-esc-gone">The newest ' + items.length + ' of ' + total + ' are listed.</div>' : '');
+  cnEditRestore_(editSnap);
+}
+
 /** Toggle the pinned state on a note — optimistic. The pinned tray
  *  re-renders immediately; on server failure we revert. Server enforces
  *  the 3-pin cap (the error surfaces as a toast). */
@@ -7762,7 +8143,9 @@ function cnRenderPinnedTray_() {
   const host = document.getElementById('cn-pinned-tray');
   if (!host) return;
   const pinned = CN_STATE.pinnedNotes || [];
-  if (pinned.length === 0) { host.innerHTML = ''; host.classList.remove('cn-pinned-full'); return; }
+  const inEsc = cnEscShownIds_();   // drawn above, in the Escalated tray
+  const shown = pinned.filter(function (n) { return !inEsc[n.noteId]; });
+  if (shown.length === 0) { host.innerHTML = ''; host.classList.remove('cn-pinned-full'); return; }
   const limit = CN_STATE.pinLimit || 3;
   const isFull = pinned.length >= limit;
   host.classList.toggle('cn-pinned-full', isFull);
@@ -7773,7 +8156,7 @@ function cnRenderPinnedTray_() {
   const editSnap = cnEditSnapshot_();
   host.innerHTML =
     `<div class="cn-pinned-label">${icon('bookmark', 11)}<span>Pinned · ${pinned.length}/${limit}</span></div>` +
-    pinned.map(cnRenderCard_).join('');
+    shown.map(cnRenderCard_).join('');
   cnEditRestore_(editSnap);
 }
 
@@ -8119,6 +8502,9 @@ function cnLoadComposerDefaults_(note) {
       callbackNeeded: false,
     }, note.subformData);
     if (!base.updateInfo && navTpl) base.updateInfo = navTpl;
+    // 28post Batch 6: the order is edited in place (items added and removed), so
+    // the form works on its own copy — a closed window must not change the note's.
+    if (base.oopDetails) base.oopDetails = JSON.parse(JSON.stringify(base.oopDetails));
     // The last-dept default was REMOVED by operator decision (2026-08-13):
     // pre-selecting the PREVIOUS note's departments on an unrelated note
     // invites a mis-send to the wrong department — the opposite trade from a
@@ -8127,6 +8513,7 @@ function cnLoadComposerDefaults_(note) {
     // stored departments (the base object above — that is the note's data,
     // not a cross-note guess); a first compose starts with none selected.
     if (!Array.isArray(base.departments)) base.departments = [];
+    base.urgent = cnIsUrgent_(note);   // 28post Batch 3: the note's own flag decides
     return base;
   }
   return {
@@ -8134,6 +8521,7 @@ function cnLoadComposerDefaults_(note) {
     individualEmail: '',
     updateInfo: navTpl || '',
     callbackNeeded: false,
+    urgent: false,
     overwriteResolution: false,
     shippingDetails: null,
     closeDetails: null,
@@ -8314,7 +8702,7 @@ function cnRenderComposerFormStep_() {
 
       <div class="cn-compose-section">
         <div class="cn-compose-section-title">Recipients</div>
-        <div class="cn-compose-dept-grid">${deptChips}</div>
+        <div class="cn-compose-dept-grid" role="group" aria-label="Recipient departments">${deptChips}</div>
         ${otherEmailRow}
       </div>
 
@@ -8333,6 +8721,14 @@ function cnRenderComposerFormStep_() {
             Callback Requested
           </label>
         </div>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)">
+          <input type="checkbox" id="cnC-urgent" ${c.selections.urgent ? 'checked' : ''} aria-describedby="cnC-urgent-hint"
+                 style="width:auto;margin:0" onchange="cnComposerUrgentChanged_(this.checked, true)">
+          <label for="cnC-urgent" style="margin:0;letter-spacing:0;text-transform:none;font-family:var(--ui);font-weight:400;color:var(--ink);font-size:12px">
+            Urgent
+          </label>
+        </div>
+        <p class="cn-urgent-hint" id="cnC-urgent-hint"${c.selections.urgent ? '' : ' hidden'}>The email is marked URGENT, the request is listed first, and it can only be resolved with a comment saying how.</p>
       </div>
 
       <div id="cnC-subforms" style="margin-top:14px"></div>
@@ -8349,6 +8745,94 @@ function cnRenderComposerFormStep_() {
 
 function cnWireComposerForm_() {
   cnRenderSubforms_();
+  // 28post Batch 5: a marked field is unmarked as soon as the rep works on it.
+  const modal = document.getElementById('cnC-modal');
+  if (modal) ['input', 'change', 'click'].forEach(function (t) { modal.addEventListener(t, cnMissTouched_); });
+}
+
+// ── 28post Batch 5 (operator 2026-12-18) — what Preview stopped for, marked ──
+/** PURE (Node-pinned) — everything that keeps this email from being previewed,
+ *  in the form's own order: [{at, note, msg}] — `at` the control's selector,
+ *  `note` the words beside it, `msg` the toast's when it is the first. The
+ *  server refuses each of these too (validateEmailSelections_,
+ *  oopOrderFromRows_); this is the page saying it where it is, all at once.
+ *  Never a NEW stop: a field the server accepts blank is not listed. */
+function cnComposerProblems_(sel, addr) {
+  const s = sel || {}, out = [];
+  const add = function (at, note, msg) { out.push({ at: at, note: note, msg: msg }); };
+  const depts = s.departments || [];
+  if (!depts.length) add('.cn-compose-dept-grid', 'Pick at least one', 'Pick at least one recipient first');
+  if (depts.indexOf('Other') >= 0) {
+    const mails = String(s.individualEmail || '').split(',').map(function (p) { return p.trim(); }).filter(Boolean);
+    const bad = mails.filter(function (p) { return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p); });
+    if (!mails.length) add('#cnC-individual-email', 'Enter the email address', 'Enter an email address for "Other"');
+    else if (bad.length) add('#cnC-individual-email', 'Not an email address: ' + bad[0], 'One of the "Other" addresses is not an email address');
+  }
+  const u = String(s.updateInfo || '').toLowerCase().trim();
+  if (!u) add('#cnC-update-info', 'Pick or type one', 'Pick or type an Update type first');
+  if (u === 'close order' && s.closeDetails && !String(s.closeDetails.reason || '').trim()) {
+    if (s.closeDetails.reasonCode === 'Other') add('#cnCD-reason', 'Type the reason', 'Type the reason for closing the order');
+    else add('#cnCD-choice', 'Choose a reason', 'Choose a reason for closing the order');
+  }
+  const od = s.oopDetails;
+  if (u === 'oop order' && od && od.mode !== 'manual' && od.source !== 'manual') {
+    const items = cnOopItems_(od);
+    if (cnOopPreviewGate_(od, u, addr) === 'address') {
+      add('#cnS-addr', 'Enter the address or a ZIP code — the delivery area is checked for it',
+        'Enter the shipping address (or a ZIP code) under Shipping — an OOP Order\u2019s delivery area is checked before it is previewed');
+    }
+    if (!items.length) add('#cnO-q', 'Pick the item, or enter a price by hand', 'Pick the item from the pricing sheet, or enter a price by hand');
+    items.forEach(function (it) {
+      const at = '.cn-oopo-line[data-uid="' + it.uid + '"] ';
+      if (!it.unitPrice) add(at + '.cn-oopo-methods', 'Choose one', 'Choose a delivery method for ' + it.item);
+      const q = Number(it.qty);
+      if (!(q === Math.floor(q) && q >= 1 && q <= 99)) add('#cnO-qty-' + it.uid, 'A whole number from 1 to 99', 'The quantity of ' + it.item + ' must be a whole number from 1 to 99');
+      if ((it.elig || {}).verdict === 'no' && !it.elig.confirmed) {
+        add(at + '.cn-oopo-confirm', 'Tick this once the customer has been told, or change the order',
+          'This address is outside the delivery area for ' + it.item + ' — confirm the customer was told, or change the order');
+      }
+    });
+  }
+  return out;
+}
+function cnMissClear_(el) {
+  el.classList.remove('is-missing', 'is-suggested');
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) el.removeAttribute('aria-invalid');
+  const n = document.getElementById('cnC-miss-' + (el.dataset.miss || ''));
+  if (n) { n.remove(); el.removeAttribute('aria-describedby'); }
+  delete el.dataset.miss;
+}
+/** Mark these problems and unmark every other; the first one takes the focus. */
+function cnMissPaint_(list, suggested) {
+  const modal = document.getElementById('cnC-modal');
+  if (!modal) return;
+  Array.prototype.forEach.call(modal.querySelectorAll('.is-missing'), cnMissClear_);
+  let first = null;
+  list.forEach(function (p, i) {
+    const el = modal.querySelector(p.at);
+    if (!el) return;
+    el.classList.add('is-missing');
+    if (suggested) el.classList.add('is-suggested');
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !suggested) el.setAttribute('aria-invalid', 'true');
+    el.dataset.miss = String(i);
+    el.insertAdjacentHTML('afterend', '<div class="cn-miss-note' + (suggested ? ' is-suggested' : '') + '" id="cnC-miss-' + i + '">' + esc(p.note) + '</div>');
+    el.setAttribute('aria-describedby', 'cnC-miss-' + i);
+    if (!first) first = el;
+  });
+  if (!first) return;
+  const f = first.matches('input,select,textarea,[contenteditable]') ? first : first.querySelector('button,input');
+  try { (f || first).focus({ preventScroll: true }); } catch (_) {}
+  try { first.scrollIntoView({ block: 'center' }); } catch (_) {}
+}
+/** The rep is working on a marked field: its mark goes (Preview looks again). */
+function cnMissTouched_(e) {
+  const t = e && e.target;
+  if (!t || !t.closest) return;
+  const box = t.closest('.is-missing') || (t.closest('.field, .cn-nr-row') || { querySelector: function () { return null; } }).querySelector('.is-missing');
+  if (!box) return;
+  // Focusing a field is not filling it: a click only answers a chip, a tick box or a radio.
+  if (e.type === 'click' && !t.closest('button')) return;
+  cnMissClear_(box);
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -8439,6 +8923,11 @@ function cnComposerNoteEdited_(el) {
     const node = document.getElementById('cnC-nr-' + f.key);
     if (node) node.classList.toggle('is-changed', dirty.indexOf(f.key) >= 0);
   });
+  // 28post Batch 3: an Issue edited here to say "urgent" ticks Urgent, unless
+  // the box was already answered by hand.
+  const cU = CN_STATE.composer, issueEl = document.getElementById('cnC-nr-issue');
+  if (cU && issueEl && !cU.urgentAnswered && !cU.selections.urgent && dirty.indexOf('issue') >= 0 &&
+      cnIssueSaysUrgent_(issueEl.textContent) && !cnIssueSaysUrgent_(cU.note && cU.note.issue)) cnComposerUrgentChanged_(true);
   const bar = document.getElementById('cnC-nr-dirty');
   if (!bar) return;
   bar.innerHTML = dirty.length
@@ -8585,6 +9074,16 @@ function cnComposerUpdateInfoChanged_() {
   cnRenderSubforms_();
 }
 
+/** 28post Batch 3 — the composer's Urgent box; `byHand` = the rep's own press. */
+function cnComposerUrgentChanged_(checked, byHand) {
+  const c = CN_STATE.composer;
+  if (!c) return;
+  c.selections.urgent = !!checked;
+  if (byHand) c.urgentAnswered = true;
+  const box = document.getElementById('cnC-urgent'), hint = document.getElementById('cnC-urgent-hint');
+  if (box) box.checked = !!checked;
+  if (hint) hint.hidden = !checked;
+}
 function cnComposerCallbackChanged_(checked) {
   const c = CN_STATE.composer; if (!c) return;
   c.selections.callbackNeeded = !!checked;
@@ -8615,6 +9114,7 @@ function cnRenderSubforms_() {
   if (u === 'oop order')                              html += cnRenderOopSubform_();
   host.innerHTML = html;
   host.dataset.shapeKey = key;
+  if (u === 'oop order') cnRecalcOop_();   // an order already filled in (Back to edit, a note opened again) shows its figures at once
 }
 
 function cnSubformShapeKey_(u) {
@@ -8828,17 +9328,18 @@ function cnRenderOopSubform_() {
   // address. "Enter a price by hand" keeps the old fields for an item the
   // sheet does not carry.
   // A draft from before the tool (Base Cost typed, no item) stays the by-hand form.
-  if (od.mode !== 'manual' && !(!od.mode && !od.item && od.baseCost)) {
+  if (od.mode !== 'manual' && !(!od.mode && !cnOopItems_(od).length && od.baseCost)) {
     return `
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order</div>
+      ${cnOopTutorialHtml_()}
+      <div id="cnO-order">${cnOopOrderHtml_(od)}</div>
       <div class="field cn-oopo-search">
-        <label for="cnO-q">Item (from the OOP pricing sheet)</label>
+        <label for="cnO-q" id="cnO-q-lab">${esc(cnOopSearchLabel_(cnOopItems_(od).length))}</label>
         <input type="text" id="cnO-q" autocomplete="off" placeholder="Item name or HCPCS code\u2026" oninput="cnOopOrderInput_()">
         <div class="cn-oopo-recent" id="cnO-recent">${cnOopRecentHtml_()}</div>
         <div class="cn-oop-results" id="cnO-results"></div>
       </div>
-      <div id="cnO-order">${cnOopOrderHtml_(od)}</div>
       ${taxRow}
       <div class="field" style="margin:0">
         <label>Total (auto)</label>
@@ -8851,6 +9352,7 @@ function cnRenderOopSubform_() {
   return `
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order Breakdown</div>
+      ${cnOopTutorialHtml_()}
       <div class="cn-oopo-manual-note">Entered by hand — the email says the price is not from the pricing sheet.</div>
       <div class="field-row">
         <div class="field"><label for="cnO-base">Base Cost ($)</label>
@@ -8871,7 +9373,9 @@ function cnRenderOopSubform_() {
 }
 
 // ── 26post O1: the OOP Order tool ────────────────────────────────────────────
-var CN_OOPO_SEQ = 0, CN_OOPO_TIMER = null, CN_OOPO_ELIG_SEQ = 0;
+var CN_OOPO_SEQ = 0, CN_OOPO_TIMER = null;
+var CN_OOPO_UID = 0, CN_OOPO_ASK = 0, CN_OOPO_RUN = null;   // an item's own number; a delivery-area question's; the question on its way
+var CN_OOP_ITEMS_MAX = 10;   // the server's OOP_ORDER_ITEMS_MAX (pinned equal)
 var CN_OOP_RECENT_KEY = 'umsOopRecent', CN_OOP_RECENT_MAX = 6;
 /** The order's state — the composer's oopDetails, made if absent. */
 function cnOopState_() {
@@ -8880,6 +9384,33 @@ function cnOopState_() {
   if (!s.oopDetails || typeof s.oopDetails !== 'object') s.oopDetails = {};
   return s.oopDetails;
 }
+/** PURE (Node-pinned) — 28post Batch 6 (operator 2026-12-22): the order's items,
+ *  each {uid, item, code, imageKey, prices, method, unitPrice, qty, elig}. An
+ *  order from before one could hold several kept its one item's fields on
+ *  itself: it becomes a list of one, in place. `uid` names an item while others
+ *  are added and removed around it. One read back from a saved note has no price
+ *  columns; the price it was sent at is the one choice shown, and the send reads
+ *  the sheet again. */
+function cnOopItems_(od) {
+  if (!od || typeof od !== 'object') return [];
+  if (!Array.isArray(od.items)) {
+    var one = {};
+    ['item', 'code', 'imageKey', 'prices', 'method', 'unitPrice', 'qty', 'elig'].forEach(function (k) { if (od[k] !== undefined) one[k] = od[k]; delete od[k]; });
+    od.items = one.item ? [one] : [];
+  }
+  od.items.forEach(function (it) {
+    if (!it.uid) it.uid = ++CN_OOPO_UID;
+    else if (it.uid > CN_OOPO_UID) CN_OOPO_UID = it.uid;
+    if (it.qty === undefined) it.qty = 1;
+    if (!(it.prices && it.prices.length) && it.unitPrice) it.prices = [{ label: String(it.method || ''), value: String(it.unitPrice) }];
+  });
+  return od.items;
+}
+function cnOopItem_(uid) {
+  return cnOopItems_(cnOopState_()).filter(function (it) { return it.uid === uid; })[0] || null;
+}
+function cnOopLineEl_(uid) { return document.querySelector('.cn-oopo-line[data-uid="' + uid + '"]'); }
+function cnOopSearchLabel_(n) { return n ? 'Add another item (from the OOP pricing sheet)' : 'Item (from the OOP pricing sheet)'; }
 /** PURE (Node-pinned) — an item's price columns as the choices of a delivery
  *  method: [{label, value, amount}], `amount` null when the cell is not one
  *  number (it cannot be ordered at a price). A single-price sheet has one. */
@@ -8898,56 +9429,110 @@ function cnOopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
   var tax = (!taxOn || rxYes) ? 0 : Math.round(sub * (Number(rate) || 0) * 100) / 100;
   return { subtotal: sub, tax: tax, total: Math.round((sub + tax) * 100) / 100 };
 }
-/** The picked item, its delivery methods, the quantity and the delivery area.
- *  Drawn from state, so a re-render keeps what was chosen. */
+/** PURE (Node-pinned) — 28post Batch 6: the order's figures as the window shows
+ *  them: `lines` one per item ({subtotal, unit} or null while its method or
+ *  quantity is missing), and `all` — the totals, null while any line is, with
+ *  `need` the words for what is missing. The tax is on the order's subtotal. */
+function cnOopOrderFigures_(items, taxOn, rxYes, rate) {
+  var sum = 0, need = '';
+  var lines = (items || []).map(function (it) {
+    var m = cnOopMethods_(it).filter(function (p) { return p.label === (it.method || '') && p.value === (it.unitPrice || ''); })[0];
+    var qty = Number(it.qty) || 0;
+    if (!m || m.amount == null || qty < 1) {
+      if (!need) need = (!m || m.amount == null) ? 'Choose a delivery method' : 'Enter a quantity';
+      return null;
+    }
+    var sub = cnOopOrderTotals_(m.amount, qty, false, false, 0).subtotal;
+    sum += sub;
+    return { subtotal: sub, unit: m.value, qty: qty };
+  });
+  if (need && lines.length > 1) need += ' for every item';
+  return { lines: lines, need: need, all: (need || !lines.length) ? null : cnOopOrderTotals_(sum, 1, taxOn, rxYes, rate) };
+}
+/** 28post Batch 5 (operator 2026-12-22) — the handbook's payment steps (§10.19.3
+ *  Processing a payment), opened in the Reference drawer over the window: the
+ *  order stays as it is. In the window only; the email never carries it. */
+var CN_OOP_TUTORIAL = { id: 'man-10-19', anchor: '10.19.3' };
+function cnOopTutorialHtml_() {
+  return '<button type="button" class="cn-oopo-tut" onclick="cnOopOpenTutorial_()">' + icon('fileText', 12) + ' Payment Processing Tutorial (handbook 10.19.3)</button>';
+}
+function cnOopOpenTutorial_() {
+  kbDrawerOpenAt_(CN_OOP_TUTORIAL.id, CN_OOP_TUTORIAL.anchor);
+}
+/** PURE (Node-pinned) — 28post Batch 5: what a delivery method means, by the
+ *  words in the sheet's own column header; '' for a header it does not know
+ *  (no hint beats a guessed one). */
+function cnOopMethodHint_(label) {
+  var t = String(label || '').toLowerCase();
+  if (/\btech/.test(t)) return 'One of our technicians brings the item to the customer, sets it up and shows them how to use it.';
+  if (/\bship/.test(t)) return 'The item is shipped to the customer\u2019s address. No technician visit is included.';
+  if (/pick[\s-]*up/.test(t)) return 'The customer picks the item up themselves. Delivery is not included in this price.';
+  return '';
+}
+/** The order's items, each with its delivery methods, quantity and delivery
+ *  area. Drawn from state, so a re-render keeps what was chosen. */
 function cnOopOrderHtml_(od) {
-  if (!od || !od.item) return '<div class="cn-oop-msg">Search for the item above — its price comes from the sheet.</div>';
-  var methods = cnOopMethods_(od.itemObj || { prices: od.prices });
-  var radios = methods.map(function (m, i) {
-    var on = (od.method || '') === m.label && (od.unitPrice || '') === m.value;
-    return '<label class="cn-oopo-method' + (m.amount == null ? ' is-na' : '') + '">' +
-      '<input type="radio" name="cnO-method" value="' + i + '"' + (on ? ' checked' : '') + (m.amount == null ? ' disabled' : '') +
-        ' onchange="cnOopPickMethod_(' + i + ')"> ' +
+  var items = cnOopItems_(od);
+  var keys = items.map(function (it) { return it.imageKey; }).filter(Boolean);
+  if (keys.length) setTimeout(function () { cnOopLoadImages_(keys); }, 0);   // 26post O2
+  return items.map(cnOopLineHtml_).join('');
+}
+function cnOopLineHtml_(it) {
+  var uid = it.uid;
+  var radios = cnOopMethods_(it).map(function (m, i) {
+    var on = (it.method || '') === m.label && (it.unitPrice || '') === m.value;
+    var hint = cnOopMethodHint_(m.label);
+    return '<div class="cn-oopo-mrow"><label class="cn-oopo-method' + (m.amount == null ? ' is-na' : '') + '">' +
+      '<input type="radio" name="cnO-method-' + uid + '" value="' + i + '"' + (on ? ' checked' : '') + (m.amount == null ? ' disabled' : '') +
+        ' onchange="cnOopPickMethod_(' + uid + ',' + i + ')"> ' +
       '<span class="cn-oopo-mlabel">' + esc(m.label || 'Price') + '</span> <strong>' + esc(m.value) + '</strong>' +
-      (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>';
+      (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>' +
+      (hint ? '<span class="cn-tip" tabindex="0" role="note" aria-label="' + esc(m.label + ': ' + hint) + '" data-tip="' + esc(hint) + '">' + icon('info', 13) + '</span>' : '') + '</div>';
   }).join('');
-  if (od.imageKey) setTimeout(function () { cnOopLoadImages_([od.imageKey]); }, 0);   // 26post O2
-  return '<div class="cn-oopo-item">' + cnOopThumbHtml_(od.imageKey, 'lg') +
+  return '<div class="cn-oopo-line" data-uid="' + uid + '" role="group" aria-label="' + esc(it.item) + '">' +
+    '<div class="cn-oopo-item">' + cnOopThumbHtml_(it.imageKey, 'lg') +
       '<div class="cn-oopo-item-main">' +
-        '<div class="cn-oopo-name">' + esc(od.item) + (od.code ? ' <span class="cn-oopo-code">' + esc(od.code) + '</span>' : '') + '</div>' +
-        (od.effective ? '<div class="cn-oopo-eff">price effective ' + esc(od.effective) + '</div>' : '') +
+        '<div class="cn-oopo-name">' + esc(it.item) + (it.code ? ' <span class="cn-oopo-code">' + esc(it.code) + '</span>' : '') + '</div>' +
       '</div>' +
-      '<button type="button" class="sp-more" onclick="cnOopClearItem_()">Change item</button>' +
+      '<button type="button" class="sp-more" aria-label="Remove ' + esc(it.item) + ' from the order" onclick="cnOopRemove_(' + uid + ')">Remove</button>' +
     '</div>' +
     '<fieldset class="cn-oopo-methods"><legend>Delivery method</legend>' + (radios || '<div class="cn-oop-msg bad">No price on file for this item.</div>') + '</fieldset>' +
-    '<div class="field-row">' +
-      '<div class="field"><label for="cnO-qty">Quantity</label>' +
-        '<input type="number" id="cnO-qty" min="1" max="99" step="1" value="' + esc(od.qty || 1) + '" oninput="cnOopQty_(this.value)"></div>' +
-      '<div class="field"><label>Delivery area</label><div id="cnO-elig">' + cnOopEligHtml_(od.elig) + '</div></div>' +
-    '</div>';
+    '<div class="field"><label for="cnO-qty-' + uid + '">Quantity</label>' +
+      '<input type="number" id="cnO-qty-' + uid + '" min="1" max="99" step="1" value="' + esc(it.qty || '') + '" oninput="cnOopQty_(' + uid + ',this.value)"></div>' +
+    '<div class="field"><label>Delivery area</label><div class="cn-oopo-area">' + cnOopEligHtml_(it.elig, uid) + '</div></div>' +
+    '<div class="cn-oopo-sub"></div></div>';
 }
-/** PURE (Node-pinned) — the delivery-area line: the check's answer for this
- *  item at the shipping address; "outside" asks the rep to confirm the
- *  customer was told (the server refuses without it). */
-function cnOopEligHtml_(e) {
+/** PURE (Node-pinned) — the delivery-area answer for this item at the shipping
+ *  address: the answer in bold, then its reasons, one to a line (28post Batch
+ *  5); "outside" asks the rep to confirm the customer was told (the server
+ *  refuses without it). */
+function cnOopEligHtml_(e, uid) {
   var el = e || {};
-  var btn = '<button type="button" class="refresh-btn cn-oopo-check" onclick="cnOopCheckElig_()">' + icon('truck', 12) + ' Check the shipping address</button>';
+  var btn = '<button type="button" class="refresh-btn cn-oopo-check" onclick="cnOopCheckElig_(' + uid + ')">' + icon('truck', 12) + ' Check the shipping address</button>';
   if (el.busy) return '<div class="cn-oop-msg">Checking\u2026</div>';
   if (el.error) return '<div class="cn-oop-msg bad">' + esc(el.error) + '</div>' + btn;
   // Cycle 28 F3: the answer was for another address — it is gone, and says why.
   if (el.changed) return '<div class="cn-oop-msg" role="status">The shipping address changed — the delivery area has to be checked again.</div>' + btn;
-  if (el.verdict === 'yes') return '<div class="cn-oopo-elig ok">' + icon('check', 12) + ' Inside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
-  if (el.verdict === 'unknown') return '<div class="cn-oopo-elig unk">' + icon('info', 12) + ' Could not be decided' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
+  var answer = function (cls, ic, head, attr) {
+    return '<div class="cn-oopo-elig ' + cls + '"' + (attr || '') + '>' + icon(ic, 14) + '<div class="cn-oopo-elig-main"><strong>' + head + '</strong>' +
+      String(el.why || '').split('\n').filter(function (t) { return t.trim(); }).map(function (t) { return '<div class="cn-oopo-elig-line">' + esc(t.trim()) + '</div>'; }).join('') + '</div></div>';
+  };
+  if (el.verdict === 'yes') return (el.near ? answer('near', 'warning', 'Inside, but close to the limit') : answer('ok', 'check', 'Inside the delivery area')) + btn;
+  if (el.verdict === 'unknown') return answer('unk', 'info', 'Could not be decided') + btn;
   if (el.verdict === 'no') {
-    return '<div class="cn-oopo-elig no" role="alert">' + icon('warning', 12) + ' Outside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' +
-      '<label class="cn-oopo-confirm"><input type="checkbox" id="cnO-elig-ok"' + (el.confirmed ? ' checked' : '') + ' onchange="cnOopEligConfirm_(this.checked)">' +
+    return answer('no', 'warning', 'Outside the delivery area', ' role="alert"') +
+      '<label class="cn-oopo-confirm"><input type="checkbox"' + (el.confirmed ? ' checked' : '') + ' onchange="cnOopEligConfirm_(' + uid + ',this.checked)">' +
       ' The customer was told, and the order goes ahead</label>' + btn;
   }
   return '<div class="cn-oop-msg">Not checked yet.</div>' + btn;
 }
 function cnOopSetMode_(mode) {
-  var od = cnOopState_();
+  var od = cnOopState_(), c = CN_STATE.composer;
   od.mode = mode === 'manual' ? 'manual' : 'sheet';
+  // The items wait on the window while a price is entered by hand: a preview in
+  // between collects the hand-entered fields alone.
+  if (od.mode === 'manual') c.oopAside = cnOopItems_(od);
+  else if (!cnOopItems_(od).length && c.oopAside) { od.items = c.oopAside; cnOopAddrEdited_(); }
   cnOopRerender_();
 }
 function cnOopRerender_() {
@@ -8962,6 +9547,8 @@ function cnOopRerender_() {
 function cnOopRefreshOrder_() {
   var host = document.getElementById('cnO-order');
   if (host) host.innerHTML = cnOopOrderHtml_(cnOopState_());
+  var lab = document.getElementById('cnO-q-lab');
+  if (lab) lab.textContent = cnOopSearchLabel_(cnOopItems_(cnOopState_()).length);
   cnRecalcOop_();
 }
 /** Debounced, seq-guarded (the cnExtOopInput_ discipline). */
@@ -9054,44 +9641,41 @@ function cnOopLoadImages_(keys) {
     })(want.slice(b, b + 8));
   }
 }
-/** A chosen item: kept in state with its price columns; the first one that is
+/** A chosen item joins the order, with its price columns; the first one that is
  *  an amount is pre-chosen when it is the only one; the recent list remembers it. */
 function cnOopChoose_(i) {
   var host = document.getElementById('cnO-results');
   var m = host && host._oopMatches ? host._oopMatches[i] : null;
   if (!m) return;
-  var od = cnOopState_();
-  od.item = m.name; od.code = String(m.code || '').trim(); od.effective = String(m.effective || '').trim();
-  od.imageKey = m.imageKey || '';   // 26post O2: the item's picture, by key
-  od.prices = cnOopMethods_(m).map(function (p) { return { label: p.label, value: p.value }; });
-  od.itemObj = { prices: od.prices };
-  od.method = ''; od.unitPrice = '';
-  var amounts = cnOopMethods_(od.itemObj).filter(function (p) { return p.amount != null; });
-  if (amounts.length === 1) { od.method = amounts[0].label; od.unitPrice = amounts[0].value; }
-  if (!od.qty) od.qty = 1;
-  od.elig = null;
-  cnOopRecentAdd_({ name: od.item, code: od.code });
+  var items = cnOopItems_(cnOopState_());
+  if (items.length >= CN_OOP_ITEMS_MAX) { showToast('One order can hold ' + CN_OOP_ITEMS_MAX + ' items — send the rest as a second order', 'toast-warn'); return; }
+  var it = { uid: ++CN_OOPO_UID, item: m.name, code: String(m.code || '').trim(), imageKey: m.imageKey || '',   // 26post O2: the item's picture, by key
+    prices: cnOopMethods_(m).map(function (p) { return { label: p.label, value: p.value }; }), method: '', unitPrice: '', qty: 1, elig: null };
+  var amounts = cnOopMethods_(it).filter(function (p) { return p.amount != null; });
+  if (amounts.length === 1) { it.method = amounts[0].label; it.unitPrice = amounts[0].value; }
+  items.push(it);
+  cnOopRecentAdd_({ name: it.item, code: it.code });
   host.innerHTML = '';
   var input = document.getElementById('cnO-q');
   if (input) input.value = '';
   var rec = document.getElementById('cnO-recent');
   if (rec) rec.innerHTML = cnOopRecentHtml_();
   cnOopRefreshOrder_();
-  if (cnOopShipAddr_()) cnOopCheckElig_();   // the address is already in: check it at once
+  if (cnOopShipAddr_()) cnOopCheckElig_(it.uid);   // the address is already in: check it at once
 }
-function cnOopClearItem_() {
+function cnOopRemove_(uid) {
   var od = cnOopState_();
-  ['item', 'code', 'effective', 'prices', 'itemObj', 'method', 'unitPrice', 'elig', 'imageKey'].forEach(function (k) { delete od[k]; });
+  od.items = cnOopItems_(od).filter(function (it) { return it.uid !== uid; });
   cnOopRefreshOrder_();
   var input = document.getElementById('cnO-q');
   if (input) try { input.focus(); } catch (e) {}
 }
-function cnOopPickMethod_(i) {
-  var od = cnOopState_();
-  var m = cnOopMethods_(od.itemObj || { prices: od.prices })[i];
+function cnOopPickMethod_(uid, i) {
+  var it = cnOopItem_(uid);
+  var m = it && cnOopMethods_(it)[i];
   if (!m || m.amount == null) return;
-  od.method = m.label; od.unitPrice = m.value;
-  var radios = document.querySelectorAll('input[name="cnO-method"]');
+  it.method = m.label; it.unitPrice = m.value;
+  var radios = document.querySelectorAll('input[name="cnO-method-' + uid + '"]');
   for (var r = 0; r < radios.length; r++) radios[r].checked = String(radios[r].value) === String(i);
   cnRecalcOop_();
 }
@@ -9100,14 +9684,14 @@ function cnOopMoneyFmt_(n) {
   var p = (Math.round(Number(n) * 100) / 100).toFixed(2).split('.');
   return '$' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1];
 }
-function cnOopQty_(v) {
-  var n = parseInt(v, 10);
-  cnOopState_().qty = (isFinite(n) && n >= 1) ? Math.min(n, 99) : '';
+function cnOopQty_(uid, v) {
+  var it = cnOopItem_(uid), n = parseInt(v, 10);
+  if (it) it.qty = (isFinite(n) && n >= 1) ? Math.min(n, 99) : '';
   cnRecalcOop_();
 }
-function cnOopEligConfirm_(on) {
-  var od = cnOopState_();
-  if (od.elig) od.elig.confirmed = !!on;
+function cnOopEligConfirm_(uid, on) {
+  var it = cnOopItem_(uid);
+  if (it && it.elig) it.elig.confirmed = !!on;
 }
 function cnOopShipAddr_() {
   var a = document.getElementById('cnS-addr');
@@ -9119,39 +9703,41 @@ function cnOopShipAddr_() {
 function cnOopAddrKey_(a) {
   return String(a == null ? '' : a).toLowerCase().replace(/\s+/g, ' ').trim();
 }
+/** PURE — inside, outside or undecided: an answer. */
+function cnOopEligAnswered_(el) {
+  return !!el && (el.verdict === 'yes' || el.verdict === 'no' || el.verdict === 'unknown');
+}
 /** PURE (Node-pinned) — F3: is this delivery-area answer for ANOTHER address
  *  than the one now in the shipping field? Only a real answer (inside, outside
  *  or undecided) can be; "not checked", a failure and a check on its way
  *  belong to no address. */
 function cnOopEligStale_(elig, addr) {
   var el = elig || {};
-  if (el.verdict !== 'yes' && el.verdict !== 'no' && el.verdict !== 'unknown') return false;
+  if (!cnOopEligAnswered_(el)) return false;
   return cnOopAddrKey_(el.address) !== cnOopAddrKey_(addr);
 }
 /** F3: the shipping address was edited. A delivery-area answer belongs to the
  *  address it was checked for: the page used to keep "Inside the delivery
  *  area" (or an "outside" the rep had confirmed) under a new address, and the
- *  email printed it. The answer is dropped, a check still on its way is dropped
- *  with it (seq), and only the answer's own line is repainted — the address
+ *  email printed it. Every item's answer is dropped, a check still on its way is
+ *  dropped with it, and only the answers' own lines are repainted — the address
  *  field the rep is typing in is never rebuilt (g141). Reads the order's state
  *  without creating one: Verified Shipping has this field and no order. */
 function cnOopAddrEdited_() {
   var sel = CN_STATE.composer && CN_STATE.composer.selections;
-  var od = sel && sel.oopDetails;
-  if (!od || typeof od !== 'object' || !od.item || !od.elig) return;
-  if (od.elig.busy || cnOopEligStale_(od.elig, cnOopShipAddr_())) {
-    CN_OOPO_ELIG_SEQ++;
-    od.elig = { changed: true };
-    cnOopPaintElig_();
-  }
+  var addr = cnOopShipAddr_();
+  cnOopItems_(sel && sel.oopDetails).forEach(function (it) {
+    if (!it.elig || !(it.elig.busy || cnOopEligStale_(it.elig, addr))) return;
+    it.elig = { changed: true };
+    cnOopPaintElig_(it.uid);
+  });
 }
-/** F3: the edit is finished (the field lost focus) — an answer the edit took
- *  away is asked for again, as choosing an item does when the address is in. */
+/** F3: the edit is finished (the field lost focus) — the answers the edit took
+ *  away are asked for again, as choosing an item does when the address is in. */
 function cnOopAddrCommitted_() {
   var sel = CN_STATE.composer && CN_STATE.composer.selections;
-  var od = sel && sel.oopDetails;
-  if (!od || typeof od !== 'object' || !od.item || !od.elig || !od.elig.changed) return;
-  if (cnOopShipAddr_().length >= 3) cnOopCheckElig_();
+  var lost = cnOopItems_(sel && sel.oopDetails).some(function (it) { return it.elig && it.elig.changed; });
+  if (lost && cnOopShipAddr_().length >= 3) cnOopCheckElig_();
 }
 /** PURE (Node-pinned) — FO-28-1 (operator 2026-12-11): may this composer be
  *  previewed, as far as an OOP Order's delivery area goes? An order picked from
@@ -9159,45 +9745,67 @@ function cnOopAddrCommitted_() {
  *  server refuses "not checked" too — this is the page asking first, so the
  *  rep is not sent round a server refusal). '' = go on; 'busy' = a check is on
  *  its way; 'address' = nothing to check yet; 'check' = run the check now.
- *  "Outside" without the confirmation is not this gate's: the answer is on the
- *  page with its tick box, and the server's refusal names it. */
+ *  "Outside" without the confirmation is not this gate's: cnComposerProblems_
+ *  marks its tick box (and says 'address' on the address field). 28post Batch 6:
+ *  EVERY item needs its own answer; the first thing standing in the way is said. */
 function cnOopPreviewGate_(od, updateInfo, addr) {
   if (String(updateInfo || '').toLowerCase().trim() !== 'oop order') return '';
   var o = od || {};
-  if (o.mode === 'manual' || !o.item) return '';   // by hand: no sheet answer exists; no item: the server asks for one
-  var el = o.elig || {};
-  if (el.busy) return 'busy';
-  if (el.verdict === 'yes' || el.verdict === 'no' || el.verdict === 'unknown') return '';
-  return String(addr == null ? '' : addr).trim().length < 3 ? 'address' : 'check';
+  if (o.mode === 'manual') return '';   // by hand: no sheet answer exists; no item: the server asks for one
+  var busy = false, open = false;
+  cnOopItems_(o).forEach(function (it) {
+    var el = it.elig || {};
+    if (el.busy) busy = true;
+    else if (!cnOopEligAnswered_(el)) open = true;
+  });
+  if (open) return String(addr == null ? '' : addr).trim().length < 3 ? 'address' : 'check';
+  return busy ? 'busy' : '';
 }
-/** The delivery area for this item at the shipping address — the Reference
- *  drawer's own check (checkOopEligibility), out-of-pocket answer. A changed
- *  address or item drops an answer still on its way (seq; an address edit
- *  bumps it — cnOopAddrEdited_, cycle 28 F3). */
-function cnOopCheckElig_() {
-  var od = cnOopState_();
-  if (!od.item) return;
+/** The delivery area at the shipping address — the Reference drawer's own check
+ *  (checkOopEligibility), out-of-pocket answer. Asks for the item named by `uid`
+ *  and for every other one with no answer and none on its way; without a uid,
+ *  for those alone. 28post Batch 6: one question at a time, each sent with the
+ *  drives the last one looked up, so ten items do not look one address up ten
+ *  times. */
+function cnOopCheckElig_(uid) {
   var addr = cnOopShipAddr_();
-  if (addr.length < 3) { od.elig = { error: 'Enter the shipping address (or a ZIP code) under Shipping first.' }; cnOopPaintElig_(); return; }
-  var seq = ++CN_OOPO_ELIG_SEQ, item = od.item, code = od.code || '';
-  od.elig = { busy: true };
-  cnOopPaintElig_();
+  cnOopItems_(cnOopState_()).forEach(function (it) {
+    var el = it.elig || {};
+    if (it.uid !== uid && (el.busy || cnOopEligAnswered_(el))) return;
+    it.elig = addr.length < 3 ? { error: 'Enter the shipping address (or a ZIP code) under Shipping first.' } : { busy: true, ask: ++CN_OOPO_ASK };
+    cnOopPaintElig_(it.uid);
+  });
+  cnOopEligNext_();
+}
+/** The next question waiting, unless one still wanted is on its way. An answer
+ *  is taken only by the item that still holds its question (`ask`): a new
+ *  address, a second press or a removed item leaves it to nobody. */
+function cnOopEligNext_() {
+  var c = CN_STATE.composer;
+  if (!c) return;
+  var run = CN_OOPO_RUN, held = function (r) { var x = cnOopItem_(r.uid); return x && x.elig && x.elig.busy && x.elig.ask === r.ask ? x : null; };
+  if (run && run.c === c && held(run)) return;
+  var it = cnOopItems_(cnOopState_()).filter(function (x) { return x.elig && x.elig.busy; })[0];
+  if (!it) { CN_OOPO_RUN = null; return; }
+  var addr = cnOopShipAddr_(), me = CN_OOPO_RUN = { c: c, uid: it.uid, ask: it.elig.ask };
+  var settle = function (elig) {
+    if (CN_STATE.composer !== c) return;
+    var cur = held(me);
+    if (cur) {
+      // F3: an answer for an address the field no longer holds is not kept (an
+      // edit normally drops it; this is the field changed any other way).
+      cur.elig = cnOopAddrKey_(cnOopShipAddr_()) === cnOopAddrKey_(addr) ? elig : { changed: true };
+      cnOopPaintElig_(cur.uid);
+    }
+    cnOopEligNext_();
+  };
   google.script.run
     .withSuccessHandler(function (res) {
-      if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
-      var cur = cnOopState_();
-      if (cur.item !== item) return;
-      // F3: an answer for an address the field no longer holds is not kept
-      // (an edit normally drops it by seq; this is the field changed any other way).
-      cur.elig = cnOopAddrKey_(cnOopShipAddr_()) === cnOopAddrKey_(addr) ? cnOopEligFrom_(res, item, code, addr) : { changed: true };
-      cnOopPaintElig_();
+      if (res && res.drive && typeof oopKeepDrive_ === 'function') oopKeepDrive_(addr, res.drive);
+      settle(cnOopEligFrom_(res, it.item, it.code || '', addr));
     })
-    .withFailureHandler(function (err) {
-      if (seq !== CN_OOPO_ELIG_SEQ || !CN_STATE.composer) return;
-      cnOopState_().elig = { error: 'The delivery area could not be checked: ' + ((err && err.message) || 'Server error') };
-      cnOopPaintElig_();
-    })
-    .checkOopEligibility(addr, code || item, {});
+    .withFailureHandler(function (err) { settle({ error: 'The delivery area could not be checked: ' + ((err && err.message) || 'Server error') }); })
+    .checkOopEligibility(addr, it.code || it.item, { drive: (typeof KB_OOP_DRIVE !== 'undefined' && KB_OOP_DRIVE[addr]) || null });
 }
 /** PURE (Node-pinned) — this item's out-of-pocket answer from a check's reply:
  *  the row with this name AND code (K7), never a neighbour's. A reply that
@@ -9209,13 +9817,26 @@ function cnOopEligFrom_(res, item, code, addr) {
   for (var i = 0; i < rows.length; i++) {
     if (rows[i] && rows[i].name === item && String(rows[i].code || '').trim() === String(code || '').trim()) { hit = rows[i]; break; }
   }
-  if (!hit || !hit.oop) return { verdict: 'unknown', why: 'the check did not return this item', address: addr };
+  if (!hit || !hit.oop) return { verdict: 'unknown', why: 'The check did not return this item', address: addr };
   var v = hit.oop.verdict === 'yes' || hit.oop.verdict === 'no' ? hit.oop.verdict : 'unknown';
-  return { verdict: v, why: String(hit.oop.why || ''), confirmed: false, address: addr };
+  // `short` is the order's own wording; the long `why` is the Reference lookup's.
+  return { verdict: v, why: String(hit.oop.short || hit.oop.why || ''), near: v === 'yes' && !!hit.oop.near, confirmed: false, address: addr };
 }
-function cnOopPaintElig_() {
-  var host = document.getElementById('cnO-elig');
-  if (host) host.innerHTML = cnOopEligHtml_(cnOopState_().elig);
+function cnOopPaintElig_(uid) {
+  var it = cnOopItem_(uid), line = it && cnOopLineEl_(uid);
+  if (line) line.querySelector('.cn-oopo-area').innerHTML = cnOopEligHtml_(it.elig, uid);
+}
+/** PURE (Node-pinned) — what Preview and Send send: the selections, with an
+ *  order's items cut to what the server reads (the price columns, the picture
+ *  key and the item's own number are the page's). */
+function cnOopToSend_(sel) {
+  var od = sel && sel.oopDetails;
+  if (!od || !Array.isArray(od.items)) return sel;
+  return Object.assign({}, sel, { oopDetails: Object.assign({}, od, { items: od.items.map(function (it) {
+    var el = it.elig || {};
+    return { item: it.item, code: it.code || '', method: it.method || '', unitPrice: it.unitPrice || '', qty: it.qty,
+      elig: { verdict: el.verdict || 'unchecked', why: el.why || '', near: !!el.near, confirmed: !!el.confirmed, address: el.address || '' } };
+  }) }) });
 }
 // The recent items — this browser's, a convenience (g112): try/catch, never required.
 function cnOopRecentRead_() {
@@ -9312,20 +9933,23 @@ function cnResupplyProvChanged_(v) {
 function cnRecalcOop_() {
   const odS = (CN_STATE.composer && CN_STATE.composer.selections && CN_STATE.composer.selections.oopDetails) || {};
   if (odS.mode !== 'manual' && !document.getElementById('cnO-base')) {
-    // 26post O1: the sheet's unit price × the quantity (the server computes the figures the email carries).
+    // 26post O1: the sheet's unit prices × the quantities (the server computes the figures the email carries).
+    const items = cnOopItems_(odS);
     const totalEl0 = document.getElementById('cnO-total-disp');
-    const m = cnOopMethods_({ prices: odS.prices }).filter(function (p) { return p.label === (odS.method || '') && p.value === (odS.unitPrice || ''); })[0];
-    const qty = Number(odS.qty) || 0;
     const stateEl0 = document.getElementById('cnS-state');
     const rxEl0 = document.getElementById('cnO-rx');
     const st0 = (stateEl0 && stateEl0.value) || '';
     const rx0 = !!(rxEl0 && rxEl0.value === 'Yes');
-    const taxOn0 = flagOn_('oopSalesTax');
     const rates0 = (CN_STATE.deptConfig && CN_STATE.deptConfig.stateTaxRates) || {};
-    const t0 = (m && m.amount != null && qty >= 1) ? cnOopOrderTotals_(m.amount, qty, taxOn0, rx0, rates0[st0] || 0) : null;
+    const f0 = cnOopOrderFigures_(items, flagOn_('oopSalesTax'), rx0, rates0[st0] || 0), t0 = f0.all;
     const taxDisp0 = document.getElementById('cnO-tax-disp');
     if (taxDisp0) taxDisp0.textContent = rx0 ? '$0.00 (Rx exempt)' : (!st0 ? 'Pick state in shipping' : (t0 ? cnOopMoneyFmt_(t0.tax) + ' (' + ((rates0[st0] || 0) * 100).toFixed(2) + '% ' + st0 + ')' : '—'));
-    if (totalEl0) totalEl0.textContent = t0 ? cnOopMoneyFmt_(t0.total) + (qty > 1 ? ' (' + qty + ' × ' + m.value + ')' : '') : (odS.item ? 'Choose a delivery method' : '$0.00');
+    const times = function (l) { return l && l.qty > 1 ? ' (' + l.qty + ' × ' + l.unit + ')' : ''; };
+    items.forEach(function (it, i) {   // several items: each line says its own part of the total
+      const el = cnOopLineEl_(it.uid), l = f0.lines[i];
+      if (el) el.querySelector('.cn-oopo-sub').textContent = (items.length > 1 && l) ? 'Subtotal ' + cnOopMoneyFmt_(l.subtotal) + times(l) : '';
+    });
+    if (totalEl0) totalEl0.textContent = t0 ? cnOopMoneyFmt_(t0.total) + (items.length > 1 ? ' (' + items.length + ' items)' : times(f0.lines[0])) : (f0.need || '$0.00');
     return;
   }
   const baseEl = document.getElementById('cnO-base');
@@ -9410,17 +10034,18 @@ function cnGatherComposerSelections_() {
     cnRecalcOop_();
     const od = s.oopDetails || {};
     const rxEl = document.getElementById('cnO-rx');
-    const el = od.elig || {};
     s.oopDetails = Object.assign({}, od, {
-      source: 'sheet', mode: 'sheet', qty: Number(od.qty) || 0,
-      rxPresent: (rxEl && rxEl.value === 'Yes') ? 'Yes' : 'No',
+      source: 'sheet', mode: 'sheet', rxPresent: (rxEl && rxEl.value === 'Yes') ? 'Yes' : 'No',
       // Cycle 28 F3: an answer an address edit took away is sent as unchecked,
       // and stays marked here — this object becomes the form's state, and the
       // line must go on saying why (and re-check when the edit ends).
       // FO-28-1: the same for a check on its way or one that failed — the
       // server reads `verdict` alone, and the Preview gate reads the rest.
-      elig: (el.verdict && el.verdict !== 'unchecked' ? { verdict: el.verdict, why: el.why || '', confirmed: !!el.confirmed, address: el.address || '' }
-        : Object.assign({}, el, { verdict: 'unchecked' })),
+      items: cnOopItems_(od).map(function (it) {
+        const el = it.elig || {};
+        return Object.assign({}, it, { elig: cnOopEligAnswered_(el) ? { verdict: el.verdict, why: el.why || '', near: !!el.near, confirmed: !!el.confirmed, address: el.address || '' }
+          : Object.assign({}, el, { verdict: 'unchecked' }) });
+      }),
     });
   } else if (u === 'oop order') {
     cnRecalcOop_();
@@ -9474,11 +10099,13 @@ function cnComposerGoToPreview_() {
   const c = CN_STATE.composer; if (!c) return;
   if (c.previewing || c.savingNote) return;   // cycle 10 — drop a double-click while an RPC is in flight
   cnGatherComposerSelections_();
-  if (c.selections.departments.length === 0) {
-    showToast('Pick at least one recipient first', 'toast-warn'); return;
-  }
-  if (!c.selections.updateInfo) {
-    showToast('Pick or type an Update type first', 'toast-warn'); return;
+  // 28post Batch 5: everything that is missing is marked at once, not one toast
+  // a press. The first is said and takes the focus.
+  const problems = cnComposerProblems_(c.selections, cnOopShipAddr_());
+  cnMissPaint_(problems);
+  if (problems.length) {
+    showToast(problems[0].msg + (problems.length > 1 ? ' (' + problems.length + ' fields are marked)' : ''), 'toast-warn');
+    return;
   }
   // FO-28-1 (operator 2026-12-11): an OOP Order from the sheet is previewed
   // only with a delivery-area answer for its address (the server refuses too).
@@ -9487,22 +10114,9 @@ function cnComposerGoToPreview_() {
   if (oopGate === 'busy') {
     showToast('The delivery area is still being checked — preview again when it answers', 'toast-warn'); return;
   }
-  if (oopGate === 'address') {
-    const addrEl = document.getElementById('cnS-addr');
-    if (addrEl) { try { addrEl.focus(); } catch (_) {} }
-    showToast('Enter the shipping address (or a ZIP code) under Shipping — an OOP Order\u2019s delivery area is checked before it is previewed', 'toast-warn'); return;
-  }
   if (oopGate === 'check') {
     cnOopCheckElig_();
     showToast('Checking the delivery area for this address first — preview again when it answers', 'toast-warn'); return;
-  }
-  // Operator 2026-09-27: a Close Order needs a reason (the server refuses too).
-  if (c.selections.closeDetails && !String(c.selections.closeDetails.reason || '').trim()) {
-    const other = c.selections.closeDetails.reasonCode === 'Other';
-    const bad = document.getElementById(other ? 'cnCD-reason' : 'cnCD-choice');
-    if (bad) { bad.setAttribute('aria-invalid', 'true'); try { bad.focus(); } catch (_) {} }
-    showToast(other ? 'Type the reason for closing the order' : 'Choose a reason for closing the order', 'toast-warn');
-    return;
   }
   // Operator 2026-08-27 (pilot): a dept email went out with a BLANK Patient
   // Name & TRX — user error a reminder would have caught. Warn, never block
@@ -9513,14 +10127,15 @@ function cnComposerGoToPreview_() {
   const trxEl = document.getElementById('cnC-nr-patientAndTrx');
   const trxVal = trxEl ? (trxEl.textContent || '') : String((c.note && c.note.patientAndTrx) || '');
   if (!trxVal.trim()) {
+    const trxMiss = [{ at: '#cnC-nr-patientAndTrx', note: 'Suggested: the email has no patient name or TRX yet' }];
     uiConfirm({
       title: 'No Patient Name & TRX',
       message: 'This email is about to go out without a patient name or TRX #. ' +
         'You can fill it in the Note Reference at the bottom of this form, or continue without one.',
       confirmLabel: 'Continue anyway', cancelLabel: 'Go back',
     }).then(function (go) {
-      if (!go) return;
       if (CN_STATE.composer !== c) return;   // instance guard across the dialog gap
+      if (!go) { cnMissPaint_(trxMiss, true); return; }   // 28post Batch 5: Go back lands on the field
       cnComposerPreviewChain_();
     });
     return;
@@ -9574,7 +10189,7 @@ function cnComposerRunPreview_() {
       cnComposerSetPreviewBtnIdle_(btn);
       showToast('Preview failed: ' + err.message, 'toast-error');
     })
-    .previewCallNoteEmail(c.noteId, c.selections);
+    .previewCallNoteEmail(c.noteId, cnOopToSend_(c.selections));
 }
 
 function cnRenderComposerPreviewStep_() {
@@ -9661,6 +10276,8 @@ function cnComposerSend_() {
         });
         // Batch B: the send added its tool's tag on the server — the card shows it now.
         if (Array.isArray(res.tags)) sentNote.subformData.tags = res.tags.slice();
+        // 28post Batch 3: its Urgent flag reads as the email went out.
+        if (Array.isArray(res.flags)) sentNote.subformData.flags = res.flags.slice();
         cnReplaceNoteInState_(sentNote);
       }
       // Save & Compose transaction completes on SEND: clear the form now
@@ -9692,7 +10309,7 @@ function cnComposerSend_() {
       if (btn) { btn.disabled = false; btn.innerHTML = icon('mail', 14) + ' Send Email'; }
       showToast('Send failed: ' + err.message, 'toast-error');
     })
-    .emailFromCallNote(c.noteId, c.selections, expectedHash);
+    .emailFromCallNote(c.noteId, cnOopToSend_(c.selections), expectedHash);
 }
 
 // ── Win-back nudge (close reason = changing suppliers) ────────────────────
@@ -9987,15 +10604,17 @@ function cnHistoryChipNoteHtml_(hint, curKeyFilter, shown) {
 /** Per-flag-type count chips for a History date group. action/training/review
  *  come from flagType; urgent from subformData.flags via cnIsUrgent_. */
 function cnHistGroupChips_(notes) {
-  var c = { action: 0, training: 0, review: 0, urgent: 0, outbound: 0 };
+  var c = { action: 0, training: 0, review: 0, urgent: 0, escalated: 0, outbound: 0 };
   notes.forEach(function (n) {
     if (n.flagType && c[n.flagType] != null) c[n.flagType]++;
     if (cnIsUrgent_(n)) c.urgent++;
+    if (cnIsEscalated_(n)) c.escalated++;
     // Round-1 #2 follow-on — outbound-call count per date group (renders only
     // when > 0, so the usual all-inbound day is byte-identical).
     if (n.subformData && n.subformData.callDirection === 'outbound') c.outbound++;
   });
   var defs = [
+    ['escalated', 'escalated, still open', icon('escalate', 11)],
     ['urgent', 'urgent', icon('flag', 11)],
     ['action', 'action', icon('flag', 11)],
     ['training', 'training', icon('bulb', 11)],
@@ -10056,11 +10675,11 @@ function cnRenderResultCard_(note, repName) {
   if (note.flagType) pills.push(`<span class="kicker-pill" data-tone="${note.flagType === 'action' ? 'warn' : note.flagType === 'training' ? 'info' : 'accent'}">${esc(note.flagType)}</span>`);
   if (note.emailedAt) pills.push(`<span class="kicker-pill">sent</span>`);
   return `
-    <div class="cn-card cn-card-readonly${flagCls}${isUrgent ? ' is-urgent' : ''}" data-note-id="${esc(note.noteId)}">
+    <div class="cn-card cn-card-readonly${flagCls}${isUrgent ? ' is-urgent' : ''}${cnIsEscalated_(note) ? ' is-escalated' : ''}" data-note-id="${esc(note.noteId)}">
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)} · ${esc(note.dateLocal || '')}</span>
         <div class="cn-card-main">
-          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${repBit}</div>
+          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnEscPillHtml_(note)}${cnDirectionPillHtml_(note)}${repBit}</div>
           ${detailLine}
           <div class="cn-card-issue">${issue}</div>
           ${resolutionLine}
@@ -10706,14 +11325,14 @@ function cnMgrRenderReadonlyCard_(note) {
     return `<button class="cn-form-pill" title="Form received${fs.formType ? ' (' + esc(fs.formType) + ')' : ''} — view submission" data-token="${esc(fs.token)}" data-rep-id="${esc(mgrRepIdForForm)}" onclick="cnMgrViewFormSubmission_(this)">${icon('paperclip', 11)}<span>form${mgrFormSubs.length > 1 ? ' ' + (i + 1) : ''}</span></button>`;
   }).join('');
   const formPillHtml = mgrFormSubs.length > 1 ? '<span class="cn-form-pills">' + formPill + '</span>' : formPill;
-  const urgentCls = cnIsUrgent_(note) ? ' is-urgent' : '';
+  const urgentCls = (cnIsUrgent_(note) ? ' is-urgent' : '') + (cnIsEscalated_(note) ? ' is-escalated' : '');
   return `
     <div class="cn-card${flagCls}${urgentCls}" data-note-id="${esc(note.noteId)}" data-rep-id="${esc(repId)}"${note.repName ? ` data-rep-name="${esc(note.repName)}"` : ''}>
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)}</span>
         <div class="cn-card-main">
           ${repLine}
-          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}</div>
+          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnEscPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}</div>
           <div class="cn-card-issue">${issue}</div>
           ${cnReviewCommentLineHtml_(note)}
           ${threadHtml}
@@ -11312,6 +11931,7 @@ function cnRefreshRollingStack_(then) {
   // `then` (optional) fires on EVERY exit path, so a caller driving a UI
   // indicator (e.g. the instant-paint "Refreshing…" pill) can always clear it.
   const done = function () { if (typeof then === 'function') then(); };
+  cnReloadEscTray_();   // 28post Batch 4 — an unenrolled manager's too
   if (currentView !== 'callNotes' || !CN_STATE.enrolled) { done(); return; }
   if (CN_STATE.editingNoteId) { done(); return; }   // don't clobber an open inline edit
   const requestedView = currentView;
@@ -11405,7 +12025,7 @@ function cnPollAmbient_() {
   google.script.run
     .withSuccessHandler(function (res) {
       if (!res || res.error) return;
-      if (res.enrolled === false) return;
+      if (res.enrolled === false) { cnReloadEscTray_(); return; }
       CN_STATE.lastAmbientRes = res;     // F(cycle-8): instant paint on the next Log enter
       CN_STATE.staleFlagHours = res.staleFlagHours || 1;
       // Runtime feature-flag propagation: if the manager flipped a toggle the
@@ -11821,7 +12441,8 @@ function cnFormToggleFlag_(kind) {
 function cnFindNoteAnywhere_(noteId) {
   return CN_STATE.rollingNotes.find(function (n) { return n.noteId === noteId; })
       || CN_STATE.historyNotes.find(function (n) { return n.noteId === noteId; })
-      || (CN_STATE.pinnedNotes || []).find(function (n) { return n.noteId === noteId; });
+      || (CN_STATE.pinnedNotes || []).find(function (n) { return n.noteId === noteId; })
+      || ((CN_STATE.escItems || []).find(function (it) { return it.mine && it.noteId === noteId; }) || {}).note || undefined;
 }
 
 function cnReplaceNoteInState_(updated) {
@@ -11835,6 +12456,7 @@ function cnReplaceNoteInState_(updated) {
   CN_STATE.pinnedNotes = (CN_STATE.pinnedNotes || []).map(function (n) {
     return n.noteId === updated.noteId ? updated : n;
   });
+  (CN_STATE.escItems || []).forEach(function (it) { if (it.mine && it.note && it.noteId === updated.noteId) it.note = updated; });
 }
 
 /** PURE (C12, cycle 22) — where notes older than the archive window are. The
@@ -15921,7 +16543,7 @@ var CN_CFG_GROUPS = [
   { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'], pairs: true },
   { key: 'schedules', label: 'Schedules',           cards: ['breaks'] },
   { key: 'reference', label: 'Reference & AI',      cards: ['datatables', 'ai', 'taxrates', 'autotags'] },
-  { key: 'features',  label: 'Features & QA',       cards: ['flags', 'qacrit'] },
+  { key: 'features',  label: 'Features & QA',       cards: ['flags', 'kpi', 'qacrit'] },
   { key: 'data',      label: 'Data & retention',    cards: ['retention', 'reconcile'], pairs: true },
 ];
 // 26post L (operator 2026-12-09): in the three groups marked `pairs`, folded
@@ -15932,10 +16554,10 @@ var CN_CFG_GROUPS = [
 var CN_CFG_OPEN_DEFAULT = { team: true };
 // The cards whose edits are settings a Save stores — they carry the Unsaved chip.
 var CN_CFG_SAVES = { flags: 1, depts: 1, taxrates: 1, suggestions: 1, templates: 1, links: 1, autotags: 1,
-  sla: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1 };
+  sla: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1, kpi: 1 };
 var CN_CFG_PROP = { depts: 'CN_DEPARTMENT_EMAILS', taxrates: 'CN_STATE_TAX_RATES', suggestions: 'CN_UPDATE_SUGGESTIONS',
   templates: 'CN_EMAIL_TEMPLATES', links: 'CN_EXTERNAL_LINKS', autotags: 'CN_AUTO_TAG_RULES', sla: 'DR_SLA_TARGETS',
-  spanish: 'SPANISH_INBOX_MEMBERS', breaks: 'SHIFT_BREAK_SCHEDULES', qacrit: 'QA_SCORECARD_CRITERIA', qamembers: 'QA_MEMBERS' };
+  spanish: 'SPANISH_INBOX_MEMBERS', breaks: 'SHIFT_BREAK_SCHEDULES', qacrit: 'QA_SCORECARD_CRITERIA', qamembers: 'QA_MEMBERS', kpi: 'KPI_BANDS' };
 
 /** PURE (Node-pinned) — a card's summary line from the config payload:
  *  {text, tone} — tone 'warn' when the folded card needs a look. */
@@ -15961,6 +16583,11 @@ function cnCfgSummary_(key, cfg) {
     text = sm ? pl(sm, 'member', 'members') : 'No members — any reply counts as resolved';
     if (!sm) tone = 'warn';
   } else if (key === 'qamembers') text = n(cfg.qaMembers) ? pl(n(cfg.qaMembers), 'reviewer', 'reviewers') + ' besides the managers' : 'Managers only';
+  else if (key === 'kpi' && cfg.kpiBands) {
+    var kb = cfg.kpiBands, kl = kb.live || {};
+    text = 'Transfer ' + (kl.transfer ? kl.transfer.join(' / ') : 'no colours') + ' · Coverage ' + (kl.coverage ? kl.coverage.join(' / ') : 'no colours');
+    if (n(kb.unreadable)) { text = 'Saved cut-offs could not be read — no colours are shown'; tone = 'warn'; }
+  }
   else if (key === 'qacrit') text = pl(n((cfg.qaCriteria || {}).live), 'criterion', 'criteria');
   else if (key === 'ai' && cfg.kbAi) {
     if (!cfg.kbAi.hasKey) { text = 'API key not set — the card stays off'; tone = 'warn'; }
@@ -16329,6 +16956,18 @@ function cnRenderAdminBody_(cfg) {
       '<div id="cn-admin-sla-list">' + cnRenderDeptSlaRows_(cfg.deptSla || {}) + '</div>' +
       cnPropBudgetHtml_(cfg, 'DR_SLA_TARGETS') +
       '<button class="btn-modal-ok" id="cn-admin-save-sla" style="margin:0;margin-top:10px">Save SLA targets</button>' +
+    '</div>' +
+
+    // 28post Batch 1 (operator 2026-12-22) — the KPI colour cut-offs.
+    '<div class="cn-cfg-card" data-cfg="kpi">' +
+      '<div class="day-section-label" style="margin-bottom:10px">' + icon('chart', 14) + ' KPI colours</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">The colours of Transfer % and note coverage on the Dashboard cards, the Stats page and the Call Notes statistics. A figure exactly on a cut-off takes the better colour; coverage at the last cut-off is red. Leave all four boxes of a row empty for no colours. % Answered is not set here: it follows the Department Dashboard\'s own standard.</div>' +
+      '<div id="cn-admin-kpi-rows">' + cnRenderKpiBandRows_(cfg.kpiBands || {}) + '</div>' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap">' +
+        '<button class="refresh-btn" type="button" id="cn-admin-kpi-seed">Fill in the defaults</button>' +
+        cnPropBudgetHtml_(cfg, 'KPI_BANDS') +
+        '<button class="btn-modal-ok" id="cn-admin-save-kpi" style="margin:0">Save KPI colours</button>' +
+      '</div>' +
     '</div>' +
 
     // Spanish bilingual members (operator 2026-08-18) — the in-app editor for
@@ -17039,6 +17678,37 @@ function cnRenderAdminBody_(cfg) {
     }).then(function (ok) { if (ok) go(); });
   });
 
+  var kpiSeedBtn = document.getElementById('cn-admin-kpi-seed');
+  if (kpiSeedBtn) kpiSeedBtn.addEventListener('click', function () {
+    var seed = (cfg.kpiBands && cfg.kpiBands.seed) || {};
+    document.querySelectorAll('#cn-admin-kpi-rows .cn-admin-kpi-cut').forEach(function (inp) {
+      var list = seed[inp.getAttribute('data-kpi')] || [];
+      inp.value = list[Number(inp.getAttribute('data-i'))] != null ? list[Number(inp.getAttribute('data-i'))] : '';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));   // the card's Unsaved chip
+    });
+  });
+  var kpiSaveBtn = document.getElementById('cn-admin-save-kpi');
+  if (kpiSaveBtn) kpiSaveBtn.addEventListener('click', function () {
+    var btn = this;
+    btn.disabled = true; btn.textContent = 'Saving…';
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false; btn.textContent = 'Save KPI colours';
+        if (!cnCfgSaveToast_(res, 'KPI colours saved — other open pages follow at their next refresh')) return;
+        cnCfgSaved_('kpi');
+        cnCfgRebase_(cfg, 'kpiBands', res);
+        if (cfg.kpiBands && res.bands) { cfg.kpiBands.live = res.bands; cfg.kpiBands.unreadable = []; }
+        if (empState && res.bands) empState.kpiBands = res.bands;   // this page's own figures
+        var unread = document.querySelector('[data-kpi-unreadable]');
+        if (unread) unread.remove();
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false; btn.textContent = 'Save KPI colours';
+        showToast((err && err.message) || 'Save failed', 'toast-error');
+      })
+      .saveKpiBands(cnCollectKpiBands_(), cnCfgBaseline_(cfg, 'kpiBands', (cfg.kpiBands && cfg.kpiBands.live) || {}));   // F15
+  });
+
   var slaSaveBtn = document.getElementById('cn-admin-save-sla');
   if (slaSaveBtn) slaSaveBtn.addEventListener('click', function () {
     var btn = this;
@@ -17068,6 +17738,41 @@ function cnRenderAdminBody_(cfg) {
   });
 }
 
+/** 28post Batch 1 — the KPI colour rows: four cut-offs per metric, each
+ *  labelled in the colour it ends, and the fifth colour in words. */
+var CN_KPI_ROWS = [
+  { key: 'transfer', label: 'Transfer %', lead: 'lower is better', rel: ['up to', 'up to', 'up to', 'up to'], last: 'above that' },
+  { key: 'coverage', label: 'Note coverage', lead: 'higher is better', rel: ['from', 'from', 'from', 'above'], last: 'at that or lower' },
+];
+var CN_KPI_COLOURS = [['good', 'Green'], ['okay', 'Light green'], ['warn', 'Amber'], ['poor', 'Light red'], ['crit', 'Red']];
+function cnRenderKpiBandRows_(kb) {
+  kb = kb || {};
+  var live = kb.live || {}, seed = kb.seed || {};
+  var bad = (kb.unreadable || []).length;
+  return (bad ? '<div data-kpi-unreadable="1" style="font-size:12px;color:var(--warning-deep);margin-bottom:10px">' + icon('warning', 11) +
+      ' The saved cut-offs could not be read, so these figures are shown with no colour. Fill in the cut-offs and save.</div>' : '') +
+    CN_KPI_ROWS.map(function (m) {
+      var cuts = live[m.key] || [], def = seed[m.key] || [];
+      return '<fieldset class="cn-kpi-row"><legend>' + esc(m.label) + ' <span>' + esc(m.lead) + '</span></legend>' +
+        '<div class="cn-kpi-cuts">' + m.rel.map(function (rel, i) {
+          var c = CN_KPI_COLOURS[i], id = 'cn-kpi-' + m.key + '-' + i;
+          return '<div class="field"><label for="' + id + '"><span class="kpi-t kpi-t-' + c[0] + '">' + c[1] + '</span> ' + rel + '</label>' +
+            '<input type="number" min="0" max="100" step="0.1" id="' + id + '" class="cn-admin-kpi-cut" data-kpi="' + m.key + '" data-i="' + i + '" value="' +
+            (cuts[i] != null ? esc(String(cuts[i])) : '') + '" placeholder="' + (def[i] != null ? esc(String(def[i])) : '') + '"></div>';
+        }).join('') + '<div class="cn-kpi-last"><span class="kpi-t kpi-t-crit">Red</span> ' + esc(m.last) + '</div></div></fieldset>';
+    }).join('');
+}
+/** The rows as saveKpiBands takes them: four values a metric, null where empty
+ *  (the server refuses a half-filled row by name). */
+function cnCollectKpiBands_() {
+  var map = {};
+  CN_KPI_ROWS.forEach(function (m) { map[m.key] = [null, null, null, null]; });
+  document.querySelectorAll('#cn-admin-kpi-rows .cn-admin-kpi-cut').forEach(function (inp) {
+    var v = String(inp.value || '').trim();
+    if (v !== '') map[inp.getAttribute('data-kpi')][Number(inp.getAttribute('data-i'))] = Number(v);
+  });
+  return map;
+}
 /** PURE (M6) — "2 working days" for the editor copy. */
 function drSlaDaysLabelAdmin_(days) {
   var d = Number(days);
@@ -17813,14 +18518,12 @@ var CN_OOP_SEQ = 0;   // INV-156 — a stale search must not overwrite a newer o
  *  sheet and looking for it in the message, so a formatting drift here does not
  *  render slightly differently — it BLOCKS every OOP send with "the inserted
  *  line was edited". Pinned behaviourally against the server function. */
-function cnOopQuoteLine_(name, price, effective, label) {
+function cnOopQuoteLine_(name, price, label) {
   var n = String(name == null ? '' : name).trim();
   var p = String(price == null ? '' : price).trim();
-  var e = String(effective == null ? '' : effective).trim();
   var l = String(label == null ? '' : label).trim();
   if (!n || !p) return '';
-  return n + (l ? ' (' + l + ')' : '') + ' \u2014 ' + p +
-    (e ? ' (price effective ' + e + ')' : '');
+  return n + (l ? ' (' + l + ')' : '') + ' \u2014 ' + p;
 }
 
 /** C9 (cycle 22) — a template (or the win-back text) REPLACES the message,
@@ -17983,7 +18686,7 @@ function cnExtOopInsert_(m, priceIdx) {
   // The label rides the line ONLY when the item has more than one price. A
   // single-price sheet inserts exactly what it did before this existed.
   var label = prices.length > 1 ? String(pr.label || '') : '';
-  var line = cnOopQuoteLine_(m.name, pr.value, m.effective, label);
+  var line = cnOopQuoteLine_(m.name, pr.value, label);
   if (!line) { showToast('That item has no price on file.', 'toast-error'); return; }
   var qs = cnExtOopQuotes_();
   for (var i = 0; i < qs.length; i++) {

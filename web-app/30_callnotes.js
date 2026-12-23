@@ -71,6 +71,7 @@ function submitCallNote(payload) {
   if (!emp) return { success: false, error: 'Employee not found.' };
   const lease = cnAcquireRepLease_(emp);   // 25post — this rep's Sheet, not the project lock
   let notifyAfter = null;
+  let esc = null, escRow = '';   // 28post Batch 4: the escalation, and its index row while the note is not written yet
   try {
 
     const cleaned = sanitizeCallNotePayload_(payload || {});
@@ -86,6 +87,22 @@ function submitCallNote(payload) {
 
     const flagType = sanitizeFlagType_(cleaned.flagType);
     const subform = String(cleaned.subform || '').trim();
+    // 28post Batch 4: the index row is written BEFORE the note, so a note never
+    // says "Escalated" while no manager's log can find it. If it cannot be
+    // written the note is still saved — without the escalation, and said so.
+    let escFailed = '';
+    if (cleaned.subformData && (cleaned.subformData.flags || []).indexOf('escalation') >= 0) {
+      cnEscApply_(cleaned.subformData, 'clear', '', '');
+      try {
+        esc = cnEscOpen_(emp, noteId, dateLocal);
+        escRow = noteId;
+        cnEscApply_(cleaned.subformData, 'open', emp.name || emp.email, timestamp);
+      } catch (e) {
+        esc = null;
+        console.warn('Escalation not recorded: ' + e.message);
+        escFailed = 'The note was saved, but it could not be escalated — your manager does not see it. Press Escalate on the note to try again.';
+      }
+    }
     const subformDataJson = cleaned.subformData
       ? JSON.stringify(cleaned.subformData) : '';
 
@@ -110,9 +127,10 @@ function submitCallNote(payload) {
     // callback "0123…" kept its zero, a "12/5" stayed text.
     cnAssertLeaseLive_(lease);   // FU1: the append is positional
     const newRowIndex = appendRowsTextSafe_(sheet, [row], CN_TEXT_IDX);
+    escRow = '';
 
     writeAuditLog_(emp, 'CallNoteCreate', dateLocal, '', false, 0,
-      `noteId=${noteId}${flagType ? ', flag=' + flagType : ''}`);
+      `noteId=${noteId}${flagType ? ', flag=' + flagType : ''}${esc ? ', escalation=on' : ''}`);
 
     const createdNote = callNoteRowToObject_({ row, rowIndex: newRowIndex });
 
@@ -121,10 +139,15 @@ function submitCallNote(payload) {
       notifyAfter = function () { notifyManagerTrainingQuestion_(emp, cleaned.subformData.trainingQuestion, dateLocal); };
     }
 
-    return { success: true, note: createdNote };
+    const out = { success: true, note: createdNote };
+    if (esc) out.escalation = esc.notice;
+    else if (escFailed) out.escalation = { text: escFailed, warn: true };
+    return out;
   } catch (err) { return { success: false, error: err.message }; }
   finally {
     cnReleaseRepLease_(lease);
+    if (escRow) cnEscCloseQuiet_(escRow, emp.id, emp.email);   // the note was never written: nothing to show a manager
+    if (esc && !escRow) cnEscSendMail_(emp, esc);   // after the lease; it completes esc.notice, which the answer carries
     // M-7: best-effort mail fires only after the global lock is released.
     if (notifyAfter) { try { notifyAfter(); } catch (e) { console.warn('post-lock notify failed: ' + e.message); } }
   }
@@ -306,6 +329,372 @@ function setCallNoteResolved(noteId, resolved) {
   } catch (err) { return { success: false, error: err.message }; }
   finally { cnReleaseRepLease_(lease); }
 }
+// ── 28post Batch 4 (operator 2026-12-22) — escalated notes ─────────────────
+/** PURE (Node-pinned) — the index rows (CN_ESC_HEADERS, append order) as
+ *  {noteId: {noteId, empId, state, openedMs, openedBy, dateLocal, mailed}}.
+ *  `mailed` = {address: ms} for the emails that went out. A manager who RESOLVES
+ *  a note clears their own entry: escalated again after they closed it is news to
+ *  them. The rep resolving their own does not — that would be the way round the
+ *  once-a-day guard. An unknown state changes nothing. */
+function cnEscFold_(rows) {
+  const out = {};
+  const s = function (v) { return String(v == null ? '' : v).trim(); };
+  (rows || []).forEach(function (r) {
+    const id = s(r && r[1]), st = s(r && r[3]).toLowerCase();
+    if (!id || ['open', 'resolved', 'cleared', 'emailed', 'mailfail'].indexOf(st) < 0) return;
+    const e = out[id] || (out[id] = { noteId: id, empId: s(r[2]), state: '', openedMs: 0, openedBy: '', dateLocal: '', mailed: {} });
+    const who = s(r[4]).toLowerCase(), detail = s(r[6]).toLowerCase(), atMs = Number(r[5]) || 0;
+    if (st === 'emailed') { if (detail) e.mailed[detail] = atMs; return; }
+    if (st === 'mailfail') { delete e.mailed[detail]; return; }
+    e.state = st;
+    if (st === 'open') {
+      e.empId = s(r[2]); e.openedMs = atMs; e.openedBy = who;
+      e.dateLocal = (/\d{4}-\d{2}-\d{2}/.exec(detail) || [''])[0];
+    } else if (st === 'resolved' && who) delete e.mailed[who];
+  });
+  return out;
+}
+/** Every index entry. No tab yet is none; a failed read THROWS — "nothing is
+ *  escalated" is not what an unreadable index says. */
+function cnEscEntries_() {
+  const sh = getAdpSS_().getSheetByName(CN_ESC_TAB);
+  const last = sh ? sh.getLastRow() : 0;
+  return last < 2 ? {} : cnEscFold_(sh.getRange(2, 1, last - 1, CN_ESC_HEADERS.length).getValues());
+}
+/** The OPEN entries, newest first — cached a minute, because every log on
+ *  screen asks once a minute. */
+function cnEscOpenEntries_() {
+  const cache = CacheService.getScriptCache();
+  try { const hit = JSON.parse(cache.get(CN_ESC_CACHE_KEY) || 'null'); if (Array.isArray(hit)) return hit; } catch (e) { /* read it */ }
+  const all = cnEscEntries_();
+  const open = Object.keys(all).map(function (k) { return all[k]; }).filter(function (e) { return e.state === 'open'; })
+    .map(function (e) { return { noteId: e.noteId, empId: e.empId, openedMs: e.openedMs, dateLocal: e.dateLocal }; })
+    .sort(function (a, b) { return b.openedMs - a.openedMs; });
+  try { cache.put(CN_ESC_CACHE_KEY, JSON.stringify(open), CN_ESC_CACHE_SEC); } catch (e) { /* uncached: read again next time */ }
+  return open;
+}
+/** One index row. appendRow is atomic, so a rep's lease or the ScriptLock is
+ *  lock enough; two first-ever escalations racing to create the tab both land. */
+function cnEscAppend_(noteId, empId, state, by, detail) {
+  const ss = getAdpSS_();
+  let sh = ss.getSheetByName(CN_ESC_TAB);
+  if (!sh) {
+    try {
+      sh = ss.insertSheet(CN_ESC_TAB);
+      sh.appendRow(sheetSafeRow_(CN_ESC_HEADERS));
+      sh.setFrozenRows(1);
+    } catch (e) {
+      sh = ss.getSheetByName(CN_ESC_TAB);
+      if (!sh) throw e;
+    }
+  }
+  sh.appendRow(sheetSafeRow_([Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
+    String(noteId), String(empId), state, String(by || ''), Date.now(), String(detail || '')]));
+  try { CacheService.getScriptCache().remove(CN_ESC_CACHE_KEY); } catch (e) { /* it lapses within the minute */ }
+}
+/** Best-effort: take a note off the escalated list once the note itself says so
+ *  (or is gone). A miss is harmless for a note that says it is closed — a log
+ *  leaves it out — and for a deleted one leaves a line either person can clear. */
+function cnEscCloseQuiet_(noteId, empId, by, state) {
+  try { cnEscAppend_(noteId, empId, state || 'cleared', by, ''); }
+  catch (e) { console.warn('Escalation index not cleared for ' + noteId + ': ' + e.message); }
+}
+/** PURE (Node-pinned) — is this note's escalation open? Takes the SubformData
+ *  cell or the parsed object. */
+function cnEscIsOpen_(sub) {
+  let o = sub;
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return false; } }
+  return !!(o && Array.isArray(o.flags) && o.flags.indexOf('escalation') >= 0);
+}
+/** PURE (Node-pinned) — write an escalation state onto a note's subformData (in
+ *  place): 'open' flags it, 'resolved' takes the flag off and keeps who closed
+ *  it and when, 'clear' leaves no trace. `who` is a name, as the card shows it. */
+function cnEscApply_(sub, state, who, at) {
+  const flags = (Array.isArray(sub.flags) ? sub.flags : []).filter(function (f) { return f !== 'escalation'; });
+  if (state === 'open') {
+    flags.push('escalation');
+    sub.escalation = { at: at, by: who };
+  } else if (state === 'resolved') {
+    sub.escalation = Object.assign({}, sub.escalation, { resolvedAt: at, resolvedBy: who });
+  } else delete sub.escalation;
+  if (flags.length || Array.isArray(sub.flags)) sub.flags = flags;
+  return sub;
+}
+/** PURE (Node-pinned) — who an escalation goes to: the rep's OWN manager (roster
+ *  column M) and nobody else (operator 2026-12-22). `why` says when nobody can
+ *  be told: 'none' set (their own address counts as none), or the address is
+ *  'notManager' on the roster, whose log could never show it. */
+function cnEscRoute_(emp, managers) {
+  const to = String((emp && emp.managerEmail) || '').trim().toLowerCase();
+  if (!to || to === String((emp && emp.email) || '').trim().toLowerCase()) return { to: '', why: 'none', named: '' };
+  if ((managers || []).indexOf(to) < 0) return { to: '', why: 'notManager', named: to };
+  return { to: to, why: '', named: to };
+}
+/** PURE (Node-pinned) — the guard against repeated emails: true unless this
+ *  address was already emailed about this note inside the gap. */
+function cnEscMailDue_(entry, to, nowMs) {
+  const at = entry && entry.mailed && entry.mailed[String(to || '').toLowerCase()];
+  return !(at && nowMs - at < CN_ESC_MAIL_GAP_MS);
+}
+/** PURE (Node-pinned) — what the rep is told: who sees the note and whether an
+ *  email went out ('sent' | 'repeat' | 'failed' | '' no email). Nobody seeing it
+ *  is a warning, unless the caller is a manager escalating a note of their own. */
+function cnEscNotice_(route, name, mail, isManager) {
+  if (route.why === 'notManager') {
+    return { warn: true, text: 'Escalated, but only you can see it: ' + route.named + ' is your manager on the team roster and is not marked as a manager in this app. Ask an admin to check it.' };
+  }
+  if (!route.to) {
+    return isManager ? { warn: false, text: 'Escalated — it stays at the top of your log until you mark it resolved.' }
+      : { warn: true, text: 'Escalated, but only you can see it: no manager is set for you on the team roster. Ask an admin to set one.' };
+  }
+  const base = 'Escalated — ' + (name || route.to) + ' sees it at the top of their Call Notes log';
+  if (mail === 'sent') return { warn: false, text: base + ' and was emailed.' };
+  if (mail === 'repeat') return { warn: false, text: base + '. They were emailed about this note in the last day, so no second email went out.' };
+  if (mail === 'failed') return { warn: true, text: base + ', but the email to them could not be sent.' };
+  return { warn: false, text: base + '.' };
+}
+/** Record a note as escalated — the caller holds the rep's lease. Appends the
+ *  'open' row (a failure THROWS: the note must not then say "Escalated") and,
+ *  when an email is due, claims it with an 'emailed' row before anything is
+ *  sent, so a second press cannot send another. Returns {noteId, dateLocal,
+ *  route, name, mail, notice}; cnEscSendMail_ sends after the lease is let go. */
+function cnEscOpen_(emp, noteId, dateLocal) {
+  const route = cnEscRoute_(emp, rosterManagerEmails_());
+  const entry = cnEscEntries_()[noteId];
+  let name = '', mail = '';
+  if (route.to) {
+    getEmployeeRosterRows_().forEach(function (r) { if (empRosterEmail_(r).toLowerCase() === route.to) name = String(r[EMP.NAME] || '').trim(); });
+    if (notifyKeep_([route.to], 'escalation').length) mail = cnEscMailDue_(entry, route.to, Date.now()) ? 'due' : 'repeat';   // 26post N — their own choice
+  }
+  // Everything that can fail is read above: past this row the note IS listed.
+  if (!entry || entry.state !== 'open') cnEscAppend_(noteId, emp.id, 'open', emp.email, 'note of ' + dateLocal);
+  if (mail === 'due') {
+    try { cnEscAppend_(noteId, emp.id, 'emailed', emp.email, route.to); }
+    catch (e) { mail = 'failed'; console.warn('Escalation email not claimed: ' + e.message); }   // unclaimed is unsent: a repeat could not be told
+  }
+  return { noteId: noteId, dateLocal: dateLocal, route: route, name: name, mail: mail, notice: cnEscNotice_(route, name, mail, emp.isManager) };
+}
+/** Send what cnEscOpen_ claimed — after the lease, best-effort. It never throws:
+ *  a failed send gives the claim back (the next press may try again) and is said.
+ *  Completes `esc.notice` in place. No word of the note is in the email. */
+function cnEscSendMail_(emp, esc) {
+  const to = esc.route.to;
+  if (esc.mail !== 'due' || !notifyKeep_([to], 'escalation').length) return;
+  try {
+    const line = ' escalated a call note to you. It is at the top of your Call Notes log until one of you marks it resolved.';
+    const more = 'The note may name a patient, so it is not repeated in this email.';
+    const html = buildBrandedEmailHtml_('Escalated call note from ' + emp.name,
+      '<p style="margin:0 0 12px;"><b>' + esc_(emp.name) + '</b>' + esc_(line) + '</p>' +
+      brandedKvRows_([['Rep', emp.name], ['Date of the call', esc.dateLocal]]) +
+      '<p style="margin:12px 0 0;color:' + CN_EMAIL_PALETTE.muted + ';font-size:12px;">' + esc_(more) + '</p>',
+      { tone: 'warn', subLabel: 'Call Notes', statusLabel: 'Escalated',
+        ctaUrl: safeWebAppUrl_('callNotes'), ctaLabel: 'Open your Call Notes log' });
+    appSendMail_({ to: to, subject: 'Escalated call note from ' + emp.name,
+      body: emp.name + line + '\n\nDate of the call: ' + esc.dateLocal + '\n\n' + more + '\n', htmlBody: html });
+    esc.mail = 'sent';
+  } catch (e) {
+    esc.mail = 'failed';
+    console.warn('Escalation email failed: ' + e.message);
+    try { cnEscAppend_(esc.noteId, emp.id, 'mailfail', emp.email, to); } catch (e2) { /* the claim stands: no repeat today */ }
+  }
+  Object.assign(esc.notice, cnEscNotice_(esc.route, esc.name, esc.mail, emp.isManager));
+}
+/** The caller's OWN note: escalate it ('open'), take the escalation back
+ *  ('clear') or mark it resolved ('resolved'). An explicit state, never a
+ *  toggle — a press that repeats one already made changes nothing. OPENING
+ *  writes the index first (a note never says "Escalated" while no log can find
+ *  it) and undoes it when the note cannot be written; CLOSING writes the note
+ *  first, since a log leaves out a note that says it is closed. Returns {success, note, escalation?} or, when
+ *  the note itself is gone, {success, missing}. */
+function setCallNoteEscalation(noteId, state) {
+  const emp = getEmployeeInfo_();
+  if (!emp) return { success: false, error: 'Employee not found.' };
+  const st = String(state || '');
+  if (['open', 'clear', 'resolved'].indexOf(st) < 0) return { success: false, error: 'Unknown escalation state.' };
+  const lease = cnAcquireRepLease_(emp);   // this rep's Sheet, not the project lock
+  let esc = null, noteSaid = false;
+  try {
+    const sheet = getCallNotesSheet_(emp);
+    const located = findCallNoteRow_(sheet, noteId);
+    if (!located && st === 'open') return { success: false, error: 'Note not found.' };
+    const dateLocal = located ? cnDateLocalString_(located.row[CN.DATE_LOCAL]) : '';
+    const closed = st === 'clear' ? 'cleared' : 'resolved';
+    if (!located) {
+      const gone = cnEscEntries_()[noteId];
+      if (gone && gone.state === 'open' && gone.empId === emp.id) cnEscAppend_(noteId, emp.id, closed, emp.email, '');
+      return { success: true, missing: true };
+    }
+    if (st === 'open') esc = cnEscOpen_(emp, noteId, dateLocal);
+    let subformData = null;
+    if (located.row[CN.SUBFORM_DATA]) {
+      try { subformData = JSON.parse(located.row[CN.SUBFORM_DATA]); } catch (e) {}
+    }
+    if (!subformData || typeof subformData !== 'object') subformData = {};
+    noteSaid = cnEscIsOpen_(subformData);
+    if (noteSaid !== (st === 'open')) {
+      cnEscApply_(subformData, st, emp.name || emp.email, Utilities.formatDate(new Date(), empTz_(emp), "yyyy-MM-dd'T'HH:mm:ss"));
+      cnAssertLeaseLive_(lease);   // FU1: the row index is only good while the Sheet is ours
+      sheet.getRange(located.rowIndex, CN.SUBFORM_DATA + 1).setValue(sheetSafe_(JSON.stringify(subformData)));
+      noteSaid = true;
+      writeAuditLog_(emp, st === 'resolved' ? 'CallNoteResolve' : 'CallNoteFlag', dateLocal, '', false, 0,
+        `noteId=${noteId}; ${st === 'resolved' ? 'escalation resolved' : 'escalation=' + (st === 'open' ? 'on' : 'off')}`);
+      if (st !== 'open') cnEscCloseQuiet_(noteId, emp.id, emp.email, closed);
+    }
+    const updatedRow = sheet.getRange(located.rowIndex, 1, 1, CN_HEADERS.length).getValues()[0];
+    const out = { success: true, note: callNoteRowToObject_({ row: updatedRow, rowIndex: located.rowIndex }) };
+    if (esc) out.escalation = esc.notice;
+    return out;
+  } catch (err) {
+    if (esc && !noteSaid) {   // the note does not say it: nobody is told, and the claim on the email is given back
+      if (esc.mail === 'due') { try { cnEscAppend_(noteId, emp.id, 'mailfail', emp.email, esc.route.to); } catch (e) { console.warn('Escalation claim not given back: ' + e.message); } }
+      cnEscCloseQuiet_(noteId, emp.id, emp.email);
+      esc = null;
+    }
+    return { success: false, error: err.message };
+  } finally {
+    cnReleaseRepLease_(lease);
+    if (esc) cnEscSendMail_(emp, esc);   // after the lease; it completes esc.notice, which the answer carries
+  }
+}
+/** The rep's OWN manager marks an escalation resolved. A note that is gone, or a
+ *  Sheet that will not open, does not leave the line on the manager's log for
+ *  good: it is taken off, and `cardStale` says the rep's card could not be told. */
+function managerResolveEscalation(repEmpId, noteId) {
+  const callerEmp = getEmployeeInfo_();
+  if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
+  const target = lookupEmployeeById_(String(repEmpId || '').trim());
+  if (!target) return { success: false, error: 'Employee not found.' };
+  if (!target.managerEmail || target.managerEmail !== String(callerEmp.email || '').trim().toLowerCase()) {
+    return { success: false, error: 'Only this rep\'s own manager on the team roster can resolve their escalation.' };
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    let sheet = null, located = null, cardStale = false;
+    try {
+      sheet = getCallNotesSheetForWrite_(target);
+      located = findCallNoteRow_(sheet, noteId);
+    } catch (e) {
+      if (/^Lock timeout/.test(e.message)) throw e;   // the rep is saving: a moment later it will do
+      cardStale = true;
+    }
+    const entry = cnEscEntries_()[noteId];
+    const listed = !!(entry && entry.state === 'open' && entry.empId === target.id);
+    const dateLocal = located ? cnDateLocalString_(located.row[CN.DATE_LOCAL]) : ((entry && entry.dateLocal) || '');
+    if (!located) {
+      if (!listed) return { success: false, error: 'Note not found.' };
+      cnEscAppend_(noteId, target.id, 'resolved', callerEmp.email, '');
+      writeAuditLog_(target, 'CallNoteResolve', dateLocal, '', false, 0, `noteId=${noteId}; escalation resolved`, callerEmp.email);
+      return { success: true, missing: !cardStale, cardStale: cardStale };
+    }
+    let subformData = null;
+    if (located.row[CN.SUBFORM_DATA]) {
+      try { subformData = JSON.parse(located.row[CN.SUBFORM_DATA]); } catch (e) {}
+    }
+    if (!subformData || typeof subformData !== 'object') subformData = {};
+    if (cnEscIsOpen_(subformData)) {
+      cnEscApply_(subformData, 'resolved', callerEmp.name || callerEmp.email,
+        Utilities.formatDate(new Date(), target.timezone || CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss"));
+      sheet.getRange(located.rowIndex, CN.SUBFORM_DATA + 1).setValue(sheetSafe_(JSON.stringify(subformData)));
+      writeAuditLog_(target, 'CallNoteResolve', dateLocal, '', false, 0, `noteId=${noteId}; escalation resolved`, callerEmp.email);
+    }
+    if (listed) cnEscCloseQuiet_(noteId, target.id, callerEmp.email, 'resolved');   // after the note, as the rep's own does
+    const updatedRow = sheet.getRange(located.rowIndex, 1, 1, CN_HEADERS.length).getValues()[0];
+    return { success: true, note: callNoteRowToObject_({ row: updatedRow, rowIndex: located.rowIndex }) };
+  } catch (err) { return { success: false, error: err.message }; }
+  finally { lock.releaseLock(); }
+}
+/** The open escalations on the CALLER's log: their own notes', and — for a
+ *  manager — those of the reps whose roster column M is the caller TODAY (a rep
+ *  who has moved teams moves with their escalations). Returns {items: [{noteId,
+ *  repId, repName, mine, openedMs, dateLocal, note, state}], total, cap}.
+ *  `state`: 'ok'; 'missing' — the note is no longer in the rep's log (deleted or
+ *  archived); 'unread' — their Sheet would not open just now. Both are LISTED,
+ *  never dropped. A note whose own flag is off was closed a moment ago and is
+ *  left out — and, when it has been closed for a while and the list still has
+ *  it, the list is put right (cnEscHeal_). An unenrolled manager is served too. */
+function getMyEscalations() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Employee not found.' };
+    const byId = {};
+    getEmployeeRosterRows_().forEach(function (r, i) { if (i) byId[String(r[EMP.ID] || '').trim()] = r; });
+    const mineOrTeam = cnEscVisible_(emp, cnEscOpenEntries_(), byId);
+    const sheets = {};
+    const items = [];
+    mineOrTeam.slice(0, CN_ESC_SHOWN).forEach(function (e) {
+      const r = byId[e.empId] || [];
+      const it = { noteId: e.noteId, repId: e.empId, repName: String(r[EMP.NAME] || '').trim() || e.empId, mine: e.empId === emp.id,
+                   openedMs: e.openedMs, dateLocal: e.dateLocal, note: null, state: 'ok' };
+      const sheetId = r.length ? cnEnrolledSheetId_(r) : '';
+      if (!sheetId) it.state = 'missing';
+      else {
+        try {
+          const sheet = sheets[sheetId] || (sheets[sheetId] = getCallNotesSheet_({ id: e.empId, name: it.repName, callNotesSheetId: sheetId }));
+          const located = findCallNoteRow_(sheet, e.noteId);
+          if (!located) it.state = 'missing';
+          else {
+            it.note = callNoteRowToObject_(located);
+            if (!cnEscIsOpen_(it.note.subformData)) { cnEscHeal_({ id: e.empId, name: it.repName, email: empRosterEmail_(r), callNotesSheetId: sheetId }, e); return; }
+          }
+        } catch (err) {
+          it.state = 'unread';
+          console.warn('getMyEscalations: ' + e.empId + ' not read: ' + err.message);
+        }
+      }
+      items.push(it);
+    });
+    return { items: items, total: items.length + Math.max(0, mineOrTeam.length - CN_ESC_SHOWN), cap: CN_ESC_SHOWN };
+  } catch (err) { return { error: err.message }; }
+}
+/** PURE (Node-pinned) — the open entries on this person's log: their own notes',
+ *  and — for a manager — those of the reps whose roster column M is them. The
+ *  log, the count on its tab and the Needs-you line all ask THIS, so a count and
+ *  the list it opens are of the same notes. `byId` = {empId: roster row}. */
+function cnEscVisible_(emp, entries, byId) {
+  const me = String(emp.email || '').trim().toLowerCase();
+  return (entries || []).filter(function (e) {
+    if (e.empId === emp.id) return true;
+    const r = byId[e.empId];
+    return !!(emp.isManager && me && r && String(r[EMP.MANAGER_EMAIL] || '').trim().toLowerCase() === me);
+  });
+}
+/** FO-28-79 (operator 2026-12-23) — how many escalated notes are on the caller's
+ *  log: {count, team} (`team` = those of their reps). Every open window asks
+ *  every few minutes, so it reads the id list alone (cached a minute) and opens
+ *  no rep's Sheet. A failed read is an error, never a zero. */
+function getMyEscalationCount() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Employee not found.' };
+    return cnEscCount_(emp);
+  } catch (err) { return { error: err.message }; }
+}
+function cnEscCount_(emp) {
+  const byId = {};
+  getEmployeeRosterRows_().forEach(function (r, i) { if (i) byId[String(r[EMP.ID] || '').trim()] = r; });
+  const list = cnEscVisible_(emp, cnEscOpenEntries_(), byId);
+  return { count: list.length, team: list.filter(function (e) { return e.empId !== emp.id; }).length };
+}
+/** FO-28-79 — a note says its escalation is closed and the id list still has it
+ *  open (its closing row was never written): the log leaves the note out, but the
+ *  count reads the list and would stay up for good. Take it off. Both are read
+ *  again under the rep's lease — opening writes the list first and the note
+ *  second under that same lease, so neither can be caught half-way. Only an
+ *  entry a few minutes old is looked at. Best-effort. */
+function cnEscHeal_(rep, e) {
+  if (Date.now() - e.openedMs < CN_ESC_HEAL_MS) return;
+  let lease = null;
+  try {
+    lease = cnAcquireRepLease_(rep);
+    const now = cnEscEntries_()[e.noteId];
+    const located = findCallNoteRow_(getCallNotesSheet_(rep), e.noteId);
+    cnAssertLeaseLive_(lease);
+    if (now && now.state === 'open' && located && !cnEscIsOpen_(located.row[CN.SUBFORM_DATA])) cnEscCloseQuiet_(e.noteId, rep.id, '');
+    else CacheService.getScriptCache().remove(CN_ESC_CACHE_KEY);   // the list is right: only its cached copy was old
+  } catch (err) { console.warn('Escalation list not put right for ' + e.noteId + ': ' + err.message); }
+  finally { if (lease) cnReleaseRepLease_(lease); }
+}
 /** PURE (Node-pinned) — the self-delete window's verdict: null when the note
  *  may be deleted, else the message. CN-2 (cycle 23): a timestamp that cannot
  *  be read is REFUSED — the window used to be skipped for it, so a note whose
@@ -346,6 +735,7 @@ function deleteCallNote(noteId) {
 
     const dateLocal = cnDateLocalString_(located.row[CN.DATE_LOCAL]);
     sheet.deleteRow(located.rowIndex);
+    if (cnEscIsOpen_(located.row[CN.SUBFORM_DATA])) cnEscCloseQuiet_(noteId, emp.id, emp.email);   // 28post Batch 4
     writeAuditLog_(emp, 'CallNoteDelete', dateLocal, '', false, 0,
       `noteId=${noteId}`);
     // (Ambient cache is purely TTL-driven now — see INV-43.)
@@ -371,6 +761,7 @@ function managerDeleteCallNote(repEmpId, noteId) {
     if (!located) return { success: false, error: 'Note not found.' };
     const dateLocal = cnDateLocalString_(located.row[CN.DATE_LOCAL]);
     sheet.deleteRow(located.rowIndex);
+    if (cnEscIsOpen_(located.row[CN.SUBFORM_DATA])) cnEscCloseQuiet_(noteId, emp.id, callerEmp.email);   // 28post Batch 4
     cnWinCountBust_(emp.callNotesSheetId, dateLocal);   // 26post S2: a kept past-day count no longer holds
     writeAuditLog_(emp, 'CallNoteDelete', dateLocal, '', false, 0,
       'noteId=' + noteId + '; deletedBy=manager', callerEmp.email);
@@ -2199,6 +2590,16 @@ function managerAggregateUrgent_(dateRange) {
   const roster = getEmployeeRosterRows_();
   const results = [];
   const skippedReps = [];
+  // 28post Batch 3 (operator 2026-12-22): only what is NOT resolved. A note
+  // whose department request(s) are all resolved is done; an urgent request
+  // still open is listed however old it is. A failed read of the requests
+  // lists every flagged note and is said (`requestsUnread`) — never a shorter
+  // list that reads as clear.
+  let states = { byNote: {}, urgentOpen: [] }, requestsUnread = false;
+  try { states = drUrgentNoteStates_(); }
+  catch (e) { requestsUnread = true; console.warn('managerAggregateUrgent_: the Dept Requests could not be read: ' + e.message); }
+  const listed = {};   // noteId → 1: in `results`
+  const openLine = function (depts) { return 'Urgent request to ' + (depts.join(', ') || 'a department') + ' — still open'; };
   for (let r = 1; r < roster.length; r++) {
     const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
     if (!sheetId || !empRosterEmail_(roster[r])) continue;   // FO-26-44 (g03)
@@ -2208,23 +2609,45 @@ function managerAggregateUrgent_(dateRange) {
       const sheet = getCallNotesSheet_({ id: repId, name: repName, callNotesSheetId: sheetId });
       const dr = (dateRange && dateRange.start && dateRange.end) ? dateRange : {};
       const located = readCallNoteRowsInRange_(sheet, dr.start, dr.end);
+      const add = function (note, st) {
+        note.repId = repId; note.repName = repName;
+        if (st && st.urgentDepts.length) note.urgentRequest = openLine(st.urgentDepts);
+        listed[note.noteId] = 1;
+        results.push(note);
+      };
       for (let i = 0; i < located.length; i++) {
         const note = callNoteRowToObject_(located[i]);
         const flags = (note.subformData && Array.isArray(note.subformData.flags)) ? note.subformData.flags : [];
-        if (flags.indexOf('urgent') < 0) continue;
+        const st = states.byNote[note.noteId] || null;
+        if (!(st && st.urgentDepts.length) && (flags.indexOf('urgent') < 0 || (st && !st.open))) continue;
         if (dateRange && dateRange.start && note.dateLocal < dateRange.start) continue;
         if (dateRange && dateRange.end   && note.dateLocal > dateRange.end)   continue;
-        note.repId = repId; note.repName = repName;
-        results.push(note);
+        add(note, st);
       }
+      // This rep's older urgent requests, still open: each one's own note.
+      states.urgentOpen.forEach(function (q) {
+        if (q.byId !== repId || !q.noteId || listed[q.noteId]) return;
+        const at = findCallNoteRow_(sheet, q.noteId);
+        if (at) add(callNoteRowToObject_(at), states.byNote[q.noteId]);
+      });
     } catch (e) {
       console.warn('managerAggregateUrgent_ skipped rep ' + repId + ': ' + e.message);
       skippedReps.push(repName || repId);
     }
   }
+  // An open urgent request whose note could not be read (deleted, archived, the
+  // sender gone or their Sheet unreadable) is still listed, from its own row.
+  states.urgentOpen.forEach(function (q) {
+    if (q.noteId && listed[q.noteId]) return;
+    if (q.noteId) listed[q.noteId] = 1;
+    const at = q.createdMs ? Utilities.formatDate(new Date(q.createdMs), CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss") : '';
+    results.push({ noteId: q.noteId, repId: q.byId, repName: q.byName, timestamp: at, dateLocal: at.slice(0, 10),
+      caller: '', patientAndTrx: q.patientTrx, issue: q.label, resolution: '', flagType: '', subformData: null,
+      urgentRequest: openLine([q.dept].filter(Boolean)) });
+  });
   results.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   // C17 batch-2 (INV-187) — same outcome contract as managerAggregateFlagged_.
-  return { results, skippedReps };
+  return { results, skippedReps, requestsUnread };
 }
 
 
@@ -2241,6 +2664,7 @@ function sanitizeCallNotePayload_(p) {
   // enters the FlagType column (INV-37) and nothing folded it into
   // subformData.flags. Fold the lone urgent in so it renders + digests.
   if (flagsArr.length === 0 && s(p.flagType).toLowerCase() === 'urgent') flagsArr = ['urgent'];
+  if (flagsArr.length === 0 && s(p.flagType).toLowerCase() === 'escalation') flagsArr = ['escalation'];   // 28post Batch 4: the same
   const derivedFromArr = flagsArr.length > 0 ? deriveFlagType_(flagsArr) : '';
   const flagType = derivedFromArr || s(p.flagType).toLowerCase();
   const tagsArr = sanitizeTagsArray_(p.tags);
@@ -2561,7 +2985,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     }
     const drId = drExistingId || Utilities.getUuid();
     const drResolveUrl = getWebAppExecUrl_() + '?resolve=' + encodeURIComponent(drId);
-    const sentHtml = htmlBody + (drTrackable ? drResolveCtaHtml_(drResolveUrl) : '');
+    const sentHtml = htmlBody + (drTrackable ? drResolveCtaHtml_(drResolveUrl, selections.urgent) : '');
 
     // Send first. If MailApp throws, nothing is stamped and the rep sees a clean failure.
     // F(cycle-8): on a MIXED send (real department + 'Other') the resolve
@@ -2634,6 +3058,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     const deptLabel = externalSendFailed
       ? selections.departments.filter(function (d) { return d !== 'Other'; }).join(', ')
       : selections.departments.join(', ');
+    let sentFlags = null;  // 28post Batch 3: the note's flags, its urgent one as the email went out
     let sentTags = null;   // Batch B: the note's tags after the send's tag, for the client's card
     try {
       sheet.getRange(located.rowIndex, CN.EMAILED_AT + 1, 1, 2)
@@ -2654,6 +3079,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
         // live in subformData, no new column).
         mergedSub.tags = cnTagsWithSendTag_(existingSub.tags, cnEmailToolTag_(selections), getArchivedTagsSet_());
         sentTags = mergedSub.tags;
+        // 28post Batch 3: one urgent flag — the note's reads as the email did.
+        delete mergedSub.urgent;
+        mergedSub.flags = sanitizeFlagsArray_(existingSub.flags).filter(function (f) { return f !== 'urgent'; })
+          .concat(selections.urgent ? ['urgent'] : []);
+        sentFlags = mergedSub.flags;
+        if (!sentFlags.length) delete mergedSub.flags;
         sheet.getRange(located.rowIndex, CN.SUBFORM + 1, 1, 2).setValues(sheetSafeRows_([[
           updateInfoToSubformKey_(selections.updateInfo),
           JSON.stringify(mergedSub),
@@ -2694,7 +3125,18 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     // A5: append a NEW open row ONLY when this isn't a re-send of an already-open
     // (note, dept) request — a re-send reuses the prior token (drExistingId), so
     // we skip the append and just audit the re-notification. Surfaced in
-    // Metrics → Dept Requests with elapsed/resolution-time tracking.
+    // Call Notes → Dept Requests with elapsed/resolution-time tracking.
+    // 28post Batch 3: the request's urgency first — it decides how it can be
+    // resolved. The email is out, so a mark that fails is a warning, said.
+    let urgentUnmarked = false;
+    const unmarkedMsg = 'The email says URGENT, but the request could not be marked urgent in Team Tools, so it is not listed first and can be resolved without a comment.';
+    if (drTrackable) {
+      try { drUrgentMark_(drId, selections.urgent, emp.email || getActiveUserEmail_() || ''); }
+      catch (uErr) {
+        urgentUnmarked = !!selections.urgent;
+        console.warn('emailFromCallNote: the urgent mark failed (reqId=' + drId + '): ' + uErr.message);
+      }
+    }
     try {
       if (drTrackable && !drExistingId) {   // F(M-16): 'Other'-only sends are never tracked
         getOrCreateDeptRequestsSheet_().appendRow(sheetSafeRow_([
@@ -2710,11 +3152,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
           '', '', '',   // ReopenedAt, RepliedAt, ReplyVerdict
         ]));
         drBumpCacheGen_();   // a new open request must reach the next list read
-      } else if (drTrackable && drExistingId && drThreadId) {
-        drAddThreadId_(drExistingId, drThreadId);   // 22post D: a re-send may open a second thread
+      } else if (drTrackable && drExistingId) {
+        drBumpCacheGen_();   // 28post Batch 3: a re-send can change its urgency
+        if (drThreadId) drAddThreadId_(drExistingId, drThreadId);   // 22post D: a re-send may open a second thread
       }
       if (drTrackable) writeAuditLog_(emp, 'DeptRequestSent', note.dateLocal, '', false, 0,
-        'reqId=' + drId + '; dept=' + (deptLabel || '(none)') + (drExistingId ? '; resend' : ''));
+        'reqId=' + drId + '; dept=' + (deptLabel || '(none)') + (drExistingId ? '; resend' : '') + (selections.urgent ? '; urgent' : ''));
     } catch (drErr) {
       console.warn('emailFromCallNote: dept-request auto-log failed (noteId=' +
         noteId + '): ' + drErr.message);
@@ -2724,11 +3167,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     // would DUPLICATE it) with an explicit warning naming what failed. The
     // client surfaces `warning` as a warn toast.
     if (externalSendFailed) {
-      return { success: true, emailedAt, recipients: recipientList.internalTo, subject, tags: sentTags,
+      return { success: true, emailedAt, recipients: recipientList.internalTo, subject, tags: sentTags, flags: sentFlags,
         warning: 'The department copy was sent, but the external/Other copy failed (' +
-          externalSendFailed + '). Send to the external recipient separately — do NOT re-send the whole email (the department already has it).' };
+          externalSendFailed + '). Send to the external recipient separately — do NOT re-send the whole email (the department already has it).' + (urgentUnmarked ? ' ' + unmarkedMsg : '') };
     }
-    return { success: true, emailedAt, recipients: recipientList.to, subject, tags: sentTags };
+    return Object.assign({ success: true, emailedAt, recipients: recipientList.to, subject, tags: sentTags, flags: sentFlags },
+      urgentUnmarked ? { warning: 'Email sent. ' + unmarkedMsg } : {});
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
 }
@@ -2744,6 +3188,7 @@ function sanitizeEmailSelections_(payload) {
     individualEmail: s(payload.individualEmail),
     updateInfo:      s(payload.updateInfo),
     callbackNeeded:  !!payload.callbackNeeded,
+    urgent:          payload.urgent === true,   // 28post Batch 3
     overwriteResolution: !!payload.overwriteResolution,
     shippingDetails: obj(payload.shippingDetails),
     closeDetails:    obj(payload.closeDetails),
@@ -2845,6 +3290,7 @@ function callDataFromNote_(note) {
 function buildEmailSubject_(selections, patientName) {
   let subjectUpdate = selections.updateInfo;
   if (!subjectUpdate || !subjectUpdate.trim()) subjectUpdate = 'Update';
+  const urgentPre = selections.urgent ? DR_URGENT_SUBJECT : '';   // 28post Batch 3
 
   const canon = subjectUpdate.toLowerCase();
   if (canon === 'close order')       subjectUpdate = 'Close Order';
@@ -2860,11 +3306,11 @@ function buildEmailSubject_(selections, patientName) {
     const middle = month ? `${month} ` : '';
     subjectUpdate = `${prefix}${middle}Resupply`.trim();
     subjectUpdate = subjectUpdate.charAt(0).toUpperCase() + subjectUpdate.slice(1);
-    let fullSubject = `${subjectUpdate}: ${patientName}`;
+    let fullSubject = `${urgentPre}${subjectUpdate}: ${patientName}`;
     if (dob) fullSubject += `, DOB: ${dob}`;
     return fullSubject;
   }
-  return `${subjectUpdate}: ${patientName}`;
+  return `${urgentPre}${subjectUpdate}: ${patientName}`;
 }
 function generateOOPResolutionText_(selections) {
   const oop = selections.oopDetails;
@@ -2873,25 +3319,32 @@ function generateOOPResolutionText_(selections) {
   let paymentStatus = 'Need to Collect Total';
   if (ship.patResp === 'Collected') paymentStatus = 'Collected Total';
   else if (ship.patResp === 'N/A')   paymentStatus = 'Total (N/A)';
-  let text = `OOP Order Processed`;
-  const taxFmt = (String(oop.taxAmt || '').charAt(0) === '$')
-    ? oop.taxAmt : '$' + oop.taxAmt;
-  // Sales-tax leg gated by the oopSalesTax feature toggle (Admin).
-  const taxBit = getFlag_('oopSalesTax') ? ` + Est. Sales Tax: ${taxFmt}` : '';
+  // 28post Batch 5 (operator 2026-12-22): one detail to a row; a blank one is
+  // left out — the order and shipping blocks above show every field.
+  const lines = ['OOP Order Processed', `${paymentStatus}: $${oop.totalCost}`];
   if (oop.source === 'sheet') {
-    // 26post O1: the item, its method and the sheet's price, as verified.
-    text += `\n${paymentStatus}: $${oop.totalCost} (${oop.qty} × ${oop.item}${oop.code ? ' ' + oop.code : ''}` +
-      `${oop.method ? ', ' + oop.method : ''} @ ${oop.unitPrice}${taxBit})`;
+    // 26post O1: the item, its method and the sheet's price, as verified —
+    // 28post Batch 6: several items, one to a row.
+    const items = oopOrderItems_(oop), it = items[0] || {};
+    if (items.length > 1) {
+      items.forEach(function (x, i) {
+        lines.push(`Item ${i + 1}: ${x.qty} × ${x.item}${x.code ? ' ' + x.code : ''}${x.method ? ', ' + x.method : ''}, ${x.unitPrice} each = $${x.subtotal}`);
+      });
+    } else {
+      lines.push(`Item: ${it.qty} × ${it.item}${it.code ? ' ' + it.code : ''}`);
+      if (it.method) lines.push(`Delivery method: ${it.method}`);
+      lines.push(`Unit price: ${it.unitPrice}`);
+    }
   } else {
-    text += `\n${paymentStatus}: $${oop.totalCost} (Base: $${oop.baseCost}${taxBit} + Ship: $${oop.shippingCost})`;
+    lines.push(`Base cost: $${oop.baseCost}`, `Shipping: $${oop.shippingCost}`);
   }
-  text += `\nVerified Addr: ${ship.verifiedAddr ? 'Yes' : 'No'}`;
-  if (ship.verifiedAddrText) text += ` (${ship.verifiedAddrText})`;
-  text += ` | Loc: ${ship.patientLoc}`;
-  text += ` | Docs: ${ship.docsTo}`;
-  if (ship.deliveryEmail) text += ` (${ship.deliveryEmail})`;
-  if (ship.specialNote) text += `\nNote: ${ship.specialNote}`;
-  return text;
+  // Sales-tax leg gated by the oopSalesTax feature toggle (Admin).
+  if (getFlag_('oopSalesTax')) lines.push(`Est. sales tax: ${String(oop.taxAmt || '').charAt(0) === '$' ? oop.taxAmt : '$' + oop.taxAmt}`);
+  lines.push(`Verified address: ${ship.verifiedAddr ? 'Yes' : 'No'}${ship.verifiedAddrText ? ' (' + ship.verifiedAddrText + ')' : ''}`);
+  if (ship.patientLoc) lines.push(`Patient location: ${ship.patientLoc}`);
+  if (ship.docsTo || ship.deliveryEmail) lines.push(`Docs to: ${ship.docsTo || ''}${ship.deliveryEmail ? ' (' + ship.deliveryEmail + ')' : ''}`);
+  if (ship.specialNote) lines.push(`Note: ${ship.specialNote}`);
+  return lines.join('\n');
 }
 /** Marker text formatting — the SERVER twin of the client cnFmtHtml_
  *  (cn/script_callnotes.html); the three marker regexes are pinned
@@ -2976,6 +3429,13 @@ function buildCallNoteEmailHtml_(callData, selections) {
   const updateBanner =
     `<div style="background:${tplSoft};border-left:4px solid ${tplColor};border-radius:6px;padding:14px 16px;margin:14px 0;">${updateBannerInner}</div>`;
 
+  // ── Urgent banner (28post Batch 3) — first in the body, a solid red band ──
+  const urgentHtml = selections.urgent
+    ? `<div style="background:${P.danger};color:${P.paperCard};padding:12px 16px;border-radius:6px;margin:0 0 16px;">` +
+      `<div style="font-size:16px;font-weight:700;letter-spacing:.06em;">URGENT</div>` +
+      `<div style="font-size:13px;margin-top:2px;">Please handle this request first.</div></div>`
+    : '';
+
   // ── Callback banner ─────────────────────────────────────────────────
   const callbackHtml = callbackNeeded
     ? `<div style="background:${P.warnSoft};color:${P.warnDeep};padding:10px 14px;border-radius:6px;` +
@@ -2991,10 +3451,14 @@ function buildCallNoteEmailHtml_(callData, selections) {
 
   // ── Resolution overrides ────────────────────────────────────────────
   let resolutionText = callData.resolution || '';
+  resolutionText = cnFmtEmailHtml_(esc_(resolutionText));
   if (updateInfo === 'OOP Order' && oopDetails && shippingDetails) {
-    resolutionText = cnNlBr_(esc_(generateOOPResolutionText_(selections)));
-  } else {
-    resolutionText = cnFmtEmailHtml_(esc_(resolutionText));
+    // 28post Batch 5: what the rep wrote comes FIRST and the order's details go
+    // under it, a row each. The details used to replace the rep's words.
+    const orderRows = cnNlBr_(esc_(generateOOPResolutionText_(selections)));
+    resolutionText = String(callData.resolution || '').trim()
+      ? `<div>${resolutionText}</div><div style="margin-top:8px;padding-top:8px;border-top:1px solid ${P.line};">${orderRows}</div>`
+      : orderRows;
   }
 
   // ── Call Details table — UMS navy header + pale-blue alternating rows
@@ -3043,6 +3507,7 @@ function buildCallNoteEmailHtml_(callData, selections) {
     `<div style="background:${P.paper};padding:24px;font-family:'Inter',-apple-system,Helvetica,Arial,sans-serif;color:${P.ink};">` +
       `<div style="max-width:680px;margin:0 auto;background:${P.paperCard};border:1px solid ${P.line};border-radius:10px;padding:24px 26px;">` +
         logoBar +
+        urgentHtml +
         `<h2 style="margin:0 0 6px;font-family:'Inter Tight','Inter',sans-serif;font-size:20px;font-weight:600;letter-spacing:-.01em;color:${P.brand};">Update for ${esc_(callData.patientAndTrx)}</h2>` +
         `<p style="margin:0 0 14px;color:${P.muted};font-size:13px;">Hello team — please see the following update for this order.</p>` +
         callbackHtml +
@@ -3124,13 +3589,16 @@ function renderResupplyDetailsHtml_(d, P) {
     `</div>`
   );
 }
-/** PURE (Node-pinned) — 26post O1: the delivery-area line an OOP Order carries. */
+/** PURE (Node-pinned) — 26post O1, two parts since 28post Batch 5: the
+ *  delivery-area answer an OOP Order carries — {head, lines[]}, the answer and
+ *  then its reasons, one to a row. */
 function oopOrderEligText_(e) {
   const el = oopOrderElig_(e);
-  if (el.verdict === 'yes') return 'Inside the delivery area' + (el.why ? ' — ' + el.why : '');
-  if (el.verdict === 'no') return 'OUTSIDE the delivery area' + (el.why ? ' — ' + el.why : '') + (el.confirmed ? ' (the rep confirmed the customer was told)' : '');
-  if (el.verdict === 'unknown') return 'Could not be decided' + (el.why ? ' — ' + el.why : '');
-  return 'Not checked';
+  const lines = el.why ? el.why.split('\n').map(function (t) { return t.trim(); }).filter(Boolean) : [];
+  if (el.verdict === 'yes') return { head: el.near ? 'Inside the delivery area, but close to the limit' : 'Inside the delivery area', lines: lines };
+  if (el.verdict === 'no') return { head: 'OUTSIDE the delivery area', lines: lines.concat(el.confirmed ? ['The customer was told (confirmed by the rep)'] : []) };
+  if (el.verdict === 'unknown') return { head: 'Could not be decided', lines: lines };
+  return { head: 'Not checked', lines: [] };
 }
 function renderOopDetailsHtml_(d, P) {
   if (d && d.source === 'sheet') return renderOopSheetOrderHtml_(d, P);
@@ -3159,28 +3627,39 @@ function renderOopDetailsHtml_(d, P) {
 /** 26post O1 — an OOP Order picked from the pricing sheet: the item and code,
  *  the delivery method (the sheet's own column name), the unit price as the
  *  sheet displays it, the quantity, the totals, and the delivery-area answer.
- *  Every value esc_'d (g37). */
+ *  28post Batch 6: several items are numbered, each with its own figures and
+ *  delivery area, and the order's figures follow the last. Every value esc_'d (g37). */
 function renderOopSheetOrderHtml_(d, P) {
   const row = (k, v, strong) => `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};width:38%;">${esc_(k)}</td>` +
     `<td style="padding:5px 8px;${strong ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${v}</td></tr>`;
   let taxDisplay = String(d.taxAmt || '');
   if (taxDisplay && taxDisplay.charAt(0) !== '$' && !isNaN(parseFloat(taxDisplay))) taxDisplay = '$' + taxDisplay;
-  const elig = oopOrderElig_(d.elig);
+  const items = oopOrderItems_(d), many = items.length > 1;
+  const areaRow = function (it) {
+    const out = oopOrderElig_(it.elig).verdict === 'no', area = oopOrderEligText_(it.elig);
+    return `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};vertical-align:top;">Delivery area</td><td style="padding:5px 8px;">` +
+      `<div style="font-weight:700;${out ? 'color:' + P.warnDeep + ';' : ''}">${esc_(area.head)}</div>` +
+      area.lines.map(function (t) { return `<div style="font-size:12px;margin-top:2px;">${esc_(t)}</div>`; }).join('') + `</td></tr>`;
+  };
+  const code = (it) => (it.code ? ` <span style="font-weight:400;color:${P.muted};">(${esc_(it.code)})</span>` : '');
+  const figures = (it) => (it.method ? row('Delivery method', esc_(it.method)) : '') + row('Unit price', esc_(it.unitPrice || '')) + row('Quantity', esc_(it.qty));
+  const tax = getFlag_('oopSalesTax') ? row('Est. Sales Tax', esc_(taxDisplay)) : '';
+  const total = `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>`;
+  const body = many
+    ? items.map(function (it, i) {
+        return `<tr><td colspan="2" style="padding:${i ? '9' : '5'}px 8px 3px;font-weight:700;${i ? 'border-top:1px solid #e7bda3;' : ''}">${i + 1}. ${esc_(it.item || '')}${code(it)}</td></tr>` +
+          figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + areaRow(it);
+      }).join('') +
+      (tax ? `<tr><td style="padding:9px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">All items</td><td style="padding:9px 8px 5px;border-top:1px solid #e7bda3;">$${esc_(d.subtotal || '')}</td></tr>` + tax : '') + total
+    : items.map(function (it) {
+        return row('Item', esc_(it.item || '') + code(it)) + figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + tax + total + areaRow(it);
+      }).join('');
   return (
     `<div style="background:${P.warnSoft};border:1px solid #e7bda3;` +
     `padding:14px;border-radius:8px;margin:14px 0;border-left:3px solid ${P.warn};">` +
-      `<h3 style="margin:0 0 8px;font-family:'Inter Tight','Inter',sans-serif;font-size:15px;color:${P.warnDeep};font-weight:600;">OOP Order</h3>` +
-      `<table style="width:100%;border-collapse:collapse;font-size:13px;color:${P.ink};">` +
-        row('Item', esc_(d.item || '') + (d.code ? ` <span style="color:${P.muted};">(${esc_(d.code)})</span>` : '')) +
-        (d.method ? row('Delivery method', esc_(d.method)) : '') +
-        row('Unit price', esc_(d.unitPrice || '') + (d.effective ? ` <span style="color:${P.muted};font-size:.85em;">(price effective ${esc_(d.effective)})</span>` : '')) +
-        row('Quantity', esc_(d.qty)) +
-        row('Subtotal', '$' + esc_(d.subtotal || '')) +
-        (getFlag_('oopSalesTax') ? row('Est. Sales Tax', esc_(taxDisplay)) : '') +
-        `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>` +
-        `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};">Delivery area</td><td style="padding:5px 8px;${elig.verdict === 'no' ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${esc_(oopOrderEligText_(elig))}</td></tr>` +
-      `</table>` +
-      `<div style="margin-top:6px;font-size:11px;color:${P.muted};">Price read from the OOP pricing sheet when this email was sent.</div>` +
+      `<h3 style="margin:0 0 8px;font-family:'Inter Tight','Inter',sans-serif;font-size:15px;color:${P.warnDeep};font-weight:600;">OOP Order${many ? ' — ' + items.length + ' items' : ''}</h3>` +
+      `<table style="width:100%;border-collapse:collapse;font-size:13px;color:${P.ink};">` + body + `</table>` +
+      `<div style="margin-top:6px;font-size:11px;color:${P.muted};">${many ? 'Prices' : 'Price'} read from the OOP pricing sheet when this email was sent.</div>` +
     `</div>`
   );
 }
@@ -3190,6 +3669,10 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   const lines = [];
   lines.push(subject);
   lines.push('');
+  if (selections.urgent) {   // 28post Batch 3
+    lines.push('** URGENT — please handle this request first **');
+    lines.push('');
+  }
   lines.push(`Hello team — please see the following update for this order.`);
   lines.push('');
   if (selections.callbackNeeded) {
@@ -3202,17 +3685,27 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   }
   if (selections.oopDetails && selections.oopDetails.source === 'sheet') {
     // 26post O1: an order picked from the pricing sheet.
-    const d = selections.oopDetails;
+    const d = selections.oopDetails, items = oopOrderItems_(d), many = items.length > 1;
+    const area = function (it) {
+      const a = oopOrderEligText_(it.elig);
+      lines.push(`  Delivery area: ${a.head}`);
+      a.lines.forEach(function (t) { lines.push(`    ${t}`); });
+    };
     lines.push('');
-    lines.push('OOP Order:');
-    lines.push(`  Item:        ${d.item}${d.code ? ' (' + d.code + ')' : ''}`);
-    if (d.method) lines.push(`  Delivery:    ${d.method}`);
-    lines.push(`  Unit price:  ${d.unitPrice}${d.effective ? ' (price effective ' + d.effective + ')' : ''}`);
-    lines.push(`  Quantity:    ${d.qty}`);
-    lines.push(`  Subtotal:    $${d.subtotal}`);
+    lines.push(many ? `OOP Order (${items.length} items):` : 'OOP Order:');
+    items.forEach(function (it, i) {
+      if (i) lines.push('');
+      lines.push(`  ${many ? 'Item ' + (i + 1) + ':     ' : 'Item:       '} ${it.item}${it.code ? ' (' + it.code + ')' : ''}`);
+      if (it.method) lines.push(`  Delivery:    ${it.method}`);
+      lines.push(`  Unit price:  ${it.unitPrice}`);
+      lines.push(`  Quantity:    ${it.qty}`);
+      lines.push(`  Subtotal:    $${it.subtotal}`);
+      if (many) area(it);
+    });
+    if (many) lines.push('');
     if (getFlag_('oopSalesTax')) lines.push(`  Sales Tax:   ${String(d.taxAmt).charAt(0) === '$' ? d.taxAmt : '$' + d.taxAmt}`);
     lines.push(`  Total:       $${d.totalCost}`);
-    lines.push(`  Delivery area: ${oopOrderEligText_(d.elig)}`);
+    if (!many && items.length) area(items[0]);
   } else if (selections.oopDetails) {
     const d = selections.oopDetails;
     lines.push('');
@@ -3257,6 +3750,10 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   lines.push(`Transferred:   ${callData.transferredTo}`);
   if (selections.updateInfo && selections.updateInfo.toLowerCase() === 'oop order' && selections.oopDetails && selections.shippingDetails) {
     lines.push(`Resolution:`);
+    if (String(callData.resolution || '').trim()) {   // 28post Batch 5: the rep's words first
+      lines.push(String(callData.resolution).trim().split('\n').map(l => '  ' + l).join('\n'));
+      lines.push('');
+    }
     lines.push(generateOOPResolutionText_(selections).split('\n').map(l => '  ' + l).join('\n'));
   } else {
     lines.push(`Resolution:    ${callData.resolution}`);
@@ -4495,9 +4992,10 @@ function sendCallNotesWeeklyDigests() {
   });
 }
 /** Daily safety-net digest of urgent-flagged notes to MANAGER_EMAILS. 'urgent'
- *  is a secondary flag (subformData.flags[], INV-75/77) with no resolved state,
- *  so unlike the action/training/review digests this is a rolling "recent
- *  urgent items" view. Reuses sendManagerFlagDigest_ with an 'Urgent' label.
+ *  is a secondary flag (subformData.flags[], INV-75/77); since 28post Batch 3 it
+ *  is resolved when its department request is: a resolved one drops out, an open
+ *  urgent request stays until it is resolved, and a flag with no request is
+ *  listed for the window. Reuses sendManagerFlagDigest_ with an 'Urgent' label.
  *  Best-effort (INV-36) and manager-gated (top-level trigger target reachable
  *  via google.script.run, INV-44). The live cards remain the real-time path;
  *  this is the catch-it-by-morning backstop. */
@@ -4530,9 +5028,9 @@ function sendCallNotesUrgentDigest() {
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
     // Cover the previous calendar day through today (manager tz) so nothing
     // filed since roughly the last daily run is missed without persistent
-    // last-run state. A note may surface in two consecutive digests — benign
-    // (urgent has no resolved state, so this doubles as a reminder until it
-    // ages out of the window).
+    // last-run state. A note may surface in two consecutive digests — benign: it
+    // doubles as a reminder until its request is resolved (28post Batch 3) or, a
+    // flag with no request, until it ages out of the window.
     // 26post R1: "the previous calendar day" is the last day this digest went
     // out — Friday, on a Monday — so a weekend's urgent notes are not lost.
     const start = day.since;
@@ -4542,9 +5040,11 @@ function sendCallNotesUrgentDigest() {
     const urgent = managerAggregateUrgent_(dateRange);
     const skipped = urgent.skippedReps || [];
     const count = (urgent.results || []).length;
-    const toU = (count > 0 || skipped.length > 0) ? notifyKeep_(mgrEmails, 'flagDigests', 'urgent', count) : [];   // 26post N
-    if ((count > 0 || skipped.length > 0) && toU.length) {
-      const sentU = sendManagerFlagDigest_(toU, 'Urgent', urgent.results || [], dateRange, urgent.skippedReps);
+    // 28post Batch 3: requests that could not be read is not "nothing urgent".
+    const unread = !!urgent.requestsUnread;
+    const toU = (count > 0 || skipped.length > 0 || unread) ? notifyKeep_(mgrEmails, 'flagDigests', 'urgent', count) : [];   // 26post N
+    if ((count > 0 || skipped.length > 0 || unread) && toU.length) {
+      const sentU = sendManagerFlagDigest_(toU, 'Urgent', urgent.results || [], dateRange, urgent.skippedReps, unread ? URGENT_REQUESTS_UNREAD : '');
       if (sentU && sentU.error) {
         // F4 (cycle 25): nothing was sent — a failed run, and the heartbeat withheld.
         logDigestDelivery_('urgent', toU, 'failed', count, sentU.error);   // G3
@@ -4552,7 +5052,7 @@ function sendCallNotesUrgentDigest() {
         return { outcome: automationOutcome_('failed', 'the urgent digest could not be sent: ' + sentU.error) };
       }
       logDigestDelivery_('urgent', toU, 'sent', count, skipped.length ? 'incomplete — ' + skipped.length + ' rep Sheet(s) unreadable' : '');   // G3
-    } else if (!(count > 0 || skipped.length > 0)) {
+    } else if (!(count > 0 || skipped.length > 0 || unread)) {
       logDigestDelivery_('urgent', mgrEmails, 'empty', 0, 'no urgent notes');   // G3
     }
     stampDigestLastRun_('urgent');
@@ -4561,6 +5061,7 @@ function sendCallNotesUrgentDigest() {
     if (skipped.length) {
       return { outcome: automationOutcome_('partial', skipped.length + ' rep Call Notes Sheet(s) could not be read, so the urgent digest went out incomplete: ' + skipped.join(', '), skipped) };
     }
+    if (unread) return { outcome: automationOutcome_('partial', 'the Dept Requests could not be read, so the urgent digest may list resolved requests and miss older open ones') };
     return { outcome: automationOutcome_('ok') };
   });
 }
@@ -4581,19 +5082,22 @@ function sendCallNotesUrgentDigest() {
 //  Sends nothing to a manager with no overdue training AND no overdue docs in
 //  their scope. Best-effort throughout (INV-14); never throws.
 // ════════════════════════════════════════════════════════════════════════════
-function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps) {
+/** What the urgent digest says when the requests could not be read. */
+const URGENT_REQUESTS_UNREAD = 'The Dept Requests could not be read, so some of these may already be resolved and an older urgent request may be missing.';
+function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps, caution) {
   const P = CN_EMAIL_PALETTE;
   // C17 batch-2 (INV-187) — reps whose Sheets could not be read ride the
   // digest as an explicit warning; an empty-but-unreadable queue sends a
   // warning-only digest instead of silence (a failed read is not an empty
   // queue). Additive optional arg — 4-arg callers behave exactly as before.
   const skipped = Array.isArray(skippedReps) ? skippedReps : [];
-  const skipHtml = skipped.length
+  // 28post Batch 3: `caution` is one more sentence of the same kind.
+  const skipHtml = (caution ? `<p style="color:${P.warnDeep};font-size:12px;margin:10px 0 0;">&#9888; ${esc_(caution)}</p>` : '') + (skipped.length
     ? `<p style="color:${P.warnDeep || P.muted};font-size:12px;margin:10px 0 0;">&#9888; ${skipped.length} rep Sheet(s) could not be read (${esc_(skipped.join(', '))}) — this digest may be incomplete.</p>`
-    : '';
-  const skipText = skipped.length
+    : '');
+  const skipText = (caution ? '\n\n! ' + caution : '') + (skipped.length
     ? `\n\n! ${skipped.length} rep Sheet(s) could not be read (${skipped.join(', ')}) — this digest may be incomplete.`
-    : '';
+    : '');
   // Training-flagged notes may carry a free-text question in subformData.trainingQuestion
   // (set client-side when the rep picks the training flag). Surface it inline so the
   // manager sees the actual question instead of having to open each note.
@@ -4629,6 +5133,7 @@ function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps) 
         `<br><span style="color:${P.muted};font-size:12px;">${cnFmtEmailHtml_(esc_(n.issue || ''))}</span>` +
         (n.resolution ? `<br><span style="color:${P.muted};font-size:12px;">→ ${esc_(n.resolution)}</span>` : '') +
         qLine + rLine + cLine +
+        (n.urgentRequest ? `<br><span style="color:${P.dangerDeep};font-size:12px;font-weight:600;">${esc_(n.urgentRequest)}</span>` : '') +
       `</td>` +
       `</tr>`;
   }).join('');
@@ -4641,7 +5146,8 @@ function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps) 
            (n.resolution ? `\n    → ${n.resolution}` : '') +
            (q ? `\n    Q: ${q}` : '') +
            (reply ? `\n    A: ${reply}` : '') +
-           (comment ? `\n    Comment: ${comment}` : '');
+           (comment ? `\n    Comment: ${comment}` : '') +
+           (n.urgentRequest ? `\n    ${n.urgentRequest}` : '');
   }).join('\n\n');
 
   // Operator 2026-08-13 (email-alignment audit): shares the branded chrome

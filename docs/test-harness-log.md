@@ -5685,3 +5685,56 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Editor suite:** unchanged; not run.
 - **Bite-checks:** fourteen, all bite, each scoped with `--fn`.
 - **NOT verified:** nothing ran in a deployed project; S274 was not walked.
+
+## 28post Batch 1 — KPI colours (operator 2026-12-22)
+
+- **Pure:** the "28post Batch 1" pins drive the five-step rule at every boundary, `saveKpiBands` (its refusals, the merge, a conflict, an unreadable store), the tone of one figure on Stats and on the Dashboard, and measure each `--kpi-*` pair's contrast in both modes. FO-28-75 extends them to the Team table's Transfer % column (each tone, "—" with no transfer row, its copy, its sort) and to the OKLab distance between green and light green.
+- **`kpiCoreInto_(ctx)`** loads the shared tone functions into a vm context; a test that draws a Stats or Dashboard figure needs it.
+- **Rewritten, not relaxed:** the pins on `dashPctTone_` and its 5-point slack; the Team table's two copied-column lists, which name the new column.
+- **DOM:** one new drive, the Admin → Config card — fill in, save, refused order, emptied metric.
+- **Visual:** no new scenario. The Team table is wider by a column; its scroll cue and pinned Rep column (Cycle 28 F88) are unchanged.
+- **Editor suite:** `saveKpiBands` joined the admin-gate list and `KPI_BANDS` the stashed properties; not run.
+- **Bite-checks for the follow-on:** three, all bite. The sort pin did not at first: its reps were listed in an order a tie would also give, so the one with no rate goes first now.
+- **NOT verified:** nothing ran in a deployed project; S275 was not walked.
+
+## 28post Batches 2 and 3 — Dept Request comments and Urgent (operator 2026-12-22)
+
+- **Pure:** the "28post Batch 2" pins drive the comment through the one writer (kept, refused over the limit, could not be kept, already resolved), the reply in both formats, the email link's page and the Expand read; no audit row or log line holds the words. The "28post Batch 3" pins drive the comment rule by every path, the hold on a department's reply with the re-check under the lock, the mark (written on change only, latest wins, an unread tab refuses), the subject and banner in the preview and the send, the managers' list, and the word rule over a grid of phrases.
+- **DOM:** the dialog (cancel, a failure that gives the words back, the required comment), Replies to check behind a redraw, the Urgent flag following the Issue and the composer's box. **The harness does not run inline `on…` attributes**: a `change` event on an element whose handler is an attribute does nothing, so the drive checks the attribute and calls the handler.
+- **Answer a recorded call through `flushSuccess` / `flushFailure`.** Calling the record's own `.failure(err)` runs the handler but leaves the call pending, so the next `pending('<rpc>')[0]` is still the old one.
+- **Rewritten, not relaxed:** the pins and DOM tests on the one-press resolve, which now go through the dialog, and the test doubles of the resolve writer, which must supply the urgent marks.
+- **Visual:** ten new scenarios (`deptreq-resolve-*`, `deptreq-said-*`, `deptreq-urgent-*`, `composer-urgent-*`). The mock's first request is urgent, and its resolve refuses one with no comment. The email and the link's page are built by the server, so they were looked at by rendering the server's own output, not by a scenario.
+- **Editor suite:** `test_deptReq_incomingAndMemberResolve` leaves a comment and covers an urgent request; the clean-up removes both tabs' test rows by key; not run.
+- **Bite-checks:** ten for Batch 2 and sixteen for Batch 3, all bite, each in its own worktree.
+- **NOT verified:** nothing ran in a deployed project; S276 and S277 were not walked.
+
+## 28post Batch 5 — the OOP email tool (operator 2026-12-22)
+
+- **Pure:** the "28post B5" pins drive the short answer over a yes, a near yes, a no, an unreadable note and an excluded item; the Resolution in both formats (the rep's words, a row each, nothing blank, nothing unescaped); the list of missing fields; and that the tutorial link names a section and a heading the repo's handbook has.
+- **DOM:** the marks (all at once, each cleared by work on its own field, none left over from the last press), "Go back" on a blank Patient & TRX, the hints, and the tutorial with its Escape and a late search answer.
+- **Rewritten, not relaxed:** the pins on the old resolution text, the long delivery-area wording and the effective date (NLBR, CMP-4, A-1, the O1 pins, FO-28-1).
+- **Visual:** seven new scenarios (`cn-oop-near-*`, `cn-oop-missing-*`, `cn-oop-outside-marked-*`, `cn-oop-tutorial-*`). They found two layout faults: the tick box drawn above its words (there since 26post O1) and a doubled outline on a marked input. **`counts.mjs` counts the literal entries of `SCENARIOS`**, so entries made in a loop are miscounted: write each one out.
+- **Editor suite:** the two `generateOOPResolutionText_` tests expect the new rows; not run.
+- **Bite-checks:** twenty-four. Twenty-one bit at once; three showed that nothing checked "close to the limit" from the window to the email. Pins added, and all three bite.
+- **NOT verified:** nothing ran in a deployed project; S278 was not walked.
+
+## 28post Batch 4 — Escalate to manager; urgent in more lists (operator 2026-12-22)
+
+- **Pure:** the "28post Batch 4" pins drive the list's fold (latest state wins, an unknown one changes nothing), the route over every column M case, the 24-hour rule with a failed send and a manager's own resolve, each endpoint's refusals, both orders of writing with a failure between them, and that no email, audit row or list row holds a word of the note. The "FO-28-77" pins drive the reminder, the brief and the audit row, and an unread mark stopping each.
+- **DOM:** four drives — the flag and its hover text on the form, the box on both logs with Mark resolved, an older list answering after a newer one, and a manager with no log of their own.
+- **The mock escalates only with `?esc=1`** (`test/visual/mock.js`), so every other Call Notes scenario is unchanged. It is the first parameter of the scenario's address; `&esc=1` is ignored.
+- **Do not add an RPC with a mock fixture to the X1 list:** that list is of the ones WITHOUT, and only shrinks.
+- **Extended, not relaxed:** the note-lease net (a seventh note action), the email-choice net, which wants the question asked in the sender itself, and the editor suite's gate list and clean-up.
+- **Visual:** eight new scenarios (`cn-esc-*`), measured clean, light and dark, at desktop, phone and pop-out width.
+- **Bite-checks:** forty. Thirty-eight bit at once; two showed a missing pin (an email recorded for a manager who turned them off; the older list). Pins added, and both bite.
+- **NOT verified:** nothing ran in a deployed project; S279 was not walked, and the editor suite was not run.
+
+## 28post Batch 6 + FO-28-78, -79, -81 — several items on one OOP order; the escalation count (operator 2026-12-22/23)
+
+- **Pure:** the "28post B6" pins drive the order check over two items (a bad quantity, a changed price and an address changed, each naming its item), the cap, an old order read as a list of one, and the page's figures against the server's at several tax rates. The "FO-28-79" pin drives the count for a rep, a manager and a stranger, the list put right after five minutes, and the Needs-you line outside the cache. "FO-28-81" pins the screen names in the emails.
+- **DOM:** five drives — two items chosen, changed and removed; the delivery-area questions one at a time with a late answer dropped; a reopened order's total; the count on every nav form; the count from the Log.
+- **Rewritten, not relaxed:** the O1, F3, FO-28-1, 28post B5, OOP-B, K7 and C9 pins now use the list shape; the lease pins count one more holder (`cnEscHeal_`).
+- **Visual:** six new scenarios (`cn-oop-two-*`, `cn-esc-needs-*`), measured clean. The mock's Needs-you line needs `?esc=1`, like the box.
+- **Bite-checks:** forty-eight. Forty-three bit at once; one mutation was mis-written, and four showed a pin too weak (the order's Rx answer, tax inside a line's subtotal, a late answer to the same item, the count asked for away from the Log). Pins strengthened, and all bite.
+- **A default can hide a missing assertion:** the Rx answer was never read back in the test because the total alone looked right. Assert the field as well as what it changes.
+- **NOT verified:** nothing ran in a deployed project; S280 was not walked, and the editor suite was not run (two of its tests changed).

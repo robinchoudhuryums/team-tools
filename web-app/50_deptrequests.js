@@ -235,13 +235,15 @@ function drFindOpenRequest_(noteId, deptLabel) {
 /** "Mark resolved" CTA appended to a tracked department email's SENT body
  *  (added AFTER the INV-41 hash check so the preview/hash contract is unchanged).
  *  esc_'s the URL — same email-escape discipline as the call-note builder. */
-function drResolveCtaHtml_(resolveUrl) {
+function drResolveCtaHtml_(resolveUrl, urgent) {
   const P = CN_EMAIL_PALETTE;
   return '<div style="margin:18px 0 4px;text-align:center;">' +
       '<a href="' + esc_(resolveUrl) + '" style="display:inline-block;background:' + P.accent + ';color:#ffffff;' +
       'text-decoration:none;font-weight:600;padding:10px 20px;border-radius:8px;font-size:13px;">&#10003; Mark this request resolved</a>' +
     '</div>' +
-    '<p style="margin:6px 0 0;font-size:11px;color:' + P.muted + ';text-align:center;">Click once you’ve actioned this request (or reply to let the sender know).</p>';
+    '<p style="margin:6px 0 0;font-size:11px;color:' + P.muted + ';text-align:center;">' + (urgent
+      ? 'Click once you’ve actioned this request. It is urgent, so you will be asked for a short comment on how it was resolved.'
+      : 'Click once you’ve actioned this request (or reply to let the sender know).') + '</p>';
 }
 
 // sendDeptRequest (the legacy standalone dept-request composer endpoint) was
@@ -301,8 +303,9 @@ function drDeptAddrsFor_(toDept, deptMap) {
 }
 /** Mark a request resolved (the receiver clicked the email link). Idempotent.
  *  `clickCtx` (F55, the email path only): `{ copyAddrs, clickerDepts, deptMap }`
- *  for drEmailClickVia_; without it only the sender rule applies. */
-function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
+ *  for drEmailClickVia_; without it only the sender rule applies. `comment`
+ *  (28post Batch 2) is a drCommentInput_-cleaned string, '' for none. */
+function markDeptRequestResolved_(token, byEmail, via, clickCtx, comment) {
   // `via` (operator 2026-09-10): 'email' from the department email's resolve
   // link, 'app' from the tracker's Mark-resolved button. The two paths share
   // this writer, and until the column existed the store could not tell them
@@ -312,7 +315,7 @@ function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    return drResolveRowLocked_(getOrCreateDeptRequestsSheet_(), token, byEmail, viaClean, clickCtx);
+    return drResolveRowLocked_(getOrCreateDeptRequestsSheet_(), token, byEmail, viaClean, clickCtx, comment);
   } finally { lock.releaseLock(); }
 }
 /** The resolve write itself — the CALLER holds the ScriptLock. Split out of
@@ -320,7 +323,7 @@ function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
  *  and log its answer under ONE lock: it logged the answer, released, and then
  *  waited for the lock again to resolve — a timeout there left "resolved" on
  *  the review report for a request that was still open. */
-function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
+function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, comment) {
   {
     // Q5 (Batch Q, 2026-09-11) — the bounded RequestId-column lookup the
     // detail read already used; this path read the WHOLE tab (every
@@ -342,6 +345,20 @@ function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
                resolvedAt: formTokenIsoString_(row[DR.RESOLVED_AT]),   // L-5 — coercion-safe for the resolve page
                resolvedBy: String(row[DR.RESOLVED_BY] || '') };
     }
+    // 28post Batch 3: an urgent request is resolved only WITH a comment saying
+    // how — asked here, in the one single-request writer, so no path (the email
+    // link, the app, a held reply's answer) can skip it. A refusal writes
+    // nothing and the caller sends no reply. Its comment is saved FIRST: one
+    // that cannot be kept leaves the request open rather than resolved without
+    // the explanation.
+    let urgentKept = false;
+    if (drIsUrgent_(token)) {
+      if (!drCommentSays_(comment)) return { found: true, already: false, refusal: DR_URGENT_COMMENT_MSG, needsComment: true };
+      if (!drCommentSave_(token, comment, byEmail, viaClean)) {
+        return { found: true, already: false, refusal: 'The comment could not be saved, so this urgent request was not marked resolved. Please try again.' };
+      }
+      urgentKept = true;
+    }
     // Cycle 28 F23: the cells, the audit note and the answer are the SAME ones
     // the bulk resolve writes (drResolveCells_ / drResolveAuditNote_ /
     // drResolveInfo_) — one row here, so one cell at a time.
@@ -352,7 +369,12 @@ function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
       '', '', false, 0, drResolveAuditNote_(token, byEmail, viaClean), byEmail || ''); } catch (e) {}
     // DR1: what the system reply needs, read from the row it just resolved —
     // the caller sends it AFTER this lock is released (g34).
-    return drResolveInfo_(row, viaClean);
+    const info = drResolveInfo_(row, viaClean);
+    // 28post Batch 2: the comment is kept AFTER the resolve is written, so one
+    // that cannot be saved never undoes the resolve — the answer says it was
+    // not kept, and the reply still carries it.
+    if (comment) { info.comment = comment; info.commentKept = urgentKept || drCommentSave_(token, comment, byEmail, viaClean); }
+    return info;
   }
 }
 /** PURE (Node-pinned; Cycle 28 F23) — THE cells a resolve writes, as
@@ -372,6 +394,146 @@ function drResolveInfo_(row, viaClean) {
   return { found: true, already: false, dept: row[DR.TO_DEPT], self: viaClean === 'self', copy: viaClean === 'copy',
            reqId: String(row[DR.REQ_ID]), via: viaClean, threadIds: String(row[DR.THREAD_ID] || ''),
            label: String(row[DR.LABEL] || ''), byId: String(row[DR.BY_ID] || ''), byName: String(row[DR.BY_NAME] || '') };
+}
+// ── 28post Batch 2 (operator 2026-12-22): a comment with the resolve ───────
+// Optional (required for an urgent request, Batch 3), on the email link's
+// confirm page, the in-app Mark resolved and a held reply's Resolved. It
+// goes on the automatic reply and is kept in DR_COMMENTS_TAB; the request's
+// Expand shows it, so it is still read when no reply went out (the toggle is
+// off, or the request has no thread). A bulk resolve takes none: one comment
+// on several requests would put one patient's words on another's email.
+/** PURE (Node-pinned) — a typed comment as { comment } ('' for none), or
+ *  { error } when it is too long: refused before anything is written, never
+ *  cut short in silence. Line breaks are kept; other control characters go. */
+function drCommentInput_(v) {
+  const s = (typeof v === 'string' ? v : '').replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (s.length > DR_COMMENT_MAX) return { error: 'The comment is ' + s.length + ' characters — the most is ' + DR_COMMENT_MAX + '. Nothing was recorded; shorten it and try again.' };
+  return { comment: s };
+}
+/** PURE (Node-pinned) — 28post Batch 3: does a comment say anything? A dot or a
+ *  dash is not an explanation; one letter or digit, in any script, is enough. */
+function drCommentSays_(comment) {
+  return /[A-Za-z0-9]|[^\x00-\x7F]/.test(String(comment == null ? '' : comment));
+}
+// ── 28post Batch 3 (operator 2026-12-22): an urgent request ────────────────
+/** PURE (Node-pinned) — {requestId: true} for the requests marked urgent, from
+ *  the DR_URGENT_TAB rows in append order: the last row for an id wins. */
+function drUrgentFold_(rows) {
+  const out = {};
+  (rows || []).forEach(function (r) {
+    const id = String((r && r[1]) == null ? '' : r[1]).trim();
+    if (!id) return;
+    if (r[2] === true || /^(yes|true|1)$/i.test(String(r[2] == null ? '' : r[2]).trim())) out[id] = true;
+    else delete out[id];
+  });
+  return out;
+}
+/** The urgent requests, read-only: no tab yet is none. A failed read THROWS —
+ *  "not urgent" would let one be resolved with no comment, and list it last. */
+function drUrgentSet_() {
+  const sh = getDeptRequestsSS_().getSheetByName(DR_URGENT_TAB);
+  const last = sh ? sh.getLastRow() : 0;
+  return last < 2 ? {} : drUrgentFold_(sh.getRange(2, 1, last - 1, 3).getValues());
+}
+function drIsUrgent_(reqId) { return !!drUrgentSet_()[String(reqId == null ? '' : reqId).trim()]; }
+/** Record a sent request's urgency — the CALLER holds the ScriptLock. A row is
+ *  written only when it changes what the tab says. */
+function drUrgentMark_(reqId, urgent, byEmail) {
+  if (drIsUrgent_(reqId) === !!urgent) return;
+  const ss = getDeptRequestsSS_();
+  let sh = ss.getSheetByName(DR_URGENT_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(DR_URGENT_TAB);
+    sh.appendRow(sheetSafeRow_(DR_URGENT_HEADERS));
+    sh.setFrozenRows(1);
+  }
+  appendRowsSafe_(sh, [[drNowTs_(), String(reqId), urgent ? 'yes' : 'no', byEmail || 'unknown']]);
+}
+/** PURE (Node-pinned) — a list's order with the OPEN urgent requests first; the
+ *  given order holds within each group. */
+function drUrgentFirst_(cmp) {
+  const u = function (x) { return x && x.urgent && x.status !== 'resolved' ? 0 : 1; };
+  return function (a, b) { return u(a) - u(b) || cmp(a, b); };
+}
+/** PURE (Node-pinned) — where each note's requests stand, for the managers'
+ *  urgent digest: `byNote` = {noteId: {open, resolved, urgentDepts: [dept…]}}
+ *  (urgentDepts: its OPEN urgent requests), and `urgentOpen` = those requests,
+ *  each with what a line needs when its note cannot be read. */
+function drNoteStates_(rows, urgentSet) {
+  const byNote = {}, urgentOpen = [];
+  (rows || []).forEach(function (r) {
+    const id = String(r[DR.REQ_ID] || '').trim();
+    if (!id) return;
+    const noteId = String(r[DR.NOTE_ID] || '').trim();
+    const open = drStatus_(r) !== 'resolved', dept = String(r[DR.TO_DEPT] || '').trim();
+    const st = noteId ? (byNote[noteId] || (byNote[noteId] = { open: 0, resolved: 0, urgentDepts: [] })) : null;
+    if (st) st[open ? 'open' : 'resolved']++;
+    if (!open || !(urgentSet || {})[id]) return;
+    if (st && st.urgentDepts.indexOf(dept) < 0) st.urgentDepts.push(dept);
+    urgentOpen.push({ requestId: id, noteId: noteId, byId: String(r[DR.BY_ID] || '').trim(), byName: String(r[DR.BY_NAME] || ''),
+      dept: dept, label: String(r[DR.LABEL] || ''), patientTrx: String(r[DR.PATIENT_TRX] || '').slice(0, DR_PATIENT_TRX_MAX), createdMs: drCellMs_(r[DR.CREATED_AT]) });
+  });
+  return { byNote: byNote, urgentOpen: urgentOpen };
+}
+/** drNoteStates_ over the tab's newest DR_MAX_SCAN rows. Throws on a failed read. */
+function drUrgentNoteStates_() {
+  const sh = getOrCreateDeptRequestsSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return drNoteStates_([], {});
+  const first = Math.max(2, last - DR_MAX_SCAN + 1);
+  return drNoteStates_(sh.getRange(first, 1, last - first + 1, DR_HEADERS.length).getValues(), drUrgentSet_());
+}
+function getOrCreateDeptCommentsSheet_() {
+  const ss = getDeptRequestsSS_();
+  let sh = ss.getSheetByName(DR_COMMENTS_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(DR_COMMENTS_TAB);
+    sh.appendRow(sheetSafeRow_(DR_COMMENTS_HEADERS));
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+/** Keep one resolve comment — the CALLER holds the ScriptLock. True when the
+ *  row is in; false when it could not be written (never throws: the request is
+ *  already resolved). The log line carries the id, never the comment. */
+function drCommentSave_(reqId, comment, byEmail, via) {
+  try {
+    appendRowsTextSafe_(getOrCreateDeptCommentsSheet_(), [[drNowTs_(), String(reqId), comment, byEmail || 'unknown', via || '']], DR_COMMENTS_TEXT_IDX);
+    return true;
+  } catch (e) {
+    console.warn('drCommentSave_ failed (reqId=' + reqId + '): ' + e.message);
+    return false;
+  }
+}
+/** The comments kept for one request, newest first, at most DR_COMMENTS_SHOWN —
+ *  [{ text, by, at }]. Read-only: no tab yet is none. The RequestId column is
+ *  read, then only this request's own rows, each checked to still carry the
+ *  id (g164 — a reader holds no lock). A failed read THROWS: the caller says so. */
+function drCommentsFor_(reqId) {
+  const id = String(reqId == null ? '' : reqId).trim();
+  const sh = getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB);
+  const last = sh ? sh.getLastRow() : 0;
+  if (!id || last < 2) return [];
+  const ids = sh.getRange(2, 2, last - 1, 1).getValues();
+  const out = [];
+  for (let i = ids.length - 1; i >= 0 && out.length < DR_COMMENTS_SHOWN; i--) {
+    if (String(ids[i][0]).trim() !== id) continue;
+    const r = sh.getRange(i + 2, 1, 1, DR_COMMENTS_HEADERS.length).getValues()[0];
+    if (String(r[1]).trim() !== id) continue;
+    const ms = drCellMs_(r[0]);
+    out.push({ text: String(r[2] == null ? '' : r[2]), by: String(r[3] == null ? '' : r[3]).trim(), at: ms ? mailStampNow_(new Date(ms)) : '' });
+  }
+  return out;
+}
+/** PURE (Node-pinned) — what the person is told became of their comment, after
+ *  the reply note: on the reply, kept with the request, neither. '' for none. */
+function drCommentNote_(res, reply) {
+  if (!res || !res.comment) return '';
+  const sent = !!(reply && reply.sent);
+  if (res.commentKept) return sent ? 'It includes your comment.' : 'Your comment is kept with the request in Team Tools.';
+  return sent ? 'It includes your comment, but the comment could not be kept with the request.'
+    : 'Your comment could not be saved or sent.';
 }
 /** PURE (Node-pinned; Cycle 28 F23) — the bulk write's plan: `cells` (the same
  *  on every row) over `rowIndexes` (1-based) as blocks of neighbouring rows ×
@@ -402,7 +564,7 @@ function drRunWrites_(rowIndexes, cells, lastCol0) {
   return out;
 }
 /** In-app resolve (the manual path that complements the email link): the
- *  request's CREATOR or any manager can mark it resolved from the Metrics tab —
+ *  request's CREATOR or any manager can mark it resolved from the Dept Requests tab —
  *  e.g. when the recipient replied "done" without clicking the email link.
  *  Rep-callable; ownership/manager-checked before the resolve. */
 /** THE one ownership rule for a DeptRequests row (operator testing note 6,
@@ -476,7 +638,12 @@ function getDeptRequestDetail(requestId) {
       toDept: String(row[DR.TO_DEPT] || ''),
       note: null,
       reason: '',
+      status: drStatus_(row),
+      comments: [],   // 28post Batch 2 — what was said when it was resolved, newest first
     };
+    // A read that failed is said, never shown as "no comment" (INV-187).
+    try { base.comments = drCommentsFor_(reqId); }
+    catch (e) { base.commentsError = 'The comments left when this was resolved could not be read.'; }
     const noteId = String(row[DR.NOTE_ID] || '').trim();
     if (!noteId) { base.reason = 'This request predates note linking — open the sender\'s notes for the date instead.'; return base; }
     const sender = lookupEmployeeById_(String(row[DR.BY_ID] || '').trim());
@@ -494,10 +661,15 @@ function getDeptRequestDetail(requestId) {
     return base;
   } catch (err) { return { error: err.message }; }
 }
-function resolveDeptRequest(requestId) {
+/** The tracker's Mark resolved. `comment` (28post Batch 2; optional, required
+ *  for an urgent request — Batch 3) goes on the
+ *  automatic reply and is kept in DR_COMMENTS_TAB — never in an audit row. */
+function resolveDeptRequest(requestId, comment) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { success: false, error: 'Your account is not registered.' };
+    const cm = drCommentInput_(comment);
+    if (cm.error) return { success: false, error: cm.error };
     // Q5 — bounded lookup (the detail read's shape), not a whole-tab read.
     const hit = drFindRowByReqId_(getOrCreateDeptRequestsSheet_(), requestId);
     const row = hit ? hit.row : null;
@@ -507,8 +679,9 @@ function resolveDeptRequest(requestId) {
     // manager — the ONE rule in drCanAct_, shared with getDeptRequestDetail.
     if (!drCanAct_(emp, row))
       return { success: false, error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' };
-    const res = markDeptRequestResolved_(requestId, emp.email || getActiveUserEmail_() || '', 'app');
+    const res = markDeptRequestResolved_(requestId, emp.email || getActiveUserEmail_() || '', 'app', null, cm.comment);
     if (!res.found) return { success: false, error: 'Request not found.' };
+    if (res.refusal) return { success: false, error: res.refusal, needsComment: !!res.needsComment };   // 28post Batch 3: urgent — nothing written, no reply
     // DR1: the system reply on the request's thread, outside the lock.
     const reply = drSendResolvedReply_(res, drResolverLabel_(emp.name, emp.email || getActiveUserEmail_() || ''));
     // F4 — the writer already cleared the SENDER's cached list; a dept member
@@ -520,7 +693,12 @@ function resolveDeptRequest(requestId) {
     // trade for a 2-minute cache on the app's busiest surface, and the stale
     // window here is bounded rather than permanent.
     pendingTasksBust_(emp.id);
-    return { success: true, already: !!res.already, reply: reply, replyNote: drResolvedReplyNote_(reply) };
+    return { success: true, already: !!res.already, reply: reply,
+      replyNote: [drResolvedReplyNote_(reply), drCommentNote_(res, reply)].filter(Boolean).join(' '),
+      // What the page adds to an open Expand without asking again; a comment
+      // on a request someone else had already resolved was not recorded.
+      comment: res.comment && res.commentKept ? { text: res.comment, by: emp.email || getActiveUserEmail_() || '', at: mailStampNow_() } : null,
+      commentLost: !!(cm.comment && (res.already || !res.commentKept)) };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** PURE (Node-pinned) — 26post DR: {requestId: sheet row} from ONE read of the
@@ -583,6 +761,7 @@ function resolveDeptRequests(requestIds) {
       const top = wanted.length ? Math.min.apply(null, wanted) : 0;
       const block = wanted.length ? sh.getRange(top, 1, Math.max.apply(null, wanted) - top + 1, DR_HEADERS.length).getValues() : [];
       const take = [];   // { id, rowIndex, row } — judged, to be written
+      const urgent = drUrgentSet_();   // 28post Batch 3: each needs its own comment, which a bulk resolve does not take
       ids.forEach(function (id) {
         try {
           const rowIndex = index[id];
@@ -591,6 +770,7 @@ function resolveDeptRequests(requestIds) {
           if (!row || String(row[DR.REQ_ID]).trim() !== id) { failed.push({ requestId: id, error: 'Request not found.' }); return; }
           if (!drCanAct_(emp, row)) { failed.push({ requestId: id, error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' }); return; }
           if (drStatus_(row) === 'resolved') { already.push(id); return; }
+          if (urgent[id]) { failed.push({ requestId: id, error: 'It is urgent — resolve it on its own, with a comment saying how it was resolved.' }); return; }
           take.push({ id: id, rowIndex: rowIndex, row: row });
         } catch (eR) { failed.push({ requestId: id, error: String((eR && eR.message) || eR) }); }
       });
@@ -774,6 +954,9 @@ function drReplyVerdictFull_(m, ctx) {
       return { verdict: DR_REPLY_VERDICTS[1], reason: 'unattributed' };
     }
   }
+  // 28post Batch 3: a reply never resolves an URGENT request — it takes a
+  // comment saying how, so a person answers it under Replies to check.
+  if (ctx.urgent && verdict.verdict === DR_REPLY_VERDICTS[0]) return { verdict: DR_REPLY_VERDICTS[1], reason: 'urgent' };
   return verdict;
 }
 /** PURE (Node-pinned) — over a request's messages (any order), the one the
@@ -843,7 +1026,7 @@ function drReplyExcludedBase_() {
  *  reopen, not the agent or the app's own mailboxes, from the department,
  *  and on a shared thread only a reply that names this request. Returns
  *  drReplyPick_'s {verdict, msg, reason} or null. Throws on a Gmail failure. */
-function drRequestReplyPick_(r, reqId, createdMs, dir, baseExcl, sharedIds) {
+function drRequestReplyPick_(r, reqId, createdMs, dir, baseExcl, sharedIds, urgent) {
   const parseMs = function (v) { return (v instanceof Date) ? v.getTime() : (parseTimestampMs_(String(v || ''), CONFIG.TIMEZONE) || 0); };
   const reopenedMs = parseMs(r[DR.REOPENED_AT]);
   const excluded = Object.assign({}, baseExcl);
@@ -869,7 +1052,7 @@ function drRequestReplyPick_(r, reqId, createdMs, dir, baseExcl, sharedIds) {
     });
   });
   return drReplyPick_(msgs, { afterMs: Math.max(createdMs || 0, reopenedMs || 0), excluded: excluded,
-    deptAddrs: deptAddrs, deptDomains: deptDomains, token: reqId, sharedTokens: sharedIds || [] });
+    deptAddrs: deptAddrs, deptDomains: deptDomains, token: reqId, sharedTokens: sharedIds || [], urgent: !!urgent });
 }
 /** The other request ids that share any of `threadIds`, over the window the
  *  hourly scan reads (DR_MAX_SCAN rows) — the shared-thread context of DR-1. */
@@ -916,7 +1099,7 @@ function getDeptRequestReply(requestId) {
     const createdMs = (row[DR.CREATED_AT] instanceof Date) ? row[DR.CREATED_AT].getTime()
       : (parseTimestampMs_(String(row[DR.CREATED_AT] || ''), CONFIG.TIMEZONE) || 0);
     const dir = drReplyDirectory_();
-    const pick = drRequestReplyPick_(row, reqId, createdMs, dir, drReplyExcludedBase_(), drSharedRequestIds_(sh, reqId, tids));
+    const pick = drRequestReplyPick_(row, reqId, createdMs, dir, drReplyExcludedBase_(), drSharedRequestIds_(sh, reqId, tids), drIsUrgent_(reqId));
     if (!pick) return { requestId: reqId, reply: null, reason: 'No reply from the department in the thread yet.' };
     const m = pick.msg;
     return {
@@ -969,6 +1152,7 @@ function drReplyScanCore_() {
   if (!cands.length) return out;
   const dir = drReplyDirectory_();
   const baseExcl = drReplyExcludedBase_();
+  const urgent = drUrgentSet_();   // 28post Batch 3
   const decisions = [];
   cands.forEach(function (c) {
     try {
@@ -977,7 +1161,7 @@ function drReplyScanCore_() {
       String(r[DR.THREAD_ID] || '').split(/\s+/).filter(Boolean).forEach(function (tid) {
         (byThread[tid] || []).forEach(function (rid) { if (rid !== c.reqId) shared[rid] = 1; });
       });
-      const pick = drRequestReplyPick_(r, c.reqId, c.createdMs, dir, baseExcl, Object.keys(shared));
+      const pick = drRequestReplyPick_(r, c.reqId, c.createdMs, dir, baseExcl, Object.keys(shared), urgent[c.reqId]);
       out.scanned++;
       if (!pick) return;
       const at = Utilities.formatDate(new Date(pick.msg.ms), CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss");
@@ -995,9 +1179,13 @@ function drReplyScanCore_() {
   lock.waitLock(15000);
   const busts = [];
   try {
+    // 28post Batch 3: a request re-sent as urgent while the threads were read is
+    // not resolved by the reply — the next run holds it for a person.
+    const urgentNow = decisions.some(function (d) { return d.verdict === 'resolved'; }) ? drUrgentSet_() : {};
     decisions.forEach(function (d) {
       const hit = drFindRowByReqId_(sh, d.reqId);
       if (!hit || drStatus_(hit.row) !== 'open' || String(hit.row[DR.REOPENED_AT] || '') !== d.reopened) return;
+      if (d.verdict === 'resolved' && urgentNow[d.reqId]) return;
       const ri = hit.rowIndex;
       sh.getRange(ri, DR.REPLIED_AT + 1, 1, 3).setValues(sheetSafeRows_([[d.at, d.verdict, d.reason]]));   // E4: + ReplyReason
       if (d.verdict === 'resolved') {
@@ -1097,13 +1285,17 @@ function getOrCreateDeptReplyReviewsSheet_() {
  *  verdict becomes 'kept-open', so the same reply is never raised again).
  *  drCanAct_'s people only. Refused unless the row is still open AND still
  *  'needs-look' when the lock is held (another person, or the scan, may have
- *  settled it). Logged per answer, PHI-free; audited by id. */
-function answerDeptReplyLook(requestId, answer) {
+ *  settled it). Logged per answer, PHI-free; audited by id.
+ *  `comment` (28post Batch 3, FO-28-76): with Resolved, the same comment Mark
+ *  resolved takes — required when the request is urgent. */
+function answerDeptReplyLook(requestId, answer, comment) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { success: false, error: 'Your account is not registered.' };
     const ans = String(answer || '').trim().toLowerCase();
     if (DR_REVIEW_ANSWERS.indexOf(ans) < 0) return { success: false, error: 'Answer Resolved or Still open.' };
+    const cm = drCommentInput_(ans === 'resolved' ? comment : '');
+    if (cm.error) return { success: false, error: cm.error };
     const sh = getOrCreateDeptRequestsSheet_();
     const first = drFindRowByReqId_(sh, requestId);
     if (!first) return { success: false, error: 'Request not found.' };
@@ -1126,8 +1318,9 @@ function answerDeptReplyLook(requestId, answer) {
         // F41 (cycle 26): the resolve FIRST, under this same lock — the answer
         // row below is written only for a request that is now resolved. (The
         // shared writer: Status, ResolvedAt/By, via 'app'.)
-        res = drResolveRowLocked_(sh, id, who, 'app', null);
+        res = drResolveRowLocked_(sh, id, who, 'app', null, cm.comment);
         if (!res.found) return { success: false, error: 'Request not found.' };
+        if (res.refusal) return { success: false, error: res.refusal, needsComment: !!res.needsComment };   // urgent, no comment: still open, still held
       }
       appendRowsSafe_(getOrCreateDeptReplyReviewsSheet_(), sheetSafeRows_([[drNowTs_(), id, reason, ans, emp.email || '']]));
       drBumpCacheGen_();
@@ -1137,7 +1330,10 @@ function answerDeptReplyLook(requestId, answer) {
     pendingTasksBust_(String(first.row[DR.BY_ID] || ''));
     pendingTasksBust_(emp.id);
     try { writeAuditLog_(emp, 'DeptReplyLookAnswered', '', '', false, 0, 'reqId=' + id + '; reason=' + (reason || 'unrecorded') + '; answer=' + ans); } catch (e) {}
-    return { success: true, answer: ans, reason: reason, reply: reply, replyNote: drResolvedReplyNote_(reply) };
+    return { success: true, answer: ans, reason: reason, reply: reply,
+      replyNote: [drResolvedReplyNote_(reply), drCommentNote_(res, reply)].filter(Boolean).join(' '),
+      comment: res && res.comment && res.commentKept ? { text: res.comment, by: who, at: mailStampNow_() } : null,
+      commentLost: !!(res && res.comment && !res.commentKept) };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** PURE (Node-pinned) — the review report from the answer rows and the open
@@ -1254,7 +1450,7 @@ function getDeptRequests() {
     const emp = getEmployeeInfo_();
     if (!emp) return { error: 'Your account is not registered.' };
     const drCache = CacheService.getScriptCache();
-    const drCacheKey = 'dept_req_v3:' + emp.id + ':' + drCacheGen_();
+    const drCacheKey = 'dept_req_v4:' + emp.id + ':' + drCacheGen_();
     try { const hit = drCache.get(drCacheKey); if (hit) return JSON.parse(hit); } catch (_) {}
     // Bounded tail read — never the whole sheet. Rows append chronologically, so
     // the most-recent DR_MAX_SCAN rows are the relevant ones for the list/aggregate.
@@ -1284,6 +1480,7 @@ function getDeptRequests() {
     // hours through the one business window (drSlaBizHours_).
     const slaCfg = getDeptRequestSlaConfig_();
     const dayHours = drBusinessDayHours_();
+    const urgentSet = rows.length ? drUrgentSet_() : {};   // 28post Batch 3
     for (let i = 0; i < rows.length; i++) {   // i=0: tail slice has no header row
       const r = rows[i];
       if (!r[DR.REQ_ID]) continue;
@@ -1337,6 +1534,7 @@ function getDeptRequests() {
         // `incoming` filter, `deptStats`, `allOpen`, the client's chips) reads
         // the same value a padded/mixed-case cell would otherwise split.
         status: status, resolvedAt: fmtTs(resolvedMs),
+        urgent: !!urgentSet[String(r[DR.REQ_ID]).trim()],   // 28post Batch 3: marked, listed first, resolved with a comment
         resolvedBy: String(r[DR.RESOLVED_BY] || ''), label: String(r[DR.LABEL] || ''),
         // Operator testing note 6: the collapsed card's subject is
         // "<label> · <patient & trx>" — a legacy row reads '' and renders
@@ -1369,7 +1567,9 @@ function getDeptRequests() {
     }
     // 22post A-6: open first, then NEWEST first — the list cap keeps the newest
     // rather than the oldest-appended rows (the client re-sorts on request).
-    mine.sort(drNewestOpenFirst_);
+    // 28post Batch 3: every open list puts its urgent requests first, so the
+    // cap never cuts one off.
+    mine.sort(drUrgentFirst_(drNewestOpenFirst_));
     // Departments the composer can target — only those with a resolvable email.
     const deptMap = getDepartmentEmails_() || {};
     const departments = Object.keys(deptMap).filter(function (d) { return !!deptMap[d]; });
@@ -1387,7 +1587,7 @@ function getDeptRequests() {
               if (myDeptsLc[String(it.toDept).toLowerCase().trim()]) return true;
               return drSplitDepts_(it.toDept).some(function (d) { return myDeptsLc[d.toLowerCase()]; });
             })
-            .sort(function (a, b) { return (b.elapsedMin || 0) - (a.elapsedMin || 0); })
+            .sort(drUrgentFirst_(function (a, b) { return (b.elapsedMin || 0) - (a.elapsedMin || 0); }))
       : [];
     // F18 (cycle 12): the three lists were silently `.slice(0, 100)`'d with no
     // signal, so a 240-request backlog rendered as exactly 100 and read as the
@@ -1419,7 +1619,7 @@ function getDeptRequests() {
       result.deptStats = drDeptStats_(all, slaCfg);
       result.teamKpis = drTeamKpis_(all);   // 22post A-7: managers' summary cards are team-wide
       const allOpenSorted = all.filter(function (it) { return it.status === 'open'; })
-        .sort(function (a, b) { return (b.elapsedMin || 0) - (a.elapsedMin || 0); });
+        .sort(drUrgentFirst_(function (a, b) { return (b.elapsedMin || 0) - (a.elapsedMin || 0); }));
       result.allOpen = allOpenSorted.slice(0, DR_LIST_CAP);
       result.allOpenTotal = allOpenSorted.length;
     }
@@ -1517,7 +1717,9 @@ function saveDeptRequestSla(map, baseline) {
 /** OPEN dept requests past their resolution SLA (bounded DR tail scan),
  *  factored from sendDeptRequestReminderDigest so the consolidated daily brief
  *  (#2, INV-151) shares ONE computation. Read-only.
- *  Returns [{ dept, byName, label, ageHours }]. */
+ *  Returns [{ dept, byName, label, ageHours, urgent }], the urgent ones first
+ *  (FO-28-77). Marks that cannot be read stop the run rather than mail an urgent
+ *  request as an ordinary one (drUrgentSet_ throws). */
 function deptRequestsOverdueOpen_() {
   const sh = getOrCreateDeptRequestsSheet_();
   const lastRow = sh.getLastRow();
@@ -1526,6 +1728,7 @@ function deptRequestsOverdueOpen_() {
   const rows = numRows > 0 ? sh.getRange(firstData, 1, numRows, DR_HEADERS.length).getValues() : [];
   const slaCfg = getDeptRequestSlaConfig_();
   const dayHours = drBusinessDayHours_();
+  const urgent = drUrgentSet_();
   const overdue = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -1548,14 +1751,20 @@ function deptRequestsOverdueOpen_() {
     // "30h open" read as a day and a quarter when it was over three working days.
     overdue.push({ dept: dept || '—', byName: String(r[DR.BY_NAME] || ''),
                    label: String(r[DR.LABEL] || ''), ageHours: Math.round(ageMin / 60),
-                   ageDaysLabel: drAgeWorkingDaysLabel_(ageMin, dayHours), slaDays: slaDays });
+                   ageDaysLabel: drAgeWorkingDaysLabel_(ageMin, dayHours), slaDays: slaDays,
+                   urgent: !!urgent[String(r[DR.REQ_ID]).trim()] });
   }
-  return overdue;
+  return overdue.sort(drUrgentFirst_(function () { return 0; }));
 }
 /** PURE (M6) — business minutes → "3.5 working days open" (to the half day). */
 function drAgeWorkingDaysLabel_(bizMin, dayHours) {
   const d = Math.round((Number(bizMin) / 60) / (Number(dayHours) > 0 ? Number(dayHours) : 9) * 2) / 2;
   return d + (d === 1 ? ' working day' : ' working days') + ' open';
+}
+/** PURE (Node-pinned) — FO-28-77: the word an urgent request leads with in an
+ *  email that lists requests ('' for any other). */
+function drUrgentWordHtml_(o) {
+  return o && o.urgent ? '<strong style="color:' + CN_EMAIL_PALETTE.dangerDeep + ';">URGENT</strong> · ' : '';
 }
 function sendDeptRequestReminderDigest() {
   assertManagerCaller_('sendDeptRequestReminderDigest');
@@ -1594,20 +1803,21 @@ function sendDeptRequestReminderDigest() {
     const byDept = {};
     overdue.forEach(function (o) { (byDept[o.dept] = byDept[o.dept] || []).push(o); });
     const depts = Object.keys(byDept).sort();
+    const urgentN = overdue.filter(function (o) { return o.urgent; }).length;   // FO-28-77
     let bodyHtml = '<p style="margin:0 0 10px;">' + overdue.length +
-      ' open department request(s) are past their resolution SLA. Open Metrics → Dept Requests for the full list + to mark them resolved.</p>';
+      ' open department request(s) are past their resolution SLA' + (urgentN ? ', ' + urgentN + ' of them urgent' : '') + '. Open Call Notes → Dept Requests for the full list + to mark them resolved.</p>';
     depts.forEach(function (dept) {
       bodyHtml += '<div style="margin:10px 0 4px;font-weight:700;">' + esc_(dept) + ' (' + byDept[dept].length + ')</div><ul style="margin:0;padding-left:18px;">';
       byDept[dept].slice(0, 25).forEach(function (o) {
-        bodyHtml += '<li style="margin:3px 0;">' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown') + ' · ' + esc_(o.ageDaysLabel) + '</li>';
+        bodyHtml += '<li style="margin:3px 0;">' + drUrgentWordHtml_(o) + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown') + ' · ' + esc_(o.ageDaysLabel) + '</li>';
       });
       bodyHtml += '</ul>';
     });
-    const textBody = overdue.length + ' overdue department request(s):\n\n' + depts.map(function (dept) {
+    const textBody = overdue.length + ' overdue department request(s)' + (urgentN ? ', ' + urgentN + ' urgent' : '') + ':\n\n' + depts.map(function (dept) {
       return dept + ' (' + byDept[dept].length + '):\n' + byDept[dept].slice(0, 25).map(function (o) {
-        return '  • ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
+        return '  • ' + (o.urgent ? DR_URGENT_SUBJECT : '') + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
       }).join('\n');
-    }).join('\n\n') + '\n\nOpen Metrics → Dept Requests for the full list.';
+    }).join('\n\n') + '\n\nOpen Call Notes → Dept Requests for the full list.';
     try {
       appSendMail_({
         to: to.join(','),
@@ -1654,6 +1864,9 @@ function drResolverLabel_(name, email) {
 /** PURE (Node-pinned) — the system reply's text and HTML. `info` =
  *  { by, at, via, label }. `via` 'app' reads "in UMS Team Tools"; the email
  *  link's values ('email', 'self', 'copy') read "from the link in the email".
+ *  `comment` (28post Batch 2) is quoted under the line, its breaks kept; with
+ *  one, the "No further action is needed" sentence goes — the person's own
+ *  words may say otherwise, and the app must not contradict them.
  *  Every value is esc_'d (INV-105); nothing of the note rides along — the
  *  thread already carries it. */
 function drResolvedReplyParts_(info) {
@@ -1662,13 +1875,17 @@ function drResolvedReplyParts_(info) {
   const what = String(o.label || '').trim() ? 'This ' + String(o.label).trim() + ' request' : 'This request';
   const how = o.via === 'app' ? 'in UMS Team Tools' : 'from the link in the email';
   const by = String(o.by || 'someone'), at = String(o.at || '');
-  const line = what + ' was marked resolved by ' + by + (at ? ' on ' + at : '') + ' (' + how + '). No further action is needed.';
+  const comment = String(o.comment || '').trim(), said = 'Comment from ' + by + ':';
+  const line = what + ' was marked resolved by ' + by + (at ? ' on ' + at : '') + ' (' + how + ').' + (comment ? '' : ' No further action is needed.');
   const foot = 'This is an automatic message from UMS Team Tools.';
   const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:' + P.ink + ';line-height:1.5;">' +
       '<p style="margin:0 0 10px;"><span style="color:' + P.accent + ';font-weight:700;">&#10003;</span> ' + esc_(line) + '</p>' +
+      (comment ? '<div style="margin:0 0 12px;padding:8px 12px;border-left:3px solid ' + P.accent + ';">' +
+        '<div style="font-size:12px;color:' + P.muted + ';margin:0 0 4px;">' + esc_(said) + '</div>' +
+        '<div style="overflow-wrap:anywhere;">' + cnNlBr_(esc_(comment)) + '</div></div>' : '') +
       '<p style="margin:0;font-size:11px;color:' + P.muted + ';">' + esc_(foot) + '</p>' +
     '</div>';
-  return { text: line + '\n\n' + foot, html: html };
+  return { text: line + (comment ? '\n\n' + said + '\n' + comment : '') + '\n\n' + foot, html: html };
 }
 /** PURE (Node-pinned) — what the person who resolved it is told about the
  *  reply: '' when nothing was attempted (already resolved, or the toggle is
@@ -1733,7 +1950,7 @@ function drSendResolvedReply_(res, byLabel) {
         }), res.reqId, self);
         if (idx < 0) outcome = { sent: false, reason: 'unmatched' };
         else {
-          const parts = drResolvedReplyParts_({ by: byLabel, label: res.label, via: res.via,
+          const parts = drResolvedReplyParts_({ by: byLabel, label: res.label, via: res.via, comment: res.comment,
             at: mailStampNow_() });   // operator 2026-12-08: the managers' timezone, not IST
           appReplyAll_(msgs[idx], parts.text, parts.html);
           outcome = { sent: true };
@@ -1833,7 +2050,7 @@ function drAuditSpan_(msList, fromMs, toMs, max) {
 }
 /** PURE (Node-pinned) — one audit-list row from a DeptRequests row and the
  *  CRM marks. `fmt(ms)` is the display time; `iso(ms)` the sortable one. */
-function drAuditRowOf_(r, marks, fmt, iso) {
+function drAuditRowOf_(r, marks, fmt, iso, urgent) {
   const id = String(r[DR.REQ_ID] == null ? '' : r[DR.REQ_ID]).trim();
   const createdMs = drCellMs_(r[DR.CREATED_AT]);
   const status = drStatus_(r);
@@ -1848,6 +2065,7 @@ function drAuditRowOf_(r, marks, fmt, iso) {
     resolvedVia: status === 'resolved' ? drResolvedVia_(r) : '',
     threadTracked: !!String(r[DR.THREAD_ID] || '').trim(),
     crmChecked: !!(m && m.checked), crmBy: m ? m.by : '', crmAtMs: m ? m.atMs : null,
+    urgent: !!(urgent && urgent[id]),   // FO-28-77
   };
 }
 /** PURE (Node-pinned) — the filter menus' choices: each distinct type (first
@@ -1886,12 +2104,13 @@ function getDeptRequestAudit(opts) {
     const span = drAuditSpan_(msList, range.fromMs, range.toMs, DR_AUDIT_MAX_ROWS);
     if (!span) return out;
     const crm = drCrmMarks_();
+    const urgent = drUrgentSet_();   // FO-28-77 — unreadable marks fail the list: a "No" would be a guess
     const fmt = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'MMM d, yyyy h:mm a'); };
     const iso = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm'); };
     const rows = sh.getRange(2 + span.lo, 1, span.hi - span.lo + 1, DR_HEADERS.length).getValues();
     rows.forEach(function (r) {
       if (!String(r[DR.REQ_ID] || '').trim()) return;
-      const it = drAuditRowOf_(r, crm.marks, fmt, iso);
+      const it = drAuditRowOf_(r, crm.marks, fmt, iso, urgent);
       if (it.createdMs == null || it.createdMs < range.fromMs || it.createdMs > range.toMs) return;
       out.rows.push(it);
     });

@@ -259,15 +259,16 @@ const CONFIG = {
   // was tinting the same rate against 92 with a 2-pt band).
   CDR_STANDARDS_TAB: 'Dashboard Standards',
   CDR_DASHBOARD_DEPT: 'CSR',
-  // Dashboard KPI banding (operator 2026-08-12). % Answered is judged against
-  // the published standard above; Transfer % had NO threshold anywhere in the app, so this one is a
-  // starting number the operator should confirm — set it to null to render
-  // Transfer % with NO tone rather than a tone nobody chose (a colour is a
-  // verdict, and a verdict on a number nobody set is worse than no colour).
-  // The band is: at/better than target = good, within the slack = warn, beyond
-  // = crit -- the slack is the published Amber Band for % Answered (H2) and
-  // DASH_TONE_SLACK_PP for Transfer %. LOWER Transfer % is treated as better.
-  CDR_TRANSFER_TARGET_PCT: 20,
+  // KPI colours (28post Batch 1, operator 2026-12-22) — the four cut-offs behind
+  // the five colours green · light green · amber · light red · red. Transfer %
+  // is better LOWER: green at or under the first, then each next colour at or
+  // under its own, red above the last. Coverage is better HIGHER: green at or
+  // over the first, amber at or over the third, light red ABOVE the last and red
+  // at it or under. These are the defaults: Script Property KPI_BANDS, edited in
+  // the app (Manage → Admin → Config → KPI colours), overrides them, and a
+  // metric saved with no cut-offs is shown with no colour (a colour is a
+  // verdict). % Answered is not here — its standard is the published one above.
+  KPI_BANDS: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] },
   // Cycle-14 Phase 4 — queue → department grouping for the Metrics
   // "By department" view. OPERATOR-SUPPLIED (2026-07-31), not inferred: Phase 1
   // deliberately shipped no grouping because guessing it from queue names would
@@ -631,6 +632,7 @@ const DR_REPLY_REASONS = {
   ack: 'the reply only acknowledges the email',
   empty: 'the reply has no new text of its own',
   unattributed: 'the thread is shared with another request and the reply does not name this one',
+  urgent: 'the request is urgent, so a person records how it was resolved',   // 28post Batch 3 — a reply that would have resolved it
 };
 // The answers people give a 'needs-look' (E4): one row each, PHI-free — the
 // request id, the rule that held the reply back, the answer and who gave it.
@@ -665,6 +667,26 @@ const DR_LIST_CAP = 100;
 // the Spanish Inbox does (SPANISH_BULK_RESOLVE_MAX). Each one is judged by the
 // single resolve's rule (drCanAct_); every reply is sent after the one lock.
 const DR_BULK_RESOLVE_MAX = 50;
+// 28post Batch 2 (operator 2026-12-22) — the optional comment a person leaves
+// when marking a request resolved. An APPEND-ONLY row in its own tab of the
+// Dept Requests store (a new DeptRequests column could write over an operator's
+// note column, as above). It is free text that may name a patient, so it is
+// kept beside PatientTrx and NEVER written to an audit row. Every cell is
+// plain text ('@'): the comment is stored as typed, the time as written.
+const DR_COMMENTS_TAB = 'DeptResolveComments';
+const DR_COMMENTS_HEADERS = ['Timestamp', 'RequestId', 'Comment', 'By', 'Via'];
+const DR_COMMENTS_TEXT_IDX = [0, 1, 2, 3, 4];
+const DR_COMMENT_MAX = 500;
+const DR_COMMENTS_SHOWN = 5;   // the newest a request's Expand shows (a reopened request can hold several)
+// 28post Batch 3 (operator 2026-12-22) — an URGENT request: its email carries the
+// [URGENT] subject and a red banner, it is listed first, and it can only be
+// resolved WITH a comment saying how. The mark is an APPEND-ONLY row in its own
+// tab (never a DeptRequests column, as above), the latest row per request
+// winning: a re-send marks it urgent, or takes the mark off. Ids only.
+const DR_URGENT_TAB = 'DeptRequestUrgent';
+const DR_URGENT_HEADERS = ['Timestamp', 'RequestId', 'Urgent', 'By'];
+const DR_URGENT_SUBJECT = '[URGENT] ';
+const DR_URGENT_COMMENT_MSG = 'This request is urgent, so it needs a comment saying how it was resolved. It is still open — add the comment and mark it resolved again.';
 // DR1 (operator 2026-11-09) — the audit list and its "Checked in CRM" marks.
 // A mark is an APPEND-ONLY row in its own tab of the Dept Requests store (the
 // QaExemptions shape: the latest row per request wins), never a new
@@ -710,8 +732,25 @@ const CN_MGR_ALL_CAP = 400;
 // Round 2 · 8e — extended flag set for the multi-select toolbar. 'urgent'
 // is new; pin lives separately in subformData.pinned (subject to its own
 // 3-cap, INV-50). Order matters — it drives deriveFlagType_'s priority.
-const CN_FLAG_TYPES_EXTENDED = ['action','training','review','urgent'];
-const CN_FLAG_PRIORITY = ['action','training','review','urgent'];
+// 28post Batch 4: 'escalation' lives where 'urgent' does — in subformData.flags,
+// never in the single-valued FlagType column.
+const CN_FLAG_TYPES_EXTENDED = ['action','training','review','urgent','escalation'];
+const CN_FLAG_PRIORITY = ['action','training','review','urgent','escalation'];
+// 28post Batch 4 (operator 2026-12-22) — an ESCALATED note is shown at the top
+// of the rep's own manager's Call Notes log as well as the rep's, until either
+// marks it resolved. The note lives in the rep's own Sheet, so the manager's log
+// finds it through this APPEND-ONLY index on the ADP sheet: one row per change,
+// the latest open / resolved / cleared row per note winning. Ids, addresses and
+// times only — never a word of the note (the rep's Sheet is the PHI store).
+// 'emailed' / 'mailfail' rows record who was emailed: a note emails a manager at
+// most once in CN_ESC_MAIL_GAP_MS however often it is flagged and unflagged.
+const CN_ESC_TAB = 'NoteEscalations';
+const CN_ESC_HEADERS = ['Timestamp', 'NoteId', 'EmpId', 'State', 'By', 'AtMs', 'Detail'];
+const CN_ESC_MAIL_GAP_MS = 24 * 3600 * 1000;
+const CN_ESC_CACHE_KEY = 'cn_esc_open_v1';   // the open rows, dropped by every append
+const CN_ESC_CACHE_SEC = 60;
+const CN_ESC_HEAL_MS = 5 * 60 * 1000;        // how old an open row is before a note that says "closed" puts it right
+const CN_ESC_SHOWN = 30;                     // the newest one log lists; past it the total is said
 // ── Compliance audit panel (Admin tab) ──────────────────────────────────
 // The call-note-related AuditLog action labels the compliance search covers.
 // The audit log is the only cross-rep trail of call-note activity (INV-32),
@@ -1519,6 +1558,7 @@ const NOTIFY_EMAIL_TYPES = [
   { key: 'adjustRequests', for: 'manager', label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
   { key: 'missedPunch', for: 'manager', label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
   { key: 'trainingQuestion', for: 'manager', label: 'A rep asked a training question', inApp: 'Team Notes' },
+  { key: 'escalation', for: 'manager', label: 'A rep on your team escalated a call note to you', inApp: 'Call Notes — Log, under Escalated' },
   { key: 'flagDigests', for: 'manager', label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
   { key: 'trainingOverdue', for: 'manager', label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
   { key: 'deptReqReminder', for: 'manager', label: 'Department requests past their target', inApp: 'Dept Requests' },
@@ -1654,7 +1694,7 @@ const PROP_WARN_PCT = 80;            // Storage Health warns past this share of 
  *  every key here is written through propSetBounded_ in refuse mode. */
 const ADMIN_PROP_KEYS_ = ['CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'CN_UPDATE_SUGGESTIONS', 'CN_EMAIL_TEMPLATES',
   'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS', 'SHIFT_BREAK_SCHEDULES',
-  'QA_SCORECARD_CRITERIA', 'QA_MEMBERS', 'CN_FEATURE_FLAGS', 'CN_ARCHIVED_TAGS'];
+  'QA_SCORECARD_CRITERIA', 'QA_MEMBERS', 'CN_FEATURE_FLAGS', 'CN_ARCHIVED_TAGS', 'KPI_BANDS'];
 // FormTokens tab schema
 const FT = {
   TOKEN:0, FORM_TYPE:1, RECIPIENT_EMAIL:2, RECIPIENT_NAME:3,
@@ -2307,7 +2347,7 @@ var DASHBOARD_PERIOD_KEYS = ['yesterday', 'mtd', 'ytd'];
 // not change for the rest of the day once the daily import lands, and the
 // day-scoped key still rolls the cache at the rep-local midnight. Worst case
 // stays the documented trade: a load BEFORE the import pins the pre-import
-// aggregate for up to 6h (the Metrics tabs keep their 5-min caches).
+// aggregate for up to 6h (the Stats pages keep their 5-min caches).
 var DASHBOARD_CACHE_TTL = 21600;
 // PF1 (operator 2026-11-09 — "Your numbers", "Department" and Stats load
 // slowly). Every aggregate read from the CDR Report (a DQE window, a transfer
@@ -2375,7 +2415,7 @@ var PENDING_TASKS_CACHE_PREFIX = 'pending_tasks_v1:';
 // reads what Manage Time already reads; 'slow' walks the reps' note Sheets
 // and the pay-period close, and the page asks for it after.
 var PENDING_TEAM_CACHE_PREFIX = 'pending_team_v1:';
-var PENDING_TEAM_KINDS = ['teamTimeOff', 'teamAdjust', 'teamMissed', 'teamSpanish', 'teamAction', 'teamTrainingQ', 'teamInferred'];
+var PENDING_TEAM_KINDS = ['teamTimeOff', 'teamAdjust', 'teamMissed', 'teamSpanish', 'teamAction', 'teamTrainingQ', 'teamInferred', 'teamEscalated'];
 var PENDING_TEAM_TRAINING_DAYS = 30;   // how far back an unanswered training question is looked for
 var PENDING_TASKS_CAP = 30;                // items returned; `total` carries the pre-slice count (INV-169)
 var PENDING_TASKS_KINDS = ['training', 'coaching', 'notes', 'requests', 'sched', 'docs', 'spanish', 'oneOnOne', 'payWeek'];   // 22post C-8: Spanish Inbox requests claimed by / assigned to the rep; Batch F: a manager's 1-on-1s due; P1: the pay-week timesheet check
@@ -2857,6 +2897,7 @@ const OOP_QUOTE_MAX = 10;
 // 26post O1 (operator 2026-12-09) — the OOP Order tool: an item picked from the
 // pricing sheet, a delivery method that is one of its price columns, a quantity.
 const OOP_ORDER_QTY_MAX = 99;
+const OOP_ORDER_ITEMS_MAX = 10;   // 28post Batch 6: items on one order — the window's CN_OOP_ITEMS_MAX is its twin (pinned)
 const OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked'];   // the delivery-area answer the order carries
 const OOP_ORDER_WHY_MAX = 300;
 // 26post O2 (operator 2026-12-09) — item images. The operator puts a picture

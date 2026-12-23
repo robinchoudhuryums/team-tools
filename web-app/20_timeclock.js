@@ -1744,6 +1744,10 @@ function getEmployeeState() {
       // gates the qaQueue tab. Agents stay outside in v1 (operator decision:
       // they do not see their reviews yet).
       canSeeQa: canSeeQa_(emp),
+      // 28post Batch 1 — the KPI colour cut-offs, once for every page that shows
+      // Transfer % or coverage. Here, not in the metrics payloads: those are
+      // cached for hours, and a saved change must not wait for them.
+      kpiBands: getKpiBands_(),
       // 22post E — the Dashboard layout defaults that bear on this employee:
       // their manager's team default, and (for a manager) the one they saved.
       // The client resolves own → team → base, so null is always safe.
@@ -11511,7 +11515,7 @@ function getMyPendingTasks() {
 }
 /** 26post R19 (operator 2026-12-08) — MANAGER-gated: the team half of the
  *  Dashboard's Needs-you, in two parts the page asks for one after the other.
- *  'fast': pending time off, pending punch adjustments, missed clock-outs over
+ *  'fast': call notes escalated to this manager (teamEscalatedItem_), pending time off, pending punch adjustments, missed clock-outs over
  *  Manage Time's lookback, and Spanish requests past SPANISH_ESCALATE_DAYS
  *  team-wide (from the inbox's own cached read — not yet read is said, never a
  *  zero). 'slow': flagged notes awaiting action, training questions with no
@@ -11527,7 +11531,7 @@ function getTeamPendingTasks(part) {
     part = part === 'slow' ? 'slow' : 'fast';
     var cache = CacheService.getScriptCache();
     var key = PENDING_TEAM_CACHE_PREFIX + emp.id + ':' + part;
-    try { var hit = cache.get(key); if (hit) { var c = JSON.parse(hit); c.cached = true; return c; } } catch (_) {}
+    try { var hit = cache.get(key); if (hit) { var c = JSON.parse(hit); c.cached = true; return part === 'fast' ? teamEscalatedItem_(emp, c) : c; } } catch (_) {}
     var items = [], unavailable = [];
     var item = function (kind, n, title, detail, route, overdue) {
       if (!(n > 0)) return;
@@ -11590,8 +11594,24 @@ function getTeamPendingTasks(part) {
     }
     var result = { part: part, items: items, unavailable: unavailable };
     if (!unavailable.length) { try { cache.put(key, JSON.stringify(result), PENDING_TASKS_CACHE_TTL); } catch (_) {} }
-    return result;
+    return part === 'fast' ? teamEscalatedItem_(emp, result) : result;
   } catch (err) { return { error: err.message }; }
+}
+/** FO-28-79 (operator 2026-12-23) — the notes reps have escalated to this
+ *  manager, first in the Team half. Added to the answer OUTSIDE its two-minute
+ *  cache: the id list has a cache of its own that every escalation drops, so a
+ *  note resolved a moment ago is not listed as waiting (g67). The manager's own
+ *  escalated notes are not their team's. */
+function teamEscalatedItem_(emp, result) {
+  var items = (result.items || []).slice(), unavailable = (result.unavailable || []).slice();
+  try {
+    var n = cnEscCount_(emp).team;
+    if (n > 0) {
+      items.unshift({ kind: 'teamEscalated', count: n, title: n + ' call note' + (n === 1 ? '' : 's') + ' escalated to you',
+        detail: 'At the top of your Call Notes log until resolved', action: 'Open', route: { tool: 'callNotes', tab: 'callNotes' }, overdue: false });
+    }
+  } catch (e) { unavailable.push('teamEscalated'); }
+  return Object.assign({}, result, { items: items, unavailable: unavailable });
 }
 /** 26post R19 — PURE (Node-pinned). Is a training-flagged note's question still
  *  unanswered? A question, and no manager reply (the legacy reply field or a

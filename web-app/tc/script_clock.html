@@ -123,9 +123,7 @@
   /* Inline note-coverage in the shift header (#3 — replaces the donut strip). */
   .ss-cov { display: inline-flex; align-items: center; gap: 8px; }
   .ss-cov-pct { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .03em; color: var(--muted); }
-  .ss-cov-pct.good { color: var(--success-deep); }
   .ss-cov-pct.warn { color: var(--warning-deep); }
-  .ss-cov-pct.crit { color: var(--danger-deep); }
   .ss-cov-ok { display: inline-flex; align-items: center; gap: 3px; font-family: var(--mono); font-size: 11px; color: var(--success-deep); }
   .ss-cov-cta { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 11px; font-weight: 600;
     color: var(--warning-deep); background: var(--warn-soft); border: 1px solid transparent; border-radius: 999px;
@@ -337,13 +335,14 @@
   .dash-kpi-v { font-family: var(--display); font-size: 1.3rem; font-weight: 700; color: var(--ink); line-height: 1; }
   .dash-kpi-l { font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 5px; }
   .dash-kpi-big .dash-kpi-v { font-size: 2rem; color: var(--accent-ink); }
-  /* KPI banding (operator 2026-08-12) — the -deep aliases, so the value stays
-     WCAG-legible as body-weight text in both modes (the plain --good/--warn
-     fills are surface tones). Declared AFTER .dash-kpi-big so a toned hero
-     value wins over the accent green. */
-  .dash-kpi-v.dash-v-good, .dash-kpi-big .dash-kpi-v.dash-v-good { color: var(--success-deep); }
-  .dash-kpi-v.dash-v-warn, .dash-kpi-big .dash-kpi-v.dash-v-warn { color: var(--warning-deep); }
-  .dash-kpi-v.dash-v-crit, .dash-kpi-big .dash-kpi-v.dash-v-crit { color: var(--danger-deep); }
+  /* KPI banding (operator 2026-08-12; five steps since 28post Batch 1) — the
+     KPI scale, text tones legible in both modes. Declared AFTER .dash-kpi-big
+     so a toned hero value wins over the accent green. */
+  .dash-kpi-v.dash-v-good, .dash-kpi-big .dash-kpi-v.dash-v-good { color: var(--kpi-good); }
+  .dash-kpi-v.dash-v-okay, .dash-kpi-big .dash-kpi-v.dash-v-okay { color: var(--kpi-okay); }
+  .dash-kpi-v.dash-v-warn, .dash-kpi-big .dash-kpi-v.dash-v-warn { color: var(--kpi-warn); }
+  .dash-kpi-v.dash-v-poor, .dash-kpi-big .dash-kpi-v.dash-v-poor { color: var(--kpi-poor); }
+  .dash-kpi-v.dash-v-crit, .dash-kpi-big .dash-kpi-v.dash-v-crit { color: var(--kpi-crit); }
   /* Period-over-period delta. Neutral by default — a volume delta is call load,
      not performance, so it carries the arrow without a verdict. */
   .dash-kpi-d { font-family: var(--mono); font-size: 10px; letter-spacing: .04em; color: var(--muted-2); margin-top: 3px; }
@@ -1137,27 +1136,9 @@ function clkDashSet_(key, idx) {
   clkDashFit_(key);   // re-fit the viewport to the newly-active slide
 }
 
-// ── KPI banding + period-over-period deltas (operator 2026-08-12) ───────────
-// Slack, in PERCENTAGE POINTS, between "at/better than target" (good) and the
-// crit band. Stated as one number so the band is explainable in a sentence:
-// at or better than target = green, within 5 points = amber, beyond = red.
-var DASH_TONE_SLACK_PP = 5;
-
-/** Pure (Node-pinned) — tri-tone band for a percentage against its target.
- *  `lowerIsBetter` inverts the direction (Transfer %). Returns '' — NO tone —
- *  for a null value or a null target, because a colour is a verdict and the
- *  app must not render one on a number nobody set (the operator can null
- *  CONFIG.CDR_TRANSFER_TARGET_PCT to turn Transfer % banding off entirely). */
-function dashPctTone_(value, target, lowerIsBetter, slack) {
-  if (value == null || target == null || !isFinite(value) || !isFinite(target)) return '';
-  var ok = lowerIsBetter ? (value <= target) : (value >= target);
-  if (ok) return 'good';
-  var miss = lowerIsBetter ? (value - target) : (target - value);
-  // H2: % Answered passes the PUBLISHED amber band so the warn tier matches
-  // the manager's dashboard; Transfer % keeps the local slack.
-  var s = (slack != null && isFinite(slack)) ? slack : DASH_TONE_SLACK_PP;
-  return miss <= s ? 'warn' : 'crit';
-}
+// ── KPI period-over-period deltas (operator 2026-08-12) ─────────────────────
+// The colours themselves are script_core's (mtAnswerTone_ and kpiTone_), one
+// rule for these cards and the Stats page (28post Batch 1).
 
 /** Pure (Node-pinned) — one KPI's change vs the comparison window. Returns null
  *  when either side is missing (an absent comparison is NOT "no change" — the
@@ -1194,7 +1175,7 @@ function clkDashDeltaHtml_(d, prevLabel) {
  *  with no comparison renders exactly as it did before this shipped. */
 function clkDashKpi_(label, val, opts) {
   opts = opts || {};
-  return '<div class="dash-kpi' + (opts.big ? ' dash-kpi-big' : '') + '">' +
+  return '<div class="dash-kpi' + (opts.big ? ' dash-kpi-big' : '') + '"' + (opts.title ? ' title="' + esc(opts.title) + '"' : '') + '>' +
     '<div class="dash-kpi-v tabular' + (opts.tone ? ' dash-v-' + opts.tone : '') + '">' + esc(String(val)) + '</div>' +
     '<div class="dash-kpi-l">' + esc(label) + '</div>' +
     clkDashDeltaHtml_(opts.delta, opts.prevLabel) + '</div>';
@@ -1305,13 +1286,13 @@ function clkDashPrev_(res, which) {
   var p = res && res.prev;
   return (p && p[which]) ? { v: p[which], label: p.label } : null;
 }
-/** The banding thresholds ride the payload (never mirrored client-side); an
- *  older server that ships neither simply renders untoned. */
+/** The thresholds are the server's, never mirrored here: % Answered's ride this
+ *  payload, Transfer %'s cut-offs the employee state. None shipped, no tone. */
 function clkDashTone_(res, kind, value) {
   // H2 + F-07: the published band through the ONE null-band rule — no
   // published band means no amber tier here, exactly as on the Metrics table.
-  if (kind === 'answered') return dashPctTone_(value, res && res.alertThreshold, false, mtAnswerBand_(res && res.alertBand));
-  return dashPctTone_(value, res && res.transferTarget, true);   // Transfer % — lower is better
+  if (kind === 'answered') return mtAnswerTone_(value, res && res.alertThreshold, res && res.alertBand);
+  return kpiTone_('transfer', value);   // Transfer % — lower is better
 }
 
 function clkDashOwnCard_(res) {
@@ -1329,7 +1310,7 @@ function clkDashOwnCard_(res) {
   var plCount = scaled ? pl + ', adjusted for partial days' : pl;
   var kpis = '<div class="dash-kpis">' +
     clkDashKpi_('Transfer %', o.transferPct != null ? o.transferPct + '%' : '—',
-      { big: true, tone: clkDashTone_(res, 'transfer', o.transferPct),
+      { big: true, tone: clkDashTone_(res, 'transfer', o.transferPct), title: kpiBandTitle_('transfer'),
         delta: dashDelta_(o.transferPct, pv && pv.transferPct, 'pp', true), prevLabel: pl }) +
     clkDashKpi_('% Answered', o.pctAnswered != null ? o.pctAnswered + '%' : '—',
       { tone: clkDashTone_(res, 'answered', o.pctAnswered),
@@ -1368,7 +1349,7 @@ function clkDashTeamCard_(res) {
   var pr = clkDashPrev_(res, 'team'), pv = pr && pr.v, pl = pr && pr.label;
   var kpis = '<div class="dash-kpis">' +
     clkDashKpi_('Transfer %', t.transferPct != null ? t.transferPct + '%' : '—',
-      { big: true, tone: clkDashTone_(res, 'transfer', t.transferPct),
+      { big: true, tone: clkDashTone_(res, 'transfer', t.transferPct), title: kpiBandTitle_('transfer'),
         delta: dashDelta_(t.transferPct, pv && pv.transferPct, 'pp', true), prevLabel: pl }) +
     clkDashKpi_('% Answered', t.pctAnswered != null ? t.pctAnswered + '%' : '—',
       { tone: clkDashTone_(res, 'answered', t.pctAnswered),
@@ -1486,9 +1467,9 @@ var CLK_NEEDS = { data: undefined, day: '', at: 0, busy: false };
 // 26post R19: a manager's TEAM half — two parts asked for after the rep's own list
 // (getTeamPendingTasks 'fast' then 'slow'), each kept per day; undefined while asked.
 var CLK_TEAM_NEEDS = { fast: undefined, slow: undefined, day: '', at: 0 };
-var CLK_TEAM_ICON = { teamTimeOff: 'timeoff', teamAdjust: 'adjust', teamMissed: 'warning', teamSpanish: 'mail', teamAction: 'flag', teamTrainingQ: 'info', teamInferred: 'clock' };
+var CLK_TEAM_ICON = { teamTimeOff: 'timeoff', teamAdjust: 'adjust', teamMissed: 'warning', teamSpanish: 'mail', teamAction: 'flag', teamTrainingQ: 'info', teamInferred: 'clock', teamEscalated: 'escalate' };
 var CLK_TEAM_LABEL = { teamTimeOff: 'time off', teamAdjust: 'punch adjustments', teamMissed: 'missed clock-outs', teamSpanish: 'the Spanish Inbox (not read yet today)',
-  teamAction: 'flagged notes', teamTrainingQ: 'training questions', teamInferred: 'times to confirm' };
+  teamAction: 'flagged notes', teamTrainingQ: 'training questions', teamInferred: 'times to confirm', teamEscalated: 'escalated call notes' };
 var CLK_NEEDS_ICON = { training: 'check', coaching: 'thumbsUp', notes: 'fileText', requests: 'outbox', sched: 'phone', docs: 'paperclip', spanish: 'mail', oneOnOne: 'user', payWeek: 'timesheet' };
 var CLK_NEEDS_LABEL = { training: 'training', coaching: 'coaching', notes: 'call notes', requests: 'department requests', sched: 'scheduled calls', docs: 'employee docs', spanish: 'Spanish Inbox', oneOnOne: '1-on-1s', payWeek: 'the pay-week check' };
 // P1 (operator 2026-11-05): the pay period whose "Check your timesheet" item
@@ -2481,14 +2462,15 @@ function renderCoverageStrip_(slot, data) {
   // noteMissing counts filler notes out, as noteCoverage does; an older server
   // that sends none falls back to the raw difference.
   const missing = data.noteMissing != null ? Number(data.noteMissing) : answered - noteCount;
-  const toneCls = covPct == null ? '' : (covPct >= 80 ? 'good' : (covPct >= 50 ? 'warn' : 'crit'));
+  const toneCls = kpiToneClass_(kpiTone_('coverage', covPct));   // 28post Batch 1: the one coverage scale
+  const bandTip = kpiBandTitle_('coverage');
   const title = answered > 0
-    ? noteCount + ' notes logged for ' + answered + ' answered calls today'
+    ? noteCount + ' notes logged for ' + answered + ' answered calls today' + (bandTip ? '. ' + bandTip : '')
     : noteCount + ' notes today';
 
   let html = '';
   if (covPct != null) {
-    html += `<span class="ss-cov-pct ${toneCls}" title="${esc(title)}">${covPct}% logged</span>`;
+    html += `<span class="ss-cov-pct${toneCls}" title="${esc(title)}">${covPct}% logged</span>`;
   } else if (noteCount > 0) {
     html += `<span class="ss-cov-pct" title="${esc(title)}">${noteCount} notes</span>`;
   }

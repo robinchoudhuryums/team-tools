@@ -3033,6 +3033,15 @@
   }
   @keyframes viewRefreshPulse { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 
+  /* ── KPI scale (28post Batch 1) — a figure coloured by the operator's
+     cut-offs (kpiTone_), outside the Dashboard cards, which keep .dash-v-*.
+     Two classes, so it wins over the figure's own single-class colour. */
+  .kpi-t.kpi-t-good { color: var(--kpi-good); }
+  .kpi-t.kpi-t-okay { color: var(--kpi-okay); }
+  .kpi-t.kpi-t-warn { color: var(--kpi-warn); }
+  .kpi-t.kpi-t-poor { color: var(--kpi-poor); }
+  .kpi-t.kpi-t-crit { color: var(--kpi-crit); }
+
   /* ─── PRINT (cycle-18 batch 8) ────────────────────────────────────────
      The app had NO @media print rules at all, so Ctrl+P produced the whole
      shell — sidebar, tab bar, mobile nav, toasts — around content that was

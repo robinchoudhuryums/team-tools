@@ -1,0 +1,36 @@
+---BROAD SCAN IMPLEMENTATION SUMMARY---
+Findings implemented: 28post Batch 3 (the operator's plan of 2026-12-22) — Urgent is an urgent Dept Request: the email says so, the request is marked, coloured and listed first, it is resolved only with a comment, and the managers' daily list holds what is still unresolved; FO-28-76 — "Replies to check" → Resolved takes a comment
+New capabilities (G/ST): None from the scan (operator-requested capability)
+Files modified: web-app/00_config.js, 10_core.js, 30_callnotes.js, 50_deptrequests.js, 61_forms.js, Tests.js, script_tour.html, cn/script_callnotes.html, metrics/script_deptrequests.html; test/client/run.js, dom/runDom.js, server-split-manifest.json; test/visual/mock.js, shoot.mjs; .cycle/config.md, .cycle/STATE.md; CLAUDE.md (the generated counts only)
+Estimate: L (~7.5 h)
+Actual: L (~8 h, across three sessions of context)
+
+CHANGES:
+28post-3 | cn/script_callnotes.html | The Urgent flag turns on by itself when the Issue has the whole word "urgent" and does not deny it ("not urgent" does nothing), and off again when the word goes. A press by hand wins for that note, through a refresh of the page too. An edited card whose Issue newly says urgent is flagged. The composer has an Urgent box that starts as the note's flag, follows the Issue edited there, and says what it does; the note's flag is made to match the email that went out
+28post-3 | 30_callnotes.js | An urgent email has `[URGENT]` at the start of its subject and a red banner first in its body (HTML and plain text), in the preview and the send alike. The request's mark is written with the send; if it cannot be, the send says so
+28post-3 | 00_config.js, 50_deptrequests.js | A new tab, `DeptRequestUrgent`, in the Dept Requests spreadsheet (made on the first urgent request): time, request id, yes/no, who. The latest row per request wins, so sending the email again can raise or drop it. Ids only
+28post-3 | 50_deptrequests.js, 61_forms.js | An urgent request is resolved only with a comment that has at least one letter or digit — from the app, from the email link's page and from Replies to check, by one rule in the one place that writes a resolve. Without one nothing is written and no automatic reply goes out. The comment is saved before the resolve, and one that cannot be saved leaves the request open. If the marks cannot be read the resolve is refused, never treated as "not urgent"
+28post-3 | 50_deptrequests.js | "Resolve selected" leaves an urgent request open and names it. A department's own email reply to an urgent request is held under Replies to check ("because the request is urgent") instead of closing it
+FO-28-76 | 50_deptrequests.js, metrics/script_deptrequests.html | Resolved under Replies to check opens the same dialog: the comment is optional, and required for an urgent request. Still open is one press, as before
+28post-3 | metrics/script_deptrequests.html | An urgent request leads every open list and Replies to check, with an Urgent pill and a red outline, and counts under Needs attention. The dialog names it as urgent, says the comment is required, and says why when the button is pressed without one. "How tracking works" explains it
+28post-3 | 30_callnotes.js, 10_core.js | The managers' urgent digest and daily brief list only what is unresolved: a flagged note whose requests are all resolved drops out, and an urgent request still open is listed however old it is. If the requests could not be read the email lists every flagged note and says so
+28post-3 | Tests.js, mock.js, shoot.mjs | The incoming-resolve editor test covers an urgent request; the clean-up removes test marks by key; seven visual scenarios
+
+TEST RESULTS: passed — Node 2167, DOM 618, server lint, cycle close-out and handbook-copy checks clean; the visual CI gate passes (44 scenarios); the seven new scenarios were looked at, and so were the email and the email link's page as the server's own code builds them. Sixteen mutations of the new code were each caught by a new test. The first full run failed on 13 Node pins: twelve of them described the old shape and were updated, and one was a real miss in this batch, fixed (a colour that no theme defines). The editor suite was not run (no Apps Script project is reachable from here)
+Scenario walk (Test Command is manual; no deployed instance is reachable from here, so nothing was walked in a live project): S74, S122, S142, S153, S165, S179, S204, S225, S249, S259, S276, S277 and the urgent-digest scenario overlap the changed files; the steps this change touches (send and preview, in-app resolve, the email link's page, a held reply's answer, the hourly reply check, the bulk resolve, the digest's list) are covered by the driven Node and DOM tests, all green. NOT WALKED live: S277 in full, and the mail steps of S165, S179 and S276.
+REGRESSION RISKS: (1) A page opened before the deploy does not know the rule: resolving an urgent request from it shows the server's reason and leaves the request open. (2) A department that answers an urgent email with "Done" no longer closes it by itself; a person presses Resolved. (3) Notes typed straight into a rep's Sheet, and notes saved before this, are not flagged by the word. (4) Requests sent before the deploy are not marked, whatever their note's flag says; the managers' digest still lists their notes until those requests are resolved.
+INVARIANTS AT RISK: None. INV-617 (a comment that cannot be kept) now has the urgent exception written in; INV-311 (the reply rules) gains one more hold; INV-306 (the list's cache key) names the new version; INV-511 / INV-549 (the bulk resolve still takes no comment) and INV-151 (the brief stands in for the digest) were checked. INV-618 and S277 added.
+NET SCORE: 0 production fixes − 0 new failure modes = 0 (operator-requested capability)
+
+OPERATOR ACTIONS / DEPLOY:
+- Tell the team and the departments: an urgent email is marked URGENT, and marking it resolved now asks how it was resolved; pressing the button alone does not resolve it, and neither does a reply of "Done" | BLOCKS DEPLOY: N
+- Set `DEPT_REQUESTS_SS_ID` to the Intake spreadsheet if it is still unset (already on the list of one-time settings; the new tab holds ids only) | BLOCKS DEPLOY: N
+- Walk S277 after the deploy | BLOCKS DEPLOY: N
+Deploy: `CLASP=clasp npm run push:prod`, then Deploy → Manage deployments → New version. Team Tools only; the handbook app is not changed.
+
+FOLLOW-ON ITEMS:
+- FO-28-77 | web-app/50_deptrequests.js + metrics/script_deptrequests.html: the audit list and the SLA reminder digest do not say which requests are urgent; the plan named the tracker, the email and the urgent digest only | → decision (add the mark to both? My suggestion: yes, with Batch 4, which builds its Escalation flag on the same lists)
+
+DOCUMENTATION UPDATES NEEDED:
+- docs/design-decisions.md (a 28post Batch 3 entry; the urgent-toggle, DR1, held-reply and confirm-page entries), docs/modules.md (Call Notes and Dept Requests), docs/operator-state.md (the DR1 entry: the `DeptRequestUrgent` tab), docs/operator-log.md, docs/test-harness-log.md; CLAUDE.md (the index line for the decision; the tab in the storage map's Dept Requests row). Batch 2's list is still owed and overlaps — one pass can do both
+---END BROAD SCAN IMPLEMENTATION SUMMARY---

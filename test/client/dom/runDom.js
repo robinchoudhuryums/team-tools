@@ -24,6 +24,14 @@ const RUNNER = createRunner();
 const section = RUNNER.section, test = RUNNER.test;
 /** Resolve the microtask + immediate queue so a Promise.then has run. */
 const tick = () => new Promise((r) => setImmediate(r));
+/** 28post Batch 2 — Mark resolved on a Dept Requests card as a person presses it:
+ *  the button, the optional comment, then the dialog's own Mark resolved. */
+const drPress_ = (h, btn, comment) => {
+  h.read('drResolveClick_')(btn);
+  const box = h.$('#dr-res-note');
+  if (comment != null) { box.value = comment; box.dispatchEvent(new h.window.Event('input', { bubbles: true })); }
+  h.read('drResolveAskGo_')();
+};
 /** Track a promise's settled state without awaiting it inline. */
 function settle(p) { const s = { done: false, value: undefined }; p.then((v) => { s.done = true; s.value = v; }); return s; }
 // Run after the synchronous section()/test() registrations below have all run.
@@ -3890,7 +3898,7 @@ test('DR-3/DR-4 DOM: Show reply — only on a request the department answered; O
   assert.ok(look() && look().classList.contains('dr-look') && look().querySelector('.dr-reply') && !look().querySelector('.dr-reply').hidden, 'a request-card repaint never touches the look card');
   assert.strictEqual(h.$$('.sp-task[data-req]:not(.dr-look)').filter((n) => n.getAttribute('data-req') === 'r1').length, 1, 'still ONE request card');
   // DR-4: resolve from the request card — the look card leaves the group, never becoming a request card.
-  h.read('drResolveClick_')(card('r1').querySelector('.sp-resolve'));
+  drPress_(h, card('r1').querySelector('.sp-resolve'));
   h.flushTimers();
   assert.strictEqual(h.$('#dr-looks .sp-task'), null, 'Replies to check no longer holds the resolved request');
   assert.strictEqual(h.$$('.sp-task[data-req]:not(.dr-look)').filter((n) => n.getAttribute('data-req') === 'r1').length, 1, 'and there is ONE request card for it, not two');
@@ -4155,7 +4163,8 @@ test('OOP-B DOM: the picker inserts the CANONICAL line, records the quote and sh
   assert.ok(/no price on file/.test(rows[1].textContent), 'and the other says why');
 
   insertBtns[0].dispatchEvent(new h.window.Event('click', { bubbles: true }));
-  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '2026-09-01');
+  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '');
+  assert.strictEqual(line, 'Widget — $129.00', 'FO-28-78: no effective date in a customer\'s email');
   const ta = h.$('#cnX-message');
   assert.strictEqual(ta.value, line, 'the canonical line lands in the message');
   assert.strictEqual(h.read('CN_STATE').extComposer.message, line, 'and state tracks it (a re-render must not lose it)');
@@ -4192,7 +4201,7 @@ test('OOP-B DOM: removing a chip removes the LINE too — a chip without its lin
   h.setField('cnX-oop-q', 'wid');
   h.flushTimers();
   h.document.querySelector('[data-oop-insert]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
-  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '2026-09-01');
+  const line = h.read('cnOopQuoteLine_')('Widget', '$129.00', '');
   assert.strictEqual(h.$('#cnX-message').value, 'Hi there\n' + line, 'the line appends below the typed message');
 
   h.document.querySelector('[data-oop-remove]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
@@ -6266,13 +6275,15 @@ test('E4 DOM (cycle 25, ST1): "Replies to check" leads the Dept Requests tab —
   h.read('drLookAnswerClick_')(btn('i1', 'open'));
   assert.ok(btn('i1', 'open').disabled && btn('i1', 'resolved').disabled, 'both answers lock while in flight');
   h.read('drLookAnswerClick_')(btn('i1', 'resolved'));
-  assert.deepStrictEqual(h.run.pending('answerDeptReplyLook').map((c) => Array.from(c.args)), [['i1', 'open']], 'one answer is sent');
+  assert.deepStrictEqual(h.run.pending('answerDeptReplyLook').map((c) => Array.from(c.args)), [['i1', 'open', '']], 'one answer is sent');
   h.run.flushSuccess({ success: true, answer: 'open', reason: 'question' }, 'answerDeptReplyLook');
   assert.deepStrictEqual(looks().map((n) => n.getAttribute('data-req')), ['m1', 'i2'], 'kept open: it leaves the list');
   const i1 = h.$$('.sp-task[data-req="i1"]:not(.dr-look)')[0];
   assert.ok(i1 && !i1.querySelector('.dr-needs-look') && i1.querySelector('.sp-resolve'), 'its card is plainly open again, Mark resolved still there');
   // Resolved.
   h.read('drLookAnswerClick_')(btn('m1', 'resolved'));
+  assert.strictEqual(h.run.pending('answerDeptReplyLook').length, 0, 'FO-28-76: the comment dialog first — nothing is answered yet');
+  h.read('drResolveAskGo_')();
   h.run.flushSuccess({ success: true, answer: 'resolved', reason: 'not-done' }, 'answerDeptReplyLook');
   assert.deepStrictEqual(looks().map((n) => n.getAttribute('data-req')), ['i2']);
   assert.ok(/marked in app/.test(h.$$('.sp-task[data-req="m1"]:not(.dr-look)')[0].textContent), 'Resolved closes the request (an in-app resolve)');
@@ -6283,6 +6294,7 @@ test('E4 DOM (cycle 25, ST1): "Replies to check" leads the Dept Requests tab —
   // Someone else answered first: the view refreshes.
   const before = reads;
   h.read('drLookAnswerClick_')(btn('i2', 'resolved'));
+  h.read('drResolveAskGo_')();
   h.run.flushSuccess({ success: false, stale: true, error: 'This reply was already answered — the list will refresh.' }, 'answerDeptReplyLook');
   h.flushTimers();
   assert.ok(reads > before, 'a stale answer re-reads the tab');
@@ -6733,7 +6745,7 @@ test('Batch D DOM: open requests for one TRX to one department are ONE card — 
   assert.ok(!h.$('.dr-fold .dr-fold-more').hidden, 'a re-render keeps it open (state, not the DOM)');
   assert.strictEqual(h.$$('.sp-tasks > .sp-task[data-req="z"]').length, 1, 'another TRX stands alone');
   // Resolve the OLDEST (inside the fold).
-  h.window.drResolveClick_(h.$('.dr-fold-more .sp-resolve[data-req="c"]'));
+  drPress_(h, h.$('.dr-fold-more .sp-resolve[data-req="c"]'));
   const ok = h.$('.ui-dialog-ok'); if (ok) h.click(ok);
   await tick();
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
@@ -7748,12 +7760,12 @@ test('DR1 DOM: Mark resolved says what became of the reply on the email thread �
   assert.ok(/before thread tracking/.test(btn('2').getAttribute('title') || ''), 'said before the click');
   assert.ok(!btn('1').getAttribute('title'), 'a tracked request needs no warning');
   const toasts = () => h.$$('#toast-stack .toast').map((t) => t.textContent).join(' | ');
-  h.window.drResolveClick_(btn('1'));
+  drPress_(h, btn('1'));
   const ok = h.$('.ui-dialog-ok'); if (ok) h.click(ok);
   await tick();
   h.run.flushSuccess({ success: true, already: false, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveDeptRequest');
   assert.ok(/Marked resolved\. A reply saying so was sent on the email thread\./.test(toasts()), toasts());
-  h.window.drResolveClick_(btn('2'));
+  drPress_(h, btn('2'));
   const ok2 = h.$('.ui-dialog-ok'); if (ok2) h.click(ok2);
   await tick();
   h.run.flushSuccess({ success: true, already: false, reply: { sent: false, reason: 'untracked' },
@@ -15633,7 +15645,7 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
   assert.deepStrictEqual(statLabels, ['Calls'], 'THE REGRESSION: Rung 0 · Answered 0 · Missed 0 · Total talk 0:00:00 — ' + statLabels.join('|'));
   assert.strictEqual(rail.querySelector('.m-row-label').textContent, 'Notes filed');
   assert.ok(/Calls\s*—\s*Call data for this day is not in yet — it is imported the next morning\./.test(stats.textContent), stats.textContent);
-  assert.ok(!stats.querySelector('.m-stat-v.good') && !rail.querySelector('.m-row-value.good'), 'nothing green: a day with no data missed nothing and answered nothing');
+  assert.ok(!stats.querySelector('.kpi-t') && !h.$('#m-team-content .m-hero-value').classList.contains('kpi-t') && !rail.querySelector('.kpi-t'), 'nothing coloured: a day with no data missed nothing and answered nothing');
   assert.ok(/Outbound calls\s*—\s*not in yet — outbound data is in through 06-14/.test(rail.textContent), 'the outbound row: ' + rail.textContent);
   const ana = b10Cells_(h, 'Ana');
   assert.deepStrictEqual([ana.Rung, ana.Answered, ana.Missed, ana['% Ans'], ana.ATT, ana.Outbound, ana.Notes], ['—', '—', '—', '—', '—', '—', '8'], 'no call-data row: dashes, and her notes still counted — ' + JSON.stringify(ana));
@@ -15648,7 +15660,8 @@ test('F35 DOM: Team → Today, before the call report is in — the rail has ONE
     reps: [b10Rep_('E1', 'Ana'), b10Rep_('E2', 'Ben', noCdr)] }));
   const stats2 = h.$('#m-team-content .m-h2-stats');
   assert.deepStrictEqual(Array.from(stats2.querySelectorAll('.m-stat-l')).map((l) => l.textContent).slice(0, 5), ['Rung', 'Answered', 'Missed', 'Avg talk', 'Total talk']);
-  assert.ok(stats2.querySelector('.m-stat-v.good') && stats2.querySelector('.m-stat-v.warn'));
+  // 28post Batch 1: the counts carry no colour — they track call load, as on the Dashboard cards.
+  assert.ok(Array.from(stats2.querySelectorAll('.m-stat-v')).every((v) => v.className === 'm-stat-v'), stats2.innerHTML);
   assert.deepStrictEqual([b10Cells_(h, 'Ana').Rung, b10Cells_(h, 'Ben').Rung, b10Cells_(h, 'Ben').ATT], ['12', '—', '—'], 'one rep with no row beside one with: only hers is a dash');
 });
 
@@ -15707,7 +15720,7 @@ const pdDashRes_ = (over) => Object.assign({ periodKey: 'mtd', label: 'Month to 
   workdays: { elapsed: 14, total: 21 }, partial: null,
   own: { rung: 300, answered: 280, missed: 20, pctAnswered: 93.3, attSeconds: 240, attFormatted: '0:04:00', transferPct: 9, calls: 300 },
   team: { rung: 500, answered: 470, missed: 30, pctAnswered: 94, attSeconds: 220, transferPct: 12 }, cohort: 2, noteCount: 100, noteCoverage: 36, kpiMinCohort: 1,
-  alertThreshold: 90, alertBand: 5, standardSource: 'sheet', transferTarget: 20,
+  alertThreshold: 90, alertBand: 5, standardSource: 'sheet',
   prev: { from: '2026-10-01', to: '2026-10-20', label: 'Oct 1–20', clamped: false,
     own: { rung: 310, answered: 290, missed: 20, pctAnswered: 93.5, attSeconds: 250, attFormatted: '0:04:10', transferPct: 10 },
     team: { rung: 510, answered: 470, missed: 40, pctAnswered: 92.2, attSeconds: 230, transferPct: 11 } }, prevUnavailable: false }, over || {});
@@ -17404,16 +17417,16 @@ test('F41 DOM (cycle 26): a TRX fold\'s header follows an in-place resolve — i
   assert.ok(/^3 open requests for this TRX · 2 follow-ups with no response$/.test(head()), head());
   assert.strictEqual(fold.querySelector('.dr-fold-more').hidden, true, 'the earlier requests start collapsed');
   // Resolve the top card.
-  h.read('drResolveClick_')(fold.querySelector('.sp-task[data-req="n3"] .sp-resolve'));
+  drPress_(h, fold.querySelector('.sp-task[data-req="n3"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.ok(/^2 open requests for this TRX · 1 follow-up with no response · 1 resolved$/.test(head()), 'THE REGRESSION: the header still read "3 open requests" over a resolved card — ' + head());
   assert.strictEqual(fold.querySelector('.dr-fold-more').hidden, false, 'THE RULE: the open requests are shown — not collapsed behind the resolved one');
   assert.strictEqual(fold.querySelector('.dr-fold-toggle').getAttribute('aria-expanded'), 'true');
   assert.ok(fold.querySelector('.sp-task[data-req="n2"] .sp-resolve') && fold.querySelector('.sp-task[data-req="n1"] .sp-resolve'), 'each still its own card, with its own button');
-  h.read('drResolveClick_')(fold.querySelector('.sp-task[data-req="n2"] .sp-resolve'));
+  drPress_(h, fold.querySelector('.sp-task[data-req="n2"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.ok(/^1 open request for this TRX · 2 resolved$/.test(head()), head());
-  h.read('drResolveClick_')(fold.querySelector('.sp-task[data-req="n1"] .sp-resolve'));
+  drPress_(h, fold.querySelector('.sp-task[data-req="n1"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.ok(/^No open request left for this TRX · 3 resolved$/.test(head()), head());
   // A resolve that fails changes nothing.
@@ -17439,7 +17452,7 @@ test('F41 DOM (cycle 26): a Dept Requests read asked for before a resolve made h
   h.window.enterTool('callNotes', 'metricsDeptReq');
   h.flushTimers();
   assert.ok(h.run.pending('getDeptRequests').length >= 1, 'a refresh is on its way behind the painted cards');
-  h.read('drResolveClick_')(h.$('.sp-task[data-req="q1"] .sp-resolve'));
+  drPress_(h, h.$('.sp-task[data-req="q1"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.deepStrictEqual(openIds(), ['q2']);
   b12FlushAll(h, 'getDeptRequests', data);   // computed before the resolve: q1 still open
@@ -18206,6 +18219,37 @@ test('QA-R2 DOM: an upload carries the recording\'s length when this browser can
   const bad = await run(fake((on) => on.error()));
   assert.strictEqual('durationSec' in bad[0], false, 'audio this browser cannot read: no length, and the upload is not held up');
 });
+test('28post Batch 1 DOM: Admin → Config → KPI colours — the saved cut-offs fill the boxes, "Fill in the defaults" marks the card Unsaved, the save sends four numbers a metric (null for an empty box) with the page\'s baseline, and this page\'s own figures recolour; an unreadable store says so', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true, kpiBands: { transfer: [20, 25, 30, 40], coverage: null } });
+  h.read('CN_STATE.cfgOpen = { kpi: true }; CN_STATE.adminTab = "config";');
+  const seed = { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] };
+  h.run.respond('getAdminConfig', () => ({ departmentEmails: {}, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [],
+    autoTagRules: [], spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} },
+    kpiBands: { live: { transfer: [20, 25, 30, 40], coverage: null }, seed, unreadable: ['coverage'] }, cfgStamps: { kpiBands: 's1' },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null }));
+  h.window.enterTool('manage', 'callNotesAdmin');
+  h.flushTimers(); await tick(); await tick();
+  const doc = h.window.document;
+  const card = doc.querySelector('.cn-cfg-card[data-cfg="kpi"]');
+  const vals = () => Array.from(card.querySelectorAll('.cn-admin-kpi-cut')).map((i) => i.value).join(',');
+  assert.strictEqual(vals(), '20,25,30,40,,,,', 'what is in force, and an empty metric is empty (the default is only its placeholder)');
+  assert.ok(Array.from(card.querySelectorAll('.cn-admin-kpi-cut')).every((i) => card.querySelector('label[for="' + i.id + '"]')), 'every box has its label');
+  assert.ok(card.querySelector('[data-kpi-unreadable]') && card.querySelector('.cn-cfg-sum').classList.contains('tone-warn'), 'an unreadable store is said in the card and folded');
+  assert.strictEqual(h.read('kpiTone_')('transfer', 27), 'warn', 'before: 27% against 20/25/30/40');
+  doc.getElementById('cn-admin-kpi-seed').click();
+  assert.strictEqual(vals(), '25,29,32,35,90,75,60,50');
+  assert.ok(!card.querySelector('.cn-cfg-dirty').hidden && !h.run.calls.some((c) => c.method === 'saveKpiBands'), 'filled in and marked Unsaved — nothing sent');
+  card.querySelectorAll('.cn-admin-kpi-cut')[7].value = '';
+  let sent = null;
+  h.run.respond('saveKpiBands', (map, base) => { sent = JSON.parse(JSON.stringify([map, base])); return { success: true, bands: { transfer: seed.transfer, coverage: seed.coverage }, stamp: 's2' }; });
+  doc.getElementById('cn-admin-save-kpi').click();
+  h.flushTimers(); await tick();
+  assert.deepStrictEqual(sent, [{ transfer: [25, 29, 32, 35], coverage: [90, 75, 60, null] }, { stamp: 's1', value: { transfer: [20, 25, 30, 40], coverage: null } }], 'a half-filled row is sent as it is — the server refuses it by name');
+  assert.ok(card.querySelector('.cn-cfg-dirty').hidden && !card.querySelector('[data-kpi-unreadable]'), 'saved: the chip and the warning clear');
+  assert.strictEqual(h.read('kpiTone_')('transfer', 27), 'okay', 'THE RULE: this page\'s figures follow at once');
+});
 test('26post R14 DOM: Admin → Config is grouped and folded — every card lands in a group under the jump bar, Team members opens on arrival, a fold only shows or hides (typed text survives), a card that needs a look says so folded, typing marks it Unsaved until its save succeeds, the search narrows the cards, and a link into a folded card opens it', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -18931,22 +18975,24 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   h.window.cnOopChoose_(0);
   await tick();
   assert.ok(/Drive Scout 3 Wheel/.test(h.$('#cnO-order .cn-oopo-name').textContent), 'the chosen item');
-  const radios = h.$$('input[name="cnO-method"]');
+  const uid = h.read('cnOopState_().items[0].uid');
+  const radios = h.$$('#cnO-order input[type="radio"]');
   assert.strictEqual(radios.length, 3, 'one choice per price column');
   assert.ok(radios[2].disabled && /not one amount/.test(radios[2].closest('label').textContent), '"Call for price" cannot be ordered at a price');
   assert.ok(/Choose a delivery method/.test(h.$('#cnO-total-disp').textContent), 'no method yet: no total');
-  radios[1].checked = true; h.window.cnOopPickMethod_(1);
-  const qty = h.$('#cnO-qty'); qty.value = '2'; h.window.cnOopQty_('2');
+  radios[1].checked = true; h.window.cnOopPickMethod_(uid, 1);
+  const qty = h.$('#cnO-qty-' + uid); qty.value = '2'; h.window.cnOopQty_(uid, '2');
   assert.strictEqual(h.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)', 'the total follows the method and the quantity');
-  const elig = h.$('#cnO-elig');
-  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(elig.textContent) && h.$('#cnO-elig-ok'), 'the address was checked when the item was chosen: outside, with a confirmation box');
+  const elig = h.$('.cn-oopo-area');
+  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(elig.textContent) && h.$('.cn-oopo-confirm input'), 'the address was checked when the item was chosen: outside, with a confirmation box');
   assert.ok(JSON.parse(h.window.localStorage.getItem('umsOopRecent'))[0].name === 'Drive Scout 3 Wheel', 'the item joins the recent list');
   // Preview: what the page sends.
-  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.$('.cn-oopo-confirm input').checked = true; h.window.cnOopEligConfirm_(uid, true);
   h.window.cnGatherComposerSelections_();
   const od = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails')));
-  assert.deepStrictEqual([od.source, od.item, od.code, od.method, od.unitPrice, od.qty], ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2], 'the item, the method and the price the page showed');
-  assert.deepStrictEqual([od.elig.verdict, od.elig.confirmed, od.elig.address], ['no', true, '96813'], 'and the delivery-area answer, confirmed');
+  const li = od.items[0];
+  assert.deepStrictEqual([od.source, li.item, li.code, li.method, li.unitPrice, li.qty], ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2], 'the item, the method and the price the page showed');
+  assert.deepStrictEqual([li.elig.verdict, li.elig.confirmed, li.elig.address], ['no', true, '96813'], 'and the delivery-area answer, confirmed');
   // By hand.
   h.window.cnOopSetMode_('manual');
   assert.ok(h.$('#cnO-base') && /Entered by hand/.test(h.$('.sf-oop').textContent), 'the old fields, said to be by hand');
@@ -18954,7 +19000,7 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   h.window.cnGatherComposerSelections_();
   assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.source'), 'manual', 'marked by hand for the email');
   h.window.cnOopSetMode_('sheet');
-  assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent), 'back to the sheet — the recent item offered');
+  assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent) && h.$$('.cn-oopo-line').length === 1, 'back to the sheet — the recent item offered, the order as it was');
 });
 
 test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger; a picture the store no longer holds says so in its title, never a broken image', async () => {
@@ -19240,6 +19286,8 @@ function c28OpenOopOrder_(h) {
   h.window.cnComposerUpdateInfoChanged_();
   h.run.respond('searchOopPricing', () => ({ matches: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', effective: '09/16/2026', prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }] }], total: 1 }));
 }
+/** The first item's number on the open order. */
+const c28Uid_ = (h) => h.read('cnOopState_().items[0].uid');
 const C28_ELIG = (verdict, why) => ({ success: true, items: [{ name: 'Drive Scout 3 Wheel', code: 'K0800', oop: { verdict: verdict, why: why } }] });
 /** Type into the shipping address as a browser would: this harness does not
  *  compile inline handler attributes, so the field's OWN `oninput` / `onchange`
@@ -19267,37 +19315,37 @@ test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was ch
   h.run.respond('checkOopEligibility', (addr) => { asked.push(addr); return /75201/.test(addr) ? C28_ELIG('yes', 'Inside Texas.') : C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'); });
   h.window.cnOopChoose_(0);
   await tick();
-  assert.ok(/Inside the delivery area — Inside Texas/.test(h.$('#cnO-elig').textContent), 'checked when the item was chosen: ' + h.$('#cnO-elig').textContent);
+  assert.ok(/Inside the delivery areaInside Texas/.test(h.$('.cn-oopo-area').textContent), 'checked when the item was chosen: ' + h.$('.cn-oopo-area').textContent);
   const field = h.$('#cnS-addr');
   // THE FINDING: the rep now changes where the order ships.
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 9681', false);
-  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the answer for Dallas is gone — it stayed under the Honolulu address');
-  assert.ok(/The shipping address changed — the delivery area has to be checked again/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig .cn-oopo-check'), 'and the line says why, with the way to check');
+  assert.ok(!/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent), 'the answer for Dallas is gone — it stayed under the Honolulu address');
+  assert.ok(/The shipping address changed — the delivery area has to be checked again/.test(h.$('.cn-oopo-area').textContent) && h.$('.cn-oopo-area .cn-oopo-check'), 'and the line says why, with the way to check');
   assert.strictEqual(h.$('#cnS-addr'), field, 'the field the rep is typing in is the same node (g141)');
   assert.strictEqual(asked.length, 1, 'a keystroke checks nothing');
   // Preview now: no answer is sent for an address nobody checked.
-  h.window.cnOopPickMethod_(0);
+  h.window.cnOopPickMethod_(c28Uid_(h), 0);
   h.window.cnGatherComposerSelections_();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig'))), { verdict: 'unchecked', changed: true }, 'no answer is sent for the new address — never Dallas\'s "Inside" (and the server refuses an unchecked order, FO-28-1)');
-  h.window.cnOopPaintElig_();
-  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.items[0].elig'))), { verdict: 'unchecked', changed: true }, 'no answer is sent for the new address — never Dallas\'s "Inside" (and the server refuses an unchecked order, FO-28-1)');
+  h.window.cnOopPaintElig_(c28Uid_(h));
+  assert.ok(/checked again/.test(h.$('.cn-oopo-area').textContent), 'and after a Preview attempt the line still says why (the collected object is the form\'s state)');
   // The edit ends: the new address is checked.
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', true);
   await tick();
   assert.deepStrictEqual(asked, ['Dallas, TX 75201', '1 Aloha Way, Honolulu, HI 96813'], 'leaving the field asks again, for the address now in it');
-  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig-ok'), h.$('#cnO-elig').textContent);
+  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(h.$('.cn-oopo-area').textContent) && h.$('.cn-oopo-confirm input'), h.$('.cn-oopo-area').textContent);
   // An OUTSIDE answer the rep confirmed does not survive an edit either.
-  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.$('.cn-oopo-confirm input').checked = true; h.window.cnOopEligConfirm_(c28Uid_(h), true);
   c28TypeAddr_(h, 'Dallas, TX 75201 ', false);
-  assert.ok(!h.$('#cnO-elig-ok') && /checked again/.test(h.$('#cnO-elig').textContent), 'the confirmation was for Honolulu');
+  assert.ok(!h.$('.cn-oopo-confirm input') && /checked again/.test(h.$('.cn-oopo-area').textContent), 'the confirmation was for Honolulu');
   // Case and spacing are not an edit of the address.
   c28TypeAddr_(h, 'Dallas, TX 75201', true);
   await tick();
-  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent));
   c28TypeAddr_(h, '  dallas,  tx 75201', false);
-  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent), 'the same address, respaced: the answer stays');
+  assert.ok(/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent), 'the same address, respaced: the answer stays');
   h.window.cnGatherComposerSelections_();
-  const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.elig')));
+  const el = JSON.parse(JSON.stringify(h.read('CN_STATE.composer.selections.oopDetails.items[0].elig')));
   assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201'], 'and it is sent with the address it was checked for — the server compares');
 });
 
@@ -19311,7 +19359,7 @@ test('FO-28-1 DOM: Preview on an OOP Order from the sheet with no delivery-area 
   h.window.cnOopOrderSearch_('scout');
   await tick();
   h.window.cnOopChoose_(0);          // no address yet: chosen, never checked
-  h.window.cnOopPickMethod_(0);
+  h.window.cnOopPickMethod_(c28Uid_(h), 0);
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 0);
   // No address: nothing to check against — the rep is sent to the field, no preview.
   h.window.cnComposerGoToPreview_();
@@ -19322,20 +19370,20 @@ test('FO-28-1 DOM: Preview on an OOP Order from the sheet with no delivery-area 
   h.window.cnComposerGoToPreview_();
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is made now, for the address in the field');
   assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0, 'and no preview exists before its answer');
-  assert.ok(/Checking the delivery area for this address first/.test(toasts.join('|')) && /Checking/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Checking the delivery area for this address first/.test(toasts.join('|')) && /Checking/.test(h.$('.cn-oopo-area').textContent));
   // A second press while it is out: waits, asks nothing twice.
   h.window.cnComposerGoToPreview_();
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'one check, not two');
   assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
   assert.ok(/still being checked/.test(toasts.join('|')));
-  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent), 'the line still says a check is on its way (the collector kept it)');
+  assert.ok(/Checking/.test(h.$('.cn-oopo-area').textContent), 'the line still says a check is on its way (the collector kept it)');
   // The answer lands; the same press now previews, carrying the answer and its address.
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
-  assert.ok(/Inside the delivery area/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent));
   h.window.cnComposerGoToPreview_();
   const sent = h.run.pending('previewCallNoteEmail');
   assert.strictEqual(sent.length, 1, 'with an answer, Preview previews');
-  const el = JSON.parse(JSON.stringify(sent[0].args[1].oopDetails.elig));
+  const el = JSON.parse(JSON.stringify(sent[0].args[1].oopDetails.items[0].elig));
   assert.deepStrictEqual([el.verdict, el.address], ['yes', 'Dallas, TX 75201']);
 });
 
@@ -19347,11 +19395,11 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   h.$('#cnS-addr').value = 'Dallas, TX 75201';
   h.window.cnOopChoose_(0);
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1, 'the check is in flight');
-  assert.ok(/Checking/.test(h.$('#cnO-elig').textContent));
+  assert.ok(/Checking/.test(h.$('.cn-oopo-area').textContent));
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', false);
-  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent), 'no longer "Checking…" — that check is for another address');
+  assert.ok(/checked again/.test(h.$('.cn-oopo-area').textContent), 'no longer "Checking…" — that check is for another address');
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
-  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'Dallas\'s answer never lands under Honolulu: ' + h.$('#cnO-elig').textContent);
+  assert.ok(!/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent) && /checked again/.test(h.$('.cn-oopo-area').textContent), 'Dallas\'s answer never lands under Honolulu: ' + h.$('.cn-oopo-area').textContent);
   // The field changed any OTHER way while a check was out (no edit event — a
   // browser fill, a script): the answer is still for another address.
   h.$('#cnS-addr').value = 'Dallas, TX 75201';
@@ -19359,7 +19407,7 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   assert.strictEqual(h.run.pending('checkOopEligibility').length, 1);
   h.$('#cnS-addr').value = 'Austin, TX 78701';
   h.run.flushSuccess(C28_ELIG('yes', 'Inside Texas.'), 'checkOopEligibility');
-  assert.ok(!/Inside the delivery area/.test(h.$('#cnO-elig').textContent) && /checked again/.test(h.$('#cnO-elig').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('#cnO-elig').textContent);
+  assert.ok(!/Inside the delivery area/.test(h.$('.cn-oopo-area').textContent) && /checked again/.test(h.$('.cn-oopo-area').textContent), 'the answer names the address it was asked for, and the field no longer holds it: ' + h.$('.cn-oopo-area').textContent);
   // A check that FAILS after the address was edited is that check's failure,
   // not this address's: the line keeps asking for a new check (and leaving the
   // field still makes one), never "could not be checked".
@@ -19367,7 +19415,7 @@ test('Cycle 28 F3 DOM: an answer still on its way when the address is edited is 
   h.window.cnOopCheckElig_();
   c28TypeAddr_(h, 'El Paso, TX 79901', false);
   h.run.flushFailure('quota', 'checkOopEligibility');
-  assert.ok(/checked again/.test(h.$('#cnO-elig').textContent) && !/could not be checked/.test(h.$('#cnO-elig').textContent), 'a dropped check\'s failure is dropped with it: ' + h.$('#cnO-elig').textContent);
+  assert.ok(/checked again/.test(h.$('.cn-oopo-area').textContent) && !/could not be checked/.test(h.$('.cn-oopo-area').textContent), 'a dropped check\'s failure is dropped with it: ' + h.$('.cn-oopo-area').textContent);
   // Verified Shipping: the same field, no order — nothing is created, nothing asked.
   const h2 = boot();
   const NOTE = { noteId: 'n-vs', callback: '', caller: 'A', relationship: 'Patient', patientAndTrx: 'TRX-1 · P', issue: 'i', transferredTo: '', resolution: 'r', flagType: '', resolved: false,
@@ -19850,14 +19898,14 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   const btn = (id) => Array.from(card(id).querySelectorAll('button[data-req]')).filter((b) => /resolved/i.test(b.textContent))[0];
   h.run.clearResponder('getDeptRequests');
   h.run.pending('getDeptRequests').forEach((c) => { c.resolved = true; });   // the Dashboard's own read, asked at boot — not this page's
-  h.window.drResolveClick_(btn('c'));
+  drPress_(h, btn('c'));
   h.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
   assert.ok(!/marked in app/.test(card('c').textContent) && /resolved/.test(card('c').querySelector('.sp-task-age').textContent), 'resolved — by someone else, earlier: ' + card('c').textContent);
   assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'a rep\'s page reads the list again after "already"');
   // The figures: an "already" row is neither a hand-marked resolve nor a timed one — its open age (30 min) is not a resolution time (g54).
   let k = JSON.parse(JSON.stringify(h.read('drKpiCounts_(DR_LAST_DATA)')));
   assert.deepStrictEqual([k.resolved, k.manualCount, k.medianMin], [1, 0, null], 'THE REGRESSION: the open age became a "median to resolve", or the row a manual clear: ' + JSON.stringify(k));
-  h.window.drResolveClick_(btn('a'));
+  drPress_(h, btn('a'));
   h.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
   assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: this press\'s own resolve says so');
   assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'and a rep\'s own resolve still needs no reconcile');
@@ -19877,11 +19925,11 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   m.run.clearResponder('getDeptRequests');
   const mcard = (id) => m.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
   const mbtn = (id) => Array.from(mcard(id).querySelectorAll('button[data-req]')).filter((x) => /resolved/i.test(x.textContent))[0];
-  m.window.drResolveClick_(mbtn('c'));
+  drPress_(m, mbtn('c'));
   m.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
   let tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
   assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [1, 1, 0], 'THE REGRESSION: someone else\'s resolve was counted "marked by hand" for the team: ' + JSON.stringify(tk));
-  m.window.drResolveClick_(mbtn('a'));
+  drPress_(m, mbtn('a'));
   m.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
   tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
   assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [0, 2, 1], 'non-vacuous: this press\'s own resolve is');
@@ -20863,4 +20911,587 @@ test('FO-28-45 DOM (Cycle 28 Batch 17): the card-mode "Sort by" re-sorts through
   fire(btn, 'onclick');
   assert.deepStrictEqual(calls, ['name', 'name'], 'the button flips the current key');
   assert.ok(w.document.activeElement === host.querySelector('.mt-cardsort-dir') && /Descending/.test(w.document.activeElement.textContent), 'and focus stays on the button, which names the new direction');
+});
+
+// ═════════════════════════════════════════════════════════════════
+section('28post Batch 2 — a comment with the Dept Request resolve (operator 2026-12-22)');
+
+const b2Boot_ = (mine) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(b12DrData(mine))));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  return Object.assign(h, { rbtn: (id) => h.$('.sp-task[data-req="' + id + '"] .sp-resolve'), dcall: () => h.run.calls.filter((c) => c.method === 'resolveDeptRequest'),
+    dtoasts: () => h.$$('#toast-stack .toast').map((t) => t.textContent).join(' | ') });
+};
+
+test('28post Batch 2 DOM: Mark resolved opens a dialog naming the request with one optional comment box; Cancel resolves nothing; the comment is sent with the request; an Expand already read shows it, escaped, with who and when', () => {
+  const h = b2Boot_([b12DrItem('a', 3000, { patientTrx: 'J <i>Rivera</i> · TRX 47790' }), b12DrItem('b', 2000, { patientTrx: 'K · TRX 22222', threadTracked: false })]);
+  const ov = () => h.$('#dr-resolve-overlay');
+  h.read('drResolveClick_')(h.rbtn('a'));
+  assert.ok(ov() && ov().getAttribute('aria-labelledby') === 'dr-res-h' && /Billing · Close Order · J <i>Rivera<\/i> · TRX 47790/.test(ov().textContent) && !ov().querySelector('i'), 'it names the request, inert');
+  assert.ok(ov().querySelector('label[for="dr-res-note"]') && /optional/.test(ov().querySelector('label').textContent) && h.document.activeElement === h.$('#dr-res-note'), 'one labelled box, focused');
+  assert.ok(/automatic reply to everyone/.test(h.$('#dr-res-hint').textContent));
+  h.read('closeOverlay')(ov());
+  assert.ok(!ov() && h.dcall().length === 0 && !h.rbtn('a').disabled, 'Cancel resolves nothing');
+  h.read('drResolveClick_')(h.rbtn('b'));
+  assert.ok(/before thread tracking, so no reply goes out/.test(h.$('#dr-res-hint').textContent), 'a request with no thread says so before the press');
+  h.read('closeOverlay')(ov());
+  // Expand first, then resolve with a comment.
+  h.run.respond('getDeptRequestDetail', () => ({ requestId: 'a', status: 'open', note: null, reason: 'No note.', comments: [] }));
+  h.read('drExpand_')(h.$('.dr-expand[data-req="a"]'));
+  h.flushTimers();
+  drPress_(h, h.rbtn('a'), ' Shipped <b>today</b>\nTell him ');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.dcall()[0].args)), ['a', 'Shipped <b>today</b>\nTell him']);
+  h.run.flushSuccess({ success: true, already: false, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread. It includes your comment.',
+    comment: { text: 'Shipped <b>today</b>\nTell him', by: 'me@x.com', at: 'Dec 22' }, commentLost: false }, 'resolveDeptRequest');
+  assert.ok(/It includes your comment\./.test(h.dtoasts()), h.dtoasts());
+  const panel = h.$('.sp-task[data-req="a"] .dr-detail');
+  assert.ok(!panel.hidden && /Resolve comment/.test(panel.textContent) && /Shipped <b>today<\/b>\nTell him/.test(panel.textContent) && /me@x\.com · Dec 22/.test(panel.textContent) && !panel.querySelector('b'), panel.innerHTML);
+  assert.ok(/No note\./.test(panel.textContent), 'beside what the panel already said');
+});
+
+test('28post Batch 2 DOM: a resolve that did not go through gives the comment back for the SAME request only; typed words are asked about before Cancel drops them; a comment that was not recorded is a warning; a card redrawn behind the dialog is still the one that answers', async () => {
+  const h = b2Boot_([b12DrItem('a', 3000, { patientTrx: 'A · TRX 11111' }), b12DrItem('b', 2000, { patientTrx: 'B · TRX 22222' })]);
+  drPress_(h, h.rbtn('a'), 'about patient A');
+  drPress_(h, h.rbtn('b'), 'about patient B');   // two on their way at once
+  const [ca, cb] = h.run.pending('resolveDeptRequest');
+  cb.success({ success: true, already: false });
+  ca.failure(new Error('Lock timeout'));
+  assert.ok(/Lock timeout/.test(h.dtoasts()) && !h.rbtn('a').disabled, h.dtoasts());
+  h.read('drResolveClick_')(h.rbtn('a'));
+  assert.strictEqual(h.$('#dr-res-note').value, 'about patient A', 'THE CASE: given back — B\'s success did not take it');
+  assert.ok(/did not go through/.test(h.$('#dr-res-kept').textContent));
+  // The list is redrawn while the dialog is open.
+  const old = h.rbtn('a');
+  h.read('drRerender_')();
+  assert.ok(old !== h.rbtn('a') && !h.document.body.contains(old), 'non-vacuous: the pressed button is gone');
+  h.read('drResolveAskGo_')();
+  assert.ok(h.rbtn('a').disabled && h.rbtn('a').closest('.sp-task').classList.contains('is-busy'), 'the card on the page shows it is being resolved');
+  h.run.flushSuccess({ success: true, already: true, commentLost: true }, 'resolveDeptRequest');
+  assert.ok(/Already resolved\. Your comment was not recorded or sent\./.test(h.dtoasts()), h.dtoasts());
+  assert.ok(h.$$('#toast-stack .toast').some((t) => /not recorded/.test(t.textContent) && /warn/.test(t.className)), 'said as a warning');
+  // Typed words are asked about.
+  const g = b2Boot_([b12DrItem('c', 3000), b12DrItem('d', 2000, { patientTrx: 'D · TRX 33333' })]);
+  g.read('drResolveClick_')(g.rbtn('c'));
+  const box = g.$('#dr-res-note');
+  assert.strictEqual(box.value, '', 'nothing carried from anywhere');
+  box.value = 'half a thought'; box.dispatchEvent(new g.window.Event('input', { bubbles: true }));
+  g.read('closeOverlay')(g.$('#dr-resolve-overlay'));
+  await tick();
+  assert.ok(g.$('#dr-resolve-overlay') && /Discard/.test(g.$('.ui-dialog').textContent), 'asked first (g166)');
+});
+
+test('28post Batch 2 DOM: a held Expand is read again once the request has changed between open and resolved — someone else\'s comment is not missed', () => {
+  const h = b2Boot_([b12DrItem('a', 3000)]);
+  let n = 0;
+  h.run.respond('getDeptRequestDetail', () => { n++; return { requestId: 'a', status: n === 1 ? 'open' : 'resolved', note: null, reason: 'No note.', comments: n === 1 ? [] : [{ text: 'Done by phone', by: 'z@x.com', at: 'Dec 22' }] }; });
+  const press = () => { h.read('drExpand_')(h.$('.dr-expand[data-req="a"]')); h.flushTimers(); };
+  press(); press(); press();
+  assert.strictEqual(n, 1, 'unchanged: the held copy serves');
+  press();
+  h.read("DR_LAST_DATA.mine[0].status = 'resolved'");
+  h.read("drRepaintRequest_")('a');
+  press();
+  assert.strictEqual(n, 2, 'THE CASE: changed since — read again');
+  assert.ok(/Done by phone/.test(h.$('.dr-detail').textContent));
+});
+
+test('28post Batch 2 DOM: the email link\'s page — the comment goes with the button; a refusal keeps the box, the words and the button; a success takes them away; the hint says whether a reply goes out (the server\'s own page, driven)', () => {
+  const vm = require('vm'), hz = require('../harness');
+  const page = (willReply) => {
+    const ctx = vm.createContext({ String, JSON, esc_: (x) => String(x), DR_COMMENT_MAX: 500, CN_EMAIL_PALETTE: { accent: '#0a0', line: '#ddd', ink: '#111', brand: '#00a', muted: '#777' } });
+    vm.runInContext(hz.extractRawFunction('Code.js', 'resolvePageHtml_'), ctx);
+    const calls = [];
+    const dom = new JSDOM('<!doctype html><body>' + ctx.resolvePageHtml_('Mark the Billing request resolved?', 'Press the button.', 'R9', willReply) + '</body>', { runScripts: 'dangerously', beforeParse(w) {
+      const mk = (ok, no) => ({ withSuccessHandler: (f) => mk(f, no), withFailureHandler: (f) => mk(ok, f), confirmDeptRequestResolve: (t, c) => calls.push({ t, c, ok, no }) });
+      w.google = { script: { run: mk() } };
+    } });
+    const $ = (id) => dom.window.document.getElementById(id);
+    return { $, calls };
+  };
+  const p = page(true);
+  assert.ok(/everyone on this request’s email/.test(p.$('rp-ch').textContent) && !/everyone/.test(page(false).$('rp-ch').textContent), 'no promise of a reply that will not go out');
+  assert.ok(p.$('rp-c').closest('div').querySelector('label[for="rp-c"]') && p.$('rp-c').getAttribute('maxlength') === '500' && p.$('rp-m').getAttribute('role') === 'status');
+  p.$('rp-c').value = 'Refund issued';
+  p.$('rp-go').click();
+  assert.deepStrictEqual([p.calls.length, p.calls[0].t, p.calls[0].c, p.$('rp-go').disabled], [1, 'R9', 'Refund issued', true]);
+  p.calls[0].ok({ heading: 'Something went wrong', message: 'Please try again.', retry: true });
+  assert.ok(!p.$('rp-go').disabled && p.$('rp-go').style.display !== 'none' && p.$('rp-c').value === 'Refund issued' && !p.$('rp-c').readOnly && p.$('rp-m').textContent === 'Please try again.', 'nothing typed is lost');
+  p.$('rp-go').click();
+  p.calls[1].no(new Error('net'));
+  assert.ok(!p.$('rp-go').disabled && !p.$('rp-c').readOnly && /Please try again/.test(p.$('rp-m').textContent));
+  p.$('rp-go').click();
+  p.calls[2].ok({ heading: 'Marked resolved — thank you!', message: 'Done.' });
+  assert.ok(p.$('rp-go').style.display === 'none' && p.$('rp-box').style.display === 'none' && /thank you/.test(p.$('rp-h').textContent));
+});
+
+section('28post Batch 3 — Urgent = an urgent Dept Request (operator 2026-12-22)');
+
+test('28post Batch 3 DOM: an urgent request leads the list with the word and its colour; Mark resolved without a comment sends nothing, says why and keeps the dialog; with one it is sent', () => {
+  const h = b2Boot_([b12DrItem('a', 3000, { patientTrx: 'A · TRX 11111' }), b12DrItem('u', 1000, { patientTrx: 'U · TRX 22222', urgent: true })]);
+  const cards = h.$$('.dr-reqs .sp-task[data-req]');
+  assert.deepStrictEqual(cards.map((c) => c.getAttribute('data-req')), ['u', 'a'], 'the older urgent one is first');
+  assert.ok(/Urgent/.test(cards[0].querySelector('.dr-urgent-pill').textContent) && cards[0].classList.contains('dr-urgent') && !cards[1].querySelector('.dr-urgent-pill'), 'the word, not the colour alone');
+  assert.ok(/urgent first, then longest open first/.test(h.$('.dr-list-h').textContent), h.$('.dr-list-h').textContent);
+  h.read('drResolveClick_')(h.rbtn('u'));
+  const ov = () => h.$('#dr-resolve-overlay');
+  assert.ok(/Mark this urgent request resolved/.test(ov().textContent) && /required/.test(ov().querySelector('label').textContent) && h.$('#dr-res-need').hidden);
+  ['', ' . '].forEach((v) => {
+    h.$('#dr-res-note').value = v;
+    h.read('drResolveAskGo_')();
+    assert.ok(ov() && h.dcall().length === 0 && !h.$('#dr-res-need').hidden && h.document.activeElement === h.$('#dr-res-note') && h.$('#dr-res-note').getAttribute('aria-invalid') === 'true', 'THE RULE: clicked with no comment — not resolved, nothing sent');
+  });
+  h.read('closeOverlay')(ov(), { discard: true });
+  assert.ok(!ov() && h.dcall().length === 0 && !h.rbtn('u').disabled, 'left without one: still open');
+  drPress_(h, h.rbtn('u'), 'Delivered');
+  assert.deepStrictEqual(Array.from(h.dcall()[0].args), ['u', 'Delivered']);
+  // One the page did not know was urgent: the server refuses, the next ask requires it, nothing typed is lost.
+  drPress_(h, h.rbtn('a'));
+  h.run.pending('resolveDeptRequest').filter((c) => c.args[0] === 'a')[0].success({ success: false, needsComment: true, error: 'This request is urgent, so it needs a comment.' });
+  assert.ok(/needs a comment/.test(h.dtoasts()) && !h.rbtn('a').disabled);
+  h.read('drResolveClick_')(h.rbtn('a'));
+  assert.ok(/required/.test(ov().querySelector('label').textContent));
+});
+
+test('28post Batch 3 DOM (FO-28-76): Resolved under Replies to check asks for the comment — closing answers nothing, a redraw behind the dialog is followed, the comment is sent; Still open asks nothing', () => {
+  const look = { replyVerdict: 'needs-look', repliedAt: 'Oct 15', repliedMs: 1000, replyReason: 'ack', replyReasonLabel: 'x' };
+  const h = b2Boot_([b12DrItem('p', 3000, Object.assign({}, look, { patientTrx: 'P · TRX 1' })), b12DrItem('u', 1000, Object.assign({}, look, { patientTrx: 'U · TRX 2', repliedMs: 9000, urgent: true }))]);
+  const btn = (id, a) => h.$('#dr-looks .dr-look[data-req="' + id + '"] button[data-dr-look="' + a + '"]');
+  assert.deepStrictEqual(h.$$('#dr-looks .dr-look').map((n) => n.getAttribute('data-req')), ['u', 'p'], 'the urgent one first, though it waited less');
+  h.read('drLookAnswerClick_')(btn('u', 'resolved'));
+  h.read('drResolveAskGo_')();
+  assert.ok(h.$('#dr-resolve-overlay') && h.run.pending('answerDeptReplyLook').length === 0, 'urgent: required here too');
+  h.read('closeOverlay')(h.$('#dr-resolve-overlay'), { discard: true });
+  assert.ok(h.run.pending('answerDeptReplyLook').length === 0 && !btn('u', 'resolved').disabled, 'closed: still waiting');
+  const old = btn('p', 'resolved');
+  h.read('drLookAnswerClick_')(old);
+  h.read('drRerender_')();
+  assert.ok(old !== btn('p', 'resolved'), 'non-vacuous: redrawn');
+  h.$('#dr-res-note').value = 'Refund issued';
+  h.read('drResolveAskGo_')();
+  assert.ok(btn('p', 'resolved').disabled && btn('p', 'open').disabled, 'the row on the page locks');
+  const call = h.run.pending('answerDeptReplyLook')[0];
+  assert.deepStrictEqual(Array.from(call.args), ['p', 'resolved', 'Refund issued']);
+  h.run.flushFailure(new Error('quota'), 'answerDeptReplyLook');
+  h.read('drLookAnswerClick_')(btn('p', 'resolved'));
+  assert.strictEqual(h.$('#dr-res-note').value, 'Refund issued', 'a failed attempt gives it back');
+  h.read('drResolveAskGo_')();
+  h.run.flushSuccess({ success: true, answer: 'resolved', replyNote: 'It includes your comment.' }, 'answerDeptReplyLook');
+  assert.ok(/It includes your comment/.test(h.dtoasts()) && !btn('p', 'open'));
+  h.read('drLookAnswerClick_')(btn('u', 'open'));
+  assert.deepStrictEqual(Array.from(h.run.pending('answerDeptReplyLook')[0].args), ['u', 'open', '']);
+});
+
+test('28post Batch 3 DOM: the Urgent flag follows the Issue — on when it says urgent, off again when the word goes; the rep\'s own press wins for that note, through a restore; a new note starts fresh; a fast save is not missed', () => {
+  const h = bootLog();
+  const on = () => h.read("cnGetFormFlags_(document.getElementById('cn-active-form'))").indexOf('urgent') >= 0;
+  const type = (t) => { h.setField('cn-fld-issue', t); h.read('cnSyncUrgentFlag_')(); };
+  const flagBtn = h.$('.flag-btn[data-flag="urgent"]');
+  type('not urgent'); assert.ok(!on());
+  type('Out of supplies, urgent'); assert.ok(on() && flagBtn.getAttribute('aria-pressed') === 'true');
+  assert.ok(/Flagged Urgent/.test(h.$('#toast-stack').textContent), 'said');
+  type('Out of supplies'); assert.ok(!on(), 'the word went, and so does the flag it set');
+  type('urgent refill'); flagBtn.click(); assert.ok(!on());
+  type('urgent refill please'); assert.ok(!on(), 'THE RULE: turned off by hand stays off');
+  flagBtn.click(); type('refill'); assert.ok(on(), 'turned on by hand is never taken back');
+  // A restored draft whose Issue says urgent without the flag was turned off by hand.
+  h.read('cnApplyStickyDraft_')({ values: { issue: 'urgent refill' }, flags: ['action'] });
+  h.read('cnSyncUrgentFlag_')(); assert.ok(!on());
+  // A new note answers for itself; a save before the pause still flags.
+  h.read('cnClearActiveForm_')();
+  h.setField('cn-fld-issue', 'URGENT: no tubing');
+  h.window.cnSubmitActiveForm_();
+  assert.ok(Array.from(h.run.pending('submitCallNote')[0].args[0].flags).indexOf('urgent') >= 0, 'a save inside the pause');
+  assert.ok(!on(), 'the form that follows is clear');
+});
+
+test('28post Batch 3 DOM: the composer\'s Urgent box starts as the note\'s flag, says what it does, is ticked when the Issue there gains the word unless answered by hand, and rides the preview; an edited card that says urgent is flagged', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1', issue: 'Late order' }), noteFixture({ noteId: 'n2', issue: 'x', subformData: { flags: ['urgent'], urgent: false } })]);
+  const box = () => h.$('#cnC-urgent'), hint = () => h.$('#cnC-urgent-hint');
+  h.window.cnOpenEmailComposer_('n2');
+  assert.ok(box().checked && !hint().hidden && /only be resolved with a comment/.test(hint().textContent), 'the note\'s flag decides');
+  h.read('cnCloseComposerModal_')();
+  h.window.cnOpenEmailComposer_('n1');
+  assert.ok(!box().checked && hint().hidden);
+  const issue = h.$('#cnC-nr-issue');
+  const type = (t) => { issue.textContent = t; h.read('cnComposerNoteEdited_')(issue); };
+  type('Late order, urgent');
+  assert.ok(box().checked && !hint().hidden, 'ticked');
+  assert.strictEqual(box().getAttribute('onchange'), 'cnComposerUrgentChanged_(this.checked, true)', 'a press on the box is the rep\'s answer');
+  h.read('cnComposerUrgentChanged_')(false, true);
+  type('Late order, very urgent');
+  assert.ok(!box().checked && hint().hidden, 'answered by hand: left alone');
+  h.read('cnComposerUrgentChanged_')(true, true);
+  h.read('cnComposerRunPreview_')();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail')[0].args[1].urgent, true);
+  h.read('cnCloseComposerModal_')();
+  // The card's own editor.
+  h.read('cnBeginEdit_')('n1');
+  h.$('#cnE-issue-n1').value = 'Now urgent';
+  h.read('cnSaveEdit_')('n1');
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', issue: 'Now urgent' }) }, 'updateCallNote');
+  assert.deepStrictEqual(Array.from(h.run.pending('setCallNoteFlag')[0].args), ['n1', 'urgent', null]);
+  assert.ok(/flagged Urgent/.test(h.$('#toast-stack').textContent));
+});
+
+section('28post Batch 5 (operator 2026-12-22) — the OOP email tool: smaller fixes');
+
+test('28post B5 DOM: Preview marks EVERY missing field at once, with words beside each, and the first takes the focus; working on a field takes its mark away; nothing is previewed (driven)', async () => {
+  const h = boot();
+  h.read('CN_STATE.deptConfig = { departments: ["Billing", "Sales"], suggestionsByDept: {}, defaultSuggestions: ["OOP Order"] }');
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.window.cnOopChoose_(0);          // one price: its method is chosen
+  const uid = c28Uid_(h), Q = 'cnO-qty-' + uid;
+  h.$('#' + Q).value = ''; h.window.cnOopQty_(uid, '');
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  const marks = () => h.$$('#cnC-modal .is-missing').map((el) => el.id || el.className.split(' ')[0]);
+  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', 'cnS-addr', Q]);
+  assert.strictEqual(h.$$('.cn-miss-note').length, 3, 'words, not the colour alone');
+  assert.ok(h.document.activeElement.classList.contains('cn-dept-chip'), 'the first problem has the focus');
+  assert.ok(/Pick at least one recipient first \(3 fields are marked\)/.test(h.$('#toast-stack').textContent));
+  assert.strictEqual(h.$('#cnS-addr').getAttribute('aria-invalid'), 'true');
+  assert.ok(h.$('#' + h.$('#cnS-addr').getAttribute('aria-describedby')).textContent.length > 5);
+  const fire = (el, t) => el.dispatchEvent(new h.window.Event(t, { bubbles: true }));
+  // Focusing is not filling: a click in the field leaves its mark.
+  fire(h.$('#cnS-addr'), 'click');
+  assert.ok(marks().indexOf('cnS-addr') >= 0);
+  h.$('#cnS-addr').value = 'Dallas'; fire(h.$('#cnS-addr'), 'input');
+  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', Q]);
+  assert.ok(!h.$('#cnS-addr').hasAttribute('aria-invalid') && !h.$('#cnS-addr').hasAttribute('aria-describedby') && h.$$('.cn-miss-note').length === 2);
+  fire(h.$('.cn-dept-chip'), 'click');
+  assert.deepStrictEqual(marks(), [Q], 'a chip pressed answers the recipients');
+  // Pressing again marks what is missing NOW, never a second set.
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.window.cnComposerGoToPreview_();
+  assert.deepStrictEqual([marks(), h.$$('.cn-miss-note').length], [[Q], 1]);
+});
+
+test('28post B5 DOM: an address outside the area that nobody confirmed is marked at its tick box; a blank Patient & TRX is a SUGGESTION — "Go back" marks it, "Continue anyway" previews (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.$('#cnS-addr').value = 'Honolulu, HI 96813';
+  h.run.respond('checkOopEligibility', () => C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'));
+  h.window.cnOopOrderSearch_('scout'); await tick();
+  h.window.cnOopChoose_(0); await tick();
+  h.window.cnComposerGoToPreview_();
+  assert.ok(h.$('.cn-oopo-confirm').classList.contains('is-missing') && h.document.activeElement === h.$('.cn-oopo-confirm input'));
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  h.$('.cn-oopo-confirm input').checked = true; h.window.cnOopEligConfirm_(c28Uid_(h), true);
+  h.$('.cn-oopo-confirm input').dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  assert.strictEqual(h.$$('.is-missing').length, 0);
+  const trx = h.$('#cnC-nr-patientAndTrx');
+  trx.textContent = '';
+  const answers = [false, true];
+  h.window.uiConfirm = () => Promise.resolve(answers.shift());
+  h.window.cnComposerGoToPreview_(); await tick();
+  assert.ok(trx.classList.contains('is-missing') && trx.classList.contains('is-suggested') && !trx.hasAttribute('aria-invalid') && h.document.activeElement === trx, 'suggested, not invalid');
+  assert.ok(/Suggested/.test(h.$('.cn-miss-note').textContent));
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length + h.run.pending('updateCallNote').length, 0);
+  h.window.cnComposerGoToPreview_(); await tick();
+  assert.strictEqual(h.run.pending('updateCallNote').length, 1, 'continued: the note edit is saved and the preview follows');
+  assert.strictEqual(h.$$('.is-missing').length, 0);
+});
+
+test('28post B5 DOM: the payment tutorial opens in the drawer OVER the window — the order kept, a remembered search never painted over the section, and Escape there closes the drawer alone; each delivery method says what it means (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout'); await tick();
+  h.window.cnOopChoose_(0);
+  h.read('cnOopState_().items[0].elig = { verdict: "yes", near: true, why: "92 mi", address: "" }');
+  h.window.cnGatherComposerSelections_();
+  assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.items[0].elig.near'), true, '"close to the limit" is sent with the answer');
+  const tip = h.$('.cn-oopo-mrow .cn-tip');
+  assert.ok(tip && !tip.closest('label') && /picks the item up/.test(tip.getAttribute('data-tip')) && tip.getAttribute('tabindex') === '0', 'hover and keyboard, outside the radio\'s label');
+  assert.ok(!/price effective/.test(h.$('#cnC-modal').textContent));
+  h.read('KB_DRAWER.lastQuery = "copay"');
+  h.$('.cn-oopo-tut').getAttribute('onclick').split(';').forEach((s) => s && h.read(s));
+  assert.strictEqual(h.run.pending('getReferenceItem')[0].args[0], 'man-10-19');
+  h.run.flushSuccess({ id: 'man-10-19', type: 'article', title: '10.19 Patient payments', department: 'Policies & Procedures — 10 Billing', bodyMd: '### 10.19.3 Processing a payment\n\nSteps' }, 'getReferenceItem');
+  assert.ok(/Processing a payment/.test(h.$('#kbd-body').textContent));
+  h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/Processing a payment/.test(h.$('#kbd-body').textContent), 'the last search\'s late answer does not replace the section');
+  assert.ok(h.$('#cn-compose-overlay').classList.contains('open') && /Drive Scout/.test(h.$('#cnO-order').textContent), 'the order is as it was');
+  h.$('#kbd-q').focus();
+  const esc = () => h.document.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  esc();
+  assert.ok(!h.$('#kb-drawer').classList.contains('open') && h.$('#cn-compose-overlay').classList.contains('open') && !h.$('.ui-dialog.open'), 'the drawer closed; the window neither closed nor asked');
+});
+
+section('28post Batch 4 — the Escalation flag (operator 2026-12-22)');
+
+const escItem_ = (id, over) => Object.assign({ noteId: id, repId: 'E9', repName: 'Rae <Rep>', mine: false, openedMs: Date.now(), dateLocal: '2026-06-16', state: 'ok',
+  note: noteFixture({ noteId: id, issue: 'about ' + id, subformData: { flags: ['escalation'], escalation: { at: 'x', by: 'Rae' } } }) }, over || {});
+const escAnswer_ = (h, items, extra) => h.run.flushSuccess(Object.assign({ items: items, total: items.length, cap: 30 }, extra || {}), 'getMyEscalations');
+
+test('28post Batch 4 DOM: the Log asks for escalated notes and lists them above the pinned and today\'s — the rep\'s name on a manager\'s, the caller\'s own once on the page; nothing escalated draws nothing; a failed read says so and keeps the list', () => {
+  const own = noteFixture({ noteId: 'n1', issue: 'mine', subformData: { flags: ['escalation'], escalation: { by: 'Me' } } });
+  const h = bootLog([own, noteFixture({ noteId: 'n2' })]);
+  const tray = () => h.$('#cn-esc-tray');
+  assert.strictEqual(tray().innerHTML, '', 'nothing yet');
+  assert.ok(tray().compareDocumentPosition(h.$('#cn-pinned-tray')) & 4 && h.$('#cn-pinned-tray').compareDocumentPosition(h.$('#cn-stack')) & 4, 'above both');
+  escAnswer_(h, [escItem_('t1'), escItem_('n1', { mine: true, repId: 'E1', repName: 'Me', note: own }), escItem_('gone', { state: 'missing', note: null }), escItem_('shut', { state: 'unread', note: null })]);
+  assert.ok(/Escalated · 4/.test(tray().textContent) && /Rae <Rep> escalated this to you/.test(tray().textContent) && /You escalated this/.test(tray().textContent));
+  assert.ok(!tray().querySelector('rep'), 'the name is escaped');
+  assert.strictEqual(h.$$('.cn-card[data-note-id="n1"]').length, 1, 'the caller\'s own note is on the page once');
+  assert.ok(tray().querySelector('.cn-card[data-note-id="n1"].is-escalated .cn-esc-pill'));
+  assert.strictEqual(tray().querySelectorAll('.cn-card[data-note-id="t1"] [data-cn-action="flag-action"]').length, 0, 'a rep\'s card has none of the caller\'s own actions');
+  assert.ok(/no longer in the rep’s Call Notes log/.test(tray().textContent) && /could not be read just now/.test(tray().textContent));
+  assert.strictEqual(tray().querySelectorAll('[data-esc-state="resolved"]').length, 5, 'every line can be marked resolved (and the own card\'s menu)');
+  h.read('cnReloadEscTray_')();
+  h.run.flushFailure(new Error('ADP down'), 'getMyEscalations');
+  assert.ok(/could not be loaded — ADP down/.test(tray().textContent) && /Escalated · 4/.test(tray().textContent));
+  h.read('cnReloadEscTray_')();
+  escAnswer_(h, []);
+  assert.strictEqual(tray().innerHTML, '');
+  assert.ok(h.$('#cn-stack .cn-card[data-note-id="n1"]'), 'back in the stack');
+  h.read('cnReloadEscTray_')();
+  escAnswer_(h, [escItem_('t1')], { total: 41 });
+  assert.ok(/Escalated · 41/.test(tray().textContent) && /newest 1 of 41 are listed/.test(tray().textContent), 'a capped list says so');
+});
+
+test('28post Batch 4 DOM: Mark resolved — a rep\'s note goes to the manager\'s endpoint, the caller\'s own to theirs; one press while it saves; refused, it stays and says why; the answer about the rep\'s card is said', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } })]);
+  escAnswer_(h, [escItem_('t1'), escItem_('n1', { mine: true, note: noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } }) })]);
+  const btn = (id) => h.$('.cn-esc-item[data-note-id="' + id + '"] .cn-esc-head [data-esc-state="resolved"]');
+  const toast = () => h.$('#toast-stack').textContent;
+  btn('t1').click();
+  assert.deepStrictEqual(Array.from(h.run.pending('managerResolveEscalation')[0].args), ['E9', 't1']);
+  assert.ok(btn('t1').disabled && /Saving/.test(btn('t1').textContent));
+  h.read('cnSetEscalation_')('t1', 'resolved', 'E9');
+  assert.strictEqual(h.run.pending('managerResolveEscalation').length, 1, 'never twice');
+  h.run.flushSuccess({ success: false, error: 'Lock timeout: x' }, 'managerResolveEscalation');
+  assert.ok(btn('t1') && !btn('t1').disabled && /Lock timeout/.test(toast()), 'still there, and says why');
+  escAnswer_(h, [escItem_("t1"), escItem_("n1", { mine: true, note: noteFixture({ noteId: "n1", subformData: { flags: ["escalation"] } }) })]);
+  btn('t1').click();
+  h.run.flushSuccess({ success: true, cardStale: true }, 'managerResolveEscalation');
+  assert.ok(!btn('t1') && /their card still says Escalated/.test(toast()));
+  btn('n1').click();
+  assert.deepStrictEqual(Array.from(h.run.pending('setCallNoteEscalation')[0].args), ['n1', 'resolved']);
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', subformData: { flags: [], escalation: { by: 'Me', resolvedAt: '2026-06-16T11:00:00', resolvedBy: 'Me' } } }) }, 'setCallNoteEscalation');
+  assert.ok(!btn('n1') && h.$('#cn-stack .cn-card[data-note-id="n1"] .cn-esc-pill.done'), 'the card in the stack says it was resolved');
+});
+
+test('28post Batch 4 DOM: escalating from a card waits for the answer and says who was told; the form\'s flag has its explanation, rides the save and the server\'s warning is shown; a stale read is asked again', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1' })]);
+  const flag = h.$('.flag-btn.escalation');
+  assert.ok(/manager’s Call Notes log/.test(flag.title) && /emailed/.test(flag.getAttribute('aria-label')), 'hover text says what it is');
+  h.$('.cn-card[data-note-id="n1"] [data-cn-action="esc"][data-esc-state="open"]').click();
+  assert.ok(!h.$('.cn-card[data-note-id="n1"].is-escalated'), 'nothing claims it yet');
+  const before = h.run.pending('getMyEscalations').length;
+  assert.ok(before === 1, 'the enter\'s read is still out');
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } }), escalation: { text: 'Escalated — Bo sees it.', warn: false } }, 'setCallNoteEscalation');
+  assert.ok(h.$('.cn-card[data-note-id="n1"].is-escalated') && /Escalated — Bo sees it/.test(h.$('#toast-stack').textContent));
+  const seen = h.run.pending('getMyEscalations').length;
+  assert.strictEqual(seen, 2, 'the list is read again');
+  h.run.flushSuccess({ items: [escItem_('old')], total: 1 }, 'getMyEscalations');   // answers go oldest first
+  assert.ok(!/about old/.test(h.$('#cn-esc-tray').textContent), 'the read asked before the press answers for nothing');
+  // Two reads out with no press between them (the minute's and the window's focus).
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, []);
+  h.read('cnReloadEscTray_')(); h.read('cnReloadEscTray_')();
+  escAnswer_(h, [escItem_('old')]);
+  assert.ok(!/about old/.test(h.$('#cn-esc-tray').textContent), 'the later read answers, not the earlier');
+  escAnswer_(h, [escItem_('new')]);
+  assert.ok(/about new/.test(h.$('#cn-esc-tray').textContent));
+  // The form.
+  flag.click();
+  assert.ok(flag.classList.contains('on') && flag.getAttribute('aria-pressed') === 'true');
+  h.$('#cn-fld-issue').textContent = 'Call back'; h.$('#cn-fld-caller').textContent = 'Jo';
+  h.window.cnSubmitActiveForm_();
+  const sent = h.run.pending('submitCallNote')[0].args[0];
+  assert.deepStrictEqual(Array.from(sent.flags), ['escalation']);
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n9' }), escalation: { text: 'Only you can see it', warn: true } }, 'submitCallNote');
+  assert.ok(/Only you can see it/.test(h.$('#toast-stack').textContent));
+});
+
+test('28post Batch 4 DOM: a manager with no Call Notes log of their own still gets their team\'s escalated notes and can resolve them; a rep with none gets the enrolment page alone', () => {
+  const boot1 = (mgr) => {
+    const h = boot();
+    h.bootShell({ isManager: mgr });
+    h.window.enterTool('callNotes');
+    h.run.flushSuccess({ departments: [], suggestionsByDept: {}, defaultSuggestions: [], flags: {}, emailTemplates: [], externalLinks: [] }, 'getCallNotesDepartments');
+    h.read('CN_STATE').enrolled = false;
+    h.read('cnRenderNotesView')(h.$('#view-area'));
+    return h;
+  };
+  let h = boot1(true);
+  assert.ok(h.$('#cn-esc-tray') && !h.$('#cn-stack') && /Not enrolled/.test(h.$('#view-area').textContent));
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, [escItem_('t1')]);
+  h.$('.cn-esc-item[data-note-id="t1"] [data-esc-state="resolved"]').click();
+  h.run.flushSuccess({ success: true }, 'managerResolveEscalation');
+  assert.ok(!h.$('.cn-esc-item') && /Escalation resolved/.test(h.$('#toast-stack').textContent));
+  h = boot1(false);
+  assert.ok(!h.$('#cn-esc-tray'));
+});
+
+section('28post Batch 6 (operator 2026-12-22) — several items on one OOP order');
+
+const B6_ITEMS = [
+  { name: 'Drive Scout 3 Wheel', code: 'K0800', prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }] },
+  { name: 'Transfer Bench', code: 'E0247', prices: [{ label: 'OOP Price - pick-up', value: '$90.50' }] },
+];
+const B6_ELIG = (verdict, code) => ({ success: true, items: [{ name: B6_ITEMS.filter((x) => x.code === code)[0].name, code: code, oop: { verdict: verdict, why: verdict + ' ' + code } }], drive: { miles: { Dallas: 12 }, fastest: {}, noRoute: [] } });
+async function b6Order_(h, addr) {
+  c28OpenOopOrder_(h);
+  h.run.respond('searchOopPricing', () => ({ matches: B6_ITEMS, total: 2 }));
+  if (addr) h.$('#cnS-addr').value = addr;
+  h.window.cnOopOrderSearch_('sc'); await tick();
+  h.window.cnOopChoose_(0);
+  h.window.cnOopOrderSearch_('tr'); await tick();
+  h.window.cnOopChoose_(1);
+  return h.read('cnOopState_().items.map(function (it) { return it.uid; })');
+}
+
+test('28post B6 DOM: two items on one order — each its own method, quantity and subtotal; one total; Remove takes one off and leaves the other as it was; the note opened later shows what was sent (driven)', async () => {
+  const h = boot();
+  h.read('CN_STATE.deptConfig = { departments: ["Billing"], suggestionsByDept: {}, defaultSuggestions: ["OOP Order"] }');
+  const u = Array.from(await b6Order_(h));
+  const line = (i) => h.$('.cn-oopo-line[data-uid="' + u[i] + '"]');
+  assert.deepStrictEqual(h.$$('.cn-oopo-name').map((e) => e.textContent), ['Drive Scout 3 Wheel K0800', 'Transfer Bench E0247']);
+  assert.ok(/Add another item/.test(h.$('label[for="cnO-q"]').textContent) && h.$('#cnO-q').value === '' && h.$('#cnO-order').compareDocumentPosition(h.$('#cnO-q')) & 4, 'the search follows the items, ready for the next');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, 'Choose a delivery method for every item', 'the first has two prices and none chosen');
+  h.window.cnOopPickMethod_(u[0], 1);
+  h.$('#cnO-qty-' + u[1]).value = '3'; h.window.cnOopQty_(u[1], '3');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, '$1,341.50 (2 items)');
+  assert.deepStrictEqual([0, 1].map((i) => line(i).querySelector('.cn-oopo-sub').textContent), ['Subtotal $1,070.00', 'Subtotal $271.50 (3 × $90.50)']);
+  assert.ok(line(0).querySelectorAll('input:checked').length === 1 && line(1).querySelectorAll('input:checked').length === 1, 'one method each: the radios are per item');
+  // Preview: marks the item that needs it.
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.read('cnOopState_().items.forEach(function (it, i) { it.elig = { verdict: i ? "no" : "yes", why: "w", address: "Dallas, TX 75201" }; cnOopPaintElig_(it.uid); })');
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  assert.ok(line(1).querySelector('.cn-oopo-confirm.is-missing') && !line(0).querySelector('.is-missing') && /outside the delivery area for Transfer Bench/.test(h.$('#toast-stack').textContent));
+  h.window.cnOopEligConfirm_(u[1], true);
+  h.window.cnComposerGoToPreview_();
+  const sent = JSON.parse(JSON.stringify(h.run.pending('previewCallNoteEmail')[0].args[1].oopDetails));
+  assert.deepStrictEqual(sent.items.map((it) => [it.item, it.method, it.unitPrice, it.qty, it.elig.verdict, it.elig.confirmed]),
+    [['Drive Scout 3 Wheel', 'W/ Shipping Cost', '$1,070.00', 1, 'yes', false], ['Transfer Bench', 'OOP Price - pick-up', '$90.50', 3, 'no', true]]);
+  assert.ok(!/uid|prices|imageKey/.test(JSON.stringify(sent)), 'none of the page\'s own keys');
+  // Remove the first: the second keeps its quantity and confirmation, and its number.
+  h.window.cnOopRemove_(u[0]);
+  assert.strictEqual(h.$$('.cn-oopo-line').length, 1);
+  assert.ok(h.$('#cnO-qty-' + u[1]).value === '3' && h.$('.cn-oopo-confirm input').checked && h.$('.cn-oopo-sub').textContent === '');
+  assert.strictEqual(h.$('#cnO-total-disp').textContent, '$271.50 (3 × $90.50)', 'one item: the total as it always read');
+  h.window.cnOopRemove_(u[1]);
+  assert.ok(/^Item \(from/.test(h.$('label[for="cnO-q"]').textContent) && h.document.activeElement === h.$('#cnO-q') && h.$('#cnO-total-disp').textContent === '$0.00');
+});
+
+test('28post B6 DOM: ten items at most; an order sent before Batch 6 opens as a list of one with the price it was sent at; closing the window changes nothing on the note (driven)', async () => {
+  const h = boot();
+  await b6Order_(h);
+  h.window.cnOopOrderSearch_('sc'); await tick();
+  h.read('for (var i = 0; i < 8; i++) cnOopState_().items.push(Object.assign({}, cnOopState_().items[1], { uid: 0 }))');
+  h.window.cnOopChoose_(0);
+  assert.strictEqual(h.read('cnOopState_().items.length'), 10);
+  assert.ok(/One order can hold 10 items/.test(h.$('#toast-stack').textContent));
+  const h2 = boot();
+  const NOTE = { noteId: 'n-old', callback: '', caller: 'M', relationship: 'Patient', patientAndTrx: 'TRX-1', issue: 'x', transferredTo: '', resolution: 'y', flagType: '', resolved: false,
+    subformData: { departments: ['Billing'], flags: [], tags: [], updateInfo: 'OOP Order', oopDetails: { source: 'sheet', item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, rxPresent: 'No', elig: { verdict: 'yes', why: 'w', address: 'A' } } } };
+  h2.read('CN_STATE.rollingNotes = ' + JSON.stringify([NOTE]));
+  const before = h2.read('JSON.stringify(CN_STATE.rollingNotes[0].subformData)');
+  h2.window.cnOpenEmailComposer_('n-old');
+  assert.ok(/Drive Scout 3 Wheel/.test(h2.$('.cn-oopo-name').textContent) && h2.$('.cn-oopo-methods input').checked && h2.$('.cn-oopo-line input[type="number"]').value === '2' );
+  assert.strictEqual(h2.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)');
+  h2.window.cnOopRemove_(c28Uid_(h2));
+  assert.strictEqual(h2.read('JSON.stringify(CN_STATE.rollingNotes[0].subformData)'), before, 'the note still holds what was sent');
+});
+
+test('28post B6 DOM: the delivery area is asked for one item at a time, each with the drives already looked up; an address edit drops every answer and the one on its way; leaving the field asks for them all; a removed item\'s answer goes nowhere (driven)', async () => {
+  const h = boot();
+  h.read('KB_OOP_DRIVE = {}');
+  const u = Array.from(await b6Order_(h, 'Dallas, TX 75201'));
+  const area = (i) => h.$('.cn-oopo-line[data-uid="' + u[i] + '"] .cn-oopo-area').textContent;
+  const out = () => h.run.pending('checkOopEligibility');
+  assert.strictEqual(out().length, 1, 'two items, one question on its way');
+  assert.ok(/Checking/.test(area(0)) && /Checking/.test(area(1)));
+  assert.deepStrictEqual([out()[0].args[1], out()[0].args[2].drive], ['K0800', null]);
+  h.run.flushSuccess(B6_ELIG('yes', 'K0800'), 'checkOopEligibility');
+  assert.ok(/Inside/.test(area(0)) && /Checking/.test(area(1)));
+  assert.strictEqual(out()[0].args[1], 'E0247');
+  assert.strictEqual(out()[0].args[2].drive.miles.Dallas, 12, 'THE POINT: the first one\'s drives go with the second question');
+  // Edited while the second is out.
+  c28TypeAddr_(h, 'Austin, TX 78701', false);
+  assert.ok(/checked again/.test(area(0)) && /checked again/.test(area(1)));
+  h.run.flushSuccess(B6_ELIG('yes', 'E0247'), 'checkOopEligibility');
+  assert.ok(/checked again/.test(area(1)) && out().length === 0, 'the answer for Dallas is nobody\'s');
+  c28TypeAddr_(h, 'Austin, TX 78701', true);
+  assert.deepStrictEqual([out().length, out()[0].args[0]], [1, 'Austin, TX 78701']);
+  // Edited and left again before that one is back: its answer is not taken by the new question.
+  c28TypeAddr_(h, 'Waco, TX 76701', true);
+  assert.deepStrictEqual(out().map((x) => x.args[0]), ['Austin, TX 78701', 'Waco, TX 76701']);
+  h.run.flushSuccess(B6_ELIG('no', 'K0800'), 'checkOopEligibility');
+  assert.ok(/Checking/.test(area(0)) && out().length === 1, 'still waiting for Waco\'s: ' + area(0));
+  // A failed check is that item's; the other is still asked.
+  h.run.flushFailure('quota', 'checkOopEligibility');
+  assert.ok(/could not be checked: quota/.test(area(0)) && out().length === 1 && out()[0].args[1] === 'E0247');
+  // Remove the item being asked about: the other's own press is not held up, and the late answer lands nowhere.
+  h.window.cnOopRemove_(u[1]);
+  h.window.cnOopCheckElig_(u[0]);
+  assert.strictEqual(out().length, 2);
+  h.run.flushSuccess(B6_ELIG('no', 'E0247'), 'checkOopEligibility');
+  assert.ok(/Checking/.test(area(0)), area(0));
+  h.run.flushSuccess(B6_ELIG('yes', 'K0800'), 'checkOopEligibility');
+  assert.ok(/Inside/.test(area(0)));
+  // A window closed with a question out does not hold up the next window's.
+  h.window.cnOopCheckElig_(u[0]);
+  c28OpenOopOrder_(h);
+  h.$('#cnS-addr').value = 'Dallas, TX 75201';
+  h.window.cnOopOrderSearch_('sc'); await tick();
+  h.window.cnOopChoose_(0);
+  assert.strictEqual(out().length, 2);
+});
+
+section('FO-28-79 (operator 2026-12-23) — how many escalated notes wait, on the Call Notes tab and Needs you');
+
+test('FO-28-79 DOM: the count is on every nav form of Call Notes and on its Log tab; zero clears it, a failed read keeps it; the log\'s own read sets it at once; a read asked before a change answers nothing after it', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1' })]);
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, []);
+  const badges = () => h.$$('.cn-esc-badge').map((b) => (b.parentElement.classList.contains('tt-btn') ? 'tab' : b.parentElement.classList.contains('nav-btn') ? 'nav' : 'side') + ':' + b.textContent);
+  const count = (r) => { h.read('cnEscBadgePoll_()'); return r instanceof Error ? h.run.flushFailure(r, 'getMyEscalationCount') : h.run.flushSuccess(r, 'getMyEscalationCount'); };
+  while (h.run.pending('getMyEscalationCount').length) h.run.flushSuccess({ count: 0, team: 0 }, 'getMyEscalationCount');
+  assert.deepStrictEqual(badges(), []);
+  count({ count: 3, team: 2 });
+  assert.deepStrictEqual(badges().sort(), ['nav:3', 'side:3', 'tab:3']);
+  assert.ok(/3 escalated call notes are at the top of your log/.test(h.$('.cn-esc-badge').title));
+  assert.strictEqual(h.$$('.sb-link[data-tool="callNotes"]').length + h.$$('.nav-btn[data-tool="callNotes"]').length, 2, 'both nav forms');
+  count(new Error('down')); count({ error: 'quota' }); count(null);
+  assert.strictEqual(badges().length, 3, 'a failed read is not zero');
+  // The tray's own read.
+  h.read('cnReloadEscTray_')();
+  h.read('cnEscBadgePoll_()');
+  escAnswer_(h, [escItem_('t1')], { total: 41 });
+  assert.deepStrictEqual(badges().sort(), ['nav:41', 'side:41', 'tab:41'], 'the whole number, not the part listed');
+  h.run.flushSuccess({ count: 3, team: 2 }, 'getMyEscalationCount');
+  assert.strictEqual(badges()[0].split(':')[1], '41', 'the count asked before it is dropped');
+  h.window.renderToolTabBar();
+  assert.ok(badges().indexOf('tab:41') >= 0, 'a tab bar drawn again keeps it');
+  h.read('cnReloadEscTray_')(); escAnswer_(h, []);
+  assert.deepStrictEqual(badges(), [], 'none left: gone from all three');
+});
+
+test('FO-28-79 DOM: resolving a note drops the Needs-you answer kept on the page, and away from the Log the count is read again (driven)', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } })]);
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, [escItem_('t1')]);
+  h.read('CN_ESC_BADGE').started = true;
+  h.read('CLK_TEAM_NEEDS').at = 12345;
+  h.$('.cn-esc-item[data-note-id="t1"] [data-esc-state="resolved"]').click();
+  h.run.flushSuccess({ success: true }, 'managerResolveEscalation');
+  assert.ok(!h.read('CLK_TEAM_NEEDS').at, 'the Dashboard asks again');
+  h.$('#cn-esc-tray').remove();
+  h.flushTimers();
+  while (h.run.pending('getMyEscalationCount').length) h.run.flushSuccess({ count: 1, team: 1 }, 'getMyEscalationCount');
+  const asked = () => h.run.calls.filter((x) => x.method === 'getMyEscalationCount').length;
+  const n = asked();
+  h.read('CN_ESC_BADGE').soon = null;
+  h.read('cnReloadEscTray_')();
+  assert.ok(h.read('CN_ESC_BADGE').soon, 'asked soon');
+  assert.strictEqual(asked(), n, 'not on the spot: a burst of changes is one read');
 });
