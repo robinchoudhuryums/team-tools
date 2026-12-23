@@ -21424,6 +21424,11 @@ test('28post B6 DOM: the delivery area is asked for one item at a time, each wit
   assert.ok(/checked again/.test(area(1)) && out().length === 0, 'the answer for Dallas is nobody\'s');
   c28TypeAddr_(h, 'Austin, TX 78701', true);
   assert.deepStrictEqual([out().length, out()[0].args[0]], [1, 'Austin, TX 78701']);
+  // Edited and left again before that one is back: its answer is not taken by the new question.
+  c28TypeAddr_(h, 'Waco, TX 76701', true);
+  assert.deepStrictEqual(out().map((x) => x.args[0]), ['Austin, TX 78701', 'Waco, TX 76701']);
+  h.run.flushSuccess(B6_ELIG('no', 'K0800'), 'checkOopEligibility');
+  assert.ok(/Checking/.test(area(0)) && out().length === 1, 'still waiting for Waco\'s: ' + area(0));
   // A failed check is that item's; the other is still asked.
   h.run.flushFailure('quota', 'checkOopEligibility');
   assert.ok(/could not be checked: quota/.test(area(0)) && out().length === 1 && out()[0].args[1] === 'E0247');
@@ -21480,9 +21485,13 @@ test('FO-28-79 DOM: resolving a note drops the Needs-you answer kept on the page
   h.$('.cn-esc-item[data-note-id="t1"] [data-esc-state="resolved"]').click();
   h.run.flushSuccess({ success: true }, 'managerResolveEscalation');
   assert.ok(!h.read('CLK_TEAM_NEEDS').at, 'the Dashboard asks again');
-  while (h.run.pending('getMyEscalationCount').length) h.run.flushSuccess({ count: 1, team: 1 }, 'getMyEscalationCount');
   h.$('#cn-esc-tray').remove();
-  h.read('cnReloadEscTray_')();
   h.flushTimers();
-  assert.ok(h.run.pending('getMyEscalationCount').length >= 1);
+  while (h.run.pending('getMyEscalationCount').length) h.run.flushSuccess({ count: 1, team: 1 }, 'getMyEscalationCount');
+  const asked = () => h.run.calls.filter((x) => x.method === 'getMyEscalationCount').length;
+  const n = asked();
+  h.read('CN_ESC_BADGE').soon = null;
+  h.read('cnReloadEscTray_')();
+  assert.ok(h.read('CN_ESC_BADGE').soon, 'asked soon');
+  assert.strictEqual(asked(), n, 'not on the spot: a burst of changes is one read');
 });

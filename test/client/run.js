@@ -63442,7 +63442,8 @@ test('28post B6: the server checks EVERY item of an order against the sheet and 
   assert.deepStrictEqual(r.details.items.map((x) => [x.code, x.method, x.unitPrice, x.qty, x.subtotal, x.elig.verdict]),
     [['K0800', 'W/ Shipping Cost', '$1,070.00', 2, '2140.00', 'yes'], ['K0801', 'OOP Price - pick-up', '$990.00', 1, '990.00', 'yes']], 'each its own price, method and quantity');
   assert.deepStrictEqual([r.details.subtotal, r.details.taxAmt, r.details.totalCost], ['3130.00', '258.23', '3388.23'], 'over them all, from the sheet — never the figures the page sent');
-  assert.strictEqual(run({ rxPresent: 'Yes', items: [a, b] }, { taxOn: true, rate: 0.0825 }).details.totalCost, '3130.00', 'Rx exempt is the order\'s');
+  const rx = run({ rxPresent: 'Yes', items: [a, b] }, { taxOn: true, rate: 0.0825 }).details;
+  assert.deepStrictEqual([rx.totalCost, rx.rxPresent, r.details.rxPresent], ['3130.00', 'Yes', 'No'], 'Rx exempt is the order\'s');
   // Cents: a tax per line would be 0.02 (two roundings of 0.005).
   c.oopOrderLine_ = () => ({ line: { subtotal: '0.10' } });
   assert.strictEqual(run({ items: [{ item: 'x' }, { item: 'y' }] }, { taxOn: true, rate: 0.05 }).details.taxAmt, '0.01', 'one rounding, on the sum');
@@ -63509,6 +63510,7 @@ test('28post B6: the window\'s side — an order from before becomes a list of o
   [[it('$0.05', 1), it('$0.05', 1)], [it('$1,070.00', 2), it('$990.10', 3)], [it('$33.33', 7)]].forEach((list) => [0, 0.05, 0.0825].forEach((rate) => {
     const f = c.cnOopOrderFigures_(list, true, false, rate), sum = f.lines.reduce((n, l) => n + l.subtotal, 0), srv = s.oopOrderTotals_(sum, 1, true, false, rate);
     assert.strictEqual(f.all.total.toFixed(2), srv.totalCost, JSON.stringify([rate, f]));
+    assert.strictEqual(sum.toFixed(2), list.reduce((n, x) => n + Number(x.unitPrice.replace(/[$,]/g, '')) * x.qty, 0).toFixed(2), 'a line\'s subtotal has no tax in it');
   }));
   assert.deepStrictEqual([c.cnOopOrderFigures_([it('$1', 1), it('$1', 1, 'B')], false, false, 0).need, c.cnOopOrderFigures_([it('$1', '')], false, false, 0).need, c.cnOopOrderFigures_([], false, false, 0).all],
     ['Choose a delivery method for every item', 'Enter a quantity', null], 'no total while one item has none');
