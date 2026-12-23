@@ -577,6 +577,17 @@ const SCENARIOS = [
   ['composer-urgent-light-wide', { tool: 'callNotes' }, WIDE, 'light', '', "cnOpenEmailComposer_(CN_STATE.rollingNotes[0].noteId);cnComposerUrgentChanged_(true, true);"],
   ['composer-urgent-dark-mobile', { tool: 'callNotes' }, MOBILE, 'dark', '', "cnOpenEmailComposer_(CN_STATE.rollingNotes[0].noteId);cnComposerUrgentChanged_(true, true);"],
   ['composer-urgent-preview-light-wide', { tool: 'callNotes' }, WIDE, 'light', '', "cnOpenEmailComposer_(CN_STATE.rollingNotes[0].noteId);cnComposerUrgentChanged_(true, true);CN_STATE.composer.selections.updateInfo='Close Order';cnComposerRunPreview_();"],
+  // 28post Batch 4 — the Escalated tray at the top of a manager's log (a rep's
+  // note, their own, an older one, one whose Sheet did not open, one deleted);
+  // the flag button on; and a manager with no log of their own.
+  ['cn-esc-tray-light-wide', { tool: 'callNotes' }, WIDE, 'light', '?esc=1', "document.getElementById('cn-esc-tray').scrollIntoView()"],
+  ['cn-esc-tray-dark-wide', { tool: 'callNotes' }, WIDE, 'dark', '?esc=1', "document.getElementById('cn-esc-tray').scrollIntoView()"],
+  ['cn-esc-tray-light-mobile', { tool: 'callNotes' }, MOBILE, 'light', '?esc=1', "document.getElementById('cn-esc-tray').scrollIntoView()"],
+  ['cn-esc-tray-dark-mobile', { tool: 'callNotes' }, MOBILE, 'dark', '?esc=1', "document.getElementById('cn-esc-tray').scrollIntoView()"],
+  ['cn-esc-flag-light-wide', { tool: 'callNotes' }, WIDE, 'light', '', "document.querySelector('.flag-btn.escalation').click()"],
+  ['cn-esc-flag-dark-mobile', { tool: 'callNotes' }, MOBILE, 'dark', '', "document.querySelector('.flag-btn.escalation').click();document.querySelector('.flag-btn.escalation').scrollIntoView({block:'center'})"],
+  ['cn-esc-tray-light-compact', { tool: 'callNotes', tab: 'callNotes' }, COMPACT, 'light', '?compact=1&esc=1', "document.querySelector('.flag-btn.escalation').click();document.getElementById('cn-esc-tray').scrollIntoView()"],
+  ['cn-esc-unenrolled-light-wide', { tool: 'callNotes' }, WIDE, 'light', '?esc=1', "CN_STATE.enrolled=false;cnRenderNotesView(document.getElementById('view-area'))"],
   ['deptreq-said-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "drSetView_('mine');drResolveClick_(document.querySelector('.sp-task[data-req=r2] .sp-resolve'));document.getElementById('dr-res-note').value='Shipped today, tracking 1Z 999.\\nThe driver will call before noon.';drResolveAskGo_();setTimeout(function(){drExpand_(document.querySelector('.dr-expand[data-req=r2]'));},300);"],
   ['deptreq-how-light-tablet', { tool: 'callNotes', tab: 'metricsDeptReq' }, TABLET, 'light', '', "drToggleHow_(document.querySelector('.dr-how-toggle'))"],
   // DR1 (operator 2026-11-09): the manager's Audit list — the range, the filters, Copy table / Download CSV and the

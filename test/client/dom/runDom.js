@@ -21218,3 +21218,102 @@ test('28post B5 DOM: the payment tutorial opens in the drawer OVER the window �
   esc();
   assert.ok(!h.$('#kb-drawer').classList.contains('open') && h.$('#cn-compose-overlay').classList.contains('open') && !h.$('.ui-dialog.open'), 'the drawer closed; the window neither closed nor asked');
 });
+
+section('28post Batch 4 — the Escalation flag (operator 2026-12-22)');
+
+const escItem_ = (id, over) => Object.assign({ noteId: id, repId: 'E9', repName: 'Rae <Rep>', mine: false, openedMs: Date.now(), dateLocal: '2026-06-16', state: 'ok',
+  note: noteFixture({ noteId: id, issue: 'about ' + id, subformData: { flags: ['escalation'], escalation: { at: 'x', by: 'Rae' } } }) }, over || {});
+const escAnswer_ = (h, items, extra) => h.run.flushSuccess(Object.assign({ items: items, total: items.length, cap: 30 }, extra || {}), 'getMyEscalations');
+
+test('28post Batch 4 DOM: the Log asks for escalated notes and lists them above the pinned and today\'s — the rep\'s name on a manager\'s, the caller\'s own once on the page; nothing escalated draws nothing; a failed read says so and keeps the list', () => {
+  const own = noteFixture({ noteId: 'n1', issue: 'mine', subformData: { flags: ['escalation'], escalation: { by: 'Me' } } });
+  const h = bootLog([own, noteFixture({ noteId: 'n2' })]);
+  const tray = () => h.$('#cn-esc-tray');
+  assert.strictEqual(tray().innerHTML, '', 'nothing yet');
+  assert.ok(tray().compareDocumentPosition(h.$('#cn-pinned-tray')) & 4 && h.$('#cn-pinned-tray').compareDocumentPosition(h.$('#cn-stack')) & 4, 'above both');
+  escAnswer_(h, [escItem_('t1'), escItem_('n1', { mine: true, repId: 'E1', repName: 'Me', note: own }), escItem_('gone', { state: 'missing', note: null }), escItem_('shut', { state: 'unread', note: null })]);
+  assert.ok(/Escalated · 4/.test(tray().textContent) && /Rae <Rep> escalated this to you/.test(tray().textContent) && /You escalated this/.test(tray().textContent));
+  assert.ok(!tray().querySelector('rep'), 'the name is escaped');
+  assert.strictEqual(h.$$('.cn-card[data-note-id="n1"]').length, 1, 'the caller\'s own note is on the page once');
+  assert.ok(tray().querySelector('.cn-card[data-note-id="n1"].is-escalated .cn-esc-pill'));
+  assert.strictEqual(tray().querySelectorAll('.cn-card[data-note-id="t1"] [data-cn-action="flag-action"]').length, 0, 'a rep\'s card has none of the caller\'s own actions');
+  assert.ok(/no longer in the rep’s Call Notes log/.test(tray().textContent) && /could not be read just now/.test(tray().textContent));
+  assert.strictEqual(tray().querySelectorAll('[data-esc-state="resolved"]').length, 5, 'every line can be marked resolved (and the own card\'s menu)');
+  h.read('cnReloadEscTray_')();
+  h.run.flushFailure(new Error('ADP down'), 'getMyEscalations');
+  assert.ok(/could not be loaded — ADP down/.test(tray().textContent) && /Escalated · 4/.test(tray().textContent));
+  h.read('cnReloadEscTray_')();
+  escAnswer_(h, []);
+  assert.strictEqual(tray().innerHTML, '');
+  assert.ok(h.$('#cn-stack .cn-card[data-note-id="n1"]'), 'back in the stack');
+  h.read('cnReloadEscTray_')();
+  escAnswer_(h, [escItem_('t1')], { total: 41 });
+  assert.ok(/Escalated · 41/.test(tray().textContent) && /newest 1 of 41 are listed/.test(tray().textContent), 'a capped list says so');
+});
+
+test('28post Batch 4 DOM: Mark resolved — a rep\'s note goes to the manager\'s endpoint, the caller\'s own to theirs; one press while it saves; refused, it stays and says why; the answer about the rep\'s card is said', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } })]);
+  escAnswer_(h, [escItem_('t1'), escItem_('n1', { mine: true, note: noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } }) })]);
+  const btn = (id) => h.$('.cn-esc-item[data-note-id="' + id + '"] .cn-esc-head [data-esc-state="resolved"]');
+  const toast = () => h.$('#toast-stack').textContent;
+  btn('t1').click();
+  assert.deepStrictEqual(Array.from(h.run.pending('managerResolveEscalation')[0].args), ['E9', 't1']);
+  assert.ok(btn('t1').disabled && /Saving/.test(btn('t1').textContent));
+  h.read('cnSetEscalation_')('t1', 'resolved', 'E9');
+  assert.strictEqual(h.run.pending('managerResolveEscalation').length, 1, 'never twice');
+  h.run.flushSuccess({ success: false, error: 'Lock timeout: x' }, 'managerResolveEscalation');
+  assert.ok(btn('t1') && !btn('t1').disabled && /Lock timeout/.test(toast()), 'still there, and says why');
+  escAnswer_(h, [escItem_("t1"), escItem_("n1", { mine: true, note: noteFixture({ noteId: "n1", subformData: { flags: ["escalation"] } }) })]);
+  btn('t1').click();
+  h.run.flushSuccess({ success: true, cardStale: true }, 'managerResolveEscalation');
+  assert.ok(!btn('t1') && /their card still says Escalated/.test(toast()));
+  btn('n1').click();
+  assert.deepStrictEqual(Array.from(h.run.pending('setCallNoteEscalation')[0].args), ['n1', 'resolved']);
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', subformData: { flags: [], escalation: { by: 'Me', resolvedAt: '2026-06-16T11:00:00', resolvedBy: 'Me' } } }) }, 'setCallNoteEscalation');
+  assert.ok(!btn('n1') && h.$('#cn-stack .cn-card[data-note-id="n1"] .cn-esc-pill.done'), 'the card in the stack says it was resolved');
+});
+
+test('28post Batch 4 DOM: escalating from a card waits for the answer and says who was told; the form\'s flag has its explanation, rides the save and the server\'s warning is shown; a stale read is asked again', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1' })]);
+  const flag = h.$('.flag-btn.escalation');
+  assert.ok(/manager’s Call Notes log/.test(flag.title) && /emailed/.test(flag.getAttribute('aria-label')), 'hover text says what it is');
+  h.$('.cn-card[data-note-id="n1"] [data-cn-action="esc"][data-esc-state="open"]').click();
+  assert.ok(!h.$('.cn-card[data-note-id="n1"].is-escalated'), 'nothing claims it yet');
+  const before = h.run.pending('getMyEscalations').length;
+  assert.ok(before === 1, 'the enter\'s read is still out');
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', subformData: { flags: ['escalation'] } }), escalation: { text: 'Escalated — Bo sees it.', warn: false } }, 'setCallNoteEscalation');
+  assert.ok(h.$('.cn-card[data-note-id="n1"].is-escalated') && /Escalated — Bo sees it/.test(h.$('#toast-stack').textContent));
+  const seen = h.run.pending('getMyEscalations').length;
+  assert.strictEqual(seen, 2, 'the list is read again');
+  h.run.flushSuccess({ items: [escItem_('old')], total: 1 }, 'getMyEscalations');   // answers go oldest first
+  assert.ok(!/about old/.test(h.$('#cn-esc-tray').textContent), 'the read asked before the press answers for nothing');
+  // The form.
+  flag.click();
+  assert.ok(flag.classList.contains('on') && flag.getAttribute('aria-pressed') === 'true');
+  h.$('#cn-fld-issue').textContent = 'Call back'; h.$('#cn-fld-caller').textContent = 'Jo';
+  h.window.cnSubmitActiveForm_();
+  const sent = h.run.pending('submitCallNote')[0].args[0];
+  assert.deepStrictEqual(Array.from(sent.flags), ['escalation']);
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n9' }), escalation: { text: 'Only you can see it', warn: true } }, 'submitCallNote');
+  assert.ok(/Only you can see it/.test(h.$('#toast-stack').textContent));
+});
+
+test('28post Batch 4 DOM: a manager with no Call Notes log of their own still gets their team\'s escalated notes and can resolve them; a rep with none gets the enrolment page alone', () => {
+  const boot1 = (mgr) => {
+    const h = boot();
+    h.bootShell({ isManager: mgr });
+    h.window.enterTool('callNotes');
+    h.run.flushSuccess({ departments: [], suggestionsByDept: {}, defaultSuggestions: [], flags: {}, emailTemplates: [], externalLinks: [] }, 'getCallNotesDepartments');
+    h.read('CN_STATE').enrolled = false;
+    h.read('cnRenderNotesView')(h.$('#view-area'));
+    return h;
+  };
+  let h = boot1(true);
+  assert.ok(h.$('#cn-esc-tray') && !h.$('#cn-stack') && /Not enrolled/.test(h.$('#view-area').textContent));
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, [escItem_('t1')]);
+  h.$('.cn-esc-item[data-note-id="t1"] [data-esc-state="resolved"]').click();
+  h.run.flushSuccess({ success: true }, 'managerResolveEscalation');
+  assert.ok(!h.$('.cn-esc-item') && /Escalation resolved/.test(h.$('#toast-stack').textContent));
+  h = boot1(false);
+  assert.ok(!h.$('#cn-esc-tray'));
+});

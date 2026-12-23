@@ -253,12 +253,17 @@
   .flag-btn.training svg { color: var(--info); }
   .flag-btn.review svg   { color: var(--accent-ink); }
   .flag-btn.urgent svg   { color: var(--destructive); }
+  /* 28post Batch 4: five flags in a two-column rail — the odd one spans it, so
+     its label says who it goes to. */
+  .flag-btn.escalation { grid-column: 1 / -1; justify-content: center; }
+  .flag-btn.escalation svg { color: var(--intake-pap); }
   .flag-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
   .flag-btn.on { border-color: transparent; }
   .flag-btn.action.on   { background: var(--warn-soft);        color: var(--warning-deep); }
   .flag-btn.training.on { background: var(--info-soft);        color: var(--info-deep); }
   .flag-btn.review.on   { background: var(--accent-soft);      color: var(--success-deep); }
   .flag-btn.urgent.on   { background: var(--destructive-soft); color: var(--danger-deep); }
+  .flag-btn.escalation.on { background: var(--intake-pap-soft); color: var(--intake-pap); }
 
   /* Tags */
   .rail-tags {
@@ -360,7 +365,8 @@
      are reachable without a manual resize. All gated to data-compact; normal
      (wide) mode is untouched. The collapse chevron only exists in compact. */
   .cn-save-collapse { display: none; }
-  :root[data-compact] .rail-flags { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  :root[data-compact] .rail-flags { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  :root[data-compact] .flag-btn.escalation { grid-column: auto; }
   :root[data-compact] .flag-btn { justify-content: center; padding: 8px 4px; }
   :root[data-compact] .flag-btn .flag-lbl { display: none; }   /* icon-only — title + aria-label carry the meaning */
   :root[data-compact] .flag-btn svg { width: 15px; height: 15px; }
@@ -1599,6 +1605,19 @@
     background: var(--destructive-soft); color: var(--danger-deep);
     margin-left: 6px; vertical-align: middle;
   }
+  /* 28post Batch 4 — an escalated note: purple, the one flag colour the others
+     do not use. After is-urgent, so a note that is both wears this ring (its
+     urgent pill still says so). */
+  .cn-card.is-escalated { box-shadow: var(--shadow-sm), inset 3px 0 0 var(--intake-pap); }
+  .cn-esc-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-family: var(--mono); font-size: 9px; font-weight: 600;
+    letter-spacing: .04em; text-transform: uppercase;
+    padding: 1px 6px; border-radius: 999px;
+    background: var(--intake-pap-soft); color: var(--intake-pap);
+    margin-left: 6px; vertical-align: middle;
+  }
+  .cn-esc-pill.done { background: var(--paper-2); color: var(--muted); }
   /* Round-1 pilot #2 — info-toned "outbound" pill (callDirection metadata;
      absent = inbound, the overwhelming default, so inbound renders nothing). */
   .cn-outbound-pill {
@@ -1751,6 +1770,35 @@
     0%, 100% { opacity: 1; }
     50%      { opacity: .4; }
   }
+
+  /* 28post Batch 4 — the Escalated tray: the caller's own escalated notes and,
+     for a manager, their team's. Above the pinned tray; empty, it is not there. */
+  #cn-esc-tray:empty { display: none; }
+  #cn-esc-tray {
+    background: var(--intake-pap-soft);
+    border: 1px solid color-mix(in srgb, var(--intake-pap), transparent 60%);
+    border-radius: var(--radius-md);
+    padding: 10px 12px; margin-bottom: 10px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .cn-esc-label {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    color: var(--ink); letter-spacing: .14em; text-transform: uppercase;
+  }
+  .cn-esc-item { display: flex; flex-direction: column; gap: 6px; }
+  .cn-esc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: var(--ink); }
+  .cn-esc-who { flex: 1 1 190px; min-width: 0; }
+  .cn-esc-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .cn-esc-btn {
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    font-family: var(--ui); font-size: 12px; font-weight: 600;
+    padding: 5px 10px; border-radius: var(--radius-sm);
+    border: 1px solid var(--line); background: var(--paper-card); color: var(--ink);
+  }
+  .cn-esc-btn:hover:not(:disabled) { border-color: var(--intake-pap); }
+  .cn-esc-btn:disabled { opacity: .6; cursor: default; }
+  .cn-esc-gone { font-size: 12px; color: var(--ink); background: var(--paper-card); border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
 
   /* Pinned-notes tray — renders above the filter bar in the Log view.
      Visually distinguished from the rolling stack by a subtle background
@@ -2379,6 +2427,7 @@
   .cn-hg-review   { color: var(--success-deep); border-color: var(--good-soft); }
   .cn-hg-outbound { color: var(--info-deep);    border-color: var(--info-soft); }
   .cn-hg-urgent   { color: var(--danger-deep);  border-color: var(--destructive-soft); }
+  .cn-hg-escalated { color: var(--intake-pap);  border-color: var(--intake-pap-soft); }
   .cn-hist-groupbody { overflow: hidden; }
   .cn-hist-group.collapsed .cn-hist-groupbody { display: none; }
 
@@ -2817,6 +2866,8 @@ const CN_STATE = {
   mgrRepView: null,          // { repId, date } — current selection in manager Per-Rep view
   lastClearedSnapshot: null, // { values: {...}, flag, trainingQ, at: <ms> } — restored on Ctrl/⌘+Z within the undo window
   prewarmed: false,          // set true after the first cnPing() so we don't pre-warm twice per page load
+  escItems: [],              // 28post Batch 4 — the Escalated tray's items (getMyEscalations); null-safe, kept over a failed read
+  escTotal: 0, escError: '',
   pinnedNotes: [],           // pinned-tray cache; loaded by cnReloadPinnedTray_() on Log view enter
   mgrStatsDate: null,        // selected date in manager Stats tab (defaults to today in mgr tz)
   mgrSearchQuery: '',        // manager cross-rep search query
@@ -3236,7 +3287,11 @@ function cnLoadDateRange_(startDate, endDate, then, opts) {
 function cnRenderNotesView(area) {
   if (typeof bootFirstPaint_ === 'function') bootFirstPaint_();   // boot timing — the Log form is the other realistic landing view
   if (!CN_STATE.enrolled) {
-    area.innerHTML = cnEnrollmentMissingHtml_();
+    // 28post Batch 4: a manager with no log of their own still gets the notes
+    // their team escalated to them — the email sends them to this page.
+    const mgr = !!(typeof empState !== 'undefined' && empState && empState.isManager);
+    area.innerHTML = (mgr ? '<div class="cn-rolling"><div id="cn-esc-tray"></div></div>' : '') + cnEnrollmentMissingHtml_();
+    if (mgr) { cnInstallCardDelegation_(area); cnRenderEscTray_(); cnReloadEscTray_(); }
     return;
   }
   const mod = cnIsMac_() ? '⌘' : 'Ctrl';
@@ -3274,6 +3329,7 @@ function cnRenderNotesView(area) {
            button IDs (cn-form-submit, cn-form-submit-compose, cn-form-clear,
            cn-help-btn, cn-ext-email-btn) preserved so existing handlers
            wire to the same elements without modification. -->
+      <div id="cn-esc-tray"></div>
       <div id="cn-pinned-tray"></div>
       <div id="cn-training-qa-tray"></div>
       <div class="cn-filter-bar" id="cn-filter-bar"></div>
@@ -3321,6 +3377,7 @@ function cnRenderNotesView(area) {
   cnRenderFilterBar_();
   cnRenderStack_();
   cnPopoutFitToTemplate_();
+  cnReloadEscTray_();
   cnReloadPinnedTray_();
   cnLoadTrainingQA_();
   // V4 Phase 4 — populate stats-mini + quick-chip-row on first paint.
@@ -3462,6 +3519,7 @@ function cnRenderActiveForm_() {
             <button type="button" class="flag-btn training" data-flag="training" aria-pressed="false" aria-label="Flag for training" title="Flag for training (need clarification)">${icon('bulb', 12)}<span class="flag-lbl">Training</span></button>
             <button type="button" class="flag-btn review"   data-flag="review"   aria-pressed="false" aria-label="Review candidate" title="Review candidate (great call — worth a 5-star ask)">${icon('thumbsUp', 12)}<span class="flag-lbl">Review</span></button>
             <button type="button" class="flag-btn urgent"   data-flag="urgent"   aria-pressed="false" aria-label="Mark urgent" title="Mark urgent — an email sent from this note is marked URGENT, and its request needs a comment to resolve. Set by itself when the Issue says “urgent”.">${icon('warning', 12)}<span class="flag-lbl">Urgent</span></button>
+            <button type="button" class="flag-btn escalation" data-flag="escalation" aria-pressed="false" aria-label="Escalate to manager. ${esc(CN_ESC_HINT)}" title="${esc(CN_ESC_HINT)}">${icon('escalate', 12)}<span class="flag-lbl">Escalate to manager</span></button>
           </div>
           <!-- Round-1 pilot #2 — call-direction toggle. NOT a flag (identity is
                data-direction, never data-flag — the flag writer + server flags[]
@@ -4011,8 +4069,11 @@ function cnClearActiveForm_(opts) {
  *  sticky-draft persistence + restore. cnSetFormFlags_ also derives
  *  form.dataset.flag (the highest-priority single value) for any legacy
  *  consumer + updates button .on classes + training-q-row visibility. */
-const CN_FORM_FLAGS = ['action', 'training', 'review', 'urgent'];
-const CN_FLAG_PRIORITY_CLIENT = ['action', 'training', 'review', 'urgent'];
+const CN_FORM_FLAGS = ['action', 'training', 'review', 'urgent', 'escalation'];
+const CN_FLAG_PRIORITY_CLIENT = ['action', 'training', 'review', 'urgent', 'escalation'];
+/** 28post Batch 4 (operator 2026-12-22: "add hover-text explanation of what it
+ *  is") — one sentence for every place that offers it. */
+const CN_ESC_HINT = 'For a call your manager needs to look at. The note goes to the top of your own manager’s Call Notes log as well as yours, and they are emailed. It stays there until either of you marks it resolved.';
 
 function cnGetFormFlags_(form) {
   if (!form) return [];
@@ -4891,6 +4952,7 @@ function cnSubmitActiveForm_(opts) {
         cnDoDeleteNote_(res.note.noteId, cnRollbackDeleteOpts_(res.note));
         return;
       }
+      cnEscSaid_(res.escalation);   // 28post Batch 4: who sees it, or that nobody does
       if (opts && typeof opts.onConfirmed === 'function' && currentView === requestedView) {
         try { opts.onConfirmed(res.note); } catch (e) {}
       }
@@ -5203,6 +5265,7 @@ function cnEditRestore_(snap) {
 }
 
 function cnRenderStack_() {
+  cnRenderEscTray_();   // 28post Batch 4: every change that repaints the stack repaints the tray above it
   const stack = document.getElementById('cn-stack');
   if (!stack) return;
   const editSnap = cnEditSnapshot_();
@@ -5210,6 +5273,7 @@ function cnRenderStack_() {
   // rolling stack so they don't appear twice on the page.
   const pinnedIds = {};
   (CN_STATE.pinnedNotes || []).forEach(function (n) { pinnedIds[n.noteId] = true; });
+  Object.assign(pinnedIds, cnEscShownIds_());
   const filtered = CN_STATE.rollingNotes.filter(function (n) {
     if (pinnedIds[n.noteId]) return false;
     return cnNoteMatchesFilter_(n, CN_STATE.filter);
@@ -5266,6 +5330,7 @@ function cnInstallCardDelegation_(area) {
     switch (btn.dataset.cnAction) {
       case 'flag':        cnToggleFlag_(noteId, btn.dataset.flagKind); break;
       case 'flag-urgent': cnToggleUrgent_(noteId); break;
+      case 'esc':         cnSetEscalation_(noteId, btn.dataset.escState, btn.dataset.repId || ''); break;
       case 'resolve':     cnToggleResolved_(noteId); break;
       case 'pin':         cnTogglePinned_(noteId); break;
       case 'copy':        cnCopyNoteAgain_(noteId); break;
@@ -5443,7 +5508,7 @@ function cnRenderCardCore_(note, expandable) {
   const isStale = note.flagType === 'action' && !note.resolved && cnNoteIsStale_(note);
   const staleCls = isStale ? ' stale-action' : '';
   const isUrgent = cnIsUrgent_(note);
-  const urgentCls = isUrgent ? ' is-urgent' : '';
+  const urgentCls = (isUrgent ? ' is-urgent' : '') + (cnIsEscalated_(note) ? ' is-escalated' : '');
   const pendingCls = note._pending ? ' is-pending' : '';
 
   if (isEditing) {
@@ -5575,7 +5640,7 @@ function cnRenderCardCore_(note, expandable) {
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)}</span>
         <div class="cn-card-main">
-          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}${cnDeptEmailPillHtml_(note)}</div>
+          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnEscPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}${cnDeptEmailPillHtml_(note)}</div>
           ${detailLine}
           <div class="cn-card-issue">${issue}</div>
           ${resolutionLine}
@@ -5593,7 +5658,7 @@ function cnRenderCardCore_(note, expandable) {
                   '" title="' + (isUrgent ? 'Remove urgent flag' : 'Mark urgent') +
                   '" data-cn-action="flag-urgent">' + icon('warning', 14) + '</button>';
                 var schedBtn2 = '<button class="cn-act-btn" title="Schedule a call-back reminder for this call" data-cn-action="sched">' + icon('bell', 14) + '</button>';
-                var sec = urgentBtn + flagBtn('review', 'thumbsUp', note.flagType === 'review') + resolveBtn + editBtn + priorBtn + timelineBtn + schedBtn2;
+                var sec = urgentBtn + cnEscMenuHtml_(note) + flagBtn('review', 'thumbsUp', note.flagType === 'review') + resolveBtn + editBtn + priorBtn + timelineBtn + schedBtn2;
                 if (!sec) return '';
                 return '<button class="cn-act-btn" title="More actions" data-cn-action="more" aria-expanded="false" aria-haspopup="true">' + icon('chevronDown', 14) + '</button>' +
                   '<span class="cn-more-menu" style="display:none">' + sec + '</span>';
@@ -5620,6 +5685,33 @@ function cnWireCards_(_root) { /* no-op — using onclick attrs */ }
 function cnIsUrgent_(note) {
   return !!(note && note.subformData && Array.isArray(note.subformData.flags) &&
             note.subformData.flags.indexOf('urgent') >= 0);
+}
+
+// 28post Batch 4 — an escalated note. Open: the flag in subformData.flags (where
+// urgent lives). Resolved: the flag is off and subformData.escalation says who
+// closed it and when.
+function cnIsEscalated_(note) {
+  return !!(note && note.subformData && Array.isArray(note.subformData.flags) &&
+            note.subformData.flags.indexOf('escalation') >= 0);
+}
+/** PURE (Node-pinned) — the escalation's pill on every card: open, resolved (by
+ *  whom, on hover), or nothing. */
+function cnEscPillHtml_(note) {
+  const e = (note && note.subformData && note.subformData.escalation) || {};
+  if (cnIsEscalated_(note)) {
+    return '<span class="cn-esc-pill" title="Escalated to the rep’s manager' + (e.by ? ' by ' + esc(e.by) : '') + ' — open until either marks it resolved">' + icon('escalate', 10) + 'escalated</span>';
+  }
+  if (!e.resolvedAt) return '';
+  return '<span class="cn-esc-pill done" title="Resolved' + (e.resolvedBy ? ' by ' + esc(e.resolvedBy) : '') + ' at ' + esc(cnFormatTimestampForCopy_(e.resolvedAt)) + ' on ' + esc(String(e.resolvedAt).slice(0, 10)) + '">' + icon('check', 10) + 'escalation resolved</span>';
+}
+/** PURE (Node-pinned) — the card menu's escalation buttons: escalate, or (while
+ *  one is open) mark it resolved and take it back. */
+function cnEscMenuHtml_(note) {
+  const b = function (state, ic, title, on) {
+    return '<button class="cn-act-btn' + (on ? ' is-on' : '') + '" title="' + esc(title) + '" aria-label="' + esc(title) + '" data-cn-action="esc" data-esc-state="' + state + '">' + icon(ic, 14) + '</button>';
+  };
+  if (!cnIsEscalated_(note)) return b('open', 'escalate', 'Escalate to your manager. ' + CN_ESC_HINT);
+  return b('clear', 'escalate', 'Take the escalation back', true) + b('resolved', 'check', 'Mark the escalation resolved');
 }
 
 // Danger-toned "urgent" pill, shared by the rep card and the manager read-only
@@ -7595,6 +7687,7 @@ function cnDoDeleteNote_(noteId, opts) {
       CN_STATE.rollingNotes = CN_STATE.rollingNotes.filter(function (n) { return n.noteId !== noteId; });
       CN_STATE.historyNotes = CN_STATE.historyNotes.filter(function (n) { return n.noteId !== noteId; });
       CN_STATE.pinnedNotes = (CN_STATE.pinnedNotes || []).filter(function (n) { return n.noteId !== noteId; });
+      CN_STATE.escItems = (CN_STATE.escItems || []).filter(function (it) { return it.noteId !== noteId; });
       CN_STATE.editingNoteId = null;
       cnReRenderActiveView_();
       cnRenderFilterBar_();
@@ -7734,6 +7827,135 @@ function cnToggleUrgent_(noteId) {
     .setCallNoteFlag(noteId, 'urgent', null);
 }
 
+/** 28post Batch 4 — what the server says about an escalation: who sees the note,
+ *  whether they were emailed, or that nobody can. The tray is read again. */
+function cnEscSaid_(said) {
+  if (!said || !said.text) return;
+  showToast(said.text, said.warn ? 'toast-warn' : 'toast-success');
+  cnReloadEscTray_();
+}
+var CN_ESC_BUSY = {};   // noteId → true while its change is being saved (INV-56)
+/** Escalate a note, take it back, or mark it resolved — from a card's menu or
+ *  the tray. `repId` is set for a note on a manager's team, which only its
+ *  manager can resolve and the server writes to the REP's Sheet. Not optimistic:
+ *  the answer says who was told, and until then nothing claims anyone was. */
+function cnSetEscalation_(noteId, state, repId) {
+  const note = repId ? null : cnFindNoteAnywhere_(noteId);
+  if (note && note._pending) { showToast('Just a moment — still saving', 'toast-warn'); return; }
+  if (CN_ESC_BUSY[noteId] || (note && note._flagInFlight)) return;
+  CN_ESC_BUSY[noteId] = true;
+  if (note) note._flagInFlight = true;   // another flag press would write over this one's note data
+  cnCloseMoreMenus_();
+  cnRenderEscTray_();
+  cnMutBegin_();
+  const settle = function () {
+    cnMutEnd_();
+    delete CN_ESC_BUSY[noteId];
+    if (note) note._flagInFlight = false;
+  };
+  const failed = function (msg) {
+    settle();
+    cnRenderEscTray_();
+    showToast(msg || 'The escalation was not changed', 'toast-error');
+    cnReloadEscTray_();
+  };
+  const call = google.script.run
+    .withSuccessHandler(function (res) {
+      if (!res || !res.success) { failed(res && res.error); return; }
+      settle();
+      if (state !== 'open') CN_STATE.escItems = (CN_STATE.escItems || []).filter(function (it) { return it.noteId !== noteId; });
+      if (res.note && !repId) cnReplaceNoteInState_(res.note);
+      cnReRenderActiveView_();
+      cnRenderEscTray_();   // an unenrolled manager's page has the tray and no stack
+      if (res.escalation) { cnEscSaid_(res.escalation); return; }
+      showToast(state === 'clear' ? 'Escalation taken back'
+        : (res.cardStale ? 'Resolved here — the rep’s Call Notes Sheet could not be opened, so their card still says Escalated' : 'Escalation resolved'),
+        res.cardStale ? 'toast-warn' : 'toast-success');
+      cnReloadEscTray_();
+    })
+    .withFailureHandler(function (err) { failed((err && err.message) || ''); });
+  if (repId) call.managerResolveEscalation(repId, noteId);
+  else call.setCallNoteEscalation(noteId, state);
+}
+/** Read the Escalated tray again: on the Log's enter, on every live refresh (a
+ *  minute, or the window's focus) and after a change. A read that predates a
+ *  change is asked again (F16, Cycle 28); a failed one keeps what is shown and
+ *  says so. */
+function cnReloadEscTray_(reasked) {
+  if (!document.getElementById('cn-esc-tray')) return;   // only the Log has the tray; its enter reads it
+  const requestedMut = CN_STATE._mutSeq || 0;
+  const seq = CN_STATE._escSeq = (CN_STATE._escSeq || 0) + 1;
+  const done = function (res) {
+    if (CN_STATE._escSeq !== seq) return;   // a later read answers for this one
+    const ok = res && !res.error && Array.isArray(res.items);
+    if (ok && (CN_STATE._mutSeq || 0) !== requestedMut && (reasked || 0) < 2) { cnReloadEscTray_((reasked || 0) + 1); return; }
+    const before = cnRollingStackSignature_([CN_STATE.escItems, CN_STATE.escTotal, CN_STATE.escError]);
+    if (ok) { CN_STATE.escItems = res.items; CN_STATE.escTotal = res.total || res.items.length; CN_STATE.escError = ''; }
+    else CN_STATE.escError = (res && res.error) || 'no answer';
+    if (cnRollingStackSignature_([CN_STATE.escItems, CN_STATE.escTotal, CN_STATE.escError]) === before) return;
+    if (currentView !== 'callNotes') return;
+    cnRenderPinnedTray_();
+    if (document.getElementById('cn-stack')) cnRenderStack_(); else cnRenderEscTray_();
+  };
+  google.script.run.withSuccessHandler(done)
+    .withFailureHandler(function (err) { done({ error: (err && err.message) || 'no answer' }); })
+    .getMyEscalations();
+}
+/** The notes the tray draws as full cards of the caller's own — left out of the
+ *  stack and the pinned tray, so one note is never on the page twice. */
+function cnEscShownIds_() {
+  const out = {};
+  (CN_STATE.escItems || []).forEach(function (it) { if (it.mine && it.note) out[it.noteId] = true; });
+  return out;
+}
+/** PURE — "today, 9:12 AM" / "Dec 21, 9:12 AM", in the viewer's timezone. */
+function cnEscWhen_(ms) {
+  if (!ms) return '';
+  try {
+    const tz = empTz(), d = new Date(ms);
+    const day = function (x) { return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(x); };
+    const time = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
+    return (day(d) === day(new Date()) ? 'today' : new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric' }).format(d)) + ', ' + time;
+  } catch (e) { return ''; }
+}
+function cnEscItemHtml_(it) {
+  const busy = !!CN_ESC_BUSY[it.noteId];
+  const when = cnEscWhen_(it.openedMs);
+  // The caller's own card is the same note the other lists hold, so a change
+  // made on it shows here at once.
+  const note = it.note && it.mine ? (cnFindNoteAnywhere_(it.noteId) || it.note) : it.note;
+  const attr = ' data-rep-id="' + (it.mine ? '' : esc(it.repId)) + '"';
+  const resolve = '<button type="button" class="cn-esc-btn" data-cn-action="esc" data-esc-state="resolved"' + attr + (busy ? ' disabled' : '') + '>' +
+    icon('check', 12) + (busy ? 'Saving…' : 'Mark resolved') + '</button>';
+  const open = it.mine || !note ? '' : '<button type="button" class="cn-esc-btn" data-rep-id="' + esc(it.repId) + '" data-date="' + esc(note.dateLocal || '') + '" data-note="' + esc(it.noteId) + '"' +
+    ' title="Open this rep’s notes for that day in Team Notes, where you can comment on it" onclick="cnAuditDrillToNote_(this.dataset.repId, this.dataset.date, this.dataset.note)">Open in Team Notes</button>';
+  const body = note ? (it.mine ? cnRenderCard_(note) : cnRenderResultCard_(note, ''))
+    : '<div class="cn-esc-gone">' + (it.state === 'unread'
+        ? 'This note could not be read just now: ' + (it.mine ? 'your' : 'the rep’s') + ' Call Notes Sheet did not open. It is asked for again within a minute.'
+        : 'This note is no longer in ' + (it.mine ? 'your' : 'the rep’s') + ' Call Notes log — it was deleted or archived. Mark it resolved to take this line away.') +
+      (it.dateLocal ? ' Call of ' + esc(it.dateLocal) + '.' : '') + '</div>';
+  return '<div class="cn-esc-item" data-note-id="' + esc(it.noteId) + '"><div class="cn-esc-head"><span class="cn-esc-who">' +
+    (it.mine ? 'You escalated this' : '<b>' + esc(it.repName) + '</b> escalated this to you') + (when ? ' · ' + esc(when) : '') +
+    '</span><span class="cn-esc-acts">' + resolve + open + '</span></div>' + body + '</div>';
+}
+/** The Escalated tray, at the top of the Log's notes. Nothing escalated draws
+ *  nothing; a read that failed says so (g53 — an empty tray would read as "your
+ *  team has escalated nothing"). */
+function cnRenderEscTray_() {
+  const host = document.getElementById('cn-esc-tray');
+  if (!host) return;
+  const items = CN_STATE.escItems || [];
+  const failed = CN_STATE.escError
+    ? errorStateHtml_('Escalated notes could not be loaded — ' + CN_STATE.escError + '. They are asked for again within a minute.') : '';
+  if (!items.length) { host.innerHTML = failed; return; }
+  const total = Math.max(CN_STATE.escTotal || 0, items.length);
+  const editSnap = cnEditSnapshot_();
+  host.innerHTML = '<div class="cn-esc-label" title="' + esc(CN_ESC_HINT) + '">' + icon('escalate', 12) + '<span>Escalated · ' + total + '</span></div>' + failed +
+    items.map(cnEscItemHtml_).join('') +
+    (total > items.length ? '<div class="cn-esc-gone">The newest ' + items.length + ' of ' + total + ' are listed.</div>' : '');
+  cnEditRestore_(editSnap);
+}
+
 /** Toggle the pinned state on a note — optimistic. The pinned tray
  *  re-renders immediately; on server failure we revert. Server enforces
  *  the 3-pin cap (the error surfaces as a toast). */
@@ -7846,7 +8068,9 @@ function cnRenderPinnedTray_() {
   const host = document.getElementById('cn-pinned-tray');
   if (!host) return;
   const pinned = CN_STATE.pinnedNotes || [];
-  if (pinned.length === 0) { host.innerHTML = ''; host.classList.remove('cn-pinned-full'); return; }
+  const inEsc = cnEscShownIds_();   // drawn above, in the Escalated tray
+  const shown = pinned.filter(function (n) { return !inEsc[n.noteId]; });
+  if (shown.length === 0) { host.innerHTML = ''; host.classList.remove('cn-pinned-full'); return; }
   const limit = CN_STATE.pinLimit || 3;
   const isFull = pinned.length >= limit;
   host.classList.toggle('cn-pinned-full', isFull);
@@ -7857,7 +8081,7 @@ function cnRenderPinnedTray_() {
   const editSnap = cnEditSnapshot_();
   host.innerHTML =
     `<div class="cn-pinned-label">${icon('bookmark', 11)}<span>Pinned · ${pinned.length}/${limit}</span></div>` +
-    pinned.map(cnRenderCard_).join('');
+    shown.map(cnRenderCard_).join('');
   cnEditRestore_(editSnap);
 }
 
@@ -10201,15 +10425,17 @@ function cnHistoryChipNoteHtml_(hint, curKeyFilter, shown) {
 /** Per-flag-type count chips for a History date group. action/training/review
  *  come from flagType; urgent from subformData.flags via cnIsUrgent_. */
 function cnHistGroupChips_(notes) {
-  var c = { action: 0, training: 0, review: 0, urgent: 0, outbound: 0 };
+  var c = { action: 0, training: 0, review: 0, urgent: 0, escalated: 0, outbound: 0 };
   notes.forEach(function (n) {
     if (n.flagType && c[n.flagType] != null) c[n.flagType]++;
     if (cnIsUrgent_(n)) c.urgent++;
+    if (cnIsEscalated_(n)) c.escalated++;
     // Round-1 #2 follow-on — outbound-call count per date group (renders only
     // when > 0, so the usual all-inbound day is byte-identical).
     if (n.subformData && n.subformData.callDirection === 'outbound') c.outbound++;
   });
   var defs = [
+    ['escalated', 'escalated, still open', icon('escalate', 11)],
     ['urgent', 'urgent', icon('flag', 11)],
     ['action', 'action', icon('flag', 11)],
     ['training', 'training', icon('bulb', 11)],
@@ -10270,11 +10496,11 @@ function cnRenderResultCard_(note, repName) {
   if (note.flagType) pills.push(`<span class="kicker-pill" data-tone="${note.flagType === 'action' ? 'warn' : note.flagType === 'training' ? 'info' : 'accent'}">${esc(note.flagType)}</span>`);
   if (note.emailedAt) pills.push(`<span class="kicker-pill">sent</span>`);
   return `
-    <div class="cn-card cn-card-readonly${flagCls}${isUrgent ? ' is-urgent' : ''}" data-note-id="${esc(note.noteId)}">
+    <div class="cn-card cn-card-readonly${flagCls}${isUrgent ? ' is-urgent' : ''}${cnIsEscalated_(note) ? ' is-escalated' : ''}" data-note-id="${esc(note.noteId)}">
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)} · ${esc(note.dateLocal || '')}</span>
         <div class="cn-card-main">
-          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${repBit}</div>
+          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnEscPillHtml_(note)}${cnDirectionPillHtml_(note)}${repBit}</div>
           ${detailLine}
           <div class="cn-card-issue">${issue}</div>
           ${resolutionLine}
@@ -10920,14 +11146,14 @@ function cnMgrRenderReadonlyCard_(note) {
     return `<button class="cn-form-pill" title="Form received${fs.formType ? ' (' + esc(fs.formType) + ')' : ''} — view submission" data-token="${esc(fs.token)}" data-rep-id="${esc(mgrRepIdForForm)}" onclick="cnMgrViewFormSubmission_(this)">${icon('paperclip', 11)}<span>form${mgrFormSubs.length > 1 ? ' ' + (i + 1) : ''}</span></button>`;
   }).join('');
   const formPillHtml = mgrFormSubs.length > 1 ? '<span class="cn-form-pills">' + formPill + '</span>' : formPill;
-  const urgentCls = cnIsUrgent_(note) ? ' is-urgent' : '';
+  const urgentCls = (cnIsUrgent_(note) ? ' is-urgent' : '') + (cnIsEscalated_(note) ? ' is-escalated' : '');
   return `
     <div class="cn-card${flagCls}${urgentCls}" data-note-id="${esc(note.noteId)}" data-rep-id="${esc(repId)}"${note.repName ? ` data-rep-name="${esc(note.repName)}"` : ''}>
       <div class="cn-card-row">
         <span class="cn-card-time tabular">${esc(time)}</span>
         <div class="cn-card-main">
           ${repLine}
-          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}</div>
+          <div class="cn-card-caller">${callerLine}${trxBit}${cnUrgentPillHtml_(note)}${cnEscPillHtml_(note)}${cnDirectionPillHtml_(note)}${cnIntakePillHtml_(note)}</div>
           <div class="cn-card-issue">${issue}</div>
           ${cnReviewCommentLineHtml_(note)}
           ${threadHtml}
@@ -11526,6 +11752,7 @@ function cnRefreshRollingStack_(then) {
   // `then` (optional) fires on EVERY exit path, so a caller driving a UI
   // indicator (e.g. the instant-paint "Refreshing…" pill) can always clear it.
   const done = function () { if (typeof then === 'function') then(); };
+  cnReloadEscTray_();   // 28post Batch 4 — an unenrolled manager's too
   if (currentView !== 'callNotes' || !CN_STATE.enrolled) { done(); return; }
   if (CN_STATE.editingNoteId) { done(); return; }   // don't clobber an open inline edit
   const requestedView = currentView;
@@ -11619,7 +11846,7 @@ function cnPollAmbient_() {
   google.script.run
     .withSuccessHandler(function (res) {
       if (!res || res.error) return;
-      if (res.enrolled === false) return;
+      if (res.enrolled === false) { cnReloadEscTray_(); return; }
       CN_STATE.lastAmbientRes = res;     // F(cycle-8): instant paint on the next Log enter
       CN_STATE.staleFlagHours = res.staleFlagHours || 1;
       // Runtime feature-flag propagation: if the manager flipped a toggle the
@@ -12035,7 +12262,8 @@ function cnFormToggleFlag_(kind) {
 function cnFindNoteAnywhere_(noteId) {
   return CN_STATE.rollingNotes.find(function (n) { return n.noteId === noteId; })
       || CN_STATE.historyNotes.find(function (n) { return n.noteId === noteId; })
-      || (CN_STATE.pinnedNotes || []).find(function (n) { return n.noteId === noteId; });
+      || (CN_STATE.pinnedNotes || []).find(function (n) { return n.noteId === noteId; })
+      || ((CN_STATE.escItems || []).find(function (it) { return it.mine && it.noteId === noteId; }) || {}).note || undefined;
 }
 
 function cnReplaceNoteInState_(updated) {
@@ -12049,6 +12277,7 @@ function cnReplaceNoteInState_(updated) {
   CN_STATE.pinnedNotes = (CN_STATE.pinnedNotes || []).map(function (n) {
     return n.noteId === updated.noteId ? updated : n;
   });
+  (CN_STATE.escItems || []).forEach(function (it) { if (it.mine && it.note && it.noteId === updated.noteId) it.note = updated; });
 }
 
 /** PURE (C12, cycle 22) — where notes older than the archive window are. The

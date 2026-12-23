@@ -5132,11 +5132,11 @@ function sendManagerBriefEmail_(toEmail, sections, d, todayIso) {
       text += d.oneOnOnes.map(function (o) { return '  ' + o.empName + ' \u00b7 ' + coachOneOnOneDueText_(o); }).join('\n');
     } else if (s.key === 'deptOverdue') {
       html += table(d.deptOverdue.map(function (o) {
-        return row2('<strong>' + esc_(o.dept) + '</strong> · ' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown'),
+        return row2(drUrgentWordHtml_(o) + '<strong>' + esc_(o.dept) + '</strong> · ' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown'),
           o.ageDaysLabel);
       }).join(''));
       text += d.deptOverdue.map(function (o) {
-        return '  ' + o.dept + ' · ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
+        return '  ' + (o.urgent ? DR_URGENT_SUBJECT : '') + o.dept + ' · ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
       }).join('\n');
     }
   });

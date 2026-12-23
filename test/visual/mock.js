@@ -845,6 +845,29 @@ function runRecAgo(msAgo, notes) {
       note(2, { dateLocal: daysAgo(3), timestamp: ts(daysAgo(3), '09:05:00'), flagType: 'action' })], archivedBefore: '' },
     getMyPinnedCallNotes: { notes: [note(9, { subformData: { pinned: true, pinnedAt: ts(daysAgo(2), '15:00:00'), flags: [], tags: ['complex-case'] }, dateLocal: daysAgo(2), timestamp: ts(daysAgo(2), '14:58:00'), flagType: '' })] },
     getMyTrainingQA: { items: [], notes: [] },
+    // 28post Batch 4 — escalated notes (getMyEscalations). None by default, the
+    // usual state; `?esc=1` seeds the caller's own, two from their team, one whose
+    // Sheet did not open and one deleted since (every state the server ships).
+    getMyEscalations: function () {
+      if (new URLSearchParams(location.search).get('esc') !== '1') return { items: [], total: 0, cap: 30 };
+      var esc = function (i, over) { return note(i, Object.assign({ noteId: 'esc-' + i, flagType: '',
+        subformData: { flags: ['escalation'], tags: [], escalation: { at: ts(todayIso, '09:12:00'), by: 'Rep' } } }, over || {})); };
+      var h = 3600000;
+      return { cap: 30, total: 5, items: [
+        { noteId: 'esc-1', repId: 'UMS-002', repName: 'Nina Patel', mine: false, openedMs: Date.now() - h, dateLocal: todayIso, state: 'ok',
+          note: esc(1, { issue: 'Patient says the replacement cushion has been promised **three times** and wants a manager to call back today.' }) },
+        { noteId: 'esc-0', repId: 'UMS-001', repName: 'Avery Blake', mine: true, openedMs: Date.now() - 2 * h, dateLocal: todayIso, state: 'ok', note: esc(0) },
+        { noteId: 'esc-2', repId: 'UMS-003', repName: 'Leo Kim', mine: false, openedMs: Date.now() - 26 * h, dateLocal: daysAgo(1), state: 'ok',
+          note: esc(2, { dateLocal: daysAgo(1), timestamp: ts(daysAgo(1), '15:05:00'), flagType: 'action' }) },
+        { noteId: 'esc-7', repId: 'UMS-004', repName: 'Sam Ortiz', mine: false, openedMs: Date.now() - 30 * h, dateLocal: daysAgo(1), state: 'unread', note: null },
+        { noteId: 'esc-8', repId: 'UMS-002', repName: 'Nina Patel', mine: false, openedMs: Date.now() - 50 * h, dateLocal: daysAgo(2), state: 'missing', note: null }] };
+    },
+    setCallNoteEscalation: function (id, state) {
+      return Object.assign({ success: true, note: note(0, { noteId: id, subformData: { flags: state === 'open' ? ['escalation'] : [], tags: [],
+        escalation: state === 'clear' ? undefined : Object.assign({ at: ts(todayIso, '09:12:00'), by: 'Rep' }, state === 'resolved' ? { resolvedAt: ts(todayIso, '10:02:00'), resolvedBy: 'Rep' } : {}) } }) },
+        state === 'open' ? { escalation: { text: 'Escalated — Avery Blake sees it at the top of their Call Notes log and was emailed.', warn: false } } : {});
+    },
+    managerResolveEscalation: { success: true },
     // The editor file-drop: a FUNCTION, because the response shape depends on
     // the file it was handed (text -> article, other -> embed) and the client
     // branches on `kind`.
@@ -1324,7 +1347,7 @@ function runRecAgo(msAgo, notes) {
           const iso = daysAgo(d) + ' ' + hm;
           return Object.assign({ requestId: id, createdMs: new Date(daysAgo(d) + 'T' + hm + ':00').getTime(), createdIso: iso,
             createdAt: iso, type: type, toDept: dept, byName: by, patientTrx: trx, status: status, resolvedMs: null, resolvedAt: '', resolvedIso: '',
-            resolvedBy: '', resolvedVia: '', threadTracked: true, crmChecked: false, crmBy: '', crmAtMs: null }, extra || {});
+            resolvedBy: '', resolvedVia: '', threadTracked: true, crmChecked: false, crmBy: '', crmAtMs: null, urgent: id === 'a1' || id === 'a4' }, extra || {});
         };
         FIXTURES._drAuditRows = [
           mk('a1', 0, '09:12', 'Close Order', 'Eligibility MM&R', 'Maria Delgado · TRX 48211', 'Avery Blake', 'open'),

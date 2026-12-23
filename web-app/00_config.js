@@ -732,8 +732,24 @@ const CN_MGR_ALL_CAP = 400;
 // Round 2 · 8e — extended flag set for the multi-select toolbar. 'urgent'
 // is new; pin lives separately in subformData.pinned (subject to its own
 // 3-cap, INV-50). Order matters — it drives deriveFlagType_'s priority.
-const CN_FLAG_TYPES_EXTENDED = ['action','training','review','urgent'];
-const CN_FLAG_PRIORITY = ['action','training','review','urgent'];
+// 28post Batch 4: 'escalation' lives where 'urgent' does — in subformData.flags,
+// never in the single-valued FlagType column.
+const CN_FLAG_TYPES_EXTENDED = ['action','training','review','urgent','escalation'];
+const CN_FLAG_PRIORITY = ['action','training','review','urgent','escalation'];
+// 28post Batch 4 (operator 2026-12-22) — an ESCALATED note is shown at the top
+// of the rep's own manager's Call Notes log as well as the rep's, until either
+// marks it resolved. The note lives in the rep's own Sheet, so the manager's log
+// finds it through this APPEND-ONLY index on the ADP sheet: one row per change,
+// the latest open / resolved / cleared row per note winning. Ids, addresses and
+// times only — never a word of the note (the rep's Sheet is the PHI store).
+// 'emailed' / 'mailfail' rows record who was emailed: a note emails a manager at
+// most once in CN_ESC_MAIL_GAP_MS however often it is flagged and unflagged.
+const CN_ESC_TAB = 'NoteEscalations';
+const CN_ESC_HEADERS = ['Timestamp', 'NoteId', 'EmpId', 'State', 'By', 'AtMs', 'Detail'];
+const CN_ESC_MAIL_GAP_MS = 24 * 3600 * 1000;
+const CN_ESC_CACHE_KEY = 'cn_esc_open_v1';   // the open rows, dropped by every append
+const CN_ESC_CACHE_SEC = 60;
+const CN_ESC_SHOWN = 30;                     // the newest one log lists; past it the total is said
 // ── Compliance audit panel (Admin tab) ──────────────────────────────────
 // The call-note-related AuditLog action labels the compliance search covers.
 // The audit log is the only cross-rep trail of call-note activity (INV-32),
@@ -1541,6 +1557,7 @@ const NOTIFY_EMAIL_TYPES = [
   { key: 'adjustRequests', for: 'manager', label: 'A rep asked for a punch adjustment (and the older-date alert)', inApp: 'Manage Time — Needs you' },
   { key: 'missedPunch', for: 'manager', label: 'Missed clock-outs, the morning summary', inApp: 'Manage Time — Missed clock-outs' },
   { key: 'trainingQuestion', for: 'manager', label: 'A rep asked a training question', inApp: 'Team Notes' },
+  { key: 'escalation', for: 'manager', label: 'A rep on your team escalated a call note to you', inApp: 'Call Notes — Log, under Escalated' },
   { key: 'flagDigests', for: 'manager', label: 'The urgent-note digest and the weekly training and review digests', inApp: 'Team Notes' },
   { key: 'trainingOverdue', for: 'manager', label: 'Your team\'s overdue training, documents, coaching and 1-on-1s', inApp: 'Training — Team Training, Issue Docs and Coaching' },
   { key: 'deptReqReminder', for: 'manager', label: 'Department requests past their target', inApp: 'Dept Requests' },

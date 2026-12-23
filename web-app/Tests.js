@@ -1185,6 +1185,10 @@ function cleanupTestData() {
   try {
     _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_URGENT_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: DeptRequestUrgent sweep skipped: ' + e.message); }
+  // 28post Batch 4 — an escalation's index rows, by the TEST_ rep's id.
+  try {
+    _cleanupRowsByPrefix(getAdpSS_().getSheetByName(CN_ESC_TAB), 'TEST_', 2, 2);
+  } catch (e) { Logger.log('cleanupTestData: NoteEscalations sweep skipped: ' + e.message); }
   try {
     _cleanupRowsByPrefix(ss.getSheetByName(CLIENT_ERRORS_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: ClientErrors sweep skipped: ' + e.message); }
@@ -4671,7 +4675,8 @@ function test_cn_sanitizeFlagType_valid() {
 }
 function test_cn_sanitizeFlagType_invalidCoerces() {
   _assertSuiteCaller_();
-  _assertEq(sanitizeFlagType_('escalation'), '', 'unknown coerces to empty');
+  _assertEq(sanitizeFlagType_('no-such-flag'), '', 'unknown coerces to empty');
+  _assertEq(sanitizeFlagType_('escalation'), '', 'an escalation is never the FlagType column (28post Batch 4)');
   _assertEq(sanitizeFlagType_('foo'),        '');
   _assertEq(sanitizeFlagType_('action!'),    '', 'punctuation breaks match');
 }
@@ -4747,7 +4752,7 @@ function test_cn_validatePayload_rejectsBadFlag() {
   // Bypass sanitize so we can inject a deliberately bad flag into a
   // payload that otherwise looks valid.
   const cleaned = sanitizeCallNotePayload_({ caller: 'Jane' });
-  cleaned.flagType = 'escalation';
+  cleaned.flagType = 'no-such-flag';
   const result = validateCallNotePayload_(cleaned);
   _assertNotNull(result.error);
   _assertContains(result.error, 'Invalid flag type');
@@ -7128,6 +7133,7 @@ function test_managerGates_rejectNonManager() {
     // ED4 — the letterheads (the read is manager-gated, the three writes admin-gated).
     ['getEmpDocLetterheads',           function () { return getEmpDocLetterheads(); }],
     ['getDeptRequestAudit',            function () { return getDeptRequestAudit({}); }],
+    ['managerResolveEscalation',       function () { return managerResolveEscalation('no-such-emp', 'no-such-note'); }],
     ['setDeptRequestCrmCheck',         function () { return setDeptRequestCrmCheck('no-such-req', true); }],
     ['saveEmpDocLetterhead',           function () { return saveEmpDocLetterhead({ name: 'gate' }); }],
     ['deleteEmpDocLetterhead',         function () { return deleteEmpDocLetterhead('no-such-lh'); }],

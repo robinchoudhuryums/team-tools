@@ -71,6 +71,7 @@ function submitCallNote(payload) {
   if (!emp) return { success: false, error: 'Employee not found.' };
   const lease = cnAcquireRepLease_(emp);   // 25post — this rep's Sheet, not the project lock
   let notifyAfter = null;
+  let esc = null, escRow = '';   // 28post Batch 4: the escalation, and its index row while the note is not written yet
   try {
 
     const cleaned = sanitizeCallNotePayload_(payload || {});
@@ -86,6 +87,22 @@ function submitCallNote(payload) {
 
     const flagType = sanitizeFlagType_(cleaned.flagType);
     const subform = String(cleaned.subform || '').trim();
+    // 28post Batch 4: the index row is written BEFORE the note, so a note never
+    // says "Escalated" while no manager's log can find it. If it cannot be
+    // written the note is still saved — without the escalation, and said so.
+    let escFailed = '';
+    if (cleaned.subformData && (cleaned.subformData.flags || []).indexOf('escalation') >= 0) {
+      cnEscApply_(cleaned.subformData, 'clear', '', '');
+      try {
+        esc = cnEscOpen_(emp, noteId, dateLocal);
+        escRow = noteId;
+        cnEscApply_(cleaned.subformData, 'open', emp.name || emp.email, timestamp);
+      } catch (e) {
+        esc = null;
+        console.warn('Escalation not recorded: ' + e.message);
+        escFailed = 'The note was saved, but it could not be escalated — your manager does not see it. Press Escalate on the note to try again.';
+      }
+    }
     const subformDataJson = cleaned.subformData
       ? JSON.stringify(cleaned.subformData) : '';
 
@@ -110,9 +127,10 @@ function submitCallNote(payload) {
     // callback "0123…" kept its zero, a "12/5" stayed text.
     cnAssertLeaseLive_(lease);   // FU1: the append is positional
     const newRowIndex = appendRowsTextSafe_(sheet, [row], CN_TEXT_IDX);
+    escRow = '';
 
     writeAuditLog_(emp, 'CallNoteCreate', dateLocal, '', false, 0,
-      `noteId=${noteId}${flagType ? ', flag=' + flagType : ''}`);
+      `noteId=${noteId}${flagType ? ', flag=' + flagType : ''}${esc ? ', escalation=on' : ''}`);
 
     const createdNote = callNoteRowToObject_({ row, rowIndex: newRowIndex });
 
@@ -121,10 +139,15 @@ function submitCallNote(payload) {
       notifyAfter = function () { notifyManagerTrainingQuestion_(emp, cleaned.subformData.trainingQuestion, dateLocal); };
     }
 
-    return { success: true, note: createdNote };
+    const out = { success: true, note: createdNote };
+    if (esc) out.escalation = esc.notice;
+    else if (escFailed) out.escalation = { text: escFailed, warn: true };
+    return out;
   } catch (err) { return { success: false, error: err.message }; }
   finally {
     cnReleaseRepLease_(lease);
+    if (escRow) cnEscCloseQuiet_(escRow, emp.id, emp.email);   // the note was never written: nothing to show a manager
+    if (esc && !escRow) cnEscSendMail_(emp, esc);   // after the lease; it completes esc.notice, which the answer carries
     // M-7: best-effort mail fires only after the global lock is released.
     if (notifyAfter) { try { notifyAfter(); } catch (e) { console.warn('post-lock notify failed: ' + e.message); } }
   }
@@ -306,6 +329,328 @@ function setCallNoteResolved(noteId, resolved) {
   } catch (err) { return { success: false, error: err.message }; }
   finally { cnReleaseRepLease_(lease); }
 }
+// ── 28post Batch 4 (operator 2026-12-22) — escalated notes ─────────────────
+/** PURE (Node-pinned) — the index rows (CN_ESC_HEADERS, append order) as
+ *  {noteId: {noteId, empId, state, openedMs, openedBy, dateLocal, mailed}}.
+ *  `mailed` = {address: ms} for the emails that went out. A manager who RESOLVES
+ *  a note clears their own entry: escalated again after they closed it is news to
+ *  them. The rep resolving their own does not — that would be the way round the
+ *  once-a-day guard. An unknown state changes nothing. */
+function cnEscFold_(rows) {
+  const out = {};
+  const s = function (v) { return String(v == null ? '' : v).trim(); };
+  (rows || []).forEach(function (r) {
+    const id = s(r && r[1]), st = s(r && r[3]).toLowerCase();
+    if (!id || ['open', 'resolved', 'cleared', 'emailed', 'mailfail'].indexOf(st) < 0) return;
+    const e = out[id] || (out[id] = { noteId: id, empId: s(r[2]), state: '', openedMs: 0, openedBy: '', dateLocal: '', mailed: {} });
+    const who = s(r[4]).toLowerCase(), detail = s(r[6]).toLowerCase(), atMs = Number(r[5]) || 0;
+    if (st === 'emailed') { if (detail) e.mailed[detail] = atMs; return; }
+    if (st === 'mailfail') { delete e.mailed[detail]; return; }
+    e.state = st;
+    if (st === 'open') {
+      e.empId = s(r[2]); e.openedMs = atMs; e.openedBy = who;
+      e.dateLocal = (/\d{4}-\d{2}-\d{2}/.exec(detail) || [''])[0];
+    } else if (st === 'resolved' && who) delete e.mailed[who];
+  });
+  return out;
+}
+/** Every index entry. No tab yet is none; a failed read THROWS — "nothing is
+ *  escalated" is not what an unreadable index says. */
+function cnEscEntries_() {
+  const sh = getAdpSS_().getSheetByName(CN_ESC_TAB);
+  const last = sh ? sh.getLastRow() : 0;
+  return last < 2 ? {} : cnEscFold_(sh.getRange(2, 1, last - 1, CN_ESC_HEADERS.length).getValues());
+}
+/** The OPEN entries, newest first — cached a minute, because every log on
+ *  screen asks once a minute. */
+function cnEscOpenEntries_() {
+  const cache = CacheService.getScriptCache();
+  try { const hit = JSON.parse(cache.get(CN_ESC_CACHE_KEY) || 'null'); if (Array.isArray(hit)) return hit; } catch (e) { /* read it */ }
+  const all = cnEscEntries_();
+  const open = Object.keys(all).map(function (k) { return all[k]; }).filter(function (e) { return e.state === 'open'; })
+    .map(function (e) { return { noteId: e.noteId, empId: e.empId, openedMs: e.openedMs, dateLocal: e.dateLocal }; })
+    .sort(function (a, b) { return b.openedMs - a.openedMs; });
+  try { cache.put(CN_ESC_CACHE_KEY, JSON.stringify(open), CN_ESC_CACHE_SEC); } catch (e) { /* uncached: read again next time */ }
+  return open;
+}
+/** One index row. appendRow is atomic, so a rep's lease or the ScriptLock is
+ *  lock enough; two first-ever escalations racing to create the tab both land. */
+function cnEscAppend_(noteId, empId, state, by, detail) {
+  const ss = getAdpSS_();
+  let sh = ss.getSheetByName(CN_ESC_TAB);
+  if (!sh) {
+    try {
+      sh = ss.insertSheet(CN_ESC_TAB);
+      sh.appendRow(sheetSafeRow_(CN_ESC_HEADERS));
+      sh.setFrozenRows(1);
+    } catch (e) {
+      sh = ss.getSheetByName(CN_ESC_TAB);
+      if (!sh) throw e;
+    }
+  }
+  sh.appendRow(sheetSafeRow_([Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
+    String(noteId), String(empId), state, String(by || ''), Date.now(), String(detail || '')]));
+  try { CacheService.getScriptCache().remove(CN_ESC_CACHE_KEY); } catch (e) { /* it lapses within the minute */ }
+}
+/** Best-effort: take a note off the escalated list once the note itself says so
+ *  (or is gone). A miss is harmless for a note that says it is closed — a log
+ *  leaves it out — and for a deleted one leaves a line either person can clear. */
+function cnEscCloseQuiet_(noteId, empId, by, state) {
+  try { cnEscAppend_(noteId, empId, state || 'cleared', by, ''); }
+  catch (e) { console.warn('Escalation index not cleared for ' + noteId + ': ' + e.message); }
+}
+/** PURE (Node-pinned) — is this note's escalation open? Takes the SubformData
+ *  cell or the parsed object. */
+function cnEscIsOpen_(sub) {
+  let o = sub;
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return false; } }
+  return !!(o && Array.isArray(o.flags) && o.flags.indexOf('escalation') >= 0);
+}
+/** PURE (Node-pinned) — write an escalation state onto a note's subformData (in
+ *  place): 'open' flags it, 'resolved' takes the flag off and keeps who closed
+ *  it and when, 'clear' leaves no trace. `who` is a name, as the card shows it. */
+function cnEscApply_(sub, state, who, at) {
+  const flags = (Array.isArray(sub.flags) ? sub.flags : []).filter(function (f) { return f !== 'escalation'; });
+  if (state === 'open') {
+    flags.push('escalation');
+    sub.escalation = { at: at, by: who };
+  } else if (state === 'resolved') {
+    sub.escalation = Object.assign({}, sub.escalation, { resolvedAt: at, resolvedBy: who });
+  } else delete sub.escalation;
+  if (flags.length || Array.isArray(sub.flags)) sub.flags = flags;
+  return sub;
+}
+/** PURE (Node-pinned) — who an escalation goes to: the rep's OWN manager (roster
+ *  column M) and nobody else (operator 2026-12-22). `why` says when nobody can
+ *  be told: 'none' set (their own address counts as none), or the address is
+ *  'notManager' on the roster, whose log could never show it. */
+function cnEscRoute_(emp, managers) {
+  const to = String((emp && emp.managerEmail) || '').trim().toLowerCase();
+  if (!to || to === String((emp && emp.email) || '').trim().toLowerCase()) return { to: '', why: 'none', named: '' };
+  if ((managers || []).indexOf(to) < 0) return { to: '', why: 'notManager', named: to };
+  return { to: to, why: '', named: to };
+}
+/** PURE (Node-pinned) — the guard against repeated emails: true unless this
+ *  address was already emailed about this note inside the gap. */
+function cnEscMailDue_(entry, to, nowMs) {
+  const at = entry && entry.mailed && entry.mailed[String(to || '').toLowerCase()];
+  return !(at && nowMs - at < CN_ESC_MAIL_GAP_MS);
+}
+/** PURE (Node-pinned) — what the rep is told: who sees the note and whether an
+ *  email went out ('sent' | 'repeat' | 'failed' | '' no email). Nobody seeing it
+ *  is a warning, unless the caller is a manager escalating a note of their own. */
+function cnEscNotice_(route, name, mail, isManager) {
+  if (route.why === 'notManager') {
+    return { warn: true, text: 'Escalated, but only you can see it: ' + route.named + ' is your manager on the team roster and is not marked as a manager in this app. Ask an admin to check it.' };
+  }
+  if (!route.to) {
+    return isManager ? { warn: false, text: 'Escalated — it stays at the top of your log until you mark it resolved.' }
+      : { warn: true, text: 'Escalated, but only you can see it: no manager is set for you on the team roster. Ask an admin to set one.' };
+  }
+  const base = 'Escalated — ' + (name || route.to) + ' sees it at the top of their Call Notes log';
+  if (mail === 'sent') return { warn: false, text: base + ' and was emailed.' };
+  if (mail === 'repeat') return { warn: false, text: base + '. They were emailed about this note in the last day, so no second email went out.' };
+  if (mail === 'failed') return { warn: true, text: base + ', but the email to them could not be sent.' };
+  return { warn: false, text: base + '.' };
+}
+/** Record a note as escalated — the caller holds the rep's lease. Appends the
+ *  'open' row (a failure THROWS: the note must not then say "Escalated") and,
+ *  when an email is due, claims it with an 'emailed' row before anything is
+ *  sent, so a second press cannot send another. Returns {noteId, dateLocal,
+ *  route, name, mail, notice}; cnEscSendMail_ sends after the lease is let go. */
+function cnEscOpen_(emp, noteId, dateLocal) {
+  const route = cnEscRoute_(emp, rosterManagerEmails_());
+  const entry = cnEscEntries_()[noteId];
+  let name = '', mail = '';
+  if (route.to) {
+    getEmployeeRosterRows_().forEach(function (r) { if (empRosterEmail_(r).toLowerCase() === route.to) name = String(r[EMP.NAME] || '').trim(); });
+    if (notifyKeep_([route.to], 'escalation').length) mail = cnEscMailDue_(entry, route.to, Date.now()) ? 'due' : 'repeat';   // 26post N — their own choice
+  }
+  // Everything that can fail is read above: past this row the note IS listed.
+  if (!entry || entry.state !== 'open') cnEscAppend_(noteId, emp.id, 'open', emp.email, 'note of ' + dateLocal);
+  if (mail === 'due') {
+    try { cnEscAppend_(noteId, emp.id, 'emailed', emp.email, route.to); }
+    catch (e) { mail = 'failed'; console.warn('Escalation email not claimed: ' + e.message); }   // unclaimed is unsent: a repeat could not be told
+  }
+  return { noteId: noteId, dateLocal: dateLocal, route: route, name: name, mail: mail, notice: cnEscNotice_(route, name, mail, emp.isManager) };
+}
+/** Send what cnEscOpen_ claimed — after the lease, best-effort. It never throws:
+ *  a failed send gives the claim back (the next press may try again) and is said.
+ *  Completes `esc.notice` in place. No word of the note is in the email. */
+function cnEscSendMail_(emp, esc) {
+  const to = esc.route.to;
+  if (esc.mail !== 'due' || !notifyKeep_([to], 'escalation').length) return;
+  try {
+    const line = ' escalated a call note to you. It is at the top of your Call Notes log until one of you marks it resolved.';
+    const more = 'The note may name a patient, so it is not repeated in this email.';
+    const html = buildBrandedEmailHtml_('Escalated call note from ' + emp.name,
+      '<p style="margin:0 0 12px;"><b>' + esc_(emp.name) + '</b>' + esc_(line) + '</p>' +
+      brandedKvRows_([['Rep', emp.name], ['Date of the call', esc.dateLocal]]) +
+      '<p style="margin:12px 0 0;color:' + CN_EMAIL_PALETTE.muted + ';font-size:12px;">' + esc_(more) + '</p>',
+      { tone: 'warn', subLabel: 'Call Notes', statusLabel: 'Escalated',
+        ctaUrl: safeWebAppUrl_('callNotes'), ctaLabel: 'Open your Call Notes log' });
+    appSendMail_({ to: to, subject: 'Escalated call note from ' + emp.name,
+      body: emp.name + line + '\n\nDate of the call: ' + esc.dateLocal + '\n\n' + more + '\n', htmlBody: html });
+    esc.mail = 'sent';
+  } catch (e) {
+    esc.mail = 'failed';
+    console.warn('Escalation email failed: ' + e.message);
+    try { cnEscAppend_(esc.noteId, emp.id, 'mailfail', emp.email, to); } catch (e2) { /* the claim stands: no repeat today */ }
+  }
+  Object.assign(esc.notice, cnEscNotice_(esc.route, esc.name, esc.mail, emp.isManager));
+}
+/** The caller's OWN note: escalate it ('open'), take the escalation back
+ *  ('clear') or mark it resolved ('resolved'). An explicit state, never a
+ *  toggle — a press that repeats one already made changes nothing. OPENING
+ *  writes the index first (a note never says "Escalated" while no log can find
+ *  it) and undoes it when the note cannot be written; CLOSING writes the note
+ *  first, since a log leaves out a note that says it is closed. Returns {success, note, escalation?} or, when
+ *  the note itself is gone, {success, missing}. */
+function setCallNoteEscalation(noteId, state) {
+  const emp = getEmployeeInfo_();
+  if (!emp) return { success: false, error: 'Employee not found.' };
+  const st = String(state || '');
+  if (['open', 'clear', 'resolved'].indexOf(st) < 0) return { success: false, error: 'Unknown escalation state.' };
+  const lease = cnAcquireRepLease_(emp);   // this rep's Sheet, not the project lock
+  let esc = null, noteSaid = false;
+  try {
+    const sheet = getCallNotesSheet_(emp);
+    const located = findCallNoteRow_(sheet, noteId);
+    if (!located && st === 'open') return { success: false, error: 'Note not found.' };
+    const dateLocal = located ? cnDateLocalString_(located.row[CN.DATE_LOCAL]) : '';
+    const closed = st === 'clear' ? 'cleared' : 'resolved';
+    if (!located) {
+      const gone = cnEscEntries_()[noteId];
+      if (gone && gone.state === 'open' && gone.empId === emp.id) cnEscAppend_(noteId, emp.id, closed, emp.email, '');
+      return { success: true, missing: true };
+    }
+    if (st === 'open') esc = cnEscOpen_(emp, noteId, dateLocal);
+    let subformData = null;
+    if (located.row[CN.SUBFORM_DATA]) {
+      try { subformData = JSON.parse(located.row[CN.SUBFORM_DATA]); } catch (e) {}
+    }
+    if (!subformData || typeof subformData !== 'object') subformData = {};
+    noteSaid = cnEscIsOpen_(subformData);
+    if (noteSaid !== (st === 'open')) {
+      cnEscApply_(subformData, st, emp.name || emp.email, Utilities.formatDate(new Date(), empTz_(emp), "yyyy-MM-dd'T'HH:mm:ss"));
+      cnAssertLeaseLive_(lease);   // FU1: the row index is only good while the Sheet is ours
+      sheet.getRange(located.rowIndex, CN.SUBFORM_DATA + 1).setValue(sheetSafe_(JSON.stringify(subformData)));
+      noteSaid = true;
+      writeAuditLog_(emp, st === 'resolved' ? 'CallNoteResolve' : 'CallNoteFlag', dateLocal, '', false, 0,
+        `noteId=${noteId}; ${st === 'resolved' ? 'escalation resolved' : 'escalation=' + (st === 'open' ? 'on' : 'off')}`);
+      if (st !== 'open') cnEscCloseQuiet_(noteId, emp.id, emp.email, closed);
+    }
+    const updatedRow = sheet.getRange(located.rowIndex, 1, 1, CN_HEADERS.length).getValues()[0];
+    const out = { success: true, note: callNoteRowToObject_({ row: updatedRow, rowIndex: located.rowIndex }) };
+    if (esc) out.escalation = esc.notice;
+    return out;
+  } catch (err) {
+    if (esc && !noteSaid) {   // the note does not say it: nobody is told, and the claim on the email is given back
+      if (esc.mail === 'due') { try { cnEscAppend_(noteId, emp.id, 'mailfail', emp.email, esc.route.to); } catch (e) { console.warn('Escalation claim not given back: ' + e.message); } }
+      cnEscCloseQuiet_(noteId, emp.id, emp.email);
+      esc = null;
+    }
+    return { success: false, error: err.message };
+  } finally {
+    cnReleaseRepLease_(lease);
+    if (esc) cnEscSendMail_(emp, esc);   // after the lease; it completes esc.notice, which the answer carries
+  }
+}
+/** The rep's OWN manager marks an escalation resolved. A note that is gone, or a
+ *  Sheet that will not open, does not leave the line on the manager's log for
+ *  good: it is taken off, and `cardStale` says the rep's card could not be told. */
+function managerResolveEscalation(repEmpId, noteId) {
+  const callerEmp = getEmployeeInfo_();
+  if (!callerEmp || !callerEmp.isManager) return { success: false, error: 'Manager access required.' };
+  const target = lookupEmployeeById_(String(repEmpId || '').trim());
+  if (!target) return { success: false, error: 'Employee not found.' };
+  if (!target.managerEmail || target.managerEmail !== String(callerEmp.email || '').trim().toLowerCase()) {
+    return { success: false, error: 'Only this rep\'s own manager on the team roster can resolve their escalation.' };
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    let sheet = null, located = null, cardStale = false;
+    try {
+      sheet = getCallNotesSheetForWrite_(target);
+      located = findCallNoteRow_(sheet, noteId);
+    } catch (e) {
+      if (/^Lock timeout/.test(e.message)) throw e;   // the rep is saving: a moment later it will do
+      cardStale = true;
+    }
+    const entry = cnEscEntries_()[noteId];
+    const listed = !!(entry && entry.state === 'open' && entry.empId === target.id);
+    const dateLocal = located ? cnDateLocalString_(located.row[CN.DATE_LOCAL]) : ((entry && entry.dateLocal) || '');
+    if (!located) {
+      if (!listed) return { success: false, error: 'Note not found.' };
+      cnEscAppend_(noteId, target.id, 'resolved', callerEmp.email, '');
+      writeAuditLog_(target, 'CallNoteResolve', dateLocal, '', false, 0, `noteId=${noteId}; escalation resolved`, callerEmp.email);
+      return { success: true, missing: !cardStale, cardStale: cardStale };
+    }
+    let subformData = null;
+    if (located.row[CN.SUBFORM_DATA]) {
+      try { subformData = JSON.parse(located.row[CN.SUBFORM_DATA]); } catch (e) {}
+    }
+    if (!subformData || typeof subformData !== 'object') subformData = {};
+    if (cnEscIsOpen_(subformData)) {
+      cnEscApply_(subformData, 'resolved', callerEmp.name || callerEmp.email,
+        Utilities.formatDate(new Date(), target.timezone || CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss"));
+      sheet.getRange(located.rowIndex, CN.SUBFORM_DATA + 1).setValue(sheetSafe_(JSON.stringify(subformData)));
+      writeAuditLog_(target, 'CallNoteResolve', dateLocal, '', false, 0, `noteId=${noteId}; escalation resolved`, callerEmp.email);
+    }
+    if (listed) cnEscCloseQuiet_(noteId, target.id, callerEmp.email, 'resolved');   // after the note, as the rep's own does
+    const updatedRow = sheet.getRange(located.rowIndex, 1, 1, CN_HEADERS.length).getValues()[0];
+    return { success: true, note: callNoteRowToObject_({ row: updatedRow, rowIndex: located.rowIndex }) };
+  } catch (err) { return { success: false, error: err.message }; }
+  finally { lock.releaseLock(); }
+}
+/** The open escalations on the CALLER's log: their own notes', and — for a
+ *  manager — those of the reps whose roster column M is the caller TODAY (a rep
+ *  who has moved teams moves with their escalations). Returns {items: [{noteId,
+ *  repId, repName, mine, openedMs, dateLocal, note, state}], total, cap}.
+ *  `state`: 'ok'; 'missing' — the note is no longer in the rep's log (deleted or
+ *  archived); 'unread' — their Sheet would not open just now. Both are LISTED,
+ *  never dropped. A note whose own flag is off was closed a moment ago and is
+ *  left out. Read-only; no lock. An unenrolled manager is served too. */
+function getMyEscalations() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Employee not found.' };
+    const me = String(emp.email || '').trim().toLowerCase();
+    const byId = {};
+    getEmployeeRosterRows_().forEach(function (r, i) { if (i) byId[String(r[EMP.ID] || '').trim()] = r; });
+    const mineOrTeam = cnEscOpenEntries_().filter(function (e) {
+      if (e.empId === emp.id) return true;
+      const r = byId[e.empId];
+      return !!(emp.isManager && me && r && String(r[EMP.MANAGER_EMAIL] || '').trim().toLowerCase() === me);
+    });
+    const sheets = {};
+    const items = [];
+    mineOrTeam.slice(0, CN_ESC_SHOWN).forEach(function (e) {
+      const r = byId[e.empId] || [];
+      const it = { noteId: e.noteId, repId: e.empId, repName: String(r[EMP.NAME] || '').trim() || e.empId, mine: e.empId === emp.id,
+                   openedMs: e.openedMs, dateLocal: e.dateLocal, note: null, state: 'ok' };
+      const sheetId = r.length ? cnEnrolledSheetId_(r) : '';
+      if (!sheetId) it.state = 'missing';
+      else {
+        try {
+          const sheet = sheets[sheetId] || (sheets[sheetId] = getCallNotesSheet_({ id: e.empId, name: it.repName, callNotesSheetId: sheetId }));
+          const located = findCallNoteRow_(sheet, e.noteId);
+          if (!located) it.state = 'missing';
+          else {
+            it.note = callNoteRowToObject_(located);
+            if (!cnEscIsOpen_(it.note.subformData)) return;
+          }
+        } catch (err) {
+          it.state = 'unread';
+          console.warn('getMyEscalations: ' + e.empId + ' not read: ' + err.message);
+        }
+      }
+      items.push(it);
+    });
+    return { items: items, total: items.length + Math.max(0, mineOrTeam.length - CN_ESC_SHOWN), cap: CN_ESC_SHOWN };
+  } catch (err) { return { error: err.message }; }
+}
 /** PURE (Node-pinned) — the self-delete window's verdict: null when the note
  *  may be deleted, else the message. CN-2 (cycle 23): a timestamp that cannot
  *  be read is REFUSED — the window used to be skipped for it, so a note whose
@@ -346,6 +691,7 @@ function deleteCallNote(noteId) {
 
     const dateLocal = cnDateLocalString_(located.row[CN.DATE_LOCAL]);
     sheet.deleteRow(located.rowIndex);
+    if (cnEscIsOpen_(located.row[CN.SUBFORM_DATA])) cnEscCloseQuiet_(noteId, emp.id, emp.email);   // 28post Batch 4
     writeAuditLog_(emp, 'CallNoteDelete', dateLocal, '', false, 0,
       `noteId=${noteId}`);
     // (Ambient cache is purely TTL-driven now — see INV-43.)
@@ -371,6 +717,7 @@ function managerDeleteCallNote(repEmpId, noteId) {
     if (!located) return { success: false, error: 'Note not found.' };
     const dateLocal = cnDateLocalString_(located.row[CN.DATE_LOCAL]);
     sheet.deleteRow(located.rowIndex);
+    if (cnEscIsOpen_(located.row[CN.SUBFORM_DATA])) cnEscCloseQuiet_(noteId, emp.id, callerEmp.email);   // 28post Batch 4
     cnWinCountBust_(emp.callNotesSheetId, dateLocal);   // 26post S2: a kept past-day count no longer holds
     writeAuditLog_(emp, 'CallNoteDelete', dateLocal, '', false, 0,
       'noteId=' + noteId + '; deletedBy=manager', callerEmp.email);
@@ -2273,6 +2620,7 @@ function sanitizeCallNotePayload_(p) {
   // enters the FlagType column (INV-37) and nothing folded it into
   // subformData.flags. Fold the lone urgent in so it renders + digests.
   if (flagsArr.length === 0 && s(p.flagType).toLowerCase() === 'urgent') flagsArr = ['urgent'];
+  if (flagsArr.length === 0 && s(p.flagType).toLowerCase() === 'escalation') flagsArr = ['escalation'];   // 28post Batch 4: the same
   const derivedFromArr = flagsArr.length > 0 ? deriveFlagType_(flagsArr) : '';
   const flagType = derivedFromArr || s(p.flagType).toLowerCase();
   const tagsArr = sanitizeTagsArray_(p.tags);

@@ -6720,6 +6720,61 @@
     "renderOopSheetOrderHtml_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 4: escalated notes (NoteEscalations index, rep + manager endpoints), FO-28-77's urgent word in emails",
+   "added": [
+    "CN_ESC_CACHE_KEY",
+    "CN_ESC_CACHE_SEC",
+    "CN_ESC_HEADERS",
+    "CN_ESC_MAIL_GAP_MS",
+    "CN_ESC_SHOWN",
+    "CN_ESC_TAB",
+    "cnEscAppend_",
+    "cnEscApply_",
+    "cnEscCloseQuiet_",
+    "cnEscEntries_",
+    "cnEscFold_",
+    "cnEscIsOpen_",
+    "cnEscMailDue_",
+    "cnEscNotice_",
+    "cnEscOpenEntries_",
+    "cnEscOpen_",
+    "cnEscRoute_",
+    "cnEscSendMail_",
+    "drUrgentWordHtml_",
+    "getMyEscalations",
+    "managerResolveEscalation",
+    "setCallNoteEscalation"
+   ],
+   "removed": [],
+   "changed": [
+    "CN_FLAG_PRIORITY",
+    "CN_FLAG_TYPES_EXTENDED",
+    "NOTIFY_EMAIL_TYPES",
+    "deleteCallNote",
+    "deptRequestsOverdueOpen_",
+    "drAuditRowOf_",
+    "getDeptRequestAudit",
+    "managerDeleteCallNote",
+    "sanitizeCallNotePayload_",
+    "sendDeptRequestReminderDigest",
+    "sendManagerBriefEmail_",
+    "submitCallNote"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 4: escalated notes (NoteEscalations index, rep + manager endpoints), FO-28-77's urgent word in emails",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "cnEscOpen_",
+    "cnEscSendMail_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7234,6 +7289,36 @@
    "kind": "const",
    "sha": "7862480cd2f0b9e9"
   },
+  "CN_ESC_CACHE_KEY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1bd8d406ef14f6e3"
+  },
+  "CN_ESC_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "47f9c141861ef649"
+  },
+  "CN_ESC_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "5c97a3a65e658240"
+  },
+  "CN_ESC_MAIL_GAP_MS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "44d21ece82d45d7f"
+  },
+  "CN_ESC_SHOWN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "46fae771d9798a5f"
+  },
+  "CN_ESC_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "59f01fadaa632e1d"
+  },
   "CN_EXTERNAL_EMAILS_MAX_ENTRIES": {
    "file": "00_config.js",
    "kind": "const",
@@ -7267,7 +7352,7 @@
   "CN_FLAG_PRIORITY": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "879fe649066de7d7"
+   "sha": "875243cc066775dd"
   },
   "CN_FLAG_TYPES": {
    "file": "00_config.js",
@@ -7277,7 +7362,7 @@
   "CN_FLAG_TYPES_EXTENDED": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "461f1e1513692145"
+   "sha": "1599118d590ba2d3"
   },
   "CN_HEADERS": {
    "file": "00_config.js",
@@ -9302,7 +9387,7 @@
   "NOTIFY_EMAIL_TYPES": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a433b24fffac13c0"
+   "sha": "a39c3c1d711ffbbf"
   },
   "NOTIFY_OFF_REASON": {
    "file": "00_config.js",
@@ -11969,6 +12054,66 @@
    "kind": "function",
    "sha": "4ce89e60d5719254"
   },
+  "cnEscAppend_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "73cd8d4f042af260"
+  },
+  "cnEscApply_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "c1a3f74e6908efd9"
+  },
+  "cnEscCloseQuiet_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "2eb89aed5399cff2"
+  },
+  "cnEscEntries_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "5f42094a920206c4"
+  },
+  "cnEscFold_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "c7cab54b80d1d25a"
+  },
+  "cnEscIsOpen_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "33b3913db526eb02"
+  },
+  "cnEscMailDue_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "974bbf93e965ce94"
+  },
+  "cnEscNotice_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "358ceff7c7b5a525"
+  },
+  "cnEscOpenEntries_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "cf18755b5966a0d6"
+  },
+  "cnEscOpen_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "a49d3f2e3cf91800"
+  },
+  "cnEscRoute_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "a376452a5edf7c67"
+  },
+  "cnEscSendMail_": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "5c7014457948de89"
+  },
   "cnExtractAuditNoteId_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -12507,7 +12652,7 @@
   "deleteCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "9ac5eb8a7ec6bcf1"
+   "sha": "3442264d26a4f05e"
   },
   "deleteEmpDocLetterhead": {
    "file": "81_empdocs.js",
@@ -12537,7 +12682,7 @@
   "deptRequestsOverdueOpen_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "1a56b9ec00400002"
+   "sha": "ce8fc1ae1ccb0f35"
   },
   "deriveFlagType_": {
    "file": "30_callnotes.js",
@@ -12622,7 +12767,7 @@
   "drAuditRowOf_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "ce656874ed4fb49a"
+   "sha": "5f5c6420be208020"
   },
   "drAuditSpan_": {
    "file": "50_deptrequests.js",
@@ -12973,6 +13118,11 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "2d5bfe4906ad1103"
+  },
+  "drUrgentWordHtml_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "f5f0b1d22f6dbe1a"
   },
   "driveAccessStatus_": {
    "file": "10_core.js",
@@ -13852,7 +14002,7 @@
   "getDeptRequestAudit": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "49a31d47a9085eb9"
+   "sha": "32e3874e903f7603"
   },
   "getDeptRequestDetail": {
    "file": "50_deptrequests.js",
@@ -14178,6 +14328,11 @@
    "file": "81_empdocs.js",
    "kind": "function",
    "sha": "eb8c2b0956f4a22c"
+  },
+  "getMyEscalations": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "9f6cef0f7eec5d8b"
   },
   "getMyMetrics": {
    "file": "40_metrics.js",
@@ -16312,7 +16467,7 @@
   "managerDeleteCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "1678648349ab4d3c"
+   "sha": "926c64531c589ee8"
   },
   "managerGetCallNotes": {
    "file": "30_callnotes.js",
@@ -16378,6 +16533,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "2ebd6fd3a0de1881"
+  },
+  "managerResolveEscalation": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "b5b871e95eeabd07"
   },
   "managerSaveDay": {
    "file": "20_timeclock.js",
@@ -18322,7 +18482,7 @@
   "sanitizeCallNotePayload_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "a6208f9873e98709"
+   "sha": "1d488083c7240552"
   },
   "sanitizeEmailSelections_": {
    "file": "30_callnotes.js",
@@ -18602,7 +18762,7 @@
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "08317b7b867b83b3"
+   "sha": "568bd690ba1c3c05"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -18617,7 +18777,7 @@
   "sendManagerBriefEmail_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "884a0c57227ecf4d"
+   "sha": "24838a8b4bcdb084"
   },
   "sendManagerDailyBrief": {
    "file": "10_core.js",
@@ -18678,6 +18838,11 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "a07a38eec68a13a7"
+  },
+  "setCallNoteEscalation": {
+   "file": "30_callnotes.js",
+   "kind": "function",
+   "sha": "de160ec96baba609"
   },
   "setCallNoteFlag": {
    "file": "30_callnotes.js",
@@ -19277,7 +19442,7 @@
   "submitCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "73c5c22551c289d8"
+   "sha": "dedefcbda7dfc056"
   },
   "submitFormByToken": {
    "file": "61_forms.js",

@@ -7643,7 +7643,7 @@ test('A13: section-heading classes render as <h2>, not div/span', () => {
 // WITH that reason rather than silently skipped.
 const A2_INVERSE_OK = {
   // selector → why a viewport breakpoint is not required
-  'rail-flags': 'compact widens 2-up → 4-up (icon-only rail); the inverse of stacking',
+  'rail-flags': 'compact widens 2-up → 5-up (icon-only rail); the inverse of stacking',
   // C17-1 (cycle 17) — surfaced when the fixed regex reached styles.html.
   // (`ts-recent-row` was allowlisted here until Cycle 28 F95 made the compact
   // layout the only one — there is no override left to excuse.)
@@ -13734,6 +13734,7 @@ console.log('\nround-1 pilot — review comment / call direction / sender identi
   });
 
   // Follow-on: outbound count chip in the History date-group header.
+  loadFunction(sb, 'cn/script_callnotes.html', 'cnIsEscalated_');
   const cnHistGroupChips_r1 = loadFunction(sb, 'cn/script_callnotes.html', 'cnHistGroupChips_');
   test('R1 follow-on: history group chips count outbound notes (and render nothing on an all-inbound day)', () => {
     const out = cnHistGroupChips_r1([
@@ -34133,6 +34134,7 @@ test('MAIL-4 (cycle 23): the dept-request reminder and the missed-punch alerts s
     const ctx = c23AutoCtx_(log, { managerBriefSuppressionActive_: () => false, getManagerEmails_: () => ['m@x'],
       deptRequestsOverdueOpen_: opts.read || (() => [{ dept: 'D', byName: 'A', label: 'L', ageDaysLabel: '3 working days open' }]),
       esc_: (x) => x, buildBrandedEmailHtml_: () => '', appSendMail_: () => { if (opts.sendThrows) throw new Error('quota'); log.mail.push(1); } });
+    ctx.drUrgentWordHtml_ = () => ''; ctx.DR_URGENT_SUBJECT = '[URGENT] ';
     autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'), ctx);
     ctx.sendDeptRequestReminderDigest();
     return log;
@@ -41547,9 +41549,9 @@ test('25post: every writer of a rep\'s call-notes Sheet is serialised — the no
   const leased = fns.filter((f) => /cnAcquireRepLease_\(emp\);/.test(f.body) && f.name !== 'cnAcquireRepLease_').map((f) => f.name).sort();
   // F42 (cycle 26): the Scratchpad's two writers hold the same kind of lease under their OWN key — never the note lease.
   assert.deepStrictEqual(fns.filter((f) => /cnAcquireRepLease_\(emp, CN_SCRATCH_LEASE_PREFIX,/.test(f.body)).map((f) => f.name).sort(), ['saveMyScratchpad', 'scratchpadPageOp']);
-  assert.strictEqual(fns.filter((f) => /cnAcquireRepLease_\(/.test(f.body) && f.name !== 'cnAcquireRepLease_').length, 8, 'and nothing else takes a lease');
-  assert.deepStrictEqual(leased, ['deleteCallNote', 'setCallNoteFlag', 'setCallNotePinned', 'setCallNoteResolved', 'submitCallNote', 'updateCallNote'],
-    'the six note actions a rep makes all day hold the lease');
+  assert.strictEqual(fns.filter((f) => /cnAcquireRepLease_\(/.test(f.body) && f.name !== 'cnAcquireRepLease_').length, 9, 'and nothing else takes a lease');
+  assert.deepStrictEqual(leased, ['deleteCallNote', 'setCallNoteEscalation', 'setCallNoteFlag', 'setCallNotePinned', 'setCallNoteResolved', 'submitCallNote', 'updateCallNote'],
+    'the seven note actions a rep makes all day hold the lease');
   fns.filter((f) => leased.indexOf(f.name) >= 0).forEach((f) => {
     assert.ok(!/getScriptLock|waitLock|tryLock/.test(f.body), f.name + ' takes no ScriptLock as well — a nested lock would serialise the team again');
     assert.ok(/const lease = cnAcquireRepLease_\(emp\);/.test(f.body) && /finally \{\s*cnReleaseRepLease_\(lease\);/.test(f.body), f.name + ' releases in finally');
@@ -45749,7 +45751,7 @@ test('DR1: the audit endpoints are managers’ only (the list names patients), t
 test('DR1: the audit list’s filters — a type whole and case-blind, a department any component of a multi-department send, status, CRM mark; Copy table is TSV through tsvRow_ and the CSV quotes a comma, a quote or a line break and keeps the formula guard; both carry every column in one order (driven)', () => {
   const { ctx } = dr1Client_();
   const rows = [
-    { requestId: 'a', type: 'Close Order', toDept: 'Billing, Shipping', status: 'open', crmChecked: false, createdIso: '2026-11-09 09:12', patientTrx: 'Pat, Jr · TRX 1', byName: 'Nina', threadTracked: true },
+    { requestId: 'a', type: 'Close Order', toDept: 'Billing, Shipping', status: 'open', crmChecked: false, createdIso: '2026-11-09 09:12', patientTrx: 'Pat, Jr · TRX 1', byName: 'Nina', threadTracked: true, urgent: true },
     { requestId: 'b', type: 'close order', toDept: 'Shipping', status: 'resolved', resolvedVia: 'email', resolvedIso: '2026-11-09 10:00', resolvedBy: 'bo@x', crmChecked: true, crmBy: 'ana@x', createdIso: '2026-11-08 08:00', patientTrx: '=HYPERLINK("x")', byName: 'Bo', threadTracked: false },
     { requestId: 'c', type: 'OOP Order', toDept: 'Billing', status: 'open', crmChecked: false, createdIso: '2026-11-07 07:00', patientTrx: '', byName: 'Cy', threadTracked: true },
   ];
@@ -45762,14 +45764,14 @@ test('DR1: the audit list’s filters — a type whole and case-blind, a departm
   assert.strictEqual(ids({ crm: 'unchecked' }) + '/' + ids({ crm: 'checked' }), 'ac/b');
   assert.strictEqual(ids({ type: 'close order', crm: 'unchecked' }), 'a', 'the filters combine — the Close Orders still to check');
   const tsv = ctx.drAuditTsv_(rows.slice(0, 2)).split('\n');
-  assert.strictEqual(tsv[0], 'Sent\tType\tDepartment\tPatient & TRX\tSent by\tStatus\tResolved\tResolved by\tHow\tEmail thread\tChecked in CRM\tChecked by');
-  assert.strictEqual(tsv[1], '2026-11-09 09:12\tClose Order\tBilling, Shipping\tPat, Jr · TRX 1\tNina\tOpen\t\t\t\tTracked\tNo\t');
-  assert.strictEqual(tsv[2], '2026-11-08 08:00\tclose order\tShipping\t\'=HYPERLINK("x")\tBo\tResolved\t2026-11-09 10:00\tbo@x\temail link\tBefore thread tracking\tYes\tana@x', 'a formula pastes as text');
+  assert.strictEqual(tsv[0], 'Sent\tType\tUrgent\tDepartment\tPatient & TRX\tSent by\tStatus\tResolved\tResolved by\tHow\tEmail thread\tChecked in CRM\tChecked by');
+  assert.strictEqual(tsv[1], '2026-11-09 09:12\tClose Order\tYes\tBilling, Shipping\tPat, Jr · TRX 1\tNina\tOpen\t\t\t\tTracked\tNo\t');
+  assert.strictEqual(tsv[2], '2026-11-08 08:00\tclose order\t\tShipping\t\'=HYPERLINK("x")\tBo\tResolved\t2026-11-09 10:00\tbo@x\temail link\tBefore thread tracking\tYes\tana@x', 'a formula pastes as text');
   const csv = ctx.drAuditCsv_(rows.slice(0, 2));
   assert.ok(/\r\n$/.test(csv) && csv.split('\r\n').length === 4, 'CRLF lines, one per row plus the header');
   const lines = csv.split('\r\n');
-  assert.strictEqual(lines[1], '2026-11-09 09:12,Close Order,"Billing, Shipping","Pat, Jr · TRX 1",Nina,Open,,,,Tracked,No,');
-  assert.strictEqual(lines[2].split(',')[3], '"\'=HYPERLINK(""x"")"', 'the guard, then quoted with the quotes doubled');
+  assert.strictEqual(lines[1], '2026-11-09 09:12,Close Order,Yes,"Billing, Shipping","Pat, Jr · TRX 1",Nina,Open,,,,Tracked,No,');
+  assert.strictEqual(lines[2].split(',')[4], '"\'=HYPERLINK(""x"")"', 'the guard, then quoted with the quotes doubled');
   assert.deepStrictEqual([ctx.drCsvCell_('a\nb'), ctx.drCsvCell_(12), ctx.drCsvCell_(null), ctx.drCsvCell_('-5')], ['a b', '12', '', '-5'], 'a line break is a space (the TSV rule); a number stays a number');
 });
 
@@ -52775,7 +52777,7 @@ test('FU1: a leased save REFUSES to write once its lease is nearly over — it c
     const body = src.slice(s0, k + 1);
     if (/cnAcquireRepLease_\(/.test(body) && m[1] !== 'cnAcquireRepLease_') holders.push({ name: m[1], body });
   }
-  assert.strictEqual(holders.length, 8, 'the six note actions and the two Scratchpad endpoints: ' + holders.map((h) => h.name).join(', '));
+  assert.strictEqual(holders.length, 9, 'the seven note actions and the two Scratchpad endpoints: ' + holders.map((h) => h.name).join(', '));
   const WRITE = /\.setValues?\(|\.appendRow\(|\.deleteRow\(|appendRowsTextSafe_\(|appendRowsSafe_\(/;
   holders.forEach((h) => {
     const at = h.body.indexOf('cnAssertLeaseLive_(lease);');
@@ -57295,7 +57297,8 @@ test('Cycle 28 Batch 18 SF-7 (derived net): every server function that writes a 
   const BUSTS = ['managerDeleteCallNote', 'updateCallNote', 'reconcileCallNotesCore_'];
   const TODAY = { submitCallNote: 'dated by the server, now', deleteCallNote: 'the rep\'s delete window is minutes' };
   const METADATA = ['setCallNoteFlag', 'setCallNoteResolved', 'setCallNotePinned', 'applyTagTransformAcrossReps_', 'exportCallNotesRange',
-    'setCallNoteManagerComment', 'appendCallNoteFeedback', 'emailFromCallNote', 'sendExternalEmail', 'getCallNotesSheet_', 'submitFormByToken', 'setCallNoteTrainingReply'];
+    'setCallNoteManagerComment', 'appendCallNoteFeedback', 'emailFromCallNote', 'sendExternalEmail', 'getCallNotesSheet_', 'submitFormByToken', 'setCallNoteTrainingReply',
+    'setCallNoteEscalation', 'managerResolveEscalation'];
   const decided = BUSTS.concat(Object.keys(TODAY), METADATA);
   assert.deepStrictEqual(writers.filter((n) => decided.indexOf(n) < 0), [], 'a NEW writer of the Notes sheet must be decided here (clears the day, today only, or metadata only)');
   assert.deepStrictEqual(decided.filter((n) => writers.indexOf(n) < 0), [], 'every decided name is still a writer');
@@ -60030,7 +60033,7 @@ test('Cycle 28 F30: each of the four digests stands down only for the managers t
       trainTodayIso_: () => '2026-12-14', trainOverdueForRoster_: () => [1], empDocsOverdueAll_: () => [], coachUnackedAll_: () => [], coachOneOnOnesDueByManager_: () => ({}),
       empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true, sendTrainingOverdueEmail_: (e) => sent.push(e), sendEmployeeOverdueDocsEmail_() {} }) },
     deptReqReminder: { fn: 'sendDeptRequestReminderDigest', type: 'deptReqReminder', items: 1, extra: (sent) => ({
-      deptRequestsOverdueOpen_: () => [{ dept: 'Billing', label: 'x', byName: 'y', ageDaysLabel: '3 days' }], esc_: (x) => String(x), buildBrandedEmailHtml_: () => '',
+      deptRequestsOverdueOpen_: () => [{ dept: 'Billing', label: 'x', byName: 'y', ageDaysLabel: '3 days' }], drUrgentWordHtml_: () => '', DR_URGENT_SUBJECT: '[URGENT] ', esc_: (x) => String(x), buildBrandedEmailHtml_: () => '',
       appSendMail_: (m) => sent.push(m.to) }) },
     missedPunch: { fn: 'sendDailyMissedPunchAlerts', type: 'missedPunch', items: 1, rep: 'ann@x', extra: (sent) => ({
       computeMissedClockOuts_: () => [{ id: 'E1', name: 'Ann', email: 'ann@x', yesterdayStr: '2026-12-11', timezone: 'America/Chicago' }], tzAbbr_: () => 'CST',
@@ -63396,6 +63399,271 @@ test('28post B5: the HTML email — the rep\'s resolution is kept and comes befo
   const cn = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
   assert.ok(/CN_OOP_TUTORIAL = \{ id: 'man-10-19', anchor: '10\.19\.3' \}/.test(cn));
   assert.ok(/^### §10-19\.3 Processing a payment/m.test(fs.readFileSync(path.join(__dirname, '../../manual/src/p10.md'), 'utf8')), 'a renumber of the handbook turns this red');
+});
+
+console.log('\n28post Batch 4 — the Escalation flag (operator 2026-12-22); FO-28-77');
+
+/** A world of fake Sheets: the ADP book (the index tab appears on first use), a
+ *  rep Sheet per person, and the real server functions over them. */
+function escWorld_(o) {
+  o = o || {};
+  const w = { mail: [], audit: [], tabs: {}, off: {}, now: Date.parse('2026-12-23T15:00:00Z'), me: 'rep@x', reps: {}, locked: {}, broken: {}, order: [] };
+  const src = serverSource();
+  const EMP = { NAME: 0, ID: 1, EMAIL: 2, IS_MANAGER: 3, MANAGER_EMAIL: 4, SHEET: 5 };
+  w.roster = [['h'], ['Rae Rep', 'E1', 'rep@x', '', 'Boss@x', 'S1'], ['Bo Boss', 'M1', 'boss@x', 'TRUE', 'big@x', 'S2'], ['Big Boss', 'M2', 'big@x', 'TRUE', '', 'S3'],
+    ['Al Other', 'E2', 'other@x', '', 'big@x', 'S4'], ['No Mgr', 'E3', 'none@x', '', '', 'S5'], ['Odd', 'E4', 'odd@x', '', 'gone@x', 'S6']];
+  const sheetOf = (rows, name) => ({ rows, getLastRow: () => rows.length,
+    appendRow: (r) => { if (w.failAppend && w.failAppend(name, r)) throw new Error('append refused'); rows.push(r.slice()); w.order.push(name + ':' + (r[3] || '')); }, setFrozenRows() {},
+    deleteRow: (i) => { rows.splice(i - 1, 1); },
+    getRange: (i, c, n, k) => ({ getValues: () => rows.slice(i - 1, i - 1 + (n || 1)).map((r) => r.slice(c - 1, c - 1 + (k || 1))),
+      setValue: (v) => { if (w.failWrite) throw new Error('write refused'); rows[i - 1][c - 1] = v; w.order.push(name + ':set'); } }) });
+  const H = JSON.parse(JSON.stringify(vm.runInNewContext(extractConstDecl_('CN_HEADERS') + ';CN_HEADERS')));
+  const CNe = JSON.parse(JSON.stringify(vm.runInNewContext(extractConstDecl_('CN') + ';CN')));
+  ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].forEach((id) => { w.reps[id] = sheetOf([H.slice()], id); });
+  w.note = (sid, id, sub, date) => { const row = H.map(() => ''); row[CNe.NOTE_ID] = id; row[CNe.DATE_LOCAL] = date || '2026-12-23'; row[CNe.TIMESTAMP] = '2026-12-23T09:00:00'; row[CNe.ISSUE] = 'Secret patient text'; if (sub) row[CNe.SUBFORM_DATA] = JSON.stringify(sub); w.reps[sid].rows.push(row); };
+  w.sub = (sid, id) => { const row = w.reps[sid].rows.filter((r) => r[CNe.NOTE_ID] === id)[0]; return row && row[CNe.SUBFORM_DATA] ? JSON.parse(row[CNe.SUBFORM_DATA]) : null; };
+  const rosterRow = (email) => w.roster.filter((r) => r[EMP.EMAIL] === email)[0];
+  const emp = (r) => r && { id: r[1], name: r[0], email: r[2], isManager: r[3] === 'TRUE', managerEmail: String(r[4]).toLowerCase(), callNotesSheetId: r[5], timezone: 'UTC' };
+  const cache = {}; w.cache = cache;
+  class FDate extends Date { constructor(...a) { if (a.length) super(...a); else super(w.now); } static now() { return w.now; } }
+  let uuid = 0;
+  const ctx = vm.createContext({ console: { warn() {}, log() {} }, Date: FDate, EMP, CONFIG: { TIMEZONE: 'UTC', CALL_NOTES: { DELETE_WINDOW_SECONDS: 300 } }, CN_EMAIL_PALETTE: { muted: '#111' }, CN_TEXT_IDX: [],
+    Utilities: { formatDate: (d, tz, f) => { const x = new Date(d.getTime()).toISOString(); return /T'/.test(f) ? x.slice(0, 19) : /HH/.test(f) ? x.slice(0, 19).replace('T', ' ') : x.slice(0, 10); }, getUuid: () => 'new-' + (++uuid) },
+    CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() { w.order.push('lock'); }, releaseLock() { w.order.push('unlock'); } }) },
+    getAdpSS_: () => { if (w.adpDown) throw new Error('ADP down'); return { getSheetByName: (n) => w.tabs[n] || null, insertSheet: (n) => (w.tabs[n] = sheetOf([], 'ADP')) }; },
+    getEmployeeInfo_: () => emp(rosterRow(w.me)), lookupEmployeeById_: (id) => emp(w.roster.filter((r) => r[1] === id)[0]) || null,
+    getEmployeeRosterRows_: () => w.roster, empRosterEmail_: (r) => String(r[EMP.EMAIL] || ''), cnEnrolledSheetId_: (r) => String(r[EMP.SHEET] || ''),
+    getCallNotesSheet_: (e) => { if (w.broken[e.callNotesSheetId]) throw new Error('no access'); return w.reps[e.callNotesSheetId]; },
+    getCallNotesSheetForWrite_: (e) => { if (w.locked[e.callNotesSheetId]) throw new Error('Lock timeout: x'); if (w.broken[e.callNotesSheetId]) throw new Error('no access'); return w.reps[e.callNotesSheetId]; },
+    cnAcquireRepLease_: () => { w.order.push('lease'); return {}; }, cnReleaseRepLease_: () => w.order.push('release'), cnAssertLeaseLive_() {},
+    empTz_: () => 'UTC', cnDateLocalString_: String, cnTimestampString_: String, parseTimestampMs_: () => w.now, cnDeleteWindowError_: () => null, cnWinCountBust_() {},
+    writeAuditLog_: (e, a, d, x, y, z, notes, by) => w.audit.push([e.id, a, notes, by || '']),
+    notifyEmailWanted_: (x) => !w.off[x], logDigestDelivery_() {}, appSendMail_: (m) => { w.order.push('mail'); if (w.mailThrows) throw new Error('quota'); w.mail.push(m); },
+    buildBrandedEmailHtml_: (t, b, op) => t + b + JSON.stringify(op), brandedKvRows_: (p) => JSON.stringify(p), safeWebAppUrl_: (t) => 'https://app/?tool=' + t, esc_: (s) => String(s).replace(/</g, '&lt;'),
+    callNoteRowToObject_: (l) => ({ noteId: l.row[CNe.NOTE_ID], issue: l.row[CNe.ISSUE], dateLocal: l.row[CNe.DATE_LOCAL], subformData: l.row[CNe.SUBFORM_DATA] ? JSON.parse(l.row[CNe.SUBFORM_DATA]) : null }),
+    formLocatedRowIs_: (row, i, id) => row[i] === id, sheetSafe_: (x) => x, sheetSafeRow_: (x) => x, validateCallNotePayload_: () => ({}),
+    appendRowsTextSafe_: (sh, rows) => { if (w.failNote) throw new Error('note refused'); rows.forEach((r) => sh.rows.push(r)); return sh.rows.length; }, notifyManagerTrainingQuestion_() {} });
+  ['CN', 'CN_HEADERS', 'CN_ESC_TAB', 'CN_ESC_HEADERS', 'CN_ESC_MAIL_GAP_MS', 'CN_ESC_CACHE_KEY', 'CN_ESC_CACHE_SEC', 'CN_ESC_SHOWN', 'CN_FLAG_TYPES', 'CN_FLAG_TYPES_EXTENDED', 'CN_FLAG_PRIORITY']
+    .forEach((n) => vm.runInContext(extractConstDecl_(n).replace(/^const /, 'var '), ctx));
+  ['cnEscFold_', 'cnEscEntries_', 'cnEscOpenEntries_', 'cnEscAppend_', 'cnEscCloseQuiet_', 'cnEscIsOpen_', 'cnEscApply_', 'cnEscRoute_', 'cnEscMailDue_', 'cnEscNotice_', 'cnEscOpen_', 'cnEscSendMail_',
+    'setCallNoteEscalation', 'managerResolveEscalation', 'getMyEscalations', 'submitCallNote', 'deleteCallNote', 'managerDeleteCallNote', 'findCallNoteRow_', 'notifyKeep_', 'rosterManagerEmails_',
+    'sanitizeCallNotePayload_', 'sanitizeFlagType_', 'sanitizeFlagsArray_', 'sanitizeTagsArray_', 'deriveFlagType_'].forEach((n) => { if (new RegExp('^function ' + n.replace('$', '\\$') + '\\(', 'm').test(src)) vm.runInContext(extractRawFunction('Code.js', n), ctx); });
+  w.call = (fn, ...a) => JSON.parse(JSON.stringify(ctx[fn](...a) || null));
+  w.as = (who, fn, ...a) => { w.me = who; return w.call(fn, ...a); };
+  w.ids = (who) => { const res = w.as(who, 'getMyEscalations'); if (res.error) throw new Error(res.error); return res.items.map((i) => i.noteId + (i.mine ? '*' : '') + (i.state === 'ok' ? '' : ':' + i.state)); };
+  w.states = () => ((w.tabs.NoteEscalations || { rows: [] }).rows.slice(1)).map((r) => r[3]);
+  w.ctx = ctx;
+  return w;
+}
+
+test('28post Batch 4: escalating goes to the rep\'s OWN manager only — on both logs, one PHI-free email after the lease; resolving on either side closes it on both (driven over fake Sheets)', () => {
+  const w = escWorld_();
+  w.note('S1', 'n1', { flags: ['urgent'], tags: ['t'] });
+  let res = w.as('rep@x', 'setCallNoteEscalation', 'n1', 'open');
+  assert.ok(res.success && res.escalation.warn === false && /Bo Boss sees it at the top of their Call Notes log and was emailed\.$/.test(res.escalation.text), JSON.stringify(res.escalation));
+  assert.deepStrictEqual(res.note.subformData.flags, ['urgent', 'escalation'], 'beside the other flags');
+  assert.deepStrictEqual(res.note.subformData.escalation, { at: '2026-12-23T15:00:00', by: 'Rae Rep' });
+  assert.deepStrictEqual([w.ids('rep@x'), w.ids('boss@x'), w.ids('big@x'), w.ids('other@x')], [['n1*'], ['n1'], [], []], 'not another manager, not another rep');
+  const it = w.as('boss@x', 'getMyEscalations').items[0];
+  assert.ok(it.repName === 'Rae Rep' && it.repId === 'E1' && it.note.issue === 'Secret patient text' && it.dateLocal === '2026-12-23', 'the manager\'s item names the rep and carries the note');
+  assert.deepStrictEqual(w.mail.map((m) => m.to), ['boss@x']);
+  assert.ok(!/Secret/.test(JSON.stringify(w.mail)) && /Rae Rep/.test(w.mail[0].subject) && /tool=callNotes/.test(w.mail[0].htmlBody), 'no word of the note in the email; it links to the log');
+  assert.ok(!/Secret/.test(JSON.stringify(w.tabs.NoteEscalations.rows) + JSON.stringify(w.audit)), 'nor in the index or the audit rows');
+  assert.ok(w.order.indexOf('mail') > w.order.indexOf('release'), 'sent after the lease is let go');
+  assert.ok(w.order.indexOf('ADP:open') < w.order.indexOf('S1:set'), 'listed before the note says so');
+  // A repeated press changes nothing.
+  const n = w.tabs.NoteEscalations.rows.length, a = w.audit.length;
+  w.as('rep@x', 'setCallNoteEscalation', 'n1', 'open');
+  assert.ok(w.tabs.NoteEscalations.rows.length === n && w.audit.length === a && w.mail.length === 1, 'the same press again writes and sends nothing');
+  // The manager resolves.
+  assert.match(w.as('big@x', 'managerResolveEscalation', 'E1', 'n1').error, /own manager/);
+  assert.strictEqual(w.as('rep@x', 'managerResolveEscalation', 'E1', 'n1').error, 'Manager access required.');
+  res = w.as('boss@x', 'managerResolveEscalation', 'E1', 'n1');
+  assert.ok(res.success, JSON.stringify(res));
+  assert.deepStrictEqual([w.ids('rep@x'), w.ids('boss@x')], [[], []], 'gone from both');
+  assert.deepStrictEqual(w.sub('S1', 'n1'), { flags: ['urgent'], tags: ['t'], escalation: { at: '2026-12-23T15:00:00', by: 'Rae Rep', resolvedAt: '2026-12-23T15:00:00', resolvedBy: 'Bo Boss' } }, 'the rep\'s card says who closed it');
+  assert.deepStrictEqual(w.audit[w.audit.length - 1], ['E1', 'CallNoteResolve', 'noteId=n1; escalation resolved', 'boss@x']);
+  // The rep resolves their own.
+  w.note('S1', 'n2'); w.as('rep@x', 'setCallNoteEscalation', 'n2', 'open');
+  assert.strictEqual(w.as('rep@x', 'setCallNoteEscalation', 'n2', 'resolved').note.subformData.escalation.resolvedBy, 'Rae Rep');
+  assert.deepStrictEqual([w.ids('rep@x'), w.ids('boss@x')], [[], []]);
+  assert.match(w.as('rep@x', 'setCallNoteEscalation', 'n1', 'toggle').error, /Unknown/);
+});
+
+test('28post Batch 4: a manager\'s own note works the same way — on their log and their manager\'s; no manager, a manager not on the roster, or their own address is SAID, never a silent escalation (driven)', () => {
+  const w = escWorld_();
+  w.note('S2', 'b1'); w.note('S3', 'g1'); w.note('S5', 'x1'); w.note('S6', 'y1');
+  w.as('boss@x', 'setCallNoteEscalation', 'b1', 'open');
+  assert.deepStrictEqual([w.ids('boss@x'), w.ids('big@x')], [['b1*'], ['b1']]);
+  assert.strictEqual(w.mail[0].to, 'big@x');
+  let res = w.as('big@x', 'setCallNoteEscalation', 'g1', 'open');
+  assert.ok(!res.escalation.warn && /stays at the top of your log/.test(res.escalation.text), 'a manager with no manager escalates to themselves');
+  assert.deepStrictEqual(w.ids('big@x').sort(), ['b1', 'g1*']);
+  res = w.as('none@x', 'setCallNoteEscalation', 'x1', 'open');
+  assert.ok(res.escalation.warn && /only you can see it: no manager is set/.test(res.escalation.text), res.escalation.text);
+  res = w.as('odd@x', 'setCallNoteEscalation', 'y1', 'open');
+  assert.ok(res.escalation.warn && /gone@x is your manager on the team roster and is not marked as a manager/.test(res.escalation.text));
+  assert.strictEqual(w.mail.length, 1, 'nobody else is emailed');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.ctx.cnEscRoute_({ email: 'A@x', managerEmail: 'a@x' }, ['a@x']))), { to: '', why: 'none', named: '' }, 'one\'s own address is no manager');
+});
+
+test('28post Batch 4: the repeat guard — flagging and unflagging emails the manager once a day about a note; a note they closed themselves, a day passed, or a failed send may email again; their own "off" is kept (driven)', () => {
+  const w = escWorld_();
+  w.note('S1', 'n1');
+  const press = (st) => w.as('rep@x', 'setCallNoteEscalation', 'n1', st);
+  press('open');
+  for (let i = 0; i < 3; i++) { press('clear'); assert.match(press('open').escalation.text, /emailed about this note in the last day, so no second email/); }
+  press('resolved'); press('open');
+  assert.strictEqual(w.mail.length, 1, 'THE CASE: five escalations, one email — the rep resolving their own is no way round it');
+  w.as('boss@x', 'managerResolveEscalation', 'E1', 'n1'); press('open');
+  assert.strictEqual(w.mail.length, 2, 'escalated again after the manager closed it');
+  press('clear'); w.now += 24 * 3600 * 1000; press('open');
+  assert.strictEqual(w.mail.length, 3, 'a day later');
+  w.note('S1', 'n2'); w.mailThrows = true;
+  let res = w.as('rep@x', 'setCallNoteEscalation', 'n2', 'open');
+  assert.ok(res.success && res.escalation.warn && /email to them could not be sent/.test(res.escalation.text));
+  w.mailThrows = false; w.as('rep@x', 'setCallNoteEscalation', 'n2', 'clear');
+  assert.match(w.as('rep@x', 'setCallNoteEscalation', 'n2', 'open').escalation.text, /was emailed/, 'a send that failed is not a repeat');
+  w.note('S1', 'n3'); w.off['boss@x'] = true; const sent = w.mail.length;
+  res = w.as('rep@x', 'setCallNoteEscalation', 'n3', 'open');
+  assert.ok(w.mail.length === sent && !res.escalation.warn && /log\.$/.test(res.escalation.text), 'they turned these emails off: still on their log, and nothing claims an email');
+  assert.ok(w.ids('boss@x').indexOf('n3') >= 0);
+});
+
+test('28post Batch 4: a half-done change never lies — an index that cannot be written escalates nothing; a note that cannot be written is unlisted and the email claim given back; an unreadable index is an error, not "none" (driven)', () => {
+  const w = escWorld_();
+  w.note('S1', 'n1');
+  w.failAppend = (name, r) => name === 'ADP' && r[3] === 'open';
+  assert.match(w.as('rep@x', 'setCallNoteEscalation', 'n1', 'open').error, /append refused/);
+  assert.ok(!w.sub('S1', 'n1') && !w.mail.length, 'the note does not say Escalated');
+  w.failAppend = null; w.failWrite = true;
+  assert.match(w.as('rep@x', 'setCallNoteEscalation', 'n1', 'open').error, /write refused/);
+  assert.ok(!w.mail.length, 'nobody is told');
+  assert.deepStrictEqual(w.ids('boss@x'), []);
+  w.failWrite = false;
+  assert.match(w.as('rep@x', 'setCallNoteEscalation', 'n1', 'open').escalation.text, /was emailed/, 'the next press works, and is not called a repeat');
+  // The closing write is the note's: an index that misses it lists nothing.
+  w.failAppend = (name, r) => r[3] === 'resolved';
+  assert.ok(w.as('rep@x', 'setCallNoteEscalation', 'n1', 'resolved').success);
+  assert.deepStrictEqual([w.ids('rep@x'), w.ids('boss@x')], [[], []], 'a note that says it is closed is left out');
+  w.failAppend = null; w.adpDown = true; delete w.cache.cn_esc_open_v1;
+  assert.match(w.as('boss@x', 'getMyEscalations').error, /ADP down/);
+});
+
+test('28post Batch 4: a note deleted or in a Sheet that will not open stays LISTED and says which; the manager can clear it, told when the rep\'s card could not be changed; a rep mid-save is refused (driven)', () => {
+  const w = escWorld_();
+  ['n1', 'n2', 'n3'].forEach((id) => { w.note('S1', id); w.as('rep@x', 'setCallNoteEscalation', id, 'open'); w.now += 1000; });
+  assert.deepStrictEqual(w.ids('boss@x'), ['n3', 'n2', 'n1'], 'newest first');
+  assert.ok(w.as('rep@x', 'deleteCallNote', 'n1').success);
+  assert.deepStrictEqual(w.ids('boss@x'), ['n3', 'n2'], 'a delete in the app takes it off both logs');
+  w.reps.S1.rows = w.reps.S1.rows.filter((r) => r[0] !== 'n2'); w.reps.S1.getLastRow = () => w.reps.S1.rows.length;
+  const sh = w.reps.S1, rows = sh.rows; sh.getRange = (i, c, n, k) => ({ getValues: () => rows.slice(i - 1, i - 1 + (n || 1)).map((r) => r.slice(c - 1, c - 1 + (k || 1))), setValue: (v) => { rows[i - 1][c - 1] = v; } });
+  assert.deepStrictEqual(w.ids('boss@x'), ['n3', 'n2:missing'], 'gone some other way: said, not dropped');
+  assert.deepStrictEqual(w.as('boss@x', 'managerResolveEscalation', 'E1', 'n2'), { success: true, missing: true, cardStale: false });
+  assert.match(w.as('boss@x', 'managerResolveEscalation', 'E1', 'n2').error, /Note not found/, 'nothing left to resolve');
+  w.locked.S1 = true;
+  assert.match(w.as('boss@x', 'managerResolveEscalation', 'E1', 'n3').error, /Lock timeout/);
+  w.locked = {}; w.broken.S1 = true;
+  assert.deepStrictEqual(w.ids('boss@x'), ['n3:unread']);
+  assert.deepStrictEqual(w.as('boss@x', 'managerResolveEscalation', 'E1', 'n3'), { success: true, missing: false, cardStale: true });
+  assert.deepStrictEqual(w.ids('boss@x'), []);
+  // The rep moves to another manager: the escalation goes with them. A demoted manager sees none.
+  w.broken = {}; w.note('S4', 'q1'); w.as('other@x', 'setCallNoteEscalation', 'q1', 'open');
+  assert.deepStrictEqual(w.ids('big@x'), ['q1']);
+  w.roster[4][4] = 'boss@x';
+  assert.deepStrictEqual([w.ids('big@x'), w.ids('boss@x')], [[], ['q1']]);
+  w.roster[2][3] = '';
+  assert.deepStrictEqual(w.ids('boss@x'), []);
+});
+
+test('28post Batch 4: a note SAVED with the flag is escalated by the save; an index that fails still saves the note, unescalated, and says so; a save that fails leaves nothing listed and emails nobody (driven through submitCallNote)', () => {
+  const w = escWorld_();
+  let res = w.as('rep@x', 'submitCallNote', { issue: 'x', flags: ['action', 'escalation'], escalation: { by: 'forged' } });
+  assert.ok(res.success && /was emailed/.test(res.escalation.text), JSON.stringify(res));
+  assert.deepStrictEqual(w.ids('boss@x'), ['new-1']);
+  assert.deepStrictEqual(w.sub('S1', 'new-1').escalation, { at: '2026-12-23T15:00:00', by: 'Rae Rep' }, 'stamped by the server');
+  assert.ok(/escalation=on/.test(w.audit[0][2]));
+  assert.ok(w.order.indexOf('mail') > w.order.indexOf('release'));
+  w.failAppend = (n) => n === 'ADP';
+  res = w.as('rep@x', 'submitCallNote', { issue: 'y', flags: ['action', 'escalation'] });
+  assert.ok(res.success && res.escalation.warn && /could not be escalated — your manager does not see it/.test(res.escalation.text));
+  assert.deepStrictEqual(w.sub('S1', 'new-2').flags, ['action'], 'the note is kept and does not say Escalated');
+  w.failAppend = null; w.failNote = true; const sent = w.mail.length;
+  assert.strictEqual(w.as('rep@x', 'submitCallNote', { issue: 'z', flags: ['escalation'] }).success, false);
+  assert.ok(w.mail.length === sent && w.ids('boss@x').join() === 'new-1', 'nothing is listed or sent for a note that was never written');
+  w.failNote = false;
+  res = w.as('rep@x', 'submitCallNote', { issue: 'plain', flags: ['urgent'] });
+  assert.ok(res.success && !('escalation' in res), 'any other note is saved as before');
+  assert.strictEqual(w.ctx.sanitizeFlagType_('escalation'), '', 'never the FlagType column (INV-37)');
+});
+
+test('28post Batch 4: the index fold — latest state wins, unknown states change nothing, a coerced date is re-read, dues are per address (pure grid)', () => {
+  const w = escWorld_(), f = (rows) => JSON.parse(JSON.stringify(w.ctx.cnEscFold_(rows)));
+  const r = (id, st, by, at, d) => ['ts', id, 'E1', st, by || '', at || 0, d || ''];
+  assert.deepStrictEqual(f(null), {});
+  assert.deepStrictEqual(f([r('', 'open'), r('a', 'nonsense'), ['ts']]), {}, 'a row that is not one opens nothing');
+  const a = f([r('a', 'open', 'R@x', '5', 'note of 2026-12-20'), r('a', 'emailed', 'r@x', 6, 'Boss@x'), r('a', 'cleared', 'r@x', 7), r('a', 'later', 'r@x', 8)]).a;
+  assert.deepStrictEqual(a, { noteId: 'a', empId: 'E1', state: 'cleared', openedMs: 5, openedBy: 'r@x', dateLocal: '2026-12-20', mailed: { 'boss@x': 6 } });
+  const G = 24 * 3600 * 1000;
+  assert.deepStrictEqual([w.ctx.cnEscMailDue_(null, 'b@x', 9), w.ctx.cnEscMailDue_(a, 'BOSS@x', 7), w.ctx.cnEscMailDue_(a, 'other@x', 7), w.ctx.cnEscMailDue_(a, 'boss@x', 6 + G)], [true, false, true, true]);
+  assert.deepStrictEqual(f([r('a', 'open'), r('a', 'emailed', '', 6, 'b@x'), r('a', 'resolved', 'b@x', 7)]).a.mailed, {}, 'the manager who closed it hears of it again');
+  assert.deepStrictEqual([null, '', 'junk{', '{}', '{"flags":["urgent"]}', '{"flags":["escalation"]}', { flags: ['escalation'] }].map((x) => w.ctx.cnEscIsOpen_(x)), [false, false, false, false, false, true, true]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.ctx.cnEscApply_({ tags: ['t'], flags: ['escalation'], escalation: { at: 1 } }, 'clear'))), { tags: ['t'], flags: [] }, 'taken back leaves no trace');
+});
+
+test('28post Batch 4: the server hook-ups — a manager\'s delete closes the entry, the email type is offered to managers, the test clean-up sweeps the index', () => {
+  const del = stripJsComments_(extractRawFunction('Code.js', 'managerDeleteCallNote'));
+  assert.ok(/sheet\.deleteRow\(located\.rowIndex\);\s*if \(cnEscIsOpen_\(located\.row\[CN\.SUBFORM_DATA\]\)\) cnEscCloseQuiet_\(noteId, emp\.id, callerEmp\.email\);/.test(del));
+  assert.ok(/\{ key: 'escalation', for: 'manager'/.test(serverSource()));
+  assert.ok(/getSheetByName\(CN_ESC_TAB\), 'TEST_', 2, 2\)/.test(fs.readFileSync(path.join(__dirname, '../../web-app/Tests.js'), 'utf8')));
+});
+
+test('28post Batch 4: the client\'s pill and menu — escalated, resolved (by whom, escaped) or nothing; escalate, or take back and mark resolved; the hint is on every way in (driven)', () => {
+  const sb = buildSandbox(['script_icons.html', 'script_core.html']);
+  sb.cnFormatTimestampForCopy_ = () => '10:02 AM';
+  vm.runInContext(/const CN_ESC_HINT = .*;/.exec(fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8'))[0], sb);
+  ['cnIsEscalated_', 'cnEscPillHtml_', 'cnEscMenuHtml_'].forEach((n) => loadFunction(sb, 'cn/script_callnotes.html', n));
+  const pill = (s) => sb.cnEscPillHtml_({ subformData: s });
+  assert.deepStrictEqual([sb.cnEscPillHtml_(null), pill(null), pill({ flags: ['urgent'] })], ['', '', '']);
+  assert.ok(/>escalated</.test(pill({ flags: ['escalation'], escalation: { by: '<b>' } })) && !/<b>/.test(pill({ flags: ['escalation'], escalation: { by: '<b>' } })));
+  const done = pill({ flags: [], escalation: { by: 'R', resolvedAt: '2026-12-23T10:02:00', resolvedBy: '<i>Bo' } });
+  assert.ok(/escalation resolved/.test(done) && /Resolved by &lt;i&gt;Bo at 10:02 AM on 2026-12-23/.test(done));
+  const states = (n) => (sb.cnEscMenuHtml_(n).match(/data-esc-state="(\w+)"/g) || []).join();
+  assert.strictEqual(states({}), 'data-esc-state="open"');
+  assert.strictEqual(states({ subformData: { flags: ['escalation'] } }), 'data-esc-state="clear",data-esc-state="resolved"');
+  assert.ok(/they are emailed/.test(sb.cnEscMenuHtml_({})), 'the hover text says what it does');
+});
+
+test('FO-28-77: the SLA digest and the daily brief say which requests are urgent and list them first; marks that cannot be read stop the digest rather than call an urgent request ordinary (driven)', () => {
+  const DR = JSON.parse(JSON.stringify(vm.runInNewContext(extractConstDecl_('DR') + ';DR')));
+  const row = (id, dept, label) => { const x = []; x[DR.REQ_ID] = id; x[DR.TO_DEPT] = dept; x[DR.BY_NAME] = 'Ann'; x[DR.LABEL] = label; x[DR.CREATED_AT] = new Date(1000); return x; };
+  const rows = [row('r1', 'Billing', 'One'), row('r2', 'Billing', 'Two <x>'), row('r3', 'Sales', 'Three')];
+  const mail = [], errs = [];
+  let set = () => ({ r2: true });
+  const ctx = vm.createContext({ DR, DR_HEADERS: [1], DR_MAX_SCAN: 100, DR_URGENT_SUBJECT: '[URGENT] ', CN_EMAIL_PALETTE: { dangerDeep: '#900' }, CONFIG: { TIMEZONE: 'UTC' }, Date, console,
+    getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 8, drUrgentSet_: () => set(),
+    drStatus_: () => 'open', businessMinutesBetween_: () => 6000, drSlaForToDept_: () => 1, drSlaStatus_: () => 'overdue', drSlaBizHours_: () => 8, drAgeWorkingDaysLabel_: () => '9 working days open',
+    esc_: (s) => String(s).replace(/</g, '&lt;'), buildBrandedEmailHtml_: (t, b) => b, appSendMail_: (m) => mail.push(m) });
+  ['drUrgentFirst_', 'drUrgentWordHtml_', 'deptRequestsOverdueOpen_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
+  const list = ctx.deptRequestsOverdueOpen_();
+  assert.deepStrictEqual(Array.from(list).map((o) => [o.label, o.urgent]), [['Two <x>', true], ['One', false], ['Three', false]], 'urgent first, the rest as they were');
+  assert.strictEqual(ctx.drUrgentWordHtml_({ urgent: false }), '');
+  const dig = c28b4Ctx_({}, { managerBriefSuppressionActive_: () => false, getManagerEmails_: () => ['m@x'], deptRequestsOverdueOpen_: () => ctx.deptRequestsOverdueOpen_(), DR_URGENT_SUBJECT: '[URGENT] ',
+    drUrgentWordHtml_: ctx.drUrgentWordHtml_, esc_: ctx.esc_, buildBrandedEmailHtml_: (t, b) => b, appSendMail_: (m) => mail.push(m) });
+  vm.runInContext(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'), dig);
+  dig.sendDeptRequestReminderDigest();
+  assert.strictEqual(mail.length, 1);
+  assert.ok(/3 open department request\(s\)[^.]*, 1 of them urgent\./.test(mail[0].htmlBody) && /<li[^>]*><strong[^>]*>URGENT<\/strong> · Two &lt;x>/.test(mail[0].htmlBody) && (mail[0].htmlBody.match(/URGENT/g) || []).length === 1, mail[0].htmlBody);
+  assert.ok(/, 1 urgent:/.test(mail[0].body) && /• \[URGENT\] Two/.test(mail[0].body));
+  set = () => { throw new Error('marks down'); };
+  assert.throws(() => ctx.deptRequestsOverdueOpen_(), /marks down/);
+  const brief = stripJsComments_(serverSource());
+  assert.ok(/row2\(drUrgentWordHtml_\(o\) \+ '<strong>' \+ esc_\(o\.dept\)/.test(brief) && /'  ' \+ \(o\.urgent \? DR_URGENT_SUBJECT : ''\) \+ o\.dept/.test(brief), 'the brief\'s section says it in both bodies');
+  // The audit list.
+  const src = extractRawFunction('Code.js', 'drAuditRowOf_');
+  assert.ok(/urgent: !!\(urgent && urgent\[id\]\)/.test(src) && /drAuditRowOf_\(r, crm\.marks, fmt, iso, urgent\)/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')) &&
+    /const urgent = drUrgentSet_\(\);/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')), 'each audit row ships it');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

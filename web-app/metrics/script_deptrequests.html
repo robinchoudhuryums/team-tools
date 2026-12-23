@@ -1896,6 +1896,7 @@ function drAuditColumns_() {
   return [
     { key: 'sent', label: 'Sent', v: function (r) { return r.createdIso || ''; } },
     { key: 'type', label: 'Type', v: function (r) { return r.type || ''; } },
+    { key: 'urgent', label: 'Urgent', v: function (r) { return r.urgent ? 'Yes' : ''; } },   // FO-28-77
     { key: 'dept', label: 'Department', v: function (r) { return r.toDept || ''; } },
     { key: 'trx', label: 'Patient & TRX', v: function (r) { return r.patientTrx || ''; } },
     { key: 'by', label: 'Sent by', v: function (r) { return r.byName || ''; } },
@@ -2106,7 +2107,8 @@ function drAuditResultsHtml_() {
     // On screen the CRM box leads each row (it is a checklist worked down the
     // page); the copied and downloaded forms keep drAuditColumns_'s order.
     columns: cols.filter(function (c) { return c.key === 'crm'; }).concat(cols.filter(function (c) {
-      return c.key !== 'crm' && c.key !== 'crmBy' && c.key !== 'resolvedBy'; })).map(function (c) {
+      return c.key !== 'crm' && c.key !== 'crmBy' && c.key !== 'resolvedBy' && c.key !== 'urgent'; })).map(function (c) {
+      if (c.key === 'type') return { key: 'type', label: 'Type', cell: function (r) { return drUrgentPillHtml_(r) + esc(c.v(r)); } };   // on screen Urgent is a pill beside the type, never a column of blanks
       if (c.key === 'crm') return { key: 'crm', label: 'Checked in CRM', cell: drAuditCrmCellHtml_ };
       if (c.key === 'sent') return { key: 'sent', label: 'Sent', cell: function (r) { return esc(r.createdAt || ''); } };
       if (c.key === 'resolved') return { key: 'resolved', label: 'Resolved', cell: function (r) {

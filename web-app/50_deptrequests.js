@@ -1717,7 +1717,9 @@ function saveDeptRequestSla(map, baseline) {
 /** OPEN dept requests past their resolution SLA (bounded DR tail scan),
  *  factored from sendDeptRequestReminderDigest so the consolidated daily brief
  *  (#2, INV-151) shares ONE computation. Read-only.
- *  Returns [{ dept, byName, label, ageHours }]. */
+ *  Returns [{ dept, byName, label, ageHours, urgent }], the urgent ones first
+ *  (FO-28-77). Marks that cannot be read stop the run rather than mail an urgent
+ *  request as an ordinary one (drUrgentSet_ throws). */
 function deptRequestsOverdueOpen_() {
   const sh = getOrCreateDeptRequestsSheet_();
   const lastRow = sh.getLastRow();
@@ -1726,6 +1728,7 @@ function deptRequestsOverdueOpen_() {
   const rows = numRows > 0 ? sh.getRange(firstData, 1, numRows, DR_HEADERS.length).getValues() : [];
   const slaCfg = getDeptRequestSlaConfig_();
   const dayHours = drBusinessDayHours_();
+  const urgent = drUrgentSet_();
   const overdue = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -1748,14 +1751,20 @@ function deptRequestsOverdueOpen_() {
     // "30h open" read as a day and a quarter when it was over three working days.
     overdue.push({ dept: dept || '—', byName: String(r[DR.BY_NAME] || ''),
                    label: String(r[DR.LABEL] || ''), ageHours: Math.round(ageMin / 60),
-                   ageDaysLabel: drAgeWorkingDaysLabel_(ageMin, dayHours), slaDays: slaDays });
+                   ageDaysLabel: drAgeWorkingDaysLabel_(ageMin, dayHours), slaDays: slaDays,
+                   urgent: !!urgent[String(r[DR.REQ_ID]).trim()] });
   }
-  return overdue;
+  return overdue.sort(drUrgentFirst_(function () { return 0; }));
 }
 /** PURE (M6) — business minutes → "3.5 working days open" (to the half day). */
 function drAgeWorkingDaysLabel_(bizMin, dayHours) {
   const d = Math.round((Number(bizMin) / 60) / (Number(dayHours) > 0 ? Number(dayHours) : 9) * 2) / 2;
   return d + (d === 1 ? ' working day' : ' working days') + ' open';
+}
+/** PURE (Node-pinned) — FO-28-77: the word an urgent request leads with in an
+ *  email that lists requests ('' for any other). */
+function drUrgentWordHtml_(o) {
+  return o && o.urgent ? '<strong style="color:' + CN_EMAIL_PALETTE.dangerDeep + ';">URGENT</strong> · ' : '';
 }
 function sendDeptRequestReminderDigest() {
   assertManagerCaller_('sendDeptRequestReminderDigest');
@@ -1794,18 +1803,19 @@ function sendDeptRequestReminderDigest() {
     const byDept = {};
     overdue.forEach(function (o) { (byDept[o.dept] = byDept[o.dept] || []).push(o); });
     const depts = Object.keys(byDept).sort();
+    const urgentN = overdue.filter(function (o) { return o.urgent; }).length;   // FO-28-77
     let bodyHtml = '<p style="margin:0 0 10px;">' + overdue.length +
-      ' open department request(s) are past their resolution SLA. Open Metrics → Dept Requests for the full list + to mark them resolved.</p>';
+      ' open department request(s) are past their resolution SLA' + (urgentN ? ', ' + urgentN + ' of them urgent' : '') + '. Open Metrics → Dept Requests for the full list + to mark them resolved.</p>';
     depts.forEach(function (dept) {
       bodyHtml += '<div style="margin:10px 0 4px;font-weight:700;">' + esc_(dept) + ' (' + byDept[dept].length + ')</div><ul style="margin:0;padding-left:18px;">';
       byDept[dept].slice(0, 25).forEach(function (o) {
-        bodyHtml += '<li style="margin:3px 0;">' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown') + ' · ' + esc_(o.ageDaysLabel) + '</li>';
+        bodyHtml += '<li style="margin:3px 0;">' + drUrgentWordHtml_(o) + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown') + ' · ' + esc_(o.ageDaysLabel) + '</li>';
       });
       bodyHtml += '</ul>';
     });
-    const textBody = overdue.length + ' overdue department request(s):\n\n' + depts.map(function (dept) {
+    const textBody = overdue.length + ' overdue department request(s)' + (urgentN ? ', ' + urgentN + ' urgent' : '') + ':\n\n' + depts.map(function (dept) {
       return dept + ' (' + byDept[dept].length + '):\n' + byDept[dept].slice(0, 25).map(function (o) {
-        return '  • ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
+        return '  • ' + (o.urgent ? DR_URGENT_SUBJECT : '') + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
       }).join('\n');
     }).join('\n\n') + '\n\nOpen Metrics → Dept Requests for the full list.';
     try {
@@ -2040,7 +2050,7 @@ function drAuditSpan_(msList, fromMs, toMs, max) {
 }
 /** PURE (Node-pinned) — one audit-list row from a DeptRequests row and the
  *  CRM marks. `fmt(ms)` is the display time; `iso(ms)` the sortable one. */
-function drAuditRowOf_(r, marks, fmt, iso) {
+function drAuditRowOf_(r, marks, fmt, iso, urgent) {
   const id = String(r[DR.REQ_ID] == null ? '' : r[DR.REQ_ID]).trim();
   const createdMs = drCellMs_(r[DR.CREATED_AT]);
   const status = drStatus_(r);
@@ -2055,6 +2065,7 @@ function drAuditRowOf_(r, marks, fmt, iso) {
     resolvedVia: status === 'resolved' ? drResolvedVia_(r) : '',
     threadTracked: !!String(r[DR.THREAD_ID] || '').trim(),
     crmChecked: !!(m && m.checked), crmBy: m ? m.by : '', crmAtMs: m ? m.atMs : null,
+    urgent: !!(urgent && urgent[id]),   // FO-28-77
   };
 }
 /** PURE (Node-pinned) — the filter menus' choices: each distinct type (first
@@ -2093,12 +2104,13 @@ function getDeptRequestAudit(opts) {
     const span = drAuditSpan_(msList, range.fromMs, range.toMs, DR_AUDIT_MAX_ROWS);
     if (!span) return out;
     const crm = drCrmMarks_();
+    const urgent = drUrgentSet_();   // FO-28-77 — unreadable marks fail the list: a "No" would be a guess
     const fmt = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'MMM d, yyyy h:mm a'); };
     const iso = function (ms) { return Utilities.formatDate(new Date(ms), tz, 'yyyy-MM-dd HH:mm'); };
     const rows = sh.getRange(2 + span.lo, 1, span.hi - span.lo + 1, DR_HEADERS.length).getValues();
     rows.forEach(function (r) {
       if (!String(r[DR.REQ_ID] || '').trim()) return;
-      const it = drAuditRowOf_(r, crm.marks, fmt, iso);
+      const it = drAuditRowOf_(r, crm.marks, fmt, iso, urgent);
       if (it.createdMs == null || it.createdMs < range.fromMs || it.createdMs > range.toMs) return;
       out.rows.push(it);
     });
