@@ -915,9 +915,10 @@ function runRecAgo(msAgo, notes) {
         from: 'Avery Blake <teamtools@umsupply.com>',
         to: (s.departments || []).join(', ') || 'shipping@umsupply.com',
         cc: 'csr@umsupply.com',
-        subject: (s.updateInfo || 'Update') + ' — TRX-100 · P. Sample',
+        subject: (s.urgent ? '[URGENT] ' : '') + (s.updateInfo || 'Update') + ' — TRX-100 · P. Sample',   // 28post Batch 3
         bodyHash: 'a'.repeat(64),
         htmlBody: '<div style="font-family:Arial,sans-serif;font-size:13px">' +
+          (s.urgent ? '<div style="background:#c13030;color:#ffffff;padding:12px 16px;border-radius:6px;margin:0 0 16px;"><div style="font-size:16px;font-weight:700;letter-spacing:.06em;">URGENT</div><div style="font-size:13px;margin-top:2px;">Please handle this request first.</div></div>' : '') +
           '<div style="background:#223b5d;color:#fff;padding:8px 12px;font-weight:600">Call Details</div>' +
           '<table style="width:100%;border-collapse:collapse">' +
           '<tr style="background:#e6f2ff"><td style="padding:6px 10px;width:130px"><b>Update</b></td><td style="padding:6px 10px">' + (s.updateInfo || '') + '</td></tr>' +
@@ -1201,8 +1202,14 @@ function runRecAgo(msAgo, notes) {
     // would hand the manager reconcile an OPEN row back and visibly revert the
     // card: a fixture artifact that reads exactly like a product bug (INV-185
     // — a fixture must mirror the server, not merely satisfy the caller).
+    // 28post Batch 3 — an urgent request without a comment is refused, as the
+    // server's drResolveRowLocked_ refuses it: nothing changes.
     resolveDeptRequest: function (id, comment) {
       const dr = FIXTURES.getDeptRequests;
+      const urgent = [].concat(dr.mine || [], dr.incoming || [], dr.allOpen || []).some(function (r) { return String(r.requestId) === String(id) && r.urgent && r.status !== 'resolved'; });
+      if (urgent && !/[A-Za-z0-9]|[^\x00-\x7F]/.test(String(comment || ''))) {
+        return { success: false, needsComment: true, error: 'This request is urgent, so it needs a comment saying how it was resolved. It is still open — add the comment and mark it resolved again.' };
+      }
       (dr.mine || []).forEach(function (r) {
         if (String(r.requestId) === String(id)) { r.status = 'resolved'; r.resolvedBy = 'avery@umsupply.com'; }
       });
@@ -1221,9 +1228,12 @@ function runRecAgo(msAgo, notes) {
     // resolve's fixture, so the next getDeptRequests read says what the
     // server's would. The reply tally reads "sent" for each (the toggle on).
     resolveDeptRequests: function (ids) {
-      const resolved = [];
-      (ids || []).forEach(function (id) { FIXTURES.resolveDeptRequest(id); resolved.push(id); });
-      return { success: true, resolved: resolved, already: [], failed: [], replies: { sent: resolved.length, off: false, notSent: {} } };
+      const resolved = [], failed = [];
+      (ids || []).forEach(function (id) {
+        if (FIXTURES.resolveDeptRequest(id).success) resolved.push(id);
+        else failed.push({ requestId: id, error: 'It is urgent — resolve it on its own, with a comment saying how it was resolved.' });   // Batch 3
+      });
+      return { success: true, resolved: resolved, already: [], failed: failed, replies: { sent: resolved.length, off: false, notSent: {} } };
     },
     // 22post D — reopenDeptRequest's return AND its write: the row turns open,
     // leaves Recently resolved, and (addressed to a desk the fixture caller
@@ -1341,7 +1351,7 @@ function runRecAgo(msAgo, notes) {
     },
     getDeptRequests: { isManager: true, myDepts: ['Billing'],
       mine: [
-        { requestId: 'r1', toDept: 'Shipping', label: 'Verified Shipping', patientTrx: 'Maria Delgado · TRX 48211', createdAt: daysAgo(0) + ' 09:12', createdMs: new Date(daysAgo(0) + 'T09:12:00').getTime(), byName: 'Avery Blake', status: 'open', elapsedMin: 72, elapsedWallMin: 190, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 },
+        { requestId: 'r1', toDept: 'Shipping', label: 'Verified Shipping', patientTrx: 'Maria Delgado · TRX 48211', createdAt: daysAgo(0) + ' 09:12', createdMs: new Date(daysAgo(0) + 'T09:12:00').getTime(), byName: 'Avery Blake', status: 'open', urgent: true, elapsedMin: 72, elapsedWallMin: 190, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 },
         { requestId: 'r2', toDept: 'Billing', label: 'Close Order', patientTrx: 'J. Rivera · TRX 47790', createdAt: daysAgo(2) + ' 10:40', createdMs: new Date(daysAgo(2) + 'T10:40:00').getTime(), byName: 'Avery Blake', status: 'open', elapsedMin: 1102, elapsedWallMin: 2900, slaBusiness: true, slaStatus: 'overdue', slaDays: 1 },
         { requestId: 'r3', toDept: 'Resupply', label: 'Repeat Resupply', patientTrx: 'K. Osei · TRX 48044', createdAt: daysAgo(1) + ' 14:05', createdMs: new Date(daysAgo(1) + 'T14:05:00').getTime(), byName: 'Avery Blake', status: 'open', elapsedMin: 551, elapsedWallMin: 1450, slaBusiness: true, slaStatus: 'atrisk', slaDays: 2 },
         { requestId: 'r4', toDept: 'Billing', label: 'OOP Order', patientTrx: 'L. Chen · TRX 47502', createdAt: daysAgo(3) + ' 11:20', createdMs: new Date(daysAgo(3) + 'T11:20:00').getTime(), byName: 'Avery Blake', status: 'resolved', elapsedMin: 84, elapsedWallMin: 220, slaBusiness: true, resolvedBy: 'sam@umsupply.com', resolvedVia: 'email' },

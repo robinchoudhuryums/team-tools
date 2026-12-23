@@ -6274,13 +6274,15 @@ test('E4 DOM (cycle 25, ST1): "Replies to check" leads the Dept Requests tab —
   h.read('drLookAnswerClick_')(btn('i1', 'open'));
   assert.ok(btn('i1', 'open').disabled && btn('i1', 'resolved').disabled, 'both answers lock while in flight');
   h.read('drLookAnswerClick_')(btn('i1', 'resolved'));
-  assert.deepStrictEqual(h.run.pending('answerDeptReplyLook').map((c) => Array.from(c.args)), [['i1', 'open']], 'one answer is sent');
+  assert.deepStrictEqual(h.run.pending('answerDeptReplyLook').map((c) => Array.from(c.args)), [['i1', 'open', '']], 'one answer is sent');
   h.run.flushSuccess({ success: true, answer: 'open', reason: 'question' }, 'answerDeptReplyLook');
   assert.deepStrictEqual(looks().map((n) => n.getAttribute('data-req')), ['m1', 'i2'], 'kept open: it leaves the list');
   const i1 = h.$$('.sp-task[data-req="i1"]:not(.dr-look)')[0];
   assert.ok(i1 && !i1.querySelector('.dr-needs-look') && i1.querySelector('.sp-resolve'), 'its card is plainly open again, Mark resolved still there');
   // Resolved.
   h.read('drLookAnswerClick_')(btn('m1', 'resolved'));
+  assert.strictEqual(h.run.pending('answerDeptReplyLook').length, 0, 'FO-28-76: the comment dialog first — nothing is answered yet');
+  h.read('drResolveAskGo_')();
   h.run.flushSuccess({ success: true, answer: 'resolved', reason: 'not-done' }, 'answerDeptReplyLook');
   assert.deepStrictEqual(looks().map((n) => n.getAttribute('data-req')), ['i2']);
   assert.ok(/marked in app/.test(h.$$('.sp-task[data-req="m1"]:not(.dr-look)')[0].textContent), 'Resolved closes the request (an in-app resolve)');
@@ -6291,6 +6293,7 @@ test('E4 DOM (cycle 25, ST1): "Replies to check" leads the Dept Requests tab —
   // Someone else answered first: the view refreshes.
   const before = reads;
   h.read('drLookAnswerClick_')(btn('i2', 'resolved'));
+  h.read('drResolveAskGo_')();
   h.run.flushSuccess({ success: false, stale: true, error: 'This reply was already answered — the list will refresh.' }, 'answerDeptReplyLook');
   h.flushTimers();
   assert.ok(reads > before, 'a stale answer re-reads the tab');
@@ -21019,4 +21022,113 @@ test('28post Batch 2 DOM: the email link\'s page — the comment goes with the b
   p.$('rp-go').click();
   p.calls[2].ok({ heading: 'Marked resolved — thank you!', message: 'Done.' });
   assert.ok(p.$('rp-go').style.display === 'none' && p.$('rp-box').style.display === 'none' && /thank you/.test(p.$('rp-h').textContent));
+});
+
+section('28post Batch 3 — Urgent = an urgent Dept Request (operator 2026-12-22)');
+
+test('28post Batch 3 DOM: an urgent request leads the list with the word and its colour; Mark resolved without a comment sends nothing, says why and keeps the dialog; with one it is sent', () => {
+  const h = b2Boot_([b12DrItem('a', 3000, { patientTrx: 'A · TRX 11111' }), b12DrItem('u', 1000, { patientTrx: 'U · TRX 22222', urgent: true })]);
+  const cards = h.$$('.dr-reqs .sp-task[data-req]');
+  assert.deepStrictEqual(cards.map((c) => c.getAttribute('data-req')), ['u', 'a'], 'the older urgent one is first');
+  assert.ok(/Urgent/.test(cards[0].querySelector('.dr-urgent-pill').textContent) && cards[0].classList.contains('dr-urgent') && !cards[1].querySelector('.dr-urgent-pill'), 'the word, not the colour alone');
+  assert.ok(/urgent first, then longest open first/.test(h.$('.dr-list-h').textContent), h.$('.dr-list-h').textContent);
+  h.read('drResolveClick_')(h.rbtn('u'));
+  const ov = () => h.$('#dr-resolve-overlay');
+  assert.ok(/Mark this urgent request resolved/.test(ov().textContent) && /required/.test(ov().querySelector('label').textContent) && h.$('#dr-res-need').hidden);
+  ['', ' . '].forEach((v) => {
+    h.$('#dr-res-note').value = v;
+    h.read('drResolveAskGo_')();
+    assert.ok(ov() && h.dcall().length === 0 && !h.$('#dr-res-need').hidden && h.document.activeElement === h.$('#dr-res-note') && h.$('#dr-res-note').getAttribute('aria-invalid') === 'true', 'THE RULE: clicked with no comment — not resolved, nothing sent');
+  });
+  h.read('closeOverlay')(ov(), { discard: true });
+  assert.ok(!ov() && h.dcall().length === 0 && !h.rbtn('u').disabled, 'left without one: still open');
+  drPress_(h, h.rbtn('u'), 'Delivered');
+  assert.deepStrictEqual(Array.from(h.dcall()[0].args), ['u', 'Delivered']);
+  // One the page did not know was urgent: the server refuses, the next ask requires it, nothing typed is lost.
+  drPress_(h, h.rbtn('a'));
+  h.run.pending('resolveDeptRequest').filter((c) => c.args[0] === 'a')[0].success({ success: false, needsComment: true, error: 'This request is urgent, so it needs a comment.' });
+  assert.ok(/needs a comment/.test(h.dtoasts()) && !h.rbtn('a').disabled);
+  h.read('drResolveClick_')(h.rbtn('a'));
+  assert.ok(/required/.test(ov().querySelector('label').textContent));
+});
+
+test('28post Batch 3 DOM (FO-28-76): Resolved under Replies to check asks for the comment — closing answers nothing, a redraw behind the dialog is followed, the comment is sent; Still open asks nothing', () => {
+  const look = { replyVerdict: 'needs-look', repliedAt: 'Oct 15', repliedMs: 1000, replyReason: 'ack', replyReasonLabel: 'x' };
+  const h = b2Boot_([b12DrItem('p', 3000, Object.assign({}, look, { patientTrx: 'P · TRX 1' })), b12DrItem('u', 1000, Object.assign({}, look, { patientTrx: 'U · TRX 2', repliedMs: 9000, urgent: true }))]);
+  const btn = (id, a) => h.$('#dr-looks .dr-look[data-req="' + id + '"] button[data-dr-look="' + a + '"]');
+  assert.deepStrictEqual(h.$$('#dr-looks .dr-look').map((n) => n.getAttribute('data-req')), ['u', 'p'], 'the urgent one first, though it waited less');
+  h.read('drLookAnswerClick_')(btn('u', 'resolved'));
+  h.read('drResolveAskGo_')();
+  assert.ok(h.$('#dr-resolve-overlay') && h.run.pending('answerDeptReplyLook').length === 0, 'urgent: required here too');
+  h.read('closeOverlay')(h.$('#dr-resolve-overlay'), { discard: true });
+  assert.ok(h.run.pending('answerDeptReplyLook').length === 0 && !btn('u', 'resolved').disabled, 'closed: still waiting');
+  const old = btn('p', 'resolved');
+  h.read('drLookAnswerClick_')(old);
+  h.read('drRerender_')();
+  assert.ok(old !== btn('p', 'resolved'), 'non-vacuous: redrawn');
+  h.$('#dr-res-note').value = 'Refund issued';
+  h.read('drResolveAskGo_')();
+  assert.ok(btn('p', 'resolved').disabled && btn('p', 'open').disabled, 'the row on the page locks');
+  const call = h.run.pending('answerDeptReplyLook')[0];
+  assert.deepStrictEqual(Array.from(call.args), ['p', 'resolved', 'Refund issued']);
+  h.run.flushFailure(new Error('quota'), 'answerDeptReplyLook');
+  h.read('drLookAnswerClick_')(btn('p', 'resolved'));
+  assert.strictEqual(h.$('#dr-res-note').value, 'Refund issued', 'a failed attempt gives it back');
+  h.read('drResolveAskGo_')();
+  h.run.flushSuccess({ success: true, answer: 'resolved', replyNote: 'It includes your comment.' }, 'answerDeptReplyLook');
+  assert.ok(/It includes your comment/.test(h.dtoasts()) && !btn('p', 'open'));
+  h.read('drLookAnswerClick_')(btn('u', 'open'));
+  assert.deepStrictEqual(Array.from(h.run.pending('answerDeptReplyLook')[0].args), ['u', 'open', '']);
+});
+
+test('28post Batch 3 DOM: the Urgent flag follows the Issue — on when it says urgent, off again when the word goes; the rep\'s own press wins for that note, through a restore; a new note starts fresh; a fast save is not missed', () => {
+  const h = bootLog();
+  const on = () => h.read("cnGetFormFlags_(document.getElementById('cn-active-form'))").indexOf('urgent') >= 0;
+  const type = (t) => { h.setField('cn-fld-issue', t); h.read('cnSyncUrgentFlag_')(); };
+  const flagBtn = h.$('.flag-btn[data-flag="urgent"]');
+  type('not urgent'); assert.ok(!on());
+  type('Out of supplies, urgent'); assert.ok(on() && flagBtn.getAttribute('aria-pressed') === 'true');
+  assert.ok(/Flagged Urgent/.test(h.$('#toast-stack').textContent), 'said');
+  type('Out of supplies'); assert.ok(!on(), 'the word went, and so does the flag it set');
+  type('urgent refill'); flagBtn.click(); assert.ok(!on());
+  type('urgent refill please'); assert.ok(!on(), 'THE RULE: turned off by hand stays off');
+  flagBtn.click(); type('refill'); assert.ok(on(), 'turned on by hand is never taken back');
+  // A restored draft whose Issue says urgent without the flag was turned off by hand.
+  h.read('cnApplyStickyDraft_')({ values: { issue: 'urgent refill' }, flags: ['action'] });
+  h.read('cnSyncUrgentFlag_')(); assert.ok(!on());
+  // A new note answers for itself; a save before the pause still flags.
+  h.read('cnClearActiveForm_')();
+  h.setField('cn-fld-issue', 'URGENT: no tubing');
+  h.window.cnSubmitActiveForm_();
+  assert.ok(Array.from(h.run.pending('submitCallNote')[0].args[0].flags).indexOf('urgent') >= 0, 'a save inside the pause');
+  assert.ok(!on(), 'the form that follows is clear');
+});
+
+test('28post Batch 3 DOM: the composer\'s Urgent box starts as the note\'s flag, says what it does, is ticked when the Issue there gains the word unless answered by hand, and rides the preview; an edited card that says urgent is flagged', () => {
+  const h = bootLog([noteFixture({ noteId: 'n1', issue: 'Late order' }), noteFixture({ noteId: 'n2', issue: 'x', subformData: { flags: ['urgent'], urgent: false } })]);
+  const box = () => h.$('#cnC-urgent'), hint = () => h.$('#cnC-urgent-hint');
+  h.window.cnOpenEmailComposer_('n2');
+  assert.ok(box().checked && !hint().hidden && /only be resolved with a comment/.test(hint().textContent), 'the note\'s flag decides');
+  h.read('cnCloseComposerModal_')();
+  h.window.cnOpenEmailComposer_('n1');
+  assert.ok(!box().checked && hint().hidden);
+  const issue = h.$('#cnC-nr-issue');
+  const type = (t) => { issue.textContent = t; h.read('cnComposerNoteEdited_')(issue); };
+  type('Late order, urgent');
+  assert.ok(box().checked && !hint().hidden, 'ticked');
+  assert.strictEqual(box().getAttribute('onchange'), 'cnComposerUrgentChanged_(this.checked, true)', 'a press on the box is the rep\'s answer');
+  h.read('cnComposerUrgentChanged_')(false, true);
+  type('Late order, very urgent');
+  assert.ok(!box().checked && hint().hidden, 'answered by hand: left alone');
+  h.read('cnComposerUrgentChanged_')(true, true);
+  h.read('cnComposerRunPreview_')();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail')[0].args[1].urgent, true);
+  h.read('cnCloseComposerModal_')();
+  // The card's own editor.
+  h.read('cnBeginEdit_')('n1');
+  h.$('#cnE-issue-n1').value = 'Now urgent';
+  h.read('cnSaveEdit_')('n1');
+  h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', issue: 'Now urgent' }) }, 'updateCallNote');
+  assert.deepStrictEqual(Array.from(h.run.pending('setCallNoteFlag')[0].args), ['n1', 'urgent', null]);
+  assert.ok(/flagged Urgent/.test(h.$('#toast-stack').textContent));
 });

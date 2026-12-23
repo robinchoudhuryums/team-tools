@@ -1181,6 +1181,10 @@ function cleanupTestData() {
   try {
     _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: DeptResolveComments sweep skipped: ' + e.message); }
+  // 28post Batch 3 — an urgent mark, by the same key.
+  try {
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_URGENT_TAB), 'TEST_', 1, 2);
+  } catch (e) { Logger.log('cleanupTestData: DeptRequestUrgent sweep skipped: ' + e.message); }
   try {
     _cleanupRowsByPrefix(ss.getSheetByName(CLIENT_ERRORS_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: ClientErrors sweep skipped: ' + e.message); }
@@ -7443,6 +7447,14 @@ function test_deptReq_incomingAndMemberResolve() {
     _assertTrue(res && Array.isArray(res.incoming), 'incoming array present');
     _assertTrue(res.incoming.some(function (it) { return it.requestId === 'TEST_DR_INC'; }),
       'the open request to my dept appears in Incoming');
+    // 28post Batch 3 — marked urgent: listed as such, and refused without a comment.
+    drUrgentMark_('TEST_DR_INC', true, 'o@x.com');
+    drBumpCacheGen_();
+    _asUser(_TEST_INDIA_EMAIL, function () { res = getDeptRequests(); });
+    _assertTrue(res.incoming.some(function (it) { return it.requestId === 'TEST_DR_INC' && it.urgent === true; }), 'the urgent mark rides the list');
+    let nr; _asUser(_TEST_INDIA_EMAIL, function () { nr = resolveDeptRequest('TEST_DR_INC', '  '); });
+    _assertTrue(nr.success === false && nr.needsComment === true, 'an urgent request is not resolved without a comment');
+    _assertEq(drStatus_(drFindRowByReqId_(sh, 'TEST_DR_INC').row), 'open', 'and stays open');
     let rr; _asUser(_TEST_INDIA_EMAIL, function () { rr = resolveDeptRequest('TEST_DR_INC', '=1+1 shipped\nTuesday'); });
     _assertEq(rr.success, true, 'a receiving-dept member can resolve an incoming request');
     // 28post Batch 2 — the comment is kept as typed (never a formula) and read back for this request.
@@ -7461,6 +7473,7 @@ function test_deptReq_incomingAndMemberResolve() {
     invalidateRosterCache_();
     _cleanupRowsByPrefix(sh, 'TEST_DR_', DR.REQ_ID, 2);   // F-22: by key, never by position
     _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB), 'TEST_DR_', 1, 2);
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_URGENT_TAB), 'TEST_DR_', 1, 2);
     drBumpCacheGen_();   // and again on the way out — no later read may see the deleted row
   }
 }

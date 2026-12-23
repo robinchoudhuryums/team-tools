@@ -555,8 +555,17 @@ const SCENARIOS = [
   ['deptreq-bulk-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "drSetView_('open');drSelAll_(true)"],
   // 28post Batch 2 — Mark resolved's dialog with its optional comment, and the
   // comment read back at the top of the request's Expand.
-  ['deptreq-resolve-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "var b=document.querySelector('.sp-task[data-req]:not(.dr-look) .sp-resolve');drResolveClick_(b);document.getElementById('dr-res-note').value='Shipped today, tracking 1Z 999. The driver will call before noon.';"],
-  ['deptreq-resolve-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "var b=document.querySelector('.sp-task[data-req]:not(.dr-look) .sp-resolve');drResolveClick_(b);document.getElementById('dr-res-note').value='Shipped today, tracking 1Z 999. The driver will call before noon.';"],
+  ['deptreq-resolve-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "drSetView_('open');var b=document.querySelector('.sp-task[data-req=r2]:not(.dr-look) .sp-resolve');drResolveClick_(b);document.getElementById('dr-res-note').value='Shipped today, tracking 1Z 999. The driver will call before noon.';"],
+  ['deptreq-resolve-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "drSetView_('open');var b=document.querySelector('.sp-task[data-req=r2]:not(.dr-look) .sp-resolve');drResolveClick_(b);document.getElementById('dr-res-note').value='Shipped today, tracking 1Z 999. The driver will call before noon.';"],
+  // 28post Batch 3 — an urgent request: its dialog after a press with no comment;
+  // the managers' first view, where it leads; the composer's Urgent box and preview.
+  ['deptreq-urgent-need-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "drSetView_('open');drResolveClick_(document.querySelector('.sp-task[data-req=r1]:not(.dr-look) .sp-resolve'));drResolveAskGo_();"],
+  ['deptreq-urgent-need-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "drSetView_('open');drResolveClick_(document.querySelector('.sp-task[data-req=r1]:not(.dr-look) .sp-resolve'));drResolveAskGo_();"],
+  ['deptreq-urgent-list-dark-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'dark', '', "drSetView_('open')"],
+  ['deptreq-urgent-list-light-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'light', '', "drSetView_('open')"],
+  ['composer-urgent-light-wide', { tool: 'callNotes' }, WIDE, 'light', '', "cnOpenEmailComposer_(CN_STATE.rollingNotes[0].noteId);cnComposerUrgentChanged_(true, true);"],
+  ['composer-urgent-dark-mobile', { tool: 'callNotes' }, MOBILE, 'dark', '', "cnOpenEmailComposer_(CN_STATE.rollingNotes[0].noteId);cnComposerUrgentChanged_(true, true);"],
+  ['composer-urgent-preview-light-wide', { tool: 'callNotes' }, WIDE, 'light', '', "cnOpenEmailComposer_(CN_STATE.rollingNotes[0].noteId);cnComposerUrgentChanged_(true, true);CN_STATE.composer.selections.updateInfo='Close Order';cnComposerRunPreview_();"],
   ['deptreq-said-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "drSetView_('mine');drResolveClick_(document.querySelector('.sp-task[data-req=r2] .sp-resolve'));document.getElementById('dr-res-note').value='Shipped today, tracking 1Z 999.\\nThe driver will call before noon.';drResolveAskGo_();setTimeout(function(){drExpand_(document.querySelector('.dr-expand[data-req=r2]'));},300);"],
   ['deptreq-how-light-tablet', { tool: 'callNotes', tab: 'metricsDeptReq' }, TABLET, 'light', '', "drToggleHow_(document.querySelector('.dr-how-toggle'))"],
   // DR1 (operator 2026-11-09): the manager's Audit list — the range, the filters, Copy table / Download CSV and the

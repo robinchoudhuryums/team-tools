@@ -1857,6 +1857,7 @@
     font-family: var(--mono); font-size: 10px; letter-spacing: .12em;
     text-transform: uppercase; color: var(--muted);
   }
+  .cn-urgent-hint { margin: 4px 0 0 21px; font-size: 11.5px; line-height: 1.4; color: var(--danger-deep); }
   .cn-nr-dirty { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--warning-deep); }
   .cn-nr-save {
     appearance: none; border: 1px solid var(--accent-ink); background: var(--accent-ink);
@@ -3438,7 +3439,7 @@ function cnRenderActiveForm_() {
             <button type="button" class="flag-btn action"   data-flag="action"   aria-pressed="false" aria-label="Flag for action" title="Flag for action (follow-up)">${icon('flag', 12)}<span class="flag-lbl">Action</span></button>
             <button type="button" class="flag-btn training" data-flag="training" aria-pressed="false" aria-label="Flag for training" title="Flag for training (need clarification)">${icon('bulb', 12)}<span class="flag-lbl">Training</span></button>
             <button type="button" class="flag-btn review"   data-flag="review"   aria-pressed="false" aria-label="Review candidate" title="Review candidate (great call — worth a 5-star ask)">${icon('thumbsUp', 12)}<span class="flag-lbl">Review</span></button>
-            <button type="button" class="flag-btn urgent"   data-flag="urgent"   aria-pressed="false" aria-label="Mark urgent" title="Mark urgent">${icon('warning', 12)}<span class="flag-lbl">Urgent</span></button>
+            <button type="button" class="flag-btn urgent"   data-flag="urgent"   aria-pressed="false" aria-label="Mark urgent" title="Mark urgent — an email sent from this note is marked URGENT, and its request needs a comment to resolve. Set by itself when the Issue says “urgent”.">${icon('warning', 12)}<span class="flag-lbl">Urgent</span></button>
           </div>
           <!-- Round-1 pilot #2 — call-direction toggle. NOT a flag (identity is
                data-direction, never data-flag — the flag writer + server flags[]
@@ -3532,6 +3533,7 @@ function cnWireActiveForm_() {
       if (idx >= 0) cur.splice(idx, 1);
       else cur.push(flag);
       cnSetFormFlags_(form, cur);
+      if (flag === 'urgent') cnUrgentByHand_(form);   // 28post Batch 3
       // §7 pop — quick scale feedback when a flag is switched ON.
       if (cur.indexOf(flag) >= 0) { btn.classList.remove('popping'); void btn.offsetWidth; btn.classList.add('popping'); }
       // Persist immediately so a tab close right after a flag toggle doesn't
@@ -3743,6 +3745,7 @@ function cnWireActiveForm_() {
         clearTimeout(_cnTagSuggestTimer);
         _cnTagSuggestTimer = setTimeout(function () {
           cnApplyAutoTags_();      // rules ADD their tag (removable chip)
+          cnSyncUrgentFlag_();     // 28post Batch 3: the Issue says "urgent"
           cnRefreshTagSuggest_();  // vocabulary matches stay one-click offers
         }, 500);
       }
@@ -3914,6 +3917,7 @@ function cnRestoreFromSnapshot_(snap) {
     }
     if (Array.isArray(snap.tags)) cnSetFormTags_(form, snap.tags);
     cnSetFormDirection_(form, snap.direction || '');   // Round-1 #2
+    cnUrgentByHand_(form);   // 28post Batch 3: the snapshot's flags are the rep's answer
   }
   cnSetFieldValue_('cn-fld-training-q', snap.trainingQ || '');
   cnSetFieldValue_('cn-fld-review-c', snap.reviewC || '');   // Round-1 #1
@@ -3974,6 +3978,8 @@ function cnClearActiveForm_(opts) {
   // set and no dismissals (the dismissal was an answer about the old note).
   CN_STATE.autoTagApplied = [];
   CN_STATE.autoTagDismissed = [];
+  CN_STATE.urgentAuto = false;        // 28post Batch 3: the same, for the Urgent flag
+  CN_STATE.urgentDismissed = false;
   const cb = document.getElementById('cn-fld-callback');
   if (cb) cb.focus();
 }
@@ -4317,6 +4323,47 @@ function cnApplyAutoTags_() {
   cnPersistActiveFormDraft_();
 }
 
+// 28post Batch 3 (operator 2026-12-22) — the Urgent flag turns itself on when
+// the Issue says "urgent". The rep's own press wins for that note.
+/** PURE (Node-pinned) — does the text say the whole word "urgent", and not to
+ *  deny it ("not urgent", "non-urgent", "isn't that urgent", "no longer
+ *  urgent")? "urgently" and "insurgent" are other words. */
+function cnIssueSaysUrgent_(text) {
+  const t = String(text == null ? '' : text).toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  const re = /(^|[^a-z0-9])urgent(?![a-z0-9])/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const before = t.slice(0, m.index) + m[1];
+    if (!/(^|[^a-z])(not|non|no|never|nothing|[a-z]+n't|isnt|wasnt)([\s-]+(an?|at all|all that|that|very|so|too|really|super|longer|be|being|it|is|as|considered|marked))*[\s-]*$/.test(before)) return true;
+  }
+  return false;
+}
+/** Keep the active form's Urgent flag in step with its Issue: on when the Issue
+ *  gains the word (said in a toast), off again if the word goes and the flag
+ *  was set here. A flag the rep set or cleared by hand is left alone. */
+function cnSyncUrgentFlag_() {
+  const form = document.getElementById('cn-active-form');
+  if (!form) return;
+  const says = cnIssueSaysUrgent_(cnGetFieldValue_('cn-fld-issue'));
+  const cur = cnGetFormFlags_(form), has = cur.indexOf('urgent') >= 0;
+  if (!says) CN_STATE.urgentDismissed = false;
+  if (says && !has && !CN_STATE.urgentDismissed) {
+    CN_STATE.urgentAuto = true;
+    cnSetFormFlags_(form, cur.concat('urgent'));
+    showToast('Flagged Urgent — the Issue says “urgent”. Press the flag to turn it off.', 'toast-info');
+  } else if (!says && has && CN_STATE.urgentAuto) {
+    CN_STATE.urgentAuto = false;
+    cnSetFormFlags_(form, cur.filter(function (f) { return f !== 'urgent'; }));
+  } else return;
+  cnPersistActiveFormDraft_();
+}
+/** The flags as they stand are the rep's answer: an Issue that says "urgent"
+ *  without the flag stays unflagged, and a set flag is not taken back. */
+function cnUrgentByHand_(form) {
+  CN_STATE.urgentAuto = false;
+  CN_STATE.urgentDismissed = cnGetFormFlags_(form).indexOf('urgent') < 0 && cnIssueSaysUrgent_(cnGetFieldValue_('cn-fld-issue'));
+}
+
 let _cnTagSuggestTimer = null;
 function cnRefreshTagSuggest_() {
   const host = document.getElementById('cn-tag-suggest');
@@ -4388,6 +4435,7 @@ function cnApplyStickyDraft_(data) {
       cnSetFormTags_(form, data.tags);
     }
     if (data.direction) cnSetFormDirection_(form, data.direction);   // Round-1 #2
+    cnUrgentByHand_(form);   // 28post Batch 3: a restored draft keeps the flags it was left with
   }
   if (data.trainingQ) cnSetFieldValue_('cn-fld-training-q', data.trainingQ);
   if (data.reviewC) cnSetFieldValue_('cn-fld-review-c', data.reviewC);   // Round-1 #1
@@ -4687,6 +4735,7 @@ function cnSubmitActiveForm_(opts) {
     return;
   }
   const requestedView = currentView;
+  cnSyncUrgentFlag_();   // 28post Batch 3: a save inside the input debounce is not missed
   const payload = cnReadActiveForm_();
   if (!payload.callback && !payload.caller && !payload.patientAndTrx && !payload.issue && !payload.resolution) {
     showToast('Note is empty — fill at least one field', 'toast-warn');
@@ -7465,6 +7514,9 @@ function cnSaveEdit_(noteId) {
   };
   var saveBtn = document.querySelector('[data-note-id="' + noteId + '"] [data-cn-action="save-edit"]');
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+  // 28post Batch 3: an edit that makes the Issue say "urgent" flags the note.
+  const was = cnFindNoteAnywhere_(noteId);
+  const nowUrgent = !!was && cnIssueSaysUrgent_(payload.issue) && !cnIssueSaysUrgent_(was.issue);
   cnMutBegin_();   // F22 (cycle 25): a live refresh in flight now predates this write
   google.script.run
     .withSuccessHandler(function (res) {
@@ -7477,7 +7529,9 @@ function cnSaveEdit_(noteId) {
       CN_STATE.editingNoteId = null;
       cnReRenderActiveView_();
       cnRenderFilterBar_();
-      showToast('Saved', 'toast-success');
+      const flagIt = nowUrgent && !cnIsUrgent_(res.note);
+      showToast(flagIt ? 'Saved · flagged Urgent — the Issue says “urgent”' : 'Saved', 'toast-success');
+      if (flagIt) cnToggleUrgent_(noteId);
     })
     .withFailureHandler(function (err) {
       cnMutEnd_();
@@ -8135,6 +8189,7 @@ function cnLoadComposerDefaults_(note) {
     // stored departments (the base object above — that is the note's data,
     // not a cross-note guess); a first compose starts with none selected.
     if (!Array.isArray(base.departments)) base.departments = [];
+    base.urgent = cnIsUrgent_(note);   // 28post Batch 3: the note's own flag decides
     return base;
   }
   return {
@@ -8142,6 +8197,7 @@ function cnLoadComposerDefaults_(note) {
     individualEmail: '',
     updateInfo: navTpl || '',
     callbackNeeded: false,
+    urgent: false,
     overwriteResolution: false,
     shippingDetails: null,
     closeDetails: null,
@@ -8341,6 +8397,14 @@ function cnRenderComposerFormStep_() {
             Callback Requested
           </label>
         </div>
+        <div style="margin-top:8px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)">
+          <input type="checkbox" id="cnC-urgent" ${c.selections.urgent ? 'checked' : ''} aria-describedby="cnC-urgent-hint"
+                 style="width:auto;margin:0" onchange="cnComposerUrgentChanged_(this.checked, true)">
+          <label for="cnC-urgent" style="margin:0;letter-spacing:0;text-transform:none;font-family:var(--ui);font-weight:400;color:var(--ink);font-size:12px">
+            Urgent
+          </label>
+        </div>
+        <p class="cn-urgent-hint" id="cnC-urgent-hint"${c.selections.urgent ? '' : ' hidden'}>The email is marked URGENT, the request is listed first, and it can only be resolved with a comment saying how.</p>
       </div>
 
       <div id="cnC-subforms" style="margin-top:14px"></div>
@@ -8447,6 +8511,11 @@ function cnComposerNoteEdited_(el) {
     const node = document.getElementById('cnC-nr-' + f.key);
     if (node) node.classList.toggle('is-changed', dirty.indexOf(f.key) >= 0);
   });
+  // 28post Batch 3: an Issue edited here to say "urgent" ticks Urgent, unless
+  // the box was already answered by hand.
+  const cU = CN_STATE.composer, issueEl = document.getElementById('cnC-nr-issue');
+  if (cU && issueEl && !cU.urgentAnswered && !cU.selections.urgent && dirty.indexOf('issue') >= 0 &&
+      cnIssueSaysUrgent_(issueEl.textContent) && !cnIssueSaysUrgent_(cU.note && cU.note.issue)) cnComposerUrgentChanged_(true);
   const bar = document.getElementById('cnC-nr-dirty');
   if (!bar) return;
   bar.innerHTML = dirty.length
@@ -8593,6 +8662,16 @@ function cnComposerUpdateInfoChanged_() {
   cnRenderSubforms_();
 }
 
+/** 28post Batch 3 — the composer's Urgent box; `byHand` = the rep's own press. */
+function cnComposerUrgentChanged_(checked, byHand) {
+  const c = CN_STATE.composer;
+  if (!c) return;
+  c.selections.urgent = !!checked;
+  if (byHand) c.urgentAnswered = true;
+  const box = document.getElementById('cnC-urgent'), hint = document.getElementById('cnC-urgent-hint');
+  if (box) box.checked = !!checked;
+  if (hint) hint.hidden = !checked;
+}
 function cnComposerCallbackChanged_(checked) {
   const c = CN_STATE.composer; if (!c) return;
   c.selections.callbackNeeded = !!checked;
@@ -9669,6 +9748,8 @@ function cnComposerSend_() {
         });
         // Batch B: the send added its tool's tag on the server — the card shows it now.
         if (Array.isArray(res.tags)) sentNote.subformData.tags = res.tags.slice();
+        // 28post Batch 3: its Urgent flag reads as the email went out.
+        if (Array.isArray(res.flags)) sentNote.subformData.flags = res.flags.slice();
         cnReplaceNoteInState_(sentNote);
       }
       // Save & Compose transaction completes on SEND: clear the form now

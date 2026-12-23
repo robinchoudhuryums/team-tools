@@ -632,6 +632,7 @@ const DR_REPLY_REASONS = {
   ack: 'the reply only acknowledges the email',
   empty: 'the reply has no new text of its own',
   unattributed: 'the thread is shared with another request and the reply does not name this one',
+  urgent: 'the request is urgent, so a person records how it was resolved',   // 28post Batch 3 — a reply that would have resolved it
 };
 // The answers people give a 'needs-look' (E4): one row each, PHI-free — the
 // request id, the rule that held the reply back, the answer and who gave it.
@@ -677,6 +678,15 @@ const DR_COMMENTS_HEADERS = ['Timestamp', 'RequestId', 'Comment', 'By', 'Via'];
 const DR_COMMENTS_TEXT_IDX = [0, 1, 2, 3, 4];
 const DR_COMMENT_MAX = 500;
 const DR_COMMENTS_SHOWN = 5;   // the newest a request's Expand shows (a reopened request can hold several)
+// 28post Batch 3 (operator 2026-12-22) — an URGENT request: its email carries the
+// [URGENT] subject and a red banner, it is listed first, and it can only be
+// resolved WITH a comment saying how. The mark is an APPEND-ONLY row in its own
+// tab (never a DeptRequests column, as above), the latest row per request
+// winning: a re-send marks it urgent, or takes the mark off. Ids only.
+const DR_URGENT_TAB = 'DeptRequestUrgent';
+const DR_URGENT_HEADERS = ['Timestamp', 'RequestId', 'Urgent', 'By'];
+const DR_URGENT_SUBJECT = '[URGENT] ';
+const DR_URGENT_COMMENT_MSG = 'This request is urgent, so it needs a comment saying how it was resolved. It is still open — add the comment and mark it resolved again.';
 // DR1 (operator 2026-11-09) — the audit list and its "Checked in CRM" marks.
 // A mark is an APPEND-ONLY row in its own tab of the Dept Requests store (the
 // QaExemptions shape: the latest row per request wins), never a new

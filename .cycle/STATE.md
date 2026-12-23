@@ -5,7 +5,7 @@ Cycle: 28 — closed 2026-12-17 (reflected net +24 (26 prod fixes − 2 new fail
 Phase: implement
 Scope: 28post — between-cycles operator work after cycle 28: the operator's plan of 2026-12-22 (KPI colours, Dept Request comments, Urgent and Escalation flags, the OOP email tool, Coaching links, badges)
 Test Command: manual
-Estimates: 28post Batch 1 (KPI colours — five bands for Transfer % and coverage, editable under Admin → Config; the Stats page coloured like the Dashboard cards): M (~4 h) — written before the first edit · 28post Batch 2 (Dept Request resolve comment — the email link's confirm page and the in-app Mark resolved, into the automatic reply, kept in its own append-only tab): M (~5 h) — written before the first edit
+Estimates: 28post Batch 1 (KPI colours — five bands for Transfer % and coverage, editable under Admin → Config; the Stats page coloured like the Dashboard cards): M (~4 h) — written before the first edit · 28post Batch 2 (Dept Request resolve comment — the email link's confirm page and the in-app Mark resolved, into the automatic reply, kept in its own append-only tab): M (~5 h) — written before the first edit · 28post Batch 3 (Urgent = an urgent Dept Request — banner, subject, marked and sorted first, a comment required to resolve; plus FO-28-76, the comment on Replies to check → Resolved): L (~7.5 h) — written before the first edit
 Subsystem cycles since last Seams audit: 2 — the Cycle 28 reflect (1 after the Cycle 27 reflect) (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
 Updated: 2026-12-23 (28post Batches 1 and 2 done)
 

@@ -5090,11 +5090,13 @@ function sendManagerBriefEmail_(toEmail, sections, d, todayIso) {
     if (s.key === 'urgent') {
       html += table(d.urgent.map(function (n) {
         return row2('<strong>' + esc_(n.repName) + '</strong> · ' + esc_(n.caller || n.patientAndTrx || '—') +
-          (n.issue ? '<br><span style="color:' + P.muted + ';font-size:12px;">' + cnFmtEmailHtml_(esc_(n.issue)) + '</span>' : ''),
+          (n.issue ? '<br><span style="color:' + P.muted + ';font-size:12px;">' + cnFmtEmailHtml_(esc_(n.issue)) + '</span>' : '') +
+          (n.urgentRequest ? '<br><span style="color:' + P.dangerDeep + ';font-size:12px;font-weight:600;">' + esc_(n.urgentRequest) + '</span>' : ''),   // 28post Batch 3
           n.dateLocal || '');
       }).join(''));
       text += d.urgent.map(function (n) {
-        return '  ' + (n.dateLocal || '') + '  ' + n.repName + ' · ' + (n.caller || n.patientAndTrx || '—') + (n.issue ? ' — ' + n.issue : '');
+        return '  ' + (n.dateLocal || '') + '  ' + n.repName + ' · ' + (n.caller || n.patientAndTrx || '—') + (n.issue ? ' — ' + n.issue : '') +
+          (n.urgentRequest ? ' (' + n.urgentRequest + ')' : '');
       }).join('\n');
     } else if (s.key === 'missed') {
       html += table(d.missed.map(function (e) {
@@ -5220,6 +5222,7 @@ function sendManagerDailyBrief() {
     if (!Array.isArray(urgentAgg) && (urgentAgg.skippedReps || []).length) {
       fail('urgent notes (' + urgentAgg.skippedReps.length + ' rep Sheet(s) unreadable)', 'flagDigests');
     }
+    if (!Array.isArray(urgentAgg) && urgentAgg.requestsUnread) fail('which urgent requests are still open', 'flagDigests');   // 28post Batch 3
     const training    = src('overdue training', 'trainingOverdue', function () { return trainOverdueForRoster_(todayIso); });
     const docs        = src('unsigned documents', 'trainingOverdue', function () { return empDocsOverdueAll_(todayIso); });
     const coaching    = src('un-acknowledged coaching', 'trainingOverdue', function () { return coachUnackedAll_(Date.now()); });

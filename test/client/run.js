@@ -8277,7 +8277,7 @@ test('batch-2: cross-rep walks carry skippedReps and never cache a partial round
   // it" check was wrong on first write — taxonomy/trends attach the field to
   // a result object built lines above the return).
   [['managerAggregateFlagged_', /return \{ flagType, results, skippedReps \};/],
-   ['managerAggregateUrgent_', /return \{ results, skippedReps \};/],
+   ['managerAggregateUrgent_', /return \{ results, skippedReps, requestsUnread \};/],
    ['managerSearchCallNotes', /return \{ results, skippedReps, total: total, truncated: total > results\.length \};/],   // F30 (cycle 25): + the cap
    ['getCallNotesTagTaxonomy', /skippedReps: skippedReps/],
    ['getCallNotesTagTrends', /out\.skippedReps = skippedReps;/]].forEach(([fn, re]) => {
@@ -10649,7 +10649,7 @@ test('auto-tag: rules ADD, dismissal sticks, session resets with the form', () =
   // note text never leaves the browser (the INV-119 posture). Strip comments
   // before matching (INV-188 — the wiring lines carry trailing comments).
   const ncc = cn.replace(/\/\/[^\n]*/g, '');
-  assert.ok(/cnApplyAutoTags_\(\);\s*\n\s*cnRefreshTagSuggest_\(\);/.test(ncc),
+  assert.ok(/cnApplyAutoTags_\(\);\s*\n\s*cnSyncUrgentFlag_\(\);\s*\n\s*cnRefreshTagSuggest_\(\);/.test(ncc),
     'auto-apply rides the existing Issue/Resolution debounce');
 });
 
@@ -11937,7 +11937,7 @@ test('load-time sweep: DR result cache + SWR enters, timeoff rides calNavTo_ (op
   // cache it). The gen salt is bumped by every mutation so a resolve/new
   // request reaches the next read; the put is success-only (INV-129).
   const dr = nc(extractRawFunction('Code.js', 'getDeptRequests'));
-  assert.ok(/dept_req_v3:' \+ emp\.id \+ ':' \+ drCacheGen_\(\)/.test(dr), 'per-caller key + generation salt (v3: 22post D added the reply fields + recentResolved)');
+  assert.ok(/dept_req_v4:' \+ emp\.id \+ ':' \+ drCacheGen_\(\)/.test(dr), 'per-caller key + generation salt (v4: 28post Batch 3 added the urgent mark)');
   assert.ok(/payload\.length <= 90000/.test(dr), 'oversized payloads skip the put');
   const code = nc(serverSource());
   const bumps = (code.match(/drBumpCacheGen_\(\);/g) || []).length;
@@ -30914,8 +30914,9 @@ test('A-6: Dept Requests sort + date range — open first, newest by default; a 
   ];
   assert.deepStrictEqual(rows.slice().sort(ctx.drNewestOpenFirst_).map((r) => r.id), ['new-open', 'old-open', 'undated', 'new-res'],
     'the server orders mine open-first then newest, so the list cap keeps the newest');
-  assert.ok(/mine\.sort\(drNewestOpenFirst_\)/.test(stripJsComments_(extractRawFunction('Code.js', 'getDeptRequests'))), 'getDeptRequests uses it before the cap');
+  assert.ok(/mine\.sort\(drUrgentFirst_\(drNewestOpenFirst_\)\)/.test(stripJsComments_(extractRawFunction('Code.js', 'getDeptRequests'))), 'getDeptRequests uses it before the cap');
   const s2 = buildSandbox([]);
+  loadFunction(s2, 'metrics/script_deptrequests.html', 'drOpenUrgent_');
   const cmp = loadFunction(s2, 'metrics/script_deptrequests.html', 'drSortCmp_');
   const ids = (k) => rows.slice().sort(cmp(k)).map((r) => r.id);
   assert.deepStrictEqual(ids('newest'), ['new-open', 'old-open', 'undated', 'new-res']);
@@ -31440,7 +31441,7 @@ test('D-2: the hourly scan reads only open, threaded, recent requests; resolves 
   const ctx = vm.createContext({ String, Number, Object, Math, JSON, Date: Object.assign(function () {}, Date, { now: () => now }), isFinite, console,
     DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_MAX_SCAN: 4000, DR_REPLY_SCAN_DAYS: 30, DR_REPLY_SCAN_MAX: 150,
     DR_REPLY_VERDICTS: ['resolved', 'needs-look'], CONFIG: { TIMEZONE: 'UTC' },
-    getOrCreateDeptRequestsSheet_: () => sh,
+    drUrgentSet_: () => ({}), drIsUrgent_: () => false, getOrCreateDeptRequestsSheet_: () => sh,
     parseTimestampMs_: (s) => (s ? Date.parse(s + 'Z') : 0),
     drReplyDirectory_: () => ({ byDept: { billing: { addrs: ['billing@ums.com', 'dana@ums.com'], domains: ['ums.com'] } }, names: { 'dana@ums.com': 'Dana Whitfield' } }),
     drReplyExcludedBase_: () => ({ 'robin@ums.com': 1 }),
@@ -31510,7 +31511,7 @@ test('DR-3 (operator 2026-10-27): getDeptRequestReply returns the department rep
   const ctx = vm.createContext({ String, Number, Object, Math, JSON, Date, isFinite, console,
     DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_MAX_SCAN: 4000, DR_REPLY_VERDICTS: ['resolved', 'needs-look'], CONFIG: { TIMEZONE: 'UTC' },
     getEmployeeInfo_: () => ({ id: 'E9', email: 'm@ums.com' }), drCanAct_: () => allow,
-    getOrCreateDeptRequestsSheet_: () => sh,
+    drUrgentSet_: () => ({}), drIsUrgent_: () => false, getOrCreateDeptRequestsSheet_: () => sh,
     parseTimestampMs_: (x) => (x ? Date.parse(x + 'Z') : 0),
     drReplyDirectory_: () => ({ byDept: { billing: { addrs: ['billing@ums.com', 'dana@ums.com'], domains: ['ums.com'] } }, names: { 'dana@ums.com': 'Dana Whitfield' } }),
     drReplyExcludedBase_: () => ({ 'robin@ums.com': 1 }),
@@ -34756,7 +34757,7 @@ const c23DrScan_ = (rows, threads, now) => {
   const ctx = vm.createContext({ String, Number, Object, Math, JSON, Date: Object.assign(function () {}, Date, { now: () => now }), isFinite, console,
     DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_MAX_SCAN: 4000, DR_REPLY_SCAN_DAYS: 30, DR_REPLY_SCAN_MAX: 150,
     DR_REPLY_VERDICTS: ['resolved', 'needs-look'], CONFIG: { TIMEZONE: 'UTC' },
-    getOrCreateDeptRequestsSheet_: () => sh, parseTimestampMs_: (x) => (x ? Date.parse(x + 'Z') : 0),
+    drUrgentSet_: () => ({}), drIsUrgent_: () => false, getOrCreateDeptRequestsSheet_: () => sh, parseTimestampMs_: (x) => (x ? Date.parse(x + 'Z') : 0),
     drReplyDirectory_: () => ({ byDept: { billing: { addrs: ['dana@ums.com'], domains: ['ums.com'] } }, names: {} }),
     drReplyExcludedBase_: () => ({ 'robin@ums.com': 1 }),
     GmailApp: { getThreadById: (id) => { read.push(id); return threads[id] ? { getMessages: () => threads[id] } : null; } },
@@ -34813,7 +34814,7 @@ test('RES-1 (cycle 23): the resolve link changes nothing on GET — it shows a c
   // markDeptRequestResolved_: the sender's own click.
   const sh = drDSheet_([drDRow_({ REQ_ID: 'R1', BY_ID: 'E1', BY_EMAIL: 'Ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L' }),
     drDRow_({ REQ_ID: 'R2', BY_ID: 'E1', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L' })]);
-  const mctx = vm.createContext({ String, Number, Object, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
+  const mctx = vm.createContext({ drUrgentSet_: () => ({}), drIsUrgent_: () => false, String, Number, Object, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
   vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
@@ -34826,7 +34827,7 @@ test('RES-1 (cycle 23): the resolve link changes nothing on GET — it shows a c
   const page = (who, tok, status) => {
     let marks = 0;
     const out = {};
-    const c = vm.createContext({ String, JSON, Number,
+    const c = vm.createContext({ String, JSON, Number, drUrgentSet_: () => ({}), drIsUrgent_: () => false, 
       getActiveUserEmail_: () => who, getOrCreateDeptRequestsSheet_: () => ({}),
       drFindRowByReqId_: (s2, t) => (t === 'R9' ? { row: (() => { const r = new Array(18).fill(''); r[DR_D_ENUM.TO_DEPT] = 'Billing'; r[DR_D_ENUM.STATUS] = status; return r; })() } : null),
       drStatus_: (r) => r[DR_D_ENUM.STATUS], DR: DR_D_ENUM, formTokenIsoString_: () => '',
@@ -34895,7 +34896,7 @@ test('F55 (cycle 25): a resolve-link click by a COPY recipient — the CC mailbo
   const sh = drDSheet_([drDRow_({ REQ_ID: 'R1', BY_ID: 'E1', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', TO_EMAIL: 'billing@ums.com', STATUS: 'open', LABEL: 'L' }),
     drDRow_({ REQ_ID: 'R2', BY_ID: 'E1', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', TO_EMAIL: 'billing@ums.com', STATUS: 'open', LABEL: 'L' })]);
   const mctx = vm.createContext({ String, Number, Object, Array, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
+    drUrgentSet_: () => ({}), drIsUrgent_: () => false, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
   vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
@@ -40556,12 +40557,12 @@ test('E4 (cycle 25): rule 4 is NAMED — each hold says which test held it (ques
   ['question', 'asks', 'not-done', 'ack', 'empty', 'unattributed'].forEach((k) => assert.ok(new RegExp("(^|[\\s{])'?" + k + "'?: '").test(reasons), k + ' is labelled'));
 });
 
-const e4Scan_ = (rows, threads, now) => {
+const e4Scan_ = (rows, threads, now, urgentSet) => {
   const sh = drDSheet_(rows);
   const ctx = vm.createContext({ String, Number, Object, Math, JSON, Date, isFinite, console,
     DR: E4_DR, DR_HEADERS: new Array(19).fill('h'), DR_MAX_SCAN: 4000, DR_REPLY_SCAN_DAYS: 30, DR_REPLY_SCAN_MAX: 150,
     DR_REPLY_VERDICTS: ['resolved', 'needs-look', 'kept-open'], CONFIG: { TIMEZONE: 'UTC' },
-    getOrCreateDeptRequestsSheet_: () => sh, parseTimestampMs_: (s) => (s ? Date.parse(s + 'Z') : 0),
+    drUrgentSet_: urgentSet || (() => ({})), getOrCreateDeptRequestsSheet_: () => sh, parseTimestampMs_: (s) => (s ? Date.parse(s + 'Z') : 0),
     drReplyDirectory_: () => ({ byDept: { billing: { addrs: ['dana@ums.com'], domains: [] } }, names: {} }),
     drReplyExcludedBase_: () => ({}),
     GmailApp: { getThreadById: (id) => (threads[id] ? { getMessages: () => threads[id] } : null) },
@@ -40611,7 +40612,7 @@ test('E4 (cycle 25): answerDeptReplyLook — the resolve rule decides who, the a
     getOrCreateDeptReplyReviewsSheet_: () => 'REVIEWS', appendRowsSafe_: (s, rows) => reviews.push([s].concat(rows[0])),
     drBumpCacheGen_() {}, pendingTasksBust_() {}, getActiveUserEmail_: () => '',
     drResolveRowLocked_: (shx, id, by, via) => { if (failResolve) throw new Error('Lock timeout'); resolves.push([id, by, via, reviews.length]); return { found: true }; },
-    writeAuditLog_: (e, a, d, t, adj, h, n) => audits.push(a + ' ' + n), drSendResolvedReply_: () => null, drResolvedReplyNote_: () => '', drResolverLabel_: (n, e) => n || e, });
+    drCommentInput_: () => ({ comment: '' }), drCommentNote_: () => '', mailStampNow_: () => 'NOW', writeAuditLog_: (e, a, d, t, adj, h, n) => audits.push(a + ' ' + n), drSendResolvedReply_: () => null, drResolvedReplyNote_: () => '', drResolverLabel_: (n, e) => n || e, });
   vm.runInContext(['DR_REPLY_REASONS', 'DR_REVIEW_ANSWERS'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), ctx);
   ['drStatus_', 'drFindRowByReqId_', 'drReplyReasonOf_', 'answerDeptReplyLook'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const J = (x) => JSON.parse(JSON.stringify(x));
@@ -40664,7 +40665,7 @@ test('E4 (cycle 25): the review report — per rule, waiting / answered Resolved
 test('E4 (cycle 25): the Dept Requests tab — "Replies to check" lists every open request waiting on a look, once, longest-waiting first; a kept-open or resolved one leaves; each row says WHY and offers Resolved / Still open by data-*; the card\'s tooltip carries the reason (driven)', () => {
   if (!vm.runInContext('typeof DR_STATE', sb).startsWith('o')) vm.runInContext('var DR_STATE = { replies: {}, replyOpen: {} };', sb);
   ['drHasReply_', 'drReplyKey_', 'drReplyPanelId_', 'drReplyIsOpen_', 'drReplyBtnHtml_', 'drReplyPanelHtml_', 'drReplyInnerHtml_',
-    'drLooksToCheck_', 'drLookRowHtml_', 'drLooksHtml_'].forEach((f) => loadFunction(sb, 'metrics/script_deptrequests.html', f));
+    'drUrgentPillHtml_', 'drLooksToCheck_', 'drLookRowHtml_', 'drLooksHtml_'].forEach((f) => loadFunction(sb, 'metrics/script_deptrequests.html', f));
   const it = (id, o) => Object.assign({ requestId: id, status: 'open', toDept: 'Billing', label: 'Close Order', replyVerdict: 'needs-look', repliedAt: 'x', repliedMs: 5 }, o || {});
   // The display strings would sort the wrong way round ("Oct 15, 11:00 AM" < "Oct 15, 9:00 AM") — the order is by repliedMs.
   const data = { mine: [it('a', { repliedAt: 'Oct 15, 9:00 AM', repliedMs: 2000 }), it('kept', { replyVerdict: 'kept-open' }), it('res', { status: 'resolved' })],
@@ -40681,8 +40682,8 @@ test('E4 (cycle 25): the Dept Requests tab — "Replies to check" lists every op
   const render = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drRender_'));
   // DR1: a manager's Tracker / Audit list switch sits in the head (26post DR: on the title's row); the group still leads the page.
   assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc \+ looks \+ body/.test(render), 'the group leads the page');
-  const handler = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drLookAnswerClick_'));
-  assert.ok(/\.answerDeptReplyLook\(id, ans\)/.test(handler) && /r\.replyVerdict = 'kept-open'/.test(handler) && /drApplyResolved_\(id\)/.test(handler), 'the answer patches the cached payload both ways');
+  const handler = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drLookAnswerSend_'));
+  assert.ok(/\.answerDeptReplyLook\(id, ans, comment\)/.test(handler) && /r\.replyVerdict = 'kept-open'/.test(handler) && /drApplyResolved_\(id\)/.test(handler), 'the answer patches the cached payload both ways');
   const tc = fs.readFileSync(path.join(__dirname, '../../web-app/20_timeclock.js'), 'utf8');
   assert.ok(!/needs-look|replyVerdict/.test(tc), 'the operator chose the tab ONLY — Needs you carries no reply-check item');
 });
@@ -44117,7 +44118,7 @@ console.log('\nOperator round 2026-11-02 — Batch D (open requests for one TRX 
 test('Batch D: the TRX key and the fold — what follows "TRX", else the ONE long digit run; no number never folds; only OPEN requests to the SAME department fold, at the first one\'s place, newest first; a follow-up is unanswered only when no earlier request had a reply before it was sent (driven)', () => {
   const dr = fs.readFileSync(path.join(PA_WEB, 'metrics/script_deptrequests.html'), 'utf8');
   const ctx = vm.createContext({ String, Infinity });
-  ['drTrxKey_', 'drFoldKey_', 'drFoldStats_', 'drFoldList_'].forEach((n) => vm.runInContext(extractFnFrom(dr, n), ctx));
+  ['drTrxKey_', 'drFoldKey_', 'drFoldStats_', 'drOpenUrgent_', 'drFoldList_'].forEach((n) => vm.runInContext(extractFnFrom(dr, n), ctx));
   const K = (s) => ctx.drTrxKey_(s);
   assert.strictEqual(K('J. Rivera · TRX 47790'), '47790');
   assert.strictEqual(K('j rivera trx#47790'), '47790', 'case and a # do not matter');
@@ -45650,12 +45651,12 @@ test('DR1: every person-made resolve replies AFTER the resolve writer has releas
   const conf = nc(extractRawFunction('Code.js', 'confirmDeptRequestResolve'));
   assert.ok(/if \(res\.already\)[\s\S]*const reply = drSendResolvedReply_\(res, drResolverLabel_\(clickerName, by\)\);[\s\S]*drResolvedReplyNote_\(reply\)/.test(conf), 'the confirm page: after an already-check');
   const look = nc(extractRawFunction('Code.js', 'answerDeptReplyLook'));
-  assert.ok(/drResolveRowLocked_\(sh, id, who, 'app', null\)[\s\S]*lock\.releaseLock\(\); \}[\s\S]*drSendResolvedReply_\(res,/.test(look), 'the look answer: the resolve inside its lock (F41), the reply after it');
+  assert.ok(/drResolveRowLocked_\(sh, id, who, 'app', null, cm\.comment\)[\s\S]*lock\.releaseLock\(\); \}[\s\S]*drSendResolvedReply_\(res,/.test(look), 'the look answer: the resolve inside its lock (F41), the reply after it');
   const mark = nc(drWriterSrc_());
   assert.ok(!/drSendResolvedReply_|GmailApp/.test(mark), 'never inside the writer (g34)');
   // Driven: the writer's fresh-resolve answer carries what the reply needs.
   const sh = drDSheet_([dr1Row_({ REQ_ID: 'R1', BY_ID: 'E1', BY_NAME: 'Nina', BY_EMAIL: 'nina@x.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'Close Order', THREAD_ID: 'T1 T2' })]);
-  const c = dr1Ctx_({ LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
+  const c = dr1Ctx_({ drUrgentSet_: () => ({}), drIsUrgent_: () => false, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
     sheetSafe_: (x) => x, drNowTs_: () => '2026-11-09T10:00:00', drBumpCacheGen_() {}, pendingTasksBust_() {}, writeAuditLog_() {}, formTokenIsoString_: (x) => String(x) },
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
   const r = hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'));
@@ -45783,7 +45784,7 @@ test('DR1: the client — a manager’s Tracker / Audit list switch under the ti
   const tog = nc(extractFnFrom(src, 'drCrmToggle_'));
   assert.ok(/box\.disabled = true/.test(tog) && (tog.match(/box\.checked = !want;/g) || []).length === 2 && /setDeptRequestCrmCheck\(id, want\)/.test(tog), 'disabled while saving; put back on a refusal or a failure');
   assert.ok(!/drAuditPaint|drRerender_|drAuditResultsHtml_|drAuditHtml_/.test(tog), 'patched in place (g141)');
-  assert.ok(/res\.replyNote/.test(nc(extractFnFrom(src, 'drResolveSend_'))) && /res\.replyNote/.test(nc(extractFnFrom(src, 'drLookAnswerClick_'))), 'both resolve toasts');
+  assert.ok(/res\.replyNote/.test(nc(extractFnFrom(src, 'drResolveSend_'))) && /res\.replyNote/.test(nc(extractFnFrom(src, 'drLookAnswerSend_'))), 'both resolve toasts');
   assert.ok(/item\.threadTracked === false \? ' title="Sent before thread tracking/.test(extractFnFrom(src, 'drRequestCardHtml_')));
   assert.ok(/copyWithFeedback_\(drAuditTsv_\(rows\)/.test(extractFnFrom(src, 'drAuditCopy_')), 'Copy table reports its real outcome (g76)');
 });
@@ -57580,7 +57581,7 @@ test('26post DR: resolveDeptRequests — the caller is checked before the lock; 
     const realRange = sh.getRange;
     sh.getRange = (r, c, nr, nc) => { if (c === DR_D_ENUM.REQ_ID + 1 && nr > 1 && (nc || 1) === 1) { idReads++; ev.push('idread'); } return realRange(r, c, nr, nc); };
     const c = vm.createContext({ String, Number, Object, Array, JSON, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 5,
-      getEmployeeInfo_: () => { ev.push('caller'); return o.emp === undefined ? { id: 'E1', name: 'Ana', email: 'ana@ums.com', isManager: false } : o.emp; },
+      drUrgentSet_: () => ({}), drIsUrgent_: () => false, getEmployeeInfo_: () => { ev.push('caller'); return o.emp === undefined ? { id: 'E1', name: 'Ana', email: 'ana@ums.com', isManager: false } : o.emp; },
       getActiveUserEmail_: () => 'ana@ums.com', empDepartments_: () => [],
       LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
       getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {},
@@ -59828,7 +59829,7 @@ test('Cycle 28 F23: resolveDeptRequests reads and writes ONCE for the selection 
     const c = vm.createContext({ String, Number, Object, Array, JSON, Math, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 50,
       getEmployeeInfo_: () => ({ id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true }), getActiveUserEmail_: () => 'mo@ums.com', empDepartments_: () => [],
       LockService: { getScriptLock: () => ({ waitLock() { ev.push('lock'); }, releaseLock() { ev.push('release'); } }) },
-      getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => { ev.push('safe'); return x; }, drNowTs_: () => 'now',
+      drUrgentSet_: () => ({}), drIsUrgent_: () => false, getOrCreateDeptRequestsSheet_: () => sh, sheetSafe_: (x) => x, sheetSafeRows_: (x) => { ev.push('safe'); return x; }, drNowTs_: () => 'now',
       drBumpCacheGen_: () => ev.push('bump'), pendingTasksBust_: (id) => ev.push('bust:' + id),
       writeAuditLog_: (e, action, a, b, d, n, notes) => ev.push('audit:' + action + ':' + (action === 'DeptRequestResolved' ? notes : '')), formTokenIsoString_: (x) => String(x),
       drSendResolvedReply_: (res) => { ev.push('reply:' + res.reqId); return { sent: true }; } });
@@ -63016,14 +63017,15 @@ const b2World_ = (over) => {
   const c = dr1Ctx_(Object.assign({
     LockService: { getScriptLock: () => ({ waitLock() { held = true; log.push('lock'); }, releaseLock() { held = false; log.push('unlock'); } }) },
     getOrCreateDeptRequestsSheet_: () => sh, getDeptRequestsSS_: () => ({ getSheetByName: (n) => tabs[n] || null, insertSheet: (n) => { log.push('tab ' + n); return (tabs[n] = mkTab()); } }),
-    sheetSafe_: (x) => x, sheetSafeRow_: (r) => r, drNowTs_: () => '2026-12-22T10:0' + (stamp++) + ':00', drBumpCacheGen_() {}, pendingTasksBust_() {},
+    sheetSafe_: (x) => x, sheetSafeRow_: (r) => r, sheetSafeRows_: (r) => r, drNowTs_: () => '2026-12-22T10:0' + (stamp++) + ':00', drBumpCacheGen_() {}, pendingTasksBust_() {},
     writeAuditLog_: (e, a, d, t, adj, h, n) => audits.push(a + ' | ' + n), formTokenIsoString_: (x) => String(x),
     parseTimestampMs_: (s) => Date.parse(s + 'Z') || 0, CONFIG: { TIMEZONE: 'UTC', CALL_NOTES: { CC_EMAIL: '' } }, mailStampNow_: (d) => (d ? new Date(d).toISOString() : 'NOW'),
     getEmployeeInfo_: () => ({ id: 'E9', name: 'Dana', email: 'dana@x.com' }), getActiveUserEmail_: () => 'dana@x.com', drCanAct_: () => true, mailBccAll_: () => [], empDepartments_: () => ['Billing'], getDepartmentEmails_: () => ({}),
     drSendResolvedReply_: (res) => { log.push('reply' + (held ? ' INSIDE THE LOCK' : '') + ':' + (res.comment || '')); return res.already ? null : { sent: true }; },
   }, over || {}), ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drCellMs_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_',
-    'markDeptRequestResolved_', 'drResolverLabel_', 'drResolvedReplyNote_', 'drCommentInput_', 'getOrCreateDeptCommentsSheet_', 'drCommentSave_', 'drCommentsFor_', 'drCommentNote_', 'appendRowsTextSafe_', 'sheetTextRows_', 'resolveDeptRequest', 'confirmDeptRequestResolve'],
-  ['DR_COMMENTS_TAB', 'DR_COMMENTS_HEADERS', 'DR_COMMENTS_TEXT_IDX', 'DR_COMMENT_MAX', 'DR_COMMENTS_SHOWN']);
+    'markDeptRequestResolved_', 'drResolverLabel_', 'drResolvedReplyNote_', 'drCommentInput_', 'getOrCreateDeptCommentsSheet_', 'drCommentSave_', 'drCommentsFor_', 'drCommentNote_', 'appendRowsTextSafe_', 'sheetTextRows_', 'resolveDeptRequest', 'confirmDeptRequestResolve',
+    'drCommentSays_', 'drUrgentFold_', 'drUrgentSet_', 'drIsUrgent_', 'drUrgentMark_', 'appendRowsSafe_'],
+  ['DR_URGENT_TAB', 'DR_URGENT_HEADERS', 'DR_URGENT_COMMENT_MSG', 'DR_COMMENTS_TAB', 'DR_COMMENTS_HEADERS', 'DR_COMMENTS_TEXT_IDX', 'DR_COMMENT_MAX', 'DR_COMMENTS_SHOWN']);
   c.console = { warn: (m) => log.push('warn ' + m) };
   return { c, log, audits, tabs, sh, comments: () => (tabs.DeptResolveComments ? tabs.DeptResolveComments.g.slice(1) : []) };
 };
@@ -63075,7 +63077,7 @@ test('28post Batch 2: what goes wrong is said — a comment too long is refused 
   assert.deepStrictEqual([long.heading, long.retry], ['That comment is too long', true]);
   assert.deepStrictEqual([W.log, W.sh.grid[1][DR1_DR.STATUS]], [[], 'open'], 'nothing was locked, written or sent');
   // The save fails: the resolve stands.
-  W = b2World_({ getDeptRequestsSS_: () => { throw new Error('quota'); } });
+  W = b2World_({ getDeptRequestsSS_: () => ({ getSheetByName: () => null, insertSheet: () => { throw new Error('quota'); } }) });
   const r = hJ(W.c.resolveDeptRequest('R1', 'about J Rivera'));
   assert.deepStrictEqual([r.success, r.comment, r.commentLost, W.sh.grid[1][DR1_DR.STATUS]], [true, null, true, 'resolved']);
   assert.ok(/could not be kept with the request/.test(r.replyNote), r.replyNote);
@@ -63121,10 +63123,186 @@ test('28post Batch 2: a request\'s own comments are read newest first, only its 
 test('28post Batch 2: the comment\'s limits are one number on both sides, a several-at-once resolve takes none and says how to leave one, and the reply reads the comment from the resolve itself (source)', () => {
   const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_deptrequests.html'), 'utf8');
   assert.strictEqual(/const DR_COMMENT_MAX_CLIENT = (\d+);/.exec(src)[1], /const DR_COMMENT_MAX = (\d+);/.exec(serverSource())[1], 'client box and server refusal');
-  assert.ok(/To leave a comment, resolve that request on its own\./.test(extractFnFrom(src, 'drResolveSelected_')) && !/omment/.test(stripJsComments_(extractRawFunction('Code.js', 'resolveDeptRequests'))),
+  assert.ok(/To leave a comment, resolve that request on its own\./.test(extractFnFrom(src, 'drResolveSelected_')) && !/drComment|omment\)|omment,/.test(stripJsComments_(extractRawFunction('Code.js', 'resolveDeptRequests'))),
     'one comment never goes to several patients\' emails');
   assert.ok(/comment: res\.comment/.test(stripJsComments_(extractRawFunction('Code.js', 'drSendResolvedReply_'))));
   assert.ok(!/comment/i.test(stripJsComments_(extractRawFunction('Code.js', 'drResolveAuditNote_'))), 'the audit note has no comment to hold');
+});
+
+// ═══════════════════════════════════════════════════════════════
+console.log('\n28post Batch 3 — Urgent = an urgent Dept Request (operator 2026-12-22)');
+
+test('28post Batch 3: "urgent" in the Issue is read as a whole word that is not denied (grid)', () => {
+  const says = loadFunction(buildSandbox([]), 'cn/script_callnotes.html', 'cnIssueSaysUrgent_');
+  ['Urgent', 'URGENT - patient out of supplies', 'pt says it is urgent', 'needs mask (urgent)', 'no supplies left, urgent', 'No, urgent please', 'not received; urgent',
+    'not urgent yesterday but urgent today', 'super urgent!', 'she could not breathe, urgent'].forEach((t) => assert.strictEqual(says(t), true, t));
+  ['', null, undefined, 'urgently needed', 'insurgent', 'not urgent', 'Not an urgent request', 'non-urgent', 'non urgent', "isn't urgent", 'isn’t that urgent', 'isnt urgent', 'no longer urgent',
+    'not really that urgent', 'nothing urgent', 'never urgent', "wasn't marked as urgent", 'urgentcare1'].forEach((t) => assert.strictEqual(says(t), false, String(t)));
+});
+
+test('28post Batch 3: an urgent request is resolved only with a comment — by the app, the email link or a held reply; without one nothing is written, no reply goes out and it stays open; with one the comment is kept first and goes on the reply (driven)', () => {
+  const W = b2World_();
+  W.c.drUrgentMark_('R1', true, 'nina@x.com');
+  W.c.drUrgentMark_('R1', true, 'nina@x.com');
+  assert.deepStrictEqual(W.tabs.DeptRequestUrgent.g.slice(1).map((x) => x.slice(1)), [['R1', 'yes', 'nina@x.com']], 'one row per change');
+  W.log.length = 0;
+  ['', '  ', '...', ' - '].forEach((said) => {
+    const r = hJ(W.c.resolveDeptRequest('R1', said));
+    assert.deepStrictEqual([r.success, r.needsComment], [false, true], JSON.stringify(said));
+    assert.ok(/needs a comment saying how it was resolved\. It is still open/.test(r.error));
+    const p = hJ(W.c.confirmDeptRequestResolve('R1', said));
+    assert.deepStrictEqual([p.heading, p.retry], ['Add a comment first', true]);
+  });
+  assert.ok(!/reply|tab/.test(W.log.join()) && W.audits.length === 0 && W.sh.grid[1][DR1_DR.STATUS] === 'open', 'THE RULE: clicked and left without a comment is not resolved, and no email goes out');
+  const ok = hJ(W.c.confirmDeptRequestResolve('R1', 'Llamé al paciente — entregado'));
+  assert.ok(/Marked resolved/.test(ok.heading) && W.sh.grid[1][DR1_DR.STATUS] === 'resolved');
+  assert.strictEqual(W.comments().length, 1, 'kept once');
+  assert.strictEqual(W.log.filter((x) => /^reply:Llam/.test(x)).length, 1);
+  assert.ok(!/Llam/.test(W.audits.join('\n')), 'never in an audit row');
+  assert.strictEqual(W.c.drCommentSays_('是'), true, 'one letter in any script is a comment');
+  // A request that is not urgent is unchanged; a mark taken off frees it.
+  assert.strictEqual(hJ(W.c.resolveDeptRequest('R2')).success, true);
+  const D = b2World_();
+  D.c.drUrgentMark_('R1', true, 'n'); D.c.drUrgentMark_('R1', false, 'n');
+  assert.strictEqual(hJ(D.c.resolveDeptRequest('R1')).success, true, 'a re-send that is not urgent takes the mark off');
+  // The comment cannot be kept: an urgent request stays open. The marks cannot be read: nothing is resolved.
+  const F = b2World_(); F.c.drUrgentMark_('R1', true, 'n'); F.c.drCommentSave_ = () => false; F.log.length = 0;
+  const f = hJ(F.c.resolveDeptRequest('R1', 'done'));
+  assert.ok(f.success === false && /could not be saved/.test(f.error) && F.sh.grid[1][DR1_DR.STATUS] === 'open' && !/reply/.test(F.log.join()));
+  const U = b2World_({ getDeptRequestsSS_: () => { throw new Error('quota'); } });
+  assert.strictEqual(hJ(U.c.resolveDeptRequest('R1', 'done')).success, false, 'an unread mark is not "not urgent"');
+  assert.strictEqual(U.sh.grid[1][DR1_DR.STATUS], 'open');
+  // Already resolved is answered before the comment is asked for.
+  assert.strictEqual(hJ(W.c.resolveDeptRequest('R1')).already, true);
+});
+
+test('28post Batch 3 (FO-28-76): "Replies to check" → Resolved carries a comment to the resolve, refused by the same rules; Still open ignores one; a refusal writes no answer (driven)', () => {
+  const W = b2World_({ DR_REVIEW_ANSWERS: ['resolved', 'open'], drReplyReasonOf_: () => 'urgent', getOrCreateDeptReplyReviewsSheet_: () => W.reviews });
+  const rows = []; W.reviews = { getLastRow: () => 1, getMaxRows: () => 1000, getRange: () => ({ setValues: (v) => rows.push(v[0]) }) };
+  vm.runInContext(extractRawFunction('Code.js', 'answerDeptReplyLook'), W.c);
+  [1, 2].forEach((i) => { W.sh.grid[i][DR1_DR.REPLY_VERDICT] = 'needs-look'; });
+  W.c.drUrgentMark_('R1', true, 'n');
+  const no = hJ(W.c.answerDeptReplyLook('R1', 'resolved'));
+  assert.deepStrictEqual([no.success, no.needsComment, rows.length, W.sh.grid[1][DR1_DR.STATUS], W.sh.grid[1][DR1_DR.REPLY_VERDICT]], [false, true, 0, 'open', 'needs-look'], 'still held, nothing logged');
+  assert.ok(/501 characters/.test(W.c.answerDeptReplyLook('R1', 'resolved', 'x'.repeat(501)).error));
+  const yes = hJ(W.c.answerDeptReplyLook('R1', 'resolved', 'Refund issued'));
+  assert.deepStrictEqual([yes.success, yes.comment.text, yes.commentLost, rows.length], [true, 'Refund issued', false, 1]);
+  assert.ok(/It includes your comment\.$/.test(yes.replyNote), yes.replyNote);
+  assert.ok(W.log.indexOf('reply:Refund issued') > W.log.lastIndexOf('unlock'), 'the reply after the lock');
+  assert.strictEqual(hJ(W.c.answerDeptReplyLook('R2', 'open', 'ignored')).success, true);
+  assert.deepStrictEqual(W.comments().map((x) => x[1]), ['R1'], 'Still open keeps no comment');
+});
+
+test('28post Batch 3: a department\'s reply that would resolve an urgent request holds it for a person; the reason is labelled; a mark made while the threads were read stops the resolve under the lock (driven)', () => {
+  const now = Date.parse('2026-12-22T15:00:00Z'), iso = (h) => new Date(now - h * 3600000).toISOString().slice(0, 19);
+  const msg = (h, body) => ({ getFrom: () => 'Dana <dana@ums.com>', getDate: () => new Date(now - h * 3600000), getSubject: () => 'Re: L', getHeader: () => '', getPlainBody: () => body });
+  const base = { BY_ID: 'E1', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', CREATED_AT: iso(10), STATUS: 'open', LABEL: 'L' };
+  const rows = () => [e4Row_(Object.assign({ REQ_ID: 'U', THREAD_ID: 'tU' }, base)), e4Row_(Object.assign({ REQ_ID: 'N', THREAD_ID: 'tN' }, base)), e4Row_(Object.assign({ REQ_ID: 'Q', THREAD_ID: 'tQ' }, base))];
+  const threads = { tU: [msg(2, 'Done, refunded today.')], tN: [msg(2, 'Done, refunded today.')], tQ: [msg(2, 'Which patient?')] };
+  let s = e4Scan_(rows(), threads, now, () => ({ U: true, Q: true }));
+  const got = (id) => [s.row(id)[E4_DR.STATUS], s.row(id)[E4_DR.REPLY_VERDICT], s.row(id)[E4_DR.REPLY_REASON]];
+  assert.deepStrictEqual(got('U'), ['open', 'needs-look', 'urgent'], 'THE RULE: a reply never resolves an urgent request');
+  assert.strictEqual(got('N')[0], 'resolved', 'any other still resolves');
+  assert.deepStrictEqual(got('Q'), ['open', 'needs-look', 'question'], 'a reply held for its own reason keeps it');
+  assert.ok(/\burgent: '/.test(extractConstDecl_('DR_REPLY_REASONS')));
+  let n = 0;
+  s = e4Scan_(rows(), threads, now, () => (n++ ? { U: true } : {}));
+  assert.strictEqual(s.row('U')[E4_DR.STATUS], 'open', 'marked meanwhile: not resolved');
+  assert.strictEqual(s.row('N')[E4_DR.STATUS], 'resolved');
+});
+
+test('28post Batch 3: a several-at-once resolve leaves an urgent request open and names why; the lists put open urgent requests first on both sides, whatever the sort (driven)', () => {
+  const bulk = stripJsComments_(extractRawFunction('Code.js', 'resolveDeptRequests'));
+  assert.ok(bulk.indexOf("if (drStatus_(row) === 'resolved') { already.push(id); return; }") < bulk.indexOf('if (urgent[id])') && bulk.indexOf('if (urgent[id])') < bulk.indexOf('take.push('), 'judged with the others, before anything is written');
+  assert.ok(/resolve it on its own, with a comment/.test(bulk));
+  const c = dr1Ctx_({}, ['drUrgentFold_', 'drUrgentFirst_', 'drNewestOpenFirst_', 'drStatus_', 'drCellMs_', 'drNoteStates_'].filter((x) => x !== 'drCellMs_'));
+  assert.deepStrictEqual(hJ(c.drUrgentFold_([['t', 'A', 'yes'], ['t', 'B', true], ['t', 'A', 'no'], ['t', ' C ', 'TRUE'], ['t', '', 'yes']])), { B: true, C: true }, 'the last row wins; a coerced TRUE is yes');
+  const rows = [{ id: 'new', status: 'open', createdMs: 5 }, { id: 'urg-old', status: 'open', urgent: true, createdMs: 1 }, { id: 'done-urg', status: 'resolved', urgent: true, createdMs: 9 }, { id: 'mid', status: 'open', createdMs: 3 }];
+  assert.deepStrictEqual(rows.slice().sort(c.drUrgentFirst_(c.drNewestOpenFirst_)).map((r) => r.id), ['urg-old', 'new', 'mid', 'done-urg']);
+  const sb = buildSandbox([]);
+  loadFunction(sb, 'metrics/script_deptrequests.html', 'drOpenUrgent_');
+  const cmp = loadFunction(sb, 'metrics/script_deptrequests.html', 'drSortCmp_');
+  ['newest', 'oldest', 'longest'].forEach((k) => { const o = rows.slice().sort(cmp(k)).map((r) => r.id); assert.deepStrictEqual([o[0], o[3]], ['urg-old', 'done-urg'], k); });
+  const need = loadFunction(sb, 'metrics/script_deptrequests.html', 'drNeedsAttention_');
+  assert.deepStrictEqual(rows.map((r) => need(r)), [false, true, false, false], 'an open urgent request needs attention');
+  const bulkText = loadFunction(sb, 'metrics/script_deptrequests.html', 'drBulkUrgentText_');
+  assert.ok(bulkText(0) === '' && /1 of them is urgent and stays open/.test(bulkText(1)) && /3 of them are urgent/.test(bulkText(3)));
+  // The one letter-or-digit rule, the same on both sides.
+  const client = loadFunction(sb, 'metrics/script_deptrequests.html', 'drCommentSaysClient_');
+  const srv = dr1Ctx_({}, ['drCommentSays_']);
+  ['', ' ', '.', '--', '\n', null, 'x', '7', 'é', '是', '(ok)'].forEach((t) => assert.strictEqual(client(t), srv.drCommentSays_(t), JSON.stringify(t)));
+});
+
+test('28post Batch 3: the email — [URGENT] on every subject shape, a red banner first in the body and a line in the plain text, only when it is urgent; only a real true is urgent; the link says a comment will be asked (driven)', () => {
+  const c = vm.createContext({ String, Array, Object, JSON, DR_URGENT_SUBJECT: '[URGENT] ' });
+  vm.runInContext(extractRawFunction('Code.js', 'buildEmailSubject_'), c);
+  const plain = c.buildEmailSubject_({ updateInfo: 'Status Check' }, 'Pat TRX 1');
+  assert.strictEqual(c.buildEmailSubject_({ updateInfo: 'Status Check', urgent: true }, 'Pat TRX 1'), '[URGENT] ' + plain);
+  const rs = { updateInfo: 'Repeat Resupply', resupplyDetails: { items: [{ category: 'Mask', details: 'M' }], products: [] } };
+  const src = stripJsComments_(extractRawFunction('Code.js', 'buildEmailSubject_'));
+  assert.strictEqual((src.match(/\$\{urgentPre\}\$\{subjectUpdate\}/g) || []).length, 2, 'both subject shapes');
+  const html = stripJsComments_(extractRawFunction('Code.js', 'buildCallNoteEmailHtml_'));
+  assert.ok(/const urgentHtml = selections\.urgent\s*\?[\s\S]*background:\$\{P\.danger\};color:\$\{P\.paperCard\}[\s\S]*URGENT/.test(html) && /logoBar \+\s*urgentHtml \+\s*`<h2/.test(html), 'first in the body, before the heading');
+  assert.ok(/if \(selections\.urgent\) \{\s*lines\.push\('\*\* URGENT/.test(stripJsComments_(extractRawFunction('Code.js', 'buildCallNoteEmailText_'))));
+  assert.ok(/urgent:\s+payload\.urgent === true/.test(extractRawFunction('Code.js', 'sanitizeEmailSelections_')));
+  const cta = vm.createContext({ String, CN_EMAIL_PALETTE: { line: 'l', accent: 'a', muted: 'm' }, esc_: (x) => x });
+  vm.runInContext(extractRawFunction('Code.js', 'drResolveCtaHtml_'), cta);
+  assert.ok(/asked for a short comment/.test(cta.drResolveCtaHtml_('u', true)) && !/comment/.test(cta.drResolveCtaHtml_('u', false)));
+  const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
+  assert.ok(send.indexOf('drUrgentMark_(drId, selections.urgent') < send.indexOf('getOrCreateDeptRequestsSheet_().appendRow('), 'the mark before the request: never listed as ordinary first');
+  assert.ok(/delete mergedSub\.urgent;/.test(send) && /selections\.urgent \? \['urgent'\] : \[\]/.test(send), 'one urgent flag on the note, as the email went out');
+  assert.ok(/warning: 'Email sent\. ' \+ unmarkedMsg/.test(send), 'an email out as URGENT whose request could not be marked is said');
+});
+
+test('28post Batch 3: the confirm page asks an urgent request for its comment — labelled required, and a press without one says so and sends nothing (driven markup + script)', () => {
+  const c = vm.createContext({ String, JSON, DR_COMMENT_MAX: 500, CN_EMAIL_PALETTE: { accent: 'a', line: 'l', ink: 'i', brand: 'b', muted: 'm' }, esc_: (x) => String(x) });
+  vm.runInContext(extractRawFunction('Code.js', 'resolvePageHtml_'), c);
+  const run = (urgent, typed) => {
+    const html = c.resolvePageHtml_('H', 'M', 'tok', true, urgent);
+    const js = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+    const els = {}, sent = [];
+    const el = (id) => els[id] || (els[id] = { id, value: '', textContent: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, focus() { this.focused = true; }, addEventListener(t, f) { this.click = f; }, style: {} });
+    el('rp-c').value = typed;
+    const chain = { withSuccessHandler: () => chain, withFailureHandler: () => chain, confirmDeptRequestResolve: (t, v) => sent.push(v) };
+    vm.runInContext(js, vm.createContext({ document: { getElementById: el }, google: { script: { run: chain } } }));
+    els['rp-go'].click();
+    return { html, els, sent };
+  };
+  let r = run(true, '  ');
+  assert.ok(/How was it resolved\?/.test(r.html) && /\(required\)/.test(r.html) && !/\(optional\)/.test(r.html) && /aria-required="true"/.test(r.html));
+  assert.deepStrictEqual([r.sent.length, r.els['rp-c'].focused, r.els['rp-c'].attrs['aria-invalid']], [0, true, 'true']);
+  assert.ok(/Add a comment first/.test(r.els['rp-m'].textContent) && !r.els['rp-go'].disabled, 'said, and the button still works');
+  r = run(true, 'Delivered'); assert.deepStrictEqual(r.sent, ['Delivered']);
+  r = run(false, ''); assert.ok(r.sent.length === 1 && /\(optional\)/.test(r.html), 'any other: as before');
+});
+
+test('28post Batch 3: the managers\' urgent list holds only what is unresolved — a flagged note whose requests are all resolved drops out, an open urgent request stays however old, even when its note is gone; unread requests list everything and are said (driven)', () => {
+  const row = (o) => dr1Row_(Object.assign({ TO_DEPT: 'Billing', LABEL: 'Close Order', CREATED_AT: '2026-12-01T09:00:00' }, o));
+  const reqs = [row({ REQ_ID: 'q1', NOTE_ID: 'n1', BY_ID: 'E1', STATUS: 'resolved' }), row({ REQ_ID: 'q2', NOTE_ID: 'n2', BY_ID: 'E1', STATUS: 'open' }),
+    row({ REQ_ID: 'q2b', NOTE_ID: 'n2', BY_ID: 'E1', STATUS: 'resolved' }), row({ REQ_ID: 'q4', NOTE_ID: 'old', BY_ID: 'E1', STATUS: 'open' }),
+    row({ REQ_ID: 'q5', NOTE_ID: 'gone', BY_ID: 'E1', BY_NAME: 'Ana', STATUS: 'open', PATIENT_TRX: 'Pat TRX 5' }), row({ REQ_ID: 'q6', NOTE_ID: 'nx', BY_ID: 'E7', BY_NAME: 'Left Rep', STATUS: 'open', TO_DEPT: 'Shipping' })];
+  const notes = { n1: { flags: ['urgent'] }, n2: { flags: ['urgent'] }, n3: { flags: ['urgent'] }, n5: { flags: ['pinned'] } };
+  const E = { ID: 0, NAME: 1 };
+  const run = (states) => {
+    const c = dr1Ctx_({ EMP: E, CONFIG: { TIMEZONE: 'UTC' }, DR_PATIENT_TRX_MAX: 120, getEmployeeRosterRows_: () => [['h'], ['E1', 'Ana']], cnEnrolledSheetId_: () => 'S1', empRosterEmail_: () => 'a', getCallNotesSheet_: () => 'S',
+      readCallNoteRowsInRange_: () => Object.keys(notes), findCallNoteRow_: (s, id) => (id === 'old' ? 'old' : null), Utilities: { formatDate: (d) => new Date(d).toISOString().slice(0, 19) }, parseTimestampMs_: (s) => Date.parse(s + 'Z'),
+      callNoteRowToObject_: (id) => ({ noteId: id, dateLocal: id === 'old' ? '2026-12-01' : '2026-12-22', timestamp: '2026-12-22T0' + id.length + ':00:00', subformData: notes[id] || {} }), console: { warn() {} } },
+    ['drStatus_', 'drNoteStates_', 'drCellMs_', 'managerAggregateUrgent_']);
+    c.drUrgentNoteStates_ = states || (() => c.drNoteStates_(reqs, { q4: true, q5: true, q6: true, q1: true }));
+    return hJ(c.managerAggregateUrgent_({ start: '2026-12-22', end: '2026-12-22' }));
+  };
+  let r = run();
+  assert.deepStrictEqual(r.results.map((n) => n.noteId).sort(), ['gone', 'n2', 'n3', 'nx', 'old'], 'n1 resolved: gone; n2 has one still open; n3 has no request; old, a deleted note and a leaver\'s are still listed');
+  const by = (id) => r.results.filter((n) => n.noteId === id)[0];
+  assert.strictEqual(by('old').urgentRequest, 'Urgent request to Billing — still open');
+  assert.deepStrictEqual([by('gone').repName, by('gone').patientAndTrx, by('gone').issue, by('gone').dateLocal], ['Ana', 'Pat TRX 5', 'Close Order', '2026-12-01']);
+  assert.strictEqual(by('nx').repName, 'Left Rep');
+  assert.strictEqual(r.requestsUnread, false);
+  r = run(() => { throw new Error('quota'); });
+  assert.deepStrictEqual([r.results.map((n) => n.noteId).sort(), r.requestsUnread], [['n1', 'n2', 'n3'], true], 'unread: every flagged note, and said');
+  const dig = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
+  assert.ok(/unread \? URGENT_REQUESTS_UNREAD : ''/.test(dig) && /automationOutcome_\('partial', 'the Dept Requests could not be read/.test(dig));
+  assert.ok(/requestsUnread\) fail\('which urgent requests are still open', 'flagDigests'\)/.test(stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'))));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

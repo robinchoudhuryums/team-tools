@@ -2199,6 +2199,16 @@ function managerAggregateUrgent_(dateRange) {
   const roster = getEmployeeRosterRows_();
   const results = [];
   const skippedReps = [];
+  // 28post Batch 3 (operator 2026-12-22): only what is NOT resolved. A note
+  // whose department request(s) are all resolved is done; an urgent request
+  // still open is listed however old it is. A failed read of the requests
+  // lists every flagged note and is said (`requestsUnread`) — never a shorter
+  // list that reads as clear.
+  let states = { byNote: {}, urgentOpen: [] }, requestsUnread = false;
+  try { states = drUrgentNoteStates_(); }
+  catch (e) { requestsUnread = true; console.warn('managerAggregateUrgent_: the Dept Requests could not be read: ' + e.message); }
+  const listed = {};   // noteId → 1: in `results`
+  const openLine = function (depts) { return 'Urgent request to ' + (depts.join(', ') || 'a department') + ' — still open'; };
   for (let r = 1; r < roster.length; r++) {
     const sheetId = cnEnrolledSheetId_(roster[r]);   // F14: trimmed predicate
     if (!sheetId || !empRosterEmail_(roster[r])) continue;   // FO-26-44 (g03)
@@ -2208,23 +2218,45 @@ function managerAggregateUrgent_(dateRange) {
       const sheet = getCallNotesSheet_({ id: repId, name: repName, callNotesSheetId: sheetId });
       const dr = (dateRange && dateRange.start && dateRange.end) ? dateRange : {};
       const located = readCallNoteRowsInRange_(sheet, dr.start, dr.end);
+      const add = function (note, st) {
+        note.repId = repId; note.repName = repName;
+        if (st && st.urgentDepts.length) note.urgentRequest = openLine(st.urgentDepts);
+        listed[note.noteId] = 1;
+        results.push(note);
+      };
       for (let i = 0; i < located.length; i++) {
         const note = callNoteRowToObject_(located[i]);
         const flags = (note.subformData && Array.isArray(note.subformData.flags)) ? note.subformData.flags : [];
-        if (flags.indexOf('urgent') < 0) continue;
+        const st = states.byNote[note.noteId] || null;
+        if (!(st && st.urgentDepts.length) && (flags.indexOf('urgent') < 0 || (st && !st.open))) continue;
         if (dateRange && dateRange.start && note.dateLocal < dateRange.start) continue;
         if (dateRange && dateRange.end   && note.dateLocal > dateRange.end)   continue;
-        note.repId = repId; note.repName = repName;
-        results.push(note);
+        add(note, st);
       }
+      // This rep's older urgent requests, still open: each one's own note.
+      states.urgentOpen.forEach(function (q) {
+        if (q.byId !== repId || !q.noteId || listed[q.noteId]) return;
+        const at = findCallNoteRow_(sheet, q.noteId);
+        if (at) add(callNoteRowToObject_(at), states.byNote[q.noteId]);
+      });
     } catch (e) {
       console.warn('managerAggregateUrgent_ skipped rep ' + repId + ': ' + e.message);
       skippedReps.push(repName || repId);
     }
   }
+  // An open urgent request whose note could not be read (deleted, archived, the
+  // sender gone or their Sheet unreadable) is still listed, from its own row.
+  states.urgentOpen.forEach(function (q) {
+    if (q.noteId && listed[q.noteId]) return;
+    if (q.noteId) listed[q.noteId] = 1;
+    const at = q.createdMs ? Utilities.formatDate(new Date(q.createdMs), CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss") : '';
+    results.push({ noteId: q.noteId, repId: q.byId, repName: q.byName, timestamp: at, dateLocal: at.slice(0, 10),
+      caller: '', patientAndTrx: q.patientTrx, issue: q.label, resolution: '', flagType: '', subformData: null,
+      urgentRequest: openLine([q.dept].filter(Boolean)) });
+  });
   results.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   // C17 batch-2 (INV-187) — same outcome contract as managerAggregateFlagged_.
-  return { results, skippedReps };
+  return { results, skippedReps, requestsUnread };
 }
 
 
@@ -2561,7 +2593,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     }
     const drId = drExistingId || Utilities.getUuid();
     const drResolveUrl = getWebAppExecUrl_() + '?resolve=' + encodeURIComponent(drId);
-    const sentHtml = htmlBody + (drTrackable ? drResolveCtaHtml_(drResolveUrl) : '');
+    const sentHtml = htmlBody + (drTrackable ? drResolveCtaHtml_(drResolveUrl, selections.urgent) : '');
 
     // Send first. If MailApp throws, nothing is stamped and the rep sees a clean failure.
     // F(cycle-8): on a MIXED send (real department + 'Other') the resolve
@@ -2634,6 +2666,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     const deptLabel = externalSendFailed
       ? selections.departments.filter(function (d) { return d !== 'Other'; }).join(', ')
       : selections.departments.join(', ');
+    let sentFlags = null;  // 28post Batch 3: the note's flags, its urgent one as the email went out
     let sentTags = null;   // Batch B: the note's tags after the send's tag, for the client's card
     try {
       sheet.getRange(located.rowIndex, CN.EMAILED_AT + 1, 1, 2)
@@ -2654,6 +2687,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
         // live in subformData, no new column).
         mergedSub.tags = cnTagsWithSendTag_(existingSub.tags, cnEmailToolTag_(selections), getArchivedTagsSet_());
         sentTags = mergedSub.tags;
+        // 28post Batch 3: one urgent flag — the note's reads as the email did.
+        delete mergedSub.urgent;
+        mergedSub.flags = sanitizeFlagsArray_(existingSub.flags).filter(function (f) { return f !== 'urgent'; })
+          .concat(selections.urgent ? ['urgent'] : []);
+        sentFlags = mergedSub.flags;
+        if (!sentFlags.length) delete mergedSub.flags;
         sheet.getRange(located.rowIndex, CN.SUBFORM + 1, 1, 2).setValues(sheetSafeRows_([[
           updateInfoToSubformKey_(selections.updateInfo),
           JSON.stringify(mergedSub),
@@ -2695,6 +2734,17 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     // (note, dept) request — a re-send reuses the prior token (drExistingId), so
     // we skip the append and just audit the re-notification. Surfaced in
     // Metrics → Dept Requests with elapsed/resolution-time tracking.
+    // 28post Batch 3: the request's urgency first — it decides how it can be
+    // resolved. The email is out, so a mark that fails is a warning, said.
+    let urgentUnmarked = false;
+    const unmarkedMsg = 'The email says URGENT, but the request could not be marked urgent in Team Tools, so it is not listed first and can be resolved without a comment.';
+    if (drTrackable) {
+      try { drUrgentMark_(drId, selections.urgent, emp.email || getActiveUserEmail_() || ''); }
+      catch (uErr) {
+        urgentUnmarked = !!selections.urgent;
+        console.warn('emailFromCallNote: the urgent mark failed (reqId=' + drId + '): ' + uErr.message);
+      }
+    }
     try {
       if (drTrackable && !drExistingId) {   // F(M-16): 'Other'-only sends are never tracked
         getOrCreateDeptRequestsSheet_().appendRow(sheetSafeRow_([
@@ -2710,11 +2760,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
           '', '', '',   // ReopenedAt, RepliedAt, ReplyVerdict
         ]));
         drBumpCacheGen_();   // a new open request must reach the next list read
-      } else if (drTrackable && drExistingId && drThreadId) {
-        drAddThreadId_(drExistingId, drThreadId);   // 22post D: a re-send may open a second thread
+      } else if (drTrackable && drExistingId) {
+        drBumpCacheGen_();   // 28post Batch 3: a re-send can change its urgency
+        if (drThreadId) drAddThreadId_(drExistingId, drThreadId);   // 22post D: a re-send may open a second thread
       }
       if (drTrackable) writeAuditLog_(emp, 'DeptRequestSent', note.dateLocal, '', false, 0,
-        'reqId=' + drId + '; dept=' + (deptLabel || '(none)') + (drExistingId ? '; resend' : ''));
+        'reqId=' + drId + '; dept=' + (deptLabel || '(none)') + (drExistingId ? '; resend' : '') + (selections.urgent ? '; urgent' : ''));
     } catch (drErr) {
       console.warn('emailFromCallNote: dept-request auto-log failed (noteId=' +
         noteId + '): ' + drErr.message);
@@ -2724,11 +2775,12 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     // would DUPLICATE it) with an explicit warning naming what failed. The
     // client surfaces `warning` as a warn toast.
     if (externalSendFailed) {
-      return { success: true, emailedAt, recipients: recipientList.internalTo, subject, tags: sentTags,
+      return { success: true, emailedAt, recipients: recipientList.internalTo, subject, tags: sentTags, flags: sentFlags,
         warning: 'The department copy was sent, but the external/Other copy failed (' +
-          externalSendFailed + '). Send to the external recipient separately — do NOT re-send the whole email (the department already has it).' };
+          externalSendFailed + '). Send to the external recipient separately — do NOT re-send the whole email (the department already has it).' + (urgentUnmarked ? ' ' + unmarkedMsg : '') };
     }
-    return { success: true, emailedAt, recipients: recipientList.to, subject, tags: sentTags };
+    return Object.assign({ success: true, emailedAt, recipients: recipientList.to, subject, tags: sentTags, flags: sentFlags },
+      urgentUnmarked ? { warning: 'Email sent. ' + unmarkedMsg } : {});
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
 }
@@ -2744,6 +2796,7 @@ function sanitizeEmailSelections_(payload) {
     individualEmail: s(payload.individualEmail),
     updateInfo:      s(payload.updateInfo),
     callbackNeeded:  !!payload.callbackNeeded,
+    urgent:          payload.urgent === true,   // 28post Batch 3
     overwriteResolution: !!payload.overwriteResolution,
     shippingDetails: obj(payload.shippingDetails),
     closeDetails:    obj(payload.closeDetails),
@@ -2845,6 +2898,7 @@ function callDataFromNote_(note) {
 function buildEmailSubject_(selections, patientName) {
   let subjectUpdate = selections.updateInfo;
   if (!subjectUpdate || !subjectUpdate.trim()) subjectUpdate = 'Update';
+  const urgentPre = selections.urgent ? DR_URGENT_SUBJECT : '';   // 28post Batch 3
 
   const canon = subjectUpdate.toLowerCase();
   if (canon === 'close order')       subjectUpdate = 'Close Order';
@@ -2860,11 +2914,11 @@ function buildEmailSubject_(selections, patientName) {
     const middle = month ? `${month} ` : '';
     subjectUpdate = `${prefix}${middle}Resupply`.trim();
     subjectUpdate = subjectUpdate.charAt(0).toUpperCase() + subjectUpdate.slice(1);
-    let fullSubject = `${subjectUpdate}: ${patientName}`;
+    let fullSubject = `${urgentPre}${subjectUpdate}: ${patientName}`;
     if (dob) fullSubject += `, DOB: ${dob}`;
     return fullSubject;
   }
-  return `${subjectUpdate}: ${patientName}`;
+  return `${urgentPre}${subjectUpdate}: ${patientName}`;
 }
 function generateOOPResolutionText_(selections) {
   const oop = selections.oopDetails;
@@ -2976,6 +3030,13 @@ function buildCallNoteEmailHtml_(callData, selections) {
   const updateBanner =
     `<div style="background:${tplSoft};border-left:4px solid ${tplColor};border-radius:6px;padding:14px 16px;margin:14px 0;">${updateBannerInner}</div>`;
 
+  // ── Urgent banner (28post Batch 3) — first in the body, a solid red band ──
+  const urgentHtml = selections.urgent
+    ? `<div style="background:${P.danger};color:${P.paperCard};padding:12px 16px;border-radius:6px;margin:0 0 16px;">` +
+      `<div style="font-size:16px;font-weight:700;letter-spacing:.06em;">URGENT</div>` +
+      `<div style="font-size:13px;margin-top:2px;">Please handle this request first.</div></div>`
+    : '';
+
   // ── Callback banner ─────────────────────────────────────────────────
   const callbackHtml = callbackNeeded
     ? `<div style="background:${P.warnSoft};color:${P.warnDeep};padding:10px 14px;border-radius:6px;` +
@@ -3043,6 +3104,7 @@ function buildCallNoteEmailHtml_(callData, selections) {
     `<div style="background:${P.paper};padding:24px;font-family:'Inter',-apple-system,Helvetica,Arial,sans-serif;color:${P.ink};">` +
       `<div style="max-width:680px;margin:0 auto;background:${P.paperCard};border:1px solid ${P.line};border-radius:10px;padding:24px 26px;">` +
         logoBar +
+        urgentHtml +
         `<h2 style="margin:0 0 6px;font-family:'Inter Tight','Inter',sans-serif;font-size:20px;font-weight:600;letter-spacing:-.01em;color:${P.brand};">Update for ${esc_(callData.patientAndTrx)}</h2>` +
         `<p style="margin:0 0 14px;color:${P.muted};font-size:13px;">Hello team — please see the following update for this order.</p>` +
         callbackHtml +
@@ -3190,6 +3252,10 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   const lines = [];
   lines.push(subject);
   lines.push('');
+  if (selections.urgent) {   // 28post Batch 3
+    lines.push('** URGENT — please handle this request first **');
+    lines.push('');
+  }
   lines.push(`Hello team — please see the following update for this order.`);
   lines.push('');
   if (selections.callbackNeeded) {
@@ -4495,9 +4561,10 @@ function sendCallNotesWeeklyDigests() {
   });
 }
 /** Daily safety-net digest of urgent-flagged notes to MANAGER_EMAILS. 'urgent'
- *  is a secondary flag (subformData.flags[], INV-75/77) with no resolved state,
- *  so unlike the action/training/review digests this is a rolling "recent
- *  urgent items" view. Reuses sendManagerFlagDigest_ with an 'Urgent' label.
+ *  is a secondary flag (subformData.flags[], INV-75/77); since 28post Batch 3 it
+ *  is resolved when its department request is: a resolved one drops out, an open
+ *  urgent request stays until it is resolved, and a flag with no request is
+ *  listed for the window. Reuses sendManagerFlagDigest_ with an 'Urgent' label.
  *  Best-effort (INV-36) and manager-gated (top-level trigger target reachable
  *  via google.script.run, INV-44). The live cards remain the real-time path;
  *  this is the catch-it-by-morning backstop. */
@@ -4530,9 +4597,9 @@ function sendCallNotesUrgentDigest() {
     const mgrTz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
     // Cover the previous calendar day through today (manager tz) so nothing
     // filed since roughly the last daily run is missed without persistent
-    // last-run state. A note may surface in two consecutive digests — benign
-    // (urgent has no resolved state, so this doubles as a reminder until it
-    // ages out of the window).
+    // last-run state. A note may surface in two consecutive digests — benign: it
+    // doubles as a reminder until its request is resolved (28post Batch 3) or, a
+    // flag with no request, until it ages out of the window.
     // 26post R1: "the previous calendar day" is the last day this digest went
     // out — Friday, on a Monday — so a weekend's urgent notes are not lost.
     const start = day.since;
@@ -4542,9 +4609,11 @@ function sendCallNotesUrgentDigest() {
     const urgent = managerAggregateUrgent_(dateRange);
     const skipped = urgent.skippedReps || [];
     const count = (urgent.results || []).length;
-    const toU = (count > 0 || skipped.length > 0) ? notifyKeep_(mgrEmails, 'flagDigests', 'urgent', count) : [];   // 26post N
-    if ((count > 0 || skipped.length > 0) && toU.length) {
-      const sentU = sendManagerFlagDigest_(toU, 'Urgent', urgent.results || [], dateRange, urgent.skippedReps);
+    // 28post Batch 3: requests that could not be read is not "nothing urgent".
+    const unread = !!urgent.requestsUnread;
+    const toU = (count > 0 || skipped.length > 0 || unread) ? notifyKeep_(mgrEmails, 'flagDigests', 'urgent', count) : [];   // 26post N
+    if ((count > 0 || skipped.length > 0 || unread) && toU.length) {
+      const sentU = sendManagerFlagDigest_(toU, 'Urgent', urgent.results || [], dateRange, urgent.skippedReps, unread ? URGENT_REQUESTS_UNREAD : '');
       if (sentU && sentU.error) {
         // F4 (cycle 25): nothing was sent — a failed run, and the heartbeat withheld.
         logDigestDelivery_('urgent', toU, 'failed', count, sentU.error);   // G3
@@ -4552,7 +4621,7 @@ function sendCallNotesUrgentDigest() {
         return { outcome: automationOutcome_('failed', 'the urgent digest could not be sent: ' + sentU.error) };
       }
       logDigestDelivery_('urgent', toU, 'sent', count, skipped.length ? 'incomplete — ' + skipped.length + ' rep Sheet(s) unreadable' : '');   // G3
-    } else if (!(count > 0 || skipped.length > 0)) {
+    } else if (!(count > 0 || skipped.length > 0 || unread)) {
       logDigestDelivery_('urgent', mgrEmails, 'empty', 0, 'no urgent notes');   // G3
     }
     stampDigestLastRun_('urgent');
@@ -4561,6 +4630,7 @@ function sendCallNotesUrgentDigest() {
     if (skipped.length) {
       return { outcome: automationOutcome_('partial', skipped.length + ' rep Call Notes Sheet(s) could not be read, so the urgent digest went out incomplete: ' + skipped.join(', '), skipped) };
     }
+    if (unread) return { outcome: automationOutcome_('partial', 'the Dept Requests could not be read, so the urgent digest may list resolved requests and miss older open ones') };
     return { outcome: automationOutcome_('ok') };
   });
 }
@@ -4581,19 +4651,22 @@ function sendCallNotesUrgentDigest() {
 //  Sends nothing to a manager with no overdue training AND no overdue docs in
 //  their scope. Best-effort throughout (INV-14); never throws.
 // ════════════════════════════════════════════════════════════════════════════
-function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps) {
+/** What the urgent digest says when the requests could not be read. */
+const URGENT_REQUESTS_UNREAD = 'The Dept Requests could not be read, so some of these may already be resolved and an older urgent request may be missing.';
+function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps, caution) {
   const P = CN_EMAIL_PALETTE;
   // C17 batch-2 (INV-187) — reps whose Sheets could not be read ride the
   // digest as an explicit warning; an empty-but-unreadable queue sends a
   // warning-only digest instead of silence (a failed read is not an empty
   // queue). Additive optional arg — 4-arg callers behave exactly as before.
   const skipped = Array.isArray(skippedReps) ? skippedReps : [];
-  const skipHtml = skipped.length
+  // 28post Batch 3: `caution` is one more sentence of the same kind.
+  const skipHtml = (caution ? `<p style="color:${P.warnDeep};font-size:12px;margin:10px 0 0;">&#9888; ${esc_(caution)}</p>` : '') + (skipped.length
     ? `<p style="color:${P.warnDeep || P.muted};font-size:12px;margin:10px 0 0;">&#9888; ${skipped.length} rep Sheet(s) could not be read (${esc_(skipped.join(', '))}) — this digest may be incomplete.</p>`
-    : '';
-  const skipText = skipped.length
+    : '');
+  const skipText = (caution ? '\n\n! ' + caution : '') + (skipped.length
     ? `\n\n! ${skipped.length} rep Sheet(s) could not be read (${skipped.join(', ')}) — this digest may be incomplete.`
-    : '';
+    : '');
   // Training-flagged notes may carry a free-text question in subformData.trainingQuestion
   // (set client-side when the rep picks the training flag). Surface it inline so the
   // manager sees the actual question instead of having to open each note.
@@ -4629,6 +4702,7 @@ function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps) 
         `<br><span style="color:${P.muted};font-size:12px;">${cnFmtEmailHtml_(esc_(n.issue || ''))}</span>` +
         (n.resolution ? `<br><span style="color:${P.muted};font-size:12px;">→ ${esc_(n.resolution)}</span>` : '') +
         qLine + rLine + cLine +
+        (n.urgentRequest ? `<br><span style="color:${P.dangerDeep};font-size:12px;font-weight:600;">${esc_(n.urgentRequest)}</span>` : '') +
       `</td>` +
       `</tr>`;
   }).join('');
@@ -4641,7 +4715,8 @@ function sendManagerFlagDigest_(toEmails, label, notes, dateRange, skippedReps) 
            (n.resolution ? `\n    → ${n.resolution}` : '') +
            (q ? `\n    Q: ${q}` : '') +
            (reply ? `\n    A: ${reply}` : '') +
-           (comment ? `\n    Comment: ${comment}` : '');
+           (comment ? `\n    Comment: ${comment}` : '') +
+           (n.urgentRequest ? `\n    ${n.urgentRequest}` : '');
   }).join('\n\n');
 
   // Operator 2026-08-13 (email-alignment audit): shares the branded chrome
