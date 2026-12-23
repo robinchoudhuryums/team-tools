@@ -63384,6 +63384,14 @@ test('28post B5: the HTML email — the rep\'s resolution is kept and comes befo
   assert.ok(/^<div>Quoted <strong[^>]*>both<\/strong><br>prices &lt;b><\/div><div style="[^"]*border-top:1px solid #l;">OOP Order Processed<br>Note: \*\*&lt;x>\*\*<\/div>$/.test(both), both);
   assert.strictEqual(c.R({ resolution: '  ' }), 'OOP Order Processed<br>Note: **&lt;x>**');
   assert.ok(!/man-10-19|Payment Processing Tutorial/.test(serverSource()), 'the window only');
+  // "Close to the limit" reaches the email — and only beside a yes.
+  const e = vm.createContext({ String });
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", e);
+  ['oopOrderElig_', 'oopOrderEligText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), e));
+  const T = (x) => JSON.parse(JSON.stringify(e.oopOrderEligText_(e.oopOrderElig_(x))));
+  assert.deepStrictEqual(T({ verdict: 'yes', near: true, why: '92 mi\nCheck' }), { head: 'Inside the delivery area, but close to the limit', lines: ['92 mi', 'Check'] });
+  assert.strictEqual(T({ verdict: 'yes', why: 'x' }).head, 'Inside the delivery area');
+  assert.strictEqual(T({ verdict: 'no', near: true }).head, 'OUTSIDE the delivery area');
   // The link names a section and a heading the handbook has.
   const cn = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
   assert.ok(/CN_OOP_TUTORIAL = \{ id: 'man-10-19', anchor: '10\.19\.3' \}/.test(cn));

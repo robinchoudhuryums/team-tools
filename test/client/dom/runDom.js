@@ -21199,6 +21199,9 @@ test('28post B5 DOM: the payment tutorial opens in the drawer OVER the window â€
   c28OpenOopOrder_(h);
   h.window.cnOopOrderSearch_('scout'); await tick();
   h.window.cnOopChoose_(0);
+  h.read('cnOopState_().elig = { verdict: "yes", near: true, why: "92 mi", address: "" }');
+  h.window.cnGatherComposerSelections_();
+  assert.strictEqual(h.read('CN_STATE.composer.selections.oopDetails.elig.near'), true, '"close to the limit" is sent with the answer');
   const tip = h.$('.cn-oopo-mrow .cn-tip');
   assert.ok(tip && !tip.closest('label') && /picks the item up/.test(tip.getAttribute('data-tip')) && tip.getAttribute('tabindex') === '0', 'hover and keyboard, outside the radio\'s label');
   assert.ok(!/price effective/.test(h.$('#cnC-modal').textContent));
