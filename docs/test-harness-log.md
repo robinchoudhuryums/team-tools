@@ -5728,3 +5728,13 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Visual:** eight new scenarios (`cn-esc-*`), measured clean, light and dark, at desktop, phone and pop-out width.
 - **Bite-checks:** forty. Thirty-eight bit at once; two showed a missing pin (an email recorded for a manager who turned them off; the older list). Pins added, and both bite.
 - **NOT verified:** nothing ran in a deployed project; S279 was not walked, and the editor suite was not run.
+
+## 28post Batch 6 + FO-28-78, -79, -81 — several items on one OOP order; the escalation count (operator 2026-12-22/23)
+
+- **Pure:** the "28post B6" pins drive the order check over two items (a bad quantity, a changed price and an address changed, each naming its item), the cap, an old order read as a list of one, and the page's figures against the server's at several tax rates. The "FO-28-79" pin drives the count for a rep, a manager and a stranger, the list put right after five minutes, and the Needs-you line outside the cache. "FO-28-81" pins the screen names in the emails.
+- **DOM:** five drives — two items chosen, changed and removed; the delivery-area questions one at a time with a late answer dropped; a reopened order's total; the count on every nav form; the count from the Log.
+- **Rewritten, not relaxed:** the O1, F3, FO-28-1, 28post B5, OOP-B, K7 and C9 pins now use the list shape; the lease pins count one more holder (`cnEscHeal_`).
+- **Visual:** six new scenarios (`cn-oop-two-*`, `cn-esc-needs-*`), measured clean. The mock's Needs-you line needs `?esc=1`, like the box.
+- **Bite-checks:** forty-eight. Forty-three bit at once; one mutation was mis-written, and four showed a pin too weak (the order's Rx answer, tax inside a line's subtotal, a late answer to the same item, the count asked for away from the Log). Pins strengthened, and all bite.
+- **A default can hide a missing assertion:** the Rx answer was never read back in the test because the total alone looked right. Assert the field as well as what it changes.
+- **NOT verified:** nothing ran in a deployed project; S280 was not walked, and the editor suite was not run (two of its tests changed).

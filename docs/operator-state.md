@@ -1945,7 +1945,8 @@ entry says which it is.
     per column.** `OOP Price – pick-up`, `W/ Shipping Cost` and
     `W/ Tech Delivery Cost` are all correct — for different fulfilments — so the
     inserted line names which one: `Drive Scout 3 Wheel (W/ Shipping Cost) —
-    $1,070.00 (price effective 09/16/2026)`. A column that is a COMPONENT rather
+    $1,070.00`. The sheet's effective date is kept in the audit row and, since
+    2026-12-23 (FO-28-78), no longer shown to the customer. A column that is a COMPONENT rather
     than a total (`Shipping` on its own) matches no price stem and stays a
     detail, which is right: it is not a number to quote.
   - **A price column's header also picks the hint beside it in the OOP Order

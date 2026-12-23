@@ -353,7 +353,11 @@ an unchecked order or an answer for another address (INV-544) — see [c28-batch
 the window and the email alike; an (i) explains each delivery method; Preview outlines every missing field at once;
 "Payment Processing Tutorial (handbook 10.19.3)" opens in the Reference drawer over the window. The email's Resolution
 is the rep's own words, then the order's details one to a row, and "price effective" is gone (INV-619) — see
-[p28-b5](design-decisions.md#p28-b5).
+[p28-b5](design-decisions.md#p28-b5). Since 2026-12-23 it is gone from the external composer's price line too (FO-28-78).
+**28post Batch 6 (operator 2026-12-22):** an order holds up to ten items. Each has its own delivery method, quantity,
+delivery-area answer and subtotal, and its own Remove; the search stays under them as "Add another item". One tax, one
+total. The server checks every item at Preview and Send and names the first that cannot go. The email numbers several
+items; a one-item email reads as before, and an older order opens as one item (INV-621) — see [p28-b6](design-decisions.md#p28-b6).
 **26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
 press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
 **26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications
@@ -720,7 +724,9 @@ in app activity near it); a manager's save adds it as real Lunch punches marked
 Yours, then Team — time off and adjustments to decide, missed clock-outs,
 Spanish requests past 7 days, flagged action notes, unanswered training
 questions, app-activity times to confirm — from `getTeamPendingTasks` in a fast
-and a slow part; an unread source is named, never counted as none.
+and a slow part; an unread source is named, never counted as none. Since
+2026-12-23 (FO-28-79) its first line is "N call notes escalated to you"; Open
+goes to the Call Notes log.
 
 **26post FO round (operator 2026-12-08):** Admin → System's Automation detail
 is one jobs table with a Status column (FO-26-60); the Pay Period Close card
@@ -1181,7 +1187,10 @@ within about a minute; the card then says who resolved it. The save says who
 sees the note and whether they were emailed — at most once per note in 24 hours,
 never with the note's text, and a manager can turn that email off. A manager
 with no Call Notes log of their own still gets the box. The pill also shows in
-Search, History (with a count per day) and Team Notes. See
+Search, History (with a count per day) and Team Notes. Since 2026-12-23
+(FO-28-79) a red count of the notes a person sees in that box is on Call Notes —
+the sidebar, the phone's bottom bar and the Log tab — read every three minutes,
+and a manager's Needs you has a line for their reps' (INV-622). See
 [p28-b4](design-decisions.md#p28-b4).
 
 ## Metrics

@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-23 — 28post Batch 6 (several items on one OOP order; escalated notes counted)
+
+Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–5). **What the operator will notice:**
+- An OOP Order holds up to ten items, each with its own delivery method, quantity, delivery-area answer and subtotal. One tax and one total for the order.
+- If one item cannot be sent (its price changed, or it left the sheet), nothing is sent and the message names that item.
+- The department's email numbers the items. An order of one item reads as before.
+- A red count on Call Notes shows how many escalated notes are waiting, and a manager's Needs you starts its Team half with them (FO-28-79).
+- The price line in customer emails no longer says "price effective" (FO-28-78). The date is still in the audit log.
+- The overdue-request emails say "Open Call Notes → Dept Requests" and the Spanish waiting email says "Open Dashboard → Spanish Inbox"; both named a tool that is gone (FO-28-81).
+- A window left open from before the deploy that reopens a new order shows no item until it is reloaded.
+- The three delivery-method hover texts of Batch 5 are confirmed as drafted.
+
 ## 2026-12-23 — 28post Batch 4 (Escalate to manager; urgent in more lists)
 
 Adds NO Script Property, trigger or toggle. One tab, `NoteEscalations`, appears by itself in the Time Clock spreadsheet with the first escalation. Only Team Tools needs a push and a New version (it deploys with Batches 1–3 and 5); the handbook app's copied icon file gained one icon it does not draw, so its push can wait. **Before the deploy:** check that column M of the Employees sheet names each rep's manager, because it decides who sees an escalation. Manage → Admin → Config → Team Members shows "manager: not set" or "manager: unknown" beside each rep it is missing for. **What the operator will notice:**
@@ -26,10 +38,10 @@ Adds NO Script Property, trigger or toggle. One tab, `NoteEscalations`, appears 
 Adds NO operator state — no Script Property, tab, column or trigger. Only Team Tools needs a push and a New version (it deploys with Batches 1–3). The tutorial link opens a handbook section, so the handbook must be imported and published for it to work. **What the operator will notice:**
 - The delivery-area answer is one bold line with one or two short lines under it. The email says the same.
 - The email's Resolution shows what the rep wrote, then the order's details one to a row. Before, the details replaced the rep's words.
-- An (i) beside each delivery method says what it means. The three texts are a draft until the operator confirms them.
+- An (i) beside each delivery method says what it means. The operator confirmed the three texts on 2026-12-23.
 - Preview outlines every missing field at once and goes to the first. A blank Patient & TRX is marked when the rep chooses "Go back".
 - "Payment Processing Tutorial (handbook 10.19.3)" opens beside the order. It is not in the email.
-- "Price effective" is gone from the window and the department email. The external email's price line still has it (FO-28-78).
+- "Price effective" is gone from the window and the department email. The external email's price line lost it in Batch 6 (FO-28-78).
 - The "customer was told" tick box sits beside its words.
 
 ## 2026-12-23 — 28post Batches 2 and 3 (Dept Request comments; Urgent)

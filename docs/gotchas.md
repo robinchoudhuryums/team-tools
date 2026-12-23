@@ -2865,6 +2865,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
 
 **AMENDED (Cycle 28 Batch 18 — SF-7, 2026-12-17): a kept COUNT owes the same as a kept list.** A finished day's note counts are kept six hours (`cnwin:v2`), and only a manager's delete cleared them. A rep's text edit (which can make a note filler, or stop it being one) and the reconcile pass (which dates a hand-entered row onto a day) left the count stale for six hours. `updateCallNote` and `reconcileCallNotesCore_` now call `cnWinCountBust_` for the day they changed. A row typed straight into the Sheet with its own date has no app code to clear it (FO-28-70, carried by roadmap RM-3). RULE, extended: every writer of the store a count is kept from is classified — clears the day, touches only today (never kept), or writes nothing counted. Verify: the SF-7 drive and the SF-7 derived net over every Notes-sheet writer (INV-533).
 
+**AMENDED (FO-28-79, 2026-12-23): a count read from an INDEX inherits the index's lost writes.** The Log reads each escalated note and leaves out one that says it is closed, so an id-list row that was never written cost nothing — until a badge counted the list alone, and would have shown one more than the Log for good. RULE: before counting an index that a list reader corrects as it reads, make that reader put the index right too — after a wait longer than the gap between the two writes, and under the lock its writers take. And what must go the moment it is done is added OUTSIDE a cached answer, not cached and cleared (the Needs-you line). Verify: the FO-28-79 Node pin (INV-622).
+
 <a id="g68-an-async-prefill-must-fill-only-the"></a>
 
 - **An ASYNC prefill must fill only the fields the user has not typed into,
@@ -5390,6 +5392,15 @@ asserts it stays; the mutation bites.
   to run on into more of a number (a digit, or "."/"," + digit) and not to start
   mid-word; a run-on figure falls to the existing "was edited" refusal. Verify:
   the KB2-7 grid + wiring pin.
+
+  **AMENDED (FO-28-78, 2026-12-23): a mirrored line may be SHORTENED from its
+  end, and nothing else, without breaking open pages.** Dropping "(price
+  effective …)" from the end leaves the new line as the start of the old one, so
+  a page opened before the deploy still verifies. A change at the front or in the
+  middle would refuse every open page's send until it reloads. The cost: the
+  text that used to follow the price no longer guards it, so words typed
+  straight after the price pass. Verify: the FO-28-78 cases in the OOP-B
+  pins (Node and DOM).
 
 <a id="g121-a-positional-tab-read-is-correct"></a>
 - **A positional tab read (`getSheets()[0]`) is correct right up until the

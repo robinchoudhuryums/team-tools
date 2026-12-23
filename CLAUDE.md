@@ -647,6 +647,7 @@ for the reasoning, which is usually the part that matters.
 - [28post Batch 3: Urgent is an urgent Dept Request — marked on its email, listed first, resolved only with a comment](docs/design-decisions.md#p28-b3)
 - [28post Batch 4: a call note escalated to the rep's own manager, on both logs until either resolves it, one email a day](docs/design-decisions.md#p28-b4)
 - [28post Batch 5: the OOP Order's short delivery-area answer, the rep's resolution kept, missing fields marked, the payment steps beside it](docs/design-decisions.md#p28-b5)
+- [28post Batch 6: up to ten items on one OOP order, each priced and area-checked on its own, one tax and one total](docs/design-decisions.md#p28-b6)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)

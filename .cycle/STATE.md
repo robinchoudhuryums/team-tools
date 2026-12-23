@@ -334,6 +334,6 @@ Updated: 2026-12-23 (28post Batches 1 to 5 done)
 - **28post Batch 6 (2026-12-23):** the order became a LIST read through one function on each side, so an old single-item order needs no migration; ten items at most; the tax is on the sum, rounded once; the same item twice is allowed; delivery-area questions go one at a time to reuse the drives already looked up. The escalation count reads the id list only, and the Needs-you line sits outside the cached answer.
 
 ## Where I left off
-28post Batches 1 to 6 are built and pushed on `claude/great-cray-sabpun` — no pull request (the operator has not asked), not deployed. Batch 6's docs are NOT synced yet (its block lists what to change). Nothing waits on the operator. Next in their order: Batch 7 (OOP item pictures larger in the window and inline in the email), when they start it.
+28post Batches 1 to 6 are built and pushed on `claude/great-cray-sabpun` — no pull request (the operator has not asked), not deployed. All six batches' docs are synced (Batch 6's on 2026-12-23). Nothing waits on the operator. Next in their order: Batch 7 (OOP item pictures larger in the window and inline in the email), when they start it.
 
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.
