@@ -1177,6 +1177,10 @@ function cleanupTestData() {
   try {
     _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName('DeptRequests'), 'TEST_', DR.REQ_ID, 2);
   } catch (e) { Logger.log('cleanupTestData: DeptRequests sweep skipped: ' + e.message); }
+  // 28post Batch 2 — a resolve comment is keyed by the same TEST_ request id.
+  try {
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB), 'TEST_', 1, 2);
+  } catch (e) { Logger.log('cleanupTestData: DeptResolveComments sweep skipped: ' + e.message); }
   try {
     _cleanupRowsByPrefix(ss.getSheetByName(CLIENT_ERRORS_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: ClientErrors sweep skipped: ' + e.message); }
@@ -7439,8 +7443,11 @@ function test_deptReq_incomingAndMemberResolve() {
     _assertTrue(res && Array.isArray(res.incoming), 'incoming array present');
     _assertTrue(res.incoming.some(function (it) { return it.requestId === 'TEST_DR_INC'; }),
       'the open request to my dept appears in Incoming');
-    let rr; _asUser(_TEST_INDIA_EMAIL, function () { rr = resolveDeptRequest('TEST_DR_INC'); });
+    let rr; _asUser(_TEST_INDIA_EMAIL, function () { rr = resolveDeptRequest('TEST_DR_INC', '=1+1 shipped\nTuesday'); });
     _assertEq(rr.success, true, 'a receiving-dept member can resolve an incoming request');
+    // 28post Batch 2 — the comment is kept as typed (never a formula) and read back for this request.
+    const said = drCommentsFor_('TEST_DR_INC');
+    _assertTrue(said.length === 1 && said[0].text === '=1+1 shipped\nTuesday' && !!said[0].by && !!said[0].at, 'the resolve comment is kept as typed, with who and when');
     // 22post D — and can mark it unresolved again (the same drCanAct_ rule):
     // the row turns open, its resolution clears, ReopenedAt is stamped.
     let ro; _asUser(_TEST_INDIA_EMAIL, function () { ro = reopenDeptRequest('TEST_DR_INC'); });
@@ -7453,6 +7460,7 @@ function test_deptReq_incomingAndMemberResolve() {
     ss.getRange(empRow, EMP.DEPARTMENTS + 1).setValue(prevDept);
     invalidateRosterCache_();
     _cleanupRowsByPrefix(sh, 'TEST_DR_', DR.REQ_ID, 2);   // F-22: by key, never by position
+    _cleanupRowsByPrefix(getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB), 'TEST_DR_', 1, 2);
     drBumpCacheGen_();   // and again on the way out — no later read may see the deleted row
   }
 }

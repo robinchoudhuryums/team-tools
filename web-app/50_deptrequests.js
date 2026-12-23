@@ -301,8 +301,9 @@ function drDeptAddrsFor_(toDept, deptMap) {
 }
 /** Mark a request resolved (the receiver clicked the email link). Idempotent.
  *  `clickCtx` (F55, the email path only): `{ copyAddrs, clickerDepts, deptMap }`
- *  for drEmailClickVia_; without it only the sender rule applies. */
-function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
+ *  for drEmailClickVia_; without it only the sender rule applies. `comment`
+ *  (28post Batch 2) is a drCommentInput_-cleaned string, '' for none. */
+function markDeptRequestResolved_(token, byEmail, via, clickCtx, comment) {
   // `via` (operator 2026-09-10): 'email' from the department email's resolve
   // link, 'app' from the tracker's Mark-resolved button. The two paths share
   // this writer, and until the column existed the store could not tell them
@@ -312,7 +313,7 @@ function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    return drResolveRowLocked_(getOrCreateDeptRequestsSheet_(), token, byEmail, viaClean, clickCtx);
+    return drResolveRowLocked_(getOrCreateDeptRequestsSheet_(), token, byEmail, viaClean, clickCtx, comment);
   } finally { lock.releaseLock(); }
 }
 /** The resolve write itself — the CALLER holds the ScriptLock. Split out of
@@ -320,7 +321,7 @@ function markDeptRequestResolved_(token, byEmail, via, clickCtx) {
  *  and log its answer under ONE lock: it logged the answer, released, and then
  *  waited for the lock again to resolve — a timeout there left "resolved" on
  *  the review report for a request that was still open. */
-function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
+function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, comment) {
   {
     // Q5 (Batch Q, 2026-09-11) — the bounded RequestId-column lookup the
     // detail read already used; this path read the WHOLE tab (every
@@ -352,7 +353,12 @@ function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx) {
       '', '', false, 0, drResolveAuditNote_(token, byEmail, viaClean), byEmail || ''); } catch (e) {}
     // DR1: what the system reply needs, read from the row it just resolved —
     // the caller sends it AFTER this lock is released (g34).
-    return drResolveInfo_(row, viaClean);
+    const info = drResolveInfo_(row, viaClean);
+    // 28post Batch 2: the comment is kept AFTER the resolve is written, so one
+    // that cannot be saved never undoes the resolve — the answer says it was
+    // not kept, and the reply still carries it.
+    if (comment) { info.comment = comment; info.commentKept = drCommentSave_(token, comment, byEmail, viaClean); }
+    return info;
   }
 }
 /** PURE (Node-pinned; Cycle 28 F23) — THE cells a resolve writes, as
@@ -372,6 +378,72 @@ function drResolveInfo_(row, viaClean) {
   return { found: true, already: false, dept: row[DR.TO_DEPT], self: viaClean === 'self', copy: viaClean === 'copy',
            reqId: String(row[DR.REQ_ID]), via: viaClean, threadIds: String(row[DR.THREAD_ID] || ''),
            label: String(row[DR.LABEL] || ''), byId: String(row[DR.BY_ID] || ''), byName: String(row[DR.BY_NAME] || '') };
+}
+// ── 28post Batch 2 (operator 2026-12-22): a comment with the resolve ───────
+// Optional, on the email link's confirm page and the in-app Mark resolved. It
+// goes on the automatic reply and is kept in DR_COMMENTS_TAB; the request's
+// Expand shows it, so it is still read when no reply went out (the toggle is
+// off, or the request has no thread). A bulk resolve takes none: one comment
+// on several requests would put one patient's words on another's email.
+/** PURE (Node-pinned) — a typed comment as { comment } ('' for none), or
+ *  { error } when it is too long: refused before anything is written, never
+ *  cut short in silence. Line breaks are kept; other control characters go. */
+function drCommentInput_(v) {
+  const s = (typeof v === 'string' ? v : '').replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (s.length > DR_COMMENT_MAX) return { error: 'The comment is ' + s.length + ' characters — the most is ' + DR_COMMENT_MAX + '. Nothing was recorded; shorten it and try again.' };
+  return { comment: s };
+}
+function getOrCreateDeptCommentsSheet_() {
+  const ss = getDeptRequestsSS_();
+  let sh = ss.getSheetByName(DR_COMMENTS_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(DR_COMMENTS_TAB);
+    sh.appendRow(sheetSafeRow_(DR_COMMENTS_HEADERS));
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+/** Keep one resolve comment — the CALLER holds the ScriptLock. True when the
+ *  row is in; false when it could not be written (never throws: the request is
+ *  already resolved). The log line carries the id, never the comment. */
+function drCommentSave_(reqId, comment, byEmail, via) {
+  try {
+    appendRowsTextSafe_(getOrCreateDeptCommentsSheet_(), [[drNowTs_(), String(reqId), comment, byEmail || 'unknown', via || '']], DR_COMMENTS_TEXT_IDX);
+    return true;
+  } catch (e) {
+    console.warn('drCommentSave_ failed (reqId=' + reqId + '): ' + e.message);
+    return false;
+  }
+}
+/** The comments kept for one request, newest first, at most DR_COMMENTS_SHOWN —
+ *  [{ text, by, at }]. Read-only: no tab yet is none. The RequestId column is
+ *  read, then only this request's own rows, each checked to still carry the
+ *  id (g164 — a reader holds no lock). A failed read THROWS: the caller says so. */
+function drCommentsFor_(reqId) {
+  const id = String(reqId == null ? '' : reqId).trim();
+  const sh = getDeptRequestsSS_().getSheetByName(DR_COMMENTS_TAB);
+  const last = sh ? sh.getLastRow() : 0;
+  if (!id || last < 2) return [];
+  const ids = sh.getRange(2, 2, last - 1, 1).getValues();
+  const out = [];
+  for (let i = ids.length - 1; i >= 0 && out.length < DR_COMMENTS_SHOWN; i--) {
+    if (String(ids[i][0]).trim() !== id) continue;
+    const r = sh.getRange(i + 2, 1, 1, DR_COMMENTS_HEADERS.length).getValues()[0];
+    if (String(r[1]).trim() !== id) continue;
+    const ms = drCellMs_(r[0]);
+    out.push({ text: String(r[2] == null ? '' : r[2]), by: String(r[3] == null ? '' : r[3]).trim(), at: ms ? mailStampNow_(new Date(ms)) : '' });
+  }
+  return out;
+}
+/** PURE (Node-pinned) — what the person is told became of their comment, after
+ *  the reply note: on the reply, kept with the request, neither. '' for none. */
+function drCommentNote_(res, reply) {
+  if (!res || !res.comment) return '';
+  const sent = !!(reply && reply.sent);
+  if (res.commentKept) return sent ? 'It includes your comment.' : 'Your comment is kept with the request in Team Tools.';
+  return sent ? 'It includes your comment, but the comment could not be kept with the request.'
+    : 'Your comment could not be saved or sent.';
 }
 /** PURE (Node-pinned; Cycle 28 F23) — the bulk write's plan: `cells` (the same
  *  on every row) over `rowIndexes` (1-based) as blocks of neighbouring rows ×
@@ -476,7 +548,12 @@ function getDeptRequestDetail(requestId) {
       toDept: String(row[DR.TO_DEPT] || ''),
       note: null,
       reason: '',
+      status: drStatus_(row),
+      comments: [],   // 28post Batch 2 — what was said when it was resolved, newest first
     };
+    // A read that failed is said, never shown as "no comment" (INV-187).
+    try { base.comments = drCommentsFor_(reqId); }
+    catch (e) { base.commentsError = 'The comments left when this was resolved could not be read.'; }
     const noteId = String(row[DR.NOTE_ID] || '').trim();
     if (!noteId) { base.reason = 'This request predates note linking — open the sender\'s notes for the date instead.'; return base; }
     const sender = lookupEmployeeById_(String(row[DR.BY_ID] || '').trim());
@@ -494,10 +571,14 @@ function getDeptRequestDetail(requestId) {
     return base;
   } catch (err) { return { error: err.message }; }
 }
-function resolveDeptRequest(requestId) {
+/** The tracker's Mark resolved. `comment` (28post Batch 2, optional) goes on the
+ *  automatic reply and is kept in DR_COMMENTS_TAB — never in an audit row. */
+function resolveDeptRequest(requestId, comment) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { success: false, error: 'Your account is not registered.' };
+    const cm = drCommentInput_(comment);
+    if (cm.error) return { success: false, error: cm.error };
     // Q5 — bounded lookup (the detail read's shape), not a whole-tab read.
     const hit = drFindRowByReqId_(getOrCreateDeptRequestsSheet_(), requestId);
     const row = hit ? hit.row : null;
@@ -507,7 +588,7 @@ function resolveDeptRequest(requestId) {
     // manager — the ONE rule in drCanAct_, shared with getDeptRequestDetail.
     if (!drCanAct_(emp, row))
       return { success: false, error: 'Only the sender, a member of the receiving department, or a manager can resolve this request.' };
-    const res = markDeptRequestResolved_(requestId, emp.email || getActiveUserEmail_() || '', 'app');
+    const res = markDeptRequestResolved_(requestId, emp.email || getActiveUserEmail_() || '', 'app', null, cm.comment);
     if (!res.found) return { success: false, error: 'Request not found.' };
     // DR1: the system reply on the request's thread, outside the lock.
     const reply = drSendResolvedReply_(res, drResolverLabel_(emp.name, emp.email || getActiveUserEmail_() || ''));
@@ -520,7 +601,12 @@ function resolveDeptRequest(requestId) {
     // trade for a 2-minute cache on the app's busiest surface, and the stale
     // window here is bounded rather than permanent.
     pendingTasksBust_(emp.id);
-    return { success: true, already: !!res.already, reply: reply, replyNote: drResolvedReplyNote_(reply) };
+    return { success: true, already: !!res.already, reply: reply,
+      replyNote: [drResolvedReplyNote_(reply), drCommentNote_(res, reply)].filter(Boolean).join(' '),
+      // What the page adds to an open Expand without asking again; a comment
+      // on a request someone else had already resolved was not recorded.
+      comment: res.comment && res.commentKept ? { text: res.comment, by: emp.email || getActiveUserEmail_() || '', at: mailStampNow_() } : null,
+      commentLost: !!(cm.comment && (res.already || !res.commentKept)) };
   } catch (err) { return { success: false, error: err.message }; }
 }
 /** PURE (Node-pinned) — 26post DR: {requestId: sheet row} from ONE read of the
@@ -1654,6 +1740,9 @@ function drResolverLabel_(name, email) {
 /** PURE (Node-pinned) — the system reply's text and HTML. `info` =
  *  { by, at, via, label }. `via` 'app' reads "in UMS Team Tools"; the email
  *  link's values ('email', 'self', 'copy') read "from the link in the email".
+ *  `comment` (28post Batch 2) is quoted under the line, its breaks kept; with
+ *  one, the "No further action is needed" sentence goes — the person's own
+ *  words may say otherwise, and the app must not contradict them.
  *  Every value is esc_'d (INV-105); nothing of the note rides along — the
  *  thread already carries it. */
 function drResolvedReplyParts_(info) {
@@ -1662,13 +1751,17 @@ function drResolvedReplyParts_(info) {
   const what = String(o.label || '').trim() ? 'This ' + String(o.label).trim() + ' request' : 'This request';
   const how = o.via === 'app' ? 'in UMS Team Tools' : 'from the link in the email';
   const by = String(o.by || 'someone'), at = String(o.at || '');
-  const line = what + ' was marked resolved by ' + by + (at ? ' on ' + at : '') + ' (' + how + '). No further action is needed.';
+  const comment = String(o.comment || '').trim(), said = 'Comment from ' + by + ':';
+  const line = what + ' was marked resolved by ' + by + (at ? ' on ' + at : '') + ' (' + how + ').' + (comment ? '' : ' No further action is needed.');
   const foot = 'This is an automatic message from UMS Team Tools.';
   const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:' + P.ink + ';line-height:1.5;">' +
       '<p style="margin:0 0 10px;"><span style="color:' + P.accent + ';font-weight:700;">&#10003;</span> ' + esc_(line) + '</p>' +
+      (comment ? '<div style="margin:0 0 12px;padding:8px 12px;border-left:3px solid ' + P.accent + ';">' +
+        '<div style="font-size:12px;color:' + P.muted + ';margin:0 0 4px;">' + esc_(said) + '</div>' +
+        '<div style="overflow-wrap:anywhere;">' + cnNlBr_(esc_(comment)) + '</div></div>' : '') +
       '<p style="margin:0;font-size:11px;color:' + P.muted + ';">' + esc_(foot) + '</p>' +
     '</div>';
-  return { text: line + '\n\n' + foot, html: html };
+  return { text: line + (comment ? '\n\n' + said + '\n' + comment : '') + '\n\n' + foot, html: html };
 }
 /** PURE (Node-pinned) — what the person who resolved it is told about the
  *  reply: '' when nothing was attempted (already resolved, or the toggle is
@@ -1733,7 +1826,7 @@ function drSendResolvedReply_(res, byLabel) {
         }), res.reqId, self);
         if (idx < 0) outcome = { sent: false, reason: 'unmatched' };
         else {
-          const parts = drResolvedReplyParts_({ by: byLabel, label: res.label, via: res.via,
+          const parts = drResolvedReplyParts_({ by: byLabel, label: res.label, via: res.via, comment: res.comment,
             at: mailStampNow_() });   // operator 2026-12-08: the managers' timezone, not IST
           appReplyAll_(msgs[idx], parts.text, parts.html);
           outcome = { sent: true };

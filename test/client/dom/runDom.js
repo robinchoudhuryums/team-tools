@@ -24,6 +24,14 @@ const RUNNER = createRunner();
 const section = RUNNER.section, test = RUNNER.test;
 /** Resolve the microtask + immediate queue so a Promise.then has run. */
 const tick = () => new Promise((r) => setImmediate(r));
+/** 28post Batch 2 — Mark resolved on a Dept Requests card as a person presses it:
+ *  the button, the optional comment, then the dialog's own Mark resolved. */
+const drPress_ = (h, btn, comment) => {
+  h.read('drResolveClick_')(btn);
+  const box = h.$('#dr-res-note');
+  if (comment != null) { box.value = comment; box.dispatchEvent(new h.window.Event('input', { bubbles: true })); }
+  h.read('drResolveAskGo_')();
+};
 /** Track a promise's settled state without awaiting it inline. */
 function settle(p) { const s = { done: false, value: undefined }; p.then((v) => { s.done = true; s.value = v; }); return s; }
 // Run after the synchronous section()/test() registrations below have all run.
@@ -3890,7 +3898,7 @@ test('DR-3/DR-4 DOM: Show reply — only on a request the department answered; O
   assert.ok(look() && look().classList.contains('dr-look') && look().querySelector('.dr-reply') && !look().querySelector('.dr-reply').hidden, 'a request-card repaint never touches the look card');
   assert.strictEqual(h.$$('.sp-task[data-req]:not(.dr-look)').filter((n) => n.getAttribute('data-req') === 'r1').length, 1, 'still ONE request card');
   // DR-4: resolve from the request card — the look card leaves the group, never becoming a request card.
-  h.read('drResolveClick_')(card('r1').querySelector('.sp-resolve'));
+  drPress_(h, card('r1').querySelector('.sp-resolve'));
   h.flushTimers();
   assert.strictEqual(h.$('#dr-looks .sp-task'), null, 'Replies to check no longer holds the resolved request');
   assert.strictEqual(h.$$('.sp-task[data-req]:not(.dr-look)').filter((n) => n.getAttribute('data-req') === 'r1').length, 1, 'and there is ONE request card for it, not two');
@@ -6733,7 +6741,7 @@ test('Batch D DOM: open requests for one TRX to one department are ONE card — 
   assert.ok(!h.$('.dr-fold .dr-fold-more').hidden, 'a re-render keeps it open (state, not the DOM)');
   assert.strictEqual(h.$$('.sp-tasks > .sp-task[data-req="z"]').length, 1, 'another TRX stands alone');
   // Resolve the OLDEST (inside the fold).
-  h.window.drResolveClick_(h.$('.dr-fold-more .sp-resolve[data-req="c"]'));
+  drPress_(h, h.$('.dr-fold-more .sp-resolve[data-req="c"]'));
   const ok = h.$('.ui-dialog-ok'); if (ok) h.click(ok);
   await tick();
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
@@ -7748,12 +7756,12 @@ test('DR1 DOM: Mark resolved says what became of the reply on the email thread �
   assert.ok(/before thread tracking/.test(btn('2').getAttribute('title') || ''), 'said before the click');
   assert.ok(!btn('1').getAttribute('title'), 'a tracked request needs no warning');
   const toasts = () => h.$$('#toast-stack .toast').map((t) => t.textContent).join(' | ');
-  h.window.drResolveClick_(btn('1'));
+  drPress_(h, btn('1'));
   const ok = h.$('.ui-dialog-ok'); if (ok) h.click(ok);
   await tick();
   h.run.flushSuccess({ success: true, already: false, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread.' }, 'resolveDeptRequest');
   assert.ok(/Marked resolved\. A reply saying so was sent on the email thread\./.test(toasts()), toasts());
-  h.window.drResolveClick_(btn('2'));
+  drPress_(h, btn('2'));
   const ok2 = h.$('.ui-dialog-ok'); if (ok2) h.click(ok2);
   await tick();
   h.run.flushSuccess({ success: true, already: false, reply: { sent: false, reason: 'untracked' },
@@ -17405,16 +17413,16 @@ test('F41 DOM (cycle 26): a TRX fold\'s header follows an in-place resolve — i
   assert.ok(/^3 open requests for this TRX · 2 follow-ups with no response$/.test(head()), head());
   assert.strictEqual(fold.querySelector('.dr-fold-more').hidden, true, 'the earlier requests start collapsed');
   // Resolve the top card.
-  h.read('drResolveClick_')(fold.querySelector('.sp-task[data-req="n3"] .sp-resolve'));
+  drPress_(h, fold.querySelector('.sp-task[data-req="n3"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.ok(/^2 open requests for this TRX · 1 follow-up with no response · 1 resolved$/.test(head()), 'THE REGRESSION: the header still read "3 open requests" over a resolved card — ' + head());
   assert.strictEqual(fold.querySelector('.dr-fold-more').hidden, false, 'THE RULE: the open requests are shown — not collapsed behind the resolved one');
   assert.strictEqual(fold.querySelector('.dr-fold-toggle').getAttribute('aria-expanded'), 'true');
   assert.ok(fold.querySelector('.sp-task[data-req="n2"] .sp-resolve') && fold.querySelector('.sp-task[data-req="n1"] .sp-resolve'), 'each still its own card, with its own button');
-  h.read('drResolveClick_')(fold.querySelector('.sp-task[data-req="n2"] .sp-resolve'));
+  drPress_(h, fold.querySelector('.sp-task[data-req="n2"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.ok(/^1 open request for this TRX · 2 resolved$/.test(head()), head());
-  h.read('drResolveClick_')(fold.querySelector('.sp-task[data-req="n1"] .sp-resolve'));
+  drPress_(h, fold.querySelector('.sp-task[data-req="n1"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.ok(/^No open request left for this TRX · 3 resolved$/.test(head()), head());
   // A resolve that fails changes nothing.
@@ -17440,7 +17448,7 @@ test('F41 DOM (cycle 26): a Dept Requests read asked for before a resolve made h
   h.window.enterTool('callNotes', 'metricsDeptReq');
   h.flushTimers();
   assert.ok(h.run.pending('getDeptRequests').length >= 1, 'a refresh is on its way behind the painted cards');
-  h.read('drResolveClick_')(h.$('.sp-task[data-req="q1"] .sp-resolve'));
+  drPress_(h, h.$('.sp-task[data-req="q1"] .sp-resolve'));
   h.run.flushSuccess({ success: true }, 'resolveDeptRequest');
   assert.deepStrictEqual(openIds(), ['q2']);
   b12FlushAll(h, 'getDeptRequests', data);   // computed before the resolve: q1 still open
@@ -19882,14 +19890,14 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   const btn = (id) => Array.from(card(id).querySelectorAll('button[data-req]')).filter((b) => /resolved/i.test(b.textContent))[0];
   h.run.clearResponder('getDeptRequests');
   h.run.pending('getDeptRequests').forEach((c) => { c.resolved = true; });   // the Dashboard's own read, asked at boot — not this page's
-  h.window.drResolveClick_(btn('c'));
+  drPress_(h, btn('c'));
   h.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
   assert.ok(!/marked in app/.test(card('c').textContent) && /resolved/.test(card('c').querySelector('.sp-task-age').textContent), 'resolved — by someone else, earlier: ' + card('c').textContent);
   assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'a rep\'s page reads the list again after "already"');
   // The figures: an "already" row is neither a hand-marked resolve nor a timed one — its open age (30 min) is not a resolution time (g54).
   let k = JSON.parse(JSON.stringify(h.read('drKpiCounts_(DR_LAST_DATA)')));
   assert.deepStrictEqual([k.resolved, k.manualCount, k.medianMin], [1, 0, null], 'THE REGRESSION: the open age became a "median to resolve", or the row a manual clear: ' + JSON.stringify(k));
-  h.window.drResolveClick_(btn('a'));
+  drPress_(h, btn('a'));
   h.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
   assert.ok(/marked in app/.test(card('a').textContent), 'non-vacuous: this press\'s own resolve says so');
   assert.strictEqual(h.run.pending('getDeptRequests').length, 1, 'and a rep\'s own resolve still needs no reconcile');
@@ -19909,11 +19917,11 @@ test('Cycle 28 F25 DOM (Dept Requests): a single Mark resolved the server answer
   m.run.clearResponder('getDeptRequests');
   const mcard = (id) => m.$$('.sp-task[data-req]').filter((n) => n.getAttribute('data-req') === id)[0];
   const mbtn = (id) => Array.from(mcard(id).querySelectorAll('button[data-req]')).filter((x) => /resolved/i.test(x.textContent))[0];
-  m.window.drResolveClick_(mbtn('c'));
+  drPress_(m, mbtn('c'));
   m.run.flushSuccess({ success: true, already: true }, 'resolveDeptRequest');
   let tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
   assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [1, 1, 0], 'THE REGRESSION: someone else\'s resolve was counted "marked by hand" for the team: ' + JSON.stringify(tk));
-  m.window.drResolveClick_(mbtn('a'));
+  drPress_(m, mbtn('a'));
   m.run.flushSuccess({ success: true, already: false }, 'resolveDeptRequest');
   tk = JSON.parse(JSON.stringify(m.read('DR_LAST_DATA.teamKpis')));
   assert.deepStrictEqual([tk.open, tk.resolved, tk.manualCount], [0, 2, 1], 'non-vacuous: this press\'s own resolve is');
@@ -20895,4 +20903,120 @@ test('FO-28-45 DOM (Cycle 28 Batch 17): the card-mode "Sort by" re-sorts through
   fire(btn, 'onclick');
   assert.deepStrictEqual(calls, ['name', 'name'], 'the button flips the current key');
   assert.ok(w.document.activeElement === host.querySelector('.mt-cardsort-dir') && /Descending/.test(w.document.activeElement.textContent), 'and focus stays on the button, which names the new direction');
+});
+
+// ═════════════════════════════════════════════════════════════════
+section('28post Batch 2 — a comment with the Dept Request resolve (operator 2026-12-22)');
+
+const b2Boot_ = (mine) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'");
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(b12DrData(mine))));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  return Object.assign(h, { rbtn: (id) => h.$('.sp-task[data-req="' + id + '"] .sp-resolve'), dcall: () => h.run.calls.filter((c) => c.method === 'resolveDeptRequest'),
+    dtoasts: () => h.$$('#toast-stack .toast').map((t) => t.textContent).join(' | ') });
+};
+
+test('28post Batch 2 DOM: Mark resolved opens a dialog naming the request with one optional comment box; Cancel resolves nothing; the comment is sent with the request; an Expand already read shows it, escaped, with who and when', () => {
+  const h = b2Boot_([b12DrItem('a', 3000, { patientTrx: 'J <i>Rivera</i> · TRX 47790' }), b12DrItem('b', 2000, { patientTrx: 'K · TRX 22222', threadTracked: false })]);
+  const ov = () => h.$('#dr-resolve-overlay');
+  h.read('drResolveClick_')(h.rbtn('a'));
+  assert.ok(ov() && ov().getAttribute('aria-labelledby') === 'dr-res-h' && /Billing · Close Order · J <i>Rivera<\/i> · TRX 47790/.test(ov().textContent) && !ov().querySelector('i'), 'it names the request, inert');
+  assert.ok(ov().querySelector('label[for="dr-res-note"]') && /optional/.test(ov().querySelector('label').textContent) && h.document.activeElement === h.$('#dr-res-note'), 'one labelled box, focused');
+  assert.ok(/automatic reply to everyone/.test(h.$('#dr-res-hint').textContent));
+  h.read('closeOverlay')(ov());
+  assert.ok(!ov() && h.dcall().length === 0 && !h.rbtn('a').disabled, 'Cancel resolves nothing');
+  h.read('drResolveClick_')(h.rbtn('b'));
+  assert.ok(/before thread tracking, so no reply goes out/.test(h.$('#dr-res-hint').textContent), 'a request with no thread says so before the press');
+  h.read('closeOverlay')(ov());
+  // Expand first, then resolve with a comment.
+  h.run.respond('getDeptRequestDetail', () => ({ requestId: 'a', status: 'open', note: null, reason: 'No note.', comments: [] }));
+  h.read('drExpand_')(h.$('.dr-expand[data-req="a"]'));
+  h.flushTimers();
+  drPress_(h, h.rbtn('a'), ' Shipped <b>today</b>\nTell him ');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.dcall()[0].args)), ['a', 'Shipped <b>today</b>\nTell him']);
+  h.run.flushSuccess({ success: true, already: false, reply: { sent: true }, replyNote: 'A reply saying so was sent on the email thread. It includes your comment.',
+    comment: { text: 'Shipped <b>today</b>\nTell him', by: 'me@x.com', at: 'Dec 22' }, commentLost: false }, 'resolveDeptRequest');
+  assert.ok(/It includes your comment\./.test(h.dtoasts()), h.dtoasts());
+  const panel = h.$('.sp-task[data-req="a"] .dr-detail');
+  assert.ok(!panel.hidden && /Resolve comment/.test(panel.textContent) && /Shipped <b>today<\/b>\nTell him/.test(panel.textContent) && /me@x\.com · Dec 22/.test(panel.textContent) && !panel.querySelector('b'), panel.innerHTML);
+  assert.ok(/No note\./.test(panel.textContent), 'beside what the panel already said');
+});
+
+test('28post Batch 2 DOM: a resolve that did not go through gives the comment back for the SAME request only; typed words are asked about before Cancel drops them; a comment that was not recorded is a warning; a card redrawn behind the dialog is still the one that answers', async () => {
+  const h = b2Boot_([b12DrItem('a', 3000, { patientTrx: 'A · TRX 11111' }), b12DrItem('b', 2000, { patientTrx: 'B · TRX 22222' })]);
+  drPress_(h, h.rbtn('a'), 'about patient A');
+  drPress_(h, h.rbtn('b'), 'about patient B');   // two on their way at once
+  const [ca, cb] = h.run.pending('resolveDeptRequest');
+  cb.success({ success: true, already: false });
+  ca.failure(new Error('Lock timeout'));
+  assert.ok(/Lock timeout/.test(h.dtoasts()) && !h.rbtn('a').disabled, h.dtoasts());
+  h.read('drResolveClick_')(h.rbtn('a'));
+  assert.strictEqual(h.$('#dr-res-note').value, 'about patient A', 'THE CASE: given back — B\'s success did not take it');
+  assert.ok(/did not go through/.test(h.$('#dr-res-kept').textContent));
+  // The list is redrawn while the dialog is open.
+  const old = h.rbtn('a');
+  h.read('drRerender_')();
+  assert.ok(old !== h.rbtn('a') && !h.document.body.contains(old), 'non-vacuous: the pressed button is gone');
+  h.read('drResolveAskGo_')();
+  assert.ok(h.rbtn('a').disabled && h.rbtn('a').closest('.sp-task').classList.contains('is-busy'), 'the card on the page shows it is being resolved');
+  h.run.flushSuccess({ success: true, already: true, commentLost: true }, 'resolveDeptRequest');
+  assert.ok(/Already resolved\. Your comment was not recorded or sent\./.test(h.dtoasts()), h.dtoasts());
+  assert.ok(h.$$('#toast-stack .toast').some((t) => /not recorded/.test(t.textContent) && /warn/.test(t.className)), 'said as a warning');
+  // Typed words are asked about.
+  const g = b2Boot_([b12DrItem('c', 3000), b12DrItem('d', 2000, { patientTrx: 'D · TRX 33333' })]);
+  g.read('drResolveClick_')(g.rbtn('c'));
+  const box = g.$('#dr-res-note');
+  assert.strictEqual(box.value, '', 'nothing carried from anywhere');
+  box.value = 'half a thought'; box.dispatchEvent(new g.window.Event('input', { bubbles: true }));
+  g.read('closeOverlay')(g.$('#dr-resolve-overlay'));
+  await tick();
+  assert.ok(g.$('#dr-resolve-overlay') && /Discard/.test(g.$('.ui-dialog').textContent), 'asked first (g166)');
+});
+
+test('28post Batch 2 DOM: a held Expand is read again once the request has changed between open and resolved — someone else\'s comment is not missed', () => {
+  const h = b2Boot_([b12DrItem('a', 3000)]);
+  let n = 0;
+  h.run.respond('getDeptRequestDetail', () => { n++; return { requestId: 'a', status: n === 1 ? 'open' : 'resolved', note: null, reason: 'No note.', comments: n === 1 ? [] : [{ text: 'Done by phone', by: 'z@x.com', at: 'Dec 22' }] }; });
+  const press = () => { h.read('drExpand_')(h.$('.dr-expand[data-req="a"]')); h.flushTimers(); };
+  press(); press(); press();
+  assert.strictEqual(n, 1, 'unchanged: the held copy serves');
+  press();
+  h.read("DR_LAST_DATA.mine[0].status = 'resolved'");
+  h.read("drRepaintRequest_")('a');
+  press();
+  assert.strictEqual(n, 2, 'THE CASE: changed since — read again');
+  assert.ok(/Done by phone/.test(h.$('.dr-detail').textContent));
+});
+
+test('28post Batch 2 DOM: the email link\'s page — the comment goes with the button; a refusal keeps the box, the words and the button; a success takes them away; the hint says whether a reply goes out (the server\'s own page, driven)', () => {
+  const vm = require('vm'), hz = require('../harness');
+  const page = (willReply) => {
+    const ctx = vm.createContext({ String, JSON, esc_: (x) => String(x), DR_COMMENT_MAX: 500, CN_EMAIL_PALETTE: { accent: '#0a0', line: '#ddd', ink: '#111', brand: '#00a', muted: '#777' } });
+    vm.runInContext(hz.extractRawFunction('Code.js', 'resolvePageHtml_'), ctx);
+    const calls = [];
+    const dom = new JSDOM('<!doctype html><body>' + ctx.resolvePageHtml_('Mark the Billing request resolved?', 'Press the button.', 'R9', willReply) + '</body>', { runScripts: 'dangerously', beforeParse(w) {
+      const mk = (ok, no) => ({ withSuccessHandler: (f) => mk(f, no), withFailureHandler: (f) => mk(ok, f), confirmDeptRequestResolve: (t, c) => calls.push({ t, c, ok, no }) });
+      w.google = { script: { run: mk() } };
+    } });
+    const $ = (id) => dom.window.document.getElementById(id);
+    return { $, calls };
+  };
+  const p = page(true);
+  assert.ok(/everyone on this request’s email/.test(p.$('rp-ch').textContent) && !/everyone/.test(page(false).$('rp-ch').textContent), 'no promise of a reply that will not go out');
+  assert.ok(p.$('rp-c').closest('div').querySelector('label[for="rp-c"]') && p.$('rp-c').getAttribute('maxlength') === '500' && p.$('rp-m').getAttribute('role') === 'status');
+  p.$('rp-c').value = 'Refund issued';
+  p.$('rp-go').click();
+  assert.deepStrictEqual([p.calls.length, p.calls[0].t, p.calls[0].c, p.$('rp-go').disabled], [1, 'R9', 'Refund issued', true]);
+  p.calls[0].ok({ heading: 'Something went wrong', message: 'Please try again.', retry: true });
+  assert.ok(!p.$('rp-go').disabled && p.$('rp-go').style.display !== 'none' && p.$('rp-c').value === 'Refund issued' && !p.$('rp-c').readOnly && p.$('rp-m').textContent === 'Please try again.', 'nothing typed is lost');
+  p.$('rp-go').click();
+  p.calls[1].no(new Error('net'));
+  assert.ok(!p.$('rp-go').disabled && !p.$('rp-c').readOnly && /Please try again/.test(p.$('rp-m').textContent));
+  p.$('rp-go').click();
+  p.calls[2].ok({ heading: 'Marked resolved — thank you!', message: 'Done.' });
+  assert.ok(p.$('rp-go').style.display === 'none' && p.$('rp-box').style.display === 'none' && /thank you/.test(p.$('rp-h').textContent));
 });

@@ -1201,7 +1201,7 @@ function runRecAgo(msAgo, notes) {
     // would hand the manager reconcile an OPEN row back and visibly revert the
     // card: a fixture artifact that reads exactly like a product bug (INV-185
     // — a fixture must mirror the server, not merely satisfy the caller).
-    resolveDeptRequest: function (id) {
+    resolveDeptRequest: function (id, comment) {
       const dr = FIXTURES.getDeptRequests;
       (dr.mine || []).forEach(function (r) {
         if (String(r.requestId) === String(id)) { r.status = 'resolved'; r.resolvedBy = 'avery@umsupply.com'; }
@@ -1209,7 +1209,12 @@ function runRecAgo(msAgo, notes) {
       ['incoming', 'allOpen'].forEach(function (k) {
         if (dr[k]) dr[k] = dr[k].filter(function (r) { return String(r.requestId) !== String(id); });
       });
-      return { success: true, already: false };
+      // 28post Batch 2 — the comment is kept, and the request's detail read shows it.
+      const said = String(comment || '').trim();
+      const row = said ? { text: said, by: 'avery@umsupply.com', at: 'Dec 22, 2026 10:05 AM CST' } : null;
+      if (row) { FIXTURES._drComments = FIXTURES._drComments || {}; FIXTURES._drComments[id] = [row].concat(FIXTURES._drComments[id] || []); }
+      return { success: true, already: false, reply: { sent: true }, comment: row, commentLost: false,
+        replyNote: 'A reply saying so was sent on the email thread.' + (row ? ' It includes your comment.' : '') };
     },
     // 26post DR — resolveDeptRequests's return ({success, resolved, already,
     // failed, replies}) AND its write: each id goes through the single
@@ -1289,7 +1294,7 @@ function runRecAgo(msAgo, notes) {
       const rows = [].concat(FIXTURES.getDeptRequests.mine || [], FIXTURES.getDeptRequests.incoming || [], FIXTURES.getDeptRequests.allOpen || [], FIXTURES.getDeptRequests.recentResolved || []);
       const r = rows.filter(function (x) { return String(x.requestId) === String(id); })[0];
       if (!r) return { error: 'Request not found.' };
-      const base = { requestId: r.requestId, label: r.label, patientTrx: r.patientTrx || '', byName: r.byName, toDept: r.toDept, note: null, reason: '' };
+      const base = { requestId: r.requestId, label: r.label, patientTrx: r.patientTrx || '', byName: r.byName, toDept: r.toDept, note: null, reason: '', status: r.status, comments: (FIXTURES._drComments || {})[id] || [] };
       if (!r.patientTrx) { base.reason = 'This request predates note linking — open the sender\'s notes for the date instead.'; return base; }
       base.note = { callback: '(555) 201-4477', caller: 'Rosa Delgado', relationship: 'Daughter',
         patientAndTrx: r.patientTrx, issue: 'Patient has not received the replacement cushion ordered on the 2nd; tracking shows delivered.',

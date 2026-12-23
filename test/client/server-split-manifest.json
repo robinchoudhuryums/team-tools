@@ -6617,6 +6617,45 @@
     "getEmployeeState"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-22",
+   "why": "28post Batch 2: the resolve comment (input, save, read, note, tab provisioner)",
+   "added": [
+    "DR_COMMENTS_HEADERS",
+    "DR_COMMENTS_SHOWN",
+    "DR_COMMENTS_TAB",
+    "DR_COMMENTS_TEXT_IDX",
+    "DR_COMMENT_MAX",
+    "drCommentInput_",
+    "drCommentNote_",
+    "drCommentSave_",
+    "drCommentsFor_",
+    "getOrCreateDeptCommentsSheet_"
+   ],
+   "removed": [],
+   "changed": [
+    "confirmDeptRequestResolve",
+    "drResolveRowLocked_",
+    "drResolvedReplyParts_",
+    "drSendResolvedReply_",
+    "getDeptRequestDetail",
+    "markDeptRequestResolved_",
+    "resolveDeptRequest",
+    "resolvePageHtml_",
+    "serveResolvePage_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-22",
+   "why": "28post Batch 2: the resolve comment (input, save, read, note, tab provisioner)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "drResolvedReplyParts_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7610,6 +7649,31 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "3c299c7acca7fafe"
+  },
+  "DR_COMMENTS_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "cc9215e2785e5efb"
+  },
+  "DR_COMMENTS_SHOWN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "59b8178d34f45c70"
+  },
+  "DR_COMMENTS_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c21c885c097d2b3b"
+  },
+  "DR_COMMENTS_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1acccb42a2e1922c"
+  },
+  "DR_COMMENT_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "e720027799958c11"
   },
   "DR_CRM_HEADERS": {
    "file": "00_config.js",
@@ -12199,7 +12263,7 @@
   "confirmDeptRequestResolve": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "3f2e77dc19122447"
+   "sha": "31b21962551cd3e3"
   },
   "confirmInferredForEmployee_": {
    "file": "20_timeclock.js",
@@ -12506,6 +12570,26 @@
    "kind": "function",
    "sha": "4c8d85e71f5a9fb8"
   },
+  "drCommentInput_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "06cdb09276711b9e"
+  },
+  "drCommentNote_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "603cd63fa0b6de1d"
+  },
+  "drCommentSave_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "cb25c40a7e121c62"
+  },
+  "drCommentsFor_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "114584cc07c6d4fd"
+  },
   "drCrmFold_": {
    "file": "50_deptrequests.js",
    "kind": "function",
@@ -12669,7 +12753,7 @@
   "drResolveRowLocked_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "b21bae1381876e1c"
+   "sha": "d9c3dc104ecbd04d"
   },
   "drResolvedReplyNote_": {
    "file": "50_deptrequests.js",
@@ -12679,7 +12763,7 @@
   "drResolvedReplyParts_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "56e0afc61bc68cfb"
+   "sha": "78cff24efae82195"
   },
   "drResolvedVia_": {
    "file": "50_deptrequests.js",
@@ -12699,7 +12783,7 @@
   "drSendResolvedReply_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "aab66c4865b5392f"
+   "sha": "a53d493446f547ec"
   },
   "drSharedRequestIds_": {
    "file": "50_deptrequests.js",
@@ -13644,7 +13728,7 @@
   "getDeptRequestDetail": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "5c4cea70934f3691"
+   "sha": "281b362b3a16837a"
   },
   "getDeptRequestReply": {
    "file": "50_deptrequests.js",
@@ -14100,6 +14184,11 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "c55ec5b69434238d"
+  },
+  "getOrCreateDeptCommentsSheet_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "1ac0ab4a964d803f"
   },
   "getOrCreateDeptCrmChecksSheet_": {
    "file": "50_deptrequests.js",
@@ -16199,7 +16288,7 @@
   "markDeptRequestResolved_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "f524e13c745dd388"
+   "sha": "3206d7c9e812574b"
   },
   "markTrainingComplete": {
    "file": "80_training.js",
@@ -17964,7 +18053,7 @@
   "resolveDeptRequest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "a813264facea1949"
+   "sha": "1fe1ae35ffea2906"
   },
   "resolveDeptRequests": {
    "file": "50_deptrequests.js",
@@ -17979,7 +18068,7 @@
   "resolvePageHtml_": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "ff49665d835540a3"
+   "sha": "13a63a2e86774f7e"
   },
   "resolveSpanishThread": {
    "file": "51_spanish.js",
@@ -18454,7 +18543,7 @@
   "serveResolvePage_": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "cdca648659c45cc9"
+   "sha": "cd44cb8b8978ea1e"
   },
   "setArchivedTagsSet_": {
    "file": "30_callnotes.js",

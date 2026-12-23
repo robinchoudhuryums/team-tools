@@ -666,6 +666,17 @@ const DR_LIST_CAP = 100;
 // the Spanish Inbox does (SPANISH_BULK_RESOLVE_MAX). Each one is judged by the
 // single resolve's rule (drCanAct_); every reply is sent after the one lock.
 const DR_BULK_RESOLVE_MAX = 50;
+// 28post Batch 2 (operator 2026-12-22) — the optional comment a person leaves
+// when marking a request resolved. An APPEND-ONLY row in its own tab of the
+// Dept Requests store (a new DeptRequests column could write over an operator's
+// note column, as above). It is free text that may name a patient, so it is
+// kept beside PatientTrx and NEVER written to an audit row. Every cell is
+// plain text ('@'): the comment is stored as typed, the time as written.
+const DR_COMMENTS_TAB = 'DeptResolveComments';
+const DR_COMMENTS_HEADERS = ['Timestamp', 'RequestId', 'Comment', 'By', 'Via'];
+const DR_COMMENTS_TEXT_IDX = [0, 1, 2, 3, 4];
+const DR_COMMENT_MAX = 500;
+const DR_COMMENTS_SHOWN = 5;   // the newest a request's Expand shows (a reopened request can hold several)
 // DR1 (operator 2026-11-09) — the audit list and its "Checked in CRM" marks.
 // A mark is an APPEND-ONLY row in its own tab of the Dept Requests store (the
 // QaExemptions shape: the latest row per request wins), never a new

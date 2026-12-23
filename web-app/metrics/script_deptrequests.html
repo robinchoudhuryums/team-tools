@@ -913,8 +913,9 @@ function drIsExpanded_(id) {
  *  the card's subject. A note with nothing left to show says so. */
 function drDetailHtml_(d) {
   if (!d) return '';
+  const said = drCommentsHtml_(d);
   if (!d.note) {
-    return '<div class="dr-detail-none">' + icon('info', 12) + ' ' + esc(d.reason || 'No linked note.') + '</div>';
+    return said + '<div class="dr-detail-none">' + icon('info', 12) + ' ' + esc(d.reason || 'No linked note.') + '</div>';
   }
   const n = d.note;
   const str = function (v) { return String(v == null ? '' : v).trim(); };
@@ -934,7 +935,19 @@ function drDetailHtml_(d) {
     row('Issue', n.issue, true) +
     row('Transferred to', n.transferredTo) +
     row('Resolution', n.resolution, true);
-  return html || '<div class="dr-detail-none">' + icon('info', 12) + ' The linked note has nothing filled in.</div>';
+  return said + (html || '<div class="dr-detail-none">' + icon('info', 12) + ' The linked note has nothing filled in.</div>');
+}
+
+/** PURE (Node-pinned) — 28post Batch 2: what was said when the request was
+ *  resolved, at the top of Expand, newest first, each with who and when. A
+ *  comment is one person's plain text: escaped, its line breaks kept by the
+ *  cell's pre-wrap. A read that failed is said (INV-187). */
+function drCommentsHtml_(d) {
+  if (d.commentsError) return '<div class="dr-detail-none">' + icon('info', 12) + ' ' + esc(d.commentsError) + '</div>';
+  return (d.comments || []).map(function (c) {
+    return '<div class="dr-detail-row"><div class="dr-detail-k">Resolve comment</div><div class="dr-detail-v">' + esc(c.text) +
+      '<div class="dr-said-by">' + esc([c.by, c.at].filter(Boolean).join(' · ')) + '</div></div></div>';
+  }).join('');
 }
 
 /** Expand ⇄ Collapse a request card's detail panel. Nav-guarded on
@@ -959,7 +972,11 @@ function drExpand_(btn) {
     if (panel) { panel.innerHTML = drDetailHtml_(st.bodies[id]); panel.hidden = false; }
     btn.textContent = 'Collapse'; btn.setAttribute('aria-expanded', 'true');
   };
-  if (st.bodies[id] != null) { open(); return; }   // cached — a second Expand costs no RPC
+  // Cached — a second Expand costs no RPC. 28post Batch 2: unless the request
+  // changed between open and resolved since (someone else may have left a
+  // comment, which this copy does not hold).
+  const now = drFindItem_(id), held = st.bodies[id];
+  if (held != null && !(now && held.status && now.status !== held.status)) { open(); return; }
   const requestedView = currentView;
   btn.disabled = true; btn.textContent = 'Loading…';
   google.script.run
@@ -1316,11 +1333,74 @@ function drReconcile_(requestedView, id) {
     .getDeptRequests();
 }
 
-/** In-app resolve (the manual path): the sender or a manager marks an open
- *  request resolved (server enforces owner-or-manager). */
+// ── 28post Batch 2 (operator 2026-12-22): a comment with the resolve ───────
+// Mark resolved opens a small dialog with one optional box — the Spanish
+// Inbox's shape. The dialog closes before the server answers, so what was
+// typed is held until the answer says it went through, and given back for the
+// SAME request only (F41, cycle 26).
+const DR_RESOLVE_ASK = { id: '', go: null, typed: {} };   // typed: {requestId: comment} — sent, not yet answered
+const DR_COMMENT_MAX_CLIENT = 500;   // mirrors the server's DR_COMMENT_MAX (pinned); the server refuses a longer one
+/** PURE (Node-pinned) — where the comment goes, for this request. */
+function drResolveAskHint_(item) {
+  return item && item.threadTracked === false
+    ? 'Your comment is kept with the request. This one was sent before thread tracking, so no reply goes out on its email.'
+    : 'Your comment is kept with the request. Where replies are switched on, it also goes on the automatic reply to everyone on the request’s email.';
+}
+/** Ask, then call `go(comment)`; closing the dialog resolves nothing. */
+function drResolveAsk_(id, go) {
+  const item = drFindItem_(id) || {};
+  const kept = DR_RESOLVE_ASK.typed[id] || '';
+  DR_RESOLVE_ASK.id = id; DR_RESOLVE_ASK.go = go;
+  const ov = ensureOverlay('dr-resolve-overlay', { labelledBy: 'dr-res-h', unsaved: { what: 'this comment' }, onClose: function () {
+    DR_RESOLVE_ASK.go = null;
+    const o = document.getElementById('dr-resolve-overlay'); if (o) o.remove();
+  } });
+  const about = [item.toDept, item.label, item.patientTrx].filter(Boolean).join(' · ');
+  ov.innerHTML = '<div class="modal sp-res-modal">' +
+    '<div class="modal-head"><h3 id="dr-res-h">Mark this request resolved</h3>' +
+      '<button type="button" class="modal-x" aria-label="Close" onclick="closeOverlay(document.getElementById(\'dr-resolve-overlay\'))">' + icon('x', 15) + '</button></div>' +
+    '<div class="modal-body">' +
+      (about ? '<p class="dr-res-about">' + esc(about) + '</p>' : '') +
+      '<label class="sp-res-note-lbl" for="dr-res-note">Comment <span class="sp-res-opt-hint">(optional)</span></label>' +
+      '<textarea id="dr-res-note" class="sp-res-note" rows="3" maxlength="' + DR_COMMENT_MAX_CLIENT + '" aria-describedby="dr-res-hint"></textarea>' +
+      (kept ? '<p class="sp-res-hint" id="dr-res-kept" role="status">The last attempt did not go through — your comment is filled in again.</p>' : '') +
+      '<p class="sp-res-hint" id="dr-res-hint">' + esc(drResolveAskHint_(item)) + '</p>' +
+    '</div>' +
+    '<div class="modal-footer">' +
+      '<button type="button" class="btn-modal-cancel" onclick="closeOverlay(document.getElementById(\'dr-resolve-overlay\'))">Cancel</button>' +
+      '<button type="button" class="btn-modal-ok" id="dr-res-go" onclick="drResolveAskGo_()">Mark resolved</button>' +
+    '</div></div>';
+  const note = document.getElementById('dr-res-note');
+  if (note) { if (kept) note.value = kept; note.focus(); }   // assigned, never interpolated; a prefill is not typed work (g166)
+}
+function drResolveAskGo_() {
+  const ov = document.getElementById('dr-resolve-overlay');
+  const go = DR_RESOLVE_ASK.go;
+  if (!ov || !go) return;
+  const note = document.getElementById('dr-res-note');
+  const comment = note ? String(note.value || '').trim() : '';
+  if (comment) DR_RESOLVE_ASK.typed[DR_RESOLVE_ASK.id] = comment; else delete DR_RESOLVE_ASK.typed[DR_RESOLVE_ASK.id];
+  closeOverlay(ov, { discard: true });   // the hook removes it; focus goes back to the button (g100)
+  go(comment);
+}
+
+/** In-app resolve (the manual path): the sender, a member of the receiving
+ *  department or a manager marks an open request resolved (the server
+ *  enforces it), with an optional comment (28post Batch 2). */
 function drResolveClick_(btn) {
   const id = btn.getAttribute('data-req');
   if (!id || btn.disabled) return;
+  drResolveAsk_(id, function (comment) { drResolveSend_(drResolveBtnFor_(id, btn), id, comment); });
+}
+/** The request's Mark resolved button as the page has it NOW: a refresh behind
+ *  the open dialog re-renders the cards, and the button pressed is then gone. */
+function drResolveBtnFor_(id, btn) {
+  if (document.body.contains(btn)) return btn;
+  const all = document.querySelectorAll('.sp-task:not(.dr-look) .sp-resolve[data-req]');
+  for (let i = 0; i < all.length; i++) if (all[i].getAttribute('data-req') === id) return all[i];
+  return btn;
+}
+function drResolveSend_(btn, id, comment) {
   const card = btn.closest('.sp-task');
   btn.disabled = true; btn.classList.add('is-busy');
   const orig = btn.innerHTML;
@@ -1336,9 +1416,15 @@ function drResolveClick_(btn) {
   google.script.run
     .withSuccessHandler(function (res) {
       if (res && res.success) {
+        delete DR_RESOLVE_ASK.typed[id];   // it went through — nothing is given back
+        const held = DR_STATE.bodies && DR_STATE.bodies[id];
+        if (held && !res.already) {   // an Expand already read shows it without asking again
+          held.status = 'resolved';
+          if (res.comment) held.comments = [res.comment].concat(held.comments || []);
+        }
         // DR1: what became of the reply on the email thread rides the toast.
-        showToast(res.already ? 'Already resolved.' : 'Marked resolved.' + (res.replyNote ? ' ' + res.replyNote : ''),
-          res.reply && !res.reply.sent && res.reply.reason !== 'off' && res.reply.reason !== 'untracked' ? 'toast-warn' : 'toast-success');
+        showToast(res.already ? 'Already resolved.' + (res.commentLost ? ' Your comment was not recorded or sent.' : '') : 'Marked resolved.' + (res.replyNote ? ' ' + res.replyNote : ''),
+          res.commentLost || (res.reply && !res.reply.sent && res.reply.reason !== 'off' && res.reply.reason !== 'untracked') ? 'toast-warn' : 'toast-success');
         if (typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();   // T9: the Dashboard's Needs-you list refetches
         drApplyResolved_(id, !!res.already);   // cache first — the DOM is rendered FROM it (F25: "already" is not this press's)
         // The stamp is busted even on success: the patch is an approximation
@@ -1361,7 +1447,7 @@ function drResolveClick_(btn) {
       showToast((err && err.message) || 'Could not resolve.', 'toast-error');
       restore();
     })
-    .resolveDeptRequest(id);
+    .resolveDeptRequest(id, comment || '');
 }
 
 // ── 26post DR (operator 2026-12-09): select several, resolve them together ──
@@ -1526,7 +1612,7 @@ function drResolveSelected_() {
   uiConfirm({
     title: 'Mark ' + ids.length + ' request' + (ids.length === 1 ? '' : 's') + ' resolved?',
     message: 'Each one is resolved as if its own “Mark resolved” were pressed' +
-      ' — where replies are switched on, a reply saying so goes on each request’s email thread.',
+      ' — where replies are switched on, a reply saying so goes on each request’s email thread. To leave a comment, resolve that request on its own.',
     confirmLabel: 'Mark resolved',
   }).then(function (ok) {
     if (!ok) return;
@@ -2127,6 +2213,8 @@ function drFmtMin_(min) {
   .dr-detail-k { font-family: var(--mono); font-size: 10px; text-transform: uppercase;
     letter-spacing: 0.04em; color: var(--muted); padding-top: 2px; }
   .dr-detail-v { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dr-said-by { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .dr-res-about { font-size: 13px; color: var(--ink); margin: 0 0 12px; overflow-wrap: anywhere; }
   .dr-detail-none { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); }
   /* DR-3: the department's reply, in the Spanish Inbox's conversation format. */
   .dr-reply { margin-top: 8px; padding: 8px 10px; background: var(--paper-card);
