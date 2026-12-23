@@ -20,7 +20,7 @@ NET SCORE: 0 production fixes − 0 new failure modes = 0
 
 OPERATOR ACTIONS / DEPLOY:
 - Walk S281 after the deploy | BLOCKS DEPLOY: N
-- An item shows a picture only once the pictures have been read (Admin → Config, the OOP pictures press); nothing new to set | BLOCKS DEPLOY: N
+- An item shows a picture only once the pictures have been read (Admin → System → Reference lookups → Read item pictures from the sheet); nothing new to set | BLOCKS DEPLOY: N
 Deploy: `CLASP=clasp npm run push:prod`, then Deploy → Manage deployments → New version. The handbook app's copies did not change.
 
 FOLLOW-ON ITEMS:

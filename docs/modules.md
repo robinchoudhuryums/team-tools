@@ -358,6 +358,9 @@ is the rep's own words, then the order's details one to a row, and "price effect
 delivery-area answer and subtotal, and its own Remove; the search stays under them as "Add another item". One tax, one
 total. The server checks every item at Preview and Send and names the first that cannot go. The email numbers several
 items; a one-item email reads as before, and an older order opens as one item (INV-621) — see [p28-b6](design-decisions.md#p28-b6).
+**28post Batch 7 (operator 2026-12-22):** each item's picture is larger in the order window and is inside the department
+email, under the item's name; the preview shows it at the size it is sent. The server finds and reads the pictures. One
+that cannot be read is left out, the rep is told which, and the email still goes (INV-623) — see [p28-b7](design-decisions.md#p28-b7).
 **26post O2:** the picker shows each item's picture, read from the OopPricing image column by an admin
 press (Admin → System → Reference lookups) into the KB store — see [p26-o2](design-decisions.md#p26-o2).
 **26post N:** every person turns the automated emails they get on or off, by type, in Settings → Email notifications

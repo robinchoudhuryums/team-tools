@@ -5738,3 +5738,14 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Bite-checks:** forty-eight. Forty-three bit at once; one mutation was mis-written, and four showed a pin too weak (the order's Rx answer, tax inside a line's subtotal, a late answer to the same item, the count asked for away from the Log). Pins strengthened, and all bite.
 - **A default can hide a missing assertion:** the Rx answer was never read back in the test because the total alone looked right. Assert the field as well as what it changes.
 - **NOT verified:** nothing ran in a deployed project; S280 was not walked, and the editor suite was not run (two of its tests changed).
+
+## 28post Batch 7 — OOP item pictures in the email and its preview (operator 2026-12-22)
+
+- **Pure:** the "28post B7" pins drive the whole send over a fake store: the pictures read before the lock, one copy of a picture two items share, one unreadable and one past the size limit taken out and named, the store down, both copies of a split send, an order with no pictures reading nothing, and a changed picture refused. A second drives the server finding each picture by name and code whatever the page sends. A third feeds the server's own row to the page's preview reader, so the two cannot drift.
+- **DOM:** the "26post O2" drive now opens the preview: a picture already read is drawn at once, another when it lands, at the size it was drawn at.
+- **Rewritten, not relaxed:** the FO-26-112 one-reader pin counts two writes of the key, still from one helper, and now also counts who reads the index; the F3, O1 and B6 pins load the new functions.
+- **Visual:** two new scenarios (`cn-oop-pics-*`), measured clean. The mock's preview draws the order's items; its second item's picture is missing on purpose.
+- **The mock's email had no colours of its own,** so in dark mode the page's light text fell on the email's light rows and the matrix called it low contrast. The real email sets both; the mock does now.
+- **Fixed on the way:** the "Cycle 28 F56 (driven)" recap pin was red whenever the run took a millisecond longer than the test's own clock (`docs/gotchas.md`, g116).
+- **Bite-checks:** twenty-four. One mutation was mis-written, and one showed the split copies were not pinned with a picture missing. Both corrected, and all bite.
+- **NOT verified:** nothing ran in a deployed project, so no real inbox has shown the picture; S281 was not walked, and the editor suite was not run.

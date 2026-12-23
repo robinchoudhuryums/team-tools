@@ -69,8 +69,8 @@ ONE project (`web-app/`); the second project is the handbook app
     note at the top of the rep's own manager's log until one of them
     resolves it, with a count on Call Notes. A department
     email's send tags its note (a Close Order by reason); an OOP Order takes
-    up to ten items, their prices from the pricing sheet, and says whether
-    the address is in each one's delivery area. The
+    up to ten items, their prices and pictures from the pricing sheet, and
+    says whether the address is in each one's delivery area. The
     admin-only Admin tab (under Manage) adds tag taxonomy + a weekly
     tag-trend panel (which issue types are spiking), department/tax
     config, and compliance audit. The **Dept Requests** tab tracks inter-department requests

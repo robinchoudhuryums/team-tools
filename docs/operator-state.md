@@ -2120,7 +2120,8 @@ entry says which it is.
   A picture that cannot be read is named with why (the address answered 404, not a PNG / JPEG / GIF / WebP, over
   1.5 MB); one read before is kept. **Why a press and not the sheet directly:** a picture placed in a cell is
   served from a Google address tied to the account that deployed the app, so a page is never given it — the
-  OOP Order picker reads the stored copy by its key.
+  OOP Order picker reads the stored copy by its key. **Since 28post Batch 7** the department's email carries the
+  stored copy too, up to 8 MB of pictures in one email; a changed picture reaches the email only after the press.
 
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).

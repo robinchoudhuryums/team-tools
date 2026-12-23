@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-23 — 28post Batch 7 (OOP item pictures, larger and in the email)
+
+Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–6, which reached `main` in pull request 319). **What the operator will notice:**
+- In the OOP Order window, the pictures in the search results and on the chosen items are about twice as large.
+- The department's email shows each item's picture under its name, and so does the preview.
+- Only items whose picture has been read show one. After adding or changing pictures in the pricing sheet, press Admin → System → Reference lookups → Read item pictures from the sheet.
+- If a picture cannot be added, the email still goes and a message names the item.
+- If a picture is replaced while a rep has the preview open, the send asks for a new preview.
+- **To check once after the deploy (S281):** send one to a Gmail inbox, and to Outlook if anyone uses it. The picture should be in the body of the email, not a loose attachment.
+
 ## 2026-12-23 — 28post Batch 6 (several items on one OOP order; escalated notes counted)
 
 Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–5). **What the operator will notice:**
