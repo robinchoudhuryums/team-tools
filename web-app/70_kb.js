@@ -2543,13 +2543,14 @@ function oopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
     totalCost: (Math.round((sub + tax) * 100) / 100).toFixed(2) };
 }
 /** PURE (Node-pinned) — the delivery-area answer the order carries, cleaned:
- *  {verdict, why, confirmed, address}. An answer this app cannot name reads
+ *  {verdict, why, near, confirmed, address}. An answer this app cannot name reads
  *  "unchecked" — never a "yes" nobody gave. */
 function oopOrderElig_(e) {
   const o = (e && typeof e === 'object') ? e : {};
   const v = String(o.verdict == null ? '' : o.verdict).trim();
   return { verdict: OOP_ORDER_ELIG.indexOf(v) >= 0 ? v : 'unchecked',
     why: String(o.why == null ? '' : o.why).trim().slice(0, OOP_ORDER_WHY_MAX),
+    near: v === 'yes' && o.near === true,
     confirmed: o.confirmed === true,
     address: String(o.address == null ? '' : o.address).trim().slice(0, KB_MAP_QUERY_MAX) };
 }
@@ -2618,7 +2619,7 @@ function oopOrderFromRows_(od, headers, rows, ctx) {
     return { error: 'This address is outside the delivery area for ' + item + '. Tick the confirmation under OOP Order (the customer was told), or change the order.' };
   }
   return { details: { source: 'sheet', item: row.name, code: String(row.code || '').trim(), method: method, unitPrice: String(pr.value).trim(),
-    effective: row.effective || '', qty: qty, subtotal: t.subtotal, taxAmt: t.taxAmt, totalCost: t.totalCost,
+    qty: qty, subtotal: t.subtotal, taxAmt: t.taxAmt, totalCost: t.totalCost,
     rxPresent: rxYes ? 'Yes' : 'No', elig: elig } };
 }
 /** The OOP Order's details as the email may carry them. An OOP Order picked
@@ -3511,7 +3512,13 @@ function oopRuleLabel_(rule) {
  *
  *  `loc` is { state: 'TX', miles: { '<warehouse name>': 87.2, … } }, where a
  *  missing or null distance means "we could not place that warehouse".
- *  Returns { verdict: 'yes' | 'no' | 'unknown', why, near }.
+ *  Returns { verdict: 'yes' | 'no' | 'unknown', why, near, short }.
+ *
+ *  `short` (28post Batch 5, operator 2026-12-23) is the same answer for the OOP
+ *  Order window and its email: the measured fact, then one line for anything the
+ *  rep has to act on. What does not change the answer — a warehouse left out of
+ *  a yes, the fastest route, which rule of several qualified — is only in `why`,
+ *  which the Reference lookup still shows in full.
  *
  *  THE ASYMMETRY IN A RADIUS VERDICT is real and worth stating, because it is
  *  the opposite of what "straight-line is only an estimate" suggests. A
@@ -3535,7 +3542,8 @@ function oopEligibilityCheck_(rule, loc) {
     return { verdict: 'yes', near: false,
       why: ins.length
         ? 'Out of pocket there is no state restriction (the sheet ' + ins.join(' and ') + ').'
-        : 'Available anywhere in the US.' };
+        : 'Available anywhere in the US.',
+      short: ins.length ? 'No state limit when paying out of pocket' : 'Available anywhere in the US' };
   }
 
   // D5: the insurance exclusion. The rule underneath answers first — a NO
@@ -3560,12 +3568,13 @@ function oopEligibilityCheck_(rule, loc) {
     const list = (r.states || []).join(', ');
     if (!st) {
       return { verdict: 'unknown', near: false,
-        why: 'Could not determine the state for that address — the sheet limits this to ' + list + '.' };
+        why: 'Could not determine the state for that address — the sheet limits this to ' + list + '.',
+        short: 'The address gives no state, and this item is only for ' + list };
     }
     if ((r.states || []).indexOf(st) >= 0) {
-      return { verdict: 'yes', near: false, why: st + ' is covered (' + list + ').' };
+      return { verdict: 'yes', near: false, why: st + ' is covered (' + list + ').', short: st + ' is covered' };
     }
-    return { verdict: 'no', near: false, why: st + ' is outside ' + list + '.' };
+    return { verdict: 'no', near: false, why: st + ' is outside ' + list + '.', short: st + ' is not covered · only ' + list };
   }
 
   if (r.kind === 'radius') {
@@ -3586,9 +3595,10 @@ function oopEligibilityCheck_(rule, loc) {
       const plain = Object.assign({}, where, { skipWarehouses: null, unsureWarehouses: null });
       const rest = names.filter(function (n) { return !skip[n]; });
       const said = function (list, map) { return list.map(function (n) { return n + ' ("' + map[n] + '")'; }).join(', '); };
+      const outShort = skipped.join(' and ') + (skipped.length === 1 ? ' does' : ' do') + ' not deliver this item';
       if (!rest.length) {
         return { verdict: 'no', near: false,
-          why: 'Not delivered from ' + said(skipped, skip) + ' — its LocationAcceptance note excludes this item.' };
+          why: 'Not delivered from ' + said(skipped, skip) + ' — its LocationAcceptance note excludes this item.', short: outShort };
       }
       const sub = function (list) { return oopEligibilityCheck_({ kind: 'radius', miles: r.miles, warehouses: list }, plain); };
       let res = sub(rest);
@@ -3597,16 +3607,22 @@ function oopEligibilityCheck_(rule, loc) {
         const alt = sure.length ? sub(sure) : null;
         if (!alt || alt.verdict !== 'yes') {
           res = { verdict: 'unknown', near: false, why: res.why + ' But that rests on ' + said(doubt, unsure) +
-            ', whose LocationAcceptance note this check cannot fully read — check it before committing.' };
+            ', whose LocationAcceptance note this check cannot fully read — check it before committing.',
+            short: (res.short || '') + '\nThe delivery note for ' + said(doubt, unsure) + ' may rule this item out — check it before promising delivery' };
         } else res = alt;
       }
-      if (skipped.length) res = Object.assign({}, res, { why: res.why + ' ' + said(skipped, skip) + ' not counted — its LocationAcceptance note excludes this item.' });
+      if (skipped.length) res = Object.assign({}, res, { why: res.why + ' ' + said(skipped, skip) + ' not counted — its LocationAcceptance note excludes this item.',
+        // A yes stands without it; any other answer may be about that very warehouse.
+        short: res.verdict === 'yes' ? res.short : (res.short || '') + '\n' + outShort });
       return res;
     }
     if (r.anyWarehouse && !names.length) {
       return { verdict: 'unknown', near: false,
-        why: 'This item reaches ' + miles + ' miles from any warehouse, but the delivery table has no warehouses in it.' };
+        why: 'This item reaches ' + miles + ' miles from any warehouse, but the delivery table has no warehouses in it.',
+        short: 'The delivery table has no warehouses in it' };
     }
+    const limit = ' · limit ' + miles + ' mi';
+    const nearer = '\nAnother warehouse has no usable address and may be nearer — ask a manager';
     // E2 (b): a warehouse with a DRIVE on file is measured by it (the
     // shortest route Google offered — the operator's rule: any route within
     // the limit qualifies); one Google found no road from delivers nowhere by
@@ -3626,26 +3642,29 @@ function oopEligibilityCheck_(rule, loc) {
     });
     if (best === null) {
       if (noRoad.length && !anyUnplaced) {
-        return { verdict: 'no', near: false, why: 'No driving route from ' + noRoad.join(' or ') + ' to this address.' };
+        return { verdict: 'no', near: false, why: 'No driving route from ' + noRoad.join(' or ') + ' to this address.',
+          short: 'No driving route from ' + noRoad.join(' or ') + ' to this address' };
       }
       return { verdict: 'unknown', near: false,
-        why: 'Could not measure the distance to ' + names.join(' or ') + '.' };
+        why: 'Could not measure the distance to ' + names.join(' or ') + '.',
+        short: 'The distance to ' + names.join(' or ') + ' could not be measured' };
     }
     if (bestDrive) {
       const shownD = oopMilesFmt_(best);
       const f = drv.fastest ? drv.fastest[bestName] : null;
+      const shortD = shownD + ' mi from ' + bestName + limit;
       const via = (f != null && isFinite(f) && f - best >= 0.5) ? '; the fastest route is ' + oopMilesFmt_(f) + ' mi' : '';
       if (best <= miles) {
         return { verdict: 'yes', near: false, drive: true,
           why: shownD + ' mi drive from ' + bestName + ' (within ' + miles + ' mi' + via + ').' +
-            (anyUnplaced ? ' One warehouse could not be placed.' : '') };
+            (anyUnplaced ? ' One warehouse could not be placed.' : ''), short: shortD };
       }
       if (anyUnplaced) {
         return { verdict: 'unknown', near: false, drive: true,
           why: shownD + ' mi drive from ' + bestName + ' (>' + miles + ' mi), but a warehouse could not be ' +
-            'placed and might be nearer. Fix its address in LocationAcceptance to get a firm answer.' };
+            'placed and might be nearer. Fix its address in LocationAcceptance to get a firm answer.', short: shortD + nearer };
       }
-      return { verdict: 'no', near: false, drive: true, why: shownD + ' mi drive from ' + bestName + ' (>' + miles + ' mi).' };
+      return { verdict: 'no', near: false, drive: true, why: shownD + ' mi drive from ' + bestName + ' (>' + miles + ' mi).', short: shortD };
     }
     // A straight line inside the limit with no drive behind it: the lookup
     // was not available (the daily cap, a failure) — SAID, never passed off
@@ -3656,12 +3675,16 @@ function oopEligibilityCheck_(rule, loc) {
     // distances are straight-line; only a near-boundary yes repeats it, because
     // that is the one answer the straight line can get wrong.
     const shown = oopMilesFmt_(best);
+    const straight = shown + ' mi from ' + bestName + ' in a straight line';
     if (best <= miles) {
       const near = best > miles * OOP_ELIG_NEAR_BAND;
       return { verdict: 'yes', near: near,
         why: shown + ' mi from ' + bestName + ' (within ' + miles + ' mi)' +
           (near ? ' — close to the limit, and the drive is longer than this straight line. Check before committing.' : '.') +
-          (anyUnplaced ? ' One warehouse could not be placed.' : '') + noDrive };
+          (anyUnplaced ? ' One warehouse could not be placed.' : '') + noDrive,
+        // A straight line is said to be one: the drive is always longer.
+        short: near ? straight + limit + '\nThe drive is longer, so check before promising delivery'
+          : straight + (noDrive ? ' (the drive could not be measured)' : '') + limit };
     }
     // Straight-line already exceeds the limit, so the drive does too — but
     // only for the warehouses we could PLACE. An unplaced one might be nearer,
@@ -3672,21 +3695,23 @@ function oopEligibilityCheck_(rule, loc) {
     if (anyUnplaced) {
       return { verdict: 'unknown', near: false,
         why: shown + ' mi from ' + bestName + ' (>' + miles + ' mi), but a warehouse could not be ' +
-          'placed and might be nearer. Fix its address in LocationAcceptance to get a firm answer.' };
+          'placed and might be nearer. Fix its address in LocationAcceptance to get a firm answer.', short: straight + limit + nearer };
     }
     return { verdict: 'no', near: false,
-      why: shown + ' mi from ' + bestName + ' (>' + miles + ' mi).' };
+      why: shown + ' mi from ' + bestName + ' (>' + miles + ' mi).', short: straight + limit };
   }
 
   if (r.kind === 'cities') {
     if (!where.hasCityRows) {
       return { verdict: 'unknown', near: false,
-        why: 'This item is limited to the listed service cities, but the delivery table has no city rows yet.' };
+        why: 'This item is limited to the listed service cities, but the delivery table has no city rows yet.',
+        short: 'The delivery table lists no cities yet' };
     }
     const city = String(where.city || '').trim();
     if (!city) {
       return { verdict: 'unknown', near: false,
-        why: 'Could not determine the city for that address, and this item is limited to specific cities.' };
+        why: 'Could not determine the city for that address, and this item is limited to specific cities.',
+        short: 'The address gives no city, and this item is only for listed cities' };
     }
     // The MATCHES are handed in already computed, by the one matcher the
     // reference line also uses (`locCityMatches_`). Two matchers over one
@@ -3697,31 +3722,35 @@ function oopEligibilityCheck_(rule, loc) {
       // listed city whose Accepts says "No…" is listed and NOT served. Two
       // rows for one city: any that serves answers yes.
       const reads = where.cityMatches.map(function (r) { return { r: r, a: locCityAccepts_(r.accepts) }; });
-      if (reads.some(function (x) { return x.a === 'yes'; })) return { verdict: 'yes', near: false, why: city + ' is a listed service city.' };
+      if (reads.some(function (x) { return x.a === 'yes'; })) return { verdict: 'yes', near: false, why: city + ' is a listed service city.', short: city + ' is a listed delivery city' };
       // Cycle 28 F5: a cell that limits the city, takes something out or is
       // unsure is not a "no" — it is named, and the rep confirms (g41).
       const unsure = reads.filter(function (x) { return x.a === 'unknown'; });
       if (unsure.length) {
         return { verdict: 'unknown', near: false, acceptsUnread: true,
-          why: city + ' is listed, but its Accepts cell says "' + String(unsure[0].r.accepts) + '" — this check cannot tell whether that covers this address and item. Confirm before answering.' };
+          why: city + ' is listed, but its Accepts cell says "' + String(unsure[0].r.accepts) + '" — this check cannot tell whether that covers this address and item. Confirm before answering.',
+          short: city + ' is listed with the note "' + String(unsure[0].r.accepts) + '" — check it before promising delivery' };
       }
-      return { verdict: 'no', near: false, why: city + ' is listed, but its Accepts cell says "' + String(reads[0].r.accepts) + '" — not served there.' };
+      return { verdict: 'no', near: false, why: city + ' is listed, but its Accepts cell says "' + String(reads[0].r.accepts) + '" — not served there.',
+        short: city + ' is listed with the note "' + String(reads[0].r.accepts) + '"' };
     }
     // K4: listed, but under a State cell nobody can read — not a no.
     const bad = where.cityUnreadable || [];
     if (bad.length) {
       return { verdict: 'unknown', near: false,
         why: city + ' is listed, but its State cell ("' + (bad[0].stateRaw || '') + '") could not be read. ' +
-          'Fix it in LocationAcceptance to get a firm answer.' };
+          'Fix it in LocationAcceptance to get a firm answer.',
+        short: city + ' is listed, but its state cannot be read — ask a manager' };
     }
     // B2: a borough or neighborhood standing in for a city Google did not give
     // is not a city the list could be expected to name ("Queens" for a list
     // that says "New York"), so its absence is not a NO.
     if (where.cityFrom) {
       return { verdict: 'unknown', near: false,
-        why: 'Google gives no city for this address; its ' + where.cityFrom + ', ' + city + ', is not a listed service city — confirm the city before answering.' };
+        why: 'Google gives no city for this address; its ' + where.cityFrom + ', ' + city + ', is not a listed service city — confirm the city before answering.',
+        short: city + ' is not a listed delivery city, and the address gives no other — confirm the city' };
     }
-    return { verdict: 'no', near: false, why: city + ' is not one of the listed service cities.' };
+    return { verdict: 'no', near: false, why: city + ' is not one of the listed service cities.', short: city + ' is not a listed delivery city' };
   }
 
   if (r.kind === 'any') {
@@ -3738,7 +3767,7 @@ function oopEligibilityCheck_(rule, loc) {
       return { verdict: 'yes', near: pick.near,
         why: pick.why + (withCities
           ? ' (Either the distance rule or the city list qualifies this item.)'
-          : ' (Any one of the listed distances qualifies this item.)') };
+          : ' (Any one of the listed distances qualifies this item.)'), short: pick.short };
     }
     // An UNKNOWN branch outranks a NO branch: one rule said no and another
     // could not be evaluated, so the item is not established as ineligible.
@@ -3752,6 +3781,7 @@ function oopEligibilityCheck_(rule, loc) {
     // every reader that has only ever read it.
     return { verdict: unk ? 'unknown' : 'no', near: false,
       why: subs.map(function (s) { return s.why; }).join(' '),
+      short: subs.map(function (s) { return s.short || s.why; }).join('\n'),
       parts: subs.map(function (s, i) { return { rule: oopRuleLabel_(r.rules[i]), verdict: s.verdict, why: s.why }; }) };
   }
 
@@ -3762,13 +3792,16 @@ function oopEligibilityCheck_(rule, loc) {
         (known.length
           ? 'no warehouse in the delivery table matches it (the table lists: ' + known.join(', ') + ').'
           : 'the delivery table has no warehouses in it.') +
-        ' Fix the name in LocationAcceptance, not the pricing sheet.' };
+        ' Fix the name in LocationAcceptance, not the pricing sheet.',
+      short: 'The sheet\'s area rule names no warehouse in the delivery table — ask a manager' };
   }
 
   return { verdict: 'unknown', near: false,
     why: r.raw
       ? 'The eligibility column says "' + r.raw + '", which this check cannot read — confirm manually.'
-      : 'No area eligibility on file for this item — confirm manually.' };
+      : 'No area eligibility on file for this item — confirm manually.',
+    short: r.raw ? 'The sheet\'s area rule ("' + r.raw + '") cannot be read — check it before promising delivery'
+      : 'No delivery area on file for this item — check before promising delivery' };
 }
 
 /** Rep-callable, read-only, no lock. Takes an address or ZIP and (optionally) a

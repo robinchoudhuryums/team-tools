@@ -4997,6 +4997,15 @@ function kbDrawerOpen_() {
   if (KB_DRAWER.lastQuery) kbDrawerSearch_(KB_DRAWER.lastQuery);
 }
 
+/** 28post Batch 5 — open the drawer ON one item (a handbook link outside the
+ *  drawer). The open re-runs the rep's last search; its late answer would paint
+ *  the results over the item, so that search is dropped. */
+function kbDrawerOpenAt_(id, anchor) {
+  kbDrawerOpen_();
+  ++KB_DRAWER.searchSeq;
+  kbDrawerSetSearching_(false);
+  kbDrawerOpenItem_(id, anchor);
+}
 function kbDrawerClose_() {
   var wasOpen = KB_DRAWER.open;
   KB_DRAWER.open = false;

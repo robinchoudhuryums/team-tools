@@ -4895,10 +4895,10 @@ function test_cn_generateOOPResolutionText_collected() {
   };
   const text = generateOOPResolutionText_(sel);
   _assertContains(text, 'Collected Total: $121.24');
-  _assertContains(text, 'Base: $100.00');
-  _assertContains(text, 'Verified Addr: Yes');
-  _assertContains(text, 'Loc: Home');
-  _assertContains(text, 'Docs: Email (x@y.com)');
+  _assertContains(text, 'Base cost: $100.00');
+  _assertContains(text, 'Verified address: Yes (1 Main St)');
+  _assertContains(text, 'Patient location: Home');
+  _assertContains(text, 'Docs to: Email (x@y.com)');
 }
 function test_cn_generateOOPResolutionText_needCollect() {
   _assertSuiteCaller_();
@@ -4909,7 +4909,7 @@ function test_cn_generateOOPResolutionText_needCollect() {
   };
   const text = generateOOPResolutionText_(sel);
   _assertContains(text, 'Need to Collect Total: $52.50');
-  _assertContains(text, 'Verified Addr: No');
+  _assertContains(text, 'Verified address: No');
   _assertContains(text, 'Note: Call before delivery');
 }
 

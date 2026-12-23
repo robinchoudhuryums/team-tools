@@ -1838,6 +1838,14 @@
   .sf-close select[aria-invalid="true"], .sf-close input[aria-invalid="true"] {
     border-color: var(--danger); box-shadow: 0 0 0 2px var(--danger-soft);
   }
+  /* 28post Batch 5: what Preview stopped for, marked where it is — a red edge
+     and a line of words (never the colour alone). */
+  #cnC-modal .is-missing { border-color: var(--danger); outline: 2px solid var(--danger); outline-offset: 2px; border-radius: var(--radius); }
+  #cnC-modal input.is-missing, #cnC-modal select.is-missing, #cnC-modal .ce.is-missing { outline-offset: -1px; }
+  #cnC-modal .is-missing.is-suggested { border-color: var(--warning-deep); outline-color: var(--warning-deep); }
+  .cn-miss-note { font-size: 11.5px; font-weight: 600; line-height: 1.4; color: var(--danger-deep); margin: 6px 0 4px; }
+  .cn-miss-note.is-suggested { color: var(--warning-deep); }
+  .cn-nr-row .cn-miss-note { grid-column: 2; margin-top: 2px; }
   .cn-compose-section.sf-resupply { border-left: 3px solid var(--success-deep); padding-left: 14px; }
   .cn-compose-section.sf-oop      { border-left: 3px solid var(--intake-pmd);   padding-left: 14px; }
   .cn-compose-note-ref {
@@ -1882,6 +1890,7 @@
      resizable and rides the 480px pop-out. */
   @media (max-width: 560px) {
     .cn-nr-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+    .cn-nr-row .cn-miss-note { grid-column: 1; }
     .cn-nr-row .lbl { padding-top: 0; }
   }
   .cn-compose-dept-grid {
@@ -2540,21 +2549,34 @@
     border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-card); }
   .cn-oopo-name { font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
   .cn-oopo-code { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--muted); }
-  .cn-oopo-eff { font-size: 11px; color: var(--muted); }
   .cn-oopo-item-main { flex: 1 1 160px; min-width: 0; }
   .cn-oopo-item .sp-more { margin-left: auto; }
   .cn-oopo-methods { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
   .cn-oopo-methods legend { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 2px; padding: 0; }
-  .cn-oopo-method { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+  /* 28post Batch 5: a method and what it means — the (i) sits at the row's right
+     edge, because the .cn-tip bubble opens leftwards from it. */
+  .cn-oopo-mrow { display: flex; align-items: center; gap: 8px; }
+  .cn-oopo-mrow .cn-tip { margin-left: auto; flex: 0 0 auto; }
+  .cn-oopo-method { min-width: 0; display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
   .cn-oopo-method strong { font-family: var(--mono); font-size: 12px; }
   .cn-oopo-method.is-na { color: var(--muted); cursor: default; }
   .cn-oopo-mlabel { min-width: 0; overflow-wrap: anywhere; }
   .cn-oopo-na { font-size: 11px; color: var(--warning-deep); }
-  .cn-oopo-elig { font-size: 12px; display: flex; gap: 5px; align-items: flex-start; margin-bottom: 6px; }
+  /* 28post Batch 5: the answer in bold, then its reasons, one to a line. */
+  .cn-oopo-elig { font-size: 13px; display: flex; gap: 7px; align-items: flex-start; margin-bottom: 6px; }
+  .cn-oopo-elig svg { flex: 0 0 auto; margin-top: 2px; }
   .cn-oopo-elig.ok { color: var(--success-deep); }
   .cn-oopo-elig.unk { color: var(--ink); }
-  .cn-oopo-elig.no { color: var(--warning-deep); font-weight: 600; }
-  .cn-oopo-confirm { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--ink); margin-bottom: 6px; cursor: pointer; }
+  .cn-oopo-elig.no, .cn-oopo-elig.near { color: var(--warning-deep); }
+  .cn-oopo-elig-main { min-width: 0; overflow-wrap: anywhere; }
+  .cn-oopo-elig-line { font-size: 12px; color: var(--ink); line-height: 1.45; }
+  .cn-oopo-tut { font: inherit; font-size: 11.5px; padding: 0; border: 0; background: none; margin: -4px 0 10px; display: inline-flex; align-items: center; gap: 5px;
+    color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  /* The label sits inside a .field, whose rules draw a caption and a full-width
+     control: a sentence with a tick box beside it needs neither. */
+  .field .cn-oopo-confirm { display: flex; gap: 7px; align-items: flex-start; font-family: var(--ui); font-size: 12.5px; font-weight: 500; line-height: 1.45;
+    letter-spacing: 0; text-transform: none; color: var(--ink); margin: 0 0 6px; cursor: pointer; }
+  .field .cn-oopo-confirm input { width: auto; flex: 0 0 auto; margin: 2px 0 0; }
   .cn-oopo-check { font-size: 11.5px; }
   .cn-oopo-mode { font: inherit; font-size: 11.5px; margin-top: 8px; padding: 0; border: 0; background: none;
     color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -8378,7 +8400,7 @@ function cnRenderComposerFormStep_() {
 
       <div class="cn-compose-section">
         <div class="cn-compose-section-title">Recipients</div>
-        <div class="cn-compose-dept-grid">${deptChips}</div>
+        <div class="cn-compose-dept-grid" role="group" aria-label="Recipient departments">${deptChips}</div>
         ${otherEmailRow}
       </div>
 
@@ -8421,6 +8443,92 @@ function cnRenderComposerFormStep_() {
 
 function cnWireComposerForm_() {
   cnRenderSubforms_();
+  // 28post Batch 5: a marked field is unmarked as soon as the rep works on it.
+  const modal = document.getElementById('cnC-modal');
+  if (modal) ['input', 'change', 'click'].forEach(function (t) { modal.addEventListener(t, cnMissTouched_); });
+}
+
+// ── 28post Batch 5 (operator 2026-12-18) — what Preview stopped for, marked ──
+/** PURE (Node-pinned) — everything that keeps this email from being previewed,
+ *  in the form's own order: [{at, note, msg}] — `at` the control's selector,
+ *  `note` the words beside it, `msg` the toast's when it is the first. The
+ *  server refuses each of these too (validateEmailSelections_,
+ *  oopOrderFromRows_); this is the page saying it where it is, all at once.
+ *  Never a NEW stop: a field the server accepts blank is not listed. */
+function cnComposerProblems_(sel, addr) {
+  const s = sel || {}, out = [];
+  const add = function (at, note, msg) { out.push({ at: at, note: note, msg: msg }); };
+  const depts = s.departments || [];
+  if (!depts.length) add('.cn-compose-dept-grid', 'Pick at least one', 'Pick at least one recipient first');
+  if (depts.indexOf('Other') >= 0) {
+    const mails = String(s.individualEmail || '').split(',').map(function (p) { return p.trim(); }).filter(Boolean);
+    const bad = mails.filter(function (p) { return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p); });
+    if (!mails.length) add('#cnC-individual-email', 'Enter the email address', 'Enter an email address for "Other"');
+    else if (bad.length) add('#cnC-individual-email', 'Not an email address: ' + bad[0], 'One of the "Other" addresses is not an email address');
+  }
+  const u = String(s.updateInfo || '').toLowerCase().trim();
+  if (!u) add('#cnC-update-info', 'Pick or type one', 'Pick or type an Update type first');
+  if (u === 'close order' && s.closeDetails && !String(s.closeDetails.reason || '').trim()) {
+    if (s.closeDetails.reasonCode === 'Other') add('#cnCD-reason', 'Type the reason', 'Type the reason for closing the order');
+    else add('#cnCD-choice', 'Choose a reason', 'Choose a reason for closing the order');
+  }
+  const od = s.oopDetails;
+  if (u === 'oop order' && od && od.mode !== 'manual' && od.source !== 'manual') {
+    if (cnOopPreviewGate_(od, u, addr) === 'address') {
+      add('#cnS-addr', 'Enter the address or a ZIP code — the delivery area is checked for it',
+        'Enter the shipping address (or a ZIP code) under Shipping — an OOP Order\u2019s delivery area is checked before it is previewed');
+    }
+    if (!od.item) add('#cnO-q', 'Pick the item, or enter a price by hand', 'Pick the item from the pricing sheet, or enter a price by hand');
+    else {
+      if (!od.unitPrice) add('.cn-oopo-methods', 'Choose one', 'Choose a delivery method for the OOP Order');
+      const q = Number(od.qty);
+      if (!(q === Math.floor(q) && q >= 1 && q <= 99)) add('#cnO-qty', 'A whole number from 1 to 99', 'The quantity must be a whole number from 1 to 99');
+      if ((od.elig || {}).verdict === 'no' && !od.elig.confirmed) {
+        add('.cn-oopo-confirm', 'Tick this once the customer has been told, or change the order',
+          'This address is outside the delivery area — confirm the customer was told, or change the order');
+      }
+    }
+  }
+  return out;
+}
+function cnMissClear_(el) {
+  el.classList.remove('is-missing', 'is-suggested');
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) el.removeAttribute('aria-invalid');
+  const n = document.getElementById('cnC-miss-' + (el.dataset.miss || ''));
+  if (n) { n.remove(); el.removeAttribute('aria-describedby'); }
+  delete el.dataset.miss;
+}
+/** Mark these problems and unmark every other; the first one takes the focus. */
+function cnMissPaint_(list, suggested) {
+  const modal = document.getElementById('cnC-modal');
+  if (!modal) return;
+  Array.prototype.forEach.call(modal.querySelectorAll('.is-missing'), cnMissClear_);
+  let first = null;
+  list.forEach(function (p, i) {
+    const el = modal.querySelector(p.at);
+    if (!el) return;
+    el.classList.add('is-missing');
+    if (suggested) el.classList.add('is-suggested');
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !suggested) el.setAttribute('aria-invalid', 'true');
+    el.dataset.miss = String(i);
+    el.insertAdjacentHTML('afterend', '<div class="cn-miss-note' + (suggested ? ' is-suggested' : '') + '" id="cnC-miss-' + i + '">' + esc(p.note) + '</div>');
+    el.setAttribute('aria-describedby', 'cnC-miss-' + i);
+    if (!first) first = el;
+  });
+  if (!first) return;
+  const f = first.matches('input,select,textarea,[contenteditable]') ? first : first.querySelector('button,input');
+  try { (f || first).focus({ preventScroll: true }); } catch (_) {}
+  try { first.scrollIntoView({ block: 'center' }); } catch (_) {}
+}
+/** The rep is working on a marked field: its mark goes (Preview looks again). */
+function cnMissTouched_(e) {
+  const t = e && e.target;
+  if (!t || !t.closest) return;
+  const box = t.closest('.is-missing') || (t.closest('.field, .cn-nr-row') || { querySelector: function () { return null; } }).querySelector('.is-missing');
+  if (!box) return;
+  // Focusing a field is not filling it: a click only answers a chip, a tick box or a radio.
+  if (e.type === 'click' && !t.closest('button')) return;
+  cnMissClear_(box);
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -8919,6 +9027,7 @@ function cnRenderOopSubform_() {
     return `
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order</div>
+      ${cnOopTutorialHtml_()}
       <div class="field cn-oopo-search">
         <label for="cnO-q">Item (from the OOP pricing sheet)</label>
         <input type="text" id="cnO-q" autocomplete="off" placeholder="Item name or HCPCS code\u2026" oninput="cnOopOrderInput_()">
@@ -8938,6 +9047,7 @@ function cnRenderOopSubform_() {
   return `
     <div class="cn-compose-section sf-oop">
       <div class="cn-compose-section-title">OOP Order Breakdown</div>
+      ${cnOopTutorialHtml_()}
       <div class="cn-oopo-manual-note">Entered by hand — the email says the price is not from the pricing sheet.</div>
       <div class="field-row">
         <div class="field"><label for="cnO-base">Base Cost ($)</label>
@@ -8985,6 +9095,26 @@ function cnOopOrderTotals_(unit, qty, taxOn, rxYes, rate) {
   var tax = (!taxOn || rxYes) ? 0 : Math.round(sub * (Number(rate) || 0) * 100) / 100;
   return { subtotal: sub, tax: tax, total: Math.round((sub + tax) * 100) / 100 };
 }
+/** 28post Batch 5 (operator 2026-12-22) — the handbook's payment steps (§10.19.3
+ *  Processing a payment), opened in the Reference drawer over the window: the
+ *  order stays as it is. In the window only; the email never carries it. */
+var CN_OOP_TUTORIAL = { id: 'man-10-19', anchor: '10.19.3' };
+function cnOopTutorialHtml_() {
+  return '<button type="button" class="cn-oopo-tut" onclick="cnOopOpenTutorial_()">' + icon('fileText', 12) + ' Payment Processing Tutorial (handbook 10.19.3)</button>';
+}
+function cnOopOpenTutorial_() {
+  kbDrawerOpenAt_(CN_OOP_TUTORIAL.id, CN_OOP_TUTORIAL.anchor);
+}
+/** PURE (Node-pinned) — 28post Batch 5: what a delivery method means, by the
+ *  words in the sheet's own column header; '' for a header it does not know
+ *  (no hint beats a guessed one). */
+function cnOopMethodHint_(label) {
+  var t = String(label || '').toLowerCase();
+  if (/\btech/.test(t)) return 'One of our technicians brings the item to the customer, sets it up and shows them how to use it.';
+  if (/\bship/.test(t)) return 'The item is shipped to the customer\u2019s address. No technician visit is included.';
+  if (/pick[\s-]*up/.test(t)) return 'The customer picks the item up themselves. Delivery is not included in this price.';
+  return '';
+}
 /** The picked item, its delivery methods, the quantity and the delivery area.
  *  Drawn from state, so a re-render keeps what was chosen. */
 function cnOopOrderHtml_(od) {
@@ -8992,30 +9122,30 @@ function cnOopOrderHtml_(od) {
   var methods = cnOopMethods_(od.itemObj || { prices: od.prices });
   var radios = methods.map(function (m, i) {
     var on = (od.method || '') === m.label && (od.unitPrice || '') === m.value;
-    return '<label class="cn-oopo-method' + (m.amount == null ? ' is-na' : '') + '">' +
+    var hint = cnOopMethodHint_(m.label);
+    return '<div class="cn-oopo-mrow"><label class="cn-oopo-method' + (m.amount == null ? ' is-na' : '') + '">' +
       '<input type="radio" name="cnO-method" value="' + i + '"' + (on ? ' checked' : '') + (m.amount == null ? ' disabled' : '') +
         ' onchange="cnOopPickMethod_(' + i + ')"> ' +
       '<span class="cn-oopo-mlabel">' + esc(m.label || 'Price') + '</span> <strong>' + esc(m.value) + '</strong>' +
-      (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>';
+      (m.amount == null ? ' <span class="cn-oopo-na">not one amount — enter by hand</span>' : '') + '</label>' +
+      (hint ? '<span class="cn-tip" tabindex="0" role="note" aria-label="' + esc(m.label + ': ' + hint) + '" data-tip="' + esc(hint) + '">' + icon('info', 13) + '</span>' : '') + '</div>';
   }).join('');
   if (od.imageKey) setTimeout(function () { cnOopLoadImages_([od.imageKey]); }, 0);   // 26post O2
   return '<div class="cn-oopo-item">' + cnOopThumbHtml_(od.imageKey, 'lg') +
       '<div class="cn-oopo-item-main">' +
         '<div class="cn-oopo-name">' + esc(od.item) + (od.code ? ' <span class="cn-oopo-code">' + esc(od.code) + '</span>' : '') + '</div>' +
-        (od.effective ? '<div class="cn-oopo-eff">price effective ' + esc(od.effective) + '</div>' : '') +
       '</div>' +
       '<button type="button" class="sp-more" onclick="cnOopClearItem_()">Change item</button>' +
     '</div>' +
     '<fieldset class="cn-oopo-methods"><legend>Delivery method</legend>' + (radios || '<div class="cn-oop-msg bad">No price on file for this item.</div>') + '</fieldset>' +
-    '<div class="field-row">' +
-      '<div class="field"><label for="cnO-qty">Quantity</label>' +
-        '<input type="number" id="cnO-qty" min="1" max="99" step="1" value="' + esc(od.qty || 1) + '" oninput="cnOopQty_(this.value)"></div>' +
-      '<div class="field"><label>Delivery area</label><div id="cnO-elig">' + cnOopEligHtml_(od.elig) + '</div></div>' +
-    '</div>';
+    '<div class="field"><label for="cnO-qty">Quantity</label>' +
+      '<input type="number" id="cnO-qty" min="1" max="99" step="1" value="' + esc(od.qty || 1) + '" oninput="cnOopQty_(this.value)"></div>' +
+    '<div class="field"><label>Delivery area</label><div id="cnO-elig">' + cnOopEligHtml_(od.elig) + '</div></div>';
 }
-/** PURE (Node-pinned) — the delivery-area line: the check's answer for this
- *  item at the shipping address; "outside" asks the rep to confirm the
- *  customer was told (the server refuses without it). */
+/** PURE (Node-pinned) — the delivery-area answer for this item at the shipping
+ *  address: the answer in bold, then its reasons, one to a line (28post Batch
+ *  5); "outside" asks the rep to confirm the customer was told (the server
+ *  refuses without it). */
 function cnOopEligHtml_(e) {
   var el = e || {};
   var btn = '<button type="button" class="refresh-btn cn-oopo-check" onclick="cnOopCheckElig_()">' + icon('truck', 12) + ' Check the shipping address</button>';
@@ -9023,10 +9153,14 @@ function cnOopEligHtml_(e) {
   if (el.error) return '<div class="cn-oop-msg bad">' + esc(el.error) + '</div>' + btn;
   // Cycle 28 F3: the answer was for another address — it is gone, and says why.
   if (el.changed) return '<div class="cn-oop-msg" role="status">The shipping address changed — the delivery area has to be checked again.</div>' + btn;
-  if (el.verdict === 'yes') return '<div class="cn-oopo-elig ok">' + icon('check', 12) + ' Inside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
-  if (el.verdict === 'unknown') return '<div class="cn-oopo-elig unk">' + icon('info', 12) + ' Could not be decided' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' + btn;
+  var answer = function (cls, ic, head, attr) {
+    return '<div class="cn-oopo-elig ' + cls + '"' + (attr || '') + '>' + icon(ic, 14) + '<div class="cn-oopo-elig-main"><strong>' + head + '</strong>' +
+      String(el.why || '').split('\n').filter(function (t) { return t.trim(); }).map(function (t) { return '<div class="cn-oopo-elig-line">' + esc(t.trim()) + '</div>'; }).join('') + '</div></div>';
+  };
+  if (el.verdict === 'yes') return (el.near ? answer('near', 'warning', 'Inside, but close to the limit') : answer('ok', 'check', 'Inside the delivery area')) + btn;
+  if (el.verdict === 'unknown') return answer('unk', 'info', 'Could not be decided') + btn;
   if (el.verdict === 'no') {
-    return '<div class="cn-oopo-elig no" role="alert">' + icon('warning', 12) + ' Outside the delivery area' + (el.why ? ' — ' + esc(el.why) : '') + '</div>' +
+    return answer('no', 'warning', 'Outside the delivery area', ' role="alert"') +
       '<label class="cn-oopo-confirm"><input type="checkbox" id="cnO-elig-ok"' + (el.confirmed ? ' checked' : '') + ' onchange="cnOopEligConfirm_(this.checked)">' +
       ' The customer was told, and the order goes ahead</label>' + btn;
   }
@@ -9148,7 +9282,7 @@ function cnOopChoose_(i) {
   var m = host && host._oopMatches ? host._oopMatches[i] : null;
   if (!m) return;
   var od = cnOopState_();
-  od.item = m.name; od.code = String(m.code || '').trim(); od.effective = String(m.effective || '').trim();
+  od.item = m.name; od.code = String(m.code || '').trim();
   od.imageKey = m.imageKey || '';   // 26post O2: the item's picture, by key
   od.prices = cnOopMethods_(m).map(function (p) { return { label: p.label, value: p.value }; });
   od.itemObj = { prices: od.prices };
@@ -9168,7 +9302,7 @@ function cnOopChoose_(i) {
 }
 function cnOopClearItem_() {
   var od = cnOopState_();
-  ['item', 'code', 'effective', 'prices', 'itemObj', 'method', 'unitPrice', 'elig', 'imageKey'].forEach(function (k) { delete od[k]; });
+  ['item', 'code', 'prices', 'itemObj', 'method', 'unitPrice', 'elig', 'imageKey'].forEach(function (k) { delete od[k]; });
   cnOopRefreshOrder_();
   var input = document.getElementById('cnO-q');
   if (input) try { input.focus(); } catch (e) {}
@@ -9246,8 +9380,8 @@ function cnOopAddrCommitted_() {
  *  server refuses "not checked" too — this is the page asking first, so the
  *  rep is not sent round a server refusal). '' = go on; 'busy' = a check is on
  *  its way; 'address' = nothing to check yet; 'check' = run the check now.
- *  "Outside" without the confirmation is not this gate's: the answer is on the
- *  page with its tick box, and the server's refusal names it. */
+ *  "Outside" without the confirmation is not this gate's: cnComposerProblems_
+ *  marks its tick box (and says 'address' on the address field). */
 function cnOopPreviewGate_(od, updateInfo, addr) {
   if (String(updateInfo || '').toLowerCase().trim() !== 'oop order') return '';
   var o = od || {};
@@ -9296,9 +9430,10 @@ function cnOopEligFrom_(res, item, code, addr) {
   for (var i = 0; i < rows.length; i++) {
     if (rows[i] && rows[i].name === item && String(rows[i].code || '').trim() === String(code || '').trim()) { hit = rows[i]; break; }
   }
-  if (!hit || !hit.oop) return { verdict: 'unknown', why: 'the check did not return this item', address: addr };
+  if (!hit || !hit.oop) return { verdict: 'unknown', why: 'The check did not return this item', address: addr };
   var v = hit.oop.verdict === 'yes' || hit.oop.verdict === 'no' ? hit.oop.verdict : 'unknown';
-  return { verdict: v, why: String(hit.oop.why || ''), confirmed: false, address: addr };
+  // `short` is the order's own wording; the long `why` is the Reference lookup's.
+  return { verdict: v, why: String(hit.oop.short || hit.oop.why || ''), near: v === 'yes' && !!hit.oop.near, confirmed: false, address: addr };
 }
 function cnOopPaintElig_() {
   var host = document.getElementById('cnO-elig');
@@ -9506,7 +9641,7 @@ function cnGatherComposerSelections_() {
       // line must go on saying why (and re-check when the edit ends).
       // FO-28-1: the same for a check on its way or one that failed — the
       // server reads `verdict` alone, and the Preview gate reads the rest.
-      elig: (el.verdict && el.verdict !== 'unchecked' ? { verdict: el.verdict, why: el.why || '', confirmed: !!el.confirmed, address: el.address || '' }
+      elig: (el.verdict && el.verdict !== 'unchecked' ? { verdict: el.verdict, why: el.why || '', near: !!el.near, confirmed: !!el.confirmed, address: el.address || '' }
         : Object.assign({}, el, { verdict: 'unchecked' })),
     });
   } else if (u === 'oop order') {
@@ -9561,11 +9696,13 @@ function cnComposerGoToPreview_() {
   const c = CN_STATE.composer; if (!c) return;
   if (c.previewing || c.savingNote) return;   // cycle 10 — drop a double-click while an RPC is in flight
   cnGatherComposerSelections_();
-  if (c.selections.departments.length === 0) {
-    showToast('Pick at least one recipient first', 'toast-warn'); return;
-  }
-  if (!c.selections.updateInfo) {
-    showToast('Pick or type an Update type first', 'toast-warn'); return;
+  // 28post Batch 5: everything that is missing is marked at once, not one toast
+  // a press. The first is said and takes the focus.
+  const problems = cnComposerProblems_(c.selections, cnOopShipAddr_());
+  cnMissPaint_(problems);
+  if (problems.length) {
+    showToast(problems[0].msg + (problems.length > 1 ? ' (' + problems.length + ' fields are marked)' : ''), 'toast-warn');
+    return;
   }
   // FO-28-1 (operator 2026-12-11): an OOP Order from the sheet is previewed
   // only with a delivery-area answer for its address (the server refuses too).
@@ -9574,22 +9711,9 @@ function cnComposerGoToPreview_() {
   if (oopGate === 'busy') {
     showToast('The delivery area is still being checked — preview again when it answers', 'toast-warn'); return;
   }
-  if (oopGate === 'address') {
-    const addrEl = document.getElementById('cnS-addr');
-    if (addrEl) { try { addrEl.focus(); } catch (_) {} }
-    showToast('Enter the shipping address (or a ZIP code) under Shipping — an OOP Order\u2019s delivery area is checked before it is previewed', 'toast-warn'); return;
-  }
   if (oopGate === 'check') {
     cnOopCheckElig_();
     showToast('Checking the delivery area for this address first — preview again when it answers', 'toast-warn'); return;
-  }
-  // Operator 2026-09-27: a Close Order needs a reason (the server refuses too).
-  if (c.selections.closeDetails && !String(c.selections.closeDetails.reason || '').trim()) {
-    const other = c.selections.closeDetails.reasonCode === 'Other';
-    const bad = document.getElementById(other ? 'cnCD-reason' : 'cnCD-choice');
-    if (bad) { bad.setAttribute('aria-invalid', 'true'); try { bad.focus(); } catch (_) {} }
-    showToast(other ? 'Type the reason for closing the order' : 'Choose a reason for closing the order', 'toast-warn');
-    return;
   }
   // Operator 2026-08-27 (pilot): a dept email went out with a BLANK Patient
   // Name & TRX — user error a reminder would have caught. Warn, never block
@@ -9600,14 +9724,15 @@ function cnComposerGoToPreview_() {
   const trxEl = document.getElementById('cnC-nr-patientAndTrx');
   const trxVal = trxEl ? (trxEl.textContent || '') : String((c.note && c.note.patientAndTrx) || '');
   if (!trxVal.trim()) {
+    const trxMiss = [{ at: '#cnC-nr-patientAndTrx', note: 'Suggested: the email has no patient name or TRX yet' }];
     uiConfirm({
       title: 'No Patient Name & TRX',
       message: 'This email is about to go out without a patient name or TRX #. ' +
         'You can fill it in the Note Reference at the bottom of this form, or continue without one.',
       confirmLabel: 'Continue anyway', cancelLabel: 'Go back',
     }).then(function (go) {
-      if (!go) return;
       if (CN_STATE.composer !== c) return;   // instance guard across the dialog gap
+      if (!go) { cnMissPaint_(trxMiss, true); return; }   // 28post Batch 5: Go back lands on the field
       cnComposerPreviewChain_();
     });
     return;

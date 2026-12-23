@@ -2628,7 +2628,7 @@ function runRecAgo(msAgo, notes) {
                    { label: 'W/ Tech Delivery Cost', value: '$1,220.00' }],
           details: [{ label: 'Category', value: 'POV/Scooter' }],
           insurance: { verdict: 'yes', near: false, why: 'Available anywhere in the US.' },
-          oop: { verdict: 'yes', near: false, why: 'Available anywhere in the US.' } },
+          oop: { verdict: 'yes', near: false, why: 'Available anywhere in the US.', short: 'Available anywhere in the US' } },
         { name: 'Portable Oxygen Concentrator', code: 'E1392', effective: '06/01/2026', eligibility: 'FL, GA, NC', rule: 'states',
           price: '$2,150.00', prices: [{ label: '', value: '$2,150.00' }], details: [],
           insurance: { verdict: 'no', near: false, why: 'TX is not a listed state.' },
@@ -2637,7 +2637,7 @@ function runRecAgo(msAgo, notes) {
         { name: 'Bariatric Power Chair', code: 'K0861', effective: '09/16/2026', eligibility: '100 miles of Dallas warehouse', rule: 'radius',
           price: '$3,980.00', prices: [{ label: '', value: '$3,980.00' }], details: [{ label: 'Category', value: 'Power chair' }],
           insurance: { verdict: 'yes', near: false, drive: true, why: '15.8 mi drive from Dallas (within 100 mi; the fastest route is 17.2 mi).' },
-          oop: { verdict: 'yes', near: false, drive: true, why: '15.8 mi drive from Dallas (within 100 mi; the fastest route is 17.2 mi).' } },
+          oop: { verdict: 'yes', near: false, drive: true, why: '15.8 mi drive from Dallas (within 100 mi; the fastest route is 17.2 mi).', short: '15.8 mi from Dallas · limit 100 mi' } },
         // 25post B3: a union that is neither a yes nor a no — one short line per rule.
         { name: 'Island Scooter Program', code: 'K0827', effective: '09/16/2026', eligibility: '100 miles of Honolulu warehouse, or listed cities', rule: 'any',
           price: '$1,480.00', prices: [{ label: '', value: '$1,480.00' }], details: [{ label: 'Category', value: 'POV/Scooter' }],

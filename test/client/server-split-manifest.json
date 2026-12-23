@@ -6703,6 +6703,23 @@
     "serveResolvePage_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 5: OOP email — a short delivery-area answer beside the full one, the rep's resolution kept above the order's rows, no effective date",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "buildCallNoteEmailHtml_",
+    "buildCallNoteEmailText_",
+    "generateOOPResolutionText_",
+    "oopEligibilityCheck_",
+    "oopOrderEligText_",
+    "oopOrderElig_",
+    "oopOrderFromRows_",
+    "renderOopSheetOrderHtml_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -11470,12 +11487,12 @@
   "buildCallNoteEmailHtml_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "ac46b5ce9433dc3d"
+   "sha": "8093a40545179b52"
   },
   "buildCallNoteEmailText_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "91aa2fa8578ce226"
+   "sha": "17002642619f2d9c"
   },
   "buildCustomerEmailHtml_": {
    "file": "30_callnotes.js",
@@ -13610,7 +13627,7 @@
   "generateOOPResolutionText_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "5ef6dc22ed48520c"
+   "sha": "0eb1e0abe9ac7b98"
   },
   "getActiveUserEmail_": {
    "file": "10_core.js",
@@ -16705,7 +16722,7 @@
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "79ae3ea5a274794e"
+   "sha": "4a951f49d1941ab4"
   },
   "oopEligibilityForPayment_": {
    "file": "70_kb.js",
@@ -16820,17 +16837,17 @@
   "oopOrderEligText_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "827b8c6875a9be17"
+   "sha": "bf64e58530c7b5e6"
   },
   "oopOrderElig_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "c7f1f2389abfc5c6"
+   "sha": "4c5047042f1650f1"
   },
   "oopOrderFromRows_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "7f6a1aae4193912c"
+   "sha": "477e729180f0251d"
   },
   "oopOrderTotals_": {
    "file": "70_kb.js",
@@ -18100,7 +18117,7 @@
   "renderOopSheetOrderHtml_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "4b5db7a85c6e6af8"
+   "sha": "b929838c351121f5"
   },
   "renderResupplyDetailsHtml_": {
    "file": "30_callnotes.js",

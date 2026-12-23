@@ -4096,6 +4096,11 @@ document.addEventListener('keydown', function (e) {
   // Escape closes the TOPMOST open overlay; with no overlay open it closes the
   // KB drawer instead (overlays stack above the drawer, so they win).
   if (e.key === 'Escape') {
+    // 28post Batch 5: a drawer opened FROM a window (the OOP Order's handbook
+    // link) sits above it — Escape inside the drawer closes the drawer, never
+    // the window the rep is filling.
+    var ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#kb-drawer') && typeof kbDrawerCloseIfOpen_ === 'function' && kbDrawerCloseIfOpen_()) { e.preventDefault(); return; }
     if (overlayEscapeClose_(e)) return;
     if (typeof kbDrawerCloseIfOpen_ === 'function' && kbDrawerCloseIfOpen_()) e.preventDefault();
     return;

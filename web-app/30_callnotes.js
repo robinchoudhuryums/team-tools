@@ -2927,25 +2927,24 @@ function generateOOPResolutionText_(selections) {
   let paymentStatus = 'Need to Collect Total';
   if (ship.patResp === 'Collected') paymentStatus = 'Collected Total';
   else if (ship.patResp === 'N/A')   paymentStatus = 'Total (N/A)';
-  let text = `OOP Order Processed`;
-  const taxFmt = (String(oop.taxAmt || '').charAt(0) === '$')
-    ? oop.taxAmt : '$' + oop.taxAmt;
-  // Sales-tax leg gated by the oopSalesTax feature toggle (Admin).
-  const taxBit = getFlag_('oopSalesTax') ? ` + Est. Sales Tax: ${taxFmt}` : '';
+  // 28post Batch 5 (operator 2026-12-22): one detail to a row; a blank one is
+  // left out — the order and shipping blocks above show every field.
+  const lines = ['OOP Order Processed', `${paymentStatus}: $${oop.totalCost}`];
   if (oop.source === 'sheet') {
     // 26post O1: the item, its method and the sheet's price, as verified.
-    text += `\n${paymentStatus}: $${oop.totalCost} (${oop.qty} × ${oop.item}${oop.code ? ' ' + oop.code : ''}` +
-      `${oop.method ? ', ' + oop.method : ''} @ ${oop.unitPrice}${taxBit})`;
+    lines.push(`Item: ${oop.qty} × ${oop.item}${oop.code ? ' ' + oop.code : ''}`);
+    if (oop.method) lines.push(`Delivery method: ${oop.method}`);
+    lines.push(`Unit price: ${oop.unitPrice}`);
   } else {
-    text += `\n${paymentStatus}: $${oop.totalCost} (Base: $${oop.baseCost}${taxBit} + Ship: $${oop.shippingCost})`;
+    lines.push(`Base cost: $${oop.baseCost}`, `Shipping: $${oop.shippingCost}`);
   }
-  text += `\nVerified Addr: ${ship.verifiedAddr ? 'Yes' : 'No'}`;
-  if (ship.verifiedAddrText) text += ` (${ship.verifiedAddrText})`;
-  text += ` | Loc: ${ship.patientLoc}`;
-  text += ` | Docs: ${ship.docsTo}`;
-  if (ship.deliveryEmail) text += ` (${ship.deliveryEmail})`;
-  if (ship.specialNote) text += `\nNote: ${ship.specialNote}`;
-  return text;
+  // Sales-tax leg gated by the oopSalesTax feature toggle (Admin).
+  if (getFlag_('oopSalesTax')) lines.push(`Est. sales tax: ${String(oop.taxAmt || '').charAt(0) === '$' ? oop.taxAmt : '$' + oop.taxAmt}`);
+  lines.push(`Verified address: ${ship.verifiedAddr ? 'Yes' : 'No'}${ship.verifiedAddrText ? ' (' + ship.verifiedAddrText + ')' : ''}`);
+  if (ship.patientLoc) lines.push(`Patient location: ${ship.patientLoc}`);
+  if (ship.docsTo || ship.deliveryEmail) lines.push(`Docs to: ${ship.docsTo || ''}${ship.deliveryEmail ? ' (' + ship.deliveryEmail + ')' : ''}`);
+  if (ship.specialNote) lines.push(`Note: ${ship.specialNote}`);
+  return lines.join('\n');
 }
 /** Marker text formatting — the SERVER twin of the client cnFmtHtml_
  *  (cn/script_callnotes.html); the three marker regexes are pinned
@@ -3052,10 +3051,14 @@ function buildCallNoteEmailHtml_(callData, selections) {
 
   // ── Resolution overrides ────────────────────────────────────────────
   let resolutionText = callData.resolution || '';
+  resolutionText = cnFmtEmailHtml_(esc_(resolutionText));
   if (updateInfo === 'OOP Order' && oopDetails && shippingDetails) {
-    resolutionText = cnNlBr_(esc_(generateOOPResolutionText_(selections)));
-  } else {
-    resolutionText = cnFmtEmailHtml_(esc_(resolutionText));
+    // 28post Batch 5: what the rep wrote comes FIRST and the order's details go
+    // under it, a row each. The details used to replace the rep's words.
+    const orderRows = cnNlBr_(esc_(generateOOPResolutionText_(selections)));
+    resolutionText = String(callData.resolution || '').trim()
+      ? `<div>${resolutionText}</div><div style="margin-top:8px;padding-top:8px;border-top:1px solid ${P.line};">${orderRows}</div>`
+      : orderRows;
   }
 
   // ── Call Details table — UMS navy header + pale-blue alternating rows
@@ -3186,13 +3189,16 @@ function renderResupplyDetailsHtml_(d, P) {
     `</div>`
   );
 }
-/** PURE (Node-pinned) — 26post O1: the delivery-area line an OOP Order carries. */
+/** PURE (Node-pinned) — 26post O1, two parts since 28post Batch 5: the
+ *  delivery-area answer an OOP Order carries — {head, lines[]}, the answer and
+ *  then its reasons, one to a row. */
 function oopOrderEligText_(e) {
   const el = oopOrderElig_(e);
-  if (el.verdict === 'yes') return 'Inside the delivery area' + (el.why ? ' — ' + el.why : '');
-  if (el.verdict === 'no') return 'OUTSIDE the delivery area' + (el.why ? ' — ' + el.why : '') + (el.confirmed ? ' (the rep confirmed the customer was told)' : '');
-  if (el.verdict === 'unknown') return 'Could not be decided' + (el.why ? ' — ' + el.why : '');
-  return 'Not checked';
+  const lines = el.why ? el.why.split('\n').map(function (t) { return t.trim(); }).filter(Boolean) : [];
+  if (el.verdict === 'yes') return { head: el.near ? 'Inside the delivery area, but close to the limit' : 'Inside the delivery area', lines: lines };
+  if (el.verdict === 'no') return { head: 'OUTSIDE the delivery area', lines: lines.concat(el.confirmed ? ['The customer was told (confirmed by the rep)'] : []) };
+  if (el.verdict === 'unknown') return { head: 'Could not be decided', lines: lines };
+  return { head: 'Not checked', lines: [] };
 }
 function renderOopDetailsHtml_(d, P) {
   if (d && d.source === 'sheet') return renderOopSheetOrderHtml_(d, P);
@@ -3227,7 +3233,7 @@ function renderOopSheetOrderHtml_(d, P) {
     `<td style="padding:5px 8px;${strong ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${v}</td></tr>`;
   let taxDisplay = String(d.taxAmt || '');
   if (taxDisplay && taxDisplay.charAt(0) !== '$' && !isNaN(parseFloat(taxDisplay))) taxDisplay = '$' + taxDisplay;
-  const elig = oopOrderElig_(d.elig);
+  const out = oopOrderElig_(d.elig).verdict === 'no', area = oopOrderEligText_(d.elig);
   return (
     `<div style="background:${P.warnSoft};border:1px solid #e7bda3;` +
     `padding:14px;border-radius:8px;margin:14px 0;border-left:3px solid ${P.warn};">` +
@@ -3235,12 +3241,14 @@ function renderOopSheetOrderHtml_(d, P) {
       `<table style="width:100%;border-collapse:collapse;font-size:13px;color:${P.ink};">` +
         row('Item', esc_(d.item || '') + (d.code ? ` <span style="color:${P.muted};">(${esc_(d.code)})</span>` : '')) +
         (d.method ? row('Delivery method', esc_(d.method)) : '') +
-        row('Unit price', esc_(d.unitPrice || '') + (d.effective ? ` <span style="color:${P.muted};font-size:.85em;">(price effective ${esc_(d.effective)})</span>` : '')) +
+        row('Unit price', esc_(d.unitPrice || '')) +
         row('Quantity', esc_(d.qty)) +
         row('Subtotal', '$' + esc_(d.subtotal || '')) +
         (getFlag_('oopSalesTax') ? row('Est. Sales Tax', esc_(taxDisplay)) : '') +
         `<tr><td style="padding:7px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">Total Customer Cost</td><td style="padding:7px 8px 5px;font-weight:700;color:${P.warnDeep};border-top:1px solid #e7bda3;">$${esc_(d.totalCost || '')}</td></tr>` +
-        `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};">Delivery area</td><td style="padding:5px 8px;${elig.verdict === 'no' ? 'font-weight:700;color:' + P.warnDeep + ';' : ''}">${esc_(oopOrderEligText_(elig))}</td></tr>` +
+        `<tr><td style="padding:5px 8px;font-weight:600;color:${P.muted};vertical-align:top;">Delivery area</td><td style="padding:5px 8px;">` +
+          `<div style="font-weight:700;${out ? 'color:' + P.warnDeep + ';' : ''}">${esc_(area.head)}</div>` +
+          area.lines.map(function (t) { return `<div style="font-size:12px;margin-top:2px;">${esc_(t)}</div>`; }).join('') + `</td></tr>` +
       `</table>` +
       `<div style="margin-top:6px;font-size:11px;color:${P.muted};">Price read from the OOP pricing sheet when this email was sent.</div>` +
     `</div>`
@@ -3273,12 +3281,14 @@ function buildCallNoteEmailText_(callData, selections, subject) {
     lines.push('OOP Order:');
     lines.push(`  Item:        ${d.item}${d.code ? ' (' + d.code + ')' : ''}`);
     if (d.method) lines.push(`  Delivery:    ${d.method}`);
-    lines.push(`  Unit price:  ${d.unitPrice}${d.effective ? ' (price effective ' + d.effective + ')' : ''}`);
+    lines.push(`  Unit price:  ${d.unitPrice}`);
     lines.push(`  Quantity:    ${d.qty}`);
     lines.push(`  Subtotal:    $${d.subtotal}`);
     if (getFlag_('oopSalesTax')) lines.push(`  Sales Tax:   ${String(d.taxAmt).charAt(0) === '$' ? d.taxAmt : '$' + d.taxAmt}`);
     lines.push(`  Total:       $${d.totalCost}`);
-    lines.push(`  Delivery area: ${oopOrderEligText_(d.elig)}`);
+    const area = oopOrderEligText_(d.elig);
+    lines.push(`  Delivery area: ${area.head}`);
+    area.lines.forEach(function (t) { lines.push(`    ${t}`); });
   } else if (selections.oopDetails) {
     const d = selections.oopDetails;
     lines.push('');
@@ -3323,6 +3333,10 @@ function buildCallNoteEmailText_(callData, selections, subject) {
   lines.push(`Transferred:   ${callData.transferredTo}`);
   if (selections.updateInfo && selections.updateInfo.toLowerCase() === 'oop order' && selections.oopDetails && selections.shippingDetails) {
     lines.push(`Resolution:`);
+    if (String(callData.resolution || '').trim()) {   // 28post Batch 5: the rep's words first
+      lines.push(String(callData.resolution).trim().split('\n').map(l => '  ' + l).join('\n'));
+      lines.push('');
+    }
     lines.push(generateOOPResolutionText_(selections).split('\n').map(l => '  ' + l).join('\n'));
   } else {
     lines.push(`Resolution:    ${callData.resolution}`);

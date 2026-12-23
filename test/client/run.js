@@ -17025,7 +17025,7 @@ test('NLBR: the email keeps the rep\'s line breaks, and converts them AFTER the 
   // resolution directly (it is deliberately never marker-processed).
   const code = serverSource()
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');          // INV-188
-  assert.ok(/resolutionText = cnNlBr_\(esc_\(generateOOPResolutionText_/.test(code),
+  assert.ok(/orderRows = cnNlBr_\(esc_\(generateOOPResolutionText_/.test(code),
     'the OOP branch routes through the shared helper');
   // Scoped to the note-email path this fix governs. THREE other sites do the
   // same escape-then-break inline (the external customer/provider message body
@@ -17237,7 +17237,7 @@ test('CMP-4: Preview COMMITS pending note edits first — the bodyHash is built 
   assert.ok(/c\.note && c\.note\.patientAndTrx/.test(go), 'with the stored note as the fallback (preview step / pending note)');
   assert.ok(/uiConfirm\(/.test(go) && /Continue anyway/.test(go) && /Go back/.test(go),
     'warns via uiConfirm with Continue anyway / Go back — a reminder, never a block');
-  assert.ok(/if \(!go\) return;/.test(go), 'Go back stops the chain');
+  assert.ok(/if \(!go\) \{ cnMissPaint_\(trxMiss, true\); return; \}/.test(go), 'Go back stops the chain — and marks the field (28post Batch 5)');
   assert.ok(/if \(CN_STATE\.composer !== c\) return;/.test(go), 'instance-guarded across the async dialog gap (the M-4/M-9 discipline)');
   const warnAt = go.indexOf("getElementById('cnC-nr-patientAndTrx')");
   const chainAt = go.indexOf('cnComposerPreviewChain_()');
@@ -30883,20 +30883,22 @@ test('A-1: the composer requires a reason — preset or typed "Other" — and th
   s2.document.getElementById = (id) => el(id);
   s2.cnOopShipAddr_ = () => '';
   loadFunction(s2, 'cn/script_callnotes.html', 'cnOopPreviewGate_');   // FO-28-1: the guard chain asks it (not an OOP Order: it says go on)
+  loadFunction(s2, 'cn/script_callnotes.html', 'cnComposerProblems_');
+  s2.cnMissPaint_ = (list) => list.forEach((p) => marked.push(p.at));   // 28post Batch 5: the marking itself is driven in the DOM harness
   const go = loadFunction(s2, 'cn/script_callnotes.html', 'cnComposerGoToPreview_');
   go();
   assert.strictEqual(chained, 0, 'no preview without a reason');
-  assert.ok(/Choose a reason/.test(toasts.join('|')) && marked.indexOf('cnCD-choice:aria-invalid=true') >= 0, 'the dropdown is marked and the rep told');
+  assert.ok(/Choose a reason/.test(toasts.join('|')) && marked.indexOf('#cnCD-choice') >= 0, 'the dropdown is marked and the rep told');
   s2.CN_STATE.composer.selections.closeDetails = { reason: '', reasonCode: 'Other' };
   go();
-  assert.ok(marked.indexOf('cnCD-reason:aria-invalid=true') >= 0 && chained === 0, '"Other" with nothing typed marks the text box');
+  assert.ok(marked.indexOf('#cnCD-reason') >= 0 && chained === 0, '"Other" with nothing typed marks the text box');
   s2.CN_STATE.composer.selections.closeDetails = { reason: 'Due to cost', reasonCode: 'Due to cost' };
   go();
   assert.strictEqual(chained, 1, 'a reason lets the preview through');
   const cn = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
   const g = extractFnFrom(cn, 'cnComposerGoToPreview_');
-  const guard = g.indexOf('Choose a reason for closing the order'), chain = g.indexOf('cnComposerPreviewChain_()');
-  assert.ok(guard > 0 && guard < chain && /setAttribute\('aria-invalid', 'true'\)/.test(g), 'the guard marks the field and stops before the preview');
+  const guard = g.indexOf('cnComposerProblems_('), chain = g.indexOf('cnComposerPreviewChain_()');
+  assert.ok(guard > 0 && guard < chain && /setAttribute\('aria-invalid', 'true'\)/.test(extractFnFrom(cn, 'cnMissPaint_')), 'the guard marks the field and stops before the preview');
   assert.ok(/cnCloseIsSwitching_\(cd2\)/.test(extractFnFrom(cn, 'cnComposerSend_')), 'the nudge reads the reason code');
   assert.ok(/\.cn-req-mark \{/.test(cn), 'the required mark has a rule (the T6 ratchet)');
   const mock = fs.readFileSync(path.join(__dirname, '../../test/visual/mock.js'), 'utf8');
@@ -57811,7 +57813,7 @@ test('26post O1: an OOP Order is checked against the pricing sheet AS IT READS N
   assert.ok(!ok.error, ok.error);
   assert.deepStrictEqual([ok.details.source, ok.details.item, ok.details.code, ok.details.method, ok.details.unitPrice, ok.details.qty, ok.details.subtotal, ok.details.totalCost, ok.details.taxAmt],
     ['sheet', 'Drive Scout 3 Wheel', 'K0800', 'W/ Shipping Cost', '$1,070.00', 2, '2140.00', '2140.00', ''], 'the price as the sheet displays it; 2 × 1,070.00');
-  assert.strictEqual(ok.details.effective, '09/16/2026');
+  assert.ok(!('effective' in ok.details), '28post Batch 5: the sheet\'s effective date is not part of the order');
   const k0801 = run(Object.assign({}, base, { code: 'K0801', unitPrice: '$1,140.00' }));
   assert.strictEqual(k0801.details.totalCost, '2280.00', 'K7: the row with this name AND this code — never its namesake');
   const moved = run(Object.assign({}, base, { unitPrice: '$1,000.00' }));
@@ -57861,20 +57863,23 @@ test('26post O1: the email — an order from the sheet names the item, code, del
   ['oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const d = { source: 'sheet', item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', effective: '09/16/2026', qty: 2, subtotal: '2140.00', taxAmt: '', totalCost: '2140.00',
-    elig: { verdict: 'no', why: 'Outside Texas', confirmed: true } };
+    elig: { verdict: 'no', why: 'Dallas does not deliver this item\n180 mi <b>', confirmed: true } };
   const html = c.renderOopDetailsHtml_(d, P);
   assert.ok(!/<img/.test(html) && /Scout &lt;img src=x&gt;/.test(html), 'the item escaped (g37)');
-  ['K0800', 'W/ Shipping Cost', '$1,070.00', 'price effective 09/16/2026', '>2<', '$2140.00', 'OUTSIDE the delivery area — Outside Texas (the rep confirmed the customer was told)', 'Price read from the OOP pricing sheet when this email was sent'].forEach((t) => assert.ok(html.indexOf(t) >= 0, t + ' in ' + html));
+  ['K0800', 'W/ Shipping Cost', '$1,070.00', '>2<', '$2140.00', '>OUTSIDE the delivery area</div>', '>Dallas does not deliver this item</div>', '>180 mi &lt;b&gt;</div>', '>The customer was told (confirmed by the rep)</div>', 'Price read from the OOP pricing sheet when this email was sent'].forEach((t) => assert.ok(html.indexOf(t) >= 0, t + ' in ' + html));
+  assert.ok(!/price effective/.test(html), '28post Batch 5: no "price effective"');
   assert.ok(!/Est\. Sales Tax/.test(html), 'no tax row with the toggle off');
   taxFlag = true;
   assert.ok(/Est\. Sales Tax/.test(c.renderOopDetailsHtml_(Object.assign({}, d, { taxAmt: '176.55' }), P)), 'the tax row with it on');
   taxFlag = false;
   const man = c.renderOopDetailsHtml_({ source: 'manual', baseCost: '10.00', shippingCost: '5.00', shippingLabel: 'Custom', totalCost: '15.00' }, P);
   assert.ok(/Price entered by hand — not from the OOP pricing sheet\./.test(man) && /Base Cost/.test(man), 'by hand: the old breakdown, said to be by hand');
-  const txt = c.buildCallNoteEmailText_({}, { updateInfo: 'OOP Order', departments: [], oopDetails: d }, 'S');
-  assert.ok(/Item:\s+Scout <img src=x> \(K0800\)/.test(txt) && /Quantity:\s+2/.test(txt) && /Delivery area: OUTSIDE/.test(txt), 'the plain-text copy carries the same');
+  const txt = c.buildCallNoteEmailText_({ resolution: 'Told her the total' }, { updateInfo: 'OOP Order', departments: [], oopDetails: d, shippingDetails: { patResp: 'Collected', verifiedAddr: true } }, 'S');
+  assert.ok(/Item:\s+Scout <img src=x> \(K0800\)/.test(txt) && /Quantity:\s+2/.test(txt) && /Delivery area: OUTSIDE the delivery area\n {4}Dallas does not deliver this item\n {4}180 mi <b>\n/.test(txt) && !/price effective/.test(txt), 'the plain-text copy carries the same');
+  assert.ok(/Resolution:\n {2}Told her the total\n\n {2}OOP Order Processed\n {2}Collected Total: \$2140\.00\n/.test(txt), 'the rep\'s words first, then the order\'s rows: ' + txt);
   const res = c.generateOOPResolutionText_({ oopDetails: d, shippingDetails: { patResp: 'Collected', verifiedAddr: true, patientLoc: 'Home', docsTo: 'Email' } });
-  assert.ok(/Collected Total: \$2140\.00 \(2 × Scout <img src=x> K0800, W\/ Shipping Cost @ \$1,070\.00\)/.test(res), res);
+  assert.deepStrictEqual(res.split('\n'), ['OOP Order Processed', 'Collected Total: $2140.00', 'Item: 2 × Scout <img src=x> K0800', 'Delivery method: W/ Shipping Cost',
+    'Unit price: $1,070.00', 'Verified address: Yes', 'Patient location: Home', 'Docs to: Email'], 'one detail to a row; a blank one left out');
 });
 
 test('26post O1: the order form\'s helpers — the delivery methods are the item\'s price columns (a non-amount cannot be ordered), the totals, this item\'s delivery-area answer by name AND code, the recent list, and "outside" asks for a confirmation (driven)', () => {
@@ -57883,14 +57888,14 @@ test('26post O1: the order form\'s helpers — the delivery methods are the item
   c.esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   c.icon = () => '<i></i>';
   vm.runInContext('var CN_OOP_RECENT_MAX = 6;', c);
-  ['cnOopMethods_', 'cnOopOrderTotals_', 'cnOopEligFrom_', 'cnOopRecentNext_', 'cnOopMoneyFmt_', 'cnOopEligHtml_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  ['cnOopMethods_', 'cnOopOrderTotals_', 'cnOopEligFrom_', 'cnOopRecentNext_', 'cnOopMoneyFmt_', 'cnOopEligHtml_', 'cnOopMethodHint_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
   const m = JSON.parse(JSON.stringify(c.cnOopMethods_({ prices: [{ label: 'OOP Price - pick-up', value: '$920.00' }, { label: 'W/ Shipping Cost', value: '$1,070.00' }, { label: 'Quote', value: 'Call for price' }] })));
   assert.deepStrictEqual(m.map((x) => x.amount), [920, 1070, null], 'one choice per price column; "Call for price" cannot be ordered at a price');
   assert.strictEqual(c.cnOopMethods_({ price: '$50' })[0].amount, 50, 'a single-price sheet has one');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopOrderTotals_(1070, 2, true, false, 0.0825))), { subtotal: 2140, tax: 176.55, total: 2316.55 });
   assert.strictEqual(c.cnOopMoneyFmt_(2140), '$2,140.00');
   const res = { items: [{ name: 'Scout', code: 'K0801', oop: { verdict: 'yes', why: 'w1' } }, { name: 'Scout', code: 'K0800', oop: { verdict: 'no', why: 'far' } }] };
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopEligFrom_(res, 'Scout', 'K0800', '75038'))), { verdict: 'no', why: 'far', confirmed: false, address: '75038' }, 'THIS item\'s answer (K7), never its namesake\'s');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopEligFrom_(res, 'Scout', 'K0800', '75038'))), { verdict: 'no', why: 'far', near: false, confirmed: false, address: '75038' }, 'THIS item\'s answer (K7), never its namesake\'s');
   assert.strictEqual(c.cnOopEligFrom_({ items: [] }, 'Scout', 'K0800', 'x').verdict, 'unknown', 'a reply without the item cannot answer');
   assert.ok(/Could not find/.test(c.cnOopEligFrom_({ error: 'Could not find that location' }, 'S', '', 'x').error), 'a failed check is that failure (g128)');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopRecentNext_([{ name: 'A', code: '1' }, { name: 'B', code: '2' }, { name: 'A', code: '1' }], { name: 'B', code: '2' }))),
@@ -57898,6 +57903,10 @@ test('26post O1: the order form\'s helpers — the delivery methods are the item
   assert.strictEqual(c.cnOopRecentNext_(Array.from({ length: 10 }, (_, i) => ({ name: 'n' + i, code: '' })), { name: 'x', code: '' }).length, 6, 'capped');
   const no = c.cnOopEligHtml_({ verdict: 'no', why: 'far <b>' });
   assert.ok(/role="alert"/.test(no) && /id="cnO-elig-ok"/.test(no) && /far &lt;b>/.test(no), 'outside: an alert, the why escaped, and a confirmation box');
+  assert.ok(/<strong>Inside, but close to the limit<\/strong><div class="cn-oopo-elig-line">92 mi<\/div><div class="cn-oopo-elig-line">The drive is longer<\/div>/.test(c.cnOopEligHtml_({ verdict: 'yes', near: true, why: '92 mi\nThe drive is longer' })), 'the answer in bold, a line per reason');
+  assert.strictEqual(c.cnOopEligFrom_({ items: [{ name: 'S', code: '', oop: { verdict: 'yes', near: true, why: 'long', short: 'brief' } }] }, 'S', '', 'x').why, 'brief', 'the order uses the short answer');
+  const hints = ['OOP Price - pick-up', 'W/ Shipping Cost', 'W/ Tech Delivery Cost', 'Quote', ''].map((l) => c.cnOopMethodHint_(l));
+  assert.ok(/picks the item up/.test(hints[0]) && /shipped to/.test(hints[1]) && /technicians brings/.test(hints[2]) && hints[3] === '' && hints[4] === '', 'a hint by the header\'s own words; an unknown header has none');
   assert.ok(!/cnO-elig-ok/.test(c.cnOopEligHtml_({ verdict: 'yes', why: 'ok' })) && /Not checked yet/.test(c.cnOopEligHtml_(null)), 'inside: no box; unchecked: said');
 });
 
@@ -58990,7 +58999,7 @@ test('FO-28-1: cnOopPreviewGate_ — a sheet-picked order is previewed only with
   const g = extractFnFrom(src, 'cnComposerGoToPreview_');
   const at = (t) => g.indexOf(t);
   assert.ok(at('cnGatherComposerSelections_()') >= 0 && at('cnGatherComposerSelections_()') < at('cnOopPreviewGate_(') && at('cnOopPreviewGate_(') < at('cnComposerPreviewChain_()'), 'gather → gate → preview');
-  assert.ok(/if \(oopGate === 'check'\) \{\s*cnOopCheckElig_\(\);[\s\S]*?return;/.test(g) && /if \(oopGate === 'busy'\) \{[\s\S]*?return;/.test(g) && /if \(oopGate === 'address'\) \{[\s\S]*?return;/.test(g), 'each state stops the preview');
+  assert.ok(/if \(oopGate === 'check'\) \{\s*cnOopCheckElig_\(\);[\s\S]*?return;/.test(g) && /if \(oopGate === 'busy'\) \{[\s\S]*?return;/.test(g) && /const problems = cnComposerProblems_\(c\.selections, cnOopShipAddr_\(\)\);[\s\S]*?if \(problems\.length\) \{[\s\S]*?return;/.test(g), 'each state stops the preview');
   assert.ok(/: Object\.assign\(\{\}, el, \{ verdict: 'unchecked' \}\)/.test(extractFnFrom(src, 'cnGatherComposerSelections_')), 'the collector sends "unchecked" and keeps what the line was saying (busy, error, changed)');
 });
 
@@ -63303,6 +63312,82 @@ test('28post Batch 3: the managers\' urgent list holds only what is unresolved �
   const dig = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
   assert.ok(/unread \? URGENT_REQUESTS_UNREAD : ''/.test(dig) && /automationOutcome_\('partial', 'the Dept Requests could not be read/.test(dig));
   assert.ok(/requestsUnread\) fail\('which urgent requests are still open', 'flagDigests'\)/.test(stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'))));
+});
+
+console.log('\n28post Batch 5 (operator 2026-12-22) — the OOP email tool: smaller fixes');
+
+test('28post B5: the short delivery-area answer — the fact and the limit, then only what the rep must act on; another warehouse\'s exclusion, the fastest route and the "either rule" note are in `why` alone, and every branch ships one (driven)', () => {
+  const R = { kind: 'radius', miles: 100, warehouses: ['Dallas', 'Honolulu'] };
+  const base = { miles: { Dallas: 3 }, warehouseNames: ['Dallas'], state: 'TX', city: 'Dallas', drive: { miles: { Dallas: 3.6 }, fastest: { Dallas: 4 } } };
+  // The operator's screenshot: Honolulu left out, either rule qualifies, the city list says no.
+  const cities = [{ name: 'Waco', state: 'TX', accepts: 'POV' }];
+  const any = { kind: 'any', rules: [R, { kind: 'cities' }] };
+  const y = B5V(any, Object.assign({}, base, { warehouseNames: ['Dallas', 'Honolulu'], cities: cities, skipWarehouses: { Honolulu: 'No Scooter in HI or K0827' } }));
+  assert.strictEqual(y.verdict, 'yes', y.why);
+  assert.ok(/not counted/.test(y.why) && /Either the distance rule or the city list/.test(y.why), 'the lookup still says it all: ' + y.why);
+  assert.strictEqual(y.short, '3.6 mi from Dallas · limit 100 mi');
+  const one = { kind: 'radius', miles: 100, warehouses: ['Dallas'] };
+  const at = (mi, drive) => B5V(one, { miles: { Dallas: mi }, warehouseNames: ['Dallas'], drive: drive });
+  assert.strictEqual(at(180).short, '180 mi from Dallas in a straight line · limit 100 mi');
+  const near = at(92);
+  assert.deepStrictEqual([near.verdict, near.near, near.short], ['yes', true, '92 mi from Dallas in a straight line · limit 100 mi\nThe drive is longer, so check before promising delivery']);
+  assert.ok(/could not be measured/.test(at(80, { miles: {}, fastest: {}, unavailable: ['Dallas'] }).short), 'no drive: a straight line is said to be one');
+  assert.strictEqual(at(80, { miles: { Dallas: 112 }, fastest: {} }).short, '112 mi from Dallas · limit 100 mi');
+  const viaRoad = at(80, { miles: { Dallas: 94 }, fastest: { Dallas: 106 } });
+  assert.deepStrictEqual([/fastest route is 106 mi/.test(viaRoad.why), viaRoad.short], [true, '94 mi from Dallas · limit 100 mi']);
+  // What changes what the rep should do STAYS: an exclusion on a no, a note the check cannot read.
+  const no = B5V(R, { miles: { Dallas: 300 }, warehouseNames: ['Dallas', 'Honolulu'], skipWarehouses: { Honolulu: 'No K0827' } });
+  assert.deepStrictEqual([no.verdict, no.short], ['no', '300 mi from Dallas in a straight line · limit 100 mi\nHonolulu does not deliver this item']);
+  const doubt = B5V(one, { miles: { Dallas: 20 }, warehouseNames: ['Dallas'], unsureWarehouses: { Dallas: 'ask Sam' } });
+  assert.ok(doubt.verdict !== 'yes' && /\nThe delivery note for Dallas \("ask Sam"\) may rule this item out/.test(doubt.short), JSON.stringify(doubt));
+  // Every answer an out-of-pocket order can get carries one, so the order never
+  // falls back to the long text (the insurance-only exclusions are not its).
+  const src = stripJsComments_(extractRawFunction('Code.js', 'oopEligibilityCheck_'));
+  const bare = src.split('return { verdict:').slice(1).map((x) => x.split('};')[0]).filter((x) => !/\bshort: /.test(x));
+  assert.deepStrictEqual(bare.map((x) => (/insurance/.test(x) ? 'insurance' : /No rule to check/.test(x) ? 'empty' : x)), ['insurance', 'insurance', 'empty']);
+});
+
+test('28post B5: cnComposerProblems_ — everything missing at once, in the form\'s order, each naming its control; nothing the server accepts is listed (driven)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const c = vm.createContext({ String, Number, Math });
+  ['cnOopPreviewGate_', 'cnComposerProblems_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const P = (s, a) => JSON.parse(JSON.stringify(c.cnComposerProblems_(s, a || ''))).map((p) => { assert.ok(p.note && p.msg, 'words for both places'); return p.at; });
+  const ok = { departments: ['Billing'], updateInfo: 'Verified Shipping' };
+  assert.deepStrictEqual(P(ok), []);
+  assert.deepStrictEqual(P({ departments: [], updateInfo: '' }), ['.cn-compose-dept-grid', '#cnC-update-info']);
+  assert.deepStrictEqual(P(Object.assign({}, ok, { departments: ['Other'] })), ['#cnC-individual-email']);
+  assert.deepStrictEqual(P(Object.assign({}, ok, { departments: ['Other'], individualEmail: 'a@b.com, nope' })), ['#cnC-individual-email']);
+  assert.deepStrictEqual(P(Object.assign({}, ok, { departments: ['Other'], individualEmail: 'a@b.com, c@d.org' })), []);
+  const oop = (od, a) => P({ departments: ['Billing'], updateInfo: 'OOP Order', oopDetails: od }, a);
+  assert.deepStrictEqual(oop({ source: 'sheet', qty: 0 }), ['#cnO-q'], 'no item: that first — its method and quantity do not exist yet');
+  assert.deepStrictEqual(oop({ item: 'X', qty: 0, elig: {} }), ['#cnS-addr', '.cn-oopo-methods', '#cnO-qty']);
+  const full = { item: 'X', unitPrice: '$5', qty: 1, elig: { verdict: 'no' } };
+  assert.deepStrictEqual(oop(full, '75201'), ['.cn-oopo-confirm']);
+  assert.deepStrictEqual(oop(Object.assign({}, full, { elig: { verdict: 'no', confirmed: true } }), '75201'), []);
+  assert.deepStrictEqual(oop(Object.assign({}, full, { elig: { verdict: 'unknown' } }), '75201'), [], 'an undecided answer goes, as the server lets it');
+  assert.deepStrictEqual(oop({ mode: 'manual', source: 'manual', baseCost: '' }), [], 'by hand: no new stop');
+  const g = stripJsComments_(extractFnFrom(src, 'cnComposerGoToPreview_'));
+  assert.ok(g.indexOf('cnGatherComposerSelections_()') < g.indexOf('cnComposerProblems_('), 'read after the form is collected');
+});
+
+test('28post B5: the HTML email — the rep\'s resolution is kept and comes before the order\'s rows; an empty one leaves only the rows; the tutorial link is in the window and never in an email (driven + source)', () => {
+  const src = stripJsComments_(extractRawFunction('Code.js', 'buildCallNoteEmailHtml_'));
+  const i = src.indexOf("let resolutionText = "), j = src.indexOf('const detailsRows');
+  assert.ok(i > 0 && j > i);
+  const c = vm.createContext({ String, P: { line: '#l' }, updateInfo: 'OOP Order', oopDetails: {}, shippingDetails: {}, selections: {} });
+  c.esc_ = (x) => String(x == null ? '' : x).replace(/</g, '&lt;');
+  ['cnNlBr_', 'cnFmtEmailHtml_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  vm.runInContext('var CN_EMAIL_PALETTE = { warnSoft: "#w", ink: "#i" };', c);
+  c.generateOOPResolutionText_ = () => 'OOP Order Processed\nNote: **<x>**';
+  vm.runInContext('function R(callData) {' + src.slice(i, j) + ' return resolutionText; }', c);
+  const both = c.R({ resolution: 'Quoted **both**\nprices <b>' });
+  assert.ok(/^<div>Quoted <strong[^>]*>both<\/strong><br>prices &lt;b><\/div><div style="[^"]*border-top:1px solid #l;">OOP Order Processed<br>Note: \*\*&lt;x>\*\*<\/div>$/.test(both), both);
+  assert.strictEqual(c.R({ resolution: '  ' }), 'OOP Order Processed<br>Note: **&lt;x>**');
+  assert.ok(!/man-10-19|Payment Processing Tutorial/.test(serverSource()), 'the window only');
+  // The link names a section and a heading the handbook has.
+  const cn = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  assert.ok(/CN_OOP_TUTORIAL = \{ id: 'man-10-19', anchor: '10\.19\.3' \}/.test(cn));
+  assert.ok(/^### §10-19\.3 Processing a payment/m.test(fs.readFileSync(path.join(__dirname, '../../manual/src/p10.md'), 'utf8')), 'a renumber of the handbook turns this red');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

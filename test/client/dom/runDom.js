@@ -18982,7 +18982,7 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   const qty = h.$('#cnO-qty'); qty.value = '2'; h.window.cnOopQty_('2');
   assert.strictEqual(h.$('#cnO-total-disp').textContent, '$2,140.00 (2 × $1,070.00)', 'the total follows the method and the quantity');
   const elig = h.$('#cnO-elig');
-  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(elig.textContent) && h.$('#cnO-elig-ok'), 'the address was checked when the item was chosen: outside, with a confirmation box');
+  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(elig.textContent) && h.$('#cnO-elig-ok'), 'the address was checked when the item was chosen: outside, with a confirmation box');
   assert.ok(JSON.parse(h.window.localStorage.getItem('umsOopRecent'))[0].name === 'Drive Scout 3 Wheel', 'the item joins the recent list');
   // Preview: what the page sends.
   h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
@@ -19310,7 +19310,7 @@ test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was ch
   h.run.respond('checkOopEligibility', (addr) => { asked.push(addr); return /75201/.test(addr) ? C28_ELIG('yes', 'Inside Texas.') : C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'); });
   h.window.cnOopChoose_(0);
   await tick();
-  assert.ok(/Inside the delivery area — Inside Texas/.test(h.$('#cnO-elig').textContent), 'checked when the item was chosen: ' + h.$('#cnO-elig').textContent);
+  assert.ok(/Inside the delivery areaInside Texas/.test(h.$('#cnO-elig').textContent), 'checked when the item was chosen: ' + h.$('#cnO-elig').textContent);
   const field = h.$('#cnS-addr');
   // THE FINDING: the rep now changes where the order ships.
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 9681', false);
@@ -19328,7 +19328,7 @@ test('Cycle 28 F3 DOM: the delivery-area answer belongs to the address it was ch
   c28TypeAddr_(h, '1 Aloha Way, Honolulu, HI 96813', true);
   await tick();
   assert.deepStrictEqual(asked, ['Dallas, TX 75201', '1 Aloha Way, Honolulu, HI 96813'], 'leaving the field asks again, for the address now in it');
-  assert.ok(/Outside the delivery area — 3,770 mi from Dallas/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig-ok'), h.$('#cnO-elig').textContent);
+  assert.ok(/Outside the delivery area3,770 mi from Dallas/.test(h.$('#cnO-elig').textContent) && h.$('#cnO-elig-ok'), h.$('#cnO-elig').textContent);
   // An OUTSIDE answer the rep confirmed does not survive an edit either.
   h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
   c28TypeAddr_(h, 'Dallas, TX 75201 ', false);
@@ -21131,4 +21131,87 @@ test('28post Batch 3 DOM: the composer\'s Urgent box starts as the note\'s flag,
   h.run.flushSuccess({ success: true, note: noteFixture({ noteId: 'n1', issue: 'Now urgent' }) }, 'updateCallNote');
   assert.deepStrictEqual(Array.from(h.run.pending('setCallNoteFlag')[0].args), ['n1', 'urgent', null]);
   assert.ok(/flagged Urgent/.test(h.$('#toast-stack').textContent));
+});
+
+section('28post Batch 5 (operator 2026-12-22) — the OOP email tool: smaller fixes');
+
+test('28post B5 DOM: Preview marks EVERY missing field at once, with words beside each, and the first takes the focus; working on a field takes its mark away; nothing is previewed (driven)', async () => {
+  const h = boot();
+  h.read('CN_STATE.deptConfig = { departments: ["Billing", "Sales"], suggestionsByDept: {}, defaultSuggestions: ["OOP Order"] }');
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout');
+  await tick();
+  h.window.cnOopChoose_(0);          // one price: its method is chosen
+  h.$('#cnO-qty').value = ''; h.window.cnOopQty_('');
+  h.window.cnComposerGoToPreview_();
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  const marks = () => h.$$('#cnC-modal .is-missing').map((el) => el.id || el.className.split(' ')[0]);
+  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', 'cnS-addr', 'cnO-qty']);
+  assert.strictEqual(h.$$('.cn-miss-note').length, 3, 'words, not the colour alone');
+  assert.ok(h.document.activeElement.classList.contains('cn-dept-chip'), 'the first problem has the focus');
+  assert.ok(/Pick at least one recipient first \(3 fields are marked\)/.test(h.$('#toast-stack').textContent));
+  assert.strictEqual(h.$('#cnS-addr').getAttribute('aria-invalid'), 'true');
+  assert.ok(h.$('#' + h.$('#cnS-addr').getAttribute('aria-describedby')).textContent.length > 5);
+  const fire = (el, t) => el.dispatchEvent(new h.window.Event(t, { bubbles: true }));
+  // Focusing is not filling: a click in the field leaves its mark.
+  fire(h.$('#cnS-addr'), 'click');
+  assert.ok(marks().indexOf('cnS-addr') >= 0);
+  h.$('#cnS-addr').value = 'Dallas'; fire(h.$('#cnS-addr'), 'input');
+  assert.deepStrictEqual(marks(), ['cn-compose-dept-grid', 'cnO-qty']);
+  assert.ok(!h.$('#cnS-addr').hasAttribute('aria-invalid') && !h.$('#cnS-addr').hasAttribute('aria-describedby') && h.$$('.cn-miss-note').length === 2);
+  fire(h.$('.cn-dept-chip'), 'click');
+  assert.deepStrictEqual(marks(), ['cnO-qty'], 'a chip pressed answers the recipients');
+  // Pressing again marks what is missing NOW, never a second set.
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.window.cnComposerGoToPreview_();
+  assert.deepStrictEqual([marks(), h.$$('.cn-miss-note').length], [['cnO-qty'], 1]);
+});
+
+test('28post B5 DOM: an address outside the area that nobody confirmed is marked at its tick box; a blank Patient & TRX is a SUGGESTION — "Go back" marks it, "Continue anyway" previews (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.read('CN_STATE.composer.selections.departments = ["Billing"]');
+  h.$('#cnS-addr').value = 'Honolulu, HI 96813';
+  h.run.respond('checkOopEligibility', () => C28_ELIG('no', '3,770 mi from Dallas (>100 mi).'));
+  h.window.cnOopOrderSearch_('scout'); await tick();
+  h.window.cnOopChoose_(0); await tick();
+  h.window.cnComposerGoToPreview_();
+  assert.ok(h.$('.cn-oopo-confirm').classList.contains('is-missing') && h.document.activeElement === h.$('#cnO-elig-ok'));
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length, 0);
+  h.$('#cnO-elig-ok').checked = true; h.window.cnOopEligConfirm_(true);
+  h.$('#cnO-elig-ok').dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  assert.strictEqual(h.$$('.is-missing').length, 0);
+  const trx = h.$('#cnC-nr-patientAndTrx');
+  trx.textContent = '';
+  const answers = [false, true];
+  h.window.uiConfirm = () => Promise.resolve(answers.shift());
+  h.window.cnComposerGoToPreview_(); await tick();
+  assert.ok(trx.classList.contains('is-missing') && trx.classList.contains('is-suggested') && !trx.hasAttribute('aria-invalid') && h.document.activeElement === trx, 'suggested, not invalid');
+  assert.ok(/Suggested/.test(h.$('.cn-miss-note').textContent));
+  assert.strictEqual(h.run.pending('previewCallNoteEmail').length + h.run.pending('updateCallNote').length, 0);
+  h.window.cnComposerGoToPreview_(); await tick();
+  assert.strictEqual(h.run.pending('updateCallNote').length, 1, 'continued: the note edit is saved and the preview follows');
+  assert.strictEqual(h.$$('.is-missing').length, 0);
+});
+
+test('28post B5 DOM: the payment tutorial opens in the drawer OVER the window — the order kept, a remembered search never painted over the section, and Escape there closes the drawer alone; each delivery method says what it means (driven)', async () => {
+  const h = boot();
+  c28OpenOopOrder_(h);
+  h.window.cnOopOrderSearch_('scout'); await tick();
+  h.window.cnOopChoose_(0);
+  const tip = h.$('.cn-oopo-mrow .cn-tip');
+  assert.ok(tip && !tip.closest('label') && /picks the item up/.test(tip.getAttribute('data-tip')) && tip.getAttribute('tabindex') === '0', 'hover and keyboard, outside the radio\'s label');
+  assert.ok(!/price effective/.test(h.$('#cnC-modal').textContent));
+  h.read('KB_DRAWER.lastQuery = "copay"');
+  h.$('.cn-oopo-tut').getAttribute('onclick').split(';').forEach((s) => s && h.read(s));
+  assert.strictEqual(h.run.pending('getReferenceItem')[0].args[0], 'man-10-19');
+  h.run.flushSuccess({ id: 'man-10-19', type: 'article', title: '10.19 Patient payments', department: 'Policies & Procedures — 10 Billing', bodyMd: '### 10.19.3 Processing a payment\n\nSteps' }, 'getReferenceItem');
+  assert.ok(/Processing a payment/.test(h.$('#kbd-body').textContent));
+  h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/Processing a payment/.test(h.$('#kbd-body').textContent), 'the last search\'s late answer does not replace the section');
+  assert.ok(h.$('#cn-compose-overlay').classList.contains('open') && /Drive Scout/.test(h.$('#cnO-order').textContent), 'the order is as it was');
+  h.$('#kbd-q').focus();
+  const esc = () => h.document.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  esc();
+  assert.ok(!h.$('#kb-drawer').classList.contains('open') && h.$('#cn-compose-overlay').classList.contains('open') && !h.$('.ui-dialog.open'), 'the drawer closed; the window neither closed nor asked');
 });
