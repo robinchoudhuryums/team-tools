@@ -63890,6 +63890,8 @@ test('28post B7: the send — each item\'s picture travels inside the email, rea
   assert.strictEqual(x.sent.length, 2);
   x.sent.forEach((m) => assert.ok(m.inlineImages[cid(B7_K1)] && /cid:/.test(m.htmlBody), 'both copies carry it: ' + m.to));
   assert.ok(!/CTA/.test(x.sent[1].htmlBody));
+  x = go([b7Item_('Scout', B7_K1), b7Item_('Bench', B7_K2)], () => ({ images: { [B7_K1]: b7Url_('AAAA') } }), { departments: ['Billing', 'Other'], split: true, individualEmail: 'o@y.test' });
+  assert.deepStrictEqual(x.sent.map((m) => (m.htmlBody.match(/cid:/g) || []).length), [1, 1], 'the missing one is out of both copies');
   // An order with no picture reads the store not at all; a picture that changed since the preview is a changed email.
   x = go([b7Item_('Scout', undefined)], () => { throw new Error('not asked'); });
   assert.ok(x.res.success && !x.res.warning && x.ev[0] === 'lock' && !('inlineImages' in x.sent[0]) && !/data-oop-pic/.test(x.preview), 'as before');
