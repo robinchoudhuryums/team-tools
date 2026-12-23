@@ -70,8 +70,9 @@ ONE project (`web-app/`); the second project is the handbook app
     tag-trend panel (which issue types are spiking), department/tax
     config, and compliance audit. The **Dept Requests** tab tracks inter-department requests
     with SLA status, a sort and a date range; a department's reply
-    resolves a request unless it asks a question, any request can be
-    reopened, and open requests for one TRX # to one department fold into
+    resolves a request unless it asks a question, resolving one by hand
+    takes a comment that goes on the reply, a request sent as urgent is
+    listed first and needs that comment, any request can be reopened, and open requests for one TRX # to one department fold into
     one card that counts the follow-ups with no response. The floating
     Scratchpad keeps up to ten named pages with checklists, highlights,
     links and a find. CDR metrics also enrich the Call Notes Stats tab

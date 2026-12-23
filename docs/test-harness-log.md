@@ -5696,3 +5696,14 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Editor suite:** `saveKpiBands` joined the admin-gate list and `KPI_BANDS` the stashed properties; not run.
 - **Bite-checks for the follow-on:** three, all bite. The sort pin did not at first: its reps were listed in an order a tie would also give, so the one with no rate goes first now.
 - **NOT verified:** nothing ran in a deployed project; S275 was not walked.
+
+## 28post Batches 2 and 3 — Dept Request comments and Urgent (operator 2026-12-22)
+
+- **Pure:** the "28post Batch 2" pins drive the comment through the one writer (kept, refused over the limit, could not be kept, already resolved), the reply in both formats, the email link's page and the Expand read; no audit row or log line holds the words. The "28post Batch 3" pins drive the comment rule by every path, the hold on a department's reply with the re-check under the lock, the mark (written on change only, latest wins, an unread tab refuses), the subject and banner in the preview and the send, the managers' list, and the word rule over a grid of phrases.
+- **DOM:** the dialog (cancel, a failure that gives the words back, the required comment), Replies to check behind a redraw, the Urgent flag following the Issue and the composer's box. **The harness does not run inline `on…` attributes**: a `change` event on an element whose handler is an attribute does nothing, so the drive checks the attribute and calls the handler.
+- **Answer a recorded call through `flushSuccess` / `flushFailure`.** Calling the record's own `.failure(err)` runs the handler but leaves the call pending, so the next `pending('<rpc>')[0]` is still the old one.
+- **Rewritten, not relaxed:** the pins and DOM tests on the one-press resolve, which now go through the dialog, and the test doubles of the resolve writer, which must supply the urgent marks.
+- **Visual:** ten new scenarios (`deptreq-resolve-*`, `deptreq-said-*`, `deptreq-urgent-*`, `composer-urgent-*`). The mock's first request is urgent, and its resolve refuses one with no comment. The email and the link's page are built by the server, so they were looked at by rendering the server's own output, not by a scenario.
+- **Editor suite:** `test_deptReq_incomingAndMemberResolve` leaves a comment and covers an urgent request; the clean-up removes both tabs' test rows by key; not run.
+- **Bite-checks:** ten for Batch 2 and sixteen for Batch 3, all bite, each in its own worktree.
+- **NOT verified:** nothing ran in a deployed project; S276 and S277 were not walked.

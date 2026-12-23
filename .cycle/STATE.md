@@ -327,6 +327,6 @@ Updated: 2026-12-23 (28post Batches 1, 2 and 3 done)
 - **28post Batch 3 (2026-12-23):** the urgent mark lives in its own append-only tab, latest row per request, never a DeptRequests column; the comment rule sits in the one resolve writer, with the comment saved first and unread marks refusing; settled as the plan suggested — a department's own reply to an urgent request is held for a person, and a several-at-once resolve leaves it open and named; the word rule is the client's only (whole word, not denied) and a press by hand wins; an old open urgent request stays on the managers' daily list.
 
 ## Where I left off
-28post Batches 1, 2 and 3 are built and pushed on `claude/great-cray-sabpun` — no pull request (the operator has not asked), not deployed. The docs of Batches 2 AND 3 are NOT synced yet: run /sync-docs (the lists are in their blocks). Next in the operator's order: Batch 5, then 4, when they start it; FO-28-77 is a decision best settled with Batch 4.
+28post Batches 1, 2 and 3 are built and pushed on `claude/great-cray-sabpun` — no pull request (the operator has not asked), not deployed. Their docs are synced (2026-12-23). Next in the operator's order: Batch 5, then 4, when they start it; FO-28-77 is a decision best settled with Batch 4.
 
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.

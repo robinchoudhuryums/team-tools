@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-23 — 28post Batches 2 and 3 (Dept Request comments; Urgent)
+
+Adds NO Script Property and no toggle. Two tabs appear by themselves in the Dept Requests spreadsheet: `DeptResolveComments` with the first comment and `DeptRequestUrgent` with the first urgent email. If `DEPT_REQUESTS_SS_ID` is still unset they are made in the payroll spreadsheet, so set it to the Intake spreadsheet first. Only Team Tools needs a push and a New version (it deploys with Batch 1). **What the operator will notice:**
+- Mark resolved opens a small box asking how it was resolved: in the app, on the email link's page and under Replies to check. It is optional, and the words go on the automatic reply and at the top of Expand.
+- An Issue that says "urgent" turns the Urgent flag on; pressing the flag turns it off for that note.
+- An urgent department email starts its subject with `[URGENT]` and has a red banner. Its request is first in the lists, outlined in red.
+- An urgent request cannot be resolved without a comment. The button alone, Resolve selected and a department's "Done" all leave it open.
+- The managers' urgent email no longer lists notes whose requests are resolved, and keeps an open urgent request until it is.
+- Requests sent before the deploy are not marked urgent.
+
 ## 2026-12-22 — 28post Batch 1 (KPI colours)
 
 Adds ONE optional Script Property, `KPI_BANDS`, written by the app; nothing to set up. Only Team Tools needs a push and a New version. The handbook app's copied style files changed too, in colours it does not use, so its push can wait for the next one. **What the operator will notice:**

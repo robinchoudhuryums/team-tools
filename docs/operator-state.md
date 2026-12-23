@@ -1410,7 +1410,7 @@ entry says which it is.
     - `sendCallNotesEodDigest` (call-notes, hourly INSIDE `runHourlyJobs` since 2026-09-11 — emails each rep at their local EOD hour)
     - `runWeeklyDigests` (Friday manager-tz 8am — the dispatcher for the two weekly digests)
     - `sendCallNotesWeeklyDigests` (call-notes, Friday manager-tz 8am INSIDE `runWeeklyDigests` since 2026-09-11)
-    - `sendCallNotesUrgentDigest` (call-notes, daily manager-tz 8am — recent urgent-flagged notes; sends nothing when none)
+    - `sendCallNotesUrgentDigest` (call-notes, daily manager-tz 8am — recent urgent-flagged notes, since 28post Batch 3 only those still unresolved, and every urgent Dept Request still open however old; sends nothing when none)
     - `runNightlyPurges` (daily manager-tz 2am — the dispatcher for the four delete-only retention purges, in this order: `purgeOldDiagnostics`, `purgeOldQaReviews`, `purgeExpiredFormData`, `purgeArchivedCallNotes`; every window defaults to 0, so installing it changes nothing)
     - `purgeArchivedCallNotes` (call-notes, daily manager-tz 2am INSIDE `runNightlyPurges` — 3rd tier: irreversibly deletes `NotesArchive` rows older than `CN_ARCHIVE_RETENTION_DAYS`; the ONLY deleter of archived notes; read-only re tab existence; no-ops while archive retention is disabled)
     - `purgeExpiredFormData` (forms, daily manager-tz **2am INSIDE `runNightlyPurges`** since 2026-09-11 — was its own 3am trigger; the hour was never load-bearing — no-ops while retention is disabled)
@@ -3175,6 +3175,21 @@ entry says which it is.
   none) is an AuditLog `DeptRequestResolvedReply` row, by id. **Tell the
   departments** that a resolved request now gets an automatic reply on its
   thread.
+  **28post Batches 2 and 3 (2026-12-23) — two more tabs, nothing to set up.**
+  Both are made in the Dept Requests store by their first row and are
+  append-only; never edit or delete a row.
+  **`DeptResolveComments`** (Timestamp, RequestId, Comment, By, Via) holds what
+  a person wrote when marking a request resolved. It is free text and may name
+  a patient, so it is one more reason to set `DEPT_REQUESTS_SS_ID` to the
+  Intake spreadsheet: while that is unset the tab is made in the ADP / payroll
+  spreadsheet. **`DeptRequestUrgent`** (Timestamp, RequestId, Urgent, By — ids
+  only) says which requests are urgent; the latest row per request wins. While
+  it cannot be read the Dept Requests list shows an error, nothing can be
+  marked resolved and the hourly reply check fails its run (Admin → System says
+  so); with no tab at all, nothing is urgent. **Tell the team and the
+  departments:** a comment left when resolving goes on the reply to everyone on
+  that email; an email marked URGENT is resolved only with a comment saying
+  how, so pressing the button alone, or replying "Done", leaves it open.
 <a id="operator-spanish-resolve-with-reply-sp1"></a>
 - **Spanish resolve with a reply (SP1, operator 2026-11-09) — the
   `spanishResolveReply` toggle and the resolve tab's `Outcome` column.**
@@ -3332,6 +3347,10 @@ entry says which it is.
   rule, how often people overrode it over 90 days; the check never changes
   itself — a rule people mostly answer Resolved is one to ask to change.
   Requests held before the deploy show "reason not recorded".
+  **28post Batch 3 (2026-12-23):** a reply that would have resolved an URGENT
+  request is held too ("because the request is urgent"), and answering it
+  Resolved needs a comment. In the per-rule counts these overrides are expected
+  and are not a reason to change the check.
 
 <a id="operator-script-property-dash-team-layouts-22post-e"></a>
 - **Script Property `DASH_TEAM_LAYOUTS` (22post E, 2026-09-28; auto-managed).**

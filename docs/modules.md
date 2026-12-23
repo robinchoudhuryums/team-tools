@@ -980,6 +980,14 @@ thread after it, and names any it could not resolve. The top is shorter: the Tra
 the title row, the explanation behind "How tracking works", the department chips in the sort and date
 row; the page's folds animate through `foldAnimate_`.
 
+**28post Batches 2 and 3 (operator 2026-12-22):** Mark resolved opens a small dialog with a comment
+box, as does the email link's page and Resolved under "Replies to check"; the comment goes on the
+automatic reply and shows at the top of Expand. A request sent as **urgent** leads every open list
+and Replies to check with an Urgent pill and a red outline, counts under Needs attention, and is
+resolved only with a comment. The department's own reply to one waits under Replies to check, and
+Resolve selected leaves it open and names it. See [p28-b2](design-decisions.md#p28-b2) and
+[p28-b3](design-decisions.md#p28-b3).
+
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or
 taps) to place **highlighted boxes** — short text, date or paragraph — each one
@@ -1146,6 +1154,15 @@ the period may be missing — as the calendar beside it already did.
 
 The 8-tag cap and the archived set hold. An archived tag's keyword rule is no
 longer sent to reps.
+
+**28post Batch 3 (operator 2026-12-22):** the **Urgent** flag marks an urgent
+department email. It turns on by itself when the Issue says the whole word
+"urgent" (not "not urgent") and off again when the word goes; the rep's own
+press wins for that note. The composer has an Urgent box that starts from the
+flag; ticked, the email's subject starts with `[URGENT]`, a red banner leads
+its body, and the request is tracked as urgent. The managers' urgent digest and
+daily brief list only what is still unresolved. See
+[p28-b3](design-decisions.md#p28-b3).
 
 ## Metrics
 

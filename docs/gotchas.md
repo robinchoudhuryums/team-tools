@@ -5975,6 +5975,12 @@ asserts it stays; the mutation bites.
 **AMENDED (Cycle 28 F43, 2026-12-16): unread dates are not absent dates.** The pay statement reads the roster for a rep's start and end dates, which bound the holidays it credits (FO-26-109). A read that threw left `ownBounds` null — the answer for a rep with no dates — so every holiday was credited and nothing said why. `getMyPayStatement` ships `boundsError`, and the statement says "The start and end dates on the roster could not be read, so a holiday credited here may fall before a start date or after an end date." Verify: the "Cycle 28 F43" pay-statement pin (bitten) and DOM drive (INV-588).
 
 **AMENDED (Cycle 28 F52b, 2026-12-17): "not read in yet" is not "nobody".** A recording whose extension two people had held was not suggested for anyone when the call report had no row for that day — and the page said only "nobody is suggested", exactly as it did for a genuine tie. Most mornings' recordings are of yesterday's calls, which the report reads in that morning, so the common case read as the rare one. `qaReportDays_` keeps the days the DQE rows hold at all, and `qaNoSuggestWhy_` names one of five reasons — the file name gives no call time; the call is too long ago to check; the report holds nothing for that day yet; none of them took calls then; more than one did — counted per group and written by the page. Verify: "F52(b)" and "F52(b)/(c)" (the reason and the page text each bitten) (INV-607).
+  **Another instance, built in from the start (28post Batch 3, 2026-12-23):**
+  "is this request urgent?" is read from its own tab, where NO TAB means no
+  request has ever been urgent, and a tab that cannot be READ means nobody
+  knows. `drUrgentSet_` answers the first with an empty set and throws the
+  second; the resolve then refuses, and the managers' list shows every flagged
+  note and says so. Verify: the 28post Batch 3 mark pins (INV-618).
 
 <a id="g129-never-cache-a-failure-as-a-value"></a>
 
@@ -8149,6 +8155,12 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   of one thread ask ONE rule for what answers it (g126's shape, on mail).
   Verify: the pure pins "Cycle 28 F20" and "Cycle 28 F21" (INV-550). Deploy
   this before turning `spanishAssignOnThread` on.
+  **AMENDED (28post Batch 3, 2026-12-23): where the closing needs a REASON, a
+  rule cannot supply it.** An urgent Dept Request is resolved only with a
+  person's comment on how. The four rules can still read a department's "Done"
+  as finished, so that verdict becomes a look (`urgent`), and urgency is read
+  again under the lock because the email can be re-sent as urgent while the
+  scan runs. Verify: the 28post Batch 3 reply pins (INV-618).
 
 <a id="g160-an-escape-first-renderer-must-match-escaped-markers"></a>
 
