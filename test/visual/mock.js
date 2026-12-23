@@ -944,14 +944,25 @@ function runRecAgo(msAgo, notes) {
         cc: 'csr@umsupply.com',
         subject: (s.urgent ? '[URGENT] ' : '') + (s.updateInfo || 'Update') + ' — TRX-100 · P. Sample',   // 28post Batch 3
         bodyHash: 'a'.repeat(64),
-        htmlBody: '<div style="font-family:Arial,sans-serif;font-size:13px">' +
+        htmlBody: '<div style="font-family:Arial,sans-serif;font-size:13px;color:#2b2620;background:#fffdf8;padding:12px">' +
           (s.urgent ? '<div style="background:#c13030;color:#ffffff;padding:12px 16px;border-radius:6px;margin:0 0 16px;"><div style="font-size:16px;font-weight:700;letter-spacing:.06em;">URGENT</div><div style="font-size:13px;margin-top:2px;">Please handle this request first.</div></div>' : '') +
           '<div style="background:#223b5d;color:#fff;padding:8px 12px;font-weight:600">Call Details</div>' +
           '<table style="width:100%;border-collapse:collapse">' +
           '<tr style="background:#e6f2ff"><td style="padding:6px 10px;width:130px"><b>Update</b></td><td style="padding:6px 10px">' + (s.updateInfo || '') + '</td></tr>' +
           '<tr><td style="padding:6px 10px"><b>Patient &amp; TRX</b></td><td style="padding:6px 10px">TRX-100 · P. Sample</td></tr>' +
           '<tr style="background:#e6f2ff"><td style="padding:6px 10px"><b>Issue</b></td><td style="padding:6px 10px">Asking about resupply timing.</td></tr>' +
-          '</table></div>',
+          '</table>' +
+          // 28post Batch 7: an OOP Order's items, each with its picture's row as renderOopSheetOrderHtml_ writes it.
+          (s.oopDetails && s.oopDetails.items ? '<div style="background:#fbeee2;border:1px solid #e7bda3;padding:14px;border-radius:8px;margin:14px 0;border-left:3px solid #c2702f;">' +
+            '<h3 style="margin:0 0 8px;font-size:15px;color:#7a4214;font-weight:600;">OOP Order — ' + s.oopDetails.items.length + ' items</h3>' +
+            '<table style="width:100%;border-collapse:collapse;font-size:13px;color:#2b2620;">' + s.oopDetails.items.map(function (it, i) {
+              var hex = i ? '000000000000000000000000' : '3f9c2a7b1d4e8f6a0c5b9d21';
+              return '<tr><td colspan="2" style="padding:9px 8px 3px;font-weight:700;">' + (i + 1) + '. ' + it.item + ' (' + it.code + ')</td></tr>' +
+                '<tr data-oop-pic="oopimg-' + hex + '"><td colspan="2" style="padding:4px 8px 6px;"><img src="cid:oopimg' + hex + '" alt="Picture of ' + it.item + '" width="220" style="display:block;width:220px;max-width:100%;height:auto;background:#ffffff;border:1px solid #e7bda3;border-radius:6px;"></td></tr>' +
+                '<tr><td style="padding:5px 8px;font-weight:600;color:#6f6558;width:38%;">Delivery method</td><td style="padding:5px 8px;">' + it.method + '</td></tr>' +
+                '<tr><td style="padding:5px 8px;font-weight:600;color:#6f6558;">Unit price</td><td style="padding:5px 8px;">' + it.unitPrice + '</td></tr>';
+            }).join('') + '</table></div>' : '') +
+          '</div>',
       };
     },
     getCallNoteTagSuggestions: { tags: ['resupply', 'billing', 'mask-fit'] },

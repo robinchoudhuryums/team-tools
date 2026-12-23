@@ -31401,7 +31401,7 @@ test('D-1: the tracked send records its thread (a Gmail draft send), adds the ma
   const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
   assert.ok(/const drMailOpts = drTrackable \? \{ wantThreadId: true, alsoReplyTo: CONFIG\.CALL_NOTES\.CC_EMAIL \} : \{\};/.test(send), 'tracked sends only');
   assert.strictEqual((send.match(/drThreadId = sendRepEmail_\(emp, Object\.assign\(\{/g) || []).length, 2, 'the internal copy (split) and the single send both ask');
-  assert.ok(/to: recipientList\.externalTo,[\s\S]{0,200}htmlBody: htmlBody,\s*\}\);/.test(send), 'the external copy stays a plain send (no thread, no mailbox Reply-To)');
+  assert.ok(/to: recipientList\.externalTo,[\s\S]{0,200}htmlBody: bodyHtml,\s*\}, picOpts\)\);/.test(send), 'the external copy stays a plain send (no thread, no mailbox Reply-To)');
   assert.ok(/drAddThreadId_\(drExistingId, drThreadId\)/.test(send), 'a re-send of an open request records its thread too');
   assert.ok(!/LockService/.test(extractRawFunction('Code.js', 'drAddThreadId_')), 'drAddThreadId_ runs under emailFromCallNote\'s lock and takes none (g17)');
 });
@@ -57882,8 +57882,8 @@ test('26post O1: the email — an order from the sheet names the item, code, del
   c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let taxFlag = false;
   c.getFlag_ = () => taxFlag;
-  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
-  ['oopOrderItems_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;", c);
+  ['oopOrderItems_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const d = { source: 'sheet', item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', effective: '09/16/2026', qty: 2, subtotal: '2140.00', taxAmt: '', totalCost: '2140.00',
     elig: { verdict: 'no', why: 'Dallas does not deliver this item\n180 mi <b>', confirmed: true } };
@@ -58326,7 +58326,10 @@ test('FO-26-112: every endpoint that lists OopPricing items carries the picture 
   assert.ok(/oopAttachImageKeys_\(items\);\s*return \{ success: true, formatted:/.test(elig), 'the eligibility answer: keys attached to the items it returns');
   assert.ok(/oopAttachImageKeys_\(matches\)/.test(search), 'the price search');
   const src = stripJsComments_(serverSource());
-  assert.strictEqual((src.match(/\.imageKey = /g) || []).length, 1, 'ONE place sets a key — a second endpoint does not grow its own reader (g126)');
+  // 28post Batch 7: the order's check copies the helper's answer onto its lines — two writes, still one reader.
+  assert.strictEqual((src.match(/\.imageKey = /g) || []).length, 2, 'the helper and the order\'s check — a third endpoint does not grow its own (g126)');
+  assert.ok(/oopAttachImageKeys_\(out\.details\.items\.map/.test(stripJsComments_(extractRawFunction('Code.js', 'oopOrderVerify_'))), 'the order asks the same helper');
+  assert.strictEqual((src.match(/[^n] oopImageIndex_\(\)|= oopImageIndex_\(\)|, oopImageIndex_\(\)/g) || []).length, 2, 'the index is read by the helper and by the picture press, nowhere else');
 });
 
 test('26post N: the panel — one switch per email in its group, where it still shows in the app, the always-emailed list; a loading state, an error said; switches are buttons so the overlay\'s discard guard never asks (driven)', () => {
@@ -58944,8 +58947,8 @@ test('Cycle 28 F3 + F11: oopOrderVerify_ checks the answer against the address t
   c.updateInfoToSubformKey_ = (u) => (String(u).toLowerCase() === 'oop order' ? 'oop' : (String(u).toLowerCase() === 'close order' ? 'close' : ''));
   c.oopSheet_ = () => ({ getLastColumn: () => O1_H.length, getLastRow: () => O1_ROWS.length + 1,
     getRange: (r, col, n, w) => ({ getDisplayValues: () => (r === 1 ? [O1_H] : O1_ROWS).slice(0, n).map((x) => x.slice(0, w)) }) });
-  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
-  vm.runInContext('var OOP_MAX_ROWS = 5000;', c);
+  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false; c.oopAttachImageKeys_ = (l) => l;
+  vm.runInContext('var OOP_MAX_ROWS = 5000; var OOP_IMAGE_KEY_RE = /^oopimg-/;', c);
   vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), c);
   const od = { source: 'sheet', item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No',
     elig: { verdict: 'yes', why: 'Inside Texas', confirmed: false, address: 'Dallas, TX 75201' } };
@@ -61816,7 +61819,7 @@ test('Cycle 28 F56 (driven): a weekly coaching recap that failed is sent the nex
   assert.ok(Math.abs(owed.E2 - lastRecap) < 1000, 'owed from where his failed recap began');
   // A week later: the team's window starts at this run; Bo's reaches back to his owed start.
   props.RUNS = JSON.stringify({ coachingRecapThrough: ts(now - 7 * DAY) });
-  props.COACHING_RECAP_OWED = JSON.stringify({ E2: now - 14 * DAY });
+  props.COACHING_RECAP_OWED = JSON.stringify({ E2: now - 14 * DAY + 500 });   // inside the 14th day: at exactly 14 the run, a millisecond later, reads 15
   r = run(props, []);
   assert.ok(Math.abs(r.cutoffs[0] - (now - 14 * DAY)) < 1000, 'the store is read back to the earliest owed start');
   assert.deepStrictEqual(r.sent.map((s) => [s.to, s.n]).sort(), [['ann@x', 1], ['bo@x', 2]], 'Ann gets this week only; Bo gets the week he missed as well');
@@ -63285,7 +63288,7 @@ test('28post Batch 3: the email — [URGENT] on every subject shape, a red banne
   const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
   assert.ok(send.indexOf('drUrgentMark_(drId, selections.urgent') < send.indexOf('getOrCreateDeptRequestsSheet_().appendRow('), 'the mark before the request: never listed as ordinary first');
   assert.ok(/delete mergedSub\.urgent;/.test(send) && /selections\.urgent \? \['urgent'\] : \[\]/.test(send), 'one urgent flag on the note, as the email went out');
-  assert.ok(/warning: 'Email sent\. ' \+ unmarkedMsg/.test(send), 'an email out as URGENT whose request could not be marked is said');
+  assert.ok(/urgentUnmarked \? unmarkedMsg : ''/.test(send) && /warning: 'Email sent\. ' \+ notes/.test(send), 'an email out as URGENT whose request could not be marked is said');
 });
 
 test('28post Batch 3: the confirm page asks an urgent request for its comment — labelled required, and a press without one says so and sends nothing (driven markup + script)', () => {
@@ -63464,8 +63467,8 @@ test('28post B6: the emails — several items numbered, each with its own method
   const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isNaN, parseFloat });
   c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let tax = true; c.getFlag_ = () => tax;
-  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
-  ['oopOrderItems_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;", c);
+  ['oopOrderItems_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const a = { item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, subtotal: '2140.00', elig: { verdict: 'yes', why: 'In Texas' } };
   const b = { item: 'Bench', code: '', method: 'Pick <up>', unitPrice: '$90.00', qty: 1, subtotal: '90.00', elig: { verdict: 'no', why: 'Too far', confirmed: true } };
@@ -63826,6 +63829,109 @@ test('FO-28-77: the SLA digest and the daily brief say which requests are urgent
   const src = extractRawFunction('Code.js', 'drAuditRowOf_');
   assert.ok(/urgent: !!\(urgent && urgent\[id\]\)/.test(src) && /drAuditRowOf_\(r, crm\.marks, fmt, iso, urgent\)/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')) &&
     /const urgent = drUrgentSet_\(\);/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')), 'each audit row ships it');
+});
+
+console.log('\n28post Batch 7 — item pictures in the OOP Order email and its preview (operator 2026-12-22)');
+const B7_K1 = 'oopimg-' + 'a1'.repeat(12), B7_K2 = 'oopimg-' + 'b2'.repeat(12), B7_K3 = 'oopimg-' + 'c3'.repeat(12);
+const b7Ctx_ = (images, extra) => {
+  const ev = [], sent = [], warns = [];
+  const c = vm.createContext(Object.assign({ String, Number, Object, Array, Math, JSON, Date, Error, isNaN, parseFloat, isFinite, encodeURIComponent,
+    console: { warn: (m) => warns.push(m) }, CONFIG: { CALL_NOTES: { CC_EMAIL: 'cc@x.test' } }, CN: { EMAILED_AT: 1, SUBFORM: 3 },
+    esc_: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    getFlag_: () => false, getEmployeeInfo_: () => ({ id: 'E1', name: 'Ann', email: 'ann@x.test' }), getActiveUserEmail_: () => 'ann@x.test', empTz_: () => 'UTC',
+    LockService: { getScriptLock: () => ({ waitLock: () => ev.push('lock'), releaseLock: () => ev.push('release') }) },
+    Utilities: { formatDate: () => '2026-12-23T10:00:00', getUuid: () => 'req-1', base64Decode: (b) => 'bytes:' + b, newBlob: (d, t, name) => ({ d, t, name }) },
+    getKbSS_: () => ({ getSheetByName: (t) => t }), kbImageTabServe_: (tab, keys, spec) => { ev.push('pictures ' + tab + ' ' + keys.length + '/' + spec.batch); return images(keys); },
+    getCallNotesSheetForWrite_: () => ({ getRange: () => ({ setValues() {} }) }), findCallNoteRow_: () => ({ rowIndex: 2 }), callNoteRowToObject_: () => ({ dateLocal: '2026-12-23', patientAndTrx: 'P', subformData: {} }),
+    sanitizeEmailSelections_: (p) => JSON.parse(JSON.stringify(p)), validateEmailSelections_: () => ({}), callDataFromNote_: () => ({}), buildEmailSubject_: () => 'S',
+    resolveEmailRecipients_: (s) => (s.split ? { to: 'd@x.test,o@y.test', internalTo: 'd@x.test', externalTo: 'o@y.test' } : { to: 'd@x.test' }),
+    computeCnEmailHash_: (h) => 'H' + h.length + (h.match(/oopimg-\w{4}/g) || []).join(), buildCallNoteEmailText_: () => 'T', getWebAppExecUrl_: () => 'https://e', drResolveCtaHtml_: () => '<p>CTA</p>',
+    drFindOpenRequest_: () => 'req-0', drUrgentMark_() {}, drBumpCacheGen_() {}, drAddThreadId_() {}, drRecipientDomains_: () => 'y.test', writeAuditLog_: (...a) => ev.push('audit ' + a[1]),
+    sheetSafeRows_: (r) => r, updateInfoToSubformKey_: () => 'oop', cnTagsWithSendTag_: () => [], cnEmailToolTag_: () => '', getArchivedTagsSet_: () => ({}), sanitizeFlagsArray_: () => [],
+    sendRepEmail_: (emp, o) => { ev.push('send'); sent.push(o); return 'th'; } }, extra || {}));
+  vm.runInContext(['OOP_IMAGE_KEY_RE', 'OOP_EMAIL_PICS_MAX_BYTES', 'OOP_ORDER_ITEMS_MAX', 'OOP_IMAGES_TAB', 'OOP_ORDER_ELIG', 'OOP_ORDER_WHY_MAX', 'OOP_IMAGE_CACHE_PREFIX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
+    '; var OOP_IMAGES_HEADERS = [], KB_IMG_UPLOAD_TYPES = [], KB_IMAGE_MAX_BYTES = 1, KB_MAP_QUERY_MAX = 200;', c);
+  ['oopOrderItems_', 'oopOrderElig_', 'oopOrderEligText_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderPictures_', 'oopDropPicRows_', 'oopImagesServe_', 'renderOopSheetOrderHtml_', 'emailFromCallNote'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.buildCallNoteEmailHtml_ = (d, s) => '<div>' + c.renderOopSheetOrderHtml_(s.oopDetails, {}) + '</div>';
+  return { c, ev, sent, warns };
+};
+const b7Item_ = (name, key) => ({ item: name, code: 'K1', method: 'Pick-up', unitPrice: '$5.00', qty: 1, subtotal: '5.00', elig: { verdict: 'yes', why: 'In' }, imageKey: key });
+const b7Url_ = (s) => 'data:image/png;base64,' + s;
+
+test('28post B7: the send — each item\'s picture travels inside the email, read before the lock; one that could not be read is taken out of the body and named, never a broken image, and never stops the email (driven)', () => {
+  const go = (items, images, more) => {
+    const details = { source: 'sheet', items, subtotal: '5.00', taxAmt: '', totalCost: '5.00' };
+    const x = b7Ctx_(images, { oopOrderVerify_: () => ({ details }) });
+    const sel = Object.assign({ departments: ['Billing'], updateInfo: 'OOP Order', oopDetails: {} }, more || {});
+    const preview = x.c.buildCallNoteEmailHtml_({}, { oopDetails: details });
+    x.res = JSON.parse(JSON.stringify(x.c.emailFromCallNote('n1', sel, x.c.computeCnEmailHash_(preview))));
+    x.preview = preview;
+    return x;
+  };
+  const all = (keys) => ({ images: Object.fromEntries(keys.map((k) => [k, b7Url_(k.slice(-4))])) });
+  let x = go([b7Item_('Scout <3>', B7_K1), b7Item_('Bench', B7_K2), b7Item_('No picture', undefined), b7Item_('Scout again', B7_K1)], all);
+  assert.ok(x.res.success && !x.res.warning, JSON.stringify(x.res));
+  assert.ok(x.ev.indexOf('pictures OopImages 3/10') === 0 && x.ev[1] === 'lock', 'the bytes are read before the lock (g17): ' + x.ev);
+  const o = x.sent[0], cid = (k) => k.replace('-', '');
+  assert.deepStrictEqual(Object.keys(o.inlineImages).sort(), [cid(B7_K1), cid(B7_K2)], 'one of each, however many items share it');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(o.inlineImages[cid(B7_K2)])), { d: 'bytes:b2b2', t: 'image/png', name: cid(B7_K2) });
+  assert.deepStrictEqual((o.htmlBody.match(/src="cid:\w+"/g) || []), [B7_K1, B7_K2, B7_K1].map((k) => 'src="cid:' + cid(k) + '"'), 'every picture named in the body is attached');
+  assert.ok(/alt="Picture of Scout &lt;3&gt;"/.test(o.htmlBody) && /<p>CTA<\/p>$/.test(o.htmlBody), 'the item named for a reader that blocks pictures, escaped');
+  // One picture unreadable, one past the size limit.
+  const big = 'A'.repeat(12 * 1024 * 1024);
+  x = go([b7Item_('Scout', B7_K1), b7Item_('Bench', B7_K2), b7Item_('Lift', B7_K3)], () => ({ images: { [B7_K1]: b7Url_('AAAA'), [B7_K3]: b7Url_(big) }, failed: [B7_K2] }));
+  assert.strictEqual(x.res.warning, 'Email sent. It went without the picture of Bench, Lift, which could not be added.');
+  assert.ok(x.res.success && Object.keys(x.sent[0].inlineImages).length === 1 && (x.sent[0].htmlBody.match(/cid:/g) || []).length === 1, 'no row left pointing at nothing');
+  assert.ok(/Bench/.test(x.sent[0].htmlBody) && /Lift/.test(x.sent[0].htmlBody), 'the items themselves stay');
+  // The store cannot be read at all; the split copies.
+  x = go([b7Item_('Scout', B7_K1)], () => { throw new Error('KB down'); });
+  assert.ok(x.res.success && /without the picture of Scout/.test(x.res.warning) && !('inlineImages' in x.sent[0]) && !/<img/.test(x.sent[0].htmlBody));
+  x = go([b7Item_('Scout', B7_K1)], all, { departments: ['Billing', 'Other'], split: true, individualEmail: 'o@y.test' });
+  assert.strictEqual(x.sent.length, 2);
+  x.sent.forEach((m) => assert.ok(m.inlineImages[cid(B7_K1)] && /cid:/.test(m.htmlBody), 'both copies carry it: ' + m.to));
+  assert.ok(!/CTA/.test(x.sent[1].htmlBody));
+  // An order with no picture reads the store not at all; a picture that changed since the preview is a changed email.
+  x = go([b7Item_('Scout', undefined)], () => { throw new Error('not asked'); });
+  assert.ok(x.res.success && !x.res.warning && x.ev[0] === 'lock' && !('inlineImages' in x.sent[0]) && !/data-oop-pic/.test(x.preview), 'as before');
+  const y = b7Ctx_(all, { oopOrderVerify_: () => ({ details: { source: 'sheet', items: [b7Item_('Scout', B7_K2)] } }) });
+  assert.ok(/Re-open Preview/.test(y.c.emailFromCallNote('n1', { departments: ['Billing'], updateInfo: 'OOP Order' }, 'Hold').error) && !y.sent.length);
+});
+
+test('28post B7: the picture of each item is found by the SERVER, by name and code — a key the page sends is never used; no index, or one that cannot be read, never stops the order (driven)', () => {
+  const c = o1Ctx_();
+  c.updateInfoToSubformKey_ = () => 'oop'; c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
+  c.oopSheet_ = () => ({ getLastColumn: () => O1_H.length, getLastRow: () => O1_ROWS.length + 1,
+    getRange: (r, col, n, w) => ({ getDisplayValues: () => (r === 1 ? [O1_H] : O1_ROWS).slice(0, n).map((x) => x.slice(0, w)) }) });
+  vm.runInContext('var OOP_MAX_ROWS = 5000; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;', c);
+  ['oopOrderVerify_', 'oopAttachImageKeys_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const it = (code, price) => ({ item: 'Drive Scout 3 Wheel', code, method: 'W/ Shipping Cost', unitPrice: price, qty: 1, imageKey: B7_K3, elig: { verdict: 'yes', why: 'w', address: O1_ADDR } });
+  const keys = () => { const v = c.oopOrderVerify_({ updateInfo: 'OOP Order', shippingDetails: { verifiedAddrText: O1_ADDR }, oopDetails: { source: 'sheet', items: [it('K0800', '$1,070.00'), it('K0801', '$1,140.00')] } });
+    assert.ok(!v.error, v.error); return JSON.parse(JSON.stringify(v.details.items.map((l) => l.imageKey || null))); };
+  c.oopImageIndex_ = () => ({ 'Drive Scout 3 Wheel\u0001K0800': { key: B7_K1 }, 'Drive Scout 3 Wheel\u0001K0801': { key: B7_K2 } });
+  assert.deepStrictEqual(keys(), [B7_K1, B7_K2], 'each its own (K7), not the page\'s');
+  c.oopImageIndex_ = () => ({ 'Drive Scout 3 Wheel\u0001K0800': { key: '"><script>' } });
+  assert.deepStrictEqual(keys(), [null, null], 'a hand-edited key is no key');
+  c.oopImageIndex_ = () => { throw new Error('down'); };
+  assert.deepStrictEqual(keys(), [null, null]);
+});
+
+test('28post B7: the preview\'s side reads the server\'s own picture row back into its key; the sizes grow — 72 in the results, 148 on the order, the email\'s own 220 in the preview (driven over both)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const { c } = b7Ctx_(() => ({ images: {} }));
+  c.esc = c.esc_; c.icon = () => '<i></i>';
+  vm.runInContext('var CN_OOP_IMG = {};', c);
+  ['cnOopThumbHtml_', 'cnOopMailPictures_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const html = c.renderOopSheetOrderHtml_({ source: 'sheet', items: [b7Item_('A > B', B7_K1), b7Item_('Note <img src="cid:oopimg' + 'a1'.repeat(12) + '">', B7_K2), b7Item_('C', B7_K1)] }, {});
+  c.CN_OOP_IMG[B7_K1] = { url: b7Url_('AA') };
+  const m = JSON.parse(JSON.stringify(c.cnOopMailPictures_(html)));
+  assert.deepStrictEqual(m.keys, [B7_K1, B7_K2]);
+  assert.ok(!/src="cid:/.test(m.html) && (m.html.match(/<img class="cn-oopo-thumb is-mail"[^>]*src="data:image\/png;base64,AA">/g) || []).length === 2 && (m.html.match(/is-mail is-loading/g) || []).length === 1, m.html);
+  c.CN_OOP_IMG[B7_K1] = { failed: true, why: 'gone' };
+  assert.ok(/could not be loaded here\. The email goes without it/.test(c.cnOopMailPictures_(html).html), 'said in words: nobody hovers a preview');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopMailPictures_('<p>plain</p>'))), { html: '<p>plain</p>', keys: [] });
+  assert.ok(/is-sm/.test(c.cnOopThumbHtml_(B7_K2)) && /is-md/.test(c.cnOopThumbHtml_(B7_K2, 'md')));
+  [['md', '72px'], ['lg', '148px'], ['mail', '220px']].forEach(([k, w]) => assert.ok(src.indexOf('.cn-oopo-thumb.is-' + k + ' { width: ' + w) > 0, k));
+  assert.ok(/width="220"/.test(html), 'the same width as the preview\'s');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

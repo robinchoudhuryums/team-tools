@@ -6816,6 +6816,26 @@
     "cnEscHeal_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 7: the OOP items' pictures in the order email",
+   "added": [
+    "OOP_EMAIL_PICS_MAX_BYTES",
+    "oopDropPicRows_",
+    "oopImagesServe_",
+    "oopOrderPictures_",
+    "oopPicCid_",
+    "oopPicRowHtml_"
+   ],
+   "removed": [],
+   "changed": [
+    "emailFromCallNote",
+    "getOopItemImages",
+    "oopOrderVerify_",
+    "renderOopSheetOrderHtml_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9489,6 +9509,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "f4999711dec09515"
+  },
+  "OOP_EMAIL_PICS_MAX_BYTES": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "2932ddc12a79e596"
   },
   "OOP_IMAGES_BATCH": {
    "file": "00_config.js",
@@ -13223,7 +13248,7 @@
   "emailFromCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "dfc8a31de45d7396"
+   "sha": "833f45b303e7e26f"
   },
   "empClockNudgesOff_": {
    "file": "20_timeclock.js",
@@ -14513,7 +14538,7 @@
   "getOopItemImages": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1b97c2caa06bce38"
+   "sha": "0e3236b58becb97b"
   },
   "getOopPricingDiagnostics": {
    "file": "70_kb.js",
@@ -16950,6 +16975,11 @@
    "kind": "function",
    "sha": "6818d44e837369fd"
   },
+  "oopDropPicRows_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "16b14edd0f8dcbda"
+  },
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -17035,6 +17065,11 @@
    "kind": "function",
    "sha": "cd68307fb6f279ce"
   },
+  "oopImagesServe_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "4f63eea6a6bb7ded"
+  },
   "oopMapPlan_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -17090,6 +17125,11 @@
    "kind": "function",
    "sha": "0419fbb6fb70924b"
   },
+  "oopOrderPictures_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "dcf6aba1f25adcef"
+  },
   "oopOrderTotals_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -17098,7 +17138,17 @@
   "oopOrderVerify_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "d24af0ab1f2dcce7"
+   "sha": "d3c9e7b0d47218d8"
+  },
+  "oopPicCid_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "fa59b20a2c9d382e"
+  },
+  "oopPicRowHtml_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "21959aa3538f006d"
   },
   "oopPolylineOk_": {
    "file": "70_kb.js",
@@ -18358,7 +18408,7 @@
   "renderOopSheetOrderHtml_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "e6276508da13af51"
+   "sha": "a556e07f7c853251"
   },
   "renderResupplyDetailsHtml_": {
    "file": "30_callnotes.js",

@@ -2916,6 +2916,7 @@ const OOP_IMAGES_BATCH = 8;                 // keys per getOopItemImages call
 const OOP_IMAGE_CACHE_PREFIX = 'oopimg_';   // + content hash
 const OOP_IMAGE_SYNC_MAX = 250;             // images fetched per press — the rest are read by the next
 const OOP_IMAGE_THUMB_PX = 600;             // a Google-hosted image is asked for at this size first
+const OOP_EMAIL_PICS_MAX_BYTES = 8388608;   // 28post Batch 7: the pictures one order's email may carry (8 MB) — one past it is left out and named
 
 // ── ELIG (operator 2026-09-16) — area eligibility off the same column ───────
 // The OOP sheet's "Area Eligibility" column states the rule for an order going

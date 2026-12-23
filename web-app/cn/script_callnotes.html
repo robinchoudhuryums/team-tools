@@ -2600,7 +2600,10 @@
   .cn-oopo-thumb { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm);
     border: 1px solid var(--line); background: #fff; object-fit: contain; color: var(--muted); }
   .cn-oopo-thumb.is-sm { width: 40px; height: 40px; }
-  .cn-oopo-thumb.is-lg { width: 72px; height: 72px; }
+  .cn-oopo-thumb.is-md { width: 72px; height: 72px; }     /* 28post Batch 7: the order window's search results */
+  .cn-oopo-thumb.is-lg { width: 148px; height: 148px; }   /* …and an item on the order */
+  .cn-oopo-thumb.is-mail { width: 220px; max-width: 100%; height: auto; min-height: 60px; border-color: #e7bda3; }   /* the email's own size, in its preview */
+  .cn-oopo-thumb.is-mail:not(img) { gap: 6px; padding: 8px; box-sizing: border-box; background: #fff; color: #6f6558; font-size: 12px; }
   .cn-oopo-thumb.is-loading { background: var(--paper-2); }
   .cn-oopo-thumb.is-none { background: var(--paper-2); }
   .cn-oopo-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
@@ -9586,7 +9589,7 @@ function cnOopOrderResults_(res) {
   if (!matches.length) { host.innerHTML = '<div class="cn-oop-msg">No item matched. Do not quote a similar item \u2014 check the pricing sheet, or enter the price by hand.</div>'; return; }
   host.innerHTML = matches.map(function (m, i) {
     var ps = cnOopMethods_(m).map(function (p) { return esc(p.value); }).join(' \u00b7 ');
-    return '<div class="cn-oop-row">' + cnOopThumbHtml_(m.imageKey, 'sm') + '<div class="cn-oop-row-main">' +
+    return '<div class="cn-oop-row">' + cnOopThumbHtml_(m.imageKey, 'md') + '<div class="cn-oop-row-main">' +
       '<div class="cn-oop-row-name">' + esc(m.name) + '</div>' +
       '<div class="cn-oop-row-eff">' + [m.code ? esc(m.code) : '', ps || 'no price on file'].filter(Boolean).join(' \u00b7 ') + '</div></div>' +
       '<button type="button" class="refresh-btn" onclick="cnOopChoose_(' + i + ')">Choose</button></div>';
@@ -9603,12 +9606,25 @@ var CN_OOP_IMG = {};
  *  placeholder while loading or when the item has none, and a named "could not
  *  be loaded" when the read failed. */
 function cnOopThumbHtml_(key, size) {
-  var cls = 'cn-oopo-thumb ' + (size === 'lg' ? 'is-lg' : 'is-sm');
+  var cls = 'cn-oopo-thumb is-' + (['md', 'lg', 'mail'].indexOf(size) >= 0 ? size : 'sm');
   if (!key) return '';
   var v = CN_OOP_IMG[key];
   if (v && v.url) return '<img class="' + cls + '" data-oopimg="' + esc(key) + '" alt="" src="' + esc(v.url) + '">';
-  if (v && v.failed) return '<span class="' + cls + ' is-none" data-oopimg="' + esc(key) + '" title="' + esc(v.why || 'The picture could not be loaded.') + '">' + icon('image', 14) + '</span>';
+  if (v && v.failed) return '<span class="' + cls + ' is-none" data-oopimg="' + esc(key) + '" title="' + esc(v.why || 'The picture could not be loaded.') + '">' + icon('image', 14) +
+    (size === 'mail' ? '<span>The picture could not be loaded here. The email goes without it if it cannot be read then either.</span>' : '') + '</span>';
   return '<span class="' + cls + ' is-loading" data-oopimg="' + esc(key) + '" aria-hidden="true"></span>';
+}
+/** PURE (Node-pinned) — 28post Batch 7: the email preview's body with its item
+ *  pictures drawn. The email names a picture by cid, which only a mail reader can
+ *  open; here each becomes the page's own slot for that key (oopPicCid_). */
+function cnOopMailPictures_(html) {
+  var keys = [];
+  var out = String(html == null ? '' : html).replace(/<img src="cid:oopimg([a-f0-9]{24})"[^>]*>/g, function (m, hex) {
+    var key = 'oopimg-' + hex;
+    if (keys.indexOf(key) < 0) keys.push(key);
+    return cnOopThumbHtml_(key, 'mail');
+  });
+  return { html: out, keys: keys };
 }
 function cnOopLoadImages_(keys) {
   var want = [];
@@ -9618,7 +9634,7 @@ function cnOopLoadImages_(keys) {
     for (var i = 0; i < nodes.length; i++) {
       if (nodes[i].getAttribute('data-oopimg') !== k) continue;
       var tmp = document.createElement('div');
-      tmp.innerHTML = cnOopThumbHtml_(k, nodes[i].classList.contains('is-lg') ? 'lg' : 'sm');
+      tmp.innerHTML = cnOopThumbHtml_(k, (/\bis-(md|lg|mail)\b/.exec(nodes[i].getAttribute('class') || '') || [])[1] || 'sm');
       if (tmp.firstChild) nodes[i].parentNode.replaceChild(tmp.firstChild, nodes[i]);
     }
   };
@@ -10195,6 +10211,8 @@ function cnComposerRunPreview_() {
 function cnRenderComposerPreviewStep_() {
   const c = CN_STATE.composer;
   const p = c.preview;
+  const body = cnOopMailPictures_(p.htmlBody);
+  if (body.keys.length) setTimeout(function () { cnOopLoadImages_(body.keys); }, 0);
   return `
     <div class="modal" style="max-width:780px">
       <div class="modal-title">Preview before sending</div>
@@ -10213,7 +10231,7 @@ function cnRenderComposerPreviewStep_() {
            the load-bearing invariant: if any new note field is ever added to
            the email builder WITHOUT esc_, it becomes stored XSS here. Pinned
            by test_cn_buildEmailHtml_escapesUserFields in Tests.js. -->
-      <div class="cn-compose-preview">${p.htmlBody}</div>
+      <div class="cn-compose-preview">${body.html}</div>
       <div class="modal-footer">
         <button class="btn-modal-cancel" onclick="cnComposerBackToForm_()">← Back to edit</button>
         <button class="btn-modal-ok" id="cnC-send-btn" onclick="cnComposerSend_()">${icon('mail', 14)} Send Email</button>

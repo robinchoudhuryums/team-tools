@@ -2927,6 +2927,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
   // that changed since the preview refuses with what it is now.
   const oopPre = oopOrderVerify_(sanitizeEmailSelections_(emailPayload || {}));
   if (oopPre.error) return { success: false, error: oopPre.error };
+  const oopPics = oopOrderPictures_(oopPre.details);   // 28post Batch 7: the items' pictures, read before the lock too
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -2985,7 +2986,11 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
     }
     const drId = drExistingId || Utilities.getUuid();
     const drResolveUrl = getWebAppExecUrl_() + '?resolve=' + encodeURIComponent(drId);
-    const sentHtml = htmlBody + (drTrackable ? drResolveCtaHtml_(drResolveUrl, selections.urgent) : '');
+    // 28post Batch 7: the previewed body, less a picture that could not be read
+    // (after the hash check, like the button below it — the words are the same).
+    const bodyHtml = oopDropPicRows_(htmlBody, oopPics.keys);
+    const picOpts = Object.keys(oopPics.inline).length ? { inlineImages: oopPics.inline } : {};
+    const sentHtml = bodyHtml + (drTrackable ? drResolveCtaHtml_(drResolveUrl, selections.urgent) : '');
 
     // Send first. If MailApp throws, nothing is stamped and the rep sees a clean failure.
     // F(cycle-8): on a MIXED send (real department + 'Other') the resolve
@@ -3013,15 +3018,15 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
           subject,
           body: textBody + '\n\nMark this request resolved: ' + drResolveUrl,
           htmlBody: sentHtml,
-        }, drMailOpts)) || '';
+        }, drMailOpts, picOpts)) || '';
         internalSent = true;
-        sendRepEmail_(emp, {
+        sendRepEmail_(emp, Object.assign({
           to: recipientList.externalTo,
           cc: CONFIG.CALL_NOTES.CC_EMAIL,
           subject,
           body: textBody,
-          htmlBody: htmlBody,   // no CTA
-        });
+          htmlBody: bodyHtml,   // no CTA
+        }, picOpts));
       } else {
         drThreadId = sendRepEmail_(emp, Object.assign({
           to: recipientList.to,
@@ -3029,7 +3034,7 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
           subject,
           body: textBody + (drTrackable ? ('\n\nMark this request resolved: ' + drResolveUrl) : ''),
           htmlBody: sentHtml,
-        }, drMailOpts)) || '';
+        }, drMailOpts, picOpts)) || '';
       }
     } catch (sendErr) {
       // C17-11 (cycle 17): if the INTERNAL dept copy already went out, it is
@@ -3163,16 +3168,19 @@ function emailFromCallNote(noteId, emailPayload, expectedBodyHash) {
         noteId + '): ' + drErr.message);
     }
 
+    // What the email went without, said once it is out.
+    const notes = [urgentUnmarked ? unmarkedMsg : '',
+      oopPics.missing.length ? 'It went without the picture of ' + oopPics.missing.join(', ') + ', which could not be added.' : ''].filter(Boolean).join(' ');
     // C17-11: a partial send reports success (the dept copy is out — a retry
     // would DUPLICATE it) with an explicit warning naming what failed. The
     // client surfaces `warning` as a warn toast.
     if (externalSendFailed) {
       return { success: true, emailedAt, recipients: recipientList.internalTo, subject, tags: sentTags, flags: sentFlags,
         warning: 'The department copy was sent, but the external/Other copy failed (' +
-          externalSendFailed + '). Send to the external recipient separately — do NOT re-send the whole email (the department already has it).' + (urgentUnmarked ? ' ' + unmarkedMsg : '') };
+          externalSendFailed + '). Send to the external recipient separately — do NOT re-send the whole email (the department already has it).' + (notes ? ' ' + notes : '') };
     }
     return Object.assign({ success: true, emailedAt, recipients: recipientList.to, subject, tags: sentTags, flags: sentFlags },
-      urgentUnmarked ? { warning: 'Email sent. ' + unmarkedMsg } : {});
+      notes ? { warning: 'Email sent. ' + notes } : {});
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
 }
@@ -3648,11 +3656,11 @@ function renderOopSheetOrderHtml_(d, P) {
   const body = many
     ? items.map(function (it, i) {
         return `<tr><td colspan="2" style="padding:${i ? '9' : '5'}px 8px 3px;font-weight:700;${i ? 'border-top:1px solid #e7bda3;' : ''}">${i + 1}. ${esc_(it.item || '')}${code(it)}</td></tr>` +
-          figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + areaRow(it);
+          oopPicRowHtml_(it) + figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + areaRow(it);
       }).join('') +
       (tax ? `<tr><td style="padding:9px 8px 5px;font-weight:600;color:${P.muted};border-top:1px solid #e7bda3;">All items</td><td style="padding:9px 8px 5px;border-top:1px solid #e7bda3;">$${esc_(d.subtotal || '')}</td></tr>` + tax : '') + total
     : items.map(function (it) {
-        return row('Item', esc_(it.item || '') + code(it)) + figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + tax + total + areaRow(it);
+        return row('Item', esc_(it.item || '') + code(it)) + oopPicRowHtml_(it) + figures(it) + row('Subtotal', '$' + esc_(it.subtotal || '')) + tax + total + areaRow(it);
       }).join('');
   return (
     `<div style="background:${P.warnSoft};border:1px solid #e7bda3;` +

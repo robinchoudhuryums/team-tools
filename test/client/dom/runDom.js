@@ -19003,7 +19003,7 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent) && h.$$('.cn-oopo-line').length === 1, 'back to the sheet — the recent item offered, the order as it was');
 });
 
-test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger; a picture the store no longer holds says so in its title, never a broken image', async () => {
+test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger, and the email preview\'s pictures too (28post B7); a picture the store no longer holds says so in its title, never a broken image', async () => {
   const h = boot();
   const NOTE = { noteId: 'n-oop2', callback: '', caller: 'M', relationship: 'Patient', patientAndTrx: 'TRX-1', issue: 'x', transferredTo: '', resolution: 'y', flagType: '', resolved: false,
     subformData: { departments: [], flags: [], tags: [] } };
@@ -19029,6 +19029,19 @@ test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ON
   await tick();
   assert.ok(h.$('#cnO-order img.cn-oopo-thumb.is-lg'), 'the chosen item\'s picture, larger');
   assert.strictEqual(reads, 1, 'a picture already read is not read again');
+  // 28post Batch 7: the preview draws the pictures the email names — the one read
+  // already at once, another when it lands, at the size it was drawn at.
+  const cid = (k) => '<tr data-oop-pic="' + k + '"><td><img src="cid:' + k.replace('-', '') + '" alt="x" width="220" style="width:220px"></td></tr>';
+  const K2 = 'oopimg-' + 'a2'.repeat(12);
+  h.read('CN_STATE.composer').preview = { from: 'a', to: 'b', cc: 'c', subject: 's', bodyHash: 'h', htmlBody: '<table>' + cid('oopimg-aaaaaaaaaaaaaaaaaaaaaaaa') + cid(K2) + '</table>' };
+  h.read('CN_STATE.composer').step = 'preview';
+  h.window.cnRenderComposerModal_();
+  assert.strictEqual(h.$$('.cn-compose-preview img.is-mail').length, 1);
+  assert.ok(h.$('.cn-compose-preview .is-mail.is-loading') && !/cid:/.test(h.$('.cn-compose-preview').innerHTML));
+  h.flushTimers();
+  await tick(); await tick();
+  assert.strictEqual(h.$$('.cn-compose-preview img.is-mail[src^="data:"]').length, 2);
+  assert.strictEqual(reads, 2, 'only the one not held is asked for');
 });
 
 test('26post N DOM: Settings → Email notifications — the panel loads the caller\'s switches; a press sends ONLY that change, waits disabled, then shows the server\'s answer; a failed save leaves the switch as it was and says so; Done closes without asking', () => {
