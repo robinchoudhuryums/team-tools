@@ -63529,6 +63529,7 @@ test('28post Batch 4: the repeat guard — flagging and unflagging emails the ma
   res = w.as('rep@x', 'setCallNoteEscalation', 'n3', 'open');
   assert.ok(w.mail.length === sent && !res.escalation.warn && /log\.$/.test(res.escalation.text), 'they turned these emails off: still on their log, and nothing claims an email');
   assert.ok(w.ids('boss@x').indexOf('n3') >= 0);
+  assert.ok(!w.tabs.NoteEscalations.rows.some((x) => x[1] === 'n3' && x[3] === 'emailed'), 'and no email is recorded, so turning them on again is not met with "already emailed"');
 });
 
 test('28post Batch 4: a half-done change never lies — an index that cannot be written escalates nothing; a note that cannot be written is unlisted and the email claim given back; an unreadable index is an error, not "none" (driven)', () => {

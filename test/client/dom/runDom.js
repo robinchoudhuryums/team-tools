@@ -21287,6 +21287,13 @@ test('28post Batch 4 DOM: escalating from a card waits for the answer and says w
   assert.strictEqual(seen, 2, 'the list is read again');
   h.run.flushSuccess({ items: [escItem_('old')], total: 1 }, 'getMyEscalations');   // answers go oldest first
   assert.ok(!/about old/.test(h.$('#cn-esc-tray').textContent), 'the read asked before the press answers for nothing');
+  // Two reads out with no press between them (the minute's and the window's focus).
+  while (h.run.pending('getMyEscalations').length) escAnswer_(h, []);
+  h.read('cnReloadEscTray_')(); h.read('cnReloadEscTray_')();
+  escAnswer_(h, [escItem_('old')]);
+  assert.ok(!/about old/.test(h.$('#cn-esc-tray').textContent), 'the later read answers, not the earlier');
+  escAnswer_(h, [escItem_('new')]);
+  assert.ok(/about new/.test(h.$('#cn-esc-tray').textContent));
   // The form.
   flag.click();
   assert.ok(flag.classList.contains('on') && flag.getAttribute('aria-pressed') === 'true');
