@@ -7,18 +7,19 @@ Scope: 28post — between-cycles operator work after cycle 28: the operator's pl
 Test Command: manual
 Estimates: 28post Batch 1 (KPI colours — five bands for Transfer % and coverage, editable under Admin → Config; the Stats page coloured like the Dashboard cards): M (~4 h) — written before the first edit · 28post Batch 2 (Dept Request resolve comment — the email link's confirm page and the in-app Mark resolved, into the automatic reply, kept in its own append-only tab): M (~5 h) — written before the first edit
 Subsystem cycles since last Seams audit: 2 — the Cycle 28 reflect (1 after the Cycle 27 reflect) (the Seams & Invariants audit of 2026-12-11 reset it to 0; block .cycle/blocks/26-c-seams.md, git-ignored)
-Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
+Updated: 2026-12-23 (28post Batches 1 and 2 done)
 
 ## In progress (facts to carry forward — NOT judgments)
 - (none — cycle 28 is closed; its record is the top block of `.cycle/HISTORY.md`)
 
 ## Completed this cycle
 - 28post Batch 1 | web-app (config, core, time clock, metrics, Call Notes admin), test/ | KPI colours: five bands for Transfer % and coverage, one rule on the Dashboard and Stats, cut-offs under Admin → Config; FO-28-75 — the Team table's Transfer % column — and a wider gap between the two greens, on the operator's word (block `28post-batch-1-broad-implement.md`)
+- 28post Batch 2 | web-app (config, dept requests server + client, the resolve page), test/ | An optional comment with the Dept Request resolve: on the automatic reply, in its own `DeptResolveComments` tab, at the top of Expand; never in an audit row (block `28post-batch-2-broad-implement.md`)
 
 ## Pending / not yet done
 - **The operator's 28post plan (decisions of 2026-12-22) — order 1 → 2 → 3 → 5 → 4 → 6 → 7 → 8 → 9, doc sync after each batch.** Batch 0 (the handbook push with the installed clasp) is done per the operator.
   - **Batch 1 — KPI colours (M) — DONE 2026-12-22.** Transfer %: ≤25 green, 25–29 light green, 29–32 amber, 32–35 light red, >35 red. Coverage: ≥90 green, 75–90 light green, 60–75 amber, 50–60 light red, ≤50 red. The Stats page is coloured the same as the Dashboard cards.
-  - **Batch 2 — Dept Request resolve comment (M ~5 h).** An optional comment on the email link's confirm page and on the in-app Mark resolved; it goes into the automated reply (escaped, HTML and plain text), is kept in its own append-only tab, never in an audit row.
+  - **Batch 2 — Dept Request resolve comment (M ~5 h) — DONE 2026-12-23.** An optional comment on the email link's confirm page and on the in-app Mark resolved; it goes into the automated reply (escaped, HTML and plain text), is kept in its own append-only tab, never in an audit row.
   - **Batch 3 — Urgent = an urgent Dept Request (L ~7 h, after 2).** URGENT banner and `[URGENT]` subject, marked, coloured and sorted first; set automatically when the Issue has the whole word "urgent". Resolving needs a comment: button clicked AND comment left = resolved, the comment in the automated reply; clicked and left without one = NOT resolved and no reply sent. The managers' daily urgent digest stays for unresolved urgent flags. To settle when building: what a department's own email reply and a bulk resolve do to an urgent request (my suggestion: held for a person).
   - **Batch 5 — OOP email smaller fixes (M ~6 h).** Remove "price effective" (modal, email, plain text); the rep's resolution text first, then the template's details one per row; hover text for the delivery methods (wording drafted for the operator); concise delivery-area text; missing required/suggested fields highlighted; the Payment Processing Tutorial link (handbook 10.19.3) in the MODAL ONLY, not the email. The operator's delivery-area screenshot never arrived — ask for it.
   - **Batch 4 — Escalation flag (L ~9 h).** With hover text saying what it is. Goes to the rep's OWN manager only (roster column M); a manager who escalates their own note sees it themselves, and so does their manager if they have one. The manager is emailed, with a guard against repeats when a rep flags and unflags (once per note, or a time window).
@@ -164,6 +165,7 @@ Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
 - FO-28-7 (operator 2026-12-11 — "proceed per your recommendation") — a failed automated payroll export stays on the health dot until that period is exported. Built: the check keeps a list of failed periods and ends `failed` while one is listed; a manual export covering the WHOLE period clears it; nothing is retried automatically; the stamp is still cleared only by the run contract's next `ok`; an unreadable list ends the run `idle`.
 - HR-2 (operator 2026-12-11, the same answer) — added to ROADMAP.md under its ID. Its finding text is not in the repository (the cycle 23 audit report was never committed), so the row carries the ID and the 2026-10-05 deferral only; the operator restates it or drops it.
 - FO-28-1 (operator 2026-12-11) — an OOP Order needs a delivery-area answer or confirmation before the email is sent, and the check can be made before the preview is created. Built: the server refuses an unchecked sheet-picked order at the preview and the send; the first Preview press runs the check when no answer exists. "Could not be decided" counts as an answer (the email says so); an order by hand is not asked for one.
+- FO-28-76 | web-app/50_deptrequests.js + metrics/script_deptrequests.html: "Replies to check" → Resolved sends the same automatic reply but takes no comment; Batch 3 needs a rule for it anyway (an urgent request needs a comment to resolve) | → decision (add the box there too? Suggested: yes, in Batch 3)
 - FO-27-2 (operator 2026-12-11) — ADP calculates the overtime it pays from the punches; Team Tools' overtime (the rule, the manager's mark) is its own reading, said on every surface that shows it, and nothing beside the export lists it. A7 closed.
 - FO-27-5 (operator 2026-12-11) — offboarding asks for the last day worked; today is the fallback (blank, or not answered).
 - **2026-12-10 (operator, "go"):** the three choices took their defaults — filler notes are counted OUT of coverage; the thin-note list is for managers only; start/end dates are edited by admins in Team Members.
@@ -320,8 +322,9 @@ Updated: 2026-12-22 (28post plan recorded; Batch 1 done)
 - **The procedures manual (operator, 2026-09-28):** maintained long-term in the repo only — `manual/` is the one source; manual sections are read-only in the app; the old guides are unpublished once the manual is live and vetted.
 - **No Drive in the manual path (2026-09-29):** the domain disables Apps Script's Drive, so manual.json is chosen from the computer and images live in the ManualImages tab.
 - The 22post operator decisions (Close reasons, Scratchpad, presence, Dashboard layout, reply tracking, reopen, DR defaults, Spanish notify) stand as recorded in the 22post HISTORY block.
+- **28post Batch 2 (2026-12-23):** a bulk resolve takes no comment (one patient's words would go on another's email); a comment too long is refused, never cut; one that cannot be saved never undoes the resolve; with a comment the reply drops "No further action is needed".
 
 ## Where I left off
-28post Batch 1 is built with its follow-on FO-28-75 (the Team table's Transfer % column) and a wider gap between the two greens, and its docs are synced; pushed on `claude/great-cray-sabpun`, no pull request (the operator has not asked), not deployed. Next: Batch 2 (the Dept Request resolve comment) when the operator starts it.
+28post Batch 2 is built and pushed on `claude/great-cray-sabpun` with Batch 1 — no pull request (the operator has not asked), not deployed. Its docs are NOT synced yet: run /sync-docs (the list is in the block). Then Batch 3 (Urgent = an urgent Dept Request) when the operator starts it; it builds on this comment, and FO-28-76 is best settled with it.
 
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.
