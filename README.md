@@ -64,7 +64,10 @@ ONE project (`web-app/`); the second project is the handbook app
     and auto-copies a CRM-friendly serialization. Department emails
     are a separate two-stage flow with preview gate. Three flag
     types (action / training / review) with EOD reminders for
-    unresolved action flags and weekly manager digests. A department
+    unresolved action flags and weekly manager digests; an Urgent flag
+    marks the department email urgent, and Escalate to manager puts the
+    note at the top of the rep's own manager's log until one of them
+    resolves it. A department
     email's send tags its note (a Close Order by reason); an OOP Order takes
     its price from the pricing sheet and says whether the address is in the
     delivery area. The

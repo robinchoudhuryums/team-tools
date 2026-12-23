@@ -371,9 +371,10 @@ hours on Team Punches and the close card; roster StartDate / EndDate bound the h
      spreadsheet whose ID is in `EMP.CALL_NOTES_SHEET_ID`, column L
      of the Employees roster). Ctrl/⌘+Shift+C saves + auto-copies a
      CRM-friendly serialization; email composer is a separate
-     two-stage flow with preview gate. Three flag types
-     (action / training / review) with EOD reminders for unresolved
-     action flags and weekly manager digests for training + review.
+     two-stage flow with preview gate. Five flags: action / training /
+     review, with EOD reminders for unresolved action flags and weekly
+     manager digests for training + review; Urgent (28post Batch 3) and
+     Escalate to manager (28post Batch 4), both below.
      Redesign: Search renders real read-only cards with a result count,
      search-term highlight, a date filter, and **Phone / TRX** field scopes
      (alongside All / Caller / Issue — INV-45); the manager Stats view is a
@@ -991,7 +992,9 @@ automatic reply and shows at the top of Expand. A request sent as **urgent** lea
 and Replies to check with an Urgent pill and a red outline, counts under Needs attention, and is
 resolved only with a comment. The department's own reply to one waits under Replies to check, and
 Resolve selected leaves it open and names it. See [p28-b2](design-decisions.md#p28-b2) and
-[p28-b3](design-decisions.md#p28-b3).
+[p28-b3](design-decisions.md#p28-b3). Since 28post Batch 4 (FO-28-77) the Audit list marks an urgent
+request too, with an Urgent column in its copy and CSV, and the overdue-request reminder and the
+managers' daily brief list urgent ones first, marked URGENT.
 
 **Batch H (operator 2026-11-02):** Issue Docs takes a **PDF file** as well as
 a written document. The manager chooses the PDF, sees its pages, and drags (or
@@ -1168,6 +1171,18 @@ flag; ticked, the email's subject starts with `[URGENT]`, a red banner leads
 its body, and the request is tracked as urgent. The managers' urgent digest and
 daily brief list only what is still unresolved. See
 [p28-b3](design-decisions.md#p28-b3).
+
+**28post Batch 4 (operator 2026-12-22):** a fifth flag, **Escalate to manager**,
+on the note form (hover it for what it does) and in a saved note's card menu. An
+escalated note shows in a purple **Escalated** box above the pinned notes, on
+the rep's Log and on their own manager's (roster column M), where it carries the
+rep's name and "Open in Team Notes". Either marks it resolved and it leaves both
+within about a minute; the card then says who resolved it. The save says who
+sees the note and whether they were emailed — at most once per note in 24 hours,
+never with the note's text, and a manager can turn that email off. A manager
+with no Call Notes log of their own still gets the box. The pill also shows in
+Search, History (with a count per day) and Team Notes. See
+[p28-b4](design-decisions.md#p28-b4).
 
 ## Metrics
 

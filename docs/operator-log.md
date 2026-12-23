@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-23 — 28post Batch 4 (Escalate to manager; urgent in more lists)
+
+Adds NO Script Property, trigger or toggle. One tab, `NoteEscalations`, appears by itself in the Time Clock spreadsheet with the first escalation. Only Team Tools needs a push and a New version (it deploys with Batches 1–3 and 5); the handbook app's copied icon file gained one icon it does not draw, so its push can wait. **Before the deploy:** check that column M of the Employees sheet names each rep's manager, because it decides who sees an escalation. Manage → Admin → Config → Team Members shows "manager: not set" or "manager: unknown" beside each rep it is missing for. **What the operator will notice:**
+- A fifth flag on the note form, "Escalate to manager", with hover text. A saved note is escalated from its card's menu.
+- An escalated note is in a purple box at the top of the rep's log and their own manager's until either marks it resolved.
+- The manager gets one email per note in 24 hours, without the note's text. Managers can turn it off under Settings → Email notifications.
+- A rep with no manager in column M is warned that only they can see the note.
+- The audit list marks urgent requests, and its copy and CSV have an Urgent column after Type.
+- The overdue-request reminder and the daily brief list urgent requests first. The reminder now stops, and Admin → System says so, if the urgent marks cannot be read.
+
 ## 2026-12-23 — 28post Batch 5 (the OOP email tool's smaller fixes)
 
 Adds NO operator state — no Script Property, tab, column or trigger. Only Team Tools needs a push and a New version (it deploys with Batches 1–3). The tutorial link opens a handbook section, so the handbook must be imported and published for it to work. **What the operator will notice:**

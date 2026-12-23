@@ -3052,6 +3052,10 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   `flags[]`. `setCallNoteFlag` (card-level toggle) also accepts
   `'urgent'` and mirrors the primary FlagType into `subformData.flags`
   so both shapes stay consistent (INV-77).
+  **Amended (28post Batch 4, 2026-12-23):** a fifth flag, `escalation`
+  ("Escalate to manager"), by the same rule as urgent: in `flags[]`, last in
+  the priority, never in the column ([p28-b4](#p28-b4)). It has its own
+  endpoint, `setCallNoteEscalation`, not `setCallNoteFlag`.
 - <a id="multi-turn-q-a-thread-on-training-notes-round-2-8g"></a>**Multi-turn Q&A thread on training notes (Round 2 · 8g).**
   Training-flagged notes carry `subformData.feedback[]` as the new
   source-of-truth array of `{ role, kind, message, at, by }` entries.
@@ -8592,7 +8596,18 @@ pick them up without re-deriving the context.
   - **FO-28-76: Resolved under Replies to check takes a comment.** It sent the same automatic reply as the other two places and was the one that could not carry words. The same dialog; Still open stays one press.
   - **The word is read on the page, and a person's press wins.** A whole word, not denied ("not urgent"). The flag goes off again if the word goes, unless the rep pressed it. Not read on the server: a note typed into a Sheet would then be flagged with nobody there to disagree.
   - **The managers' daily list holds what is unresolved.** A flagged note whose requests are all resolved drops out, and an open urgent request stays however old it is. If the requests cannot be read, every flagged note is listed and the email says so.
-  - **Not done:** the audit list and the SLA reminder do not mark urgent requests (FO-28-77). INV-618, S277.
+  - INV-618, S277.
+  - **Amended (28post Batch 4, FO-28-77, 2026-12-23): the lists that were left out now say it.** The audit list has an Urgent pill beside the type and an Urgent column in its copy and CSV; the overdue-request reminder and the managers' daily brief put urgent requests first with the word URGENT. Marks that cannot be read stop the audit list and the reminder; the brief goes out and names that section as not read. For the reminder that is a new way to fail: it used not to read them. Mailing an urgent request as an ordinary one was judged worse than a run Admin → System reports as failed.
+
+- <a id="p28-b4"></a>**28post Batch 4: a rep can escalate a call note — it stays at the top of their own log and their own manager's until either marks it resolved, and the manager gets one email about it a day (operator 2026-12-22).** The operator: a flag with hover text saying what it is, for the rep's own manager only, and no repeat emails when a rep flags and unflags.
+  - **The flag is in the note's data, like Urgent.** `'escalation'` joins `subformData.flags` and never the FlagType column. The server stamps who and when; the page cannot.
+  - **A list of ids finds the note.** `NoteEscalations` (Time Clock spreadsheet: Timestamp, NoteId, EmpId, State, By, AtMs, Detail) is append-only and holds no word of the note. Rejected: opening every rep's Sheet once a minute to look for the flag; and copying the note's text into the list, which would put patient text on the payroll spreadsheet. The text is read from the rep's Sheet for the person entitled to it.
+  - **"Own manager" is roster column M as it is now.** A rep who changes manager takes their open escalations along. No manager, or one the app does not count as a manager, is a warning on the save, not a refusal: the note is still worth keeping at the top of the rep's log. A manager's own note stays on their log and goes to their manager, if they have one.
+  - **One email per note and manager in 24 hours, claimed before it is sent.** Counting presses would not do: flag, unflag, flag is the case the operator named. The claim is a row in the same list, so two windows cannot both send, and it is given back when the send fails or the note could not be written. A manager who RESOLVED the note is told if it comes back; a rep resolving their own does not reset the day, or that would be the way round it.
+  - **The order of the two writes is chosen by what a failure leaves.** Opening writes the list first, so a note never says "Escalated" while no log can find it. Closing writes the note first, and a log leaves out a note that says it is closed.
+  - **Listed, never dropped.** A note since deleted, or in a Sheet that will not open, is on the list and says so.
+  - **The email names the rep and the call's date, nothing else.** The note may name a patient. It is one of the emails a manager can turn off in Settings; the log still shows it.
+  - **Not done:** no badge on the Notes tab and no line under Needs you (FO-28-79, the operator's to decide); archiving moves a still-escalated note out of the live tab (FO-28-80). INV-620, S279.
 
 - <a id="p28-b5"></a>**28post Batch 5: the OOP Order window and its email say less and lose nothing — a short delivery-area answer, the rep's own resolution kept, every missing field marked, the payment steps beside the order (operator 2026-12-22, with a screenshot on 2026-12-23).**
   - **The short answer is a second field.** `short` ships beside `why`. The order needs the fact and what to act on; the Reference lookup is where a rep asks why, so its text is unchanged. Rejected: shortening `why`, which would take the reasoning out of the lookup.

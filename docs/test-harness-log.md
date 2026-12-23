@@ -5717,3 +5717,14 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Editor suite:** the two `generateOOPResolutionText_` tests expect the new rows; not run.
 - **Bite-checks:** twenty-four. Twenty-one bit at once; three showed that nothing checked "close to the limit" from the window to the email. Pins added, and all three bite.
 - **NOT verified:** nothing ran in a deployed project; S278 was not walked.
+
+## 28post Batch 4 — Escalate to manager; urgent in more lists (operator 2026-12-22)
+
+- **Pure:** the "28post Batch 4" pins drive the list's fold (latest state wins, an unknown one changes nothing), the route over every column M case, the 24-hour rule with a failed send and a manager's own resolve, each endpoint's refusals, both orders of writing with a failure between them, and that no email, audit row or list row holds a word of the note. The "FO-28-77" pins drive the reminder, the brief and the audit row, and an unread mark stopping each.
+- **DOM:** four drives — the flag and its hover text on the form, the box on both logs with Mark resolved, an older list answering after a newer one, and a manager with no log of their own.
+- **The mock escalates only with `?esc=1`** (`test/visual/mock.js`), so every other Call Notes scenario is unchanged. It is the first parameter of the scenario's address; `&esc=1` is ignored.
+- **Do not add an RPC with a mock fixture to the X1 list:** that list is of the ones WITHOUT, and only shrinks.
+- **Extended, not relaxed:** the note-lease net (a seventh note action), the email-choice net, which wants the question asked in the sender itself, and the editor suite's gate list and clean-up.
+- **Visual:** eight new scenarios (`cn-esc-*`), measured clean, light and dark, at desktop, phone and pop-out width.
+- **Bite-checks:** forty. Thirty-eight bit at once; two showed a missing pin (an email recorded for a manager who turned them off; the older list). Pins added, and both bite.
+- **NOT verified:** nothing ran in a deployed project; S279 was not walked, and the editor suite was not run.

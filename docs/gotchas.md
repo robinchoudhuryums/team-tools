@@ -633,7 +633,8 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   different Sheets. Apps Script offers no lock per resource here — the web app
   runs as one user (so the user lock is one lock) and is bound to no document
   (so there is no document lock) — so the six note actions a rep makes all day
-  (submit, edit, flag, resolve, delete, pin) take a LEASE on their own Sheet:
+  (submit, edit, flag, resolve, delete, pin; since 28post Batch 4 a seventh,
+  escalate) take a LEASE on their own Sheet:
   `CN_REP_LEASE_<sheetId>` = {token, until}, checked and set under the
   ScriptLock for milliseconds, held for the save, released in `finally` by
   token. **The rule that keeps it correct:** every function that holds the
@@ -1308,6 +1309,17 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   already reaches), sends as "UMS Team Tools" from the alias when one is set,
   and the sweep now counts `replyAll` / `reply` / `forward` too. Verify: the
   F33 pin (driven + derived) and MAIL-SWEEP.
+  **AMENDED (28post Batch 4, 2026-12-23): an email CLAIMED before it is sent
+  must be given back by every failure after the claim, not only a failed
+  send.** The escalation email is limited to one per note a day by a row
+  written before the send, so that two windows cannot both send it. The first
+  draft gave the row back when the send failed and not when the NOTE could not
+  be written: the rep's retry then said "they were already emailed", and
+  nobody had been. Every exit between the claim and the send now gives it back
+  (`mailfail`). **And where one action writes two stores, choose the order by
+  what a failure between them leaves behind:** opening writes the list first
+  and closing writes the note first, so neither says something the other
+  cannot show. Verify: the "28post Batch 4" escalation pins (INV-620).
 
 <a id="g35-callnoteemail-audit-row-is-deliberately-phi-free"></a>
 
@@ -3259,6 +3271,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   (e.g. action → training) clears `Resolved` as a side-effect, so
   stale `resolved=TRUE` from a prior action cycle doesn't resurface
   if the rep flips back to action.
+  **Urgent and Escalate to manager are not in this column** (28post Batch 4
+  added the second): they live in `subformData.flags`, so a reader of
+  `FlagType` alone sees neither, and an escalation is resolved by its own
+  endpoint (`setCallNoteEscalation`), not the action-only resolve.
 
 <a id="g79-eod-digest-runs-hourly-and-matches-each"></a>
 

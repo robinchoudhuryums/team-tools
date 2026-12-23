@@ -1419,7 +1419,7 @@ entry says which it is.
     - `reconcileCallNotes` (call-notes, daily manager-tz 5am — two-way Sheets back-fill of NoteId/Timestamp/DateLocal on rows added directly in a rep's Sheet; non-destructive + idempotent, so it's harmless to run daily)
     - `sendTrainingOverdueDigest` (training, daily manager-tz 7am — per-manager nudge of overdue training (org-wide) + overdue unsigned employee docs (team-scoped per INV-122); sends nothing to a manager with nothing overdue in their scope)
     - `sendAutomationHealthDigest` (automation, daily manager-tz 9am — org-wide automation-FAILURE push to `MANAGER_EMAILS`: reuses `computeAutomationHealth_()` and emails ONLY when a check is failing (stale digest heartbeat / stale nightly reconcile = the F1 class / personal-sheet sync-fails); silent when healthy. The watcher itself writes no audit row + has no heartbeat, so verify it from the trigger list. INV-137)
-    - `sendDeptRequestReminderDigest` (DeptRequests v2, daily manager-tz 10am — PHI-free summary push to `MANAGER_EMAILS` of OPEN department requests past their SLA, grouped by dept; silent when none. Heartbeat-stamped `deptReqReminder`. INV-138)
+    - `sendDeptRequestReminderDigest` (DeptRequests v2, daily manager-tz 10am — PHI-free summary push to `MANAGER_EMAILS` of OPEN department requests past their SLA, grouped by dept, urgent ones first and marked since 28post Batch 4 — it fails, and Admin → System says so, when the urgent marks cannot be read; silent when none. Heartbeat-stamped `deptReqReminder`. INV-138)
     - `sendManagerDailyBrief` (daily manager-tz 8am — the consolidated manager morning brief behind the `managerDailyBrief` feature flag, default OFF. While off it only stamps its `managerBrief` heartbeat (installing it is harmless); while on it sends ONE per-manager branded email consolidating urgent notes / missed clock-outs / overdue training-docs-coaching / dept-SLA overdue, and those four handlers suppress their separate MANAGER emails (employee-facing reminders + weekly digests + the failure watchdog are untouched). Silent on an all-clear morning. INV-151)
     - `archiveOldTimesheetRows` (Timesheet cold-archive, daily manager-tz **6pm** — moved off 1am in cycle 8: 1am CT is mid-shift for IST/PHT and the move holds the global ScriptLock, so a large first run could starve offshore punches; 6pm CT is the all-team quiet window. MOVES Timesheet rows older than `TIMESHEET_ARCHIVE_DAYS` to a `TimesheetArchive` tab in the same ADP spreadsheet; NEVER deletes (payroll is keep-forever — no purge tier exists for it); sub-floor windows clamp UP to `TIMESHEET_ARCHIVE_MIN_DAYS` (120); no-ops while the window is 0 (the default). INV-153)
     - `runNightlySelfTest` (self-test, daily manager-tz 1am — the K-A alternative to editor-suite CI: runs `runSmokeTests` on any instance (pure logic, zero writes) and the FULL `runAllTests` suite ONLY on a confirmed dev instance (`isDevInstance_()` — BOTH `INSTANCE_LABEL` set and `INSTANCE_IS_PROD` explicitly not 'true'; unset = prod, A5). Heartbeat `selfTest`; outcome persists to Script Property `SELF_TEST_LAST_RESULT`, surfaces in Automation Health + the shell health dot + the failure digest, and a failing run also emails MANAGER_EMAILS the failed test names. INV-162)
@@ -1788,8 +1788,24 @@ entry says which it is.
   Employee Docs team scoping (INV-122): a manager sees a doc only if
   they issued it OR they are this column's value for that employee.
   Blank = only the issuer (and the employee) can see the doc — fill
-  the column for every employee who will receive docs. Header row 1;
-  no other module reads it yet.
+  the column for every employee who will receive docs. Header row 1.
+  **More reads it since:** Coaching (whose team a rep is on, 1-on-1s
+  included), the copies and notices of signed documents, a manager's
+  team-default Dashboard layout, and — 28post Batch 4 (2026-12-23) —
+  **escalated call notes**: the manager named here, and nobody else, sees
+  the note on their Call Notes log and is emailed. It is read each time, so
+  a changed cell moves a rep's open escalations to the new manager. The
+  address must be one the app counts as a manager (`MANAGER_EMAILS`). Blank,
+  the rep's own address, or an address that is not a manager means nobody
+  else sees an escalation, and the rep is told so when they save. **To
+  check everyone at once:** Manage → Admin → Config → Team Members shows
+  "manager: not set" or "manager: unknown" beside each rep it applies to. Add
+  team member asks for it; change it later in the sheet. The escalations are
+  listed in the
+  **`NoteEscalations`** tab of the same spreadsheet (Timestamp, NoteId,
+  EmpId, State, By, AtMs, Detail — ids, addresses and times, never a word of
+  the note), made by the first escalation, append-only: never edit or delete
+  a row.
 <a id="operator-employees-sheet-column-n-departments"></a>
 - **`Employees` sheet column N = `Departments`** (DeptRequests v2, INV-138) —
   a `;`/`,`-separated list of department names (matching the `DEPARTMENT_EMAILS`
