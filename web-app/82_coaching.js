@@ -206,7 +206,77 @@ function coachRowToObj_(row, ssTz) {
     noteDate: trainCellDate_(row[CO.NOTE_DATE], ssTz),
     qaFileId: String(row[CO.QA_FILE_ID] || '').trim(),
     imageKey: COACH_IMAGE_KEY_RE.test(String(row[CO.IMAGE_KEY] || '').trim()) ? String(row[CO.IMAGE_KEY]).trim() : '',
+    handbook: coachHandbookRead_(row[CO.HANDBOOK]),
   };
+}
+// ── 28post Batch 8 (operator 2026-12-22): handbook sections on a coaching item ──
+/** Pure — a heading's own handbook number ("10.19.3 Processing a payment" →
+ *  "10.19.3"), or ''. The number is what a link keeps: a heading's words change
+ *  more often than its number, and the reader finds a heading by either. */
+function coachHandbookNum_(heading) {
+  const m = /^((?:\d{1,2}|[A-C])(?:\.(?:\d{1,2}|[A-Z]))+)(?:\s|$)/.exec(String(heading || '').trim());
+  return m ? m[1] : '';
+}
+/** Pure — the sections a page asked for, matched against the handbook itself.
+ *  Each must be a PUBLISHED handbook section, and a part must be a heading in
+ *  it; the title stored is the handbook's, never the page's. One that is not
+ *  there refuses the save by name — a link to nothing in a permanent record is
+ *  worse than asking again. → { list } or { error }. */
+function coachHandbookResolve_(picks, index) {
+  const want = Array.isArray(picks) ? picks : [];
+  const list = [], seen = {}, byId = {};
+  (index || []).forEach(function (it) { if (it && it.id) byId[it.id] = it; });
+  const missing = function (id, anchor) {
+    return { error: 'Section ' + (anchor || id.replace(/^man-/, '').replace(/-/g, '.')) + ' is not in the published handbook. Remove it and pick another.' };
+  };
+  for (let i = 0; i < want.length; i++) {
+    const id = String((want[i] && want[i].id) || '').trim();
+    const anchor = String((want[i] && want[i].anchor) || '').trim();
+    if (!KB_MANUAL_ID_RE.test(id) || !/^[A-Za-z0-9.\-]{0,200}$/.test(anchor)) return { error: 'Pick the section from the handbook search.' };
+    const it = byId[id];
+    if (!it || it.status === KB_STATUS_DRAFT) return missing(id, anchor);
+    const title = String(it.title || id);
+    let ref = { id: id, anchor: '', title: title };
+    // A part named by its section's own number IS the section.
+    if (anchor && anchor !== coachHandbookNum_(title)) {
+      const part = (it.sections || []).filter(function (s) {
+        return s.heading && (s.anchor === anchor || coachHandbookNum_(s.heading) === anchor);
+      })[0];
+      if (!part) return missing(id, anchor);
+      const head = String(part.heading).replace(/[*`]/g, '').trim(), num = coachHandbookNum_(head);
+      ref = { id: id, anchor: num || part.anchor, title: num ? head : title + ' \u2014 ' + head };
+    }
+    const key = ref.id + '#' + ref.anchor;
+    if (seen[key]) continue;
+    seen[key] = 1;
+    list.push(ref);
+  }
+  if (list.length > COACH_HANDBOOK_MAX) return { error: 'At most ' + COACH_HANDBOOK_MAX + ' handbook sections on one item.' };
+  return { list: list };
+}
+/** The same, over the live handbook (the Reference search's cached index).
+ *  Nothing asked for reads nothing. A handbook that cannot be read refuses the
+ *  save and says so, with the way round it. */
+function coachHandbookPick_(picks) {
+  if (!Array.isArray(picks) || !picks.length) return { list: [] };
+  let index;
+  try { index = kbSearchIndex_(); }
+  catch (e) {
+    return { error: 'The handbook could not be read, so its sections could not be added. Try again, or remove them to log this without them.' };
+  }
+  return coachHandbookResolve_(picks, index);
+}
+/** Pure — the stored cell → [{id, anchor, title}]. Blank (every older row), or
+ *  a cell a person changed by hand into something else, reads as none. */
+function coachHandbookRead_(cell) {
+  const s = String(cell || '').trim();
+  if (!s) return [];
+  let a;
+  try { a = JSON.parse(s); } catch (e) { return []; }
+  return (Array.isArray(a) ? a : []).filter(function (r) { return r && KB_MANUAL_ID_RE.test(String(r.id || '')); })
+    .slice(0, COACH_HANDBOOK_MAX).map(function (r) {
+      return { id: String(r.id), anchor: String(r.anchor || ''), title: String(r.title || r.id) };
+    });
 }
 /** Bounded id-column lookup → { rowIdx, item } or null (the findEmpDocRow_ pattern). */
 function findCoachingRow_(coachId) {
@@ -248,13 +318,20 @@ function createCoaching(payload) {
   // Cycle 26 F44: the validation and the screenshot's decode-and-hash change
   // nothing, so they run BEFORE the project lock (g17) — only the store and
   // the append are inside it.
-  let v, image = null;
+  let v, image = null, handbook = [];
   try {
     v = coachValidate_(payload);
     if (!v.ok) return { success: false, error: v.error };
     if (payload && payload.image) {
       image = coachImageItem_(payload.image);
       if (image.error) return { success: false, error: image.error };
+    }
+    // 28post Batch 8: the handbook is read before the lock too (g17). Praise
+    // carries no coaching point, so it carries no sections either.
+    if (v.item.severity !== 'praise') {
+      const hb = coachHandbookPick_(payload && payload.handbook);
+      if (hb.error) return { success: false, error: hb.error };
+      handbook = hb.list;
     }
   } catch (err) { return { success: false, error: err.message }; }
   const lock = LockService.getScriptLock();
@@ -276,9 +353,10 @@ function createCoaching(payload) {
       coachId, target.id, target.name, v.item.patientTRX, v.item.severity,
       v.item.whatHappened, v.item.whatShould, v.item.noteId, 'open',
       callerEmp.email, ts, '', '', '', '', v.item.followUpAt, '', v.item.noteDate, v.item.qaFileId, image ? image.key : '',
+      handbook.length ? JSON.stringify(handbook) : '',
     ]], COACH_TEXT_IDX);
     writeAuditLog_(callerEmp, 'CoachingCreate', fmtDate_(now), '', false, 0,
-      'coachId=' + coachId + '; empId=' + target.id + '; severity=' + v.item.severity + (image ? '; screenshot=yes' : ''), callerEmp.email);
+      'coachId=' + coachId + '; empId=' + target.id + '; severity=' + v.item.severity + (image ? '; screenshot=yes' : '') + (handbook.length ? '; handbookSections=' + handbook.length : ''), callerEmp.email);
     pendingTasksBust_(target.id);   // follow-up to T10 (cycle 22): a new item to acknowledge
     result = { success: true, coachId: coachId };
     if (v.item.severity === 'critical') {

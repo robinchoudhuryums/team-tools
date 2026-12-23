@@ -167,6 +167,9 @@ const HB_FAILED = "setTimeout(function(){ HB_SO.setUp = undefined; HB_SO.signoff
   " hbPaintCounts_(); hbPatchHome_(); hbShelfView_('me'); }, 300)";
 const HB_SUGGEST = "setTimeout(function(){ var b=document.querySelector('[data-kb-man-fb=\"suggest\"]'); if(b){ b.disabled=false; MANUAL_HOST.suggestEdit(b); } }, 300)";
 
+// 28post Batch 8: the coaching composer — one section linked from a first search, the list still open under it.
+const B8_PICK = "coachOpenDrawer_(null); document.getElementById('coach-hb-q').value = 'waiting'; coachHbSearch_();"
+  + " setTimeout(function () { document.querySelector('[data-coach-hb-pick]').click(); document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 400)";
 const SCENARIOS = [
   // HB1.4 — the handbook app (handbook-app/): its home (first visit, and with a
   // department chosen), a section by link, search, the phone contents and the
@@ -487,6 +490,12 @@ const SCENARIOS = [
   // Batch F (operator 2026-11-02): the 1-on-1 log dialog (wide and phone) and a coaching item's screenshot.
   ['coaching-1on1-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenOneOnOne_('E-1042')"],
   ['coaching-1on1-dark-mobile',  { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', "coachOpenOneOnOne_('E-1042')"],
+  // 28post Batch 8: the composer with handbook sections picked and more found (wide, phone, dark), and a number with no such part.
+  ['coaching-handbook-light-wide',  { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B8_PICK],
+  ['coaching-handbook-dark-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'dark', '', B8_PICK],
+  ['coaching-handbook-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '', B8_PICK],
+  ['coaching-handbook-number-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '',
+    "coachOpenDrawer_(null); COACH_HB.tree = [{ id: 'man-0-2', title: '0.2 Status update for a DME order', status: 'published' }]; document.getElementById('coach-hb-q').value = '0.2.9'; coachHbSearch_(); setTimeout(function () { document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 300)"],
   ['coaching-shot-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenImage_('c1')"],
   // Batch H (operator 2026-11-02): a PDF document — signing it with its boxes (wide and phone), its
   // certificate, and the manager drawing a box on a chosen PDF (the post hook feeds the fixture PDF in).

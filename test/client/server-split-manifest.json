@@ -6836,6 +6836,26 @@
     "renderOopSheetOrderHtml_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 8: handbook sections on a coaching item — the trailing HandbookJson column, coachHandbookResolve_/Pick_/Read_/Num_, createCoaching finds each section before the lock",
+   "added": [
+    "COACH_HANDBOOK_MAX",
+    "coachHandbookNum_",
+    "coachHandbookPick_",
+    "coachHandbookRead_",
+    "coachHandbookResolve_"
+   ],
+   "removed": [],
+   "changed": [
+    "CO",
+    "COACH_HEADERS",
+    "COACH_TEXT_IDX",
+    "coachRowToObj_",
+    "createCoaching"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7573,17 +7593,22 @@
   "CO": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "331d808ca09777be"
+   "sha": "078acf0bcb41ea6e"
   },
   "COACH_CADENCE_MAX": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "9501399506be52f2"
   },
+  "COACH_HANDBOOK_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "78505e3eb80f3d40"
+  },
   "COACH_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "59ee9880fefb7cd6"
+   "sha": "f7ca0d45471ecbd9"
   },
   "COACH_IMAGES_TAB": {
    "file": "00_config.js",
@@ -7663,7 +7688,7 @@
   "COACH_TEXT_IDX": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c04e4ca8911a33e0"
+   "sha": "5a37f526d1583ac5"
   },
   "COACH_TEXT_MAX": {
    "file": "00_config.js",
@@ -12395,6 +12420,26 @@
    "kind": "function",
    "sha": "f89c579b0a9e2df8"
   },
+  "coachHandbookNum_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "199a325936d698c7"
+  },
+  "coachHandbookPick_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "c53669a4cd89e96b"
+  },
+  "coachHandbookRead_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "cc624aa2cba6fab7"
+  },
+  "coachHandbookResolve_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "642b551da5f8f76b"
+  },
   "coachImageItem_": {
    "file": "82_coaching.js",
    "kind": "function",
@@ -12513,7 +12558,7 @@
   "coachRowToObj_": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "76b870e7f808c9c3"
+   "sha": "4cf6f5b1fc4020aa"
   },
   "coachSendMail_": {
    "file": "82_coaching.js",
@@ -12633,7 +12678,7 @@
   "createCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "079b6c414ebda188"
+   "sha": "a2e11dfcf4bf8154"
   },
   "createFormToken": {
    "file": "61_forms.js",

@@ -21239,8 +21239,8 @@ console.log('\ndesign handoff PR 4 — Coaching');
 
 test('PR4-1: server contract — 19 trailing-column headers ↔ CO indices, validate accepts the new fields, reply only on the open→acked transition, praise never counts as open, voided capped + reported', () => {
   const headers = arrayLiteral_(codeSrc, 'COACH_HEADERS');
-  assert.strictEqual(headers.join('|'), ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey'].join('|'),
-    'the five PR-4 columns are TRAILING (back-compat like CN_HEADERS — operator decision 2), and Batch F\'s ImageKey after them');
+  assert.strictEqual(headers.join('|'), ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson'].join('|'),
+    'the five PR-4 columns are TRAILING (back-compat like CN_HEADERS — operator decision 2), then Batch F\'s ImageKey, then 28post Batch 8\'s HandbookJson');
   const coSrc = /const CO = \{([^}]*)\};/.exec(codeSrc)[1];
   const co = {}; [...coSrc.matchAll(/(\w+):\s*(\d+)/g)].forEach((m) => { co[m[1]] = +m[2]; });
   assert.strictEqual(Object.keys(co).length, headers.length, 'CO names every header');
@@ -21479,7 +21479,7 @@ test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks st
   assert.ok(/\.acknowledgeCoaching\(coachId, reply\)/.test(ack) && /_coachAckInFlight\[coachId\]/.test(ack), 'the reply rides the ack RPC behind the in-flight guard');
   // CSS: the board drops the Mix + Last columns at ≤720px (A2), the reveal-able rows carry their [hidden] companions, acked cards dim.
   assert.ok(/@media \(max-width: 1023px\) \{\s*\.coach-board \.m-table th:nth-child\(2\), \.coach-board \.m-table td:nth-child\(2\),\s*\.coach-board \.m-table th:nth-child\(4\), \.coach-board \.m-table td:nth-child\(4\) \{ display:none; \}/.test(co), 'two board columns drop at ≤720px');
-  assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
+  assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\], #coach-hb-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
   assert.ok(/\.coach-card\.is-acked \{ background: var\(--paper-2\); \}/.test(co), 'acked cards recede without disappearing — shaded, not faded, since FO-26-63 (the fade took their meta below AA)');
   assert.ok(/@media \(max-width: 540px\) \{ \.coach-kpis \{ grid-template-columns:repeat\(2, 1fr\); \} \}/.test(co), 'the KPI strip goes 2×2 on a phone');
   // The drawer is the shared side-anchored variant, named by its heading (A14).
@@ -35946,7 +35946,7 @@ test('HR-1 + CN-7 (cycle 23): the free-text columns of notes, documents and coac
   const name = (h, idx) => idx.map((i) => arrayLiteral_(codeSrc, h)[i]).join(',');
   assert.strictEqual(name('CN_HEADERS', ctx.CN_TEXT_IDX), 'Callback,Caller,Relationship,PatientAndTRX,Issue,TransferredTo,Resolution', 'the note text columns, by header');
   assert.strictEqual(name('EMPDOC_HEADERS', ctx.EMPDOC_TEXT_IDX), 'Title,BodyMd,VoidReason', 'the doc text the content hash covers');
-  assert.strictEqual(name('COACH_HEADERS', ctx.COACH_TEXT_IDX), 'PatientTRX,WhatHappened,WhatShould,VoidReason,RepResponse');
+  assert.strictEqual(name('COACH_HEADERS', ctx.COACH_TEXT_IDX), 'PatientTRX,WhatHappened,WhatShould,VoidReason,RepResponse,HandbookJson');
   assert.deepStrictEqual(Array.from(ctx.CN_TEXT_IDX, (x, i) => x - ctx.CN_TEXT_IDX[0] - i), [0, 0, 0, 0, 0, 0, 0], 'contiguous — the edit writes them as one range');
   const submit = stripJsComments_(extractRawFunction('Code.js', 'submitCallNote'));
   assert.ok(/const newRowIndex = appendRowsTextSafe_\(sheet, \[row\], CN_TEXT_IDX\);/.test(submit) && !/appendRow\(/.test(submit), 'THE REGRESSION (CN-7): a callback "0123" lost its zero');
@@ -44832,7 +44832,7 @@ test('Batch F: the screenshot — stored BEFORE the coaching row and only then n
       getHrDocsSS_: () => ({ getSheetByName: () => (opts.noTab ? null : { getLastRow: () => 1 }) }),
       kbImageTabServe_: (sh, keys, spec) => { log.spec = spec; return opts.serve || { images: {}, missing: keys, failed: [] }; },
       CacheService: { getScriptCache: () => { log.cacheTouched = true; return {}; } } });
-    ['kbImageItem_', 'coachImageItem_', 'createCoaching', 'getCoachingImage'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    ['kbImageItem_', 'coachImageItem_', 'coachHandbookPick_', 'createCoaching', 'getCoachingImage'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
     return { c, log };
   };
   const png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -63934,6 +63934,115 @@ test('28post B7: the preview\'s side reads the server\'s own picture row back in
   assert.ok(/is-sm/.test(c.cnOopThumbHtml_(B7_K2)) && /is-md/.test(c.cnOopThumbHtml_(B7_K2, 'md')));
   [['md', '72px'], ['lg', '148px'], ['mail', '220px']].forEach(([k, w]) => assert.ok(src.indexOf('.cn-oopo-thumb.is-' + k + ' { width: ' + w) > 0, k));
   assert.ok(/width="220"/.test(html), 'the same width as the preview\'s');
+});
+
+console.log('\n28post Batch 8 — handbook sections on a coaching item');
+/** The server side of the links, over a small handbook built by the REAL index builder. */
+function b8hCtx_(extra) {
+  const c = { console };
+  vm.createContext(c);
+  ['KB_HEADERS', 'KB', 'KB_STATUS_DRAFT', 'KB_STATUS_PUBLISHED', 'KB_MANUAL_ID_RE', 'COACH_HANDBOOK_MAX', 'COACH_HEADERS', 'CO', 'COACH_TEXT_IDX', 'COACH_IMAGE_KEY_RE'].forEach((n) => {
+    const m = new RegExp('^const ' + n + '\\s*=[\\s\\S]*?;', 'm').exec(codeSrc);
+    if (m) vm.runInContext(m[0].replace('const ', 'var '), c);
+  });
+  ['kbSlug_', 'kbSplitSections_', 'kbRowStatus_', 'kbBuildSearchIndex_', 'coachHandbookNum_', 'coachHandbookResolve_', 'coachHandbookPick_', 'coachHandbookRead_']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const row = (id, title, body, status) => { const r = Array(c.KB_HEADERS.length).fill(''); r[c.KB.ID] = id; r[c.KB.TITLE] = title; r[c.KB.DEPARTMENT] = 'Chapter'; r[c.KB.TYPE] = 'article'; r[c.KB.BODY_MD] = body; r[c.KB.STATUS] = status || 'published'; return r; };
+  c.index = c.kbBuildSearchIndex_([
+    row('man-10-19', '10.19 Payments', 'Intro.\n\n## 10.19.2 Refunds\n\nA.\n\n### 10.19.3 Processing a `payment`\n\nB.\n\n```\n## 10.19.9 In a fence\n```'),
+    row('man-c-3', 'Card 3 — PAP', 'x\n\n## PAP compliance\n\ny\n\n## Coverage\n\nz\n\n## Coverage\n\nagain'),
+    row('man-5-2', '5.2 PAK', 'draft', 'draft'),
+    row('kb-1', 'An article', '## 10.19.3 Not the handbook\n\nx')]);
+  return Object.assign(c, extra || {});
+}
+
+test('28post B8: a linked section is looked up in the handbook — the title kept is the handbook\'s, a part is found by its number or its slug, the same one twice is one, and anything not published there refuses by name (driven over the real index builder)', () => {
+  const c = b8hCtx_(), R = (picks) => JSON.parse(JSON.stringify(c.coachHandbookResolve_(picks, c.index)));
+  assert.deepStrictEqual(R([{ id: 'man-10-19', anchor: '', title: '<b>mine</b>' }, { id: 'man-10-19', anchor: '10.19.3', title: 'mine' }]).list,
+    [{ id: 'man-10-19', anchor: '', title: '10.19 Payments' }, { id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' }], 'never the page\'s title; no Markdown marks');
+  const slug = c.index[0].sections.filter((s) => /10\.19\.3/.test(s.heading))[0].anchor;
+  assert.ok(slug && slug !== '10.19.3', 'fixture: a search hit names a slug');
+  assert.deepStrictEqual(R([{ id: 'man-10-19', anchor: slug }, { id: 'man-10-19', anchor: '10.19.3' }, { id: 'man-10-19', anchor: '10.19' }, { id: 'man-10-19' }]).list.map((r) => r.anchor), ['10.19.3', ''],
+    'a slug and its number are one link; a section named by its own number is the section');
+  assert.deepStrictEqual(R([{ id: 'man-c-3', anchor: 'coverage-2' }]).list, [{ id: 'man-c-3', anchor: 'coverage-2', title: 'Card 3 — PAP — Coverage' }], 'a heading with no number says which section it is in');
+  assert.deepStrictEqual(R(null), { list: [] });
+  [[{ id: 'man-10-19', anchor: '10.19.9' }, /^Section 10\.19\.9 is not in the published handbook/, 'a line in a code block is no heading'],
+    [{ id: 'man-10-19', anchor: '10.19.99' }, /10\.19\.99/, 'a part it does not have'], [{ id: 'man-5-2' }, /^Section 5\.2 /, 'a draft'], [{ id: 'man-9-9' }, /^Section 9\.9 /, 'no such section'],
+    [{ id: 'kb-1', anchor: '10.19.3' }, /Pick the section from the handbook search/, 'a Reference article is not the handbook'], [{ id: 'man-10-19', anchor: '"><b>' }, /Pick the section/, 'not an anchor']]
+    .forEach(([pick, re, why]) => { const r = R([{ id: 'man-c-3' }, pick]); assert.ok(re.test(r.error || '') && !r.list, why + ': ' + JSON.stringify(r)); });
+  const parts = ['', 'pap-compliance', 'coverage', 'coverage-2'].map((a) => ({ id: 'man-c-3', anchor: a })).concat([{ id: 'man-10-19' }]);
+  assert.strictEqual(R(parts).list.length, 5);
+  assert.ok(/At most 5/.test(R(parts.concat([{ id: 'man-10-19', anchor: '10.19.2' }])).error));
+});
+
+test('28post B8: the stored cell is read back checked — blank (every older row), broken or hand-edited text is no sections, and only handbook ids survive (driven)', () => {
+  const c = b8hCtx_(), read = (v) => JSON.parse(JSON.stringify(c.coachHandbookRead_(v)));
+  const one = { id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' };
+  assert.deepStrictEqual(read(JSON.stringify([one, { id: 'kb-1', title: 'x' }, null, { id: 'man-5-2' }])), [one, { id: 'man-5-2', anchor: '', title: 'man-5-2' }]);
+  ['', null, undefined, 'see 10.19', '{', '{"id":"man-1-1"}', 'null'].forEach((v) => assert.deepStrictEqual(read(v), [], String(v)));
+  assert.strictEqual(read(JSON.stringify(Array(9).fill(one))).length, 5);
+});
+
+test('28post B8: createCoaching reads the handbook BEFORE the lock and only when sections were picked, writes them in the last column as text, keeps the audit row to a count; an unknown section or a handbook that cannot be read logs nothing; praise carries none (driven)', () => {
+  const run = (sev, payload, readFails) => {
+    const log = { order: [], rows: [], audit: [] };
+    const c = b8hCtx_({ COACH_TAB: 'Coaching', COACH_SEV_LABELS: {}, CONFIG: { TIMEZONE: 'UTC' },
+      getEmployeeInfo_: () => ({ id: 'M1', email: 'm@x', isManager: true }), lookupEmployeeById_: () => ({ id: 'E1', name: 'Amy' }),
+      LockService: { getScriptLock: () => ({ waitLock() { log.order.push('lock'); }, releaseLock() { log.order.push('unlock'); } }) },
+      coachValidate_: () => ({ ok: true, item: { empId: 'E1', severity: sev, whatHappened: 'w', whatShould: '', patientTRX: '', noteId: '', followUpAt: '', noteDate: '', qaFileId: '' } }),
+      getOrCreateEmpDocSheet_: () => ({}), appendRowsTextSafe_: (sh, rows, idx) => { log.order.push('row'); log.rows.push(rows[0]); log.idx = idx; },
+      Utilities: { getUuid: () => 'cid' }, fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (...a) => log.audit.push(a.slice(1).join('|')), pendingTasksBust_: () => {} });
+    c.kbSearchIndex_ = () => { log.order.push('handbook'); if (readFails) throw new Error('no KB'); return c.index; };
+    vm.runInContext(extractRawFunction('Code.js', 'createCoaching'), c);
+    return { r: JSON.parse(JSON.stringify(c.createCoaching(payload))), log, c };
+  };
+  let t = run('minor', { handbook: [{ id: 'man-10-19', anchor: '10.19.3' }] });
+  assert.ok(t.r.success, JSON.stringify(t.r));
+  assert.deepStrictEqual(t.log.order, ['handbook', 'lock', 'row', 'unlock'], 'read before the lock (g17)');
+  assert.strictEqual(t.log.rows[0].length, t.c.COACH_HEADERS.length);
+  assert.deepStrictEqual(JSON.parse(t.log.rows[0][t.c.CO.HANDBOOK]), [{ id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' }]);
+  assert.ok(t.log.idx.indexOf(t.c.CO.HANDBOOK) >= 0 && t.c.CO.HANDBOOK === t.c.COACH_HEADERS.length - 1, 'a text cell, the last column');
+  assert.ok(/handbookSections=1/.test(t.log.audit.join()) && !/man-10|Processing/.test(t.log.audit.join()), t.log.audit.join());
+  t = run('minor', {});
+  assert.deepStrictEqual([t.r.success, t.log.order, t.log.rows[0][t.c.CO.HANDBOOK]], [true, ['lock', 'row', 'unlock'], ''], 'nothing picked: the handbook is not read, the cell stays blank');
+  assert.ok(!/handbook/.test(t.log.audit.join()));
+  t = run('minor', { handbook: [{ id: 'man-9-9' }] });
+  assert.ok(/9\.9 is not in the published handbook/.test(t.r.error) && !t.log.rows.length && t.log.order.indexOf('lock') < 0, 'refused by name, nothing logged');
+  t = run('critical', { handbook: [{ id: 'man-10-19' }] }, true);
+  assert.ok(/could not be read/.test(t.r.error) && /remove them to log this without them/.test(t.r.error) && !t.log.rows.length, 'said, with the way round it — never logged without them in silence (g53)');
+  t = run('praise', { handbook: [{ id: 'man-10-19' }] });
+  assert.deepStrictEqual([t.r.success, t.log.order, t.log.rows[0][t.c.CO.HANDBOOK]], [true, ['lock', 'row', 'unlock'], '']);
+});
+
+test('28post B8: the rows offered — one per section or part, a slug hit and its number the same pick the server keeps, a caller\'s words never shown as a heading, drafts and Reference articles left out; a typed number offers only parts the section has (driven)', () => {
+  const c = b8hCtx_(), src = fs.readFileSync(path.join(PA_WEB, 'train/script_coaching.html'), 'utf8');
+  c.kbIsManualId_ = (id) => /^man-/.test(id);
+  ['coachHbNum_', 'coachHbRows_', 'coachHbSectionRows_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const J = (x) => JSON.parse(JSON.stringify(x)), hit = (o) => Object.assign({ id: 'man-10-19', title: '10.19 Payments', status: 'published', heading: '', anchor: '' }, o);
+  const rows = J(c.coachHbRows_([hit({ heading: '10.19.3 Processing a `payment`', anchor: '10-19-3-processing-a-payment' }), hit({ router: true, heading: 'The caller said “refund”', anchor: '10.19.3' }),
+    hit({ router: true, heading: 'The caller said “x”', anchor: '10.19.2' }), hit({ anchor: '10.19' }), hit({ id: 'man-c-3', title: 'Card 3 — PAP', heading: 'Coverage', anchor: 'coverage' }),
+    hit({ id: 'man-5-2', status: 'draft' }), hit({ id: 'kb-1' })]));
+  assert.deepStrictEqual(rows.map((r) => [r.id, r.anchor, r.label]), [['man-10-19', '10.19.3', '10.19.3 Processing a payment'], ['man-10-19', '10.19.2', '10.19.2 (in 10.19 Payments)'],
+    ['man-10-19', '', '10.19 Payments'], ['man-c-3', 'coverage', 'Card 3 — PAP — Coverage']]);
+  assert.deepStrictEqual(J(c.coachHbRows_([hit({ router: true, heading: 'The caller said “refund”', anchor: '10.19.3' }), hit({ heading: '10.19.3 Processing', anchor: 'x' })])).map((r) => r.label), ['10.19.3 Processing'],
+    'the caller\'s phrase came first (the router always does): the part still shows its heading');
+  // Every row offered is one the server takes, and keeps under the same key.
+  const kept = J(c.coachHandbookResolve_(rows, c.index));
+  assert.deepStrictEqual((kept.list || []).map((r) => r.id + '#' + r.anchor), rows.map((r) => r.key), JSON.stringify(kept));
+  const item = { id: 'man-10-19', title: '10.19 Payments', bodyMd: 'I.\n\n## 10.19.2 Refunds\n\n```\n## 10.19.9 In a fence\n```\n\n### 10.19.3 Processing\n\n## Notes' };
+  const S = (part) => { const g = J(c.coachHbSectionRows_(item, part)); return [g.rows.map((r) => r.anchor), g.missing]; };
+  assert.deepStrictEqual([S(''), S('10.19'), S('10.19.3'), S('10.19.99')], [[['', '10.19.2', '10.19.3'], false], [['', '10.19.2', '10.19.3'], false], [['10.19.3'], false], [['', '10.19.2', '10.19.3'], true]]);
+  // One number rule on both sides, one limit on both sides.
+  ['10.19.3 X', '10.B Y', 'A.1 Z', 'Card 3 — PAP', '2026 rates', '10.19', '10.19.3-x', '1.2.3.4 deep', 'D.1 no'].forEach((t) => assert.strictEqual(c.coachHbNum_(t), c.coachHandbookNum_(t), t));
+  assert.strictEqual(/var COACH_HB_MAX = (\d+);/.exec(src)[1], String(c.COACH_HANDBOOK_MAX));
+});
+
+test('28post B8: the picker\'s search is the handbook\'s published sections and never counts toward the search signal; the recap email says nothing of the sections; the drawer\'s section is hidden for praise', () => {
+  const co = stripJsComments_(fs.readFileSync(path.join(PA_WEB, 'train/script_coaching.html'), 'utf8'));
+  const s = extractFnFrom(co, 'coachHbSearch_');
+  assert.ok(/\.searchReference\(q\.substring\(0, 250\), \{ publishedOnly: true, manualOnly: true \}\)/.test(s) && !/signal/.test(s));
+  assert.ok(!/handbook/i.test(stripJsComments_(extractRawFunction('Code.js', 'sendCoachingRecapDigest'))), 'operator 2026-12-22: not in the recap at first');
+  assert.ok(/if \(hbw\) hbw\.hidden = praise;/.test(extractFnFrom(co, 'coachSetKind_')));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

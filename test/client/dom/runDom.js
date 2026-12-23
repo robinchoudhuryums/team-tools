@@ -21508,3 +21508,107 @@ test('FO-28-79 DOM: resolving a note drops the Needs-you answer kept on the page
   assert.ok(h.read('CN_ESC_BADGE').soon, 'asked soon');
   assert.strictEqual(asked(), n, 'not on the spot: a burst of changes is one read');
 });
+
+/** 28post Batch 8 — the coaching board with an open composer, ready to pick handbook sections. */
+const b8Boot_ = (more, items) => {
+  const h = fBootCoach_(fOO_, items || [], more);
+  h.click('#coach-open-drawer');
+  h.type = (v) => { const q = h.$('#coach-hb-q'); q.value = v; q.dispatchEvent(new h.window.Event('input', { bubbles: true })); h.flushTimers(); };
+  h.rows = () => h.$$('[data-coach-hb-pick]').map((b) => b.querySelector('.coach-hb-row-t').textContent + '|' + b.getAttribute('aria-pressed'));
+  h.picked = () => h.$$('.coach-hb-pick').map((b) => b.textContent.trim());
+  h.say = () => h.$('#coach-hb-status').textContent;
+  return h;
+};
+const b8Hit_ = (o) => Object.assign({ id: 'man-10-19', title: '10.19 Payments', status: 'published', heading: '', anchor: '' }, o);
+const b8Tree_ = { items: [{ id: 'man-10-19', title: '10.19 Payments', department: 'Chapter 10', status: 'published' }, { id: 'man-5-2', title: '5.2 PAK', department: 'Chapter 5', status: 'draft' }] };
+
+test('28post B8 DOM: search, link, unlink — a result is a toggle pressed in place, a chosen section is a chip with its own Remove, the save sends ids only; a sixth is refused in words; picking counts as typed work (driven)', async () => {
+  const sent = [];
+  const h = b8Boot_({ getReferenceTree: () => b8Tree_, createCoaching: (p) => { sent.push(p); return { success: true, coachId: 'c9' }; },
+    searchReference: () => ({ results: [b8Hit_({ heading: '10.19.3 Processing <a> payment', anchor: '10-19-3-x' }), b8Hit_({})].concat([1, 2, 3, 4].map((n) => b8Hit_({ id: 'man-c-' + n, title: 'Card ' + n })), [b8Hit_({ id: 'kb-1', title: 'An article' })]) }) });
+  assert.ok(h.$('label[for="coach-hb-q"]') && h.$('#coach-hb-status').getAttribute('role') === 'status', 'named, and its status is announced');
+  h.type('payment');
+  assert.deepStrictEqual(h.rows(), ['10.19.3 Processing <a> payment|false', '10.19 Payments|false', 'Card 1|false', 'Card 2|false', 'Card 3|false', 'Card 4|false']);
+  const first = h.$('[data-coach-hb-pick]');
+  first.focus(); first.click();
+  assert.ok(h.document.activeElement === first && first.isConnected && first.getAttribute('aria-pressed') === 'true', 'changed in place: the keyboard stays where it was (g141)');
+  assert.deepStrictEqual(h.picked(), ['10.19.3 Processing <a> payment']);
+  first.click();
+  assert.deepStrictEqual([h.picked(), first.getAttribute('aria-pressed')], [[], 'false'], 'pressed again: unlinked');
+  h.$$('[data-coach-hb-pick]').forEach((b) => b.click());
+  assert.strictEqual(h.picked().length, 5);
+  assert.ok(/At most 5 sections/.test(h.say()), h.say());
+  assert.strictEqual(h.$$('[data-coach-hb-pick]')[5].getAttribute('aria-pressed'), 'false');
+  // A new search keeps what is linked, and shows it as linked.
+  h.type('payments');
+  assert.deepStrictEqual([h.picked().length, h.rows()[0].split('|')[1], h.rows()[5].split('|')[1]], [5, 'true', 'false']);
+  const rm = h.$('[data-coach-hb-remove="man-c-1#"]');
+  assert.strictEqual(rm.getAttribute('aria-label'), 'Remove Card 1');
+  rm.click();
+  assert.ok(h.document.activeElement === h.$('#coach-hb-q') && h.picked().length === 4, 'the pressed button is gone: focus goes to the search box');
+  h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'what happened';
+  h.click('#coach-go');
+  await tick(); h.flushTimers();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent[0].handbook)), [{ id: 'man-10-19', anchor: '10.19.3' }, { id: 'man-10-19', anchor: '' }, { id: 'man-c-2', anchor: '' }, { id: 'man-c-3', anchor: '' }]);
+  // Praise has no coaching point, so none are sent — and coming back they are still there.
+  h.click('#coach-open-drawer');
+  assert.deepStrictEqual(h.picked(), [], 'a new item starts with none');
+  h.type('payment'); h.$('[data-coach-hb-pick]').click();
+  h.click('[data-coach-kind="praise"]');
+  assert.ok(h.$('#coach-hb-wrap').hidden);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('coachHbToSend_')())), []);
+  h.click('[data-coach-kind="coaching"]');
+  assert.ok(!h.$('#coach-hb-wrap').hidden && h.picked().length === 1);
+});
+
+test('28post B8 DOM: an answer to an older search, or to a composer that was closed, paints nothing; a failed search is not "no matches" and never repeats what was typed; a typed number reads that section and offers only its real parts (driven)', async () => {
+  const h = b8Boot_({ getReferenceTree: () => b8Tree_ });
+  h.type('refund');
+  h.type('payment');
+  const mode = (m) => h.run.pending(m);
+  const answer = (c, v) => { c.resolved = true; c.success(v); };
+  assert.strictEqual(mode('searchReference').length, 2);
+  assert.ok(/Searching/.test(h.say()));
+  const two = mode('searchReference');
+  answer(two[1], { results: [b8Hit_({})] });
+  answer(two[0], { results: [] });
+  assert.deepStrictEqual([h.rows(), h.say()], [['10.19 Payments|false'], ''], 'the older answer is dropped');
+  h.type('Mrs Jones owes');
+  h.run.flushFailure(new Error('x Mrs Jones'), 'searchReference');
+  assert.ok(/could not be searched/.test(h.say()) && !/No handbook section|Jones/.test(h.say()) && !h.rows().length, h.say());
+  h.type('zzz'); h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/No handbook section matches/.test(h.say()));
+  h.type('z');
+  assert.deepStrictEqual([h.say(), mode('searchReference').length], ['', 0], 'one letter asks nothing');
+  const body = 'I.\n\n## 10.19.2 Refunds\n\n## 10.19.3 Processing';
+  h.type('10.19.3');
+  assert.deepStrictEqual([mode('searchReference').length, mode('getReferenceItem').length], [0, 1], 'a number reads its section, not the search');
+  h.run.flushSuccess({ id: 'man-10-19', title: '10.19 Payments', type: 'article', bodyMd: body }, 'getReferenceItem');
+  assert.deepStrictEqual(h.rows(), ['10.19.3 Processing|false']);
+  h.type('10.19.9');
+  h.run.flushSuccess({ id: 'man-10-19', title: '10.19 Payments', type: 'article', bodyMd: body }, 'getReferenceItem');
+  assert.deepStrictEqual([h.rows().length, /There is no 10\.19\.9/.test(h.say())], [3, true], 'said, with what the section does have');
+  h.type('payment');
+  const late = mode('searchReference')[0];
+  h.read('coachCloseDrawer_')();
+  h.click('#coach-open-drawer');
+  answer(late, { results: [b8Hit_({})] });
+  assert.deepStrictEqual(h.rows(), [], 'an answer for a closed composer is not painted into the next one (g81)');
+});
+
+test('28post B8 DOM: a card\'s sections open in the Reference drawer at the part, on the manager\'s and the rep\'s side; a card with none, and praise, show no heading; a title is text (driven)', () => {
+  const card = (id, extra) => Object.assign({ coachId: id, empId: 'E1', empName: 'Ann Lee', severity: 'minor', status: 'open', whatHappened: 'w', whatShould: 'p', patientTRX: '', createdAt: '2026-11-01 10:00:00', ageDays: 1, overdueUnacked: false, handbook: [] }, extra);
+  const hb = [{ id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 <i>Processing</i>' }];
+  const h = fBootCoach_(fOO_, [card('c1', { handbook: hb }), card('c2'), card('c3', { severity: 'praise', handbook: hb })]);
+  assert.strictEqual(h.$$('.coach-hb').length, 1, 'only the one that has some');
+  const chip = h.$('[data-coach-hb]');
+  assert.ok(chip.tagName === 'BUTTON' && chip.textContent.trim() === '10.19.3 <i>Processing</i>' && !h.$('.coach-hb i'));
+  chip.click(); h.flushTimers();
+  assert.ok(h.$('#kb-drawer').classList.contains('open'), 'over the coaching page, not away from it');
+  const ask = h.run.calls.filter((x) => x.method === 'getReferenceItem');
+  assert.strictEqual(ask[ask.length - 1].args[0], 'man-10-19');
+  const mine = h.read('coachCardMy_')(card('m1', { handbook: hb }));
+  assert.ok(/data-coach-hb="man-10-19" data-anchor="10\.19\.3"/.test(mine) && mine.indexOf('In the handbook') > mine.indexOf('The coaching point'), 'under the coaching point');
+  const old = card('m2'); delete old.handbook;
+  assert.ok(!/In the handbook/.test(h.read('coachCardMy_')(old)), 'a payload from before this column');
+});

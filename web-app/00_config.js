@@ -3547,11 +3547,16 @@ const COACH_TAB = 'Coaching';
 // Batch F (operator 2026-11-02): ONE more trailing column, the same
 // self-healing back-compat — ImageKey, the optional screenshot's key in the
 // CoachingImages tab (blank for no screenshot, and for every older row).
-const COACH_HEADERS = ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey'];
-const CO = { COACH_ID:0, EMP_ID:1, EMP_NAME:2, PATIENT_TRX:3, SEVERITY:4, WHAT_HAPPENED:5, WHAT_SHOULD:6, NOTE_ID:7, STATUS:8, CREATED_BY:9, CREATED_AT:10, ACK_AT:11, ACK_BY:12, VOID_REASON:13, REP_RESPONSE:14, FOLLOW_UP_AT:15, NUDGED_AT:16, NOTE_DATE:17, QA_FILE_ID:18, IMAGE_KEY:19 };
+// 28post Batch 8 (operator 2026-12-22): ONE more trailing column, the same
+// back-compat — HandbookJson, the handbook sections a manager linked to the
+// coaching point: [{id, anchor, title}], the title as the handbook gave it when
+// the item was logged. Written only by the server's own look-up
+// (coachHandbookPick_), read through coachHandbookRead_.
+const COACH_HEADERS = ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson'];
+const CO = { COACH_ID:0, EMP_ID:1, EMP_NAME:2, PATIENT_TRX:3, SEVERITY:4, WHAT_HAPPENED:5, WHAT_SHOULD:6, NOTE_ID:7, STATUS:8, CREATED_BY:9, CREATED_AT:10, ACK_AT:11, ACK_BY:12, VOID_REASON:13, REP_RESPONSE:14, FOLLOW_UP_AT:15, NUDGED_AT:16, NOTE_DATE:17, QA_FILE_ID:18, IMAGE_KEY:19, HANDBOOK:20 };
 // HR-1 (cycle 23) — the coaching free text is written into '@' cells (a TRX
 // "0012" lost its zeros, a "3/4" became a Date).
-const COACH_TEXT_IDX = [CO.PATIENT_TRX, CO.WHAT_HAPPENED, CO.WHAT_SHOULD, CO.VOID_REASON, CO.REP_RESPONSE];
+const COACH_TEXT_IDX = [CO.PATIENT_TRX, CO.WHAT_HAPPENED, CO.WHAT_SHOULD, CO.VOID_REASON, CO.REP_RESPONSE, CO.HANDBOOK];
 const COACH_SEVERITIES = ['praise','minor','major','critical'];
 // K4 — DISPLAY labels only. The stored enum is untouched (`major` stays
 // `major` in every row, every audit line, `coachSevTone_` and the analytics
@@ -3563,6 +3568,7 @@ const COACH_TEXT_MAX = 4000;
 const COACH_TRX_MAX = 200;
 const COACH_RESPONSE_MAX = 2000;
 const COACH_VOIDED_CAP = 50;
+const COACH_HANDBOOK_MAX = 5;          // handbook sections on one coaching item (the page's COACH_HB_MAX)
 // ── Batch F (operator 2026-11-02 — "Last 1-on-1 date, reminders for managers,
 // adjustable cadence; optional screenshot on a logged issue"). Three HR-store
 // tabs, all keep-forever and team-scoped like Coaching itself:

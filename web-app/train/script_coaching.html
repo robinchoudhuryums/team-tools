@@ -126,6 +126,195 @@ function coachLinkChips_(it, mine) {
   return h;
 }
 
+// ── 28post Batch 8 (operator 2026-12-22): handbook sections on a coaching item ─
+// A manager searches the handbook in the composer and links up to COACH_HB_MAX
+// sections to the coaching point; the card then opens each one in the Reference
+// drawer, over whatever the reader was doing. The page sends an id and a part;
+// the server finds the section and stores the handbook's own title for it.
+var COACH_HB_MAX = 5;         // the server's COACH_HANDBOOK_MAX
+var COACH_HB_SHOW = 8;        // results listed at once
+var COACH_HB_DEBOUNCE = 300;
+var COACH_HB = { tree: null, treeAsked: false };   // the section list, for a typed number such as 10.19
+/** The linked sections on a card, under the coaching point ('' for none). */
+function coachHandbookHtml_(it) {
+  var list = it.handbook || [];
+  if (!list.length) return '';
+  return '<div class="coach-hb"><div class="coach-nar-lbl">In the handbook</div><div class="coach-hb-chips">' +
+    list.map(function (r) {
+      return '<button type="button" class="coach-chip coach-chip-link coach-hb-chip" data-coach-hb="' + esc(r.id) + '" data-anchor="' + esc(r.anchor || '') + '" title="Open this section of the handbook">' +
+        icon('fileText', 11) + ' <span>' + esc(r.title || r.id) + '</span></button>';
+    }).join('') + '</div></div>';
+}
+/** PURE — a heading's own handbook number, or ''. The server's coachHandbookNum_. */
+function coachHbNum_(heading) {
+  var m = /^((?:\d{1,2}|[A-C])(?:\.(?:\d{1,2}|[A-Z]))+)(?:\s|$)/.exec(String(heading || '').trim());
+  return m ? m[1] : '';
+}
+/** PURE — search hits → the sections to offer, one row per section or part.
+ *  A part with a number is kept by it, so one found by search and one typed as
+ *  a number are the same pick. A call-router hit names the CALLER's words, not
+ *  a heading, so it is offered by its number. */
+function coachHbRows_(results) {
+  var out = [], at = {};
+  (results || []).forEach(function (r) {
+    if (!r || !kbIsManualId_(r.id) || r.status === 'draft') return;
+    var title = String(r.title || r.id), anchor = String(r.anchor || ''), head = r.router ? '' : String(r.heading || '').replace(/[*`]/g, '').trim();
+    var num = coachHbNum_(head);
+    if (num) anchor = num;
+    var label = title;
+    if (anchor && anchor === coachHbNum_(title)) anchor = '';
+    else if (num) label = head;
+    else if (head && anchor) label = title + ' \u2014 ' + head;
+    else if (anchor) label = anchor + ' (in ' + title + ')';
+    var key = r.id + '#' + anchor;
+    // The same part found twice: the row that knows its heading names it.
+    if (at[key]) { if (head) at[key].label = label; return; }
+    at[key] = { key: key, id: String(r.id), anchor: anchor, label: label };
+    out.push(at[key]);
+  });
+  return out;
+}
+function coachHbPicked_(key) {
+  return ((COACH_DRAWER && COACH_DRAWER.hb) || []).some(function (p) { return p.key === key; });
+}
+/** The picked sections, and a line for what cannot be seen on them. */
+function coachHbPaintPicked_() {
+  var host = document.getElementById('coach-hb-picked');
+  if (!host || !COACH_DRAWER) return;
+  host.innerHTML = COACH_DRAWER.hb.map(function (p) {
+    return '<span class="coach-linked coach-hb-pick">' + icon('fileText', 12) + ' <span>' + esc(p.label) + '</span>' +
+      '<button type="button" class="coach-x" data-coach-hb-remove="' + esc(p.key) + '" aria-label="' + esc('Remove ' + p.label) + '">' + icon('x', 12) + '</button></span>';
+  }).join('');
+}
+function coachHbSay_(text) {
+  var el = document.getElementById('coach-hb-status');
+  if (el) el.textContent = text || '';
+}
+/** The results are toggles: pressing one links it, pressing it again unlinks it.
+ *  A press changes the button in place, so the keyboard stays where it was (g141). */
+function coachHbPaintRows_(rows) {
+  var host = document.getElementById('coach-hb-results');
+  if (!host || !COACH_DRAWER) return;
+  COACH_DRAWER.hbRows = rows;
+  host.innerHTML = rows.slice(0, COACH_HB_SHOW).map(function (r) {
+    var on = coachHbPicked_(r.key);
+    return '<button type="button" class="coach-hb-row" data-coach-hb-pick="' + esc(r.key) + '" aria-pressed="' + on + '">' +
+      '<span class="coach-hb-row-t">' + esc(r.label) + '</span><span class="coach-hb-row-s">' + (on ? 'Linked' : 'Link') + '</span></button>';
+  }).join('');
+}
+function coachHbSyncRows_() {
+  document.querySelectorAll('[data-coach-hb-pick]').forEach(function (b) {
+    var on = coachHbPicked_(b.getAttribute('data-coach-hb-pick'));
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var s = b.querySelector('.coach-hb-row-s');
+    if (s) s.textContent = on ? 'Linked' : 'Link';
+  });
+}
+function coachHbToggle_(key) {
+  if (!COACH_DRAWER) return;
+  if (coachHbPicked_(key)) COACH_DRAWER.hb = COACH_DRAWER.hb.filter(function (p) { return p.key !== key; });
+  else {
+    var row = (COACH_DRAWER.hbRows || []).filter(function (r) { return r.key === key; })[0];
+    if (!row) return;
+    if (COACH_DRAWER.hb.length >= COACH_HB_MAX) { coachHbSay_('At most ' + COACH_HB_MAX + ' sections on one item. Remove one to link another.'); return; }
+    COACH_DRAWER.hb.push(row);
+  }
+  coachHbPaintPicked_();
+  coachHbSyncRows_();
+  coachHbSay_(COACH_DRAWER.hb.length + ' of ' + COACH_HB_MAX + ' linked.');
+}
+function coachHbRemove_(key) {
+  if (!COACH_DRAWER || !coachHbPicked_(key)) return;
+  coachHbToggle_(key);
+  var q = document.getElementById('coach-hb-q');   // the button pressed is gone
+  if (q) q.focus();
+}
+/** The handbook's section list, for a typed number: the drawer's or the
+ *  Reference tab's copy when either is held, else read once. A failed read is
+ *  not kept: the next search asks again (g129). */
+function coachHbTree_() {
+  var t = COACH_HB.tree || (typeof KB_DRAWER !== 'undefined' && KB_DRAWER.tree) || null;
+  if (!t && typeof KB_STATE !== 'undefined' && KB_STATE.tree && KB_STATE.tree.length) t = KB_STATE.tree;
+  if (t) return t.filter(function (it) { return it.status !== 'draft'; });
+  if (!COACH_HB.treeAsked) {
+    COACH_HB.treeAsked = true;
+    var d = COACH_DRAWER;
+    google.script.run
+      .withSuccessHandler(function (r) {
+        COACH_HB.treeAsked = false;
+        if (!r || r.error || !r.items) return;
+        COACH_HB.tree = r.items;
+        // Only a typed NUMBER needed the list: ask that question again.
+        var q = document.getElementById('coach-hb-q');
+        if (d && COACH_DRAWER === d && q && kbManualNumberTarget_(q.value, coachHbTree_())) coachHbSearch_();
+      })
+      .withFailureHandler(function () { COACH_HB.treeAsked = false; })
+      .getReferenceTree();
+  }
+  return null;
+}
+/** PURE — a handbook section as read → its own row, then its numbered parts
+ *  (headings outside a fenced block). A part asked for by number comes alone
+ *  when it is there, and `missing` says when it is not. */
+function coachHbSectionRows_(item, part) {
+  var hits = [{ id: item.id, title: item.title, anchor: '', heading: '' }], fence = false;
+  String(item.bodyMd || '').split(/\r?\n/).forEach(function (ln) {
+    if (/^\s*```/.test(ln)) fence = !fence;
+    var m = !fence && ln.match(/^#{1,6}\s+(.*)$/);
+    if (m && coachHbNum_(m[1])) hits.push({ id: item.id, title: item.title, anchor: coachHbNum_(m[1]), heading: m[1] });
+  });
+  var rows = coachHbRows_(hits);
+  if (!part || part === coachHbNum_(item.title)) return { rows: rows, missing: false };
+  var one = rows.filter(function (r) { return r.anchor === part; });
+  return one.length ? { rows: one, missing: false } : { rows: rows, missing: true };
+}
+function coachHbSearch_() {
+  var d = COACH_DRAWER, el = document.getElementById('coach-hb-q');
+  if (!d || !el) return;
+  clearTimeout(d.hbTimer);
+  var q = String(el.value || '').trim(), seq = ++d.hbSeq;   // an answer to an earlier search is dropped
+  if (q.length < 2) { coachHbPaintRows_([]); coachHbSay_(''); return; }
+  var tree = coachHbTree_(), hit = tree && kbManualNumberTarget_(q, tree);
+  coachHbSay_('Searching the handbook\u2026');
+  var gone = function () { return COACH_DRAWER !== d || seq !== d.hbSeq; };
+  var failed = function () {
+    if (gone()) return;
+    coachHbPaintRows_([]);
+    coachHbSay_('The handbook could not be searched. Check your connection and try again.');
+  };
+  if (hit) {
+    // A typed number reads that section, so only a part it really has is offered.
+    google.script.run
+      .withSuccessHandler(function (r) {
+        if (gone()) return;
+        if (!r || r.error || !r.id) { coachHbPaintRows_([]); coachHbSay_('That section could not be read' + '. Try again, or search by words.'); return; }
+        var got = coachHbSectionRows_(r, hit.anchor);
+        coachHbPaintRows_(got.rows);
+        coachHbSay_(got.missing ? 'There is no ' + hit.anchor + ' in that section. Here is what it has.'
+          : got.rows.length > COACH_HB_SHOW ? 'The first ' + COACH_HB_SHOW + '. Type a part\u2019s number for a later one.' : '');
+      })
+      .withFailureHandler(failed)
+      .getReferenceItem(hit.id);
+    return;
+  }
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (gone()) return;
+      if (!r || r.error) { coachHbPaintRows_([]); coachHbSay_('The handbook could not be searched. Try again.'); return; }
+      var rows = coachHbRows_(r.results);
+      coachHbPaintRows_(rows);
+      coachHbSay_(!rows.length ? 'No handbook section matches. Try other words, or a section number.'
+        : rows.length > COACH_HB_SHOW ? 'The ' + COACH_HB_SHOW + ' closest. Add a word to narrow it.' : '');
+    })
+    .withFailureHandler(failed)
+    .searchReference(q.substring(0, 250), { publishedOnly: true, manualOnly: true });
+}
+/** What the save sends: the ids only — the server finds the titles. */
+function coachHbToSend_() {
+  if (!COACH_DRAWER || COACH_DRAWER.kind === 'praise') return [];
+  return COACH_DRAWER.hb.map(function (p) { return { id: p.id, anchor: p.anchor }; });
+}
+
 // ── Merged tab entry: builds chrome + (manager) mode toggle, then dispatches ──
 function enterCoachingView() {
   if (typeof stopClock === 'function') stopClock();
@@ -315,6 +504,7 @@ function coachCardMy_(it, nowMs) {
       '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + (it.createdByName ? ' · ' + esc(it.createdByName) : '') + '</span></div>' +
     coachNarrative_('What happened', it.whatHappened, 'coach-nar-ctx') +
     coachNarrative_('The coaching point', it.whatShould, 'coach-nar-point') +
+    coachHandbookHtml_(it) +
     coachReplyHtml_(it, true) +
     (it.followUpAt ? '<div class="coach-meta-line">' + icon('timeoff', 12) + ' Revisit ' + esc(coachFmtDate_(it.followUpAt)) + '</div>' : '') +
     '<div class="coach-card-foot">' + foot + '</div>' +
@@ -660,6 +850,7 @@ function coachCardMgr_(it, nowMs) {
       '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + '</span></div>' +
     coachNarrative_(it.severity === 'praise' ? 'What they did' : 'What happened', it.whatHappened, 'coach-nar-ctx') +
     coachNarrative_('The coaching point', it.whatShould, 'coach-nar-point') +
+    coachHandbookHtml_(it) +
     coachReplyHtml_(it, false) +
     '<div class="coach-card-foot"><div class="coach-meta-line">' + meta.join(' · ') + '</div><div class="coach-actions">' + actions + '</div></div>' +
     '</div>';
@@ -719,7 +910,7 @@ function coachDrawerLoadEmps_() {
 }
 function coachOpenDrawer_(pre) {
   var emps = (COACH_STATE.emps && COACH_STATE.emps.employees) || [];
-  COACH_DRAWER = { kind: 'coaching', sev: 'minor', pre: pre || null,
+  COACH_DRAWER = { kind: 'coaching', sev: 'minor', pre: pre || null, hb: [], hbRows: [], hbSeq: 0, hbTimer: null,
     noteId: (pre && pre.noteId) || '', noteDate: (pre && pre.noteDate) || '', qaFileId: (pre && pre.qaFileId) || '' };
   // UI-ESC (cycle 23): guarded — a typed narrative is asked about before
   // Escape, the backdrop or Cancel discards it; a save in flight refuses instead.
@@ -755,6 +946,12 @@ function coachOpenDrawer_(pre) {
       '<textarea id="coach-what" maxlength="4000" rows="4" placeholder="Describe the interaction.">' + (pre && pre.what ? esc(pre.what) : '') + '</textarea></div></div>' +
     '<div class="coach-row" id="coach-should-wrap"><div style="flex:1" class="coach-point-wrap"><label for="coach-should">The coaching point (optional)</label>' +
       '<textarea id="coach-should" maxlength="4000" rows="3" placeholder="How to handle it next time."></textarea></div></div>' +
+    // 28post Batch 8: handbook sections for the coaching point.
+    '<div class="coach-row" id="coach-hb-wrap"><div style="flex:1"><label for="coach-hb-q">Handbook sections (optional)</label>' +
+      '<div class="coach-hb-picked" id="coach-hb-picked"></div>' +
+      '<input type="search" id="coach-hb-q" maxlength="250" autocomplete="off" placeholder="Search the handbook, or type a number such as 10.19">' +
+      '<div class="coach-hb-status" id="coach-hb-status" role="status"></div>' +
+      '<div class="coach-hb-results" id="coach-hb-results" role="group" aria-label="Handbook sections found"></div></div></div>' +
     // Batch F: one optional screenshot — chosen, or pasted anywhere in the drawer.
     '<div class="coach-row"><div style="flex:1"><span class="coach-nar-lbl" id="coach-img-lbl">Screenshot (optional)</span>' +
       '<div class="coach-img-slot" id="coach-img-slot" role="group" aria-labelledby="coach-img-lbl"></div>' +
@@ -795,11 +992,12 @@ function coachSetKind_(kind) {
     b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   var sev = document.getElementById('coach-sev-wrap'), note = document.getElementById('coach-praise-note'),
-      should = document.getElementById('coach-should-wrap'), lbl = document.getElementById('coach-what-label'),
+      should = document.getElementById('coach-should-wrap'), hbw = document.getElementById('coach-hb-wrap'), lbl = document.getElementById('coach-what-label'),
       go = document.getElementById('coach-go-lbl');
   if (sev) sev.hidden = praise;
   if (note) note.hidden = !praise;
   if (should) should.hidden = praise;
+  if (hbw) hbw.hidden = praise;   // sections belong to the coaching point
   if (lbl) lbl.textContent = praise ? 'What they did' : 'What happened';
   if (go) go.textContent = praise ? 'Log praise' : 'Log coaching';
 }
@@ -858,7 +1056,7 @@ function coachCreate_() {
     })
     .createCoaching({ empId: empId, severity: severity, patientTRX: patientTRX, whatHappened: whatHappened, whatShould: whatShould,
       noteId: COACH_DRAWER.noteId || '', noteDate: COACH_DRAWER.noteDate || '', qaFileId: COACH_DRAWER.qaFileId || '', followUpAt: followUpAt,
-      image: COACH_DRAWER.image || '' });
+      image: COACH_DRAWER.image || '', handbook: coachHbToSend_() });
 }
 
 // ── Card actions (manager) ───────────────────────────────────────────────────
@@ -1153,6 +1351,10 @@ document.addEventListener('click', function (e) {
   if ((hit = t.closest('[data-coach-unlink]'))) { if (COACH_DRAWER) { COACH_DRAWER.noteId = ''; COACH_DRAWER.noteDate = ''; } var chip = document.getElementById('coach-note-chip'); if (chip) chip.remove(); return; }
   if ((hit = t.closest('[data-coach-cancel]')) || (hit = t.closest('#coach-cancel'))) { if (typeof closeOverlay === 'function') closeOverlay(document.getElementById('coach-compose-overlay')); else coachCloseDrawer_(); return; }
   if ((hit = t.closest('#coach-go'))) { coachCreate_(); return; }
+  // 28post Batch 8 — handbook sections.
+  if ((hit = t.closest('[data-coach-hb-remove]'))) { coachHbRemove_(hit.getAttribute('data-coach-hb-remove')); return; }
+  if ((hit = t.closest('[data-coach-hb-pick]'))) { coachHbToggle_(hit.getAttribute('data-coach-hb-pick')); return; }
+  if ((hit = t.closest('[data-coach-hb]'))) { kbDrawerOpenAt_(hit.getAttribute('data-coach-hb'), hit.getAttribute('data-anchor') || ''); return; }
   // Batch F — 1-on-1s and the screenshot.
   if ((hit = t.closest('[data-coach-1on1-void]'))) { coachVoidOneOnOne_(hit.getAttribute('data-coach-1on1-void')); return; }
   if ((hit = t.closest('[data-coach-1on1-cancel]'))) { closeOverlay(document.getElementById('coach-1on1-overlay')); return; }
@@ -1179,6 +1381,7 @@ document.addEventListener('input', function (e) {
   if (!t || !t.id) return;
   if (t.id === 'coach-search') { COACH_STATE.search = t.value; coachRenderMgrKeepFocus_(); }
   else if (t.id === 'coach-my-search') { COACH_STATE.mySearch = t.value; coachRenderMy_(); }
+  else if (t.id === 'coach-hb-q') { if (COACH_DRAWER) { clearTimeout(COACH_DRAWER.hbTimer); COACH_DRAWER.hbSeq++; COACH_DRAWER.hbTimer = setTimeout(coachHbSearch_, COACH_HB_DEBOUNCE); } }
   else if (t.id.indexOf('coach-reply-') === 0) COACH_STATE.replyDrafts[t.id.slice('coach-reply-'.length)] = t.value;   // D7
 });
 document.addEventListener('change', function (e) {
@@ -1316,7 +1519,7 @@ function coachRenderMgrKeepFocus_() {
 .coach-sevchip.active[data-tone="destructive"] { background:var(--destructive); color: var(--paper-card); border-color:transparent; }
 :root[data-mode="dark"] .coach-sevchip.active { color:var(--paper); }
 .coach-sev-help, .coach-praise-note { margin:6px 0 12px; font:500 11px/1.4 var(--mono); color:var(--muted-2); }
-.coach-praise-note[hidden], #coach-sev-wrap[hidden], #coach-should-wrap[hidden] { display:none; }
+.coach-praise-note[hidden], #coach-sev-wrap[hidden], #coach-should-wrap[hidden], #coach-hb-wrap[hidden] { display:none; }
 .coach-row { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
 .coach-row > div { flex:1; min-width:180px; }
 .coach-row label { display:block; font:600 10px/1 var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
@@ -1339,6 +1542,26 @@ function coachRenderMgrKeepFocus_() {
 .coach-1on1-list li.is-void > .coach-muted2:last-child { margin-left:auto; }
 .coach-1on1-date { font:600 12px/1.3 var(--mono); color:var(--ink); }
 .coach-1on1-note { flex-basis:100%; white-space:pre-wrap; font-size:13px; line-height:1.5; color:var(--ink); overflow-wrap:anywhere; }
+/* 28post Batch 8 — handbook sections: the card's links, the composer's picker.
+   A title may take two lines; it is never cut (a cut number is another section). */
+.coach-hb { margin:10px 0 8px; }
+.coach-hb-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
+.coach-hb-chip { appearance:none; max-width:100%; text-align:left; padding:4px 8px; font:600 12px/1.35 var(--ui); }
+.coach-hb-chip span, .coach-hb-pick span { min-width:0; overflow-wrap:anywhere; }
+.coach-hb-chip svg, .coach-hb-pick svg { flex:none; }
+.coach-hb-picked { display:flex; flex-wrap:wrap; gap:6px; }
+.coach-hb-picked:not(:empty) { margin-bottom:8px; }
+.coach-hb-pick { margin:0; max-width:100%; border-radius:8px; font:600 12px/1.35 var(--ui); }
+.coach-hb-status { min-height:16px; margin-top:4px; font-size:12px; line-height:16px; color:var(--muted); }
+.coach-hb-results { display:grid; gap:4px; }
+.coach-hb-results:not(:empty) { margin-top:4px; }
+.coach-hb-row { appearance:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:left;
+  border:1px solid var(--line); background:var(--paper-card); color:var(--ink); border-radius:8px; padding:7px 10px; font:500 13px/1.35 var(--ui); }
+.coach-hb-row:hover { background:var(--paper-2); }
+.coach-hb-row-t { min-width:0; overflow-wrap:anywhere; }
+.coach-hb-row-s { flex:none; font-size:12px; font-weight:600; color:var(--accent-ink); }
+.coach-hb-row[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); }
+.coach-hb-row[aria-pressed="true"] .coach-hb-row-s { color:var(--success-deep); }
 .coach-img-slot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:34px; font-size:12px; }
 .coach-img-thumb { display:block; max-width:160px; max-height:96px; border:1px solid var(--line); border-radius:6px; object-fit:contain; background:var(--paper-2); }
 .coach-img-modal { width:min(960px, calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow:auto; }
