@@ -1145,6 +1145,12 @@ The coaching composer takes one optional screenshot (chosen or pasted, shrunk in
 the browser), stored in the HR store and shown from a **Screenshot** chip on the
 item to the rep and the managers who can see it.
 
+**28post Batch 8 (operator 2026-12-22):** the composer also takes up to five handbook sections, optional, for a coaching
+item and not for praise. A manager searches by words, or types a number: 10.19 lists that section and its parts, 10.19.3
+offers that part. The card shows them under **In the handbook**, to the manager and the rep, and each opens its section in
+the Reference drawer over the page. The server finds each one in the published handbook and keeps the handbook's own title;
+one it cannot find or check refuses the save by name (INV-624) — see [p28-b8](design-decisions.md#p28-b8).
+
 **Batch G (operator 2026-11-02):** app activity is kept long-term as one
 summary row per rep per day (first and last activity, active minutes, the
 10-minute map), written nightly before the raw pings — now kept 14 days — are

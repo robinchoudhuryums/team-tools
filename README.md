@@ -171,7 +171,8 @@ ONE project (`web-app/`); the second project is the handbook app
     (severity-graded, rep-acknowledged) with a team-scoped manager
     dashboard and analytics (ack-rate, median time-to-acknowledge,
     overdue, per-rep) — kept in the same HR store, never purged. A
-    coaching item may carry a screenshot; managers log each 1-on-1 and
+    coaching item may carry a screenshot and up to five handbook
+    sections, which open from the card; managers log each 1-on-1 and
     set their own cadence, and a rep due one reaches the manager's
     Needs-you list and the daily brief.
   - **QA** — call-recording review for managers plus the QA reviewers listed in

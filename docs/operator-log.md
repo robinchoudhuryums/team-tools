@@ -11,6 +11,16 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-24 — 28post Batch 8 (handbook sections on a coaching item)
+
+Adds NO Script Property, tab, trigger or toggle. One column, `HandbookJson`, appears by itself at the end of the `Coaching` tab in the Employee Docs spreadsheet. Only Team Tools needs a push and a New version (it deploys with Batches 1–7; the handbook app's copies did not change). **What the operator will notice:**
+- Log coaching has "Handbook sections (optional)" under the coaching point: search by words, or type a section number such as 10.19 or 10.19.3. Up to five on one item. Praise does not have it.
+- The card shows them under "In the handbook", to the manager and to the rep. Pressing one opens that section over the page.
+- Coaching logged before this shows nothing new.
+- If a section is not in the published handbook, or the handbook cannot be read, the save stops and says so. Removing the section lets it save.
+- The weekly recap email does not mention them.
+- **To check once after the deploy:** S282.
+
 ## 2026-12-23 — 28post Batch 7 (OOP item pictures, larger and in the email)
 
 Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–6, which reached `main` in pull request 319). **What the operator will notice:**

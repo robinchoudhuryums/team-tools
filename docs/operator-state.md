@@ -2671,6 +2671,11 @@ entry says which it is.
   Never edit these tabs by hand: a hand-typed date that is not yyyy-MM-dd is
   ignored, and an edited `CoachingImages` header row makes every screenshot
   read as "could not be read" (restore it to the seven names above).
+  **Since 28post Batch 8** the `Coaching` tab has a last column, `HandbookJson`:
+  the handbook sections linked to an item, as plain text. The app adds the
+  column itself; there is nothing to set. Never edit a cell in it: one the app
+  cannot read shows no sections. A later handbook import does not change it, so
+  an old item keeps the section title it was logged with.
 <a id="operator-the-activitylog-tab-and-timesheet-column-j"></a>
 <a id="operator-ac1-activity-levels"></a>
 - **Activity levels — ActivityLog's `Counts` and `Kind` columns, ActivitySummary's `Counts` (AC1, operator 2026-11-11).**

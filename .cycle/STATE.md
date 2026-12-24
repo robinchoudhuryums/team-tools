@@ -338,6 +338,6 @@ Updated: 2026-12-23 (28post Batches 1 to 8 done)
 - **28post Batch 7 (2026-12-23):** the server finds and reads the pictures, never the page; the picture's key is in the previewed body, so the hash covers which one is sent; a picture that cannot be read is left out and named, and the email still goes; 8 MB of pictures at most in one email.
 
 ## Where I left off
-28post Batches 1 to 6 are merged to `main` (pull request 319, 2026-12-23), not deployed. Batches 7 and 8 are built and pushed on `claude/great-cray-sabpun` (restarted from `main` after the merge) — no pull request for them (the operator has not asked). Batch 7's docs are synced; Batch 8's are owed (the list is in its block). Next in their order: Batch 9 (badges), which starts with mocks for the operator to see.
+28post Batches 1 to 6 are merged to `main` (pull request 319, 2026-12-23), not deployed. Batches 7 and 8 are built and pushed on `claude/great-cray-sabpun` (restarted from `main` after the merge) — no pull request for them (the operator has not asked). Both batches' docs are synced (Batch 8's 2026-12-24). Next in their order: Batch 9 (badges), which starts with mocks for the operator to see.
 
 Cycle 28 was closed on 2026-12-17 by `scripts/cycle-closeout.mjs --close`. Next: an audit opens the next cycle; the carried Pending items are the operator's open steps.

@@ -8648,6 +8648,18 @@ pick them up without re-deriving the context.
   - **The plain-text copy is unchanged,** and an order with no pictures is the same email as before.
   - INV-623, S281.
 
+- <a id="p28-b8"></a>**28post Batch 8: handbook sections on a coaching item — picked by search or by number, opened from the card (operator 2026-12-22).**
+  - **The page sends ids; the server writes the title.** Each section is found in the published handbook and kept under the handbook's own title, so a coaching record cannot name a section that was never there.
+  - **One it cannot find, or cannot check, refuses the save by name.** Coaching is kept forever. A link to nothing in it is worse than being asked again, and the message says how to log the item without the link.
+  - **The title is the one that was true when the item was logged.** A section renumbered or removed afterwards does not rewrite the record. Its chip then opens the section without finding the part, or says it is not found.
+  - **The section's number is what the link keeps,** where it has one. A heading's words change more often than its number, and the reader finds a heading by either.
+  - **A typed number offers only parts the section really has.** Asked for one it does not have, it says so and lists the ones it does.
+  - **The search is not counted as a call lookup.** It passes `publishedOnly` and `manualOnly` and never the search signal, which measures what reps look up.
+  - **Not on praise,** which has no coaching point to support, and at most five on one item.
+  - **Not in the recap email at first** (the operator's choice). The rep sees them on the card.
+  - **The audit row carries how many, never which.** A section's title says what the coaching was about.
+  - INV-624, S282.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

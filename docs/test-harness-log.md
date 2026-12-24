@@ -5749,3 +5749,12 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Fixed on the way:** the "Cycle 28 F56 (driven)" recap pin was red whenever the run took a millisecond longer than the test's own clock (`docs/gotchas.md`, g116).
 - **Bite-checks:** twenty-four. One mutation was mis-written, and one showed the split copies were not pinned with a picture missing. Both corrected, and all bite.
 - **NOT verified:** nothing ran in a deployed project, so no real inbox has shown the picture; S281 was not walked, and the editor suite was not run.
+
+## 28post Batch 8 — handbook sections on a coaching item (operator 2026-12-22)
+
+- **Pure:** the "28post B8" pins drive the match against a small handbook (a section, a part by number, a part by its heading's own link, a repeat, a sixth, a draft, a section that is not there), the whole save over a fake store (the title stored is the handbook's, the audit row carries a count, praise stores none, a handbook that cannot be read logs nothing, and a save with none reads nothing), and a stored cell that is blank or broken reading as none.
+- **DOM:** three "28post B8 DOM" drives — searching, linking, unlinking, a sixth refused and what is sent; a late answer painting nothing, a failed search said as one, and a typed number offering only real parts; and the card's chips opening the section for the manager and the rep.
+- **Updated, not relaxed:** the pins on the Coaching row's width and its plain-text columns count the new last column.
+- **Visual:** four new scenarios (`coaching-handbook-*`), measured clean and looked at. The coaching fixtures now carry the field.
+- **Bite-checks:** ten, all caught. The first two runs proved nothing, because the mutations were written in a form the runner does not take; they were rewritten and run again.
+- **NOT verified:** nothing ran in a deployed project; S282 was not walked, and the editor suite was not run.
