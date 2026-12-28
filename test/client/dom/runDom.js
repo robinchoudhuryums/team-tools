@@ -3064,6 +3064,9 @@ test('PR4 drawer: opens prefilled from COACH_PREFILL, is a NAMED dialog, closes 
   assert.strictEqual(h.$('#coach-what').value, 'prefilled narrative', 'narrative prefilled');
   assert.ok(h.$('#coach-note-chip'), 'the linked-note chip renders when a note is prefilled');
   assert.ok(ov.querySelector('.modal.drawer'), 'the shared side-anchored drawer variant');
+  // FO-28-82: what is chosen is drawn as chosen, from the first paint — the class carries the look, aria-checked the name.
+  const chosen = () => Array.from(ov.querySelectorAll('[data-coach-sevchip]')).map((b) => [b.classList.contains('active'), b.getAttribute('aria-checked')].join());
+  assert.deepStrictEqual(chosen(), ['true,true', 'false,false', 'false,false'], 'Minor is chosen, and looks it, before anything is pressed');
   // Praise mode hides severity + the coaching point and relabels the narrative.
   h.click('[data-coach-kind="praise"]');
   assert.strictEqual(h.$('#coach-sev-wrap').hidden, true, 'praise hides the severity chips');
@@ -3073,6 +3076,7 @@ test('PR4 drawer: opens prefilled from COACH_PREFILL, is a NAMED dialog, closes 
   assert.strictEqual(h.$('#coach-sev-wrap').hidden, false, 'back to coaching restores the chips');
   h.click('[data-coach-sevchip="critical"]');
   assert.strictEqual(h.$('[data-coach-sevchip="critical"]').getAttribute('aria-checked'), 'true', 'the chip is a radio with aria-checked');
+  assert.deepStrictEqual(chosen(), ['false,false', 'false,false', 'true,true'], 'and one press moves both');
   // Escape closes through the shell handler → the registered close hook.
   h.dispatchKey('Escape');
   assert.ok(!ov.classList.contains('open'), 'Escape closed the drawer');

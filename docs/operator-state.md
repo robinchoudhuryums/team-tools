@@ -1498,7 +1498,9 @@ entry says which it is.
   (the 3am archive runs before the 4am purge — the safe path is
   archive-first; the reverse can irreversibly delete rows the archive hasn't
   reached yet). No redeploy to change the window, but installing the trigger
-  requires `installAutomationTriggers()`.
+  requires `installAutomationTriggers()`. A note still escalated stays in the live
+  tab until it is resolved, or until the last 7 days before an enabled purge
+  would delete it (FO-28-80); the audit row counts them as `keptEscalated`.
 <a id="operator-call-notes-3rd-tier-cold-store-purge-also-off-by-default"></a>
 - **Call-notes 3rd-tier cold-store purge (also OFF by default).**
   `purgeArchivedCallNotes` (daily manager-tz 2am trigger — BEFORE the 3am

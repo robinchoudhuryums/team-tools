@@ -30,14 +30,13 @@ instance and run the editor suite nightly.**
 | FO-27-4 | The seams audit's open defects. SF-1: the Spanish on-thread assignment note asks no email preference. SF-2: the settings panel checks `'managerBrief'` instead of `'managerDailyBrief'` — FIXED, Cycle 28 Batch 4 (F30). SF-9: the image fetch retries with the token and follows redirects. SF-5: Dept Requests' rep views have no cap note. Then SF-6, SF-7 and SF-10. SF-8 (the Team Metrics rep view's deny-list) — FIXED, Cycle 28 Batch 7 (F29). | Seams audit 2026-12-11; INV-169 and INV-519 are known FAILs. SF-9 bears on "never send the Google token to a non-Google host". | S–M (~1–2 days) | done — Cycle 28 Batch 18 (2026-12-17): SF-1, -5, -6, -7, -9 and -10 rebuilt from their descriptions and fixed (INV-527, -531, -532, -533, -535, -538); SF-2 and SF-8 were fixed earlier |
 | RM-1 | Stand up the DEV instance and set `INSTANCE_IS_PROD=true` on production. Then run the full editor suite nightly on DEV. | Owed since cycle 19. It blocks FO-26-20/29/34/38/41/64/87 and INV-08 / INV-11 (FO-26-54), FO-28-61 (the editor cases Cycle 28 F66(d) left for DEV), and Cycle 28 F74 (how long the nightly reconcile and diagnostics purge hold the project lock at real volumes — measure on DEV before moving either; the operator, 2026-12-17). | S code, M operator time | open |
 | FO-27-6 | Teach the stale-cache-key pin (INV-472) the elided `…_vN` form, or ban it in a row. | INV-431 called `…_v6` current for a cycle while the code moved on. | S (~1 h) | open |
-| FO-26-115 | The per-day coverage cap (each day counts at most as many notes as calls). | Team Metrics reads a window's calls as one total, so it needs per-day data. | M | decision |
+| FO-26-115 | The per-day coverage cap (each day counts at most as many notes as calls). | Team Metrics reads a window's calls as one total, so it needs per-day data. | M | dropped (the operator, 2026-12-17: no per-day cap; the 100% cap and the filler rule stand) |
 
 ## Tier 2 — Medium-term (weeks to months)
 
 | ID | Item | Why (grounding) | Effort | Status |
 |---|---|---|---|---|
 | FO-26-94 | A purge for the Intake store (PHI). | The broad scan's G1: the one PHI store with no retention tier. The F23 pin turns red when one is built, until its label changes. | M (2–3 days, after a retention decision) | open |
-| RM-2 | Close the lost-update class (FO-26-59, FO-26-72, FO-26-73). | Ten Config saves still replace their whole stored map from the page's copy. A data-table import clears and then writes, and cannot see another admin's import. | M (~2 days) | open |
 | FO-26-104 | Settle Drive: ask IT to allow it for Apps Script, or rebuild Drive embeds, office-file ingest, the embed check and QA Drive sync without it. | The domain disables Drive for Apps Script, so four features run half-alive. | M–L | decision |
 | FO-26-54 | Derived nets for INV-08 (every manager mutator writes an audit row with the caller's email) and INV-11 (no non-manager endpoint takes an employee id). | Both are UNVERIFIABLE today: spot-checked, not netted. | M (~2 days) | open |
 | FO-26-96 | Editable Employee Docs drafts. | The broad scan's G4: the remaining gap in the documents workflow. | M (2–3 days) | open |
@@ -77,3 +76,4 @@ company's source of truth rather than one team's lookup.
 | ID | Item | Done |
 |---|---|---|
 | FO-27-3 | Sweep the test drives for fixed dates inside a today-relative window. | Cycle 28 Batch 2 (F63): the two Day Edit drives that held one compute their date from today, and both harnesses passed with every clock moved 60 days on. The sweep was a one-time run from outside the repository; whether to keep it as a check is FO-28-11 (next audit). |
+| RM-2 | Close the lost-update class (FO-26-59, FO-26-72, FO-26-73). | Cycle 28 Batch 11 (F15): every Admin → Config save sends what its page loaded — maps and sets merge, whole-value cards refuse by name. Cycle 28 Batch 10 (F6, F7): a table import is refused when the table changed after its preview, and writes in place with no clear. |

@@ -6940,6 +6940,39 @@
     "kbImageTabServe_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "FO-28-80: the note archive keeps a still-escalated note in the live tab; FO-28-85: a recording piece is checked by the shared base64 walk",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "archiveOldCallNotes",
+    "archiveSheetRowsOlderThan_",
+    "qaUploadB64Bytes_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "FO-28-80: the note archive keeps a still-escalated note in the live tab, until a week before the purge would delete it; FO-28-85: a recording piece is checked by the shared base64 walk",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "archiveOldCallNotes"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "FO-28-80: the note archive keeps a still-escalated note in the live tab, until a week before the purge would delete it; FO-28-85: a recording piece is checked by the shared base64 walk",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "archiveOldCallNotes",
+    "archiveSheetRowsOlderThan_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -11507,7 +11540,7 @@
   "archiveOldCallNotes": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "49d41c7adcc6b1db"
+   "sha": "decafba420fb9c2a"
   },
   "archiveOldTimesheetRows": {
    "file": "20_timeclock.js",
@@ -11517,7 +11550,7 @@
   "archiveSheetRowsOlderThan_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "7d69a5a4cc5394f8"
+   "sha": "61e4e182b5f4f0db"
   },
   "arraysEqual_": {
    "file": "10_core.js",
@@ -18412,7 +18445,7 @@
   "qaUploadB64Bytes_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "2dadcff39e3549ac"
+   "sha": "a33f45899b014f9c"
   },
   "qaUploadBegin": {
    "file": "90_qa.js",

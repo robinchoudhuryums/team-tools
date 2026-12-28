@@ -2428,7 +2428,7 @@ function qaUploadAudioKind_(bytes) {
  *  the strict alphabet is what keeps anything else out of the message. */
 function qaUploadB64Bytes_(b64) {
   const s = String(b64 == null ? '' : b64);
-  if (!s || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return -1;
+  if (!s || s.length % 4 !== 0 || !kbIsB64_(s)) return -1;   // FO-28-85: walked — a full 3 MB piece sat 275 characters under where one pattern overflowed the stack
   const pad = s.charAt(s.length - 2) === '=' ? 2 : (s.charAt(s.length - 1) === '=' ? 1 : 0);
   return s.length / 4 * 3 - pad;
 }

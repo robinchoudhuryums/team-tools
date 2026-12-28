@@ -195,8 +195,17 @@ function scrollToBottom() {
   var top = dialogs.length ? dialogs[dialogs.length - 1] : null;
   var pool = top ? cands.filter(function (c) { return !c.page && top.contains(c.el); }) : [];
   // A dialog whose own scroller is at its end shows its bottom already; a dialog
-  // with no scroller of its own leaves the shot to the largest scroller.
+  // with no scroller of its own leaves the shot to the largest scroller —
+  // unless it hides the whole window (FO-28-83): then scrolling what is behind
+  // it can only repeat the first shot, and the dialog, all on screen, is its own
+  // bottom. "Hides" = a box of its own, opaque, over every edge of the window (a
+  // backdrop is see-through; computed colours write an alpha only below 1).
   if (!pool.length && top && scrollers.some(function (el) { return el !== page && top.contains(el); })) return null;
+  var hides = function (el) {
+    var r = el.getBoundingClientRect(), bg = getComputedStyle(el).backgroundColor;
+    return r.left <= 1 && r.top <= 1 && r.right >= W - 1 && r.bottom >= H - 1 && !!bg && !/^rgba|\/|transparent/.test(bg) && shown(el);
+  };
+  if (!pool.length && top && (hides(top) || Array.prototype.some.call(all, function (el) { return top.contains(el) && hides(el); }))) return null;
   if (!pool.length) pool = cands;
   if (!pool.length) return null;
   pool.sort(function (x, y) { return y.area - x.area; });

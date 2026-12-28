@@ -4347,7 +4347,9 @@ function getOrCreateNotesArchiveTab_(ss) {
  *                 Timesheet has TWO). A non-date header cell is also skipped by
  *                 the parseRetentionDateMs_ null-guard, so this is belt+braces.
  *    width      — normalize moved rows to this column width (default
- *                 CN_HEADERS.length, the original hardcoded behavior). */
+ *                 CN_HEADERS.length, the original hardcoded behavior).
+ *    keep(row, ms) — an old row (its date in ms) this answers true for stays where it is
+ *                 (FO-28-80); it does not count toward maxRows. */
 function archiveSheetRowsOlderThan_(srcSheet, archiveSheet, dateColIdx, cutoffMs, opts) {
   opts = opts || {};
   const headerRows = opts.headerRows || 1;
@@ -4368,7 +4370,7 @@ function archiveSheetRowsOlderThan_(srcSheet, archiveSheet, dateColIdx, cutoffMs
   const maxRows = (opts.maxRows > 0) ? opts.maxRows : 0;
   for (let i = headerRows; i < rows.length; i++) {
     const ms = parseRetentionDateMs_(rows[i][dateColIdx]);
-    if (ms !== null && ms < cutoffMs) { toMoveRows.push(rows[i]); toDelete.push(i + 1); }
+    if (ms !== null && ms < cutoffMs && !(opts.keep && opts.keep(rows[i], ms))) { toMoveRows.push(rows[i]); toDelete.push(i + 1); }
     if (maxRows && toMoveRows.length >= maxRows) break;
   }
   if (!toMoveRows.length) return 0;
@@ -4451,7 +4453,14 @@ function archiveSheetRowsOlderThan_(srcSheet, archiveSheet, dateColIdx, cutoffMs
  *  CN_NOTE_ARCHIVE_DAYS ≤ CN_NOTE_RETENTION_DAYS — the 3am archive runs before
  *  the 4am purge, so the safe path is archive-first. The recommended setup is
  *  archive-only (leave retention/purge at 0): bounded live tab, full history
- *  retained in NotesArchive. */
+ *  retained in NotesArchive.
+ *
+ *  FO-28-80: a note still ESCALATED stays in the live tab whatever its age — both
+ *  logs open it from there, and archived it read "no longer in the log" to the
+ *  manager who still had to answer it. The night after it is resolved it moves.
+ *  With the irreversible purge ON as well, it is archived in the last week before
+ *  that would delete it (a week, so one failed night loses nothing): a stale
+ *  line on a log is better than a lost note. */
 function archiveOldCallNotes() {
   assertManagerCaller_('archiveOldCallNotes');
   return runAutomationJob_('CallNotesArchive', function () {
@@ -4464,7 +4473,15 @@ function archiveOldCallNotes() {
     const roster = getEmployeeRosterRows_();
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
-    let repsTouched = 0, notesArchived = 0;
+    let repsTouched = 0, notesArchived = 0, keptEscalated = 0;
+    const purgeDays = getNoteRetentionDays_();
+    const purgeNearMs = purgeDays ? Date.now() - (purgeDays - 7) * 86400000 : null;
+    const keep = function (row, ms) {   // FO-28-80
+      if (!cnEscIsOpen_(row[CN.SUBFORM_DATA])) return false;
+      if (purgeNearMs !== null && ms < purgeNearMs) return false;
+      keptEscalated++;
+      return true;
+    };
     const skipped = [];   // F5 (cycle 25)
     // Cycle-12 F3-sibling: a WHOLE-RUN row budget, shared across reps. The
     // Timesheet twin needed a bound because one tab can hold ~20k rows; here
@@ -4511,7 +4528,7 @@ function archiveOldCallNotes() {
           const live = getCallNotesSheetForWrite_(emp);
           const archive = getOrCreateNotesArchiveTab_(live.getParent());
           const moved = archiveSheetRowsOlderThan_(live, archive, CN.DATE_LOCAL, cutoffMs,
-            { maxRows: budget, textIdx: CN_TEXT_IDX });   // F6 (cycle 25): the '@' columns stay '@'
+            { maxRows: budget, textIdx: CN_TEXT_IDX, keep: keep });   // F6 (cycle 25): the '@' columns stay '@'
           if (moved > 0) { notesArchived += moved; repsTouched++; budget -= moved; }
         } catch (e) {
           skipped.push(emp.name || emp.id);
@@ -4526,7 +4543,7 @@ function archiveOldCallNotes() {
     const capped = truncated
       ? `; hitPerRunCap=${CN_NOTE_ARCHIVE_MAX_ROWS_PER_RUN} (more remain — continues tomorrow)` : '';
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'CallNotesArchive', '', '', false, 0,
-      `archiveDays=${days}; repsTouched=${repsTouched}; notesArchived=${notesArchived}${capped}` + (skipped.length ? `; repsSkipped=${skipped.length}` : ''));
+      `archiveDays=${days}; repsTouched=${repsTouched}; notesArchived=${notesArchived}${capped}` + (keptEscalated ? `; keptEscalated=${keptEscalated}` : '') + (skipped.length ? `; repsSkipped=${skipped.length}` : ''));
     Logger.log(`archiveOldCallNotes: moved ${notesArchived} note(s) across ${repsTouched} rep(s) older than ${days} day(s) to ${CONFIG.CALL_NOTES.ARCHIVE_TAB}.`);
     // F5 (cycle 25): a rep Sheet that could not be opened is a FAILED run for
     // that rep (their notes stay in the live tab) — it used to reach only Logger.log, and the
