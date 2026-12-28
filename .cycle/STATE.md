@@ -355,4 +355,4 @@ Updated: 2026-12-28
 - **28post Batch 10 (2026-12-28):** everyone sees that someone had two reviews in a month (×2) and who won past months, still never a call figure; the counts per person are managers' only; a month's win counts on its last day; people who have left are counted, never named.
 
 ## Where I left off
-X1 and X2 are merged (pull request 322). X3, X4 and X5 are built on `claude/great-cray-sabpun` with no pull request yet, which ends the operator's plan of 2026-12-28 (G4 and ST2). Next: the pull request, when the operator asks. Nothing since pull request 311 is confirmed deployed. Theirs: FO-28-86, the deploy, and the walk of S275 to S286.
+X1 and X2 are merged (pull request 322). X3, X4 and X5 are in pull request 323, to be merged on green CI (the operator, 2026-12-28), which ends the operator's plan of that day (G4 and ST2). Next: nothing is queued but FO-28-88 (one CSS property); otherwise the next audit or a roadmap item, the operator's choice. Nothing since pull request 311 is confirmed deployed. Theirs: FO-28-86, the deploy, and the walk of S275 to S286.
