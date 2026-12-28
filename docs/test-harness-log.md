@@ -5805,3 +5805,11 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **The QA sandbox gained `x3Ctx_`,** whose formatter works in a real timezone; the older one's returns a stand-in for any pattern but the date.
 - **Fixtures:** `audioEnds` on every recording fixture (INV-185 asked for it by name). Five new scenarios.
 - **Found by looking:** the pill wrapped to its own line drew over the line above.
+
+## 28post X4 — removed audio put back (2026-12-28)
+
+- **The main one drives the whole life of a recording** in the upload sandbox: uploaded, removed by the clean-up itself, found again by the same file, put back, played, left alone by the runs before day 30, taken by the one after, and put back a second time.
+- **`x4Gone_`** gets a recording to "audio removed" by running the job, not by typing the cells, so the skip and its reason are the job's own.
+- **The X3 grid gained two rows** whose audio came back: the day shown is still the day the clean-up keeps.
+- **The page's drives** use the real upload runner with six-byte pieces; the one with a half-typed comment checks that it is the same text box afterwards, not an equal one.
+- **Four new scenarios.** `qaUploadBegin`'s fixture is unchanged: the offers are set on the list by the scenario.

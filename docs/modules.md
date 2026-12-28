@@ -3050,3 +3050,10 @@ says how many (and how many are open), with **Show all loaded**.
      move the day, and the line follows. In its last week the queue's row has a
      pill, "audio until Sun, Dec 20", or "audio goes tonight". My Reviews tells
      the agent until when they can play it (INV-629).
+     **28post X4 (2026-12-28) — putting removed audio back.** On a dropped-in
+     recording whose audio was removed, a manager has "Put the audio back…":
+     they choose the same file, or the ZIP it came in, and the review stays as
+     it is. Dropping such a file in the queue again offers the same, on its row
+     or for all of them at once. The audio is kept 30 days from that day, and a
+     recording the clean-up had skipped as not reviewed in time is New again
+     (INV-630).

@@ -3640,10 +3640,16 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // from the day it was added. DoneMs is stamped by Mark done and is not cleared
 // by a reopen (a row marked done before the column existed gets its StatusMs
 // copied across when it is reopened). 0/blank = never marked done. Self-heals.
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17 };
+// X4 (operator 2026-12-28): the trailing AudioRestoredMs column — when a manager
+// last put removed audio back. AudioRemovedMs goes back to 0 then, and the
+// audio's time is measured from here too (qaAudioEnd_): by its old dates alone
+// the next nightly run would take it straight out again. Self-heals.
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs', 'AudioRestoredMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17, AUDIO_RESTORED_MS: 18 };
 // 26post R6 — what every write says to a recording a manager deleted from the queue.
 const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
+// X4 — the answer to putting audio back on a recording that has it.
+const QA_RESTORE_HELD = 'This recording still has its audio.';
 // F48 (Cycle 28) — what the AGENT is told when they press Play on a shared
 // review whose recording a manager has since deleted.
 // FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review is

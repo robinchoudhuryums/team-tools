@@ -21812,3 +21812,104 @@ test('X3 DOM: My Reviews tells the agent until when a recording can be played, a
   h.read('qaMyRevPlay_')('mine00000001'); h.flushTimers();
   assert.ok(!cards[0].querySelector('.qa-myrev-audio .qa-audio-ends') && said() && /Dec 22/.test(said().textContent), 'Play draws over its own slot only');
 });
+
+section('X4 — removed audio put back');
+/** The upload endpoints, each call noted; `over` answers one of them. */
+function x4dRpcs_(h, over) {
+  const calls = []; over = over || {};
+  h.run.respond('qaUploadBegin', (m) => { calls.push(['begin', m.name, m.restore === true ? m.fileId : '']);
+    return over.begin ? over.begin(m) : { success: true, fileId: m.fileId, parts: 3, partBytes: 6, have: [] }; });
+  h.run.respond('qaUploadPart', (m, i) => { calls.push(['part', m.fileId, i, m.restore === true]); return over.part ? over.part(m, i) : { success: true }; });
+  h.run.respond('qaUploadFinish', (m) => { calls.push(['finish', m.fileId, m.restore === true]);
+    return { success: true, fileId: m.fileId, restored: true, reopened: true, recording: qa2dItem_(m.fileId, { status: 'new', skipReason: '', audioEnds: x3dEnds_(30, 'restored', 30) }) }; });
+  return calls;
+}
+const x4dGone_ = (id, o) => qa2dItem_(id, Object.assign({ audioRemovedMs: 5, audioEnds: null, status: 'skipped', skipReason: 'Audio removed — not reviewed in time' }, o || {}));
+const x4dDone_ = (h) => () => !h.read('QA_UPLOAD').running && h.read('QA_UPLOAD').items.length > 0 && h.read('QA_UPLOAD').items.every((it) => ['wait', 'read', 'send'].indexOf(it.status) < 0);
+
+test('X4 DOM: a manager puts the audio back from the open review — only this recording\'s own file is taken; the player loads, the status and the day follow the server, and a comment being typed stays (driven)', async () => {
+  const id = 'upl-00000000000000000000000000000001', keep = { reviewed: 30, unreviewed: 90 };
+  let h = qa1dBoot_(qa1dQueue_({ isManager: false, keep, recordings: [x4dGone_(id)], total: 1 }));
+  qa2dDetailRpcs_(h);
+  h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.ok(h.$('#qa-audio-slot .qa-gone-pill') && !h.$('#qa-restore-btn') && !h.$('#qa-restore-input'), 'a reviewer who is not a manager is offered nothing');
+  h = qa1dBoot_(qa1dQueue_({ keep, recordings: [x4dGone_(id), x4dGone_('1DriveFileIdAbcdefgh', { uploaded: false })], total: 2 }));
+  qa2dDetailRpcs_(h);
+  const calls = x4dRpcs_(h), name = qa2dItem_(id).name;
+  h.read('qaOpenDetail_')('1DriveFileIdAbcdefgh'); h.flushTimers();
+  assert.ok(!h.$('#qa-restore-btn'), 'nor is anybody on a recording that was never dropped in here');
+  h.read('qaBackToQueue_')(); h.flushTimers();
+  h.read('qaOpenDetail_')(id); h.flushTimers();
+  const btn = h.$('#qa-restore-btn'), input = h.$('#qa-restore-input'), state = () => h.$('#qa-restore-state');
+  assert.ok(btn && /Put the audio back/.test(btn.textContent) && input.hidden && input.getAttribute('aria-label') && !input.hasAttribute('accept') && state().getAttribute('role') === 'status');
+  let clicked = 0; input.click = () => { clicked++; };
+  h.window.eval(btn.getAttribute('onclick'));
+  assert.strictEqual(clicked, 1, 'the button opens the file chooser');
+  assert.ok(/The review stays as it is, and the audio is kept 30 days from today\.$/.test(state().textContent), state().textContent);
+  // Another file: said, and nothing sent.
+  h.read('qaRestoreInput_')({ files: [qa1dFile_(h, 'other.mp3', QA1D_MP3)], value: 'x' });
+  for (let i = 0; i < 200 && !qa2dToasts_(h).length; i++) { await tick(); h.flushTimers(); await new Promise((r) => setTimeout(r, 1)); }
+  assert.ok(/That is not this recording’s file — it takes the one with the same name and size/.test(qa2dToasts_(h).join()), qa2dToasts_(h).join());
+  assert.deepStrictEqual([calls.length, h.read('QA_UPLOAD').items.length], [0, 0]);
+  // Its own file, with a comment half typed.
+  const ta = h.$('#qa-comment-text'); ta.value = 'half a thou';
+  h.read('qaRestoreInput_')({ files: [qa1dFile_(h, name, QA1D_MP3)], value: 'x' });
+  await qa1dSettle_(h, x4dDone_(h)); h.flushTimers();
+  assert.deepStrictEqual(calls, [['begin', name, id], ['part', id, 0, true], ['part', id, 1, true], ['part', id, 2, true], ['finish', id, true]], 'under the recording\'s own id, every step');
+  assert.deepStrictEqual(h.audioAsked, [id], 'and the player asks for it');
+  assert.ok(h.$('#qa-comment-text') === ta && ta.value === 'half a thou', 'the review below is not drawn again');
+  assert.ok(!h.$('#qa-audio-slot .qa-gone-pill') && !h.$('#qa-restore-btn'));
+  assert.ok(/30 days after the audio was put back\.$/.test(h.$('#qa-audio-ends').textContent) && !h.$('#qa-audio-ends').hidden, h.$('#qa-audio-ends').textContent);
+  assert.ok(!/not reviewed in time/.test(h.$('#qa-det-head').textContent), h.$('#qa-det-head').textContent);
+  const inList = h.read('QA_STATE').queue.recordings[0];
+  assert.deepStrictEqual([inList.audioRemovedMs, inList.status, inList.skipReason], [0, 'new', '']);
+  assert.ok(/Audio put back on 1 recording/.test(qa2dToasts_(h).join()));
+});
+
+test('X4 DOM: while it goes up the open review says how far it is and the button waits; a refusal is said there and the file can be chosen again (driven)', async () => {
+  const id = 'upl-00000000000000000000000000000001';
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [x4dGone_(id)], total: 1 })), name = qa2dItem_(id).name;
+  qa2dDetailRpcs_(h);
+  const seen = [];
+  const calls = x4dRpcs_(h, { part: (m, i) => { if (h.$('#qa-restore-btn')) seen.push([h.$('#qa-restore-state').textContent, h.$('#qa-restore-btn').disabled]); return i === 1 ? { success: false, error: 'the mailbox is full' } : { success: true }; } });
+  h.read('qaOpenDetail_')(id); h.flushTimers();
+  h.read('qaRestoreInput_')({ files: [qa1dFile_(h, name, QA1D_MP3)], value: 'x' });
+  await qa1dSettle_(h, x4dDone_(h)); h.flushTimers();
+  assert.deepStrictEqual(seen, [['sending piece 1 of 3… — keep this page open.', true], ['sending piece 2 of 3… — keep this page open.', true]]);
+  assert.deepStrictEqual([h.$('#qa-restore-state').textContent, h.$('#qa-restore-btn').disabled], ['failed — the mailbox is full', false]);
+  assert.ok(h.$('#qa-audio-slot .qa-gone-pill') && !h.audioAsked.length, 'nothing is played that is not there');
+  // Leaving and coming back: the review still says what happened.
+  h.read('qaBackToQueue_')(); h.flushTimers(); h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.strictEqual(h.$('#qa-restore-state').textContent, 'failed — the mailbox is full');
+  h.read('qaRestoreInput_')({ files: [qa1dFile_(h, name, QA1D_MP3)], value: 'x' });
+  await qa1dSettle_(h, () => calls.filter((c) => c[0] === 'begin').length === 2 && x4dDone_(h)());
+  assert.strictEqual(h.read('QA_UPLOAD').items.length, 1, 'a second try replaces the first in the list');
+});
+
+test('X4 DOM: a file dropped in whose recording lost its audio is offered it back, one by one or all at once, when the run is over; the queue is read again (driven)', async () => {
+  const h = qa1dBoot_(), id = (n) => 'upl-0000000000000000000000000000000' + n;
+  const calls = x4dRpcs_(h, { begin: (m) => (m.restore ? { success: true, fileId: m.fileId, parts: 3, partBytes: 6, have: [] }
+    : { success: true, duplicate: true, fileId: id(m.name.charAt(0)), audioRemoved: m.name !== '4.mp3' ? true : undefined }) });
+  h.read('qaUploadAdd_')(['1.mp3', '2.mp3', '3.mp3', '4.mp3'].map((n) => qa1dFile_(h, n, QA1D_MP3)));
+  await qa1dSettle_(h, () => h.read('QA_UPLOAD').items.length === 4 && x4dDone_(h)());
+  const offers = () => h.$$('#qa-upload-list .qa-up-row').map((r) => !!r.querySelector('button')), all = () => h.$$('#qa-upload-list .qa-up-sum button').map((b) => b.textContent);
+  assert.deepStrictEqual(offers(), [true, true, true, false], 'not on the one that still has its audio');
+  assert.deepStrictEqual(all(), ['Clear this list', 'Put the audio back on all 3']);
+  assert.strictEqual(h.$('#qa-upload-list .qa-up-row button').getAttribute('aria-label'), 'Put the audio back: 1.mp3');
+  assert.strictEqual(h.$('#qa-upload-list .qa-up-row button').getAttribute('onclick'), 'qaRestoreRows_(0)');
+  assert.ok(calls.every((c) => c[0] === 'begin' && c[2] === ''), 'nothing is put back until it is asked for');
+  calls.length = 0;
+  const loads = h.qaLoads;
+  h.read('qaRestoreRows_')(0);
+  assert.deepStrictEqual([offers(), all()], [[false, false, false, false], ['Stop']], 'while a run is going the list is redrawn, so no button waits in it');
+  assert.ok(h.window.document.activeElement && h.window.document.activeElement.textContent === 'Stop', 'the keyboard stays in the list');
+  await qa1dSettle_(h, x4dDone_(h));
+  assert.deepStrictEqual(calls.filter((c) => c[0] === 'finish'), [['finish', id(1), true]], 'that one only');
+  assert.strictEqual(h.qaLoads, loads + 1, 'the queue is read again');
+  assert.deepStrictEqual([offers(), all()], [[false, true, true, false], ['Clear this list', 'Put the audio back on all 2']]);
+  assert.strictEqual(qa1dRows_(h)[0][1], 'its audio is back — the recording is New again');
+  h.read('qaRestoreRows_')(-1);
+  await qa1dSettle_(h, x4dDone_(h));
+  assert.deepStrictEqual(calls.filter((c) => c[0] === 'finish').map((c) => c[1]), [id(1), id(2), id(3)]);
+  assert.deepStrictEqual([offers(), all()], [[false, false, false, false], ['Clear this list']]);
+});

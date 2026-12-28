@@ -11,6 +11,14 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — 28post X4 (putting removed audio back)
+
+Adds NO operator state to set. **One column appears on its own:** `AudioRestoredMs`, at the end of `QaRecordings`, the first time a QA write opens the tab. Only Team Tools needs a push and a New version. **What the operator will notice**, for recordings dropped into the app:
+- A recording marked "audio removed" has a "Put the audio back…" button, for managers. Choose the same file, or the ZIP it came in.
+- Dropping such a file in the queue again says "already in the queue, but its audio was removed", with a button to put it back. There is one for all of them when there are several.
+- The scorecard, comments and share stay. The audio is kept 30 days from that day.
+- A recording that had been skipped as "not reviewed in time" is New again.
+
 ## 2026-12-28 — 28post X3 (when a recording's audio goes)
 
 Adds NO operator state. Only Team Tools needs a push and a New version; the triggers need no reinstall. **What the operator will notice**, for recordings dropped into the app (not Drive ones):

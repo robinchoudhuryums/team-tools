@@ -8692,6 +8692,16 @@ pick them up without re-deriving the context.
   - **Nothing is said** for a Drive file, an audit with no recording, audio already gone, a deleted recording, a window of 0, or a date that cannot be read: in each the clean-up does nothing on a day a page could name.
   - INV-629, S284.
 
+- <a id="p28-x4"></a>**28post X4: a manager puts removed audio back on its recording (G4, operator 2026-12-28).**
+  - **Under the recording's own id.** The scorecards, comments, share and Log all key on `FileId`, so new pieces stored under that id need nothing moved. It rides the upload the app already had: `qaUploadBegin`, `qaUploadPart` and `qaUploadFinish` with `restore: true` and the id. No new endpoint, so no new gate.
+  - **The same file, by name and size.** Nothing else of the file is kept, so nothing else can be compared. The phone system's names are unique to a call; a different file given the same name and length would be taken.
+  - **Two ways in, one run.** The open review has the button. The drop list offers it on a file whose recording lost its audio, which used to be a dead end ("already in the queue"). It is offered, not done: dropping a month's ZIP again to add one call should not bring back a month of audio the clean-up had removed. The buttons wait for the run to end, because the list is redrawn all through it.
+  - **30 days from the day it came back, or later.** `qaAudioEnd_` has the rule. By its old dates alone the audio would go the same night. When the ordinary rule gives a later day — the review is marked done twenty days after — that one holds, so a restore never shortens anything.
+  - **What the clean-up skipped goes back to New; what a person skipped does not.** Both can carry "not reviewed in time", since the clean-up writes that reason on a skip that had none. They are told apart by time: the clean-up's skip has the same moment as `AudioRemovedMs`. The reason text is cleared in both, because it is no longer true.
+  - **Unfinished means still removed.** Until the last piece is in, the recording says "audio removed" and nothing about it has changed. The clean-up reads pieces under such a recording as an upload somebody began: left alone, then removed after two days without touching the recording. `AudioRestoredMs` is written before `AudioRemovedMs` is cleared, so a run killed between them can be done again.
+  - **The page redraws the player and the head only.** A comment or a score being typed stays (g141).
+  - INV-630, S285.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

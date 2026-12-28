@@ -18477,8 +18477,8 @@ test('QA-10: Phase 2 wiring — agent boundary, headers, stats gate, waveform fa
   // column — and AGAIN for design handoff PR 5, which added DurationSec +
   // SkipReason and, because a live tab may now exist, a header SELF-HEAL;
   // the honest bookkeeping when a contract changes under a pin.)
-  assert.ok(/QA_RECORDINGS_HEADERS = \['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs'\]/.test(stripped),
-    'Agent, SharedMs, DurationSec, SkipReason, AgentId (F-16), AudioRemovedMs (26post QA-R2), DeletedMs (26post R6) and DoneMs (Cycle 28 F51) are the trailing recordings columns');
+  assert.ok(/QA_RECORDINGS_HEADERS = \['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs', 'AudioRestoredMs'\]/.test(stripped),
+    'Agent, SharedMs, DurationSec, SkipReason, AgentId (F-16), AudioRemovedMs (26post QA-R2), DeletedMs (26post R6), DoneMs (Cycle 28 F51) and AudioRestoredMs (28post X4) are the trailing recordings columns');
   assert.ok(/AGENT: 10/.test(stripped) && /SHARED_MS: 11/.test(stripped) && /DURATION_SEC: 12/.test(stripped) && /SKIP_REASON: 13/.test(stripped) && /AGENT_ID: 14/.test(stripped), 'QAR positions match');
   const sync = nc(extractRawFunction('Code.js', 'qaSyncRecordings'));
   assert.ok(/String\(f\.getUrl\(\) \|\| ''\), '', 0, '', '',/.test(sync), 'sync rows carry the trailing empty Agent / SharedMs / DurationSec / SkipReason cells');
@@ -28926,9 +28926,9 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   // added the handbook feedback export: section titles and reps' notes.
   // HB1.4 added the handbook app's search mirror (a JSON cell — "3/4" in a synonym must stay text).
   // HB3.1 added the handbook's quizzes on import (a title like "3/4" stays text).
-  assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
+  assert.deepStrictEqual(uses.sort(), ['accrualLedgerWriteRows_', 'acknowledgeCoaching', 'archiveSheetRowsOlderThan_', 'exportCallNotesRange', 'exportHandbookFeedback', 'kbMirrorSearchConfig_', 'qaAudioForget_', 'qaRestoreFinish_', 'qaSetRecordingAgent', 'qaSetRecordingStatus', 'qaSetRecordingsAgent', 'saveEmpDocTemplate', 'saveMyScratchpad', 'saveQuiz', 'scratchpadPageOp',
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
-    'the raw plain-text writers are exactly the known twenty (Cycle 28 F7 moved the data-table import onto sheetReplaceBody_; 26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
+    'the raw plain-text writers are exactly the known list (28post X4 added the skip reason a restore clears; Cycle 28 F7 moved the data-table import onto sheetReplaceBody_; 26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
     'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests', 'drCommentSave_', 'awardsAppendLocked_'].sort(),
     'the plain-text appenders are exactly the five QA writers (28post Batch 9 added a team badge; 28post Batch 2 the Dept Request resolve comment; 26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
@@ -53905,7 +53905,9 @@ const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWan
   'qaSelfReviewRefusal_', 'qaIsOwnRecording_', 'qaAgentChangeUnshares_', 'qaSetRecordingsAgent', 'qaTakeNext', 'removeExpiredQaAudio', 'qaAgentEmpId_', 'qaMsToYmd_',
   'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_', 'qaActiveOutboundByDay_', 'qaReportDays_', 'qaAgentHits_', 'qaNoSuggestWhy_',
   // 26post R6
-  'qaDeleteRecording'];
+  'qaDeleteRecording',
+  // 28post X4
+  'qaUploadNotWhole_', 'qaRestoreRefusal_', 'qaRestoreFinish_', 'qaAudioEndByReview_'];
 /** The upload endpoints in a sandbox with a fake QA spreadsheet and a fake
  *  mailbox. Pieces are SIX bytes here (the real size is 3 MB) so a 16-byte
  *  "recording" is three pieces. `o`: manager, gmailCode, appendThrows, roster,
@@ -53939,7 +53941,7 @@ function qa1Ctx_(o) {
     'QA_UPLOAD_ABANDON_DAYS', 'QA_AUDIO_CLEAN_MAX_MSGS', 'QA_AUDIO_CLEAN_MAX_MS', 'NIGHTLY_PURGES_HOUR', 'QA_AUDIO_EXPIRED_REASON', 'QA_BULK_AGENT_MAX', 'QA_ATTRIB_CACHE_SEC',
     'QA_ATTRIB_MAX_SPAN_DAYS', 'QA_STATUSES', 'QA_DURATION_MAX_SEC', 'CDR', '_SYSTEM_AUDIT_EMP_', 'QA_RECORDINGS_TAB', 'QA_DELETED_REFUSAL',
     // Cycle 28 Batch 6
-    'QA_AUDIO_REPLACE_NOTE', 'QA_DELETED_AGENT_NOTE', 'QA_SKIP_REASON_MAX'],
+    'QA_AUDIO_REPLACE_NOTE', 'QA_DELETED_AGENT_NOTE', 'QA_SKIP_REASON_MAX', 'QA_RESTORE_HELD'],
     // "now" is fixed a day after the sample call, so the name's time is a past one whatever day the suite runs.
     { Array, Date: class extends Date { static now() { return 1795700000000; } }, isFinite, encodeURIComponent });
   vm.runInContext('var QA_AUDIO_CHUNK_BYTES = 6, QA_AUDIO_MAX_BYTES = 40, EMP = { ID: 0, NAME: 1 }, QA_LIST_SCAN = 2000, QA_MANUAL_ID_PREFIX = "manual-";', ctx);
@@ -54315,7 +54317,7 @@ test('QA-R1: each row of the upload list says what happened to its file, and the
   assert.deepStrictEqual(S({ status: 'stop', msg: 'stopped' }), { text: 'not sent \u2014 stopped', tone: 'warn' });
   assert.deepStrictEqual(S({ status: 'fail', msg: 'the sheet is full' }), { text: 'failed \u2014 the sheet is full', tone: 'fail' });
   assert.deepStrictEqual(hJ(c.qaUploadTally_([{ status: 'done' }, { status: 'done' }, { status: 'dup' }, { status: 'skip' }, { status: 'fail' }, { status: 'stop' }, { status: 'wait' }, { status: 'send' }])),
-    { total: 8, added: 2, dup: 1, skipped: 1, failed: 2, left: 2 });
+    { total: 8, added: 2, back: 0, dup: 1, gone: 0, skipped: 1, failed: 2, left: 2 });
 });
 
 test('QA-R1: the queue ships the limits an upload works to and marks a dropped-in recording; the page carries neither number itself, and its file input has a name and no file-type filter', () => {
@@ -54361,12 +54363,12 @@ const QA2_NOW = 1795700000000, QA2_DAY = 86400000;
 const qa2Id_ = (n) => 'upl-' + ('00000000000000000000000000000000' + n).slice(-32);
 /** A phone-system file name for extension `ext` at `ms`, the caller's number ending in `tail`. */
 const qa2Name_ = (ext, ms, tail) => 'ipbx.x.callrecording.users.' + ext + '.' + ms + '-1793168132600-+1555010' + (tail || '0123') + '-x' + ext + 'u1_E-9';
-/** One QaRecordings row (18 wide — DeletedMs since 26post R6, DoneMs since Cycle 28 F51). */
+/** One QaRecordings row (19 wide — DeletedMs since 26post R6, DoneMs since Cycle 28 F51, AudioRestoredMs since 28post X4). */
 const qa2Rec_ = (fid, o) => {
   o = o || {};
   return [fid, o.name === undefined ? qa2Name_('359', QA2_NOW - QA2_DAY) : o.name, 16, 'audio/mpeg', o.createdMs === undefined ? QA2_NOW - QA2_DAY : o.createdMs,
     o.addedMs === undefined ? QA2_NOW - QA2_DAY : o.addedMs, o.status || 'new', o.assignee || '', o.statusMs || 0, '', o.agent || '', o.sharedMs || 0,
-    o.durationSec || 0, o.skipReason || '', o.agentId || '', o.audioRemovedMs || 0, o.deletedMs || 0, o.doneMs || 0];
+    o.durationSec || 0, o.skipReason || '', o.agentId || '', o.audioRemovedMs || 0, o.deletedMs || 0, o.doneMs || 0, o.restoredMs || 0];
 };
 /** One stored piece of `fid` in the sandbox: its row, and its message in the mailbox. */
 const qa2Piece_ = (c, fid, i, of, addedMs, msg) => {
@@ -54876,7 +54878,7 @@ test('QA-R2: the clean-up is registered everywhere a job must be — its dispatc
   assert.ok(/cadence: 'daily', staleHours: 30,\s+enabled: function \(\) \{ return qaStoreConfigured_\(\); \}/.test(row), 'watched whenever the QA store is set up — a night with nothing to remove still writes its row');
   const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
   assert.ok(/QaAudioCleanup:\s+\{ label: 'QA stored-audio clean-up',/.test(cn), 'Automation Health names it');
-  assert.ok(/'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs'\];/.test(code) && /AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17 \}/.test(code), 'the trailing columns a tab made earlier gains by the header self-heal (DoneMs since Cycle 28 F51)');
+  assert.ok(/'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs', 'AudioRestoredMs'\];/.test(code) && /AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17, AUDIO_RESTORED_MS: 18 \}/.test(code), 'the trailing columns a tab made earlier gains by the header self-heal (DoneMs since Cycle 28 F51, AudioRestoredMs since 28post X4)');
   assert.ok(/const rec = getOrCreateQaRecordingsSheet_\(\);/.test(extractRawFunction('Code.js', 'qaAudioForget_')), 'the stamp is written through the self-healing getter, so the column has its header');
 });
 
@@ -60868,7 +60870,7 @@ test('Cycle 28 F51 (driven): the done time outlives a reopen — Mark done stamp
   assert.strictEqual(hJ(c.qaSetRecordingStatus('legacyDone01', 'in_review')).success, true);
   assert.deepStrictEqual([c.rec._rows[2][6], c.rec._rows[2][17]], ['in_review', 1234], 'a row marked done before the column existed: its StatusMs is copied across at the reopen');
   const hdr = serverSource();
-  assert.ok(/'DeletedMs', 'DoneMs'\];/.test(hdr) && /DELETED_MS: 16, DONE_MS: 17 \}/.test(hdr));
+  assert.ok(/'DeletedMs', 'DoneMs', 'AudioRestoredMs'\];/.test(hdr) && /DELETED_MS: 16, DONE_MS: 17, AUDIO_RESTORED_MS: 18 \}/.test(hdr));
   assert.ok(/const sheet = getOrCreateQaRecordingsSheet_\(\);/.test(extractRawFunction('Code.js', 'qaSetRecordingStatus')), 'written through the self-healing getter, so an older tab gains the header');
   // The plan.
   const keep = { reviewed: 30, unreviewed: 90 };
@@ -60951,7 +60953,7 @@ test('Cycle 28 F50 (driven): audio that cannot be played names the route that wo
   const again = hJ(c.qaUploadBegin({ name: QA1_NAME, size: QA1_MP3.length }));
   assert.ok(again.success && !again.duplicate && again.fileId !== fid && again.parts === 3 && again.have.length === 0, JSON.stringify(again));
   // The upload's own "drop the file again to finish it" is about an UNFINISHED upload, which does resume — it is left as it was.
-  assert.ok(/did not arrive — drop the file again to finish it\./.test(extractRawFunction('Code.js', 'qaUploadFinish')));
+  assert.ok(/did not arrive — drop the file again to finish it\./.test(extractRawFunction('Code.js', 'qaUploadNotWhole_')));
 });
 
 console.log('\nCycle 28 Batch 7 — Access, PHI edges and intake state');
@@ -64553,7 +64555,9 @@ test('X3 (driven): the day shown is the day the clean-up keeps — over every st
   [X3_KEEP, { reviewed: 7, unreviewed: 3 }, { reviewed: 1, unreviewed: 120 }].forEach((keep) => starts.forEach((t) => [
     { status: 'new', addedMs: t }, { status: 'in_review', addedMs: t, statusMs: t + H }, { status: 'skipped', addedMs: t, statusMs: t + H },
     { status: 'done', addedMs: t - 9 * QA2_DAY, statusMs: t, doneMs: t }, { status: 'done', addedMs: t, statusMs: 0 },
-    { status: 'in_review', addedMs: t - 40 * QA2_DAY, statusMs: t + H, doneMs: t }, { status: 'in_review', addedMs: t, statusMs: t + H, doneMs: t + H }].forEach((o) => {
+    { status: 'in_review', addedMs: t - 40 * QA2_DAY, statusMs: t + H, doneMs: t }, { status: 'in_review', addedMs: t, statusMs: t + H, doneMs: t + H },
+    // X4 — its audio put back at `t`, long after its own dates had run out
+    { status: 'new', addedMs: t - 130 * QA2_DAY, statusMs: t, restoredMs: t }, { status: 'done', addedMs: t - 130 * QA2_DAY, statusMs: t - 40 * QA2_DAY, doneMs: t - 40 * QA2_DAY, restoredMs: t }].forEach((o) => {
     const row = qa2Rec_(id, o), e = hJ(c.qaAudioEndsFor_(row, keep, QA2_NOW));
     const gone = (ms) => c.qaAudioCleanupPlan_([row], parts, ms, keep, 2).expire.length === 1;
     const last = at2(e.day), after = at2(next(e.day));
@@ -64562,8 +64566,8 @@ test('X3 (driven): the day shown is the day the clean-up keeps — over every st
     assert.strictEqual(e.daysLeft, Math.round((Date.parse(e.day) - Date.parse(c.Utilities.formatDate(new Date(QA2_NOW), '', 'yyyy-MM-dd'))) / QA2_DAY));
     froms[e.from + e.days] = 1; seen++;
   })));
-  assert.strictEqual(seen, 3 * 24 * 7);
-  assert.deepStrictEqual(Object.keys(froms).sort(), ['added1', 'added120', 'added3', 'added30', 'added7', 'added90', 'done1', 'done30', 'done7'],
+  assert.strictEqual(seen, 3 * 24 * 9);
+  assert.deepStrictEqual(Object.keys(froms).sort(), ['added1', 'added120', 'added3', 'added30', 'added7', 'added90', 'done1', 'done30', 'done7', 'restored1', 'restored30', 'restored7'],
     'each window says what it is counted from — a done review with no readable done time is counted from the day it was added');
 });
 test('X3: nothing is said where the clean-up will not act — a Drive file, an audit with no recording, audio already gone, a deleted recording, a window of 0, no readable date', () => {
@@ -64607,7 +64611,7 @@ test('X3 (driven): every read of a recording carries the day, by the windows in 
 test('X3: the nightly run is installed at the hour the day is worked out from; the clean-up has no window arithmetic of its own', () => {
   assert.ok(/newTrigger\('runNightlyPurges'\)\s*\.timeBased\(\)\.atHour\(NIGHTLY_PURGES_HOUR\)/.test(serverSource()));
   const plan = stripJsComments_(extractRawFunction('Code.js', 'qaAudioCleanupPlan_'));
-  assert.ok(/qaAudioEnd_\(r, keep\)/.test(plan) && !/keep \|\| \{\}|DONE_MS|STATUS_MS|QAR\.ADDED_MS/.test(plan));
+  assert.ok(/qaAudioEnd_\(r, keep\)/.test(plan) && !/keep \|\| \{\}|DONE_MS|STATUS_MS|RESTORED_MS|QAR\.ADDED_MS/.test(plan));
   assert.ok(/qaAudioEnd_\(row, keep\)/.test(extractRawFunction('Code.js', 'qaAudioEndsFor_')));
 });
 test('X3: what the pages say — the queue marks the last week only, the review says what the days are counted from, the agent is told until when it can be played; no date says nothing', () => {
@@ -64616,10 +64620,163 @@ test('X3: what the pages say — the queue marks the last week only, the review 
   ['qaAudioEndsSoon_', 'qaAudioEndsPillHtml_', 'qaAudioEndsText_', 'qaMyRevEndsText_'].forEach((f) => vm.runInContext(extractFunction('qa/script_qa.html', f), c));
   const e = (n, from, days) => ({ day: 'D', daysLeft: n, days: days || 30, from: from || 'done' }), strip = (h) => h.replace(/<[^>]*>/g, '');
   assert.deepStrictEqual([null, undefined, e(8), e(7), e(1), e(0), e(-1)].map((x) => strip(c.qaAudioEndsPillHtml_(x)).trim()), ['', '', '', 'audio until LD', 'audio until LD', 'audio goes tonight', 'audio goes tonight']);
-  assert.deepStrictEqual([null, e(12), e(1, 'added', 1), e(0), e(-3, 'added', 90)].map((x) => c.qaAudioEndsText_(x)), ['', 'Audio kept until LD (12 days left), 30 days after the review was marked done.',
+  assert.deepStrictEqual([null, e(20, 'restored'), e(12), e(1, 'added', 1), e(0), e(-3, 'added', 90)].map((x) => c.qaAudioEndsText_(x)), ['', 'Audio kept until LD (20 days left), 30 days after the audio was put back.', 'Audio kept until LD (12 days left), 30 days after the review was marked done.',
     'Audio kept until LD (1 day left), 1 day after the recording was added.', 'The nightly clean-up removes this audio tonight, 30 days after the review was marked done.',
     'The nightly clean-up removes this audio tonight, 90 days after the recording was added.']);
   assert.deepStrictEqual([null, e(12), e(0)].map((x) => c.qaMyRevEndsText_(x)), ['', 'You can play this recording until LD. The review stays after that.', 'This recording can be played until tonight. The review stays after that.']);
+});
+
+// ── 28post X4 — a manager puts removed audio back ───────────────────────────
+/** A recording uploaded, then expired by the nightly clean-up `days` later. */
+function x4Gone_(o, mark) {
+  const c = x3Ctx_(o), up = qa1Upload_(c, QA1_NAME, QA1_MP3), fid = up.begin.fileId;
+  if (mark) mark(c.rec._rows[1]);
+  const at = (ms) => vm.runInContext('Date.now = function () { return ' + ms + '; }', c);
+  at(QA2_NOW + 100 * QA2_DAY);
+  c.removeExpiredQaAudio();
+  assert.ok(c.rec._rows[1][15] === QA2_NOW + 100 * QA2_DAY && c.parts._rows.length === 1 && !Object.keys(c.mailbox).length, 'control: the audio went');
+  c.log.length = 0;
+  return { c, fid, at, meta: { name: QA1_NAME, size: QA1_MP3.length, fileId: fid, restore: true }, gone: QA2_NOW + 100 * QA2_DAY };
+}
+const x4Pieces_ = (x, only) => [0, 1, 2].filter((i) => !only || only.indexOf(i) >= 0).map((i) => hJ(x.c.qaUploadPart(x.meta, i, qa1Piece_(QA1_MP3, i))));
+test('X4 (driven): the same file dropped in again names the recording whose audio was removed; put back, its pieces are stored under the SAME id, the review is as it was, it plays, and it is kept 30 days from that day — then goes', () => {
+  const x = x4Gone_(null, (row) => { row[6] = 'done'; row[8] = QA2_NOW; row[17] = QA2_NOW; row[7] = 'rev@x.test'; row[11] = 77; });
+  const { c, fid } = x, before = c.rec._rows[1].slice();
+  assert.deepStrictEqual(hJ(c.qaUploadBegin({ name: QA1_NAME, size: QA1_MP3.length })), { success: true, duplicate: true, fileId: fid, audioRemoved: true }, 'THE GAP: it was answered "already in the queue" and nothing could be done');
+  assert.ok(/was removed on/.test(hJ(c.qaAudioChunkFor_(fid, 0)).error));
+  const back = x.gone + 5 * QA2_DAY;
+  x.at(back);
+  assert.deepStrictEqual(hJ(c.qaUploadBegin(x.meta)), { success: true, fileId: fid, parts: 3, partBytes: 6, have: [] });
+  assert.deepStrictEqual(x4Pieces_(x), [{ success: true }, { success: true }, { success: true }]);
+  assert.ok(c.parts._rows.slice(1).every((r) => r[0] === fid) && c.rec._rows.length === 2, 'under its own id, and no second recording');
+  c.log.length = 0;
+  const f = hJ(c.qaUploadFinish(x.meta));
+  assert.deepStrictEqual([f.success, f.fileId, f.restored, f.reopened, f.recording.audioRemovedMs, f.recording.status, f.recording.audioEnds.days, f.recording.audioEnds.from, f.recording.audioEnds.daysLeft],
+    [true, fid, true, false, 0, 'done', 30, 'restored', 30], JSON.stringify(f));
+  const want = before.slice(); want[15] = 0; want[18] = back;
+  assert.deepStrictEqual(c.rec._rows[1], want, 'two cells changed: the audio is no longer removed, and when it came back — status, reviewer, share and done time stay');
+  const writes = c.log.filter((l) => /^write:|^lock$|^unlock$|^audit:/.test(l));
+  assert.deepStrictEqual(writes, ['lock', 'write:QaRecordings:r2c19', 'write:QaRecordings:r2c16', 'audit:QaAudioRestore:fileId=' + fid + '; pieces=3', 'unlock'],
+    'under the lock, the new date first; ids only in the audit row');
+  assert.deepStrictEqual([0, 1, 2].map((i) => hJ(c.qaAudioChunkFor_(fid, i)).b64), [0, 1, 2].map((i) => qa1Piece_(QA1_MP3, i)), 'it plays');
+  // The nights after.
+  const run = (d) => { x.at(back + d * QA2_DAY); c.removeExpiredQaAudio(); return c.parts._rows.length - 1; };
+  assert.deepStrictEqual([run(0.4), run(29.9)], [3, 3], 'THE TRAP: by its old dates the very next run would have taken it');
+  assert.strictEqual(run(30.1), 0);
+  assert.deepStrictEqual([c.rec._rows[1][15], c.rec._rows[1][6]], [back + 30.1 * QA2_DAY, 'done'], 'removed again, still a finished review');
+  // …and it can come back a second time, from that day.
+  x4Pieces_(x);
+  assert.strictEqual(hJ(c.qaUploadFinish(x.meta)).recording.audioEnds.daysLeft, 30);
+});
+test('X4 (driven): only a manager, only the same file, only a recording whose audio was removed — asked at the start and again under the lock; a restore with a piece missing changes nothing', () => {
+  const x = x4Gone_(), { c, fid } = x;
+  const both = (meta) => [hJ(c.qaUploadBegin(meta)).error, hJ(c.qaUploadFinish(meta)).error], M = (o) => Object.assign({}, x.meta, o);
+  const row = JSON.stringify(c.rec._rows[1]);
+  const notIt = 'This is not the file the recording was made from — it takes the file with the same name and size.';
+  assert.deepStrictEqual(both(M({ name: 'other.mp3' })), [notIt, notIt]);
+  assert.deepStrictEqual(both(M({ size: 17 })), [notIt, notIt]);
+  assert.deepStrictEqual(both(M({ fileId: qa2Id_(9) })), ['Recording not found.', 'Recording not found.']);
+  both(M({ fileId: '1DriveFileIdAbcdefgh' })).forEach((e) => assert.ok(/not started here/.test(e), e));
+  assert.deepStrictEqual(hJ(c.qaUploadFinish(x.meta)).error, 'Pieces 1, 2, 3 of 3 did not arrive — drop the file again to finish it.');
+  x4Pieces_(x, [0, 2]);
+  assert.deepStrictEqual(hJ(c.qaUploadFinish(x.meta)).error, 'Piece 2 of 3 did not arrive — drop the file again to finish it.');
+  assert.ok(/was removed on/.test(hJ(c.qaAudioChunkFor_(fid, 1)).error), 'and until it is whole, its audio is the removed one');
+  assert.strictEqual(JSON.stringify(c.rec._rows[1]), row, 'nothing written');
+  assert.deepStrictEqual(hJ(c.qaUploadBegin(x.meta)).have, [0, 2], 'begun again, only the missing piece is asked for');
+  x4Pieces_(x, [1]);
+  c.rec._rows[1][16] = 5;   // deleted meanwhile
+  assert.deepStrictEqual(both(x.meta), ['This recording was deleted from the QA queue.', 'This recording was deleted from the QA queue.']);
+  c.rec._rows[1][16] = 0;
+  assert.strictEqual(hJ(c.qaUploadFinish(x.meta)).success, true);
+  // It has its audio now: a second window's finish is done, not refused; a new start is.
+  const twice = hJ(c.qaUploadFinish(x.meta));
+  assert.deepStrictEqual([twice.success, twice.already, twice.recording.audioRemovedMs], [true, true, 0]);
+  assert.strictEqual(hJ(c.qaUploadBegin(x.meta)).error, 'This recording still has its audio.');
+  // One that never lost its audio is not "put back".
+  const live = x3Ctx_(), up = qa1Upload_(live, QA1_NAME, QA1_MP3), meta = Object.assign({}, x.meta, { fileId: up.begin.fileId });
+  assert.deepStrictEqual([hJ(live.qaUploadBegin(meta)).error, hJ(live.qaUploadFinish(meta)).error], ['This recording still has its audio.', 'This recording still has its audio.']);
+  assert.strictEqual(hJ(live.qaUploadBegin({ name: QA1_NAME, size: 16 })).audioRemoved, undefined, 'nor offered');
+  // The gate: a reviewer who is not a manager.
+  const rep = x3Ctx_({ manager: false });
+  rep.rec._rows.push(c.rec._rows[1].slice()); rep.rec._rows[1][15] = 5;
+  [rep.qaUploadBegin(x.meta), rep.qaUploadPart(x.meta, 0, qa1Piece_(QA1_MP3, 0)), rep.qaUploadFinish(x.meta)].forEach((r) => assert.deepStrictEqual(hJ(r), { success: false, error: 'Manager access required.' }));
+  assert.strictEqual(rep.rec._rows[1][15], 5);
+});
+test('X4 (driven): a recording the clean-up skipped as "not reviewed in time" is New again; one a person skipped stays skipped, and a finished or open review keeps its status', () => {
+  const why = 'Audio removed — not reviewed in time';
+  const after = (mark) => { const x = x4Gone_(null, mark), was = x.c.rec._rows[1].slice(); x.at(x.gone + QA2_DAY); x4Pieces_(x); const f = hJ(x.c.qaUploadFinish(x.meta)), r = x.c.rec._rows[1];
+    assert.deepStrictEqual([f.recording.status, f.recording.skipReason], [r[6], r[13]], 'the answer is the row');
+    return { was: [was[6], was[13]], now: [r[6], r[13]], reopened: f.reopened, statusMoved: r[8] !== was[8], audit: x.c.log.filter((l) => /QaAudioRestore/.test(l)).length && /; status=new/.test(x.c.log.join()), next: hJ(x.c.qaTakeNext()).success }; };
+  assert.deepStrictEqual(after(), { was: ['skipped', why], now: ['new', ''], reopened: true, statusMoved: true, audit: true, next: true }, 'and Take next hands it out');
+  assert.deepStrictEqual(after((r) => { r[6] = 'in_review'; r[8] = QA2_NOW; r[7] = 'mgr@x.test'; }).now, ['new', ''], 'whoever had it open');
+  assert.deepStrictEqual(after((r) => { r[6] = 'skipped'; r[8] = QA2_NOW; r[13] = 'test call'; }), { was: ['skipped', 'test call'], now: ['skipped', 'test call'], reopened: false, statusMoved: false, audit: false, next: false });
+  assert.deepStrictEqual(after((r) => { r[6] = 'skipped'; r[8] = QA2_NOW; }), { was: ['skipped', why], now: ['skipped', ''], reopened: false, statusMoved: false, audit: false, next: false },
+    'a person skipped it and gave no reason: still skipped, without a reason that says its audio is gone');
+  assert.deepStrictEqual(after((r) => { r[6] = 'done'; r[8] = QA2_NOW; r[17] = QA2_NOW; }).now, ['done', '']);
+  assert.deepStrictEqual(after((r) => { r[6] = 'in_review'; r[8] = QA2_NOW + 5; r[17] = QA2_NOW; }).now, ['in_review', ''], 'done once and reopened');
+});
+test('X4: how long audio put back is kept — the reviewed window from the day it came back, or the ordinary rule when that is later; a window of 0 keeps; unreadable old dates do not matter', () => {
+  const c = x3Ctx_(), id = qa2Id_(1), D = QA2_DAY, N = QA2_NOW;
+  const E = (o, keep) => { const e = hJ(c.qaAudioEnd_(qa2Rec_(id, o), keep || X3_KEEP)); return e && (e.unreadable ? 'unreadable' : [(e.endMs - N) / D, e.from, e.days, e.reviewed]); };
+  const old = { addedMs: N - 200 * D, restoredMs: N };
+  assert.deepStrictEqual(E(Object.assign({ status: 'new' }, old)), [30, 'restored', 30, false], '30 days, not 90, for one never reviewed');
+  assert.deepStrictEqual(E(Object.assign({ status: 'done', statusMs: N - 40 * D }, old)), [30, 'restored', 30, true]);
+  assert.deepStrictEqual(E(Object.assign({ status: 'done', statusMs: N + 20 * D, doneMs: N + 20 * D }, old)), [50, 'done', 30, true], 'reviewed 20 days after it came back: 30 more from there');
+  assert.deepStrictEqual(E(Object.assign({ status: 'in_review', statusMs: N, doneMs: N - 9 * D }, old)), [30, 'restored', 30, true], 'reopened');
+  assert.deepStrictEqual(E({ status: 'new', addedMs: N - 10 * D, restoredMs: N }), [80, 'added', 90, false], 'never shortens what the recording had');
+  assert.deepStrictEqual(E({ status: 'new', addedMs: 'x', restoredMs: N }), [30, 'restored', 30, false]);
+  assert.deepStrictEqual([E({ status: 'new', addedMs: 'x' }), E({ status: 'new', addedMs: N })], ['unreadable', [90, 'added', 90, false]], 'control: nothing put back');
+  assert.deepStrictEqual([E(Object.assign({ status: 'new' }, old), { reviewed: 0, unreviewed: 90 }), E(Object.assign({ status: 'new' }, old), { reviewed: 30, unreviewed: 0 })], [null, null]);
+});
+test('X4 (driven): the clean-up leaves a half-finished restore alone, removes one abandoned for two days, and never touches the recording for it — nor audio that came back while it ran', () => {
+  const x = x4Gone_(), { c, fid } = x, row = JSON.stringify(c.rec._rows[1]);
+  x4Pieces_(x, [0, 1]);
+  const run = (d) => { x.at(x.gone + d * QA2_DAY); c.log.length = 0; c.removeExpiredQaAudio(); return [c.parts._rows.length - 1, Object.keys(c.mailbox).length]; };
+  assert.deepStrictEqual(run(1.9), [2, 2], 'THE TRAP: measured as a recording it is long past its time');
+  assert.deepStrictEqual(run(2.1), [0, 0]);
+  assert.strictEqual(JSON.stringify(c.rec._rows[1]), row, 'the recording keeps the day its audio really went, its status and its reason');
+  assert.ok(/recordings=0; abandonedUploads=1; messages=2/.test(c.log.join()), c.log.join());
+  // Finished between the plan and the removal: the row is asked again.
+  const y = x4Gone_(); x4Pieces_(y);
+  y.at(y.gone + 3 * QA2_DAY);
+  const real = y.c.qaUploadPartsOf_; let n = 0;
+  y.c.qaUploadPartsOf_ = (s, f) => { const r = real(s, f); if (!n++) assert.strictEqual(hJ(y.c.qaUploadFinish(y.meta)).success, true); return r; };
+  y.c.removeExpiredQaAudio();
+  assert.ok(n > 1 && y.c.parts._rows.length === 4 && Object.keys(y.c.mailbox).length === 3, 'the audio that is back stays');
+  // A deleted recording's half-finished restore goes that night, as deleted audio does.
+  const z = x4Gone_(); x4Pieces_(z, [0]); z.c.rec._rows[1][16] = 9;
+  z.c.removeExpiredQaAudio();
+  assert.strictEqual(z.c.parts._rows.length, 1);
+});
+test('X4: a restore killed part-way leaves a recording that can still be put back — never one with audio and its old dates; the header goes through the self-healing getter', () => {
+  const x = x4Gone_(), { c } = x;
+  x4Pieces_(x);
+  const get = c.rec.getRange;
+  c.rec.getRange = function (r, col) { const g = get.apply(null, arguments); if (col === 16) { const v = g.setValue; g.setValue = () => { throw new Error('killed'); }; g._v = v; } return g; };
+  assert.strictEqual(hJ(c.qaUploadFinish(x.meta)).error, 'killed');
+  assert.ok(c.rec._rows[1][15] > 0 && c.rec._rows[1][18] === x.gone && c.log[c.log.length - 1] === 'unlock');
+  c.rec.getRange = get;
+  assert.strictEqual(hJ(c.qaUploadBegin(x.meta)).success, true);
+  const f = hJ(c.qaUploadFinish(x.meta));
+  assert.deepStrictEqual([f.success, f.recording.audioRemovedMs, f.recording.status, f.recording.audioEnds.from], [true, 0, 'new', 'restored']);
+  assert.ok(/const rec = getOrCreateQaRecordingsSheet_\(\);/.test(extractRawFunction('Code.js', 'qaRestoreFinish_')));
+});
+test('X4: what the drop list says of a file whose recording lost its audio, and how a run that put audio back ends', () => {
+  const c = vm.createContext({ String, Number });
+  ['qaUploadStateOf_', 'qaUploadTally_', 'qaUploadEndToast_', 'qaRestorePick_'].forEach((f) => vm.runInContext(extractFunction('qa/script_qa.html', f), c));
+  assert.deepStrictEqual([{ status: 'dup' }, { status: 'dup', goneId: 'u' }, { status: 'back' }, { status: 'back', msg: 'the recording is New again' }].map((i) => hJ(c.qaUploadStateOf_(i))),
+    [{ text: 'already in the queue — not added again', tone: '' }, { text: 'already in the queue, but its audio was removed', tone: 'warn' }, { text: 'its audio is back', tone: 'ok' }, { text: 'its audio is back — the recording is New again', tone: 'ok' }]);
+  const T = (items) => hJ(c.qaUploadEndToast_(c.qaUploadTally_(items)));
+  const dup = { status: 'dup' }, gone = { status: 'dup', goneId: 'u' }, back = { status: 'back' }, done = { status: 'done' }, fail = { status: 'fail' };
+  assert.deepStrictEqual(T([back]), { msg: 'Audio put back on 1 recording', tone: 'toast-success' });
+  assert.deepStrictEqual(T([back, back, fail]), { msg: 'Audio put back on 2 recordings · 1 not put back — see the list', tone: 'toast-warn' });
+  assert.deepStrictEqual(T([done, back]), { msg: '1 recording added to the queue · audio put back on 1', tone: 'toast-success' });
+  assert.deepStrictEqual(T([dup, gone]), { msg: 'No recordings added · 2 already in the queue (1 with its audio removed) — see the list', tone: 'toast-info' });
+  assert.deepStrictEqual(T([dup]), { msg: 'No recordings added · 1 already in the queue', tone: 'toast-info' });
+  // The file that IS this recording's, out of a ZIP.
+  const rec = { name: 'b.mp3', sizeBytes: 16 }, items = [{ name: 'a.mp3', size: 16 }, { name: 'b.mp3', size: 17 }, { name: 'calls/b.mp3', size: 16 }];
+  assert.strictEqual(c.qaRestorePick_(items, rec), items[2]);
+  assert.strictEqual(c.qaRestorePick_(items.slice(0, 2), rec), null, 'the name alone, or the size alone, is not it');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

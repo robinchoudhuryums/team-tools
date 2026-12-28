@@ -335,6 +335,16 @@ entry says which it is.
   goes: on the open review, on the agent's My Reviews, and as a pill in the
   queue in the last week. It follows the two windows above, so changing a
   Script Property changes the day shown at the next load. Nothing to set.
+  **Since 28post X4 (2026-12-28) a manager can put removed audio back** from the
+  recording's detail ("Put the audio back…"), or from the drop list when the
+  file is dropped in again. It takes the same file, by name and size, so keep
+  the phone system's own file names. The audio is stored in the mailbox again
+  and kept for the reviewed window (`QA_AUDIO_KEEP_REVIEWED_DAYS`, 30) from that
+  day. The `QaRecordings` row gains a trailing **`AudioRestoredMs`** column (the
+  header appears on its own); do not edit it by hand. Audit action
+  `QaAudioRestore` (id and piece count only). Nothing to set. Audio that is
+  damaged but was not removed is still replaced the old way (delete, then drop
+  the file in).
   **Since 26post R6 (2026-12-03) a manager deletes a recording** from its
   detail (Delete…): the `QaRecordings` row gains a trailing **`DeletedMs`**
   column (the header appears on its own) and the row is KEPT — do not remove

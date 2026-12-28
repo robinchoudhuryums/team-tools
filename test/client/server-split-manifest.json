@@ -6994,6 +6994,29 @@
     "qaTakeNext"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post X4: a manager puts removed audio back on its recording (qaRestoreRefusal_, qaRestoreFinish_, qaUploadNotWhole_, qaAudioEndByReview_)",
+   "added": [
+    "QA_RESTORE_HELD",
+    "qaAudioEndByReview_",
+    "qaRestoreFinish_",
+    "qaRestoreRefusal_",
+    "qaUploadNotWhole_"
+   ],
+   "removed": [],
+   "changed": [
+    "QAR",
+    "QA_RECORDINGS_HEADERS",
+    "qaAudioCleanupPlan_",
+    "qaAudioEnd_",
+    "qaUploadBegin",
+    "qaUploadChunkFor_",
+    "qaUploadFinish",
+    "removeExpiredQaAudio"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10046,7 +10069,7 @@
   "QAR": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "6e1fa22e7d8d1b99"
+   "sha": "2291a174bc5b8b1d"
   },
   "QAU": {
    "file": "00_config.js",
@@ -10261,7 +10284,7 @@
   "QA_RECORDINGS_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "050807d75f9d9604"
+   "sha": "52bbe8412a63fb05"
   },
   "QA_RECORDINGS_TAB": {
    "file": "00_config.js",
@@ -10272,6 +10295,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "97e0b4e8eaabe7aa"
+  },
+  "QA_RESTORE_HELD": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "412c5127254f7f76"
   },
   "QA_ROW_RUN_GAP": {
    "file": "00_config.js",
@@ -18006,12 +18034,17 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "812c94fd01b596d1"
+   "sha": "98a9d495a668ae2c"
+  },
+  "qaAudioEndByReview_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "8040942d0164bc9d"
   },
   "qaAudioEnd_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "5b6c121cefb650b2"
+   "sha": "82dda342a1c07239"
   },
   "qaAudioEndsFor_": {
    "file": "90_qa.js",
@@ -18323,6 +18356,16 @@
    "kind": "function",
    "sha": "1fca19fc28523d30"
   },
+  "qaRestoreFinish_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "57330b443a60b182"
+  },
+  "qaRestoreRefusal_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "242b5da55006f855"
+  },
   "qaReviewRetentionDays_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -18486,12 +18529,12 @@
   "qaUploadBegin": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "c5651663ad021a49"
+   "sha": "2429708ecc641b46"
   },
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "66170522d5fb6299"
+   "sha": "30e74b2485f54a0a"
   },
   "qaUploadDeleteMsg_": {
    "file": "90_qa.js",
@@ -18516,7 +18559,7 @@
   "qaUploadFinish": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "5e69a54bc84af44d"
+   "sha": "b1db5240c8c468de"
   },
   "qaUploadFold_": {
    "file": "90_qa.js",
@@ -18537,6 +18580,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "5169c617cde47448"
+  },
+  "qaUploadNotWhole_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "4847b291b32e8708"
   },
   "qaUploadPart": {
    "file": "90_qa.js",
@@ -18736,7 +18784,7 @@
   "removeExpiredQaAudio": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "8c6235ad6f976f9d"
+   "sha": "0a8541b354575e07"
   },
   "renameCallNoteTag": {
    "file": "30_callnotes.js",
