@@ -654,6 +654,7 @@ for the reasoning, which is usually the part that matters.
 - [28post Batch 10: badge history — the managers' counts in the dates and in all, past winners, ×2 for a second review in a month](docs/design-decisions.md#p28-b10)
 - [28post X3: a page says the day a recording's audio goes, by the clean-up's own rule; its last week marked in the queue](docs/design-decisions.md#p28-x3)
 - [28post X4: a manager puts removed audio back on its recording — the same file, under the same id, kept 30 days from that day](docs/design-decisions.md#p28-x4)
+- [28post X5: a manager replaces audio the mailbox no longer has — the new pieces stored whole first, then changed over in one write](docs/design-decisions.md#p28-x5)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)
@@ -1099,9 +1100,9 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2228 | `node test/client/run.js` |
-| DOM harness tests | 644 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 446 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2233 | `node test/client/run.js` |
+| DOM harness tests | 645 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 448 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 66 | `'Admin access required.'` in the server source |
 | Manager-gated endpoints | 123 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
@@ -1109,8 +1110,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 16 | `TRIGGER_GROUPS` |
 | localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 610 | `.cycle/config.md` |
-| Regression scenarios (S*) | 280 | `.cycle/config.md` |
+| Invariant library entries | 611 | `.cycle/config.md` |
+| Regression scenarios (S*) | 281 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

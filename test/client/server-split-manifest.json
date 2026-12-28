@@ -7017,6 +7017,36 @@
     "removeExpiredQaAudio"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post X5: damaged audio replaced in place (qaUploadPieceRead_, qaUploadDamage_, qaUploadMsgKey_, qaUploadSwap_; begin, finish, restore and playback changed)",
+   "added": [
+    "qaUploadDamage_",
+    "qaUploadMsgKey_",
+    "qaUploadPieceRead_",
+    "qaUploadSwap_"
+   ],
+   "removed": [],
+   "changed": [
+    "QA_AUDIO_REPLACE_NOTE",
+    "qaRestoreFinish_",
+    "qaUploadBegin",
+    "qaUploadChunkFor_",
+    "qaUploadFinish"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post X5: damaged audio replaced in place (qaUploadPieceRead_, qaUploadDamage_, qaUploadMsgKey_, qaUploadSwap_; begin, finish, restore and playback changed)",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "qaRestoreFinish_",
+    "qaUploadDamage_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10114,7 +10144,7 @@
   "QA_AUDIO_REPLACE_NOTE": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "5aac5a729e7c7b87"
+   "sha": "9a9f9566ea28b8ab"
   },
   "QA_BULK_AGENT_MAX": {
    "file": "00_config.js",
@@ -18359,7 +18389,7 @@
   "qaRestoreFinish_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "57330b443a60b182"
+   "sha": "305eb392fbd067f7"
   },
   "qaRestoreRefusal_": {
    "file": "90_qa.js",
@@ -18529,12 +18559,17 @@
   "qaUploadBegin": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "2429708ecc641b46"
+   "sha": "b6f62ff3e9b58eaf"
   },
   "qaUploadChunkFor_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "30e74b2485f54a0a"
+   "sha": "21f8a52e53cef718"
+  },
+  "qaUploadDamage_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "d5b02f82d0e20a4c"
   },
   "qaUploadDeleteMsg_": {
    "file": "90_qa.js",
@@ -18559,7 +18594,7 @@
   "qaUploadFinish": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "b1db5240c8c468de"
+   "sha": "32ade43da3f5ef96"
   },
   "qaUploadFold_": {
    "file": "90_qa.js",
@@ -18575,6 +18610,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "c8ef8e9294c14ea2"
+  },
+  "qaUploadMsgKey_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "1fd4992b574817bd"
   },
   "qaUploadNameParse_": {
    "file": "90_qa.js",
@@ -18596,6 +18636,11 @@
    "kind": "function",
    "sha": "8a35884df3183f2d"
   },
+  "qaUploadPieceRead_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "ea05310836eea653"
+  },
   "qaUploadRawMessage_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -18610,6 +18655,11 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "5e7d6dec8cc563c9"
+  },
+  "qaUploadSwap_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "25f650a95a88259d"
   },
   "qaWants_": {
    "file": "90_qa.js",

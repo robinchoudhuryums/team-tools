@@ -11,6 +11,13 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — 28post X5 (replacing damaged audio)
+
+Adds NO operator state to set, and no column beyond X4's. Only Team Tools needs a push and a New version. **What the operator will notice**, for recordings dropped into the app:
+- When a recording's audio cannot be read from the mailbox, a manager has "Put the audio back…" under the message. Choose the same file, or the ZIP it came in. The recording no longer has to be deleted first.
+- The review, comments and share stay. The audio is kept at least 30 days from that day.
+- The next nightly clean-up may count the old pieces as an abandoned upload. That is expected.
+
 ## 2026-12-28 — 28post X4 (putting removed audio back)
 
 Adds NO operator state to set. **One column appears on its own:** `AudioRestoredMs`, at the end of `QaRecordings`, the first time a QA write opens the tab. Only Team Tools needs a push and a New version. **What the operator will notice**, for recordings dropped into the app:

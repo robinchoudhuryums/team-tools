@@ -3057,3 +3057,8 @@ says how many (and how many are open), with **Show all loaded**.
      or for all of them at once. The audio is kept 30 days from that day, and a
      recording the clean-up had skipped as not reviewed in time is New again
      (INV-630).
+     **28post X5 (2026-12-28) — replacing damaged audio.** When a stored piece
+     cannot be read, the player's message says so and a manager has the same
+     button under it. The old pieces stay until the whole file is stored
+     again; then the recording changes over to the new ones, with its review
+     as it was (INV-631).

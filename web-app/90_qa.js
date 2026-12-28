@@ -2656,7 +2656,11 @@ function qaUploadDuplicateOf_(rows, name, size, selfId) {
  *  pieces are partly stored is resumed — `have` lists the pieces held.
  *  X4 (operator 2026-12-28): a duplicate whose audio was removed says so
  *  (`audioRemoved`), and the page offers to put it back — `meta.restore` with
- *  the recording's own `fileId`, whose pieces are then stored under that id. */
+ *  the recording's own `fileId`, whose pieces are then stored under that id.
+ *  X5 (operator 2026-12-28): when the recording still HAS its pieces but one of
+ *  them cannot be read, the new ones go under an upload id of their own (the
+ *  answer's `fileId`, not the recording's), so what is stored now is not
+ *  touched until the whole file is in — qaRestoreFinish_ changes them over. */
 function qaUploadBegin(meta) {
   try {
     const emp = getEmployeeInfo_();
@@ -2669,14 +2673,20 @@ function qaUploadBegin(meta) {
     const rec = getOrCreateQaRecordingsSheet_();
     const last = rec.getLastRow();
     const indexed = {};
+    let resume = '';
     if (putBack) {
       const found = qaFindRecordingRow_(rec, m.fileId);
       const no = qaRestoreRefusal_(found && found.row, m);
-      if (no) return { success: false, error: no };
-    } else if (last >= 2) {
+      if (no && no !== QA_RESTORE_HELD) return { success: false, error: no };
+      if (!no) resume = m.fileId;   // X4: its audio was removed — the pieces go under the recording's own id
+      else if (!qaUploadDamage_(qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), m.fileId), m.size)) {   // X5
+        return { success: false, error: no + ' Every piece of it could be read just now \u2014 open the recording again to play it.' };
+      }
+    }
+    if (!resume && last >= 2) {
       const rows = rec.getRange(2, 1, last - 1, QA_RECORDINGS_HEADERS.length).getValues();
       rows.forEach(function (r) { const id = String(r[QAR.FILE_ID] || '').trim(); if (id) indexed[id] = r; });
-      const dup = qaUploadDuplicateOf_(rows, m.name, m.size, '');
+      const dup = putBack ? '' : qaUploadDuplicateOf_(rows, m.name, m.size, '');
       if (dup) {
         return Number(indexed[dup][QAR.AUDIO_REMOVED_MS]) > 0 && qaIsUploadId_(dup)
           ? { success: true, duplicate: true, fileId: dup, audioRemoved: true } : { success: true, duplicate: true, fileId: dup };
@@ -2684,8 +2694,7 @@ function qaUploadBegin(meta) {
     }
     const sheet = getOrCreateQaUploadPartsSheet_();
     const pLast = sheet.getLastRow();
-    let resume = putBack ? m.fileId : '';   // the pieces go under the recording's own id
-    if (pLast >= 2 && !putBack) {
+    if (pLast >= 2 && !resume) {
       const prow = sheet.getRange(2, 1, pLast - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
       for (let i = prow.length - 1; i >= 0 && !resume; i--) {
         const id = String(prow[i][QAU.FILE_ID] || '').trim();
@@ -2758,7 +2767,7 @@ function qaUploadFinish(meta) {
   try {
     const m = qaUploadMeta_(meta, true);
     if (m.error) return { success: false, error: m.error };
-    if (meta.restore === true) return qaRestoreFinish_(emp, m);   // X4
+    if (meta.restore === true) return qaRestoreFinish_(emp, m, String(meta.recording || m.fileId).trim());   // X4, X5
     const now = Date.now();
     const said = qaUploadNameParse_(m.name, now);
     let who = { agent: '', matched: false, why: '' };
@@ -2815,6 +2824,71 @@ function qaUploadNotWhole_(held, size) {
   if (held.bytes !== size) return 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + size + ' bytes) — drop the file again.';
   return '';
 }
+/** One stored piece, read from the mailbox: { bytes }, or { error } — the piece
+ *  named — when it was never stored, is gone from the mailbox or comes back the
+ *  wrong length. The ONE reader: playback serves what it returns, and "this
+ *  audio is damaged" (X5) means exactly what playback cannot serve. */
+function qaUploadPieceRead_(held, idx, parts) {
+  const piece = held.have[idx], label = 'piece ' + (idx + 1) + ' of ' + parts;
+  if (!piece || !piece.msgId) return { error: 'This recording is not whole (' + label + ' was never stored). ' };
+  let bytes;
+  try {
+    const atts = GmailApp.getMessageById(piece.msgId).getAttachments();
+    if (!atts.length) throw new Error('the message has no attachment');
+    bytes = atts[0].getBytes();
+  } catch (e) {
+    return { error: 'This recording\'s audio could not be read from the mailbox (' + label + '): ' + (e && e.message) + '. It may have been deleted there. ' };
+  }
+  if (bytes.length !== piece.bytes) return { error: 'This recording\'s audio came back the wrong length from the mailbox (' + label + '). ' };
+  return { bytes: bytes };
+}
+/** X5 — the first thing wrong with a recording's stored audio, or '' when every
+ *  piece reads back. Reads the mailbox piece by piece until one fails, so call
+ *  it OUTSIDE the lock (g17). A mailbox that is only failing for the moment
+ *  reads as damage too: the same file is then stored again, and nothing is lost
+ *  by it. */
+function qaUploadDamage_(held, size) {
+  const plan = qaChunkRange_(size, 0, QA_AUDIO_CHUNK_BYTES);
+  for (let i = 0; i < plan.chunks; i++) {
+    const r = qaUploadPieceRead_(held, i, plan.chunks);
+    if (r.error) return r.error;
+  }
+  return '';
+}
+/** PURE (Node-pinned) — which messages hold a recording's pieces, as one text:
+ *  the same before and under the lock means nobody replaced them meanwhile. */
+function qaUploadMsgKey_(held) {
+  return Object.keys(held.have).map(Number).sort(function (a, b) { return a - b; }).map(function (i) { return i + ':' + held.have[i].msgId; }).join(',');
+}
+/** X5 — change a recording's stored pieces over: the rows of upload `fromId`
+ *  get the recording's id, and the rows it had get a new upload id that belongs
+ *  to nothing, which the nightly clean-up takes as an abandoned upload — its
+ *  messages, its mailbox check and its retry are that job's already. The caller
+ *  holds the lock. All the ids change in ONE write, so a killed run leaves the
+ *  recording with its old pieces or its new ones, never none and never both.
+ *  The old rows' Name is blanked FIRST: a begin picks an upload up by its name,
+ *  and it must never pick these up. Returns how many old rows there were. */
+function qaUploadSwap_(sheet, fid, fromId) {
+  const last = sheet.getLastRow();
+  if (last < 2) return 0;
+  const ids = sheet.getRange(2, QAU.FILE_ID + 1, last - 1, 1).getValues();
+  const retired = QA_UPLOAD_ID_PREFIX + Utilities.getUuid().replace(/-/g, '');
+  let first = -1, end = -1, old = 0;
+  const next = ids.map(function (r, i) {
+    const id = String(r[0] == null ? '' : r[0]).trim();
+    if (id !== fid && id !== fromId) return [r[0]];
+    if (first < 0) first = i;
+    end = i;
+    if (id === fromId) return [fid];
+    old++;
+    sheet.getRange(i + 2, QAU.NAME + 1).setNumberFormat('@').setValue(sheetText_(''));   // S2: a '@' column
+    return [retired];
+  });
+  if (first < 0) return 0;
+  const span = next.slice(first, end + 1);
+  sheet.getRange(first + 2, QAU.FILE_ID + 1, span.length, 1).setNumberFormat('@').setValues(sheetTextRows_(span));
+  return old;
+}
 /** PURE (Node-pinned) — X4 (operator 2026-12-28): why this file's audio cannot
  *  be put back on this recording, or ''. The file must be the one the recording
  *  was made from, by the only two things kept of it: its NAME and its SIZE. */
@@ -2837,8 +2911,20 @@ function qaRestoreRefusal_(row, m) {
  *  the next clean-up would take. A recording the clean-up itself had skipped as
  *  "not reviewed in time" goes back to New (operator, decision 3): it was
  *  skipped in the same moment its audio went; one a PERSON skipped, before that,
- *  stays skipped. Audit row: the id and the piece count. */
-function qaRestoreFinish_(emp, m) {
+ *  stays skipped. Audit row: the id and the piece count.
+ *  X5: `target` is the recording, and `m.fileId` the upload the pieces are
+ *  under. They are the same for removed audio. For audio that is there but
+ *  cannot be read they differ: the damage is found again BEFORE the lock (it
+ *  reads the mailbox), holds under it only while the pieces are still those
+ *  very messages, and qaUploadSwap_ changes them over. The 30 days start then
+ *  too (AudioRestoredMs, written before the change-over). */
+function qaRestoreFinish_(emp, m, target) {
+  const replacing = target !== m.fileId;
+  let sick = null;
+  if (replacing) {
+    const now0 = qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), target);
+    if (qaUploadDamage_(now0, m.size)) sick = qaUploadMsgKey_(now0);
+  }
   let rosterIdsByName = {};
   try { rosterIdsByName = qaRosterIdIndex_(getEmployeeRosterRows_()); } catch (e) { rosterIdsByName = {}; }
   const fmt = qaLabelFmt_(), keep = qaAudioKeepDays_();
@@ -2848,14 +2934,18 @@ function qaRestoreFinish_(emp, m) {
   const now = Date.now();
   try {
     const rec = getOrCreateQaRecordingsSheet_();   // self-heals the AudioRestoredMs header on a tab made before it
-    const found = qaFindRecordingRow_(rec, m.fileId);
-    const no = qaRestoreRefusal_(found && found.row, m);
+    const parts = getOrCreateQaUploadPartsSheet_();
+    const found = qaFindRecordingRow_(rec, target);
+    let no = qaRestoreRefusal_(found && found.row, m);
+    if (no === QA_RESTORE_HELD && sick !== null && qaUploadMsgKey_(qaUploadPartsOf_(parts, target)) === sick) no = '';   // X5: the audio it has is the damaged one
     // Another window put the same audio back first: that is done, not refused.
     if (no === QA_RESTORE_HELD && qaPurgeMs_(found.row[QAR.AUDIO_RESTORED_MS]) !== null) {
-      return { success: true, fileId: m.fileId, restored: true, already: true, recording: qaQueueItem_(found.row, rosterIdsByName, fmt, now, keep) };
+      return { success: true, fileId: target, restored: true, already: true, recording: qaQueueItem_(found.row, rosterIdsByName, fmt, now, keep) };
     }
     if (no) return { success: false, error: no };
-    const held = qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), m.fileId);
+    // The pieces of another recording are never taken (a deleted one keeps its id).
+    if (replacing && qaFindRecordingRow_(rec, m.fileId)) return { success: false, error: 'This upload was not started here — choose the file again.' };
+    const held = qaUploadPartsOf_(parts, m.fileId);
     const short = qaUploadNotWhole_(held, m.size);
     if (short) return { success: false, error: short };
     row = found.row.slice();
@@ -2868,15 +2958,17 @@ function qaRestoreFinish_(emp, m) {
       row[QAR.SKIP_REASON] = '';
       rec.getRange(found.rowIdx, QAR.SKIP_REASON + 1).setNumberFormat('@').setValue(sheetText_(''));   // S2: a '@' column
     }
+    const old = replacing ? qaUploadSwap_(parts, target, m.fileId) : 0;   // X5
     put(QAR.AUDIO_REMOVED_MS, 0);
-    writeAuditLog_(emp, 'QaAudioRestore', '', '', false, 0, 'fileId=' + m.fileId + '; pieces=' + held.parts + (reopened ? '; status=new' : ''), emp.email);
+    writeAuditLog_(emp, 'QaAudioRestore', '', '', false, 0, 'fileId=' + target + '; pieces=' + held.parts + (old ? '; replaced=' + old : '') + (reopened ? '; status=new' : ''), emp.email);
   } finally { lock.releaseLock(); }
-  return { success: true, fileId: m.fileId, restored: true, reopened: reopened, recording: qaQueueItem_(row, rosterIdsByName, fmt, now, keep) };
+  return { success: true, fileId: target, restored: true, reopened: reopened, recording: qaQueueItem_(row, rosterIdsByName, fmt, now, keep) };
 }
 /** One playback chunk of an UPLOADED recording — piece `chunkIndex`, read from
  *  the mailbox. Callers own their gate (qaGetAudioChunk, getMyQaReviewAudioChunk).
  *  A piece that is missing, gone from the mailbox or the wrong length is SAID,
- *  with its number — never "Recording not found" about audio that was stored. */
+ *  with its number — never "Recording not found" about audio that was stored —
+ *  and marked `damaged` (X5), which is where the page offers to replace it. */
 function qaUploadChunkFor_(fid, chunkIndex) {
   const sheet = getQaSS_().getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
   if (!sheet) return { error: 'Recording not found.' };
@@ -2885,28 +2977,20 @@ function qaUploadChunkFor_(fid, chunkIndex) {
     // QA-R2: audio the nightly clean-up removed is SAID to be that — "not
     // found" would be a claim about a recording whose review is right there.
     const gone = qaAudioRemovedNote_(fid);
-    return gone ? { error: gone, audioRemoved: true } : { error: 'Recording not found.' };
+    if (gone) return { error: gone, audioRemoved: true };
+    const recs = getQaSS_().getSheetByName(QA_RECORDINGS_TAB);   // X5: the recording is there and none of its pieces is
+    return recs && qaFindRecordingRow_(recs, fid)
+      ? { error: 'None of this recording\'s audio is stored any more. ' + QA_AUDIO_REPLACE_NOTE, damaged: true } : { error: 'Recording not found.' };
   }
   const idx = Number(chunkIndex);
   if (!isFinite(idx) || idx < 0 || idx !== Math.floor(idx) || idx >= held.parts) return { error: 'Invalid chunk.' };
-  const piece = held.have[idx];
-  const label = 'piece ' + (idx + 1) + ' of ' + held.parts;
-  if (!piece) {   // X4: some pieces are back and some are not — its audio is still the removed one
+  if (!held.have[idx]) {   // X4: some pieces are back and some are not — its audio is still the removed one
     const gone = qaAudioRemovedNote_(fid);
     if (gone) return { error: gone, audioRemoved: true };
   }
-  if (!piece || !piece.msgId) return { error: 'This recording is not whole (' + label + ' was never stored). ' + QA_AUDIO_REPLACE_NOTE };
-  let bytes;
-  try {
-    const atts = GmailApp.getMessageById(piece.msgId).getAttachments();
-    if (!atts.length) throw new Error('the message has no attachment');
-    bytes = atts[0].getBytes();
-  } catch (e) {
-    return { error: 'This recording\'s audio could not be read from the mailbox (' + label + '): ' + (e && e.message) +
-      '. It may have been deleted there. ' + QA_AUDIO_REPLACE_NOTE };
-  }
-  if (bytes.length !== piece.bytes) return { error: 'This recording\'s audio came back the wrong length from the mailbox (' + label + ').' };
-  return { success: true, b64: Utilities.base64Encode(bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
+  const got = qaUploadPieceRead_(held, idx, held.parts);
+  if (got.error) return { error: got.error + QA_AUDIO_REPLACE_NOTE, damaged: true };
+  return { success: true, b64: Utilities.base64Encode(got.bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
 }
 
 // ── QA recordings, part 2 (26post QA-R2, operator 2026-12-01) ───────────────

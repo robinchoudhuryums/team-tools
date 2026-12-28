@@ -21913,3 +21913,51 @@ test('X4 DOM: a file dropped in whose recording lost its audio is offered it bac
   assert.deepStrictEqual(calls.filter((c) => c[0] === 'finish').map((c) => c[1]), [id(1), id(2), id(3)]);
   assert.deepStrictEqual([offers(), all()], [[false, false, false, false], ['Clear this list']]);
 });
+
+section('X5 — damaged audio replaced in place');
+test('X5 DOM: audio that cannot be read is replaced from the open review — a manager gets the button under the error, the pieces go up under the id the server gives while the recording is named, the player loads again, and a comment being typed stays; the drop list is not where it is done (driven)', async () => {
+  const id = 'upl-00000000000000000000000000000001', own = 'upl-0000000000000000000000000000000f', name = qa2dItem_(id).name;
+  const rec = () => qa2dItem_(id, { status: 'done', audioRemovedMs: 0 }), keep = { reviewed: 30, unreviewed: 90 };
+  const bad = { error: 'This recording’s audio could not be read <b>x</b> (piece 2 of 3).', damaged: true };
+  let h = qa1dBoot_(qa1dQueue_({ isManager: false, keep, recordings: [rec()], total: 1 }));
+  qa2dDetailRpcs_(h); h.run.respond('qaGetAudioChunk', () => bad);
+  h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.ok(/could not be read/.test(h.$('#qa-audio-slot').textContent) && !h.$('#qa-restore-btn'), 'a reviewer who is not a manager reads why, and is offered nothing');
+  h = qa1dBoot_(qa1dQueue_({ keep, recordings: [rec()], total: 1 }));
+  qa2dDetailRpcs_(h);
+  let answer = { error: 'QA access required.' }; const asked = [], metas = [];
+  h.run.respond('qaGetAudioChunk', (fid, i) => { asked.push([fid, i]); return answer; });
+  h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.ok(h.$('#qa-audio-slot').textContent.indexOf('QA access required.') >= 0 && !h.$('#qa-restore-btn'), 'any other refusal is not damage');
+  h.read('qaBackToQueue_')(); h.flushTimers();
+  answer = bad;
+  const seen = [], state = () => h.$('#qa-restore-state');
+  h.run.respond('qaUploadBegin', (m) => { metas.push(['begin', m]); return { success: true, fileId: own, parts: 3, partBytes: 6, have: [0] }; });
+  h.run.respond('qaUploadPart', (m, i) => { metas.push(['part', m, i]); seen.push([state().textContent, h.$('#qa-restore-btn').disabled]); return { success: true }; });
+  h.run.respond('qaUploadFinish', (m) => { metas.push(['finish', m]); answer = { error: 'still no audio in this test' };
+    return { success: true, fileId: id, restored: true, reopened: false, recording: qa2dItem_(id, { status: 'done', audioRemovedMs: 0, audioEnds: x3dEnds_(30, 'restored', 30) }) }; });
+  h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.ok(!h.$('#qa-audio-slot b') && h.$('#qa-restore-btn') && h.$('#qa-restore-input'), 'the button, under the error, and the error escaped');
+  assert.ok(/The review stays as it is, and the audio is kept at least 30 days from today\.$/.test(state().textContent), state().textContent);
+  const ta = h.$('#qa-comment-text'); ta.value = 'half a thou'; asked.length = 0;
+  h.read('qaRestoreInput_')({ files: [qa1dFile_(h, name, QA1D_MP3)], value: 'x' });
+  await qa1dSettle_(h, x4dDone_(h)); h.flushTimers();
+  const size = QA1D_MP3.length, up = { name, size, fileId: own, restore: true, recording: id };
+  const plain = JSON.parse(JSON.stringify(metas)); delete plain[plain.length - 1][1].durationSec;
+  assert.deepStrictEqual(plain, [['begin', { name, size, fileId: id, restore: true }], ['part', up, 1], ['part', up, 2], ['finish', up]], 'the recording is named beside the upload; a piece already there is not sent again');
+  assert.deepStrictEqual(seen.map((x) => x[1]), [true, true]);
+  assert.deepStrictEqual(asked, [[id, 0]], 'and the player asks for the recording again, from its start');
+  assert.ok(h.$('#qa-comment-text') === ta && ta.value === 'half a thou');
+  assert.ok(/30 days after the audio was put back\.$/.test(h.$('#qa-audio-ends').textContent), h.$('#qa-audio-ends').textContent);
+  assert.ok(/Audio put back on 1 recording/.test(qa2dToasts_(h).join()));
+  // Unreadable again later in the same visit: the earlier success is not claimed beside the error.
+  h.read('qaBackToQueue_')(); h.flushTimers(); answer = bad; h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.ok(/^Choose the same file/.test(state().textContent) && !h.$('#qa-restore-btn').disabled, state().textContent);
+  // A refusal is said there, and survives leaving and coming back.
+  h.run.respond('qaUploadBegin', () => ({ success: false, error: 'This recording still has its audio.' }));
+  h.read('qaRestoreInput_')({ files: [qa1dFile_(h, name, QA1D_MP3)], value: 'x' });
+  await qa1dSettle_(h, () => h.read('QA_UPLOAD').items.some((it) => it.status === 'fail') && x4dDone_(h)()); h.flushTimers();
+  assert.strictEqual(state().textContent, 'failed — This recording still has its audio.');
+  h.read('qaBackToQueue_')(); h.flushTimers(); h.read('qaOpenDetail_')(id); h.flushTimers();
+  assert.strictEqual(state().textContent, 'failed — This recording still has its audio.');
+});

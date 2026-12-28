@@ -3806,6 +3806,12 @@ function runRecAgo(msAgo, notes) {
   // `empty` swaps in the empty shapes. Each variant is a FUNCTION of the
   // populated fixture, so it differs from it only in what it is about.
   var VARIANT_FIXTURES = {
+    // audiobad (28post X5): a dropped-in recording with a piece gone from the
+    // mailbox — qaUploadChunkFor_'s answer, QA_AUDIO_REPLACE_NOTE included.
+    audiobad: {
+      qaGetAudioChunk: function () { return { error: 'This recording\'s audio could not be read from the mailbox (piece 2 of 3): Invalid argument: 18f2ab90c4d1e7a3. It may have been deleted there. ' +
+        'If it still does not play when you open it again, a manager can replace it: \u201cPut the audio back\u2026\u201d, on the open recording in QA \u2192 Recordings, takes the same file. The review stays as it is.', damaged: true }; },
+    },
     // jobfail: a heartbeat whose last run FAILED, one that ran only IN PART,
     // and delivery-log rows that could not be written — the three states the
     // populated fixture is clean in. Keys are the server's own (INV-185):

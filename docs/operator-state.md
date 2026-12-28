@@ -289,10 +289,11 @@ entry says which it is.
   first upload; the messages are not in the inbox or in Drafts — find them by
   the label or in All Mail). Do not delete or move those messages: the QA
   module plays a recording from them, and a deleted piece shows as "could not
-  be read from the mailbox (piece N of M)". Dropping the same file in again
+  be read from the mailbox (piece N of M)". Dropping the same file in the queue
   does NOT bring it back (it is answered "already in the queue"): a manager
-  deletes the recording and then drops the file in, which arrives as a new
-  recording while the old one keeps its review (Cycle 28 F50).
+  opens the recording, presses "Put the audio back…" under that message and
+  chooses the same file (28post X5; before it, the recording had to be deleted
+  first).
   The QA spreadsheet's **`QaUploadParts`** tab (auto-created) says which
   message holds which piece; do not edit it. **Limits:** 40 MB per recording
   (the playback cap); MP3, WAV, M4A or OGG, known by the file's first bytes,
@@ -342,9 +343,13 @@ entry says which it is.
   and kept for the reviewed window (`QA_AUDIO_KEEP_REVIEWED_DAYS`, 30) from that
   day. The `QaRecordings` row gains a trailing **`AudioRestoredMs`** column (the
   header appears on its own); do not edit it by hand. Audit action
-  `QaAudioRestore` (id and piece count only). Nothing to set. Audio that is
-  damaged but was not removed is still replaced the old way (delete, then drop
-  the file in).
+  `QaAudioRestore` (id and piece count only). Nothing to set.
+  **Since 28post X5 (2026-12-28) damaged audio is replaced the same way**, from
+  the message that says it cannot be read; it too is kept at least 30 days from
+  that day. The damaged recording's old rows in `QaUploadParts` get a new id and
+  lose their file name, and the nightly clean-up removes them with their
+  messages (it counts them under `abandonedUploads`). A piece less than two
+  days old waits until it is. The audit row says `replaced=N`. Nothing to set.
   **Since 26post R6 (2026-12-03) a manager deletes a recording** from its
   detail (Delete…): the `QaRecordings` row gains a trailing **`DeletedMs`**
   column (the header appears on its own) and the row is KEPT — do not remove

@@ -5813,3 +5813,11 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **The X3 grid gained two rows** whose audio came back: the day shown is still the day the clean-up keeps.
 - **The page's drives** use the real upload runner with six-byte pieces; the one with a half-typed comment checks that it is the same text box afterwards, not an equal one.
 - **Four new scenarios.** `qaUploadBegin`'s fixture is unchanged: the offers are set on the list by the scenario.
+
+## 28post X5 — damaged audio replaced in place (2026-12-28)
+
+- **`x5Sick_`** uploads a recording, marks it reviewed and shared, then hurts it; the default takes one message out of the fake mailbox. A grid of five kinds of damage each plays, is refused by the player, is replaced and plays again.
+- **The rule is asserted in the middle.** With two of three new pieces stored, the recording's row, its pieces and what plays are the same as before.
+- **The change-over is one entry in the write log** (`write:QaUploadParts:r2c1x6`), so a second write of ids fails the pin.
+- **The race** is another window's change-over landing in the sandbox's `onLock`, between the damage read and the lock.
+- **A mock variant, `audiobad`**, makes the visual page's player answer as the server does for a missing piece. A variant's entry must be a function.

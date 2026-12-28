@@ -3658,11 +3658,12 @@ const QA_RESTORE_HELD = 'This recording still has its audio.';
 const QA_DELETED_FROZEN = 'This recording was deleted from the QA queue, so its review is closed \u2014 no score or comment can be added. What was recorded is kept.';
 const QA_DELETED_AGENT_NOTE = 'This recording was deleted from the QA queue, so it is no longer played here. The review itself is kept.';
 // F50 (Cycle 28) — what can actually be done about stored audio that cannot be
-// played. "A manager can drop the file again" was not true: qaUploadBegin
-// answers a file of the same name and size "already in the queue". The route
-// that works is the delete (26post R6), after which the same file is new.
-const QA_AUDIO_REPLACE_NOTE = 'Dropping the same file in again does not replace it — it is answered "already in the queue". ' +
-  'To bring the audio back, a manager deletes this recording and then drops the file in: it arrives as a new recording, and this one keeps its review.';
+// played. X5 (operator 2026-12-28): it is replaced in place, from the open
+// review — before that the only route was to delete the recording and drop the
+// file in as a new one. Dropping it in the queue still does not replace it (it
+// is answered "already in the queue"), so the note names the one place that does.
+const QA_AUDIO_REPLACE_NOTE = 'If it still does not play when you open it again, a manager can replace it: “Put the audio back…”, ' +
+  'on the open recording in QA → Recordings, takes the same file. The review stays as it is.';
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip

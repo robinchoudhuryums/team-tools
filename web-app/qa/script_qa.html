@@ -1596,7 +1596,7 @@ function qaSetLoadNote_(msg) {
 function qaLoadAudio_(rec) {
   const mySeq = ++QA_STATE.audioSeq;
   const parts = [];
-  function fail(msg, oversize) {
+  function fail(msg, oversize, damaged) {
     if (QA_STATE.audioSeq !== mySeq) return;
     const slot = document.getElementById('qa-audio-slot');
     if (!slot) return;
@@ -1605,13 +1605,15 @@ function qaLoadAudio_(rec) {
       html += '<div class="qa-note"><a href="' + esc(rec.url) + '" target="_blank" rel="noopener">Open in Drive ↗</a>' +
         (oversize ? ' — Drive streams it without the in-app cap.' : '') + '</div>';
     }
+    if (damaged) html += qaRestoreHtml_(rec, QA_STATE.queue, true);   // X5 — replaced from here, in place
     slot.innerHTML = html;
+    if (damaged) qaRestorePaint_();   // one already being replaced says how far it is
   }
   function fetchChunk(i) {
     google.script.run
       .withSuccessHandler(function (r) {
         if (QA_STATE.audioSeq !== mySeq) return;   // stale — another recording opened (INV-156)
-        if (!r || r.error || !r.success) { fail(r && r.error, r && r.oversize); return; }
+        if (!r || r.error || !r.success) { fail(r && r.error, r && r.oversize, r && r.damaged); return; }
         parts[r.chunkIndex] = r.b64;
         qaSetLoadNote_('Loading audio — part ' + Math.min(i + 1, r.chunks) + ' of ' + r.chunks + '…');
         if (i + 1 < r.chunks) fetchChunk(i + 1);
@@ -3124,15 +3126,19 @@ function qaUploadPaint_() {
 // under the recording's own id, so its review and share stay where they are.
 // Two ways in — the open review, and the drop list, for a file whose recording
 // is in the queue without its audio — and ONE run (qaUploadRun_) for both.
-/** The open review's button, under the note that says the audio was removed. */
-function qaRestoreHtml_(rec, d) {
+// X5: audio that is there but cannot be read is replaced the same way, from the
+// open review only; the server stores the new pieces apart from the old ones
+// until the whole file is in.
+/** The open review's button, under the note that says the audio was removed —
+ *  or (`damaged`, X5) under the player's error when it could not be read. */
+function qaRestoreHtml_(rec, d, damaged) {
   if (!d || !d.isManager || !rec || !rec.uploaded) return '';
   var days = Number(d.keep && d.keep.reviewed) || 0;
   return '<div class="qa-restore"><button type="button" class="qa-btn" id="qa-restore-btn" onclick="document.getElementById(\'qa-restore-input\').click()">' +
     (typeof icon === 'function' ? icon('upload', 14) : '') + ' Put the audio back…</button>' +
     '<input type="file" id="qa-restore-input" hidden aria-label="Choose the recording\u2019s file, or the ZIP it came in" onchange="qaRestoreInput_(this)">' +
     '<span class="qa-note" id="qa-restore-state" role="status">Choose the same file, or the ZIP it came in. The review stays as it is' +
-    (days ? ', and the audio is kept ' + days + ' days from today' : '') + '.</span></div>';
+    (days ? ', and the audio is kept ' + (damaged ? 'at least ' : '') + days + ' days from today' : '') + '.</span></div>';
 }
 /** PURE (Node-pinned) — the upload item that IS this recording's file: the same
  *  name (its folder dropped, as the server drops it) and the same size. */
@@ -3177,7 +3183,7 @@ function qaRestorePaint_() {
   var el = document.getElementById('qa-restore-state'), rec = QA_STATE.det;
   if (!el || !rec) return;
   var item = QA_UPLOAD.items.filter(function (it) { return it.restore === rec.fileId; }).pop();
-  if (!item) return;
+  if (!item || item.status === 'back') return;   // X5: an earlier success says nothing about audio that cannot be read now
   var busy = item.status === 'wait' || item.status === 'read' || item.status === 'send';
   el.textContent = qaUploadStateOf_(item).text + (busy ? ' \u2014 keep this page open.' : '');
   var btn = document.getElementById('qa-restore-btn');
@@ -3318,7 +3324,7 @@ function qaUploadOne_(item) {
     if (!b.success) return fail(b.error || 'the upload could not be started', b.fatal);
     if (b.duplicate) { item.status = 'dup'; item.goneId = b.audioRemoved ? b.fileId : ''; return {}; }   // X4: the list offers to put its audio back
     meta = { name: item.name, size: item.size, fileId: b.fileId };
-    if (item.restore) meta.restore = true;
+    if (item.restore) { meta.restore = true; meta.recording = item.restore; }   // X5: the pieces may be under an id of their own
     item.parts = b.parts;
     var have = {};
     (b.have || []).forEach(function (i) { have[i] = true; });
