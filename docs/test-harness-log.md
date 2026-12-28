@@ -5769,3 +5769,10 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Bite-checks:** twenty for Batch 9 (one caught only after its test was tightened) and sixteen for Batch 10, all caught.
 - **A pin that paid for itself:** the first run named an undefined colour token and the new endpoint missing from the editor suite's gate test.
 - **NOT verified:** nothing ran in a deployed project; S283 was not walked, and the editor suite was not run.
+
+## A pin that failed one run in several — the OOP order's pictures (2026-12-28)
+
+- "28post B7: the send" failed in CI on 2026-12-23 and again on the pull request for Batches 7–10, with "Maximum call stack size exceeded"; the same job's second run of it passed. It was not a flake to re-run: `oopOrderPictures_` read each picture with one pattern over the whole payload, the shape Cycle 28 F64 found in the PDF check, and V8 overflows on that past about 4.5 M characters until it has optimised the pattern. The pin feeds it 12 MB on purpose.
+- **Reach in production:** none known — a stored picture is at most 1.5 MB, about 2 M characters. But the function promises never to throw, and this threw outside its guard, so it was the function that changed and not the test.
+- **The pin now also runs it in a child process with regexp optimisation off,** where the old code always fails.
+- **Checked for others:** the whole pure suite was run with `node --no-regexp-optimization`; no other test fails. Run it that way when a pin dies of stack depth once and passes the next time.

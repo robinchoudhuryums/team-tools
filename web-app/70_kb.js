@@ -2718,12 +2718,14 @@ function oopOrderPictures_(details) {
   let bytes = 0;
   want.forEach(function (it) {
     if (out.keys[it.imageKey]) return;
-    const m = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/.exec(String(got[it.imageKey] || ''));
-    const size = m ? Math.floor(m[2].length * 3 / 4) : 0;
+    // The prefix alone meets a pattern: one over the whole payload can overflow
+    // the stack on a large picture (Cycle 28 F64), and that would stop the email.
+    const url = String(got[it.imageKey] || ''), m = /^data:(image\/[a-z0-9.+-]+);base64,./.exec(url.slice(0, 80));
+    const b64 = m ? url.slice(m[0].length - 1) : '', size = Math.floor(b64.length * 3 / 4);
     try {
       if (!m || bytes + size > OOP_EMAIL_PICS_MAX_BYTES) throw new Error(m ? 'too large for one email' : 'not read');
       const cid = oopPicCid_(it.imageKey);
-      out.inline[cid] = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], cid);
+      out.inline[cid] = Utilities.newBlob(Utilities.base64Decode(b64), m[1], cid);
       out.keys[it.imageKey] = 1;
       bytes += size;
     } catch (e) {

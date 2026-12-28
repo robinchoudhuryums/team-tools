@@ -6917,6 +6917,16 @@
     "getTeamBadges"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post Batch 7 fix: oopOrderPictures_ reads a picture's prefix with a pattern and slices the payload, so a large one cannot overflow the stack",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "oopOrderPictures_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -17374,7 +17384,7 @@
   "oopOrderPictures_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "dcf6aba1f25adcef"
+   "sha": "2714464e0802f7b2"
   },
   "oopOrderTotals_": {
    "file": "70_kb.js",

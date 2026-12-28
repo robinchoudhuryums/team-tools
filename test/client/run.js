@@ -63884,6 +63884,18 @@ test('28post B7: the send — each item\'s picture travels inside the email, rea
   assert.strictEqual(x.res.warning, 'Email sent. It went without the picture of Bench, Lift, which could not be added.');
   assert.ok(x.res.success && Object.keys(x.sent[0].inlineImages).length === 1 && (x.sent[0].htmlBody.match(/cid:/g) || []).length === 1, 'no row left pointing at nothing');
   assert.ok(/Bench/.test(x.sent[0].htmlBody) && /Lift/.test(x.sent[0].htmlBody), 'the items themselves stay');
+  // Where it broke (CI, 2026-12-23 and -28): V8 WITHOUT regexp optimisation, on a picture past 4.5 M characters.
+  // The size check must answer; a pattern over the whole payload threw out of the send.
+  const prog = 'var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/, OOP_ORDER_ITEMS_MAX = 10, OOP_EMAIL_PICS_MAX_BYTES = 8388608, warns = [];' +
+    'console.warn = function (m) { warns.push(m); }; var Utilities = { base64Decode: function (b) { return b.length; }, newBlob: function (d, t) { return d + " " + t; } };' +
+    ['oopOrderItems_', 'oopPicCid_', 'oopOrderPictures_'].map((f) => extractRawFunction('Code.js', f)).join('\n') +
+    ';var K = "' + B7_K1 + '", IT = [{ item: "Lift", imageKey: K }], serve = function (n) { oopImagesServe_ = function () { var i = {}; i[K] = "data:image/png;base64," + "A".repeat(n); return { images: i }; };' +
+    ' var r = oopOrderPictures_({ source: "sheet", items: IT }); return [Object.values(r.inline), r.missing, warns.pop() || ""]; }; var oopImagesServe_;' +
+    'process.stdout.write(JSON.stringify([serve(6000000), serve(12582912), serve(0)]));';
+  const at = JSON.parse(require('child_process').execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8' }));
+  assert.deepStrictEqual(at[0], [['6000000 image/png'], [], ''], 'a large picture is attached whole');
+  assert.ok(at[1][0].length === 0 && at[1][1][0] === 'Lift' && /too large for one email/.test(at[1][2]), 'too large is SAID, not a crash: ' + at[1][2]);
+  assert.ok(at[2][0].length === 0 && /not read/.test(at[2][2]), 'a picture with no bytes was not read');
   // The store cannot be read at all; the split copies.
   x = go([b7Item_('Scout', B7_K1)], () => { throw new Error('KB down'); });
   assert.ok(x.res.success && /without the picture of Scout/.test(x.res.warning) && !('inlineImages' in x.sent[0]) && !/<img/.test(x.sent[0].htmlBody));
