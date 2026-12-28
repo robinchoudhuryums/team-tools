@@ -21689,6 +21689,60 @@ test('28post B9 DOM: See my badges opens Stats at the card, once; each kind show
   assert.ok(h.$('#m-my-badges') === slot && /5 in all/.test(slot.textContent));
 });
 
+test('28post B10 DOM: the card — ×2 beside a second review, on the card and beside the name (whose drawing says it); past winners in a fold a refresh leaves open; a name is text; none yet has no fold (driven)', () => {
+  const h = b9Dash_(() => { const d = b9Full_(); d.team[1].times = 2; d.past = [{ month: '2026-10', names: ['Bo <Ray>', 'Cy'], left: 0 }, { month: '2026-09', names: [], left: 1 }]; return d; });
+  const card = h.$('#dash-w-badges');
+  assert.ok(/Positive review ×2, December 2026/.test(card.textContent) && !/Most answered ×/.test(card.textContent), card.textContent);
+  while (h.run.pending('getTeammateStatus').length) h.run.flushSuccess({ enabled: true, teammates: [{ name: 'Bo <Ray>', isSelf: false, status: 'clocked_in', activeNotIn: false }] }, 'getTeammateStatus');
+  assert.deepStrictEqual(h.$$('#teammate-card-slot .aw-inline svg').map((x) => x.getAttribute('aria-label')), ['Most answered, November 2026', 'Positive review, December 2026, 2 times']);
+  assert.ok(h.$$('#teammate-card-slot .aw-x').length === 1 && h.$('#teammate-card-slot .aw-x').textContent === '×2' && h.$('#teammate-card-slot .aw-x').getAttribute('aria-hidden') === 'true');
+  const fold = card.querySelector('.aw-past');
+  assert.deepStrictEqual(Array.from(fold.querySelectorAll('li')).map((l) => l.textContent), ['October 2026: Bo <Ray> and Cy', 'September 2026: A former team member']);
+  assert.ok(!fold.open && !fold.querySelector('ray'));
+  fold.open = true; h.read('awardPaintDashboard_')();
+  assert.ok(card.querySelector('.aw-past') === fold && fold.open, 'g141');
+  assert.ok(!b9Dash_(b9None_).$('.aw-past') && !b9Dash_(b9Full_).$('.aw-past'), 'nobody yet, and an answer from before past winners');
+  const gone = b9Dash_(() => Object.assign(b9None_(), { past: [{ month: '2026-11', names: [], left: 1 }] })).$('#dash-w-badges').textContent;
+  assert.ok(/No team badges right now/.test(gone) && !/No team badges yet/.test(gone), gone);
+});
+
+test('28post B10 DOM: Stats → Team — a manager\'s badge summary for the dates on screen, whichever answer comes first; a failure is said in its own place; an answer for dates since changed is dropped; a rep neither asks nor has the slot (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.window.enterTool('timeClock', 'metricsTeam');
+  const M = h.read('M_STATE'), row = (name, a, b, c) => ({ name, n: a[0] + b[0] + c[0], all: a[1] + b[1] + c[1], day100: { n: a[0], total: a[1] }, monthTop: { n: b[0], total: b[1] }, review: { n: c[0], total: c[1] } });
+  const drain = (m) => { while (h.run.pending(m).length) h.run.flushSuccess({ error: 'x' }, m); };
+  const go = (f, t) => { M.teamFrom = f; M.teamTo = t; h.window.mLoadTeamMetrics_(); };
+  drain('getTeamBadgeSummary'); drain('getTeamMetrics');
+  go('2026-12-01', '2026-12-07');
+  const ask = h.run.calls.filter((c) => c.method === 'getTeamBadgeSummary').pop();
+  assert.deepStrictEqual(Array.from(ask.args), ['2026-12-01', '2026-12-07']);
+  h.run.flushSuccess({ rows: [row('Bo <Ray>', [3, 12], [0, 1], [0, 0]), row('Cy', [0, 0], [0, 0], [2, 2])], left: 2 }, 'getTeamBadgeSummary');
+  assert.ok(!h.$('#m-badge-sum'), 'the main read is still out');
+  h.run.flushSuccess(fullTeamData_({ from: '2026-12-01', to: '2026-12-07' }), 'getTeamMetrics');
+  const sum = h.$('#m-badge-sum');
+  assert.deepStrictEqual(Array.from(sum.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent)), [['Bo <Ray>', '312 in all', '01 in all', '0'], ['Cy', '0', '0', '22 in all']]);
+  assert.ok(!sum.querySelector('ray') && /2 people who have left also have badges and are not listed/.test(sum.textContent));
+  go('2026-12-08', '2026-12-14');
+  const late = h.run.pending('getTeamBadgeSummary').slice(-1)[0];
+  h.run.flushSuccess(fullTeamData_({ from: '2026-12-08', to: '2026-12-14' }), 'getTeamMetrics');
+  assert.ok(late && h.$('#m-badge-sum .skel') && !h.$('#m-badge-sum table'), 'never the last dates\' counts under these');
+  go('2026-12-15', '2026-12-21');
+  h.run.flushSuccess({ rows: [row('Old', [1, 1], [0, 0], [0, 0])], left: 0 }, 'getTeamBadgeSummary');
+  h.run.flushSuccess(fullTeamData_({ from: '2026-12-15', to: '2026-12-21' }), 'getTeamMetrics');
+  assert.ok(!/Old/.test(h.$('#m-badge-sum').textContent), 'an answer to the dates before (g81)');
+  h.run.flushFailure(new Error('offline'), 'getTeamBadgeSummary');
+  assert.ok(h.$('#m-badge-sum .error-state') && /50/.test(h.$('#m-team-content .m-hero').textContent), 'its own place only');
+  assert.ok(/Nobody has a badge yet/.test(h.read('awardSummaryHtml_')({ rows: [], left: 0 })));
+  const r = boot();
+  r.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: r.read('TOUR_VERSION') }));
+  r.bootShell({ isManager: false });
+  r.window.enterTool('timeClock', 'metricsTeam');
+  r.window.mRenderTeamMetrics_(fullTeamData_({ repView: true, reps: undefined }));
+  assert.ok(!r.run.calls.some((c) => c.method === 'getTeamBadgeSummary') && !r.$('#m-badge-sum'));
+});
+
 test('28post B9 DOM: Log coaching — the badge is offered with Praise only, unticked; ticked it is sent and said; a badge that failed is said and the praise kept; switched back to Coaching it is not sent (driven)', () => {
   const sent = []; let reply = { success: true, coachId: 'c1', badge: true };
   const h = b8Boot_({ createCoaching: (p) => { sent.push(p); return reply; } });

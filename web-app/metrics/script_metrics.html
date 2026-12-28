@@ -2071,6 +2071,7 @@ function mLoadTeamMetrics_(opts) {
   var painted = false;
   // 26post S2: managers' intake volume is asked for NOW, beside the main read.
   if (typeof empState !== 'undefined' && empState && empState.isManager) mLoadIntakeVolume_();
+  if (typeof empState !== 'undefined' && empState && empState.isManager) awardSummaryLoad_(from, to);   // 28post Batch 10
   if (cached) {   // FQ5: Refresh keeps what is on screen until the read answers (see mLoadMyStats_)
     mRenderTeamMetrics_(cached.data);
     if (typeof viewRefreshingPill_ === 'function') viewRefreshingPill_(true);
@@ -2581,10 +2582,12 @@ function mRenderTeamMetrics_(data) {
   // Batch 6 (operator 2026-08-25): the monthly intake-volume block — manager
   // view only (the rep aggregate view never fetches it), lazy-loaded after
   // the main render so the table never waits on the submission-tab read.
+  if (!data.repView) html += '<div id="m-badge-sum"></div>';   // 28post Batch 10
   if (!data.repView) html += '<div id="m-intake-vol"></div>';
 
   el.innerHTML = html;
   if (!data.repView) mPaintIntakeVolume_();   // 26post S2: fetched alongside the main read
+  if (!data.repView) awardSummaryPaint_();   // 28post Batch 10: likewise
 }
 
 /** Intake volume · trailing months — real monthly counts (the honest answer

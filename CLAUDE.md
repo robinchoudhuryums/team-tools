@@ -1095,12 +1095,12 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2204 | `node test/client/run.js` |
-| DOM harness tests | 637 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 433 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2206 | `node test/client/run.js` |
+| DOM harness tests | 639 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 437 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 66 | `'Admin access required.'` in the server source |
-| Manager-gated endpoints | 122 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
+| Manager-gated endpoints | 123 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
 | QA-gated endpoints (`canSeeQa_`) | 20 | `'QA access required.'` in the server source |
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 16 | `TRIGGER_GROUPS` |

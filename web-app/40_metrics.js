@@ -3655,9 +3655,12 @@ function awardReviewRefs_() {
   } catch (e) { console.warn('awardReviewRefs_: ' + ((e && e.message) || e)); return null; }
 }
 /** PURE (Node-pinned) — what one person is sent: their own badges in full, and
- *  the TEAM's as name, kind and month alone. A teammate's 100% days are never
- *  in it, nor anyone else's count (INV-124). Most answered shows until the next
- *  month's winner is named; a review badge to the end of its month. */
+ *  the TEAM's as name, kind and month alone, with `times` when one month
+ *  brought someone more than one review. A teammate's 100% days are never in
+ *  it, nor anyone's call count (INV-124). Most answered shows until the next
+ *  month's winner is named; a review badge to the end of its month. `past` is
+ *  every other month's most answered, newest first: names, and how many of
+ *  that month's winners have left (`left`), so no month is silently missing. */
 function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
   const month = String(todayIso).slice(0, 7);
   const mine = function (kind) {
@@ -3669,13 +3672,20 @@ function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
   const inMonth = function (m) { return days.filter(function (a) { return a.period.slice(0, 7) === m; }).length; };
   let lastMonth = '';
   live.forEach(function (a) { if (a.kind === 'monthTop' && a.period > lastMonth) lastMonth = a.period; });
-  const seen = {}, team = [];
+  const seen = {}, team = [], past = {};
   live.forEach(function (a) {
     const m = a.period.slice(0, 7), k = a.kind + '|' + a.empId;
     const shows = (a.kind === 'monthTop' && a.period === lastMonth) || (a.kind === 'review' && m === month);
-    if (!shows || !idNames[a.empId] || seen[k]) return;
-    seen[k] = true;
-    team.push({ name: idNames[a.empId], isSelf: a.empId === empId, kind: a.kind, month: m });
+    if (!shows || !idNames[a.empId]) return;
+    if (seen[k]) { if (a.kind === 'review') seen[k].times = (seen[k].times || 1) + 1; return; }
+    seen[k] = { name: idNames[a.empId], isSelf: a.empId === empId, kind: a.kind, month: m };
+    team.push(seen[k]);
+  });
+  const named = team.some(function (a) { return a.kind === 'monthTop'; }) ? lastMonth : '';
+  live.forEach(function (a) {
+    if (a.kind !== 'monthTop' || a.period === named) return;
+    const p = past[a.period] || (past[a.period] = { month: a.period, names: [], left: 0 });
+    if (idNames[a.empId]) p.names.push(idNames[a.empId]); else p.left++;
   });
   team.sort(function (a, b) { return a.kind !== b.kind ? (a.kind === 'monthTop' ? -1 : 1) : a.name.localeCompare(b.name); });
   const newest = days[0];
@@ -3685,10 +3695,49 @@ function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
     minCalls: AWARD_DAY_MIN_CALLS, todayIso: todayIso,
     mine: { day100: day, monthTop: list(mine('monthTop')), review: list(mine('review')) },
     team: team,
+    past: Object.keys(past).sort().reverse().slice(0, AWARD_LIST_MAX).map(function (m) { past[m].names.sort(); return past[m]; }),
     // The holder's own note: the newest call data was a 100% day of theirs.
     news: (newest && prevWorkday && newest.period >= prevWorkday)
       ? { date: newest.period, count: newest.count, nth: inMonth(newest.period.slice(0, 7)) } : null,
   };
+}
+/** PURE — employee id → name, for the people a badge is shown for: those with
+ *  a sign-in (g03). */
+function awardIdNames_(roster) {
+  const names = {};
+  for (let r = 1; r < (roster || []).length; r++) {
+    if (empRosterEmail_(roster[r])) names[String(roster[r][EMP.ID] || '').trim()] = String(roster[r][EMP.NAME] || '').trim();
+  }
+  return names;
+}
+/** PURE (Node-pinned) — the managers' summary: per person with a badge, how
+ *  many of each kind fall in the dates (`n`) and how many they hold in all
+ *  (`total`). A month's winner counts on the month's LAST day, so a month half
+ *  in the dates is not half a win. People who have left are a count (`left`). */
+function awardsSummaryFor_(live, idNames, from, to) {
+  const by = {}, left = {};
+  live.forEach(function (a) {
+    if (!idNames[a.empId]) { left[a.empId] = true; return; }
+    const row = by[a.empId] || (by[a.empId] = { name: idNames[a.empId], n: 0, all: 0,
+      day100: { n: 0, total: 0 }, monthTop: { n: 0, total: 0 }, review: { n: 0, total: 0 } });
+    const day = a.kind === 'monthTop' ? isoFromUtc_(new Date(Date.UTC(+a.period.slice(0, 4), +a.period.slice(5, 7), 0, 12))) : a.period;
+    row[a.kind].total++; row.all++;
+    if (day >= from && day <= to) { row[a.kind].n++; row.n++; }
+  });
+  const rows = Object.keys(by).map(function (id) { return by[id]; })
+    .sort(function (a, b) { return b.n - a.n || b.all - a.all || a.name.localeCompare(b.name); });
+  return { from: from, to: to, rows: rows, left: Object.keys(left).length };
+}
+/** Manager-gated, read-only: everyone's badge counts over the Stats → Team
+ *  dates. A tab that cannot be read is an error, never an empty table (g128). */
+function getTeamBadgeSummary(from, to) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { error: 'Manager access required.' };
+    const iso = /^\d{4}-\d{2}-\d{2}$/;
+    if (!iso.test(String(from || '')) || !iso.test(String(to || '')) || from > to) return { error: 'Invalid dates (expected yyyy-MM-dd, the start first).' };
+    return awardsSummaryFor_(awardsRead_().live, awardIdNames_(getEmployeeRosterRows_()), from, to);
+  } catch (err) { return { error: 'The badges could not be read: ' + err.message }; }
 }
 /** Rep-callable, caller-identified, read-only: awardsViewFor_ over the tab. */
 function getTeamBadges() {
@@ -3698,14 +3747,11 @@ function getTeamBadges() {
     const todayIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
     const cache = CacheService.getScriptCache();
     let gen = '', hit = null;
-    try { gen = cache.get(AWARD_GEN_CACHE_KEY) || '0'; hit = cache.get('team_badges_v1:' + gen + ':' + todayIso + ':' + emp.id); } catch (e) { gen = ''; }
+    // v2: the past winners and a month's second review (g157)
+    try { gen = cache.get(AWARD_GEN_CACHE_KEY) || '0'; hit = cache.get('team_badges_v2:' + gen + ':' + todayIso + ':' + emp.id); } catch (e) { gen = ''; }
     if (hit) return JSON.parse(hit);
-    const names = {}, roster = getEmployeeRosterRows_();
-    for (let r = 1; r < roster.length; r++) {
-      if (empRosterEmail_(roster[r])) names[String(roster[r][EMP.ID] || '').trim()] = String(roster[r][EMP.NAME] || '').trim();
-    }
-    const view = awardsViewFor_(awardsRead_().live, emp.id, names, todayIso, prevWorkdayIso_(todayIso));
-    if (gen) { try { cache.put('team_badges_v1:' + gen + ':' + todayIso + ':' + emp.id, JSON.stringify(view), AWARD_VIEW_CACHE_SEC); } catch (e) { /* a convenience */ } }
+    const view = awardsViewFor_(awardsRead_().live, emp.id, awardIdNames_(getEmployeeRosterRows_()), todayIso, prevWorkdayIso_(todayIso));
+    if (gen) { try { cache.put('team_badges_v2:' + gen + ':' + todayIso + ':' + emp.id, JSON.stringify(view), AWARD_VIEW_CACHE_SEC); } catch (e) { /* a convenience */ } }
     return view;
   } catch (err) { return { error: 'The badges could not be read: ' + err.message }; }
 }

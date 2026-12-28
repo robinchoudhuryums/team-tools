@@ -6902,6 +6902,21 @@
     "voidCoaching"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post Batch 10: the managers' badge summary, past winners and a month's second review",
+   "added": [
+    "awardIdNames_",
+    "awardsSummaryFor_",
+    "getTeamBadgeSummary"
+   ],
+   "removed": [],
+   "changed": [
+    "awardsViewFor_",
+    "getTeamBadges"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -11631,6 +11646,11 @@
    "kind": "function",
    "sha": "1c1d89745177c991"
   },
+  "awardIdNames_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "54fb843df53017bc"
+  },
   "awardKey_": {
    "file": "40_metrics.js",
    "kind": "function",
@@ -11686,10 +11706,15 @@
    "kind": "function",
    "sha": "6fa24b5e98b6b6a9"
   },
+  "awardsSummaryFor_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "9564ae0052b5b3b7"
+  },
   "awardsViewFor_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "2f377c5dd81b8416"
+   "sha": "e9fa88d589c7643c"
   },
   "biweeklyRangeFor_": {
    "file": "20_timeclock.js",
@@ -15096,10 +15121,15 @@
    "kind": "function",
    "sha": "9e14c1a4f6f948c8"
   },
+  "getTeamBadgeSummary": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "19d9b72101eefe01"
+  },
   "getTeamBadges": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "815f8ed08614a16c"
+   "sha": "e28d2f18161d9cc1"
   },
   "getTeamCalendar": {
    "file": "20_timeclock.js",

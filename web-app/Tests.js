@@ -7156,6 +7156,7 @@ function test_managerGates_rejectNonManager() {
     // Intake volume (Team Metrics block, operator 2026-08-25) — gate precedes
     // any submission-tab read.
     ['getIntakeVolumeStats',           function () { return getIntakeVolumeStats(); }],
+    ['getTeamBadgeSummary',            function () { return getTeamBadgeSummary(D, D); }],   // 28post Batch 10
     // Coaching (Training module) — the gate fires BEFORE any HR_DOCS_SS_ID
     // access, so these run safely even where the property is unset.
     ['createCoaching',                 function () { return createCoaching({ empId: _TEST_INDIA_ID, severity: 'minor', whatHappened: 'gate' }); }],

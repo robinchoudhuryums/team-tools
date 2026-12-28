@@ -170,6 +170,9 @@ const HB_SUGGEST = "setTimeout(function(){ var b=document.querySelector('[data-k
 // 28post Batch 8: the coaching composer — one section linked from a first search, the list still open under it.
 const B8_PICK = "coachOpenDrawer_(null); document.getElementById('coach-hb-q').value = 'waiting'; coachHbSearch_();"
   + " setTimeout(function () { document.querySelector('[data-coach-hb-pick]').click(); document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 400)";
+// 28post Batch 10: the managers' summary in view; the past winners unfolded.
+const B10_SUMMARY = "document.getElementById('m-badge-sum').scrollIntoView({ block: 'center' })";
+const B10_PAST = "var p = document.querySelector('#dash-w-badges .aw-past'); p.open = true; p.scrollIntoView({ block: 'center' })";
 // 28post Batch 9: Log coaching on Praise, the badge ticked.
 const B9_PRAISE = "coachOpenDrawer_(null); coachSetKind_('praise'); document.getElementById('coach-badge').checked = true;"
   + " document.getElementById('coach-badge-wrap').scrollIntoView({ block: 'center' })";
@@ -511,6 +514,11 @@ const SCENARIOS = [
   ['badges-me-none-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?awards=none'],
   ['badges-team-light-wide',   { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=day'],
   ['badges-team-dark-mobile',  { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=day'],
+  // Batch 10: the managers' badge summary, and the card's past winners unfolded.
+  ['badges-summary-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d', B10_SUMMARY],
+  ['badges-summary-dark-mobile', { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=7d', B10_SUMMARY],
+  ['badges-past-light-wide',   { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '', B10_PAST],
+  ['badges-past-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', B10_PAST],
   ['coaching-praise-badge-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B9_PRAISE],
   ['coaching-praise-badge-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', B9_PRAISE],
   ['coaching-shot-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenImage_('c1')"],

@@ -837,17 +837,25 @@ function runRecAgo(msAgo, notes) {
     getTeamBadges: function () {
       var how = new URLSearchParams(location.search).get('awards') || '', ym = todayIso.slice(0, 7);
       var pm = daysAgo(+todayIso.slice(8) + 1).slice(0, 7);
-      var none = { minCalls: 30, todayIso: todayIso, mine: { day100: { total: 0, items: [], thisMonth: 0 }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } }, team: [], news: null };
+      var none = { minCalls: 30, todayIso: todayIso, mine: { day100: { total: 0, items: [], thisMonth: 0 }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } }, team: [], past: [], news: null };
       if (how === 'none') return none;
       var out = JSON.parse(JSON.stringify(none));
-      out.team = [{ name: 'Sam Ortiz', isSelf: false, kind: 'monthTop', month: pm }, { name: 'Avery Blake', isSelf: true, kind: 'review', month: ym }, { name: 'Nina Patel', isSelf: false, kind: 'review', month: ym }];
-      out.mine.review = { total: 1, items: [{ period: todayIso }] };
+      out.team = [{ name: 'Sam Ortiz', isSelf: false, kind: 'monthTop', month: pm }, { name: 'Avery Blake', isSelf: true, kind: 'review', month: ym, times: 2 }, { name: 'Nina Patel', isSelf: false, kind: 'review', month: ym }];
+      out.mine.review = { total: 2, items: [{ period: todayIso }, { period: ym + '-01' }] };
+      // Batch 10: one winner, a tie, and a winner who has left.
+      out.past = [{ month: '2026-08', names: ['Maria Gonzalez-Hernandez', 'Nina Patel'], left: 0 }, { month: '2026-07', names: ['Sam Ortiz'], left: 0 }, { month: '2026-06', names: [], left: 1 }];
       if (how === 'news') {
         out.news = { date: daysAgo(1), count: 34, nth: 3 };
         out.mine.day100 = { total: 11, thisMonth: 3, items: [1, 14, 20, 41, 48, 55, 62, 70, 77, 84, 91].map(function (n, i) { return { period: daysAgo(n), count: 34 + i }; }) };
         out.mine.monthTop = { total: 1, items: [{ period: '2026-09', count: 1812 }] };
       }
       return out;
+    },
+    // Batch 10 — awardsSummaryFor_'s shape; `?awards=none` is nobody yet.
+    getTeamBadgeSummary: function (from, to) {
+      var row = function (name, d, dt, m, mt, r, rt) { return { name: name, n: d + m + r, all: dt + mt + rt, day100: { n: d, total: dt }, monthTop: { n: m, total: mt }, review: { n: r, total: rt } }; };
+      if (new URLSearchParams(location.search).get('awards') === 'none') return { from: from, to: to, rows: [], left: 0 };
+      return { from: from, to: to, left: 1, rows: [row('Avery Blake', 3, 11, 0, 1, 2, 2), row('Sam Ortiz', 1, 128, 1, 4, 0, 0), row('Maria Gonzalez-Hernandez', 0, 6, 0, 1, 0, 3)] };
     },
     getAutomationHealthBadge: { failing: false, count: 0 },
     getCallNotesDepartments: {

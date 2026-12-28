@@ -24,7 +24,13 @@
   .emp-card-compact .emp-name { white-space:normal; }   /* the "you" tag goes under a long name, not under an ellipsis */
   .emp-card-compact .aw-inline { position:absolute; right:12px; bottom:10px; }
   .emp-card-compact:has(.aw-inline) .emp-status-line { padding-right:52px; }
+  .emp-card-compact:has(.aw-x) .emp-status-line { padding-right:74px; }
 }
+.aw-x { font-size:12px; font-weight:700; line-height:1; color:var(--ink); }
+.aw-all { display:block; font:400 12px/1.3 var(--ui); color:var(--muted); white-space:nowrap; }
+.aw-sum-head { margin-top:var(--space-lg); }
+.aw-sum-note { margin-top:var(--space-sm); }
+.aw-past { margin-top:16px; }
 .aw-row { display:flex; align-items:center; gap:14px; min-width:0; }
 .aw-row > div { min-width:0; }
 .aw-name { font-size:15px; font-weight:600; line-height:1.35; color:var(--ink); overflow-wrap:anywhere; }
@@ -52,6 +58,11 @@
 .aw-give[hidden] { display:none; }
 .aw-give input { flex:none; width:20px; height:20px; accent-color:var(--accent); }
 @media (max-width: 760px) { .aw-mine { grid-template-columns:1fr; gap:20px; } }
+/* A phone shows all three badges: the headers and a long name wrap. */
+@media (max-width: 540px) {
+  .m-table.aw-sum th, .m-table.aw-sum .m-name { white-space:normal; padding-left:8px; padding-right:8px; }
+  .m-table.aw-sum th { letter-spacing:0; }
+}
 .m-my-badges { margin-top:16px; scroll-margin-top:calc(var(--tool-tabs-h) + 12px); }
 .m-my-badges:focus, #dash-award-news:focus { outline:none; }   /* focused by code, never by Tab */
 </style>
@@ -61,7 +72,8 @@
 //  ──────────────────────────────────────────────────────────────────────────
 //  The drawings, the one read (getTeamBadges) and the three places it is shown:
 //  the Dashboard's note and Team badges card, the names in Team right now, and
-//  Your badges on Stats. What a person may see is decided by the SERVER
+//  Your badges on Stats, and the managers' summary on Stats → Team
+//  (getTeamBadgeSummary, its own gated read). What a person may see is decided by the SERVER
 //  (awardsViewFor_): their own in full, the team's as name + kind + month.
 // ════════════════════════════════════════════════════════════════════════════
 var AWARD_META = {
@@ -166,23 +178,37 @@ function awardNameBadges_(name) {
   var mine = team.filter(function (a) { return a.name === name; });
   if (!mine.length) return '';
   return '<span class="aw-inline">' + mine.map(function (a) {
-    return awardSvg_(a.kind, 20, AWARD_META[a.kind] ? AWARD_META[a.kind].name + ', ' + awardMonthText_(a.month) : '');
+    return awardSvg_(a.kind, 20, AWARD_META[a.kind] ? AWARD_META[a.kind].name + ', ' + awardMonthText_(a.month) + (a.times > 1 ? ', ' + a.times + ' times' : '') : '') +
+      (a.times > 1 ? '<span class="aw-x" aria-hidden="true">×' + esc(a.times) + '</span>' : '');   // the drawing's own name says it
   }).join('') + '</span>';
+}
+/** PURE (Node-pinned) — a past month's line: who, joined in words; a winner
+ *  who has left is counted, never named. */
+function awardPastText_(p) {
+  var who = (p.names || []).slice();
+  if (p.left) who.push(p.left === 1 ? 'a former team member' : p.left + ' former team members');
+  var t = who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] : (who[0] || '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
 /** The Team badges card. */
 function awardTeamCardHtml_() {
-  var d = AWARDS.data, body;
+  var d = AWARDS.data, body, past = (d && d.past) || [];
   if (d && d.team.length) {
     body = '<div class="aw-team">' + d.team.map(function (a) {
       return '<div class="aw-row">' + awardSvg_(a.kind, 56) + '<div><div class="aw-name">' + esc(a.name) + (a.isSelf ? ' <span class="emp-self-tag">you</span>' : '') + '</div>' +
-        '<div class="aw-sub">' + esc(AWARD_META[a.kind].name + ', ' + awardMonthText_(a.month)) + '</div></div></div>';
+        '<div class="aw-sub">' + esc(AWARD_META[a.kind].name + (a.times > 1 ? ' ×' + a.times : '') + ', ' + awardMonthText_(a.month)) + '</div></div></div>';
     }).join('') + '</div>';
   } else if (d) {
-    body = '<div class="aw-row">' + awardSvg_('monthTop', 56, '', true) + '<div class="aw-sub">No team badges yet. The most calls answered in a month and a customer’s good review each earn one.</div></div>';
+    body = '<div class="aw-row">' + awardSvg_('monthTop', 56, '', true) + '<div class="aw-sub">No team badges ' + (past.length ? 'right now' : 'yet') + '. The most calls answered in a month and a customer’s good review each earn one.</div></div>';
   } else if (AWARDS.error) {
     body = errorStateHtml_(AWARDS.error);
   } else {
     body = '<div class="aw-row"><div class="skel" style="width:56px;height:56px;border-radius:50%"></div><div class="skel skel-bar" style="width:160px;height:12px"></div></div>';
+  }
+  if (past.length) {
+    body += '<details class="aw-more aw-past"><summary>Past winners</summary><ul class="aw-dates">' + past.map(function (p) {
+      return '<li>' + esc(awardMonthText_(p.month)) + ': <b>' + esc(awardPastText_(p)) + '</b></li>';
+    }).join('') + '</ul></details>';
   }
   return '<div class="card"><h2 class="card-label">Team badges</h2>' + body + '</div>';
 }
@@ -256,6 +282,43 @@ function awardPaintMine_() {
     if (slot.scrollIntoView) slot.scrollIntoView({ block: 'start' });
     slot.focus({ preventScroll: true });
   }
+}
+
+// ── Stats → Team (managers): everyone's counts ───────────────────────────────
+/** Asked beside the main read, for the dates on screen, and painted whenever
+ *  both are there (the intake volume's pattern, 26post S2). */
+function awardSummaryLoad_(from, to) {
+  var view = currentView, seq = M_STATE.teamSeq;
+  M_STATE.badgeSum = { pending: true };
+  var land = function (res) {
+    if (currentView !== view || seq !== M_STATE.teamSeq) return;
+    M_STATE.badgeSum = { res: res };
+    awardSummaryPaint_();
+  };
+  google.script.run
+    .withSuccessHandler(land)
+    .withFailureHandler(function (e) { land({ error: (e && e.message) || 'The badges could not be read.' }); })
+    .getTeamBadgeSummary(from, to);
+}
+function awardSummaryPaint_() {
+  var host = document.getElementById('m-badge-sum'), s = M_STATE.badgeSum;
+  if (!host || !s) return;
+  host.innerHTML = '<h2 class="card-label aw-sum-head">Badges</h2>' +
+    (s.pending ? '<div class="skel skel-bar" style="width:220px;height:12px"></div>' : awardSummaryHtml_(s.res));
+}
+/** PURE (Node-pinned) — the table: the dates' count, and under it that badge's
+ *  count in all. */
+function awardSummaryHtml_(res) {
+  if (!res || res.error || !res.rows) return errorStateHtml_((res && res.error) || 'The badges could not be read.');
+  var left = res.left ? ' ' + (res.left === 1 ? '1 person who has left also has badges and is' : res.left + ' people who have left also have badges and are') + ' not listed.' : '';
+  if (!res.rows.length) return '<div class="m-hint">Nobody has a badge yet.' + left + '</div>';
+  var col = function (k, label) {
+    return { key: k, label: label, numeric: true, cell: function (r) {
+      return (r[k].n ? '<b>' + esc(r[k].n) + '</b>' : '<span style="color:var(--muted)">0</span>') + (r[k].total ? '<span class="aw-all">' + esc(r[k].total) + ' in all</span>' : ''); } };
+  };
+  return mtRenderTable_({ rows: res.rows, tableClass: 'mt-stick aw-sum',
+    columns: [{ key: 'name', label: 'Rep', name: true, cell: function (r) { return esc(r.name); } }, col('day100', '100% days'), col('monthTop', 'Most answered'), col('review', 'Positive reviews')] }) +
+    '<div class="m-hint aw-sum-note">Badges given for the dates above, with each person’s all-time count under it. A month’s Most answered counts on the month’s last day.' + left + '</div>';
 }
 
 // ── Stats → Team (managers): the line under a single day's table ─────────────

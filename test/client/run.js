@@ -64053,7 +64053,7 @@ function b9Ctx_(extra) {
   vm.runInContext(b9Src_.match(/^const AWARD_[A-Z_]+ = [^\n]*/gm).join('\n').replace(/^const /gm, 'var '), c);
   vm.runInContext('var EMP = { ID: 0, NAME: 1, EMAIL: 2 };', c);
   ['empRosterEmail_', 'isoFromUtc_', 'awardDay100_', 'awardKey_', 'awardsParse_', 'awardsRead_', 'awardsAppendLocked_', 'awardNameIds_', 'awardDaysDue_', 'awardMonthWinners_', 'awardMonthsOwed_',
-    'awardReviewLocked_', 'awardReviewWithdrawLocked_', 'awardReviewRefs_', 'awardsViewFor_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    'awardReviewLocked_', 'awardReviewWithdrawLocked_', 'awardReviewRefs_', 'awardsViewFor_', 'awardIdNames_', 'awardsSummaryFor_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   return c;
 }
 /** A tiny ADP sheet holding the badge tab, in memory. */
@@ -64116,7 +64116,7 @@ test('28post B9: what a person is sent — their own in full, the team\'s as nam
   const v = V('E1');
   assert.deepStrictEqual(v.mine.day100, { total: 3, thisMonth: 2, items: [{ period: '2026-12-22', count: 34 }, { period: '2026-12-09', count: 41 }, { period: '2026-11-03', count: 30 }] });
   assert.deepStrictEqual([v.mine.monthTop.total, v.mine.review], [1, { total: 1, items: [{ period: '2026-11-30' }] }]);
-  assert.deepStrictEqual(v.team, [{ name: 'Bo', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo', isSelf: false, kind: 'review', month: '2026-12' }], 'two reviews in a month are one badge; a person who left is not named');
+  assert.deepStrictEqual(v.team, [{ name: 'Bo', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo', isSelf: false, kind: 'review', month: '2026-12', times: 2 }], 'two reviews in a month are one badge that says so; a person who left is not named');
   assert.ok(!/777|812|c1|c2/.test(JSON.stringify(v)), 'THE RULE (INV-124): no one else\'s number, 100% day or praise');
   assert.deepStrictEqual(v.news, { date: '2026-12-22', count: 34, nth: 2 });
   assert.strictEqual(V('E2').news, null, 'the 21st is not the newest day');
@@ -64208,7 +64208,7 @@ test('28post B9: a review badge is given with PRAISE only, after the praise is o
 
 test('28post B9: the endpoint reads the CALLER\'s badges and drops kept answers with the generation; the Team table\'s day mark is on a single day only and no rep is sent it; Team right now keeps its four keys (source)', () => {
   const g = stripJsComments_(extractRawFunction('Code.js', 'getTeamBadges'));
-  assert.ok(/^\s*function getTeamBadges\(\)/.test(g) && /awardsViewFor_\([^;]*emp\.id/.test(g) && /'team_badges_v1:' \+ gen \+ ':' \+ todayIso \+ ':' \+ emp\.id/.test(g), g.slice(0, 200));
+  assert.ok(/^\s*function getTeamBadges\(\)/.test(g) && /awardsViewFor_\([^;]*emp\.id/.test(g) && /'team_badges_v2:' \+ gen \+ ':' \+ todayIso \+ ':' \+ emp\.id/.test(g), g.slice(0, 200));
   assert.ok(/day100: !!\(isSingleDay && cdr && awardDay100_\(cdr\.totalAnswered, cdr\.totalMissed\)\)/.test(extractRawFunction('Code.js', 'getTeamMetrics')));
   ['teamMetricsRepView_', 'teamTotalsForRep_', 'teamTrendForRep_', 'getTeammateStatus'].forEach((f) => assert.ok(!/day100|badge/i.test(stripJsComments_(extractRawFunction('Code.js', f)).replace(/getTeamBadges/g, '')), f));
 });
@@ -64242,6 +64242,44 @@ test('28post B9: the words — yesterday only when it was, a Friday read on a Mo
   assert.strictEqual(c.awardTeamDayText_(day), '1 rep had a 100% day. Missed none, but on fewer than the 30 calls the badge needs: Nina (22).');
   assert.strictEqual(c.awardTeamDayText_(Object.assign({}, day, { reps: day.reps.slice(1) })), 'Nobody had a 100% day. Missed none, but on fewer than the 30 calls the badge needs: Nina (22).');
   assert.deepStrictEqual([Object.assign({}, day, { to: 'e' }), Object.assign({}, day, { reps: [day.reps[2], day.reps[3]] }), { repView: true, badgeMinCalls: 30 }, null].map((d) => c.awardTeamDayText_(d)), ['', '', '', '']);
+});
+
+test('28post B10: past winners — every month but the one on the card, newest first, tied names in order; a winner who left is counted, never named and never a missing month; no number leaves (driven)', () => {
+  const c = b9Ctx_(), names = { E1: 'Ann', E2: 'Bo' };
+  const A = (rows) => rows.map(([empId, period]) => ({ empId, kind: 'monthTop', period, count: 777, ref: '' }));
+  const V = (rows) => b9J_(c.awardsViewFor_(A(rows), 'E1', names, '2026-12-23', '2026-12-22'));
+  let v = V([['E1', '2026-09'], ['E2', '2026-11'], ['E9', '2026-08'], ['E2', '2026-10'], ['E1', '2026-10'], ['E9', '2026-09']]);
+  assert.deepStrictEqual(v.past, [{ month: '2026-10', names: ['Ann', 'Bo'], left: 0 }, { month: '2026-09', names: ['Ann'], left: 1 }, { month: '2026-08', names: [], left: 1 }]);
+  assert.ok(v.team.length === 1 && v.team[0].month === '2026-11' && !('times' in v.team[0]) && !/777/.test(JSON.stringify([v.team, v.past])), 'names and months alone (INV-124)');
+  v = V([['E9', '2026-11'], ['E1', '2026-10']]);
+  assert.deepStrictEqual([v.team, v.past.map((p) => p.month + p.left)], [[], ['2026-111', '2026-100']], 'the newest winner has left: their month is in the list, not nowhere');
+  assert.deepStrictEqual(V([]).past, []);
+  const t = vm.createContext({ esc: (x) => String(x), String, Number, Object, Date, Math });
+  vm.runInContext(extractScript('script_awards.html'), t);
+  assert.deepStrictEqual([{ names: ['Ann'] }, { names: ['Ann', 'Bo', 'Cy'], left: 0 }, { names: ['Ann'], left: 1 }, { names: [], left: 1 }, { names: [], left: 2 }].map((p) => t.awardPastText_(p)),
+    ['Ann', 'Ann, Bo and Cy', 'Ann and a former team member', 'A former team member', '2 former team members']);
+});
+
+test('28post B10: the managers\' summary — each badge counted inside the dates and in all, a month on its LAST day, most first; people who left are a count; managers only, and a tab that cannot be read is an error, never an empty table (driven)', () => {
+  const H = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
+  const rows = [H, ['E1', 'day100', '2026-11-30', 'given', '34'], ['E1', 'day100', '2026-12-01', 'given', '34'], ['E1', 'review', '2026-12-10', 'given', '', 'c1'], ['E1', 'review', '2026-12-10', 'given', '', 'c2'], ['E1', 'review', '2026-12-11', 'given', '', 'c3'], ['E1', 'review', '2026-12-11', 'withdrawn', '', 'c3'],
+    ['E2', 'monthTop', '2026-11', 'given', '812'], ['E2', 'monthTop', '2026-02', 'given', '9'], ['E9', 'day100', '2026-12-01', 'given', '40'], ['E9', 'day100', '2026-12-02', 'given', '40']].map((r) => r.concat(Array(8 - r.length).fill('')));
+  const ask = (from, to, who, broken) => {
+    const c = b9Ctx_(Object.assign(b9Store_(rows).env, { getEmployeeInfo_: () => who, getEmployeeRosterRows_: () => [[], ['E1', 'Ann', 'a@x'], ['E2', 'Bo', 'b@x'], ['E3', 'Cy', 'c@x'], ['E9', 'Gone', '']] }));
+    if (broken) c.getAdpSS_ = () => { throw new Error('no sheet'); };
+    vm.runInContext(extractRawFunction('Code.js', 'getTeamBadgeSummary'), c);
+    return b9J_(c.getTeamBadgeSummary(from, to));
+  };
+  const M = { id: 'M1', isManager: true }, K = (x) => [x.n, x.total];
+  const S = (from, to) => { const r = ask(from, to, M); return r.rows.map((x) => [x.name, K(x.day100), K(x.monthTop), K(x.review)]); };
+  assert.deepStrictEqual(S('2026-12-01', '2026-12-31'), [['Ann', [1, 2], [0, 0], [2, 2]], ['Bo', [0, 0], [0, 2], [0, 0]]], 'two reviews on one day are two; the one taken back is none; Cy has none and is not a row');
+  assert.deepStrictEqual(S('2026-11-30', '2026-11-30'), [['Ann', [1, 2], [0, 0], [0, 2]], ['Bo', [0, 0], [1, 2], [0, 0]]], 'the month counts on its last day');
+  assert.deepStrictEqual(S('2026-11-01', '2026-11-29')[1], ['Bo', [0, 0], [0, 2], [0, 0]], 'half a month is not a win');
+  assert.deepStrictEqual(S('2026-02-28', '2026-02-28')[0], ['Bo', [0, 0], [1, 2], [0, 0]], 'February\'s last day; whoever has most in the dates is first');
+  assert.strictEqual(ask('2026-12-01', '2026-12-31', M).left, 1, 'one person, however many badges');
+  [{ id: 'E1', isManager: false }, null].forEach((who) => assert.deepStrictEqual(ask('2026-12-01', '2026-12-31', who), { error: 'Manager access required.' }));
+  [['', ''], ['2026-12-31', '2026-12-01'], ['x', '2026-12-01']].forEach(([f, t]) => assert.ok(/Invalid dates/.test(ask(f, t, M).error)));
+  assert.ok(/could not be read: no sheet/.test(ask('2026-12-01', '2026-12-31', M, true).error), 'g128');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
