@@ -468,6 +468,8 @@ function coachMonthGroups_(items, cardFn) {
   return h;
 }
 
+/** 28post Batch 9: a praise item that gave the Positive review badge says so. */
+function coachBadgeChip_(it) { return it.badge ? '<span class="aw-inline">' + awardSvg_('review', 20, 'Gave the Positive review badge') + '</span>' : ''; }
 /** 4b / K3 — compact praise cards: accent-soft, no pill, no action row. */
 function coachRecognitionHtml_(praise, mine) {
   var h = '<div class="coach-feed-head"><h2 class="card-label"><span>' + icon('thumbsUp', 14) + ' Recognition</span></h2><span class="coach-feed-note">no acknowledgement needed</span></div>' +
@@ -476,6 +478,7 @@ function coachRecognitionHtml_(praise, mine) {
     h += '<div class="coach-recog-card">' +
       '<div class="coach-recog-meta">' + (mine ? esc(it.createdByName || '') : '<strong>' + esc(it.empName || '') + '</strong>') +
         (it.patientTRX ? ' <span class="coach-chip">' + esc(it.patientTRX) + '</span>' : '') +
+        coachBadgeChip_(it) +
         '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + '</span></div>' +
       '<div class="coach-recog-body">' + esc(it.whatHappened || '') + '</div>' +
       '</div>';
@@ -845,7 +848,7 @@ function coachCardMgr_(it, nowMs) {
     '<div class="coach-card-head">' + coachSevChip_(it.severity) +
       '<strong class="coach-emp">' + esc(it.empName) + '</strong>' +
       (it.patientTRX ? '<span class="coach-chip">' + esc(it.patientTRX) + '</span>' : '') +
-      coachLinkChips_(it, false) +
+      coachLinkChips_(it, false) + coachBadgeChip_(it) +
       statusPill +
       '<span class="coach-meta">' + esc(coachFmtDate_(it.createdAt)) + '</span></div>' +
     coachNarrative_(it.severity === 'praise' ? 'What they did' : 'What happened', it.whatHappened, 'coach-nar-ctx') +
@@ -944,6 +947,9 @@ function coachOpenDrawer_(pre) {
       : '') +
     '<div class="coach-row"><div style="flex:1"><label for="coach-what" id="coach-what-label">What happened</label>' +
       '<textarea id="coach-what" maxlength="4000" rows="4" placeholder="Describe the interaction.">' + (pre && pre.what ? esc(pre.what) : '') + '</textarea></div></div>' +
+    // 28post Batch 9: with Praise only — the badge the whole team sees.
+    '<label class="aw-give" id="coach-badge-wrap" hidden><input type="checkbox" id="coach-badge">' + awardSvg_('review', 56) +
+      '<span><span class="aw-name">Give the Positive review badge</span><br><span class="aw-sub">For a rep a customer named in a review. The whole team sees the badge and the month; what you write above stays between the rep and managers.</span></span></label>' +
     '<div class="coach-row" id="coach-should-wrap"><div style="flex:1" class="coach-point-wrap"><label for="coach-should">The coaching point (optional)</label>' +
       '<textarea id="coach-should" maxlength="4000" rows="3" placeholder="How to handle it next time."></textarea></div></div>' +
     // 28post Batch 8: handbook sections for the coaching point.
@@ -998,6 +1004,8 @@ function coachSetKind_(kind) {
   if (note) note.hidden = !praise;
   if (should) should.hidden = praise;
   if (hbw) hbw.hidden = praise;   // sections belong to the coaching point
+  var bdg = document.getElementById('coach-badge-wrap');
+  if (bdg) bdg.hidden = !praise;   // 28post Batch 9
   if (lbl) lbl.textContent = praise ? 'What they did' : 'What happened';
   if (go) go.textContent = praise ? 'Log praise' : 'Log coaching';
 }
@@ -1020,6 +1028,7 @@ function coachCreate_() {
   var whatHappened = (document.getElementById('coach-what') || {}).value || '';
   var whatShould = COACH_DRAWER.kind === 'praise' ? '' : ((document.getElementById('coach-should') || {}).value || '');
   var followUpAt = (document.getElementById('coach-followup') || {}).value || '';
+  var badge = severity === 'praise' && !!(document.getElementById('coach-badge') || {}).checked;   // 28post Batch 9
   if (!empId) { if (typeof showToast === 'function') showToast('Pick an employee', 'toast-warn'); return; }
   if (!whatHappened.trim()) { if (typeof showToast === 'function') showToast(severity === 'praise' ? 'Describe what they did' : 'Describe what happened', 'toast-warn'); return; }
   if (COACH_DRAWER.imgBusy) { if (typeof showToast === 'function') showToast('The screenshot is still being prepared — one moment', 'toast-warn'); return; }
@@ -1033,10 +1042,12 @@ function coachCreate_() {
       if (r && r.success) {
         if (typeof showToast === 'function') {
           if (severity === 'critical' && r.mailed === false) showToast('Coaching logged — the email didn’t send', 'toast-warn');
-          else showToast(severity === 'praise' ? 'Praise logged' : 'Coaching logged', 'toast-success');
+          else if (badge && r.badge !== true) showToast('Praise logged, but the badge could not be given. Void this praise and log it again to give it.', 'toast-warn');
+          else showToast(severity === 'praise' ? (badge ? 'Praise logged and the badge given' : 'Praise logged') : 'Coaching logged', 'toast-success');
         }
         // F81 (Cycle 28): through closeOverlay (`saved` — nothing to ask about),
         // so the focus goes back to what opened the drawer.
+        if (badge && typeof AWARDS !== 'undefined') AWARDS.at = 0;   // the Dashboard asks again
         var cov = document.getElementById('coach-compose-overlay');
         if (cov && typeof closeOverlay === 'function') closeOverlay(cov, { saved: true }); else coachCloseDrawer_();
         // F71 (Cycle 28): only Team mode shows what was just logged. From Mine
@@ -1056,7 +1067,7 @@ function coachCreate_() {
     })
     .createCoaching({ empId: empId, severity: severity, patientTRX: patientTRX, whatHappened: whatHappened, whatShould: whatShould,
       noteId: COACH_DRAWER.noteId || '', noteDate: COACH_DRAWER.noteDate || '', qaFileId: COACH_DRAWER.qaFileId || '', followUpAt: followUpAt,
-      image: COACH_DRAWER.image || '', handbook: coachHbToSend_() });
+      image: COACH_DRAWER.image || '', handbook: coachHbToSend_(), badge: badge });
 }
 
 // ── Card actions (manager) ───────────────────────────────────────────────────
@@ -1070,7 +1081,7 @@ function coachVoid_(coachId) {
       if (reason === null || reason === undefined) return;
       google.script.run
         .withSuccessHandler(function (r) {
-          if (r && r.success) { if (typeof showToast === 'function') showToast(r.alreadyVoid ? 'Already voided — the first reason stands' : 'Voided', 'toast-success'); coachLoadMgr_(); }
+          if (r && r.success) { if (typeof showToast === 'function') showToast(r.alreadyVoid ? 'Already voided — the first reason stands' : r.badgeTaken ? 'Voided, and the Positive review badge taken back' : 'Voided', 'toast-success'); if (r.badgeTaken) AWARDS.at = 0; coachLoadMgr_(); }
           else if (typeof showToast === 'function') showToast((r && r.error) || 'Could not void', 'toast-error');
         })
         .withFailureHandler(function (err) { if (typeof showToast === 'function') showToast((err && err.message) || err, 'toast-error'); })

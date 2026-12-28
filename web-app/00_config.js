@@ -647,7 +647,7 @@ const DR_REOPEN_WINDOW_DAYS = 7;
 // 22post E (operator 2026-09-27) — the Dashboard's widget registry. The ids are
 // MIRRORED by the client's CLK_DASH_WIDGETS (pinned equal); the server needs
 // them only to sanitize a manager's team default. Order = the base layout.
-const DASH_WIDGET_IDS = ['needsYou', 'mine', 'team', 'spanish', 'requests', 'punches', 'teammates'];
+const DASH_WIDGET_IDS = ['needsYou', 'mine', 'team', 'spanish', 'requests', 'punches', 'teammates', 'badges'];
 // {managerEmailLc: {i: ['mine:1:h', …], by, at}} — each item "id:shown:width"
 // (1/0, h/f), compact so ~40 managers fit one Script Property value (g07).
 const DASH_TEAM_LAYOUTS_PROP = 'DASH_TEAM_LAYOUTS';
@@ -750,6 +750,22 @@ const CN_ESC_MAIL_GAP_MS = 24 * 3600 * 1000;
 const CN_ESC_CACHE_KEY = 'cn_esc_open_v1';   // the open rows, dropped by every append
 const CN_ESC_CACHE_SEC = 60;
 const CN_ESC_HEAL_MS = 5 * 60 * 1000;        // how old an open row is before a note that says "closed" puts it right
+// 28post Batch 9 (operator 2026-12-22) — team badges. An APPEND-ONLY tab on the
+// ADP sheet, one row per badge given or taken back; the latest row per
+// (employee, kind, period, ref) wins. Ids, dates and counts only — why a review
+// badge was given stays with the Praise item in the HR store (Ref names it).
+//   day100   — answered every call of a day (Period = the day; Count = its calls)
+//   monthTop — the most calls answered in a month (Period = yyyy-MM; Count = them)
+//   review   — a customer named the rep in a review (a manager gives it)
+const AWARD_TAB = 'TeamBadges';
+const AWARD_HEADERS = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
+const AWARD_TEXT_IDX = [0, 1, 2, 3, 4, 5, 6, 7];   // every column plain text (g144): a month must stay "2026-11"
+const AWARD_DAY_MIN_CALLS = 30;       // a 100% day needs at least this many answered calls, and none missed
+const AWARD_DAY_WINDOW_DAYS = 31;     // how far back a day is still looked at (late or corrected call data)
+const AWARD_SEEN_CACHE_KEY = 'team_badges_seen_v1';   // the call data the hourly job last worked through
+const AWARD_GEN_CACHE_KEY = 'team_badges_gen';        // bumped by every append, so no page keeps an old answer
+const AWARD_VIEW_CACHE_SEC = 600;
+const AWARD_LIST_MAX = 60;            // the newest of each kind Stats lists; the totals count every one
 const CN_ESC_SHOWN = 30;                     // the newest one log lists; past it the total is said
 // ── Compliance audit panel (Admin tab) ──────────────────────────────────
 // The call-note-related AuditLog action labels the compliance search covers.
@@ -1448,6 +1464,7 @@ const DIGEST_ERROR_KEYS = {
   spanishEscalation: 'SpanishEscalationDigest',   // E4 (cycle 25, G5)
   payWeek: 'PayWeekReminders',   // P1 (operator 2026-11-05)
   cdrWarm: 'CdrCacheWarm',   // PF1 (operator 2026-11-09)
+  teamBadges: 'TeamBadges',   // 28post Batch 9
 };
 // The human label for a stamped key that has no AUTOMATION_JOB_CHECKS row (a
 // tabled key takes the table's label). ONE map, shipped on each stamp by
@@ -1466,6 +1483,7 @@ const AUTOMATION_ERROR_LABELS = {
   SpanishEscalationDigest: 'Spanish Inbox escalation digest',   // E4 (cycle 25, G5)
   PayWeekReminders: 'Pay-week timesheet reminders',   // P1
   CdrCacheWarm: 'Dashboard call-data read-ahead',   // PF1
+  TeamBadges: 'Team badges',   // 28post Batch 9
 };
 // ── ST2 (cycle 25 E1): ONE run-outcome contract for every automation job ──
 // Every installable-trigger job — the standalone TARGETS and every handler a
@@ -1834,7 +1852,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 // unchanged. Order inside a group: the cheapest / bounded jobs first, the
 // cross-rep walk last, so a job that runs long cannot starve the others.
 const TRIGGER_GROUPS = {
-  runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead
+  runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'awardTeamBadges', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead; 28post Batch 9: the badges, after it, on the windows it read
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
   runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
@@ -1870,6 +1888,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   sendSpanishEscalationDigest:       'SpanishEscalationDigest',
   sendPayWeekReminders:              'PayWeekReminders',
   warmCdrMetricsCache:               'CdrCacheWarm',   // PF1
+  awardTeamBadges:                   'TeamBadges',   // 28post Batch 9
 };
 // Handlers that USED to own a trigger of their own. Both delete loops consult
 // this list so a re-install removes the standalone triggers a previous install

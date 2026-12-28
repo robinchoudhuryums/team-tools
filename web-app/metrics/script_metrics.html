@@ -806,7 +806,10 @@ function enterMetricsMyStatsView() {
       '<label style="font-size:0.85rem;color:var(--muted);margin-left:6px" for="m-my-from">Range</label>' +
       '<input type="date" id="m-my-from" value="' + esc(M_STATE.myFrom) + '" title="Range start">' +
       '<input type="date" id="m-my-to" aria-label="Range end" value="' + esc(M_STATE.myTo) + '" title="Range end">') +
-    '<div id="m-my-content"><div class="m-loading"><span class="lo-glyph">' + icon('chart', 26) + '</span> Loading metrics&hellip;</div></div>';
+    '<div id="m-my-content"><div class="m-loading"><span class="lo-glyph">' + icon('chart', 26) + '</span> Loading metrics&hellip;</div></div>' +
+    // 28post Batch 9: its own slot, so a date change never redraws it and a day
+    // without calls still shows it.
+    '<div id="m-my-badges" class="m-my-badges" tabindex="-1">' + awardMineHtml_() + '</div>';
 
   document.getElementById('m-my-date').addEventListener('change', function () {
     M_STATE.myMode = 'single'; M_STATE.myDate = this.value;
@@ -822,6 +825,7 @@ function enterMetricsMyStatsView() {
   document.getElementById('m-my-to').addEventListener('change', onRange);
 
   mLoadMyStats_();
+  awardsLoad_(awardPaintMine_);
 }
 
 // (mMyPresetBtn_ retired — the shared mtDateRange_ renders the preset chips.)
@@ -1703,6 +1707,7 @@ function mTeamRepColumns_(data, view) {
   var multiDay = !!(data && data.from && data.to && data.from !== data.to);
   var hasQueues = !!(data && data.queueRows && data.queueRows.length);
   var hasPd = reps.some(function (r) { return !!mTeamPartialText_(r, 1); });   // DQ1
+  var hasDay = reps.some(function (r) { return !!r.day100; });   // 28post Batch 9
   var blankIf = function (cond, v) { return cond ? '' : v; };
   var cols = [
     // #9 — a real <button> (INV-173), link treatment (V-12: navigation,
@@ -1712,8 +1717,10 @@ function mTeamRepColumns_(data, view) {
         return '<button type="button" class="m-rep-link" data-rep="' + esc(r.repId) + '"' +
           ' data-date="' + esc(drillDate) + '" onclick="mRepDrill_(this)"' +
           ' title="Open this rep in Team Notes (Per-Rep View)">' + esc(r.repName) + '</button>' +
+          (r.day100 ? ' <span class="aw-inline">' + awardSvg_('day100', 20, '100% day: ' + r.totalAnswered + ' calls, none missed') + '</span>' : '') +   // 28post Batch 9
           mTeamPartialChipHtml_(r); },   // DQ1
-      tsv: { head: hasPd ? ['Rep', 'Partial days'] : ['Rep'], val: function (r) { return hasPd ? [r.repName, mTeamPartialText_(r, 99)] : [r.repName]; } } },
+      tsv: { head: ['Rep'].concat(hasPd ? ['Partial days'] : [], hasDay ? ['100% day'] : []), val: function (r) {
+        return [r.repName].concat(hasPd ? [mTeamPartialText_(r, 99)] : [], hasDay ? [r.day100 ? 'yes' : ''] : []); } } },
     // F35 (cycle 26): a rep with no call-data row in the window (the lagged
     // Today, PTO, a non-phone day) has no call figures — "—", never a 0.
     { key: 'totalRung', label: 'Rung', numeric: true, sortable: true, cell: function (r) { return mNoCallData_(r) ? mNoCallCell_() : esc(r.totalRung); },
@@ -2522,6 +2529,8 @@ function mRenderTeamMetrics_(data) {
       '. Fix with an Agent Alias Overrides row in the CDR Report.</div>';
   }
 
+  var dayText = awardTeamDayText_(data);   // 28post Batch 9 — managers, a single day
+  if (dayText) html += '<div class="m-hint">' + esc(dayText) + '</div>';
   html += mTeamPartialHintHtml_(data, M_NAME_CAP, multiDay);   // DQ1 — managers only: the rep view carries no `reps`
 
   // FQ7 (cycle 26): the same pairing for the Outbound Calls tab — a rep whose

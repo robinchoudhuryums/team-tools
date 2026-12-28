@@ -35,6 +35,7 @@ const WEB_APP = path.resolve(__dirname, '../../../web-app');
 const PARTIALS = [
   'script_icons.html',
   'script_core.html',
+  'script_awards.html',                 // 28post Batch 9 — the team badges
   'tc/script_clock.html',
   'tc/script_timesheet.html',
   'tc/script_timeoff.html',

@@ -603,6 +603,7 @@ function renderClockView(area) {
       </div>
 
       <div class="dash-main" id="dash-main">
+        <div id="dash-award-news" tabindex="-1">${awardNewsHtml_()}</div>
         ${clkDashWidgetsHtml_(clkDashCurrentLayout_().items, s)}
         <div class="dash-cust-row"><button type="button" class="dash-open-btn" onclick="clkDashOpenCustomize_()">${icon('settings', 11)} Customize dashboard</button></div>
       </div>
@@ -610,6 +611,7 @@ function renderClockView(area) {
   bindClockBtns();
   bindSelfUndoBtns();
   loadTeammateStatus();
+  awardsLoad_(awardPaintDashboard_);   // 28post Batch 9 — the badges (async, SWR)
   loadCoverageStrip_();
   clkApplySky_(true);        // initial gradient + phase glyph
   clkUpdateBreak_();         // paint the break chips' taken / now / next states immediately
@@ -701,6 +703,7 @@ var CLK_DASH_WIDGETS = [
   { id: 'requests',  label: 'Dept Requests',    desc: 'Your open and resolved department requests', width: 'half', compactHide: true },
   { id: 'punches',   label: "Today's punches",  desc: 'Every punch you have made today', width: 'half' },
   { id: 'teammates', label: 'Team right now',   desc: 'Who is in, on lunch or out', width: 'half' },
+  { id: 'badges',    label: 'Team badges',      desc: 'Most calls answered last month, and good reviews this month', width: 'full', compactHide: true },   // 28post Batch 9
 ];
 var CLK_DASH_LAYOUT_KEY = 'umsDashLayout';
 function clkDashWidgetDef_(id) {
@@ -774,6 +777,7 @@ function clkDashWidgetsHtml_(items, s) {
     if (id === 'spanish' || id === 'requests') return '<div id="dash-w-' + id + '">' + clkDashSkelExtra_() + '</div>';
     if (id === 'punches') return '<div class="card"><h2 class="card-label">Today’s Punches</h2>' + renderPunchHistory((s && s.punches) || []) + '</div>';
     if (id === 'teammates') return '<div id="teammate-card-slot"></div>';
+    if (id === 'badges') return '<div id="dash-w-badges">' + awardTeamCardHtml_() + '</div>';
     return '';
   };
   return '<div class="dash-widgets" id="dash-widgets">' + (items || []).filter(function (it) { return it.show; }).map(function (it) {
@@ -2565,7 +2569,7 @@ function renderTeammateCard(slot, teammates) {
     return `<div class="emp-card emp-card-compact${t.isSelf ? ' is-self' : ''}">
       <div class="emp-card-top">
         <div class="emp-avatar ${meta.avCls}">${esc(initials)}</div>
-        <div class="emp-name">${esc(t.name)}${youTag}</div>
+        <div class="emp-name">${esc(t.name)}${youTag}</div>${awardNameBadges_(t.name)}
       </div>
       <div class="emp-status-line">${meta.label}${clkActiveNotInChipHtml_(t)}</div>
     </div>`;

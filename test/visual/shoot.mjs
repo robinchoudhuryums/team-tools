@@ -170,6 +170,9 @@ const HB_SUGGEST = "setTimeout(function(){ var b=document.querySelector('[data-k
 // 28post Batch 8: the coaching composer — one section linked from a first search, the list still open under it.
 const B8_PICK = "coachOpenDrawer_(null); document.getElementById('coach-hb-q').value = 'waiting'; coachHbSearch_();"
   + " setTimeout(function () { document.querySelector('[data-coach-hb-pick]').click(); document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 400)";
+// 28post Batch 9: Log coaching on Praise, the badge ticked.
+const B9_PRAISE = "coachOpenDrawer_(null); coachSetKind_('praise'); document.getElementById('coach-badge').checked = true;"
+  + " document.getElementById('coach-badge-wrap').scrollIntoView({ block: 'center' })";
 const SCENARIOS = [
   // HB1.4 — the handbook app (handbook-app/): its home (first visit, and with a
   // department chosen), a section by link, search, the phone contents and the
@@ -496,6 +499,20 @@ const SCENARIOS = [
   ['coaching-handbook-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '', B8_PICK],
   ['coaching-handbook-number-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '',
     "coachOpenDrawer_(null); COACH_HB.tree = [{ id: 'man-0-2', title: '0.2 Status update for a DME order', status: 'published' }]; document.getElementById('coach-hb-q').value = '0.2.9'; coachHbSearch_(); setTimeout(function () { document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 300)"],
+  // 28post Batch 9 — team badges (look B): the holder's note and the Team badges
+  // card, a team with none, Stats → Me with a full shelf and before the first,
+  // the managers' 100% day marks, and Praise with the badge ticked.
+  ['badges-dash-light-wide',   { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=news'],
+  ['badges-dash-dark-wide',    { tool: 'timeClock', tab: 'clock' }, WIDE, 'dark', '?awards=news'],
+  ['badges-dash-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '?awards=news'],
+  ['badges-dash-none-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=none'],
+  ['badges-me-light-wide',     { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?awards=news'],
+  ['badges-me-dark-mobile',    { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '?awards=news'],
+  ['badges-me-none-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?awards=none'],
+  ['badges-team-light-wide',   { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=day'],
+  ['badges-team-dark-mobile',  { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=day'],
+  ['coaching-praise-badge-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B9_PRAISE],
+  ['coaching-praise-badge-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', B9_PRAISE],
   ['coaching-shot-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenImage_('c1')"],
   // Batch H (operator 2026-11-02): a PDF document — signing it with its boxes (wide and phone), its
   // certificate, and the manager drawing a box on a chosen PDF (the post hook feeds the fixture PDF in).

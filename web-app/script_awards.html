@@ -1,0 +1,273 @@
+<style>
+/* 28post Batch 9 — team badges ("look B", patches). The fill is a semantic
+   colour and the symbol the token that flips with it (g170); no ids inside a
+   drawing, since one badge is drawn many times on a page (g169). */
+.aw { flex:none; display:block; }
+.aw-day100   { --aw-fill:var(--good);      --aw-on:var(--paper-card); }
+.aw-monthTop { --aw-fill:var(--warn-fill); --aw-on:var(--on-warn); }
+.aw-review   { --aw-fill:var(--info);      --aw-on:var(--paper-card); }
+.aw.is-off   { --aw-fill:var(--line-2);    --aw-on:var(--muted); }
+.aw-shape { fill:var(--aw-fill); stroke:var(--aw-fill); stroke-linejoin:round; }
+.aw-stitch { fill:none; stroke:var(--aw-on); stroke-opacity:.45; stroke-width:1.6; stroke-dasharray:4 3; stroke-linejoin:round; }
+.aw-sym { fill:var(--aw-on); }
+.aw-tick { fill:none; stroke:var(--aw-on); stroke-width:9; stroke-linecap:round; stroke-linejoin:round; }
+.aw-num { fill:var(--aw-on); font-family:var(--ui); font-weight:800; font-size:26px; letter-spacing:-1px; }
+.aw-inline { display:inline-flex; align-items:center; gap:4px; flex:none; vertical-align:middle; }
+/* Beside a name in Team right now: the name gives way, never the badge, and a
+   long name does not widen its card past the panel (a grid item's own minimum
+   is its content's — measured 8px over at 390). */
+.emp-card-compact { min-width:0; }
+.emp-name:has(+ .aw-inline) { flex:0 1 auto; }
+/* Two cards a row on a phone: 132px is a name's worth, so the badges take the
+   status line's right end instead. */
+@media (max-width: 540px) {
+  .emp-card-compact .emp-name { white-space:normal; }   /* the "you" tag goes under a long name, not under an ellipsis */
+  .emp-card-compact .aw-inline { position:absolute; right:12px; bottom:10px; }
+  .emp-card-compact:has(.aw-inline) .emp-status-line { padding-right:52px; }
+}
+.aw-row { display:flex; align-items:center; gap:14px; min-width:0; }
+.aw-row > div { min-width:0; }
+.aw-name { font-size:15px; font-weight:600; line-height:1.35; color:var(--ink); overflow-wrap:anywhere; }
+.aw-sub { font-size:13px; line-height:1.45; color:var(--muted); overflow-wrap:anywhere; }
+.aw-team { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:16px; }
+.aw-news { display:flex; flex-wrap:wrap; align-items:center; gap:14px 18px; background:var(--paper-card); border:1px solid var(--line);
+  border-radius:var(--radius-md); padding:14px 20px; margin-bottom:16px; box-shadow:var(--shadow-sm); }
+.aw-news-text { flex:1 1 220px; min-width:0; }
+.aw-news-title { margin:0; font-size:18px; font-weight:600; line-height:1.3; color:var(--ink); }
+.aw-news-btns { display:flex; gap:8px; }
+.aw-btn { appearance:none; cursor:pointer; min-height:36px; padding:0 14px; border:1px solid var(--line-2); border-radius:8px;
+  background:var(--paper-card); color:var(--ink); font:500 13px var(--ui); display:inline-flex; align-items:center; justify-content:center; }
+.aw-btn:hover { background:var(--paper-2); }
+.aw-btn-x { width:36px; padding:0; }
+:root[data-compact] .aw-news { display:none; }
+.aw-mine-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 16px; margin-bottom:18px; }
+.aw-mine-head .card-label { margin:0; }
+.aw-mine { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px 32px; }
+.aw-dates { list-style:none; margin:12px 0 0; padding:12px 0 0; border-top:1px solid var(--line); display:grid; gap:6px; font-size:13px; line-height:1.4; color:var(--muted); }
+.aw-more { margin-top:6px; font-size:13px; }
+.aw-more > summary { cursor:pointer; color:var(--accent-ink); font-weight:600; }
+.aw-more .aw-dates { margin-top:8px; padding-top:0; border-top:none; }
+.aw-give { display:flex; align-items:center; gap:14px; padding:12px 14px; margin:0 0 12px; border:1px solid var(--info); border-radius:10px;
+  background:var(--info-soft); cursor:pointer; }
+.aw-give[hidden] { display:none; }
+.aw-give input { flex:none; width:20px; height:20px; accent-color:var(--accent); }
+@media (max-width: 760px) { .aw-mine { grid-template-columns:1fr; gap:20px; } }
+.m-my-badges { margin-top:16px; scroll-margin-top:calc(var(--tool-tabs-h) + 12px); }
+.m-my-badges:focus, #dash-award-news:focus { outline:none; }   /* focused by code, never by Tab */
+</style>
+<script>
+// ════════════════════════════════════════════════════════════════════════════
+//  script_awards.html — team badges (28post Batch 9, operator 2026-12-22)
+//  ──────────────────────────────────────────────────────────────────────────
+//  The drawings, the one read (getTeamBadges) and the three places it is shown:
+//  the Dashboard's note and Team badges card, the names in Team right now, and
+//  Your badges on Stats. What a person may see is decided by the SERVER
+//  (awardsViewFor_): their own in full, the team's as name + kind + month.
+// ════════════════════════════════════════════════════════════════════════════
+var AWARD_META = {
+  day100:   { name: '100% day',        how: 'Answer at least {min} calls in a day and miss none.' },
+  monthTop: { name: 'Most answered',   how: 'The most calls answered in a month.' },
+  review:   { name: 'Positive review', how: 'A customer names you in a review, and a manager gives you the badge.' },
+};
+var AWARD_KINDS = ['day100', 'monthTop', 'review'];
+var AWARD_SEAL = 'M48.0 2.8L51.8 4.6L55.0 8.2L58.0 10.5L61.8 10.0L66.4 8.5L70.6 8.9L73.0 12.3L74.0 17.1L75.4 20.6L78.9 22.0L83.7 23.0L87.1 25.4L87.5 29.6L86.0 34.2L85.5 38.0L87.8 41.0L91.4 44.2L93.2 48.0L91.4 51.8L87.8 55.0L85.5 58.0L86.0 61.8L87.5 66.4L87.1 70.6L83.7 73.0L78.9 74.0L75.4 75.4L74.0 78.9L73.0 83.7L70.6 87.1L66.4 87.5L61.8 86.0L58.0 85.5L55.0 87.8L51.8 91.4L48.0 93.2L44.2 91.4L41.0 87.8L38.0 85.5L34.2 86.0L29.6 87.5L25.4 87.1L23.0 83.7L22.0 78.9L20.6 75.4L17.1 74.0L12.3 73.0L8.9 70.6L8.5 66.4L10.0 61.8L10.5 58.0L8.2 55.0L4.6 51.8L2.8 48.0L4.6 44.2L8.2 41.0L10.5 38.0L10.0 34.2L8.5 29.6L8.9 25.4L12.3 23.0L17.1 22.0L20.6 20.6L22.0 17.1L23.0 12.3L25.4 8.9L29.6 8.5L34.2 10.0L38.0 10.5L41.0 8.2L44.2 4.6Z';
+var AWARD_HEX = 'M48 8L83 27V69L48 88L13 69V27Z';
+var AWARD_BUBBLE = 'M22 8H74A16 16 0 0 1 90 24V60A16 16 0 0 1 74 76H47L29 92V76H22A16 16 0 0 1 6 60V24A16 16 0 0 1 22 8Z';
+var AWARD_PHONE = 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.37 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.33 1.85.57 2.81.7A2 2 0 0 1 22 16.92z';
+var AWARD_STAR = 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z';
+/** PURE — one badge. `label` names it for a screen reader (and as the hover
+ *  text); without one it is decoration beside words that already say it. From
+ *  52px up it carries the stitching and, for a 100% day, the number. */
+function awardSvg_(kind, size, label, off) {
+  if (!AWARD_META[kind]) return '';
+  var big = size >= 52, at = function (d, scale, cx, cy, half) {
+    return '<path class="aw-sym" d="' + d + '" transform="translate(' + (cx - 12 * scale).toFixed(1) + ' ' + (cy - half * scale).toFixed(1) + ') scale(' + scale + ')"/>';
+  };
+  var body = kind === 'day100'
+    ? '<path class="aw-shape" stroke-width="0" d="' + AWARD_SEAL + '"/>' +
+      (big ? '<circle class="aw-stitch" cx="48" cy="48" r="33"/><text class="aw-num" x="48" y="57" text-anchor="middle">100</text>'
+           : '<path class="aw-tick" d="M31 49l12 12L66 36"/>')
+    : kind === 'monthTop'
+      ? '<path class="aw-shape" stroke-width="7" d="' + AWARD_HEX + '"/>' +
+        (big ? '<path class="aw-stitch" d="M48 14.5L77.5 30.5V65.5L48 81.5L18.5 65.5V30.5Z"/>' : '') + at(AWARD_PHONE, big ? 1.75 : 2.05, 48, 48, 12)
+      : '<path class="aw-shape" stroke-width="0" d="' + AWARD_BUBBLE + '"/>' +
+        (big ? '<rect class="aw-stitch" x="12" y="14" width="72" height="56" rx="11"/>' : '') + at(AWARD_STAR, big ? 1.61 : 1.89, 48, 42, 11.8);
+  return '<svg class="aw aw-' + kind + (off ? ' is-off' : '') + '" width="' + size + '" height="' + size + '" viewBox="0 0 96 96" focusable="false"' +
+    (label ? ' role="img" aria-label="' + esc(label) + '"><title>' + esc(label) + '</title>' : ' aria-hidden="true">') + body + '</svg>';
+}
+var AWARD_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+var AWARD_DOWS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** PURE — "2026-11" → "November 2026"; anything else comes back as it is. */
+function awardMonthText_(ym) {
+  var m = /^(\d{4})-(\d{2})/.exec(String(ym || ''));
+  return (m && AWARD_MONTHS[+m[2] - 1]) ? AWARD_MONTHS[+m[2] - 1] + ' ' + m[1] : String(ym || '');
+}
+/** PURE — "2026-12-22" → "Dec 22", with the year when it is not this one. */
+function awardDayText_(iso, todayIso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return String(iso || '');
+  return AWARD_MONTHS[+m[2] - 1].slice(0, 3) + ' ' + (+m[3]) + (String(todayIso || '').slice(0, 4) === m[1] ? '' : ', ' + m[1]);
+}
+/** PURE — how many, in words a person would use. */
+function awardTimes_(n) { return n === 1 ? 'Once' : n + ' in all'; }
+function awardNth_(n) {
+  var w = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+  if (w[n]) return w[n];
+  var t = n % 100, u = n % 10;
+  return n + (t > 10 && t < 14 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th');
+}
+/** PURE (Node-pinned) — the holder's note in words. "Yesterday" only when it
+ *  was (`yesterdayIso`); a Friday read on a Monday is named. */
+function awardNewsText_(news, todayIso, yesterdayIso) {
+  var d = new Date(news.date + 'T12:00:00Z'), dow = AWARD_DOWS[d.getUTCDay()];
+  var day = dow + ', ' + AWARD_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
+  var month = news.date.slice(0, 7) === String(todayIso || '').slice(0, 7) ? 'this month' : 'in ' + AWARD_MONTHS[d.getUTCMonth()];
+  return { title: 'You answered every call ' + (news.date === yesterdayIso ? 'yesterday' : 'on ' + dow),
+    detail: news.count + ' of ' + news.count + ', ' + day + '. Your ' + awardNth_(news.nth) + ' 100% day ' + month + '.' };
+}
+
+// ── The one read ─────────────────────────────────────────────────────────────
+// Kept for five minutes and for one person and day; every surface repaints from
+// it. A failed read is kept as a failure only until the next ask (g129), and a
+// good answer stays on screen while a refresh fails.
+var AWARDS = { data: null, error: '', at: 0, key: '', busy: false, waiting: [] };
+var AWARDS_FRESH_MS = 5 * 60 * 1000;
+function awardsKey_() {
+  var id = (typeof empState !== 'undefined' && empState && empState.id) || '';
+  try { return id + '|' + isoDateTz(empTz()); } catch (e) { return id + '|'; }
+}
+function awardsLoad_(paint) {
+  var key = awardsKey_();
+  if (AWARDS.key !== key) { AWARDS.data = null; AWARDS.error = ''; AWARDS.at = 0; AWARDS.key = key; }
+  if (AWARDS.data) paint();
+  if (AWARDS.data && Date.now() - AWARDS.at < AWARDS_FRESH_MS) return;
+  AWARDS.waiting.push(paint);
+  if (AWARDS.busy) return;
+  AWARDS.busy = true;
+  var land = function (res, err) {
+    AWARDS.busy = false;
+    var fns = AWARDS.waiting; AWARDS.waiting = [];
+    if (key !== awardsKey_()) { if (fns.length) awardsLoad_(fns[fns.length - 1]); return; }   // the day turned over meanwhile
+    if (res && !res.error && res.mine) { AWARDS.data = res; AWARDS.error = ''; AWARDS.at = Date.now(); }
+    else AWARDS.error = String((res && res.error) || (err && err.message) || err || 'The badges could not be read.');
+    fns.forEach(function (fn) { fn(); });
+  };
+  google.script.run
+    .withSuccessHandler(function (r) { land(r, 'The badges could not be read.'); })
+    .withFailureHandler(function (e) { land(null, e); })
+    .getTeamBadges();
+}
+
+// ── Dashboard ────────────────────────────────────────────────────────────────
+/** The badges beside a name in Team right now: the team's two kinds only. The
+ *  row carries a name and nothing else (INV-24), so the name is the match. */
+function awardNameBadges_(name) {
+  var team = (AWARDS.data && AWARDS.data.team) || [];
+  var mine = team.filter(function (a) { return a.name === name; });
+  if (!mine.length) return '';
+  return '<span class="aw-inline">' + mine.map(function (a) {
+    return awardSvg_(a.kind, 20, AWARD_META[a.kind] ? AWARD_META[a.kind].name + ', ' + awardMonthText_(a.month) : '');
+  }).join('') + '</span>';
+}
+/** The Team badges card. */
+function awardTeamCardHtml_() {
+  var d = AWARDS.data, body;
+  if (d && d.team.length) {
+    body = '<div class="aw-team">' + d.team.map(function (a) {
+      return '<div class="aw-row">' + awardSvg_(a.kind, 56) + '<div><div class="aw-name">' + esc(a.name) + (a.isSelf ? ' <span class="emp-self-tag">you</span>' : '') + '</div>' +
+        '<div class="aw-sub">' + esc(AWARD_META[a.kind].name + ', ' + awardMonthText_(a.month)) + '</div></div></div>';
+    }).join('') + '</div>';
+  } else if (d) {
+    body = '<div class="aw-row">' + awardSvg_('monthTop', 56, '', true) + '<div class="aw-sub">No team badges yet. The most calls answered in a month and a customer’s good review each earn one.</div></div>';
+  } else if (AWARDS.error) {
+    body = errorStateHtml_(AWARDS.error);
+  } else {
+    body = '<div class="aw-row"><div class="skel" style="width:56px;height:56px;border-radius:50%"></div><div class="skel skel-bar" style="width:160px;height:12px"></div></div>';
+  }
+  return '<div class="card"><h2 class="card-label">Team badges</h2>' + body + '</div>';
+}
+/** Which 100% day this browser's person has put away: per person (g112). */
+var AWARD_NEWS_KEY = 'umsBadgeNews';
+function awardNewsMark_() { return ((typeof empState !== 'undefined' && empState && empState.id) || '') + '|' + (AWARDS.data && AWARDS.data.news ? AWARDS.data.news.date : ''); }
+function awardNewsHtml_() {
+  var d = AWARDS.data;
+  if (!d || !d.news) return '';
+  try { if (localStorage.getItem(AWARD_NEWS_KEY) === awardNewsMark_()) return ''; } catch (e) {}   // privacy mode: it shows until the day passes
+  var y = new Date(d.todayIso + 'T12:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
+  var t = awardNewsText_(d.news, d.todayIso, y.toISOString().slice(0, 10));
+  return '<section class="aw-news" aria-label="Your 100% day">' + awardSvg_('day100', 68) +
+    '<div class="aw-news-text"><h2 class="aw-news-title">' + esc(t.title) + '</h2><div class="aw-sub">' + esc(t.detail) + '</div></div>' +
+    '<div class="aw-news-btns"><button type="button" class="aw-btn" onclick="awardSeeMine_()">See my badges</button>' +
+      '<button type="button" class="aw-btn aw-btn-x" aria-label="Dismiss" title="Dismiss" onclick="awardNewsDismiss_()">' + icon('x', 14) + '</button></div></section>';
+}
+function awardNewsDismiss_() {
+  try { localStorage.setItem(AWARD_NEWS_KEY, awardNewsMark_()); } catch (e) {}
+  var slot = document.getElementById('dash-award-news');
+  if (slot) { awardPut_(slot, ''); slot.focus(); }
+}
+/** Write a slot only when it would change: a refresh that answers the same
+ *  thing must not take the focus, or close a list a person opened (g141). */
+function awardPut_(el, html) {
+  if (!el || el._awHtml === html) return;
+  el._awHtml = html;
+  el.innerHTML = html;
+}
+function awardPaintDashboard_() {
+  awardPut_(document.getElementById('dash-award-news'), awardNewsHtml_());
+  awardPut_(document.getElementById('dash-w-badges'), awardTeamCardHtml_());
+  // The names were drawn before this answer, or from the last one.
+  var tm = document.getElementById('teammate-card-slot');
+  if (tm && AWARDS.data && typeof CLK_TEAMMATE_CACHE !== 'undefined' && CLK_TEAMMATE_CACHE.enabled && CLK_TEAMMATE_CACHE.teammates) renderTeammateCard(tm, CLK_TEAMMATE_CACHE.teammates);
+}
+
+// ── Stats → Me: Your badges ──────────────────────────────────────────────────
+// A hint parked by the Dashboard's button, taken once by the card's first paint.
+var AWARD_SEE_MINE = false;
+function awardSeeMine_() { AWARD_SEE_MINE = true; enterTool('timeClock', 'metricsMyStats'); }
+/** PURE (Node-pinned) — one dated line under a badge. */
+function awardLineText_(kind, it, todayIso) {
+  if (kind === 'day100') return awardDayText_(it.period, todayIso) + ', ' + it.count + ' of ' + it.count + ' calls';
+  if (kind === 'monthTop') return awardMonthText_(it.period) + ', ' + Number(it.count || 0).toLocaleString('en-US') + ' calls';
+  return awardDayText_(it.period, todayIso) + ', given by a manager';
+}
+function awardMineHtml_() {
+  var d = AWARDS.data;
+  var head = function (note) { return '<div class="aw-mine-head"><h2 class="card-label">Your badges</h2>' + (note ? '<span class="aw-sub">' + note + '</span>' : '') + '</div>'; };
+  if (!d) {
+    return '<div class="card">' + head('') + (AWARDS.error ? errorStateHtml_(AWARDS.error)
+      : '<div class="aw-row"><div class="skel" style="width:76px;height:76px;border-radius:50%"></div><div class="skel skel-bar" style="width:160px;height:12px"></div></div>') + '</div>';
+  }
+  var li = function (k) { return function (it) { return '<li>' + esc(awardLineText_(k, it, d.todayIso)) + '</li>'; }; };
+  return '<div class="card">' + head('Your 100% days show to you and to managers. The other two show to the whole team.') + '<div class="aw-mine">' +
+    AWARD_KINDS.map(function (k) {
+      var m = d.mine[k], has = m.total > 0;
+      var sub = !has ? AWARD_META[k].how.replace('{min}', d.minCalls) : (k === 'day100' ? m.thisMonth + ' this month, ' : '') + (k === 'day100' ? m.total + ' in all' : awardTimes_(m.total));
+      return '<div><div class="aw-row">' + awardSvg_(k, 76, '', !has) + '<div><div class="aw-name">' + esc(AWARD_META[k].name) + '</div><div class="aw-sub">' + esc(sub) + '</div></div></div>' +
+        (has ? '<ul class="aw-dates">' + m.items.slice(0, 3).map(li(k)).join('') + '</ul>' : '') +
+        (m.items.length > 3 ? '<details class="aw-more"><summary>Show ' + (m.items.length - 3) + ' more</summary><ul class="aw-dates">' + m.items.slice(3).map(li(k)).join('') + '</ul></details>' : '') + '</div>';
+    }).join('') + '</div></div>';
+}
+function awardPaintMine_() {
+  var slot = document.getElementById('m-my-badges');
+  if (!slot) return;
+  awardPut_(slot, awardMineHtml_());
+  if (AWARD_SEE_MINE && (AWARDS.data || AWARDS.error)) {
+    AWARD_SEE_MINE = false;
+    if (slot.scrollIntoView) slot.scrollIntoView({ block: 'start' });
+    slot.focus({ preventScroll: true });
+  }
+}
+
+// ── Stats → Team (managers): the line under a single day's table ─────────────
+/** PURE (Node-pinned) — how many had a 100% day, and who missed none on too few
+ *  calls. '' for a range, the rep view, or a day with neither. */
+function awardTeamDayText_(data) {
+  if (!data || !data.reps || !data.badgeMinCalls || (data.to && data.from !== data.to)) return '';
+  var n = data.reps.filter(function (r) { return r.day100; }).length;
+  var near = data.reps.filter(function (r) { return !r.day100 && r.hasCdrData && r.totalAnswered > 0 && r.totalMissed === 0; });
+  if (!n && !near.length) return '';
+  var names = near.slice(0, 5).map(function (r) { return r.repName + ' (' + r.totalAnswered + ')'; }).join(', ') + (near.length > 5 ? ' and ' + (near.length - 5) + ' more' : '');
+  return (n ? n + (n === 1 ? ' rep' : ' reps') + ' had a 100% day.' : 'Nobody had a 100% day.') +
+    (near.length ? ' Missed none, but on fewer than the ' + data.badgeMinCalls + ' calls the badge needs: ' + names + '.' : '');
+}
+</script>

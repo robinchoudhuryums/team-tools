@@ -6856,6 +6856,52 @@
     "createCoaching"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post Batch 9: team badges",
+   "added": [
+    "AWARD_DAY_MIN_CALLS",
+    "AWARD_DAY_WINDOW_DAYS",
+    "AWARD_GEN_CACHE_KEY",
+    "AWARD_HEADERS",
+    "AWARD_LIST_MAX",
+    "AWARD_SEEN_CACHE_KEY",
+    "AWARD_TAB",
+    "AWARD_TEXT_IDX",
+    "AWARD_VIEW_CACHE_SEC",
+    "awardDay100_",
+    "awardDaysDue_",
+    "awardKey_",
+    "awardMonthWinners_",
+    "awardMonthsOwed_",
+    "awardNameIds_",
+    "awardReviewLocked_",
+    "awardReviewRefs_",
+    "awardReviewWithdrawLocked_",
+    "awardTeamBadges",
+    "awardsAppendLocked_",
+    "awardsParse_",
+    "awardsRead_",
+    "awardsViewFor_",
+    "coachMarkBadges_",
+    "getTeamBadges"
+   ],
+   "removed": [],
+   "changed": [
+    "AUTOMATION_ERROR_LABELS",
+    "DASH_WIDGET_IDS",
+    "DIGEST_ERROR_KEYS",
+    "TRIGGER_GROUPS",
+    "TRIGGER_HANDLER_JOB_KEYS",
+    "computeAutomationHealth_",
+    "createCoaching",
+    "getCoachingDashboard",
+    "getMyCoaching",
+    "getTeamMetrics",
+    "voidCoaching"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7048,7 +7094,7 @@
   "AUTOMATION_ERROR_LABELS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "7582710ead0e7fba"
+   "sha": "31d45bf4c51ad77f"
   },
   "AUTOMATION_ERROR_PROP": {
    "file": "00_config.js",
@@ -7099,6 +7145,51 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "68b1c21909dd8987"
+  },
+  "AWARD_DAY_MIN_CALLS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "4c769319a1e0f504"
+  },
+  "AWARD_DAY_WINDOW_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1ea36ee9cc448073"
+  },
+  "AWARD_GEN_CACHE_KEY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c92de33382f08704"
+  },
+  "AWARD_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "2aaac874de8d9805"
+  },
+  "AWARD_LIST_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "167eca2d7e3ebae7"
+  },
+  "AWARD_SEEN_CACHE_KEY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "7c449c317e64775d"
+  },
+  "AWARD_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "44f9aca412ae03d3"
+  },
+  "AWARD_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "588d11c179ba60f7"
+  },
+  "AWARD_VIEW_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "f2e60844c8d9a6af"
   },
   "BIZ_MAX_SPAN_DAYS": {
    "file": "00_config.js",
@@ -7768,7 +7859,7 @@
   "DASH_WIDGET_IDS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "821dc7b744290e9a"
+   "sha": "6abcdb40a1ced942"
   },
   "DAY_ABBR": {
    "file": "00_config.js",
@@ -7833,7 +7924,7 @@
   "DIGEST_ERROR_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c1cee1774ae3829c"
+   "sha": "7ecab803abf8f3de"
   },
   "DIGEST_LAST_RUN_PROP": {
    "file": "00_config.js",
@@ -10643,12 +10734,12 @@
   "TRIGGER_GROUPS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c0e2702de536e834"
+   "sha": "38507d47666c66e0"
   },
   "TRIGGER_HANDLER_JOB_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a895a17ffab79072"
+   "sha": "18e86e4e7976fbec"
   },
   "TRIGGER_RUNS_AS_DEPLOYER": {
    "file": "00_config.js",
@@ -11529,6 +11620,76 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "7b337f74cc7d9175"
+  },
+  "awardDay100_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "b35e717751a86263"
+  },
+  "awardDaysDue_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "1c1d89745177c991"
+  },
+  "awardKey_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "a3fa718ebf51910a"
+  },
+  "awardMonthWinners_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "387c777cace8b74f"
+  },
+  "awardMonthsOwed_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "891e48ef5bde4e4c"
+  },
+  "awardNameIds_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "f3db68a7a9c73d5a"
+  },
+  "awardReviewLocked_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "9b4ff9178a4fd859"
+  },
+  "awardReviewRefs_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "53c8730e36de2280"
+  },
+  "awardReviewWithdrawLocked_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "654e1fa166f961b2"
+  },
+  "awardTeamBadges": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "9c09b4336619de66"
+  },
+  "awardsAppendLocked_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "216fea2bfade2525"
+  },
+  "awardsParse_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "811a5da597e531cc"
+  },
+  "awardsRead_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "6fa24b5e98b6b6a9"
+  },
+  "awardsViewFor_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "2f377c5dd81b8416"
   },
   "biweeklyRangeFor_": {
    "file": "20_timeclock.js",
@@ -12465,6 +12626,11 @@
    "kind": "function",
    "sha": "6c2a54d6646faae3"
   },
+  "coachMarkBadges_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "d31d8f2383dc38ce"
+  },
   "coachMedian_": {
    "file": "82_coaching.js",
    "kind": "function",
@@ -12613,7 +12779,7 @@
   "computeAutomationHealth_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "8e7dc3a244d6e79b"
+   "sha": "afec96f14d853014"
   },
   "computeCnEmailHash_": {
    "file": "30_callnotes.js",
@@ -12678,7 +12844,7 @@
   "createCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "a2e11dfcf4bf8154"
+   "sha": "2b0a2527cf59807a"
   },
   "createFormToken": {
    "file": "61_forms.js",
@@ -14083,7 +14249,7 @@
   "getCoachingDashboard": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "6529d77b09470ea4"
+   "sha": "40680d9407b14afe"
   },
   "getCoachingImage": {
    "file": "82_coaching.js",
@@ -14448,7 +14614,7 @@
   "getMyCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "a127f8355bcede91"
+   "sha": "53341cbd18286d5f"
   },
   "getMyDayBreaks": {
    "file": "20_timeclock.js",
@@ -14930,6 +15096,11 @@
    "kind": "function",
    "sha": "9e14c1a4f6f948c8"
   },
+  "getTeamBadges": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "815f8ed08614a16c"
+  },
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -14938,7 +15109,7 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "171a7ef4ee599124"
+   "sha": "63b239f9e4b7165e"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -20043,7 +20214,7 @@
   "voidCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "f068e8d2aab3f052"
+   "sha": "190f6eca3d5e250e"
   },
   "voidDoc": {
    "file": "81_empdocs.js",

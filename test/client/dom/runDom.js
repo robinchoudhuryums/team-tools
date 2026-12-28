@@ -7830,7 +7830,7 @@ test('22post E DOM: Customize dashboard — hide, move (focus follows), widen, S
   h.bootShell({ isManager: true, canSeeSpanish: false, dashLayouts: { team: null, own: null, teamBy: '' } });
   h.flushTimers();
   const order = () => h.$$('#dash-widgets > .dash-w').map((n) => n.getAttribute('data-w') + (n.classList.contains('dash-w-full') ? '*' : ''));
-  assert.deepStrictEqual(order(), ['needsYou*', 'mine', 'team', 'requests*', 'punches', 'teammates'], 'a corrupt saved layout → the base layout (no Spanish access: no Spanish widget, Requests full)');
+  assert.deepStrictEqual(order(), ['needsYou*', 'mine', 'team', 'requests*', 'punches', 'teammates', 'badges*'], 'a corrupt saved layout → the base layout (no Spanish access: no Spanish widget, Requests full)');
   h.read('clkDashOpenCustomize_')();
   const ov = doc.getElementById('dash-cust-overlay');
   assert.ok(ov && ov.classList.contains('open') && ov.getAttribute('aria-labelledby') === 'dash-cust-title', 'the panel opens as a named dialog');
@@ -7855,7 +7855,7 @@ test('22post E DOM: Customize dashboard — hide, move (focus follows), widen, S
   h.flushTimers();
   assert.ok(!doc.getElementById('dash-cust-overlay'), 'Save closes the panel');
   assert.ok(JSON.parse(w.localStorage.getItem('umsDashLayout')).items.length >= 6, 'the layout is saved in this browser');
-  assert.deepStrictEqual(order(), ['needsYou*', 'mine*', 'team', 'teammates', 'punches'], 'the Dashboard re-renders in the saved order and widths');
+  assert.deepStrictEqual(order(), ['needsYou*', 'mine*', 'team', 'teammates', 'punches', 'badges*'], 'the Dashboard re-renders in the saved order and widths');
   assert.ok(!doc.getElementById('dash-w-requests'), 'a hidden widget has no slot');
   assert.strictEqual(h.run.calls.filter((c) => c.method === 'getDeptRequests').length, reqBefore, 'and its data is never fetched');
   // A team default exists now: Reset returns to it, not to the standard layout.
@@ -7889,7 +7889,7 @@ test('22post E DOM: a hidden widget costs no RPC even when its neighbour is show
   h.bootShell({ isManager: false, canSeeSpanish: true, dashLayouts: { team: null, own: null, teamBy: '' } });
   h.flushTimers();
   const n = (m) => h.run.calls.filter((c) => c.method === m).length;
-  assert.deepStrictEqual(h.$$('#dash-widgets > .dash-w').map((x) => x.getAttribute('data-w')), ['spanish', 'punches'], 'only the shown widgets have slots');
+  assert.deepStrictEqual(h.$$('#dash-widgets > .dash-w').map((x) => x.getAttribute('data-w')), ['spanish', 'punches', 'badges'], 'only the shown widgets have slots');
   assert.ok(n('getSpanishInboxStats') >= 1 && n('getSpanishInboxPending') >= 1, 'the shown Spanish widget loads');
   assert.strictEqual(n('getDeptRequests'), 0, 'the hidden Requests widget is never fetched');
   assert.strictEqual(n('getDashboardMetrics'), 0, 'nor the hidden carousels');
@@ -21611,4 +21611,107 @@ test('28post B8 DOM: a card\'s sections open in the Reference drawer at the part
   assert.ok(/data-coach-hb="man-10-19" data-anchor="10\.19\.3"/.test(mine) && mine.indexOf('In the handbook') > mine.indexOf('The coaching point'), 'under the coaching point');
   const old = card('m2'); delete old.handbook;
   assert.ok(!/In the handbook/.test(h.read('coachCardMy_')(old)), 'a payload from before this column');
+});
+
+// ── 28post Batch 9: team badges ──
+const b9None_ = () => ({ minCalls: 30, todayIso: '2026-12-23', team: [], news: null, mine: { day100: { total: 0, thisMonth: 0, items: [] }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } } });
+const b9Full_ = () => { const d = b9None_(); d.news = { date: '2026-12-22', count: 34, nth: 1 };
+  d.mine.day100 = { total: 5, thisMonth: 1, items: ['2026-12-22', '2026-11-20', '2026-11-19', '2026-11-18', '2026-11-17'].map((p) => ({ period: p, count: 34 })) };
+  d.team = [{ name: 'Bo <Ray>', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo <Ray>', isSelf: false, kind: 'review', month: '2026-12' }]; return d; };
+const b9Dash_ = (answer) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.run.respond('getTeamBadges', answer);
+  h.bootShell({ isManager: false });
+  return h;
+};
+
+test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put away for that day and that person only, focus kept in place; the Team badges card and the badges beside a name name kind and month, never a number; a name is text (driven)', () => {
+  let h = b9Dash_(b9Full_);
+  const note = h.$('#dash-award-news');
+  assert.ok(/You answered every call yesterday/.test(note.textContent) && /34 of 34, Tuesday, December 22\. Your first 100% day this month\./.test(note.textContent), note.textContent);
+  assert.ok(h.$('#dash-main').firstElementChild === note, 'above the widgets');
+  const card = h.$('#dash-w-badges');
+  assert.ok(/Bo <Ray>/.test(card.textContent) && !card.querySelector('ray') && /Most answered, November 2026/.test(card.textContent) && !/\b34\b|812/.test(card.textContent), card.textContent);
+  // Team right now: drawn before the badges, or after — the same.
+  const mates = { enabled: true, teammates: [{ name: 'Bo <Ray>', isSelf: false, status: 'clocked_in', activeNotIn: false }, { name: 'Cy', isSelf: false, status: 'not_in', activeNotIn: false }] };
+  while (h.run.pending('getTeammateStatus').length) h.run.flushSuccess(mates, 'getTeammateStatus');   // the view is drawn twice at boot
+  const labels = () => h.$$('#teammate-card-slot .aw-inline svg').map((s) => s.getAttribute('aria-label'));
+  assert.deepStrictEqual(labels(), ['Most answered, November 2026', 'Positive review, December 2026']);
+  assert.strictEqual(h.$$('#teammate-card-slot .aw-inline').length, 1, 'a rep with none has no empty holder');
+  assert.ok(/awardNewsDismiss_\(\)/.test(h.$('#dash-award-news [aria-label="Dismiss"]').getAttribute('onclick')));
+  h.read('awardNewsDismiss_')();
+  assert.ok(note.innerHTML === '' && h.document.activeElement === note);
+  const key = h.window.localStorage.getItem('umsBadgeNews');
+  assert.ok(/\|2026-12-22$/.test(key));
+  h.read('awardPaintDashboard_')();
+  assert.strictEqual(note.innerHTML, '', 'a refresh does not bring it back');
+  h.read('AWARDS').data.news.date = '2026-12-23';
+  h.read('awardPaintDashboard_')();
+  assert.ok(/100% day/.test(note.textContent), 'a new day\'s is a new note');
+  h.window.localStorage.setItem('umsBadgeNews', 'someone-else|2026-12-23');
+  note._awHtml = null; h.read('awardPaintDashboard_')();
+  assert.ok(/100% day/.test(note.textContent), 'another person at this browser put theirs away, not this one');
+});
+
+test('28post B9 DOM: nobody has one yet is a quiet line; a failed first read is said as a failure, never as "none"; a failed refresh keeps the last answer, and the next ask reads again (driven)', () => {
+  let h = b9Dash_(b9None_);
+  assert.ok(/No team badges yet/.test(h.$('#dash-w-badges').textContent) && h.$('#dash-award-news').innerHTML === '');
+  h = b9Dash_(() => ({ error: 'The badges could not be read.' }));
+  assert.ok(h.$('#dash-w-badges .error-state') && !/No team badges yet/.test(h.$('#dash-w-badges').textContent));
+  h.run.respond('getTeamBadges', b9Full_);
+  h.read('awardsLoad_')(h.read('awardPaintDashboard_'));
+  assert.ok(/Bo/.test(h.$('#dash-w-badges').textContent) && !h.$('#dash-w-badges .error-state'), 'a failure is not kept (g129)');
+  let asks = 0;
+  h.run.respond('getTeamBadges', () => { asks++; return { error: 'x' }; });
+  h.read('awardsLoad_')(h.read('awardPaintDashboard_'));
+  assert.strictEqual(asks, 0, 'fresh for five minutes');
+  h.read('AWARDS').at = 0;
+  h.read('awardsLoad_')(h.read('awardPaintDashboard_'));
+  assert.ok(asks === 1 && /Bo/.test(h.$('#dash-w-badges').textContent) && !h.$('#dash-w-badges .error-state'), 'the last good answer stays');
+});
+
+test('28post B9 DOM: See my badges opens Stats at the card, once; each kind shows what it is for, how many and when, three dates then a fold a refresh leaves open; a date change on Stats does not touch it (driven)', () => {
+  const h = b9Dash_(b9Full_);
+  let scrolled = 0; h.window.HTMLElement.prototype.scrollIntoView = () => { scrolled++; };
+  assert.ok(/awardSeeMine_\(\)/.test(h.$('.aw-news-btns .aw-btn').getAttribute('onclick')));
+  h.read('awardSeeMine_')();
+  assert.strictEqual(h.read('currentView'), 'metricsMyStats');
+  const slot = h.$('#m-my-badges');
+  assert.ok(scrolled === 1 && h.document.activeElement === slot);
+  assert.ok(/1 this month, 5 in all/.test(slot.textContent) && /Dec 22, 34 of 34 calls/.test(slot.textContent) && /The most calls answered in a month\./.test(slot.textContent), slot.textContent);
+  assert.deepStrictEqual([slot.querySelectorAll('.aw.is-off').length, slot.querySelectorAll('.aw-more li').length, slot.querySelector('.aw-more summary').textContent], [2, 2, 'Show 2 more']);
+  assert.ok(/Your 100% days show to you and to managers\. The other two show to the whole team\./.test(slot.textContent));
+  slot.querySelector('.aw-more').open = true;
+  h.read('awardPaintMine_')();
+  assert.ok(slot.querySelector('.aw-more').open && scrolled === 1, 'the same answer redraws nothing (g141)');
+  h.window.mLoadMyStats_();
+  assert.ok(h.$('#m-my-badges') === slot && /5 in all/.test(slot.textContent));
+});
+
+test('28post B9 DOM: Log coaching — the badge is offered with Praise only, unticked; ticked it is sent and said; a badge that failed is said and the praise kept; switched back to Coaching it is not sent (driven)', () => {
+  const sent = []; let reply = { success: true, coachId: 'c1', badge: true };
+  const h = b8Boot_({ createCoaching: (p) => { sent.push(p); return reply; } });
+  const toasts = () => h.$$('#toast-stack .toast').map((t) => t.textContent).join(' | ');
+  const wrap = () => h.$('#coach-badge-wrap'), fill = () => { h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'Named in a review'; };
+  assert.ok(wrap().hidden && !h.$('#coach-badge').checked, 'a coaching item cannot give one');
+  h.click('[data-coach-kind="praise"]');
+  assert.ok(!wrap().hidden && /The whole team sees the badge and the month; what you write above stays between the rep and managers\./.test(wrap().textContent));
+  h.$('#coach-badge').checked = true; fill();
+  h.read('coachCreate_')();
+  assert.strictEqual(sent[0].badge, true);
+  assert.ok(/Praise logged and the badge given/.test(toasts()), toasts());
+  h.click('#coach-open-drawer'); h.click('[data-coach-kind="praise"]');
+  assert.ok(!h.$('#coach-badge').checked, 'unticked in the next composer');
+  h.$('#coach-badge').checked = true; fill();
+  reply = { success: true, coachId: 'c2', badge: false };
+  h.read('coachCreate_')();
+  assert.ok(/Praise logged, but the badge could not be given\. Void this praise and log it again/.test(toasts()), toasts());
+  h.click('#coach-open-drawer'); h.click('[data-coach-kind="praise"]'); h.$('#coach-badge').checked = true;
+  h.click('[data-coach-kind="coaching"]'); fill(); h.$('#coach-should').value = 'Do it';
+  reply = { success: true, coachId: 'c3' };
+  h.read('coachCreate_')();
+  assert.deepStrictEqual([sent.length, sent[2].badge, sent[2].severity !== 'praise'], [3, false, true]);
+  // A praise item that gave one says so, to the rep and to the manager.
+  assert.ok(/Gave the Positive review badge/.test(h.read('coachBadgeChip_')({ badge: true })) && h.read('coachBadgeChip_')({}) === '');
 });

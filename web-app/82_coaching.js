@@ -359,6 +359,13 @@ function createCoaching(payload) {
       'coachId=' + coachId + '; empId=' + target.id + '; severity=' + v.item.severity + (image ? '; screenshot=yes' : '') + (handbook.length ? '; handbookSections=' + handbook.length : ''), callerEmp.email);
     pendingTasksBust_(target.id);   // follow-up to T10 (cycle 22): a new item to acknowledge
     result = { success: true, coachId: coachId };
+    // 28post Batch 9: the Positive review badge, with praise only. The praise is
+    // already on the record, so a badge that could not be given is SAID, never
+    // an error over a save that happened.
+    if (v.item.severity === 'praise' && payload && payload.badge === true) {
+      try { awardReviewLocked_(target.id, fmtDate_(now), coachId, callerEmp.email); result.badge = true; }
+      catch (e) { console.warn('createCoaching badge: ' + ((e && e.message) || e)); result.badge = false; }
+    }
     if (v.item.severity === 'critical') {
       result.mailed = false;
       notifyAfter = function () { result.mailed = notifyRepOfCoaching_(target, v.item, callerEmp, ts); };   // M-7: post-lock
@@ -399,8 +406,16 @@ function getMyCoaching() {
       items.push(c);
     }
     items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+    coachMarkBadges_(items);
     return { items: items, businessDayMinutes: biz.dayMinutes };
   } catch (err) { return { error: err.message }; }
+}
+/** 28post Batch 9: `badge: true` on the praise items whose Positive review badge
+ *  is still held. Read only when there is praise to mark. */
+function coachMarkBadges_(items) {
+  const praise = items.filter(function (c) { return c.severity === 'praise'; });
+  const refs = praise.length ? awardReviewRefs_() : null;
+  if (refs) praise.forEach(function (c) { if (refs[c.coachId]) c.badge = true; });
 }
 /** The display name for a coaching actor email (roster lookup, best-effort;
  *  falls back to the email's local part). Reps could not see WHO logged an
@@ -505,6 +520,7 @@ function getCoachingDashboard() {
       items.push(c);
     }
     items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+    coachMarkBadges_(items);
     voided.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
     return { items: items, voided: voided.slice(0, COACH_VOIDED_CAP), voidedTotal: voided.length,
       counts: counts, reminderDays: reminderDays, businessDayMinutes: biz.dayMinutes, todayIso: biz.todayIso,
@@ -529,6 +545,10 @@ function voidCoaching(coachId, reason) {
     // click, a second manager, a stale drawer) rewrote the VoidReason on a
     // keep-forever HR row and wrote a second audit row.
     if (found.item.status === 'void') return { success: true, alreadyVoid: true };
+    // 28post Batch 9: the badge this praise gave goes with it — taken back FIRST,
+    // so a tab that cannot be read refuses the void rather than leaving the team
+    // looking at a badge whose praise is gone.
+    const badgeTaken = found.item.severity === 'praise' && awardReviewWithdrawLocked_(found.item.coachId, callerEmp.email);
     const sheet = getOrCreateEmpDocSheet_(COACH_TAB, COACH_HEADERS);
     sheet.getRange(found.rowIdx, CO.STATUS + 1).setValue(sheetSafe_('void'));
     // F(cycle-8 M-6): the reason (free text plausibly naming a patient/TRX —
@@ -546,7 +566,7 @@ function voidCoaching(coachId, reason) {
       const item = found.item;
       notifyAfter = function () { notifyRepOfCoachingRetraction_(item, callerEmp); };   // M-7: post-lock
     }
-    return { success: true };
+    return badgeTaken ? { success: true, badgeTaken: true } : { success: true };
   } catch (err) { return { success: false, error: err.message }; }
   finally {
     lock.releaseLock();

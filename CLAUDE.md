@@ -1095,16 +1095,16 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2193 | `node test/client/run.js` |
-| DOM harness tests | 633 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 422 | `shoot.mjs`'s `SCENARIOS` |
-| Editor suite registrations | 358 | `Tests.js`; a run prints its own `Expected:` line |
+| Pure harness tests | 2204 | `node test/client/run.js` |
+| DOM harness tests | 637 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 433 | `shoot.mjs`'s `SCENARIOS` |
+| Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 66 | `'Admin access required.'` in the server source |
-| Manager-gated endpoints | 121 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
+| Manager-gated endpoints | 122 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
 | QA-gated endpoints (`canSeeQa_`) | 20 | `'QA access required.'` in the server source |
 | Installable triggers created | 16 | `installAutomationTriggers` |
-| Jobs riding a dispatcher | 15 | `TRIGGER_GROUPS` |
-| localStorage keys | 29 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
+| Jobs riding a dispatcher | 16 | `TRIGGER_GROUPS` |
+| localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
 | Invariant library entries | 604 | `.cycle/config.md` |
 | Regression scenarios (S*) | 277 | `.cycle/config.md` |
 

@@ -831,6 +831,24 @@ function runRecAgo(msAgo, notes) {
     },
     getCallNotesAmbient: { enrolled: true, unresolvedActionCount: 1, staleActionCount: 1, todayTotal: 7, weekTotal: 32, flagCounts: { all: 7, action: 1, training: 1, review: 0, unresolved: 1, qa: 1 }, staleFlagHours: 6, flagsVersion: 'v1' },
     getMetricsAmbient: { badge: null },
+    // 28post Batch 9 — awardsViewFor_'s shape. Default: the usual state, two
+    // team badges and no note; `?awards=news` seeds the holder's note and a
+    // full shelf, `?awards=none` a team with no badges at all.
+    getTeamBadges: function () {
+      var how = new URLSearchParams(location.search).get('awards') || '', ym = todayIso.slice(0, 7);
+      var pm = daysAgo(+todayIso.slice(8) + 1).slice(0, 7);
+      var none = { minCalls: 30, todayIso: todayIso, mine: { day100: { total: 0, items: [], thisMonth: 0 }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } }, team: [], news: null };
+      if (how === 'none') return none;
+      var out = JSON.parse(JSON.stringify(none));
+      out.team = [{ name: 'Sam Ortiz', isSelf: false, kind: 'monthTop', month: pm }, { name: 'Avery Blake', isSelf: true, kind: 'review', month: ym }, { name: 'Nina Patel', isSelf: false, kind: 'review', month: ym }];
+      out.mine.review = { total: 1, items: [{ period: todayIso }] };
+      if (how === 'news') {
+        out.news = { date: daysAgo(1), count: 34, nth: 3 };
+        out.mine.day100 = { total: 11, thisMonth: 3, items: [1, 14, 20, 41, 48, 55, 62, 70, 77, 84, 91].map(function (n, i) { return { period: daysAgo(n), count: 34 + i }; }) };
+        out.mine.monthTop = { total: 1, items: [{ period: '2026-09', count: 1812 }] };
+      }
+      return out;
+    },
     getAutomationHealthBadge: { failing: false, count: 0 },
     getCallNotesDepartments: {
       departments: ['Billing', 'Shipping', 'Resupply', 'Intake', 'Other'],
@@ -1057,6 +1075,11 @@ function runRecAgo(msAgo, notes) {
         populated.teamTotals.callReps = 2; populated.teamTotals.transferReps = 2; populated.teamTotals.noteReps = 2; populated.teamTotals.activeReps = 2;
         // The window's own days are two-rep days too (a day's reps are a subset of the window's).
         if (populated.trend) populated.trend = populated.trend.map(function (p, i, all) { return i >= all.length - 7 ? Object.assign({}, p, { reps: Math.min(2, p.reps || 0) }) : p; });
+      }
+      // 28post Batch 9: one past day — a 100% day, and a rep who missed none on too few calls.
+      populated.badgeMinCalls = 30;
+      if (from && from === to) {
+        [[34, 0], [22, 0]].forEach(function (d, i) { var r = populated.reps[i]; r.totalRung = d[0]; r.totalAnswered = d[0]; r.totalMissed = d[1]; r.pctAnswered = 100; r.day100 = d[0] >= 30; r.spanish = null; });
       }
       if (String(to || '') < todayIso) return out_(Object.assign({}, populated, { from: from || populated.from, to: to || populated.to, date: to || populated.date }));
       var noCdr = function (r) {
@@ -2733,7 +2756,7 @@ function runRecAgo(msAgo, notes) {
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(3) + ' 10:00:00', acknowledgedAt: '', ackBy: '',
         voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: 'n-4471', noteDate: daysAgo(3), qaFileId: '', imageKey: 'coachimg-0123456789abcdef01234567', handbook: [{ id: 'man-0-2', anchor: '0.2.1', title: '0.2.1 Before anything else' }, { id: 'man-10-15', anchor: '', title: '10.15 Upgrade fees and the waiver matrix' }],
         ageDays: 2.4, overdueUnacked: false, followUpDue: false, nudgedToday: false },
-      { coachId: 'c2', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-311', severity: 'praise', status: 'open',
+      { coachId: 'c2', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-311', severity: 'praise', badge: true, status: 'open',
         whatHappened: 'Great de-escalation on a billing dispute.', whatShould: '', createdBy: 'avery@umsupply.com',
         createdAt: daysAgo(6) + ' 15:20:00', acknowledgedAt: '', ackBy: '',
         voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [],
@@ -2778,7 +2801,7 @@ function runRecAgo(msAgo, notes) {
         whatHappened: 'Quoted a delivery date the warehouse could not meet.', whatShould: 'Check the carrier ETA in the CRM before committing to a date.',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(2) + ' 14:05:00', acknowledgedAt: '', ackBy: '',
         voidReason: '', repResponse: '', followUpAt: daysAgo(-5), nudgedAt: '', noteId: 'n-4510', noteDate: daysAgo(2), qaFileId: '', imageKey: '', handbook: [{ id: 'man-6-5', anchor: '', title: '6.5 What happens on an in-person delivery' }], ageDays: 1.2 },
-      { coachId: 'm2', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-471', severity: 'praise', status: 'open',
+      { coachId: 'm2', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-471', severity: 'praise', badge: true, status: 'open',
         whatHappened: 'Walked a nervous first-time CPAP user through mask fitting with real patience — the follow-up survey called you out by name.', whatShould: '',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(5) + ' 16:40:00', acknowledgedAt: '', ackBy: '',
         voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], ageDays: 3.5 },
@@ -3505,6 +3528,11 @@ function runRecAgo(msAgo, notes) {
   // the range the call-data report actually covers, so the populated table
   // (rates, the queue split) stays on camera now that Today has no call data.
   try {
+    if (/[?&]teamrange=day\b/.test(window.location.search)) {   // 28post Batch 9: one past day
+      window.addEventListener('load', function () {
+        if (window.M_STATE) { window.M_STATE.teamFrom = daysAgo(1); window.M_STATE.teamTo = daysAgo(1); }
+      });
+    }
     if (/[?&]teamrange=7d\b/.test(window.location.search)) {
       window.addEventListener('load', function () {
         if (window.M_STATE) { window.M_STATE.teamFrom = daysAgo(7); window.M_STATE.teamTo = daysAgo(1); }

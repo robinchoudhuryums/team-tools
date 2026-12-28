@@ -2891,7 +2891,7 @@ function getTeamMetrics(dateOrFrom, to) {
     // test-override bypass as the getMyMetrics/getMyMetricsRange siblings
     // (L-1/INV-129); the WRITE below skips any degraded round, so a partial
     // aggregate is never pinned for the TTL.
-    var teamCacheKey = 'team_metrics_v11:' + from + ':' + toDate;   // v11 (Cycle 28 F29): the counts of reps behind each figure, which the rep view's floor reads; v10 (26post S3): Spanish per rep and for the team, team ATT, active reps   // v9 (cycle 26 DT1): Handled (adj.) per credited day on each manager row; v8 was DS2's answered per credited day
+    var teamCacheKey = 'team_metrics_v12:' + from + ':' + toDate;   // v12 (28post Batch 9): the 100% day mark on a single day's rows   // v11 (Cycle 28 F29): the counts of reps behind each figure, which the rep view's floor reads; v10 (26post S3): Spanish per rep and for the team, team ATT, active reps   // v9 (cycle 26 DT1): Handled (adj.) per credited day on each manager row; v8 was DS2's answered per credited day
     var teamMetricsCache = CacheService.getScriptCache();
     var useTeamCache = !(typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID);
     if (useTeamCache) {
@@ -3078,6 +3078,8 @@ function getTeamMetrics(dateOrFrom, to) {
         hasCdrData: !!cdr,
         spanish: cdr && cdr.spanish ? cdr.spanish : null,   // 26post S3 — manager rows only (`reps` never reaches a rep)
         split: cdr && cdr.split ? cdr.split : null,
+        // 28post Batch 9: a 100% day, on a single day only (managers' rows).
+        day100: !!(isSingleDay && cdr && awardDay100_(cdr.totalAnswered, cdr.totalMissed)),
       };
       rep.outbound = metricsOutboundOf_(obRes, name);   // M1 — null when the tab was not read
       // DQ1 (operator 2026-11-19): the rep's partial days, for the MANAGER's
@@ -3234,6 +3236,7 @@ function getTeamMetrics(dateOrFrom, to) {
       // DQ1: the marks could not be read this round, so "no partial days" on a
       // row is not known (g53). Managers only — the rep view does not carry it.
       partialDaysUnavailable: cdrPartialDaysDegraded_(),
+      badgeMinCalls: AWARD_DAY_MIN_CALLS,   // 28post Batch 9: managers only, with the rows' day100
       queueRows: qRows,
       alertThreshold: ship.alertThreshold,   // #4 / H2 — see getMyMetrics
       alertBand: ship.alertBand,
@@ -3480,4 +3483,229 @@ function statsWarmWindows_(todays, prevFn) {
  *  is not there. */
 function cdrWarmReadFailed_(meta) {
   return !!(meta && meta.error && !meta.missingTab);
+}
+// ════════════════════════════════════════════════════════════════════════════
+//  28post Batch 9 (operator 2026-12-22) — TEAM BADGES
+//  The monthly Most answered badge and the Positive review badge are the whole
+//  team's to see (name, kind, month — never the winner's number); a 100% day is
+//  its holder's and the managers'. Kept in the append-only AWARD_TAB.
+// ════════════════════════════════════════════════════════════════════════════
+/** PURE (Node-pinned) — THE 100% day rule, for the hourly job and the Team
+ *  table alike: enough answered calls, and not one missed. Never the rounded
+ *  rate — 299 of 300 rounds to 100. */
+function awardDay100_(answered, missed) {
+  return Number(answered) >= AWARD_DAY_MIN_CALLS && missed != null && Number(missed) === 0;
+}
+/** PURE — one badge's identity in the tab. */
+function awardKey_(a) { return [a.empId, a.kind, a.period, a.ref || ''].join('|'); }
+/** PURE (Node-pinned) — the tab's rows → {live: [badges held], keys: {every
+ *  badge ever written}}. The latest row per badge wins, so one taken back is
+ *  not live; it stays in `keys`, so the hourly job never gives it again. A row
+ *  that is not a badge (a hand edit, an unknown kind) is not read. */
+function awardsParse_(rows) {
+  const last = {}, keys = {};
+  for (let i = 1; i < (rows || []).length; i++) {
+    const r = rows[i], cell = function (j) { return String(r[j] == null ? '' : r[j]).trim(); };
+    const a = { empId: cell(0), kind: cell(1), period: cell(2), count: Number(cell(4)) || 0, ref: cell(5), state: cell(3).toLowerCase() };
+    const shape = a.kind === 'monthTop' ? /^\d{4}-\d{2}$/ : (a.kind === 'day100' || a.kind === 'review') ? /^\d{4}-\d{2}-\d{2}$/ : null;
+    if (!a.empId || !shape || !shape.test(a.period)) continue;
+    keys[awardKey_(a)] = true;
+    last[awardKey_(a)] = a;
+  }
+  const live = Object.keys(last).map(function (k) { return last[k]; }).filter(function (a) { return a.state === 'given'; });
+  live.forEach(function (a) { delete a.state; });
+  return { live: live, keys: keys };
+}
+/** The tab, read. No tab yet is "no badges"; a failed read THROWS — a caller
+ *  says so, never "nobody has one" (g128). */
+function awardsRead_() {
+  const sh = getAdpSS_().getSheetByName(AWARD_TAB);
+  return awardsParse_(sh ? sh.getDataRange().getValues() : []);
+}
+/** Append badge rows. The caller HOLDS the ScriptLock (appendRowsTextSafe_). */
+function awardsAppendLocked_(list, by) {
+  if (!list || !list.length) return 0;
+  const ss = getAdpSS_();
+  let sh = ss.getSheetByName(AWARD_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(AWARD_TAB);
+    appendRowsTextSafe_(sh, [AWARD_HEADERS], AWARD_TEXT_IDX);
+    sh.setFrozenRows(1);
+  }
+  const at = String(Date.now());
+  appendRowsTextSafe_(sh, list.map(function (a) {
+    return [a.empId, a.kind, a.period, a.state || 'given', a.count ? String(a.count) : '', a.ref || '', String(by || ''), at];
+  }), AWARD_TEXT_IDX);
+  try { CacheService.getScriptCache().put(AWARD_GEN_CACHE_KEY, at, 21600); } catch (e) { /* the views' own ten minutes answer */ }
+  return list.length;
+}
+/** PURE (Node-pinned) — roster name → employee id, for the names a badge can be
+ *  given to: people with a sign-in (g03). A name two people share is neither's —
+ *  the call data cannot say whose the calls were. */
+function awardNameIds_(roster) {
+  const out = {}, twice = {};
+  for (let r = 1; r < (roster || []).length; r++) {
+    const nm = String(roster[r][EMP.NAME] || '').trim(), id = String(roster[r][EMP.ID] || '').trim();
+    if (!nm || !id || !empRosterEmail_(roster[r])) continue;
+    if (out[nm]) twice[nm] = true;
+    out[nm] = id;
+  }
+  Object.keys(twice).forEach(function (nm) { delete out[nm]; });
+  return out;
+}
+/** PURE (Node-pinned) — the 100% days in a per-rep-per-day matrix that have not
+ *  been given yet. Only days BEFORE today: today's calls are still coming in. */
+function awardDaysDue_(perRepDaily, ids, keys, todayIso) {
+  const out = [];
+  Object.keys(perRepDaily || {}).sort().forEach(function (d) {
+    if (!(d < todayIso)) return;
+    Object.keys(perRepDaily[d]).sort().forEach(function (nm) {
+      const p = perRepDaily[d][nm];
+      if (!ids[nm] || !awardDay100_(p.answered, p.missed)) return;
+      const a = { empId: ids[nm], kind: 'day100', period: d, count: Number(p.answered) };
+      if (!keys[awardKey_(a)]) out.push(a);
+    });
+  });
+  return out;
+}
+/** PURE (Node-pinned) — the month's most answered: the RAW total (operator
+ *  2026-12-22), everyone tied for it. [] when nobody answered a call. */
+function awardMonthWinners_(agents, ids, month) {
+  let best = 0;
+  const n = function (nm) { return Number((agents[nm] || {}).totalAnswered) || 0; };
+  const names = Object.keys(agents || {}).filter(function (nm) { return !!ids[nm]; }).sort();
+  names.forEach(function (nm) { best = Math.max(best, n(nm)); });
+  if (!best) return [];
+  return names.filter(function (nm) { return n(nm) === best; })
+    .map(function (nm) { return { empId: ids[nm], kind: 'monthTop', period: month, count: best }; });
+}
+/** PURE (Node-pinned) — the months whose winner may be named now. Last month
+ *  closes when a call of THIS month is in the data (its last day is in by
+ *  then); the month before it is asked too, so a job that was down over a
+ *  month's end catches up. A month with a winner is never asked again. */
+function awardMonthsOwed_(todayIso, datesWithCalls, keys) {
+  const first = String(todayIso || '').slice(0, 8) + '01';
+  const back = function (iso) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(0); return isoFromUtc_(d); };
+  const prevEnd = back(first), olderEnd = back(prevEnd.slice(0, 8) + '01');
+  const done = {};
+  Object.keys(keys || {}).forEach(function (k) { const p = k.split('|'); if (p[1] === 'monthTop') done[p[2]] = true; });
+  const closed = (datesWithCalls || []).some(function (d) { return d >= first; });
+  return [olderEnd].concat(closed ? [prevEnd] : [])
+    .map(function (end) { return { month: end.slice(0, 7), from: end.slice(0, 8) + '01', to: end }; })
+    .filter(function (m) { return !done[m.month]; });
+}
+/** Trigger job (28post Batch 9; rides runHourlyJobs): give the 100% day and
+ *  Most answered badges the call data has earned. Idle while the call data and
+ *  the day are the ones it last worked through. Nothing is written unless a
+ *  badge is owed, and what is owed is asked again under the lock. Mails nobody. */
+function awardTeamBadges() {
+  assertManagerCaller_('awardTeamBadges');  // see sendDailyMissedPunchAlerts note
+  return runAutomationJob_('TeamBadges', function () {
+    stampDigestLastRun_('teamBadges');
+    if (typeof _TEST_OVERRIDE_CDR_SS_ID !== 'undefined' && _TEST_OVERRIDE_CDR_SS_ID) return { outcome: automationOutcome_('idle') };
+    if (!storeConfigured_('CDR_SS_ID', CONFIG.CDR_SS_ID, false)) return { outcome: automationOutcome_('ok') };   // F25: no call data here is not a failure
+    const stamp = cdrDataStamp_();
+    if (!stamp) return { outcome: automationOutcome_('failed', 'The CDR Report could not be read, so no badges were looked for.') };
+    const todayIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const cache = CacheService.getScriptCache(), marker = stamp + '|' + todayIso;
+    let seen = null;
+    try { seen = cache.get(AWARD_SEEN_CACHE_KEY); } catch (e) { seen = null; }
+    if (seen === marker) return { outcome: automationOutcome_('idle') };
+    const roster = getEmployeeRosterRows_(), names = cdrCohortNames_(roster), ids = awardNameIds_(roster);
+    const ago = function (n) { return isoFromUtc_(new Date(Date.parse(todayIso + 'T12:00:00Z') - n * 86400000)); };
+    const bd = getCdrDailyBreakdown_(ago(AWARD_DAY_WINDOW_DAYS), ago(1), names);
+    if (!bd || bd.error) throw new Error((bd && bd.error) || 'the call data could not be read');
+    const keys = awardsRead_().keys;
+    let due = awardDaysDue_(bd.perRepDaily, ids, keys, todayIso);
+    awardMonthsOwed_(todayIso, Object.keys(bd.daily || {}), keys).forEach(function (m) {
+      due = due.concat(awardMonthWinners_(cdrAgentsOrThrow_(getCdrAgentMetrics_(m.from, m.to, names)), ids, m.month));
+    });
+    let given = 0;
+    if (due.length) {
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(15000)) return { outcome: automationOutcome_('idle', 'busy — the next hour gives them') };
+      try {
+        const now = awardsRead_().keys;
+        given = awardsAppendLocked_(due.filter(function (a) { return !now[awardKey_(a)]; }), 'auto');
+      } finally { lock.releaseLock(); }
+    }
+    try { cache.put(AWARD_SEEN_CACHE_KEY, marker, 21600); } catch (e) { /* the next hour looks again */ }
+    return { given: given, outcome: automationOutcome_('ok') };
+  });
+}
+/** Give the Positive review badge with a Praise item (createCoaching holds the
+ *  lock). Ref is the item, so voiding it finds the badge again. */
+function awardReviewLocked_(empId, dateIso, coachId, by) {
+  return awardsAppendLocked_([{ empId: empId, kind: 'review', period: dateIso, ref: coachId }], by);
+}
+/** Take back the badge a Praise item gave (voidCoaching holds the lock). True
+ *  when there was one. */
+function awardReviewWithdrawLocked_(coachId, by) {
+  const held = awardsRead_().live.filter(function (a) { return a.kind === 'review' && a.ref === coachId; });
+  held.forEach(function (a) { a.state = 'withdrawn'; });
+  return awardsAppendLocked_(held, by) > 0;
+}
+/** {coachId: true} for the Praise items that gave a badge still held, or null
+ *  when the tab could not be read (the cards then say nothing about badges). */
+function awardReviewRefs_() {
+  try {
+    const out = {};
+    awardsRead_().live.forEach(function (a) { if (a.kind === 'review' && a.ref) out[a.ref] = true; });
+    return out;
+  } catch (e) { console.warn('awardReviewRefs_: ' + ((e && e.message) || e)); return null; }
+}
+/** PURE (Node-pinned) — what one person is sent: their own badges in full, and
+ *  the TEAM's as name, kind and month alone. A teammate's 100% days are never
+ *  in it, nor anyone else's count (INV-124). Most answered shows until the next
+ *  month's winner is named; a review badge to the end of its month. */
+function awardsViewFor_(live, empId, idNames, todayIso, prevWorkday) {
+  const month = String(todayIso).slice(0, 7);
+  const mine = function (kind) {
+    return live.filter(function (a) { return a.empId === empId && a.kind === kind; })
+      .sort(function (a, b) { return a.period < b.period ? 1 : a.period > b.period ? -1 : 0; });
+  };
+  const list = function (rows) { return { total: rows.length, items: rows.slice(0, AWARD_LIST_MAX).map(function (a) { return a.count ? { period: a.period, count: a.count } : { period: a.period }; }) }; };
+  const days = mine('day100');
+  const inMonth = function (m) { return days.filter(function (a) { return a.period.slice(0, 7) === m; }).length; };
+  let lastMonth = '';
+  live.forEach(function (a) { if (a.kind === 'monthTop' && a.period > lastMonth) lastMonth = a.period; });
+  const seen = {}, team = [];
+  live.forEach(function (a) {
+    const m = a.period.slice(0, 7), k = a.kind + '|' + a.empId;
+    const shows = (a.kind === 'monthTop' && a.period === lastMonth) || (a.kind === 'review' && m === month);
+    if (!shows || !idNames[a.empId] || seen[k]) return;
+    seen[k] = true;
+    team.push({ name: idNames[a.empId], isSelf: a.empId === empId, kind: a.kind, month: m });
+  });
+  team.sort(function (a, b) { return a.kind !== b.kind ? (a.kind === 'monthTop' ? -1 : 1) : a.name.localeCompare(b.name); });
+  const newest = days[0];
+  const day = list(days);
+  day.thisMonth = inMonth(month);
+  return {
+    minCalls: AWARD_DAY_MIN_CALLS, todayIso: todayIso,
+    mine: { day100: day, monthTop: list(mine('monthTop')), review: list(mine('review')) },
+    team: team,
+    // The holder's own note: the newest call data was a 100% day of theirs.
+    news: (newest && prevWorkday && newest.period >= prevWorkday)
+      ? { date: newest.period, count: newest.count, nth: inMonth(newest.period.slice(0, 7)) } : null,
+  };
+}
+/** Rep-callable, caller-identified, read-only: awardsViewFor_ over the tab. */
+function getTeamBadges() {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp) return { error: 'Your account is not registered.' };
+    const todayIso = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const cache = CacheService.getScriptCache();
+    let gen = '', hit = null;
+    try { gen = cache.get(AWARD_GEN_CACHE_KEY) || '0'; hit = cache.get('team_badges_v1:' + gen + ':' + todayIso + ':' + emp.id); } catch (e) { gen = ''; }
+    if (hit) return JSON.parse(hit);
+    const names = {}, roster = getEmployeeRosterRows_();
+    for (let r = 1; r < roster.length; r++) {
+      if (empRosterEmail_(roster[r])) names[String(roster[r][EMP.ID] || '').trim()] = String(roster[r][EMP.NAME] || '').trim();
+    }
+    const view = awardsViewFor_(awardsRead_().live, emp.id, names, todayIso, prevWorkdayIso_(todayIso));
+    if (gen) { try { cache.put('team_badges_v1:' + gen + ':' + todayIso + ':' + emp.id, JSON.stringify(view), AWARD_VIEW_CACHE_SEC); } catch (e) { /* a convenience */ } }
+    return view;
+  } catch (err) { return { error: 'The badges could not be read: ' + err.message }; }
 }
