@@ -5538,9 +5538,9 @@ test('no Timesheet purge tier exists (keep-forever); the CN tier keeps the heade
   // CN_HEADERS width, and passing either explicitly here would be drift.
   const cn = extractRawFunction('Code.js', 'archiveOldCallNotes');
   // Cycle 25 F6: plus the '@' text columns — still no headerRows / width.
-  assert.ok(/archiveSheetRowsOlderThan_\(live, archive, CN\.DATE_LOCAL, cutoffMs,\s*\{ maxRows: budget, textIdx: CN_TEXT_IDX \}\)/
+  assert.ok(/archiveSheetRowsOlderThan_\(live, archive, CN\.DATE_LOCAL, cutoffMs,\s*\{ maxRows: budget, textIdx: CN_TEXT_IDX, keep: keep \}\)/
     .test(cn.replace(/\s*\n\s*/g, ' ')),
-    'archiveOldCallNotes passes the per-run bound and the text columns (headerRows/width stay defaulted)');
+    'archiveOldCallNotes passes the per-run bound, the text columns and what to keep (FO-28-80) — headerRows/width stay defaulted');
   assert.ok(!/headerRows/.test(cn) && !/width:/.test(cn),
     'no headerRows/width drift at the CN call site');
 });
@@ -53896,7 +53896,7 @@ test('Payor 2: insMatchKind_ reads the server\'s every-word count — nothing cl
 console.log('\n26post QA-R1 — call recordings without Drive: dropped in, stored in the mailbox, played from it');
 
 const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWants_', 'qaKnownFileIds_', 'cdrNameTokens_', 'qaIsUploadId_', 'qaUploadMeta_',
-  'qaUploadNameParse_', 'qaUploadAudioKind_', 'qaUploadB64Bytes_', 'qaUploadExtIndex_', 'qaUploadResolveAgent_', 'qaUploadExtRoster_', 'qaUploadFold_',
+  'qaUploadNameParse_', 'qaUploadAudioKind_', 'kbIsB64_', 'qaUploadB64Bytes_', 'qaUploadExtIndex_', 'qaUploadResolveAgent_', 'qaUploadExtRoster_', 'qaUploadFold_',
   'qaUploadPartsOf_', 'qaUploadRawMessage_', 'qaUploadGmailRefusal_', 'qaUploadStorePart_', 'qaUploadDeleteMsg_', 'qaUploadBegin', 'qaUploadPart',
   'qaUploadFinish', 'qaUploadChunkFor_', 'qaAudioChunkFor_', 'qaUploadDuplicateOf_',
   // 26post QA-R2
@@ -59212,6 +59212,55 @@ test('FO-28-84: a finished document\'s copy, and a stored PDF, up to their own l
   assert.ok(out[0].success === true && out[1].length === 1 && out[1][0] > 6 * 1048576 - 100, 'a 6 MB copy is sent: ' + JSON.stringify(out[0]));
   assert.ok(/The copy is 11 MB — over the 10 MB email limit/.test(out[2].error), 'past the limit is said as that: ' + out[2].error);
   assert.deepStrictEqual([out[3] > 5200000, out[4], out[5]], [true, [], ['k']], 'a stored PDF within its limit opens; bytes that are not base64 are still refused');
+});
+
+test('FO-28-85: a full 3 MB piece of a dropped-in recording, and one past it, is checked without a pattern over the whole piece (driven, and run without regexp optimisation)', () => {
+  const fns = ['kbIsB64_', 'qaUploadB64Bytes_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+  const prog = fns + `;const piece = 'A'.repeat(4194304), old = /^[A-Za-z0-9+/]+={0,2}$/;
+    let threw = 'no'; try { old.test(piece + 'AAAA'.repeat(80)); } catch (e) { threw = e.message; }
+    process.stdout.write(JSON.stringify([qaUploadB64Bytes_(piece), qaUploadB64Bytes_(piece + 'AAAA'.repeat(80)), qaUploadB64Bytes_(piece.slice(4) + 'AA*A'), qaUploadB64Bytes_(piece.slice(4) + 'AAA='), threw]));`;
+  const out = JSON.parse(require('child_process').execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8' }));
+  assert.deepStrictEqual(out.slice(0, 4), [3145728, 3145968, -1, 3145727], 'the length of a full piece, one 320 characters past it, a bad character refused, padding counted');
+  assert.ok(out[4] === 'no' || /Maximum call stack size exceeded/.test(out[4]), 'the old pattern either ran or overflowed: ' + out[4]);
+  assert.ok(/kbIsB64_\(s\)/.test(extractRawFunction('Code.js', 'qaUploadB64Bytes_')), 'the shared walk');
+});
+
+test('FO-28-80: the nightly archive leaves a still-escalated note in the live tab, whatever its age, and moves it once it is resolved (the real job over a rep\'s Sheet)', () => {
+  const sb = buildSandbox([]);
+  const audits = [];
+  const CNH = ['NoteId', 'DateLocal', 'Callback', 'SubformData'];
+  Object.assign(sb, { CN: { NOTE_ID: 0, DATE_LOCAL: 1, SUBFORM_DATA: 3 }, CN_HEADERS: CNH, CN_TEXT_IDX: [2], CN_NOTE_ARCHIVE_MAX_ROWS_PER_RUN: 2, EMP: { ID: 0, NAME: 1 },
+    CONFIG: { TIMEZONE: 'UTC', CALL_NOTES: { ARCHIVE_TAB: 'NotesArchive' } }, Utilities: { parseDate: (s) => new Date(Date.parse(s)) }, SpreadsheetApp: { flush() {} }, Logger: { log() {} },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, assertManagerCaller_: () => {}, runAutomationJob_: (a, fn) => fn(), automationOutcome_: (k) => k,
+    getNoteArchiveDays_: () => 30, getNoteRetentionDays_: () => 0, getEmployeeRosterRows_: () => [[], ['E1', 'Ann']], cnEnrolledSheetId_: (r) => (r[0] ? 'S1' : ''), _SYSTEM_AUDIT_EMP_: {},
+    writeAuditLog_: (...a) => audits.push(a[6]) });
+  const mk = (rows) => ({ rows, getParent: () => ({}), getLastRow: () => rows.length, getMaxRows: () => 100, getMaxColumns: () => 4, insertRowAfter() {}, insertRowsAfter() {}, insertColumnsAfter() {},
+    getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }), deleteRows: (n, c) => { rows.splice(n - 1, c); },
+    getRange: () => ({ setNumberFormat() {}, setValues: (b) => b.forEach((x) => rows.push(x)) }) });
+  const open = JSON.stringify({ flags: ['urgent', 'escalation'], escalation: { by: 'Ann' } }), closed = JSON.stringify({ flags: ['urgent'], escalation: { by: 'Ann', resolvedBy: 'Bo' } });
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10) + 'T08:00:00';
+  const live = mk([CNH, ['esc', day(90), '0917', open], ['old', day(80), '', ''], ['esc2', day(70), '', open], ['was', day(60), '', closed], ['odd', day(50), '', '{not json'], ['new', day(2), '', '']]);
+  const arch = mk([CNH]);
+  sb.getCallNotesSheetForWrite_ = () => live; sb.getOrCreateNotesArchiveTab_ = () => arch;
+  ['sheetSafe_', 'sheetSafeRow_', 'sheetSafeRows_', 'sheetTextRows_', 'contiguousRowRunsDesc_', 'parseRetentionDateMs_', 'retentionStampPattern_', 'cnEscIsOpen_', 'archiveSheetRowsOlderThan_', 'archiveOldCallNotes']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), sb));
+  const ids = (s) => s.rows.slice(1).map((r) => r[0]).join(',');
+  sb.archiveOldCallNotes();
+  // Two rows a run here: the kept notes spend none of it, or they would hold up the notes behind them for good.
+  assert.deepStrictEqual([ids(live), ids(arch)], ['esc,esc2,odd,new', 'old,was'], 'THE REGRESSION: the escalated notes were moved; a resolved one still is');
+  assert.ok(/notesArchived=2; keptEscalated=2$/.test(audits[0]), 'the run says what it kept: ' + audits[0]);
+  live.rows[1][3] = closed;   // resolved: the next night takes it
+  sb.archiveOldCallNotes();
+  assert.deepStrictEqual([ids(live), ids(arch)], ['esc2,new', 'old,was,esc,odd'], 'resolved, it moves; and an unreadable cell is not an escalation');
+  live.rows[1][3] = '';
+  sb.archiveOldCallNotes();
+  sb.archiveOldCallNotes();
+  assert.ok(ids(live) === 'new' && !/keptEscalated/.test(audits[3]), 'nothing kept, nothing said: ' + audits[3]);
+  // With the irreversible purge on too (90 days), a kept note would be DELETED: the archive takes it in the week before.
+  sb.getNoteRetentionDays_ = () => 90;
+  live.rows.splice(1, 0, ['gone', day(90.5), '', open], ['edge', day(84.5), '', open], ['safe', day(80), '', open]);
+  sb.archiveOldCallNotes();
+  assert.ok(ids(live) === 'safe,new' && /esc2,gone,edge$/.test(ids(arch)), 'an escalated note about to be purged is archived, not kept to be lost: ' + ids(live) + ' | ' + ids(arch));
 });
 
 test('Cycle 28 F76: a range apply writes the range\'s WORKDAYS — a weekend and a company holiday are skipped and named unless the manager asked for them; an all-closed range writes nothing; an unreadable calendar is said (driven)', () => {

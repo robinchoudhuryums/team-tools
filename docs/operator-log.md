@@ -11,6 +11,14 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — FO-28-80, FO-28-82, FO-28-85 (three small follow-ons)
+
+Adds NO operator state. Only Team Tools needs a push and a New version (it deploys with the 28post batches; the handbook app's copies did not change). **What the operator will notice:**
+- Log coaching opens with Minor shown as chosen. It always was; no button looked it.
+- If call-note archiving is on, a note still escalated is not archived until it is resolved. If the permanent purge is on too, it is archived in the last week before the purge would delete it.
+- A large recording dropped into QA is checked in a way that cannot run out of room. Nothing looks different.
+
+
 ## 2026-12-28 — 28post Batches 9 and 10 (team badges and their history)
 
 Adds NO Script Property, trigger or toggle. One tab, `TeamBadges`, appears by itself in the Time Clock spreadsheet. The job runs inside the hourly trigger that is already installed. Only Team Tools needs a push and a New version (it deploys with Batches 1–8; the handbook app's copy of one shared reader changed too, with no change a reader would see, so its push can wait). **What the operator will notice:**

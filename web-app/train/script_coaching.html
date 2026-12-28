@@ -934,7 +934,7 @@ function coachOpenDrawer_(pre) {
     '<div id="coach-sev-wrap"><div class="coach-nar-lbl">Severity</div>' +
       '<div class="coach-sevchips" role="radiogroup" aria-label="Severity">' +
         ['minor', 'major', 'critical'].map(function (s) {
-          return '<button type="button" role="radio" class="coach-sevchip" data-tone="' + coachSevTone_(s) + '" data-coach-sevchip="' + s + '" data-sev="' + s + '" aria-checked="' + (s === 'minor') + '">' + esc(coachSevLabel_(s)) + '</button>';
+          return '<button type="button" role="radio" class="coach-sevchip' + (s === 'minor' ? ' active' : '') + '" data-tone="' + coachSevTone_(s) + '" data-coach-sevchip="' + s + '" data-sev="' + s + '" aria-checked="' + (s === 'minor') + '">' + esc(coachSevLabel_(s)) + '</button>';
         }).join('') + '</div>' +
       '<div class="coach-sev-help" id="coach-sev-help">' + esc(COACH_SEV_HELP.minor) + '</div></div>' +
     '<div class="coach-praise-note" id="coach-praise-note" hidden>Praise has no severity and needs no acknowledgement.</div>' +
