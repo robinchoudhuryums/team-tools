@@ -21643,7 +21643,7 @@ test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put aw
   h.read('awardNewsDismiss_')();
   assert.ok(note.innerHTML === '' && h.document.activeElement === note);
   const key = h.window.localStorage.getItem('umsBadgeNews');
-  assert.ok(/\|2026-12-22$/.test(key));
+  assert.strictEqual(key, h.read('empState').id + '|2026-12-22', 'the person and the day (g112)');
   h.read('awardPaintDashboard_')();
   assert.strictEqual(note.innerHTML, '', 'a refresh does not bring it back');
   h.read('AWARDS').data.news.date = '2026-12-23';
