@@ -5252,7 +5252,8 @@ pick them up without re-deriving the context.
   rewrite, and a hidden widget has no slot and makes no request. One pure
   resolver (`clkDashResolveLayout_`) normalizes each candidate (unknown or
   unavailable ids dropped, new widgets appended) and skips one that would show
-  nothing. A rep's layout is stored per browser, the operator's choice; a team
+  nothing. (28post Batch 9 added an eighth widget, Team badges, which every saved
+  layout gained at its end by that rule.) A rep's layout is stored per browser, the operator's choice; a team
   default is a compact Script Property keyed by manager email, capped and
   written through `propSetBounded_`. Rejected: server-stored personal layouts (a
   property per rep would not fit the store) and drag-to-reorder (up/down buttons
@@ -8659,6 +8660,28 @@ pick them up without re-deriving the context.
   - **Not in the recap email at first** (the operator's choice). The rep sees them on the card.
   - **The audit row carries how many, never which.** A section's title says what the coaching was about.
   - INV-624, S282.
+
+- <a id="p28-b9"></a>**28post Batch 9: team badges, drawn as patches ("look B") — a 100% day for its holder and managers, Most answered and Positive review for everyone, never a number (operator 2026-12-22, mocks chosen 2026-12-28).**
+  - **A 100% day needs 30 calls (the operator's minimum) and not one missed.** It is judged on the two counts. A rate that rounds to 100% is not one.
+  - **Most answered is the raw total, and a tie names everyone tied.** The operator chose the raw total over a per-day figure. Partial days are not weighed.
+  - **A month is closed by data, not by the date.** Its winner is named when a call of the next month is in the CDR Report, because the last day of the month arrives late. The month before is asked too, so a job that was down over a month's end catches up.
+  - **A badge stays once given.** A later correction to the call data does not take it back: losing a badge days later is worse than one that would not be given today. Only voiding the praise takes back the badge that praise gave.
+  - **The tab is the record, and its latest row wins.** Rows are never edited or removed, so one taken back is still known and the job does not give it again.
+  - **Two people with one name earn neither.** The call data names agents, and it cannot say whose the calls were.
+  - **A review badge comes with praise.** A manager is already writing down what the customer said; a second form would be forgotten. The words stay between the rep and managers, and the team sees the badge.
+  - **The team sees who, never how many.** That was already the rule for a colleague's call figures. The 100% days stay with their holder and managers, as the operator asked.
+  - **It emails nobody.** The holder of a 100% day finds a note on the Dashboard they can dismiss.
+  - INV-625, S283.
+
+- <a id="p28-b10"></a>**28post Batch 10: badge history — a managers' summary, past winners, and ×2 for a second review in a month (operator 2026-12-28).**
+  - **It reads the record that was there.** Batch 9 kept every badge as a row, so none of this needed a new tab, a job or a backfill.
+  - **The summary has two numbers per badge: in the dates, and in all.** The Stats page reaches back 92 days at most, so without the second a manager could not see a year's.
+  - **A month's win counts on the month's last day.** A range that holds half of a month holds no win of it.
+  - **People who have left are counted, not named,** in the summary and in Past winners. A month whose winner has left reads "A former team member" — leaving the month out would look like nobody won it.
+  - **Past winners are for everyone; the counts per person are for managers.** The first is what the card already showed, one month at a time. The second is a ranking.
+  - **×2 is a count the team may see,** because it counts reviews and not calls.
+  - **Its own read, beside the main one.** Team Metrics' kept answer is shared and does not change when a badge is given, so the counts do not ride in it.
+  - INV-626, S283.
 
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`

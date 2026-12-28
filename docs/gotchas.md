@@ -3999,6 +3999,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   — keyed by nav form and tool, so a badge whose tool the previewed role
   cannot see goes nowhere — and re-renders the star.
 
+**AMENDED (28post Batch 9, operator 2026-12-22): a colleague may be named, with no figure.** The badges tell every rep who answered the most calls in a month and who was named in a review. `getTeammateStatus` gained nothing for it: the badges are their own read (`getTeamBadges`), matched to the cards by name, and its pin still holds the four keys. What rides that read is a name, a kind and a month — `awardsViewFor_` builds each entry field by field, so the tab's count, and a colleague's 100% day, cannot ride along (INV-625).
+
 **AMENDED (Cycle 28 F44, 2026-12-16): a view asks the role it is drawn for now.** View-as "CSR" replaces `empState`'s role flags (`viewAsReapply_`) and redraws, but `clkNeedsYouHtml_` drew the manager's Team half whenever `CLK_TEAM_NEEDS` held an answer — read before the switch — so the CSR preview showed the team's queues under the rep's list. It asks `empState.isManager` at draw time. Verify: "Cycle 28 F44 (driven)" (bitten) (INV-590).
 
 <a id="g100-modals-close-on-escape-through-their-close"></a>
@@ -4679,6 +4681,9 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   text goes onto a new "Recovered text" page. The comparison uses two SERVER
   stamps — a computer clock that is off cannot decide it.
   `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
+  - `umsBadgeNews` — `<empId>|<date>`, the 100% day whose Dashboard note this
+    person put away (28post Batch 9): per person, since two people can share a
+    browser, and per day, so the next one is a new note.
 
   **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
   text (and, since FT1, text held because no page could take it) is kept in

@@ -343,4 +343,4 @@ Updated: 2026-12-28
 - **28post Batch 10 (2026-12-28):** everyone sees that someone had two reviews in a month (×2) and who won past months, still never a call figure; the counts per person are managers' only; a month's win counts on its last day; people who have left are counted, never named.
 
 ## Where I left off
-28post Batches 9 and 10 (badges, badge history) are built, tested and pushed on the branch; the operator's 28post plan is complete. Next: ONE `/sync-docs` for both (INV-124 amended; the new invariant, scenario, decision `p28-b9`, the `TeamBadges` tab, the job tables, the Subsystems row for `script_awards.html`), then a pull request for Batches 7–10 when the operator asks, then the deploy.
+28post Batches 9 and 10 (badges, badge history) are built, tested, documented and pushed on `claude/great-cray-sabpun`; the operator's 28post plan is complete. Batches 1 to 6 are in `main` (pull request 319); 7 to 10 have no pull request (the operator has not asked). None of the ten is deployed. Next: a pull request for 7 to 10 when the operator asks, then the deploy and the walk of S275 to S283.

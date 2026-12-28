@@ -74,7 +74,7 @@ not restate it. Server endpoints live in the fourteen server files
      **22post Batch E (2026-09-28) — the Dashboard is widgets.** The main
      column is an ordered grid of seven widgets: Needs you, Your numbers, Team
      numbers, Spanish Inbox (with access), Dept Requests, Today's punches and
-     Team right now. The clock card, punch buttons and shift strip stay fixed.
+     Team right now — and, since 28post Batch 9, an eighth, Team badges. The clock card, punch buttons and shift strip stay fixed.
      "Customize dashboard" (the settings gear, or the link at the foot of the
      Dashboard) shows or hides each widget, moves it up or down and sets it to
      half or full width. The layout a person sees is their own (saved in their
@@ -972,6 +972,18 @@ copied table, "—" for a rep with no transfer data. Admin → Config → KPI co
 (Features & QA) — four cut-offs a metric, "Fill in the defaults", an emptied
 metric uncoloured (INV-616) — see [p28-b1](design-decisions.md#p28-b1).
 
+**28post Batches 9 and 10 (operator 2026-12-22 and 2026-12-28): team badges.** An hourly job gives two of the three from the
+call data: a **100% day** (30 or more answered, none missed) and the month's **Most answered**. A manager gives the third,
+**Positive review**, with a tick box on Log coaching → Praise, and voiding the praise takes it back.
+- **Dashboard:** a **Team badges** widget with the latest month's winner and this month's reviews (×2 when someone had two),
+  and **Past winners** folded under it; the same two badges beside names in Team right now; a note, which can be dismissed,
+  for the holder of a 100% day.
+- **Stats → Me:** **Your badges** — how many of each, the dates and their calls, or what each one is for before the first.
+- **Stats → Team (managers):** for a single day, a mark beside each rep with a 100% day and a line naming who missed none on
+  too few calls; for any dates, a **Badges** table with each person's count in the dates and in all.
+- A rep is never sent a colleague's call count or a colleague's 100% day (INV-625, INV-626) — see
+  [p28-b9](design-decisions.md#p28-b9) and [p28-b10](design-decisions.md#p28-b10).
+
 **26post Batches D + E (operator 2026-12-09):** Storage inventory counts the
 article images no stored text names and an admin may remove those stored over
 30 days ago (INV-499); the handbook's reminder run releases a cut-off run's
@@ -1150,6 +1162,10 @@ item and not for praise. A manager searches by words, or types a number: 10.19 l
 offers that part. The card shows them under **In the handbook**, to the manager and the rep, and each opens its section in
 the Reference drawer over the page. The server finds each one in the published handbook and keeps the handbook's own title;
 one it cannot find or check refuses the save by name (INV-624) — see [p28-b8](design-decisions.md#p28-b8).
+
+**28post Batch 9 (operator 2026-12-22):** Praise has a tick box, **Give the Positive review badge**, for a rep a customer
+named in a review. The team sees the badge and the month; what the manager wrote stays between the rep and managers. The
+praise is saved first and a badge that could not be given is said; voiding the praise takes the badge back (INV-625).
 
 **Batch G (operator 2026-11-02):** app activity is kept long-term as one
 summary row per rep per day (first and last activity, active minutes, the

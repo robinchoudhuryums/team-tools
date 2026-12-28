@@ -5758,3 +5758,14 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Visual:** four new scenarios (`coaching-handbook-*`), measured clean and looked at. The coaching fixtures now carry the field.
 - **Bite-checks:** ten, all caught. The first two runs proved nothing, because the mutations were written in a form the runner does not take; they were rewritten and run again.
 - **NOT verified:** nothing ran in a deployed project; S282 was not walked, and the editor suite was not run.
+
+## 28post Batches 9 and 10 — team badges and their history (operator 2026-12-22, 2026-12-28)
+
+- **Pure:** the "28post B9" pins drive what earns each badge (29 calls, one missed, a count nobody read, a tie, a shared name, a month that has not closed), the tab read by its latest row, the whole hourly job over a fake store (nothing owed takes no lock, given by another run meanwhile, a busy lock, an unreadable report), the review badge given and taken back with its praise, and what one person is sent. The "28post B10" pins drive the managers' counts (a month's last day, a badge taken back, people who left, the gate, an unreadable tab) and past winners.
+- **DOM:** six drives — the Dashboard's note, card, names and Past winners; none yet against a failed read; See my badges and Your badges; the Praise tick box; and the managers' table arriving before and after the main read, an answer for dates since changed, a failure in its own place, and a rep who neither asks nor has the slot.
+- **Updated, not relaxed:** "two reviews in a month are one badge" now also asks that it says so.
+- **Editor suite:** one new test (`test_coaching_praiseBadgeGivenAndTakenBack`) and one new gate case.
+- **Visual:** fifteen new scenarios (`badges-*`, `coaching-praise-badge-*`), measured clean and looked at. Looking caught what the measures did not: on a phone the managers' table showed one badge of three, the rest behind a sideways scroll. `coaching-praise-badge-dark-mobile` is still listed as having the same bottom as the page behind it (FO-28-83).
+- **Bite-checks:** twenty for Batch 9 (one caught only after its test was tightened) and sixteen for Batch 10, all caught.
+- **A pin that paid for itself:** the first run named an undefined colour token and the new endpoint missing from the editor suite's gate test.
+- **NOT verified:** nothing ran in a deployed project; S283 was not walked, and the editor suite was not run.

@@ -172,7 +172,8 @@ ONE project (`web-app/`); the second project is the handbook app
     dashboard and analytics (ack-rate, median time-to-acknowledge,
     overdue, per-rep) — kept in the same HR store, never purged. A
     coaching item may carry a screenshot and up to five handbook
-    sections, which open from the card; managers log each 1-on-1 and
+    sections, which open from the card, and praise may give the rep a
+    Positive review badge; managers log each 1-on-1 and
     set their own cadence, and a rep due one reaches the manager's
     Needs-you list and the daily brief.
   - **QA** — call-recording review for managers plus the QA reviewers listed in

@@ -11,6 +11,18 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — 28post Batches 9 and 10 (team badges and their history)
+
+Adds NO Script Property, trigger or toggle. One tab, `TeamBadges`, appears by itself in the Time Clock spreadsheet. The job runs inside the hourly trigger that is already installed. Only Team Tools needs a push and a New version (it deploys with Batches 1–8; the handbook app's copies did not change). **What the operator will notice:**
+- The first hourly run after the deploy gives the badges already earned: 100% days of the last 31 days, and the winners of the last two finished months. The record starts there.
+- The Dashboard has a Team badges card, also for people with a saved layout, at its end; Customize dashboard hides it. Past winners are folded under it.
+- Reps find Your badges on Stats → Me, and a note on the Dashboard after a 100% day. Nobody is emailed.
+- Managers find a Badges table on Stats → Team, under the per-rep table, and a mark beside each 100% day when one day is picked. A new 100% day can show its mark up to an hour before the table counts it.
+- Log coaching → Praise has a tick box for the Positive review badge. Voiding the praise takes the badge back.
+- Two people on the roster with one name earn no badge from call data.
+- **To check once after the deploy:** S283.
+
+
 ## 2026-12-24 — 28post Batch 8 (handbook sections on a coaching item)
 
 Adds NO Script Property, tab, trigger or toggle. One column, `HandbookJson`, appears by itself at the end of the `Coaching` tab in the Employee Docs spreadsheet. Only Team Tools needs a push and a New version (it deploys with Batches 1–7; the handbook app's copies did not change). **What the operator will notice:**
