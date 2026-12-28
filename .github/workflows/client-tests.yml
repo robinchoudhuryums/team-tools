@@ -188,6 +188,14 @@ jobs:
           node build.mjs
           node shoot.mjs --ci
 
+      # X2: every shot above is drawn on one fixed working day (X1), which hides
+      # what only a weekend shows. The same gate on the Sunday after that day; its
+      # shots and report go in a folder of their own (shots/<date>/).
+      - name: Shoot the CI subset again, as of a Sunday
+        if: ${{ !cancelled() }}
+        working-directory: test/visual
+        run: UMS_SHOT_DATE=weekend node shoot.mjs --ci
+
       # T1: the onboarding tour walked per role (admin, manager, Spanish, CSR,
       # phone) and as someone who saw version 1 — fails on a step whose
       # target never appears (the engine would silently skip it).
@@ -224,3 +232,30 @@ jobs:
             test/visual/tour-report.json
             test/visual/shots/
           retention-days: 7
+
+  # X2 (ST2, FO-28-11): both harnesses again with every clock moved — 45 days on,
+  # and on the next Sunday. A test that types a date and compares it with the real
+  # "today" passes when it is written and fails weeks later, on a commit that has
+  # nothing to do with it; this finds it on the commit that adds it. One job per
+  # day, so a red one names its day; the last line of its log says how to repeat it.
+  moved-dates:
+    runs-on: ubuntu-latest
+    env:
+      TZ: America/Chicago
+    strategy:
+      fail-fast: false
+      matrix:
+        day: ['+45', 'sunday']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Run both harnesses with the clock moved (${{ matrix.day }})
+        run: node test/client/moved-dates.js ${{ matrix.day }}

@@ -31,6 +31,7 @@ instance and run the editor suite nightly.**
 | RM-1 | Stand up the DEV instance and set `INSTANCE_IS_PROD=true` on production. Then run the full editor suite nightly on DEV. | Owed since cycle 19. It blocks FO-26-20/29/34/38/41/64/87 and INV-08 / INV-11 (FO-26-54), FO-28-61 (the editor cases Cycle 28 F66(d) left for DEV), and Cycle 28 F74 (how long the nightly reconcile and diagnostics purge hold the project lock at real volumes — measure on DEV before moving either; the operator, 2026-12-17). | S code, M operator time | open |
 | FO-27-6 | Teach the stale-cache-key pin (INV-472) the elided `…_vN` form, or ban it in a row. | INV-431 called `…_v6` current for a cycle while the code moved on. | S (~1 h) | open |
 | FO-26-115 | The per-day coverage cap (each day counts at most as many notes as calls). | Team Metrics reads a window's calls as one total, so it needs per-day data. | M | dropped (the operator, 2026-12-17: no per-day cap; the 100% cap and the filler rule stand) |
+| RM-4 | An audit row for each cross-rep note read, and a "my team" filter in Team Notes (Cycle 28 scan, G5). | A manager's search, day view and thin-note list read other reps' notes, which name patients, and write nothing to the AuditLog. The row carries who, which rep or "all", and how many — never a query or a name. Roster column M already says who is on whose team. | S–M | open |
 
 ## Tier 2 — Medium-term (weeks to months)
 
@@ -41,6 +42,11 @@ instance and run the editor suite nightly.**
 | FO-26-54 | Derived nets for INV-08 (every manager mutator writes an audit row with the caller's email) and INV-11 (no non-manager endpoint takes an employee id). | Both are UNVERIFIABLE today: spot-checked, not netted. | M (~2 days) | open |
 | FO-26-96 | Editable Employee Docs drafts. | The broad scan's G4: the remaining gap in the documents workflow. | M (2–3 days) | open |
 | IA1 | The idle alert's threshold as an Admin setting, and a shell-level manager notice. | Carried from STATE's roadmap line; `IDLE_ALERT_MIN` is a constant today. | S–M | open |
+| RM-5 | An admin view of who switched off which email, and a floor of one recipient per alert stream (scan, G3). | A stream every manager has switched off has no reader and nobody is told. Today only the delivery log shows it, after the fact. | S–M | open |
+| RM-6 | Reopen a resolved Spanish request, and say on a card when something newer arrived (scan, G2). | Cycle 28 (F22, F24) refuses a press on an out-of-date card, but a wrong resolve still cannot be undone. | S–M | open |
+| RM-7 | The QA queue: paging, a search, and a Deleted view (scan, G1). | Cycle 28 (F46, F47) opens any recording by its id and says when the list was cut; a manager still cannot browse or search past the newest 200, or find a deleted recording except through the Log. | M | open |
+| RM-8 | One helper for every payload a rep is sent, with a derived pin (scan, ST3). | g33 broke three times by copy-then-delete. Cycle 28 (F29) made the Stats team figures an allow-list behind a floor of three people; the other rep payloads are not held to one. | S–M | open |
+| RM-9 | One "act on what you saw" rule for presses (scan, ST5). | The six cases it was proposed for (F3, F6, F15, F22, F24, F25) were each fixed on their own in Cycle 28, so it is now about the next one, not a live fault. Weigh it when a new case appears. | M | open |
 
 ## Tier 3 — Long-term (months+)
 

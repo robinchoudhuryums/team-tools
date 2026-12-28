@@ -64380,6 +64380,149 @@ test('28post B10: the managers\' summary — each badge counted inside the dates
   assert.ok(/could not be read: no sheet/.test(ask('2026-12-01', '2026-12-31', M, true).error), 'g128');
 });
 
+console.log('\n28post X1 — the screenshot checks on one fixed date (FO-28-65, FO-28-87)');
+
+const X1_VIS = path.join(__dirname, '../visual');
+const X1_CLOCK = require(path.join(X1_VIS, 'shot-clock.cjs'));
+// Line comments only: shoot.mjs's strings hold `/*` (a route's glob), which the block stripper reads as a comment.
+const x1Src_ = (f) => fs.readFileSync(path.join(X1_VIS, f), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '');
+test('X1: the day every shot is drawn on is a fixed midweek working day, later than every date typed into the fixtures; a run can be moved and a scenario\'s own day stays put; a day that is not real is refused (driven)', () => {
+  const day = (own, env) => X1_CLOCK.shotDate(own, env).toISOString();
+  assert.strictEqual(day(undefined, {}), X1_CLOCK.SHOT_DATE + 'T12:00:00.000Z', 'the clock on the wall is never read');
+  assert.strictEqual(day(undefined, { UMS_SHOT_DATE: '2027-01-02' }).slice(0, 10), '2027-01-02');
+  assert.strictEqual(day('2026-12-14', { UMS_SHOT_DATE: '2027-01-02' }).slice(0, 10), '2026-12-14', 'a scenario that needs a working day keeps it');
+  // X2: CI's second gate. Derived from SHOT_DATE, so moving that on moves the weekend with it.
+  const wk = new Date(day(undefined, { UMS_SHOT_DATE: 'weekend' }));
+  assert.ok(wk.getUTCDay() === 0 && wk > new Date(X1_CLOCK.SHOT_DATE) && wk - new Date(X1_CLOCK.SHOT_DATE) < 7 * 864e5, '"weekend" is the Sunday after');
+  ['2027-02-30', '2027-1-2', 'tomorrow', '2027-01-02T09:00:00Z'].forEach((bad) => assert.throws(() => day(undefined, { UMS_SHOT_DATE: bad }), /not a date to draw on/, bad));
+  const dow = new Date(X1_CLOCK.SHOT_DATE + 'T12:00:00Z').getUTCDay();
+  assert.ok(dow >= 2 && dow <= 4, 'Tuesday to Thursday: a working day with one behind it and one ahead');
+  const typed = ['mock.js', 'shoot.mjs'].flatMap((f) => x1Src_(f).match(/\b20\d\d-[01]\d-[0-3]\d\b/g) || []);
+  assert.ok(typed.length >= 30, 'the typed dates were read: ' + typed.length);
+  assert.deepStrictEqual(typed.filter((d) => d > X1_CLOCK.SHOT_DATE), [], 'a fixture dated after the day drawn is in the future on camera — move SHOT_DATE on');
+});
+test('X1: every visual tool that freezes the page\'s clock takes the day from shot-clock.cjs, before it seeds "already warned today"; a shot of the Team Punches pencil names a weekday (derived)', () => {
+  const tools = fs.readdirSync(X1_VIS).filter((f) => /\.mjs$/.test(f)).map((f) => [f, x1Src_(f)]).filter(([, src]) => /clock\.install\(/.test(src));
+  assert.deepStrictEqual(tools.map(([f]) => f).sort(), ['probe.mjs', 'shoot.mjs', 'tour-check.mjs']);
+  tools.forEach(([f, src]) => {
+    const at = src.indexOf('clock.install('), v = /clock\.install\(\{ time: (\w+) \}\)/.exec(src);
+    assert.ok(v && new RegExp('const ' + v[1] + ' = shotDate\\(').test(src), f + ' reads the wall clock');
+    assert.ok(at < src.indexOf("'umsTzWarnedDay'"), f + ' seeds "today" before the clock is set');
+  });
+  const lines = fs.readFileSync(path.join(X1_VIS, 'shoot.mjs'), 'utf8').split('\n').filter((l) => /uncovered: \[[^\]]*data-tcal-edit/.test(l));
+  assert.strictEqual(lines.length, 2);
+  lines.forEach((l) => {
+    const m = /day: '(\d{4}-\d\d-\d\d)'/.exec(l), dow = m && new Date(m[1] + 'T12:00:00Z').getUTCDay();
+    assert.ok(dow >= 1 && dow <= 5, 'THE REGRESSION: on a weekend there is no pencil and CI is red: ' + l.slice(0, 60));
+  });
+});
+
+console.log('\n28post X2 — both harnesses on another day (ST2, FO-28-11)');
+
+const X2_MOVED = require('./moved-dates.js');
+// A child of its own, on the real clock: this harness may itself be running with a moved one.
+const x2Env_ = (more) => {
+  const env = Object.assign({}, process.env, { NODE_OPTIONS: '' }, more);
+  ['UMS_CLOCK_SHIFT_SEEN', 'UMS_CLOCK_SHIFT_MS'].forEach((k) => { if (!more || !(k in more)) delete env[k]; });
+  return env;
+};
+const x2Node_ = (args, more) => require('child_process').spawnSync(process.execPath, args, { cwd: path.join(__dirname, '../..'), env: x2Env_(more), encoding: 'utf8' });
+test('X2: the day to run on — 45 days on, the next Sunday, or a named day, by the local calendar and at the time of day it is now; anything else is refused (driven)', () => {
+  const show = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()].join(' ');
+  const on = (asked, now) => show(X2_MOVED.movedTo(asked, now));
+  // In a zone that HAS a clock change, whatever this machine's is: in UTC the next-to-last case proves nothing.
+  const tz = process.env.TZ; process.env.TZ = 'America/Chicago';
+  try {
+  const mon = new Date(2026, 11, 28, 23, 40);
+  assert.ok(new Date(2027, 0, 1).getTimezoneOffset() !== new Date(2027, 6, 1).getTimezoneOffset(), 'the zone took');
+  assert.strictEqual(on('+45', mon), '2027 2 11 23 40');
+  assert.strictEqual(on('sunday', mon), '2027 1 3 23 40');
+  assert.strictEqual(on('sunday', new Date(2027, 0, 3, 9, 0)), '2027 1 10 9 0', 'on a Sunday, the one after — today is already covered');
+  assert.strictEqual(on('sunday', new Date(2027, 0, 2, 9, 0)), '2027 1 3 9 0');
+  assert.strictEqual(on('+45', new Date(2027, 1, 1, 23, 40)), '2027 3 18 23 40', 'across a clock change it is still 45 days on, not the day after');
+  assert.strictEqual(on('2027-02-28', mon), '2027 2 28 23 40');
+  ['2027-02-30', 'tomorrow', '45', '', '2027-2-1'].forEach((bad) => assert.throws(() => X2_MOVED.movedTo(bad, mon), /not a day to run on/, bad));
+  } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+test('X2: a run counts as passed only when it exited clean, printed a summary with no failure, and ran on the day asked for (driven)', () => {
+  const mark = '[clock-shift] every clock reads 2027-02-11\n';
+  const v = (o) => X2_MOVED.verdict('2027-02-11', Object.assign({ code: 0, stdout: '  ✓ a\n\n3 passed, 0 failed\n\n', stderr: mark }, o));
+  assert.strictEqual(v({}).ok, true);
+  const no = (o, why) => { const r = v(o); assert.ok(r.ok === false && why.test(r.why), JSON.stringify(o) + ' → ' + r.why); };
+  no({ stderr: '' }, /did not run on that day/);
+  no({ stderr: mark.replace('02-11', '01-03') }, /did not run on that day/);
+  no({ stdout: '  ✓ a\n' }, /before its summary/);
+  no({ stdout: '3 passed, 1 failed\n', code: 1 }, /3 passed, 1 failed/);
+  no({ stdout: '3 passed, 1 failed\n' }, /1 failed/);
+  no({ code: 1 }, /3 passed/);
+  no({ stdout: '0 passed, 0 failed\n' }, /0 passed/);
+  const txt = X2_MOVED.failureText({ stdout: 'sect\n  ✓ good\n  ✗ bad\n      because\n\n+ more\n  ✓ good two\n  ✗ last\n\n2 passed, 2 failed\n', stderr: 'chatter' });
+  assert.strictEqual(txt, '✗ bad\n      because\n\n+ more\n  ✗ last', 'the failures alone, message and all');
+  assert.strictEqual(X2_MOVED.failureText({ stdout: '  ✓ good\n', stderr: 'Error: boom' }), '✓ good\n\nError: boom', 'a run that died shows its end');
+});
+testNeedsDeps(['jsdom'], 'X2: a test that ages is caught 45 days early, in each of the three clocks, and the failure names the day and how to repeat it; the same test passes on the day it was written (driven over planted tests)', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'x2-'));
+  try {
+    // PLANT is a date typed into a test: next week, as seen from the real today.
+    const plant = path.join(dir, 'planted.js');
+    fs.writeFileSync(plant, "const vm = require('vm'); const { JSDOM } = require(" + JSON.stringify(require.resolve('jsdom')) + ");\n" +
+      "let pass = 0, fail = 0; const t = (n, ok) => { if (ok) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + '\\n      it aged'); } };\n" +
+      "const by = new Date(process.env.PLANT).getTime();\n" +
+      "t('own clock', new Date().getTime() < by);\n" +
+      "t('own clock, called', new Date(Date()).getTime() < by);\n" +
+      "t('vm clock', vm.runInContext('Date.now()', vm.createContext({})) < by);\n" +
+      "t('window clock', vm.runInContext('new Date().getTime()', new JSDOM('', { runScripts: 'outside-only' }).getInternalVMContext()) < by);\n" +
+      "t('a typed date is itself', new Date('2026-01-02T03:04:05Z').toISOString() === '2026-01-02T03:04:05.000Z' && new Date(0) instanceof Date && new Date(2026, 0, 2).getDate() === 2 && Date.UTC(1970, 0, 2) === 864e5);\n" +
+      "console.log('\\n' + pass + ' passed, ' + fail + ' failed\\n'); process.exit(fail ? 1 : 0);\n");
+    const go = "process.env.PLANT = new Date(Date.now() + 7 * 864e5).toISOString();" +
+      "require('./test/client/moved-dates.js').main([process.argv[1]], { suites: [{ name: 'planted', file: " + JSON.stringify(plant) + " }] }).then((ok) => process.exit(ok ? 0 : 1));";
+    const aged = x2Node_(['-e', go, '+45']);
+    assert.strictEqual(aged.status, 1, aged.stdout + aged.stderr);
+    ['own clock', 'own clock, called', 'vm clock', 'window clock'].forEach((n) => assert.ok(aged.stdout.indexOf('✗ ' + n + '\n      it aged') >= 0, 'THE REGRESSION: the ' + n + ' stayed on today:\n' + aged.stdout));
+    assert.ok(!/✗ a typed date/.test(aged.stdout), 'a date built from a value does not move');
+    const last = /FAIL {2}planted on (\w+) (\d{4}-\d\d-\d\d): 1 passed, 4 failed\n {6}repeat it: node test\/client\/moved-dates\.js (\S+)\n/.exec(aged.stdout);
+    assert.ok(last && last[2] === last[3], 'the last line names the day and the command:\n' + aged.stdout);
+    const today = x2Node_(['-e', go, '+0']);
+    assert.ok(today.status === 0 && /PASS {2}planted on .*: 5 passed, 0 failed/.test(today.stdout), 'which is why nothing said so when it was written:\n' + today.stdout + today.stderr);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+testNeedsDeps(['jsdom'], 'X2: a clock that did not move stops the run by name, for each of the clocks — a moved run that tests today would pass (driven); so does a shift that is not a number', () => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'x2-'));
+  try {
+    const run = (stub, ms) => {
+      const f = path.join(dir, 'stub.js'); fs.writeFileSync(f, stub);
+      return x2Node_(['-r', f, '-r', path.join(__dirname, 'clock-shift.js'), '-e', 'console.log("RAN")'], { UMS_CLOCK_SHIFT_MS: ms });
+    };
+    const far = String(45 * 864e5), refused = (r, which) => assert.ok(r.status !== 0 && !/RAN/.test(r.stdout) && r.stderr.indexOf('REFUSED — ' + which + ' clock did not move') >= 0, which + ' was let through:\n' + r.stdout + r.stderr);
+    const fine = run('', far);
+    assert.ok(fine.status === 0 && /RAN/.test(fine.stdout) && /every clock reads/.test(fine.stderr), 'nothing in the way: it runs\n' + fine.stderr);
+    refused(run("const vm = require('vm'), real = vm.createContext, M = require('module'), load = M._load; M._load = function (n) { return n === 'jsdom' ? { JSDOM: function () { this.getInternalVMContext = () => real({}); } } : load.apply(this, arguments); };", far), "a jsdom window's");
+    refused(run("const vm = require('vm'), real = vm.createContext; Object.defineProperty(vm, 'createContext', { get: () => real, set: () => {} });", far), "a vm context's and a new context's and a jsdom window's");
+    refused(run("const vm = require('vm'); vm.runInThisContext = () => {};", far), "this realm's");
+    ['', 'soon', 'NaN'].forEach((ms) => assert.ok(/is not a number of milliseconds/.test(run('', ms).stderr), 'a shift of "' + ms + '"'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('X2: CI runs both harnesses on each of the moved days, one job a day that never cancels the other, and shoots its screen subset on a working day and on a Sunday (derived from the workflow)', () => {
+  const wf = fs.readFileSync(path.join(__dirname, '../../.github/workflows/client-tests.yml'), 'utf8');
+  const job = wf.slice(wf.indexOf('\n  moved-dates:'));
+  assert.ok(wf.indexOf('\n  moved-dates:') > 0 && /fail-fast: false/.test(job) && /TZ: America\/Chicago/.test(job));
+  const days = JSON.parse((/\n {8}day: (\[.*\])/.exec(job) || [])[1].replace(/'/g, '"'));
+  assert.deepStrictEqual(days, ['+45', 'sunday'], 'a month on, and a day off');
+  days.forEach((d) => X2_MOVED.movedTo(d, new Date()));
+  assert.ok(/run: npm ci\n[\s\S]*run: node test\/client\/moved-dates\.js \$\{\{ matrix\.day \}\}\n/.test(job), 'the day reaches the runner');
+  const src = fs.readFileSync(path.join(__dirname, 'moved-dates.js'), 'utf8');
+  const suites = /const SUITES = \[([\s\S]*?)\];/.exec(src)[1];
+  assert.ok(/'run\.js'/.test(suites) && /'dom', 'runDom\.js'/.test(suites), 'both harnesses');
+  const vis = wf.slice(wf.indexOf('\n  visual-layout:'), wf.indexOf('\n  moved-dates:'));
+  const gates = [...vis.matchAll(/^.*node shoot\.mjs --ci.*$/gm)].map((m) => m[0].trim());
+  assert.strictEqual(gates.length, 2);
+  assert.ok(gates.some((g) => /^node/.test(g)) && gates.some((g) => /UMS_SHOT_DATE=weekend node/.test(g)), 'the fixed day and the Sunday: ' + gates.join(' | '));
+  // The second gate must not write over the first one's evidence: a moved run has its own folder.
+  const shoot = x1Src_('shoot.mjs');
+  assert.ok(/const MOVED = RUN_DAY !== SHOT_DATE;/.test(shoot) && /const OUT = MOVED \? path\.join\(HERE, 'shots', RUN_DAY\) : path\.join\(HERE, 'shots'\);/.test(shoot) && /path\.join\(MOVED \? OUT : HERE, 'report\.json'\)/.test(shoot));
+  assert.ok(/drawn on ' \+/.test(shoot), 'and the verdict names the day');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

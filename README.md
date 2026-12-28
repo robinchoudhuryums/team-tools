@@ -307,7 +307,8 @@ time), the check that the handbook app's copies are current
 handbook build, the counts block and the cycle close-out check
 (`scripts/cycle-closeout.mjs --check`), on every push and PR; a second job runs
 the visual subset above, walks the onboarding tour and checks every handbook
-screen with axe and the contrast sweep. These are the project's only automated checks — a
+screen with axe and the contrast sweep; and a third runs both harnesses with the
+clock moved — 45 days on, and on the next Sunday (`npm run test:moved`). These are the project's only automated checks — a
 batch is green when the run on its pushed commit is. (The zero-install steps
 deliberately run before `npm ci`: a registry or jsdom-resolution failure must
 not stop the only checks that need no dependencies from running at all.)

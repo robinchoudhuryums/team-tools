@@ -13,6 +13,7 @@
 //   node tour-check.mjs csr                        (only runs whose name contains "csr")
 import { chromium } from 'playwright';
 import { chromiumPath } from './chromium-path.cjs';   // F74 (cycle 26): the ONE resolver for every script here
+import { shotDate } from './shot-clock.cjs';   // X1: the one day every shot is drawn on
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
@@ -49,9 +50,9 @@ async function openPage(vp, seen) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
-  await page.addInitScript((s) => { try { localStorage.clear(); localStorage.setItem('umsTimeClockMode', 'light'); localStorage.setItem('umsTour', JSON.stringify({ seenVersion: s })); localStorage.setItem('umsTzWarnedDay', new Date().toLocaleDateString('sv-SE')); } catch (e) {} }, seen);
-  const fake = new Date(); fake.setUTCHours(9, 0, 0, 0);
+  const fake = shotDate(); fake.setUTCHours(9, 0, 0, 0);
   await page.clock.install({ time: fake });
+  await page.addInitScript((s) => { try { localStorage.clear(); localStorage.setItem('umsTimeClockMode', 'light'); localStorage.setItem('umsTour', JSON.stringify({ seenVersion: s })); localStorage.setItem('umsTzWarnedDay', new Date().toLocaleDateString('sv-SE')); } catch (e) {} }, seen);
   await page.goto(PAGE, { waitUntil: 'load' });
   await page.waitForTimeout(1200);
   return { ctx, page, errors };

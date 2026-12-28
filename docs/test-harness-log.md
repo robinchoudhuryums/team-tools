@@ -5779,3 +5779,21 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **FO-28-84, the same day:** the shape was looked for everywhere a whole file meets a pattern. Two could fail inside their own limits — the emailed copy of a document (10 MB) and a stored employee PDF (4 MB) — and both now walk the text. Measured: the pattern overflows at 4,194,579 characters, about 3 MB of file. The "FO-28-84" pin drives both without regexp optimisation; each old pattern, put back alone, fails it. FO-28-85 is the one left with a thin margin.
 - **FO-28-80, FO-28-82, FO-28-85, the same day:** the archive pin runs the real nightly job with the real mover, two rows a run, so a kept note that spent the budget would hold up the ones behind it. The recording pin runs without regexp optimisation, like FO-28-84's. The chip is asserted on both its class and `aria-checked`: the harness had read only the second, which was right while nothing looked chosen. Six deliberate breaks, all caught.
 - **FO-28-83, the same day:** the coaching drawer on a phone was reported as BOTTOM SAME AS MAIN. The note guessed the measure ignored the overlay's own scroller; it did not. The drawer fits the window exactly, so nothing in it scrolls, and the measure then scrolled the page it hides. A dialog with an opaque box over every edge of the window, and no scroller, is now its own bottom. Old and new were asked on the same page over all 172 small-screen scenarios: this one differs, and its old second shot was byte for byte the first.
+
+## 28post X1 — the screenshot checks on one fixed date (2026-12-28)
+
+- **What was wrong:** the page's clock was frozen to an hour, but on the day the tool ran. The CI gate failed on every Saturday and Sunday — measured on 17 dates — because nobody has punched on Team Punches and there is no pencil to find (FO-28-87). FO-28-65 had recorded the class: a low-contrast row measurable on 2 days of 29.
+- **What changed:** `test/visual/shot-clock.cjs` holds the one day; `shoot.mjs`, `probe.mjs` and `tour-check.mjs` read it. The clock is installed before "already warned today" is seeded, which used the real date and only worked while the two were the same day.
+- **`manage-dark-wide` is drawn on a Monday,** the one weekday that shows the flagged row FO-28-27 was about.
+- **Pins:** two "X1:" tests, broken nine ways, all caught.
+- **Run:** the whole matrix on the fixed day, no finding; the CI gate again dated Saturday 2027-01-02, which passed; the tour, contrast and handbook accessibility checks.
+- **Not covered:** `print-check.mjs` and the other tools that freeze no clock still draw today; they are run by hand.
+
+## 28post X2 — both harnesses on another day, in CI (2026-12-28)
+
+- **What was missing:** two classes of test were only ever found by a hand-run preload that nobody else had — one that ages past a typed date (Cycle 28 F63) and one red on certain days of the week (FO-28-13). Nothing in the repository repeated the check (FO-28-11).
+- **What changed:** `test/client/clock-shift.js` moves this realm's clock, every vm context's and every jsdom window's, and refuses to run if any stayed; `test/client/moved-dates.js` runs both harnesses on a day and names it when one fails. CI's `moved-dates` job runs them 45 days on and on the next Sunday; the screenshot gate runs again as of a Sunday, its shots in a folder of their own.
+- **Pins:** five "X2:" tests, broken seventeen ways, all caught. One was not at first: "45 days, not 45 × 24 hours" proved nothing in a container on UTC, which has no clock change, so the test now sets a zone that has one.
+- **Proved on the real harnesses:** a test good until 20 days on, planted in each, passed that day and failed 45 days on, by name.
+- **Dropped from the plan:** a fixed "today" for the DOM harness. A fixed day hides the tests that age.
+- **Not covered:** the editor suite, which runs on Google's own clock; and the time of day, which a moved run keeps.
