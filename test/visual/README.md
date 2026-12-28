@@ -202,7 +202,8 @@ Playwright's own managed download.
   its end gets no second frame, and a stale `-bottom.png` is removed. The
   report's `bottom` says what moved and by how much; a frame byte-identical to
   the main one is printed under BOTTOM SAME AS MAIN and is a CI finding,
-  `bottomSame`.
+  `bottomSame`. A dialog that hides the whole window and has nothing
+  to scroll is its own bottom, so it gets no second frame (FO-28-83).
 - **Error-state scenarios** (cycle-17 batch ⑦): a scenario whose query is
   `?failrpc=name1,name2` makes the mock invoke the FAILURE handler for those
   RPCs instead of resolving, so the `errorStateHtml_` paths (A12/INV-175 —

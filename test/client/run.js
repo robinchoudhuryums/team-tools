@@ -62443,6 +62443,17 @@ test('F84: the matrix\'s second shot scrolls the box that SCROLLS — it scrolle
   p = b13Page_({ pageH: 2000, els: [
     { id: 'pop', className: 'overlay open', dialog: true, cs: { overflowY: 'visible', display: 'flex', visibility: 'visible' }, rect: R(0, 0, 390, 400) }] });
   assert.deepStrictEqual(p.run(), { what: 'the page', moved: 1156 });
+  // FO-28-83: the coaching drawer on a phone — it fits, so nothing in it scrolls, and it HIDES the page: scrolling that repeats the shot.
+  const drawer = (bg, rect) => b13Page_({ pageH: 2189, els: [
+    { id: 'host', className: 'overlay open drawer-host', dialog: true, cs: { overflowY: 'visible', display: 'flex', visibility: 'visible', backgroundColor: 'rgba(0, 0, 0, 0.6)' }, rect: R(0, 0, 390, 844) },
+    { id: 'panel', className: 'modal drawer', parent: 'host', scrollHeight: 844, clientHeight: 844, rect: rect || R(0, 0, 390, 844), cs: { overflowY: 'auto', display: 'flex', visibility: 'visible', backgroundColor: bg } }] });
+  ['rgb(16, 20, 28)', 'oklab(0.2 0 0)', 'color(srgb 0.1 0.1 0.1)'].forEach((bg) => {
+    p = drawer(bg);
+    assert.deepStrictEqual([p.run(), p.win.scrollY], [null, 0], 'THE REGRESSION: the page behind it was scrolled and the same shot reported: ' + bg);
+  });
+  ['rgba(16, 20, 28, 0.9)', 'oklab(0.2 0 0 / 0.5)', 'rgba(0, 0, 0, 0)', 'transparent'].forEach((bg) => assert.deepStrictEqual(drawer(bg).run(), { what: 'the page', moved: 1345 }, 'the page shows through: ' + bg));
+  [R(20, 120, 370, 620), R(0, 0, 390, 700), R(0, 100, 390, 844), R(40, 0, 390, 844), R(0, 0, 350, 844)].forEach((r) =>
+    assert.deepStrictEqual(drawer('rgb(16, 20, 28)', r).run(), { what: 'the page', moved: 1345 }, 'the page is in view past one edge: ' + JSON.stringify(r)));
   // The CI gate reports a second shot that is still the first.
   const gate = require(path.join(__dirname, '../visual/ci-gate.cjs'));
   assert.deepStrictEqual(gate.findingsOf({ bottom: { what: 'main#hb-main', moved: 0, same: true } }).map((f) => f.kind), ['bottomSame']);
