@@ -37,7 +37,6 @@ instance and run the editor suite nightly.**
 | ID | Item | Why (grounding) | Effort | Status |
 |---|---|---|---|---|
 | FO-26-94 | A purge for the Intake store (PHI). | The broad scan's G1: the one PHI store with no retention tier. The F23 pin turns red when one is built, until its label changes. | M (2–3 days, after a retention decision) | open |
-| RM-2 | Close the lost-update class (FO-26-59, FO-26-72, FO-26-73). | Ten Config saves still replace their whole stored map from the page's copy. A data-table import clears and then writes, and cannot see another admin's import. | M (~2 days) | open |
 | FO-26-104 | Settle Drive: ask IT to allow it for Apps Script, or rebuild Drive embeds, office-file ingest, the embed check and QA Drive sync without it. | The domain disables Drive for Apps Script, so four features run half-alive. | M–L | decision |
 | FO-26-54 | Derived nets for INV-08 (every manager mutator writes an audit row with the caller's email) and INV-11 (no non-manager endpoint takes an employee id). | Both are UNVERIFIABLE today: spot-checked, not netted. | M (~2 days) | open |
 | FO-26-96 | Editable Employee Docs drafts. | The broad scan's G4: the remaining gap in the documents workflow. | M (2–3 days) | open |
@@ -77,3 +76,4 @@ company's source of truth rather than one team's lookup.
 | ID | Item | Done |
 |---|---|---|
 | FO-27-3 | Sweep the test drives for fixed dates inside a today-relative window. | Cycle 28 Batch 2 (F63): the two Day Edit drives that held one compute their date from today, and both harnesses passed with every clock moved 60 days on. The sweep was a one-time run from outside the repository; whether to keep it as a check is FO-28-11 (next audit). |
+| RM-2 | Close the lost-update class (FO-26-59, FO-26-72, FO-26-73). | Cycle 28 Batch 11 (F15): every Admin → Config save sends what its page loaded — maps and sets merge, whole-value cards refuse by name. Cycle 28 Batch 10 (F6, F7): a table import is refused when the table changed after its preview, and writes in place with no clear. |
