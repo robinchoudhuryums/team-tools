@@ -11,9 +11,9 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
-## 2026-12-28 — FO-28-88 (the "audio removed" pill)
+## 2026-12-28 — FO-28-88 and FO-28-89 (QA's pills)
 
-Adds NO operator state. Only Team Tools needs a push and a New version. In QA, the "audio removed" and "deleted" pills no longer cover part of the text above or below them.
+Adds NO operator state. Only Team Tools needs a push and a New version. In QA, the "audio removed", "deleted" and "Skipped" pills no longer cover part of the text above or below them.
 
 ## 2026-12-28 — 28post X5 (replacing damaged audio)
 

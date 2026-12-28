@@ -3102,7 +3102,9 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   opens by 3 px, at every width, and touched the name above it in the queue; one
   `display: inline-block` in the shared rule cured all seven places. It had been
   reported in the queue alone: measure every place a class is used before fixing
-  one. Verify: the "FO-28-88" pin; the overlap itself is measured by probe.
+  one. That measurement also found the queue's "Skipped" pill 3 px over its
+  reason (FO-28-89, the same cure). Verify: the "FO-28-88 + FO-28-89" pin; the
+  overlap itself is measured by probe.
 
   **AMENDED (Cycle 28 F88, 2026-12-16 — FO-26-66): a table whose first
   column names the row.** Team Metrics' Team table is 1474px of figures in a
