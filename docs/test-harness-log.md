@@ -5821,3 +5821,8 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **The change-over is one entry in the write log** (`write:QaUploadParts:r2c1x6`), so a second write of ids fails the pin.
 - **The race** is another window's change-over landing in the sandbox's `onLock`, between the damage read and the lock.
 - **A mock variant, `audiobad`**, makes the visual page's player answer as the server does for a missing piece. A variant's entry must be a function.
+
+## FO-28-88 + FO-28-89 — a pill drawn over the lines beside it (2026-12-28)
+
+- **Measured, then pinned.** `probe.mjs` compared each pill's box with the text lines beside it, in the queue, the open review, the Log and My Reviews at 390, 1100 and 1440 px, before and after. No harness lays out text, so the pin holds the CSS rule and says so.
+- The matrix has no measure for this: a pill 3 px over a line of text reports nothing.

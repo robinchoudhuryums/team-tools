@@ -3095,6 +3095,17 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   column where only the columns do. Verify: INV-564 + the `covered`
   scenarios (INV-566).
 
+  **AMENDED (FO-28-88, 2026-12-28): an eighth — an inline pill adds no height to
+  its line.** The padding and border of an inline element are drawn but not laid
+  out, so a pill at the start of a note, or wrapped to its own line, covers its
+  neighbours. QA's "audio removed" pill covered the second line of the note it
+  opens by 3 px, at every width, and touched the name above it in the queue; one
+  `display: inline-block` in the shared rule cured all seven places. It had been
+  reported in the queue alone: measure every place a class is used before fixing
+  one. That measurement also found the queue's "Skipped" pill 3 px over its
+  reason (FO-28-89, the same cure). Verify: the "FO-28-88 + FO-28-89" pin; the
+  overlap itself is measured by probe.
+
   **AMENDED (Cycle 28 F88, 2026-12-16 — FO-26-66): a table whose first
   column names the row.** Team Metrics' Team table is 1474px of figures in a
   366px wrapper on a phone and a 1192px one on a desk; scrolled to a figure,

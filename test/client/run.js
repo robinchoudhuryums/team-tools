@@ -64929,6 +64929,18 @@ test('X5: the mailbox is read for damage before the lock, never under it, and wh
   assert.deepStrictEqual(x.plays(), X5_WHOLE);
 });
 
+// FO-28-88. A pin on the RULE: how high a line is needs a browser (test/visual/probe.mjs measured it; no harness here lays out text).
+test('FO-28-88 + FO-28-89: the "audio removed" / "deleted" pill and the status pill make their own line as tall as they are, and in the queue the first can wrap under the name with a gap', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8');
+  const rule = (sel) => { const m = src.split('\n').filter((l) => l.trim().startsWith(sel + ' {')); assert.strictEqual(m.length, 1, sel + ': ' + m.length + ' rules'); return m[0]; };
+  assert.ok(/\{ display: inline-block;/.test(rule('.qa-gone-pill')), 'an inline pill\'s padding and border draw over the lines beside it');
+  assert.ok(/\{ display: inline-block;/.test(rule('.qa-status')), 'FO-28-89: "Skipped" stands over its reason');
+  assert.ok(/\{ margin: 3px 0 0; \}/.test(rule('.qa-rec-table .qa-gone-pill')));
+  assert.ok(!/display:/.test(rule('.qa-gone-pill.soon')), 'one rule says how the pill sits');
+  const cell = src.slice(src.indexOf("key: 'name', label: 'Recording'"), src.indexOf("key: 'agent', label: 'Agent'"));
+  assert.ok(cell.includes("? ' <span class=\"qa-gone-pill\">audio removed</span>'"), 'the space is where it wraps, and the gap when it does not');
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);
