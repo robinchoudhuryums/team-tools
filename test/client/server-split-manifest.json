@@ -6816,6 +6816,130 @@
     "cnEscHeal_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 7: the OOP items' pictures in the order email",
+   "added": [
+    "OOP_EMAIL_PICS_MAX_BYTES",
+    "oopDropPicRows_",
+    "oopImagesServe_",
+    "oopOrderPictures_",
+    "oopPicCid_",
+    "oopPicRowHtml_"
+   ],
+   "removed": [],
+   "changed": [
+    "emailFromCallNote",
+    "getOopItemImages",
+    "oopOrderVerify_",
+    "renderOopSheetOrderHtml_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-23",
+   "why": "28post Batch 8: handbook sections on a coaching item — the trailing HandbookJson column, coachHandbookResolve_/Pick_/Read_/Num_, createCoaching finds each section before the lock",
+   "added": [
+    "COACH_HANDBOOK_MAX",
+    "coachHandbookNum_",
+    "coachHandbookPick_",
+    "coachHandbookRead_",
+    "coachHandbookResolve_"
+   ],
+   "removed": [],
+   "changed": [
+    "CO",
+    "COACH_HEADERS",
+    "COACH_TEXT_IDX",
+    "coachRowToObj_",
+    "createCoaching"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post Batch 9: team badges",
+   "added": [
+    "AWARD_DAY_MIN_CALLS",
+    "AWARD_DAY_WINDOW_DAYS",
+    "AWARD_GEN_CACHE_KEY",
+    "AWARD_HEADERS",
+    "AWARD_LIST_MAX",
+    "AWARD_SEEN_CACHE_KEY",
+    "AWARD_TAB",
+    "AWARD_TEXT_IDX",
+    "AWARD_VIEW_CACHE_SEC",
+    "awardDay100_",
+    "awardDaysDue_",
+    "awardKey_",
+    "awardMonthWinners_",
+    "awardMonthsOwed_",
+    "awardNameIds_",
+    "awardReviewLocked_",
+    "awardReviewRefs_",
+    "awardReviewWithdrawLocked_",
+    "awardTeamBadges",
+    "awardsAppendLocked_",
+    "awardsParse_",
+    "awardsRead_",
+    "awardsViewFor_",
+    "coachMarkBadges_",
+    "getTeamBadges"
+   ],
+   "removed": [],
+   "changed": [
+    "AUTOMATION_ERROR_LABELS",
+    "DASH_WIDGET_IDS",
+    "DIGEST_ERROR_KEYS",
+    "TRIGGER_GROUPS",
+    "TRIGGER_HANDLER_JOB_KEYS",
+    "computeAutomationHealth_",
+    "createCoaching",
+    "getCoachingDashboard",
+    "getMyCoaching",
+    "getTeamMetrics",
+    "voidCoaching"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post Batch 10: the managers' badge summary, past winners and a month's second review",
+   "added": [
+    "awardIdNames_",
+    "awardsSummaryFor_",
+    "getTeamBadgeSummary"
+   ],
+   "removed": [],
+   "changed": [
+    "awardsViewFor_",
+    "getTeamBadges"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post Batch 7 fix: oopOrderPictures_ reads a picture's prefix with a pattern and slices the payload, so a large one cannot overflow the stack",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "oopOrderPictures_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "FO-28-84: a document copy and a stored PDF are checked by walking the text (kbIsB64_, empDocPdfBase64Of_), not by one pattern that overflows the stack past 3 MB",
+   "added": [
+    "kbIsB64_"
+   ],
+   "removed": [],
+   "changed": [
+    "emailEmpDocCopy",
+    "kbImageTabServe_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7008,7 +7132,7 @@
   "AUTOMATION_ERROR_LABELS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "7582710ead0e7fba"
+   "sha": "31d45bf4c51ad77f"
   },
   "AUTOMATION_ERROR_PROP": {
    "file": "00_config.js",
@@ -7059,6 +7183,51 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "68b1c21909dd8987"
+  },
+  "AWARD_DAY_MIN_CALLS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "4c769319a1e0f504"
+  },
+  "AWARD_DAY_WINDOW_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "1ea36ee9cc448073"
+  },
+  "AWARD_GEN_CACHE_KEY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "c92de33382f08704"
+  },
+  "AWARD_HEADERS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "2aaac874de8d9805"
+  },
+  "AWARD_LIST_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "167eca2d7e3ebae7"
+  },
+  "AWARD_SEEN_CACHE_KEY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "7c449c317e64775d"
+  },
+  "AWARD_TAB": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "44f9aca412ae03d3"
+  },
+  "AWARD_TEXT_IDX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "588d11c179ba60f7"
+  },
+  "AWARD_VIEW_CACHE_SEC": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "f2e60844c8d9a6af"
   },
   "BIZ_MAX_SPAN_DAYS": {
    "file": "00_config.js",
@@ -7553,17 +7722,22 @@
   "CO": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "331d808ca09777be"
+   "sha": "078acf0bcb41ea6e"
   },
   "COACH_CADENCE_MAX": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "9501399506be52f2"
   },
+  "COACH_HANDBOOK_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "78505e3eb80f3d40"
+  },
   "COACH_HEADERS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "59ee9880fefb7cd6"
+   "sha": "f7ca0d45471ecbd9"
   },
   "COACH_IMAGES_TAB": {
    "file": "00_config.js",
@@ -7643,7 +7817,7 @@
   "COACH_TEXT_IDX": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c04e4ca8911a33e0"
+   "sha": "5a37f526d1583ac5"
   },
   "COACH_TEXT_MAX": {
    "file": "00_config.js",
@@ -7723,7 +7897,7 @@
   "DASH_WIDGET_IDS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "821dc7b744290e9a"
+   "sha": "6abcdb40a1ced942"
   },
   "DAY_ABBR": {
    "file": "00_config.js",
@@ -7788,7 +7962,7 @@
   "DIGEST_ERROR_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c1cee1774ae3829c"
+   "sha": "7ecab803abf8f3de"
   },
   "DIGEST_LAST_RUN_PROP": {
    "file": "00_config.js",
@@ -9490,6 +9664,11 @@
    "kind": "const",
    "sha": "f4999711dec09515"
   },
+  "OOP_EMAIL_PICS_MAX_BYTES": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "2932ddc12a79e596"
+  },
   "OOP_IMAGES_BATCH": {
    "file": "00_config.js",
    "kind": "const",
@@ -10593,12 +10772,12 @@
   "TRIGGER_GROUPS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c0e2702de536e834"
+   "sha": "38507d47666c66e0"
   },
   "TRIGGER_HANDLER_JOB_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a895a17ffab79072"
+   "sha": "18e86e4e7976fbec"
   },
   "TRIGGER_RUNS_AS_DEPLOYER": {
    "file": "00_config.js",
@@ -11479,6 +11658,86 @@
    "file": "10_core.js",
    "kind": "function",
    "sha": "7b337f74cc7d9175"
+  },
+  "awardDay100_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "b35e717751a86263"
+  },
+  "awardDaysDue_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "1c1d89745177c991"
+  },
+  "awardIdNames_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "54fb843df53017bc"
+  },
+  "awardKey_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "a3fa718ebf51910a"
+  },
+  "awardMonthWinners_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "387c777cace8b74f"
+  },
+  "awardMonthsOwed_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "891e48ef5bde4e4c"
+  },
+  "awardNameIds_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "f3db68a7a9c73d5a"
+  },
+  "awardReviewLocked_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "9b4ff9178a4fd859"
+  },
+  "awardReviewRefs_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "53c8730e36de2280"
+  },
+  "awardReviewWithdrawLocked_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "654e1fa166f961b2"
+  },
+  "awardTeamBadges": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "9c09b4336619de66"
+  },
+  "awardsAppendLocked_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "216fea2bfade2525"
+  },
+  "awardsParse_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "811a5da597e531cc"
+  },
+  "awardsRead_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "6fa24b5e98b6b6a9"
+  },
+  "awardsSummaryFor_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "9564ae0052b5b3b7"
+  },
+  "awardsViewFor_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "e9fa88d589c7643c"
   },
   "biweeklyRangeFor_": {
    "file": "20_timeclock.js",
@@ -12370,6 +12629,26 @@
    "kind": "function",
    "sha": "f89c579b0a9e2df8"
   },
+  "coachHandbookNum_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "199a325936d698c7"
+  },
+  "coachHandbookPick_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "c53669a4cd89e96b"
+  },
+  "coachHandbookRead_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "cc624aa2cba6fab7"
+  },
+  "coachHandbookResolve_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "642b551da5f8f76b"
+  },
   "coachImageItem_": {
    "file": "82_coaching.js",
    "kind": "function",
@@ -12394,6 +12673,11 @@
    "file": "82_coaching.js",
    "kind": "function",
    "sha": "6c2a54d6646faae3"
+  },
+  "coachMarkBadges_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "d31d8f2383dc38ce"
   },
   "coachMedian_": {
    "file": "82_coaching.js",
@@ -12488,7 +12772,7 @@
   "coachRowToObj_": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "76b870e7f808c9c3"
+   "sha": "4cf6f5b1fc4020aa"
   },
   "coachSendMail_": {
    "file": "82_coaching.js",
@@ -12543,7 +12827,7 @@
   "computeAutomationHealth_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "8e7dc3a244d6e79b"
+   "sha": "afec96f14d853014"
   },
   "computeCnEmailHash_": {
    "file": "30_callnotes.js",
@@ -12608,7 +12892,7 @@
   "createCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "079b6c414ebda188"
+   "sha": "2b0a2527cf59807a"
   },
   "createFormToken": {
    "file": "61_forms.js",
@@ -13218,12 +13502,12 @@
   "emailEmpDocCopy": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "da26465dc70d3bd8"
+   "sha": "2677c4bcb8feb92f"
   },
   "emailFromCallNote": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "dfc8a31de45d7396"
+   "sha": "833f45b303e7e26f"
   },
   "empClockNudgesOff_": {
    "file": "20_timeclock.js",
@@ -14013,7 +14297,7 @@
   "getCoachingDashboard": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "6529d77b09470ea4"
+   "sha": "40680d9407b14afe"
   },
   "getCoachingImage": {
    "file": "82_coaching.js",
@@ -14378,7 +14662,7 @@
   "getMyCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "a127f8355bcede91"
+   "sha": "53341cbd18286d5f"
   },
   "getMyDayBreaks": {
    "file": "20_timeclock.js",
@@ -14513,7 +14797,7 @@
   "getOopItemImages": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "1b97c2caa06bce38"
+   "sha": "0e3236b58becb97b"
   },
   "getOopPricingDiagnostics": {
    "file": "70_kb.js",
@@ -14860,6 +15144,16 @@
    "kind": "function",
    "sha": "9e14c1a4f6f948c8"
   },
+  "getTeamBadgeSummary": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "19d9b72101eefe01"
+  },
+  "getTeamBadges": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "e28d2f18161d9cc1"
+  },
   "getTeamCalendar": {
    "file": "20_timeclock.js",
    "kind": "function",
@@ -14868,7 +15162,7 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "171a7ef4ee599124"
+   "sha": "63b239f9e4b7165e"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -15893,7 +16187,7 @@
   "kbImageTabServe_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "7e7c31acdd24dcc9"
+   "sha": "d584595099fe8e60"
   },
   "kbImageUsage_": {
    "file": "70_kb.js",
@@ -15924,6 +16218,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "78177d85b224a962"
+  },
+  "kbIsB64_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "2b5e2ffc820d7379"
   },
   "kbManualBundle_": {
    "file": "70_kb.js",
@@ -16950,6 +17249,11 @@
    "kind": "function",
    "sha": "6818d44e837369fd"
   },
+  "oopDropPicRows_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "16b14edd0f8dcbda"
+  },
   "oopEligibilityCheck_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -17035,6 +17339,11 @@
    "kind": "function",
    "sha": "cd68307fb6f279ce"
   },
+  "oopImagesServe_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "4f63eea6a6bb7ded"
+  },
   "oopMapPlan_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -17090,6 +17399,11 @@
    "kind": "function",
    "sha": "0419fbb6fb70924b"
   },
+  "oopOrderPictures_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "2714464e0802f7b2"
+  },
   "oopOrderTotals_": {
    "file": "70_kb.js",
    "kind": "function",
@@ -17098,7 +17412,17 @@
   "oopOrderVerify_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "d24af0ab1f2dcce7"
+   "sha": "d3c9e7b0d47218d8"
+  },
+  "oopPicCid_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "fa59b20a2c9d382e"
+  },
+  "oopPicRowHtml_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "21959aa3538f006d"
   },
   "oopPolylineOk_": {
    "file": "70_kb.js",
@@ -18358,7 +18682,7 @@
   "renderOopSheetOrderHtml_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "e6276508da13af51"
+   "sha": "a556e07f7c853251"
   },
   "renderResupplyDetailsHtml_": {
    "file": "30_callnotes.js",
@@ -19948,7 +20272,7 @@
   "voidCoaching": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "f068e8d2aab3f052"
+   "sha": "190f6eca3d5e250e"
   },
   "voidDoc": {
    "file": "81_empdocs.js",

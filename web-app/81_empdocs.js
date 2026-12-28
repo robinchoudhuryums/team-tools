@@ -1163,9 +1163,9 @@ function emailEmpDocCopy(docId, opts) {
     if (r.outside.length && opts.outsideOk !== true) {
       return { error: 'Sending outside the company (' + r.outside.join(', ') + ') needs a confirm.', needsConfirm: true, outside: r.outside };
     }
-    const m = /^data:application\/pdf;base64,([A-Za-z0-9+\/=]+)$/.exec(String(opts.pdf || ''));
-    if (!m || m[1].indexOf('JVBERi0') !== 0) return { error: 'The copy did not arrive as a PDF.' };
-    const raw = Utilities.base64Decode(m[1]);
+    const b64 = empDocPdfBase64Of_(opts.pdf);   // FO-28-84: never one pattern over the whole file (F64)
+    if (b64 === null || b64.indexOf('JVBERi0') !== 0) return { error: 'The copy did not arrive as a PDF.' };
+    const raw = Utilities.base64Decode(b64);
     if (raw.length > EMPDOC_COPY_MAX_BYTES) {
       return { error: 'The copy is ' + (Math.round(raw.length / 104857.6) / 10) + ' MB — over the ' + (EMPDOC_COPY_MAX_BYTES / 1048576) + ' MB email limit. Download it and attach it yourself.' };
     }

@@ -3999,6 +3999,8 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   — keyed by nav form and tool, so a badge whose tool the previewed role
   cannot see goes nowhere — and re-renders the star.
 
+**AMENDED (28post Batch 9, operator 2026-12-22): a colleague may be named, with no figure.** The badges tell every rep who answered the most calls in a month and who was named in a review. `getTeammateStatus` gained nothing for it: the badges are their own read (`getTeamBadges`), matched to the cards by name, and its pin still holds the four keys. What rides that read is a name, a kind and a month — `awardsViewFor_` builds each entry field by field, so the tab's count, and a colleague's 100% day, cannot ride along (INV-625).
+
 **AMENDED (Cycle 28 F44, 2026-12-16): a view asks the role it is drawn for now.** View-as "CSR" replaces `empState`'s role flags (`viewAsReapply_`) and redraws, but `clkNeedsYouHtml_` drew the manager's Team half whenever `CLK_TEAM_NEEDS` held an answer — read before the switch — so the CSR preview showed the team's queues under the rep's list. It asks `empState.isManager` at draw time. Verify: "Cycle 28 F44 (driven)" (bitten) (INV-590).
 
 <a id="g100-modals-close-on-escape-through-their-close"></a>
@@ -4679,6 +4681,9 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   text goes onto a new "Recovered text" page. The comparison uses two SERVER
   stamps — a computer clock that is off cannot decide it.
   `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
+  - `umsBadgeNews` — `<empId>|<date>`, the 100% day whose Dashboard note this
+    person put away (28post Batch 9): per person, since two people can share a
+    browser, and per day, so the next one is a new note.
 
   **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
   text (and, since FT1, text held because no page could take it) is kept in
@@ -5174,6 +5179,8 @@ asserts it stays; the mutation bites.
 **A fortieth — a ceiling met by making lines longer (Cycle 28 F75, 2026-12-17).** The D2d pin held CLAUDE.md under 1,000 lines, and the file obeyed it: 999 lines, 246 KB, one index line about 20,000 characters long. Each `/sync-docs` that could not add a line added a clause to an existing one, so the pin was green over exactly the growth it existed to stop. It now measures what a reader pays for — `Buffer.byteLength` under 180,000 — and caps every line of the two index sections at 600 characters, and it fails if either section heading is missing (a renamed heading would otherwise leave the line cap checking nothing). The index was rewritten to rule · trigger · pointer, with the incidents moved behind their Detail links after a coverage check confirmed this file already held them. RULE: a size limit must measure the quantity that grows, not the one that is easiest to count. Verify: D2d and "F75:" (the m9 bite appends clauses to one gotcha line; INV-604).
 
 **A forty-first — a finding that depends on the day it is shot (Cycle 28 Batch 16, FO-28-27, 2026-12-17).** The scan measured Team Punches' "—" on a flagged row at 3.7:1 in dark mode. In this batch it measured clean: on today's date, at Batch 5's own commit, and within three days either side. Sweeping the shot's date fourteen days either way, in a scratch worktree with every clock moved by a preload not in the repository (FO-28-11), found it on two of 29 days (today +4 and +11, both Mondays): only then does the fixture's flagged row fall inside the week the table shows. The fix was re-shot on those two dates. And shooting a dimmed "deciding" row for FO-28-26 reported two low pairs that were the row's faded text — the row was not marked inactive, which was the defect (INV-611). RULES: a matrix finding that will not reproduce is a question about the date before it is a fixed bug; a contrast finding on a faded element asks first whether the element says it is inactive. Verify: the FO-28-27 pin, re-shot on the two failing dates (FO-28-65).
+
+**A forty-second instance — a test that measures from its own clock, one tick before the code reads another (28post Batch 7, 2026-12-23).** The "Cycle 28 F56 (driven)" recap pin set what was owed to exactly fourteen days before the time it started, then asked for "in the last 14 days". The run reads the clock again, and rounds UP, so one millisecond later the span was fourteen days and a millisecond, and the email said 15. It passed when both reads fell in the same millisecond, which is how it got through its own batch and CI, and then failed eight times out of eight. The app is right: a span a moment past fourteen days does reach into a fifteenth. The pin now sets the start half a second inside the fourteenth day. RULE: when code rounds a span measured from "now", a fixture must not sit on the rounding boundary; put it clearly to one side, and pin the boundary itself in a pure test that passes the time in. Verify: "Cycle 28 F56 (driven)".
 
 <a id="g117-a-recovery-is-not-a-prevention"></a>
 - **A recovery is not a prevention, and shipping one can make the other feel

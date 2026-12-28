@@ -5738,3 +5738,42 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Bite-checks:** forty-eight. Forty-three bit at once; one mutation was mis-written, and four showed a pin too weak (the order's Rx answer, tax inside a line's subtotal, a late answer to the same item, the count asked for away from the Log). Pins strengthened, and all bite.
 - **A default can hide a missing assertion:** the Rx answer was never read back in the test because the total alone looked right. Assert the field as well as what it changes.
 - **NOT verified:** nothing ran in a deployed project; S280 was not walked, and the editor suite was not run (two of its tests changed).
+
+## 28post Batch 7 — OOP item pictures in the email and its preview (operator 2026-12-22)
+
+- **Pure:** the "28post B7" pins drive the whole send over a fake store: the pictures read before the lock, one copy of a picture two items share, one unreadable and one past the size limit taken out and named, the store down, both copies of a split send, an order with no pictures reading nothing, and a changed picture refused. A second drives the server finding each picture by name and code whatever the page sends. A third feeds the server's own row to the page's preview reader, so the two cannot drift.
+- **DOM:** the "26post O2" drive now opens the preview: a picture already read is drawn at once, another when it lands, at the size it was drawn at.
+- **Rewritten, not relaxed:** the FO-26-112 one-reader pin counts two writes of the key, still from one helper, and now also counts who reads the index; the F3, O1 and B6 pins load the new functions.
+- **Visual:** two new scenarios (`cn-oop-pics-*`), measured clean. The mock's preview draws the order's items; its second item's picture is missing on purpose.
+- **The mock's email had no colours of its own,** so in dark mode the page's light text fell on the email's light rows and the matrix called it low contrast. The real email sets both; the mock does now.
+- **Fixed on the way:** the "Cycle 28 F56 (driven)" recap pin was red whenever the run took a millisecond longer than the test's own clock (`docs/gotchas.md`, g116).
+- **Bite-checks:** twenty-four. One mutation was mis-written, and one showed the split copies were not pinned with a picture missing. Both corrected, and all bite.
+- **NOT verified:** nothing ran in a deployed project, so no real inbox has shown the picture; S281 was not walked, and the editor suite was not run.
+
+## 28post Batch 8 — handbook sections on a coaching item (operator 2026-12-22)
+
+- **Pure:** the "28post B8" pins drive the match against a small handbook (a section, a part by number, a part by its heading's own link, a repeat, a sixth, a draft, a section that is not there), the whole save over a fake store (the title stored is the handbook's, the audit row carries a count, praise stores none, a handbook that cannot be read logs nothing, and a save with none reads nothing), and a stored cell that is blank or broken reading as none.
+- **DOM:** three "28post B8 DOM" drives — searching, linking, unlinking, a sixth refused and what is sent; a late answer painting nothing, a failed search said as one, and a typed number offering only real parts; and the card's chips opening the section for the manager and the rep.
+- **Updated, not relaxed:** the pins on the Coaching row's width and its plain-text columns count the new last column.
+- **Visual:** four new scenarios (`coaching-handbook-*`), measured clean and looked at. The coaching fixtures now carry the field.
+- **Bite-checks:** ten, all caught. The first two runs proved nothing, because the mutations were written in a form the runner does not take; they were rewritten and run again.
+- **NOT verified:** nothing ran in a deployed project; S282 was not walked, and the editor suite was not run.
+
+## 28post Batches 9 and 10 — team badges and their history (operator 2026-12-22, 2026-12-28)
+
+- **Pure:** the "28post B9" pins drive what earns each badge (29 calls, one missed, a count nobody read, a tie, a shared name, a month that has not closed), the tab read by its latest row, the whole hourly job over a fake store (nothing owed takes no lock, given by another run meanwhile, a busy lock, an unreadable report), the review badge given and taken back with its praise, and what one person is sent. The "28post B10" pins drive the managers' counts (a month's last day, a badge taken back, people who left, the gate, an unreadable tab) and past winners.
+- **DOM:** six drives — the Dashboard's note, card, names and Past winners; none yet against a failed read; See my badges and Your badges; the Praise tick box; and the managers' table arriving before and after the main read, an answer for dates since changed, a failure in its own place, and a rep who neither asks nor has the slot.
+- **Updated, not relaxed:** "two reviews in a month are one badge" now also asks that it says so.
+- **Editor suite:** one new test (`test_coaching_praiseBadgeGivenAndTakenBack`) and one new gate case.
+- **Visual:** fifteen new scenarios (`badges-*`, `coaching-praise-badge-*`), measured clean and looked at. Looking caught what the measures did not: on a phone the managers' table showed one badge of three, the rest behind a sideways scroll. `coaching-praise-badge-dark-mobile` is still listed as having the same bottom as the page behind it (FO-28-83).
+- **Bite-checks:** twenty for Batch 9 (one caught only after its test was tightened) and sixteen for Batch 10, all caught.
+- **A pin that paid for itself:** the first run named an undefined colour token and the new endpoint missing from the editor suite's gate test.
+- **NOT verified:** nothing ran in a deployed project; S283 was not walked, and the editor suite was not run.
+
+## A pin that failed one run in several — the OOP order's pictures (2026-12-28)
+
+- "28post B7: the send" failed in CI on 2026-12-23 and again on the pull request for Batches 7–10, with "Maximum call stack size exceeded"; the same job's second run of it passed. It was not a flake to re-run: `oopOrderPictures_` read each picture with one pattern over the whole payload, the shape Cycle 28 F64 found in the PDF check, and V8 overflows on that past about 4.5 M characters until it has optimised the pattern. The pin feeds it 12 MB on purpose.
+- **Reach in production:** none known — a stored picture is at most 1.5 MB, about 2 M characters. But the function promises never to throw, and this threw outside its guard, so it was the function that changed and not the test.
+- **The pin now also runs it in a child process with regexp optimisation off,** where the old code always fails.
+- **Checked for others:** the whole pure suite was run with `node --no-regexp-optimization`; no other test fails. Run it that way when a pin dies of stack depth once and passes the next time.
+- **FO-28-84, the same day:** the shape was looked for everywhere a whole file meets a pattern. Two could fail inside their own limits — the emailed copy of a document (10 MB) and a stored employee PDF (4 MB) — and both now walk the text. Measured: the pattern overflows at 4,194,579 characters, about 3 MB of file. The "FO-28-84" pin drives both without regexp optimisation; each old pattern, put back alone, fails it. FO-28-85 is the one left with a thin margin.

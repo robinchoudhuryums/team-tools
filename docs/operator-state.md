@@ -1356,7 +1356,8 @@ entry says which it is.
   driven by `TRIGGER_GROUPS` (the ONE source for the dispatcher bodies, the
   derived `RETIRED_TRIGGER_HANDLERS` dedupe list, the install email and the
   TQ pins): `runHourlyJobs` (hourly → `sendCallNotesEodDigest`,
-  `scanDeptRequestReplies` (22post D), `autoAssignSpanishThreadsScheduled`),
+  `scanDeptRequestReplies` (22post D), `sendPayWeekReminders` (P1), `warmCdrMetricsCache` (PF1), `awardTeamBadges`
+  (28post Batch 9), `autoAssignSpanishThreadsScheduled`),
   `runWeeklyDigests` (Friday manager-tz 8am → `sendCallNotesWeeklyDigests`,
   `sendCoachingRecapDigest`), `runNightlyPurges` (daily manager-tz 2am →
   `purgeOldDiagnostics`, `purgeOldQaReviews`, `purgeExpiredFormData`,
@@ -1406,8 +1407,9 @@ entry says which it is.
       and silently omitted the final day's afternoon punches; the export email
       now arrives ~a day later but complete. `isLastBusinessDayOfMonth_` was
       removed with the old gate)
-    - `runHourlyJobs` (hourly — the dispatcher for the two hourly jobs below)
+    - `runHourlyJobs` (hourly — the dispatcher for the hourly jobs `TRIGGER_GROUPS` lists)
     - `sendCallNotesEodDigest` (call-notes, hourly INSIDE `runHourlyJobs` since 2026-09-11 — emails each rep at their local EOD hour)
+    - `awardTeamBadges` (team badges, hourly INSIDE `runHourlyJobs` since 28post Batch 9 — reads the call data only when it or the day has changed; emails nobody)
     - `runWeeklyDigests` (Friday manager-tz 8am — the dispatcher for the two weekly digests)
     - `sendCallNotesWeeklyDigests` (call-notes, Friday manager-tz 8am INSIDE `runWeeklyDigests` since 2026-09-11)
     - `sendCallNotesUrgentDigest` (call-notes, daily manager-tz 8am — recent urgent-flagged notes, since 28post Batch 3 only those still unresolved, and every urgent Dept Request still open however old; sends nothing when none)
@@ -2120,7 +2122,8 @@ entry says which it is.
   A picture that cannot be read is named with why (the address answered 404, not a PNG / JPEG / GIF / WebP, over
   1.5 MB); one read before is kept. **Why a press and not the sheet directly:** a picture placed in a cell is
   served from a Google address tied to the account that deployed the app, so a page is never given it — the
-  OOP Order picker reads the stored copy by its key.
+  OOP Order picker reads the stored copy by its key. **Since 28post Batch 7** the department's email carries the
+  stored copy too, up to 8 MB of pictures in one email; a changed picture reaches the email only after the press.
 
 <a id="operator-script-property-spanish-vm-min-seconds"></a>
 - **Script Property `SPANISH_VM_MIN_SECONDS`** (optional — operator 2026-09-16).
@@ -2670,6 +2673,11 @@ entry says which it is.
   Never edit these tabs by hand: a hand-typed date that is not yyyy-MM-dd is
   ignored, and an edited `CoachingImages` header row makes every screenshot
   read as "could not be read" (restore it to the seven names above).
+  **Since 28post Batch 8** the `Coaching` tab has a last column, `HandbookJson`:
+  the handbook sections linked to an item, as plain text. The app adds the
+  column itself; there is nothing to set. Never edit a cell in it: one the app
+  cannot read shows no sections. A later handbook import does not change it, so
+  an old item keeps the section title it was logged with.
 <a id="operator-the-activitylog-tab-and-timesheet-column-j"></a>
 <a id="operator-ac1-activity-levels"></a>
 - **Activity levels — ActivityLog's `Counts` and `Kind` columns, ActivitySummary's `Counts` (AC1, operator 2026-11-11).**
@@ -2743,6 +2751,18 @@ entry says which it is.
   listed beside each ADP export for entry by hand. **Auto-managed:** Script Property `ROUTE_LOOKUPS_24H` — the
   eligibility check's route lookups per hour for the last 24 hours (`{hour:
   count}`), capped at `ROUTE_LOOKUP_CAP` (8,000); delete it to reset the count.
+
+<a id="operator-the-teambadges-tab-28post"></a>
+- **The `TeamBadges` tab (ADP spreadsheet) — every badge given (28post Batch 9, operator 2026-12-22).** Nothing to set
+  up: the first hourly run that owes a badge creates it. One row per badge: EmpId · Kind (`day100`, `monthTop`,
+  `review`) · Period (a day, or a month for Most answered) · State (`given` or `withdrawn`) · Count (the calls) · Ref
+  (the praise item, for a review) · By (`auto`, or the manager) · AtMs. The latest row per badge wins, so a badge is
+  taken back by a new row and never by deleting one: a deleted 100% day of the last 31 days, or a winner of the last
+  two finished months, is given again when the job next looks (new call data, or the next day). To take back a badge the job gave, add a row with the same EmpId, Kind and Period and State `withdrawn`; pages may
+  show the old answer for ten minutes. Kept indefinitely, never purged. No call note and no patient is in it. The job,
+  **Team badges** (`awardTeamBadges`), rides `runHourlyJobs`, so no trigger is added; it needs `CDR_SS_ID`, and
+  without one gives nothing and reports no failure. A run that could not read the CDR Report is a failed run on
+  Admin → System. The minimum of 30 calls is `AWARD_DAY_MIN_CALLS` in the code, not a setting.
 
 <a id="operator-notify-prefs-n"></a>
 - **The `NotifyPrefs` tab (ADP spreadsheet) — each person's email choices (26post N, operator 2026-12-09).**

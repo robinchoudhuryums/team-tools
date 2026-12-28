@@ -831,6 +831,32 @@ function runRecAgo(msAgo, notes) {
     },
     getCallNotesAmbient: { enrolled: true, unresolvedActionCount: 1, staleActionCount: 1, todayTotal: 7, weekTotal: 32, flagCounts: { all: 7, action: 1, training: 1, review: 0, unresolved: 1, qa: 1 }, staleFlagHours: 6, flagsVersion: 'v1' },
     getMetricsAmbient: { badge: null },
+    // 28post Batch 9 — awardsViewFor_'s shape. Default: the usual state, two
+    // team badges and no note; `?awards=news` seeds the holder's note and a
+    // full shelf, `?awards=none` a team with no badges at all.
+    getTeamBadges: function () {
+      var how = new URLSearchParams(location.search).get('awards') || '', ym = todayIso.slice(0, 7);
+      var pm = daysAgo(+todayIso.slice(8) + 1).slice(0, 7);
+      var none = { minCalls: 30, todayIso: todayIso, mine: { day100: { total: 0, items: [], thisMonth: 0 }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } }, team: [], past: [], news: null };
+      if (how === 'none') return none;
+      var out = JSON.parse(JSON.stringify(none));
+      out.team = [{ name: 'Sam Ortiz', isSelf: false, kind: 'monthTop', month: pm }, { name: 'Avery Blake', isSelf: true, kind: 'review', month: ym, times: 2 }, { name: 'Nina Patel', isSelf: false, kind: 'review', month: ym }];
+      out.mine.review = { total: 2, items: [{ period: todayIso }, { period: ym + '-01' }] };
+      // Batch 10: one winner, a tie, and a winner who has left.
+      out.past = [{ month: '2026-08', names: ['Maria Gonzalez-Hernandez', 'Nina Patel'], left: 0 }, { month: '2026-07', names: ['Sam Ortiz'], left: 0 }, { month: '2026-06', names: [], left: 1 }];
+      if (how === 'news') {
+        out.news = { date: daysAgo(1), count: 34, nth: 3 };
+        out.mine.day100 = { total: 11, thisMonth: 3, items: [1, 14, 20, 41, 48, 55, 62, 70, 77, 84, 91].map(function (n, i) { return { period: daysAgo(n), count: 34 + i }; }) };
+        out.mine.monthTop = { total: 1, items: [{ period: '2026-09', count: 1812 }] };
+      }
+      return out;
+    },
+    // Batch 10 — awardsSummaryFor_'s shape; `?awards=none` is nobody yet.
+    getTeamBadgeSummary: function (from, to) {
+      var row = function (name, d, dt, m, mt, r, rt) { return { name: name, n: d + m + r, all: dt + mt + rt, day100: { n: d, total: dt }, monthTop: { n: m, total: mt }, review: { n: r, total: rt } }; };
+      if (new URLSearchParams(location.search).get('awards') === 'none') return { from: from, to: to, rows: [], left: 0 };
+      return { from: from, to: to, left: 1, rows: [row('Avery Blake', 3, 11, 0, 1, 2, 2), row('Sam Ortiz', 1, 128, 1, 4, 0, 0), row('Maria Gonzalez-Hernandez', 0, 6, 0, 1, 0, 3)] };
+    },
     getAutomationHealthBadge: { failing: false, count: 0 },
     getCallNotesDepartments: {
       departments: ['Billing', 'Shipping', 'Resupply', 'Intake', 'Other'],
@@ -944,14 +970,25 @@ function runRecAgo(msAgo, notes) {
         cc: 'csr@umsupply.com',
         subject: (s.urgent ? '[URGENT] ' : '') + (s.updateInfo || 'Update') + ' — TRX-100 · P. Sample',   // 28post Batch 3
         bodyHash: 'a'.repeat(64),
-        htmlBody: '<div style="font-family:Arial,sans-serif;font-size:13px">' +
+        htmlBody: '<div style="font-family:Arial,sans-serif;font-size:13px;color:#2b2620;background:#fffdf8;padding:12px">' +
           (s.urgent ? '<div style="background:#c13030;color:#ffffff;padding:12px 16px;border-radius:6px;margin:0 0 16px;"><div style="font-size:16px;font-weight:700;letter-spacing:.06em;">URGENT</div><div style="font-size:13px;margin-top:2px;">Please handle this request first.</div></div>' : '') +
           '<div style="background:#223b5d;color:#fff;padding:8px 12px;font-weight:600">Call Details</div>' +
           '<table style="width:100%;border-collapse:collapse">' +
           '<tr style="background:#e6f2ff"><td style="padding:6px 10px;width:130px"><b>Update</b></td><td style="padding:6px 10px">' + (s.updateInfo || '') + '</td></tr>' +
           '<tr><td style="padding:6px 10px"><b>Patient &amp; TRX</b></td><td style="padding:6px 10px">TRX-100 · P. Sample</td></tr>' +
           '<tr style="background:#e6f2ff"><td style="padding:6px 10px"><b>Issue</b></td><td style="padding:6px 10px">Asking about resupply timing.</td></tr>' +
-          '</table></div>',
+          '</table>' +
+          // 28post Batch 7: an OOP Order's items, each with its picture's row as renderOopSheetOrderHtml_ writes it.
+          (s.oopDetails && s.oopDetails.items ? '<div style="background:#fbeee2;border:1px solid #e7bda3;padding:14px;border-radius:8px;margin:14px 0;border-left:3px solid #c2702f;">' +
+            '<h3 style="margin:0 0 8px;font-size:15px;color:#7a4214;font-weight:600;">OOP Order — ' + s.oopDetails.items.length + ' items</h3>' +
+            '<table style="width:100%;border-collapse:collapse;font-size:13px;color:#2b2620;">' + s.oopDetails.items.map(function (it, i) {
+              var hex = i ? '000000000000000000000000' : '3f9c2a7b1d4e8f6a0c5b9d21';
+              return '<tr><td colspan="2" style="padding:9px 8px 3px;font-weight:700;">' + (i + 1) + '. ' + it.item + ' (' + it.code + ')</td></tr>' +
+                '<tr data-oop-pic="oopimg-' + hex + '"><td colspan="2" style="padding:4px 8px 6px;"><img src="cid:oopimg' + hex + '" alt="Picture of ' + it.item + '" width="220" style="display:block;width:220px;max-width:100%;height:auto;background:#ffffff;border:1px solid #e7bda3;border-radius:6px;"></td></tr>' +
+                '<tr><td style="padding:5px 8px;font-weight:600;color:#6f6558;width:38%;">Delivery method</td><td style="padding:5px 8px;">' + it.method + '</td></tr>' +
+                '<tr><td style="padding:5px 8px;font-weight:600;color:#6f6558;">Unit price</td><td style="padding:5px 8px;">' + it.unitPrice + '</td></tr>';
+            }).join('') + '</table></div>' : '') +
+          '</div>',
       };
     },
     getCallNoteTagSuggestions: { tags: ['resupply', 'billing', 'mask-fit'] },
@@ -1046,6 +1083,11 @@ function runRecAgo(msAgo, notes) {
         populated.teamTotals.callReps = 2; populated.teamTotals.transferReps = 2; populated.teamTotals.noteReps = 2; populated.teamTotals.activeReps = 2;
         // The window's own days are two-rep days too (a day's reps are a subset of the window's).
         if (populated.trend) populated.trend = populated.trend.map(function (p, i, all) { return i >= all.length - 7 ? Object.assign({}, p, { reps: Math.min(2, p.reps || 0) }) : p; });
+      }
+      // 28post Batch 9: one past day — a 100% day, and a rep who missed none on too few calls.
+      populated.badgeMinCalls = 30;
+      if (from && from === to) {
+        [[34, 0], [22, 0]].forEach(function (d, i) { var r = populated.reps[i]; r.totalRung = d[0]; r.totalAnswered = d[0]; r.totalMissed = d[1]; r.pctAnswered = 100; r.day100 = d[0] >= 30; r.spanish = null; });
       }
       if (String(to || '') < todayIso) return out_(Object.assign({}, populated, { from: from || populated.from, to: to || populated.to, date: to || populated.date }));
       var noCdr = function (r) {
@@ -2720,28 +2762,28 @@ function runRecAgo(msAgo, notes) {
       { coachId: 'c1', empId: 'E-1088', empName: 'Sam Ortiz', patientTRX: 'TRX-208', severity: 'minor', status: 'open',
         whatHappened: 'Quoted the wrong resupply window to the caller.', whatShould: 'Confirm the 90-day window in the CRM before quoting.',
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(3) + ' 10:00:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: 'n-4471', noteDate: daysAgo(3), qaFileId: '', imageKey: 'coachimg-0123456789abcdef01234567',
+        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: 'n-4471', noteDate: daysAgo(3), qaFileId: '', imageKey: 'coachimg-0123456789abcdef01234567', handbook: [{ id: 'man-0-2', anchor: '0.2.1', title: '0.2.1 Before anything else' }, { id: 'man-10-15', anchor: '', title: '10.15 Upgrade fees and the waiver matrix' }],
         ageDays: 2.4, overdueUnacked: false, followUpDue: false, nudgedToday: false },
-      { coachId: 'c2', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-311', severity: 'praise', status: 'open',
+      { coachId: 'c2', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-311', severity: 'praise', badge: true, status: 'open',
         whatHappened: 'Great de-escalation on a billing dispute.', whatShould: '', createdBy: 'avery@umsupply.com',
         createdAt: daysAgo(6) + ' 15:20:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '',
+        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [],
         ageDays: 4.1, overdueUnacked: false, followUpDue: false, nudgedToday: false },
       { coachId: 'c3', empId: 'E-1088', empName: 'Sam Ortiz', patientTRX: 'TRX-190', severity: 'critical', status: 'open',
         whatHappened: 'Released a shipment without insurance verification; the claim was denied.', whatShould: 'Verification is a hard gate — never release before the auth is on file.',
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(12) + ' 09:10:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: daysAgo(-2), nudgedAt: daysAgo(1) + ' 08:30:00', noteId: 'n-4402', noteDate: daysAgo(12), qaFileId: 'qa-file-1', imageKey: '',
+        voidReason: '', repResponse: '', followUpAt: daysAgo(-2), nudgedAt: daysAgo(1) + ' 08:30:00', noteId: 'n-4402', noteDate: daysAgo(12), qaFileId: 'qa-file-1', imageKey: '', handbook: [],
         ageDays: 8.0, overdueUnacked: true, followUpDue: false, nudgedToday: false },
       { coachId: 'c4', empId: 'E-1042', empName: 'Avery Blake', patientTRX: '', severity: 'major', status: 'acknowledged',
         whatHappened: 'Put a caller on hold for nine minutes without a check-in.', whatShould: 'Check back every two minutes; offer a call-back past five.',
         createdBy: 'avery@umsupply.com', createdAt: daysAgo(9) + ' 13:45:00', acknowledgedAt: daysAgo(7) + ' 09:00:00', ackBy: 'avery@umsupply.com',
-        voidReason: '', repResponse: 'Understood — I will set a two-minute timer on holds.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '',
+        voidReason: '', repResponse: 'Understood — I will set a two-minute timer on holds.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [],
         ageDays: 6.3, overdueUnacked: false, followUpDue: false, nudgedToday: false }],
       voided: [
       { coachId: 'c5', empId: 'E-1090', empName: 'Leo Kim', patientTRX: 'TRX-300', severity: 'minor', status: 'void',
         whatHappened: 'Logged against the wrong patient.', whatShould: '', createdBy: 'avery@umsupply.com',
         createdAt: daysAgo(14) + ' 11:00:00', acknowledgedAt: '', ackBy: '',
-        voidReason: 'Wrong patient — re-logged as a separate item.', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '' }],
+        voidReason: 'Wrong patient — re-logged as a separate item.', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [] }],
       voidedTotal: 1,
       counts: { open: 2, acknowledged: 1, overdueUnacked: 1, praise: 1 },
       reminderDays: 7, businessDayMinutes: 540, todayIso: todayIso,
@@ -2766,15 +2808,15 @@ function runRecAgo(msAgo, notes) {
       { coachId: 'm1', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-508', severity: 'major', status: 'open',
         whatHappened: 'Quoted a delivery date the warehouse could not meet.', whatShould: 'Check the carrier ETA in the CRM before committing to a date.',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(2) + ' 14:05:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: daysAgo(-5), nudgedAt: '', noteId: 'n-4510', noteDate: daysAgo(2), qaFileId: '', imageKey: '', ageDays: 1.2 },
-      { coachId: 'm2', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-471', severity: 'praise', status: 'open',
+        voidReason: '', repResponse: '', followUpAt: daysAgo(-5), nudgedAt: '', noteId: 'n-4510', noteDate: daysAgo(2), qaFileId: '', imageKey: '', handbook: [{ id: 'man-6-5', anchor: '', title: '6.5 What happens on an in-person delivery' }], ageDays: 1.2 },
+      { coachId: 'm2', empId: 'E-1042', empName: 'Avery Blake', patientTRX: 'TRX-471', severity: 'praise', badge: true, status: 'open',
         whatHappened: 'Walked a nervous first-time CPAP user through mask fitting with real patience — the follow-up survey called you out by name.', whatShould: '',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(5) + ' 16:40:00', acknowledgedAt: '', ackBy: '',
-        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', ageDays: 3.5 },
+        voidReason: '', repResponse: '', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], ageDays: 3.5 },
       { coachId: 'm3', empId: 'E-1042', empName: 'Avery Blake', patientTRX: '', severity: 'minor', status: 'acknowledged',
         whatHappened: 'Missed the callback-number field on two notes in a row.', whatShould: 'The callback number is the first field for a reason — fill it before the narrative.',
         createdBy: 'robin@umsupply.com', createdByName: 'Robin Choudhury', createdAt: daysAgo(40) + ' 09:12:00', acknowledgedAt: daysAgo(39) + ' 10:00:00', ackBy: 'avery@umsupply.com',
-        voidReason: '', repResponse: 'Got it — I moved the number to the top of my template.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', ageDays: 28 }],
+        voidReason: '', repResponse: 'Got it — I moved the number to the top of my template.', followUpAt: '', nudgedAt: '', noteId: '', noteDate: '', qaFileId: '', imageKey: '', handbook: [], ageDays: 28 }],
       businessDayMinutes: 540 },
     // ── Batch-7 (cycle 17): the Admin panel scenario. Field names mirror the
     // server return sites (INV-185): getAdminConfig's config bag, the
@@ -3494,6 +3536,11 @@ function runRecAgo(msAgo, notes) {
   // the range the call-data report actually covers, so the populated table
   // (rates, the queue split) stays on camera now that Today has no call data.
   try {
+    if (/[?&]teamrange=day\b/.test(window.location.search)) {   // 28post Batch 9: one past day
+      window.addEventListener('load', function () {
+        if (window.M_STATE) { window.M_STATE.teamFrom = daysAgo(1); window.M_STATE.teamTo = daysAgo(1); }
+      });
+    }
     if (/[?&]teamrange=7d\b/.test(window.location.search)) {
       window.addEventListener('load', function () {
         if (window.M_STATE) { window.M_STATE.teamFrom = daysAgo(7); window.M_STATE.teamTo = daysAgo(1); }

@@ -1189,6 +1189,10 @@ function cleanupTestData() {
   try {
     _cleanupRowsByPrefix(getAdpSS_().getSheetByName(CN_ESC_TAB), 'TEST_', 2, 2);
   } catch (e) { Logger.log('cleanupTestData: NoteEscalations sweep skipped: ' + e.message); }
+  // 28post Batch 9 — a badge row, by the TEST_ rep's id.
+  try {
+    _cleanupRowsByPrefix(getAdpSS_().getSheetByName(AWARD_TAB), 'TEST_', 0, 2);
+  } catch (e) { Logger.log('cleanupTestData: TeamBadges sweep skipped: ' + e.message); }
   try {
     _cleanupRowsByPrefix(ss.getSheetByName(CLIENT_ERRORS_TAB), 'TEST_', 1, 2);
   } catch (e) { Logger.log('cleanupTestData: ClientErrors sweep skipped: ' + e.message); }
@@ -1854,6 +1858,7 @@ function _registerIntegrationB_() {
   _integrationTest('empdocs_fieldsOnlyCompletionHash',          test_empdocs_fieldsOnlyCompletionHash);
   _integrationTest('empdocs_legacyHashDualVerify',              test_empdocs_legacyHashDualVerify);
   _integrationTest('coaching_createAckVoidFlowAndScoping',      test_coaching_createAckVoidFlowAndScoping);
+  _integrationTest('coaching_praiseBadgeGivenAndTakenBack',     test_coaching_praiseBadgeGivenAndTakenBack);
   _integrationTest('coaching_criticalMailOnlyAndMailedFalse',     test_coaching_criticalMailOnlyAndMailedFalse);
 
   // ── Intake endpoint integration (uses the Intake fixture, P9 + P15) ─────
@@ -7151,6 +7156,7 @@ function test_managerGates_rejectNonManager() {
     // Intake volume (Team Metrics block, operator 2026-08-25) — gate precedes
     // any submission-tab read.
     ['getIntakeVolumeStats',           function () { return getIntakeVolumeStats(); }],
+    ['getTeamBadgeSummary',            function () { return getTeamBadgeSummary(D, D); }],   // 28post Batch 10
     // Coaching (Training module) — the gate fires BEFORE any HR_DOCS_SS_ID
     // access, so these run safely even where the property is unset.
     ['createCoaching',                 function () { return createCoaching({ empId: _TEST_INDIA_ID, severity: 'minor', whatHappened: 'gate' }); }],
@@ -9058,6 +9064,41 @@ function test_coaching_createAckVoidFlowAndScoping() {
       _assertEq((dash2.items || []).filter(function (c) { return c.coachId === coachId; }).length, 0, 'a voided item leaves items[]');
     } finally {
       if (coachId) _cleanupCoachingRows_(coachId);
+    }
+  });
+}
+
+// 28post Batch 9 — a Praise item can give the Positive review badge; the team
+// sees it by name, a coaching item cannot give one, and voiding takes it back.
+function test_coaching_praiseBadgeGivenAndTakenBack() {
+  _assertSuiteCaller_();
+  _withTestHrDocs_(function () {
+    const ids = [];
+    try {
+      const make = function (sev) {
+        const r = _asUser(_TEST_MGR_EMAIL, function () {
+          return createCoaching({ empId: _TEST_INDIA_ID, severity: sev, whatHappened: 'TEST_COACH badge', badge: true });
+        });
+        _assertTrue(r && r.success, sev + ' logged');
+        ids.push(r.coachId);
+        return r;
+      };
+      const held = function () {
+        const v = _asUser(_TEST_INDIA_EMAIL, function () { return getTeamBadges(); });
+        _assertTrue(v && !v.error, 'the badges read');
+        return v.mine.review.total;
+      };
+      const before = held();
+      _assertTrue(make('minor').badge === undefined, 'a coaching item gives no badge');
+      _assertEq(held(), before, 'and none is held');
+      _assertTrue(make('praise').badge === true, 'praise gives it');
+      _assertEq(held(), before + 1, 'and it is held');
+      const voided = _asUser(_TEST_MGR_EMAIL, function () { return voidCoaching(ids[1], ''); });
+      _assertTrue(voided && voided.success && voided.badgeTaken === true, 'voiding the praise takes it back');
+      _assertEq(held(), before, 'and it is gone');
+    } finally {
+      ids.forEach(function (id) { _cleanupCoachingRows_(id); });
+      _cleanupRowsByPrefix(getAdpSS_().getSheetByName(AWARD_TAB), 'TEST_', 0, 2);
     }
   });
 }

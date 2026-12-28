@@ -7830,7 +7830,7 @@ test('22post E DOM: Customize dashboard — hide, move (focus follows), widen, S
   h.bootShell({ isManager: true, canSeeSpanish: false, dashLayouts: { team: null, own: null, teamBy: '' } });
   h.flushTimers();
   const order = () => h.$$('#dash-widgets > .dash-w').map((n) => n.getAttribute('data-w') + (n.classList.contains('dash-w-full') ? '*' : ''));
-  assert.deepStrictEqual(order(), ['needsYou*', 'mine', 'team', 'requests*', 'punches', 'teammates'], 'a corrupt saved layout → the base layout (no Spanish access: no Spanish widget, Requests full)');
+  assert.deepStrictEqual(order(), ['needsYou*', 'mine', 'team', 'requests*', 'punches', 'teammates', 'badges*'], 'a corrupt saved layout → the base layout (no Spanish access: no Spanish widget, Requests full)');
   h.read('clkDashOpenCustomize_')();
   const ov = doc.getElementById('dash-cust-overlay');
   assert.ok(ov && ov.classList.contains('open') && ov.getAttribute('aria-labelledby') === 'dash-cust-title', 'the panel opens as a named dialog');
@@ -7855,7 +7855,7 @@ test('22post E DOM: Customize dashboard — hide, move (focus follows), widen, S
   h.flushTimers();
   assert.ok(!doc.getElementById('dash-cust-overlay'), 'Save closes the panel');
   assert.ok(JSON.parse(w.localStorage.getItem('umsDashLayout')).items.length >= 6, 'the layout is saved in this browser');
-  assert.deepStrictEqual(order(), ['needsYou*', 'mine*', 'team', 'teammates', 'punches'], 'the Dashboard re-renders in the saved order and widths');
+  assert.deepStrictEqual(order(), ['needsYou*', 'mine*', 'team', 'teammates', 'punches', 'badges*'], 'the Dashboard re-renders in the saved order and widths');
   assert.ok(!doc.getElementById('dash-w-requests'), 'a hidden widget has no slot');
   assert.strictEqual(h.run.calls.filter((c) => c.method === 'getDeptRequests').length, reqBefore, 'and its data is never fetched');
   // A team default exists now: Reset returns to it, not to the standard layout.
@@ -7889,7 +7889,7 @@ test('22post E DOM: a hidden widget costs no RPC even when its neighbour is show
   h.bootShell({ isManager: false, canSeeSpanish: true, dashLayouts: { team: null, own: null, teamBy: '' } });
   h.flushTimers();
   const n = (m) => h.run.calls.filter((c) => c.method === m).length;
-  assert.deepStrictEqual(h.$$('#dash-widgets > .dash-w').map((x) => x.getAttribute('data-w')), ['spanish', 'punches'], 'only the shown widgets have slots');
+  assert.deepStrictEqual(h.$$('#dash-widgets > .dash-w').map((x) => x.getAttribute('data-w')), ['spanish', 'punches', 'badges'], 'only the shown widgets have slots');
   assert.ok(n('getSpanishInboxStats') >= 1 && n('getSpanishInboxPending') >= 1, 'the shown Spanish widget loads');
   assert.strictEqual(n('getDeptRequests'), 0, 'the hidden Requests widget is never fetched');
   assert.strictEqual(n('getDashboardMetrics'), 0, 'nor the hidden carousels');
@@ -19003,7 +19003,7 @@ test('26post O1 DOM: OOP Order — the item searched and chosen from the pricing
   assert.ok(h.$('#cnO-q') && /Recent:/.test(h.$('#cnO-recent').textContent) && h.$$('.cn-oopo-line').length === 1, 'back to the sheet — the recent item offered, the order as it was');
 });
 
-test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger; a picture the store no longer holds says so in its title, never a broken image', async () => {
+test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ONCE by key, the chosen item drawn larger, and the email preview\'s pictures too (28post B7); a picture the store no longer holds says so in its title, never a broken image', async () => {
   const h = boot();
   const NOTE = { noteId: 'n-oop2', callback: '', caller: 'M', relationship: 'Patient', patientAndTrx: 'TRX-1', issue: 'x', transferredTo: '', resolution: 'y', flagType: '', resolved: false,
     subformData: { departments: [], flags: [], tags: [] } };
@@ -19029,6 +19029,19 @@ test('26post O2 DOM: the OOP Order picker shows each item\'s picture — read ON
   await tick();
   assert.ok(h.$('#cnO-order img.cn-oopo-thumb.is-lg'), 'the chosen item\'s picture, larger');
   assert.strictEqual(reads, 1, 'a picture already read is not read again');
+  // 28post Batch 7: the preview draws the pictures the email names — the one read
+  // already at once, another when it lands, at the size it was drawn at.
+  const cid = (k) => '<tr data-oop-pic="' + k + '"><td><img src="cid:' + k.replace('-', '') + '" alt="x" width="220" style="width:220px"></td></tr>';
+  const K2 = 'oopimg-' + 'a2'.repeat(12);
+  h.read('CN_STATE.composer').preview = { from: 'a', to: 'b', cc: 'c', subject: 's', bodyHash: 'h', htmlBody: '<table>' + cid('oopimg-aaaaaaaaaaaaaaaaaaaaaaaa') + cid(K2) + '</table>' };
+  h.read('CN_STATE.composer').step = 'preview';
+  h.window.cnRenderComposerModal_();
+  assert.strictEqual(h.$$('.cn-compose-preview img.is-mail').length, 1);
+  assert.ok(h.$('.cn-compose-preview .is-mail.is-loading') && !/cid:/.test(h.$('.cn-compose-preview').innerHTML));
+  h.flushTimers();
+  await tick(); await tick();
+  assert.strictEqual(h.$$('.cn-compose-preview img.is-mail[src^="data:"]').length, 2);
+  assert.strictEqual(reads, 2, 'only the one not held is asked for');
 });
 
 test('26post N DOM: Settings → Email notifications — the panel loads the caller\'s switches; a press sends ONLY that change, waits disabled, then shows the server\'s answer; a failed save leaves the switch as it was and says so; Done closes without asking', () => {
@@ -21494,4 +21507,265 @@ test('FO-28-79 DOM: resolving a note drops the Needs-you answer kept on the page
   h.read('cnReloadEscTray_')();
   assert.ok(h.read('CN_ESC_BADGE').soon, 'asked soon');
   assert.strictEqual(asked(), n, 'not on the spot: a burst of changes is one read');
+});
+
+/** 28post Batch 8 — the coaching board with an open composer, ready to pick handbook sections. */
+const b8Boot_ = (more, items) => {
+  const h = fBootCoach_(fOO_, items || [], more);
+  h.click('#coach-open-drawer');
+  h.type = (v) => { const q = h.$('#coach-hb-q'); q.value = v; q.dispatchEvent(new h.window.Event('input', { bubbles: true })); h.flushTimers(); };
+  h.rows = () => h.$$('[data-coach-hb-pick]').map((b) => b.querySelector('.coach-hb-row-t').textContent + '|' + b.getAttribute('aria-pressed'));
+  h.picked = () => h.$$('.coach-hb-pick').map((b) => b.textContent.trim());
+  h.say = () => h.$('#coach-hb-status').textContent;
+  return h;
+};
+const b8Hit_ = (o) => Object.assign({ id: 'man-10-19', title: '10.19 Payments', status: 'published', heading: '', anchor: '' }, o);
+const b8Tree_ = { items: [{ id: 'man-10-19', title: '10.19 Payments', department: 'Chapter 10', status: 'published' }, { id: 'man-5-2', title: '5.2 PAK', department: 'Chapter 5', status: 'draft' }] };
+
+test('28post B8 DOM: search, link, unlink — a result is a toggle pressed in place, a chosen section is a chip with its own Remove, the save sends ids only; a sixth is refused in words; picking counts as typed work (driven)', async () => {
+  const sent = [];
+  const h = b8Boot_({ getReferenceTree: () => b8Tree_, createCoaching: (p) => { sent.push(p); return { success: true, coachId: 'c9' }; },
+    searchReference: () => ({ results: [b8Hit_({ heading: '10.19.3 Processing <a> payment', anchor: '10-19-3-x' }), b8Hit_({})].concat([1, 2, 3, 4].map((n) => b8Hit_({ id: 'man-c-' + n, title: 'Card ' + n })), [b8Hit_({ id: 'kb-1', title: 'An article' })]) }) });
+  assert.ok(h.$('label[for="coach-hb-q"]') && h.$('#coach-hb-status').getAttribute('role') === 'status', 'named, and its status is announced');
+  h.type('payment');
+  assert.deepStrictEqual(h.rows(), ['10.19.3 Processing <a> payment|false', '10.19 Payments|false', 'Card 1|false', 'Card 2|false', 'Card 3|false', 'Card 4|false']);
+  const first = h.$('[data-coach-hb-pick]');
+  first.focus(); first.click();
+  assert.ok(h.document.activeElement === first && first.isConnected && first.getAttribute('aria-pressed') === 'true', 'changed in place: the keyboard stays where it was (g141)');
+  assert.deepStrictEqual(h.picked(), ['10.19.3 Processing <a> payment']);
+  first.click();
+  assert.deepStrictEqual([h.picked(), first.getAttribute('aria-pressed')], [[], 'false'], 'pressed again: unlinked');
+  h.$$('[data-coach-hb-pick]').forEach((b) => b.click());
+  assert.strictEqual(h.picked().length, 5);
+  assert.ok(/At most 5 sections/.test(h.say()), h.say());
+  assert.strictEqual(h.$$('[data-coach-hb-pick]')[5].getAttribute('aria-pressed'), 'false');
+  // A new search keeps what is linked, and shows it as linked.
+  h.type('payments');
+  assert.deepStrictEqual([h.picked().length, h.rows()[0].split('|')[1], h.rows()[5].split('|')[1]], [5, 'true', 'false']);
+  const rm = h.$('[data-coach-hb-remove="man-c-1#"]');
+  assert.strictEqual(rm.getAttribute('aria-label'), 'Remove Card 1');
+  rm.click();
+  assert.ok(h.document.activeElement === h.$('#coach-hb-q') && h.picked().length === 4, 'the pressed button is gone: focus goes to the search box');
+  h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'what happened';
+  h.click('#coach-go');
+  await tick(); h.flushTimers();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent[0].handbook)), [{ id: 'man-10-19', anchor: '10.19.3' }, { id: 'man-10-19', anchor: '' }, { id: 'man-c-2', anchor: '' }, { id: 'man-c-3', anchor: '' }]);
+  // Praise has no coaching point, so none are sent — and coming back they are still there.
+  h.click('#coach-open-drawer');
+  assert.deepStrictEqual(h.picked(), [], 'a new item starts with none');
+  h.type('payment'); h.$('[data-coach-hb-pick]').click();
+  h.click('[data-coach-kind="praise"]');
+  assert.ok(h.$('#coach-hb-wrap').hidden);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.read('coachHbToSend_')())), []);
+  h.click('[data-coach-kind="coaching"]');
+  assert.ok(!h.$('#coach-hb-wrap').hidden && h.picked().length === 1);
+});
+
+test('28post B8 DOM: an answer to an older search, or to a composer that was closed, paints nothing; a failed search is not "no matches" and never repeats what was typed; a typed number reads that section and offers only its real parts (driven)', async () => {
+  const h = b8Boot_({ getReferenceTree: () => b8Tree_ });
+  h.type('refund');
+  h.type('payment');
+  const mode = (m) => h.run.pending(m);
+  const answer = (c, v) => { c.resolved = true; c.success(v); };
+  assert.strictEqual(mode('searchReference').length, 2);
+  assert.ok(/Searching/.test(h.say()));
+  const two = mode('searchReference');
+  answer(two[1], { results: [b8Hit_({})] });
+  answer(two[0], { results: [] });
+  assert.deepStrictEqual([h.rows(), h.say()], [['10.19 Payments|false'], ''], 'the older answer is dropped');
+  h.type('Mrs Jones owes');
+  h.run.flushFailure(new Error('x Mrs Jones'), 'searchReference');
+  assert.ok(/could not be searched/.test(h.say()) && !/No handbook section|Jones/.test(h.say()) && !h.rows().length, h.say());
+  h.type('zzz'); h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/No handbook section matches/.test(h.say()));
+  h.type('z');
+  assert.deepStrictEqual([h.say(), mode('searchReference').length], ['', 0], 'one letter asks nothing');
+  const body = 'I.\n\n## 10.19.2 Refunds\n\n## 10.19.3 Processing';
+  h.type('10.19.3');
+  assert.deepStrictEqual([mode('searchReference').length, mode('getReferenceItem').length], [0, 1], 'a number reads its section, not the search');
+  h.run.flushSuccess({ id: 'man-10-19', title: '10.19 Payments', type: 'article', bodyMd: body }, 'getReferenceItem');
+  assert.deepStrictEqual(h.rows(), ['10.19.3 Processing|false']);
+  h.type('10.19.9');
+  h.run.flushSuccess({ id: 'man-10-19', title: '10.19 Payments', type: 'article', bodyMd: body }, 'getReferenceItem');
+  assert.deepStrictEqual([h.rows().length, /There is no 10\.19\.9/.test(h.say())], [3, true], 'said, with what the section does have');
+  h.type('payment');
+  const late = mode('searchReference')[0];
+  h.read('coachCloseDrawer_')();
+  h.click('#coach-open-drawer');
+  answer(late, { results: [b8Hit_({})] });
+  assert.deepStrictEqual(h.rows(), [], 'an answer for a closed composer is not painted into the next one (g81)');
+});
+
+test('28post B8 DOM: a card\'s sections open in the Reference drawer at the part, on the manager\'s and the rep\'s side; a card with none, and praise, show no heading; a title is text (driven)', () => {
+  const card = (id, extra) => Object.assign({ coachId: id, empId: 'E1', empName: 'Ann Lee', severity: 'minor', status: 'open', whatHappened: 'w', whatShould: 'p', patientTRX: '', createdAt: '2026-11-01 10:00:00', ageDays: 1, overdueUnacked: false, handbook: [] }, extra);
+  const hb = [{ id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 <i>Processing</i>' }];
+  const h = fBootCoach_(fOO_, [card('c1', { handbook: hb }), card('c2'), card('c3', { severity: 'praise', handbook: hb })]);
+  assert.strictEqual(h.$$('.coach-hb').length, 1, 'only the one that has some');
+  const chip = h.$('[data-coach-hb]');
+  assert.ok(chip.tagName === 'BUTTON' && chip.textContent.trim() === '10.19.3 <i>Processing</i>' && !h.$('.coach-hb i'));
+  chip.click(); h.flushTimers();
+  assert.ok(h.$('#kb-drawer').classList.contains('open'), 'over the coaching page, not away from it');
+  const ask = h.run.calls.filter((x) => x.method === 'getReferenceItem');
+  assert.strictEqual(ask[ask.length - 1].args[0], 'man-10-19');
+  const mine = h.read('coachCardMy_')(card('m1', { handbook: hb }));
+  assert.ok(/data-coach-hb="man-10-19" data-anchor="10\.19\.3"/.test(mine) && mine.indexOf('In the handbook') > mine.indexOf('The coaching point'), 'under the coaching point');
+  const old = card('m2'); delete old.handbook;
+  assert.ok(!/In the handbook/.test(h.read('coachCardMy_')(old)), 'a payload from before this column');
+});
+
+// ── 28post Batch 9: team badges ──
+const b9None_ = () => ({ minCalls: 30, todayIso: '2026-12-23', team: [], news: null, mine: { day100: { total: 0, thisMonth: 0, items: [] }, monthTop: { total: 0, items: [] }, review: { total: 0, items: [] } } });
+const b9Full_ = () => { const d = b9None_(); d.news = { date: '2026-12-22', count: 34, nth: 1 };
+  d.mine.day100 = { total: 5, thisMonth: 1, items: ['2026-12-22', '2026-11-20', '2026-11-19', '2026-11-18', '2026-11-17'].map((p) => ({ period: p, count: 34 })) };
+  d.team = [{ name: 'Bo <Ray>', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo <Ray>', isSelf: false, kind: 'review', month: '2026-12' }]; return d; };
+const b9Dash_ = (answer) => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.run.respond('getTeamBadges', answer);
+  h.bootShell({ isManager: false });
+  return h;
+};
+
+test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put away for that day and that person only, focus kept in place; the Team badges card and the badges beside a name name kind and month, never a number; a name is text (driven)', () => {
+  let h = b9Dash_(b9Full_);
+  const note = h.$('#dash-award-news');
+  assert.ok(/You answered every call yesterday/.test(note.textContent) && /34 of 34, Tuesday, December 22\. Your first 100% day this month\./.test(note.textContent), note.textContent);
+  assert.ok(h.$('#dash-main').firstElementChild === note, 'above the widgets');
+  const card = h.$('#dash-w-badges');
+  assert.ok(/Bo <Ray>/.test(card.textContent) && !card.querySelector('ray') && /Most answered, November 2026/.test(card.textContent) && !/\b34\b|812/.test(card.textContent), card.textContent);
+  // Team right now: drawn before the badges, or after — the same.
+  const mates = { enabled: true, teammates: [{ name: 'Bo <Ray>', isSelf: false, status: 'clocked_in', activeNotIn: false }, { name: 'Cy', isSelf: false, status: 'not_in', activeNotIn: false }] };
+  while (h.run.pending('getTeammateStatus').length) h.run.flushSuccess(mates, 'getTeammateStatus');   // the view is drawn twice at boot
+  const labels = () => h.$$('#teammate-card-slot .aw-inline svg').map((s) => s.getAttribute('aria-label'));
+  assert.deepStrictEqual(labels(), ['Most answered, November 2026', 'Positive review, December 2026']);
+  assert.strictEqual(h.$$('#teammate-card-slot .aw-inline').length, 1, 'a rep with none has no empty holder');
+  assert.ok(/awardNewsDismiss_\(\)/.test(h.$('#dash-award-news [aria-label="Dismiss"]').getAttribute('onclick')));
+  h.read('awardNewsDismiss_')();
+  assert.ok(note.innerHTML === '' && h.document.activeElement === note);
+  const key = h.window.localStorage.getItem('umsBadgeNews');
+  assert.strictEqual(key, h.read('empState').id + '|2026-12-22', 'the person and the day (g112)');
+  h.read('awardPaintDashboard_')();
+  assert.strictEqual(note.innerHTML, '', 'a refresh does not bring it back');
+  h.read('AWARDS').data.news.date = '2026-12-23';
+  h.read('awardPaintDashboard_')();
+  assert.ok(/100% day/.test(note.textContent), 'a new day\'s is a new note');
+  h.window.localStorage.setItem('umsBadgeNews', 'someone-else|2026-12-23');
+  note._awHtml = null; h.read('awardPaintDashboard_')();
+  assert.ok(/100% day/.test(note.textContent), 'another person at this browser put theirs away, not this one');
+});
+
+test('28post B9 DOM: nobody has one yet is a quiet line; a failed first read is said as a failure, never as "none"; a failed refresh keeps the last answer, and the next ask reads again (driven)', () => {
+  let h = b9Dash_(b9None_);
+  assert.ok(/No team badges yet/.test(h.$('#dash-w-badges').textContent) && h.$('#dash-award-news').innerHTML === '');
+  h = b9Dash_(() => ({ error: 'The badges could not be read.' }));
+  assert.ok(h.$('#dash-w-badges .error-state') && !/No team badges yet/.test(h.$('#dash-w-badges').textContent));
+  h.run.respond('getTeamBadges', b9Full_);
+  h.read('awardsLoad_')(h.read('awardPaintDashboard_'));
+  assert.ok(/Bo/.test(h.$('#dash-w-badges').textContent) && !h.$('#dash-w-badges .error-state'), 'a failure is not kept (g129)');
+  let asks = 0;
+  h.run.respond('getTeamBadges', () => { asks++; return { error: 'x' }; });
+  h.read('awardsLoad_')(h.read('awardPaintDashboard_'));
+  assert.strictEqual(asks, 0, 'fresh for five minutes');
+  h.read('AWARDS').at = 0;
+  h.read('awardsLoad_')(h.read('awardPaintDashboard_'));
+  assert.ok(asks === 1 && /Bo/.test(h.$('#dash-w-badges').textContent) && !h.$('#dash-w-badges .error-state'), 'the last good answer stays');
+});
+
+test('28post B9 DOM: See my badges opens Stats at the card, once; each kind shows what it is for, how many and when, three dates then a fold a refresh leaves open; a date change on Stats does not touch it (driven)', () => {
+  const h = b9Dash_(b9Full_);
+  let scrolled = 0; h.window.HTMLElement.prototype.scrollIntoView = () => { scrolled++; };
+  assert.ok(/awardSeeMine_\(\)/.test(h.$('.aw-news-btns .aw-btn').getAttribute('onclick')));
+  h.read('awardSeeMine_')();
+  assert.strictEqual(h.read('currentView'), 'metricsMyStats');
+  const slot = h.$('#m-my-badges');
+  assert.ok(scrolled === 1 && h.document.activeElement === slot);
+  assert.ok(/1 this month, 5 in all/.test(slot.textContent) && /Dec 22, 34 of 34 calls/.test(slot.textContent) && /The most calls answered in a month\./.test(slot.textContent), slot.textContent);
+  assert.deepStrictEqual([slot.querySelectorAll('.aw.is-off').length, slot.querySelectorAll('.aw-more li').length, slot.querySelector('.aw-more summary').textContent], [2, 2, 'Show 2 more']);
+  assert.ok(/Your 100% days show to you and to managers\. The other two show to the whole team\./.test(slot.textContent));
+  slot.querySelector('.aw-more').open = true;
+  h.read('awardPaintMine_')();
+  assert.ok(slot.querySelector('.aw-more').open && scrolled === 1, 'the same answer redraws nothing (g141)');
+  h.window.mLoadMyStats_();
+  assert.ok(h.$('#m-my-badges') === slot && /5 in all/.test(slot.textContent));
+});
+
+test('28post B10 DOM: the card — ×2 beside a second review, on the card and beside the name (whose drawing says it); past winners in a fold a refresh leaves open; a name is text; none yet has no fold (driven)', () => {
+  const h = b9Dash_(() => { const d = b9Full_(); d.team[1].times = 2; d.past = [{ month: '2026-10', names: ['Bo <Ray>', 'Cy'], left: 0 }, { month: '2026-09', names: [], left: 1 }]; return d; });
+  const card = h.$('#dash-w-badges');
+  assert.ok(/Positive review ×2, December 2026/.test(card.textContent) && !/Most answered ×/.test(card.textContent), card.textContent);
+  while (h.run.pending('getTeammateStatus').length) h.run.flushSuccess({ enabled: true, teammates: [{ name: 'Bo <Ray>', isSelf: false, status: 'clocked_in', activeNotIn: false }] }, 'getTeammateStatus');
+  assert.deepStrictEqual(h.$$('#teammate-card-slot .aw-inline svg').map((x) => x.getAttribute('aria-label')), ['Most answered, November 2026', 'Positive review, December 2026, 2 times']);
+  assert.ok(h.$$('#teammate-card-slot .aw-x').length === 1 && h.$('#teammate-card-slot .aw-x').textContent === '×2' && h.$('#teammate-card-slot .aw-x').getAttribute('aria-hidden') === 'true');
+  const fold = card.querySelector('.aw-past');
+  assert.deepStrictEqual(Array.from(fold.querySelectorAll('li')).map((l) => l.textContent), ['October 2026: Bo <Ray> and Cy', 'September 2026: A former team member']);
+  assert.ok(!fold.open && !fold.querySelector('ray'));
+  fold.open = true; h.read('awardPaintDashboard_')();
+  assert.ok(card.querySelector('.aw-past') === fold && fold.open, 'g141');
+  assert.ok(!b9Dash_(b9None_).$('.aw-past') && !b9Dash_(b9Full_).$('.aw-past'), 'nobody yet, and an answer from before past winners');
+  const gone = b9Dash_(() => Object.assign(b9None_(), { past: [{ month: '2026-11', names: [], left: 1 }] })).$('#dash-w-badges').textContent;
+  assert.ok(/No team badges right now/.test(gone) && !/No team badges yet/.test(gone), gone);
+});
+
+test('28post B10 DOM: Stats → Team — a manager\'s badge summary for the dates on screen, whichever answer comes first; a failure is said in its own place; an answer for dates since changed is dropped; a rep neither asks nor has the slot (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  h.window.enterTool('timeClock', 'metricsTeam');
+  const M = h.read('M_STATE'), row = (name, a, b, c) => ({ name, n: a[0] + b[0] + c[0], all: a[1] + b[1] + c[1], day100: { n: a[0], total: a[1] }, monthTop: { n: b[0], total: b[1] }, review: { n: c[0], total: c[1] } });
+  const drain = (m) => { while (h.run.pending(m).length) h.run.flushSuccess({ error: 'x' }, m); };
+  const go = (f, t) => { M.teamFrom = f; M.teamTo = t; h.window.mLoadTeamMetrics_(); };
+  drain('getTeamBadgeSummary'); drain('getTeamMetrics');
+  go('2026-12-01', '2026-12-07');
+  const ask = h.run.calls.filter((c) => c.method === 'getTeamBadgeSummary').pop();
+  assert.deepStrictEqual(Array.from(ask.args), ['2026-12-01', '2026-12-07']);
+  h.run.flushSuccess({ rows: [row('Bo <Ray>', [3, 12], [0, 1], [0, 0]), row('Cy', [0, 0], [0, 0], [2, 2])], left: 2 }, 'getTeamBadgeSummary');
+  assert.ok(!h.$('#m-badge-sum'), 'the main read is still out');
+  h.run.flushSuccess(fullTeamData_({ from: '2026-12-01', to: '2026-12-07' }), 'getTeamMetrics');
+  const sum = h.$('#m-badge-sum');
+  assert.deepStrictEqual(Array.from(sum.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent)), [['Bo <Ray>', '312 in all', '01 in all', '0'], ['Cy', '0', '0', '22 in all']]);
+  assert.ok(!sum.querySelector('ray') && /2 people who have left also have badges and are not listed/.test(sum.textContent));
+  go('2026-12-08', '2026-12-14');
+  const late = h.run.pending('getTeamBadgeSummary').slice(-1)[0];
+  h.run.flushSuccess(fullTeamData_({ from: '2026-12-08', to: '2026-12-14' }), 'getTeamMetrics');
+  assert.ok(late && h.$('#m-badge-sum .skel') && !h.$('#m-badge-sum table'), 'never the last dates\' counts under these');
+  go('2026-12-15', '2026-12-21');
+  h.run.flushSuccess({ rows: [row('Old', [1, 1], [0, 0], [0, 0])], left: 0 }, 'getTeamBadgeSummary');
+  h.run.flushSuccess(fullTeamData_({ from: '2026-12-15', to: '2026-12-21' }), 'getTeamMetrics');
+  assert.ok(!/Old/.test(h.$('#m-badge-sum').textContent), 'an answer to the dates before (g81)');
+  h.run.flushFailure(new Error('offline'), 'getTeamBadgeSummary');
+  assert.ok(h.$('#m-badge-sum .error-state') && /50/.test(h.$('#m-team-content .m-hero').textContent), 'its own place only');
+  assert.ok(/Nobody has a badge yet/.test(h.read('awardSummaryHtml_')({ rows: [], left: 0 })));
+  const r = boot();
+  r.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: r.read('TOUR_VERSION') }));
+  r.bootShell({ isManager: false });
+  r.window.enterTool('timeClock', 'metricsTeam');
+  r.window.mRenderTeamMetrics_(fullTeamData_({ repView: true, reps: undefined }));
+  assert.ok(!r.run.calls.some((c) => c.method === 'getTeamBadgeSummary') && !r.$('#m-badge-sum'));
+});
+
+test('28post B9 DOM: Log coaching — the badge is offered with Praise only, unticked; ticked it is sent and said; a badge that failed is said and the praise kept; switched back to Coaching it is not sent (driven)', () => {
+  const sent = []; let reply = { success: true, coachId: 'c1', badge: true };
+  const h = b8Boot_({ createCoaching: (p) => { sent.push(p); return reply; } });
+  const toasts = () => h.$$('#toast-stack .toast').map((t) => t.textContent).join(' | ');
+  const wrap = () => h.$('#coach-badge-wrap'), fill = () => { h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'Named in a review'; };
+  assert.ok(wrap().hidden && !h.$('#coach-badge').checked, 'a coaching item cannot give one');
+  h.click('[data-coach-kind="praise"]');
+  assert.ok(!wrap().hidden && /The whole team sees the badge and the month; what you write above stays between the rep and managers\./.test(wrap().textContent));
+  h.$('#coach-badge').checked = true; fill();
+  h.read('coachCreate_')();
+  assert.strictEqual(sent[0].badge, true);
+  assert.ok(/Praise logged and the badge given/.test(toasts()), toasts());
+  h.click('#coach-open-drawer'); h.click('[data-coach-kind="praise"]');
+  assert.ok(!h.$('#coach-badge').checked, 'unticked in the next composer');
+  h.$('#coach-badge').checked = true; fill();
+  reply = { success: true, coachId: 'c2', badge: false };
+  h.read('coachCreate_')();
+  assert.ok(/Praise logged, but the badge could not be given\. Void this praise and log it again/.test(toasts()), toasts());
+  h.click('#coach-open-drawer'); h.click('[data-coach-kind="praise"]'); h.$('#coach-badge').checked = true;
+  h.click('[data-coach-kind="coaching"]'); fill(); h.$('#coach-should').value = 'Do it';
+  reply = { success: true, coachId: 'c3' };
+  h.read('coachCreate_')();
+  assert.deepStrictEqual([sent.length, sent[2].badge, sent[2].severity !== 'praise'], [3, false, true]);
+  // A praise item that gave one says so, to the rep and to the manager.
+  assert.ok(/Gave the Positive review badge/.test(h.read('coachBadgeChip_')({ badge: true })) && h.read('coachBadgeChip_')({}) === '');
 });

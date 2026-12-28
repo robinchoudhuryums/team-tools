@@ -69,8 +69,8 @@ ONE project (`web-app/`); the second project is the handbook app
     note at the top of the rep's own manager's log until one of them
     resolves it, with a count on Call Notes. A department
     email's send tags its note (a Close Order by reason); an OOP Order takes
-    up to ten items, their prices from the pricing sheet, and says whether
-    the address is in each one's delivery area. The
+    up to ten items, their prices and pictures from the pricing sheet, and
+    says whether the address is in each one's delivery area. The
     admin-only Admin tab (under Manage) adds tag taxonomy + a weekly
     tag-trend panel (which issue types are spiking), department/tax
     config, and compliance audit. The **Dept Requests** tab tracks inter-department requests
@@ -171,7 +171,9 @@ ONE project (`web-app/`); the second project is the handbook app
     (severity-graded, rep-acknowledged) with a team-scoped manager
     dashboard and analytics (ack-rate, median time-to-acknowledge,
     overdue, per-rep) — kept in the same HR store, never purged. A
-    coaching item may carry a screenshot; managers log each 1-on-1 and
+    coaching item may carry a screenshot and up to five handbook
+    sections, which open from the card, and praise may give the rep a
+    Positive review badge; managers log each 1-on-1 and
     set their own cadence, and a rep due one reaches the manager's
     Needs-you list and the daily brief.
   - **QA** — call-recording review for managers plus the QA reviewers listed in

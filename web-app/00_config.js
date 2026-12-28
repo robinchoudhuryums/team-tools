@@ -647,7 +647,7 @@ const DR_REOPEN_WINDOW_DAYS = 7;
 // 22post E (operator 2026-09-27) — the Dashboard's widget registry. The ids are
 // MIRRORED by the client's CLK_DASH_WIDGETS (pinned equal); the server needs
 // them only to sanitize a manager's team default. Order = the base layout.
-const DASH_WIDGET_IDS = ['needsYou', 'mine', 'team', 'spanish', 'requests', 'punches', 'teammates'];
+const DASH_WIDGET_IDS = ['needsYou', 'mine', 'team', 'spanish', 'requests', 'punches', 'teammates', 'badges'];
 // {managerEmailLc: {i: ['mine:1:h', …], by, at}} — each item "id:shown:width"
 // (1/0, h/f), compact so ~40 managers fit one Script Property value (g07).
 const DASH_TEAM_LAYOUTS_PROP = 'DASH_TEAM_LAYOUTS';
@@ -750,6 +750,22 @@ const CN_ESC_MAIL_GAP_MS = 24 * 3600 * 1000;
 const CN_ESC_CACHE_KEY = 'cn_esc_open_v1';   // the open rows, dropped by every append
 const CN_ESC_CACHE_SEC = 60;
 const CN_ESC_HEAL_MS = 5 * 60 * 1000;        // how old an open row is before a note that says "closed" puts it right
+// 28post Batch 9 (operator 2026-12-22) — team badges. An APPEND-ONLY tab on the
+// ADP sheet, one row per badge given or taken back; the latest row per
+// (employee, kind, period, ref) wins. Ids, dates and counts only — why a review
+// badge was given stays with the Praise item in the HR store (Ref names it).
+//   day100   — answered every call of a day (Period = the day; Count = its calls)
+//   monthTop — the most calls answered in a month (Period = yyyy-MM; Count = them)
+//   review   — a customer named the rep in a review (a manager gives it)
+const AWARD_TAB = 'TeamBadges';
+const AWARD_HEADERS = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
+const AWARD_TEXT_IDX = [0, 1, 2, 3, 4, 5, 6, 7];   // every column plain text (g144): a month must stay "2026-11"
+const AWARD_DAY_MIN_CALLS = 30;       // a 100% day needs at least this many answered calls, and none missed
+const AWARD_DAY_WINDOW_DAYS = 31;     // how far back a day is still looked at (late or corrected call data)
+const AWARD_SEEN_CACHE_KEY = 'team_badges_seen_v1';   // the call data the hourly job last worked through
+const AWARD_GEN_CACHE_KEY = 'team_badges_gen';        // bumped by every append, so no page keeps an old answer
+const AWARD_VIEW_CACHE_SEC = 600;
+const AWARD_LIST_MAX = 60;            // the newest of each kind Stats lists; the totals count every one
 const CN_ESC_SHOWN = 30;                     // the newest one log lists; past it the total is said
 // ── Compliance audit panel (Admin tab) ──────────────────────────────────
 // The call-note-related AuditLog action labels the compliance search covers.
@@ -1448,6 +1464,7 @@ const DIGEST_ERROR_KEYS = {
   spanishEscalation: 'SpanishEscalationDigest',   // E4 (cycle 25, G5)
   payWeek: 'PayWeekReminders',   // P1 (operator 2026-11-05)
   cdrWarm: 'CdrCacheWarm',   // PF1 (operator 2026-11-09)
+  teamBadges: 'TeamBadges',   // 28post Batch 9
 };
 // The human label for a stamped key that has no AUTOMATION_JOB_CHECKS row (a
 // tabled key takes the table's label). ONE map, shipped on each stamp by
@@ -1466,6 +1483,7 @@ const AUTOMATION_ERROR_LABELS = {
   SpanishEscalationDigest: 'Spanish Inbox escalation digest',   // E4 (cycle 25, G5)
   PayWeekReminders: 'Pay-week timesheet reminders',   // P1
   CdrCacheWarm: 'Dashboard call-data read-ahead',   // PF1
+  TeamBadges: 'Team badges',   // 28post Batch 9
 };
 // ── ST2 (cycle 25 E1): ONE run-outcome contract for every automation job ──
 // Every installable-trigger job — the standalone TARGETS and every handler a
@@ -1834,7 +1852,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 // unchanged. Order inside a group: the cheapest / bounded jobs first, the
 // cross-rep walk last, so a job that runs long cannot starve the others.
 const TRIGGER_GROUPS = {
-  runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead
+  runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'awardTeamBadges', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead; 28post Batch 9: the badges, after it, on the windows it read
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
   runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
@@ -1870,6 +1888,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   sendSpanishEscalationDigest:       'SpanishEscalationDigest',
   sendPayWeekReminders:              'PayWeekReminders',
   warmCdrMetricsCache:               'CdrCacheWarm',   // PF1
+  awardTeamBadges:                   'TeamBadges',   // 28post Batch 9
 };
 // Handlers that USED to own a trigger of their own. Both delete loops consult
 // this list so a re-install removes the standalone triggers a previous install
@@ -2916,6 +2935,7 @@ const OOP_IMAGES_BATCH = 8;                 // keys per getOopItemImages call
 const OOP_IMAGE_CACHE_PREFIX = 'oopimg_';   // + content hash
 const OOP_IMAGE_SYNC_MAX = 250;             // images fetched per press — the rest are read by the next
 const OOP_IMAGE_THUMB_PX = 600;             // a Google-hosted image is asked for at this size first
+const OOP_EMAIL_PICS_MAX_BYTES = 8388608;   // 28post Batch 7: the pictures one order's email may carry (8 MB) — one past it is left out and named
 
 // ── ELIG (operator 2026-09-16) — area eligibility off the same column ───────
 // The OOP sheet's "Area Eligibility" column states the rule for an order going
@@ -3546,11 +3566,16 @@ const COACH_TAB = 'Coaching';
 // Batch F (operator 2026-11-02): ONE more trailing column, the same
 // self-healing back-compat — ImageKey, the optional screenshot's key in the
 // CoachingImages tab (blank for no screenshot, and for every older row).
-const COACH_HEADERS = ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey'];
-const CO = { COACH_ID:0, EMP_ID:1, EMP_NAME:2, PATIENT_TRX:3, SEVERITY:4, WHAT_HAPPENED:5, WHAT_SHOULD:6, NOTE_ID:7, STATUS:8, CREATED_BY:9, CREATED_AT:10, ACK_AT:11, ACK_BY:12, VOID_REASON:13, REP_RESPONSE:14, FOLLOW_UP_AT:15, NUDGED_AT:16, NOTE_DATE:17, QA_FILE_ID:18, IMAGE_KEY:19 };
+// 28post Batch 8 (operator 2026-12-22): ONE more trailing column, the same
+// back-compat — HandbookJson, the handbook sections a manager linked to the
+// coaching point: [{id, anchor, title}], the title as the handbook gave it when
+// the item was logged. Written only by the server's own look-up
+// (coachHandbookPick_), read through coachHandbookRead_.
+const COACH_HEADERS = ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson'];
+const CO = { COACH_ID:0, EMP_ID:1, EMP_NAME:2, PATIENT_TRX:3, SEVERITY:4, WHAT_HAPPENED:5, WHAT_SHOULD:6, NOTE_ID:7, STATUS:8, CREATED_BY:9, CREATED_AT:10, ACK_AT:11, ACK_BY:12, VOID_REASON:13, REP_RESPONSE:14, FOLLOW_UP_AT:15, NUDGED_AT:16, NOTE_DATE:17, QA_FILE_ID:18, IMAGE_KEY:19, HANDBOOK:20 };
 // HR-1 (cycle 23) — the coaching free text is written into '@' cells (a TRX
 // "0012" lost its zeros, a "3/4" became a Date).
-const COACH_TEXT_IDX = [CO.PATIENT_TRX, CO.WHAT_HAPPENED, CO.WHAT_SHOULD, CO.VOID_REASON, CO.REP_RESPONSE];
+const COACH_TEXT_IDX = [CO.PATIENT_TRX, CO.WHAT_HAPPENED, CO.WHAT_SHOULD, CO.VOID_REASON, CO.REP_RESPONSE, CO.HANDBOOK];
 const COACH_SEVERITIES = ['praise','minor','major','critical'];
 // K4 — DISPLAY labels only. The stored enum is untouched (`major` stays
 // `major` in every row, every audit line, `coachSevTone_` and the analytics
@@ -3562,6 +3587,7 @@ const COACH_TEXT_MAX = 4000;
 const COACH_TRX_MAX = 200;
 const COACH_RESPONSE_MAX = 2000;
 const COACH_VOIDED_CAP = 50;
+const COACH_HANDBOOK_MAX = 5;          // handbook sections on one coaching item (the page's COACH_HB_MAX)
 // ── Batch F (operator 2026-11-02 — "Last 1-on-1 date, reminders for managers,
 // adjustable cadence; optional screenshot on a logged issue"). Three HR-store
 // tabs, all keep-forever and team-scoped like Coaching itself:

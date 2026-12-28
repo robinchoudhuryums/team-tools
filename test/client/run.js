@@ -56,7 +56,7 @@ console.log('\nclient — all partials parse (<script> syntax guard)');
 // that let metrics/script_deptrequests + train/script_coaching fall out of
 // every harness list).
 const PARSE_GUARD_PARTIALS = [
-  'script_core.html', 'script_icons.html', 'metrics/script_metrics.html',
+  'script_core.html', 'script_awards.html', 'script_icons.html', 'metrics/script_metrics.html',
   'metrics/script_deptrequests.html',
   'cn/script_callnotes.html', 'tc/script_clock.html', 'tc/script_timesheet.html',
   'tc/script_timeoff.html', 'tc/script_manager.html', 'index.html', 'form_public.html',
@@ -11256,7 +11256,7 @@ test('getTeamMetrics endpoint cache: org-wide key, degraded rounds never cached'
   assert.ok(/if \(useTeamCache && !teamTotals\.noteCountPartial && !transferMeta\.error && !trendFailed && !\(obRes\.error && !obRes\.steady\) && !cdrPartialDaysDegraded_\(\)\) \{/.test(f),   // DQ1: nor a round read without the partial-day marks; MET-4: a failed trend read is degraded too; M1: a failed outbound read
     'the put is gated on the round being clean');
   assert.ok(/_TEST_OVERRIDE_CDR_SS_ID/.test(f), 'bypassed under the CDR test override (the getMyMetrics pattern)');
-  assert.ok(/team_metrics_v11:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v11: Cycle 28 F29, the counts of reps behind each figure; v10: 26post S3; v9: cycle 26 DT1; v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
+  assert.ok(/team_metrics_v12:' \+ from \+ ':' \+ toDate/.test(f), 'keyed by range only — every manager sees the same aggregate (v12: 28post Batch 9, the 100% day mark; v11: Cycle 28 F29, the counts of reps behind each figure; v10: 26post S3; v9: cycle 26 DT1; v8: cycle 26 DS2; v7: cycle 26 DQ1; v6: cycle 26 FQ3/FQ7; v5: cycle 26 F34/F35; v4: M1 outbound + adjusted; v3: H2 rate formula + published standard, INV-85)');
 });
 
 test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card click-throughs', () => {
@@ -21239,8 +21239,8 @@ console.log('\ndesign handoff PR 4 — Coaching');
 
 test('PR4-1: server contract — 19 trailing-column headers ↔ CO indices, validate accepts the new fields, reply only on the open→acked transition, praise never counts as open, voided capped + reported', () => {
   const headers = arrayLiteral_(codeSrc, 'COACH_HEADERS');
-  assert.strictEqual(headers.join('|'), ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey'].join('|'),
-    'the five PR-4 columns are TRAILING (back-compat like CN_HEADERS — operator decision 2), and Batch F\'s ImageKey after them');
+  assert.strictEqual(headers.join('|'), ['CoachId','EmpId','EmpName','PatientTRX','Severity','WhatHappened','WhatShould','NoteId','Status','CreatedBy','CreatedAt','AcknowledgedAt','AckBy','VoidReason','RepResponse','FollowUpAt','NudgedAt','NoteDate','QaFileId','ImageKey','HandbookJson'].join('|'),
+    'the five PR-4 columns are TRAILING (back-compat like CN_HEADERS — operator decision 2), then Batch F\'s ImageKey, then 28post Batch 8\'s HandbookJson');
   const coSrc = /const CO = \{([^}]*)\};/.exec(codeSrc)[1];
   const co = {}; [...coSrc.matchAll(/(\w+):\s*(\d+)/g)].forEach((m) => { co[m[1]] = +m[2]; });
   assert.strictEqual(Object.keys(co).length, headers.length, 'CO names every header');
@@ -21479,7 +21479,7 @@ test('PR4-5: client — coachRepSignal_ tiers (nosignal is INFO and out-ranks st
   assert.ok(/\.acknowledgeCoaching\(coachId, reply\)/.test(ack) && /_coachAckInFlight\[coachId\]/.test(ack), 'the reply rides the ack RPC behind the in-flight guard');
   // CSS: the board drops the Mix + Last columns at ≤720px (A2), the reveal-able rows carry their [hidden] companions, acked cards dim.
   assert.ok(/@media \(max-width: 1023px\) \{\s*\.coach-board \.m-table th:nth-child\(2\), \.coach-board \.m-table td:nth-child\(2\),\s*\.coach-board \.m-table th:nth-child\(4\), \.coach-board \.m-table td:nth-child\(4\) \{ display:none; \}/.test(co), 'two board columns drop at ≤720px');
-  assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
+  assert.ok(/\.coach-praise-note\[hidden\], #coach-sev-wrap\[hidden\], #coach-should-wrap\[hidden\], #coach-hb-wrap\[hidden\] \{ display:none; \}/.test(co), 'the [hidden] companions (the display-class trap)');
   assert.ok(/\.coach-card\.is-acked \{ background: var\(--paper-2\); \}/.test(co), 'acked cards recede without disappearing — shaded, not faded, since FO-26-63 (the fade took their meta below AA)');
   assert.ok(/@media \(max-width: 540px\) \{ \.coach-kpis \{ grid-template-columns:repeat\(2, 1fr\); \} \}/.test(co), 'the KPI strip goes 2×2 on a phone');
   // The drawer is the shared side-anchored variant, named by its heading (A14).
@@ -22707,7 +22707,7 @@ test('MW-1: Metrics trends walk WORKDAYS — metricsWorkdayIsos_ behavioural, al
   assert.ok(/metricsWorkdayIsos_\(from, to\)\.forEach/.test(rng), 'getMyMetricsRange: the per-day trend walks workdays');
   assert.strictEqual((team.match(/metricsWorkdayIsos_\(/g) || []).length, 2, 'getTeamMetrics: BOTH trends (single-day 30-day + multi-day range) walk workdays');
   assert.ok(!/setUTCDate\(/.test(rng.slice(rng.indexOf('var trend = []'))) && !/setUTCDate\(rd\.getUTCDate/.test(team), 'no calendar walk survives in either');
-  assert.ok(/metrics_my_v7:/.test(my) && /metrics_range_v7:/.test(rng) && /team_metrics_v11:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
+  assert.ok(/metrics_my_v7:/.test(my) && /metrics_range_v7:/.test(rng) && /team_metrics_v12:/.test(team), 'all three endpoint result caches bumped — a cached calendar-day payload is never served under the new shape (INV-85; v3 = H2, v4 = M1)');
   assert.ok(!/metrics_my_v[12]:|metrics_range_v[12]:|team_metrics_v[12]:/.test(my + rng + team), 'no v1/v2 key survives');
   const mock = fs.readFileSync(path.join(__dirname, '../../test/visual/mock.js'), 'utf8');
   const t30 = mock.slice(mock.indexOf('function trend30('), mock.indexOf('var FIXTURES = {'));
@@ -28882,7 +28882,8 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
   const src = serverSource();
   const re = /^function ([A-Za-z0-9_]+)\s*\(/gm; let m;
   const uses = [], appenders = [], bad = [], callerLocked = [];
-  const CALLER_LOCKED = ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'overtimeMarkWrite_', 'drCommentSave_'];   // 28post Batch 2: the resolve comment, written under the resolve's lock   // 26post P2: the mark is written by managerSaveDay, under its lock   // Batch G: the activity summary is written by the nightly purge, under its lock
+  const CALLER_LOCKED = ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'overtimeMarkWrite_', 'awardsAppendLocked_', 'drCommentSave_'];   // 28post Batch 9: a badge, under the job's, the praise's or the void's lock
+    // 28post Batch 2: the resolve comment, written under the resolve's lock   // 26post P2: the mark is written by managerSaveDay, under its lock   // Batch G: the activity summary is written by the nightly purge, under its lock
   const bodies = {};
   while ((m = re.exec(src)) !== null) {
     const name = m[1];
@@ -28929,8 +28930,8 @@ test('S2: every raw plain-text write sits after a setNumberFormat(\'@\') in its 
     'setOneOnOneCadence', 'sheetReplaceBody_', 'updateCallNote', 'voidCoaching', 'voidDoc', 'adpSetAdjReason_'].sort(),
     'the raw plain-text writers are exactly the known twenty (Cycle 28 F7 moved the data-table import onto sheetReplaceBody_; 26post P1 added the Timesheet\'s adjustment reason, column K; 26post QA-R2 added the group agent write and the skip reason the clean-up writes; cycle 26 F44 made a template name and body and a quiz title text cells; cycle 26 F40 moved the handbook quizzes and forms onto the one in-place writer, sheetReplaceBody_; HB4.1 added the form library\'s tab; the Script Property consolidation the PTO accrual ledger tab; Batch S the Scratchpad page names; Batch F a manager\'s cadence stamp)');
   assert.deepStrictEqual(appenders.sort(), ['accrualLedgerWriteRows_', 'activityLogCondenseAndPurge_', 'createCoaching', 'intakeSendAcct_', 'issueDoc', 'kbRecordSearchSignal_', 'logOneOnOne', 'qaAddComment', 'qaCreateManualRecording', 'qaSaveScorecard', 'qaSetExemption', 'qaSyncRecordings', 'qaUploadFinish', 'qaUploadPart', 'saveEmpDocTemplate', 'saveQuiz',
-    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests', 'drCommentSave_'].sort(),
-    'the plain-text appenders are exactly the five QA writers (28post Batch 2 added the Dept Request resolve comment; 26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
+    'setOneOnOneCadence', 'submitCallNote', 'overtimeMarkWrite_', 'submitPunchAdjustRequests', 'drCommentSave_', 'awardsAppendLocked_'].sort(),
+    'the plain-text appenders are exactly the five QA writers (28post Batch 9 added a team badge; 28post Batch 2 the Dept Request resolve comment; 26post P2 added a manager\'s overtime mark; Cycle 28 F38 a rep\'s adjustment request, whose reason is copied into Timesheet column K), plus the coaching, doc and note creators (cycle 23 HR-1 + CN-7), the intake account backup row (cycle 25 F49), the search signal (cycle 25 E6) and the PTO accrual ledger tab (the Script Property consolidation), the activity summary (Batch G), the 1-on-1 log and cadence (Batch F), and the two upload writers — a stored piece and the finished recording (26post QA-R1)');
   // Every caller chain of a CALLER_LOCKED helper reaches a lock holder: a
   // function that takes the ScriptLock BEFORE its call, or a helper whose own
   // callers are checked the same way. A chain with no caller at all is a bug.
@@ -31401,7 +31402,7 @@ test('D-1: the tracked send records its thread (a Gmail draft send), adds the ma
   const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
   assert.ok(/const drMailOpts = drTrackable \? \{ wantThreadId: true, alsoReplyTo: CONFIG\.CALL_NOTES\.CC_EMAIL \} : \{\};/.test(send), 'tracked sends only');
   assert.strictEqual((send.match(/drThreadId = sendRepEmail_\(emp, Object\.assign\(\{/g) || []).length, 2, 'the internal copy (split) and the single send both ask');
-  assert.ok(/to: recipientList\.externalTo,[\s\S]{0,200}htmlBody: htmlBody,\s*\}\);/.test(send), 'the external copy stays a plain send (no thread, no mailbox Reply-To)');
+  assert.ok(/to: recipientList\.externalTo,[\s\S]{0,200}htmlBody: bodyHtml,\s*\}, picOpts\)\);/.test(send), 'the external copy stays a plain send (no thread, no mailbox Reply-To)');
   assert.ok(/drAddThreadId_\(drExistingId, drThreadId\)/.test(send), 'a re-send of an open request records its thread too');
   assert.ok(!/LockService/.test(extractRawFunction('Code.js', 'drAddThreadId_')), 'drAddThreadId_ runs under emailFromCallNote\'s lock and takes none (g17)');
 });
@@ -31624,14 +31625,14 @@ test('E-1: the layout resolves own → team default → base, fits what the pers
   const ids = (l) => l.items.filter((x) => x.show).map((x) => x.id + (x.width === 'full' ? '*' : '')).join(',');
   const R = (own, team, sp) => J(s2.clkDashResolveLayout_(own, team, sp));
   // Base = today's layout; a rep without Spanish gets a full-width Requests card.
-  assert.strictEqual(ids(R(null, null, true)), 'needsYou*,mine,team,spanish,requests,punches,teammates');
-  assert.strictEqual(ids(R(null, null, false)), 'needsYou*,mine,team,requests*,punches,teammates');
+  assert.strictEqual(ids(R(null, null, true)), 'needsYou*,mine,team,spanish,requests,punches,teammates,badges*');
+  assert.strictEqual(ids(R(null, null, false)), 'needsYou*,mine,team,requests*,punches,teammates,badges*');
   assert.strictEqual(R(null, null, true).source, 'base');
   // Own wins; its order and widths are kept; a widget it never mentioned is appended, shown.
   const own = { items: [{ id: 'punches', show: true, width: 'full' }, { id: 'needsYou', show: true, width: 'half' }, { id: 'mine', show: false, width: 'half' }] };
   const r1 = R(own, null, false);
   assert.strictEqual(r1.source, 'own');
-  assert.strictEqual(ids(r1), 'punches*,needsYou,team,requests*,teammates', 'order + widths kept, the hidden one stays hidden, the unmentioned are appended');
+  assert.strictEqual(ids(r1), 'punches*,needsYou,team,requests*,teammates,badges*', 'order + widths kept, the hidden one stays hidden, the unmentioned are appended');
   // Unknown, duplicate and unavailable ids drop; a bad width reads half.
   const r2 = R({ items: [{ id: 'bogus', show: true }, { id: 'spanish', show: true }, { id: 'team', show: true, width: 'giant' }, { id: 'team', show: false }] }, null, false);
   assert.ok(!/bogus|spanish/.test(ids(r2)) && /^team,/.test(ids(r2)), 'unknown / unavailable (no Spanish access) / duplicate dropped; width sanitized');
@@ -32862,7 +32863,7 @@ function m3Serve_(rows, cache, who, opts) {
     KB_MANUAL_IMAGES_BATCH: 40, KB_MANUAL_IMAGE_CACHE_PREFIX: 'kbmimg_',
     getEmployeeInfo_: () => (who === undefined ? { email: 'rep@ums.com' } : who), getKbSS_: () => book,
     CacheService: { getScriptCache: () => ({ getAll: (ks) => { const o = {}; ks.forEach((k) => { if (cache[k]) o[k] = cache[k]; }); return o; }, putAll: (o, ttl) => puts.push([Object.keys(o), ttl]) }) } });
-  ['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbImageTabServe_', 'kbManualImagesHeaderOk_', 'kbManualImagesLedger_', 'getManualImages'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));   // DRV-3: the shared helpers
+  ['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbIsB64_', 'kbImageTabServe_', 'kbManualImagesHeaderOk_', 'kbManualImagesLedger_', 'getManualImages'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));   // DRV-3: the shared helpers
   return { ctx, reads, puts };
 }
 
@@ -35946,7 +35947,7 @@ test('HR-1 + CN-7 (cycle 23): the free-text columns of notes, documents and coac
   const name = (h, idx) => idx.map((i) => arrayLiteral_(codeSrc, h)[i]).join(',');
   assert.strictEqual(name('CN_HEADERS', ctx.CN_TEXT_IDX), 'Callback,Caller,Relationship,PatientAndTRX,Issue,TransferredTo,Resolution', 'the note text columns, by header');
   assert.strictEqual(name('EMPDOC_HEADERS', ctx.EMPDOC_TEXT_IDX), 'Title,BodyMd,VoidReason', 'the doc text the content hash covers');
-  assert.strictEqual(name('COACH_HEADERS', ctx.COACH_TEXT_IDX), 'PatientTRX,WhatHappened,WhatShould,VoidReason,RepResponse');
+  assert.strictEqual(name('COACH_HEADERS', ctx.COACH_TEXT_IDX), 'PatientTRX,WhatHappened,WhatShould,VoidReason,RepResponse,HandbookJson');
   assert.deepStrictEqual(Array.from(ctx.CN_TEXT_IDX, (x, i) => x - ctx.CN_TEXT_IDX[0] - i), [0, 0, 0, 0, 0, 0, 0], 'contiguous — the edit writes them as one range');
   const submit = stripJsComments_(extractRawFunction('Code.js', 'submitCallNote'));
   assert.ok(/const newRowIndex = appendRowsTextSafe_\(sheet, \[row\], CN_TEXT_IDX\);/.test(submit) && !/appendRow\(/.test(submit), 'THE REGRESSION (CN-7): a callback "0123" lost its zero');
@@ -36900,7 +36901,7 @@ test('DRV-3 (cycle 23 Batch 12): getKbImages serves the tab\'s own bytes — the
     [kGap, 's4', 'image/png', 'doc', 1, B12_PNG_B64, 't']]);
   const puts = [];
   let who = { email: 'rep@ums.com' };
-  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbImageTabServe_', 'getKbImages'], {
+  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbIsB64_', 'kbImageTabServe_', 'getKbImages'], {
     getEmployeeInfo_: () => who, getKbSS_: () => ({ getSheetByName: (n) => (n === 'KbImages' ? sheet : null) }),
     CacheService: { getScriptCache: () => ({ getAll: () => ({}), putAll: (o) => puts.push(Object.keys(o)) }) } });
   const r = b10J(ctx.getKbImages([k1, k2, k3, kGap, 'kbimg-' + '9'.repeat(24), 'icon-a', '../x']));
@@ -37731,7 +37732,7 @@ test('Seams F20 (cycle 24): an image tab whose header was EDITED reads "could no
   const k1 = 'kbimg-' + '1'.repeat(24);
   const edited = b12Sheet_([[k1, 's1', 'image/png', 'paste', 0, B12_PNG_B64, 't']], ['Key', 'Hash', 'Type', 'Kind', 'Part', 'Data', 'ImportedAt']);
   let sheet = edited;
-  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbImageTabServe_', 'getKbImages'], {
+  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbIsB64_', 'kbImageTabServe_', 'getKbImages'], {
     getEmployeeInfo_: () => ({ email: 'rep@ums.com' }), getKbSS_: () => ({ getSheetByName: () => sheet }),
     CacheService: { getScriptCache: () => ({ getAll: () => ({}), putAll() {} }) } });
   const r = b10J(ctx.getKbImages([k1, 'kbimg-' + '2'.repeat(24), 'icon-a']));
@@ -44832,7 +44833,7 @@ test('Batch F: the screenshot — stored BEFORE the coaching row and only then n
       getHrDocsSS_: () => ({ getSheetByName: () => (opts.noTab ? null : { getLastRow: () => 1 }) }),
       kbImageTabServe_: (sh, keys, spec) => { log.spec = spec; return opts.serve || { images: {}, missing: keys, failed: [] }; },
       CacheService: { getScriptCache: () => { log.cacheTouched = true; return {}; } } });
-    ['kbImageItem_', 'coachImageItem_', 'createCoaching', 'getCoachingImage'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    ['kbImageItem_', 'coachImageItem_', 'coachHandbookPick_', 'createCoaching', 'getCoachingImage'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
     return { c, log };
   };
   const png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -46059,7 +46060,7 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
   assert.ok(!asked.some((x) => /^dqe/.test(x)), 'never under the test override');
   const cfg = fs.readFileSync(path.join(__dirname, '../../web-app/00_config.js'), 'utf8');
   assert.ok(/runHourlyJobs:\s*\[[^\]]*'warmCdrMetricsCache'/.test(cfg) && /warmCdrMetricsCache:\s*'CdrCacheWarm'/.test(cfg) && /cdrWarm: 'CdrCacheWarm'/.test(cfg) && /CdrCacheWarm: 'Dashboard call-data read-ahead'/.test(cfg), 'the dispatcher and every health registry');
-  assert.ok(/cdrWarm: 2 \}/.test(serverSource()), 'an hourly heartbeat, stale past 2h');
+  assert.ok(/cdrWarm: 2[,\s}]/.test(serverSource()), 'an hourly heartbeat, stale past 2h');
   const cn = fs.readFileSync(path.join(__dirname, '../../web-app/cn/script_callnotes.html'), 'utf8');
   assert.ok(/cdrWarm: 'Dashboard call-data read-ahead'/.test(cn) && /cdrWarm: \{ label: 'Dashboard call-data read-ahead'/.test(cn), 'named on Admin \u2192 System');
 });
@@ -51707,9 +51708,9 @@ test('DQ1: the Team table\'s partial-day chip, the line under it and the copied 
   assert.ok(!/Jo Tran/.test(c.mTeamPartialHintHtml_({ reps: [jo], partialDaysUnavailable: true }, 8)));
   assert.deepStrictEqual([c.mTeamPartialHintHtml_({ repView: true, teamTotals: {} }, 8), c.mTeamPartialHintHtml_(null, 8)], ['', ''], 'the rep view has no rows, so no line');
   const src = fs.readFileSync(path.join(PA_WEB, 'metrics/script_metrics.html'), 'utf8');
-  assert.ok(/esc\(r\.repName\) \+ '<\/button>' \+\s*mTeamPartialChipHtml_\(r\); \},   \/\/ DQ1/.test(src), 'the chip sits beside the rep\'s name');
+  assert.ok(/esc\(r\.repName\) \+ '<\/button>' \+\s*\(r\.day100 \? [^\n]*\n\s*mTeamPartialChipHtml_\(r\); \},   \/\/ DQ1/.test(src), 'the chip sits beside the rep\'s name');
   assert.ok(/html \+= mTeamPartialHintHtml_\(data, M_NAME_CAP, multiDay\);/.test(src), 'the line is drawn under the table');
-  assert.ok(/head: hasPd \? \['Rep', 'Partial days'\] : \['Rep'\], val: function \(r\) \{ return hasPd \? \[r\.repName, mTeamPartialText_\(r, 99\)\] : \[r\.repName\]; \}/.test(src), 'the copied table carries the days as a column, only when a rep has one — beside the name its chip sits by (F36, Cycle 28)');
+  assert.ok(/head: \['Rep'\]\.concat\(hasPd \? \['Partial days'\] : \[\], hasDay \? \['100% day'\] : \[\]\), val: function \(r\) \{\s*return \[r\.repName\]\.concat\(hasPd \? \[mTeamPartialText_\(r, 99\)\] : \[\]/.test(src), 'the copied table carries the days as a column, only when a rep has one — beside the name its chip sits by (F36, Cycle 28)');
   assert.ok(/\.m-partial-chip \{/.test(src), 'the chip has a rule (g140)');
 });
 
@@ -52062,7 +52063,7 @@ test('DS2: answered per CREDITED day — the days a rep took calls, a marked day
   assert.ok(/rep\.daysActive = cdr \? \(cdr\.daysActive \|\| 0\) : 0;\s*rep\.creditedDays = metricsCreditedDays_\(rep\.daysActive, rep\.partialDays\);\s*rep\.answeredPerDay = metricsPerCreditedDay_\(cdr \? cdr\.totalAnswered : null, rep\.creditedDays\);/.test(team),
     'each manager row: the days with calls, the credited days, and answered over them — null with no call data');
   assert.ok(!/creditedDays|answeredPerDay|handledPerDay/.test(team.replace(/rep\.(daysActive|creditedDays|answeredPerDay|handledPerDay) = [^\n]*\n/g, '')), 'nothing else on the row or in the totals reads it — no count, rate or total moves (DT1: the Handled twin is the one other reader of the credited days)');
-  assert.ok(/team_metrics_v(9|10|11):/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10|11|12):/.test(team), 'a cached row without the figure is never served (INV-85)');
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   assert.ok(/answeredPerDay: /.test(mock) && /creditedDays: /.test(mock) && /daysActive: /.test(mock), 'the fixture rows mirror the three fields (INV-185)');
 });
@@ -52280,7 +52281,7 @@ test('DT1: Handled (adj.) per CREDITED day — the adjusted handled count over t
   // Where it sits: after the adjusted figures exist and the credited days are known — and it is the only new reader of them.
   assert.ok(team.indexOf('rep.creditedDays = metricsCreditedDays_(') < team.indexOf('rep.handledPerDay = ') && team.indexOf('rep.adjusted = metricsAdjusted_(') < team.indexOf('rep.handledPerDay = '));
   assert.ok(!/handledPerDay/.test(team.replace(/rep\.handledPerDay = [^\n]*\n/, '')), 'no total, count or rate reads it');
-  assert.ok(/team_metrics_v(9|10|11):/.test(team), 'a cached row without the figure is never served (INV-85)');
+  assert.ok(/team_metrics_v(9|10|11|12):/.test(team), 'a cached row without the figure is never served (INV-85)');
   // The rep view never carries a manager row.
   const rv = vm.createContext({});
   loadTeamRepView_(rv);   // Cycle 28 F29: the floor and the two builders ride with it
@@ -57751,7 +57752,7 @@ test('26post S3: the team payload — each rep\'s Spanish part rides the manager
   const src = stripJsComments_(serverSource());
   const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics'));
   assert.ok(/spanish: cdr && cdr\.spanish \? cdr\.spanish : null,/.test(team) && /if \(rep\.spanish\) \{/.test(team), 'a manager row carries the rep\'s Spanish part; the team total sums them');
-  assert.ok(/team_metrics_v11:/.test(team) && /metrics_my_v7:/.test(src) && /metrics_range_v7:/.test(src) && /'cdr_metrics_v6'/.test(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8')), 'every cache that holds the new shape is bumped');
+  assert.ok(/team_metrics_v12:/.test(team) && /metrics_my_v7:/.test(src) && /metrics_range_v7:/.test(src) && /'cdr_metrics_v6'/.test(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8')), 'every cache that holds the new shape is bumped');
   const ctx = vm.createContext({});
   loadTeamRepView_(ctx);   // Cycle 28 F29: the floor and the two builders ride with it
   const v = JSON.parse(JSON.stringify(ctx.teamMetricsRepView_({ teamTotals: { rung: 5, callReps: 3, activeReps: 3, recentReps: 4, attSeconds: 280, attFormatted: '0:04:40', spanish: { rung: 2, answered: 2 } },
@@ -57882,8 +57883,8 @@ test('26post O1: the email — an order from the sheet names the item, code, del
   c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let taxFlag = false;
   c.getFlag_ = () => taxFlag;
-  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
-  ['oopOrderItems_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;", c);
+  ['oopOrderItems_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const d = { source: 'sheet', item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', effective: '09/16/2026', qty: 2, subtotal: '2140.00', taxAmt: '', totalCost: '2140.00',
     elig: { verdict: 'no', why: 'Dallas does not deliver this item\n180 mi <b>', confirmed: true } };
@@ -58326,7 +58327,10 @@ test('FO-26-112: every endpoint that lists OopPricing items carries the picture 
   assert.ok(/oopAttachImageKeys_\(items\);\s*return \{ success: true, formatted:/.test(elig), 'the eligibility answer: keys attached to the items it returns');
   assert.ok(/oopAttachImageKeys_\(matches\)/.test(search), 'the price search');
   const src = stripJsComments_(serverSource());
-  assert.strictEqual((src.match(/\.imageKey = /g) || []).length, 1, 'ONE place sets a key — a second endpoint does not grow its own reader (g126)');
+  // 28post Batch 7: the order's check copies the helper's answer onto its lines — two writes, still one reader.
+  assert.strictEqual((src.match(/\.imageKey = /g) || []).length, 2, 'the helper and the order\'s check — a third endpoint does not grow its own (g126)');
+  assert.ok(/oopAttachImageKeys_\(out\.details\.items\.map/.test(stripJsComments_(extractRawFunction('Code.js', 'oopOrderVerify_'))), 'the order asks the same helper');
+  assert.strictEqual((src.match(/[^n] oopImageIndex_\(\)|= oopImageIndex_\(\)|, oopImageIndex_\(\)/g) || []).length, 2, 'the index is read by the helper and by the picture press, nowhere else');
 });
 
 test('26post N: the panel — one switch per email in its group, where it still shows in the app, the always-emailed list; a loading state, an error said; switches are buttons so the overlay\'s discard guard never asks (driven)', () => {
@@ -58944,8 +58948,8 @@ test('Cycle 28 F3 + F11: oopOrderVerify_ checks the answer against the address t
   c.updateInfoToSubformKey_ = (u) => (String(u).toLowerCase() === 'oop order' ? 'oop' : (String(u).toLowerCase() === 'close order' ? 'close' : ''));
   c.oopSheet_ = () => ({ getLastColumn: () => O1_H.length, getLastRow: () => O1_ROWS.length + 1,
     getRange: (r, col, n, w) => ({ getDisplayValues: () => (r === 1 ? [O1_H] : O1_ROWS).slice(0, n).map((x) => x.slice(0, w)) }) });
-  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
-  vm.runInContext('var OOP_MAX_ROWS = 5000;', c);
+  c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false; c.oopAttachImageKeys_ = (l) => l;
+  vm.runInContext('var OOP_MAX_ROWS = 5000; var OOP_IMAGE_KEY_RE = /^oopimg-/;', c);
   vm.runInContext(extractRawFunction('Code.js', 'oopOrderVerify_'), c);
   const od = { source: 'sheet', item: 'Drive Scout 3 Wheel', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 1, rxPresent: 'No',
     elig: { verdict: 'yes', why: 'Inside Texas', confirmed: false, address: 'Dallas, TX 75201' } };
@@ -59182,6 +59186,32 @@ test('Cycle 28 F64: the PDF data-URL check walks the payload — no regex over i
   const cx = hCtx_();
   assert.ok(/over the 4 MB limit/.test(cx.empDocPdfItem_(P + 'JVBERi0' + 'A'.repeat(5600000)).error));
   assert.ok(/must be a PDF/.test(cx.empDocPdfItem_('data:image/png;base64,JVBERi0').error));
+});
+
+test('FO-28-84: a finished document\'s copy, and a stored PDF, up to their own limits — neither is checked by a pattern over the whole file, which overflowed the stack past 3 MB (driven, and run without regexp optimisation)', () => {
+  // The walker accepts exactly what the pattern did.
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'kbIsB64_'), c);
+  ['', '=', '==', 'A', 'A=', 'A==', 'A===', 'AB=C', 'a+/9Zz0', 'a.b', 'a-b', 'a_b', ' A', 'A\n', 'A:', 'A@', 'A[', 'A{', 'A`', 'A,', 'A*', 'é', '=A'].forEach((v) =>
+    assert.strictEqual(c.kbIsB64_(v), /^[A-Za-z0-9+/]+={0,2}$/.test(v) && !/\n/.test(v), JSON.stringify(v)));
+  // Driven where it broke: V8 WITHOUT regexp optimisation. The copy at 6 MB (its limit is 10), the stored PDF at 3.9 (its limit is 4).
+  const fns = ['kbIsB64_', 'kbImageTabServe_', 'empDocPdfBase64Of_', 'emailEmpDocCopy'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+  const prog = fns + ';' + `
+    var EMPDOC_COPY_EXTRA_MAX = 5, EMPDOC_COPY_MAX_BYTES = 10485760, EMPDOC_COPY_WINDOW_MAX = 9, EMPDOC_COPY_WINDOW_SECS = 1, KBMG = { DATA: 0 }, sent = [];
+    var getEmployeeInfo_ = () => ({ id: 'E1', name: 'Ann' }), findEmpDocRow_ = () => ({ doc: { docId: 'd', empId: 'E1', status: 'signed', title: 'T' } }), lookupEmployeeById_ = () => ({ name: 'Ann', email: 'a@x.test' }),
+      isOrgEmail_ = () => true, empDocCopyRecipients_ = () => ({ to: ['a@x.test'], cc: [], bad: [], outside: [] }), empDocCopyFileName_ = () => 'T.pdf', empDocCopyEmailParts_ = () => ({}), empDocCopySentCount_ = () => 0,
+      empDocSha256Hex_ = () => 'sha', buildBrandedEmailHtml_ = () => '', sendRepEmail_ = (e, o) => sent.push(o.attachments[0]), writeAuditLog_ = () => {}, fmtDate_ = () => '', empDocCopyAuditNote_ = () => '',
+      CacheService = { getScriptCache: () => ({ put() {}, getAll: () => ({}) }) }, Utilities = { base64Decode: (b) => ({ length: Math.floor(b.length * 3 / 4) }), newBlob: (r) => r.length };
+    var copy = (mb) => emailEmpDocCopy('d', { pdf: 'data:application/pdf;base64,JVBERi0A' + 'A'.repeat(mb * 1398104) });
+    var a = copy(6), b = copy(11);
+    var stored = 'JVBERi0A' + 'A'.repeat(5200000), kbImageTabHeaderOk_ = () => true, kbImageTabLedger_ = () => ({ k: { rows: [2], type: 'application/pdf', sha: 's' } });
+    var tab = { getLastRow: () => 2, getRange: () => ({ getValues: () => [[stored]] }) }, spec = { batch: 1, keyRe: /k/, types: ['application/pdf'], maxBytes: 4194304, noCache: true };
+    var r = kbImageTabServe_(tab, ['k'], spec); stored = 'JVBE*' + stored; var bad = kbImageTabServe_(tab, ['k'], spec);
+    process.stdout.write(JSON.stringify([a, sent, b, (r.images.k || '').length, r.failed, bad.failed]));`;
+  const out = JSON.parse(require('child_process').execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8' }));
+  assert.ok(out[0].success === true && out[1].length === 1 && out[1][0] > 6 * 1048576 - 100, 'a 6 MB copy is sent: ' + JSON.stringify(out[0]));
+  assert.ok(/The copy is 11 MB — over the 10 MB email limit/.test(out[2].error), 'past the limit is said as that: ' + out[2].error);
+  assert.deepStrictEqual([out[3] > 5200000, out[4], out[5]], [true, [], ['k']], 'a stored PDF within its limit opens; bytes that are not base64 are still refused');
 });
 
 test('Cycle 28 F76: a range apply writes the range\'s WORKDAYS — a weekend and a company holiday are skipped and named unless the manager asked for them; an all-closed range writes nothing; an unreadable calendar is said (driven)', () => {
@@ -61010,7 +61040,7 @@ test('Cycle 28 F29 (driven + source): the endpoint counts who MADE each figure �
     assert.ok(pushAt > 0 && at > pushAt && Math.abs(at - sumAt) < 1500, x + ' sits with the sums');
   });
   assert.strictEqual((team.match(/reps: teamTrendDayReps_\((trendBreakdown, iso|rangeBreakdown, rIso)\),/g) || []).length, 2, 'both trends — the single day\'s 30 days and a range\'s own days');
-  assert.ok(/'team_metrics_v11:' \+ from \+ ':' \+ toDate/.test(team), 'INV-85');
+  assert.ok(/'team_metrics_v12:' \+ from \+ ':' \+ toDate/.test(team), 'INV-85');
   // The fixture's verbatim copies run on the server's floor (the copies themselves are held by the F4 mirror pin).
   const mock = fs.readFileSync(path.join(__dirname, '../visual/mock.js'), 'utf8');
   assert.strictEqual(Number(mock.match(/\nvar TEAM_REP_COHORT_MIN = (\d+);/)[1]), b7Floor_(), 'the fixture\'s floor is the server\'s');
@@ -61816,7 +61846,7 @@ test('Cycle 28 F56 (driven): a weekly coaching recap that failed is sent the nex
   assert.ok(Math.abs(owed.E2 - lastRecap) < 1000, 'owed from where his failed recap began');
   // A week later: the team's window starts at this run; Bo's reaches back to his owed start.
   props.RUNS = JSON.stringify({ coachingRecapThrough: ts(now - 7 * DAY) });
-  props.COACHING_RECAP_OWED = JSON.stringify({ E2: now - 14 * DAY });
+  props.COACHING_RECAP_OWED = JSON.stringify({ E2: now - 14 * DAY + 500 });   // inside the 14th day: at exactly 14 the run, a millisecond later, reads 15
   r = run(props, []);
   assert.ok(Math.abs(r.cutoffs[0] - (now - 14 * DAY)) < 1000, 'the store is read back to the earliest owed start');
   assert.deepStrictEqual(r.sent.map((s) => [s.to, s.n]).sort(), [['ann@x', 1], ['bo@x', 2]], 'Ann gets this week only; Bo gets the week he missed as well');
@@ -63285,7 +63315,7 @@ test('28post Batch 3: the email — [URGENT] on every subject shape, a red banne
   const send = stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'));
   assert.ok(send.indexOf('drUrgentMark_(drId, selections.urgent') < send.indexOf('getOrCreateDeptRequestsSheet_().appendRow('), 'the mark before the request: never listed as ordinary first');
   assert.ok(/delete mergedSub\.urgent;/.test(send) && /selections\.urgent \? \['urgent'\] : \[\]/.test(send), 'one urgent flag on the note, as the email went out');
-  assert.ok(/warning: 'Email sent\. ' \+ unmarkedMsg/.test(send), 'an email out as URGENT whose request could not be marked is said');
+  assert.ok(/urgentUnmarked \? unmarkedMsg : ''/.test(send) && /warning: 'Email sent\. ' \+ notes/.test(send), 'an email out as URGENT whose request could not be marked is said');
 });
 
 test('28post Batch 3: the confirm page asks an urgent request for its comment — labelled required, and a press without one says so and sends nothing (driven markup + script)', () => {
@@ -63464,8 +63494,8 @@ test('28post B6: the emails — several items numbered, each with its own method
   const c = vm.createContext({ String, Number, Object, Array, Math, JSON, isNaN, parseFloat });
   c.esc_ = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let tax = true; c.getFlag_ = () => tax;
-  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200;", c);
-  ['oopOrderItems_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  vm.runInContext("var OOP_ORDER_ELIG = ['yes', 'no', 'unknown', 'unchecked']; var OOP_ORDER_WHY_MAX = 300; var KB_MAP_QUERY_MAX = 200; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;", c);
+  ['oopOrderItems_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderElig_', 'oopOrderEligText_', 'renderOopDetailsHtml_', 'renderOopSheetOrderHtml_', 'buildCallNoteEmailText_', 'generateOOPResolutionText_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const P = { warnSoft: '#f', warn: '#w', warnDeep: '#d', ink: '#i', muted: '#m' };
   const a = { item: 'Scout <img src=x>', code: 'K0800', method: 'W/ Shipping Cost', unitPrice: '$1,070.00', qty: 2, subtotal: '2140.00', elig: { verdict: 'yes', why: 'In Texas' } };
   const b = { item: 'Bench', code: '', method: 'Pick <up>', unitPrice: '$90.00', qty: 1, subtotal: '90.00', elig: { verdict: 'no', why: 'Too far', confirmed: true } };
@@ -63826,6 +63856,468 @@ test('FO-28-77: the SLA digest and the daily brief say which requests are urgent
   const src = extractRawFunction('Code.js', 'drAuditRowOf_');
   assert.ok(/urgent: !!\(urgent && urgent\[id\]\)/.test(src) && /drAuditRowOf_\(r, crm\.marks, fmt, iso, urgent\)/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')) &&
     /const urgent = drUrgentSet_\(\);/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')), 'each audit row ships it');
+});
+
+console.log('\n28post Batch 7 — item pictures in the OOP Order email and its preview (operator 2026-12-22)');
+const B7_K1 = 'oopimg-' + 'a1'.repeat(12), B7_K2 = 'oopimg-' + 'b2'.repeat(12), B7_K3 = 'oopimg-' + 'c3'.repeat(12);
+const b7Ctx_ = (images, extra) => {
+  const ev = [], sent = [], warns = [];
+  const c = vm.createContext(Object.assign({ String, Number, Object, Array, Math, JSON, Date, Error, isNaN, parseFloat, isFinite, encodeURIComponent,
+    console: { warn: (m) => warns.push(m) }, CONFIG: { CALL_NOTES: { CC_EMAIL: 'cc@x.test' } }, CN: { EMAILED_AT: 1, SUBFORM: 3 },
+    esc_: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    getFlag_: () => false, getEmployeeInfo_: () => ({ id: 'E1', name: 'Ann', email: 'ann@x.test' }), getActiveUserEmail_: () => 'ann@x.test', empTz_: () => 'UTC',
+    LockService: { getScriptLock: () => ({ waitLock: () => ev.push('lock'), releaseLock: () => ev.push('release') }) },
+    Utilities: { formatDate: () => '2026-12-23T10:00:00', getUuid: () => 'req-1', base64Decode: (b) => 'bytes:' + b, newBlob: (d, t, name) => ({ d, t, name }) },
+    getKbSS_: () => ({ getSheetByName: (t) => t }), kbImageTabServe_: (tab, keys, spec) => { ev.push('pictures ' + tab + ' ' + keys.length + '/' + spec.batch); return images(keys); },
+    getCallNotesSheetForWrite_: () => ({ getRange: () => ({ setValues() {} }) }), findCallNoteRow_: () => ({ rowIndex: 2 }), callNoteRowToObject_: () => ({ dateLocal: '2026-12-23', patientAndTrx: 'P', subformData: {} }),
+    sanitizeEmailSelections_: (p) => JSON.parse(JSON.stringify(p)), validateEmailSelections_: () => ({}), callDataFromNote_: () => ({}), buildEmailSubject_: () => 'S',
+    resolveEmailRecipients_: (s) => (s.split ? { to: 'd@x.test,o@y.test', internalTo: 'd@x.test', externalTo: 'o@y.test' } : { to: 'd@x.test' }),
+    computeCnEmailHash_: (h) => 'H' + h.length + (h.match(/oopimg-\w{4}/g) || []).join(), buildCallNoteEmailText_: () => 'T', getWebAppExecUrl_: () => 'https://e', drResolveCtaHtml_: () => '<p>CTA</p>',
+    drFindOpenRequest_: () => 'req-0', drUrgentMark_() {}, drBumpCacheGen_() {}, drAddThreadId_() {}, drRecipientDomains_: () => 'y.test', writeAuditLog_: (...a) => ev.push('audit ' + a[1]),
+    sheetSafeRows_: (r) => r, updateInfoToSubformKey_: () => 'oop', cnTagsWithSendTag_: () => [], cnEmailToolTag_: () => '', getArchivedTagsSet_: () => ({}), sanitizeFlagsArray_: () => [],
+    sendRepEmail_: (emp, o) => { ev.push('send'); sent.push(o); return 'th'; } }, extra || {}));
+  vm.runInContext(['OOP_IMAGE_KEY_RE', 'OOP_EMAIL_PICS_MAX_BYTES', 'OOP_ORDER_ITEMS_MAX', 'OOP_IMAGES_TAB', 'OOP_ORDER_ELIG', 'OOP_ORDER_WHY_MAX', 'OOP_IMAGE_CACHE_PREFIX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') +
+    '; var OOP_IMAGES_HEADERS = [], KB_IMG_UPLOAD_TYPES = [], KB_IMAGE_MAX_BYTES = 1, KB_MAP_QUERY_MAX = 200;', c);
+  ['oopOrderItems_', 'oopOrderElig_', 'oopOrderEligText_', 'oopPicCid_', 'oopPicRowHtml_', 'oopOrderPictures_', 'oopDropPicRows_', 'oopImagesServe_', 'renderOopSheetOrderHtml_', 'emailFromCallNote'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  c.buildCallNoteEmailHtml_ = (d, s) => '<div>' + c.renderOopSheetOrderHtml_(s.oopDetails, {}) + '</div>';
+  return { c, ev, sent, warns };
+};
+const b7Item_ = (name, key) => ({ item: name, code: 'K1', method: 'Pick-up', unitPrice: '$5.00', qty: 1, subtotal: '5.00', elig: { verdict: 'yes', why: 'In' }, imageKey: key });
+const b7Url_ = (s) => 'data:image/png;base64,' + s;
+
+test('28post B7: the send — each item\'s picture travels inside the email, read before the lock; one that could not be read is taken out of the body and named, never a broken image, and never stops the email (driven)', () => {
+  const go = (items, images, more) => {
+    const details = { source: 'sheet', items, subtotal: '5.00', taxAmt: '', totalCost: '5.00' };
+    const x = b7Ctx_(images, { oopOrderVerify_: () => ({ details }) });
+    const sel = Object.assign({ departments: ['Billing'], updateInfo: 'OOP Order', oopDetails: {} }, more || {});
+    const preview = x.c.buildCallNoteEmailHtml_({}, { oopDetails: details });
+    x.res = JSON.parse(JSON.stringify(x.c.emailFromCallNote('n1', sel, x.c.computeCnEmailHash_(preview))));
+    x.preview = preview;
+    return x;
+  };
+  const all = (keys) => ({ images: Object.fromEntries(keys.map((k) => [k, b7Url_(k.slice(-4))])) });
+  let x = go([b7Item_('Scout <3>', B7_K1), b7Item_('Bench', B7_K2), b7Item_('No picture', undefined), b7Item_('Scout again', B7_K1)], all);
+  assert.ok(x.res.success && !x.res.warning, JSON.stringify(x.res));
+  assert.ok(x.ev.indexOf('pictures OopImages 3/10') === 0 && x.ev[1] === 'lock', 'the bytes are read before the lock (g17): ' + x.ev);
+  const o = x.sent[0], cid = (k) => k.replace('-', '');
+  assert.deepStrictEqual(Object.keys(o.inlineImages).sort(), [cid(B7_K1), cid(B7_K2)], 'one of each, however many items share it');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(o.inlineImages[cid(B7_K2)])), { d: 'bytes:b2b2', t: 'image/png', name: cid(B7_K2) });
+  assert.deepStrictEqual((o.htmlBody.match(/src="cid:\w+"/g) || []), [B7_K1, B7_K2, B7_K1].map((k) => 'src="cid:' + cid(k) + '"'), 'every picture named in the body is attached');
+  assert.ok(/alt="Picture of Scout &lt;3&gt;"/.test(o.htmlBody) && /<p>CTA<\/p>$/.test(o.htmlBody), 'the item named for a reader that blocks pictures, escaped');
+  // One picture unreadable, one past the size limit.
+  const big = 'A'.repeat(12 * 1024 * 1024);
+  x = go([b7Item_('Scout', B7_K1), b7Item_('Bench', B7_K2), b7Item_('Lift', B7_K3)], () => ({ images: { [B7_K1]: b7Url_('AAAA'), [B7_K3]: b7Url_(big) }, failed: [B7_K2] }));
+  assert.strictEqual(x.res.warning, 'Email sent. It went without the picture of Bench, Lift, which could not be added.');
+  assert.ok(x.res.success && Object.keys(x.sent[0].inlineImages).length === 1 && (x.sent[0].htmlBody.match(/cid:/g) || []).length === 1, 'no row left pointing at nothing');
+  assert.ok(/Bench/.test(x.sent[0].htmlBody) && /Lift/.test(x.sent[0].htmlBody), 'the items themselves stay');
+  // Where it broke (CI, 2026-12-23 and -28): V8 WITHOUT regexp optimisation, on a picture past 4.5 M characters.
+  // The size check must answer; a pattern over the whole payload threw out of the send.
+  const prog = 'var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/, OOP_ORDER_ITEMS_MAX = 10, OOP_EMAIL_PICS_MAX_BYTES = 8388608, warns = [];' +
+    'console.warn = function (m) { warns.push(m); }; var Utilities = { base64Decode: function (b) { return b.length; }, newBlob: function (d, t) { return d + " " + t; } };' +
+    ['oopOrderItems_', 'oopPicCid_', 'oopOrderPictures_'].map((f) => extractRawFunction('Code.js', f)).join('\n') +
+    ';var K = "' + B7_K1 + '", IT = [{ item: "Lift", imageKey: K }], serve = function (n) { oopImagesServe_ = function () { var i = {}; i[K] = "data:image/png;base64," + "A".repeat(n); return { images: i }; };' +
+    ' var r = oopOrderPictures_({ source: "sheet", items: IT }); return [Object.values(r.inline), r.missing, warns.pop() || ""]; }; var oopImagesServe_;' +
+    'process.stdout.write(JSON.stringify([serve(6000000), serve(12582912), serve(0)]));';
+  const at = JSON.parse(require('child_process').execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8' }));
+  assert.deepStrictEqual(at[0], [['6000000 image/png'], [], ''], 'a large picture is attached whole');
+  assert.ok(at[1][0].length === 0 && at[1][1][0] === 'Lift' && /too large for one email/.test(at[1][2]), 'too large is SAID, not a crash: ' + at[1][2]);
+  assert.ok(at[2][0].length === 0 && /not read/.test(at[2][2]), 'a picture with no bytes was not read');
+  // The store cannot be read at all; the split copies.
+  x = go([b7Item_('Scout', B7_K1)], () => { throw new Error('KB down'); });
+  assert.ok(x.res.success && /without the picture of Scout/.test(x.res.warning) && !('inlineImages' in x.sent[0]) && !/<img/.test(x.sent[0].htmlBody));
+  x = go([b7Item_('Scout', B7_K1)], all, { departments: ['Billing', 'Other'], split: true, individualEmail: 'o@y.test' });
+  assert.strictEqual(x.sent.length, 2);
+  x.sent.forEach((m) => assert.ok(m.inlineImages[cid(B7_K1)] && /cid:/.test(m.htmlBody), 'both copies carry it: ' + m.to));
+  assert.ok(!/CTA/.test(x.sent[1].htmlBody));
+  x = go([b7Item_('Scout', B7_K1), b7Item_('Bench', B7_K2)], () => ({ images: { [B7_K1]: b7Url_('AAAA') } }), { departments: ['Billing', 'Other'], split: true, individualEmail: 'o@y.test' });
+  assert.deepStrictEqual(x.sent.map((m) => (m.htmlBody.match(/cid:/g) || []).length), [1, 1], 'the missing one is out of both copies');
+  // An order with no picture reads the store not at all; a picture that changed since the preview is a changed email.
+  x = go([b7Item_('Scout', undefined)], () => { throw new Error('not asked'); });
+  assert.ok(x.res.success && !x.res.warning && x.ev[0] === 'lock' && !('inlineImages' in x.sent[0]) && !/data-oop-pic/.test(x.preview), 'as before');
+  const y = b7Ctx_(all, { oopOrderVerify_: () => ({ details: { source: 'sheet', items: [b7Item_('Scout', B7_K2)] } }) });
+  assert.ok(/Re-open Preview/.test(y.c.emailFromCallNote('n1', { departments: ['Billing'], updateInfo: 'OOP Order' }, 'Hold').error) && !y.sent.length);
+});
+
+test('28post B7: the picture of each item is found by the SERVER, by name and code — a key the page sends is never used; no index, or one that cannot be read, never stops the order (driven)', () => {
+  const c = o1Ctx_();
+  c.updateInfoToSubformKey_ = () => 'oop'; c.getStateTaxRates_ = () => ({}); c.getFlag_ = () => false;
+  c.oopSheet_ = () => ({ getLastColumn: () => O1_H.length, getLastRow: () => O1_ROWS.length + 1,
+    getRange: (r, col, n, w) => ({ getDisplayValues: () => (r === 1 ? [O1_H] : O1_ROWS).slice(0, n).map((x) => x.slice(0, w)) }) });
+  vm.runInContext('var OOP_MAX_ROWS = 5000; var OOP_IMAGE_KEY_RE = /^oopimg-[a-f0-9]{24}$/;', c);
+  ['oopOrderVerify_', 'oopAttachImageKeys_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const it = (code, price) => ({ item: 'Drive Scout 3 Wheel', code, method: 'W/ Shipping Cost', unitPrice: price, qty: 1, imageKey: B7_K3, elig: { verdict: 'yes', why: 'w', address: O1_ADDR } });
+  const keys = () => { const v = c.oopOrderVerify_({ updateInfo: 'OOP Order', shippingDetails: { verifiedAddrText: O1_ADDR }, oopDetails: { source: 'sheet', items: [it('K0800', '$1,070.00'), it('K0801', '$1,140.00')] } });
+    assert.ok(!v.error, v.error); return JSON.parse(JSON.stringify(v.details.items.map((l) => l.imageKey || null))); };
+  c.oopImageIndex_ = () => ({ 'Drive Scout 3 Wheel\u0001K0800': { key: B7_K1 }, 'Drive Scout 3 Wheel\u0001K0801': { key: B7_K2 } });
+  assert.deepStrictEqual(keys(), [B7_K1, B7_K2], 'each its own (K7), not the page\'s');
+  c.oopImageIndex_ = () => ({ 'Drive Scout 3 Wheel\u0001K0800': { key: '"><script>' } });
+  assert.deepStrictEqual(keys(), [null, null], 'a hand-edited key is no key');
+  c.oopImageIndex_ = () => { throw new Error('down'); };
+  assert.deepStrictEqual(keys(), [null, null]);
+});
+
+test('28post B7: the preview\'s side reads the server\'s own picture row back into its key; the sizes grow — 72 in the results, 148 on the order, the email\'s own 220 in the preview (driven over both)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'cn/script_callnotes.html'), 'utf8');
+  const { c } = b7Ctx_(() => ({ images: {} }));
+  c.esc = c.esc_; c.icon = () => '<i></i>';
+  vm.runInContext('var CN_OOP_IMG = {};', c);
+  ['cnOopThumbHtml_', 'cnOopMailPictures_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const html = c.renderOopSheetOrderHtml_({ source: 'sheet', items: [b7Item_('A > B', B7_K1), b7Item_('Note <img src="cid:oopimg' + 'a1'.repeat(12) + '">', B7_K2), b7Item_('C', B7_K1)] }, {});
+  c.CN_OOP_IMG[B7_K1] = { url: b7Url_('AA') };
+  const m = JSON.parse(JSON.stringify(c.cnOopMailPictures_(html)));
+  assert.deepStrictEqual(m.keys, [B7_K1, B7_K2]);
+  assert.ok(!/src="cid:/.test(m.html) && (m.html.match(/<img class="cn-oopo-thumb is-mail"[^>]*src="data:image\/png;base64,AA">/g) || []).length === 2 && (m.html.match(/is-mail is-loading/g) || []).length === 1, m.html);
+  c.CN_OOP_IMG[B7_K1] = { failed: true, why: 'gone' };
+  assert.ok(/could not be loaded here\. The email goes without it/.test(c.cnOopMailPictures_(html).html), 'said in words: nobody hovers a preview');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.cnOopMailPictures_('<p>plain</p>'))), { html: '<p>plain</p>', keys: [] });
+  assert.ok(/is-sm/.test(c.cnOopThumbHtml_(B7_K2)) && /is-md/.test(c.cnOopThumbHtml_(B7_K2, 'md')));
+  [['md', '72px'], ['lg', '148px'], ['mail', '220px']].forEach(([k, w]) => assert.ok(src.indexOf('.cn-oopo-thumb.is-' + k + ' { width: ' + w) > 0, k));
+  assert.ok(/width="220"/.test(html), 'the same width as the preview\'s');
+});
+
+console.log('\n28post Batch 8 — handbook sections on a coaching item');
+/** The server side of the links, over a small handbook built by the REAL index builder. */
+function b8hCtx_(extra) {
+  const c = { console };
+  vm.createContext(c);
+  ['KB_HEADERS', 'KB', 'KB_STATUS_DRAFT', 'KB_STATUS_PUBLISHED', 'KB_MANUAL_ID_RE', 'COACH_HANDBOOK_MAX', 'COACH_HEADERS', 'CO', 'COACH_TEXT_IDX', 'COACH_IMAGE_KEY_RE'].forEach((n) => {
+    const m = new RegExp('^const ' + n + '\\s*=[\\s\\S]*?;', 'm').exec(codeSrc);
+    if (m) vm.runInContext(m[0].replace('const ', 'var '), c);
+  });
+  ['kbSlug_', 'kbSplitSections_', 'kbRowStatus_', 'kbBuildSearchIndex_', 'coachHandbookNum_', 'coachHandbookResolve_', 'coachHandbookPick_', 'coachHandbookRead_']
+    .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const row = (id, title, body, status) => { const r = Array(c.KB_HEADERS.length).fill(''); r[c.KB.ID] = id; r[c.KB.TITLE] = title; r[c.KB.DEPARTMENT] = 'Chapter'; r[c.KB.TYPE] = 'article'; r[c.KB.BODY_MD] = body; r[c.KB.STATUS] = status || 'published'; return r; };
+  c.index = c.kbBuildSearchIndex_([
+    row('man-10-19', '10.19 Payments', 'Intro.\n\n## 10.19.2 Refunds\n\nA.\n\n### 10.19.3 Processing a `payment`\n\nB.\n\n```\n## 10.19.9 In a fence\n```'),
+    row('man-c-3', 'Card 3 — PAP', 'x\n\n## PAP compliance\n\ny\n\n## Coverage\n\nz\n\n## Coverage\n\nagain'),
+    row('man-5-2', '5.2 PAK', 'draft', 'draft'),
+    row('kb-1', 'An article', '## 10.19.3 Not the handbook\n\nx')]);
+  return Object.assign(c, extra || {});
+}
+
+test('28post B8: a linked section is looked up in the handbook — the title kept is the handbook\'s, a part is found by its number or its slug, the same one twice is one, and anything not published there refuses by name (driven over the real index builder)', () => {
+  const c = b8hCtx_(), R = (picks) => JSON.parse(JSON.stringify(c.coachHandbookResolve_(picks, c.index)));
+  assert.deepStrictEqual(R([{ id: 'man-10-19', anchor: '', title: '<b>mine</b>' }, { id: 'man-10-19', anchor: '10.19.3', title: 'mine' }]).list,
+    [{ id: 'man-10-19', anchor: '', title: '10.19 Payments' }, { id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' }], 'never the page\'s title; no Markdown marks');
+  const slug = c.index[0].sections.filter((s) => /10\.19\.3/.test(s.heading))[0].anchor;
+  assert.ok(slug && slug !== '10.19.3', 'fixture: a search hit names a slug');
+  assert.deepStrictEqual(R([{ id: 'man-10-19', anchor: slug }, { id: 'man-10-19', anchor: '10.19.3' }, { id: 'man-10-19', anchor: '10.19' }, { id: 'man-10-19' }]).list.map((r) => r.anchor), ['10.19.3', ''],
+    'a slug and its number are one link; a section named by its own number is the section');
+  assert.deepStrictEqual(R([{ id: 'man-c-3', anchor: 'coverage-2' }]).list, [{ id: 'man-c-3', anchor: 'coverage-2', title: 'Card 3 — PAP — Coverage' }], 'a heading with no number says which section it is in');
+  assert.deepStrictEqual(R(null), { list: [] });
+  [[{ id: 'man-10-19', anchor: '10.19.9' }, /^Section 10\.19\.9 is not in the published handbook/, 'a line in a code block is no heading'],
+    [{ id: 'man-10-19', anchor: '10.19.99' }, /10\.19\.99/, 'a part it does not have'], [{ id: 'man-5-2' }, /^Section 5\.2 /, 'a draft'], [{ id: 'man-9-9' }, /^Section 9\.9 /, 'no such section'],
+    [{ id: 'kb-1', anchor: '10.19.3' }, /Pick the section from the handbook search/, 'a Reference article is not the handbook'], [{ id: 'man-10-19', anchor: '"><b>' }, /Pick the section/, 'not an anchor']]
+    .forEach(([pick, re, why]) => { const r = R([{ id: 'man-c-3' }, pick]); assert.ok(re.test(r.error || '') && !r.list, why + ': ' + JSON.stringify(r)); });
+  const parts = ['', 'pap-compliance', 'coverage', 'coverage-2'].map((a) => ({ id: 'man-c-3', anchor: a })).concat([{ id: 'man-10-19' }]);
+  assert.strictEqual(R(parts).list.length, 5);
+  assert.ok(/At most 5/.test(R(parts.concat([{ id: 'man-10-19', anchor: '10.19.2' }])).error));
+});
+
+test('28post B8: the stored cell is read back checked — blank (every older row), broken or hand-edited text is no sections, and only handbook ids survive (driven)', () => {
+  const c = b8hCtx_(), read = (v) => JSON.parse(JSON.stringify(c.coachHandbookRead_(v)));
+  const one = { id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' };
+  assert.deepStrictEqual(read(JSON.stringify([one, { id: 'kb-1', title: 'x' }, null, { id: 'man-5-2' }])), [one, { id: 'man-5-2', anchor: '', title: 'man-5-2' }]);
+  ['', null, undefined, 'see 10.19', '{', '{"id":"man-1-1"}', 'null'].forEach((v) => assert.deepStrictEqual(read(v), [], String(v)));
+  assert.strictEqual(read(JSON.stringify(Array(9).fill(one))).length, 5);
+});
+
+test('28post B8: createCoaching reads the handbook BEFORE the lock and only when sections were picked, writes them in the last column as text, keeps the audit row to a count; an unknown section or a handbook that cannot be read logs nothing; praise carries none (driven)', () => {
+  const run = (sev, payload, readFails) => {
+    const log = { order: [], rows: [], audit: [] };
+    const c = b8hCtx_({ COACH_TAB: 'Coaching', COACH_SEV_LABELS: {}, CONFIG: { TIMEZONE: 'UTC' },
+      getEmployeeInfo_: () => ({ id: 'M1', email: 'm@x', isManager: true }), lookupEmployeeById_: () => ({ id: 'E1', name: 'Amy' }),
+      LockService: { getScriptLock: () => ({ waitLock() { log.order.push('lock'); }, releaseLock() { log.order.push('unlock'); } }) },
+      coachValidate_: () => ({ ok: true, item: { empId: 'E1', severity: sev, whatHappened: 'w', whatShould: '', patientTRX: '', noteId: '', followUpAt: '', noteDate: '', qaFileId: '' } }),
+      getOrCreateEmpDocSheet_: () => ({}), appendRowsTextSafe_: (sh, rows, idx) => { log.order.push('row'); log.rows.push(rows[0]); log.idx = idx; },
+      Utilities: { getUuid: () => 'cid' }, fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (...a) => log.audit.push(a.slice(1).join('|')), pendingTasksBust_: () => {} });
+    c.kbSearchIndex_ = () => { log.order.push('handbook'); if (readFails) throw new Error('no KB'); return c.index; };
+    vm.runInContext(extractRawFunction('Code.js', 'createCoaching'), c);
+    return { r: JSON.parse(JSON.stringify(c.createCoaching(payload))), log, c };
+  };
+  let t = run('minor', { handbook: [{ id: 'man-10-19', anchor: '10.19.3' }] });
+  assert.ok(t.r.success, JSON.stringify(t.r));
+  assert.deepStrictEqual(t.log.order, ['handbook', 'lock', 'row', 'unlock'], 'read before the lock (g17)');
+  assert.strictEqual(t.log.rows[0].length, t.c.COACH_HEADERS.length);
+  assert.deepStrictEqual(JSON.parse(t.log.rows[0][t.c.CO.HANDBOOK]), [{ id: 'man-10-19', anchor: '10.19.3', title: '10.19.3 Processing a payment' }]);
+  assert.ok(t.log.idx.indexOf(t.c.CO.HANDBOOK) >= 0 && t.c.CO.HANDBOOK === t.c.COACH_HEADERS.length - 1, 'a text cell, the last column');
+  assert.ok(/handbookSections=1/.test(t.log.audit.join()) && !/man-10|Processing/.test(t.log.audit.join()), t.log.audit.join());
+  t = run('minor', {});
+  assert.deepStrictEqual([t.r.success, t.log.order, t.log.rows[0][t.c.CO.HANDBOOK]], [true, ['lock', 'row', 'unlock'], ''], 'nothing picked: the handbook is not read, the cell stays blank');
+  assert.ok(!/handbook/.test(t.log.audit.join()));
+  t = run('minor', { handbook: [{ id: 'man-9-9' }] });
+  assert.ok(/9\.9 is not in the published handbook/.test(t.r.error) && !t.log.rows.length && t.log.order.indexOf('lock') < 0, 'refused by name, nothing logged');
+  t = run('critical', { handbook: [{ id: 'man-10-19' }] }, true);
+  assert.ok(/could not be read/.test(t.r.error) && /remove them to log this without them/.test(t.r.error) && !t.log.rows.length, 'said, with the way round it — never logged without them in silence (g53)');
+  t = run('praise', { handbook: [{ id: 'man-10-19' }] });
+  assert.deepStrictEqual([t.r.success, t.log.order, t.log.rows[0][t.c.CO.HANDBOOK]], [true, ['lock', 'row', 'unlock'], '']);
+});
+
+test('28post B8: the rows offered — one per section or part, a slug hit and its number the same pick the server keeps, a caller\'s words never shown as a heading, drafts and Reference articles left out; a typed number offers only parts the section has (driven)', () => {
+  const c = b8hCtx_(), src = fs.readFileSync(path.join(PA_WEB, 'train/script_coaching.html'), 'utf8');
+  c.kbIsManualId_ = (id) => /^man-/.test(id);
+  ['coachHbNum_', 'coachHbRows_', 'coachHbSectionRows_'].forEach((f) => vm.runInContext(extractFnFrom(src, f), c));
+  const J = (x) => JSON.parse(JSON.stringify(x)), hit = (o) => Object.assign({ id: 'man-10-19', title: '10.19 Payments', status: 'published', heading: '', anchor: '' }, o);
+  const rows = J(c.coachHbRows_([hit({ heading: '10.19.3 Processing a `payment`', anchor: '10-19-3-processing-a-payment' }), hit({ router: true, heading: 'The caller said “refund”', anchor: '10.19.3' }),
+    hit({ router: true, heading: 'The caller said “x”', anchor: '10.19.2' }), hit({ anchor: '10.19' }), hit({ id: 'man-c-3', title: 'Card 3 — PAP', heading: 'Coverage', anchor: 'coverage' }),
+    hit({ id: 'man-5-2', status: 'draft' }), hit({ id: 'kb-1' })]));
+  assert.deepStrictEqual(rows.map((r) => [r.id, r.anchor, r.label]), [['man-10-19', '10.19.3', '10.19.3 Processing a payment'], ['man-10-19', '10.19.2', '10.19.2 (in 10.19 Payments)'],
+    ['man-10-19', '', '10.19 Payments'], ['man-c-3', 'coverage', 'Card 3 — PAP — Coverage']]);
+  assert.deepStrictEqual(J(c.coachHbRows_([hit({ router: true, heading: 'The caller said “refund”', anchor: '10.19.3' }), hit({ heading: '10.19.3 Processing', anchor: 'x' })])).map((r) => r.label), ['10.19.3 Processing'],
+    'the caller\'s phrase came first (the router always does): the part still shows its heading');
+  // Every row offered is one the server takes, and keeps under the same key.
+  const kept = J(c.coachHandbookResolve_(rows, c.index));
+  assert.deepStrictEqual((kept.list || []).map((r) => r.id + '#' + r.anchor), rows.map((r) => r.key), JSON.stringify(kept));
+  const item = { id: 'man-10-19', title: '10.19 Payments', bodyMd: 'I.\n\n## 10.19.2 Refunds\n\n```\n## 10.19.9 In a fence\n```\n\n### 10.19.3 Processing\n\n## Notes' };
+  const S = (part) => { const g = J(c.coachHbSectionRows_(item, part)); return [g.rows.map((r) => r.anchor), g.missing]; };
+  assert.deepStrictEqual([S(''), S('10.19'), S('10.19.3'), S('10.19.99')], [[['', '10.19.2', '10.19.3'], false], [['', '10.19.2', '10.19.3'], false], [['10.19.3'], false], [['', '10.19.2', '10.19.3'], true]]);
+  // One number rule on both sides, one limit on both sides.
+  ['10.19.3 X', '10.B Y', 'A.1 Z', 'Card 3 — PAP', '2026 rates', '10.19', '10.19.3-x', '1.2.3.4 deep', 'D.1 no'].forEach((t) => assert.strictEqual(c.coachHbNum_(t), c.coachHandbookNum_(t), t));
+  assert.strictEqual(/var COACH_HB_MAX = (\d+);/.exec(src)[1], String(c.COACH_HANDBOOK_MAX));
+});
+
+test('28post B8: the picker\'s search is the handbook\'s published sections and never counts toward the search signal; the recap email says nothing of the sections; the drawer\'s section is hidden for praise', () => {
+  const co = stripJsComments_(fs.readFileSync(path.join(PA_WEB, 'train/script_coaching.html'), 'utf8'));
+  const s = extractFnFrom(co, 'coachHbSearch_');
+  assert.ok(/\.searchReference\(q\.substring\(0, 250\), \{ publishedOnly: true, manualOnly: true \}\)/.test(s) && !/signal/.test(s));
+  assert.ok(!/handbook/i.test(stripJsComments_(extractRawFunction('Code.js', 'sendCoachingRecapDigest'))), 'operator 2026-12-22: not in the recap at first');
+  assert.ok(/if \(hbw\) hbw\.hidden = praise;/.test(extractFnFrom(co, 'coachSetKind_')));
+});
+
+// ── 28post Batch 9 (operator 2026-12-22): team badges ──
+const b9Src_ = serverSource();
+function b9Ctx_(extra) {
+  const c = vm.createContext(Object.assign({ console: { warn() {}, log() {} }, JSON, Object, Array, String, Number, Math, Date, isNaN, Logger: { log() {} } }, extra || {}));
+  vm.runInContext(b9Src_.match(/^const AWARD_[A-Z_]+ = [^\n]*/gm).join('\n').replace(/^const /gm, 'var '), c);
+  vm.runInContext('var EMP = { ID: 0, NAME: 1, EMAIL: 2 };', c);
+  ['empRosterEmail_', 'isoFromUtc_', 'awardDay100_', 'awardKey_', 'awardsParse_', 'awardsRead_', 'awardsAppendLocked_', 'awardNameIds_', 'awardDaysDue_', 'awardMonthWinners_', 'awardMonthsOwed_',
+    'awardReviewLocked_', 'awardReviewWithdrawLocked_', 'awardReviewRefs_', 'awardsViewFor_', 'awardIdNames_', 'awardsSummaryFor_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  return c;
+}
+/** A tiny ADP sheet holding the badge tab, in memory. */
+function b9Store_(rows) {
+  const st = { tab: rows || null, writes: 0, gen: null };
+  const sheet = () => ({ getDataRange: () => ({ getValues: () => st.tab.map((r) => r.slice()) }), setFrozenRows() {} });
+  st.env = {
+    getAdpSS_: () => ({ getSheetByName: (n) => { assert.strictEqual(n, 'TeamBadges'); return st.tab ? sheet() : null; }, insertSheet: () => { st.tab = []; return sheet(); } }),
+    appendRowsTextSafe_: (sh, list, idx) => { assert.deepStrictEqual(Array.from(idx), [0, 1, 2, 3, 4, 5, 6, 7], 'every column plain text (g144)'); st.writes++; list.forEach((r) => st.tab.push(Array.from(r))); return 1; },
+    CacheService: { getScriptCache: () => ({ get: () => null, put: (k, v) => { st.gen = k; } }) },
+  };
+  return st;
+}
+const b9J_ = (x) => JSON.parse(JSON.stringify(x));
+
+test('28post B9: a 100% day is at least 30 answered calls and not one missed — never the rounded rate, never a figure nobody read (driven)', () => {
+  const c = b9Ctx_();
+  assert.deepStrictEqual([[30, 0], [34, 0], [29, 0], [300, 1], [0, 0], [40, null], [40, undefined], [null, 0]].map(([a, m]) => c.awardDay100_(a, m)), [true, true, false, false, false, false, false, false]);
+});
+
+test('28post B9: the tab is read by its LATEST row — a badge taken back is not held but never given again; a row that is no badge is not read; no tab is no badges and an unreadable one throws (driven)', () => {
+  const H = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
+  const c = b9Ctx_(b9Store_([H, ['E1', 'day100', '2026-12-22', 'given', '34', '', 'auto', '1'], ['E1', 'review', '2026-12-17', 'given', '', 'c1', 'm@x', '2'], ['E1', 'review', '2026-12-17', 'withdrawn', '', 'c1', 'm@x', '3'],
+    ['E2', 'monthTop', '2026-11', 'given', '812', '', 'auto', '4'], ['E2', 'monthTop', '2026-11-01', 'given', '1', '', '', ''], ['', 'day100', '2026-12-22', 'given', '1', '', '', ''], ['E3', 'mvp', '2026-12-22', 'given', '1', '', '', '']]).env);
+  const r = b9J_(c.awardsRead_());
+  assert.deepStrictEqual(r.live.map((a) => [a.empId, a.kind, a.period, a.count]), [['E1', 'day100', '2026-12-22', 34], ['E2', 'monthTop', '2026-11', 812]]);
+  assert.strictEqual(Object.keys(r.keys).length, 3, 'the one taken back is still known');
+  assert.deepStrictEqual(b9J_(b9Ctx_(b9Store_(null).env).awardsRead_()), { live: [], keys: {} });
+  assert.throws(() => b9Ctx_({ getAdpSS_: () => { throw new Error('no sheet'); } }).awardsRead_(), /no sheet/);
+});
+
+test('28post B9: what is owed — days before today only, once each, to people with a sign-in, a name two people share to neither; the month goes to the highest RAW total and to everyone tied for it (driven)', () => {
+  const c = b9Ctx_(), T = '2026-12-23';
+  const ids = b9J_(c.awardNameIds_([[], ['E1', 'Ann', 'a@x'], ['E2', 'Bo', 'b@x'], ['E3', 'Cy', ''], ['E4', 'Dee', 'd@x'], ['E5', 'Dee', 'e@x']]));
+  assert.deepStrictEqual(ids, { Ann: 'E1', Bo: 'E2' });
+  const m = { '2026-12-23': { Ann: { answered: 40, missed: 0 } }, '2026-12-22': { Ann: { answered: 34, missed: 0 }, Bo: { answered: 41, missed: 2 }, Cy: { answered: 50, missed: 0 } }, '2026-12-21': { Bo: { answered: 30, missed: 0 } } };
+  const due = b9J_(c.awardDaysDue_(m, ids, {}, T));
+  assert.deepStrictEqual(due.map((a) => [a.empId, a.period, a.count]), [['E2', '2026-12-21', 30], ['E1', '2026-12-22', 34]], 'today is still coming in; an offboarded name is nobody');
+  const keys = {}; due.forEach((a) => { keys[c.awardKey_(a)] = true; });
+  assert.deepStrictEqual(b9J_(c.awardDaysDue_(m, ids, keys, T)), []);
+  const W = (a) => b9J_(c.awardMonthWinners_(a, { Ann: 'E1', Bo: 'E2', Eve: 'E6' }, '2026-11')).map((x) => x.empId + ':' + x.count);
+  assert.deepStrictEqual([W({ Ann: { totalAnswered: 812 }, Bo: { totalAnswered: 800 }, Zed: { totalAnswered: 999 } }), W({ Ann: { totalAnswered: 812 }, Eve: { totalAnswered: 812 }, Bo: { totalAnswered: 9 } }), W({ Ann: { totalAnswered: 0 } }), W({})],
+    [['E1:812'], ['E1:812', 'E6:812'], [], []]);
+});
+
+test('28post B9: a month closes when a call of the NEXT one is in the data — not on the 1st, when its last day is still to come; the month before is caught up; a month with a winner is never asked again (driven)', () => {
+  const c = b9Ctx_(), O = (t, d, k) => b9J_(c.awardMonthsOwed_(t, d, k || {})).map((m) => m.month + ' ' + m.from + '..' + m.to);
+  assert.deepStrictEqual(O('2027-01-01', ['2026-12-30']), ['2026-11 2026-11-01..2026-11-30'], 'December is not in yet');
+  assert.deepStrictEqual(O('2027-01-05', ['2026-12-31', '2027-01-04']), ['2026-11 2026-11-01..2026-11-30', '2026-12 2026-12-01..2026-12-31']);
+  assert.deepStrictEqual(O('2027-01-05', ['2027-01-04'], { 'E1|monthTop|2026-11|': true }), ['2026-12 2026-12-01..2026-12-31']);
+  assert.deepStrictEqual(O('2027-03-31', ['2027-03-02'], { 'E1|monthTop|2027-01|': true, 'E1|day100|2027-02|': true }), ['2027-02 2027-02-01..2027-02-28'], 'only a monthly badge closes a month');
+});
+
+test('28post B9: what a person is sent — their own in full, the team\'s as name, kind and month ALONE; no teammate\'s 100% day or count leaves; last month\'s winner stays until the next is named, a review badge to its month\'s end (driven)', () => {
+  const c = b9Ctx_(), names = { E1: 'Ann', E2: 'Bo' };
+  const live = [['E1', 'day100', '2026-12-22', 34], ['E1', 'day100', '2026-12-09', 41], ['E1', 'day100', '2026-11-03', 30], ['E2', 'day100', '2026-12-21', 777], ['E2', 'monthTop', '2026-11', 812], ['E1', 'monthTop', '2026-10', 700],
+    ['E2', 'review', '2026-12-17', 0, 'c1'], ['E2', 'review', '2026-12-18', 0, 'c2'], ['E1', 'review', '2026-11-30', 0, 'c3'], ['E9', 'review', '2026-12-18', 0, 'c4']]
+    .map(([empId, kind, period, count, ref]) => ({ empId, kind, period, count, ref: ref || '' }));
+  const V = (id, today, prev) => b9J_(c.awardsViewFor_(live, id, names, today || '2026-12-23', prev || '2026-12-22'));
+  const v = V('E1');
+  assert.deepStrictEqual(v.mine.day100, { total: 3, thisMonth: 2, items: [{ period: '2026-12-22', count: 34 }, { period: '2026-12-09', count: 41 }, { period: '2026-11-03', count: 30 }] });
+  assert.deepStrictEqual([v.mine.monthTop.total, v.mine.review], [1, { total: 1, items: [{ period: '2026-11-30' }] }]);
+  assert.deepStrictEqual(v.team, [{ name: 'Bo', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo', isSelf: false, kind: 'review', month: '2026-12', times: 2 }], 'two reviews in a month are one badge that says so; a person who left is not named');
+  assert.ok(!/777|812|c1|c2/.test(JSON.stringify(v)), 'THE RULE (INV-124): no one else\'s number, 100% day or praise');
+  assert.deepStrictEqual(v.news, { date: '2026-12-22', count: 34, nth: 2 });
+  assert.strictEqual(V('E2').news, null, 'the 21st is not the newest day');
+  assert.deepStrictEqual(V('E2', '2027-01-04').team.map((a) => a.kind + a.month), ['monthTop2026-11'], 'the winner stays until December\'s is named; the review ended with its month');
+  assert.strictEqual(V('E9', '2026-12-23').team.some((a) => a.isSelf), false);
+});
+
+test('28post B9: the hourly job — gated, then its heartbeat; idle under the test override and on data it has seen; nothing owed takes no lock; what is owed is asked again under the lock; a busy lock waits an hour and an unreadable report fails (driven)', () => {
+  const run = (o) => {
+    const st = b9Store_(o.tab || null), log = [], cache = Object.assign({}, o.cache);
+    const c = b9Ctx_(Object.assign(st.env, {
+      assertManagerCaller_: (n) => log.push('gate:' + n), stampDigestLastRun_: (k) => log.push('beat:' + k), runAutomationJob_: (k, b) => { log.push('job:' + k); try { return b(); } catch (e) { return { outcome: { status: 'failed', message: e.message } }; } },
+      automationOutcome_: (status, message) => ({ status, message: message || '' }), storeConfigured_: () => !o.noStore, CONFIG: { CDR_SS_ID: '', TIMEZONE: 'UTC' }, cdrDataStamp_: () => (o.stamp === undefined ? 's1' : o.stamp),
+      Utilities: { formatDate: () => '2026-12-23' }, getEmployeeRosterRows_: () => [[], ['E1', 'Ann', 'a@x'], ['E2', 'Bo', 'b@x']], cdrCohortNames_: () => ['Ann', 'Bo'],
+      getCdrDailyBreakdown_: (f, t) => { log.push('days:' + f + '..' + t); return o.bd || { daily: { '2026-12-22': {} }, perRepDaily: { '2026-12-22': { Ann: { answered: 34, missed: 0 } } } }; },
+      getCdrAgentMetrics_: (f, t) => { log.push('month:' + f + '..' + t); return { agents: { Bo: { totalAnswered: 812 }, Ann: { totalAnswered: 700 } } }; }, cdrAgentsOrThrow_: (r) => r.agents,
+      LockService: { getScriptLock: () => ({ tryLock: () => { log.push('lock'); if (o.onLock) o.onLock(st); return !o.busy; }, releaseLock: () => log.push('unlock') }) },
+      CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+    }));
+    if (o.override) c._TEST_OVERRIDE_CDR_SS_ID = 'x';
+    vm.runInContext(extractRawFunction('Code.js', 'awardTeamBadges'), c);
+    const r = c.awardTeamBadges();
+    return { st, log, cache, s: r.outcome.status, r };
+  };
+  let t = run({});
+  assert.deepStrictEqual(t.log, ['gate:awardTeamBadges', 'job:TeamBadges', 'beat:teamBadges', 'days:2026-11-22..2026-12-22', 'month:2026-10-01..2026-10-31', 'month:2026-11-01..2026-11-30', 'lock', 'unlock'], 'both reads before the lock (g17)');
+  assert.deepStrictEqual([t.s, t.r.given], ['ok', 3]);
+  assert.deepStrictEqual(t.st.tab.slice(1).map((r) => r.slice(0, 7)), [['E1', 'day100', '2026-12-22', 'given', '34', '', 'auto'], ['E2', 'monthTop', '2026-10', 'given', '812', '', 'auto'], ['E2', 'monthTop', '2026-11', 'given', '812', '', 'auto']]);
+  assert.ok(t.cache.team_badges_seen_v1 === 's1|2026-12-23' && t.cache.team_badges_gen, 'the data is marked seen, and every kept page answer is dropped');
+  const full = t.st.tab;
+  t = run({ tab: full });
+  assert.deepStrictEqual([t.s, t.r.given, t.log.indexOf('lock'), t.st.writes], ['ok', 0, -1, 0], 'nothing owed: no lock, no write');
+  t = run({ cache: { team_badges_seen_v1: 's1|2026-12-23' } });
+  assert.deepStrictEqual([t.s, t.log.length], ['idle', 3], 'the same data on the same day is not read again');
+  t = run({ onLock: (st) => { st.tab = full.slice(); } });
+  assert.deepStrictEqual([t.s, t.r.given, t.st.writes], ['ok', 0, 0], 'given by another run meanwhile: not twice');
+  t = run({ busy: true });
+  assert.deepStrictEqual([t.s, t.st.tab, t.cache.team_badges_seen_v1], ['idle', null, undefined], 'a busy lock is no failure (g02), and the next hour looks again');
+  t = run({ stamp: '' }); assert.strictEqual(t.s, 'failed');
+  t = run({ bd: { daily: {}, perRepDaily: {}, error: 'the DQE Historical Data tab was not found' } });
+  assert.deepStrictEqual([t.s, /DQE/.test(t.r.outcome.message), t.cache.team_badges_seen_v1], ['failed', true, undefined], 'unread is never "nobody earned one" (g128)');
+  assert.strictEqual(run({ noStore: true }).s, 'ok');
+  assert.deepStrictEqual([run({ override: true }).s, run({ override: true }).log.length], ['idle', 3]);
+  const cfg = fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8');
+  assert.ok(/runHourlyJobs:\s*\[[^\]]*'warmCdrMetricsCache', 'awardTeamBadges'/.test(cfg), 'after the read-ahead, on the windows it read');
+  assert.ok(/awardTeamBadges:\s*'TeamBadges'/.test(cfg) && /teamBadges: 'TeamBadges'/.test(cfg) && /TeamBadges: 'Team badges'/.test(cfg) && /teamBadges: 2[,\s}]/.test(serverSource()), 'keyed, labelled, stale past 2h');
+});
+
+test('28post B9: a review badge is given with PRAISE only, after the praise is on the record — a badge that failed is said, not an error; voiding takes the badge back first, and a badge tab that cannot be read refuses the void (driven)', () => {
+  const run = (sev, payload, broken) => {
+    const st = b9Store_(null), order = [];
+    const env = Object.assign(st.env, { COACH_TAB: 'Coaching', COACH_HEADERS: [], COACH_TEXT_IDX: [], getEmployeeInfo_: () => ({ id: 'M1', email: 'm@x', isManager: true }), lookupEmployeeById_: () => ({ id: 'E1', name: 'Amy' }),
+      LockService: { getScriptLock: () => ({ waitLock() { order.push('lock'); }, releaseLock() { order.push('unlock'); } }) }, coachValidate_: () => ({ ok: true, item: { empId: 'E1', severity: sev } }), coachHandbookPick_: () => ({ list: [] }),
+      getOrCreateEmpDocSheet_: () => ({ coaching: true }), Utilities: { getUuid: () => 'cid' }, fmtDate_: () => '2026-12-17', fmtTime_: () => 't', writeAuditLog_: (...a) => order.push('audit:' + a[6]), pendingTasksBust_() {}, notifyRepOfCoaching_: () => true });
+    const app = env.appendRowsTextSafe_;
+    env.appendRowsTextSafe_ = (sh, rows, idx) => { if (sh.coaching) { order.push('praise row'); return 1; } if (broken) throw new Error('quota'); order.push('badge row'); return app(sh, rows, idx); };
+    const c = b9Ctx_(env);
+    vm.runInContext(extractRawFunction('Code.js', 'createCoaching'), c);
+    return { r: b9J_(c.createCoaching(payload)), order, st };
+  };
+  let t = run('praise', { badge: true });
+  assert.deepStrictEqual([t.r.success, t.r.badge], [true, true]);
+  assert.ok(t.order.indexOf('praise row') < t.order.indexOf('badge row') && t.order.indexOf('badge row') < t.order.indexOf('unlock'), t.order.join());
+  assert.deepStrictEqual(t.st.tab[1].slice(0, 7), ['E1', 'review', '2026-12-17', 'given', '', 'cid', 'm@x']);
+  [['praise', {}], ['praise', { badge: 'yes' }], ['minor', { badge: true }], ['critical', { badge: true }]].forEach(([sev, p]) => { t = run(sev, p); assert.ok(t.r.success && t.r.badge === undefined && t.st.tab === null, sev + JSON.stringify(p)); });
+  t = run('praise', { badge: true }, true);
+  assert.deepStrictEqual([t.r.success, t.r.badge], [true, false], 'the praise stands; the badge is said to have failed');
+  // The void.
+  const voidIt = (item, rows, unreadable) => {
+    const st = b9Store_(rows), sets = [];
+    const c = b9Ctx_(Object.assign(st.env, { COACH_TAB: 'Coaching', COACH_HEADERS: [], CO: { STATUS: 0, VOID_REASON: 1 }, getEmployeeInfo_: () => ({ id: 'M1', email: 'm@x', isManager: true }),
+      LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, findCoachingRow_: () => ({ rowIdx: 2, item }), coachCanManagerSee_: () => true, sheetSafe_: (v) => v, sheetText_: (v) => v,
+      getOrCreateEmpDocSheet_: () => ({ getRange: () => ({ setValue: (v) => sets.push(v), setNumberFormat() { return this; } }) }), writeAuditLog_() {}, pendingTasksBust_() {} }));
+    if (unreadable) c.getAdpSS_ = () => { throw new Error('no sheet'); };
+    vm.runInContext(extractRawFunction('Code.js', 'voidCoaching'), c);
+    return { r: b9J_(c.voidCoaching('cid', '')), sets, st };
+  };
+  const H = ['h'], row = ['E1', 'review', '2026-12-17', 'given', '', 'cid', 'm@x', '1'];
+  t = voidIt({ coachId: 'cid', severity: 'praise', status: 'open', empId: 'E1' }, [H, row, ['E1', 'review', '2026-12-17', 'given', '', 'other', 'm@x', '1']]);
+  assert.deepStrictEqual([t.r, t.sets], [{ success: true, badgeTaken: true }, ['void']]);
+  assert.deepStrictEqual(t.st.tab.slice(3).map((r) => r.slice(0, 7)), [['E1', 'review', '2026-12-17', 'withdrawn', '', 'cid', 'm@x']], 'this praise\'s badge, not another\'s of the same day');
+  t = voidIt({ coachId: 'cid', severity: 'praise', status: 'open', empId: 'E1' }, [H]);
+  assert.deepStrictEqual([t.r, t.st.writes], [{ success: true }, 0], 'praise that gave none');
+  t = voidIt({ coachId: 'cid', severity: 'praise', status: 'open', empId: 'E1' }, [H, row], true);
+  assert.deepStrictEqual([t.r.success, t.sets], [false, []], 'refused whole — never a badge whose praise is gone');
+  t = voidIt({ coachId: 'cid', severity: 'minor', status: 'open', empId: 'E1' }, null, true);
+  assert.deepStrictEqual(t.r, { success: true }, 'a coaching item never reads the badges');
+});
+
+test('28post B9: the endpoint reads the CALLER\'s badges and drops kept answers with the generation; the Team table\'s day mark is on a single day only and no rep is sent it; Team right now keeps its four keys (source)', () => {
+  const g = stripJsComments_(extractRawFunction('Code.js', 'getTeamBadges'));
+  assert.ok(/^\s*function getTeamBadges\(\)/.test(g) && /awardsViewFor_\([^;]*emp\.id/.test(g) && /'team_badges_v2:' \+ gen \+ ':' \+ todayIso \+ ':' \+ emp\.id/.test(g), g.slice(0, 200));
+  assert.ok(/day100: !!\(isSingleDay && cdr && awardDay100_\(cdr\.totalAnswered, cdr\.totalMissed\)\)/.test(extractRawFunction('Code.js', 'getTeamMetrics')));
+  ['teamMetricsRepView_', 'teamTotalsForRep_', 'teamTrendForRep_', 'getTeammateStatus'].forEach((f) => assert.ok(!/day100|badge/i.test(stripJsComments_(extractRawFunction('Code.js', f)).replace(/getTeamBadges/g, '')), f));
+});
+
+test('28post B9: the drawing — one badge has no ids (it is drawn many times), its colours are its classes\', the small one is legible (no stitching, a tick for the number), and only a labelled one speaks (driven)', () => {
+  const c = vm.createContext({ esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), String, Number, Object, Date, Math });
+  const js = extractScript('script_awards.html');
+  vm.runInContext(js, c);
+  ['day100', 'monthTop', 'review'].forEach((k) => {
+    const big = c.awardSvg_(k, 56), small = c.awardSvg_(k, 20, 'N, <b>');
+    assert.ok(/aria-hidden="true"/.test(big) && /aw-stitch/.test(big) && !/aw-stitch/.test(small), k);
+    assert.ok(/role="img" aria-label="N, &lt;b>"><title>N, &lt;b><\/title>/.test(small) && !/aria-hidden/.test(small), small);
+    [big, small].forEach((h) => assert.ok(!/\bid=|url\(|#[0-9a-f]{3,6}|\bfill="|\bstroke="/i.test(h), 'no id, no colour of its own: ' + h.slice(0, 120)));
+  });
+  assert.ok(/>100<\/text>/.test(c.awardSvg_('day100', 56)) && /aw-tick/.test(c.awardSvg_('day100', 20)) && c.awardSvg_('mvp', 20) === '');
+  assert.ok(/is-off/.test(c.awardSvg_('review', 76, '', true)));
+});
+
+test('28post B9: the words — yesterday only when it was, a Friday read on a Monday by its name, the count in words, a month that has turned over named; a rep\'s own lines and the managers\' line under the table (driven)', () => {
+  const c = vm.createContext({ esc: (x) => String(x), String, Number, Object, Date, Math });
+  vm.runInContext(extractScript('script_awards.html'), c);
+  const N = (d, n, t, y) => b9J_(c.awardNewsText_({ date: d, count: 34, nth: n }, t, y));
+  assert.deepStrictEqual(N('2026-12-22', 3, '2026-12-23', '2026-12-22'), { title: 'You answered every call yesterday', detail: '34 of 34, Tuesday, December 22. Your third 100% day this month.' });
+  assert.strictEqual(N('2026-12-18', 1, '2026-12-21', '2026-12-20').title, 'You answered every call on Friday');
+  assert.ok(/Your 12th 100% day in December\.$/.test(N('2026-12-31', 12, '2027-01-01', '2026-12-31').detail));
+  assert.deepStrictEqual([1, 10, 11, 21, 22, 23, 112].map((n) => c.awardNth_(n)), ['first', 'tenth', '11th', '21st', '22nd', '23rd', '112th']);
+  assert.deepStrictEqual([c.awardLineText_('day100', { period: '2026-12-22', count: 34 }, '2026-12-23'), c.awardLineText_('monthTop', { period: '2026-09', count: 1812 }, '2026-12-23'), c.awardLineText_('review', { period: '2025-10-06' }, '2026-12-23')],
+    ['Dec 22, 34 of 34 calls', 'September 2026, 1,812 calls', 'Oct 6, 2025, given by a manager']);
+  const rep = (n, a, m, d, has) => ({ repName: n, totalAnswered: a, totalMissed: m, day100: !!d, hasCdrData: has !== false });
+  const day = { from: 'd', to: 'd', badgeMinCalls: 30, reps: [rep('Avery', 34, 0, true), rep('Nina', 22, 0), rep('Sam', 39, 2), rep('Off', 0, 0, false, false)] };
+  assert.strictEqual(c.awardTeamDayText_(day), '1 rep had a 100% day. Missed none, but on fewer than the 30 calls the badge needs: Nina (22).');
+  assert.strictEqual(c.awardTeamDayText_(Object.assign({}, day, { reps: day.reps.slice(1) })), 'Nobody had a 100% day. Missed none, but on fewer than the 30 calls the badge needs: Nina (22).');
+  assert.deepStrictEqual([Object.assign({}, day, { to: 'e' }), Object.assign({}, day, { reps: [day.reps[2], day.reps[3]] }), { repView: true, badgeMinCalls: 30 }, null].map((d) => c.awardTeamDayText_(d)), ['', '', '', '']);
+});
+
+test('28post B10: past winners — every month but the one on the card, newest first, tied names in order; a winner who left is counted, never named and never a missing month; no number leaves (driven)', () => {
+  const c = b9Ctx_(), names = { E1: 'Ann', E2: 'Bo' };
+  const A = (rows) => rows.map(([empId, period]) => ({ empId, kind: 'monthTop', period, count: 777, ref: '' }));
+  const V = (rows) => b9J_(c.awardsViewFor_(A(rows), 'E1', names, '2026-12-23', '2026-12-22'));
+  let v = V([['E1', '2026-09'], ['E2', '2026-11'], ['E9', '2026-08'], ['E2', '2026-10'], ['E1', '2026-10'], ['E9', '2026-09']]);
+  assert.deepStrictEqual(v.past, [{ month: '2026-10', names: ['Ann', 'Bo'], left: 0 }, { month: '2026-09', names: ['Ann'], left: 1 }, { month: '2026-08', names: [], left: 1 }]);
+  assert.ok(v.team.length === 1 && v.team[0].month === '2026-11' && !('times' in v.team[0]) && !/777/.test(JSON.stringify([v.team, v.past])), 'names and months alone (INV-124)');
+  v = V([['E9', '2026-11'], ['E1', '2026-10']]);
+  assert.deepStrictEqual([v.team, v.past.map((p) => p.month + p.left)], [[], ['2026-111', '2026-100']], 'the newest winner has left: their month is in the list, not nowhere');
+  assert.deepStrictEqual(V([]).past, []);
+  const t = vm.createContext({ esc: (x) => String(x), String, Number, Object, Date, Math });
+  vm.runInContext(extractScript('script_awards.html'), t);
+  assert.deepStrictEqual([{ names: ['Ann'] }, { names: ['Ann', 'Bo', 'Cy'], left: 0 }, { names: ['Ann'], left: 1 }, { names: [], left: 1 }, { names: [], left: 2 }].map((p) => t.awardPastText_(p)),
+    ['Ann', 'Ann, Bo and Cy', 'Ann and a former team member', 'A former team member', '2 former team members']);
+});
+
+test('28post B10: the managers\' summary — each badge counted inside the dates and in all, a month on its LAST day, most first; people who left are a count; managers only, and a tab that cannot be read is an error, never an empty table (driven)', () => {
+  const H = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
+  const rows = [H, ['E1', 'day100', '2026-11-30', 'given', '34'], ['E1', 'day100', '2026-12-01', 'given', '34'], ['E1', 'review', '2026-12-10', 'given', '', 'c1'], ['E1', 'review', '2026-12-10', 'given', '', 'c2'], ['E1', 'review', '2026-12-11', 'given', '', 'c3'], ['E1', 'review', '2026-12-11', 'withdrawn', '', 'c3'],
+    ['E2', 'monthTop', '2026-11', 'given', '812'], ['E2', 'monthTop', '2026-02', 'given', '9'], ['E9', 'day100', '2026-12-01', 'given', '40'], ['E9', 'day100', '2026-12-02', 'given', '40']].map((r) => r.concat(Array(8 - r.length).fill('')));
+  const ask = (from, to, who, broken) => {
+    const c = b9Ctx_(Object.assign(b9Store_(rows).env, { getEmployeeInfo_: () => who, getEmployeeRosterRows_: () => [[], ['E1', 'Ann', 'a@x'], ['E2', 'Bo', 'b@x'], ['E3', 'Cy', 'c@x'], ['E9', 'Gone', '']] }));
+    if (broken) c.getAdpSS_ = () => { throw new Error('no sheet'); };
+    vm.runInContext(extractRawFunction('Code.js', 'getTeamBadgeSummary'), c);
+    return b9J_(c.getTeamBadgeSummary(from, to));
+  };
+  const M = { id: 'M1', isManager: true }, K = (x) => [x.n, x.total];
+  const S = (from, to) => { const r = ask(from, to, M); return r.rows.map((x) => [x.name, K(x.day100), K(x.monthTop), K(x.review)]); };
+  assert.deepStrictEqual(S('2026-12-01', '2026-12-31'), [['Ann', [1, 2], [0, 0], [2, 2]], ['Bo', [0, 0], [0, 2], [0, 0]]], 'two reviews on one day are two; the one taken back is none; Cy has none and is not a row');
+  assert.deepStrictEqual(S('2026-11-30', '2026-11-30'), [['Ann', [1, 2], [0, 0], [0, 2]], ['Bo', [0, 0], [1, 2], [0, 0]]], 'the month counts on its last day');
+  assert.deepStrictEqual(S('2026-11-01', '2026-11-29')[1], ['Bo', [0, 0], [0, 2], [0, 0]], 'half a month is not a win');
+  assert.deepStrictEqual(S('2026-02-28', '2026-02-28')[0], ['Bo', [0, 0], [1, 2], [0, 0]], 'February\'s last day; whoever has most in the dates is first');
+  assert.strictEqual(ask('2026-12-01', '2026-12-31', M).left, 1, 'one person, however many badges');
+  [{ id: 'E1', isManager: false }, null].forEach((who) => assert.deepStrictEqual(ask('2026-12-01', '2026-12-31', who), { error: 'Manager access required.' }));
+  [['', ''], ['2026-12-31', '2026-12-01'], ['x', '2026-12-01']].forEach(([f, t]) => assert.ok(/Invalid dates/.test(ask(f, t, M).error)));
+  assert.ok(/could not be read: no sheet/.test(ask('2026-12-01', '2026-12-31', M, true).error), 'g128');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

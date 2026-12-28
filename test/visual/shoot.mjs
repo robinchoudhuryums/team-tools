@@ -64,6 +64,8 @@ const OOP_UID = 'cnOopState_().items[0].uid';
 // 28post Batch 6 — a second item on the order OOP_OPEN started, and the answers of both.
 const OOP_TWO = "cnOopItems_(cnOopState_()).push({item:'Bariatric Transfer Bench',code:'E0247',prices:[{label:'OOP Price - pick-up',value:'$90.50'},{label:'W/ Shipping Cost',value:'$118.00'}],method:'W/ Shipping Cost',unitPrice:'$118.00',qty:3,elig:{verdict:'no',why:'Honolulu does not deliver this item\\n3,770 mi from Dallas in a straight line · limit 100 mi',address:'Irving, TX 75038'}}); document.getElementById('cnS-addr').value='Irving, TX 75038'; cnOopState_().items[0].elig={verdict:'yes',why:'Available anywhere in the US',address:'Irving, TX 75038'}; cnOopRefreshOrder_(); cnOopPickMethod_(" + OOP_UID + ",1); document.getElementById('cnO-order').scrollIntoView();";
 const OOP_OPEN = "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_();var q=document.getElementById('cnO-q'); q.value='scout'; cnOopOrderSearch_('scout'); setTimeout(function(){ cnOopChoose_(0); ";
+// 28post Batch 7: the order's email preview, its items' pictures drawn (the second one is no longer stored).
+const OOP_PREVIEW = " setTimeout(function(){ var c=CN_STATE.composer; google.script.run.withSuccessHandler(function(r){ c.preview=r; c.step='preview'; cnRenderComposerModal_(); setTimeout(function(){ document.querySelector('.cn-compose-preview .is-mail').scrollIntoView({block:'center'}); }, 300); }).previewCallNoteEmail(c.noteId, Object.assign({}, c.selections, {updateInfo:'OOP Order', departments:['Billing']})); }, 200);";
 const KBD_SEARCH = "kbDrawerOpen_(); setTimeout(function(){ var a=document.getElementById('kb-ins-input-d'); if(a){a.value='aetna'; insLookupInput_(a);} var b=document.getElementById('kb-oop-item-d'); var c=document.getElementById('kb-oop-addr-d'); if(b&&c){b.value='scout'; c.value='75038'; oopLookupInput_(c);} }, 10)";
 const E6_SIGNAL_SCROLL = "setTimeout(function(){ var r=document.querySelector('#kb-land-blocks .kb-land-req'); if(r) r.scrollIntoView({ block: 'start' }); }, 300)";
 const KBL_SEARCH = "var a=document.getElementById('kb-ins-input'); if(a){a.value='aetna'; insLookupInput_(a);} var b=document.getElementById('kb-oop-item'); var c=document.getElementById('kb-oop-addr'); if(b&&c){b.value='scout'; c.value='75038'; oopLookupInput_(c);}";
@@ -165,6 +167,15 @@ const HB_FAILED = "setTimeout(function(){ HB_SO.setUp = undefined; HB_SO.signoff
   " hbPaintCounts_(); hbPatchHome_(); hbShelfView_('me'); }, 300)";
 const HB_SUGGEST = "setTimeout(function(){ var b=document.querySelector('[data-kb-man-fb=\"suggest\"]'); if(b){ b.disabled=false; MANUAL_HOST.suggestEdit(b); } }, 300)";
 
+// 28post Batch 8: the coaching composer — one section linked from a first search, the list still open under it.
+const B8_PICK = "coachOpenDrawer_(null); document.getElementById('coach-hb-q').value = 'waiting'; coachHbSearch_();"
+  + " setTimeout(function () { document.querySelector('[data-coach-hb-pick]').click(); document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 400)";
+// 28post Batch 10: the managers' summary in view; the past winners unfolded.
+const B10_SUMMARY = "document.getElementById('m-badge-sum').scrollIntoView({ block: 'center' })";
+const B10_PAST = "var p = document.querySelector('#dash-w-badges .aw-past'); p.open = true; p.scrollIntoView({ block: 'center' })";
+// 28post Batch 9: Log coaching on Praise, the badge ticked.
+const B9_PRAISE = "coachOpenDrawer_(null); coachSetKind_('praise'); document.getElementById('coach-badge').checked = true;"
+  + " document.getElementById('coach-badge-wrap').scrollIntoView({ block: 'center' })";
 const SCENARIOS = [
   // HB1.4 — the handbook app (handbook-app/): its home (first visit, and with a
   // department chosen), a section by link, search, the phone contents and the
@@ -332,6 +343,8 @@ const SCENARIOS = [
   ['cn-oop-tutorial-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_(); setTimeout(cnOopOpenTutorial_, 300);", { wait: 2000 }],
   ['cn-oop-order-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_();setTimeout(function(){ var a=document.getElementById('cnS-addr'); if (a) a.value='75038'; var q=document.getElementById('cnO-q'); q.value='scout'; cnOopOrderSearch_('scout'); setTimeout(function(){ cnOopChoose_(0); setTimeout(function(){ cnOopPickMethod_(" + OOP_UID + ",1); var qty=document.getElementById('cnO-qty-'+" + OOP_UID + "); qty.value='2'; cnOopQty_(" + OOP_UID + ",'2'); var sf=document.querySelector('.sf-oop'); if (sf) sf.scrollIntoView(); }, 400); }, 500); }, 300);", { wait: 2000 }],
   ['cn-oop-order-dark-mobile', { tool: 'callNotes', tab: 'callNotes' }, MOBILE, 'dark', '', "var n=CN_STATE.rollingNotes[0]; cnOpenEmailComposer_(n.noteId); var u=document.getElementById('cnC-update-info'); u.value='OOP Order'; cnComposerUpdateInfoChanged_();setTimeout(function(){ var a=document.getElementById('cnS-addr'); if (a) a.value='75038'; var q=document.getElementById('cnO-q'); q.value='scout'; cnOopOrderSearch_('scout'); setTimeout(function(){ cnOopChoose_(0); setTimeout(function(){ cnOopPickMethod_(" + OOP_UID + ",1); var qty=document.getElementById('cnO-qty-'+" + OOP_UID + "); qty.value='2'; cnOopQty_(" + OOP_UID + ",'2'); var sf=document.querySelector('.sf-oop'); if (sf) sf.scrollIntoView(); }, 400); }, 500); }, 300);", { wait: 2000 }],
+  ['cn-oop-pics-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', OOP_OPEN + OOP_TWO + OOP_PREVIEW + ' }, 500);', { wait: 2400 }],
+  ['cn-oop-pics-dark-mobile', { tool: 'callNotes', tab: 'callNotes' }, MOBILE, 'dark', '', OOP_OPEN + OOP_TWO + OOP_PREVIEW + ' }, 500);', { wait: 2400 }],
   ['cn-oop-two-light-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'light', '', OOP_OPEN + OOP_TWO + ' }, 500);', { wait: 2000 }],
   ['cn-oop-two-dark-wide', { tool: 'callNotes', tab: 'callNotes' }, WIDE, 'dark', '', OOP_OPEN + OOP_TWO + ' }, 500);', { wait: 2000 }],
   ['cn-oop-two-light-mobile', { tool: 'callNotes', tab: 'callNotes' }, MOBILE, 'light', '', OOP_OPEN + OOP_TWO + ' }, 500);', { wait: 2000 }],
@@ -483,6 +496,31 @@ const SCENARIOS = [
   // Batch F (operator 2026-11-02): the 1-on-1 log dialog (wide and phone) and a coaching item's screenshot.
   ['coaching-1on1-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenOneOnOne_('E-1042')"],
   ['coaching-1on1-dark-mobile',  { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', "coachOpenOneOnOne_('E-1042')"],
+  // 28post Batch 8: the composer with handbook sections picked and more found (wide, phone, dark), and a number with no such part.
+  ['coaching-handbook-light-wide',  { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B8_PICK],
+  ['coaching-handbook-dark-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'dark', '', B8_PICK],
+  ['coaching-handbook-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '', B8_PICK],
+  ['coaching-handbook-number-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '',
+    "coachOpenDrawer_(null); COACH_HB.tree = [{ id: 'man-0-2', title: '0.2 Status update for a DME order', status: 'published' }]; document.getElementById('coach-hb-q').value = '0.2.9'; coachHbSearch_(); setTimeout(function () { document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 300)"],
+  // 28post Batch 9 — team badges (look B): the holder's note and the Team badges
+  // card, a team with none, Stats → Me with a full shelf and before the first,
+  // the managers' 100% day marks, and Praise with the badge ticked.
+  ['badges-dash-light-wide',   { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=news'],
+  ['badges-dash-dark-wide',    { tool: 'timeClock', tab: 'clock' }, WIDE, 'dark', '?awards=news'],
+  ['badges-dash-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '?awards=news'],
+  ['badges-dash-none-light-wide', { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '?awards=none'],
+  ['badges-me-light-wide',     { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?awards=news'],
+  ['badges-me-dark-mobile',    { tool: 'timeClock', tab: 'metricsMyStats' }, MOBILE, 'dark', '?awards=news'],
+  ['badges-me-none-light-wide', { tool: 'timeClock', tab: 'metricsMyStats' }, WIDE, 'light', '?awards=none'],
+  ['badges-team-light-wide',   { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=day'],
+  ['badges-team-dark-mobile',  { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=day'],
+  // Batch 10: the managers' badge summary, and the card's past winners unfolded.
+  ['badges-summary-light-wide', { tool: 'timeClock', tab: 'metricsTeam' }, WIDE, 'light', '?teamrange=7d', B10_SUMMARY],
+  ['badges-summary-dark-mobile', { tool: 'timeClock', tab: 'metricsTeam' }, MOBILE, 'dark', '?teamrange=7d', B10_SUMMARY],
+  ['badges-past-light-wide',   { tool: 'timeClock', tab: 'clock' }, WIDE, 'light', '', B10_PAST],
+  ['badges-past-dark-mobile',  { tool: 'timeClock', tab: 'clock' }, MOBILE, 'dark', '', B10_PAST],
+  ['coaching-praise-badge-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B9_PRAISE],
+  ['coaching-praise-badge-dark-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'dark', '', B9_PRAISE],
   ['coaching-shot-light-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "coachOpenImage_('c1')"],
   // Batch H (operator 2026-11-02): a PDF document — signing it with its boxes (wide and phone), its
   // certificate, and the manager drawing a box on a chosen PDF (the post hook feeds the fixture PDF in).

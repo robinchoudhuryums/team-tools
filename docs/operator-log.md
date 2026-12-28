@@ -11,6 +11,39 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — 28post Batches 9 and 10 (team badges and their history)
+
+Adds NO Script Property, trigger or toggle. One tab, `TeamBadges`, appears by itself in the Time Clock spreadsheet. The job runs inside the hourly trigger that is already installed. Only Team Tools needs a push and a New version (it deploys with Batches 1–8; the handbook app's copy of one shared reader changed too, with no change a reader would see, so its push can wait). **What the operator will notice:**
+- An employee document's PDF between about 3 and 4 MB opens, and a copy over about 3 MB can be emailed. Both could stop with "Maximum call stack size exceeded" (FO-28-84).
+- The first hourly run after the deploy gives the badges already earned: 100% days of the last 31 days, and the winners of the last two finished months. The record starts there.
+- The Dashboard has a Team badges card, also for people with a saved layout, at its end; Customize dashboard hides it. Past winners are folded under it.
+- Reps find Your badges on Stats → Me, and a note on the Dashboard after a 100% day. Nobody is emailed.
+- Managers find a Badges table on Stats → Team, under the per-rep table, and a mark beside each 100% day when one day is picked. A new 100% day can show its mark up to an hour before the table counts it.
+- Log coaching → Praise has a tick box for the Positive review badge. Voiding the praise takes the badge back.
+- Two people on the roster with one name earn no badge from call data.
+- **To check once after the deploy:** S283.
+
+
+## 2026-12-24 — 28post Batch 8 (handbook sections on a coaching item)
+
+Adds NO Script Property, tab, trigger or toggle. One column, `HandbookJson`, appears by itself at the end of the `Coaching` tab in the Employee Docs spreadsheet. Only Team Tools needs a push and a New version (it deploys with Batches 1–7; the handbook app's copies did not change). **What the operator will notice:**
+- Log coaching has "Handbook sections (optional)" under the coaching point: search by words, or type a section number such as 10.19 or 10.19.3. Up to five on one item. Praise does not have it.
+- The card shows them under "In the handbook", to the manager and to the rep. Pressing one opens that section over the page.
+- Coaching logged before this shows nothing new.
+- If a section is not in the published handbook, or the handbook cannot be read, the save stops and says so. Removing the section lets it save.
+- The weekly recap email does not mention them.
+- **To check once after the deploy:** S282.
+
+## 2026-12-23 — 28post Batch 7 (OOP item pictures, larger and in the email)
+
+Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–6, which reached `main` in pull request 319). **What the operator will notice:**
+- In the OOP Order window, the pictures in the search results and on the chosen items are about twice as large.
+- The department's email shows each item's picture under its name, and so does the preview.
+- Only items whose picture has been read show one. After adding or changing pictures in the pricing sheet, press Admin → System → Reference lookups → Read item pictures from the sheet.
+- If a picture cannot be added, the email still goes and a message names the item.
+- If a picture is replaced while a rep has the preview open, the send asks for a new preview.
+- **To check once after the deploy (S281):** send one to a Gmail inbox, and to Outlook if anyone uses it. The picture should be in the body of the email, not a loose attachment.
+
 ## 2026-12-23 — 28post Batch 6 (several items on one OOP order; escalated notes counted)
 
 Adds NO operator state — no Script Property, tab, column, trigger or toggle. Only Team Tools needs a push and a New version (it deploys with Batches 1–5). **What the operator will notice:**

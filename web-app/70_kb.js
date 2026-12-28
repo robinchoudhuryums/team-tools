@@ -2682,7 +2682,63 @@ function oopOrderVerify_(selections) {
   // F3: the address the email's Shipping section carries — the one the
   // delivery-area answer must have been checked for.
   const shipTo = sel.shippingDetails ? String(sel.shippingDetails.verifiedAddrText || '') : '';
-  return oopOrderFromRows_(od, headers, rows, { taxOn: !!getFlag_('oopSalesTax'), rate: rates[state] || 0, address: shipTo });
+  const out = oopOrderFromRows_(od, headers, rows, { taxOn: !!getFlag_('oopSalesTax'), rate: rates[state] || 0, address: shipTo });
+  // 28post Batch 7: each item's picture, by KEY — found here by name and code,
+  // never taken from the page. No picture, or an index that cannot be read,
+  // never stops an order.
+  if (!out.error) {
+    oopAttachImageKeys_(out.details.items.map(function (l) { return { name: l.item, code: l.code }; }))
+      .forEach(function (t, i) { if (OOP_IMAGE_KEY_RE.test(t.imageKey || '')) out.details.items[i].imageKey = t.imageKey; });
+  }
+  return out;
+}
+/** PURE (Node-pinned) — 28post Batch 7: a picture's name inside an email. The
+ *  preview's cnOopMailPictures_ reads the same shape back into the key. */
+function oopPicCid_(key) { return String(key || '').replace('-', ''); }
+/** PURE (Node-pinned) — a picture's row in the order's table. Its own marked
+ *  row, so the send can take out one whose bytes could not be read. */
+function oopPicRowHtml_(it) {
+  const key = String((it && it.imageKey) || '');
+  if (!OOP_IMAGE_KEY_RE.test(key)) return '';
+  return `<tr data-oop-pic="${key}"><td colspan="2" style="padding:4px 8px 6px;">` +
+    `<img src="cid:${oopPicCid_(key)}" alt="${esc_('Picture of ' + (it.item || 'the item'))}" width="220" ` +
+    `style="display:block;width:220px;max-width:100%;height:auto;background:#ffffff;border:1px solid #e7bda3;border-radius:6px;"></td></tr>`;
+}
+/** The pictures an order's email carries: {inline: {cid: blob}, keys: {key: 1},
+ *  missing: [item names]}. Never throws: an email is worth more than its
+ *  pictures. Read BEFORE the lock (g17). */
+function oopOrderPictures_(details) {
+  const out = { inline: {}, keys: {}, missing: [] };
+  if (!details || details.source !== 'sheet') return out;
+  const want = oopOrderItems_(details).filter(function (it) { return OOP_IMAGE_KEY_RE.test(String(it.imageKey || '')); });
+  if (!want.length) return out;
+  let got = {};
+  try { got = oopImagesServe_(want.map(function (it) { return it.imageKey; }), OOP_ORDER_ITEMS_MAX).images || {}; }
+  catch (e) { console.warn('oopOrderPictures_: the pictures could not be read: ' + e.message); }
+  let bytes = 0;
+  want.forEach(function (it) {
+    if (out.keys[it.imageKey]) return;
+    // The prefix alone meets a pattern: one over the whole payload can overflow
+    // the stack on a large picture (Cycle 28 F64), and that would stop the email.
+    const url = String(got[it.imageKey] || ''), m = /^data:(image\/[a-z0-9.+-]+);base64,./.exec(url.slice(0, 80));
+    const b64 = m ? url.slice(m[0].length - 1) : '', size = Math.floor(b64.length * 3 / 4);
+    try {
+      if (!m || bytes + size > OOP_EMAIL_PICS_MAX_BYTES) throw new Error(m ? 'too large for one email' : 'not read');
+      const cid = oopPicCid_(it.imageKey);
+      out.inline[cid] = Utilities.newBlob(Utilities.base64Decode(b64), m[1], cid);
+      out.keys[it.imageKey] = 1;
+      bytes += size;
+    } catch (e) {
+      console.warn('oopOrderPictures_: ' + it.imageKey + ' left out: ' + e.message);
+      if (out.missing.indexOf(it.item) < 0) out.missing.push(it.item);
+    }
+  });
+  return out;
+}
+/** PURE (Node-pinned) — the email's body as it goes out: a picture row whose
+ *  picture is not travelling is taken out, never sent as a broken image. */
+function oopDropPicRows_(html, keys) {
+  return String(html).replace(/<tr data-oop-pic="(oopimg-[a-f0-9]{24})">[\s\S]*?<\/tr>/g, function (row, key) { return keys && keys[key] ? row : ''; });
 }
 
 /** PURE (Node-pinned): what ROLE a LocationAcceptance header plays, or ''.
@@ -6425,6 +6481,19 @@ function getManualImages(keys) {
       types: KB_MANUAL_IMAGE_TYPES, maxBytes: KB_MANUAL_IMAGE_MAX_BYTES, cachePrefix: KB_MANUAL_IMAGE_CACHE_PREFIX });
   } catch (err) { return { error: err.message }; }
 }
+/** PURE (Node-pinned) — FO-28-84: one or more base64 characters, then at most
+ *  two "=". Walked, never one pattern over the whole text: past 4,194,304
+ *  characters (a 3 MB file) that can overflow the stack (Cycle 28 F64), and an
+ *  employee document's PDF may be 4 MB. */
+function kbIsB64_(s) {
+  let n = s.length;
+  for (let p = 0; p < 2 && n > 0 && s.charCodeAt(n - 1) === 61; p++) n--;
+  for (let i = 0; i < n; i++) {
+    const c = s.charCodeAt(i);
+    if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 47 && c <= 57) || c === 43)) return false;
+  }
+  return n > 0;
+}
 /** DRV-3 (cycle 23 Batch 12): the reader both image tabs share — the M4-FU3
  *  rule, parameterised. Valid keys only (spec.keyRe), at most spec.batch of
  *  them; "not stored" (missing) and "could not read" (failed) apart (g128);
@@ -6477,7 +6546,7 @@ function kbImageTabServe_(sheet, keys, spec) {
     const led = ledger[k];
     const b64 = led.rows.map(function (r) { return String(data[r - lo][0] || ''); }).join('');
     const type = led.type.toLowerCase();
-    if (spec.types.indexOf(type) < 0 || !/^[A-Za-z0-9+\/]+={0,2}$/.test(b64) || Math.floor(b64.length * 3 / 4) > spec.maxBytes) {
+    if (spec.types.indexOf(type) < 0 || Math.floor(b64.length * 3 / 4) > spec.maxBytes || !kbIsB64_(b64)) {
       res.failed.push(k); return;
     }
     const url = 'data:' + type + ';base64,' + b64;
@@ -6730,10 +6799,15 @@ function getOopItemImages(keys) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp) return { error: 'Not authorized.' };
-    return kbImageTabServe_(getKbSS_().getSheetByName(OOP_IMAGES_TAB), keys, {
-      headers: OOP_IMAGES_HEADERS, keyRe: OOP_IMAGE_KEY_RE, batch: OOP_IMAGES_BATCH,
-      types: KB_IMG_UPLOAD_TYPES, maxBytes: KB_IMAGE_MAX_BYTES, cachePrefix: OOP_IMAGE_CACHE_PREFIX, headerChangedFails: true });
+    return oopImagesServe_(keys, OOP_IMAGES_BATCH);
   } catch (err) { return { error: err.message }; }
+}
+/** The one read of the OopImages tab — a page's (getOopItemImages) and an
+ *  order email's (oopOrderPictures_). */
+function oopImagesServe_(keys, batch) {
+  return kbImageTabServe_(getKbSS_().getSheetByName(OOP_IMAGES_TAB), keys, {
+    headers: OOP_IMAGES_HEADERS, keyRe: OOP_IMAGE_KEY_RE, batch: batch,
+    types: KB_IMG_UPLOAD_TYPES, maxBytes: KB_IMAGE_MAX_BYTES, cachePrefix: OOP_IMAGE_CACHE_PREFIX, headerChangedFails: true });
 }
 
 /** DRV-3 (cycle 23 Batch 12) — Employee: article images as data URLs, by key,
