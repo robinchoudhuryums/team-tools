@@ -7,6 +7,7 @@
     "test": "node test/client/run.js && node test/client/dom/runDom.js",
     "test:client": "node test/client/run.js",
     "test:dom": "node test/client/dom/runDom.js",
+    "test:moved": "node test/client/moved-dates.js",
     "lint:server": "node scripts/lint-server.mjs",
     "push:dev": "bash scripts/push-env.sh dev",
     "push:prod": "bash scripts/push-env.sh prod",

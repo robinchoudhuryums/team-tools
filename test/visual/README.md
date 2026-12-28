@@ -224,7 +224,9 @@ Playwright's own managed download.
   not on today. `UMS_SHOT_DATE=2027-01-02 node shoot.mjs …` moves a run; a
   scenario whose subject needs a certain weekday names it (`{ day: '…' }`) and
   keeps it. When a fixture needs a later date than `SHOT_DATE`, move that on —
-  a pin says so. A weekday can still hide a state from the default day (the
+  a pin says so. CI shoots its subset twice: on that day, and with
+  `UMS_SHOT_DATE=weekend`, the Sunday after it (28post X2). A moved run writes
+  its shots and `report.json` to `shots/<date>/`. A weekday can still hide a state from the default day (the
   flagged Team Punches row is on Mondays: `manage-dark-wide`), so a finding that
   will not reproduce is worth trying on another day before it is called fixed.
 

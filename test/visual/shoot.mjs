@@ -4,7 +4,7 @@
 //        node shoot.mjs --ci   — the CI subset (ci-gate.cjs), exit 1 on a layout finding.
 import { chromium } from 'playwright';
 import { chromiumPath } from './chromium-path.cjs';   // F74 (cycle 26): the ONE resolver for every script here
-import { shotDate } from './shot-clock.cjs';   // X1: the one day every shot is drawn on
+import { SHOT_DATE, shotDate } from './shot-clock.cjs';   // X1: the one day every shot is drawn on
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,11 @@ const I3_TWO_CARDS = (function (first, second) {
 });
 const PAGE = 'file://' + path.join(HERE, 'page.html');
 const PAGE_HB = 'file://' + path.join(HERE, 'page-handbook.html');   // HB1.4: the handbook app (opts.page: 'handbook')
-const OUT = path.join(HERE, 'shots');
+// X2: a run moved to another day keeps its shots and its report in a folder of
+// that day's name, so CI's weekend gate does not write over the first gate's.
+const RUN_DAY = shotDate().toISOString().slice(0, 10);
+const MOVED = RUN_DAY !== SHOT_DATE;
+const OUT = MOVED ? path.join(HERE, 'shots', RUN_DAY) : path.join(HERE, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 
 // Chromium resolution — explicit env override → the pre-provisioned
@@ -1329,7 +1333,7 @@ if (AXE) {
   if (!axeReport.length) { console.log('  no handbook scenario matched — nothing was checked'); process.exit(1); }
   process.exit(bad.length ? 1 : 0);
 }
-fs.writeFileSync(path.join(HERE, 'report.json'), JSON.stringify(report, null, 2));
+fs.writeFileSync(path.join(MOVED ? OUT : HERE, 'report.json'), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report, null, 2));
 const overflowing = report.filter((r) => r.overflowPx > 0);
 if (overflowing.length) {
@@ -1392,7 +1396,7 @@ if (fixtureGaps.length) {
 }
 if (CI) {
   const v = gate.ciVerdict(report, gate.CI_SCENARIOS, gate.KNOWN);
-  console.log('\nCI GATE (' + gate.CI_SCENARIOS.length + ' scenarios): ' + (v.ok ? 'PASS' : 'FAIL'));
+  console.log('\nCI GATE (' + gate.CI_SCENARIOS.length + ' scenarios, drawn on ' + new Date(RUN_DAY + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) + ' ' + RUN_DAY + '): ' + (v.ok ? 'PASS' : 'FAIL'));
   v.failures.forEach((f) => console.log('  ' + f.scenario + '  ' + f.kind + '  ' + f.detail));
   v.stale.forEach((k) => console.log('  KNOWN entry ' + (k.match ? 'no longer fires — remove it from ci-gate.cjs' : 'has no `match`, so it excuses nothing — name the finding it is for') + ': ' + k.scenario + ' ' + k.kind));
   v.unshot.forEach((n) => console.log('  not shot: ' + n));

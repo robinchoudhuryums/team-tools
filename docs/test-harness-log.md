@@ -5788,3 +5788,12 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Pins:** two "X1:" tests, broken nine ways, all caught.
 - **Run:** the whole matrix on the fixed day, no finding; the CI gate again dated Saturday 2027-01-02, which passed; the tour, contrast and handbook accessibility checks.
 - **Not covered:** `print-check.mjs` and the other tools that freeze no clock still draw today; they are run by hand.
+
+## 28post X2 — both harnesses on another day, in CI (2026-12-28)
+
+- **What was missing:** two classes of test were only ever found by a hand-run preload that nobody else had — one that ages past a typed date (Cycle 28 F63) and one red on certain days of the week (FO-28-13). Nothing in the repository repeated the check (FO-28-11).
+- **What changed:** `test/client/clock-shift.js` moves this realm's clock, every vm context's and every jsdom window's, and refuses to run if any stayed; `test/client/moved-dates.js` runs both harnesses on a day and names it when one fails. CI's `moved-dates` job runs them 45 days on and on the next Sunday; the screenshot gate runs again as of a Sunday, its shots in a folder of their own.
+- **Pins:** five "X2:" tests, broken seventeen ways, all caught. One was not at first: "45 days, not 45 × 24 hours" proved nothing in a container on UTC, which has no clock change, so the test now sets a zone that has one.
+- **Proved on the real harnesses:** a test good until 20 days on, planted in each, passed that day and failed 45 days on, by name.
+- **Dropped from the plan:** a fixed "today" for the DOM harness. A fixed day hides the tests that age.
+- **Not covered:** the editor suite, which runs on Google's own clock; and the time of day, which a moved run keeps.

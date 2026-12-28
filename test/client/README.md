@@ -23,7 +23,19 @@ npm run test:dom    # DOM-lifecycle harness only (needs `npm ci` for jsdom)
 
 REQUIRE_DEPS=1 node test/client/run.js              # CI's SECOND pure run, after `npm ci`
 DOM_ONLY='<regex>' node test/client/dom/runDom.js   # a named subset — for a bite-check only
+
+npm run test:moved                                  # both, 45 days on and on the next Sunday
+node test/client/moved-dates.js 2027-02-28          # both, on any day — to repeat a CI failure
 ```
+
+**A test that ages** (28post X2). A date typed into a test and compared with the
+real "today" passes when it is written and fails later, on a commit that has
+nothing to do with it. CI's `moved-dates` job runs both harnesses with every
+clock moved, so it is red on the commit that adds one; the last line of its log
+names the day and the command that repeats it. Fix the TEST: compute the date
+from the clock it is compared with (`new Date(Date.now() + 7 * 864e5)`), or hand
+the function under test a fixed `now`. `clock-shift.js` moves the clocks and
+refuses to run if it cannot move all of them.
 
 CI runs the pure harness twice: first with nothing installed, then with
 `REQUIRE_DEPS=1` after `npm ci`. A pure pin that needs a dev dependency
