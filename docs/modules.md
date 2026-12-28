@@ -3044,3 +3044,21 @@ says how many (and how many are open), with **Show all loaded**.
      "No recordings added" when it added none. The detail's timeline is
      hidden until the audio gives a length, and sorting by Recording follows
      the names shown (INV-606, INV-607).
+     **28post X3 (2026-12-28) — when the audio goes.** A dropped-in recording's
+     detail says the last day its audio is kept and what that is counted from
+     (its review marked done, or the day it was added); Mark done and Reopen
+     move the day, and the line follows. In its last week the queue's row has a
+     pill, "audio until Sun, Dec 20", or "audio goes tonight". My Reviews tells
+     the agent until when they can play it (INV-629).
+     **28post X4 (2026-12-28) — putting removed audio back.** On a dropped-in
+     recording whose audio was removed, a manager has "Put the audio back…":
+     they choose the same file, or the ZIP it came in, and the review stays as
+     it is. Dropping such a file in the queue again offers the same, on its row
+     or for all of them at once. The audio is kept 30 days from that day, and a
+     recording the clean-up had skipped as not reviewed in time is New again
+     (INV-630).
+     **28post X5 (2026-12-28) — replacing damaged audio.** When a stored piece
+     cannot be read, the player's message says so and a manager has the same
+     button under it. The old pieces stay until the whole file is stored
+     again; then the recording changes over to the new ones, with its review
+     as it was (INV-631).

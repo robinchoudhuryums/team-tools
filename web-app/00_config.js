@@ -3640,10 +3640,16 @@ const QA_FOLDER_PROP = 'QA_RECORDINGS_FOLDER_ID';
 // from the day it was added. DoneMs is stamped by Mark done and is not cleared
 // by a reopen (a row marked done before the column existed gets its StatusMs
 // copied across when it is reopened). 0/blank = never marked done. Self-heals.
-const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs'];
-const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17 };
+// X4 (operator 2026-12-28): the trailing AudioRestoredMs column — when a manager
+// last put removed audio back. AudioRemovedMs goes back to 0 then, and the
+// audio's time is measured from here too (qaAudioEnd_): by its old dates alone
+// the next nightly run would take it straight out again. Self-heals.
+const QA_RECORDINGS_HEADERS = ['FileId', 'Name', 'SizeBytes', 'MimeType', 'DriveCreatedMs', 'AddedMs', 'Status', 'Assignee', 'StatusMs', 'Url', 'Agent', 'SharedMs', 'DurationSec', 'SkipReason', 'AgentId', 'AudioRemovedMs', 'DeletedMs', 'DoneMs', 'AudioRestoredMs'];
+const QAR = { FILE_ID: 0, NAME: 1, SIZE: 2, MIME: 3, CREATED_MS: 4, ADDED_MS: 5, STATUS: 6, ASSIGNEE: 7, STATUS_MS: 8, URL: 9, AGENT: 10, SHARED_MS: 11, DURATION_SEC: 12, SKIP_REASON: 13, AGENT_ID: 14, AUDIO_REMOVED_MS: 15, DELETED_MS: 16, DONE_MS: 17, AUDIO_RESTORED_MS: 18 };
 // 26post R6 — what every write says to a recording a manager deleted from the queue.
 const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
+// X4 — the answer to putting audio back on a recording that has it.
+const QA_RESTORE_HELD = 'This recording still has its audio.';
 // F48 (Cycle 28) — what the AGENT is told when they press Play on a shared
 // review whose recording a manager has since deleted.
 // FO-28-32 (Cycle 28, operator 2026-12-15) — a deleted recording's review is
@@ -3652,11 +3658,12 @@ const QA_DELETED_REFUSAL = 'This recording was deleted from the QA queue.';
 const QA_DELETED_FROZEN = 'This recording was deleted from the QA queue, so its review is closed \u2014 no score or comment can be added. What was recorded is kept.';
 const QA_DELETED_AGENT_NOTE = 'This recording was deleted from the QA queue, so it is no longer played here. The review itself is kept.';
 // F50 (Cycle 28) — what can actually be done about stored audio that cannot be
-// played. "A manager can drop the file again" was not true: qaUploadBegin
-// answers a file of the same name and size "already in the queue". The route
-// that works is the delete (26post R6), after which the same file is new.
-const QA_AUDIO_REPLACE_NOTE = 'Dropping the same file in again does not replace it — it is answered "already in the queue". ' +
-  'To bring the audio back, a manager deletes this recording and then drops the file in: it arrives as a new recording, and this one keeps its review.';
+// played. X5 (operator 2026-12-28): it is replaced in place, from the open
+// review — before that the only route was to delete the recording and drop the
+// file in as a new one. Dropping it in the queue still does not replace it (it
+// is answered "already in the queue"), so the note names the one place that does.
+const QA_AUDIO_REPLACE_NOTE = 'If it still does not play when you open it again, a manager can replace it: “Put the audio back…”, ' +
+  'on the open recording in QA → Recordings, takes the same file. The review stays as it is.';
 // The PLAIN-TEXT ('@') columns of each QA tab — ONE list per tab, read both by
 // getOrCreateQaSheet_ (which formats them) and by every writer into them
 // (cycle 22 S2: a '@' cell takes its value literally, so those writers skip
@@ -3772,6 +3779,9 @@ const QA_UPLOAD_ABANDON_DAYS = 2;
 // other nightly purges. What is left is said, and the next run takes it.
 const QA_AUDIO_CLEAN_MAX_MSGS = 300;
 const QA_AUDIO_CLEAN_MAX_MS = 90000;
+// The managers'-timezone hour the nightly purges run in — the trigger is
+// installed at it, and the day a recording's audio goes is said from it (X3).
+const NIGHTLY_PURGES_HOUR = 2;
 // The skip reason a recording gets when its audio went unreviewed.
 const QA_AUDIO_EXPIRED_REASON = 'Audio removed — not reviewed in time';
 // Setting one agent on many recordings: at most this many in one call.

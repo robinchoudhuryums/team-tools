@@ -238,7 +238,7 @@ function getQaQueue(period) {
       const rows = sheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
       const fmt = qaLabelFmt_(), nowMs = Date.now();
       for (let i = 0; i < rows.length; i++) {
-        const it = qaQueueItem_(rows[i], rosterIdsByName, fmt, nowMs);
+        const it = qaQueueItem_(rows[i], rosterIdsByName, fmt, nowMs, base.keep);
         if (it) all.push(it);
       }
       // F47 (Cycle 28): the list, its count and the coverage join below read
@@ -286,7 +286,7 @@ function getQaQueue(period) {
 /** One QaRecordings row as the queue ships it — the ONE shape, read by the
  *  queue and by Take next (which hands back a recording the capped list may
  *  not hold). null for a row with no FileId. */
-function qaQueueItem_(row, rosterIdsByName, fmt, nowMs) {
+function qaQueueItem_(row, rosterIdsByName, fmt, nowMs, keep) {
   const fid = String(row[QAR.FILE_ID] || '').trim();
   if (!fid) return null;
   return {
@@ -311,6 +311,7 @@ function qaQueueItem_(row, rosterIdsByName, fmt, nowMs) {
     manual: qaIsManualId_(fid),   // a recording-less audit — no audio to load
     uploaded: qaIsUploadId_(fid), // 26post QA-R1 — dropped into the app; its date is the CALL's
     audioRemovedMs: Number(row[QAR.AUDIO_REMOVED_MS]) || 0,   // QA-R2 — the clean-up took the audio; the review stays
+    audioEnds: qaAudioEndsFor_(row, keep, nowMs),   // X3 — the last day the audio is kept; null = nothing to say
     deletedMs: Number(row[QAR.DELETED_MS]) || 0,   // 26post R6 — a manager deleted it from the queue; the review stays
   };
 }
@@ -368,7 +369,7 @@ function qaGetRecording(fileId) {
     if (!found) return gone;
     let rosterIdsByName = {};
     try { rosterIdsByName = qaRosterIdIndex_(getEmployeeRosterRows_()); } catch (e) { rosterIdsByName = {}; }
-    return { success: true, recording: qaQueueItem_(found.row, rosterIdsByName, qaLabelFmt_(), Date.now()) };
+    return { success: true, recording: qaQueueItem_(found.row, rosterIdsByName, qaLabelFmt_(), Date.now(), qaAudioKeepDays_()) };
   } catch (err) { return { success: false, error: err.message }; }
 }
 function qaStatus_(cell) {
@@ -585,7 +586,12 @@ function qaSetRecordingStatus(fileId, status, reason) {
     sheet.getRange(found.rowIdx, QAR.STATUS_MS + 1).setValue(sheetSafe_(nowMs));
     sheet.getRange(found.rowIdx, QAR.SKIP_REASON + 1).setNumberFormat('@').setValue(sheetText_(why));   // S2: a '@' column
     writeAuditLog_(emp, 'QaStatusChange', '', '', false, 0, 'fileId=' + fid + '; status=' + st, emp.email);
-    return { success: true, status: st, skipReason: why };
+    // X3: finishing or reopening a review moves the day its audio goes — answer with the new one.
+    const now = found.row.slice();
+    now[QAR.STATUS] = st;
+    now[QAR.STATUS_MS] = nowMs;
+    if (doneStamp) now[QAR.DONE_MS] = doneStamp;
+    return { success: true, status: st, skipReason: why, audioEnds: qaAudioEndsFor_(now, qaAudioKeepDays_(), nowMs) };
   } catch (err) { return { success: false, error: err.message }; }
   finally { lock.releaseLock(); }
 }
@@ -1695,7 +1701,7 @@ function getMyQaReviews() {
       const col = function (c) { return sheet.getRange(2, c + 1, last - 1, 1).getValues(); };
       const idxs = qaMySharedRowIdxs_(col(QAR.AGENT), col(QAR.AGENT_ID), col(QAR.SHARED_MS), emp, nameUnique, QA_MY_REVIEWS_CAP);
       const rows = idxs.map(function (i) { return sheet.getRange(i + 2, 1, 1, QA_RECORDINGS_HEADERS.length).getValues()[0]; });
-      const labelFmt = qaLabelFmt_(), labelNow = Date.now();
+      const labelFmt = qaLabelFmt_(), labelNow = Date.now(), keep = qaAudioKeepDays_();
       for (let i = 0; i < rows.length; i++) {
         const fid = String(rows[i][QAR.FILE_ID] || '').trim();
         if (!fid) continue;
@@ -1706,6 +1712,7 @@ function getMyQaReviews() {
           name: String(rows[i][QAR.NAME] || ''),
           label: qaRecordingLabel_(rows[i][QAR.NAME], rows[i][QAR.AGENT], rows[i][QAR.DURATION_SEC], labelNow, labelFmt),   // QA-R2
           audioRemovedMs: Number(rows[i][QAR.AUDIO_REMOVED_MS]) || 0,
+          audioEnds: qaAudioEndsFor_(rows[i], keep, labelNow),   // X3 — until when the agent can play it
           deletedMs: Number(rows[i][QAR.DELETED_MS]) || 0,   // F48 (Cycle 28) — the card says so, and offers no playback
           createdMs: Number(rows[i][QAR.CREATED_MS]) || 0,
           sharedMs: Number(rows[i][QAR.SHARED_MS]) || 0,
@@ -2646,28 +2653,48 @@ function qaUploadDuplicateOf_(rows, name, size, selfId) {
 }
 /** Start (or pick up) an upload. Manager-gated, read-only. A recording with
  *  this NAME AND SIZE already in the queue is not uploaded again; one whose
- *  pieces are partly stored is resumed — `have` lists the pieces held. */
+ *  pieces are partly stored is resumed — `have` lists the pieces held.
+ *  X4 (operator 2026-12-28): a duplicate whose audio was removed says so
+ *  (`audioRemoved`), and the page offers to put it back — `meta.restore` with
+ *  the recording's own `fileId`, whose pieces are then stored under that id.
+ *  X5 (operator 2026-12-28): when the recording still HAS its pieces but one of
+ *  them cannot be read, the new ones go under an upload id of their own (the
+ *  answer's `fileId`, not the recording's), so what is stored now is not
+ *  touched until the whole file is in — qaRestoreFinish_ changes them over. */
 function qaUploadBegin(meta) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
-    const m = qaUploadMeta_(meta, false);
+    const putBack = !!(meta && meta.restore === true);   // X4
+    const m = qaUploadMeta_(meta, putBack);
     if (m.error) return { success: false, error: m.error };
     if (!qaStoreConfigured_()) return { success: false, fatal: true, error: 'QA is not set up yet — an admin sets Script Property QA_SS_ID to a dedicated spreadsheet first.' };
     const plan = qaChunkRange_(m.size, 0, QA_AUDIO_CHUNK_BYTES);
     const rec = getOrCreateQaRecordingsSheet_();
     const last = rec.getLastRow();
     const indexed = {};
-    if (last >= 2) {
+    let resume = '';
+    if (putBack) {
+      const found = qaFindRecordingRow_(rec, m.fileId);
+      const no = qaRestoreRefusal_(found && found.row, m);
+      if (no && no !== QA_RESTORE_HELD) return { success: false, error: no };
+      if (!no) resume = m.fileId;   // X4: its audio was removed — the pieces go under the recording's own id
+      else if (!qaUploadDamage_(qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), m.fileId), m.size)) {   // X5
+        return { success: false, error: no + ' Every piece of it could be read just now \u2014 open the recording again to play it.' };
+      }
+    }
+    if (!resume && last >= 2) {
       const rows = rec.getRange(2, 1, last - 1, QA_RECORDINGS_HEADERS.length).getValues();
-      rows.forEach(function (r) { const id = String(r[QAR.FILE_ID] || '').trim(); if (id) indexed[id] = true; });
-      const dup = qaUploadDuplicateOf_(rows, m.name, m.size, '');
-      if (dup) return { success: true, duplicate: true, fileId: dup };
+      rows.forEach(function (r) { const id = String(r[QAR.FILE_ID] || '').trim(); if (id) indexed[id] = r; });
+      const dup = putBack ? '' : qaUploadDuplicateOf_(rows, m.name, m.size, '');
+      if (dup) {
+        return Number(indexed[dup][QAR.AUDIO_REMOVED_MS]) > 0 && qaIsUploadId_(dup)
+          ? { success: true, duplicate: true, fileId: dup, audioRemoved: true } : { success: true, duplicate: true, fileId: dup };
+      }
     }
     const sheet = getOrCreateQaUploadPartsSheet_();
     const pLast = sheet.getLastRow();
-    let resume = '';
-    if (pLast >= 2) {
+    if (pLast >= 2 && !resume) {
       const prow = sheet.getRange(2, 1, pLast - 1, QA_UPLOAD_PARTS_HEADERS.length).getValues();
       for (let i = prow.length - 1; i >= 0 && !resume; i--) {
         const id = String(prow[i][QAU.FILE_ID] || '').trim();
@@ -2740,6 +2767,7 @@ function qaUploadFinish(meta) {
   try {
     const m = qaUploadMeta_(meta, true);
     if (m.error) return { success: false, error: m.error };
+    if (meta.restore === true) return qaRestoreFinish_(emp, m, String(meta.recording || m.fileId).trim());   // X4, X5
     const now = Date.now();
     const said = qaUploadNameParse_(m.name, now);
     let who = { agent: '', matched: false, why: '' };
@@ -2773,13 +2801,8 @@ function qaUploadFinish(meta) {
       if (dupId) return { success: true, duplicate: true, fileId: dupId };
       const held = qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), m.fileId);
       const plan = qaChunkRange_(m.size, 0, QA_AUDIO_CHUNK_BYTES);
-      const missing = [];
-      for (let i = 0; i < plan.chunks; i++) if (!held.have[i]) missing.push(i + 1);
-      if (missing.length) {
-        return { success: false, error: 'Piece' + (missing.length === 1 ? ' ' : 's ') + missing.join(', ') + ' of ' + plan.chunks +
-          ' did not arrive — drop the file again to finish it.' };
-      }
-      if (held.bytes !== m.size) return { success: false, error: 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + m.size + ' bytes) — drop the file again.' };
+      const short = qaUploadNotWhole_(held, m.size);
+      if (short) return { success: false, error: short };
       appendRowsTextSafe_(rec, [[
         m.fileId, m.name, m.size, held.mime, said.callMs || now, now, 'new', '', 0, '', who.agent, 0, dur, '', agentId, 0,
       ]], QA_RECORDINGS_TEXT_IDX);
@@ -2789,10 +2812,163 @@ function qaUploadFinish(meta) {
       candidates: who.candidates || [], callMs: said.callMs };
   } catch (err) { return { success: false, error: err.message }; }
 }
+/** PURE (Node-pinned) — why the stored pieces of one upload are not the whole
+ *  file, or ''. Asked before a recording is added AND before one is put back. */
+function qaUploadNotWhole_(held, size) {
+  const plan = qaChunkRange_(size, 0, QA_AUDIO_CHUNK_BYTES);
+  const missing = [];
+  for (let i = 0; i < plan.chunks; i++) if (!held.have[i]) missing.push(i + 1);
+  if (missing.length) {
+    return 'Piece' + (missing.length === 1 ? ' ' : 's ') + missing.join(', ') + ' of ' + plan.chunks + ' did not arrive — drop the file again to finish it.';
+  }
+  if (held.bytes !== size) return 'The stored pieces do not add up to the file (' + held.bytes + ' of ' + size + ' bytes) — drop the file again.';
+  return '';
+}
+/** One stored piece, read from the mailbox: { bytes }, or { error } — the piece
+ *  named — when it was never stored, is gone from the mailbox or comes back the
+ *  wrong length. The ONE reader: playback serves what it returns, and "this
+ *  audio is damaged" (X5) means exactly what playback cannot serve. */
+function qaUploadPieceRead_(held, idx, parts) {
+  const piece = held.have[idx], label = 'piece ' + (idx + 1) + ' of ' + parts;
+  if (!piece || !piece.msgId) return { error: 'This recording is not whole (' + label + ' was never stored). ' };
+  let bytes;
+  try {
+    const atts = GmailApp.getMessageById(piece.msgId).getAttachments();
+    if (!atts.length) throw new Error('the message has no attachment');
+    bytes = atts[0].getBytes();
+  } catch (e) {
+    return { error: 'This recording\'s audio could not be read from the mailbox (' + label + '): ' + (e && e.message) + '. It may have been deleted there. ' };
+  }
+  if (bytes.length !== piece.bytes) return { error: 'This recording\'s audio came back the wrong length from the mailbox (' + label + '). ' };
+  return { bytes: bytes };
+}
+/** X5 — the first thing wrong with a recording's stored audio, or '' when every
+ *  piece reads back. Reads the mailbox piece by piece until one fails, so call
+ *  it OUTSIDE the lock (g17). A mailbox that is only failing for the moment
+ *  reads as damage too: the same file is then stored again, and nothing is lost
+ *  by it. */
+function qaUploadDamage_(held, size) {
+  const plan = qaChunkRange_(size, 0, QA_AUDIO_CHUNK_BYTES);
+  for (let i = 0; i < plan.chunks; i++) {
+    const r = qaUploadPieceRead_(held, i, plan.chunks);
+    if (r.error) return r.error;
+  }
+  return '';
+}
+/** PURE (Node-pinned) — which messages hold a recording's pieces, as one text:
+ *  the same before and under the lock means nobody replaced them meanwhile. */
+function qaUploadMsgKey_(held) {
+  return Object.keys(held.have).map(Number).sort(function (a, b) { return a - b; }).map(function (i) { return i + ':' + held.have[i].msgId; }).join(',');
+}
+/** X5 — change a recording's stored pieces over: the rows of upload `fromId`
+ *  get the recording's id, and the rows it had get a new upload id that belongs
+ *  to nothing, which the nightly clean-up takes as an abandoned upload — its
+ *  messages, its mailbox check and its retry are that job's already. The caller
+ *  holds the lock. All the ids change in ONE write, so a killed run leaves the
+ *  recording with its old pieces or its new ones, never none and never both.
+ *  The old rows' Name is blanked FIRST: a begin picks an upload up by its name,
+ *  and it must never pick these up. Returns how many old rows there were. */
+function qaUploadSwap_(sheet, fid, fromId) {
+  const last = sheet.getLastRow();
+  if (last < 2) return 0;
+  const ids = sheet.getRange(2, QAU.FILE_ID + 1, last - 1, 1).getValues();
+  const retired = QA_UPLOAD_ID_PREFIX + Utilities.getUuid().replace(/-/g, '');
+  let first = -1, end = -1, old = 0;
+  const next = ids.map(function (r, i) {
+    const id = String(r[0] == null ? '' : r[0]).trim();
+    if (id !== fid && id !== fromId) return [r[0]];
+    if (first < 0) first = i;
+    end = i;
+    if (id === fromId) return [fid];
+    old++;
+    sheet.getRange(i + 2, QAU.NAME + 1).setNumberFormat('@').setValue(sheetText_(''));   // S2: a '@' column
+    return [retired];
+  });
+  if (first < 0) return 0;
+  const span = next.slice(first, end + 1);
+  sheet.getRange(first + 2, QAU.FILE_ID + 1, span.length, 1).setNumberFormat('@').setValues(sheetTextRows_(span));
+  return old;
+}
+/** PURE (Node-pinned) — X4 (operator 2026-12-28): why this file's audio cannot
+ *  be put back on this recording, or ''. The file must be the one the recording
+ *  was made from, by the only two things kept of it: its NAME and its SIZE. */
+function qaRestoreRefusal_(row, m) {
+  if (!row || !qaIsUploadId_(String(row[QAR.FILE_ID] || '').trim())) return 'Recording not found.';
+  if (Number(row[QAR.DELETED_MS]) > 0) return QA_DELETED_REFUSAL;
+  if (String(row[QAR.NAME] || '') !== m.name || Number(row[QAR.SIZE]) !== m.size) {
+    return 'This is not the file the recording was made from — it takes the file with the same name and size.';
+  }
+  if (!(Number(row[QAR.AUDIO_REMOVED_MS]) > 0)) return QA_RESTORE_HELD;
+  return '';
+}
+/** X4 — the last step of putting removed audio back on its recording: every
+ *  piece is stored again under the recording's OWN id, so its scorecards,
+ *  comments and share never moved. The caller (qaUploadFinish) owns the manager
+ *  gate. Under the lock the row is found again by its id and asked again.
+ *  AudioRestoredMs is written BEFORE AudioRemovedMs is cleared: a run killed
+ *  between the two leaves a recording still marked "audio removed", which can be
+ *  put back again — never one marked as having audio with its old dates, which
+ *  the next clean-up would take. A recording the clean-up itself had skipped as
+ *  "not reviewed in time" goes back to New (operator, decision 3): it was
+ *  skipped in the same moment its audio went; one a PERSON skipped, before that,
+ *  stays skipped. Audit row: the id and the piece count.
+ *  X5: `target` is the recording, and `m.fileId` the upload the pieces are
+ *  under. They are the same for removed audio. For audio that is there but
+ *  cannot be read they differ: the damage is found again BEFORE the lock (it
+ *  reads the mailbox), holds under it only while the pieces are still those
+ *  very messages, and qaUploadSwap_ changes them over. The 30 days start then
+ *  too (AudioRestoredMs, written before the change-over). */
+function qaRestoreFinish_(emp, m, target) {
+  const replacing = target !== m.fileId;
+  let sick = null;
+  if (replacing) {
+    const now0 = qaUploadPartsOf_(getOrCreateQaUploadPartsSheet_(), target);
+    if (qaUploadDamage_(now0, m.size)) sick = qaUploadMsgKey_(now0);
+  }
+  let rosterIdsByName = {};
+  try { rosterIdsByName = qaRosterIdIndex_(getEmployeeRosterRows_()); } catch (e) { rosterIdsByName = {}; }
+  const fmt = qaLabelFmt_(), keep = qaAudioKeepDays_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  let row, reopened = false;
+  const now = Date.now();
+  try {
+    const rec = getOrCreateQaRecordingsSheet_();   // self-heals the AudioRestoredMs header on a tab made before it
+    const parts = getOrCreateQaUploadPartsSheet_();
+    const found = qaFindRecordingRow_(rec, target);
+    let no = qaRestoreRefusal_(found && found.row, m);
+    if (no === QA_RESTORE_HELD && sick !== null && qaUploadMsgKey_(qaUploadPartsOf_(parts, target)) === sick) no = '';   // X5: the audio it has is the damaged one
+    // Another window put the same audio back first: that is done, not refused.
+    if (no === QA_RESTORE_HELD && qaPurgeMs_(found.row[QAR.AUDIO_RESTORED_MS]) !== null) {
+      return { success: true, fileId: target, restored: true, already: true, recording: qaQueueItem_(found.row, rosterIdsByName, fmt, now, keep) };
+    }
+    if (no) return { success: false, error: no };
+    // The pieces of another recording are never taken (a deleted one keeps its id).
+    if (replacing && qaFindRecordingRow_(rec, m.fileId)) return { success: false, error: 'This upload was not started here — choose the file again.' };
+    const held = qaUploadPartsOf_(parts, m.fileId);
+    const short = qaUploadNotWhole_(held, m.size);
+    if (short) return { success: false, error: short };
+    row = found.row.slice();
+    const put = function (col, v) { row[col] = v; rec.getRange(found.rowIdx, col + 1).setValue(sheetSafe_(v)); };
+    const expired = String(row[QAR.SKIP_REASON] || '').trim() === QA_AUDIO_EXPIRED_REASON;
+    reopened = expired && qaStatus_(row[QAR.STATUS]) === 'skipped' && Number(row[QAR.STATUS_MS]) === Number(row[QAR.AUDIO_REMOVED_MS]);
+    put(QAR.AUDIO_RESTORED_MS, now);
+    if (reopened) { put(QAR.STATUS, 'new'); put(QAR.STATUS_MS, now); }
+    if (expired) {   // "Audio removed" is no longer true of it, whoever skipped it
+      row[QAR.SKIP_REASON] = '';
+      rec.getRange(found.rowIdx, QAR.SKIP_REASON + 1).setNumberFormat('@').setValue(sheetText_(''));   // S2: a '@' column
+    }
+    const old = replacing ? qaUploadSwap_(parts, target, m.fileId) : 0;   // X5
+    put(QAR.AUDIO_REMOVED_MS, 0);
+    writeAuditLog_(emp, 'QaAudioRestore', '', '', false, 0, 'fileId=' + target + '; pieces=' + held.parts + (old ? '; replaced=' + old : '') + (reopened ? '; status=new' : ''), emp.email);
+  } finally { lock.releaseLock(); }
+  return { success: true, fileId: target, restored: true, reopened: reopened, recording: qaQueueItem_(row, rosterIdsByName, fmt, now, keep) };
+}
 /** One playback chunk of an UPLOADED recording — piece `chunkIndex`, read from
  *  the mailbox. Callers own their gate (qaGetAudioChunk, getMyQaReviewAudioChunk).
  *  A piece that is missing, gone from the mailbox or the wrong length is SAID,
- *  with its number — never "Recording not found" about audio that was stored. */
+ *  with its number — never "Recording not found" about audio that was stored —
+ *  and marked `damaged` (X5), which is where the page offers to replace it. */
 function qaUploadChunkFor_(fid, chunkIndex) {
   const sheet = getQaSS_().getSheetByName(QA_UPLOAD_PARTS_TAB);   // read-only — never provisions
   if (!sheet) return { error: 'Recording not found.' };
@@ -2801,24 +2977,20 @@ function qaUploadChunkFor_(fid, chunkIndex) {
     // QA-R2: audio the nightly clean-up removed is SAID to be that — "not
     // found" would be a claim about a recording whose review is right there.
     const gone = qaAudioRemovedNote_(fid);
-    return gone ? { error: gone, audioRemoved: true } : { error: 'Recording not found.' };
+    if (gone) return { error: gone, audioRemoved: true };
+    const recs = getQaSS_().getSheetByName(QA_RECORDINGS_TAB);   // X5: the recording is there and none of its pieces is
+    return recs && qaFindRecordingRow_(recs, fid)
+      ? { error: 'None of this recording\'s audio is stored any more. ' + QA_AUDIO_REPLACE_NOTE, damaged: true } : { error: 'Recording not found.' };
   }
   const idx = Number(chunkIndex);
   if (!isFinite(idx) || idx < 0 || idx !== Math.floor(idx) || idx >= held.parts) return { error: 'Invalid chunk.' };
-  const piece = held.have[idx];
-  const label = 'piece ' + (idx + 1) + ' of ' + held.parts;
-  if (!piece || !piece.msgId) return { error: 'This recording is not whole (' + label + ' was never stored). ' + QA_AUDIO_REPLACE_NOTE };
-  let bytes;
-  try {
-    const atts = GmailApp.getMessageById(piece.msgId).getAttachments();
-    if (!atts.length) throw new Error('the message has no attachment');
-    bytes = atts[0].getBytes();
-  } catch (e) {
-    return { error: 'This recording\'s audio could not be read from the mailbox (' + label + '): ' + (e && e.message) +
-      '. It may have been deleted there. ' + QA_AUDIO_REPLACE_NOTE };
+  if (!held.have[idx]) {   // X4: some pieces are back and some are not — its audio is still the removed one
+    const gone = qaAudioRemovedNote_(fid);
+    if (gone) return { error: gone, audioRemoved: true };
   }
-  if (bytes.length !== piece.bytes) return { error: 'This recording\'s audio came back the wrong length from the mailbox (' + label + ').' };
-  return { success: true, b64: Utilities.base64Encode(bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
+  const got = qaUploadPieceRead_(held, idx, held.parts);
+  if (got.error) return { error: got.error + QA_AUDIO_REPLACE_NOTE, damaged: true };
+  return { success: true, b64: Utilities.base64Encode(got.bytes), chunkIndex: idx, chunks: held.parts, size: held.bytes, mime: held.mime || 'audio/mpeg' };
 }
 
 // ── QA recordings, part 2 (26post QA-R2, operator 2026-12-01) ───────────────
@@ -3165,7 +3337,7 @@ function qaTakeNext() {
     const rows = sheet.getRange(2, 1, last - 1, width).getValues();
     let rosterIdsByName = {};
     try { rosterIdsByName = qaRosterIdIndex_(getEmployeeRosterRows_()); } catch (e) { rosterIdsByName = {}; }
-    const fmt = qaLabelFmt_(), nowMs = Date.now();
+    const fmt = qaLabelFmt_(), nowMs = Date.now(), keep = qaAudioKeepDays_();
     const list = [];
     for (let i = 0; i < rows.length; i++) {
       const fid = String(rows[i][QAR.FILE_ID] || '').trim();
@@ -3176,7 +3348,7 @@ function qaTakeNext() {
     }
     const pick = qaNextPick_(list, emp, self);
     if (pick.mine) {
-      return { success: true, resumed: true, fileId: pick.mine.fileId, recording: qaQueueItem_(rows[pick.mine.rowIdx - 2], rosterIdsByName, fmt, nowMs) };
+      return { success: true, resumed: true, fileId: pick.mine.fileId, recording: qaQueueItem_(rows[pick.mine.rowIdx - 2], rosterIdsByName, fmt, nowMs, keep) };
     }
     if (!pick.order.length) return { success: false, empty: true, error: qaNextNothing_(pick) };
     const lock = LockService.getScriptLock();
@@ -3193,7 +3365,7 @@ function qaTakeNext() {
         sheet.getRange(c.rowIdx, QAR.ASSIGNEE + 1).setValue(sheetSafe_(self));
         row[QAR.ASSIGNEE] = self;
         writeAuditLog_(emp, 'QaAssign', '', '', false, 0, 'fileId=' + c.fileId + '; assigned; next', emp.email);
-        return { success: true, resumed: false, fileId: c.fileId, recording: qaQueueItem_(row, rosterIdsByName, fmt, nowMs) };
+        return { success: true, resumed: false, fileId: c.fileId, recording: qaQueueItem_(row, rosterIdsByName, fmt, nowMs, keep) };
       }
     } finally { lock.releaseLock(); }
     return { success: false, error: 'Other reviewers took the next recordings just now — press Take next again.' };
@@ -3212,6 +3384,83 @@ function qaAudioKeepDays_() {
   return { reviewed: read('QA_AUDIO_KEEP_REVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_REVIEWED_DAYS),
            unreviewed: read('QA_AUDIO_KEEP_UNREVIEWED_DAYS', CONFIG.QA_AUDIO_KEEP_UNREVIEWED_DAYS) };
 }
+/** PURE (Node-pinned) — X3 (operator 2026-12-28): when one recording's stored
+ *  audio is past its time. The ONE rule: the nightly clean-up removes by it and
+ *  the pages say a date from it, so a page cannot promise a day the clean-up
+ *  does not keep. null = kept for good (a window of 0); { unreadable: true } =
+ *  no readable date, so it is kept; else { endMs, fromMs, reviewed, days, from }
+ *  — `days` after `from` ('done' = the review was marked done, 'added' = the
+ *  recording was added, 'restored' = its audio was put back). Whether there IS
+ *  audio to remove is the caller's.
+ *  X4 (operator 2026-12-28): audio put back is kept the REVIEWED window (30
+ *  days) from the day it came back, or as long as the ordinary rule keeps it
+ *  when that is later — a review finished meanwhile starts its own window. */
+function qaAudioEnd_(row, keep) {
+  const by = qaAudioEndByReview_(row, keep);
+  const back = qaPurgeMs_(row[QAR.AUDIO_RESTORED_MS]);
+  if (!by || back === null) return by;
+  const rDays = Number((keep || {}).reviewed) || 0;
+  if (!(rDays > 0)) return null;   // 0 keeps, as everywhere
+  const end = back + rDays * 86400000;
+  if (!by.unreadable && by.endMs >= end) return by;
+  return { endMs: end, fromMs: back, reviewed: !!by.reviewed, days: rDays, from: 'restored' };
+}
+/** PURE — the ordinary half of qaAudioEnd_: by the review's done time and the
+ *  day the recording was added. */
+function qaAudioEndByReview_(row, keep) {
+  const day = 86400000;
+  const rDays = Number((keep || {}).reviewed) || 0, uDays = Number((keep || {}).unreviewed) || 0;
+  // F51 (Cycle 28): a review that was EVER marked done is a reviewed one,
+  // whatever its status tonight — a reopened review used to be measured as
+  // never reviewed, from the day it was added, and lost its audio the night
+  // after the reopen. The latest done time on the row is DoneMs, or StatusMs
+  // while the status is done.
+  const isDone = qaStatus_(row[QAR.STATUS]) === 'done';
+  const doneAt = Math.max(qaPurgeMs_(row[QAR.DONE_MS]) || 0, (isDone && qaPurgeMs_(row[QAR.STATUS_MS])) || 0);
+  const added = qaPurgeMs_(row[QAR.ADDED_MS]);
+  if (!isDone && doneAt > 0) {
+    // REOPENED: done once, open again. Both windows are running — the
+    // reviewed one from its done time, the unreviewed one from the day it
+    // was added — and the audio is kept until the LATER of the two ends, so
+    // a reopen never loses audio sooner than either rule alone would take
+    // it. A 0 in either keeps it, as 0 does everywhere.
+    if (!(rDays > 0) || !(uDays > 0)) return null;
+    if (added === null) return { unreadable: true };
+    const byDone = doneAt + rDays * day, byAdded = added + uDays * day;
+    return byDone >= byAdded
+      ? { endMs: byDone, fromMs: doneAt, reviewed: true, days: rDays, from: 'done' }
+      : { endMs: byAdded, fromMs: doneAt, reviewed: true, days: uDays, from: 'added' };
+  }
+  const days = isDone ? rDays : uDays;
+  if (!(days > 0)) return null;
+  const start = doneAt > 0 ? doneAt : added;
+  if (start === null) return { unreadable: true };
+  return { endMs: start + days * day, fromMs: start, reviewed: isDone, days: days, from: doneAt > 0 ? 'done' : 'added' };
+}
+/** X3 — what the pages say of a recording's stored audio, or null for nothing
+ *  to say: a file of the Drive folder or an audit with no recording (never this
+ *  clean-up's), audio already removed, a deleted recording, a window of 0, no
+ *  readable date. { day: the last whole day it is kept (yyyy-MM-dd, managers'
+ *  timezone), daysLeft: days from today to it (0 = it goes tonight; below 0 =
+ *  the next run takes it), days, from }. The job runs in the hour from
+ *  NIGHTLY_PURGES_HOUR, so audio whose time ends before that hour is over goes
+ *  THAT night: its last whole day is the day before. The job may be late; it is
+ *  never early. */
+function qaAudioEndsFor_(row, keep, nowMs) {
+  if (!qaIsUploadId_(String(row[QAR.FILE_ID] || '').trim())) return null;
+  if (Number(row[QAR.AUDIO_REMOVED_MS]) > 0 || Number(row[QAR.DELETED_MS]) > 0) return null;
+  const e = qaAudioEnd_(row, keep);
+  if (!e || e.unreadable) return null;
+  try {
+    const tz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
+    const utc = function (ymd) { const p = ymd.split('-'); return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])); };
+    const end = Utilities.formatDate(new Date(e.endMs), tz, 'yyyy-MM-dd H').split(' ');
+    const last = utc(end[0]) - (Number(end[1]) <= NIGHTLY_PURGES_HOUR ? 86400000 : 0);
+    const left = Math.round((last - utc(Utilities.formatDate(new Date(nowMs), tz, 'yyyy-MM-dd'))) / 86400000);
+    if (!isFinite(left)) return null;
+    return { day: new Date(last).toISOString().slice(0, 10), daysLeft: left, days: e.days, from: e.from };
+  } catch (err) { return null; }   // no date is better than a wrong one
+}
 /** PURE (Node-pinned) — what tonight's clean-up removes. `recRows` is the WHOLE
  *  QaRecordings tab (a recording missing from a partial read would look like an
  *  abandoned upload, and its audio would go) and `partRows` the whole
@@ -3222,7 +3471,9 @@ function qaAudioKeepDays_() {
  *  upload that never became a recording is abandoned once its NEWEST piece is
  *  `abandonDays` old. A review that was ever marked done (DoneMs) counts as
  *  reviewed even while it is reopened, measured from its latest done time
- *  (F51, Cycle 28). Returns { expire: [{ fileId, reviewed }], abandoned:
+ *  (F51, Cycle 28). X4: pieces stored for a recording whose audio is still
+ *  marked removed are a restore somebody began and did not finish — left alone,
+ *  and abandoned by the same rule as an upload. Returns { expire: [{ fileId, reviewed }], abandoned:
  *  [fileId], unreadable } — oldest first. */
 function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
   const newest = {};
@@ -3231,7 +3482,7 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
     if (!qaIsUploadId_(id)) return;
     newest[id] = Math.max(newest[id] || 0, Number(r[QAU.ADDED_MS]) || 0);
   });
-  const indexed = {}, expire = [];
+  const indexed = {}, unfinished = {}, expire = [];
   let unreadable = 0;
   (recRows || []).forEach(function (r) {
     const fid = String(r[QAR.FILE_ID] || '').trim();
@@ -3243,37 +3494,15 @@ function qaAudioCleanupPlan_(recRows, partRows, nowMs, keep, abandonDays) {
     // audio, not a deleted one's). Normally the delete removed it already;
     // this is the retry for a piece the mailbox would not give up then.
     if (Number(r[QAR.DELETED_MS]) > 0) { expire.push({ fileId: fid, reviewed: false, deleted: true, fromMs: 0 }); return; }   // first in line
-    // F51 (Cycle 28): a review that was EVER marked done is a reviewed one,
-    // whatever its status tonight — a reopened review used to be measured as
-    // never reviewed, from the day it was added, and lost its audio the night
-    // after the reopen. The latest done time on the row is DoneMs, or StatusMs
-    // while the status is done.
-    const isDone = qaStatus_(r[QAR.STATUS]) === 'done';
-    const doneAt = Math.max(qaPurgeMs_(r[QAR.DONE_MS]) || 0, (isDone && qaPurgeMs_(r[QAR.STATUS_MS])) || 0);
-    const day = 86400000;
-    if (!isDone && doneAt > 0) {
-      // REOPENED: done once, open again. Both windows are running — the
-      // reviewed one from its done time, the unreviewed one from the day it
-      // was added — and the audio is kept until the LATER of the two ends, so
-      // a reopen never loses audio sooner than either rule alone would take
-      // it. A 0 in either keeps it, as 0 does everywhere.
-      const rDays = Number((keep || {}).reviewed) || 0, uDays = Number((keep || {}).unreviewed) || 0;
-      if (!(rDays > 0) || !(uDays > 0)) return;
-      const added = qaPurgeMs_(r[QAR.ADDED_MS]);
-      if (added === null) { unreadable++; return; }
-      if (Math.max(doneAt + rDays * day, added + uDays * day) < nowMs) expire.push({ fileId: fid, reviewed: true, fromMs: doneAt });
-      return;
-    }
-    const days = Number(isDone ? (keep || {}).reviewed : (keep || {}).unreviewed) || 0;
-    if (!(days > 0)) return;
-    let from = doneAt > 0 ? doneAt : null;
-    if (from === null) from = qaPurgeMs_(r[QAR.ADDED_MS]);
-    if (from === null) { unreadable++; return; }
-    if (from < nowMs - days * day) expire.push({ fileId: fid, reviewed: isDone, fromMs: from });
+    if (Number(r[QAR.AUDIO_REMOVED_MS]) > 0) { unfinished[fid] = true; return; }   // X4
+    const e = qaAudioEnd_(r, keep);   // X3: the ONE rule, which the pages say a date from
+    if (!e) return;
+    if (e.unreadable) { unreadable++; return; }
+    if (e.endMs < nowMs) expire.push({ fileId: fid, reviewed: e.reviewed, fromMs: e.fromMs });
   });
   expire.sort(function (a, b) { return a.fromMs - b.fromMs; });
   const cut = nowMs - (Number(abandonDays) || 0) * 86400000;
-  const abandoned = Object.keys(newest).filter(function (id) { return !indexed[id] && newest[id] > 0 && newest[id] < cut; })
+  const abandoned = Object.keys(newest).filter(function (id) { return (!indexed[id] || unfinished[id]) && newest[id] > 0 && newest[id] < cut; })
     .sort(function (a, b) { return newest[a] - newest[b]; });
   return { expire: expire.map(function (e) { return e.deleted ? { fileId: e.fileId, reviewed: false, deleted: true } : { fileId: e.fileId, reviewed: e.reviewed }; }), abandoned: abandoned, unreadable: unreadable };
 }
@@ -3371,7 +3600,9 @@ function removeExpiredQaAudio() {
           let newest = 0;
           Object.keys(have).forEach(function (k) { newest = Math.max(newest, have[k].addedMs || 0); });
           if (newest >= Date.now() - QA_UPLOAD_ABANDON_DAYS * 86400000) return;
-          if (recSheet && qaKnownFileIds_(recSheet)[w.fid]) return;
+          // …and a recording that holds its audio by now is in the queue, not abandoned (X4).
+          const inQueue = recSheet ? qaFindRecordingRow_(recSheet, w.fid) : null;
+          if (inQueue && !(Number(inQueue.row[QAR.AUDIO_REMOVED_MS]) > 0)) return;
         }
         let allGone = true;
         ids.forEach(function (id) { budget--; if (qaUploadDeleteMsg_(id)) messages++; else allGone = false; });

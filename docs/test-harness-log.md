@@ -5797,3 +5797,27 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Proved on the real harnesses:** a test good until 20 days on, planted in each, passed that day and failed 45 days on, by name.
 - **Dropped from the plan:** a fixed "today" for the DOM harness. A fixed day hides the tests that age.
 - **Not covered:** the editor suite, which runs on Google's own clock; and the time of day, which a moved run keeps.
+
+## 28post X3 — the day a recording's audio goes (2026-12-28)
+
+- **Pins:** five "X3" tests in the Node harness and two in the DOM harness, broken twenty-five ways, all caught. One was not at first: the answer to Mark done was right by accident, because the test's recording was old enough for both windows to agree; it now has one added yesterday.
+- **The main one drives the promise:** over every status, three pairs of windows and all 24 hours, the clean-up is run at the first and last moment of its hour on the day the page named (nothing goes) and on the next (it goes).
+- **The QA sandbox gained `x3Ctx_`,** whose formatter works in a real timezone; the older one's returns a stand-in for any pattern but the date.
+- **Fixtures:** `audioEnds` on every recording fixture (INV-185 asked for it by name). Five new scenarios.
+- **Found by looking:** the pill wrapped to its own line drew over the line above.
+
+## 28post X4 — removed audio put back (2026-12-28)
+
+- **The main one drives the whole life of a recording** in the upload sandbox: uploaded, removed by the clean-up itself, found again by the same file, put back, played, left alone by the runs before day 30, taken by the one after, and put back a second time.
+- **`x4Gone_`** gets a recording to "audio removed" by running the job, not by typing the cells, so the skip and its reason are the job's own.
+- **The X3 grid gained two rows** whose audio came back: the day shown is still the day the clean-up keeps.
+- **The page's drives** use the real upload runner with six-byte pieces; the one with a half-typed comment checks that it is the same text box afterwards, not an equal one.
+- **Four new scenarios.** `qaUploadBegin`'s fixture is unchanged: the offers are set on the list by the scenario.
+
+## 28post X5 — damaged audio replaced in place (2026-12-28)
+
+- **`x5Sick_`** uploads a recording, marks it reviewed and shared, then hurts it; the default takes one message out of the fake mailbox. A grid of five kinds of damage each plays, is refused by the player, is replaced and plays again.
+- **The rule is asserted in the middle.** With two of three new pieces stored, the recording's row, its pieces and what plays are the same as before.
+- **The change-over is one entry in the write log** (`write:QaUploadParts:r2c1x6`), so a second write of ids fails the pin.
+- **The race** is another window's change-over landing in the sandbox's `onLock`, between the damage read and the lock.
+- **A mock variant, `audiobad`**, makes the visual page's player answer as the server does for a missing piece. A variant's entry must be a function.

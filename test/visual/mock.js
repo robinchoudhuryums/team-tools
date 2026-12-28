@@ -407,6 +407,8 @@ function HB_PEOPLE_VIEW() {
     managers: [{ email: boss.email, name: boss.name }], team: team,
     everyone: [me, boss].concat(team, [p('riley.brooks@example.com', 'Riley Brooks', POWER, 'pat.gone@example.com', 'Pat Gone', 'gone')]) };
 }
+/** X3 — qaAudioEndsFor_'s shape: the last day a dropped-in recording's audio is kept. */
+function audioEnds(left, days, from) { return { day: daysAgo(-left), daysLeft: left, days: days, from: from }; }
 function daysAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
 // Cycle 26 F2: a job's last-run record in the SHAPE the server ships
 // (automationRunRecord_) — `timestampMgr` is a display string ("Nov 1, 6:02 PM"),
@@ -1521,7 +1523,7 @@ function runRecAgo(msAgo, notes) {
           status: status, statusMs: status === 'done' ? ms(ymd, '18') : 0, assignee: assignee || '',
           url: 'https://drive.google.com/file/d/' + id + '/view', agent: agent || '', agentEmpId: agentEmpId || '',
           sharedMs: 0, durationSec: 0, skipReason: '', comments: 0, manual: false, uploaded: false,
-          label: '', audioRemovedMs: 0, deletedMs: 0 };   // 26post QA-R2; deletedMs R6 (a deleted one never reaches the list)
+          label: '', audioRemovedMs: 0, audioEnds: null, deletedMs: 0 };   // 26post QA-R2; deletedMs R6 (a deleted one never reaches the list)
         Object.keys(extra || {}).forEach(function (k) { r[k] = extra[k]; });
         recs.push(r); return r;
       };
@@ -1553,12 +1555,13 @@ function runRecAgo(msAgo, notes) {
       // the clean-up has removed.
       var upName = function (n) { return 'ipbx.example.callrecording.users.412.179563822823' + n + '-1793168132600-+1555010012' + n + '-x412u1_E-99' + n; };
       var who = ['Ana Reyes', 'Jordan Blake'];
+      // X3 — the day each one's audio goes: far off, in its last week, tonight.
       var up0 = rec('upl-00000000000000000000000000000001', upName(1), todayIso, 'new', '', '', '', { uploaded: true, url: '', durationSec: 734,
-        label: 'Nov 25, 2026 \u00b7 2:23 PM \u2014 extension 412 \u00b7 (555) 010-0121 \u00b7 12 min', choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
+        label: 'Nov 25, 2026 \u00b7 2:23 PM \u2014 extension 412 \u00b7 (555) 010-0121 \u00b7 12 min', audioEnds: audioEnds(41, 90, 'added'), choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
       var up1 = rec('upl-00000000000000000000000000000002', upName(2), todayIso, 'new', '', '', '', { uploaded: true, url: '', durationSec: 301,
-        label: 'Nov 25, 2026 \u00b7 3:05 PM \u2014 extension 412 \u00b7 (555) 010-0122 \u00b7 5 min', choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
+        label: 'Nov 25, 2026 \u00b7 3:05 PM \u2014 extension 412 \u00b7 (555) 010-0122 \u00b7 5 min', audioEnds: audioEnds(4, 90, 'added'), choices: { ext: '412', names: who, suggested: 'Ana Reyes', basis: 'calls' } });
       var up2 = rec('upl-00000000000000000000000000000003', upName(3), prevYmd, 'new', '', '', '', { uploaded: true, url: '',
-        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', choices: { ext: '412', names: who, suggested: '', basis: '', why: 'several', outbound: true } });
+        label: 'Oct 28, 2026 \u00b7 10:41 AM \u2014 extension 412 \u00b7 (555) 010-0123', audioEnds: audioEnds(0, 90, 'added'), choices: { ext: '412', names: who, suggested: '', basis: '', why: 'several', outbound: true } });
       rec('upl-00000000000000000000000000000004', upName(4), prevYmd, 'done', 'qa.reviewer@umsupply.com', 'Ana Reyes', 'E-1041', { uploaded: true, url: '', durationSec: 512,
         label: 'Oct 2, 2026 \u00b7 9:12 AM \u2014 Ana Reyes (x412) \u00b7 (555) 010-0124 \u00b7 9 min', audioRemovedMs: Date.now() - 3 * 86400000 });
       return {
@@ -1696,7 +1699,7 @@ function runRecAgo(msAgo, notes) {
     // latest scorecards + active comments, plus the live criteria).
     getMyQaReviews: {
       recordings: [
-        { fileId: 'qaFileCccccccc3', name: '2026-08-22 close order review.wav', label: '', audioRemovedMs: 0,
+        { fileId: 'qaFileCccccccc3', name: '2026-08-22 close order review.wav', label: '', audioRemovedMs: 0, audioEnds: null,
           createdMs: Date.now() - 432000000, sharedMs: Date.now() - 86400000, manual: false,
           scorecards: [
             { name: 'QA Reviewer', createdMs: Date.now() - 172800000, notes: 'Great verification discipline — slow down on the shipping recap so the patient can write the tracking number down.',
@@ -1706,11 +1709,11 @@ function runRecAgo(msAgo, notes) {
             { atSec: 42, text: 'Strong opening — verified both identifiers unprompted.', name: 'QA Reviewer' },
             { atSec: 305, text: 'Recap went by fast here; the patient asked for the tracking number twice.', name: 'QA Reviewer' },
           ] },
-        { fileId: 'qaFileDddddddd4', name: '2026-08-18 intake call.mp3',
+        { fileId: 'upl-00000000000000000000000000000005', name: '2026-08-18 intake call.mp3', audioEnds: audioEnds(23, 30, 'done'),   // X3
           createdMs: Date.now() - 777600000, sharedMs: Date.now() - 604800000,
           scorecards: [], comments: [] },
         // Cycle 28 F48 — a shared review whose recording a manager has since deleted: marked, no playback.
-        { fileId: 'qaFileEeeeeeee5', name: '2026-08-02 warranty call.mp3', label: '', audioRemovedMs: 0, deletedMs: Date.now() - 20 * 86400000,
+        { fileId: 'qaFileEeeeeeee5', name: '2026-08-02 warranty call.mp3', label: '', audioRemovedMs: 0, audioEnds: null, deletedMs: Date.now() - 20 * 86400000,
           createdMs: Date.now() - 40 * 86400000, sharedMs: Date.now() - 30 * 86400000, manual: false,
           scorecards: [], comments: [] },
       ],
@@ -1854,7 +1857,7 @@ function runRecAgo(msAgo, notes) {
       fileId: 'qaFileOlderDel9', name: '2026-06-03 wrong agent call.mp3', label: '', sizeBytes: 2400000, mime: 'audio/mpeg',
       createdMs: Date.now() - 190 * 86400000, createdYmd: daysAgo(190), status: 'done', statusMs: Date.now() - 185 * 86400000,
       assignee: 'qa.reviewer@umsupply.com', url: '', agent: 'Jordan Blake', agentEmpId: 'E-1042', sharedMs: Date.now() - 184 * 86400000,
-      durationSec: 412, skipReason: '', comments: 0, manual: false, uploaded: false, audioRemovedMs: 0, deletedMs: Date.now() - 20 * 86400000 } },
+      durationSec: 412, skipReason: '', comments: 0, manual: false, uploaded: false, audioRemovedMs: 0, audioEnds: null, deletedMs: Date.now() - 20 * 86400000 } },
     // HB2.1 — the handbook app's people: a reader who manages a team and is the
     // admin (so the profile, "Your team" and the admin's lists all draw), with
     // one request waiting. Each action answers with the same view, as the
@@ -3803,6 +3806,12 @@ function runRecAgo(msAgo, notes) {
   // `empty` swaps in the empty shapes. Each variant is a FUNCTION of the
   // populated fixture, so it differs from it only in what it is about.
   var VARIANT_FIXTURES = {
+    // audiobad (28post X5): a dropped-in recording with a piece gone from the
+    // mailbox — qaUploadChunkFor_'s answer, QA_AUDIO_REPLACE_NOTE included.
+    audiobad: {
+      qaGetAudioChunk: function () { return { error: 'This recording\'s audio could not be read from the mailbox (piece 2 of 3): Invalid argument: 18f2ab90c4d1e7a3. It may have been deleted there. ' +
+        'If it still does not play when you open it again, a manager can replace it: \u201cPut the audio back\u2026\u201d, on the open recording in QA \u2192 Recordings, takes the same file. The review stays as it is.', damaged: true }; },
+    },
     // jobfail: a heartbeat whose last run FAILED, one that ran only IN PART,
     // and delivery-log rows that could not be written — the three states the
     // populated fixture is clean in. Keys are the server's own (INV-185):

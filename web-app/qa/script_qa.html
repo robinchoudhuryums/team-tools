@@ -41,6 +41,8 @@
   .qa-up-state.ok { color: var(--success-deep); }
   .qa-up-state.warn { color: var(--warning-deep); }
   .qa-up-state.fail { color: var(--danger-deep); }
+  .qa-restore { margin-top: 10px; display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+  .qa-restore .qa-note { margin: 0; flex: 1 1 220px; }
   /* 26post QA-R2 — "Who took these calls?": one row per group, the select and its button beside what they set. */
   .qa-who { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; background: var(--paper-card); }
   .qa-who-h { margin: 0 0 4px; font-size: var(--text-sm); font-weight: 600; }
@@ -50,6 +52,9 @@
   .qa-who-row select { font: inherit; font-size: var(--text-sm); padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-card); color: var(--ink); max-width: 100%; min-width: 0; }
   .qa-who-why { flex: 1 1 100%; color: var(--muted-2); }
   .qa-gone-pill { border-radius: var(--radius-pill); padding: 2px 10px; font-size: 11px; background: var(--paper-2); border: 1px solid var(--line); color: var(--muted-2); white-space: nowrap; margin-left: 6px; }
+  .qa-gone-pill.soon { display: inline-block; margin: 3px 0 0; border-color: var(--warning-deep); color: var(--warning-deep); }
+  .qa-audio-ends { margin: 8px 0 0; }
+  .qa-audio-ends.soon { color: var(--warning-deep); }
   .qa-file-name { color: var(--muted-2); font-size: var(--text-sm); overflow-wrap: anywhere; flex: 1 1 100%; }
   .qa-pick-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 8px; font-size: var(--text-sm); }
 
@@ -746,7 +751,7 @@ function qaRecordingsSectionHtml_(d) {
       columns: [
         { key: 'name', label: 'Recording', name: true, sortable: true, cell: function (r) {
             return '<span style="overflow-wrap:anywhere"' + (r.label ? ' title="File: ' + esc(r.name) + '"' : '') + '>' + esc(qaRecName_(r)) + '</span>' +
-              (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill">audio removed</span>' : '');
+              (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill">audio removed</span>' : qaAudioEndsPillHtml_(r.audioEnds));
           } },
         { key: 'agent', label: 'Agent', sortable: true, cell: function (r) { return r.agent ? esc(r.agent) : '<span class="qa-unattributed">Unattributed</span>'; } },
         { key: 'durationSec', label: 'Length', numeric: true, sortable: true, cell: function (r) { return Number(r.durationSec) > 0 ? esc(qaFmtClock_(r.durationSec)) : '—'; } },
@@ -945,6 +950,39 @@ function qaKeepText_(keep) {
   if (a) bits.push(a + ' days after its review is marked done');
   if (b) bits.push(b + ' days if it is never reviewed');
   return bits.length ? ' The audio is kept ' + bits.join(', and ') + '; the review itself is kept.' : '';
+}
+/** X3 (operator 2026-12-28) — how near the end of a recording's audio is, from
+ *  the server's own date (`audioEnds`: { day, daysLeft, days, from }; null =
+ *  nothing to say). Its last week is marked. PURE — Node-pinned. */
+const QA_AUDIO_SOON_DAYS = 7;
+function qaAudioEndsSoon_(e) { return !!e && Number(e.daysLeft) <= QA_AUDIO_SOON_DAYS; }
+/** PURE — the queue's pill, in the last week only. */
+function qaAudioEndsPillHtml_(e) {
+  if (!qaAudioEndsSoon_(e)) return '';
+  return ' <span class="qa-gone-pill soon">' + (Number(e.daysLeft) > 0 ? 'audio until ' + esc(qaLogDayLabel_(e.day)) : 'audio goes tonight') + '</span>';
+}
+/** PURE — the open review's line: the last day, and what it is counted from. */
+function qaAudioEndsText_(e) {
+  if (!e) return '';
+  const n = Number(e.daysLeft);
+  const why = e.days + ' day' + (e.days === 1 ? '' : 's') + ' after ' +
+    (e.from === 'done' ? 'the review was marked done' : (e.from === 'restored' ? 'the audio was put back' : 'the recording was added'));
+  if (!(n > 0)) return 'The nightly clean-up removes this audio tonight, ' + why + '.';
+  return 'Audio kept until ' + qaLogDayLabel_(e.day) + ' (' + n + ' day' + (n === 1 ? '' : 's') + ' left), ' + why + '.';
+}
+/** PURE — the agent's line on My Reviews. */
+function qaMyRevEndsText_(e) {
+  if (!e) return '';
+  return (Number(e.daysLeft) > 0 ? 'You can play this recording until ' + qaLogDayLabel_(e.day) + '.' : 'This recording can be played until tonight.') +
+    ' The review stays after that.';
+}
+/** The open review's line, drawn again when a status change moves the day. */
+function qaRenderAudioEnds_() {
+  const el = document.getElementById('qa-audio-ends'), e = QA_STATE.det && QA_STATE.det.audioEnds;
+  if (!el) return;
+  el.textContent = qaAudioEndsText_(e);
+  el.className = 'qa-note qa-audio-ends' + (qaAudioEndsSoon_(e) ? ' soon' : '');
+  el.hidden = !e;
 }
 function qaAudioGoneText_(rec, d) {
   return 'This recording\u2019s audio was removed on ' + qaFmtDate_(rec.audioRemovedMs) + ' by the nightly clean-up.' +
@@ -1185,6 +1223,7 @@ function qaShowDetail_(rec) {
   QA_STATE.scoreNotes = '';
   QA_STATE.pin = null;
   qaRenderDetail_();
+  qaRenderAudioEnds_();
   if (rec.manual || rec.mime === 'manual') {
     // A recording-less audit (the operator's fallback): nothing to stream —
     // say so instead of asking the Drive boundary and rendering its refusal.
@@ -1198,7 +1237,8 @@ function qaShowDetail_(rec) {
     // 26post QA-R2 — the clean-up removed this audio; say so rather than ask for it and draw an error.
     const slot = document.getElementById('qa-audio-slot');
     if (slot) slot.innerHTML = '<div class="qa-note" style="margin:0"><span class="qa-gone-pill" style="margin-left:0">audio removed</span> ' +
-      esc(qaAudioGoneText_(rec, QA_STATE.queue)) + '</div>';
+      esc(qaAudioGoneText_(rec, QA_STATE.queue)) + '</div>' + qaRestoreHtml_(rec, QA_STATE.queue);
+    qaRestorePaint_();   // one already being put back says how far it is
   } else {
     qaLoadAudio_(rec);
   }
@@ -1246,6 +1286,7 @@ function qaRenderDetail_() {
       // recording with no audio (none attached, removed, deleted, or one that
       // would not load) drew an empty bar under the note that marked nothing.
       '<div class="qa-timeline" id="qa-timeline" aria-hidden="true" hidden></div>' +
+      '<div class="qa-note qa-audio-ends" id="qa-audio-ends" hidden></div>' +   // X3
     '</div>' +
     '</div>' +
     '<div class="qa-det-right">' +
@@ -1454,7 +1495,9 @@ function qaChangeStatus_(st) {
       if (!res || !res.success) { showToast((res && res.error) || 'Status change failed.', 'toast-error'); return; }
       r.status = res.status;
       r.skipReason = res.skipReason || '';
+      r.audioEnds = res.audioEnds || null;   // X3 — done or reopened, the day its audio goes has moved
       qaRenderDetailHead_();
+      qaRenderAudioEnds_();
     })
     .withFailureHandler(function (err) { showToast('Status change failed: ' + (err && err.message), 'toast-error'); })
     .qaSetRecordingStatus(r.fileId, st);
@@ -1535,8 +1578,10 @@ function qaSkip_() {
         if (!res || !res.success) { showToast((res && res.error) || 'Skip failed.', 'toast-error'); return; }
         r.status = res.status;
         r.skipReason = res.skipReason || '';
+        r.audioEnds = res.audioEnds || null;
         showToast('Skipped', 'toast-success');
         qaRenderDetailHead_();
+        qaRenderAudioEnds_();
       })
       .withFailureHandler(function (err) { showToast('Skip failed: ' + (err && err.message), 'toast-error'); })
       .qaSetRecordingStatus(r.fileId, 'skipped', String(v).trim());
@@ -1551,7 +1596,7 @@ function qaSetLoadNote_(msg) {
 function qaLoadAudio_(rec) {
   const mySeq = ++QA_STATE.audioSeq;
   const parts = [];
-  function fail(msg, oversize) {
+  function fail(msg, oversize, damaged) {
     if (QA_STATE.audioSeq !== mySeq) return;
     const slot = document.getElementById('qa-audio-slot');
     if (!slot) return;
@@ -1560,13 +1605,15 @@ function qaLoadAudio_(rec) {
       html += '<div class="qa-note"><a href="' + esc(rec.url) + '" target="_blank" rel="noopener">Open in Drive ↗</a>' +
         (oversize ? ' — Drive streams it without the in-app cap.' : '') + '</div>';
     }
+    if (damaged) html += qaRestoreHtml_(rec, QA_STATE.queue, true);   // X5 — replaced from here, in place
     slot.innerHTML = html;
+    if (damaged) qaRestorePaint_();   // one already being replaced says how far it is
   }
   function fetchChunk(i) {
     google.script.run
       .withSuccessHandler(function (r) {
         if (QA_STATE.audioSeq !== mySeq) return;   // stale — another recording opened (INV-156)
-        if (!r || r.error || !r.success) { fail(r && r.error, r && r.oversize); return; }
+        if (!r || r.error || !r.success) { fail(r && r.error, r && r.oversize, r && r.damaged); return; }
         parts[r.chunkIndex] = r.b64;
         qaSetLoadNote_('Loading audio — part ' + Math.min(i + 1, r.chunks) + ' of ' + r.chunks + '…');
         if (i + 1 < r.chunks) fetchChunk(i + 1);
@@ -2344,6 +2391,8 @@ function qaRenderMyReviews_(d) {
           (Number(r.audioRemovedMs) > 0 ? '<span class="qa-gone-pill" style="margin-left:0">audio removed</span>' :
           '<button type="button" class="qa-btn" onclick="qaMyRevPlay_(\'' + esc(r.fileId) + '\')">' + icon('headset', 14) + ' Play recording</button>'))) +
       '</div>' +
+      // X3 — beside the slot, not in it: Play draws over the slot.
+      (r.audioEnds ? '<div class="qa-note qa-audio-ends' + (qaAudioEndsSoon_(r.audioEnds) ? ' soon' : '') + '" style="margin:0 0 8px">' + esc(qaMyRevEndsText_(r.audioEnds)) + '</div>' : '') +
       ((r.scorecards || []).length
         ? qaScorecardListHtml_(r.scorecards, d.criteria)
         : '<div class="qa-note">No scorecard yet.</div>');
@@ -3000,6 +3049,8 @@ function qaUploadStateOf_(item) {
       ? { text: 'added — agent ' + item.agent + (item.agentMatched ? '' : ' (check the name)'), tone: item.agentMatched ? 'ok' : 'warn' }
       : { text: 'added — agent not filled in' + (item.msg ? ': ' + item.msg : ''), tone: 'warn' };
   }
+  if (item.status === 'back') return { text: 'its audio is back' + (item.msg ? ' — ' + item.msg : ''), tone: 'ok' };   // X4
+  if (item.status === 'dup' && item.goneId) return { text: 'already in the queue, but its audio was removed', tone: 'warn' };
   if (item.status === 'dup') return { text: 'already in the queue — not added again', tone: '' };
   if (item.status === 'skip') return { text: 'skipped — ' + item.msg, tone: 'warn' };
   if (item.status === 'stop') return { text: 'not sent — ' + item.msg, tone: 'warn' };
@@ -3007,9 +3058,11 @@ function qaUploadStateOf_(item) {
 }
 /** PURE (Node-pinned) — the counts under the list. */
 function qaUploadTally_(items) {
-  var t = { total: items.length, added: 0, dup: 0, skipped: 0, failed: 0, left: 0 };
+  var t = { total: items.length, added: 0, back: 0, dup: 0, gone: 0, skipped: 0, failed: 0, left: 0 };
   items.forEach(function (it) {
+    if (it.status === 'dup' && it.goneId) t.gone++;   // counted in `dup` too: it is in the queue
     if (it.status === 'done') t.added++;
+    else if (it.status === 'back') t.back++;
     else if (it.status === 'dup') t.dup++;
     else if (it.status === 'skip') t.skipped++;
     else if (it.status === 'fail' || it.status === 'stop') t.failed++;
@@ -3021,16 +3074,21 @@ function qaUploadTally_(items) {
  *  tally of the rows THIS run settled. A run that added nothing is never a
  *  success: "0 recordings added" in green read as done when every file had
  *  been skipped (empty, over the cap, not audio). Already-in-the-queue files
- *  are named, and a run where that is ALL that happened is plain information. */
+ *  are named, and a run where that is ALL that happened is plain information.
+ *  X4: audio put back is its own news, and a file whose recording lost its
+ *  audio is pointed at in the list, where it can be put back. */
 function qaUploadEndToast_(t) {
   var added = Number(t && t.added) || 0, dup = Number(t && t.dup) || 0, skipped = Number(t && t.skipped) || 0, failed = Number(t && t.failed) || 0;
+  var back = Number(t && t.back) || 0, gone = Number(t && t.gone) || 0;
   var bits = [];
-  if (dup) bits.push(dup + ' already in the queue');
+  if (back && added) bits.push('audio put back on ' + back);
+  if (dup) bits.push(dup + ' already in the queue' + (gone ? ' (' + gone + ' with ' + (gone === 1 ? 'its' : 'their') + ' audio removed)' : ''));
   if (skipped) bits.push(skipped + ' skipped');
-  if (failed) bits.push(failed + ' not added');
-  var head = added ? added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue' : 'No recordings added';
-  var msg = head + (bits.length ? ' \u00b7 ' + bits.join(' \u00b7 ') : '') + (skipped || failed ? ' \u2014 see the list' : '');
-  var tone = (skipped || failed) ? 'toast-warn' : (added ? 'toast-success' : 'toast-info');
+  if (failed) bits.push(failed + (back && !added ? ' not put back' : ' not added'));
+  var head = added ? added + ' recording' + (added === 1 ? '' : 's') + ' added to the queue'
+    : (back ? 'Audio put back on ' + back + ' recording' + (back === 1 ? '' : 's') : 'No recordings added');
+  var msg = head + (bits.length ? ' \u00b7 ' + bits.join(' \u00b7 ') : '') + (skipped || failed || gone ? ' \u2014 see the list' : '');
+  var tone = (skipped || failed) ? 'toast-warn' : (added || back ? 'toast-success' : 'toast-info');
   return { msg: msg, tone: tone };
 }
 function qaUploadListHtml_() {
@@ -3038,6 +3096,7 @@ function qaUploadListHtml_() {
   if (!items.length) return '';
   var t = qaUploadTally_(items);
   var bits = [t.added + ' added'];
+  if (t.back) bits.push('audio put back on ' + t.back);
   if (t.dup) bits.push(t.dup + ' already in the queue');
   if (t.skipped) bits.push(t.skipped + ' skipped');
   if (t.failed) bits.push(t.failed + ' not added');
@@ -3046,16 +3105,108 @@ function qaUploadListHtml_() {
     esc(bits.join(' · ')) + (QA_UPLOAD.running ? ' — keep this page open.' : '') + ' ' +
     (QA_UPLOAD.running
       ? '<button type="button" class="qa-btn" onclick="qaUploadStop_()"' + (QA_UPLOAD.stop ? ' disabled' : '') + '>' + (QA_UPLOAD.stop ? 'Stopping…' : 'Stop') + '</button>'
-      : '<button type="button" class="qa-btn" onclick="qaUploadClear_()">Clear this list</button>') + '</div>';
-  html += '<div class="qa-up-list">' + items.map(function (it) {
+      : '<button type="button" class="qa-btn" onclick="qaUploadClear_()">Clear this list</button>' +
+        (t.gone > 1 ? '<button type="button" class="qa-btn" onclick="qaRestoreRows_(-1)">Put the audio back on all ' + t.gone + '</button>' : '')) + '</div>';
+  html += '<div class="qa-up-list">' + items.map(function (it, i) {
     var st = qaUploadStateOf_(it);
-    return '<div class="qa-up-row"><span class="qa-up-name">' + esc(it.name) + '</span><span class="qa-up-state' + (st.tone ? ' ' + st.tone : '') + '">' + esc(st.text) + '</span></div>';
+    return '<div class="qa-up-row"><span class="qa-up-name">' + esc(it.name) + '</span><span class="qa-up-state' + (st.tone ? ' ' + st.tone : '') + '">' + esc(st.text) + '</span>' +
+      // X4 — offered once the run is over: the list is redrawn all through it, and a button redrawn under the pointer loses its click.
+      (it.status === 'dup' && it.goneId && !QA_UPLOAD.running
+        ? '<button type="button" class="qa-btn" onclick="qaRestoreRows_(' + i + ')" aria-label="Put the audio back: ' + esc(it.name) + '">Put the audio back</button>' : '') + '</div>';
   }).join('') + '</div>';
   return html;
 }
 function qaUploadPaint_() {
   var host = document.getElementById('qa-upload-list');
   if (host) host.innerHTML = qaUploadListHtml_();
+  qaRestorePaint_();
+}
+// ── Putting removed audio back (X4, operator 2026-12-28) ────────────────────
+// Managers only, and only the same file (its name and size): the pieces go
+// under the recording's own id, so its review and share stay where they are.
+// Two ways in — the open review, and the drop list, for a file whose recording
+// is in the queue without its audio — and ONE run (qaUploadRun_) for both.
+// X5: audio that is there but cannot be read is replaced the same way, from the
+// open review only; the server stores the new pieces apart from the old ones
+// until the whole file is in.
+/** The open review's button, under the note that says the audio was removed —
+ *  or (`damaged`, X5) under the player's error when it could not be read. */
+function qaRestoreHtml_(rec, d, damaged) {
+  if (!d || !d.isManager || !rec || !rec.uploaded) return '';
+  var days = Number(d.keep && d.keep.reviewed) || 0;
+  return '<div class="qa-restore"><button type="button" class="qa-btn" id="qa-restore-btn" onclick="document.getElementById(\'qa-restore-input\').click()">' +
+    (typeof icon === 'function' ? icon('upload', 14) : '') + ' Put the audio back…</button>' +
+    '<input type="file" id="qa-restore-input" hidden aria-label="Choose the recording\u2019s file, or the ZIP it came in" onchange="qaRestoreInput_(this)">' +
+    '<span class="qa-note" id="qa-restore-state" role="status">Choose the same file, or the ZIP it came in. The review stays as it is' +
+    (days ? ', and the audio is kept ' + (damaged ? 'at least ' : '') + days + ' days from today' : '') + '.</span></div>';
+}
+/** PURE (Node-pinned) — the upload item that IS this recording's file: the same
+ *  name (its folder dropped, as the server drops it) and the same size. */
+function qaRestorePick_(items, rec) {
+  return (items || []).filter(function (it) {
+    return String(it.name || '').split(/[\\/]/).pop().trim() === String(rec.name || '') && Number(it.size) === Number(rec.sizeBytes);
+  })[0] || null;
+}
+function qaRestoreInput_(inp) {
+  var f = inp && inp.files && inp.files[0], rec = QA_STATE.det;
+  if (inp) inp.value = '';
+  if (!f || !rec) return;
+  qaUploadItemsOf_(f).then(function (rows) {
+    var item = qaRestorePick_(rows, rec);
+    if (!item) {
+      showToast((rows.length > 1 ? 'That ZIP does not hold this recording\u2019s file' : 'That is not this recording\u2019s file') +
+        ' \u2014 it takes the one with the same name and size, shown under the recording\u2019s name.', 'toast-warn');
+      return;
+    }
+    item.restore = rec.fileId;
+    // An earlier try at the same recording is replaced, not listed beside this one.
+    QA_UPLOAD.items = QA_UPLOAD.items.filter(function (it) { return it.restore !== rec.fileId || it.status === 'read' || it.status === 'send'; });
+    QA_UPLOAD.items.push(item);
+    qaUploadPaint_();
+    qaUploadRun_();
+  }).catch(function (err) { showToast('That file could not be read: ' + ((err && err.message) || 'unknown error'), 'toast-error'); });
+}
+/** The drop list's offer: row `i`, or every row it is offered on (-1). */
+function qaRestoreRows_(i) {
+  if (QA_UPLOAD.running) return;
+  QA_UPLOAD.items.forEach(function (it, k) {
+    if (it.status !== 'dup' || !it.goneId || (i >= 0 && k !== i)) return;
+    it.restore = it.goneId; it.goneId = ''; it.status = 'wait'; it.msg = ''; it.prior = false;
+  });
+  qaUploadRun_();
+  // The pressed button is gone with the redraw: keep the keyboard on the run's own (Stop).
+  var b = document.querySelector('#qa-upload-list .qa-up-sum .qa-btn');
+  if (b) b.focus();
+}
+/** The open review's line while ITS audio is on the way back. */
+function qaRestorePaint_() {
+  var el = document.getElementById('qa-restore-state'), rec = QA_STATE.det;
+  if (!el || !rec) return;
+  var item = QA_UPLOAD.items.filter(function (it) { return it.restore === rec.fileId; }).pop();
+  if (!item || item.status === 'back') return;   // X5: an earlier success says nothing about audio that cannot be read now
+  var busy = item.status === 'wait' || item.status === 'read' || item.status === 'send';
+  el.textContent = qaUploadStateOf_(item).text + (busy ? ' \u2014 keep this page open.' : '');
+  var btn = document.getElementById('qa-restore-btn');
+  if (btn) btn.disabled = busy;
+}
+/** The audio is back: the list and the open review follow the server's row. Only
+ *  the review's head and player are drawn again — a comment or a score being
+ *  typed below is not touched (g141). */
+function qaRestored_(rec) {
+  if (!rec || !rec.fileId) return;
+  QA_UPLOAD.items.forEach(function (it) { if (it.goneId === rec.fileId) it.goneId = ''; });   // no longer offered in the drop list
+  var list = (QA_STATE.queue && QA_STATE.queue.recordings) || [];
+  var det = QA_STATE.det && QA_STATE.det.fileId === rec.fileId ? QA_STATE.det : null;
+  list.concat(det ? [det] : []).forEach(function (r) {
+    if (r.fileId !== rec.fileId) return;
+    ['audioRemovedMs', 'audioEnds', 'status', 'statusMs', 'skipReason'].forEach(function (k) { r[k] = rec[k]; });
+  });
+  var slot = det && document.getElementById('qa-audio-slot');
+  if (!slot) return;
+  slot.innerHTML = '<div class="qa-note" id="qa-load-note">Loading audio\u2026</div>';
+  qaRenderDetailHead_();
+  qaRenderAudioEnds_();
+  qaLoadAudio_(det);
 }
 /** The drop area — managers only (the server refuses anyone else). It has a
  *  button as well as the drop, so the keyboard reaches it. No `accept` on the
@@ -3089,6 +3240,14 @@ function qaUploadInput_(inp) {
 }
 function qaUploadStop_() { QA_UPLOAD.stop = true; qaUploadPaint_(); }
 function qaUploadClear_() { if (QA_UPLOAD.running) return; QA_UPLOAD.items = []; qaUploadPaint_(); }
+/** The upload items one chosen file is: a ZIP's files, or the file itself. */
+function qaUploadItemsOf_(f) {
+  return qaReadBytes_(f, 0, Math.min(4, f.size)).then(function (head) {
+    var isZip = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05) && (head[3] === 0x04 || head[3] === 0x06);
+    if (isZip) return qaZipItems_(f);
+    return [{ name: f.name, size: f.size, file: f, status: 'wait', done: 0, parts: 0, msg: '' }];
+  });
+}
 /** Take dropped or chosen files: a ZIP is listed (its files become rows), any
  *  other file is a row itself. Then the run starts, or carries on. */
 function qaUploadAdd_(files) {
@@ -3096,13 +3255,9 @@ function qaUploadAdd_(files) {
   var chain = Promise.resolve();
   files.forEach(function (f) {
     chain = chain.then(function () {
-      return qaReadBytes_(f, 0, Math.min(4, f.size)).then(function (head) {
-        var isZip = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && (head[2] === 0x03 || head[2] === 0x05) && (head[3] === 0x04 || head[3] === 0x06);
-        if (!isZip) { QA_UPLOAD.items.push({ name: f.name, size: f.size, file: f, status: 'wait', done: 0, parts: 0, msg: '' }); return null; }
-        return qaZipItems_(f).then(function (rows) {
-          if (!rows.length) QA_UPLOAD.items.push({ name: f.name, size: f.size, status: 'skip', done: 0, parts: 0, msg: 'the ZIP holds no files' });
-          rows.forEach(function (r) { QA_UPLOAD.items.push(r); });
-        });
+      return qaUploadItemsOf_(f).then(function (rows) {
+        if (!rows.length) QA_UPLOAD.items.push({ name: f.name, size: f.size, status: 'skip', done: 0, parts: 0, msg: 'the ZIP holds no files' });
+        rows.forEach(function (r) { QA_UPLOAD.items.push(r); });
       }).catch(function (err) {
         QA_UPLOAD.items.push({ name: f.name, size: f.size, status: 'fail', done: 0, parts: 0, msg: (err && err.message) || 'it could not be read' });
       });
@@ -3129,7 +3284,7 @@ function qaUploadRun_() {
     if (!item) return Promise.resolve();
     if (QA_UPLOAD.stop) { endAll('stopped'); return Promise.resolve(); }
     return qaUploadOne_(item).then(function (r) {
-      if (item.status === 'done') added++;
+      if (item.status === 'done' || item.status === 'back') added++;
       if (r && r.fatal) endAll(r.error || 'the run was stopped');
       qaUploadPaint_();
       return next();
@@ -3163,12 +3318,13 @@ function qaUploadOne_(item) {
   return qaUploadBytes_(item).then(function (u8) {
     bytes = u8;
     if (!qaAudioKindOf_(bytes)) { item.status = 'skip'; item.msg = 'not an audio file the player takes (MP3, WAV, M4A or OGG)'; return null; }
-    return qaUploadRpc_('qaUploadBegin', [{ name: item.name, size: item.size }]);
+    return qaUploadRpc_('qaUploadBegin', [item.restore ? { name: item.name, size: item.size, fileId: item.restore, restore: true } : { name: item.name, size: item.size }]);
   }).then(function (b) {
     if (!b) return {};
     if (!b.success) return fail(b.error || 'the upload could not be started', b.fatal);
-    if (b.duplicate) { item.status = 'dup'; return {}; }
+    if (b.duplicate) { item.status = 'dup'; item.goneId = b.audioRemoved ? b.fileId : ''; return {}; }   // X4: the list offers to put its audio back
     meta = { name: item.name, size: item.size, fileId: b.fileId };
+    if (item.restore) { meta.restore = true; meta.recording = item.restore; }   // X5: the pieces may be under an id of their own
     item.parts = b.parts;
     var have = {};
     (b.have || []).forEach(function (i) { have[i] = true; });
@@ -3191,7 +3347,12 @@ function qaUploadOne_(item) {
         if (sec > 0) meta.durationSec = sec;
         return qaUploadRpc_('qaUploadFinish', [meta]);
       }).then(function (f) {
-        if (!f.success) return fail(f.error || 'it could not be added to the queue', f.fatal);
+        if (!f.success) return fail(f.error || (item.restore ? 'its audio could not be put back' : 'it could not be added to the queue'), f.fatal);
+        if (item.restore) {
+          item.status = 'back'; item.msg = f.reopened ? 'the recording is New again' : '';
+          qaRestored_(f.recording);
+          return {};
+        }
         if (f.duplicate) { item.status = 'dup'; return {}; }   // F52: the same file was finished first under another id
         item.status = 'done'; item.agent = f.agent || ''; item.agentMatched = !!f.agentMatched; item.msg = f.agentNote || '';
         return {};

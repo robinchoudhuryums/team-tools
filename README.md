@@ -189,8 +189,11 @@ ONE project (`web-app/`); the second project is the handbook app
     and an extension two people have held is chosen from (QA-R2). Take
     next hands a reviewer one recording at a time; a dropped-in
     recording's audio is removed nightly, 30 days after its review is done
-    or 90 when none is finished (Script Properties change the windows),
-    and a manager can delete a recording from the queue — its audio goes
+    or 90 when none is finished (Script Properties change the windows).
+    The review says which day that is, and a manager can put the audio
+    back, or replace audio that no longer plays, from the same file: the
+    review stays, and the audio is kept at least 30 days more (28post
+    X3–X5). A manager can also delete a recording from the queue — its audio goes
     at once, its review stays (26post R6). A review that is reopened keeps
     its done time, so its audio is not removed as never reviewed, and a
     recording older than the list shows still opens from the Log; a deleted

@@ -4615,7 +4615,7 @@ function installAutomationTriggers() {
     // the 3am archive so the cold-store purge operates on the settled cold
     // store from prior runs.
     ScriptApp.newTrigger('runNightlyPurges')
-      .timeBased().atHour(2).everyDays(1)
+      .timeBased().atHour(NIGHTLY_PURGES_HOUR).everyDays(1)
       .inTimezone(CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE).create();
     // Cold-archive tier (SAFE retention) — moves old notes to a NotesArchive tab
     // (data preserved, live tab bounded). No-ops while CN_NOTE_ARCHIVE_DAYS=0 (the

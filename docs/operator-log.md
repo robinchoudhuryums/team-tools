@@ -11,6 +11,30 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — 28post X5 (replacing damaged audio)
+
+Adds NO operator state to set, and no column beyond X4's. Only Team Tools needs a push and a New version. **What the operator will notice**, for recordings dropped into the app:
+- When a recording's audio cannot be read from the mailbox, a manager has "Put the audio back…" under the message. Choose the same file, or the ZIP it came in. The recording no longer has to be deleted first.
+- The review, comments and share stay. The audio is kept at least 30 days from that day.
+- The next nightly clean-up may count the old pieces as an abandoned upload. That is expected.
+
+## 2026-12-28 — 28post X4 (putting removed audio back)
+
+Adds NO operator state to set. **One column appears on its own:** `AudioRestoredMs`, at the end of `QaRecordings`, the first time a QA write opens the tab. Only Team Tools needs a push and a New version. **What the operator will notice**, for recordings dropped into the app:
+- A recording marked "audio removed" has a "Put the audio back…" button, for managers. Choose the same file, or the ZIP it came in.
+- Dropping such a file in the queue again says "already in the queue, but its audio was removed", with a button to put it back. There is one for all of them when there are several.
+- The scorecard, comments and share stay. The audio is kept 30 days from that day.
+- A recording that had been skipped as "not reviewed in time" is New again.
+
+## 2026-12-28 — 28post X3 (when a recording's audio goes)
+
+Adds NO operator state. Only Team Tools needs a push and a New version; the triggers need no reinstall. **What the operator will notice**, for recordings dropped into the app (not Drive ones):
+- An open review says the last day its audio is kept, and what that is counted from. Marking it done or reopening it moves the day.
+- In the queue, a recording in its last week has a pill: "audio until Sun, Dec 20", or "audio goes tonight".
+- The agent sees until when they can play it on My Reviews.
+- What is removed, and when, did not change.
+
+
 ## 2026-12-28 — FO-28-80, FO-28-82, FO-28-83, FO-28-85 (four small follow-ons)
 
 FO-28-83 is in the screenshot checks only and reaches no deployed copy. Adds NO operator state. Only Team Tools needs a push and a New version (it deploys with the 28post batches; the handbook app's copies did not change). **What the operator will notice:**
