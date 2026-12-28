@@ -4,6 +4,7 @@
 //        node shoot.mjs --ci   — the CI subset (ci-gate.cjs), exit 1 on a layout finding.
 import { chromium } from 'playwright';
 import { chromiumPath } from './chromium-path.cjs';   // F74 (cycle 26): the ONE resolver for every script here
+import { shotDate } from './shot-clock.cjs';   // X1: the one day every shot is drawn on
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -307,7 +308,8 @@ const SCENARIOS = [
   ['paystmt-confirm-light-wide',  { tool: 'timeClock', tab: 'timeoff' }, WIDE,   'light', '', "openPayStatement_(1, '', '')"],
   ['paystmt-confirm-dark-mobile', { tool: 'timeClock', tab: 'timeoff' }, MOBILE, 'dark',  '', "openPayStatement_(1, '', '')"],
   ['manage-light-wide',     { tool: 'manage',    tab: 'manage' },     WIDE, 'light', ''],
-  ['manage-dark-wide',      { tool: 'manage',    tab: 'manage' },     WIDE, 'dark',  ''],
+  // X1: a MONDAY — the one weekday the fixture's flagged (incomplete) row is in the day shown (FO-28-27).
+  ['manage-dark-wide',      { tool: 'manage',    tab: 'manage' },     WIDE, 'dark',  '', '', { day: '2026-12-14' }],
   // G1 + F19 (cycle 25 E2): the pay-period close checklist sits in the
   // Periodic group, collapsed by default — these open it.
   ['manage-periodic-light-wide',   { tool: 'manage', tab: 'manage' }, WIDE,   'light', '', "mgrToggleGroup_('periodic', document.querySelector('#mgr-group-periodic .mgr-group-toggle'))"],
@@ -924,8 +926,9 @@ const SCENARIOS = [
   // with no scroll from 901px to 1123px (Dates and Offboard cut).
   ['qa-queue-actions-light-laptop', { tool: 'qa', tab: 'qaQueue' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
   ['qa-queue-actions-light-tablet', { tool: 'qa', tab: 'qaQueue' }, TABLET, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-rec-table .qa-row-actions'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 400)", { wait: 1200, uncovered: ['.qa-rec-table .qa-row-actions'] }],
-  ['manage-punches-light-laptop', { tool: 'manage', tab: 'manage' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
-  ['manage-punches-light-half',   { tool: 'manage', tab: 'manage' }, HALF,   'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, uncovered: ['[data-tcal-edit]'] }],
+  // X1 (FO-28-87): a working day of its own — on a Saturday or Sunday nobody has punched, and there is no pencil.
+  ['manage-punches-light-laptop', { tool: 'manage', tab: 'manage' }, LAPTOP, 'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, day: '2026-12-16', uncovered: ['[data-tcal-edit]'] }],
+  ['manage-punches-light-half',   { tool: 'manage', tab: 'manage' }, HALF,   'light', '', "setTimeout(function () { var e = document.querySelector('[data-tcal-edit]'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1500, day: '2026-12-16', uncovered: ['[data-tcal-edit]'] }],
   ['admin-team-light-laptop', { tool: 'manage', tab: 'callNotesAdmin' }, LAPTOP, 'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   ['admin-team-light-half',   { tool: 'manage', tab: 'callNotesAdmin' }, HALF,   'light', '', "cnAdminTab_('config'); setTimeout(function () { if (typeof cnCfgToggle_ === 'function') cnCfgToggle_('team', true); var e = document.querySelector('.cn-ob-act button'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 900)", { wait: 2000, uncovered: ['.cn-ob-act button', '.cn-ob-dates-btn'] }],
   // Break coverage strip (2026-09-03): the planner RPC forced to fail on a COLD open — the strip must render the error card, never an empty strip.
@@ -1096,7 +1099,7 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
   if (CI && !gate.CI_SCENARIOS.includes(name)) continue;
   if (only && !only.some((o) => name.includes(o))) continue;
   if (AXE && !(opts && opts.page === 'handbook')) continue;
-  // opts (optional 7th entry): { tz: <IANA browser timezone>, utc: [h, m] frozen instant, wait: extra ms after the post hook }.
+  // opts (optional 7th entry): { tz: <IANA browser timezone>, utc: [h, m] frozen instant, day: 'YYYY-MM-DD' (a scenario whose subject needs a certain weekday; else shot-clock.cjs's), wait: extra ms after the post hook }.
   const ctxOpts = { viewport: vp, colorScheme: mode === 'dark' ? 'dark' : 'light' };
   if (opts && opts.tz) ctxOpts.timezoneId = opts.tz;
   const ctx = await browser.newContext(ctxOpts);
@@ -1119,6 +1122,12 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
+  // The day is shot-clock.cjs's (X1). Installed BEFORE the seeding below, which
+  // writes "already warned TODAY" by this clock.
+  const fake = shotDate(opts && opts.day);
+  if (opts && opts.utc) fake.setUTCHours(opts.utc[0], opts.utc[1] || 0, 0, 0);
+  else fake.setUTCHours(9, 0, 0, 0);   // 14:30 IST mid-shift
+  await page.clock.install({ time: fake });
   // umsTzWarnedDay: the fixture roster tz (Asia/Kolkata) never matches the
   // sandbox browser (UTC), so the once-a-day sticky tz-mismatch toast
   // (9c5df81) would cover the top of EVERY screenshot. Seed "already warned
@@ -1126,10 +1135,6 @@ for (const [name, nav, vp, mode, query, post, opts] of SCENARIOS) {
   // 9999: above any TOUR_VERSION, so neither the full tour nor the what's-new
   // run starts — T1; tour-check.mjs walks the tour itself).
   await page.addInitScript((m) => { try { localStorage.clear(); localStorage.setItem('umsTimeClockMode', m); localStorage.setItem('umsTour', JSON.stringify({ seenVersion: 9999 })); localStorage.setItem('umsTzWarnedDay', new Date().toLocaleDateString('sv-SE')); } catch (e) {} }, mode);
-  const fake = new Date();
-  if (opts && opts.utc) fake.setUTCHours(opts.utc[0], opts.utc[1] || 0, 0, 0);
-  else fake.setUTCHours(9, 0, 0, 0);   // 14:30 IST mid-shift
-  await page.clock.install({ time: fake });
   await page.goto((opts && opts.page === 'handbook' ? PAGE_HB : PAGE) + query, { waitUntil: 'load' });
   await page.waitForTimeout(1200);
   if (nav.tool) {

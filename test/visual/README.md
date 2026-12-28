@@ -219,9 +219,14 @@ Playwright's own managed download.
   the populated fixture, so it changes only the shape it is about and its keys
   stay the server's; the populated fixture is never edited for a failure.
   `?hangrpc=a,b` leaves the named RPCs unanswered (the loading state on camera)
-  and does not count them in `__MISSING__`. What a scenario draws can depend
-  on the date it is shot (the Team Punches week): when a contrast finding will
-  not reproduce, move the shot's date before calling it fixed (FO-28-65).
+  and does not count them in `__MISSING__`.
+- **The day** (28post X1): every shot is drawn on `shot-clock.cjs`'s `SHOT_DATE`,
+  not on today. `UMS_SHOT_DATE=2027-01-02 node shoot.mjs …` moves a run; a
+  scenario whose subject needs a certain weekday names it (`{ day: '…' }`) and
+  keeps it. When a fixture needs a later date than `SHOT_DATE`, move that on —
+  a pin says so. A weekday can still hide a state from the default day (the
+  flagged Team Punches row is on Mondays: `manage-dark-wide`), so a finding that
+  will not reproduce is worth trying on another day before it is called fixed.
 
 ## Anatomy
 
@@ -232,7 +237,7 @@ Playwright's own managed download.
   `withSuccessHandler(...).endpoint(args)` resolves async from the `FIXTURES`
   map. Unknown endpoints record into `window.__MISSING__` and never resolve
   (matching a hung RPC). Fixtures are deterministic — no `Date.now()` beyond
-  the frozen page clock (`page.clock.install` in shoot.mjs pins time).
+  the frozen page clock (the day from `shot-clock.cjs`, the hour from `shoot.mjs`).
 - `shoot.mjs` — the scenario matrix. Add a scenario = one array entry.
 - `page.html`, `shots/`, `report.json` — generated, gitignored.
 

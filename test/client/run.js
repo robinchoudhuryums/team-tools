@@ -64380,6 +64380,40 @@ test('28post B10: the managers\' summary — each badge counted inside the dates
   assert.ok(/could not be read: no sheet/.test(ask('2026-12-01', '2026-12-31', M, true).error), 'g128');
 });
 
+console.log('\n28post X1 — the screenshot checks on one fixed date (FO-28-65, FO-28-87)');
+
+const X1_VIS = path.join(__dirname, '../visual');
+const X1_CLOCK = require(path.join(X1_VIS, 'shot-clock.cjs'));
+// Line comments only: shoot.mjs's strings hold `/*` (a route's glob), which the block stripper reads as a comment.
+const x1Src_ = (f) => fs.readFileSync(path.join(X1_VIS, f), 'utf8').replace(/(^|\s)\/\/ .*$/gm, '');
+test('X1: the day every shot is drawn on is a fixed midweek working day, later than every date typed into the fixtures; a run can be moved and a scenario\'s own day stays put; a day that is not real is refused (driven)', () => {
+  const day = (own, env) => X1_CLOCK.shotDate(own, env).toISOString();
+  assert.strictEqual(day(undefined, {}), X1_CLOCK.SHOT_DATE + 'T12:00:00.000Z', 'the clock on the wall is never read');
+  assert.strictEqual(day(undefined, { UMS_SHOT_DATE: '2027-01-02' }).slice(0, 10), '2027-01-02');
+  assert.strictEqual(day('2026-12-14', { UMS_SHOT_DATE: '2027-01-02' }).slice(0, 10), '2026-12-14', 'a scenario that needs a working day keeps it');
+  ['2027-02-30', '2027-1-2', 'tomorrow', '2027-01-02T09:00:00Z'].forEach((bad) => assert.throws(() => day(undefined, { UMS_SHOT_DATE: bad }), /not a date to draw on/, bad));
+  const dow = new Date(X1_CLOCK.SHOT_DATE + 'T12:00:00Z').getUTCDay();
+  assert.ok(dow >= 2 && dow <= 4, 'Tuesday to Thursday: a working day with one behind it and one ahead');
+  const typed = ['mock.js', 'shoot.mjs'].flatMap((f) => x1Src_(f).match(/\b20\d\d-[01]\d-[0-3]\d\b/g) || []);
+  assert.ok(typed.length >= 30, 'the typed dates were read: ' + typed.length);
+  assert.deepStrictEqual(typed.filter((d) => d > X1_CLOCK.SHOT_DATE), [], 'a fixture dated after the day drawn is in the future on camera — move SHOT_DATE on');
+});
+test('X1: every visual tool that freezes the page\'s clock takes the day from shot-clock.cjs, before it seeds "already warned today"; a shot of the Team Punches pencil names a weekday (derived)', () => {
+  const tools = fs.readdirSync(X1_VIS).filter((f) => /\.mjs$/.test(f)).map((f) => [f, x1Src_(f)]).filter(([, src]) => /clock\.install\(/.test(src));
+  assert.deepStrictEqual(tools.map(([f]) => f).sort(), ['probe.mjs', 'shoot.mjs', 'tour-check.mjs']);
+  tools.forEach(([f, src]) => {
+    const at = src.indexOf('clock.install('), v = /clock\.install\(\{ time: (\w+) \}\)/.exec(src);
+    assert.ok(v && new RegExp('const ' + v[1] + ' = shotDate\\(').test(src), f + ' reads the wall clock');
+    assert.ok(at < src.indexOf("'umsTzWarnedDay'"), f + ' seeds "today" before the clock is set');
+  });
+  const lines = fs.readFileSync(path.join(X1_VIS, 'shoot.mjs'), 'utf8').split('\n').filter((l) => /uncovered: \[[^\]]*data-tcal-edit/.test(l));
+  assert.strictEqual(lines.length, 2);
+  lines.forEach((l) => {
+    const m = /day: '(\d{4}-\d\d-\d\d)'/.exec(l), dow = m && new Date(m[1] + 'T12:00:00Z').getUTCDay();
+    assert.ok(dow >= 1 && dow <= 5, 'THE REGRESSION: on a weekend there is no pencil and CI is red: ' + l.slice(0, 60));
+  });
+});
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 
 process.exit(fail ? 1 : 0);

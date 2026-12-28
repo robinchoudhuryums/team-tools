@@ -7,10 +7,11 @@
 //   { "page": "handbook"?, "query": "?failrpc=…"?, "w": 960, "h": 900, "mode": "light"|"dark",
 //     "tool": "manage", "tab": "callNotesAdmin", "post": "<js run in the page>",
 //     "measure": "<js expression evaluated in the page; its JSON is printed>",
-//     "shot": "<file under shots/ to write, optional>", "wait": 0 }
+//     "shot": "<file under shots/ to write, optional>", "wait": 0, "day": "2026-12-16"? }
 // `node build.mjs` first (page.html is generated).
 import { chromium } from 'playwright';
 import { chromiumPath } from './chromium-path.cjs';
+import { shotDate } from './shot-clock.cjs';   // X1: the one day every shot is drawn on
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +33,9 @@ await ctx.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
+const fake = shotDate(o.day);   // the matrix's own day (shot-clock.cjs)
+fake.setUTCHours(9, 0, 0, 0);
+await page.clock.install({ time: fake });
 await page.addInitScript((m) => {
   try {
     localStorage.clear();
@@ -40,9 +44,6 @@ await page.addInitScript((m) => {
     localStorage.setItem('umsTzWarnedDay', new Date().toLocaleDateString('sv-SE'));
   } catch (e) {}
 }, o.mode || 'light');
-const fake = new Date();
-fake.setUTCHours(9, 0, 0, 0);
-await page.clock.install({ time: fake });
 await page.goto('file://' + path.join(HERE, o.page === 'handbook' ? 'page-handbook.html' : 'page.html') + (o.query || ''), { waitUntil: 'load' });
 await page.waitForTimeout(1200);
 if (o.tool) {
