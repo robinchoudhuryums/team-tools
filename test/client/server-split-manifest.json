@@ -6927,6 +6927,19 @@
     "oopOrderPictures_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "FO-28-84: a document copy and a stored PDF are checked by walking the text (kbIsB64_, empDocPdfBase64Of_), not by one pattern that overflows the stack past 3 MB",
+   "added": [
+    "kbIsB64_"
+   ],
+   "removed": [],
+   "changed": [
+    "emailEmpDocCopy",
+    "kbImageTabServe_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -13489,7 +13502,7 @@
   "emailEmpDocCopy": {
    "file": "81_empdocs.js",
    "kind": "function",
-   "sha": "da26465dc70d3bd8"
+   "sha": "2677c4bcb8feb92f"
   },
   "emailFromCallNote": {
    "file": "30_callnotes.js",
@@ -16174,7 +16187,7 @@
   "kbImageTabServe_": {
    "file": "70_kb.js",
    "kind": "function",
-   "sha": "7e7c31acdd24dcc9"
+   "sha": "d584595099fe8e60"
   },
   "kbImageUsage_": {
    "file": "70_kb.js",
@@ -16205,6 +16218,11 @@
    "file": "70_kb.js",
    "kind": "function",
    "sha": "78177d85b224a962"
+  },
+  "kbIsB64_": {
+   "file": "70_kb.js",
+   "kind": "function",
+   "sha": "2b5e2ffc820d7379"
   },
   "kbManualBundle_": {
    "file": "70_kb.js",

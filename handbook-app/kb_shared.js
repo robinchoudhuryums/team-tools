@@ -2,7 +2,7 @@
  * CI fails while this file differs from what the sync would write.
  *
  * Team Tools' handbook readers, verbatim from 00_config.js, 10_core.js, 70_kb.js, 80_training.js,
- * with every declaration they reach (144 in all).
+ * with every declaration they reach (145 in all).
  * Copied under a private name: getKbImages → ttGetKbImages_, getManualImages → ttGetManualImages_, getManualMeta → ttGetManualMeta_, getManualPart → ttGetManualPart_, getManualParts → ttGetManualParts_, getReferenceItem → ttGetReferenceItem_, searchReference → ttSearchReference_.
  * Supplied by Handbook.js instead of copied: fmtDate_, getAutoTagRules_, getEmployeeInfo_, getKbSS_, getKbSearchSynonyms_, getOrCreateKbSheet_, kbRecordSearchSignal_. */
 
@@ -1399,6 +1399,20 @@ function ttGetManualImages_(keys) {
   } catch (err) { return { error: err.message }; }
 }
 
+/** PURE (Node-pinned) — FO-28-84: one or more base64 characters, then at most
+ *  two "=". Walked, never one pattern over the whole text: past 4,194,304
+ *  characters (a 3 MB file) that can overflow the stack (Cycle 28 F64), and an
+ *  employee document's PDF may be 4 MB. */
+function kbIsB64_(s) {
+  let n = s.length;
+  for (let p = 0; p < 2 && n > 0 && s.charCodeAt(n - 1) === 61; p++) n--;
+  for (let i = 0; i < n; i++) {
+    const c = s.charCodeAt(i);
+    if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 47 && c <= 57) || c === 43)) return false;
+  }
+  return n > 0;
+}
+
 /** DRV-3 (cycle 23 Batch 12): the reader both image tabs share — the M4-FU3
  *  rule, parameterised. Valid keys only (spec.keyRe), at most spec.batch of
  *  them; "not stored" (missing) and "could not read" (failed) apart (g128);
@@ -1451,7 +1465,7 @@ function kbImageTabServe_(sheet, keys, spec) {
     const led = ledger[k];
     const b64 = led.rows.map(function (r) { return String(data[r - lo][0] || ''); }).join('');
     const type = led.type.toLowerCase();
-    if (spec.types.indexOf(type) < 0 || !/^[A-Za-z0-9+\/]+={0,2}$/.test(b64) || Math.floor(b64.length * 3 / 4) > spec.maxBytes) {
+    if (spec.types.indexOf(type) < 0 || Math.floor(b64.length * 3 / 4) > spec.maxBytes || !kbIsB64_(b64)) {
       res.failed.push(k); return;
     }
     const url = 'data:' + type + ';base64,' + b64;

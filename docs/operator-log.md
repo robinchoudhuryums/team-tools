@@ -13,7 +13,8 @@ per-property entries); this file keeps the history of how it got there.
 
 ## 2026-12-28 — 28post Batches 9 and 10 (team badges and their history)
 
-Adds NO Script Property, trigger or toggle. One tab, `TeamBadges`, appears by itself in the Time Clock spreadsheet. The job runs inside the hourly trigger that is already installed. Only Team Tools needs a push and a New version (it deploys with Batches 1–8; the handbook app's copies did not change). **What the operator will notice:**
+Adds NO Script Property, trigger or toggle. One tab, `TeamBadges`, appears by itself in the Time Clock spreadsheet. The job runs inside the hourly trigger that is already installed. Only Team Tools needs a push and a New version (it deploys with Batches 1–8; the handbook app's copy of one shared reader changed too, with no change a reader would see, so its push can wait). **What the operator will notice:**
+- An employee document's PDF between about 3 and 4 MB opens, and a copy over about 3 MB can be emailed. Both could stop with "Maximum call stack size exceeded" (FO-28-84).
 - The first hourly run after the deploy gives the badges already earned: 100% days of the last 31 days, and the winners of the last two finished months. The record starts there.
 - The Dashboard has a Team badges card, also for people with a saved layout, at its end; Customize dashboard hides it. Past winners are folded under it.
 - Reps find Your badges on Stats → Me, and a note on the Dashboard after a 100% day. Nobody is emailed.

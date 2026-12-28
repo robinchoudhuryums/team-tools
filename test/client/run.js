@@ -32863,7 +32863,7 @@ function m3Serve_(rows, cache, who, opts) {
     KB_MANUAL_IMAGES_BATCH: 40, KB_MANUAL_IMAGE_CACHE_PREFIX: 'kbmimg_',
     getEmployeeInfo_: () => (who === undefined ? { email: 'rep@ums.com' } : who), getKbSS_: () => book,
     CacheService: { getScriptCache: () => ({ getAll: (ks) => { const o = {}; ks.forEach((k) => { if (cache[k]) o[k] = cache[k]; }); return o; }, putAll: (o, ttl) => puts.push([Object.keys(o), ttl]) }) } });
-  ['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbImageTabServe_', 'kbManualImagesHeaderOk_', 'kbManualImagesLedger_', 'getManualImages'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));   // DRV-3: the shared helpers
+  ['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbIsB64_', 'kbImageTabServe_', 'kbManualImagesHeaderOk_', 'kbManualImagesLedger_', 'getManualImages'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));   // DRV-3: the shared helpers
   return { ctx, reads, puts };
 }
 
@@ -36901,7 +36901,7 @@ test('DRV-3 (cycle 23 Batch 12): getKbImages serves the tab\'s own bytes — the
     [kGap, 's4', 'image/png', 'doc', 1, B12_PNG_B64, 't']]);
   const puts = [];
   let who = { email: 'rep@ums.com' };
-  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbImageTabServe_', 'getKbImages'], {
+  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbIsB64_', 'kbImageTabServe_', 'getKbImages'], {
     getEmployeeInfo_: () => who, getKbSS_: () => ({ getSheetByName: (n) => (n === 'KbImages' ? sheet : null) }),
     CacheService: { getScriptCache: () => ({ getAll: () => ({}), putAll: (o) => puts.push(Object.keys(o)) }) } });
   const r = b10J(ctx.getKbImages([k1, k2, k3, kGap, 'kbimg-' + '9'.repeat(24), 'icon-a', '../x']));
@@ -37732,7 +37732,7 @@ test('Seams F20 (cycle 24): an image tab whose header was EDITED reads "could no
   const k1 = 'kbimg-' + '1'.repeat(24);
   const edited = b12Sheet_([[k1, 's1', 'image/png', 'paste', 0, B12_PNG_B64, 't']], ['Key', 'Hash', 'Type', 'Kind', 'Part', 'Data', 'ImportedAt']);
   let sheet = edited;
-  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbImageTabServe_', 'getKbImages'], {
+  const ctx = b12Ctx_(['kbImageTabHeaderOk_', 'kbImageTabLedger_', 'kbIsB64_', 'kbImageTabServe_', 'getKbImages'], {
     getEmployeeInfo_: () => ({ email: 'rep@ums.com' }), getKbSS_: () => ({ getSheetByName: () => sheet }),
     CacheService: { getScriptCache: () => ({ getAll: () => ({}), putAll() {} }) } });
   const r = b10J(ctx.getKbImages([k1, 'kbimg-' + '2'.repeat(24), 'icon-a']));
@@ -59186,6 +59186,32 @@ test('Cycle 28 F64: the PDF data-URL check walks the payload — no regex over i
   const cx = hCtx_();
   assert.ok(/over the 4 MB limit/.test(cx.empDocPdfItem_(P + 'JVBERi0' + 'A'.repeat(5600000)).error));
   assert.ok(/must be a PDF/.test(cx.empDocPdfItem_('data:image/png;base64,JVBERi0').error));
+});
+
+test('FO-28-84: a finished document\'s copy, and a stored PDF, up to their own limits — neither is checked by a pattern over the whole file, which overflowed the stack past 3 MB (driven, and run without regexp optimisation)', () => {
+  // The walker accepts exactly what the pattern did.
+  const c = vm.createContext({ String });
+  vm.runInContext(extractRawFunction('Code.js', 'kbIsB64_'), c);
+  ['', '=', '==', 'A', 'A=', 'A==', 'A===', 'AB=C', 'a+/9Zz0', 'a.b', 'a-b', 'a_b', ' A', 'A\n', 'A:', 'A@', 'A[', 'A{', 'A`', 'A,', 'A*', 'é', '=A'].forEach((v) =>
+    assert.strictEqual(c.kbIsB64_(v), /^[A-Za-z0-9+/]+={0,2}$/.test(v) && !/\n/.test(v), JSON.stringify(v)));
+  // Driven where it broke: V8 WITHOUT regexp optimisation. The copy at 6 MB (its limit is 10), the stored PDF at 3.9 (its limit is 4).
+  const fns = ['kbIsB64_', 'kbImageTabServe_', 'empDocPdfBase64Of_', 'emailEmpDocCopy'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+  const prog = fns + ';' + `
+    var EMPDOC_COPY_EXTRA_MAX = 5, EMPDOC_COPY_MAX_BYTES = 10485760, EMPDOC_COPY_WINDOW_MAX = 9, EMPDOC_COPY_WINDOW_SECS = 1, KBMG = { DATA: 0 }, sent = [];
+    var getEmployeeInfo_ = () => ({ id: 'E1', name: 'Ann' }), findEmpDocRow_ = () => ({ doc: { docId: 'd', empId: 'E1', status: 'signed', title: 'T' } }), lookupEmployeeById_ = () => ({ name: 'Ann', email: 'a@x.test' }),
+      isOrgEmail_ = () => true, empDocCopyRecipients_ = () => ({ to: ['a@x.test'], cc: [], bad: [], outside: [] }), empDocCopyFileName_ = () => 'T.pdf', empDocCopyEmailParts_ = () => ({}), empDocCopySentCount_ = () => 0,
+      empDocSha256Hex_ = () => 'sha', buildBrandedEmailHtml_ = () => '', sendRepEmail_ = (e, o) => sent.push(o.attachments[0]), writeAuditLog_ = () => {}, fmtDate_ = () => '', empDocCopyAuditNote_ = () => '',
+      CacheService = { getScriptCache: () => ({ put() {}, getAll: () => ({}) }) }, Utilities = { base64Decode: (b) => ({ length: Math.floor(b.length * 3 / 4) }), newBlob: (r) => r.length };
+    var copy = (mb) => emailEmpDocCopy('d', { pdf: 'data:application/pdf;base64,JVBERi0A' + 'A'.repeat(mb * 1398104) });
+    var a = copy(6), b = copy(11);
+    var stored = 'JVBERi0A' + 'A'.repeat(5200000), kbImageTabHeaderOk_ = () => true, kbImageTabLedger_ = () => ({ k: { rows: [2], type: 'application/pdf', sha: 's' } });
+    var tab = { getLastRow: () => 2, getRange: () => ({ getValues: () => [[stored]] }) }, spec = { batch: 1, keyRe: /k/, types: ['application/pdf'], maxBytes: 4194304, noCache: true };
+    var r = kbImageTabServe_(tab, ['k'], spec); stored = 'JVBE*' + stored; var bad = kbImageTabServe_(tab, ['k'], spec);
+    process.stdout.write(JSON.stringify([a, sent, b, (r.images.k || '').length, r.failed, bad.failed]));`;
+  const out = JSON.parse(require('child_process').execFileSync(process.execPath, ['--no-regexp-optimization', '-e', prog], { encoding: 'utf8' }));
+  assert.ok(out[0].success === true && out[1].length === 1 && out[1][0] > 6 * 1048576 - 100, 'a 6 MB copy is sent: ' + JSON.stringify(out[0]));
+  assert.ok(/The copy is 11 MB — over the 10 MB email limit/.test(out[2].error), 'past the limit is said as that: ' + out[2].error);
+  assert.deepStrictEqual([out[3] > 5200000, out[4], out[5]], [true, [], ['k']], 'a stored PDF within its limit opens; bytes that are not base64 are still refused');
 });
 
 test('Cycle 28 F76: a range apply writes the range\'s WORKDAYS — a weekend and a company holiday are skipped and named unless the manager asked for them; an all-closed range writes nothing; an unreadable calendar is said (driven)', () => {
