@@ -8683,6 +8683,15 @@ pick them up without re-deriving the context.
   - **Its own read, beside the main one.** Team Metrics' kept answer is shared and does not change when a badge is given, so the counts do not ride in it.
   - INV-626, S283.
 
+- <a id="p28-x3"></a>**28post X3: a page says the day a recording's audio goes, by the clean-up's own rule (G4, operator 2026-12-28).**
+  - **One rule, two readers.** `qaAudioEnd_` was the clean-up's own arithmetic, inside `qaAudioCleanupPlan_`. The clean-up removes by it and `qaAudioEndsFor_` says a day from it, so a page cannot promise a day the clean-up does not keep. The windows are the live ones (`qaAudioKeepDays_`), not a number on the page (g131).
+  - **The day given is the last WHOLE day.** The job runs in the hour from 2 am in the managers' timezone, so audio whose time ends before that hour is over goes that night, and the day before is the one said. The hour is one constant, `NIGHTLY_PURGES_HOUR`, which the trigger is installed at. The job can be late (a run over its budget); it is not early.
+  - **The queue marks only the last week.** A pill on every row would be read on none. The open review and My Reviews always say the day.
+  - **The review says what the days are counted from** — done, or added — because Mark done and Reopen move the day. `qaSetRecordingStatus` answers with the new one, worked out from the row it just wrote.
+  - **The agent is told too** (the operator's choice), and that the review stays.
+  - **Nothing is said** for a Drive file, an audit with no recording, audio already gone, a deleted recording, a window of 0, or a date that cannot be read: in each the clean-up does nothing on a day a page could name.
+  - INV-629, S284.
+
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

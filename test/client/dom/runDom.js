@@ -21773,3 +21773,42 @@ test('28post B9 DOM: Log coaching — the badge is offered with Praise only, unt
   // A praise item that gave one says so, to the rep and to the manager.
   assert.ok(/Gave the Positive review badge/.test(h.read('coachBadgeChip_')({ badge: true })) && h.read('coachBadgeChip_')({}) === '');
 });
+
+section('X3 — the day a recording\'s audio goes');
+const x3dEnds_ = (n, from, days) => ({ day: '2026-12-22', daysLeft: n, days: days || 90, from: from || 'added' });
+
+test('X3 DOM: the queue marks a recording in its last week and no other; the open review says the day, and marking it done draws the new one the server answered with (driven)', () => {
+  const recs = [qa2dItem_('near00000001', { audioEnds: x3dEnds_(6), agent: 'Ana Reyes' }), qa2dItem_('far000000001', { audioEnds: x3dEnds_(40) }), qa2dItem_('none00000001', { audioEnds: null }),
+    qa2dItem_('tonight00001', { audioEnds: x3dEnds_(0) }), qa2dItem_('gone00000001', { audioRemovedMs: 5, audioEnds: null })];
+  const h = qa1dBoot_(qa1dQueue_({ recordings: recs, total: 5 }));
+  assert.deepStrictEqual(h.$$('.qa-rec-table .qa-gone-pill').map((p) => p.textContent).sort(), ['audio goes tonight', 'audio removed', 'audio until ' + h.read('qaLogDayLabel_')('2026-12-22')]);
+  assert.ok(/Dec 22/.test(h.read('qaLogDayLabel_')('2026-12-22')), 'the server\'s date, not one moved by the browser\'s timezone');
+  qa2dDetailRpcs_(h);
+  const line = () => h.$('#qa-audio-ends');
+  h.read('qaOpenDetail_')('near00000001'); h.flushTimers();
+  assert.ok(!line().hidden && line().classList.contains('soon') && /^Audio kept until .*Dec 22 \(6 days left\), 90 days after the recording was added\.$/.test(line().textContent), line().textContent);
+  let reply = { success: true, status: 'done', skipReason: '', audioEnds: Object.assign(x3dEnds_(30, 'done', 30), { day: '2027-01-15' }) };
+  h.run.respond('qaSetRecordingStatus', () => reply);
+  h.read('qaChangeStatus_')('done'); h.flushTimers();
+  assert.ok(/^Audio kept until .*Jan 15 \(30 days left\), 30 days after the review was marked done\.$/.test(line().textContent) && !line().classList.contains('soon'), line().textContent);
+  reply = { success: true, status: 'in_review', skipReason: '', audioEnds: null };
+  h.read('qaChangeStatus_')('in_review'); h.flushTimers();
+  assert.ok(line().hidden && line().textContent === '', 'a window of 0: nothing is said, and the old day is gone');
+  h.read('qaBackToQueue_')(); h.flushTimers();
+  h.read('qaOpenDetail_')('gone00000001'); h.flushTimers();
+  assert.ok(line().hidden && h.$('#qa-audio-slot .qa-gone-pill'), 'audio already gone says that, and no day');
+});
+
+test('X3 DOM: My Reviews tells the agent until when a recording can be played, and the line stays while it plays (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false, canSeeQa: false });
+  const rev = (id, o) => Object.assign({ fileId: id, name: id, label: '', createdMs: 1795638228234, sharedMs: 1795700000000, manual: false, audioRemovedMs: 0, deletedMs: 0, audioEnds: null, scorecards: [], comments: [] }, o || {});
+  h.run.respond('getMyQaReviews', () => ({ criteria: [], recordings: [rev('mine00000001', { audioEnds: x3dEnds_(3, 'done', 30) }), rev('mine00000002')] }));
+  h.read('enterQaMyReviewsView')(); h.flushTimers();
+  const cards = h.$$('.qa-myrev-card'), said = () => cards[0].querySelector('.qa-audio-ends');
+  assert.ok(/^You can play this recording until .*Dec 22\. The review stays after that\.$/.test(said().textContent) && said().classList.contains('soon'));
+  assert.strictEqual(cards[1].querySelector('.qa-audio-ends'), null);
+  h.read('qaMyRevPlay_')('mine00000001'); h.flushTimers();
+  assert.ok(!cards[0].querySelector('.qa-myrev-audio .qa-audio-ends') && said() && /Dec 22/.test(said().textContent), 'Play draws over its own slot only');
+});

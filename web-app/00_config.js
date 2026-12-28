@@ -3772,6 +3772,9 @@ const QA_UPLOAD_ABANDON_DAYS = 2;
 // other nightly purges. What is left is said, and the next run takes it.
 const QA_AUDIO_CLEAN_MAX_MSGS = 300;
 const QA_AUDIO_CLEAN_MAX_MS = 90000;
+// The managers'-timezone hour the nightly purges run in — the trigger is
+// installed at it, and the day a recording's audio goes is said from it (X3).
+const NIGHTLY_PURGES_HOUR = 2;
 // The skip reason a recording gets when its audio went unreviewed.
 const QA_AUDIO_EXPIRED_REASON = 'Audio removed — not reviewed in time';
 // Setting one agent on many recordings: at most this many in one call.

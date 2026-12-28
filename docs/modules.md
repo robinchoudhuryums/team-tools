@@ -3044,3 +3044,9 @@ says how many (and how many are open), with **Show all loaded**.
      "No recordings added" when it added none. The detail's timeline is
      hidden until the audio gives a length, and sorting by Recording follows
      the names shown (INV-606, INV-607).
+     **28post X3 (2026-12-28) — when the audio goes.** A dropped-in recording's
+     detail says the last day its audio is kept and what that is counted from
+     (its review marked done, or the day it was added); Mark done and Reopen
+     move the day, and the line follows. In its last week the queue's row has a
+     pill, "audio until Sun, Dec 20", or "audio goes tonight". My Reviews tells
+     the agent until when they can play it (INV-629).

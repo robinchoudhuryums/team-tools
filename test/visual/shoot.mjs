@@ -718,6 +718,13 @@ const SCENARIOS = [
   // The post hook presses Play on the first card, so the follow-on's
   // per-card player + waveform (real decode of the mock's WAV) are on camera.
   ['qa-myreviews-light-wide', { tool: 'qa', tab: 'qaMyReviews' }, WIDE, 'light', '', "qaMyRevPlay_('qaFileCccccccc3')"],
+  // X3 — the day a recording's audio goes: the queue's pill in the last week
+  // and "goes tonight"; the open review's line; the agent's line beside Play.
+  ['qa-queue-audioends-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '', "setTimeout(function () { var e = document.querySelector('.qa-gone-pill.soon'); if (e) e.scrollIntoView({ block: 'center', behavior: 'instant' }); }, 700)", { wait: 1500, uncovered: ['.qa-gone-pill.soon'] }],
+  ['qa-queue-audioends-dark-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'dark', '', "setTimeout(function () { var e = document.querySelector('.qa-gone-pill.soon'); if (e) e.scrollIntoView({ block: 'center', behavior: 'instant' }); }, 700)", { wait: 1500, uncovered: ['.qa-gone-pill.soon'] }],
+  ['qa-detail-audioends-light-wide', { tool: 'qa', tab: 'qaQueue' }, WIDE, 'light', '', "qaOpenDetail_('upl-00000000000000000000000000000002')"],
+  ['qa-detail-audioends-dark-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'dark', '', "qaOpenDetail_('upl-00000000000000000000000000000002')"],
+  ['qa-myreviews-audioends-light-mobile', { tool: 'qa', tab: 'qaMyReviews' }, MOBILE, 'light', '', "qaMyRevPlay_('upl-00000000000000000000000000000005'); setTimeout(function () { var e = document.querySelector('.qa-audio-ends'); if (e) window.scrollTo(0, window.scrollY + e.getBoundingClientRect().top - window.innerHeight / 2); }, 600)", { wait: 1200 }],
   // The recording DETAIL (follow-on 2026-08-28 — the standing matrix gap):
   // player assembled from the mock's real 1s WAV chunk, waveform, scorecard
   // form + list, comment timeline. Opened via the post hook (the sched-modal

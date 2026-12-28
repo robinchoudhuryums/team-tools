@@ -6973,6 +6973,27 @@
     "archiveSheetRowsOlderThan_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-28",
+   "why": "28post X3: qaAudioEnd_ and qaAudioEndsFor_ added; the clean-up plan reads the first; the nightly trigger's hour is a constant",
+   "added": [
+    "NIGHTLY_PURGES_HOUR",
+    "qaAudioEnd_",
+    "qaAudioEndsFor_"
+   ],
+   "removed": [],
+   "changed": [
+    "getMyQaReviews",
+    "getQaQueue",
+    "installAutomationTriggers",
+    "qaAudioCleanupPlan_",
+    "qaGetRecording",
+    "qaQueueItem_",
+    "qaSetRecordingStatus",
+    "qaTakeNext"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -9631,6 +9652,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "7a0dc3c58da6b826"
+  },
+  "NIGHTLY_PURGES_HOUR": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "b12e71f0a7e0a4cc"
   },
   "NOTIFY_ALWAYS": {
    "file": "00_config.js",
@@ -14770,7 +14796,7 @@
   "getMyQaReviews": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "ebf74e6583143bf4"
+   "sha": "a27321322d793445"
   },
   "getMyScheduledCalls": {
    "file": "30_callnotes.js",
@@ -15070,7 +15096,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "16226d61b5dafbb2"
+   "sha": "fdb75b83a08c94c8"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -15490,7 +15516,7 @@
   "installAutomationTriggers": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "b851517beb9c710a"
+   "sha": "00e1d9f775d59615"
   },
   "instanceLabel_": {
    "file": "10_core.js",
@@ -17980,7 +18006,17 @@
   "qaAudioCleanupPlan_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "845c9075b4f38220"
+   "sha": "812c94fd01b596d1"
+  },
+  "qaAudioEnd_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "5b6c121cefb650b2"
+  },
+  "qaAudioEndsFor_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "daeee22acfbb48e4"
   },
   "qaAudioForget_": {
    "file": "90_qa.js",
@@ -18100,7 +18136,7 @@
   "qaGetRecording": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "bfb15d3427423f0e"
+   "sha": "3d6d04b24213900f"
   },
   "qaIsManualId_": {
    "file": "90_qa.js",
@@ -18250,7 +18286,7 @@
   "qaQueueItem_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "ddf3620c37dd03ec"
+   "sha": "a2a3087e64a3b2b7"
   },
   "qaRangeHeader_": {
    "file": "90_qa.js",
@@ -18380,7 +18416,7 @@
   "qaSetRecordingStatus": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "c27869d5e5b19d66"
+   "sha": "2c4bf3df02935ad8"
   },
   "qaSetRecordingsAgent": {
    "file": "90_qa.js",
@@ -18435,7 +18471,7 @@
   "qaTakeNext": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "8a816eae9b9e73a6"
+   "sha": "7fc518085c597d0f"
   },
   "qaUploadAudioKind_": {
    "file": "90_qa.js",

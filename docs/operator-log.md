@@ -11,6 +11,15 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-28 — 28post X3 (when a recording's audio goes)
+
+Adds NO operator state. Only Team Tools needs a push and a New version; the triggers need no reinstall. **What the operator will notice**, for recordings dropped into the app (not Drive ones):
+- An open review says the last day its audio is kept, and what that is counted from. Marking it done or reopening it moves the day.
+- In the queue, a recording in its last week has a pill: "audio until Sun, Dec 20", or "audio goes tonight".
+- The agent sees until when they can play it on My Reviews.
+- What is removed, and when, did not change.
+
+
 ## 2026-12-28 — FO-28-80, FO-28-82, FO-28-83, FO-28-85 (four small follow-ons)
 
 FO-28-83 is in the screenshot checks only and reaches no deployed copy. Adds NO operator state. Only Team Tools needs a push and a New version (it deploys with the 28post batches; the handbook app's copies did not change). **What the operator will notice:**

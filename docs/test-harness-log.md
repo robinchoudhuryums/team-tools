@@ -5797,3 +5797,11 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Proved on the real harnesses:** a test good until 20 days on, planted in each, passed that day and failed 45 days on, by name.
 - **Dropped from the plan:** a fixed "today" for the DOM harness. A fixed day hides the tests that age.
 - **Not covered:** the editor suite, which runs on Google's own clock; and the time of day, which a moved run keeps.
+
+## 28post X3 — the day a recording's audio goes (2026-12-28)
+
+- **Pins:** five "X3" tests in the Node harness and two in the DOM harness, broken twenty-five ways, all caught. One was not at first: the answer to Mark done was right by accident, because the test's recording was old enough for both windows to agree; it now has one added yesterday.
+- **The main one drives the promise:** over every status, three pairs of windows and all 24 hours, the clean-up is run at the first and last moment of its hour on the day the page named (nothing goes) and on the next (it goes).
+- **The QA sandbox gained `x3Ctx_`,** whose formatter works in a real timezone; the older one's returns a stand-in for any pattern but the date.
+- **Fixtures:** `audioEnds` on every recording fixture (INV-185 asked for it by name). Five new scenarios.
+- **Found by looking:** the pill wrapped to its own line drew over the line above.

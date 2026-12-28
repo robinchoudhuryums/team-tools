@@ -331,6 +331,10 @@ entry says which it is.
   recordings stay in the mailbox until the second part (QA-R2) adds the
   clean-up; remove one by hand only by deleting its messages AND its
   `QaUploadParts` rows, or it will show as unreadable.
+  **Since 28post X3 (2026-12-28) the pages say the day** a recording's audio
+  goes: on the open review, on the agent's My Reviews, and as a pill in the
+  queue in the last week. It follows the two windows above, so changing a
+  Script Property changes the day shown at the next load. Nothing to set.
   **Since 26post R6 (2026-12-03) a manager deletes a recording** from its
   detail (Delete…): the `QaRecordings` row gains a trailing **`DeletedMs`**
   column (the header appears on its own) and the row is KEPT — do not remove

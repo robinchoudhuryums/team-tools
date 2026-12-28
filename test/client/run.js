@@ -21652,7 +21652,7 @@ test('QA-21: audit periods, eligibility, exemption + duration + skip contracts',
   assert.ok(/base\.coverage = qaCoverageRows_\(all, latest, agentOptions, periodKey, target, qaReadExemptions_\(\), qaPrevPeriod_\(periodKey\)\);/.test(q), 'coverage reads EVERY row — a recording deleted from the queue keeps its review (26post R6)');
   assert.ok(/catch \(e\) \{ base\.coverage = \[\]; base\.coverageUnavailable = true; \}/.test(q), 'a failed join is NAMED, not an empty table');
   // 26post QA-R2: the item is built by ONE helper (the queue and Take next share it).
-  assert.ok(/const it = qaQueueItem_\(rows\[i\], rosterIdsByName, fmt, nowMs\);/.test(q) &&
+  assert.ok(/const it = qaQueueItem_\(rows\[i\], rosterIdsByName, fmt, nowMs, base\.keep\);/.test(q) &&
     /agentEmpId: qaAgentEmpId_\(row\[QAR\.AGENT_ID\], row\[QAR\.AGENT\], rosterIdsByName\)/.test(nc(extractRawFunction('Code.js', 'qaQueueItem_'))), 'each recording carries the roster id for the coaching hand-off (stored id first, an ambiguous name none — QA2-3)');
   // The CONFIG target has a reader and a bounded property override.
   const tg = nc(extractRawFunction('Code.js', 'qaAuditTarget_'));
@@ -22644,7 +22644,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   const emptyFx = mock.slice(mock.indexOf('var EMPTY_FIXTURES = {'));
   assert.ok(/getQaLog: \{[\s\S]{0,600}?entries: \[\]/.test(emptyFx), 'the empty twin exists (C7) and is genuinely empty');
   // Tests.js + the count: the queue's `manual` key reached the recording fixture.
-  assert.ok(/manual: false, uploaded: false,\s+label: '', audioRemovedMs: 0, deletedMs: 0 \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too) — and, since 26post QA-R1, uploaded');
+  assert.ok(/manual: false, uploaded: false,\s+label: '', audioRemovedMs: 0, audioEnds: null, deletedMs: 0 \};/.test(mock.slice(mock.indexOf('var rec = function (id, name, ymd'), mock.indexOf('recs.push(r); return r;'))), 'the queue fixture carries manual (QA-23 derives it too) — and, since 26post QA-R1, uploaded');
 });
 
 
@@ -26068,7 +26068,7 @@ test('TQ-1: the installer stays under the quota WITH headroom, refuses BEFORE de
   const rem = strip(extractRawFunction('Code.js', 'removeAutomationTriggers'));
   assert.ok(/RETIRED_TRIGGER_HANDLERS\.indexOf\(h\) >= 0/.test(rem), 'the remove loop also removes the retired standalone triggers');
   const hour = (h) => { const m = new RegExp("newTrigger\\('" + h + "'\\)\\s*\\.timeBased\\(\\)\\.atHour\\((\\d+)\\)").exec(inst); return m ? Number(m[1]) : null; };
-  assert.strictEqual(hour('runNightlyPurges'), 2, 'purges at 2am');
+  assert.ok(/newTrigger\('runNightlyPurges'\)\s*\.timeBased\(\)\.atHour\(NIGHTLY_PURGES_HOUR\)/.test(inst) && /\nconst NIGHTLY_PURGES_HOUR = 2;/.test(serverSource()), 'purges at 2am (X3: the hour has a name — a recording\'s last day is worked out from it)');
   assert.strictEqual(hour('archiveOldCallNotes'), 3, 'the archive MOVE at 3am, after the purges');
   assert.strictEqual(hour('purgeOldCallNotes'), 4, 'the live purge at 4am, after the archive — archive-first holds');
   assert.ok(/newTrigger\('runHourlyJobs'\)\s*\.timeBased\(\)\.everyHours\(1\)\.create\(\)/.test(inst), 'the hourly dispatcher is hourly');
@@ -26116,7 +26116,7 @@ test('TQ-3: installAutomationTriggers refuses with NOTHING deleted when the quot
   // old `slice(indexOf(A), indexOf(B))` swallowed everything between them in
   // the concatenation and evaluated it. A pin that depends on two declarations
   // being NEIGHBOURS is a pin the next move breaks.
-  const consts = ['AUTOMATION_TRIGGER_QUOTA', 'TRIGGER_GROUPS', 'RETIRED_TRIGGER_HANDLERS', 'MANAGER_BRIEF_HOUR']
+  const consts = ['AUTOMATION_TRIGGER_QUOTA', 'TRIGGER_GROUPS', 'RETIRED_TRIGGER_HANDLERS', 'MANAGER_BRIEF_HOUR', 'NIGHTLY_PURGES_HOUR']
     .map((n) => extractConstDecl_(n)).join('\n');
   const drive = (existing, failAt) => {
     const state = { existing: existing.slice(), deleted: [], created: [], mail: null };
@@ -53901,7 +53901,7 @@ const QA1_SERVER_FNS = ['qaChunkRange_', 'qaRowRuns_', 'qaRowsForFiles_', 'qaWan
   'qaUploadFinish', 'qaUploadChunkFor_', 'qaAudioChunkFor_', 'qaUploadDuplicateOf_',
   // 26post QA-R2
   'qaFindRecordingRow_', 'qaStatus_', 'qaPurgeMs_', 'qaPhoneFmt_', 'qaRecordingLabel_', 'qaNameList_', 'qaActiveByDay_', 'qaSuggestAgent_', 'qaAttributionGroups_',
-  'qaNextPick_', 'qaNextNothing_', 'qaAudioKeepDays_', 'qaAudioCleanupPlan_', 'qaAudioForget_', 'qaAudioRemovedNote_', 'qaQueueItem_', 'qaIsManualId_',
+  'qaNextPick_', 'qaNextNothing_', 'qaAudioKeepDays_', 'qaAudioEnd_', 'qaAudioEndsFor_', 'qaAudioCleanupPlan_', 'qaAudioForget_', 'qaAudioRemovedNote_', 'qaQueueItem_', 'qaIsManualId_',
   'qaSelfReviewRefusal_', 'qaIsOwnRecording_', 'qaAgentChangeUnshares_', 'qaSetRecordingsAgent', 'qaTakeNext', 'removeExpiredQaAudio', 'qaAgentEmpId_', 'qaMsToYmd_',
   'qaActiveDaysFor_', 'qaAttributionFor_', 'qaMailboxOwner_', 'qaMailboxMismatch_', 'qaActiveOutboundByDay_', 'qaReportDays_', 'qaAgentHits_', 'qaNoSuggestWhy_',
   // 26post R6
@@ -53936,7 +53936,7 @@ function qa1Ctx_(o) {
   const ctx = c23ConstCtx_(['QA_UPLOAD_ID_PREFIX', 'QA_UPLOAD_PARTS_TAB', 'QA_UPLOAD_PARTS_HEADERS', 'QAU', 'QA_UPLOAD_PARTS_TEXT_IDX', 'QA_UPLOAD_LABEL',
     'QA_UPLOAD_NAME_MAX', 'QA_UPLOAD_ROSTER_CACHE_SEC', 'QA_RECORDINGS_HEADERS', 'QAR', 'QA_RECORDINGS_TEXT_IDX', 'QA_ROW_RUN_GAP',
     // 26post QA-R2
-    'QA_UPLOAD_ABANDON_DAYS', 'QA_AUDIO_CLEAN_MAX_MSGS', 'QA_AUDIO_CLEAN_MAX_MS', 'QA_AUDIO_EXPIRED_REASON', 'QA_BULK_AGENT_MAX', 'QA_ATTRIB_CACHE_SEC',
+    'QA_UPLOAD_ABANDON_DAYS', 'QA_AUDIO_CLEAN_MAX_MSGS', 'QA_AUDIO_CLEAN_MAX_MS', 'NIGHTLY_PURGES_HOUR', 'QA_AUDIO_EXPIRED_REASON', 'QA_BULK_AGENT_MAX', 'QA_ATTRIB_CACHE_SEC',
     'QA_ATTRIB_MAX_SPAN_DAYS', 'QA_STATUSES', 'QA_DURATION_MAX_SEC', 'CDR', '_SYSTEM_AUDIT_EMP_', 'QA_RECORDINGS_TAB', 'QA_DELETED_REFUSAL',
     // Cycle 28 Batch 6
     'QA_AUDIO_REPLACE_NOTE', 'QA_DELETED_AGENT_NOTE', 'QA_SKIP_REASON_MAX'],
@@ -64521,6 +64521,105 @@ test('X2: CI runs both harnesses on each of the moved days, one job a day that n
   const shoot = x1Src_('shoot.mjs');
   assert.ok(/const MOVED = RUN_DAY !== SHOT_DATE;/.test(shoot) && /const OUT = MOVED \? path\.join\(HERE, 'shots', RUN_DAY\) : path\.join\(HERE, 'shots'\);/.test(shoot) && /path\.join\(MOVED \? OUT : HERE, 'report\.json'\)/.test(shoot));
   assert.ok(/drawn on ' \+/.test(shoot), 'and the verdict names the day');
+});
+
+// ── X3 (operator 2026-12-28) — a page says the day a recording's audio goes, from the clean-up's own rule ──
+console.log('\nX3 — the day a recording\'s audio goes, said from the rule the clean-up removes by');
+const X3_KEEP = { reviewed: 30, unreviewed: 90 };
+/** qa6Ctx_ with a real timezone formatter (the sandbox's own returns a stand-in for other patterns). */
+function x3Ctx_(o) {
+  const c = qa6Ctx_(o);
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric' });
+  c.Utilities.formatDate = (d, tz, p) => {
+    const x = {}; f.formatToParts(d).forEach((q) => { x[q.type] = q.value; });
+    const ymd = x.year + '-' + x.month + '-' + x.day;
+    if (p === 'yyyy-MM-dd') return ymd;
+    if (p === 'yyyy-MM-dd H') return ymd + ' ' + Number(x.hour);
+    return 'T';
+  };
+  return c;
+}
+test('X3 (driven): the day shown is the day the clean-up keeps — over every status, window and hour, a nightly run up to that day leaves the audio and the next one takes it', () => {
+  const c = x3Ctx_(), H = 3600000, id = qa2Id_(1);
+  const parts = [[id, 0, 1, 'm', 6, 'audio/mpeg', 1, 'n', 16, 'by']];
+  const at2 = (ymd) => {   // the first and last moment of the run's hour on that Chicago date
+    const base = Date.parse(ymd + 'T00:00:00Z');
+    for (let h = 5; h <= 10; h++) if (c.Utilities.formatDate(new Date(base + h * H), '', 'yyyy-MM-dd H') === ymd + ' 2') return [base + h * H, base + h * H + H - 1];
+    return null;   // the spring-forward night has no 2 am
+  };
+  const next = (ymd) => new Date(Date.parse(ymd + 'T00:00:00Z') + QA2_DAY).toISOString().slice(0, 10);
+  let seen = 0, froms = {};
+  const starts = []; for (let h = 0; h < 24; h++) starts.push(QA2_NOW - 3 * QA2_DAY + h * H + 17 * 60000);
+  [X3_KEEP, { reviewed: 7, unreviewed: 3 }, { reviewed: 1, unreviewed: 120 }].forEach((keep) => starts.forEach((t) => [
+    { status: 'new', addedMs: t }, { status: 'in_review', addedMs: t, statusMs: t + H }, { status: 'skipped', addedMs: t, statusMs: t + H },
+    { status: 'done', addedMs: t - 9 * QA2_DAY, statusMs: t, doneMs: t }, { status: 'done', addedMs: t, statusMs: 0 },
+    { status: 'in_review', addedMs: t - 40 * QA2_DAY, statusMs: t + H, doneMs: t }, { status: 'in_review', addedMs: t, statusMs: t + H, doneMs: t + H }].forEach((o) => {
+    const row = qa2Rec_(id, o), e = hJ(c.qaAudioEndsFor_(row, keep, QA2_NOW));
+    const gone = (ms) => c.qaAudioCleanupPlan_([row], parts, ms, keep, 2).expire.length === 1;
+    const last = at2(e.day), after = at2(next(e.day));
+    assert.ok(!last || (!gone(last[0]) && !gone(last[1])), 'taken before the day the page gave: ' + JSON.stringify([o, keep, e]));
+    assert.ok(!after || gone(after[1]), 'kept past it: ' + JSON.stringify([o, keep, e]));
+    assert.strictEqual(e.daysLeft, Math.round((Date.parse(e.day) - Date.parse(c.Utilities.formatDate(new Date(QA2_NOW), '', 'yyyy-MM-dd'))) / QA2_DAY));
+    froms[e.from + e.days] = 1; seen++;
+  })));
+  assert.strictEqual(seen, 3 * 24 * 7);
+  assert.deepStrictEqual(Object.keys(froms).sort(), ['added1', 'added120', 'added3', 'added30', 'added7', 'added90', 'done1', 'done30', 'done7'],
+    'each window says what it is counted from — a done review with no readable done time is counted from the day it was added');
+});
+test('X3: nothing is said where the clean-up will not act — a Drive file, an audit with no recording, audio already gone, a deleted recording, a window of 0, no readable date', () => {
+  const c = x3Ctx_(), id = qa2Id_(1), E = (fid, o, keep) => hJ(c.qaAudioEndsFor_(qa2Rec_(fid, o), keep === undefined ? X3_KEEP : keep, QA2_NOW));
+  assert.strictEqual(E(id, {}).daysLeft, 89, 'control: added yesterday, 90 days');
+  assert.deepStrictEqual([E('1DriveFileIdAbcdefgh', {}), E('manual-12345678', {}), E(id, { audioRemovedMs: 5 }), E(id, { deletedMs: 5 }), E(id, { addedMs: 'x' }), E(id, {}, null)], [null, null, null, null, null, null]);
+  assert.deepStrictEqual([E(id, {}, { reviewed: 30, unreviewed: 0 }), E(id, { status: 'done', statusMs: QA2_NOW }, { reviewed: 0, unreviewed: 90 }),
+    E(id, { status: 'in_review', doneMs: QA2_NOW }, { reviewed: 0, unreviewed: 90 }), E(id, { status: 'in_review', doneMs: QA2_NOW }, { reviewed: 30, unreviewed: 0 })], [null, null, null, null], 'a window of 0 keeps');
+  const bad = x3Ctx_(); bad.Utilities.formatDate = () => { throw new Error('no tz'); };
+  assert.strictEqual(hJ(bad.qaAudioEndsFor_(qa2Rec_(id, {}), X3_KEEP, QA2_NOW)), null, 'a day that cannot be worked out is not guessed');
+});
+test('X3 (driven): every read of a recording carries the day, by the windows in force — opened by id, taken next, on the agent\'s My Reviews — and finishing or reopening a review answers with the moved one', () => {
+  const props = { QA_SS_ID: 'x', QA_AUDIO_KEEP_REVIEWED_DAYS: '10', QA_AUDIO_KEEP_UNREVIEWED_DAYS: '20' };
+  const c = x3Ctx_({ props }), id = qa2Id_(1);
+  c.rec._rows.push(qa2Rec_(id, { status: 'new', agent: 'Jane Doe', agentId: 'E-1', addedMs: QA2_NOW - 15 * QA2_DAY }));
+  const L = (e) => [e.days, e.from, e.daysLeft];
+  assert.deepStrictEqual(L(hJ(c.qaGetRecording(id)).recording.audioEnds), [20, 'added', 5]);
+  assert.deepStrictEqual(L(hJ(c.qaTakeNext()).recording.audioEnds), [20, 'added', 5], 'taken');
+  assert.deepStrictEqual(L(hJ(c.qaTakeNext()).recording.audioEnds), [20, 'added', 5], 'and resumed');
+  assert.deepStrictEqual(L(hJ(c.qaSetRecordingStatus(id, 'done')).audioEnds), [10, 'done', 10], 'marked done: the reviewed window starts now');
+  assert.deepStrictEqual(L(hJ(c.qaSetRecordingStatus(id, 'in_review')).audioEnds), [10, 'done', 10], 'reopened: the later of the two');
+  assert.deepStrictEqual(hJ(c.qaGetRecording(id)).recording.audioEnds, hJ(c.qaSetRecordingStatus(id, 'in_review')).audioEnds, 'the answer is what the sheet now says');
+  const young = qa2Id_(2);
+  c.rec._rows.push(qa2Rec_(young, { status: 'in_review', agent: 'Jane Doe', agentId: 'E-1', addedMs: QA2_NOW - QA2_DAY }));
+  assert.deepStrictEqual([L(hJ(c.qaSetRecordingStatus(young, 'done')).audioEnds), L(hJ(c.qaSetRecordingStatus(young, 'in_review')).audioEnds)], [[10, 'done', 10], [20, 'added', 19]],
+    'added yesterday: done brings the day nearer, a reopen takes it back out');
+  assert.strictEqual(hJ(x3Ctx_({ props: { QA_SS_ID: 'x', QA_AUDIO_KEEP_UNREVIEWED_DAYS: '0' } }).qaAudioKeepDays_()).unreviewed, 0);
+  // The queue's list hands its one read of the windows on; no caller of the item leaves them out.
+  const src = serverSource(), calls = src.match(/qaQueueItem_\([^\n]*?\)(?=;| \})/g);
+  assert.ok(calls.length >= 4 && calls.every((x) => /(, keep|\.keep|qaAudioKeepDays_\(\))\)$/.test(x)), calls.join(' | '));
+  assert.ok(/base\.keep = qaAudioKeepDays_\(\);[\s\S]*qaQueueItem_\(rows\[i\], rosterIdsByName, fmt, nowMs, base\.keep\)/.test(extractRawFunction('Code.js', 'getQaQueue')));
+  // My Reviews.
+  const m = x3Ctx_({ props, me: { id: 'E-1', name: 'Jane Doe', email: 'jane@x.test', isManager: false } });
+  ['qaMySharedRowIdxs_', 'getMyQaReviews'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), m));
+  vm.runInContext('var QA_MY_REVIEWS_CAP = 50, QA_COMMENTS_TAB = "QaComments";', m);
+  Object.assign(m, { qaReadScorecards_: () => ({ cards: [] }), qaLatestScorecards_: () => [], getQaScorecardCriteria_: () => [] });
+  m.rec._rows.push(qa2Rec_(id, { status: 'done', statusMs: QA2_NOW - 4 * QA2_DAY, agent: 'Jane Doe', agentId: 'E-1', sharedMs: 9 }), qa2Rec_('1DriveFileIdAbcdefgh', { status: 'done', statusMs: 5, agent: 'Jane Doe', agentId: 'E-1', sharedMs: 8 }));
+  const mine = hJ(m.getMyQaReviews());
+  assert.deepStrictEqual(mine.recordings.map((r) => r.audioEnds && L(r.audioEnds)), [[10, 'done', 6], null], JSON.stringify(mine));
+});
+test('X3: the nightly run is installed at the hour the day is worked out from; the clean-up has no window arithmetic of its own', () => {
+  assert.ok(/newTrigger\('runNightlyPurges'\)\s*\.timeBased\(\)\.atHour\(NIGHTLY_PURGES_HOUR\)/.test(serverSource()));
+  const plan = stripJsComments_(extractRawFunction('Code.js', 'qaAudioCleanupPlan_'));
+  assert.ok(/qaAudioEnd_\(r, keep\)/.test(plan) && !/keep \|\| \{\}|DONE_MS|STATUS_MS|QAR\.ADDED_MS/.test(plan));
+  assert.ok(/qaAudioEnd_\(row, keep\)/.test(extractRawFunction('Code.js', 'qaAudioEndsFor_')));
+});
+test('X3: what the pages say — the queue marks the last week only, the review says what the days are counted from, the agent is told until when it can be played; no date says nothing', () => {
+  const c = vm.createContext({ esc: (s) => String(s), qaLogDayLabel_: (y) => 'L' + y, Number });
+  vm.runInContext('const QA_AUDIO_SOON_DAYS = ' + /const QA_AUDIO_SOON_DAYS = (\d+);/.exec(fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8'))[1] + ';', c);
+  ['qaAudioEndsSoon_', 'qaAudioEndsPillHtml_', 'qaAudioEndsText_', 'qaMyRevEndsText_'].forEach((f) => vm.runInContext(extractFunction('qa/script_qa.html', f), c));
+  const e = (n, from, days) => ({ day: 'D', daysLeft: n, days: days || 30, from: from || 'done' }), strip = (h) => h.replace(/<[^>]*>/g, '');
+  assert.deepStrictEqual([null, undefined, e(8), e(7), e(1), e(0), e(-1)].map((x) => strip(c.qaAudioEndsPillHtml_(x)).trim()), ['', '', '', 'audio until LD', 'audio until LD', 'audio goes tonight', 'audio goes tonight']);
+  assert.deepStrictEqual([null, e(12), e(1, 'added', 1), e(0), e(-3, 'added', 90)].map((x) => c.qaAudioEndsText_(x)), ['', 'Audio kept until LD (12 days left), 30 days after the review was marked done.',
+    'Audio kept until LD (1 day left), 1 day after the recording was added.', 'The nightly clean-up removes this audio tonight, 30 days after the review was marked done.',
+    'The nightly clean-up removes this audio tonight, 90 days after the recording was added.']);
+  assert.deepStrictEqual([null, e(12), e(0)].map((x) => c.qaMyRevEndsText_(x)), ['', 'You can play this recording until LD. The review stays after that.', 'This recording can be played until tonight. The review stays after that.']);
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);
