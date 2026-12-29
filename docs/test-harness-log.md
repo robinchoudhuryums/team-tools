@@ -5826,3 +5826,7 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 
 - **Measured, then pinned.** `probe.mjs` compared each pill's box with the text lines beside it, in the queue, the open review, the Log and My Reviews at 390, 1100 and 1440 px, before and after. No harness lays out text, so the pin holds the CSS rule and says so.
 - The matrix has no measure for this: a pill 3 px over a line of text reports nothing.
+
+## FO-28-86 — the purge keeps an escalated note (2026-12-29)
+
+- The pin runs the real purge with the real deleter over two reps' Sheets, one holding nothing but a kept note, and again once both are resolved. FO-28-80's pin lost its "archived in the last week" ending with the rule itself.

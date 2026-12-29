@@ -4246,7 +4246,12 @@ function getNoteRetentionDays_() {
  *  notes are PHI — confirm the canonical record lives elsewhere before
  *  enabling. A broken per-rep Sheet is skipped, not fatal. Dates are read from
  *  CN.DATE_LOCAL (Sheets-coerced to a Date; parseRetentionDateMs_ handles it).
- *  Writes a PHI-free CallNotesPurge audit row with counts. */
+ *  Writes a PHI-free CallNotesPurge audit row with counts.
+ *
+ *  FO-28-86 (operator 2026-12-29): a note still ESCALATED is kept, whatever its
+ *  age — someone is still owed an answer on it, and the delete cannot be undone.
+ *  The night after it is resolved it goes like any other. The audit row counts
+ *  what was kept (keptEscalated), so a note past the window is never silent. */
 function purgeOldCallNotes() {
   assertManagerCaller_('purgeOldCallNotes');
   return runAutomationJob_('CallNotesPurge', function () {
@@ -4259,7 +4264,12 @@ function purgeOldCallNotes() {
     const roster = getEmployeeRosterRows_();
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
-    let repsTouched = 0, notesRemoved = 0;
+    let repsTouched = 0, notesRemoved = 0, keptEscalated = 0;
+    const keep = function (row) {
+      if (!cnEscIsOpen_(row[CN.SUBFORM_DATA])) return false;
+      keptEscalated++;
+      return true;
+    };
     const skipped = [];
     try {
       for (let r = 1; r < roster.length; r++) {
@@ -4271,7 +4281,7 @@ function purgeOldCallNotes() {
           callNotesSheetId: sheetId,
         };
         try {
-          const removed = purgeSheetRowsOlderThan_(getCallNotesSheetForWrite_(emp), CN.DATE_LOCAL, cutoffMs);
+          const removed = purgeSheetRowsOlderThan_(getCallNotesSheetForWrite_(emp), CN.DATE_LOCAL, cutoffMs, null, keep);
           if (removed > 0) { notesRemoved += removed; repsTouched++; }
         } catch (e) {
           skipped.push(emp.name || emp.id);
@@ -4282,7 +4292,7 @@ function purgeOldCallNotes() {
       lock.releaseLock();
     }
     writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'CallNotesPurge', '', '', false, 0,
-      `retentionDays=${days}; repsTouched=${repsTouched}; notesRemoved=${notesRemoved}` + (skipped.length ? `; repsSkipped=${skipped.length}` : ''));
+      `retentionDays=${days}; repsTouched=${repsTouched}; notesRemoved=${notesRemoved}` + (keptEscalated ? `; keptEscalated=${keptEscalated}` : '') + (skipped.length ? `; repsSkipped=${skipped.length}` : ''));
     Logger.log(`purgeOldCallNotes: removed ${notesRemoved} note(s) across ${repsTouched} rep(s) older than ${days} day(s).`);
     // F5 (cycle 25): a rep Sheet that could not be opened is a FAILED run for
     // that rep (their notes stay past the retention window) — it used to reach only Logger.log, and the
@@ -4370,7 +4380,7 @@ function archiveSheetRowsOlderThan_(srcSheet, archiveSheet, dateColIdx, cutoffMs
   const maxRows = (opts.maxRows > 0) ? opts.maxRows : 0;
   for (let i = headerRows; i < rows.length; i++) {
     const ms = parseRetentionDateMs_(rows[i][dateColIdx]);
-    if (ms !== null && ms < cutoffMs && !(opts.keep && opts.keep(rows[i], ms))) { toMoveRows.push(rows[i]); toDelete.push(i + 1); }
+    if (ms !== null && ms < cutoffMs && !(opts.keep && opts.keep(rows[i]))) { toMoveRows.push(rows[i]); toDelete.push(i + 1); }
     if (maxRows && toMoveRows.length >= maxRows) break;
   }
   if (!toMoveRows.length) return 0;
@@ -4458,9 +4468,8 @@ function archiveSheetRowsOlderThan_(srcSheet, archiveSheet, dateColIdx, cutoffMs
  *  FO-28-80: a note still ESCALATED stays in the live tab whatever its age — both
  *  logs open it from there, and archived it read "no longer in the log" to the
  *  manager who still had to answer it. The night after it is resolved it moves.
- *  With the irreversible purge ON as well, it is archived in the last week before
- *  that would delete it (a week, so one failed night loses nothing): a stale
- *  line on a log is better than a lost note. */
+ *  The irreversible purge keeps such a note too (FO-28-86), so it is safe there
+ *  with both on. */
 function archiveOldCallNotes() {
   assertManagerCaller_('archiveOldCallNotes');
   return runAutomationJob_('CallNotesArchive', function () {
@@ -4474,11 +4483,8 @@ function archiveOldCallNotes() {
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     let repsTouched = 0, notesArchived = 0, keptEscalated = 0;
-    const purgeDays = getNoteRetentionDays_();
-    const purgeNearMs = purgeDays ? Date.now() - (purgeDays - 7) * 86400000 : null;
-    const keep = function (row, ms) {   // FO-28-80
+    const keep = function (row) {   // FO-28-80
       if (!cnEscIsOpen_(row[CN.SUBFORM_DATA])) return false;
-      if (purgeNearMs !== null && ms < purgeNearMs) return false;
       keptEscalated++;
       return true;
     };

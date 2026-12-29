@@ -59260,11 +59260,38 @@ test('FO-28-80: the nightly archive leaves a still-escalated note in the live ta
   sb.archiveOldCallNotes();
   sb.archiveOldCallNotes();
   assert.ok(ids(live) === 'new' && !/keptEscalated/.test(audits[3]), 'nothing kept, nothing said: ' + audits[3]);
-  // With the irreversible purge on too (90 days), a kept note would be DELETED: the archive takes it in the week before.
+  // FO-28-86: the purge keeps it too, so with both on it still stays where the logs can open it.
   sb.getNoteRetentionDays_ = () => 90;
-  live.rows.splice(1, 0, ['gone', day(90.5), '', open], ['edge', day(84.5), '', open], ['safe', day(80), '', open]);
+  live.rows.splice(1, 0, ['past', day(200), '', open], ['edge', day(84.5), '', open]);
   sb.archiveOldCallNotes();
-  assert.ok(ids(live) === 'safe,new' && /esc2,gone,edge$/.test(ids(arch)), 'an escalated note about to be purged is archived, not kept to be lost: ' + ids(live) + ' | ' + ids(arch));
+  assert.strictEqual(ids(live), 'past,edge,new', 'an open escalation is archived by nobody, whatever the purge window');
+});
+
+test('FO-28-86: the permanent purge keeps a still-escalated note whatever its age, counts it, and deletes it once it is resolved; the archive purge and the other callers are unchanged (the real job over a rep\'s Sheet)', () => {
+  const sb = buildSandbox([]);
+  const audits = [];
+  Object.assign(sb, { CN: { NOTE_ID: 0, DATE_LOCAL: 1, SUBFORM_DATA: 3 }, EMP: { ID: 0, NAME: 1 }, CONFIG: { TIMEZONE: 'UTC' }, Utilities: { parseDate: (s) => new Date(Date.parse(s)) }, Logger: { log() {} },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, assertManagerCaller_: () => {}, runAutomationJob_: (a, fn) => fn(), automationOutcome_: (k) => k,
+    getNoteRetentionDays_: () => 90, getEmployeeRosterRows_: () => [[], ['E1', 'Ann'], ['E2', 'Bo']], cnEnrolledSheetId_: (r) => (r[0] ? 'S' + r[0] : ''), _SYSTEM_AUDIT_EMP_: {},
+    writeAuditLog_: (...a) => audits.push(a[6]) });
+  const mk = (rows) => ({ rows, getLastRow: () => rows.length, getMaxRows: () => 100, insertRowAfter() {}, getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }), deleteRows: (n, c) => { rows.splice(n - 1, c); } });
+  const open = JSON.stringify({ flags: ['escalation'], escalation: { by: 'Ann' } }), closed = JSON.stringify({ escalation: { by: 'Ann', resolvedBy: 'Bo' } });
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10) + 'T08:00:00', H = ['NoteId', 'DateLocal', 'Callback', 'SubformData'];
+  const S = { E1: mk([H, ['old', day(200), '', ''], ['esc', day(190), '', open], ['was', day(180), '', closed], ['odd', day(170), '', '{not json'], ['newEsc', day(3), '', open], ['new', day(2), '', '']]),
+    E2: mk([H, ['esc2', day(95), '', open]]) };
+  sb.getCallNotesSheetForWrite_ = (e) => S[e.id];
+  ['contiguousRowRunsDesc_', 'parseRetentionDateMs_', 'retentionStampPattern_', 'cnEscIsOpen_', 'purgeSheetRowsOlderThan_', 'purgeOldCallNotes'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), sb));
+  const ids = (k) => S[k].rows.slice(1).map((r) => r[0]).join(',');
+  sb.purgeOldCallNotes();
+  assert.deepStrictEqual([ids('E1'), ids('E2')], ['esc,newEsc,new', 'esc2'], 'THE REGRESSION: a note someone still had to answer was deleted for good');
+  assert.ok(/repsTouched=1; notesRemoved=3; keptEscalated=2$/.test(audits[0]), 'the run says how many it kept past the window, and not the one still inside it: ' + audits[0]);
+  S.E1.rows[1][3] = closed; S.E2.rows[1][3] = closed;
+  sb.purgeOldCallNotes();
+  assert.deepStrictEqual([ids('E1'), ids('E2')], ['newEsc,new', ''], 'resolved, it goes the next night');
+  assert.ok(/notesRemoved=2$/.test(audits[1]), 'nothing kept, nothing said: ' + audits[1]);
+  // Any other caller passes no rule: the same row goes.
+  const plain = mk([H, ['esc', day(190), '', open]]);
+  assert.strictEqual(sb.purgeSheetRowsOlderThan_(plain, 1, Date.now() - 90 * 86400000), 1);
 });
 
 test('Cycle 28 F76: a range apply writes the range\'s WORKDAYS — a weekend and a company holiday are skipped and named unless the manager asked for them; an all-closed range writes nothing; an unreadable calendar is said (driven)', () => {

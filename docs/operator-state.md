@@ -1495,7 +1495,9 @@ entry says which it is.
   before enabling. Cross-rep (walks every enrolled rep's Sheet); a broken
   Sheet is skipped, not fatal. Writes a PHI-free `CallNotesPurge` audit
   row with counts. No redeploy needed to change the window, but installing
-  the trigger requires `installAutomationTriggers()`.
+  the trigger requires `installAutomationTriggers()`. **A note still escalated is
+  kept past the window until it is resolved (FO-28-86, 2026-12-29)**, then goes the
+  next night; the audit row counts the kept ones as `keptEscalated`.
 <a id="operator-call-notes-cold-archive-is-the-safe-retention-tier-also-off"></a>
 - **Call-notes cold-archive is the SAFE retention tier (also OFF by
   default).** `archiveOldCallNotes` (daily manager-tz 3am trigger) **moves**
@@ -1518,8 +1520,8 @@ entry says which it is.
   archive-first; the reverse can irreversibly delete rows the archive hasn't
   reached yet). No redeploy to change the window, but installing the trigger
   requires `installAutomationTriggers()`. A note still escalated stays in the live
-  tab until it is resolved, or until the last 7 days before an enabled purge
-  would delete it (FO-28-80); the audit row counts them as `keptEscalated`.
+  tab until it is resolved, with the purge on or off (FO-28-80, FO-28-86); the
+  audit row counts them as `keptEscalated`.
 <a id="operator-call-notes-3rd-tier-cold-store-purge-also-off-by-default"></a>
 - **Call-notes 3rd-tier cold-store purge (also OFF by default).**
   `purgeArchivedCallNotes` (daily manager-tz 2am trigger — BEFORE the 3am

@@ -12816,7 +12816,7 @@ function cnRenderRetentionHtml_(res) {
   }
   return '<div style="background:var(--paper-card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px">' +
     '<div class="day-section-label" style="margin-bottom:6px">' + icon('clock', 14) + ' Call-note retention</div>' +
-    '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Three independent windows (days; 0 = disabled). <strong>Recommended SAFE setup:</strong> set Archive only, leave both Purge windows at 0 — bounds the live Sheet while preserving every note in the <em>' + esc(res.archiveTab || 'NotesArchive') + '</em> tab. Purges are <strong>irreversible PHI deletes</strong>.</div>' +
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Three independent windows (days; 0 = disabled). <strong>Recommended SAFE setup:</strong> set Archive only, leave both Purge windows at 0 — bounds the live Sheet while preserving every note in the <em>' + esc(res.archiveTab || 'NotesArchive') + '</em> tab. Purges are <strong>irreversible PHI deletes</strong>. A note still escalated stays in the live tab until it is resolved.</div>' +
     cnRetentionRowHtml_('archive', 'Archive after — move old notes to the cold tab', res.archiveDays, false) +
     cnRetentionRowHtml_('purge', 'Purge live after — delete from the live Notes tab', res.retentionDays, true) +
     cnRetentionRowHtml_('archpurge', 'Purge cold after — delete from the archive tab', res.archiveRetentionDays, true) +

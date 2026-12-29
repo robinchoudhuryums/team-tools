@@ -1100,7 +1100,7 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2234 | `node test/client/run.js` |
+| Pure harness tests | 2235 | `node test/client/run.js` |
 | DOM harness tests | 645 | `node test/client/dom/runDom.js` |
 | Visual matrix scenarios | 448 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |

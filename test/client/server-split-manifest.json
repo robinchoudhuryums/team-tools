@@ -7047,6 +7047,19 @@
     "qaUploadDamage_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "FO-28-86: the permanent note purge keeps a still-escalated note until it is resolved and counts it; the archive's last-week exception is gone with the reason for it",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "archiveOldCallNotes",
+    "archiveSheetRowsOlderThan_",
+    "purgeOldCallNotes",
+    "purgeSheetRowsOlderThan_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -11624,7 +11637,7 @@
   "archiveOldCallNotes": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "decafba420fb9c2a"
+   "sha": "ab8500b5f01af969"
   },
   "archiveOldTimesheetRows": {
    "file": "20_timeclock.js",
@@ -11634,7 +11647,7 @@
   "archiveSheetRowsOlderThan_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "61e4e182b5f4f0db"
+   "sha": "a6c8140e3c30c461"
   },
   "arraysEqual_": {
    "file": "10_core.js",
@@ -17984,7 +17997,7 @@
   "purgeOldCallNotes": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "9a107baba81daa9a"
+   "sha": "4fadebf22deafcad"
   },
   "purgeOldDiagnostics": {
    "file": "10_core.js",
@@ -17999,7 +18012,7 @@
   "purgeSheetRowsOlderThan_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "9026e73949894856"
+   "sha": "c83da4d4069b8ee4"
   },
   "qaActiveByDay_": {
    "file": "90_qa.js",
