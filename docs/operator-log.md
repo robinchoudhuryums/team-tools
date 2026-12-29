@@ -11,6 +11,12 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-29 — FO-28-86 (the permanent purge and escalated notes)
+
+Adds NO operator state, and changes nothing while the call-note purge is off, as it is by default. Only Team Tools needs a push and a New version. If the purge is ever turned on:
+- A note still escalated is kept past the window until the rep or their manager resolves it, and is deleted the next night.
+- The purge's audit row says how many it kept (`keptEscalated`). Nothing else chases them: they are on both people's logs.
+
 ## 2026-12-28 — FO-28-88 and FO-28-89 (QA's pills)
 
 Adds NO operator state. Only Team Tools needs a push and a New version. In QA, the "audio removed", "deleted" and "Skipped" pills no longer cover part of the text above or below them.
@@ -43,7 +49,7 @@ Adds NO operator state. Only Team Tools needs a push and a New version; the trig
 
 FO-28-83 is in the screenshot checks only and reaches no deployed copy. Adds NO operator state. Only Team Tools needs a push and a New version (it deploys with the 28post batches; the handbook app's copies did not change). **What the operator will notice:**
 - Log coaching opens with Minor shown as chosen. It always was; no button looked it.
-- If call-note archiving is on, a note still escalated is not archived until it is resolved. If the permanent purge is on too, it is archived in the last week before the purge would delete it.
+- If call-note archiving is on, a note still escalated is not archived until it is resolved.
 - A large recording dropped into QA is checked in a way that cannot run out of room. Nothing looks different.
 
 

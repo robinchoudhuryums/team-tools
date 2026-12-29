@@ -4407,8 +4407,9 @@ function esc_(s) {
  *  Returns the count removed. Caller holds the lock. `msOf` (QA-3, cycle 23)
  *  reads a cell as epoch ms or null (null = never deleted); it defaults to the
  *  date-string reader, and a tab of NUMBER ms cells passes its own so it shares
- *  this one deletion path — the C5 spare-row guard included. */
-function purgeSheetRowsOlderThan_(sheet, dateColIdx, cutoffMs, msOf) {
+ *  this one deletion path — the C5 spare-row guard included. `keep(row)` true
+ *  (FO-28-86) leaves an expired row where it is. */
+function purgeSheetRowsOlderThan_(sheet, dateColIdx, cutoffMs, msOf, keep) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return 0;
   const readMs = msOf || parseRetentionDateMs_;
@@ -4416,7 +4417,7 @@ function purgeSheetRowsOlderThan_(sheet, dateColIdx, cutoffMs, msOf) {
   const toDelete = [];
   for (let i = 1; i < rows.length; i++) {
     const ms = readMs(rows[i][dateColIdx]);
-    if (ms !== null && ms < cutoffMs) toDelete.push(i + 1);  // 1-based sheet row
+    if (ms !== null && ms < cutoffMs && !(keep && keep(rows[i]))) toDelete.push(i + 1);  // 1-based sheet row
   }
   // C5 (cycle 22): Sheets REFUSES to delete every non-frozen row of a grid
   // ("not possible to delete all non-frozen rows"). A purge whose cutoff covers
