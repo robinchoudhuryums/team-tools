@@ -11,7 +11,7 @@ FO-28-90 | script_tour.html | A stop may name a second tab (`also`): the Dashboa
 FO-28-90 | script_tour.html | Found while looking at the pictures, and needed for the new stops to work: a target was measured mid-scroll, so on a phone the Flags stop lit Tags, and "Your badges" was pushed off screen by the figures above it. The box is now measured once still, scrolled to again if the page grew, and followed while the stop is up
 FO-28-90 | tour-check.mjs | Fails when the light is off its target or the target is off screen; walks the what's-new runs to the end (from versions 1 and 2, three roles or sizes); three walks at a time
 
-TEST RESULTS: passed — both harnesses, lint, the manifest, handbook-copy and close-out checks, the CI screenshot gate and the tour walk. Deliberate breaks: @@BITES@@
+TEST RESULTS: passed — both harnesses, lint, the manifest, handbook-copy and close-out checks, the CI screenshot gate and the tour walk. Deliberate breaks: seven in the pins, all caught; the tour walk itself failed twice on earlier, incomplete versions of the engine change
 Scenario walk: S175 and S287 are driven by the tour walk in Chromium over fixtures: PASS. S201 and S203 (a slow view) NOT APPLICABLE here: no throttled deployment; the wait rule did not change. The editor suite was not run (no server change)
 REGRESSION RISKS: a stop waits about 60 ms longer before its card shows; a person who scrolls the page during a stop until its target is out of view is brought back to it
 INVARIANTS AT RISK: None. INV-416 amended; INV-632 and S287 added
