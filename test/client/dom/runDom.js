@@ -18974,6 +18974,7 @@ test('28post Batch B DOM: "Go to a section" takes words — the handbook is sear
   assert.deepStrictEqual(JSON.parse(JSON.stringify(p[0].args)), ['note emails', { publishedOnly: true, manualOnly: true }], 'the handbook only');
   type('trx state'); h.flushTimers();
   h.run.flushSuccess({ results: [hit('man-10-1', '10.1 2026 annual figures', 'x', '')] }, 'searchReference');   // the earlier text's answer
+  assert.ok(!rows().length && /Searching the handbook/.test(say()), 'the earlier text\'s answer is dropped');
   h.run.flushSuccess({ results: [hit('man-0-10', '0.10 Anatomy of a transaction', '0.10.2 Trx <State>', '0.10.2'), hit('man-0-10', '0.10 Anatomy of a transaction', 'again', ''), hit('kb-1', 'Hand-written', '', ''), hit('man-0-11', '0.11 Notes and email conventions', '', '')] }, 'searchReference');
   assert.deepStrictEqual(rows().map((b) => [b.getAttribute('data-kb-id'), b.getAttribute('data-kb-anchor'), b.querySelector('.kb-snip') ? b.querySelector('.kb-snip').textContent : '']),
     [['man-0-10', '0.10.2', '0.10.2 Trx <State>'], ['man-0-11', '', '']], 'one row per section at its best part, escaped, handbook only — and never the earlier answer');
@@ -19047,6 +19048,7 @@ test('28post Batch B DOM: the progress circle lists what is blank by section, re
   assert.ok(pop() && ring.getAttribute('aria-expanded') === 'true' && doc.activeElement === pop());
   const [a, b] = count().split(' / ').map(Number);
   assert.strictEqual(items().length, b - a, 'as many as the circle says are left');
+  assert.ok(b === 18 && !items().some((x) => ['3', '10', '28'].indexOf(x.getAttribute('data-key')) >= 0), 'the optional rows are in neither');
   assert.deepStrictEqual([...doc.querySelectorAll('#intk-blank-pop .intk-blank-sec')].map((x) => x.textContent).slice(0, 2), ['Demographics', 'Insurance']);
   const phone = items().find((x) => x.getAttribute('data-key') === '2'), email = items().find((x) => x.getAttribute('data-key') === '4');
   assert.ok(/Recommended/.test(phone.textContent) && !/Recommended/.test(email.textContent) && !items().some((x) => x.getAttribute('data-key') === '1'), 'marked, and an answered one is not listed');

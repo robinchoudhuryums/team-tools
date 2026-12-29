@@ -2758,7 +2758,7 @@ S147 | The intake polish — a No attestation, the light-red recommended mark, c
     - Attach two card images (Choose and paste); look at each thumbnail's ✕; remove one, re-add it
     - Preview: look at the end of the Insurance section; close; remove every image; Preview again
     - Answer "Permission to call…" No and leave "Explained mobility evaluation…" unanswered; send to yourself
-  Expected: The blank recommended row is light red with a dark-red "Strongly recommended" note, and clears when filled. Each ✕ sits whole on its thumbnail's corner. The preview shows "Insurance card images (2)" and both images after the last Insurance row, at 340px; with no image the preview has no image row. In the email the No attestation's amber box starts with ✗, the unanswered one with ○, and the card images are 340px wide in the Insurance section. Pinned by the 2026-10-19 intake pins and DOM test; the preview hash still covers the image-free body (INV-41's intake mirror).
+  Expected: The blank recommended row is light red with a dark-red "Strongly recommended" note, and clears when filled. Each ✕ sits whole on its thumbnail's corner. The preview shows "Insurance card images (2)" and both images after the last Insurance row, side by side; with no image the preview has no image row. In the email the No attestation's amber box starts with ✗, the unanswered one with ○, and the card images are 260px wide, two to a row, in the Insurance section. Pinned by the 2026-10-19 intake pins and DOM test; the preview hash still covers the image-free body (INV-41's intake mirror).
 
 S148 | The handbook reader — named steps, sticky table headers, the slideshow, the Service wrench (25post, operator 2026-10-19) | Subsystem: Client (Reference views), Manual source
   Steps:

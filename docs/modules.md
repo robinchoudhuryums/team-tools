@@ -1817,7 +1817,8 @@ says how many (and how many are open), with **Show all loaded**.
      ME and PPD Availability are a weekday × AM/PM grid with Open plus notes,
      stored as ONE string in a fixed shape that reads back into the grid
      (`intakeAvailSerialize_` / `intakeAvailParse_`, INV-390). Insurance-card
-     images are added at the bottom of the PMD/PAP form, survive Preview, and are
+     images are added in a panel straight after the PMD/PAP form's Insurance section
+     (at its bottom before 28post Batch B), survive Preview, and are
      fitted by `kbImgPrepare_` (1600 px / 1.5 MB) before they are kept. The
      note logged after a send uses the standard template (`intakeNoteFields_`).
      The Send-to picker lists the Sales and PAP teams from the CDR roster
@@ -1828,7 +1829,10 @@ says how many (and how many are open), with **Show all loaded**.
      red; the PMD/PAP preview fills an image slot the server leaves OUTSIDE the
      hashed body (`INTAKE_PREVIEW_IMG_SLOT`, `intakePreviewFillImages_`), so the
      preview shows the card images where the email will; email card images are
-     340px (`INTAKE_EMAIL_IMG_WIDTH`, with a width attribute for Outlook).
+     260px, two to a row, since 28post Batch B (340px and stacked before;
+     `intakeEmailImgGrid_`, with a width attribute for Outlook).
+     **28post Batch B (2026-12-29):** the progress circle is a button that lists
+     the questions still blank (`intakeBlankToggle_`, INV-634).
      **Cycle 28 Batch 15 (2026-12-17):** the preview keeps a copy of its
      images, and a send whose images changed behind it is refused with
      "preview again"; an image cannot be pasted while the preview is open. The
