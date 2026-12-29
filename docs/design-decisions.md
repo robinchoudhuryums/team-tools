@@ -8777,6 +8777,50 @@ pick them up without re-deriving the context.
   - **260px, two to a row, in a table of fixed halves.** They were 340px, one
     under another. The operator meant the email, not the form's thumbnails,
     which stay as they are. The preview draws the server's own grid.
+- <a id="p28-bc"></a>**28post Batch C: the insurance-card reader — several cards in a photo, any way up, plan names, photo faults, and a Medicare ID line (operator 2026-12-29).**
+  The operator: photos with several cards came back mixed or empty, "United
+  Healthcare Silver Gold Plus Plan X" as "United Healthcare", and a card in
+  portrait gave nothing at all.
+  - **The test set came first.** `test/cards` draws eighteen made-up cards and 55
+    photos of them, and runs the page's own reader over them. The reader before
+    this batch got 88 of 199 details right, seven wrong with no mark; after it,
+    193, and none wrong without a mark. Ten of the photos were drawn after the
+    tuning, to see it on layouts it was not made for: 14 of 36 before, 32 of 36 on
+    the first try (all 36 after general fixes they pointed to). Drawn cards are
+    cleaner than real ones: this compares two versions, it does not promise a rate.
+  - **The recognition model is the same.** PP-OCRv4 read the text well when it was
+    given one upright card. What failed was what it was given, and what was made
+    of its answer. So nothing new is downloaded.
+  - **A card is found by its rim, not by its text.** The table round it is
+    whatever colours reach the photo's edge; what is left and is card-shaped is
+    cut out, straightened and enlarged. Text far from any card found is read
+    separately. A photocopy has no rim: there the lines are parted, and each part
+    is read again from its own crop.
+  - **Parting needs a disagreement.** Two halves that name the same insurer and
+    number are one card's front and back. In a picture with a card's own shape the
+    bar is higher (an insurer and a number on both sides), since one card is what
+    it most likely is.
+  - **Turning is tried on a few lines first.** Text boxes taller than wide mean a
+    card on its side: both ways are tried on its seven largest lines and the better
+    one is read in full. A sideways photo took 6 to 12 seconds here against about 3.
+  - **A look-alike letter in a Medicare ID is put right by rule, and marked.** The
+    ID never uses S, L, O, I, B or Z, and some places take only a digit or only a
+    letter. Where that leaves more than one answer nothing is offered. No
+    reference picture of the card was needed: its fixed wording ("Entitled to",
+    "Con derecho a") identifies it when the title is unreadable.
+  - **"MEDICAL" is not Medi-Cal.** Insurers were matched with the spaces out, and a
+    longer list made that dangerous. Short names (Medica, UMR, HAP) match only as
+    whole words, and names that are also surnames (Molina, Clover, Kaiser) do not
+    count on a line that is only a person's name.
+  - **Photo faults are said only when something is missing.** A dark photo read in
+    full is good enough. The line names the fix, not only the fault.
+  - **The Medicare ID line is the last question of both forms.** An answer is known
+    by its question's number — in drafts, in the store, in Sent — so a question put
+    in the middle would have moved every later one. `placeAfter` says where it is
+    drawn. It is optional: the progress circle does not count it.
+  - **Not done:** reading a number under glare, or print too small to see. The bench
+    holds one of each, and the page says to retake the photo. Running the reader off the page's own
+    thread is FO-28-94.
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

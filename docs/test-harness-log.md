@@ -5851,3 +5851,11 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - `intakeImgGridInto_` loads the email's image grid into a sandbox; use it wherever `intakeDecodeImages_` is driven.
 - The DOM harness's `flushTimers` runs timers that were cleared too, so a debounced callback has to check it is still the current one. That is right in a browser as well.
 - The preview-images scenario reads the grid's numbers from the server source, so the picture cannot show another size.
+
+## 28post Batch C — the insurance-card reader (2026-12-29)
+
+- `test/cards/` is new and NOT in CI: `draw.js` draws made-up cards and photos of them, `bench.mjs` runs the page's own reader over them in Chromium. Its README says when to run it.
+- `i3-card-lines-2.json` is what the real reader returned for sixteen of those photos (`bench.mjs --lines`). `i3Ctx_()` loads the parser's helpers by name, so a new helper has to be added to its lists.
+- jsdom has no canvas, so finding and cutting out cards is pinned in Node over drawn pixel arrays (`bcPixels_`), and end to end only in the bench and the three `intake-card-photo-*` screenshots, which draw a real photo and stand in only for the reader.
+- The harness's own image stand-ins have no size; the reader falls back to one plain read for them, which keeps the older drives' call counts true.
+- Two lessons. The first longer insurer list matched "MEDICAL" on every Medicare card, and only the bench showed it. And a set you tune on stops measuring: ten photos were drawn afterwards and measured before any fix.

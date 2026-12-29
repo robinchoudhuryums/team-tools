@@ -34,6 +34,15 @@ const I3_TWO_CARDS = (function (first, second) {
     "INTAKE_STATE.pmd.images = [mk('#b23a48', 'Specimen card 1'), mk('#2b7cc9', 'Specimen card 2')]; intakeRenderGallery_('pmd'); var b = document.querySelector('[data-card-read]'); if (b) b.click(); " +
     "setTimeout(function () { var p = document.getElementById('intk-card-read'); if (p) p.scrollIntoView({ block: 'center' }); }, 300); })()";
 });
+// 28post Batch C: a photo of made-up cards drawn by test/cards/draw.js, cut out by the page's own code; the reader
+// itself (30 MB) is stood in for — each cut-out answers with what the real reader returned for that card.
+const BC_CARDS = (function (scene, names, form, then) {
+  const all = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'client', 'i3-card-lines-2.json'), 'utf8'));
+  const draw = fs.readFileSync(path.join(HERE, '..', 'cards', 'draw.js'), 'utf8');
+  return draw + "\n;(function(){ var L = " + JSON.stringify(names.map((n) => all[n] || [])) + ", n = 0; window.INTAKE_OCR_ENGINE = { read: function () { return Promise.resolve(L[Math.min(n++, L.length - 1)]); } }; " +
+    "INTAKE_STATE." + form + ".images = [CARD_BENCH.photo('" + scene + "')]; intakeRenderGallery_('" + form + "'); var b = document.querySelector('[data-card-read]'); if (b) b.click(); " +
+    "setTimeout(function () { " + (then || '') + " var p = document.getElementById('intk-card-read'); if (p) p.scrollIntoView({ block: 'start' }); }, 1200); })()";
+});
 // 28post Batch B: the PMD preview with three made-up card pictures, drawn by the page from the server's own grid.
 const B_PREVIEW_IMAGES = "(function(){ var mk = function (fill, label) { var c = document.createElement('canvas'); c.width = 1000; c.height = 630; var x = c.getContext('2d'); x.fillStyle = fill; x.fillRect(0, 0, 1000, 630); x.fillStyle = '#fff'; x.font = '54px sans-serif'; x.fillText(label, 60, 120); return c.toDataURL('image/png'); }; " +
   "INTAKE_STATE.pmd.images = [mk('#b23a48', 'Specimen front'), mk('#2b7cc9', 'Specimen back'), mk('#5b6472', 'Second card')]; INTAKE_STATE.preview = { form: 'pmd', payload: {} }; INTAKE_STATE.ppd.agents = []; INTAKE_STATE.ppd.team = []; " +
@@ -435,6 +444,9 @@ const SCENARIOS = [
   // with what the real one returned for a specimen card photo.
   ['intake-card-read-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', "(function(){ var L = " + I3_CARD_LINES + "; window.INTAKE_OCR_ENGINE = { read: function () { return Promise.resolve(L); } }; var c = document.createElement('canvas'); c.width = 320; c.height = 200; var x = c.getContext('2d'); x.fillStyle = '#2b7cc9'; x.fillRect(0, 0, 320, 200); x.fillStyle = '#fff'; x.font = '18px sans-serif'; x.fillText('Specimen card', 20, 40); INTAKE_STATE.pmd.images = [c.toDataURL('image/png')]; intakeRenderGallery_('pmd'); var b = document.querySelector('[data-card-read]'); if (b) b.click(); setTimeout(function () { var p = document.getElementById('intk-card-read'); if (p) p.scrollIntoView({ block: 'center' }); }, 300); })()", { wait: 700 }],
   ['intake-card-read-dark-mobile', { tool: 'intake', tab: 'intakePmdAccount' }, MOBILE, 'dark', '', "(function(){ var L = " + I3_CARD_LINES_UNSURE + "; window.INTAKE_OCR_ENGINE = { read: function () { return Promise.resolve(L); } }; var c = document.createElement('canvas'); c.width = 320; c.height = 200; var x = c.getContext('2d'); x.fillStyle = '#2b7cc9'; x.fillRect(0, 0, 320, 200); x.fillStyle = '#fff'; x.font = '18px sans-serif'; x.fillText('Specimen card', 20, 40); INTAKE_STATE.pmd.images = [c.toDataURL('image/png'), 'data:image/png;base64,AAAA']; intakeRenderGallery_('pmd'); var b = document.querySelector('[data-card-read]'); if (b) b.click(); setTimeout(function () { var p = document.getElementById('intk-card-read'); if (p) p.scrollIntoView({ block: 'center' }); }, 300); })()", { wait: 700 }],
+  ['intake-card-photo-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', BC_CARDS('two-stacked', ['medicare-over', 'uhcdual-side'], 'pmd'), { wait: 2200 }],
+  ['intake-card-photo-dark-mobile', { tool: 'intake', tab: 'intakePapAccount' }, MOBILE, 'dark', '', BC_CARDS('glare-over-uhcchoice', ['uhcchoice-glare'], 'pap'), { wait: 2200 }],
+  ['intake-card-photo-es-compact', { tool: 'intake', tab: 'intakePmdAccount' }, COMPACT, 'light', '', "intakeSetLang_('pmd', 'ES');" + BC_CARDS('glare-over-uhcchoice', ['uhcchoice-glare'], 'pmd', "var z = document.querySelector('[data-card-pic]'); if (z) z.click();"), { wait: 2200 }],
   ['intake-card-two-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', I3_TWO_CARDS('c-medicare/clean', 'c-humana/clean'), { wait: 700 }],
   ['intake-card-two-dark-mobile', { tool: 'intake', tab: 'intakePmdAccount' }, MOBILE, 'dark', '', I3_TWO_CARDS('c-uhc/clean', 'c-humana/clean'), { wait: 700 }],
   // 28post Batch B: the progress circle's list, over the form and (a phone) in the rail; the preview's two images side by side.

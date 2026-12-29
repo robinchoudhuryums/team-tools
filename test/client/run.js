@@ -47421,7 +47421,7 @@ test('I1: an address is warned without a state or a 5-digit ZIP (a state code, a
   assert.deepStrictEqual(i1J(ctx.intakeFmtSsn_('123 45 6789')), { value: '123-45-6789', warn: '' });
   assert.ok(/9 digits/.test(ctx.intakeFmtSsn_('12345').warn));
   assert.ok(!/-webkit-text-security|intk-ssn/.test(src), 'the SSN is not masked — the rep reads it back');
-  assert.deepStrictEqual(i1J(ctx.INTAKE_FMT_FIELDS.pmd), { 2: 'phone', 3: 'phone2', 4: 'email', 5: 'dob', 6: 'address', 8: 'insurance', 9: 'insurance', 10: 'ssn', 13: 'phone', 14: 'phone', 15: 'height', 20: 'future' });
+  assert.deepStrictEqual(i1J(ctx.INTAKE_FMT_FIELDS.pmd), { 2: 'phone', 3: 'phone2', 4: 'email', 5: 'dob', 6: 'address', 8: 'insurance', 9: 'insurance', 10: 'ssn', 13: 'phone', 14: 'phone', 15: 'height', 20: 'future', 29: 'mbi' });
   // The map's indexes name the fields they claim to (the English banks).
   const bank = (name) => { const i = src.indexOf('var ' + name + ' = {'); return vm.runInContext('(' + src.slice(i + ('var ' + name + ' = ').length, src.indexOf('};', i) + 1) + ')', vm.createContext({})).EN; };
   const pmd = bank('INTAKE_PMD_Q'), pap = bank('INTAKE_PAP_Q');
@@ -47557,14 +47557,16 @@ test('I2 drafts: the saved drafts are their own ums… key read and written in t
 
 const i3Ctx_ = () => {
   const src = fs.readFileSync(path.join(PA_WEB, 'intake/script_intake.html'), 'utf8');
-  const ctx = vm.createContext({ String, Number, Math, RegExp, Object, Array, JSON });
-  ['INTAKE_MBI_RE', 'INTAKE_CARD_LABELS', 'INTAKE_CARD_ADVANTAGE_SRC', 'INTAKE_CARD_RX', 'INTAKE_CARD_TAIL_WORDS', 'INTAKE_CARD_PAYERS', 'INTAKE_CARD_FIELDS', 'INTAKE_OCR_FILES', 'INTAKE_OCR_CDN', 'INTAKE_CARD_SURE'].forEach((n) => {
+  const ctx = vm.createContext({ String, Number, Math, RegExp, Object, Array, JSON, Uint32Array, Uint8Array, Int32Array, Float32Array, Uint8ClampedArray });
+  ['INTAKE_MBI_RE', 'INTAKE_CARD_LABELS', 'INTAKE_CARD_ADVANTAGE_SRC', 'INTAKE_CARD_RX', 'INTAKE_CARD_TAIL_WORDS', 'INTAKE_CARD_PAYERS', 'INTAKE_CARD_FIELDS', 'INTAKE_OCR_FILES', 'INTAKE_OCR_CDN', 'INTAKE_CARD_SURE',
+    'INTAKE_CARD_PLAN_WORDS', 'INTAKE_CARD_PLAN_SHORT_RE', 'INTAKE_CARD_ONE_WORD', 'INTAKE_CARD_NOT_PLAN_RE', 'INTAKE_CARD_PAYER_WORDS', 'INTAKE_CARD_PAYER_NAMES', 'INTAKE_CARD_WORDS', 'INTAKE_CARD_FAULT_TEXT'].forEach((n) => {
     const i = src.indexOf('var ' + n + ' = ');
     assert.ok(i >= 0, n);
     vm.runInContext(src.slice(i, src.indexOf(';\n', i) + 1), ctx);
   });
-  ['intakeCardRx_', 'intakeCardRows_', 'intakeCardMbiIn_', 'intakeCardMbiAt_', 'intakeCardParse_', 'intakeCardMerge_', 'intakeCardLine_',
-    'intakeCardPayerKeys_', 'intakeCardRel_', 'intakeCardGroup_', 'intakeCardHasValue_', 'intakeCardOffered_'].forEach((n) => vm.runInContext(extractFnFrom(src, n), ctx));
+  ['intakeCardRx_', 'intakeCardRows_', 'intakeCardMbiIn_', 'intakeCardMbiAt_', 'intakeFmtMbi_', 'intakeCardParse_', 'intakeCardMerge_', 'intakeCardLine_',
+    'intakeCardPayerKeys_', 'intakeCardRel_', 'intakeCardGroup_', 'intakeCardHasValue_', 'intakeCardOffered_',
+    'intakeCardPlanScore_', 'intakeCardSpaced_', 'intakeCardMaybePerson_', 'intakeCardMbiRepair_', 'intakeCardInsurer_', 'intakeCardPart_', 'intakeCardSense_', 'intakeCardFaultText_', 'intakePicFaults_', 'intakeInQuad_', 'intakeCardFind_', 'intakeCardQuad_'].forEach((n) => vm.runInContext(extractFnFrom(src, n), ctx));
   return { ctx, src };
 };
 const i3Row_ = (...texts) => ({ items: texts.map((t, i) => ({ text: t, x: i * 300, w: 250 })) });
@@ -47658,8 +47660,8 @@ test('I3a: a value is marked "check this" when the reader was unsure of one of I
   assert.strictEqual(i1J(ctx.intakeCardMerge_({ memberId: 'A1234567' }, { memberId: 'B7654321', unsure: { memberId: true } })).unsure.memberId, undefined, 'the other read\'s doubt about a value not used is dropped');
   const lines = JSON.parse(fs.readFileSync(path.join(__dirname, 'i3-card-lines.json'), 'utf8'));
   let marked = 0, values = 0;
-  Object.keys(lines).forEach((k) => { const r = i1J(ctx.intakeCardParse_(ctx.intakeCardRows_(lines[k]))); ['payer', 'memberId', 'group', 'mbi'].forEach((x) => { if (r[x]) values++; }); marked += Object.keys(r.unsure).length; });
-  assert.ok(values >= 44 && marked <= 2, 'over the real reads, at most a few correct values are marked (' + marked + ' of ' + values + ')');
+  Object.keys(lines).forEach((k) => { const r = i1J(ctx.intakeCardParse_(ctx.intakeCardRows_(lines[k]))); ['payer', 'plan', 'memberId', 'group', 'mbi'].forEach((x) => { if (r[x]) values++; }); marked += Object.keys(r.unsure).length; });
+  assert.ok(values >= 50 && marked <= 3, 'over the real reads, at most a few correct values are marked (' + marked + ' of ' + values + ')');
 });
 
 test('I3 cards: front and back merge — the first value found for a field wins; the line the field gets is Medicare + MBI, or Payer · ID · Group with only what was found — never an Rx number (driven)', () => {
@@ -47668,6 +47670,7 @@ test('I3 cards: front and back merge — the first value found for a field wins;
   assert.deepStrictEqual([m.payer, m.memberId, m.group, m.rxBin], ['Aetna', 'W123456789', '0701234', undefined]);
   assert.strictEqual(ctx.intakeCardLine_(Object.assign({ rxBin: '610502', rxPcn: 'AE' }, m)), 'Aetna · ID W123456789 · Group 0701234', 'an Rx number never reaches the line');
   assert.strictEqual(ctx.intakeCardLine_({ payer: 'Medicare', mbi: '1EG4TE5MK72' }), 'Medicare 1EG4TE5MK72');
+  assert.strictEqual(ctx.intakeCardLine_({ payer: 'Original Medicare', mbi: '1EG4TE5MK72' }), 'Original Medicare · ID 1EG4-TE5-MK72', '28post Batch C: rewording the payer does not lose the number');
   assert.strictEqual(ctx.intakeCardLine_({ memberId: '912345678' }), 'ID 912345678');
   assert.strictEqual(i1J(ctx.intakeCardMerge_({ mbi: '1EG4TE5MK72' }, { advantage: true })).mbi, '', 'an Advantage back side voids the MBI');
 });
@@ -52946,14 +52949,14 @@ testNeedsDeps(['acorn'], 'F67 (cycle 26): no client partial holds a regex LITERA
     'THE REGRESSION: a lookbehind in a regex literal — build it with new RegExp inside a try (intakeCardRx_)');
 });
 
-test('F67 (cycle 26): the card patterns are SOURCES compiled at first use — the same seven labels and the Advantage test; where the browser has no lookbehind the reader gets false, the parser returns nothing and throws nothing (driven)', () => {
+test('F67 (cycle 26): the card patterns are SOURCES compiled at first use — the labels in their order of precedence and the Advantage test; where the browser has no lookbehind the reader gets false, the parser returns nothing and throws nothing (driven)', () => {
   const { ctx, src } = i3Ctx_();
   const rx = ctx.intakeCardRx_();
-  assert.ok(rx && rx.labels.length === 7 && rx === ctx.intakeCardRx_(), 'compiled once');
-  assert.deepStrictEqual(i1J(rx.labels.map((L) => L.key)), ['rxBin', 'rxPcn', 'rxGrp', 'payerId', 'mbi', 'memberId', 'group'], 'the order is the precedence — Rx labels first, so "Rx Group" is not a group');
+  assert.ok(rx && rx.labels.length === 11 && rx === ctx.intakeCardRx_(), 'compiled once');
+  assert.deepStrictEqual(i1J(rx.labels.map((L) => L.key)), ['rxBin', 'rxPcn', 'rxGrp', 'payerId', 'mbi', 'memberId', 'altId', 'bareId', 'policyId', 'plan', 'group'], 'the order is the precedence — Rx labels first, so "Rx Group" is not a group');
   rx.labels.forEach((L, i) => {
     assert.strictEqual(L.re.source, ctx.INTAKE_CARD_LABELS[i].src, L.key + ' compiles to its source');
-    assert.ok(L.re.global && L.re.ignoreCase && /^\(\?<!\[a-z\]\)/.test(L.re.source), L.key + ': global, case-blind, and not after a letter');
+    assert.ok(L.re.global && L.re.ignoreCase && /^\(\?<!\[a-z/.test(L.re.source), L.key + ': global, case-blind, and not after a letter');
   });
   const hit = (key, text) => { const L = rx.labels.filter((x) => x.key === key)[0]; L.re.lastIndex = 0; return L.re.test(text); };
   assert.ok(hit('rxBin', 'Rx BIN 610502') && !hit('rxBin', 'cabin 610502'), '"not after a letter" still holds');
@@ -52981,12 +52984,12 @@ test('F21 (cycle 26): the attached images are grouped into CARDS before anything
   const G = (ks) => i1J(ctx.intakeCardGroup_(ks.map((k) => (k ? i1J(R[k]) : null)))).map((c) => c.images.join('+') + ' ' + ctx.intakeCardLine_(c.fields));
   assert.deepStrictEqual(G(['c-medicare/clean', 'c-bcbs/clean', 'c-humana/clean', 'c-uhc/clean']), [
     '1 Medicare 1EG4TE5MK72',
-    '2 BlueCross BlueShield of Texas · ID XOF923456781 · Group 028914',
+    '2 BlueCross BlueShield of Texas Blue Choice PPO · ID XOF923456781 · Group 028914',
     '3 Humana Gold Plus (HMO) · ID H71938642 · Group X1234005',
-    '4 UnitedHealthcare · ID 912345678 · Group 0701234'], 'four cards, four suggestions');
-  assert.deepStrictEqual(G(['c-medicare/clean', 'c-humana/small', 'c-medicare/rough']), ['1+3 Medicare 1EG4TE5MK72', '2 Humana Gold Plus(HMO) · ID H71938642 · Group X1234005'],
+    '4 UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234'], 'four cards, four suggestions');
+  assert.deepStrictEqual(G(['c-medicare/clean', 'c-humana/small', 'c-medicare/rough']), ['1+3 Medicare 1EG4TE5MK72', '2 Humana Gold Plus (HMO) · ID H71938642 · Group X1234005'],
     'THE REGRESSION: a plan card beside the Medicare card voided the MBI and the plan\'s line was offered alone');
-  assert.deepStrictEqual(G(['c-humana/clean', 'c-uhc/clean', 'c-humana/phone']), ['1+3 Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', '2 UnitedHealthcare · ID 912345678 · Group 0701234'],
+  assert.deepStrictEqual(G(['c-humana/clean', 'c-uhc/clean', 'c-humana/phone']), ['1+3 Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', '2 UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234'],
     'a second photo of a card joins it, wherever it comes in the row');
   assert.deepStrictEqual(G(['c-bcbs/phone', null, 'c-uhc/rough']).map((x) => x.split(' ')[0]), ['1', '3'], 'an image that could not be read keeps its number out of every card');
   const wrong = [];
@@ -65276,6 +65279,192 @@ test('FO-28-88 + FO-28-89: the "audio removed" / "deleted" pill and the status p
   assert.ok(!/display:/.test(rule('.qa-gone-pill.soon')), 'one rule says how the pill sits');
   const cell = src.slice(src.indexOf("key: 'name', label: 'Recording'"), src.indexOf("key: 'agent', label: 'Agent'"));
   assert.ok(cell.includes("? ' <span class=\"qa-gone-pill\">audio removed</span>'"), 'the space is where it wraps, and the gap when it does not');
+});
+
+// ── 28post Batch C — the insurance-card reader ──────────────────────────────
+console.log('\n28post Batch C — the insurance-card reader: several cards, any way up, plan names, photo faults');
+// i3-card-lines-2.json: what the REAL reader returned for made-up cards drawn by test/cards (test/cards/bench.mjs --lines).
+const bcLines_ = () => JSON.parse(fs.readFileSync(path.join(__dirname, 'i3-card-lines-2.json'), 'utf8'));
+const bcParse_ = (ctx, lines) => i1J(ctx.intakeCardParse_(ctx.intakeCardRows_(lines)));
+
+test('28post Batch C: the line offered carries the PLAN\'s name, and an ID is found under the names cards give it — over the real reader\'s output for made-up cards of fourteen layouts (driven)', () => {
+  const { ctx } = i3Ctx_(), L = bcLines_();
+  const want = {
+    'uhcdual-side': 'UHC Dual Complete TX-S014 (HMO-POS D-SNP) · ID 914258306-00 · Group 98231',
+    aetna: 'Aetna Medicare Premier Plus (PPO) · ID 101384620800',
+    cigna: 'Cigna Healthcare Open Access Plus · ID U47308165 · Group 3341209',
+    supplement: 'Mutual of Omaha Medicare Supplement Insurance-Plan G · ID 40817265',
+    marketplace: 'ambetter. Clear Silver 201 with Select Providers · ID U9045512770-2',
+    kaiser: 'KAISER · ID 18842207', molina: 'Molina Healthcare of Texas · ID 7734021958', umr: 'UMR UnitedHealthcare Options PPO · ID 15820476 · Group 76-411902',
+    wellcare: 'Wellcare Giveback Open (PPO) · ID 32087714', medicaid: 'Superior HealthPlan STAR+PLUS Medicaid · ID 527904116',
+    'medicare-over': 'Medicare 1EG4TE5MK72', 'medicare-blur': 'Medicare 1EG4TE5MK72', 'uhcchoice-glare': 'UnitedHealthcare Choice Plus · Group 755870',
+  };
+  const got = {};
+  Object.keys(want).forEach((k) => { got[k] = ctx.intakeCardLine_(bcParse_(ctx, L[k])); });
+  assert.deepStrictEqual(got, want);
+  const aarp = bcParse_(ctx, L.aarp);
+  assert.ok(/^AARP/.test(aarp.payer) && aarp.memberId === '318726405-11' && /MEDICARE SUPPLEMENT/i.test(aarp.plan), 'the insurer named "insured by" is not whose card it is: ' + JSON.stringify(aarp));
+  assert.strictEqual(bcParse_(ctx, L['medicare-blur']).unsure.mbi, true, 'a number put right by the ID\'s own rule is marked to check');
+});
+
+test('28post Batch C: which number is the member ID — "Member ID" first, then a Medicaid / record number, a bare "ID", a policy number; a PCP or payer ID never (driven)', () => {
+  const { ctx } = i3Ctx_(), P = (...rows) => i1J(ctx.intakeCardParse_(rows));
+  assert.strictEqual(P(i3Row_('Medicaid ID: 527904116'), i3Row_('Member ID: H71938642')).memberId, 'H71938642');
+  assert.strictEqual(P(i3Row_('Policy Number: 40817265'), i3Row_('Medicaid ID: 527904116')).memberId, '527904116');
+  assert.strictEqual(P(i3Row_('Policy Number: 40817265'), i3Row_('ID: W12345678')).memberId, 'W12345678');
+  assert.strictEqual(P(i3Row_('PCP ID: 1234567890')).memberId, '', 'a doctor\'s ID');
+  assert.strictEqual(P(i3Row_('Member lD: H71938642')).memberId, 'H71938642', 'a capital I read as l');
+  assert.strictEqual(P(i3Row_('ldentification #: 7734021958')).memberId, '7734021958');
+  assert.strictEqual(P(i3Row_('Membership Number: 318726405-11')).memberId, '318726405-11');
+  const f = P(i3Row_('Medicaid ID: 527904116'));
+  assert.deepStrictEqual(['altId', 'bareId', 'policyId'].filter((k) => k in f), [], 'only a member ID is handed on');
+});
+
+test('28post Batch C: the insurer and plan are one name with neither said twice; a generic line is no plan; dropped spaces are put back; a person who shares an insurer\'s name is not the insurer (driven)', () => {
+  const { ctx } = i3Ctx_(), P = (...rows) => i1J(ctx.intakeCardParse_(rows)), I = (payer, plan) => ctx.intakeCardInsurer_({ payer, plan });
+  assert.strictEqual(I('aetna', 'Aetna Medicare Premier Plus (PPO)'), 'Aetna Medicare Premier Plus (PPO)');
+  assert.strictEqual(I('UnitedHealthcare', 'Choice Plus'), 'UnitedHealthcare Choice Plus');
+  assert.strictEqual(I('Humana Gold Plus (HMO)', 'Gold Plus'), 'Humana Gold Plus (HMO)');
+  assert.deepStrictEqual([I('Aetna', ''), I('', 'Gold Plus'), I('', '')], ['Aetna', 'Gold Plus', '']);
+  assert.strictEqual(P(i3Row_('Humana'), i3Row_('A Medicare Advantage Plan')).plan, '', 'what kind, not which one');
+  assert.strictEqual(P(i3Row_('Aetna'), i3Row_('PCP: Premier Clinic 555-010-0100')).plan, '', 'a line with a phone number');
+  const Sp = (t) => ctx.intakeCardSpaced_(t);
+  assert.deepStrictEqual(['UnitedHealthcareChoicePlus', 'HUMANAGOLDPLUS(HMO)', 'ClearSilver201withSelectProviders', 'BlueCross BlueShield', 'MOLINA', 'Aetna Medicare Premier Plus (PPO)'].map(Sp),
+    ['UnitedHealthcare Choice Plus', 'HUMANA GOLD PLUS (HMO)', 'Clear Silver 201 with Select Providers', 'BlueCross BlueShield', 'MOLINA', 'Aetna Medicare Premier Plus (PPO)']);
+  let f = P(i3Row_('Member: MARIA MOLINA'), i3Row_('MARIA MOLINA'), i3Row_('Aetna'));
+  assert.deepStrictEqual([f.payer, f.unsure.payer], ['Aetna', undefined], 'the member\'s surname is Molina; the insurer is Aetna');
+  f = P(i3Row_('MARIA MOLINA'));
+  assert.ok(!f.payer || f.unsure.payer === true, 'with nothing better it is marked, never plain');
+  assert.deepStrictEqual(['MEDICAL (PART B)', 'medicare', 'optical'].map((t) => i1J(ctx.intakeCardPayerKeys_(t))), [[], [], []], 'THE REGRESSION: "MEDICAL" on every Medicare card was read as Medi-Cal');
+  assert.deepStrictEqual(i1J(ctx.intakeCardPayerKeys_('Medica Choice')), ['medica'], 'a short name as a word of its own');
+});
+
+test('28post Batch C: a Medicare ID with a look-alike letter is put right only by the ID\'s own rule, only on a card with Medicare\'s fixed wording, and is always marked (driven)', () => {
+  const { ctx } = i3Ctx_(), P = (...rows) => i1J(ctx.intakeCardParse_(rows)), R = (t) => ctx.intakeCardMbiRepair_(t);
+  assert.strictEqual(R('1EG4-TES-MK72'), '1EG4TE5MK72', 'S is never used: it was a 5');
+  assert.strictEqual(R('IEG4TE5MK7Z'), '1EG4TE5MK72', 'I and Z');
+  assert.strictEqual(R('1E64TE5MK72'), '1E64TE5MK72', 'the third place takes either, so it is left alone');
+  assert.strictEqual(R('1EG4TE5M672'), '1EG4TE5MG72', 'a place only a letter can stand in');
+  assert.strictEqual(R('1SG4-TE5-MK72'), '', 'S in a letter\'s place cannot be told: nothing is offered');
+  assert.deepStrictEqual([R('1EG4TE5MK7'), R(''), R(null), R('HOSPITALPARTA')], ['', '', '', '']);
+  let f = P(i3Row_('MEDICARE HEALTH INSURANCE'), i3Row_('1EG4-TES-MK72'));
+  assert.deepStrictEqual([f.payer, f.mbi, f.unsure.mbi], ['Medicare', '1EG4TE5MK72', true]);
+  f = P(i3Row_('Aetna'), i3Row_('Medicare'), i3Row_('1EG4-TES-MK72'));
+  assert.strictEqual(f.mbi, '', 'no fixed wording: a plan\'s own number is not turned into a Medicare ID');
+  f = P(i3Row_('XXDICARX'), i3Row_('Entitled to/Con derecho a'), i3Row_('1EG4-TE5-MK72'));
+  assert.deepStrictEqual([f.payer, f.mbi, f.unsure.mbi], ['Medicare', '1EG4TE5MK72', undefined], 'known by its wording when the title is unreadable');
+  f = P(i3Row_('Humana Medicare Advantage'), i3Row_('Entitled to'), i3Row_('1EG4-TES-MK72'));
+  assert.strictEqual(f.mbi, '', 'never from an Advantage card');
+});
+
+test('28post Batch C: two cards read as one sheet are parted into two — side by side or stacked — and one card is never cut (driven over the real reads)', () => {
+  const { ctx } = i3Ctx_(), L = bcLines_(), L1 = JSON.parse(fs.readFileSync(path.join(__dirname, 'i3-card-lines.json'), 'utf8'));
+  const part = (lines, loose) => i1J(ctx.intakeCardPart_(lines, 0, loose)).map((p) => bcParse_(ctx, p));
+  let two = part(L['paper-stacked'], true);
+  assert.deepStrictEqual(two.map((f) => ctx.intakeCardInsurer_(f)), ['UnitedHealthcare Choice Plus', 'Aetna Medicare Premier Plus (Ppo)'], 'stacked: each its own insurer (each is then read again, larger)');
+  assert.strictEqual(two[0].memberId, '902114478');
+  two = part(L['paper-beside'], true);
+  assert.deepStrictEqual(two.map((f) => f.group).sort(), ['0482951', '3341209'], 'side by side: neither card\'s group beside the other\'s');
+  assert.ok(two.length === 2 && two.some((f) => f.memberId === 'ZGP813552907' && /BlueCross/.test(f.payer)));
+  const cut = [];
+  Object.keys(L).filter((k) => !/^paper/.test(k)).forEach((k) => [true, false].forEach((loose) => { if (part(L[k], loose).length !== 1) cut.push(k + ' ' + loose); }));
+  Object.keys(L1).forEach((k) => [true, false].forEach((loose) => { if (part(L1[k], loose).length !== 1) cut.push(k + ' ' + loose); }));
+  assert.deepStrictEqual(cut, [], 'no single card of the thirty-one reads is parted');
+  const down = (l, by) => Object.assign({}, l, { y: l.y + by });
+  assert.strictEqual(part(L.wellcare.concat(L.wellcare.map((l) => down(l, 900))), true).length, 1, 'the same card twice on a sheet is one card: both halves carry its number');
+  assert.strictEqual(part(L.wellcare.concat(L.umr.map((l) => down(l, 900))), true).length, 2);
+  assert.deepStrictEqual([i1J(ctx.intakeCardPart_(null, 0, true)), i1J(ctx.intakeCardPart_([], 0, true))], [[[]], [[]]]);
+});
+
+// A table with cards on it, drawn as pixels. cards: [cx, cy, long side, turn in degrees]
+const bcPixels_ = (w, h, table, cards) => {
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let c = table;
+    cards.forEach(([cx, cy, len, deg, fill]) => {
+      const a = -deg * Math.PI / 180, dx = x - cx, dy = y - cy, u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(u) <= len / 2 && Math.abs(v) <= len / 1.586 / 2) c = fill || [240, 240, 244];
+    });
+    px.set([c[0], c[1], c[2], 255], (y * w + x) * 4);
+  }
+  return px;
+};
+test('28post Batch C: the cards in a photo are found by their edges — one, two side by side, a turned one, one on its end — and a bare table, or something not card-shaped, is not a card (driven over drawn pixels)', () => {
+  const { ctx } = i3Ctx_(), wood = [140, 98, 62];
+  const find = (cards, w, h) => i1J(ctx.intakeCardFind_(bcPixels_(w || 360, h || 270, wood, cards), w || 360, h || 270));
+  const mid = (q) => [0, 1].map((k) => Math.round(q.reduce((s, p) => s + (k ? p.y : p.x), 0) / 4));
+  const near = (q, x, y) => { const m = mid(q); return Math.abs(m[0] - x) <= 4 && Math.abs(m[1] - y) <= 4; };
+  let q = find([[180, 135, 220, 0]]);
+  assert.ok(q.length === 1 && near(q[0], 180, 135), JSON.stringify(q));
+  const long = Math.hypot(q[0][1].x - q[0][0].x, q[0][1].y - q[0][0].y);
+  assert.ok(Math.abs(long - 220) < 11, 'its top edge is the card\'s own length (' + long + ')');
+  q = find([[95, 135, 150, 0], [265, 135, 150, 0]]);
+  assert.ok(q.length === 2 && q.some((c) => near(c, 95, 135)) && q.some((c) => near(c, 265, 135)), 'two');
+  q = find([[180, 135, 200, 12]]);
+  assert.ok(q.length === 1 && near(q[0], 180, 135), 'turned 12 degrees');
+  q = find([[135, 180, 220, 90]], 270, 360);
+  assert.ok(q.length === 1 && near(q[0], 135, 180), 'standing on its end');
+  assert.deepStrictEqual(find([]), [], 'a bare table');
+  assert.strictEqual(ctx.intakeInQuad_([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 6 }, { x: 0, y: 6 }], 5, 3), true);
+  assert.strictEqual(ctx.intakeInQuad_([{ x: 0, y: 6 }, { x: 10, y: 6 }, { x: 10, y: 0 }, { x: 0, y: 0 }], 11, 3), false, 'either way round');
+});
+
+test('28post Batch C: what is wrong with a photo is measured — small, dark, glare, blurry — and a sharp one has nothing wrong (driven over drawn pixels)', () => {
+  const { ctx } = i3Ctx_(), w = 240, h = 150;
+  const page = (paper, ink, soft) => { const g = new Float32Array(w * h).fill(paper); for (let y = 20; y < 130; y += 16) for (let x = 20; x < 200; x += 9) for (let j = 0; j < 9; j++) for (let i = -soft; i < 3 + soft; i++) { const out = i < 0 ? -i : i > 2 ? i - 2 : 0; g[(y + j) * w + x + i] = Math.min(g[(y + j) * w + x + i], ink + (paper - ink) * out / (soft + 1)); } return g; };
+  const F = (g, px) => i1J(ctx.intakePicFaults_(g, w, h, px || 24));
+  assert.deepStrictEqual(F(page(225, 30, 0)), [], 'sharp, even, large enough');
+  assert.deepStrictEqual(F(page(225, 30, 0), 8), ['small']);
+  assert.deepStrictEqual(F(page(80, 12, 0)), ['dark']);
+  const g = page(225, 30, 0); for (let y = 40; y < 100; y++) for (let x = 60; x < 150; x++) g[y * w + x] = 255;
+  assert.deepStrictEqual(F(g), ['glare'], 'a blown-out patch on a card that is not itself that white');
+  assert.deepStrictEqual(F(page(255, 30, 0)), [], 'a scan is white all over: not glare');
+  const b = page(225, 30, 0), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const yy = y + j, xx = x + i; if (yy >= 0 && yy < h && xx >= 0 && xx < w) { s += b[yy * w + xx]; n++; } } out[y * w + x] = s / n; }
+  assert.deepStrictEqual(F(out), ['blur']);
+  assert.deepStrictEqual(i1J(ctx.intakePicFaults_(new Float32Array(4), 2, 2, 0)), []);
+  // Said only when the read came out short; one thing to fix per photo; in the form's language.
+  const T = (card, es) => ctx.intakeCardFaultText_(card, es), ph = [{ image: 2, faults: ['small', 'blur'] }, { image: 2, faults: ['dark'] }, { image: 3, faults: [] }];
+  assert.strictEqual(T({ fields: { payer: 'Aetna', memberId: 'W1' }, photos: ph }), '', 'read in full: nothing to say');
+  assert.ok(/^Image 2: the card is small in the photo — move closer[^.]*\.$/.test(T({ fields: { payer: 'Aetna' }, photos: ph })));
+  assert.ok(/^Image 2:/.test(T({ fields: { payer: 'Aetna', memberId: 'W1', unsure: { memberId: true } }, photos: ph })), 'or a value was doubtful');
+  assert.ok(/^Imagen 2: la tarjeta sale pequeña/.test(T({ fields: {}, photos: ph }, true)));
+  assert.deepStrictEqual([T(null), T({ fields: {}, photos: [{ image: 1, faults: ['nonsense'] }] })], ['', '']);
+  const X = ctx.INTAKE_CARD_FAULT_TEXT; assert.deepStrictEqual(Object.keys(X.EN), Object.keys(X.ES));
+});
+
+test('28post Batch C: several cards from ONE image are several suggestions, each naming that image once and keeping its pictures; a front and back in one photo are one (driven)', () => {
+  const { ctx } = i3Ctx_(), G = (r) => i1J(ctx.intakeCardGroup_(r));
+  let c = G([{ payer: 'Aetna', memberId: 'W1', image: 1, pic: 'a' }, { payer: 'Cigna', memberId: 'U1', image: 1, pic: 'b', faults: ['blur'] }, { group: 'G7', image: 2, pic: 'c' }]);
+  assert.deepStrictEqual(c.map((x) => [ctx.intakeCardLine_(x.fields), x.images, x.photos]), [['Aetna · ID W1', [1], [{ image: 1, pic: 'a', faults: [] }]], ['Cigna · ID U1 · Group G7', [1, 2], [{ image: 1, pic: 'b', faults: ['blur'] }, { image: 2, pic: 'c', faults: [] }]]]);
+  assert.ok(c.every((x) => !('pic' in x.fields) && !('faults' in x.fields)), 'a picture is the card\'s, never one of its values');
+  c = G([{ payer: 'Aetna', memberId: 'W1', image: 4 }, { payer: 'Aetna', group: 'G7', image: 4 }]);
+  assert.deepStrictEqual([c.length, c[0].images], [1, [4]]);
+});
+
+test('28post Batch C (C6): the optional Medicare ID is the LAST question of both account banks — so no question\'s number moved — and is drawn after the secondary insurance on the form and in the email; blank, it is left out of the email; the client and server agree', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'intake/script_intake.html'), 'utf8');
+  const cli = vm.createContext({ String, Object }); vm.runInContext(extractFnFrom(src, 'intakeAcctOrder_'), cli);
+  [['PMD', 29], ['PAP', 28]].forEach(([form, at]) => {
+    const B = vm.runInNewContext('(' + extractClientObject('intake/script_intake.html', 'INTAKE_' + form + '_Q') + ')'), C = vm.runInNewContext('(' + extractClientObject('intake/script_intake.html', 'INTAKE_' + form + '_CLIENT') + ')'), S = vm.runInNewContext('(' + extractConstObject('Code.js', 'INTAKE_' + form + '_LAYOUT') + ')');
+    assert.deepStrictEqual([B.EN.length - 1, B.ES.length - 1, C.mbi], [at, at, at], form);
+    assert.ok(/Medicare ID/.test(B.EN[at]) && /ID de Medicare/.test(B.ES[at]) && /^Other Notes$/.test(B.EN[C.notes]));
+    assert.deepStrictEqual([i1J(C.placeAfter), i1J(S.PLACE_AFTER), i1J(S.OMIT_BLANK_ROWS)], [{ [at]: 9 }, { [at]: 9 }, [at]]);
+    assert.ok(C.secondary.indexOf(at) >= 0 && S.SECONDARY_QUESTION_ROWS.indexOf(at) >= 0 && S.MONO_ROWS.indexOf(at) >= 0, 'optional: the progress circle does not count it');
+    const ctx = b10Ctx_(['intakeAcctRowsEn_', 'intakeBuildAcctBodyHtml_', 'intakeSectionRowHtml_', 'intakeNotesBoxHtml_'], { CN_EMAIL_PALETTE: {}, esc_: String,
+      INTAKE_PMD_LAYOUT: S, INTAKE_PAP_LAYOUT: S, INTAKE_PMD_Q_EN: B.EN, INTAKE_PAP_Q_EN: B.EN });
+    const rows = b10J(ctx.intakeAcctRowsEn_(form, { 9: 'Aetna', [at]: '1EG4-TE5-MK72' })), order = rows.map((r) => r.qIndex);
+    assert.deepStrictEqual(order, i1J(cli.intakeAcctOrder_(B.EN.length, C.placeAfter)), 'the form and the email in one order');
+    assert.deepStrictEqual(order.slice(9, 12), [9, at, 10]); assert.strictEqual(new Set(order).size, B.EN.length, 'every question once');
+    const html = ctx.intakeBuildAcctBodyHtml_(rows, S, ''); assert.ok(html.includes('1EG4-TE5-MK72') && html.includes(B.EN[at]));
+    assert.ok(!ctx.intakeBuildAcctBodyHtml_(b10J(ctx.intakeAcctRowsEn_(form, {})), S, '').includes('Medicare ID'), 'blank: no line');
+  });
+  assert.deepStrictEqual(i1J(cli.intakeAcctOrder_(3, null)), [0, 1, 2]);
+  const { ctx } = i1Ctx_(); vm.runInContext(extractFnFrom(src, 'intakeFmtMbi_'), ctx);
+  const M = (v) => i1J(ctx.intakeFmtMbi_(v));
+  ['1eg4te5mk72', '1EG4 TE5 MK72', 'Medicare 1EG4-TE5-MK72', 'MBI: 1EG4TE5MK72'].forEach((v) => assert.deepStrictEqual(M(v), { value: '1EG4-TE5-MK72', warn: '' }, v));
+  assert.ok(M('H71938642').value === 'H71938642' && /11 letters and numbers/.test(M('H71938642').warn), 'anything else is left as typed and asked about');
+  assert.deepStrictEqual(M('  '), { value: '', warn: '' });
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

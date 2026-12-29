@@ -31,6 +31,7 @@ lines, or by line length, which is how it silted next (Cycle 28 F75).
 | [`.cycle/HISTORY.md`](.cycle/HISTORY.md) | Closed-cycle STATE blocks, newest first | Reconstructing a past cycle |
 | [`PROJECT_HEALTH.md`](PROJECT_HEALTH.md) | Current Standing + Score History | `/health-pulse`, portfolio reporting |
 | [`test/client/README.md`](test/client/README.md) | How the Node + DOM harnesses work | Writing or debugging a pin |
+| [`test/cards/README.md`](test/cards/README.md) | Measuring the insurance-card reader on made-up cards | Before changing the reader |
 | [`test/visual/README.md`](test/visual/README.md) | How the visual matrix works | Before a `/broad-scan`'s Visual Audit Stage |
 | [`docs/test-harness-log.md`](docs/test-harness-log.md) | What each batch added to each harness; the editor-test hazards; the fixture rules | A pin's history, or why a harness rule exists |
 | [`docs/deployment.md`](docs/deployment.md) · [`docs/handbook-app.md`](docs/handbook-app.md) | Blue-green: the dev instance alongside prod · the handbook app: how it is built, what it writes, deploying | Standing up the DEV project · touching `handbook-app/` |
@@ -657,6 +658,7 @@ for the reasoning, which is usually the part that matters.
 - [28post X5: a manager replaces audio the mailbox no longer has — the new pieces stored whole first, then changed over in one write](docs/design-decisions.md#p28-x5)
 - [28post Batch A: an unanswered Dept Request closes after 30 days as "no confirmation", never a resolve; the email names what is new](docs/design-decisions.md#p28-ba)
 - [28post Batch B: deletes say so, "Go to a section" takes words, the progress circle lists what is blank, card images two to a row](docs/design-decisions.md#p28-bb)
+- [28post Batch C: each card in a photo cut out and read alone, any way up; plan names; a Medicare ID line; measured on made-up cards](docs/design-decisions.md#p28-bc)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)
@@ -1102,9 +1104,9 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2246 | `node test/client/run.js` |
-| DOM harness tests | 651 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 460 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2255 | `node test/client/run.js` |
+| DOM harness tests | 655 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 463 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 67 | `'Admin access required.'` in the server source |
 | Manager-gated endpoints | 126 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
@@ -1112,8 +1114,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 17 | `TRIGGER_GROUPS` |
 | localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 614 | `.cycle/config.md` |
-| Regression scenarios (S*) | 284 | `.cycle/config.md` |
+| Invariant library entries | 615 | `.cycle/config.md` |
+| Regression scenarios (S*) | 285 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

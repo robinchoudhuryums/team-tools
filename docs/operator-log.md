@@ -11,6 +11,17 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-29 — 28post Batch C (the insurance-card reader)
+
+Adds NO operator state, and downloads nothing new. Only Team Tools needs a push and a New version. **What people will notice:**
+- A photo with several cards gives one suggestion per card, each with its picture beside it. Cards photographed sideways, upside down or printed on end are read; those take several seconds.
+- The plan's own name is in the line ("UHC Dual Complete TX-S014 (HMO-POS D-SNP)"), in a new Plan box.
+- Each card has Primary insurance, Secondary insurance, Medicare ID (only when it has one) and Don't use.
+- PMD and PAP have a new optional line under the secondary insurance, "Medicare ID# (MBI), if the patient also has one". It is in the email only when filled in, so tell whoever receives those emails to expect it.
+- When a photo is too blurry, dark, shiny or small to read in full, the page says what to do about it.
+
+Every value still has to be checked against the card. **Please test with real cards (S290): the measurements were made on drawn ones.**
+
 ## 2026-12-29 — 28post Batch B (Reference and Intake, small fixes)
 
 Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** delete buttons say "Deleting…"; "Go to a section" takes words as well as numbers; the Intake progress circle opens a list of what is still blank; the insurance-card image box sits right after the Insurance section instead of at the bottom; the card images in the intake email are smaller, two to a row.

@@ -2553,6 +2553,7 @@ const INTAKE_PMD_Q_EN = [
     "If so please provide appointment details",
     "Explained mobility evaluation with doctor is needed for insurance purposes and that we will send MDO paperwork to be filled out during the appointment to be sent back to us",
     "Permission to call & schedule Mobility Evaluation with MDO?", "ME Availability", "PPD Availability", "Other Notes",
+    "Medicare ID# (MBI), if the patient also has one",
 ];
 const INTAKE_PAP_Q_EN = [
     "Demographics", "Patient Full Name", "Patient Primary Contact Phone #", "Secondary Contact Ph#", "Patient Email Address", "DOB", "Home Address",
@@ -2562,6 +2563,7 @@ const INTAKE_PAP_Q_EN = [
     "What kind of mask are you using (make/model/size)?", "Looking for Machine, PAP Supplies, or Both?", "Have you done a Sleep Study in the past?",
     "If so please provide Sleep Study details (approx. date & provider details)",
     "Informed that we will reach out to MDO for the information required by insurance, and work with both to process your order efficiently.", "Other Notes",
+    "Medicare ID# (MBI), if the patient also has one",
 ];
 // Per-form structural layout (0-based FORM_RANGE row index → role). Ported from
 // the bound tool's AC_CONFIG / PAP_CONFIG. The question LABELS come from the
@@ -2571,20 +2573,25 @@ const INTAKE_PAP_Q_EN = [
 const INTAKE_PMD_LAYOUT = {
   HEADER_ROWS:             [1, 8, 12, 22],          // 1-based offset rows (matches original HEADER_ROWS check i+1)
   CHECKBOX_ROWS:           [22, 24, 25],
-  SECONDARY_QUESTION_ROWS: [3, 10, 19, 20, 23, 26, 28], // 0-based; index 3 is the secondary phone (was 2, the primary — 2026-10-16)
+  SECONDARY_QUESTION_ROWS: [3, 10, 19, 20, 23, 26, 28, 29], // 0-based; index 3 is the secondary phone (was 2, the primary — 2026-10-16)
   CHECKBOX_WARN_ROWS:      [22],                     // amber check instead of green
   CONDITIONAL_FORMATTING_ROWS: {},
   // 25post B7 (0-based) — mirrored from the client's attest / avail / notes.
   ATTEST_ROWS:             [24, 25],
   AVAIL_ROWS:              [26, 27],
   NOTES_ROW:               28,
-  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14],   // phones, DOB, member IDs, SSN
+  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14, 29],   // phones, DOB, member IDs, SSN
+  // 28post Batch C (C6): the optional Medicare ID sits at the END of the bank, so
+  // no question's index moved, and is drawn after the secondary insurance. Left
+  // out of the email when blank. Mirrored from the client's placeAfter / mbi.
+  PLACE_AFTER:             { 29: 9 },
+  OMIT_BLANK_ROWS:         [29],
   IMAGES_BEFORE_ROW:       11,   // the Clinical header — images close the Insurance section
 };
 const INTAKE_PAP_LAYOUT = {
   HEADER_ROWS:             [1, 8, 12, 19],
   CHECKBOX_ROWS:           [24, 26],
-  SECONDARY_QUESTION_ROWS: [3, 10, 20, 21, 22, 25, 27],
+  SECONDARY_QUESTION_ROWS: [3, 10, 20, 21, 22, 25, 27, 28],
   CHECKBOX_WARN_ROWS:      [],
   // 2nd-pass email_styling.md: green=accentSoft/accentDeep, amber=warnSoft/warnDeep.
   CONDITIONAL_FORMATTING_ROWS: {
@@ -2594,7 +2601,9 @@ const INTAKE_PAP_LAYOUT = {
   ATTEST_ROWS:             [26],
   AVAIL_ROWS:              [],
   NOTES_ROW:               27,
-  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14],
+  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14, 28],
+  PLACE_AFTER:             { 28: 9 },
+  OMIT_BLANK_ROWS:         [28],
   IMAGES_BEFORE_ROW:       11,
 };
 // ── Isolated spreadsheet + config getters (Script Property first) ──────────

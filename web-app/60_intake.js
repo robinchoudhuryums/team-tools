@@ -1210,16 +1210,21 @@ function intakeAcctRowsEn_(formType, answers) {
   const qs = formType === 'PAP' ? INTAKE_PAP_Q_EN : INTAKE_PMD_Q_EN;
   const layout = formType === 'PAP' ? INTAKE_PAP_LAYOUT : INTAKE_PMD_LAYOUT;
   const a = answers || {};
-  const rows = [];
-  for (let i = 0; i < qs.length; i++) {
+  const rows = [], after = layout.PLACE_AFTER || {}, order = [];
+  for (let i = 0; i < qs.length; i++) {   // the client's intakeAcctOrder_: a question named in PLACE_AFTER follows the one it names
+    if (after[i] != null) continue;
+    order.push(i);
+    Object.keys(after).forEach(function (k) { if (after[k] === i) order.push(Number(k)); });
+  }
+  order.forEach(function (i) {
     const label = String(qs[i] || '');
-    if (layout.HEADER_ROWS.indexOf(i + 1) >= 0) { rows.push({ qIndex: i, label: label, isHeader: true }); continue; }
+    if (layout.HEADER_ROWS.indexOf(i + 1) >= 0) { rows.push({ qIndex: i, label: label, isHeader: true }); return; }
     const v = a[i] != null ? a[i] : a[String(i)];
     rows.push({ qIndex: i, label: label, value: (v == null ? '' : String(v)),
                 // I8 (cycle 22): SECONDARY_QUESTION_ROWS is 0-based, as the body
                 // builder reads it (only HEADER_ROWS is 1-based).
                 isSecondary: layout.SECONDARY_QUESTION_ROWS.indexOf(i) >= 0 });
-  }
+  });
   return rows;
 }
 /** PURE (25post B7) — the PPD rows grouped the way the email draws them
@@ -1484,6 +1489,7 @@ function intakeBuildAcctBodyHtml_(rows, layout, imagesHtml) {
       html += intakeSectionRowHtml_(label);
       return;
     }
+    if (!answerRaw && (layout.OMIT_BLANK_ROWS || []).indexOf(i) >= 0) return;   // an optional line nobody filled in
     if (i === layout.NOTES_ROW) { notesHtml = intakeNotesBoxHtml_(r.label || 'Other Notes', answerRaw); return; }
     if (attest.indexOf(i) >= 0) {
       const yes = answerRaw === 'TRUE';

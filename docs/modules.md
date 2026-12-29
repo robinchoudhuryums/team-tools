@@ -1081,6 +1081,15 @@ sheet — a Sales or PAP sender's row carries the address and a blank name (F22)
 person may send twelve in an hour (FV2). Storage Health reads "Kept — no purge exists" for
 the Intake store: there never was a purge of it (F23).
 
+**28post Batch C (2026-12-29) — the card reader.** Each card in a photo is found, cut
+out, straightened and read alone, whichever way up it lies; a photocopied sheet of two is
+parted. The suggestion shows the card's own picture (a press enlarges it), a Plan box when
+the plan has a name, and **Primary insurance**, **Secondary insurance**, **Medicare ID** or
+**Don't use**. PMD and PAP have an optional Medicare ID line under the secondary insurance,
+written as 1EG4-TE5-MK72 and left out of the email when blank. A read that came out short
+says what is wrong with the photo and what to do. `test/cards/bench.mjs` measures the
+reader ([why](design-decisions.md#p28-bc)).
+
 **P1 (operator 2026-11-05):** on each employee's pay week a **Check your
 timesheet** item appears in Needs you (Review opens Time / PTO; Done hides it
 until the next period) and a banner sits atop the Time / PTO calendar, from

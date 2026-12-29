@@ -11704,10 +11704,10 @@ test('I3 DOM: with a card image attached, Read the insurance details offers what
   const payer = host().querySelector('[data-card-key="payer"]');
   payer.value = 'BCBS of Texas';
   payer.dispatchEvent(new h.window.Event('input', { bubbles: true }));
-  assert.strictEqual(host().querySelector('[data-card-line]').textContent, 'BCBS of Texas · ID XOF923456781 · Group 028914');
+  assert.strictEqual(host().querySelector('[data-card-line]').textContent, 'BCBS of Texas Blue Choice PPO · ID XOF923456781 · Group 028914');
   host().querySelector('[data-card-use="8"]').click();
   await tick();
-  assert.strictEqual(field(8).value, 'BCBS of Texas · ID XOF923456781 · Group 028914', 'written into the primary insurance');
+  assert.strictEqual(field(8).value, 'BCBS of Texas Blue Choice PPO · ID XOF923456781 · Group 028914', 'written into the primary insurance');
   assert.ok(host().querySelector('[data-card-read]') && !host().querySelector('.intk-card-panel'), 'the panel closes and the button returns');
   // Again, into a secondary that already holds something: asked first.
   field(9).value = 'Medicaid 123';
@@ -17529,7 +17529,7 @@ test('F21 DOM (cycle 26): two cards attached are TWO suggestions — each with i
   const lineOf = (s) => s.querySelector('[data-card-line]').textContent;
   await attach(['HUM1', 'UHC1', 'HUM2']);
   assert.strictEqual(secs().length, 2, 'THE REGRESSION: three images of two cards were one suggestion');
-  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UnitedHealthcare · ID 912345678 · Group 0701234'], 'each card its own line — no ID beside another card\'s group');
+  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234'], 'each card its own line — no ID beside another card\'s group');
   assert.deepStrictEqual(secs().map((s) => s.querySelector('.intk-card-which').textContent), ['Card 1 · images 1, 3', 'Card 2 · image 2'], 'each says which images it was read from');
   assert.ok(/Read from 2 cards — check each value against its card/.test(host().textContent));
   assert.strictEqual(host().querySelectorAll('[data-card-use="8"]').length, 2, 'each card has its own buttons');
@@ -17540,17 +17540,17 @@ test('F21 DOM (cycle 26): two cards attached are TWO suggestions — each with i
   const payer2 = secs()[1].querySelector('[data-card-key="payer"]');
   payer2.value = 'UHC';
   payer2.dispatchEvent(new h.window.Event('input', { bubbles: true }));
-  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UHC · ID 912345678 · Group 0701234']);
+  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UHC Choice Plus · ID 912345678 · Group 0701234']);
   // Use card 1 as primary: written, and card 2 is still offered — with the correction.
   secs()[0].querySelector('[data-card-use="8"]').click();
   await tick();
   assert.strictEqual(field(8).value, 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005');
   assert.strictEqual(secs().length, 1, 'the card not used yet stays');
-  assert.strictEqual(lineOf(secs()[0]), 'UHC · ID 912345678 · Group 0701234', 'what the rep corrected in it is kept');
+  assert.strictEqual(lineOf(secs()[0]), 'UHC Choice Plus · ID 912345678 · Group 0701234', 'what the rep corrected in it is kept');
   assert.ok(secs()[0].querySelector('[data-card-close]') && !host().querySelector('[data-card-read]'), 'the panel is still the suggestion');
   secs()[0].querySelector('[data-card-use="9"]').click();
   await tick();
-  assert.strictEqual(field(9).value, 'UHC · ID 912345678 · Group 0701234', 'the second card, into the secondary insurance');
+  assert.strictEqual(field(9).value, 'UHC Choice Plus · ID 912345678 · Group 0701234', 'the second card, into the secondary insurance');
   assert.ok(!host().querySelector('.intk-card-panel') && host().querySelector('[data-card-read]') && h.read('INTAKE_CARD.pmd') === undefined, 'nothing left to offer: the panel closes');
   // The Medicare card beside the plan card: both offered, the MBI kept.
   field(8).value = ''; field(9).value = '';
@@ -17637,12 +17637,12 @@ test('FV1 DOM (cycle 26): a card the reader split in two — a second photo with
   const joins = () => secs().map((s) => { const b = s.querySelector('[data-card-join]'); return b ? b.textContent : ''; });
   // UHC, then the Humana card twice — the second Humana photo misread.
   await attach(['UHC1', 'HUM1', 'HUMX']);
-  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'Humana Gold Plus (HMO) · ID H7193B642 · Group X1234005'],
+  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'Humana Gold Plus (HMO) · ID H7193B642 · Group X1234005'],
     'the split: one Humana card offered twice');
   assert.deepStrictEqual(joins(), ['', 'Same card as Card 1', 'Same card as Card 2'], 'every card after the first can be joined to the one above');
   secs()[2].querySelector('[data-card-join]').click();
   await tick();
-  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005'], 'THE POINT: one Humana suggestion — and the UHC card untouched');
+  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005'], 'THE POINT: one Humana suggestion — and the UHC card untouched');
   assert.strictEqual(secs()[1].querySelector('.intk-card-which').textContent, 'Card 2 · images 2, 3', 'it carries both images');
   const idBox = secs()[1].querySelector('[data-card-key="memberId"]');
   assert.ok(idBox.closest('.intk-card-f').classList.contains('intk-card-unsure') && /Check this one/.test(idBox.closest('.intk-card-f').textContent), 'the ID the two photos disagreed on is marked');
@@ -22186,4 +22186,107 @@ test('X5 DOM: audio that cannot be read is replaced from the open review — a m
   assert.strictEqual(state().textContent, 'failed — This recording still has its audio.');
   h.read('qaBackToQueue_')(); h.flushTimers(); h.read('qaOpenDetail_')(id); h.flushTimers();
   assert.strictEqual(state().textContent, 'failed — This recording still has its audio.');
+});
+
+// ── 28post Batch C — the insurance-card reader ──────────────────────────────
+section('DOM harness — 28post Batch C: the insurance-card reader');
+const bcFix_ = () => JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'i3-card-lines-2.json'), 'utf8'));
+const bcBoot_ = (form, sheets) => {
+  const { h, field } = bootAcct(form);
+  h.window.INTAKE_OCR_ENGINE = { read: (img) => Promise.resolve(sheets[img.src] || []) };
+  h.read('intakeCardImage_ = function (src) { return Promise.resolve({ src: src }); }');
+  const host = () => h.$('#intk-card-read');
+  const attach = async (names) => {
+    h.window.__imgs = names; h.read('INTAKE_STATE.' + form + '.images = window.__imgs.slice()');
+    h.read('delete INTAKE_CARD.' + form); h.read('intakeRenderGallery_')(form);
+    host().querySelector('[data-card-read]').click();
+    for (let i = 0; i < 20; i++) await tick();
+  };
+  return { h, field, host, attach, secs: () => Array.from(host().querySelectorAll('.intk-card-one')), lineOf: (s) => s.querySelector('[data-card-line]').textContent };
+};
+
+test('28post Batch C DOM: a card on its side or upside down is turned before it is read in full, and one lying straight is read once (driven, the reader stood in)', async () => {
+  const h = boot(), L = bcFix_();
+  const run = async (upAt, tall) => {
+    const calls = [], pic = (q) => ({ q, width: 100, height: 60, getContext: () => ({}) });
+    h.window.__turn = (p, q) => pic((p.q + q) % 4); h.window.__even = (p) => Object.assign(pic(p.q), { even: true });
+    h.read('intakePicTurn_ = window.__turn; intakePicEven_ = window.__even');
+    const junk = () => L.cigna.map((l) => Object.assign({}, l, { text: 'H8XQ', probs: [0.4, 0.4, 0.4, 0.4] }));
+    const engine = { read: (p, o) => {
+      o = o || {}; calls.push(p.q + (o.only ? 'p' : '') + (p.even ? 'e' : ''));
+      const out = p.q === upAt ? L.cigna.slice() : junk();
+      out.seen = 12; out.tall = (tall && (p.q % 2) !== (upAt % 2)) ? 12 : 0;
+      if (o.upright && out.tall) { const none = []; none.seen = 12; none.tall = 12; return Promise.resolve(none); }
+      return Promise.resolve(out);
+    } };
+    const t = await h.read('intakeCardReadTurned_')(engine, pic(0));
+    return calls.concat(h.read('intakeCardParse_')(h.read('intakeCardRows_')(t.lines)).memberId).join(' ');
+  };
+  assert.strictEqual(await run(0, false), '0 U47308165', 'straight: one read');
+  assert.strictEqual(await run(1, true), '0 1p 3p 1 U47308165', 'on its side: both ways tried on a few lines, the better one read in full');
+  assert.strictEqual(await run(3, true), '0 1p 3p 3 U47308165', 'on its other side');
+  assert.strictEqual(await run(2, false), '0 2p 2 U47308165', 'upside down');
+});
+
+test('28post Batch C DOM (C6): each card is offered to Primary, Secondary, its Medicare ID line or Don\'t use — a Medicare ID goes into its own optional line, tidied, beside the plan; Don\'t use drops that card only; the plan\'s name is in the line (driven, reader stood in)', async () => {
+  const L = bcFix_();
+  for (const [form, at] of [['pmd', 29], ['pap', 28]]) {
+    const x = bcBoot_(form, { A: L['uhcdual-side'], M: L['medicare-over'], K: L.kaiser }), { h, field, host, secs, lineOf } = x;
+    const f = field(at);
+    assert.ok(f && f.closest('.intk-row').previousElementSibling.contains(field(9)), form + ': the line sits under the secondary insurance');
+    await x.attach(['A', 'M', 'K']);
+    assert.deepStrictEqual(secs().map(lineOf), ['UHC Dual Complete TX-S014 (HMO-POS D-SNP) · ID 914258306-00 · Group 98231', 'Medicare 1EG4TE5MK72', 'KAISER · ID 18842207']);
+    assert.deepStrictEqual(secs().map((s) => Array.from(s.querySelectorAll('[data-card-use]')).map((b) => b.textContent)),
+      [['Primary insurance', 'Secondary insurance'], ['Primary insurance', 'Secondary insurance', 'Medicare ID'], ['Primary insurance', 'Secondary insurance']], 'the Medicare ID line only from a card that has one');
+    assert.deepStrictEqual(secs().map((s) => !!s.querySelector('[data-card-key="plan"]')), [true, false, false], 'a Plan box only where one was read');
+    secs()[2].querySelector('[data-card-drop]').click(); await tick();
+    assert.strictEqual(secs().length, 2, 'dropped'); assert.ok(host().contains(h.document.activeElement) && h.document.activeElement.hasAttribute('data-card-use'), 'focus is not lost with the button');
+    assert.deepStrictEqual([field(8).value, field(9).value, f.value, h.read('INTAKE_STATE.' + form + '.images.length')], ['', '', '', 3], 'nothing written, and the photo stays attached');
+    secs()[0].querySelector('[data-card-use="8"]').click(); await tick();
+    const pay = secs()[0].querySelector('[data-card-key="payer"]'); pay.value = 'Original Medicare'; pay.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.strictEqual(lineOf(secs()[0]), 'Original Medicare · ID 1EG4-TE5-MK72');
+    secs()[0].querySelector('[data-card-use="' + at + '"]').click(); await tick();
+    assert.deepStrictEqual([field(8).value, field(9).value, f.value], ['UHC Dual Complete TX-S014 (HMO-POS D-SNP) · ID 914258306-00 · Group 98231', '', '1EG4-TE5-MK72']);
+    assert.ok(!host().querySelector('.intk-card-panel') && host().querySelector('[data-card-read]'), 'nothing left to offer');
+    const p = h.read('intakeCollectAcct_')(form);
+    assert.strictEqual(p.answers[at], '1EG4-TE5-MK72', 'sent under its own number'); assert.strictEqual(p.rows.length, at + 1);
+    // Already filled in: asked, by its own name.
+    let asked = ''; h.window.uiConfirm = (o) => { asked = o.title; return Promise.resolve(false); }; h.read('uiConfirm = window.uiConfirm');
+    f.value = '1EG4-TE5-MK73'; await x.attach(['M']); host().querySelector('[data-card-use="' + at + '"]').click(); await tick();
+    assert.deepStrictEqual([asked, f.value], ['Replace the Medicare ID?', '1EG4-TE5-MK73']);
+    assert.ok(!host().querySelector('[data-card-drop]') && host().querySelector('[data-card-close]'), 'one card: Dismiss is its Don\'t use');
+    host().querySelector('[data-card-close]').click();
+  }
+});
+
+test('28post Batch C DOM: beside a card\'s boxes is the picture they were read from, named and enlarged by a press; a poor photo that left something out says what to do about it, and one read in full says nothing; the last card dropped closes the suggestion (driven)', async () => {
+  const L = bcFix_(), x = bcBoot_('pmd', { A: L.kaiser, B: L['uhcchoice-glare'] }), { h, host, secs } = x;
+  h.read("(function(){ var was = intakeCardReadImage_; intakeCardReadImage_ = function (e, s, n) { return was(e, s, n).then(function (r) { r.reads.forEach(function (f) { f.pic = 'data:image/jpeg;base64,' + s; f.faults = ['glare', 'blur']; }); return r; }); }; })()");
+  await x.attach(['A', 'B']);
+  const pic = secs()[1].querySelector('[data-card-pic]');
+  assert.deepStrictEqual([pic.tagName, pic.querySelector('img').getAttribute('src'), pic.getAttribute('aria-expanded'), pic.getAttribute('aria-label')], ['BUTTON', 'data:image/jpeg;base64,B', 'false', 'Enlarge the card\'s picture, Card 2 (image 2)']);
+  pic.click(); assert.strictEqual(pic.getAttribute('aria-expanded'), 'true'); pic.click(); assert.strictEqual(pic.getAttribute('aria-expanded'), 'false');
+  assert.deepStrictEqual([secs().length, h.read('INTAKE_CARD.pmd.cards[1].used')], [2, undefined], 'a press on the picture uses nothing');
+  const said = secs().map((s) => { const p = s.querySelector('.intk-card-photo'); return p ? p.textContent.trim() : ''; });
+  assert.deepStrictEqual(said, ['', 'Image 2: light is shining off the card — tilt it away from the lamp.'], 'Card 1 was read in full from as poor a photo');
+  assert.ok(!secs()[1].querySelector('[data-card-use="8"]').disabled, 'and it blocks nothing');
+  secs()[0].querySelector('[data-card-drop]').click(); await tick();
+  assert.ok(!host().querySelector('[data-card-drop]'), 'one left: Dismiss');
+  // Joined, a card keeps both pictures and names an image once.
+  await x.attach(['B', 'B']);
+  assert.strictEqual(secs().length, 1); assert.strictEqual(secs()[0].querySelectorAll('[data-card-pic]').length, 2);
+  // Nothing found at all: the reason, if the photo gives one.
+  await x.attach(['none']);
+  assert.ok(/No insurance details were found/.test(host().textContent) && /Image 1: light is shining off the card/.test(host().textContent));
+});
+
+test('28post Batch C DOM: a read the form has moved on from stops at its next step — the reader is not run through the rest of a long photo for a patient no longer on the page (driven)', async () => {
+  const x = bcBoot_('pmd', {}), { h, host } = x; let reads = 0, go;
+  h.window.INTAKE_OCR_ENGINE = { read: () => { reads++; return new Promise((r) => { go = r; }); } };
+  h.read("intakeCardReadImage_ = function (e, s, n) { return e.read({}).then(function () { return e.read({}); }).then(function () { return { reads: [] }; }); }");
+  h.window.__imgs = ['A']; h.read('INTAKE_STATE.pmd.images = window.__imgs.slice()'); h.read('intakeRenderGallery_')('pmd');
+  host().querySelector('[data-card-read]').click(); for (let i = 0; i < 6; i++) await tick();
+  assert.strictEqual(reads, 1);
+  h.read('intakeImagesChanged_')('pmd'); go([]); for (let i = 0; i < 8; i++) await tick();
+  assert.strictEqual(reads, 1, 'no second read'); assert.ok(!host().querySelector('.intk-card-fail') && host().querySelector('[data-card-read]'), 'and nothing painted over the form');
 });

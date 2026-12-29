@@ -7158,6 +7158,21 @@
     "intakePreviewAcct_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch C: the optional Medicare ID on the PMD and PAP forms — its place, and left out of the email when blank",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "INTAKE_PAP_LAYOUT",
+    "INTAKE_PAP_Q_EN",
+    "INTAKE_PMD_LAYOUT",
+    "INTAKE_PMD_Q_EN",
+    "intakeAcctRowsEn_",
+    "intakeBuildAcctBodyHtml_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -8890,22 +8905,22 @@
   "INTAKE_PAP_LAYOUT": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "5c7da3052a30a75f"
+   "sha": "65b12d2f424ca5de"
   },
   "INTAKE_PAP_Q_EN": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c572ca6f29e230cb"
+   "sha": "b9582ce296c6ded7"
   },
   "INTAKE_PMD_LAYOUT": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a5bd6d48fe103002"
+   "sha": "7c41b9bc601f2ddf"
   },
   "INTAKE_PMD_Q_EN": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "d49e1d36a42816ef"
+   "sha": "93cb7b6f332002be"
   },
   "INTAKE_PPD_EMAIL_COMBOS": {
    "file": "00_config.js",
@@ -15815,7 +15830,7 @@
   "intakeAcctRowsEn_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "63c60babe95c2d87"
+   "sha": "68225288af95d28f"
   },
   "intakeAddrCheckReserve_": {
    "file": "60_intake.js",
@@ -15850,7 +15865,7 @@
   "intakeBuildAcctBodyHtml_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "f61b063f2c05c20c"
+   "sha": "8f2948cbce31e26e"
   },
   "intakeBuildPpdBodyHtml_": {
    "file": "60_intake.js",
