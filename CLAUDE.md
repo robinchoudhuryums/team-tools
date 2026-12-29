@@ -1102,9 +1102,9 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2243 | `node test/client/run.js` |
-| DOM harness tests | 648 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 453 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2246 | `node test/client/run.js` |
+| DOM harness tests | 651 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 460 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 67 | `'Admin access required.'` in the server source |
 | Manager-gated endpoints | 126 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
@@ -1112,8 +1112,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 17 | `TRIGGER_GROUPS` |
 | localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 613 | `.cycle/config.md` |
-| Regression scenarios (S*) | 283 | `.cycle/config.md` |
+| Invariant library entries | 614 | `.cycle/config.md` |
+| Regression scenarios (S*) | 284 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least
