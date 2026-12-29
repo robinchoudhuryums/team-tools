@@ -8758,6 +8758,25 @@ pick them up without re-deriving the context.
   - **Known limits:** a re-send of the same note keeps the first send's date
     (FO-28-91); a mailing that fails is not repeated, so what became late that
     day is counted the next morning, not named (FO-28-92).
+- <a id="p28-bb"></a>**28post Batch B: Reference and Intake, five small fixes from use (operator 2026-12-29).**
+  - **"Deleting…" is kept by article id, not on the button.** The reader is
+    drawn again whenever an article opens, so a flag on the button would be lost
+    by opening the same article twice. The answer sends home only a reader still
+    on the deleted article; one who opened another keeps it.
+  - **"Go to a section" searches the handbook only.** The Reference search box
+    beside it already looks everywhere. A number that names nothing is refused,
+    not searched: "9.99" as words finds whatever holds a 9. Its misses are left
+    out of the search signal, since "nothing in the handbook" is not a missing
+    article. Enter before the answer opens the first section when it arrives.
+  - **The progress circle opens a list, and a press closes it.** It lies over the
+    form's right side, where the answers are, so staying open would cover the
+    field it just went to. The circle and the list share one list of questions.
+  - **The image box is its own panel straight after Insurance**, not inside it:
+    it keeps its own heading, and the card reader's suggestions open there,
+    beside the answers they fill. It closed the page before (25post B3).
+  - **260px, two to a row, in a table of fixed halves.** They were 340px, one
+    under another. The operator meant the email, not the form's thumbnails,
+    which stay as they are. The preview draws the server's own grid.
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

@@ -41208,11 +41208,12 @@ test('E6 (cycle 25, G4): searchReference records ONLY a typed search (opts.signa
     'after the hits are final, flagged as zero when nothing came back');
   const kb = readWebFile('kb/script_kb.html');
   const calls = [...kb.matchAll(/\.searchReference\(([^)]*(?:\([^)]*\))?[^)]*)\)/g)].map((m) => m[1]);
-  assert.strictEqual(calls.length, 4, 'the four client callers were read');
+  assert.strictEqual(calls.length, 5, 'the five client callers were read');
   assert.strictEqual(calls.filter((a) => /\{ signal: true \}/.test(a)).length, 2, 'two opt in');
   const body = (fn) => stripJsComments_(extractFunction('kb/script_kb.html', fn));
   assert.ok(/\.searchReference\(q, \{ signal: true \}\)/.test(body('kbDoSearch_')) && /\.searchReference\(q, \{ signal: true \}\)/.test(body('kbDrawerSearch_')), 'the Reference box and the drawer');
   assert.ok(!/signal/.test(body('kbDrawerFetchSuggest_')) && !/signal/.test(body('kbHbStripRefresh_')), 'the Issue-text paths never count (they carry what the rep typed about a caller)');
+  assert.ok(/\.searchReference\(v, \{ publishedOnly: true, manualOnly: true \}\)/.test(body('kbHomeFind_')), 'nor does Go to a section: its "nothing found" is about the handbook alone, so it is no sign of a missing article');
   // F73 (cycle 26): this line read `!/opts\.signal/` over kbGetFacetGuidance — a function with no `opts`
   // at all, so it could not fail whatever the AI path did. What must hold: the path SEARCHES, never asks
   // for the signal, and searches publishedOnly — under which searchReference refuses to count (above).
@@ -41854,14 +41855,13 @@ test('B7: insurance-card images sit at the end of the Insurance section, and an 
   // The decoder returns an EMPTY block when nothing decodes.
   const dctx = vm.createContext({ String, CONFIG: { INTAKE: { MAX_IMAGES: 12, MAX_IMAGE_CHARS: 1e6 } }, CN_EMAIL_PALETTE: { line: '#l', muted: '#m' },
     Utilities: { newBlob: () => ({}), base64Decode: () => [] } });
-  vm.runInContext('var INTAKE_EMAIL_IMG_WIDTH = ' + /const INTAKE_EMAIL_IMG_WIDTH = (\d+);/.exec(serverSource())[1] + ';', dctx);
-  vm.runInContext(extractRawFunction('Code.js', 'intakeEmailImgStyle_'), dctx);
+  intakeImgGridInto_(dctx);
   vm.runInContext(extractRawFunction('Code.js', 'intakeDecodeImages_'), dctx);
   assert.strictEqual(dctx.intakeDecodeImages_(['not a data url']).sectionHtml, '', 'nothing decoded, no section');
   const one = dctx.intakeDecodeImages_(['data:image/png;base64,AAAA']).sectionHtml;
   assert.ok(/Insurance card images \(1\)/.test(one) && /cid:attachedImage0/.test(one) && /^<tr>/.test(one), 'one image: a table row with its caption');
-  // Operator 2026-10-19: a card is drawn at 340px, not the full 560px column — CSS for clients, the attribute for Outlook.
-  assert.ok(/width="340"/.test(one) && /width:340px;max-width:100%/.test(one) && !/max-width:560px/.test(one), 'images are 340px wide');
+  // 28post Batch B: a card is drawn at 260px, two to a row (340px, stacked, before) — CSS for clients, the attribute for Outlook.
+  assert.ok(/width="260"/.test(one) && /width:260px;max-width:100%/.test(one), 'images are 260px wide');
   // The preview carries an empty slot where the images go, OUTSIDE the hashed body.
   const prev = extractRawFunction('Code.js', 'intakePreviewAcct_');
   assert.ok(/const body = intakeBuildAcctBodyHtml_\(rows, layout\);/.test(prev) && /bodyHash: intakeBodyHash_\(body, subject\)/.test(prev) &&
@@ -62970,7 +62970,8 @@ test('F57: the images a send carries are the ones the preview showed, the store 
     '', '2 of the 3 insurance card images could not be attached to the email \u2014 send them separately.',
     '1 of the 1 insurance card image could not be attached to the email \u2014 send it separately.', '']);
   const dctx = vm.createContext({ String, CONFIG: { INTAKE: { MAX_IMAGES: 12, MAX_IMAGE_CHARS: 1e6 } }, CN_EMAIL_PALETTE: { line: '#l', muted: '#m' }, Utilities: { newBlob: () => ({}), base64Decode: () => [] } });
-  vm.runInContext('var INTAKE_EMAIL_IMG_WIDTH = 340;' + extractRawFunction('Code.js', 'intakeEmailImgStyle_') + extractRawFunction('Code.js', 'intakeDecodeImages_'), dctx);
+  intakeImgGridInto_(dctx);
+  vm.runInContext(extractRawFunction('Code.js', 'intakeDecodeImages_'), dctx);
   assert.deepStrictEqual([dctx.intakeDecodeImages_(['data:image/png;base64,AA', 'not an image', 'data:image/png,raw']).count, dctx.intakeDecodeImages_([]).count], [1, 0], 'one of three inlined');
   const send = stripJsComments_(extractRawFunction('Code.js', 'intakeSendAcct_'));
   assert.ok(/imgCount = decoded\.count;/.test(send) && /recipient, imgCount, amendId,/.test(send) && /'; images=' \+ imgCount/.test(send) && /imagesSent: imgCount, imagesOffered: imgOffered/.test(send),
@@ -64210,6 +64211,55 @@ test('28post Batch A: the past-SLA mail NAMES only what is newly late or urgent 
   const brief = stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'));
   assert.ok(/drOverdueSplit_\(src\('overdue department requests'/.test(brief) && /deptOlder: drOlderLine_\(deptLate\)/.test(brief));
   assert.ok(/d\.deptOlder/.test(extractRawFunction('Code.js', 'sendManagerBriefEmail_')));
+});
+
+/** The email's image grid, from the server source, into a sandbox. */
+function intakeImgGridInto_(ctx) {
+  vm.runInContext(['INTAKE_EMAIL_IMG_WIDTH', 'INTAKE_EMAIL_IMG_PER_ROW'].map((k) => 'var ' + new RegExp('const (' + k + ' = \\d+;)').exec(serverSource())[1]).join('\n') + '\n' +
+    ['esc_', 'intakeEmailImgStyle_', 'intakeEmailImgGrid_', 'intakeEmailImgGridHtml_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+}
+
+test('28post Batch B: the card images go two to a row in a table of fixed halves, and the preview draws exactly the email\'s grid (both driven over 0 to 5 images)', () => {
+  const srv = vm.createContext({ String, Math, CN_EMAIL_PALETTE: { line: '#dce0e7' } });
+  intakeImgGridInto_(srv);
+  const cli = vm.createContext({ String, esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') });
+  vm.runInContext(extractFunction('intake/script_intake.html', 'intakePreviewImgGrid_'), cli);
+  const grid = JSON.parse(JSON.stringify(vm.runInContext('intakeEmailImgGrid_()', srv)));
+  for (let n = 0; n <= 5; n++) {
+    const srcs = Array.from({ length: n }, (x, i) => 'cid:attachedImage' + i);
+    assert.strictEqual(cli.intakePreviewImgGrid_(srcs, grid), srv.intakeEmailImgGridHtml_(srcs, grid), n + ' images: the same markup');
+  }
+  const three = srv.intakeEmailImgGridHtml_(['cid:a', 'cid:b', 'cid:c'], grid);
+  assert.deepStrictEqual(three.split('<tr>').slice(1).map((row) => [(row.match(/<td /g) || []).length, (row.match(/<img /g) || []).length]), [[2, 2], [2, 1]], 'two halves a row, the last left empty');
+  assert.ok(/table-layout:fixed/.test(three) && /width:50%/.test(three) && !/float|inline-block|flex/.test(three), 'fixed halves, so a phone shrinks them');
+  assert.ok(2 * (260 + 2 + 8) <= 680 - 24 - 52 - 20, 'two fit the email\'s column');
+  const prev = extractRawFunction('Code.js', 'intakePreviewAcct_');
+  assert.ok(/imgGrid: intakeEmailImgGrid_\(\)/.test(prev), 'the preview is given the email\'s own numbers');
+});
+
+test('28post Batch B: "Go to a section" — what is a number that missed, and what is words (the grid)', () => {
+  const c = vm.createContext({ String });
+  vm.runInContext(extractFunction('kb/script_kb.html', 'kbHomeNumberLike_'), c);
+  ['9.99', '5', '10.', '10-4', '5.2.1', '§ 77', 'B.9', 'A.', 'C-9', 'card 99', 'chapter 40', 'Part 7'].forEach((v) => assert.strictEqual(c.kbHomeNumberLike_(v), true, v));
+  ['cpap', '90 days', 'E0601', 'K0823', 'card', 'insurance card', 'part of a wheelchair', 'b', '2026 figures', '100', 'a repair'].forEach((v) => assert.strictEqual(c.kbHomeNumberLike_(v), false, v));
+});
+
+test('28post Batch B: the ring and the blank list count ONE list of questions — PPD\'s numbered ones, an account form\'s rows outside its optional list — and only a blank one, or an hours-only one, is listed', () => {
+  const page = (f) => stripJsComments_(extractFunction('intake/script_intake.html', f));
+  assert.ok(/intakeCountedSections_\(form\)/.test(page('intakeAcctUpdateProgress_')) && /intakeBlankSections_\(intakeCountedSections_\(form\)/.test(page('intakeBlankHtml_')), 'one list');
+  assert.ok(/secs\[s\]\.mainQNums/.test(page('intakePpdUpdateProgress_')) && /keys: s\.mainQNums/.test(page('intakeCountedSections_')), 'and PPD\'s own');
+  const c = vm.createContext({ String });
+  vm.runInContext(extractFunction('intake/script_intake.html', 'intakeBlankSections_'), c);
+  const vals = { 1: 'Jane', 2: ' ', 40: 'Yes', 41: 'x' };
+  const out = JSON.parse(JSON.stringify(c.intakeBlankSections_([{ title: 'A', keys: [1, 2, 3] }, { title: 'B', keys: [41] }, { title: 'C', keys: ['40'] }], (k) => vals[k], [{ key: 2 }, { key: '40', hoursOnly: true }])));
+  assert.deepStrictEqual(out, [{ title: 'A', items: [{ key: 2, rec: true, hoursOnly: false }, { key: 3, rec: false, hoursOnly: false }] }, { title: 'C', items: [{ key: '40', rec: true, hoursOnly: true }] }]);
+  // The image box follows the Insurance section on both forms: the header's place, held to its label.
+  const src = readWebFile('intake/script_intake.html');
+  const at = +/var INTAKE_INSURANCE_HEADER = (\d+);/.exec(src)[1];
+  ['INTAKE_PMD_Q', 'INTAKE_PAP_Q'].forEach((b) => {
+    const bank = vm.runInNewContext('(' + new RegExp('var ' + b + ' = (\\{[\\s\\S]*?\\n\\});').exec(src)[1] + ')');
+    assert.ok(/^Insurance/.test(bank.EN[at]) && /Seguro/i.test(bank.ES[at]), b + ': ' + bank.EN[at] + ' / ' + bank.ES[at]);
+  });
 });
 
 console.log('\n28post Batch 7 — item pictures in the OOP Order email and its preview (operator 2026-12-22)');

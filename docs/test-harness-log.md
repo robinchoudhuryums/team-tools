@@ -5845,3 +5845,9 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - `bAWorld_` drives the real closing code over the grid sheet with a `getRangeList`, a lock that changes a row as it is taken, and a clock fixed at one moment. It logs every write by column, so "Status last" and "inside the lock" are read off the log.
 - `autoContract_` now loads the past-SLA mail's split (`drOverdueSplit_`, `drOlderLine_`). A fixture's overdue request needs `isNew: true` to be named; without it the mail only counts it.
 - An inline `onclick` does not run on `.click()` in the DOM harness: call the handler with its button, as the other Dept Requests drives do.
+
+## 28post Batch B — Reference and Intake, small fixes (2026-12-29)
+
+- `intakeImgGridInto_` loads the email's image grid into a sandbox; use it wherever `intakeDecodeImages_` is driven.
+- The DOM harness's `flushTimers` runs timers that were cleared too, so a debounced callback has to check it is still the current one. That is right in a browser as well.
+- The preview-images scenario reads the grid's numbers from the server source, so the picture cannot show another size.

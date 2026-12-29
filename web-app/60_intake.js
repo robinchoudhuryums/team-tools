@@ -1538,12 +1538,36 @@ function intakeBuildAcctBodyHtml_(rows, layout, imagesHtml) {
 // SHA-256 over the body+subject — guards the patient answers between Preview
 // and Send (the rep may edit the form in between). Mirrors INV-41.
 function intakeBodyHash_(html, subject) { return computeCnEmailHash_(html, subject, ''); }
-// An insurance card is ~3.4 in wide, so 340px reads clearly without filling
-// the email (it was the full 560px column — operator 2026-10-19). The width
-// attribute is for Outlook, which ignores CSS width on an image.
-const INTAKE_EMAIL_IMG_WIDTH = 340;
+// Two cards to a row at 260px (28post Batch B, operator 2026-12-29: too big in
+// the email). They were 340px, one under another, so a front and a back took a
+// screen of their own. A TABLE of fixed halves, never floats or inline blocks:
+// Outlook keeps the halves, and on a phone the picture shrinks with its half.
+// The width attribute is for Outlook, which ignores CSS width on an image.
+const INTAKE_EMAIL_IMG_WIDTH = 260;
+const INTAKE_EMAIL_IMG_PER_ROW = 2;
 function intakeEmailImgStyle_() {
-  return 'display:block;width:' + INTAKE_EMAIL_IMG_WIDTH + 'px;max-width:100%;height:auto;border:1px solid ' + CN_EMAIL_PALETTE.line + ';border-radius:6px;margin:8px 0 0;';
+  return 'display:block;width:' + INTAKE_EMAIL_IMG_WIDTH + 'px;max-width:100%;height:auto;border:1px solid ' + CN_EMAIL_PALETTE.line + ';border-radius:6px;';
+}
+/** The table around the images. The preview draws it too, from this object
+ *  (`imgGrid`), so its numbers live here alone. */
+function intakeEmailImgGrid_() {
+  return { per: INTAKE_EMAIL_IMG_PER_ROW, width: INTAKE_EMAIL_IMG_WIDTH, table: 'border-collapse:collapse;table-layout:fixed;width:100%;',
+    cell: 'width:' + Math.round(100 / INTAKE_EMAIL_IMG_PER_ROW) + '%;padding:8px 8px 0 0;vertical-align:top;', img: intakeEmailImgStyle_() };
+}
+/** PURE — image sources to the grid. MIRRORED by the preview's
+ *  intakePreviewImgGrid_ (script_intake.html); a Node pin compares the two. */
+function intakeEmailImgGridHtml_(srcs, g) {
+  let out = '';
+  for (let r = 0; r < srcs.length; r += g.per) {
+    out += '<tr>';
+    for (let c = 0; c < g.per; c++) {
+      const n = r + c;
+      out += '<td style="' + g.cell + '">' + (n < srcs.length
+        ? '<img src="' + esc_(srcs[n]) + '" alt="Insurance card image ' + (n + 1) + '" width="' + g.width + '" style="' + g.img + '" />' : '') + '</td>';
+    }
+    out += '</tr>';
+  }
+  return '<table width="100%" style="' + g.table + '">' + out + '</table>';
 }
 // The preview's place for the images (operator 2026-10-19): the images never
 // travel at preview, so the browser fills this row from the ones the rep
@@ -1555,10 +1579,10 @@ function intakeDecodeImages_(images) {
   if (!images || !images.length) return { inlineImagesObj: inlineImagesObj, sectionHtml: '', count: 0 };
   const capped = images.slice(0, CONFIG.INTAKE.MAX_IMAGES);
   // 25post B7: a row INSIDE the body table, at the end of the Insurance
-  // section — the cards beside the member IDs they show. Stacked full width
-  // (side-by-side collapses unevenly in Outlook); returned empty when no
-  // image decodes, so an email without cards has no images section at all.
-  let imgsHtml = '', n = 0;
+  // section — the cards beside the member IDs they show, two to a row
+  // (intakeEmailImgGridHtml_); returned empty when no image decodes, so an
+  // email without cards has no images section at all.
+  const cids = [];
   capped.forEach(function (b64, index) {
     const str = String(b64 || '');
     if (str.length > CONFIG.INTAKE.MAX_IMAGE_CHARS) throw new Error('An attached image is too large (max ~5MB each).');
@@ -1577,12 +1601,12 @@ function intakeDecodeImages_(images) {
     const data = str.substring(comma + 1);
     const blob = Utilities.newBlob(Utilities.base64Decode(data), contentType, cid);
     inlineImagesObj[cid] = blob;
-    imgsHtml += '<img src="cid:' + cid + '" alt="Insurance card image ' + (n + 1) + '" width="' + INTAKE_EMAIL_IMG_WIDTH + '" style="' + intakeEmailImgStyle_() + '" />';
-    n++;
+    cids.push('cid:' + cid);
   });
+  const n = cids.length;
   if (n) {
     sectionHtml = '<tr><td colspan="2" style="padding:10px 10px 12px;border-bottom:1px solid ' + CN_EMAIL_PALETTE.line + ';">' +   // mirrored by the preview's imgCellStyle
-      '<div style="font-size:12px;color:' + CN_EMAIL_PALETTE.muted + ';">Insurance card images (' + n + ')</div>' + imgsHtml + '</td></tr>';
+      '<div style="font-size:12px;color:' + CN_EMAIL_PALETTE.muted + ';">Insurance card images (' + n + ')</div>' + intakeEmailImgGridHtml_(cids, intakeEmailImgGrid_()) + '</td></tr>';
   }
   // F57 (Cycle 28): `count` is the images INLINED — the store and the audit
   // row recorded the number offered, so one that was not a base64 picture
@@ -1821,7 +1845,7 @@ function intakePreviewAcct_(formType, payload) {
   const html = intakeEmailShell_(subject, intakeBuildAcctBodyHtml_(rows, layout, INTAKE_PREVIEW_IMG_SLOT), 'Intake · ' + (formType === 'PAP' ? 'PAP' : 'PMD'));
   return { success: true, html: html, subject: subject, bodyHash: intakeBodyHash_(body, subject),
     imgCellStyle: 'padding:10px 10px 12px;border-bottom:1px solid ' + CN_EMAIL_PALETTE.line + ';',
-    imgCaptionStyle: 'font-size:12px;color:' + CN_EMAIL_PALETTE.muted + ';', imgStyle: intakeEmailImgStyle_() };
+    imgCaptionStyle: 'font-size:12px;color:' + CN_EMAIL_PALETTE.muted + ';', imgGrid: intakeEmailImgGrid_() };
 }
 function intakeSendAcct_(formType, payload, recipientSpec, images, expectedBodyHash) {
   const emp = getEmployeeInfo_();

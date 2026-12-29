@@ -7141,6 +7141,23 @@
     "closeExpiredDeptRequests"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch B: the insurance-card images two to a row in the intake email, from one grid the preview draws too",
+   "added": [
+    "INTAKE_EMAIL_IMG_PER_ROW",
+    "intakeEmailImgGridHtml_",
+    "intakeEmailImgGrid_"
+   ],
+   "removed": [],
+   "changed": [
+    "INTAKE_EMAIL_IMG_WIDTH",
+    "intakeDecodeImages_",
+    "intakeEmailImgStyle_",
+    "intakePreviewAcct_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -8815,10 +8832,15 @@
    "kind": "const",
    "sha": "f1b643ae25876b13"
   },
+  "INTAKE_EMAIL_IMG_PER_ROW": {
+   "file": "60_intake.js",
+   "kind": "const",
+   "sha": "7c8ae10afc85bded"
+  },
   "INTAKE_EMAIL_IMG_WIDTH": {
    "file": "60_intake.js",
    "kind": "const",
-   "sha": "e1e7b56313db64d8"
+   "sha": "f35dbf96edf249fa"
   },
   "INTAKE_FEEDBACK_HEADERS": {
    "file": "00_config.js",
@@ -15848,7 +15870,7 @@
   "intakeDecodeImages_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "9905ff3ec96e3e39"
+   "sha": "6b0b3be866cf6609"
   },
   "intakeDeriveClinicalFactors_": {
    "file": "60_intake.js",
@@ -15860,10 +15882,20 @@
    "kind": "function",
    "sha": "cfa4e9727fa57cd7"
   },
+  "intakeEmailImgGridHtml_": {
+   "file": "60_intake.js",
+   "kind": "function",
+   "sha": "3c216b6d9e82bb58"
+  },
+  "intakeEmailImgGrid_": {
+   "file": "60_intake.js",
+   "kind": "function",
+   "sha": "a6e68cbf6cca8df2"
+  },
   "intakeEmailImgStyle_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "34e87b1c8c9621fe"
+   "sha": "3347d8d700a04235"
   },
   "intakeEmailShell_": {
    "file": "60_intake.js",
@@ -15993,7 +16025,7 @@
   "intakePreviewAcct_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "7da5af797c58b1ff"
+   "sha": "04bfd4d029196383"
   },
   "intakePreviewPAP": {
    "file": "60_intake.js",

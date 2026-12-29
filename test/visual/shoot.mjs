@@ -20,6 +20,13 @@ const I3_CARD_LINES_UNSURE = JSON.stringify(JSON.parse(fs.readFileSync(path.join
 // card — are two suggestions, each with its own boxes, line and buttons.
 // FV1: two PLAN cards carry the "Same card as Card 1" button (the mobile shot);
 // a Medicare card beside a plan card never does (the wide one).
+/** The intake email's image grid, read from the server source, so the scenario cannot show other numbers. */
+function emailImgGrid_() {
+  const src = fs.readFileSync(path.join(HERE, '..', '..', 'web-app', '60_intake.js'), 'utf8');
+  const w = +/const INTAKE_EMAIL_IMG_WIDTH = (\d+);/.exec(src)[1], per = +/const INTAKE_EMAIL_IMG_PER_ROW = (\d+);/.exec(src)[1];
+  return { per, width: w, table: 'border-collapse:collapse;table-layout:fixed;width:100%;', cell: 'width:' + Math.round(100 / per) + '%;padding:8px 8px 0 0;vertical-align:top;',
+    img: 'display:block;width:' + w + 'px;max-width:100%;height:auto;border:1px solid #dce0e7;border-radius:6px;' };
+}
 const I3_TWO_CARDS = (function (first, second) {
   const all = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'client', 'i3-card-lines.json'), 'utf8'));
   return "(function(){ var L = " + JSON.stringify([all[first], all[second]]) + ", n = 0; window.INTAKE_OCR_ENGINE = { read: function () { return Promise.resolve(L[n++ % 2]); } }; " +
@@ -27,6 +34,12 @@ const I3_TWO_CARDS = (function (first, second) {
     "INTAKE_STATE.pmd.images = [mk('#b23a48', 'Specimen card 1'), mk('#2b7cc9', 'Specimen card 2')]; intakeRenderGallery_('pmd'); var b = document.querySelector('[data-card-read]'); if (b) b.click(); " +
     "setTimeout(function () { var p = document.getElementById('intk-card-read'); if (p) p.scrollIntoView({ block: 'center' }); }, 300); })()";
 });
+// 28post Batch B: the PMD preview with three made-up card pictures, drawn by the page from the server's own grid.
+const B_PREVIEW_IMAGES = "(function(){ var mk = function (fill, label) { var c = document.createElement('canvas'); c.width = 1000; c.height = 630; var x = c.getContext('2d'); x.fillStyle = fill; x.fillRect(0, 0, 1000, 630); x.fillStyle = '#fff'; x.font = '54px sans-serif'; x.fillText(label, 60, 120); return c.toDataURL('image/png'); }; " +
+  "INTAKE_STATE.pmd.images = [mk('#b23a48', 'Specimen front'), mk('#2b7cc9', 'Specimen back'), mk('#5b6472', 'Second card')]; INTAKE_STATE.preview = { form: 'pmd', payload: {} }; INTAKE_STATE.ppd.agents = []; INTAKE_STATE.ppd.team = { sales: [], pap: [] }; " +
+  "intakeBuildAcctModal_('pmd', '<div style=\"max-width:680px;margin:0 auto;padding:22px 12px;font-family:Arial,sans-serif;color:#0f1623\"><table width=\"100%\" style=\"border-collapse:collapse;font-size:14px\"><tr><td style=\"padding:8px 10px;width:44%\">Primary Insurance &amp; Member ID#</td><td style=\"padding:8px 10px\">Sample Health 000-000</td></tr><tr data-intk-img-slot=\"1\"></tr><tr><td style=\"padding:8px 10px\">PCP Name</td><td style=\"padding:8px 10px\">Dr. Sample</td></tr></table></div>'); " +
+  "intakePreviewFillImages_('pmd', { imgCellStyle: 'padding:10px 10px 12px;border-bottom:1px solid #dce0e7;', imgCaptionStyle: 'font-size:12px;color:#3e4756;', imgGrid: " + JSON.stringify(emailImgGrid_()) + " }); var s = document.querySelector('.intk-prev [data-intk-img-slot]'); if (s) s.scrollIntoView({ block: 'center' }); })()";
+const B_FIND = "(function(){ var i = document.getElementById('kb-home-jump'); i.value = 'where is my order'; kbHomeJump_(i); kbHomeFind_(i.value, false); setTimeout(function () { document.getElementById('kb-home').scrollIntoView(); }, 300); })()";
 const PAGE = 'file://' + path.join(HERE, 'page.html');
 const PAGE_HB = 'file://' + path.join(HERE, 'page-handbook.html');   // HB1.4: the handbook app (opts.page: 'handbook')
 // X2: a run moved to another day keeps its shots and its report in a folder of
@@ -424,6 +437,12 @@ const SCENARIOS = [
   ['intake-card-read-dark-mobile', { tool: 'intake', tab: 'intakePmdAccount' }, MOBILE, 'dark', '', "(function(){ var L = " + I3_CARD_LINES_UNSURE + "; window.INTAKE_OCR_ENGINE = { read: function () { return Promise.resolve(L); } }; var c = document.createElement('canvas'); c.width = 320; c.height = 200; var x = c.getContext('2d'); x.fillStyle = '#2b7cc9'; x.fillRect(0, 0, 320, 200); x.fillStyle = '#fff'; x.font = '18px sans-serif'; x.fillText('Specimen card', 20, 40); INTAKE_STATE.pmd.images = [c.toDataURL('image/png'), 'data:image/png;base64,AAAA']; intakeRenderGallery_('pmd'); var b = document.querySelector('[data-card-read]'); if (b) b.click(); setTimeout(function () { var p = document.getElementById('intk-card-read'); if (p) p.scrollIntoView({ block: 'center' }); }, 300); })()", { wait: 700 }],
   ['intake-card-two-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', I3_TWO_CARDS('c-medicare/clean', 'c-humana/clean'), { wait: 700 }],
   ['intake-card-two-dark-mobile', { tool: 'intake', tab: 'intakePmdAccount' }, MOBILE, 'dark', '', I3_TWO_CARDS('c-uhc/clean', 'c-humana/clean'), { wait: 700 }],
+  // 28post Batch B: the progress circle's list, over the form and (a phone) in the rail; the preview's two images side by side.
+  ['intake-blank-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', "intakeBlankToggle_('pmd')"],
+  ['intake-blank-dark-mobile', { tool: 'intake', tab: null }, MOBILE, 'dark', '', "intakeBlankToggle_('ppd')"],
+  ['intake-blank-light-compact', { tool: 'intake', tab: 'intakePapAccount' }, COMPACT, 'light', '?compact=1', "intakeBlankToggle_('pap')"],
+  ['intake-preview-images-light-wide', { tool: 'intake', tab: 'intakePmdAccount' }, WIDE, 'light', '', B_PREVIEW_IMAGES],
+  ['intake-preview-images-light-mobile', { tool: 'intake', tab: 'intakePmdAccount' }, MOBILE, 'light', '', B_PREVIEW_IMAGES],
   ['intake-pap-light-wide', { tool: 'intake', tab: 'intakePapAccount' }, WIDE, 'light', ''],
   // 26post R4: the language switch on the rail; a diagnosis offered for its own question (a neurological one marked); the Sent view of a Spanish form, in English.
   ['intake-ppd-dx-light-wide', { tool: 'intake', tab: null }, WIDE, 'light', '', "(function(){ var g = document.querySelector('.intk-condition[data-qnum=\"41\"] .intk-cond-opt[data-set=\"Multiple sclerosis (MS)\"]'); if (g) intakeCondToggle_(g); var n = document.getElementById('intk-ppd-qnotes'); if (n) { n.value = 'Daughter says she has CHF and uses oxygen at night'; n.dispatchEvent(new Event('input', { bubbles: true })); } var r = document.querySelector('.intk-dx-suggest[data-dx-from=\"41\"]'); if (r) r.closest('.intk-row').scrollIntoView({ block: 'start' }); if (document.activeElement) document.activeElement.blur(); })()", { wait: 400 }],
@@ -443,6 +462,9 @@ const SCENARIOS = [
   ['cn-teamnotes-rep-light-wide', { tool: 'callNotes', tab: 'callNotesManage' }, WIDE, 'light', '', 'cnMgrLoadRepView_()'],
   ['intake-dark-wide',      { tool: 'intake',    tab: null },         WIDE, 'dark',  ''],
   ['reference-light-wide',  { tool: 'reference', tab: null },         WIDE, 'light', ''],
+  // 28post Batch B: "Go to a section" by words; an article being deleted.
+  ['reference-find-light-wide', { tool: 'reference', tab: null }, WIDE, 'light', '', B_FIND, { wait: 700 }],
+  ['reference-find-dark-mobile', { tool: 'reference', tab: null }, MOBILE, 'dark', '', B_FIND, { wait: 700 }],
   // E6 (cycle 25, G4): the admin's "What people search for" block and a content
   // request's search hint sit at the bottom of the landing's own scroller, so
   // the landing shots never reached them — scroll the requests into view.

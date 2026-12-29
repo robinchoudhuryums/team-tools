@@ -3023,7 +3023,7 @@ function edRenderMgr_() {
       if ((t = e.target.closest('[data-ed-open]'))) { edOpenDoc_(t.getAttribute('data-ed-open')); return; }
       if ((t = e.target.closest('[data-ed-verify]'))) { edVerify_(t.getAttribute('data-ed-verify')); return; }
       if ((t = e.target.closest('[data-ed-release]'))) { edRelease_(t.getAttribute('data-ed-release')); return; }
-      if ((t = e.target.closest('[data-ed-tpl-del]'))) { edDeleteTemplate_(t.getAttribute('data-ed-tpl-del')); return; }
+      if ((t = e.target.closest('[data-ed-tpl-del]'))) { edDeleteTemplate_(t.getAttribute('data-ed-tpl-del'), t); return; }
       if ((t = e.target.closest('[data-ed-field-del]'))) { edRemoveField_(+t.getAttribute('data-ed-field-del')); return; }
       if ((t = e.target.closest('[data-ed-box-dup]'))) { edDuplicateBox_(+t.getAttribute('data-ed-box-dup')); return; }   // ED2
       if ((t = e.target.closest('[data-ed-form-use]'))) { edUseFormBoxes_(); return; }   // ED2
@@ -3136,17 +3136,22 @@ function edSaveAsTemplate_() {
       });
   });
 }
-function edDeleteTemplate_(templateId) {
+function edDeleteTemplate_(templateId, btn) {
   uiConfirm({ title: 'Delete this template?', message: 'Already-issued documents are unaffected.', confirmLabel: 'Delete', tone: 'danger' })
     .then(function (ok) {
-      if (!ok) return;
+      if (!ok || (btn && btn.disabled)) return;
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="tr-spin"></span> Deleting\u2026'; }   // 28post Batch B
+      var failed = function (msg) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Delete'; }
+        showToast(msg, 'error');
+      };
       google.script.run
         .withSuccessHandler(function (res) {
-          if (!res || !res.success) { showToast((res && res.error) || 'Could not delete.', 'error'); return; }
+          if (!res || !res.success) { failed((res && res.error) || 'Could not delete.'); return; }
           showToast('Template deleted.', 'success');
           if (currentView === 'docsManage') edLoadMgr_();
         })
-        .withFailureHandler(function (err) { showToast('Could not delete: ' + ((err && err.message) || err), 'error'); })
+        .withFailureHandler(function (err) { failed('Could not delete: ' + ((err && err.message) || err)); })
         .deleteEmpDocTemplate(templateId);
     });
 }

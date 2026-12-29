@@ -656,6 +656,7 @@ for the reasoning, which is usually the part that matters.
 - [28post X4: a manager puts removed audio back on its recording — the same file, under the same id, kept 30 days from that day](docs/design-decisions.md#p28-x4)
 - [28post X5: a manager replaces audio the mailbox no longer has — the new pieces stored whole first, then changed over in one write](docs/design-decisions.md#p28-x5)
 - [28post Batch A: an unanswered Dept Request closes after 30 days as "no confirmation", never a resolve; the email names what is new](docs/design-decisions.md#p28-ba)
+- [28post Batch B: deletes say so, "Go to a section" takes words, the progress circle lists what is blank, card images two to a row](docs/design-decisions.md#p28-bb)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)

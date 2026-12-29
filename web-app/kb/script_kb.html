@@ -49,6 +49,7 @@
   .kb-item-actions { display: flex; gap: 6px; flex-shrink: 0; flex-wrap: wrap; }
   .kb-btn { font: inherit; font-size: .76rem; padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper-card); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
   .kb-btn:hover { background: var(--paper-2); }
+  .kb-btn:disabled { opacity: .65; cursor: default; }
   .kb-btn.danger { color: var(--danger); border-color: var(--destructive-soft); }
   .kb-embed { flex: 1; width: 100%; min-height: 60vh; border: 1px solid var(--line); border-radius: 8px; }
   /* Batch M2 — the Manual reader: a part is one continuous page of sections */
@@ -454,7 +455,9 @@
   .kb-home-ex { display: flex; flex-direction: column; gap: 2px; font-size: .84rem; color: var(--muted); }
   .kb-home-hint { font-size: .72rem; color: var(--muted-2); }
   .kb-home-jump input { font: inherit; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); min-width: 0; }
-  .kb-home-jhit:empty { display: none; }
+  .kb-home-jhit:empty, .kb-home-jlist:empty { display: none; }
+  .kb-home-jlist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .kb-home-find { overflow-wrap: anywhere; }
   .kb-home-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .kb-home-tile { display: flex; align-items: flex-start; gap: 10px; min-width: 0; text-align: left; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-card); color: var(--ink); cursor: pointer; }
   .kb-home-tile:hover, .kb-home-tile:focus-visible { border-color: var(--border-strong); background: var(--paper-2); }
@@ -532,6 +535,7 @@
      auto margins on the buttons themselves would split two of them apart. */
   .kb-cmt-when { font-family: var(--mono); font-size: 10px; color: var(--muted-2); margin-right: auto; }
   .kb-cmt-del { appearance: none; background: none; border: 0; padding: 2px; cursor: pointer; color: var(--muted-2); border-radius: var(--radius); }
+  .kb-cmt-del:disabled { color: var(--muted); font: inherit; font-size: .74rem; cursor: default; }
   .kb-cmt-del:hover { color: var(--danger-deep); background: var(--destructive-soft); }
   .kb-cmt-text { font-size: .86rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   .kb-cmt-none { font-size: .82rem; color: var(--muted-2); padding: 6px 0; }
@@ -3503,8 +3507,9 @@ function kbHomeHtml_() {
       '</button>' +
       '<div class="kb-home-card kb-home-jump">' +
         '<label class="kb-home-k kb-home-k-ink" for="kb-home-jump">' + icon('search', 13) + ' Go to a section</label>' +
-        '<input id="kb-home-jump" type="text" autocomplete="off" spellcheck="false" placeholder="5.2 · 10.4 · B.1 · card 5" oninput="kbHomeJump_(this)" onkeydown="kbHomeJumpKey_(event, this)">' +
+        '<input id="kb-home-jump" type="text" autocomplete="off" spellcheck="false" placeholder="Words, or a number: 5.2 · B.1 · card 5" maxlength="250" aria-describedby="kb-home-jhit" oninput="kbHomeJump_(this)" onkeydown="kbHomeJumpKey_(event, this)">' +
         '<div class="kb-home-jhit" id="kb-home-jhit" aria-live="polite"></div>' +
+        '<div class="kb-home-jlist" id="kb-home-jlist"></div>' +
       '</div>' +
     '</div>' +
     '<div id="kb-home-grid"></div>' +
@@ -3547,17 +3552,78 @@ function kbHomePaint_() {
   grid.innerHTML = '<div class="kb-home-grid">' + chapters.map(tile).join('') + '</div>' +
     (apps.length ? '<div class="kb-home-sub">Appendices</div><div class="kb-home-grid">' + apps.map(tile).join('') + '</div>' : '');
 }
-/** "Go to a section": the typed number's section, as the search boxes draw it. */
+// "Go to a section" (28post Batch B, operator 2026-12-29: "only accepts a
+// number"): a section number goes straight there, as before; anything else is
+// searched by its words, in the handbook only, with the sections listed under
+// the box. `for` is the text the rows on screen answer, so Enter never opens
+// the answer to an earlier text (g147); `seq` drops a late answer.
+var KB_HOME_FIND = { seq: 0, timer: null, 'for': '', rows: [] };
+var KB_HOME_FIND_MAX = 6, KB_HOME_FIND_DEBOUNCE = 300;
+/** PURE — is this text an attempt at a section number? Then a miss says so,
+ *  and is not searched as words. "90 days" and "E0601" are words. */
+function kbHomeNumberLike_(v) {
+  return /^(?:§\s*\S+|\d{1,2}(?:\s*[-.]\s*[0-9A-Za-z.]*)?|[ABCG]\s*[-.]\s*[\d.]*|(?:card|chapter|part)\s*#?\s*\d+)$/i.test(String(v || '').trim());
+}
+function kbHomeFindHtml_(rows) {
+  return (rows || []).map(function (r) {
+    var part = r.heading && r.title.indexOf(r.heading) < 0 ? r.heading : '';
+    return '<button type="button" class="kb-item kb-home-find" data-kb-id="' + esc(r.id) + '" data-kb-anchor="' + esc(r.anchor) + '" ' +
+      'onclick="kbOpenItem_(this.getAttribute(\'data-kb-id\'), this.getAttribute(\'data-kb-anchor\'))"><span>' + esc(r.title) + '</span>' +
+      (part ? '<span class="kb-snip">' + esc(part) + '</span>' : '') + '</button>';
+  }).join('');
+}
+function kbHomeFindPaint_(say, rows, forText) {
+  KB_HOME_FIND.rows = rows || []; KB_HOME_FIND['for'] = forText || '';
+  var host = document.getElementById('kb-home-jhit'), list = document.getElementById('kb-home-jlist');
+  if (host) host.innerHTML = say ? '<div class="kb-jump-hint">' + esc(say) + '</div>' : '';
+  if (list) list.innerHTML = kbHomeFindHtml_(KB_HOME_FIND.rows);
+}
 function kbHomeJump_(input) {
   var host = document.getElementById('kb-home-jhit'); if (!host) return;
   var v = String(input.value || '').trim(), t = v ? kbManualNumberTarget_(v, KB_STATE.tree) : null;
-  host.innerHTML = t ? kbJumpRowHtml_(t, 'kbOpenItem_', 'kb-item') + '<div class="kb-jump-hint">Press Enter to open.</div>'
-    : (v ? '<div class="kb-jump-hint">No section by that number — try 5.2, B.1 or card 5.</div>' : '');
+  clearTimeout(KB_HOME_FIND.timer);
+  KB_HOME_FIND.seq++;   // an answer still on its way is to an earlier text
+  if (t) {
+    kbHomeFindPaint_('', [], '');
+    host.innerHTML = kbJumpRowHtml_(t, 'kbOpenItem_', 'kb-item') + '<div class="kb-jump-hint">Press Enter to open.</div>';
+    return;
+  }
+  if (!v) { kbHomeFindPaint_('', [], ''); return; }
+  if (kbHomeNumberLike_(v)) { kbHomeFindPaint_('No section by that number \u2014 try 5.2, B.1 or card 5, or type words.', [], ''); return; }
+  if (v.length < 2) { kbHomeFindPaint_('Keep typing\u2026', [], ''); return; }
+  kbHomeFindPaint_('Searching the handbook\u2026', [], '');
+  var seq = KB_HOME_FIND.seq;
+  KB_HOME_FIND.timer = setTimeout(function () { if (seq === KB_HOME_FIND.seq) kbHomeFind_(v, false); }, KB_HOME_FIND_DEBOUNCE);
+}
+/** Search the handbook for `v`; `open` goes to the first section it finds. */
+function kbHomeFind_(v, open) {
+  clearTimeout(KB_HOME_FIND.timer);
+  var seq = ++KB_HOME_FIND.seq;
+  var gone = function () { return seq !== KB_HOME_FIND.seq || !document.getElementById('kb-home-jhit'); };
+  var failed = function () {
+    if (gone()) return;
+    kbHomeFindPaint_('The handbook could not be searched. Check your connection, then press Enter to try again.', [], '');
+  };
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (gone()) return;
+      if (!r || r.error) { failed(); return; }
+        var rows = kbHbStripPicks_(r.results, KB_HOME_FIND_MAX);   // one row per section, at its best part
+      kbHomeFindPaint_(rows.length ? (rows.length === 1 ? '1 section. Enter opens it.' : rows.length + ' closest sections. Enter opens the first.')
+        : 'No handbook section matches. Try other words; the search on the left also looks in the other articles.', rows, v);
+      if (open && rows.length && KB_STATE.landing) kbOpenItem_(rows[0].id, rows[0].anchor);
+    })
+    .withFailureHandler(failed)
+    .searchReference(v, { publishedOnly: true, manualOnly: true });
 }
 function kbHomeJumpKey_(e, input) {
   if (e.key !== 'Enter') return;
-  var t = kbManualNumberTarget_(String(input.value || '').trim(), KB_STATE.tree);
-  if (t) { e.preventDefault(); kbOpenItem_(t.id, t.anchor); }
+  var v = String(input.value || '').trim(), t = kbManualNumberTarget_(v, KB_STATE.tree);
+  if (t) { e.preventDefault(); kbOpenItem_(t.id, t.anchor); return; }
+  if (v.length < 2 || kbHomeNumberLike_(v)) return;
+  e.preventDefault();
+  if (KB_HOME_FIND['for'] === v) { if (KB_HOME_FIND.rows.length) kbOpenItem_(KB_HOME_FIND.rows[0].id, KB_HOME_FIND.rows[0].anchor); return; }
+  kbHomeFind_(v, true);   // not answered yet: search now, and open what it finds
 }
 
 function kbGroupResults_(results) {
@@ -3921,7 +3987,7 @@ function kbRenderItem_(item) {
     convertBtn +
     (mgr ? '<button class="kb-btn" onclick="kbOpenEditor_(\'' + esc(item.id) + '\')">' + icon('adjust', 13) + ' Edit</button>' +
            historyBtn + publishBtn +
-           '<button class="kb-btn danger" onclick="kbDeleteItem_(\'' + esc(item.id) + '\')">' + icon('trash', 13) + ' Delete</button>' : '');
+           kbDeleteBtnHtml_(item.id) : '');
   var draftBanner = (mgr && isDraft)
     ? '<div class="kb-draft-banner">' + icon('warning', 13) + ' Draft — hidden from reps until you publish it.</div>'
     : '';
@@ -4056,13 +4122,19 @@ function kbAddComment_(btn) {
 function kbDeleteComment_(btn, itemId) {
   var cid = btn.getAttribute('data-kb-cmt');
   uiConfirm({ title: 'Remove this comment?', tone: 'danger', confirmLabel: 'Remove' }).then(function (ok) {
-    if (!ok) return;
+    if (!ok || btn.disabled) return;
+    var was = btn.innerHTML;
+    btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Removing\u2026';   // 28post Batch B
+    var failed = function (msg) {
+      btn.disabled = false; btn.removeAttribute('aria-busy'); btn.innerHTML = was;
+      showToast(msg || 'Could not remove', 'toast-error');
+    };
     google.script.run
       .withSuccessHandler(function (r) {
-        if (!r || !r.success) { showToast((r && r.error) || 'Could not remove', 'toast-error'); return; }
+        if (!r || !r.success) { failed(r && r.error); return; }
         kbCommentsRefresh_(btn, itemId);
       })
-      .withFailureHandler(function (e) { showToast((e && e.message) || 'Could not remove', 'toast-error'); })
+      .withFailureHandler(function (e) { failed(e && e.message); })
       .kbDeleteComment(cid);
   });
 }
@@ -4275,19 +4347,48 @@ function kbFlagStale_(id, btn) {
   });
 }
 
+// 28post Batch B (operator 2026-12-29: "no loading indication after confirming"):
+// the ids whose delete is on its way to the server. The button says so and is
+// locked, on this drawing of the article and on any later one (the reader is
+// re-rendered by an open, so the state cannot live on the button).
+var KB_DELETING = {};
+function kbDeleteBtnHtml_(id) {
+  var busy = !!KB_DELETING[id];
+  return '<button class="kb-btn danger" data-kb-del="' + esc(id) + '"' + (busy ? ' disabled aria-busy="true"' : '') +
+    ' onclick="kbDeleteItem_(this.getAttribute(\'data-kb-del\'))">' + icon('trash', 13) + (busy ? ' Deleting\u2026' : ' Delete') + '</button>';
+}
+function kbDeletePaint_(id) {
+  Array.prototype.forEach.call(document.querySelectorAll('#kb-main [data-kb-del]'), function (b) {
+    if (b.getAttribute('data-kb-del') === id) b.outerHTML = kbDeleteBtnHtml_(id);
+  });
+}
 function kbDeleteItem_(id) {
+  if (KB_DELETING[id]) return;
   uiConfirm({ title: 'Delete this item?', message: 'This removes it from the Reference library for everyone. (If it\'s an embedded Drive doc, the Drive file itself is not deleted.)', confirmLabel: 'Delete', tone: 'danger' })
     .then(function (ok) {
-      if (!ok) return;
+      if (!ok || KB_DELETING[id]) return;
+      KB_DELETING[id] = true;
+      kbDeletePaint_(id);
+      var failed = function (msg) {
+        delete KB_DELETING[id];
+        kbDeletePaint_(id);
+        showToast(msg || 'Delete failed', 'toast-error');
+      };
       google.script.run
         .withSuccessHandler(function (res) {
-          if (!res || !res.success) { showToast((res && res.error) || 'Delete failed', 'toast-error'); return; }
+          if (!res || !res.success) { failed(res && res.error); return; }
+          delete KB_DELETING[id];
           showToast('Deleted', 'toast-success');
-          KB_STATE.currentId = null; KB_STATE.landing = true;
-          kbRenderLanding_();
+          if (!document.getElementById('kb-main')) return;   // left Reference: it loads its list again on the way back
+          // Only a reader still on the deleted article goes home. One who
+          // opened another article or a search meanwhile keeps it.
+          if (KB_STATE.currentId === id) {
+            KB_STATE.currentId = null; KB_STATE.landing = true;
+            kbRenderLanding_();
+          }
           kbReloadTree_();
         })
-        .withFailureHandler(function (err) { showToast((err && err.message) || 'Delete failed', 'toast-error'); })
+        .withFailureHandler(function (err) { failed(err && err.message); })
         .kbDeleteItem(id);
     });
 }

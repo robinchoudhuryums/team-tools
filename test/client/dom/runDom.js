@@ -12416,12 +12416,15 @@ test('B2 DOM: an intake send logs its call note in the standard template — the
     'no patient, no "Self"');
 });
 
-test('B3 DOM: insurance-card images are added at the bottom of the PMD/PAP form, survive the preview, and the preview says whether any are going', () => {
+test('B3 DOM: insurance-card images are added under Insurance on the PMD/PAP form, survive the preview, and the preview says whether any are going', () => {
   const { h } = bootAcct('pmd');
   const drop = h.$('#intk-drop');
   assert.ok(drop && drop.tagName === 'BUTTON', 'the drop zone is a real button on the form');
   const main = h.$('.intk-main');
-  assert.strictEqual(drop.closest('.intk-img-wrap'), main.lastElementChild, 'it closes the page, after Other Notes');
+  const box = drop.closest('.intk-img-wrap');
+  assert.ok(box.closest('#intk-pmd-form') && /^Insurance/.test(box.previousElementSibling.querySelector('.sec-title').textContent) && /^Clinical/.test(box.nextElementSibling.querySelector('.sec-title').textContent),
+    '28post Batch B: straight after the Insurance section, before Clinical');
+  assert.ok(main.lastElementChild.contains(box) && h.document.querySelectorAll('.intk-img-wrap').length === 1, 'and only there');
   assert.ok(/paste a screenshot/.test(h.$('.intk-img-hint').textContent) && /up to 12 images/.test(h.$('.intk-img-hint').textContent),
     'with the one-line instruction under it');
   // An image added on the form survives the preview round trip.
@@ -12443,7 +12446,7 @@ test('B3 DOM: insurance-card images are added at the bottom of the PMD/PAP form,
 test('Operator 2026-10-19 DOM: the preview shows the attached images in the slot the server left, in the email\'s own style; no images, no row', () => {
   const { h } = bootAcct('pmd');
   const slotHtml = '<table><tr><td>SSN</td></tr><tr data-intk-img-slot="1"></tr><tr><td>Clinical</td></tr></table>';
-  const res = { html: slotHtml, bodyHash: 'x', subject: 's', imgCellStyle: 'padding:1px;', imgCaptionStyle: 'font-size:12px;', imgStyle: 'width:340px;max-width:100%;' };
+  const res = { html: slotHtml, bodyHash: 'x', subject: 's', imgCellStyle: 'padding:1px;', imgCaptionStyle: 'font-size:12px;', imgGrid: { per: 2, width: 260, table: 'width:100%;', cell: 'width:50%;', img: 'width:260px;max-width:100%;' } };
   h.read('INTAKE_STATE.pmd.images = ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"]');
   h.window.intakeAcctPreviewGo_('pmd', { patientInfo: 'Jane Sample', answers: {}, rows: [] });
   h.run.flushSuccess(res, 'intakePreviewPMD');
@@ -12451,7 +12454,7 @@ test('Operator 2026-10-19 DOM: the preview shows the attached images in the slot
   const imgs = slot.querySelectorAll('img');
   assert.strictEqual(imgs.length, 2, 'both images are in the preview');
   assert.strictEqual(imgs[0].getAttribute('src'), 'data:image/png;base64,AAAA', 'from the form, in order');
-  assert.ok(/width:340px/.test(imgs[0].getAttribute('style')), 'at the email\'s size');
+  assert.ok(/width:260px/.test(imgs[0].getAttribute('style')) && imgs[0].closest('tr') === imgs[1].closest('tr'), 'at the email\'s size, side by side');
   assert.ok(/Insurance card images \(2\)/.test(slot.textContent), 'under the email\'s caption');
   assert.ok(slot.previousElementSibling.textContent === 'SSN' && slot.nextElementSibling.textContent === 'Clinical', 'where the email puts them');
   h.window.intakeCloseModal_();
@@ -18952,6 +18955,126 @@ test('28post Batch A DOM: Admin → Config — the closing card says what is in 
   const s = h.read('cnCfgSummary_');
   assert.deepStrictEqual([s('drclose', cfg({ days: 0 })).text, s('drclose', cfg({ days: 0, unreadable: true })).tone], ['Off', 'warn']);
   assert.ok(/could not be read, so nothing closes/.test(h.read('cnDeptCloseHtml_')({ days: 0, unreadable: true, min: 30, max: 365 })) && /value=""/.test(h.read('cnDeptCloseHtml_')({ days: 0, unreadable: true })));
+});
+
+test('28post Batch B DOM: "Go to a section" takes words — the handbook is searched after a pause, the sections come under the box, Enter opens the first; an answer to an earlier text is dropped; a failure says so', () => {
+  const h = m4Boot_();
+  const w = h.window, doc = w.document;
+  const input = doc.getElementById('kb-home-jump'), say = () => doc.getElementById('kb-home-jhit').textContent, rows = () => [...doc.querySelectorAll('#kb-home-jlist button')];
+  const type = (v) => { input.value = v; w.kbHomeJump_(input); };
+  const enter = () => w.kbHomeJumpKey_({ key: 'Enter', preventDefault: () => {} }, input);
+  const hit = (id, title, heading, anchor) => ({ id, title, heading, anchor, status: 'published' });
+  type('9.99');
+  assert.ok(/No section by that number/.test(say()) && !h.run.pending('searchReference').length, 'a number that names nothing is not searched as words');
+  type('not');
+  assert.ok(/Searching the handbook/.test(say()) && !h.run.pending('searchReference').length, 'after a pause, not on each key');
+  type('note emails'); h.flushTimers();
+  const p = h.run.pending('searchReference');
+  assert.strictEqual(p.length, 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(p[0].args)), ['note emails', { publishedOnly: true, manualOnly: true }], 'the handbook only');
+  type('trx state'); h.flushTimers();
+  h.run.flushSuccess({ results: [hit('man-10-1', '10.1 2026 annual figures', 'x', '')] }, 'searchReference');   // the earlier text's answer
+  h.run.flushSuccess({ results: [hit('man-0-10', '0.10 Anatomy of a transaction', '0.10.2 Trx <State>', '0.10.2'), hit('man-0-10', '0.10 Anatomy of a transaction', 'again', ''), hit('kb-1', 'Hand-written', '', ''), hit('man-0-11', '0.11 Notes and email conventions', '', '')] }, 'searchReference');
+  assert.deepStrictEqual(rows().map((b) => [b.getAttribute('data-kb-id'), b.getAttribute('data-kb-anchor'), b.querySelector('.kb-snip') ? b.querySelector('.kb-snip').textContent : '']),
+    [['man-0-10', '0.10.2', '0.10.2 Trx <State>'], ['man-0-11', '', '']], 'one row per section at its best part, escaped, handbook only — and never the earlier answer');
+  assert.ok(/^2 closest sections\. Enter opens the first\.$/.test(say()), say());
+  w.kbRenderLanding_();
+  assert.ok(doc.getElementById('kb-home-jump') === input && rows().length === 2, 'a landing re-render leaves the box and its rows');
+  // A changed text takes the rows away at once, so Enter cannot open the old first row.
+  type('zebra');
+  assert.strictEqual(rows().length, 0);
+  h.flushTimers();
+  h.run.flushFailure(new Error('offline'), 'searchReference');
+  assert.ok(/could not be searched/.test(say()), 'a failure is not "nothing matches"');
+  enter();
+  h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/No handbook section matches/.test(say()) && h.read('KB_STATE').landing, 'nothing found says so and opens nothing');
+  // Enter before the answer: opens the first when it comes.
+  type('notes'); enter(); h.flushTimers();
+  assert.strictEqual(h.run.pending('searchReference').length, 1, 'searched once, not again by the pause');
+  h.run.flushSuccess({ results: [hit('man-0-11', '0.11 Notes and email conventions', '', '')] }, 'searchReference');
+  assert.strictEqual(h.read('KB_STATE').currentId, 'man-0-11');
+});
+
+test('28post Batch B DOM: deleting says so and locks the button — an article, a comment, a document template; a refusal gives the button back; a reader who opened another article keeps it', async () => {
+  const h = m4Boot_();
+  const w = h.window, doc = w.document, tick = () => new Promise((res) => setTimeout(res, 0));
+  h.read('KB_STATE').isManager = true; h.read('KB_STATE').isAdmin = true;
+  const art = (id) => ({ id, title: 'Article ' + id, type: 'article', status: 'published', department: 'Billing', bodyMd: 'Body', isManager: true, canEdit: true });
+  const open = (id) => { w.kbOpenItem_(id, ''); h.run.flushSuccess(art(id), 'getReferenceItem'); };
+  const btn = () => doc.querySelector('#kb-main [data-kb-del]');
+  h.read('KB_STATE').tree.push({ id: 'kb-2', department: 'Billing', title: 'Second', type: 'article', status: 'published', sortOrder: 2 });
+  open('kb-1');
+  assert.ok(btn() && /Delete/.test(btn().textContent), 'the button');
+  w.kbDeleteItem_('kb-1'); h.click(h.$('.ui-dialog-ok')); await tick();
+  assert.ok(btn().disabled && /Deleting\u2026/.test(btn().textContent), 'says so and is locked');
+  w.kbDeleteItem_('kb-1');
+  assert.ok(!h.$('.ui-dialog-ok') && h.run.pending('kbDeleteItem').length === 1, 'pressed again: nothing more is asked or sent');
+  h.run.flushSuccess({ success: false, error: 'Busy, try again.' }, 'kbDeleteItem');
+  assert.ok(!btn().disabled && /Delete$/.test(btn().textContent.trim()), 'a refusal gives it back');
+  // Opened again while it is being deleted: still says so. Then another article: it stays on screen.
+  w.kbDeleteItem_('kb-1'); h.click(h.$('.ui-dialog-ok')); await tick();
+  open('kb-1');
+  assert.ok(btn().disabled && /Deleting/.test(btn().textContent), 'a fresh drawing of the same article knows');
+  open('kb-2');
+  assert.ok(!btn().disabled, 'and another article\'s button is its own');
+  h.run.flushSuccess({ success: true }, 'kbDeleteItem');
+  assert.ok(h.read('KB_STATE').currentId === 'kb-2' && /Article kb-2/.test(doc.getElementById('kb-main').textContent), 'the reader keeps the article they opened');
+  w.kbDeleteItem_('kb-2'); h.click(h.$('.ui-dialog-ok')); await tick();
+  h.run.flushSuccess({ success: true }, 'kbDeleteItem');
+  assert.ok(h.read('KB_STATE').currentId === null && doc.querySelector('#kb-main .kb-land'), 'a reader still on the deleted one goes home');
+  // A comment and a document template: the pressed button.
+  const c = doc.createElement('button'); c.setAttribute('data-kb-cmt', 'c1'); c.innerHTML = '<svg></svg>'; doc.body.appendChild(c);
+  w.kbDeleteComment_(c, 'kb-9'); h.click(h.$('.ui-dialog-ok')); await tick();
+  assert.ok(c.disabled && c.textContent === 'Removing\u2026');
+  h.run.flushFailure(new Error('offline'), 'kbDeleteComment');
+  assert.ok(!c.disabled && c.innerHTML === '<svg></svg>', 'its icon is back');
+  const t = doc.createElement('button'); t.textContent = 'Delete'; doc.body.appendChild(t);
+  w.edDeleteTemplate_('t1', t); h.click(h.$('.ui-dialog-ok')); await tick();
+  assert.ok(t.disabled && /Deleting/.test(t.textContent));
+  h.run.flushSuccess({ success: false, error: 'No.' }, 'deleteEmpDocTemplate');
+  assert.ok(!t.disabled && t.textContent === 'Delete');
+});
+
+test('28post Batch B DOM: the progress circle lists what is blank by section, recommended ones marked, and a press goes to the field; Escape and a press outside close it; Spanish; nothing left says so', () => {
+  const { h, field, type, count } = bootAcct('pmd');
+  const w = h.window, doc = w.document;
+  w.HTMLElement.prototype.scrollIntoView = function () { w.__scrolled = this; };
+  type(1, 'Jane Sample');
+  const ring = h.$('#intk-pmd-ring'), pop = () => h.$('#intk-blank-pop'), items = () => [...doc.querySelectorAll('#intk-blank-pop .intk-blank')];
+  assert.ok(ring.tagName === 'BUTTON' && ring.getAttribute('aria-expanded') === 'false');
+  w.intakeBlankToggle_('pmd');
+  assert.ok(pop() && ring.getAttribute('aria-expanded') === 'true' && doc.activeElement === pop());
+  const [a, b] = count().split(' / ').map(Number);
+  assert.strictEqual(items().length, b - a, 'as many as the circle says are left');
+  assert.deepStrictEqual([...doc.querySelectorAll('#intk-blank-pop .intk-blank-sec')].map((x) => x.textContent).slice(0, 2), ['Demographics', 'Insurance']);
+  const phone = items().find((x) => x.getAttribute('data-key') === '2'), email = items().find((x) => x.getAttribute('data-key') === '4');
+  assert.ok(/Recommended/.test(phone.textContent) && !/Recommended/.test(email.textContent) && !items().some((x) => x.getAttribute('data-key') === '1'), 'marked, and an answered one is not listed');
+  w.intakeBlankGo_('pmd', phone);
+  assert.ok(!pop() && doc.activeElement === field(2) && w.__scrolled === field(2).closest('.intk-row') && w.__scrolled.classList.contains('intk-jumped'), 'the field has the caret and its row is lit');
+  // A Yes/No row: its first button.
+  w.intakeBlankToggle_('pmd');
+  w.intakeBlankGo_('pmd', items().find((x) => x.getAttribute('data-key') === '22'));
+  assert.ok(doc.activeElement.classList.contains('intk-yn-btn'));
+  w.intakeBlankToggle_('pmd');
+  pop().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.ok(!pop() && doc.activeElement === ring && ring.getAttribute('aria-expanded') === 'false', 'Escape closes, back on the circle');
+  w.intakeBlankToggle_('pmd');
+  field(6).dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true }));
+  assert.ok(!pop(), 'a press on the form closes it');
+  h.read("intakeAcctGetVal_ = function () { return 'x'; }");
+  w.intakeBlankToggle_('pmd');
+  assert.ok(!items().length && /Everything the circle counts has an answer/.test(pop().textContent));
+  // PPD: the patient line it does not count is listed, since Preview needs it.
+  const p = boot(); const area = p.document.createElement('div'); p.document.body.appendChild(area);
+  p.read('INTAKE_STATE.ppd.lang = "ES"');
+  p.window.enterIntakePpdView(area);
+  p.window.intakeBlankToggle_('ppd');
+  const li = [...p.document.querySelectorAll('#intk-blank-pop .intk-blank')];
+  assert.ok(li.length === 47 && li[0].getAttribute('data-key') === 'patient' && /Necesario/.test(li[0].textContent) && /Recomendado/.test(li[1].textContent), String(li.length));
+  p.window.HTMLElement.prototype.scrollIntoView = function () {};
+  p.window.intakeBlankGo_('ppd', li[0]);
+  assert.strictEqual(p.document.activeElement.id, 'intk-ppd-patient');
 });
 test('26post DR DOM: a box on every open request; Select all shown takes only what is visible (never a request in a closed fold); Resolve selected asks, sends ONE call, and the resolved requests flip in place while a request it could not resolve stays selected and is NAMED in a notice; the head is one row and "How tracking works" folds', async () => {
   const h = boot();

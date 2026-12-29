@@ -22,9 +22,27 @@
   .intk-rail-sticky { position: sticky; top: clamp(14px, 16vh, 150px); display: flex; flex-direction: column; align-items: center; gap: 12px;
     padding: 16px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper-card); box-shadow: var(--shadow-sm); }
   .intk-rail-label { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-  .intk-ring { position: relative; width: 104px; height: 104px; }
-  .intk-ring svg { display: block; width: 100%; height: 100%; }
-  .intk-ring .pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 700; font-size: 20px; color: var(--ink); }
+  .intk-ring { --ring: 104px; position: relative; display: block; width: var(--ring); padding: 0; border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer; border-radius: var(--radius); }
+  .intk-ring svg { display: block; width: var(--ring); height: var(--ring); }
+  .intk-ring-more { display: block; margin: 6px -12px 0; font-size: 12px; line-height: 1.3; text-align: center; color: var(--accent-ink); }
+  .intk-ring:hover .intk-ring-more { text-decoration: underline; }
+  /* 28post Batch B: what is still blank. Beside the rail and over the form
+     where there is room (it closes on a press); in the rail's own flow below. */
+  .intk-blank-pop { position: absolute; top: 0; right: calc(100% + 10px); z-index: 5; box-sizing: border-box; width: 330px; max-height: min(70vh, 560px); overflow-y: auto;
+    padding: 12px 14px; text-align: left; border: 1px solid var(--line-2); border-radius: var(--radius-md); background: var(--paper-card); color: var(--ink); box-shadow: var(--shadow-lg); }
+  .intk-blank-pop:focus { outline: none; }
+  .intk-blank-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .intk-blank-x { flex: none; display: inline-flex; padding: 5px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+  .intk-blank-x:hover { background: var(--paper-2); color: var(--ink); }
+  .intk-blank-sec { margin: 10px 0 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .intk-blank-pop ul { list-style: none; margin: 0; padding: 0; }
+  .intk-blank { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: 13px; line-height: 1.35; text-align: left; color: var(--ink); cursor: pointer; }
+  .intk-blank:hover, .intk-blank:focus-visible { background: var(--paper-2); }
+  .intk-blank > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .intk-blank-tag { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--destructive-soft); color: var(--danger-deep); }
+  .intk-blank-none { margin: 8px 0 2px; font-size: 13px; color: var(--muted); }
+  .intk-row.intk-jumped, .intk-patient.intk-jumped { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius-sm); }
+  .intk-ring .pct { position: absolute; top: 0; left: 0; width: var(--ring); height: var(--ring); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 700; font-size: 20px; color: var(--ink); }
   .intk-ring-fg { transition: stroke-dashoffset .45s var(--ease); }
   .intk-rail-count { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: -4px; }
   .intk-rail .intk-btn { width: 100%; justify-content: center; }
@@ -59,7 +77,9 @@
     .intk-ppd-layout { grid-template-columns: 1fr; }
     .intk-rail { order: -1; }
     .intk-rail-sticky { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 10px 14px; }
-    .intk-ring { width: 64px; height: 64px; }
+    .intk-ring { --ring: 64px; }
+    .intk-ring-more { margin: 4px -18px 0; }
+    .intk-blank-pop { position: static; width: 100%; max-height: 50vh; box-shadow: none; }
     .intk-ring .pct { font-size: 14px; }
     .intk-rail-label { width: 100%; text-align: center; }
     .intk-rail .intk-btn { width: auto; }
@@ -350,7 +370,6 @@
   /* 25post B3 — the drop zone is a real button on the form (keyboard reaches it). */
   button.intk-drop { width: 100%; background: var(--paper); font: inherit; font-size: .85rem; padding: 18px 12px; }
   button.intk-drop:hover, button.intk-drop:focus-visible { border-color: var(--accent); color: var(--ink); }
-  .intk-img-wrap { margin-top: 14px; }
   .intk-rcpt-addr { font-size: .78rem; color: var(--muted); }
   .intk-img-hint { font-size: .8rem; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
   .intk-img-note { font-size: .82rem; color: var(--muted); margin: 10px 0 0; }
@@ -734,6 +753,8 @@ var INTAKE_PAP_Q = {
 // PMD's secondary list named index 2 (the primary phone) until 2026-10-16,
 // so the REQUIRED phone was drawn as optional and "Secondary Contact Ph#"
 // (index 3) as required; PAP's list was always right.
+// The Insurance header's place in BOTH account banks (pinned against its label).
+var INTAKE_INSURANCE_HEADER = 7;
 var INTAKE_PMD_CLIENT = {
   headers:    [0, 7, 11, 21],
   checkboxes: [22, 24, 25],
@@ -2218,13 +2239,110 @@ var INTAKE_RING_COLOR = { ppd: 'var(--intake-ppd)', pmd: 'var(--intake-pmd)', pa
 function intakeRingHtml_(form) {
   var c = INTK_RING_C.toFixed(1);
   var color = INTAKE_RING_COLOR[form] || 'var(--accent)';
-  return '<div class="intk-ring"><svg viewBox="0 0 96 96" aria-hidden="true">' +
+  return '<button type="button" class="intk-ring" id="intk-' + form + '-ring" aria-haspopup="dialog" aria-expanded="false" ' +
+    'title="Show what is still blank" onclick="intakeBlankToggle_(\'' + form + '\')"><svg viewBox="0 0 96 96" aria-hidden="true">' +
     '<circle cx="48" cy="48" r="' + INTK_RING_R + '" fill="none" stroke="var(--paper-3)" stroke-width="8"></circle>' +
     '<circle id="intk-' + form + '-ring-fg" class="intk-ring-fg" cx="48" cy="48" r="' + INTK_RING_R + '" fill="none" ' +
       'stroke="' + color + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + c + '" ' +
       'stroke-dashoffset="' + c + '" transform="rotate(-90 48 48)"></circle>' +
-    '</svg><div class="pct" id="intk-' + form + '-ring-pct">0%</div></div>';
+    '</svg><span class="pct" id="intk-' + form + '-ring-pct">0%</span><span class="intk-ring-more">' + (INTAKE_STATE[form].lang === 'ES' ? 'Ver lo que falta' : 'See what\u2019s left') + '</span></button>';
 }
+// ── What is still blank (28post Batch B, operator 2026-12-29) ─────────────
+// The ring is a button: it lists the questions it counts that have no answer,
+// under their sections, the strongly recommended ones marked, and a press
+// goes to the question. The list and the ring count from ONE list of keys.
+/** The questions the ring counts, by section: PPD's numbered questions, an
+ *  account form's rows outside its optional list (Other Notes among them —
+ *  the ring measures what the form needs, not what it could hold). */
+function intakeCountedSections_(form) {
+  var lang = INTAKE_STATE[form].lang;
+  if (form === 'ppd') return intakePpdSections_(lang).map(function (s) { return { title: s.title, keys: s.mainQNums }; });
+  var qs = intakeAcctBank_(form)[lang] || intakeAcctBank_(form).EN, L = intakeAcctLayout_(form), secs = [];
+  for (var i = 0; i < qs.length; i++) {
+    if (!String(qs[i] || '').trim()) continue;
+    if (L.headers.indexOf(i) >= 0) { secs.push({ title: String(qs[i]), keys: [] }); continue; }
+    if (L.secondary.indexOf(i) >= 0) continue;
+    if (!secs.length) secs.push({ title: '', keys: [] });
+    secs[secs.length - 1].keys.push(i);
+  }
+  return secs;
+}
+/** PURE — `secs` ({title, keys}) to the blank ones, each marked `rec` when it
+ *  is strongly recommended. `recs` is intakeRecommendedBlanks_'s answer; its
+ *  hours-only row (PPD Q40 answered Yes with no hours) counts as answered on
+ *  the ring and still needs something, so it is listed too. */
+function intakeBlankSections_(secs, getVal, recs) {
+  var rec = {}, hours = {};
+  (recs || []).forEach(function (r) { rec[r.key] = true; if (r.hoursOnly) hours[r.key] = true; });
+  return (secs || []).map(function (s) {
+    return { title: s.title, items: s.keys.filter(function (k) { return hours[k] || !String(getVal(k) == null ? '' : getVal(k)).trim(); })
+      .map(function (k) { return { key: k, rec: !!rec[k], hoursOnly: !!hours[k] }; }) };
+  }).filter(function (s) { return s.items.length; });
+}
+function intakeBlankHtml_(form) {
+  var root = intakeFormRoot_(form), es = INTAKE_STATE[form].lang === 'ES';
+  var getVal = form === 'ppd' ? function (k) { return intakePpdGetVal_(root, k); } : function (k) { return intakeAcctGetVal_(root, k); };
+  var secs = root ? intakeBlankSections_(intakeCountedSections_(form), getVal, intakeRecommendedBlanks_(form, getVal)) : [];
+  var item = function (key, text, tag) {
+    return '<li><button type="button" class="intk-blank" data-key="' + esc(key) + '" onclick="intakeBlankGo_(\'' + form + '\', this)"><span>' + esc(text) + '</span>' +
+      (tag ? '<span class="intk-blank-tag">' + esc(tag) + '</span>' : '') + '</button></li>';
+  };
+  var pat = form === 'ppd' ? document.getElementById('intk-ppd-patient') : null;
+  var first = pat && !String(pat.value || '').trim()
+    ? '<ul>' + item('patient', es ? 'Nombre del paciente y Trx#' : 'Patient Name & Trx#', es ? 'Necesario' : 'Needed') + '</ul>' : '';
+  return '<div class="intk-blank-head"><strong>' + esc(es ? 'Sin respuesta' : 'Still blank') + '</strong>' +
+      '<button type="button" class="intk-blank-x" aria-label="' + esc(es ? 'Cerrar' : 'Close') + '" onclick="intakeBlankClose_(true)">' + icon('x', 13) + '</button></div>' +
+    (first || secs.length
+      ? first + secs.map(function (s) {
+          return (s.title ? '<div class="intk-blank-sec">' + esc(s.title) + '</div>' : '') + '<ul>' + s.items.map(function (it) {
+            return item(it.key, intakeRecwarnLabel_(form, it.key), it.hoursOnly ? (es ? 'Faltan las horas' : 'Hours missing') : (it.rec ? (es ? 'Recomendado' : 'Recommended') : ''));
+          }).join('') + '</ul>';
+        }).join('')
+      : '<p class="intk-blank-none">' + esc(es ? 'Todo lo que cuenta el c\u00edrculo tiene respuesta.' : 'Everything the circle counts has an answer.') + '</p>');
+}
+function intakeBlankToggle_(form) {
+  if (document.getElementById('intk-blank-pop')) { intakeBlankClose_(true); return; }
+  var ring = document.getElementById('intk-' + form + '-ring');
+  if (!ring) return;
+  var pop = document.createElement('div');
+  pop.id = 'intk-blank-pop'; pop.className = 'intk-blank-pop'; pop.tabIndex = -1;
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', INTAKE_STATE[form].lang === 'ES' ? 'Preguntas sin respuesta' : 'Questions still blank');
+  pop.innerHTML = intakeBlankHtml_(form);
+  ring.insertAdjacentElement('afterend', pop);
+  ring.setAttribute('aria-expanded', 'true');
+  pop.focus({ preventScroll: true });
+  // Bound while it is open, so a page without it hears nothing.
+  document.addEventListener('mousedown', intakeBlankOutside_, true);
+  pop.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); intakeBlankClose_(true); } });
+}
+function intakeBlankOutside_(e) {
+  var pop = document.getElementById('intk-blank-pop');
+  if (pop && (pop.contains(e.target) || (e.target.closest && e.target.closest('.intk-ring')))) return;
+  intakeBlankClose_(false);
+}
+function intakeBlankClose_(toRing) {
+  document.removeEventListener('mousedown', intakeBlankOutside_, true);
+  var pop = document.getElementById('intk-blank-pop');
+  if (!pop) return;
+  var ring = pop.previousElementSibling;
+  pop.remove();
+  if (ring) { ring.setAttribute('aria-expanded', 'false'); if (toRing) ring.focus({ preventScroll: true }); }
+}
+/** Go to the question: on screen, its first control focused, the row lit for a
+ *  moment (a Yes/No row shows no caret). */
+function intakeBlankGo_(form, btn) {
+  var key = btn.getAttribute('data-key');
+  intakeBlankClose_(false);
+  var row = key === 'patient' ? document.querySelector('.intk-patient') : intakeRecwarnLocate_(form, key);
+  if (!row) return;
+  row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  var c = row.querySelector('input:not([type="hidden"]), select, textarea, button');
+  if (c) c.focus({ preventScroll: true });
+  row.classList.add('intk-jumped');
+  setTimeout(function () { row.classList.remove('intk-jumped'); }, 1800);
+}
+
 // Shared ring/count updater — writes the per-form ring offset + % + "n / total".
 function intakeRingSet_(form, answered, total) {
   var pct = total ? Math.round((answered / total) * 100) : 0;
@@ -3014,7 +3132,6 @@ function intakeEnterAcct_(form, title, area) {
     '<div class="intk-ppd-layout">' +
       '<div class="intk-main">' +
         '<div class="intk-sections intk-cat-' + form + '" id="intk-' + form + '-form">' + intakeRenderAcctSections_(form, lang) + '</div>' +
-        intakeImagesSectionHtml_(form, lang) +
       '</div>' +
       '<aside class="intk-rail"><div class="intk-rail-sticky">' +
         intakeLangToggleHtml_(form) +   // R4: the switch scrolls with the form
@@ -3053,21 +3170,10 @@ function intakeEnterAcct_(form, title, area) {
 function intakeAcctUpdateProgress_(form) {
   var root = document.getElementById('intk-' + form + '-form');
   if (!root) return;
-  var lang = INTAKE_STATE[form].lang;
-  var qs = intakeAcctBank_(form)[lang] || intakeAcctBank_(form).EN;
-  var L = intakeAcctLayout_(form);
   var total = 0, answered = 0;
-  for (var i = 0; i < qs.length; i++) {
-    if (!String(qs[i] || '').trim()) continue;
-    if (L.headers.indexOf(i) >= 0) continue;
-    // Optional rows (the secondary list, Other Notes among them) never count:
-    // the ring measures what the form needs, not what it could hold.
-    if (L.secondary.indexOf(i) >= 0) continue;
-    total++;
-    var grp = root.querySelector('.intk-yn[data-idx="' + i + '"]');
-    if (grp) { if (String(grp.getAttribute('data-val') || '')) answered++; }
-    else { var el = root.querySelector('[data-intk-idx="' + i + '"]'); if (el && String(el.value).trim()) answered++; }
-  }
+  intakeCountedSections_(form).forEach(function (sec) {
+    sec.keys.forEach(function (k) { total++; if (intakeAcctGetVal_(root, k)) answered++; });
+  });
   intakeRingSet_(form, answered, total);
 }
 
@@ -3077,18 +3183,19 @@ function intakeRenderAcctSections_(form, lang) {
   var L = intakeAcctLayout_(form);
   var out = '';
   var rows = '';
-  var sectionTitle = '';
+  var sectionTitle = '', sectionAt = -1;
   function flush() {
     if (!sectionTitle && !rows) return;
     out += '<div class="panel intk-section">' +
       (sectionTitle ? '<div class="section-kicker sec-title">' + esc(sectionTitle) + '</div>' : '') +
       rows + '</div>';
     rows = '';
+    if (sectionAt === INTAKE_INSURANCE_HEADER) out += intakeImagesSectionHtml_(form, lang);
   }
   var notesHtml = '';
   for (var i = 0; i < qs.length; i++) {
     var label = String(qs[i] || '');
-    if (L.headers.indexOf(i) >= 0) { flush(); sectionTitle = label; continue; }
+    if (L.headers.indexOf(i) >= 0) { flush(); sectionTitle = label; sectionAt = i; continue; }
     var ph = intakeAcctPlaceholder_(form, lang, i);
     var phAttr = ph ? ' placeholder="' + esc(ph) + '"' : '';
     if (i === L.notes) {
@@ -3224,9 +3331,23 @@ function intakePreviewFillImages_(form, res) {
   if (!imgs.length) { slot.remove(); return; }
   slot.innerHTML = '<td colspan="2" style="' + esc(res.imgCellStyle || '') + '">' +
     '<div style="' + esc(res.imgCaptionStyle || '') + '">Insurance card images (' + imgs.length + ')</div>' +
-    imgs.map(function (src, i) {
-      return '<img src="' + esc(src) + '" alt="Insurance card image ' + (i + 1) + '" style="' + esc(res.imgStyle || 'max-width:100%;') + '">';
-    }).join('') + '</td>';
+    intakePreviewImgGrid_(imgs, res.imgGrid) + '</td>';
+}
+/** PURE — MIRRORS the server's intakeEmailImgGridHtml_ (60_intake.js), over the
+ *  numbers and styles the server ships; a Node pin compares the two. */
+function intakePreviewImgGrid_(srcs, grid) {
+  var g = grid || { per: 2, width: 260, table: 'width:100%;table-layout:fixed;', cell: '', img: 'max-width:100%;' };
+  var out = '';
+  for (var r = 0; r < srcs.length; r += g.per) {
+    out += '<tr>';
+    for (var c = 0; c < g.per; c++) {
+      var n = r + c;
+      out += '<td style="' + esc(g.cell) + '">' + (n < srcs.length
+        ? '<img src="' + esc(srcs[n]) + '" alt="Insurance card image ' + (n + 1) + '" width="' + g.width + '" style="' + esc(g.img) + '" />' : '') + '</td>';
+    }
+    out += '</tr>';
+  }
+  return '<table width="100%" style="' + esc(g.table) + '">' + out + '</table>';
 }
 
 function intakeBuildAcctModal_(form, html) {
@@ -3321,13 +3442,14 @@ function intakeAcctSend_(form, confirmedExternal) {
 }
 
 // ── Image upload (PMD/PAP) ────────────────────────────────────────────────
-// 25post B3 (operator 2026-10-16): insurance-card images are added at the
-// bottom of the FORM, with a one-line instruction, instead of only in the
-// preview. They stay in memory (never in the draft — a photo is too big for
+// 25post B3 (operator 2026-10-16): insurance-card images are added on the
+// FORM, with a one-line instruction, instead of only in the preview — since
+// 28post Batch B in a panel of its own straight after the Insurance section,
+// beside the answers the cards hold (it closed the page before). They stay in memory (never in the draft — a photo is too big for
 // localStorage and is PHI) until a send, a Clear or a reload.
 function intakeImagesSectionHtml_(form, lang) {
   var es = lang === 'ES';
-  return '<div class="intk-sections intk-img-wrap intk-cat-' + form + '"><div class="panel intk-section">' +
+  return '<div class="panel intk-section intk-img-wrap">' +
     '<div class="section-kicker sec-title">' + esc(es ? 'Imágenes de la tarjeta del seguro' : 'Insurance card images') + '</div>' +
     '<button type="button" class="intk-drop" id="intk-drop" data-form="' + form + '">' + icon('upload', 14) + ' ' +
       esc(es ? 'Arrastre las imágenes aquí o haga clic para elegirlas' : 'Drag images here, or click to choose') + '</button>' +
@@ -3337,7 +3459,7 @@ function intakeImagesSectionHtml_(form, lang) {
       : 'You can also paste a screenshot (Ctrl+V). Front and back of each card, up to 12 images. Large photos are shrunk before they are sent.') + '</p>' +
     '<div class="intk-gallery" id="intk-gallery"></div>' +
     '<div class="intk-card-read" id="intk-card-read" aria-live="polite"></div>' +   // I3: read the card's details
-  '</div></div>';
+  '</div>';
 }
 
 /** The preview's line about the images, so the rep sees before sending
@@ -3346,7 +3468,7 @@ function intakeImagesNoteText_(form) {
   var n = ((INTAKE_STATE[form] && INTAKE_STATE[form].images) || []).length;
   return n
     ? esc(n + ' insurance card image' + (n === 1 ? '' : 's') + ' will be sent with this email.')
-    : esc('No insurance card images attached — add them at the bottom of the form if you have them.');
+    : esc('No insurance card images attached — add them under Insurance on the form if you have them.');
 }
 
 function intakeSetupImageUpload_(form) {

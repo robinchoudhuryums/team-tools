@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-29 — 28post Batch B (Reference and Intake, small fixes)
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** delete buttons say "Deleting…"; "Go to a section" takes words as well as numbers; the Intake progress circle opens a list of what is still blank; the insurance-card image box sits right after the Insurance section instead of at the bottom; the card images in the intake email are smaller, two to a row.
+
 ## 2026-12-29 — 28post Batch A (Dept Requests nobody answered)
 
 Adds one OPTIONAL setting, `DR_AUTO_CLOSE_DAYS` (Admin → Config → Closing unanswered Dept Requests; 30 when unset). No trigger to install. Only Team Tools needs a push and a New version. **What people will notice:**
