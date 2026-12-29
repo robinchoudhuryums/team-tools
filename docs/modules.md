@@ -1046,8 +1046,9 @@ the suggestion wording.)
 **I3 (operator 2026-11-06):** under the PMD/PAP card images, **Read the
 insurance details from the card** reads each image on the rep's computer
 (nothing is sent anywhere to be read) and offers the payer, member ID and
-group, or the Medicare ID, in boxes the rep can correct, with **Use as
-primary insurance** / **Use as secondary insurance**. A value the reader was
+group, or the Medicare ID, in boxes the rep can correct, with buttons to use it as
+the primary or the secondary insurance (re-worded, with two more, in 28post Batch C
+below). A value the reader was
 unsure of is marked **Check this one** (I3a), an empty box says it was not
 found, and an image that will not read is named while the others still count.
 The reader (~30 MB) is
