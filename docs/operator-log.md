@@ -11,6 +11,32 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-29 — 28post Batch C (the insurance-card reader)
+
+Adds NO operator state, and downloads nothing new. Only Team Tools needs a push and a New version. **What people will notice:**
+- A photo with several cards gives one suggestion per card, each with its picture beside it. Cards photographed sideways, upside down or printed on end are read; those take several seconds.
+- The plan's own name is in the line ("UHC Dual Complete TX-S014 (HMO-POS D-SNP)"), in a new Plan box.
+- Each card has Primary insurance, Secondary insurance, Medicare ID (only when it has one) and Don't use.
+- PMD and PAP have a new optional line under the secondary insurance, "Medicare ID# (MBI), if the patient also has one". It is in the email only when filled in, so tell whoever receives those emails to expect it.
+- When a photo is too blurry, dark, shiny or small to read in full, the page says what to do about it.
+
+Every value still has to be checked against the card. **Please test with real cards (S290): the measurements were made on drawn ones.**
+
+## 2026-12-29 — 28post Batch B (Reference and Intake, small fixes)
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** delete buttons say "Deleting…"; "Go to a section" takes words as well as numbers; the Intake progress circle opens a list of what is still blank; the insurance-card image box sits right after the Insurance section instead of at the bottom; the card images in the intake email are smaller, two to a row.
+
+## 2026-12-29 — 28post Batch A (Dept Requests nobody answered)
+
+Adds one OPTIONAL setting, `DR_AUTO_CLOSE_DAYS` (Admin → Config → Closing unanswered Dept Requests; 30 when unset). No trigger to install. Only Team Tools needs a push and a New version. **What people will notice:**
+- **The first night after the deploy closes every open request older than 30 days**, up to 3,000 a night, urgent ones and replies waiting to be checked excepted. To look at the count first, a manager opens Dept Requests → Close old requests and presses "Check how many"; to stop it, save 0 in Config before 2 am.
+- Those requests read "Closed, no confirmation". They are not counted as resolved, no email goes out about them, and each can be reopened. The department's old resolve link still works.
+- The past-SLA email lists only what became late since the last one, and urgent requests; the rest are one line of counts. On a morning with nothing new it is not sent.
+
+## 2026-12-29 — FO-28-90 (the tour's version 3)
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** the first time each person opens Team Tools after the deploy, a short "What's new" tour starts by itself, once — five stops for a rep, up to nine for a manager. They can skip it. Someone who has never taken the tour gets the full one. Test the features first if you want to: nothing about the tour changes until this is deployed.
+
 ## 2026-12-29 — FO-28-86 (the permanent purge and escalated notes)
 
 Adds NO operator state, and changes nothing while the call-note purge is off, as it is by default. Only Team Tools needs a push and a New version. If the purge is ever turned on:

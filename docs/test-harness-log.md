@@ -5830,3 +5830,32 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 ## FO-28-86 — the purge keeps an escalated note (2026-12-29)
 
 - The pin runs the real purge with the real deleter over two reps' Sheets, one holding nothing but a kept note, and again once both are resolved. FO-28-80's pin lost its "archived in the last week" ending with the rule itself.
+
+## FO-28-90 — the tour's version 3 (2026-12-29)
+
+- **The walk had passed on a light in the wrong place.** `tour-check.mjs` asked whether a stop had a spotlight; the pictures showed Tags lit on the Flags stop. It now compares the light's box with the target's (4 px) and asks that 40 px of the target is on screen — its own rule, not the engine's `tourInView_`, or the two would agree with each other.
+- It waits up to 3 s for the two to agree, because the page is still filling in and the light follows it.
+- The what's-new runs are walked to the end (they were opened and closed), from version 1 and from version 2 as an admin, a CSR and on a phone. Three walks at a time: nine take about a minute, where one after another they took three. A name that matches no run fails.
+- **The engine's functions are driven over a fake page** with a list of positions and a clock: still moving, never still, grown during the scroll, the end of the page, pushed down later.
+- **Every bold name in a stop is looked up in the app's source, comments removed.** Bold is how a stop names a button or a tab, so a renamed one fails here.
+- The bare-class ratchet reads any `.name … {` as a style rule, a step's selector included: `.ny-card` in the tour made it look styled.
+
+## 28post Batch A — closing Dept Requests nobody answered (2026-12-29)
+
+- `bAWorld_` drives the real closing code over the grid sheet with a `getRangeList`, a lock that changes a row as it is taken, and a clock fixed at one moment. It logs every write by column, so "Status last" and "inside the lock" are read off the log.
+- `autoContract_` now loads the past-SLA mail's split (`drOverdueSplit_`, `drOlderLine_`). A fixture's overdue request needs `isNew: true` to be named; without it the mail only counts it.
+- An inline `onclick` does not run on `.click()` in the DOM harness: call the handler with its button, as the other Dept Requests drives do.
+
+## 28post Batch B — Reference and Intake, small fixes (2026-12-29)
+
+- `intakeImgGridInto_` loads the email's image grid into a sandbox; use it wherever `intakeDecodeImages_` is driven.
+- The DOM harness's `flushTimers` runs timers that were cleared too, so a debounced callback has to check it is still the current one. That is right in a browser as well.
+- The preview-images scenario reads the grid's numbers from the server source, so the picture cannot show another size.
+
+## 28post Batch C — the insurance-card reader (2026-12-29)
+
+- `test/cards/` is new and NOT in CI: `draw.js` draws made-up cards and photos of them, `bench.mjs` runs the page's own reader over them in Chromium. Its README says when to run it.
+- `i3-card-lines-2.json` is what the real reader returned for sixteen of those photos (`bench.mjs --lines`). `i3Ctx_()` loads the parser's helpers by name, so a new helper has to be added to its lists.
+- jsdom has no canvas, so finding and cutting out cards is pinned in Node over drawn pixel arrays (`bcPixels_`), and end to end only in the bench and the three `intake-card-photo-*` screenshots, which draw a real photo and stand in only for the reader.
+- The harness's own image stand-ins have no size; the reader falls back to one plain read for them, which keeps the older drives' call counts true.
+- Two lessons. The first longer insurer list matched "MEDICAL" on every Medicare card, and only the bench showed it. And a set you tune on stops measuring: ten photos were drawn afterwards and measured before any fix.

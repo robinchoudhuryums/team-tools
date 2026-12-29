@@ -11704,10 +11704,10 @@ test('I3 DOM: with a card image attached, Read the insurance details offers what
   const payer = host().querySelector('[data-card-key="payer"]');
   payer.value = 'BCBS of Texas';
   payer.dispatchEvent(new h.window.Event('input', { bubbles: true }));
-  assert.strictEqual(host().querySelector('[data-card-line]').textContent, 'BCBS of Texas · ID XOF923456781 · Group 028914');
+  assert.strictEqual(host().querySelector('[data-card-line]').textContent, 'BCBS of Texas Blue Choice PPO · ID XOF923456781 · Group 028914');
   host().querySelector('[data-card-use="8"]').click();
   await tick();
-  assert.strictEqual(field(8).value, 'BCBS of Texas · ID XOF923456781 · Group 028914', 'written into the primary insurance');
+  assert.strictEqual(field(8).value, 'BCBS of Texas Blue Choice PPO · ID XOF923456781 · Group 028914', 'written into the primary insurance');
   assert.ok(host().querySelector('[data-card-read]') && !host().querySelector('.intk-card-panel'), 'the panel closes and the button returns');
   // Again, into a secondary that already holds something: asked first.
   field(9).value = 'Medicaid 123';
@@ -12416,12 +12416,15 @@ test('B2 DOM: an intake send logs its call note in the standard template — the
     'no patient, no "Self"');
 });
 
-test('B3 DOM: insurance-card images are added at the bottom of the PMD/PAP form, survive the preview, and the preview says whether any are going', () => {
+test('B3 DOM: insurance-card images are added under Insurance on the PMD/PAP form, survive the preview, and the preview says whether any are going', () => {
   const { h } = bootAcct('pmd');
   const drop = h.$('#intk-drop');
   assert.ok(drop && drop.tagName === 'BUTTON', 'the drop zone is a real button on the form');
   const main = h.$('.intk-main');
-  assert.strictEqual(drop.closest('.intk-img-wrap'), main.lastElementChild, 'it closes the page, after Other Notes');
+  const box = drop.closest('.intk-img-wrap');
+  assert.ok(box.closest('#intk-pmd-form') && /^Insurance/.test(box.previousElementSibling.querySelector('.sec-title').textContent) && /^Clinical/.test(box.nextElementSibling.querySelector('.sec-title').textContent),
+    '28post Batch B: straight after the Insurance section, before Clinical');
+  assert.ok(main.lastElementChild.contains(box) && h.document.querySelectorAll('.intk-img-wrap').length === 1, 'and only there');
   assert.ok(/paste a screenshot/.test(h.$('.intk-img-hint').textContent) && /up to 12 images/.test(h.$('.intk-img-hint').textContent),
     'with the one-line instruction under it');
   // An image added on the form survives the preview round trip.
@@ -12443,7 +12446,7 @@ test('B3 DOM: insurance-card images are added at the bottom of the PMD/PAP form,
 test('Operator 2026-10-19 DOM: the preview shows the attached images in the slot the server left, in the email\'s own style; no images, no row', () => {
   const { h } = bootAcct('pmd');
   const slotHtml = '<table><tr><td>SSN</td></tr><tr data-intk-img-slot="1"></tr><tr><td>Clinical</td></tr></table>';
-  const res = { html: slotHtml, bodyHash: 'x', subject: 's', imgCellStyle: 'padding:1px;', imgCaptionStyle: 'font-size:12px;', imgStyle: 'width:340px;max-width:100%;' };
+  const res = { html: slotHtml, bodyHash: 'x', subject: 's', imgCellStyle: 'padding:1px;', imgCaptionStyle: 'font-size:12px;', imgGrid: { per: 2, width: 260, table: 'width:100%;', cell: 'width:50%;', img: 'width:260px;max-width:100%;' } };
   h.read('INTAKE_STATE.pmd.images = ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"]');
   h.window.intakeAcctPreviewGo_('pmd', { patientInfo: 'Jane Sample', answers: {}, rows: [] });
   h.run.flushSuccess(res, 'intakePreviewPMD');
@@ -12451,7 +12454,7 @@ test('Operator 2026-10-19 DOM: the preview shows the attached images in the slot
   const imgs = slot.querySelectorAll('img');
   assert.strictEqual(imgs.length, 2, 'both images are in the preview');
   assert.strictEqual(imgs[0].getAttribute('src'), 'data:image/png;base64,AAAA', 'from the form, in order');
-  assert.ok(/width:340px/.test(imgs[0].getAttribute('style')), 'at the email\'s size');
+  assert.ok(/width:260px/.test(imgs[0].getAttribute('style')) && imgs[0].closest('tr') === imgs[1].closest('tr'), 'at the email\'s size, side by side');
   assert.ok(/Insurance card images \(2\)/.test(slot.textContent), 'under the email\'s caption');
   assert.ok(slot.previousElementSibling.textContent === 'SSN' && slot.nextElementSibling.textContent === 'Clinical', 'where the email puts them');
   h.window.intakeCloseModal_();
@@ -17526,7 +17529,7 @@ test('F21 DOM (cycle 26): two cards attached are TWO suggestions — each with i
   const lineOf = (s) => s.querySelector('[data-card-line]').textContent;
   await attach(['HUM1', 'UHC1', 'HUM2']);
   assert.strictEqual(secs().length, 2, 'THE REGRESSION: three images of two cards were one suggestion');
-  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UnitedHealthcare · ID 912345678 · Group 0701234'], 'each card its own line — no ID beside another card\'s group');
+  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234'], 'each card its own line — no ID beside another card\'s group');
   assert.deepStrictEqual(secs().map((s) => s.querySelector('.intk-card-which').textContent), ['Card 1 · images 1, 3', 'Card 2 · image 2'], 'each says which images it was read from');
   assert.ok(/Read from 2 cards — check each value against its card/.test(host().textContent));
   assert.strictEqual(host().querySelectorAll('[data-card-use="8"]').length, 2, 'each card has its own buttons');
@@ -17537,17 +17540,17 @@ test('F21 DOM (cycle 26): two cards attached are TWO suggestions — each with i
   const payer2 = secs()[1].querySelector('[data-card-key="payer"]');
   payer2.value = 'UHC';
   payer2.dispatchEvent(new h.window.Event('input', { bubbles: true }));
-  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UHC · ID 912345678 · Group 0701234']);
+  assert.deepStrictEqual(secs().map(lineOf), ['Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'UHC Choice Plus · ID 912345678 · Group 0701234']);
   // Use card 1 as primary: written, and card 2 is still offered — with the correction.
   secs()[0].querySelector('[data-card-use="8"]').click();
   await tick();
   assert.strictEqual(field(8).value, 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005');
   assert.strictEqual(secs().length, 1, 'the card not used yet stays');
-  assert.strictEqual(lineOf(secs()[0]), 'UHC · ID 912345678 · Group 0701234', 'what the rep corrected in it is kept');
+  assert.strictEqual(lineOf(secs()[0]), 'UHC Choice Plus · ID 912345678 · Group 0701234', 'what the rep corrected in it is kept');
   assert.ok(secs()[0].querySelector('[data-card-close]') && !host().querySelector('[data-card-read]'), 'the panel is still the suggestion');
   secs()[0].querySelector('[data-card-use="9"]').click();
   await tick();
-  assert.strictEqual(field(9).value, 'UHC · ID 912345678 · Group 0701234', 'the second card, into the secondary insurance');
+  assert.strictEqual(field(9).value, 'UHC Choice Plus · ID 912345678 · Group 0701234', 'the second card, into the secondary insurance');
   assert.ok(!host().querySelector('.intk-card-panel') && host().querySelector('[data-card-read]') && h.read('INTAKE_CARD.pmd') === undefined, 'nothing left to offer: the panel closes');
   // The Medicare card beside the plan card: both offered, the MBI kept.
   field(8).value = ''; field(9).value = '';
@@ -17634,12 +17637,12 @@ test('FV1 DOM (cycle 26): a card the reader split in two — a second photo with
   const joins = () => secs().map((s) => { const b = s.querySelector('[data-card-join]'); return b ? b.textContent : ''; });
   // UHC, then the Humana card twice — the second Humana photo misread.
   await attach(['UHC1', 'HUM1', 'HUMX']);
-  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'Humana Gold Plus (HMO) · ID H7193B642 · Group X1234005'],
+  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005', 'Humana Gold Plus (HMO) · ID H7193B642 · Group X1234005'],
     'the split: one Humana card offered twice');
   assert.deepStrictEqual(joins(), ['', 'Same card as Card 1', 'Same card as Card 2'], 'every card after the first can be joined to the one above');
   secs()[2].querySelector('[data-card-join]').click();
   await tick();
-  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005'], 'THE POINT: one Humana suggestion — and the UHC card untouched');
+  assert.deepStrictEqual(secs().map(lineOf), ['UnitedHealthcare Choice Plus · ID 912345678 · Group 0701234', 'Humana Gold Plus (HMO) · ID H71938642 · Group X1234005'], 'THE POINT: one Humana suggestion — and the UHC card untouched');
   assert.strictEqual(secs()[1].querySelector('.intk-card-which').textContent, 'Card 2 · images 2, 3', 'it carries both images');
   const idBox = secs()[1].querySelector('[data-card-key="memberId"]');
   assert.ok(idBox.closest('.intk-card-f').classList.contains('intk-card-unsure') && /Check this one/.test(idBox.closest('.intk-card-f').textContent), 'the ID the two photos disagreed on is marked');
@@ -18852,6 +18855,229 @@ test('FO-26-48 DOM: a handbook or article image that fails says the server\'s ow
 // ═════════════════════════════════════════════════════════════════════════════
 section('26post DR (operator 2026-12-09) — Dept Requests: select several and resolve them together');
 
+test('28post Batch A DOM: requests closed with no confirmation — the sender is TOLD, folded and with Reopen; the card says "Closed, no confirmation", an open one says when it closes; a rep has no clean-up; reopening takes it off the notice (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'; DR_VIEW = 'mine'; DR_STATE.closedOpen = false;");
+  const item = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'Nov 27', createdMs: 1000, byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const gone = item('c1', { status: 'resolved', resolvedVia: 'expired', resolvedBy: 'Team <i>Tools', resolvedAt: 'Dec 27, 2:05 AM', elapsedMin: null });
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], mine: [item('m1', { closesInDays: 3 }), gone], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7,
+    autoCloseDays: 30, closedMine: [gone], closedMineTotal: 24, truncated: false, listCap: 100, mineTotal: 2, incomingTotal: 0 };
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(data)));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const doc = h.window.document, note = doc.getElementById('dr-closed-mine'), list = doc.getElementById('dr-closed-list');
+  assert.ok(/24 of your requests were closed in the last 7 days because the department never confirmed them\. Reopen one only if it is still needed\./.test(note.textContent), note.textContent);
+  assert.ok(list.hidden, 'folded: nothing here is a task');
+  h.window.drToggleClosed_(note.querySelector('button[aria-controls="dr-closed-list"]')); h.flushTimers();
+  assert.ok(!list.hidden && note.querySelector('button[aria-controls]').getAttribute('aria-expanded') === 'true');
+  const card = list.querySelector('.sp-task[data-req="c1"]');
+  assert.ok(card.classList.contains('st-closed') && /Closed, no confirmation/.test(card.textContent) && /Closed Dec 27, 2:05 AM by Team <i>Tools/.test(card.textContent) && !card.querySelector('i'), card.textContent);
+  assert.ok(!/Resolved/.test(card.textContent) && !card.querySelector('.sp-resolve'), 'never worded as resolved');
+  const open = doc.querySelector('#dr-list .sp-task[data-req="m1"]');
+  assert.ok(/Closes in 3 days unless the department answers/.test(open.textContent));
+  assert.ok(!doc.getElementById('dr-closeold'), 'the clean-up is a manager\'s');
+  assert.ok(/closes by itself as “no confirmation”/.test(doc.getElementById('dr-how') ? doc.getElementById('dr-how').textContent : doc.body.textContent));
+  // Reopen: asked for that request, and it leaves the notice.
+  h.read('drReopenClick_')(card.querySelector('.dr-reopen'));
+  assert.deepStrictEqual(Array.from(h.run.pending('reopenDeptRequest').slice(-1)[0].args), ['c1']);
+  h.read('drApplyReopened_')('c1');
+  assert.deepStrictEqual([h.read('DR_LAST_DATA.closedMine.length'), h.read('DR_LAST_DATA.closedMineTotal'), h.read('DR_LAST_DATA.mine[1].status')], [0, 23, 'open']);
+  h.read("DR_VIEW = ''; DR_LAST_DATA = null; DR_STATE.entry = null; DR_STATE.closedOpen = false;");
+});
+test('28post Batch A DOM: a manager\'s "Close old requests" — the count is asked for the age typed and a new age takes it away; nothing is closed without the confirm; it closes chunk by chunk with the running count; a failure part-way says how many were closed (driven)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  let reads = 0;
+  h.run.respond('getDeptRequests', () => { reads++; return { isManager: true, myDepts: [], departments: [], mine: [], incoming: [], allOpen: [], recentResolved: [], reopenDays: 7, autoCloseDays: 30, closedMine: [], closedMineTotal: 0, listCap: 100, teamKpis: { open: 0, overdue: 0, resolved: 0, total: 0 }, deptStats: [] }; });
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const doc = h.window.document, $ = (id) => doc.getElementById(id);
+  assert.ok($('dr-closeold-body').hidden, 'folded until asked for');
+  h.window.drCloseOldToggle_(doc.querySelector('[aria-controls="dr-closeold-body"]')); h.flushTimers();
+  assert.ok(!$('dr-closeold-body').hidden && $('dr-closeold-days').value === '30' && !$('dr-closeold-go'), 'no close button before a count');
+  const type = (v) => { $('dr-closeold-days').value = v; h.window.drCloseOldDays_(v); };
+  const count = (n) => ({ days: 45, count: n, byDept: [{ dept: 'Bill<b>ing', n: 2 }, { dept: 'Shipping', n: 1 }], urgent: 2, waiting: 1 });
+  type('45'); h.window.drCloseOldPreview_();
+  assert.ok($('dr-closeold-check').disabled && /Counting/.test($('dr-closeold-out').textContent));
+  assert.deepStrictEqual(Array.from(h.run.pending('previewOldDeptRequests').slice(-1)[0].args), ['45']);
+  type('60');   // changed while it was counting: the late answer is for another age
+  h.run.flushSuccess(count(3), 'previewOldDeptRequests');
+  assert.ok(!$('dr-closeold-go') && !$('dr-closeold-check').disabled, 'THE CASE: a count for 45 days is never offered under 60');
+  type('45'); h.window.drCloseOldPreview_(); h.run.flushSuccess(count(3), 'previewOldDeptRequests');
+  const out = $('dr-closeold-out');
+  assert.ok(/3 older than 45 days: Bill<b>ing 2 · Shipping 1\./.test(out.textContent) && /Staying open: 2 urgent · 1 with a reply waiting to be checked\./.test(out.textContent), out.textContent);
+  // Declined: nothing sent.
+  h.window.drCloseOldGo_(); await tick();
+  h.click(h.$('.ui-dialog-cancel')); await tick(); h.flushTimers(); await tick();
+  assert.strictEqual(h.run.calls.filter((c) => c.method === 'closeOldDeptRequests').length, 0);
+  // Confirmed: chunk by chunk.
+  const yes = async () => { h.window.drCloseOldGo_(); await tick(); assert.ok(/Close 3 requests\?/.test(h.$('.ui-dialog').textContent)); h.click(h.$('.ui-dialog-ok')); await tick(); h.flushTimers(); await tick(); };
+  await yes();
+  assert.ok(/0 of 3 done/.test($('dr-closeold-out').textContent) && !$('dr-closeold-go') && $('dr-closeold-days').disabled, 'busy, and it cannot be pressed twice');
+  h.run.flushSuccess({ success: true, closed: 2, left: 1 }, 'closeOldDeptRequests');
+  assert.ok(/2 of 3 done/.test($('dr-closeold-out').textContent));
+  const was = reads;
+  h.run.flushSuccess({ success: true, closed: 1, left: 0 }, 'closeOldDeptRequests'); h.flushTimers();
+  assert.deepStrictEqual(h.run.calls.filter((c) => c.method === 'closeOldDeptRequests').map((c) => Array.from(c.args)[0]), [45, 45]);
+  assert.ok(reads > was && !$('dr-closeold-go') && !$('dr-closeold-days').disabled, 'done: the page is read again');
+  // Part-way failure.
+  h.window.drCloseOldPreview_(); h.run.flushSuccess(count(3), 'previewOldDeptRequests'); await yes();
+  h.run.flushSuccess({ success: true, closed: 2, left: 1 }, 'closeOldDeptRequests');
+  h.run.flushFailure(new Error('Lock timeout'), 'closeOldDeptRequests'); h.flushTimers();
+  assert.ok(/2 closed, then it stopped: Lock timeout Check again to close the rest\./.test($('dr-closeold-out').textContent), $('dr-closeold-out').textContent);
+  h.read("DR_VIEW = ''; DR_LAST_DATA = null; DR_STATE.entry = null; DR_CLOSE.open = false; DR_CLOSE.error = ''; DR_CLOSE.days = '';");
+});
+test('28post Batch A DOM: Admin → Config — the closing card says what is in force, sends the number with the page\'s own baseline, keeps what was typed when refused, and an unreadable setting is said, never shown as the default (driven)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  const cfg = (dc) => ({ departmentEmails: {}, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [], autoTagRules: [], spanishMembers: [], qaMembers: [], breakSchedules: {},
+    qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} }, deptAutoClose: Object.assign({ seed: 30, min: 30, max: 365 }, dc), cfgStamps: { deptAutoClose: 'c1' }, featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null });
+  h.read('CN_STATE.cfgOpen = { drclose: true }; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => cfg({ days: 30, unreadable: false }));
+  h.window.enterTool('manage', 'callNotesAdmin'); h.flushTimers(); await tick(); await tick();
+  const doc = h.window.document, card = doc.querySelector('.cn-cfg-card[data-cfg="drclose"]'), inp = doc.getElementById('cn-admin-drclose-days');
+  assert.ok(/After 30 days with no answer/.test(card.querySelector('.cn-cfg-sum').textContent) && inp.value === '30' && card.querySelector('label[for="cn-admin-drclose-days"]'));
+  inp.value = '7'; inp.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(!card.querySelector('.cn-cfg-dirty').hidden);
+  doc.getElementById('cn-admin-save-drclose').click();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.run.pending('saveDeptAutoClose').slice(-1)[0].args)), ['7', { stamp: 'c1', value: null }]);
+  h.run.flushSuccess({ success: false, error: 'Enter a whole number' }, 'saveDeptAutoClose');
+  assert.ok(inp.value === '7' && !card.querySelector('.cn-cfg-dirty').hidden, 'refused: still typed, still unsaved');
+  inp.value = '60'; doc.getElementById('cn-admin-save-drclose').click();
+  h.run.flushSuccess({ success: true, days: 60, stamp: 'c2' }, 'saveDeptAutoClose');
+  assert.ok(card.querySelector('.cn-cfg-dirty').hidden);
+  doc.getElementById('cn-admin-save-drclose').click();
+  assert.strictEqual(h.run.pending('saveDeptAutoClose').slice(-1)[0].args[1].stamp, 'c2', 'a second save is not refused as someone else\'s change');
+  const s = h.read('cnCfgSummary_');
+  assert.deepStrictEqual([s('drclose', cfg({ days: 0 })).text, s('drclose', cfg({ days: 0, unreadable: true })).tone], ['Off', 'warn']);
+  assert.ok(/could not be read, so nothing closes/.test(h.read('cnDeptCloseHtml_')({ days: 0, unreadable: true, min: 30, max: 365 })) && /value=""/.test(h.read('cnDeptCloseHtml_')({ days: 0, unreadable: true })));
+});
+
+test('28post Batch B DOM: "Go to a section" takes words — the handbook is searched after a pause, the sections come under the box, Enter opens the first; an answer to an earlier text is dropped; a failure says so', () => {
+  const h = m4Boot_();
+  const w = h.window, doc = w.document;
+  const input = doc.getElementById('kb-home-jump'), say = () => doc.getElementById('kb-home-jhit').textContent, rows = () => [...doc.querySelectorAll('#kb-home-jlist button')];
+  const type = (v) => { input.value = v; w.kbHomeJump_(input); };
+  const enter = () => w.kbHomeJumpKey_({ key: 'Enter', preventDefault: () => {} }, input);
+  const hit = (id, title, heading, anchor) => ({ id, title, heading, anchor, status: 'published' });
+  type('9.99');
+  assert.ok(/No section by that number/.test(say()) && !h.run.pending('searchReference').length, 'a number that names nothing is not searched as words');
+  type('not');
+  assert.ok(/Searching the handbook/.test(say()) && !h.run.pending('searchReference').length, 'after a pause, not on each key');
+  type('note emails'); h.flushTimers();
+  const p = h.run.pending('searchReference');
+  assert.strictEqual(p.length, 1);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(p[0].args)), ['note emails', { publishedOnly: true, manualOnly: true }], 'the handbook only');
+  type('trx state'); h.flushTimers();
+  h.run.flushSuccess({ results: [hit('man-10-1', '10.1 2026 annual figures', 'x', '')] }, 'searchReference');   // the earlier text's answer
+  assert.ok(!rows().length && /Searching the handbook/.test(say()), 'the earlier text\'s answer is dropped');
+  h.run.flushSuccess({ results: [hit('man-0-10', '0.10 Anatomy of a transaction', '0.10.2 Trx <State>', '0.10.2'), hit('man-0-10', '0.10 Anatomy of a transaction', 'again', ''), hit('kb-1', 'Hand-written', '', ''), hit('man-0-11', '0.11 Notes and email conventions', '', '')] }, 'searchReference');
+  assert.deepStrictEqual(rows().map((b) => [b.getAttribute('data-kb-id'), b.getAttribute('data-kb-anchor'), b.querySelector('.kb-snip') ? b.querySelector('.kb-snip').textContent : '']),
+    [['man-0-10', '0.10.2', '0.10.2 Trx <State>'], ['man-0-11', '', '']], 'one row per section at its best part, escaped, handbook only — and never the earlier answer');
+  assert.ok(/^2 closest sections\. Enter opens the first\.$/.test(say()), say());
+  w.kbRenderLanding_();
+  assert.ok(doc.getElementById('kb-home-jump') === input && rows().length === 2, 'a landing re-render leaves the box and its rows');
+  // A changed text takes the rows away at once, so Enter cannot open the old first row.
+  type('zebra');
+  assert.strictEqual(rows().length, 0);
+  h.flushTimers();
+  h.run.flushFailure(new Error('offline'), 'searchReference');
+  assert.ok(/could not be searched/.test(say()), 'a failure is not "nothing matches"');
+  enter();
+  h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/No handbook section matches/.test(say()) && h.read('KB_STATE').landing, 'nothing found says so and opens nothing');
+  // Enter before the answer: opens the first when it comes.
+  type('notes'); enter(); h.flushTimers();
+  assert.strictEqual(h.run.pending('searchReference').length, 1, 'searched once, not again by the pause');
+  h.run.flushSuccess({ results: [hit('man-0-11', '0.11 Notes and email conventions', '', '')] }, 'searchReference');
+  assert.strictEqual(h.read('KB_STATE').currentId, 'man-0-11');
+});
+
+test('28post Batch B DOM: deleting says so and locks the button — an article, a comment, a document template; a refusal gives the button back; a reader who opened another article keeps it', async () => {
+  const h = m4Boot_();
+  const w = h.window, doc = w.document, tick = () => new Promise((res) => setTimeout(res, 0));
+  h.read('KB_STATE').isManager = true; h.read('KB_STATE').isAdmin = true;
+  const art = (id) => ({ id, title: 'Article ' + id, type: 'article', status: 'published', department: 'Billing', bodyMd: 'Body', isManager: true, canEdit: true });
+  const open = (id) => { w.kbOpenItem_(id, ''); h.run.flushSuccess(art(id), 'getReferenceItem'); };
+  const btn = () => doc.querySelector('#kb-main [data-kb-del]');
+  h.read('KB_STATE').tree.push({ id: 'kb-2', department: 'Billing', title: 'Second', type: 'article', status: 'published', sortOrder: 2 });
+  open('kb-1');
+  assert.ok(btn() && /Delete/.test(btn().textContent), 'the button');
+  w.kbDeleteItem_('kb-1'); h.click(h.$('.ui-dialog-ok')); await tick();
+  assert.ok(btn().disabled && /Deleting\u2026/.test(btn().textContent), 'says so and is locked');
+  w.kbDeleteItem_('kb-1');
+  assert.ok(!h.$('.ui-dialog-ok') && h.run.pending('kbDeleteItem').length === 1, 'pressed again: nothing more is asked or sent');
+  h.run.flushSuccess({ success: false, error: 'Busy, try again.' }, 'kbDeleteItem');
+  assert.ok(!btn().disabled && /Delete$/.test(btn().textContent.trim()), 'a refusal gives it back');
+  // Opened again while it is being deleted: still says so. Then another article: it stays on screen.
+  w.kbDeleteItem_('kb-1'); h.click(h.$('.ui-dialog-ok')); await tick();
+  open('kb-1');
+  assert.ok(btn().disabled && /Deleting/.test(btn().textContent), 'a fresh drawing of the same article knows');
+  open('kb-2');
+  assert.ok(!btn().disabled, 'and another article\'s button is its own');
+  h.run.flushSuccess({ success: true }, 'kbDeleteItem');
+  assert.ok(h.read('KB_STATE').currentId === 'kb-2' && /Article kb-2/.test(doc.getElementById('kb-main').textContent), 'the reader keeps the article they opened');
+  w.kbDeleteItem_('kb-2'); h.click(h.$('.ui-dialog-ok')); await tick();
+  h.run.flushSuccess({ success: true }, 'kbDeleteItem');
+  assert.ok(h.read('KB_STATE').currentId === null && doc.querySelector('#kb-main .kb-land'), 'a reader still on the deleted one goes home');
+  // A comment and a document template: the pressed button.
+  const c = doc.createElement('button'); c.setAttribute('data-kb-cmt', 'c1'); c.innerHTML = '<svg></svg>'; doc.body.appendChild(c);
+  w.kbDeleteComment_(c, 'kb-9'); h.click(h.$('.ui-dialog-ok')); await tick();
+  assert.ok(c.disabled && c.textContent === 'Removing\u2026');
+  h.run.flushFailure(new Error('offline'), 'kbDeleteComment');
+  assert.ok(!c.disabled && c.innerHTML === '<svg></svg>', 'its icon is back');
+  const t = doc.createElement('button'); t.textContent = 'Delete'; doc.body.appendChild(t);
+  w.edDeleteTemplate_('t1', t); h.click(h.$('.ui-dialog-ok')); await tick();
+  assert.ok(t.disabled && /Deleting/.test(t.textContent));
+  h.run.flushSuccess({ success: false, error: 'No.' }, 'deleteEmpDocTemplate');
+  assert.ok(!t.disabled && t.textContent === 'Delete');
+});
+
+test('28post Batch B DOM: the progress circle lists what is blank by section, recommended ones marked, and a press goes to the field; Escape and a press outside close it; Spanish; nothing left says so', () => {
+  const { h, field, type, count } = bootAcct('pmd');
+  const w = h.window, doc = w.document;
+  w.HTMLElement.prototype.scrollIntoView = function () { w.__scrolled = this; };
+  type(1, 'Jane Sample');
+  const ring = h.$('#intk-pmd-ring'), pop = () => h.$('#intk-blank-pop'), items = () => [...doc.querySelectorAll('#intk-blank-pop .intk-blank')];
+  assert.ok(ring.tagName === 'BUTTON' && ring.getAttribute('aria-expanded') === 'false');
+  w.intakeBlankToggle_('pmd');
+  assert.ok(pop() && ring.getAttribute('aria-expanded') === 'true' && doc.activeElement === pop());
+  const [a, b] = count().split(' / ').map(Number);
+  assert.strictEqual(items().length, b - a, 'as many as the circle says are left');
+  assert.ok(b === 18 && !items().some((x) => ['3', '10', '28'].indexOf(x.getAttribute('data-key')) >= 0), 'the optional rows are in neither');
+  assert.deepStrictEqual([...doc.querySelectorAll('#intk-blank-pop .intk-blank-sec')].map((x) => x.textContent).slice(0, 2), ['Demographics', 'Insurance']);
+  const phone = items().find((x) => x.getAttribute('data-key') === '2'), email = items().find((x) => x.getAttribute('data-key') === '4');
+  assert.ok(/Recommended/.test(phone.textContent) && !/Recommended/.test(email.textContent) && !items().some((x) => x.getAttribute('data-key') === '1'), 'marked, and an answered one is not listed');
+  w.intakeBlankGo_('pmd', phone);
+  assert.ok(!pop() && doc.activeElement === field(2) && w.__scrolled === field(2).closest('.intk-row') && w.__scrolled.classList.contains('intk-jumped'), 'the field has the caret and its row is lit');
+  // A Yes/No row: its first button.
+  w.intakeBlankToggle_('pmd');
+  w.intakeBlankGo_('pmd', items().find((x) => x.getAttribute('data-key') === '22'));
+  assert.ok(doc.activeElement.classList.contains('intk-yn-btn'));
+  w.intakeBlankToggle_('pmd');
+  pop().dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.ok(!pop() && doc.activeElement === ring && ring.getAttribute('aria-expanded') === 'false', 'Escape closes, back on the circle');
+  w.intakeBlankToggle_('pmd');
+  field(6).dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true }));
+  assert.ok(!pop(), 'a press on the form closes it');
+  h.read("intakeAcctGetVal_ = function () { return 'x'; }");
+  w.intakeBlankToggle_('pmd');
+  assert.ok(!items().length && /Everything the circle counts has an answer/.test(pop().textContent));
+  // PPD: the patient line it does not count is listed, since Preview needs it.
+  const p = boot(); const area = p.document.createElement('div'); p.document.body.appendChild(area);
+  p.read('INTAKE_STATE.ppd.lang = "ES"');
+  p.window.enterIntakePpdView(area);
+  p.window.intakeBlankToggle_('ppd');
+  const li = [...p.document.querySelectorAll('#intk-blank-pop .intk-blank')];
+  assert.ok(li.length === 47 && li[0].getAttribute('data-key') === 'patient' && /Necesario/.test(li[0].textContent) && /Recomendado/.test(li[1].textContent), String(li.length));
+  p.window.HTMLElement.prototype.scrollIntoView = function () {};
+  p.window.intakeBlankGo_('ppd', li[0]);
+  assert.strictEqual(p.document.activeElement.id, 'intk-ppd-patient');
+});
 test('26post DR DOM: a box on every open request; Select all shown takes only what is visible (never a request in a closed fold); Resolve selected asks, sends ONE call, and the resolved requests flip in place while a request it could not resolve stays selected and is NAMED in a notice; the head is one row and "How tracking works" folds', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
@@ -21960,4 +22186,107 @@ test('X5 DOM: audio that cannot be read is replaced from the open review — a m
   assert.strictEqual(state().textContent, 'failed — This recording still has its audio.');
   h.read('qaBackToQueue_')(); h.flushTimers(); h.read('qaOpenDetail_')(id); h.flushTimers();
   assert.strictEqual(state().textContent, 'failed — This recording still has its audio.');
+});
+
+// ── 28post Batch C — the insurance-card reader ──────────────────────────────
+section('DOM harness — 28post Batch C: the insurance-card reader');
+const bcFix_ = () => JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'i3-card-lines-2.json'), 'utf8'));
+const bcBoot_ = (form, sheets) => {
+  const { h, field } = bootAcct(form);
+  h.window.INTAKE_OCR_ENGINE = { read: (img) => Promise.resolve(sheets[img.src] || []) };
+  h.read('intakeCardImage_ = function (src) { return Promise.resolve({ src: src }); }');
+  const host = () => h.$('#intk-card-read');
+  const attach = async (names) => {
+    h.window.__imgs = names; h.read('INTAKE_STATE.' + form + '.images = window.__imgs.slice()');
+    h.read('delete INTAKE_CARD.' + form); h.read('intakeRenderGallery_')(form);
+    host().querySelector('[data-card-read]').click();
+    for (let i = 0; i < 20; i++) await tick();
+  };
+  return { h, field, host, attach, secs: () => Array.from(host().querySelectorAll('.intk-card-one')), lineOf: (s) => s.querySelector('[data-card-line]').textContent };
+};
+
+test('28post Batch C DOM: a card on its side or upside down is turned before it is read in full, and one lying straight is read once (driven, the reader stood in)', async () => {
+  const h = boot(), L = bcFix_();
+  const run = async (upAt, tall) => {
+    const calls = [], pic = (q) => ({ q, width: 100, height: 60, getContext: () => ({}) });
+    h.window.__turn = (p, q) => pic((p.q + q) % 4); h.window.__even = (p) => Object.assign(pic(p.q), { even: true });
+    h.read('intakePicTurn_ = window.__turn; intakePicEven_ = window.__even');
+    const junk = () => L.cigna.map((l) => Object.assign({}, l, { text: 'H8XQ', probs: [0.4, 0.4, 0.4, 0.4] }));
+    const engine = { read: (p, o) => {
+      o = o || {}; calls.push(p.q + (o.only ? 'p' : '') + (p.even ? 'e' : ''));
+      const out = p.q === upAt ? L.cigna.slice() : junk();
+      out.seen = 12; out.tall = (tall && (p.q % 2) !== (upAt % 2)) ? 12 : 0;
+      if (o.upright && out.tall) { const none = []; none.seen = 12; none.tall = 12; return Promise.resolve(none); }
+      return Promise.resolve(out);
+    } };
+    const t = await h.read('intakeCardReadTurned_')(engine, pic(0));
+    return calls.concat(h.read('intakeCardParse_')(h.read('intakeCardRows_')(t.lines)).memberId).join(' ');
+  };
+  assert.strictEqual(await run(0, false), '0 U47308165', 'straight: one read');
+  assert.strictEqual(await run(1, true), '0 1p 3p 1 U47308165', 'on its side: both ways tried on a few lines, the better one read in full');
+  assert.strictEqual(await run(3, true), '0 1p 3p 3 U47308165', 'on its other side');
+  assert.strictEqual(await run(2, false), '0 2p 2 U47308165', 'upside down');
+});
+
+test('28post Batch C DOM (C6): each card is offered to Primary, Secondary, its Medicare ID line or Don\'t use — a Medicare ID goes into its own optional line, tidied, beside the plan; Don\'t use drops that card only; the plan\'s name is in the line (driven, reader stood in)', async () => {
+  const L = bcFix_();
+  for (const [form, at] of [['pmd', 29], ['pap', 28]]) {
+    const x = bcBoot_(form, { A: L['uhcdual-side'], M: L['medicare-over'], K: L.kaiser }), { h, field, host, secs, lineOf } = x;
+    const f = field(at);
+    assert.ok(f && f.closest('.intk-row').previousElementSibling.contains(field(9)), form + ': the line sits under the secondary insurance');
+    await x.attach(['A', 'M', 'K']);
+    assert.deepStrictEqual(secs().map(lineOf), ['UHC Dual Complete TX-S014 (HMO-POS D-SNP) · ID 914258306-00 · Group 98231', 'Medicare 1EG4TE5MK72', 'KAISER · ID 18842207']);
+    assert.deepStrictEqual(secs().map((s) => Array.from(s.querySelectorAll('[data-card-use]')).map((b) => b.textContent)),
+      [['Primary insurance', 'Secondary insurance'], ['Primary insurance', 'Secondary insurance', 'Medicare ID'], ['Primary insurance', 'Secondary insurance']], 'the Medicare ID line only from a card that has one');
+    assert.deepStrictEqual(secs().map((s) => !!s.querySelector('[data-card-key="plan"]')), [true, false, false], 'a Plan box only where one was read');
+    secs()[2].querySelector('[data-card-drop]').click(); await tick();
+    assert.strictEqual(secs().length, 2, 'dropped'); assert.ok(host().contains(h.document.activeElement) && h.document.activeElement.hasAttribute('data-card-use'), 'focus is not lost with the button');
+    assert.deepStrictEqual([field(8).value, field(9).value, f.value, h.read('INTAKE_STATE.' + form + '.images.length')], ['', '', '', 3], 'nothing written, and the photo stays attached');
+    secs()[0].querySelector('[data-card-use="8"]').click(); await tick();
+    const pay = secs()[0].querySelector('[data-card-key="payer"]'); pay.value = 'Original Medicare'; pay.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.strictEqual(lineOf(secs()[0]), 'Original Medicare · ID 1EG4-TE5-MK72');
+    secs()[0].querySelector('[data-card-use="' + at + '"]').click(); await tick();
+    assert.deepStrictEqual([field(8).value, field(9).value, f.value], ['UHC Dual Complete TX-S014 (HMO-POS D-SNP) · ID 914258306-00 · Group 98231', '', '1EG4-TE5-MK72']);
+    assert.ok(!host().querySelector('.intk-card-panel') && host().querySelector('[data-card-read]'), 'nothing left to offer');
+    const p = h.read('intakeCollectAcct_')(form);
+    assert.strictEqual(p.answers[at], '1EG4-TE5-MK72', 'sent under its own number'); assert.strictEqual(p.rows.length, at + 1);
+    // Already filled in: asked, by its own name.
+    let asked = ''; h.window.uiConfirm = (o) => { asked = o.title; return Promise.resolve(false); }; h.read('uiConfirm = window.uiConfirm');
+    f.value = '1EG4-TE5-MK73'; await x.attach(['M']); host().querySelector('[data-card-use="' + at + '"]').click(); await tick();
+    assert.deepStrictEqual([asked, f.value], ['Replace the Medicare ID?', '1EG4-TE5-MK73']);
+    assert.ok(!host().querySelector('[data-card-drop]') && host().querySelector('[data-card-close]'), 'one card: Dismiss is its Don\'t use');
+    host().querySelector('[data-card-close]').click();
+  }
+});
+
+test('28post Batch C DOM: beside a card\'s boxes is the picture they were read from, named and enlarged by a press; a poor photo that left something out says what to do about it, and one read in full says nothing; the last card dropped closes the suggestion (driven)', async () => {
+  const L = bcFix_(), x = bcBoot_('pmd', { A: L.kaiser, B: L['uhcchoice-glare'] }), { h, host, secs } = x;
+  h.read("(function(){ var was = intakeCardReadImage_; intakeCardReadImage_ = function (e, s, n) { return was(e, s, n).then(function (r) { r.reads.forEach(function (f) { f.pic = 'data:image/jpeg;base64,' + s; f.faults = ['glare', 'blur']; }); return r; }); }; })()");
+  await x.attach(['A', 'B']);
+  const pic = secs()[1].querySelector('[data-card-pic]');
+  assert.deepStrictEqual([pic.tagName, pic.querySelector('img').getAttribute('src'), pic.getAttribute('aria-expanded'), pic.getAttribute('aria-label')], ['BUTTON', 'data:image/jpeg;base64,B', 'false', 'Enlarge the card\'s picture, Card 2 (image 2)']);
+  pic.click(); assert.strictEqual(pic.getAttribute('aria-expanded'), 'true'); pic.click(); assert.strictEqual(pic.getAttribute('aria-expanded'), 'false');
+  assert.deepStrictEqual([secs().length, h.read('INTAKE_CARD.pmd.cards[1].used')], [2, undefined], 'a press on the picture uses nothing');
+  const said = secs().map((s) => { const p = s.querySelector('.intk-card-photo'); return p ? p.textContent.trim() : ''; });
+  assert.deepStrictEqual(said, ['', 'Image 2: light is shining off the card — tilt it away from the lamp.'], 'Card 1 was read in full from as poor a photo');
+  assert.ok(!secs()[1].querySelector('[data-card-use="8"]').disabled, 'and it blocks nothing');
+  secs()[0].querySelector('[data-card-drop]').click(); await tick();
+  assert.ok(!host().querySelector('[data-card-drop]'), 'one left: Dismiss');
+  // Joined, a card keeps both pictures and names an image once.
+  await x.attach(['B', 'B']);
+  assert.strictEqual(secs().length, 1); assert.strictEqual(secs()[0].querySelectorAll('[data-card-pic]').length, 2);
+  // Nothing found at all: the reason, if the photo gives one.
+  await x.attach(['none']);
+  assert.ok(/No insurance details were found/.test(host().textContent) && /Image 1: light is shining off the card/.test(host().textContent));
+});
+
+test('28post Batch C DOM: a read the form has moved on from stops at its next step — the reader is not run through the rest of a long photo for a patient no longer on the page (driven)', async () => {
+  const x = bcBoot_('pmd', {}), { h, host } = x; let reads = 0, go;
+  h.window.INTAKE_OCR_ENGINE = { read: () => { reads++; return new Promise((r) => { go = r; }); } };
+  h.read("intakeCardReadImage_ = function (e, s, n) { return e.read({}).then(function () { return e.read({}); }).then(function () { return { reads: [] }; }); }");
+  h.window.__imgs = ['A']; h.read('INTAKE_STATE.pmd.images = window.__imgs.slice()'); h.read('intakeRenderGallery_')('pmd');
+  host().querySelector('[data-card-read]').click(); for (let i = 0; i < 6; i++) await tick();
+  assert.strictEqual(reads, 1);
+  h.read('intakeImagesChanged_')('pmd'); go([]); for (let i = 0; i < 8; i++) await tick();
+  assert.strictEqual(reads, 1, 'no second read'); assert.ok(!host().querySelector('.intk-card-fail') && host().querySelector('[data-card-read]'), 'and nothing painted over the form');
 });

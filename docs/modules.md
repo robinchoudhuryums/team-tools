@@ -1046,8 +1046,9 @@ the suggestion wording.)
 **I3 (operator 2026-11-06):** under the PMD/PAP card images, **Read the
 insurance details from the card** reads each image on the rep's computer
 (nothing is sent anywhere to be read) and offers the payer, member ID and
-group, or the Medicare ID, in boxes the rep can correct, with **Use as
-primary insurance** / **Use as secondary insurance**. A value the reader was
+group, or the Medicare ID, in boxes the rep can correct, with buttons to use it as
+the primary or the secondary insurance (re-worded, with two more, in 28post Batch C
+below). A value the reader was
 unsure of is marked **Check this one** (I3a), an empty box says it was not
 found, and an image that will not read is named while the others still count.
 The reader (~30 MB) is
@@ -1080,6 +1081,15 @@ recommendation" button works for any company sign-in, not only people on the Emp
 sheet — a Sales or PAP sender's row carries the address and a blank name (F22) — and one
 person may send twelve in an hour (FV2). Storage Health reads "Kept — no purge exists" for
 the Intake store: there never was a purge of it (F23).
+
+**28post Batch C (2026-12-29) — the card reader.** Each card in a photo is found, cut
+out, straightened and read alone, whichever way up it lies; a photocopied sheet of two is
+parted. The suggestion shows the card's own picture (a press enlarges it), a Plan box when
+the plan has a name, and **Primary insurance**, **Secondary insurance**, **Medicare ID** or
+**Don't use**. PMD and PAP have an optional Medicare ID line under the secondary insurance,
+written as 1EG4-TE5-MK72 and left out of the email when blank. A read that came out short
+says what is wrong with the photo and what to do. `test/cards/bench.mjs` measures the
+reader ([why](design-decisions.md#p28-bc)).
 
 **P1 (operator 2026-11-05):** on each employee's pay week a **Check your
 timesheet** item appears in Needs you (Review opens Time / PTO; Done hides it
@@ -1817,7 +1827,8 @@ says how many (and how many are open), with **Show all loaded**.
      ME and PPD Availability are a weekday × AM/PM grid with Open plus notes,
      stored as ONE string in a fixed shape that reads back into the grid
      (`intakeAvailSerialize_` / `intakeAvailParse_`, INV-390). Insurance-card
-     images are added at the bottom of the PMD/PAP form, survive Preview, and are
+     images are added in a panel straight after the PMD/PAP form's Insurance section
+     (at its bottom before 28post Batch B), survive Preview, and are
      fitted by `kbImgPrepare_` (1600 px / 1.5 MB) before they are kept. The
      note logged after a send uses the standard template (`intakeNoteFields_`).
      The Send-to picker lists the Sales and PAP teams from the CDR roster
@@ -1828,7 +1839,10 @@ says how many (and how many are open), with **Show all loaded**.
      red; the PMD/PAP preview fills an image slot the server leaves OUTSIDE the
      hashed body (`INTAKE_PREVIEW_IMG_SLOT`, `intakePreviewFillImages_`), so the
      preview shows the card images where the email will; email card images are
-     340px (`INTAKE_EMAIL_IMG_WIDTH`, with a width attribute for Outlook).
+     260px, two to a row, since 28post Batch B (340px and stacked before;
+     `intakeEmailImgGrid_`, with a width attribute for Outlook).
+     **28post Batch B (2026-12-29):** the progress circle is a button that lists
+     the questions still blank (`intakeBlankToggle_`, INV-634).
      **Cycle 28 Batch 15 (2026-12-17):** the preview keeps a copy of its
      images, and a send whose images changed behind it is refused with
      "preview again"; an image cannot be pasted while the preview is open. The

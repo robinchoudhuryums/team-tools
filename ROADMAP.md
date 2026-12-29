@@ -47,6 +47,7 @@ instance and run the editor suite nightly.**
 | RM-7 | The QA queue: paging, a search, and a Deleted view (scan, G1). | Cycle 28 (F46, F47) opens any recording by its id and says when the list was cut; a manager still cannot browse or search past the newest 200, or find a deleted recording except through the Log. | M | open |
 | RM-8 | One helper for every payload a rep is sent, with a derived pin (scan, ST3). | g33 broke three times by copy-then-delete. Cycle 28 (F29) made the Stats team figures an allow-list behind a floor of three people; the other rep payloads are not held to one. | S–M | open |
 | RM-9 | One "act on what you saw" rule for presses (scan, ST5). | The six cases it was proposed for (F3, F6, F15, F22, F24, F25) were each fixed on their own in Cycle 28, so it is now about the next one, not a live fault. Weigh it when a new case appears. | M | open |
+| RM-10 | RingCentral's AI QA results beside our own reviews (operator 2026-12-29). | A manager imports its CSV; each row is matched to a recording by extension, call time and phone number, and the AI score is shown beside the scorecard, never mixed into it. Rows that match nothing are listed, not guessed. Waits for a sample export with names and numbers replaced. | M | open |
 
 ## Tier 3 — Long-term (months+)
 
@@ -56,7 +57,7 @@ instance and run the editor suite nightly.**
 | M2 | Exact intake-call matching. | Carried from STATE. It belongs to a `call-data-reporting` session, since the CDR Report is that repo's. | M–L | open |
 | RM-3 | One read model for Stats and Metrics: a versioned, stamp-keyed cache built in one layer. | Per-rep Sheets, six-hour caches and hand-bumped keys are the source of the coverage-staleness and key-drift findings (SF-6, SF-7, held INV-539). FO-28-70: a row typed into a rep's Sheet with its own past date waits out the six-hour kept count. | L | open |
 | FO-26-51 | The intake engine's clinical gaps, with the department: no power-seat-elevation (PASH) output, SPO / MPO / Group 3 gates broader than the rules, and "T3 Purchase Order" undefined (FO-26-103). | The recommendation engine is what reps act on. | L | decision |
-| ST5b | The insurance card reader off the page's thread, with progress and cancel. | A large PDF freezes the intake page. A worker needs a spike first: the Apps Script sandbox may not start one from another origin. | M–L (spike first) | open |
+| ST5b | The insurance card reader off the page's thread, with progress and cancel. | A large PDF freezes the intake page, and so, since 28post Batch C, does a photo that takes several reads: up to about 16 seconds for several cards or one on its side (FO-28-94). A worker needs a spike first: the Apps Script sandbox may not start one from another origin. | M–L (spike first) | open |
 | HR-2 | A finding of the cycle 23 audit, deferred to the roadmap by the operator on 2026-10-05: "the operator is the only editor of the HR sheet and the script". | Carried from STATE's decisions, where it had no roadmap row. The finding's own text is NOT in the repository — the cycle 23 audit report was never committed, and no block or doc restates it — so this row holds the ID and the deferral only. Restate it here, or mark it dropped. | not estimated | dropped (the operator, 2026-12-17: its text is lost and the deferral's reason stands) |
 
 ## Tier 4 — Future possibilities (exploratory)

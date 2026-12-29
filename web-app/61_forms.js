@@ -1304,7 +1304,7 @@ function serveResolvePage_(token) {
     const by = getActiveUserEmail_();
     const hit = /^[A-Za-z0-9_-]{1,80}$/.test(tok) ? drFindRowByReqId_(getOrCreateDeptRequestsSheet_(), tok) : null;
     if (!hit) { heading = 'Request not found'; msg = 'This link is invalid or the request was removed.'; }
-    else if (drStatus_(hit.row) === 'resolved') {
+    else if (drStatus_(hit.row) === 'resolved' && !drClosedUnconfirmed_(hit.row)) {
       const at = formTokenIsoString_(hit.row[DR.RESOLVED_AT]), who = String(hit.row[DR.RESOLVED_BY] || '');
       heading = 'Already resolved'; msg = 'This was already marked resolved' + (who ? ' by ' + who : '') + (at ? ' on ' + at : '') + '.';
     } else if (!by) {
@@ -1316,7 +1316,9 @@ function serveResolvePage_(token) {
       urgent = drIsUrgent_(tok);   // 28post Batch 3: its comment is required
       heading = 'Mark the ' + (urgent ? 'urgent ' : '') + (String(hit.row[DR.TO_DEPT] || '') || 'department') + ' request resolved?';
       msg = urgent ? 'Say how it was resolved, then press the button. It stays open until both are done.'
-        : 'Press the button once the request has been actioned. Nothing has been recorded yet.';
+        : drClosedUnconfirmed_(hit.row)   // 28post Batch A: a late answer is still an answer
+          ? 'This request was closed because no answer had been recorded. If it has been actioned, press the button and it is recorded as resolved.'
+          : 'Press the button once the request has been actioned. Nothing has been recorded yet.';
       canConfirm = true;
       // 28post Batch 2: the comment box says where the comment goes.
       willReply = getFlag_('deptResolvedReply') && !!drReplyThreadId_(hit.row[DR.THREAD_ID]);

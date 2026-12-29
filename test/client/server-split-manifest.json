@@ -7060,6 +7060,119 @@
     "purgeSheetRowsOlderThan_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch A: closing Dept Requests nobody answered, the managers' clean-up, and a past-SLA mail that names only what is newly late",
+   "added": [
+    "DR_AUTO_CLOSE_PROP",
+    "DR_AUTO_CLOSE_SEED",
+    "DR_CLOSED_SHOWN",
+    "DR_CLOSE_BY",
+    "DR_CLOSE_CHUNK",
+    "DR_CLOSE_CHUNKS_PER_RUN",
+    "DR_CLOSE_DAYS_MAX",
+    "DR_CLOSE_DAYS_MIN",
+    "DR_CLOSE_WARN_DAYS",
+    "DR_REMINDER_HOUR",
+    "closeExpiredDeptRequests",
+    "closeOldDeptRequests",
+    "drAllRows_",
+    "drAutoCloseDays_",
+    "drCloseAtMs_",
+    "drCloseAuditNote_",
+    "drCloseDaysInput_",
+    "drCloseOlderThan_",
+    "drClosePlan_",
+    "drClosedUnconfirmed_",
+    "drClosesInDays_",
+    "drOlderLine_",
+    "drOverdueSplit_",
+    "drSinceMs_",
+    "previewOldDeptRequests",
+    "saveDeptAutoClose"
+   ],
+   "removed": [],
+   "changed": [
+    "ADMIN_CFG_LABELS",
+    "ADMIN_CFG_PROPS",
+    "AUTOMATION_AUDIT_ACTIONS",
+    "AUTOMATION_JOB_CHECKS",
+    "DR_RESOLVED_VIA_VALUES",
+    "TRIGGER_GROUPS",
+    "TRIGGER_HANDLER_JOB_KEYS",
+    "deptRequestsOverdueOpen_",
+    "drDeptStats_",
+    "drNoteStates_",
+    "drResolveRowLocked_",
+    "drTeamKpis_",
+    "getAdminConfig",
+    "getDeptRequests",
+    "installAutomationTriggers",
+    "managerBriefSections_",
+    "sendDeptRequestReminderDigest",
+    "sendManagerBriefEmail_",
+    "sendManagerDailyBrief",
+    "serveResolvePage_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch A: closing Dept Requests nobody answered, the managers' clean-up, and a past-SLA mail that names only what is newly late",
+   "added": [],
+   "removed": [
+    "DR_AUTO_CLOSE_PROP"
+   ],
+   "changed": [
+    "ADMIN_CFG_PROPS",
+    "closeExpiredDeptRequests",
+    "drAutoCloseDays_",
+    "saveDeptAutoClose"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch A: closing Dept Requests nobody answered, the managers' clean-up, and a past-SLA mail that names only what is newly late",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "closeExpiredDeptRequests"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch B: the insurance-card images two to a row in the intake email, from one grid the preview draws too",
+   "added": [
+    "INTAKE_EMAIL_IMG_PER_ROW",
+    "intakeEmailImgGridHtml_",
+    "intakeEmailImgGrid_"
+   ],
+   "removed": [],
+   "changed": [
+    "INTAKE_EMAIL_IMG_WIDTH",
+    "intakeDecodeImages_",
+    "intakeEmailImgStyle_",
+    "intakePreviewAcct_"
+   ],
+   "moved": []
+  },
+  {
+   "date": "2026-12-29",
+   "why": "28post Batch C: the optional Medicare ID on the PMD and PAP forms — its place, and left out of the email when blank",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "INTAKE_PAP_LAYOUT",
+    "INTAKE_PAP_Q_EN",
+    "INTAKE_PMD_LAYOUT",
+    "INTAKE_PMD_Q_EN",
+    "intakeAcctRowsEn_",
+    "intakeBuildAcctBodyHtml_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7182,12 +7295,12 @@
   "ADMIN_CFG_LABELS": {
    "file": "10_core.js",
    "kind": "const",
-   "sha": "e4ddd6e3356e819d"
+   "sha": "f81278b6cd000a75"
   },
   "ADMIN_CFG_PROPS": {
    "file": "10_core.js",
    "kind": "const",
-   "sha": "52759582ba5dfa66"
+   "sha": "79b63eb1c24909dd"
   },
   "ADMIN_PROP_KEYS_": {
    "file": "00_config.js",
@@ -7247,7 +7360,7 @@
   "AUTOMATION_AUDIT_ACTIONS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "8d1f5cf1a9bbd183"
+   "sha": "b77e0a1d03e0410d"
   },
   "AUTOMATION_ERROR_LABELS": {
    "file": "00_config.js",
@@ -7262,7 +7375,7 @@
   "AUTOMATION_JOB_CHECKS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "bf8dcdee12b8dbd8"
+   "sha": "0dcae457c1b637f6"
   },
   "AUTOMATION_OUTCOME_SKIPPED_MAX": {
    "file": "00_config.js",
@@ -8134,10 +8247,50 @@
    "kind": "const",
    "sha": "4f335355eecfe5f3"
   },
+  "DR_AUTO_CLOSE_SEED": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8982aeac97775664"
+  },
   "DR_BULK_RESOLVE_MAX": {
    "file": "00_config.js",
    "kind": "const",
    "sha": "3c299c7acca7fafe"
+  },
+  "DR_CLOSED_SHOWN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "89b27203c7013a2b"
+  },
+  "DR_CLOSE_BY": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "fefac0de7853eb8f"
+  },
+  "DR_CLOSE_CHUNK": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "d1abe53d80fd1227"
+  },
+  "DR_CLOSE_CHUNKS_PER_RUN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "baeb97a483f9ce48"
+  },
+  "DR_CLOSE_DAYS_MAX": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "496455752fef3108"
+  },
+  "DR_CLOSE_DAYS_MIN": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8ecbdbd4eea07b1e"
+  },
+  "DR_CLOSE_WARN_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "9714a95d7ec2c93d"
   },
   "DR_COMMENTS_HEADERS": {
    "file": "00_config.js",
@@ -8209,6 +8362,11 @@
    "kind": "const",
    "sha": "a2f66a149b546c21"
   },
+  "DR_REMINDER_HOUR": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "8e74747c7723bb28"
+  },
   "DR_REOPEN_WINDOW_DAYS": {
    "file": "00_config.js",
    "kind": "const",
@@ -8247,7 +8405,7 @@
   "DR_RESOLVED_VIA_VALUES": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a0bc2da58d60d6f3"
+   "sha": "e1f16e958f45b38d"
   },
   "DR_RESULT_CACHE_TTL": {
    "file": "00_config.js",
@@ -8689,10 +8847,15 @@
    "kind": "const",
    "sha": "f1b643ae25876b13"
   },
+  "INTAKE_EMAIL_IMG_PER_ROW": {
+   "file": "60_intake.js",
+   "kind": "const",
+   "sha": "7c8ae10afc85bded"
+  },
   "INTAKE_EMAIL_IMG_WIDTH": {
    "file": "60_intake.js",
    "kind": "const",
-   "sha": "e1e7b56313db64d8"
+   "sha": "f35dbf96edf249fa"
   },
   "INTAKE_FEEDBACK_HEADERS": {
    "file": "00_config.js",
@@ -8742,22 +8905,22 @@
   "INTAKE_PAP_LAYOUT": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "5c7da3052a30a75f"
+   "sha": "65b12d2f424ca5de"
   },
   "INTAKE_PAP_Q_EN": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "c572ca6f29e230cb"
+   "sha": "b9582ce296c6ded7"
   },
   "INTAKE_PMD_LAYOUT": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "a5bd6d48fe103002"
+   "sha": "7c41b9bc601f2ddf"
   },
   "INTAKE_PMD_Q_EN": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "d49e1d36a42816ef"
+   "sha": "93cb7b6f332002be"
   },
   "INTAKE_PPD_EMAIL_COMBOS": {
    "file": "00_config.js",
@@ -10902,12 +11065,12 @@
   "TRIGGER_GROUPS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "38507d47666c66e0"
+   "sha": "c2e99f22b670bb18"
   },
   "TRIGGER_HANDLER_JOB_KEYS": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "18e86e4e7976fbec"
+   "sha": "115dc5c22a271edc"
   },
   "TRIGGER_RUNS_AS_DEPLOYER": {
    "file": "00_config.js",
@@ -12424,6 +12587,16 @@
    "kind": "function",
    "sha": "0444a1943f2dbccd"
   },
+  "closeExpiredDeptRequests": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "3a218a0f5f7c7f5b"
+  },
+  "closeOldDeptRequests": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "4598a4f3dca97b51"
+  },
   "cnAcquireRepLease_": {
    "file": "30_callnotes.js",
    "kind": "function",
@@ -13162,7 +13335,7 @@
   "deptRequestsOverdueOpen_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "ce8fc1ae1ccb0f35"
+   "sha": "7108a8838ad9828d"
   },
   "deriveFlagType_": {
    "file": "30_callnotes.js",
@@ -13234,6 +13407,11 @@
    "kind": "function",
    "sha": "3415a7b9d04f9555"
   },
+  "drAllRows_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "e38aeda10ee18b55"
+  },
   "drAuditFacets_": {
    "file": "50_deptrequests.js",
    "kind": "function",
@@ -13253,6 +13431,11 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "3a30207c63d090f1"
+  },
+  "drAutoCloseDays_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "afd1e52588c47aa2"
   },
   "drBulkReplyTally_": {
    "file": "50_deptrequests.js",
@@ -13283,6 +13466,41 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "4c8d85e71f5a9fb8"
+  },
+  "drCloseAtMs_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "7a4d4a79b55386e7"
+  },
+  "drCloseAuditNote_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "2ce3367b1e102fae"
+  },
+  "drCloseDaysInput_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "be1cd8244bcf7637"
+  },
+  "drCloseOlderThan_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "8d7dc35a45b6c0fc"
+  },
+  "drClosePlan_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "b0a3a3e7d94d37a0"
+  },
+  "drClosedUnconfirmed_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "7c4eb50e10316637"
+  },
+  "drClosesInDays_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "e24d99780ba100a9"
   },
   "drCommentInput_": {
    "file": "50_deptrequests.js",
@@ -13327,7 +13545,7 @@
   "drDeptStats_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "1e9028565f187fec"
+   "sha": "39e8698fcbd47c5a"
   },
   "drEmailClickVia_": {
    "file": "50_deptrequests.js",
@@ -13362,12 +13580,22 @@
   "drNoteStates_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "2917e9e77904d24e"
+   "sha": "548f4a249ed1c874"
   },
   "drNowTs_": {
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "39bd717321f01502"
+  },
+  "drOlderLine_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "2067de8078854a1f"
+  },
+  "drOverdueSplit_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "c2beacbd8a60039b"
   },
   "drParseDepartments_": {
    "file": "50_deptrequests.js",
@@ -13482,7 +13710,7 @@
   "drResolveRowLocked_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "07523f870bdf4e3c"
+   "sha": "9ac5571288c1fac2"
   },
   "drResolvedReplyNote_": {
    "file": "50_deptrequests.js",
@@ -13523,6 +13751,11 @@
    "file": "50_deptrequests.js",
    "kind": "function",
    "sha": "9fcff499ed663713"
+  },
+  "drSinceMs_": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "00ef23ecf1eddf97"
   },
   "drSlaAdminView_": {
    "file": "50_deptrequests.js",
@@ -13567,7 +13800,7 @@
   "drTeamKpis_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "4964ee7725f94696"
+   "sha": "8e3370f791dabc1c"
   },
   "drThreadIdsMerge_": {
    "file": "50_deptrequests.js",
@@ -14267,7 +14500,7 @@
   "getAdminConfig": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "b02546b9dd3d2b12"
+   "sha": "34ffcb4dd3fc14bc"
   },
   "getAdminSheetView": {
    "file": "10_core.js",
@@ -14517,7 +14750,7 @@
   "getDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "5115d5d4a3ce8f4b"
+   "sha": "5f067d39b2976893"
   },
   "getDeptRequestsSS_": {
    "file": "50_deptrequests.js",
@@ -15587,7 +15820,7 @@
   "installAutomationTriggers": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "00e1d9f775d59615"
+   "sha": "cab3870ea0705a0b"
   },
   "instanceLabel_": {
    "file": "10_core.js",
@@ -15597,7 +15830,7 @@
   "intakeAcctRowsEn_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "63c60babe95c2d87"
+   "sha": "68225288af95d28f"
   },
   "intakeAddrCheckReserve_": {
    "file": "60_intake.js",
@@ -15632,7 +15865,7 @@
   "intakeBuildAcctBodyHtml_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "f61b063f2c05c20c"
+   "sha": "8f2948cbce31e26e"
   },
   "intakeBuildPpdBodyHtml_": {
    "file": "60_intake.js",
@@ -15652,7 +15885,7 @@
   "intakeDecodeImages_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "9905ff3ec96e3e39"
+   "sha": "6b0b3be866cf6609"
   },
   "intakeDeriveClinicalFactors_": {
    "file": "60_intake.js",
@@ -15664,10 +15897,20 @@
    "kind": "function",
    "sha": "cfa4e9727fa57cd7"
   },
+  "intakeEmailImgGridHtml_": {
+   "file": "60_intake.js",
+   "kind": "function",
+   "sha": "3c216b6d9e82bb58"
+  },
+  "intakeEmailImgGrid_": {
+   "file": "60_intake.js",
+   "kind": "function",
+   "sha": "a6e68cbf6cca8df2"
+  },
   "intakeEmailImgStyle_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "34e87b1c8c9621fe"
+   "sha": "3347d8d700a04235"
   },
   "intakeEmailShell_": {
    "file": "60_intake.js",
@@ -15797,7 +16040,7 @@
   "intakePreviewAcct_": {
    "file": "60_intake.js",
    "kind": "function",
-   "sha": "7da5af797c58b1ff"
+   "sha": "04bfd4d029196383"
   },
   "intakePreviewPAP": {
    "file": "60_intake.js",
@@ -16942,7 +17185,7 @@
   "managerBriefSections_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "9ba2aecafa7106cc"
+   "sha": "41fc791c223965c0"
   },
   "managerBriefSentRaw_": {
    "file": "10_core.js",
@@ -17863,6 +18106,11 @@
    "file": "30_callnotes.js",
    "kind": "function",
    "sha": "3cb1d8675150d215"
+  },
+  "previewOldDeptRequests": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "18756a539723cf38"
   },
   "previewPtoAccruals": {
    "file": "20_timeclock.js",
@@ -19104,6 +19352,11 @@
    "kind": "function",
    "sha": "f1137191002368ae"
   },
+  "saveDeptAutoClose": {
+   "file": "50_deptrequests.js",
+   "kind": "function",
+   "sha": "321057ed789ba23e"
+  },
   "saveDeptRequestSla": {
    "file": "50_deptrequests.js",
    "kind": "function",
@@ -19347,7 +19600,7 @@
   "sendDeptRequestReminderDigest": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "170fed4be22a5ba5"
+   "sha": "265157dfc8ee6c1b"
   },
   "sendEmployeeOverdueDocsEmail_": {
    "file": "20_timeclock.js",
@@ -19362,12 +19615,12 @@
   "sendManagerBriefEmail_": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "24838a8b4bcdb084"
+   "sha": "95290d54007ebb1d"
   },
   "sendManagerDailyBrief": {
    "file": "10_core.js",
    "kind": "function",
-   "sha": "929216d6d0b5ea76"
+   "sha": "6d7f15eb4b2ad4a6"
   },
   "sendManagerFlagDigest_": {
    "file": "30_callnotes.js",
@@ -19417,7 +19670,7 @@
   "serveResolvePage_": {
    "file": "61_forms.js",
    "kind": "function",
-   "sha": "ff541fdfddf53750"
+   "sha": "e94f786252f0677f"
   },
   "setArchivedTagsSet_": {
    "file": "30_callnotes.js",

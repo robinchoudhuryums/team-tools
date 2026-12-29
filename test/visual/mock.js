@@ -1294,6 +1294,13 @@ function runRecAgo(msAgo, notes) {
       return { success: true, already: false, reply: { sent: true }, comment: row, commentLost: false,
         replyNote: 'A reply saying so was sent on the email thread.' + (row ? ' It includes your comment.' : '') };
     },
+    // 28post Batch A — previewOldDeptRequests / closeOldDeptRequests's returns;
+    // two presses' worth, as the server's chunks answer.
+    previewOldDeptRequests: function (days) {
+      return { days: Number(days) || 30, count: 412, byDept: [{ dept: 'Billing', n: 233 }, { dept: 'Shipping', n: 141 }, { dept: 'Resupply', n: 38 }], urgent: 3, waiting: 2 };
+    },
+    closeOldDeptRequests: { success: true, closed: 412, left: 0 },
+    saveDeptAutoClose: function (days) { return { success: true, days: Number(days) || 0, stamp: 'd14b' }; },
     // 26post DR — resolveDeptRequests's return ({success, resolved, already,
     // failed, replies}) AND its write: each id goes through the single
     // resolve's fixture, so the next getDeptRequests read says what the
@@ -1442,13 +1449,17 @@ function runRecAgo(msAgo, notes) {
       recentResolved: [
         { requestId: 'r9', toDept: 'Billing', label: 'OOP Order', patientTrx: 'T. Okafor · TRX 48170', createdAt: daysAgo(1) + ' 13:10', createdMs: new Date(daysAgo(1) + 'T13:10:00').getTime(), byName: 'Sam Ortiz', status: 'resolved', elapsedMin: 95, elapsedWallMin: 95, slaBusiness: true, resolvedBy: 'Priya Raman', resolvedVia: 'reply', threadTracked: true, replyVerdict: 'resolved', repliedAt: daysAgo(1) + ' 14:45', resolvedMs: new Date(daysAgo(1) + 'T14:45:00').getTime(), slaDays: 1 }],
       recentResolvedTotal: 1, reopenDays: 7,
+      // 28post Batch A: days before an unanswered request closes, and the caller's own closed lately.
+      autoCloseDays: 30, closedMineTotal: 1, closedMine: [
+        { requestId: 'rc1', toDept: 'Shipping', label: 'Verified Shipping', patientTrx: 'R. Banks · TRX 46810', createdAt: daysAgo(33) + ' 09:30', createdMs: new Date(daysAgo(33) + 'T09:30:00').getTime(), byName: 'Avery Blake', status: 'resolved',
+          elapsedMin: null, elapsedWallMin: null, slaBusiness: true, resolvedVia: 'expired', resolvedBy: 'Team Tools (automatic)', resolvedAt: daysAgo(2) + ' 02:05', resolvedMs: new Date(daysAgo(2) + 'T02:05:00').getTime(), threadTracked: true, closesInDays: null }],
       allOpen: [
         // r6 is a LEGACY row (no patientTrx) — the subject renders the label alone.
-        { requestId: 'r6', toDept: 'Resupply', label: 'Repeat Resupply', createdAt: daysAgo(4) + ' 09:00', createdMs: new Date(daysAgo(4) + 'T09:00:00').getTime(), byName: 'Leo Kim', status: 'open', elapsedMin: 2204, elapsedWallMin: 5800, slaBusiness: true, slaStatus: 'overdue', slaDays: 2 }],
+        { requestId: 'r6', toDept: 'Resupply', label: 'Repeat Resupply', createdAt: daysAgo(4) + ' 09:00', createdMs: new Date(daysAgo(4) + 'T09:00:00').getTime(), byName: 'Leo Kim', status: 'open', closesInDays: 3, elapsedMin: 2204, elapsedWallMin: 5800, slaBusiness: true, slaStatus: 'overdue', slaDays: 2 }],
       truncated: false, mineTotal: 6, incomingTotal: 1, allOpenTotal: 1, listCap: 100,
       // 22post A-7: a manager's summary cards are team-wide (drTeamKpis_'s shape).
-      teamKpis: { open: 5, overdue: 2, resolved: 16, total: 21, medianMin: 220, manualCount: 3 },
-      deptStats: [{ dept: 'Billing', open: 2, resolved: 14, overdueOpen: 1, slaDays: 1, avgMinutes: 340, medianMinutes: 220, manualResolved: 3, untrackedResolved: 2, timed: 9 }] },
+      teamKpis: { open: 5, overdue: 2, resolved: 16, total: 23, unanswered: 2, medianMin: 220, manualCount: 3 },
+      deptStats: [{ dept: 'Billing', open: 2, resolved: 14, overdueOpen: 1, unanswered: 2, slaDays: 1, avgMinutes: 340, medianMinutes: 220, manualResolved: 3, untrackedResolved: 2, timed: 9 }] },
     // E4 (cycle 25, ST1): drReplyReviewReport_'s rows — a rule people mostly
     // override (amber), one they back, and one with no answers yet.
     getDeptReplyReviewStats: { days: 90, flagOn: true, rows: [
@@ -2835,10 +2846,11 @@ function runRecAgo(msAgo, notes) {
       defaultSuggestions: ['Close Order', 'Verified Shipping', 'Repeat Resupply'],
       emailTemplates: [{ name: 'Win-Back Survey', recipientType: 'customer', body: 'Hi {name}, we would love your feedback.' }],
       externalLinks: [{ label: 'Google review', url: 'https://g.page/r/example', category: 'review' }],
+      deptAutoClose: { seed: 30, min: 30, max: 365, days: 30, source: 'default', unreadable: false },   // 28post Batch A
       deptSla: { defaultDays: 2, targets: { Billing: 1 }, legacy: false, businessDayHours: 9, departments: ['Billing', 'Shipping', 'Resupply'] },   // M6: working days
       // F15 (Cycle 28): adminCfgStamps_'s shape — a digest per card, sent back by its save.
       cfgStamps: { departmentEmails: 'd1', stateTaxRates: 'd2', updateSuggestions: 'd3', emailTemplates: 'd4', externalLinks: 'd5', autoTagRules: 'd6',
-        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12', kpiBands: 'd13' },
+        spanishMembers: 'd7', qaMembers: 'd8', breakSchedules: 'd9', qaCriteria: 'd10', deptSla: 'd11', kbAi: 'd12', kpiBands: 'd13', deptAutoClose: 'd14' },
       kpiBands: { live: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] }, seed: { transfer: [25, 29, 32, 35], coverage: [90, 75, 60, 50] }, unreadable: [] },   // 28post Batch 1
       // Batch Q — propBudgetsFor_(ADMIN_PROP_KEYS_)'s shape (INV-185): every
       // editor shows the STORED value's size. One key deliberately past 80%

@@ -73,6 +73,9 @@ function drResolvedVia_(row) {
   const v = String(row[DR.RESOLVED_VIA] == null ? '' : row[DR.RESOLVED_VIA]).trim().toLowerCase();
   return DR_RESOLVED_VIA_VALUES.indexOf(v) >= 0 ? v : '';
 }
+/** PURE (Node-pinned; 28post Batch A) — was this request closed with nobody
+ *  confirming it was done? */
+function drClosedUnconfirmed_(row) { return drStatus_(row) === 'resolved' && drResolvedVia_(row) === 'expired'; }
 function drNowTs_() { return Utilities.formatDate(new Date(), CONFIG.TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss"); }
 /** Pure (Node-pinned) — parse a roster Departments cell (col N) into canonical
  *  dept names. Splits on `;`/`,`, matches each token case-insensitively against
@@ -340,7 +343,9 @@ function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, comment) {
       viaClean = drEmailClickVia_(byEmail, row, clickCtx ? clickCtx.copyAddrs : [], clickCtx ? clickCtx.clickerDepts : null,
         drDeptAddrsFor_(row[DR.TO_DEPT], clickCtx ? clickCtx.deptMap : null));
     }
-    if (drStatus_(row) === 'resolved') {
+    // 28post Batch A: one closed for its age is not ALREADY resolved — nobody
+    // said it was done, so the late answer is recorded as the resolve it is.
+    if (drStatus_(row) === 'resolved' && !drClosedUnconfirmed_(row)) {
       return { found: true, already: true, dept: row[DR.TO_DEPT],
                resolvedAt: formTokenIsoString_(row[DR.RESOLVED_AT]),   // L-5 — coercion-safe for the resolve page
                resolvedBy: String(row[DR.RESOLVED_BY] || '') };
@@ -467,6 +472,7 @@ function drNoteStates_(rows, urgentSet) {
     if (!id) return;
     const noteId = String(r[DR.NOTE_ID] || '').trim();
     const open = drStatus_(r) !== 'resolved', dept = String(r[DR.TO_DEPT] || '').trim();
+    if (!open && drClosedUnconfirmed_(r)) return;   // 28post Batch A: closed for its age is not an answer
     const st = noteId ? (byNote[noteId] || (byNote[noteId] = { open: 0, resolved: 0, urgentDepts: [] })) : null;
     if (st) st[open ? 'open' : 'resolved']++;
     if (!open || !(urgentSet || {})[id]) return;
@@ -1410,9 +1416,10 @@ function drDeptStats_(items, slaCfg) {
   (items || []).forEach(function (it) {
     const parts = drSplitDepts_(it.toDept);
     (parts.length ? parts : [it.toDept || '—']).forEach(function (k) {
-      if (!byDept[k]) byDept[k] = { dept: k, open: 0, resolved: 0, overdueOpen: 0, manualResolved: 0, untrackedResolved: 0, durations: [] };
+      if (!byDept[k]) byDept[k] = { dept: k, open: 0, resolved: 0, overdueOpen: 0, unanswered: 0, manualResolved: 0, untrackedResolved: 0, durations: [] };
       const b = byDept[k];
-      if (it.status === 'resolved') {
+      if (it.resolvedVia === 'expired') b.unanswered++;   // 28post Batch A: closed for its age — neither open nor resolved
+      else if (it.status === 'resolved') {
         b.resolved++;
         if (it.resolvedVia === 'app' || it.resolvedVia === 'self' || it.resolvedVia === 'copy') b.manualResolved++;   // RES-1: the sender's own click is manual too; F55: so is a copy's
         else if (it.resolvedVia !== 'email' && it.resolvedVia !== 'reply') b.untrackedResolved++;   // 22post D: a reply is a response time
@@ -1425,7 +1432,7 @@ function drDeptStats_(items, slaCfg) {
     b.durations.sort(function (x, y) { return x - y; });
     const avg = b.durations.length ? Math.round(b.durations.reduce(function (s, x) { return s + x; }, 0) / b.durations.length) : null;
     const med = medianWhole_(b.durations);   // DR-3: a true median
-    return { dept: b.dept, open: b.open, resolved: b.resolved, overdueOpen: b.overdueOpen,
+    return { dept: b.dept, open: b.open, resolved: b.resolved, overdueOpen: b.overdueOpen, unanswered: b.unanswered,
              manualResolved: b.manualResolved, untrackedResolved: b.untrackedResolved, timed: b.durations.length,
              slaDays: getDeptRequestSla_(b.dept, slaCfg), avgMinutes: avg, medianMinutes: med };   // M6: working days
   }).sort(function (a, b) { return b.open - a.open; });
@@ -1450,7 +1457,7 @@ function getDeptRequests() {
     const emp = getEmployeeInfo_();
     if (!emp) return { error: 'Your account is not registered.' };
     const drCache = CacheService.getScriptCache();
-    const drCacheKey = 'dept_req_v4:' + emp.id + ':' + drCacheGen_();
+    const drCacheKey = 'dept_req_v5:' + emp.id + ':' + drCacheGen_();
     try { const hit = drCache.get(drCacheKey); if (hit) return JSON.parse(hit); } catch (_) {}
     // Bounded tail read — never the whole sheet. Rows append chronologically, so
     // the most-recent DR_MAX_SCAN rows are the relevant ones for the list/aggregate.
@@ -1481,6 +1488,7 @@ function getDeptRequests() {
     const slaCfg = getDeptRequestSlaConfig_();
     const dayHours = drBusinessDayHours_();
     const urgentSet = rows.length ? drUrgentSet_() : {};   // 28post Batch 3
+    const closeDays = drAutoCloseDays_().days;   // 28post Batch A
     for (let i = 0; i < rows.length; i++) {   // i=0: tail slice has no header row
       const r = rows[i];
       if (!r[DR.REQ_ID]) continue;
@@ -1561,6 +1569,7 @@ function getDeptRequests() {
         repliedMs: parseMs(r[DR.REPLIED_AT]) || null,   // E4: "Replies to check" orders by it (repliedAt is a display string)
         reopenedAt: fmtTs(parseMs(r[DR.REOPENED_AT])),
         resolvedMs: resolvedMs || null,
+        closesInDays: drClosesInDays_(drCloseAtMs_(r, closeDays, urgentSet), Date.now()),   // 28post Batch A — null unless it is close
       };
       all.push(item);
       if (String(r[DR.BY_ID]).trim() === emp.id) mine.push(item);
@@ -1597,7 +1606,15 @@ function getDeptRequests() {
                      departments: departments, myDepts: myDepts,
                      incoming: incoming.slice(0, DR_LIST_CAP), truncated: truncated,
                      listCap: DR_LIST_CAP, mineTotal: mine.length,
-                     incomingTotal: incoming.length };
+                     incomingTotal: incoming.length, autoCloseDays: closeDays };
+    // 28post Batch A — the caller's OWN requests closed lately with no
+    // confirmation. They were sent long ago, so the lists' 30-day range hides
+    // them; the page names them so a closing is never silent to its sender.
+    const closedSince = Date.now() - DR_REOPEN_WINDOW_DAYS * 86400000;
+    const closedMine = mine.filter(function (it) { return it.resolvedVia === 'expired' && it.resolvedMs >= closedSince; })
+      .sort(function (a, b) { return b.resolvedMs - a.resolvedMs; });
+    result.closedMine = closedMine.slice(0, DR_CLOSED_SHOWN);
+    result.closedMineTotal = closedMine.length;
     // 22post D — "Recently resolved": the requests the caller may REOPEN that
     // are not their own (My requests already lists those): resolved within
     // DR_REOPEN_WINDOW_DAYS and addressed to a department the caller staffs,
@@ -1611,7 +1628,9 @@ function getDeptRequests() {
       if (emp.isManager) return true;
       if (myDeptsLc[String(it.toDept).toLowerCase().trim()]) return true;
       return drSplitDepts_(it.toDept).some(function (d) { return myDeptsLc[d.toLowerCase()]; });
-    }).sort(function (a, b) { return (b.resolvedMs || 0) - (a.resolvedMs || 0); });
+    }).sort(function (a, b) {   // 28post Batch A: a night's closings never push the real resolves past the cap
+      return (a.resolvedVia === 'expired' ? 1 : 0) - (b.resolvedVia === 'expired' ? 1 : 0) || (b.resolvedMs || 0) - (a.resolvedMs || 0);
+    });
     result.recentResolved = recent.slice(0, DR_LIST_CAP);
     result.recentResolvedTotal = recent.length;
     result.reopenDays = DR_REOPEN_WINDOW_DAYS;
@@ -1642,10 +1661,11 @@ function drNewestOpenFirst_(a, b) {
  *  email-link resolve carries a reply time; an in-app one does not — the
  *  note #3 rule the rep's own strip applies). */
 function drTeamKpis_(items) {
-  let open = 0, overdue = 0, resolved = 0, manual = 0;
+  let open = 0, overdue = 0, resolved = 0, manual = 0, unanswered = 0;
   const mins = [];
   (items || []).forEach(function (it) {
-    if (it.status === 'resolved') {
+    if (it.resolvedVia === 'expired') unanswered++;   // 28post Batch A
+    else if (it.status === 'resolved') {
       resolved++;
       if (it.resolvedVia === 'app' || it.resolvedVia === 'self' || it.resolvedVia === 'copy') manual++;   // RES-1; F55
       else if (it.elapsedMin != null) mins.push(it.elapsedMin);
@@ -1655,8 +1675,181 @@ function drTeamKpis_(items) {
     }
   });
   mins.sort(function (a, b) { return a - b; });
-  return { open: open, overdue: overdue, resolved: resolved, total: (items || []).length,
+  return { open: open, overdue: overdue, resolved: resolved, total: (items || []).length, unanswered: unanswered,
            medianMin: medianWhole_(mins), manualCount: manual };   // DR-3
+}
+// ── 28post Batch A (operator 2026-12-29): closing requests nobody answered ──
+// A request is the RECEIVING department's to answer, and nothing ended one that
+// never was: it stayed open and late for good, and the daily past-SLA mail grew
+// by every one of them. Now an open request with no answer for N days is closed
+// as "no confirmation" — nightly by itself, or by a manager for everything past
+// an age. Never closed: an URGENT request, and one whose reply waits for a
+// person ("Replies to check" — the department did answer; g159). The days count
+// from the send, or from a later reopen or reply. Closing sends no email.
+
+/** The stored setting: { days, source, unreadable }. A value that is not one
+ *  the editor could have saved reads as OFF — closing on a guess is the wrong
+ *  way to fail. */
+function drAutoCloseDays_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('DR_AUTO_CLOSE_DAYS');
+  if (raw == null || String(raw).trim() === '') return { days: DR_AUTO_CLOSE_SEED, source: 'default', unreadable: false };
+  const v = drCloseDaysInput_(raw, true);
+  return v.error ? { days: 0, source: 'stored', unreadable: true } : { days: v.days, source: 'stored', unreadable: false };
+}
+/** PURE (Node-pinned) — a typed number of days: { days } or { error }. */
+function drCloseDaysInput_(v, zeroIsOff) {
+  const s = String(v == null ? '' : v).trim(), n = Number(s);
+  if (zeroIsOff && s === '0') return { days: 0 };
+  if (!/^\d+$/.test(s) || n < DR_CLOSE_DAYS_MIN || n > DR_CLOSE_DAYS_MAX) {
+    return { error: 'Enter a whole number of days from ' + DR_CLOSE_DAYS_MIN + ' to ' + DR_CLOSE_DAYS_MAX + (zeroIsOff ? ', or 0 to turn it off.' : '.') };
+  }
+  return { days: n };
+}
+/** PURE (Node-pinned) — THE closing rule: when this request closes, in ms, or
+ *  null for one that never does (not open, urgent, a reply waiting for a
+ *  person, no readable send time, or `days` 0). The page's warning, the mail,
+ *  the nightly job and the managers' button all ask it. */
+function drCloseAtMs_(row, days, urgentSet) {
+  if (!(days > 0) || drStatus_(row) !== 'open') return null;
+  if ((urgentSet || {})[String(row[DR.REQ_ID] || '').trim()]) return null;
+  if (String(row[DR.REPLY_VERDICT] || '').trim().toLowerCase() === 'needs-look') return null;
+  const sent = drCellMs_(row[DR.CREATED_AT]);
+  if (!sent) return null;
+  return Math.max(sent, drCellMs_(row[DR.REOPENED_AT]) || 0, drCellMs_(row[DR.REPLIED_AT]) || 0) + days * 86400000;
+}
+/** PURE (Node-pinned) — whole days left before it closes, 0 = tonight; null
+ *  when it does not close, or not within DR_CLOSE_WARN_DAYS. */
+function drClosesInDays_(closeAtMs, nowMs) {
+  if (closeAtMs == null) return null;
+  const left = Math.max(0, Math.ceil((closeAtMs - nowMs) / 86400000));
+  return left <= DR_CLOSE_WARN_DAYS ? left : null;
+}
+/** PURE (Node-pinned) — the requests an age closes: `rows` are the tab's data
+ *  rows, the first at sheet row 2. `close` = [{ rowIndex, id, byId, dept }] in
+ *  sheet order; `urgent` / `waiting` = how many past the age stay open, by why. */
+function drClosePlan_(rows, days, urgentSet, nowMs) {
+  const out = { close: [], byDept: [], urgent: 0, waiting: 0 };
+  const by = {};
+  (rows || []).forEach(function (r, i) {
+    const id = String(r[DR.REQ_ID] || '').trim();
+    if (!id || drStatus_(r) !== 'open') return;
+    const at = drCloseAtMs_(r, days, urgentSet);
+    if (at == null) {
+      const plain = r.slice(); plain[DR.REPLY_VERDICT] = '';
+      const age = drCloseAtMs_(plain, days, {});   // old enough, but kept for one of the two reasons
+      if (age != null && age <= nowMs) out[(urgentSet || {})[id] ? 'urgent' : 'waiting']++;
+      return;
+    }
+    if (at > nowMs) return;
+    const dept = String(r[DR.TO_DEPT] || '').trim() || '—';
+    out.close.push({ rowIndex: i + 2, id: id, byId: String(r[DR.BY_ID] || '').trim(), dept: dept });
+    by[dept] = (by[dept] || 0) + 1;
+  });
+  out.byDept = Object.keys(by).map(function (k) { return { dept: k, n: by[k] }; })
+    .sort(function (a, b) { return b.n - a.n || (a.dept < b.dept ? -1 : 1); });
+  return out;
+}
+/** Every data row — the whole tab, not the list's tail: the oldest are the point. */
+function drAllRows_(sh) {
+  const last = sh.getLastRow();
+  return last < 2 ? [] : sh.getRange(2, 1, last - 1, DR_HEADERS.length).getValues();
+}
+/** Close up to DR_CLOSE_CHUNK requests older than `days`, under one lock:
+ *  { closed: [{id, byId, dept}], left }. The plan is made INSIDE the lock, so
+ *  one answered a moment ago is not closed. One write per column over every row
+ *  (a RangeList), Status LAST — a write that fails part-way leaves them open. */
+function drCloseOlderThan_(days, byLabel) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  let batch = [], left = 0;
+  try {
+    const sh = getOrCreateDeptRequestsSheet_();
+    const plan = drClosePlan_(drAllRows_(sh), days, drUrgentSet_(), Date.now());
+    batch = plan.close.slice(0, DR_CLOSE_CHUNK);
+    left = plan.close.length - batch.length;
+    if (!batch.length) return { closed: [], left: 0 };
+    const runs = qaRowRuns_(batch.map(function (x) { return x.rowIndex; }), 0);
+    const cells = drResolveCells_(byLabel, 'expired', drNowTs_());
+    cells.slice(1).concat([cells[0]]).forEach(function (c) {
+      const col = String.fromCharCode(65 + c[0]);   // the columns written all sit before Z
+      sh.getRangeList(runs.map(function (x) { return col + x[0] + ':' + col + x[1]; })).setValue(sheetSafe_(c[1]));
+    });
+    SpreadsheetApp.flush();   // before the lock goes: the next reader must see them closed
+    drBumpCacheGen_();
+  } finally { lock.releaseLock(); }
+  return { closed: batch, left: left };
+}
+/** PURE — one closing's audit note (ids only). */
+function drCloseAuditNote_(days, closed) {
+  return 'days=' + days + '; closed=' + closed.length + '; reqIds=' + closed.map(function (x) { return x.id; }).join(',');
+}
+/** Nightly (runNightlyPurges): close what the setting's age has passed. A
+ *  trigger handler is reachable from the page, so it is gated (g26). */
+function closeExpiredDeptRequests() {
+  assertManagerCaller_('closeExpiredDeptRequests');
+  return runAutomationJob_('DeptRequestAutoClose', function () {
+    const cfg = drAutoCloseDays_();
+    if (cfg.unreadable) return { outcome: automationOutcome_('failed', 'the stored number of days (DR_AUTO_CLOSE_DAYS) is not one the app understands, so nothing was closed — set it again in Admin → Config') };
+    if (!cfg.days) return { outcome: automationOutcome_('ok') };
+    let closed = 0, left = 0;
+    for (let i = 0; i < DR_CLOSE_CHUNKS_PER_RUN; i++) {
+      const r = drCloseOlderThan_(cfg.days, DR_CLOSE_BY);
+      left = r.left;
+      if (r.closed.length) {
+        closed += r.closed.length;
+        writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'DeptRequestsClosed', '', '', false, 0, drCloseAuditNote_(cfg.days, r.closed));
+      }
+      if (!left) break;
+    }
+    writeAuditLog_(_SYSTEM_AUDIT_EMP_, 'DeptRequestAutoClose', '', '', false, 0, 'days=' + cfg.days + '; closed=' + closed + '; left=' + left);
+    return { closed: closed, left: left, outcome: automationOutcome_('ok') };
+  });
+}
+/** Manager-gated — what "Close old requests" would close, nothing written:
+ *  { days, count, byDept: [{dept, n}], urgent, waiting }. */
+function previewOldDeptRequests(days) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { error: 'Manager access required.' };
+    const v = drCloseDaysInput_(days, false);
+    if (v.error) return { error: v.error };
+    const plan = drClosePlan_(drAllRows_(getOrCreateDeptRequestsSheet_()), v.days, drUrgentSet_(), Date.now());
+    return { days: v.days, count: plan.close.length, byDept: plan.byDept, urgent: plan.urgent, waiting: plan.waiting };
+  } catch (err) { return { error: err.message }; }
+}
+/** Manager-gated — close one chunk of them; the page calls again while `left`
+ *  is not 0, so a large clean-up never outlives one execution. */
+function closeOldDeptRequests(days) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isManager) return { success: false, error: 'Manager access required.' };
+    const v = drCloseDaysInput_(days, false);
+    if (v.error) return { success: false, error: v.error };
+    const by = emp.email || getActiveUserEmail_() || '';
+    const r = drCloseOlderThan_(v.days, by);
+    if (r.closed.length) {
+      try { writeAuditLog_(emp, 'DeptRequestsClosed', '', '', false, 0, drCloseAuditNote_(v.days, r.closed), by); } catch (e) {}
+      pendingTasksBust_(emp.id);
+    }
+    return { success: true, closed: r.closed.length, left: r.left };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+/** Admin-gated — store the automatic closing's days (0 = off). Whole-value
+ *  card: a change saved meanwhile refuses by name (F15). */
+function saveDeptAutoClose(days, baseline) {
+  try {
+    const emp = getEmployeeInfo_();
+    if (!emp || !emp.isAdmin) return { success: false, error: 'Admin access required.' };
+    const v = drCloseDaysInput_(days, true);
+    if (v.error) return { success: false, error: v.error };
+    const w = adminCfgSave_('deptAutoClose', v.days, baseline, {
+      write: function (n) { PropertiesService.getScriptProperties().setProperty('DR_AUTO_CLOSE_DAYS', String(n)); } });
+    if (w.refusal) return w.refusal;
+    drBumpCacheGen_();   // the lists say when each request closes
+    writeAuditLog_(emp, 'AdminConfigChange', '', '', false, 0,
+      'Dept Requests nobody answers: ' + (v.days ? 'closed after ' + v.days + ' days' : 'never closed automatically'), emp.email);
+    return { success: true, days: v.days, stamp: w.stamp };
+  } catch (err) { return { success: false, error: err.message }; }
 }
 /** Admin-gated (INV-136): read the DeptRequests SLA config for the editor —
  *  the per-dept overrides + the default + the known departments. */
@@ -1719,8 +1912,10 @@ function saveDeptRequestSla(map, baseline) {
  *  (#2, INV-151) shares ONE computation. Read-only.
  *  Returns [{ dept, byName, label, ageHours, urgent }], the urgent ones first
  *  (FO-28-77). Marks that cannot be read stop the run rather than mail an urgent
- *  request as an ordinary one (drUrgentSet_ throws). */
-function deptRequestsOverdueOpen_() {
+ *  request as an ordinary one (drUrgentSet_ throws).
+ *  28post Batch A: `isNew` — not yet past its SLA at `sinceMs`, the previous
+ *  mailing (absent: every one is new); `closesInDays` as the page shows it. */
+function deptRequestsOverdueOpen_(sinceMs) {
   const sh = getOrCreateDeptRequestsSheet_();
   const lastRow = sh.getLastRow();
   const firstData = Math.max(2, lastRow - DR_MAX_SCAN + 1);
@@ -1729,6 +1924,7 @@ function deptRequestsOverdueOpen_() {
   const slaCfg = getDeptRequestSlaConfig_();
   const dayHours = drBusinessDayHours_();
   const urgent = drUrgentSet_();
+  const closeDays = drAutoCloseDays_().days;
   const overdue = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -1747,11 +1943,14 @@ function deptRequestsOverdueOpen_() {
     const dept = String(r[DR.TO_DEPT] || '');
     const slaDays = drSlaForToDept_(dept, slaCfg);   // F(cycle-8 M-5)
     if (drSlaStatus_(ageMin, drSlaBizHours_(slaDays, dayHours)) !== 'overdue') continue;
+    const wasMin = sinceMs ? (createdMs >= sinceMs ? 0 : businessMinutesBetween_(createdMs, sinceMs)) : 0;
     // M6: the age is BUSINESS time, so it is reported as working days open —
     // "30h open" read as a day and a quarter when it was over three working days.
     overdue.push({ dept: dept || '—', byName: String(r[DR.BY_NAME] || ''),
                    label: String(r[DR.LABEL] || ''), ageHours: Math.round(ageMin / 60),
                    ageDaysLabel: drAgeWorkingDaysLabel_(ageMin, dayHours), slaDays: slaDays,
+                   isNew: drSlaStatus_(wasMin, drSlaBizHours_(slaDays, dayHours)) !== 'overdue',
+                   closesInDays: drClosesInDays_(drCloseAtMs_(r, closeDays, urgent), Date.now()),
                    urgent: !!urgent[String(r[DR.REQ_ID]).trim()] });
   }
   return overdue.sort(drUrgentFirst_(function () { return 0; }));
@@ -1765,6 +1964,40 @@ function drAgeWorkingDaysLabel_(bizMin, dayHours) {
  *  email that lists requests ('' for any other). */
 function drUrgentWordHtml_(o) {
   return o && o.urgent ? '<strong style="color:' + CN_EMAIL_PALETTE.dangerDeep + ';">URGENT</strong> · ' : '';
+}
+/** 28post Batch A — the moment of the previous mailing: the last workday
+ *  (`day.since`, mailRunPlan_) at `hour` in the managers' timezone. The mark is
+ *  the trigger's hour, not the run's own minute, so a run that starts late can
+ *  name a request twice but never skip one. 0 when the day is unknown. */
+function drSinceMs_(sinceIso, hour) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(sinceIso || ''))) return 0;
+  const tz = CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE;
+  return Utilities.parseDate(sinceIso + ' ' + ('0' + hour).slice(-2) + ':00', tz, 'yyyy-MM-dd HH:mm').getTime();
+}
+/** PURE (Node-pinned; 28post Batch A) — what the past-SLA mail NAMES and what
+ *  it only counts. Named: newly late since the last mailing, and every urgent
+ *  one (it stays open until a person answers, so it is never folded away).
+ *  Counted: the rest, per department, with how many are about to close.
+ *  { listed: [item], older: [{ dept, n, closing }], olderTotal, closing }. */
+function drOverdueSplit_(overdue) {
+  const listed = [], by = {}, order = [];
+  let closing = 0;
+  (overdue || []).forEach(function (o) {
+    if (o.isNew || o.urgent) { listed.push(o); return; }
+    if (!by[o.dept]) { by[o.dept] = { dept: o.dept, n: 0, closing: 0 }; order.push(o.dept); }
+    by[o.dept].n++;
+    if (o.closesInDays != null) { by[o.dept].closing++; closing++; }
+  });
+  const older = order.sort().map(function (k) { return by[k]; });
+  return { listed: listed, older: older, closing: closing, olderTotal: older.reduce(function (n, x) { return n + x.n; }, 0) };
+}
+/** PURE — "Also still past SLA: 14 — Billing 9 · Shipping 5. 3 of them close
+ *  by themselves within 5 days." ('' when nothing older is open). */
+function drOlderLine_(split) {
+  if (!split || !split.olderTotal) return '';
+  return 'Also still past SLA from before: ' + split.olderTotal + ' — ' +
+    split.older.map(function (x) { return x.dept + ' ' + x.n; }).join(' · ') + '.' +
+    (split.closing ? ' ' + split.closing + ' of them will close within ' + DR_CLOSE_WARN_DAYS + ' days unless the department answers.' : '');
 }
 function sendDeptRequestReminderDigest() {
   assertManagerCaller_('sendDeptRequestReminderDigest');
@@ -1790,13 +2023,20 @@ function sendDeptRequestReminderDigest() {
     }
     const mgrEmails = stand.apart;
     if (!mgrEmails.length) { Logger.log('No manager emails — skipping dept-request reminder.'); return { outcome: automationOutcome_('idle') }; }
-    const overdue = deptRequestsOverdueOpen_();
+    // 28post Batch A (operator 2026-12-29): the mail NAMES only what became late
+    // since the last one, and every urgent request; what was late before is a
+    // count. A morning with nothing to name sends nothing — the tracker and the
+    // managers' Dashboard still show the rest.
+    const split = drOverdueSplit_(deptRequestsOverdueOpen_(drSinceMs_(day.since, DR_REMINDER_HOUR)));
+    const overdue = split.listed;
     stampDigestLastRun_('deptReqReminder');
     if (!overdue.length) {
-      logDigestDelivery_('deptReqReminder', mgrEmails, 'empty', 0, 'nothing overdue');   // G3
-      Logger.log('dept-request reminder: nothing overdue.');
+      logDigestDelivery_('deptReqReminder', mgrEmails, 'empty', 0,   // G3
+        split.olderTotal ? 'nothing newly overdue (' + split.olderTotal + ' from before)' : 'nothing overdue');
+      Logger.log('dept-request reminder: nothing newly overdue.');
       return { outcome: automationOutcome_('ok') };
     }
+    const older = drOlderLine_(split);
 
     const to = notifyKeep_(mgrEmails, 'deptReqReminder', 'deptReqReminder', overdue.length);   // 26post N
     if (!to.length) return { outcome: automationOutcome_('ok') };
@@ -1804,8 +2044,9 @@ function sendDeptRequestReminderDigest() {
     overdue.forEach(function (o) { (byDept[o.dept] = byDept[o.dept] || []).push(o); });
     const depts = Object.keys(byDept).sort();
     const urgentN = overdue.filter(function (o) { return o.urgent; }).length;   // FO-28-77
-    let bodyHtml = '<p style="margin:0 0 10px;">' + overdue.length +
-      ' open department request(s) are past their resolution SLA' + (urgentN ? ', ' + urgentN + ' of them urgent' : '') + '. Open Call Notes → Dept Requests for the full list + to mark them resolved.</p>';
+    const lead = overdue.length + ' department request(s) to look at' + (urgentN ? ', ' + urgentN + ' of them urgent' : '') +
+      ': newly past the SLA, or urgent. They are waiting on the department each was sent to.';
+    let bodyHtml = '<p style="margin:0 0 10px;">' + esc_(lead) + ' Open Call Notes → Dept Requests for the full list.</p>';
     depts.forEach(function (dept) {
       bodyHtml += '<div style="margin:10px 0 4px;font-weight:700;">' + esc_(dept) + ' (' + byDept[dept].length + ')</div><ul style="margin:0;padding-left:18px;">';
       byDept[dept].slice(0, 25).forEach(function (o) {
@@ -1813,15 +2054,16 @@ function sendDeptRequestReminderDigest() {
       });
       bodyHtml += '</ul>';
     });
-    const textBody = overdue.length + ' overdue department request(s)' + (urgentN ? ', ' + urgentN + ' urgent' : '') + ':\n\n' + depts.map(function (dept) {
+    if (older) bodyHtml += '<p style="margin:14px 0 0;">' + esc_(older) + '</p>';
+    const textBody = lead + '\n\n' + depts.map(function (dept) {
       return dept + ' (' + byDept[dept].length + '):\n' + byDept[dept].slice(0, 25).map(function (o) {
         return '  • ' + (o.urgent ? DR_URGENT_SUBJECT : '') + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
       }).join('\n');
-    }).join('\n\n') + '\n\nOpen Call Notes → Dept Requests for the full list.';
+    }).join('\n\n') + (older ? '\n\n' + older : '') + '\n\nOpen Call Notes → Dept Requests for the full list.';
     try {
       appSendMail_({
         to: to.join(','),
-        subject: 'Team Tools — ' + overdue.length + ' department request(s) past SLA',
+        subject: 'Team Tools — ' + overdue.length + ' department request(s) newly past SLA or urgent',
         body: textBody,
         htmlBody: buildBrandedEmailHtml_('Department requests past SLA', bodyHtml, { tone: 'warn', subLabel: 'Dept Requests' }),
       });

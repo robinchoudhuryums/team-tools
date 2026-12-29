@@ -13677,6 +13677,7 @@ var CN_HEALTH_RUN_LABELS = {
   QaReviewPurge:        { label: 'QA review-record purge',     expect: 'daily 2am — writes a row only when QA_REVIEW_RETENTION_DAYS is set' },
   DiagnosticsPurge:     { label: 'Diagnostics retention purge', expect: 'daily 2am — writes a row only when a ViewUsage / ClientErrors window is set' },
   QaAudioCleanup:       { label: 'QA stored-audio clean-up',   expect: 'daily 2am — writes a row whenever the QA store is set up' },
+  DeptRequestAutoClose: { label: 'Closing unanswered Dept Requests', expect: 'daily 2am — writes a row unless it is switched off in Config' },
 };
 
 // §7c/#4 — compact "System status" cards atop the Admin Overview, summarizing
@@ -16560,7 +16561,7 @@ function cnPropBudgetHtml_(cfg, key) {
 // names lands under "Other" — never dropped.
 var CN_CFG_GROUPS = [
   { key: 'people',    label: 'People & access',     cards: ['team', 'enroll', 'spanish', 'qamembers'], pairs: true },
-  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'letterheads'], pairs: true },
+  { key: 'email',     label: 'Email & departments', cards: ['depts', 'suggestions', 'templates', 'links', 'sla', 'drclose', 'letterheads'], pairs: true },
   { key: 'schedules', label: 'Schedules',           cards: ['breaks'] },
   { key: 'reference', label: 'Reference & AI',      cards: ['datatables', 'ai', 'taxrates', 'autotags'] },
   { key: 'features',  label: 'Features & QA',       cards: ['flags', 'kpi', 'qacrit'] },
@@ -16574,7 +16575,7 @@ var CN_CFG_GROUPS = [
 var CN_CFG_OPEN_DEFAULT = { team: true };
 // The cards whose edits are settings a Save stores — they carry the Unsaved chip.
 var CN_CFG_SAVES = { flags: 1, depts: 1, taxrates: 1, suggestions: 1, templates: 1, links: 1, autotags: 1,
-  sla: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1, kpi: 1 };
+  sla: 1, drclose: 1, spanish: 1, breaks: 1, qacrit: 1, qamembers: 1, ai: 1, kpi: 1 };
 var CN_CFG_PROP = { depts: 'CN_DEPARTMENT_EMAILS', taxrates: 'CN_STATE_TAX_RATES', suggestions: 'CN_UPDATE_SUGGESTIONS',
   templates: 'CN_EMAIL_TEMPLATES', links: 'CN_EXTERNAL_LINKS', autotags: 'CN_AUTO_TAG_RULES', sla: 'DR_SLA_TARGETS',
   spanish: 'SPANISH_INBOX_MEMBERS', breaks: 'SHIFT_BREAK_SCHEDULES', qacrit: 'QA_SCORECARD_CRITERIA', qamembers: 'QA_MEMBERS', kpi: 'KPI_BANDS' };
@@ -16598,6 +16599,10 @@ function cnCfgSummary_(key, cfg) {
   else if (key === 'sla') {
     var sla = cfg.deptSla || {};
     text = pl(n(sla.targets), 'department', 'departments') + ' set · others ' + (sla.defaultDays || 2) + ' working days';
+  } else if (key === 'drclose' && cfg.deptAutoClose) {
+    var dc = cfg.deptAutoClose;
+    text = dc.unreadable ? 'The saved number could not be read — nothing closes by itself' : dc.days ? 'After ' + dc.days + ' days with no answer' : 'Off';
+    if (dc.unreadable) tone = 'warn';
   } else if (key === 'spanish') {
     var sm = n(cfg.spanishMembers);
     text = sm ? pl(sm, 'member', 'members') : 'No members — any reply counts as resolved';
@@ -16976,6 +16981,13 @@ function cnRenderAdminBody_(cfg) {
       '<div id="cn-admin-sla-list">' + cnRenderDeptSlaRows_(cfg.deptSla || {}) + '</div>' +
       cnPropBudgetHtml_(cfg, 'DR_SLA_TARGETS') +
       '<button class="btn-modal-ok" id="cn-admin-save-sla" style="margin:0;margin-top:10px">Save SLA targets</button>' +
+    '</div>' +
+
+    // 28post Batch A (operator 2026-12-29) — closing requests nobody answered.
+    '<div class="cn-cfg-card" data-cfg="drclose">' +
+      '<div class="day-section-label" style="margin-bottom:10px">' + icon('clock', 14) + ' Closing unanswered Dept Requests</div>' +
+      cnDeptCloseHtml_(cfg.deptAutoClose || {}) +
+      '<button class="btn-modal-ok" id="cn-admin-save-drclose" style="margin:0;margin-top:10px">Save</button>' +
     '</div>' +
 
     // 28post Batch 1 (operator 2026-12-22) — the KPI colour cut-offs.
@@ -17756,6 +17768,26 @@ function cnRenderAdminBody_(cfg) {
       })
       .saveDeptRequestSla(map, cnCfgBaseline_(cfg, 'deptSla', (cfg.deptSla && cfg.deptSla.targets) || {}));   // F15
   });
+
+  // 28post Batch A — the days a Dept Request waits before it closes by itself.
+  var closeSaveBtn = document.getElementById('cn-admin-save-drclose');
+  if (closeSaveBtn) closeSaveBtn.addEventListener('click', function () {
+    var btn = this, inp = document.getElementById('cn-admin-drclose-days');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    google.script.run
+      .withSuccessHandler(function (res) {
+        btn.disabled = false; btn.textContent = 'Save';
+        if (!cnCfgSaveToast_(res, res && res.days ? 'Requests close after ' + res.days + ' days with no answer' : 'Requests no longer close by themselves')) return;
+        if (cfg.deptAutoClose) { cfg.deptAutoClose.days = res.days; cfg.deptAutoClose.unreadable = false; }
+        cnCfgSaved_('drclose');
+        cnCfgRebase_(cfg, 'deptAutoClose', res);
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false; btn.textContent = 'Save';
+        showToast((err && err.message) || 'Save failed', 'toast-error');
+      })
+      .saveDeptAutoClose(inp ? inp.value : '', cnCfgBaseline_(cfg, 'deptAutoClose', null));   // F15
+  });
 }
 
 /** 28post Batch 1 — the KPI colour rows: four cut-offs per metric, each
@@ -17805,6 +17837,16 @@ function cnDeptSlaLegacyNoteHtml_(deptSla) {
   if (!deptSla || !deptSla.legacy) return '';
   return '<div data-sla-legacy="1" style="font-size:12px;color:var(--warning-deep);margin-bottom:10px">' + icon('warning', 11) +
     ' These targets were set in hours before elapsed time became business time. They are shown converted to working days (hours ÷ 24) — review each one and save to confirm.</div>';
+}
+/** 28post Batch A — the automatic closing's one number. */
+function cnDeptCloseHtml_(dc) {
+  var min = dc.min || 30, max = dc.max || 365;
+  return (dc.unreadable ? '<div style="font-size:12px;color:var(--warning-deep);margin-bottom:10px">' + icon('warning', 11) +
+      ' The saved number could not be read, so nothing closes by itself. Enter it again and save.</div>' : '') +
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px">A department request with no answer for this many days is closed each night as “no confirmation”. It is not counted as resolved, no email is sent, and it can be reopened. Urgent requests, and replies waiting to be checked, are never closed. Enter 0 to turn this off.</div>' +
+    '<div class="field" style="width:200px"><label for="cn-admin-drclose-days">Days with no answer</label>' +
+      '<input type="number" min="0" max="' + esc(String(max)) + '" step="1" id="cn-admin-drclose-days" value="' + (dc.unreadable || dc.days == null ? '' : esc(String(dc.days))) + '" aria-describedby="cn-admin-drclose-hint"></div>' +
+    '<div id="cn-admin-drclose-hint" style="font-size:11px;color:var(--muted-2);margin-top:4px">0, or ' + esc(String(min)) + ' to ' + esc(String(max)) + '. Replies are checked for the first ' + esc(String(min)) + ' days.</div>';
 }
 /** Render the per-department SLA editor rows (one working-days input each). */
 function cnRenderDeptSlaRows_(deptSla) {

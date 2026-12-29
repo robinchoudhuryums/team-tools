@@ -96,8 +96,9 @@ ONE project (`web-app/`); the second project is the handbook app
     PHI backup row to the Intake spreadsheet; the shared AuditLog row
     stays PHI-free. A form can be parked as a named draft in the browser
     for 24 hours (never with the SSN), and the insurance cards attached to
-    a PMD or PAP form can be read in the browser — one suggestion per
-    card, offered for the rep to confirm. A recipient's feedback on a
+    a PMD or PAP form can be read in the browser — several cards in one
+    photo and cards photographed sideways included — with one suggestion
+    per card, offered for the rep to confirm. A recipient's feedback on a
     recommendation is accepted from any company sign-in.
   - **Reference** — in-app knowledge base: a per-department tree +
     section-aware full-text search + reader for training/policy docs.

@@ -4490,8 +4490,8 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
     admin step follows its tab, View-as included, and a new gate needs no tour
     edit. A step naming no registered tab is never shown.
   - **Versioned steps, not a versioned tour.** Each step carries `since` (the
-    tour version it arrived in); `TOUR_VERSION` is 2. A first load gets the
-    full tour (the `welcome` card first); a stored version below 2 gets the
+    tour version it arrived in); `TOUR_VERSION` is the current one. A first load
+    gets the full tour (the `welcome` card first); an older stored version gets the
     what's-new run — the `whatsnew` card, then only the visible steps with
     `since` above it — with its own kicker ("What's new · 1 of N"); a stored
     version at or above the current one gets nothing. Finishing OR skipping
@@ -4520,6 +4520,28 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   focused when the tour started gets focus back when it ends. It stays outside
   the overlay lifecycle (its own dim layer and keys), so it carries this
   contract itself.
+  **AMENDED (FO-28-90, operator 2026-12-29): version 3.** The tour had not been
+  brought up to date since 2026-11-11.
+  - **What is new:** the New day card, a manager's Team half of Needs you, team
+    badges, the OOP Order tool, praise with the review badge. Re-worded AND shown
+    again: Settings (email choices), Flags (Urgent, Escalate), Team Notes
+    (escalations), QA (Take next, dropped-in recordings, how long audio is kept).
+    Re-worded only: Dept Requests, Manage, Admin.
+  - **A step re-worded for something new moves its `since`.** The Flags step had
+    been re-worded for Escalate and kept its old version, so nobody who had taken
+    version 2 would ever have been shown it.
+  - **A step may need a second tab (`also`).** The Dashboard and Coaching are
+    everybody's pages with a manager's part on them. Still the tab bar's gate,
+    never a role flag; a second tab nobody registered hides the step.
+  - **The light is put where the target stops, and follows it.** Found by looking
+    at the pictures: a flat 180 ms after a smooth scroll measured the target on its
+    way, so on a phone the Flags step lit Tags; and the Stats figures arrived after
+    "Your badges" was lit and pushed it off screen. The walk had passed on both,
+    because it asked whether something was lit, not whether it was the target. It
+    asks that now, and walks the what's-new runs to their end.
+  - Rejected: waiting for the whole view to finish loading before lighting a step —
+    one widget that never fills in would hold every step for the full cap.
+  - INV-632, S287.
 
 - <a id="the-script-property-budget-badge-has-one-home-propbudgethtml"></a>**The Script-Property budget badge has ONE home (`propBudgetHtml_` +
   `.prop-budget`, Batch Q).** Eleven Admin editors and the Reference synonyms
@@ -8712,6 +8734,93 @@ pick them up without re-deriving the context.
   - **Not in the drop list.** Finding damage reads the mailbox, up to 40 MB for one recording; a dropped month of recordings would read it for every one. The drop list still says "already in the queue", and the player's message says where to go.
   - INV-631, S286.
 
+- <a id="p28-ba"></a>**28post Batch A: a Dept Request nobody answers closes by itself after 30 days, as "no confirmation" (operator 2026-12-29).**
+  The daily past-SLA email listed every late request, every day, and nothing
+  ended one that was never answered, so it only grew.
+  - **Closed is not resolved.** Status says `resolved`, so every reader already
+    treats it as over; ResolvedVia says `expired`, and every figure counts it
+    apart. A new Status word would have had to be taught to each reader, and
+    one that missed it would have shown the request as open.
+  - **It is the department's work.** The operator: the receiving department
+    answers a request, not its sender, and the SLA figures are for visibility.
+    So a closing is told to the sender on the page, folded, and is never a task
+    on Needs you; the email says who is being waited on.
+  - **Never closed:** an urgent request, and one whose reply is held for a
+    person — the department did answer (g159). Marks that cannot be read, or a
+    setting that is not a number, close nothing.
+  - **Not under 30 days.** The hourly reply check reads a request's replies for
+    30 days; closing sooner would shut one that could still resolve itself.
+  - **The email names what is new.** Newly late since the last mailing, and
+    urgent ones; the rest are one line of counts. The mark is the previous
+    workday at the mailing hour, so a late run may name one twice, never skip it.
+  - **The clean-up is a button, not a migration.** A manager sees the count per
+    department first; it closes 300 a call and the page asks again until none is left.
+  - **Known limits:** a re-send of the same note keeps the first send's date
+    (FO-28-91); a mailing that fails is not repeated, so what became late that
+    day is counted the next morning, not named (FO-28-92).
+- <a id="p28-bb"></a>**28post Batch B: Reference and Intake, five small fixes from use (operator 2026-12-29).**
+  - **"Deleting…" is kept by article id, not on the button.** The reader is
+    drawn again whenever an article opens, so a flag on the button would be lost
+    by opening the same article twice. The answer sends home only a reader still
+    on the deleted article; one who opened another keeps it.
+  - **"Go to a section" searches the handbook only.** The Reference search box
+    beside it already looks everywhere. A number that names nothing is refused,
+    not searched: "9.99" as words finds whatever holds a 9. Its misses are left
+    out of the search signal, since "nothing in the handbook" is not a missing
+    article. Enter before the answer opens the first section when it arrives.
+  - **The progress circle opens a list, and a press closes it.** It lies over the
+    form's right side, where the answers are, so staying open would cover the
+    field it just went to. The circle and the list share one list of questions.
+  - **The image box is its own panel straight after Insurance**, not inside it:
+    it keeps its own heading, and the card reader's suggestions open there,
+    beside the answers they fill. It closed the page before (25post B3).
+  - **260px, two to a row, in a table of fixed halves.** They were 340px, one
+    under another. The operator meant the email, not the form's thumbnails,
+    which stay as they are. The preview draws the server's own grid.
+- <a id="p28-bc"></a>**28post Batch C: the insurance-card reader — several cards in a photo, any way up, plan names, photo faults, and a Medicare ID line (operator 2026-12-29).**
+  The operator: photos with several cards came back mixed or empty, "United
+  Healthcare Silver Gold Plus Plan X" as "United Healthcare", and a card in
+  portrait gave nothing at all.
+  - **The test set came first.** `test/cards` draws eighteen made-up cards and 55
+    photos of them, and runs the page's own reader over them. The reader before
+    this batch got 88 of 199 details right, seven wrong with no mark; after it,
+    193, and none wrong without a mark. Ten of the photos were drawn after the
+    tuning, to see it on layouts it was not made for: 14 of 36 before, 32 of 36 on
+    the first try (all 36 after general fixes they pointed to). Drawn cards are
+    cleaner than real ones: this compares two versions, it does not promise a rate.
+  - **The recognition model is the same.** PP-OCRv4 read the text well when it was
+    given one upright card. What failed was what it was given, and what was made
+    of its answer. So nothing new is downloaded.
+  - **A card is found by its rim, not by its text.** The table round it is
+    whatever colours reach the photo's edge; what is left and is card-shaped is
+    cut out, straightened and enlarged. Text far from any card found is read
+    separately. A photocopy has no rim: there the lines are parted, and each part
+    is read again from its own crop.
+  - **Parting needs a disagreement.** Two halves that name the same insurer and
+    number are one card's front and back. In a picture with a card's own shape the
+    bar is higher (an insurer and a number on both sides), since one card is what
+    it most likely is.
+  - **Turning is tried on a few lines first.** Text boxes taller than wide mean a
+    card on its side: both ways are tried on its seven largest lines and the better
+    one is read in full. A sideways photo took 6 to 12 seconds here against about 3.
+  - **A look-alike letter in a Medicare ID is put right by rule, and marked.** The
+    ID never uses S, L, O, I, B or Z, and some places take only a digit or only a
+    letter. Where that leaves more than one answer nothing is offered. No
+    reference picture of the card was needed: its fixed wording ("Entitled to",
+    "Con derecho a") identifies it when the title is unreadable.
+  - **"MEDICAL" is not Medi-Cal.** Insurers were matched with the spaces out, and a
+    longer list made that dangerous. Short names (Medica, UMR, HAP) match only as
+    whole words, and names that are also surnames (Molina, Clover, Kaiser) do not
+    count on a line that is only a person's name.
+  - **Photo faults are said only when something is missing.** A dark photo read in
+    full is good enough. The line names the fix, not only the fault.
+  - **The Medicare ID line is the last question of both forms.** An answer is known
+    by its question's number — in drafts, in the store, in Sent — so a question put
+    in the middle would have moved every later one. `placeAfter` says where it is
+    drawn. It is optional: the progress circle does not count it.
+  - **Not done:** reading a number under glare, or print too small to see. The bench
+    holds one of each, and the page says to retake the photo. Running the
+    reader off the page's own thread stays on the roadmap (ST5b).
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at
@@ -9215,3 +9324,7 @@ pick them up without re-deriving the context.
     run into the group or member ID beside it.
   - **Not done:** names and dates on the card (not asked for), and the PPD
     form (no card images).
+  - **Amended, 28post Batch C (2026-12-29).** Each card in a photo is now found,
+    cut out and turned before it is read, the plan's own name is offered, and a
+    card can also be used as the Medicare ID or not at all — see
+    [28post Batch C](#p28-bc).

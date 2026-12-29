@@ -2200,6 +2200,14 @@ entry says which it is.
   row in the UI, so an unmapped queue is visible rather than silently absorbed —
   that row is the cue to update this map. There is no Admin editor yet; edit the
   property in Apps Script editor → Project Settings, or the CONFIG seed.
+<a id="operator-script-property-dr-auto-close-days"></a>
+- **Script Property `DR_AUTO_CLOSE_DAYS`** (optional; 28post Batch A) — how many
+  calendar days a Dept Request stays open with no answer before the 2 am run
+  closes it as "no confirmation". Unset → **30**. `0` turns it off; otherwise 30
+  to 365. Written by Admin → Config → **Closing unanswered Dept Requests**. A
+  value it cannot read closes nothing and shows on the health dot. Urgent
+  requests and replies waiting to be checked are never closed. Rides
+  `runNightlyPurges`, so no trigger to install.
 <a id="operator-script-property-dr-sla-targets"></a>
 - **Script Property `DR_SLA_TARGETS`** (optional, auto-managed) — JSON
   per-dept resolution-SLA overrides for DeptRequests, in **WORKING DAYS** since

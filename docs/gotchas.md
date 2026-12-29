@@ -1730,6 +1730,16 @@ What changed: after the last section start, a plan whose name BEGINS with anothe
   question banks (client `INTAKE_*_Q`) AND both layouts. Same discipline as
   `LEAVE_DEDUCTION_CLIENT` ↔ `getLeaveDeduction_`.
 
+  **AMENDED (28post Batch C, 2026-12-29): a new question goes LAST in its bank.**
+  An answer is known by its question's number — in a saved draft, in the stored
+  submission, in Sent and in an amendment — so a question put in the middle
+  gives every later answer of an older form the wrong question. Append it, and
+  say where it is drawn with `placeAfter` (client) and `PLACE_AFTER` (server):
+  the optional Medicare ID is the last question of both forms and is shown under
+  the secondary insurance. A question most forms leave blank goes in
+  `OMIT_BLANK_ROWS`, so the email does not carry an empty row. Pinned by the
+  "28post Batch C" order and email pins (INV-635).
+
 <a id="g46-intake-account-yes-no-toggles-read-write"></a>
 
 - **Intake account Yes/No toggles read/write through `.intk-yn` groups
@@ -8000,6 +8010,14 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   several bare numbers are UNREADABLE rather than a guess. Verify: the
   INT-1 / INT2-1 / INT2-2 drive (server and client grids, the engine, the
   explain row).
+
+  **AMENDED (28post Batch C, 2026-12-29): a name found inside another word.** The
+  card reader looks for insurers with the spaces taken out, because a photo often
+  drops them. With a longer list, "Medi-Cal" was found in the word MEDICAL that
+  every Medicare card prints, so Medicare cards were offered as Medi-Cal. That
+  name is off the list; short names (Medica, UMR, HAP) count only as whole words;
+  and a name that is also a surname (Molina, Kaiser) does not count on a line that
+  is only a person's name. Before adding an insurer, run `test/cards/bench.mjs`.
 
   **AMENDED (cycle 23 Batch 11, operator 2026-10-05).** A number read by its
   unit can still be no patient's weight: "12" meant as 120, an "18 st" read as

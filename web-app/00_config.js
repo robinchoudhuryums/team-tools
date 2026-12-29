@@ -616,7 +616,12 @@ const DR_HEADERS = ['RequestId','CreatedById','CreatedByName','CreatedByEmail','
 // 'copy' (cycle 25 F55): the resolve link clicked by a COPY recipient — the CC
 // mailbox, a MAIL_BCC_ALL address, or a roster member outside the receiving
 // department. Untimed like 'self': only the department's click is a response.
-const DR_RESOLVED_VIA_VALUES = ['email', 'app', 'reply', 'self', 'copy'];
+// 'expired' (28post Batch A, operator 2026-12-29): CLOSED with no confirmation —
+// nobody said it was done; the app closed it for its age, or a manager did for
+// a whole age group. The Status cell says 'resolved' so every reader treats it
+// as no longer open, but it is never COUNTED as resolved and never timed
+// (drClosedUnconfirmed_), and the department's late answer still resolves it.
+const DR_RESOLVED_VIA_VALUES = ['email', 'app', 'reply', 'self', 'copy', 'expired'];
 // E4 (cycle 25, ST1, operator 2026-10-15): 'kept-open' — a person answered a
 // 'needs-look' with "Still open". The scan never re-raises the SAME reply, and a
 // later department reply is read afresh. The order is load-bearing: [0] and [1]
@@ -643,6 +648,19 @@ const DR_REVIEW_REPORT_DAYS = 90;
 const DR_THREAD_IDS_MAX = 3;
 const DR_REPLY_SCAN_MAX = 150;      // threads read per hourly run (Gmail read quota + the six-minute limit)
 const DR_REPLY_SCAN_DAYS = 30;      // an open request older than this is no longer scanned for replies
+// How long a request stays open with no answer before the app closes it, in
+// calendar days: DR_AUTO_CLOSE_SEED unless Admin → Config stored another
+// number (0 = never). The reply scan stops at DR_REPLY_SCAN_DAYS, so past that
+// only a person can end a request.
+const DR_AUTO_CLOSE_SEED = 30;
+const DR_CLOSE_DAYS_MIN = DR_REPLY_SCAN_DAYS;   // never while a department's reply could still resolve it
+const DR_CLOSE_DAYS_MAX = 365;
+const DR_CLOSE_WARN_DAYS = 5;       // an open request says it will close this many days before
+const DR_CLOSED_SHOWN = 20;         // the sender's own closed ones listed (the rest counted)
+const DR_CLOSE_CHUNK = 300;         // requests one locked write closes
+const DR_CLOSE_CHUNKS_PER_RUN = 10; // the nightly job's bound; the rest wait for the next night
+const DR_CLOSE_BY = 'Team Tools (automatic)';
+const DR_REMINDER_HOUR = 10;        // manager tz — the past-SLA reminder's trigger
 const DR_REOPEN_WINDOW_DAYS = 7;
 // 22post E (operator 2026-09-27) — the Dashboard's widget registry. The ids are
 // MIRRORED by the client's CLK_DASH_WIDGETS (pinned equal); the server needs
@@ -1280,7 +1298,7 @@ const AUTOMATION_AUDIT_ACTIONS = [
   'CallNotesReconcile', 'AdpExportAuto', 'FormDataPurge', 'CallNotesPurge',
   'CallNotesArchive', 'CallNotesArchivePurge', 'TimesheetArchive',
   'PtoAccrualCredit', 'QaReviewPurge', 'DiagnosticsPurge',
-  'QaAudioCleanup',
+  'QaAudioCleanup', 'DeptRequestAutoClose',
 ];
 const AUTOMATION_SYNCFAIL_WINDOW_DAYS = 30;
 // A1 (cycle 22) — the per-job RUN LEDGER. Liveness used to read only the last
@@ -1433,6 +1451,10 @@ const AUTOMATION_JOB_CHECKS = [
   { action: 'QaAudioCleanup', label: 'QA stored-audio clean-up',
     cadence: 'daily', staleHours: 30,
     enabled: function () { return qaStoreConfigured_(); } },
+  // 28post Batch A: writes its row every night the setting is on.
+  { action: 'DeptRequestAutoClose', label: 'closing Dept Requests nobody answered',
+    cadence: 'daily', staleHours: 30,
+    enabled: function () { return drAutoCloseDays_().days > 0; } },
   // G3 (cycle 25 E1): the digest delivery log always has a window, so this
   // purge runs (and writes its row) every night on every deployment.
   { action: 'DiagnosticsPurge', label: 'diagnostics retention purge (ViewUsage / ClientErrors / DigestDeliveries)',
@@ -1854,7 +1876,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 const TRIGGER_GROUPS = {
   runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'awardTeamBadges', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead; 28post Batch 9: the badges, after it, on the windows it read
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
-  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
+  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'closeExpiredDeptRequests', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
   // (9am) reads that stamp, so an open punch reaches a manager by email the
   // same morning without this group sending mail of its own — the hour gap is
@@ -1880,6 +1902,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   sendCoachingRecapDigest:           'CoachingRecapDigest',
   purgeOldDiagnostics:               'DiagnosticsPurge',
   purgeOldQaReviews:                 'QaReviewPurge',
+  closeExpiredDeptRequests:          'DeptRequestAutoClose',   // 28post Batch A
   removeExpiredQaAudio:              'QaAudioCleanup',   // 26post QA-R2
   purgeExpiredFormData:              'FormDataPurge',
   purgeArchivedCallNotes:            'CallNotesArchivePurge',
@@ -2530,6 +2553,7 @@ const INTAKE_PMD_Q_EN = [
     "If so please provide appointment details",
     "Explained mobility evaluation with doctor is needed for insurance purposes and that we will send MDO paperwork to be filled out during the appointment to be sent back to us",
     "Permission to call & schedule Mobility Evaluation with MDO?", "ME Availability", "PPD Availability", "Other Notes",
+    "Medicare ID# (MBI), if the patient also has one",
 ];
 const INTAKE_PAP_Q_EN = [
     "Demographics", "Patient Full Name", "Patient Primary Contact Phone #", "Secondary Contact Ph#", "Patient Email Address", "DOB", "Home Address",
@@ -2539,6 +2563,7 @@ const INTAKE_PAP_Q_EN = [
     "What kind of mask are you using (make/model/size)?", "Looking for Machine, PAP Supplies, or Both?", "Have you done a Sleep Study in the past?",
     "If so please provide Sleep Study details (approx. date & provider details)",
     "Informed that we will reach out to MDO for the information required by insurance, and work with both to process your order efficiently.", "Other Notes",
+    "Medicare ID# (MBI), if the patient also has one",
 ];
 // Per-form structural layout (0-based FORM_RANGE row index → role). Ported from
 // the bound tool's AC_CONFIG / PAP_CONFIG. The question LABELS come from the
@@ -2548,20 +2573,25 @@ const INTAKE_PAP_Q_EN = [
 const INTAKE_PMD_LAYOUT = {
   HEADER_ROWS:             [1, 8, 12, 22],          // 1-based offset rows (matches original HEADER_ROWS check i+1)
   CHECKBOX_ROWS:           [22, 24, 25],
-  SECONDARY_QUESTION_ROWS: [3, 10, 19, 20, 23, 26, 28], // 0-based; index 3 is the secondary phone (was 2, the primary — 2026-10-16)
+  SECONDARY_QUESTION_ROWS: [3, 10, 19, 20, 23, 26, 28, 29], // 0-based; index 3 is the secondary phone (was 2, the primary — 2026-10-16)
   CHECKBOX_WARN_ROWS:      [22],                     // amber check instead of green
   CONDITIONAL_FORMATTING_ROWS: {},
   // 25post B7 (0-based) — mirrored from the client's attest / avail / notes.
   ATTEST_ROWS:             [24, 25],
   AVAIL_ROWS:              [26, 27],
   NOTES_ROW:               28,
-  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14],   // phones, DOB, member IDs, SSN
+  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14, 29],   // phones, DOB, member IDs, SSN
+  // 28post Batch C (C6): the optional Medicare ID sits at the END of the bank, so
+  // no question's index moved, and is drawn after the secondary insurance. Left
+  // out of the email when blank. Mirrored from the client's placeAfter / mbi.
+  PLACE_AFTER:             { 29: 9 },
+  OMIT_BLANK_ROWS:         [29],
   IMAGES_BEFORE_ROW:       11,   // the Clinical header — images close the Insurance section
 };
 const INTAKE_PAP_LAYOUT = {
   HEADER_ROWS:             [1, 8, 12, 19],
   CHECKBOX_ROWS:           [24, 26],
-  SECONDARY_QUESTION_ROWS: [3, 10, 20, 21, 22, 25, 27],
+  SECONDARY_QUESTION_ROWS: [3, 10, 20, 21, 22, 25, 27, 28],
   CHECKBOX_WARN_ROWS:      [],
   // 2nd-pass email_styling.md: green=accentSoft/accentDeep, amber=warnSoft/warnDeep.
   CONDITIONAL_FORMATTING_ROWS: {
@@ -2571,7 +2601,9 @@ const INTAKE_PAP_LAYOUT = {
   ATTEST_ROWS:             [26],
   AVAIL_ROWS:              [],
   NOTES_ROW:               27,
-  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14],
+  MONO_ROWS:               [2, 3, 5, 8, 9, 10, 13, 14, 28],
+  PLACE_AFTER:             { 28: 9 },
+  OMIT_BLANK_ROWS:         [28],
   IMAGES_BEFORE_ROW:       11,
 };
 // ── Isolated spreadsheet + config getters (Script Property first) ──────────

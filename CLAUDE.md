@@ -31,6 +31,7 @@ lines, or by line length, which is how it silted next (Cycle 28 F75).
 | [`.cycle/HISTORY.md`](.cycle/HISTORY.md) | Closed-cycle STATE blocks, newest first | Reconstructing a past cycle |
 | [`PROJECT_HEALTH.md`](PROJECT_HEALTH.md) | Current Standing + Score History | `/health-pulse`, portfolio reporting |
 | [`test/client/README.md`](test/client/README.md) | How the Node + DOM harnesses work | Writing or debugging a pin |
+| [`test/cards/README.md`](test/cards/README.md) | Measuring the insurance-card reader on made-up cards | Before changing the reader |
 | [`test/visual/README.md`](test/visual/README.md) | How the visual matrix works | Before a `/broad-scan`'s Visual Audit Stage |
 | [`docs/test-harness-log.md`](docs/test-harness-log.md) | What each batch added to each harness; the editor-test hazards; the fixture rules | A pin's history, or why a harness rule exists |
 | [`docs/deployment.md`](docs/deployment.md) · [`docs/handbook-app.md`](docs/handbook-app.md) | Blue-green: the dev instance alongside prod · the handbook app: how it is built, what it writes, deploying | Standing up the DEV project · touching `handbook-app/` |
@@ -655,6 +656,9 @@ for the reasoning, which is usually the part that matters.
 - [28post X3: a page says the day a recording's audio goes, by the clean-up's own rule; its last week marked in the queue](docs/design-decisions.md#p28-x3)
 - [28post X4: a manager puts removed audio back on its recording — the same file, under the same id, kept 30 days from that day](docs/design-decisions.md#p28-x4)
 - [28post X5: a manager replaces audio the mailbox no longer has — the new pieces stored whole first, then changed over in one write](docs/design-decisions.md#p28-x5)
+- [28post Batch A: an unanswered Dept Request closes after 30 days as "no confirmation", never a resolve; the email names what is new](docs/design-decisions.md#p28-ba)
+- [28post Batch B: deletes say so, "Go to a section" takes words, the progress circle lists what is blank, card images two to a row](docs/design-decisions.md#p28-bb)
+- [28post Batch C: each card in a photo cut out and read alone, any way up; plan names; a Medicare ID line; measured on made-up cards](docs/design-decisions.md#p28-bc)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)
@@ -860,7 +864,7 @@ the dated round entries that used to sit here moved to
 - [The `InsurancePayors` tab (KB spreadsheet) — payor acceptance, and since T3 its HCPCS column headers are a JOIN KEY](docs/operator-state.md#operator-the-insurancepayors-tab-kb-spreadsheet) · [the upload takes the source export; the `INS_PAYOR_NOTE` standing note (PT1a)](docs/operator-state.md#operator-pt1a-payor-source-import) · [the `MedicaidPayors` tab (PT1)](docs/operator-state.md#operator-pt1-payor-tables) · [the `UhcPayors` and `BcbsPayors` tabs (PT2)](docs/operator-state.md#operator-pt2-payor-tables-by-state) · [the `ManualMobilityPayors` tab (PT4)](docs/operator-state.md#operator-pt4-manual-mobility-items)
 - [The `OopPricing` and `LocationAcceptance` tabs (KB spreadsheet)](docs/operator-state.md#operator-the-ooppricing-and-locationacceptance-tabs-kb-spreadsheet) · [item pictures: the image column, the press, the `OopImages` / `OopImageIndex` tabs (26post O2)](docs/operator-state.md#operator-oop-item-pictures-o2)
 - [Script Property `CDR_QUEUE_GROUPS`](docs/operator-state.md#operator-script-property-cdr-queue-groups)
-- [Script Property `DR_SLA_TARGETS`](docs/operator-state.md#operator-script-property-dr-sla-targets)
+- [Script Property `DR_SLA_TARGETS`](docs/operator-state.md#operator-script-property-dr-sla-targets) · [`DR_AUTO_CLOSE_DAYS`](docs/operator-state.md#operator-script-property-dr-auto-close-days) — days before an unanswered request closes (28post Batch A)
 - [Script Property `KPI_BANDS`](docs/operator-state.md#operator-script-property-kpi-bands) — the KPI colours' cut-offs, written by Admin → Config (28post Batch 1)
 - [Set Script Property `HR_DOCS_SS_ID`](docs/operator-state.md#operator-set-script-property-hr-docs-ss-id) · [its `OneOnOnes`, `CoachingSettings` and `CoachingImages` tabs — the 1-on-1 log, each manager's cadence (default 14 days, 0 = off) and coaching screenshots; team = roster column M (Batch F)](docs/operator-state.md#operator-the-coaching-one-on-one-tabs-batch-f) · [its `EmpDocFiles` tab — documents issued as PDFs (Batch H)](docs/operator-state.md#operator-the-empdocfiles-tab-batch-h)
 - [`Employees` sheet column P = `PayRate`](docs/operator-state.md#operator-employees-sheet-column-p-payrate)
@@ -1100,18 +1104,18 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2235 | `node test/client/run.js` |
-| DOM harness tests | 645 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 448 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2255 | `node test/client/run.js` |
+| DOM harness tests | 655 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 463 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
-| Admin-tier endpoints (INV-136) | 66 | `'Admin access required.'` in the server source |
-| Manager-gated endpoints | 123 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
+| Admin-tier endpoints (INV-136) | 67 | `'Admin access required.'` in the server source |
+| Manager-gated endpoints | 126 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
 | QA-gated endpoints (`canSeeQa_`) | 20 | `'QA access required.'` in the server source |
 | Installable triggers created | 16 | `installAutomationTriggers` |
-| Jobs riding a dispatcher | 16 | `TRIGGER_GROUPS` |
+| Jobs riding a dispatcher | 17 | `TRIGGER_GROUPS` |
 | localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 611 | `.cycle/config.md` |
-| Regression scenarios (S*) | 281 | `.cycle/config.md` |
+| Invariant library entries | 615 | `.cycle/config.md` |
+| Regression scenarios (S*) | 285 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least
