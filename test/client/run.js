@@ -4641,7 +4641,7 @@ test('T1 tour: every step has a unique id, a registered tab, a target that exist
   const steps = JSON.parse(JSON.stringify(box.TOUR_STEPS));
   const ids = steps.map((s) => s.id);
   assert.strictEqual(new Set(ids).size, ids.length, 'ids are unique: ' + ids.join(','));
-  assert.ok(box.TOUR_VERSION >= 2, 'the rewrite bumped TOUR_VERSION');
+  assert.ok(box.TOUR_VERSION >= 3, 'the rewrite bumped TOUR_VERSION');
   // Every class / id / attribute a selector names appears in some web-app partial.
   const web = [];
   (function walk(d) { fs.readdirSync(d).forEach((f) => { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.html$/.test(f) && !/script_tour\.html$/.test(p)) web.push(fs.readFileSync(p, 'utf8')); }); })(path.join(__dirname, '../../web-app'));
@@ -4651,6 +4651,7 @@ test('T1 tour: every step has a unique id, a registered tab, a target that exist
     assert.ok((s.since || 1) <= box.TOUR_VERSION, s.id + ': since ' + s.since + ' is not newer than TOUR_VERSION');
     assert.ok(!s.intro || s.selector === null, s.id + ': an opening card spotlights nothing');
     assert.ok(!('managerOnly' in s), s.id + ': no role flag on a step — the gate is the tab');
+    if (s.also) assert.ok(box.TOOLS[s.also.tool] && box.TOOLS[s.also.tool].tabs[s.also.view], s.id + ': its second tab is a TOOLS tab too');
     if (!s.selector) return;
     (s.selector.match(/#[\w-]+|\.[\w-]+|\[[\w-]+\]/g) || []).forEach((tok) => {
       const name = tok.replace(/^[#.[]|\]$/g, '');
@@ -4698,6 +4699,97 @@ test('T1 tour: someone who saw version 1 gets only the newer steps, opened by th
   assert.strictEqual(mode({ seenVersion: t1TourSandbox_({}).TOUR_VERSION }), '', 'current → nothing');
   assert.strictEqual(mode({ seenVersion: 9999 }), '', 'a newer deployment seen first → nothing');
   assert.strictEqual(mode({ seenVersion: 'x' }), 'full', 'an unreadable stored version is treated as never seen');
+});
+test('FO-28-90: someone who took version 2 is shown what shipped since — the new stops and the re-shown ones, by role; a stop for one part of a shared page needs its second tab too (driven)', () => {
+  const newFor = (st) => JSON.parse(JSON.stringify(t1TourSandbox_(st).tourVisibleSteps_('new', 2).map((s) => s.id)));
+  assert.deepStrictEqual(newFor({}), ['whatsnew', 'settings', 'new-day', 'badges', 'cn-flags', 'oop'], 'a rep');
+  assert.deepStrictEqual(newFor({ isManager: true }), ['whatsnew', 'settings', 'new-day', 'needs-team', 'badges', 'cn-flags', 'oop', 'team-notes', 'praise', 'qa'], 'a manager');
+  assert.deepStrictEqual(newFor({ canSeeQa: true }), ['whatsnew', 'settings', 'new-day', 'badges', 'cn-flags', 'oop', 'qa'], 'a QA reviewer');
+  assert.strictEqual(t1TourSandbox_({}, { seenVersion: 2 }).tourAutoMode_(), 'new', 'version 2 is owed it');
+  // The Dashboard and Coaching are everybody's tabs: without the second tab these two would be shown to a rep.
+  const box = t1TourSandbox_({});
+  ['needs-team', 'praise'].forEach((id) => {
+    const s = box.TOUR_STEPS.find((x) => x.id === id);
+    assert.strictEqual(box.tourStepVisible_(s), false, id + ' is not a rep\'s');
+    assert.strictEqual(box.tourStepVisible_({ tool: s.tool, view: s.view }), true, id + ': its page alone is');
+  });
+  assert.strictEqual(t1TourSandbox_({ isManager: true }).tourStepVisible_({ tool: 'timeClock', view: 'clock', also: { tool: 'manage', view: 'nope' } }), false, 'a second tab that is not registered fails closed');
+});
+test('FO-28-90: every name a tour stop puts in bold — a button, a tab, a card — is a name the app still uses', () => {
+  const box = t1TourSandbox_({});
+  const web = [];
+  (function walk(d) { fs.readdirSync(d).forEach((f) => { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.(html|js)$/.test(f) && !/script_tour\.html$|Tests\.js$|script_manual_/.test(p)) web.push(fs.readFileSync(p, 'utf8')); }); })(path.join(__dirname, '../../web-app'));
+  // Comments out: a renamed button's old name lives on in them.
+  const all = web.map((t) => t.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')).join('\n');
+  const missing = [];
+  let read = 0;
+  box.TOUR_STEPS.forEach((s) => (s.body.match(/<strong>[^<]+<\/strong>/g) || []).forEach((b) => {
+    const name = b.replace(/<\/?strong>/g, '');
+    read++;
+    if (all.indexOf(name) < 0) missing.push(s.id + ': ' + name);
+  }));
+  assert.ok(read > 30, 'it read the names (' + read + ')');
+  assert.deepStrictEqual(missing, []);
+});
+test('FO-28-90: a target is lit only once it is still and on screen, and the light follows it — driven over a page that is still moving', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../../web-app/script_tour.html'), 'utf8');
+  const fns = ['tourBoxMoved_', 'tourInView_', 'tourBringTo_', 'tourWhenStill_', 'tourFollow_'].map((f) => extractFunction('script_tour.html', f)).join('\n');
+  const run = (tops, opts) => {
+    // tops: where the target is at each reading; the last value holds. A scroll centres it when `centres` allows.
+    const o = opts || {};
+    const box = { now: 0, q: [], scrolls: 0, lit: [], i: 0, TOUR_ACTIVE: true, TOUR_I: 0, step: { selector: '#t' }, window: { innerHeight: 800 }, height: o.height || 100, Math, Number };
+    box.TOUR_VISIBLE = [box.step];
+    box.Date = { now: () => box.now };
+    box.setTimeout = (fn, ms) => box.q.push({ at: box.now + ms, fn });
+    box.target = {
+      getBoundingClientRect: () => { const top = box.at != null ? box.at : tops[Math.min(box.i++, tops.length - 1)]; return { top, left: 0, width: 50, height: box.height, bottom: top + box.height, right: 50 }; },
+      scrollIntoView: () => { box.scrolls++; if (o.centres && box.scrolls >= o.centres) box.at = 350; },
+    };
+    box.tourVisibleTarget_ = () => box.target;
+    box.document = { getElementById: () => ({}) };
+    box.tourLight_ = (spot, pop, r) => box.lit.push(r.top);
+    vm.createContext(box);
+    vm.runInContext(src.match(/const TOUR_STILL_CAP_MS = \d+;/)[0].replace('const', 'var') + src.match(/const TOUR_FOLLOW_MS = \d+;/)[0].replace('const', 'var') + 'var _tourFollowing = null;\n' + fns, box);
+    box.tick = (ms) => { const end = box.now + ms; for (;;) { box.q.sort((a, b) => a.at - b.at); if (!box.q.length || box.q[0].at > end) break; const j = box.q.shift(); box.now = j.at; j.fn(); } box.now = end; };
+    return box;
+  };
+  let got = null;
+  const scroll = run([700, 690, 500, 400, 350]);
+  scroll.tourWhenStill_(scroll.target, (r) => { got = r.top; });
+  scroll.tick(180); assert.strictEqual(got, null, 'nothing is measured while it is moving (180 ms was the old flat wait)');
+  scroll.tick(600); assert.strictEqual(got, 350, 'it is measured where it stopped');
+  // Never settles: measured at the cap, not left unpainted.
+  got = null;
+  const busy = run(Array.from({ length: 200 }, (_, i) => i));
+  busy.tourWhenStill_(busy.target, () => { got = busy.now; });
+  busy.tick(5000); assert.ok(got >= 1500 && got < 1700, 'the cap: ' + got);
+  // The page grew during the scroll: asked for again.
+  got = null;
+  const grew = run([1200], { centres: 2 });
+  grew.tourBringTo_(grew.target, (r) => { got = r.top; });
+  grew.tick(3000); assert.strictEqual(got, 350); assert.strictEqual(grew.scrolls, 2);
+  // The end of the page: a scroll that moves nothing is not repeated for ever.
+  got = null;
+  const end = run([1200]);
+  end.tourBringTo_(end.target, (r) => { got = r.top; });
+  end.tick(5000); assert.strictEqual(got, 1200); assert.strictEqual(end.scrolls, 2);
+  // Lit, then pushed down by content that arrived later.
+  const push = run([300, 300, 1500], { centres: 1 });
+  push.tourFollow_(push.step, { top: 300, left: 0, width: 50, height: 100 });
+  push.tick(3000); assert.deepStrictEqual(push.lit, [350], 'the light moved with it, once');
+  assert.ok(push.q.length === 1, 'and goes on watching, with one timer');
+  push.TOUR_ACTIVE = false; push.tick(1000); assert.strictEqual(push.q.length, 0, 'until the tour ends');
+  // A second paint of the step takes over from the first follower.
+  const two = run([300]);
+  two.tourFollow_(two.step, { top: 300, left: 0, width: 50, height: 100 });
+  two.tourFollow_(two.step, { top: 300, left: 0, width: 50, height: 100 });
+  two.tick(1000); assert.strictEqual(two.q.length, 1, 'one follower at a time');
+  const V = grew.tourInView_;
+  assert.strictEqual(V({ top: 750, bottom: 850, height: 100 }, 800), false, 'cut by the edge');
+  assert.strictEqual(V({ top: 0, bottom: 100, height: 100 }, 800), true);
+  assert.strictEqual(V({ top: -600, bottom: 1000, height: 1600 }, 800), true, 'taller than the screen');
+  const paint = extractFunction('script_tour.html', 'tourPaint_');
+  assert.ok(/tourBringTo_\(target,/.test(paint) && /tourFollow_\(step, r\)/.test(paint) && !/\}, 180\);/.test(paint), 'a step is painted through them');
 });
 test('T1 tour: replay lives in Settings (not in the pop-out), the engine starts each mode with its own steps and kicker, and every run stamps TOUR_VERSION at its end (source)', () => {
   const core = fs.readFileSync(path.join(__dirname, '../../web-app/script_core.html'), 'utf8');

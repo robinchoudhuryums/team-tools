@@ -1100,7 +1100,7 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2235 | `node test/client/run.js` |
+| Pure harness tests | 2238 | `node test/client/run.js` |
 | DOM harness tests | 645 | `node test/client/dom/runDom.js` |
 | Visual matrix scenarios | 448 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
@@ -1110,8 +1110,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 16 | `TRIGGER_GROUPS` |
 | localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 611 | `.cycle/config.md` |
-| Regression scenarios (S*) | 281 | `.cycle/config.md` |
+| Invariant library entries | 612 | `.cycle/config.md` |
+| Regression scenarios (S*) | 282 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

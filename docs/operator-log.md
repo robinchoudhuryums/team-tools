@@ -11,6 +11,10 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-29 — FO-28-90 (the tour's version 3)
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** the first time each person opens Team Tools after the deploy, a short "What's new" tour starts by itself, once — five stops for a rep, up to nine for a manager. They can skip it. Someone who has never taken the tour gets the full one. Test the features first if you want to: nothing about the tour changes until this is deployed.
+
 ## 2026-12-29 — FO-28-86 (the permanent purge and escalated notes)
 
 Adds NO operator state, and changes nothing while the call-note purge is off, as it is by default. Only Team Tools needs a push and a New version. If the purge is ever turned on:

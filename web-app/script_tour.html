@@ -71,18 +71,22 @@ const TOUR_LS_KEY = 'umsTour';
 // Bump to offer the NEW steps (those with `since` above a person's stored
 // version) after a material UI change; the stored `seenVersion` is the last
 // version they finished or skipped.
-const TOUR_VERSION = 2;
+const TOUR_VERSION = 3;
 
-// Each step: { id, tool, view, selector|null, title, body, since?, intro?, placement? }.
+// Each step: { id, tool, view, selector|null, title, body, since?, intro?, also?, placement? }.
 // selector null = a centered card with a full dim (intro / abstract concepts).
-// since = the tour version the step arrived in (default 1).
+// since = the tour version the step arrived in (default 1), or the version whose
+// change it now describes (FO-28-90): a step reworded for something NEW moves
+// its since up, or nobody who took the last tour is ever shown it.
+// also = a second TAB this user must have, for a step about a part of a shared
+// page that only the people with that tab are shown (FO-28-90).
 // intro = 'full' (only the full tour's opening) or 'new' (only the what's-new opening).
 // The gate is the step's TAB (TOOLS[tool].tabs[view]) — never a flag here.
 const TOUR_STEPS = [
   { id: 'welcome', tool: 'timeClock', view: 'clock', selector: null, intro: 'full',
     title: 'Welcome to Team Tools',
     body: 'A short tour of every tool you can use. Skip any time, and replay it later from <strong>Settings</strong> (the gear).' },
-  { id: 'whatsnew', tool: 'timeClock', view: 'clock', selector: null, intro: 'new', since: 2,
+  { id: 'whatsnew', tool: 'timeClock', view: 'clock', selector: null, intro: 'new', since: 3,
     title: 'What’s new since your last tour',
     body: 'A few quick stops on what has changed — new tools, new tabs, and where things moved. Skip any time; the full tour is in <strong>Settings</strong>.' },
   { id: 'sidebar', tool: 'timeClock', view: 'clock', selector: '.sidebar',
@@ -91,12 +95,15 @@ const TOUR_STEPS = [
   { id: 'tabs', tool: 'timeClock', view: 'clock', selector: '#tool-tab-bar',
     title: 'Tabs within a tool',
     body: 'Every tool has its own tabs along this bar. You only see the tabs your role uses — managers, QA reviewers and the Spanish team each have extra ones.' },
-  { id: 'settings', tool: 'timeClock', view: 'clock', selector: '[data-settings-toggle]', since: 2,
-    title: 'Settings',
-    body: 'The gear holds the theme, colour palette, break and clock-out alerts, <strong>Customize widgets</strong> for your Dashboard, and <strong>Replay the tour</strong>.' },
+  { id: 'settings', tool: 'timeClock', view: 'clock', selector: '[data-settings-toggle]', since: 3,
+    title: 'Settings and your emails',
+    body: 'The gear holds the theme, colour palette, alerts, <strong>Customize widgets</strong> and <strong>Replay the tour</strong>. <strong>Email notifications</strong> lets you choose which automated emails you are sent — the notice in the app stays on either way.' },
   { id: 'popout', tool: 'timeClock', view: 'clock', selector: '.sb-popout-btn',
     title: 'Pop-out panel',
     body: 'Pops the current view into a small always-handy window. Tip: pin it above other windows with PowerToys <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>T</kbd> so you can log notes over the CRM.' },
+  { id: 'new-day', tool: 'timeClock', view: 'clock', selector: null, since: 3,
+    title: 'Starting a new day',
+    body: 'A window left open since an earlier day greets you with a <strong>New day</strong> card. Press <strong>Start my day</strong> to load the latest version and today’s data; your activity for the day counts from that press.' },
   { id: 'clock', tool: 'timeClock', view: 'clock', selector: '.actions',
     title: 'Clock in & out',
     body: 'Punch in, go to lunch, and clock out from here. The big button always shows your next action; your times convert to your manager’s timezone automatically.' },
@@ -106,9 +113,15 @@ const TOUR_STEPS = [
   { id: 'widgets', tool: 'timeClock', view: 'clock', selector: '#dash-widgets .dash-w', since: 2,
     title: 'Your Dashboard',
     body: 'Widgets for the day — your calls, notes, reminders and what needs you. Choose and arrange them with <strong>Customize widgets</strong> in Settings.' },
+  { id: 'needs-team', tool: 'timeClock', view: 'clock', selector: '#dash-needsyou .dash-card', also: { tool: 'manage', view: 'manage' }, since: 3,
+    title: 'Managers: what your team needs',
+    body: 'Under your own items, <strong>Team</strong> lists what is waiting on you as a manager — notes escalated to you, flagged notes, training questions, missed clock-outs and more. Each row opens the page that deals with it.' },
   { id: 'stats', tool: 'timeClock', view: 'metricsMyStats', selector: '#m-my-content .m-hero', since: 2,
     title: 'Stats',
     body: 'Your calls, answer rate and talk time for any day or range, with <strong>Adjusted</strong> figures that count your outbound calls and long intake calls. <strong>Team</strong> shows the team’s totals.' },
+  { id: 'badges', tool: 'timeClock', view: 'metricsMyStats', selector: '#m-my-badges', since: 3,
+    title: 'Team badges',
+    body: 'Earn a <strong>100% day</strong> by answering every call on a busy day, <strong>Most answered</strong> for a month’s most calls, and <strong>Positive review</strong> when a customer names you. The team sees the last two on the Dashboard; your 100% days show only to you and to managers.' },
   { id: 'spanish', tool: 'timeClock', view: 'metricsSpanish', selector: '#spanish-head', since: 2,
     title: 'Spanish Inbox',
     body: 'Spanish voicemails and emails waiting for a call-back — the counts here, the list below. Claim one, call back, then <strong>Resolve</strong> with an outcome — select several to resolve them together.' },
@@ -118,15 +131,18 @@ const TOUR_STEPS = [
   { id: 'cn-frame', tool: 'callNotes', view: 'callNotes', selector: '#cn-frame',
     title: 'The note template',
     body: 'Log a call by filling these fields. <kbd>Tab</kbd> or <kbd>Enter</kbd> moves to the next field; a fresh click selects the field so you can type right over it; arrow keys hop fields at the edges.' },
-  { id: 'cn-flags', tool: 'callNotes', view: 'callNotes', selector: '.rail-flags',
-    title: 'Flags',
-    body: 'Flag a note <strong>Action</strong> (follow-up), <strong>Training</strong> (ask a manager), <strong>Review</strong> (great call) or <strong>Urgent</strong> (its department email goes out marked URGENT; it turns itself on when the Issue says “urgent”). <strong>Escalate to manager</strong> puts the note at the top of your manager’s log as well as yours, until either of you marks it resolved. Each has its own colour so your flagged notes read at a glance.' },
+  { id: 'cn-flags', tool: 'callNotes', view: 'callNotes', selector: '.rail-flags', since: 3,
+    title: 'Flags, Urgent and Escalate',
+    body: '<strong>Action</strong> is a follow-up, <strong>Training</strong> asks a manager, <strong>Review</strong> marks a great call. <strong>Urgent</strong> marks the department email URGENT, and its request needs a comment to resolve; it turns itself on when the Issue says “urgent”. <strong>Escalate to manager</strong> keeps the note at the top of your log and your manager’s until either of you resolves it.' },
   { id: 'cn-tags', tool: 'callNotes', view: 'callNotes', selector: '#cn-tag-input',
     title: 'Tags',
     body: 'Add freeform tags here (press <kbd>Enter</kbd> to add). As you type the Issue and Resolution, tags you’ve used before are suggested just below — one click to apply.' },
   { id: 'cn-save', tool: 'callNotes', view: 'callNotes', selector: '.rail-actions',
     title: 'Saving a note',
     body: '<strong>Save &amp; Copy</strong> (<kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>) saves and copies a CRM-ready version to your clipboard. <strong>Save &amp; Compose</strong> also opens the email composer. Drag-select anywhere in the template and copy — you always get the full note.' },
+  { id: 'oop', tool: 'callNotes', view: 'callNotes', selector: '#cn-form-submit-compose', since: 3,
+    title: 'Out-of-pocket orders',
+    body: 'In the email composer, choose the <strong>OOP Order</strong> update type to pick items from the pricing sheet — several on one order, each with its picture, price and delivery method. It works out the total, and checks the delivery area against the shipping address before you preview.' },
   { id: 'cn-filter', tool: 'callNotes', view: 'callNotes', selector: '.cn-filter-bar',
     title: 'Find past notes',
     body: 'Filter today’s notes by flag here, or jump into History and Search (the tabs above) to find any past call by caller, patient/TRX, or text. Sent Forms lists the forms you have sent.' },
@@ -138,10 +154,10 @@ const TOUR_STEPS = [
     body: 'This <strong>?</strong> button lists every keyboard shortcut. <kbd>Ctrl/⌘</kbd>+<kbd>K</kbd> opens the Reference drawer from anywhere, for mid-call lookups.' },
   { id: 'dept-requests', tool: 'callNotes', view: 'metricsDeptReq', selector: '#dr-body .view-title-row', since: 2,
     title: 'Dept Requests',
-    body: 'The requests you have sent to other departments, with how long each has waited. A department’s reply resolves it; you can also mark one resolved yourself.' },
-  { id: 'team-notes', tool: 'callNotes', view: 'callNotesManage', selector: '#tool-tab-bar',
-    title: 'Managers: Team Notes',
-    body: 'Team Notes shows every rep’s notes, flags and training questions, with a cross-rep search — answer a training question from the note itself.' },
+    body: 'Requests to other departments, and how long each has waited. The buttons above the list choose which you see — urgent and overdue ones are under <strong>Needs attention</strong>. A department’s reply can resolve one, or mark it resolved yourself and add a comment.' },
+  { id: 'team-notes', tool: 'callNotes', view: 'callNotesManage', selector: '#tool-tab-bar', since: 3,
+    title: 'Managers: Team Notes and escalations',
+    body: '<strong>Team Notes</strong> shows every rep’s notes, flags and training questions, with a search across the team. A note a rep escalates to you waits at the top of your own <strong>Log</strong>, counted in red on Call Notes, until one of you marks it resolved.' },
   { id: 'reference', tool: 'reference', view: 'reference', selector: '#kb-search', since: 2,
     title: 'Reference',
     body: 'Search the handbook, articles, payor tables and prices. <kbd>Ctrl/⌘</kbd>+<kbd>K</kbd> opens the same search in a drawer over whatever you are doing, so you never leave the call.' },
@@ -154,15 +170,18 @@ const TOUR_STEPS = [
   { id: 'team-training', tool: 'develop', view: 'trainingManage', selector: '#tr-mgr-content', since: 2,
     title: 'Managers: Team Training',
     body: 'Assign training and quizzes to your team and see who is behind. <strong>Issue Docs</strong> sends signable documents.' },
-  { id: 'qa', tool: 'qa', view: 'qaQueue', selector: '.qa-section', since: 2,
+  { id: 'praise', tool: 'develop', view: 'coaching', selector: '#coach-open-drawer', also: { tool: 'develop', view: 'trainingManage' }, since: 3,
+    title: 'Managers: praise and the review badge',
+    body: 'When a customer names a rep in a review, log it here as praise and tick <strong>Give the Positive review badge</strong>. The whole team sees the badge; what you write stays between the rep and managers.' },
+  { id: 'qa', tool: 'qa', view: 'qaQueue', selector: '#qa-next-btn', since: 3,
     title: 'QA',
-    body: 'Call recordings to review: claim one, score it on the scorecard, and leave timestamped comments. <strong>Stats</strong> and <strong>Log</strong> follow each period’s audit.' },
+    body: 'Call recordings to review: <strong>Take next</strong> opens the next one for you; score it and leave timestamped comments. Managers add recordings by dropping a ZIP or audio files on the <strong>Recordings</strong> tab. Their audio is kept for a limited time, and each page says when it goes; the review stays.' },
   { id: 'manage', tool: 'manage', view: 'manage', selector: '.mgr-needs', since: 2,
     title: 'Managers: Manage',
-    body: '<strong>Needs you</strong> — time-off and punch requests waiting for you — then your team’s live status. <strong>Coverage</strong> and <strong>Punctuality</strong> are the tabs beside it.' },
+    body: '<strong>Needs you today</strong> has a tab each for time off, punch adjustments and missed clock-outs, beside your team’s live status. <strong>Coverage</strong> and <strong>Punctuality</strong> are the tabs above.' },
   { id: 'admin', tool: 'manage', view: 'callNotesAdmin', selector: '.cn-admin-tabs', since: 2,
     title: 'Admin',
-    body: 'Deploy readiness, automation and storage health, the team roster, and the app’s settings. A red dot on System means something needs a look.' },
+    body: '<strong>Overview</strong>, <strong>System</strong> for automation and storage health, and <strong>Config</strong> for the app’s settings, with a search to find one. A red dot on System means something needs a look.' },
 ];
 
 let TOUR_I = -1;
@@ -212,12 +231,16 @@ function tourMaybeAutoStart_() {
 /** T1: a step is shown iff its TAB is visible to this user — the tab bar's
  *  own gate (`tabVisibleForUser_`: adminOnly, managerOnly, the `also` flags),
  *  so a role's steps follow its tabs, View-as included. A step naming no
- *  registered tab is never shown. */
+ *  registered tab is never shown. FO-28-90: a step may name a second tab
+ *  (`also`), and then both must be visible — still the tab bar's gate, never a
+ *  role flag. */
 function tourStepVisible_(s) {
   if (!s || typeof TOOLS === 'undefined') return false;
-  const tool = TOOLS[s.tool];
-  const tab = tool && tool.tabs ? tool.tabs[s.view] : null;
-  return !!tab && tabVisibleForUser_(tab);
+  return (s.also ? [s, s.also] : [s]).every(function (ref) {
+    const tool = TOOLS[ref.tool];
+    const tab = tool && tool.tabs ? tool.tabs[ref.view] : null;
+    return !!tab && tabVisibleForUser_(tab);
+  });
 }
 /** The steps this run shows. 'full': every visible step except the what's-new
  *  opening. 'new': the visible steps that arrived after `seen`, opened by the
@@ -419,21 +442,14 @@ function tourPaint_(step) {
 
   if (target) {
     block.classList.remove('dim');
-    try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
-    // Re-measure after the scroll settles, move the spotlight, place + fade
-    // the tooltip in at its destination.
-    setTimeout(function () {
-      if (!TOUR_ACTIVE) return;
-      const r = target.getBoundingClientRect();
-      const pad = 6;
-      spot.style.top = (r.top - pad) + 'px';
-      spot.style.left = (r.left - pad) + 'px';
-      spot.style.width = (r.width + pad * 2) + 'px';
-      spot.style.height = (r.height + pad * 2) + 'px';
-      spot.classList.add('show');
-      tourPlacePop_(pop, r, step.placement);
+    // Bring it to the middle, and once it is still move the spotlight, place +
+    // fade the tooltip in at its destination.
+    tourBringTo_(target, function (r) {
+      if (!TOUR_ACTIVE || TOUR_VISIBLE[TOUR_I] !== step) return;   // a faster Next: this step is over
+      tourLight_(spot, pop, r, step);
       requestAnimationFrame(function () { pop.classList.add('in'); });
-    }, 180);
+      tourFollow_(step, r);
+    });
   } else {
     // Centered step — full dim, no spotlight.
     spot.classList.remove('show');
@@ -442,6 +458,76 @@ function tourPaint_(step) {
     pop.style.top = Math.max(8, (window.innerHeight - pop.offsetHeight) / 2) + 'px';
     requestAnimationFrame(function () { pop.classList.add('in'); });
   }
+}
+
+function tourLight_(spot, pop, r, step) {
+  const pad = 6;
+  spot.style.top = (r.top - pad) + 'px';
+  spot.style.left = (r.left - pad) + 'px';
+  spot.style.width = (r.width + pad * 2) + 'px';
+  spot.style.height = (r.height + pad * 2) + 'px';
+  spot.classList.add('show');
+  tourPlacePop_(pop, r, step.placement);
+}
+function tourBoxMoved_(a, b) {
+  return Math.abs(a.top - b.top) >= 0.5 || Math.abs(a.left - b.left) >= 0.5 || Math.abs(a.height - b.height) >= 0.5 || Math.abs(a.width - b.width) >= 0.5;
+}
+/** PURE (Node-pinned) — is enough of the target on screen? All of one that
+ *  fits, and most of the screen for one that is taller than it. */
+function tourInView_(r, vh) {
+  const shown = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+  return r.height <= vh ? shown >= r.height - 1 : shown >= 0.6 * vh;
+}
+/** FO-28-90 — scroll the target to the middle and call back with its box once it
+ *  is still. A page that grew DURING the scroll leaves it off screen, so it is
+ *  asked for again — unless the last try did not move it (the end of the page). */
+function tourBringTo_(target, cb, before) {
+  try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+  tourWhenStill_(target, function (r) {
+    if (!TOUR_ACTIVE || tourInView_(r, window.innerHeight) || (before && !tourBoxMoved_(r, before))) { cb(r); return; }
+    tourBringTo_(target, cb, r);
+  });
+}
+/** FO-28-90 — while a step is up, keep its light on its target. A view paints in
+ *  parts: the Stats figures arrived after "Your badges" was lit, pushed it down
+ *  and left the light on whatever took its place. Acts only when the target has
+ *  MOVED since it was last lit, so one that cannot be centred is not scrolled at
+ *  for ever; it is looked up again, because a repaint may have replaced it. */
+const TOUR_FOLLOW_MS = 250;
+function tourFollow_(step, lit) {
+  setTimeout(function () {
+    const spot = document.getElementById('tour-spot'), pop = document.getElementById('tour-pop');
+    if (!TOUR_ACTIVE || TOUR_VISIBLE[TOUR_I] !== step || !spot || !pop || _tourFollowing !== lit) return;
+    const target = tourVisibleTarget_(step.selector), r = target && target.getBoundingClientRect();
+    if (!r || !tourBoxMoved_(r, lit)) { tourFollow_(step, lit); return; }
+    (tourInView_(r, window.innerHeight) ? tourWhenStill_ : tourBringTo_)(target, function (now) {
+      if (!TOUR_ACTIVE || TOUR_VISIBLE[TOUR_I] !== step || _tourFollowing !== lit) return;
+      tourLight_(spot, pop, now, step);
+      tourFollow_(step, now);
+    });
+  }, TOUR_FOLLOW_MS);
+  _tourFollowing = lit;   // one follower at a time: a repaint (a resize) starts its own
+}
+let _tourFollowing = null;
+
+/** FO-28-90 — call back with the target's box once it has stopped moving. The
+ *  smooth scroll was given a flat 180 ms, and a long one (a phone, a card low on
+ *  the page) takes several times that: the box was measured mid-scroll and the
+ *  spotlight lit whatever ended up there — Tags, on the Flags step. Still = three
+ *  readings in a row, 60 ms apart, that agree (two were not enough: a short
+ *  scroll starts slowly enough to pass for none); a page that never settles (a list still
+ *  filling in) is measured at the cap rather than leaving the step unpainted. */
+const TOUR_STILL_CAP_MS = 1500;
+function tourWhenStill_(target, cb) {
+  const startedAt = Date.now();
+  let last = null, agreed = 0;
+  setTimeout(function look() {
+    const r = target.getBoundingClientRect();
+    agreed = last && !tourBoxMoved_(r, last) ? agreed + 1 : 0;
+    if (agreed >= 2 || Date.now() - startedAt >= TOUR_STILL_CAP_MS) { cb(r); return; }
+    last = r;
+    setTimeout(look, 60);
+  }, 60);
 }
 
 /** Place the tooltip near the target — below if there's room, else above,

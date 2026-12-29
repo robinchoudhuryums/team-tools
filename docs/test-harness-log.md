@@ -5830,3 +5830,12 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 ## FO-28-86 — the purge keeps an escalated note (2026-12-29)
 
 - The pin runs the real purge with the real deleter over two reps' Sheets, one holding nothing but a kept note, and again once both are resolved. FO-28-80's pin lost its "archived in the last week" ending with the rule itself.
+
+## FO-28-90 — the tour's version 3 (2026-12-29)
+
+- **The walk had passed on a light in the wrong place.** `tour-check.mjs` asked whether a stop had a spotlight; the pictures showed Tags lit on the Flags stop. It now compares the light's box with the target's (4 px) and asks that 40 px of the target is on screen — its own rule, not the engine's `tourInView_`, or the two would agree with each other.
+- It waits up to 3 s for the two to agree, because the page is still filling in and the light follows it.
+- The what's-new runs are walked to the end (they were opened and closed), from version 1 and from version 2 as an admin, a CSR and on a phone. Three walks at a time: nine take about a minute, where one after another they took three. A name that matches no run fails.
+- **The engine's functions are driven over a fake page** with a list of positions and a clock: still moving, never still, grown during the scroll, the end of the page, pushed down later.
+- **Every bold name in a stop is looked up in the app's source, comments removed.** Bold is how a stop names a button or a tab, so a renamed one fails here.
+- The bare-class ratchet reads any `.name … {` as a style rule, a step's selector included: `.ny-card` in the tour made it look styled.

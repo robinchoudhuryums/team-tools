@@ -4490,8 +4490,8 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
     admin step follows its tab, View-as included, and a new gate needs no tour
     edit. A step naming no registered tab is never shown.
   - **Versioned steps, not a versioned tour.** Each step carries `since` (the
-    tour version it arrived in); `TOUR_VERSION` is 2. A first load gets the
-    full tour (the `welcome` card first); a stored version below 2 gets the
+    tour version it arrived in); `TOUR_VERSION` is the current one. A first load
+    gets the full tour (the `welcome` card first); an older stored version gets the
     what's-new run — the `whatsnew` card, then only the visible steps with
     `since` above it — with its own kicker ("What's new · 1 of N"); a stored
     version at or above the current one gets nothing. Finishing OR skipping
@@ -4520,6 +4520,28 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   focused when the tour started gets focus back when it ends. It stays outside
   the overlay lifecycle (its own dim layer and keys), so it carries this
   contract itself.
+  **AMENDED (FO-28-90, operator 2026-12-29): version 3.** The tour had not been
+  brought up to date since 2026-11-11.
+  - **What is new:** the New day card, a manager's Team half of Needs you, team
+    badges, the OOP Order tool, praise with the review badge. Re-worded AND shown
+    again: Settings (email choices), Flags (Urgent, Escalate), Team Notes
+    (escalations), QA (Take next, dropped-in recordings, how long audio is kept).
+    Re-worded only: Dept Requests, Manage, Admin.
+  - **A step re-worded for something new moves its `since`.** The Flags step had
+    been re-worded for Escalate and kept its old version, so nobody who had taken
+    version 2 would ever have been shown it.
+  - **A step may need a second tab (`also`).** The Dashboard and Coaching are
+    everybody's pages with a manager's part on them. Still the tab bar's gate,
+    never a role flag; a second tab nobody registered hides the step.
+  - **The light is put where the target stops, and follows it.** Found by looking
+    at the pictures: a flat 180 ms after a smooth scroll measured the target on its
+    way, so on a phone the Flags step lit Tags; and the Stats figures arrived after
+    "Your badges" was lit and pushed it off screen. The walk had passed on both,
+    because it asked whether something was lit, not whether it was the target. It
+    asks that now, and walks the what's-new runs to their end.
+  - Rejected: waiting for the whole view to finish loading before lighting a step —
+    one widget that never fills in would hold every step for the full cap.
+  - INV-632, S287.
 
 - <a id="the-script-property-budget-badge-has-one-home-propbudgethtml"></a>**The Script-Property budget badge has ONE home (`propBudgetHtml_` +
   `.prop-budget`, Batch Q).** Eleven Admin editors and the Reference synonyms
