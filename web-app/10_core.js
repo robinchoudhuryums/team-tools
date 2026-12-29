@@ -352,6 +352,7 @@ function getAdminConfig() {
       breakSchedules: breakSchedulesAdminView_(),
       qaCriteria: { live: getQaScorecardCriteria_(), seed: QA_SCORECARD_CRITERIA },
       deptSla: drSlaAdminView_(),   // M6: working days, one builder
+      deptAutoClose: Object.assign({ seed: DR_AUTO_CLOSE_SEED, min: DR_CLOSE_DAYS_MIN, max: DR_CLOSE_DAYS_MAX }, drAutoCloseDays_()),   // 28post Batch A
       kpiBands: kpiBandsAdminView_(),   // 28post Batch 1: the KPI colour cut-offs
       featureFlags: { registry: FEATURE_FLAGS, values: getFeatureFlagsResolved_() },
       cfgStamps: adminCfgStamps_(),   // F15 (Cycle 28): what each card's save sends back
@@ -538,14 +539,14 @@ const ADMIN_CFG_PROPS = {
   departmentEmails: ['CN_DEPARTMENT_EMAILS'], stateTaxRates: ['CN_STATE_TAX_RATES'], updateSuggestions: ['CN_UPDATE_SUGGESTIONS'],
   emailTemplates: ['CN_EMAIL_TEMPLATES'], externalLinks: ['CN_EXTERNAL_LINKS'], autoTagRules: ['CN_AUTO_TAG_RULES'],
   spanishMembers: ['SPANISH_INBOX_MEMBERS'], qaMembers: ['QA_MEMBERS'], breakSchedules: ['SHIFT_BREAK_SCHEDULES'],
-  qaCriteria: ['QA_SCORECARD_CRITERIA'], deptSla: ['DR_SLA_TARGETS'], kpiBands: ['KPI_BANDS'], kbAi: ['KB_AI_DAILY_CAP', 'KB_AI_MODEL'],
+  qaCriteria: ['QA_SCORECARD_CRITERIA'], deptSla: ['DR_SLA_TARGETS'], deptAutoClose: ['DR_AUTO_CLOSE_DAYS'], kpiBands: ['KPI_BANDS'], kbAi: ['KB_AI_DAILY_CAP', 'KB_AI_MODEL'],
 };
 /** F15 — what a conflict names: the card, as the page titles it. */
 const ADMIN_CFG_LABELS = {
   departmentEmails: 'Department emails', stateTaxRates: 'State tax rates', updateSuggestions: 'Update suggestions',
   emailTemplates: 'Email templates', externalLinks: 'Quick links', autoTagRules: 'Auto-tag rules',
   spanishMembers: 'Spanish inbox members', qaMembers: 'QA reviewers', breakSchedules: 'Break schedules',
-  qaCriteria: 'QA scorecard criteria', deptSla: 'Dept Request SLA targets', kpiBands: 'KPI colours', kbAi: 'Reference AI settings',
+  qaCriteria: 'QA scorecard criteria', deptSla: 'Dept Request SLA targets', deptAutoClose: 'Closing unanswered Dept Requests', kpiBands: 'KPI colours', kbAi: 'Reference AI settings',
 };
 /** F15 — a card's stamp: an MD5 of its properties as stored ('' for none
  *  set). A digest, so the page carries a few bytes rather than the value. */
@@ -4658,7 +4659,7 @@ function installAutomationTriggers() {
     // DeptRequests v2 — daily manager-tz 10am reminder of OPEN dept requests past
     // their SLA (manager summary; silent when none).
     ScriptApp.newTrigger('sendDeptRequestReminderDigest')
-      .timeBased().atHour(10).everyDays(1)
+      .timeBased().atHour(DR_REMINDER_HOUR).everyDays(1)
       .inTimezone(CONFIG.MANAGER_TIMEZONE || CONFIG.TIMEZONE).create();
     // Consolidated manager daily brief (#2, INV-151) — daily manager-tz 8am.
     // No-ops (heartbeat only) while the managerDailyBrief flag is off, so
@@ -5036,7 +5037,7 @@ function managerBriefSections_(data) {
     { key: 'docs',        label: 'Unsigned documents' },
     { key: 'coaching',    label: 'Un-acknowledged coaching' },
     { key: 'oneOnOnes',   label: '1-on-1s due' },
-    { key: 'deptOverdue', label: 'Dept requests past SLA' },
+    { key: 'deptOverdue', label: 'Dept requests newly past SLA or urgent' },
   ];
   const out = [];
   for (let i = 0; i < defs.length; i++) {
@@ -5136,9 +5137,10 @@ function sendManagerBriefEmail_(toEmail, sections, d, todayIso) {
         return row2(drUrgentWordHtml_(o) + '<strong>' + esc_(o.dept) + '</strong> · ' + esc_(o.label || 'request') + ' — ' + esc_(o.byName || 'unknown'),
           o.ageDaysLabel);
       }).join(''));
+      if (d.deptOlder) html += '<p style="margin:6px 10px 0;font-size:12px;color:' + P.muted + ';">' + esc_(d.deptOlder) + '</p>';
       text += d.deptOverdue.map(function (o) {
         return '  ' + (o.urgent ? DR_URGENT_SUBJECT : '') + o.dept + ' · ' + (o.label || 'request') + ' — ' + (o.byName || 'unknown') + ' · ' + o.ageDaysLabel;
-      }).join('\n');
+      }).join('\n') + (d.deptOlder ? '\n  ' + d.deptOlder : '');
     }
   });
 
@@ -5228,7 +5230,10 @@ function sendManagerDailyBrief() {
     const docs        = src('unsigned documents', 'trainingOverdue', function () { return empDocsOverdueAll_(todayIso); });
     const coaching    = src('un-acknowledged coaching', 'trainingOverdue', function () { return coachUnackedAll_(Date.now()); });
     const oneOnOnes   = src('1-on-1s due', 'trainingOverdue', function () { return coachOneOnOnesDueByManager_(todayIso); });   // Batch F — {managerEmail: due[]}
-    const deptOverdue = src('overdue department requests', 'deptReqReminder', function () { return deptRequestsOverdueOpen_(); });
+    // 28post Batch A: the same split as the standalone reminder — newly late and
+    // urgent are listed, the rest counted (drOverdueSplit_).
+    const deptLate    = drOverdueSplit_(src('overdue department requests', 'deptReqReminder', function () { return deptRequestsOverdueOpen_(drSinceMs_(day.since, MANAGER_BRIEF_HOUR)); }));
+    const deptOverdue = deptLate.listed;
 
     let sent = 0, sendFailed = 0, lastSendError = '';
     mgrEmails.forEach(function (email) {
@@ -5241,6 +5246,7 @@ function sendManagerDailyBrief() {
         coaching: coaching.filter(function (oc) { return coachCanManagerSee_(mgr, oc.item); }),
         oneOnOnes: oneOnOnes[String(email || '').toLowerCase().trim()] || [],   // their own team only
         deptOverdue: deptOverdue,
+        deptOlder: drOlderLine_(deptLate),
       };
       d.failedSources = failedSources;
       // Silent ONLY on a genuine all-clear. If a source could not be read, the

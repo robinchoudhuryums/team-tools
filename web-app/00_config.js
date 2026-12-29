@@ -616,7 +616,12 @@ const DR_HEADERS = ['RequestId','CreatedById','CreatedByName','CreatedByEmail','
 // 'copy' (cycle 25 F55): the resolve link clicked by a COPY recipient — the CC
 // mailbox, a MAIL_BCC_ALL address, or a roster member outside the receiving
 // department. Untimed like 'self': only the department's click is a response.
-const DR_RESOLVED_VIA_VALUES = ['email', 'app', 'reply', 'self', 'copy'];
+// 'expired' (28post Batch A, operator 2026-12-29): CLOSED with no confirmation —
+// nobody said it was done; the app closed it for its age, or a manager did for
+// a whole age group. The Status cell says 'resolved' so every reader treats it
+// as no longer open, but it is never COUNTED as resolved and never timed
+// (drClosedUnconfirmed_), and the department's late answer still resolves it.
+const DR_RESOLVED_VIA_VALUES = ['email', 'app', 'reply', 'self', 'copy', 'expired'];
 // E4 (cycle 25, ST1, operator 2026-10-15): 'kept-open' — a person answered a
 // 'needs-look' with "Still open". The scan never re-raises the SAME reply, and a
 // later department reply is read afresh. The order is load-bearing: [0] and [1]
@@ -643,6 +648,19 @@ const DR_REVIEW_REPORT_DAYS = 90;
 const DR_THREAD_IDS_MAX = 3;
 const DR_REPLY_SCAN_MAX = 150;      // threads read per hourly run (Gmail read quota + the six-minute limit)
 const DR_REPLY_SCAN_DAYS = 30;      // an open request older than this is no longer scanned for replies
+// How long a request stays open with no answer before the app closes it, in
+// calendar days: DR_AUTO_CLOSE_SEED unless Admin → Config stored another
+// number (0 = never). The reply scan stops at DR_REPLY_SCAN_DAYS, so past that
+// only a person can end a request.
+const DR_AUTO_CLOSE_SEED = 30;
+const DR_CLOSE_DAYS_MIN = DR_REPLY_SCAN_DAYS;   // never while a department's reply could still resolve it
+const DR_CLOSE_DAYS_MAX = 365;
+const DR_CLOSE_WARN_DAYS = 5;       // an open request says it will close this many days before
+const DR_CLOSED_SHOWN = 20;         // the sender's own closed ones listed (the rest counted)
+const DR_CLOSE_CHUNK = 300;         // requests one locked write closes
+const DR_CLOSE_CHUNKS_PER_RUN = 10; // the nightly job's bound; the rest wait for the next night
+const DR_CLOSE_BY = 'Team Tools (automatic)';
+const DR_REMINDER_HOUR = 10;        // manager tz — the past-SLA reminder's trigger
 const DR_REOPEN_WINDOW_DAYS = 7;
 // 22post E (operator 2026-09-27) — the Dashboard's widget registry. The ids are
 // MIRRORED by the client's CLK_DASH_WIDGETS (pinned equal); the server needs
@@ -1280,7 +1298,7 @@ const AUTOMATION_AUDIT_ACTIONS = [
   'CallNotesReconcile', 'AdpExportAuto', 'FormDataPurge', 'CallNotesPurge',
   'CallNotesArchive', 'CallNotesArchivePurge', 'TimesheetArchive',
   'PtoAccrualCredit', 'QaReviewPurge', 'DiagnosticsPurge',
-  'QaAudioCleanup',
+  'QaAudioCleanup', 'DeptRequestAutoClose',
 ];
 const AUTOMATION_SYNCFAIL_WINDOW_DAYS = 30;
 // A1 (cycle 22) — the per-job RUN LEDGER. Liveness used to read only the last
@@ -1433,6 +1451,10 @@ const AUTOMATION_JOB_CHECKS = [
   { action: 'QaAudioCleanup', label: 'QA stored-audio clean-up',
     cadence: 'daily', staleHours: 30,
     enabled: function () { return qaStoreConfigured_(); } },
+  // 28post Batch A: writes its row every night the setting is on.
+  { action: 'DeptRequestAutoClose', label: 'closing Dept Requests nobody answered',
+    cadence: 'daily', staleHours: 30,
+    enabled: function () { return drAutoCloseDays_().days > 0; } },
   // G3 (cycle 25 E1): the digest delivery log always has a window, so this
   // purge runs (and writes its row) every night on every deployment.
   { action: 'DiagnosticsPurge', label: 'diagnostics retention purge (ViewUsage / ClientErrors / DigestDeliveries)',
@@ -1854,7 +1876,7 @@ const PTO_ACCRUAL_LEDGER_KEEP_MONTHS = 12;
 const TRIGGER_GROUPS = {
   runHourlyJobs:    ['sendCallNotesEodDigest', 'scanDeptRequestReplies', 'sendPayWeekReminders', 'warmCdrMetricsCache', 'awardTeamBadges', 'autoAssignSpanishThreadsScheduled'],   // 22post D: the reply scan rides hourly (count-neutral); P1: the pay-week reminder too; PF1: the call-data read-ahead; 28post Batch 9: the badges, after it, on the windows it read
   runWeeklyDigests: ['sendCallNotesWeeklyDigests', 'sendCoachingRecapDigest'],
-  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
+  runNightlyPurges: ['purgeOldDiagnostics', 'purgeOldQaReviews', 'purgeExpiredFormData', 'closeExpiredDeptRequests', 'removeExpiredQaAudio', 'purgeArchivedCallNotes'],   // QA-R2: the audio clean-up stops itself on a clock, so it rides BEFORE the cross-rep walk, which stays last
   // 8am manager-tz. checkOpenPunches STAMPS and sendAutomationHealthDigest
   // (9am) reads that stamp, so an open punch reaches a manager by email the
   // same morning without this group sending mail of its own — the hour gap is
@@ -1880,6 +1902,7 @@ const TRIGGER_HANDLER_JOB_KEYS = {
   sendCoachingRecapDigest:           'CoachingRecapDigest',
   purgeOldDiagnostics:               'DiagnosticsPurge',
   purgeOldQaReviews:                 'QaReviewPurge',
+  closeExpiredDeptRequests:          'DeptRequestAutoClose',   // 28post Batch A
   removeExpiredQaAudio:              'QaAudioCleanup',   // 26post QA-R2
   purgeExpiredFormData:              'FormDataPurge',
   purgeArchivedCallNotes:            'CallNotesArchivePurge',

@@ -2901,6 +2901,13 @@ function autoContract_(ctx) {
       return { today: f(n), send: true, why: '', since: f(y), daysBack: 1 };
     };
   }
+  // 28post Batch A: the past-SLA mail and the brief split what is newly late
+  // from what was late before — the real split; the day it counts from is a
+  // pin's own (0 = everything is as its `isNew` says).
+  vm.runInContext(['DR_CLOSE_WARN_DAYS', 'DR_REMINDER_HOUR', 'MANAGER_BRIEF_HOUR'].filter((k) => typeof ctx[k] === 'undefined')
+    .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
+    ['drOverdueSplit_', 'drOlderLine_'].filter((f) => typeof ctx[f] !== 'function').map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
+  if (typeof ctx.drSinceMs_ !== 'function') ctx.drSinceMs_ = function () { return 0; };
   notifyAllOn_(ctx);
   return ctx;
 }
@@ -2952,7 +2959,8 @@ function c28StaleSrc_() {
 // Cycle 28 F23 — the cells, note and answer the single and the bulk Dept
 // Request resolve share, and the bulk's run-grouped write plan.
 function c28DrResolveSrc_() {
-  return ['qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
+  return extractConstDecl_('DR_RESOLVED_VIA_VALUES').replace(/^const /, 'var ') + '\n' + ['drResolvedVia_', 'drClosedUnconfirmed_',   // 28post Batch A
+    'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
 }
 // FO-26-108 / FO-26-109 — the overtime and holiday-credit helpers a payroll
 // sandbox loads beside the code under test (the real ones, never re-declared).
@@ -6784,7 +6792,7 @@ test('F18: payload-capped readers report the pre-slice total', () => {
     'the suffix is omitted when the list is complete or the total is absent');
   // 26post R13: the four lists are ONE list read by view — its one call names
   // each view's source list and total (DR_VIEW_CAP), plus the definition.
-  assert.strictEqual((drc.match(/drCapNoteHtml_\(/g) || []).length, 2, 'the one list calls it, plus the definition');
+  assert.strictEqual((drc.match(/drCapNoteHtml_\(/g) || []).length, 3, 'the one list calls it, and the closed notice (28post Batch A), plus the definition');
   const capMap = drc.slice(drc.indexOf('var DR_VIEW_CAP'), drc.indexOf('var DR_VIEW_HEADS'));
   ['mineTotal', 'incomingTotal', 'allOpenTotal', 'recentResolvedTotal'].forEach((k) =>
     assert.ok(capMap.indexOf("'" + k + "'") >= 0, 'every capped source still reports its total: ' + k));
@@ -12029,7 +12037,7 @@ test('load-time sweep: DR result cache + SWR enters, timeoff rides calNavTo_ (op
   // cache it). The gen salt is bumped by every mutation so a resolve/new
   // request reaches the next read; the put is success-only (INV-129).
   const dr = nc(extractRawFunction('Code.js', 'getDeptRequests'));
-  assert.ok(/dept_req_v4:' \+ emp\.id \+ ':' \+ drCacheGen_\(\)/.test(dr), 'per-caller key + generation salt (v4: 28post Batch 3 added the urgent mark)');
+  assert.ok(/dept_req_v5:' \+ emp\.id \+ ':' \+ drCacheGen_\(\)/.test(dr), 'per-caller key + generation salt (v5: 28post Batch A added closesInDays and closedMine)');
   assert.ok(/payload\.length <= 90000/.test(dr), 'oversized payloads skip the put');
   const code = nc(serverSource());
   const bumps = (code.match(/drBumpCacheGen_\(\);/g) || []).length;
@@ -26208,7 +26216,7 @@ test('TQ-3: installAutomationTriggers refuses with NOTHING deleted when the quot
   // old `slice(indexOf(A), indexOf(B))` swallowed everything between them in
   // the concatenation and evaluated it. A pin that depends on two declarations
   // being NEIGHBOURS is a pin the next move breaks.
-  const consts = ['AUTOMATION_TRIGGER_QUOTA', 'TRIGGER_GROUPS', 'RETIRED_TRIGGER_HANDLERS', 'MANAGER_BRIEF_HOUR', 'NIGHTLY_PURGES_HOUR']
+  const consts = ['AUTOMATION_TRIGGER_QUOTA', 'TRIGGER_GROUPS', 'RETIRED_TRIGGER_HANDLERS', 'MANAGER_BRIEF_HOUR', 'NIGHTLY_PURGES_HOUR', 'DR_REMINDER_HOUR']
     .map((n) => extractConstDecl_(n)).join('\n');
   const drive = (existing, failAt) => {
     const state = { existing: existing.slice(), deleted: [], created: [], mail: null };
@@ -26462,6 +26470,7 @@ const Q_SCALAR_WRITERS = {
   'CN_ARCHIVE_RETENTION_DAYS': 'a day count',
   'VIEW_USAGE_RETENTION_PROP': 'a day count',
   'CLIENT_ERR_RETENTION_PROP': 'a day count',
+  'DR_AUTO_CLOSE_DAYS': 'a day count (28post Batch A)',
   'KB_AI_DAILY_CAP': 'a dollar cap',
   'KB_AI_MODEL': 'one model key from KB_AI_MODEL_PRICES',
   'KB_AI_GEN_PROP': 'a monotonic integer',
@@ -31051,7 +31060,7 @@ test('A-7: a manager\'s Dept Requests summary is TEAM-WIDE (timed resolves only 
     { status: 'open', slaStatus: 'overdue' }, { status: 'open', slaStatus: 'ontime' },
     { status: 'resolved', resolvedVia: 'email', elapsedMin: 60 }, { status: 'resolved', resolvedVia: 'email', elapsedMin: 200 },
     { status: 'resolved', resolvedVia: 'email', elapsedMin: 30 }, { status: 'resolved', resolvedVia: 'app', elapsedMin: 999 }])));
-  assert.deepStrictEqual(k, { open: 2, overdue: 1, resolved: 4, total: 6, medianMin: 60, manualCount: 1 }, 'an in-app resolve is counted but never timed');
+  assert.deepStrictEqual(k, { open: 2, overdue: 1, resolved: 4, total: 6, unanswered: 0, medianMin: 60, manualCount: 1 }, 'an in-app resolve is counted but never timed');
   assert.ok(/result\.teamKpis = drTeamKpis_\(all\)/.test(stripJsComments_(extractRawFunction('Code.js', 'getDeptRequests'))), 'managers get it');
   const s2 = buildSandbox([]);
   s2.DR_LAST_DATA = { teamKpis: { open: 2, overdue: 1, resolved: 4, total: 6, medianMin: 60, manualCount: 1 },
@@ -31680,7 +31689,7 @@ test('D-2/D-3: the wiring — the hourly rider, its heartbeat and flag, a reply 
   const cfg = stripJsComments_(fs.readFileSync(path.join(PA_WEB, '00_config.js'), 'utf8'));
   assert.ok(/runHourlyJobs:\s*\[[^\]]*'scanDeptRequestReplies'/.test(cfg), 'rides the hourly dispatcher (no trigger of its own)');
   assert.ok(/key: 'deptReplyResolve'[\s\S]{0,900}?default: true, scope: 'server'/.test(cfg), 'a server flag, ON by default (the operator asked for it), off = replies never read');
-  assert.ok(/DR_RESOLVED_VIA_VALUES = \['email', 'app', 'reply', 'self', 'copy'\]/.test(cfg), 'reply joined; RES-1 added self; F55 (cycle 25) added copy');
+  assert.ok(/DR_RESOLVED_VIA_VALUES = \['email', 'app', 'reply', 'self', 'copy', 'expired'\]/.test(cfg), 'reply joined; RES-1 added self; F55 (cycle 25) added copy; 28post Batch A added expired');
   const h = stripJsComments_(extractRawFunction('Code.js', 'scanDeptRequestReplies'));
   assert.ok(h.indexOf("assertManagerCaller_('scanDeptRequestReplies')") < h.indexOf('stampDigestLastRun_') &&
     h.indexOf("stampDigestLastRun_('deptReplyScan')") < h.indexOf("getFlag_('deptReplyResolve')") &&
@@ -34229,7 +34238,7 @@ test('MAIL-4 (cycle 23): the dept-request reminder and the missed-punch alerts s
   const dr = (opts) => {
     const log = c23Log_();
     const ctx = c23AutoCtx_(log, { managerBriefSuppressionActive_: () => false, getManagerEmails_: () => ['m@x'],
-      deptRequestsOverdueOpen_: opts.read || (() => [{ dept: 'D', byName: 'A', label: 'L', ageDaysLabel: '3 working days open' }]),
+      deptRequestsOverdueOpen_: opts.read || (() => [{ dept: 'D', byName: 'A', label: 'L', ageDaysLabel: '3 working days open', isNew: true }]),
       esc_: (x) => x, buildBrandedEmailHtml_: () => '', appSendMail_: () => { if (opts.sendThrows) throw new Error('quota'); log.mail.push(1); } });
     ctx.drUrgentWordHtml_ = () => ''; ctx.DR_URGENT_SUBJECT = '[URGENT] ';
     autoContract_(ctx); vm.runInContext(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'), ctx);
@@ -34936,6 +34945,7 @@ test('RES-1 (cycle 23): the resolve link changes nothing on GET — it shows a c
       CN_EMAIL_PALETTE: { accent: 'a', line: 'l', ink: 'i', brand: 'b', muted: 'm' }, esc_: (x) => String(x).replace(/</g, '&lt;'),
       HtmlService: { createHtmlOutput: (h) => { out.html = h; return { setTitle: () => out }; } } });
     c.DR_COMMENT_MAX = 500; c.getFlag_ = () => true;   // 28post Batch 2: the comment box and where its words go
+    c.drClosedUnconfirmed_ = (r) => r[DR_D_ENUM.RESOLVED_VIA] === 'expired';
     ['resolvePageHtml_', 'serveResolvePage_', 'drReplyThreadId_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
     c.serveResolvePage_(tok);
     return { html: out.html, marks };
@@ -40782,7 +40792,7 @@ test('E4 (cycle 25): the Dept Requests tab — "Replies to check" lists every op
   assert.ok(/item\.replyReasonLabel/.test(status), 'the card\'s needs-a-look tooltip names the reason');
   const render = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drRender_'));
   // DR1: a manager's Tracker / Audit list switch sits in the head (26post DR: on the title's row); the group still leads the page.
-  assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc \+ looks \+ body/.test(render), 'the group leads the page');
+  assert.ok(/drHeadHtml_\(data, compact, true\) \+ trunc \+ looks \+ drClosedMineHtml_\(data\) \+ body/.test(render), 'the group leads the page');
   const handler = stripJsComments_(extractFunction('metrics/script_deptrequests.html', 'drLookAnswerSend_'));
   assert.ok(/\.answerDeptReplyLook\(id, ans, comment\)/.test(handler) && /r\.replyVerdict = 'kept-open'/.test(handler) && /drApplyResolved_\(id\)/.test(handler), 'the answer patches the cached payload both ways');
   const tc = fs.readFileSync(path.join(__dirname, '../../web-app/20_timeclock.js'), 'utf8');
@@ -45664,9 +45674,10 @@ const DR1_DR = Object.assign({}, DR_D_ENUM, { REPLY_REASON: 18 });
 const mailSeamSrc_ = () => ['mailHeaderAddrs_', 'mailReplyAudience_', 'mailMergeBcc_', 'appReplyAll_', 'isOrgEmail_'].map((f) => extractRawFunction('Code.js', f)).join('\n');
 const dr1Ctx_ = (extra, fns, consts) => {
   const ctx = vm.createContext(Object.assign({ String, Number, Math, Object, Array, JSON, RegExp, Date, Error, isFinite, console,
-    DR: DR1_DR, DR_HEADERS: new Array(19).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
+    DR: DR1_DR, DR_HEADERS: new Array(19).fill('h'),
     esc_: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     CN_EMAIL_PALETTE: { ink: '#111', accent: '#0a0', muted: '#777' } }, extra || {}));
+  vm.runInContext(extractConstDecl_('DR_RESOLVED_VIA_VALUES').replace(/^const /, 'var ') + '\n' + ['drStatus_', 'drResolvedVia_', 'drClosedUnconfirmed_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   (consts || []).forEach((k) => vm.runInContext(extractConstDecl_(k).replace(/^const /, 'var '), ctx));
   (fns || []).forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   return ctx;
@@ -45677,7 +45688,7 @@ const dr1Client_ = () => {
   const ctx = vm.createContext({ String, Number, Math, RegExp, Object, Array, JSON });
   ['tsvCell_', 'tsvRow_'].forEach((n) => vm.runInContext(extractFnFrom(core, n), ctx));
   vm.runInContext(/var DR_AUDIT_VIA = [^;]+;/.exec(src)[0], ctx);
-  ['drDeptsOf_', 'drAuditColumns_', 'drAuditFilter_', 'drAuditTsv_', 'drCsvCell_', 'drAuditCsv_'].forEach((n) => vm.runInContext(extractFnFrom(src, n), ctx));
+  ['drUnconfirmed_', 'drDeptsOf_', 'drAuditColumns_', 'drAuditFilter_', 'drAuditTsv_', 'drCsvCell_', 'drAuditCsv_'].forEach((n) => vm.runInContext(extractFnFrom(src, n), ctx));
   return { ctx, src };
 };
 const dr1Row_ = (o) => { const r = new Array(19).fill(''); Object.keys(o).forEach((k) => { r[DR1_DR[k]] = o[k]; }); return r; };
@@ -52704,7 +52715,7 @@ test('F41: a list read asked for BEFORE a change made here — Dept Requests dro
   assert.deepStrictEqual([c.drAnswerPredatesChange_(0, 0), c.drAnswerPredatesChange_(3, 3), c.drAnswerPredatesChange_(3, 4), c.drAnswerPredatesChange_(undefined, 1), c.drAnswerPredatesChange_(undefined, undefined)],
     [false, false, true, true, false]);
   const drS = stripJsComments_(dr);
-  assert.strictEqual((drS.match(/drLocalChange_\(\);/g) || []).length, 4, 'the four changes a person makes here — a resolve, a bulk resolve (26post DR), an answer to a held reply, a reopen — are numbered');
+  assert.strictEqual((drS.match(/drLocalChange_\(\);/g) || []).length, 5, 'the five changes a person makes here — a resolve, a bulk resolve (26post DR), an answer to a held reply, a reopen, closing the old ones (28post Batch A) — are numbered');
   ['enterDeptRequestsView', 'drReconcile_'].forEach((fn) => {
     const b = stripJsComments_(extractFnFrom(dr, fn));
     const asked = b.indexOf('const seqAsked = DR_STATE.changeSeq || 0;');
@@ -56309,7 +56320,7 @@ test('Cycle 28 F96(d) (driven): the department chips count what the lists can sh
 test('26post R13: Dept Requests is ONE list read by view — each request once, Needs attention is overdue or at risk (a held reply already leads the page), a manager lands on it and a rep on All open, and the figures have one reader for the strip and the summary line (driven)', () => {
   const F = 'metrics/script_deptrequests.html';
   const ctx = vm.createContext({});
-  ['drNeedsAttention_', 'drViews_', 'drDefaultView_', 'drViewItems_', 'drKpiCounts_'].forEach((f) =>
+  ['drUnconfirmed_', 'drNeedsAttention_', 'drViews_', 'drDefaultView_', 'drViewItems_', 'drKpiCounts_'].forEach((f) =>
     vm.runInContext(extractFunction(F, f), ctx, { filename: 'dr#' + f }));
   const r = (id, extra) => Object.assign({ requestId: id, status: 'open', slaStatus: 'ontime' }, extra || {});
   const shared = r('s', { slaStatus: 'overdue' });
@@ -56350,7 +56361,7 @@ test('26post R14: Admin → Config — every card the renderer writes carries a 
   const src = fs.readFileSync(path.join(__dirname, '../../web-app/' + F), 'utf8');
   const render = extractFunction(F, 'cnRenderAdminBody_');
   const written = (render.match(/data-cfg="([a-z]+)"/g) || []).map((m) => m.slice(10, -1));
-  assert.strictEqual(written.length, 19, 'the nineteen cards are keyed');
+  assert.strictEqual(written.length, 20, 'the twenty cards are keyed');
   assert.ok(!/'<div style="background:var\(--paper-card\);border:1px solid var\(--line\);border-radius:10px;padding:18px 20px/.test(render), 'no card is written with the old inline chrome (it would miss the arranger)');
   const ctx = vm.createContext({ esc: (x) => String(x), icon: () => '' });
   vm.runInContext(src.slice(src.indexOf('var CN_CFG_GROUPS'), src.indexOf('// Open on arrival')), ctx);
@@ -60256,7 +60267,7 @@ test('Cycle 28 F30: each of the four digests stands down only for the managers t
       trainTodayIso_: () => '2026-12-14', trainOverdueForRoster_: () => [1], empDocsOverdueAll_: () => [], coachUnackedAll_: () => [], coachOneOnOnesDueByManager_: () => ({}),
       empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true, sendTrainingOverdueEmail_: (e) => sent.push(e), sendEmployeeOverdueDocsEmail_() {} }) },
     deptReqReminder: { fn: 'sendDeptRequestReminderDigest', type: 'deptReqReminder', items: 1, extra: (sent) => ({
-      deptRequestsOverdueOpen_: () => [{ dept: 'Billing', label: 'x', byName: 'y', ageDaysLabel: '3 days' }], drUrgentWordHtml_: () => '', DR_URGENT_SUBJECT: '[URGENT] ', esc_: (x) => String(x), buildBrandedEmailHtml_: () => '',
+      deptRequestsOverdueOpen_: () => [{ dept: 'Billing', label: 'x', byName: 'y', ageDaysLabel: '3 days', isNew: true }], drUrgentWordHtml_: () => '', DR_URGENT_SUBJECT: '[URGENT] ', esc_: (x) => String(x), buildBrandedEmailHtml_: () => '',
       appSendMail_: (m) => sent.push(m.to) }) },
     missedPunch: { fn: 'sendDailyMissedPunchAlerts', type: 'missedPunch', items: 1, rep: 'ann@x', extra: (sent) => ({
       computeMissedClockOuts_: () => [{ id: 'E1', name: 'Ann', email: 'ann@x', yesterdayStr: '2026-12-11', timezone: 'America/Chicago' }], tzAbbr_: () => 'CST',
@@ -61666,7 +61677,7 @@ console.log('\nCycle 28 Batch 11 — Config saves and server lows (F15, F36, F27
 // ── F15: the twelve Config saves send a baseline and write the difference ──
 const F15_SAVES_ = { saveDepartmentEmails: 'departmentEmails', saveStateTaxRates: 'stateTaxRates', saveUpdateSuggestions: 'updateSuggestions',
   saveEmailTemplates: 'emailTemplates', saveExternalLinks: 'externalLinks', saveAutoTagRules: 'autoTagRules', saveSpanishInboxMembers: 'spanishMembers',
-  saveQaMembers: 'qaMembers', saveBreakSchedules: 'breakSchedules', saveQaScorecardCriteria: 'qaCriteria', saveDeptRequestSla: 'deptSla', saveKbAiSettings: 'kbAi', saveKpiBands: 'kpiBands' };
+  saveQaMembers: 'qaMembers', saveBreakSchedules: 'breakSchedules', saveQaScorecardCriteria: 'qaCriteria', saveDeptRequestSla: 'deptSla', saveDeptAutoClose: 'deptAutoClose', saveKbAiSettings: 'kbAi', saveKpiBands: 'kpiBands' };
 const f15Ctx_ = (props) => {
   const lock = { waits: 0, releases: 0 }, audits = [];
   const ctx = vm.createContext({ String, Object, JSON, Array, Number, Math, isFinite, Date, RegExp,
@@ -64021,7 +64032,8 @@ test('FO-28-77: the SLA digest and the daily brief say which requests are urgent
   let set = () => ({ r2: true });
   const ctx = vm.createContext({ DR, DR_HEADERS: [1], DR_MAX_SCAN: 100, DR_URGENT_SUBJECT: '[URGENT] ', CN_EMAIL_PALETTE: { dangerDeep: '#900' }, CONFIG: { TIMEZONE: 'UTC' }, Date, console,
     getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 8, drUrgentSet_: () => set(),
-    drStatus_: () => 'open', businessMinutesBetween_: () => 6000, drSlaForToDept_: () => 1, drSlaStatus_: () => 'overdue', drSlaBizHours_: () => 8, drAgeWorkingDaysLabel_: () => '9 working days open',
+    drStatus_: () => 'open', businessMinutesBetween_: () => 6000, drSlaForToDept_: () => 1, drSlaStatus_: (m) => (m >= 6000 ? 'overdue' : 'ontime'), drSlaBizHours_: () => 8, drAgeWorkingDaysLabel_: () => '9 working days open',
+    drAutoCloseDays_: () => ({ days: 30 }), drCloseAtMs_: () => null, drClosesInDays_: () => null,
     esc_: (s) => String(s).replace(/</g, '&lt;'), buildBrandedEmailHtml_: (t, b) => b, appSendMail_: (m) => mail.push(m) });
   ['drUrgentFirst_', 'drUrgentWordHtml_', 'deptRequestsOverdueOpen_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const list = ctx.deptRequestsOverdueOpen_();
@@ -64032,8 +64044,8 @@ test('FO-28-77: the SLA digest and the daily brief say which requests are urgent
   vm.runInContext(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'), dig);
   dig.sendDeptRequestReminderDigest();
   assert.strictEqual(mail.length, 1);
-  assert.ok(/3 open department request\(s\)[^.]*, 1 of them urgent\./.test(mail[0].htmlBody) && /<li[^>]*><strong[^>]*>URGENT<\/strong> · Two &lt;x>/.test(mail[0].htmlBody) && (mail[0].htmlBody.match(/URGENT/g) || []).length === 1, mail[0].htmlBody);
-  assert.ok(/, 1 urgent:/.test(mail[0].body) && /• \[URGENT\] Two/.test(mail[0].body));
+  assert.ok(/3 department request\(s\) to look at, 1 of them urgent: newly past the SLA, or urgent\./.test(mail[0].htmlBody) && /<li[^>]*><strong[^>]*>URGENT<\/strong> · Two &lt;x>/.test(mail[0].htmlBody) && (mail[0].htmlBody.match(/URGENT/g) || []).length === 1, mail[0].htmlBody);
+  assert.ok(/, 1 of them urgent:/.test(mail[0].body) && /• \[URGENT\] Two/.test(mail[0].body));
   set = () => { throw new Error('marks down'); };
   assert.throws(() => ctx.deptRequestsOverdueOpen_(), /marks down/);
   const brief = stripJsComments_(serverSource());
@@ -64042,6 +64054,162 @@ test('FO-28-77: the SLA digest and the daily brief say which requests are urgent
   const src = extractRawFunction('Code.js', 'drAuditRowOf_');
   assert.ok(/urgent: !!\(urgent && urgent\[id\]\)/.test(src) && /drAuditRowOf_\(r, crm\.marks, fmt, iso, urgent\)/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')) &&
     /const urgent = drUrgentSet_\(\);/.test(extractRawFunction('Code.js', 'getDeptRequestAudit')), 'each audit row ships it');
+});
+
+console.log('\n28post Batch A — closing Dept Requests nobody answered (operator 2026-12-29)');
+
+const bA_NOW = Date.parse('2026-12-29T18:00:00Z'), bA_DAY = 86400000;
+const bAIso_ = (daysAgo) => new Date(bA_NOW - daysAgo * bA_DAY).toISOString().slice(0, 19);
+/** The real closing code over a grid sheet with a RangeList, a property store, a
+ *  lock that can be watched, and an urgent set. */
+const bAWorld_ = (rows, o) => {
+  o = o || {};
+  const w = { log: [], audits: [], errs: [], props: Object.assign({}, o.props || {}), urgent: o.urgent || {}, held: false, emp: { id: 'M1', name: 'Mia', email: 'mia@x', isManager: true, isAdmin: true } };
+  const sh = drDSheet_(rows.map((r) => { const x = dr1Row_(r); return x; }));
+  sh.getRangeList = (a1s) => ({ setValue: (v) => {
+    if (w.failCol && a1s[0].charAt(0) === w.failCol) throw new Error('write refused');
+    w.log.push('write ' + a1s[0].charAt(0) + (w.held ? '' : ' OUTSIDE THE LOCK'));
+    a1s.forEach((a) => { const m = /^([A-Z])(\d+):([A-Z])(\d+)$/.exec(a); for (let i = +m[2]; i <= +m[4]; i++) sh.grid[i - 1][m[1].charCodeAt(0) - 65] = v; }); } });
+  class FDate extends Date { constructor(...a) { if (a.length) super(...a); else super(bA_NOW); } static now() { return bA_NOW; } }
+  const c = dr1Ctx_(Object.assign({ Date: FDate, CONFIG: { TIMEZONE: 'UTC' }, parseTimestampMs_: (x) => Date.parse(x + 'Z') || 0, sheetSafe_: (x) => x,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in w.props ? w.props[k] : null), setProperty: (k, v) => { w.props[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() { w.held = true; w.log.push('lock'); if (w.onLock) w.onLock(sh); }, releaseLock() { w.held = false; w.log.push('unlock'); } }) },
+    SpreadsheetApp: { flush() { w.log.push('flush'); } }, _SYSTEM_AUDIT_EMP_: { id: 'SYSTEM' }, assertManagerCaller_() { w.log.push('gate'); },
+    getOrCreateDeptRequestsSheet_: () => sh, drUrgentSet_: () => { if (w.urgentThrows) throw new Error('marks down'); return w.urgent; }, drNowTs_: () => '2026-12-29T18:00:00', drBumpCacheGen_() { w.log.push('bump'); },
+    pendingTasksBust_() {}, getEmployeeInfo_: () => w.emp, getActiveUserEmail_: () => 'mia@x', stampAutomationError_: (k, m) => w.errs.push(k + ':' + m), clearAutomationError_: (k) => w.errs.push('clear ' + k),
+    adminCfgSave_: (card, v, base, opt) => { if (w.refuse) return { refusal: { success: false, conflict: true, error: 'changed' } }; opt.write(v); return { stamp: 's2' }; },
+    writeAuditLog_: (e, a, d, t, adj, h, n, by) => { w.audits.push([e.id, a, n]); w.log.push('audit' + (w.held ? ' INSIDE THE LOCK' : '')); } }, o.extra || {}),
+  ['drCellMs_', 'qaRowRuns_', 'drResolveCells_', 'drAutoCloseDays_', 'drCloseDaysInput_', 'drCloseAtMs_', 'drClosesInDays_', 'drClosePlan_', 'drAllRows_', 'drCloseOlderThan_', 'drCloseAuditNote_',
+    'closeExpiredDeptRequests', 'previewOldDeptRequests', 'closeOldDeptRequests', 'saveDeptAutoClose'],
+  ['DR_REPLY_SCAN_DAYS', 'DR_AUTO_CLOSE_SEED', 'DR_CLOSE_DAYS_MIN', 'DR_CLOSE_DAYS_MAX', 'DR_CLOSE_WARN_DAYS', 'DR_CLOSE_CHUNK', 'DR_CLOSE_CHUNKS_PER_RUN', 'DR_CLOSE_BY']);
+  autoContract_(c);
+  c.stampAutomationError_ = (k, m) => w.errs.push(k + ':' + m); c.clearAutomationError_ = (k) => w.errs.push('clear ' + k);
+  w.c = c; w.sh = sh;
+  w.st = (id) => { const r = sh.grid.filter((x) => x[DR1_DR.REQ_ID] === id)[0]; return [r[DR1_DR.STATUS], r[DR1_DR.RESOLVED_VIA], r[DR1_DR.RESOLVED_BY]].join('|'); };
+  return w;
+};
+const bARow_ = (id, daysAgo, o) => Object.assign({ REQ_ID: id, BY_ID: 'E1', TO_DEPT: 'Billing', STATUS: 'open', CREATED_AT: bAIso_(daysAgo), LABEL: 'Secret Patient' }, o || {});
+
+test('28post Batch A: which requests an age closes — counted from the send, or a later reopen or reply; never an urgent one, one whose reply waits for a person, one with no readable date, or one not open (driven)', () => {
+  const w = bAWorld_([bARow_('old', 31), bARow_('young', 29), bARow_('urg', 90), bARow_('look', 90, { REPLY_VERDICT: 'needs-look', REPLIED_AT: bAIso_(60) }), bARow_('kept', 90, { REPLY_VERDICT: 'kept-open', REPLIED_AT: bAIso_(3) }),
+    bARow_('again', 90, { REOPENED_AT: bAIso_(5) }), bARow_('nodate', 90, { CREATED_AT: '' }), bARow_('done', 90, { STATUS: 'resolved', RESOLVED_VIA: 'app' }), bARow_('ship', 45, { TO_DEPT: 'Shipping' })], { urgent: { urg: true } });
+  const plan = hJ(w.c.drClosePlan_(w.sh.grid.slice(1), 30, w.urgent, bA_NOW));
+  assert.deepStrictEqual(plan.close.map((x) => x.id + '@' + x.rowIndex), ['old@2', 'ship@10']);
+  assert.deepStrictEqual([plan.byDept, plan.urgent, plan.waiting], [[{ dept: 'Billing', n: 1 }, { dept: 'Shipping', n: 1 }], 1, 1], 'what stays open, and why');
+  assert.strictEqual(w.c.drClosePlan_(w.sh.grid.slice(1), 0, {}, bA_NOW).close.length, 0, 'off closes nothing');
+  // The warning is the same rule.
+  const left = (d, o) => w.c.drClosesInDays_(w.c.drCloseAtMs_(dr1Row_(bARow_('x', d, o)), 30, {}), bA_NOW);
+  assert.deepStrictEqual([left(20), left(25), left(27), left(29.5), left(30), left(40), left(29, { REPLY_VERDICT: 'needs-look' })], [null, 5, 3, 1, 0, 0, null]);
+});
+
+test('28post Batch A: the nightly job closes them as "no confirmation" — under the lock, judged from rows read inside it, Status written last, audited by id only, in chunks; off, an unreadable setting and unread urgent marks close nothing (driven)', () => {
+  let w = bAWorld_([bARow_('a', 31), bARow_('b', 40), bARow_('c', 2), bARow_('late', 50)]);
+  w.onLock = (sh) => { sh.grid[4][DR1_DR.STATUS] = 'resolved'; sh.grid[4][DR1_DR.RESOLVED_VIA] = 'reply'; };   // answered a moment before
+  let r = hJ(w.c.closeExpiredDeptRequests());
+  assert.deepStrictEqual([r.closed, r.left, r.outcome.status], [2, 0, 'ok']);
+  assert.deepStrictEqual(['a', 'b', 'c', 'late'].map(w.st), ['resolved|expired|Team Tools (automatic)', 'resolved|expired|Team Tools (automatic)', 'open||', 'resolved|reply|'], 'THE CASE: the one answered while the job waited keeps its answer');
+  assert.deepStrictEqual(w.log, ['gate', 'lock', 'write I', 'write J', 'write M', 'write H', 'flush', 'bump', 'unlock', 'audit', 'audit'], 'gate first; Status (H) last; the audit after the lock');
+  assert.deepStrictEqual(w.audits, [['SYSTEM', 'DeptRequestsClosed', 'days=30; closed=2; reqIds=a,b'], ['SYSTEM', 'DeptRequestAutoClose', 'days=30; closed=2; left=0']]);
+  assert.ok(!/Patient/.test(JSON.stringify(w.audits)), 'ids only');
+  // A failed write leaves them open.
+  w = bAWorld_([bARow_('a', 31)]); w.failCol = 'M';
+  r = hJ(w.c.closeExpiredDeptRequests());
+  assert.ok(r.outcome.status === 'failed' && w.st('a').indexOf('open|') === 0 && !w.held, JSON.stringify(r));
+  // Off; a stored value nobody could have saved; marks that cannot be read.
+  w = bAWorld_([bARow_('a', 99)], { props: { DR_AUTO_CLOSE_DAYS: '0' } });
+  assert.deepStrictEqual([hJ(w.c.closeExpiredDeptRequests()).outcome.status, w.st('a')], ['ok', 'open||']);
+  w = bAWorld_([bARow_('a', 99)], { props: { DR_AUTO_CLOSE_DAYS: 'thirty' } });
+  assert.ok(hJ(w.c.closeExpiredDeptRequests()).outcome.status === 'failed' && w.st('a') === 'open||' && /^DeptRequestAutoClose:.*set it again in Admin/.test(w.errs.join('\n')), w.errs.join());
+  w = bAWorld_([bARow_('a', 99)]); w.urgentThrows = true;
+  assert.ok(hJ(w.c.closeExpiredDeptRequests()).outcome.status === 'failed' && w.st('a') === 'open||', 'an urgent request is never closed because its mark was unreadable');
+  // More than a chunk: two locks, everything closed.
+  w = bAWorld_(Array.from({ length: 450 }, (_, i) => bARow_('q' + i, 60)));
+  r = hJ(w.c.closeExpiredDeptRequests());
+  assert.deepStrictEqual([r.closed, w.log.filter((x) => x === 'lock').length, w.sh.grid.slice(1).every((x) => x[DR1_DR.STATUS] === 'resolved')], [450, 2, true]);
+  assert.ok(/runNightlyPurges:\s*\[[^\]]*'closeExpiredDeptRequests'[^\]]*'purgeArchivedCallNotes'\]/.test(stripJsComments_(serverSource())), 'it rides the nightly group, before the job that must stay last');
+});
+
+test('28post Batch A: the managers\' clean-up — refused to a rep and for an age outside 30–365 before anything is read; the count writes nothing; each press closes one chunk and says what is left; the setting is an admin\'s and a clash refuses (driven)', () => {
+  const w = bAWorld_(Array.from({ length: 310 }, (_, i) => bARow_('q' + i, 60)).concat([bARow_('u', 90)]), { urgent: { u: true } });
+  let p = hJ(w.c.previewOldDeptRequests('30'));
+  assert.deepStrictEqual([p.days, p.count, p.byDept, p.urgent, w.log], [30, 310, [{ dept: 'Billing', n: 310 }], 1, []], 'nothing locked or written');
+  assert.deepStrictEqual(hJ(w.c.closeOldDeptRequests('30')), { success: true, closed: 300, left: 10 });
+  assert.deepStrictEqual(hJ(w.c.closeOldDeptRequests('30')), { success: true, closed: 10, left: 0 });
+  assert.strictEqual(w.st('q0'), 'resolved|expired|mia@x', 'who pressed it');
+  assert.strictEqual(w.st('u'), 'open||');
+  ['', '29', '366', '30.5', '-40', 'abc', null].forEach((d) => assert.ok(/whole number of days from 30 to 365/.test(w.c.closeOldDeptRequests(d).error) && /whole number/.test(w.c.previewOldDeptRequests(d).error), String(d)));
+  assert.ok(w.c.closeOldDeptRequests('0').error, '0 would close everything');
+  // The setting.
+  assert.deepStrictEqual(hJ(w.c.saveDeptAutoClose('45', {})), { success: true, days: 45, stamp: 's2' });
+  assert.deepStrictEqual(hJ(w.c.drAutoCloseDays_()), { days: 45, source: 'stored', unreadable: false });
+  assert.strictEqual(hJ(w.c.saveDeptAutoClose('0', {})).days, 0);
+  assert.strictEqual(w.c.drAutoCloseDays_().days, 0, 'off is off, not the default');
+  assert.ok(/or 0 to turn it off/.test(w.c.saveDeptAutoClose('7', {}).error) && w.props.DR_AUTO_CLOSE_DAYS === '0', 'never under the days a reply is still read for');
+  w.refuse = true;
+  assert.ok(w.c.saveDeptAutoClose('60', {}).conflict && w.props.DR_AUTO_CLOSE_DAYS === '0');
+  w.emp = { id: 'E1', isManager: false };
+  assert.deepStrictEqual([w.c.previewOldDeptRequests('30').error, w.c.closeOldDeptRequests('30').error, w.c.saveDeptAutoClose('30').error], ['Manager access required.', 'Manager access required.', 'Admin access required.']);
+});
+
+test('28post Batch A: one closed for its age is never counted as resolved, by hand or timed — server folds, page figures, note states — and the department\'s late answer still resolves it (driven)', () => {
+  const s = vm.createContext({ Object, Array, Math, String, Number, getDeptRequestSla_: () => 2 });
+  ['drSplitDepts_', 'medianWhole_', 'drDeptStats_', 'drTeamKpis_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), s));
+  const items = [{ toDept: 'Billing', status: 'resolved', resolvedVia: 'expired', elapsedMin: null }, { toDept: 'Billing', status: 'resolved', resolvedVia: 'email', elapsedMin: 30 }, { toDept: 'Billing', status: 'open' }];
+  const b = hJ(s.drDeptStats_(items, {}))[0];
+  assert.deepStrictEqual([b.open, b.resolved, b.unanswered, b.manualResolved, b.untrackedResolved, b.timed, b.medianMinutes], [1, 1, 1, 0, 0, 1, 30]);
+  const k = hJ(s.drTeamKpis_(items));
+  assert.deepStrictEqual([k.open, k.resolved, k.unanswered, k.total, k.manualCount], [1, 1, 1, 3, 0]);
+  const F = 'metrics/script_deptrequests.html', c = vm.createContext({ esc: (x) => String(x), icon: () => '' });
+  ['drUnconfirmed_', 'drUnansweredText_', 'drClosesText_', 'drKpiCounts_', 'drViewItems_', 'drNeedsAttention_'].forEach((f) => vm.runInContext(extractFunction(F, f), c));
+  const mine = hJ(c.drKpiCounts_({ isManager: false, mine: items }));
+  assert.deepStrictEqual([mine.open, mine.resolved, mine.unanswered, mine.total], [1, 1, 1, 3], 'the rep\'s own figures the same');
+  assert.deepStrictEqual([c.drUnansweredText_(0), c.drUnansweredText_(undefined), c.drUnansweredText_(2)], ['', '', ' · 2 closed with no confirmation']);
+  assert.deepStrictEqual([0, 1, 4, null].map((n) => c.drClosesText_({ status: 'open', closesInDays: n })), ['Closes tonight unless the department answers', 'Closes in 1 day unless the department answers', 'Closes in 4 days unless the department answers', '']);
+  assert.strictEqual(c.drClosesText_({ status: 'resolved', closesInDays: 2 }), '');
+  const n = dr1Ctx_({}, ['drNoteStates_']);
+  const notes = hJ(n.drNoteStates_([dr1Row_(bARow_('a', 50, { NOTE_ID: 'n1', STATUS: 'resolved', RESOLVED_VIA: 'expired' }))], {}));
+  assert.ok(!/"n1"/.test(JSON.stringify(notes)), 'its note is not "resolved" — nobody said so: ' + JSON.stringify(notes));
+  // The late answer.
+  const W = b2World_();
+  W.sh.grid[1][DR1_DR.STATUS] = 'resolved'; W.sh.grid[1][DR1_DR.RESOLVED_VIA] = 'expired'; W.sh.grid[1][DR1_DR.RESOLVED_BY] = 'Team Tools (automatic)';
+  const res = hJ(W.c.confirmDeptRequestResolve('R1'));
+  assert.ok(/Marked resolved/.test(res.heading) && W.sh.grid[1][DR1_DR.RESOLVED_VIA] === 'email' && W.sh.grid[1][DR1_DR.RESOLVED_BY] === 'dana@x.com', JSON.stringify(res));
+  assert.ok(/Already resolved/.test(W.c.confirmDeptRequestResolve('R1').heading), 'and once answered it is resolved like any other');
+  assert.ok(/drClosedUnconfirmed_\(hit\.row\)\) \{/.test(stripJsComments_(extractRawFunction('Code.js', 'serveResolvePage_'))), 'the link\'s page offers the button for it');
+});
+
+test('28post Batch A: the past-SLA mail NAMES only what is newly late or urgent and counts the rest per department; nothing new is no mail; the brief carries the same split; a request is newly late once (driven)', () => {
+  const o = (dept, isNew, x) => Object.assign({ dept, label: 'L-' + dept, byName: 'Ann', ageDaysLabel: '3 days', isNew, urgent: false, closesInDays: null }, x || {});
+  const run = (list) => { const mail = [];
+    const c = c28b4Ctx_({}, { managerBriefSuppressionActive_: () => false, getManagerEmails_: () => ['m@x'], deptRequestsOverdueOpen_: () => list, DR_URGENT_SUBJECT: '[URGENT] ',
+      drUrgentWordHtml_: () => '', esc_: (x) => String(x), buildBrandedEmailHtml_: (t, b) => b, appSendMail_: (m) => mail.push(m) });
+    vm.runInContext(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'), c);
+    c.sendDeptRequestReminderDigest();
+    return { mail, rows: c28b4Rows_(c) }; };
+  const old = [o('Billing', false), o('Billing', false, { closesInDays: 2 }), o('Shipping', false)];
+  let r = run([o('Sales', true), o('Billing', false, { urgent: true, label: 'URG' })].concat(old));
+  assert.strictEqual(r.mail.length, 1);
+  [r.mail[0].body, r.mail[0].htmlBody].forEach((t) => {
+    assert.ok(/L-Sales/.test(t) && /URG/.test(t) && !/L-Billing|L-Shipping/.test(t), t);
+    assert.ok(/Also still past SLA from before: 3 — Billing 2 · Shipping 1\. 1 of them will close within 5 days unless the department answers\./.test(t), t);
+  });
+  assert.ok(/They are waiting on the department each was sent to\./.test(r.mail[0].body), 'the department\'s work, not the reader\'s');
+  r = run(old);
+  assert.deepStrictEqual([r.mail.length, r.rows[0].slice(2)], [0, ['empty', 0, 'nothing newly overdue (3 from before)']], 'THE CASE: a backlog alone is not mailed again every morning');
+  // Newly late, once: late now and not at the last mailing.
+  const rows = [0.5, 1.5, 6].map((d, i) => dr1Row_(bARow_('n' + i, d)));
+  const c = dr1Ctx_({ DR_MAX_SCAN: 99, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC' }, Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(bA_NOW); } static now() { return bA_NOW; } },
+    Utilities: { parseDate: (t) => new Date(t.replace(' ', 'T') + ':00Z') }, parseTimestampMs_: (x) => Date.parse(x + 'Z') || 0,
+    getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 24, drUrgentSet_: () => ({}), drAutoCloseDays_: () => ({ days: 30 }),
+    businessMinutesBetween_: (a, b) => (b - a) / 60000, drSlaForToDept_: () => 1, drAgeWorkingDaysLabel_: () => 'x' },
+  ['drCellMs_', 'drSlaStatus_', 'drSlaBizHours_', 'drUrgentFirst_', 'drCloseAtMs_', 'drClosesInDays_', 'drSinceMs_', 'deptRequestsOverdueOpen_'], ['DR_CLOSE_WARN_DAYS']);
+  const since = c.drSinceMs_('2026-12-28', 10);
+  assert.strictEqual(since, Date.parse('2026-12-28T10:00:00Z'));
+  assert.deepStrictEqual(hJ(c.deptRequestsOverdueOpen_(since)).map((x) => x.isNew), [true, false], 'the half-day one is not late; the 1.5-day one became late since; the 6-day one was late already');
+  assert.deepStrictEqual(hJ(c.deptRequestsOverdueOpen_(c.drSinceMs_('', 10))).map((x) => x.isNew), [true, true], 'an unknown last mailing names everything rather than hiding it');
+  const brief = stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'));
+  assert.ok(/drOverdueSplit_\(src\('overdue department requests'/.test(brief) && /deptOlder: drOlderLine_\(deptLate\)/.test(brief));
+  assert.ok(/d\.deptOlder/.test(extractRawFunction('Code.js', 'sendManagerBriefEmail_')));
 });
 
 console.log('\n28post Batch 7 — item pictures in the OOP Order email and its preview (operator 2026-12-22)');

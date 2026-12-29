@@ -396,7 +396,19 @@ function drSlaDaysLabelClient_(days) {
   if (!(d > 0)) return '';
   return d + (d === 1 ? ' working day' : ' working days');
 }
+/** PURE (28post Batch A) — closed for its age, with nobody confirming it was
+ *  done. Its status reads 'resolved' (it is no longer open), but it is never
+ *  counted, coloured or worded as one. */
+function drUnconfirmed_(r) { return !!r && r.status === 'resolved' && r.resolvedVia === 'expired'; }
+function drUnansweredText_(n) { return Number(n) > 0 ? ' · ' + n + ' closed with no confirmation' : ''; }
+/** PURE — "closes in 3 days" on an open request ('' for any other). */
+function drClosesText_(r) {
+  if (!r || r.status === 'resolved' || r.closesInDays == null) return '';
+  return r.closesInDays === 0 ? 'Closes tonight unless the department answers'
+    : 'Closes in ' + r.closesInDays + ' day' + (r.closesInDays === 1 ? '' : 's') + ' unless the department answers';
+}
 function drRowToneCls_(item) {
+  if (drUnconfirmed_(item)) return 'st-closed';
   if (item.status === 'resolved') return 'st-resolved';
   if (item.urgent) return 'st-overdue dr-urgent';   // 28post Batch 3: the red rail, and the row's own red wash
   if (item.slaStatus === 'overdue') return 'st-overdue';
@@ -418,9 +430,9 @@ function drKpiStripHtml_(data) {
   // this element's outerHTML on an in-place resolve, and a note rendered as a
   // SIBLING would accumulate one copy per patch.
   return '<div id="dr-kpi"><div class="telemetry" style="margin-bottom:16px">' +
-    '<div class="tel-cell"><div class="tel-label">Open</div><div class="tel-value ' + (c.open ? 'warn' : '') + '">' + c.open + '</div><div class="tel-sub">awaiting resolution</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Open</div><div class="tel-value ' + (c.open ? 'warn' : '') + '">' + c.open + '</div><div class="tel-sub">waiting on the department</div></div>' +
     '<div class="tel-cell"><div class="tel-label">Overdue</div><div class="tel-value ' + (c.overdue ? 'crit' : '') + '">' + c.overdue + '</div><div class="tel-sub">past their SLA</div></div>' +
-    '<div class="tel-cell"><div class="tel-label">Resolved</div><div class="tel-value success">' + c.resolved + '</div><div class="tel-sub">of ' + c.total + '</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Resolved</div><div class="tel-value success">' + c.resolved + '</div><div class="tel-sub">of ' + c.total + esc(drUnansweredText_(c.unanswered)) + '</div></div>' +
     '<div class="tel-cell"><div class="tel-label">Median</div><div class="tel-value">' + esc(c.medianMin != null ? drFmtMin_(c.medianMin) : '—') + '</div><div class="tel-sub">' +
       esc(c.manualCount ? ('to resolve · ' + c.manualCount + ' marked by hand, not timed') : 'to resolve') + '</div></div>' +
     '</div>' + drBusinessNoteHtml_(data) + '</div>';
@@ -432,10 +444,11 @@ function drKpiStripHtml_(data) {
  *  optimistic resolve patch keeps them exact with no round trip. */
 function drKpiCounts_(data) {
   const t = data && data.isManager && data.teamKpis;
-  if (t) return { scope: 'team', open: t.open, overdue: t.overdue, resolved: t.resolved, total: t.total, medianMin: t.medianMin, manualCount: t.manualCount };
+  if (t) return { scope: 'team', open: t.open, overdue: t.overdue, resolved: t.resolved, total: t.total, unanswered: t.unanswered || 0, medianMin: t.medianMin, manualCount: t.manualCount };
   const mineAll = (data && data.mine) || [];
   const openAll = mineAll.filter(function (r) { return r.status !== 'resolved'; });
-  const resolvedAll = mineAll.filter(function (r) { return r.status === 'resolved'; });
+  // 28post Batch A: one closed for its age is not a resolve.
+  const resolvedAll = mineAll.filter(function (r) { return r.status === 'resolved' && !drUnconfirmed_(r); });
   // Operator 2026-09-10 (note #3): a request resolved with the in-app "Mark
   // resolved" button is NOT a timed reply — the server nulls its elapsedMin,
   // and the optimistic patch leaves the OPEN figure on the row, so the
@@ -454,7 +467,7 @@ function drKpiCounts_(data) {
   const medianMin = !resolvedMins.length ? null
     : (resolvedMins.length % 2 ? resolvedMins[mm] : Math.round((resolvedMins[mm - 1] + resolvedMins[mm]) / 2));
   return { scope: 'mine', open: openAll.length, overdue: openAll.filter(function (r) { return r.slaStatus === 'overdue'; }).length,
-    resolved: resolvedAll.length, total: mineAll.length, medianMin: medianMin, manualCount: manualCount };
+    resolved: resolvedAll.length, total: mineAll.length, unanswered: mineAll.filter(drUnconfirmed_).length, medianMin: medianMin, manualCount: manualCount };
 }
 
 /** 26post R13 — the figures in one line above the list; the cards and the
@@ -468,7 +481,7 @@ function drSumLineHtml_(data) {
     '<b>' + (c.scope === 'team' ? 'Team' : 'Your requests') + '</b>' +
     ' · <span class="' + (c.open ? 'dr-sum-warn' : '') + '">' + n(c.open) + ' open</span>' +
     ' · <span class="' + (c.overdue ? 'dr-sum-crit' : '') + '">' + n(c.overdue) + ' overdue</span>' +
-    ' · ' + n(c.resolved) + ' of ' + n(c.total) + ' resolved' +
+    ' · ' + n(c.resolved) + ' of ' + n(c.total) + ' resolved' + esc(drUnansweredText_(c.unanswered)) +
     ' · median ' + esc(c.medianMin != null ? drFmtMin_(c.medianMin) : '—') + '</span>';
 }
 function drSummaryHtml_(data, inner) {
@@ -507,7 +520,10 @@ function drHeadHtml_(data, compact, withHow) {
       ' Every department email you send from Call Notes is logged here. Resolve a request with its button, or select several and resolve them together; ' +
       'the receiver can also click the “Mark resolved” link in the email. A reply from the department resolves it too (checked hourly) — ' +
       'unless the reply asks a question, holds, refuses or only acknowledges, which puts it under “Replies to check” for you to answer. ' +
-      'An urgent request is listed first and is only resolved with a comment saying how.</div>' : '');
+      'An urgent request is listed first and is only resolved with a comment saying how.' +
+      // 28post Batch A (operator 2026-12-29): whose work a request is, and when it ends by itself.
+      ' Answering a request is the receiving department’s job; the times and SLA figures only show how long that takes.' +
+      (data && data.autoCloseDays ? ' One with no answer for ' + esc(String(data.autoCloseDays)) + ' days closes by itself as “no confirmation” — urgent ones, and replies waiting to be checked, never do.' : '') + '</div>' : '');
 }
 function drToggleHow_(btn) {
   DR_STATE.howOpen = !DR_STATE.howOpen;
@@ -531,9 +547,9 @@ function drToggleSummary_(btn) {
 function drTeamKpiStripHtml_(data, t) {
   const median = t.medianMin != null ? drFmtMin_(t.medianMin) : '—';
   return '<div id="dr-kpi"><div class="telemetry" style="margin-bottom:10px">' +
-    '<div class="tel-cell"><div class="tel-label">Open · team</div><div class="tel-value ' + (t.open ? 'warn' : '') + '">' + t.open + '</div><div class="tel-sub">awaiting resolution</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Open · team</div><div class="tel-value ' + (t.open ? 'warn' : '') + '">' + t.open + '</div><div class="tel-sub">waiting on a department</div></div>' +
     '<div class="tel-cell"><div class="tel-label">Overdue · team</div><div class="tel-value ' + (t.overdue ? 'crit' : '') + '">' + t.overdue + '</div><div class="tel-sub">past their SLA</div></div>' +
-    '<div class="tel-cell"><div class="tel-label">Resolved · team</div><div class="tel-value success">' + t.resolved + '</div><div class="tel-sub">of ' + t.total + '</div></div>' +
+    '<div class="tel-cell"><div class="tel-label">Resolved · team</div><div class="tel-value success">' + t.resolved + '</div><div class="tel-sub">of ' + t.total + esc(drUnansweredText_(t.unanswered)) + '</div></div>' +
     '<div class="tel-cell"><div class="tel-label">Median · team</div><div class="tel-value">' + esc(median) + '</div><div class="tel-sub">' +
       esc(t.manualCount ? ('to resolve · ' + t.manualCount + ' marked by hand, not timed') : 'to resolve') + '</div></div>' +
     '</div><div class="dr-kpi-scope">Team-wide — every tracked request in the loaded window, whoever sent it.</div>' +
@@ -631,9 +647,9 @@ function drRender_(area, data, errorMsg) {
         '<div class="dr-top-stats">' + drMgrStatsHtml_(data) + '</div></div>'
     : strip;
   drSelPrune_(data);   // 26post DR: a selection names only requests still open
-  body = drSummaryHtml_(data, figures) + controls + drListHtml_(data);
+  body = drSummaryHtml_(data, figures) + controls + drCloseOldHtml_(data) + drListHtml_(data);
   // DR1: a manager's Tracker / Audit list switch sits in the head in both modes, so it never moves.
-  area.innerHTML = '<div id="dr-body">' + drHeadHtml_(data, compact, true) + trunc + looks + body + '</div>';
+  area.innerHTML = '<div id="dr-body">' + drHeadHtml_(data, compact, true) + trunc + looks + drClosedMineHtml_(data) + body + '</div>';
   drSelSync_();   // Cycle 28 F25: the bar counts the boxes now on screen
   if (typeof observeReveals === 'function') observeReveals(area);
 }
@@ -669,6 +685,10 @@ function drCardStatusHtml_(item) {
   // calendar gap behind the business-hours headline (operator 2026-08-31).
   const ttl = (item.slaBusiness && item.elapsedWallMin != null)
     ? ' title="' + esc('Wall clock: ' + drFmtMin_(item.elapsedWallMin)) + '"' : '';
+  if (drUnconfirmed_(item)) {
+    return '<span class="sp-task-age" style="color:var(--muted)" title="Nobody confirmed it was done. It is not counted as resolved, and the department can still answer from the link in the email.">' +
+      icon('clock', 12) + ' Closed, no confirmation</span>';
+  }
   if (item.status === 'resolved') {
     // Note #3 — the label says HOW it was resolved, because only an email-link
     // resolve is a timed reply: an in-app "Mark resolved" reads "marked in app",
@@ -867,13 +887,15 @@ function drRequestCardHtml_(item) {
         (item.threadTracked === false ? ' title="Sent before thread tracking: marking it resolved sends no reply on its email"' : '') +
         ' onclick="drResolveClick_(this)">' + icon('check', 12) + ' Mark resolved</button>'
     : '<button type="button" class="sp-more dr-reopen" data-req="' + esc(item.requestId) +
-        '" onclick="drReopenClick_(this)">' + icon('refresh', 12) + ' Mark unresolved</button>';
+        '" onclick="drReopenClick_(this)">' + icon('refresh', 12) + (drUnconfirmed_(item) ? ' Reopen' : ' Mark unresolved') + '</button>';
   // 26post R13: one line on a row — the parts run on with a separator, where
   // the card stacked them with newlines.
   const body = esc(item.createdAt || '') + (item.byName ? ' · ' + esc(item.byName) : '') +
-    (resolved && item.resolvedBy ? ' · Resolved by ' + esc(item.resolvedBy) + (item.resolvedVia === 'reply' ? ' (by reply)' : '') : '') +
+    (drUnconfirmed_(item) ? ' · Closed ' + esc([item.resolvedAt, item.resolvedBy && 'by ' + item.resolvedBy].filter(Boolean).join(' '))
+      : resolved && item.resolvedBy ? ' · Resolved by ' + esc(item.resolvedBy) + (item.resolvedVia === 'reply' ? ' (by reply)' : '') : '') +
     (!resolved && item.replyVerdict === 'needs-look' && item.repliedAt ? ' · Replied ' + esc(item.repliedAt) + ' — check the thread' : '') +
-    (!resolved && item.reopenedAt ? ' · Reopened ' + esc(item.reopenedAt) : '');
+    (!resolved && item.reopenedAt ? ' · Reopened ' + esc(item.reopenedAt) : '') +
+    (drClosesText_(item) ? ' · <span class="dr-closes">' + esc(drClosesText_(item)) + '</span>' : '');
   // Note #6 (operator 2026-09-10): the collapsed card reads like the email's
   // subject — "<update type> · <patient name & TRX>" — so the desk can tell
   // which patient a request is about without opening it. A legacy row ships
@@ -1136,6 +1158,7 @@ function drMgrStatsHtml_(data) {
       '<td class="dr-num">' + s.open + '</td>' +
       overdueCell +
       '<td class="dr-num">' + s.resolved + '</td>' +
+      '<td class="dr-num">' + (s.unanswered || 0) + '</td>' +
       '<td class="dr-num">' + (s.avgMinutes != null ? drFmtMin_(s.avgMinutes) : '—') + '</td>' +
       '<td class="dr-num">' + (s.medianMinutes != null ? drFmtMin_(s.medianMinutes) : '—') + '</td>' +
       '<td class="dr-num">' + drStatsNotTimedCell_(s) + '</td>' +
@@ -1144,6 +1167,7 @@ function drMgrStatsHtml_(data) {
   const statTable = stats.length
     ? '<table class="dr-table"><thead><tr>' +
         '<th>Department</th><th class="dr-num">Open</th><th class="dr-num">Overdue</th><th class="dr-num">Resolved</th>' +
+        '<th class="dr-num" title="Closed because no answer was recorded in time. Not counted as resolved, and not in the times">No answer</th>' +
         '<th class="dr-num">Avg</th><th class="dr-num">Median</th>' +
         '<th class="dr-num" title="Resolved rows that carry no reply time: marked in the app, or logged before resolution tracking recorded how">Not timed</th></tr></thead>' +
         '<tbody>' + statRows + '</tbody></table>' +
@@ -1210,6 +1234,143 @@ function drListHtml_(data) {
     '<div class="dr-reqs">' + html + '</div></div>';
 }
 
+// ── 28post Batch A (operator 2026-12-29): requests nobody answered ─────────
+/** The caller's own requests closed in the last week with no confirmation —
+ *  told, not asked: nothing here is work for the sender. Folded; the cards
+ *  inside are the ordinary ones, with Reopen. */
+function drClosedMineHtml_(data) {
+  const list = (data && data.closedMine) || [];
+  const n = Math.max(list.length, Number(data && data.closedMineTotal) || 0);
+  if (!list.length) return '';
+  const open = !!DR_STATE.closedOpen;
+  return '<div class="dr-note" id="dr-closed-mine">' + icon('clock', 13) + '<div class="dr-closed-main"><span>' +
+      esc(String(n)) + ' of your requests ' + (n === 1 ? 'was' : 'were') + ' closed in the last ' + esc(String(data.reopenDays || 7)) +
+      ' days because the department never confirmed ' + (n === 1 ? 'it' : 'them') + '. Reopen one only if it is still needed. ' +
+      '<button type="button" class="dr-range-showall" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="dr-closed-list" onclick="drToggleClosed_(this)">' +
+        (open ? 'Hide' : 'Show') + '</button></span>' +
+    '<div id="dr-closed-list" class="dr-reqs"' + (open ? '' : ' hidden') + '>' + list.map(drRequestCardHtml_).join('') +
+      drCapNoteHtml_(list.length, n) + '</div></div></div>';
+}
+function drToggleClosed_(btn) {
+  DR_STATE.closedOpen = !DR_STATE.closedOpen;
+  const panel = document.getElementById('dr-closed-list');
+  if (panel) drFoldSet_(panel, DR_STATE.closedOpen);
+  btn.setAttribute('aria-expanded', DR_STATE.closedOpen ? 'true' : 'false');
+  btn.textContent = DR_STATE.closedOpen ? 'Hide' : 'Show';
+}
+
+/** Managers — "Close old requests": choose an age, see how many and whose,
+ *  then close them. The preview is for the age it was asked for: another age
+ *  typed since takes it (and its button) away. `seq` drops a late answer. */
+var DR_CLOSE = { open: false, days: '', preview: null, loading: false, busy: false, done: 0, error: '', seq: 0 };
+var DR_CLOSE_DAYS_SEED = 30;   // the server's DR_AUTO_CLOSE_SEED (pinned)
+function drCloseOldHtml_(data) {
+  if (!data || !data.isManager) return '';
+  const open = DR_CLOSE.open;
+  return '<div class="dr-closeold" id="dr-closeold"><button type="button" class="sp-more" aria-expanded="' + (open ? 'true' : 'false') +
+      '" aria-controls="dr-closeold-body" onclick="drCloseOldToggle_(this)">' + icon('clock', 12) + ' Close old requests</button>' +
+    '<div id="dr-closeold-body" class="dr-section dr-closeold-body"' + (open ? '' : ' hidden') + '>' +
+      '<p class="dr-kpi-scope">Closes requests still open after this long as “no confirmation”. They are not counted as resolved, no email is sent, and each can be reopened.' +
+        (data.autoCloseDays ? ' This also happens by itself each night after ' + esc(String(data.autoCloseDays)) + ' days.' : ' Closing by itself is switched off in Admin → Config.') + '</p>' +
+      '<div class="dr-audit-range"><div class="field"><label for="dr-closeold-days">Older than (days)</label>' +
+        '<input type="number" id="dr-closeold-days" min="30" max="365" step="1" value="' + esc(String(DR_CLOSE.days || DR_CLOSE_DAYS_SEED)) + '" oninput="drCloseOldDays_(this.value)"></div>' +
+        '<button type="button" class="refresh-btn" id="dr-closeold-check" onclick="drCloseOldPreview_()">Check how many</button></div>' +
+      '<div id="dr-closeold-out" aria-live="polite">' + drCloseOldOutHtml_() + '</div></div></div>';
+}
+function drCloseOldOutHtml_() {
+  const s = DR_CLOSE, p = s.preview;
+  const dots = '<span class="lo-dots" aria-hidden="true"><span></span><span></span><span></span></span> ';
+  if (s.busy) return '<p class="dr-closeold-msg">' + dots + 'Closing… ' + esc(String(s.done)) + (p ? ' of ' + esc(String(p.count)) : '') + ' done.</p>';
+  if (s.loading) return '<p class="dr-closeold-msg">' + dots + 'Counting…</p>';
+  if (s.error) return errorStateHtml_(s.error);
+  if (!p) return '';
+  const kept = [];
+  if (p.urgent) kept.push(p.urgent + ' urgent');
+  if (p.waiting) kept.push(p.waiting + ' with a reply waiting to be checked');
+  const keptTxt = kept.length ? '<p class="dr-closeold-msg">Staying open: ' + esc(kept.join(' · ')) + '.</p>' : '';
+  if (!p.count) return '<p class="dr-closeold-msg">Nothing to close: no other open request is older than ' + esc(String(p.days)) + ' days.</p>' + keptTxt;
+  return '<p class="dr-closeold-msg"><b>' + esc(String(p.count)) + '</b> older than ' + esc(String(p.days)) + ' days: ' +
+      (p.byDept || []).map(function (d) { return esc(d.dept) + ' ' + esc(String(d.n)); }).join(' · ') + '.</p>' + keptTxt +
+    '<button type="button" class="btn-modal-ok" id="dr-closeold-go" onclick="drCloseOldGo_()">Close ' + esc(String(p.count)) + ' request' + (p.count === 1 ? '' : 's') + '</button>';
+}
+function drCloseOldPaint_() {
+  const out = document.getElementById('dr-closeold-out');
+  if (out) out.innerHTML = drCloseOldOutHtml_();
+  const inp = document.getElementById('dr-closeold-days'), chk = document.getElementById('dr-closeold-check');
+  if (inp) inp.disabled = DR_CLOSE.busy;
+  if (chk) chk.disabled = DR_CLOSE.busy || DR_CLOSE.loading;
+}
+function drCloseOldToggle_(btn) {
+  DR_CLOSE.open = !DR_CLOSE.open;
+  const body = document.getElementById('dr-closeold-body');
+  if (body) drFoldSet_(body, DR_CLOSE.open);
+  btn.setAttribute('aria-expanded', DR_CLOSE.open ? 'true' : 'false');
+}
+function drCloseOldDays_(v) {
+  DR_CLOSE.days = String(v || '');
+  if (!DR_CLOSE.preview && !DR_CLOSE.loading && !DR_CLOSE.error) return;
+  DR_CLOSE.seq++;
+  DR_CLOSE.preview = null; DR_CLOSE.loading = false; DR_CLOSE.error = '';
+  drCloseOldPaint_();
+}
+function drCloseOldPreview_() {
+  if (DR_CLOSE.busy || DR_CLOSE.loading) return;
+  const inp = document.getElementById('dr-closeold-days');
+  DR_CLOSE.days = String((inp && inp.value) || '').trim();
+  const seq = ++DR_CLOSE.seq;
+  DR_CLOSE.preview = null; DR_CLOSE.error = ''; DR_CLOSE.loading = true;
+  drCloseOldPaint_();
+  const end = function (p, err) {
+    if (seq !== DR_CLOSE.seq) return;   // another age was typed since
+    DR_CLOSE.loading = false; DR_CLOSE.preview = p; DR_CLOSE.error = err || '';
+    drCloseOldPaint_();
+  };
+  google.script.run
+    .withSuccessHandler(function (r) { if (!r || r.error) end(null, (r && r.error) || 'Could not count the old requests.'); else end(r, ''); })
+    .withFailureHandler(function (e) { end(null, (e && e.message) || 'Could not count the old requests.'); })
+    .previewOldDeptRequests(DR_CLOSE.days);
+}
+/** Close them, a chunk per call, until none is left. What was closed before a
+ *  call failed stays closed, and the message says how many. */
+function drCloseOldGo_() {
+  const p = DR_CLOSE.preview;
+  if (!p || !p.count || DR_CLOSE.busy) return;
+  const requestedView = currentView;
+  uiConfirm({
+    title: 'Close ' + p.count + ' request' + (p.count === 1 ? '' : 's') + '?',
+    message: 'Each one is marked closed with no confirmation. No email is sent. They can be reopened one at a time, not all at once.',
+    confirmLabel: 'Close them',
+  }).then(function (ok) {
+    if (!ok || DR_CLOSE.preview !== p || DR_CLOSE.busy) return;
+    DR_CLOSE.busy = true; DR_CLOSE.done = 0;
+    drCloseOldPaint_();
+    const end = function (err) {
+      const n = DR_CLOSE.done;
+      DR_CLOSE.busy = false; DR_CLOSE.preview = null;
+      DR_CLOSE.error = err ? (n ? n + ' closed, then it stopped: ' : '') + err + (n ? ' Check again to close the rest.' : '') : '';
+      if (n) drLocalChange_();
+      if (!err) showToast('Closed ' + n + ' request' + (n === 1 ? '' : 's') + '.', 'toast-success');
+      if (currentView !== requestedView) return;
+      drCloseOldPaint_();
+      const area = getDeptRequestsArea_();
+      if (n && area) enterDeptRequestsView(area);
+    };
+    const next = function () {
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (!r || !r.success) { end((r && r.error) || 'Could not close the requests.'); return; }
+          DR_CLOSE.done += Number(r.closed) || 0;
+          if (r.closed && typeof clkNeedsYouInvalidate_ === 'function') clkNeedsYouInvalidate_();
+          if (r.left > 0 && r.closed > 0) { drCloseOldPaint_(); next(); return; }
+          end('');
+        })
+        .withFailureHandler(function (e) { end((e && e.message) || 'Could not close the requests.'); })
+        .closeOldDeptRequests(p.days);
+    };
+    next();
+  });
+}
+
 // ── In-place resolve (operator 2026-08-24) ─────────────────────────────────
 // Resolving used to re-enter the whole view: full loader, scroll jump, every
 // card re-animating — for a ONE-CARD change. The card now carries its own
@@ -1234,7 +1395,7 @@ function drCardNodes_(id) {
 }
 
 function drFindItem_(id) {
-  const lists = ['mine', 'incoming', 'allOpen', 'recentResolved'];   // 22post D: + Recently resolved
+  const lists = ['mine', 'incoming', 'allOpen', 'recentResolved', 'closedMine'];   // 22post D: + Recently resolved; 28post Batch A: + closed with no confirmation
   for (let i = 0; i < lists.length; i++) {
     const arr = (DR_LAST_DATA && DR_LAST_DATA[lists[i]]) || [];
     for (let j = 0; j < arr.length; j++) {
@@ -1830,10 +1991,15 @@ function drLookAnswerSend_(btn, id, ans, comment) {
 /** 22post D — reopen in the CACHED payload (every list it appears in), so
  *  the quiet refetch below repaints from a truthful last-good. */
 function drApplyReopened_(id) {
+  const d = DR_LAST_DATA;   // 28post Batch A: reopened, it leaves the closed notice at once
+  if (d && d.closedMine && d.closedMine.some(function (r) { return String(r.requestId) === String(id); })) {
+    d.closedMine = d.closedMine.filter(function (r) { return String(r.requestId) !== String(id); });
+    d.closedMineTotal = Math.max(0, (Number(d.closedMineTotal) || 0) - 1);
+  }
   ['mine', 'incoming', 'allOpen', 'recentResolved'].forEach(function (k) {
     ((DR_LAST_DATA && DR_LAST_DATA[k]) || []).forEach(function (r) {
       if (String(r.requestId) === String(id)) {
-        r.status = 'open'; r.resolvedVia = ''; r.resolvedBy = ''; r.replyVerdict = ''; r.replyReason = ''; r.replyReasonLabel = '';
+        r.status = 'open'; r.resolvedVia = ''; r.resolvedBy = ''; r.replyVerdict = ''; r.replyReason = ''; r.replyReasonLabel = ''; r.closesInDays = null;
       }
     });
   });
@@ -1889,7 +2055,7 @@ function drReopenClick_(btn) {
 var DR_AUDIT = { open: false, data: null, loading: false, error: '', seq: 0,
   from: '', to: '', type: '', dept: '', status: '', crm: '' };
 var DR_AUDIT_VIA = { email: 'email link', reply: 'department reply', app: 'in the app',
-  self: 'sender’s own link', copy: 'from a copy' };
+  self: 'sender’s own link', copy: 'from a copy', expired: 'no answer recorded' };
 /** PURE (Node-pinned) — the columns every form of the list shares: the
  *  table, the copied TSV and the CSV. `v(r)` is the plain value. */
 function drAuditColumns_() {
@@ -1900,7 +2066,7 @@ function drAuditColumns_() {
     { key: 'dept', label: 'Department', v: function (r) { return r.toDept || ''; } },
     { key: 'trx', label: 'Patient & TRX', v: function (r) { return r.patientTrx || ''; } },
     { key: 'by', label: 'Sent by', v: function (r) { return r.byName || ''; } },
-    { key: 'status', label: 'Status', v: function (r) { return r.status === 'resolved' ? 'Resolved' : 'Open'; } },
+    { key: 'status', label: 'Status', v: function (r) { return drUnconfirmed_(r) ? 'Closed, no confirmation' : r.status === 'resolved' ? 'Resolved' : 'Open'; } },
     { key: 'resolved', label: 'Resolved', v: function (r) { return r.resolvedIso || ''; } },
     { key: 'resolvedBy', label: 'Resolved by', v: function (r) { return r.resolvedBy || ''; } },
     { key: 'how', label: 'How', v: function (r) { return r.status === 'resolved' ? (DR_AUDIT_VIA[r.resolvedVia] || 'not recorded') : ''; } },
@@ -1921,7 +2087,8 @@ function drAuditFilter_(rows, f) {
     if (type && String(r.type || '').trim().toLowerCase() !== type) return false;
     if (dept && !drDeptsOf_(r).some(function (d) { return d.toLowerCase() === dept; })) return false;
     if (o.status === 'open' && r.status === 'resolved') return false;
-    if (o.status === 'resolved' && r.status !== 'resolved') return false;
+    if (o.status === 'resolved' && (r.status !== 'resolved' || drUnconfirmed_(r))) return false;
+    if (o.status === 'closed' && !drUnconfirmed_(r)) return false;   // 28post Batch A
     if (o.crm === 'checked' && !r.crmChecked) return false;
     if (o.crm === 'unchecked' && r.crmChecked) return false;
     return true;
@@ -2140,7 +2307,7 @@ function drAuditHtml_() {
       (DR_AUDIT.loading ? 'Loading…' : 'Load') + '</button></div>';
   var filters = '<div class="dr-controls">' +
     sel('type', 'Type', types) + sel('dept', 'Department', depts) +
-    sel('status', 'Status', [['', 'Any'], ['open', 'Open'], ['resolved', 'Resolved']]) +
+    sel('status', 'Status', [['', 'Any'], ['open', 'Open'], ['resolved', 'Resolved'], ['closed', 'Closed, no confirmation']]) +
     sel('crm', 'CRM', [['', 'Any'], ['unchecked', 'Not checked'], ['checked', 'Checked']]) +
     '<span class="dr-audit-actions">' +
       '<button type="button" class="refresh-btn" onclick="drAuditCopy_(this)"' + (d ? '' : ' disabled') + '>' + icon('copy', 12) + ' Copy table</button>' +
@@ -2186,6 +2353,14 @@ function drFmtMin_(min) {
     padding: 10px 12px; margin-bottom: 14px; }
   .dr-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; font-size: 10px;
     font-weight: 600; color: var(--muted); background: var(--paper-2); border-radius: 999px; }
+  /* 28post Batch A — requests closed with no confirmation, and the managers' clean-up. */
+  .dr-closed-main { flex: 1 1 auto; min-width: 0; }
+  #dr-closed-mine > svg { flex: none; }
+  .dr-closed-main .dr-reqs { margin-top: 10px; }
+  .dr-closes { color: var(--warning-deep); }
+  .dr-closeold { margin: 0 0 12px; }
+  .dr-closeold-body { margin: 8px 0 0; }
+  .dr-closeold-msg { margin: 10px 0; font-size: 13px; }
   .dr-empty { padding: 18px; text-align: center; font-size: 13px; color: var(--muted);
     background: var(--paper-card); border: 1px dashed var(--line); border-radius: var(--radius-md); }
   /* 22post A-6/A-7 — the sort + date controls, and the manager top row: the

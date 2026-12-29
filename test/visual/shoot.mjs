@@ -647,6 +647,11 @@ const SCENARIOS = [
   // DR1 (operator 2026-11-09): the manager's Audit list — the range, the filters, Copy table / Download CSV and the
   // Checked in CRM boxes (one checked, one row sent before thread tracking); wide, phone (the table's labelled
   // stacked cells) and the pop-out, and one with a type filter applied.
+  // 28post Batch A — closed with no confirmation (opened), and the managers' clean-up with its count.
+  ['deptreq-closed-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "document.querySelector('[aria-controls=dr-closed-list]').click()"],
+  ['deptreq-closed-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "document.querySelector('[aria-controls=dr-closed-list]').click()"],
+  ['deptreq-closeold-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "document.querySelector('[aria-controls=dr-closeold-body]').click();document.getElementById('dr-closeold-check').click()"],
+  ['deptreq-closeold-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "document.querySelector('[aria-controls=dr-closeold-body]').click();document.getElementById('dr-closeold-check').click()"],
   ['deptreq-audit-light-wide', { tool: 'callNotes', tab: 'metricsDeptReq' }, WIDE, 'light', '', "drSetAuditMode_(true)"],
   ['deptreq-audit-dark-mobile', { tool: 'callNotes', tab: 'metricsDeptReq' }, MOBILE, 'dark', '', "drSetAuditMode_(true)"],
   ['deptreq-audit-light-compact', { tool: 'callNotes', tab: 'metricsDeptReq' }, COMPACT, 'light', '?compact=1', "drSetAuditMode_(true)"],
@@ -930,6 +935,7 @@ const SCENARIOS = [
   ['admin-config-pairs-dark-wide',  { tool: 'manage', tab: 'callNotesAdmin' }, WIDE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('spanish', true); }, 400)"],
   // 28post Batch 1 — the KPI colour editor, open.
   ['admin-config-kpi-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('kpi', true); document.querySelector('[data-cfg=\"kpi\"]').scrollIntoView(); }, 400)"],
+  ['admin-config-drclose-light-wide',   { tool: 'manage', tab: 'callNotesAdmin' }, WIDE,   'light', '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('drclose', true); document.querySelector('[data-cfg=\"drclose\"]').scrollIntoView({ block: 'center' }); }, 400)"],
   ['admin-config-kpi-dark-mobile',  { tool: 'manage', tab: 'callNotesAdmin' }, MOBILE, 'dark',  '', "cnAdminTab_('config'); setTimeout(function () { cnCfgToggle_('team', false); cnCfgToggle_('kpi', true); document.querySelector('[data-cfg=\"kpi\"]').scrollIntoView(); }, 400)"],
   ['admin-config-light-half',       { tool: 'manage', tab: 'callNotesAdmin' }, HALF, 'light', '', "cnAdminTab_('config')"],
   // Cycle 28 F92: scrolled, the jump bar sticks BELOW the tool tab strip — it stuck under it (`covered`).

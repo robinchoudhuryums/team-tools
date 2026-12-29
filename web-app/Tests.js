@@ -7000,7 +7000,7 @@ function test_managerGates_rejectNonManager() {
   // net (run.js, F66a) from what each called endpoint writes.
   const GATE_TEST_LIVE_PROPS = [
     'KB_SEARCH_SYNONYMS', 'CN_NOTE_ARCHIVE_DAYS', 'CN_NOTE_RETENTION_DAYS', 'CN_ARCHIVE_RETENTION_DAYS',
-    'VIEW_USAGE_RETENTION_DAYS', 'CLIENT_ERR_RETENTION_DAYS', 'DR_SLA_TARGETS', 'SPANISH_INBOX_MEMBERS', 'QA_MEMBERS',
+    'VIEW_USAGE_RETENTION_DAYS', 'CLIENT_ERR_RETENTION_DAYS', 'DR_SLA_TARGETS', 'DR_AUTO_CLOSE_DAYS', 'SPANISH_INBOX_MEMBERS', 'QA_MEMBERS',
     'SHIFT_BREAK_SCHEDULES', 'QA_SCORECARD_CRITERIA', 'CN_DEPARTMENT_EMAILS', 'CN_STATE_TAX_RATES', 'CN_UPDATE_SUGGESTIONS',
     'CN_EMAIL_TEMPLATES', 'CN_EXTERNAL_LINKS', 'CN_AUTO_TAG_RULES', 'CN_FEATURE_FLAGS', 'INS_PAYOR_NOTE',
     'KB_AI_DAILY_CAP', 'KB_AI_MODEL', 'EMPDOC_LETTERHEADS', 'DASH_TEAM_LAYOUTS', 'KPI_BANDS',
@@ -7045,6 +7045,9 @@ function test_managerGates_rejectNonManager() {
     ['saveRetentionConfig',            function () { return saveRetentionConfig({ archiveDays: 30 }); }],
     ['getDeptRequestSla',              function () { return getDeptRequestSla(); }],
     ['saveDeptRequestSla',             function () { return saveDeptRequestSla({}); }],
+    ['saveDeptAutoClose',              function () { return saveDeptAutoClose(0); }],   // 28post Batch A
+    ['previewOldDeptRequests',         function () { return previewOldDeptRequests(365); }],
+    ['closeOldDeptRequests',           function () { return closeOldDeptRequests(365); }],
     ['saveKpiBands',                   function () { return saveKpiBands({}); }],   // 28post Batch 1
     ['saveSpanishInboxMembers',        function () { return saveSpanishInboxMembers([]); }],
     ['saveQaMembers',                  function () { return saveQaMembers([]); }],   // operator testing note 8
@@ -7188,7 +7191,7 @@ function test_managerGates_rejectNonManager() {
   const ADMIN_GATED = {
     getCallNotesTagTaxonomy: 1, getCallNotesTagTrends: 1, getAdminConfig: 1,
     getRetentionConfig: 1, saveRetentionConfig: 1, saveDepartmentEmails: 1,
-    getDeptRequestSla: 1, saveDeptRequestSla: 1, saveKpiBands: 1, saveSpanishInboxMembers: 1,
+    getDeptRequestSla: 1, saveDeptRequestSla: 1, saveDeptAutoClose: 1, saveKpiBands: 1, saveSpanishInboxMembers: 1,
     saveBreakSchedules: 1, getBreakCoverage: 1,
     saveQaScorecardCriteria: 1, saveQaMembers: 1,
     saveStateTaxRates: 1, saveUpdateSuggestions: 1, getAutomationHealth: 1,

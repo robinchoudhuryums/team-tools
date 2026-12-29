@@ -18852,6 +18852,107 @@ test('FO-26-48 DOM: a handbook or article image that fails says the server\'s ow
 // ═════════════════════════════════════════════════════════════════════════════
 section('26post DR (operator 2026-12-09) — Dept Requests: select several and resolve them together');
 
+test('28post Batch A DOM: requests closed with no confirmation — the sender is TOLD, folded and with Reopen; the card says "Closed, no confirmation", an open one says when it closes; a rep has no clean-up; reopening takes it off the notice (driven)', () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: false });
+  h.read("DR_RANGE.preset = 'all'; DR_VIEW = 'mine'; DR_STATE.closedOpen = false;");
+  const item = (id, extra) => Object.assign({ requestId: id, toDept: 'Billing', label: 'L-' + id, createdAt: 'Nov 27', createdMs: 1000, byName: 'Me', status: 'open', elapsedMin: 30, slaBusiness: true, slaStatus: 'ontime', slaDays: 2 }, extra || {});
+  const gone = item('c1', { status: 'resolved', resolvedVia: 'expired', resolvedBy: 'Team <i>Tools', resolvedAt: 'Dec 27, 2:05 AM', elapsedMin: null });
+  const data = { isManager: false, myDepts: [], departments: ['Billing'], mine: [item('m1', { closesInDays: 3 }), gone], incoming: [], recentResolved: [], recentResolvedTotal: 0, reopenDays: 7,
+    autoCloseDays: 30, closedMine: [gone], closedMineTotal: 24, truncated: false, listCap: 100, mineTotal: 2, incomingTotal: 0 };
+  h.run.respond('getDeptRequests', () => JSON.parse(JSON.stringify(data)));
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const doc = h.window.document, note = doc.getElementById('dr-closed-mine'), list = doc.getElementById('dr-closed-list');
+  assert.ok(/24 of your requests were closed in the last 7 days because the department never confirmed them\. Reopen one only if it is still needed\./.test(note.textContent), note.textContent);
+  assert.ok(list.hidden, 'folded: nothing here is a task');
+  h.window.drToggleClosed_(note.querySelector('button[aria-controls="dr-closed-list"]')); h.flushTimers();
+  assert.ok(!list.hidden && note.querySelector('button[aria-controls]').getAttribute('aria-expanded') === 'true');
+  const card = list.querySelector('.sp-task[data-req="c1"]');
+  assert.ok(card.classList.contains('st-closed') && /Closed, no confirmation/.test(card.textContent) && /Closed Dec 27, 2:05 AM by Team <i>Tools/.test(card.textContent) && !card.querySelector('i'), card.textContent);
+  assert.ok(!/Resolved/.test(card.textContent) && !card.querySelector('.sp-resolve'), 'never worded as resolved');
+  const open = doc.querySelector('#dr-list .sp-task[data-req="m1"]');
+  assert.ok(/Closes in 3 days unless the department answers/.test(open.textContent));
+  assert.ok(!doc.getElementById('dr-closeold'), 'the clean-up is a manager\'s');
+  assert.ok(/closes by itself as “no confirmation”/.test(doc.getElementById('dr-how') ? doc.getElementById('dr-how').textContent : doc.body.textContent));
+  // Reopen: asked for that request, and it leaves the notice.
+  h.read('drReopenClick_')(card.querySelector('.dr-reopen'));
+  assert.deepStrictEqual(Array.from(h.run.pending('reopenDeptRequest').slice(-1)[0].args), ['c1']);
+  h.read('drApplyReopened_')('c1');
+  assert.deepStrictEqual([h.read('DR_LAST_DATA.closedMine.length'), h.read('DR_LAST_DATA.closedMineTotal'), h.read('DR_LAST_DATA.mine[1].status')], [0, 23, 'open']);
+  h.read("DR_VIEW = ''; DR_LAST_DATA = null; DR_STATE.entry = null; DR_STATE.closedOpen = false;");
+});
+test('28post Batch A DOM: a manager\'s "Close old requests" — the count is asked for the age typed and a new age takes it away; nothing is closed without the confirm; it closes chunk by chunk with the running count; a failure part-way says how many were closed (driven)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true });
+  let reads = 0;
+  h.run.respond('getDeptRequests', () => { reads++; return { isManager: true, myDepts: [], departments: [], mine: [], incoming: [], allOpen: [], recentResolved: [], reopenDays: 7, autoCloseDays: 30, closedMine: [], closedMineTotal: 0, listCap: 100, teamKpis: { open: 0, overdue: 0, resolved: 0, total: 0 }, deptStats: [] }; });
+  h.window.enterTool('callNotes', 'metricsDeptReq');
+  h.flushTimers();
+  const doc = h.window.document, $ = (id) => doc.getElementById(id);
+  assert.ok($('dr-closeold-body').hidden, 'folded until asked for');
+  h.window.drCloseOldToggle_(doc.querySelector('[aria-controls="dr-closeold-body"]')); h.flushTimers();
+  assert.ok(!$('dr-closeold-body').hidden && $('dr-closeold-days').value === '30' && !$('dr-closeold-go'), 'no close button before a count');
+  const type = (v) => { $('dr-closeold-days').value = v; h.window.drCloseOldDays_(v); };
+  const count = (n) => ({ days: 45, count: n, byDept: [{ dept: 'Bill<b>ing', n: 2 }, { dept: 'Shipping', n: 1 }], urgent: 2, waiting: 1 });
+  type('45'); h.window.drCloseOldPreview_();
+  assert.ok($('dr-closeold-check').disabled && /Counting/.test($('dr-closeold-out').textContent));
+  assert.deepStrictEqual(Array.from(h.run.pending('previewOldDeptRequests').slice(-1)[0].args), ['45']);
+  type('60');   // changed while it was counting: the late answer is for another age
+  h.run.flushSuccess(count(3), 'previewOldDeptRequests');
+  assert.ok(!$('dr-closeold-go') && !$('dr-closeold-check').disabled, 'THE CASE: a count for 45 days is never offered under 60');
+  type('45'); h.window.drCloseOldPreview_(); h.run.flushSuccess(count(3), 'previewOldDeptRequests');
+  const out = $('dr-closeold-out');
+  assert.ok(/3 older than 45 days: Bill<b>ing 2 · Shipping 1\./.test(out.textContent) && /Staying open: 2 urgent · 1 with a reply waiting to be checked\./.test(out.textContent), out.textContent);
+  // Declined: nothing sent.
+  h.window.drCloseOldGo_(); await tick();
+  h.click(h.$('.ui-dialog-cancel')); await tick(); h.flushTimers(); await tick();
+  assert.strictEqual(h.run.calls.filter((c) => c.method === 'closeOldDeptRequests').length, 0);
+  // Confirmed: chunk by chunk.
+  const yes = async () => { h.window.drCloseOldGo_(); await tick(); assert.ok(/Close 3 requests\?/.test(h.$('.ui-dialog').textContent)); h.click(h.$('.ui-dialog-ok')); await tick(); h.flushTimers(); await tick(); };
+  await yes();
+  assert.ok(/0 of 3 done/.test($('dr-closeold-out').textContent) && !$('dr-closeold-go') && $('dr-closeold-days').disabled, 'busy, and it cannot be pressed twice');
+  h.run.flushSuccess({ success: true, closed: 2, left: 1 }, 'closeOldDeptRequests');
+  assert.ok(/2 of 3 done/.test($('dr-closeold-out').textContent));
+  const was = reads;
+  h.run.flushSuccess({ success: true, closed: 1, left: 0 }, 'closeOldDeptRequests'); h.flushTimers();
+  assert.deepStrictEqual(h.run.calls.filter((c) => c.method === 'closeOldDeptRequests').map((c) => Array.from(c.args)[0]), [45, 45]);
+  assert.ok(reads > was && !$('dr-closeold-go') && !$('dr-closeold-days').disabled, 'done: the page is read again');
+  // Part-way failure.
+  h.window.drCloseOldPreview_(); h.run.flushSuccess(count(3), 'previewOldDeptRequests'); await yes();
+  h.run.flushSuccess({ success: true, closed: 2, left: 1 }, 'closeOldDeptRequests');
+  h.run.flushFailure(new Error('Lock timeout'), 'closeOldDeptRequests'); h.flushTimers();
+  assert.ok(/2 closed, then it stopped: Lock timeout Check again to close the rest\./.test($('dr-closeold-out').textContent), $('dr-closeold-out').textContent);
+  h.read("DR_VIEW = ''; DR_LAST_DATA = null; DR_STATE.entry = null; DR_CLOSE.open = false; DR_CLOSE.error = ''; DR_CLOSE.days = '';");
+});
+test('28post Batch A DOM: Admin → Config — the closing card says what is in force, sends the number with the page\'s own baseline, keeps what was typed when refused, and an unreadable setting is said, never shown as the default (driven)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  const cfg = (dc) => ({ departmentEmails: {}, stateTaxRates: {}, updateSuggestions: {}, defaultSuggestions: [], emailTemplates: [], externalLinks: [], autoTagRules: [], spanishMembers: [], qaMembers: [], breakSchedules: {},
+    qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {} }, deptAutoClose: Object.assign({ seed: 30, min: 30, max: 365 }, dc), cfgStamps: { deptAutoClose: 'c1' }, featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: null });
+  h.read('CN_STATE.cfgOpen = { drclose: true }; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => cfg({ days: 30, unreadable: false }));
+  h.window.enterTool('manage', 'callNotesAdmin'); h.flushTimers(); await tick(); await tick();
+  const doc = h.window.document, card = doc.querySelector('.cn-cfg-card[data-cfg="drclose"]'), inp = doc.getElementById('cn-admin-drclose-days');
+  assert.ok(/After 30 days with no answer/.test(card.querySelector('.cn-cfg-sum').textContent) && inp.value === '30' && card.querySelector('label[for="cn-admin-drclose-days"]'));
+  inp.value = '7'; inp.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  assert.ok(!card.querySelector('.cn-cfg-dirty').hidden);
+  doc.getElementById('cn-admin-save-drclose').click();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(h.run.pending('saveDeptAutoClose').slice(-1)[0].args)), ['7', { stamp: 'c1', value: null }]);
+  h.run.flushSuccess({ success: false, error: 'Enter a whole number' }, 'saveDeptAutoClose');
+  assert.ok(inp.value === '7' && !card.querySelector('.cn-cfg-dirty').hidden, 'refused: still typed, still unsaved');
+  inp.value = '60'; doc.getElementById('cn-admin-save-drclose').click();
+  h.run.flushSuccess({ success: true, days: 60, stamp: 'c2' }, 'saveDeptAutoClose');
+  assert.ok(card.querySelector('.cn-cfg-dirty').hidden);
+  doc.getElementById('cn-admin-save-drclose').click();
+  assert.strictEqual(h.run.pending('saveDeptAutoClose').slice(-1)[0].args[1].stamp, 'c2', 'a second save is not refused as someone else\'s change');
+  const s = h.read('cnCfgSummary_');
+  assert.deepStrictEqual([s('drclose', cfg({ days: 0 })).text, s('drclose', cfg({ days: 0, unreadable: true })).tone], ['Off', 'warn']);
+  assert.ok(/could not be read, so nothing closes/.test(h.read('cnDeptCloseHtml_')({ days: 0, unreadable: true, min: 30, max: 365 })) && /value=""/.test(h.read('cnDeptCloseHtml_')({ days: 0, unreadable: true })));
+});
 test('26post DR DOM: a box on every open request; Select all shown takes only what is visible (never a request in a closed fold); Resolve selected asks, sends ONE call, and the resolved requests flip in place while a request it could not resolve stays selected and is NAMED in a notice; the head is one row and "How tracking works" folds', async () => {
   const h = boot();
   h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
