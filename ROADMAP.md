@@ -47,6 +47,7 @@ instance and run the editor suite nightly.**
 | RM-7 | The QA queue: paging, a search, and a Deleted view (scan, G1). | Cycle 28 (F46, F47) opens any recording by its id and says when the list was cut; a manager still cannot browse or search past the newest 200, or find a deleted recording except through the Log. | M | open |
 | RM-8 | One helper for every payload a rep is sent, with a derived pin (scan, ST3). | g33 broke three times by copy-then-delete. Cycle 28 (F29) made the Stats team figures an allow-list behind a floor of three people; the other rep payloads are not held to one. | S–M | open |
 | RM-9 | One "act on what you saw" rule for presses (scan, ST5). | The six cases it was proposed for (F3, F6, F15, F22, F24, F25) were each fixed on their own in Cycle 28, so it is now about the next one, not a live fault. Weigh it when a new case appears. | M | open |
+| RM-10 | RingCentral's AI QA results beside our own reviews (operator 2026-12-29). | A manager imports its CSV; each row is matched to a recording by extension, call time and phone number, and the AI score is shown beside the scorecard, never mixed into it. Rows that match nothing are listed, not guessed. Waits for a sample export with names and numbers replaced. | M | open |
 
 ## Tier 3 — Long-term (months+)
 

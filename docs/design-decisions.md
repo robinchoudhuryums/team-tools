@@ -8734,6 +8734,30 @@ pick them up without re-deriving the context.
   - **Not in the drop list.** Finding damage reads the mailbox, up to 40 MB for one recording; a dropped month of recordings would read it for every one. The drop list still says "already in the queue", and the player's message says where to go.
   - INV-631, S286.
 
+- <a id="p28-ba"></a>**28post Batch A: a Dept Request nobody answers closes by itself after 30 days, as "no confirmation" (operator 2026-12-29).**
+  The daily past-SLA email listed every late request, every day, and nothing
+  ended one that was never answered, so it only grew.
+  - **Closed is not resolved.** Status says `resolved`, so every reader already
+    treats it as over; ResolvedVia says `expired`, and every figure counts it
+    apart. A new Status word would have had to be taught to each reader, and
+    one that missed it would have shown the request as open.
+  - **It is the department's work.** The operator: the receiving department
+    answers a request, not its sender, and the SLA figures are for visibility.
+    So a closing is told to the sender on the page, folded, and is never a task
+    on Needs you; the email says who is being waited on.
+  - **Never closed:** an urgent request, and one whose reply is held for a
+    person — the department did answer (g159). Marks that cannot be read, or a
+    setting that is not a number, close nothing.
+  - **Not under 30 days.** The hourly reply check reads a request's replies for
+    30 days; closing sooner would shut one that could still resolve itself.
+  - **The email names what is new.** Newly late since the last mailing, and
+    urgent ones; the rest are one line of counts. The mark is the previous
+    workday at the mailing hour, so a late run may name one twice, never skip it.
+  - **The clean-up is a button, not a migration.** A manager sees the count per
+    department first; it closes 300 a call and the page asks again until none is left.
+  - **Known limits:** a re-send of the same note keeps the first send's date
+    (FO-28-91); a mailing that fails is not repeated, so what became late that
+    day is counted the next morning, not named (FO-28-92).
 - <a id="p26-r8"></a>**26post R8: the missed clock-out alert in the managers' morning, the handbook's reminders on workdays, assignment → resolution time for managers, a member's first name in a thank-you, a Q43 entry that is not neurological offered out, and Sync from Drive only where it can run (operator 2026-12-03 — FO-26-32, -31, -36, -46, -21 and the Spanish courtesy names).**
   - **The alert's hour is the managers' (FO-26-32).** `sendDailyMissedPunchAlerts`
     ran at 6 am IST — the managers' previous evening. Its trigger now runs at

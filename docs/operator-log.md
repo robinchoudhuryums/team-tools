@@ -11,6 +11,13 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-29 — 28post Batch A (Dept Requests nobody answered)
+
+Adds one OPTIONAL setting, `DR_AUTO_CLOSE_DAYS` (Admin → Config → Closing unanswered Dept Requests; 30 when unset). No trigger to install. Only Team Tools needs a push and a New version. **What people will notice:**
+- **The first night after the deploy closes every open request older than 30 days**, up to 3,000 a night, urgent ones and replies waiting to be checked excepted. To look at the count first, a manager opens Dept Requests → Close old requests and presses "Check how many"; to stop it, save 0 in Config before 2 am.
+- Those requests read "Closed, no confirmation". They are not counted as resolved, no email goes out about them, and each can be reopened. The department's old resolve link still works.
+- The past-SLA email lists only what became late since the last one, and urgent requests; the rest are one line of counts. On a morning with nothing new it is not sent.
+
 ## 2026-12-29 — FO-28-90 (the tour's version 3)
 
 Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:** the first time each person opens Team Tools after the deploy, a short "What's new" tour starts by itself, once — five stops for a rep, up to nine for a manager. They can skip it. Someone who has never taken the tour gets the full one. Test the features first if you want to: nothing about the tour changes until this is deployed.

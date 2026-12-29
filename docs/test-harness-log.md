@@ -5839,3 +5839,9 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **The engine's functions are driven over a fake page** with a list of positions and a clock: still moving, never still, grown during the scroll, the end of the page, pushed down later.
 - **Every bold name in a stop is looked up in the app's source, comments removed.** Bold is how a stop names a button or a tab, so a renamed one fails here.
 - The bare-class ratchet reads any `.name … {` as a style rule, a step's selector included: `.ny-card` in the tour made it look styled.
+
+## 28post Batch A — closing Dept Requests nobody answered (2026-12-29)
+
+- `bAWorld_` drives the real closing code over the grid sheet with a `getRangeList`, a lock that changes a row as it is taken, and a clock fixed at one moment. It logs every write by column, so "Status last" and "inside the lock" are read off the log.
+- `autoContract_` now loads the past-SLA mail's split (`drOverdueSplit_`, `drOlderLine_`). A fixture's overdue request needs `isNew: true` to be named; without it the mail only counts it.
+- An inline `onclick` does not run on `.click()` in the DOM harness: call the handler with its button, as the other Dept Requests drives do.
