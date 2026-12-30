@@ -3079,3 +3079,9 @@ says how many (and how many are open), with **Show all loaded**.
      button under it. The old pieces stay until the whole file is stored
      again; then the recording changes over to the new ones, with its review
      as it was (INV-631).
+     **28post follow-ons Batch 2 (2026-12-30) — older recordings.** The Log
+     knows the recording behind every entry it ships and offers the caller's
+     older unfinished ones; Stats says which recordings it counts once there
+     are more than the newest 2,000; a deleted recording's audio is refused by
+     the server too; audio stored without its mailbox label is said so on the
+     upload list (INV-637).

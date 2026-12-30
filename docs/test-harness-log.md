@@ -5872,3 +5872,10 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - **Node:** "28post badge notes" drives which badges a holder is told of (by when each was given, 31 days at most); "test accounts" drives the roster reader from the sheet and from the cache, with the suite's flag absent, off and on. Seven breaks on purpose, each caught. **DOM:** "28post badge notes DOM" drives the note, dismissing it, and an old dismissal still counting.
 - **A driven job needs every helper it calls.** Wrapping `checkOpenPunches`'s roster read turned the cycle 25 E2 drive red with "Cannot read properties of undefined": its context extracts the job's helpers by name, and the new one was not on the list. The job catches its own error, so the message said nothing about a missing function. Add a new helper to each such list.
 - **The visual fixture** gained `?awards=news|one|none` and `badges-dash-one-light-wide`.
+
+## 28post follow-ons Batch 2 — QA, Dept Requests and Spanish (2026-12-30)
+
+- `fo2Ctx_` is the QA store with the real Log, Stats, audio and exemption readers over `qa6Ctx_`; `scan` and `cardScan` set the two tails. It fetches rows with no run gap: at the real gap an older assignment came back as a wanted row's neighbour, and a break on its own test was not caught.
+- A `const` loaded into a sandbox cannot be changed by setting it on the context: `c.QA_ROW_RUN_GAP = 0` did nothing, quietly. Wrap the function that reads it.
+- The Spanish resolve tests judge a thread by the real open-request rule (`fo76Names_`), over a walk where every message is a request (`fo76Walks_`). They used to stub that rule open and the removed one shut.
+- `qa-stats-older-light-mobile` and `qa-upload-unlabelled-dark-mobile` draw the two new sentences. No fixture carries `truncated` for QA any more.

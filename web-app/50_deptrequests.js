@@ -758,7 +758,11 @@ function drBulkReplyTally_(outcomes) {
  *  four single-cell writes, a cache bump and an audit append, up to fifty
  *  times, while every punch and note save waited. The cache is bumped once,
  *  each sender's list once, and the audit rows are appended after the lock.
- *  A run whose write throws names ITS requests in `failed`; the others stand. */
+ *  A run whose write throws names ITS requests in `failed`; the others stand.
+ *  FO-28-15: Status, ResolvedAt and ResolvedBy are ONE block, written last, so
+ *  the most a failed run can leave on an open row is ResolvedVia — which every
+ *  reader asks for only once the Status says resolved, and the next resolve
+ *  writes over. */
 function resolveDeptRequests(requestIds) {
   try {
     const emp = getEmployeeInfo_();
@@ -812,18 +816,23 @@ function resolveDeptRequests(requestIds) {
         Object.keys(senders).forEach(function (id) { if (id) pendingTasksBust_(id); });   // F4 — each SENDER's Needs-you list, once
       }
     } finally { lock.releaseLock(); }
-    // Each request's own audit row — the single resolve's, appended after the lock.
+    // FO-28-15: the bulk row FIRST — ONE append naming every request it
+    // resolved. A run cut off after the write left resolved requests the audit
+    // trail said nothing about; now only this one append can be missed. It no
+    // longer carries the replies' count (they are not sent yet): each reply that
+    // is tried has its own DeptRequestResolvedReply row.
+    if (resolved.length) {
+      try { writeAuditLog_(emp, 'DeptRequestResolveBulk', '', '', false, 0,
+        'resolved=' + resolved.length + ' already=' + already.length + ' failed=' + failed.length +
+        ' reqIds=' + resolved.join(','), byEmail); } catch (e) {}
+    }
+    // Then each request's own audit row — the single resolve's, after the lock.
     toAudit.forEach(function (t) {
       try { writeAuditLog_({ id: t.row[DR.BY_ID], name: t.row[DR.BY_NAME] }, 'DeptRequestResolved',
         '', '', false, 0, drResolveAuditNote_(t.id, byEmail, 'app'), byEmail || ''); } catch (e) {}
     });
     const byLabel = drResolverLabel_(emp.name, byEmail);
     const replies = drBulkReplyTally_(toReply.map(function (res) { return drSendResolvedReply_(res, byLabel); }));
-    if (resolved.length) {
-      try { writeAuditLog_(emp, 'DeptRequestResolveBulk', '', '', false, 0,
-        'resolved=' + resolved.length + ' already=' + already.length + ' failed=' + failed.length +
-        ' replies=' + replies.sent + ' reqIds=' + resolved.join(','), byEmail); } catch (e) {}
-    }
     pendingTasksBust_(emp.id);   // F4 — the acting rep's own Needs-you list (each sender's is busted by the writer)
     return { success: true, resolved: resolved, already: already, failed: failed, replies: replies };
   } catch (err) { return { error: 'Resolve failed: ' + err.message }; }
@@ -1557,7 +1566,7 @@ function getDeptRequests() {
         // the same value a padded/mixed-case cell would otherwise split.
         status: status, resolvedAt: fmtTs(resolvedMs),
         urgent: !!urgentSet[String(r[DR.REQ_ID]).trim()],   // 28post Batch 3: marked, listed first, resolved with a comment
-        resolvedBy: String(r[DR.RESOLVED_BY] || ''), label: String(r[DR.LABEL] || ''),
+        resolvedBy: isResolved ? String(r[DR.RESOLVED_BY] || '') : '', label: String(r[DR.LABEL] || ''),
         // Operator testing note 6: the collapsed card's subject is
         // "<label> · <patient & trx>" — a legacy row reads '' and renders
         // the label alone (the client guards on it).

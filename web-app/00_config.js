@@ -3693,6 +3693,8 @@ const QA_RESTORE_HELD = 'This recording still has its audio.';
 // unshare and a release do (INV-468: what only withdraws).
 const QA_DELETED_FROZEN = 'This recording was deleted from the QA queue, so its review is closed \u2014 no score or comment can be added. What was recorded is kept.';
 const QA_DELETED_AGENT_NOTE = 'This recording was deleted from the QA queue, so it is no longer played here. The review itself is kept.';
+// FO-28-34: what the reviewer's playback answers for a recording a manager deleted.
+const QA_DELETED_AUDIO_MSG = 'A manager deleted this recording from the queue, so its audio is not played. Its review is kept.';
 // F50 (Cycle 28) — what can actually be done about stored audio that cannot be
 // played. X5 (operator 2026-12-28): it is replaced in place, from the open
 // review — before that the only route was to delete the recording and drop the
@@ -3713,7 +3715,6 @@ const QA_EXEMPTIONS_TAB = 'QaExemptions';
 const QA_EXEMPTIONS_HEADERS = ['EmpName', 'Period', 'GrantedBy', 'GrantedMs', 'Active'];
 const QAE = { EMP_NAME: 0, PERIOD: 1, GRANTED_BY: 2, GRANTED_MS: 3, ACTIVE: 4 };
 const QA_EXEMPTIONS_TEXT_IDX = [QAE.EMP_NAME, QAE.PERIOD, QAE.GRANTED_BY];
-const QA_EXEMPTIONS_SCAN = 2000;
 const QA_EXEMPT_AVG_MIN = 4.5;        // eligibility: avg ≥ 4.5 this period AND last
 const QA_EXEMPT_CRIT_MIN = 4;         // eligibility: no criterion under 4 in either period
 const QA_MY_REVIEWS_CAP = 50;         // agent-facing list cap (newest shared first)
@@ -3728,7 +3729,7 @@ const QA_SCORECARDS_TAB = 'QaScorecards';
 const QA_SCORECARDS_HEADERS = ['ScorecardId', 'FileId', 'ReviewerEmpId', 'ReviewerName', 'RatingsJson', 'Notes', 'CreatedMs'];
 const QSC = { ID: 0, FILE_ID: 1, EMP_ID: 2, EMP_NAME: 3, RATINGS: 4, NOTES: 5, CREATED_MS: 6 };
 const QA_SCORECARDS_TEXT_IDX = [QSC.NOTES];
-const QA_SCORECARDS_SCAN = 4000;      // bounded tail over QaScorecards
+const QA_SCORECARDS_SCAN = 4000;      // the Log's newest rows of QaScorecards; it reaches back further when the range asks (FO-28-31)
 const QA_SCORECARD_NOTES_MAX = 2000;
 // Rubric criterion TYPES (operator 2026-09-04 — the QA Log round). `scale` is
 // the 1–5 rating every criterion was until now; `check` is a Yes/No; `choice`

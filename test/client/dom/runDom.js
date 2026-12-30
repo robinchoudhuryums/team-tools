@@ -2870,7 +2870,7 @@ test('QA-LOG-DOM: the typed scorecard form — Yes/No pair, dropdown, unselect, 
   const today = new Date().toISOString().slice(0, 10);
   h.run.respond('getQaLog', () => ({ self: 'E-1', selfName: 'Me', isManager: true, reviewer: '', from: today, to: today, todayYmd: today,
     criteria: criteria, agentOptions: ['Ana Reyes'], reviewers: [{ empId: 'E-1', name: 'Me' }], pending: [{ fileId: 'manual-abc', name: 'Live-monitored call', agent: 'Ana Reyes', status: 'in_review', manual: true }],
-    total: 1, cap: 300, truncated: false,
+    total: 1, cap: 300,
     entries: [{ scorecardId: 'sc1', fileId: 'manual-abc', recordingName: 'Live-monitored call', agent: 'Ana Reyes', agentEmpId: 'E-1088', recordingStatus: 'in_review', recordingCreatedMs: 1,
       manual: true, indexed: true, reviewerEmpId: 'E-1', reviewerName: 'Me', createdMs: Date.now(), day: today, ratings: { greeting: 4, verified: 'no', outcome: 'Escalated' }, notes: 'n', avg: 4, comments: 0 }] }));
   // 1. The Log lists the entry with a typed chip row and a manual pill; opening it parks the hint.
@@ -20524,7 +20524,7 @@ test('Cycle 28 F46 (DOM): a Log card for a call older than the list opens it —
   qa2dDetailRpcs_(h);
   const today = new Date().toISOString().slice(0, 10);
   h.run.respond('getQaLog', () => ({ self: 'E-1', selfName: 'Me', isManager: true, reviewer: '', from: today, to: today, todayYmd: today, criteria: [], agentOptions: ['Ana Reyes'],
-    reviewers: [{ empId: 'E-1', name: 'Me' }], pending: [], total: 1, cap: 300, truncated: false,
+    reviewers: [{ empId: 'E-1', name: 'Me' }], pending: [], total: 1, cap: 300,
     entries: [{ scorecardId: 'sc1', fileId: 'olderCall0001', recordingName: 'An older call', agent: 'Ana Reyes', agentEmpId: 'E-1088', recordingStatus: 'done', recordingCreatedMs: 1,
       manual: false, deleted: true, indexed: true, reviewerEmpId: 'E-1', reviewerName: 'Me', createdMs: Date.now(), day: today, ratings: {}, notes: 'n', avg: 4, comments: 0 }] }));
   h.window.enterTool('qa', 'qaLog');
@@ -20539,6 +20539,42 @@ test('Cycle 28 F46 (DOM): a Log card for a call older than the list opens it —
   h.run.flushSuccess({ success: true, recording: qa2dItem_('olderCall0001', { status: 'done', agent: 'Ana Reyes', sharedMs: 5, deletedMs: 1795000000000, assignee: 'rev@umsupply.com' }) }, 'qaGetRecording');
   h.flushTimers();
   assert.ok(h.$('#qa-det-head') && h.$('#qa-det-head .qa-gone-pill'), 'the detail opened, in its deleted state');
+});
+
+test('FO-28-33 (DOM): a recording parked for the queue belongs to the visit that asked for it — a load that failed, or that the person left, no longer opens it on a later visit; Try again on the same visit still does', () => {
+  const h = qa1dBoot_(qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  qa2dDetailRpcs_(h);
+  const asked = () => qa6dCalls_(h, 'qaGetRecording').length;
+  const answer = h.run.respond.bind(h.run, 'getQaQueue');
+  // 1. The load fails, and the person goes away and comes back by themselves.
+  answer(() => { throw new Error('Service unavailable'); });
+  h.window.QA_OPEN_HINT = { fileId: 'olderCall0001' };
+  h.window.enterTool('qa', 'qaQueue');
+  h.flushTimers();
+  assert.strictEqual(h.window.QA_OPEN_HINT, null, 'taken on the enter, not when the queue has loaded');
+  assert.strictEqual(asked(), 0);
+  // Try again, on this visit: the recording it was opened for still opens.
+  answer(() => qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  h.read('qaLoadQueue_')();
+  h.flushTimers();
+  assert.strictEqual(asked(), 1, 'a retry on the same visit opens it');
+  h.run.flushSuccess({ success: false, notFound: true, error: 'gone' }, 'qaGetRecording');
+  h.flushTimers();
+  h.read('qaLoadQueue_')();
+  h.flushTimers();
+  assert.strictEqual(asked(), 1, 'once');
+  // 2. The load never answered while they were there.
+  answer(() => { throw new Error('Service unavailable'); });
+  h.window.QA_OPEN_HINT = { fileId: 'olderCall0002' };
+  h.window.enterTool('qa', 'qaQueue');
+  h.flushTimers();
+  h.window.enterTool('timeClock', 'clock');
+  h.flushTimers();
+  answer(() => qa1dQueue_({ recordings: [qa2dItem_('u1')], total: 1 }));
+  h.window.enterTool('qa', 'qaQueue');
+  h.flushTimers();
+  assert.ok(h.$('#qa-drop'), 'the queue is on screen');
+  assert.strictEqual(asked(), 1, 'THE REGRESSION: the next visit opened a recording nobody had just asked for');
 });
 
 test('Cycle 28 F48 (DOM): a deleted recording\'s detail offers what the server still takes and nothing it refuses — no status button, no audio asked; Unshare withdraws the share and goes; Release lets its reviewer go', () => {

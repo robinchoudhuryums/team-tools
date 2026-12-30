@@ -274,7 +274,7 @@ function getQaQueue(period) {
     // previous). Best-effort with the OUTCOME carried: a failed scorecard or
     // exemption read must not read as "nobody sampled" (INV-187).
     try {
-      const latest = qaLatestScorecards_(qaReadScorecards_(null).cards);
+      const latest = qaLatestScorecards_(qaReadScorecards_(null, qaDoneIds_(all)));   // FO-28-31: every score of the reviews it counts, however old
       base.coverage = qaCoverageRows_(all, latest, agentOptions, periodKey, target, qaReadExemptions_(), qaPrevPeriod_(periodKey));
     } catch (e) { base.coverage = []; base.coverageUnavailable = true; }
     base.recordings = items.slice(0, QA_LIST_CAP);
@@ -658,13 +658,20 @@ function qaAssignRecording(fileId, assigneeEmail) {
  *  QA recordings folder BEFORE any bytes leave, because the app runs as the
  *  deployer — without it, any QA member could read ANY Drive file the
  *  deployer can open, by id. The size cap is checked from metadata BEFORE the
- *  blob is read; an over-cap file names the Drive fallback instead. */
+ *  blob is read; an over-cap file names the Drive fallback instead. A recording
+ *  a manager deleted from the queue is not played (FO-28-34). */
 function qaGetAudioChunk(fileId, chunkIndex) {
   try {
     const emp = getEmployeeInfo_();
     if (!emp || !canSeeQa_(emp)) return { error: 'QA access required.' };
     const fid = String(fileId || '').trim();
     if (!/^[a-zA-Z0-9_-]{10,}$/.test(fid)) return { error: 'Recording not found.' };
+    // FO-28-34: the page stopped asking for a deleted recording's audio (Cycle
+    // 28 F48); the endpoint still played it — a Drive file stays where it is
+    // when its recording is deleted. A store that cannot be read refuses too.
+    const sheet = getQaSS_().getSheetByName(QA_RECORDINGS_TAB);   // read-only — never provisions
+    const found = sheet ? qaFindRecordingRow_(sheet, fid) : null;
+    if (found && Number(found.row[QAR.DELETED_MS]) > 0) return { error: QA_DELETED_AUDIO_MSG, deleted: true };
     return qaAudioChunkFor_(fid, chunkIndex);
   } catch (err) { return { error: err.message }; }
 }
@@ -1259,20 +1266,37 @@ function qaWants_(wanted, id) {
   const k = String(id || '').trim();
   return !!k && Object.prototype.hasOwnProperty.call(wanted || {}, k) && !!wanted[k];
 }
+/** {fileId: true} of the finished reviews among `items` — the recordings the
+ *  coverage join counts, so the ones whose scores it needs. */
+function qaDoneIds_(items) {
+  const out = {};
+  (items || []).forEach(function (it) { if (it && it.status === 'done' && it.fileId) out[it.fileId] = true; });
+  return out;
+}
 /** QaScorecards parsed defensively — a corrupt RatingsJson row is skipped,
- *  never a broken read. All rows: a bounded tail (`truncated` says so). One
- *  recording (`fid`) or a set (`fidSet`, {fileId: true}): every row of those
- *  recordings, however old (F42). */
-function qaReadScorecards_(fid, fidSet) {
+ *  never a broken read. The rows are chosen by what is ASKED, never by the
+ *  tab's length (FO-28-31), so nothing the caller asked for is left out:
+ *   - one recording (`fid`) or a set (`fidSet`, {fileId: true}): every row of
+ *     those recordings, however old (F42);
+ *   - `sinceMs`: the tab's newest QA_SCORECARDS_SCAN rows, reached back further
+ *     when a row above them was saved at or after it (one CreatedMs column
+ *     read). Rows are appended as they are saved, so nothing since is missed. */
+function qaReadScorecards_(fid, fidSet, sinceMs) {
   const sheet = getQaSS_().getSheetByName(QA_SCORECARDS_TAB);
-  if (!sheet || sheet.getLastRow() < 2) return { cards: [], truncated: false };
+  if (!sheet || sheet.getLastRow() < 2) return [];
   const last = sheet.getLastRow();
-  let rows, start = 2;
+  let rows;
   const wanted = fidSet || (fid ? (function () { const w = {}; w[fid] = true; return w; })() : null);
   if (wanted) {
     rows = qaRowsForFiles_(sheet, QSC.FILE_ID, QA_SCORECARDS_HEADERS.length, wanted);
   } else {
-    start = Math.max(2, last - QA_SCORECARDS_SCAN + 1);
+    let start = Math.max(2, last - QA_SCORECARDS_SCAN + 1);
+    if (start > 2) {
+      const above = sheet.getRange(2, QSC.CREATED_MS + 1, start - 2, 1).getValues();
+      for (let i = 0; i < above.length; i++) {
+        if ((Number(above[i][0]) || 0) >= (Number(sinceMs) || 0)) { start = 2 + i; break; }
+      }
+    }
     rows = sheet.getRange(start, 1, last - start + 1, QA_SCORECARDS_HEADERS.length).getValues();
   }
   const cards = [];
@@ -1291,7 +1315,7 @@ function qaReadScorecards_(fid, fidSet) {
       createdMs: Number(rows[i][QSC.CREATED_MS]) || 0,
     });
   }
-  return { cards: cards, truncated: start > 2 };
+  return cards;
 }
 /** PURE (Node-pinned) — latest scorecard per (recording, reviewer). Iterate
  *  in sheet (append) order: a createdMs tie keeps the LATER row. */
@@ -1314,8 +1338,7 @@ function qaListScorecards(fileId) {
     if (!fid) return { error: 'Missing recording id.' };
     const selfNo = qaSelfReviewRefusalFor_(emp, getQaSS_(), fid);   // QA-2 (cycle 23)
     if (selfNo) return { error: selfNo };
-    const read = qaReadScorecards_(fid);
-    const cards = qaLatestScorecards_(read.cards);
+    const cards = qaLatestScorecards_(qaReadScorecards_(fid));
     cards.sort(function (a, b) { return b.createdMs - a.createdMs; });
     return { scorecards: cards, criteria: getQaScorecardCriteria_(), selfEmpId: String(emp.id) };
   } catch (err) { return { error: err.message }; }
@@ -1383,8 +1406,12 @@ function qaStatsAggregate_(recs, cards, criteria) {
     };
   }).sort(function (x, y) { return y.recordings - x.recordings || (x.agent > y.agent ? 1 : -1); });
 }
-/** Per-agent QA stats (the qaStats tab). QA-gated, read-only, bounded both
- *  reads with truncation REPORTED (INV-169). */
+/** Per-agent QA stats (the qaStats tab). QA-gated, read-only. Counts the
+ *  newest QA_LIST_SCAN recordings with EVERY score they have. FO-28-31: it
+ *  used to answer `truncated` from the length of either tab — a caution that,
+ *  once a tab was long, never went away and said nothing. `older` is the plain
+ *  fact instead, null while every recording is counted: how many rows are
+ *  above the ones counted, and the day the first counted one was added. */
 function getQaStats() {
   try {
     const emp = getEmployeeInfo_();
@@ -1395,24 +1422,24 @@ function getQaStats() {
     const criteria = getQaScorecardCriteria_();
     if (!storeSet) return { notConfigured: true, agents: [], criteria: criteria };
     const recSheet = getOrCreateQaRecordingsSheet_();
-    const recs = [];
-    let recTruncated = false;
+    const recs = [], counted = {};
+    let older = null;
     const last = recSheet.getLastRow();
     if (last >= 2) {
       const start = Math.max(2, last - QA_LIST_SCAN + 1);
-      recTruncated = start > 2;
       const rows = recSheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
+      if (start > 2) older = { rows: start - 2, since: qaMsToYmd_(Number(rows[0][QAR.ADDED_MS]) || 0) };
       const labelFmt = qaLabelFmt_(), labelNow = Date.now();
       for (let i = 0; i < rows.length; i++) {
         const fid = String(rows[i][QAR.FILE_ID] || '').trim();
         if (!fid) continue;
+        counted[fid] = true;
         // QA-R2: Stats shows a recording under its shown name (the name here is display only).
         recs.push({ fileId: fid, name: qaRecordingLabel_(rows[i][QAR.NAME], rows[i][QAR.AGENT], rows[i][QAR.DURATION_SEC], labelNow, labelFmt) || String(rows[i][QAR.NAME] || ''),
                     agent: String(rows[i][QAR.AGENT] || '').trim(), status: qaStatus_(rows[i][QAR.STATUS]) });
       }
     }
-    const read = qaReadScorecards_(null);
-    const latest = qaLatestScorecards_(read.cards);
+    const latest = qaLatestScorecards_(qaReadScorecards_(null, counted));
     // Phase 3 — calibration: recordings scored by 2+ reviewers, widest
     // overall spread first (facts only; the reader judges). Names joined
     // here so the pure fold stays name-free.
@@ -1428,7 +1455,7 @@ function getQaStats() {
       calibration: calibration,
       totalRecordings: recs.length,
       totalScorecards: latest.length,
-      truncated: recTruncated || read.truncated,
+      older: older,
     };
   } catch (err) { return { error: err.message }; }
 }
@@ -1517,13 +1544,58 @@ function qaLogEntries_(latestCards, recs, commentCounts, reviewerEmpId, from, to
   out.sort(function (a, b) { return b.createdMs - a.createdMs; });
   return out;
 }
+/** One QaRecordings row as the Log reads it. */
+function qaLogRecording_(row, rosterIdsByName, fmt, nowMs) {
+  const agent = String(row[QAR.AGENT] || '').trim();
+  return { name: String(row[QAR.NAME] || ''), agent: agent,
+    label: qaRecordingLabel_(row[QAR.NAME], agent, row[QAR.DURATION_SEC], nowMs, fmt),   // QA-R2
+    agentEmpId: qaAgentEmpId_(row[QAR.AGENT_ID], agent, rosterIdsByName),   // QA2-3
+    status: qaStatus_(row[QAR.STATUS]), createdMs: Number(row[QAR.CREATED_MS]) || 0,
+    deleted: Number(row[QAR.DELETED_MS]) > 0 };   // F48 (Cycle 28)
+}
+/** Is this row an open assignment of `email` (lower case)? — the picker's rule. */
+function qaOpenAssignmentOf_(row, email) {
+  const status = qaStatus_(row[QAR.STATUS]);
+  return !(Number(row[QAR.DELETED_MS]) > 0) && (status === 'new' || status === 'in_review') &&
+    String(row[QAR.ASSIGNEE] || '').trim().toLowerCase() === email;
+}
+/** The QaRecordings rows ABOVE the tail that starts at sheet row `start` which
+ *  are in `wanted` ({fileId: true}) or assigned to `email` and not finished, in
+ *  sheet order; [] when the tail is the whole tab. Two narrow reads choose the
+ *  rows, then only the runs holding one are read — and a fetched row is asked
+ *  again, so one that moved meanwhile is dropped, never answered for (g164). */
+function qaOlderRecordings_(sheet, start, wanted, email) {
+  if (!(start > 2)) return [];
+  const n = start - 2;
+  const ids = sheet.getRange(2, QAR.FILE_ID + 1, n, 1).getValues();
+  const st = sheet.getRange(2, QAR.STATUS + 1, n, QAR.ASSIGNEE - QAR.STATUS + 1).getValues();   // Status, Assignee
+  const idxs = [];
+  for (let i = 0; i < n; i++) {
+    const s = qaStatus_(st[i][0]);
+    const mine = !!email && (s === 'new' || s === 'in_review') && String(st[i][QAR.ASSIGNEE - QAR.STATUS] || '').trim().toLowerCase() === email;
+    if (qaWants_(wanted, ids[i][0]) || mine) idxs.push(i);
+  }
+  const out = [];
+  qaRowRuns_(idxs, QA_ROW_RUN_GAP).forEach(function (run) {
+    sheet.getRange(run[0] + 2, 1, run[1] - run[0] + 1, QA_RECORDINGS_HEADERS.length).getValues().forEach(function (r) {
+      if (qaWants_(wanted, r[QAR.FILE_ID]) || (!!email && qaOpenAssignmentOf_(r, email))) out.push(r);
+    });
+  });
+  return out;
+}
 /** The QA Log read. QA-gated; a NON-manager is scoped to their OWN entries
  *  whatever `reviewer` says (managers see every reviewer's log — operator
  *  decision); dates yyyy-MM-dd, span capped, default the trailing 30 days in
- *  the manager tz. One bounded read each of recordings / scorecards /
- *  comments; payload capped with the pre-slice total (INV-169). Also ships
+ *  the manager tz. Every score saved in the range is read (qaReadScorecards_'s
+ *  `sinceMs`); payload capped with the pre-slice total (INV-169). Also ships
  *  the caller's OPEN assignments (the "Log an audit" picker) and the roster
- *  names (the manual entry's agent datalist). */
+ *  names (the manual entry's agent datalist).
+ *  FO-28-30 / FO-28-31: recordings are read from the tab's newest QA_LIST_SCAN
+ *  rows, and an entry or an open assignment whose recording is OLDER is looked
+ *  up above them (qaOlderRecordings_) — it read "(recording no longer
+ *  indexed)", with no way to open it, though its row was there. So nothing asked
+ *  for is left out, and the "Scan capped" caution, which came from the tab's
+ *  length and never went away, is gone. */
 function getQaLog(opts) {
   try {
     const emp = getEmployeeInfo_();
@@ -1550,7 +1622,7 @@ function getQaLog(opts) {
       self: String(emp.id), selfName: String(emp.name || ''), isManager: !!emp.isManager,
       reviewer: reviewerEmpId, from: from, to: to, todayYmd: todayYmd,
       criteria: getQaScorecardCriteria_(), agentOptions: [],
-      entries: [], total: 0, cap: QA_LOG_CAP, reviewers: [], pending: [], truncated: false,
+      entries: [], total: 0, cap: QA_LOG_CAP, reviewers: [], pending: [],
     };
     try {
       const rrows = getEmployeeRosterRows_();
@@ -1562,7 +1634,9 @@ function getQaLog(opts) {
       base.agentOptions.sort();
     } catch (e) { /* best-effort — the log still renders */ }
     if (!storeSet) { base.notConfigured = true; return base; }
-    // Recordings (bounded tail) → meta by FileId + the caller's open assignments.
+    // The range's scores first: they say which recordings are asked about.
+    const latest = qaLatestScorecards_(qaReadScorecards_(null, null, qaYmdMs_(from, tz)));
+    // Recordings → meta by FileId + the caller's open assignments.
     const recs = {};
     const recSheet = getOrCreateQaRecordingsSheet_();
     const last = recSheet.getLastRow();
@@ -1571,28 +1645,28 @@ function getQaLog(opts) {
     try { rosterIdsByName = qaRosterIdIndex_(getEmployeeRosterRows_()); } catch (e) { rosterIdsByName = {}; }   // QA2-3
     if (last >= 2) {
       const start = Math.max(2, last - QA_LIST_SCAN + 1);
-      base.truncated = start > 2;
       const rows = recSheet.getRange(start, 1, last - start + 1, QA_RECORDINGS_HEADERS.length).getValues();
       const labelFmt = qaLabelFmt_(), labelNow = Date.now();
-      for (let i = 0; i < rows.length; i++) {
-        const fid = String(rows[i][QAR.FILE_ID] || '').trim();
-        if (!fid) continue;
-        const agent = String(rows[i][QAR.AGENT] || '').trim();
-        const status = qaStatus_(rows[i][QAR.STATUS]);
-        recs[fid] = { name: String(rows[i][QAR.NAME] || ''), agent: agent,
-                      label: qaRecordingLabel_(rows[i][QAR.NAME], agent, rows[i][QAR.DURATION_SEC], labelNow, labelFmt),   // QA-R2
-                      agentEmpId: qaAgentEmpId_(rows[i][QAR.AGENT_ID], agent, rosterIdsByName),   // QA2-3
-                      status: status, createdMs: Number(rows[i][QAR.CREATED_MS]) || 0,
-                      deleted: Number(rows[i][QAR.DELETED_MS]) > 0 };   // F48 (Cycle 28)
-        if (!recs[fid].deleted && (status === 'new' || status === 'in_review') &&
-            String(rows[i][QAR.ASSIGNEE] || '').trim().toLowerCase() === selfEmail && base.pending.length < QA_LOG_PENDING_CAP) {
-          base.pending.push({ fileId: fid, name: recs[fid].name, label: recs[fid].label, agent: agent, status: status, manual: qaIsManualId_(fid) });
+      const take = function (row) {
+        const fid = String(row[QAR.FILE_ID] || '').trim();
+        if (!fid) return;
+        const rec = recs[fid] = qaLogRecording_(row, rosterIdsByName, labelFmt, labelNow);
+        if (qaOpenAssignmentOf_(row, selfEmail) && base.pending.length < QA_LOG_PENDING_CAP) {
+          base.pending.push({ fileId: fid, name: rec.name, label: rec.label, agent: rec.agent, status: rec.status, manual: qaIsManualId_(fid) });
         }
+      };
+      // FO-28-30: what the tail does not hold — the recordings of the entries
+      // this answer ships, and the caller's older open assignments (listed
+      // first, as the tab's order has them).
+      const inTail = {}, wanted = {};
+      rows.forEach(function (r) { const f = String(r[QAR.FILE_ID] || '').trim(); if (f) inTail[f] = true; });
+      if (start > 2) {
+        qaLogEntries_(latest, {}, {}, reviewerEmpId, from, to, function (ms) { return qaMsToYmd_(ms); }).slice(0, QA_LOG_CAP)
+          .forEach(function (e) { if (e.fileId && !inTail[e.fileId]) wanted[e.fileId] = true; });
       }
+      qaOlderRecordings_(recSheet, start, wanted, selfEmail).forEach(take);
+      rows.forEach(take);
     }
-    const read = qaReadScorecards_(null);
-    base.truncated = base.truncated || read.truncated;
-    const latest = qaLatestScorecards_(read.cards);
     // Reviewer picker (managers): every reviewer with a card, plus the caller.
     const seenRev = {};
     latest.forEach(function (c) {
@@ -1729,7 +1803,7 @@ function getMyQaReviews() {
       // F42 (cycle 25): every scorecard and comment row of MY recordings,
       // however old — a released review that had scrolled out of the 4,000-row
       // tails rendered with no scores and no comments.
-      const latest = qaLatestScorecards_(qaReadScorecards_(null, wanted).cards);
+      const latest = qaLatestScorecards_(qaReadScorecards_(null, wanted));
       latest.sort(function (a, b) { return b.createdMs - a.createdMs; });
       latest.forEach(function (c) {
         const r = wanted[c.fileId];
@@ -2207,9 +2281,10 @@ function qaReadExemptions_() {
   const sheet = getQaSS_().getSheetByName(QA_EXEMPTIONS_TAB);
   const out = {};
   if (!sheet || sheet.getLastRow() < 2) return out;
-  const last = sheet.getLastRow();
-  const start = Math.max(2, last - QA_EXEMPTIONS_SCAN + 1);
-  const rows = sheet.getRange(start, 1, last - start + 1, QA_EXEMPTIONS_HEADERS.length).getValues();
+  // FO-28-31: the WHOLE ledger — five short cells a row, one row per grant or
+  // revoke. A tail would drop an old grant and say nothing, and the rep it
+  // covers would read as owing a review.
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, QA_EXEMPTIONS_HEADERS.length).getValues();
   for (let i = 0; i < rows.length; i++) {
     const nm = String(rows[i][QAE.EMP_NAME] || '').trim().toLowerCase();
     const per = String(rows[i][QAE.PERIOD] || '').trim();
@@ -2575,9 +2650,13 @@ function qaUploadGmailRefusal_(code, body) {
   }
   return 'The mailbox would not take the recording (code ' + code + '): ' + text.slice(0, 200);
 }
-/** Place ONE piece in the deploying account's mailbox; returns its message id.
+/** Place ONE piece in the deploying account's mailbox; returns { id, labelNote }.
  *  The label is for the mailbox's owner (a search for it finds every stored
- *  piece); a piece that could not be labelled is stored and plays all the same. */
+ *  piece), and the nightly clean-up asks for it before it says whose mailbox
+ *  holds audio stored before that was recorded. A piece that could not be
+ *  labelled is stored and plays all the same, so it never fails the upload —
+ *  but `labelNote` says why ('' when it was labelled), and the page shows it
+ *  beside the recording (FO-26-18: it was a line in the log nobody reads). */
 function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
   const me = Session.getEffectiveUser().getEmail();
   const resp = UrlFetchApp.fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages?uploadType=media', {
@@ -2598,8 +2677,11 @@ function qaUploadStorePart_(fid, partIndex, parts, mime, b64) {
   try {
     const label = GmailApp.getUserLabelByName(QA_UPLOAD_LABEL) || GmailApp.createLabel(QA_UPLOAD_LABEL);
     GmailApp.getMessageById(id).getThread().addLabel(label);
-  } catch (e) { console.warn('qaUploadStorePart_: could not label ' + id + ' — ' + (e && e.message)); }
-  return id;
+  } catch (e) {
+    console.warn('qaUploadStorePart_: could not label ' + id + ' — ' + (e && e.message));
+    return { id: id, labelNote: String((e && e.message) || 'no reason given').slice(0, 200) };
+  }
+  return { id: id, labelNote: '' };
 }
 /** The account this execution's mailbox calls reach — the deployer in the web
  *  app, the trigger's installer in a nightly job. Lower case; '' when it
@@ -2735,7 +2817,8 @@ function qaUploadPart(meta, partIndex, b64) {
     } else if (!mime) {
       return { success: false, error: 'The first piece of this recording is not stored yet — drop the file again.' };
     }
-    msgId = qaUploadStorePart_(m.fileId, idx, range.chunks, mime, data);
+    const put = qaUploadStorePart_(m.fileId, idx, range.chunks, mime, data);
+    msgId = put.id;
     let twice = false;
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
@@ -2748,7 +2831,7 @@ function qaUploadPart(meta, partIndex, b64) {
       }
     } finally { lock.releaseLock(); }
     if (twice) { qaUploadDeleteMsg_(msgId); return { success: true, already: true }; }
-    return { success: true };
+    return put.labelNote ? { success: true, labelNote: put.labelNote } : { success: true };
   } catch (err) {
     // A piece placed in the mailbox whose row was never written would be audio
     // nothing points at — take it back out.

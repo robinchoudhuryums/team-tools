@@ -14007,7 +14007,7 @@ console.log('\nround-2 pilot — Spanish claim/assign · scheduled-call reminder
     assert.ok(auditCall && /'id=' \+ id\)/.test(auditCall[0]) && !/label/i.test(auditCall[0]),
       'the audit row carries the id ONLY — never the (PHI-adjacent) label');
     const mine = strip(extractRawFunction('Code.js', 'schedReadMine_'));
-    assert.ok(/schedSpanStartRow_\([\s\S]*SCHED_STATE_SPAN_DAYS/.test(mine), 'bounded read — by creation TIME, not a row-count tail (CN-1, cycle 23)');
+    assert.ok(/stampSpanStartRow_\([\s\S]*SCHED_STATE_SPAN_DAYS/.test(mine), 'bounded read — by creation TIME, not a row-count tail (CN-1, cycle 23)');
     assert.ok(/\.trim\(\)\.toLowerCase\(\) !== 'active'/.test(mine), 'status normalized in the ONE reader (the DR.STATUS lesson, from birth)');
     const st = strip(extractRawFunction('Code.js', 'setScheduledCallStatus'));
     assert.ok(/st !== 'done' && st !== 'cancelled'/.test(st), 'status whitelist');
@@ -18598,12 +18598,12 @@ test('QA-10: Phase 2 wiring — agent boundary, headers, stats gate, waveform fa
     'agent set is QA-gated and bounded');
   assert.ok(/writeAuditLog_\(emp, 'QaAgentSet', '', '', false, 0, 'fileId=' \+ fid \+ \(name \? '' : '; cleared'\) \+ \(unshare \? '; unshared' : ''\), emp\.email\);/.test(setAgent),
     'the audit row NEVER carries the agent name — names stay in the QA store (INV-32/196)');
-  // Stats: gate before any store access; truncation reported (INV-169).
+  // Stats: gate before any store access; what it does not count is said (INV-169, FO-28-31).
   const stats = nc(extractRawFunction('Code.js', 'getQaStats'));
   const gateIdx = stats.indexOf("'QA access required.'");
   const storeIdx = stats.indexOf('getOrCreateQaRecordingsSheet_');
   assert.ok(gateIdx >= 0 && storeIdx > gateIdx, 'gate precedes the store read');
-  assert.ok(/truncated: recTruncated \|\| read\.truncated/.test(stats), 'bounded-tail truncation rides the response');
+  assert.ok(/older: older,/.test(stats) && !/truncated/.test(stats), 'the recordings above the tail ride the response, as a count and a date');
   // Queue ships the roster agent options through the INV-183 predicate.
   const queue = nc(extractRawFunction('Code.js', 'getQaQueue'));
   assert.ok(/empRosterEmail_\(rrows\[i\]\)/.test(queue), 'agentOptions honors the roster inclusion predicate');
@@ -21619,8 +21619,9 @@ test('PR4-6: fixtures + scenarios + hand-offs — the coaching fixtures carry ev
   // The QA chip parks a hint the queue consumes FIRST, then nulls (C8).
   assert.ok(/window\.QA_OPEN_HINT = \{ fileId: fileId \};\s*if \(typeof enterTool === 'function'\) enterTool\('qa', 'qaQueue'\);/.test(coach), 'park then navigate');
   const qa = stripJsComments_(fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8'));
-  assert.ok(/const hint = window\.QA_OPEN_HINT \|\| null;\s*window\.QA_OPEN_HINT = null;\s*if \(hint && hint\.fileId\) qaOpenDetail_\(String\(hint\.fileId\)\);/.test(qa), 'read → null → act, after the queue renders');
-  assert.ok(qa.indexOf('window.QA_OPEN_HINT = null') > qa.indexOf('qaRenderQueue_()'), 'consumed only once the queue is on screen (a hint for a recording not in this queue is simply dropped)');
+  // FO-28-33: taken on the ENTER, opened by that visit's load — a load that never answered kept it for a later visit (driven in runDom.js).
+  assert.ok(/const hint = window\.QA_OPEN_HINT \|\| null;\s*window\.QA_OPEN_HINT = null;\s*QA_STATE\.openHint = hint && hint\.fileId \? String\(hint\.fileId\) : '';/.test(extractFnFrom(qa, 'enterQaQueueView')), 'read → null on the enter');
+  assert.strictEqual((qa.match(/QA_OPEN_HINT \|\|/g) || []).length, 1, 'and read nowhere else');
 });
 
 
@@ -22644,7 +22645,7 @@ test('QA-26: getQaLog + qaCreateManualRecording contracts — gate shape, self-s
   assert.ok(/base\.notConfigured = true; return base;/.test(log), 'an unset store returns a friendly not-configured payload, never a throw');
   assert.ok(/catch \(e\) \{[^}]*\}/.test(log) && /commentCounts\[k\] = \(commentCounts\[k\] \|\| 0\) \+ 1/.test(log), 'comment counts are decoration — a failed read leaves them at 0');
   assert.ok(/qaLogEntries_\(latest, recs, commentCounts, reviewerEmpId, from, to,/.test(log), 'the fold runs over the LATEST-per-(recording, reviewer) cards');
-  assert.ok(/base\.pending\.length < QA_LOG_PENDING_CAP/.test(log) && /status === 'new' \|\| status === 'in_review'/.test(log), 'the picker lists only the caller\'s OPEN assignments, capped');
+  assert.ok(/qaOpenAssignmentOf_\(row, selfEmail\) && base\.pending\.length < QA_LOG_PENDING_CAP/.test(log) && /status === 'new' \|\| status === 'in_review'/.test(extractRawFunction('Code.js', 'qaOpenAssignmentOf_')), 'the picker lists only the caller\'s OPEN assignments, capped');
   // Manual fallback: a synthetic id the Drive boundary can never resolve.
   const man = qaLogNc(extractRawFunction('Code.js', 'qaCreateManualRecording'));
   assert.ok(/if \(!emp \|\| !canSeeQa_\(emp\)\) return \{ success: false, error: 'QA access required\.' \};/.test(man), 'QA-gated (write shape)');
@@ -22693,7 +22694,7 @@ test('QA-27: QA Log client — registry entry, shared range control, seq/view gu
   const list = qan.slice(qan.indexOf('function qaLogEntriesHtml_('), qan.indexOf('function qaLogDayLabel_('));
   assert.ok(/entries\.forEach\(function \(e\) \{ days\[e\.day\] = 1; recs\[e\.fileId\] = 1; if \(e\.avg != null\)/.test(list), 'the summary strip is derived from the entries (never a second read)');
   assert.ok(/d\.total > all\.length \? ' <small>of ' \+ esc\(String\(d\.total\)\) \+ ' \(capped\)/.test(list), 'a capped payload says so with the pre-slice total (INV-169)');
-  assert.ok(/if \(d\.truncated\) html \+= /.test(list), 'a capped SCAN is named too');
+  assert.ok(!/truncated/.test(list), 'FO-28-30/31: nothing the range asks about is left unread, so there is no scan to name (driven below)');
   assert.ok(/avg == null \? '—'/.test(list), 'no scale average renders an em dash, never 0');
   assert.ok(/No audits logged between/.test(list) && /Nothing matches/.test(list), 'a clean-empty range and an empty FILTER are distinct states');
   // Cards: manual pill, unindexed rows NOT clickable, opening parks the C8 hint.
@@ -34752,6 +34753,32 @@ test('TC-02 (cycle 23): getMyDayBreaks is the caller\'s own breaks for one date 
 
 
 // ── cycle 23 — Batch 5: Spanish Inbox + Dept Requests integrity ──
+// FO-26-76: the resolve tests judge a thread by the REAL open-request rule, over
+// a walk in which every message is a request (how a message becomes one is the
+// walk's own pins' business).
+function fo76Walks_(msgs) { return [(msgs || []).map((m) => ({ role: 'request', ms: m.getDate().getTime(), from: 'x' }))]; }
+function fo76Names_() { return ['spanishManualStamps_', 'spanishEpisodes_', 'spanishRolesOpen_', 'spanishWalksOpen_']; }
+
+test('FO-26-76: "already resolved" is ONE rule — whatever the removed test (is the last resolve at least as new as the newest message?) called resolved, the open-request rule does too, over every thread of three messages and every pair of resolves; and it calls more resolved than that test did (driven grid)', () => {
+  const c = vm.createContext({ String, Number, Object, Array, Math });
+  fo76Names_().concat(['spanishManualResolvedFold_']).forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+  const removed = (prior, latestMs) => !!(prior && (!prior.ms || prior.ms >= latestMs));
+  const roles = ['request', 'resolver', 'other'], stamps = [0, 100, 150, 200, 250, 300, 350];
+  let covered = 0, more = 0;
+  roles.forEach((r2) => roles.forEach((r3) => [1, 2, 3].forEach((len) => {
+    const walk = [{ role: 'request', ms: 100 }, { role: r2, ms: 200 }, { role: r3, ms: 300 }].slice(0, len);
+    const priors = [[]].concat(stamps.map((m) => [m]), ...stamps.map((m) => stamps.map((k) => [m, k])));
+    priors.forEach((ms) => {
+      const prior = c.spanishManualResolvedFold_(ms.map((m) => ['d', 't', 'a@x', m])).t;
+      const open = c.spanishWalksOpen_([walk], prior);
+      if (removed(prior, walk[walk.length - 1].ms)) { covered++; assert.strictEqual(open, false, 'covered, so nothing is open: ' + JSON.stringify([walk, ms])); }
+      else if (!open) more++;
+    });
+  })));
+  assert.ok(covered > 200 && more > 50, 'non-vacuous: ' + covered + ' covered, ' + more + ' only the open-request rule knows');
+  assert.ok(!/spanishResolveCovered_|spanishThreadLatestMs_|spanishSelfAddrs_/.test(stripJsComments_(serverSource())), 'the removed test is gone, and nothing it alone used is left behind');
+});
+
 test('SP-1 (cycle 23): a voicemail that arrives AFTER a manual resolve can be resolved — the fold keeps the LATEST stamped row (a legacy unstamped row still resolves everything), and the endpoint re-resolves instead of answering "already" (driven)', () => {
   const ctx = vm.createContext({ String, Number, Object, Math });
   ['spanishManualResolvedFold_', 'spanishManualStamps_', 'spanishVmResolution_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
@@ -34776,13 +34803,13 @@ test('SP-1 (cycle 23): a voicemail that arrives AFTER a manual resolve can be re
       getOrCreateSpanishResolvedSheet_: () => ({ appendRow: (r) => appended.push(r) }), sheetSafeRow_: (r) => r,
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: () => {}, spanishPendingIdsDrop_: (t) => dropped.push(t),
       spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-      // SP1: the reply is its own pins' business here — no self addresses, no reply.
-      spanishSelfAddrs_: () => null, spanishThreadKind_: () => 'email', spanishSendResolveReply_: () => ({ sent: false, reason: 'off' }),
-      // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
-      spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true, });
+      // SP1: the reply is its own pins' business here — no reply.
+      spanishThreadKind_: () => 'email', spanishSendResolveReply_: () => ({ sent: false, reason: 'off' }),
+      // FO-26-76: every message a request, judged by the REAL open-request rule.
+      spanishRolesCtx_: () => ({}), spanishThreadWalks_: fo76Walks_, });
     vm.runInContext(['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
     vm.runInContext(c28StaleSrc_(), c);   // Cycle 28 F22: the stale-card rule (no seenMs here — an older page)
-    ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));   // Batch C: the coverage rule is shared with the bulk resolve
+    fo76Names_().concat(['spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread']).forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
     return { r: JSON.parse(JSON.stringify(c.resolveSpanishThread('t1'))), appended, dropped };
   };
   let r = run({ by: 'a@x', ms: 100 }, 400);
@@ -34799,8 +34826,8 @@ test('SP-1 (cycle 23): a voicemail that arrives AFTER a manual resolve can be re
 
 test('SP-3 (cycle 23): the resolve and claim tabs are read by a TIME span, never a 1000-row tail — and a failed read is an error, never "no resolves" / "no claims" (driven)', () => {
   const ctx = vm.createContext({ Number });
-  vm.runInContext(extractRawFunction('Code.js', 'spanishSpanStartRow_'), ctx);
-  const st = (cells, cut) => ctx.spanishSpanStartRow_(cells.map((x) => [x]), cut);
+  vm.runInContext(extractRawFunction('Code.js', 'stampSpanStartRow_'), ctx);
+  const st = (cells, cut) => ctx.stampSpanStartRow_(cells.map((x) => [x]), cut);
   assert.strictEqual(st([0, 0, 100, 200, 500, 900], 300), 6, 'starts after the last row stamped before the cutoff (legacy rows above it go too)');
   assert.strictEqual(st([500, 900], 300), 2, 'nothing older: the whole tab');
   assert.strictEqual(st([0, 0], 300), 2, 'only legacy rows: kept (nothing dates them)');
@@ -34809,7 +34836,7 @@ test('SP-3 (cycle 23): the resolve and claim tabs are read by a TIME span, never
   const maps = (sheet) => {
     const c = vm.createContext({ Number, String, Date, Math, SPANISH_RESOLVED_TAB: 'R', SPANISH_CLAIMS_TAB: 'C', SPANISH_STATE_SPAN_DAYS: 180,
       getAdpSS_: () => ({ getSheetByName: () => sheet }) });
-    ['spanishSpanStartRow_', 'spanishSpanRows_', 'spanishManualResolvedFold_', 'spanishManualResolvedMap_', 'spanishClaimsFold_', 'spanishClaimsMap_']
+    ['stampSpanStartRow_', 'spanishSpanRows_', 'spanishManualResolvedFold_', 'spanishManualResolvedMap_', 'spanishClaimsFold_', 'spanishClaimsMap_']
       .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
     return c;
   };
@@ -35983,7 +36010,7 @@ test('CN-1 (cycle 23): a reminder is read by creation TIME, so one set weeks ahe
   const NOW = Date.UTC(2026, 9, 2);
   const ctx = vm.createContext({ String, Number, Math, Date: { now: () => NOW }, SC: { ID: 0, EMP_ID: 1, WHEN_MS: 2, LEAD_MIN: 3, LABEL: 4, STATUS: 5, CREATED_MS: 6 },
     SCHED_STATE_SPAN_DAYS: 90 });
-  ['schedSpanStartRow_', 'schedReadMine_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  ['stampSpanStartRow_', 'schedReadMine_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const day = 86400000;
   const rows = [['old', 'E1', NOW - 50 * day, 5, 'ancient', 'active', NOW - 200 * day],
     ['mine', 'E1', NOW + 10 * day, 5, 'set 40 days ago', 'active', NOW - 40 * day]];
@@ -35996,8 +36023,8 @@ test('CN-1 (cycle 23): a reminder is read by creation TIME, so one set weeks ahe
   assert.strictEqual(mine[0].rowIndex, 3, 'its LIVE row, for the status write');
   assert.deepStrictEqual(Array.from(reads[0]), [2, 7, rows.length, 1], 'one CreatedAtMs column read');
   assert.strictEqual(reads[1][0], 3, 'then the span from the first row inside it');
-  assert.strictEqual(ctx.schedSpanStartRow_([[NOW - 200 * day], [''], [NOW]], NOW - 90 * day), 3, 'a row with no stamp is read, not skipped');
-  assert.strictEqual(ctx.schedSpanStartRow_([[NOW]], NOW - 90 * day), 2, 'nothing old: the whole tab');
+  assert.strictEqual(ctx.stampSpanStartRow_([[NOW - 200 * day], [''], [NOW]], NOW - 90 * day), 3, 'a row with no stamp is read, not skipped');
+  assert.strictEqual(ctx.stampSpanStartRow_([[NOW]], NOW - 90 * day), 2, 'nothing old: the whole tab');
   assert.ok(/const SCHED_STATE_SPAN_DAYS = SCHED_MAX_DAYS_AHEAD \+ \d+;/.test(codeSrc), 'the span outlasts the furthest a reminder may be set');
   assert.ok(!/SCHED_CALLS_SCAN/.test(codeSrc), 'the row-count tail is gone');
 });
@@ -36197,7 +36224,7 @@ test('QA2-3 (cycle 23): the coaching hand-off uses the STORED agent id, and a na
   assert.strictEqual(ctx.qaAgentEmpId_('E-2', 'Sam Lee', idx), 'E-2', 'the id stored at attribution wins');
   assert.strictEqual(ctx.qaAgentEmpId_('', ' ana ', idx), 'E-3', 'a unique name resolves');
   assert.strictEqual(ctx.qaAgentEmpId_('', 'Nobody', idx), '');
-  ['qaQueueItem_', 'getQaLog'].forEach((f) => {   // 26post QA-R2: the queue's item is built in qaQueueItem_
+  ['qaQueueItem_', 'qaLogRecording_'].forEach((f) => {   // 26post QA-R2: the queue's item is built in qaQueueItem_; FO-28-30: the Log's in qaLogRecording_
     const src = stripJsComments_(extractRawFunction('Code.js', f));
     assert.ok(/qaAgentEmpId_\((rows\[i\]|row)\[QAR\.AGENT_ID\]/.test(src) && !/rosterIdByName\[/.test(src), f + ' resolves through the one helper');
   });
@@ -36211,7 +36238,7 @@ test('QA-2 (cycle 23): a reviewer cannot read or annotate the reviews of their O
   const ctx = b8Ctx_(['qaFindRecordingRow_', 'qaIsOwnRecording_', 'qaSelfReviewRefusal_', 'qaSelfReviewRefusalFor_', 'qaListComments', 'qaListScorecards'], {
     getEmployeeInfo_: () => me, canSeeQa_: () => true, getQaSS_: () => ss,
     QA_RECORDINGS_TAB: 'QaRecordings', QA_COMMENTS_TAB: 'QaComments',
-    qaReadScorecards_: () => ({ cards: [] }), qaLatestScorecards_: (c) => c, getQaScorecardCriteria_: () => [],
+    qaReadScorecards_: () => [], qaLatestScorecards_: (c) => c, getQaScorecardCriteria_: () => [],
   });
   assert.ok(/your own call/.test(ctx.qaListComments('own').error), 'THE REGRESSION: the comments on your own call were readable');
   assert.ok(/your own call/.test(ctx.qaListScorecards('own').error), 'and the scorecards');
@@ -44072,12 +44099,12 @@ test('Batch C: resolveSpanishThreads — the caller gate before any read, a sele
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a, x, y, z, n, note) => log.push('audit:' + a + ':' + note),
       spanishPendingIdsDrop_: (t) => log.push('drop:' + t), spanishClaimsMap_: () => ({ t2: { by: 'ana@x' } }), spanishBustClaimants_: (e) => log.push('bust:' + e.join(',')),
       // SP1: the replies are the SP1 pins' business — none here.
-      spanishSelfAddrs_: () => null, spanishThreadKind_: () => 'email', spanishSendResolveReply_: () => ({ sent: false, reason: 'off' }),
-      // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
-      spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true, });
+      spanishThreadKind_: () => 'email', spanishSendResolveReply_: () => ({ sent: false, reason: 'off' }),
+      // FO-26-76: every message a request, judged by the REAL open-request rule.
+      spanishRolesCtx_: () => ({}), spanishThreadWalks_: fo76Walks_, });
     vm.runInContext(['SPANISH_RESOLVE_OUTCOMES', 'SPANISH_RESOLVE_NOTE_MAX'].map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n'), c);
     vm.runInContext(c28StaleSrc_(), c);   // Cycle 28 F22
-    ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+    fo76Names_().concat(['spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads']).forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
     return { r: J(c.resolveSpanishThreads(opts.ids)), log };
   };
   let x = run({ allowed: false, ids: ['t2'] });
@@ -44096,7 +44123,7 @@ test('Batch C: resolveSpanishThreads — the caller gate before any read, a sele
     'ONE lock, ONE fold read, ONE write; then the audit row, the pending-id drop and the owner\'s Needs-you');
   const src = stripJsComments_(extractRawFunction('Code.js', 'resolveSpanishThreads'));
   assert.ok(!/getSubject|getPlainBody/.test(src), 'PHI-free — never reads subject or body (SP1: the reply reads the thread in spanishSendResolveReply_, never into the store)');
-  assert.ok(/spanishResolveCovered_\(/.test(stripJsComments_(extractRawFunction('Code.js', 'resolveSpanishThread'))), 'the single resolve uses the same coverage rule');
+  ['resolveSpanishThread', 'resolveSpanishThreads'].forEach((n) => assert.strictEqual((stripJsComments_(extractRawFunction('Code.js', n)).match(/!spanishWalksOpen_\(/g) || []).length, 1, n + ' asks the ONE open-request rule'));
 });
 
 test('Batch C: the sending department — a department MAILBOX wins over a person in it, a roster member counts for the FIRST of their departments in the map\'s order, a domain is never a match; the list readers carry senderDept and receivedMs, and a failed read is NAMED beside the list (driven)', () => {
@@ -46226,7 +46253,7 @@ test('SP1: the outcome is one of the server’s four or none (an older page), an
 });
 
 test('SP1: the app’s own reply never reopens a request — on a thread the app’s own mailbox opened it is neutral, not a follow-up; it is not "new work" for the already-resolved check, while the same mailbox’s ordinary reply still is; the reply answers the LATEST request message (driven)', () => {
-  const c = sp1Ctx_({ spanishVmMatch_: () => false }, ['spanishIsAppReply_', 'spanishThreadRoles_', 'spanishManualStamps_', 'spanishEpisodes_', 'spanishThreadLatestMs_', 'spanishReplyTargetIdx_']);
+  const c = sp1Ctx_({ spanishVmMatch_: () => false }, ['spanishIsAppReply_', 'spanishThreadRoles_', 'spanishReplyTargetIdx_'].concat(fo76Names_()));
   vm.runInContext(b13CourtesySrc_(), c);
   const marker = vm.runInContext('SPANISH_APP_REPLY_MARKER', c);
   // The deployer opened the thread (a request sent from the app's own account), was resolved at 200, then the app replied.
@@ -46237,10 +46264,9 @@ test('SP1: the app’s own reply never reopens a request — on a thread the app
   assert.ok(ep.episodes.every((e) => e.resolveMs != null), 'so the request stays resolved');
   const real = [sp1Msg_('ops@ums.com', 100, 'Necesito ayuda'), sp1Msg_('ops@ums.com', 210, 'Otra pregunta sobre el pedido')];
   assert.strictEqual(hJ(c.spanishThreadRoles_(real, 'email', {}, false))[1].role, 'request', 'a real follow-up still reopens');
-  const self = { 'ops@ums.com': true };
-  assert.strictEqual(c.spanishThreadLatestMs_(msgs, self), 100, 'the app’s reply is not new work — a second click is "already"');
-  assert.strictEqual(c.spanishThreadLatestMs_(real, self), 210, 'the same mailbox’s ordinary message is');
-  assert.strictEqual(c.spanishThreadLatestMs_(msgs, null), 210, 'with no self addresses known, every message counts (as before)');
+  const open = (ms) => c.spanishWalksOpen_([c.spanishThreadRoles_(ms, 'email', {}, false)], { by: 'ana@ums.com', ms: 200 });
+  assert.strictEqual(open(msgs), false, 'the app’s reply is not new work — a second click is "already"');
+  assert.strictEqual(open(real), true, 'the same mailbox’s ordinary message is');
   assert.strictEqual(c.spanishReplyTargetIdx_([{ role: 'request' }, { role: 'resolver' }, { role: 'request' }, { role: 'other' }]), 2, 'the latest request message');
   assert.strictEqual(c.spanishReplyTargetIdx_([{ role: 'other' }]), 0, 'none: the first message');
 });
@@ -46275,15 +46301,15 @@ test('SP1: resolveSpanishThread — an unknown outcome is refused before any Gma
       GmailApp: { getThreadById: () => { log.push('read'); return { getMessages: () => msgs }; } },
       getSpanishInboxAddress_: () => 'sp@x', spanishThreadInScope_: () => true,
       LockService: { getScriptLock: () => ({ waitLock() { log.push('lock'); }, releaseLock() { log.push('unlock'); } }) },
-      spanishManualResolvedMap_: () => (prior ? { t1: prior } : {}), spanishResolveCovered_: (p) => !!p,
+      spanishManualResolvedMap_: () => (prior ? { t1: prior } : {}), 
       getOrCreateSpanishResolvedSheet_: () => ({ appendRow: (r) => log.push(['row', r]) }), sheetSafeRow_: (r) => r,
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a, x, y, z, n, note) => log.push(['audit', a, note]),
       spanishPendingIdsDrop_: () => {}, spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-      spanishSelfAddrs_: () => ({}), spanishThreadLatestMs_: () => 100, spanishThreadKind_: () => 'email',
-      // Cycle 26 F11: the open-request rule is its own pin's business here — the thread reads as open.
-      spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true,
+      spanishThreadKind_: () => 'email',
+      // FO-26-76: every message a request, judged by the REAL open-request rule.
+      spanishRolesCtx_: () => ({}), spanishThreadWalks_: fo76Walks_,
       spanishSendResolveReply_: (m, k, e, inp) => { log.push(['reply', inp.outcome, inp.note]); return { sent: true }; } },
-    ['spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread']);
+    fo76Names_().concat(['spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread']));
     return { r: hJ(c.resolveSpanishThread('t1', outcome, 'a <note>')), log };
   };
   let x = run('done');
@@ -46313,11 +46339,11 @@ test('SP1: resolveSpanishThreads — one outcome and note for all; ONE reply per
     spanishManualResolvedMap_: () => ({ old: { by: 'x', ms: 99 } }), getOrCreateSpanishResolvedSheet_: () => 'SH',
     appendRowsSafe_: (sh, rows) => log.push(['rows', rows.map((r) => r[1] + ':' + r[4])]), fmtDate_: () => 'd', fmtTime_: () => 't',
     writeAuditLog_: (e, a, x, y, z, n, note) => log.push(['audit', note]), spanishPendingIdsDrop_: () => {}, spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-    spanishSelfAddrs_: () => ({}), spanishThreadLatestMs_: (m) => m[0].getDate().getTime(),
-    spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true,   // cycle 26 F11: its own pin's business
+    
+    spanishRolesCtx_: () => ({}), spanishThreadWalks_: fo76Walks_,   // FO-26-76: the real open-request rule
     spanishThreadKind_: (m) => (m === threads.v ? 'vm' : 'email'),
     spanishSendResolveReply_: (m, kind) => { log.push(['reply', m[0].getFrom()]); if (kind === 'vm') return { sent: false, reason: 'voicemail' }; return m === threads.b ? { sent: false, reason: 'failed' } : { sent: true }; } },
-  ['spanishResolveCovered_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads']);
+  fo76Names_().concat(['spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads']));
   const r = hJ(c.resolveSpanishThreads(['a', 'b', 'v', 'old'], 'voicemail', 'left one'));
   assert.deepStrictEqual([r.resolved, r.already], [['a', 'b', 'v'], ['old']]);
   assert.deepStrictEqual(hJ(log.filter((e) => e[0] === 'rows')[0][1]), ['a:voicemail', 'b:voicemail', 'v:voicemail'], 'every row carries the one outcome');
@@ -48044,9 +48070,9 @@ test('F11 (cycle 26): a resolve on a thread with NO open request answers "alread
       appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1]).join(',')),
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a) => log.push('audit:' + a),
       spanishPendingIdsDrop_: () => {}, spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-      spanishSelfAddrs_: () => ({ 'ops@ums.com': true }), spanishThreadKind_: () => 'email',
+      spanishThreadKind_: () => 'email',
       spanishSendResolveReply_: (m) => { log.push('reply:' + Object.keys(threads).filter((k) => threads[k] === m)[0]); return { sent: true }; } },
-    ['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishRolesCtx_', 'spanishThreadWalks_', 'spanishWalksOpen_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveReplyNote_',
+    ['spanishRolesCtx_', 'spanishThreadWalks_', 'spanishWalksOpen_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveReplyNote_',
      'resolveSpanishThread', 'spanishResolveActor_', 'resolveSpanishThreads']);
     return { c, log };
   };
@@ -54159,7 +54185,7 @@ function qa1Ctx_(o) {
       const id = 'm' + (++seq); mailbox[id] = { raw, bytes: Buffer.from(m[1].split('\r\n').join(''), 'base64') };
       log.push('mail-store:' + id);
       return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id }) }; } },
-    GmailApp: { getUserLabelByName: () => { log.push('label?'); return o.noLabel ? null : {}; }, createLabel: () => ({}),
+    GmailApp: { getUserLabelByName: () => { log.push('label?'); if (o.labelThrows) throw new Error('Label limit reached'); return o.noLabel ? null : {}; }, createLabel: () => ({}),
       getMessageById: (id) => { if (!mailbox[id]) throw new Error('Invalid argument: ' + id); return { getThread: () => ({ addLabel: () => log.push('label:' + id) }),
         getAttachments: () => [{ getBytes: () => Array.from(mailbox[id].bytes, (x) => (x > 127 ? x - 256 : x)) }] }; } },
   });
@@ -54568,8 +54594,8 @@ test('QA-R2: the shown name rides every list a recording is drawn in, and the fi
   const item = stripJsComments_(extractRawFunction('Code.js', 'qaQueueItem_'));
   assert.ok(/name: String\(row\[QAR\.NAME\] \|\| ''\),/.test(item) && /label: qaRecordingLabel_\(row\[QAR\.NAME\], row\[QAR\.AGENT\], row\[QAR\.DURATION_SEC\], nowMs, fmt\),/.test(item),
     'the queue item carries both: name is the file\'s, label what it is shown under');
-  ['getQaLog', 'getMyQaReviews', 'getQaStats'].forEach((f) => {
-    assert.ok(/qaRecordingLabel_\(rows\[i\]\[QAR\.NAME\], /.test(stripJsComments_(extractRawFunction('Code.js', f))), f + ' builds the same name');
+  ['qaLogRecording_', 'getMyQaReviews', 'getQaStats'].forEach((f) => {
+    assert.ok(/qaRecordingLabel_\((?:rows\[i\]|row)\[QAR\.NAME\], /.test(stripJsComments_(extractRawFunction('Code.js', f))), f + ' builds the same name');
   });
   assert.ok(/recordingLabel: r \? String\(r\.label \|\| ''\) : '',/.test(extractRawFunction('Code.js', 'qaLogEntries_')));
   assert.ok(/label: qaRecordingLabel_\(found\.row\[QAR\.NAME\], name, found\.row\[QAR\.DURATION_SEC\], Date\.now\(\), qaLabelFmt_\(\)\)/.test(extractRawFunction('Code.js', 'qaSetRecordingAgent')),
@@ -55523,14 +55549,14 @@ test('R2: resolveSpanishThread FOR a member — refused before any read when not
       GmailApp: { getThreadById: () => { log.push('read'); return { getMessages: () => msgs }; } },
       getSpanishInboxAddress_: () => 'sp@x', spanishThreadInScope_: () => true,
       LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-      spanishManualResolvedMap_: () => ({}), spanishResolveCovered_: () => false,
+      spanishManualResolvedMap_: () => ({}), 
       getOrCreateSpanishResolvedSheet_: () => ({ appendRow: (r) => log.push(['row', r]) }), sheetSafeRow_: (r) => r,
       fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a, x, y, z, n, note) => log.push(['audit', note]),
       spanishPendingIdsDrop_: () => {}, spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-      spanishSelfAddrs_: () => ({}), spanishThreadLatestMs_: () => 100, spanishThreadKind_: () => 'email',
-      spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true,
+      spanishThreadKind_: () => 'email',
+      spanishRolesCtx_: () => ({}), spanishThreadWalks_: fo76Walks_,
       spanishSendResolveReply_: (m, k, who) => { log.push(['reply', who.name, who.email]); return { sent: true }; } },
-    ['spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread']);
+    fo76Names_().concat(['spanishResolveInput_', 'spanishResolveReplyNote_', 'spanishResolveActor_', 'resolveSpanishThread']));
     return { r: hJ(c.resolveSpanishThread('t1', 'reached', '', forWho)), log };
   };
   let x = run({ email: 'ana@ums.com', name: 'Ana', isManager: false }, 'luis@ums.com');
@@ -55552,9 +55578,9 @@ test('R2: resolveSpanishThread FOR a member — refused before any read when not
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, spanishManualResolvedMap_: () => ({}), getOrCreateSpanishResolvedSheet_: () => 'SH',
     appendRowsSafe_: (sh, rows) => log.push(['rows', rows.map((r) => [r[1], r[2], r[5]].join(':'))]), fmtDate_: () => 'd', fmtTime_: () => 't',
     writeAuditLog_: (e, a, x2, y, z, n, note) => log.push(['audit', note]), spanishPendingIdsDrop_: () => {}, spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-    spanishSelfAddrs_: () => ({}), spanishThreadLatestMs_: () => 10, spanishRolesCtx_: () => ({}), spanishThreadWalks_: () => [], spanishWalksOpen_: () => true,
+    spanishRolesCtx_: () => ({}), spanishThreadWalks_: fo76Walks_,
     spanishThreadKind_: () => 'email', spanishSendResolveReply_: (m, k, who) => { log.push(['reply', who.email]); return { sent: true }; } },
-  ['spanishResolveCovered_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads']);
+  fo76Names_().concat(['spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveActor_', 'resolveSpanishThreads']));
   const r = hJ(c.resolveSpanishThreads(['a', 'b'], 'reached', '', 'luis@ums.com'));
   assert.deepStrictEqual(r.resolved, ['a', 'b']);
   assert.deepStrictEqual(hJ(log.filter((e) => e[0] === 'rows')[0][1]), ['a:luis@ums.com:boss@ums.com', 'b:luis@ums.com:boss@ums.com'], 'every row credits the member, entered by the manager');
@@ -55768,8 +55794,8 @@ test('R2b: the thread walk reads the app’s note as NEUTRAL wherever it would h
   const ep = hJ(c.spanishEpisodes_(c.spanishThreadRoles_([req, app], 'email', { 'ops@ums.com': true }, true), undefined));
   assert.strictEqual(ep.episodes[0].resolveMs, null, 'THE RULE: the request is still open after its note');
   // The newest message, and the body shown.
-  const cl = sp1Ctx_({ spanishVmMatch_: () => false }, ['spanishIsAppReply_', 'spanishThreadLatestMs_']);
-  assert.strictEqual(cl.spanishThreadLatestMs_([req, app], { 'ops@ums.com': true }), 1, 'the note is not new work for an earlier resolve to fall behind');
+  fo76Names_().forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+  assert.strictEqual(c.spanishWalksOpen_([c.spanishThreadRoles_([req, app], 'email', { 'ops@ums.com': true }, true)], { by: 'a', ms: 1 }), false, 'the note is not new work for an earlier resolve to fall behind');
   const cb = vm.createContext({ String, emailAddrOnly_: b13Addr_, spanishIsCourtesyOnly_: () => false, spanishVmMatch_: () => false, spanishMemberNames_: () => [] });
   vm.runInContext(r2bNoticeSrc_() + '\n' + extractRawFunction('Code.js', 'spanishThreadBodyMessage_'), cb);
   const own = [sp1Msg_('ops@ums.com', 1, 'ayuda'), sp1Msg_('ops@ums.com', 2, note)];
@@ -57795,7 +57821,9 @@ test('26post DR: resolveDeptRequests — the caller is checked before the lock; 
   assert.ok(R.ev.indexOf('caller') < R.ev.indexOf('lock'), 'the caller is checked before the lock (g17, F58)');
   assert.ok(R.ev.indexOf('reply:A') > R.ev.indexOf('release'), 'the reply goes on the thread AFTER the lock (g34)');
   assert.deepStrictEqual(R.out.replies, { sent: 1, off: false, notSent: {} });
-  assert.ok(R.audits.some((a) => a[0] === 'DeptRequestResolved') && R.audits.some((a) => a[0] === 'DeptRequestResolveBulk' && /resolved=1 already=1 failed=2/.test(a[1])), 'each request\'s own audit row, then the bulk row');
+  assert.ok(R.audits.some((a) => a[0] === 'DeptRequestResolved') && R.audits.some((a) => a[0] === 'DeptRequestResolveBulk' && /resolved=1 already=1 failed=2/.test(a[1])), 'the bulk row and each request\'s own');
+  assert.deepStrictEqual(R.audits.map((a) => a[0]), ['DeptRequestResolveBulk', 'DeptRequestResolved'], 'FO-28-15: the bulk row FIRST — one append that names every request the run resolved, so a run cut off after it is still on the trail');
+  assert.ok(/reqIds=A$/.test(R.audits[0][1]) && !/replies=/.test(R.audits[0][1]), 'it names them; the replies are not sent yet, and each has its own row');
   R = run(['A', 'D'], { emp: { id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true } });
   assert.deepStrictEqual(R.out.resolved, ['A', 'D'], 'a manager resolves any request');
   R = run(['A'], { emp: null });
@@ -59940,9 +59968,9 @@ const c28ResolveCtx_ = (threads, manual, log) => c26SpCtx_({ SPANISH_BULK_RESOLV
   appendRowsSafe_: (sh, rows) => log.push('rows:' + rows.map((r) => r[1]).join(',')),
   fmtDate_: () => 'd', fmtTime_: () => 't', writeAuditLog_: (e, a) => log.push('audit:' + a),
   spanishPendingIdsDrop_: (t) => log.push('drop:' + t), spanishClaimsMap_: () => ({}), spanishBustClaimants_: () => {},
-  spanishSelfAddrs_: () => ({ 'ops@ums.com': true }), spanishThreadKind_: () => 'email',
+  spanishThreadKind_: () => 'email',
   spanishSendResolveReply_: (m) => { log.push('reply:' + Object.keys(threads).filter((k) => threads[k] === m)[0]); return { sent: true }; } },
-['spanishThreadLatestMs_', 'spanishResolveCovered_', 'spanishRolesCtx_', 'spanishThreadWalks_', 'spanishWalksOpen_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveReplyNote_',
+['spanishRolesCtx_', 'spanishThreadWalks_', 'spanishWalksOpen_', 'spanishBulkIds_', 'spanishResolveInput_', 'spanishResolveReplyNote_',
  'spanishVmDurationSec_', 'spanishVmTooShort_', 'resolveSpanishThread', 'spanishResolveActor_', 'resolveSpanishThreads']);
 const c28ResolveThreads_ = () => {
   const vmM = (ms, dur) => sp1Msg_('pbx@x', ms, 'Duration: ' + dur, null, { getSubject: () => 'VM from 555' });
@@ -60110,6 +60138,26 @@ test('Cycle 28 F23: the bulk write plan (pure) — the resolve cells over the se
   const single = stripJsComments_(extractRawFunction('Code.js', 'drResolveRowLocked_')), bulk = stripJsComments_(extractRawFunction('Code.js', 'resolveDeptRequests'));
   assert.ok(/drResolveCells_\(/.test(single) && /drResolveCells_\(/.test(bulk) && !/getRange\([^)]*DR\.(STATUS|RESOLVED_)/.test(single + bulk), 'g126: one rule for the two writers — neither addresses a resolve column itself');
   assert.ok(!/drResolveRowLocked_\(/.test(bulk), 'the bulk resolve no longer runs the single writer per request');
+});
+
+test('FO-28-15 (driven): a bulk write that fails between its two blocks leaves an OPEN request with nothing on it but the unread ResolvedVia cell — and a request that is not resolved ships no resolver', () => {
+  const sh = drDSheet_([drDRow_({ REQ_ID: 'A', BY_ID: 'E1', BY_NAME: 'Ana', BY_EMAIL: 'x@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L' })]);
+  const real = sh.getRange, S = DR_D_ENUM.STATUS + 1;
+  sh.getRange = (r, c, nr, nc) => { const g = real(r, c, nr, nc); return c === S && nc === 3 ? { getValues: g.getValues, setValues: () => { throw new Error('Service error: Spreadsheets'); } } : g; };
+  const audits = [];
+  const c = vm.createContext({ String, Number, Object, Array, JSON, Math, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_BULK_RESOLVE_MAX: 50,
+    getEmployeeInfo_: () => ({ id: 'M1', name: 'Mo', email: 'mo@ums.com', isManager: true }), getActiveUserEmail_: () => 'mo@ums.com', empDepartments_: () => [],
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, drUrgentSet_: () => ({}), drIsUrgent_: () => false, getOrCreateDeptRequestsSheet_: () => sh,
+    sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: (e, a) => audits.push(a),
+    formTokenIsoString_: (x) => String(x), drSendResolvedReply_: () => { throw new Error('no reply is due'); } });
+  ['spanishBulkIds_', 'drStatus_', 'drSplitDepts_', 'drCanAct_', 'drReqIdIndexFrom_', 'drBulkReplyTally_', 'drResolverLabel_', 'resolveDeptRequests'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c));
+  vm.runInContext(c28DrResolveSrc_(), c);
+  const out = hJ(c.resolveDeptRequests(['A']));
+  const row = sh.grid.filter((x) => x[0] === 'A')[0];
+  assert.deepStrictEqual([row[DR_D_ENUM.STATUS], row[DR_D_ENUM.RESOLVED_AT], row[DR_D_ENUM.RESOLVED_BY], row[DR_D_ENUM.RESOLVED_VIA]], ['open', '', '', 'app'], 'Status, time and resolver are one write: all or none');
+  assert.deepStrictEqual([out.resolved, out.failed.map((f) => f.requestId), audits], [[], ['A'], []], 'named as failed, still open, no audit row');
+  const list = stripJsComments_(extractRawFunction('Code.js', 'getDeptRequests'));
+  assert.ok(/resolvedBy: isResolved \? String\(r\[DR\.RESOLVED_BY\] \|\| ''\) : '',/.test(list), 'the list ships a resolver only for a resolved request');
 });
 
 test('Cycle 28 F23: resolveDeptRequests reads and writes ONCE for the selection — one id-column read, ONE covering read, the cells as runs of neighbours, one cache bump, each sender\'s list busted once, and every audit row AFTER the lock; a run whose write fails is named and left open (driven over a fake sheet)', () => {
@@ -60834,6 +60882,155 @@ const qa6Page_ = (fns) => {
   return c;
 };
 
+const SC2_ = (id, fid, empId, ms, over) => [id, fid, empId, (over && over.name) || 'Rev ' + empId, JSON.stringify((over && over.ratings) || { a: 4 }), '', ms];
+/** The QA store with real Log and Stats readers: `scan` recordings and `cards`
+ *  scorecards are the tail; `moved` runs between the narrow read and the rows. */
+function fo2Ctx_(o) {
+  o = o || {};
+  const c = qa6Ctx_({ me: o.me || { email: 'mgr@x.test', isManager: true, id: 'E-9', name: 'Mgr Person' } });
+  ['QA_LOG_PENDING_CAP', 'QA_LOG_CAP', 'QA_LOG_MAX_SPAN_DAYS', 'QA_LOG_DEFAULT_DAYS', 'QA_SCORECARDS_TAB', 'QA_SCORECARDS_HEADERS', 'QSC', 'QA_COMMENTS_TAB', 'QA_COMMENTS_HEADERS', 'QAC', 'QA_COMMENTS_SCAN',
+    'QA_EXEMPTIONS_TAB', 'QA_EXEMPTIONS_HEADERS', 'QAE', 'QA_DELETED_AUDIO_MSG'].forEach((k) => vm.runInContext(extractConstDecl_(k).replace(/^const /, 'var '), c));
+  c.QA_LIST_SCAN = o.scan || 3; c.QA_SCORECARDS_SCAN = o.cardScan || 3;
+  const runs = c.qaRowRuns_; c.qaRowRuns_ = (idxs) => runs(idxs, 0);   // no gap: a row is fetched only for its own sake, never as a neighbour's
+  c.Utilities = Object.assign({}, c.Utilities, { parseDate: (t) => new Date(String(t).slice(0, 10) + 'T00:00:00Z') });   // the sandbox's zone is UTC
+  const reads = [];
+  const tab = (rows) => ({ _rows: rows, getLastRow: () => rows.length, getRange: (r, col, nr, nc) => ({ getValues: () => { reads.push([r, col, nr, nc]); return rows.slice(r - 1, r - 1 + nr).map((x) => Array.from({ length: nc }, (_, j) => (x[col - 1 + j] === undefined ? '' : x[col - 1 + j]))); } }) });
+  c.cards = tab([['h']]); c.ex = tab([['h']]); c.cardReads = reads;
+  const ss = c.getQaSS_;
+  c.getQaSS_ = () => { if (o.storeDown) throw new Error('store down'); return { getSheetByName: (n) => (n === 'QaScorecards' ? c.cards : n === 'QaExemptions' ? c.ex : n === 'QaComments' ? null : ss().getSheetByName(n)) }; };
+  c.getQaScorecardCriteria_ = () => [{ key: 'a', label: 'A' }];
+  ['getQaLog', 'getQaStats', 'qaGetAudioChunk', 'qaReadScorecards_', 'qaDoneIds_', 'qaLatestScorecards_', 'qaLogEntries_', 'qaLogRecording_', 'qaOpenAssignmentOf_', 'qaOlderRecordings_', 'qaYmdMs_', 'qaCardStats_', 'qaCalibration_',
+    'qaStatsAggregate_', 'qaReadExemptions_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), c, { filename: 'FO2#' + n }));
+  return c;
+}
+const fo2Day_ = (d) => QA2_NOW - d * QA2_DAY;
+const fo2Ymd_ = (d) => new Date(fo2Day_(d)).toISOString().slice(0, 10);
+
+test('FO-28-30 (driven): the Log knows the recording behind every entry it ships, however far above the list\'s tail — its name, agent and whether it was deleted — and "Log an audit" offers the caller\'s own open recordings from above the tail too, oldest first', () => {
+  const c = fo2Ctx_();
+  c.rec._rows.push(
+    qa2Rec_('oldReviewed1', { agent: 'Jane Doe', agentId: 'E-1', status: 'done' }),
+    qa2Rec_('oldUntouched', { agent: 'Bob Smith' }),
+    qa2Rec_('oldMineOpen1', { status: 'in_review', assignee: 'Mgr@x.test' }),
+    qa2Rec_('oldTheirs001', { status: 'in_review', assignee: 'someone@x.test' }),
+    qa2Rec_('oldMineGone1', { status: 'new', assignee: 'mgr@x.test', deletedMs: 7 }),
+    qa2Rec_('oldDeleted01', { agent: 'Bob Smith', agentId: 'E-2', status: 'done', deletedMs: 42 }),
+    qa2Rec_('tailCall0001'), qa2Rec_('tailMine0001', { status: 'new', assignee: 'mgr@x.test' }), qa2Rec_('tailCall0003', { agent: 'Jane Doe', agentId: 'E-1' }));
+  c.cards._rows.push(SC2_('s1', 'oldReviewed1', 'E-9', fo2Day_(3)), SC2_('s2', 'oldDeleted01', 'E-9', fo2Day_(2)), SC2_('s3', 'neverIndexed', 'E-9', fo2Day_(2)), SC2_('s4', 'tailCall0003', 'E-9', fo2Day_(1)),
+    SC2_('s5', 'oldUntouched', 'E-7', fo2Day_(1)));
+  const r = hJ(c.getQaLog({ from: fo2Ymd_(5), to: fo2Ymd_(0) }));
+  assert.ok(!r.error, r.error);
+  const by = {}; r.entries.forEach((e) => { by[e.fileId] = e; });
+  assert.deepStrictEqual(Object.keys(by).sort(), ['neverIndexed', 'oldDeleted01', 'oldReviewed1', 'tailCall0003'], 'the caller\'s own entries');
+  assert.deepStrictEqual([by.oldReviewed1.indexed, by.oldReviewed1.agent, by.oldReviewed1.agentEmpId, by.oldReviewed1.recordingStatus, by.oldReviewed1.deleted], [true, 'Jane Doe', 'E-1', 'done', false],
+    'THE REGRESSION: an entry whose recording sat above the tail had no agent, no name and no link');
+  assert.ok(by.oldReviewed1.recordingName && by.oldReviewed1.recordingLabel, 'its names too');
+  assert.strictEqual(by.oldDeleted01.deleted, true, 'and says it was deleted');
+  assert.deepStrictEqual([by.neverIndexed.indexed, by.neverIndexed.agent], [false, ''], 'a recording that is in no row still says so');
+  assert.deepStrictEqual(r.pending.map((x) => x.fileId), ['oldMineOpen1', 'tailMine0001'], 'the caller\'s own open recordings, older first — never another\'s, never a deleted one');
+  // Everyone's log: another reviewer's entry is resolved as well.
+  const all = hJ(c.getQaLog({ from: fo2Ymd_(5), to: fo2Ymd_(0), reviewer: '*' }));
+  assert.strictEqual(all.entries.filter((e) => e.fileId === 'oldUntouched')[0].agent, 'Bob Smith');
+  // The reads: two narrow columns above the tail, then runs — never the whole tab.
+  const wide = c.log.filter((l) => l === 'read:QaRecordings').length;
+  assert.ok(wide > 0);
+  const src = stripJsComments_(extractRawFunction('Code.js', 'qaOlderRecordings_'));
+  assert.ok(/getRange\(2, QAR\.FILE_ID \+ 1, n, 1\)/.test(src) && /getRange\(2, QAR\.STATUS \+ 1, n, QAR\.ASSIGNEE - QAR\.STATUS \+ 1\)/.test(src));
+  // A tail that is the whole tab reads nothing above it.
+  assert.deepStrictEqual(hJ(c.qaOlderRecordings_({ getRange() { throw new Error('read'); } }, 2, { x: true }, 'mgr@x.test')), []);
+});
+
+test('FO-28-30 (driven): a row that moved between the two reads is dropped, never shown as the recording it was found for (g164)', () => {
+  const c = fo2Ctx_();
+  const rows = [qa2Rec_('wantedCall01', { agent: 'Jane Doe' }), qa2Rec_('otherCall001', { agent: 'Bob Smith' })];
+  let n = 0;
+  const sheet = { getRange: (r, col, nr, nc) => ({ getValues: () => { const src = ++n > 2 ? [rows[1], rows[0]] : rows; return src.slice(r - 2, r - 2 + nr).map((x) => x.slice(col - 1, col - 1 + nc)); } }) };
+  assert.deepStrictEqual(hJ(c.qaOlderRecordings_(sheet, 4, { wantedCall01: true }, '')), [], 'the row at that index is now another recording');
+  n = -9;
+  assert.deepStrictEqual(hJ(c.qaOlderRecordings_(sheet, 4, { wantedCall01: true }, '')).map((r) => r[0]), ['wantedCall01'], 'non-vacuous');
+});
+
+test('FO-28-31 (driven): a Log range reaches every scorecard in it — the tail is the least that is read, never the most — and stops at the first row the range starts on', () => {
+  const c = fo2Ctx_({ cardScan: 2 });
+  [40, 30, 20, 10, 9, 8].forEach((d, i) => c.cards._rows.push(SC2_('s' + i, 'f' + i, 'E-9', fo2Day_(d))));
+  const read = (since) => hJ(c.qaReadScorecards_(null, null, since)).map((x) => x.scorecardId);
+  assert.deepStrictEqual(read(fo2Day_(21)), ['s2', 's3', 's4', 's5'], 'THE REGRESSION: a 2-row tail dropped two of the range\'s reviews, and the page said "the oldest rows were not read"');
+  assert.deepStrictEqual(read(fo2Day_(1)), ['s4', 's5'], 'a short range still reads the tail (the reviewer picker is built from it)');
+  assert.deepStrictEqual(read(0), ['s0', 's1', 's2', 's3', 's4', 's5'], 'no start: all of it');
+  c.cardReads.length = 0; read(fo2Day_(21));
+  assert.deepStrictEqual(c.cardReads, [[2, 7, 4, 1], [4, 1, 4, 7]], 'one narrow stamp read above the tail, then one span');
+  const log = hJ(c.getQaLog({ from: fo2Ymd_(21), to: fo2Ymd_(0) }));
+  assert.deepStrictEqual([log.total, 'truncated' in log], [4, false]);
+});
+
+test('FO-28-31 (driven): Stats counts the scores of the recordings it counts, wherever they sit, and says which recordings it does not count and since when; the queue\'s coverage reads by its finished recordings', () => {
+  const c = fo2Ctx_({ scan: 2, cardScan: 1 });
+  c.rec._rows.push(qa2Rec_('aboveTail001', { agent: 'Jane Doe', status: 'done' }), qa2Rec_('inTail000001', { agent: 'Jane Doe', status: 'done', addedMs: Date.UTC(2026, 10, 3, 12) }), qa2Rec_('inTail000002', { agent: 'Bob Smith', status: 'done' }));
+  c.cards._rows.push(SC2_('s1', 'inTail000001', 'E-9', fo2Day_(50), { ratings: { a: 5 } }), SC2_('s2', 'inTail000002', 'E-9', fo2Day_(40), { ratings: { a: 2 } }), SC2_('s3', 'aboveTail001', 'E-9', fo2Day_(1), { ratings: { a: 1 } }), SC2_('s4', 'aboveTail001', 'E-8', fo2Day_(1), { ratings: { a: 5 } }));
+  const r = hJ(c.getQaStats());
+  assert.ok(!r.error, r.error);
+  assert.deepStrictEqual(r.agents.map((a) => [a.agent, a.scorecards, a.avgScore]).sort(), [['Bob Smith', 1, 2], ['Jane Doe', 1, 5]], 'THE REGRESSION: a one-row score tail left both agents with no score');
+  assert.deepStrictEqual([r.totalRecordings, r.totalScorecards, r.calibration], [2, 2, []], 'and a score of a recording not counted is not counted either');
+  assert.deepStrictEqual(r.older, { rows: 1, since: '2026-11-03' });
+  assert.ok(!('truncated' in r));
+  c.QA_LIST_SCAN = 2000;
+  assert.strictEqual(hJ(c.getQaStats()).older, null, 'the whole tab: nothing to say (g02)');
+  assert.deepStrictEqual(hJ(c.qaDoneIds_([{ fileId: 'a', status: 'done' }, { fileId: 'b', status: 'new' }, null, { status: 'done' }])), { a: true });
+  const q = stripJsComments_(extractRawFunction('Code.js', 'getQaQueue'));
+  assert.ok(/qaReadScorecards_\(null, qaDoneIds_\(all\)\)/.test(q), 'coverage counts a finished recording\'s score however old the row');
+  // The page's line.
+  const p = qa6Page_(['qaStatsOlderText_']);
+  p.Date = Date;
+  assert.deepStrictEqual([p.qaStatsOlderText_({ older: null }), p.qaStatsOlderText_(null)], ['', '']);
+  const d3 = new Date(2026, 10, 3).getTime();
+  assert.strictEqual(p.qaStatsOlderText_({ older: { rows: 1, since: '2026-11-03' }, totalRecordings: 2000 }), 'These figures count the newest 2,000 recordings, added since D' + d3 + '. 1 older recording is not counted here; the Log and each review still open them.');
+  assert.ok(/newest 2,000 recordings\. 1,240 older recordings are not counted/.test(p.qaStatsOlderText_({ older: { rows: 1240, since: '' }, totalRecordings: 2000 })));
+  const page = fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8');
+  assert.ok(!/Scan capped/.test(page) && /const olderText = qaStatsOlderText_\(d\);\s*if \(olderText\) html \+= '<div class="qa-note">' \+ esc\(olderText\)/.test(page));
+});
+
+test('FO-28-31 (driven): the exemption ledger is read whole — an old grant nothing revoked still holds, and the latest row still wins', () => {
+  const c = fo2Ctx_();
+  c.ex._rows.push(['Ann', '2026-12', 'm', 1, 'TRUE']);
+  for (let i = 0; i < 2500; i++) c.ex._rows.push(['Rep ' + i, '2026-11', 'm', 2 + i, true]);
+  c.ex._rows.push(['Rep 7', '2026-11', 'm', 9999, 'FALSE']);
+  const ex = c.qaReadExemptions_();
+  assert.strictEqual(ex['ann|2026-12'], true, 'the first row of 2,502');
+  assert.deepStrictEqual([ex['rep 7|2026-11'], ex['rep 8|2026-11']], [undefined, true]);
+  assert.ok(!/QA_EXEMPTIONS_SCAN/.test(serverSource()));
+});
+
+test('FO-28-34 (driven): the reviewer\'s audio is refused for a recording a manager deleted, and refused when the recordings list cannot be read; every other recording is served as before', () => {
+  const c = fo2Ctx_();
+  const asked = [];
+  c.qaAudioChunkFor_ = (fid, i) => { asked.push([fid, i]); return { success: true }; };
+  c.rec._rows.push(qa2Rec_('driveKept001'), qa2Rec_('driveGone001', { deletedMs: 42 }));
+  assert.deepStrictEqual(hJ(c.qaGetAudioChunk('driveGone001', 0)), { error: c.QA_DELETED_AUDIO_MSG, deleted: true }, 'THE REGRESSION: a deleted recording\'s Drive file was still played');
+  assert.deepStrictEqual(asked, [], 'and nothing was read for it');
+  assert.strictEqual(c.qaGetAudioChunk('driveKept001', 2).success, true);
+  assert.strictEqual(c.qaGetAudioChunk('notInTheList1', 0).success, true, 'a recording in no row is the audio reader\'s own question, as before');
+  assert.deepStrictEqual(asked, [['driveKept001', 2], ['notInTheList1', 0]]);
+  const down = fo2Ctx_({ storeDown: true });
+  down.qaAudioChunkFor_ = () => { throw new Error('must not be reached'); };
+  assert.strictEqual(down.qaGetAudioChunk('driveKept001', 0).error, 'store down', 'could not look it up is not "not deleted"');
+  const rep = fo2Ctx_(); rep.canSeeQa_ = () => false;
+  assert.strictEqual(rep.qaGetAudioChunk('driveGone001', 0).error, 'QA access required.');
+});
+
+test('FO-26-18 (driven): a piece the mailbox stored but would not label says so — the piece is kept and the upload carries on; the page names it once, with what the mailbox said', () => {
+  const run = (o) => { const c = qa1Ctx_(o); c.props = {}; return { c, r: hJ(c.qaUploadStorePart_('up-aaaaaaaaaaaa', 0, 1, 'audio/mpeg', Buffer.from([1, 2, 3]).toString('base64'))) }; };
+  const ok = run({}), bad = run({ labelThrows: true });
+  assert.strictEqual(ok.r.labelNote, '');
+  assert.ok(bad.r.id && bad.c.mailbox[bad.r.id], 'the audio is in the mailbox');
+  assert.strictEqual(bad.r.labelNote, 'Label limit reached');
+  const part = stripJsComments_(extractRawFunction('Code.js', 'qaUploadPart'));
+  assert.ok(/return put\.labelNote \? \{ success: true, labelNote: put\.labelNote \} : \{ success: true \};/.test(part) && /msgId = put\.id;/.test(part));
+  const p = qa6Page_(['qaUploadUnlabelledHtml_']); p.esc = (x) => String(x).replace(/</g, '&lt;');
+  assert.strictEqual(p.qaUploadUnlabelledHtml_([{ name: 'a' }]), '');
+  const h = p.qaUploadUnlabelledHtml_([{ unlabelled: 'x' }, {}, { unlabelled: 'Label <limit>' }]);
+  assert.ok(/2 recordings/.test(h) && /Label &lt;limit>/.test(h) && /nothing needs to be dropped again/.test(h), h);
+});
+
 test('Cycle 28 F46 (driven): one recording is read by its id, in the queue\'s own shape — a call older than the rows the list reads, and one a manager deleted; "no such recording" is told apart from a read that failed; nothing is provisioned', () => {
   const c = qa6Ctx_();
   c.QA_LIST_SCAN = 3;   // the tail is the last three rows — the first two are "older than the list"
@@ -60877,7 +61074,7 @@ test('Cycle 28 F46: every open-by-id path goes through the one opener, which ask
   assert.ok(/r\.notFound\) back\('That recording is not in the recordings list/.test(fetch) && /Could not open the recording: /.test(fetch), 'not found and could-not-look-up are two messages (g128)');
   const page = fs.readFileSync(path.join(__dirname, '../../web-app/qa/script_qa.html'), 'utf8');
   // The paths that open by id: the hint (a Log card, a pending pick, a Coaching chip), a table row and Take next — all the one opener.
-  assert.ok(/if \(hint && hint\.fileId\) qaOpenDetail_\(String\(hint\.fileId\)\);/.test(page) && /qaOpenDetail_\(r\.fileId\);/.test(extractFunction('qa/script_qa.html', 'qaTakeNext_')));
+  assert.ok(/if \(openId\) qaOpenDetail_\(openId\);/.test(page) && /qaOpenDetail_\(r\.fileId\);/.test(extractFunction('qa/script_qa.html', 'qaTakeNext_')));
   assert.strictEqual((stripJsComments_(page).match(/QA_STATE\.det = /g) || []).length - (stripJsComments_(page).match(/QA_STATE\.det = null/g) || []).length, 1, 'ONE place sets the open recording');
   assert.ok(/QA_STATE\.openSeq\+\+;/.test(extractFunction('qa/script_qa.html', 'enterQaQueueView')), 'a fresh visit to the tab orphans an open still on its way');
   // The line under the table.
@@ -61027,9 +61224,11 @@ test('Cycle 28 F48: My Reviews and the Log mark a deleted recording, and it is n
   const recs = { a: { name: 'a.mp3', status: 'done', deleted: true }, b: { name: 'b.mp3', status: 'done', deleted: false } };
   const out = hJ(c.qaLogEntries_([card('a'), card('b'), card('zz')], recs, {}, '', '2026-01-01', '2027-01-01', (ms) => new Date(ms).toISOString().slice(0, 10)));
   assert.deepStrictEqual(out.map((e) => [e.fileId, e.deleted, e.indexed]).sort(), [['a', true, true], ['b', false, true], ['zz', false, false]]);
-  const log = extractRawFunction('Code.js', 'getQaLog');
-  assert.ok(/deleted: Number\(rows\[i\]\[QAR\.DELETED_MS\]\) > 0 \};/.test(log), 'read from the row');
-  assert.ok(/if \(!recs\[fid\]\.deleted && \(status === 'new' \|\| status === 'in_review'\) &&/.test(log), 'THE REGRESSION: a deleted recording still assigned to the caller was offered in "Log an audit"');
+  assert.ok(/deleted: Number\(row\[QAR\.DELETED_MS\]\) > 0 \};/.test(extractRawFunction('Code.js', 'qaLogRecording_')), 'read from the row');
+  vm.runInContext(extractRawFunction('Code.js', 'qaOpenAssignmentOf_'), c);
+  const openA = (o) => c.qaOpenAssignmentOf_(qa2Rec_('x', o), 'me@x.test');
+  assert.deepStrictEqual([{ status: 'new', assignee: 'Me@x.test ' }, { status: 'in_review', assignee: 'me@x.test' }, { status: 'done', assignee: 'me@x.test' }, { status: 'new', assignee: 'b@x.test' },
+    { status: 'new', assignee: 'me@x.test', deletedMs: 5 }].map(openA), [true, true, false, false, false], 'THE REGRESSION: a deleted recording still assigned to the caller was offered in "Log an audit"');
   const cardHtml = extractFunction('qa/script_qa.html', 'qaLogCardHtml_');
   assert.ok(/\(e\.deleted \? '<span class="qa-gone-pill">deleted<\/span>' : ''\)/.test(cardHtml));
   assert.ok(/e\.indexed\s*\? '<button type="button" class="qa-log-name" onclick="qaLogOpen_/.test(cardHtml), 'and it still opens — through the get-one read (F46), in the detail\'s deleted state');
@@ -65037,7 +65236,7 @@ test('X3 (driven): every read of a recording carries the day, by the windows in 
   const m = x3Ctx_({ props, me: { id: 'E-1', name: 'Jane Doe', email: 'jane@x.test', isManager: false } });
   ['qaMySharedRowIdxs_', 'getMyQaReviews'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), m));
   vm.runInContext('var QA_MY_REVIEWS_CAP = 50, QA_COMMENTS_TAB = "QaComments";', m);
-  Object.assign(m, { qaReadScorecards_: () => ({ cards: [] }), qaLatestScorecards_: () => [], getQaScorecardCriteria_: () => [] });
+  Object.assign(m, { qaReadScorecards_: () => [], qaLatestScorecards_: () => [], getQaScorecardCriteria_: () => [] });
   m.rec._rows.push(qa2Rec_(id, { status: 'done', statusMs: QA2_NOW - 4 * QA2_DAY, agent: 'Jane Doe', agentId: 'E-1', sharedMs: 9 }), qa2Rec_('1DriveFileIdAbcdefgh', { status: 'done', statusMs: 5, agent: 'Jane Doe', agentId: 'E-1', sharedMs: 8 }));
   const mine = hJ(m.getMyQaReviews());
   assert.deepStrictEqual(mine.recordings.map((r) => r.audioEnds && L(r.audioEnds)), [[10, 'done', 6], null], JSON.stringify(mine));

@@ -298,6 +298,7 @@ var QA_STATE = {
   myRevObjectUrl: null, // follow-on — the shared-review Blob URL (revoked on replace)
   whoPick: {},          // 26post QA-R2 — the agent chosen per "who took these calls" group, kept across a re-render (g141)
   // QA Log (operator 2026-09-04)
+  openHint: '',   // FO-28-33 — the recording this visit was opened for ('' = none), taken on the enter
   log: { seq: 0, data: null, reviewer: '', from: '', to: '', customOpen: false, q: '', agent: '' },
 };
 var QA_PERIOD_KEY = 'umsQaPeriod';   // per-browser: the last audit period picked (validated against what the server ships)
@@ -307,6 +308,14 @@ function enterQaQueueView() {
   if (typeof cnStopAmbientPolling_ === 'function') cnStopAmbientPolling_();
   QA_STATE.det = null;
   QA_STATE.openSeq++;   // F46 — an open still on its way belongs to the visit that asked for it
+  // K13 — the Log's cards and a Coaching card's "QA review" chip park a {fileId}
+  // hint (the C8 park-and-consume pattern). FO-28-33: it is taken HERE, on the
+  // enter, and kept for this visit only. It was read when the queue had loaded,
+  // so a load that failed — or that the person had already left — kept it, and
+  // the next visit opened a recording nobody had just asked for.
+  const hint = window.QA_OPEN_HINT || null;
+  window.QA_OPEN_HINT = null;
+  QA_STATE.openHint = hint && hint.fileId ? String(hint.fileId) : '';
   qaReleaseAudio_();
   if (!QA_STATE.period) QA_STATE.period = qaReadPeriodPref_();
   const area = document.getElementById('view-area');
@@ -335,6 +344,8 @@ function qaLoadQueue_() {
       // The server VALIDATED the period (an unknown key lands on the current
       // month) — the shipped key is the truth, the stored pref only a wish.
       if (data.period) QA_STATE.period = String(data.period);
+      const openId = QA_STATE.openHint;
+      QA_STATE.openHint = '';
       if (QA_STATE.det) return;   // a detail opened while the refresh ran — leave it
       qaRenderQueue_();
       // 26post QA-R2 — a group was just set: the panel was rebuilt, so the focus
@@ -344,12 +355,7 @@ function qaLoadQueue_() {
         const nextEl = document.querySelector('#qa-who select') || document.getElementById('qa-next-btn');
         if (nextEl) { try { nextEl.focus(); } catch (e) {} }
       }
-      // K13 (design handoff PR 4) — a Coaching card's "QA review" chip parks a
-      // {fileId} hint (the C8 park-and-consume pattern): read it FIRST, null
-      // it, then open the detail if the recording is in this queue.
-      const hint = window.QA_OPEN_HINT || null;
-      window.QA_OPEN_HINT = null;
-      if (hint && hint.fileId) qaOpenDetail_(String(hint.fileId));
+      if (openId) qaOpenDetail_(openId);   // K13 — the recording this visit was opened for
     })
     .withFailureHandler(function (err) {
       if (currentView !== requestedView || QA_STATE.seq !== mySeq) return;
@@ -2259,6 +2265,16 @@ function enterQaStatsView() {
     .getQaStats();
 }
 
+/** PURE (Node-pinned) — FO-28-31: which recordings the figures count, when it
+ *  is not all of them; '' when it is. A fact about the page, not a caution. */
+function qaStatsOlderText_(d) {
+  const n = Number(d && d.older && d.older.rows) || 0;
+  if (!n) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d.older.since || ''));
+  const since = m ? qaFmtDate_(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()) : '';
+  return 'These figures count the newest ' + Number(d.totalRecordings || 0).toLocaleString() + ' recordings' + (since ? ', added since ' + since : '') +
+    '. ' + (n === 1 ? '1 older recording is' : n.toLocaleString() + ' older recordings are') + ' not counted here; the Log and each review still open them.';
+}
 function qaRenderStats_(d) {
   const area = document.getElementById('view-area');
   let html = qaAppBarHtml_('Stats', 'Stats', 'Per-agent review counts and scorecard averages, plus reviewer calibration.', '');
@@ -2318,7 +2334,8 @@ function qaRenderStats_(d) {
       }) + '</div>' +
       '<div class="qa-note">Spread = the gap between the highest and lowest reviewer average on the same recording. A wide spread means reviewers read the call differently — worth a calibration conversation, not a verdict on who is right.</div>';
   }
-  if (d.truncated) html += '<div class="qa-note">Scan capped — the oldest rows beyond the bounded tail are not counted.</div>';
+  const olderText = qaStatsOlderText_(d);
+  if (olderText) html += '<div class="qa-note">' + esc(olderText) + '</div>';
   html += '<div class="qa-note">Attribute a recording to its agent in the recording detail (the Agent field). Scores use the latest scorecard per reviewer per recording.</div>';
   area.innerHTML = html;
 }
@@ -2756,7 +2773,6 @@ function qaLogEntriesHtml_(d) {
     '<div class="qa-sum"><div class="qa-sum-k">Days active</div><div class="qa-sum-v">' + Object.keys(days).length + '</div></div>' +
     '<div class="qa-sum"' + (avgTone ? ' data-tone="' + avgTone + '"' : '') + '><div class="qa-sum-k">Avg score</div><div class="qa-sum-v">' + (avg == null ? '—' : esc(String(avg)) + ' <small>/5</small>') + '</div></div>' +
   '</div>';
-  if (d.truncated) html += '<div class="qa-note" style="margin:0 0 10px;color:var(--warning-deep)">Scan capped — the oldest rows were not read.</div>';
   if (!entries.length) return html + '<div class="qa-empty">Nothing matches the current filter' + (QA_STATE.log.q ? ' ("' + esc(QA_STATE.log.q) + '")' : '') + '.</div>';
   // Day groups, newest first (entries arrive sorted).
   const groups = [];
@@ -2808,8 +2824,9 @@ function qaLogCardHtml_(e, d) {
     '</div>' +
   '</article>';
 }
-/** Open the recording behind an entry: park the hint (the C8 pattern —
- *  read, nulled, then acted on by the queue loader) and enter the queue. */
+/** Open the recording behind an entry: park the hint (the C8 pattern — taken
+ *  and nulled by the queue's enter, opened once it has loaded) and enter the
+ *  queue. */
 function qaLogOpen_(fileId) {
   window.QA_OPEN_HINT = { fileId: String(fileId) };
   enterTool('qa', 'qaQueue');
@@ -3093,6 +3110,16 @@ function qaUploadEndToast_(t) {
   var tone = (skipped || failed) ? 'toast-warn' : (added || back ? 'toast-success' : 'toast-info');
   return { msg: msg, tone: tone };
 }
+/** PURE (Node-pinned) — FO-26-18: recordings whose audio went into the mailbox
+ *  without its label. They play; whoever owns that mailbox will not find them
+ *  under the label, and has to fix what refused it. '' when none. */
+function qaUploadUnlabelledHtml_(items) {
+  var un = items.filter(function (it) { return it.unlabelled; });
+  if (!un.length) return '';
+  return '<div class="qa-note" style="margin:0 0 8px;color:var(--warning-deep)">The audio of ' + (un.length === 1 ? '1 recording' : un.length + ' recordings') +
+    ' was stored and plays, but the mailbox did not file it under its “QA-Recordings” label: ' + esc(un[un.length - 1].unlabelled) +
+    '. Tell whoever looks after the Team Tools mailbox; nothing needs to be dropped again.</div>';
+}
 function qaUploadListHtml_() {
   var items = QA_UPLOAD.items;
   if (!items.length) return '';
@@ -3109,6 +3136,7 @@ function qaUploadListHtml_() {
       ? '<button type="button" class="qa-btn" onclick="qaUploadStop_()"' + (QA_UPLOAD.stop ? ' disabled' : '') + '>' + (QA_UPLOAD.stop ? 'Stopping…' : 'Stop') + '</button>'
       : '<button type="button" class="qa-btn" onclick="qaUploadClear_()">Clear this list</button>' +
         (t.gone > 1 ? '<button type="button" class="qa-btn" onclick="qaRestoreRows_(-1)">Put the audio back on all ' + t.gone + '</button>' : '')) + '</div>';
+  html += qaUploadUnlabelledHtml_(items);
   html += '<div class="qa-up-list">' + items.map(function (it, i) {
     var st = qaUploadStateOf_(it);
     return '<div class="qa-up-row"><span class="qa-up-name">' + esc(it.name) + '</span><span class="qa-up-state' + (st.tone ? ' ' + st.tone : '') + '">' + esc(st.text) + '</span>' +
@@ -3337,7 +3365,10 @@ function qaUploadOne_(item) {
       item.status = 'send'; item.done = i;
       qaUploadPaint_();
       return qaUploadRpc_('qaUploadPart', [meta, i, qaBytesB64_(bytes.subarray(i * b.partBytes, Math.min(bytes.length, (i + 1) * b.partBytes)))])
-        .then(function (r) { return r && r.success ? send(i + 1) : (r || { success: false, error: 'a piece was not stored' }); });
+        .then(function (r) {
+          if (r && r.success && r.labelNote) item.unlabelled = String(r.labelNote);   // FO-26-18: stored, but not under the mailbox label
+          return r && r.success ? send(i + 1) : (r || { success: false, error: 'a piece was not stored' });
+        });
     };
     return send(0).then(function (r) {
       if (!r.success) {

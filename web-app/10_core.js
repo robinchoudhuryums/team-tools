@@ -6063,6 +6063,20 @@ function appendRowsTextSafe_(sheet, rows, textIdx) {
   sheet.getRange(r, 1, rows.length, width).setValues(sheetTextRows_(rows, textIdx || []));
   return r;
 }
+/** PURE (Node-pinned) — THE first row worth reading of an append-only tab whose
+ *  rows carry an epoch-ms NUMBER stamp: the row after the LAST one stamped
+ *  before `cutoffMs`. `msCells` is that column's getValues(), from row 2. A row
+ *  with no stamp never moves the start, so it is read rather than skipped; with
+ *  nothing before the cutoff the whole tab is read. FO-26-91: the Spanish tabs
+ *  (SP-3) and the scheduled calls (CN-1) each carried this same function. */
+function stampSpanStartRow_(msCells, cutoffMs) {
+  let lastOld = -1;
+  for (let i = 0; i < (msCells || []).length; i++) {
+    const ms = Number(msCells[i] && msCells[i][0]);
+    if (ms > 0 && ms < cutoffMs) lastOld = i;
+  }
+  return 2 + lastOld + 1;   // data starts at row 2
+}
 /** A multi-row appendRow: ONE positional write of sheet-safe rows at the next
  *  free row. The caller MUST hold the ScriptLock (the appendRowsTextSafe_
  *  contract). Grows the grid first — the cycle-22 C1 class: getRange past the

@@ -660,6 +660,7 @@ for the reasoning, which is usually the part that matters.
 - [28post Batch B: deletes say so, "Go to a section" takes words, the progress circle lists what is blank, card images two to a row](docs/design-decisions.md#p28-bb)
 - [28post Batch C: each card in a photo cut out and read alone, any way up; plan names; a Medicare ID line; measured on made-up cards](docs/design-decisions.md#p28-bc)
 - [28post follow-ons Batch 1: a digest starts where the last one was delivered; an export that could not be built has failed](docs/design-decisions.md#p28-fo1)
+- [28post follow-ons Batch 2: QA reads the rows it is asked about; a parked open belongs to its visit; one Spanish "already resolved" rule](docs/design-decisions.md#p28-fo2)
 - [Operator feedback round (2026-06-12) — note-template ergonomics for the pinned pop-out workflow](docs/design-decisions.md#operator-feedback-round-2026-06-12-note-template-ergonomics)
 - [Onboarding tour — hand-rolled coach-marks (`script_tour.html`)](docs/design-decisions.md#onboarding-tour-hand-rolled-coach-marks-script-tour-html)
 - [every tool, each step gated by its tab, a what's-new run for those who saw v1, replay in Settings (T1)](docs/design-decisions.md#t1-tour-by-role-and-whats-new)
@@ -1105,9 +1106,9 @@ this block, or the command that prints the number.
 
 | Count | Value | Derived from |
 |---|---|---|
-| Pure harness tests | 2266 | `node test/client/run.js` |
-| DOM harness tests | 656 | `node test/client/dom/runDom.js` |
-| Visual matrix scenarios | 464 | `shoot.mjs`'s `SCENARIOS` |
+| Pure harness tests | 2275 | `node test/client/run.js` |
+| DOM harness tests | 657 | `node test/client/dom/runDom.js` |
+| Visual matrix scenarios | 466 | `shoot.mjs`'s `SCENARIOS` |
 | Editor suite registrations | 359 | `Tests.js`; a run prints its own `Expected:` line |
 | Admin-tier endpoints (INV-136) | 67 | `'Admin access required.'` in the server source |
 | Manager-gated endpoints | 126 | `'Manager access required.'` or `assertManagerCaller_` in the server source |
@@ -1115,8 +1116,8 @@ this block, or the command that prints the number.
 | Installable triggers created | 16 | `installAutomationTriggers` |
 | Jobs riding a dispatcher | 17 | `TRIGGER_GROUPS` |
 | localStorage keys | 30 | `ums…` literals in `web-app/` (a per-tool key family counts once) |
-| Invariant library entries | 616 | `.cycle/config.md` |
-| Regression scenarios (S*) | 286 | `.cycle/config.md` |
+| Invariant library entries | 617 | `.cycle/config.md` |
+| Regression scenarios (S*) | 287 | `.cycle/config.md` |
 
 Every figure above is DERIVED. Do not restate one in prose — a second
 copy is a second source of truth, and each of these has drifted at least

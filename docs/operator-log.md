@@ -11,6 +11,14 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-30 — 28post follow-ons Batch 2 (QA, Dept Requests and Spanish)
+
+Adds NO operator state. Only Team Tools needs a push and a New version. **What people will notice:**
+- In QA → Log, a review of an old recording has its name, agent and link, and "Log an audit" also offers your older unfinished ones.
+- QA → Stats says which recordings its figures count and since when, only once the list is longer than 2,000. "Scan capped" is gone from both tabs.
+- A recording asked for from the Log or a Coaching card no longer opens by itself on a later visit when it failed to load the first time.
+- If the mailbox stores a dropped-in recording but will not label it, the upload list says so. The recording plays; tell whoever looks after the mailbox.
+
 ## 2026-12-30 — a Dashboard note for every badge; the test accounts are hidden
 
 The test accounts ("Test India User", "Test PH User", "Test US Manager") are no longer on any screen, in any count or in any email, whether or not they are offboarded (operator 2026-12-30). On production their three rows, ids starting `TEST_`, may also be deleted from the Employees tab.

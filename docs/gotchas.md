@@ -7645,7 +7645,7 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   1000 rows, so on a busy inbox an old claim or resolve fell out of the tail and
   its thread read as unclaimed or pending again, inside the very window the
   list shows. Both tabs are now read over a TIME span (`SPANISH_STATE_SPAN_DAYS`,
-  180): `spanishSpanStartRow_` starts after the last row stamped before the
+  180): `stampSpanStartRow_` starts after the last row stamped before the
   cutoff, and an unstamped (legacy) row is always kept, since nothing says when
   it happened. Verify: the SP-3 span pin (cutoff, legacy rows, empty tab).
   **AMENDED (cycle 23 CN-1, 2026-10-02): a per-REP read of a TEAM-WIDE tab
@@ -7654,8 +7654,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   scrolled out behind everyone else's rows, stopped firing, and stopped counting
   toward the active cap. They are read by CREATION TIME now
   (`SCHED_STATE_SPAN_DAYS`, longer than the furthest a reminder may be set;
-  `schedSpanStartRow_` over one CreatedAtMs column read). Verify: the CN-1
-  drive.
+  `stampSpanStartRow_` over one CreatedAtMs column read — the Spanish tabs' own
+  start rule, ONE function since FO-26-91). Verify: the CN-1 drive.
   **AMENDED (cycle 23 QA-5, 2026-10-02): a LOOKUP bounded by the tail fails
   as "not found".** `qaFindRecordingRow_` read the last 2,000 rows of the QA
   index, so every action on an older recording said "Recording not found.",
@@ -7705,7 +7705,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   old review rendered with no scores and no comments once newer reviews pushed its
   rows out. The one-recording and my-recordings reads now find rows by recording
   (`qaRowsForFiles_`: one read of the id column, then only the runs that match).
-  The all-rows reads (queue counts, stats) stay bounded tails. The intake volume
+  The queue's coverage and Stats read the same way since FO-28-31, by the
+  recordings they count. The intake volume
   table read a 4,000-row tail per form and counted a busy tab's oldest months
   short without saying so. It now reads back block by block until it passes the
   window's first month; a tab still inside the window after `INTAKE_VOLUME_SCAN_BLOCKS`
@@ -7766,10 +7767,20 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   the unread rows, counted for the viewed period and the one before — and the
   coverage table and the sampler speak only when finished reviews (or, for
   the sampler, recordings) of those periods are behind the cut, or the count
-  could not be made. Still tails without a word: the Log's join to the
-  recordings (FO-28-30), Stats' and the Log's own truncation flags and the
-  exemptions ledger (FO-28-31). Verify: the "Cycle 28 F46" and "Cycle 28 F47"
+  could not be made. Verify: the "Cycle 28 F46" and "Cycle 28 F47"
   pure pins and DOM drives (INV-558, INV-559).
+  **AMENDED (28post follow-ons Batch 2, 2026-12-30 — FO-28-30, FO-28-31): where
+  the question names its rows, read those rows and there is no cut to announce.**
+  The Log joined its entries to the newest 2,000 recordings, so an entry for an
+  older call lost its name, its agent and its link; scores came from the newest
+  5,000 rows whatever range or recordings were asked about; and the page
+  answered both with "Scan capped", a line that would have been permanent on a
+  long tab (g02). The Log now looks up the recordings its entries name
+  (`qaOlderRecordings_`), its scores are read back to the first day of the range,
+  Stats and the coverage table read the scores OF the recordings they count, and
+  the exemption ledger is read whole. What is left is a choice, not a cut: Stats
+  counts the newest 2,000 recordings and says so, with the date they start.
+  Verify: the "FO-28-30" and "FO-28-31" drives (INV-637).
 
   **AMENDED (Cycle 28 F9, 2026-12-16 — FO-26-69): Reference's three tails,
   said.** The review queue reads the KbFeedback tab's newest rows for its
@@ -7924,7 +7935,8 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   arrived after a resolve could never be resolved, and stayed pending, counted
   and assignable for the whole window. The fold now keeps the LATEST stamped row
   (a legacy unstamped row still resolves all), "already" means the resolve
-  covers the thread's newest message (`spanishThreadLatestMs_`), and the
+  covers the thread's newest message (since FO-26-76: that no request on the
+  thread is open, `spanishWalksOpen_`, which says the same and more), and the
   Needs-you list asks the pending ids rather than "a resolve exists". Verify:
   the SP-1 pins (the fold, the endpoint's already-test, the Needs-you wiring).
 
@@ -8235,8 +8247,7 @@ Verify: the 4a-FU1 drive + CORE-01's `briefConfig` assertion.
   app's own message and is read as neutral by how it OPENS
   (`spanishIsAppNotice_`: the lead and the marker — F3's rule, so a member's
   answer that quotes the note is still an answer); the body is read only for a
-  message that would otherwise answer. The newest-message check
-  (`spanishThreadLatestMs_`) and the Expand body skip it too. Pinned by the R2b
+  message that would otherwise answer. The Expand body skips it too. Pinned by the R2b
   walk drive, with the deploying account a member, no member list, a thread
   the deploying account opened, and a voicemail thread.
 

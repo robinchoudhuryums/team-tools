@@ -1617,7 +1617,7 @@ function runRecAgo(msAgo, notes) {
         { key: 'verified-id',   label: 'Verified two identifiers', type: 'check' },
         { key: 'outcome',       label: 'Call outcome', type: 'choice', options: ['Resolved', 'Escalated', 'Callback scheduled'] },
       ],
-      totalRecordings: 9, totalScorecards: 4, truncated: false,
+      totalRecordings: 9, totalScorecards: 4, older: null,
       // Phase 3 — calibration rows (qaCalibration_ shape: recordings scored by
       // 2+ reviewers, spread desc, per-reviewer means + widest criterion gap).
       calibration: [
@@ -1667,7 +1667,7 @@ function runRecAgo(msAgo, notes) {
         criteria: C, agentOptions: ['Ana Reyes', 'Sam Ortiz', 'Jo Tran'],
         reviewers: [{ empId: 'E-201', name: 'QA Reviewer' }, { empId: 'E-100', name: 'Team Tools' }],
         pending: [{ fileId: 'qaFileAaaaaaaa1', name: '2026-09-01 resupply call.mp3', label: '', agent: 'Ana Reyes', status: 'in_review', manual: false }],
-        total: 5, cap: 300, truncated: false,
+        total: 5, cap: 300,
         entries: [
           mk({ fileId: 'qaFileBbbbbbbb2', recordingName: 'resupply follow-up.mp3', agent: 'Ana Reyes', agentEmpId: 'E-1088', createdMs: t - 3600000, day: todayIso,
                ratings: { greeting: 5, communication: 4, accuracy: 5, resolution: 4, compliance: 5, 'verified-id': 'yes', outcome: 'Resolved' }, avg: 4.6, comments: 2,
@@ -3720,7 +3720,7 @@ function runRecAgo(msAgo, notes) {
     getMyPendingTasks: { items: [], total: 0, cap: 30, overdue: 0, unavailable: [], notConfigured: [], todayIso: todayIso, prevWorkday: daysAgo(1) },
     // QA Log (2026-09-04): nothing audited in the window.
     getQaLog: { self: 'E-100', selfName: 'Team Tools', isManager: true, reviewer: '', from: daysAgo(29), to: todayIso, todayYmd: todayIso,
-      criteria: [], agentOptions: [], reviewers: [{ empId: 'E-100', name: 'Team Tools' }], pending: [], entries: [], total: 0, cap: 300, truncated: false },
+      criteria: [], agentOptions: [], reviewers: [{ empId: 'E-100', name: 'Team Tools' }], pending: [], entries: [], total: 0, cap: 300 },
     // PR 5 (QA): a configured store with nothing indexed and no roster rows —
     // the coverage block's own empty state + the recordings empty state.
     getQaQueue: (function () {

@@ -1009,25 +1009,16 @@ function getOrCreateSpanishResolvedSheet_() {
   }
   return sh;
 }
-/** SP-3 (cycle 23) — the first row of an append-only Spanish state tab worth
- *  reading: the row after the LAST one stamped (column `msCol`, an epoch-ms
- *  NUMBER) before `cutoffMs`. A legacy row with no stamp sits ABOVE every
- *  stamped row, so it falls before such a row too; with no row before the
- *  cutoff the whole tab is read. One column read, then the caller reads the
- *  span. PURE over `msCells` (a getValues() column). */
-function spanishSpanStartRow_(msCells, cutoffMs) {
-  let lastOld = -1;
-  for (let i = 0; i < (msCells || []).length; i++) {
-    const ms = Number(msCells[i] && msCells[i][0]);
-    if (ms > 0 && ms < cutoffMs) lastOld = i;
-  }
-  return 2 + lastOld + 1;   // data starts at row 2
-}
+/** SP-3 (cycle 23) — the rows of an append-only Spanish state tab stamped
+ *  inside SPANISH_STATE_SPAN_DAYS (column `msCol`, an epoch-ms NUMBER): one
+ *  column read chooses the span (stampSpanStartRow_), then the span is read. A
+ *  legacy row with no stamp sits ABOVE every stamped row, so it falls out with
+ *  the old ones; with nothing old the whole tab is read. */
 function spanishSpanRows_(sh, msCol, width) {
   const last = sh.getLastRow();
   if (last < 2) return [];
   const cutoff = Date.now() - SPANISH_STATE_SPAN_DAYS * 86400000;
-  const start = spanishSpanStartRow_(sh.getRange(2, msCol, last - 1, 1).getValues(), cutoff);
+  const start = stampSpanStartRow_(sh.getRange(2, msCol, last - 1, 1).getValues(), cutoff);
   if (start > last) return [];
   return sh.getRange(start, 1, last - start + 1, width).getValues();
 }
@@ -1068,21 +1059,6 @@ function spanishManualResolvedMap_() {
   const sh = getAdpSS_().getSheetByName(SPANISH_RESOLVED_TAB);
   if (!sh) return {};
   return spanishManualResolvedFold_(spanishSpanRows_(sh, 4, 4));
-}
-/** SP-1 — the newest message's time in a thread (a repeat voicemail, or any
- *  later mail), against which an existing manual resolve is judged. */
-function spanishThreadLatestMs_(msgs, selfAddrs) {
-  let m = 0;
-  (msgs || []).forEach(function (x) {
-    // SP1: the app's own resolved reply is not new work — counting it made a
-    // second click after the reply resolve (and reply) again.
-    if (selfAddrs && selfAddrs[emailAddrOnly_(x.getFrom())]) {
-      const b = x.getPlainBody();
-      if (spanishIsAppReply_(b) || spanishIsAppNotice_(b)) return;   // 26post R2b: nor is its assignment note
-    }
-    const t = x.getDate().getTime(); if (t > m) m = t;
-  });
-  return m;
 }
 // ── SP1 (operator 2026-11-09): resolve with an outcome, and a reply ────────
 /** PURE (Node-pinned) — the resolve's outcome and note: a known outcome key or
@@ -1292,14 +1268,6 @@ function spanishResolveReplyNote_(reply) {
   if (reply.reason === 'failed') return 'The reply on the email thread could not be sent — the request is still resolved.';
   return '';
 }
-/** The mailbox addresses the app sends as (the deployer, and the Send-mail-as
- *  alias when one is set) — the only senders of its own replies. */
-function spanishSelfAddrs_() {
-  const out = {};
-  try { const e = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase(); if (e) out[e] = true; } catch (_) {}
-  try { const a = String(repSenderFrom_() || '').trim().toLowerCase(); if (a) out[a] = true; } catch (_) {}
-  return out;
-}
 /** 26post R2 — the roster's names by lowercased address. Best-effort: an
  *  unreadable roster is {} (a name is a label; the address still says who). */
 function spanishRosterNames_() {
@@ -1400,7 +1368,11 @@ function spanishRolesOpen_(roles, manualRec) {
 }
 /** PURE (Node-pinned; F11) — open under ANY of the thread's walks. The rule
  *  refuses a resolve, so it errs toward allowing one: a card the list shows —
- *  by either walk — must stay resolvable, or it could never be cleared. */
+ *  by either walk — must stay resolvable, or it could never be cleared.
+ *  FO-26-76: THE one rule for "already resolved" too. An older test — is the
+ *  last resolve newer than the thread's newest message? — was asked beside it,
+ *  and could only say what this one says: a resolve placed after every message
+ *  leaves nothing open under any walk. */
 function spanishWalksOpen_(walks, manualRec) {
   return (walks || []).some(function (r) { return spanishRolesOpen_(r, manualRec); });
 }
@@ -1494,13 +1466,12 @@ function resolveSpanishThread(threadId, outcome, note, forWho, seenMs) {
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
-      // SP-1 (cycle 23): "already" when the existing resolve covers the
-      // thread's NEWEST message — a voicemail that arrived after it is new
-      // work, and resolving it appends a later row (the fold keeps the latest).
-      // F11 (cycle 26): and "already" when NO request is open on the thread —
-      // a member answered by email, or the newer mail was only a thank-you.
+      // "Already" when NO request is open on the thread (F11, cycle 26) — an
+      // earlier resolve covers it (SP-1: a voicemail that arrived after that
+      // resolve is new work, and resolving it appends a later row), a member
+      // answered by email, or the newer mail was only a thank-you.
       const prior = spanishManualResolvedMap_()[tid];
-      if (spanishResolveCovered_(prior, spanishThreadLatestMs_(msgs, spanishSelfAddrs_())) || !spanishWalksOpen_(walks, prior)) return { success: true, already: true };
+      if (!spanishWalksOpen_(walks, prior)) return { success: true, already: true };
       // F22: something is open, and it is not what the card showed — refuse,
       // write nothing, and say so; the page reloads the list.
       if (stale) return { error: SPANISH_STALE_CARD_MSG, stale: true };
@@ -1518,13 +1489,6 @@ function resolveSpanishThread(threadId, outcome, note, forWho, seenMs) {
     try { const c = spanishClaimsMap_()[tid]; if (c) spanishBustClaimants_([c.by]); } catch (_) {}
     return { success: true, reply: reply, replyNote: spanishResolveReplyNote_(reply) };
   } catch (err) { return { error: 'Resolve failed: ' + err.message }; }
-}
-/** PURE (Node-pinned) — SP-1: an existing manual resolve covers the thread
- *  only when it is at least as new as the thread's NEWEST message (a later
- *  voicemail or follow-up is new work). One rule for the single and the
- *  bulk resolve. prior: the fold's {by, ms} | undefined. */
-function spanishResolveCovered_(prior, latestMs) {
-  return !!(prior && (!prior.ms || prior.ms >= Number(latestMs || 0)));
 }
 /** PURE (Node-pinned) — Batch C (operator 2026-11-02): the thread ids a bulk
  *  resolve acts on — trimmed, de-duplicated, in the order given, non-strings
@@ -1567,7 +1531,6 @@ function resolveSpanishThreads(threadIds, outcome, note, forWho, seen) {
     if (ids === null) return { error: 'Select at most ' + SPANISH_BULK_RESOLVE_MAX + ' requests at a time.' };
     if (!ids.length) return { error: 'No requests selected.' };
     const failed = [], ok = [];
-    const self = spanishSelfAddrs_();
     const rolesCtx = spanishRolesCtx_();   // F11
     ids.forEach(function (tid) {
       try {
@@ -1578,7 +1541,7 @@ function resolveSpanishThreads(threadIds, outcome, note, forWho, seen) {
         if (!spanishThreadInScope_(msgs[0], addr)) { failed.push({ threadId: tid, error: 'Not a Spanish-inbox thread.' }); return; }
         const walks = spanishThreadWalks_(msgs, rolesCtx);
         const seenMs = spanishSeenOf_(seen, tid);   // Cycle 28 F22 — what this request's card showed
-        ok.push({ threadId: tid, latestMs: spanishThreadLatestMs_(msgs, self), msgs: msgs, walks: walks,
+        ok.push({ threadId: tid, msgs: msgs, walks: walks,
           stale: spanishCardStale_(seenMs, seenMs ? spanishNewestByWalk_(msgs, walks, rolesCtx) : []) });
       } catch (eT) { failed.push({ threadId: tid, error: String((eT && eT.message) || eT) }); }
     });
@@ -1592,8 +1555,8 @@ function resolveSpanishThreads(threadIds, outcome, note, forWho, seen) {
         const stamp = fmtDate_(now) + ' ' + fmtTime_(now);
         const rows = [];
         ok.forEach(function (o) {
-          // F11: the single resolve's rule — covered, or nothing open on the thread.
-          if (spanishResolveCovered_(manual[o.threadId], o.latestMs) || !spanishWalksOpen_(o.walks, manual[o.threadId])) { already.push(o.threadId); return; }
+          // F11: the single resolve's rule — nothing open on the thread.
+          if (!spanishWalksOpen_(o.walks, manual[o.threadId])) { already.push(o.threadId); return; }
           // F22: a newer request than its card showed — named, never resolved unseen.
           if (o.stale) { failed.push({ threadId: o.threadId, error: SPANISH_STALE_CARD_MSG, stale: true }); return; }
           rows.push([stamp, o.threadId, who.email, now.getTime(), input.outcome, who.enteredBy]);

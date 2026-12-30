@@ -7238,6 +7238,46 @@
     "getEmployeeRosterRows_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-30",
+   "why": "28post follow-ons Batch 2: one span-start helper for the two dated tabs, the Spanish covered-check retired, the QA Log's older recordings and scores read by what is asked for",
+   "added": [
+    "QA_DELETED_AUDIO_MSG",
+    "qaDoneIds_",
+    "qaLogRecording_",
+    "qaOlderRecordings_",
+    "qaOpenAssignmentOf_",
+    "stampSpanStartRow_"
+   ],
+   "removed": [
+    "QA_EXEMPTIONS_SCAN",
+    "schedSpanStartRow_",
+    "spanishResolveCovered_",
+    "spanishSelfAddrs_",
+    "spanishSpanStartRow_",
+    "spanishThreadLatestMs_"
+   ],
+   "changed": [
+    "QA_SCORECARDS_SCAN",
+    "getDeptRequests",
+    "getMyQaReviews",
+    "getQaLog",
+    "getQaQueue",
+    "getQaStats",
+    "qaGetAudioChunk",
+    "qaListScorecards",
+    "qaReadExemptions_",
+    "qaReadScorecards_",
+    "qaUploadPart",
+    "qaUploadStorePart_",
+    "resolveDeptRequests",
+    "resolveSpanishThread",
+    "resolveSpanishThreads",
+    "schedReadMine_",
+    "spanishSpanRows_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -10467,6 +10507,11 @@
    "kind": "const",
    "sha": "a65f9c3ef81cbdae"
   },
+  "QA_DELETED_AUDIO_MSG": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "33f3128cacc43d5e"
+  },
   "QA_DELETED_FROZEN": {
    "file": "00_config.js",
    "kind": "const",
@@ -10486,11 +10531,6 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "8c3aa9b3ad0f3fb9"
-  },
-  "QA_EXEMPTIONS_SCAN": {
-   "file": "00_config.js",
-   "kind": "const",
-   "sha": "12332f9fed78ac06"
   },
   "QA_EXEMPTIONS_TAB": {
    "file": "00_config.js",
@@ -10595,7 +10635,7 @@
   "QA_SCORECARDS_SCAN": {
    "file": "00_config.js",
    "kind": "const",
-   "sha": "7e844419688000c7"
+   "sha": "3308a0375a5da8a5"
   },
   "QA_SCORECARDS_TAB": {
    "file": "00_config.js",
@@ -14845,7 +14885,7 @@
   "getDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "a10cec133e616ee8"
+   "sha": "626a37d3258137bc"
   },
   "getDeptRequestsSS_": {
    "file": "50_deptrequests.js",
@@ -15195,7 +15235,7 @@
   "getMyQaReviews": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "a27321322d793445"
+   "sha": "e102d9859a8fa91e"
   },
   "getMyScheduledCalls": {
    "file": "30_callnotes.js",
@@ -15485,7 +15525,7 @@
   "getQaLog": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "496552d44bd3b84e"
+   "sha": "a3527b3b9d47ca3b"
   },
   "getQaMembers_": {
    "file": "90_qa.js",
@@ -15495,7 +15535,7 @@
   "getQaQueue": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "fdb75b83a08c94c8"
+   "sha": "6213c2d2b485870a"
   },
   "getQaSS_": {
    "file": "90_qa.js",
@@ -15510,7 +15550,7 @@
   "getQaStats": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "1838dbf59952d48f"
+   "sha": "65bea6dabea09f56"
   },
   "getQuiz": {
    "file": "80_training.js",
@@ -18512,6 +18552,11 @@
    "kind": "function",
    "sha": "42c5a4860898fd47"
   },
+  "qaDoneIds_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "6a84ed93563c2ec6"
+  },
   "qaDoneStampFor_": {
    "file": "90_qa.js",
    "kind": "function",
@@ -18550,7 +18595,7 @@
   "qaGetAudioChunk": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "0b85fdaf1bc0c452"
+   "sha": "8923b794824ec515"
   },
   "qaGetRecording": {
    "file": "90_qa.js",
@@ -18595,12 +18640,17 @@
   "qaListScorecards": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "09ae5082807f5420"
+   "sha": "ff098aec457a728c"
   },
   "qaLogEntries_": {
    "file": "90_qa.js",
    "kind": "function",
    "sha": "a701abed7b97d815"
+  },
+  "qaLogRecording_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "fd5dfad72ecd8c76"
   },
   "qaMailboxMismatch_": {
    "file": "90_qa.js",
@@ -18651,6 +18701,16 @@
    "file": "90_qa.js",
    "kind": "function",
    "sha": "dc16186dc92f54e9"
+  },
+  "qaOlderRecordings_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "56c86f0e0b36f0ee"
+  },
+  "qaOpenAssignmentOf_": {
+   "file": "90_qa.js",
+   "kind": "function",
+   "sha": "977dc27e96aece8f"
   },
   "qaOptionIsNumeric_": {
    "file": "90_qa.js",
@@ -18725,12 +18785,12 @@
   "qaReadExemptions_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "0edfd6b9c7983956"
+   "sha": "d22beb2e48d03ec8"
   },
   "qaReadScorecards_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "e8428f87a91dc3d9"
+   "sha": "d7c8d1aa46ef9f06"
   },
   "qaRecordingLabel_": {
    "file": "90_qa.js",
@@ -18985,7 +19045,7 @@
   "qaUploadPart": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "9ea3367850be5ba2"
+   "sha": "53bc52029e2075f3"
   },
   "qaUploadPartsOf_": {
    "file": "90_qa.js",
@@ -19010,7 +19070,7 @@
   "qaUploadStorePart_": {
    "file": "90_qa.js",
    "kind": "function",
-   "sha": "5e7d6dec8cc563c9"
+   "sha": "f45a9724b81c8064"
   },
   "qaUploadSwap_": {
    "file": "90_qa.js",
@@ -19275,7 +19335,7 @@
   "resolveDeptRequests": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "0780b80e6219f628"
+   "sha": "ac684a3319a99921"
   },
   "resolveEmailRecipients_": {
    "file": "30_callnotes.js",
@@ -19290,12 +19350,12 @@
   "resolveSpanishThread": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "5cf4f8a94d03c302"
+   "sha": "29d32848a3264091"
   },
   "resolveSpanishThreads": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "c711ee7524017bb2"
+   "sha": "70409bfd4a31d470"
   },
   "resumeShiftForEmployee_": {
    "file": "20_timeclock.js",
@@ -19570,12 +19630,7 @@
   "schedReadMine_": {
    "file": "30_callnotes.js",
    "kind": "function",
-   "sha": "4cbfb8531ca9f27e"
-  },
-  "schedSpanStartRow_": {
-   "file": "30_callnotes.js",
-   "kind": "function",
-   "sha": "19c2ea13cc7e1715"
+   "sha": "ebfa7e3a7d981292"
   },
   "schedValidateShape_": {
    "file": "30_callnotes.js",
@@ -20132,11 +20187,6 @@
    "kind": "function",
    "sha": "110dc537324ac041"
   },
-  "spanishResolveCovered_": {
-   "file": "51_spanish.js",
-   "kind": "function",
-   "sha": "65ddcee73afc1efa"
-  },
   "spanishResolveInput_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -20187,11 +20237,6 @@
    "kind": "function",
    "sha": "fd073d7a68652358"
   },
-  "spanishSelfAddrs_": {
-   "file": "51_spanish.js",
-   "kind": "function",
-   "sha": "ebcece1a4cd7c08d"
-  },
   "spanishSendAssignOnThread_": {
    "file": "51_spanish.js",
    "kind": "function",
@@ -20220,12 +20265,7 @@
   "spanishSpanRows_": {
    "file": "51_spanish.js",
    "kind": "function",
-   "sha": "fdaadbc504d8db54"
-  },
-  "spanishSpanStartRow_": {
-   "file": "51_spanish.js",
-   "kind": "function",
-   "sha": "8a3178f73e9755cc"
+   "sha": "995e006552809989"
   },
   "spanishThreadBodyMessage_": {
    "file": "51_spanish.js",
@@ -20246,11 +20286,6 @@
    "file": "51_spanish.js",
    "kind": "function",
    "sha": "c4ba6ad9d11c2a98"
-  },
-  "spanishThreadLatestMs_": {
-   "file": "51_spanish.js",
-   "kind": "function",
-   "sha": "c2931275305d3530"
   },
   "spanishThreadNoticeParts_": {
    "file": "51_spanish.js",
@@ -20366,6 +20401,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "440b8d4b94b4511a"
+  },
+  "stampSpanStartRow_": {
+   "file": "10_core.js",
+   "kind": "function",
+   "sha": "aabd84c9e58355ed"
   },
   "statsWarmWindows_": {
    "file": "40_metrics.js",

@@ -742,6 +742,12 @@ const SCENARIOS = [
   // QA Phase 2 — the per-agent stats table (mtRenderTable_ with dynamic
   // criterion columns; em dashes for null averages, the '(unassigned)' row).
   ['qa-stats-light-wide', { tool: 'qa', tab: 'qaStats' }, WIDE, 'light', ''],
+  // FO-28-31: a list longer than Stats counts — the line that says which recordings the figures are of.
+  ['qa-stats-older-light-mobile', { tool: 'qa', tab: 'qaStats' }, MOBILE, 'light', '',
+    "qaRenderStats_({ agents: [{ agent: 'Maria Garcia', recordings: 1200, reviewed: 1100, scorecards: 1150, avgScore: 4.3, perCriterion: { greeting: 4.7 } }], criteria: [{ key: 'greeting', label: 'Greeting & opening' }], calibration: [], totalRecordings: 2000, totalScorecards: 1150, older: { rows: 1240, since: '2026-03-02' } }); window.scrollTo(0, 99999)"],
+  // FO-26-18: audio stored in the mailbox but not under its label.
+  ['qa-upload-unlabelled-dark-mobile', { tool: 'qa', tab: 'qaQueue' }, MOBILE, 'dark', '',
+    "QA_UPLOAD.items = [{ name: 'a call.mp3', size: 9, status: 'done', unlabelled: 'Label limit reached' }, { name: 'b call.mp3', size: 9, status: 'done', unlabelled: 'Label limit reached' }]; qaUploadPaint_(); document.querySelector('.qa-up-row').scrollIntoView({ block: 'center', behavior: 'instant' })"],
   // QA Log (operator 2026-09-04): the reviewer's ledger — day groups, a
   // manual (recording-less) entry, Yes/No + dropdown chips, an unindexed
   // recording; the empty twin and the cold failure per the C7 rule.

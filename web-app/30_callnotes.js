@@ -5236,18 +5236,6 @@ function getOrCreateScheduledCallsSheet_() {
   }
   return sh;
 }
-/** PURE (Node-pinned) — CN-1: the first ScheduledCalls row worth reading —
- *  the row after the LAST one created before `cutoffMs` (CreatedAtMs is an
- *  epoch-ms NUMBER, appended in creation order). A row with no stamp is read
- *  rather than skipped; with no row before the cutoff the whole tab is read. */
-function schedSpanStartRow_(msCells, cutoffMs) {
-  let lastOld = -1;
-  for (let i = 0; i < (msCells || []).length; i++) {
-    const ms = Number(msCells[i] && msCells[i][0]);
-    if (ms > 0 && ms < cutoffMs) lastOld = i;
-  }
-  return 2 + lastOld + 1;   // data starts at row 2
-}
 /** PURE (Node-pinned) — shape validation for a create. Date/time reuse the
  *  INV-04 regexes; the label is trimmed + cell-capped (a blank one gets a
  *  neutral default); leadMin clamps to 0..120 with a 5-min default. Returns
@@ -5273,7 +5261,7 @@ function schedReadMine_(sh, empId) {
   const out = [];
   const last = sh.getLastRow();
   if (last < 2) return out;
-  const start = schedSpanStartRow_(sh.getRange(2, SC.CREATED_MS + 1, last - 1, 1).getValues(),
+  const start = stampSpanStartRow_(sh.getRange(2, SC.CREATED_MS + 1, last - 1, 1).getValues(),
     Date.now() - SCHED_STATE_SPAN_DAYS * 86400000);
   if (start > last) return out;
   const rows = sh.getRange(start, 1, last - start + 1, 7).getValues();
