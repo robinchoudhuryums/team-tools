@@ -4702,9 +4702,10 @@ hover to it no longer moved. Verify: INV-495's derived pin.
   text goes onto a new "Recovered text" page. The comparison uses two SERVER
   stamps — a computer clock that is off cannot decide it.
   `umsCallNotesParkedDrafts` is the parked call-note drafts (g86).
-  - `umsBadgeNews` — `<empId>|<date>`, the 100% day whose Dashboard note this
-    person put away (28post Batch 9): per person, since two people can share a
-    browser, and per day, so the next one is a new note.
+  - `umsBadgeNews` — `{<empId>: <ms>}`, how far each person at this browser has
+    put their badge notes away: the time the newest one shown was given, so a
+    badge given later is a new note (28post Batch 9; until 2026-12-30 it was one
+    `<empId>|<date>`, which still reads as that 100% day put away).
 
   **AMENDED (cycle 26 FU3): the end of the 24 hours.** Unsaved Scratchpad
   text (and, since FT1, text held because no page could take it) is kept in

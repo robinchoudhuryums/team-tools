@@ -38,7 +38,9 @@
 .aw-team { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:16px; }
 .aw-news { display:flex; flex-wrap:wrap; align-items:center; gap:14px 18px; background:var(--paper-card); border:1px solid var(--line);
   border-radius:var(--radius-md); padding:14px 20px; margin-bottom:16px; box-shadow:var(--shadow-sm); }
-.aw-news-text { flex:1 1 220px; min-width:0; }
+.aw-news-list { flex:1 1 260px; min-width:0; display:grid; gap:14px; }
+.aw-news-item { display:flex; align-items:center; gap:18px; }
+.aw-news-text { flex:1 1 0; min-width:0; }
 .aw-news-title { margin:0; font-size:18px; font-weight:600; line-height:1.3; color:var(--ink); }
 .aw-news-btns { display:flex; gap:8px; }
 .aw-btn { appearance:none; cursor:pointer; min-height:36px; padding:0 14px; border:1px solid var(--line-2); border-radius:8px;
@@ -128,14 +130,26 @@ function awardNth_(n) {
   var t = n % 100, u = n % 10;
   return n + (t > 10 && t < 14 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th');
 }
-/** PURE (Node-pinned) — the holder's note in words. "Yesterday" only when it
- *  was (`yesterdayIso`); a Friday read on a Monday is named. */
-function awardNewsText_(news, todayIso, yesterdayIso) {
-  var d = new Date(news.date + 'T12:00:00Z'), dow = AWARD_DOWS[d.getUTCDay()];
-  var day = dow + ', ' + AWARD_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate();
-  var month = news.date.slice(0, 7) === String(todayIso || '').slice(0, 7) ? 'this month' : 'in ' + AWARD_MONTHS[d.getUTCMonth()];
-  return { title: 'You answered every call ' + (news.date === yesterdayIso ? 'yesterday' : 'on ' + dow),
-    detail: news.count + ' of ' + news.count + ', ' + day + '. Your ' + awardNth_(news.nth) + ' 100% day ' + month + '.' };
+function awardJoin_(list) { return list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : (list[0] || ''); }
+/** PURE (Node-pinned) — one kind's new badges in words, `list` newest first.
+ *  "Yesterday" only when it was; a day this week by its name, an older one by
+ *  its date. The team's two say who can see them. */
+function awardNoteText_(kind, list, todayIso) {
+  var n = list.length, top = list[0], months = function (a) { return awardMonthText_(a.period); };
+  var d = new Date(top.period.slice(0, 10) + (top.period.length > 7 ? '' : '-01') + 'T12:00:00Z');
+  var date = AWARD_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate(), dow = AWARD_DOWS[d.getUTCDay()];
+  if (kind === 'monthTop') {
+    return { title: 'You answered the most calls in ' + awardJoin_(list.map(months)),
+      detail: awardJoin_(list.map(function (a) { return Number(a.count || 0).toLocaleString('en-US'); })) + ' calls. The whole team sees this badge, but not the number.' };
+  }
+  if (kind === 'review') {
+    return { title: n > 1 ? 'Customers named you in ' + n + ' reviews' : 'A customer named you in a review',
+      detail: (n > 1 ? 'The latest badge was given on ' + date + '. The managers’ notes are' : 'A manager gave you this badge on ' + date + '. Their note is') + ' in your Coaching tab. The whole team sees the badge.' };
+  }
+  var ago = Math.round((Date.parse(String(todayIso) + 'T12:00:00Z') - d.getTime()) / 86400000);
+  var month = top.period.slice(0, 7) === String(todayIso || '').slice(0, 7) ? 'this month' : 'in ' + AWARD_MONTHS[d.getUTCMonth()];
+  return { title: 'You answered every call ' + (n > 1 ? 'on ' + n + ' days' : ago === 1 ? 'yesterday' : 'on ' + (ago < 7 ? dow : date)),
+    detail: (n > 1 ? 'The latest: ' : '') + top.count + ' of ' + top.count + ', ' + dow + ', ' + date + '. Your ' + awardNth_(top.nth) + ' 100% day ' + month + '.' };
 }
 
 // ── The one read ─────────────────────────────────────────────────────────────
@@ -187,7 +201,7 @@ function awardNameBadges_(name) {
 function awardPastText_(p) {
   var who = (p.names || []).slice();
   if (p.left) who.push(p.left === 1 ? 'a former team member' : p.left + ' former team members');
-  var t = who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] : (who[0] || '');
+  var t = awardJoin_(who);
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 /** The Team badges card. */
@@ -212,22 +226,38 @@ function awardTeamCardHtml_() {
   }
   return '<div class="card"><h2 class="card-label">Team badges</h2>' + body + '</div>';
 }
-/** Which 100% day this browser's person has put away: per person (g112). */
-var AWARD_NEWS_KEY = 'umsBadgeNews';
-function awardNewsMark_() { return ((typeof empState !== 'undefined' && empState && empState.id) || '') + '|' + (AWARDS.data && AWARDS.data.news ? AWARDS.data.news.date : ''); }
+// How far this browser's people have put their notes away (g112): {empId: the
+// newest badge's own time}. Until 2026-12-30 it was one "<empId>|<day>".
+// AWARD_NEWS_MEM stands in for a browser that keeps nothing, and is changed in place.
+var AWARD_NEWS_KEY = 'umsBadgeNews', AWARD_NEWS_MEM = {};
+function awardNewsMe_() { return (typeof empState !== 'undefined' && empState && empState.id) || ''; }
+function awardNewsMap_() {
+  try { var m = JSON.parse(localStorage.getItem(AWARD_NEWS_KEY)); return m && typeof m === 'object' ? m : {}; }
+  catch (e) { return AWARD_NEWS_MEM; }   // privacy mode, or the old form
+}
+/** The holder's badges they have not put away. */
+function awardNewNotes_() {
+  var notes = (AWARDS.data && AWARDS.data.notes) || [], me = awardNewsMe_(), seen = Number(awardNewsMap_()[me]) || 0, day = '';
+  try { var old = String(localStorage.getItem(AWARD_NEWS_KEY) || '').split('|'); if (old[1] && old[0] === me) day = old[1]; } catch (e) {}
+  return notes.filter(function (a) { return a.at > seen && !(a.kind === 'day100' && a.period <= day); });
+}
 function awardNewsHtml_() {
-  var d = AWARDS.data;
-  if (!d || !d.news) return '';
-  try { if (localStorage.getItem(AWARD_NEWS_KEY) === awardNewsMark_()) return ''; } catch (e) {}   // privacy mode: it shows until the day passes
-  var y = new Date(d.todayIso + 'T12:00:00Z'); y.setUTCDate(y.getUTCDate() - 1);
-  var t = awardNewsText_(d.news, d.todayIso, y.toISOString().slice(0, 10));
-  return '<section class="aw-news" aria-label="Your 100% day">' + awardSvg_('day100', 68) +
-    '<div class="aw-news-text"><h2 class="aw-news-title">' + esc(t.title) + '</h2><div class="aw-sub">' + esc(t.detail) + '</div></div>' +
+  var fresh = awardNewNotes_();
+  if (!fresh.length) return '';
+  var rows = AWARD_KINDS.map(function (k) { return { kind: k, list: fresh.filter(function (a) { return a.kind === k; }) }; }).filter(function (r) { return r.list.length; });
+  return '<section class="aw-news" aria-label="New badges"><div class="aw-news-list">' + rows.map(function (r) {
+    var t = awardNoteText_(r.kind, r.list, AWARDS.data.todayIso);
+    return '<div class="aw-news-item">' + awardSvg_(r.kind, rows.length > 1 ? 56 : 68) +
+      '<div class="aw-news-text"><h2 class="aw-news-title">' + esc(t.title) + '</h2><div class="aw-sub">' + esc(t.detail) + '</div></div></div>';
+  }).join('') + '</div>' +
     '<div class="aw-news-btns"><button type="button" class="aw-btn" onclick="awardSeeMine_()">See my badges</button>' +
       '<button type="button" class="aw-btn aw-btn-x" aria-label="Dismiss" title="Dismiss" onclick="awardNewsDismiss_()">' + icon('x', 14) + '</button></div></section>';
 }
+/** Puts away what is on screen: a badge given later is a new note. */
 function awardNewsDismiss_() {
-  try { localStorage.setItem(AWARD_NEWS_KEY, awardNewsMark_()); } catch (e) {}
+  var m = awardNewsMap_();
+  m[awardNewsMe_()] = awardNewNotes_().reduce(function (t, a) { return Math.max(t, a.at); }, Number(m[awardNewsMe_()]) || 0);
+  try { localStorage.setItem(AWARD_NEWS_KEY, JSON.stringify(m)); } catch (e) {}   // privacy mode: put away until the page is reloaded
   var slot = document.getElementById('dash-award-news');
   if (slot) { awardPut_(slot, ''); slot.focus(); }
 }

@@ -7211,6 +7211,20 @@
     "sendManagerDailyBrief"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-30",
+   "why": "Badge notes (operator 2026-12-30): awardsParse_ reads when a badge was given, and awardsViewFor_ sends the holder every badge of theirs given in the last 31 days as notes, in place of news, which was one 100% day for one workday; getTeamBadges passes the time and keeps the new shape under its own key (v3)",
+   "added": [
+    "AWARD_NEWS_DAYS"
+   ],
+   "removed": [],
+   "changed": [
+    "awardsParse_",
+    "awardsViewFor_",
+    "getTeamBadges"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7479,6 +7493,11 @@
    "file": "00_config.js",
    "kind": "const",
    "sha": "167eca2d7e3ebae7"
+  },
+  "AWARD_NEWS_DAYS": {
+   "file": "00_config.js",
+   "kind": "const",
+   "sha": "11eef03aa306f72a"
   },
   "AWARD_SEEN_CACHE_KEY": {
    "file": "00_config.js",
@@ -12058,7 +12077,7 @@
   "awardsParse_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "811a5da597e531cc"
+   "sha": "80f89fc1e502dcec"
   },
   "awardsRead_": {
    "file": "40_metrics.js",
@@ -12073,7 +12092,7 @@
   "awardsViewFor_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "e9fa88d589c7643c"
+   "sha": "dc4c15de40571e1d"
   },
   "biweeklyRangeFor_": {
    "file": "20_timeclock.js",
@@ -15578,7 +15597,7 @@
   "getTeamBadges": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "e28d2f18161d9cc1"
+   "sha": "66c3adb616c5589a"
   },
   "getTeamCalendar": {
    "file": "20_timeclock.js",

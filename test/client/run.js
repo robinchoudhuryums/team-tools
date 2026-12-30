@@ -64595,6 +64595,18 @@ test('28post B9: what is owed — days before today only, once each, to people w
     [['E1:812'], ['E1:812', 'E6:812'], [], []]);
 });
 
+test('28post badge notes: the holder is sent every badge of THEIRS given in the last 31 days, by when it was given and not the day it is for, with which 100% day of its month it was; nobody else\'s (driven)', () => {
+  const DAY = 86400000, now = Date.UTC(2026, 11, 30), H = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
+  const row = (id, kind, period, ago, count, ref, state) => [id, kind, period, state || 'given', String(count || ''), ref || '', 'auto', ago === '' ? '' : String(now - ago * DAY)];
+  const c = b9Ctx_(b9Store_([H, row('E1', 'day100', '2026-12-04', 25, 31), row('E1', 'day100', '2026-12-22', 1, 34), row('E1', 'day100', '2026-12-28', 40, 35), row('E1', 'monthTop', '2026-10', 30, 1700),
+    row('E1', 'review', '2026-12-17', 13, '', 'c1'), row('E1', 'review', '2026-12-18', 12, '', 'c2'), row('E1', 'review', '2026-12-18', 11, '', 'c2', 'withdrawn'), row('E1', 'day100', '2026-12-01', '', 30), row('E2', 'day100', '2026-12-21', 1, 777)]).env);
+  const v = b9J_(c.awardsViewFor_(c.awardsRead_().live, 'E1', { E1: 'Ann', E2: 'Bo' }, '2026-12-30', now));
+  assert.deepStrictEqual(v.notes, [{ kind: 'day100', period: '2026-12-22', at: now - DAY, count: 34, nth: 3 }, { kind: 'day100', period: '2026-12-04', at: now - 25 * DAY, count: 31, nth: 2 },
+    { kind: 'monthTop', period: '2026-10', at: now - 30 * DAY, count: 1700 }, { kind: 'review', period: '2026-12-17', at: now - 13 * DAY }],
+    'an old month given late is news, a day given 40 days ago is not, nor one taken back, nor a hand-added row with no time');
+  assert.ok(!('news' in v) && !/777/.test(JSON.stringify(v)), 'a page still open from the version before reads no note, not a broken one');
+});
+
 test('28post B9: a month closes when a call of the NEXT one is in the data — not on the 1st, when its last day is still to come; the month before is caught up; a month with a winner is never asked again (driven)', () => {
   const c = b9Ctx_(), O = (t, d, k) => b9J_(c.awardMonthsOwed_(t, d, k || {})).map((m) => m.month + ' ' + m.from + '..' + m.to);
   assert.deepStrictEqual(O('2027-01-01', ['2026-12-30']), ['2026-11 2026-11-01..2026-11-30'], 'December is not in yet');
@@ -64608,14 +64620,12 @@ test('28post B9: what a person is sent — their own in full, the team\'s as nam
   const live = [['E1', 'day100', '2026-12-22', 34], ['E1', 'day100', '2026-12-09', 41], ['E1', 'day100', '2026-11-03', 30], ['E2', 'day100', '2026-12-21', 777], ['E2', 'monthTop', '2026-11', 812], ['E1', 'monthTop', '2026-10', 700],
     ['E2', 'review', '2026-12-17', 0, 'c1'], ['E2', 'review', '2026-12-18', 0, 'c2'], ['E1', 'review', '2026-11-30', 0, 'c3'], ['E9', 'review', '2026-12-18', 0, 'c4']]
     .map(([empId, kind, period, count, ref]) => ({ empId, kind, period, count, ref: ref || '' }));
-  const V = (id, today, prev) => b9J_(c.awardsViewFor_(live, id, names, today || '2026-12-23', prev || '2026-12-22'));
+  const V = (id, today) => b9J_(c.awardsViewFor_(live, id, names, today || '2026-12-23', 0));
   const v = V('E1');
   assert.deepStrictEqual(v.mine.day100, { total: 3, thisMonth: 2, items: [{ period: '2026-12-22', count: 34 }, { period: '2026-12-09', count: 41 }, { period: '2026-11-03', count: 30 }] });
   assert.deepStrictEqual([v.mine.monthTop.total, v.mine.review], [1, { total: 1, items: [{ period: '2026-11-30' }] }]);
   assert.deepStrictEqual(v.team, [{ name: 'Bo', isSelf: false, kind: 'monthTop', month: '2026-11' }, { name: 'Bo', isSelf: false, kind: 'review', month: '2026-12', times: 2 }], 'two reviews in a month are one badge that says so; a person who left is not named');
   assert.ok(!/777|812|c1|c2/.test(JSON.stringify(v)), 'THE RULE (INV-124): no one else\'s number, 100% day or praise');
-  assert.deepStrictEqual(v.news, { date: '2026-12-22', count: 34, nth: 2 });
-  assert.strictEqual(V('E2').news, null, 'the 21st is not the newest day');
   assert.deepStrictEqual(V('E2', '2027-01-04').team.map((a) => a.kind + a.month), ['monthTop2026-11'], 'the winner stays until December\'s is named; the review ended with its month');
   assert.strictEqual(V('E9', '2026-12-23').team.some((a) => a.isSelf), false);
 });
@@ -64704,7 +64714,7 @@ test('28post B9: a review badge is given with PRAISE only, after the praise is o
 
 test('28post B9: the endpoint reads the CALLER\'s badges and drops kept answers with the generation; the Team table\'s day mark is on a single day only and no rep is sent it; Team right now keeps its four keys (source)', () => {
   const g = stripJsComments_(extractRawFunction('Code.js', 'getTeamBadges'));
-  assert.ok(/^\s*function getTeamBadges\(\)/.test(g) && /awardsViewFor_\([^;]*emp\.id/.test(g) && /'team_badges_v2:' \+ gen \+ ':' \+ todayIso \+ ':' \+ emp\.id/.test(g), g.slice(0, 200));
+  assert.ok(/^\s*function getTeamBadges\(\)/.test(g) && /awardsViewFor_\([^;]*emp\.id[^;]*Date\.now\(\)\)/.test(g) && /'team_badges_v3:' \+ gen \+ ':' \+ todayIso \+ ':' \+ emp\.id/.test(g), g.slice(0, 200));
   assert.ok(/day100: !!\(isSingleDay && cdr && awardDay100_\(cdr\.totalAnswered, cdr\.totalMissed\)\)/.test(extractRawFunction('Code.js', 'getTeamMetrics')));
   ['teamMetricsRepView_', 'teamTotalsForRep_', 'teamTrendForRep_', 'getTeammateStatus'].forEach((f) => assert.ok(!/day100|badge/i.test(stripJsComments_(extractRawFunction('Code.js', f)).replace(/getTeamBadges/g, '')), f));
 });
@@ -64726,10 +64736,17 @@ test('28post B9: the drawing — one badge has no ids (it is drawn many times), 
 test('28post B9: the words — yesterday only when it was, a Friday read on a Monday by its name, the count in words, a month that has turned over named; a rep\'s own lines and the managers\' line under the table (driven)', () => {
   const c = vm.createContext({ esc: (x) => String(x), String, Number, Object, Date, Math });
   vm.runInContext(extractScript('script_awards.html'), c);
-  const N = (d, n, t, y) => b9J_(c.awardNewsText_({ date: d, count: 34, nth: n }, t, y));
-  assert.deepStrictEqual(N('2026-12-22', 3, '2026-12-23', '2026-12-22'), { title: 'You answered every call yesterday', detail: '34 of 34, Tuesday, December 22. Your third 100% day this month.' });
-  assert.strictEqual(N('2026-12-18', 1, '2026-12-21', '2026-12-20').title, 'You answered every call on Friday');
-  assert.ok(/Your 12th 100% day in December\.$/.test(N('2026-12-31', 12, '2027-01-01', '2026-12-31').detail));
+  const N = (d, n, t) => b9J_(c.awardNoteText_('day100', [{ period: d, count: 34, nth: n }], t));
+  assert.deepStrictEqual(N('2026-12-22', 3, '2026-12-23'), { title: 'You answered every call yesterday', detail: '34 of 34, Tuesday, December 22. Your third 100% day this month.' });
+  assert.strictEqual(N('2026-12-18', 1, '2026-12-21').title, 'You answered every call on Friday');
+  assert.deepStrictEqual([N('2026-12-16', 1, '2026-12-22').title, N('2026-12-16', 1, '2026-12-23').title], ['You answered every call on Wednesday', 'You answered every call on December 16'], 'a week on, the weekday alone would name another day');
+  const G = (k, l) => { const t = b9J_(c.awardNoteText_(k, l, '2026-12-23')); return [t.title, t.detail]; };
+  assert.deepStrictEqual(G('day100', [{ period: '2026-12-22', count: 34, nth: 2 }, { period: '2026-12-09', count: 41, nth: 1 }]), ['You answered every call on 2 days', 'The latest: 34 of 34, Tuesday, December 22. Your second 100% day this month.']);
+  assert.deepStrictEqual(G('monthTop', [{ period: '2026-11', count: 1812 }]), ['You answered the most calls in November 2026', '1,812 calls. The whole team sees this badge, but not the number.']);
+  assert.deepStrictEqual(G('monthTop', [{ period: '2026-11', count: 1812 }, { period: '2026-10', count: 900 }]), ['You answered the most calls in November 2026 and October 2026', '1,812 and 900 calls. The whole team sees this badge, but not the number.']);
+  assert.deepStrictEqual(G('review', [{ period: '2026-12-17' }]), ['A customer named you in a review', 'A manager gave you this badge on December 17. Their note is in your Coaching tab. The whole team sees the badge.']);
+  assert.deepStrictEqual(G('review', [{ period: '2026-12-17' }, { period: '2026-12-02' }]), ['Customers named you in 2 reviews', 'The latest badge was given on December 17. The managers’ notes are in your Coaching tab. The whole team sees the badge.']);
+  assert.ok(/Your 12th 100% day in December\.$/.test(N('2026-12-31', 12, '2027-01-01').detail));
   assert.deepStrictEqual([1, 10, 11, 21, 22, 23, 112].map((n) => c.awardNth_(n)), ['first', 'tenth', '11th', '21st', '22nd', '23rd', '112th']);
   assert.deepStrictEqual([c.awardLineText_('day100', { period: '2026-12-22', count: 34 }, '2026-12-23'), c.awardLineText_('monthTop', { period: '2026-09', count: 1812 }, '2026-12-23'), c.awardLineText_('review', { period: '2025-10-06' }, '2026-12-23')],
     ['Dec 22, 34 of 34 calls', 'September 2026, 1,812 calls', 'Oct 6, 2025, given by a manager']);

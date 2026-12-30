@@ -978,8 +978,9 @@ metric uncoloured (INV-616) — see [p28-b1](design-decisions.md#p28-b1).
 call data: a **100% day** (30 or more answered, none missed) and the month's **Most answered**. A manager gives the third,
 **Positive review**, with a tick box on Log coaching → Praise, and voiding the praise takes it back.
 - **Dashboard:** a **Team badges** widget with the latest month's winner and this month's reviews (×2 when someone had two),
-  and **Past winners** folded under it; the same two badges beside names in Team right now; a note, which can be dismissed,
-  for the holder of a 100% day.
+  and **Past winners** folded under it; the same two badges beside names in Team right now; and, at the top, a note to the
+  holder naming every new badge of theirs, all three kinds, until they dismiss it or 31 days pass (2026-12-30 — before that
+  a 100% day only, for one workday). The small pop-out window has neither the note nor the card.
 - **Stats → Me:** **Your badges** — how many of each, the dates and their calls, or what each one is for before the first.
 - **Stats → Team (managers):** for a single day, a mark beside each rep with a 100% day and a line naming who missed none on
   too few calls; for any dates, a **Badges** table with each person's count in the dates and in all.

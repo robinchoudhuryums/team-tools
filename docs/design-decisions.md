@@ -8694,6 +8694,14 @@ pick them up without re-deriving the context.
   - **A review badge comes with praise.** A manager is already writing down what the customer said; a second form would be forgotten. The words stay between the rep and managers, and the team sees the badge.
   - **The team sees who, never how many.** That was already the rule for a colleague's call figures. The 100% days stay with their holder and managers, as the operator asked.
   - **It emails nobody.** The holder of a 100% day finds a note on the Dashboard they can dismiss.
+  - **Amended (operator 2026-12-30): every badge has a note, and it stays until it is dismissed.** The note showed for a
+    100% day only, and only through the next workday, so a day off or late call data hid it; the holder of the other two
+    was never told.
+    - **It goes by when a badge was GIVEN** (`AtMs`), not by the day it is for. A day corrected a week later is news.
+    - **31 days at most** (`AWARD_NEWS_DAYS`). Putting a note away is kept in the browser, so without a limit a new
+      computer would show every badge the person ever had.
+    - **One note, however many badges.** Each kind is one line, several of a kind are counted, and one press puts it all
+      away. A badge given later is a new note.
   - INV-625, S283.
 
 - <a id="p28-b10"></a>**28post Batch 10: badge history — a managers' summary, past winners, and ×2 for a second review in a month (operator 2026-12-28).**
