@@ -893,6 +893,17 @@ still reads straight. The index is CLAUDE.md's `## Common Gotchas`.
   2026-09-11:** a narrowed `ADMIN_EMAILS` gets the test manager APPENDED for
   the run and stripped after (INV-21; the operator's real list is never
   touched).
+  **And since 2026-12-30 the app does not show one whether or not it is
+  offboarded.** The symmetry above needs the cleanup to run: a run cut off in
+  the middle, or a production project where the suite (and so its cleanup) is
+  now refused, left the accounts enrolled, and the operator saw them on Team
+  right now again. `rosterWithoutTestRows_`, inside `getEmployeeRosterRows_`,
+  reads a `TEST_` row as a BLANK row outside a test run — blank and not
+  removed, because callers use a row's position as its sheet row. A test run
+  is an execution the suite's owner check passed (`_SUITE_CALLER_OK`). A walk
+  that reads the Employees tab directly and shows people must wrap its rows in
+  it too (the open-punch check does). On production the three rows can be
+  deleted from the sheet; on DEV setup adds them back.
 
 <a id="g25-manager-only-operations-check-calleremp-ismanager"></a>
 

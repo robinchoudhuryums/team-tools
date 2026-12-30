@@ -21879,7 +21879,7 @@ test('28post B9 DOM: the Dashboard — the holder\'s note with its count, put aw
   // The other two kinds, given later: one note with both, and not the one put away.
   h.read('AWARDS').data.notes.push({ kind: 'monthTop', period: '2026-11', at: 2000, count: 812 }, { kind: 'review', period: '2026-12-23', at: 3000 });
   h.read('awardPaintDashboard_')();
-  assert.deepStrictEqual(h.$$('#dash-award-news .aw-news-title').map((x) => x.textContent), ['You answered the most calls in November 2026', 'A customer named you in a review']);
+  assert.deepStrictEqual(h.$$('#dash-award-news .aw-news-title').map((x) => x.textContent), ['You answered the most calls in November 2026', 'A customer named you in an online review']);
   assert.deepStrictEqual([h.$$('#dash-award-news .aw-news').length, h.$$('#dash-award-news [aria-label="Dismiss"]').length], [1, 1], 'one note to put away, whatever is in it');
   h.window.localStorage.setItem('umsBadgeNews', JSON.stringify({ 'someone-else': 9000 }));
   h.read('awardPaintDashboard_')();

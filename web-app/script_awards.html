@@ -133,17 +133,17 @@ function awardNth_(n) {
 function awardJoin_(list) { return list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : (list[0] || ''); }
 /** PURE (Node-pinned) — one kind's new badges in words, `list` newest first.
  *  "Yesterday" only when it was; a day this week by its name, an older one by
- *  its date. The team's two say who can see them. */
+ *  its date. */
 function awardNoteText_(kind, list, todayIso) {
   var n = list.length, top = list[0], months = function (a) { return awardMonthText_(a.period); };
   var d = new Date(top.period.slice(0, 10) + (top.period.length > 7 ? '' : '-01') + 'T12:00:00Z');
   var date = AWARD_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate(), dow = AWARD_DOWS[d.getUTCDay()];
   if (kind === 'monthTop') {
     return { title: 'You answered the most calls in ' + awardJoin_(list.map(months)),
-      detail: awardJoin_(list.map(function (a) { return Number(a.count || 0).toLocaleString('en-US'); })) + ' calls. The whole team sees this badge, but not the number.' };
+      detail: awardJoin_(list.map(function (a) { return Number(a.count || 0).toLocaleString('en-US'); })) + ' calls.' };
   }
   if (kind === 'review') {
-    return { title: n > 1 ? 'Customers named you in ' + n + ' reviews' : 'A customer named you in a review',
+    return { title: n > 1 ? 'Customers named you in ' + n + ' online reviews' : 'A customer named you in an online review',
       detail: (n > 1 ? 'The latest badge was given on ' + date + '. The managers’ notes are' : 'A manager gave you this badge on ' + date + '. Their note is') + ' in your Coaching tab. The whole team sees the badge.' };
   }
   var ago = Math.round((Date.parse(String(todayIso) + 'T12:00:00Z') - d.getTime()) / 86400000);

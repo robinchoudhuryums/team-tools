@@ -40130,7 +40130,7 @@ test('E2 + F19 (cycle 25): the endpoint is manager-gated before any read, includ
     stampOpenPunchCheck_: (r) => { stamped = r; }, stampAutomationError_() {}, clearAutomationError_() {} });
   sctx.workedHoursByEmpForRange_ = () => ({ perDayByEmp: { E2: { '2026-10-01': sctx.INC } } });
   autoContract_(sctx);
-  vm.runInContext(['payrollSubjectId_', 'planOpenPunchCheck_', 'checkOpenPunches'].map((f) => extractRawFunction('Code.js', f)).join('\n'), sctx);
+  vm.runInContext(['rosterWithoutTestRows_', 'payrollSubjectId_', 'planOpenPunchCheck_', 'checkOpenPunches'].map((f) => extractRawFunction('Code.js', f)).join('\n'), sctx);
   sctx.checkOpenPunches();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(stamped.detail.map((d) => d.name + ':' + d.offboarded))), ['Bob:true'],
     'THE F19 GAP: the offboarded rep\'s open day reaches the daily scan, labelled');
@@ -64595,6 +64595,27 @@ test('28post B9: what is owed — days before today only, once each, to people w
     [['E1:812'], ['E1:812', 'E6:812'], [], []]);
 });
 
+test('test accounts (operator 2026-12-30): outside a test run a TEST_ roster row reads as a blank row in its place — from the sheet and from the cache, for screens and the open-punch check alike; the cache keeps it and a test run still sees it (driven)', () => {
+  const sheet = [['Email', 'EmployeeId', 'EmployeeName'], ['a@x', 'E1', 'Ann'], ['t@example.invalid', ' TEST_IN_001', 'Test India User'], ['b@x', 'E2', 'Testa TEST_'], ['', 'TEST_PH_001', 'Test PH User'], ['c@x', 'LATEST_1', 'Cy']];
+  const store = {};
+  const c = vm.createContext({ String, JSON, Date, console, ROSTER_CACHE_KEY: 'k', ROSTER_CACHE_TTL: 1, CONFIG: { EMPLOYEE_TAB: 'Employees' }, EMP: { EMAIL: 0, ID: 1, NAME: 2 }, reads: 0,
+    CacheService: { getScriptCache: () => ({ get: (k) => store[k] || null, put: (k, v) => { store[k] = v; } }) } });
+  c.getAdpSS_ = () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => { c.reads++; return sheet; } }) }) });
+  vm.runInContext(['rosterWithoutTestRows_', 'getEmployeeRosterRows_', 'empRosterEmail_', 'payrollSubjectId_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), c);
+  const get = () => JSON.parse(JSON.stringify(c.getEmployeeRosterRows_()));
+  const want = sheet.map((r, i) => (i === 2 || i === 4 ? ['', '', ''] : r));
+  assert.deepStrictEqual(get(), want, 'read from the sheet, positions kept');
+  assert.deepStrictEqual([get(), c.reads], [want, 1], 'read from the cache');
+  assert.ok(!c.empRosterEmail_(want[2]) && !c.payrollSubjectId_(want[4]), 'neither roster predicate counts one');
+  assert.ok(/TEST_IN_001/.test(store.k), 'the cache keeps every row');
+  vm.runInContext('var _SUITE_CALLER_OK = false;', c);
+  assert.deepStrictEqual(get(), want, 'Tests.js is in every project: its flag present but off is not a test run');
+  vm.runInContext('_SUITE_CALLER_OK = true;', c);
+  assert.deepStrictEqual(get(), sheet, 'a test run needs its accounts');
+  assert.ok(/rosterWithoutTestRows_\(getAdpSS_\(\)\.getSheetByName\(CONFIG\.EMPLOYEE_TAB\)/.test(stripJsComments_(extractRawFunction('Code.js', 'checkOpenPunches'))));
+  assert.ok(/var _SUITE_CALLER_OK = false;/.test(fs.readFileSync(path.join(__dirname, '../../web-app/Tests.js'), 'utf8')), 'the name this reads');
+});
+
 test('28post badge notes: the holder is sent every badge of THEIRS given in the last 31 days, by when it was given and not the day it is for, with which 100% day of its month it was; nobody else\'s (driven)', () => {
   const DAY = 86400000, now = Date.UTC(2026, 11, 30), H = ['EmpId', 'Kind', 'Period', 'State', 'Count', 'Ref', 'By', 'AtMs'];
   const row = (id, kind, period, ago, count, ref, state) => [id, kind, period, state || 'given', String(count || ''), ref || '', 'auto', ago === '' ? '' : String(now - ago * DAY)];
@@ -64742,10 +64763,10 @@ test('28post B9: the words — yesterday only when it was, a Friday read on a Mo
   assert.deepStrictEqual([N('2026-12-16', 1, '2026-12-22').title, N('2026-12-16', 1, '2026-12-23').title], ['You answered every call on Wednesday', 'You answered every call on December 16'], 'a week on, the weekday alone would name another day');
   const G = (k, l) => { const t = b9J_(c.awardNoteText_(k, l, '2026-12-23')); return [t.title, t.detail]; };
   assert.deepStrictEqual(G('day100', [{ period: '2026-12-22', count: 34, nth: 2 }, { period: '2026-12-09', count: 41, nth: 1 }]), ['You answered every call on 2 days', 'The latest: 34 of 34, Tuesday, December 22. Your second 100% day this month.']);
-  assert.deepStrictEqual(G('monthTop', [{ period: '2026-11', count: 1812 }]), ['You answered the most calls in November 2026', '1,812 calls. The whole team sees this badge, but not the number.']);
-  assert.deepStrictEqual(G('monthTop', [{ period: '2026-11', count: 1812 }, { period: '2026-10', count: 900 }]), ['You answered the most calls in November 2026 and October 2026', '1,812 and 900 calls. The whole team sees this badge, but not the number.']);
-  assert.deepStrictEqual(G('review', [{ period: '2026-12-17' }]), ['A customer named you in a review', 'A manager gave you this badge on December 17. Their note is in your Coaching tab. The whole team sees the badge.']);
-  assert.deepStrictEqual(G('review', [{ period: '2026-12-17' }, { period: '2026-12-02' }]), ['Customers named you in 2 reviews', 'The latest badge was given on December 17. The managers’ notes are in your Coaching tab. The whole team sees the badge.']);
+  assert.deepStrictEqual(G('monthTop', [{ period: '2026-11', count: 1812 }]), ['You answered the most calls in November 2026', '1,812 calls.']);
+  assert.deepStrictEqual(G('monthTop', [{ period: '2026-11', count: 1812 }, { period: '2026-10', count: 900 }]), ['You answered the most calls in November 2026 and October 2026', '1,812 and 900 calls.']);
+  assert.deepStrictEqual(G('review', [{ period: '2026-12-17' }]), ['A customer named you in an online review', 'A manager gave you this badge on December 17. Their note is in your Coaching tab. The whole team sees the badge.']);
+  assert.deepStrictEqual(G('review', [{ period: '2026-12-17' }, { period: '2026-12-02' }]), ['Customers named you in 2 online reviews', 'The latest badge was given on December 17. The managers’ notes are in your Coaching tab. The whole team sees the badge.']);
   assert.ok(/Your 12th 100% day in December\.$/.test(N('2026-12-31', 12, '2027-01-01').detail));
   assert.deepStrictEqual([1, 10, 11, 21, 22, 23, 112].map((n) => c.awardNth_(n)), ['first', 'tenth', '11th', '21st', '22nd', '23rd', '112th']);
   assert.deepStrictEqual([c.awardLineText_('day100', { period: '2026-12-22', count: 34 }, '2026-12-23'), c.awardLineText_('monthTop', { period: '2026-09', count: 1812 }, '2026-12-23'), c.awardLineText_('review', { period: '2025-10-06' }, '2026-12-23')],

@@ -1091,7 +1091,7 @@ function checkOpenPunches() {
       if (endIso < startIso) return { success: true, reps: 0, days: 0, window: null, outcome: automationOutcome_('ok') };
       const expiringBeforeIso = addDaysIso_(startIso, OPEN_PUNCH_EXPIRING_DAYS);
 
-      const rows = getAdpSS_().getSheetByName(CONFIG.EMPLOYEE_TAB).getDataRange().getValues();
+      const rows = rosterWithoutTestRows_(getAdpSS_().getSheetByName(CONFIG.EMPLOYEE_TAB).getDataRange().getValues());
       const roster = [];
       // F19 (cycle 25 E2): a PAYROLL walk, so an offboarded rep is included —
       // the export ships their punches by id, and a last-period open day used to
@@ -8326,11 +8326,22 @@ function adjustLeaveBalance_(empId, bucket, delta) {
 // ════════════════════════════════════════════════════════════════════════════
 //  PRIVATE HELPERS
 // ════════════════════════════════════════════════════════════════════════════
+/** The editor suite's own accounts (ids starting TEST_, g24) are for a test run
+ *  and nobody else: everywhere but inside one, their rows read as BLANK rows, so
+ *  no screen, count or email can name one, whatever a run that was cut off left
+ *  switched on. Blank, not removed: callers use a row's position as its sheet
+ *  row. A test run is an execution the suite's owner check has passed. */
+function rosterWithoutTestRows_(rows) {
+  if (typeof _SUITE_CALLER_OK !== 'undefined' && _SUITE_CALLER_OK) return rows;
+  return (rows || []).map(function (r) {
+    return String((r && r[EMP.ID]) || '').trim().indexOf('TEST_') === 0 ? r.map(function () { return ''; }) : r;
+  });
+}
 function getEmployeeRosterRows_() {
   const cache = CacheService.getScriptCache();
   const cached = cache.get(ROSTER_CACHE_KEY);
   if (cached) {
-    try { return JSON.parse(cached); } catch (e) {}
+    try { return rosterWithoutTestRows_(JSON.parse(cached)); } catch (e) {}
   }
   const rows = getAdpSS_().getSheetByName(CONFIG.EMPLOYEE_TAB).getDataRange().getValues();
   const safeRows = rows.map(row => row.map(cell => {
@@ -8343,7 +8354,7 @@ function getEmployeeRosterRows_() {
   } catch (e) {
     console.warn('Roster cache put failed (continuing uncached): ' + e.message);
   }
-  return safeRows;
+  return rosterWithoutTestRows_(safeRows);   // the cache keeps every row: a test run reads it too
 }
 /** Admin tier — a distinct, above-manager role for config/system surfaces (the
  *  Manage module's Admin tab). When Script Property ADMIN_EMAILS is SET (comma-

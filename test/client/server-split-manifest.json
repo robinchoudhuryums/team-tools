@@ -7225,6 +7225,19 @@
     "getTeamBadges"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-30",
+   "why": "Test accounts hidden (operator 2026-12-30): rosterWithoutTestRows_ is new; getEmployeeRosterRows_ returns a TEST_ row as a blank one outside a test run, and checkOpenPunches wraps its direct read of the Employees tab in it",
+   "added": [
+    "rosterWithoutTestRows_"
+   ],
+   "removed": [],
+   "changed": [
+    "checkOpenPunches",
+    "getEmployeeRosterRows_"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -12597,7 +12610,7 @@
   "checkOpenPunches": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "24f0611398b2c1b3"
+   "sha": "aa4da69f27cf9264"
   },
   "claimSpanishThread": {
    "file": "51_spanish.js",
@@ -14882,7 +14895,7 @@
   "getEmployeeRosterRows_": {
    "file": "20_timeclock.js",
    "kind": "function",
-   "sha": "84d7703e220def24"
+   "sha": "95bced4292bd3de1"
   },
   "getEmployeeState": {
    "file": "20_timeclock.js",
@@ -19328,6 +19341,11 @@
    "file": "20_timeclock.js",
    "kind": "function",
    "sha": "e8b20283b9bb74ad"
+  },
+  "rosterWithoutTestRows_": {
+   "file": "20_timeclock.js",
+   "kind": "function",
+   "sha": "a51d6ae11b92315f"
   },
   "routeLookupReserve_": {
    "file": "70_kb.js",
