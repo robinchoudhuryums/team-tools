@@ -182,7 +182,13 @@ states what must stay true, and CLAUDE.md's Common Gotchas state what has bitten
   cleans up at the end; prefer a TEST copy of `CONFIG.ADP_SS_ID`
   for full runs. `setupTestEnvironment` provisions a test call-notes
   Sheet for the India test employee (creates or reuses, stores the
-  ID in column L); `cleanupTestData` wipes its Notes tab. It also
+  ID in column L); `cleanupTestData` wipes its Notes tab. **The test
+  accounts are hidden by the roster reader, not only by being offboarded
+  after a run (operator 2026-12-30):** a run that is cut off never offboards
+  them, so the app reads their rows as blank unless the suite's owner check
+  has passed in that execution. Deleting the rows instead was not enough: DEV
+  needs them, and its next run adds them back. See
+  [g24](gotchas.md#g24-test-prefix-is-the-cleanup-key). Setup also
   provisions a CDR fixture (`DQE Historical Data` with two test
   agents + an `A_Q_` queue sentinel, IDs stored in Script Property
   `TEST_CDR_SS_ID`) for the Metrics integration tests; `getCdrSS_`

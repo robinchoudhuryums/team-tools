@@ -3110,7 +3110,13 @@ entry says which it is.
   that property by hand after the run stopped, that is your value: set it
   again. Since Cycle 28 F82 a single `test_*` or `cleanupTestData` run on
   its own refuses a project marked prod, so a stash can only be left on DEV,
-  and that is where `cleanupTestData` restores it.)* Every runner
+  and that is where `cleanupTestData` restores it.)* **The suite's three
+  accounts (since 2026-12-30):** "Test India User", "Test PH User" and "Test
+  US Manager" are rows of the Employees tab whose id starts `TEST_`. The app
+  shows them to nobody outside a test run, offboarded or not. On production
+  you may delete the three rows once that version is deployed: the smoke tests
+  do not use them, and a full run, which would add them back, is refused
+  there. Leave them on DEV. Every runner
   (`runAllTests`, `runAllTestsPartA`/`PartB`, `runSmokeTests`,
   `runSingleTest`), `setupTestEnvironment`, `cleanupTestData` and every
   `test_*` refuses unless the caller IS the script owner:

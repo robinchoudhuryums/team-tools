@@ -5866,3 +5866,9 @@ Part 2 of call recordings without Drive (operator go-ahead 2026-12-01).
 - A fixture's `generateExportSheet_` error needs `nothingToExport: true` to be "nothing to send"; without it the export failed.
 - Anything that drives the closing rule stubs `drSendMarks_` (`{urgent, sentAgain}`), not `drUrgentSet_`.
 - V8's `new Date('nonsense:00Z')` is a real date in 2000, so a mock `parseDate` has to refuse what it does not know, as Apps Script's does.
+
+## 28post — badge notes, and the test accounts hidden (2026-12-30)
+
+- **Node:** "28post badge notes" drives which badges a holder is told of (by when each was given, 31 days at most); "test accounts" drives the roster reader from the sheet and from the cache, with the suite's flag absent, off and on. Seven breaks on purpose, each caught. **DOM:** "28post badge notes DOM" drives the note, dismissing it, and an old dismissal still counting.
+- **A driven job needs every helper it calls.** Wrapping `checkOpenPunches`'s roster read turned the cycle 25 E2 drive red with "Cannot read properties of undefined": its context extracts the job's helpers by name, and the new one was not on the list. The job catches its own error, so the message said nothing about a missing function. Add a new helper to each such list.
+- **The visual fixture** gained `?awards=news|one|none` and `badges-dash-one-light-wide`.
