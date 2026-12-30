@@ -49659,7 +49659,7 @@ function claspOnPath_(version) {
     done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('28post: both push commands use the clasp INSTALLED on the machine — the one its login was saved by — then the pinned one, and $CLASP still wins; each says which it ran (driven: both scripts, over a stand-in PATH)', () => {
+testNeedsDeps(['acorn'], '28post: both push commands use the clasp INSTALLED on the machine — the one its login was saved by — then the pinned one, and $CLASP still wins; each says which it ran (driven: both scripts, over a stand-in PATH)', () => {
   const cp = require('child_process'), R = b13Repo_('claspick-');
   const has = claspOnPath_('3.1.0'), none = claspOnPath_(null);
   try {
@@ -65662,7 +65662,8 @@ test('FO-28-91: a re-sent request closes 30 days after it was LAST sent — ever
   const plan = hJ(c.drClosePlan_(W.sh.grid.slice(1), 30, m.urgent, bA_NOW, m.sentAgain));
   assert.deepStrictEqual([plan.close.map((x) => x.id), plan.urgent], [['old'], 0], 'THE CASE: re-sent two days ago, it is not closed for its first send — nor counted as an old urgent one');
   assert.strictEqual(c.drClosesInDays_(c.drCloseAtMs_(dr1Row_(bARow_('again', 31)), 30, {}, { again: bA_NOW - 27 * bA_DAY }), bA_NOW), 3, 'and the page\'s warning is the same rule');
-  g.push([new Date(bA_NOW - bA_DAY), 'again', 'no', 'a@x']);
+  // Made INSIDE the sandbox: a Date from out here is not `instanceof` its Date (g116), and was read as text — right only in UTC.
+  g.push([vm.runInContext('new Date(' + (bA_NOW - bA_DAY) + ')', c), 'again', 'no', 'a@x']);
   assert.strictEqual(c.drSendMarks_().sentAgain.again, bA_NOW - bA_DAY, 'a time Sheets turned into a Date is still read');
   // Every caller of the rule hands it the re-sends, and the send says which it is.
   const src = stripJsComments_(serverSource());
