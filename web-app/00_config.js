@@ -700,7 +700,9 @@ const DR_COMMENTS_SHOWN = 5;   // the newest a request's Expand shows (a reopene
 // [URGENT] subject and a red banner, it is listed first, and it can only be
 // resolved WITH a comment saying how. The mark is an APPEND-ONLY row in its own
 // tab (never a DeptRequests column, as above), the latest row per request
-// winning: a re-send marks it urgent, or takes the mark off. Ids only.
+// winning: a re-send marks it urgent, or takes the mark off. Ids only. Since
+// FO-28-91 EVERY re-send writes a row, so a request's newest row says when the
+// department was last asked — what its automatic closing counts from.
 const DR_URGENT_TAB = 'DeptRequestUrgent';
 const DR_URGENT_HEADERS = ['Timestamp', 'RequestId', 'Urgent', 'By'];
 const DR_URGENT_SUBJECT = '[URGENT] ';
@@ -1928,6 +1930,7 @@ const _SYSTEM_AUDIT_EMP_ = { id: 'SYSTEM', name: 'Automation', email: 'automatio
 // Property heartbeat; getAutomationHealth surfaces it with a staleness flag —
 // closing the "silently dead digest trigger" blind spot.
 const DIGEST_LAST_RUN_PROP = 'AUTOMATION_DIGEST_LAST_RUNS';
+const DIGEST_REACH_DAYS = 14;   // FO-28-18: how far back a digest that failed reaches for what nobody was told
 // F8 (cycle 25): the manager-tz hour the consolidated daily brief's trigger
 // fires in. ONE value for the trigger and for the suppression rule — a digest
 // stands down only while that hour's brief has delivered today, or has not

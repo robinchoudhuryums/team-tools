@@ -16,12 +16,25 @@ cd "$repo_root/web-app"
 
 # clasp is a DEPLOY-only tool — never needed for tests/CI — so we DON'T pin it as
 # a devDependency (that would make every `npm ci` install a large unused package).
-# Instead we run a PINNED clasp via npx: zero global install, reproducible, and
-# it works out of the box in Google Cloud Shell / any clean environment. The
-# first push in a fresh shell downloads clasp once (then it is cached). Override:
-#   CLASP=clasp                        npm run push:dev   # use a global clasp
-#   CLASP="npx --yes @google/clasp@X"  npm run push:dev   # a different version
-CLASP="${CLASP:-npx --yes @google/clasp@2.4.2}"
+# Which clasp, in order (operator 2026-12-30; scripts/handbook-push.mjs follows
+# the same order, and one pin drives both):
+#   1. $CLASP, when set:  CLASP="npx --yes @google/clasp@X" npm run push:dev
+#   2. the clasp INSTALLED on this machine, when `clasp --version` answers — it
+#      is the one `clasp login` ran with, and a login saved by clasp 3 cannot be
+#      read by 2 ("Cannot read properties of undefined (reading 'access_token')")
+#   3. a PINNED clasp via npx: no install needed; the first push downloads it.
+# Asked only once the push is allowed, so a refusal stays instant.
+pick_clasp() {
+  local v
+  if [ -n "${CLASP:-}" ]; then echo "→ clasp: $CLASP (from \$CLASP)"; return 0; fi
+  if v="$(clasp --version 2>/dev/null </dev/null)"; then
+    CLASP="clasp"
+    echo "→ clasp: the installed one ($(echo "$v" | tail -1))"
+  else
+    CLASP="npx --yes @google/clasp@2.4.2"
+    echo "→ clasp: none installed — using $CLASP"
+  fi
+}
 
 restore_prod() { git -C "$repo_root" checkout -- web-app/.clasp.json 2>/dev/null || true; }
 
@@ -79,6 +92,7 @@ case "$env" in
     fi
     require_committed_clasp
     require_clean_tree dev
+    pick_clasp
     trap restore_prod EXIT            # restore prod .clasp.json even on failure
     trap 'exit 130' INT TERM HUP      # F65: a signal exits THROUGH the EXIT trap, so the restore runs
     cp .clasp.dev.json .clasp.json
@@ -89,6 +103,7 @@ case "$env" in
   prod)
     require_committed_clasp
     require_clean_tree prod
+    pick_clasp
     restore_prod                      # be certain we target the committed prod scriptId
     echo "→ Pushing to PROD project…"
     $CLASP push -f

@@ -2908,6 +2908,10 @@ function autoContract_(ctx) {
     .map((k) => extractConstDecl_(k).replace(/^const /, 'var ')).join('\n') + '\n' +
     ['drOverdueSplit_', 'drOlderLine_'].filter((f) => typeof ctx[f] !== 'function').map((f) => extractRawFunction('Code.js', f)).join('\n'), ctx);
   if (typeof ctx.drSinceMs_ !== 'function') ctx.drSinceMs_ = function () { return 0; };
+  // FO-28-18 / FO-28-92 (28post): the window from the last telling — a pin about
+  // something else has nothing on record, so it is the previous workday.
+  if (typeof ctx.digestWindow_ !== 'function') ctx.digestWindow_ = function (key, day) { return { since: day.since, toldMs: 0 }; };
+  if (typeof ctx.stampDigestTold_ !== 'function') ctx.stampDigestTold_ = function () {};
   notifyAllOn_(ctx);
   return ctx;
 }
@@ -37436,7 +37440,7 @@ const b14Ctx_ = (fns, env, extra) => {
   vm.runInContext(extractRawFunction('Code.js', 'adpRowConfirmed_'), ctx);   // DQ3 — the export counts a confirmed row
   // 26post P1: the builder reads column K through these.
   vm.runInContext(/const ADP_ADJ_REASON_MAX = \d+;/.exec(serverSource())[0].replace(/^const /, 'var '), ctx);
-  ['adpRowAdjReason_', 'adjReasonsOfDay_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  ['storedText_', 'adpRowAdjReason_', 'adjReasonsOfDay_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const reads = { live: 0, archFull: 0, archCol: 0 };
   const live = env.live, arch = env.arch;
   const archSheet = arch ? {
@@ -41732,7 +41736,7 @@ test('B4: payStmtAdjustments_ groups ONE rep\'s requests inside the period by da
     PAR: { REQ_ID: 0, EMP_ID: 1, EMP_NAME: 2, DATE: 3, PUNCH_TYPE: 4, REQ_TIME: 5, REASON: 6, STATUS: 7, SUBMITTED_AT: 8, ACTION: 9, END_TIME: 10, BREAK_TARGET: 11 },
     normalizeDate_: (v) => String(v).substring(0, 10), normalizeTime_: (v) => String(v || ''), normalizeAuditTs_: (v) => String(v || '') });
   vm.runInContext(extractRawFunction('Code.js', 'parAction_'), ctx);   // DS1
-  vm.runInContext(extractRawFunction('Code.js', 'payStmtAdjustments_'), ctx);
+  ['storedText_', 'payStmtAdjustments_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const r = (emp, date, type, time, reason, status, at, action, end) => ['R', emp, 'n', date, type, time, reason, status, at, action || '', end || '', ''];
   const rows = [['h'],
     r('E1', '2026-10-05', 'ClockOut', '17:05:00', 'Forgot', 'Approved', '2026-10-06 09:00:00'),
@@ -49642,10 +49646,57 @@ test('F54 (cycle 26): every reminder run records what it did, the sent list is w
   assert.strictEqual(rd.__props().HANDBOOK_REMINDERS_OUTCOME, undefined);
 });
 
-testNeedsDeps(['acorn'], 'F57 (cycle 26): the handbook push finds its script id (the environment, a local file, the committed file), refuses the placeholder by name, puts the committed file back whatever clasp does, and uses the same pinned clasp as Team Tools (driven: the script itself)', () => {
+/** A PATH with a stand-in `clasp` and `npx` first. Each writes its name and arguments
+ *  to calls.log; `clasp` answers --version with `version`, or fails when that is null
+ *  — which is how a machine with none looks to the push scripts, whatever this one has. */
+function claspOnPath_(version) {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'clasppath-')), log = path.join(dir, 'calls.log');
+  const put = (name, body) => fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n' + body, { mode: 0o755 });
+  const note = (name) => 'echo "' + name + ' $*" >> "' + log + '"\n';
+  put('clasp', (version == null ? 'exit 127\n' : 'if [ "$1" = "--version" ]; then echo "' + version + '"; exit 0; fi\n') + note('clasp'));
+  put('npx', note('npx'));
+  return { PATH: dir + path.delimiter + process.env.PATH, calls: () => { const c = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim() : ''; fs.rmSync(log, { force: true }); return c; },
+    done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+testNeedsDeps(['acorn'], '28post: both push commands use the clasp INSTALLED on the machine — the one its login was saved by — then the pinned one, and $CLASP still wins; each says which it ran (driven: both scripts, over a stand-in PATH)', () => {
+  const cp = require('child_process'), R = b13Repo_('claspick-');
+  const has = claspOnPath_('3.1.0'), none = claspOnPath_(null);
+  try {
+    fs.mkdirSync(path.join(R.dir, 'scripts')); fs.mkdirSync(path.join(R.dir, 'web-app')); fs.mkdirSync(path.join(R.dir, 'hb'));
+    fs.copyFileSync(path.join(HB_ROOT, 'scripts/push-env.sh'), path.join(R.dir, 'scripts/push-env.sh'));
+    fs.writeFileSync(path.join(R.dir, 'web-app/.clasp.json'), '{"scriptId":"PROD"}\n');
+    fs.writeFileSync(path.join(R.dir, 'web-app/.clasp.dev.json'), '{"scriptId":"DEV"}\n');
+    fs.writeFileSync(path.join(R.dir, 'hb/.clasp.json'), '{"scriptId":"1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"}\n');
+    R.git('init', '-q'); R.git('add', '-A'); R.git('commit', '-q', '-m', 'init');
+    const env = (p, CLASP) => Object.assign({}, process.env, { PATH: p.PATH, CLASP: CLASP || '', HANDBOOK_SCRIPT_ID: '', PUSH_ALLOW_DIRTY: '' });
+    const push = {
+      prod: (e) => cp.spawnSync('bash', ['scripts/push-env.sh', 'prod'], { cwd: R.dir, encoding: 'utf8', env: e }),
+      dev: (e) => cp.spawnSync('bash', ['scripts/push-env.sh', 'dev'], { cwd: R.dir, encoding: 'utf8', env: e }),
+      handbook: (e) => cp.spawnSync(process.execPath, [path.join(HB_ROOT, 'scripts/handbook-push.mjs'), '--app', path.join(R.dir, 'hb')], { cwd: HB_ROOT, encoding: 'utf8', env: e })
+    };
+    Object.keys(push).forEach((k) => {
+      let r = push[k](env(has));
+      assert.deepStrictEqual([r.status, has.calls()], [0, 'clasp push -f'], 'THE REGRESSION (' + k + '): the installed clasp was passed over for the pinned one, which could not read its login — ' + r.stderr);
+      assert.ok(/→ clasp: the installed one \(3\.1\.0\)/.test(r.stdout), k + ' says which: ' + r.stdout);
+      r = push[k](env(none));
+      assert.deepStrictEqual([r.status, none.calls()], [0, 'npx --yes @google/clasp@2.4.2 push -f'], k + ': none installed — the pinned one');
+      assert.ok(/→ clasp: none installed — using npx/.test(r.stdout), r.stdout);
+      r = push[k](env(has, 'npx --yes @google/clasp@9.9.9'));
+      assert.deepStrictEqual([r.status, has.calls()], [0, 'npx --yes @google/clasp@9.9.9 push -f'], k + ': $CLASP wins over the installed one');
+      assert.ok(/\(from \$CLASP\)/.test(r.stdout), r.stdout);
+    });
+    // A refusal comes before the question: nothing is run at all.
+    fs.writeFileSync(path.join(R.dir, 'web-app/x.js'), 'var x;\n');
+    assert.deepStrictEqual([push.prod(env(has)).status, has.calls()], [1, '']);
+  } finally { R.done(); has.done(); none.done(); }
+});
+
+testNeedsDeps(['acorn'], 'F57 (cycle 26): the handbook push finds its script id (the environment, a local file, the committed file), refuses the placeholder by name, puts the committed file back whatever clasp does, and falls back to the same pinned clasp as Team Tools (driven: the script itself)', () => {
   const cp = require('child_process'), os = require('os');
   const script = path.join(HB_ROOT, 'scripts/handbook-push.mjs');
-  const run = (args, env) => cp.spawnSync(process.execPath, [script].concat(args), { encoding: 'utf8', cwd: HB_ROOT, env: Object.assign({}, process.env, { HANDBOOK_SCRIPT_ID: '', CLASP: '' }, env || {}) });
+  const run = (args, env) => cp.spawnSync(process.execPath, [script].concat(args), { encoding: 'utf8', cwd: HB_ROOT, env: Object.assign({}, process.env, { HANDBOOK_SCRIPT_ID: '', CLASP: '', PATH: noClasp.PATH }, env || {}) });
+  const noClasp = claspOnPath_(null);   // whatever this machine has installed must not decide the pin
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hbpush-'));
   try {
     const committed = JSON.stringify({ scriptId: 'SET-ME-see-docs-operator-state-md', rootDir: '.', filePushOrder: ['kb_shared.js', 'Handbook.js'] }, null, 2) + '\n';
@@ -49675,12 +49726,12 @@ testNeedsDeps(['acorn'], 'F57 (cycle 26): the handbook push finds its script id 
     // clasp fails: its status is the script's, and the file is still put back.
     r = run(['--app', tmp], { CLASP, FAKE_EXIT: '3' });
     assert.deepStrictEqual([r.status, fs.readFileSync(path.join(tmp, '.clasp.json'), 'utf8') === committed], [3, true]);
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); noClasp.done(); }
   // The wiring: the npm script, the ignored local file, the SAME pinned clasp as Team Tools' push, and a committed id that is the placeholder or a real one.
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(HB_ROOT, 'package.json'), 'utf8')).scripts['handbook:push'], 'node scripts/handbook-push.mjs');
   assert.ok(/^handbook-app\/\.clasp\.local\.json$/m.test(fs.readFileSync(path.join(HB_ROOT, '.gitignore'), 'utf8')), 'the local id is never committed');
   const pin = (src) => (/@google\/clasp@(\d+\.\d+\.\d+)/.exec(src) || [])[1];
-  assert.ok(pin(fs.readFileSync(script, 'utf8')) && pin(fs.readFileSync(script, 'utf8')) === pin(fs.readFileSync(path.join(HB_ROOT, 'scripts/push-env.sh'), 'utf8')), 'one clasp version for both projects');
+  assert.ok(pin(fs.readFileSync(script, 'utf8')) && pin(fs.readFileSync(script, 'utf8')) === pin(fs.readFileSync(path.join(HB_ROOT, 'scripts/push-env.sh'), 'utf8')), 'one fallback clasp version for both projects');
   const id = JSON.parse(c26HbSrc_('.clasp.json')).scriptId;
   assert.ok(/^SET-ME/.test(id) || /^[A-Za-z0-9_-]{20,}$/.test(id), 'the committed id is the placeholder or looks like a script id: ' + id);
 });
@@ -52085,7 +52136,7 @@ test('DS1: approving a confirm request writes ONE cell — column J, Inferred to
       notifyEmployeeOfAdjustDecision_: (emp, date, type, time, reason, st, action) => mail.push([st, action, type, time]) });
     ['const ADP = \\{[\\s\\S]*?\\};', "const ADP_INFERRED_MARK = '[^']*';", "const ADP_CONFIRMED_MARK = '[^']*';"]
       .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), ctx));
-    ['parAction_', 'confirmRequestTarget_', 'confirmRequestError_', 'adpSetSource_', 'confirmInferredForEmployee_', 'punchAdjustDecideAll_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+    ['storedText_', 'parAction_', 'confirmRequestTarget_', 'confirmRequestError_', 'adpSetSource_', 'confirmInferredForEmployee_', 'punchAdjustDecideAll_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { res: JSON.parse(JSON.stringify(ctx.punchAdjustDecideAll_(['R1'], status || 'Approved'))), cells, audit, mail, parCells };
   };
   const par = (time, reason) => ['R1', 'E1', 'Ann', '2026-11-05', 'ClockIn', time || '07:56', reason || '', 'Pending', 's', 'confirm', '', ''];
@@ -55323,9 +55374,9 @@ test('R1 (driven): the first run after a weekend answers for it — missed clock
   assert.deepStrictEqual(exports, [['Biweekly', '2026-11-02']], 'Tuesday looks at its own morning only — nothing of the weekend is sent twice');
   // (3) The urgent digest and the brief read from the last day mail went out.
   const urgent = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'));
-  assert.ok(/const start = day\.since;\s+const end = day\.today;/.test(urgent) && !/setDate\(back\.getDate\(\) - 1\)/.test(urgent), 'the urgent digest\'s window starts at the last mail day, not "yesterday"');
+  assert.ok(/const start = digestWindow_\('urgent', day, apartOnly\)\.since;\s+const end = day\.today;/.test(urgent) && !/setDate\(back\.getDate\(\) - 1\)/.test(urgent), 'the urgent digest\'s window starts at the last mail day, not "yesterday"');
   const brief = stripJsComments_(extractRawFunction('Code.js', 'sendManagerDailyBrief'));
-  assert.ok(/const dateRange = \{ start: day\.since, end: todayIso \};/.test(brief) && /computeMissedClockOuts_\(day\.daysBack\)/.test(brief), 'and so does the daily brief, missed clock-outs included');
+  assert.ok(/const dateRange = \{ start: urgentWin\.since, end: todayIso \};/.test(brief) && /computeMissedClockOuts_\(day\.daysBack\)/.test(brief), 'and so does the daily brief, missed clock-outs included');
   assert.ok(/computeMissedClockOuts_\(day\.daysBack\)/.test(stripJsComments_(extractRawFunction('Code.js', 'sendDailyMissedPunchAlerts'))), 'the missed clock-out alert asks for every day since mail last went out');
   const weekly = stripJsComments_(extractRawFunction('Code.js', 'sendCallNotesWeeklyDigests'));
   assert.ok(/back\.setDate\(back\.getDate\(\) - mailWeeklyLookbackDays_\(day\.today, /.test(weekly), 'the weekly digest looks back over a Friday it skipped');
@@ -57541,7 +57592,7 @@ test('P1: the reason lives on the Timesheet row, column K past the upload\'s nin
   const c = vm.createContext({ String, sheetSafe_: (v) => v, sheetText_: (v) => v });
   ['const ADP = \\{[\\s\\S]*?\\};', "const ADP_ADJ_REASON_HEADER = '[^']*';", 'const ADP_ADJ_REASON_MAX = \\d+;']
     .forEach((re) => vm.runInContext(new RegExp(re).exec(serverSource())[0].replace(/^const /, 'var '), c));
-  ['adpSetAdjReason_', 'adpRowAdjReason_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  ['storedText_', 'adpSetAdjReason_', 'adpRowAdjReason_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   c.adpSetAdjReason_(sheet, 5, '');
   assert.strictEqual(grown, 0, 'no reason, no column K: nothing grown');
   c.adpSetAdjReason_(sheet, 5, '  Forgot\n to   clock out ');
@@ -58421,7 +58472,7 @@ test('26post N: what a switch changes in each job — the off recipient is logge
   assert.ok(/if \(notifyOff_\(email, 'payWeek', 'payWeek', 1\)\) \{ sentNow\.push\(String\(email\)\.toLowerCase\(\)\); continue; \}/.test(src),
     'pay week: an off recipient is recorded as handled today, so the hourly make-up run does not log it again');
   const dept = stripJsComments_(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'));
-  assert.ok(/const to = notifyKeep_\(mgrEmails, 'deptReqReminder', 'deptReqReminder', overdue\.length\);\s*if \(!to\.length\) return \{ outcome: automationOutcome_\('ok'\) \};/.test(dept), 'the dept reminder: everyone off is an ok run');
+  assert.ok(/const to = notifyKeep_\(mgrEmails, 'deptReqReminder', 'deptReqReminder', overdue\.length\);\s*if \(!to\.length\) \{ told\(\); return \{ outcome: automationOutcome_\('ok'\) \}; \}/.test(dept), 'the dept reminder: everyone off is an ok run');
   assert.ok(!/to: mgrEmails\.join/.test(dept) && /to: to\.join\(','\)/.test(dept), 'and it mails only the kept list');
   const esc = stripJsComments_(extractRawFunction('Code.js', 'sendSpanishEscalationDigest'));
   assert.ok(/if \(!to\.length\) return \{ outcome: res\.truncated \? automationOutcome_\('partial'/.test(esc), 'the escalation: everyone off keeps a capped read partial');
@@ -59161,17 +59212,17 @@ test('Cycle 28 F68: a failed payroll export ends the daily check as FAILED and i
   const good = mk();
   assert.deepStrictEqual(good.run(), { failed: false }, 'a sent export says so');
   assert.deepStrictEqual(good.mails, ['ADP: 2026-11-01 to 2026-11-30']);
-  const nothing = mk({ generateExportSheet_: () => ({ error: 'No Monthly employees configured.' }) });
+  const nothing = mk({ generateExportSheet_: () => ({ error: 'No Monthly employees configured.', nothingToExport: true }) });
   assert.deepStrictEqual(nothing.run(), { failed: false }, 'nothing to send is told by its own email — not a failed export');
   assert.strictEqual(nothing.mails.length, 1);
   // The realistic thrower: the .xlsx fetch, after the Sheet exists.
   const fetchDies = mk({ UrlFetchApp: { fetch: () => { throw new Error('Drive said no'); } } });
   const r1 = fetchDies.run();
-  assert.strictEqual(r1.failed, true);
+  assert.deepStrictEqual([r1.failed, r1.sheetSent], [true, true]);
   assert.ok(/^Monthly export 2026-11-01 to 2026-11-30 failed: Drive said no/.test(r1.message), 'the period and the cause: ' + r1.message);
   assert.ok(/the export Sheet WAS created/.test(r1.message) && !/failure email could not be sent/.test(r1.message), 'the Sheet exists (do not re-run), and the failure email went: ' + r1.message);
   assert.deepStrictEqual(fetchDies.mails, ['❌ ADP FAILED']);
-  assert.ok(/EXCEPTION: Drive said no/.test(fetchDies.audits[0]));
+  assert.ok(/EXCEPTION: Drive said no → Sheet created: F1$/.test(fetchDies.audits[0]), 'the message sends the reader to this row, so it names the Sheet: ' + fetchDies.audits[0]);
   // The case nobody was told about: the mail itself is what failed (quota) — both sends throw.
   const quota = mk({ appSendMail_: () => { throw new Error('Service invoked too many times for one day: email.'); } });
   const r2 = quota.run();
@@ -63289,7 +63340,7 @@ const b2World_ = (over) => {
     drSendResolvedReply_: (res) => { log.push('reply' + (held ? ' INSIDE THE LOCK' : '') + ':' + (res.comment || '')); return res.already ? null : { sent: true }; },
   }, over || {}), ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drCellMs_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_',
     'markDeptRequestResolved_', 'drResolverLabel_', 'drResolvedReplyNote_', 'drCommentInput_', 'getOrCreateDeptCommentsSheet_', 'drCommentSave_', 'drCommentsFor_', 'drCommentNote_', 'appendRowsTextSafe_', 'sheetTextRows_', 'resolveDeptRequest', 'confirmDeptRequestResolve',
-    'drCommentSays_', 'drUrgentFold_', 'drUrgentSet_', 'drIsUrgent_', 'drUrgentMark_', 'appendRowsSafe_'],
+    'drCommentSays_', 'drUrgentFold_', 'drSendMarks_', 'drCellMs_', 'drUrgentSet_', 'drIsUrgent_', 'drUrgentMark_', 'appendRowsSafe_'],
   ['DR_URGENT_TAB', 'DR_URGENT_HEADERS', 'DR_URGENT_COMMENT_MSG', 'DR_COMMENTS_TAB', 'DR_COMMENTS_HEADERS', 'DR_COMMENTS_TEXT_IDX', 'DR_COMMENT_MAX', 'DR_COMMENTS_SHOWN']);
   c.console = { warn: (m) => log.push('warn ' + m) };
   return { c, log, audits, tabs, sh, comments: () => (tabs.DeptResolveComments ? tabs.DeptResolveComments.g.slice(1) : []) };
@@ -64035,7 +64086,7 @@ test('FO-28-77: the SLA digest and the daily brief say which requests are urgent
   const mail = [], errs = [];
   let set = () => ({ r2: true });
   const ctx = vm.createContext({ DR, DR_HEADERS: [1], DR_MAX_SCAN: 100, DR_URGENT_SUBJECT: '[URGENT] ', CN_EMAIL_PALETTE: { dangerDeep: '#900' }, CONFIG: { TIMEZONE: 'UTC' }, Date, console,
-    getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 8, drUrgentSet_: () => set(),
+    getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 8, drSendMarks_: () => ({ urgent: set(), sentAgain: {} }),
     drStatus_: () => 'open', businessMinutesBetween_: () => 6000, drSlaForToDept_: () => 1, drSlaStatus_: (m) => (m >= 6000 ? 'overdue' : 'ontime'), drSlaBizHours_: () => 8, drAgeWorkingDaysLabel_: () => '9 working days open',
     drAutoCloseDays_: () => ({ days: 30 }), drCloseAtMs_: () => null, drClosesInDays_: () => null,
     esc_: (s) => String(s).replace(/</g, '&lt;'), buildBrandedEmailHtml_: (t, b) => b, appSendMail_: (m) => mail.push(m) });
@@ -64079,7 +64130,7 @@ const bAWorld_ = (rows, o) => {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in w.props ? w.props[k] : null), setProperty: (k, v) => { w.props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ waitLock() { w.held = true; w.log.push('lock'); if (w.onLock) w.onLock(sh); }, releaseLock() { w.held = false; w.log.push('unlock'); } }) },
     SpreadsheetApp: { flush() { w.log.push('flush'); } }, _SYSTEM_AUDIT_EMP_: { id: 'SYSTEM' }, assertManagerCaller_() { w.log.push('gate'); },
-    getOrCreateDeptRequestsSheet_: () => sh, drUrgentSet_: () => { if (w.urgentThrows) throw new Error('marks down'); return w.urgent; }, drNowTs_: () => '2026-12-29T18:00:00', drBumpCacheGen_() { w.log.push('bump'); },
+    getOrCreateDeptRequestsSheet_: () => sh, drSendMarks_: () => { if (w.urgentThrows) throw new Error('marks down'); return { urgent: w.urgent, sentAgain: o.sentAgain || {} }; }, drNowTs_: () => '2026-12-29T18:00:00', drBumpCacheGen_() { w.log.push('bump'); },
     pendingTasksBust_() {}, getEmployeeInfo_: () => w.emp, getActiveUserEmail_: () => 'mia@x', stampAutomationError_: (k, m) => w.errs.push(k + ':' + m), clearAutomationError_: (k) => w.errs.push('clear ' + k),
     adminCfgSave_: (card, v, base, opt) => { if (w.refuse) return { refusal: { success: false, conflict: true, error: 'changed' } }; opt.write(v); return { stamp: 's2' }; },
     writeAuditLog_: (e, a, d, t, adj, h, n, by) => { w.audits.push([e.id, a, n]); w.log.push('audit' + (w.held ? ' INSIDE THE LOCK' : '')); } }, o.extra || {}),
@@ -64204,7 +64255,7 @@ test('28post Batch A: the past-SLA mail NAMES only what is newly late or urgent 
   const rows = [0.5, 1.5, 6].map((d, i) => dr1Row_(bARow_('n' + i, d)));
   const c = dr1Ctx_({ DR_MAX_SCAN: 99, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC' }, Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(bA_NOW); } static now() { return bA_NOW; } },
     Utilities: { parseDate: (t) => new Date(t.replace(' ', 'T') + ':00Z') }, parseTimestampMs_: (x) => Date.parse(x + 'Z') || 0,
-    getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 24, drUrgentSet_: () => ({}), drAutoCloseDays_: () => ({ days: 30 }),
+    getOrCreateDeptRequestsSheet_: () => ({ getLastRow: () => 4, getRange: () => ({ getValues: () => rows }) }), getDeptRequestSlaConfig_: () => ({}), drBusinessDayHours_: () => 24, drSendMarks_: () => ({ urgent: {}, sentAgain: {} }), drAutoCloseDays_: () => ({ days: 30 }),
     businessMinutesBetween_: (a, b) => (b - a) / 60000, drSlaForToDept_: () => 1, drAgeWorkingDaysLabel_: () => 'x' },
   ['drCellMs_', 'drSlaStatus_', 'drSlaBizHours_', 'drUrgentFirst_', 'drCloseAtMs_', 'drClosesInDays_', 'drSinceMs_', 'deptRequestsOverdueOpen_'], ['DR_CLOSE_WARN_DAYS']);
   const since = c.drSinceMs_('2026-12-28', 10);
@@ -65465,6 +65516,168 @@ test('28post Batch C (C6): the optional Medicare ID is the LAST question of both
   ['1eg4te5mk72', '1EG4 TE5 MK72', 'Medicare 1EG4-TE5-MK72', 'MBI: 1EG4TE5MK72'].forEach((v) => assert.deepStrictEqual(M(v), { value: '1EG4-TE5-MK72', warn: '' }, v));
   assert.ok(M('H71938642').value === 'H71938642' && /11 letters and numbers/.test(M('H71938642').warn), 'anything else is left as typed and asked about');
   assert.deepStrictEqual(M('  '), { value: '', warn: '' });
+});
+
+console.log('\n28post follow-ons Batch 1 — payroll and missed emails (2026-12-29)');
+
+test('FO-28-6: an export that could not be BUILT is a failed export — an unreadable archive or a tab with no headers used to be mailed as "Nothing to send" and end the check ok; no employees and no punches are still not failures (driven, the real builder and sender)', () => {
+  const run = (o) => {
+    const mails = [], audits = [];
+    const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Set, console: { warn() {} }, Logger: { log() {} }, CONFIG: { ADP_TAB: 'Timesheet' }, _SYSTEM_AUDIT_EMP_: { id: 'SYSTEM' },
+      getAdpSS_: () => ({ getSheetByName: () => ({ getDataRange: () => ({ getValues: () => o.rows || [['h'], ['h']] }) }) }),
+      EMP: { ID: 0, PAY_CYCLE: 1 }, getEmployeeRosterRows_: () => [['h'], ['E1', o.cycle || 'Monthly']], timesheetRowsInRange_: o.read || (() => ({ rows: [], archivedRows: 0 })),
+      getManagerEmails_: () => ['m@x'], writeAuditLog_: (e, a, r, t, x, d, n) => { audits.push(n); }, appSendMail_: (m) => mails.push(m), buildBrandedEmailHtml_: (t) => t, brandedKvRows_: () => '', esc_: String, CN_EMAIL_PALETTE: {} });
+    ['generateExportSheet_', 'sendAutomatedExport_', 'automatedExportFailure_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+    return { res: hJ(c.sendAutomatedExport_('Monthly', { start: '2026-11-01', end: '2026-11-30' }, 'ADP')), mails, audits };
+  };
+  const arch = run({ read: () => { throw new Error('no permission'); } });
+  assert.deepStrictEqual([arch.res.failed, arch.res.sheetSent], [true, false], 'THE CASE: payroll was not exported');
+  assert.ok(/^Monthly export 2026-11-01 to 2026-11-30 failed: The Timesheet cold archive could not be read \(no permission\)/.test(arch.res.message), arch.res.message);
+  assert.deepStrictEqual([arch.mails.length, arch.mails[0].subject], [1, '❌ ADP FAILED'], 'one email, and it says FAILED');
+  assert.ok(/run the export manually/.test(arch.mails[0].body) && /EXCEPTION: The Timesheet cold archive/.test(arch.audits[0]));
+  assert.strictEqual(run({ rows: [['h']] }).res.failed, true, 'no header rows');
+  [run({ cycle: 'Biweekly' }), run({})].forEach((x) => { assert.deepStrictEqual(x.res, { failed: false }); assert.ok(/^ADP: No /.test(x.mails[0].subject) && /skipped/.test(x.audits[0]), x.mails[0].subject); });
+});
+
+test('FO-28-12: a period is OWED while nobody has its export — an export whose Sheet the managers were sent fails that run and is not asked for again; one nobody was sent stays owed (driven: the check over the failed-export list)', () => {
+  const store = {}; let res = null, nowIso = '2026-12-01T06:30:00Z';
+  const c = vm.createContext({ String, Object, JSON, Array, Number, Math, Logger: { log() {} }, assertManagerCaller_() {}, stampDigestLastRun_() {}, stampAutomationError_() {}, clearAutomationError_() {},
+    fmtDate_: (d) => d.toISOString().slice(0, 10), getMonthRange_: () => ({ start: '2026-11-01', end: '2026-11-30' }), getCurrentBiweeklyRange_: () => null, sendAutomatedExport_: () => res });
+  c.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(nowIso); } };
+  autoContract_(c); c28OwedLoad_(c, store);
+  c.mailRunToday_ = () => ({ today: nowIso.slice(0, 10), send: true, why: '', since: '', daysBack: 1 });
+  vm.runInContext(extractRawFunction('Code.js', 'runDailyExportCheck'), c);
+  const P = c.EXPORT_OWED_PROP, day = (iso) => { nowIso = iso + 'T06:30:00Z'; return hJ(c.runDailyExportCheck()); };
+  res = { failed: true, sheetSent: false, message: 'M failed: quota' };
+  assert.strictEqual(day('2026-12-01').owedExports, 1, 'nobody has it');
+  assert.strictEqual(day('2026-12-02').outcome.status, 'failed');
+  res = { failed: true, sheetSent: true, message: 'M failed: attachment' };
+  const r = day('2026-12-01');
+  assert.deepStrictEqual([r.outcome.status, r.outcome.message, r.owedExports, P in store], ['failed', 'M failed: attachment', 0, false], 'the run failed and says why; the period — even one owed before — is not owed');
+  assert.strictEqual(day('2026-12-02').outcome.status, 'ok', 'THE DEFECT: the next days asked for an export the managers had been told not to run again');
+});
+
+test('FO-28-9: a stored reason Sheets had turned into a date reads as that date or time — on the pay statement, the queue and the decision email — never as a JavaScript date (driven + a sweep of the readers)', () => {
+  const c = vm.createContext({ String, Number, Date, isNaN, adpSheetTz_: () => 'UTC', ADP: { COMMENTS: 0, ADJ_REASON: 1 }, ADP_ADJ_REASON_MAX: 200,
+    Utilities: { formatDate: (d, tz, f) => { const p = (n) => ('0' + n).slice(-2), H = d.getUTCHours(), m = p(d.getUTCMinutes()), D = (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + '/' + d.getUTCFullYear();
+      return { yyyy: String(d.getUTCFullYear()), 'H:mm': H + ':' + m, 'HH:mm': p(H) + ':' + m, 'M/d/yyyy': D, 'M/d/yyyy H:mm': D + ' ' + H + ':' + m }[f]; } } });
+  vm.runInContext(extractRawFunction('Code.js', 'storedText_') + '\n' + extractRawFunction('Code.js', 'adpRowAdjReason_'), c);
+  const T = (v) => c.storedText_(v);
+  assert.deepStrictEqual([T(new Date('2026-12-05T00:00:00Z')), T(new Date('1899-12-30T08:05:00Z')), T(new Date('2026-12-05T14:30:00Z')), T(new Date(NaN))], ['12/5/2026', '8:05', '12/5/2026 14:30', '']);
+  assert.deepStrictEqual([T('Badge down'), T(''), T(null), T(undefined), T(0), T(905)], ['Badge down', '', '', '', '0', '905'], 'text and numbers as they are');
+  assert.strictEqual(c.adpRowAdjReason_(['ADJ-ClockIn', new Date('2026-12-05T00:00:00Z')]), '12/5/2026', 'THE CASE: column K on the pay statement');
+  const src = stripJsComments_(serverSource());
+  assert.ok(!/String\([^;\n]*\[(?:PAR\.REASON|ADP\.ADJ_REASON)\]/.test(src), 'no reader takes the cell as it comes');
+  assert.ok((src.match(/storedText_\(\w+(?:\[i\])?\[PAR\.REASON\]\)/g) || []).length >= 4, 'sanity: the request readers go through it');
+});
+
+/** The real window helpers over one in-memory heartbeat map and a settable clock (UTC). */
+const foWin_ = (map, clock, extra) => {
+  const at = () => new Date(clock.now).getTime();
+  class FD extends Date { constructor(...a) { if (a.length) super(...a); else super(at()); } static now() { return at(); } }
+  const day = () => { const d = new Date(clock.now), back = d.getUTCDay() === 1 ? 3 : 1; return { today: clock.now.slice(0, 10), send: true, why: '', since: new Date(d.getTime() - back * 86400000).toISOString().slice(0, 10), daysBack: back }; };
+  const c = c28b4Ctx_({}, Object.assign({ Date: FD, CONFIG: { TIMEZONE: 'UTC', MANAGER_TIMEZONE: 'UTC', CALL_NOTES: {} }, DIGEST_LAST_RUN_PROP: 'P', mailRunToday_: day, getManagerEmails_: () => ['m@x'],
+    managerBriefSuppressionActive_: () => false, stampDigestLastRun_: (k) => { map[k] = clock.now.slice(0, 19).replace('T', ' '); }, digestWindow_: null, stampDigestTold_: null,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => JSON.stringify(map) }) }, console: { warn() {} },
+    Utilities: { parseDate: (t) => { if (!/^\d{4}-/.test(t)) throw new Error('unparseable'); return new Date(t.replace(' ', 'T') + (t.length < 17 ? ':00Z' : 'Z')); }, formatDate: (d) => d.toISOString().slice(0, 10) } }, extra || {}));
+  vm.runInContext(extractConstDecl_('DIGEST_REACH_DAYS').replace(/^const /, 'var ') + '\n' +
+    ['addDaysIso_', 'digestToldKey_', 'stampDigestTold_', 'digestWindowStart_', 'digestWindow_', 'drSinceMs_'].map((f) => extractRawFunction('Code.js', f)).join('\n'), c);
+  return c;
+};
+
+test('FO-28-18 / FO-28-92: a digest\'s window starts at the previous workday, or where the managers were last TOLD when that is earlier — at most 14 days; nothing on record, or a record that cannot be read, is the previous workday (the rule and its reader, driven)', () => {
+  const map = {}, clock = { now: '2026-12-16T08:00:00Z' }, c = foWin_(map, clock);
+  [['2026-12-15', '2026-12-15', '2026-12-15'], ['2026-12-15', '2026-12-16', '2026-12-15'], ['2026-12-15', '2026-12-14', '2026-12-14'], ['2026-12-15', '', '2026-12-15'], ['2026-12-15', '2026-09-01', '2026-12-02'], ['2026-12-02', '2026-12-01', '2026-12-02'], ['2026-11-20', '2026-11-10', '2026-11-20'], ['', '2026-12-01', '']]
+    .forEach((x) => assert.strictEqual(c.digestWindowStart_(x[0], x[1], '2026-12-16'), x[2], JSON.stringify(x)));
+  const W = (apart) => hJ(c.digestWindow_('urgent', c.mailRunToday_(), apart));
+  assert.deepStrictEqual(W(), { since: '2026-12-15', toldMs: 0 }, 'nothing on record');
+  map['told:urgent'] = '2026-12-14 08:00:05';
+  assert.deepStrictEqual([W(), W(true).since], [{ since: '2026-12-14', toldMs: Date.parse('2026-12-14T08:00:05Z') }, '2026-12-15'], 'those apart from the brief have their own record');
+  map['told:urgent'] = '2026-09-01 08:00:05';
+  assert.deepStrictEqual(W(), { since: '2026-12-02', toldMs: 0 }, 'bounded, and the old hour is not used');
+  map['told:urgent'] = 'nonsense';
+  assert.strictEqual(W().since, '2026-12-15');
+  // Who each telling covers.
+  const keys = (who) => { Object.keys(map).forEach((k) => delete map[k]); c.stampDigestTold_('urgent', who); return Object.keys(map).sort(); };
+  assert.deepStrictEqual([keys('all'), keys('brief'), keys('apart')], [['told:urgent', 'told:urgent:apart'], ['told:urgent'], ['told:urgent:apart']]);
+  // The hour: the earlier of the job's own and the telling itself.
+  const eight = Date.parse('2026-12-15T08:00:05Z'), ten = Date.parse('2026-12-15T10:00:00Z');
+  assert.deepStrictEqual([c.drSinceMs_('2026-12-15', 10, eight), c.drSinceMs_('2026-12-15', 10, ten + 9e6), c.drSinceMs_('2026-12-15', 10), c.drSinceMs_('', 10, eight)], [eight, ten, ten, 0]);
+  assert.ok(!/told:/.test(/const DIGEST_STALE_HOURS = \{([\s\S]*?)\};/.exec(serverSource())[1]), 'not a watched heartbeat');
+});
+
+test('FO-28-18: after an urgent digest or a daily brief that did not go out, the next one starts where the last DELIVERED one did — a note flagged on the failed day used to be in no email (driven Tuesday → Friday, both senders)', () => {
+  const map = {}, clock = {}, ranges = []; let fail = false;
+  const c = foWin_(map, clock, { managerAggregateUrgent_: (r) => { ranges.push(r.start); return { results: [{}], skippedReps: [] }; }, sendManagerFlagDigest_: () => (fail ? { error: 'quota' } : {}) });
+  vm.runInContext(extractRawFunction('Code.js', 'sendCallNotesUrgentDigest'), c);
+  const urgent = (d, f) => { clock.now = '2026-12-' + d + 'T08:00:00Z'; fail = !!f; return c.sendCallNotesUrgentDigest().outcome.status; };
+  assert.deepStrictEqual([urgent(15), urgent(16, true), urgent(17, true), urgent(18)], ['ok', 'failed', 'failed', 'ok']);
+  assert.deepStrictEqual(ranges, ['2026-12-14', '2026-12-15', '2026-12-15', '2026-12-15'], 'THE CASE: Friday reaches back to Tuesday, the last one delivered');
+  urgent(21); assert.strictEqual(ranges.pop(), '2026-12-18', 'and once it is out, Monday starts at Friday again');
+  // The brief: its own delivery, its failure, and a brief that delivered without the urgent notes.
+  const bm = {}, br = [], since = []; let sendDies = false, urgentDies = false;
+  const b = foWin_(bm, clock, { getFlag_: () => true, computeMissedClockOuts_: () => [], trainOverdueForRoster_: () => [], empDocsOverdueAll_: () => [], coachUnackedAll_: () => [], coachOneOnOnesDueByManager_: () => ({}),
+    managerAggregateUrgent_: (r) => { br.push(r.start); if (urgentDies) throw new Error('down'); return { results: [{ a: 1 }], skippedReps: [] }; }, deptRequestsOverdueOpen_: (ms) => { since.push(new Date(ms).toISOString().slice(0, 13)); return []; },
+    managerBriefSections_: (d) => (d.urgent.length ? [{ count: 1 }] : []), sendManagerBriefEmail_: () => { if (sendDies) throw new Error('quota'); }, empDocCanManagerSee_: () => true, coachCanManagerSee_: () => true });
+  vm.runInContext(extractRawFunction('Code.js', 'sendManagerDailyBrief'), b);
+  const brief = (d, o) => { clock.now = '2026-12-' + d + 'T08:00:00Z'; sendDies = !!(o && o.send); urgentDies = !!(o && o.urgent); return b.sendManagerDailyBrief().outcome.status; };
+  assert.deepStrictEqual([brief(15), brief(16, { send: 1 }), brief(17), brief(18, { urgent: 1 })], ['ok', 'failed', 'ok', 'partial']);
+  clock.now = '2026-12-21T08:00:00Z'; brief(21);
+  assert.deepStrictEqual(br, ['2026-12-14', '2026-12-15', '2026-12-15', '2026-12-17', '2026-12-17'], 'Thursday reaches back over the failed Wednesday; Monday over Friday, whose brief went out without the urgent notes');
+  assert.deepStrictEqual(since, ['2026-12-14T08', '2026-12-15T08', '2026-12-15T08', '2026-12-17T08', '2026-12-18T08'], 'the overdue requests were read on Friday, so they start there');
+  assert.ok(bm['told:urgent'] && !bm['told:urgent:apart'], 'the brief says nothing about the managers it does not reach');
+});
+
+test('FO-28-92: what became late on a day the past-SLA mail failed is NAMED by the next one — it was counted as "from before"; a quiet run and a delivered one both move the start, a failed one does not; the managers apart from the brief keep their own start (driven)', () => {
+  const map = {}, clock = {}, since = []; let list = [], fail = false, covered = () => false, mail = 0;
+  const c = foWin_(map, clock, { managerBriefSuppressionActive_: () => true, notifyEmailWanted_: (e, t) => (t === 'managerBrief' ? covered(e) : true), getManagerEmails_: () => ['a@x', 'b@x'],
+    deptRequestsOverdueOpen_: (ms) => { since.push(new Date(ms).toISOString().slice(0, 13)); return list; }, DR_URGENT_SUBJECT: '', drUrgentWordHtml_: () => '', esc_: String, buildBrandedEmailHtml_: (t, x) => x, appSendMail_: () => { if (fail) throw new Error('quota'); mail++; } });
+  vm.runInContext(extractRawFunction('Code.js', 'sendDeptRequestReminderDigest'), c);
+  const late = [{ dept: 'Billing', label: 'L', byName: 'Ann', isNew: true, ageDaysLabel: '3 days' }];
+  const go = (d, o) => { clock.now = '2026-12-' + d + 'T10:00:00Z'; list = o.none ? [] : late; fail = !!o.fail; covered = o.covered || (() => false); return c.sendDeptRequestReminderDigest().outcome.status; };
+  assert.deepStrictEqual([go(15, {}), go(16, { fail: 1 }), go(17, {}), go(18, { none: 1 }), go(21, {})], ['ok', 'failed', 'ok', 'ok', 'ok']);
+  assert.deepStrictEqual(since, ['2026-12-14T10', '2026-12-15T10', '2026-12-15T10', '2026-12-17T10', '2026-12-18T10'], 'THE CASE: Thursday counts from Tuesday, the last one delivered');
+  // One manager keeps the brief, one does not: a run for the second says nothing about the first.
+  since.length = 0; const before = map['told:deptReqReminder'];
+  go(22, { covered: (e) => e === 'a@x' });
+  assert.deepStrictEqual([map['told:deptReqReminder'], map['told:deptReqReminder:apart']], [before, '2026-12-22 10:00:00']);
+  go(23, { covered: () => true });
+  assert.deepStrictEqual([since.length, map['told:deptReqReminder'], map['told:deptReqReminder:apart']], [1, before, '2026-12-23 10:00:00'], 'everybody rides the brief: nothing is read, and nobody apart is owed');
+});
+
+test('FO-28-91: a re-sent request closes 30 days after it was LAST sent — every re-send writes a row beside the urgency marks, whose newest time counts; its age and urgency are unchanged by one (driven: the mark, the one read, the closing plan)', () => {
+  const g = [['h']]; let stamp = '2026-12-01T09:00:00';
+  const sh = { getLastRow: () => g.length, getRange: (r, col, n, w) => ({ getValues: () => g.slice(r - 1, r - 1 + n).map((x) => x.slice(0, w)) }), appendRow() {}, setFrozenRows() {} };
+  const W = bAWorld_([bARow_('again', 31), bARow_('old', 31), bARow_('hot', 31)]);
+  const c = W.c; Object.assign(c, { getDeptRequestsSS_: () => ({ getSheetByName: () => sh }), appendRowsSafe_: (x, rows) => rows.forEach((r) => g.push(r)), drNowTs_: () => stamp });
+  ['drUrgentFold_', 'drSendMarks_', 'drUrgentSet_', 'drIsUrgent_', 'drUrgentMark_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  vm.runInContext('var DR_URGENT_TAB = "T", DR_URGENT_HEADERS = [];', c);
+  c.drUrgentMark_('again', false, 'a@x');
+  assert.strictEqual(g.length, 1, 'a first, ordinary send writes nothing');
+  c.drUrgentMark_('hot', true, 'a@x', false);
+  stamp = bAIso_(2); c.drUrgentMark_('again', false, 'a@x', true); c.drUrgentMark_('hot', true, 'a@x', true);
+  assert.strictEqual(g.length, 4, 'every re-send writes its row, whether or not the urgency changed');
+  const m = hJ(c.drSendMarks_());
+  assert.deepStrictEqual([m.urgent, Object.keys(m.sentAgain).sort(), m.sentAgain.again], [{ hot: true }, ['again', 'hot'], bA_NOW - 2 * bA_DAY]);
+  const plan = hJ(c.drClosePlan_(W.sh.grid.slice(1), 30, m.urgent, bA_NOW, m.sentAgain));
+  assert.deepStrictEqual([plan.close.map((x) => x.id), plan.urgent], [['old'], 0], 'THE CASE: re-sent two days ago, it is not closed for its first send — nor counted as an old urgent one');
+  assert.strictEqual(c.drClosesInDays_(c.drCloseAtMs_(dr1Row_(bARow_('again', 31)), 30, {}, { again: bA_NOW - 27 * bA_DAY }), bA_NOW), 3, 'and the page\'s warning is the same rule');
+  // Made INSIDE the sandbox: a Date from out here is not `instanceof` its Date (g116), and was read as text — right only in UTC.
+  g.push([vm.runInContext('new Date(' + (bA_NOW - bA_DAY) + ')', c), 'again', 'no', 'a@x']);
+  assert.strictEqual(c.drSendMarks_().sentAgain.again, bA_NOW - bA_DAY, 'a time Sheets turned into a Date is still read');
+  // Every caller of the rule hands it the re-sends, and the send says which it is.
+  const src = stripJsComments_(serverSource());
+  const calls = (src.match(/[^\n]*(?:drCloseAtMs_|drClosePlan_)\([^\n]*/g) || []).filter((l) => !/^\s*function /.test(l));
+  assert.strictEqual(calls.length, 6, calls.join('\n')); calls.forEach((l) => assert.ok(/sentAgain\)/.test(l), l));
+  assert.ok(/drUrgentMark_\(drId, selections\.urgent, [^;]*, !!drExistingId\)/.test(stripJsComments_(extractRawFunction('Code.js', 'emailFromCallNote'))));
+});
+
+test('FO-26-88 (closed, not a defect): the one manager view that reads getEmployeeTimesheetForManager is Day Edit, whose days are all newer than anything the archive may hold', () => {
+  const n = (re) => Number(re.exec(serverSource())[1]);
+  assert.ok(n(/ADJUST_WINDOW_DAYS:\s*(\d+)/) < n(/const TIMESHEET_ARCHIVE_MIN_DAYS = (\d+);/), 'widen the edit window past the archive floor and Day Edit must say when the archive could not be read');
+  const src = readWebFile('tc/script_manager.html');
+  assert.strictEqual((src.match(/\.getEmployeeTimesheetForManager\(/g) || []).length, 1);
+  assert.ok(/\.getEmployeeTimesheetForManager\(/.test(extractFunction('tc/script_manager.html', 'loadDayEditPunches')));
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

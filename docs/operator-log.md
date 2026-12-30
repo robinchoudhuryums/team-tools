@@ -11,6 +11,19 @@ keeps the standing state (the storage map, the property inventory and the
 per-property entries); this file keeps the history of how it got there.
 
 
+## 2026-12-30 — the push commands use your installed clasp
+
+Adds NO operator state. `npm run push:prod`, `push:dev` and `handbook:push` now run the `clasp` installed on the machine, and the pinned one only when there is none, so `CLASP=clasp` in front is no longer needed. Each prints which it ran (`→ clasp: …`). `CLASP=…` still overrides. Nothing to deploy: pull the branch on the machine you push from.
+
+## 2026-12-30 — 28post follow-ons Batch 1 (payroll and missed emails)
+
+Adds NO operator state to set. Auto-managed: `AUTOMATION_DIGEST_LAST_RUNS` gains `told:` keys. Only Team Tools needs a push and a New version. **What people will notice:**
+- An automated payroll export that could not be built (the timesheet archive would not open) is emailed as FAILED and stays a failed job on Admin → System until it is exported. It used to say "Nothing to send".
+- When only the attachment fails, the managers get the link to the finished Sheet, and are no longer asked every day afterwards to export that period again.
+- After a morning when the urgent-notes email, the daily brief or the past-SLA email failed, the next one also covers the missed days, up to 14.
+- A Dept Request sent again closes 30 days after it was last sent. Re-sends made BEFORE this version are not on record: the first night after the deploy still closes those by their first send.
+- An old adjustment reason that Sheets had turned into a date reads as "12/5/2026" or "8:05" instead of a long computer date.
+
 ## 2026-12-29 — 28post Batch C (the insurance-card reader)
 
 Adds NO operator state, and downloads nothing new. Only Team Tools needs a push and a New version. **What people will notice:**

@@ -20,9 +20,10 @@
 //     the push only, and the committed file is put back afterwards, pushed or
 //     not (the web-app/ dev push does the same — scripts/push-env.sh).
 //
-//  2. It ran whatever `clasp` was on the PATH. Team Tools pushes with a pinned
-//     clasp through npx; this does too, the SAME version (a pin holds the two
-//     equal), with the same override: CLASP=clasp npm run handbook:push.
+//  2. It needed a `clasp` on the PATH and said nothing about which one ran. It
+//     now picks one the way Team Tools' push does, and prints it: $CLASP when
+//     set, else the clasp installed on this machine (the one `clasp login` ran
+//     with — operator 2026-12-30), else the SAME pinned version through npx.
 //
 // Everything else in .clasp.json (rootDir, filePushOrder — load order matters)
 // is the committed file's, whichever id is used.
@@ -35,6 +36,16 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const CLASP_DEFAULT = 'npx --yes @google/clasp@2.4.2';
 export const PLACEHOLDER_RE = /^SET-ME/i;
 const ID_RE = /^[A-Za-z0-9_-]{20,}$/;
+
+/** Which clasp to run: { cmd, said }. The same order as scripts/push-env.sh's
+ *  pick_clasp. An installed clasp that cannot say its version is not usable. */
+export function pickClasp(env) {
+  const set = String(env.CLASP || '').trim();
+  if (set) return { cmd: set, said: set + ' (from $CLASP)' };
+  const v = spawnSync('clasp --version', { shell: true, encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] });
+  if (v.status === 0) return { cmd: 'clasp', said: 'the installed one (' + String(v.stdout || '').trim().split('\n').pop() + ')' };
+  return { cmd: CLASP_DEFAULT, said: 'none installed — using ' + CLASP_DEFAULT };
+}
 
 /** PURE — which script id to push to: { id, from } or { error }. */
 export function resolveScriptId({ env, local, committed }) {
@@ -107,13 +118,13 @@ function main(argv) {
   }
   const got = resolveScriptId({ env: process.env.HANDBOOK_SCRIPT_ID, local, committed: committed.scriptId });
   if (got.error) { console.error('handbook-push: ' + got.error); return 1; }
-  const clasp = String(process.env.CLASP || CLASP_DEFAULT).trim();
   const tree = gitTree_(app);
   if (tree) {
     const claspRel = relative(tree.top, file).split(sep).join('/');
     const refused = pushTreeRefusal({ porcelain: tree.porcelain, allowDirty: process.env.PUSH_ALLOW_DIRTY === '1', claspRel });
     if (refused) { console.error('handbook-push: ' + refused); return 1; }
   }
+  const { cmd: clasp, said } = pickClasp(process.env);   // after the refusals: they stay instant
   if (dry) {
     console.log('handbook-push (dry run): would push ' + app + ' to script ' + got.id + ' (from ' + got.from + ') with `' + clasp + ' push -f`.');
     return 0;
@@ -132,6 +143,7 @@ function main(argv) {
   ['SIGINT', 'SIGTERM', 'SIGHUP'].forEach((sig) => process.on(sig, () => { restore(); console.error('handbook-push: ' + sig + ' — the committed .clasp.json is back.'); process.exit(130); }));
   try {
     if (swap) writeFileSync(file, JSON.stringify(Object.assign({}, committed, { scriptId: got.id }), null, 2) + '\n');
+    console.log('→ clasp: ' + said);
     console.log('→ Pushing the handbook app to script ' + got.id + ' (from ' + got.from + ')…');
     const res = spawnSync(clasp + ' push -f', { cwd: app, stdio: 'inherit', shell: true });
     status = res.status == null ? 1 : res.status;
