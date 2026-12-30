@@ -1127,6 +1127,7 @@ function mRenderMyStats_(data) {
   // series is a single-day-anchored concept, INV-124) — render a placeholder
   // and fill it from the Today payload instead.
   if (isRange) {
+    html += mRangeTooLargeHtml_(data);   // FO-26-74
     html += '<div id="m-my-trends"></div>';
   } else {
     html += mRenderTrendSection_(data);
@@ -2273,6 +2274,11 @@ function mTrendWithheldNote_(trend, cohortMin) {
  *  "Calls —" (that row already says the day is not in), and "—" with the
  *  reason when the calls are in and the transfers are not. It drew
  *  "Transfers 0". `hasTransferData` absent (an older payload) draws as before. */
+/** FO-26-74 — a range whose call data is too large to keep is read afresh each time. */
+function mRangeTooLargeHtml_(data) {
+  return data && data.rangeTooLarge
+    ? '<div class="m-hint" data-range-large="1">' + icon('clock', 14) + ' This range holds more call data than can be kept for next time, so it is slow each time it opens. A shorter range opens faster.</div>' : '';
+}
 function mTeamTransferRowHtml_(t, multiDay) {
   if (mTeamWithheld_(t, 'transfers')) return mRailRow_('Transfers', '—', mTeamWithheldText_(t, 'had calls on the transfer report', multiDay));   // F29
   if (t.hasTransferData === false) {
@@ -2365,6 +2371,8 @@ function mRenderTeamMetrics_(data) {
   // transferPct is null without its own-sheet denominator (INV-129).
   if (data.transferMeta && data.transferMeta.available && (t.transferred != null || mTeamWithheld_(t, 'transfers'))) {
     html += mTeamTransferRowHtml_(t, multiDay);
+  } else if (data.repView && data.transferMeta && data.transferMeta.unread) {
+    html += mRailRow_('Transfers', '—', 'warn', 'could not be read — reload to try again');   // FO-28-41: the managers' error strip, in a rep's words
   }
   // M1 — the team's outbound calls (named when the tab could not be read).
   var om = data.outboundMeta || null;
@@ -2377,6 +2385,8 @@ function mRenderTeamMetrics_(data) {
     html += '<div class="m-hint">' + mCoverageBadge_(t.noteCoverage) +
       ' &nbsp; Team-wide coverage below ' + esc(kpiCuts_('coverage')[1]) + '%.</div>';
   }
+
+  html += mRangeTooLargeHtml_(data);   // FO-26-74
 
   // Per-rep table — manager payloads only. A rep's repView payload stops at
   // the aggregate above; the note names the boundary so the shorter page

@@ -360,7 +360,10 @@ function teamMetricsRepView_(full) {
     teamTotals: teamTotalsForRep_(full.teamTotals),
     trend: teamTrendForRep_(full.trend),
     queueSplit: full.queueSplit ? { column: !!full.queueSplit.column, days: full.queueSplit.days, splitDays: full.queueSplit.splitDays, from: full.queueSplit.from } : null,
-    transferMeta: tm ? { available: !!tm.available } : tm,
+    // FO-28-41: `unread` (never the error's text) when the transfer report could
+    // not be READ. A deployment without the tab has nothing to say.
+    transferMeta: tm ? Object.assign({ available: !!tm.available }, tm.error && !tm.missing ? { unread: true } : null) : tm,
+    rangeTooLarge: !!full.rangeTooLarge,   // FO-26-74: about the range, not about anyone
     // 26post (F36): no `outboundMeta` — a rep is sent nothing about the team's
     // outbound calls, so the tab's state has nothing to explain either.
     alertThreshold: full.alertThreshold,

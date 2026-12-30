@@ -11380,7 +11380,7 @@ test('Team Metrics for reps: whitelist-built aggregate, no per-rep leak, card cl
   };
   const rep = ctx.teamMetricsRepView_(full);
   assert.deepStrictEqual(Object.keys(rep).sort().join('|'),
-    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'queueSplit', 'transferMeta', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names; 26post S3: the window's split dates; Cycle 28 F29: no queue or department rows — the rep page never drew them, and a queue one rep transferred to is that rep's count
+    ['repView', 'from', 'to', 'date', 'teamTotals', 'trend', 'queueSplit', 'transferMeta', 'rangeTooLarge', 'alertThreshold', 'alertBand', 'standardSource'].sort().join('|'),   // 26post F36: nothing about outbound, no names; 26post S3: the window's split dates; Cycle 28 F29: no queue or department rows — the rep page never drew them, and a queue one rep transferred to is that rep's count
     'the rep payload is EXACTLY the aggregate whitelist — reps[]/diagnostics/meta/unknown fields never ride');
   assert.strictEqual(rep.repView, true);
   // 26post S3: the team's Spanish part is the bilingual reps' own — one or two people (g33, F36).
@@ -25014,7 +25014,7 @@ test('N3-DR: an in-app "Mark resolved" is recorded (ResolvedVia) and leaves ever
     'the path is validated against the shared list before the write');
   // Cycle 28 F23: the four cells are ONE list (drResolveCells_) that the single
   // writer and the bulk resolve both write — driven, at the located row.
-  assert.ok(/drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\)\.forEach\(function \(c\) \{ sh\.getRange\(rowIndex, c\[0\] \+ 1\)\.setValue\(sheetSafe_\(c\[1\]\)\); \}\);/.test(w), 'the cells are written at the row the bounded lookup located (Q5)');
+  assert.ok(/drRunWrites_\(\[rowIndex\], drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\), DR\.STATUS\)\.forEach\(/.test(w), 'the cells are written at the row the bounded lookup located (Q5), Status last (FO-28-96)');
   {
     const cc = vm.createContext({ Array, JSON });
     vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
@@ -26745,7 +26745,7 @@ test('Q-5: both DeptRequests resolve paths use the bounded RequestId lookup — 
   assert.ok(/const row = hit\.row, rowIndex = hit\.rowIndex;/.test(mark), 'the row and its index come from the same hit');
   // Cycle 28 F23: the four cells are one list, written at the located row —
   // the list is DRIVEN, the row index is the writer's.
-  assert.ok(/drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\)\.forEach\(function \(c\) \{ sh\.getRange\(rowIndex, c\[0\] \+ 1\)\.setValue\(/.test(mark), 'every cell is written at the located row index');
+  assert.ok(/drRunWrites_\(\[rowIndex\], drResolveCells_\(byEmail, viaClean, drNowTs_\(\)\), DR\.STATUS\)/.test(mark), 'every cell is written at the located row index');
   {
     const cc = vm.createContext({ Array, JSON });
     vm.runInContext(extractConstDecl_('DR').replace(/^const /, 'var ') + '\n' + c28DrResolveSrc_(), cc);
@@ -31525,7 +31525,7 @@ function drDSheet_(rows) {
       setValue: (x) => { grid[r - 1][c - 1] = x; writes.push([r, c, JSON.stringify(x)]); },
     }) };
 }
-const DR_D_ENUM = { REQ_ID:0, BY_ID:1, BY_NAME:2, BY_EMAIL:3, TO_DEPT:4, TO_EMAIL:5, CREATED_AT:6, STATUS:7, RESOLVED_AT:8, RESOLVED_BY:9, LABEL:10, NOTE_ID:11, RESOLVED_VIA:12, PATIENT_TRX:13, THREAD_ID:14, REOPENED_AT:15, REPLIED_AT:16, REPLY_VERDICT:17 };
+const DR_D_ENUM = { REQ_ID:0, BY_ID:1, BY_NAME:2, BY_EMAIL:3, TO_DEPT:4, TO_EMAIL:5, CREATED_AT:6, STATUS:7, RESOLVED_AT:8, RESOLVED_BY:9, LABEL:10, NOTE_ID:11, RESOLVED_VIA:12, PATIENT_TRX:13, THREAD_ID:14, REOPENED_AT:15, REPLIED_AT:16, REPLY_VERDICT:17, REPLY_REASON:18 };
 function drDRow_(o) {
   const r = new Array(18).fill('');
   Object.keys(o).forEach((k) => { r[DR_D_ENUM[k]] = o[k]; });
@@ -31569,7 +31569,7 @@ test('D-2: the hourly scan reads only open, threaded, recent requests; resolves 
   // Date must still construct real dates inside the core.
   ctx.Date = Date; ctx.Date.now = () => now;
   [/const DR_REPLY_HOLD_RE_ = [^\n]+;/, /const DR_REPLY_QUESTION_LINE_RE_ = [^\n]+;/].forEach((re) => vm.runInContext(re.exec(codeSrc)[0].replace(/^const /, 'var '), ctx));
-  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drAddrOf_', 'drReplyNewText_', 'drReplyAsksOrHolds_', 'drReplyHoldReason_', 'drReplyIsAutomatic_', 'drReplyVerdict_', 'drReplyVerdictFull_', 'drReplyPick_', 'drRequestReplyPick_', 'drReplyScanCore_']
+  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drAddrOf_', 'drReplyNewText_', 'drReplyAsksOrHolds_', 'drReplyHoldReason_', 'drReplyIsAutomatic_', 'drReplyVerdict_', 'drReplyVerdictFull_', 'drReplyPick_', 'drRequestReplyPick_', 'qaRowRuns_', 'drRunWrites_', 'drReplyScanCore_']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const origNow = Date.now; Date.now = () => now;
   let r;
@@ -32037,7 +32037,7 @@ function m1Importer_(book, fileText, who, extra) {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' } },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     fmtDate_: (d) => new Date(d).toISOString().slice(0, 10), fmtTime_: (d) => new Date(d).toISOString().slice(11, 19),
-    sheetSafe_: (x) => x, sheetSafeRow_: (x) => x, sheetSafeRows_: (x) => x,
+    sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, sheetSafeRow_: (x) => x, sheetSafeRows_: (x) => x,
     appendRowsSafe_: (sh, rows) => { rows.forEach((r) => sh.grid.push(r.slice())); book.writes.push([sh.name, 'appendRows', rows.length]); },
     kbAppendRevision_: (prior, by, action) => revisions.push(prior[0] + ':' + action),
     invalidateKbCache_: () => book.writes.push(['cache', 'bust']),
@@ -34546,7 +34546,7 @@ test('MET-1 (cycle 23): a CDR read that FAILED is an error from the range endpoi
       cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }),   // 26post S2: one read, both counts
       cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: c.cdrAgentsOrThrow_,
       getCdrOutboundPerRep_: () => ({ agents: {}, through: null }),   // M1: the outbound tab, read clean and empty
-      cdrCohortNames_: () => ['Ann'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false };   // F24: asked with the one cohort list; FQ8
+      cdrCohortNames_: () => ['Ann'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false, _cdrCacheOversize: [] };   // F24: asked with the one cohort list; FQ8
     vm.createContext(ctx);
     ['metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     vm.runInContext(extractRawFunction('Code.js', 'getMyMetricsRange'), ctx);
@@ -34908,7 +34908,7 @@ const c23DrScan_ = (rows, threads, now) => {
     drBumpCacheGen_: () => {}, pendingTasksBust_: () => {} });
   ctx.Date = Date;   // real dates inside the core (the D-2 pin's step); Date.now is pinned below
   [/const DR_REPLY_HOLD_RE_ = [^\n]+;/, /const DR_REPLY_QUESTION_LINE_RE_ = [^\n]+;/].forEach((re) => vm.runInContext(re.exec(serverSource())[0].replace(/^const /, 'var '), ctx));
-  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drAddrOf_', 'drReplyNewText_', 'drReplyAsksOrHolds_', 'drReplyHoldReason_', 'drReplyIsAutomatic_', 'drReplyVerdict_', 'drReplyVerdictFull_', 'drReplyPick_', 'drRequestReplyPick_', 'drReplyScanCore_']
+  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drAddrOf_', 'drReplyNewText_', 'drReplyAsksOrHolds_', 'drReplyHoldReason_', 'drReplyIsAutomatic_', 'drReplyVerdict_', 'drReplyVerdictFull_', 'drReplyPick_', 'drRequestReplyPick_', 'qaRowRuns_', 'drRunWrites_', 'drReplyScanCore_']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const orig = Date.now; Date.now = () => now;
   try { ctx.drReplyScanCore_(); } finally { Date.now = orig; }
@@ -34957,7 +34957,7 @@ test('RES-1 (cycle 23): the resolve link changes nothing on GET — it shows a c
     drDRow_({ REQ_ID: 'R2', BY_ID: 'E1', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L' })]);
   const mctx = vm.createContext({ drUrgentSet_: () => ({}), drIsUrgent_: () => false, String, Number, Object, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
-    sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
+    sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
   vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
   assert.strictEqual(JSON.parse(JSON.stringify(mctx.markDeptRequestResolved_('R1', 'ana@ums.com', 'email'))).self, true);
@@ -35039,7 +35039,7 @@ test('F55 (cycle 25): a resolve-link click by a COPY recipient — the CC mailbo
     drDRow_({ REQ_ID: 'R2', BY_ID: 'E1', BY_EMAIL: 'ana@ums.com', TO_DEPT: 'Billing', TO_EMAIL: 'billing@ums.com', STATUS: 'open', LABEL: 'L' })]);
   const mctx = vm.createContext({ String, Number, Object, Array, DR: DR_D_ENUM, DR_HEADERS: new Array(18).fill('h'), DR_RESOLVED_VIA_VALUES: ['email', 'app', 'reply', 'self', 'copy'],
     drUrgentSet_: () => ({}), drIsUrgent_: () => false, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
-    sheetSafe_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
+    sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'now', drBumpCacheGen_: () => {}, pendingTasksBust_: () => {}, writeAuditLog_: () => {}, formTokenIsoString_: (x) => String(x) });
   vm.runInContext(c28DrResolveSrc_(), mctx);   // Cycle 28 F23: the shared cell list
   ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drResolveRowLocked_', 'markDeptRequestResolved_'].forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), mctx));
   const r1 = JSON.parse(JSON.stringify(mctx.markDeptRequestResolved_('R1', 'ops@ums.com', 'email', { copyAddrs: copy, clickerDepts: null })));
@@ -40712,7 +40712,7 @@ const e4Scan_ = (rows, threads, now, urgentSet) => {
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, writeAuditLog_: () => {}, drBumpCacheGen_: () => {}, pendingTasksBust_: () => {} });
   [/const DR_REPLY_HOLD_RE_ = [^\n]+;/, /const DR_REPLY_QUESTION_LINE_RE_ = [^\n]+;/].forEach((re) => vm.runInContext(re.exec(codeSrc)[0].replace(/^const /, 'var '), ctx));
-  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drAddrOf_', 'drReplyNewText_', 'drReplyAsksOrHolds_', 'drReplyHoldReason_', 'drReplyIsAutomatic_', 'drReplyVerdict_', 'drReplyVerdictFull_', 'drReplyPick_', 'drRequestReplyPick_', 'drReplyScanCore_']
+  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drAddrOf_', 'drReplyNewText_', 'drReplyAsksOrHolds_', 'drReplyHoldReason_', 'drReplyIsAutomatic_', 'drReplyVerdict_', 'drReplyVerdictFull_', 'drReplyPick_', 'drRequestReplyPick_', 'qaRowRuns_', 'drRunWrites_', 'drReplyScanCore_']
     .forEach((n) => vm.runInContext(extractRawFunction('Code.js', n), ctx));
   const origNow = Date.now; Date.now = () => now;
   let r;
@@ -44744,7 +44744,7 @@ test('M1: the three Stats endpoints carry outbound + adjusted beside the actual 
       getCdrDailyBreakdown_: () => ({ perRepDaily: {} }), metricsWorkdayIsos_: () => [],
       getCsrTransferPerRepDaily_: () => ({ agents: {} }), cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 2, timed: 2, seconds: 1200 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 2, timed: 2, seconds: 1200 } }),
       cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents, getCdrOutboundPerRep_: () => ob,
-      cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false };
+      cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false, _cdrCacheOversize: [] };
     vm.createContext(ctx);
     ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { out: m1J(ctx.getMyMetricsRange('2026-11-03', '2026-11-07')), puts };
@@ -45800,8 +45800,8 @@ test('DR1: every person-made resolve replies AFTER the resolve writer has releas
   // Driven: the writer's fresh-resolve answer carries what the reply needs.
   const sh = drDSheet_([dr1Row_({ REQ_ID: 'R1', BY_ID: 'E1', BY_NAME: 'Nina', BY_EMAIL: 'nina@x.com', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'Close Order', THREAD_ID: 'T1 T2' })]);
   const c = dr1Ctx_({ drUrgentSet_: () => ({}), drIsUrgent_: () => false, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
-    sheetSafe_: (x) => x, drNowTs_: () => '2026-11-09T10:00:00', drBumpCacheGen_() {}, pendingTasksBust_() {}, writeAuditLog_() {}, formTokenIsoString_: (x) => String(x) },
-  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
+    sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => '2026-11-09T10:00:00', drBumpCacheGen_() {}, pendingTasksBust_() {}, writeAuditLog_() {}, formTokenIsoString_: (x) => String(x) },
+  ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
   const r = hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'));
   assert.deepStrictEqual([r.found, r.already, r.reqId, r.via, r.threadIds, r.label, r.byId, r.byName], [true, false, 'R1', 'app', 'T1 T2', 'Close Order', 'E1', 'Nina']);
   assert.ok(!('threadIds' in hJ(c.markDeptRequestResolved_('R1', 'bo@x.com', 'app'))), 'an already-resolved answer carries nothing to reply with');
@@ -46130,8 +46130,8 @@ test('PF1: the call-data read-ahead — manager-gated, heartbeat first; idle und
       return noTransferTab ? { agents: {}, meta: { error: 'CSR Transfer Historical Data sheet not found', missingTab: true } } : (fail === 'csrt' ? { meta: { error: 'unreadable' } } : { meta: {} }); },
     getCdrDailyBreakdown_: (f, t) => { asked.push('daily ' + f + '..' + t); return {}; },
     getCdrOutboundPerRep_: (f, t) => { asked.push('ob ' + f + '..' + t); return { agents: {} }; } });
-  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = 240000;', ctx);
-  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = 240000; var CDR_WARM_UNFINISHED_KEY = \"cdr_warm_unfinished_v1\"; var CDR_WARM_UNFINISHED_MAX = 4;', ctx);
+  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'cdrWarmUnfinished_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   let r = ctx.warmCdrMetricsCache();
   assert.strictEqual(r.key, 'CdrCacheWarm');
   assert.strictEqual(r.outcome.status, 'ok');
@@ -51526,7 +51526,7 @@ test('FQ6: My Stats takes its own totals out of the COHORT\'s read — the windo
     getCdrAgentMetrics_: (f, t, names) => { asked.push(names.join(',')); return { agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 }, Ben: { totalRung: 99, totalAnswered: 90, totalMissed: 9, pctAnswered: 90.9, tttSeconds: 9999 } }, meta: {} }; },
     getCdrDailyBreakdown_: () => ({ perRepDaily: {} }), metricsWorkdayIsos_: () => [], getCsrTransferPerRepDaily_: () => ({ agents: {} }),
     cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
-    getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false });
+    getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => false, _cdrCacheOversize: [] });
   ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const out = m1J(ctx.getMyMetricsRange('2026-11-03', '2026-11-07'));
   assert.deepStrictEqual(asked, ['Ann,Ben'], 'one read, with the cohort');
@@ -51578,7 +51578,7 @@ test('FQ8: the range view names the rep\'s own partial days — out of the break
       getCdrAgentMetrics_: () => ({ agents: { Ann: { totalRung: 12, totalAnswered: 10, totalMissed: 2, pctAnswered: 83.3, tttSeconds: 3000 } }, meta: {} }),
       getCdrDailyBreakdown_: () => bd, metricsWorkdayIsos_: () => ['2026-11-10'], getCsrTransferPerRepDaily_: () => ({ agents: {} }),
       cnCountNotesResult_: () => ({ count: 1 }), cnCountIntakeNotesResult_: () => ({ count: 0 }), cnRepWindowCounts_: () => ({ notes: { count: 1 }, intake: { count: 0 } }), cnNoteCoverage_: () => 50, cdrAgentsOrThrow_: (r) => r.agents,
-      getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => !!down });
+      getCdrOutboundPerRep_: () => ({ agents: {}, through: null }), cdrCohortNames_: () => ['Ann', 'Ben'], getEmployeeRosterRows_: () => [], cdrPartialDaysDegraded_: () => !!down, _cdrCacheOversize: [] });
     ['cdrFmtHms_', 'metricsOutboundOf_', 'metricsAdjusted_', 'metricsOwnPartialDays_', 'getMyMetricsRange'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
     return { out: m1J(ctx.getMyMetricsRange('2026-11-09', '2026-11-13')), puts };
   };
@@ -60680,8 +60680,8 @@ test('Cycle 28 F35: Stats windows left for the next hour by the time budget are 
     getCdrOutboundPerRep_: (f, t) => { asked.push('ob ' + f + '..' + t); return { agents: {} }; } });
   ctx.console = { log() {}, warn() {} };
   autoContract_(ctx);
-  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = -1;', ctx);
-  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
+  vm.runInContext('var _cdrCacheOversize = []; var CDR_WARM_BUDGET_MS = -1; var CDR_WARM_UNFINISHED_KEY = \"cdr_warm_unfinished_v1\"; var CDR_WARM_UNFINISHED_MAX = 4;', ctx);
+  ['cdrCohortNames_', 'cdrWarmReadFailed_', 'statsWarmWindows_', 'cdrWarmUnfinished_', 'warmCdrMetricsCache'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), ctx));
   const wins = ctx.statsWarmWindows_(['2026-11-09'], () => '2026-11-06').length;
   assert.ok(wins >= 10, 'sanity: there are Stats windows to leave (' + wins + ')');
   // The budget is spent before the first Stats window.
@@ -63319,7 +63319,7 @@ test('FO-28-27 (Cycle 28 Batch 16): the day table\'s dash takes a colour that re
   const m = fs.readFileSync(path.join(__dirname, '../../web-app/tc/script_manager.html'), 'utf8');
   assert.ok(/\.tcal-dash \{ color: var\(--muted-2\); \}/.test(m), 'the dash is --muted-2 on the paper (AA there)');
   assert.ok(/:root\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash, body\[data-mode="dark"\] \.tcal-row-warn \.tcal-dash \{ color: var\(--muted\); \}/.test(m), 'and --muted on a flagged row in dark mode');
-  assert.strictEqual((m.match(/class="tcal-dash"/g) || []).length, 3, 'the cell dash and the two activity dashes');
+  assert.strictEqual((m.match(/class="tcal-dash"/g) || []).length, 4, 'the cell dash and the three activity dashes (FO-28-24 added one)');
   assert.ok(!/style="color:var\(--muted-2\)"[^>]*>—</.test(m), 'no dash keeps an inline colour the dark rule cannot reach');
 });
 
@@ -63532,12 +63532,12 @@ const b2World_ = (over) => {
   const c = dr1Ctx_(Object.assign({
     LockService: { getScriptLock: () => ({ waitLock() { held = true; log.push('lock'); }, releaseLock() { held = false; log.push('unlock'); } }) },
     getOrCreateDeptRequestsSheet_: () => sh, getDeptRequestsSS_: () => ({ getSheetByName: (n) => tabs[n] || null, insertSheet: (n) => { log.push('tab ' + n); return (tabs[n] = mkTab()); } }),
-    sheetSafe_: (x) => x, sheetSafeRow_: (r) => r, sheetSafeRows_: (r) => r, drNowTs_: () => '2026-12-22T10:0' + (stamp++) + ':00', drBumpCacheGen_() {}, pendingTasksBust_() {},
+    sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, sheetSafeRow_: (r) => r, sheetSafeRows_: (r) => r, drNowTs_: () => '2026-12-22T10:0' + (stamp++) + ':00', drBumpCacheGen_() {}, pendingTasksBust_() {},
     writeAuditLog_: (e, a, d, t, adj, h, n) => audits.push(a + ' | ' + n), formTokenIsoString_: (x) => String(x),
     parseTimestampMs_: (s) => Date.parse(s + 'Z') || 0, CONFIG: { TIMEZONE: 'UTC', CALL_NOTES: { CC_EMAIL: '' } }, mailStampNow_: (d) => (d ? new Date(d).toISOString() : 'NOW'),
     getEmployeeInfo_: () => ({ id: 'E9', name: 'Dana', email: 'dana@x.com' }), getActiveUserEmail_: () => 'dana@x.com', drCanAct_: () => true, mailBccAll_: () => [], empDepartments_: () => ['Billing'], getDepartmentEmails_: () => ({}),
     drSendResolvedReply_: (res) => { log.push('reply' + (held ? ' INSIDE THE LOCK' : '') + ':' + (res.comment || '')); return res.already ? null : { sent: true }; },
-  }, over || {}), ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drCellMs_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drResolveRowLocked_',
+  }, over || {}), ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'drCellMs_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_', 'drResolveRowLocked_',
     'markDeptRequestResolved_', 'drResolverLabel_', 'drResolvedReplyNote_', 'drCommentInput_', 'getOrCreateDeptCommentsSheet_', 'drCommentSave_', 'drCommentsFor_', 'drCommentNote_', 'appendRowsTextSafe_', 'sheetTextRows_', 'resolveDeptRequest', 'confirmDeptRequestResolve',
     'drCommentSays_', 'drUrgentFold_', 'drSendMarks_', 'drCellMs_', 'drUrgentSet_', 'drIsUrgent_', 'drUrgentMark_', 'appendRowsSafe_'],
   ['DR_URGENT_TAB', 'DR_URGENT_HEADERS', 'DR_URGENT_COMMENT_MSG', 'DR_COMMENTS_TAB', 'DR_COMMENTS_HEADERS', 'DR_COMMENTS_TEXT_IDX', 'DR_COMMENT_MAX', 'DR_COMMENTS_SHOWN']);
@@ -64057,7 +64057,7 @@ function escWorld_(o) {
     notifyEmailWanted_: (x) => !w.off[x], logDigestDelivery_() {}, appSendMail_: (m) => { w.order.push('mail'); if (w.mailThrows) throw new Error('quota'); w.mail.push(m); },
     buildBrandedEmailHtml_: (t, b, op) => t + b + JSON.stringify(op), brandedKvRows_: (p) => JSON.stringify(p), safeWebAppUrl_: (t) => 'https://app/?tool=' + t, esc_: (s) => String(s).replace(/</g, '&lt;'),
     callNoteRowToObject_: (l) => ({ noteId: l.row[CNe.NOTE_ID], issue: l.row[CNe.ISSUE], dateLocal: l.row[CNe.DATE_LOCAL], subformData: l.row[CNe.SUBFORM_DATA] ? JSON.parse(l.row[CNe.SUBFORM_DATA]) : null }),
-    formLocatedRowIs_: (row, i, id) => row[i] === id, sheetSafe_: (x) => x, sheetSafeRow_: (x) => x, validateCallNotePayload_: () => ({}),
+    formLocatedRowIs_: (row, i, id) => row[i] === id, sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, sheetSafeRow_: (x) => x, validateCallNotePayload_: () => ({}),
     appendRowsTextSafe_: (sh, rows) => { if (w.failNote) throw new Error('note refused'); rows.forEach((r) => sh.rows.push(r)); return sh.rows.length; }, notifyManagerTrainingQuestion_() {} });
   ['CN', 'CN_HEADERS', 'CN_ESC_TAB', 'CN_ESC_HEADERS', 'CN_ESC_MAIL_GAP_MS', 'CN_ESC_CACHE_KEY', 'CN_ESC_CACHE_SEC', 'CN_ESC_HEAL_MS', 'CN_ESC_SHOWN', 'CN_FLAG_TYPES', 'CN_FLAG_TYPES_EXTENDED', 'CN_FLAG_PRIORITY']
     .forEach((n) => vm.runInContext(extractConstDecl_(n).replace(/^const /, 'var '), ctx));
@@ -64325,7 +64325,7 @@ const bAWorld_ = (rows, o) => {
     w.log.push('write ' + a1s[0].charAt(0) + (w.held ? '' : ' OUTSIDE THE LOCK'));
     a1s.forEach((a) => { const m = /^([A-Z])(\d+):([A-Z])(\d+)$/.exec(a); for (let i = +m[2]; i <= +m[4]; i++) sh.grid[i - 1][m[1].charCodeAt(0) - 65] = v; }); } });
   class FDate extends Date { constructor(...a) { if (a.length) super(...a); else super(bA_NOW); } static now() { return bA_NOW; } }
-  const c = dr1Ctx_(Object.assign({ Date: FDate, CONFIG: { TIMEZONE: 'UTC' }, parseTimestampMs_: (x) => Date.parse(x + 'Z') || 0, sheetSafe_: (x) => x,
+  const c = dr1Ctx_(Object.assign({ Date: FDate, CONFIG: { TIMEZONE: 'UTC' }, parseTimestampMs_: (x) => Date.parse(x + 'Z') || 0, sheetSafe_: (x) => x, sheetSafeRows_: (x) => x,
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in w.props ? w.props[k] : null), setProperty: (k, v) => { w.props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ waitLock() { w.held = true; w.log.push('lock'); if (w.onLock) w.onLock(sh); }, releaseLock() { w.held = false; w.log.push('unlock'); } }) },
     SpreadsheetApp: { flush() { w.log.push('flush'); } }, _SYSTEM_AUDIT_EMP_: { id: 'SYSTEM' }, assertManagerCaller_() { w.log.push('gate'); },
@@ -64641,7 +64641,7 @@ function b8hCtx_(extra) {
     const m = new RegExp('^const ' + n + '\\s*=[\\s\\S]*?;', 'm').exec(codeSrc);
     if (m) vm.runInContext(m[0].replace('const ', 'var '), c);
   });
-  ['kbSlug_', 'kbSplitSections_', 'kbRowStatus_', 'kbBuildSearchIndex_', 'coachHandbookNum_', 'coachHandbookResolve_', 'coachHandbookPick_', 'coachHandbookRead_']
+  ['kbSlug_', 'kbSplitSections_', 'kbRowStatus_', 'kbBuildSearchIndex_', 'coachHandbookNum_', 'coachHandbookChapterId_', 'coachHandbookResolve_', 'coachHandbookPick_', 'coachHandbookRead_']
     .forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
   const row = (id, title, body, status) => { const r = Array(c.KB_HEADERS.length).fill(''); r[c.KB.ID] = id; r[c.KB.TITLE] = title; r[c.KB.DEPARTMENT] = 'Chapter'; r[c.KB.TYPE] = 'article'; r[c.KB.BODY_MD] = body; r[c.KB.STATUS] = status || 'published'; return r; };
   c.index = c.kbBuildSearchIndex_([
@@ -65915,6 +65915,140 @@ test('FO-26-88 (closed, not a defect): the one manager view that reads getEmploy
   const src = readWebFile('tc/script_manager.html');
   assert.strictEqual((src.match(/\.getEmployeeTimesheetForManager\(/g) || []).length, 1);
   assert.ok(/\.getEmployeeTimesheetForManager\(/.test(extractFunction('tc/script_manager.html', 'loadDayEditPunches')));
+});
+
+console.log('\n28post follow-ons Batch 3 — screens that do not say what happened');
+
+test('FO-28-97: a whole handbook chapter is a link — found by its published sections, titled by the handbook, refused by name when it is not there; the page and the server make its id by one rule, and no real section can carry one (driven)', () => {
+  const c = b8hCtx_(), J = hJ;
+  const row = (id, title, dept, status) => { const r = Array(c.KB_HEADERS.length).fill(''); r[c.KB.ID] = id; r[c.KB.TITLE] = title; r[c.KB.DEPARTMENT] = dept; r[c.KB.TYPE] = 'article'; r[c.KB.BODY_MD] = 'x'; r[c.KB.STATUS] = status || 'published'; return r; };
+  c.index = c.kbBuildSearchIndex_([row('man-5-1', '5.1 Draft only', 'Chapter 05 — Power Mobility', 'draft'), row('man-10-1', '10.1 Figures', 'Chapter 10 — Billing & Denials'),
+    row('man-c-3', 'Card 3 — PAP', 'Appendix C — Quick Reference Cards'), row('kb-1', 'Not the handbook', 'Chapter 07 — Service')]);
+  const R = (picks) => J(c.coachHandbookResolve_(picks, c.index));
+  assert.deepStrictEqual(R([{ id: 'man-ch-10', title: 'mine' }, { id: 'man-ch-10' }, { id: 'man-ch-c' }, { id: 'man-10-1' }]).list,
+    [{ id: 'man-ch-10', anchor: '', title: 'Chapter 10 — Billing & Denials' }, { id: 'man-ch-c', anchor: '', title: 'Appendix C — Quick Reference Cards' }, { id: 'man-10-1', anchor: '', title: '10.1 Figures' }],
+    'the handbook\'s name, never the page\'s; the same chapter twice is one');
+  [['man-ch-05', 'only a draft in it'], ['man-ch-07', 'only a Reference article claims it'], ['man-ch-99', 'no such chapter']].forEach(([id, why]) => {
+    const r = R([{ id: 'man-10-1' }, { id }]); assert.ok(/^That chapter is not in the published handbook/.test(r.error || '') && !r.list, why + JSON.stringify(r)); });
+  assert.ok(R([{ id: 'man-ch-10', anchor: '10.1' }]).error, 'a chapter has no parts of its own');
+  assert.deepStrictEqual(J(c.coachHandbookRead_(JSON.stringify([{ id: 'man-ch-10', anchor: '', title: 'Chapter 10 — Billing & Denials' }]))), [{ id: 'man-ch-10', anchor: '', title: 'Chapter 10 — Billing & Denials' }], 'and is read back');
+  // One id rule on both sides.
+  const kb = fs.readFileSync(path.join(PA_WEB, 'kb/script_kb.html'), 'utf8'), mr = fs.readFileSync(path.join(PA_WEB, 'shared/script_manual_render.html'), 'utf8');
+  vm.runInContext(extractFnFrom(mr, 'kbManualChapterParts_') + '\n' + extractFnFrom(kb, 'kbManualChapterLinkId_'), c);
+  [['Chapter 10 — Billing & Denials', 'man-ch-10'], ['Chapter 02 — Manual', 'man-ch-02'], ['Chapter 2 — Manual', 'man-ch-02'], ['Part 05 — X', 'man-ch-05'], ['Appendix C — Cards', 'man-ch-c'], ['Billing', ''], ['Chapter 10', ''],
+    ['Chapter 100 — X', ''], ['Chapter 10 - hyphen', ''], ['', ''], [null, ''], ['My Chapter 10 — X', '']].forEach(([d, id]) =>
+    assert.deepStrictEqual([c.coachHandbookChapterId_(d), c.kbManualChapterLinkId_(d)], [id, id], String(d)));
+  // A section's id is its number or its slug of a TITLE; none in the repo starts with "ch-".
+  const src = fs.readFileSync(path.join(__dirname, '../../manual/export_reference.py'), 'utf8');
+  assert.ok(!/['"]man-ch-/.test(src), 'the export makes no such id');
+});
+
+test('FO-28-97: what the picker offers — a chapter named by the words, the sections titled by them, then what the search found, each section whole before its parts, once; a number offers its chapter and sections; a one-section chapter is its section (pure)', () => {
+  const src = fs.readFileSync(path.join(PA_WEB, 'train/script_coaching.html'), 'utf8'), kb = fs.readFileSync(path.join(PA_WEB, 'kb/script_kb.html'), 'utf8'), mr = fs.readFileSync(path.join(PA_WEB, 'shared/script_manual_render.html'), 'utf8');
+  const c = vm.createContext({ kbIsManualId_: (id) => /^man-/.test(id) });
+  vm.runInContext(['coachHbTitleHas_', 'coachHbChapters_', 'coachHbArrange_', 'coachHbChapterRows_'].map((f) => extractFnFrom(src, f)).join('\n') + '\n' + extractFnFrom(kb, 'kbManualChapterLinkId_') + '\n' + extractFnFrom(mr, 'kbManualChapterParts_'), c);
+  const it = (id, title, department, sortOrder) => ({ id, title, department, sortOrder });
+  const tree = [it('man-10-2', '10.2 Billing types', 'Chapter 10 — Billing & Denials', 2), it('man-10-1', '10.1 Annual figures', 'Chapter 10 — Billing & Denials', 1),
+    it('man-8-6', '8.6 Troubleshooting concentrator billing and more', 'Chapter 08 — Oxygen', 1), it('man-8-7', '8.7 Returns', 'Chapter 08 — Oxygen', 2), it('man-b-1', 'B.1 Directory', 'Appendix B — Escalation Directory', 1), it('kb-1', 'Billing hours', 'Chapter 10 — Billing & Denials', 9)];
+  const part = (id, anchor, title) => ({ key: id + '#' + anchor, id, anchor, label: anchor + ' P', title });
+  const show = (rows) => hJ(rows).map((r) => r.kind[0] + ':' + r.key);
+  assert.deepStrictEqual(show(c.coachHbArrange_([part('man-8-7', '8.7.1', '8.7 Returns'), part('man-10-2', '10.2.1', '10.2 Billing types'), part('man-8-7', '8.7.2', '8.7 Returns')], 'billing', tree)),
+    ['c:man-ch-10#', 's:man-10-2#', 'p:man-10-2#10.2.1', 's:man-8-6#', 's:man-8-7#', 'p:man-8-7#8.7.1', 'p:man-8-7#8.7.2'], 'each section whole, once, its parts under it; a Reference article is not the handbook');
+  assert.deepStrictEqual(show(c.coachHbArrange_([part('man-8-7', '8.7.1', '8.7 Returns')], 'xyz', null)), ['s:man-8-7#', 'p:man-8-7#8.7.1'], 'before the section list is in');
+  const has = c.coachHbTitleHas_;
+  assert.deepStrictEqual([has('10.19 Patient payments and invoices', 'payment'), has('10.19 Patient payments', 'the payments'), has('Walkers and rollators', 'walkers canes'), has('X and Y', 'and'), has('Refunds', 'fund'), has('10.4 Deductible', 'deductibles')],
+    [true, true, false, false, false, true]);
+  const num = (q) => { const r = c.coachHbChapterRows_(q, tree); return r && [show(r.rows), r.missing]; };
+  const ten = [['c:man-ch-10#', 's:man-10-1#', 's:man-10-2#'], false];
+  ['10', 'Chapter 10', 'chapter10', ' part 10 '].forEach((q) => assert.deepStrictEqual(num(q), ten, q));
+  assert.deepStrictEqual([num('Appendix b'), num('7')], [[['s:man-b-1#'], false], [[], true]]);
+  ['10.1', 'billing', '', '100', 'appendix'].forEach((q) => assert.strictEqual(num(q), null, q));
+  assert.strictEqual(c.coachHbChapterRows_('10', null), null, 'no list yet');
+});
+
+test('FO-28-96: a single resolve and a resolve by reply write the block that holds Status LAST, as the bulk does — a write that fails before it leaves the request open (driven over a fake sheet that fails)', () => {
+  const src = serverSource();
+  const c = vm.createContext({ DR: DR1_DR, Object, Number, Array });
+  ['qaRowRuns_', 'drResolveCells_', 'drRunWrites_'].forEach((f) => vm.runInContext(extractRawFunction('Code.js', f), c));
+  const w = hJ(c.drRunWrites_([5], c.drResolveCells_('a@x', 'app', 'T'), DR1_DR.STATUS));
+  assert.deepStrictEqual(w.map((x) => [x.row, x.col, x.values[0]]), [[5, DR1_DR.RESOLVED_VIA + 1, ['app']], [5, DR1_DR.STATUS + 1, ['resolved', 'T', 'a@x']]], 'Status, when and who in ONE write, the last');
+  // The real writer, with the last write failing.
+  const run = (failAt) => {
+    const sh = drDSheet_([dr1Row_({ REQ_ID: 'R1', BY_ID: 'E1', BY_EMAIL: 'n@x', TO_DEPT: 'Billing', STATUS: 'open', LABEL: 'L' })]);
+    let n = 0; const real = sh.getRange;
+    sh.getRange = (r, col, nr, nc) => { const g = real(r, col, nr, nc); const set = g.setValues; g.setValues = (v) => { if (++n === failAt) throw new Error('quota'); set(v); }; return g; };
+    const k = dr1Ctx_({ drUrgentSet_: () => ({}), drIsUrgent_: () => false, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, getOrCreateDeptRequestsSheet_: () => sh,
+      sheetSafe_: (x) => x, sheetSafeRows_: (x) => x, drNowTs_: () => 'T', drBumpCacheGen_() {}, pendingTasksBust_() {}, writeAuditLog_() {}, formTokenIsoString_: (x) => String(x) },
+    ['drStatus_', 'drFindRowByReqId_', 'drSplitDepts_', 'drEmailClickVia_', 'drDeptAddrsFor_', 'qaRowRuns_', 'drResolveCells_', 'drResolveAuditNote_', 'drResolveInfo_', 'drRunWrites_', 'drResolveRowLocked_', 'markDeptRequestResolved_']);
+    try { k.markDeptRequestResolved_('R1', 'bo@x', 'app'); } catch (e) { /* the point */ }
+    return [sh.grid[1][DR1_DR.STATUS], sh.grid[1][DR1_DR.RESOLVED_AT], sh.grid[1][DR1_DR.RESOLVED_BY]];
+  };
+  assert.deepStrictEqual(run(0), ['resolved', 'T', 'bo@x']);
+  [1, 2].forEach((n) => assert.deepStrictEqual(run(n), ['open', '', ''], 'THE REGRESSION: Status went first, so a failure after it was a request resolved by nobody at no time (write ' + n + ')'));
+  const scan = stripJsComments_(extractRawFunction('Code.js', 'drReplyScanCore_'));
+  assert.ok(/drRunWrites_\(\[ri\], cells, DR\.STATUS\)\.forEach\([\s\S]*?setValues\(sheetSafeRows_\(w\.values\)\)/.test(scan) && !/setValue\(/.test(scan), 'the reply scan writes by the same rule');
+  assert.ok(src);
+});
+
+test('FO-28-17: a read-ahead the time budget cuts short every hour is said after the fourth run in a row — one busy hour still is not a failure, and a run that finishes starts the count again (driven)', () => {
+  const store = {}, c = vm.createContext({ Number, String });
+  vm.runInContext(extractConstDecl_('CDR_WARM_UNFINISHED_KEY').replace(/^const /, 'var ') + '\n' + extractConstDecl_('CDR_WARM_UNFINISHED_MAX').replace(/^const /, 'var ') + '\n' + extractRawFunction('Code.js', 'cdrWarmUnfinished_'), c);
+  const cache = { get: (k) => store[k] || null, put: (k, v) => { store[k] = v; } };
+  assert.deepStrictEqual([1, 2, 3].map(() => c.cdrWarmUnfinished_(cache)), [1, 2, 3]);
+  assert.strictEqual(c.cdrWarmUnfinished_({ get() { throw new Error('x'); }, put() { throw new Error('x'); } }), 1, 'a cache that is down counts late, never wrong');
+  const src = stripJsComments_(extractRawFunction('Code.js', 'warmCdrMetricsCache'));
+  const run = (n) => { const m = /if \(skipped\) \{([\s\S]*?)\n    \}/.exec(src)[1];
+    const k = vm.createContext({ cache: null, skipped: 5, CDR_WARM_UNFINISHED_MAX: c.CDR_WARM_UNFINISHED_MAX, cdrWarmUnfinished_: () => n, automationOutcome_: (status, message, skippedNames) => ({ status, message, skippedNames }) });
+    return vm.runInContext('(function () {' + m + '; return null; })()', k); };
+  assert.deepStrictEqual([1, 2, 3].map(run), [null, null, null], 'F35 stands: it goes on to end idle');
+  const four = hJ(run(4));
+  assert.strictEqual(four.outcome.status, 'partial', 'THE REGRESSION: "OK" all day while the same windows were never read ahead');
+  assert.ok(/run out of time 4 runs in a row: 5 Stats window\(s\) were left unread/.test(four.outcome.message), four.outcome.message);
+  assert.ok(/cache\.put\(CDR_WARM_CACHE_KEY[^;]*; cache\.remove\(CDR_WARM_UNFINISHED_KEY\);/.test(src), 'only a finished run resets it');
+});
+
+test('FO-28-41 + FO-26-74: a rep is told the transfer report could not be read, never why, and never for a deployment without the tab; a range too large to keep is marked on both Stats endpoints (driven + source)', () => {
+  const c = vm.createContext({ Object, teamTotalsForRep_: (x) => x, teamTrendForRep_: (x) => x });
+  vm.runInContext(extractRawFunction('Code.js', 'teamMetricsRepView_'), c);
+  const tm = (m) => hJ(c.teamMetricsRepView_({ transferMeta: m }).transferMeta);
+  assert.deepStrictEqual(tm({ available: false, error: 'Service error: CSR Transfer Historical Data' }), { available: false, unread: true }, 'THE REGRESSION: {available: false} — the row was missing and nothing said so');
+  assert.deepStrictEqual([tm({ available: false, error: 'not found', missing: true }), tm({ available: true, error: null })], [{ available: false }, { available: true }]);
+  assert.strictEqual(hJ(c.teamMetricsRepView_({ rangeTooLarge: true })).rangeTooLarge, true);
+  const team = stripJsComments_(extractRawFunction('Code.js', 'getTeamMetrics')), mine = stripJsComments_(extractRawFunction('Code.js', 'getMyMetricsRange'));
+  assert.ok(/if \(trRes\.meta\.missingTab\) transferMeta\.missing = true;/.test(team));
+  assert.ok(/rangeTooLarge: from !== toDate && _cdrCacheOversize\.length > 0,/.test(team) && /if \(_cdrCacheOversize\.length\) rangeResult\.rangeTooLarge = true;/.test(mine));
+});
+
+test('FO-28-19: the Automation jobs table — a run that finished in part reads "Ran in part", as the heartbeat rows do, never "Failed" (driven)', () => {
+  const sb = buildSandbox([]);
+  sb.icon = () => ''; sb.esc = (x) => String(x == null ? '' : x);
+  sb.CN_HEALTH_RUN_LABELS = {};
+  ['mtRenderTable_', 'mtCardSortHtml_'].forEach((f) => loadFunction(sb, 'script_core.html', f));
+  ['cnRunNeverText_', 'cnRunNeverCaption_'].forEach((f) => loadFunction(sb, 'cn/script_callnotes.html', f));
+  const fn = loadFunction(sb, 'cn/script_callnotes.html', 'cnJobsTableHtml_');
+  const runs = ['A', 'B', 'C'].map((action) => ({ action, last: { timestampMgr: 't' } }));
+  const h = fn({ automationLastRuns: runs, problems: [{ kind: 'jobError', key: 'A', text: 'x' }, { kind: 'jobError', key: 'B', text: 'y' }, { kind: 'job', key: 'C', text: 'late' }],
+    automationErrors: { A: { status: 'partial' }, B: { at: 't' }, C: { status: 'partial' } }, digests: [] }, {}, '');
+  const st = (k) => /class="cn-pill"[^>]*>([^<]*)</.exec(h.split('<tr').filter((r) => r.indexOf('data-job="job:' + k + '"') >= 0)[0])[1];
+  assert.deepStrictEqual(['A', 'B', 'C'].map(st), ['Ran in part', 'Failed', 'Needs a look']);
+});
+
+test('FO-28-23 + FO-28-24: Team Punches draws no activity flag on a weekend or a company holiday, and says when a day has no activity log instead of an ordinary caption over dashes (driven)', () => {
+  const sb = buildSandbox([]);
+  sb.esc = b9Esc_; sb.icon = () => ''; sb.isoDateTz = () => '2026-12-28'; sb.empTz = () => 'UTC';
+  sb.daysBetweenIso = (x, y) => Math.round((Date.parse(y) - Date.parse(x)) / 86400000);
+  const T = 'tc/script_manager.html';
+  ['tcalMins_', 'actDayHeld_', 'tcalActFlags_', 'actNum_', 'deHourLabel_', 'tcalActRange_', 'tcalActStaleText_', 'tcalActNoteHtml_', 'tcalActCellHtml_'].forEach((f) => loadFunction(sb, T, f));
+  const draw = loadFunction(sb, T, 'tcalFlagsHtml_');
+  vm.runInContext('TEAMCAL = { month: "2026-12", cache: { "2026-12": { flagRules: { activityGapMin: 30 }, holidays: { "2026-12-25": "Christmas" } } } }; TEAMACT = { failed: {}, at: {}, cache: {} };', sb);
+  const row = { id: 'P1', name: 'Phil', ph: true, clockIn: '08:00', clockOut: '17:00', flags: [{ kind: 'x', text: 'the server\'s own' }] };
+  const kinds = (d) => { sb.TEAMACT.cache[d] = { keptFrom: '2026-11-01', reps: { P1: { first: '', last: '' } } }; return (draw(row, d).match(/data-flag="[^"]*"/g) || []).map((x) => x.slice(11, -1)); };
+  assert.deepStrictEqual(kinds('2026-12-22'), ['x', 'noActivity'], 'non-vacuous: a working day is flagged');
+  ['2026-12-19', '2026-12-20', '2026-12-25'].forEach((d) => assert.deepStrictEqual(kinds(d), ['x'], 'THE REGRESSION: "No app activity while clocked in" on a day nobody is due (' + d + ')'));
+  sb.TEAMACT.cache['2026-12-21'] = { noLog: true, reps: { P1: { hours: [] } } };
+  assert.strictEqual(sb.tcalActNoteHtml_('2026-12-21'), 'No activity log for this day, so there is no app activity to show or check.');
+  assert.ok(/title="No activity log for this day"/.test(sb.tcalActCellHtml_('P1', '2026-12-21')));
+  assert.ok(/App activity is clicks and keystrokes/.test(sb.tcalActNoteHtml_('2026-12-22')) && /No app activity recorded/.test(sb.tcalActCellHtml_('P1', '2026-12-22')), 'a day the log holds is as before');
 });
 
 console.log(`\n${pass} passed, ${fail} failed\n`);

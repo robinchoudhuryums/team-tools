@@ -195,6 +195,10 @@ const HB_FAILED = "setTimeout(function(){ HB_SO.setUp = undefined; HB_SO.signoff
 const HB_SUGGEST = "setTimeout(function(){ var b=document.querySelector('[data-kb-man-fb=\"suggest\"]'); if(b){ b.disabled=false; MANUAL_HOST.suggestEdit(b); } }, 300)";
 
 // 28post Batch 8: the coaching composer — one section linked from a first search, the list still open under it.
+const FO97_TREE = JSON.stringify([['10-1', '10.1 2026 annual figures'], ['10-2', '10.2 Billing types and product categories'], ['10-5', '10.5 Secondary coverage: Medigap, dual eligibility, QMB'], ['10-19', '10.19 Patient payments and invoices'], ['10-21', '10.21 FAQ']]
+  .map(([n, title], i) => ({ id: 'man-' + n, title, department: 'Chapter 10 \u2014 Billing & Denials', type: 'article', status: 'published', sortOrder: i })));
+const FO97_PICK = (q) => "coachOpenDrawer_(null); COACH_HB.tree = " + FO97_TREE + "; document.getElementById('coach-hb-q').value = '" + q + "'; coachHbSearch_();"
+  + " setTimeout(function () { document.querySelector('[data-coach-hb-pick]').click(); document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 400)";
 const B8_PICK = "coachOpenDrawer_(null); document.getElementById('coach-hb-q').value = 'waiting'; coachHbSearch_();"
   + " setTimeout(function () { document.querySelector('[data-coach-hb-pick]').click(); document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 400)";
 // 28post Batch 10: the managers' summary in view; the past winners unfolded.
@@ -540,6 +544,13 @@ const SCENARIOS = [
   ['coaching-handbook-light-wide',  { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', B8_PICK],
   ['coaching-handbook-dark-wide',   { tool: 'develop', tab: 'coaching' }, WIDE, 'dark', '', B8_PICK],
   ['coaching-handbook-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '', B8_PICK],
+  // FO-28-97 — a chapter by its number, the words that find it whole, and the
+  // chapter open in the drawer from a card.
+  ['coaching-handbook-chapter-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', FO97_PICK('10')],
+  ['coaching-handbook-chapter-dark-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'dark', '', FO97_PICK('10')],
+  ['coaching-handbook-chapter-light-mobile', { tool: 'develop', tab: 'coaching' }, MOBILE, 'light', '', FO97_PICK('waiting')],
+  ['coaching-chapter-drawer-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '', "KB_DRAWER.tree = " + FO97_TREE + "; kbDrawerOpenAt_('man-ch-10', '')"],
+  ['coaching-chapter-drawer-dark-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'dark', '', "KB_DRAWER.tree = " + FO97_TREE + "; kbDrawerOpenAt_('man-ch-10', '')"],
   ['coaching-handbook-number-light-wide', { tool: 'develop', tab: 'coaching' }, WIDE, 'light', '',
     "coachOpenDrawer_(null); COACH_HB.tree = [{ id: 'man-0-2', title: '0.2 Status update for a DME order', status: 'published' }]; document.getElementById('coach-hb-q').value = '0.2.9'; coachHbSearch_(); setTimeout(function () { document.getElementById('coach-hb-wrap').scrollIntoView({ block: 'center' }); }, 300)"],
   // 28post Batch 9 — team badges (look B): the holder's note and the Team badges

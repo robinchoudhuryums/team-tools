@@ -689,6 +689,7 @@
      need the drawer body's ordinary type, not the heading bar's. */
   .kbd-lookup { padding: 12px 0 6px; font-family: var(--ui); font-size: .84rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
   .kbd-lookup + .kbd-lookup { border-top: 1px solid var(--line); }
+  .kbd-chap-h { margin: 10px 9px 6px; font-size: 1rem; line-height: 1.35; font-weight: 650; }   /* FO-28-97 */
   .kbd-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; font: inherit; font-size: .86rem; padding: 7px 9px; border: none; border-radius: 7px; background: none; color: var(--ink); cursor: pointer; }
   .kbd-item:hover { background: var(--paper-2); }
   .kbd-item .kb-snip { font-size: .74rem; color: var(--muted); }
@@ -5084,11 +5085,16 @@ function kbDrawerOpen_() {
   KB_DRAWER.open = true;
   document.getElementById('kb-drawer').classList.add('open');
   if (!KB_DRAWER.tree) {
+    // FO-28-97: a chapter opened from a coaching item waits on this read, and is told when it failed.
+    var chapter = function (failed) { if (KB_DRAWER.open && KB_DRAWER.view === 'chapter') kbDrawerPaintChapter_(failed); };
     google.script.run
       .withSuccessHandler(function (res) {
-        if (res && res.items) { KB_DRAWER.tree = res.items; if (KB_DRAWER.open && KB_DRAWER.view === 'home') kbDrawerRenderHome_(); }
+        if (!res || !res.items) { chapter(true); return; }
+        KB_DRAWER.tree = res.items;
+        if (KB_DRAWER.open && KB_DRAWER.view === 'home') kbDrawerRenderHome_();
+        chapter(false);
       })
-      .withFailureHandler(function () {})
+      .withFailureHandler(function () { chapter(true); })
       .getReferenceTree();
   }
   KB_DRAWER.view = 'home';
@@ -5100,12 +5106,44 @@ function kbDrawerOpen_() {
 
 /** 28post Batch 5 — open the drawer ON one item (a handbook link outside the
  *  drawer). The open re-runs the rep's last search; its late answer would paint
- *  the results over the item, so that search is dropped. */
+ *  the results over the item, so that search is dropped. FO-28-97: a chapter's
+ *  link opens the chapter's list of sections. */
 function kbDrawerOpenAt_(id, anchor) {
   kbDrawerOpen_();
   ++KB_DRAWER.searchSeq;
   kbDrawerSetSearching_(false);
+  if (/^man-ch-/.test(String(id || ''))) { kbDrawerOpenChapter_(String(id)); return; }
   kbDrawerOpenItem_(id, anchor);
+}
+/** PURE (Node-pinned) — FO-28-97: the link id of the chapter a department names
+ *  ("Chapter 10 — Billing" → "man-ch-10", "Appendix C — Cards" → "man-ch-c"),
+ *  or ''. The server's coachHandbookChapterId_ is the twin. */
+function kbManualChapterLinkId_(department) {
+  var p = kbManualChapterParts_(department);
+  return !p.num || p.num.length > 2 ? '' : 'man-ch-' + (p.appendix ? p.num.toLowerCase() : ('0' + Number(p.num)).slice(-2));
+}
+/** FO-28-97 — a handbook chapter in the drawer: its sections, each opening here. */
+function kbDrawerOpenChapter_(id) {
+  kbDrawerLeave_();
+  ++KB_DRAWER.searchSeq;
+  KB_DRAWER.view = 'chapter';
+  KB_DRAWER.chapterId = id;
+  KB_DRAWER.cur = { id: id, anchor: '', title: '' };
+  kbDrawerPaintChapter_(false);
+}
+function kbDrawerPaintChapter_(failed) {
+  var body = document.getElementById('kbd-body'); if (!body) return;
+  var held = KB_DRAWER.tree || (KB_STATE.tree && KB_STATE.tree.length ? KB_STATE.tree : null);
+  var bar = kbDrawerBackToHtml_() + '<div class="kbd-reader-bar"><button class="kbd-back" onclick="kbDrawerRenderHome_({ fresh: true })">' + icon('chevronLeft', 12) + ' Back</button></div>';
+  if (!held) {
+    body.innerHTML = bar + (failed ? errorStateHtml_('The handbook\u2019s sections could not be loaded. Close this and open the chapter again.') : loSweep());
+    return;
+  }
+  var list = held.filter(function (it) { return kbIsManualId_(it.id) && it.status !== 'draft' && kbManualChapterLinkId_(it.department) === KB_DRAWER.chapterId; })
+    .sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0); });
+  if (!list.length) { body.innerHTML = bar + '<div class="kbd-empty">This chapter is no longer in the handbook.</div>'; return; }
+  if (KB_DRAWER.cur) KB_DRAWER.cur.title = list[0].department;
+  body.innerHTML = bar + '<h2 class="kbd-chap-h">' + esc(list[0].department) + '</h2>' + list.map(function (it) { return kbDrawerItemBtnHtml_(it); }).join('');
 }
 function kbDrawerClose_() {
   var wasOpen = KB_DRAWER.open;
@@ -5628,7 +5666,7 @@ function kbDrawerOpenItem_(id, anchor, nav) {
 var KB_DRAWER_TRAIL_MAX = 5;
 function kbDrawerLeave_() {
   var cur = KB_DRAWER.cur;
-  if (!cur || KB_DRAWER.view !== 'item') return;
+  if (!cur || (KB_DRAWER.view !== 'item' && KB_DRAWER.view !== 'chapter') || !cur.title) return;
   var body = document.getElementById('kbd-body');
   var st = (KB_DRAWER.stack || []).filter(function (e) { return e.id !== cur.id; });
   st.push({ id: cur.id, anchor: cur.anchor, title: cur.title, scrollTop: body ? body.scrollTop : 0 });
@@ -5638,7 +5676,7 @@ function kbDrawerLeave_() {
 function kbDrawerBackToHtml_() {
   var st = KB_DRAWER.stack || [], top = st[st.length - 1];
   if (!top) return '';
-  var t = String(top.title || ''), num = t.split(' ')[0], rest = t.slice(num.length).trim();
+  var t = String(top.title || ''), num = (/^(?:Chapter|Part|Appendix) \w+/.exec(t) || [t.split(' ')[0]])[0], rest = t.slice(num.length).replace(/^ \u2014/, '').trim();
   return '<button type="button" class="kbd-item kbd-backto" onclick="kbDrawerBackTo_()" title="Back to ' + esc(t) + '"><span>' +
     icon('chevronLeft', 12) + ' Back to <b>' + esc(num) + '</b>' + (rest ? ' <span class="kb-snip">' + esc(rest) + '</span>' : '') + '</span></button>';
 }
@@ -5649,6 +5687,7 @@ function kbDrawerPaintBackTo_() {
 function kbDrawerBackTo_() {
   var top = (KB_DRAWER.stack || []).pop();
   if (!top) return;
+  if (/^man-ch-/.test(top.id)) { KB_DRAWER.cur = null; kbDrawerOpenChapter_(top.id); return; }   // FO-28-97: a Back pops — it never pushes
   kbDrawerOpenItem_(top.id, top.anchor, { back: top });
 }
 

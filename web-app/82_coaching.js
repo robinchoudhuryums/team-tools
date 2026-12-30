@@ -217,9 +217,19 @@ function coachHandbookNum_(heading) {
   const m = /^((?:\d{1,2}|[A-C])(?:\.(?:\d{1,2}|[A-Z]))+)(?:\s|$)/.exec(String(heading || '').trim());
   return m ? m[1] : '';
 }
+/** Pure (Node-pinned) — FO-28-97: the link id of the CHAPTER a section's
+ *  department names ("Chapter 10 — Billing" → "man-ch-10", "Appendix C — Cards"
+ *  → "man-ch-c"), or ''. No section has such an id: a section's is its number or
+ *  its slug. The page's kbManualChapterLinkId_ is the twin (one grid drives both). */
+function coachHandbookChapterId_(department) {
+  const m = /^(?:(?:Chapter|Part) (\d{1,2})|Appendix ([A-Z])) \u2014 ./.exec(String(department || ''));
+  return !m ? '' : 'man-ch-' + (m[1] ? ('0' + Number(m[1])).slice(-2) : m[2].toLowerCase());
+}
 /** Pure — the sections a page asked for, matched against the handbook itself.
  *  Each must be a PUBLISHED handbook section, and a part must be a heading in
- *  it; the title stored is the handbook's, never the page's. One that is not
+ *  it; the title stored is the handbook's, never the page's. FO-28-97: a whole
+ *  CHAPTER is a link too — one that has a published section, under the name the
+ *  handbook gives it. One that is not
  *  there refuses the save by name — a link to nothing in a permanent record is
  *  worse than asking again. → { list } or { error }. */
 function coachHandbookResolve_(picks, index) {
@@ -233,6 +243,14 @@ function coachHandbookResolve_(picks, index) {
     const id = String((want[i] && want[i].id) || '').trim();
     const anchor = String((want[i] && want[i].anchor) || '').trim();
     if (!KB_MANUAL_ID_RE.test(id) || !/^[A-Za-z0-9.\-]{0,200}$/.test(anchor)) return { error: 'Pick the section from the handbook search.' };
+    if (/^man-ch-/.test(id)) {
+      const first = (index || []).filter(function (x) {
+        return x && x.status !== KB_STATUS_DRAFT && KB_MANUAL_ID_RE.test(String(x.id || '')) && coachHandbookChapterId_(x.department) === id;
+      })[0];
+      if (!first || anchor) return { error: 'That chapter is not in the published handbook. Remove it and pick another.' };
+      if (!seen[id]) { seen[id] = 1; list.push({ id: id, anchor: '', title: String(first.department) }); }
+      continue;
+    }
     const it = byId[id];
     if (!it || it.status === KB_STATUS_DRAFT) return missing(id, anchor);
     const title = String(it.title || id);

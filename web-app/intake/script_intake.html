@@ -3663,10 +3663,16 @@ function intakeRenderGallery_(form) {
   var host = intakeCardHost_(form);
   if (!host) return;
   if (INTAKE_CARD[form]) { intakeCardPanel_(form); return; }
-  INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // a read in flight for the old set of images is dropped
   var n = (INTAKE_STATE[form].images || []).length;
   var esG = INTAKE_STATE[form].lang === 'ES';
-  host.innerHTML = (INTAKE_CARD_STALE[form] ? '<p class="intk-card-status" id="intk-card-stale" role="status">' + icon('info', 13) + '<span>' + esc(intakeCardStaleText_(n, esG)) + '</span></p>' : '') +
+  // FO-28-40: a plain re-draw (the view re-entered, a preview closed) changed no
+  // image, so a read still running goes on — it finds this host by itself.
+  if (INTAKE_CARD_BUSY[form]) {
+    host.innerHTML = '<p class="intk-card-status" role="status">' + icon('refresh', 13) + '<span>' + esc(esG ? 'Leyendo la tarjeta…' : 'Reading the card…') + '</span></p>';
+    return;
+  }
+  INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;
+  host.innerHTML = (INTAKE_CARD_STALE[form] ? '<p class="intk-card-status" id="intk-card-stale" role="status">' + icon('info', 13) + '<span>' + esc(intakeCardStaleText_(n, esG, INTAKE_CARD_STALE[form] === 'stopped')) + '</span></p>' : '') +
     (n ? '<button type="button" class="intk-btn" data-card-read="1">' + icon('fileText', 14) + ' ' +
     esc(esG ? 'Leer los datos del seguro de la tarjeta' : 'Read the insurance details from the card') + '</button>' : '');
   var rb = host.querySelector('[data-card-read]');
@@ -3688,10 +3694,22 @@ function intakeRemoveImage_(form, idx) {
  *  view re-entered, a preview closed) changes no image and keeps it. */
 function intakeImagesChanged_(form) {
   if (INTAKE_CARD[form]) { delete INTAKE_CARD[form]; INTAKE_CARD_STALE[form] = true; }
+  // FO-28-40: a read still running was of the old set. It is dropped, and that
+  // is SAID — "Reading…" went back to the button with no word.
+  if (INTAKE_CARD_BUSY[form]) {
+    delete INTAKE_CARD_BUSY[form];
+    INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;
+    INTAKE_CARD_STALE[form] = 'stopped';
+  }
   intakeRenderGallery_(form);
 }
-/** PURE (Node-pinned) — what the gallery says after F70 dropped a suggestion. */
-function intakeCardStaleText_(n, es) {
+/** PURE (Node-pinned) — what the gallery says after F70 dropped a suggestion,
+ *  or (`stopped`, FO-28-40) after a read still running was dropped. */
+function intakeCardStaleText_(n, es, stopped) {
+  if (stopped) {
+    if (es) return 'Las imágenes cambiaron, así que la lectura de la tarjeta se detuvo.' + (n ? ' Léala de nuevo con las imágenes de ahora.' : '');
+    return 'The images changed, so the card reading was stopped.' + (n ? ' Read again for the images attached now.' : '');
+  }
   if (es) return n ? 'Las imágenes cambiaron, así que la lectura anterior de la tarjeta se quitó. Léala de nuevo con las imágenes de ahora.'
     : 'Las imágenes cambiaron, así que la lectura anterior de la tarjeta se quitó.';
   return n ? 'The images changed, so the earlier card reading was cleared. Read again for the images attached now.'
@@ -3728,6 +3746,7 @@ var INTAKE_CARD = {};   // per form: { cards, failed } — the open suggestion
 // member ID on the next patient's blank form. Bumped by a new read, a change
 // to the images, and every subject change (intakeResetFormSubject_).
 var INTAKE_CARD_SEQ = {};
+var INTAKE_CARD_BUSY = {};    // FO-28-40 — per form: a read is running (cleared where it ends, fails or is dropped)
 var INTAKE_CARD_STALE = {};   // F70 — per form: a suggestion was dropped because the images changed, said until the next read
 /** F20 — the card reader's host, only while THIS form is the one on screen.
  *  PMD and PAP share the ids `intk-card-read` and `intk-gallery`, so a lookup
@@ -4790,11 +4809,14 @@ function intakeCardRead_(form) {
   var es = INTAKE_STATE[form].lang === 'ES';
   var seq = INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;
   delete INTAKE_CARD_STALE[form];   // F70: this read is of the images attached now
+  INTAKE_CARD_BUSY[form] = true;    // FO-28-40
+  var ended = function () { if (INTAKE_CARD_SEQ[form] === seq) delete INTAKE_CARD_BUSY[form]; };
   // F20: every paint looks the host up AGAIN and only while this read is still
   // the form's current one — never a node captured before the wait (g147).
   var live = function () { return INTAKE_CARD_SEQ[form] === seq ? intakeCardHost_(form) : null; };
   var status = function (msg) { var host = live(); if (host) host.innerHTML = '<p class="intk-card-status" role="status">' + icon('refresh', 13) + '<span>' + esc(msg) + '</span></p>'; };
   var fail = function (msg, noRetry) {
+    ended();
     var host = live();
     if (!host) return;
     // No image or typed text rides this message (g146) — and it says what failed.
@@ -4840,6 +4862,7 @@ function intakeCardRead_(form) {
         : (es ? 'Ninguna de las imágenes se pudo leer — pruebe con fotos más claras, o escriba los datos.' : 'None of the images could be read — try clearer photos, or type the details.'));
       return;
     }
+    ended();
     INTAKE_CARD[form] = { cards: res.cards, failed: res.failed };
     intakeCardPanel_(form);
   }).catch(function () {
@@ -6155,6 +6178,7 @@ function intakeResetFormSubject_(form) {
   st.subjectSeq = (st.subjectSeq || 0) + 1;   // F57 (Cycle 28): an image still being read was the previous patient's
   delete INTAKE_CARD[form];
   delete INTAKE_CARD_STALE[form];   // F70: the note was about the previous patient's images
+  delete INTAKE_CARD_BUSY[form];    // FO-28-40: a read stopped by a new patient is not news on their form
   INTAKE_CARD_SEQ[form] = (INTAKE_CARD_SEQ[form] || 0) + 1;   // F20: a read in flight was for the previous patient
 }
 /** What a form holds right now — its answers if it is the one on screen,

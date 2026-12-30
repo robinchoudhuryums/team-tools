@@ -366,8 +366,13 @@ function drResolveRowLocked_(sh, token, byEmail, viaClean, clickCtx, comment) {
     }
     // Cycle 28 F23: the cells, the audit note and the answer are the SAME ones
     // the bulk resolve writes (drResolveCells_ / drResolveAuditNote_ /
-    // drResolveInfo_) — one row here, so one cell at a time.
-    drResolveCells_(byEmail, viaClean, drNowTs_()).forEach(function (c) { sh.getRange(rowIndex, c[0] + 1).setValue(sheetSafe_(c[1])); });
+    // drResolveInfo_). FO-28-96: and in the bulk's order — the block that holds
+    // Status goes LAST, so a write that fails part-way leaves the request open.
+    // One cell at a time put Status FIRST: a failure after it was a request that
+    // read as resolved with no time and nobody's name on it.
+    drRunWrites_([rowIndex], drResolveCells_(byEmail, viaClean, drNowTs_()), DR.STATUS).forEach(function (w) {
+      sh.getRange(w.row, w.col, w.values.length, w.values[0].length).setValues(sheetSafeRows_(w.values));
+    });
     drBumpCacheGen_();   // both resolve paths route here — the cached lists must not show it open
     pendingTasksBust_(row[DR.BY_ID]);   // F4 — and neither must the SENDER's Needs-you list
     try { writeAuditLog_({ id: row[DR.BY_ID], name: row[DR.BY_NAME] }, 'DeptRequestResolved',
@@ -1215,11 +1220,14 @@ function drReplyScanCore_() {
       if (!hit || drStatus_(hit.row) !== 'open' || String(hit.row[DR.REOPENED_AT] || '') !== d.reopened) return;
       if (d.verdict === 'resolved' && urgentNow[d.reqId]) return;
       const ri = hit.rowIndex;
-      sh.getRange(ri, DR.REPLIED_AT + 1, 1, 3).setValues(sheetSafeRows_([[d.at, d.verdict, d.reason]]));   // E4: + ReplyReason
+      // FO-28-96: the block that holds Status LAST (drRunWrites_), so a write that
+      // fails part-way leaves the request OPEN and the next run reads it again.
+      let cells = [[DR.REPLIED_AT, d.at], [DR.REPLY_VERDICT, d.verdict], [DR.REPLY_REASON, d.reason]];   // E4: + ReplyReason
+      if (d.verdict === 'resolved') cells = cells.concat([[DR.STATUS, 'resolved'], [DR.RESOLVED_AT, d.at], [DR.RESOLVED_BY, d.by], [DR.RESOLVED_VIA, 'reply']]);
+      drRunWrites_([ri], cells, DR.STATUS).forEach(function (w) {
+        sh.getRange(w.row, w.col, w.values.length, w.values[0].length).setValues(sheetSafeRows_(w.values));
+      });
       if (d.verdict === 'resolved') {
-        sh.getRange(ri, DR.STATUS + 1).setValue(sheetSafe_('resolved'));
-        sh.getRange(ri, DR.RESOLVED_AT + 1, 1, 2).setValues(sheetSafeRows_([[d.at, d.by]]));
-        sh.getRange(ri, DR.RESOLVED_VIA + 1).setValue(sheetSafe_('reply'));
         out.resolved++;
         try { writeAuditLog_({ id: hit.row[DR.BY_ID], name: hit.row[DR.BY_NAME] }, 'DeptRequestResolved', '', '', false, 0,
           'reqId=' + d.reqId + '; by=' + d.byAddr + '; via=reply', d.byAddr); } catch (e) {}

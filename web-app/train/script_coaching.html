@@ -132,7 +132,7 @@ function coachLinkChips_(it, mine) {
 // drawer, over whatever the reader was doing. The page sends an id and a part;
 // the server finds the section and stores the handbook's own title for it.
 var COACH_HB_MAX = 5;         // the server's COACH_HANDBOOK_MAX
-var COACH_HB_SHOW = 8;        // results listed at once
+var COACH_HB_SHOW = 12;       // results listed at once — a whole section, then its parts (FO-28-97)
 var COACH_HB_DEBOUNCE = 300;
 var COACH_HB = { tree: null, treeAsked: false };   // the section list, for a typed number such as 10.19
 /** The linked sections on a card, under the coaching point ('' for none). */
@@ -141,7 +141,7 @@ function coachHandbookHtml_(it) {
   if (!list.length) return '';
   return '<div class="coach-hb"><div class="coach-nar-lbl">In the handbook</div><div class="coach-hb-chips">' +
     list.map(function (r) {
-      return '<button type="button" class="coach-chip coach-chip-link coach-hb-chip" data-coach-hb="' + esc(r.id) + '" data-anchor="' + esc(r.anchor || '') + '" title="Open this section of the handbook">' +
+      return '<button type="button" class="coach-chip coach-chip-link coach-hb-chip" data-coach-hb="' + esc(r.id) + '" data-anchor="' + esc(r.anchor || '') + '" title="Open this ' + (/^man-ch-/.test(String(r.id)) ? 'chapter' : 'section') + ' of the handbook">' +
         icon('fileText', 11) + ' <span>' + esc(r.title || r.id) + '</span></button>';
     }).join('') + '</div></div>';
 }
@@ -169,10 +169,69 @@ function coachHbRows_(results) {
     var key = r.id + '#' + anchor;
     // The same part found twice: the row that knows its heading names it.
     if (at[key]) { if (head) at[key].label = label; return; }
-    at[key] = { key: key, id: String(r.id), anchor: anchor, label: label };
+    at[key] = { key: key, id: String(r.id), anchor: anchor, label: label, title: title };
     out.push(at[key]);
   });
   return out;
+}
+/** PURE — do the words typed all appear in a title, each starting one of its
+ *  words? Small words are not asked for; words that are ALL small find nothing. */
+function coachHbTitleHas_(title, q) {
+  var words = function (s) { return String(s || '').toLowerCase().match(/[a-z0-9]+/g) || []; };
+  var want = words(q).filter(function (w) { return !/^(a|an|and|for|in|of|on|or|the|to|with)$/.test(w); }), has = words(title);
+  return !!want.length && want.every(function (w) {
+    return has.some(function (t) { return t.indexOf(w) === 0 || (t.length > 3 && w.indexOf(t) === 0); });
+  });
+}
+/** PURE (Node-pinned) — FO-28-97: the handbook's chapters as rows, from its
+ *  section list: [{…row, n: how many sections}]. A chapter of one section (the
+ *  glossary) is left out: that section IS the chapter. */
+function coachHbChapters_(tree) {
+  var out = [], at = {};
+  (tree || []).forEach(function (it) {
+    var id = kbIsManualId_(it.id) ? kbManualChapterLinkId_(it.department) : '';
+    if (!id) return;
+    if (!at[id]) { at[id] = { key: id + '#', id: id, anchor: '', label: String(it.department), title: String(it.department), kind: 'chapter', n: 0 }; out.push(at[id]); }
+    at[id].n++;
+  });
+  return out.filter(function (c) { return c.n > 1; });
+}
+/** PURE (Node-pinned) — FO-28-97 (operator 2026-12-30: "I couldn't link it to a
+ *  general section but had to select a specific section"): what a word search
+ *  offers. It returned the PARTS that matched, and the section they are in only
+ *  when it scored by itself: of the handbook's 154 sections looked up by their
+ *  own titles, 57 were not offered whole. Now: a chapter whose name has the
+ *  words, then the sections whose title has them, then the sections the search
+ *  found — each section whole, and the parts that matched under it. */
+function coachHbArrange_(rows, q, tree) {
+  var out = coachHbChapters_(tree).filter(function (c) { return coachHbTitleHas_(c.label, q); }), secs = [], by = {};
+  var sec = function (id, title) {
+    if (!by[id]) { by[id] = { whole: { key: id + '#', id: id, anchor: '', label: title, title: title, kind: 'section' }, parts: [] }; secs.push(by[id]); }
+    return by[id];
+  };
+  (tree || []).filter(function (it) { return kbIsManualId_(it.id) && coachHbTitleHas_(it.title, q); })
+    .map(function (it, i) { return { it: it, i: i, len: String(it.title).length }; })
+    .sort(function (a, b) { return a.len - b.len || a.i - b.i; })   // the closest title first
+    .forEach(function (x) { sec(String(x.it.id), String(x.it.title)); });
+  (rows || []).forEach(function (r) {
+    var s = sec(r.id, r.title);
+    if (r.anchor) s.parts.push({ key: r.key, id: r.id, anchor: r.anchor, label: r.label, title: r.title, kind: 'part' });
+  });
+  secs.forEach(function (s) { out.push(s.whole); out = out.concat(s.parts); });
+  return out;
+}
+/** PURE (Node-pinned) — FO-28-97: "10", "Chapter 10" or "Appendix C" → that
+ *  chapter and its sections, whole; `missing` when the handbook has no such
+ *  chapter; null when the text names none. */
+function coachHbChapterRows_(q, tree) {
+  var m = /^(?:(?:(?:chapter|part)\s*)?(\d{1,2})|appendix\s*([a-z]))$/i.exec(String(q || '').trim());
+  if (!m || !tree) return null;
+  var id = 'man-ch-' + (m[1] ? ('0' + Number(m[1])).slice(-2) : m[2].toLowerCase());
+  var out = coachHbChapters_(tree).filter(function (c) { return c.id === id; });
+  tree.filter(function (it) { return kbIsManualId_(it.id) && kbManualChapterLinkId_(it.department) === id; })
+    .sort(function (a, b) { return (a.sortOrder || 0) - (b.sortOrder || 0); })
+    .forEach(function (it) { out.push({ key: it.id + '#', id: String(it.id), anchor: '', label: String(it.title), title: String(it.title), kind: 'section' }); });
+  return { rows: out, missing: !out.length, name: m[1] ? 'chapter ' + Number(m[1]) : 'appendix ' + m[2].toUpperCase() };
 }
 function coachHbPicked_(key) {
   return ((COACH_DRAWER && COACH_DRAWER.hb) || []).some(function (p) { return p.key === key; });
@@ -198,8 +257,10 @@ function coachHbPaintRows_(rows) {
   COACH_DRAWER.hbRows = rows;
   host.innerHTML = rows.slice(0, COACH_HB_SHOW).map(function (r) {
     var on = coachHbPicked_(r.key);
-    return '<button type="button" class="coach-hb-row" data-coach-hb-pick="' + esc(r.key) + '" aria-pressed="' + on + '">' +
-      '<span class="coach-hb-row-t">' + esc(r.label) + '</span><span class="coach-hb-row-s">' + (on ? 'Linked' : 'Link') + '</span></button>';
+    // FO-28-97: the whole chapter and the whole section say so; a part is set in under its section.
+    var what = r.kind === 'chapter' ? 'Whole chapter' : r.kind === 'section' ? 'Whole section' : '';
+    return '<button type="button" class="coach-hb-row' + (r.kind === 'part' ? ' is-part' : '') + '" data-coach-hb-pick="' + esc(r.key) + '" aria-pressed="' + on + '">' +
+      '<span class="coach-hb-row-t">' + esc(r.label) + '</span>' + (what ? ' <span class="coach-hb-row-k">' + what + '</span> ' : '') + '<span class="coach-hb-row-s">' + (on ? 'Linked' : 'Link') + '</span></button>';
   }).join('');
 }
 function coachHbSyncRows_() {
@@ -244,9 +305,13 @@ function coachHbTree_() {
         COACH_HB.treeAsked = false;
         if (!r || r.error || !r.items) return;
         COACH_HB.tree = r.items;
-        // Only a typed NUMBER needed the list: ask that question again.
-        var q = document.getElementById('coach-hb-q');
-        if (d && COACH_DRAWER === d && q && kbManualNumberTarget_(q.value, coachHbTree_())) coachHbSearch_();
+        // A typed NUMBER needed the list: ask that question again. Words did
+        // not — an answer already in is drawn again with the titles (FO-28-97),
+        // and one still on its way finds the list held.
+        var el = document.getElementById('coach-hb-q'), q = el ? String(el.value).trim() : '';
+        if (!d || COACH_DRAWER !== d || !q) return;
+        if (coachHbChapterRows_(q, coachHbTree_()) || kbManualNumberTarget_(q, coachHbTree_())) coachHbSearch_();
+        else if (d.hbFound && d.hbFound.q === q) coachHbPaintFound_(d.hbFound);
       })
       .withFailureHandler(function () { COACH_HB.treeAsked = false; })
       .getReferenceTree();
@@ -264,17 +329,34 @@ function coachHbSectionRows_(item, part) {
     if (m && coachHbNum_(m[1])) hits.push({ id: item.id, title: item.title, anchor: coachHbNum_(m[1]), heading: m[1] });
   });
   var rows = coachHbRows_(hits);
+  rows.forEach(function (r) { r.kind = r.anchor ? 'part' : 'section'; });   // FO-28-97
   if (!part || part === coachHbNum_(item.title)) return { rows: rows, missing: false };
   var one = rows.filter(function (r) { return r.anchor === part; });
   return one.length ? { rows: one, missing: false } : { rows: rows, missing: true };
+}
+/** What a word search found, whole sections first (FO-28-97) — left alone while
+ *  the keyboard is on one of its rows (g141). */
+function coachHbPaintFound_(found) {
+  var host = document.getElementById('coach-hb-results');
+  if (host && host.contains(document.activeElement)) return;
+  var rows = coachHbArrange_(coachHbRows_(found.results), found.q, coachHbTree_());
+  coachHbPaintRows_(rows);
+  coachHbSay_(!rows.length ? 'No handbook section matches. Try other words, or a section number.'
+    : rows.length > COACH_HB_SHOW ? 'The ' + COACH_HB_SHOW + ' closest. Add a word to narrow it.' : '');
 }
 function coachHbSearch_() {
   var d = COACH_DRAWER, el = document.getElementById('coach-hb-q');
   if (!d || !el) return;
   clearTimeout(d.hbTimer);
   var q = String(el.value || '').trim(), seq = ++d.hbSeq;   // an answer to an earlier search is dropped
-  if (q.length < 2) { coachHbPaintRows_([]); coachHbSay_(''); return; }
-  var tree = coachHbTree_(), hit = tree && kbManualNumberTarget_(q, tree);
+  if (q.length < 2 && !/^\d$/.test(q)) { coachHbPaintRows_([]); coachHbSay_(''); return; }
+  var tree = coachHbTree_(), chap = coachHbChapterRows_(q, tree), hit = tree && !chap && kbManualNumberTarget_(q, tree);
+  if (chap) {   // FO-28-97: a chapter, from the section list already held
+    coachHbPaintRows_(chap.rows);
+    coachHbSay_(chap.missing ? 'The handbook has no ' + chap.name + '. Try another number, or words.'
+      : chap.rows.length > COACH_HB_SHOW ? 'The first ' + COACH_HB_SHOW + '. Type a section\u2019s number for a later one.' : '');
+    return;
+  }
   coachHbSay_('Searching the handbook\u2026');
   var gone = function () { return COACH_DRAWER !== d || seq !== d.hbSeq; };
   var failed = function () {
@@ -301,10 +383,8 @@ function coachHbSearch_() {
     .withSuccessHandler(function (r) {
       if (gone()) return;
       if (!r || r.error) { coachHbPaintRows_([]); coachHbSay_('The handbook could not be searched. Try again.'); return; }
-      var rows = coachHbRows_(r.results);
-      coachHbPaintRows_(rows);
-      coachHbSay_(!rows.length ? 'No handbook section matches. Try other words, or a section number.'
-        : rows.length > COACH_HB_SHOW ? 'The ' + COACH_HB_SHOW + ' closest. Add a word to narrow it.' : '');
+      d.hbFound = { q: q, results: r.results };
+      coachHbPaintFound_(d.hbFound);
     })
     .withFailureHandler(failed)
     .searchReference(q.substring(0, 250), { publishedOnly: true, manualOnly: true });
@@ -895,13 +975,29 @@ function coachDrawerFillEmps_() {
  *  the roster — so from Mine the picker held nobody. The drawer reads the
  *  roster itself when no good copy is held (a failed read is never kept as
  *  the list — g129), and fills the picker of THIS open when it answers. */
+/** FO-28-28 — the team behind the drawer, drawn from a list just read again:
+ *  the drawer's own read of a list that had failed filled its picker and left
+ *  the board, the filter and the warning above them as they were. The search
+ *  box's text and caret, and the page's place, are kept; the drawer is its own
+ *  layer. */
+function coachBoardCatchUp_() {
+  var c = document.getElementById('coach-content');
+  if (!c || COACH_MODE !== 'team' || currentView !== 'coaching' || !COACH_STATE.dash || !c.querySelector('.coach-board')) return;
+  var q = document.getElementById('coach-search'), had = q && document.activeElement === q ? [q.selectionStart, q.selectionEnd] : null;
+  coachRenderMgr_();
+  if (!had) return;
+  q = document.getElementById('coach-search');
+  if (q) { q.focus(); try { q.setSelectionRange(had[0], had[1]); } catch (e) {} }
+}
 function coachDrawerLoadEmps_() {
   var d = COACH_DRAWER;
   if (!d || (COACH_STATE.emps && !COACH_STATE.emps.error && COACH_STATE.emps.employees)) return;
   d.empsLoading = true;
   coachDrawerFillEmps_();
   var land = function (r) {
+    var wasBad = !!coachEmpsError_();
     COACH_STATE.emps = r;
+    if (wasBad && !r.error) coachBoardCatchUp_();
     if (COACH_DRAWER !== d) return;   // closed, or another open — its own read fills it
     d.empsLoading = false;
     coachDrawerFillEmps_();
@@ -955,7 +1051,7 @@ function coachOpenDrawer_(pre) {
     // 28post Batch 8: handbook sections for the coaching point.
     '<div class="coach-row" id="coach-hb-wrap"><div style="flex:1"><label for="coach-hb-q">Handbook sections (optional)</label>' +
       '<div class="coach-hb-picked" id="coach-hb-picked"></div>' +
-      '<input type="search" id="coach-hb-q" maxlength="250" autocomplete="off" placeholder="Search the handbook, or type a number such as 10.19">' +
+      '<input type="search" id="coach-hb-q" maxlength="250" autocomplete="off" placeholder="Search the handbook, or type a number such as 10 or 10.19">' +
       '<div class="coach-hb-status" id="coach-hb-status" role="status"></div>' +
       '<div class="coach-hb-results" id="coach-hb-results" role="group" aria-label="Handbook sections found"></div></div></div>' +
     // Batch F: one optional screenshot — chosen, or pasted anywhere in the drawer.
@@ -1570,6 +1666,8 @@ function coachRenderMgrKeepFocus_() {
   border:1px solid var(--line); background:var(--paper-card); color:var(--ink); border-radius:8px; padding:7px 10px; font:500 13px/1.35 var(--ui); }
 .coach-hb-row:hover { background:var(--paper-2); }
 .coach-hb-row-t { min-width:0; overflow-wrap:anywhere; }
+.coach-hb-row-k { flex:none; margin-left:auto; font-size:11px; color:var(--muted); }
+.coach-hb-row.is-part { width:calc(100% - 18px); margin-left:18px; }
 .coach-hb-row-s { flex:none; font-size:12px; font-weight:600; color:var(--accent-ink); }
 .coach-hb-row[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); }
 .coach-hb-row[aria-pressed="true"] .coach-hb-row-s { color:var(--success-deep); }

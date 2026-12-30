@@ -15622,7 +15622,9 @@ function cnJobsTableHtml_(res, digestLabels, tz) {
     var meta = CN_HEALTH_RUN_LABELS[r.action] || { label: r.action, expect: '' };
     var prob = probs.filter(function (p) { return p && (p.kind === 'job' || p.kind === 'jobError') && p.key === r.action; })[0];
     var tone = prob ? 'warn' : (r.last ? 'ok' : 'muted');
-    var status = prob ? (prob.kind === 'jobError' ? 'Failed' : 'Needs a look')
+    // FO-28-19: a run that finished only in part says so here too, as the heartbeat rows below do.
+    var runPart = !!prob && prob.kind === 'jobError' && ((res.automationErrors || {})[r.action] || {}).status === 'partial';
+    var status = prob ? (prob.kind === 'jobError' ? (runPart ? 'Ran in part' : 'Failed') : 'Needs a look')
       : (r.last ? 'OK' : (res.auditWindow && res.auditWindow.complete === false ? 'Cannot confirm' : 'No run on record'));
     var when = r.last
       ? '<span class="tabular" style="font-family:var(--mono)">' + esc(r.last.timestampMgr) + tzs + '</span>' +
@@ -16855,12 +16857,31 @@ function cnCfgRebase_(cfg, card, res, slice, value) {
 /** F15 — a save's toast: a refusal (somebody else's change, a stale page)
  *  stays on screen, since it says what to do next; a merged save says the
  *  page does not show the change it was merged with. */
-function cnCfgSaveToast_(res, okText) {
+/** FO-28-56 — what a card's rows hold, as typed, so a repaint can tell that
+ *  nobody has typed since Save was pressed. */
+function cnCfgRowsSig_(hostId) {
+  var host = document.getElementById(hostId);
+  return !host ? '' : JSON.stringify(Array.prototype.map.call(host.querySelectorAll('input, select, textarea'), function (i) { return i.type === 'checkbox' ? i.checked : i.value; }));
+}
+/** FO-28-56 — a save that MERGED another admin's change stores more than this
+ *  card shows, and the toast asked for a reload to see both — which throws away
+ *  what is typed on every other card. This card alone is drawn again from the
+ *  stored value the save answered with. `sig` is cnCfgRowsSig_ as Save was
+ *  pressed: rows typed in since are left as they are (false — the toast keeps
+ *  its old words). */
+function cnCfgShowMerged_(res, hostId, sig, html) {
+  if (!res || !res.success || !res.merged) return false;
+  var host = document.getElementById(hostId);
+  if (!host || cnCfgRowsSig_(hostId) !== sig) return false;
+  host.innerHTML = html();
+  return true;
+}
+function cnCfgSaveToast_(res, okText, shown) {
   if (!res || !res.success) {
     showToast((res && res.error) || 'Save failed', 'toast-error', (res && (res.conflict || res.stale)) ? { sticky: true } : undefined);
     return false;
   }
-  if (res.merged) showToast(okText + ' — together with a change another admin saved meanwhile; reload to see both', 'toast-success', { sticky: true });
+  if (res.merged) showToast(okText + ' — together with a change another admin saved meanwhile; ' + (shown ? 'this card now shows both' : 'reload to see both'), 'toast-success', { sticky: true });
   else showToast(okText, 'toast-success');
   return true;
 }
@@ -16876,13 +16897,7 @@ function cnRenderAdminBody_(cfg) {
   CN_STATE.qaCritSeed = (cfg.qaCriteria || {}).seed || [];   // the Reset-to-default source
   CN_STATE.qaCritLive = (cfg.qaCriteria || {}).live || [];   // the type-change warning's baseline
 
-  var deptRows = Object.keys(cfg.departmentEmails).map(function (dept) {
-    return '<div class="field-row" style="gap:8px;margin-bottom:6px">' +
-      '<div class="field" style="flex:1"><input type="text" class="cn-admin-dept-name" value="' + esc(dept) + '" placeholder="Department name" aria-label="Department name"></div>' +
-      '<div class="field" style="flex:1.5"><input type="email" class="cn-admin-dept-email" value="' + esc(cfg.departmentEmails[dept]) + '" placeholder="email@example.com" aria-label="Department email address"></div>' +
-      '<button class="cn-act-btn" title="Remove" onclick="this.closest(\'.field-row\').remove()">' + icon('x', 14) + '</button>' +
-      '</div>';
-  }).join('');
+  var deptRows = cnRenderDeptRows_(cfg.departmentEmails);
 
   body.innerHTML =
     '<div class="cn-cfg-card" data-cfg="flags">' +
@@ -17158,7 +17173,11 @@ function cnRenderAdminBody_(cfg) {
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save AI Settings';
-        if (!cnCfgSaveToast_(res, 'AI settings saved')) return;
+        // FO-28-56: a merged save shows the stored pair — unless a box was typed in since.
+        var capEl = document.getElementById('cn-admin-kbai-cap'), modEl = document.getElementById('cn-admin-kbai-model');
+        var shown = !!(res && res.success && res.merged && res.value && capEl && modEl && parseFloat(capEl.value) === cap && modEl.value === model);
+        if (shown) { capEl.value = String(res.value.dailyCap); modEl.value = res.value.model; }
+        if (!cnCfgSaveToast_(res, 'AI settings saved', shown)) return;
         cnCfgSaved_('ai');
         cnCfgRebase_(cfg, 'kbAi', res);
         if (kbAi && res.value) { kbAi.dailyCap = res.value.dailyCap; kbAi.model = res.value.model; }
@@ -17246,10 +17265,11 @@ function cnRenderAdminBody_(cfg) {
     var map = col.map;
     if (Object.keys(map).length === 0) { showToast('Add at least one department', 'toast-warn'); return; }
     btn.disabled = true; btn.textContent = 'Saving…';
+    var sig = cnCfgRowsSig_('cn-admin-dept-list');
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Departments';
-        if (!cnCfgSaveToast_(res, 'Departments saved')) return;
+        if (!cnCfgSaveToast_(res, 'Departments saved', cnCfgShowMerged_(res, 'cn-admin-dept-list', sig, function () { return cnRenderDeptRows_(res.value); }))) return;
         cnCfgSaved_('depts');
         cnCfgRebase_(cfg, 'departmentEmails', res, 'departmentEmails', res.value);
       })
@@ -17270,10 +17290,13 @@ function cnRenderAdminBody_(cfg) {
     if (built.error) { showToast(built.error, 'toast-warn'); return; }   // ADM-06: nothing is saved
     var map = built.map;
     btn.disabled = true; btn.textContent = 'Saving…';
+    var sig = cnCfgRowsSig_('cn-admin-rate-list');
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Tax Rates';
-        if (!cnCfgSaveToast_(res, 'Tax rates saved')) return;
+        var shown = cnCfgShowMerged_(res, 'cn-admin-rate-list', sig, function () { return cnRenderRateRows_(res.value); });
+        if (shown) cnFilterRateRows_((document.getElementById('cn-admin-rate-filter') || {}).value || '');   // the filter typed above still holds
+        if (!cnCfgSaveToast_(res, 'Tax rates saved', shown)) return;
         cnCfgSaved_('taxrates');
         cnCfgRebase_(cfg, 'stateTaxRates', res, 'stateTaxRates', res.value);
       })
@@ -17295,10 +17318,11 @@ function cnRenderAdminBody_(cfg) {
       if (dept && vals.length > 0) map[dept] = vals;
     }
     btn.disabled = true; btn.textContent = 'Saving…';
+    var sig = cnCfgRowsSig_('cn-admin-sug-list');
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save Suggestions';
-        if (!cnCfgSaveToast_(res, 'Suggestions saved')) return;
+        if (!cnCfgSaveToast_(res, 'Suggestions saved', cnCfgShowMerged_(res, 'cn-admin-sug-list', sig, function () { return cnRenderSuggestionRows_(res.value); }))) return;
         cnCfgSaved_('suggestions');
         cnCfgRebase_(cfg, 'updateSuggestions', res, 'updateSuggestions', res.value);
       })
@@ -17470,7 +17494,7 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save Members';
-          if (!cnCfgSaveToast_(res, 'Spanish members saved (' + ((res && res.members) || []).length + ')')) return;
+          if (!cnCfgSaveToast_(res, 'Spanish members saved (' + ((res && res.members) || []).length + ')', true)) return;
           cnCfgSaved_('spanish');
           cnCfgRebase_(cfg, 'spanishMembers', res, 'spanishMembers', res.members);   // the list drawn below is the stored one, merge included
           var list = document.getElementById('cn-admin-spm-list');
@@ -17528,7 +17552,7 @@ function cnRenderAdminBody_(cfg) {
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false; btn.textContent = 'Save reviewers';
-          if (!cnCfgSaveToast_(res, 'QA reviewers saved (' + ((res && res.members) || []).length + ')')) return;
+          if (!cnCfgSaveToast_(res, 'QA reviewers saved (' + ((res && res.members) || []).length + ')', true)) return;
           cnCfgSaved_('qamembers');
           cnCfgRebase_(cfg, 'qaMembers', res, 'qaMembers', res.members);
           var list = document.getElementById('cn-admin-qam-list');
@@ -17723,10 +17747,12 @@ function cnRenderAdminBody_(cfg) {
   if (kpiSaveBtn) kpiSaveBtn.addEventListener('click', function () {
     var btn = this;
     btn.disabled = true; btn.textContent = 'Saving…';
+    var sig = cnCfgRowsSig_('cn-admin-kpi-rows');
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save KPI colours';
-        if (!cnCfgSaveToast_(res, 'KPI colours saved — other open pages follow at their next refresh')) return;
+        var shown = cnCfgShowMerged_(res, 'cn-admin-kpi-rows', sig, function () { return cnRenderKpiBandRows_({ live: res.bands, seed: (cfg.kpiBands || {}).seed }); });
+        if (!cnCfgSaveToast_(res, 'KPI colours saved — other open pages follow at their next refresh', shown)) return;
         cnCfgSaved_('kpi');
         cnCfgRebase_(cfg, 'kpiBands', res);
         if (cfg.kpiBands && res.bands) { cfg.kpiBands.live = res.bands; cfg.kpiBands.unreadable = []; }
@@ -17752,10 +17778,11 @@ function cnRenderAdminBody_(cfg) {
       if (dept && v) map[dept] = Number(v);   // working days (M6); blank → server falls back to the default
     }
     btn.disabled = true; btn.textContent = 'Saving…';
+    var sig = cnCfgRowsSig_('cn-admin-sla-list');
     google.script.run
       .withSuccessHandler(function (res) {
         btn.disabled = false; btn.textContent = 'Save SLA targets';
-        if (!cnCfgSaveToast_(res, 'SLA targets saved (working days)')) return;
+        if (!cnCfgSaveToast_(res, 'SLA targets saved (working days)', cnCfgShowMerged_(res, 'cn-admin-sla-list', sig, function () { return cnRenderDeptSlaRows_(Object.assign({}, cfg.deptSla, { targets: res.targets })); }))) return;
         cnCfgSaved_('sla');
         cnCfgRebase_(cfg, 'deptSla', res);
         if (cfg.deptSla && res.targets) cfg.deptSla.targets = res.targets;
@@ -18330,6 +18357,16 @@ function cnRateMapFromRows_(rows) {
       (blank.length === 1 ? 'that state' : 'those states') + ' from the map and the composer\'s State list. Nothing was saved.' };
   }
   return { map: map };
+}
+/** The Department Email rows (the card, and its repaint after a merged save). */
+function cnRenderDeptRows_(emails) {
+  return Object.keys(emails || {}).map(function (dept) {
+    return '<div class="field-row" style="gap:8px;margin-bottom:6px">' +
+      '<div class="field" style="flex:1"><input type="text" class="cn-admin-dept-name" value="' + esc(dept) + '" placeholder="Department name" aria-label="Department name"></div>' +
+      '<div class="field" style="flex:1.5"><input type="email" class="cn-admin-dept-email" value="' + esc(emails[dept]) + '" placeholder="email@example.com" aria-label="Department email address"></div>' +
+      '<button class="cn-act-btn" title="Remove" onclick="this.closest(\'.field-row\').remove()">' + icon('x', 14) + '</button>' +
+      '</div>';
+  }).join('');
 }
 function cnRenderRateRows_(rates) {
   return Object.keys(rates).sort().map(function (st) {

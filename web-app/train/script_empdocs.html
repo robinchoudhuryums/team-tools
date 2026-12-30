@@ -2439,13 +2439,15 @@ function edLetterheadsRender_(host, res, keep) {
     if (!b) return;
     var cardEl = b.closest('.ed-lh-card'), id = cardEl.getAttribute('data-ed-lh'), act = b.getAttribute('data-ed-lh-act');
     var msg = cardEl.querySelector('.ed-lh-msg');
+    // FO-28-93: a delete said nothing while it ran — the button says so, and says Delete again when it was refused.
+    var was = b.innerHTML, idle = function () { b.disabled = false; b.innerHTML = was; };
     var after = function (res2, okText) {
-      if (!res2 || res2.error) { if (msg) msg.textContent = (res2 && res2.error) || 'Not saved.'; b.disabled = false; return; }
+      if (!res2 || res2.error) { if (msg) msg.textContent = (res2 && res2.error) || (act === 'delete' ? 'Not deleted.' : 'Not saved.'); idle(); return; }
       showToast(okText, 'success');
       // F78 (Cycle 28): a save's own card shows what was saved; every other card keeps what is typed on it.
       edLetterheadsMount_(host, act === 'save' ? { skip: id } : {});
     };
-    var fail = function (err) { if (msg) msg.textContent = 'Not saved: ' + ((err && err.message) || err); b.disabled = false; };
+    var fail = function (err) { if (msg) msg.textContent = (act === 'delete' ? 'Not deleted: ' : 'Not saved: ') + ((err && err.message) || err); idle(); };
     if (act === 'save') {
       b.disabled = true;
       google.script.run.withSuccessHandler(function (r) { after(r, 'Letterhead saved.'); }).withFailureHandler(fail).saveEmpDocLetterhead({ id: id,
@@ -2454,6 +2456,7 @@ function edLetterheadsRender_(host, res, keep) {
       uiConfirm({ title: 'Delete this letterhead?', message: 'A document that uses it will be shown without a letterhead.', confirmLabel: 'Delete', tone: 'danger' }).then(function (ok) {
         if (!ok) return;
         b.disabled = true;
+        b.innerHTML = '<span class="tr-spin"></span> Deleting\u2026';
         google.script.run.withSuccessHandler(function (r) { after(r, 'Letterhead deleted.'); }).withFailureHandler(fail).deleteEmpDocLetterhead(id);
       });
     } else if (act === 'nologo') {

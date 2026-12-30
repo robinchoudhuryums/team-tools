@@ -2723,6 +2723,10 @@ function getMyMetricsRange(from, to) {
       alertBand: ship.alertBand,
       standardSource: ship.standardSource,
     };
+    // FO-26-74: a custom range whose call data is over the cache's 100 KB is read
+    // from the sheet every time. The read-ahead says so for the presets it keeps;
+    // nobody was told for a range typed in — the page was only slow.
+    if (_cdrCacheOversize.length) rangeResult.rangeTooLarge = true;
     if (trendFailed) rangeResult.trendUnavailable = true;   // L-3: honest partial, client-ignorable
     // F5: a failed note read is the same class of partial as a failed trend
     // read (L-3) — never stamp it into the cache as a fresh, confident 0.
@@ -2824,7 +2828,10 @@ function teamMetricsRepView_(full) {
     teamTotals: teamTotalsForRep_(full.teamTotals),
     trend: teamTrendForRep_(full.trend),
     queueSplit: full.queueSplit ? { column: !!full.queueSplit.column, days: full.queueSplit.days, splitDays: full.queueSplit.splitDays, from: full.queueSplit.from } : null,
-    transferMeta: tm ? { available: !!tm.available } : tm,
+    // FO-28-41: `unread` (never the error's text) when the transfer report could
+    // not be READ. A deployment without the tab has nothing to say.
+    transferMeta: tm ? Object.assign({ available: !!tm.available }, tm.error && !tm.missing ? { unread: true } : null) : tm,
+    rangeTooLarge: !!full.rangeTooLarge,   // FO-26-74: about the range, not about anyone
     // 26post (F36): no `outboundMeta` — a rep is sent nothing about the team's
     // outbound calls, so the tab's state has nothing to explain either.
     alertThreshold: full.alertThreshold,
@@ -2996,6 +3003,7 @@ function getTeamMetrics(dateOrFrom, to) {
       var trRes = getCsrTransferPerRepDaily_(from, toDate, rosterNames, { withQueues: true });
       if (trRes.meta && trRes.meta.error) {
         transferMeta.error = trRes.meta.error;
+        if (trRes.meta.missingTab) transferMeta.missing = true;   // FO-28-41: no tab is not a failed read
       } else {
         trAgents = trRes.agents || {};
         transferMeta.available = true;
@@ -3232,6 +3240,7 @@ function getTeamMetrics(dateOrFrom, to) {
       // the client needs to tell "no transfer data" apart from "the read
       // failed" (INV-175).
       transferMeta: transferMeta,
+      rangeTooLarge: from !== toDate && _cdrCacheOversize.length > 0,   // FO-26-74
       outboundMeta: outboundMeta,   // M1
       // DQ1: the marks could not be read this round, so "no partial days" on a
       // row is not known (g53). Managers only — the rep view does not carry it.
@@ -3361,6 +3370,20 @@ function getMetricsAmbient() {
  *  under the CDR test override. The windows are the ones getDashboardMetrics
  *  asks for in CONFIG.TIMEZONE's today; a rep in another timezone on another
  *  date reads their own window as before. Heartbeats before anything else. */
+/** FO-28-17 — how many runs IN A ROW the time budget has cut short. One is a
+ *  busy hour (F35); CDR_WARM_UNFINISHED_MAX of them is a read-ahead that does
+ *  not finish, which nothing said: every run ended `idle`, so the job read OK
+ *  while the same Stats windows opened slowly all day. Kept in the cache — a
+ *  lost count starts again, late and never wrong. */
+const CDR_WARM_UNFINISHED_KEY = 'cdr_warm_unfinished_v1';
+const CDR_WARM_UNFINISHED_MAX = 4;
+function cdrWarmUnfinished_(cache) {
+  let n = 0;
+  try { n = Number(cache.get(CDR_WARM_UNFINISHED_KEY)) || 0; } catch (e) { n = 0; }
+  n++;
+  try { cache.put(CDR_WARM_UNFINISHED_KEY, String(n), 21600); } catch (e) {}
+  return n;
+}
 function warmCdrMetricsCache() {
   assertManagerCaller_('warmCdrMetricsCache');  // see sendDailyMissedPunchAlerts note
   return runAutomationJob_('CdrCacheWarm', function () {
@@ -3449,8 +3472,16 @@ function warmCdrMetricsCache() {
     // neither a failure nor a clean pass: an earlier failure stays stamped, and
     // the marker is NOT kept, so the next hour's run reads what is left (the
     // windows read now come back from the cache, so each run gets further).
+    // FO-28-17: several unfinished runs in a row are not a busy hour any more.
+    if (skipped) {
+      const inRow = cdrWarmUnfinished_(cache);
+      if (inRow >= CDR_WARM_UNFINISHED_MAX) {
+        return { skipped: skipped, outcome: automationOutcome_('partial', 'The call-data read-ahead has run out of time ' + inRow + ' runs in a row: ' + skipped +
+          ' Stats window(s) were left unread this time, so those open slowly.', ['Stats windows']) };
+      }
+    }
     if (skipped) return { skipped: skipped, outcome: automationOutcome_('idle', skipped + ' Stats window(s) left for the next run (time budget)') };
-    try { cache.put(CDR_WARM_CACHE_KEY, marker, CDR_WINDOW_CACHE_TTL); } catch (e) {}
+    try { cache.put(CDR_WARM_CACHE_KEY, marker, CDR_WINDOW_CACHE_TTL); cache.remove(CDR_WARM_UNFINISHED_KEY); } catch (e) {}
     return { outcome: automationOutcome_('ok') };
   });
 }

@@ -7278,6 +7278,27 @@
     "spanishSpanRows_"
    ],
    "moved": []
+  },
+  {
+   "date": "2026-12-30",
+   "why": "28post follow-ons Batch 3: handbook chapters as coaching links, Dept Request resolves written Status last, the read-ahead's unfinished-run count, transfers unread and range-too-large on Stats",
+   "added": [
+    "CDR_WARM_UNFINISHED_KEY",
+    "CDR_WARM_UNFINISHED_MAX",
+    "cdrWarmUnfinished_",
+    "coachHandbookChapterId_"
+   ],
+   "removed": [],
+   "changed": [
+    "coachHandbookResolve_",
+    "drReplyScanCore_",
+    "drResolveRowLocked_",
+    "getMyMetricsRange",
+    "getTeamMetrics",
+    "teamMetricsRepView_",
+    "warmCdrMetricsCache"
+   ],
+   "moved": []
   }
  ],
  "order": [
@@ -7711,6 +7732,16 @@
    "file": "00_config.js",
    "kind": "var",
    "sha": "c37f0dd1fe199360"
+  },
+  "CDR_WARM_UNFINISHED_KEY": {
+   "file": "40_metrics.js",
+   "kind": "const",
+   "sha": "571e6eaa601a61f2"
+  },
+  "CDR_WARM_UNFINISHED_MAX": {
+   "file": "40_metrics.js",
+   "kind": "const",
+   "sha": "fc79f6cb4ca7ff23"
   },
   "CDR_WINDOW_CACHE_TTL": {
    "file": "00_config.js",
@@ -12632,6 +12663,11 @@
    "kind": "function",
    "sha": "7fda6a18b9953a22"
   },
+  "cdrWarmUnfinished_": {
+   "file": "40_metrics.js",
+   "kind": "function",
+   "sha": "6607f01f5612b577"
+  },
   "cdrWindowCacheSpec_": {
    "file": "40_metrics.js",
    "kind": "function",
@@ -13047,6 +13083,11 @@
    "kind": "function",
    "sha": "f89c579b0a9e2df8"
   },
+  "coachHandbookChapterId_": {
+   "file": "82_coaching.js",
+   "kind": "function",
+   "sha": "3b210c48ba6782f7"
+  },
   "coachHandbookNum_": {
    "file": "82_coaching.js",
    "kind": "function",
@@ -13065,7 +13106,7 @@
   "coachHandbookResolve_": {
    "file": "82_coaching.js",
    "kind": "function",
-   "sha": "642b551da5f8f76b"
+   "sha": "34bb82bb17a1ddb7"
   },
   "coachImageItem_": {
    "file": "82_coaching.js",
@@ -13785,7 +13826,7 @@
   "drReplyScanCore_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "c81482815d93fe03"
+   "sha": "21e1caa70e6b66dd"
   },
   "drReplyTargetIdx_": {
    "file": "50_deptrequests.js",
@@ -13840,7 +13881,7 @@
   "drResolveRowLocked_": {
    "file": "50_deptrequests.js",
    "kind": "function",
-   "sha": "9ac5571288c1fac2"
+   "sha": "7815c3e8a9fb08c7"
   },
   "drResolvedReplyNote_": {
    "file": "50_deptrequests.js",
@@ -15195,7 +15236,7 @@
   "getMyMetricsRange": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "c0e66dd295e768ec"
+   "sha": "cbc5d897339be729"
   },
   "getMyNoteHourBuckets": {
    "file": "30_callnotes.js",
@@ -15660,7 +15701,7 @@
   "getTeamMetrics": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "63b239f9e4b7165e"
+   "sha": "7024b599b8fe80e0"
   },
   "getTeamPendingTasks": {
    "file": "20_timeclock.js",
@@ -20505,7 +20546,7 @@
   "teamMetricsRepView_": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "b393f58c89947c0f"
+   "sha": "e74f128436cf54a3"
   },
   "teamTotalsForRep_": {
    "file": "40_metrics.js",
@@ -20870,7 +20911,7 @@
   "warmCdrMetricsCache": {
    "file": "40_metrics.js",
    "kind": "function",
-   "sha": "53bd95983b76b4f9"
+   "sha": "75f329cd3cb5b2dc"
   },
   "withAutomationErrorLock_": {
    "file": "10_core.js",

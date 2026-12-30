@@ -21794,8 +21794,8 @@ test('28post B8 DOM: search, link, unlink — a result is a toggle pressed in pl
     searchReference: () => ({ results: [b8Hit_({ heading: '10.19.3 Processing <a> payment', anchor: '10-19-3-x' }), b8Hit_({})].concat([1, 2, 3, 4].map((n) => b8Hit_({ id: 'man-c-' + n, title: 'Card ' + n })), [b8Hit_({ id: 'kb-1', title: 'An article' })]) }) });
   assert.ok(h.$('label[for="coach-hb-q"]') && h.$('#coach-hb-status').getAttribute('role') === 'status', 'named, and its status is announced');
   h.type('payment');
-  assert.deepStrictEqual(h.rows(), ['10.19.3 Processing <a> payment|false', '10.19 Payments|false', 'Card 1|false', 'Card 2|false', 'Card 3|false', 'Card 4|false']);
-  const first = h.$('[data-coach-hb-pick]');
+  assert.deepStrictEqual(h.rows(), ['10.19 Payments|false', '10.19.3 Processing <a> payment|false', 'Card 1|false', 'Card 2|false', 'Card 3|false', 'Card 4|false'], 'the whole section, then its part (FO-28-97)');
+  const first = h.$$('[data-coach-hb-pick]')[1];
   first.focus(); first.click();
   assert.ok(h.document.activeElement === first && first.isConnected && first.getAttribute('aria-pressed') === 'true', 'changed in place: the keyboard stays where it was (g141)');
   assert.deepStrictEqual(h.picked(), ['10.19.3 Processing <a> payment']);
@@ -21815,7 +21815,7 @@ test('28post B8 DOM: search, link, unlink — a result is a toggle pressed in pl
   h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'what happened';
   h.click('#coach-go');
   await tick(); h.flushTimers();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent[0].handbook)), [{ id: 'man-10-19', anchor: '10.19.3' }, { id: 'man-10-19', anchor: '' }, { id: 'man-c-2', anchor: '' }, { id: 'man-c-3', anchor: '' }]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent[0].handbook)), [{ id: 'man-10-19', anchor: '' }, { id: 'man-10-19', anchor: '10.19.3' }, { id: 'man-c-2', anchor: '' }, { id: 'man-c-3', anchor: '' }]);
   // Praise has no coaching point, so none are sent — and coming back they are still there.
   h.click('#coach-open-drawer');
   assert.deepStrictEqual(h.picked(), [], 'a new item starts with none');
@@ -22349,4 +22349,188 @@ test('28post Batch C DOM: a read the form has moved on from stops at its next st
   assert.strictEqual(reads, 1);
   h.read('intakeImagesChanged_')('pmd'); go([]); for (let i = 0; i < 8; i++) await tick();
   assert.strictEqual(reads, 1, 'no second read'); assert.ok(!host().querySelector('.intk-card-fail') && host().querySelector('[data-card-read]'), 'and nothing painted over the form');
+});
+
+section('DOM harness — 28post follow-ons Batch 3: screens that do not say what happened');
+
+/** The coaching composer over a small handbook of real-looking chapters. */
+const fo97Tree_ = { items: [
+  { id: 'man-10-1', title: '10.1 2026 annual figures', department: 'Chapter 10 \u2014 Billing & Denials', status: 'published', sortOrder: 1 },
+  { id: 'man-10-19', title: '10.19 Patient payments and invoices', department: 'Chapter 10 \u2014 Billing & Denials', status: 'published', sortOrder: 2 },
+  { id: 'man-2-5', title: '2.5 Walkers and rollators', department: 'Chapter 02 \u2014 Manual Mobility', status: 'published', sortOrder: 1 },
+  { id: 'man-2-6', title: '2.6 Other mobility aids', department: 'Chapter 02 \u2014 Manual Mobility', status: 'published', sortOrder: 2 },
+  { id: 'kb-1', title: 'Billing hours', department: 'Billing', status: 'published' }] };
+
+test('FO-28-97 DOM: a general section or a whole chapter can be linked — words offer the section whole before its parts, "10" offers the chapter, and the card opens the chapter\'s sections in the drawer, with a way back (driven)', async () => {
+  const sent = [];
+  const h = b8Boot_({ getReferenceTree: () => fo97Tree_, createCoaching: (p) => { sent.push(p); return { success: true, coachId: 'c9' }; },
+    searchReference: () => ({ results: [{ id: 'man-2-5', title: '2.5 Walkers and rollators', status: 'published', heading: '2.5.1 Walkers', anchor: '2-5-1-walkers' }, { id: 'man-2-5', title: '2.5 Walkers and rollators', status: 'published', heading: '2.5.2 Rollators', anchor: '2-5-2-rollators' }] }) });
+  const kinds = () => h.$$('.coach-hb-row').map((b) => b.querySelector('.coach-hb-row-t').textContent + (b.querySelector('.coach-hb-row-k') ? ' [' + b.querySelector('.coach-hb-row-k').textContent + ']' : '') + (b.classList.contains('is-part') ? ' (part)' : ''));
+  h.type('walkers');
+  assert.deepStrictEqual(kinds(), ['2.5 Walkers and rollators [Whole section]', '2.5.1 Walkers (part)', '2.5.2 Rollators (part)'], 'THE REGRESSION (operator 2026-12-30): only the two parts could be linked');
+  h.$('[data-coach-hb-pick="man-2-5#"]').click();
+  h.type('10');
+  assert.deepStrictEqual(kinds(), ['Chapter 10 \u2014 Billing & Denials [Whole chapter]', '10.1 2026 annual figures [Whole section]', '10.19 Patient payments and invoices [Whole section]']);
+  h.$('[data-coach-hb-pick="man-ch-10#"]').click();
+  assert.deepStrictEqual(h.picked(), ['2.5 Walkers and rollators', 'Chapter 10 \u2014 Billing & Denials']);
+  h.type('42');
+  assert.ok(!kinds().length && /The handbook has no chapter 42\./.test(h.say()), h.say());
+  h.type('5');
+  assert.ok(/no chapter 5\./.test(h.say()), 'one digit is a chapter too');
+  h.$('#coach-emp').value = 'E1'; h.$('#coach-what').value = 'what happened';
+  h.click('#coach-go'); await tick(); h.flushTimers();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sent[0].handbook)), [{ id: 'man-2-5', anchor: '' }, { id: 'man-ch-10', anchor: '' }]);
+  // The card, on the board: a chapter's link opens its list of sections.
+  h.$('#coach-content').insertAdjacentHTML('beforeend', '<div id="t97">' + h.read('coachHandbookHtml_')({ handbook: [{ id: 'man-ch-10', anchor: '', title: 'Chapter 10 \u2014 Billing & Denials' }] }) + '</div>');
+  const chip = h.$('#t97 [data-coach-hb]');
+  assert.strictEqual(chip.title, 'Open this chapter of the handbook');
+  chip.click(); h.flushTimers();
+  const body = h.$('#kbd-body');
+  assert.ok(h.$('#kb-drawer').classList.contains('open'));
+  assert.strictEqual(body.querySelector('.kbd-chap-h').textContent, 'Chapter 10 \u2014 Billing & Denials');
+  assert.deepStrictEqual(Array.from(body.querySelectorAll('.kbd-item[data-kb-id]')).map((b) => b.getAttribute('data-kb-id')), ['man-10-1', 'man-10-19'], 'its sections, in order, and nothing else');
+  // One of them opens here, and the way back is the chapter.
+  h.read('kbDrawerOpenItem_')('man-10-19');
+  h.run.flushSuccess({ id: 'man-10-19', title: '10.19 Patient payments and invoices', type: 'article', bodyMd: 'x', department: 'Chapter 10 \u2014 Billing & Denials' }, 'getReferenceItem');
+  const back = body.querySelector('.kbd-backto');
+  assert.ok(back && /Back to Chapter 10 Billing & Denials/.test(back.textContent.replace(/\s+/g, ' ')), back && back.textContent);
+  h.read('kbDrawerBackTo_')();
+  assert.ok(body.querySelector('.kbd-chap-h') && !body.querySelector('.kbd-backto'), 'back pops: no trail to where it came from');
+  // A chapter gone since; and a list that could not be read is not an empty chapter.
+  h.read('kbDrawerOpenAt_')('man-ch-07', '');
+  assert.ok(/no longer in the handbook/.test(body.textContent));
+  h.read('KB_DRAWER').tree = null; h.read('KB_STATE').tree = [];
+  h.run.clearResponder('getReferenceTree');
+  h.read('kbDrawerClose_')(); h.read('kbDrawerOpenAt_')('man-ch-10', '');
+  assert.ok(body.querySelector('.kbd-reader-bar') && !/no longer/.test(body.textContent), 'waiting');
+  h.run.flushFailure(new Error('down'), 'getReferenceTree');
+  assert.ok(/could not be loaded/.test(body.textContent) && !/no longer/.test(body.textContent), body.textContent);
+});
+
+test('FO-28-97 DOM: words typed before the section list is in are drawn again with the whole sections when it lands — one search, not two; not while the keyboard is on a row (driven)', () => {
+  const h = b8Boot_({});
+  h.type('walkers');
+  h.run.flushSuccess({ results: [{ id: 'man-2-5', title: '2.5 Walkers and rollators', status: 'published', heading: '2.5.1 Walkers', anchor: 'x' }] }, 'searchReference');
+  assert.deepStrictEqual(h.rows(), ['2.5 Walkers and rollators|false', '2.5.1 Walkers|false'], 'the section is offered whole without the list');
+  h.type('mobility');
+  h.run.flushSuccess({ results: [] }, 'searchReference');
+  assert.ok(/No handbook section matches/.test(h.say()));
+  const asked = () => h.run.calls.filter((c) => c.method === 'searchReference').length, n = asked();
+  h.run.flushSuccess(fo97Tree_, 'getReferenceTree');
+  assert.deepStrictEqual([h.rows(), asked()], [['Chapter 02 \u2014 Manual Mobility|false', '2.6 Other mobility aids|false'], n], 'by title, from the list');
+});
+
+test('FO-28-28 DOM: a roster the drawer reads again after it failed also redraws the board behind it — the warning goes, the filter fills; the drawer, what is typed in it, and the board\'s own search stay (driven)', () => {
+  let bad = true;
+  const h = fBootCoach_(fOO_, [], { getEmployeesList: () => (bad ? { error: 'Roster down' } : { employees: [{ id: 'E1', name: 'Ann Lee' }, { id: 'E2', name: 'Bo Ray' }] }) });
+  assert.ok(/Could not load the employee list/.test(h.$('#coach-content').textContent), 'non-vacuous: the board says the roster was not read');
+  h.$('#coach-search').value = 'late'; h.read('COACH_STATE').search = 'late';
+  bad = false;
+  h.click('#coach-open-drawer');
+  assert.strictEqual(h.$('#coach-emp').options.length, 3, 'the drawer filled, as before');
+  assert.ok(!/Could not load the employee list/.test(h.$('#coach-content').textContent), 'THE REGRESSION: the board behind it still said the list could not be loaded');
+  assert.strictEqual(h.$('#coach-emp-filter').options.length, 3);
+  assert.ok(/Ann Lee/.test(h.$('.coach-board').textContent) && h.$('#coach-search').value === 'late' && h.$('#coach-what'), 'the search and the drawer stay');
+});
+
+test('FO-28-56 DOM: a save that merged another admin\'s change shows both on that card — no reload, so what is typed on the other cards stays; rows typed in while it saved are left alone (driven)', async () => {
+  const h = boot();
+  h.window.localStorage.setItem('umsTour', JSON.stringify({ seenVersion: h.read('TOUR_VERSION') }));
+  h.bootShell({ isManager: true, isAdmin: true });
+  h.read('CN_STATE.cfgOpen = {}; CN_STATE.adminTab = "config";');
+  h.run.respond('getAdminConfig', () => ({ departmentEmails: { Billing: 'b@x.test' }, stateTaxRates: { TX: 0.0825, OK: 0.045 }, updateSuggestions: { Billing: ['Refund'] }, defaultSuggestions: [], emailTemplates: [], externalLinks: [], autoTagRules: [],
+    spanishMembers: [], qaMembers: [], breakSchedules: {}, qaCriteria: { live: [], seed: [] }, deptSla: { defaultDays: 2, targets: {}, departments: ['Billing'] },
+    featureFlags: { registry: [], values: {} }, propBudget: {}, propValueMax: 9000, kbAi: { dailyCap: 1, model: 'claude-haiku-4-5', models: ['claude-haiku-4-5'] },
+    kpiBands: { live: { transfer: [1, 2, 3, 4], coverage: [90, 80, 70, 60] }, seed: { transfer: [1, 2, 3, 4], coverage: [90, 80, 70, 60] } } }));
+  h.window.enterTool('manage', 'callNotesAdmin'); h.flushTimers(); await tick(); await tick();
+  const q = (s) => h.document.querySelector(s), all = (s) => Array.from(h.document.querySelectorAll(s));
+  // The ONE toast this save raised (the stack is emptied after each look).
+  let said = '';
+  const last = () => { const t = h.$$('#toast-stack .toast').map((x) => x.textContent); h.$('#toast-stack').textContent = ''; assert.strictEqual(t.length, 1, t.join(' | ')); said = t[0]; return said; };
+  // Typed, not saved, on ANOTHER card.
+  q('.cn-admin-sug-values').value = 'Refund, Half-typed';
+  q('.cn-admin-dept-email').value = 'new@x.test';
+  q('#cn-admin-save-depts').click();
+  h.run.flushSuccess({ success: true, merged: true, stamp: 's2', value: { Billing: 'new@x.test', Sales: 'sales@x.test' } }, 'saveDepartmentEmails');
+  assert.deepStrictEqual(all('.cn-admin-dept-name').map((i) => i.value + '=' + all('.cn-admin-dept-email')[all('.cn-admin-dept-name').indexOf(i)].value), ['Billing=new@x.test', 'Sales=sales@x.test'], 'THE REGRESSION: the other admin\'s department was not on the page');
+  assert.ok(/this card now shows both/.test(last()) && !/reload/.test(said), said);
+  assert.strictEqual(q('.cn-admin-sug-values').value, 'Refund, Half-typed', 'the other card keeps what is typed');
+  // The rates, through a filter: the repaint keeps it applied.
+  q('#cn-admin-rate-filter').value = 'ok'; h.read('cnFilterRateRows_')('ok');
+  q('#cn-admin-save-rates').click();
+  h.run.flushSuccess({ success: true, merged: true, stamp: 's', value: { TX: 0.09, OK: 0.045 } }, 'saveStateTaxRates');
+  assert.ok(/shows both/.test(last()));
+  assert.deepStrictEqual(all('#cn-admin-rate-list .field-row').map((r) => r.querySelector('.cn-admin-rate-state').textContent + r.querySelector('.cn-admin-rate-value').value + (r.style.display === 'none' ? ' hidden' : '')), ['OK0.045', 'TX0.09 hidden']);
+  // Every other card that can merge.
+  q('#cn-admin-save-kpi').click();
+  h.run.flushSuccess({ success: true, merged: true, stamp: 's', bands: { transfer: [1, 2, 3, 9], coverage: [90, 80, 70, 60] } }, 'saveKpiBands');
+  assert.strictEqual(q('#cn-kpi-transfer-3').value, '9'); assert.ok(/shows both/.test(last()));
+  q('#cn-admin-save-sla').click();
+  h.run.flushSuccess({ success: true, merged: true, stamp: 's', targets: { Billing: 4 } }, 'saveDeptRequestSla');
+  assert.strictEqual(q('.cn-admin-sla-days').value, '4'); assert.ok(/shows both/.test(last()));
+  q('#cn-admin-save-kbai').click();
+  h.run.flushSuccess({ success: true, merged: true, stamp: 's', value: { dailyCap: 7, model: q('#cn-admin-kbai-model').value } }, 'saveKbAiSettings');
+  assert.strictEqual(q('#cn-admin-kbai-cap').value, '7'); assert.ok(/shows both/.test(last()));
+  // Typed while it saved: not wiped, and the old words stand.
+  q('#cn-admin-save-sugs').click();
+  q('.cn-admin-sug-values').value = 'typed since';
+  h.run.flushSuccess({ success: true, merged: true, stamp: 's', value: { Billing: ['Refund', 'Other'] } }, 'saveUpdateSuggestions');
+  assert.strictEqual(q('.cn-admin-sug-values').value, 'typed since');
+  assert.ok(/reload to see both/.test(last()), said);
+  // An ordinary save repaints nothing.
+  const node = q('.cn-admin-sug-values');
+  q('#cn-admin-save-sugs').click(); h.run.flushSuccess({ success: true, stamp: 's', value: { Billing: ['typed since'] } }, 'saveUpdateSuggestions');
+  assert.ok(q('.cn-admin-sug-values') === node && !/meanwhile/.test(last()));
+});
+
+test('FO-28-93 DOM: deleting a letterhead shows a loader on its button; refused or failed, the button is Delete again and the reason says it was not deleted (driven)', async () => {
+  const h = boot(); mount_(h, 'view-area');
+  h.run.respond('getEmpDocLetterheads', () => ed4Lhs_());
+  h.window.__stubConfirm = () => Promise.resolve(true); h.read('uiConfirm = window.__stubConfirm');
+  const host = h.document.createElement('div'); host.id = 'ed-admin-lh'; h.$('#view-area').appendChild(host);
+  h.window.edLetterheadsMount_(host); await hSettle_();
+  const b = h.$('#ed-admin-lh [data-ed-lh-act="delete"]'), was = b.innerHTML, msg = () => b.closest('.ed-lh-card').querySelector('.ed-lh-msg').textContent;
+  b.click(); await tick();
+  assert.ok(b.disabled && b.querySelector('.tr-spin') && /Deleting/.test(b.textContent), 'THE REGRESSION: a greyed button and no word');
+  h.run.flushSuccess({ error: 'In use' }, 'deleteEmpDocLetterhead');
+  assert.deepStrictEqual([b.disabled, b.innerHTML === was, msg()], [false, true, 'In use']);
+  b.click(); await tick(); h.run.flushFailure(new Error('down'), 'deleteEmpDocLetterhead');
+  assert.deepStrictEqual([b.disabled, b.innerHTML === was, msg()], [false, true, 'Not deleted: down']);
+});
+
+test('FO-28-40 DOM: images changed while the card is being read — the reading stops and SAYS so; a plain re-draw lets it go on; a new patient hears nothing of it (driven)', async () => {
+  const { h, host } = bcBoot_('pmd', {}); let go;
+  h.window.INTAKE_OCR_ENGINE = { read: () => new Promise((r) => { go = r; }) };
+  h.read("intakeCardReadImage_ = function (e) { return e.read({}).then(function () { return { reads: [] }; }); }");
+  const start = async () => { h.window.__imgs = ['A', 'B']; h.read('INTAKE_STATE.pmd.images = window.__imgs.slice()'); h.read('intakeRenderGallery_')('pmd');
+    host().querySelector('[data-card-read]').click(); for (let i = 0; i < 6; i++) await tick(); };
+  const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
+  await start();
+  h.read('intakeRenderGallery_')('pmd');
+  assert.ok(/Reading the card/.test(host().textContent) && !host().querySelector('[data-card-read]') && !h.$('#intk-card-stale'), 'the view re-entered: still reading, nothing changed');
+  go([]); await settle(); go([]); await settle();
+  assert.ok(/None of the images could be read/.test(host().textContent), 'and it finished: ' + host().textContent);
+  await start();
+  h.read('intakeRemoveImage_')('pmd', 0);
+  assert.ok(/The images changed, so the card reading was stopped\. Read again for the images attached now\./.test(host().textContent), 'THE REGRESSION: "Reading…" went back to the button with no word: ' + host().textContent);
+  assert.ok(host().querySelector('[data-card-read]'));
+  go([]); await settle();
+  assert.ok(h.$('#intk-card-stale') && !host().querySelector('.intk-card-fail'), 'the old read paints nothing');
+  h.read('intakeRemoveImage_')('pmd', 0);
+  assert.ok(h.$('#intk-card-stale') && !/Read again/.test(host().textContent), 'no image left: nothing to read again');
+  await start();
+  h.read('intakeResetFormSubject_')('pmd'); h.read('intakeRenderGallery_')('pmd');
+  assert.ok(!host().textContent.trim(), 'a new patient: ' + host().textContent);
+  assert.ok(/se detuvo\. Léala de nuevo/.test(h.read('intakeCardStaleText_')(1, true, true)));
+});
+
+test('FO-28-41 + FO-26-74 DOM: a rep\'s Team Stats says when transfers could not be read — never why, and nothing where there is no transfer tab; a range too large to keep says it will be slow, on both pages (driven)', () => {
+  const h = boot(); mount_(h, 'm-team-content');
+  const totals = { pctAnswered: 83, rung: 24, answered: 20, missed: 4, tttFormatted: '2:00:00', noteCount: 5, noteCoverage: 50, transferred: 0 };
+  const draw = (tm, more) => { h.window.mRenderTeamMetrics_(Object.assign({ repView: true, from: '2026-06-01', to: '2026-06-15', date: '2026-06-01', teamTotals: totals, trend: null, transferMeta: tm }, more)); return h.$('#m-team-content').textContent.replace(/\s+/g, ' '); };
+  assert.ok(/Transfers ?— ?could not be read/.test(draw({ available: false, unread: true })), 'THE REGRESSION: the row was simply missing: ' + draw({ available: false, unread: true }));
+  assert.ok(!/Transfers/.test(draw({ available: false })), 'no tab: nothing to say');
+  assert.ok(!h.$('[data-range-large]') && /slow each time it opens/.test(draw(null, { rangeTooLarge: true })));
+  assert.strictEqual(h.read('mRangeTooLargeHtml_')({}), '');
+  assert.ok(/isRange\) \{\s*html \+= mRangeTooLargeHtml_\(data\)/.test(String(h.read('mRenderMyStats_'))), 'My Stats, on a range');
 });
